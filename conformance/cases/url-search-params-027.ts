@@ -1,7 +1,9 @@
 // each pair converts to a sequence<USVString> by
 // CreateSequenceFromIterable, which never closes the pair's iterator:
 // an element whose string conversion throws leaves `return` uncalled.
-// the outer iterator is not closed either
+// the outer iterator is not closed either (WebIDL §3.2.21.1 "create a
+// sequence from an iterable", step 3.3: converting an element has no
+// IteratorClose on an abrupt completion)
 let returns = 0;
 let outerReturns = 0;
 let nexts = 0;
