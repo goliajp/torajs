@@ -7,8 +7,8 @@ use super::missing::js_string;
 
 /// Module `k`'s slot, state, init function and the empty wrapper its
 /// body moves into; `path` is the module's file. With `track`, the init
-/// function takes the module whose require calls it and records it as
-/// the module's parent when the body starts. A body that names
+/// function takes the module whose require calls it, and appends a run
+/// record when the body starts ([`super::missing`]). A body that names
 /// `__filename` or `__dirname` is handed the file's absolute path and
 /// its directory as they were when the program was built.
 pub(super) fn scaffold(k: usize, u: &Unit, track: bool, path: &Path) -> String {
@@ -26,10 +26,14 @@ pub(super) fn scaffold(k: usize, u: &Unit, track: bool, path: &Path) -> String {
     } else {
         format!("__cjs{k}_body(__e, {module}{args})")
     };
-    let (param, parent) = if track {
+    let (param, run) = if track {
+        let m = k + 1;
         (
             "__from: number",
-            format!("\n  __cjs_parent[{}] = __from;", k + 1),
+            format!(
+                "\n  __cjs_run_mod.push({m});\n  __cjs_run_parent.push(__cjs_cur[__from]);\n  \
+                 __cjs_cur[{m}] = __cjs_run_mod.length - 1;"
+            ),
         )
     } else {
         ("", String::new())
@@ -41,7 +45,7 @@ function __cjs{k}_init({param}): any {{
   if (__cjs{k}_state !== 0) {{
     return __cjs{k}_exports;
   }}
-  __cjs{k}_state = 1;{parent}
+  __cjs{k}_state = 1;{run}
   const __e: any = {{}};
   __cjs{k}_exports = __e;
   try {{

@@ -8,14 +8,19 @@
 //! `Cannot find module '<spec>'` followed by the require stack, with
 //! the own properties `code` (`"MODULE_NOT_FOUND"`) and `requireStack`.
 //! The stack is the requiring module's absolute path, then the path of
-//! the module that first loaded it, and so on up to the entry; a
-//! module's parent is the one whose require started its body, recorded
-//! by its init function (`__cjs_parent`).
+//! the module whose require started its body, and so on up to the
+//! entry. A body can run more than once (a require after it threw runs
+//! it again), and each run has its own parent, as each of Node's loads
+//! makes a new `Module`: every run is a record, appended when the body
+//! starts, of its module and of the run of the module whose require
+//! started it (`__cjs_run_mod`, `__cjs_run_parent`; record 0 is the
+//! entry), and `__cjs_cur` holds each module's latest run. A run's
+//! parent is an earlier record, so the walk up always ends at the entry.
 
 use std::fmt::Write;
 use std::path::{Path, PathBuf};
 
-/// The file table, the parent table and `__cjs_missing`, for a program
+/// The file table, the run tables and `__cjs_missing`, for a program
 /// whose entry is `entry` (none for standard input, which Node names
 /// `[stdin]`) and whose CommonJS module `k` is `paths[k]`.
 pub(super) fn scaffold(entry: Option<&Path>, paths: &[PathBuf]) -> Result<String, String> {
@@ -32,16 +37,18 @@ pub(super) fn scaffold(entry: Option<&Path>, paths: &[PathBuf]) -> Result<String
         files.push_str(", ");
         files.push_str(&js_string(&p.to_string_lossy()));
     }
-    let parents = vec!["0"; paths.len() + 1].join(", ");
+    let runs = vec!["0"; paths.len() + 1].join(", ");
     Ok(format!(
         "const __cjs_files: string[] = [{files}];
-const __cjs_parent: number[] = [{parents}];
+const __cjs_cur: number[] = [{runs}];
+const __cjs_run_mod: number[] = [0];
+const __cjs_run_parent: number[] = [0];
 function __cjs_missing(__s: string, __from: number): any {{
   const __stack: string[] = [];
-  let __m: number = __from;
-  while (__m !== 0) {{
-    __stack.push(__cjs_files[__m]);
-    __m = __cjs_parent[__m];
+  let __r: number = __cjs_cur[__from];
+  while (__r !== 0) {{
+    __stack.push(__cjs_files[__cjs_run_mod[__r]]);
+    __r = __cjs_run_parent[__r];
   }}
   __stack.push(__cjs_files[0]);
   const __x: any = new Error(
