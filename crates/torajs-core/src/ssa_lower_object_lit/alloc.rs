@@ -77,14 +77,28 @@ pub(super) fn init_header(
     1
 }
 
-/// The class whose factory body this is: `__new_C`, or the factory's
-/// all-`any` twin `__new_C$$anyws`. The twin takes other arguments, not
-/// another class: its instances are C's own, so they wear C's tag, Error
-/// flag and method table (instanceof, the prototype, `.constructor` and
-/// every tag-keyed hook read them).
+/// The class whose factory body this is: `__new_C`, the factory's
+/// all-`any` twin `__new_C$$anyws`, or a clone with some parameters
+/// widened to `any` for a call site handing it `any` arguments
+/// (`__new_C$$anyw0s`). Both take other arguments, not another class:
+/// their instances are C's own, laid out as C's, so they wear C's tag,
+/// Error flag and method table (instanceof, the prototype,
+/// `.constructor`, accessors read through `any` and every tag-keyed
+/// hook read them).
 fn factory_class(name: &str) -> Option<&str> {
     let rest = name.strip_prefix("__new_")?;
-    Some(crate::check_monomorph_any_widen::struct_escape::twin_original(rest).unwrap_or(rest))
+    let rest = crate::check_monomorph_any_widen::struct_escape::twin_original(rest).unwrap_or(rest);
+    Some(param_widen_original(rest).unwrap_or(rest))
+}
+
+/// The fn a parameter-widened clone (`f$$anyw0s`, `f$$anyw0a_2s_r`)
+/// was cut from. Such a clone changes parameters and the return only;
+/// a generic mono (`$$_number`, `$$anywv`) is not one.
+fn param_widen_original(name: &str) -> Option<&str> {
+    let (base, tail) = name.rsplit_once("$$")?;
+    tail.strip_prefix("anyw")?
+        .starts_with(|c: char| c.is_ascii_digit())
+        .then_some(base)
 }
 
 pub(super) fn write_class_tag(
@@ -113,10 +127,11 @@ pub(super) fn write_class_tag(
     }
     let factory_tag =
         factory_class(&ctx.f.name).and_then(|cname| ctx.class_name_to_tag.get(cname).copied());
-    // the twin's instances wear the class's row, laid out as its own
+    // a twin's or widened clone's instances wear the class's row, laid
+    // out as its own
     debug_assert!(
         factory_tag.is_none()
-            || !crate::check_monomorph_any_widen::struct_escape::is_twin(&ctx.f.name)
+            || ctx.f.name.strip_prefix("__new_") == factory_class(&ctx.f.name)
             || factory_class(&ctx.f.name)
                 .is_some_and(|c| ctx.aliases.get(c) == Some(&Type::Obj(sid))),
         "`{}` builds a cell its class does not lay out",
@@ -133,13 +148,13 @@ pub(super) fn write_class_tag(
     // that tag the specialization's layout plus the class's name and
     // method table. Everything else keeps the sid-keyed anon stamp.
     let generic_tag = || {
-        let rest = ctx.f.name.strip_prefix("__new_")?;
+        let rest = factory_class(&ctx.f.name)?;
         let (base, _mono) = rest.split_once("$$")?;
         if !ctx.class_name_to_tag.contains_key(base) {
             return None;
         }
         Some(ctx.anon_stamp_pool.borrow_mut().assign_generic(
-            (&ctx.f.name, true),
+            (&format!("__new_{rest}"), true),
             sid,
             base.to_string(),
         ))
