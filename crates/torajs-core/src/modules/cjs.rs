@@ -21,6 +21,9 @@
 //!   `exports` property is an accessor over the slot.
 //! - top-level `this` is the object the slot starts with (the wrapper
 //!   is called with it as the receiver).
+//! - `__filename` and `__dirname` are wrapper parameters, as in Node,
+//!   bound to the module file's absolute path and its directory as they
+//!   were at build time (what `bun build --compile` bakes in as well).
 //! - a `require` or `module` that some scope of the code binds (a
 //!   parameter, a catch binding, a declaration) is that binding: only
 //!   the references no scope binds are rewritten.
@@ -103,6 +106,9 @@ struct Unit {
     body: Vec<Stmt>,
     uses_this: bool,
     uses_module: bool,
+    /// whether the body names `__filename` or `__dirname`, and if so
+    /// whether it assigns one of them
+    filename: Option<bool>,
 }
 
 /// What a literal `require` call becomes: module `k`'s init call, or,
@@ -178,7 +184,7 @@ pub(super) fn link(
         ast.exprs[at] = Expr::Call { callee, args };
     }
     let mut src: String = (units.iter().enumerate())
-        .map(|(k, u)| scaffold(k, u, track))
+        .map(|(k, u)| scaffold(k, u, track, &paths[k]))
         .collect();
     if track {
         src.push_str(&missing::scaffold(entry, &paths)?);
@@ -220,6 +226,7 @@ fn load_json(
         body: vec![Stmt::Expr(set)],
         uses_this: false,
         uses_module: false,
+        filename: None,
     })
 }
 
@@ -290,22 +297,42 @@ fn load(
     let uses_this = ast.exprs[exprs.clone()]
         .iter()
         .any(|e| matches!(e, Expr::This));
+    let filename = filename_use(ast, exprs.clone(), &body);
     let sites = sites_in(ast, exprs, &body);
     Ok((
         Unit {
             body,
             uses_this,
             uses_module,
+            filename,
         },
         sites,
     ))
 }
 
+/// Whether the body (`stmts`, whose expressions are `exprs`) names a
+/// `__filename` or `__dirname` no scope of it binds, and if so whether
+/// it assigns one: the wrapper's parameters are then `any` rather than
+/// `string`, as Node's are ordinary parameters.
+fn filename_use(ast: &Ast, exprs: Range<usize>, stmts: &[Stmt]) -> Option<bool> {
+    let mut free = free_sites(ast, stmts, "__filename");
+    free.extend(free_sites(ast, stmts, "__dirname"));
+    if free.is_empty() {
+        return None;
+    }
+    Some(ast.exprs[exprs].iter().any(|e| match e {
+        Expr::Assign { target, .. } | Expr::PostIncr { target, .. } => free.contains(target),
+        _ => false,
+    }))
+}
+
 /// Module `k`'s slot, state, init function and the empty wrapper its
-/// body moves into. With `track`, the init function takes the module
-/// whose require calls it and records it as the module's parent when
-/// the body starts.
-fn scaffold(k: usize, u: &Unit, track: bool) -> String {
+/// body moves into; `path` is the module's file. With `track`, the init
+/// function takes the module whose require calls it and records it as
+/// the module's parent when the body starts. A body that names
+/// `__filename` or `__dirname` is handed the file's absolute path and
+/// its directory as they were when the program was built.
+fn scaffold(k: usize, u: &Unit, track: bool, path: &Path) -> String {
     let module = if u.uses_module {
         format!(
             "{{ get exports(): any {{ return __cjs{k}_exports; }}, \
@@ -314,10 +341,25 @@ fn scaffold(k: usize, u: &Unit, track: bool) -> String {
     } else {
         "undefined".to_string()
     };
+    let (names, args) = match u.filename {
+        Some(written) => {
+            let ty = if written { "any" } else { "string" };
+            let dir = path.parent().unwrap_or(path);
+            (
+                format!(", __filename: {ty}, __dirname: {ty}"),
+                format!(
+                    ", {}, {}",
+                    missing::js_string(&path.to_string_lossy()),
+                    missing::js_string(&dir.to_string_lossy())
+                ),
+            )
+        }
+        None => (String::new(), String::new()),
+    };
     let call = if u.uses_this {
-        format!("__cjs{k}_body.call(__e, __e, {module})")
+        format!("__cjs{k}_body.call(__e, __e, {module}{args})")
     } else {
-        format!("__cjs{k}_body(__e, {module})")
+        format!("__cjs{k}_body(__e, {module}{args})")
     };
     let (param, parent) = if track {
         (
@@ -347,7 +389,7 @@ function __cjs{k}_init({param}): any {{
   __cjs{k}_state = 2;
   return __cjs{k}_exports;
 }}
-function __cjs{k}_body(exports: any, module: any): any {{}}
+function __cjs{k}_body(exports: any, module: any{names}): any {{}}
 "
     )
 }
