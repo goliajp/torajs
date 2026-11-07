@@ -33,12 +33,15 @@ use crate::ssa_lower::{CLOSURE_FN_ADDR_OFF, LowerCtx, intern_fn_sig};
 mod bindings;
 mod retarget;
 mod slot_ret;
+mod variadic;
 pub(crate) use bindings::{any_into_obj_slot, boxed_entry_binding};
 use bindings::{
     global_argv_face_binding, global_fnsig_mismatch_binding, global_variadic_value_binding,
     recv_gate_reachable,
 };
 pub(crate) use slot_ret::{emit_face_slot_call, settle as settle_slot_ret};
+pub(crate) use variadic::{emit_variadic_boxed_call, emit_variadic_call_conv};
+use variadic::{emit_variadic_call_ret, lower_variadic_call};
 
 pub(crate) fn try_lower(
     ctx: &mut LowerCtx<'_>,
@@ -321,93 +324,6 @@ pub(crate) fn resolve_closure_binding(
         boxed: false,
         scope_depth: 0,
     })
-}
-
-fn lower_variadic_call(
-    ctx: &mut LowerCtx<'_>,
-    info: &crate::ssa_lower::LocalInfo,
-    ret_ty: Type,
-    args: &[ExprId],
-) -> Operand {
-    let env_ptr = ctx.f.append_inst(
-        ctx.cur_block,
-        InstKind::Load(info.ty, Operand::Value(info.slot), 0),
-        info.ty,
-        None,
-    );
-    let packed = crate::ssa_lower_any_method_call::pack_any_argv(ctx, args);
-    let argc = args.len() as i64;
-    emit_variadic_call_ret(ctx, Operand::Value(env_ptr), None, packed, argc, ret_ty)
-}
-
-/// Shared boxed-dual-entry emit for a variadic-annotated callable
-/// slot — the local-binding arm above and the struct-field
-/// member-call arm ([`crate::ssa_lower_call_struct_method_dispatch`])
-/// both land here once they've loaded the closure env.
-pub(crate) fn emit_variadic_boxed_call(
-    ctx: &mut LowerCtx<'_>,
-    env_ptr: Operand,
-    user_sig_id: crate::ssa::SigId,
-    args: &[ExprId],
-) -> Operand {
-    let packed = crate::ssa_lower_any_method_call::pack_any_argv(ctx, args);
-    emit_variadic_call_conv(ctx, env_ptr, None, packed, args.len() as i64, user_sig_id)
-}
-
-/// The call + return-conversion half of the boxed variadic dispatch,
-/// shared by the ExprId-packing entry above and the value-packing
-/// HOF-loop entry ([`crate::ssa_lower_call_arr_ho_loop`]'s argv-face
-/// downgrade, rotation 363): `closure_call_variadic(env, argv, argc)`
-/// → release the slots the packer boxed → throw check → unbox per
-/// the callee's declared return type. With `this_arg` the call rides
-/// `closure_call_with_this(env, this, argv, argc)` — the explicit-
-/// receiver twin — so a promoted callee gets the caller's receiver
-/// rather than the `undefined` the receiver-less kernel seeds.
-pub(crate) fn emit_variadic_call_conv(
-    ctx: &mut LowerCtx<'_>,
-    env_ptr: Operand,
-    this_arg: Option<Operand>,
-    packed: crate::ssa_lower_any_argv::AnyArgv,
-    argc: i64,
-    user_sig_id: crate::ssa::SigId,
-) -> Operand {
-    let (_, ret_ty) = ctx.fn_sigs[user_sig_id.0 as usize];
-    emit_variadic_call_ret(ctx, env_ptr, this_arg, packed, argc, ret_ty)
-}
-
-/// [`emit_variadic_call_conv`] with the return type to convert to
-/// given by the caller.
-fn emit_variadic_call_ret(
-    ctx: &mut LowerCtx<'_>,
-    env_ptr: Operand,
-    this_arg: Option<Operand>,
-    packed: crate::ssa_lower_any_argv::AnyArgv,
-    argc: i64,
-    ret_ty: Type,
-) -> Operand {
-    let call = match this_arg {
-        Some(this) => InstKind::Call(
-            ctx.intrinsics.closure_call_with_this,
-            vec![
-                env_ptr,
-                this,
-                Operand::Value(packed.argv),
-                Operand::ConstI64(argc),
-            ],
-        ),
-        None => InstKind::Call(
-            ctx.intrinsics.closure_call_variadic,
-            vec![
-                env_ptr,
-                Operand::Value(packed.argv),
-                Operand::ConstI64(argc),
-            ],
-        ),
-    };
-    let result = ctx.f.append_inst(ctx.cur_block, call, Type::Any, None);
-    packed.release(ctx);
-    ctx.emit_throw_check(None);
-    coerce_any_result(ctx, result, ret_ty)
 }
 
 /// Coerce an Any-boxed call result to the callee's declared return
