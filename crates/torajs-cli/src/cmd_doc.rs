@@ -245,7 +245,7 @@ fn parse_file(path: &Path, shown: &str, infer: bool) -> Result<Parsed, String> {
     let inf = infer::Inference::new(&ast, mode);
     let (mut nodes, scope) = extract::file_nodes(&inf, &tables, &src);
     if inf.wanted() {
-        isolate::fill(path, &text, &mut nodes);
+        isolate::fill(path, shown, &text, &mut nodes);
     }
     Ok(Parsed {
         type_spans: ast.type_ann_spans.clone(),

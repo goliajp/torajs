@@ -22,14 +22,22 @@ pub(super) const FLAG: &str = "--checked-nodes";
 
 /// Gives `nodes`, made from the file at `path` holding `text` without
 /// the checker, what the child made of them with it.
-pub(super) fn fill(path: &Path, text: &str, nodes: &mut [Node]) {
+pub(super) fn fill(path: &Path, shown: &str, text: &str, nodes: &mut [Node]) {
     let Some(filled) = child_nodes(path, text) else {
         return;
     };
+    // both sides make the nodes by the same walk, so a mismatch is a bug:
+    // say so instead of printing the file without its inferred types
     if filled.len() != nodes.len() {
+        eprintln!(
+            "{shown}: inferred types dropped: the checker gave {} nodes, expected {}",
+            filled.len(),
+            nodes.len()
+        );
         return;
     }
     let Some(filled) = filled.iter().map(decode).collect::<Option<Vec<_>>>() else {
+        eprintln!("{shown}: inferred types dropped: unreadable checker output");
         return;
     };
     for (n, f) in nodes.iter_mut().zip(filled) {
