@@ -317,8 +317,10 @@ pub(super) fn try_lower_static_field_reify(
         return Some(Operand::ConstI64(0));
     };
     let name_op = ctx.lower_expr(args[1]);
-    let val = ctx.lower_expr(args[2]);
-    let (vtag, vvalue) = ctx.box_to_tag_value(val);
+    // by the slot's type: a heap slot of a field declared without an
+    // initializer holds its undefined spelling, which is `undefined`
+    // on the class object too
+    let (vtag, vvalue) = ctx.lower_to_tag_value(args[2]);
     let define = ctx.intrinsics.static_field_define;
     let cur_block = ctx.cur_block;
     ctx.f.append_void(
