@@ -52,11 +52,11 @@
 //!   `cvttsd2si_rx` `cvttsd2si32_rx` `cvtsi2sd_xr` `cvtsi2sd32_xr`;
 //!   `roundsd_xxi` with a [`Round`] mode
 //! - 128-bit SIMD: `movdqu_xm` `movdqu_mx` `movdqa_xm` `movdqa_mx`
-//!   `pinsrq_xri` `pextrq_rxi`; `paddq` `psubq` `pand` `pandn` `por`
-//!   `pxor` `pcmpeqq` `pcmpgtq` `pblendvb` `addpd` `subpd` `mulpd`
-//!   `divpd` `ptest` `punpcklqdq`, each `_xx` and `_xm`; `cmppd_xxi`
-//!   with an [`FpCmp`] predicate, `roundpd_xxi`, `palignr_xxi`,
-//!   `pshufd_xxi`
+//!   `movaps_xm` `movaps_mx` `pinsrq_xri` `pextrq_rxi`; `paddq` `psubq`
+//!   `pand` `pandn` `por` `pxor` `pcmpeqq` `pcmpgtq` `pblendvb` `addpd`
+//!   `subpd` `mulpd` `divpd` `ptest` `punpcklqdq`, each `_xx` and `_xm`;
+//!   `cmppd_xxi` with an [`FpCmp`] predicate, `roundpd_xxi`,
+//!   `palignr_xxi`, `pshufd_xxi`
 //!
 //! A rip-relative field comes pre-filled with the addend of an
 //! `R_X86_64_PC32` relocation, the convention of LLVM and the GNU
@@ -118,11 +118,11 @@ pub use int_mov::{
 pub use mem::Mem;
 pub use reg::{Cond, Gpr, Index, Scale, Xmm};
 pub use simd::{
-    FpCmp, addpd_xm, addpd_xx, cmppd_xxi, divpd_xm, divpd_xx, movdqa_mx, movdqa_xm, movdqu_mx,
-    movdqu_xm, mulpd_xm, mulpd_xx, paddq_xm, paddq_xx, palignr_xxi, pand_xm, pand_xx, pandn_xm,
-    pandn_xx, pblendvb_xm, pblendvb_xx, pcmpeqq_xm, pcmpeqq_xx, pcmpgtq_xm, pcmpgtq_xx, pextrq_rxi,
-    pinsrq_xri, por_xm, por_xx, pshufd_xxi, psubq_xm, psubq_xx, ptest_xm, ptest_xx, punpcklqdq_xm,
-    punpcklqdq_xx, pxor_xm, pxor_xx, roundpd_xxi, subpd_xm, subpd_xx,
+    FpCmp, addpd_xm, addpd_xx, cmppd_xxi, divpd_xm, divpd_xx, movaps_mx, movaps_xm, movdqa_mx,
+    movdqa_xm, movdqu_mx, movdqu_xm, mulpd_xm, mulpd_xx, paddq_xm, paddq_xx, palignr_xxi, pand_xm,
+    pand_xx, pandn_xm, pandn_xx, pblendvb_xm, pblendvb_xx, pcmpeqq_xm, pcmpeqq_xx, pcmpgtq_xm,
+    pcmpgtq_xx, pextrq_rxi, pinsrq_xri, por_xm, por_xx, pshufd_xxi, psubq_xm, psubq_xx, ptest_xm,
+    ptest_xx, punpcklqdq_xm, punpcklqdq_xx, pxor_xm, pxor_xx, roundpd_xxi, subpd_xm, subpd_xx,
 };
 pub use sse::{
     Round, addsd_xm, addsd_xx, andnpd_xm, andnpd_xx, andpd_xm, andpd_xx, cvtsi2sd_xr,
