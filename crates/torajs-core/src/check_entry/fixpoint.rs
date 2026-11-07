@@ -34,6 +34,13 @@ pub(super) fn check_to_fixpoint(ast: &Ast) -> Checker {
     fixpoint_hidden(ast, &HashSet::new(), &ShadowedNames::default(), false)
 }
 
+/// The run of [`check_to_fixpoint`] that types every call by its
+/// callee's declared return, the type TS gives it, whichever run the
+/// lowering would take.
+pub(super) fn check_declared(ast: &Ast) -> Checker {
+    fixpoint_with(ast, true, &HashSet::new(), &ShadowedNames::default(), false)
+}
+
 /// [`check_to_fixpoint`] with the call arguments `hidden` holds read as
 /// values of any kind ([`super::hidden_any::settle`]), and the members
 /// `shadowed` holds retyped from the first run (a round the census over

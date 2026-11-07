@@ -145,7 +145,7 @@ pub use crate::check_type_to_ann::type_to_ann;
 // paths working.
 pub use crate::check_entry::{
     CheckArtifacts, check, check_with_arity, check_with_arity_warn, check_with_types,
-    collect_diagnostics, collect_errors, collect_types_and_errors,
+    collect_diagnostics, collect_errors, collect_types_and_errors, doc_types::DocTypes,
 };
 
 // Post-check monomorphization output (RFC

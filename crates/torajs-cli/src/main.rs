@@ -3,6 +3,7 @@ mod accessor_override_check_tests;
 mod ast_pipeline;
 #[cfg(test)]
 mod catch_infer_ir_tests;
+mod check_desugar;
 #[cfg(test)]
 mod closure_narrow_tests;
 mod cmd_build;

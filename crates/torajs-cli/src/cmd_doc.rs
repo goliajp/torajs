@@ -6,6 +6,7 @@
 //! conditions, else `main`, else `index.ts`.
 
 mod extract;
+mod infer;
 mod members;
 mod model;
 mod render;
@@ -70,7 +71,8 @@ fn print_help() {
     println!("          data files), are skipped");
     println!("  --json  one JSON document ({{\"version\":1,\"files\":[…]}}) instead of text");
     println!();
-    println!("Types are printed as written; a declaration without an annotation has none.");
+    println!("Types are printed as written; one left out prints as the checker infers it, or not");
+    println!("at all where it cannot tell (a value read from an import, for one).");
 }
 
 fn document(inputs: &[String]) -> Result<Vec<FileDoc>, String> {
@@ -172,10 +174,13 @@ fn file_doc(path: &Path, subpath: Option<String>) -> Result<FileDoc, String> {
     let dialect = script_dialect(path).unwrap_or_else(|| Dialect::of_path(path));
     let tokens = torajs_core::lexer::tokenize_as(&text, false, dialect)
         .map_err(|e| format!("{shown}: {e}"))?;
-    let (ast, tables) = torajs_core::parser::parse_program_doc(&text, &tokens, false, dialect)
+    let (mut ast, tables) = torajs_core::parser::parse_program_doc(&text, &tokens, false, dialect)
         .map_err(|e| format!("{shown}: {e}"))?;
+    ast.source = text.clone();
+    ast.warm_newline_cache();
     let src = scan::Src::new(&text, &tokens, &ast.type_ann_spans);
-    let nodes = extract::file_nodes(&ast, &tables, &src);
+    let inf = infer::Inference::new(&ast);
+    let nodes = extract::file_nodes(&inf, &tables, &src);
     Ok(FileDoc {
         path: shown,
         subpath,

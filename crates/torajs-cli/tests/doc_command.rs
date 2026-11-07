@@ -1,8 +1,11 @@
 //! `tr doc` over a three-file package: the text and the JSON it prints
 //! for the package's `exports` entries, written out by hand.
 
-use std::path::PathBuf;
+mod doc_support;
+
 use std::process::Command;
+
+use doc_support::{project, tr_doc};
 
 const PACKAGE: &str = "{\n  \"name\": \"demo\",\n  \"exports\": {\n    \".\": \"./index.ts\",\n    \
                        \"./shapes\": { \"types\": \"./shapes.d.ts\", \"import\": \"./shapes.ts\" },\n    \
@@ -82,30 +85,6 @@ export function twice<T>(x: T, pair: Map<string, T>): T[] {
 
 const TEXT: &str = include_str!("doc_command.txt");
 const JSON: &str = include_str!("doc_command.json");
-
-fn project(tag: &str, files: &[(&str, &str)]) -> PathBuf {
-    let dir = std::env::temp_dir().join(format!("tr-doc-{tag}-{}", std::process::id()));
-    std::fs::create_dir_all(&dir).unwrap();
-    for (name, src) in files {
-        std::fs::write(dir.join(name), src).unwrap();
-    }
-    dir
-}
-
-fn tr_doc(dir: &PathBuf, args: &[&str]) -> String {
-    let out = Command::new(env!("CARGO_BIN_EXE_tr"))
-        .arg("doc")
-        .args(args)
-        .current_dir(dir)
-        .output()
-        .unwrap();
-    assert!(
-        out.status.success(),
-        "tr doc failed: {}",
-        String::from_utf8_lossy(&out.stderr)
-    );
-    String::from_utf8(out.stdout).unwrap()
-}
 
 #[test]
 fn doc_prints_the_package_exports() {

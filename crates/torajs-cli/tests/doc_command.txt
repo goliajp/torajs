@@ -5,7 +5,7 @@ function add(a: number, b: number = 1): number
 
   @param a the first
 
-const answer
+const answer: 42
   The answer.
 
 let label: string

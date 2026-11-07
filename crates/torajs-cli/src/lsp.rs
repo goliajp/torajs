@@ -221,81 +221,9 @@ fn compute_diagnostics(uri: &Uri, text: &str) -> Vec<Diagnostic> {
             return vec![error_at_origin(format!("import error: {e}"))];
         }
 
-        if let Err(e) = torajs_core::ast::resolve_type_decls(&mut ast) {
-            return vec![error_at_origin(format!("parse error: {e}"))];
+        if let Err(msgs) = crate::check_desugar::desugar_for_check(&mut ast) {
+            return msgs.into_iter().map(error_at_origin).collect();
         }
-        // Block/CaseBlock redeclaration early errors on the raw AST.
-        torajs_core::ast::early_redecl_errors(&mut ast);
-        torajs_core::ast::dedupe_fn_decls(&mut ast);
-        torajs_core::ast::flatten_interface_extends(&mut ast);
-        if !ast.redecl_parse_errors.is_empty() {
-            return ast
-                .redecl_parse_errors
-                .iter()
-                .map(|msg| error_at_origin(format!("parse error: {msg}")))
-                .collect();
-        }
-        torajs_core::ast::unwrap_exports(&mut ast);
-        torajs_core::ast::desugar_using(&mut ast);
-        torajs_core::ast::inject_disposable_stack(&mut ast);
-        torajs_core::ast::inject_array_from_async(&mut ast);
-        torajs_core::ast::inject_promise_finally(&mut ast);
-        torajs_core::ast::inject_web_globals(&mut ast);
-        torajs_core::ast::inject_process(&mut ast);
-        torajs_core::ast::hoist_gen_fn_exprs(&mut ast);
-        torajs_core::ast::desugar_async_nested_fns(&mut ast);
-        torajs_core::ast::inject_async_generator_driver(&mut ast);
-        torajs_core::ast::mark_async_ssa_fns(&mut ast);
-        torajs_core::ast::desugar_async_state_machine(&mut ast);
-        torajs_core::ast::desugar_generators(&mut ast);
-        torajs_core::ast::desugar_async(&mut ast);
-        torajs_core::ast::desugar_builtin_new(&mut ast);
-        torajs_core::ast::desugar_regex_syntax_error(&mut ast);
-        torajs_core::ast::desugar_promise_try(&mut ast);
-        if !ast.regex_parse_errors.is_empty() {
-            return ast
-                .regex_parse_errors
-                .values()
-                .map(|msg| error_at_origin(format!("parse error: regex literal {msg}")))
-                .collect();
-        }
-        torajs_core::ast::desugar_prototype_call(&mut ast);
-        torajs_core::ast::inject_builtin_classes(&mut ast);
-        torajs_core::ast::rewrite_class_expr_self_names(&mut ast);
-        torajs_core::ast::desugar_classes(&mut ast);
-        torajs_core::ast::collect_private_touch_fns(&mut ast);
-        // §8.6.2 default-param TDZ — after desugar_classes, before materialize.
-        torajs_core::ast::desugar_dflt_param_tdz(&mut ast);
-        torajs_core::ast::materialize_expr_defaults(&mut ast);
-        torajs_core::ast::bind_this_param(&mut ast);
-        torajs_core::ast::rewrite_toplevel_this(&mut ast);
-        torajs_core::ast::synthesize_fn_constructors(&mut ast);
-        // See cmd_build: every factory exists by now (S-NEW 刀 4).
-        torajs_core::ast::route_non_class_new(&mut ast);
-        torajs_core::ast::synthesize_class_globals(&mut ast);
-        torajs_core::ast::tag_struct_field_closure_types(&mut ast);
-        torajs_core::ast::alias_arrow_arguments(&mut ast);
-        torajs_core::ast::lift_arrow_fns(&mut ast);
-        torajs_core::ast::infer_anonymous_closure_params(&mut ast);
-        torajs_core::ast::promote_this_fn_values(&mut ast);
-        torajs_core::ast_closure_param_tag::tag_closure_arg_params(&mut ast);
-        torajs_core::ast::synthesize_forwarders(&mut ast);
-        torajs_core::ast::synthesize_fn_to_closure_forwarders(&mut ast);
-        torajs_core::ast::wrap_escaping_fn_ident_bindings(&mut ast);
-        torajs_core::ast::desugar_function_prototype_methods(&mut ast);
-        torajs_core::ast::desugar_uninit_let(&mut ast);
-        torajs_core::ast::demote_dynamic_spread_method_calls(&mut ast);
-        torajs_core::ast::desugar_arguments_object(&mut ast);
-        torajs_core::ast::synthesize_script_global_fns(&mut ast);
-        torajs_core::ast::rewrite_split_for_i_to_iter(&mut ast);
-        torajs_core::ast::escape_analyze_array_literals(&mut ast);
-        torajs_core::ast::desugar_implicit_generics(&mut ast);
-        torajs_core::ast::apply_default_args(&mut ast);
-        torajs_core::ast::wrap_dynamic_spread_callees(&mut ast);
-        torajs_core::ast::apply_rest_args(&mut ast);
-        torajs_core::ast::apply_spread_args(&mut ast);
-        torajs_core::ast::fold_fromentries(&mut ast);
-        torajs_core::ast::synthesize_sig_thunks(&mut ast);
 
         // T-04 (v0.3.0) — switch to the diagnostic stream so warnings
         // surface alongside errors and per-site spans (where attached)

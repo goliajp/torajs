@@ -7,11 +7,13 @@ use std::collections::HashMap;
 use torajs_core::ast::{Ast, ExportStar, Stmt};
 use torajs_core::parser::{DocTables, StmtGap};
 
+use super::infer::Inference;
 use super::model::{self, Node};
 use super::scan::Src;
 
 /// The export nodes of one parsed file, in source order.
-pub(super) fn file_nodes(ast: &Ast, tables: &DocTables, src: &Src) -> Vec<Node> {
+pub(super) fn file_nodes(inf: &Inference, tables: &DocTables, src: &Src) -> Vec<Node> {
+    let ast = inf.ast;
     let mut locals: HashMap<&str, usize> = HashMap::new();
     let mut imports: HashMap<&str, &str> = HashMap::new();
     for (gi, g) in tables.stmt_gaps.iter().enumerate() {
@@ -76,7 +78,7 @@ pub(super) fn file_nodes(ast: &Ast, tables: &DocTables, src: &Src) -> Vec<Node> 
             continue;
         }
         let names = pending.remove(&gi).unwrap_or_default();
-        stmt_nodes(ast, src, g, names, &mut out);
+        stmt_nodes(inf, src, g, names, &mut out);
     }
     out.sort_by_key(|(at, _)| *at);
     out.into_iter().map(|(_, n)| n).collect()
@@ -85,7 +87,7 @@ pub(super) fn file_nodes(ast: &Ast, tables: &DocTables, src: &Src) -> Vec<Node> 
 /// The nodes one top-level statement contributes, `names` being the
 /// `export { … }` names its declarations are exported under.
 fn stmt_nodes(
-    ast: &Ast,
+    inf: &Inference,
     src: &Src,
     g: &StmtGap,
     names: Vec<(String, String)>,
@@ -100,9 +102,9 @@ fn stmt_nodes(
             .collect()
     };
     let mut nodes: Vec<Node> = Vec::new();
-    match &ast.stmts[g.stmt] {
+    match &inf.ast.stmts[g.stmt] {
         Stmt::ExportDecl { inner: Some(d), .. } => {
-            for mut n in describe(src, d, ti + 1, tj) {
+            for mut n in describe(inf, src, d, ti + 1, tj) {
                 n.exported_as = vec![n.name.clone()];
                 n.exported_as.extend(extra(&n.name));
                 nodes.push(n);
@@ -145,7 +147,7 @@ fn stmt_nodes(
         }
         Stmt::ExportDecl { .. } => {}
         s if !names.is_empty() => {
-            for mut n in describe(src, s, ti, tj) {
+            for mut n in describe(inf, src, s, ti, tj) {
                 n.exported_as = extra(&n.name);
                 if !n.exported_as.is_empty() {
                     nodes.push(n);
@@ -204,13 +206,15 @@ fn default_node(src: &Src, head: usize, end: usize) -> Node {
 }
 
 /// The nodes for the declaration `d`, whose tokens are `head..end`.
-fn describe(src: &Src, d: &Stmt, head: usize, end: usize) -> Vec<Node> {
+fn describe(inf: &Inference, src: &Src, d: &Stmt, head: usize, end: usize) -> Vec<Node> {
     let kw = model::keyword_at(src, head, end);
     match (src.t(kw), d) {
         ("enum" | "class" | "interface", _) => vec![model::body_node(src, head, kw, end)],
         // an overload signature parses to an empty block
         ("function", Stmt::FnDecl { .. } | Stmt::AmbientDecl { .. } | Stmt::Block(_)) => {
-            vec![model::function_node(src, head, end)]
+            let mut n = model::function_node(src, head, end);
+            inf.function(src, d, &mut n);
+            vec![n]
         }
         (_, Stmt::TypeDecl { .. }) => vec![model::type_alias_node(src, head, kw, end)],
         (_, Stmt::LetDecl { .. } | Stmt::Multi(_) | Stmt::AmbientDecl { .. }) => {
@@ -219,6 +223,12 @@ fn describe(src: &Src, d: &Stmt, head: usize, end: usize) -> Vec<Node> {
             names
                 .into_iter()
                 .filter_map(|n| model::variable_node(src, kw, end, n))
+                .map(|mut n| {
+                    if n.ty.is_none() {
+                        inf.variable(src, d, n.header.0, end, &mut n);
+                    }
+                    n
+                })
                 .collect()
         }
         _ => Vec::new(),

@@ -19,6 +19,9 @@ pub(super) struct Node {
     pub ty: Option<String>,
     pub members: Vec<Member>,
     pub from: Option<String>,
+    /// a function header's first token and its parameter list's `(`;
+    /// a variable's name token
+    pub header: (usize, usize),
 }
 
 #[derive(Debug, Default)]
@@ -28,6 +31,8 @@ pub(super) struct ParamDoc {
     pub optional: bool,
     pub rest: bool,
     pub has_default: bool,
+    /// its tokens: start, past the name (and `?`), end
+    pub toks: (usize, usize, usize),
 }
 
 #[derive(Debug, Default)]
@@ -107,6 +112,7 @@ pub(super) fn params(src: &Src, open: usize, end: usize) -> (Vec<ParamDoc>, usiz
             p.optional = true;
             m += 1;
         }
+        p.toks = (a, m, b);
         if src.t(m) == ":" {
             let te = src.type_end(m + 1, b, false);
             p.ty = Some(src.slice(m + 1, te));
@@ -154,6 +160,7 @@ pub(super) fn function_node(src: &Src, head: usize, end: usize) -> Node {
         type_params,
         params,
         return_type,
+        header: (head, open),
         ..Node::default()
     }
 }
@@ -236,6 +243,7 @@ pub(super) fn variable_node(src: &Src, kw: usize, end: usize, name: &str) -> Opt
         name: name.to_string(),
         signature,
         ty,
+        header: (at, at),
         ..Node::default()
     })
 }
