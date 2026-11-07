@@ -209,12 +209,21 @@ pub(in crate::ast) fn close_real_parents_over_chain(
 /// `undefined` is none) is the one every other function reached
 /// through `any` is twinned by (`declares_lossy_slot`); the receiver
 /// head carries the class's own annotation and is the mono adapter's
-/// env, not an argv slot.
-pub(super) fn has_lossy_param(ast: &Ast, tables: &TypeAliasTables, params: &[Param]) -> bool {
+/// env, not an argv slot. A slot typed by a bare type parameter has no
+/// verdict before monomorphization: the instance answers for it.
+pub(super) fn has_lossy_param(
+    ast: &Ast,
+    tables: &TypeAliasTables,
+    params: &[Param],
+    type_params: &[String],
+) -> bool {
     use crate::check_monomorph_any_widen::struct_escape::declares_lossy_slot;
+    let generic = |p: &Param| {
+        (p.type_ann.as_deref()).is_some_and(|a| type_params.iter().any(|t| t == a.trim()))
+    };
     params.iter().any(|p| match p.default {
         Some(d) if !crate::ast::is_absent_default(ast, d) => twin_runs_default(ast, d),
-        _ => declares_lossy_slot(&tables.aliases, &tables.generic_alias_decls, [p]),
+        _ => !generic(p) && declares_lossy_slot(&tables.aliases, &tables.generic_alias_decls, [p]),
     })
 }
 

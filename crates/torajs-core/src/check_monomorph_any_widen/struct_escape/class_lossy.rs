@@ -10,7 +10,10 @@
 //! arguments against the slots and never needs it. So the twin is cut
 //! only for a key the receiver gate of a literal's methods
 //! ([`RecvGate`]) says some call off an `any` value may name, or that
-//! may be read as a value or through a computed key. The desugar left
+//! may be read as a value or through a computed key, and for a class
+//! whose instances the check admitted where another class's are
+//! expected: a call through that class's type hands the method the
+//! arguments written for the other's (`class_crossing`). The desugar left
 //! these methods to this lane (`ast.deferred_cmany`); a method whose
 //! body reads its receiver or `arguments` took its twin there.
 //!
@@ -24,7 +27,7 @@ use std::collections::{HashMap, HashSet, VecDeque};
 use super::closure::{all_any, inner_suffix};
 use super::declares_lossy_slot;
 use super::recv_gate::RecvGate;
-use crate::ast::{Ast, ExprId, Param, Stmt};
+use crate::ast::{Ast, ExprId, Param, Stmt, mangle_key};
 use crate::check::Checker;
 use crate::check_monomorph::WorkItem;
 use crate::check_monomorph_any_widen::{RetFace, emit_widened_spec};
@@ -99,9 +102,18 @@ pub(super) fn run(
         .map(|(m, _)| ast.deferred_cmany[m].as_str())
         .collect();
     let gate = RecvGate::new(ast, &c.expr_types, keys.as_ref());
+    // an instance admitted where another class's is expected runs its
+    // method with the arguments a call through that class's type writes
+    let crossed: HashSet<String> = (crate::check_assignable::class_crossing::noted())
+        .into_values()
+        .flatten()
+        .collect();
     lossy.retain(|(m, _)| {
         let key = &ast.deferred_cmany[m];
-        gate.called_off_any(key) || gate.may_rebind(key)
+        let class = (m["__cm_".len()..]).strip_suffix(&format!("__{}", mangle_key(key)));
+        gate.called_off_any(key)
+            || gate.may_rebind(key)
+            || class.is_some_and(|c| crossed.contains(c))
     });
     // the twins seed the fixpoint in a fixed order
     lossy.sort_by(|a, b| a.0.cmp(&b.0));

@@ -95,7 +95,7 @@ pub(in crate::ast) fn mint_generic_twin(
     if !reads_receiver
         && !reads_arguments
         && (deferred::defer(&mut cloner, (mono_name, key), type_params, params)
-            || !has_lossy_param(cloner.ast, tables, params))
+            || !has_lossy_param(cloner.ast, tables, params, type_params))
     {
         neutralize_clone(&mut cloner);
         return;

@@ -51,7 +51,8 @@ pub(in crate::ast) fn mint_static_generic_twin(
     let reads_this = rebind_this_sites(&mut cloner);
     // a twin for its slots alone serves only a call through `any`
     if !reads_this
-        && !(reached(cloner.ast, mono_name, key) && has_lossy_param(cloner.ast, tables, params))
+        && !(reached(cloner.ast, mono_name, key)
+            && has_lossy_param(cloner.ast, tables, params, type_params))
     {
         neutralize_clone(&mut cloner);
         return;
