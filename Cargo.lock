@@ -595,6 +595,7 @@ dependencies = [
  "torajs-elf",
  "torajs-macho",
  "torajs-obj",
+ "torajs-pe",
  "torajs-rtimage",
  "torajs-rtimage-test",
  "torajs-syscall",

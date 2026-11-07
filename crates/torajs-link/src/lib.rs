@@ -46,6 +46,7 @@ pub mod archive_link_member_scan;
 pub mod archive_link_rebase_assembly;
 pub mod archives_merge;
 pub mod class_name_table_layout;
+pub mod coff;
 mod dead_strip_config;
 mod dead_strip_cut;
 mod dead_strip_diag;

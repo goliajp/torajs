@@ -1,0 +1,5 @@
+LIBRARY imported.dll
+EXPORTS
+ImportedFn
+ImportedData DATA
+ByOrdinal @5 NONAME
