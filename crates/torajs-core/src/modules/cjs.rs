@@ -21,6 +21,9 @@
 //!   `exports` property is an accessor over the slot.
 //! - top-level `this` is the object the slot starts with (the wrapper
 //!   is called with it as the receiver).
+//! - a `require` or `module` that some scope of the code binds (a
+//!   parameter, a catch binding, a declaration) is that binding: only
+//!   the references no scope binds are rewritten.
 //!
 //! The slot is `any`. A module whose code is sloppy (no `"use strict"`
 //! directive) compiles only inside a program of the sloppy goal: the
@@ -35,19 +38,26 @@ use crate::ast::{Ast, Expr, ExprId, Stmt};
 /// A literal `require` call: its arena index and its specifier.
 pub(super) type Site = (usize, String);
 
-/// The literal `require` calls among `exprs`, none when the code
-/// declares `require` itself (`stmts` are its statements).
+/// The literal `require` calls among `exprs` whose `require` no scope
+/// of the code binds (`stmts` are its statements): a function that
+/// takes a `require` parameter, as a bundle's module wrapper does,
+/// calls its own.
 pub(super) fn sites_in(ast: &Ast, exprs: Range<usize>, stmts: &[Stmt]) -> Vec<Site> {
-    let found: Vec<Site> = exprs
-        .filter_map(|i| literal_require(ast, &ast.exprs[i]).map(|s| (i, s)))
+    let found: Vec<(usize, ExprId, String)> = exprs
+        .filter_map(|i| literal_require(ast, &ast.exprs[i]).map(|(c, s)| (i, c, s)))
         .collect();
-    if found.is_empty() || declares(stmts, "require") {
+    if found.is_empty() || imports(stmts, "require") {
         return Vec::new();
     }
-    found
+    let free = free_sites(ast, stmts, "require");
+    (found.into_iter())
+        .filter(|(_, callee, _)| free.contains(callee))
+        .map(|(i, _, spec)| (i, spec))
+        .collect()
 }
 
-fn literal_require(ast: &Ast, e: &Expr) -> Option<String> {
+/// The callee and the specifier of a call `require("<literal>")`.
+fn literal_require(ast: &Ast, e: &Expr) -> Option<(ExprId, String)> {
     let Expr::Call { callee, args } = e else {
         return None;
     };
@@ -55,15 +65,35 @@ fn literal_require(ast: &Ast, e: &Expr) -> Option<String> {
         return None;
     };
     match (&ast.exprs[callee.0 as usize], &ast.exprs[arg.0 as usize]) {
-        (Expr::Ident(n), Expr::String(s)) if n == "require" => s.as_str().map(str::to_string),
+        (Expr::Ident(n), Expr::String(s)) if n == "require" => {
+            s.as_str().map(|s| (*callee, s.to_string()))
+        }
         _ => None,
     }
 }
 
-fn declares(stmts: &[Stmt], name: &str) -> bool {
-    let mut names = HashSet::new();
-    crate::ast::delete_bare_name::collect_declared_names(stmts, &mut names);
-    names.contains(name)
+/// The references to `name` in `stmts` that no scope of theirs binds.
+fn free_sites(ast: &Ast, stmts: &[Stmt], name: &str) -> HashSet<ExprId> {
+    crate::ast::free_vars_write::free_sites_of_body(ast, stmts, name)
+        .into_iter()
+        .collect()
+}
+
+/// Does an import declaration among `stmts` bind `name`?
+fn imports(stmts: &[Stmt], name: &str) -> bool {
+    stmts.iter().any(|s| match s {
+        Stmt::ImportDecl {
+            default,
+            namespace,
+            named,
+            ..
+        } => {
+            default.as_deref() == Some(name)
+                || namespace.as_deref() == Some(name)
+                || (named.iter()).any(|(n, alias)| alias.as_deref().unwrap_or(n) == name)
+        }
+        _ => false,
+    })
 }
 
 struct Unit {
@@ -177,21 +207,18 @@ fn load(
         return Err(format!("require {} parse: {msg}", path.display()));
     }
     let slot = format!("__cjs{k}_exports");
-    let mut rewritten: HashSet<usize> = HashSet::new();
-    if !declares(&body, "module") {
-        for i in exprs.clone() {
-            if let Expr::Member { obj, name } = &ast.exprs[i]
-                && name == "exports"
-                && is_ident(ast, *obj, "module")
-            {
-                rewritten.insert(obj.0 as usize);
-                ast.exprs[i] = Expr::Ident(slot.clone());
-            }
+    // a `module` some scope of the body binds (a bundle's module
+    // wrapper's parameter, say) is that binding, not this module's
+    let mut free = free_sites(ast, &body, "module");
+    for i in exprs.clone() {
+        if let Expr::Member { obj, name } = &ast.exprs[i]
+            && name == "exports"
+            && free.remove(obj)
+        {
+            ast.exprs[i] = Expr::Ident(slot.clone());
         }
     }
-    let uses_module = exprs.clone().any(|i| {
-        !rewritten.contains(&i) && matches!(&ast.exprs[i], Expr::Ident(n) if n == "module")
-    });
+    let uses_module = !free.is_empty();
     let uses_this = ast.exprs[exprs.clone()]
         .iter()
         .any(|e| matches!(e, Expr::This));
@@ -204,10 +231,6 @@ fn load(
         },
         sites,
     ))
-}
-
-fn is_ident(ast: &Ast, e: ExprId, name: &str) -> bool {
-    matches!(&ast.exprs[e.0 as usize], Expr::Ident(n) if n == name)
 }
 
 /// Module `k`'s slot, state, init function and the empty wrapper its
