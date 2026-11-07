@@ -227,6 +227,8 @@ fn verdict<'o>(
             (call(ast, expr_types, (id, *callee), args), None)
         }
         Expr::ObjectLit { fields } => (literal(expr_types, facts.optional_number, fields), None),
+        // a bulk writer read as a value (`write_sites::escaped_bulk`)
+        Expr::Member { .. } => (Hit::All(super::write_hit::Kind::Unknown), None),
         _ => (Hit::None, None),
     };
     if matches!(hit, Hit::None) {

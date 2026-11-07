@@ -1,17 +1,10 @@
 //! Build the per-module `Intrinsics` table that the Pass-2 lowerer
-//! reads to resolve each runtime-helper FuncId. After Pass-0 batches
-//! A-D (chunks 323-326) each declared its sub-system's FuncIds into a
-//! holder struct (`InitA` / `InitB` / `InitC` / `InitD`), the
-//! corresponding aggregate became a 467-LOC `Intrinsics { field:
-//! init_X.group.subfield, ... }` literal inside `lower_inner`. This
-//! sibling drains that literal out of the god-fn (chunk-330 of the
-//! lower_inner RFC decomp, after Pass 0.5 / Pass 1 siblings in
-//! chunks 328-329).
+//! reads to resolve each runtime-helper FuncId, from the holder structs
+//! Pass 0 declared (`InitA` / `InitB` / `InitC` / `InitD`).
 //!
-//! Pure mechanical move: every field assignment is preserved
-//! verbatim. The only non-init_X-derived field is
-//! `env_drop_trivial`, which is built in `lower_inner` from a
-//! freshly-synthesized FuncId and passed in as the first argument.
+//! Every field is a plain copy of an init_X field except
+//! `env_drop_trivial`, which `lower_inner` builds from a
+//! freshly-synthesized FuncId and passes in as the first argument.
 
 use crate::ssa::{self, FuncId};
 use crate::ssa_lower::Intrinsics;
@@ -434,6 +427,7 @@ pub(crate) fn build(
         any_payload_rc_inc: init_c.any_substrate.any_payload_rc_inc,
         anyv_retain: init_c.any_substrate.anyv_retain,
         proto_register: init_c.any_substrate.proto_register,
+        class_watch: init_c.any_substrate.class_watch,
         proto_link_fresh: init_c.any_substrate.proto_link_fresh,
         register_native_error: init_c.any_substrate.register_native_error,
         proto_get: init_c.any_substrate.proto_get,
@@ -453,7 +447,6 @@ pub(crate) fn build(
         json_parse_reviver: init_c.json_raw.json_parse_reviver,
         json_value_is: init_c.json_raw.json_value_is,
         ns_object_json: init_c.json_raw.ns_object_json,
-
         class_register: init_c.any_substrate.class_register,
         error_proto_install: init_c.any_substrate.error_proto_install,
         error_is_error: init_c.any_substrate.error_is_error,

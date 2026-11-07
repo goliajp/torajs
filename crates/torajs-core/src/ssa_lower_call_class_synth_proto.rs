@@ -47,6 +47,7 @@ pub(crate) fn try_lower_proto_register(ctx: &mut LowerCtx<'_>, args: &[ExprId]) 
     let proto_op = ctx.lower_expr(args[0]);
     let cur_block = ctx.cur_block;
     if let Some(tag) = ctx.class_name_to_tag.get(&cname).copied() {
+        crate::ssa_lower_call_reparent_guard::emit_class_watch(ctx, tag, &proto_op);
         let proto_register = ctx.intrinsics.proto_register;
         ctx.f.append_void(
             cur_block,

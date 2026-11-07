@@ -101,6 +101,9 @@ pub(crate) unsafe fn struct_method(
                 // A re-parented instance (RFC 20260920) answers its
                 // class's methods and accessors only if its user
                 // chain still reaches them — the chain read below.
+                if proto_touched(class_tag) {
+                    return get_then_call(obj, name_str, argv, argc);
+                }
                 let reparented = crate::member_get_layout::obj_user_proto_raised(obj);
                 let mut mflags: u32 = 0;
                 let adapter =
@@ -216,6 +219,42 @@ pub(crate) unsafe fn struct_method(
         // No layout / absent field → the inherited Object.prototype
         // surface, mirroring the dynobj arm's absent branch.
         object_proto_fallback(obj, mid, name_str, true, core::ptr::null_mut(), argv, argc)
+    }
+}
+
+/// Whether a user write reached a prototype on the chain of the class of
+/// `class_tag`: what [[Get]] answers for a name may then differ from the
+/// tables, which only know what the class declared.
+fn proto_touched(class_tag: u32) -> bool {
+    use torajs_abi::dynobj::CLASS_TOUCHED_PROTO;
+    torajs_rc::class_touched::class_touched(class_tag) & CLASS_TOUCHED_PROTO != 0
+}
+
+/// §13.3.6.1 EvaluateCall over `obj.<name>`: [[Get]] with `obj` as
+/// the receiver, then Call with `obj` as `this`.
+///
+/// # Safety
+/// As [`struct_method`], with `name_str` a live Str cell.
+unsafe fn get_then_call(
+    obj: *mut c_void,
+    name_str: *const u8,
+    argv: *const u64,
+    argc: i64,
+) -> AnyValue {
+    unsafe {
+        let recv = crate::nanbox_encode::__torajs_anyv_box_from_pair(4, obj as i64);
+        let f = crate::member_get_receiver::__torajs_any_member_get_with_receiver(
+            recv,
+            name_str.cast(),
+            recv,
+        );
+        if __torajs_throw_check() != 0 {
+            return f;
+        }
+        let r =
+            crate::method_call_closure_dispatch::__torajs_any_call_with_this(f, recv, argv, argc);
+        crate::nanbox_ffi::__torajs_anyv_rc_dec(f);
+        r
     }
 }
 

@@ -20,12 +20,8 @@
 //!    fields start past the 32-byte header, so a user's
 //!    `(o.flags & 4) !== 0` never reads as one; nor does a load of a
 //!    typed stack slot (`alloca`), which also sits at offset 0.
-//! 4. **Length guard** — `icmp ult i, len` / `icmp uge i, len` with
-//!    `len` the array length word (`load p +8`, or the register cell
-//!    `len_promote` keeps it in across a loop): the out-of-bounds arm
-//!    (a grow on a store, `undefined` on a read, the empty arm of a
-//!    pop / shift, whose guard is `icmp uge 0, len`). Only bounds
-//!    checks compare unsigned; loop conditions use `slt`.
+//! 4. **Length guard** — the out-of-bounds arm of an unsigned compare
+//!    against the array length word (`bounds`).
 //! 5. **Boxed-value guard** — a compare of `ptrtoint v` (the null test
 //!    of a pointer the lowerer loaded) or of its tag bits (`and` with a
 //!    mask, `lshr 48`) with a constant, or an `and` / `or` of such
@@ -43,11 +39,8 @@
 //!    Not when an operand is a call's answer: the generic kernels box
 //!    a double whenever an input was not an int (`+s` on a numeric
 //!    string), so the else arm is the one that runs.
-//! 7. **Hole test** — `icmp eq|ne (load …), null` whose null arm only
-//!    spells `undefined` (the generic or string undefined cell) and
-//!    joins: the slot of a pointer element is NULL only where the
-//!    program grew an array past a gap and reads the gap.
-//!
+//! 7. **Hole test** — the null arm of a pointer slot load that only
+//!    spells `undefined` (`hole`).
 //! 8. **Prototype slot probe** — `icmp eq|ne (ptrtoint (load
 //!    (global_ref BUILTIN_PROTO_SLOTS) +off)), 0`: the slot holds a
 //!    builtin's prototype once something forced the mint (a read of
@@ -56,6 +49,9 @@
 //!    deciding on the walk, is the one a program that never reaches
 //!    for the prototype never takes (the `in` operator's check past the
 //!    own face of a plain object literal).
+//! 9. **Class-touched probe** — the raised arm of a class's slot in the
+//!    class-touched table, raised once a user write reached a class
+//!    prototype (`class_touched`).
 //!
 //! Every other branch predicts nothing, and nothing splits on it: the
 //! lowerer emits many conditionals no rule reads (loop versioning on a
@@ -81,9 +77,11 @@ use crate::ssa::{
 use crate::ssa_lower_call_in_op::absent_in::BUILTIN_PROTO_SLOTS_SYM;
 
 mod bounds;
+mod class_touched;
 mod defs;
 mod hole;
 use bounds::{length_cells, out_of_bounds_arm};
+use class_touched::is_class_touched_probe;
 use defs::{Defs, single_defs, value_def};
 use hole::hole_arm;
 
@@ -153,6 +151,8 @@ pub fn cold_arms(func: &Function) -> Vec<(BlockId, BlockId, f64)> {
             Some((oob, P_SLOW_PATH))
         } else if let Some(minted) = cond.and_then(|c| minted_arm(c, &defs, t, e)) {
             Some((minted, P_SLOW_PATH))
+        } else if cond.is_some_and(|c| is_class_touched_probe(c, &defs)) {
+            Some((t, P_SLOW_PATH))
         } else if cond.is_some_and(|c| is_boxed_guard(c, &defs, 1)) && one_calls() {
             Some((calling_arm(), P_SLOW_PATH))
         } else if cond.is_some_and(|c| is_int_pair_test(c, &defs)) {

@@ -80,6 +80,7 @@ pub(super) fn try_lower_unit_wire(ctx: &mut LowerCtx<'_>, args: &[ExprId]) -> Op
     let class_op = ctx.lower_expr(*class_id);
     let proto_op = ctx.lower_expr(*proto_id);
     let parent_op = ctx.lower_expr(*parent_id);
+    crate::ssa_lower_call_reparent_guard::emit_class_watch(ctx, tag, &proto_op);
     let wire = ctx.intrinsics.class_unit_wire;
     let cur_block = ctx.cur_block;
     ctx.f.append_void(
