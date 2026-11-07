@@ -12,6 +12,7 @@ use super::*;
 mod doc_tests;
 mod fresh;
 mod labelled_fn;
+mod nested;
 pub(crate) mod synth;
 
 pub fn parse(source: &str, tokens: &[Spanned]) -> Result<Ast, String> {
@@ -213,29 +214,7 @@ fn parse_goal_tables(
     crate::ast::record_legacy_octal_sites(target, source, tokens);
     let stmt_offset = target.stmts.len();
     let id_offset = target.exprs.len() as u32;
-    // 420-06 — a NESTED parse (lib / eval / builtin-injection source
-    // appended to a non-empty arena) records class spans that index
-    // ITS source text, not `ast.source`; slicing the main text with
-    // them is garbage or out of bounds (the disposable-stack inject
-    // panicked erase_types). Snapshot the WHOLE table and restore it
-    // on exit: a key-only snapshot dropped the nested parse's new
-    // entries but let a same-named nested class OVERWRITE the main
-    // file's row in place (knife D — `class S1` in both entry and
-    // lib), handing the entry's toString slice a span into the lib's
-    // text. A whole-program parse starts from an empty arena and
-    // keeps its spans.
-    let nested_spans_snapshot = (stmt_offset > 0 || id_offset > 0).then(|| {
-        (
-            target.class_decl_spans.clone(),
-            target.class_decl_spans_by_decl.clone(),
-        )
-    });
-    // Same nested-parse story for the program-level `"use strict"`
-    // verdict: an imported module is its own program and an eval text
-    // is its own Script, so neither may answer the question "did the
-    // ENTRY say it" (the field's doc). Snapshot and restore.
-    let nested_prologue =
-        (stmt_offset > 0 || id_offset > 0).then_some(target.program_strict_prologue);
+    let kept = nested::Kept::take(target, stmt_offset, id_offset);
     let prior_kinds = super::fn_kind_split::PriorKinds {
         async_fns: target.async_fns.clone(),
         async_gens: target.async_generator_fns.clone(),
@@ -275,14 +254,8 @@ fn parse_goal_tables(
             &prior_kinds,
         );
     }
-    if let Some((snap, snap_by_decl)) = nested_spans_snapshot {
-        target.class_decl_spans = snap;
-        if text_at == 0 {
-            target.class_decl_spans_by_decl = snap_by_decl;
-        }
-    }
-    if let Some(was) = nested_prologue {
-        target.program_strict_prologue = was;
+    if let Some(kept) = kept {
+        kept.restore(target, text_at);
     }
     result?;
     Ok((stmt_offset, tables))
