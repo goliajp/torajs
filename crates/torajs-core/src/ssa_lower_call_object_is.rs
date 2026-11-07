@@ -8,7 +8,7 @@
 //!
 //!   - `Type::F64`         → `__torajs_object_is_f64`
 //!     (NaN/NaN → `true`, +0/-0 → `false`; bit-level compare per spec)
-//!   - `Type::Str`         → `__torajs_str_eq` (value compare)
+//!   - `Type::Str` / `Substr` pair → the `===` string compare
 //!   - `Type::I64` / `Bool` / heap pointer → `ICmp Eq` directly
 //!     (same memory representation, so equality is identity)
 //!
@@ -122,6 +122,17 @@ pub(crate) fn try_lower(
         drop_fresh(ctx, [(a_op, a_ty, a_borrow), (b_op, b_ty, b_borrow)]);
         return Some(Operand::Value(r));
     }
+    // A view and a flat string are one JS type, and two views are not
+    // the same cell when their text is the same: SameValue on two
+    // strings is the content compare `===` makes.
+    let stringish = |t: Type| matches!(t, Type::Str | Type::Substr);
+    if stringish(a_ty) && stringish(b_ty) {
+        let r =
+            crate::ssa_lower_binop_inner_str_cmp::try_lower(ctx, crate::ast::BinOp::Eq, a_op, b_op)
+                .expect("a string pair takes the string compare");
+        drop_fresh(ctx, [(a_op, a_ty, a_borrow), (b_op, b_ty, b_borrow)]);
+        return Some(r);
+    }
     if a_ty != b_ty {
         // JS Number is ONE type — the I64/F64 split is a torajs
         // internal representation detail, so a numeric cross-tag
@@ -198,12 +209,6 @@ pub(crate) fn try_lower(
                 plain
             }
         }
-        Type::Str => ctx.f.append_inst(
-            cur_block,
-            InstKind::Call(ctx.intrinsics.str_eq, vec![a_op, b_op]),
-            Type::Bool,
-            None,
-        ),
         _ => ctx.f.append_inst(
             cur_block,
             InstKind::ICmp(IPred::Eq, a_op, b_op),
