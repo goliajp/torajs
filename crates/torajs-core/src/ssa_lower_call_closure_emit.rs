@@ -125,7 +125,7 @@ pub(crate) fn emit_closure_callee_with_this(
     }
     for (i, a) in args.iter().enumerate() {
         // the arg lowers against the param type (`lower_indirect_arg`)
-        let raw = ctx.lower_indirect_arg(*a, user_params.get(i));
+        let raw = ctx.lower_indirect_arg(*a, user_params.get(i), Some(eid));
         temps.push(ctx, *a, raw);
         if i >= user_params.len() {
             continue; // beyond-arity: evaluated, value unused

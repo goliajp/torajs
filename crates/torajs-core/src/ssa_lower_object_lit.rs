@@ -243,6 +243,7 @@ pub(crate) use entries::make_way;
 mod open_spread;
 pub(crate) mod optional_number;
 mod order;
+mod param_ann;
 mod regular_field;
 pub(crate) use regular_field::place;
 mod slot_fit;

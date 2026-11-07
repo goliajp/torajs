@@ -57,7 +57,7 @@ pub(super) fn try_lower_local_fnsig(
         .enumerate()
         .map(|(i, a)| {
             // the arg lowers against the param type (`lower_indirect_arg`)
-            let raw = ctx.lower_indirect_arg(*a, target_params.get(i));
+            let raw = ctx.lower_indirect_arg(*a, target_params.get(i), Some(eid));
             temps.push(ctx, *a, raw);
             // RFC 20260707 chunk 626 — typed array into an Arr<Any>
             // param marks the block's elem kind (self-gating).

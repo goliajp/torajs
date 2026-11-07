@@ -120,7 +120,7 @@ pub(crate) fn try_lower(
         .map(|sig| ctx.fn_sigs[sig.0 as usize].0.clone())
         .unwrap_or_default();
     for (i, a) in args.iter().enumerate() {
-        let v = ctx.lower_indirect_arg(*a, param_tys.get(i));
+        let v = ctx.lower_indirect_arg(*a, param_tys.get(i), Some(eid));
         if let Some((op, ty)) = ctx.throw_temp_of(*a, &v) {
             arg_toks.push(ctx.push_throw_temp(op, ty));
         }

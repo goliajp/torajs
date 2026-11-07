@@ -95,7 +95,7 @@ pub(crate) fn try_lower(
         );
     }
     match ssa_field_ty {
-        Type::FnSig(sig_id) => Some(emit_fnsig_call(ctx, recv_op, offset, sig_id, args, pad_n)),
+        Type::FnSig(s) => Some(emit_fnsig_call(ctx, eid, recv_op, offset, s, args, pad_n)),
         Type::Closure(user_sig_id) if is_variadic || is_face_slot_field(ctx, obj, name) => {
             let closure_env = ctx.f.append_inst(
                 ctx.cur_block,
@@ -353,7 +353,7 @@ fn emit_closure_call(
     // releases right away — no callee ever borrows it.
     let declared = site.user_params.len();
     for (i, a) in args.iter().enumerate() {
-        let op = ctx.lower_indirect_arg(*a, site.user_params.get(i));
+        let op = ctx.lower_indirect_arg(*a, site.user_params.get(i), call);
         if i >= declared {
             ctx.release_owned_temp(*a, &op);
             continue;
