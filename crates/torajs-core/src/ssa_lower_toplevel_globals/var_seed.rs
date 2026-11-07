@@ -48,8 +48,9 @@ pub(crate) fn seed_slots(ctx: &mut LowerCtx<'_>) {
     }
 }
 
-/// A body reads a seeded slot as one that may hold the sentinel, unless
-/// one of its own bindings shadows the name.
+/// A body reads a seeded slot, and a slot an assertion out of `any`
+/// initializes, as one that may hold the sentinel, unless one of its
+/// own bindings shadows the name.
 pub(crate) fn register(ctx: &mut LowerCtx<'_>) {
     for (name, ty) in seeded(ctx) {
         if ctx.locals.contains_key(&name) {
@@ -63,6 +64,100 @@ pub(crate) fn register(ctx: &mut LowerCtx<'_>) {
             }
             _ => false,
         };
+    }
+    for name in ctx.proofs.asserted_from_any() {
+        if !ctx.locals.contains_key(name)
+            && ctx
+                .globals
+                .get(name)
+                .is_some_and(|t| t.spells_undef_with_generic_cell())
+        {
+            ctx.undefable_heap_lets.insert(name.clone());
+        }
+    }
+}
+
+/// The top-level bindings whose initializer asserts an `any` value
+/// into a pointer-shaped type (`const m = u as Map<K, V>`). The slot
+/// holds the type's undefined cell when the value is `undefined`
+/// (`ssa_lower_stmt_let_decl_global::asserted_any_into_heap`), and the
+/// checker types every read as the asserted type.
+pub(crate) fn asserted_from_any(
+    ast: &crate::ast::Ast,
+    expr_types: &std::collections::HashMap<ExprId, crate::check::Type>,
+) -> std::collections::HashSet<String> {
+    let asserts = |init: ExprId| {
+        matches!(ast.get_expr(init), Expr::As { expr, .. }
+        if matches!(expr_types.get(expr), Some(crate::check::Type::Any))
+            && expr_types.get(&init).is_some_and(
+                crate::ssa_lower_nullable_guard::spells_undef_with_generic_cell,
+            ))
+    };
+    (crate::ast::toplevel_stmts_flat(ast).into_iter())
+        .filter_map(|s| match s {
+            crate::ast::Stmt::ExportDecl {
+                inner: Some(inner), ..
+            } => Some(inner.as_ref()),
+            s => Some(s),
+        })
+        .filter_map(|s| match s {
+            crate::ast::Stmt::LetDecl { name, init, .. } if asserts(*init) => Some(name.clone()),
+            _ => None,
+        })
+        .collect()
+}
+
+/// The type an un-annotated top-level binding's initializer asserts an
+/// `any` value into, when that is an object or array layout
+/// (`const f = raw as Foo`, `JSON.parse(s) as Foo[]`).
+pub(crate) fn asserted_layout_ann(
+    ast: &crate::ast::Ast,
+    expr_types: &std::collections::HashMap<ExprId, crate::check::Type>,
+    init: ExprId,
+    slot: Type,
+) -> Option<String> {
+    let Expr::As { expr, ty_ann } = ast.get_expr(init) else {
+        return None;
+    };
+    (ty_ann != "__nonnull__"
+        && matches!(slot, Type::Obj(_) | Type::Arr(_))
+        && matches!(expr_types.get(expr), Some(crate::check::Type::Any)))
+    .then(|| ty_ann.clone())
+}
+
+/// Whether such a binding's slot holds the `any` box rather than the
+/// layout. A copy into the layout would detach the binding from writes
+/// through the value's other holders (`raw.v = 9` is visible through
+/// `f`), so only a value nothing else holds (`JSON.parse(s) as Foo[]`,
+/// [`crate::ssa_lower_any_cast::asserted::fresh_value`]) is cast into an
+/// object layout, or an array of object or scalar elements decoded, at
+/// the store, where the copy is unobservable. Any other object stays
+/// boxed, as the same declaration's local binding does, and its reads
+/// take the any lane; any other array takes the array's cell itself, as
+/// the same type written on the binding takes it; a fresh array of other
+/// elements keeps the box.
+pub(crate) fn asserted_stays_boxed(
+    ast: &crate::ast::Ast,
+    expr_types: &std::collections::HashMap<ExprId, crate::check::Type>,
+    arr_layouts: &crate::ssa::ArrLayouts,
+    init: ExprId,
+    slot: Type,
+) -> bool {
+    if asserted_layout_ann(ast, expr_types, init, slot).is_none() {
+        return false;
+    }
+    let fresh = crate::ssa_lower_any_cast::asserted::fresh_value(ast, init);
+    let (mut elem, mut depth) = (slot, 0);
+    while let Type::Arr(id) = elem {
+        (elem, depth) = (arr_layouts[id.0 as usize], depth + 1);
+    }
+    let scalar = matches!(
+        elem,
+        Type::I64 | Type::I32 | Type::F64 | Type::Bool | Type::Str
+    );
+    match slot {
+        Type::Obj(_) => !fresh,
+        _ => fresh && !(matches!(elem, Type::Obj(_)) || scalar && depth == 1),
     }
 }
 

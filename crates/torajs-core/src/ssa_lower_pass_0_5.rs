@@ -217,6 +217,9 @@ pub(crate) fn run(
             assigned: Default::default(),
             catch: catch_types,
             generic_views,
+            asserted_from_any: crate::ssa_lower_toplevel_globals::var_seed::asserted_from_any(
+                ast, expr_types,
+            ),
         }),
         generic_struct_decls,
         struct_layouts,

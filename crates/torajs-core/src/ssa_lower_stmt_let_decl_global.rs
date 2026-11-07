@@ -15,7 +15,7 @@ use crate::ast::{Expr, ExprId};
 use crate::ssa::{InstKind, Operand, Type};
 use crate::ssa_lower::LowerCtx;
 
-use crate::ssa_lower_stmt_let_decl::maybe_arr_any_to_typed;
+use crate::ssa_lower_toplevel_globals::var_seed;
 
 mod fn_addr;
 mod settle;
@@ -67,11 +67,34 @@ pub(crate) fn lower_global_init(
         return false;
     };
     let init_val = lower_global_init_val(ctx, init, slot_ty, type_ann);
+    // the declaring body reads the slot as the other bodies do
+    // (`var_seed::register`)
+    if ctx.proofs.asserted_from_any().contains(name) && slot_ty.spells_undef_with_generic_cell() {
+        ctx.undefable_heap_lets.insert(name.to_string());
+    }
     // Chunk 698 — general-path mirror: an `Array<Any>` init bound
     // to a typed `Array<T>` global decode-copies into a fresh typed
     // block (the global slot takes the fresh cell's only stake, so
     // the borrow-inc below is skipped for converted inits).
-    let (init_val, converted) = maybe_arr_any_to_typed(ctx, slot_ty, init, init_val);
+    // an un-annotated assertion into a layout is cast as the same
+    // annotation would cast it only over a fresh value; an array
+    // something else holds keeps its cell (`var_seed::asserted_stays_boxed`)
+    let asserted = (type_ann.is_none())
+        .then(|| var_seed::asserted_layout_ann(ctx.ast, ctx.expr_types, init, slot_ty))
+        .flatten();
+    let held =
+        asserted.is_some() && !crate::ssa_lower_any_cast::asserted::fresh_value(ctx.ast, init);
+    let cast_ann = type_ann.map(String::as_str).or(asserted.as_deref());
+    let (init_val, converted) = if held {
+        (init_val, false)
+    } else {
+        ctx.any_init_into_slot(init, slot_ty, init_val, cast_ann)
+    };
+    let init_val = if converted {
+        init_val
+    } else {
+        asserted_any_into_heap(ctx, init, slot_ty, init_val)
+    };
     // RFC 20260710 C1, at the GLOBAL position — `undefined` into a
     // sentinel-capable slot binds that width's immortal cell. Without
     // it the init is an `Expr::Ident`, which the borrow gate below
@@ -136,6 +159,25 @@ pub(crate) fn lower_global_init(
     };
     store_init(ctx, name, slot_ty, coerced);
     true
+}
+
+/// An `any` value asserted into a single-layout heap slot (`u as
+/// Map<K, V>`, `u as RegExp`) arrives as the box, whose bits are the
+/// cell's pointer for a heap value; the `undefined` box takes the slot's
+/// undefined cell, which a reader tests for as it does for every other
+/// pointer slot. So is an array something else holds, whose box holds
+/// the array's cell. An object layout is not one: its box holds a plain
+/// object, cast above, or the slot holds the box itself
+/// (`var_seed::asserted_stays_boxed`).
+fn asserted_any_into_heap(ctx: &mut LowerCtx, init: ExprId, slot_ty: Type, v: Operand) -> Operand {
+    if !matches!(ctx.ast.get_expr(init), Expr::As { .. })
+        || ctx.operand_ty(&v) != Type::Any
+        || !slot_ty.spells_undef_with_generic_cell()
+        || matches!(slot_ty, Type::Obj(_))
+    {
+        return v;
+    }
+    crate::ssa_lower_assign_slot_fit::any_into_pointer_slot(ctx, slot_ty, v)
 }
 
 /// The store of the owned value `coerced`, of the slot's own type

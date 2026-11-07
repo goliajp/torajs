@@ -35,6 +35,8 @@ impl Analysis<'_> {
         // face seeds F64 (see json_seed.rs).
         if self.is_json_parse(init) {
             self.json_parse_seed(key, type_ann);
+        } else if let Some(ann) = self.asserted_any_ann(init) {
+            self.any_object_seed(init, key, &ann);
         } else if let Some(ann) = type_ann
             && self.expr_types.get(&init) == Some(&crate::check::Type::Any)
         {

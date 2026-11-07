@@ -46,7 +46,7 @@ pub(super) fn coerce_to_ret(
     {
         return sentinel;
     }
-    if let Some(v) = ctx.cast_returned_obj(op) {
+    if let Some(v) = cast_into_ret(ctx, op, maybe) {
         return v;
     }
     if actual == Type::Any && !ctx.ast.contextual_ret_fns.contains(&ctx.f.name) {
@@ -202,6 +202,24 @@ pub(super) fn coerce_to_ret(
     } else {
         any_box_into_layout(ctx, op, actual)
     }
+}
+
+/// An `any` value cast into the object return type the program wrote:
+/// an assertion of that type casts as the assertion does, keeping an
+/// `undefined` it holds; any other value as the return type admits it.
+fn cast_into_ret(
+    ctx: &mut LowerCtx<'_>,
+    op: Operand,
+    maybe: Option<crate::ast::ExprId>,
+) -> Option<Operand> {
+    if let Some(eid) = maybe
+        && let Some(ann) = ctx.written_ret_ann()
+        && let Some(v) = ctx.cast_asserted_any(eid, ctx.f.ret, op, Some(&ann))
+    {
+        ctx.emit_drop_value(op, Type::Any);
+        return Some(v);
+    }
+    ctx.cast_returned_obj(op)
 }
 
 /// The decode-copy of an `Array<Any>` into the typed return, or the

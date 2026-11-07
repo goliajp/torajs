@@ -12,6 +12,8 @@
 use crate::ast::ExprId;
 use crate::ssa::{InstKind, Operand, Type};
 
+pub(crate) mod asserted;
+
 impl crate::ssa_lower::LowerCtx<'_> {
     pub(crate) fn lower_as_cast(&mut self, eid: ExprId, inner: ExprId, ty_ann: &str) -> Operand {
         // An object literal cast to `any` promotes to the dynobj

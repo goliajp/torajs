@@ -62,6 +62,9 @@ pub(crate) struct ProgramFacts {
     /// Generic class instance types whose receivers may hold an
     /// instance of another layout (`ssa_lower_pass_0_5::generic_views`).
     pub(crate) generic_views: crate::ssa_lower_pass_0_5::generic_views::GenericViews,
+    /// Top-level bindings an assertion out of `any` initializes
+    /// (`ssa_lower_toplevel_globals::var_seed::asserted_from_any`).
+    pub(crate) asserted_from_any: HashSet<String>,
 }
 
 pub(crate) type ProgramFactsRc = std::rc::Rc<ProgramFacts>;
@@ -143,6 +146,11 @@ impl Proofs {
                 &[],
             )
         })
+    }
+
+    /// See [`ProgramFacts::asserted_from_any`].
+    pub(crate) fn asserted_from_any(&self) -> &HashSet<String> {
+        &self.facts.asserted_from_any
     }
 
     /// See [`ProgramFacts::nonint_reads_run_code`].

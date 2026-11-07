@@ -1,0 +1,27 @@
+const map true undefined fallback undefined
+const set true undefined fallback undefined
+const arr true undefined fallback undefined
+const foo true undefined fallback undefined
+let map true undefined fallback undefined
+let set true undefined fallback undefined
+let arr true undefined fallback undefined
+let foo true undefined fallback undefined
+fn const map true undefined fallback undefined
+fn const set true undefined fallback undefined
+fn const arr true undefined fallback undefined
+fn const foo true undefined fallback undefined
+fn let map true undefined fallback undefined
+fn let set true undefined fallback undefined
+fn let arr true undefined fallback undefined
+fn let foo true undefined fallback undefined
+local map true undefined fallback undefined
+local set true undefined fallback undefined
+local arr true undefined fallback undefined
+local foo true undefined fallback undefined
+param map true undefined fallback undefined
+param set true undefined fallback undefined
+param arr true undefined fallback undefined
+param foo true undefined fallback undefined
+ret map true undefined fallback undefined
+ret set true undefined fallback undefined
+ret arr true undefined fallback undefined

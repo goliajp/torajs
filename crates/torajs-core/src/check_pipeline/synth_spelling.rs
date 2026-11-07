@@ -34,6 +34,7 @@ use crate::check::Checker;
 /// - a `parseInt` / `parseFloat` call on the builtin route is `f64`,
 ///   and so is a `Number(v)` call no binding of the module shadows;
 /// - `process.argv` / `Bun.argv` is `string[]`;
+/// - an `as` assertion spells the type it asserts;
 /// - a call result or literal no shape names, but the `any` slot can
 ///   hold (the test262 IIFE-iterator idiom), is `any`.
 ///   `var` stays main-local in every arm but the scalar shape (the hoist
@@ -143,6 +144,14 @@ pub(super) fn synthesized_spelling(
         && !crate::ast::toplevel_binds(ast, ns)
     {
         return Some(("string[]".into(), false));
+    }
+    // an assertion spells the type it asserts, as the same type
+    // written on the binding does; a non-null `!` asserts none
+    if !is_var
+        && let Expr::As { ty_ann, .. } = ast.get_expr(init)
+        && ty_ann != "__nonnull__"
+    {
+        return Some((ty_ann.clone(), false));
     }
     (!is_var && crate::ast_refs_any_promote::any_promote_init(ast, init))
         .then(|| ("any".into(), true))
