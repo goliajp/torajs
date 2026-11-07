@@ -118,6 +118,7 @@ pub(super) fn collect_any_param_literal_faces(
     collect_fn_decl_params(stmts, &mut fn_params);
     let safe_generics = safe_generic_param_names(stmts, exprs, &fn_params);
     let promise_unshadowed = !super::fnexpr_this_names::name_shadowed_elsewhere(stmts, "Promise");
+    let mut fn_slots = fn_slot::FnSlots::new(stmts, exprs, fn_expr_exprs);
     for e in exprs {
         let Expr::Call { callee, args } = e else {
             continue;
@@ -150,6 +151,7 @@ pub(super) fn collect_any_param_literal_faces(
                     ann == "any"
                         || (type_params.iter().any(|t| t == ann)
                             && safe_generics.contains(p.name.as_str()))
+                        || fn_slots.admits(&p.name, ann, *a)
                 })
             {
                 super::fnexpr_this_faces::collect_face(stmts, exprs, *a, fn_expr_exprs, patches);

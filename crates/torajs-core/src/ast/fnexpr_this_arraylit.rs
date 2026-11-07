@@ -149,3 +149,61 @@ pub(super) fn variadic_binding_names(
     }
     out
 }
+
+/// The inline twin of [`arraylit_elem_idents`]: a fn-expr written
+/// straight into an array literal (`[function (this: E) {…}]`), the
+/// element itself rather than a binding that holds it.
+///
+/// Same reasoning as the Ident shape: the closure value's only home
+/// is the element slot, and every typed read of it back out
+/// (`for (const l of fs) l.call(r)`, `fs[0](x)`) calls through the
+/// runtime `FLAG_CLOSURE_RECV_FIRST` gate, while an `any` read rides
+/// the any lane that has always shifted. The variadic reprs stay out
+/// for the reason [`variadic_binding_names`] gives, read off the
+/// lifted body: a rest parameter, or an injected real-argc / argv /
+/// arguments parameter. Most elements are no closure and most closures
+/// are arrows (not in `fn_expr_exprs`), so the lifted bodies' arity
+/// table is built on the first fn-expr met, once per census pass.
+pub(super) struct FixedArityFnExprs<'a> {
+    stmts: &'a [Stmt],
+    fixed: Option<std::collections::HashSet<&'a str>>,
+}
+
+impl<'a> FixedArityFnExprs<'a> {
+    pub(super) fn new(stmts: &'a [Stmt]) -> Self {
+        Self { stmts, fixed: None }
+    }
+
+    /// Is `elem` (through `as`) a fixed-arity fn-expr literal?
+    pub(super) fn admits(
+        &mut self,
+        exprs: &[Expr],
+        fn_expr_exprs: &std::collections::HashSet<ExprId>,
+        elem: ExprId,
+    ) -> bool {
+        let lit = peel_as(exprs, elem);
+        let Expr::Closure { fn_name, .. } = &exprs[lit.0 as usize] else {
+            return false;
+        };
+        if !fn_expr_exprs.contains(&lit) {
+            return false;
+        }
+        let stmts = self.stmts;
+        let fixed = self.fixed.get_or_insert_with(|| {
+            stmts
+                .iter()
+                .filter_map(|s| match s {
+                    Stmt::FnDecl { name, params, .. }
+                        if !params
+                            .iter()
+                            .any(|p| p.is_rest || p.name.starts_with("__torajs_")) =>
+                    {
+                        Some(name.as_str())
+                    }
+                    _ => None,
+                })
+                .collect()
+        });
+        fixed.contains(fn_name.as_str())
+    }
+}

@@ -32,3 +32,8 @@ const p: (x: number) => number = function (x: number) {
   return x * 2;
 };
 console.log(p.call(e, 21), p(4));
+
+function app(f: (this: E, s: string) => string, s: string): string {
+  return f.call(e, s) + f.apply(e, [s]);
+}
+console.log(app(function (this: E, s: string) { return s + this.m; }, "w"));
