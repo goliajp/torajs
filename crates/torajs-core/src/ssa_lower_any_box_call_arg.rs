@@ -66,13 +66,25 @@ impl<'a> LowerCtx<'a> {
         expected: Option<&Type>,
         (callee, i): (Option<&crate::check::Type>, usize),
     ) -> Operand {
+        let param = crate::ssa_lower_object_lit::checked_param(callee, i);
+        self.lower_param_arg(arg, expected, param)
+    }
+
+    /// [`Self::lower_indirect_arg`] with the parameter's checked type
+    /// `param` in hand: a class setter's, which the checker gives its
+    /// assignment.
+    pub(crate) fn lower_param_arg(
+        &mut self,
+        arg: crate::ast::ExprId,
+        expected: Option<&Type>,
+        param: Option<&crate::check::Type>,
+    ) -> Operand {
         if let Some(op) = self.try_lower_empty_array_arg(arg, expected) {
             return op;
         }
         if let Some(&slot) = expected
             && self.pins_declared(slot, arg)
         {
-            let param = crate::ssa_lower_object_lit::checked_param(callee, i);
             let ann = crate::ssa_lower_object_lit::indirect_param_ann(param);
             self.pin_declared(slot, ann.as_deref(), arg);
         }
