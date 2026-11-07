@@ -135,6 +135,9 @@ impl Eval<'_> {
     fn deep(&mut self, t: &Type) -> Bits {
         let mut b = self.k.none();
         self.k.mention(t, &mut b);
+        if b.is_empty() {
+            return b;
+        }
         self.k.close(&b)
     }
 
@@ -149,6 +152,9 @@ impl Eval<'_> {
         self.k.mention(t, &mut b);
         if !matches!(self.ast.get_expr(e), Expr::ObjectLit { .. }) {
             self.k.struct_owners(c, t, &mut b);
+        }
+        if b.is_empty() {
+            return b;
         }
         self.k.close(&b)
     }

@@ -54,6 +54,16 @@ impl Bits {
     pub(super) fn within(&self, o: &Bits) -> bool {
         self.0.iter().zip(&o.0).all(|(a, b)| a & !b == 0)
     }
+
+    /// The classes in the set, in order.
+    fn ones(&self) -> impl Iterator<Item = usize> + '_ {
+        self.0.iter().enumerate().flat_map(|(w, &x)| {
+            std::iter::successors((x != 0).then_some(x), |&y| {
+                Some(y & (y - 1)).filter(|&z| z != 0)
+            })
+            .map(move |y| w * 64 + y.trailing_zeros() as usize)
+        })
+    }
 }
 
 /// Every declared class, with the classes its instances may hold.
@@ -181,11 +191,8 @@ impl<'a> Classes<'a> {
     /// `bits` with every class an instance of one of them may hold.
     pub(super) fn close(&mut self, bits: &Bits) -> Bits {
         let mut out = self.none();
-        for i in 0..self.names.len() {
-            if bits.get(i) {
-                let r = self.reach(i);
-                out.union(&r);
-            }
+        for i in bits.ones() {
+            out.union(self.reach(i));
         }
         out
     }
@@ -200,9 +207,9 @@ impl<'a> Classes<'a> {
         self.close(&e)
     }
 
-    fn reach(&mut self, i: usize) -> Bits {
-        if let Some(b) = &self.memo[i] {
-            return b.clone();
+    fn reach(&mut self, i: usize) -> &Bits {
+        if self.memo[i].is_some() {
+            return self.memo[i].as_ref().unwrap();
         }
         let n = self.names.len();
         let mut seen = Bits::empty(n);
@@ -220,7 +227,6 @@ impl<'a> Classes<'a> {
                 }
             }
         }
-        self.memo[i] = Some(seen.clone());
-        seen
+        self.memo[i].insert(seen)
     }
 }
