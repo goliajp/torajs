@@ -77,8 +77,9 @@ pub(crate) fn try_lower_with_this(
 
     // RFC 20260708-variadic — a `(...args: E[]) => R`-typed binding never static-dispatches:
     // one binding serves closures of any declared arity (with or without the real-argc slot),
-    // so the call boxes its args and routes through the boxed dual entry — which has no
-    // `__this` slot, so an explicit-this replay stays loud instead of dropping the receiver.
+    // so the call boxes its args and routes through the boxed dual entry. An explicit
+    // `.call`/`.apply` thisArg takes the receiver-carrying kernel instead, so a promoted
+    // fn-expr held by the binding reads it as `this` (§20.2.3.3).
     if ctx.variadic_locals.contains(callee_name)
         || global_argv_face_binding(ctx, callee_name)
         || global_variadic_value_binding(ctx, callee_name)
@@ -86,12 +87,9 @@ pub(crate) fn try_lower_with_this(
         || any_into_obj_slot(ctx, args, user_sig_id)
         || slot_ret::reads_void_face(ctx, eid, user_sig_id)
     {
-        if this_arg.is_some() {
-            return None;
-        }
         let ret_ty = slot_ret::ret_face(ctx, eid, user_sig_id);
         let passed = &args[..crate::ast::source_argc(ctx.ast, eid, args)];
-        return Some(lower_variadic_call(ctx, &info, ret_ty, passed));
+        return Some(lower_variadic_call(ctx, &info, ret_ty, passed, this_arg));
     }
 
     let env_ptr = ctx.f.append_inst(

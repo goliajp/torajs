@@ -13,6 +13,7 @@ pub(super) fn lower_variadic_call(
     info: &crate::ssa_lower::LocalInfo,
     ret_ty: Type,
     args: &[ExprId],
+    this_arg: Option<ExprId>,
 ) -> Operand {
     let env_ptr = ctx.f.append_inst(
         ctx.cur_block,
@@ -20,9 +21,28 @@ pub(super) fn lower_variadic_call(
         info.ty,
         None,
     );
+    // the thisArg evaluates ahead of the args (§20.2.3.3); `box_to_any`
+    // is RC-neutral, so a fresh-owned thisArg releases after the call
+    let this = this_arg.map(|t| {
+        let op = ctx.lower_expr(t);
+        let ty = ctx.operand_ty(&op);
+        let fresh = ty.is_refcounted() && ctx.expr_is_fresh_owned(t);
+        (ctx.box_to_any_from_expr(t, op), op, ty, fresh)
+    });
     let packed = crate::ssa_lower_any_method_call::pack_any_argv(ctx, args);
     let argc = args.len() as i64;
-    emit_variadic_call_ret(ctx, Operand::Value(env_ptr), None, packed, argc, ret_ty)
+    let out = emit_variadic_call_ret(
+        ctx,
+        Operand::Value(env_ptr),
+        this.as_ref().map(|t| t.0),
+        packed,
+        argc,
+        ret_ty,
+    );
+    if let Some((_, op, ty, true)) = this {
+        ctx.emit_drop_value(op, ty);
+    }
+    out
 }
 
 /// Shared boxed-dual-entry emit for a variadic-annotated callable

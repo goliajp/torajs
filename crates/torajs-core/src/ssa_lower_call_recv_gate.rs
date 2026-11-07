@@ -35,7 +35,7 @@
 //! `fnexpr_recv_locals` name test) keep their single-path emit —
 //! this gate is only for sites where the answer is a runtime fact.
 
-use crate::ssa::{BlockId, IPred, InstKind, Operand, SigId, Terminator, Type};
+use crate::ssa::{BlockId, IPred, InstKind, Operand, SigId, Terminator, Type, ValueId};
 use crate::ssa_lower::LowerCtx;
 
 /// The universal heap header is `[refcount u32 | tag u16 | flags u16]`,
@@ -210,4 +210,33 @@ pub(crate) fn emit_indirect_call_recv_gated(
         None,
     );
     Some(Operand::Value(v))
+}
+
+/// The indirect call of a higher-order lane's callback, `argv` led by
+/// its env. A callback the lane could not resolve statically may still
+/// be a promoted fn-expr (an element or param read): with any promoted
+/// fn-expr in the program, a call that does not already pass a receiver
+/// (`sig_skip` 0) runs behind the gate, seeding `undefined` (§23.1.3
+/// callbacks without a thisArg). A void callback's result is discarded by
+/// every caller; the `undefined` box stands in for it, since the two
+/// arms leave no void value to join.
+pub(crate) fn emit_fn_value_call(
+    ctx: &mut LowerCtx<'_>,
+    fn_ptr: ValueId,
+    sig: SigId,
+    argv: Vec<Operand>,
+    ret_ty: Type,
+    sig_skip: usize,
+) -> ValueId {
+    let fn_ptr = Operand::Value(fn_ptr);
+    if sig_skip != 0 || ctx.ast.fnexpr_recv_fns.is_empty() {
+        let call = InstKind::CallIndirect(sig, fn_ptr, argv);
+        return ctx.f.append_inst(ctx.cur_block, call, ret_ty, None);
+    }
+    let cell = argv[0];
+    match emit_indirect_call_recv_gated(ctx, &cell, fn_ptr, sig, argv, RecvSeed::Undef, ret_ty) {
+        Some(Operand::Value(v)) => v,
+        Some(_) => unreachable!("gated call answers an SSA value"),
+        None => crate::ssa_lower_call_arr_ho_loop::emit_undef_any_box(ctx),
+    }
 }

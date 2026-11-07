@@ -28,6 +28,7 @@
 use crate::ssa::{FuncId, InstKind, Operand, Type, ValueId};
 use crate::ssa_lower::{CLOSURE_FN_ADDR_OFF, LowerCtx};
 use crate::ssa_lower_call_arg_conv::ArgConv;
+use crate::ssa_lower_call_recv_gate::emit_fn_value_call;
 use crate::ssa_lower_interners::intern_fn_sig;
 
 impl<'a> LowerCtx<'a> {
@@ -310,12 +311,7 @@ impl<'a> LowerCtx<'a> {
                 argv.push(Operand::Value(env_ptr));
                 argv.push(Operand::ConstI64(spec_argc));
                 argv.extend(args);
-                self.f.append_inst(
-                    self.cur_block,
-                    InstKind::CallIndirect(env_first_sig, Operand::Value(fn_ptr), argv),
-                    ret_ty,
-                    None,
-                )
+                emit_fn_value_call(self, fn_ptr, env_first_sig, argv, ret_ty, sig_skip)
             }
             Type::FnSig(sig_id) => {
                 // A bare fn value never rides the fnexpr-this
