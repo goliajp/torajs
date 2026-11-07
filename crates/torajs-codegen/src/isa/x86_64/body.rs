@@ -16,7 +16,7 @@ use torajs_x86::{
 };
 
 use super::frame::{epilogue, in_slot_base, prologue, put};
-use super::operand::{FLHS, LHS, gpr_in, is_f64, mov_if, movapd_if, slot, spilled, xmm_in};
+use super::operand::{FpScratch, LHS, gpr_in, is_f64, mov_if, movapd_if, slot, spilled, xmm_in};
 use super::regs::{gpr, xmm};
 use super::{Unsupported, X86_64, call, inst, pop, refs, sibcall};
 use crate::compile::sibcall::Sibling;
@@ -104,7 +104,7 @@ fn emit_once<C: Isa>(
                 call::emit::<C>(sink, func, inst, alloc, (&facts.fn_sigs, &facts.pops), at)
             } else {
                 refs::emit((&mut code, &mut relocs), inst, alloc)
-                    || inst::emit(&mut code, func, inst, alloc)
+                    || inst::emit::<C>(&mut code, func, inst, alloc)
             };
             if !covered {
                 return Err(Unsupported::Inst {
@@ -268,8 +268,8 @@ fn emit_stack_param_loads<C: Isa>(code: &mut Vec<u8>, alloc: &Assignment, frame:
                 put(code, mov_mr(slot(off), t));
             }
             Reg::SpillFpr(off) => {
-                put(code, movsd_xm(FLHS, m));
-                put(code, movsd_mx(slot(off), FLHS));
+                put(code, movsd_xm(C::FLHS, m));
+                put(code, movsd_mx(slot(off), C::FLHS));
             }
         }
     }

@@ -10,10 +10,11 @@ use torajs_x86::{
 
 use super::frame::put;
 use super::operand::{
-    FLHS, LHS, RHS, TMP, addr, const_word, def_gpr, def_xmm, gpr_in, imm32, index, load_const,
+    FpScratch, LHS, RHS, TMP, addr, const_word, def_gpr, def_xmm, gpr_in, imm32, index, load_const,
     slot, store_gpr, store_xmm, xmm_in,
 };
 use super::regs::gpr;
+use crate::isa::Isa;
 use crate::reg::Reg;
 use crate::regalloc::Assignment;
 
@@ -26,9 +27,9 @@ pub(super) fn alloca(code: &mut Vec<u8>, r: ValueId, alloc: &Assignment) {
 }
 
 /// `r = *(ty *)m`.
-fn load_at(code: &mut Vec<u8>, ty: Type, r: ValueId, m: Mem, alloc: &Assignment) {
+fn load_at<C: Isa>(code: &mut Vec<u8>, ty: Type, r: ValueId, m: Mem, alloc: &Assignment) {
     if ty == Type::F64 {
-        let (dst, spill) = def_xmm(alloc, r);
+        let (dst, spill) = def_xmm::<C>(alloc, r);
         put(code, movsd_xm(dst, m));
         store_xmm(code, dst, spill);
         return;
@@ -46,7 +47,7 @@ fn load_at(code: &mut Vec<u8>, ty: Type, r: ValueId, m: Mem, alloc: &Assignment)
 }
 
 /// `r = load ty, ptr + offset`.
-pub(super) fn load(
+pub(super) fn load<C: Isa>(
     code: &mut Vec<u8>,
     (ty, r): (Type, ValueId),
     ptr: &Operand,
@@ -54,14 +55,14 @@ pub(super) fn load(
     alloc: &Assignment,
 ) {
     let m = addr(code, ptr, offset, LHS, alloc);
-    load_at(code, ty, r, m, alloc);
+    load_at::<C>(code, ty, r, m, alloc);
 }
 
 /// `*(width *)m = val`, where `m` was formed with [`RHS`] and [`TMP`]
 /// only, so the value may still ride [`LHS`]. A constant that fits a
 /// sign-extended immediate goes to memory without a register, an f64
 /// constant as its bits.
-fn store_at(code: &mut Vec<u8>, val: &Operand, w32: bool, m: Mem, alloc: &Assignment) {
+fn store_at<C: Isa>(code: &mut Vec<u8>, val: &Operand, w32: bool, m: Mem, alloc: &Assignment) {
     let bits = match val {
         Operand::ConstF64(c) => Some(c.to_bits() as i64),
         _ => const_word(val),
@@ -80,7 +81,7 @@ fn store_at(code: &mut Vec<u8>, val: &Operand, w32: bool, m: Mem, alloc: &Assign
     if let Operand::Value(v) = val
         && let Reg::Fpr(_) | Reg::SpillFpr(_) = alloc.of(*v)
     {
-        let x = xmm_in(code, val, FLHS, LHS, alloc);
+        let x = xmm_in(code, val, C::FLHS, LHS, alloc);
         put(code, movsd_mx(m, x));
         return;
     }
@@ -95,7 +96,7 @@ fn store_at(code: &mut Vec<u8>, val: &Operand, w32: bool, m: Mem, alloc: &Assign
 }
 
 /// `store val, ptr + offset`; `w32` stores the four bytes of an I32.
-pub(super) fn store(
+pub(super) fn store<C: Isa>(
     code: &mut Vec<u8>,
     val: &Operand,
     (ptr, offset): (&Operand, u64),
@@ -103,7 +104,7 @@ pub(super) fn store(
     alloc: &Assignment,
 ) {
     let m = addr(code, ptr, offset, RHS, alloc);
-    store_at(code, val, w32, m, alloc);
+    store_at::<C>(code, val, w32, m, alloc);
 }
 
 /// `[base + idx * scale]`, a constant index folded into the
@@ -128,7 +129,7 @@ fn indexed(
 
 /// `r = load ty, base + idx * scale` (`LoadDyn` at 1, `LoadDynScaled8`
 /// at 8).
-pub(super) fn load_dyn(
+pub(super) fn load_dyn<C: Isa>(
     code: &mut Vec<u8>,
     (ty, r): (Type, ValueId),
     at: (&Operand, &Operand),
@@ -136,11 +137,11 @@ pub(super) fn load_dyn(
     alloc: &Assignment,
 ) {
     let m = indexed(code, at, scale, (LHS, RHS), alloc);
-    load_at(code, ty, r, m, alloc);
+    load_at::<C>(code, ty, r, m, alloc);
 }
 
 /// `store val, base + idx * scale`: eight bytes.
-pub(super) fn store_dyn(
+pub(super) fn store_dyn<C: Isa>(
     code: &mut Vec<u8>,
     val: &Operand,
     at: (&Operand, &Operand),
@@ -148,7 +149,7 @@ pub(super) fn store_dyn(
     alloc: &Assignment,
 ) {
     let m = indexed(code, at, scale, (RHS, TMP), alloc);
-    store_at(code, val, false, m, alloc);
+    store_at::<C>(code, val, false, m, alloc);
 }
 
 /// `r = zext(*(u8 *)(base + idx))`, or a `u16` at `base + idx * 2`.

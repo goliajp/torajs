@@ -38,8 +38,9 @@ use torajs_x86::{
 
 use super::frame::put;
 use super::operand::{
-    FLHS, LHS, RHS, TMP, def_gpr, gpr_in, load_const, mov_if, seq, store_gpr, unless,
+    FpScratch, LHS, RHS, TMP, def_gpr, gpr_in, load_const, mov_if, seq, store_gpr, unless,
 };
+use crate::isa::Isa;
 use crate::isa::box_const::{TAG_BOOL, TAG_DOUBLE, TAG_HEAP, TAG_INT, const_payload, encode_const};
 use crate::regalloc::Assignment;
 
@@ -48,7 +49,7 @@ const _: () = assert!(VALUE_FALSE & 1 == 0 && VALUE_TRUE == VALUE_FALSE + 1);
 const NUMBER_TOP: i32 = (TAG_TYPE_NUMBER >> 48) as i32;
 
 /// `r = box_any tag, op`.
-pub(super) fn emit(
+pub(super) fn emit<C: Isa>(
     code: &mut Vec<u8>,
     func: &Function,
     r: ValueId,
@@ -66,7 +67,7 @@ pub(super) fn emit(
         TAG_INT => {
             let narrow = matches!(op, Operand::Value(x) if func.value_type(*x) == Type::I32);
             let v = v(code);
-            int(code, d, v, narrow);
+            int::<C>(code, d, v, narrow);
         }
         TAG_DOUBLE => {
             let v = v(code);
@@ -94,15 +95,15 @@ pub(super) fn emit(
 
 /// An integer `v` into `d`: an int32 under the number tag, any other
 /// i64 as the double it converts to.
-fn int(code: &mut Vec<u8>, d: X, v: X, narrow: bool) {
+fn int<C: Isa>(code: &mut Vec<u8>, d: X, v: X, narrow: bool) {
     let mut fast = seq(&[mov32_rr(d, v), movabs(RHS, TAG_TYPE_NUMBER), or_rr(d, RHS)]);
     if narrow {
         code.extend(fast);
         return;
     }
     let wide = seq(&[
-        cvtsi2sd_xr(FLHS, v),
-        movq_rx(d, FLHS),
+        cvtsi2sd_xr(C::FLHS, v),
+        movq_rx(d, C::FLHS),
         movabs(RHS, DOUBLE_ENCODE_OFFSET),
         add_rr(d, RHS),
     ]);
