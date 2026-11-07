@@ -17,7 +17,7 @@ use crate::lexer::{Span, Spanned, TemplatePart, Token};
 use crate::parser::{self, Dialect};
 
 /// One module text on its way through the parse.
-pub(super) struct Placed {
+pub(in crate::modules) struct Placed {
     /// `Ast::module_text`, taken out for the parse to borrow; for a
     /// built-in module, its own text
     text: String,
@@ -31,7 +31,12 @@ pub(super) struct Placed {
 impl Placed {
     /// Append `src` to the shared text when it is a file's, shifting
     /// `tokens` onto it.
-    pub(super) fn new(ast: &mut Ast, src: &str, tokens: &mut [Spanned], is_file: bool) -> Self {
+    pub(in crate::modules) fn new(
+        ast: &mut Ast,
+        src: &str,
+        tokens: &mut [Spanned],
+        is_file: bool,
+    ) -> Self {
         let (type_at, strict_at) = (ast.type_ann_spans.len(), ast.strict_code_spans.len());
         if !is_file {
             return Self {
@@ -61,7 +66,7 @@ impl Placed {
         }
     }
 
-    pub(super) fn parse(
+    pub(in crate::modules) fn parse(
         &self,
         ast: &mut Ast,
         tokens: &[Spanned],
@@ -81,11 +86,25 @@ impl Placed {
         expr_at: usize,
         parsed: Result<usize, String>,
     ) -> Result<usize, String> {
+        self.finish_as(ast, expr_at, parsed, true)
+    }
+
+    /// [`Self::finish`] for a file of module code (`module_code`), or of
+    /// CommonJS code, whose strictness is its own prologue's.
+    pub(in crate::modules) fn finish_as(
+        self,
+        ast: &mut Ast,
+        expr_at: usize,
+        parsed: Result<usize, String>,
+        module_code: bool,
+    ) -> Result<usize, String> {
         if self.is_file {
             // module code is strict code, all of it and nothing before it
             // (§11.2.2); a top-level prologue's range reaches back to 0
-            ast.strict_code_spans.truncate(self.strict_at);
-            (ast.strict_code_spans).push((self.base, self.text.len() as u32));
+            if module_code {
+                ast.strict_code_spans.truncate(self.strict_at);
+                (ast.strict_code_spans).push((self.base, self.text.len() as u32));
+            }
             ast.module_text = self.text;
             return parsed;
         }

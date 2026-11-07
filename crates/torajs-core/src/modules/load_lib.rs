@@ -12,7 +12,7 @@ use super::graph::ModuleGraph;
 use super::resolve_state::ResolveState;
 use super::{WorkItem, deconflict};
 
-mod text;
+pub(super) mod text;
 
 /// Seed every root request onto the worklist: the entry's static
 /// clauses (`static_resolution.rs`), then §13.3.10 dynamic-import
