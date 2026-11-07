@@ -86,6 +86,20 @@ pub trait Isa: Copy + Default + core::fmt::Debug + 'static {
     /// Floating-point register that carries the `f64` return value.
     const FP_RET: Fpr;
 
+    /// Whether an argument's position in the whole list picks its
+    /// register, in [`Isa::ARG`] or [`Isa::FP_ARG`] by its class, so a
+    /// double at position 1 takes the second floating-point register
+    /// and leaves the second integer one unused (Microsoft x64);
+    /// otherwise each class counts its own arguments (System V,
+    /// AAPCS64). Either way the arguments past their registers take
+    /// consecutive stack slots.
+    const ARG_BY_POSITION: bool;
+
+    /// Bytes a caller reserves at the bottom of its outgoing area, below
+    /// the stack arguments, for every call (the home area of Microsoft
+    /// x64); 0 under a convention without one.
+    const SHADOW_BYTES: u32;
+
     /// Floating-point counterpart of [`Isa::RESERVED_OP_SCRATCH`], by
     /// index: `[0]` the left operand, `[1]` the right operand, `[2]` the
     /// result staged for a spill slot. At least three entries.

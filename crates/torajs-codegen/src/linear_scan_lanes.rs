@@ -25,35 +25,55 @@ pub(crate) enum ArgLane {
 }
 
 /// Classify a parameter / argument sequence into lanes: ints/ptrs
-/// consume `I::ARG` in order, floats `I::FP_ARG`; each value past its
-/// class's `I::ARG.len()` / `I::FP_ARG.len()` registers takes the next
-/// stack slot (every stack arg is 8-byte-sized here, so the two classes
-/// share one slot counter).
+/// take `I::ARG`, floats `I::FP_ARG`, indexed by each class's own count
+/// or, under [`Isa::ARG_BY_POSITION`], by the position in the sequence;
+/// each value past its class's registers takes the next stack slot
+/// (every stack arg is 8-byte-sized here, so the two classes share one
+/// slot counter).
 pub(crate) fn classify_lanes<I: Isa>(is_fp_seq: impl Iterator<Item = bool>) -> Vec<ArgLane> {
     let mut gpr_idx = 0usize;
     let mut fpr_idx = 0usize;
     let mut stack_slot = 0u32;
     is_fp_seq
-        .map(|is_fp| {
-            let (idx, exhausted) = if is_fp {
+        .enumerate()
+        .map(|(pos, is_fp)| {
+            let (count, exhausted) = if is_fp {
                 (&mut fpr_idx, I::FP_ARG.len())
             } else {
                 (&mut gpr_idx, I::ARG.len())
             };
-            if *idx >= exhausted {
+            let idx = if I::ARG_BY_POSITION { pos } else { *count };
+            if idx >= exhausted {
                 let j = stack_slot;
                 stack_slot += 1;
                 return ArgLane::Stack(j);
             }
-            let lane = if is_fp {
-                ArgLane::Reg(Reg::Fpr(I::FP_ARG[*idx]))
+            *count += 1;
+            if is_fp {
+                ArgLane::Reg(Reg::Fpr(I::FP_ARG[idx]))
             } else {
-                ArgLane::Reg(Reg::Gpr(I::ARG[*idx]))
-            };
-            *idx += 1;
-            lane
+                ArgLane::Reg(Reg::Gpr(I::ARG[idx]))
+            }
         })
         .collect()
+}
+
+/// How many stack slots a sequence of lanes takes, `true` for a
+/// double: those past each class's registers
+/// ([`classify_lanes`]), counted without building them.
+pub(crate) fn stack_slots<I: Isa>(fp: impl Iterator<Item = bool>) -> u32 {
+    let (mut ints, mut fps, mut past) = (0usize, 0usize, 0u32);
+    for (pos, is_fp) in fp.enumerate() {
+        let (count, regs) = if is_fp {
+            (&mut fps, I::FP_ARG.len())
+        } else {
+            (&mut ints, I::ARG.len())
+        };
+        let idx = if I::ARG_BY_POSITION { pos } else { *count };
+        *count += 1;
+        past += u32::from(idx >= regs);
+    }
+    past
 }
 
 /// Param lanes for the sweep — register params as `vid → Reg`, stack
@@ -189,3 +209,7 @@ pub(crate) fn param_entries(
     stack_param_entry_loads.sort_by_key(|&(slot, _)| slot);
     (param_entry_moves, stack_param_entry_loads)
 }
+
+#[cfg(test)]
+#[path = "linear_scan_lanes_tests.rs"]
+mod tests;

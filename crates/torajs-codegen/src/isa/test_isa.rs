@@ -46,6 +46,8 @@ impl Isa for TestIsa {
         Fpr::V7,
     ];
     const FP_RET: Fpr = Fpr::V16;
+    const ARG_BY_POSITION: bool = Arm64::ARG_BY_POSITION;
+    const SHADOW_BYTES: u32 = Arm64::SHADOW_BYTES;
     const FP_RESERVED_OP_SCRATCH: &'static [Fpr] = Arm64::FP_RESERVED_OP_SCRATCH;
     const FP_CALLER_SAVED_SCRATCH: &'static [Fpr] = Arm64::FP_CALLER_SAVED_SCRATCH;
     const FP_CALLEE_SAVED_SCRATCH: &'static [Fpr] = Arm64::FP_CALLEE_SAVED_SCRATCH;

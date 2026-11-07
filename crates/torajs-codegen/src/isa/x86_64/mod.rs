@@ -176,6 +176,11 @@ impl Isa for X86_64 {
 
     const FP_RET: Fpr = Fpr::XMM0;
 
+    /// Each class counts its own arguments (§3.2.3), and nothing is
+    /// reserved below the stack arguments.
+    const ARG_BY_POSITION: bool = false;
+    const SHADOW_BYTES: u32 = 0;
+
     const FP_RESERVED_OP_SCRATCH: &'static [Fpr] = &[Fpr::XMM13, Fpr::XMM14, Fpr::XMM15];
 
     /// xmm8-xmm12, then the argument registers but xmm0, the return

@@ -249,6 +249,9 @@ impl Isa for Arm64 {
 
     const RET: Gpr = Gpr::X0;
     const FP_RET: Fpr = Fpr::V0;
+    /// Each class counts its own arguments (AAPCS64).
+    const ARG_BY_POSITION: bool = false;
+    const SHADOW_BYTES: u32 = 0;
 
     const THROW_REG: Gpr = Gpr::X21;
 
