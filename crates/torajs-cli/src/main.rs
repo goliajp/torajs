@@ -167,6 +167,8 @@ fn main() -> ExitCode {
         // one run of `tr watch`: build, report the imported files, exec
         Some("__watch-child") => cmd_watch::child(&args[1..]),
         Some("test") => cmd_test::run(&args[1..]),
+        // one document's diagnostics for `tr lsp`, made apart from the server
+        Some(lsp::isolate::COMMAND) => lsp::isolate::serve(&args[1..]),
         Some("lsp") => match lsp::run() {
             Ok(()) => ExitCode::SUCCESS,
             Err(e) => {

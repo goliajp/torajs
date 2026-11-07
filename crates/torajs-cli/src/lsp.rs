@@ -13,6 +13,7 @@
 //!   L-6  latency tuning to < 50 ms on 1 K-line file
 
 mod hover;
+pub(crate) mod isolate;
 mod text_intel;
 
 use std::collections::HashMap;
@@ -115,7 +116,7 @@ fn handle_notification(
             docs.remove(&p.text_document.uri);
             // Clear diagnostics on close so the editor stops showing
             // stale squiggles.
-            publish_diagnostics(connection, &p.text_document.uri, "")?;
+            send_diagnostics(connection, &p.text_document.uri, Vec::new())?;
         }
         _ => {
             // initialized / didSave / configuration noise — ignore.
@@ -129,7 +130,14 @@ fn publish_diagnostics(
     uri: &Uri,
     text: &str,
 ) -> Result<(), Box<dyn std::error::Error + Sync + Send>> {
-    let diags = compute_diagnostics(uri, text);
+    send_diagnostics(connection, uri, isolate::diagnostics(uri, text))
+}
+
+fn send_diagnostics(
+    connection: &Connection,
+    uri: &Uri,
+    diags: Vec<Diagnostic>,
+) -> Result<(), Box<dyn std::error::Error + Sync + Send>> {
     let params = PublishDiagnosticsParams {
         uri: uri.clone(),
         diagnostics: diags,
@@ -187,68 +195,54 @@ fn uri_to_file_path(uri: &Uri) -> Option<PathBuf> {
 /// users see WHAT is wrong even when the squiggle position isn't
 /// exact. L-2.b refactors check.rs to attach real spans (~80-100
 /// push sites).
+/// The server runs this in a child process (see [`isolate`]): tr
+/// aborts on a panic, and a desugar or the checker panics on some
+/// legal files.
 fn compute_diagnostics(uri: &Uri, text: &str) -> Vec<Diagnostic> {
-    // A panic in lex/parse/desugar must not take the server down.
-    let computation = std::panic::AssertUnwindSafe(|| {
-        let dialect = dialect_of_uri(uri);
-        let tokens = match torajs_core::lexer::tokenize_as(text, false, dialect) {
-            Ok(t) => t,
-            Err(e) => return vec![error_at_origin(format!("lex error: {e}"))],
-        };
-        let mut ast = match torajs_core::parser::parse_program(text, &tokens, false, dialect) {
-            Ok(a) => a,
-            Err(e) => return vec![error_at_origin(format!("parse error: {e}"))],
-        };
-        ast.source = text.to_string();
-        ast.warm_newline_cache();
-        if let Err(e) = torajs_core::ast::desugar_jsx(&mut ast, 0, 0, text) {
-            return vec![error_at_origin(e)];
-        }
-
-        // Imports resolve relative to a file:// document's directory;
-        // a failure is one import-error diagnostic.
-        let entry = uri_to_file_path(uri);
-        let base_dir = entry
-            .as_ref()
-            .and_then(|p| p.parent().map(PathBuf::from))
-            .unwrap_or_else(|| PathBuf::from("."));
-        if let Err(e) = torajs_core::modules::resolve_imports(
-            &mut ast,
-            &base_dir,
-            entry.as_deref(),
-            torajs_core::modules::DEFAULT_CONDITIONS,
-        ) {
-            return vec![error_at_origin(format!("import error: {e}"))];
-        }
-
-        if let Err(msgs) = crate::check_desugar::desugar_for_check(&mut ast) {
-            return msgs.into_iter().map(error_at_origin).collect();
-        }
-
-        // T-04 (v0.3.0) — switch to the diagnostic stream so warnings
-        // surface alongside errors and per-site spans (where attached)
-        // anchor the editor squiggle. Sentinel span (0, 0) still falls
-        // back to file:1:1 via `byte_to_position` returning (0, 0).
-        let text_for_pos = ast.source.clone();
-        torajs_core::check::collect_diagnostics(&ast)
-            .into_iter()
-            .map(|d| diagnostic_from_core(&text_for_pos, d))
-            .collect()
-    });
-
-    match std::panic::catch_unwind(computation) {
-        Ok(diags) => diags,
-        Err(payload) => {
-            let msg = if let Some(s) = payload.downcast_ref::<&str>() {
-                (*s).to_string()
-            } else if let Some(s) = payload.downcast_ref::<String>() {
-                s.clone()
-            } else {
-                "internal error during typecheck".to_string()
-            };
-            vec![error_at_origin(format!("not yet supported: {msg}"))]
-        }
+    let dialect = dialect_of_uri(uri);
+    let tokens = match torajs_core::lexer::tokenize_as(text, false, dialect) {
+        Ok(t) => t,
+        Err(e) => return vec![error_at_origin(format!("lex error: {e}"))],
+    };
+    let mut ast = match torajs_core::parser::parse_program(text, &tokens, false, dialect) {
+        Ok(a) => a,
+        Err(e) => return vec![error_at_origin(format!("parse error: {e}"))],
+    };
+    ast.source = text.to_string();
+    ast.warm_newline_cache();
+    if let Err(e) = torajs_core::ast::desugar_jsx(&mut ast, 0, 0, text) {
+        return vec![error_at_origin(e)];
     }
+
+    // Imports resolve relative to a file:// document's directory;
+    // a failure is one import-error diagnostic.
+    let entry = uri_to_file_path(uri);
+    let base_dir = entry
+        .as_ref()
+        .and_then(|p| p.parent().map(PathBuf::from))
+        .unwrap_or_else(|| PathBuf::from("."));
+    if let Err(e) = torajs_core::modules::resolve_imports(
+        &mut ast,
+        &base_dir,
+        entry.as_deref(),
+        torajs_core::modules::DEFAULT_CONDITIONS,
+    ) {
+        return vec![error_at_origin(format!("import error: {e}"))];
+    }
+
+    if let Err(msgs) = crate::check_desugar::desugar_for_check(&mut ast) {
+        return msgs.into_iter().map(error_at_origin).collect();
+    }
+
+    // T-04 (v0.3.0) — switch to the diagnostic stream so warnings
+    // surface alongside errors and per-site spans (where attached)
+    // anchor the editor squiggle. Sentinel span (0, 0) still falls
+    // back to file:1:1 via `byte_to_position` returning (0, 0).
+    let text_for_pos = ast.source.clone();
+    torajs_core::check::collect_diagnostics(&ast)
+        .into_iter()
+        .map(|d| diagnostic_from_core(&text_for_pos, d))
+        .collect()
 }
 
 /// Build a single-character diagnostic at file:1:1 — used by the
