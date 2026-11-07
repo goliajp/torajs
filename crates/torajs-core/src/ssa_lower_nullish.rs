@@ -125,7 +125,13 @@ fn lower_inner(ctx: &mut LowerCtx<'_>, eid: ExprId, lhs: ExprId, rhs: ExprId) ->
     {
         return ptr::lower(ctx, eid, lhs_op, lhs_ty, lhs, rhs);
     }
-    if is_non_nullable(&lhs_check_ty) {
+    // a heap-typed lhs asserted out of `any` can hold its family's
+    // undefined cell although the checker types it non-nullable; a
+    // join the checker widened to `any` boxes both sides below
+    if is_non_nullable(&lhs_check_ty)
+        && !crate::ssa_lower_nullable_guard::holds_undef_cell(ctx, lhs, lhs_ty)
+        && !matches!(ctx.expr_types.get(&eid), Some(check_mod::Type::Any))
+    {
         // Chunk 722 — the short-circuit forwards lhs's value, so it
         // forwards lhs's ownership too: `mkStr(i) ?? d` discarded /
         // let-bound must release the Call's owned result.

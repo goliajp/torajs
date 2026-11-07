@@ -281,7 +281,15 @@ fn undefable_heap(ctx: &LowerCtx<'_>, eid: ExprId, census: bool) -> bool {
             .expr_types
             .get(&eid)
             .is_some_and(spells_undef_with_generic_cell),
-        Expr::As { expr, .. } => undefable_heap(ctx, *expr, census),
+        // out of `any` into one heap layout the assertion lands an
+        // `undefined` it holds as that layout's cell (`lower_as_cast`)
+        Expr::As { expr, .. } => {
+            (matches!(ctx.expr_types.get(expr), Some(Type::Any))
+                && (ctx.expr_types.get(&eid))
+                    .and_then(crate::ssa_lower_recv_face::monomorphic_face)
+                    .is_some())
+                || undefable_heap(ctx, *expr, census)
+        }
         _ => false,
     }
 }
