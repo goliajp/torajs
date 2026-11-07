@@ -92,6 +92,23 @@ impl Session {
         }
     }
 
+    /// The hover at (`line`, `character`) in the open `path`; `None`
+    /// when the server is gone.
+    fn hover(&mut self, path: &Path, line: u32, character: u32) -> Option<Value> {
+        let uri = format!("file://{}", path.display());
+        self.send(
+            json!({"jsonrpc": "2.0", "id": 3, "method": "textDocument/hover", "params": {
+                "textDocument": {"uri": uri}, "position": {"line": line, "character": character}
+            }}),
+        );
+        loop {
+            let m = self.recv()?;
+            if m["id"] == 3 {
+                return Some(m["result"].clone());
+            }
+        }
+    }
+
     /// Shuts the server down and gives its exit code.
     fn finish(mut self) -> Option<i32> {
         self.send(json!({"jsonrpc": "2.0", "id": 2, "method": "shutdown", "params": null}));
@@ -194,6 +211,32 @@ fn an_ordinary_file_gets_its_diagnostics() {
         bad[0].0 == 1 && bad[0].2.starts_with("parse error: "),
         "{bad:?}"
     );
+    assert_eq!(s.finish(), Some(0));
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+/// A hover over a file the checker cannot take answers nothing and
+/// leaves the server up; a hover over an ordinary file still answers.
+#[test]
+fn a_hover_the_checker_cannot_answer_leaves_the_server_up() {
+    let dir = project(
+        "hover",
+        &[
+            (
+                "map.ts",
+                "export class Reg extends Map<string, number> { count = 0; }\n",
+            ),
+            ("ok.ts", "const n = 41 + 1;\nconsole.log(n);\n"),
+        ],
+    );
+    let mut s = Session::start();
+    s.open(&dir.join("map.ts")).expect("server gone");
+    let none = s.hover(&dir.join("map.ts"), 0, 40).expect("server gone");
+    assert_eq!(none, Value::Null);
+    s.open(&dir.join("ok.ts")).expect("server gone");
+    let n = s.hover(&dir.join("ok.ts"), 1, 12).expect("server gone");
+    let shown = n["contents"]["value"].as_str().unwrap_or("");
+    assert!(shown.starts_with("```typescript\n"), "{n}");
     assert_eq!(s.finish(), Some(0));
     std::fs::remove_dir_all(&dir).unwrap();
 }

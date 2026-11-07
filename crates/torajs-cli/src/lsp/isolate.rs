@@ -1,10 +1,11 @@
-//! A document's diagnostics, made in a child process. Some legal files
+//! A document's diagnostics and hovers, made in a child process. Some legal files
 //! make a desugar or the checker panic (a field on a `Map` subclass, a
 //! class whose parent is declared after it), and tr aborts on a panic,
 //! which in the server would end every editor feature at once. The
 //! child, `tr __lsp-child <request> <uri> ...` with the document's
 //! text on stdin, writes its answer as JSON on stdout; when it does
-//! not exit cleanly a document's diagnostics are one warning.
+//! not exit cleanly a document's diagnostics are one warning and a
+//! hover is none.
 //!
 //! The server waits for each child before it reads the next message,
 //! so no child outlives the request that started it while the server
@@ -15,8 +16,9 @@
 use std::io::{Read, Write};
 use std::process::{Command, ExitCode, Stdio};
 
-use lsp_types::{Diagnostic, DiagnosticSeverity, Uri};
+use lsp_types::{Diagnostic, DiagnosticSeverity, Hover, Position, Uri};
 
+use super::hover::compute_hover;
 use super::{compute_diagnostics, error_at_origin};
 
 /// The hidden command that makes `tr` the child.
@@ -28,6 +30,14 @@ pub(super) fn diagnostics(uri: &Uri, text: &str) -> Vec<Diagnostic> {
         Ok(diags) => diags,
         Err(why) => vec![unfinished(why)],
     }
+}
+
+/// The hover at `pos` in `text`, the document at `uri`, from a child.
+pub(super) fn hover(uri: &Uri, text: &str, pos: Position) -> Option<Hover> {
+    let (line, character) = (pos.line.to_string(), pos.character.to_string());
+    ask(&["hover", uri.as_str(), &line, &character], text)
+        .ok()
+        .flatten()
 }
 
 /// What a child given `args` and `text` wrote when it exited cleanly;
@@ -69,15 +79,19 @@ fn unfinished(why: String) -> Diagnostic {
     d
 }
 
+const USAGE: &str = "diagnostics <uri> | hover <uri> <line> <character>";
+
 /// The child: `diagnostics <uri>` answers the diagnostics of the
-/// document at `uri`, its text read from stdin, as JSON on stdout.
+/// document at `uri`, `hover <uri> <line> <character>` the hover at
+/// that position, the text read from stdin, as JSON on stdout.
 pub(crate) fn serve(args: &[String]) -> ExitCode {
     let args: Vec<&str> = args.iter().map(String::as_str).collect();
     let uri = args.get(1).and_then(|s| s.parse::<Uri>().ok());
     let (request, Some(uri)) = (args.first().copied(), uri) else {
-        eprintln!("error: {COMMAND} diagnostics <uri>");
+        eprintln!("error: {COMMAND} {USAGE}");
         return ExitCode::from(2);
     };
+    let num = |i: usize| args.get(i).and_then(|s| s.parse::<u32>().ok());
     let mut text = String::new();
     if let Err(e) = std::io::stdin().read_to_string(&mut text) {
         eprintln!("error: {COMMAND}: {e}");
@@ -85,8 +99,15 @@ pub(crate) fn serve(args: &[String]) -> ExitCode {
     }
     let answer = match request {
         Some("diagnostics") => serde_json::to_value(compute_diagnostics(&uri, &text)),
+        Some("hover") => {
+            let (Some(line), Some(character)) = (num(2), num(3)) else {
+                eprintln!("error: {COMMAND} {USAGE}");
+                return ExitCode::from(2);
+            };
+            serde_json::to_value(compute_hover(&uri, &text, Position { line, character }))
+        }
         _ => {
-            eprintln!("error: {COMMAND} diagnostics <uri>");
+            eprintln!("error: {COMMAND} {USAGE}");
             return ExitCode::from(2);
         }
     };

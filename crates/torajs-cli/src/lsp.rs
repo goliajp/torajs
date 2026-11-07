@@ -28,7 +28,6 @@ use lsp_types::{
     TextDocumentSyncKind, Uri,
 };
 
-use hover::compute_hover;
 use text_intel::{byte_to_position, compute_definition};
 
 const SERVER_NAME: &str = "tr";
@@ -331,7 +330,7 @@ fn handle_request(
             let pos = p.text_document_position_params.position;
             let hover = docs
                 .get(&uri)
-                .and_then(|text| compute_hover(&uri, text, pos));
+                .and_then(|text| isolate::hover(&uri, text, pos));
             Response::new_ok(req.id, hover)
         }
         "textDocument/definition" => {
