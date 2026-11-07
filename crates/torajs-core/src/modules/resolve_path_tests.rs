@@ -143,6 +143,34 @@ fn a_require_loads_what_an_import_refuses() {
 }
 
 #[test]
+fn a_require_of_a_built_in_module_is_refused() {
+    let disk = Disk::new("require-builtin", &["fs.cjs", "package.json"]);
+    std::fs::write(
+        disk.0.join("package.json"),
+        r##"{"imports": {"#p": "node:path"}}"##,
+    )
+    .unwrap();
+    // `fs` beside the importer is a built-in name all the same; `#p` maps to
+    // one, and `node:nope` is no module tr implements
+    for spec in [
+        "fs",
+        "node:fs",
+        "node:path",
+        "fs/promises",
+        "#p",
+        "node:nope",
+    ] {
+        let err = resolve_require(&disk.0, spec, DEFAULT_CONDITIONS).unwrap_err();
+        assert_eq!(
+            err,
+            format!("require {spec}: require of a built-in module is not supported yet")
+        );
+    }
+    // the import of an implemented one still resolves
+    assert!(resolve_path(&disk.0, "node:path", DEFAULT_CONDITIONS).is_ok());
+}
+
+#[test]
 fn specifiers_that_name_no_file() {
     let disk = Disk::new("spec", &["lib.ts", "fs.ts"]);
     // a bare name is a package, never a file beside the importer

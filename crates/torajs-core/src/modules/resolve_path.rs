@@ -97,21 +97,33 @@ pub fn find_import(
 
 /// The file a literal `require` names: a CommonJS file loads, and a
 /// package entry matches `require` where an import matches `import`
-/// (Node's packages documentation, "Conditional exports").
+/// (Node's packages documentation, "Conditional exports"). A built-in
+/// module, named directly or reached through a package's `imports` or
+/// `paths`, is refused: tr builds the built-in modules it implements as
+/// ES modules only.
 pub(super) fn resolve_require(
     base_dir: &Path,
     source: &str,
     conditions: &[&str],
 ) -> Result<PathBuf, String> {
+    let refused = || format!("require {source}: require of a built-in module is not supported yet");
+    let named = matches!(Specifier::parse(source), Ok(Specifier::Builtin(_)));
+    if named || source.starts_with("node:") {
+        return Err(refused());
+    }
     let conditions: Vec<&str> = (conditions.iter())
         .map(|&c| if c == "import" { "require" } else { c })
         .collect();
-    find(base_dir, source, &conditions, true)?.ok_or_else(|| {
+    let found = find(base_dir, source, &conditions, true)?.ok_or_else(|| {
         format!(
             "require path not found: {source} (resolved against {})",
             base_dir.display()
         )
-    })
+    })?;
+    if found.to_str().is_some_and(|p| p.starts_with("node:")) {
+        return Err(refused());
+    }
+    Ok(found)
 }
 
 fn find(
