@@ -47,8 +47,18 @@ pub(crate) fn declare(module: &mut Module, fn_table: &mut HashMap<String, FuncId
 /// program parked in the sidecar.
 fn applies(ctx: &LowerCtx<'_>, obj: Option<ExprId>, name: &str, slot_ty: Type) -> bool {
     let names = &ctx.ast.accessor_field_names;
-    (names.may(name) || names.may_shadow(name, slot_ty == Type::F64))
+    (names.may(name)
+        || names.may_shadow_in(name, slot_ty == Type::F64, || {
+            obj.and_then(|o| receiver_class(ctx, o))
+        }))
         && receiver_may_be_exotic(ctx, obj)
+}
+
+/// The class the receiver `obj` keys a class-keyed store's reach by
+/// (`shadow_names::classed::key`).
+pub(crate) fn receiver_class<'c>(ctx: &LowerCtx<'c>, obj: ExprId) -> Option<&'c str> {
+    let t = ctx.expr_types.get(&obj);
+    crate::ast::named_prop_census::shadow_names::classed::key(ctx.ast, t)
 }
 
 /// Whether the instance `obj` can carry the exotic-field bit at this

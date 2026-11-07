@@ -114,6 +114,12 @@ fn class_of(t: &Type) -> Option<&str> {
     Some(c.split("$$").next().unwrap_or(c))
 }
 
+/// Whether the placeholder `t` names a declared class: an interface,
+/// a generic alias closing its cycle, or a builtin is none.
+pub(crate) fn names_class(t: &Type) -> bool {
+    class_of(t).is_some_and(|c| TABLE.with(|tb| tb.borrow().parents.contains_key(c)))
+}
+
 /// The two classes of a pairing that crosses between unrelated (or
 /// upward-related) classes: `from` is not `to` nor below it.
 fn crossing<'a>(table: &Table, to: &'a str, from: &'a str) -> Option<(&'a str, &'a str)> {

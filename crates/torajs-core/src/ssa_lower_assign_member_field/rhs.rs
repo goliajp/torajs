@@ -117,7 +117,7 @@ pub(super) fn store_rhs(
             matches!(field_ty, Type::Str | Type::Bool) && ctx.operand_ty(&v) == Type::Any;
         if any_into_scalar || cannot_spell(ctx, field_ty, v, value) {
             debug_assert!(
-                !any_into_scalar || sidecar_covered(ctx, field, field_ty, value),
+                !any_into_scalar || sidecar_covered(ctx, (obj, field), field_ty, value),
                 "a sidecar store into `{field}` the shadow census does not name"
             );
             let boxed = ctx.box_to_any(obj_val);
@@ -155,8 +155,14 @@ pub(super) fn store_rhs(
 /// that the any-lane store of `value` may park in the sidecar: the
 /// typed reads of a field it does not name keep their bare load. A
 /// value known to be of the slot's kind lands in the slot.
-fn sidecar_covered(ctx: &LowerCtx<'_>, field: &str, field_ty: Type, value: ExprId) -> bool {
+fn sidecar_covered(
+    ctx: &LowerCtx<'_>,
+    (obj, field): (ExprId, &str),
+    field_ty: Type,
+    value: ExprId,
+) -> bool {
     use crate::ast::named_prop_census::shadow_names::{SlotKind, value_fits};
+    use crate::ssa_lower_member_obj_field::exotic_read::receiver_class;
     value_fits(ctx.ast, ctx.expr_types, value, SlotKind::of_slot(field_ty))
-        || ctx.ast.accessor_field_names.may_shadow(field, false)
+        || (ctx.ast.accessor_field_names).may_shadow_in(field, false, || receiver_class(ctx, obj))
 }

@@ -111,18 +111,53 @@ pub(crate) struct HeldMemo(RefCell<Memo>);
 #[derive(Default)]
 struct Memo {
     version: Option<((bool, usize), (bool, usize))>,
-    now: Admitted,
-    held: HashMap<String, BTreeSet<String>>,
+    held: Held,
     // the sizes stand for the contents only while each carried set
     // holds the one before it
     #[cfg(debug_assertions)]
     carried: Admitted,
 }
 
-impl HeldMemo {
+/// The classes a value of each class type may hold under `now`,
+/// gathered as reads ask.
+#[derive(Default)]
+struct Held {
+    now: Admitted,
+    held: HashMap<String, BTreeSet<String>>,
+}
+
+impl Held {
+    /// What the checker has noted by now, with `carried`.
+    fn noted_with(carried: &Admitted) -> Self {
+        let mut now = Admitted::noted();
+        now.extend(carried.clone());
+        Held {
+            now,
+            held: HashMap::new(),
+        }
+    }
+
     /// Whether a value of class type `read` and one of class type
-    /// `write` can hold an instance of the same class, under what the
-    /// checker has noted by now and `carried`.
+    /// `write` can hold an instance of the same class.
+    fn meet(&mut self, parents: &HashMap<String, Option<String>>, rw: [&str; 2]) -> bool {
+        if self.now.open {
+            return true;
+        }
+        for c in rw {
+            if !self.held.contains_key(c) {
+                let held =
+                    crate::check_assignable::class_crossing::held(parents, &self.now.crossings, c);
+                self.held.insert(c.to_string(), held);
+            }
+        }
+        let [read, write] = rw.map(|c| &self.held[c]);
+        write.iter().any(|c| read.contains(c))
+    }
+}
+
+impl HeldMemo {
+    /// [`Held::meet`] under what the checker has noted by now and
+    /// `carried`.
     fn meet(
         &self,
         parents: &HashMap<String, Option<String>>,
@@ -134,28 +169,14 @@ impl HeldMemo {
         debug_assert!(m.carried.is_subset(carried));
         let version = (crate::check_assignable::class_open::size(), carried.size());
         if m.version != Some(version) {
-            let mut now = Admitted::noted();
-            now.extend(carried.clone());
             *m = Memo {
                 version: Some(version),
-                now,
-                held: HashMap::new(),
+                held: Held::noted_with(carried),
                 #[cfg(debug_assertions)]
                 carried: carried.clone(),
             };
         }
-        if m.now.open {
-            return true;
-        }
-        for c in rw {
-            if !m.held.contains_key(c) {
-                let held =
-                    crate::check_assignable::class_crossing::held(parents, &m.now.crossings, c);
-                m.held.insert(c.to_string(), held);
-            }
-        }
-        let [read, write] = rw.map(|c| &m.held[c]);
-        write.iter().any(|c| read.contains(c))
+        m.held.meet(parents, rw)
     }
 }
 
@@ -183,10 +204,39 @@ pub(crate) fn key<'t>(ast: &Ast, t: Option<&'t Type>) -> Option<&'t str> {
         t = inner;
     }
     let Type::ClassRef(c) = t else { return None };
-    let plain = ast.class_parents.contains_key(c)
+    plain(ast, c).then_some(c.as_str())
+}
+
+/// Whether `c` is a declared class with no type parameters.
+pub(crate) fn plain(ast: &Ast, c: &str) -> bool {
+    ast.class_parents.contains_key(c)
         && ast.class_type_params.get(c).is_some_and(|ps| ps.is_empty())
-        && !c.contains(['<', '$']);
-    plain.then_some(c.as_str())
+        && !c.contains(['<', '$'])
+}
+
+/// For each member a class-keyed store of `classed` writes, the classes
+/// ([`key`]) a typed read through a value of whose type can meet such a
+/// store, under what `admitted` says stands behind a class type and what
+/// the checker has noted by now.
+pub(super) fn reached_reads(
+    ast: &Ast,
+    classed: &Classed,
+    admitted: &Admitted,
+) -> HashMap<String, HashSet<String>> {
+    // nothing the checker notes changes while the census runs
+    let mut held = Held::noted_with(admitted);
+    let readers: Vec<&str> = (ast.class_parents.keys())
+        .map(String::as_str)
+        .filter(|c| plain(ast, c))
+        .collect();
+    let mut out = HashMap::with_capacity(classed.0.len());
+    for (name, writers) in &classed.0 {
+        let mut meets =
+            |r: &str| (writers.iter()).any(|w| held.meet(&ast.class_parents, [r, w.as_str()]));
+        let reached = (readers.iter()).filter(|r| meets(r));
+        out.insert(name.clone(), reached.map(|r| r.to_string()).collect());
+    }
+    out
 }
 
 #[cfg(test)]
@@ -234,6 +284,50 @@ mod tests {
         let src = "const a = new A(v);\nconst b = new B(1);\nconsole.log(a.x, b.x);\n";
         assert_eq!(read(src, "a"), Type::Any);
         assert_eq!(read(src, "b"), Type::Number);
+    }
+
+    /// The census the lowering reads after checking (`may_shadow_in`).
+    fn settled(src: &str) -> crate::ast::AccessorFieldNames {
+        let src = format!("{AB}{src}");
+        let tokens = crate::lexer::tokenize(&src).expect("tokenize");
+        let mut ast = crate::parser::parse(&src, &tokens).expect("parse");
+        crate::ast::desugar_classes(&mut ast);
+        crate::ast::lift_arrow_fns(&mut ast);
+        let artifacts = crate::check::check_with_arity(&ast).expect("check");
+        artifacts.5.mono_ast.accessor_field_names
+    }
+
+    /// A typed read or store through another class type keeps its bare
+    /// slot access unless the two types can hold an instance of one class.
+    #[test]
+    fn a_store_into_one_class_leaves_another_class_unguarded() {
+        let n = settled("const a = new A(v);\nconst b = new B(1);\nconsole.log(a.x, b.x);\n");
+        assert!(n.may_shadow_in("x", true, || Some("A")));
+        assert!(!n.may_shadow_in("x", true, || Some("B")));
+        assert!(n.may_shadow("x", true));
+        let n = settled("const n: B = new A(v);\nconsole.log(n.x);\n");
+        assert!(n.may_shadow_in("x", true, || Some("B")));
+        let n = settled("const a = new A(v);\nconst b: B = v;\nconsole.log(a.x, b.x);\n");
+        assert!(n.may_shadow_in("x", true, || Some("B")));
+    }
+
+    /// An interface's back-edge closes as a placeholder naming no class:
+    /// an instance passed through it reaches a read through another
+    /// class type, and the back-edge alone reaches nothing.
+    #[test]
+    fn an_interface_placeholder_carries_an_instance_between_classes() {
+        let cd = "interface N { s: string; next: N | null }\n\
+                  class C { s: string; next: N | null; constructor(s: any) { this.s = s; this.next = null; } }\n\
+                  class D { s: string; next: N | null; constructor() { this.s = \"d\"; this.next = null; } }\n\
+                  function r(p: D): string { return p.s; }\n";
+        let n = settled(&format!(
+            "{cd}const c = new C(v);\nconsole.log(r(new D()), c.s);\n"
+        ));
+        assert!(n.may_shadow_in("s", false, || Some("C")));
+        assert!(!n.may_shadow_in("s", false, || Some("D")));
+        let flow = "const h: N = { s: \"h\", next: new C(v) };\nconsole.log(r(h.next!));\n";
+        let n = settled(&format!("{cd}{flow}"));
+        assert!(n.may_shadow_in("s", false, || Some("D")));
     }
 
     #[test]

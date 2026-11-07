@@ -60,6 +60,7 @@ impl AccessorFieldNames {
         ast.accessor_field_names.shadowed.optional_number = optional_number.clone();
         if matches!(ast.accessor_field_names.reach, Reach::All) {
             ast.accessor_field_names.shadowed.shadow = Reach::All;
+            ast.accessor_field_names.shadowed.shadow_by_class = HashMap::new();
             return;
         }
         let fields = &ast.accessor_field_names;
@@ -78,8 +79,17 @@ impl AccessorFieldNames {
             let out = cast_reach(ast, expr_types, resolve, &optional_number, &mut names);
             ast.accessor_field_names.shadowed.cast_leaves_members_out = out;
         }
-        let unknown = names.unknown_names().cloned().collect();
+        // a class-keyed store reaches the reads through the class types
+        // that can hold an instance of its class; one the census keeps no
+        // class for (a member the compiler mints) reaches its name
+        let (classed, admitted) = classed::of(&names.classed);
+        let by_class = classed::reached_reads(ast, &classed, &admitted);
+        let unclassed = (names.classed.iter())
+            .map(|(_, n)| n)
+            .filter(|n| !by_class.contains_key(*n));
+        let unknown = names.unknown.iter().chain(unclassed).cloned().collect();
         ast.accessor_field_names.shadowed.shadow = Names::reach(names.all_unknown, unknown);
+        ast.accessor_field_names.shadowed.shadow_by_class = by_class;
         ast.accessor_field_names.shadowed.shadow_number =
             Names::reach(names.all_number, names.number);
     }
