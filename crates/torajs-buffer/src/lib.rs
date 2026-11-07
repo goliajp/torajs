@@ -20,6 +20,7 @@
 pub mod arraybuffer;
 pub mod arraybuffer_ops;
 pub mod arraybuffer_print;
+pub mod base64_ffi;
 pub mod binary16;
 pub mod crypto;
 pub mod dataview;

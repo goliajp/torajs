@@ -1,6 +1,7 @@
 //! The global object's side of a WinterTC name the program gets as
 //! injected TypeScript (`crypto`, `DOMException`, `URL`,
-//! `URLSearchParams`, `TextEncoder`, `TextDecoder`, `fetch`): the
+//! `URLSearchParams`, `TextEncoder`, `TextDecoder`, `fetch`, `atob`,
+//! `btoa`): the
 //! injection is a top-level binding, not a property of the global object.
 //!
 //! - `globalThis.<name>` becomes the bare name in the G1 desugar
@@ -21,7 +22,8 @@ mod text_codec;
 const GLOBAL: &str = "globalThis";
 
 /// Injects `crypto`, `DOMException`, `URL`, `URLSearchParams`,
-/// `TextEncoder` and `TextDecoder` for a program that reads them, and
+/// `TextEncoder`, `TextDecoder`, `atob` and `btoa` for a program that
+/// reads them, and
 /// `fetch` for one that reads it as a value. Runs on every build, so the
 /// entry is one arena scan that allocates nothing; a program that spells
 /// none of the names goes no further.
@@ -31,6 +33,7 @@ pub fn inject_web_globals(ast: &mut Ast) {
     let mut params_spelled = false;
     let mut fetch = false;
     let (mut enc, mut dec) = (false, false);
+    let (mut atob, mut btoa) = (false, false);
     for e in &ast.exprs {
         let n = match e {
             Expr::Ident(n) | Expr::Member { name: n, .. } | Expr::New { class_name: n, .. } => n,
@@ -51,11 +54,20 @@ pub fn inject_web_globals(ast: &mut Ast) {
             n if n == ENCODER.name || n == ENCODER.hidden => enc = true,
             n if n == DECODER.name || n == DECODER.hidden => dec = true,
             inject_fetch::NAME if !matches!(e, Expr::New { .. }) => fetch = true,
+            inject_base64::ATOB => atob = true,
+            inject_base64::BTOA => btoa = true,
             _ => {}
         }
     }
     // the injected crypto object calls the DOMException factory
     if crypto && inject_crypto::inject(ast) {
+        dom = true;
+    }
+    // both functions throw through the DOMException factory
+    if atob && inject_base64::inject(ast, inject_base64::ATOB) {
+        dom = true;
+    }
+    if btoa && inject_base64::inject(ast, inject_base64::BTOA) {
         dom = true;
     }
     if dom {
@@ -214,6 +226,7 @@ pub(super) fn splice_in_front(ast: &mut Ast, src: &str) {
     ast.stmts.splice(0..0, injected);
 }
 
+mod inject_base64;
 mod inject_crypto;
 mod inject_dom_exception;
 mod inject_fetch;

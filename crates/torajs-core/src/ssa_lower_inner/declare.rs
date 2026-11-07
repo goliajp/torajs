@@ -65,11 +65,11 @@ pub(super) fn declare_intrinsic_batches(
 
 /// The kernels behind `crypto`, `process.env`, the host-asking
 /// `process` members, the built-in `os`, `child_process` and
-/// `util/types` modules and the text codec classes, each declared only
-/// where the program names one of its callees: a declaration takes a
-/// module function index that later symbol names spell. One walk over
-/// the expressions answers all seven; the declaration order is fixed so
-/// symbol names stay stable.
+/// `util/types` modules, the text codec classes and `atob` / `btoa`,
+/// each declared only where the program names one of its callees: a
+/// declaration takes a module function index that later symbol names
+/// spell. One walk over the expressions answers them all; the
+/// declaration order is fixed so symbol names stay stable.
 fn declare_host_kernels(
     ast: &crate::ast::Ast,
     module: &mut Module,
@@ -77,13 +77,14 @@ fn declare_host_kernels(
 ) {
     use crate::modules::load_builtin::PROCESS_END;
     use crate::ssa_lower_call_class_synth::{
-        child_process, crypto, os, process_env, procx, text_codec, url, util_types,
+        base64, child_process, crypto, os, process_env, procx, text_codec, url, util_types,
     };
     let (mut crypto_used, mut env_used, mut os_used) = (false, false, false);
     let (mut child_process_used, mut util_types_used) = (false, false);
     let (mut url_used, mut url_printed) = (false, false);
     let mut procx_used = false;
     let mut text_codec_used = false;
+    let (mut btoa_used, mut atob_used) = (false, false);
     for e in &ast.exprs {
         // every name below is in the runtime's reserved spelling: most
         // identifiers leave at the prefix
@@ -106,6 +107,8 @@ fn declare_host_kernels(
             | text_codec::ENCODE_INTO
             | text_codec::ENCODED_LEN
             | text_codec::DECODE => text_codec_used = true,
+            base64::BTOA_VALID | base64::BTOA => btoa_used = true,
+            base64::ATOB_VALID | base64::ATOB => atob_used = true,
             n if url::is_kernel(n) => url_used = true,
             _ => {}
         }
@@ -136,5 +139,11 @@ fn declare_host_kernels(
     }
     if text_codec_used {
         text_codec::declare(module, fn_table);
+    }
+    if btoa_used {
+        base64::declare(module, fn_table, false);
+    }
+    if atob_used {
+        base64::declare(module, fn_table, true);
     }
 }
