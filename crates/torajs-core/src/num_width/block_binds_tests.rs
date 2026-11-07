@@ -72,3 +72,15 @@ fn for_of_binding_keeps_the_name_joined() {
         assert!(matches!(t.decl_key("f", "v", id), SlotKey::Local(..)));
     }
 }
+
+#[test]
+fn default_before_a_case_binds_for_the_later_clause() {
+    let (ast, t) = table(
+        "function f(k: number): number {\n  let s: number = 0;\n  { let i: number = 3; s = s + i; }\n  switch (k) {\n    default:\n      let i: number = 2;\n    case 1:\n      i = i + 0.5;\n      s = s + i;\n  }\n  return s;\n}\nconsole.log(f(0));",
+    );
+    let ids = inits(&ast, "i");
+    assert_eq!(ids.len(), 2);
+    assert!(!t.slot_is_f64(&t.decl_key("f", "i", ids[0])));
+    // the case after the default writes the default's binding
+    assert!(t.slot_is_f64(&t.decl_key("f", "i", ids[1])));
+}

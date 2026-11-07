@@ -15,8 +15,7 @@ pub(crate) enum SlotKey {
     /// names it is the join of every declaration's key.
     Local(String, String),
     /// One declaration of a fn-local name `block_binds` splits: (fn
-    /// name, var name, the declaration's initializer or for-of element
-    /// read).
+    /// name, var name, the declaration's initializer).
     Decl(String, String, u32),
     /// Fn parameter: (fn name, param name).
     Param(String, String),

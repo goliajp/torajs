@@ -113,22 +113,22 @@ impl<'a> Analysis<'a> {
                 scrutinee,
                 cases,
                 default,
-                ..
+                default_at,
             } => {
                 self.walk_expr(*scrutinee, scope);
-                let mark = self.blocks.stack.len();
-                for c in cases {
-                    self.walk_expr(c.value, scope);
-                    for cs in &c.body {
-                        self.walk_stmt(cs, scope);
+                // lowering's order: a mid-switch `default` follows the next case's test
+                let d = default.as_deref().unwrap_or_default();
+                let tail = if *default_at >= cases.len() { d } else { &[] };
+                self.scoped(|a| {
+                    for (i, c) in cases.iter().enumerate() {
+                        a.walk_expr(c.value, scope);
+                        let pre = if i == *default_at { d } else { &[] };
+                        for s in pre.iter().chain(&c.body) {
+                            a.walk_stmt(s, scope);
+                        }
                     }
-                }
-                if let Some(d) = default {
-                    for ds in d {
-                        self.walk_stmt(ds, scope);
-                    }
-                }
-                self.blocks.stack.truncate(mark);
+                    tail.iter().for_each(|s| a.walk_stmt(s, scope));
+                });
             }
             Stmt::Try {
                 body,

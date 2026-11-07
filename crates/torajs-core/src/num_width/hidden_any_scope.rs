@@ -186,14 +186,15 @@ impl Graph<'_> {
                 scrutinee,
                 cases,
                 default,
-                ..
+                default_at,
             } => {
                 self.exprs(a, sc, *scrutinee);
-                for c in cases {
-                    self.exprs(a, sc, c.value);
-                }
-                let arms: Vec<&Stmt> = (cases.iter().flat_map(|c| &c.body))
+                cases.iter().for_each(|c| self.exprs(a, sc, c.value));
+                // clause bodies in source order, where the `default` is written
+                let (pre, post) = cases.split_at(*default_at);
+                let arms: Vec<&Stmt> = (pre.iter().flat_map(|c| &c.body))
                     .chain(default.iter().flatten())
+                    .chain(post.iter().flat_map(|c| &c.body))
                     .collect();
                 self.block(a, sc, &arms);
             }
