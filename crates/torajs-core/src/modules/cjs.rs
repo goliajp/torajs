@@ -122,7 +122,11 @@ pub(super) fn link(
                 Some(&k) => k,
                 None => {
                     let k = units.len();
-                    let (unit, own) = load(ast, &path, k, files)?;
+                    let (unit, own) = if path.extension().is_some_and(|e| e == "json") {
+                        (load_json(ast, &path, k, files)?, Vec::new())
+                    } else {
+                        load(ast, &path, k, files)?
+                    };
                     units.push(unit);
                     by_path.insert(path.clone(), k);
                     let own_dir = path.parent().unwrap_or(&dir).to_path_buf();
@@ -153,6 +157,31 @@ pub(super) fn link(
     }
     ast.stmts.splice(0..0, stmts);
     Ok(())
+}
+
+/// The `.json` file `path` as module `k`: a body that sets the slot to
+/// the parsed document, so every require answers that one value (Node's
+/// JSON loader parses the file once, at the first require, and caches
+/// the result as `module.exports`). The document is parsed at compile
+/// time; an invalid one fails the build.
+fn load_json(
+    ast: &mut Ast,
+    path: &Path,
+    k: usize,
+    files: &mut Vec<(PathBuf, Vec<u8>)>,
+) -> Result<Unit, String> {
+    let (src, doc) = super::load_json::read_document(path, "require")?;
+    let value = super::load_json::literal(ast, &doc);
+    let target = ast.add_expr(Expr::Ident(format!("__cjs{k}_exports")));
+    let set = ast.add_expr(Expr::Assign { target, value });
+    if !files.iter().any(|(p, _)| p == path) {
+        files.push((path.to_path_buf(), src));
+    }
+    Ok(Unit {
+        body: vec![Stmt::Expr(set)],
+        uses_this: false,
+        uses_module: false,
+    })
 }
 
 /// Read and parse the module file `path` as module `k`: its body, and

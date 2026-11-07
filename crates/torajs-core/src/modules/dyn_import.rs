@@ -183,7 +183,7 @@ fn collect_candidates(
                         Some(&i) => out[i].1.clone(),
                         None => {
                             claimed.insert(path.clone(), out.len());
-                            super::load_json::read_document(&path).map(|_| path)
+                            super::load_json::read_document(&path, "import").map(|_| path)
                         }
                     };
                     out.push((lit.to_string(), doc));
