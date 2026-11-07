@@ -70,34 +70,28 @@ use work_item::WorkItem;
 /// at the front of `ast.stmts`. Single-file mode (no `ImportDecl`s) is
 /// a no-op.
 ///
-/// Returns the list of `(canonical_path, source_bytes)` for every file
-/// visited (BFS order, deduplicated). `tr run`'s cache key includes
-/// every entry so an edit to a transitively-imported file invalidates
-/// the cache slot for the main file.
+/// Returns `(canonical_path, source_bytes)` for every file visited (BFS
+/// order, deduplicated); `tr run`'s cache key covers them all, so an edit
+/// to any imported file invalidates the main file's slot.
 ///
-/// `entry` is the entry file itself when it has one (stdin has none):
-/// a request that names it on the side-effect lane (`import
-/// "./self"`, or a lib's `export { x } from "./entry"`) evaluates
-/// nothing extra — the entry IS the program — where a lib walk would
-/// splice a second copy of its whole body in front of it.
+/// `entry` is the entry file itself when it has one (stdin has none): a
+/// request that names it on the side-effect lane (`import "./self"`, or a
+/// lib's `export { x } from "./entry"`) evaluates nothing extra — the entry
+/// IS the program — where a lib walk would splice a second copy in front.
 ///
-/// `conditions` are the `exports` / `imports` conditions a package
-/// entry is matched against: [`DEFAULT_CONDITIONS`] plus any the
-/// command line added.
+/// `conditions` are the `exports` / `imports` conditions a package entry
+/// is matched against: [`DEFAULT_CONDITIONS`] plus any the command line added.
 pub fn resolve_imports(
     ast: &mut Ast,
     base_dir: &Path,
     entry: Option<&Path>,
     conditions: &[&str],
 ) -> Result<Vec<(PathBuf, Vec<u8>)>, String> {
-    // read off the entry alone, before the walk splices modules in
     let requires = cjs::sites_in(ast, 0..ast.exprs.len(), &ast.stmts);
     let (mut files, builtin_exprs, builtin_decls, test_decls) =
         dyn_body::resolve(ast, |ast, off| walk(ast, base_dir, entry, conditions, off))?;
     crate::ast::lower_builtin_wrapper_calls(ast, &builtin_exprs, &builtin_decls, &test_decls);
-    if !requires.is_empty() {
-        cjs::link(ast, requires, base_dir, conditions, &mut files)?;
-    }
+    cjs::link(ast, requires, base_dir, conditions, &mut files)?;
     Ok(files)
 }
 

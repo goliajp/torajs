@@ -41,7 +41,8 @@ pub(super) type Site = (usize, String);
 /// The literal `require` calls among `exprs` whose `require` no scope
 /// of the code binds (`stmts` are its statements): a function that
 /// takes a `require` parameter, as a bundle's module wrapper does,
-/// calls its own.
+/// calls its own. `resolve_imports` reads the entry's sites before the
+/// walk splices any module in.
 pub(super) fn sites_in(ast: &Ast, exprs: Range<usize>, stmts: &[Stmt]) -> Vec<Site> {
     let found: Vec<(usize, ExprId, String)> = exprs
         .filter_map(|i| literal_require(ast, &ast.exprs[i]).map(|(c, s)| (i, c, s)))
@@ -112,6 +113,9 @@ pub(super) fn link(
     conditions: &[&str],
     files: &mut Vec<(PathBuf, Vec<u8>)>,
 ) -> Result<(), String> {
+    if sites.is_empty() {
+        return Ok(());
+    }
     let mut units: Vec<Unit> = Vec::new();
     let mut by_path: HashMap<PathBuf, usize> = HashMap::new();
     let mut todo: Vec<(PathBuf, Vec<Site>)> = vec![(base_dir.to_path_buf(), sites)];

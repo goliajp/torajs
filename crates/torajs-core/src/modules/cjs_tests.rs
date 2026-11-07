@@ -35,6 +35,16 @@ fn a_require_some_scope_binds_loads_nothing() {
 }
 
 #[test]
+fn a_require_in_an_export_default_is_the_commonjs_one() {
+    let src = "export default require(\"./gone.cjs\");\n";
+    assert!(
+        link("default", src, &[])
+            .unwrap_err()
+            .starts_with("require path not found: ./gone.cjs")
+    );
+}
+
+#[test]
 fn a_module_wrapper_inside_a_module_keeps_its_own_require() {
     let m = "\"use strict\";\n\
              const w = function (require, module) { module.exports = require(\"./gone\"); };\n\
