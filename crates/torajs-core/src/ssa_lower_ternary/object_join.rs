@@ -67,7 +67,8 @@ pub(super) fn null_against_pointer(
 /// both pointers satisfy. A function against a nullish arm (`c ? f :
 /// undefined`, which the checker joins to `F | undefined` in any
 /// position) takes the function arm's repr the same way, whose
-/// undefined cell is the one an optional `F` parameter tests for.
+/// undefined cell is the one an optional `F` parameter tests for, and
+/// so does an array under `T[] | undefined` (`n > 0 ? [n] : undefined`).
 pub(super) fn declared(
     ctx: &mut LowerCtx<'_>,
     eid: ExprId,
@@ -80,7 +81,8 @@ pub(super) fn declared(
         t => t,
     };
     let callable = matches!(inner, T::Function(..));
-    if !callable && !matches!(inner, T::Struct(_) | T::ClassRef(_)) {
+    let array = matches!(inner, T::Array(_));
+    if !callable && !array && !matches!(inner, T::Struct(_) | T::ClassRef(_)) {
         return None;
     }
     let (bt, be) = (
@@ -98,6 +100,8 @@ pub(super) fn declared(
         nullish
             || if callable {
                 matches!(ty, Type::FnSig(_) | Type::Closure(_))
+            } else if array {
+                matches!(ty, Type::Arr(_))
             } else {
                 matches!(ty, Type::Obj(_))
             }
