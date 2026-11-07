@@ -10,22 +10,28 @@
 //! arguments against the slots and never needs it. So the twin is cut
 //! only for a key the receiver gate of a literal's methods
 //! ([`RecvGate`]) says some call off an `any` value may name, or that
-//! may be read as a value or through a computed key, and for a class
-//! whose instances the check admitted where another class's are
-//! expected: a call through that class's type hands the method the
-//! arguments written for the other's (`class_crossing`). The desugar left
+//! may be read as a value or through a computed key; for a key only
+//! called off `any`, when an instance of the method's class may reach
+//! an `any` value at all ([`InstanceReach`]: sixty classes sharing a
+//! key `m` take one twin for the one class a program boxes, not
+//! sixty). A class whose instances the check admitted where another
+//! class's are expected takes it too: a call through that class's type
+//! hands the method the arguments written for the other's
+//! (`class_crossing`). The desugar left
 //! these methods to this lane (`ast.deferred_cmany`); a method whose
 //! body reads its receiver or `arguments` took its twin there.
 //!
 //! Paid by a program without such a method: one look at an empty table.
 //! With one: one pass over the declarations, and one over the arena per
 //! round of the widen fixpoint while a method whose slots need the twin
-//! has none.
+//! has none, and one walk over the statements in a round where a key
+//! is called off `any` alone.
 
 use std::collections::{HashMap, HashSet, VecDeque};
 
 use super::closure::{all_any, inner_suffix};
 use super::declares_lossy_slot;
+use super::instance_reach::InstanceReach;
 use super::recv_gate::RecvGate;
 use crate::ast::{Ast, ExprId, Param, Stmt, mangle_key};
 use crate::check::Checker;
@@ -108,12 +114,26 @@ pub(super) fn run(
         .into_values()
         .flatten()
         .collect();
+    // a call off `any` reaches a method only through an instance that
+    // reached `any`
+    let mut reach: Option<InstanceReach> = None;
+    let (checker, pending, retargets) = (&*c, &*mono_decls, &*call_retargets);
     lossy.retain(|(m, _)| {
         let key = &ast.deferred_cmany[m];
-        let class = (m["__cm_".len()..]).strip_suffix(&format!("__{}", mangle_key(key)));
-        gate.called_off_any(key)
-            || gate.may_rebind(key)
+        let class = (m.strip_prefix("__cm_"))
+            .and_then(|r| r.strip_suffix(&format!("__{}", mangle_key(key))));
+        if gate.may_rebind(key)
+            || gate.called_with_spread(key)
             || class.is_some_and(|c| crossed.contains(c))
+        {
+            return true;
+        }
+        if !gate.called_off_any(key) {
+            return false;
+        }
+        let reach =
+            reach.get_or_insert_with(|| InstanceReach::new(checker, ast, pending, retargets));
+        class.is_none_or(|class| reach.may_reach_any(class))
     });
     // the twins seed the fixpoint in a fixed order
     lossy.sort_by(|a, b| a.0.cmp(&b.0));

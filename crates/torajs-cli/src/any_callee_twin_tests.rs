@@ -117,3 +117,25 @@ fn a_method_no_call_through_any_reaches_takes_no_twin_for_its_slots() {
         .collect();
     assert!(twins.is_empty(), "minted {twins:?}");
 }
+
+/// A key called off `any` twins the method of a class only when an
+/// instance of that class may reach an `any` value.
+#[test]
+fn a_method_called_off_any_takes_a_twin_only_where_its_instances_may_reach_any() {
+    let mut src = String::new();
+    for i in 0..5 {
+        src += &format!("class C{i} {{ m(p: bigint): number {{ return 0 }} }}\n");
+        src += &format!("const c{i} = new C{i}(); console.log(c{i}.m(1n))\n");
+    }
+    src += "const o: any = c0; console.log(o.m())\n";
+    src += "const xs = [c1]; console.log(xs.length, xs[0].m(2n))\n";
+    src += "function keep(x: any) { return x }\nconsole.log(typeof keep(c2))\n";
+    src += "const ys = [c4]; const y: any = ys; console.log(y.length)\n";
+    let m = lower(&src);
+    let mut twins: Vec<&str> = (m.funcs.iter())
+        .map(|f| f.name.as_str())
+        .filter(|n| n.starts_with("__cmany_"))
+        .collect();
+    twins.sort_unstable();
+    assert_eq!(twins, ["__cmany_C0__m", "__cmany_C2__m", "__cmany_C4__m"]);
+}

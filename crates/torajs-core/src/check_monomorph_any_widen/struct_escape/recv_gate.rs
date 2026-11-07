@@ -59,6 +59,8 @@ pub(super) struct RecvGate {
     read_as_value: HashSet<PropKey>,
     /// the member keys called off an `any` value
     called_off_any: HashSet<PropKey>,
+    /// the member keys called with a spread argument
+    spread: HashSet<PropKey>,
 }
 
 impl RecvGate {
@@ -96,20 +98,22 @@ impl RecvGate {
         let mut any_method = false;
         let mut read_as_value = HashSet::new();
         let mut called_off_any = HashSet::new();
+        let mut spread = HashSet::new();
         for (i, e) in ast.exprs.iter().enumerate() {
             let id = ExprId(i as u32);
             let r = role[i];
             any_method |= match e {
                 Expr::Member { obj, name } | Expr::OptChain { obj, name } => {
-                    let value = r & CALLEE == 0;
-                    let unchecked = r & SPREAD != 0 || matches!(types.get(obj), Some(Type::Any));
-                    if wanted(name) && (value || unchecked) {
-                        let set = if value {
-                            &mut read_as_value
-                        } else {
-                            &mut called_off_any
-                        };
-                        set.insert(PropKey::from(name.as_str()));
+                    if wanted(name) {
+                        let key = || PropKey::from(name.as_str());
+                        if r & CALLEE == 0 {
+                            read_as_value.insert(key());
+                        } else if matches!(types.get(obj), Some(Type::Any)) {
+                            called_off_any.insert(key());
+                        }
+                        if r & SPREAD != 0 {
+                            spread.insert(key());
+                        }
                     }
                     rebinds(ast, types, *obj, name)
                         || (r & OBJ == 0 && global_of(ast, id).is_some())
@@ -140,6 +144,7 @@ impl RecvGate {
             any_method,
             read_as_value,
             called_off_any,
+            spread,
         }
     }
 
@@ -151,7 +156,12 @@ impl RecvGate {
     /// Is the method stored under `key` called off an `any` value or
     /// with a spread, which hands it its arguments unchecked?
     pub(super) fn called_off_any(&self, key: &PropKey) -> bool {
-        self.called_off_any.contains(key)
+        self.called_off_any.contains(key) || self.spread.contains(key)
+    }
+
+    /// Is the method stored under `key` called with a spread argument?
+    pub(super) fn called_with_spread(&self, key: &PropKey) -> bool {
+        self.spread.contains(key)
     }
 }
 

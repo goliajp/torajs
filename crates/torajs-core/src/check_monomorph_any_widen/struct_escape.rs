@@ -68,6 +68,7 @@ pub(super) mod closure;
 pub(crate) mod escaped_cb;
 mod factory;
 mod generic_shell;
+mod instance_reach;
 pub(super) mod loose;
 mod named_cb;
 pub(super) mod objlit_recv;

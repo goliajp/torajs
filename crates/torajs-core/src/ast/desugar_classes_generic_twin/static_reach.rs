@@ -30,6 +30,11 @@ pub(crate) struct StaticReach {
 
 impl StaticReach {
     pub(crate) fn new(ast: &Ast) -> Self {
+        Self::new_except(ast, |_| false)
+    }
+
+    /// [`Self::new`] over the nodes `skip` leaves.
+    fn new_except(ast: &Ast, skip: impl Fn(usize) -> bool) -> Self {
         // per node: the object of a member read, a callee, a callee
         // called with a spread, an assignment target
         const OBJ: u8 = 1;
@@ -55,6 +60,9 @@ impl StaticReach {
         let classes: IdSet<&str> = ast.class_parents.keys().map(String::as_str).collect();
         let mut out = StaticReach::default();
         for (i, e) in ast.exprs.iter().enumerate() {
+            if skip(i) {
+                continue;
+            }
             let r = role[i];
             match e {
                 Expr::Ident(n) if r & OBJ == 0 => {
@@ -105,11 +113,27 @@ impl StaticReach {
         }
     }
 
+    /// May the object of class `class`, or a static member it declares
+    /// or inherits, be read as a value?
+    pub(crate) fn object_or_member_read(&self, class: &str) -> bool {
+        self.all || self.classes.contains(class) || self.members.iter().any(|(c, _)| c == class)
+    }
+
     /// May a call through `any` reach static `key` of class `class`?
     pub(crate) fn reaches(&self, class: &str, key: &PropKey) -> bool {
         self.all
             || self.classes.contains(class)
             || (self.members).contains(&(class.to_string(), key.clone()))
+    }
+}
+
+impl Ast {
+    /// [`StaticReach`] over the arena as it stands, which a pass after
+    /// the desugar may have grown, leaving out the nodes `skip` names:
+    /// a node a rewrite left behind, and the class prologue, which
+    /// installs every static on its class object.
+    pub(crate) fn static_reach_now(&self, skip: impl Fn(usize) -> bool) -> StaticReach {
+        StaticReach::new_except(self, skip)
     }
 }
 
