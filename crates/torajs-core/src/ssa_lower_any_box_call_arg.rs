@@ -51,4 +51,26 @@ impl<'a> LowerCtx<'a> {
         );
         Some(Operand::Value(v))
     }
+
+    /// An argument of an indirect call (a closure or function pointer)
+    /// lowered against the callee's parameter type `expected`: an empty
+    /// `[]` with the parameter's layout, an object literal (or an array
+    /// of them) pinned to the parameter's declared layout as a direct
+    /// call's argument is, so the literal is laid out the way the
+    /// callee reads it.
+    pub(crate) fn lower_indirect_arg(
+        &mut self,
+        arg: crate::ast::ExprId,
+        expected: Option<&Type>,
+    ) -> Operand {
+        if let Some(op) = self.try_lower_empty_array_arg(arg, expected) {
+            return op;
+        }
+        if let Some(&slot) = expected {
+            self.pin_declared(slot, None, arg);
+        }
+        let v = self.lower_expr(arg);
+        self.let_declared_obj_layout = None;
+        v
+    }
 }

@@ -30,7 +30,7 @@ pub(super) fn emit_fnsig_call(
     // stay out of the bare-sig argv (mirror of emit_closure_call).
     let mut argv: Vec<Operand> = Vec::with_capacity(args.len());
     for (i, a) in args.iter().enumerate() {
-        let op = ctx.lower_expr(*a);
+        let op = ctx.lower_indirect_arg(*a, params.get(i));
         if i >= params.len() {
             ctx.release_owned_temp(*a, &op);
             continue;

@@ -353,7 +353,7 @@ fn emit_closure_call(
     // releases right away — no callee ever borrows it.
     let declared = site.user_params.len();
     for (i, a) in args.iter().enumerate() {
-        let op = ctx.lower_expr(*a);
+        let op = ctx.lower_indirect_arg(*a, site.user_params.get(i));
         if i >= declared {
             ctx.release_owned_temp(*a, &op);
             continue;

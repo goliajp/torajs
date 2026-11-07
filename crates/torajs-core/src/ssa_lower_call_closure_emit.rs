@@ -124,10 +124,8 @@ pub(crate) fn emit_closure_callee_with_this(
         ClosureThis::None => {}
     }
     for (i, a) in args.iter().enumerate() {
-        // Chunk 641 — empty `[]` arg allocs with the param's layout.
-        let raw = ctx
-            .try_lower_empty_array_arg(*a, user_params.get(i))
-            .unwrap_or_else(|| ctx.lower_expr(*a));
+        // the arg lowers against the param type (`lower_indirect_arg`)
+        let raw = ctx.lower_indirect_arg(*a, user_params.get(i));
         temps.push(ctx, *a, raw);
         if i >= user_params.len() {
             continue; // beyond-arity: evaluated, value unused

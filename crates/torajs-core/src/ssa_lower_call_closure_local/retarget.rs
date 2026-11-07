@@ -158,9 +158,7 @@ fn native_call(
     argv.push(Operand::ConstI64(source_argc(ctx.ast, eid, args) as i64));
     let mut temps = crate::ssa_lower_call_arg_temps::ArgTemps::new();
     for (i, a) in args.iter().enumerate() {
-        let raw = ctx
-            .try_lower_empty_array_arg(*a, user_params.get(i))
-            .unwrap_or_else(|| ctx.lower_expr(*a));
+        let raw = ctx.lower_indirect_arg(*a, user_params.get(i));
         temps.push(ctx, *a, raw);
         let Some(&p) = user_params.get(i) else {
             continue;

@@ -116,8 +116,11 @@ pub(crate) fn try_lower(
     // argument or in the body reached drops them on the way out
     let mut arg_toks: Vec<usize> = Vec::new();
     let mut arg_ops: Vec<Operand> = Vec::with_capacity(args.len());
-    for a in args {
-        let v = ctx.lower_expr(*a);
+    let param_tys = sig_id
+        .map(|sig| ctx.fn_sigs[sig.0 as usize].0.clone())
+        .unwrap_or_default();
+    for (i, a) in args.iter().enumerate() {
+        let v = ctx.lower_indirect_arg(*a, param_tys.get(i));
         if let Some((op, ty)) = ctx.throw_temp_of(*a, &v) {
             arg_toks.push(ctx.push_throw_temp(op, ty));
         }
@@ -141,9 +144,6 @@ pub(crate) fn try_lower(
     // left there (`x.f(1)` on `f(x, y)` printed `object null` for one
     // row and a garbage any-tag for the next). owned_temps is built
     // first so its indices still address real arguments.
-    let param_tys = sig_id
-        .map(|sig| ctx.fn_sigs[sig.0 as usize].0.clone())
-        .unwrap_or_default();
     crate::ssa_lower_call_terminal::pad_trailing_undef(ctx, eid, &param_tys, &mut arg_ops);
     // S2.42's twin, one lane over. This one also handed every argument
     // verbatim while its siblings route through the `arg_conv`
