@@ -21,9 +21,11 @@
 //! program's code would then no longer show every way in.
 
 use torajs_codegen::CompiledFunction;
-use torajs_codegen::reloc::{CallTarget, Reloc, RelocKind};
+use torajs_codegen::reloc::{CallTarget, RelocKind};
 use torajs_link::link_config::{Guard, GuardedStub};
 use torajs_target::{Capability, CapabilitySet};
+
+use crate::cmd_build_glue::Glue;
 
 /// Each host kernel by the capability it exercises, with the entry
 /// that refuses it.
@@ -96,8 +98,9 @@ fn named(funcs: &[CompiledFunction], sym: &str) -> bool {
 
 /// One guarded stub per kernel of a capability in `deny` that the
 /// user fns `funcs` name, its names spelled with the format's symbol
-/// prefix `p`. Nothing denied, nothing scanned.
-pub(crate) fn deny_stubs(
+/// prefix `p`: the instruction set's tail jump, so the arguments pass
+/// through to the refusal. Nothing denied, nothing scanned.
+pub(crate) fn deny_stubs<I: Glue>(
     p: &str,
     deny: CapabilitySet,
     funcs: &[CompiledFunction],
@@ -108,17 +111,15 @@ pub(crate) fn deny_stubs(
     (KERNELS.iter())
         .map(|(c, kernel, refusal)| (c, [p, kernel].concat(), refusal))
         .filter(|(c, kernel, _)| deny.contains(**c) && named(funcs, kernel))
-        .map(|(_, kernel, refusal)| GuardedStub {
-            sym: kernel.into(),
-            // a bare `b`: the arguments pass through to the refusal
-            bytes: 0x1400_0000u32.to_le_bytes().to_vec(),
-            relocs: vec![Reloc {
-                byte_offset: 0,
-                kind: RelocKind::CallSite {
-                    target: CallTarget::Extern([p, refusal].concat()),
-                },
-            }],
-            guard: Guard::Symbols(Vec::new()),
+        .map(|(_, sym, refusal)| {
+            let (bytes, relocs) = I::tail_jump([p, refusal].concat());
+            let guard = Guard::Symbols(Vec::new());
+            GuardedStub {
+                sym: sym.into(),
+                bytes,
+                relocs,
+                guard,
+            }
         })
         .collect()
 }
@@ -159,6 +160,8 @@ pub(crate) fn retarget_denied(p: &str, deny: CapabilitySet, funcs: &mut [Compile
 #[cfg(test)]
 mod tests {
     use super::*;
+    use torajs_codegen::isa::{Arm64, X86_64};
+    use torajs_codegen::reloc::Reloc;
 
     fn args(list: &[&str]) -> Vec<String> {
         list.iter().map(|s| s.to_string()).collect()
@@ -210,16 +213,16 @@ mod tests {
     #[test]
     fn nothing_denied_or_nothing_called_offers_no_stub() {
         let calls = caller_of("___torajs_fetch_sync");
-        assert!(deny_stubs("_", CapabilitySet::empty(), &calls).is_empty());
+        assert!(deny_stubs::<Arm64>("_", CapabilitySet::empty(), &calls).is_empty());
         let other = CapabilitySet::all().difference(DENY_NET);
-        assert!(deny_stubs("_", other, &calls).is_empty());
+        assert!(deny_stubs::<Arm64>("_", other, &calls).is_empty());
         let elsewhere = caller_of("___torajs_str_concat");
-        assert!(deny_stubs("_", DENY_NET, &elsewhere).is_empty());
+        assert!(deny_stubs::<Arm64>("_", DENY_NET, &elsewhere).is_empty());
     }
 
     #[test]
     fn a_denied_kernel_branches_to_its_refusal() {
-        let stubs = deny_stubs("_", DENY_NET, &caller_of("___torajs_fetch_sync"));
+        let stubs = deny_stubs::<Arm64>("_", DENY_NET, &caller_of("___torajs_fetch_sync"));
         assert_eq!(stubs.len(), 1);
         let s = &stubs[0];
         assert_eq!(s.sym, "___torajs_fetch_sync");
@@ -230,6 +233,10 @@ mod tests {
             [Reloc { byte_offset: 0, kind: RelocKind::CallSite { target: CallTarget::Extern(t) } }]
                 if t == "___torajs_fetch_not_capable"
         ));
+        // x86-64: `jmp rel32`, its field after the opcode holding the -4 addend
+        let s = &deny_stubs::<X86_64>("", DENY_NET, &caller_of("__torajs_fetch_sync"))[0];
+        assert_eq!(s.bytes, [0xE9, 0xFC, 0xFF, 0xFF, 0xFF]);
+        assert!(matches!(&s.relocs[..], [Reloc { byte_offset: 1, .. }]));
     }
 
     #[test]
