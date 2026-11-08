@@ -577,6 +577,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "torajs-http1"
+version = "0.1.0"
+
+[[package]]
 name = "torajs-io"
 version = "0.1.0"
 dependencies = [
