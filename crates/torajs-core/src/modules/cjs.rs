@@ -43,6 +43,7 @@ use crate::ast::{Ast, Expr, ExprId, Stmt};
 
 mod collect;
 mod dynamic;
+pub(super) mod entry;
 mod flow;
 mod load;
 mod missing;
@@ -73,12 +74,20 @@ impl Sites {
 /// The `require` calls among `exprs` whose `require` no scope of the
 /// code binds (`stmts` are its statements): a function that takes a
 /// `require` parameter, as a bundle's module wrapper does, calls its
-/// own. `resolve_imports` reads the entry's sites before the walk
-/// splices any module in.
-pub(super) fn sites_in(ast: &Ast, exprs: Range<usize>, stmts: &[Stmt]) -> Sites {
-    let found: Vec<(usize, ExprId, Option<String>)> = (exprs.clone())
+/// own. The entry's are read by [`entry::scan`].
+fn sites_in(ast: &Ast, exprs: Range<usize>, stmts: &[Stmt]) -> Sites {
+    let found: Vec<Found> = (exprs.clone())
         .filter_map(|i| require_call(ast, &ast.exprs[i]).map(|(c, s)| (i, c, s)))
         .collect();
+    sites_of(ast, exprs, stmts, found)
+}
+
+/// A `require` call: its arena index, its callee, and its specifier
+/// when that is a string literal.
+type Found = (usize, ExprId, Option<String>);
+
+/// [`sites_in`], the calls `found` among `exprs` already.
+fn sites_of(ast: &Ast, exprs: Range<usize>, stmts: &[Stmt], found: Vec<Found>) -> Sites {
     if found.is_empty() || imports(stmts, "require") {
         return Sites::default();
     }
@@ -163,9 +172,10 @@ enum Target {
 /// entry, `k + 1` module `k`) and what it becomes.
 type Call = (usize, usize, Target);
 
-/// Load every CommonJS module the entry's `sites` reach, rewrite each
-/// `require` call, and declare the modules at the front of the program.
-/// `files` gains each module file.
+/// Load every CommonJS module the entry's `require` calls reach, rewrite
+/// each call, and declare the modules at the front of the program, and
+/// before them the entry's own `__filename` / `__dirname` (`own` is what
+/// [`entry::scan`] read). `files` gains each module file.
 ///
 /// A require whose specifier names no file throws Node's
 /// `MODULE_NOT_FOUND` error when it is called ([`missing`]), as does a
@@ -174,6 +184,19 @@ type Call = (usize, usize, Target);
 /// (0 the entry, `k + 1` module `k`), from which the error's
 /// `requireStack` is read.
 pub(super) fn link(
+    ast: &mut Ast,
+    own: (Sites, Option<entry::Names>),
+    base_dir: &Path,
+    entry: Option<&Path>,
+    conditions: &[&str],
+    files: &mut Vec<(PathBuf, Vec<u8>)>,
+) -> Result<(), String> {
+    let (sites, names) = own;
+    link_modules(ast, sites, base_dir, entry, conditions, files)?;
+    entry::declare(ast, names, entry)
+}
+
+fn link_modules(
     ast: &mut Ast,
     sites: Sites,
     base_dir: &Path,

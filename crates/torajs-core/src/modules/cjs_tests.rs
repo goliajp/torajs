@@ -154,6 +154,44 @@ fn a_literal_whose_file_does_not_load_leaves_the_build_alone() {
 }
 
 #[test]
+fn the_entry_names_its_own_file_only_where_no_scope_binds_the_name() {
+    let lets = |ast: &Ast| -> Vec<String> {
+        (ast.stmts.iter())
+            .filter_map(|s| match s {
+                Stmt::LetDecl { name, .. } if name.starts_with("__cjs_") => Some(name.clone()),
+                _ => None,
+            })
+            .collect()
+    };
+    let src = "console.log(__filename);\nfunction f(__dirname: string) { return __dirname; }\n";
+    assert_eq!(
+        lets(&linked("entryname", src, &[]).unwrap()),
+        ["__cjs_filename"]
+    );
+    let own = "const __filename = \"mine\";\nconsole.log(__filename);\n";
+    assert!(lets(&linked("entryown", own, &[]).unwrap()).is_empty());
+}
+
+#[test]
+fn the_entry_keeps_the_name_it_does_not_assign_a_constant() {
+    let src = "console.log(__filename);\n__dirname = 7 as any;\nconsole.log(__dirname);\n";
+    let ast = linked("entrywrite", src, &[]).unwrap();
+    let decl = |want: &str| {
+        (ast.stmts.iter()).find_map(|s| match s {
+            Stmt::LetDecl {
+                name,
+                mutable,
+                type_ann,
+                ..
+            } if name == want => Some((*mutable, type_ann.clone())),
+            _ => None,
+        })
+    };
+    assert_eq!(decl("__cjs_filename"), Some((false, Some("string".into()))));
+    assert_eq!(decl("__cjs_dirname"), Some((true, Some("any".into()))));
+}
+
+#[test]
 fn an_invalid_json_document_fails_the_require() {
     let err = link(
         "badjson",
