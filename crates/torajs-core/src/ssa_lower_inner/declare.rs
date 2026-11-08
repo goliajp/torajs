@@ -47,6 +47,11 @@ pub(super) fn declare_intrinsic_batches(
     // and the `main_exit` / `process_on` declares that immediately
     // followed runtime_misc in the original Pass 0.
     let init_c = crate::ssa_lower_intrinsics_init_c::declare(module, fn_table);
+    // a module binding spelled `gc` is the program's own value: its
+    // reads and member reads must not resolve to the collector alias
+    if crate::ast::toplevel_binds(ast, "gc") {
+        fn_table.remove("gc");
+    }
     // Pass 0 batch D — promise / substr / substr_trim_into /
     // arr_str_etc / str_extra / math / json_misc / throw (8
     // sub-systems, 170 FuncIds) declare via aggregator in
