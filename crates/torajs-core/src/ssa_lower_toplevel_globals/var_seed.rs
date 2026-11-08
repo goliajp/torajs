@@ -133,9 +133,10 @@ pub(crate) fn asserted_layout_ann(
 /// object layout, or an array of object or scalar elements decoded, at
 /// the store, where the copy is unobservable. Any other object stays
 /// boxed, as the same declaration's local binding does, and its reads
-/// take the any lane; any other array takes the array's cell itself, as
-/// the same type written on the binding takes it; a fresh array of other
-/// elements keeps the box.
+/// take the any lane. An array assertion of any value but a decoder
+/// call's (`any_layout_slot::any_arr_cast`) is boxed too, since the
+/// value may be no array at all; a fresh array of other elements keeps
+/// the box.
 pub(crate) fn asserted_stays_boxed(
     ast: &crate::ast::Ast,
     expr_types: &std::collections::HashMap<ExprId, crate::check::Type>,
@@ -157,6 +158,9 @@ pub(crate) fn asserted_stays_boxed(
     );
     match slot {
         Type::Obj(_) => !fresh,
+        _ if crate::check_stmt_let_decl::any_layout_slot::any_arr_cast(init, ast, expr_types) => {
+            true
+        }
         _ => fresh && !(matches!(elem, Type::Obj(_)) || scalar && depth == 1),
     }
 }
