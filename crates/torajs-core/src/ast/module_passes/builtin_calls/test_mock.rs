@@ -270,6 +270,10 @@ mod tests {
             "import { test } from \"node:test\";\ntest(\"a\", (t) => console.log(t.hasOwnProperty(\"mock\")));\n",
             "import { test } from \"node:test\";\nconsole.log(test.hasOwnProperty(\"mock\"));\n",
             "import { test } from \"node:test\";\ntest(\"a\", (t) => console.log(t.propertyIsEnumerable(\"mock\")));\n",
+            // the namespace a dynamic import settles to holds the export
+            "(await import(\"node:test\")).mock.fn();\n",
+            "const nt: any = await import(\"node:test\");\nnt.default.mock.fn();\n",
+            "const { test } = await import(\"node:test\");\ntest(\"a\", (t: any) => t.mock.fn());\n",
             // the entry's exports are read only by importing it
             "export { mock } from \"node:test\";\nimport * as me from \"./main.ts\";\nme.mock.fn();\n",
             "export * from \"node:test\";\nimport { mock } from \"./main.ts\";\nmock.fn();\n",

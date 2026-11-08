@@ -55,7 +55,7 @@ mod reserved_names;
 mod specifiers;
 mod unmanglable;
 use reserved_names::entry_reserved_names;
-use specifiers::import_call_specifiers;
+use specifiers::{import_call_specifiers, names_builtin};
 use unmanglable::unmanglable_names;
 
 /// The dispatcher FnDecl's name. Parser-minted at every `import()`
@@ -135,7 +135,9 @@ pub(super) fn seed_candidates(
 ///
 /// A candidate is accepted when:
 /// - the literal is relative (`./` / `../`) — bare names are package
-///   specifiers, absolute paths are not module code we bake;
+///   specifiers, absolute paths are not module code we bake — or it
+///   is an `import()` specifier naming a built-in module whose body
+///   waits for its import ([`names_builtin`]; any other stays a miss);
 /// - it resolves to an existing file ([`find_module_file`], which
 ///   probes extensions and `index` files in bun's order). A file tr
 ///   cannot load yet (`.cts`, an invalid `.json` document, ...) is
@@ -169,7 +171,8 @@ fn collect_candidates(
         let Expr::String(lit) = e else { continue };
         // A specifier with a lone surrogate names no file.
         let Some(lit) = lit.as_str() else { continue };
-        if !(lit.starts_with("./") || lit.starts_with("../")) {
+        let builtin = names_builtin(lit, &specifiers);
+        if !(builtin || lit.starts_with("./") || lit.starts_with("../")) {
             continue;
         }
         if !seen_lits.insert(lit) {
