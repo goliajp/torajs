@@ -144,7 +144,7 @@ fn process_scope(ast: &mut Ast, body: &mut Vec<Stmt>, shadowed: bool) {
             value: inner_id,
         };
     }
-    let init = ast.add_expr(Expr::Ident("arguments".to_string()));
+    let init = ast.arguments_ident();
     body.insert(
         0,
         Stmt::LetDecl {

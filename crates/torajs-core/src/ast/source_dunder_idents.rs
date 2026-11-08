@@ -36,18 +36,48 @@
 //! nothing. Recording in the parser rather than as a prelude pass also
 //! means the reduced pipelines get it for free — the REPL and the LSP
 //! skip most of the desugar chain but they all parse through here.
+//!
+//! The same scan fills [`ProgramCensus`], the features whose absence
+//! lets a whole-tree pass return at once.
 
 use super::Ast;
 use crate::lexer::{Spanned, Token};
 
-pub fn record_source_dunder_idents(ast: &mut Ast, tokens: &[Spanned]) {
+pub fn record_source_spellings(ast: &mut Ast, tokens: &[Spanned]) {
     for t in tokens {
-        if let Token::Ident(n) = &t.token
-            && n.starts_with("__")
-            && !ast.source_dunder_idents.contains(n)
-        {
-            ast.source_dunder_idents.insert(n.clone());
+        match &t.token {
+            Token::Ident(n) if n.starts_with("__") => {
+                if !ast.source_dunder_idents.contains(n) {
+                    ast.source_dunder_idents.insert(n.clone());
+                }
+            }
+            Token::Ident(n) if n == "arguments" => ast.census.arguments = true,
+            _ => {}
         }
+    }
+}
+
+/// What the program spells, for the passes that have nothing to do
+/// without it and can return before walking the tree. Read from the
+/// same token streams as the `__` spellings above, so an imported
+/// module, an eval text, an injected helper's source and a template
+/// interpolation all count; a pass that mints such a node itself sets
+/// the bit where it mints (`Ast::arguments_ident`).
+#[derive(Debug, Clone, Copy, Default)]
+pub(crate) struct ProgramCensus {
+    /// An `arguments` identifier may be in the arena: spelled by a
+    /// token stream (§10.4.4 makes the object observable only through
+    /// that name) or minted by a pass.
+    pub(crate) arguments: bool,
+}
+
+impl Ast {
+    /// A fresh `arguments` read. Every pass that mints one goes
+    /// through here, so `census.arguments` stays a sound "no such read
+    /// anywhere" when it is false.
+    pub(crate) fn arguments_ident(&mut self) -> super::ExprId {
+        self.census.arguments = true;
+        self.add_expr(super::Expr::Ident("arguments".into()))
     }
 }
 
@@ -73,4 +103,40 @@ pub(crate) fn is_program_binding(ast: &Ast, name: &str) -> bool {
                     .strip_prefix('_')
                     .is_some_and(|own| !own.is_empty() && is_program_binding(ast, own))
         })
+}
+
+#[cfg(test)]
+mod tests {
+    /// `census.arguments` is only sound while every minted `arguments`
+    /// read goes through `Ast::arguments_ident`; a pass that built the
+    /// node by hand would let `desugar_arguments_object` skip a program
+    /// that has one.
+    #[test]
+    fn every_minted_arguments_read_sets_the_census() {
+        fn walk(dir: &std::path::Path, hits: &mut Vec<String>) {
+            for entry in std::fs::read_dir(dir).unwrap() {
+                let path = entry.unwrap().path();
+                if path.is_dir() {
+                    walk(&path, hits);
+                } else if path.extension().is_some_and(|e| e == "rs")
+                    && !path.ends_with("ast/source_dunder_idents.rs")
+                {
+                    let text = std::fs::read_to_string(&path).unwrap();
+                    for (i, line) in text.lines().enumerate() {
+                        let code = line.trim_start();
+                        if !code.starts_with("//") && code.contains("Ident(\"arguments\"") {
+                            hits.push(format!("{}:{}", path.display(), i + 1));
+                        }
+                    }
+                }
+            }
+        }
+        let mut hits = Vec::new();
+        let src = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+        walk(&src, &mut hits);
+        assert!(
+            hits.is_empty(),
+            "mint through Ast::arguments_ident: {hits:?}"
+        );
+    }
 }

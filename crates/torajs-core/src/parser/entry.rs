@@ -168,7 +168,7 @@ fn parse_goal(
     // feeds this Ast passes through here — the whole program, each
     // imported module, each direct `eval` source — and the set
     // accumulates across them.
-    crate::ast::record_source_dunder_idents(target, tokens);
+    crate::ast::record_source_spellings(target, tokens);
     // annexB §B.1.1 / §B.1.2 legacy-octal spellings, from the same
     // stream and for the same reason — the question is what the program
     // wrote, and a `Token::Number(8.0)` cannot say whether that was `8`

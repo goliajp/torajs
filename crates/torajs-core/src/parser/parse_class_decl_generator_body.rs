@@ -313,7 +313,7 @@ impl<'a> Parser<'a> {
         // static-argv face, and degrades to the declared params
         // otherwise (never a compile break).
         if body_uses_arguments {
-            let src = self.ast.add_expr(Expr::Ident("arguments".into()));
+            let src = self.ast.arguments_ident();
             let spread = self.ast.add_expr(Expr::Spread { expr: src });
             args.push(self.ast.add_expr(Expr::Array(vec![spread])));
         }

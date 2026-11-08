@@ -198,7 +198,7 @@ pub(super) fn synthesize_derived_default_ctors(
 /// forwards every one.
 fn super_args(ast: &mut Ast, params: &[Param], forwards: bool) -> Vec<ExprId> {
     if forwards && !params.last().is_some_and(|p| p.is_rest) {
-        let all = ast.add_expr(Expr::Ident("arguments".into()));
+        let all = ast.arguments_ident();
         return vec![ast.add_expr(Expr::Spread { expr: all })];
     }
     params
