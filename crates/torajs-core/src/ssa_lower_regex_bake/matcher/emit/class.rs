@@ -8,9 +8,10 @@
 //! eighth of the size but costs four more instructions a byte (shift,
 //! mask, shift, mask), and the map is shared by every walk and probe
 //! of the module that tests the same class.
-//! Fewer ranges, and every class over 16-bit units, test range by
-//! range. A state that takes no map (over 16-bit units, no class past
-//! two ranges, or more than [`CLASS_MAX`] classes) tests its edges one
+//! Over 16-bit units or code points, a class of many ranges reads a
+//! two-level table instead (`wide_map.rs`).
+//! Fewer ranges test range by range. A state that takes no map (no
+//! class mapped, or more than [`CLASS_MAX`] classes) tests its edges one
 //! after the other, or past [`CHAIN_MAX`] edges searches them as a
 //! tree.
 
@@ -20,6 +21,7 @@ use torajs_regex::onepass::{Edge, Variant};
 
 use super::Emit;
 use super::dispatch::CHAIN_MAX;
+use super::wide_map;
 
 /// Most classes a state over bytes tests one after the other.
 const CLASS_MAX: usize = 4;
@@ -65,9 +67,8 @@ impl Emit<'_> {
         fail: BlockId,
     ) {
         let classes = classes(&v.edges);
-        let mapped = !self.ir.wide
-            && classes.len() <= CLASS_MAX
-            && classes.iter().any(|c| c.ranges.len() > 2);
+        let mapped =
+            classes.len() <= CLASS_MAX && classes.iter().any(|c| self.maps_class(&c.ranges));
         if mapped {
             let mut cur = cur;
             for (k, class) in classes.iter().enumerate() {
@@ -118,9 +119,19 @@ impl Emit<'_> {
         }
     }
 
+    /// Whether a class of `ranges` reads a map: a byte class past two
+    /// ranges, or a wide one `wide_map` takes.
+    fn maps_class(&self, ranges: &[(u32, u32)]) -> bool {
+        if self.ir.wide {
+            wide_map::takes(ranges)
+        } else {
+            ranges.len() > 2
+        }
+    }
+
     /// From `blk`, branch to `yes` when `u` lies in one of `ranges`,
-    /// else to `no`: one map load over bytes when there are more than
-    /// two ranges, else a compare per range.
+    /// else to `no`: a map read when [`Self::maps_class`], else a
+    /// compare per range.
     pub(super) fn class_test(
         &mut self,
         blk: BlockId,
@@ -129,7 +140,11 @@ impl Emit<'_> {
         yes: BlockId,
         no: BlockId,
     ) {
-        if !self.ir.wide && ranges.len() > 2 {
+        if self.ir.wide && self.maps_class(ranges) {
+            self.wide_map_test(blk, u, ranges, yes, no);
+            return;
+        }
+        if self.maps_class(ranges) {
             let base = self.byte_map(ranges);
             let byte = self.f.append_inst(
                 blk,

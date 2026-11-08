@@ -10,7 +10,7 @@
 //!
 //! | call | fed only by | guard member |
 //! |---|---|---|
-//! | `__torajs_host_jobs_run_until_idle` | `__torajs_microtask_enqueue` / `__torajs_host_job_drain_install` | `torajs_microtask-` |
+//! | `__torajs_host_jobs_run_until_idle` | `__torajs_microtask_enqueue` / `__torajs_host_source_install` | `torajs_microtask-` |
 //! | `__torajs_main_exit_code` (unhandled-rejection sweep) | a promise cell being rejected | symbol `__torajs_promise_track_rejection` |
 //! | `__torajs_cycle_at_exit_drain` | `__torajs_cycle_buffer` (a cyclic-shape rc_dec) | `torajs_cycle-` |
 //!
@@ -201,9 +201,9 @@ impl Feeder {
     }
 }
 
-fn guard(p: &str, prefix: &str, ignore: &[&str]) -> Guard {
+fn guard(p: &str, prefix: &'static str, ignore: &[&'static str]) -> Guard {
     Guard::Member {
-        prefix: prefix.to_string(),
+        prefix: prefix.into(),
         ignore: respell_all(p, ignore),
     }
 }
@@ -286,9 +286,9 @@ pub(crate) fn guarded_stubs<I: Glue>(p: &str) -> Vec<GuardedStub> {
     }];
     let forced = std::env::var("TORAJS_LINK_STUB_FORCE").unwrap_or_default();
     // diagnosis: a named stub with no enabler is always taken
-    let guard_of = |sym: &str, writers: &[&str]| {
+    let guard_of = |sym: &str, writers: &[&'static str]| {
         let forced_on = forced.split(',').any(|f| f == sym);
-        let writers: &[&str] = if forced_on { &[] } else { writers };
+        let writers: &[&'static str] = if forced_on { &[] } else { writers };
         Guard::Symbols(respell_all(p, writers))
     };
     out.extend(SYMBOL_STUBS.iter().map(|(sym, writers, fam_id)| {
@@ -331,11 +331,20 @@ pub(crate) fn url_inspect_install_stubs<I: Glue>(p: &str, module: &Module) -> Ve
         .collect()
 }
 
-/// The symbol-guarded seams that answer a pointer (a Str cell); their
-/// stubs land on the NULL pad.
-const PTR_RETURNING: [&str; 2] = [
+/// The symbol-guarded seams whose zero answer means "a throw is
+/// pending": a pointer (a Str cell), or an integer or bool the caller
+/// decodes with 0 as the throw; their stubs land on the NULL pad.
+const PTR_RETURNING: [&str; 10] = [
     "___torajs_arr_join_exotic",
     "___torajs_arr_typed_nonint_str_slow",
+    "___torajs_proxy_set_prototype_of",
+    "___torajs_proxy_is_extensible",
+    "___torajs_proxy_define_from_flags",
+    "___torajs_proxy_set_slow",
+    "___torajs_proxy_has_slow",
+    "___torajs_proxy_delete_slow",
+    "___torajs_proxy_create_data_slow",
+    "___torajs_proxy_receiver_set_slow",
 ];
 
 #[cfg(test)]
@@ -549,21 +558,20 @@ mod tests {
     #[test]
     fn exotic_slow_path_stubs_are_symbol_guarded_loud_rejects() {
         let stubs = guarded_stubs::<Arm64>("_");
-        assert_eq!(stubs.len(), 24);
-        let proxy_define = &stubs[22];
-        assert_eq!(
-            proxy_define.sym,
-            "___torajs_dynobj_define_from_desc_forward"
-        );
-        assert_eq!(
-            proxy_define.guard.to_string(),
-            "syms:___torajs_proxy_create|___torajs_proxy_revocable"
-        );
-        assert_eq!(
-            &proxy_define.bytes[..4],
-            &(0xD280_0000u32 | (66 << 5) | 7).to_le_bytes()
-        );
-        let result_thenable = &stubs[23];
+        assert_eq!(stubs.len(), 36);
+        assert_eq!(stubs[22].sym, "___torajs_dynobj_define_from_desc_forward");
+        assert_eq!(stubs[34].sym, "___torajs_proxy_receiver_set_slow");
+        for proxy_seam in &stubs[22..35] {
+            assert_eq!(
+                proxy_seam.guard.to_string(),
+                "syms:___torajs_proxy_create|___torajs_proxy_revocable"
+            );
+            assert_eq!(
+                &proxy_seam.bytes[..4],
+                &(0xD280_0000u32 | (66 << 5) | 7).to_le_bytes()
+            );
+        }
+        let result_thenable = &stubs[35];
         assert_eq!(
             result_thenable.sym,
             "___torajs_combinator_result_thenable_slow"

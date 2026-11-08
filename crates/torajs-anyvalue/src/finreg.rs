@@ -25,7 +25,8 @@ unsafe extern "C" {
     fn __torajs_throw_check() -> i64;
     fn __torajs_finreg_queue_pop() -> *mut c_void;
     fn __torajs_finreg_take_pending(fr: *mut c_void, out: *mut u64) -> i32;
-    fn __torajs_host_job_drain_install(drain: unsafe extern "C" fn() -> i32);
+    /// torajs-microtask — `kind` 0 is the cleanup jobs' slot.
+    fn __torajs_host_source_install(kind: u32, src: *const HostSource);
     fn __torajs_value_drop_heap(p: *mut c_void);
 }
 
@@ -44,7 +45,7 @@ pub unsafe extern "C" fn __torajs_finreg_new(cleanup: AnyValue) -> AnyValue {
         };
         return VALUE_UNDEFINED;
     }
-    unsafe { __torajs_host_job_drain_install(drain_one) };
+    unsafe { __torajs_host_source_install(0, &FINREG_SOURCE) };
     box_void_ptr(unsafe { __torajs_finreg_create(cleanup) })
 }
 
@@ -63,13 +64,42 @@ pub unsafe extern "C" fn __torajs_finreg_subclass_super(
         return unsafe { throw(c"First argument to FinalizationRegistry should be a function") };
     }
     unsafe {
-        __torajs_host_job_drain_install(drain_one);
+        __torajs_host_source_install(0, &FINREG_SOURCE);
         crate::nanbox_ffi::__torajs_anyv_rc_inc(cleanup);
         // `FinReg::cleanup` (+8) — the mint left the undefined sentinel.
         *(crate::nanbox::as_void_ptr(this) as *mut u64).add(1) = cleanup;
     }
     VALUE_UNDEFINED
 }
+
+/// torajs-microtask's `HostSource` (C layout).
+#[repr(C)]
+struct HostSource {
+    run_ready: unsafe extern "C" fn() -> i32,
+    alive: unsafe extern "C" fn() -> i32,
+    arm: unsafe extern "C" fn(set: *mut c_void) -> i32,
+    dispatch: unsafe extern "C" fn(set: *const c_void),
+}
+
+/// The cleanup jobs as a host source: a job is ready once its target
+/// has died, and nothing outside the program is waited on for one, so
+/// the source is never alive and never armed.
+static FINREG_SOURCE: HostSource = HostSource {
+    run_ready: drain_one,
+    alive: never,
+    arm: arm_none,
+    dispatch: dispatch_none,
+};
+
+unsafe extern "C" fn never() -> i32 {
+    0
+}
+
+unsafe extern "C" fn arm_none(_: *mut c_void) -> i32 {
+    -1
+}
+
+unsafe extern "C" fn dispatch_none(_: *const c_void) {}
 
 /// §9.13 CleanupFinalizationRegistry for the registry at the head of
 /// the cleanup queue: each pending cell's held value goes to the

@@ -102,6 +102,7 @@ cases = [
   "regex-dfa-safeclass-100k",
   "regex-dfa-uflag-100k",
   "regex-dfa-uflag-cprange-100k",
+  "regex-dfa-uflag-wide-100k",
   "regex-dfa-wbound-100k",
   "regex-wireback-minlit-100k",
   "regex-wireback-minlit-10m",

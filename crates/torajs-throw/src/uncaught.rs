@@ -170,7 +170,7 @@ static HELD_TAG: AtomicI64 = AtomicI64::new(0);
 static HELD_VALUE: AtomicI64 = AtomicI64::new(0);
 
 /// The program's job checkpoint (torajs-microtask's
-/// `__torajs_host_jobs_run_until_idle`), installed by the queue's first
+/// `__torajs_host_jobs_run_ready`, which never waits), installed by the queue's first
 /// job and by the first host job kind: a program that never queues a
 /// job links none of the queue, and its uncaught end runs nothing.
 static JOBS_RUN: AtomicPtr<c_void> = AtomicPtr::new(ptr::null_mut());

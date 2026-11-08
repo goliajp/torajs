@@ -24,7 +24,7 @@ use crate::link_config::LinkConfig;
 use crate::macho::read::member_data_apply::patch_member_data;
 use crate::member_data_rebase_layout::compute_member_data_rebase_targets;
 use crate::phase_timer::PhaseTimer;
-use crate::resolve::apply_macho_relocs;
+use crate::resolve::{SymLookup, apply_macho_relocs};
 use crate::text_payload::write_text_payload;
 use crate::user_class_layouts_layout::build_user_class_layouts_payload;
 use crate::user_vtables_layout::build_user_vtables_payload;
@@ -36,7 +36,7 @@ use crate::user_vtables_layout::build_user_vtables_payload;
 pub fn link_to_exec_with_archives<F: ObjectFormat>(
     cfg: &LinkConfig<F>,
 ) -> Result<Vec<u8>, ArchiveLayoutError> {
-    link(Cow::Borrowed(cfg), Release::Free)
+    link(Cow::Borrowed(cfg), Release::Free, &[]).map(|(bytes, _)| bytes)
 }
 
 /// [`link_to_exec_with_archives`] for a process that exits once the
@@ -48,7 +48,17 @@ pub fn link_to_exec_with_archives<F: ObjectFormat>(
 pub fn link_to_exec_for_exit<F: ObjectFormat>(
     cfg: LinkConfig<F>,
 ) -> Result<Vec<u8>, ArchiveLayoutError> {
-    link(Cow::Owned(cfg), Release::AtExit)
+    link(Cow::Owned(cfg), Release::AtExit, &[]).map(|(bytes, _)| bytes)
+}
+
+/// [`link_to_exec_for_exit`] that also answers where the link put each
+/// of `names` (`None` for a name it does not define), for a loader
+/// that places the executable itself.
+pub(crate) fn link_to_exec_with_addrs<F: ObjectFormat>(
+    cfg: LinkConfig<F>,
+    names: &[&str],
+) -> Result<(Vec<u8>, Vec<Option<u64>>), ArchiveLayoutError> {
+    link(Cow::Owned(cfg), Release::AtExit, names)
 }
 
 #[derive(PartialEq)]
@@ -60,7 +70,8 @@ enum Release {
 fn link<F: ObjectFormat>(
     mut cfg: Cow<'_, LinkConfig<F>>,
     release: Release,
-) -> Result<Vec<u8>, ArchiveLayoutError> {
+    names: &[&str],
+) -> Result<(Vec<u8>, Vec<Option<u64>>), ArchiveLayoutError> {
     check_relocs(MachO.isa(), &cfg.funcs).map_err(ArchiveLayoutError::ForeignReloc)?;
     // Read the image once: the dead-strip pre-pass walks it and
     // installs its cuts into it, and layout and emit share it.
@@ -154,12 +165,13 @@ fn link<F: ObjectFormat>(
         &user_regex_baked_payload,
     )?;
     t.tick("emit_binary");
+    let addrs = names.iter().map(|n| effective_sym_table.vaddr(n)).collect();
     if release == Release::AtExit {
         std::mem::forget(effective_sym_table);
         std::mem::forget((merged, cache, layout, resolved, member_syms, link_defined));
         std::mem::forget((dead_rows, link_cfg, image, retired));
     }
-    Ok(bytes)
+    Ok((bytes, addrs))
 }
 
 /// e8-2b + Step 3b.4-5 + W-J A3c + C-5c.2c: region split of
@@ -600,12 +612,10 @@ mod tests {
     ///     LC_MAIN + SYMTAB + DYSYMTAB + DYLD_CHAINED_FIXUPS +
     ///     CODE_SIGNATURE)
     ///
-    /// The test populates `cfg.sym_table` with a within-page
-    /// `_malloc` address so `apply_relocs` can patch the BL
-    /// displacement without panicking. SD-2b already routed
-    /// `_malloc` through `layout.stub_vaddrs` automatically, but
-    /// the hand-supplied entry stays for backwards-compat
-    /// coverage of the explicit-sym_table code path.
+    /// The test hands `apply_relocs` a within-page `_malloc`
+    /// address so it can patch the BL displacement without
+    /// panicking. That table stays out of `cfg.sym_table`: a name
+    /// there is one the caller placed itself, which binds no stub.
     #[test]
     fn libsystem_extern_emits_stubs_section_and_la_ptr_slot() {
         // user `_main` does `stp; bl _malloc; ldp; ret`.
@@ -650,7 +660,7 @@ mod tests {
             user_loops: Default::default(),
             funcs: vec![main_cf.clone()],
             entry: "_main".into(),
-            sym_table,
+            sym_table: SymTable::new(),
             codesign_ident: "tora".into(),
             dead_strip: false,
             strip_member_symbols: false,
@@ -674,12 +684,12 @@ mod tests {
         assert_eq!(layout.la_ptr_section_size, 8);
 
         // Drive emit_binary directly — apply_relocs is happy
-        // because cfg.sym_table covers `_malloc`.
-        let resolved = apply_macho_relocs(&cfg.funcs, &layout.fn_vaddrs, &cfg.sym_table);
+        // because the local table covers `_malloc`.
+        let resolved = apply_macho_relocs(&cfg.funcs, &layout.fn_vaddrs, &sym_table);
         let merged = merge_archive_indexes(&cfg.image).expect("merge");
         let members = MemberText {
             merged: &merged,
-            sym_table: &cfg.sym_table,
+            sym_table: &sym_table,
             data_link_values: &[],
         };
         let bytes =

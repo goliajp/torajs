@@ -20,7 +20,7 @@
 use torajs_codegen::CompiledFunction;
 use torajs_codegen::frame::FrameLayout;
 use torajs_core::ssa::{InstKind, Module, Operand};
-use torajs_link::format::ObjectFormat;
+use torajs_link::format::{ObjectFormat, respell_macho};
 use torajs_link::link_config::{Guard, GuardedStub};
 
 use crate::cmd_build_glue::{Code, Glue};
@@ -188,7 +188,7 @@ pub(crate) fn regexp_world_stubs<F: ObjectFormat, I: Glue>(
             reject_stub_body::<F, I>(9)
         };
         GuardedStub {
-            sym: [F::SYMBOL_PREFIX, sym].concat(),
+            sym: [F::SYMBOL_PREFIX, sym].concat().into(),
             bytes,
             relocs,
             guard: Guard::Symbols(Vec::new()),
@@ -244,11 +244,11 @@ pub(crate) fn reject_stub_body_ptr<F: ObjectFormat, I: Glue>(fam_id: u32) -> Cod
 /// format whose C symbols carry `p`.
 pub(crate) fn reject_stub_in<I: Glue>(p: &str, fam_id: u32, ptr: bool) -> Code {
     let pad = if ptr {
-        "__torajs_dispatch_stub_reject_ptr"
+        "___torajs_dispatch_stub_reject_ptr"
     } else {
-        "__torajs_dispatch_stub_reject"
+        "___torajs_dispatch_stub_reject"
     };
-    I::reject_stub(fam_id, [p, pad].concat())
+    I::reject_stub(fam_id, &respell_macho(p, pad))
 }
 
 /// The stubbed entries above that answer a pointer.

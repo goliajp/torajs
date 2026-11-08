@@ -3,10 +3,12 @@
 //! address recomputed, a constant materialized; a result bound for a
 //! spill slot staged in scratch and stored.
 //!
-//! The emitters rely on the allocator never homing an instruction's
-//! result in the register of one of its operands (a coalesced copy
-//! shares one home, and emits nothing), so a two-address form may move
-//! the left operand into the result register before it reads the right.
+//! An instruction's result may be homed in the register of an operand
+//! it reads for the last time: live ranges put reads before the write
+//! of one instruction, so the two never meet (live_ranges.rs). An
+//! emitter that writes the result register before it has read every
+//! operand (a two-address form moving the left operand in, a zeroing
+//! before a compare) checks for that register first.
 
 use torajs_core::ssa::{Operand, ValueId};
 use torajs_x86::{

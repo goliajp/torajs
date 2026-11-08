@@ -6,7 +6,12 @@
 //! tail-branches into its refusal. A user definition wins symbol
 //! resolution, so every caller, the program's or the runtime's own,
 //! reaches the refusal and the kernel itself is stripped. An allowed
-//! kernel is linked as it is: allowing costs no check.
+//! kernel is linked as it is: allowing costs no check. A program
+//! linked against a runtime placed already (`tr run` in process) has
+//! no member a stub could shadow; there the program's own references
+//! to a denied kernel name its refusal instead, which reaches every
+//! caller for the same reason the stubs below are offered only to a
+//! program that names a kernel.
 //!
 //! Only the program calls a kernel today, so a program whose code
 //! names none gets no stub: an offered stub's refusal would take part
@@ -104,7 +109,7 @@ pub(crate) fn deny_stubs(
         .map(|(c, kernel, refusal)| (c, [p, kernel].concat(), refusal))
         .filter(|(c, kernel, _)| deny.contains(**c) && named(funcs, kernel))
         .map(|(_, kernel, refusal)| GuardedStub {
-            sym: kernel,
+            sym: kernel.into(),
             // a bare `b`: the arguments pass through to the refusal
             bytes: 0x1400_0000u32.to_le_bytes().to_vec(),
             relocs: vec![Reloc {
@@ -116,6 +121,39 @@ pub(crate) fn deny_stubs(
             guard: Guard::Symbols(Vec::new()),
         })
         .collect()
+}
+
+/// The name `kind` reaches, if it names one.
+fn target_mut(kind: &mut RelocKind) -> Option<&mut String> {
+    match kind {
+        RelocKind::CallSite {
+            target: CallTarget::Extern(name),
+        } => Some(name),
+        RelocKind::CallSite { .. } => None,
+        RelocKind::Page21 { target_sym }
+        | RelocKind::PageOff12 { target_sym }
+        | RelocKind::Pc32 { target_sym }
+        | RelocKind::AbsPtr64 { target_sym } => Some(target_sym),
+    }
+}
+
+/// [`deny_stubs`] for a runtime placed already: every reloc in the
+/// user fns `funcs` that names a kernel of a capability in `deny`
+/// names its refusal instead.
+pub(crate) fn retarget_denied(p: &str, deny: CapabilitySet, funcs: &mut [CompiledFunction]) {
+    if deny.is_empty() {
+        return;
+    }
+    for (_, kernel, refusal) in KERNELS.iter().filter(|(c, _, _)| deny.contains(*c)) {
+        let (kernel, refusal) = ([p, kernel].concat(), [p, refusal].concat());
+        for r in funcs.iter_mut().flat_map(|f| &mut f.relocs) {
+            if let Some(t) = target_mut(&mut r.kind)
+                && *t == kernel
+            {
+                t.clone_from(&refusal);
+            }
+        }
+    }
 }
 
 #[cfg(test)]
@@ -192,6 +230,19 @@ mod tests {
             [Reloc { byte_offset: 0, kind: RelocKind::CallSite { target: CallTarget::Extern(t) } }]
                 if t == "___torajs_fetch_not_capable"
         ));
+    }
+
+    #[test]
+    fn a_placed_runtime_calls_the_refusal_only_when_denied() {
+        let mut calls = caller_of("___torajs_fetch_sync");
+        retarget_denied("_", CapabilitySet::all().difference(DENY_NET), &mut calls);
+        assert!(named(&calls, "___torajs_fetch_sync"));
+        retarget_denied("_", DENY_NET, &mut calls);
+        assert!(!named(&calls, "___torajs_fetch_sync"));
+        assert!(named(&calls, "___torajs_fetch_not_capable"));
+        let mut elsewhere = caller_of("___torajs_str_concat");
+        retarget_denied("_", DENY_NET, &mut elsewhere);
+        assert!(named(&elsewhere, "___torajs_str_concat"));
     }
 
     /// Every source file under `dir`, recursively.

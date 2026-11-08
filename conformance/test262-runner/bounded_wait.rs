@@ -10,12 +10,17 @@
 //! the reap and the done signal, against a pid macOS will not have
 //! handed out again that soon (pids increment).
 
+use std::os::unix::process::CommandExt;
+use std::path::Path;
 use std::process::{Child, Output};
 use std::sync::mpsc;
 use std::time::Duration;
 
+use crate::verdict::Outcome;
+
 /// `kill(2)` — sent with a negated pid to signal a whole process group.
-/// tr AOT-compiles each case to a native binary it then spawns
+/// a spawned `tr run` (`TORAJS_RUN_SPAWN=1`, or a host without the
+/// in-process loader) starts the compiled case as a native binary
 /// (`torajs-run-new-*`); killing only the direct child (`Child::kill`)
 /// orphaned that grandchild to init, where an infinite-loop or
 /// runaway-allocation case kept a core pegged and memory growing forever.
@@ -62,6 +67,41 @@ pub fn wait_output_within(
         return None;
     }
     Some(out)
+}
+
+/// Run tr on `tmp_path` with the 30s hang guard. tr's compile
+/// pipeline shouldn't take that long even on huge cases; a 30s
+/// outlier almost always means an O(n^2) pass or an infinite loop.
+///
+/// tr runs as the leader of its own process group so the guard can
+/// signal the group (`kill(-pgid)`) — tr **and** the native binary a
+/// spawned run starts — rather than tr alone. Killing only tr orphaned the
+/// grandchild, which on a hang kept running unbounded (`bounded_wait`).
+pub fn run_tr(tr_bin: &Path, tmp_path: &Path) -> Result<Output, Outcome> {
+    let tr_proc = match std::process::Command::new(tr_bin)
+        .args(["run", &tmp_path.to_string_lossy()])
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::piped())
+        .process_group(0)
+        .spawn()
+    {
+        Ok(c) => c,
+        Err(e) => {
+            return Err(Outcome::HarnessError {
+                msg: format!("tr spawn: {e}"),
+            });
+        }
+    };
+    let timeout = std::time::Duration::from_secs(30);
+    match wait_output_within(tr_proc, KillTarget::Group, timeout) {
+        Some(out) => out.map_err(|e| Outcome::HarnessError {
+            msg: format!("tr output: {e}"),
+        }),
+        None => Err(Outcome::Incompatible {
+            kind: "tr-timeout".to_string(),
+            msg: format!("tr timed out after {}s", timeout.as_secs()),
+        }),
+    }
 }
 
 #[cfg(test)]

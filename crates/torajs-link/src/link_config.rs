@@ -31,8 +31,9 @@ pub struct LinkConfig<F> {
     pub user_loops: std::sync::Arc<UserLoops>,
     /// Entry-point symbol name. Must match one of `funcs[i].name`.
     pub entry: String,
-    /// External symbol resolution map for the linker's resolve
-    /// pass. Empty for self-contained binaries.
+    /// Names the caller placed itself, for the linker's resolve pass:
+    /// none of them pulls a runtime member or binds a dylib import.
+    /// Empty for self-contained binaries.
     pub sym_table: SymTable,
     /// Ad-hoc codesign `Identifier=…` (default `"tora"`).
     pub codesign_ident: String,

@@ -48,7 +48,7 @@ type Target = (Vec<Param>, Vec<usize>, Option<String>, crate::lexer::Span);
 /// Mint the value entry of every static method and async object-literal
 /// method with a default left on the pad that some expression reads as
 /// a value, and point each such read at it.
-pub(super) fn mint_value_entries(ast: &mut Ast, global_fns: &[String]) {
+pub(super) fn mint_value_entries(ast: &mut Ast, global_fns: &[String], aliases: &super::Aliases) {
     let mut targets: HashMap<String, Target> = HashMap::new();
     for s in &ast.stmts {
         let Stmt::FnDecl {
@@ -69,7 +69,7 @@ pub(super) fn mint_value_entries(ast: &mut Ast, global_fns: &[String]) {
         {
             continue;
         }
-        if let Some(pads) = pad_defaults(ast, name, params, body, global_fns) {
+        if let Some(pads) = pad_defaults(ast, name, (params, body), global_fns, aliases) {
             let target = (params.clone(), pads, return_type.clone(), *span);
             targets.insert(name.clone(), target);
         }
@@ -132,14 +132,15 @@ fn peel_as(ast: &Ast, e: ExprId) -> ExprId {
 fn pad_defaults(
     ast: &Ast,
     name: &str,
-    params: &[Param],
-    body: &[Stmt],
+    (params, body): (&[Param], &[Stmt]),
     global_fns: &[String],
+    aliases: &super::Aliases,
 ) -> Option<Vec<usize>> {
-    let moved: Vec<usize> = (super::collect_fn_conv(ast, name, params, body, global_fns, &[]))
-        .into_iter()
-        .map(|(pi, _, _)| pi)
-        .collect();
+    let moved: Vec<usize> =
+        (super::collect_fn_conv(ast, name, params, body, (global_fns, &[]), aliases))
+            .into_iter()
+            .map(|(pi, _, _)| pi)
+            .collect();
     let async_fn = ast.async_fns.contains(name);
     // §10.2.11 binds defaults in parameter order: the entry's run before
     // the call, the declaration's own inside it
@@ -311,7 +312,7 @@ mod tests {
         let d = decl(&mut ast, "__sm_C__s", Some("number"));
         ast.stmts.push(d);
         let read = ast.add_expr(Expr::Ident("__sm_C__s".into()));
-        mint_value_entries(&mut ast, &["__sm_C__s".into()]);
+        mint_value_entries(&mut ast, &["__sm_C__s".into()], &Default::default());
         assert!(reads(&ast, read, "__mval___sm_C__s"));
         let params = entry_of(&ast, "__mval___sm_C__s").expect("the entry");
         assert_eq!(params[0].type_ann.as_deref(), Some("__undef(number)"));
@@ -335,7 +336,7 @@ mod tests {
         }
         ast.stmts.push(d);
         ast.add_expr(Expr::Ident("__sm_C__s".into()));
-        mint_value_entries(&mut ast, &["__sm_C__s".into()]);
+        mint_value_entries(&mut ast, &["__sm_C__s".into()], &Default::default());
         let params = entry_of(&ast, "__mval___sm_C__s").expect("the entry");
         assert_eq!(params[0].type_ann.as_deref(), Some("string"));
         assert!(params[0].default.is_none());
@@ -360,7 +361,7 @@ mod tests {
             callee: cast,
             args: Vec::new(),
         });
-        mint_value_entries(&mut ast, &["__sm_C__s".into()]);
+        mint_value_entries(&mut ast, &["__sm_C__s".into()], &Default::default());
         assert!(reads(&ast, callee, "__sm_C__s"));
         assert!(reads(&ast, read, "__sm_C__s"));
         assert!(entry_of(&ast, "__mval___sm_C__s").is_none());
@@ -373,7 +374,7 @@ mod tests {
         let d = decl(&mut ast, "__sm_C__s", None);
         ast.stmts.push(d);
         let read = ast.add_expr(Expr::Ident("__sm_C__s".into()));
-        mint_value_entries(&mut ast, &["__sm_C__s".into()]);
+        mint_value_entries(&mut ast, &["__sm_C__s".into()], &Default::default());
         assert!(reads(&ast, read, "__sm_C__s"));
         assert!(entry_of(&ast, "__mval___sm_C__s").is_none());
     }
@@ -384,7 +385,7 @@ mod tests {
         let d = decl(&mut ast, "f", Some("number"));
         ast.stmts.push(d);
         let read = ast.add_expr(Expr::Ident("f".into()));
-        mint_value_entries(&mut ast, &["f".into()]);
+        mint_value_entries(&mut ast, &["f".into()], &Default::default());
         assert!(reads(&ast, read, "f"));
         assert!(entry_of(&ast, "__mval_f").is_none());
     }

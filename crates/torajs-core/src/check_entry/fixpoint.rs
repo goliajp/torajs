@@ -133,6 +133,7 @@ fn fixpoint_with(
             // no read answers otherwise under the grown set: a run
             // seeded with it would type the program the same
             c.shadowed_reads.names.extend(shadowed);
+            crate::check_type_of_post_incr::refuse_unwidened(&mut c);
             return c;
         }
         let mut seed = std::mem::take(&mut c.cross_type_widened);

@@ -1,5 +1,6 @@
-//! §27.1.6.2 `Iterator.from` + §27.1.4.5 flatMap inner drive — RFC
-//! 20260730-iterator-global 刀 4.
+//! §27.1.6.2 `Iterator.from` + the GetIteratorFlattenable derivation
+//! §27.1.4.5 flatMap's inner drive shares — RFC 20260730-iterator-global
+//! 刀 4.
 //!
 //! Both faces ride GetIteratorFlattenable: derive an iterator from a
 //! value that may or may not carry `@@iterator`, treating the value
@@ -12,20 +13,16 @@
 //! (§7.3.22 walk against %Iterator.prototype%, builtin-proto tag 15);
 //! anything else minted here wears a kind-WRAP IterHelper cell whose
 //! next/return forward to the underlying (§27.1.6.3
-//! %WrapForValidIterator%).
+//! %WrapForValidIterator%). The flatMap double loop lives in
+//! `iter_flat_map`.
 
-use crate::iter_any_await::AwaitMode;
 use core::ffi::c_void;
 
 use crate::iter_any_call::{MethodOutcome, call_obj_method_0};
 use crate::iter_any_get_method::{GetIterator, get_iterator};
-use crate::iter_helper::{
-    ALIVE_OFF, COUNTER_OFF, FN_OFF, INNER_OFF, UNDERLYING_OFF, iter_helper_mint_wrap,
-    iter_result_obj,
-};
+use crate::iter_helper::{iter_helper_mint_wrap, iter_result_obj};
 use crate::method_call_closure_dispatch::{closure_cell_entry, invoke_with_this};
 use crate::nanbox::{AnyValue, VALUE_UNDEFINED, as_void_ptr, is_cell, is_short_str};
-use crate::nanbox_ffi::__torajs_anyv_rc_dec;
 use torajs_rc::Tag;
 
 unsafe extern "C" {
@@ -58,6 +55,20 @@ const TAG_NULL: u64 = torajs_abi::AnySlotTag::Null as u64;
 /// # Safety
 /// `v` carries a valid AnyValue bit pattern.
 pub(crate) unsafe fn derive_flattenable(v: AnyValue, allow_string: bool) -> Option<AnyValue> {
+    unsafe { derive_iterator(v, allow_string, false) }
+}
+
+/// §7.4.2 GetIterator(obj, sync) over an Object — the flattenable
+/// derivation, except an object without `@@iterator` is refused
+/// instead of standing in as its own iterator.
+///
+/// # Safety
+/// `v` carries a valid AnyValue bit pattern.
+pub(crate) unsafe fn get_iterator_sync(v: AnyValue) -> Option<AnyValue> {
+    unsafe { derive_iterator(v, true, true) }
+}
+
+unsafe fn derive_iterator(v: AnyValue, allow_string: bool, need_method: bool) -> Option<AnyValue> {
     unsafe {
         // Strings sit outside the @@iterator probe: tr's reified
         // String.prototype[@@iterator] IS str_iterator_mint.
@@ -77,7 +88,8 @@ pub(crate) unsafe fn derive_flattenable(v: AnyValue, allow_string: bool) -> Opti
             }
             return Some(it);
         }
-        let Some(tag) = cell_tag else {
+        // a Symbol / BigInt cell is a primitive too (step 1)
+        let Some(tag) = cell_tag.filter(|_| crate::iter_zip_shared::av_is_object(v)) else {
             __torajs_throw_type_error(c"value is not iterable".as_ptr());
             return None;
         };
@@ -87,10 +99,18 @@ pub(crate) unsafe fn derive_flattenable(v: AnyValue, allow_string: bool) -> Opti
         match get_iterator(v) {
             GetIterator::Iterator(it) => return Some(it),
             GetIterator::Threw => return None,
+            GetIterator::Absent if need_method => {
+                __torajs_throw_type_error(c"value is not iterable".as_ptr());
+                return None;
+            }
             GetIterator::NoUserMethod | GetIterator::Absent => {}
         }
         let minted = match tag {
-            t if t == Tag::Arr as u16 => __torajs_arr_iter_create_values(as_void_ptr(v)),
+            // §23.2.3.36 — a TypedArray's @@iterator is `values`, the
+            // same Array Iterator (its closure validates the view).
+            t if t == Tag::Arr as u16 || t == Tag::TypedArray as u16 => {
+                __torajs_arr_iter_create_values(as_void_ptr(v))
+            }
             // §22.1.5 — a String exotic object is an Object whose
             // @@iterator walks code units; ride the reified
             // String.prototype[@@iterator] body (刀 5b: zip's
@@ -107,10 +127,21 @@ pub(crate) unsafe fn derive_flattenable(v: AnyValue, allow_string: bool) -> Opti
             // (§24.2.3.8 alias).
             t if t == Tag::Map as u16 => __torajs_map_iter_create_entries(as_void_ptr(v)),
             t if t == Tag::Set as u16 => __torajs_map_iter_create_keys(as_void_ptr(v)),
+            // §27.1.2.1 — the builtin iterator cells inherit
+            // %Iterator.prototype%[@@iterator], which returns this.
+            t if need_method
+                && t != Tag::ArrIter as u16
+                && t != Tag::MapIter as u16
+                && t != Tag::IterHelper as u16 =>
+            {
+                __torajs_throw_type_error(c"value is not iterable".as_ptr());
+                return None;
+            }
             _ => {
                 // §27.1.6.2 step 2.b — no @@iterator: `v` itself is
                 // the iterator (a missing next() surfaces at the
-                // first step, not here).
+                // first step, not here); an iterator cell is its own
+                // @@iterator result.
                 crate::payload_rc_inc(
                     crate::__torajs_anyv_unbox_tag(v),
                     crate::__torajs_anyv_unbox_value(v),
@@ -192,96 +223,5 @@ pub(crate) unsafe fn wrap_return_forward(underlying: AnyValue) -> AnyValue {
             return VALUE_UNDEFINED;
         }
         r
-    }
-}
-
-/// §27.1.4.5 flatMap — one protocol step of the double loop: drain
-/// the current inner iterator; else step the outer, map, and open
-/// the next inner through GetIteratorFlattenable (REJECT-PRIMITIVES).
-/// Same contract as `iter_helper_step`: 1 with `*out` owned, 0 on
-/// done / pending throw.
-///
-/// # Safety
-/// `ptr` is a live IterHelper cell of kind FLAT_MAP (alive already
-/// checked by the caller); `out` is writable.
-pub(crate) unsafe fn iter_flat_map_step(ptr: *mut c_void, out: *mut AnyValue) -> i64 {
-    unsafe {
-        let p = ptr.cast::<u8>();
-        let underlying = (p.add(UNDERLYING_OFF) as *const u64).read();
-        loop {
-            let inner = (p.add(INNER_OFF) as *const u64).read();
-            if inner != VALUE_UNDEFINED {
-                let mut item: AnyValue = VALUE_UNDEFINED;
-                let hit =
-                    crate::iter_any_step::step_derived_iterator(inner, &mut item, AwaitMode::Sync);
-                if hit == 1 {
-                    *out = item;
-                    return 1;
-                }
-                if __torajs_throw_check() != 0 {
-                    // Step 5.b.ix.4.d — an inner abrupt completion
-                    // closes the outer (under the stashed throw).
-                    (p.add(ALIVE_OFF)).write(0);
-                    crate::iter_any_close::iter_close_under_pending_throw(underlying);
-                    return 0;
-                }
-                // Inner exhausted — release it and step the outer.
-                __torajs_anyv_rc_dec(inner);
-                (p.add(INNER_OFF) as *mut u64).write(VALUE_UNDEFINED);
-            }
-            let mut item: AnyValue = VALUE_UNDEFINED;
-            let hit = crate::iter_helper_next::helper_underlying_step(ptr, &mut item);
-            if hit == 0 {
-                // Outer done or threw — either way this helper is
-                // finished (the caller's throw check tells apart).
-                (p.add(ALIVE_OFF)).write(0);
-                return 0;
-            }
-            let counter = (p.add(COUNTER_OFF) as *const u64).read();
-            (p.add(COUNTER_OFF) as *mut u64).write(counter + 1);
-            let fn_av = (p.add(FN_OFF) as *const u64).read();
-            let counter_av = crate::__torajs_anyv_box_from_pair(2, counter as i64) as u64;
-            let argv = [item, counter_av];
-            // §27.1.4.5 step 5.b — Call(mapper, undefined, …). The
-            // cell holds the callable itself, so this is the
-            // ordinary explicit-`this` kernel, which knows all three
-            // of §7.2.3's shapes. Probing for a closure-cell pair
-            // here found none for a Proxy mapper and read that as
-            // "iterator exhausted": `.flatMap(proxyFn)` answered an
-            // EMPTY sequence, with no throw.
-            let mapped = crate::method_call_closure_dispatch::__torajs_any_call_with_this(
-                fn_av,
-                crate::nanbox::VALUE_UNDEFINED,
-                argv.as_ptr(),
-                2,
-            );
-            __torajs_anyv_rc_dec(item);
-            if __torajs_throw_check() != 0 {
-                // Step 5.b.iv — mapper threw: close the outer
-                // (under the stashed throw), forward the throw.
-                __torajs_anyv_rc_dec(mapped);
-                (p.add(ALIVE_OFF)).write(0);
-                crate::iter_any_close::iter_close_under_pending_throw(underlying);
-                return 0;
-            }
-            match derive_flattenable(mapped, false) {
-                Some(inner_it) => {
-                    // The inner slot takes the derived reference;
-                    // the mapped intermediate releases (when the
-                    // value IS its own iterator the derive inc'd).
-                    __torajs_anyv_rc_dec(mapped);
-                    (p.add(INNER_OFF) as *mut u64).write(inner_it);
-                }
-                None => {
-                    // Step 5.b.vi — not flattenable: close the
-                    // outer (under the stashed TypeError), forward
-                    // the TypeError.
-                    __torajs_anyv_rc_dec(mapped);
-                    (p.add(ALIVE_OFF)).write(0);
-                    crate::iter_any_close::iter_close_under_pending_throw(underlying);
-                    return 0;
-                }
-            }
-        }
     }
 }

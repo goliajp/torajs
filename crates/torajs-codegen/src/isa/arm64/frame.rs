@@ -80,21 +80,7 @@ impl FrameLayout {
         // rotation 626 — the 32 KiB cap that stood here refused a
         // class body with five thousand private fields); what remains
         // is the pair's own 16 MiB.
-        let total = self.frame_size();
-        if total > 0 {
-            assert!(
-                total < slot::FRAME_BYTES_MAX,
-                "frame size {total} exceeds the 16 MiB shifted-immediate frame bound"
-            );
-            let hi = total >> 12;
-            let lo = total & 0xFFF;
-            if hi > 0 {
-                write_word(bytes, sub_imm_lsl12(Gpr::SP, Gpr::SP, hi as u16));
-            }
-            if lo > 0 {
-                write_word(bytes, sub_imm(Gpr::SP, Gpr::SP, lo as u16));
-            }
-        }
+        sub_sp(bytes, self.frame_size());
         // Save callee-saved registers into the area above alloca/spill.
         self.emit_callee_saves(bytes, /*restore=*/ false);
         if let Some(g) = self.zeroed {
@@ -105,6 +91,13 @@ impl FrameLayout {
     /// Emit the epilogue into `bytes`. No-op when trivial. RET is
     /// emitted separately by `compile::emit_terminator` immediately
     /// after this.
+    pub fn emit_epilogue(&self, bytes: &mut Vec<u8>) {
+        self.emit_epilogue_past(bytes, 0);
+    }
+
+    /// The epilogue, sp left `past` bytes above where the caller had
+    /// it: the incoming stack arguments of a function that releases
+    /// its own (isa/arm64/pop.rs).
     ///
     /// The frame record comes back first whenever its slot is in reach
     /// of a signed-offset LDP (the order Apple clang emits): the load
@@ -113,34 +106,74 @@ impl FrameLayout {
     /// Restoring it last, behind the ADD that releases the frame, left
     /// RET waiting on that chain; a 2000-deep recursion, which has
     /// outrun the return-address predictor, ran 3% slower for it.
-    pub fn emit_epilogue(&self, bytes: &mut Vec<u8>) {
+    pub(super) fn emit_epilogue_past(&self, bytes: &mut Vec<u8>, past: u32) {
         if self.is_trivial() {
+            add_sp(bytes, past);
             return;
         }
         let total = self.frame_size();
         if total > 0 && total <= PAIR_OFF_MAX {
             write_word(bytes, ldp_x_off(Gpr::X29, Gpr::X30, Gpr::SP, total as i32));
             self.emit_callee_saves(bytes, /*restore=*/ true);
-            write_word(bytes, add_imm(Gpr::SP, Gpr::SP, (total + 16) as u16));
+            add_sp(bytes, total + 16 + past);
             return;
         }
         // Restore callee-saved registers (offsets still valid — sp is
         // at the bottom of the frame until the ADD below).
         self.emit_callee_saves(bytes, /*restore=*/ true);
-        // ADD sp, sp, #frame_size  — release the whole frame
-        // (shifted-imm pair past imm12, mirroring the prologue).
-        if total > 0 {
-            let hi = total >> 12;
-            let lo = total & 0xFFF;
-            if hi > 0 {
-                write_word(bytes, add_imm_lsl12(Gpr::SP, Gpr::SP, hi as u16));
-            }
-            if lo > 0 {
-                write_word(bytes, add_imm(Gpr::SP, Gpr::SP, lo as u16));
-            }
+        add_sp(bytes, total);
+        // LDP x29, x30, [sp], #16: restore FP/LR, and release the
+        // arguments with them while the post-index reaches
+        let post = if 16 + past <= PAIR_OFF_MAX {
+            16 + past
+        } else {
+            16
+        };
+        write_word(
+            bytes,
+            ldp_post_index(Gpr::X29, Gpr::X30, Gpr::SP, post as i32),
+        );
+        add_sp(bytes, 16 + past - post);
+    }
+
+    /// The frame record and the callee-saved registers restored while
+    /// sp still points at the bottom of the frame: the epilogue's loads
+    /// without its releases.
+    pub(super) fn emit_restores(&self, bytes: &mut Vec<u8>) {
+        let total = self.frame_size();
+        if total <= PAIR_OFF_MAX {
+            write_word(bytes, ldp_x_off(Gpr::X29, Gpr::X30, Gpr::SP, total as i32));
+        } else {
+            slot::sp_ldr_x(bytes, Gpr::X29, total);
+            slot::sp_ldr_x(bytes, Gpr::X30, total + 8);
         }
-        // LDP x29, x30, [sp], #16  — restore FP/LR, sp += 16
-        write_word(bytes, ldp_post_index(Gpr::X29, Gpr::X30, Gpr::SP, 16));
+        self.emit_callee_saves(bytes, /*restore=*/ true);
+    }
+}
+
+/// `ADD sp, sp, #n`: a shifted-immediate pair past imm12, nothing for 0.
+pub(super) fn add_sp(bytes: &mut Vec<u8>, n: u32) {
+    adjust_sp(bytes, n, (add_imm_lsl12, add_imm));
+}
+
+/// `SUB sp, sp, #n`, as [`add_sp`].
+pub(super) fn sub_sp(bytes: &mut Vec<u8>, n: u32) {
+    adjust_sp(bytes, n, (sub_imm_lsl12, sub_imm));
+}
+
+type Imm12Form = fn(Gpr, Gpr, u16) -> u32;
+
+fn adjust_sp(bytes: &mut Vec<u8>, n: u32, (hi_form, lo_form): (Imm12Form, Imm12Form)) {
+    assert!(
+        n < slot::FRAME_BYTES_MAX,
+        "sp adjustment {n} exceeds the 16 MiB shifted-immediate bound"
+    );
+    let (hi, lo) = (n >> 12, n & 0xFFF);
+    if hi > 0 {
+        write_word(bytes, hi_form(Gpr::SP, Gpr::SP, hi as u16));
+    }
+    if lo > 0 {
+        write_word(bytes, lo_form(Gpr::SP, Gpr::SP, lo as u16));
     }
 }
 

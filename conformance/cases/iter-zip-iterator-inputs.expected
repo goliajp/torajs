@@ -1,0 +1,17 @@
+array iter list [[1,3],[2,4]]
+array iter element [[1,3],[2,4]]
+map iter list [[1,2]]
+set iter element [[5,7],[6,8]]
+string iter element [["x",1],["y",2]]
+generator list [[1,2],[null,3]]
+helper list [[1,2]]
+helper element [[10],[20]]
+padding array iter [[1,2],[0,3]]
+padding typed array [[1,2],[4,3]]
+padding map iter [[1,2],[1,3]]
+typed array element [[1,"a"],[2,"b"]]
+keyed padding [{"a":1,"b":2},{"a":7,"b":3}]
+from typed array [8,9]
+flatMap typed array [1,-1,2,-2]
+plain object list throws TypeError
+number element throws TypeError

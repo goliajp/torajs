@@ -1,0 +1,16 @@
+["a1","b1","c1"]
+return First
+a next,b next,c next,c return,b return,a return
+step First
+a next,bad next,c return,a return
+[[1,"b1","c1"]]
+b next,c next,c return,b return
+open TypeError
+b return,a return,input return
+symbol element TypeError
+string element TypeError
+plain iterables TypeError
+plain padding TypeError
+[[1,3],[2,"p"]]
+padding open,padding return,padding open,padding next,padding next,padding return
+[[0,7],[1,8],[2,9]] 1

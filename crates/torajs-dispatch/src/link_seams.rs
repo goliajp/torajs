@@ -10,6 +10,8 @@
 
 // the reporters' and the promise settle's seams
 mod report;
+// the any lane's Proxy kernel seams
+mod proxy;
 
 unsafe extern "C" {
     fn __torajs_arr_join_exotic_impl(

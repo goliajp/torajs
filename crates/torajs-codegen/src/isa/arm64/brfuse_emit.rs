@@ -7,7 +7,7 @@ use super::brfuse::{FusedCmp, FusedSelPred, invert_ipred};
 use super::cmp::{emit_int_nzcv, fpred_to_cond, ipred_to_cond};
 use super::operand::{compare_fpr, materialize_operand_gpr};
 use super::{BranchFixup, BranchKind, Fixups, OP_SCRATCH_LHS, write_u32};
-use crate::isa::arm64::enc::{b_cond_imm19, b_imm26, cb_w, cbnz_x, cbz_x};
+use crate::isa::arm64::enc::{b_cond_imm19, b_imm26, cb_w, cbnz_x, cbz_x, cmp_x_w_sxtw};
 use crate::regalloc::Assignment;
 
 /// Emit the fused form of `CondBr { cond: <tail icmp/fcmp>, .. }`.
@@ -43,7 +43,7 @@ pub(crate) fn emit_fused_condbr(
     // (value, zero, branch when the value is zero); `0 >=u v` holds
     // exactly when `v == 0`, `0 <u v` exactly when it is not
     let zero_test = match (int_pred, &fc.lhs, &fc.rhs) {
-        _ if fc.test => None,
+        _ if fc.test || fc.sext => None,
         (Some(p @ (IPred::Eq | IPred::Ne)), Operand::Value(_), z) if zero(z) => {
             Some((fc.lhs, *z, p == IPred::Eq))
         }
@@ -62,6 +62,12 @@ pub(crate) fn emit_fused_condbr(
         fixups.cond_branch(bytes, if narrow { cb_w(x) } else { x }, then_blk);
     } else {
         let cond = match (int_pred, fc.pred) {
+            (Some(p), _) if fc.sext => {
+                // x equals the sign extension of its low half
+                let rn = materialize_operand_gpr(bytes, &fc.lhs, OP_SCRATCH_LHS, alloc);
+                write_u32(bytes, cmp_x_w_sxtw(rn, rn));
+                ipred_to_cond(p)
+            }
             (Some(p), _) => {
                 emit_int_nzcv(bytes, fc, alloc);
                 ipred_to_cond(p)

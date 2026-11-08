@@ -238,6 +238,14 @@ impl<'a> Parser<'a> {
         if is_async {
             self.ast.async_generator_fns.insert(synth_name.clone());
         }
+        // §10.2.9 — `.name` is the key, not the synthetic decl's name;
+        // a computed key is named at the define point from its runtime
+        // value, which an empty row leaves to it
+        let shown = match computed_key {
+            Some(_) => String::new(),
+            None => method_name.as_str().unwrap_or("").to_string(),
+        };
+        self.ast.genexpr_names.insert(synth_name.clone(), shown);
         self.synth_classes.push(Stmt::FnDecl {
             name: synth_name.clone(),
             type_params: Vec::new(),
@@ -298,10 +306,15 @@ impl<'a> Parser<'a> {
             // (`{ *yield() {} }`, t262 yield-as-generator-method-
             // binding-identifier). Same table every other
             // property-name position reads.
+            // §13.2.5 PropertyName also admits a string or numeric
+            // literal (`{ *"a b"() {} }`, `{ *1() {} }`), spelled as the
+            // ordinary field path spells them
             let method_name = match &t1.token {
-                Token::Ident(name) => name.clone(),
+                Token::Ident(name) => PropKey::from(name.clone()),
+                Token::String(s) => PropKey::from(s.clone()),
+                Token::Number(n) => crate::ast::number_prop_key(*n),
                 t => match Self::keyword_property_name(t) {
-                    Some(kw) => kw.to_string(),
+                    Some(kw) => PropKey::from(kw.to_string()),
                     None => return Ok(None),
                 },
             };
@@ -313,7 +326,7 @@ impl<'a> Parser<'a> {
             }
             // Consume the optional `async`, the `*`, and the method name.
             self.pos += star_off + 2;
-            (PropKey::from(method_name), None)
+            (method_name, None)
         };
         Ok(Some(pair))
     }

@@ -27,6 +27,10 @@ use torajs_core::ssa::{
 
 use super::{Install, gain};
 
+mod known_flag;
+mod place;
+use place::place;
+
 use crate::float_demote::cfg::{
     multi_def_values, remap_term_operand, retarget, successors, term_operand_value,
 };
@@ -87,6 +91,7 @@ fn tag_first(
     let cells = multi_def_values(func);
     let mut done = 0;
     let mut moves: Vec<(Vec<u32>, u32)> = Vec::new();
+    let mut entered = Vec::new();
     for t in tests {
         // the int arm moves with the flag test: only a block the install
         // made may be moved
@@ -120,8 +125,10 @@ fn tag_first(
         let mut moved: Vec<u32> = (base..test_flag.0).collect();
         moved.extend([test_flag.0, t.int_arm.0]);
         moves.push((moved, t.dbl_arm.0));
+        entered.push((test_flag, t.flag, t.int_arm));
         done += 1;
     }
+    known_flag::drop_known_writes(func, &entered, &in_fast, header);
     if done > 0 {
         place(func, &moves);
     }
@@ -200,44 +207,6 @@ fn fold_const(term: Terminator) -> Terminator {
             else_blk,
         } => Terminator::Br(if c { then_blk } else { else_blk }),
         term => term,
-    }
-}
-
-/// Moves each list of blocks, in its order, to just before its block.
-/// Layout keeps the lower-placed of two arms it cannot rank in front:
-/// the double arm's copy goes in front of the flag test, which falls
-/// through into the int arm, in front of the double arm the flag test
-/// reaches. Every block moved and every one it moves in front of is
-/// one the install made.
-fn place(func: &mut Function, moves: &[(Vec<u32>, u32)]) {
-    let mut order: Vec<u32> = (0..func.blocks.len() as u32).collect();
-    for (moved, before) in moves {
-        order.retain(|b| !moved.contains(b));
-        let at = order
-            .iter()
-            .position(|b| b == before)
-            .expect("a placed block");
-        order.splice(at..at, moved.iter().copied());
-    }
-    let mut remap = vec![0u32; order.len()];
-    for (new, &old) in order.iter().enumerate() {
-        remap[old as usize] = new as u32;
-    }
-    let mut by_id: Vec<Option<Block>> = func.blocks.drain(..).map(Some).collect();
-    for &old in &order {
-        let mut block = by_id[old as usize].take().expect("each block once");
-        block.id = BlockId(remap[old as usize]);
-        match &mut block.term {
-            Terminator::Br(t) => t.0 = remap[t.0 as usize],
-            Terminator::CondBr {
-                then_blk, else_blk, ..
-            } => {
-                then_blk.0 = remap[then_blk.0 as usize];
-                else_blk.0 = remap[else_blk.0 as usize];
-            }
-            Terminator::Ret(_) | Terminator::Unreachable => {}
-        }
-        func.blocks.push(block);
     }
 }
 

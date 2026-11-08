@@ -35,11 +35,7 @@ fn emit_stack_param_loads(bytes: &mut Vec<u8>, alloc: &Assignment, frame: &Frame
     if alloc.stack_param_entry_loads.is_empty() {
         return;
     }
-    let base = if frame.is_trivial() {
-        0
-    } else {
-        frame.frame_size() + 16
-    };
+    let base = in_slot_base(frame);
     for &(slot, dst) in &alloc.stack_param_entry_loads {
         let off = base + slot * 8;
         match dst {
@@ -54,6 +50,16 @@ fn emit_stack_param_loads(bytes: &mut Vec<u8>, alloc: &Assignment, frame: &Frame
                 slot::sp_str_d(bytes, FP_SCRATCH_LHS, soff);
             }
         }
+    }
+}
+
+/// Where incoming stack slot 0 sits from this frame's sp: past the
+/// frame and its FP/LR pair, or at sp itself for a trivial frame.
+pub(super) fn in_slot_base(frame: &FrameLayout) -> u32 {
+    if frame.is_trivial() {
+        0
+    } else {
+        frame.frame_size() + 16
     }
 }
 

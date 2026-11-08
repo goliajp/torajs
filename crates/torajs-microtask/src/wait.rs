@@ -10,13 +10,11 @@
 //! ClearKeptObjects), and the counts restart whenever the ring runs
 //! empty, as the drain restarts them.
 
-use core::ffi::c_void;
 use core::ptr;
 use std::sync::atomic::{AtomicU8, Ordering};
 
 use super::{
-    __torajs_microtask_enqueue, HOST_JOB_DRAIN, KEPT_CLEAR, MT_CAP, MT_HEAD, MT_QUEUE, MT_TAIL,
-    clear_kept_objects,
+    __torajs_microtask_enqueue, KEPT_CLEAR, MT_CAP, MT_HEAD, MT_QUEUE, MT_TAIL, clear_kept_objects,
 };
 
 /// Set by [`mark_job`]: the job queued where a continuation goes has
@@ -54,7 +52,7 @@ fn reset_if_idle() {
 
 /// End the caller's job, then run jobs in order until `*watch` reads
 /// non-zero (answers 1), or until none is left (answers 0; the host
-/// jobs are the caller's to run, [`__torajs_microtask_host_job`]).
+/// jobs are the caller's to run, [`crate::host::__torajs_microtask_host_job`]).
 ///
 /// # Safety
 /// `watch` points to a byte that stays readable while the jobs run;
@@ -169,21 +167,4 @@ unsafe fn yield_behind() -> i64 {
     unsafe { __torajs_microtask_run_until(MARK.as_ptr()) };
     MARK.store(0, Ordering::Relaxed);
     1
-}
-
-/// Run one host job (§9.13 FinalizationRegistry cleanup), for a module
-/// body whose queue ran dry: 1 it ran one, 0 there was none, -1 it
-/// threw (the pending throw is the caller's).
-///
-/// # Safety
-/// The caller is the module body (no job is running).
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn __torajs_microtask_host_job() -> i32 {
-    let hook = HOST_JOB_DRAIN.load(Ordering::Relaxed);
-    if hook.is_null() {
-        return 0;
-    }
-    // SAFETY: only `__torajs_host_job_drain_install` stores here.
-    let drain = unsafe { core::mem::transmute::<*mut c_void, unsafe extern "C" fn() -> i32>(hook) };
-    unsafe { drain() }
 }

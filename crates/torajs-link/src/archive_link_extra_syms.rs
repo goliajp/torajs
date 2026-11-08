@@ -28,6 +28,9 @@ use crate::user_vtables_layout::user_vtables_extra_defined_syms;
 /// closure should treat as defined-by-emit instead of unresolved).
 pub(crate) fn collect_extra_defined_syms<F>(cfg: &LinkConfig<F>) -> ExtraDefined {
     let mut extra = user_strings_extra_defined_syms(&cfg.strings);
+    // names the caller already placed (a prelinked runtime) pull no
+    // member and bind no dylib import
+    extra.extend(cfg.sym_table.keys().cloned());
     extra.extend(user_data_globals_extra_defined_syms(&cfg.data_globals));
     extra.extend(user_vtables_extra_defined_syms(&cfg.vtable_globals));
     // e8-2c — `tr build` sets force_emit so the libtorajs_cycle.a

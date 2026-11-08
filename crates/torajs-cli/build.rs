@@ -10,23 +10,27 @@ fn main() {
     println!("cargo::rerun-if-changed=tr.order");
     // tr.order packs the functions `tr build` executes into the fewest pages;
     // the link map next to the binary lets scripts/order-file.sh tell when the
-    // names in it have gone stale (nothing matched, nothing moved)
-    let manifest = std::env::var("CARGO_MANIFEST_DIR").unwrap();
-    println!("cargo::rustc-link-arg-bin=tr=-Wl,-order_file,{manifest}/tr.order");
+    // names in it have gone stale (nothing matched, nothing moved).
+    // `-order_file` and `-map` are ld64 flags: GNU ld reads `-map` as
+    // `-m ap`, so other targets link without an order file
+    if std::env::var("CARGO_CFG_TARGET_VENDOR").unwrap() == "apple" {
+        let manifest = std::env::var("CARGO_MANIFEST_DIR").unwrap();
+        println!("cargo::rustc-link-arg-bin=tr=-Wl,-order_file,{manifest}/tr.order");
+        let mut profile_dir = std::path::PathBuf::from(std::env::var("OUT_DIR").unwrap());
+        for _ in 0..3 {
+            profile_dir.pop();
+        }
+        println!(
+            "cargo::rustc-link-arg-bin=tr=-Wl,-map,{}/tr.map",
+            profile_dir.display()
+        );
+    }
     // chained fixups: dyld binds and rebases tr from page chains instead of
     // running opcode streams at every start; the format loads on macOS 11,
     // tr's deployment target, but the linker only picks it unasked from 13
     if std::env::var("CARGO_CFG_TARGET_OS").is_ok_and(|os| os == "macos") {
         println!("cargo::rustc-link-arg-bin=tr=-Wl,-fixup_chains");
     }
-    let mut profile_dir = std::path::PathBuf::from(std::env::var("OUT_DIR").unwrap());
-    for _ in 0..3 {
-        profile_dir.pop();
-    }
-    println!(
-        "cargo::rustc-link-arg-bin=tr=-Wl,-map,{}/tr.map",
-        profile_dir.display()
-    );
     // an extra target's archives (`TORAJS_EXTRA_TARGETS`) arrive under
     // `..._STATICLIB_PATH__<TRIPLE>`; each such target gets a runtime
     // image of its own (`runtime_images.rs`)
@@ -98,6 +102,14 @@ fn extra_images(published: &std::collections::BTreeSet<String>) -> String {
     src += &format!(
         "\n/// Some image this tr carries is linked as ELF.\n\
          pub(crate) const CARRIES_ELF64: bool = {elf};\n"
+    );
+    // likewise the x86-64 code generator: compiled in only when an
+    // x86-64 image is carried
+    let host_x86 = std::env::var("CARGO_CFG_TARGET_ARCH").is_ok_and(|a| a == "x86_64");
+    let x86 = host_x86 || rows.iter().any(|s| s.isa == torajs_target::Isa::X86_64);
+    src += &format!(
+        "\n/// Some image this tr carries is for x86-64.\n\
+         pub(crate) const CARRIES_X86_64: bool = {x86};\n"
     );
     src
 }

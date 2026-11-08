@@ -74,6 +74,7 @@ use crate::dead_strip_elide_judge::{ElideProbe, elide_wanted, guard_list, judge}
 use crate::dead_strip_elide_work::{Assumed, ElideInput};
 use crate::dead_strip_reach::{ReachResult, compute_reachability};
 use crate::dead_strip_reach_cache::ReachCache;
+use crate::format::Spelled;
 use crate::phase_timer::PhaseTimer;
 
 /// Which runtime text is the evidence.
@@ -85,12 +86,15 @@ pub enum Guard {
     /// points that can never matter (a drop, a printer, the hook
     /// being shadowed). An unlisted entry keeps the shape
     /// un-assumed, the safe direction.
-    Member { prefix: String, ignore: Vec<String> },
+    Member {
+        prefix: Spelled,
+        ignore: Vec<Spelled>,
+    },
     /// Any live text atom, in any member, that holds one of these
     /// defined symbols, spelled as the link's format spells them. For
     /// a slow path whose only enablers are a few named entries of an
     /// otherwise-live member.
-    Symbols(Vec<String>),
+    Symbols(Vec<Spelled>),
 }
 
 impl core::fmt::Display for Guard {
@@ -167,7 +171,7 @@ pub struct ElidableSite {
 /// member atom loses its in-edges.
 #[derive(Debug, Clone)]
 pub struct GuardedStub {
-    pub sym: String,
+    pub sym: Spelled,
     pub bytes: Vec<u8>,
     pub relocs: Vec<torajs_codegen::reloc::Reloc>,
     pub guard: Guard,
@@ -268,7 +272,7 @@ fn explain_live(reach: &ReachResult<'_>, guard: &Guard) -> String {
     match guard {
         Guard::Symbols(syms) => crate::dead_strip_diag::render_why(reach, &syms.join(",")),
         Guard::Member { prefix, .. } => {
-            crate::dead_strip_diag::render_live_dump(reach, std::slice::from_ref(prefix))
+            crate::dead_strip_diag::render_live_dump(reach, &[prefix.to_string()])
         }
     }
 }

@@ -65,6 +65,8 @@ mod cmd_fmt;
 mod cmd_lint;
 mod cmd_print_targets;
 mod cmd_run;
+#[cfg(all(target_arch = "aarch64", target_vendor = "apple"))]
+mod cmd_run_inproc;
 mod cmd_test;
 mod cmd_test_files;
 mod cmd_watch;
@@ -152,7 +154,8 @@ fn main() -> ExitCode {
         Some("parse") => run_pipeline(args.get(1), Stage::Parse),
         Some("check") => cmd_check::run(&args[1..]),
         Some("ssa") => run_pipeline(args.get(1), Stage::Ssa),
-        // `tr run` compiles unconditionally and execs a temp binary
+        // `tr run` compiles unconditionally and runs the program (in
+        // process on arm64 macOS, a temp binary elsewhere)
         // (no memoization — the `~/.torajs/cache` run-cache described
         // here historically was never wired into this path; `tr cache`
         // subcommands manage the directory for a future revival).

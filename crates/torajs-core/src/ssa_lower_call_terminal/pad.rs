@@ -81,10 +81,7 @@ fn pads_pointer_slot(ctx: &LowerCtx<'_>, eid: ExprId, pad_n: usize) -> bool {
         return false;
     };
     ps.iter().skip(args.len()).take(pad_n).any(|t| {
-        matches!(t, T::Nullable(inner, _) if matches!(
-            inner.as_ref(),
-            T::Function(..) | T::String | T::Array(_) | T::Struct(_) | T::ClassRef(_)
-        ))
+        matches!(t, T::Nullable(inner, _) if crate::check_type_of_call_t28_pad::pads_cell(inner))
     })
 }
 

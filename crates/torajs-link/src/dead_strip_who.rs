@@ -50,7 +50,7 @@ pub(crate) fn who_census<F>(
     }
     for (&key, m) in &r.members {
         let member = &merged.member(key.0, key.1);
-        for (si, sa) in m.sects.iter().enumerate() {
+        for (si, sa) in m.sections().enumerate() {
             if sa.no_file_storage {
                 continue;
             }

@@ -145,7 +145,7 @@ pub(crate) fn reach_from_table<'a>(member: &ArMember<'a>, tab: &[u8]) -> MemberR
     let dup_off = defined_off + n_defined * 4;
     let nds_off = dup_off + n_dup * 4;
     let atoms_off = nds_off + n_nds * 4;
-    let sects = (0..n_sects)
+    let mut sects = (0..n_sects)
         .map(|i| {
             let s = HEADER_LEN + i * SECT_LEN;
             let addr = u64_at(tab, s);
@@ -173,11 +173,15 @@ pub(crate) fn reach_from_table<'a>(member: &ArMember<'a>, tab: &[u8]) -> MemberR
                 sectname: tab[s + 32..s + 48].try_into().unwrap(),
                 is_text: tab[s + 48] != 0,
                 atoms,
-                live: vec![false; atom_count],
-                all_live: false,
+                live_at: 0,
             }
         })
-        .collect();
+        .collect::<Vec<_>>();
+    let mut at = n_sects;
+    for s in &mut sects {
+        s.live_at = at;
+        at += s.atoms.len();
+    }
     let nlist = table_nlist(member.data, tab, (symoff, stroff, n_nlist), lens_off);
     let row = |off: usize, k: usize| &nlist[u32_at(tab, off + k * 4) as usize];
     let defined = (0..n_defined)
@@ -188,14 +192,14 @@ pub(crate) fn reach_from_table<'a>(member: &ArMember<'a>, tab: &[u8]) -> MemberR
         .collect();
     let dup_defined = (0..n_dup).map(|k| row(dup_off, k).name).collect();
     let no_dead_strip = (0..n_nds).map(|k| u32_at(tab, nds_off + k * 4)).collect();
-    MemberReach {
-        member_name: member.name,
-        sects,
+    MemberReach::new(
+        member.name,
+        sects.into(),
         nlist,
         defined,
         dup_defined,
         no_dead_strip,
-    }
+    )
 }
 
 /// The member's nlist rows, each named by the length the table gives

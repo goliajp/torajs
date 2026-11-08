@@ -4,8 +4,8 @@
 use torajs_core::ssa::{BinOp, FPred, IPred, Operand, Type, ValueId};
 use torajs_x86::{
     Cond, Insn, Mem, Xmm, addsd_xm, addsd_xx, and32_rr, cmovcc_rr, cmp_ri, cmp_rm, cmp_rr,
-    cmp32_ri, cmp32_rm, cmp32_rr, divsd_xm, divsd_xx, movapd_xx, mulsd_xm, mulsd_xx, or32_rr,
-    setcc8_r, subsd_xm, subsd_xx, test_rr, test32_rr, ucomisd_xm, ucomisd_xx, xor32_rr,
+    cmp32_ri, cmp32_rm, cmp32_rr, divsd_xm, divsd_xx, movapd_xx, movzx8_rr, mulsd_xm, mulsd_xx,
+    or32_rr, setcc8_r, subsd_xm, subsd_xx, test_rr, test32_rr, ucomisd_xm, ucomisd_xx, xor32_rr,
 };
 
 use super::frame::put;
@@ -47,8 +47,22 @@ pub(super) fn fp_binop(
         _ => (divsd_xx, divsd_xm),
     };
     let (dst, spill) = def_xmm(alloc, r);
-    let rn = xmm_in(code, lhs, FLHS, LHS, alloc);
-    let src = fp_src(code, rhs, alloc);
+    let mut rn = xmm_in(code, lhs, FLHS, LHS, alloc);
+    let mut src = fp_src(code, rhs, alloc);
+    // a result in the right operand's register would be overwritten by
+    // the move: an add or a multiply swaps the operands, a subtract or a
+    // divide reads the right one from scratch
+    if let Src::X(rm) = src
+        && rm == dst
+        && rn != dst
+    {
+        if matches!(op, BinOp::FAdd | BinOp::FMul) {
+            (rn, src) = (rm, Src::X(rn));
+        } else {
+            put(code, movapd_xx(FRHS, rm));
+            src = Src::X(FRHS);
+        }
+    }
     movapd_if(code, dst, rn);
     put(
         code,
@@ -74,7 +88,9 @@ fn ipred_cond(p: IPred) -> Cond {
 }
 
 /// `r = lhs pred rhs` as 0 / 1. The result register is zeroed before
-/// the compare, so `setcc` writing its low byte leaves the whole value.
+/// the compare, so `setcc` writing its low byte leaves the whole value;
+/// when it is also an operand's register, which the compare still
+/// reads, `movzx` widens the byte after `setcc` instead.
 /// A `ConstI32` on either side compares the low 32 bits only, as on
 /// AArch64: an I32 value's upper half is not kept canonical.
 pub(super) fn icmp(
@@ -87,31 +103,44 @@ pub(super) fn icmp(
     let narrow = matches!(lhs, Operand::ConstI32(_)) || matches!(rhs, Operand::ConstI32(_));
     let (dst, spill) = def_gpr(alloc, r);
     let rn = gpr_in(code, lhs, LHS, alloc);
-    let compare = if let Some(c) = imm32(rhs) {
+    let (compare, rm) = if let Some(c) = imm32(rhs) {
         // `test x, x` sets every flag `cmp x, 0` does
-        match (c, narrow) {
+        let insn = match (c, narrow) {
             (0, false) => test_rr(rn, rn),
             (0, true) => test32_rr(rn, rn),
             (c, false) => cmp_ri(rn, c),
             (c, true) => cmp32_ri(rn, c),
-        }
+        };
+        (insn, None)
     } else if let Some(m) = spilled(rhs, alloc) {
-        if narrow {
-            cmp32_rm(rn, m)
-        } else {
-            cmp_rm(rn, m)
-        }
+        (
+            if narrow {
+                cmp32_rm(rn, m)
+            } else {
+                cmp_rm(rn, m)
+            },
+            None,
+        )
     } else {
         let rm = gpr_in(code, rhs, RHS, alloc);
-        if narrow {
-            cmp32_rr(rn, rm)
-        } else {
-            cmp_rr(rn, rm)
-        }
+        (
+            if narrow {
+                cmp32_rr(rn, rm)
+            } else {
+                cmp_rr(rn, rm)
+            },
+            Some(rm),
+        )
     };
-    put(code, xor32_rr(dst, dst));
+    let read = dst == rn || Some(dst) == rm;
+    if !read {
+        put(code, xor32_rr(dst, dst));
+    }
     put(code, compare);
     put(code, setcc8_r(ipred_cond(pred), dst));
+    if read {
+        put(code, movzx8_rr(dst, dst));
+    }
     store_gpr(code, dst, spill);
 }
 

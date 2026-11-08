@@ -1,0 +1,3 @@
+prefix: TypeError Attempted to assign to readonly property.
+postfix: TypeError Attempted to assign to readonly property.
+2n 1n

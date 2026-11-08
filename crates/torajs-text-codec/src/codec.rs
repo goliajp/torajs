@@ -4,7 +4,7 @@
 //! three-byte form), so nothing here knows about a heap cell and the
 //! whole decision surface is reachable from unit tests. The kernels
 //! that read the cells and mint the results are in
-//! [`crate::text_codec_ffi`].
+//! [`crate::ffi`].
 //!
 //! - Encoding is the USVString conversion of the string followed by
 //!   UTF-8: a lone surrogate becomes U+FFFD, whose UTF-8 form is as

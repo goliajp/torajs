@@ -22,7 +22,7 @@ pub(crate) fn try_match(
     ast: &Ast,
     eid: ExprId,
     callee: &ExprId,
-    args: &Vec<ExprId>,
+    args: &[ExprId],
 ) -> Option<Result<Type, String>> {
     if let Expr::Member { obj, name } = ast.get_expr(*callee)
         && let Expr::Ident(ns) = ast.get_expr(*obj)

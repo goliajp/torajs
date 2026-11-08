@@ -163,7 +163,7 @@ pub(crate) fn try_lower(ctx: &mut LowerCtx<'_>, name: &str, args: &[ExprId]) -> 
             continue;
         }
         if kind == b'A' {
-            ops.push(raw.clone());
+            ops.push(raw);
             lowered.push((arg, raw, None));
             continue;
         }

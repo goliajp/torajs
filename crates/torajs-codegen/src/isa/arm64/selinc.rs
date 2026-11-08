@@ -182,6 +182,7 @@ fn fused_predicate(
             rhs,
             test,
             bits: None,
+            sext: false,
         },
         ipred_to_cond(*pred),
     ))

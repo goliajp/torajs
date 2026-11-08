@@ -1,7 +1,8 @@
 //! The arguments of a call put where System V passes them (§3.2.3):
 //! integer-class ones in rdi, rsi, rdx, rcx, r8, r9, doubles in
 //! xmm0-xmm7, each class counted on its own, the rest in the outgoing
-//! area at the bottom of the frame, 8 bytes each from `[rsp]`.
+//! area at the bottom of the frame, 8 bytes each from `[rsp]` (a
+//! sibling call's in the function's own incoming slots instead).
 //!
 //! An argument whose class differs from the parameter's declared type
 //! converts on the way, as on AArch64: a double into an integer
@@ -37,10 +38,11 @@ use crate::regalloc::Assignment;
 /// Where a cycle of double moves parks one register.
 const PARK: Fpr = X86_64::FP_RESERVED_OP_SCRATCH[2];
 
-/// Places `args`; `param_types`, where known, are the callee's.
+/// Places `args`, stack slot `j` at `[rsp + base + 8j]`;
+/// `param_types`, where known, are the callee's.
 pub(super) fn pass(
     code: &mut Vec<u8>,
-    args: &[Operand],
+    (args, base): (&[Operand], u32),
     alloc: &Assignment,
     param_types: Option<&[Type]>,
 ) {
@@ -55,7 +57,7 @@ pub(super) fn pass(
     // the register lanes are written
     for ((arg, lane), &fp) in args.iter().zip(&lanes).zip(&fp) {
         if let ArgLane::Stack(j) = *lane {
-            store(code, arg, j * 8, fp, alloc);
+            store(code, arg, base + j * 8, fp, alloc);
         }
     }
     let mut moves: Vec<Move> = (args.iter().zip(&lanes))
@@ -183,7 +185,7 @@ fn f64_into(code: &mut Vec<u8>, d: Xmm, arg: &Operand, alloc: &Assignment) {
     }
 }
 
-/// `arg` into the outgoing slot at `[rsp + off]`, as a double when
+/// `arg` into the stack slot at `[rsp + off]`, as a double when
 /// `fp`.
 fn store(code: &mut Vec<u8>, arg: &Operand, off: u32, fp: bool, alloc: &Assignment) {
     let m = slot(off);

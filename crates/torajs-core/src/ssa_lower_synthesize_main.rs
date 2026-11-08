@@ -203,7 +203,7 @@ fn drain_and_exit(ctx: &mut LowerCtx<'_>, exit_code: Option<FuncId>) {
     // the process itself unless a listener throws
     if let (Some(head), Some(end)) = (drain, ctx.scans.process_end) {
         let code = crate::ssa::Operand::Value(exit_code);
-        crate::ssa_lower_main_exit::emit_before_exit(ctx, head, code.clone());
+        crate::ssa_lower_main_exit::emit_before_exit(ctx, head, code);
         crate::ssa_lower_main_exit::emit_process_end(ctx, end, code);
         ctx.emit_throw_check(None);
     }

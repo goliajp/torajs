@@ -163,7 +163,7 @@ pub fn is_typedarray(av: AnyValue) -> bool {
 /// # Safety
 /// `ptr` is a live TypedArray cell.
 #[inline]
-pub(crate) unsafe fn kind_of(ptr: *mut c_void) -> Kind {
+pub unsafe fn kind_of(ptr: *mut c_void) -> Kind {
     Kind::from_repr(unsafe { ptr.cast::<u8>().add(KIND_OFF).read() })
 }
 
@@ -198,7 +198,7 @@ pub(crate) unsafe fn array_len_of(ptr: *mut c_void) -> i64 {
 ///
 /// # Safety
 /// `ptr` is a live TypedArray cell.
-pub(crate) unsafe fn resolve(ptr: *mut c_void) -> Option<(*mut u8, i64)> {
+pub unsafe fn resolve(ptr: *mut c_void) -> Option<(*mut u8, i64)> {
     unsafe {
         let buf = buffer_of(ptr);
         if !is_arraybuffer(buf) {

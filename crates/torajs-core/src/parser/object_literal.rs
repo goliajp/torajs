@@ -238,8 +238,11 @@ impl<'a> Parser<'a> {
         let value = self.parse_expr()?;
         // 564-02 — §8.4 NamedEvaluation: `{ m: class {} }` names the
         // anonymous class "m". A key that is not a plain string
-        // (a lone surrogate) names nothing.
-        if let Some(key) = name.as_str() {
+        // (a lone surrogate) names nothing, and neither does the
+        // `__proto__: v` [[Prototype]] set (§13.2.5.5).
+        if let Some(key) = name.as_str()
+            && key != "__proto__"
+        {
             let key = key.to_string();
             self.name_anonymous_class_expr(&key, value);
         }

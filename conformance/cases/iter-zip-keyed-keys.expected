@@ -1,0 +1,8 @@
+true ["a","Symbol(s)"] 1 3
+true ["a","Symbol(s)"] 2 4
+[["a","c"]]
+get a,get c
+2 1 3 2 4
+1 5
+2 ps
+RangeError y,x

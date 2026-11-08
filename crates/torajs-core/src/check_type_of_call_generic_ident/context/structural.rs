@@ -48,7 +48,7 @@ pub(super) fn fit(
         };
         // an optional member reads as its type
         let want = match (have, want) {
-            (Type::Nullable(_, _), _) => want,
+            (Type::Nullable(..), _) => want,
             (_, Type::Nullable(inner, _)) => &**inner,
             _ => want,
         };

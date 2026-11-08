@@ -1,17 +1,17 @@
 //! The kernels the injected `TextEncoder` / `TextDecoder` classes call:
-//! they read the string and buffer cells, run [`crate::text_codec`],
+//! they read the string and buffer cells, run [`crate::codec`],
 //! and mint the result. A program that never names either class
 //! references none of them, so none of this is linked into it.
 
 use core::ffi::{c_char, c_void};
 
 use torajs_anyvalue::nanbox::{AnyValue, VALUE_UNDEFINED, as_void_ptr};
+use torajs_buffer::arraybuffer::{byte_len, data_ptr, is_arraybuffer};
+use torajs_buffer::dataview::is_dataview;
+use torajs_buffer::typedarray::{Kind, is_typedarray, kind_of, resolve};
 use torajs_rc::str_wtf8::StrWtf8;
 
-use crate::arraybuffer::{byte_len, data_ptr, is_arraybuffer};
-use crate::dataview::is_dataview;
-use crate::text_codec::{self, DecodeFlags, DecodeState};
-use crate::typedarray::{Kind, is_typedarray, kind_of, resolve};
+use crate::codec::{self, DecodeFlags, DecodeState};
 
 unsafe extern "C" {
     fn __torajs_throw_type_error(msg: *const c_char);
@@ -31,7 +31,7 @@ unsafe fn buffer_source<'a>(v: AnyValue) -> Option<&'a [u8]> {
             let p = as_void_ptr(v);
             resolve(p).map(|(base, len)| (base, len * kind_of(p).element_size()))
         } else if is_dataview(v) {
-            crate::dataview::resolve(as_void_ptr(v))
+            torajs_buffer::dataview::resolve(as_void_ptr(v))
         } else if is_arraybuffer(v) {
             let p = as_void_ptr(v);
             let data = data_ptr(p);
@@ -52,7 +52,7 @@ unsafe fn buffer_source<'a>(v: AnyValue) -> Option<&'a [u8]> {
 /// `label` is a live Str cell (borrowed).
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn __torajs_text_label_is_utf8(label: *const c_void) -> bool {
-    text_codec::is_utf8_label(unsafe { StrWtf8::of(label) }.as_bytes())
+    codec::is_utf8_label(unsafe { StrWtf8::of(label) }.as_bytes())
 }
 
 /// `TextEncoder.prototype.encode(input)`: a fresh Uint8Array, or
@@ -62,8 +62,8 @@ pub unsafe extern "C" fn __torajs_text_label_is_utf8(label: *const c_void) -> bo
 /// `s` is a live Str cell (borrowed).
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn __torajs_text_encode(s: *const c_void) -> AnyValue {
-    let bytes = text_codec::encode(unsafe { StrWtf8::of(s) }.as_bytes());
-    unsafe { crate::uint8array_convert::mint_uint8(&bytes) }
+    let bytes = codec::encode(unsafe { StrWtf8::of(s) }.as_bytes());
+    unsafe { torajs_buffer::uint8array_convert::mint_uint8(&bytes) }
 }
 
 /// `TextEncoder.prototype.encodeInto(source, destination)` writes and
@@ -83,7 +83,7 @@ pub unsafe extern "C" fn __torajs_text_encode_into(s: *const c_void, dest: AnyVa
             Some((base, len)) if len > 0 => core::slice::from_raw_parts_mut(base, len as usize),
             _ => &mut [],
         };
-        text_codec::encode_into(StrWtf8::of(s).as_bytes(), out).0 as i64
+        codec::encode_into(StrWtf8::of(s).as_bytes(), out).0 as i64
     }
 }
 
@@ -94,7 +94,7 @@ pub unsafe extern "C" fn __torajs_text_encode_into(s: *const c_void, dest: AnyVa
 /// `s` is a live Str cell (borrowed).
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn __torajs_text_encoded_len(s: *const c_void, units: f64) -> f64 {
-    text_codec::utf8_len_of_units(unsafe { StrWtf8::of(s) }.as_bytes(), units as usize) as f64
+    codec::utf8_len_of_units(unsafe { StrWtf8::of(s) }.as_bytes(), units as usize) as f64
 }
 
 /// Where a decoder's state sits in its six-byte state array.
@@ -144,14 +144,14 @@ pub unsafe extern "C" fn __torajs_text_decode(
             ignore_bom: bits & IGNORE_BOM != 0,
             stream: bits & STREAM != 0,
         };
-        let out = text_codec::decode(&mut st, bytes, flags);
+        let out = codec::decode(&mut st, bytes, flags);
         cells[PENDING..PENDING + 3].copy_from_slice(&st.pending);
         cells[PENDING_LEN] = st.pending_len;
         cells[BOM_SEEN] = u8::from(st.bom_seen);
         cells[DO_NOT_FLUSH] = u8::from(st.do_not_flush);
         match out {
             Ok(text) => __torajs_str_alloc(text.as_ptr(), text.len() as i64),
-            Err(text_codec::DecodeError) => {
+            Err(codec::DecodeError) => {
                 __torajs_throw_type_error(
                     c"The encoded data was not valid for encoding utf-8".as_ptr(),
                 );

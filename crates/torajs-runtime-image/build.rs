@@ -73,7 +73,8 @@ const STATICLIBS: &[&str] = &[
     "torajs_anyvalue_own", // the own walk of the any -> class-slot object cast and the class-crossing entries; near last, so every member it shares resolves to the archive that owns it
     "torajs_regexp_lane", // the RegExp protocol seam's body (kernel lane or algorithm); near last, so every member it shares resolves to the archive that owns it
     "torajs_regexp_protocol", // RegExp protocol algorithms + ctor build behind two seams; near last, so every member it shares resolves to the archive that owns it
-    "torajs_url_rt", // the global URL class's parse / component kernels over torajs-url; last, so every member it shares resolves to the archive that owns it
+    "torajs_url_rt", // the global URL class's parse / component kernels over torajs-url; near last, so every member it shares resolves to the archive that owns it
+    "torajs_text_codec", // the global TextEncoder / TextDecoder kernels over torajs-buffer; last, so every member it shares resolves to the archive that owns it
 ];
 
 fn main() {

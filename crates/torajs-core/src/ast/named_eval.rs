@@ -25,7 +25,7 @@
 
 use std::collections::HashMap;
 
-use super::{Ast, Expr, ExprId, Stmt};
+use super::{Ast, BinOp, Expr, ExprId, Stmt};
 
 /// Peel `expr as T` wrappers so the position maps onto the value node
 /// itself.
@@ -46,18 +46,32 @@ fn source_name(ast: &Ast, n: &str) -> String {
 /// `f = () => {}` names the anonymous rhs by the Ident target. A
 /// chained `f = g = () => {}` names only the innermost assignment —
 /// the outer rhs is an Assign expression, not an anonymous definition.
+/// `x &&= f` / `x ||= f` / `x ??= f` parse into `x && (x = f)` /
+/// `x || (x = f)` / `x ?? (x = f)`, so the assignment sits in the
+/// short-circuit operand; a hand-written `x && (x = f)` names the same.
 fn walk_assign(ast: &Ast, eid: ExprId, map: &mut HashMap<ExprId, String>) {
-    if let Expr::Assign { target, value } = ast.get_expr(eid) {
-        if let Expr::Ident(n) = ast.get_expr(*target) {
-            map.insert(unwrap_as(ast, *value), source_name(ast, n));
+    match ast.get_expr(eid) {
+        Expr::Assign { target, value } => {
+            if let Expr::Ident(n) = ast.get_expr(*target)
+                && !ast.paren_target_values.contains(value)
+            {
+                map.insert(unwrap_as(ast, *value), source_name(ast, n));
+            }
+            walk_assign(ast, *value, map);
         }
-        walk_assign(ast, *value, map);
+        Expr::BinOp {
+            op: BinOp::LAnd | BinOp::LOr,
+            right,
+            ..
+        } => walk_assign(ast, *right, map),
+        Expr::Nullish { rhs, .. } => walk_assign(ast, *rhs, map),
+        _ => {}
     }
 }
 
 fn walk(ast: &Ast, s: &Stmt, map: &mut HashMap<ExprId, String>) {
     match s {
-        Stmt::LetDecl { name, init, .. } => {
+        Stmt::LetDecl { name, init, .. } if !ast.paren_target_values.contains(init) => {
             map.insert(unwrap_as(ast, *init), source_name(ast, name));
         }
         Stmt::Expr(eid) => walk_assign(ast, *eid, map),
@@ -154,6 +168,12 @@ pub(crate) fn collect_named_eval_positions(ast: &Ast) -> HashMap<ExprId, String>
                 // such a member after its RUNTIME key instead, which
                 // only the definition point knows.
                 if ast.objlit_computed_keys.contains_key(val) {
+                    continue;
+                }
+                // §13.2.5.5 — `__proto__: v` sets [[Prototype]] and names
+                // nothing; the own-property `__proto__` forms are the
+                // ones the parser set aside
+                if *fname == "__proto__" && !ast.objlit_shorthand_proto_exprs.contains(val) {
                     continue;
                 }
                 // Function names are `String` (557-02 C group): a key

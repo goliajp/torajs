@@ -32,7 +32,7 @@ fn thunk(ast: &mut Ast, name: String, self_ann: &str, m: &Member, body: &Body) -
     let mut params = vec![param("__self", self_ann)];
     let ret = match (&m.kind, body) {
         (_, Body::HasTrue | Body::HasField | Body::HasDyn) => "boolean".to_string(),
-        (_, Body::FieldGet | Body::DynGet) => m.ann.clone(),
+        (_, Body::FieldGet | Body::CastGet | Body::DynGet) => m.ann.clone(),
         (MemberKind::Method { params: ps, ret }, _) => {
             for (i, p) in ps.iter().enumerate() {
                 params.push(param(&format!("__a{i}"), p));
@@ -93,12 +93,26 @@ fn member_call(ast: &mut Ast, dynamic: bool, key: &str, params: &[Param], n: usi
     ast.add_expr(Expr::Call { callee, args })
 }
 
-/// A direct call to the method body `cm`, the instance first.
-fn static_call(ast: &mut Ast, cm: &str, params: &[Param], n: usize) -> ExprId {
+/// A direct call to the method body `cm`, the instance first, each
+/// argument cast where its entry names the body's own parameter type.
+fn static_call(ast: &mut Ast, cm: &str, params: &[Param], casts: &[Option<String>]) -> ExprId {
     let callee = ident(ast, cm);
     let mut a = vec![ident(ast, "__self")];
-    a.extend(args(ast, params, n));
+    for (p, cast) in params[1..].iter().zip(casts) {
+        let e = ident(ast, &p.name);
+        a.push(match cast {
+            Some(ann) => cast_to(ast, e, ann),
+            None => e,
+        });
+    }
     ast.add_expr(Expr::Call { callee, args: a })
+}
+
+fn cast_to(ast: &mut Ast, expr: ExprId, ann: &str) -> ExprId {
+    ast.add_expr(Expr::As {
+        expr,
+        ty_ann: ann.to_string(),
+    })
 }
 
 fn answer(e: ExprId, void: bool) -> Stmt {
@@ -112,7 +126,7 @@ fn answer(e: ExprId, void: bool) -> Stmt {
 fn thunk_body(ast: &mut Ast, m: &Member, body: &Body, params: &[Param], void: bool) -> Vec<Stmt> {
     let all = params.len() - 1;
     let e = match body {
-        Body::Static(cm, n) => static_call(ast, cm, params, *n),
+        Body::Static(cm, casts) => static_call(ast, cm, params, casts),
         Body::MemberCall(n) => member_call(ast, false, &m.key, params, *n),
         Body::DynCall => member_call(ast, true, &m.key, params, all),
         Body::GuardedCall => {
@@ -136,6 +150,10 @@ fn thunk_body(ast: &mut Ast, m: &Member, body: &Body, params: &[Param], void: bo
             ];
         }
         Body::FieldGet | Body::DynGet => member(ast, matches!(body, Body::DynGet), &m.key),
+        Body::CastGet => {
+            let read = member(ast, false, &m.key);
+            cast_to(ast, read, &m.ann)
+        }
         Body::HasTrue => ast.add_expr(Expr::Bool(true)),
         Body::HasField | Body::HasDyn => {
             let left = member(ast, matches!(body, Body::HasDyn), &m.key);
