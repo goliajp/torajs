@@ -199,7 +199,7 @@ pub(crate) fn lower(
     close_body_scope(ctx, header, body_open);
 
     ctx.cur_block = after;
-    if !crate::ssa_lower_for_of_teardown::exit_reached_early(&ctx.f, header, exhausted, after) {
+    if !crate::ssa_lower_for_of_teardown::exit_reached_early(ctx.f, header, exhausted, after) {
         ctx.close_scope_frame();
         return;
     }

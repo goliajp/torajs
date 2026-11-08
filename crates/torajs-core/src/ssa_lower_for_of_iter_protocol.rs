@@ -312,7 +312,7 @@ pub(crate) fn lower_for_of_iter_protocol(
     // along with the body's own locals (the loop variable borrows).
     close_body_scope(ctx, header, body_open);
 
-    if crate::ssa_lower_for_of_teardown::exit_reached_early(&ctx.f, header, natural_exit, after) {
+    if crate::ssa_lower_for_of_teardown::exit_reached_early(ctx.f, header, natural_exit, after) {
         emit_loop_exit(ctx, after, iter_slot, done_slot, iter_ret_ty);
     } else {
         ctx.cur_block = after;
