@@ -228,7 +228,7 @@ impl Scan<'_> {
             }
             Expr::Spread { expr } => crate::ast_throw_info_call::scan_spread(self, *expr),
             Expr::As { expr, ty_ann } => {
-                self.direct |= obj_cast::lit_casts_member(ast, self.expr_types, ty_ann, *expr);
+                self.direct |= self.asserted_casts(ty_ann, *expr);
                 self.expr(*expr)
             }
             Expr::TypeOf { expr } | Expr::Delete { expr } => self.expr(*expr),
