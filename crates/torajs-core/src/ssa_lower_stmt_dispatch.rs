@@ -27,7 +27,7 @@
 
 use crate::ast::{Expr, Stmt};
 use crate::ssa_lower::LowerCtx;
-use crate::ssa_lower_stmt_let_decl_convert::{FreshVia, fresh_array};
+use crate::ssa_lower_fresh_array::{FreshVia, fresh_array};
 use crate::ssa_lower_while_push_fast::lower_while_inner;
 
 impl<'a> LowerCtx<'a> {
