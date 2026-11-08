@@ -13,7 +13,7 @@ use crate::cmd_build_link_config::build_link_config;
 use torajs_codegen::isa::{self, Arm64};
 use torajs_link::format::{Elf64, ElfMachine, MachO, MachOCpu, ObjectFormat};
 use torajs_link::phase_timer::PhaseTimer;
-use torajs_target::{Format, Isa, Target, TargetError};
+use torajs_target::{CapabilitySet, Format, Isa, Target, TargetError};
 
 use crate::cmd_build_lower::{Front, lower_to_ssa};
 
@@ -33,8 +33,12 @@ pub(crate) fn run(args: &[String]) -> ExitCode {
     let mut target: Option<&str> = None;
     let mut cpu: Option<&str> = None;
     let mut conditions: Vec<String> = Vec::new();
+    let mut deny = CapabilitySet::empty();
     let mut i = 0;
     while i < args.len() {
+        if crate::cmd_build_deny::take_deny(args, &mut i, &mut deny) {
+            continue;
+        }
         if let Some(name) = crate::conditions_arg::take_condition(args, &mut i) {
             match name {
                 Ok(name) => conditions.push(name),
@@ -92,6 +96,10 @@ pub(crate) fn run(args: &[String]) -> ExitCode {
         }
     }
 
+    if let Err(e) = crate::cmd_build_deny::link_passes_on(deny) {
+        eprintln!("error: {e}");
+        return ExitCode::from(2);
+    }
     let Some(input) = input else {
         eprintln!("error: missing input file");
         return ExitCode::from(2);
@@ -133,7 +141,7 @@ pub(crate) fn run(args: &[String]) -> ExitCode {
         conditions: &conditions,
         jsx: crate::jsx_base::jsx_base(crate::jsx_base::Command::Build { production }),
     };
-    let out = (output, no_strip, image);
+    let out = (output, no_strip, image, deny);
     let at = (target, cpu);
     match (target.isa(), target.format()) {
         (Isa::Aarch64, Format::MachO) => {
@@ -180,7 +188,7 @@ fn print_help() {
     println!();
     println!(
         "USAGE: tr build <input.ts> -o <output> [--no-strip] [--target <triple>] \
-         [--target-cpu <name>] [--conditions <name>]... [--production]"
+         [--target-cpu <name>] [--conditions <name>]... [--production] [--deny-net]"
     );
     println!();
     println!("  --target     the triple to link for (default: the host's; supported:");
@@ -198,14 +206,15 @@ fn print_help() {
     println!("               repeat for more, also as --conditions=<name>");
     println!("  --production lower JSX to the automatic runtime's production form");
     println!("               (`NODE_ENV`, when production or development, decides instead)");
+    println!("  --deny-net   build without network access: fetch rejects with NotCapable");
 }
 
-/// `out`: the output path, whether to keep the runtime's symbols, and
-/// the runtime image.
+/// `out`: the output path, whether to keep the runtime's symbols, the
+/// runtime image and the capabilities left out.
 fn build<F: ObjectFormat, I: isa::Complete + Glue>(
     format: F,
     input: &str,
-    (output, no_strip, image): (&str, bool, &'static [u8]),
+    (output, no_strip, image, deny): (&str, bool, &'static [u8], CapabilitySet),
     front: &Front,
     (target, cpu): (Target, Option<&str>),
 ) -> ExitCode {
@@ -231,7 +240,7 @@ fn build<F: ObjectFormat, I: isa::Complete + Glue>(
     crate::cmd_build_prune::prune_after_egraph(&mut ssa_module);
     t.tick("post_egraph_prune");
 
-    let cfg = build_link_config::<F, I>(format, &ssa_module, image, true, !no_strip);
+    let cfg = build_link_config::<F, I>(format, &ssa_module, image, true, !no_strip, deny);
     t.tick("build_link_config");
 
     let bytes = match F::link_for_exit(cfg) {

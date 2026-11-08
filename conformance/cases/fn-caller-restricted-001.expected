@@ -1,0 +1,14 @@
+fn read caller TypeError
+fn read arguments TypeError
+fn typeof caller TypeError
+fn write caller TypeError
+fn write arguments TypeError
+gen read caller TypeError
+gen read arguments TypeError
+gen write caller TypeError
+async read caller TypeError
+async write arguments TypeError
+stmt true
+rhs ran 1 true
+self read TypeError
+false false 2

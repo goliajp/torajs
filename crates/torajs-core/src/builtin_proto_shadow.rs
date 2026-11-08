@@ -69,7 +69,7 @@ mod scan;
 mod then_closed;
 mod typed_exec;
 
-pub(crate) use hooks::arr_to_string_shadowed;
+pub(crate) use hooks::{arr_to_string_shadowed, writes_global_object_property};
 pub(crate) use scan::collect_shadowed_builtin_methods;
 pub(crate) use then_closed::then_opening;
 
@@ -184,6 +184,14 @@ impl ShadowSet {
     /// some instance.
     pub(crate) fn shadows_iteration(&self, family: Family) -> bool {
         self.iterator_hook_written() || self.shadows(family, "values")
+    }
+
+    /// Might a write or delete in this module reach the own property
+    /// `key` of %Function.prototype%?
+    pub(crate) fn reaches_function_proto(&self, key: &str) -> bool {
+        self.all
+            || self.families.contains("Function")
+            || self.methods.contains(&("Function", key.to_string()))
     }
 
     /// Does this module write `<ns>.<name>`? See [`Self::statics`].

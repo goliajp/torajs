@@ -159,6 +159,17 @@ use source::{CallForm, EvalStrictness, eval_strictness, parse_eval_source};
 /// rides along, gated on ITS name only — a program that rebinds `eval`
 /// still gets its `Function("…")` calls resolved, and vice versa.
 pub fn desugar_eval(ast: &mut Ast) {
+    // Every rewrite below starts from an identifier `eval`, `Function`
+    // or `__t262_evalScript`; with none in the program what is left is
+    // the program's own Script instantiation and the last-one-wins
+    // rule for its functions.
+    if !ast.census.eval {
+        script_form::instantiate_program_script_alone(ast);
+        if ast.sloppy_script_goal {
+            script_form::keep_last_fn_decls(&mut ast.stmts);
+        }
+        return;
+    }
     if !binds_eval(ast) {
         // Named constant sources first — `var s = '…'; eval(s)`
         // becomes a literal call, so every rewrite below sees it.

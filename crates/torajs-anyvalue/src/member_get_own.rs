@@ -131,6 +131,28 @@ pub(crate) unsafe fn closure_user_proto(ptr: *mut c_void) -> Option<Option<u64>>
     unsafe { user_proto_cell(props) }.map(Some)
 }
 
+/// An ARRAY's user [[Prototype]] link — [`closure_user_proto`]'s three
+/// states, read off the array's props bag. A bag whose header never
+/// recorded a link answers without a lookup.
+///
+/// # Safety
+/// `ptr` is a live `Tag::Arr` heap pointer.
+pub(crate) unsafe fn arr_user_proto(ptr: *mut c_void) -> Option<Option<u64>> {
+    let props =
+        unsafe { *(ptr.cast::<u8>().add(torajs_abi::arr::ARR_PROPS_OFF) as *const *const c_void) };
+    if props.is_null() {
+        return None;
+    }
+    let flags = unsafe { props.cast::<u8>().add(6).cast::<u16>().read() };
+    if flags & DYNOBJ_HDR_FLAG_NULL_PROTO != 0 {
+        return Some(None);
+    }
+    if flags & torajs_abi::dynobj::DYNOBJ_HDR_FLAG_PROTO_LINK == 0 {
+        return None;
+    }
+    unsafe { user_proto_cell(props) }.map(Some)
+}
+
 /// C face of [`user_proto_cell`] for sibling runtime crates (the
 /// for-in chain walk in torajs-meta, the `in` HasProperty chain in
 /// torajs-rc) — NULL when the receiver carries no user

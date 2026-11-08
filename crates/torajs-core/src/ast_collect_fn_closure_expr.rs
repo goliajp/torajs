@@ -266,10 +266,15 @@ impl<'a> FnToClosureCollector<'a> {
             }
             Expr::Member { obj, name } => {
                 let (obj, name) = (*obj, name.clone());
+                self.mint_restricted_base(obj, &name);
                 self.walk_member_base(obj, &name);
             }
             Expr::Delete { expr } => self.mark_delete_receiver(*expr),
-            Expr::OptChain { obj, .. } => self.walk_expr(*obj),
+            Expr::OptChain { obj, name } => {
+                let (obj, name) = (*obj, name.clone());
+                self.mint_restricted_base(obj, &name);
+                self.walk_expr(obj);
+            }
             Expr::OptIndex { obj, index } => {
                 self.walk_expr(*obj);
                 self.walk_expr(*index);
@@ -282,6 +287,11 @@ impl<'a> FnToClosureCollector<'a> {
             }
             Expr::Index { obj, index } => {
                 let (obj, index) = (*obj, *index);
+                if let Some(key) = crate::ast::literal_prop_key(self.ast, index)
+                    && let Some(key) = key.as_str()
+                {
+                    self.mint_restricted_base(obj, key);
+                }
                 // A computed key on a bare declaration reads a property
                 // of the function OBJECT (`f[Symbol.hasInstance](x)`),
                 // and the FnSig lane has no object to read it off: the

@@ -1,0 +1,24 @@
+ret true undefined
+or true undefined
+nullish true undefined
+and true undefined
+and-or true undefined
+assign-undef true undefined
+date-ifelse true undefined
+arr-ifelse true undefined
+str-assign true undefined
+assign-or true undefined
+assign-nullish true undefined
+ret-or true undefined
+arg-or u u
+field-or true undefined
+field-tern true undefined
+field-undef true undefined
+lit-undef true undefined
+lit-g true undefined
+lit-any true undefined
+lit-nullish true undefined
+lit-tern true undefined
+set/date/re true true true
+live-or false 2.5
+or-null true false

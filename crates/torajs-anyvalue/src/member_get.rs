@@ -258,6 +258,14 @@ pub unsafe extern "C" fn __torajs_any_member_get_tag(recv: AnyValue, key: *const
             }
             reify_tag(recv, key)
         },
+        // a fetch Response's `status` (`member_get_response`)
+        Some((ptr, t)) if t == Tag::Response as u16 => unsafe {
+            crate::member_get_response::response_unsupported_read(key);
+            match crate::member_get_response::response_own_pair(ptr, key) {
+                Some((tag, _)) => tag,
+                None => reify_tag(recv, key),
+            }
+        },
         _ => unsafe { reify_tag(recv, key) },
     }
 }
@@ -349,6 +357,13 @@ unsafe fn arr_arm_tag(ptr: *mut c_void, recv: AnyValue, key: *const c_void) -> u
         // join cell).
         if __torajs_arrprops_has(ptr, key) != 0 {
             return 5;
+        }
+        // A re-parented array's chain is its user link, not
+        // Array.prototype; an explicit null ends it.
+        match crate::member_get_own::arr_user_proto(ptr) {
+            Some(Some(parent)) => return __torajs_any_member_get_tag(parent, key),
+            Some(None) => return 5,
+            None => {}
         }
         // Inherited Array.prototype expando (tag-2 singleton).
         let ap = array_proto_props();

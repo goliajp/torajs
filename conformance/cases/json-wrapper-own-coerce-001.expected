@@ -1,0 +1,16 @@
+[8.5,"str",false]
+2 {"k":[2]}
+2 6 never never
+"fromToString" {"k":"fromToString"}
+fromToString fromToString fromValueOf
+[7,"ab"] 7 ab 7
+true [true] no
+7 17
+caught valueOf threw
+caught toString threw
+true
+true
+caught space threw
+{"toString":3,"valueOf":4}
+caught key threw
+[100,"sub"] 100 sub

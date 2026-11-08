@@ -115,7 +115,11 @@ pub(crate) fn check(
         // object. Then the fold — cell for the value, dedicated route
         // for the call — is reading something the write never
         // reached, and the read has to go to the object itself.
-        _ if checker.proto_shadow.writes_global(name) => Ok(Type::Any),
+        // A top-level binding of that name is the program's own, and
+        // reads as itself (the lowering's same test).
+        _ if checker.proto_shadow.writes_global(name) && !crate::ast::toplevel_binds(ast, name) => {
+            Ok(Type::Any)
+        }
         "parseInt" => Ok(Type::Function(
             vec![Type::String, Type::Number],
             Box::new(Type::Number),
@@ -249,7 +253,7 @@ fn note_scalar(checker: &mut Checker, eid: crate::ast::ExprId, declared: Option<
 /// The type of a host kernel some injected source calls by name.
 fn host_kernel_ty(name: &str) -> Option<Type> {
     use crate::ssa_lower_call_class_synth::{
-        child_process, crypto, os, process_env, procx, text_codec, url, util_types,
+        child_process, crypto, fetch, os, process_env, procx, text_codec, url, util_types,
     };
     crypto::kernel_ty(name)
         .or_else(|| text_codec::kernel_ty(name))
@@ -257,6 +261,7 @@ fn host_kernel_ty(name: &str) -> Option<Type> {
         .or_else(|| os::kernel_ty(name))
         .or_else(|| procx::kernel_ty(name))
         .or_else(|| child_process::kernel_ty(name))
+        .or_else(|| fetch::kernel_ty(name))
         .or_else(|| util_types::kernel_ty(name))
         .or_else(|| url::kernel_ty(name))
 }

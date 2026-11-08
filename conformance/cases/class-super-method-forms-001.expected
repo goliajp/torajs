@@ -1,0 +1,8 @@
+sup:a|7|sup:a
+g 7
+g sup:a
+g 7
+g sup:a
+static
+true
+async sup:a|7

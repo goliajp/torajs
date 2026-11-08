@@ -13,6 +13,20 @@ pub(super) fn any_into_closure_slot(slot_ty: Type, v_ty: Type) -> bool {
     matches!(slot_ty, Type::Closure(_)) && v_ty == Type::Any
 }
 
+/// An `any` value meeting a slot of a single-family heap type other than
+/// a function (a `Map`, a `Date`, a `Promise`, ...): the slot takes it
+/// through [`any_into_pointer_slot`], so `m = g || undefined` stores the
+/// undefined cell rather than the `undefined` box's bits. An object or
+/// array slot has its own cast.
+pub(crate) fn any_into_heap_slot(slot_ty: Type, v_ty: Type) -> bool {
+    v_ty == Type::Any
+        && slot_ty.spells_undef_with_generic_cell()
+        && !matches!(
+            slot_ty,
+            Type::Obj(_) | Type::Arr(_) | Type::Closure(_) | Type::Ptr
+        )
+}
+
 /// A top-level function's bare pointer assigned into a binding that
 /// holds closures of the same signature (`let k = mk(); k = f`): the
 /// slot takes the function's canonical closure cell, as a closure

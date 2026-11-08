@@ -101,6 +101,11 @@ pub(crate) fn try_lower(
     // is a single call at the call site, and every indent emission
     // downstream is behind `Option::is_some` — the compact form's
     // instruction sequence is untouched.
+    // only an object `space` can run user code (a primitive gap is a
+    // pure normalization), so a number or string keeps its sequence
+    let gap_may_throw = space_op
+        .as_ref()
+        .is_some_and(|(_, t)| !matches!(t, Type::F64 | Type::I64 | Type::Str | Type::Bool));
     let gap = space_op.map(|(space, space_ty)| {
         let boxed = if matches!(space_ty, Type::Any) {
             space
@@ -115,6 +120,9 @@ pub(crate) fn try_lower(
         );
         Operand::Value(g)
     });
+    if gap_may_throw && let Some(g) = gap {
+        gap_throw_check(ctx, (args[0], &arg_raw), [&replacer_raw, &space_raw], g);
+    }
     // A replacer can substitute ANY node's value at run time, so the
     // shape the static unfold monomorphizes against stops being known
     // — the whole walk moves into the kernel, with the value boxed
@@ -172,6 +180,27 @@ pub(crate) fn try_lower(
 /// env every iteration and was the last leak left in this lane: 200k
 /// churn at 14.78 MB RSS against 1.93 MB with the same arrow hoisted
 /// into a binding.
+/// §25.5.2.1 step 5 converts a Number or String object `space`
+/// before anything is serialized; a user `valueOf` / `toString` that
+/// throws ends the call there. The kernel answers an empty gap with
+/// the throw pending, which the throw edge drops with the argument
+/// temps still held.
+fn gap_throw_check(
+    ctx: &mut LowerCtx<'_>,
+    (arg, arg_raw): (ExprId, &Operand),
+    extra: [&Option<(ExprId, Operand)>; 2],
+    gap: Operand,
+) {
+    let mut parked = vec![ctx.park_owned_temp(arg, arg_raw)];
+    for (eid, op) in extra.into_iter().flatten() {
+        parked.push(ctx.park_owned_temp(*eid, op));
+    }
+    ctx.emit_throw_check_owned(None, gap, Type::Str);
+    for tok in parked.into_iter().rev() {
+        ctx.unpark_owned_temp(tok);
+    }
+}
+
 fn release_extra_args(
     ctx: &mut LowerCtx<'_>,
     replacer_raw: &Option<(ExprId, Operand)>,

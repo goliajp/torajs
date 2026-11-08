@@ -26,6 +26,7 @@ use torajs_rc::{
 };
 
 use crate::layout::{ARR_HEAD_OFF, ARR_LEN_OFF, arr_data};
+use crate::user_proto::UserProto;
 
 unsafe extern "C" {
     /// Cross-tier — torajs-anyvalue NaN-box pack. Tag scheme:
@@ -56,7 +57,7 @@ unsafe extern "C" {
 
 /// NaN-box `undefined` sentinel via the pair packer (tag 5).
 #[inline]
-unsafe fn undef() -> u64 {
+pub(crate) unsafe fn undef() -> u64 {
     unsafe { __torajs_anyv_box_from_pair(5, 0) }
 }
 
@@ -71,13 +72,21 @@ unsafe fn undef() -> u64 {
 /// cannot re-enter this probe — its probe exits only fire on OOB /
 /// hole). The %Object.prototype% tail lives in torajs-anyvalue.
 /// `recv == singleton` (reading Array.prototype's own OOB index)
-/// skips straight to the tail — no self-probe.
+/// skips straight to the tail — no self-probe. A re-parented array
+/// asks its own parent instead (`crate::user_proto`).
 ///
 /// # Safety
 /// `recv` is a live `Tag::Arr` heap pointer.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn __torajs_arr_proto_index_get(recv: *const c_void, idx: i64) -> u64 {
     unsafe {
+        match crate::user_proto::user_proto(recv) {
+            UserProto::Builtin => {}
+            UserProto::Null => return undef(),
+            UserProto::Linked(bag) => {
+                return crate::user_proto::linked_index_get(recv, idx, bag);
+            }
+        }
         let ap = __torajs_get_builtin_prototype(2);
         if !ap.is_null() && !core::ptr::eq(ap as *const c_void, recv) && idx >= 0 {
             let len = *((ap as *const u8).add(ARR_LEN_OFF) as *const u64);

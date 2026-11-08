@@ -1,0 +1,5 @@
+# The empty program's time is what every work-only reading subtracts, and
+# it only ever reads high when the machine interrupts it: three times the
+# usual runs, the same for every runtime, so one interrupted run moves the
+# median less.
+run_runs = 15

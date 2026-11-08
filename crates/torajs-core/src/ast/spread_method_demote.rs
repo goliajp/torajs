@@ -241,7 +241,7 @@ mod tests {
     #[test]
     fn a_body_that_reads_arguments_stays_put() {
         let mut ast = Ast::default();
-        let a = ast.add_expr(Expr::Ident("arguments".into()));
+        let a = ast.arguments_ident();
         let len = ast.add_expr(Expr::Member {
             obj: a,
             name: "length".into(),
@@ -276,7 +276,7 @@ mod tests {
     #[test]
     fn one_ident_left_standing_is_enough_to_refuse() {
         let mut ast = Ast::default();
-        let a = ast.add_expr(Expr::Ident("arguments".into()));
+        let a = ast.arguments_ident();
         let len = ast.add_expr(Expr::Member {
             obj: a,
             name: "length".into(),

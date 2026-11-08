@@ -1,0 +1,2 @@
+NotCapable Requires net-out access, which this program was built without (--deny-net)
+relayed true NotCapable

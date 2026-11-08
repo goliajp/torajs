@@ -192,6 +192,25 @@ impl<'a> LowerCtx<'a> {
         Some(Operand::Value(v))
     }
 
+    /// The undefined cell a `slot_ty` slot takes for `value` when the
+    /// checker typed it `undefined` (`x = undefined`, `f(undefined)`),
+    /// whose literal lowers to the null pointer: a binding, an argument,
+    /// a field and an assignment all store the cell. None for any other
+    /// value, and for a slot with no cell.
+    pub(crate) fn undef_value_cell(
+        &mut self,
+        value: crate::ast::ExprId,
+        slot_ty: Type,
+    ) -> Option<Operand> {
+        if !matches!(
+            self.expr_types.get(&value),
+            Some(crate::check::Type::Undefined)
+        ) {
+            return None;
+        }
+        self.str_undef_sentinel_for(slot_ty)
+    }
+
     /// `v == null || v == undefined` for a Str- or Substr-typed value
     /// (§7.2.13 steps 2-3; the ToBoolean falsy pre-probe), inline: NULL,
     /// then the two immortal sentinel addresses (RFC 20260707), each an

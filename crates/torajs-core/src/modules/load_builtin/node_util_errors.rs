@@ -14,19 +14,19 @@ export class CodedTypeError extends TypeError {
   }
 }
 
-function __ctor_name(v: any): string {
-  const proto = Object.getPrototypeOf(v);
-  if (proto === null) return "[Object: null prototype]";
-  const ctor = proto.constructor;
-  if (typeof ctor === "function" && typeof ctor.name === "string") return ctor.name;
-  return "";
+// the constructor is read in place: one held in a binding stands every
+// builtin method call in the program down to the dynamic lane
+function __instance_text(v: any): string {
+  if (v.constructor !== undefined && v.constructor !== null && typeof v.constructor.name === "string")
+    return "an instance of " + v.constructor.name;
+  return inspectWith(v, undefined);
 }
 
 // how Node names the type of a value it did not expect
 export function typeText(v: unknown): string {
   if (v === null || v === undefined) return String(v);
   if (typeof v === "function") return "function " + (v as any).name;
-  if (typeof v === "object") return "an instance of " + __ctor_name(v);
+  if (typeof v === "object") return __instance_text(v);
   let shown = inspectWith(v, undefined);
   if (shown.length > 28) shown = shown.slice(0, 25) + "...";
   return "type " + typeof v + " (" + shown + ")";

@@ -36,6 +36,7 @@ use crate::ssa::{InstKind, Operand, Terminator, Type};
 use crate::ssa_lower::LowerCtx;
 
 mod arm_box;
+mod checker_join;
 mod object_join;
 
 use arm_box::{box_arm, fn_cell_join, settle_pair};
@@ -255,51 +256,11 @@ fn widen_branches(
     // consumer's any lanes see tagged values whichever branch runs.
     let heap_mixed_join = (matches!(tt, Type::Arr(_)) && matches!(et, Type::Obj(_)))
         || (matches!(tt, Type::Obj(_)) && matches!(et, Type::Arr(_)));
-    // rotation 400 (398-07) — two DIFFERENT concrete scalars the
-    // checker joined to Any (`x === undefined ? "undef" : 1`): box
-    // both sides expr-aware, mirroring the unify_ternary arm exactly
-    // — the gate reads the CHECKER types, not the SSA reprs, so a
-    // same-checker-type width split (I64 × I32 Number) never
-    // matches. Without the box the Str branch's pointer bits read
-    // back through the other branch's slot type (probe: printed the
-    // raw pointer as a number).
-    let scalar_ck = |e: &ExprId| {
-        matches!(
-            ctx.expr_types.get(e),
-            Some(
-                crate::check::Type::String
-                    | crate::check::Type::Number
-                    | crate::check::Type::Boolean
-            )
-        )
-    };
-    let scalar_mixed_join = scalar_ck(&then_branch)
-        && scalar_ck(&else_branch)
-        && ctx.expr_types.get(&then_branch) != ctx.expr_types.get(&else_branch);
-    // a function against a scalar (`c ? 0 : f`), the checker's join
-    // to Any for that pair: both sides box, a named function as its
-    // fn object
-    let fn_ck = |e: &ExprId| {
-        matches!(
-            ctx.expr_types.get(e),
-            Some(crate::check::Type::Function(..))
-        )
-    };
-    let fn_scalar_join = (fn_ck(&then_branch) && scalar_ck(&else_branch))
-        || (scalar_ck(&then_branch) && fn_ck(&else_branch));
-    // two functions of different signatures, the checker's union that
-    // travels as Any: each arm boxes as its own fn object, so a call
-    // of the join rides the any lane whichever arm ran
-    let fn_fn_join = fn_ck(&then_branch)
-        && fn_ck(&else_branch)
-        && ctx.expr_types.get(&then_branch) != ctx.expr_types.get(&else_branch)
-        && matches!(ctx.expr_types.get(&eid), Some(crate::check::Type::Any));
+    let checker_join = checker_join::boxes_both(ctx, eid, then_branch, else_branch);
     if (struct_join
         || arr_join
         || heap_mixed_join
-        || scalar_mixed_join
-        || fn_scalar_join
-        || fn_fn_join
+        || checker_join
         || then_undef != else_undef
         || null_join)
         && tt != Type::Any

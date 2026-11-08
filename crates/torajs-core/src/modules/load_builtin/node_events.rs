@@ -63,9 +63,10 @@ function __received(v: any): string {
   if (v === null || v === undefined) return " Received " + String(v);
   if (typeof v === "function") return " Received function " + v.name;
   if (typeof v === "object") {
-    const ctor = v.constructor;
-    if (ctor !== undefined && ctor !== null && typeof ctor.name === "string" && ctor.name.length > 0)
-      return " Received an instance of " + ctor.name;
+    // read in place: a constructor held in a binding stands every builtin
+    // method call in the program down to the dynamic lane
+    if (v.constructor !== undefined && v.constructor !== null && typeof v.constructor.name === "string")
+      return " Received an instance of " + v.constructor.name;
     return " Received " + __inspect(v, 0);
   }
   let shown = __inspect(v, 0);
@@ -311,7 +312,9 @@ export class EventEmitter {
     const strings: string[] = [];
     const symbols: symbol[] = [];
     for (const k of this.__events.keys()) {
-      if (typeof k === "symbol") symbols.push(k);
+      // the cast restates the narrowing: a typed symbol[] push does not
+      // see `typeof k === "symbol"` narrow the key union yet
+      if (typeof k === "symbol") symbols.push(k as symbol);
       else if (__array_index(k)) indices.push(k);
       else strings.push(k);
     }

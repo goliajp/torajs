@@ -37,7 +37,7 @@ pub(crate) fn split_gen_argv_tail(params: &[Param]) -> (&[Param], bool) {
 /// Second half of [`split_gen_argv_tail`]: append `[...arguments]`
 /// as the factory call's argv argument.
 pub(crate) fn push_gen_argv_spread(ast: &mut Ast, arg_eids: &mut Vec<ExprId>) {
-    let src = ast.add_expr(Expr::Ident("arguments".into()));
+    let src = ast.arguments_ident();
     let spread = ast.add_expr(Expr::Spread { expr: src });
     arg_eids.push(ast.add_expr(Expr::Array(vec![spread])));
 }

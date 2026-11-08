@@ -48,6 +48,7 @@ use crate::ssa_lower_call_class_synth_reify_computed as reify_computed;
 pub(crate) mod child_process;
 mod class_ref;
 pub(crate) mod crypto;
+pub(crate) mod fetch;
 pub(crate) mod os;
 pub(crate) mod process_env;
 pub(crate) mod procx;
@@ -138,12 +139,13 @@ pub(crate) fn try_lower(
             crate::ssa_lower_call_error_magic::try_lower_this_binding_throw(ctx, args)
         }
         n @ (crypto::RANDOM_FILL | crypto::RANDOM_UUID) => crypto::try_lower(ctx, n, args),
+        fetch::KERNEL => fetch::try_lower(ctx, args),
         process_env::ENV_PAIRS => process_env::try_lower(ctx, args),
         n @ (os::TEXT | os::NUMBER) => os::try_lower(ctx, n, args),
         n @ (procx::TEXT | procx::NUMBER) => procx::try_lower(ctx, n, args),
         n @ (child_process::RUN | child_process::UTF8) => child_process::try_lower(ctx, n, args),
         util_types::IS_PROMISE => util_types::try_lower(ctx, args),
-        n @ (url::PARSE | url::PART | url::INSPECT | url::INSTALL) => url::try_lower(ctx, n, args),
+        n if url::is_kernel(n) => url::try_lower(ctx, n, args),
         n @ (text_codec::LABEL
         | text_codec::ENCODE
         | text_codec::ENCODE_INTO

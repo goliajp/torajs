@@ -85,7 +85,7 @@ unsafe fn search(arr: *const c_void, needle: u64, from: i64, same_value_zero: bo
             if skip_holes
                 && crate::define::__torajs_arr_index_flags(arr, i as u64) & crate::define::F_HOLE
                     != 0
-                && !crate::define_hole::proto_index_present(i as u64)
+                && !crate::define_hole::proto_index_present(arr, i as u64)
             {
                 i += 1;
                 continue;
@@ -159,7 +159,7 @@ pub unsafe extern "C" fn __torajs_arr_any_last_index_of(
             if skip_holes
                 && crate::define::__torajs_arr_index_flags(arr, i as u64) & crate::define::F_HOLE
                     != 0
-                && !crate::define_hole::proto_index_present(i as u64)
+                && !crate::define_hole::proto_index_present(arr, i as u64)
             {
                 i -= 1;
                 continue;

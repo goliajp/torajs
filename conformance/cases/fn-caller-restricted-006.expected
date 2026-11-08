@@ -1,0 +1,6 @@
+before TypeError
+before index TypeError
+delete true
+deleted undefined undefined
+deleted index undefined undefined
+redefined arguments number 5

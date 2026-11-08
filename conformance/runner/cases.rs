@@ -18,6 +18,9 @@ pub(crate) struct Case {
     /// the run-to-run varying output the case asks to rewrite before
     /// its outputs are compared
     pub(crate) normalize: Option<Normalize>,
+    /// the flags `tr run` and `tr build` take for this case; bun has
+    /// none of them, so such a case declares its expected output
+    pub(crate) build_flags: Vec<String>,
 }
 
 /// The marker a case writes in its leading `//` comment block to
@@ -28,6 +31,13 @@ const EXIT_MARKER: &str = "exit-code:";
 /// with a status bun does not, followed by the spec clause it rests on,
 /// e.g. `// bun-differs: ECMA-262 §16.1.7 early errors`.
 const BUN_DIFFERS_MARKER: &str = "bun-differs:";
+
+/// The marker for the tr flags a case is built with, e.g.
+/// `// build-flags: --deny-net`.
+const BUILD_FLAGS_MARKER: &str = "build-flags:";
+
+/// The flags a case may be built with.
+const BUILD_FLAGS: [&str; 1] = ["--deny-net"];
 
 /// The target's name as `process.platform` reports it. The runner
 /// builds and runs for the host, so the host is the target.
@@ -104,13 +114,23 @@ pub(crate) fn collect_cases(dir: &Path) -> Vec<Case> {
             .map(crate::normalize::parse)
             .transpose()
             .unwrap_or_else(|e| die(&format!("{}: {e}", src.display())));
+        let build_flags =
+            declared_build_flags(&text).unwrap_or_else(|e| die(&format!("{}: {e}", src.display())));
+        let expected_override = expected_override(&src, TARGET_PLATFORM);
+        if !build_flags.is_empty() && expected_override.is_none() {
+            die(&format!(
+                "{}: a case with `{BUILD_FLAGS_MARKER}` declares its expected output",
+                src.display()
+            ));
+        }
         out.push(Case {
             name,
-            expected_override: expected_override(&src, TARGET_PLATFORM),
+            expected_override,
             src,
             expected_exit,
             bun_differs,
             normalize,
+            build_flags,
         });
     }
     out
@@ -157,6 +177,23 @@ fn declared_bun_differs(text: &str) -> Result<Option<String>, String> {
     }
 }
 
+/// The flags after `build-flags:` in the leading comment block, each
+/// one of [`BUILD_FLAGS`].
+fn declared_build_flags(text: &str) -> Result<Vec<String>, String> {
+    let Some(rest) = leading_marker(text, BUILD_FLAGS_MARKER) else {
+        return Ok(Vec::new());
+    };
+    let flags: Vec<String> = rest.split_whitespace().map(str::to_string).collect();
+    match flags.iter().find(|f| !BUILD_FLAGS.contains(&f.as_str())) {
+        Some(f) => Err(format!(
+            "`{BUILD_FLAGS_MARKER}` takes {}, got `{f}`",
+            BUILD_FLAGS.join(", ")
+        )),
+        None if flags.is_empty() => Err(format!("`{BUILD_FLAGS_MARKER}` names no flag")),
+        None => Ok(flags),
+    }
+}
+
 /// The text after `marker` on a line of the `//` block the file starts
 /// with, so a program that merely prints a marker declares nothing.
 fn leading_marker<'a>(text: &'a str, marker: &str) -> Option<&'a str> {
@@ -175,7 +212,7 @@ fn leading_marker<'a>(text: &'a str, marker: &str) -> Option<&'a str> {
 
 #[cfg(test)]
 mod tests {
-    use super::{declared_bun_differs, declared_exit, expected_override};
+    use super::{declared_build_flags, declared_bun_differs, declared_exit, expected_override};
 
     #[test]
     fn the_target_platform_file_comes_before_the_shared_one() {
@@ -223,5 +260,17 @@ mod tests {
         );
         assert_eq!(declared_bun_differs("// a case\n"), Ok(None));
         assert!(declared_bun_differs("// bun-differs: bun is wrong\n").is_err());
+    }
+
+    #[test]
+    fn build_flags_are_read_and_checked() {
+        let src = "// a case\n// build-flags: --deny-net\nfetch(\"x\");\n";
+        assert_eq!(
+            declared_build_flags(src),
+            Ok(vec!["--deny-net".to_string()])
+        );
+        assert_eq!(declared_build_flags("// a case\n"), Ok(Vec::new()));
+        assert!(declared_build_flags("// build-flags: --no-strip\n").is_err());
+        assert!(declared_build_flags("// build-flags:\n").is_err());
     }
 }

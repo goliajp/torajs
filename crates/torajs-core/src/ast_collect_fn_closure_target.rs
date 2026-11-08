@@ -241,6 +241,19 @@ impl FnToClosureCollector<'_> {
                 && !self.ast.async_generator_fns.contains(n))
     }
 
+    /// `f.caller` / `f.arguments` on a function that owns neither may
+    /// have to box `f` for the run-time chain walk, which reaches the
+    /// function object through its forwarder: mint it, leaving the
+    /// base as written.
+    pub(crate) fn mint_restricted_base(&mut self, obj: ExprId, name: &str) {
+        if (name == "caller" || name == "arguments")
+            && let Some(f) = self.fn_name(obj)
+            && crate::ssa_lower_member_fn_intro::restricted::owns_no_restricted_props(self.ast, &f)
+        {
+            self.targets.insert(f);
+        }
+    }
+
     pub(crate) fn mark_ident(&mut self, eid: ExprId) -> bool {
         let Some(name) = self.fn_name(eid) else {
             return false;

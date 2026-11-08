@@ -119,18 +119,23 @@ impl Names {
     }
 }
 
-/// Replace every statement-position Script whose declarations collide
-/// with the bindings already in force by the SyntaxError §16.1.7 throws
-/// when it is evaluated. Runs before the value-position collapse and
-/// the inlining walk, on the program as parsed.
-pub(super) fn throw_colliding_scripts(ast: &mut Ast) {
-    let mut reg = Names::of(&ast.stmts);
+/// The program's own lexical names, for the program alone: the half of
+/// [`throw_colliding_scripts`] that holds with no eval in it.
+pub(super) fn instantiate_program_script_alone(ast: &mut Ast) {
+    let mut reg = Names::default();
+    reg.top_level(&ast.stmts);
+    instantiate_program_script(ast, &reg);
+}
+
+/// Record the program's lexical names for the inlines to collide with,
+/// and answer whether the program itself instantiates. The program is
+/// itself a Script under the script goal: §16.1.7 step 5.c on ITS
+/// lexical names, before any of it runs. The whole program becomes the
+/// throw — GlobalDeclarationInstantiation fails before the first
+/// statement (test262 `decl-lex-restricted-global`, a runtime-phase
+/// negative).
+fn instantiate_program_script(ast: &mut Ast, reg: &Names) -> bool {
     ast.eval_global_names.program_lex = reg.lex.clone();
-    // The program is itself a Script under the script goal: §16.1.7
-    // step 5.c on ITS lexical names, before any of it runs. The whole
-    // program becomes the throw — GlobalDeclarationInstantiation fails
-    // before the first statement (test262 `decl-lex-restricted-global`,
-    // a runtime-phase negative).
     if ast.sloppy_script_goal
         && let Some(restricted) = reg
             .lex
@@ -142,6 +147,18 @@ pub(super) fn throw_colliding_scripts(ast: &mut Ast) {
             ast,
         );
         ast.stmts = vec![throw];
+        return false;
+    }
+    true
+}
+
+/// Replace every statement-position Script whose declarations collide
+/// with the bindings already in force by the SyntaxError §16.1.7 throws
+/// when it is evaluated. Runs before the value-position collapse and
+/// the inlining walk, on the program as parsed.
+pub(super) fn throw_colliding_scripts(ast: &mut Ast) {
+    let mut reg = Names::of(&ast.stmts);
+    if !instantiate_program_script(ast, &reg) {
         return;
     }
     reg.program_fns = ast

@@ -152,7 +152,7 @@ fn write_utf8_for_latin1_byte<F: FnMut(u8)>(b: u8, put: F) {
 /// `p` must point at a valid Str or Substr block whose first 8
 /// bytes are the universal heap header.
 #[inline]
-unsafe fn header_is_latin1(p: *const u8) -> bool {
+pub(crate) unsafe fn header_is_latin1(p: *const u8) -> bool {
     let header = unsafe { &*(p as *const HeapHeader) };
     (header.flags & STR_FLAG_IS_LATIN1) != 0
 }

@@ -118,6 +118,7 @@ pub unsafe extern "C" fn __torajs_iterator_zip_keyed(obj: AnyValue, options: Any
             }
         }
         // Step 10 — mint; the keys snapshot transfers to inner.
+        crate::iter_zip::publish_zip_entries();
         let cell = iter_helper_cell_alloc(ITER_HELPER_ZIP_KEYED);
         cols.park(cell);
         if !padding_arr.is_null() {

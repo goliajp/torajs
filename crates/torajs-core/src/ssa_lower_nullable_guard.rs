@@ -38,7 +38,7 @@ pub(crate) use crate::ssa_lower_nullable_guard_emit::{
     emit_undef_cell_guard, emit_undefable_heap_guard,
 };
 pub(crate) use undef_cell::{
-    holds_cell_unproven_only, holds_undef_cell, to_object_arg, undefable_read_ty,
+    box_keyed_recv, holds_cell_unproven_only, holds_undef_cell, to_object_arg, undefable_read_ty,
 };
 
 /// True when `obj`'s value may legally be null per the checker's

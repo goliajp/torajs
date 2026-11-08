@@ -4,7 +4,7 @@
 //! tr models `Error` (and its NativeError subclasses) as a synthetic
 //! class whose instances are `Tag::Obj` structs carrying `FLAG_ERROR`;
 //! every subclass shares the same layout prefix, so `message` and
-//! `name` live at fixed offsets (field0 @+24, field1 @+32, each a Str
+//! `name` live at fixed offsets (`torajs_abi::error`, each a Str
 //! pointer) — the same layout the uncaught reporter reads
 //! (`torajs-throw`). Doing toString as a helper (rather than an
 //! injected class method) keeps `toString` out of `method_owners`, so
@@ -16,13 +16,9 @@
 
 use core::ffi::c_void;
 
-// OBJ instance layout — mirror of `torajs-throw`'s reader: the
-// universal 32-byte header (blade 1: props dynobj @ +24), then
-// Str-pointer fields `message` @+32 and `name` @+40. Str length is a
-// u32 at +8 (`torajs-str` STR_LEN_OFF). The `name` offset is no
-// longer read here: that slot normally holds the own-absence
-// sentinel, so the value comes from the resolver instead.
-const OBJ_MESSAGE_OFF: usize = torajs_abi::obj::FIELDS_OFF;
+// the `name` slot is not read here: it normally holds the own-absence
+// sentinel, so the value comes from the resolver instead
+const OBJ_MESSAGE_OFF: usize = torajs_abi::error::MESSAGE_OFF;
 const OBJ_PROPS_OFF: usize = torajs_abi::obj::PROPS_OFF;
 const STR_LEN_OFF: usize = torajs_abi::str::STR_LEN_OFF;
 

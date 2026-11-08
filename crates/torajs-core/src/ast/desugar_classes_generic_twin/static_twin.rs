@@ -48,6 +48,13 @@ pub(in crate::ast) fn mint_static_generic_twin(
     } = src;
     let mut cloner = BodyCloner::new(ast);
     let cloned_body = cloner.clone_stmts(body);
+    // the parameter defaults run with the same receiver as the body
+    // (§10.2.11 FunctionDeclarationInstantiation), so their `this`
+    // sites are rebound with it
+    let cloned_defaults: Vec<_> = params
+        .iter()
+        .map(|p| p.default.map(|d| cloner.clone_expr(d)))
+        .collect();
     let reads_this = rebind_this_sites(&mut cloner);
     // a twin for its slots alone serves only a call through `any`
     if !reads_this
@@ -86,12 +93,17 @@ pub(in crate::ast) fn mint_static_generic_twin(
         default: None,
         is_rest: false,
     });
-    cloned_params.extend(params.iter().map(|p| Param {
-        name: p.name.clone(),
-        type_ann: Some(if p.is_rest { "any[]" } else { "any" }.to_string()),
-        default: p.default.map(|d| cloner.clone_expr(d)),
-        is_rest: p.is_rest,
-    }));
+    cloned_params.extend(
+        params
+            .iter()
+            .zip(cloned_defaults)
+            .map(|(p, default)| Param {
+                name: p.name.clone(),
+                type_ann: Some(if p.is_rest { "any[]" } else { "any" }.to_string()),
+                default,
+                is_rest: p.is_rest,
+            }),
+    );
     let cloned: Vec<crate::ast::ExprId> = cloner.map.values().copied().collect();
     ast.twin_body_exprs.extend(cloned);
     let twin_name = format!("__smany_{}", &mono_name["__sm_".len()..]);

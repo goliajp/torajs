@@ -1,0 +1,7 @@
+ERR_INVALID_ARG_TYPE The "regexp" argument must be an instance of RegExp. Received an instance of Point
+ERR_INVALID_ARG_TYPE The "regexp" argument must be an instance of RegExp. Received an instance of Object
+ERR_INVALID_ARG_TYPE The "regexp" argument must be an instance of RegExp. Received an instance of Array
+ERR_INVALID_ARG_TYPE The "regexp" argument must be an instance of RegExp. Received an instance of Map
+ERR_INVALID_ARG_TYPE The "regexp" argument must be an instance of RegExp. Received [Object: null prototype] {}
+ERR_INVALID_ARG_TYPE The "regexp" argument must be an instance of RegExp. Received [Object: null prototype] { a: 1 }
+ERR_INVALID_ARG_TYPE The "regexp" argument must be an instance of RegExp. Received an instance of 

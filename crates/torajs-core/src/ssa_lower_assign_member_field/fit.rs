@@ -106,6 +106,10 @@ pub(super) fn fit_to_field(
         // this function reports it.
         (Type::F64 | Type::I64, Type::Any) => (ctx.coerce_any_to_number(v, field_ty), false),
         (Type::Str, Type::Any) => (ctx.coerce_to_str(v, Type::Any), true),
+        _ if crate::ssa_lower_assign_slot_fit::any_into_heap_slot(field_ty, v_ty) => (
+            crate::ssa_lower_assign_slot_fit::any_into_pointer_slot(ctx, field_ty, v),
+            false,
+        ),
         // A view outlives nothing it borrows from once it sits in a
         // field (a split element's storage is its array's): the field
         // takes an owned copy, and a fresh view is released after it.

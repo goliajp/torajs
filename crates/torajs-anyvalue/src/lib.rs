@@ -147,6 +147,7 @@ mod iter_from;
 mod iter_helper;
 mod iter_helper_eager;
 mod iter_helper_next;
+mod iter_minted_entries;
 mod iter_zip;
 mod iter_zip_keyed;
 mod iter_zip_shared;
@@ -168,6 +169,7 @@ pub(crate) mod member_get_probe;
 mod member_get_proto_root;
 mod member_get_receiver;
 mod member_get_reify_tail;
+mod member_get_response;
 pub(crate) mod member_get_str;
 pub(crate) mod member_get_symbol;
 pub(crate) mod member_get_value;
@@ -274,6 +276,7 @@ mod proxy_call;
 mod proxy_callable;
 mod proxy_define;
 mod proxy_descriptor;
+mod proxy_entries;
 mod proxy_get_prop;
 mod proxy_invariant;
 mod proxy_key;
@@ -307,6 +310,7 @@ mod to_callable;
 mod to_object;
 mod to_primitive;
 mod typed_array_from;
+mod wrapper_native;
 mod wrapper_view_through;
 
 pub mod inspect;
@@ -1500,7 +1504,11 @@ mod tests {
     #[unsafe(no_mangle)]
     pub unsafe extern "C" fn __torajs_anyv_struct_print_inline_at(_v: u64, _indent: u32) {}
     #[unsafe(no_mangle)]
-    pub unsafe extern "C" fn __torajs_struct_inspect_hooked(_cell: *const c_void) -> i32 {
+    pub unsafe extern "C" fn __torajs_struct_inspect_hooked(
+        _cell: *const c_void,
+        _cut: *mut *const u8,
+        _cut_len: *mut usize,
+    ) -> i32 {
         0
     }
     #[unsafe(no_mangle)]
@@ -2232,22 +2240,8 @@ mod tests {
         __torajs_date_get_utc_month,
         __torajs_date_get_utc_seconds,
         __torajs_date_get_year,
-        __torajs_date_set_date,
-        __torajs_date_set_full_year,
-        __torajs_date_set_hours,
-        __torajs_date_set_milliseconds,
-        __torajs_date_set_minutes,
-        __torajs_date_set_month,
-        __torajs_date_set_seconds,
+        __torajs_date_set_fields_at,
         __torajs_date_set_time,
-        __torajs_date_set_utc_date,
-        __torajs_date_set_utc_full_year,
-        __torajs_date_set_utc_hours,
-        __torajs_date_set_utc_milliseconds,
-        __torajs_date_set_utc_minutes,
-        __torajs_date_set_utc_month,
-        __torajs_date_set_utc_seconds,
-        __torajs_date_set_year,
         __torajs_date_to_date_string,
         __torajs_date_to_gmt_string,
         __torajs_date_to_locale_date_string,

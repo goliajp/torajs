@@ -149,7 +149,7 @@ impl<'a> Parser<'a> {
     ) -> Result<ExprId, String> {
         // The interpolation was lexed apart from the enclosing stream,
         // so a `__` user name inside `${…}` is recorded only here.
-        crate::ast::record_source_dunder_idents(&mut self.ast, tokens);
+        crate::ast::record_source_spellings(&mut self.ast, tokens);
         let mut sub = Parser {
             generator_fns: std::mem::take(&mut self.generator_fns),
             current_class: self.current_class.clone(),

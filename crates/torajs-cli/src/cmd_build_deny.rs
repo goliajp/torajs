@@ -1,0 +1,309 @@
+//! `--deny-net`: the capabilities a build leaves out, and the stubs
+//! that leave them out.
+//!
+//! Each capability's host kernels are runtime entries named here. A
+//! denied kernel the program calls gets a stub of the same name that
+//! tail-branches into its refusal. A user definition wins symbol
+//! resolution, so every caller, the program's or the runtime's own,
+//! reaches the refusal and the kernel itself is stripped. An allowed
+//! kernel is linked as it is: allowing costs no check. A program
+//! linked against a runtime placed already (`tr run` in process) has
+//! no member a stub could shadow; there the program's own references
+//! to a denied kernel name its refusal instead, which reaches every
+//! caller for the same reason the stubs below are offered only to a
+//! program that names a kernel.
+//!
+//! Only the program calls a kernel today, so a program whose code
+//! names none gets no stub: an offered stub's refusal would take part
+//! in the link's elide judgment as if it were called, and keep runtime
+//! text a program that never reaches it does not need. The test below
+//! fails the day a runtime crate calls a kernel itself, since the
+//! program's code would then no longer show every way in.
+
+use torajs_codegen::CompiledFunction;
+use torajs_codegen::reloc::{CallTarget, Reloc, RelocKind};
+use torajs_link::link_config::{Guard, GuardedStub};
+use torajs_target::{Capability, CapabilitySet};
+
+/// Each host kernel by the capability it exercises, with the entry
+/// that refuses it.
+const KERNELS: [(Capability, &str, &str); 1] = [(
+    Capability::NetOut,
+    "__torajs_fetch_sync",
+    "__torajs_fetch_not_capable",
+)];
+
+/// What `--deny-net` leaves out.
+pub(crate) const DENY_NET: CapabilitySet =
+    CapabilitySet::of(Capability::NetOut).with(Capability::NetListen);
+
+/// Takes `--deny-net` at `args[*i]`, adding it to `deny`.
+pub(crate) fn take_deny(args: &[String], i: &mut usize, deny: &mut CapabilitySet) -> bool {
+    if args.get(*i).map(String::as_str) != Some("--deny-net") {
+        return false;
+    }
+    *deny = deny.union(DENY_NET);
+    *i += 1;
+    true
+}
+
+/// The link passes a stub takes the kernel's place through, each by
+/// the environment variable that turns it off (`0`, for A/B pricing):
+/// the dead-strip, which runs the elide judgment, and the judgment,
+/// which applies the stubs.
+const LINK_PASSES: [&str; 2] = ["TORAJS_LINK_DEADSTRIP", "TORAJS_LINK_ELIDE"];
+
+/// Why `deny` cannot hold in this build, if it cannot: with a link
+/// pass a stub needs turned off, the kernel itself would link and the
+/// capability would be granted silently. `var` reads the environment.
+fn passes_off(
+    deny: CapabilitySet,
+    var: impl Fn(&str) -> Option<std::ffi::OsString>,
+) -> Result<(), String> {
+    if deny.is_empty() {
+        return Ok(());
+    }
+    match LINK_PASSES
+        .iter()
+        .find(|v| var(v).is_some_and(|x| x == "0"))
+    {
+        Some(v) => Err(format!(
+            "`--deny-net` relies on the link's dead-strip and elide passes, \
+             and {v}=0 turns one off; unset it to build without network access"
+        )),
+        None => Ok(()),
+    }
+}
+
+/// [`passes_off`] against this process's environment.
+pub(crate) fn link_passes_on(deny: CapabilitySet) -> Result<(), String> {
+    passes_off(deny, |v| std::env::var_os(v))
+}
+
+/// Whether some fn in `funcs` names `sym` in a reloc.
+fn named(funcs: &[CompiledFunction], sym: &str) -> bool {
+    (funcs.iter().flat_map(|f| &f.relocs)).any(|r| match &r.kind {
+        RelocKind::CallSite {
+            target: CallTarget::Extern(name),
+        } => name == sym,
+        RelocKind::CallSite { .. } => false,
+        RelocKind::Page21 { target_sym }
+        | RelocKind::PageOff12 { target_sym }
+        | RelocKind::Pc32 { target_sym }
+        | RelocKind::AbsPtr64 { target_sym } => target_sym == sym,
+    })
+}
+
+/// One guarded stub per kernel of a capability in `deny` that the
+/// user fns `funcs` name, its names spelled with the format's symbol
+/// prefix `p`. Nothing denied, nothing scanned.
+pub(crate) fn deny_stubs(
+    p: &str,
+    deny: CapabilitySet,
+    funcs: &[CompiledFunction],
+) -> Vec<GuardedStub> {
+    if deny.is_empty() {
+        return Vec::new();
+    }
+    (KERNELS.iter())
+        .map(|(c, kernel, refusal)| (c, [p, kernel].concat(), refusal))
+        .filter(|(c, kernel, _)| deny.contains(**c) && named(funcs, kernel))
+        .map(|(_, kernel, refusal)| GuardedStub {
+            sym: kernel.into(),
+            // a bare `b`: the arguments pass through to the refusal
+            bytes: 0x1400_0000u32.to_le_bytes().to_vec(),
+            relocs: vec![Reloc {
+                byte_offset: 0,
+                kind: RelocKind::CallSite {
+                    target: CallTarget::Extern([p, refusal].concat()),
+                },
+            }],
+            guard: Guard::Symbols(Vec::new()),
+        })
+        .collect()
+}
+
+/// The name `kind` reaches, if it names one.
+fn target_mut(kind: &mut RelocKind) -> Option<&mut String> {
+    match kind {
+        RelocKind::CallSite {
+            target: CallTarget::Extern(name),
+        } => Some(name),
+        RelocKind::CallSite { .. } => None,
+        RelocKind::Page21 { target_sym }
+        | RelocKind::PageOff12 { target_sym }
+        | RelocKind::Pc32 { target_sym }
+        | RelocKind::AbsPtr64 { target_sym } => Some(target_sym),
+    }
+}
+
+/// [`deny_stubs`] for a runtime placed already: every reloc in the
+/// user fns `funcs` that names a kernel of a capability in `deny`
+/// names its refusal instead.
+pub(crate) fn retarget_denied(p: &str, deny: CapabilitySet, funcs: &mut [CompiledFunction]) {
+    if deny.is_empty() {
+        return;
+    }
+    for (_, kernel, refusal) in KERNELS.iter().filter(|(c, _, _)| deny.contains(*c)) {
+        let (kernel, refusal) = ([p, kernel].concat(), [p, refusal].concat());
+        for r in funcs.iter_mut().flat_map(|f| &mut f.relocs) {
+            if let Some(t) = target_mut(&mut r.kind)
+                && *t == kernel
+            {
+                t.clone_from(&refusal);
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn args(list: &[&str]) -> Vec<String> {
+        list.iter().map(|s| s.to_string()).collect()
+    }
+
+    #[test]
+    fn deny_net_leaves_out_both_network_capabilities() {
+        let a = args(&["--deny-net", "x.ts"]);
+        let (mut i, mut deny) = (0, CapabilitySet::empty());
+        assert!(take_deny(&a, &mut i, &mut deny));
+        assert_eq!((i, deny.to_string().as_str()), (1, "net-out,net-listen"));
+        assert!(!take_deny(&a, &mut i, &mut deny));
+        assert_eq!(i, 1);
+    }
+
+    fn env<'a>(set: &'a [(&str, &str)]) -> impl Fn(&str) -> Option<std::ffi::OsString> + 'a {
+        move |v| (set.iter().find(|(k, _)| *k == v)).map(|(_, x)| (*x).into())
+    }
+
+    #[test]
+    fn deny_with_a_link_pass_off_is_an_error() {
+        assert!(passes_off(DENY_NET, env(&[])).is_ok());
+        assert!(passes_off(DENY_NET, env(&[("TORAJS_LINK_ELIDE", "1")])).is_ok());
+        let off = [("TORAJS_LINK_ELIDE", "0")];
+        let e = passes_off(DENY_NET, env(&off)).unwrap_err();
+        assert!(e.contains("TORAJS_LINK_ELIDE=0"), "{e}");
+        let off = [("TORAJS_LINK_DEADSTRIP", "0")];
+        let e = passes_off(DENY_NET, env(&off)).unwrap_err();
+        assert!(e.contains("TORAJS_LINK_DEADSTRIP=0"), "{e}");
+        // nothing denied, nothing to keep
+        assert!(passes_off(CapabilitySet::empty(), env(&off)).is_ok());
+    }
+
+    fn caller_of(sym: &str) -> Vec<CompiledFunction> {
+        vec![CompiledFunction {
+            name: "_main_user".to_string(),
+            bytes: vec![0; 4],
+            relocs: vec![Reloc {
+                byte_offset: 0,
+                kind: RelocKind::CallSite {
+                    target: CallTarget::Extern(sym.to_string()),
+                },
+            }],
+            frame: torajs_codegen::frame::FrameLayout::leaf_no_spill(),
+            exported: false,
+        }]
+    }
+
+    #[test]
+    fn nothing_denied_or_nothing_called_offers_no_stub() {
+        let calls = caller_of("___torajs_fetch_sync");
+        assert!(deny_stubs("_", CapabilitySet::empty(), &calls).is_empty());
+        let other = CapabilitySet::all().difference(DENY_NET);
+        assert!(deny_stubs("_", other, &calls).is_empty());
+        let elsewhere = caller_of("___torajs_str_concat");
+        assert!(deny_stubs("_", DENY_NET, &elsewhere).is_empty());
+    }
+
+    #[test]
+    fn a_denied_kernel_branches_to_its_refusal() {
+        let stubs = deny_stubs("_", DENY_NET, &caller_of("___torajs_fetch_sync"));
+        assert_eq!(stubs.len(), 1);
+        let s = &stubs[0];
+        assert_eq!(s.sym, "___torajs_fetch_sync");
+        assert_eq!(s.bytes, [0x00, 0x00, 0x00, 0x14]);
+        assert!(matches!(&s.guard, Guard::Symbols(v) if v.is_empty()));
+        assert!(matches!(
+            &s.relocs[..],
+            [Reloc { byte_offset: 0, kind: RelocKind::CallSite { target: CallTarget::Extern(t) } }]
+                if t == "___torajs_fetch_not_capable"
+        ));
+    }
+
+    #[test]
+    fn a_placed_runtime_calls_the_refusal_only_when_denied() {
+        let mut calls = caller_of("___torajs_fetch_sync");
+        retarget_denied("_", CapabilitySet::all().difference(DENY_NET), &mut calls);
+        assert!(named(&calls, "___torajs_fetch_sync"));
+        retarget_denied("_", DENY_NET, &mut calls);
+        assert!(!named(&calls, "___torajs_fetch_sync"));
+        assert!(named(&calls, "___torajs_fetch_not_capable"));
+        let mut elsewhere = caller_of("___torajs_str_concat");
+        retarget_denied("_", DENY_NET, &mut elsewhere);
+        assert!(named(&elsewhere, "___torajs_str_concat"));
+    }
+
+    /// Every source file under `dir`, recursively.
+    fn sources(dir: &std::path::Path, out: &mut Vec<std::path::PathBuf>) {
+        for e in std::fs::read_dir(dir).unwrap() {
+            let p = e.unwrap().path();
+            if p.is_dir() {
+                sources(&p, out);
+            } else if p.extension().is_some_and(|x| x == "rs") {
+                out.push(p);
+            }
+        }
+    }
+
+    /// The stubs are offered only to a program whose code calls a
+    /// kernel, which covers every way in only while no runtime crate
+    /// calls one: the compiler declares a kernel and its own crate
+    /// defines it, and nothing else may name it.
+    #[test]
+    fn only_the_program_calls_a_kernel() {
+        let allowed = ["torajs-core", "torajs-cli", "torajs-fetch"];
+        let callers = naming(&allowed, &KERNELS.map(|(_, k, _)| k));
+        assert!(
+            callers.is_empty(),
+            "a runtime crate names a host kernel: {callers:?}"
+        );
+    }
+
+    /// The kernel reaches the network only through the host's HTTP GET
+    /// entry, so a denied kernel denies the capability only while no
+    /// other crate calls the host for it.
+    #[test]
+    fn only_the_kernel_reaches_the_host_network() {
+        // spelled in two halves so this file does not name it
+        let host_get = ["http", "_get"].concat();
+        let callers = naming(&["torajs-syscall", "torajs-fetch"], &[&host_get]);
+        assert!(
+            callers.is_empty(),
+            "a crate other than the kernel's calls the host network: {callers:?}"
+        );
+    }
+
+    /// The sources of every crate not in `allowed` that name any of
+    /// `syms`.
+    fn naming(allowed: &[&str], syms: &[&str]) -> Vec<String> {
+        let crates = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
+        let mut files = Vec::new();
+        for e in std::fs::read_dir(&crates).unwrap() {
+            let dir = e.unwrap().path();
+            let name = dir.file_name().unwrap().to_str().unwrap().to_string();
+            if !allowed.contains(&name.as_str()) && dir.join("src").is_dir() {
+                sources(&dir.join("src"), &mut files);
+            }
+        }
+        assert!(files.len() > 100, "found {} sources", files.len());
+        (files.iter())
+            .filter(|f| {
+                let text = std::fs::read_to_string(f).unwrap();
+                syms.iter().any(|s| text.contains(s))
+            })
+            .map(|f| f.display().to_string())
+            .collect()
+    }
+}

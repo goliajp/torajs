@@ -211,6 +211,8 @@ pub unsafe extern "C" fn __torajs_iterator_concat(items: *mut c_void) -> AnyValu
                 crate::__torajs_anyv_unbox_value(m) as u64,
             ) as *mut c_void;
         }
+        // the helper protocol reaches the cell through these entries
+        crate::iter_minted_entries::CONCAT.publish(iter_concat_step, iter_concat_close_inner);
         let cell = iter_helper_cell_alloc(ITER_HELPER_CONCAT);
         *(cell.add(UNDERLYING_OFF) as *mut u64) =
             crate::nanbox_encode::__torajs_anyv_box_pointer(items);
@@ -229,7 +231,7 @@ pub unsafe extern "C" fn __torajs_iterator_concat(items: *mut c_void) -> AnyValu
 /// # Safety
 /// `ptr` is a live IterHelper cell of kind CONCAT (alive already
 /// checked by the caller); `out` is writable.
-pub(crate) unsafe fn iter_concat_step(ptr: *mut c_void, out: *mut AnyValue) -> i64 {
+unsafe fn iter_concat_step(ptr: *mut c_void, out: *mut AnyValue) -> i64 {
     unsafe {
         let p = ptr.cast::<u8>();
         loop {
@@ -291,7 +293,7 @@ pub(crate) unsafe fn iter_concat_step(ptr: *mut c_void, out: *mut AnyValue) -> i
 ///
 /// # Safety
 /// `ptr` is a live IterHelper cell of kind CONCAT.
-pub(crate) unsafe fn iter_concat_close_inner(ptr: *mut c_void) {
+unsafe fn iter_concat_close_inner(ptr: *mut c_void) {
     unsafe {
         let p = ptr.cast::<u8>();
         let inner = (p.add(INNER_OFF) as *const u64).read();

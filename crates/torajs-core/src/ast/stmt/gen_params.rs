@@ -25,3 +25,16 @@ pub(crate) const GEN_RECV_PARAM: &str = "__genrecv";
 /// passes `[...arguments]` — which the method static-argv face
 /// expands to the exact call-site argv.
 pub(crate) const GEN_ARGV_PARAM: &str = "__torajs_gen_argv";
+
+/// The parameter carrying a generator METHOD's home object (§10.2.4
+/// [[HomeObject]]) into its hoisted body, for the body's `super` sites:
+/// once the body has left the class, no name it could read the home by
+/// is safe from a local of the body or a reassignment of the class
+/// binding. Present only when the body holds a site.
+pub(crate) const GEN_HOME_PARAM: &str = "__genhome";
+
+/// What the forwarder passes for [`GEN_HOME_PARAM`], and what the
+/// parameter defaults' `super` sites read the home off, until the
+/// class desugar spells the home object in the class's own context
+/// (`desugar_classes_super::gen_home`).
+pub(crate) const GEN_HOME_MARKER: &str = "__superhome__";

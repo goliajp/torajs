@@ -69,6 +69,11 @@ impl<'a> SoleBindings<'a> {
         }
     }
 
+    /// Does the program declare `name` anywhere?
+    pub(in crate::ast) fn declared(&self, name: &str) -> bool {
+        self.seen.contains_key(name)
+    }
+
     /// Does `ann` mention a type parameter outside `own`? Out of scope
     /// for a lifted handler, whichever function declared it.
     pub(in crate::ast) fn names_type_param(&self, ann: &str, own: &[String]) -> bool {

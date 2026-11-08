@@ -26,7 +26,7 @@
 //!   GC; tr runs the collector synchronously).
 //! - `fetch(url)` — synchronous wire of `__torajs_fetch_sync`, which
 //!   returns the Promise itself: fulfilled with a heap Response*, or
-//!   rejected with a TypeError where the host has no HTTP client.
+//!   rejected with a TypeError when no response came back.
 //! - `<response>.text()` — typed on `Type::Object("Response")`. Loads
 //!   the body Str at offset 16, bumps its rc, wraps in fulfilled
 //!   Promise.
@@ -50,7 +50,15 @@ pub(crate) fn try_lower(
     match ctx.ast.get_expr(callee) {
         Expr::Ident(n) => {
             if n == "fetch" {
-                return try_lower_fetch(ctx, args);
+                // checker mirror (`check_type_of_call_global_ctors`): a
+                // binding of the program's own, or a written global
+                // property, is called as the value the name holds
+                if crate::ssa_lower_ident_global::user_binds(ctx, n)
+                    || ctx.scans.proto_shadow.writes_global(n)
+                {
+                    return None;
+                }
+                return lower_fetch(ctx, args);
             }
             if n == "__torajs_weakref_create" {
                 return try_lower_weakref_create(ctx, args);
@@ -120,8 +128,8 @@ fn try_lower_bun_cycle_collect(ctx: &mut LowerCtx<'_>, args: &[ExprId]) -> Optio
 
 /// `fetch(url)` — synchronous wire of `__torajs_fetch_sync`, which
 /// answers the Promise: fulfilled with a heap `Response*`, or rejected
-/// when the host provides no HTTP client.
-fn try_lower_fetch(ctx: &mut LowerCtx<'_>, args: &[ExprId]) -> Option<Operand> {
+/// when no response came back.
+pub(crate) fn lower_fetch(ctx: &mut LowerCtx<'_>, args: &[ExprId]) -> Option<Operand> {
     if args.len() != 1 {
         return None;
     }

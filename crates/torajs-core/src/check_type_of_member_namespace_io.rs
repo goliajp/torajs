@@ -110,7 +110,7 @@ pub(crate) fn try_match(obj_ty: &Type, name: &str) -> Option<Result<Type, String
         /* T-21 (v0.6.0) — `fetch(url)` Response surface.
          * `.text()` returns the (already-loaded) body as
          * `Promise<string>`; `.status` is the HTTP status
-         * code (0 on transport error). `.ok` and JSON
+         * code (a network error rejects instead). `.ok` and JSON
          * parsing land alongside the fetch options
          * follow-up. */
         (Type::Object("Response"), "text") => {

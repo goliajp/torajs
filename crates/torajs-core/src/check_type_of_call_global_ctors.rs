@@ -44,9 +44,17 @@ pub(crate) fn try_match(
     if let Expr::Ident(n) = ast.get_expr(*callee)
         && n == "fetch"
     {
-        // a program's own `fetch` binding is not the host's
-        let own = checker.lookup(n).is_some() || checker.globals.contains_key(n.as_str());
-        if let Some(e) = host_names::unavailable_error(n, ast, *callee).filter(|_| !own) {
+        // a program's own `fetch` binding is not the host's, and a
+        // written global property is read off the global object: both
+        // take the ordinary call of whatever the name holds
+        let own = checker.lookup(n).is_some()
+            || checker.globals.contains_key(n.as_str())
+            || checker.hoisted_closure_lets.contains_key(n.as_str())
+            || crate::ast::toplevel_binds(ast, n);
+        if own || checker.proto_shadow.writes_global(n) {
+            return None;
+        }
+        if let Some(e) = host_names::unavailable_error(n, ast, *callee) {
             if !host_names::unresolvable_in_javascript(ast, *callee) {
                 return Some(Err(e));
             }

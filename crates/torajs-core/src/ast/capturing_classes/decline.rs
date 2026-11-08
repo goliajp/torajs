@@ -241,6 +241,7 @@ fn names_compiler_minted(
                 && !super::is_es5_class_binding(n)
                 && !crate::ast::desugar_generators_tdz_flag::class_flag::is_guard_name(ast, n)
                 && !(allow_supercall && (n.starts_with("__supercall__") || n == "__superbase__"))
+                && n != crate::ast::desugar_objlit_super::GEN_HOME_MARKER
         })
     };
     let ctor_synthetic = ctor

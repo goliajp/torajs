@@ -59,14 +59,12 @@ pub struct Ast {
     /// position lands an EMPTY string (the ES answer), so a missing key means "not a hoisted
     /// generator expression". An object literal's `*m() {}` (`__obj_gen_method_N`) parks its key.
     pub genexpr_names: std::collections::HashMap<String, String>,
-    /// Lifted nested-function symbol (`__nested_<parent>_<name>_<n>`)
-    /// → the name it was written with. §B.3.3's hoist renames the
-    /// declaration so two blocks can each declare `f`, and the mint is
-    /// not a name any source can spell; the fn-name registry reads
-    /// this in its place so `.name` answers the source spelling, the
-    /// same job `genexpr_names` does for a hoisted generator
-    /// expression. Recovering it from the symbol is not possible —
-    /// both halves of the mint may themselves contain `_`.
+    /// Lifted nested-function symbol (`__nested_<parent>_<name>_<n>`) → the name it was written
+    /// with. §B.3.3's hoist renames the declaration so two blocks can each declare `f`, and the
+    /// mint is not a name any source can spell; the fn-name registry reads this in its place so
+    /// `.name` answers the source spelling, the same job `genexpr_names` does for a hoisted
+    /// generator expression. Recovering it from the symbol is not possible — both halves of the
+    /// mint may themselves contain `_`.
     pub nested_fn_names: std::collections::HashMap<String, String>,
     /// `new N()` sites where `N` names a `function` declared in an
     /// enclosing function scope, so the lexical answer is that
@@ -151,13 +149,15 @@ pub struct Ast {
     /// The `__`-prefixed identifier spellings the PROGRAM TEXT
     /// contains, recorded from the LEXER's token stream — not the
     /// expression arena, which the parser itself mints into
-    /// (`ast::record_source_dunder_idents`). The
+    /// (`ast::record_source_spellings`). The
     /// three undeclared-name checker sites carve `__` names out of the
     /// §6.2.5.5 runtime-ReferenceError posture as compiler-synthesized;
     /// `__` is tr's convention, not a reserved namespace, so this is
     /// what tells one of tr's own names from one the program spelled
     /// (sputnik writes `__ref` / `__key` / `__func` as user code).
     pub source_dunder_idents: std::collections::HashSet<String>,
+    /// What the token streams spell (`source_dunder_idents::ProgramCensus`).
+    pub(crate) census: super::source_dunder_idents::ProgramCensus,
     /// Function declarations spliced in from an eval text whose own
     /// code is SLOPPY (§19.2.1.1 — an indirect eval is sloppy global
     /// code whatever the calling program was; a direct one inherits).

@@ -28,6 +28,24 @@ pub(crate) fn holds_undef_cell(ctx: &LowerCtx<'_>, eid: ExprId, ty: crate::ssa::
     ty.spells_undef_with_generic_cell() && is_undefable_heap_source(ctx, eid)
 }
 
+/// A heap receiver `obj` boxed for a keyed any-lane kernel. The cell
+/// re-encodes as ANY_UNDEF, on which the kernel raises the TypeError
+/// a property access on `undefined` raises (§13.3.2.1 then §7.1.18),
+/// after the key is evaluated; boxed as a pointer the kernel read it
+/// as an object with no properties.
+pub(crate) fn box_keyed_recv(
+    ctx: &mut LowerCtx<'_>,
+    obj: ExprId,
+    val: crate::ssa::Operand,
+) -> crate::ssa::Operand {
+    let ty = ctx.operand_ty(&val);
+    if holds_undef_cell(ctx, obj, ty) {
+        ctx.box_to_any_from_expr(obj, val)
+    } else {
+        ctx.box_to_any(val)
+    }
+}
+
 /// [`holds_undef_cell`] only because the live-field census did not
 /// prove the read live: a binding or a call result whose static type
 /// is all the lowering trusted for it before the census judged such

@@ -36,7 +36,7 @@
 //!   `.finally` simple + `.catch` closure): `fetch(url)` runs a sync
 //!   GET through the host's HTTP client and returns the Promise of a
 //!   `Response*` heap struct (status @ 8, body Str* @ 16), rejected
-//!   with a TypeError where the host provides no HTTP client.
+//!   with a TypeError when no response came back.
 //! - **Combinators** (T-17): `Promise.all` sync fast path (T-17.a —
 //!   Array<Promise> → Promise<Array<T>>; caller responsible for
 //!   input all-fulfilled at call time, full fan-in post-T-15.g.6),

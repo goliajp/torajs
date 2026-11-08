@@ -42,7 +42,15 @@ pub fn parse(input: &[u8]) -> Vec<(String, String)> {
         .collect()
 }
 
-fn decode(bytes: &[u8]) -> String {
+/// Decodes one name or value: `+` as a space, then percent-decoded,
+/// with U+FFFD for byte sequences that are not UTF-8.
+///
+/// ```
+/// use torajs_url::form;
+///
+/// assert_eq!(form::decode(b"a+b%21%FF"), "a b!\u{fffd}");
+/// ```
+pub fn decode(bytes: &[u8]) -> String {
     let plus_as_space: Vec<u8> = bytes
         .iter()
         .map(|&b| if b == b'+' { b' ' } else { b })
@@ -83,7 +91,17 @@ where
     out
 }
 
-fn encode(out: &mut String, s: &str) {
+/// Appends one name or value to `out`, encoded as [`serialize`]
+/// encodes it.
+///
+/// ```
+/// use torajs_url::form;
+///
+/// let mut out = String::new();
+/// form::encode(&mut out, "a b&é");
+/// assert_eq!(out, "a+b%26%C3%A9");
+/// ```
+pub fn encode(out: &mut String, s: &str) {
     for c in s.chars() {
         if c == ' ' {
             out.push('+');

@@ -21,8 +21,25 @@
 //! return / throw / labeled jump needs no guard, since leaving IS
 //! stopping early.
 
-use crate::ssa::{InstKind, Operand, Type, ValueId};
+use crate::ssa::{BlockId, Function, InstKind, Operand, Type, ValueId};
 use crate::ssa_lower::LowerCtx;
+
+/// Whether a block of the loop other than `natural_exit` (the one the
+/// loop leaves from when the iterator said done) branches to the exit
+/// block `after`, i.e. a `break` can stop the loop there early. The
+/// loop's blocks are the ones made from `header` on. With none, the
+/// exit owes the iterator no `return()`.
+pub(crate) fn exit_reached_early(
+    f: &Function,
+    header: BlockId,
+    natural_exit: BlockId,
+    after: BlockId,
+) -> bool {
+    f.blocks[header.0 as usize..].iter().any(|b| {
+        let (ts, k) = crate::ssa::dominator::targets(&b.term);
+        b.id != natural_exit && ts[..k].contains(&after)
+    })
+}
 
 /// One live for-of's close, by lane. Both carry the iterator slot;
 /// they differ in how the iterator is reached — the any lane hands the

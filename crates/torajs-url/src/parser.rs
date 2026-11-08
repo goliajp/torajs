@@ -9,10 +9,10 @@ use alloc::string::String;
 use core::mem;
 
 use crate::ParseError;
-use crate::host;
 use crate::percent::{self, EncodeSet};
-use crate::serialize::{Path, Record, default_port};
+use crate::serialize::{Path, Record, default_port, is_special_scheme};
 
+mod authority;
 mod states;
 
 /// The parser's states (§4.4).
@@ -43,6 +43,19 @@ enum State {
 /// The pointer before the first code point; the step after it lands on 0.
 const BEFORE_START: usize = usize::MAX;
 
+/// The state override of a setter's run of the parser (§6.1): where the
+/// run starts, and which steps end it early.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Override {
+    SchemeStart,
+    Host,
+    Hostname,
+    Port,
+    PathStart,
+    Query,
+    Fragment,
+}
+
 /// Runs the basic URL parser on `input` against `base`, writing into `url`.
 pub(crate) fn parse(
     input: &str,
@@ -50,6 +63,26 @@ pub(crate) fn parse(
     url: &mut Record,
 ) -> Result<(), ParseError> {
     let input = input.trim_matches(|c: char| c <= ' ');
+    run(input, base, url, None)
+}
+
+/// Runs the basic URL parser on `input` over the existing `url`, from
+/// the state `over` names. The input keeps its leading and trailing
+/// spaces and controls, and a failure keeps what was set before it.
+pub(crate) fn parse_override(
+    input: &str,
+    url: &mut Record,
+    over: Override,
+) -> Result<(), ParseError> {
+    run(input, None, url, Some(over))
+}
+
+fn run(
+    input: &str,
+    base: Option<&Record>,
+    url: &mut Record,
+    over: Option<Override>,
+) -> Result<(), ParseError> {
     let input = if input.contains(['\t', '\n', '\r']) {
         Cow::Owned(
             input
@@ -60,14 +93,24 @@ pub(crate) fn parse(
     } else {
         Cow::Borrowed(input)
     };
+    let state = match over {
+        None | Some(Override::SchemeStart) => State::SchemeStart,
+        Some(Override::Host | Override::Hostname) => State::Host,
+        Some(Override::Port) => State::Port,
+        Some(Override::PathStart) => State::PathStart,
+        Some(Override::Query) => State::Query,
+        Some(Override::Fragment) => State::Fragment,
+    };
     let mut parser = Parser {
         input: &input,
         p: 0,
-        state: State::SchemeStart,
+        state,
         buffer: String::new(),
         at_sign_seen: false,
         inside_brackets: false,
         password_token_seen: false,
+        over,
+        done: false,
         base,
         url,
     };
@@ -83,6 +126,10 @@ struct Parser<'a> {
     at_sign_seen: bool,
     inside_brackets: bool,
     password_token_seen: bool,
+    /// The state override of a setter's run.
+    over: Option<Override>,
+    /// A step under the state override ended the run without failing.
+    done: bool,
     base: Option<&'a Record>,
     url: &'a mut Record,
 }
@@ -92,8 +139,8 @@ impl Parser<'_> {
         loop {
             let c = self.at(self.p);
             match self.state {
-                State::SchemeStart => self.scheme_start(c),
-                State::Scheme => self.scheme(c),
+                State::SchemeStart => self.scheme_start(c)?,
+                State::Scheme => self.scheme(c)?,
                 State::NoScheme => self.no_scheme(c)?,
                 State::SpecialRelativeOrAuthority => self.special_relative_or_authority(c),
                 State::PathOrAuthority => self.path_or_authority(c),
@@ -123,7 +170,7 @@ impl Parser<'_> {
                     }
                 }
             }
-            if self.p == self.input.len() {
+            if self.done || self.p == self.input.len() {
                 return Ok(());
             }
             self.p = self.next(self.p);
@@ -177,23 +224,46 @@ impl Parser<'_> {
         self.state = State::Fragment;
     }
 
-    fn scheme_start(&mut self, c: Option<char>) {
+    fn scheme_start(&mut self, c: Option<char>) -> Result<(), ParseError> {
         match c {
             Some(c) if c.is_ascii_alphabetic() => {
                 self.buffer.push(c.to_ascii_lowercase());
                 self.state = State::Scheme;
             }
+            _ if self.over.is_some() => return Err(ParseError::MissingScheme),
             _ => {
                 self.state = State::NoScheme;
                 self.back();
             }
         }
+        Ok(())
     }
 
-    fn scheme(&mut self, c: Option<char>) {
+    /// Whether the protocol setter keeps the scheme: the new one is
+    /// special and the old one is not, or the other way round, or the
+    /// URL would become a `file` URL with credentials or a port, or is
+    /// a `file` URL with an empty host.
+    fn scheme_change_refused(&self) -> bool {
+        let url = &*self.url;
+        url.is_special() != is_special_scheme(&self.buffer)
+            || (self.buffer == "file"
+                && (!url.username.is_empty() || !url.password.is_empty() || url.port.is_some()))
+            || (url.scheme == "file" && url.host.as_deref() == Some(""))
+    }
+
+    fn scheme(&mut self, c: Option<char>) -> Result<(), ParseError> {
         match c {
             Some(c) if c.is_ascii_alphanumeric() || matches!(c, '+' | '-' | '.') => {
                 self.buffer.push(c.to_ascii_lowercase());
+            }
+            Some(':') if self.over.is_some() => {
+                if !self.scheme_change_refused() {
+                    self.url.scheme = mem::take(&mut self.buffer);
+                    if self.url.port == default_port(&self.url.scheme) {
+                        self.url.port = None;
+                    }
+                }
+                self.done = true;
             }
             Some(':') => {
                 self.url.scheme = mem::take(&mut self.buffer);
@@ -212,6 +282,7 @@ impl Parser<'_> {
                     self.state = State::OpaquePath;
                 }
             }
+            _ if self.over.is_some() => return Err(ParseError::MissingScheme),
             _ => {
                 // not a scheme after all: start over from the first code point
                 self.buffer.clear();
@@ -219,6 +290,7 @@ impl Parser<'_> {
                 self.p = BEFORE_START;
             }
         }
+        Ok(())
     }
 
     fn no_scheme(&mut self, c: Option<char>) -> Result<(), ParseError> {
@@ -314,91 +386,5 @@ impl Parser<'_> {
         } else {
             self.back();
         }
-    }
-
-    fn authority(&mut self, c: Option<char>) -> Result<(), ParseError> {
-        if c == Some('@') {
-            if self.at_sign_seen {
-                self.buffer.insert_str(0, "%40");
-            }
-            self.at_sign_seen = true;
-            for cp in mem::take(&mut self.buffer).chars() {
-                if cp == ':' && !self.password_token_seen {
-                    self.password_token_seen = true;
-                    continue;
-                }
-                let target = if self.password_token_seen {
-                    &mut self.url.password
-                } else {
-                    &mut self.url.username
-                };
-                percent::encode_char(target, cp, EncodeSet::USERINFO);
-            }
-        } else if self.ends_authority(c) {
-            if self.at_sign_seen && self.buffer.is_empty() {
-                return Err(ParseError::HostMissing);
-            }
-            // the buffer holds the input's code points as they were, so the
-            // host starts the buffer's length in bytes before the pointer
-            self.p -= self.buffer.len();
-            self.back();
-            self.buffer.clear();
-            self.state = State::Host;
-        } else if let Some(c) = c {
-            self.buffer.push(c);
-        }
-        Ok(())
-    }
-
-    fn host(&mut self, c: Option<char>) -> Result<(), ParseError> {
-        let special = self.url.is_special();
-        if c == Some(':') && !self.inside_brackets {
-            if self.buffer.is_empty() {
-                return Err(ParseError::HostMissing);
-            }
-            self.url.host = Some(host::parse(&self.buffer, !special)?);
-            self.buffer.clear();
-            self.state = State::Port;
-        } else if self.ends_authority(c) {
-            self.back();
-            if special && self.buffer.is_empty() {
-                return Err(ParseError::HostMissing);
-            }
-            self.url.host = Some(host::parse(&self.buffer, !special)?);
-            self.buffer.clear();
-            self.state = State::PathStart;
-        } else if let Some(c) = c {
-            match c {
-                '[' => self.inside_brackets = true,
-                ']' => self.inside_brackets = false,
-                _ => {}
-            }
-            self.buffer.push(c);
-        }
-        Ok(())
-    }
-
-    fn port(&mut self, c: Option<char>) -> Result<(), ParseError> {
-        if let Some(d) = c.filter(char::is_ascii_digit) {
-            self.buffer.push(d);
-        } else if self.ends_authority(c) {
-            if !self.buffer.is_empty() {
-                let mut port: u32 = 0;
-                for d in self.buffer.bytes() {
-                    port = port * 10 + u32::from(d - b'0');
-                    if port > 0xffff {
-                        return Err(ParseError::InvalidPort);
-                    }
-                }
-                let port = port as u16;
-                self.url.port = (default_port(&self.url.scheme) != Some(port)).then_some(port);
-                self.buffer.clear();
-            }
-            self.state = State::PathStart;
-            self.back();
-        } else {
-            return Err(ParseError::InvalidPort);
-        }
-        Ok(())
     }
 }
