@@ -54,8 +54,10 @@ pub(crate) fn check_typeof(checker: &mut Checker, ast: &Ast, expr: ExprId) -> Re
         // when it truly is one (a function or global name resolves
         // there and takes no mark), and that mark is what the throw
         // analysis reads; the answer is String either way.
+        // A name that resolves records its type, which the lowering
+        // reads to tell whether the slot may hold an undefined cell.
         if !is_known_builtin_global(name) {
-            let _ = crate::check_type_of_ident::check(checker, ast, expr, name);
+            let _ = checker.type_of(ast, expr);
         }
         return Ok(Type::String);
     }
