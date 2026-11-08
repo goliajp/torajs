@@ -167,8 +167,7 @@ pub(super) fn restore_dynamic_calls(
         let Expr::Ident(f) = cloner.ast.get_expr(callee) else {
             continue;
         };
-        // a generator method's forwarder calls its factory (`__cm_gen_`)
-        if !(f.starts_with("__cm_") && !cloner.ast.generator_factory_classes.contains_key(f)
+        if !(f.starts_with("__cm_")
             || f.starts_with("__dispatch_")
             || f.starts_with("__supercall__"))
         {
@@ -247,10 +246,11 @@ fn restore_unrecorded(
     super_site::restore(cloner.ast, id, args, &site).then_some(true)
 }
 
-/// Neutralize the static callee a restore just unhooked. A live
-/// `Ident(__cm_…)` no call names reads as a value escape to every census
-/// of the method's uses: the vtable-slot argc tier then kept the whole
-/// slot off, and its rows answered their count for `arguments.length`.
+/// Neutralize the static callee a restore just unhooked. Left as a
+/// live `Ident(__cm_…)` no call names, it reads as a value escape to
+/// every whole-arena census of the method's uses: the vtable-slot argc
+/// tier then kept the whole slot off and its rows answered their
+/// declared count for `arguments.length`.
 fn drop_static_callee(ast: &mut Ast, callee: crate::ast::ExprId) {
     ast.exprs[callee.0 as usize] = Expr::Uninit;
 }
