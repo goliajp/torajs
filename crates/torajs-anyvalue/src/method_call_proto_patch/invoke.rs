@@ -133,6 +133,9 @@ pub(crate) unsafe fn builtin_proto_patch_method(
             {
                 return Some(out);
             }
+            if let Some(out) = arraylike_over_prim_patch(recv, patch_mid, fam, argv, argc) {
+                return Some(out);
+            }
             // §23.1.3 "intentionally generic" — an Array method the
             // program hung on %Object.prototype% (`Object.prototype
             // .pop = Array.prototype.pop; ({0: 0}).pop()`, test262
@@ -149,6 +152,35 @@ pub(crate) unsafe fn builtin_proto_patch_method(
         }
         Some(not_callable())
     }
+}
+
+/// The array-like lane behind a borrowed Array-prototype cell whose
+/// receiver is a number or a boolean, primitive or wrapper
+/// (`Number.prototype.push = Array.prototype.push; (5).push(7)`). Get
+/// found the method on the prototype, so the call runs its body over
+/// the receiver the way `Array.prototype.push.call(5, 7)` does: the
+/// nameless re-dispatch, which the number and boolean arms answer with
+/// the array-like scan. By name those arms miss, which is right only
+/// while no prototype holds the method. toString stays out: its body
+/// over a number looks up `join`, not the number's own toString.
+unsafe fn arraylike_over_prim_patch(
+    recv: AnyValue,
+    patch_mid: i64,
+    fam: i64,
+    argv: *const u64,
+    argc: i64,
+) -> Option<AnyValue> {
+    use crate::method_value::family::{ARR_PROTO_FAMILY, BOOL_PROTO_FAMILY, NUM_PROTO_FAMILY};
+    let recv_fam = recv_proto_family(recv);
+    if fam != ARR_PROTO_FAMILY
+        || patch_mid == torajs_rc::ANY_METHOD_TO_STRING
+        || !crate::method_call_arraylike::arraylike_supported(patch_mid)
+        || (recv_fam != NUM_PROTO_FAMILY && recv_fam != BOOL_PROTO_FAMILY)
+    {
+        return None;
+    }
+    let out = unsafe { crate::method_call::any_method_redispatch(recv, patch_mid, argv, argc) };
+    (out != crate::method_call::ANY_METHOD_NO_SUCH).then_some(out)
 }
 
 /// The array-like lane behind a borrowed Array-prototype cell whose

@@ -23,6 +23,7 @@ unsafe extern "C" {
 pub(crate) unsafe fn bool_method(
     recv: AnyValue,
     mid: i64,
+    name_str: *const u8,
     argv: *const u64,
     argc: i64,
 ) -> AnyValue {
@@ -35,6 +36,11 @@ pub(crate) unsafe fn bool_method(
             let p = __torajs_str_alloc(bytes.as_ptr(), bytes.len() as i64);
             return crate::nanbox_encode::__torajs_anyv_box_pointer(p as *mut c_void);
         }
+    }
+    // by name, `b.push` reads Boolean.prototype, which has no array
+    // method; only a reified builtin's re-dispatch carries no name
+    if !name_str.is_null() {
+        return unsafe { crate::method_call::method_no_such() };
     }
     if crate::method_call_arraylike::arraylike_supported(mid)
         && !crate::method_call_arraylike_mut::arraylike_mut_supported(mid)

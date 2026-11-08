@@ -62,6 +62,7 @@ const EXP_SHORTEST: i64 = i64::MIN;
 pub(crate) unsafe fn number_method(
     recv: AnyValue,
     mid: i64,
+    name_str: *const u8,
     argv: *const u64,
     argc: i64,
 ) -> AnyValue {
@@ -128,6 +129,10 @@ pub(crate) unsafe fn number_method(
                     boxed(__torajs_num_to_locale_i(n as i64))
                 }
             }
+            // by name, `n.push` reads Number.prototype, which has no
+            // array method; only a reified builtin's re-dispatch carries
+            // no name
+            _ if !name_str.is_null() => method_no_such(),
             m if crate::method_call_arraylike::arraylike_supported(m)
                 && !crate::method_call_arraylike_mut::arraylike_mut_supported(m) =>
             {
