@@ -76,6 +76,75 @@ pub(in crate::modules) fn splits_keeping(
     all && vars_once(lib_section)
 }
 
+/// [`splits`] for the module at `path`. A built-in module's class
+/// declarations land beside its functions when defining one runs
+/// nothing ([`builtin_class_stays`]): no code but the module and the
+/// built-in modules importing it can name the class, and none of them
+/// reads it before the module evaluates, so defining it at program
+/// start moves nothing a program can observe.
+pub(in crate::modules) fn splits_at(
+    ast: &Ast,
+    lib_section: &[Stmt],
+    inits_wait: bool,
+    path: &std::path::Path,
+) -> bool {
+    if !crate::modules::load_builtin::is_builtin(path) {
+        return splits(ast, lib_section, inits_wait);
+    }
+    splits_keeping(ast, lib_section, inits_wait, |c| {
+        builtin_class_stays(ast, lib_section, c)
+    })
+}
+
+/// A class declaration whose definition (§15.7.14) runs no code: no
+/// computed member name but a well-known symbol, no static field or
+/// block, and a heritage that is absent or a name no top-level `let` /
+/// `const` / `var` of the module binds (a class of its own, an import,
+/// or a global constructor), so it holds a value before any statement
+/// runs.
+fn builtin_class_stays(ast: &Ast, lib_section: &[Stmt], s: &Stmt) -> bool {
+    let Stmt::ClassDecl {
+        decl_id,
+        parent,
+        static_init,
+        ..
+    } = s
+    else {
+        return false;
+    };
+    if !static_init.is_empty() || !computed_keys_are_symbols(ast, *decl_id) {
+        return false;
+    }
+    let Some(p) = parent else {
+        return true;
+    };
+    let Expr::Ident(base) = ast.get_expr(*p) else {
+        return false;
+    };
+    !lib_section.iter().any(|t| {
+        let t = match t {
+            Stmt::ExportDecl {
+                inner: Some(inner), ..
+            } => inner.as_ref(),
+            other => other,
+        };
+        matches!(t, Stmt::LetDecl { name, .. } if name == base)
+    })
+}
+
+/// Every computed member name of the class is a well-known symbol
+/// (`[Symbol.iterator]`), which the class lowering reads by name.
+fn computed_keys_are_symbols(ast: &Ast, decl_id: u32) -> bool {
+    (ast.class_computed_keys.iter())
+        .filter(|((_, sent), _)| crate::ast::class_computed_owner::owns(ast, sent, decl_id))
+        .all(|(_, key)| match ast.get_expr(*key) {
+            Expr::Member { obj, .. } => {
+                matches!(ast.get_expr(*obj), Expr::Ident(n) if n == "Symbol")
+            }
+            _ => false,
+        })
+}
+
 /// A single-name `let` / `const` / `var` with an initializer: the one
 /// declaration whose initialization waits.
 pub(in crate::modules) fn init_waits(ast: &Ast, s: &Stmt) -> bool {
@@ -119,11 +188,14 @@ pub(in crate::modules) struct Deferred<'a> {
     pub(in crate::modules) inits: bool,
 }
 
+/// A function, a type, an ambient declaration, or the empty statement
+/// an overload signature parses to.
 fn declares_no_value(s: &Stmt) -> bool {
-    matches!(
-        s,
-        Stmt::FnDecl { .. } | Stmt::TypeDecl { .. } | Stmt::AmbientDecl { .. }
-    )
+    match s {
+        Stmt::FnDecl { .. } | Stmt::TypeDecl { .. } | Stmt::AmbientDecl { .. } => true,
+        Stmt::Block(b) => b.is_empty(),
+        _ => false,
+    }
 }
 
 /// A `var` anywhere in the statement, outside a nested function.
@@ -159,6 +231,45 @@ mod tests {
                    console.log(a, g());\n\
                    if (a) { let y = 1; console.log(y); }\n";
         assert!(splits(src));
+    }
+
+    #[test]
+    fn an_overload_signature_splits() {
+        let src = "export function f(a: string): string;\n\
+                   export function f(a: number): number;\n\
+                   export function f(a: any): any { return a; }\n\
+                   console.log(f(1));\n";
+        assert!(splits(src));
+    }
+
+    /// [`super::splits_at`] of `src` as the built-in module `node:x`.
+    fn builtin_splits(src: &str) -> bool {
+        let tokens = crate::lexer::tokenize(src).expect("tokenize");
+        let mut ast = crate::parser::parse(src, &tokens).expect("parse");
+        let stmts = std::mem::take(&mut ast.stmts);
+        let section = crate::modules::split_decls::split_declarations(&ast, stmts);
+        super::splits_at(&ast, &section, true, std::path::Path::new("node:events"))
+    }
+
+    #[test]
+    fn a_built_in_module_keeps_a_class_whose_definition_runs_nothing() {
+        for src in [
+            "class A {}\nexport class B extends A { m() { return 1; } }\n",
+            "import { E } from \"node:x\";\nclass C extends E {}\n",
+            "class D extends Error { static get k() { return 1; } }\n",
+            "class I { [Symbol.iterator]() { return [][Symbol.iterator](); } }\n",
+        ] {
+            assert!(builtin_splits(src), "{src}");
+            assert!(!splits(src), "{src}");
+        }
+        for src in [
+            "class S { static n = 1; }\n",
+            "class B { static { console.log(1); } }\n",
+            "const k = \"m\";\nclass K { [k]() {} }\n",
+            "function mk() { return class {}; }\nconst Base = mk();\nclass H extends Base {}\n",
+        ] {
+            assert!(!builtin_splits(src), "{src}");
+        }
     }
 
     #[test]

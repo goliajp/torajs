@@ -9,25 +9,24 @@
 //! [`DynBodies::enabled`]: it is on only when nothing past the static
 //! closure but the entry runs more than function declarations at
 //! program start — no module a side-effect clause (`import "./x"`,
-//! `import {} from "./x"`) requested past it, which ran in place
-//! there, and none that does not [`splits`], the candidates and the
-//! modules an `import defer` group walked included, whose declarations
-//! initialize there, and none such a group walked that a module only an
-//! `import()` reaches requested (`DeferState::walking_late`). Such a
-//! module may set state a waiting body reads, read state one sets, or
-//! print around it, so
-//! moving bodies to the import reorders them against it. No bound
-//! smaller than the program holds: two candidates' graphs share every
-//! static module, so state passes from a module below one candidate to
-//! one below another through it, and a candidate below another
-//! candidate is called from that one's import. A module that splits
-//! declares only functions, which §16.2.1.6.4 instantiates before any
-//! body runs, and single-name `let` / `const` / `var` whose
-//! initialization waits with its body (`lib_walk::defer_init`) when
-//! its first walk collects that body: with the switch on nothing but
-//! function declarations runs there. A module waiting for a deferred namespace
-//! read evaluates through its unit (`defer_phase`) whichever of that
-//! read and an `import()` reaching it comes first.
+//! `import {} from "./x"`) requested past it, which ran in place there,
+//! and none that does not [`splits`], the candidates and the modules an
+//! `import defer` group walked included, whose declarations initialize
+//! there, and none such a group walked that a module only an `import()`
+//! reaches requested (`DeferState::walking_late`). Such a module may
+//! set state a waiting body reads, read state one sets, or print around
+//! it, so moving bodies to the import reorders them against it. No
+//! bound smaller than the program holds: two candidates' graphs share
+//! every static module, so state passes from a module below one
+//! candidate to one below another through it, and a candidate below
+//! another candidate is called from that one's import. A module that
+//! splits declares only functions, which §16.2.1.6.4 instantiates
+//! before any body runs, and single-name `let` / `const` / `var` whose
+//! initialization waits with its body (`lib_walk::defer_init`) when its
+//! first walk collects that body: with the switch on nothing but
+//! function declarations runs there. A module waiting for a deferred
+//! namespace read evaluates through its unit (`defer_phase`) whichever
+//! of that read and an `import()` reaching it comes first.
 //!
 //! The switch is known only once a walk is over ([`resolve`]); the
 //! first takes it off and records what decides it. With it off every
@@ -54,7 +53,7 @@ use super::resolve_state::ResolveState;
 use super::static_resolution::EntrySeed;
 
 mod splits;
-pub(super) use splits::{Deferred, init_waits, splits, splits_keeping};
+pub(super) use splits::{Deferred, init_waits, splits_at, splits_keeping};
 
 /// The statements that wait for an `import()`.
 #[derive(Default)]
@@ -224,14 +223,13 @@ pub(super) fn ended_off(st: &ResolveState) -> bool {
 /// walk collects its statements and no other walk does. With it on, a
 /// module first met once the static closure drained, that no candidate
 /// names, no walk collected before and no `import defer` group holds,
-/// collects on its first non-side-effect walk when [`splits`] holds,
-/// and writes no `__eval`;
-/// a side-effect walk of one turns the switch off. A candidate's walk
-/// does not collect a
-/// module an earlier walk collected as its own, but calls that one's
-/// evaluation function (`splice::candidate_deps`). A walk of an
-/// `import defer` group (`deferred_group`) collects the module's own
-/// body on its first walk, the switch on or off.
+/// collects on its first non-side-effect walk when [`splits_at`] holds,
+/// and writes no `__eval`; a side-effect walk of one turns the switch
+/// off. A candidate's walk does not collect a module an earlier walk
+/// collected as its own, but calls that one's evaluation function
+/// (`splice::candidate_deps`). A walk of an `import defer` group
+/// (`deferred_group`) collects the module's own body on its first walk,
+/// the switch on or off.
 // the request fields plus the resolver state
 #[allow(clippy::too_many_arguments)]
 pub(super) fn evaluation_role(
@@ -280,7 +278,9 @@ pub(super) fn evaluation_role(
     // already in: a static module
     if !st.static_phase
         && !st.runs_at_startup.contains(target_path)
-        && (side_effect_only || st.defer.walking_late() || !splits(ast, lib_section, inits_wait))
+        && (side_effect_only
+            || st.defer.walking_late()
+            || !splits_at(ast, lib_section, inits_wait, target_path))
         && !is_entry
     {
         st.dyn_bodies
