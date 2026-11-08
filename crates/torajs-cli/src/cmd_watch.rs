@@ -258,6 +258,14 @@ pub(crate) fn child(args: &[String]) -> ExitCode {
             return ExitCode::from(2);
         }
     };
+    // the program sees its script's real path as argv[0], as under tr run
+    let script = match crate::cmd_run::script_path(path) {
+        Ok(s) => s,
+        Err(e) => {
+            eprintln!("error: {path}: {e}");
+            return ExitCode::from(1);
+        }
+    };
     let bin = Path::new(bin);
     let mut deps = Vec::new();
     // on failure the pipe closes empty as the process exits
@@ -277,7 +285,7 @@ pub(crate) fn child(args: &[String]) -> ExitCode {
         return ExitCode::from(1);
     }
     drop(pipe);
-    let e = Command::new(bin).args(argv).exec();
+    let e = Command::new(bin).arg0(&script).args(argv).exec();
     eprintln!("exec {}: {e}", bin.display());
     ExitCode::from(1)
 }

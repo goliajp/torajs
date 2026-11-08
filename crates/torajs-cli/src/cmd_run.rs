@@ -100,7 +100,7 @@ pub(crate) fn run(args: &[String]) -> ExitCode {
 
 /// The path the program sees as its script: the file's real path, as
 /// bun gives it in `process.argv[1]`, or `-` when the source is stdin.
-fn script_path(path: &str) -> std::io::Result<String> {
+pub(crate) fn script_path(path: &str) -> std::io::Result<String> {
     if path == "-" {
         return Ok(path.to_string());
     }
