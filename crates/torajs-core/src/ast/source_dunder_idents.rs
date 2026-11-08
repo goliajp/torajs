@@ -45,14 +45,11 @@ use crate::lexer::{Spanned, Token};
 
 pub fn record_source_spellings(ast: &mut Ast, tokens: &[Spanned]) {
     for t in tokens {
-        match &t.token {
-            Token::Ident(n) if n.starts_with("__") => {
-                if !ast.source_dunder_idents.contains(n) {
-                    ast.source_dunder_idents.insert(n.clone());
-                }
+        if let Token::Ident(n) = &t.token {
+            ast.census.note(n);
+            if n.starts_with("__") && !ast.source_dunder_idents.contains(n) {
+                ast.source_dunder_idents.insert(n.clone());
             }
-            Token::Ident(n) if n == "arguments" => ast.census.arguments = true,
-            _ => {}
         }
     }
 }
@@ -62,13 +59,31 @@ pub fn record_source_spellings(ast: &mut Ast, tokens: &[Spanned]) {
 /// same token streams as the `__` spellings above, so an imported
 /// module, an eval text, an injected helper's source and a template
 /// interpolation all count; a pass that mints such a node itself sets
-/// the bit where it mints (`Ast::arguments_ident`).
+/// the bit where it mints (`Ast::arguments_ident`), and one that mints
+/// an identifier from a name it was handed passes the name to
+/// [`ProgramCensus::note`].
 #[derive(Debug, Clone, Copy, Default)]
 pub(crate) struct ProgramCensus {
     /// An `arguments` identifier may be in the arena: spelled by a
     /// token stream (§10.4.4 makes the object observable only through
     /// that name) or minted by a pass.
     pub(crate) arguments: bool,
+    /// An `eval`, `Function` or `__t262_evalScript` identifier may be
+    /// in the arena: the names every rewrite of `desugar_eval` keys on
+    /// (§19.2.1 direct and indirect eval, §20.2.1.1 the Function
+    /// constructor, the test262 host's `$262.evalScript`).
+    pub(crate) eval: bool,
+}
+
+impl ProgramCensus {
+    /// Record an identifier spelled `name`.
+    pub(crate) fn note(&mut self, name: &str) {
+        match name {
+            "arguments" => self.arguments = true,
+            "eval" | "Function" | "__t262_evalScript" => self.eval = true,
+            _ => {}
+        }
+    }
 }
 
 impl Ast {

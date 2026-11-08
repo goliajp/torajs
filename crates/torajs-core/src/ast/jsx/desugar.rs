@@ -96,7 +96,11 @@ pub(super) fn add(ast: &mut Ast, e: Expr, span: Span) -> ExprId {
 fn path_expr(ast: &mut Ast, parts: &[String], span: Span) -> ExprId {
     let head = match parts[0].as_str() {
         "this" => Expr::This,
-        n => Expr::Ident(n.to_string()),
+        // a pragma comment can name it, which no token stream carries
+        n => {
+            ast.census.note(n);
+            Expr::Ident(n.to_string())
+        }
     };
     let mut e = add(ast, head, span);
     for p in &parts[1..] {
@@ -130,7 +134,11 @@ pub(super) fn tag_expr(ast: &mut Ast, name: &JsxName, span: Span) -> ExprId {
     match name {
         n if is_intrinsic(n) => add(ast, Expr::String(n.to_string().into()), span),
         JsxName::Member(parts) => path_expr(ast, parts, span),
-        n => add(ast, Expr::Ident(n.to_string()), span),
+        n => {
+            let n = n.to_string();
+            ast.census.note(&n);
+            add(ast, Expr::Ident(n), span)
+        }
     }
 }
 
