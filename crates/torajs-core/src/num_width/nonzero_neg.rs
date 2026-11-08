@@ -81,10 +81,10 @@ pub(super) fn collect(
             .iter()
             .filter(|(n, at)| {
                 let frame =
-                    body.name.is_empty() || (body.binds_frame_local(n) && !toplevel.contains(*n));
+                    body.name.is_empty() || (body.binds_frame_local(n) && !toplevel.contains(**n));
                 frame && !captured.contains(*n) && at.iter().all(|e| own.contains(e))
             })
-            .map(|(n, _)| n.clone())
+            .map(|(n, _)| n.to_string())
             .collect();
         scan.seq(body.stmts(), &mut Env::default());
     }
@@ -96,21 +96,21 @@ pub(super) fn collect(
 /// the names some closure captured. A name with no write at all is a
 /// `const` or never reassigned; it gets an empty site set, which every
 /// body owns.
-fn census(ast: &Ast) -> (HashMap<String, Vec<ExprId>>, HashSet<String>) {
-    let mut sites: HashMap<String, Vec<ExprId>> = HashMap::default();
-    let mut captured: HashSet<String> = HashSet::default();
+fn census(ast: &Ast) -> (HashMap<&str, Vec<ExprId>>, HashSet<&str>) {
+    let mut sites: HashMap<&str, Vec<ExprId>> = HashMap::default();
+    let mut captured: HashSet<&str> = HashSet::default();
     for (i, e) in ast.exprs.iter().enumerate() {
         let eid = ExprId(i as u32);
         match e {
             Expr::Assign { target, .. } | Expr::PostIncr { target, .. } => {
                 if let Expr::Ident(n) = ast.get_expr(*target) {
-                    sites.entry(n.clone()).or_default().push(eid);
+                    sites.entry(n.as_str()).or_default().push(eid);
                 }
             }
             Expr::Ident(n) => {
-                sites.entry(n.clone()).or_default();
+                sites.entry(n.as_str()).or_default();
             }
-            Expr::Closure { captures, .. } => captured.extend(captures.iter().cloned()),
+            Expr::Closure { captures, .. } => captured.extend(captures.iter().map(String::as_str)),
             _ => {}
         }
     }
