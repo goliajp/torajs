@@ -41,3 +41,4 @@ pub mod typedarray_subclass;
 pub mod uint8array_codec;
 pub mod uint8array_convert;
 pub mod view_extent;
+pub mod wrapper_data;

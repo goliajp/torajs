@@ -419,6 +419,7 @@ dependencies = [
 name = "torajs-buffer"
 version = "0.1.0"
 dependencies = [
+ "torajs-abi",
  "torajs-anyvalue",
  "torajs-mmalloc",
  "torajs-rc",

@@ -137,12 +137,13 @@ function __sc_error(v: any): any {
 }
 
 // a Boolean, Number, String or BigInt object, or undefined for any other.
-// `Number.prototype.valueOf.call(v)` would read the value past an own
-// `valueOf`, but a builtin method called through `call` links the
-// String exotic object (about 0.26 MB) into every clone
+// The clone holds the cell's [[NumberData]] / [[BooleanData]]:
+// `Number(v)` or `v == true` would run an own or patched `valueOf`,
+// and a builtin method called through `call` links the String exotic
+// object (about 0.6 MB) into every clone
 function __sc_boxed(v: any): any {
-  if (v instanceof Number) return new Number(Number(v));
-  if (v instanceof Boolean) return new Boolean(v == true);
+  if (v instanceof Number) return new Number(__torajs_number_data(v));
+  if (v instanceof Boolean) return new Boolean(__torajs_boolean_data(v) === 1);
   if (v instanceof String) return __sc_string_object(v);
   // `Object(1n)` answers the primitive here, so no BigInt object
   // reaches this

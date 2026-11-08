@@ -77,12 +77,12 @@ fn declare_host_kernels(
 ) {
     use crate::modules::load_builtin::PROCESS_END;
     use crate::ssa_lower_call_class_synth::{
-        base64, child_process, crypto, os, process_env, procx, text_codec, url, util_types,
-        view_extent,
+        base64, child_process, clone_kernels, crypto, os, process_env, procx, text_codec, url,
+        util_types,
     };
     let (mut crypto_used, mut env_used, mut os_used) = (false, false, false);
     let (mut child_process_used, mut util_types_used) = (false, false);
-    let mut view_extent_used = false;
+    let mut clone_kernels_used = 0u8;
     let (mut url_used, mut url_printed) = (false, false);
     let mut procx_used = false;
     let mut text_codec_used = false;
@@ -103,7 +103,7 @@ fn declare_host_kernels(
             procx::TEXT | procx::NUMBER | PROCESS_END => procx_used = true,
             child_process::RUN | child_process::UTF8 => child_process_used = true,
             util_types::IS_PROMISE => util_types_used = true,
-            view_extent::VIEW_EXTENT => view_extent_used = true,
+            n if clone_kernels::bit(n) != 0 => clone_kernels_used |= clone_kernels::bit(n),
             url::INSPECT => url_printed = true,
             text_codec::LABEL
             | text_codec::ENCODE
@@ -131,8 +131,8 @@ fn declare_host_kernels(
     if util_types_used {
         util_types::declare(module, fn_table);
     }
-    if view_extent_used {
-        view_extent::declare(module, fn_table);
+    if clone_kernels_used != 0 {
+        clone_kernels::declare(module, fn_table, clone_kernels_used);
     }
     if url_used {
         url::declare(ast, module, fn_table);

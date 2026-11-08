@@ -29,5 +29,6 @@ crate-type = ["rlib", "staticlib"]
 # throws) crosses by `extern "C"` at `tr build` link time, the same
 # way torajs-date reaches rc and str.
 torajs-rc = { path = "../torajs-rc" }
+torajs-abi = { path = "../torajs-abi" }
 torajs-anyvalue = { path = "../torajs-anyvalue" }
 torajs-mmalloc = { path = "../torajs-mmalloc" }
