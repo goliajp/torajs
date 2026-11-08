@@ -15,7 +15,7 @@ use torajs_abi::str::{
 };
 use torajs_core::ssa::{FuncId, InstKind, Module, Operand};
 
-const APPEND_LIT_NAME: &str = "__torajs_str_append_lit";
+pub(crate) const APPEND_LIT_NAME: &str = "__torajs_str_append_lit";
 
 /// The module's consuming short-literal append.
 #[derive(Debug, Clone, Copy)]

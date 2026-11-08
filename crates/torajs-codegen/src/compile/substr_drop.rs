@@ -10,7 +10,7 @@
 
 use torajs_core::ssa::{FuncId, InstKind, Module, Operand};
 
-const SUBSTR_DROP_NAME: &str = "__torajs_substr_drop";
+pub(crate) const SUBSTR_DROP_NAME: &str = "__torajs_substr_drop";
 
 /// The module's substring release.
 #[derive(Debug, Clone, Copy)]

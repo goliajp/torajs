@@ -18,7 +18,7 @@
 
 use torajs_core::ssa::{FuncId, InstKind, Module, Operand};
 
-const ASSIGN_VIEW_NAME: &str = "__torajs_str_assign_view";
+pub(crate) const ASSIGN_VIEW_NAME: &str = "__torajs_str_assign_view";
 
 /// The module's string-slot view store.
 #[derive(Debug, Clone, Copy)]
