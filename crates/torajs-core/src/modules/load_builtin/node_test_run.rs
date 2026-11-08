@@ -24,7 +24,9 @@ function __body(t: __TestNode, ctx: any): any {
 }
 
 async function __run_test(t: __TestNode): Promise<void> {
-  const ctx = __context(t);
+  // held as `any`: typed with its class, this local makes the
+  // function's state machine several times larger
+  const ctx: any = new TestContext(t);
   const sub = !t.parent.suite;
   const done = t.body.length >= 2;
   __active.push(t);

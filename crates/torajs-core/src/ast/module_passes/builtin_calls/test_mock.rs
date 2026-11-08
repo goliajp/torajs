@@ -25,7 +25,7 @@
 //! and a direct eval anywhere.
 
 use super::{has_direct_eval, in_builtin};
-use crate::ast::{Ast, Expr, ExprId, Stmt, top_ref_frames};
+use crate::ast::{AccessorKind, Ast, ClassMethod, Expr, ExprId, Stmt, top_ref_frames};
 use crate::modules::TestDecls;
 use std::collections::{HashMap, HashSet};
 use std::ops::Range;
@@ -90,31 +90,30 @@ pub(super) fn drop_unreachable_mock(
     crate::modules::sweep_dead_exprs(ast, floor);
 }
 
-/// Take a context's `mock` accessor out of the object `test` builds:
-/// no code holds a context to read it from.
+/// Take a context's `mock` getter out of the class `test` declares for
+/// it: no code holds a context to read it from.
 fn drop_context_accessor(ast: &mut Ast, builtin_exprs: &[Range<usize>], names: &[String]) {
-    let builds_one = |ast: &Ast, v: ExprId| {
-        let Expr::ArrowFn { body, .. } = ast.get_expr(v) else {
-            return false;
-        };
+    let builds_one = |ast: &Ast, m: &ClassMethod| {
         let mut hit = false;
-        for s in body {
-            top_ref_frames(ast, s, names, &mut |_, _| hit = true);
+        if m.name.as_str() == Some("mock") && m.accessor_kind == Some(AccessorKind::Getter) {
+            for s in &m.body {
+                top_ref_frames(ast, s, names, &mut |site, _| {
+                    hit = hit || in_builtin(builtin_exprs, site)
+                });
+            }
         }
         hit
     };
-    for i in builtin_exprs.iter().flat_map(|r| r.clone()) {
-        let Expr::ObjectLit { fields } = &ast.exprs[i] else {
+    for i in 0..ast.stmts.len() {
+        let Stmt::ClassDecl { methods, .. } = &ast.stmts[i] else {
             continue;
         };
-        let keep: Vec<bool> = (fields.iter())
-            .map(|(k, v)| k.as_str() != Some("__getter_mock") || !builds_one(ast, *v))
-            .collect();
-        if let Expr::ObjectLit { fields } = &mut ast.exprs[i]
+        let keep: Vec<bool> = methods.iter().map(|m| !builds_one(ast, m)).collect();
+        if let Stmt::ClassDecl { methods, .. } = &mut ast.stmts[i]
             && keep.contains(&false)
         {
             let mut keep = keep.into_iter();
-            fields.retain(|_| keep.next().unwrap_or(true));
+            methods.retain(|_| keep.next().unwrap_or(true));
         }
     }
 }

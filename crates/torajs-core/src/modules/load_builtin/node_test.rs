@@ -25,7 +25,8 @@
 //! started after its test finished runs at the root and fails.
 //! `mock` is `internal/test_runner/mock`'s.
 //! Not provided: timeouts, `snapshot` and `run`; a test's context
-//! carries only its `name`, `test` and `mock`, and a hook that throws
+//! carries only its `name`, `test` and `mock` (on `TestContext`'s
+//! prototype, as Node's are), and a hook that throws
 //! fails the test it ran for with the hook's own error.
 //! Running the tests is part two ([`super::node_test_run`]).
 
@@ -259,16 +260,28 @@ function __next(p: __TestNode): void {
   if (p.drained !== undefined) p.drained(undefined);
 }
 
-// a test's mocks are made on first use and restored once it ends
-function __context(t: __TestNode): any {
-  return {
-    name: t.name,
-    test: (a?: any, b?: any, c?: any): Promise<void> => __declare(false, a, b, c, "", t).done,
-    get mock(): any {
-      if (t.mocks === undefined) t.mocks = new __MockTracker();
-      return t.mocks;
-    },
-  };
+// a test's context, its members on the prototype as Node's are; a
+// test's mocks are made on first use and restored once it ends
+class TestContext {
+  // untyped: the node arrives read back out of an `any[]` (a parent's
+  // `children`), and a field typed with its class does not read such a
+  // value back correctly; a stopgap around that compiler defect, typed
+  // `__TestNode` again once the defect is fixed
+  #test: any;
+  constructor(t: any) {
+    this.#test = t;
+  }
+  get name(): string {
+    return this.#test.name;
+  }
+  get mock(): any {
+    const t = this.#test;
+    if (t.mocks === undefined) t.mocks = new __MockTracker();
+    return t.mocks;
+  }
+  test(name?: any, options?: any, fn?: any): Promise<void> {
+    return __declare(false, name, options, fn, "", this.#test).done;
+  }
 }
 
 "#;
