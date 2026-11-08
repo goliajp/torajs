@@ -182,7 +182,9 @@ impl<'a> CoffMemberObj<'a> {
             .and_then(|r| r.get(..count * CoffRelocation::SIZE))
             .ok_or(truncated("relocations"))?;
         table
-            .chunks_exact(CoffRelocation::SIZE)
+            .as_chunks::<{ CoffRelocation::SIZE }>()
+            .0
+            .iter()
             .skip(skip)
             .map(|r| Ok(CoffRelocation::parse(r)?))
             .collect()

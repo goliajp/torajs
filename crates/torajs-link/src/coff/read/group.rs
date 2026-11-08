@@ -22,12 +22,15 @@ pub struct SectionGroup<'n, K> {
     pub members: Vec<K>,
 }
 
+/// An output section's name and its inputs, each with its own name.
+type Pending<'n, K> = (&'n [u8], Vec<(&'n [u8], K)>);
+
 /// `sections`, each a key and its input section name, grouped by
 /// output section: groups in the order their first input appears,
 /// inputs sorted by name, inputs with equal names in the order given.
 pub fn group_sections<'n, K: Copy>(sections: &[(K, &'n [u8])]) -> Vec<SectionGroup<'n, K>> {
     let mut at: HashMap<&[u8], usize> = HashMap::new();
-    let mut groups: Vec<(&'n [u8], Vec<(&'n [u8], K)>)> = Vec::new();
+    let mut groups: Vec<Pending<'n, K>> = Vec::new();
     for &(key, name) in sections {
         let base = section_group(name).0;
         let i = *at.entry(base).or_insert_with(|| {
