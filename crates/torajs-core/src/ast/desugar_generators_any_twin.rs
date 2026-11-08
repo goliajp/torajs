@@ -24,7 +24,7 @@
 //! a value (the callee of a direct call does not count), its
 //! capturing expression's wrapper is, or the checker found a direct
 //! call handing it an `any` argument and asked for the twin
-//! ([`Ast::generator_twin_requests`]; the driver compiles again). A
+//! ([`Ast::recompile_requests`]; the driver compiles again). A
 //! generator nothing reaches that way carries no twin. A generator
 //! expression that reads an enclosing local by
 //! reference shares its wrapper's capture record with the twin: the
@@ -49,7 +49,7 @@ pub(crate) fn generator_any_twin(ast: &mut Ast, name: &str) -> Option<String> {
         return Some(twin);
     }
     if ast.generator_factory_classes.contains_key(name) && !name.starts_with(PREFIX) {
-        ast.generator_twin_requests.insert(name.to_string());
+        ast.recompile_requests.insert(name.to_string());
     }
     None
 }
@@ -78,7 +78,7 @@ pub(crate) fn minted_generator_any_twin(ast: &Ast, name: &str) -> Option<String>
 /// the caller-side coerce, since the factory itself is no body to clone.
 pub(crate) fn generator_any_twin_barred(ast: &Ast, name: &str) -> bool {
     ast.generator_factory_classes.contains_key(name)
-        && ast.generator_twin_requests.contains(name)
+        && ast.recompile_requests.contains(name)
         && minted_generator_any_twin(ast, name).is_none()
 }
 
@@ -191,11 +191,11 @@ pub(crate) fn apply_twin_ret_requests(
 pub(super) fn twin_field_ann(ast: &Ast, class: &str, field: &str, ann: &str) -> Option<String> {
     let delegate = (field.strip_prefix("__yieldstar_step_")).map(|n| format!("__yieldstar_it_{n}"));
     let slot = delegate.as_deref().unwrap_or(field);
-    if (ast.generator_twin_requests).contains(&either_field_request(class, slot)) {
+    if (ast.recompile_requests).contains(&either_field_request(class, slot)) {
         return Some("any".into());
     }
     let key = twin_field_request(class, slot);
-    if !ast.generator_twin_requests.contains(&key) {
+    if !ast.recompile_requests.contains(&key) {
         return None;
     }
     match delegate {
@@ -236,7 +236,7 @@ pub(super) fn mint_generator_any_twins(ast: &mut Ast) -> bool {
                 ..
             } if type_params.is_empty()
                 && !name.starts_with(PREFIX)
-                && (ast.generator_twin_requests.contains(name)
+                && (ast.recompile_requests.contains(name)
                     || escaped.contains(name.as_str()) && params.iter().any(lossy_param))
                 && !linked.iter().any(|(_, g)| g == name)
                 && !holds_wrapper(ast, body, &by_eid) =>
@@ -389,7 +389,7 @@ mod tests {
 
     fn asked(requests: &[String]) -> Ast {
         Ast {
-            generator_twin_requests: requests.iter().cloned().collect(),
+            recompile_requests: requests.iter().cloned().collect(),
             ..Ast::default()
         }
     }

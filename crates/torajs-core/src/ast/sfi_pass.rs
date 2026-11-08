@@ -15,7 +15,8 @@
 
 mod matchers;
 
-use super::{Ast, BinOp, Expr, Stmt};
+use super::sfi_safe::split_loop_asked;
+use super::{Ast, BinOp, Expr, ExprId, Stmt};
 use matchers::{for_i_x_length_match, match_split_call_with_lit_sep};
 
 /// P-iter Phase 3 — rewrite `let X = E.split(LIT); for (let I = 0; I <
@@ -85,7 +86,7 @@ fn rewrite_sfi_walk_list(ast: &mut Ast, stmts: &mut Vec<Stmt>, ctx: &mut SplitFo
         // Look back for `let X = E.split(LIT)` in this block. Scan
         // i-1 → 0; bail at the first stmt that references X with a
         // shape other than the X-declaration.
-        let mut found_j: Option<usize> = None;
+        let mut found_j: Option<(usize, ExprId)> = None;
         let mut hit_blocker = false;
         for j in (0..i).rev() {
             if to_remove.contains(&j) {
@@ -97,7 +98,7 @@ fn rewrite_sfi_walk_list(ast: &mut Ast, stmts: &mut Vec<Stmt>, ctx: &mut SplitFo
                 && name == &x_name
             {
                 if match_split_call_with_lit_sep(ast, *init).is_some() {
-                    found_j = Some(j);
+                    found_j = Some((j, *init));
                 }
                 break;
             }
@@ -108,12 +109,11 @@ fn rewrite_sfi_walk_list(ast: &mut Ast, stmts: &mut Vec<Stmt>, ctx: &mut SplitFo
             }
         }
         let _ = hit_blocker;
-        let Some(j) = found_j else { continue };
-        // Verify body / trailing escape constraints.
-        let (parent_eid, sep_eid) = match &stmts[j] {
-            Stmt::LetDecl { init, .. } => match_split_call_with_lit_sep(ast, *init).unwrap(),
-            _ => unreachable!(),
-        };
+        let Some((j, call)) = found_j else { continue };
+        let (parent_eid, sep_eid) = match_split_call_with_lit_sep(ast, call).unwrap();
+        if split_loop_asked(ast, parent_eid, call) {
+            continue;
+        }
         let body_box = match &stmts[i] {
             Stmt::For { body, .. } => body.clone(),
             _ => continue,

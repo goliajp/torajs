@@ -157,7 +157,7 @@ fn check_round(
     let warnings = round_warnings(&c, ast, admitted);
     let before_mono = c.errors.len();
     let mut mono = crate::check_monomorph::monomorphize_and_check(&mut c, ast);
-    (mono.mono_ast.generator_twin_requests).extend(std::mem::take(&mut c.twin_field_requests));
+    (mono.mono_ast.recompile_requests).extend(std::mem::take(&mut c.recompile_requests));
     // the census over the mono program sees the specializations' writes,
     // which no run over the generic program did: a read that would
     // answer otherwise under them asks for a round seeded with them
@@ -210,8 +210,8 @@ fn check_round(
     // asked for is not the program's reading
     let census = census.filter(|_| {
         mono.mono_ast
-            .generator_twin_requests
-            .is_subset(&ast.generator_twin_requests)
+            .recompile_requests
+            .is_subset(&ast.recompile_requests)
     });
     Ok((
         (

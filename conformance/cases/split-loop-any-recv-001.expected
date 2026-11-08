@@ -1,0 +1,17 @@
+for 0 a
+for 1 b
+for 2 c
+for 0 x&
+for 1 y
+of c
+of d
+of x-
+of y
+idx 1
+idx 2
+idx x,
+idx y
+str p
+str q
+str-of p
+str-of q

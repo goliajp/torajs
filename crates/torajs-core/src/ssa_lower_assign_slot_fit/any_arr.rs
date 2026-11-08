@@ -5,7 +5,7 @@ use crate::ssa::{InstKind, Operand, Type};
 use crate::ssa_lower::LowerCtx;
 
 /// An `any` value meeting a typed `Arr<T>` slot (`a = o` with `o:
-/// any`, a split on an `any` receiver rebound into a `string[]`): the
+/// any`, in a body no call enters, below): the
 /// box is decode-copied into a fresh typed block at the boundary, the
 /// crossing the binding lane makes for an `Array<Any>` init under a
 /// typed annotation (chunk 698); a non-array, or an element the kind

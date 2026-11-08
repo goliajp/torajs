@@ -48,7 +48,7 @@ pub(crate) fn lower_to_ssa(
     let (ast, artifacts, warnings) = loop {
         let (ast, artifacts, warnings) =
             check_program(input, &src, &tokens, sloppy_goal, &requests, front, &mut t)?;
-        let asked = &artifacts.5.mono_ast.generator_twin_requests;
+        let asked = &artifacts.5.mono_ast.recompile_requests;
         if asked.is_subset(&requests) {
             break (ast, artifacts, warnings);
         }
@@ -105,16 +105,16 @@ fn check_program(
     t: &mut PhaseTimer,
 ) -> Result<(torajs_core::ast::Ast, check::CheckArtifacts, Vec<String>), ExitCode> {
     let dialect = dialect_of(Some(std::path::Path::new(input)));
-    let mut ast = parser::parse_program(src, tokens, sloppy_goal, dialect).map_err(|e| {
-        eprintln!("parse error: {e}");
-        ExitCode::from(1)
-    })?;
+    let mut ast = parser::parse_program_asked(src, tokens, sloppy_goal, dialect, requests)
+        .map_err(|e| {
+            eprintln!("parse error: {e}");
+            ExitCode::from(1)
+        })?;
     ast.source = src.to_string();
     ast.warm_newline_cache();
     // RFC 20260810-sloppy-goal-arguments S1 — goal bit from the input
     // extension (bun mapping: `.cts` = CommonJS sloppy).
     ast.sloppy_script_goal = sloppy_goal;
-    ast.generator_twin_requests = requests.clone();
     ast.jsx_base = front.jsx.clone();
     ast.host_target = front.target;
     // Goal-triage gates that must beat the resolver's diagnostics —

@@ -14,7 +14,7 @@ impl<'a> Parser<'a> {
     /// closure in it) writes takes the array lane instead: its variable
     /// is an ordinary mutable binding. A `const` head's writes throw.
     pub(super) fn split_iter_source(
-        &self,
+        &mut self,
         kind: &str,
         src: ExprId,
         head_is_const: bool,
@@ -31,6 +31,12 @@ impl<'a> Parser<'a> {
         if kind != "of" || name != "split" || !lit_sep {
             return None;
         }
+        let (obj, sep) = (*obj, args[0]);
+        // a receiver the checker found not to be a string takes the
+        // array lane, whose `split` call is the receiver's own
+        if crate::ast::sfi_safe::split_loop_asked(&mut self.ast, obj, src) {
+            return None;
+        }
         let written = !head_is_const
             && crate::ssa_lower_closure_captures::collect_assigned_names_scoped(
                 &self.ast,
@@ -38,6 +44,6 @@ impl<'a> Parser<'a> {
                 &[],
             )
             .contains(var_name);
-        (!written).then_some((*obj, args[0]))
+        (!written).then_some((obj, sep))
     }
 }

@@ -1533,12 +1533,11 @@ pub struct Ast {
     /// The same counts keyed by (name, span start, end): a nested
     /// generator's name is not unique, and a pass renaming one reads it.
     pub gen_param_destr_prefix_at: std::collections::HashMap<(String, u32, u32), usize>,
-    /// Generator factories that need an all-`any` twin no syntactic read
-    /// reveals (a direct call handed an `any` argument), and iterator
-    /// fields `<class>.<field>` that hold such a twin's instance, known
-    /// only once checked (`desugar_generators_any_twin`). The checker
-    /// records them; the driver compiles again with this set seeded.
-    pub generator_twin_requests: std::collections::HashSet<String>,
+    /// What a check asked the driver to compile again with: generator
+    /// factories needing an all-`any` twin and the iterator fields holding
+    /// one (`desugar_generators_any_twin`), and split loops whose receiver
+    /// is not a string (`split_loop_request`).
+    pub recompile_requests: std::collections::HashSet<String>,
     /// A type declaration's fields as written, literal types kept
     /// (`check_type_ann::literal`), keyed by its name — the checker's
     /// alone; its AST fields spell each literal as its base type. `None`

@@ -27,7 +27,24 @@ pub fn parse_program(
     script_goal: bool,
     dialect: Dialect,
 ) -> Result<Ast, String> {
-    let mut ast = Ast::default();
+    parse_program_asked(source, tokens, script_goal, dialect, &Default::default())
+}
+
+/// [`parse_program`] for a round the driver compiles again with the
+/// `requests` a previous check made ([`Ast::recompile_requests`]),
+/// some of which the parser itself answers (a split loop left as
+/// written, `split_iter_source`).
+pub fn parse_program_asked(
+    source: &str,
+    tokens: &[Spanned],
+    script_goal: bool,
+    dialect: Dialect,
+    requests: &std::collections::HashSet<String>,
+) -> Result<Ast, String> {
+    let mut ast = Ast {
+        recompile_requests: requests.clone(),
+        ..Ast::default()
+    };
     let goal = Goal {
         script_goal,
         dialect,
