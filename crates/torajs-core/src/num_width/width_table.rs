@@ -11,7 +11,7 @@ use super::container::{UnionFind, canon_spelling};
 use super::{ByName, KeySet, SlotKey, SlotKeyData, SlotKeyId, SlotKeys};
 use crate::ast::ExprId;
 use crate::ast::PropKey;
-use std::collections::HashSet;
+use crate::ssa::id_hash::HashSet;
 
 /// Frozen analysis result: the poison fixpoint over canonical alias
 /// classes (scalar slots and container elem/field points in one
@@ -46,7 +46,7 @@ pub(crate) struct WidthTable {
     /// The lifted closures returning a capture that holds a cell,
     /// built on the first question
     /// (`crate::ssa_lower_body_returns_closure::cell_capture_rets`).
-    pub(super) cell_capture_rets: std::cell::OnceCell<HashSet<String>>,
+    pub(super) cell_capture_rets: std::cell::OnceCell<std::collections::HashSet<String>>,
     /// The mirror of `fallthrough_fns`: `(fn name, param name)` pairs
     /// some call site hands the `undefined` sentinel. The parameter's
     /// own body asks here, because the value arrives from a caller

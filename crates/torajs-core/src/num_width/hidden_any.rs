@@ -17,7 +17,8 @@
 //! function (sibling blocks, or an inner one shadowing an outer one)
 //! are retyped apart; names resolve by block scope (`hidden_any_scope`).
 
-use std::collections::{HashMap, HashSet, VecDeque};
+use crate::ssa::id_hash::{HashMap, HashSet};
+use std::collections::VecDeque;
 
 use super::captures::bodies;
 use super::{Analysis, KeySet, Scope, SlotKeyId, SlotKeys};
@@ -171,7 +172,7 @@ pub(super) fn collect(
 ) -> HiddenAny {
     let bodies = bodies(a.ast);
     // one pass per closure nesting level settles the captures
-    let mut caps = CapMap::new();
+    let mut caps = CapMap::default();
     let mut origins = Vec::new();
     let lookups = std::cell::OnceCell::new();
     let any_params = std::cell::OnceCell::new();
@@ -180,14 +181,14 @@ pub(super) fn collect(
         let mut g = Graph {
             any_escaped,
             keys: &a.keys,
-            edges: HashMap::new(),
+            edges: HashMap::default(),
             escaped_values: &escaped_values,
             seeds: (elem_params.iter())
                 .map(|(f, p)| Node::Read(a.keys.param(f, p)))
                 .collect(),
             decls: Vec::new(),
             caps_in: caps,
-            caps_out: CapMap::new(),
+            caps_out: CapMap::default(),
             origins_in: origins,
             lookups: &lookups,
             any_params: &any_params,
@@ -254,7 +255,7 @@ impl Graph<'_> {
         }
         let kind_seeds = self.kind_seeds();
         self.seeds.extend(kind_seeds);
-        let mut tainted: HashSet<Node> = HashSet::new();
+        let mut tainted: HashSet<Node> = HashSet::default();
         let mut work: VecDeque<Node> = self.seeds.into_iter().collect();
         while let Some(n) = work.pop_front() {
             if tainted.insert(n.clone()) {

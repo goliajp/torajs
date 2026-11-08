@@ -36,7 +36,7 @@
 //!
 //! Missing any of them only keeps the F64 face, never a wrong answer.
 
-use std::collections::{HashMap, HashSet};
+use crate::ssa::id_hash::{HashMap, HashSet};
 
 use super::captures::Body;
 use crate::ast::desugar_async_sm_walk::visit_expr_children;
@@ -52,7 +52,7 @@ type Env = HashSet<String>;
 
 struct Scan<'a> {
     ast: &'a Ast,
-    types: &'a HashMap<ExprId, Type>,
+    types: &'a std::collections::HashMap<ExprId, Type>,
     /// Names the current body may carry a fact for (rule 3).
     eligible: HashSet<String>,
     out: HashSet<ExprId>,
@@ -63,17 +63,17 @@ pub(super) fn collect(
     ast: &Ast,
     bodies: &[Body<'_>],
     toplevel: &HashSet<String>,
-    types: &HashMap<ExprId, Type>,
+    types: &std::collections::HashMap<ExprId, Type>,
 ) -> HashSet<ExprId> {
     let (sites, captured) = census(ast);
     let mut scan = Scan {
         ast,
         types,
-        eligible: HashSet::new(),
-        out: HashSet::new(),
+        eligible: HashSet::default(),
+        out: HashSet::default(),
     };
     for body in bodies {
-        let mut own: HashSet<ExprId> = HashSet::new();
+        let mut own: HashSet<ExprId> = HashSet::default();
         body.each_expr(ast, &mut |e| {
             own.insert(e);
         });
@@ -86,7 +86,7 @@ pub(super) fn collect(
             })
             .map(|(n, _)| n.clone())
             .collect();
-        scan.seq(body.stmts(), &mut Env::new());
+        scan.seq(body.stmts(), &mut Env::default());
     }
     scan.out
 }
@@ -97,8 +97,8 @@ pub(super) fn collect(
 /// `const` or never reassigned; it gets an empty site set, which every
 /// body owns.
 fn census(ast: &Ast) -> (HashMap<String, Vec<ExprId>>, HashSet<String>) {
-    let mut sites: HashMap<String, Vec<ExprId>> = HashMap::new();
-    let mut captured: HashSet<String> = HashSet::new();
+    let mut sites: HashMap<String, Vec<ExprId>> = HashMap::default();
+    let mut captured: HashSet<String> = HashSet::default();
     for (i, e) in ast.exprs.iter().enumerate() {
         let eid = ExprId(i as u32);
         match e {
@@ -143,7 +143,7 @@ impl Scan<'_> {
                     (else_branch.as_deref(), false),
                 ] {
                     if let Some(b) = branch {
-                        let mut facts = Env::new();
+                        let mut facts = Env::default();
                         self.guard_facts(*cond, holds, &mut facts);
                         // the cond may write a name after testing it
                         facts.retain(|n| !stmt_taints(ast, &cond_stmt, n, NO_ARRAY));

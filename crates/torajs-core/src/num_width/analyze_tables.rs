@@ -10,7 +10,7 @@
 //! reads as the same small-step counter a literal `3` does.
 
 use crate::ast::GenericStructDecls;
-use std::collections::{HashMap, HashSet};
+use crate::ssa::id_hash::{HashMap, HashSet};
 
 use super::{Analysis, ByName, KeyMap, SlotKeyData, SlotKeyId, SlotKeys, container, let_names};
 use crate::ast::{Ast, Expr, Stmt, UnaryOp};
@@ -70,8 +70,8 @@ fn int_literal_value(ast: &Ast, eid: crate::ast::ExprId) -> Option<f64> {
 }
 
 pub(super) fn collect_slot_registry(ast: &Ast, keys: &SlotKeys) -> SlotRegistry {
-    let mut fn_params: HashMap<String, Vec<String>> = HashMap::new();
-    let mut toplevel_lets: HashSet<String> = HashSet::new();
+    let mut fn_params: HashMap<String, Vec<String>> = HashMap::default();
+    let mut toplevel_lets: HashSet<String> = HashSet::default();
     let mut by_name = ByName::default();
     let mut const_ints = KeyMap::default();
     let atom = |n: &str| keys.atom(torajs_wtf8::Wtf8::new(n));
@@ -116,7 +116,7 @@ pub(super) fn collect_slot_registry(ast: &Ast, keys: &SlotKeys) -> SlotRegistry 
 /// Every generic `type` declaration by name, as `(type params, fields)`
 /// — the shapes the alias hookups instantiate per use site.
 pub(super) fn collect_generic_decls(ast: &Ast) -> GenericStructDecls {
-    let mut out = HashMap::new();
+    let mut out = GenericStructDecls::new();
     for stmt in &ast.stmts {
         if let Stmt::TypeDecl {
             name,

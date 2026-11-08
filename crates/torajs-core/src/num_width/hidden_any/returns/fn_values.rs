@@ -1,7 +1,7 @@
 //! The functions a value of the return walk may be, whose returns a
 //! call of it answers.
 
-use std::collections::HashSet;
+use crate::ssa::id_hash::HashSet;
 
 use super::traced;
 use crate::ast::{BinOp, Expr, ExprId};
@@ -40,7 +40,7 @@ impl Graph<'_> {
             return traced(&f).then(|| vec![Node::RetAny(f)]);
         }
         let mut out = Vec::new();
-        let seen = self.fn_values(a, sc, callee, &mut out, &mut HashSet::new());
+        let seen = self.fn_values(a, sc, callee, &mut out, &mut HashSet::default());
         let traced = out
             .iter()
             .all(|n| matches!(n, Node::RetAny(f) if traced(f)));

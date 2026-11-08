@@ -1,6 +1,6 @@
 //! What a call the return walk of `hidden_any::returns` reads answers.
 
-use std::collections::HashSet;
+use crate::ssa::id_hash::HashSet;
 
 use super::kinds::Kind;
 use super::receivers::Receiver;

@@ -16,7 +16,7 @@
 //! (an interface, a generic, an inline object type, classes mixed with
 //! builtin types) may hold a member of any kind.
 
-use std::collections::HashSet;
+use crate::ssa::id_hash::HashSet;
 
 use super::Read;
 use super::builtins::{self, Arm, scalar_kind};
@@ -70,7 +70,7 @@ impl Graph<'_> {
 
     /// What the walk knows of receiver `obj`.
     pub(super) fn receiver(&self, a: &Analysis<'_>, sc: &Scope, obj: ExprId) -> Receiver {
-        self.receiver_at((a, sc), obj, 0, &mut HashSet::new())
+        self.receiver_at((a, sc), obj, 0, &mut HashSet::default())
     }
 
     /// `seen` holds the `let` / `var` declarations whose values the walk

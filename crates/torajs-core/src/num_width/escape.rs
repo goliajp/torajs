@@ -19,7 +19,7 @@
 //! demotes every array in it — repr cost only, never correctness
 //! (same bias as the `by_name` broadcast).
 
-use std::collections::HashMap;
+use crate::ssa::id_hash::HashMap;
 
 use super::alias::named_ref;
 use super::{Analysis, Scope, SlotKeyId};
@@ -35,7 +35,7 @@ pub(super) type StructDecls = HashMap<String, Vec<(PropKey, String)>>;
 const STRUCT_NEST_CAP: usize = 6;
 
 pub(super) fn collect_struct_decls(ast: &Ast) -> StructDecls {
-    let mut out = HashMap::new();
+    let mut out = HashMap::default();
     for stmt in &ast.stmts {
         if let Stmt::TypeDecl {
             name,
@@ -380,10 +380,10 @@ mod tests {
         let ast = parser::parse(src, &tokens).expect("parse");
         let t = analyze(
             &ast,
-            &HashMap::new(),
-            &HashMap::new(),
-            &HashMap::new(),
-            &HashMap::new(),
+            &HashMap::default(),
+            &HashMap::default(),
+            &HashMap::default(),
+            &HashMap::default(),
         );
         names
             .iter()
@@ -416,10 +416,10 @@ mod tests {
         let ast = parser::parse(src, &tokens).expect("parse");
         let t = analyze(
             &ast,
-            &HashMap::new(),
-            &HashMap::new(),
-            &HashMap::new(),
-            &HashMap::new(),
+            &HashMap::default(),
+            &HashMap::default(),
+            &HashMap::default(),
+            &HashMap::default(),
         );
         let field = |o: &str, f: &str| {
             t.slot_escapes_any(&SlotKey::Field(
@@ -486,10 +486,10 @@ mod tests {
         let ast = parser::parse(src, &tokens).expect("parse");
         let t = analyze(
             &ast,
-            &HashMap::new(),
-            &HashMap::new(),
-            &HashMap::new(),
-            &HashMap::new(),
+            &HashMap::default(),
+            &HashMap::default(),
+            &HashMap::default(),
+            &HashMap::default(),
         );
         let ret = |f: &str| t.slot_is_f64(&SlotKey::Ret(f.into()));
         assert_eq!([ret("t1"), ret("t2"), ret("t3")], [true, true, false]);

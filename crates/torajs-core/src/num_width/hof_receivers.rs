@@ -11,7 +11,7 @@
 //! are recorded during the walk, where the scope that resolves them is
 //! known, and read once the union-find is frozen.
 
-use std::collections::HashSet;
+use crate::ssa::id_hash::HashSet;
 
 use super::bound_closures::callback_fn_name;
 use super::container::canon_key_frozen;
@@ -144,7 +144,7 @@ fn combinator_products<'k>(
 /// The callback parameters an iteration over `escaped` or an `any[]`
 /// hands its elements to.
 fn elem_params(a: &Analysis<'_>, escaped: &HashSet<ExprId>) -> HashSet<(String, String)> {
-    let mut elem_params = HashSet::new();
+    let mut elem_params = HashSet::default();
     for e in &a.ast.exprs {
         let Expr::Call { callee, args } = e else {
             continue;

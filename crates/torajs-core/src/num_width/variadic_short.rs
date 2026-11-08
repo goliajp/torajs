@@ -21,7 +21,7 @@
 //! the walk records each such call and this runs after the container
 //! keys are canonical, before the fixpoint.
 
-use std::collections::HashSet;
+use crate::ssa::id_hash::HashSet;
 
 use super::container::canon_key_frozen;
 use super::{Analysis, SlotKeyId};
