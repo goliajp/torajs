@@ -18,7 +18,9 @@ fn linked(tag: &str, src: &str, files: &[(&str, &str)]) -> Result<Ast, String> {
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
     for (name, text) in files {
-        std::fs::write(dir.join(name), text).unwrap();
+        let path = dir.join(name);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, text).unwrap();
     }
     let entry = dir.join("main.ts");
     std::fs::write(&entry, src).unwrap();
@@ -78,6 +80,77 @@ fn a_module_wrapper_inside_a_module_keeps_its_own_require() {
     )
     .unwrap();
     assert!(!declares(&ast, "__cjs_missing"));
+}
+
+#[test]
+fn a_non_literal_require_builds_and_looks_its_argument_up() {
+    let src = "const n: string = \"./a.cjs\";\nconsole.log(require(n));\n";
+    let a = ("a.cjs", "\"use strict\";\nexports.x = 1;\n");
+    let ast = linked("dynamic", src, &[a]).unwrap();
+    assert!(declares(&ast, "__cjs_require"));
+    assert!(declares(&ast, "__cjs0_init"));
+}
+
+#[test]
+fn a_package_name_is_tried_only_where_it_flows_into_the_argument() {
+    // "other" is a package too, but only a message: it is not built in
+    let src = "console.log(\"other\");\nconst base = \"pkg\";\n\
+               let n: string = process.argv.length > 9 ? base : \"x\";\n\
+               console.log(require(n));\n";
+    let files = [
+        (
+            "node_modules/pkg/index.js",
+            "\"use strict\";\nexports.p = 1;\n",
+        ),
+        (
+            "node_modules/other/index.js",
+            "\"use strict\";\nexports.o = 1;\n",
+        ),
+    ];
+    let ast = linked("flow", src, &files).unwrap();
+    assert!(declares(&ast, "__cjs0_init"));
+    assert!(!declares(&ast, "__cjs1_init"));
+}
+
+#[test]
+fn a_prefix_and_a_variable_name_no_file_without_a_whole_literal() {
+    // Node loads ./lib/b.cjs here. tr settles at build time which
+    // requests the call may name and does not enumerate a directory a
+    // prefix points into, so no module is built in and the call throws
+    // MODULE_NOT_FOUND when it runs
+    let src = "const k: string = process.argv.length > 9 ? \"x\" : \"b\";\n\
+               try { require(\"./lib/\" + k + \".cjs\"); } catch (e) { console.log(e); }\n";
+    let b = ("lib/b.cjs", "\"use strict\";\nexports.b = 1;\n");
+    let ast = linked("prefix", src, &[b]).unwrap();
+    assert!(declares(&ast, "__cjs_require"));
+    assert!(declares(&ast, "__cjs_missing"));
+    assert!(!declares(&ast, "__cjs0_init"));
+}
+
+#[test]
+fn a_built_in_name_built_from_parts_still_builds() {
+    // a literal `require("fs")` fails the build; this one throws when it
+    // runs, from `__cjs_require`'s built-in branch
+    let src = "try { require(\"f\" + \"s\"); } catch (e) { console.log(e); }\n";
+    let ast = linked("builtinparts", src, &[]).unwrap();
+    assert!(declares(&ast, "__cjs_require"));
+    assert!(!declares(&ast, "__cjs0_init"));
+}
+
+#[test]
+fn a_literal_whose_file_does_not_load_leaves_the_build_alone() {
+    // an ES module, and a module that requires a built-in one: a literal
+    // require of either fails the build, a string that only might be
+    // the argument of a require(<expr>) does not
+    let src = "const n: string[] = [\"./e.mjs\", \"./b.cjs\"];\n\
+               for (const s of n) { try { require(s); } catch {} }\n";
+    let files = [
+        ("e.mjs", "export const x = 1;\n"),
+        ("b.cjs", "\"use strict\";\nrequire(\"fs\");\n"),
+    ];
+    let ast = linked("unloadable", src, &files).unwrap();
+    assert!(declares(&ast, "__cjs_require"));
+    assert!(!declares(&ast, "__cjs0_init"));
 }
 
 #[test]

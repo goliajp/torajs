@@ -3,19 +3,19 @@
 use std::ops::Range;
 use std::path::{Path, PathBuf};
 
-use super::{Site, Unit, free_sites, sites_in};
+use super::{Sites, Unit, free_sites, sites_in};
 use crate::ast::{Ast, Expr, Stmt};
 
 /// The file `path` as module `k`: a `.json` document or a module of
-/// code, and the literal `require` calls in it.
+/// code, and the `require` calls in it.
 pub(super) fn unit(
     ast: &mut Ast,
     path: &Path,
     k: usize,
     files: &mut Vec<(PathBuf, Vec<u8>)>,
-) -> Result<(Unit, Vec<Site>), String> {
+) -> Result<(Unit, Sites), String> {
     if path.extension().is_some_and(|e| e == "json") {
-        Ok((load_json(ast, path, k, files)?, Vec::new()))
+        Ok((load_json(ast, path, k, files)?, Sites::default()))
     } else {
         load(ast, path, k, files)
     }
@@ -48,13 +48,13 @@ fn load_json(
 }
 
 /// Read and parse the module file `path` as module `k`: its body, and
-/// the literal `require` calls in it.
+/// the `require` calls in it.
 fn load(
     ast: &mut Ast,
     path: &Path,
     k: usize,
     files: &mut Vec<(PathBuf, Vec<u8>)>,
-) -> Result<(Unit, Vec<Site>), String> {
+) -> Result<(Unit, Sites), String> {
     let (at, body) = parse_module(ast, path, files)?;
     let exprs = at..ast.exprs.len();
     if crate::modules::declaration::is_javascript(path) {

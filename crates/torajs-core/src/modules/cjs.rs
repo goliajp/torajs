@@ -1,4 +1,4 @@
-//! CommonJS modules a literal `require` names.
+//! CommonJS modules a `require` names.
 //!
 //! A module's body runs once, at the first `require` that reaches it,
 //! and every `require` answers what the module's `module.exports` holds
@@ -14,6 +14,9 @@
 //!   met while the module is evaluating (a cycle) answers the slot as it
 //!   stands; one met after the body threw evaluates it again (Node's
 //!   `Module._load` drops a failed module from its cache).
+//! - `require(<expr>)` with any other argument is a call of
+//!   `__cjs_require`, which looks the argument up, when it runs, among
+//!   the requests the program can load ([`dynamic`]).
 //! - `module.exports` reads and writes the slot itself; `exports` is the
 //!   object the slot starts with, so writing `module.exports` leaves the
 //!   properties written through `exports` behind with that object. A
@@ -32,12 +35,15 @@
 //! directive) compiles only inside a program of the sloppy goal: the
 //! goal is one bit of the whole program.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashSet;
 use std::ops::Range;
 use std::path::{Path, PathBuf};
 
 use crate::ast::{Ast, Expr, ExprId, Stmt};
 
+mod collect;
+mod dynamic;
+mod flow;
 mod load;
 mod missing;
 mod scaffold;
@@ -45,39 +51,70 @@ mod scaffold;
 /// A literal `require` call: its arena index and its specifier.
 pub(super) type Site = (usize, String);
 
-/// The literal `require` calls among `exprs` whose `require` no scope
-/// of the code binds (`stmts` are its statements): a function that
-/// takes a `require` parameter, as a bundle's module wrapper does,
-/// calls its own. `resolve_imports` reads the entry's sites before the
-/// walk splices any module in.
-pub(super) fn sites_in(ast: &Ast, exprs: Range<usize>, stmts: &[Stmt]) -> Vec<Site> {
-    let found: Vec<(usize, ExprId, String)> = exprs
-        .filter_map(|i| literal_require(ast, &ast.exprs[i]).map(|(c, s)| (i, c, s)))
-        .collect();
-    if found.is_empty() || imports(stmts, "require") {
-        return Vec::new();
-    }
-    let free = free_sites(ast, stmts, "require");
-    (found.into_iter())
-        .filter(|(_, callee, _)| free.contains(callee))
-        .map(|(i, _, spec)| (i, spec))
-        .collect()
+/// The `require` calls of some code that no scope of it binds.
+#[derive(Default)]
+pub(super) struct Sites {
+    /// `require("<literal>")` calls
+    literal: Vec<Site>,
+    /// `require(<expr>)` calls whose argument is not a string literal:
+    /// the arena index of each call
+    dynamic: Vec<usize>,
+    /// with `dynamic` calls, the code's string literals such a call may
+    /// name ([`flow`]): the requests to try loading ([`dynamic`])
+    strings: Vec<String>,
 }
 
-/// The callee and the specifier of a call `require("<literal>")`.
-fn literal_require(ast: &Ast, e: &Expr) -> Option<(ExprId, String)> {
+impl Sites {
+    pub(super) fn is_empty(&self) -> bool {
+        self.literal.is_empty() && self.dynamic.is_empty()
+    }
+}
+
+/// The `require` calls among `exprs` whose `require` no scope of the
+/// code binds (`stmts` are its statements): a function that takes a
+/// `require` parameter, as a bundle's module wrapper does, calls its
+/// own. `resolve_imports` reads the entry's sites before the walk
+/// splices any module in.
+pub(super) fn sites_in(ast: &Ast, exprs: Range<usize>, stmts: &[Stmt]) -> Sites {
+    let found: Vec<(usize, ExprId, Option<String>)> = (exprs.clone())
+        .filter_map(|i| require_call(ast, &ast.exprs[i]).map(|(c, s)| (i, c, s)))
+        .collect();
+    if found.is_empty() || imports(stmts, "require") {
+        return Sites::default();
+    }
+    let free = free_sites(ast, stmts, "require");
+    let mut sites = Sites::default();
+    for (i, callee, spec) in found {
+        match spec {
+            _ if !free.contains(&callee) => {}
+            Some(spec) => sites.literal.push((i, spec)),
+            None => sites.dynamic.push(i),
+        }
+    }
+    if !sites.dynamic.is_empty() {
+        sites.strings = flow::strings(ast, exprs, stmts, &sites.dynamic);
+    }
+    sites
+}
+
+/// The callee of a call `require(<one argument>)`, and the specifier
+/// when the argument is a string literal.
+fn require_call(ast: &Ast, e: &Expr) -> Option<(ExprId, Option<String>)> {
     let Expr::Call { callee, args } = e else {
         return None;
     };
     let [arg] = args.as_slice() else {
         return None;
     };
-    match (&ast.exprs[callee.0 as usize], &ast.exprs[arg.0 as usize]) {
-        (Expr::Ident(n), Expr::String(s)) if n == "require" => {
-            s.as_str().map(|s| (*callee, s.to_string()))
-        }
-        _ => None,
+    match &ast.exprs[callee.0 as usize] {
+        Expr::Ident(n) if n == "require" => {}
+        _ => return None,
     }
+    let spec = match &ast.exprs[arg.0 as usize] {
+        Expr::String(s) => s.as_str().map(str::to_string),
+        _ => None,
+    };
+    Some((*callee, spec))
 }
 
 /// The references to `name` in `stmts` that no scope of theirs binds.
@@ -113,24 +150,32 @@ struct Unit {
     filename: Option<bool>,
 }
 
-/// What a literal `require` call becomes: module `k`'s init call, or,
-/// for a specifier that names no file, a throw where the call runs.
+/// What a `require` call becomes: module `k`'s init call, a throw where
+/// the call runs for a literal specifier that names no file, or a
+/// lookup of a non-literal argument.
 enum Target {
     Module(usize),
     Missing(String),
+    Dynamic,
 }
 
+/// A `require` call: its arena index, the module that holds it (0 the
+/// entry, `k + 1` module `k`) and what it becomes.
+type Call = (usize, usize, Target);
+
 /// Load every CommonJS module the entry's `sites` reach, rewrite each
-/// literal `require` into its module's init call, and declare the
-/// modules at the front of the program. `files` gains each module file.
+/// `require` call, and declare the modules at the front of the program.
+/// `files` gains each module file.
 ///
 /// A require whose specifier names no file throws Node's
-/// `MODULE_NOT_FOUND` error when it is called ([`missing`]); only then
-/// does each init call carry the module that holds it (0 the entry,
-/// `k + 1` module `k`), from which the error's `requireStack` is read.
+/// `MODULE_NOT_FOUND` error when it is called ([`missing`]), as does a
+/// `require(<expr>)` whose argument names no request the program can
+/// load; only then does each init call carry the module that holds it
+/// (0 the entry, `k + 1` module `k`), from which the error's
+/// `requireStack` is read.
 pub(super) fn link(
     ast: &mut Ast,
-    sites: Vec<Site>,
+    sites: Sites,
     base_dir: &Path,
     entry: Option<&Path>,
     conditions: &[&str],
@@ -139,58 +184,39 @@ pub(super) fn link(
     if sites.is_empty() {
         return Ok(());
     }
-    let (mut units, paths, calls) = collect(ast, sites, base_dir, conditions, files)?;
-    let track = (calls.iter()).any(|(_, _, t)| matches!(t, Target::Missing(_)));
-    rewrite_calls(ast, calls, track);
-    declare(ast, &mut units, &paths, entry, track)
-}
-
-/// A literal `require` call: its arena index, the module that holds it
-/// (0 the entry, `k + 1` module `k`) and what it becomes.
-type Call = (usize, usize, Target);
-
-/// Load every module the `sites` reach, transitively: the modules, the
-/// file of each, and every literal `require` call met on the way.
-fn collect(
-    ast: &mut Ast,
-    sites: Vec<Site>,
-    base_dir: &Path,
-    conditions: &[&str],
-    files: &mut Vec<(PathBuf, Vec<u8>)>,
-) -> Result<(Vec<Unit>, Vec<PathBuf>, Vec<Call>), String> {
-    let mut units: Vec<Unit> = Vec::new();
-    let mut paths: Vec<PathBuf> = Vec::new();
-    let mut by_path: HashMap<PathBuf, usize> = HashMap::new();
-    let mut calls: Vec<Call> = Vec::new();
-    let mut todo: Vec<(PathBuf, usize, Vec<Site>)> = vec![(base_dir.to_path_buf(), 0, sites)];
-    while let Some((dir, from, sites)) = todo.pop() {
-        for (at, spec) in sites {
-            let Some(path) = super::resolve_path::resolve_require(&dir, &spec, conditions)? else {
-                calls.push((at, from, Target::Missing(spec)));
-                continue;
-            };
-            let k = match by_path.get(&path) {
-                Some(&k) => k,
-                None => {
-                    let k = units.len();
-                    let (unit, own) = load::unit(ast, &path, k, files)?;
-                    units.push(unit);
-                    by_path.insert(path.clone(), k);
-                    let own_dir = path.parent().unwrap_or(&dir).to_path_buf();
-                    todo.push((own_dir, k + 1, own));
-                    paths.push(path);
-                    k
-                }
-            };
-            calls.push((at, from, Target::Module(k)));
-        }
+    let entry_path = match entry {
+        Some(p) => Some(
+            p.canonicalize()
+                .map_err(|e| format!("canonicalize {}: {e}", p.display()))?,
+        ),
+        None => None,
+    };
+    let g = collect::collect(
+        ast,
+        sites,
+        base_dir,
+        entry_path.as_deref(),
+        conditions,
+        files,
+    )?;
+    let track = (g.calls.iter()).any(|(_, _, t)| !matches!(t, Target::Module(_)));
+    let dynamic = (g.calls.iter()).any(|(_, _, t)| matches!(t, Target::Dynamic));
+    rewrite_calls(ast, g.calls, track);
+    let mut src: String = (g.units.iter().enumerate())
+        .map(|(k, u)| scaffold::scaffold(k, u, track, &g.paths[k]))
+        .collect();
+    if track {
+        src.push_str(&missing::scaffold(entry_path.as_deref(), &g.paths));
     }
-    Ok((units, paths, calls))
+    if dynamic {
+        src.push_str(&dynamic::scaffold(&g.table, &g.dirs));
+    }
+    declare(ast, g.units, &src)
 }
 
-/// Rewrite each require call into its module's init call, or into
-/// `__cjs_missing`; with `track`, each also passes the module that
-/// holds it.
+/// Rewrite each require call into its module's init call,
+/// `__cjs_missing` or `__cjs_require`; with `track`, each also passes
+/// the module that holds it.
 fn rewrite_calls(ast: &mut Ast, calls: Vec<Call>, track: bool) {
     for (at, from, target) in calls {
         let (name, mut args) = match target {
@@ -199,6 +225,12 @@ fn rewrite_calls(ast: &mut Ast, calls: Vec<Call>, track: bool) {
                 "__cjs_missing".to_string(),
                 vec![ast.add_expr(Expr::String(spec.into()))],
             ),
+            Target::Dynamic => {
+                let Expr::Call { args, .. } = &ast.exprs[at] else {
+                    unreachable!("a require site is a call");
+                };
+                ("__cjs_require".to_string(), args.clone())
+            }
         };
         if track {
             args.push(ast.add_expr(Expr::Number(from as f64)));
@@ -208,23 +240,10 @@ fn rewrite_calls(ast: &mut Ast, calls: Vec<Call>, track: bool) {
     }
 }
 
-/// Declare the modules at the front of the program, each body moved
-/// into its wrapper; with `track`, also the tables `__cjs_missing`
-/// reads.
-fn declare(
-    ast: &mut Ast,
-    units: &mut [Unit],
-    paths: &[PathBuf],
-    entry: Option<&Path>,
-    track: bool,
-) -> Result<(), String> {
-    let mut src: String = (units.iter().enumerate())
-        .map(|(k, u)| scaffold::scaffold(k, u, track, &paths[k]))
-        .collect();
-    if track {
-        src.push_str(&missing::scaffold(entry, paths)?);
-    }
-    let mut stmts = crate::parser::entry::synth::parse_synth_source(ast, &src)
+/// Parse the declarations `src` at the front of the program, moving
+/// each module's body into its wrapper.
+fn declare(ast: &mut Ast, mut units: Vec<Unit>, src: &str) -> Result<(), String> {
+    let mut stmts = crate::parser::entry::synth::parse_synth_source(ast, src)
         .map_err(|e| format!("CommonJS module scaffold parse: {e}"))?;
     for s in &mut stmts {
         if let Stmt::FnDecl { name, body, .. } = s

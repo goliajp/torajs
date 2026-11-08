@@ -21,15 +21,12 @@ use std::fmt::Write;
 use std::path::{Path, PathBuf};
 
 /// The file table, the run tables and `__cjs_missing`, for a program
-/// whose entry is `entry` (none for standard input, which Node names
-/// `[stdin]`) and whose CommonJS module `k` is `paths[k]`.
-pub(super) fn scaffold(entry: Option<&Path>, paths: &[PathBuf]) -> Result<String, String> {
+/// whose entry is the file `entry`, an absolute path (none for standard
+/// input, which Node names `[stdin]`), and whose CommonJS module `k` is
+/// `paths[k]`.
+pub(super) fn scaffold(entry: Option<&Path>, paths: &[PathBuf]) -> String {
     let entry = match entry {
-        Some(p) => p
-            .canonicalize()
-            .map_err(|e| format!("canonicalize {}: {e}", p.display()))?
-            .to_string_lossy()
-            .into_owned(),
+        Some(p) => p.to_string_lossy().into_owned(),
         None => "[stdin]".to_string(),
     };
     let mut files = js_string(&entry);
@@ -38,7 +35,7 @@ pub(super) fn scaffold(entry: Option<&Path>, paths: &[PathBuf]) -> Result<String
         files.push_str(&js_string(&p.to_string_lossy()));
     }
     let runs = vec!["0"; paths.len() + 1].join(", ");
-    Ok(format!(
+    format!(
         "const __cjs_files: string[] = [{files}];
 const __cjs_cur: number[] = [{runs}];
 const __cjs_run_mod: number[] = [0];
@@ -59,7 +56,7 @@ function __cjs_missing(__s: string, __from: number): any {{
   throw __x;
 }}
 "
-    ))
+    )
 }
 
 /// `s` as a double-quoted JavaScript string literal.
