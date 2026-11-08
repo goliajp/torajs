@@ -173,7 +173,7 @@ pub(super) type Own<'a> = (&'a super::own_defaults::Fill, (usize, &'a [Type]));
 
 /// The call of `fid` with `argv`, switched on the receiver's class tag
 /// (`argv[0]`) to each row's body for the tags it lists.
-fn emit_rows(
+pub(crate) fn emit_rows(
     ctx: &mut LowerCtx<'_>,
     rows: &[(String, FuncId, Vec<u32>)],
     fid: FuncId,

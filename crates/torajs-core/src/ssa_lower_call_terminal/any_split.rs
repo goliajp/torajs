@@ -32,7 +32,7 @@ use crate::ssa_lower_anyv_inline::{bin, branch, cmp_zero, emit_bits, emit_is_cel
 const SUBSTR_VIEW: i64 = torajs_abi::str::FLAG_SUBSTR_VIEW as i64;
 
 /// The two faces of a split call.
-struct Split {
+pub(crate) struct Split {
     orig: FuncId,
     /// Signature positions the clone widened to `any`, with the
     /// original's slot type there.
@@ -54,6 +54,26 @@ pub(crate) fn emit(
     argv: &[Operand],
 ) -> Option<Operand> {
     let split = split_slots(ctx, eid, clone, argv.len())?;
+    let orig = split.orig;
+    let typed = |ctx: &mut LowerCtx<'_>, a| super::emit_direct_call(ctx, orig, a);
+    let wide = |ctx: &mut LowerCtx<'_>, a| super::emit_direct_call(ctx, clone, a);
+    Some(emit_with(ctx, &split, clone, argv, (typed, wide)))
+}
+
+/// The split `split` of a call whose clone is `clone`, the typed face
+/// emitted by `typed` (handed the arguments in the typed slots' form)
+/// and the widened one by `wide` (handed `argv` as passed): a call
+/// through a vtable slot reaches each face its own way.
+pub(crate) fn emit_with(
+    ctx: &mut LowerCtx<'_>,
+    split: &Split,
+    clone: FuncId,
+    argv: &[Operand],
+    (typed, wide): (
+        impl FnOnce(&mut LowerCtx<'_>, Vec<Operand>) -> Operand,
+        impl FnOnce(&mut LowerCtx<'_>, Vec<Operand>) -> Operand,
+    ),
+) -> Operand {
     let rt = ctx.f_ret_type_hint(clone);
     let slot = (rt != Type::Void).then(|| ctx.alloca_in_entry(rt, None));
     let wide_blk = ctx.f.add_block();
@@ -70,7 +90,7 @@ pub(crate) fn emit(
         };
         narrow_argv[p] = Operand::Value(v);
     }
-    let typed = super::emit_direct_call(ctx, split.orig, narrow_argv);
+    let typed = typed(ctx, narrow_argv);
     let typed = if split.box_ret {
         ctx.box_to_any(typed)
     } else {
@@ -79,17 +99,17 @@ pub(crate) fn emit(
     store(ctx, slot, typed);
     ctx.f.set_term(ctx.cur_block, Terminator::Br(join));
     ctx.cur_block = wide_blk;
-    let any = super::emit_direct_call(ctx, clone, argv.to_vec());
+    let any = wide(ctx, argv.to_vec());
     store(ctx, slot, any);
     ctx.f.set_term(ctx.cur_block, Terminator::Br(join));
     ctx.cur_block = join;
-    Some(match slot {
+    match slot {
         Some(s) => {
             let load = InstKind::Load(rt, Operand::Value(s), 0);
             Operand::Value(ctx.f.append_inst(join, load, rt, None))
         }
         None => Operand::ConstPtrNull,
-    })
+    }
 }
 
 /// Leave for `wide_blk` unless `av` is a heap cell tagged as `ty`'s
@@ -189,7 +209,12 @@ fn emit_bool_test(ctx: &mut LowerCtx<'_>, av: &Operand, wide_blk: BlockId) -> Va
 /// clone takes as `any`. The any-widen lane names its clone
 /// `<callee>$$anyw<slots>`; any other retarget (a generic instance,
 /// whose original is never lowered) has no typed body to split to.
-fn split_slots(ctx: &LowerCtx<'_>, eid: ExprId, clone: FuncId, argc: usize) -> Option<Split> {
+pub(crate) fn split_slots(
+    ctx: &LowerCtx<'_>,
+    eid: ExprId,
+    clone: FuncId,
+    argc: usize,
+) -> Option<Split> {
     let (base, _) = ctx.call_retargets.get(&eid)?.rsplit_once("$$anyw")?;
     let orig = *ctx.fn_table.get(base)?;
     let wide = &ctx.fn_sigs[ctx.fn_sig_ids.get(&clone)?.0 as usize].0;

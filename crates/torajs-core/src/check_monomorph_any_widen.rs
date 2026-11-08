@@ -3,22 +3,16 @@
 //! `Array(T)` param (`check_type_of_call/general.rs` reverse-widen
 //! wedge, `Checker::any_widen_mono_sites`).
 //!
-//! TS any-assignability says `any[]` flows into `number[]`, but tr's
-//! runtime reprs differ: an Arr<Any> block holds NaN-boxed slots
-//! while a typed `Array(T)` reader loads raw i64/f64 — handing the
-//! block through directly reads garbage bits. Instead of taxing every
-//! typed reader with a kind check, the callee is re-instantiated with
-//! the mismatched params widened to `any[]` (its body re-checks and
-//! re-lowers through the kind-aware any lanes) and the call site
-//! retargets to the clone via the existing `call_retargets` channel.
-//! Typed callers keep the original decl untouched — zero hot-path
-//! cost. The original fn stays live (unlike the generic originals it
-//! is lowered as-is), so its lifted closures are NOT retired; the
-//! spec body gets its own closure clones per RFC 20260731.
+//! `any[]` flows into `number[]`, but an Arr<Any> block holds NaN-boxed
+//! slots where a typed reader loads raw i64/f64. Instead of a kind check
+//! in every typed reader, the callee is re-instantiated with the params
+//! widened (its body re-lowers through the any lanes) and the call site
+//! retargets to the clone (`call_retargets`); typed callers keep the
+//! original, which stays live, so its lifted closures are not retired
+//! and the clone gets its own closure clones.
 //!
-//! Alternates with the generic worklist until both drain: a spec
-//! body's re-check can seed generic instantiations, and a generic
-//! specialization's body check can record new any-widen sites.
+//! Alternates with the generic worklist until both drain (a spec body's
+//! re-check seeds generic instantiations, and back).
 
 use std::collections::{HashMap, HashSet, VecDeque};
 
@@ -182,25 +176,30 @@ fn widen_one(
             .join("_"),
         if ret == RetFace::Any { "_r" } else { "" }
     );
-    let mono_name = format!("{fn_name}{suffix}");
-    mirror_clone_tables(owned_ast, &fn_name, &mono_name);
-    if !c.globals.contains_key(&mono_name) {
-        emit_widened_spec(
-            c,
-            owned_ast,
-            generics,
-            cache,
-            worklist,
-            call_retargets,
-            mono_decls,
-            &fn_name,
-            &mono_name,
-            &suffix,
-            &idxs,
-            ret,
-        );
+    // a by-name method call may run the clone of each body its receiver may hold
+    let rows =
+        crate::check_type_of_call::any_widen::member::site_bodies(c, owned_ast, call_eid, &fn_name);
+    for body in std::iter::once(fn_name.clone()).chain(rows) {
+        let mono_name = format!("{body}{suffix}");
+        mirror_clone_tables(owned_ast, &body, &mono_name);
+        if !c.globals.contains_key(&mono_name) {
+            emit_widened_spec(
+                c,
+                owned_ast,
+                generics,
+                cache,
+                worklist,
+                call_retargets,
+                mono_decls,
+                &body,
+                &mono_name,
+                &suffix,
+                &idxs,
+                ret,
+            );
+        }
     }
-    call_retargets.insert(call_eid, mono_name);
+    call_retargets.insert(call_eid, format!("{fn_name}{suffix}"));
     true
 }
 

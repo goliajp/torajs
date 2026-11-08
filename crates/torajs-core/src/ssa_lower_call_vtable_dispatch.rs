@@ -34,6 +34,7 @@ use crate::ssa_lower::{LowerCtx, OBJ_VTABLE_OFF};
 pub(crate) mod by_name;
 mod devirt;
 mod slot_head;
+pub(crate) mod widened;
 
 pub(crate) use by_name::{applies as by_name_applies, emit as by_name_emit};
 use devirt::devirt_target;
@@ -51,12 +52,9 @@ pub(crate) fn try_lower(
     };
     let callee_name = callee_name.clone();
     let method_name = callee_name.strip_prefix("__dispatch_")?;
-    // a call the checker retargeted to the any-widen clone of the one
-    // body the receiver's class resolves the name to splits on its
-    // arguments as a direct call does
-    if (ctx.call_retargets.get(&eid))
-        .is_some_and(|r| r.starts_with("__cm_") && r.contains("$$anyw"))
-    {
+    // an any-widen retarget whose receiver runs one body splits as a direct call
+    let wide = widened::plan(ctx, eid, args[0], method_name);
+    if let Some(widened::Wide::One(_)) = wide {
         return None;
     }
     let owners = ctx.ast.method_owners.get(method_name).cloned()?;
@@ -104,7 +102,9 @@ pub(crate) fn try_lower(
             (None, Some(sig), ctx.f_ret_type_hint(base_fid))
         }
     };
-    if direct_fid.is_none() && by_name::applies(ctx, args[0], method_name, sig_id) {
+    let by_clone = matches!(wide, Some(widened::Wide::ByName(_)));
+    if by_clone || direct_fid.is_none() && by_name::applies(ctx, args[0], method_name, sig_id) {
+        let ret_ty = (wide.as_ref()).map_or(ret_ty, |w| ctx.f_ret_type_hint(w.head()));
         let recv = ctx.lower_expr(args[0]);
         let site = (args[0], recv);
         // the any lane counts what it is handed: only the arguments the
@@ -124,7 +124,11 @@ pub(crate) fn try_lower(
     // argument or in the body reached drops them on the way out
     let mut arg_toks: Vec<usize> = Vec::new();
     let mut arg_ops: Vec<Operand> = Vec::with_capacity(args.len());
-    let param_tys = sig_id
+    let rows = wide.and_then(widened::Wide::into_rows);
+    let param_sig = rows
+        .as_ref()
+        .map_or(sig_id, |r| ctx.fn_sig_ids.get(&r.head).copied());
+    let param_tys = param_sig
         .map(|sig| ctx.fn_sigs[sig.0 as usize].0.clone())
         .unwrap_or_default();
     for (i, a) in args.iter().enumerate() {
@@ -171,21 +175,17 @@ pub(crate) fn try_lower(
         None => Vec::new(),
     };
     head.insert(&mut arg_ops);
-    let cur_block = ctx.cur_block;
-    let r = match direct_fid {
-        Some(fid) => ctx
-            .f
-            .append_inst(cur_block, InstKind::Call(fid, arg_ops), ret_ty, None),
-        None => emit_vtable_call(ctx, method_idx, sig_id.unwrap(), ret_ty, arg_ops),
+    let slot = (direct_fid, method_idx, sig_id, ret_ty);
+    let typed = move |ctx: &mut LowerCtx<'_>, argv| typed_call(ctx, slot, argv);
+    let r = match &rows {
+        Some(w) => widened::emit(ctx, eid, w, arg_ops, typed),
+        None => typed(ctx, arg_ops),
     };
-    // Rotation 507 — a throwing OVERRIDE must reach the caller's
-    // handler like any direct call would: the stub's `__dispatch_<M>`
-    // name is never in `may_throw_fns` (its AST body only forwards to
-    // the base), so the check keys on the bodies the slot can
-    // resolve to — every declarer at or below the receiver's static
-    // class (probe: `e.score()` on a throwing override printed 0 and
-    // ran the statement after it).
-    if slot_may_throw(ctx, args[0], method_name, &suffix, &owners) {
+    // a throwing override reaches the caller's handler: the stub's name
+    // is never may-throw (it only forwards), so the check keys on every
+    // body the slot can resolve to at or below the static class
+    if rows.is_some_and(|w| w.throws) || slot_may_throw(ctx, args[0], method_name, &suffix, &owners)
+    {
         ctx.emit_throw_check(None);
     }
     for t in arg_toks {
@@ -198,7 +198,25 @@ pub(crate) fn try_lower(
     for (i, op) in owned_temps {
         ctx.release_owned_temp(args[i], &op);
     }
-    Some(Operand::Value(r))
+    Some(r)
+}
+
+/// The typed call of a slot: direct to `fid` when the receiver's class
+/// settles it, otherwise through the vtable slot `idx`.
+fn typed_call(
+    ctx: &mut LowerCtx<'_>,
+    (fid, idx, sig, ret_ty): (
+        Option<crate::ssa::FuncId>,
+        u32,
+        Option<crate::ssa::SigId>,
+        Type,
+    ),
+    argv: Vec<Operand>,
+) -> Operand {
+    Operand::Value(match fid {
+        Some(fid) => (ctx.f).append_inst(ctx.cur_block, InstKind::Call(fid, argv), ret_ty, None),
+        None => emit_vtable_call(ctx, idx, sig.unwrap(), ret_ty, argv),
+    })
 }
 
 /// True iff a body the slot may resolve to for this receiver is a

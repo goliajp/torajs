@@ -11,7 +11,7 @@
 use crate::ast::{Ast, ExprId};
 use crate::check::{Checker, Type, WidenTarget};
 
-pub(super) mod member;
+pub(crate) mod member;
 mod scalar_keep;
 
 /// r380 — the heap-typed half of TS any-assignability at the call

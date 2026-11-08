@@ -45,8 +45,9 @@ use crate::ast::{Expr, ExprId};
 use crate::ssa::{Operand, Type};
 use crate::ssa_lower::LowerCtx;
 use crate::ssa_lower_call_vtable_dispatch::SlotHead;
+use crate::ssa_lower_call_vtable_dispatch::widened::Wide;
 
-mod crossing;
+pub(crate) mod crossing;
 mod declaring;
 mod own_defaults;
 mod widened;
@@ -140,15 +141,12 @@ fn lower_member_call(
 
     let site = ctx.fn_sig_ids.get(&fid).copied();
     let crossing = crossing::plan(ctx, slot.is_some(), &cname, &method_name, (&fn_name, fid));
-    if let Some(crossing::Plan::ByName) = crossing {
-        let site = (recv_id, recv_op);
-        return Some(crossing::by_name(
-            ctx,
-            (&cname, &method_name),
-            site,
-            passed,
-            fid,
-        ));
+    let wide =
+        crate::ssa_lower_call_vtable_dispatch::widened::plan(ctx, eid, recv_id, &method_name);
+    if matches!(crossing, Some(crossing::Plan::ByName)) || matches!(wide, Some(Wide::ByName(_))) {
+        let (names, site) = ((cname.as_str(), method_name.as_str()), (recv_id, recv_op));
+        let answer = wide.as_ref().map_or(fid, Wide::head);
+        return Some(crossing::by_name(ctx, names, site, passed, answer));
     }
     if slot.is_some()
         && crate::ssa_lower_call_vtable_dispatch::by_name_applies(ctx, recv_id, &method_name, site)
@@ -164,9 +162,8 @@ fn lower_member_call(
         ));
     }
     // a call retargeted to the any-widen clone of the body splits on its arguments
-    let clone = (slot.is_none() && crossing.is_none())
-        .then(|| widened::clone_of(ctx, eid, &fn_name))
-        .flatten();
+    let one = slot.is_none() && crossing.is_none();
+    let (rows, clone) = widened::faces(ctx, eid, wide, (&fn_name, one));
     let param_tys: Vec<Type> = match ctx.fn_sig_ids.get(&clone.unwrap_or(fid)).copied() {
         Some(sig_id) => ctx.fn_sigs[sig_id.0 as usize].0.clone(),
         None => Vec::new(),
@@ -239,12 +236,7 @@ fn lower_member_call(
     argv.extend(arg_ops);
     let row = (fn_name.as_str(), param_tys.as_slice(), at);
     let own = own_defaults::pad(ctx, (eid, own, tail_at.is_some()), row, hidden, &mut argv);
-    let v = if let Some(c) = clone {
-        let v = crate::ssa_lower_call_terminal::any_split::emit(ctx, eid, c, &argv)
-            .unwrap_or_else(|| panic!("ssa-lower: the any-widen clone of {fn_name} has no split"));
-        ctx.emit_throw_check(Some(c));
-        v
-    } else {
+    let typed = move |ctx: &mut LowerCtx<'_>, argv: Vec<Operand>| {
         let ret_ty = ctx.f_ret_type_hint(fid);
         let (v, may_throw) = match (slot, ctx.fn_sig_ids.get(&fid).copied()) {
             (Some(idx), Some(sig_id)) => (
@@ -266,6 +258,11 @@ fn lower_member_call(
             ctx.emit_throw_check(None);
         }
         Operand::Value(v)
+    };
+    let v = match (rows, clone) {
+        (Some(w), _) => widened::slot_call(ctx, eid, &w, argv, typed),
+        (None, Some(c)) => widened::call_clone(ctx, eid, c, argv),
+        _ => typed(ctx, argv),
     };
     for t in arg_toks {
         ctx.pop_throw_temp(t);
