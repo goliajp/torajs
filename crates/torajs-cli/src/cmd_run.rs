@@ -21,6 +21,7 @@ use crate::runtime_image::TORAJS_RUNTIME_IMAGE;
 use crate::util::rand_suffix;
 use torajs_codegen::isa::{Arm64, Isa};
 use torajs_link::format::{MachO, ObjectFormat};
+use torajs_link::phase_timer::PhaseTimer;
 use torajs_target::CapabilitySet;
 
 pub(crate) fn run(args: &[String]) -> ExitCode {
@@ -45,15 +46,20 @@ pub(crate) fn run(args: &[String]) -> ExitCode {
     let darwin = torajs_target::Target::parse("aarch64-apple-darwin").expect("an implemented row");
     let facts = crate::target_cpu::facts(Arm64::FACTS, darwin, None)
         .expect("no core named, so the target decides");
+    let mut t = PhaseTimer::start(0);
     let mut ssa_module = match lower_to_ssa(path, &front, facts) {
         Ok(m) => m,
         Err(code) => return code,
     };
+    t.tick("lower_to_ssa");
     crate::cmd_build_prune::prune_unreachable(&mut ssa_module);
+    t.tick("pre_egraph_prune");
 
     // Phase 0 step 8b — egraph mid-end pass. Honors TORAJS_EGRAPH_OFF=1.
     let mut ssa_module = torajs_egraph::transform_module(ssa_module);
+    t.tick("egraph");
     crate::cmd_build_prune::prune_after_egraph(&mut ssa_module);
+    t.tick("post_egraph_prune");
 
     let script = match script_path(path) {
         Ok(s) => s,
