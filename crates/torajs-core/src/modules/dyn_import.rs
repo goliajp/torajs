@@ -31,7 +31,7 @@
 //! - A `.json` file is a candidate only through a literal spelled as
 //!   an `import()` specifier; one reached through a binding
 //!   (`const p = "./d.json"; import(p)`) is not in the table.
-//! - A candidate whose UNMANGLABLE names (see [`unmanglable_names`])
+//! - A candidate whose UNMANGLABLE names (see [`unmanglable::unmanglable_names`])
 //!   collide with the entry's own top-level names, its imports, or an
 //!   earlier candidate's injected face is DROPPED (rejects at
 //!   runtime): the 423-01 deconflict census renames colliding
@@ -46,16 +46,17 @@ use crate::ast::{Ast, Expr, Stmt};
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::path::{Path, PathBuf};
 
-use super::deconflict::{
-    is_class_decl, rebinds_elsewhere, top_value_decl_name, type_param_shadows,
-};
 use super::dyn_import_poison::speculative_probe;
-use super::export_faces::{collect_bare_exports, collect_own_export_names};
+use super::export_faces::collect_own_export_names;
 use super::resolve_path::find_module_file;
 use super::{WorkItem, decl_name};
 
 mod reserved_names;
+mod specifiers;
+mod unmanglable;
 use reserved_names::entry_reserved_names;
+use specifiers::import_call_specifiers;
+use unmanglable::unmanglable_names;
 
 /// The dispatcher FnDecl's name. Parser-minted at every `import()`
 /// call site; no user identifier can collide (double-underscore
@@ -246,58 +247,6 @@ fn collect_candidates(
         }
         claimed.insert(path.clone(), out.len());
         out.push((lit.to_string(), Ok(path)));
-    }
-    out
-}
-
-/// The string literals spelled directly as an `import()` specifier.
-fn import_call_specifiers(ast: &Ast) -> HashSet<&str> {
-    let mut out = HashSet::new();
-    for e in &ast.exprs {
-        let Expr::Call { callee, args } = e else {
-            continue;
-        };
-        if !matches!(&ast.exprs[callee.0 as usize], Expr::Ident(n) if n == DISPATCHER_NAME) {
-            continue;
-        }
-        if let Some(Expr::String(lit)) = args.first().map(|a| &ast.exprs[a.0 as usize])
-            && let Some(lit) = lit.as_str()
-        {
-            out.insert(lit);
-        }
-    }
-    out
-}
-
-/// Names the walk-time deconflict census cannot rename when this
-/// candidate's section injects: class / type decls (knife C/D scope —
-/// `top_value_decl_name` answers None) and Fn/Let decls the lib
-/// rebinds elsewhere (the census declines those to keep the blind
-/// arena rewrite sound). What the set holds is each decl's INJECTED
-/// spelling — a bare-exported decl (`export { a as b }`) injects
-/// under its face, and the census mangles on that surface too, so
-/// only the same two categories stay un-renamable. A collision on
-/// any of these redeclares at walk time, so the caller must DROP.
-fn unmanglable_names(probe: &Ast) -> HashSet<String> {
-    let (bare, _) = collect_bare_exports(&probe.stmts, &HashSet::new(), false);
-    let mut out: HashSet<String> = HashSet::new();
-    for (i, s) in probe.stmts.iter().enumerate() {
-        let inner = match s {
-            Stmt::ExportDecl {
-                inner: Some(inner), ..
-            } => inner,
-            other => other,
-        };
-        let Some(n) = decl_name(inner) else { continue };
-        // Knife D — ClassDecl mangles now, so a colliding class no
-        // longer forces a DROP; the prediction mirrors the census's
-        // extra class decline (a type param spelled like the class).
-        let manglable = top_value_decl_name(s).is_some()
-            && !rebinds_elsewhere(probe, &probe.stmts, 0, i, &n)
-            && !(is_class_decl(s) && type_param_shadows(&probe.stmts, &n));
-        if !manglable {
-            out.insert(bare.get(&n).cloned().unwrap_or(n));
-        }
     }
     out
 }
