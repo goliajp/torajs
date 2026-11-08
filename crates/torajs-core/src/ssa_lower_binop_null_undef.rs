@@ -29,7 +29,7 @@ use crate::ssa::{BinOp as SsaBinOp, IPred, InstKind, Operand, Type};
 use crate::ssa_lower::LowerCtx;
 use crate::ssa_lower_intrinsics_str_b::STR_UNDEF_CELL_SYM;
 use crate::ssa_lower_intrinsics_substr::SUBSTR_UNDEF_CELL_SYM;
-pub(crate) use undef_cell::undef_cell_sym;
+pub(crate) use undef_cell::{undef_box_cell, undef_cell_sym, undef_or_raw};
 
 mod undef_cell;
 

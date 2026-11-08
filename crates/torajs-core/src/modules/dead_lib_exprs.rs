@@ -40,20 +40,30 @@ use side_tables::mark_side_table_roots;
 
 /// Mark-and-tombstone entry point. Runs once, after
 /// `assemble_and_splice` fixed the final statement list.
-pub(super) fn sweep(ast: &mut Ast, entry_expr_len: usize) {
+pub(crate) fn sweep(ast: &mut Ast, entry_expr_len: usize) {
     if ast.exprs.len() <= entry_expr_len {
         return; // no lib ever parsed, nothing synthesized — no strays
     }
-    let mut live = vec![false; ast.exprs.len()];
-    for s in &ast.stmts {
-        mark_stmt(ast, s, &mut live);
-    }
-    mark_side_table_roots(ast, &mut live);
+    let live = live_exprs(ast);
     for (i, alive) in live.iter().enumerate().skip(entry_expr_len) {
         if !alive {
-            ast.tombstone_expr(ExprId(i as u32));
+            let id = ExprId(i as u32);
+            ast.tombstone_expr(id);
+            // the passes that turn a marked function expression into
+            // a declaration visit every marker
+            ast.gen_fn_exprs.remove(&id);
+            ast.async_fn_value_exprs.remove(&id);
         }
     }
+}
+
+/// Which expressions the statement list or a side table reaches: the
+/// ones a later pass can still lower.
+pub(crate) fn live_exprs(ast: &Ast) -> Vec<bool> {
+    let mut live = vec![false; ast.exprs.len()];
+    mark_stmts(ast, &ast.stmts, &mut live);
+    mark_side_table_roots(ast, &mut live);
+    live
 }
 
 fn mark_params(ast: &Ast, params: &[Param], live: &mut [bool]) {

@@ -24,6 +24,9 @@
 //! a write through it must be seen by the name read and the other way
 //! round.
 //!
+//! The members of the object alone (`pid`, `exitCode`, the events, ...)
+//! take every `process` of a program that reaches one (`ext`).
+//!
 //! Every name the pass injects starts with `__process_` or `__Process`;
 //! when the program spells one of them itself, all of them take a
 //! number after `process` / `Process` that the program spells in none.
@@ -35,6 +38,10 @@ use crate::modules::load_builtin::{RESERVED_PROCESS, is_process};
 use std::collections::HashSet;
 
 mod argv_once;
+mod ext;
+mod source;
+
+use source::SRC;
 
 /// The injected process object and its `env` object.
 const VALUE: &str = "__process_value";
@@ -52,48 +59,6 @@ const OWN: [&str; 8] = [
     "__ProcessStderr",
     "__ProcessStdin",
 ];
-
-const SRC: &str = r#"
-class __ProcessStdout {
-  write(s: string): boolean {
-    return __torajs_process.stdout.write(s);
-  }
-}
-class __ProcessStderr {
-  write(s: string): boolean {
-    return __torajs_process.stderr.write(s);
-  }
-}
-class __ProcessStdin {}
-const __process_env_vars: Record<string, string | undefined> = {};
-{
-  const kv: string[] = __torajs_process_env_pairs();
-  for (let i = 0; i < kv.length; i += 2) {
-    __process_env_vars[kv[i]] = kv[i + 1];
-  }
-}
-const __process_env: Record<string, string | undefined> = new Proxy(__process_env_vars, {
-  set(vars: any, name: any, value: any): boolean {
-    vars[name] = String(value);
-    return true;
-  },
-});
-class __Process {
-  argv: string[] = __torajs_process.argv;
-  platform: string = __torajs_process.platform;
-  env: Record<string, string | undefined> = __process_env;
-  stdout: __ProcessStdout = new __ProcessStdout();
-  stderr: __ProcessStderr = new __ProcessStderr();
-  stdin: __ProcessStdin = new __ProcessStdin();
-  cwd(): string {
-    return __torajs_process.cwd();
-  }
-  exit(code: number): void {
-    __torajs_process.exit(code);
-  }
-}
-const __process_value: __Process = new __Process();
-"#;
 
 /// How one read of `process` is rewritten.
 enum Read {
@@ -132,8 +97,9 @@ pub fn inject_process(ast: &mut Ast) {
 
 /// Whether every `process` of the arena is one [`inject`] leaves as it
 /// is, and the `process.argv` reads: the receiver of a member other than `env` / `stdout` / `stderr` /
-/// `stdin`, of `process.env.NAME` read, or of a `process.stdout.write(s)`
-/// / `process.stderr.write(s)` call; or the operand of `typeof`. One
+/// `stdin` and the object's own (`ext::MEMBERS`), of `process.env.NAME`
+/// read, of a `process.stdout.write(s)` / `process.stderr.write(s)` call
+/// or of `process.on("unhandledRejection", f)`; or the operand of `typeof`. One
 /// pass, no allocation: each `process` is counted once, and once more
 /// from the node that makes it such a receiver. A write to a member of
 /// `process` or of one of its members sends the program to [`inject`]:
@@ -166,8 +132,10 @@ fn only_known_shapes(ast: &Ast) -> (bool, Argv) {
                 consumed += usize::from(on_p(*obj) == Some("argv"))
             }
             Expr::Member { obj, name } => {
-                let other = !matches!(name.as_str(), "env" | "stdout" | "stderr" | "stdin");
-                if (other && is_p(*obj)) || on_p(*obj) == Some("env") {
+                let other = is_p(*obj)
+                    && !matches!(name.as_str(), "env" | "stdout" | "stderr" | "stdin")
+                    && !ext::MEMBERS.contains(&name.as_str());
+                if other || on_p(*obj) == Some("env") {
                     known += 1;
                 }
                 if name == "argv" && is_p(*obj) {
@@ -180,6 +148,8 @@ fn only_known_shapes(ast: &Ast) -> (bool, Argv) {
                 let Expr::Member { obj, name } = ast.get_expr(*callee) else {
                     continue;
                 };
+                // registers with the promise runtime by its shape
+                known += usize::from(is_p(*obj) && ext::unhandled_rejection_on(ast, e));
                 match on_p(*obj) {
                     // `process.env.NAME(...)` reads env as an object
                     Some("env") => return (false, argv(argvs, last, consumed)),
@@ -223,13 +193,19 @@ fn inject(ast: &mut Ast, value_reads: bool) {
             .collect()
     };
     let (typeof_operands, deleted) = (operands(false), operands(true));
+    let sites = top_sites(ast, &names);
+    let ext = value_reads && ext::wanted(ast, &shape, &sites);
     let mut reads = Vec::new();
     // the `process.env.NAME` reads, in case `env` is read as an object
     let mut env_names = Vec::new();
     // the receivers of `process.argv`
     let mut argv = Vec::new();
-    for (site, _) in top_sites(ast, &names) {
+    for (site, _) in sites {
         if shape.written(site) {
+            continue;
+        }
+        if ext {
+            reads.extend(ext::read(ast, &shape, site, &typeof_operands).map(Read::Process));
             continue;
         }
         let Some(&member) = shape.member_of.get(&site) else {
@@ -270,7 +246,7 @@ fn inject(ast: &mut Ast, value_reads: bool) {
     if reads.is_empty() && argv.is_empty() {
         return;
     }
-    let k = free_suffix(ast);
+    let k = free_suffix(ast, ext);
     if reads.is_empty() {
         let written = argv_to_binding(ast, &shape, &argv, &mangle(ARGV, &k));
         let decl = if written { "let" } else { "const" };
@@ -296,7 +272,7 @@ fn inject(ast: &mut Ast, value_reads: bool) {
             }
         }
     }
-    splice(ast, &mangle(SRC, &k));
+    splice(ast, &mangle(&ext::source(SRC, ext), &k));
     annotate_bindings(ast, &k);
 }
 
@@ -325,8 +301,9 @@ fn argv_to_binding(ast: &mut Ast, shape: &Shape, sites: &[ExprId], binding: &str
 
 /// The number the injected names take: none, unless the program spells
 /// one of them, then the first one under which it spells none.
-fn free_suffix(ast: &Ast) -> String {
-    let taken = |k: &str| (OWN.iter()).any(|n| ast.source_dunder_idents.contains(&mangle(n, k)));
+fn free_suffix(ast: &Ast, ext: bool) -> String {
+    let own = OWN.iter().chain(ext::own(ext));
+    let taken = |k: &str| (own.clone()).any(|n| ast.source_dunder_idents.contains(&mangle(n, k)));
     let mut k = String::new();
     let mut i = 0u32;
     while taken(&k) {
@@ -609,12 +586,76 @@ mod tests {
         for src in [
             "function f(process: number) { return process; }\nconsole.log(f(1));\n",
             "const process = { a: 1 };\nconsole.log(process);\n",
-            "process.exitCode = 1;\n",
             "process.argv[0] += \"x\";\n",
         ] {
             assert!(!only_known_shapes(&parsed(src)).0, "{src}");
             assert!(!injected(src).0, "{src}");
         }
+    }
+
+    #[test]
+    fn a_member_of_the_object_alone_takes_every_process_with_it() {
+        // the class's own `exit` gives way to the one that runs the listeners
+        let full = super::ext::source(super::SRC, true);
+        assert_eq!(full.matches("  exit(").count(), 1);
+        assert!(full.contains("  exit(...code: "));
+        // every name the source spells in the pass's own spelling is
+        // one the program's names are checked against
+        let own: Vec<&str> = (super::OWN.iter().chain(super::ext::own(true)))
+            .copied()
+            .collect();
+        for (at, _) in full.match_indices("__") {
+            let word: String = (full[at..].chars())
+                .take_while(|c| c.is_ascii_alphanumeric() || *c == '_')
+                .collect();
+            if word.starts_with("__process_") || word.starts_with("__Process") {
+                assert!(own.contains(&word.as_str()), "{word}");
+            }
+        }
+        // any event's listeners are kept, a signal's throw where added
+        for src in [
+            "process.on(\"tick\", (n: number) => {});\nprocess.emit(\"tick\", 1);\n",
+            "console.log(process.listeners(\"warning\").length);\n",
+        ] {
+            let mut ast = parsed(src);
+            inject_process(&mut ast);
+            assert!(toplevel_binds(&ast, "__process_events"), "{src}");
+        }
+        for src in [
+            "process.exitCode = 1;\nconsole.log(process.platform);\n",
+            "console.log(process.pid, process.argv.length);\n",
+            "process.on(\"exit\", (c: number) => {});\nprocess.exit(2);\n",
+            "console.log(process.kill(process.pid, 0), process.env.HOME);\n",
+            // the end keeps its name when the others take a number
+            "let __Process = 0;\nprocess.exitCode = __Process;\n",
+        ] {
+            assert!(!only_known_shapes(&parsed(src)).0, "{src}");
+            let mut ast = parsed(src);
+            inject_process(&mut ast);
+            assert!(
+                toplevel_binds(&ast, crate::modules::load_builtin::PROCESS_END),
+                "{src}"
+            );
+            // no `process` of the program's own is left
+            let left = (ast.exprs.iter()).filter(|e| matches!(e, Expr::Ident(n) if n == "process"));
+            assert_eq!(left.count(), 0, "{src}");
+        }
+        // the unhandled-rejection hook keeps its own lowering
+        let src = "process.on(\"unhandledRejection\", (r: any) => {});\n";
+        assert!(only_known_shapes(&parsed(src)).0);
+        let src = "process.on(\"unhandledRejection\", (r: any) => {});\nprocess.exitCode = 3;\n";
+        let mut ast = parsed(src);
+        inject_process(&mut ast);
+        let left = (ast.exprs.iter()).filter(|e| matches!(e, Expr::Ident(n) if n == "process"));
+        assert_eq!(left.count(), 1);
+        // a value read alone keeps the object as it was
+        let mut ast = parsed("console.log(Object.keys(process));\n");
+        inject_process(&mut ast);
+        assert!(toplevel_binds(&ast, "__Process"));
+        assert!(!toplevel_binds(
+            &ast,
+            crate::modules::load_builtin::PROCESS_END
+        ));
     }
 
     #[test]

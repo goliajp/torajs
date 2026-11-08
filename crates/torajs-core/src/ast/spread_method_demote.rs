@@ -193,9 +193,11 @@ fn face_will_admit(
 }
 
 /// The pad `materialize_expr_defaults` leaves where a default used to
-/// be spelled.
+/// be spelled, or the per-type undefined an optional `x?: T` binds:
+/// the dynamic lane answers a missing argument with the slot's own
+/// undefined either way.
 fn is_undefined(ast: &Ast, d: ExprId) -> bool {
-    matches!(ast.get_expr(d), Expr::Ident(n) if n == "undefined")
+    super::apply_args_materialize::is_absent_default(ast, d)
 }
 
 #[cfg(test)]
@@ -308,7 +310,12 @@ mod tests {
         let mut ast = Ast::default();
         let undef = ast.add_expr(Expr::Ident("undefined".into()));
         let five = ast.add_expr(Expr::Number(5.0));
+        let pad = ast.add_expr(Expr::Ident(format!(
+            "{}string",
+            crate::ast::UNDEF_SLOT_MARKER
+        )));
         assert!(is_undefined(&ast, undef));
+        assert!(is_undefined(&ast, pad));
         assert!(!is_undefined(&ast, five));
     }
 }

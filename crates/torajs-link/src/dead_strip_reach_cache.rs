@@ -8,6 +8,7 @@
 //! imports are read off its table, each named by its row in the image's
 //! symbol index.
 
+use std::collections::hash_map::Entry;
 use std::hash::{Hash, Hasher};
 use std::rc::Rc;
 
@@ -67,16 +68,15 @@ impl<'a> ReachCache<'a> {
         table: &'a [u8],
     ) -> Result<MemberReach<'a>, String> {
         let key = BytesKey(member.data);
-        let mut r = match self.reach.get(&key) {
-            Some(r) => r.clone(),
-            None => {
+        let mut r = match self.reach.entry(key) {
+            Entry::Occupied(e) => e.get().clone(),
+            Entry::Vacant(e) => {
                 let r = if table.is_empty() {
                     build_member_reach(member)?
                 } else {
                     reach_from_table(member, table)
                 };
-                self.reach.insert(key, r.clone());
-                r
+                e.insert(r).clone()
             }
         };
         // copies sharing the bytes keep their own name

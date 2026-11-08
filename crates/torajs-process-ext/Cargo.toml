@@ -1,0 +1,29 @@
+[package]
+name = "torajs-process-ext"
+description = "The kernels behind the torajs AOT TypeScript runtime's `process.pid`, `process.execPath` and `process.kill`."
+keywords = ["torajs", "process", "signal", "runtime", "ffi"]
+categories = ["os"]
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+authors.workspace = true
+publish = false
+
+[lints]
+workspace = true
+
+# Dual emit like every runtime crate: `rlib` for workspace builds,
+# `staticlib` for the in-house link pipeline. Being a separate archive
+# member is load-bearing: every program links the torajs-process member
+# for its argv entry, and these kernels are reached only through the
+# `process` members that name them.
+[lib]
+crate-type = ["rlib", "staticlib"]
+
+[dependencies]
+torajs-syscall = { path = "../torajs-syscall" }
+# the Str from OS bytes; it resolves to the torajs-process archive,
+# which every program links already
+torajs-process = { path = "../torajs-process" }

@@ -4,8 +4,9 @@
 //! Lanes of a cell: `i` (I64) holds the value while `b` (Bool) says
 //! the box would be an int32 — `i` means nothing otherwise — and `f`
 //! (F64) always holds the value. A `box_int32` def writes `i`, `f`
-//! and `b`; a `box_f64` def writes `f` and `b` and leaves `i` as it
-//! was: with `b` false nothing reads `i` for its value. `any_to_f64`
+//! and `b` (the `b` write is dropped where `b` is already known true,
+//! `tag_first::known_flag`); a `box_f64` def writes `f` and `b` and
+//! leaves `i` as it was: with `b` false nothing reads `i` for its value. `any_to_f64`
 //! of the cell reads `f`, `any_to_int32` reads `i` (the node is
 //! defined only where `any_is_int32` held, so only under a true `b`),
 //! `any_is_int32` reads `b`, `any_is_number` is true; a rebox selects

@@ -1,0 +1,28 @@
+[package]
+name = "torajs-text-codec"
+description = "The runtime kernels behind the global TextEncoder and TextDecoder classes of torajs programs: UTF-8 encode and decode between string cells and buffer views."
+keywords = ["torajs", "encoding", "utf-8", "runtime", "ffi"]
+categories = ["encoding"]
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+authors.workspace = true
+publish = false
+
+[lints]
+workspace = true
+
+# Its own archive, so a program that names neither class links none of
+# it: the torajs-buffer member that typed-array and any-lane programs
+# pull carries none of these atoms for their links to cut.
+[lib]
+crate-type = ["rlib", "staticlib"]
+
+[dependencies]
+# the buffer, view and Uint8Array cells; the members this archive
+# shares resolve to the torajs-buffer archive listed before it
+torajs-buffer = { path = "../torajs-buffer" }
+torajs-rc = { path = "../torajs-rc" }
+torajs-anyvalue = { path = "../torajs-anyvalue" }

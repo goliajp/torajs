@@ -243,7 +243,7 @@ pub(crate) fn refuse_unwidened(checker: &mut Checker) {
     let mut refused: Vec<_> = (checker.held_any.stepped_views.iter())
         .filter(|(_, (init, ty))| {
             let inner = match ty {
-                Type::Nullable(t, _) => t,
+                Type::Nullable(t, _) => &**t,
                 t => t,
             };
             let held = matches!(

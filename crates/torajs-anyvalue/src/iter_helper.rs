@@ -64,6 +64,10 @@ pub const ALIVE_OFF: usize = 33;
 /// §27.5.3.2 "executing" state byte (third flag in the pad;
 /// `alloc_zeroed` starts it 0 = not running).
 const RUNNING_OFF: usize = 34;
+/// Fourth pad byte: set by the first step, so a return() can tell
+/// suspended-start (nothing resumes) from suspended-yield (the close
+/// runs with the generator executing).
+const STARTED_OFF: usize = 35;
 /// The flatMap current-inner-iterator slot.
 pub(crate) const INNER_OFF: usize = 40;
 /// The GetIteratorDirect next-method cache.
@@ -254,6 +258,7 @@ pub(crate) unsafe fn iter_helper_step(ptr: *mut c_void, out: *mut AnyValue) -> i
             return 0;
         }
         (ptr.cast::<u8>().add(RUNNING_OFF)).write(1);
+        (ptr.cast::<u8>().add(STARTED_OFF)).write(1);
         let r = iter_helper_step_inner(ptr, out);
         (ptr.cast::<u8>().add(RUNNING_OFF)).write(0);
         r
@@ -269,7 +274,7 @@ unsafe fn iter_helper_step_inner(ptr: *mut c_void, out: *mut AnyValue) -> i64 {
         // §27.1.4.5 flatMap — the double loop (inner drain + outer
         // step + flatten) lives with GetIteratorFlattenable.
         if kind == ITER_HELPER_FLAT_MAP {
-            return crate::iter_from::iter_flat_map_step(ptr, out);
+            return crate::iter_flat_map::iter_flat_map_step(ptr, out);
         }
         if kind == crate::regexp_protocol::REGEXP_STRING_ITER_KIND {
             return crate::regexp_protocol::regexp_string_iter_step(ptr, out);
@@ -395,34 +400,44 @@ pub(crate) unsafe fn iter_helper_method(
                 }
                 iter_result_obj(v, hit == 0)
             }
-            torajs_rc::any_method::ANY_METHOD_ITER_RETURN => {
-                // §27.5.3.4 GeneratorResumeAbrupt validates the same
-                // "executing" state — a return() from inside a
-                // running step is a catchable TypeError, not a close.
-                // But return() itself does NOT hold the flag: spec
-                // §27.1.4.x return sets the state to completed FIRST
-                // and then runs IteratorCloseAll, so a next()/
-                // return() re-entered from a closing iterator's own
-                // return() observes "completed" and answers done
-                // (test262 zip suspended-start-iterator-close-calls-
-                // next — the executing gate must not fire there).
-                if (ptr.cast::<u8>().add(RUNNING_OFF)).read() != 0 {
-                    __torajs_throw_type_error(c"Iterator Helper is already running".as_ptr());
-                    return VALUE_UNDEFINED;
-                }
-                iter_helper_do_return(ptr)
-            }
+            torajs_rc::any_method::ANY_METHOD_ITER_RETURN => iter_helper_do_return(ptr),
             _ => try_helper_chain(ptr, mid, argv, argc)
                 .unwrap_or_else(|| crate::method_call::method_no_such()),
         }
     }
 }
 
-/// §27.1.5.2 — close the underlying, answer `{ value: undefined,
-/// done: true }`. A WRAP cell instead FORWARDS return() and passes
-/// the underlying's own result through (§27.1.6.3.2). Runs under the
-/// caller's executing gate (the close can re-enter user code).
+/// §27.1.5.2 return() — shared by the named spelling and `@@dispose`
+/// (§27.1.4.1 is GetMethod("return") then Call).
+///
+/// §27.5.3.4 GeneratorResumeAbrupt validates the "executing" state
+/// first — a return() from inside a running step is a catchable
+/// TypeError, not a close. From suspended-start, return() sets the
+/// state to completed FIRST and then closes, so a next() / return()
+/// re-entered from a closing iterator's own return() observes
+/// "completed" and answers done. From suspended-yield it resumes the
+/// generator, and the close runs while it is executing (a WRAP cell
+/// is no generator and forwards instead).
 unsafe fn iter_helper_do_return(ptr: *mut c_void) -> AnyValue {
+    unsafe {
+        if (ptr.cast::<u8>().add(RUNNING_OFF)).read() != 0 {
+            __torajs_throw_type_error(c"Iterator Helper is already running".as_ptr());
+            return VALUE_UNDEFINED;
+        }
+        let resumes = (ptr.cast::<u8>().add(STARTED_OFF)).read() != 0
+            && (ptr.cast::<u8>().add(KIND_OFF)).read() != ITER_HELPER_WRAP;
+        (ptr.cast::<u8>().add(RUNNING_OFF)).write(resumes as u8);
+        let r = iter_helper_close(ptr);
+        (ptr.cast::<u8>().add(RUNNING_OFF)).write(0);
+        r
+    }
+}
+
+/// Close the underlying, answer `{ value: undefined, done: true }`. A
+/// WRAP cell instead FORWARDS return() and passes the underlying's
+/// own result through (§27.1.6.3.2). Runs under
+/// [`iter_helper_do_return`]'s gate (the close can re-enter user code).
+unsafe fn iter_helper_close(ptr: *mut c_void) -> AnyValue {
     unsafe {
         if (ptr.cast::<u8>().add(ALIVE_OFF)).read() != 0 {
             (ptr.cast::<u8>().add(ALIVE_OFF)).write(0);

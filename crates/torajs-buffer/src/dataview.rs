@@ -98,7 +98,7 @@ pub(crate) unsafe fn stored_byte_len(ptr: *mut c_void) -> i64 {
 ///
 /// # Safety
 /// `ptr` is a live DataView cell.
-pub(crate) unsafe fn resolve(ptr: *mut c_void) -> Option<(*mut u8, i64)> {
+pub unsafe fn resolve(ptr: *mut c_void) -> Option<(*mut u8, i64)> {
     unsafe {
         let buf = buffer_of(ptr);
         if !is_arraybuffer(buf) {

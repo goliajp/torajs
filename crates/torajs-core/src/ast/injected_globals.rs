@@ -1,6 +1,7 @@
 //! The global object's side of a WinterTC name the program gets as
-//! injected TypeScript (`crypto`, `DOMException`): the injection is a
-//! top-level binding, not a property of the global object.
+//! injected TypeScript (`crypto`, `DOMException`, `URL`, `TextEncoder`,
+//! `TextDecoder`): the injection is a top-level binding, not a property
+//! of the global object.
 //!
 //! - `globalThis.<name>` becomes the bare name in the G1 desugar
 //!   (`globalthis_member`), so a program that reads the name only
@@ -12,26 +13,32 @@
 
 use std::collections::HashSet;
 
-use super::{Ast, Expr, ExprId};
+use super::{Ast, Expr, ExprId, Stmt};
 use crate::globals_table::is_known_builtin_global;
+
+mod text_codec;
 
 const GLOBAL: &str = "globalThis";
 
-/// Injects `crypto` and `DOMException` for a program that reads them.
-/// Runs on every build, so the entry is one arena scan that allocates
-/// nothing; a program that spells neither name goes no further.
-pub fn inject_crypto_and_dom_exception(ast: &mut Ast) {
-    let (mut crypto, mut dom) = (false, false);
+/// Injects `crypto`, `DOMException`, `URL`, `TextEncoder` and
+/// `TextDecoder` for a program that reads them. Runs on every build, so
+/// the entry is one arena scan that allocates nothing; a program that
+/// spells none of the names goes no further.
+pub fn inject_web_globals(ast: &mut Ast) {
+    use text_codec::{DECODER, ENCODER};
+    let (mut crypto, mut dom, mut url) = (false, false, false);
+    let (mut enc, mut dec) = (false, false);
     for e in &ast.exprs {
-        match e {
-            Expr::Ident(n) | Expr::Member { name: n, .. } if n == inject_crypto::NAME => {
-                crypto = true
-            }
-            Expr::Ident(n) | Expr::Member { name: n, .. } | Expr::New { class_name: n, .. }
-                if n == inject_dom_exception::NAME || n == inject_dom_exception::FACTORY =>
-            {
-                dom = true
-            }
+        let (Expr::Ident(n) | Expr::Member { name: n, .. } | Expr::New { class_name: n, .. }) = e
+        else {
+            continue;
+        };
+        match n.as_str() {
+            inject_crypto::NAME if !matches!(e, Expr::New { .. }) => crypto = true,
+            inject_dom_exception::NAME | inject_dom_exception::FACTORY => dom = true,
+            url::NAME => url = true,
+            n if n == ENCODER.name || n == ENCODER.hidden => enc = true,
+            n if n == DECODER.name || n == DECODER.hidden => dec = true,
             _ => {}
         }
     }
@@ -41,6 +48,15 @@ pub fn inject_crypto_and_dom_exception(ast: &mut Ast) {
     }
     if dom {
         inject_dom_exception::inject(ast);
+    }
+    if url {
+        url::inject(ast);
+    }
+    if enc {
+        text_codec::inject(ast, &ENCODER);
+    }
+    if dec {
+        text_codec::inject(ast, &DECODER);
     }
 }
 
@@ -52,6 +68,49 @@ pub(super) fn reads_through_global_object(ast: &Ast, name: &str) -> bool {
         }
         _ => false,
     })
+}
+
+/// Some class declaration anywhere in the program is named `name`: a
+/// nested one is hoisted to the top level later, where it would
+/// collide with an injected class of that name.
+pub(super) fn declares_class(ast: &Ast, name: &str) -> bool {
+    let mut counts = std::collections::HashMap::new();
+    let arrow_bodies = ast.exprs.iter().filter_map(|e| match e {
+        Expr::ArrowFn { body, .. } => Some(body),
+        _ => None,
+    });
+    for s in ast.stmts.iter().chain(arrow_bodies.flatten()) {
+        super::hoist_nested_classes_census::count_class_decl_names(s, &mut counts);
+    }
+    counts.contains_key(name)
+}
+
+/// Parses `src` into the program and moves its statements ahead of the
+/// first user statement, so the bindings are initialized before any
+/// user statement reads them. `what` names the source in a parse
+/// failure, which is a compiler bug.
+pub(super) fn parse_in_front(ast: &mut Ast, src: &str, what: &str) {
+    let tokens = crate::lexer::tokenize(src).unwrap_or_else(|e| panic!("{what} lex: {e:?}"));
+    let expr_base = ast.exprs.len();
+    let type_ann_base = ast.type_ann_spans.len();
+    let spelled = program_spells_declare(ast);
+    let offset = crate::parser::parse_into(src, &tokens, ast)
+        .unwrap_or_else(|e| panic!("{what} parse: {e:?}"));
+    unrecord_declare(ast, spelled);
+    // the parsed spans index this source, not the program's: they take
+    // the (0,0) "no user source" sentinel
+    let sentinel = crate::lexer::Span { start: 0, end: 0 };
+    for sp in ast.type_ann_spans.iter_mut().skip(type_ann_base) {
+        *sp = sentinel;
+    }
+    for sp in ast.expr_spans.iter_mut().skip(expr_base) {
+        *sp = sentinel;
+    }
+    for s in &mut ast.stmts[offset..] {
+        crate::modules::splice::clear_injected_spans(s);
+    }
+    let injected: Vec<Stmt> = ast.stmts.split_off(offset);
+    ast.stmts.splice(0..0, injected);
 }
 
 /// The kernel that defines a property on the global object.
@@ -98,12 +157,39 @@ pub(super) fn unrecord_declare(ast: &mut Ast, program_spelled: bool) {
     }
 }
 
+/// Parses the injected TypeScript `src` into `ast` and moves its
+/// statements in front of the program's, so every binding it makes is
+/// initialized before a program statement reads it.
+pub(super) fn splice_in_front(ast: &mut Ast, src: &str) {
+    let tokens = crate::lexer::tokenize(src).expect("injected source lexes");
+    let expr_base = ast.exprs.len();
+    let type_ann_base = ast.type_ann_spans.len();
+    let spelled = program_spells_declare(ast);
+    let offset = crate::parser::parse_into(src, &tokens, ast).expect("injected source parses");
+    unrecord_declare(ast, spelled);
+    // the parsed spans index this source, not the program's: they take
+    // the (0,0) "no user source" sentinel
+    let sentinel = crate::lexer::Span { start: 0, end: 0 };
+    for sp in ast.type_ann_spans.iter_mut().skip(type_ann_base) {
+        *sp = sentinel;
+    }
+    for sp in ast.expr_spans.iter_mut().skip(expr_base) {
+        *sp = sentinel;
+    }
+    for s in &mut ast.stmts[offset..] {
+        crate::modules::splice::clear_injected_spans(s);
+    }
+    let injected: Vec<Stmt> = ast.stmts.split_off(offset);
+    ast.stmts.splice(0..0, injected);
+}
+
 mod inject_crypto;
 mod inject_dom_exception;
+pub(crate) mod url;
 
 #[cfg(test)]
 mod tests {
-    use super::inject_crypto_and_dom_exception;
+    use super::inject_web_globals;
     use crate::ast::Ast;
     use crate::{lexer, parser};
 
@@ -120,7 +206,7 @@ mod tests {
         ] {
             let mut ast = parsed(src);
             let before = format!("{ast:?}");
-            inject_crypto_and_dom_exception(&mut ast);
+            inject_web_globals(&mut ast);
             assert_eq!(format!("{ast:?}"), before, "{src}");
         }
     }
@@ -128,7 +214,7 @@ mod tests {
     #[test]
     fn a_read_of_crypto_brings_both() {
         let mut ast = parsed("console.log(typeof crypto);\n");
-        inject_crypto_and_dom_exception(&mut ast);
+        inject_web_globals(&mut ast);
         assert!(crate::ast::toplevel_binds(&ast, "crypto"));
         assert!(crate::ast::toplevel_binds(&ast, "DOMException"));
     }

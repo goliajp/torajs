@@ -94,9 +94,9 @@ fn runtime_members_read_through_a_cut_as_written() {
                 let member = merged.member(a, m);
                 let mut reach = build_member_reach(&member).unwrap();
                 for pattern in 0..3usize {
-                    for (si, sa) in reach.sects.iter_mut().enumerate() {
+                    for si in 0..reach.sects.len() {
                         let keep_all = (si + pattern) % 4 == 3;
-                        for (i, l) in sa.live.iter_mut().enumerate() {
+                        for (i, l) in reach.live_mut(si).unwrap().iter_mut().enumerate() {
                             *l = keep_all || (i * 5 + si + pattern) % 3 != 0;
                         }
                     }

@@ -41,6 +41,8 @@ torajs-x86 = { path = "../torajs-x86" }
 # links the runtime once, at tr's own compile time, into the
 # fixed-layout image `tr run` maps (rtlinked.rs)
 torajs-rtlinked-macro = { path = "../torajs-rtlinked-macro" }
+# places that image and the program in the tr process (cmd_run_inproc.rs)
+torajs-runload = { path = "../torajs-runload" }
 
 # Phase 0 step 8 — egraph mid-end optimizer wired into the new pipeline
 # between `ssa_lower::lower_with_arity` and `torajs_codegen::compile_function`.

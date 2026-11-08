@@ -455,6 +455,7 @@ dependencies = [
  "torajs-link",
  "torajs-rc",
  "torajs-rtlinked-macro",
+ "torajs-runload",
  "torajs-runtime-image",
  "torajs-target",
  "torajs-x86",
@@ -628,6 +629,7 @@ version = "0.1.0"
 dependencies = [
  "torajs-bench",
  "torajs-mmalloc",
+ "torajs-syscall",
 ]
 
 [[package]]
@@ -697,6 +699,14 @@ dependencies = [
  "torajs-bench",
  "torajs-io",
  "torajs-mem",
+ "torajs-syscall",
+]
+
+[[package]]
+name = "torajs-process-ext"
+version = "0.1.0"
+dependencies = [
+ "torajs-process",
  "torajs-syscall",
 ]
 
@@ -774,6 +784,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "torajs-runload"
+version = "0.1.0"
+dependencies = [
+ "torajs-link",
+ "torajs-macho",
+]
+
+[[package]]
 name = "torajs-runtime-image"
 version = "0.1.0"
 dependencies = [
@@ -805,6 +823,7 @@ dependencies = [
  "torajs-panic",
  "torajs-panic-runtime",
  "torajs-process",
+ "torajs-process-ext",
  "torajs-promise",
  "torajs-rc",
  "torajs-regex",
@@ -813,7 +832,9 @@ dependencies = [
  "torajs-str",
  "torajs-structmeta",
  "torajs-syscall",
+ "torajs-text-codec",
  "torajs-throw",
+ "torajs-url-rt",
  "torajs-value-drop",
  "torajs-weak",
  "torajs-wrapper",
@@ -854,6 +875,15 @@ name = "torajs-test262"
 version = "0.1.0"
 
 [[package]]
+name = "torajs-text-codec"
+version = "0.1.0"
+dependencies = [
+ "torajs-anyvalue",
+ "torajs-buffer",
+ "torajs-rc",
+]
+
+[[package]]
 name = "torajs-throw"
 version = "0.1.0"
 dependencies = [
@@ -884,6 +914,14 @@ dependencies = [
 [[package]]
 name = "torajs-url"
 version = "0.1.0"
+
+[[package]]
+name = "torajs-url-rt"
+version = "0.1.0"
+dependencies = [
+ "torajs-abi",
+ "torajs-url",
+]
 
 [[package]]
 name = "torajs-value-drop"

@@ -41,7 +41,7 @@ pub unsafe extern "C" fn __torajs_any_has_property(recv: AnyValue, key: *const c
     // §10.5.7 — a Proxy answers the whole question, chain included
     // (RFC 20260823-proxy-substrate 刀 2).
     if crate::proxy::is_proxy(recv) {
-        return unsafe { crate::proxy_ops::has(crate::nanbox::as_void_ptr(recv), key) }
+        return unsafe { crate::proxy_seam::has(crate::nanbox::as_void_ptr(recv), key) }
             .unwrap_or(false) as i64;
     }
     // §6.1.7 — a symbol key is a wholly separate key domain, and every

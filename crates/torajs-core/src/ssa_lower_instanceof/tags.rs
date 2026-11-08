@@ -16,8 +16,8 @@
 //!     where `Wide<U> extends Box<U>`) — covers all its
 //!     specializations by row-name identity.
 //!
-//! Pure reads over `LowerCtx`; the emit half stays in the parent
-//! module.
+//! Reads over `LowerCtx` (a specialization's tag is minted on the
+//! first ask, [`row_tag`]); the emit half stays in the parent module.
 
 use std::collections::HashMap;
 
@@ -133,4 +133,38 @@ fn chain_reaches(class_parents: &HashMap<String, Option<String>>, c: &str, targe
         depth += 1;
     }
     false
+}
+
+/// The class tag the instances of `row` wear: a class's own, or the
+/// one a generic factory's instances get (`AnonStampPool::assign_generic`).
+pub(crate) fn row_tag(ctx: &LowerCtx<'_>, row: &str) -> Option<u32> {
+    let Some((base, _)) = row.split_once("$$") else {
+        return ctx.class_name_to_tag.get(row).copied();
+    };
+    ctx.class_name_to_tag.get(base)?;
+    let factory = format!("__new_{row}");
+    let ret = ctx.signatures.get(ctx.fn_table.get(&factory)?)?;
+    let crate::ssa::Type::Obj(sid) = *ret else {
+        return None;
+    };
+    let mut pool = ctx.anon_stamp_pool.borrow_mut();
+    Some(pool.assign_generic((&factory, false), sid, base.to_string()))
+}
+
+/// The tags the specializations of `class_name` and of each class
+/// extending it wear, one per mono factory, minted in factory-name
+/// order so they are numbered the same on every build.
+pub(crate) fn specialization_tags(ctx: &LowerCtx<'_>, class_name: &str) -> Vec<u32> {
+    let mut rows: Vec<&str> = Vec::new();
+    for c in ctx.ast.class_parents.keys() {
+        if chain_reaches(&ctx.ast.class_parents, c, class_name) {
+            let prefix = format!("{c}$$");
+            let monos = ctx.fn_table.keys().filter_map(|k| k.strip_prefix("__new_"));
+            rows.extend(monos.filter(|r| r.starts_with(&prefix)));
+        }
+    }
+    rows.sort_unstable();
+    rows.into_iter()
+        .filter_map(|row| row_tag(ctx, row))
+        .collect()
 }

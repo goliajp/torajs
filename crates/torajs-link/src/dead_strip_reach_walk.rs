@@ -130,7 +130,7 @@ impl<'w, 'a> Walker<'w, 'a> {
         while let Some(node) = worklist.pop() {
             let (Node::Atom { key, .. } | Node::AllSect { key, .. }) = node;
             let i = self.walk.pos(key).ok_or("member vanished")?;
-            if !self.seen.insert(i, node) {
+            if !self.seen.insert(&self.walk.members, i, node) {
                 continue;
             }
             // S2-5 pricing probes (diag-only; the strip path passes
@@ -145,9 +145,9 @@ impl<'w, 'a> Walker<'w, 'a> {
                 // cut: live but stubbed — outgoing edges gone.
                 if !p.cuts.is_empty() && atom_is_cut(r, node, &p.cuts) {
                     if let Node::Atom { sect, atom, .. } = node
-                        && let Some(sa) = r.sects.get_mut(sect as usize - 1)
+                        && let Some(live) = r.live_mut(sect as usize - 1)
                     {
-                        sa.live[atom] = true;
+                        live[atom] = true;
                     }
                     continue;
                 }
@@ -170,19 +170,15 @@ impl<'w, 'a> Walker<'w, 'a> {
         let r = &mut self.walk.members[i];
         let (key, sect_ord, atom) = match node {
             Node::Atom { key, sect, atom } => {
-                let sa = r.sects.get_mut(sect as usize - 1).ok_or("bad sect")?;
-                sa.live[atom] = true;
+                let live = r.live_mut(sect as usize - 1).ok_or("bad sect")?;
+                live[atom] = true;
                 (key, sect, Some(atom as u32))
             }
             Node::AllSect { key, sect } => {
-                if sect == 0 {
+                if sect == 0 || sect as usize > r.sects.len() {
                     return Ok(());
                 }
-                let Some(sa) = r.sects.get_mut(sect as usize - 1) else {
-                    return Ok(());
-                };
-                sa.all_live = true;
-                sa.live.fill(true);
+                r.set_all_live(sect as usize - 1);
                 (key, sect, None)
             }
         };

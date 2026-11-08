@@ -99,7 +99,11 @@ fn method_faces(
     let field_ann = |k: &str| fields.iter().find(|(n, _)| *n == *k).map(|(_, a)| a);
     Some(if let Some(cm) = declarer(ast, d, c, &m.key) {
         let call = method_body(ast, d, eq, &cm, params, ret)?;
-        (call, Body::HasTrue, Body::FieldGet)
+        let get = match &call {
+            Body::Static(_, casts) if casts.iter().any(Option::is_some) => Body::CastGet,
+            _ => Body::FieldGet,
+        };
+        (call, Body::HasTrue, get)
     } else if let Some(a) = field_ann(&m.key) {
         let call = eq
             .same(a, &m.ann)
@@ -239,14 +243,24 @@ fn method_body(
     {
         return None;
     }
-    // the body's parameter may admit more nullish members than the
-    // interface passes, its return fewer than the interface reads: the
-    // thunk hands its own values on as they are
+    // the body's return may admit fewer nullish members than the
+    // interface reads; a parameter compares both ways, as TS compares
+    // method parameters: one admitting fewer members than the interface
+    // passes takes the value cast to its own type, and a value the body
+    // does not expect then fails where the body reads it, as in JS
     let wider = |(w, n): (Nullish, Nullish)| w.covers(n);
+    let mut casts = Vec::with_capacity(own.len());
     for (p, want) in own.iter().zip(params) {
         let p = p.type_ann.as_deref()?;
-        if !eq.same(p, want) && !eq.same_but_members(p, want).is_some_and(wider) {
-            return None;
+        if eq.same(p, want) {
+            casts.push(None);
+            continue;
+        }
+        let (mine, theirs) = eq.same_but_members(p, want)?;
+        match (mine.covers(theirs), theirs.covers(mine)) {
+            (true, _) => casts.push(None),
+            (false, true) => casts.push(Some(p.to_string())),
+            (false, false) => return None,
         }
     }
     let r = r.map(str::trim).filter(|s| !s.is_empty()).unwrap_or("void");
@@ -257,5 +271,5 @@ fn method_body(
     // the row is only ever reached from an instance of exactly this
     // class, and `cm` is the body that class answers with: no override
     // is left to pick
-    Some(Body::Static(cm.to_string(), own.len()))
+    Some(Body::Static(cm.to_string(), casts))
 }

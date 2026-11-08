@@ -31,23 +31,22 @@ pub(crate) fn missing(params: &[Type], supplied: usize) -> Option<usize> {
     // spelled Nullable) also binds undefined when the call omits it
     // (§10.2.1.4). The Nullable shapes that MATERIALIZE as Any take
     // the ANY_UNDEF pad (`nullable_inner_boxes`'s scalar set); a
-    // pointer slot (a function, a string, an array, an object) takes
+    // pointer slot (a string, or any slot that spells undefined with
+    // the generic cell: a function, an array, an object, a Map) takes
     // the undefined cell it spells undefined with, as an explicit
     // `undefined` argument does (the lowering pad picks the cell by
-    // the slot's type). Other Nullable slots keep the strict-arity
-    // error (recorded residual).
+    // the slot's type).
     let trailing_all_padable = params[supplied..].iter().all(|t| {
         matches!(t, Type::Any)
-            || matches!(t, Type::Nullable(inner, _) if matches!(
-                inner.as_ref(),
-                Type::Number
-                    | Type::Boolean
-                    | Type::Function(..)
-                    | Type::String
-                    | Type::Array(_)
-                    | Type::Struct(_)
-                    | Type::ClassRef(_)
-            ))
+            || matches!(t, Type::Nullable(inner, _)
+                if matches!(inner.as_ref(), Type::Number | Type::Boolean) || pads_cell(inner))
     });
     trailing_all_padable.then_some(params.len() - supplied)
+}
+
+/// Whether an omitted parameter of the optional type `inner | undefined`
+/// is padded with the undefined cell of a pointer slot.
+pub(crate) fn pads_cell(inner: &Type) -> bool {
+    matches!(inner, Type::String)
+        || crate::ssa_lower_nullable_guard::spells_undef_with_generic_cell(inner)
 }

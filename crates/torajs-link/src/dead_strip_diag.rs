@@ -105,10 +105,10 @@ pub(crate) fn render_live_dump(r: &ReachResult<'_>, pats: &[String]) -> String {
         if !pats.iter().any(|p| m.member_name.contains(p)) {
             continue;
         }
-        for (si, sa) in m.sects.iter().enumerate() {
+        for (si, sa) in m.sections().enumerate() {
             let sname = String::from_utf8_lossy(trim16(&sa.sectname)).into_owned();
             let snum = si + 1;
-            for (&(s, e), &live) in sa.atoms.iter().zip(&sa.live) {
+            for (&(s, e), &live) in sa.atoms.iter().zip(sa.live) {
                 if !live {
                     continue;
                 }
@@ -154,7 +154,7 @@ pub(crate) fn render_why(r: &ReachResult<'_>, pats: &str) -> String {
                 if e.n_type & 0x0e != 0x0e || !e.name.contains(pat) {
                     continue;
                 }
-                let Some(sa) = m.sects.get(e.n_sect as usize - 1) else {
+                let Some(sa) = m.sect(e.n_sect as usize - 1) else {
                     continue;
                 };
                 let i = sa.atoms.partition_point(|&(s, _)| s <= e.n_value);
@@ -239,11 +239,11 @@ fn render_report(
     for r in reach.values() {
         let (mut mt_tot, mut mt_live) = (0u64, 0u64);
         let mut m_live_all = 0u64;
-        for sa in &r.sects {
+        for sa in r.sections() {
             let live: u64 = sa
                 .atoms
                 .iter()
-                .zip(&sa.live)
+                .zip(sa.live)
                 .filter(|&(_, &l)| l)
                 .map(|(&(s, e), _)| e - s)
                 .sum();

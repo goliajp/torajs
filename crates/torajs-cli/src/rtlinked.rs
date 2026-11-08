@@ -1,20 +1,18 @@
 //! The runtime, linked once when tr itself is compiled, as one
-//! fixed-layout image (`torajs_link::rtlinked_format`) for `tr run` to
-//! map in process instead of linking the runtime on every run.
+//! fixed-layout image (`torajs_link::rtlinked_format`) that `tr run`
+//! maps in process instead of linking the runtime on every run
+//! (cmd_run_inproc.rs).
 //!
 //! Preferred base 0x100_0000_0000 (1 TiB). The base lies above every
 //! range the kernel, dyld and libmalloc hand out in a tr process (the
 //! executable, the shared region, malloc regions and stacks all sit far
 //! lower) with a wide gap below it, so those ranges never grow into
-//! it. The program's own code goes right after the image, within
+//! it. The program's own code goes right below the image, within
 //! branch range of it. A base that is taken anyway is handled by the
 //! image's rebase table.
 
-/// Kept by the linker although nothing reads it yet: the image must be
-/// in tr's file for `tr run` to map its text from there. Only an
-/// arm64 Mach-O runtime links into one.
+/// The image. Only an arm64 Mach-O runtime links into one.
 #[cfg(all(target_arch = "aarch64", target_vendor = "apple"))]
-#[used]
 pub static RTLINKED_IMAGE: &[u8] = torajs_runtime_image::runtime_staticlib_envs!(
     torajs_rtlinked_macro::runtime_linked_image,
     0x100_0000_0000
@@ -23,7 +21,7 @@ pub static RTLINKED_IMAGE: &[u8] = torajs_runtime_image::runtime_staticlib_envs!
 #[cfg(all(test, target_arch = "aarch64", target_vendor = "apple"))]
 mod tests {
     use super::RTLINKED_IMAGE;
-    use torajs_link::rtlinked_format::{RtLinkedImage, SEGMENT_ALIGN};
+    use torajs_link::rtlinked_format::{ImportKind, RtLinkedImage, SEGMENT_ALIGN};
 
     #[test]
     fn embedded_image_parses_at_the_chosen_base() {
@@ -40,5 +38,22 @@ mod tests {
         assert_eq!(RTLINKED_IMAGE.as_ptr() as usize % align, 0);
         assert_eq!(img.text().as_ptr() as usize % align, 0);
         assert_eq!(img.data_template().as_ptr() as usize % align, 0);
+    }
+
+    // the loader looks each libSystem import up by name when it places
+    // the image, so every one of them must be there
+    #[test]
+    fn every_libsystem_import_of_the_image_resolves() {
+        let img = RtLinkedImage::parse(RTLINKED_IMAGE).expect("parse");
+        let imports = img.imports().expect("imports");
+        let libsystem: Vec<_> = imports
+            .iter()
+            .filter(|i| i.kind == ImportKind::LibSystem)
+            .collect();
+        assert!(!libsystem.is_empty());
+        for imp in libsystem {
+            let addr = torajs_runload::libsystem::lookup_import(imp.name);
+            assert!(addr.is_some(), "{}", imp.name);
+        }
     }
 }

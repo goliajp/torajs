@@ -1,0 +1,8 @@
+3 apples and pears, {"a":[1,2]}
+extra 1 two only
+true true AssertionError ERR_ASSERTION strictEqual
+1 2 true Expected values to be strictly equal:
+false same shape, another object
+strictEqual 0 true
+true
+AssertionError [ERR_ASSERTION]: by hand

@@ -70,6 +70,16 @@ pub(super) fn check(
                 checker.spec_throws.insert(eid, msg);
                 return Ok(None);
             }
+            // a `URL` where the `URL` entries take a string reads as its
+            // href (WebIDL's USVString conversion of it)
+            if let (crate::ast::Expr::Ident(f), Type::ClassRef(c)) =
+                (ast.get_expr(*callee), &arg_ty)
+                && crate::ast::injected_globals::url::href_arg(ast, f, c)
+            {
+                let read = (eid, i, crate::ast::injected_globals::url::ArgRead::Href);
+                checker.url_arg_reads.insert(read);
+                continue;
+            }
             return Err(format!(
                 "argument {i}: expected {param_ty:?}, got {arg_ty:?}"
             ));

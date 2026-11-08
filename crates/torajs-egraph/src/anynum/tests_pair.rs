@@ -214,12 +214,21 @@ fn an_addend_that_may_be_a_double_tests_its_tag_before_the_flag() {
     // the flag test falls through into the int arm, ahead of the double
     // arm it reaches
     let Terminator::CondBr {
-        then_blk, else_blk, ..
+        cond: Operand::Value(flag),
+        then_blk,
+        else_blk,
     } = f.blocks[int.0 as usize].term
     else {
         panic!("the flag test branches");
     };
     assert_eq!(then_blk.0, int.0 + 1);
+    // the int arm's def into the sum leaves the flag it was entered on
+    let rewrites = |blk: BlockId| {
+        (f.blocks[blk.0 as usize].insts.iter())
+            .filter(|i| i.result == Some(flag))
+            .count()
+    };
+    assert_eq!(rewrites(then_blk), 0);
     assert!(else_blk.0 > then_blk.0);
     let known_double = (f.blocks.iter())
         .flat_map(|b| b.insts.iter())

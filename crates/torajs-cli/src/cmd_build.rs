@@ -168,9 +168,7 @@ pub(crate) fn run(args: &[String]) -> ExitCode {
             );
             ExitCode::from(2)
         }
-        (Isa::Aarch64, Format::Pe | Format::WasmComponent)
-        | (Isa::X86_64, Format::Pe | Format::WasmComponent)
-        | (Isa::Wasm32, _) => {
+        (Isa::Aarch64 | Isa::X86_64, Format::Pe | Format::WasmComponent) | (Isa::Wasm32, _) => {
             eprintln!("error: tr has no code generator for `{target}` yet");
             ExitCode::from(2)
         }

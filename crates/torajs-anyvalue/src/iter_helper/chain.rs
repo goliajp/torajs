@@ -8,8 +8,8 @@
 use core::ffi::c_void;
 
 use super::{
-    __torajs_throw_type_error, ITER_HELPER_DROP, ITER_HELPER_FILTER, ITER_HELPER_FLAT_MAP,
-    ITER_HELPER_MAP, ITER_HELPER_TAKE, RUNNING_OFF, iter_helper_do_return, iter_helper_mint,
+    ITER_HELPER_DROP, ITER_HELPER_FILTER, ITER_HELPER_FLAT_MAP, ITER_HELPER_MAP, ITER_HELPER_TAKE,
+    iter_helper_do_return, iter_helper_mint,
 };
 use crate::iter_helper_eager::{iter_eager, iter_to_array};
 use crate::nanbox::{AnyValue, VALUE_UNDEFINED};
@@ -48,19 +48,14 @@ pub(crate) unsafe fn try_helper_chain(
         // B6) — GetMethod(this, "return"): the Map/Set/Array
         // iterator prototypes define no return (no-op); an Iterator
         // Helper's own return() closes the underlying, behind the
-        // same executing gate its named spelling holds. The
-        // return()'s iter-result is dropped — the spec ignores it
-        // and answers undefined (a thrown close still propagates
-        // through the pending-throw channel).
+        // same entry its named spelling takes (executing gate, and
+        // the close held executing once stepped). The return()'s
+        // iter-result is dropped — the spec ignores it and answers
+        // undefined (a thrown close still propagates through the
+        // pending-throw channel).
         torajs_rc::any_method_iter::ANY_METHOD_ITER_DISPOSE => {
             let tag = unsafe { (*(ptr as *const torajs_rc::HeapHeader)).type_tag };
             if tag == torajs_rc::Tag::IterHelper as u16 {
-                if unsafe { (ptr.cast::<u8>().add(RUNNING_OFF)).read() } != 0 {
-                    unsafe {
-                        __torajs_throw_type_error(c"Iterator Helper is already running".as_ptr())
-                    };
-                    return Some(VALUE_UNDEFINED);
-                }
                 let res = unsafe { iter_helper_do_return(ptr) };
                 unsafe { crate::nanbox_ffi::__torajs_anyv_rc_dec(res) };
             }

@@ -74,7 +74,9 @@ pub(crate) fn reads_any(
 /// cannot say how they pass their arguments, so the cast reads `any`
 /// (its calls take the boxed entry). One reading a return the value
 /// does not promise (`f as () => number[]` of a `=> void` f, also
-/// deeper in: an element, a field, a union member) is [`reads_any`].
+/// deeper in: an element, a field, a union member) is [`reads_any`]. A
+/// face whose parameter admits more nullish members than the value's
+/// is the value's own, as TS compares method parameters both ways.
 pub(crate) fn takes_other_params(checker: &Checker, target: &Type, value: &Type) -> bool {
     match (target, value) {
         (Type::Function(_, to), Type::Function(_, from)) => {
@@ -84,7 +86,8 @@ pub(crate) fn takes_other_params(checker: &Checker, target: &Type, value: &Type)
                 &checker.class_structs,
                 &checker.aliases,
                 &checker.generic_alias_decls,
-            ) && from != to
+            ) && !crate::check_type_of_call_callback_subtype::member_matches(target, value)
+                && from != to
         }
         _ => false,
     }

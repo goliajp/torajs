@@ -259,7 +259,7 @@ pub(super) fn unbox_args(
                 Some(cast) => {
                     super::build_cast::emit_param_cast(f, entry, cast, coerce, intr, av, obj_temps)
                 }
-                None => coerce_struct_arg(f, entry, coerce, intr, first + i, av, obj_temps),
+                None => coerce_struct_arg(f, entry, coerce, intr, (first + i, *pty), av, obj_temps),
             },
             // Other heap-typed / raw-ptr params: the cell's NaN-box
             // encoding is its pointer bits (borrow — the argv slot
@@ -277,12 +277,8 @@ pub(super) fn unbox_args(
                 if let Operand::Value(av_id) = av {
                     settle_temps.push((av_id, raw));
                 }
-                Operand::Value(f.append_inst(
-                    entry,
-                    InstKind::IntToPtr(Operand::Value(raw)),
-                    Type::Ptr,
-                    None,
-                ))
+                let word = crate::ssa_lower_binop_null_undef::undef_or_raw(f, entry, *pty, av, raw);
+                Operand::Value(f.append_inst(entry, InstKind::IntToPtr(word), Type::Ptr, None))
             }
         };
         args.push(arg);
@@ -293,13 +289,15 @@ pub(super) fn unbox_args(
 /// argument arrives as a DYNOBJ box (the any-lane packing contract)
 /// while the body reads the param through its struct LAYOUT; the
 /// kernel materializes the right repr (or stakes a pass-through) and
-/// the owned answer releases after the call. `slot` is the user slot.
+/// the owned answer releases after the call. `slot` is the user slot,
+/// `pty` its type; an `undefined` argument takes the slot's undefined
+/// cell, as in every other pointer slot.
 fn coerce_struct_arg(
     f: &mut ssa::Function,
     entry: ssa::BlockId,
     coerce: &BoxedCoerceIntrinsics<'_>,
     intr: &BoxedEntryIntrinsics,
-    slot: usize,
+    (slot, pty): (usize, Type),
     av: Operand,
     obj_temps: &mut Vec<ssa::ValueId>,
 ) -> Operand {
@@ -323,10 +321,6 @@ fn coerce_struct_arg(
         Type::I64,
         None,
     );
-    Operand::Value(f.append_inst(
-        entry,
-        InstKind::IntToPtr(Operand::Value(raw)),
-        Type::Ptr,
-        None,
-    ))
+    let word = crate::ssa_lower_binop_null_undef::undef_or_raw(f, entry, pty, av, raw);
+    Operand::Value(f.append_inst(entry, InstKind::IntToPtr(word), Type::Ptr, None))
 }

@@ -1,0 +1,367 @@
+URL {
+  href: 'https://user:pw@example.com:8080/a/b?x=1&y=2#frag',
+  origin: 'https://example.com:8080',
+  protocol: 'https:',
+  username: 'user',
+  password: 'pw',
+  host: 'example.com:8080',
+  hostname: 'example.com',
+  port: '8080',
+  pathname: '/a/b',
+  search: '?x=1&y=2',
+  searchParams: URLSearchParams { 'x' => '1', 'y' => '2' },
+  hash: '#frag'
+}
+Holder {
+  name: "h",
+  u: URL {
+  href: 'https://a/b',
+  origin: 'https://a',
+  protocol: 'https:',
+  username: '',
+  password: '',
+  host: 'a',
+  hostname: 'a',
+  port: '',
+  pathname: '/b',
+  search: '',
+  searchParams: URLSearchParams {},
+  hash: ''
+},
+}
+Set(1) {
+  URL {
+  href: 'https://a/b',
+  origin: 'https://a',
+  protocol: 'https:',
+  username: '',
+  password: '',
+  host: 'a',
+  hostname: 'a',
+  port: '',
+  pathname: '/b',
+  search: '',
+  searchParams: URLSearchParams {},
+  hash: ''
+},
+}
+Map(1) {
+  "k": URL {
+  href: 'https://a/b',
+  origin: 'https://a',
+  protocol: 'https:',
+  username: '',
+  password: '',
+  host: 'a',
+  hostname: 'a',
+  port: '',
+  pathname: '/b',
+  search: '',
+  searchParams: URLSearchParams {},
+  hash: ''
+},
+}
+Map(1) {
+  URL {
+  href: 'https://a/b',
+  origin: 'https://a',
+  protocol: 'https:',
+  username: '',
+  password: '',
+  host: 'a',
+  hostname: 'a',
+  port: '',
+  pathname: '/b',
+  search: '',
+  searchParams: URLSearchParams {},
+  hash: ''
+}: 1,
+}
+[
+  URL {
+  href: 'https://a/b',
+  origin: 'https://a',
+  protocol: 'https:',
+  username: '',
+  password: '',
+  host: 'a',
+  hostname: 'a',
+  port: '',
+  pathname: '/b',
+  search: '',
+  searchParams: URLSearchParams {},
+  hash: ''
+}
+]
+[
+  URL {
+  href: 'https://a/b',
+  origin: 'https://a',
+  protocol: 'https:',
+  username: '',
+  password: '',
+  host: 'a',
+  hostname: 'a',
+  port: '',
+  pathname: '/b',
+  search: '',
+  searchParams: URLSearchParams {},
+  hash: ''
+}, URL {
+  href: 'https://a/b',
+  origin: 'https://a',
+  protocol: 'https:',
+  username: '',
+  password: '',
+  host: 'a',
+  hostname: 'a',
+  port: '',
+  pathname: '/b',
+  search: '',
+  searchParams: URLSearchParams {},
+  hash: ''
+}
+]
+[
+  [
+    URL {
+  href: 'https://a/b',
+  origin: 'https://a',
+  protocol: 'https:',
+  username: '',
+  password: '',
+  host: 'a',
+  hostname: 'a',
+  port: '',
+  pathname: '/b',
+  search: '',
+  searchParams: URLSearchParams {},
+  hash: ''
+}
+  ]
+]
+URL {
+  href: 'https://a/b',
+  origin: 'https://a',
+  protocol: 'https:',
+  username: '',
+  password: '',
+  host: 'a',
+  hostname: 'a',
+  port: '',
+  pathname: '/b',
+  search: '',
+  searchParams: URLSearchParams {},
+  hash: ''
+}
+null
+URL {
+  href: 'https://a/c?q=1',
+  origin: 'https://a',
+  protocol: 'https:',
+  username: '',
+  password: '',
+  host: 'a',
+  hostname: 'a',
+  port: '',
+  pathname: '/c',
+  search: '?q=1',
+  searchParams: URLSearchParams { 'q' => '1' },
+  hash: ''
+}
+{
+  a: {
+    plain: URL {
+  href: 'https://a/b',
+  origin: 'https://a',
+  protocol: 'https:',
+  username: '',
+  password: '',
+  host: 'a',
+  hostname: 'a',
+  port: '',
+  pathname: '/b',
+  search: '',
+  searchParams: URLSearchParams {},
+  hash: ''
+},
+  },
+}
+{
+  a: {
+    b: {
+      plain: URL {
+  href: 'https://a/b',
+  origin: 'https://a',
+  protocol: 'https:',
+  username: '',
+  password: '',
+  host: 'a',
+  hostname: 'a',
+  port: '',
+  pathname: '/b',
+  search: '',
+  searchParams: URLSearchParams {},
+  hash: ''
+},
+    },
+  },
+}
+{
+  a: {
+    b: {
+      c: [Object ...],
+    },
+  },
+}
+[
+  [
+    [
+      URL {
+  href: 'https://a/b',
+  origin: 'https://a',
+  protocol: 'https:',
+  username: '',
+  password: '',
+  host: 'a',
+  hostname: 'a',
+  port: '',
+  pathname: '/b',
+  search: '',
+  searchParams: URLSearchParams {},
+  hash: ''
+}
+    ]
+  ]
+]
+{
+  plain: URL {
+  href: 'https://a/b',
+  origin: 'https://a',
+  protocol: 'https:',
+  username: '',
+  password: '',
+  host: 'a',
+  hostname: 'a',
+  port: '',
+  pathname: '/b',
+  search: '',
+  searchParams: URLSearchParams {},
+  hash: ''
+},
+  n: 1,
+}
+URL {
+  href: 'https://a/b',
+  origin: 'https://a',
+  protocol: 'https:',
+  username: '',
+  password: '',
+  host: 'a',
+  hostname: 'a',
+  port: '',
+  pathname: '/b',
+  search: '',
+  searchParams: URLSearchParams {},
+  hash: ''
+}
+s URL {
+  href: 'https://user:pw@example.com:8080/a/b?x=1&y=2#frag',
+  origin: 'https://example.com:8080',
+  protocol: 'https:',
+  username: 'user',
+  password: 'pw',
+  host: 'example.com:8080',
+  hostname: 'example.com',
+  port: '8080',
+  pathname: '/a/b',
+  search: '?x=1&y=2',
+  searchParams: URLSearchParams { 'x' => '1', 'y' => '2' },
+  hash: '#frag'
+} 1
+{
+  long: URL {
+  href: 'https://a/b?x=1&y=a+b&z&=e&q=%41%zz&k=%27q%22&k2=it%27s&more=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
+  origin: 'https://a',
+  protocol: 'https:',
+  username: '',
+  password: '',
+  host: 'a',
+  hostname: 'a',
+  port: '',
+  pathname: '/b',
+  search: '?x=1&y=a+b&z&=e&q=%41%zz&k=%27q%22&k2=it%27s&more=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
+  searchParams: URLSearchParams {
+    'x' => '1',
+    'y' => 'a b',
+    'z' => '',
+    '' => 'e',
+    'q' => 'A%zz',
+    'k' => `'q"`,
+    'k2' => "it's",
+    'more' => 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa' },
+  hash: ''
+},
+}
+Tagged {
+  href: 'https://a/',
+  origin: 'https://a',
+  protocol: 'https:',
+  username: '',
+  password: '',
+  host: 'a',
+  hostname: 'a',
+  port: '',
+  pathname: '/',
+  search: '',
+  searchParams: URLSearchParams {},
+  hash: ''
+}
+{
+  t: Tagged {
+  href: 'https://a/',
+  origin: 'https://a',
+  protocol: 'https:',
+  username: '',
+  password: '',
+  host: 'a',
+  hostname: 'a',
+  port: '',
+  pathname: '/',
+  search: '',
+  searchParams: URLSearchParams {},
+  hash: ''
+},
+}
+/ 1 true
+Boxed {
+  href: 'https://a/g?k=v',
+  origin: 'https://a',
+  protocol: 'https:',
+  username: '',
+  password: '',
+  host: 'a',
+  hostname: 'a',
+  port: '',
+  pathname: '/g',
+  search: '?k=v',
+  searchParams: URLSearchParams { 'k' => 'v' },
+  hash: ''
+}
+[
+  Boxed {
+  href: 'https://a/g?k=v',
+  origin: 'https://a',
+  protocol: 'https:',
+  username: '',
+  password: '',
+  host: 'a',
+  hostname: 'a',
+  port: '',
+  pathname: '/g',
+  search: '?k=v',
+  searchParams: URLSearchParams { 'k' => 'v' },
+  hash: ''
+}
+]
+1 https://a/g?k=v

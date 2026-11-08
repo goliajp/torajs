@@ -100,6 +100,9 @@ pub(super) fn cwd(buf: &mut [u8; 4096]) -> Result<usize, Errno> {
 // carries this crate
 unsafe extern "C" {
     fn _NSGetExecutablePath(buf: *mut c_char, size: *mut u32) -> i32;
+    // the name libSystem exports the POSIX-conforming one under
+    #[link_name = "realpath$DARWIN_EXTSN"]
+    fn realpath(path: *const c_char, resolved: *mut c_char) -> *mut c_char;
     fn _dyld_get_image_vmaddr_slide(image_index: u32) -> isize;
     fn snprintf(buf: *mut c_char, n: usize, fmt: *const u8, ...) -> i32;
     fn system(cmd: *const c_char) -> i32;
@@ -110,6 +113,16 @@ pub(super) fn self_exe_path(buf: &mut [u8]) -> Option<usize> {
     let mut sz = buf.len() as u32;
     let rc = unsafe { _NSGetExecutablePath(buf.as_mut_ptr().cast(), &mut sz) };
     (rc == 0).then(|| buf.iter().position(|&b| b == 0).unwrap_or(buf.len()))
+}
+
+/// `_NSGetExecutablePath` names the file as it was executed; `realpath`
+/// resolves it (its output buffer holds `PATH_MAX`, 1024 bytes).
+#[inline]
+pub(super) fn self_exe_realpath(buf: &mut [u8; 4096]) -> Option<usize> {
+    let mut raw = [0u8; 4096];
+    self_exe_path(&mut raw)?;
+    let out = unsafe { realpath(raw.as_ptr().cast(), buf.as_mut_ptr().cast()) };
+    (!out.is_null()).then(|| buf.iter().position(|&b| b == 0).unwrap_or(buf.len()))
 }
 
 /// The `atos` command line up to the PCs, naming the architecture the

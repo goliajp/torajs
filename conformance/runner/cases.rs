@@ -1,6 +1,7 @@
 //! Discovering conformance cases and what each one expects.
 
 use crate::die;
+use crate::normalize::{NORMALIZE_MARKER, Normalize};
 use std::path::{Path, PathBuf};
 
 #[derive(Debug, Clone)]
@@ -14,6 +15,9 @@ pub(crate) struct Case {
     /// the spec clause a case cites for ending with a status bun does
     /// not; without one, bun ending otherwise than declared is a failure
     pub(crate) bun_differs: Option<String>,
+    /// the run-to-run varying output the case asks to rewrite before
+    /// its outputs are compared
+    pub(crate) normalize: Option<Normalize>,
 }
 
 /// The marker a case writes in its leading `//` comment block to
@@ -96,12 +100,17 @@ pub(crate) fn collect_cases(dir: &Path) -> Vec<Case> {
             (Ok(code), Ok(clause)) => (code, clause),
             (Err(e), _) | (_, Err(e)) => die(&format!("{}: {e}", src.display())),
         };
+        let normalize = leading_marker(&text, NORMALIZE_MARKER)
+            .map(crate::normalize::parse)
+            .transpose()
+            .unwrap_or_else(|e| die(&format!("{}: {e}", src.display())));
         out.push(Case {
             name,
             expected_override: expected_override(&src, TARGET_PLATFORM),
             src,
             expected_exit,
             bun_differs,
+            normalize,
         });
     }
     out

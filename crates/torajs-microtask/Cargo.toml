@@ -25,6 +25,8 @@ crate-type = ["rlib", "staticlib"]
 # v0.7-A2 step 6b — force-link mmalloc for the `__torajs_libc_realloc`
 # extern in lib.rs (mt_queue grow path).
 torajs-mmalloc = { path = "../torajs-mmalloc" }
+# the host wait sources' one `poll`
+torajs-syscall = { path = "../torajs-syscall" }
 
 [dev-dependencies]
 torajs-bench = { path = "../torajs-bench" }

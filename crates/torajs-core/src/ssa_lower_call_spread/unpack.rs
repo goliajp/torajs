@@ -331,7 +331,8 @@ fn converts(t: Type) -> bool {
     )
 }
 
-/// The cell a heap-typed slot's box holds, borrowed.
+/// The cell a heap-typed slot's box holds, borrowed; the `undefined`
+/// box answers the slot's undefined cell.
 fn borrow_cell(ctx: &mut LowerCtx<'_>, slot: ValueId, pty: Type, out: &mut Unpacked) -> Operand {
     let raw = ctx.f.append_inst(
         ctx.cur_block,
@@ -340,12 +341,12 @@ fn borrow_cell(ctx: &mut LowerCtx<'_>, slot: ValueId, pty: Type, out: &mut Unpac
         None,
     );
     out.settle.push((slot, raw));
-    Operand::Value(ctx.f.append_inst(
-        ctx.cur_block,
-        InstKind::IntToPtr(Operand::Value(raw)),
-        pty,
-        None,
-    ))
+    // an undefined slot, written or past the list's end, takes the
+    // slot's undefined cell
+    let b = ctx.cur_block;
+    let word =
+        crate::ssa_lower_binop_null_undef::undef_or_raw(ctx.f, b, pty, Operand::Value(slot), raw);
+    Operand::Value(ctx.f.append_inst(b, InstKind::IntToPtr(word), pty, None))
 }
 
 /// After the call: release what the unpack owns, and settle the

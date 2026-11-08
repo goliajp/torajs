@@ -202,7 +202,7 @@ pub(crate) unsafe fn any_member_set_impl(
         // included (RFC 20260823-proxy-substrate 刀 2). A refusal
         // becomes whichever "no" this shell was built for.
         if cell_tag == torajs_rc::Tag::Proxy as u16 {
-            return match crate::proxy_ops::set(ptr, key, tag, value, recv) {
+            return match crate::proxy_seam::set(ptr, key, tag, value, recv) {
                 Ok(true) => 1,
                 Ok(false) => refuse_set(throw_on_refusal),
                 Err(()) => 0,

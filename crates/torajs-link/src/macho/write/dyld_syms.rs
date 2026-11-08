@@ -63,7 +63,7 @@ impl DyldLib {
     /// into `dyld_chained_import.lib_ordinal`. Apple `ld64`
     /// reserves `0` for "self" (rebases, not binds), so all
     /// `LC_LOAD_DYLIB`-resolved imports use `≥ 1`.
-    pub fn ordinal(self) -> u8 {
+    pub const fn ordinal(self) -> u8 {
         self as u8
     }
 }

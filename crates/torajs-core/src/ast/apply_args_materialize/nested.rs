@@ -14,7 +14,7 @@ use super::*;
 /// The spine walk: `stmts` taken out of `ast` so guard construction
 /// can mint arena exprs against the disjoint `ast` while the walked
 /// FnDecl's params/body are mutated in place.
-pub(super) fn materialize_nested(ast: &mut Ast, global_fns: &[String]) {
+pub(super) fn materialize_nested(ast: &mut Ast, global_fns: &[String], aliases: &Aliases) {
     let mut stmts = std::mem::take(&mut ast.stmts);
     for s in &mut stmts {
         crate::ast::stmt_nested_lists::for_each_nested_vec_mut(s, &mut |v| {
@@ -26,7 +26,8 @@ pub(super) fn materialize_nested(ast: &mut Ast, global_fns: &[String]) {
                     continue;
                 };
                 let scope = fn_value::captured_scope(ast, params, body, global_fns);
-                let conv = collect_fn_conv(ast, name, params, &*body, global_fns, &scope);
+                let conv =
+                    collect_fn_conv(ast, name, params, &*body, (global_fns, &scope), aliases);
                 if conv.is_empty() {
                     continue;
                 }

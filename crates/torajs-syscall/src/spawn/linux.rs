@@ -116,17 +116,26 @@ pub(super) fn set_nonblocking(fd: i32) -> Result<(), Errno> {
     decode(unsafe { syscall3(SYS_FCNTL, fd as i64, F_SETFL, flags | O_NONBLOCK) }).map(|_| ())
 }
 
-/// `ppoll` with no time limit and no signal mask: aarch64 has no
-/// `poll`.
+/// `ppoll` with no signal mask: aarch64 has no `poll`. A negative
+/// limit passes no `timespec`, which is no limit.
 #[inline]
-pub(super) fn poll(fds: &mut [PollFd]) -> Result<usize, Errno> {
+pub(super) fn poll(fds: &mut [PollFd], timeout_ms: i32) -> Result<usize, Errno> {
+    let mut limit = [
+        (timeout_ms / 1000) as i64,
+        (timeout_ms % 1000) as i64 * 1_000_000,
+    ];
+    let limit_ptr = if timeout_ms < 0 {
+        0
+    } else {
+        limit.as_mut_ptr() as i64
+    };
     loop {
         let raw = unsafe {
             syscall6(
                 SYS_PPOLL,
                 fds.as_mut_ptr() as i64,
                 fds.len() as i64,
-                0,
+                limit_ptr,
                 0,
                 0,
                 0,
@@ -134,6 +143,9 @@ pub(super) fn poll(fds: &mut [PollFd]) -> Result<usize, Errno> {
         };
         if raw != -EINTR {
             return decode(raw).map(|n| n as usize);
+        }
+        if timeout_ms >= 0 {
+            return Ok(0);
         }
     }
 }

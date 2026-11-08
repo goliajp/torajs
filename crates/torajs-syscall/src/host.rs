@@ -68,6 +68,14 @@ pub fn self_exe_path(buf: &mut [u8]) -> Option<usize> {
     os::self_exe_path(buf)
 }
 
+/// The running executable's canonical absolute path (no `.`, `..` or
+/// symlink in it), written NUL-terminated into `buf`, and its length;
+/// `None` when the host does not answer.
+#[inline]
+pub fn self_exe_realpath(buf: &mut [u8; 4096]) -> Option<usize> {
+    os::self_exe_realpath(buf)
+}
+
 /// The process's start as wall-clock milliseconds since the epoch,
 /// `None` when the kernel does not answer.
 #[inline]
@@ -256,6 +264,16 @@ mod tests {
         let want = std::env::current_exe().expect("current_exe");
         let got = std::fs::canonicalize(std::str::from_utf8(&buf[..n]).unwrap()).unwrap();
         assert_eq!(got, std::fs::canonicalize(want).unwrap());
+    }
+
+    #[test]
+    fn self_exe_realpath_is_canonical() {
+        let mut buf = [0u8; 4096];
+        let n = self_exe_realpath(&mut buf).expect("self_exe_realpath");
+        assert_eq!(buf[n], 0);
+        let got = std::str::from_utf8(&buf[..n]).unwrap();
+        let want = std::fs::canonicalize(std::env::current_exe().unwrap()).unwrap();
+        assert_eq!(std::path::Path::new(got), want);
     }
 
     #[test]

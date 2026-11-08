@@ -74,12 +74,14 @@
 use super::{Ast, Expr, ExprId, Stmt};
 
 pub(crate) mod body_arguments;
+mod conv;
 mod ctor_relay;
 mod expr_shape;
 mod fn_value;
 mod guards;
 mod later_tdz;
 mod nested;
+mod nullable;
 mod param_scope;
 mod thunk;
 mod value_entry;
@@ -91,8 +93,10 @@ pub(super) use guards::{build_default_guard, splice_guards};
 pub use param_scope::split_param_scope;
 pub(crate) use value_entry::{VALUE_ENTRY, value_entry_target};
 
+use conv::{Conv, patch_params};
 pub(crate) use expr_shape::composite;
 use expr_shape::{body_safe_default, closure_params, reads_arguments, refs_prior_param};
+use nullable::{Aliases, Lane};
 
 /// Shared per-param conversion gate: a body-safe default on an
 /// `any` / unannotated param. Literal defaults convert too —
@@ -170,41 +174,6 @@ fn converting_typed_default(
     Some((d, ann.to_string()))
 }
 
-/// Per-param conversion plan, shared by the FnDecl and ArrowFn walks.
-enum Conv {
-    /// The `any` / unannotated lane: guard only, param keeps its name.
-    Any(ExprId),
-    /// Scalar-typed lane: rename the param to a `__dflt_<name>` `any`
-    /// carrier, guard the carrier, then `var <name>: <ann> = carrier`.
-    TypedNarrow(ExprId, String),
-    /// A construct factory's copy of a parameter its constructor
-    /// guards: no guard, an `any` slot padded with `undefined`.
-    Relay,
-}
-
-/// Apply one patch list to a params slice (shared FnDecl / ArrowFn
-/// mutate tail). The param's default becomes the undefined literal —
-/// arity bookkeeping and the pad table stay live, the padded value is
-/// now scope-free. An unannotated param becomes `any` EXPLICITLY: the
-/// conversion's whole premise is that the slot carries the undefined
-/// box the pad sends and then whatever the guard assigns — leaving
-/// the ann empty let downstream inference type the slot off the
-/// padded undefined (Ptr) and reject the body's reads (`x[0]` on Ptr
-/// — the cluster-`values` fixture shape). A TypedNarrow patch renames
-/// to the carrier and widens the slot to `any` (the body's typed
-/// reads come from the spliced `var`).
-fn patch_params(params: &mut [super::Param], pads: Vec<(usize, ExprId, Option<String>)>) {
-    for (pi, pad, carrier) in pads {
-        params[pi].default = Some(pad);
-        if let Some(carrier) = carrier {
-            params[pi].name = carrier;
-            params[pi].type_ann = Some("any".to_string());
-        } else if params[pi].type_ann.is_none() {
-            params[pi].type_ann = Some("any".to_string());
-        }
-    }
-}
-
 /// Top-level FnDecl names — pre-bound in the closed-fn-literal check
 /// so a reference to one (the t262 harness `Test262Error` shape)
 /// doesn't read as a capture. Same construction as `lift_arrow_fns`.
@@ -229,28 +198,17 @@ pub(crate) fn top_fn_names(ast: &Ast) -> Vec<String> {
 /// (`unknown identifier`, rotation 276).
 pub fn materialize_expr_defaults(ast: &mut Ast) {
     let global_fns = top_fn_names(ast);
-    value_entry::mint_value_entries(ast, &global_fns);
-    // Phase A — collect (stmt index, param index, param name,
-    // conversion plan) for every converting param, immutably. The
-    // FnDecl TypedNarrow lane is gated on a prior-param reference or
-    // a body reading argument values — any other typed literal
-    // default keeps the pad channel; the ArrowFn lane takes every
-    // typed default (no static callee, no pad).
-    let mut sites: Vec<(usize, usize, String, Conv)> = Vec::new();
-    for (si, s) in ast.stmts.iter().enumerate() {
-        let Stmt::FnDecl {
-            name, params, body, ..
-        } = s
-        else {
-            continue;
-        };
-        for (pi, name, kind) in collect_fn_conv(ast, name, params, body, &global_fns, &[]) {
-            sites.push((si, pi, name, kind));
-        }
-    }
+    let aliases = Aliases::default();
+    value_entry::mint_value_entries(ast, &global_fns, &aliases);
+    let mut sites = decl_sites(ast, &global_fns, &aliases);
     ctor_relay::relay_factory_params(ast, &mut sites);
     let arrow_plans: Vec<_> = (0..ast.exprs.len())
-        .map(|ei| (ei, fn_value::fn_value_conv(ast, ei, &global_fns, true)))
+        .map(|ei| {
+            (
+                ei,
+                fn_value::fn_value_conv(ast, ei, &global_fns, &aliases, true),
+            )
+        })
         .filter(|(_, conv)| !conv.is_empty())
         .collect();
     // Phase B — mutate the FnDecls (guard/pad construction shared
@@ -295,8 +253,35 @@ pub fn materialize_expr_defaults(ast: &mut Ast) {
     }
     // Phase C (424-04) — nested `function` declarations, in the
     // child module (see its doc for why the spine walk exists).
-    nested::materialize_nested(ast, &global_fns);
+    nested::materialize_nested(ast, &global_fns, &aliases);
     thunk::scope_pads_to_top_level(ast, &global_fns);
+}
+
+/// Phase A — collect (stmt index, param index, param name,
+/// conversion plan) for every converting param, immutably. The
+/// FnDecl TypedNarrow lane is gated on a prior-param reference or
+/// a body reading argument values — any other typed literal
+/// default keeps the pad channel; the ArrowFn lane takes every
+/// typed default (no static callee, no pad).
+fn decl_sites(
+    ast: &Ast,
+    global_fns: &[String],
+    aliases: &Aliases,
+) -> Vec<(usize, usize, String, Conv)> {
+    let mut sites: Vec<(usize, usize, String, Conv)> = Vec::new();
+    for (si, s) in ast.stmts.iter().enumerate() {
+        let Stmt::FnDecl {
+            name, params, body, ..
+        } = s
+        else {
+            continue;
+        };
+        let conv = collect_fn_conv(ast, name, params, body, (global_fns, &[]), aliases);
+        for (pi, name, kind) in conv {
+            sites.push((si, pi, name, kind));
+        }
+    }
+    sites
 }
 
 /// Whether a guard of this plan reads the function's own `arguments`.
@@ -322,11 +307,12 @@ fn collect_fn_conv(
     fn_name: &str,
     params: &[super::Param],
     body: &[Stmt],
-    global_fns: &[String],
-    scope: &[String],
+    (global_fns, scope): (&[String], &[String]),
+    aliases: &Aliases,
 ) -> Vec<(usize, String, Conv)> {
     let reads_values =
         super::arguments_object_walkers::body_has_non_length_arguments_touch(ast, body);
+    let lane = Lane::new(body, global_fns, reads_values, aliases);
     // a flagged derived constructor declares its this-binding flag
     // ahead of where the guards go, so a default may read it like a
     // prior param
@@ -346,6 +332,9 @@ fn collect_fn_conv(
         }
         prior.extend(scope.iter().cloned());
         if let Some(d) = converting_default(ast, p, global_fns, &prior) {
+            conv.push((pi, p.name.clone(), Conv::Any(d)));
+            moved = true;
+        } else if let Some(d) = lane.moved_default(ast, (params, pi), &prior) {
             conv.push((pi, p.name.clone(), Conv::Any(d)));
             moved = true;
         } else if let Some((d, ann)) = converting_typed_default(ast, p, global_fns, &prior)

@@ -51,6 +51,7 @@
   "regex-dfa-safeclass-100k": {"kind": "libc", "why": "POSIX regcomp / regexec"},
   "regex-dfa-uflag-100k": {"kind": "different", "why": "hand-written utf-8 decode + \\p{L} range table; no regex engine"},
   "regex-dfa-uflag-cprange-100k": {"kind": "libc", "why": "POSIX regcomp / regexec"},
+  "regex-dfa-uflag-wide-100k": {"kind": "different", "why": "hand-written utf-8 decode + \\p{L} range table; no regex engine"},
   "regex-dfa-wbound-100k": {"kind": "libc", "why": "POSIX regcomp / regexec"},
   "regex-wireback-minlit-100k": {"kind": "libc", "why": "POSIX regexec; no match array, index or input props"},
   "regex-wireback-minlit-10m": {"kind": "libc", "why": "POSIX regexec; no match array, index or input props"},

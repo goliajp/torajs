@@ -232,7 +232,7 @@ pub unsafe extern "C" fn __torajs_any_prop_has(recv: AnyValue, key: *const c_voi
     // §7.3.12 HasOwnProperty on a Proxy is §10.5.5 [[GetOwnProperty]]
     // (the `getOwnPropertyDescriptor` trap), never the `has` trap.
     if crate::proxy::is_proxy(recv) {
-        let d = unsafe { crate::proxy_own::__torajs_proxy_get_own_descriptor(recv, key) };
+        let d = unsafe { crate::proxy_seam::own_descriptor(recv, key) };
         let own = !is_undefined(d);
         unsafe { crate::nanbox_ffi::__torajs_anyv_rc_dec(d) };
         return own as i64;

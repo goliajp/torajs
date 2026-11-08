@@ -132,7 +132,7 @@ pub(crate) fn judge(
         // an empty user fn: no bytes, no symtab row, only the name
         for (stub, _) in cfg.guarded_stubs.iter().zip(&unreferenced).filter(|u| *u.1) {
             assumed.funcs.push(CompiledFunction {
-                name: stub.sym.clone(),
+                name: stub.sym.to_string(),
                 bytes: Vec::new(),
                 relocs: Vec::new(),
                 frame: FrameLayout::leaf_no_spill(),

@@ -19,9 +19,13 @@
 //!
 //! Independently of demand, `shl x, 32` followed at once by `ashr _, 32`
 //! (its only reader) is one SXTW; followed at once by the `sitofp` that
-//! is the pair's only reader, the three are one SCVTF Dd, Wx.
+//! is the pair's only reader, the three are one SCVTF Dd, Wx; as the
+//! block tail before an `icmp eq|ne` of the pair's result against x
+//! that a CondBr fuses (brfuse.rs), all three are `cmp x, wx, sxtw`.
 
 use torajs_core::ssa::id_hash::HashMap;
+
+use super::brfuse::FusedCmp;
 use torajs_core::ssa::{
     BinOp, Function, Inst, InstKind, Operand, Terminator, Type, ValueId, visit_value_operands,
 };
@@ -48,7 +52,11 @@ pub(crate) struct Low32 {
 }
 
 impl Low32 {
-    pub(crate) fn plan(func: &Function, uses: &super::brfuse::Uses) -> Self {
+    pub(crate) fn plan(
+        func: &Function,
+        uses: &super::brfuse::Uses,
+        cmps: &HashMap<u32, FusedCmp>,
+    ) -> Self {
         // every shrink needs an FpToInt32 or a `shl _, 32` to exist
         let seeded = func.blocks.iter().flat_map(|b| &b.insts).any(|i| {
             matches!(
@@ -92,7 +100,9 @@ impl Low32 {
                     |c| matches!(c.kind, InstKind::SiToFp(Operand::Value(v)) if v == r),
                 );
                 at.insert(pos, Shrunk::Absorbed);
-                if convert && uses.get(&r) == Some(&1) && defs.single(r).is_some() {
+                if ii + 3 == insts.len() && cmps.get(&b).is_some_and(|c| c.sext) {
+                    at.insert(ashr, Shrunk::Absorbed);
+                } else if convert && uses.get(&r) == Some(&1) && defs.single(r).is_some() {
                     at.insert(ashr, Shrunk::Absorbed);
                     at.insert((b, ii as u32 + 2), Shrunk::WConvert(x));
                 } else {
@@ -114,6 +124,28 @@ fn sext_pair(insts: &[Inst], defs: &Defs, uses: &super::brfuse::Uses) -> Option<
     let x = shl32_src(&insts[0].kind)?;
     (insts[0].result == Some(t) && uses.get(&t) == Some(&1) && defs.single(t).is_some())
         .then_some(x)
+}
+
+/// The x of a block tail `shl t, x, 32; ashr r, t, 32; icmp r, x`
+/// (either operand order) where the pair and the compare alone read
+/// `t` and `r`: the compare is then one of x against the sign extension
+/// of its low half.
+pub(crate) fn sext_compare(insts: &[Inst], uses: &super::brfuse::Uses) -> Option<Operand> {
+    let [shl, ashr, cmp] = insts.last_chunk::<3>()?;
+    let InstKind::ICmp(_, a, b) = cmp.kind else {
+        return None;
+    };
+    let InstKind::BinOp(BinOp::AShr, Operand::Value(t), Operand::ConstI64(32)) = ashr.kind else {
+        return None;
+    };
+    let x @ Operand::Value(_) = shl32_src(&shl.kind)? else {
+        return None;
+    };
+    let r = Operand::Value(ashr.result?);
+    let reads_pair = shl.result == Some(t)
+        && uses.get(&t) == Some(&1)
+        && ashr.result.is_some_and(|r| uses.get(&r) == Some(&1));
+    (reads_pair && ((a == r && b == x) || (a == x && b == r))).then_some(x)
 }
 
 fn shl32_src(kind: &InstKind) -> Option<Operand> {

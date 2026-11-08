@@ -42,49 +42,40 @@ pub(super) fn closure_arr_alias(
     )
 }
 
-/// Does the slot written `value` admit `undefined`? The checker admitted
-/// the write, so a value it typed as admitting `undefined` (an element
-/// of `(F | undefined)[]`) says the slot does too.
-pub(crate) fn undefined_admitted(ctx: &crate::ssa_lower::LowerCtx<'_>, value: ExprId) -> bool {
+/// Does the slot written `value` admit `undefined` or `null`? The checker
+/// admitted the write, so a value it typed as admitting one (an element
+/// of `(F | undefined)[]`, of a `[null]` tuple) says the slot does too.
+pub(crate) fn nullish_admitted(ctx: &crate::ssa_lower::LowerCtx<'_>, value: ExprId) -> bool {
     matches!(
         ctx.expr_types.get(&value),
-        Some(crate::check::Type::Nullable(_, _) | crate::check::Type::Undefined)
+        Some(
+            crate::check::Type::Nullable(_, _)
+                | crate::check::Type::Undefined
+                | crate::check::Type::Null
+        )
     )
 }
 
-/// An `any` value written into a function slot that admits `undefined`
-/// (`F | undefined`; an element of `(F | undefined)[]` is held boxed):
-/// a function's box is its cell already, the `undefined` box becomes
-/// the slot's undefined cell, which `=== undefined`, `typeof` and the
-/// call guard read, and the `null` box becomes the slot's null pointer,
-/// as a `null` literal stores it. Stake-neutral: that cell is immortal.
-pub(crate) fn any_into_undefable_closure(
+/// An `any` value written into a pointer slot that spells `undefined`
+/// with a cell (a function slot that admits `undefined`, an element of
+/// `(F | undefined)[]` held boxed, a `Map | undefined` parameter): a
+/// cell's box is its pointer already, the `undefined` box becomes the
+/// slot's undefined cell, which `=== undefined`, `typeof` and the call
+/// guard read, and the `null` box becomes the slot's null pointer, as a
+/// `null` literal stores it. Stake-neutral: that cell is immortal.
+pub(crate) fn any_into_pointer_slot(
     ctx: &mut crate::ssa_lower::LowerCtx<'_>,
     slot_ty: Type,
     v: crate::ssa::Operand,
 ) -> crate::ssa::Operand {
     use crate::ssa::{IPred, InstKind, Operand};
     let cb = ctx.cur_block;
-    let bits = ctx
-        .f
-        .append_inst(cb, InstKind::PtrToInt(v), Type::I64, None);
-    let undef = torajs_abi::nanbox::VALUE_UNDEFINED as i64;
-    let is_undef = ctx.cmp(IPred::Eq, Operand::Value(bits), Operand::ConstI64(undef));
-    let cell = ctx
-        .str_undef_sentinel_for(slot_ty)
-        .expect("a closure slot spells undefined with the generic cell");
-    let cb = ctx.cur_block;
-    let word = ctx
-        .f
-        .append_inst(cb, InstKind::PtrToInt(cell), Type::I64, None);
-    let picked = ctx.select_i64(
-        is_undef,
-        Operand::Value(word),
-        Operand::Value(bits),
-        "__fn_undef_word",
-    );
+    let u = crate::ssa_lower_binop_null_undef::undef_box_cell(ctx.f, cb, slot_ty, v)
+        .expect("a pointer slot taking an any value spells undefined with a cell");
+    let bits = u.bits;
+    let picked = ctx.select_i64(u.is_undef, u.cell, bits, "__fn_undef_word");
     let null = torajs_abi::nanbox::VALUE_NULL as i64;
-    let is_null = ctx.cmp(IPred::Eq, Operand::Value(bits), Operand::ConstI64(null));
+    let is_null = ctx.cmp(IPred::Eq, bits, Operand::ConstI64(null));
     let picked = ctx.select_i64(is_null, Operand::ConstI64(0), picked, "__fn_null_word");
     let cb = ctx.cur_block;
     Operand::Value(

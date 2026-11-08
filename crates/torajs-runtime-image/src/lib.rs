@@ -85,9 +85,12 @@ macro_rules! runtime_staticlib_envs {
             "TORAJS_FNNAME_STATICLIB_PATH",
             "TORAJS_OS_STATICLIB_PATH",
             "TORAJS_CHILD_PROCESS_STATICLIB_PATH",
+            "TORAJS_PROCESS_EXT_STATICLIB_PATH",
             "TORAJS_ANYVALUE_OWN_STATICLIB_PATH",
             "TORAJS_REGEXP_LANE_STATICLIB_PATH",
             "TORAJS_REGEXP_PROTOCOL_STATICLIB_PATH",
+            "TORAJS_URL_RT_STATICLIB_PATH",
+            "TORAJS_TEXT_CODEC_STATICLIB_PATH",
         )
     };
 }

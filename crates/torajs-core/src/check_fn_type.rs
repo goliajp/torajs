@@ -143,9 +143,6 @@ fn caller_face(p: &Param, ty: Type) -> Type {
 /// for call sites; the body's binding is the packed array (§10.2.1.3).
 /// A defaulted nullable parameter is bound at the members its
 /// annotation admits, dropping the `undefined` its caller face added.
-/// It keeps an `undefined` the annotation admits even when the default
-/// is never `undefined`: a typed call, a function value or a callback
-/// passes a runtime `undefined` through without binding the default.
 pub(crate) fn body_param_ty(p: &Param, ty: &Type, checker: &Checker) -> Type {
     match ty {
         Type::Rest(elem) => Type::Array(elem.clone()),
@@ -176,6 +173,9 @@ mod tests {
     fn check_src(src: &str) -> Result<(), String> {
         let tokens = crate::lexer::tokenize(src).map_err(|e| format!("lex: {e}"))?;
         let mut ast = crate::parser::parse(src, &tokens).map_err(|e| format!("parse: {e}"))?;
+        // the pass that binds a default in the body runs ahead of the
+        // checker in every pipeline
+        crate::ast::materialize_expr_defaults(&mut ast);
         crate::ast::lift_arrow_fns(&mut ast);
         crate::check::check(&ast).map(|_| ())
     }
@@ -203,9 +203,9 @@ mod tests {
     }
 
     #[test]
-    fn a_default_leaves_undefined_in_the_body_where_the_annotation_admits_it() {
-        // `e(v)`, `f(v)` and `[v].map(e)` hand the body a runtime
-        // `undefined` without binding the default
+    fn a_default_takes_undefined_out_of_the_body() {
+        // `e(v)`, `f(v)` and `[v].map(e)` bind the default for a runtime
+        // `undefined` as an omitted argument does
         let shapes = [
             ("x: Nd | undefined = { n: 2 }", "g(x)", "mu()"),
             ("x: Nd | undefined = mk()", "g(x)", "mu()"),
@@ -213,21 +213,53 @@ mod tests {
             ("x: number | undefined = k()", "sq(x)", "ms()"),
         ];
         for (param, read, arg) in shapes {
-            let src = format!(
-                "{ND}function mk(): Nd {{ return {{ n: 3 }} }}\n\
+            accepted(&format!(
+                "function mk(): Nd {{ return {{ n: 3 }} }}\n\
                  function k(): number {{ return 4 }}\n\
                  function sq(n: number): number {{ return n * n }}\n\
                  function ms(): number | undefined {{ return undefined }}\n\
                  function e({param}): number {{ return {read} }}\n\
                  const v = {arg};\n\
                  console.log(e(v)); const f = e; console.log(f(v)); console.log([v].map(e));\n"
-            );
-            let err = check_src(&src).expect_err(&src);
-            assert!(err.contains("Nullable"), "{err}\n{src}");
+            ));
         }
+        accepted(
+            "function f(x: Nd | null | undefined = { n: 1 }): number {\n\
+             if (x !== null) return g(x); return 0 }\n",
+        );
         accepted(
             "function f(x: Nd | null | undefined = { n: 1 }): number {\n\
              x = undefined; return x === undefined ? 1 : 0 }\n",
         );
+        accepted(
+            "function f(x: Nd | undefined = { n: 1 }): () => number {\n\
+             return (): number => g(x) }\n",
+        );
+        // a default reading a binding around the function moves too
+        accepted(
+            "let base: Nd = { n: 3 };\n\
+             function h(x: Nd | undefined = base): number { return g(x) }\n\
+             function k(x: (() => Nd) | undefined = (): Nd => base): number {\n\
+             const y: () => Nd = x; return g(y()) }\n",
+        );
+    }
+
+    #[test]
+    fn a_default_left_with_the_call_site_leaves_undefined_in_the_body() {
+        // a default that may be `undefined` itself, and one reading a
+        // name the body declares again (it stays with the call site,
+        // which a runtime `undefined` passes by)
+        let shapes = [
+            "function f(x: Nd | undefined = mu()): number { return g(x) }\n",
+            "let base: Nd = { n: 3 };\n\
+             function h(x: Nd | undefined = base): number { let base = 4; return g(x) + base }\n",
+            "let base: Nd = { n: 3 };\n\
+             function k(x: (() => Nd) | undefined = (): Nd => base): number {\n\
+             let base = 4; const y: () => Nd = x; return g(y()) + base }\n",
+        ];
+        for body in shapes {
+            let src = format!("{ND}{body}");
+            assert!(check_src(&src).is_err(), "{src}");
+        }
     }
 }

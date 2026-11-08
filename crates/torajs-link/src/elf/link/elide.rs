@@ -18,7 +18,7 @@ use crate::dead_strip_elide_columns::Columns;
 use crate::dead_strip_elide_judge::{ElideProbe, elide_wanted, guard_list, judge};
 use crate::dead_strip_elide_patch::ShapePatcher;
 use crate::dead_strip_elide_work::Assumed;
-use crate::format::{Elf64, ObjectFormat};
+use crate::format::{Elf64, ObjectFormat, Spelled};
 use crate::link_config::LinkConfig;
 use crate::member_record::{SectionKind, SymbolPlace};
 
@@ -108,7 +108,7 @@ fn guard_live(pool: &Pool<'_>, live: &Live<'_>, guard: &Guard) -> bool {
     match guard {
         Guard::Member { prefix, ignore } => {
             let named: Vec<bool> = (0..pool.members.len() as u32)
-                .map(|m| pool.member_name(m).starts_with(prefix.as_str()))
+                .map(|m| pool.member_name(m).starts_with(&**prefix))
                 .collect();
             live.sections
                 .iter()
@@ -129,7 +129,7 @@ fn guard_live(pool: &Pool<'_>, live: &Live<'_>, guard: &Guard) -> bool {
 /// Whether section `o` of member `m` defines a symbol and every one it
 /// defines is in `ignore`. Mapping symbols (`$x`, `$d`) and the
 /// section's own unnamed row say nothing about what the code is.
-fn only_ignored(pool: &Pool<'_>, m: u32, o: u32, ignore: &[String]) -> bool {
+fn only_ignored(pool: &Pool<'_>, m: u32, o: u32, ignore: &[Spelled]) -> bool {
     let mut any = false;
     for s in &pool.members[m as usize].symbols {
         let here = matches!(s.place, SymbolPlace::Section { ordinal, .. } if ordinal == o);

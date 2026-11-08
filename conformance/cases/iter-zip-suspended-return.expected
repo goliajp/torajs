@@ -1,0 +1,5 @@
+zip started true next:TypeError,return:TypeError
+zip fresh true next:true,return:true
+6
+map re-entry TypeError
+true

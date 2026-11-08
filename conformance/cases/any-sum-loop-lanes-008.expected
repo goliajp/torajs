@@ -1,0 +1,16 @@
+seen-3 1
+back-to-int 3 true true false false false true false
+seen-3 2
+back-to-int-twice 3 true true false false false true false
+seen-3 0
+still-double 1.5 false false false false false false false
+neg-zero-stays 0 false false true true false false true
+neg-zero-meets-int 0 false false true false true false true
+int-zero-meets-neg 0 false false true false true false true
+half-cancel-to-zero 0 false false true false true false true
+half-cancel-to-three 3 true true false false false true false
+overflow-hits 21
+overflow-back 3 true true false false false true false
+underflow-back 3 true true false false false true false
+same-value true true 3 3
+same-big true true 2147483648 2147483648

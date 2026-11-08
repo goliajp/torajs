@@ -12,6 +12,8 @@ const ASR32: (u32, u32) = (0xFFFF_FC00, 0x9360_FC00);
 const FJCVTZS: (u32, u32) = (0xFFFF_FC00, 0x1E7E_0000);
 const FCVTZS_X: (u32, u32) = (0xFFFF_FC00, 0x9E78_0000);
 const CMN_X: (u32, u32) = (0xFFE0_001F, 0xAB00_001F);
+const CMP_X_W_SXTW: (u32, u32) = (0xFFE0_FC1F, 0xEB20_C01F);
+const CSET: (u32, u32) = (0xFFFF_0FE0, 0x9A9F_07E0);
 
 /// Words of `f` matching `(mask, base)`, on a target with FEAT_JSCVT.
 fn count(f: &Function, pat: (u32, u32)) -> usize {
@@ -165,4 +167,65 @@ fn without_jscvt_a_conversion_is_fcvtzs_and_an_overflow_test() {
     assert_eq!(baseline(CMN_X), 2);
     assert_eq!(baseline(SXTW), 0);
     assert_eq!(baseline(SCVTF_W), 1);
+}
+
+/// `fn(x: i64) { if (sext32(x) <pred> x) return 1; return r_or_0 }`;
+/// `reuse` returns the pair's result on the else edge instead of 0.
+fn fits_i32(pred: IPred, swap: bool, reuse: bool) -> Function {
+    let mut f = Function::new("t", Type::I64);
+    let x = f.add_param(Type::I64, "x");
+    let b = f.add_block();
+    let yes = f.add_block();
+    let no = f.add_block();
+    let t = bin(&mut f, b, BinOp::Shl, x, Operand::ConstI64(32));
+    let r = bin(&mut f, b, BinOp::AShr, t, Operand::ConstI64(32));
+    let (l, h) = if swap { (x, r) } else { (r, x) };
+    let c = inst(
+        &mut f,
+        b,
+        InstKind::ICmp(pred, Operand::Value(l), Operand::Value(h)),
+        Type::Bool,
+    );
+    f.set_term(
+        b,
+        Terminator::CondBr {
+            cond: Operand::Value(c),
+            then_blk: yes,
+            else_blk: no,
+        },
+    );
+    f.set_term(yes, Terminator::Ret(Some(Operand::ConstI64(1))));
+    let other = if reuse {
+        Operand::Value(r)
+    } else {
+        Operand::ConstI64(0)
+    };
+    f.set_term(no, Terminator::Ret(Some(other)));
+    f
+}
+
+#[test]
+fn a_fused_compare_of_x_and_its_sign_extension_is_one_cmp() {
+    for (pred, swap) in [(IPred::Eq, false), (IPred::Ne, false), (IPred::Eq, true)] {
+        let f = fits_i32(pred, swap, false);
+        assert_eq!(count(&f, CMP_X_W_SXTW), 1);
+        assert_eq!(count(&f, SXTW), 0);
+        assert_eq!(count(&f, LSL32), 0);
+        assert_eq!(count(&f, ASR32), 0);
+        assert_eq!(count(&f, CSET), 0);
+    }
+}
+
+#[test]
+fn a_sign_extension_read_elsewhere_keeps_its_own_sxtw() {
+    let f = fits_i32(IPred::Eq, false, true);
+    assert_eq!(count(&f, CMP_X_W_SXTW), 0);
+    assert_eq!(count(&f, SXTW), 1);
+}
+
+#[test]
+fn an_ordered_compare_with_the_sign_extension_stays_a_plain_cmp() {
+    let f = fits_i32(IPred::Slt, false, false);
+    assert_eq!(count(&f, CMP_X_W_SXTW), 0);
+    assert_eq!(count(&f, SXTW), 1);
 }

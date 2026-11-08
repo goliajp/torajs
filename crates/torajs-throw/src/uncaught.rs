@@ -174,7 +174,7 @@ static HELD_TAG: AtomicI64 = AtomicI64::new(0);
 static HELD_VALUE: AtomicI64 = AtomicI64::new(0);
 
 /// The program's job checkpoint (torajs-microtask's
-/// `__torajs_host_jobs_run_until_idle`), installed by the queue's first
+/// `__torajs_host_jobs_run_ready`, which never waits), installed by the queue's first
 /// job and by the first host job kind: a program that never queues a
 /// job links none of the queue, and its uncaught end runs nothing.
 static JOBS_RUN: AtomicPtr<c_void> = AtomicPtr::new(ptr::null_mut());
@@ -223,6 +223,28 @@ pub unsafe extern "C" fn __torajs_uncaught_end() -> ! {
         __torajs_uncaught_run_jobs();
         __torajs_uncaught_exit()
     }
+}
+
+/// The report of a throw that escaped the top level of a program whose
+/// injected `process` object runs `exit` listeners after it: the queued
+/// jobs run first, as under [`__torajs_uncaught_end`], then the banner.
+/// A job that threw leaves its own throw pending, and that one is
+/// reported instead, as [`__torajs_uncaught_exit`] does. The slot is
+/// left clear, so the listeners run with no throw pending; the value
+/// lives until the process ends right after them.
+///
+/// # Safety
+/// A throw is pending; runs the queued jobs' code.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn __torajs_uncaught_report() {
+    unsafe { __torajs_uncaught_run_jobs() };
+    if THROW_ACTIVE.load(Ordering::Relaxed) == 0 {
+        THROW_TAG.store(HELD_TAG.load(Ordering::Relaxed), Ordering::Relaxed);
+        THROW_VALUE.store(HELD_VALUE.load(Ordering::Relaxed), Ordering::Relaxed);
+    }
+    HELD.store(0, Ordering::Relaxed);
+    unsafe { render_pending() };
+    THROW_ACTIVE.store(0, Ordering::Relaxed);
 }
 
 /// The uncaught banner of the pending throw, on stderr.

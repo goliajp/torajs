@@ -1,0 +1,24 @@
+[package]
+name = "torajs-url-rt"
+description = "The runtime kernels behind the global URL class of torajs programs: parse a string against an optional base, read one component of a parsed URL, lay it out as console.log prints it."
+keywords = ["torajs", "url", "runtime", "ffi"]
+categories = ["web-programming"]
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+authors.workspace = true
+publish = false
+
+[lints]
+workspace = true
+
+[lib]
+crate-type = ["rlib", "staticlib"]
+
+[dependencies]
+torajs-abi = { path = "../torajs-abi" }
+torajs-url = { path = "../torajs-url" }
+# The string kernels (WTF-8 spelling of a string cell, pooled
+# allocation) resolve at `tr build` link time against torajs-str.
