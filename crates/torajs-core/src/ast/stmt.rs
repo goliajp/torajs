@@ -259,7 +259,9 @@ pub enum Stmt {
         /// collision renames do not run early enough (nor cover every
         /// class) to make names unique. A side table that has to
         /// answer "which ClassDecl owns this" keys on this instead.
-        /// 0 = a synthesized class with no declaration of its own.
+        /// Every construction takes one from `mint_class_decl_id`, so
+        /// a program whose counter is still 0 has no class and
+        /// `desugar_classes` skips its declaration work for it.
         decl_id: u32,
         /// Generic type params: `class Map<K, V> { ... }`. Threaded through
         /// to the desugared TypeDecl + every method's FnDecl. Same

@@ -38,6 +38,12 @@ pub fn desugar_classes(ast: &mut Ast) {
             || n.starts_with(super::desugar_classes_super_static::STATIC_SUPER_MARK)
     };
     if ast.next_class_decl_id == 0 && !ast.source_dunder_idents.iter().any(marker) {
+        debug_assert!(
+            !ast.stmts
+                .iter()
+                .any(|s| matches!(s, Stmt::ClassDecl { .. })),
+            "a ClassDecl was built without mint_class_decl_id"
+        );
         let none = std::collections::HashMap::new();
         let no_chain = std::collections::HashSet::new();
         super::desugar_classes_pass2::rewrite_expr_arena_pass2(ast, &[], &none, &no_chain);
