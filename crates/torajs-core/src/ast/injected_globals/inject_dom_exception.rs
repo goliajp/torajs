@@ -21,6 +21,9 @@ pub(super) const NAME: &str = "DOMException";
 const HIDDEN: &str = "__DOMException";
 /// What the injected `crypto` object calls to build its exceptions.
 pub(super) const FACTORY: &str = "__DOMException_new";
+/// What the injected `structuredClone` calls to tell a DOMException
+/// from the rest of the Error family, whichever name the class took.
+const BRAND: &str = "__DOMException_is";
 
 /// The legacy code constants, in the order of their values 1..=25.
 const CODES: [&str; 25] = [
@@ -116,12 +119,19 @@ function __DOMException_new(message: string, name: string): $C {
 }
 "#;
 
+const BRAND_SRC: &str = r#"
+function __DOMException_is(v: any): boolean {
+  return v instanceof $C;
+}
+"#;
+
 /// Run only for a program that spells `DOMException` or the factory, or
 /// that got the injected `crypto` object (the entry scan of
 /// `injected_globals`).
 #[inline(never)]
 pub(super) fn inject(ast: &mut Ast) {
     let factory = (ast.exprs.iter()).any(|e| matches!(e, Expr::Ident(n) if n == FACTORY));
+    let brand = (ast.exprs.iter()).any(|e| matches!(e, Expr::Ident(n) if n == BRAND));
     let own = toplevel_binds(ast, NAME) || super::declares_class(ast, NAME);
     if !factory && (own || !read_free(ast)) {
         return;
@@ -130,6 +140,9 @@ pub(super) fn inject(ast: &mut Ast) {
     let mut src = class_src().replace("$C", class);
     if factory {
         src.push_str(&FACTORY_SRC.replace("$C", class));
+    }
+    if brand {
+        src.push_str(&BRAND_SRC.replace("$C", class));
     }
     if !own {
         src = super::with_global_property(ast, &src, NAME);

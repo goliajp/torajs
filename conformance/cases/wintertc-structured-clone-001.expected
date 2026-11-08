@@ -1,0 +1,14 @@
+false false false
+{"a":1,"s":"x","b":true,"n":null,"f":1.5,"neg":0,"nan":null,"arr":[1,"two",{"three":3}],"nested":{"deep":{"k":"v"}}} true true true undefined
+v 3
+42 s null undefined true 10n
+true 1700000000000 false
+true a(b)c gi 0 false
+true 2 1 false [["k",{"v":1}],[2,[1,2]]]
+true 3 true [1,"a",{"z":1}]
+3 false true
+1 {"a":1}
+1 two false {"a":1,"b":"two"}
+1 2 y false
+3 4 10
+1 2 1

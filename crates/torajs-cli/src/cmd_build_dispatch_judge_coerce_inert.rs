@@ -215,6 +215,7 @@ throw_type_error_str to_index typedarray_create typedarray_is_kind typedarray_su
 typedarray_subclass_super uint8array_from_base64 uint8array_from_hex uncaught_end uncaught_exit \
 uncaught_report uncaught_run_jobs undefined_to_str url_form_decode url_form_encode url_form_pairs \
 url_inspect url_inspect_install url_params_inspect_install url_parse url_part url_set value_drop_heap \
+view_extent \
 weak_key_from_any weak_key_from_any_or_throw weakmap_create \
 weakmap_delete weakmap_drop weakmap_get weakmap_get_or_insert weakmap_get_or_insert_computed \
 weakmap_has weakmap_set weakmap_subclass_alloc weakmap_subclass_super weakref_create \

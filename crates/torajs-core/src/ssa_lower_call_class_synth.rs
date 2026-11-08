@@ -56,6 +56,7 @@ pub(crate) mod procx;
 pub(crate) mod text_codec;
 pub(crate) mod url;
 pub(crate) mod util_types;
+pub(crate) mod view_extent;
 // r682 file-size split — the two `arguments`-object synthesis calls
 // moved to a sibling. They were lodgers here: this file's own doc
 // says "Four arms share the same shape", and the arguments pair is
@@ -147,6 +148,7 @@ pub(crate) fn try_lower(
         n @ (procx::TEXT | procx::NUMBER) => procx::try_lower(ctx, n, args),
         n @ (child_process::RUN | child_process::UTF8) => child_process::try_lower(ctx, n, args),
         util_types::IS_PROMISE => util_types::try_lower(ctx, args),
+        view_extent::VIEW_EXTENT => view_extent::try_lower(ctx, args),
         n if url::is_kernel(n) => url::try_lower(ctx, n, args),
         n @ (text_codec::LABEL
         | text_codec::ENCODE
