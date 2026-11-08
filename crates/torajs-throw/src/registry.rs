@@ -210,6 +210,24 @@ pub unsafe extern "C" fn __torajs_make_aggregate_error(errors: i64) -> *mut c_vo
     }
 }
 
+/// Build an `Error` whose `message` is `message` (§20.5.1.1), or NULL
+/// when the program has no `Error` class to build one from (it
+/// declares its own, or never got the injected one). Nothing is
+/// thrown: the caller decides what the instance becomes.
+///
+/// # Safety
+///
+/// `message` must be a valid Str block; borrowed, the instance's field
+/// store takes its own reference.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn __torajs_make_error(message: *mut c_void) -> *mut c_void {
+    let Some(factory) = lookup_factory(SLOT_ERROR) else {
+        return ptr::null_mut();
+    };
+    // SAFETY: the factory is the codegen'd `__new_Error`
+    unsafe { factory(message, ANY_VALUE_UNDEFINED) }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

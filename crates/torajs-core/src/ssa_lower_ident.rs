@@ -58,8 +58,12 @@ pub(crate) fn lower(ctx: &mut LowerCtx<'_>, eid: crate::ast::ExprId, name: &str)
         // object, not off the interned cell the folds below answer
         // with — the write never reached that cell. Same mechanism
         // the undeclared read above uses, and the name is present, so
-        // the throw arm of the kernel never fires.
-        if ctx.scans.proto_shadow.writes_global(name) {
+        // the throw arm of the kernel never fires. A top-level binding
+        // of the program's own (or one injected for it) is not that
+        // property, whatever the module writes there.
+        if ctx.scans.proto_shadow.writes_global(name)
+            && !crate::ssa_lower_ident_global::user_binds(ctx, name)
+        {
             return crate::ssa_lower_ident_global::emit_global_ident_read(ctx, name);
         }
         // L3b ③ — a generic-fn VALUE escape was retargeted by the

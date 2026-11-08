@@ -49,7 +49,7 @@ impl<'a> PromiseTables<'a> {
         if d.init.is_some_and(|e| self.settles_any(ast, e)) {
             return Some("any".to_string());
         }
-        primitive(&inner).then_some(inner)
+        self.primitive(ast, &inner).then_some(inner)
     }
 
     /// Does the promise `e` evaluates to settle a value of any kind, as
@@ -96,18 +96,35 @@ impl<'a> PromiseTables<'a> {
         {
             return Some("any".to_string());
         }
-        primitive(&inner).then_some(inner)
+        self.primitive(ast, &inner).then_some(inner)
     }
 }
 
-/// Is `inner` a type a handler can be seeded with from a binding's or a
-/// return's annotation? Only a primitive: an object or array element
-/// type reaches the handler with the widths of whatever built the
-/// value, which the handler's own typed parameter does not follow —
-/// `v[0].right` on a `Promise<{ right: number }[]>` read the raw bits
-/// of 0.25.
-fn primitive(inner: &str) -> bool {
-    settled(inner).is_some()
+impl PromiseTables<'_> {
+    /// Is `inner` a type a handler can be seeded with from a binding's
+    /// or a return's annotation? Only a primitive: an object or array
+    /// element type reaches the handler with the widths of whatever
+    /// built the value, which the handler's own typed parameter does
+    /// not follow — `v[0].right` on a `Promise<{ right: number }[]>`
+    /// read the raw bits of 0.25. The host `Response` is the exception:
+    /// only the fetch kernel builds one, always at the same layout. A
+    /// `Response` the program declares itself is an object like any
+    /// other.
+    fn primitive(&self, ast: &Ast, inner: &str) -> bool {
+        settled(inner).is_some()
+            || (inner == RESPONSE
+                && !self.bindings.declared(RESPONSE)
+                && !declares_type(ast, RESPONSE))
+    }
+}
+
+const RESPONSE: &str = "Response";
+
+/// Some top-level type or class declaration is named `name`.
+fn declares_type(ast: &Ast, name: &str) -> bool {
+    (super::super::toplevel_stmts_flat(ast).into_iter()).any(|s| {
+        matches!(s, Stmt::TypeDecl { name: n, .. } | Stmt::ClassDecl { name: n, .. } if n == name)
+    })
 }
 
 /// The written return type of the program's one non-generic function

@@ -1,0 +1,6 @@
+init TypeError
+record value TypeError
+pair element TypeError
+enumerable symbol key TypeError
+hidden symbol key a=1
+string k=

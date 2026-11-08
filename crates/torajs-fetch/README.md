@@ -33,7 +33,7 @@ Response = [header:8][status:8][body:Str]
 - `header:8` — universal heap header (`refcount + type_tag=Response +
   flags`).
 - `status:8` — HTTP status code as i64 (200, 404, 500, ...).
-- `body` — Str pointer (refcount-shared); empty Str on error.
+- `body` — Str pointer (refcount-shared).
 
 `__torajs_response_drop` decrements the body Str's refcount and
 frees the Response block.
@@ -41,9 +41,10 @@ frees the Response block.
 ## ABI
 
 ```rust
-// On native, performs the GET via libcurl-easy and returns the
-// Response. On wasm32-wasi, returns an empty-body Response with
-// status 0.
+// Performs the GET through the host's HTTP client and returns the
+// Promise: fulfilled with the Response, or rejected with a TypeError
+// when no response came back (a network error, or a host with no
+// HTTP client).
 pub unsafe extern "C" fn __torajs_fetch_sync(url: *const u8) -> *mut c_void;
 
 pub unsafe extern "C" fn __torajs_response_drop(p: *mut c_void);

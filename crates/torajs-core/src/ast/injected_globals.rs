@@ -1,7 +1,7 @@
 //! The global object's side of a WinterTC name the program gets as
-//! injected TypeScript (`crypto`, `DOMException`, `URL`, `TextEncoder`,
-//! `TextDecoder`): the injection is a top-level binding, not a property
-//! of the global object.
+//! injected TypeScript (`crypto`, `DOMException`, `URL`,
+//! `URLSearchParams`, `TextEncoder`, `TextDecoder`, `fetch`): the
+//! injection is a top-level binding, not a property of the global object.
 //!
 //! - `globalThis.<name>` becomes the bare name in the G1 desugar
 //!   (`globalthis_member`), so a program that reads the name only
@@ -20,25 +20,36 @@ mod text_codec;
 
 const GLOBAL: &str = "globalThis";
 
-/// Injects `crypto`, `DOMException`, `URL`, `TextEncoder` and
-/// `TextDecoder` for a program that reads them. Runs on every build, so
-/// the entry is one arena scan that allocates nothing; a program that
-/// spells none of the names goes no further.
+/// Injects `crypto`, `DOMException`, `URL`, `URLSearchParams`,
+/// `TextEncoder` and `TextDecoder` for a program that reads them, and
+/// `fetch` for one that reads it as a value. Runs on every build, so the
+/// entry is one arena scan that allocates nothing; a program that spells
+/// none of the names goes no further.
 pub fn inject_web_globals(ast: &mut Ast) {
     use text_codec::{DECODER, ENCODER};
-    let (mut crypto, mut dom, mut url) = (false, false, false);
+    let (mut crypto, mut dom, mut url, mut params) = (false, false, false, false);
+    let mut params_spelled = false;
+    let mut fetch = false;
     let (mut enc, mut dec) = (false, false);
     for e in &ast.exprs {
-        let (Expr::Ident(n) | Expr::Member { name: n, .. } | Expr::New { class_name: n, .. }) = e
-        else {
-            continue;
+        let n = match e {
+            Expr::Ident(n) | Expr::Member { name: n, .. } | Expr::New { class_name: n, .. } => n,
+            // a computed key may read `searchParams` by this string
+            Expr::String(s) if s == url::SEARCH_PARAMS => {
+                params = true;
+                continue;
+            }
+            _ => continue,
         };
         match n.as_str() {
             inject_crypto::NAME if !matches!(e, Expr::New { .. }) => crypto = true,
             inject_dom_exception::NAME | inject_dom_exception::FACTORY => dom = true,
             url::NAME => url = true,
+            url::PARAMS => (params, params_spelled) = (true, true),
+            url::SEARCH_PARAMS if matches!(e, Expr::Member { .. }) => params = true,
             n if n == ENCODER.name || n == ENCODER.hidden => enc = true,
             n if n == DECODER.name || n == DECODER.hidden => dec = true,
+            inject_fetch::NAME if !matches!(e, Expr::New { .. }) => fetch = true,
             _ => {}
         }
     }
@@ -49,14 +60,17 @@ pub fn inject_web_globals(ast: &mut Ast) {
     if dom {
         inject_dom_exception::inject(ast);
     }
-    if url {
-        url::inject(ast);
+    if url || params {
+        url::inject(ast, params, params_spelled);
     }
     if enc {
         text_codec::inject(ast, &ENCODER);
     }
     if dec {
         text_codec::inject(ast, &DECODER);
+    }
+    if fetch {
+        inject_fetch::inject(ast);
     }
 }
 
@@ -133,10 +147,16 @@ pub(super) fn with_global_property(ast: &Ast, src: &str, name: &str) -> String {
         matches!(e, Expr::Ident(g) if g == GLOBAL) && !rewritten.contains(&ExprId(i as u32))
     });
     if value_use {
-        format!("{src}{DECLARE}(\"{name}\", {name});\n")
+        with_declared_property(src, name)
     } else {
         src.to_string()
     }
+}
+
+/// `src`, followed by the statement that defines `name` on the global
+/// object.
+pub(super) fn with_declared_property(src: &str, name: &str) -> String {
+    format!("{src}{DECLARE}(\"{name}\", {name});\n")
 }
 
 /// Whether the program text itself spells the kernel's name. Asked
@@ -185,7 +205,11 @@ pub(super) fn splice_in_front(ast: &mut Ast, src: &str) {
 
 mod inject_crypto;
 mod inject_dom_exception;
+mod inject_fetch;
+pub(in crate::ast) use inject_fetch::written as fetch_written;
 pub(crate) mod url;
+mod url_init;
+mod url_src;
 
 #[cfg(test)]
 mod tests {

@@ -3,7 +3,8 @@
 URL parsing as the [WHATWG URL Standard](https://url.spec.whatwg.org/)
 defines it, for `no_std` targets with an allocator.
 
-- the basic URL parser, with an optional base URL
+- the basic URL parser, with an optional base URL, and with a state
+  override for the `URL` interface's setters
 - the host parser: IPv4 in every form the standard accepts (hex, octal,
   fewer than four parts), IPv6 with compression and an embedded IPv4
   tail, opaque hosts, and ASCII domains
@@ -14,7 +15,8 @@ defines it, for `no_std` targets with an allocator.
 
 A parsed `Url` is one serialized string plus the offsets of its
 components; the getters return what the `URL` interface's attributes of
-the same names return.
+the same names return, and the setters (`set_pathname`, ...) do what
+assigning them does.
 
 Domains that need UTS #46 processing (not ASCII after percent-decoding,
 or with a label starting with `xn--`) are reported as

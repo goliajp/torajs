@@ -1,0 +1,7 @@
+true false
+NotCapable
+Requires net-out access, which this program was built without (--deny-net)
+NotCapable: Requires net-out access, which this program was built without (--deny-net)
+NotCapable: Requires net-out access, which this program was built without (--deny-net)
+returned
+rejected NotCapable
