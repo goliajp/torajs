@@ -28,18 +28,16 @@ use core::ffi::c_void;
 
 use crate::iter_from::{derive_flattenable, get_iterator_sync};
 use crate::iter_helper::{
-    ALIVE_OFF, COUNTER_OFF, FN_OFF, INNER_OFF, ITER_HELPER_ZIP, NEXT_OFF, UNDERLYING_OFF,
-    iter_helper_cell_alloc,
+    ALIVE_OFF, COUNTER_OFF, FN_OFF, INNER_OFF, ITER_HELPER_ZIP, ITER_HELPER_ZIP_KEYED, KIND_OFF,
+    NEXT_OFF, UNDERLYING_OFF, iter_helper_cell_alloc,
 };
 use crate::iter_helper_next::{resolve_next_method, step_via};
 use crate::iter_zip_shared::{
     ARR_LEN_OFF, Columns, RowSink, TAG_UNDEF, ZIP_MODE_LONGEST, ZIP_MODE_SHORTEST, ZIP_MODE_STRICT,
-    av_is_object, close_carrying, close_open_iters, zip_parse_options,
+    av_is_object, close_carrying, close_open_iters, iter_zip_close_all, zip_parse_options,
 };
 use crate::nanbox::{AnyValue, VALUE_UNDEFINED, as_void_ptr};
 use crate::nanbox_ffi::__torajs_anyv_rc_dec;
-
-pub(crate) use crate::iter_zip_shared::iter_zip_close_all;
 
 unsafe extern "C" {
     fn __torajs_throw_type_error(msg: *const core::ffi::c_char);
@@ -134,6 +132,7 @@ pub unsafe extern "C" fn __torajs_iterator_zip(iterables: AnyValue, options: Any
             }
         }
         // Step 10 — mint.
+        publish_zip_entries();
         let cell = iter_helper_cell_alloc(ITER_HELPER_ZIP);
         cols.park(cell);
         if !padding_arr.is_null() {
@@ -186,6 +185,12 @@ unsafe fn zip_padding_from_iterable(pad: AnyValue, count: u64, arr: &mut *mut c_
     }
 }
 
+/// The step and close the helper protocol reaches a zip cell through
+/// (see `iter_minted_entries`); both statics publish them as they mint.
+pub(crate) fn publish_zip_entries() {
+    crate::iter_minted_entries::ZIP.publish(iter_zip_step, iter_zip_close_all);
+}
+
 /// One protocol step of a kind-ZIP / kind-ZIP_KEYED cell — the
 /// proposal's IteratorZip closure body, row shape per [`RowSink`].
 /// 1 with `*out` owning the fresh row, 0 on done / pending throw.
@@ -193,9 +198,10 @@ unsafe fn zip_padding_from_iterable(pad: AnyValue, count: u64, arr: &mut *mut c_
 /// # Safety
 /// `ptr` is a live IterHelper cell of kind ZIP / ZIP_KEYED (alive
 /// already checked by the caller); `out` is writable.
-pub(crate) unsafe fn iter_zip_step(ptr: *mut c_void, out: *mut AnyValue, keyed: bool) -> i64 {
+unsafe fn iter_zip_step(ptr: *mut c_void, out: *mut AnyValue) -> i64 {
     unsafe {
         let p = ptr.cast::<u8>();
+        let keyed = p.add(KIND_OFF).read() == ITER_HELPER_ZIP_KEYED;
         let mode = (p.add(COUNTER_OFF) as *const u64).read();
         let iters_av = (p.add(UNDERLYING_OFF) as *const u64).read();
         let iters = as_void_ptr(iters_av);

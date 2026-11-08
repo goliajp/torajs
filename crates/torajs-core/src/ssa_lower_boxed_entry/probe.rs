@@ -4,7 +4,7 @@
 use crate::ssa::{self, BinOp, FuncId, IPred, InstKind, Operand, Type};
 
 use super::BoxedEntryIntrinsics;
-use super::fit_tag::{FitTag, scalar_tags};
+use super::fit_tag::{FitTag, heap_tag, scalar_tags};
 use super::unbox::BoxedCoerceIntrinsics;
 
 /// What a lossy slot's test reads besides its loaded argument.
@@ -36,7 +36,8 @@ pub(super) struct Probe {
 
 /// The test of one lossy slot. A struct-shaped slot asks its layout of
 /// the cell (of every element, for an array of structs). A string slot
-/// takes only a string, and an array slot only an array block whose
+/// takes only a string, a slot of one heap family only a cell of that
+/// family, and an array slot only an array block whose
 /// element kinds and tags match the slot's at every level (an `any[]`
 /// level reads any block kind-aware); a typed rest asks that of every
 /// argument it collects. ToString, a raw pointer unbox or the rest's
@@ -89,7 +90,14 @@ pub(super) fn slot_probe(
             On::Arg(vec![Operand::ConstI64(shape as i64)]),
             0,
         ),
-        _ => probe(ids.str_fits, On::Arg(Vec::new()), 0),
+        _ => match heap_tag(ty) {
+            Some(tag) => probe(
+                ids.cell_fits.expect("declared with such a slot"),
+                On::Arg(vec![Operand::ConstI64(tag as i64)]),
+                0,
+            ),
+            None => probe(ids.str_fits, On::Arg(Vec::new()), 0),
+        },
     }
 }
 

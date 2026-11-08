@@ -131,8 +131,20 @@ pub(crate) fn check(
     }
     match unify_ternary(&t, &e) {
         Some(ty) => Ok(ty),
+        // an instance of a class the program wrote against a string,
+        // number or boolean is their union (`c ? "s" : new C()` types
+        // `string | C`, §13.14 answers one operand), which travels as
+        // `any`: each arm boxes
+        None if class_against_scalar(ast, &t, &e) => Ok(Type::union_of([t, e])),
         None => Err(format!(
             "ternary branches differ — `then` is {t:?}, `else` is {e:?}"
         )),
     }
+}
+
+fn class_against_scalar(ast: &Ast, t: &Type, e: &Type) -> bool {
+    let user_class =
+        |x: &Type| matches!(x, Type::ClassRef(n) if ast.class_parents.contains_key(n.as_str()));
+    let scalar = |x: &Type| matches!(x, Type::String | Type::Number | Type::Boolean);
+    (user_class(t) && scalar(e)) || (scalar(t) && user_class(e))
 }

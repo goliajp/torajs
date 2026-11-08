@@ -76,10 +76,11 @@ fn emit_any_member_get_pair(ctx: &mut LowerCtx, obj_val: &Operand, key: ValueId)
 pub(crate) fn lower_typed_arr_any_key(
     ctx: &mut LowerCtx<'_>,
     eid: ExprId,
+    obj: ExprId,
     arr_val: Operand,
     index: ExprId,
 ) -> Operand {
-    let boxed = ctx.box_to_any(arr_val);
+    let boxed = crate::ssa_lower_nullable_guard::box_keyed_recv(ctx, obj, arr_val);
     let k_raw = ctx.lower_expr(index);
     let k_ty = ctx.operand_ty(&k_raw);
     // A string key arrives as a Str slot; the kernel takes an
@@ -167,7 +168,7 @@ pub(crate) fn lower_str_recv_index(
         .get(&index)
         .is_some_and(crate::check_type_of_index::string_key_domain)
     {
-        return lower_typed_arr_any_key(ctx, eid, arr_val, index);
+        return lower_typed_arr_any_key(ctx, eid, obj, arr_val, index);
     }
     let (idx_val, nonint) = crate::ssa_lower_index_nonintegral::lower_typed_read_index(ctx, index);
     // A Substr receiver may be a loop's frame view with no heap block
@@ -404,10 +405,11 @@ pub(crate) fn lower_any_index_symbol_key(
 pub(crate) fn lower_struct_like_index(
     ctx: &mut LowerCtx<'_>,
     eid: ExprId,
+    obj: ExprId,
     index: ExprId,
     arr_val: Operand,
 ) -> Operand {
-    let boxed = ctx.box_to_any(arr_val);
+    let boxed = crate::ssa_lower_nullable_guard::box_keyed_recv(ctx, obj, arr_val);
     if let crate::ast::Expr::String(lit) = ctx.ast.get_expr(index) {
         let lit = lit.clone();
         return crate::ssa_lower_any_member::lower_any_member_read(ctx, eid, boxed, &lit);

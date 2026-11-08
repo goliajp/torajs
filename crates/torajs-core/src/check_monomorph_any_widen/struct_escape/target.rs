@@ -11,6 +11,8 @@
 use crate::ast::{Ast, NameRead, Param, Stmt};
 use crate::check::{Checker, Type};
 use crate::check_type_ann::{resolve_type_ann_full, str_or_arr_ann, struct_shaped_ann};
+use crate::check_type_to_ann::type_to_ann;
+use crate::ssa_lower_parse_type::nullable_inner_boxes;
 
 /// A target the lane can twin.
 pub(in crate::check_monomorph_any_widen) struct Twinnable {
@@ -42,7 +44,9 @@ pub(crate) fn twin_clone_params(ast: &Ast, target: &str, recv: bool) -> Option<V
 /// accessor body: one that reads `arguments` also carries its argv
 /// pointer, right before `__this` (`arguments_object_objlit_argv`). The
 /// twin keeps the pointer, so its adapter feeds it as the original's
-/// does and the cloned body builds its arguments object from it.
+/// does and the cloned body builds its arguments object from it. So
+/// does [`widenable_target`] for a lifted body leading with the pointer,
+/// with or without a receiver after it.
 pub(crate) fn objlit_accessor_twin_params(ast: &Ast, target: &str) -> Option<Vec<Param>> {
     clone_params(ast, target, true, true)
 }
@@ -68,10 +72,7 @@ fn clone_params(ast: &Ast, target: &str, recv: bool, argv_head: bool) -> Option<
     let params = params[usize::from(lifted)..].to_vec();
     let implicit_generic = !lifted && params.iter().any(|p| !p.is_rest && p.type_ann.is_none());
     let argv_head = usize::from(
-        argv_head
-            && lifted
-            && params.first().is_some_and(|p| p.name == "__torajs_argv")
-            && params.get(1).is_some_and(|p| p.name == "__this"),
+        argv_head && lifted && params.first().is_some_and(|p| p.name == "__torajs_argv"),
     );
     let recv_head = usize::from(
         recv && params.get(argv_head).is_some_and(|p| p.name == "__this")
@@ -111,14 +112,15 @@ pub(in crate::check_monomorph_any_widen) fn widenable_target(
     if c.generic_type_params.contains_key(target) {
         return None;
     }
-    let params = twin_clone_params(ast, target, recv)?;
-    // a receiver head admitted above is no user slot, nor is a
-    // factory's argv pointer
-    let recv_head = usize::from(
-        params
-            .first()
-            .is_some_and(|p| p.name == "__this" || p.name == "__torajs_argv"),
-    );
+    // a function expression reading argument values leads with its
+    // argv pointer, then the receiver if it reads `this`; the twin
+    // keeps both
+    let params = clone_params(ast, target, recv, recv)?;
+    // a receiver head admitted above is no user slot, nor is an argv
+    // pointer ahead of it or a factory's
+    let recv_head = (params.iter().take(2))
+        .take_while(|p| p.name == "__this" || p.name == "__torajs_argv")
+        .count();
     // the twin carries the hidden argc head of a length-only body
     // (`run` mirrors it), but no argv head, so a body that reads
     // argument values mints one only for the struct slots it always
@@ -136,13 +138,7 @@ pub(in crate::check_monomorph_any_widen) fn widenable_target(
         struct_shaped_ann(ann, &c.aliases, &c.generic_alias_decls)
             || !headless && str_or_arr_ann(ann, &c.aliases, &c.generic_alias_decls)
     });
-    let scalar = !headless
-        && anns().any(|ann| {
-            matches!(
-                resolve_type_ann_full(ann, &c.aliases, &[], &c.generic_alias_decls),
-                Some(Type::Number | Type::Boolean)
-            )
-        });
+    let scalar = !headless && anns().any(|ann| scalar_ann(c, ann));
     // a fn-typed slot calls its value through a typed entry, which not
     // every callable handed over through `any` has: the mono adapter
     // passes every such call to the twin, where the slot binds the
@@ -152,6 +148,45 @@ pub(in crate::check_monomorph_any_widen) fn widenable_target(
         params,
         needs_escape: !shaped,
     })
+}
+
+/// Does `ann` resolve to `number` or `boolean`?
+fn scalar_ann(c: &Checker, ann: &str) -> bool {
+    matches!(
+        resolve_type_ann_full(ann, &c.aliases, &[], &c.generic_alias_decls),
+        Some(Type::Number | Type::Boolean)
+    )
+}
+
+/// Does one of `params`, past its receiver and argv heads, type a slot
+/// that may not hold every value a call through `any` hands it? Only a
+/// slot that travels as `any` holds whatever comes, a missing
+/// argument's `undefined` among them: one annotated `any`, `unknown`
+/// or a union (a union rides the any lane), a nullish `number` /
+/// `boolean` ([`boxes_as_any`]), or left unannotated with no default;
+/// a rest slot holds every value when its elements travel as `any`.
+/// Every other slot counts.
+pub(super) fn declares_lossy_slot(c: &Checker, params: &[Param]) -> bool {
+    let lane = |ann: &str| resolve_type_ann_full(ann, &c.aliases, &[], &c.generic_alias_decls);
+    (params.iter())
+        .filter(|p| !matches!(p.name.as_str(), "__env" | "__this" | "__torajs_argv"))
+        .any(|p| match (p.type_ann.as_deref(), p.is_rest) {
+            (None, rest) => !rest && p.default.is_some(),
+            (Some(ann), false) => !lane(ann).is_some_and(|t| boxes_as_any(&t)),
+            (Some(ann), true) => !matches!(lane(ann), Some(Type::Array(e)) if *e == Type::Any),
+        })
+}
+
+/// Does a slot of the resolved type `t` lower to the any box? `any`
+/// does, and so does a nullish scalar, spelled out or through an
+/// alias: the lowering boxes `T | null` whose `T` is
+/// [`nullable_inner_boxes`], so this asks that of `T`.
+fn boxes_as_any(t: &Type) -> bool {
+    match t {
+        Type::Any => true,
+        Type::Nullable(inner, _) => nullable_inner_boxes(&type_to_ann(inner)),
+        _ => false,
+    }
 }
 
 /// Does `ann` type a function slot, bare pointer (`__fn(`) or closure

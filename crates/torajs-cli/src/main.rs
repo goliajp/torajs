@@ -81,6 +81,8 @@ mod jsx_base;
 mod lsp;
 mod lsp_bench;
 #[cfg(test)]
+mod objlit_any_twin_tests;
+#[cfg(test)]
 mod objlit_argv_accessor_tests;
 #[cfg(test)]
 mod pin_facts_lower_tests;

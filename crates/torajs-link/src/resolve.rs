@@ -32,6 +32,7 @@ use torajs_codegen::reloc::{CallTarget, RelocKind};
 
 use crate::fn_addr_syms::fn_addr_alias_index;
 use crate::isa_arm64::patch_reloc_site;
+use crate::isa_ops::IsaOps;
 
 /// External-symbol resolution map: name → final virtual address.
 pub type SymTable = BTreeMap<String, u64>;
@@ -137,14 +138,15 @@ pub(crate) fn apply_relocs_with(
     out
 }
 
-/// [`apply_relocs`] under Mach-O, where a named reloc may land on any
-/// slot ([`NamedSlots::All`]).
+/// `isa`'s [`apply_relocs`] under Mach-O, where a named reloc may land
+/// on any slot ([`NamedSlots::All`]).
 pub(crate) fn apply_macho_relocs(
+    isa: &IsaOps,
     funcs: &[CompiledFunction],
     fn_vaddrs: &[u64],
     sym_table: &dyn SymLookup,
 ) -> Vec<ResolvedFunction> {
-    apply_relocs(funcs, fn_vaddrs, sym_table, NamedSlots::All)
+    (isa.apply_relocs)(funcs, fn_vaddrs, sym_table, NamedSlots::All)
 }
 
 /// Which user fn slots a reloc that names its target can land on.

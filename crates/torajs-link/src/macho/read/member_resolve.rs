@@ -2,7 +2,7 @@
 //! `member_apply` per file-size hard rule
 //! (SD-4c-prereq-c-fix-c5-extract).
 //!
-//! Hosts [`resolve_local_nsect`] (used by
+//! Hosts [`resolve_local_nsect`] and [`section_slide`] (used by
 //! `member_apply::apply_member_relocs` for `r_extern=1` relocs whose
 //! target is a `N_SECT` local symbol — rustc's `l_anon.*` panic-
 //! string labels, etc.). Pure function — no state, no behaviour
@@ -10,7 +10,7 @@
 
 use torajs_macho::{N_SECT, N_TYPE};
 
-use crate::macho::read::member_obj::Sym;
+use crate::macho::read::member_obj::{MemberObj, Sym};
 use crate::macho::write::data_section_layout::DataSectionLayout;
 use crate::macho::write::non_text_layout::NonTextSectionLayout;
 
@@ -79,6 +79,33 @@ pub(crate) fn resolve_local_nsect(
     } else {
         None
     }
+}
+
+/// The final address of section `ordinal`'s first byte less its address
+/// in the member: what turns a member address in it into a final one.
+/// `member_vaddr` is where the member's `__text` lands.
+pub(crate) fn section_slide(
+    obj: &MemberObj<'_>,
+    member_vaddr: u64,
+    non_text_sections: &[NonTextSectionLayout],
+    data_non_text_sections: &[DataSectionLayout],
+    ordinal: u8,
+) -> Option<u64> {
+    let slide = |final_vaddr: u64, member_addr: u64| final_vaddr.wrapping_sub(member_addr);
+    if let Some(s) = non_text_sections
+        .iter()
+        .find(|s| s.section_index == ordinal)
+    {
+        return Some(slide(s.final_vaddr, s.member_addr));
+    }
+    if let Some(s) = data_non_text_sections
+        .iter()
+        .find(|s| s.section_index == ordinal)
+    {
+        return Some(slide(s.final_vaddr, s.member_addr));
+    }
+    let text = obj.text_section()?;
+    (text.section_index == ordinal).then(|| slide(member_vaddr, text.member_addr))
 }
 
 #[cfg(test)]

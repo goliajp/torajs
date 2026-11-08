@@ -35,7 +35,7 @@
 //! before `lift_arrow_fns` (the minted arrow needs its env like any
 //! other).
 
-use super::desugar_with::walk::expr_children;
+use super::desugar_with::walk::{expr_children, stmt_children_ref, stmt_exprs};
 use super::{Ast, Expr, ExprId, Param, Stmt};
 use std::collections::HashSet;
 
@@ -116,10 +116,41 @@ fn collect_param_hits(ast: &Ast, params: &[Param], hits: &mut Vec<Hit>) {
                 // deleting a binding never reads it
                 Expr::ArrowFn { .. } => {}
                 Expr::Delete { expr } if named(*expr).is_some() => {}
+                Expr::Call { callee, .. } if let Some(roots) = iife_roots(ast, *callee, &names) => {
+                    stack.extend(expr_children(ast, e));
+                    stack.extend(roots);
+                }
                 _ => stack.extend(expr_children(ast, e)),
             }
         }
     }
+}
+
+/// An arrow called where it is written runs inside the default, so its
+/// own defaults and body read the parameters while they are still
+/// uninitialized (`a = ((x = b) => x)(), b`). Only a plain arrow that
+/// binds none of `names` itself: an async body's throw rejects instead.
+fn iife_roots(ast: &Ast, callee: ExprId, names: &HashSet<&str>) -> Option<Vec<ExprId>> {
+    let Expr::ArrowFn { params, body, .. } = ast.get_expr(callee) else {
+        return None;
+    };
+    if ast.fn_expr_exprs.contains(&callee) || ast.async_fn_value_exprs.contains(&callee) {
+        return None;
+    }
+    let mut bound: HashSet<&str> = params.iter().map(|p| p.name.as_str()).collect();
+    for s in body {
+        super::tdz_reads::collect_bound_names(s, &mut bound);
+    }
+    if bound.iter().any(|n| names.contains(n)) {
+        return None;
+    }
+    let mut roots: Vec<ExprId> = params.iter().filter_map(|p| p.default).collect();
+    let mut todo: Vec<&Stmt> = body.iter().collect();
+    while let Some(s) = todo.pop() {
+        roots.extend(stmt_exprs(s));
+        todo.extend(stmt_children_ref(s));
+    }
+    Some(roots)
 }
 
 /// Overwrite the default's arena slot with

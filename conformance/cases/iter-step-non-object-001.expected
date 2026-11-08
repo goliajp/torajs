@@ -1,0 +1,60 @@
+object spread TypeError
+object for-of TypeError
+object destructure TypeError
+object Array.from TypeError
+object yield* next TypeError
+object yield* throw TypeError
+object yield* return TypeError
+undefined spread TypeError
+undefined for-of TypeError
+undefined destructure TypeError
+undefined Array.from TypeError
+undefined yield* next TypeError
+undefined yield* throw TypeError
+undefined yield* return TypeError
+number spread TypeError
+number for-of TypeError
+number destructure TypeError
+number Array.from TypeError
+number yield* next TypeError
+number yield* throw TypeError
+number yield* return TypeError
+boolean spread TypeError
+boolean for-of TypeError
+boolean destructure TypeError
+boolean Array.from TypeError
+boolean yield* next TypeError
+boolean yield* throw TypeError
+boolean yield* return TypeError
+string spread TypeError
+string for-of TypeError
+string destructure TypeError
+string Array.from TypeError
+string yield* next TypeError
+string yield* throw TypeError
+string yield* return TypeError
+string spread TypeError
+string for-of TypeError
+string destructure TypeError
+string Array.from TypeError
+string yield* next TypeError
+string yield* throw TypeError
+string yield* return TypeError
+symbol spread TypeError
+symbol for-of TypeError
+symbol destructure TypeError
+symbol Array.from TypeError
+symbol yield* next TypeError
+symbol yield* throw TypeError
+symbol yield* return TypeError
+bigint spread TypeError
+bigint for-of TypeError
+bigint destructure TypeError
+bigint Array.from TypeError
+bigint yield* next TypeError
+bigint yield* throw TypeError
+bigint yield* return TypeError
+{"value":1,"done":false}
+{"value":"t","done":true}
+{"value":5,"done":true}
+{"done":true}

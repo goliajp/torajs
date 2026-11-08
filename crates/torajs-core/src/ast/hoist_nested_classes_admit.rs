@@ -115,11 +115,14 @@ pub(super) fn class_is_capture_free(
             // class's own parent link, so it is never a capture. Nor
             // is `__superbase__`, the marker `super.x` / `super[k]`
             // hang off: the SuperProperty rewrite spells the base.
-            // Nor is a name an asynchronous module's class flag guard
-            // reads: the flag and the raise's factory are top-level.
+            // Nor is the home object a generator method's forwarder
+            // passes on, which that rewrite spells too. Nor is a name
+            // an asynchronous module's class flag guard reads: the flag
+            // and the raise's factory are top-level.
             .all(|n| {
                 n.starts_with("__supercall__")
                     || n == super::super_collect_prop::SUPER_BASE_MARKER
+                    || n == super::stmt::GEN_HOME_MARKER
                     || super::desugar_generators_tdz_flag::class_flag::is_class_guard_name(n)
             })
     };

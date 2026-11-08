@@ -32,6 +32,12 @@ unsafe extern "C" {
     fn __torajs_arrprops_has(arr: *mut c_void, key: *const c_void) -> i32;
     fn __torajs_arrprops_get_tag(arr: *mut c_void, key: *const c_void) -> u64;
     fn __torajs_arrprops_get_value(arr: *mut c_void, key: *const c_void) -> u64;
+    /// torajs-arr — the chain of an array a program re-parented.
+    fn __torajs_arr_user_proto_key_get(
+        arr: *const c_void,
+        key: *const c_void,
+        out: *mut u64,
+    ) -> bool;
 }
 
 /// `xs.<name>` member VALUE read on a typed array receiver — own
@@ -51,6 +57,10 @@ pub unsafe extern "C" fn __torajs_arr_member_value(
         let value = unsafe { __torajs_arrprops_get_value(arr, key) } as i64;
         crate::payload_rc_inc(tag, value);
         return unsafe { crate::nanbox_encode::__torajs_anyv_box_from_pair(tag, value) };
+    }
+    let mut linked = 0u64;
+    if !key.is_null() && unsafe { __torajs_arr_user_proto_key_get(arr, key, &mut linked) } {
+        return linked;
     }
     // §10.1.8.1 step 4 — the walk continues past `Array.prototype`:
     // the kernel below is the whole chain now, so a program's

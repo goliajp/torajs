@@ -99,6 +99,7 @@ pub unsafe extern "C" fn __torajs_proxy_create(target: AnyValue, handler: AnyVal
         };
         return VALUE_UNDEFINED;
     }
+    crate::proxy_entries::publish();
     unsafe {
         __torajs_anyv_rc_inc(target);
         __torajs_anyv_rc_inc(handler);
@@ -226,6 +227,14 @@ pub(crate) unsafe fn trap(handler: AnyValue, name: &[u8]) -> Result<Option<AnyVa
     Err(())
 }
 
+/// §10.5.8 [[Get]] through the published table ([`crate::proxy_entries`]).
+///
+/// # Safety
+/// As [`get_body`].
+pub(crate) unsafe fn get(ptr: *mut c_void, key: *const c_void, receiver: AnyValue) -> AnyValue {
+    unsafe { (crate::proxy_entries::kernels().get)(ptr, key, receiver) }
+}
+
 /// §10.5.8 [[Get]] — `trap(handler, target, key, receiver)` when the
 /// handler has one, the target's own [[Get]] otherwise. Result is
 /// OWNED.
@@ -236,7 +245,11 @@ pub(crate) unsafe fn trap(handler: AnyValue, name: &[u8]) -> Result<Option<AnyVa
 ///
 /// # Safety
 /// `ptr` is a live Proxy cell; `key` a live Str or Symbol cell.
-pub(crate) unsafe fn get(ptr: *mut c_void, key: *const c_void, receiver: AnyValue) -> AnyValue {
+pub(crate) unsafe fn get_body(
+    ptr: *mut c_void,
+    key: *const c_void,
+    receiver: AnyValue,
+) -> AnyValue {
     unsafe {
         let Ok(s) = live_slots(ptr) else {
             return VALUE_UNDEFINED;

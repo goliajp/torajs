@@ -111,7 +111,7 @@ pub(crate) fn lower_from_value(
     // admits the dynamic form with an Any answer; dynamic writes
     // keep the loud reject.
     if matches!(arr_ty, Type::Obj(_)) && obj_is_struct_like(ctx, obj) {
-        return lower_struct_like_index(ctx, eid, index, arr_val);
+        return lower_struct_like_index(ctx, eid, obj, index, arr_val);
     }
     // RFC 20260802-class-computed-member 刀 3a — a STRUCT receiver's
     // keyed read rides the any lane: the box is a pure tag-4 encode,
@@ -143,7 +143,10 @@ pub(crate) fn lower_from_value(
         || matches!(arr_ty, Type::Closure(_) | Type::FnSig(_))
         || crate::ssa_lower_index_recv_shape::primitive_index_receiver(&arr_ty)
     {
-        (ctx.box_to_any(arr_val), Type::Any)
+        (
+            crate::ssa_lower_nullable_guard::box_keyed_recv(ctx, obj, arr_val),
+            Type::Any,
+        )
     } else {
         (arr_val, arr_ty)
     };

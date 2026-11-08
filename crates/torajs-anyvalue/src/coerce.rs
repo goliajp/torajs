@@ -25,6 +25,7 @@ use torajs_rc::{__torajs_rc_inc, AnySlotTag, HeapHeader, HeapHeaderRc, Tag};
 use crate::{
     __torajs_bool_to_str, __torajs_f64_to_str, __torajs_i64_to_str, __torajs_null_to_str,
     __torajs_str_alloc_pooled, __torajs_str_to_number, __torajs_undefined_to_str, AnyView,
+    wrapper_native::{is_wrapper_tag, wrapper_converts_natively},
 };
 
 unsafe extern "C" {
@@ -121,51 +122,32 @@ unsafe fn any_to_str_hint(tag: i64, value: i64, hint_string: bool) -> *mut c_voi
             unsafe { __torajs_rc_inc(child as *mut c_void) };
             return child as *mut c_void;
         }
-        // The three wrapper shortcuts below answer what the hint-string
-        // ToPrimitive gets through an unpatched prototype; the concat
-        // position runs the DEFAULT hint, whose valueOf a program may
-        // replace (`Number.prototype.valueOf = …; "x" + new Number(5)`),
-        // so it takes the OrdinaryToPrimitive path below.
-        // RFC 20260716 刀 2b — `String` wrapper cell:
-        // ToString(StringWrapper) = [[StringData]] verbatim (spec
-        // §7.1.17 step 3, ToPrimitive on String Object hits
-        // `String.prototype.toString` which returns [[StringData]]).
-        // Inner cell pointer lives at `STRING_WRAPPER_CELL_OFF = 8`.
-        // rc_inc the shared Str cell so the caller owns a fresh
-        // reference like the Tag::Str arm above.
-        if hint_string && matches!(h.tag(), Tag::StringWrapper) {
-            let inner_ptr = unsafe { ((child as *const u8).add(8) as *const *mut c_void).read() };
-            if inner_ptr.is_null() {
-                // Empty-str wrapper (`new String(NULL)` sentinel):
-                // hand back a fresh empty pooled Str so the ownership
-                // discipline stays uniform.
-                return unsafe { __torajs_str_alloc_pooled(0) as *mut c_void };
+        // A Number / String / Boolean object reads its payload while
+        // nothing can intercept the hint-string lookup (see
+        // `wrapper_native`). The concat position runs the DEFAULT
+        // hint, whose valueOf a program may replace, so it always
+        // takes the OrdinaryToPrimitive path below.
+        // String: [[StringData]] (rc_inc'd so the caller owns a fresh
+        // reference; the NULL inner cell is the empty string). Number /
+        // Boolean: ToString of the payload (§7.1.17 step 3 through the
+        // builtin toString). Payloads sit at +8 (torajs-wrapper).
+        if hint_string
+            && is_wrapper_tag(h.type_tag)
+            && unsafe { wrapper_converts_natively(child as *const c_void) }
+        {
+            let payload = unsafe { (child as *const u8).add(8) };
+            if matches!(h.tag(), Tag::StringWrapper) {
+                let inner = unsafe { (payload as *const *mut c_void).read() };
+                if inner.is_null() {
+                    return unsafe { __torajs_str_alloc_pooled(0) as *mut c_void };
+                }
+                unsafe { __torajs_rc_inc(inner) };
+                return inner;
             }
-            unsafe { __torajs_rc_inc(inner_ptr) };
-            return inner_ptr;
-        }
-        // RFC 20260716 刀 2c — `Boolean` wrapper cell:
-        // ToString(BooleanWrapper) = "true" / "false" via
-        // OrdinaryToPrimitive → Boolean.prototype.toString → the
-        // primitive's ToString (§7.1.17 → §7.1.17.5). Reuses the
-        // primitive `bool_to_str` intrinsic.
-        if hint_string && matches!(h.tag(), Tag::BooleanWrapper) {
-            let val = unsafe { *((child as *const u8).add(8)) };
-            return unsafe { crate::__torajs_bool_to_str(val as i32) };
-        }
-        // RFC 20260716 刀 10 — `Number` wrapper cell:
-        // ToString(NumberWrapper) = ToString([[NumberData]]) per
-        // §7.1.17 step 3, OrdinaryToPrimitive on Number Object hits
-        // `Number.prototype.toString(undefined)` which returns
-        // ToString([[NumberData]]). Direct-read the f64 payload
-        // at offset 8 and hand off to the primitive `f64_to_str`
-        // — same shortcut as the StringWrapper / BooleanWrapper
-        // arms above (dodges the general `heap_to_primitive` +
-        // method dispatch round-trip for a wrapper class with no
-        // user monkey-patching).
-        if hint_string && matches!(h.tag(), Tag::NumberWrapper) {
-            let n = unsafe { ((child as *const u8).add(8) as *const f64).read() };
-            return unsafe { __torajs_f64_to_str(n) };
+            if matches!(h.tag(), Tag::NumberWrapper) {
+                return unsafe { __torajs_f64_to_str((payload as *const f64).read()) };
+            }
+            return unsafe { __torajs_bool_to_str(*payload as i32) };
         }
         // §7.1.17 step 2 — ToString(Symbol) throws: a Symbol is a
         // primitive, so ToPrimitive answers it unchanged and the
@@ -287,40 +269,28 @@ pub(crate) unsafe fn any_to_number(tag: i64, value: i64) -> f64 {
             // the header.
             return unsafe { __torajs_str_to_number(child as *const c_void) };
         }
-        // RFC 20260716 刀 2a — `Number` wrapper cell:
-        // ToNumber(NumberWrapper) = [[NumberData]] verbatim (spec
-        // §7.1.4 step 8, OrdinaryToPrimitive on Number Object hits
-        // `Number.prototype.valueOf` which returns [[NumberData]]).
-        // Direct read is functionally equivalent and dodges the
-        // whole method-dispatch machinery, which doesn't yet know
-        // about wrapper cells. `NumberWrapper` layout mirrors
-        // `torajs_wrapper::NUMBER_WRAPPER_VALUE_OFF = 8`.
-        if matches!(h.tag(), Tag::NumberWrapper) {
-            let value_ptr = unsafe { (child as *const u8).add(8) as *const f64 };
-            return unsafe { value_ptr.read() };
-        }
-        // RFC 20260716 刀 2b — `String` wrapper cell:
-        // ToNumber(StringWrapper) = ToNumber([[StringData]]) via
-        // strtod (spec §7.1.4 step 8 → OrdinaryToPrimitive number →
-        // valueOf returns Object (skipped) → toString returns
-        // [[StringData]] → ToNumber(string)). Inner cell pointer at
-        // `STRING_WRAPPER_CELL_OFF = 8`.
-        if matches!(h.tag(), Tag::StringWrapper) {
-            let inner_ptr = unsafe { ((child as *const u8).add(8) as *const *const c_void).read() };
-            if inner_ptr.is_null() {
-                // Empty string ("") → NaN? No — ES §7.1.4.1 ToNumber("")
-                // = +0.
-                return 0.0;
+        // A Number / String / Boolean object reads its payload while
+        // nothing can intercept the hint-number lookup (see
+        // `wrapper_native`); otherwise the OrdinaryToPrimitive tail
+        // below runs.
+        // Number: [[NumberData]]; String: ToNumber([[StringData]]), the
+        // empty (NULL) one being +0; Boolean: 1 / 0 (§7.1.4 through the
+        // builtin valueOf / toString).
+        if is_wrapper_tag(h.type_tag)
+            && unsafe { wrapper_converts_natively(child as *const c_void) }
+        {
+            let payload = unsafe { (child as *const u8).add(8) };
+            if matches!(h.tag(), Tag::NumberWrapper) {
+                return unsafe { (payload as *const f64).read() };
             }
-            return unsafe { __torajs_str_to_number(inner_ptr) };
-        }
-        // RFC 20260716 刀 2c — `Boolean` wrapper cell:
-        // ToNumber(BooleanWrapper) = [[BooleanData]] ? 1 : 0 via
-        // OrdinaryToPrimitive → Boolean.prototype.valueOf →
-        // ToNumber(bool). `BOOLEAN_WRAPPER_VALUE_OFF = 8`.
-        if matches!(h.tag(), Tag::BooleanWrapper) {
-            let val = unsafe { *((child as *const u8).add(8)) };
-            return if val != 0 { 1.0 } else { 0.0 };
+            if matches!(h.tag(), Tag::StringWrapper) {
+                let inner = unsafe { (payload as *const *const c_void).read() };
+                if inner.is_null() {
+                    return 0.0;
+                }
+                return unsafe { __torajs_str_to_number(inner) };
+            }
+            return if unsafe { *payload } != 0 { 1.0 } else { 0.0 };
         }
         // §7.1.4 step 5 — ToNumber(Symbol) throws (twin of the
         // ToString arm above: a Symbol is a primitive, so it must

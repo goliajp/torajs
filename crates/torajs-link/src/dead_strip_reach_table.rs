@@ -156,12 +156,8 @@ pub(crate) fn reach_from_table<'a>(member: &ArMember<'a>, tab: &[u8]) -> MemberR
             let start = |k: usize| addr + u64::from(u32_at(tab, first + k * 4));
             let atoms: Rc<[(u64, u64)]> = (0..atom_count)
                 .map(|k| {
-                    let end = if k + 1 < atom_count {
-                        start(k + 1)
-                    } else {
-                        addr + size
-                    };
-                    (start(k), end)
+                    let end = (k + 1 < atom_count).then(|| start(k + 1));
+                    (start(k), end.unwrap_or(addr + size))
                 })
                 .collect();
             SectAtoms {
@@ -199,6 +195,7 @@ pub(crate) fn reach_from_table<'a>(member: &ArMember<'a>, tab: &[u8]) -> MemberR
         defined,
         dup_defined,
         no_dead_strip,
+        crate::isa_ops::IsaOps::of_macho_object(member.data).and_then(|o| o.macho_pcrel_bias),
     )
 }
 

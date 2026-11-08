@@ -22,6 +22,7 @@ use crate::util::rand_suffix;
 use torajs_codegen::isa::{Arm64, Isa};
 use torajs_core::ssa::Module;
 use torajs_link::format::{MachO, ObjectFormat};
+use torajs_link::phase_timer::PhaseTimer;
 use torajs_target::CapabilitySet;
 
 pub(crate) fn run(args: &[String]) -> ExitCode {
@@ -33,7 +34,7 @@ pub(crate) fn run(args: &[String]) -> ExitCode {
         }
     };
 
-    let ssa_module = match lower_program(&conditions, path, None) {
+    let ssa_module = match lower_and_optimize(&conditions, path, None) {
         Ok(m) => m,
         Err(code) => return code,
     };
@@ -54,7 +55,7 @@ pub(crate) fn run(args: &[String]) -> ExitCode {
     }
 
     let target_path = temp_binary_path();
-    if let Err(code) = write_binary(&ssa_module, deny, &target_path) {
+    if let Err(code) = link_binary(&ssa_module, deny, &target_path) {
         return code;
     }
 
@@ -97,6 +98,40 @@ pub(crate) fn run(args: &[String]) -> ExitCode {
     }
 }
 
+/// The path the program sees as its script: the file's real path, as
+/// bun gives it in `process.argv[1]`, or `-` when the source is stdin.
+fn script_path(path: &str) -> std::io::Result<String> {
+    if path == "-" {
+        return Ok(path.to_string());
+    }
+    let real = std::fs::canonicalize(path)?;
+    Ok(real.to_string_lossy().into_owned())
+}
+
+/// End tr by `sig`, the signal that killed the spawned program, so the
+/// caller's wait reports a signal death as it would for the program
+/// itself or for an in-process run. Returns only if the signal does
+/// not end tr (it is blocked), with the shell's 128 + n.
+#[cfg(unix)]
+fn die_by(sig: i32) -> ExitCode {
+    use std::ffi::c_int;
+    const SIG_DFL: usize = 0;
+    // kill and getpid rather than raise: tr binds both already, and
+    // every symbol tr binds costs a libSystem search at each launch
+    unsafe extern "C" {
+        fn signal(sig: c_int, handler: usize) -> usize;
+        fn kill(pid: c_int, sig: c_int) -> c_int;
+        fn getpid() -> c_int;
+    }
+    // SAFETY: restoring the default action and signalling this process
+    // have no memory preconditions
+    unsafe {
+        signal(sig, SIG_DFL);
+        kill(getpid(), sig);
+    }
+    ExitCode::from((128 + sig).clamp(0, 255) as u8)
+}
+
 /// `tr run`'s arguments, split, with the capabilities left out checked
 /// against what the link can leave out.
 pub(crate) fn parse_args(args: &[String]) -> Result<RunArgs<'_>, String> {
@@ -122,13 +157,13 @@ pub(crate) fn build_binary(
     target_path: &Path,
     deps: Option<&mut Vec<PathBuf>>,
 ) -> Result<(), ExitCode> {
-    let ssa_module = lower_program(conditions, path, deps)?;
-    write_binary(&ssa_module, deny, target_path)
+    let ssa_module = lower_and_optimize(conditions, path, deps)?;
+    link_binary(&ssa_module, deny, target_path)
 }
 
-/// Lower `path` for this host and run the mid-end; `deps` as for
-/// `lower_to_ssa`. A failure has printed its diagnostic.
-fn lower_program(
+/// Lower `path` for this host and run the mid-end over it, ticking the
+/// phases `TORAJS_TIME_PHASES` reports; `deps` as for `lower_to_ssa`.
+fn lower_and_optimize(
     conditions: &[String],
     path: &str,
     deps: Option<&mut Vec<PathBuf>>,
@@ -144,18 +179,23 @@ fn lower_program(
     let darwin = torajs_target::Target::parse("aarch64-apple-darwin").expect("an implemented row");
     let facts = crate::target_cpu::facts(Arm64::FACTS, darwin, None)
         .expect("no core named, so the target decides");
+    let mut t = PhaseTimer::start(0);
     let mut ssa_module = lower_to_ssa(path, &front, facts, deps)?;
+    t.tick("lower_to_ssa");
     crate::cmd_build_prune::prune_unreachable(&mut ssa_module);
+    t.tick("pre_egraph_prune");
 
     // Phase 0 step 8b — egraph mid-end pass. Honors TORAJS_EGRAPH_OFF=1.
     let mut ssa_module = torajs_egraph::transform_module(ssa_module);
+    t.tick("egraph");
     crate::cmd_build_prune::prune_after_egraph(&mut ssa_module);
+    t.tick("post_egraph_prune");
     Ok(ssa_module)
 }
 
-/// Link `ssa_module` without the capabilities in `deny` and write the
-/// executable to `target_path`. A failure has printed its diagnostic.
-fn write_binary(
+/// Link the lowered program as `tr build` would and write it to
+/// `target_path` as an executable. A failure has printed its diagnostic.
+fn link_binary(
     ssa_module: &Module,
     deny: CapabilitySet,
     target_path: &Path,
@@ -165,7 +205,7 @@ fn write_binary(
     // program reaches; runtime member symbols are not written (crash
     // triage builds with `tr build --no-strip`)
     let cfg = build_link_config::<MachO, Arm64>(
-        MachO,
+        MachO::ARM64,
         ssa_module,
         TORAJS_RUNTIME_IMAGE,
         true,
@@ -204,40 +244,6 @@ fn write_binary(
         }
     }
     Ok(())
-}
-
-/// The path the program sees as its script: the file's real path, as
-/// bun gives it in `process.argv[1]`, or `-` when the source is stdin.
-fn script_path(path: &str) -> std::io::Result<String> {
-    if path == "-" {
-        return Ok(path.to_string());
-    }
-    let real = std::fs::canonicalize(path)?;
-    Ok(real.to_string_lossy().into_owned())
-}
-
-/// End tr by `sig`, the signal that killed the spawned program, so the
-/// caller's wait reports a signal death as it would for the program
-/// itself or for an in-process run. Returns only if the signal does
-/// not end tr (it is blocked), with the shell's 128 + n.
-#[cfg(unix)]
-fn die_by(sig: i32) -> ExitCode {
-    use std::ffi::c_int;
-    const SIG_DFL: usize = 0;
-    // kill and getpid rather than raise: tr binds both already, and
-    // every symbol tr binds costs a libSystem search at each launch
-    unsafe extern "C" {
-        fn signal(sig: c_int, handler: usize) -> usize;
-        fn kill(pid: c_int, sig: c_int) -> c_int;
-        fn getpid() -> c_int;
-    }
-    // SAFETY: restoring the default action and signalling this process
-    // have no memory preconditions
-    unsafe {
-        signal(sig, SIG_DFL);
-        kill(getpid(), sig);
-    }
-    ExitCode::from((128 + sig).clamp(0, 255) as u8)
 }
 
 pub(crate) type RunArgs<'a> = (Vec<String>, CapabilitySet, &'a str, &'a [String]);

@@ -27,7 +27,9 @@
 //!   semantics, invalidates the date), a missing trailing arg keeps
 //!   the current component, and the mandatory first arg is always
 //!   present (missing ≡ undefined ≡ NaN). The boxed f64 return is
-//!   the new time value or NaN (ES §21.4.4.20-27).
+//!   the new time value or NaN (ES §21.4.4.20-27). They all call
+//!   `__torajs_date_set_fields_at` with the time value read before
+//!   the arguments decode (a valueOf may change the date).
 
 use core::ffi::c_void;
 
@@ -79,42 +81,16 @@ unsafe extern "C" {
     fn __torajs_date_to_time_string(d: *const c_void) -> *mut u8;
     fn __torajs_date_to_string(d: *const c_void) -> *mut u8;
     fn __torajs_date_set_time(d: *mut c_void, ms: f64) -> f64;
-    fn __torajs_date_set_year(d: *mut c_void, y: f64) -> f64;
-    fn __torajs_date_set_full_year(d: *mut c_void, y: f64, mo: f64, dd: f64, present: i64) -> f64;
-    fn __torajs_date_set_month(d: *mut c_void, mo: f64, dd: f64, present: i64) -> f64;
-    fn __torajs_date_set_date(d: *mut c_void, dd: f64, present: i64) -> f64;
-    fn __torajs_date_set_hours(
+    fn __torajs_date_set_fields_at(
         d: *mut c_void,
-        h: f64,
-        mi: f64,
-        s: f64,
-        ms: f64,
+        t: f64,
+        sel: i64,
+        v0: f64,
+        v1: f64,
+        v2: f64,
+        v3: f64,
         present: i64,
     ) -> f64;
-    fn __torajs_date_set_minutes(d: *mut c_void, mi: f64, s: f64, ms: f64, present: i64) -> f64;
-    fn __torajs_date_set_seconds(d: *mut c_void, s: f64, ms: f64, present: i64) -> f64;
-    fn __torajs_date_set_milliseconds(d: *mut c_void, ms: f64, present: i64) -> f64;
-    fn __torajs_date_set_utc_full_year(
-        d: *mut c_void,
-        y: f64,
-        mo: f64,
-        dd: f64,
-        present: i64,
-    ) -> f64;
-    fn __torajs_date_set_utc_month(d: *mut c_void, mo: f64, dd: f64, present: i64) -> f64;
-    fn __torajs_date_set_utc_date(d: *mut c_void, dd: f64, present: i64) -> f64;
-    fn __torajs_date_set_utc_hours(
-        d: *mut c_void,
-        h: f64,
-        mi: f64,
-        s: f64,
-        ms: f64,
-        present: i64,
-    ) -> f64;
-    fn __torajs_date_set_utc_minutes(d: *mut c_void, mi: f64, s: f64, ms: f64, present: i64)
-    -> f64;
-    fn __torajs_date_set_utc_seconds(d: *mut c_void, s: f64, ms: f64, present: i64) -> f64;
-    fn __torajs_date_set_utc_milliseconds(d: *mut c_void, ms: f64, present: i64) -> f64;
 }
 
 /// Decoded per-field setter arguments: 4 f64 value slots + the
@@ -148,6 +124,31 @@ fn decode_fields(argv: *const u64, argc: i64, arity: usize) -> Option<Fields> {
     Some(Fields { v, present })
 }
 
+/// The per-field setters as `(selector, arity)` for
+/// `__torajs_date_set_fields_at`: selector = first patched component
+/// slot (0 = year … 6 = milliseconds) | 8 for the UTC family | 16
+/// for annexB `setYear`.
+fn field_setter(mid: i64) -> Option<(i64, usize)> {
+    Some(match mid {
+        m if m == ANY_METHOD_SET_FULL_YEAR => (0, 3),
+        m if m == ANY_METHOD_SET_MONTH => (1, 2),
+        m if m == ANY_METHOD_SET_DATE => (2, 1),
+        m if m == ANY_METHOD_SET_HOURS => (3, 4),
+        m if m == ANY_METHOD_SET_MINUTES => (4, 3),
+        m if m == ANY_METHOD_SET_SECONDS => (5, 2),
+        m if m == ANY_METHOD_SET_MILLISECONDS => (6, 1),
+        m if m == ANY_METHOD_SET_UTC_FULL_YEAR => (8, 3),
+        m if m == ANY_METHOD_SET_UTC_MONTH => (9, 2),
+        m if m == ANY_METHOD_SET_UTC_DATE => (10, 1),
+        m if m == ANY_METHOD_SET_UTC_HOURS => (11, 4),
+        m if m == ANY_METHOD_SET_UTC_MINUTES => (12, 3),
+        m if m == ANY_METHOD_SET_UTC_SECONDS => (13, 2),
+        m if m == ANY_METHOD_SET_UTC_MILLISECONDS => (14, 1),
+        m if m == ANY_METHOD_SET_YEAR => (16, 1),
+        _ => return None,
+    })
+}
+
 /// `Tag::Date` arm — id-switch onto the torajs-date kernels (see
 /// module doc).
 pub(crate) unsafe fn date_method(
@@ -162,6 +163,19 @@ pub(crate) unsafe fn date_method(
         let s = |p: *mut u8| __torajs_anyv_box_from_pair(4, p as i64);
         if let Some(v) = crate::locale_args::date_to_locale(d, mid, argv, argc) {
             return v;
+        }
+        if let Some((sel, arity)) = field_setter(mid) {
+            // §21.4.4.20-34 / §B.2.3.2 — `t` is read before the
+            // arguments' ToNumber, which may run a valueOf that
+            // changes this date
+            let t = __torajs_date_get_time(d);
+            let Some(f) = fields(arity) else {
+                return crate::nanbox::VALUE_UNDEFINED;
+            };
+            let [v0, v1, v2, v3] = f.v;
+            return n(__torajs_date_set_fields_at(
+                d, t, sel, v0, v1, v2, v3, f.present,
+            ));
         }
         match mid {
             m if m == ANY_METHOD_GET_TIME || m == ANY_METHOD_VALUE_OF => {
@@ -207,108 +221,6 @@ pub(crate) unsafe fn date_method(
                     return crate::nanbox::VALUE_UNDEFINED;
                 };
                 n(__torajs_date_set_time(d, f.v[0]))
-            }
-            m if m == ANY_METHOD_SET_YEAR => {
-                let Some(f) = fields(1) else {
-                    return crate::nanbox::VALUE_UNDEFINED;
-                };
-                n(__torajs_date_set_year(d, f.v[0]))
-            }
-            m if m == ANY_METHOD_SET_FULL_YEAR => {
-                let Some(f) = fields(3) else {
-                    return crate::nanbox::VALUE_UNDEFINED;
-                };
-                n(__torajs_date_set_full_year(
-                    d, f.v[0], f.v[1], f.v[2], f.present,
-                ))
-            }
-            m if m == ANY_METHOD_SET_MONTH => {
-                let Some(f) = fields(2) else {
-                    return crate::nanbox::VALUE_UNDEFINED;
-                };
-                n(__torajs_date_set_month(d, f.v[0], f.v[1], f.present))
-            }
-            m if m == ANY_METHOD_SET_DATE => {
-                let Some(f) = fields(1) else {
-                    return crate::nanbox::VALUE_UNDEFINED;
-                };
-                n(__torajs_date_set_date(d, f.v[0], f.present))
-            }
-            m if m == ANY_METHOD_SET_HOURS => {
-                let Some(f) = fields(4) else {
-                    return crate::nanbox::VALUE_UNDEFINED;
-                };
-                n(__torajs_date_set_hours(
-                    d, f.v[0], f.v[1], f.v[2], f.v[3], f.present,
-                ))
-            }
-            m if m == ANY_METHOD_SET_MINUTES => {
-                let Some(f) = fields(3) else {
-                    return crate::nanbox::VALUE_UNDEFINED;
-                };
-                n(__torajs_date_set_minutes(
-                    d, f.v[0], f.v[1], f.v[2], f.present,
-                ))
-            }
-            m if m == ANY_METHOD_SET_SECONDS => {
-                let Some(f) = fields(2) else {
-                    return crate::nanbox::VALUE_UNDEFINED;
-                };
-                n(__torajs_date_set_seconds(d, f.v[0], f.v[1], f.present))
-            }
-            m if m == ANY_METHOD_SET_MILLISECONDS => {
-                let Some(f) = fields(1) else {
-                    return crate::nanbox::VALUE_UNDEFINED;
-                };
-                n(__torajs_date_set_milliseconds(d, f.v[0], f.present))
-            }
-            m if m == ANY_METHOD_SET_UTC_FULL_YEAR => {
-                let Some(f) = fields(3) else {
-                    return crate::nanbox::VALUE_UNDEFINED;
-                };
-                n(__torajs_date_set_utc_full_year(
-                    d, f.v[0], f.v[1], f.v[2], f.present,
-                ))
-            }
-            m if m == ANY_METHOD_SET_UTC_MONTH => {
-                let Some(f) = fields(2) else {
-                    return crate::nanbox::VALUE_UNDEFINED;
-                };
-                n(__torajs_date_set_utc_month(d, f.v[0], f.v[1], f.present))
-            }
-            m if m == ANY_METHOD_SET_UTC_DATE => {
-                let Some(f) = fields(1) else {
-                    return crate::nanbox::VALUE_UNDEFINED;
-                };
-                n(__torajs_date_set_utc_date(d, f.v[0], f.present))
-            }
-            m if m == ANY_METHOD_SET_UTC_HOURS => {
-                let Some(f) = fields(4) else {
-                    return crate::nanbox::VALUE_UNDEFINED;
-                };
-                n(__torajs_date_set_utc_hours(
-                    d, f.v[0], f.v[1], f.v[2], f.v[3], f.present,
-                ))
-            }
-            m if m == ANY_METHOD_SET_UTC_MINUTES => {
-                let Some(f) = fields(3) else {
-                    return crate::nanbox::VALUE_UNDEFINED;
-                };
-                n(__torajs_date_set_utc_minutes(
-                    d, f.v[0], f.v[1], f.v[2], f.present,
-                ))
-            }
-            m if m == ANY_METHOD_SET_UTC_SECONDS => {
-                let Some(f) = fields(2) else {
-                    return crate::nanbox::VALUE_UNDEFINED;
-                };
-                n(__torajs_date_set_utc_seconds(d, f.v[0], f.v[1], f.present))
-            }
-            m if m == ANY_METHOD_SET_UTC_MILLISECONDS => {
-                let Some(f) = fields(1) else {
-                    return crate::nanbox::VALUE_UNDEFINED;
-                };
-                n(__torajs_date_set_utc_milliseconds(d, f.v[0], f.present))
             }
             _ => method_no_such(),
         }

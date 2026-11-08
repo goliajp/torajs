@@ -1,0 +1,8 @@
+[ "t", "undefined", true, "undefined" ] [ "t", "bigint", false, "5" ]
+[ "t", "undefined", true, false ] [ "t", "object", false, true ]
+[ "t", "undefined", true, false ] [ "t", "object", false, true ]
+[ "t", "undefined", true ] [ "t", "object", false ]
+[ "t", "undefined", true ] [ "t", "object", false ]
+[ "t", "undefined", true ] [ "t", "symbol", false ]
+[ "t", "undefined", true ] [ "t", "number", false ]
+[ "t", "string", false, "s" ] [ "t", "number", false, false ]

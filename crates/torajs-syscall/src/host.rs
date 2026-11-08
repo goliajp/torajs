@@ -26,6 +26,9 @@ mod linux;
 #[cfg(target_os = "linux")]
 use linux as os;
 
+mod clock;
+pub use clock::{monotonic_hz, monotonic_ticks};
+
 pub use os::{DirNames, PLATFORM, ReadDir};
 
 /// Open the directory at `path` for listing.
@@ -128,55 +131,6 @@ pub unsafe fn write_backtrace(self_path: &[u8], frames: &[*mut c_void]) {
     unsafe { os::write_backtrace(self_path, frames) }
 }
 
-/// Counter ticks of a monotonic clock that is never set back with the
-/// wall clock; [`monotonic_hz`] of them make a second.
-///
-/// On arm64 the generic timer's virtual count (`CNTVCT_EL0`).
-#[cfg(target_arch = "aarch64")]
-#[inline]
-pub fn monotonic_ticks() -> u64 {
-    let t: u64;
-    unsafe { core::arch::asm!("mrs {}, cntvct_el0", out(reg) t, options(nomem, nostack)) };
-    t
-}
-
-/// Ticks per second of [`monotonic_ticks`].
-#[cfg(target_arch = "aarch64")]
-#[inline]
-pub fn monotonic_hz() -> u64 {
-    let f: u64;
-    unsafe { core::arch::asm!("mrs {}, cntfrq_el0", out(reg) f, options(nomem, nostack)) };
-    f
-}
-
-/// Counter ticks of a monotonic clock that is never set back with the
-/// wall clock; [`monotonic_hz`] of them make a second.
-///
-/// Nanoseconds on `CLOCK_MONOTONIC`. The TSC's rate is not exposed to
-/// user space and need not be constant, and the runtime does not look
-/// up vDSO symbols, so the clock is read through the syscall.
-#[cfg(all(target_arch = "x86_64", target_os = "linux"))]
-#[inline]
-pub fn monotonic_ticks() -> u64 {
-    let mut ts = [0i64; 2];
-    unsafe {
-        crate::arch::syscall3(
-            crate::sysno::SYS_CLOCK_GETTIME,
-            crate::sysno::CLOCK_MONOTONIC as i64,
-            ts.as_mut_ptr() as i64,
-            0,
-        )
-    };
-    ts[0] as u64 * 1_000_000_000 + ts[1] as u64
-}
-
-/// Ticks per second of [`monotonic_ticks`].
-#[cfg(all(target_arch = "x86_64", target_os = "linux"))]
-#[inline]
-pub fn monotonic_hz() -> u64 {
-    1_000_000_000
-}
-
 /// Fill `frames` with the return addresses of the calling chain, the
 /// caller's own first, and return how many were filled.
 ///
@@ -243,16 +197,18 @@ pub fn capture_backtrace(frames: &mut [*mut c_void]) -> usize {
 /// which lies above it; the chain ends at zero. The record pointer is
 /// `x29` on arm64 and `rbp` on x86-64.
 ///
-/// Artifacts are linked for arm64 Mach-O and for static Linux ELF on
-/// arm64 and x86-64 (musl), whose `_start` is entered with a zero frame
-/// pointer that ends the chain the same way. An x86-64 glibc host keeps
-/// no frame record in its prebuilt std or libc, so the chain cannot be
-/// walked there.
+/// Mach-O code keeps a frame record in every non-leaf function on arm64
+/// and x86-64 alike, and the chain ends at the zero frame pointer of
+/// dyld's entry; static Linux ELF on arm64 and x86-64 (musl) enters
+/// `_start` with a zero frame pointer that ends it the same way. An
+/// x86-64 glibc host keeps no frame record in its prebuilt std or libc,
+/// so the chain cannot be walked there.
 #[cfg(any(
     all(
         target_arch = "aarch64",
         any(target_vendor = "apple", target_os = "linux")
     ),
+    all(target_arch = "x86_64", target_vendor = "apple"),
     all(target_arch = "x86_64", target_os = "linux", target_env = "musl")
 ))]
 #[inline]
@@ -282,6 +238,7 @@ pub fn outermost_frame() -> Option<usize> {
         target_arch = "aarch64",
         any(target_vendor = "apple", target_os = "linux")
     ),
+    all(target_arch = "x86_64", target_vendor = "apple"),
     all(target_arch = "x86_64", target_os = "linux", target_env = "musl")
 )))]
 #[inline]

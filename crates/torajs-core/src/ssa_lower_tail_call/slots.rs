@@ -53,7 +53,8 @@ pub(super) fn store_slots(ctx: &mut LowerCtx<'_>, slots: &[(Operand, bool)], arg
 /// Whether the slot holds nothing the site would release after the
 /// call: an owned box of an immediate (any-lane arithmetic with an
 /// immediate operand is a Number, or undefined with a throw pending,
-/// §13.15.3), or a borrowed site template object.
+/// §13.15.3) or of a static string literal, whose rc is a no-op, or a
+/// borrowed site template object.
 ///
 /// An `any` parameter the body borrows and never reassigns also
 /// qualifies, as does one only a literal default writes (`forward`):
@@ -77,10 +78,22 @@ fn needs_no_release(ctx: &LowerCtx<'_>, v: Operand, owned: bool) -> bool {
             let imm = |i: usize| matches!(a.get(i), Some(Operand::ConstI64(t)) if *t != ANY_SLOT_TAG_HEAP);
             a.len() == 5 && (imm(1) || imm(3))
         }
+        // a short string literal's NaN-boxed bytes
+        InstKind::IntToPtr(Operand::ConstI64(_)) => true,
+        InstKind::Call(f, a) if *f == ctx.intrinsics.anyv_box_str_slot => {
+            matches!(a.as_slice(), [Operand::Value(s)] if is_static_str(ctx, *s))
+        }
         InstKind::Call(f, _) => !owned && *f == ctx.intrinsics.template_object_end,
         InstKind::Load(Type::Any, Operand::Value(slot), 0) => {
             !owned && ctx.temps.tail.params.contains(slot)
         }
         _ => false,
     }
+}
+
+fn is_static_str(ctx: &LowerCtx<'_>, s: ValueId) -> bool {
+    (ctx.f.blocks.iter())
+        .flat_map(|b| b.insts.iter())
+        .find(|i| i.result == Some(s))
+        .is_some_and(|i| matches!(i.kind, InstKind::StaticStrRef(_)))
 }

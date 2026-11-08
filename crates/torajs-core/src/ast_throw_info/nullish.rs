@@ -102,7 +102,7 @@ impl Scan<'_> {
             Expr::Call { callee, .. } => match self.ast.get_expr(*callee) {
                 Expr::Ident(g) => {
                     if self.widths.returns_undef_on_fallthrough(g)
-                        || self.ret_upgraded_from_any_binding(g)
+                        || self.ret_upgraded_from_cell_binding(g)
                     {
                         f |= UNDEF;
                     }
@@ -161,16 +161,16 @@ impl Scan<'_> {
     }
 
     /// A fn whose declared fn-typed return the lowering upgrades from
-    /// an `any` binding answers the sentinel for a non-callable box —
-    /// the same pair of predicates `effective_ret_ty` decides by.
-    fn ret_upgraded_from_any_binding(&self, name: &str) -> bool {
+    /// a cell binding answers the sentinel for a non-callable box —
+    /// the predicate `effective_ret_ty` decides by.
+    fn ret_upgraded_from_cell_binding(&self, name: &str) -> bool {
         self.ast.stmts.iter().any(|s| {
             matches!(s,
                 crate::ast::Stmt::FnDecl { name: n, params, return_type, body, .. }
                 if n == name
                     && return_type.as_deref().is_some_and(crate::ast::is_fn_like_ann)
-                    && crate::ssa_lower_body_returns_closure::body_returns_any_binding(
-                        self.ast, params, body))
+                    && crate::ssa_lower_body_returns_closure::body_returns_cell_binding(
+                        self.ast, self.widths, name, params, body))
         })
     }
 }

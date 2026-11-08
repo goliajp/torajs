@@ -147,6 +147,7 @@ mod iter_from;
 mod iter_helper;
 mod iter_helper_eager;
 mod iter_helper_next;
+mod iter_minted_entries;
 mod iter_zip;
 mod iter_zip_keyed;
 mod iter_zip_shared;
@@ -275,6 +276,7 @@ mod proxy_call;
 mod proxy_callable;
 mod proxy_define;
 mod proxy_descriptor;
+mod proxy_entries;
 mod proxy_get_prop;
 mod proxy_invariant;
 mod proxy_key;
@@ -308,6 +310,7 @@ mod to_callable;
 mod to_object;
 mod to_primitive;
 mod typed_array_from;
+mod wrapper_native;
 mod wrapper_view_through;
 
 pub mod inspect;
@@ -2237,22 +2240,8 @@ mod tests {
         __torajs_date_get_utc_month,
         __torajs_date_get_utc_seconds,
         __torajs_date_get_year,
-        __torajs_date_set_date,
-        __torajs_date_set_full_year,
-        __torajs_date_set_hours,
-        __torajs_date_set_milliseconds,
-        __torajs_date_set_minutes,
-        __torajs_date_set_month,
-        __torajs_date_set_seconds,
+        __torajs_date_set_fields_at,
         __torajs_date_set_time,
-        __torajs_date_set_utc_date,
-        __torajs_date_set_utc_full_year,
-        __torajs_date_set_utc_hours,
-        __torajs_date_set_utc_milliseconds,
-        __torajs_date_set_utc_minutes,
-        __torajs_date_set_utc_month,
-        __torajs_date_set_utc_seconds,
-        __torajs_date_set_year,
         __torajs_date_to_date_string,
         __torajs_date_to_gmt_string,
         __torajs_date_to_locale_date_string,

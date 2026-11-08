@@ -70,6 +70,15 @@ pub(crate) fn lower(
         );
     }
     if matches!(obj_ty, Type::FnSig(_)) {
+        if let Some(op) = crate::ssa_lower_member_fn_intro::restricted::try_lower_write(
+            ctx,
+            eid,
+            (obj, obj_val),
+            &field,
+            value,
+        ) {
+            return op;
+        }
         return lower_fnsig_props_assign(ctx, eid, obj_val, &field, value);
     }
     if matches!(obj_ty, Type::Arr(_)) && field == "length" {

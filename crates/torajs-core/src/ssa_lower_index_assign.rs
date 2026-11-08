@@ -138,7 +138,10 @@ impl<'a> LowerCtx<'a> {
             || matches!(arr_ty, Type::Closure(_) | Type::FnSig(_))
             || (matches!(arr_ty, Type::Arr(_)) && key_is_any)
         {
-            (self.box_to_any(arr_val), Type::Any)
+            (
+                crate::ssa_lower_nullable_guard::box_keyed_recv(self, obj, arr_val),
+                Type::Any,
+            )
         } else {
             (arr_val, arr_ty)
         };

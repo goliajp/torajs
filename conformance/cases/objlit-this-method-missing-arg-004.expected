@@ -1,0 +1,4 @@
+[ "undefined", NaN ] [ "number", 3 ]
+[ "undefined", "undefined" ] [ "string", "q" ] [ "undefined", 0 ] [ "boolean", 1 ]
+[ "undefined", "undefined" ] [ "object", "[object Object]" ]
+0 1 T2 T2 undefined

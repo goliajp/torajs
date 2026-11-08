@@ -358,6 +358,13 @@ unsafe fn arr_arm_tag(ptr: *mut c_void, recv: AnyValue, key: *const c_void) -> u
         if __torajs_arrprops_has(ptr, key) != 0 {
             return 5;
         }
+        // A re-parented array's chain is its user link, not
+        // Array.prototype; an explicit null ends it.
+        match crate::member_get_own::arr_user_proto(ptr) {
+            Some(Some(parent)) => return __torajs_any_member_get_tag(parent, key),
+            Some(None) => return 5,
+            None => {}
+        }
         // Inherited Array.prototype expando (tag-2 singleton).
         let ap = array_proto_props();
         if !ap.is_null() {

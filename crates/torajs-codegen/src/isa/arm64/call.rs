@@ -33,7 +33,8 @@ use crate::reloc::{CallTarget, Reloc, RelocKind};
 /// Records a `Reloc::CallSite { target_func }` so torajs-link can
 /// fix up the 26-bit branch displacement after symbol resolution.
 /// `pops` is the stack slots the callee releases itself
-/// (isa/arm64/pop.rs), whose area the `BL` is followed by taking back.
+/// (isa/arm64/pop.rs): the `BL` then goes past its C entry, and is
+/// followed by taking the area back.
 pub fn emit_call(
     bytes: &mut Vec<u8>,
     relocs: &mut Vec<Reloc>,
@@ -53,10 +54,13 @@ pub fn emit_call(
             target: CallTarget::Func(target_func),
         },
     });
-    write_u32(bytes, bl_imm26(0));
-    // before anything addresses this frame off sp
+    // past the C entry of a callee that releases its own
     if pops > 0 {
+        write_u32(bytes, bl_imm26(super::pop::to_body(pops)));
+        // before anything addresses this frame off sp
         super::pop::give_back(bytes, pops);
+    } else {
+        write_u32(bytes, bl_imm26(0));
     }
 
     // After BL, the AAPCS64 ret value is in X0 (int / ptr) or V0 (f64).

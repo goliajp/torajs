@@ -14,7 +14,9 @@ use super::*;
 mod export_star;
 mod gen_params;
 pub use export_star::ExportStar;
-pub(crate) use gen_params::{GEN_ARGV_PARAM, GEN_METHOD_PREFIX, GEN_RECV_PARAM};
+pub(crate) use gen_params::{
+    GEN_ARGV_PARAM, GEN_HOME_MARKER, GEN_HOME_PARAM, GEN_METHOD_PREFIX, GEN_RECV_PARAM,
+};
 
 /// One arm of a `switch` statement. `value` is the case label (must
 /// be a literal in this subset — Number / String / Bool); `body` is
@@ -257,7 +259,9 @@ pub enum Stmt {
         /// collision renames do not run early enough (nor cover every
         /// class) to make names unique. A side table that has to
         /// answer "which ClassDecl owns this" keys on this instead.
-        /// 0 = a synthesized class with no declaration of its own.
+        /// Every construction takes one from `mint_class_decl_id`, so
+        /// a program whose counter is still 0 has no class and
+        /// `desugar_classes` skips its declaration work for it.
         decl_id: u32,
         /// Generic type params: `class Map<K, V> { ... }`. Threaded through
         /// to the desugared TypeDecl + every method's FnDecl. Same

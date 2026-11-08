@@ -6,6 +6,7 @@
 
 use torajs_macho::{MachHeader64, SECTION_64_SIZE, SEGMENT_COMMAND_64_SIZE, SYMTAB_COMMAND_SIZE};
 
+use super::got_layout::{GotNames, got_names};
 use super::lc::{
     BUILD_VERSION_CMDSIZE, LOAD_DYLIB_LIBCURL_CMDSIZE, LOAD_DYLIB_LIBSYSTEM_CMDSIZE,
     LOAD_DYLINKER_CMDSIZE,
@@ -14,7 +15,7 @@ use super::non_text_layout::{NonTextLayoutError, NonTextSectionLayout, compute_n
 use super::stubs::LA_PTR_SLOT_SIZE;
 use super::{data_const_layout::data_const_present, data_section_layout::count_data_section_64s};
 use crate::archives_merge::{MergedArchives, RequiredMembers};
-use crate::isa_arm64::{STUB_SIZE, TEXT_FN_ALIGN};
+use crate::isa_ops::IsaOps;
 use crate::text_payload::{TextPlacement, place_text, text_slot};
 use crate::user_strings_layout::{UserStringsLayout, build_user_strings_region};
 use crate::user_vtables_layout::{UserVtablesLayout, build_user_vtables_region};
@@ -44,6 +45,8 @@ pub(crate) struct TextRegionPlan {
     pub(crate) la_ptr_section_size: u64,
     pub(crate) stubs_file_offset: u32,
     pub(crate) text_vmsize: u64,
+    /// The names the x86-64 `GOT` relocs read ([`super::got_layout`]).
+    pub(crate) got_names: GotNames,
 }
 
 pub(crate) fn compute_text_region_plan<F: ObjectFormat>(
@@ -58,30 +61,27 @@ pub(crate) fn compute_text_region_plan<F: ObjectFormat>(
     // absolute-pointer tables (class_layouts / name tables); chain LC
     // also turns on for __DATA_CONST rebases. Vtables are relative
     // (r506) and live in __TEXT — no chain participation.
-    // Zero-import programs with data globals keep the dyld shape —
-    // see `ArchiveLayout::has_dyld` for the platform-contract note.
-    // A required member's `__text` may reference its OWN `__DATA,*`
-    // locals (rustc's alloc rcgu points at `l_anon.*` handler tables
-    // in `__DATA,__const`), so the presence of any member data
-    // section forces the full data-segment shape regardless of the
-    // import / user-global face. Latent until a program's closure
-    // carried alloc without any dyld import (the injection-
-    // reachability empty shape, RFC 20260825): has_dyld=false
-    // skipped the data layout entirely and the member's local reloc
-    // resolved against an empty table (UnresolvedSymbol l_anon.*).
-    let member_data_section_count = count_data_section_64s(merged, member_keys).map_err(
-        |NonTextLayoutError {
-             archive_idx,
-             member_idx,
-             err,
-         }| {
-            ArchiveLayoutError::MemberSections {
-                archive_idx,
-                member_idx,
-                err,
-            }
-        },
-    )?;
+    // Zero-import programs with data globals keep the dyld shape (see
+    // `ArchiveLayout::has_dyld`). A member's `__text` may reference its
+    // own `__DATA,*` locals (alloc's `l_anon.*` handler tables), so any
+    // member data section, or a GOT, forces the data segment whatever
+    // the imports: without it those relocs resolved against nothing.
+    let isa = IsaOps::of(cfg.format.isa());
+    let got_names = got_names(merged, member_keys, isa.macho_got_reloc, required)?;
+    let member_data_section_count = u32::from(got_names.has_own())
+        + count_data_section_64s(merged, member_keys).map_err(
+            |NonTextLayoutError {
+                 archive_idx,
+                 member_idx,
+                 err,
+             }| {
+                ArchiveLayoutError::MemberSections {
+                    archive_idx,
+                    member_idx,
+                    err,
+                }
+            },
+        )?;
     let has_dyld = !required.dyld_imports.is_empty()
         || !cfg.data_globals.is_empty()
         || member_data_section_count > 0;
@@ -168,7 +168,7 @@ pub(crate) fn compute_text_region_plan<F: ObjectFormat>(
     // shifts `__text` immediately instead of hiding until the region
     // outgrows its page; `emit_binary`'s overrun gate catches it.
     let (text_file_offset, text_placement) =
-        place_shifted_text(cfg, header_plus_lc, member_text_sizes);
+        place_shifted_text(cfg, (header_plus_lc, isa.fn_align), member_text_sizes);
 
     // Non-text region (member __cstring/__const) lands between the
     // last user fn and `__TEXT,__stubs`; folds into text_size auto-shift.
@@ -209,13 +209,9 @@ pub(crate) fn compute_text_region_plan<F: ObjectFormat>(
 
     // __TEXT = __text + __stubs (has_dyld); vmsize page-aligned.
     let dyld_count = required.dyld_imports.len() as u64;
-    let stubs_section_size = if has_dyld { dyld_count * STUB_SIZE } else { 0 };
-    let la_ptr_section_size = if has_dyld {
-        dyld_count * LA_PTR_SLOT_SIZE
-    } else {
-        0
-    };
-    // chunk 3 — 4-align `__stubs` (ARM instr) past non-text padding.
+    let stubs_section_size = u64::from(has_dyld) * dyld_count * isa.stub_size;
+    let la_ptr_section_size = u64::from(has_dyld) * dyld_count * LA_PTR_SLOT_SIZE;
+    // chunk 3 — 4-align `__stubs` past non-text padding.
     let stubs_file_offset = round_up_to(u64::from(text_file_offset + text_size), 4) as u32;
     let text_segment_file_end = u64::from(stubs_file_offset) + stubs_section_size;
     let text_vmsize = round_up_to(text_segment_file_end, F::PAGE);
@@ -236,6 +232,7 @@ pub(crate) fn compute_text_region_plan<F: ObjectFormat>(
         la_ptr_section_size,
         stubs_file_offset,
         text_vmsize,
+        got_names,
     })
 }
 
@@ -243,16 +240,18 @@ pub(crate) fn compute_text_region_plan<F: ObjectFormat>(
 /// function lands in it, under [`text_shift`].
 fn place_shifted_text<F: ObjectFormat>(
     cfg: &LinkConfig<F>,
-    header_plus_lc: u32,
+    (header_plus_lc, fn_align): (u32, u32),
     member_text_sizes: &[u32],
 ) -> (u32, TextPlacement) {
-    let (shift, user_gap) = text_shift();
-    let offset = round_up_to(u64::from(header_plus_lc), u64::from(TEXT_FN_ALIGN)) as u32 + shift;
+    let (shift, user_gap) = text_shift(fn_align);
+    let offset = round_up_to(u64::from(header_plus_lc), u64::from(fn_align)) as u32 + shift;
+    let (slots, loops) = (cfg.funcs.iter().map(text_slot), &cfg.user_loops);
     let placement = place_text(
-        cfg.funcs.iter().map(text_slot),
+        slots,
         member_text_sizes,
         user_gap,
-        (offset, &cfg.user_loops),
+        (offset, loops),
+        fn_align,
     );
     (offset, placement.reported())
 }
@@ -272,14 +271,15 @@ const MAX_TEXT_GAP: u32 = 1 << 20;
 /// after the shift and gap, and change with them; a scan of the bare
 /// distance sets `TORAJS_LINK_LOOP_PLACE_OFF=1`. A value that does not
 /// parse stops the link rather than measure something else.
-fn text_shift() -> (u32, u32) {
+fn text_shift(fn_align: u32) -> (u32, u32) {
     let Some(v) = std::env::var_os("TORAJS_LINK_TEXT_SHIFT") else {
         return (0, 0);
     };
-    parse_text_shift(v.to_str().expect("TORAJS_LINK_TEXT_SHIFT is ASCII"))
+    let v = v.to_str().expect("TORAJS_LINK_TEXT_SHIFT is ASCII");
+    parse_text_shift(v, fn_align)
 }
 
-fn parse_text_shift(v: &str) -> (u32, u32) {
+fn parse_text_shift(v: &str, fn_align: u32) -> (u32, u32) {
     let (shift, gap) = v.split_once(',').unwrap_or((v, "0"));
     let shift: u32 = shift
         .parse()
@@ -288,12 +288,12 @@ fn parse_text_shift(v: &str) -> (u32, u32) {
         .parse()
         .expect("TORAJS_LINK_TEXT_SHIFT's gap is a byte count");
     assert!(
-        shift.is_multiple_of(4) && shift < TEXT_FN_ALIGN,
-        "TORAJS_LINK_TEXT_SHIFT must be a multiple of 4 below {TEXT_FN_ALIGN}"
+        shift.is_multiple_of(4) && shift < fn_align,
+        "TORAJS_LINK_TEXT_SHIFT must be a multiple of 4 below {fn_align}"
     );
     assert!(
-        gap.is_multiple_of(TEXT_FN_ALIGN) && gap <= MAX_TEXT_GAP,
-        "TORAJS_LINK_TEXT_SHIFT's gap must be a multiple of {TEXT_FN_ALIGN} up to {MAX_TEXT_GAP}"
+        gap.is_multiple_of(fn_align) && gap <= MAX_TEXT_GAP,
+        "TORAJS_LINK_TEXT_SHIFT's gap must be a multiple of {fn_align} up to {MAX_TEXT_GAP}"
     );
     (shift, gap)
 }
@@ -304,16 +304,16 @@ mod tests {
 
     #[test]
     fn a_text_shift_reads_a_shift_and_an_optional_gap() {
-        assert_eq!(parse_text_shift("8"), (8, 0));
-        assert_eq!(parse_text_shift("8,0"), (8, 0));
-        assert_eq!(parse_text_shift("8,128"), (8, 128));
+        assert_eq!(parse_text_shift("8", 64), (8, 0));
+        assert_eq!(parse_text_shift("8,0", 64), (8, 0));
+        assert_eq!(parse_text_shift("8,128", 64), (8, 128));
     }
 
     #[test]
     fn a_text_shift_that_does_not_parse_stops_the_link() {
         for v in ["", "8,", "-1", "64", " 8", "8,100", "8,128,5", "0,2097152"] {
             assert!(
-                std::panic::catch_unwind(|| parse_text_shift(v)).is_err(),
+                std::panic::catch_unwind(|| parse_text_shift(v, 64)).is_err(),
                 "{v:?} parsed"
             );
         }

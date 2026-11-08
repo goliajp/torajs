@@ -26,6 +26,33 @@ mod factory_uninit;
 mod factory_unset;
 
 pub fn desugar_classes(ast: &mut Ast) {
+    // Every `ClassDecl` mints a decl id where it is built (parser,
+    // builtin Error injection, generator machines, body clones), so a
+    // count of zero is a program without one. Each sub-pass below is
+    // then keyed on an empty class index — all but pass 2, whose
+    // `this` / `new` rewrite reads the whole arena. The two class-only
+    // markers decide the rest, so a program that spells one (no class
+    // ever mints them outside a class) takes the whole pass.
+    let marker = |n: &String| {
+        n == super::private_brand::FIELD_ADD
+            || n.starts_with(super::desugar_classes_super_static::STATIC_SUPER_MARK)
+    };
+    if ast.next_class_decl_id == 0 && !ast.source_dunder_idents.iter().any(marker) {
+        debug_assert!(
+            !ast.stmts
+                .iter()
+                .any(|s| matches!(s, Stmt::ClassDecl { .. })),
+            "a ClassDecl was built without mint_class_decl_id"
+        );
+        let none = std::collections::HashMap::new();
+        let no_chain = std::collections::HashSet::new();
+        super::desugar_classes_pass2::rewrite_expr_arena_pass2(ast, &[], &none, &no_chain);
+        return;
+    }
+    desugar_class_decls(ast);
+}
+
+fn desugar_class_decls(ast: &mut Ast) {
     // RFC 20260815 knife 2a — extract each non-Ident heritage
     // expression to a `__ccp<N>` binding before the hoist runs, so
     // the hoist's capture check and the capturing lane's admit both

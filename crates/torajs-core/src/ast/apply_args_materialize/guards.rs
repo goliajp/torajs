@@ -2,7 +2,7 @@
 //! in the body it goes.
 
 use super::super::sloppy_this_prologue::directive_prologue_len;
-use super::{Ast, Expr, ExprId, Stmt};
+use super::{Ast, Conv, Expr, ExprId, Stmt};
 use crate::ast::BinOp;
 
 /// Build one `if (name === undefined) name = <default>;` guard.
@@ -49,16 +49,16 @@ pub(crate) fn guard_widened_defaults(
         let p = &params[pi];
         let kind = match p.type_ann.as_deref().map(str::trim) {
             Some(ann) if ann != "any" && !widened.contains(&pi) => {
-                super::Conv::TypedNarrow(d, ann.to_string())
+                Conv::TypedNarrow(d, ann.to_string())
             }
-            _ => super::Conv::Any(d),
+            _ => Conv::Any(d),
         };
         conv.push((pi, p.name.clone(), kind));
     }
     if conv.is_empty() {
         return;
     }
-    let (mut guards, pads) = super::build_guards_and_pads(ast, conv);
+    let (mut guards, pads) = build_guards_and_pads(ast, conv, &[]);
     // the var hoist already turned every `var` into a body-head `let`
     // and runs no more, so the narrowed local is declared that way
     for g in &mut guards {
@@ -68,6 +68,83 @@ pub(crate) fn guard_widened_defaults(
     }
     super::patch_params(params, pads);
     splice_guards(body, guards, 0, &ast.exprs);
+}
+
+/// Param patch entries: `(param index, pad ExprId, TypedNarrow
+/// carrier name)`.
+type ParamPads = Vec<(usize, ExprId, Option<String>)>;
+
+/// Build one fn's guard block and param patch list from its sorted
+/// conversion plan. Guards run in PARAM ORDER with each TypedNarrow
+/// param's `var` immediately after its guard, so a later default
+/// reading an earlier param (`(x: number = 1, y: number = x)`) sees
+/// the NARROWED typed local, per §9.2 ordering; a body `var` of the
+/// same name redeclares it and starts from its value (§10.2.11).
+/// `keep`: the parameters that keep their names in the body, whose
+/// dead zone a moved default's closure may reach
+/// ([`super::later_tdz`]); each flag planned there is declared at the
+/// head of the block and set once its parameter is bound.
+pub(super) fn build_guards_and_pads(
+    ast: &mut Ast,
+    conv: Vec<(usize, String, Conv)>,
+    keep: &[(usize, String)],
+) -> (Vec<Stmt>, ParamPads) {
+    let flags = super::later_tdz::flag_later_params(ast, keep, &conv);
+    let mut guards: Vec<Stmt> = flags
+        .iter()
+        .map(|(_, f)| flag_stmt(ast, f, false))
+        .collect();
+    let mut pads: ParamPads = Vec::new();
+    let mut set = flags.iter().peekable();
+    for (pi, name, kind) in conv {
+        while let Some((_, f)) = set.next_if(|(j, _)| *j < pi) {
+            guards.push(flag_stmt(ast, f, true));
+        }
+        let pad_undef = ast.add_expr(Expr::Ident("undefined".into()));
+        match kind {
+            Conv::Any(d) => {
+                guards.push(build_default_guard(ast, &name, d));
+                pads.push((pi, pad_undef, None));
+            }
+            Conv::TypedNarrow(d, ann) => {
+                let carrier = format!("__dflt_{name}");
+                guards.push(build_default_guard(ast, &carrier, d));
+                let init = ast.add_expr(Expr::Ident(carrier.clone()));
+                guards.push(Stmt::LetDecl {
+                    mutable: true,
+                    name,
+                    type_ann: Some(ann),
+                    init,
+                    is_var: true,
+                });
+                pads.push((pi, pad_undef, Some(carrier)));
+            }
+            // the carrier spelling of the param's own name keeps it
+            // and widens the slot to `any`
+            Conv::Relay => pads.push((pi, pad_undef, Some(name))),
+        }
+    }
+    for (_, f) in set {
+        guards.push(flag_stmt(ast, f, true));
+    }
+    (guards, pads)
+}
+
+/// `let <flag>: boolean = false`, or `<flag> = true` once the
+/// parameter it watches is bound.
+fn flag_stmt(ast: &mut Ast, flag: &str, bound: bool) -> Stmt {
+    let value = ast.add_expr(Expr::Bool(bound));
+    if !bound {
+        return Stmt::LetDecl {
+            mutable: true,
+            name: flag.to_string(),
+            type_ann: Some("boolean".into()),
+            init: value,
+            is_var: false,
+        };
+    }
+    let target = ast.add_expr(Expr::Ident(flag.to_string()));
+    Stmt::Expr(ast.add_expr(Expr::Assign { target, value }))
 }
 
 /// Splice the guard block into a function body. §15.8.4

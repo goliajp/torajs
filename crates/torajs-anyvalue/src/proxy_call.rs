@@ -177,6 +177,20 @@ unsafe fn user_method_on_proxy(
     }
 }
 
+/// The `call` / `apply` re-entry through the published table
+/// ([`crate::proxy_entries`]).
+///
+/// # Safety
+/// As [`callable_forwarder_body`].
+pub(crate) unsafe fn callable_forwarder(
+    recv: AnyValue,
+    mid: i64,
+    argv: *const u64,
+    argc: i64,
+) -> Option<AnyValue> {
+    unsafe { (crate::proxy_entries::kernels().callable_forwarder)(recv, mid, argv, argc) }
+}
+
 /// §20.2.3.1 / §20.2.3.3 over a callable Proxy receiver — the two
 /// spellings that re-enter [[Call]] with an explicit thisArgument.
 /// `None` = not one of them (or the proxy is not callable), and the
@@ -185,7 +199,7 @@ unsafe fn user_method_on_proxy(
 /// # Safety
 /// `recv` is a live Proxy AnyValue; `argv` points at `argc` slots
 /// alive across the call.
-pub(crate) unsafe fn callable_forwarder(
+pub(crate) unsafe fn callable_forwarder_body(
     recv: AnyValue,
     mid: i64,
     argv: *const u64,

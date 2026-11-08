@@ -12,8 +12,8 @@
 //! the program links; a user function still moves with the user code
 //! before it.
 //!
-//! Every user function and every member starts on a
-//! [`crate::isa_arm64::TEXT_FN_ALIGN`] boundary. Packed back to back, a function's
+//! Every user function and every member starts on a function boundary
+//! of the instruction set ([`crate::isa_ops::IsaOps::fn_align`]). Packed back to back, a function's
 //! offset within a fetch line depended on the byte length of every
 //! function laid out before it, so a change to one function moved the
 //! code of its neighbours and their timings with it. The gaps are
@@ -75,7 +75,7 @@ use torajs_codegen::CompiledFunction;
 use torajs_codegen::reloc::{CallTarget, RelocKind};
 
 use crate::archive_link::{ArchiveLayout, ArchiveLayoutError};
-use crate::isa_arm64::{ANSWER_ZERO_STUB, TEXT_FN_ALIGN};
+use crate::isa_arm64::ANSWER_ZERO_STUB;
 use crate::macho::write::archive_emit::pad_to;
 use crate::macho::write::archive_emit_members::MemberText;
 use crate::resolve::ResolvedFunction;
@@ -146,22 +146,25 @@ impl TextPlacement {
 }
 
 /// `user_slots` are [`text_slot`]s, in function order. `user_gap` (a
-/// multiple of [`TEXT_FN_ALIGN`]) empty bytes separate the member run
+/// multiple of `fn_align`) empty bytes separate the member run
 /// from the user functions. `text_base` is the address `__text` starts
 /// at, modulo anything a multiple of [`LOOP_REGION`]: the file offset
 /// serves, the segment being mapped at a region-aligned address.
 /// `loops` are the user functions' loops by name
-/// ([`crate::LinkConfig::user_loops`]).
+/// ([`crate::LinkConfig::user_loops`]). `fn_align`, a power of two, is
+/// where a function starts.
 pub(crate) fn place_text<'a>(
     user_slots: impl Iterator<Item = TextSlot<'a>>,
     member_sizes: &[u32],
     user_gap: u32,
     (text_base, loops): (u32, &UserLoops),
+    fn_align: u32,
 ) -> TextPlacement {
+    let up = |at: u32, a: u32| (at + a - 1) & !(a - 1);
     let keep_loops = std::env::var_os("TORAJS_LINK_LOOP_PLACE_OFF").is_none();
     let mut loop_pads = (0u32, 0u32);
     let mut place = |cursor: &mut u32, slot: TextSlot<'_>| {
-        let mut at = cursor.next_multiple_of(if slot.packed { 4 } else { TEXT_FN_ALIGN });
+        let mut at = up(*cursor, if slot.packed { 4 } else { fn_align });
         // a function inside one region keeps every loop of it inside too
         let start = text_base + at;
         let crosses = slot.size > 0 && start / LOOP_REGION != (start + slot.size - 1) / LOOP_REGION;
@@ -171,7 +174,7 @@ pub(crate) fn place_text<'a>(
             && crosses
             && let Some((_, l)) = loops.iter().find(|(name, _)| name == slot.name)
         {
-            let pad = loop_pad(start, l);
+            let pad = loop_pad(start, l, fn_align);
             if pad > 0 {
                 loop_pads = (loop_pads.0 + 1, loop_pads.1 + pad);
             }
@@ -184,13 +187,13 @@ pub(crate) fn place_text<'a>(
     let members = member_sizes
         .iter()
         .map(|&size| {
-            let at = cursor.next_multiple_of(TEXT_FN_ALIGN);
+            let at = up(cursor, fn_align);
             cursor = at + size;
             at
         })
         .collect();
     if user_gap > 0 && !member_sizes.is_empty() {
-        cursor = cursor.next_multiple_of(TEXT_FN_ALIGN) + user_gap;
+        cursor = up(cursor, fn_align) + user_gap;
     }
     let user = user_slots.map(|s| place(&mut cursor, s)).collect();
     TextPlacement {
@@ -209,7 +212,7 @@ pub(crate) fn place_text<'a>(
 /// order, a pad keeping a loop beating every pad that does not). Only
 /// pads up to the longest loop straddling at `at`, rounded up to a
 /// fetch line, are tried.
-fn loop_pad(at: u32, loops: &[(u32, u32)]) -> u32 {
+fn loop_pad(at: u32, loops: &[(u32, u32)], fn_align: u32) -> u32 {
     let straddles = |start: u32, &(lo, hi): &(u32, u32)| {
         hi > lo
             && hi - lo <= LOOP_REGION
@@ -218,16 +221,16 @@ fn loop_pad(at: u32, loops: &[(u32, u32)]) -> u32 {
     let flags = |start: u32| loops.iter().map(move |l| straddles(start, l));
     let cap = (loops.iter())
         .filter(|l| straddles(at, l))
-        .map(|&(lo, hi)| (hi - lo).next_multiple_of(TEXT_FN_ALIGN))
+        .map(|&(lo, hi)| (hi - lo).next_multiple_of(fn_align))
         .max()
         .unwrap_or(0);
     let mut best = 0;
-    let mut pad = TEXT_FN_ALIGN;
+    let mut pad = fn_align;
     while flags(at + best).any(|s| s) && pad <= cap {
         if flags(at + pad).lt(flags(at + best)) {
             best = pad;
         }
-        pad += TEXT_FN_ALIGN;
+        pad += fn_align;
     }
     best
 }
@@ -258,6 +261,31 @@ pub(crate) fn write_text_payload(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::isa_arm64::TEXT_FN_ALIGN;
+
+    fn place_text<'a>(
+        slots: impl Iterator<Item = TextSlot<'a>>,
+        member_sizes: &[u32],
+        user_gap: u32,
+        base_loops: (u32, &UserLoops),
+    ) -> TextPlacement {
+        super::place_text(slots, member_sizes, user_gap, base_loops, TEXT_FN_ALIGN)
+    }
+
+    fn loop_pad(at: u32, loops: &[(u32, u32)]) -> u32 {
+        super::loop_pad(at, loops, TEXT_FN_ALIGN)
+    }
+
+    /// x86-64's 16-byte function boundary packs members and functions
+    /// closer than a fetch line.
+    #[test]
+    fn a_smaller_function_boundary_packs_closer() {
+        let x86 = crate::isa_ops::IsaOps::of(torajs_target::Isa::X86_64).fn_align;
+        let p = super::place_text(plain([4, 20, 16]), &[8, 100], 0, (0, &[]), x86);
+        assert_eq!(p.members, vec![0, 16]);
+        assert_eq!(p.user, vec![128, 144, 176]);
+        assert_eq!(p.size, 192);
+    }
 
     #[test]
     fn every_start_is_aligned_and_nothing_overlaps() {

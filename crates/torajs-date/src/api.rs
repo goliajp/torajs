@@ -281,16 +281,31 @@ pub(crate) unsafe fn set_fields_local(
         return f64::NAN;
     }
     let date = unsafe { as_date_mut(d_ptr) };
-    if date.ms == DATE_INVALID && !nan_t_zero {
+    let t = date.ms;
+    set_fields_local_at(date, t, start, vals, present, nan_t_zero)
+}
+
+/// [`set_fields_local`] over a time value `t` read before the
+/// arguments' ToNumber steps (which may run user code that changes
+/// `date`): the spec computes from that earlier `t`, then writes.
+pub(crate) fn set_fields_local_at(
+    date: &mut Date,
+    t: i64,
+    start: usize,
+    vals: &[f64],
+    present: i64,
+    nan_t_zero: bool,
+) -> f64 {
+    if t == DATE_INVALID && !nan_t_zero {
         return f64::NAN;
     }
     // §21.4.4.21 step 4 — "If t is NaN, set t to +0𝔽; otherwise, set
     // t to LocalTime(t)": the invalid receiver's +0 is NOT shifted to
     // local time, so its components are the raw epoch tuple.
-    let mut comps = if date.ms == DATE_INVALID {
+    let mut comps = if t == DATE_INVALID {
         [1970.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0]
     } else {
-        local_components(date.ms)
+        local_components(t)
     };
     for (k, v) in vals.iter().enumerate() {
         if present & (1 << k) != 0 {

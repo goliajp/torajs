@@ -288,6 +288,12 @@ unsafe fn arr_arm_value(ptr: *mut c_void, recv: AnyValue, key: *const c_void) ->
         if __torajs_arrprops_has(ptr, key) != 0 {
             return 0;
         }
+        // Re-parented array — tag twin above.
+        match crate::member_get_own::arr_user_proto(ptr) {
+            Some(Some(parent)) => return __torajs_any_member_get_value(parent, key),
+            Some(None) => return 0,
+            None => {}
+        }
         // Inherited Array.prototype expando — tag twin above.
         let ap = array_proto_props();
         if !ap.is_null() {

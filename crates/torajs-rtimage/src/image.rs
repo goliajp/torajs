@@ -20,6 +20,7 @@
 //!             archives_off slots_off members_off syms_off
 //!             names_off names_len blob_off blob_len
 //!             tables_off tables_len colds_off colds_len
+//!             macho_cputype
 //!   archives  n_archives × { slot_start, slot_count }       (u32 ×2)
 //!   slots     n_slots × member_id                           (u32)
 //!   members   n_members × { name_off, name_len, data_off,
@@ -47,6 +48,11 @@
 //! members of its archive. `syms` holds the names whose winner is
 //! kept, sorted by name bytes, which is the order a `BTreeMap<&str, _>`
 //! bulk-builds from.
+//!
+//! `macho_cputype` is the `cputype` every Mach-O member's header
+//! names ([`MemberCpus`]): `0` when no member is a Mach-O object,
+//! `u32::MAX` when they name more than one, so a link knows the CPU
+//! of every member it may read without reading their headers.
 
 use std::collections::{BTreeMap, HashMap};
 
@@ -62,11 +68,11 @@ mod view;
 use assemble::{Sections, assemble};
 pub use rows::SymbolRows;
 use rows::{Names, sym_rows};
-pub use view::{Image, ImageError, ImageSymbol};
+pub use view::{Image, ImageError, ImageSymbol, MemberCpus};
 
 const MAGIC: &[u8; 8] = b"TRIMG\0\0\0";
-const VERSION: u32 = 3;
-const HEADER_LEN: usize = 8 + 4 * 17;
+const VERSION: u32 = 4;
+const HEADER_LEN: usize = 8 + 4 * 18;
 const MEMBER_LEN: usize = 32;
 const SYM_LEN: usize = 24;
 
@@ -577,6 +583,33 @@ mod tests {
         assert_eq!(
             want[3], None,
             "a name only a dropped member wins has no row"
+        );
+    }
+
+    #[test]
+    fn the_header_names_the_cpu_every_macho_member_is_for() {
+        let with_cpu = |syms: &[&str], cputype: u32| {
+            let mut o = object_with_syms(syms);
+            o[4..8].copy_from_slice(&cputype.to_le_bytes());
+            o
+        };
+        let (arm, x86) = (0x0100_000c, 0x0100_0007);
+        let cpus = |members: &[(&str, &[u8])]| {
+            let a = archive_of(members);
+            Image::parse(&build(&[&a]).unwrap()).unwrap().member_cpus()
+        };
+        let (a, b) = (with_cpu(&["_a"], x86), with_cpu(&["_b"], x86));
+        assert_eq!(cpus(&[("a.o", &a), ("b.o", &b)]), MemberCpus::One(x86));
+        let c = with_cpu(&["_c"], arm);
+        assert_eq!(cpus(&[("a.o", &a), ("c.o", &c)]), MemberCpus::Several);
+        // a header naming a reserved word reads as several
+        let z = with_cpu(&["_z"], 0);
+        assert_eq!(cpus(&[("z.o", &z)]), MemberCpus::Several);
+        assert_eq!(cpus(&[("t.o", &[0u8; 64])]), MemberCpus::NoMachO);
+        let empty = build(&[]).unwrap();
+        assert_eq!(
+            Image::parse(&empty).unwrap().member_cpus(),
+            MemberCpus::NoMachO
         );
     }
 

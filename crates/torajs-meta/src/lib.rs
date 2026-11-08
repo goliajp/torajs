@@ -62,6 +62,7 @@ pub mod reflect_descriptors;
 pub mod reflect_get_property_descriptor;
 pub mod reflect_gopd_dynobj;
 pub mod reflect_proto;
+mod reflect_proto_arr;
 pub mod reflect_proto_set;
 mod reflect_proto_set_faces;
 pub mod str_descriptor;

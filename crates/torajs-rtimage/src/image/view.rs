@@ -13,6 +13,21 @@ pub enum ImageError {
     Truncated,
 }
 
+/// The header's `macho_cputype` of an image with no Mach-O member.
+pub(super) const CPUS_NONE: u32 = 0;
+/// The header's `macho_cputype` of an image whose Mach-O members name
+/// more than one CPU.
+pub(super) const CPUS_SEVERAL: u32 = u32::MAX;
+
+/// The CPUs the headers of an image's Mach-O members name.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum MemberCpus {
+    NoMachO,
+    /// Every one names this `cputype`.
+    One(u32),
+    Several,
+}
+
 /// One merged symbol: the first archive defining the name, the first
 /// member of that archive defining it, and its `n_value` there.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -38,6 +53,7 @@ pub struct Image<'a> {
     blob: &'a [u8],
     tables: &'a [u8],
     colds: &'a [u8],
+    macho_cputype: u32,
 }
 
 impl<'a> Image<'a> {
@@ -84,6 +100,7 @@ impl<'a> Image<'a> {
             blob: &bytes[blob_off..blob_off + blob_len],
             tables: &bytes[tables_off..tables_off + tables_len],
             colds: &bytes[colds_off..colds_off + colds_len],
+            macho_cputype: f(17) as u32,
         })
     }
 
@@ -95,6 +112,16 @@ impl<'a> Image<'a> {
         let names: &'a [u8] = self.names;
         // the builder wrote every name from a `&str`
         std::str::from_utf8(&names[off..off + len]).unwrap()
+    }
+
+    /// The CPUs the image's Mach-O members are for, as the builder
+    /// read them off their headers.
+    pub fn member_cpus(&self) -> MemberCpus {
+        match self.macho_cputype {
+            CPUS_NONE => MemberCpus::NoMachO,
+            CPUS_SEVERAL => MemberCpus::Several,
+            c => MemberCpus::One(c),
+        }
     }
 
     pub fn archive_count(&self) -> usize {

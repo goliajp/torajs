@@ -9,8 +9,8 @@ use core::ffi::{c_char, c_void};
 
 use crate::classmeta::obj_proto::OBJ_PROPS_OFF;
 use crate::reflect::{
-    PROTO_SLOT_KEY, TAG_CLOSURE, TAG_DYNOBJ, TAG_OBJ, VALUE_NULL_IMM, alloc_str_key, heap_type_tag,
-    is_cell_imm,
+    PROTO_SLOT_KEY, TAG_ARR, TAG_CLOSURE, TAG_DYNOBJ, TAG_OBJ, VALUE_NULL_IMM, alloc_str_key,
+    heap_type_tag, is_cell_imm,
 };
 use crate::reflect_proto_set::{
     CLOSURE_PROPS_OFF, HDR_FLAG_NON_EXTENSIBLE, ProtoRefusal, cell_flags, is_null_any, link_proto,
@@ -24,6 +24,11 @@ unsafe extern "C" {
     /// torajs-rc — the one first-attach of a struct instance's props
     /// dict (link-judged, same contract as the closure entry).
     fn __torajs_obj_props_attach(cell: *mut u8, props: *mut c_void);
+    /// torajs-arr — the props bag an array's user link is written
+    /// into, allocated on first use; it also installs the chain legs
+    /// the element readers call (see `torajs_arr::user_proto`).
+    fn __torajs_arr_user_proto_bag(arr: *mut c_void) -> *mut c_void;
+    fn __torajs_builtin_proto_tag_of(p: *const c_void) -> i64;
     fn __torajs_str_drop(s: *mut u8);
     fn __torajs_dynobj_alloc() -> *mut c_void;
     /// torajs-anyvalue — §10.5.2 [[SetPrototypeOf]] on a Proxy.
@@ -115,8 +120,40 @@ unsafe fn struct_set_prototype_of(
     Ok(())
 }
 
+/// An array's re-parent: the function-value path with the array's
+/// props bag as the carrier. `None` for a builtin prototype that is an
+/// array cell (`Array.prototype` itself), which keeps its builtin
+/// chain.
+unsafe fn arr_set_prototype_of(
+    obj: u64,
+    cell: *mut c_void,
+    proto: u64,
+) -> Option<Result<(), ProtoRefusal>> {
+    if unsafe { heap_type_tag(cell) } != TAG_ARR
+        || unsafe { __torajs_builtin_proto_tag_of(cell) } >= 0
+    {
+        return None;
+    }
+    let proto_n = if is_null_any(proto) {
+        VALUE_NULL_IMM
+    } else {
+        proto
+    };
+    if unsafe { crate::reflect_proto::proto_of_any_is(obj, proto_n) } {
+        return Some(Ok(()));
+    }
+    // refuse before a bag is attached to a receiver that cannot grow one
+    if unsafe { cell_flags(cell) } & HDR_FLAG_NON_EXTENSIBLE != 0 {
+        return Some(Err(ProtoRefusal::NonExtensible));
+    }
+    unsafe {
+        let carrier = __torajs_arr_user_proto_bag(cell);
+        Some(link_carrier(carrier, proto, cell_flags(cell)))
+    }
+}
+
 /// The re-parent for a receiver tr keeps on its builtin
-/// [[Prototype]] (an array, a wrapper, a Map, …): a same-value write
+/// [[Prototype]] (a wrapper, a Map, …): a same-value write
 /// succeeds; a non-extensible receiver refuses a different one
 /// (§10.1.2.1 step 5 — before this `Object.setPrototypeOf(frozenArr,
 /// null)` returned quietly); an extensible one keeps its builtin
@@ -186,7 +223,9 @@ pub unsafe extern "C" fn __torajs_anyv_set_prototype_of(obj: u64, proto: u64) {
                 }
                 return;
             }
-            if let Err(r) = exotic_set_prototype_of(obj, proto) {
+            if let Err(r) = arr_set_prototype_of(obj, cell, proto)
+                .unwrap_or_else(|| exotic_set_prototype_of(obj, proto))
+            {
                 throw_proto_refusal(r);
             }
             return;
@@ -238,7 +277,10 @@ pub unsafe extern "C" fn __torajs_reflect_set_prototype_of(obj: u64, proto: u64)
             if heap_type_tag(cell) == TAG_OBJ {
                 return i64::from(struct_set_prototype_of(obj, cell, proto).is_ok());
             }
-            // Exotic (Arr / wrapper) receivers cannot take a new
+            if let Some(r) = arr_set_prototype_of(obj, cell, proto) {
+                return i64::from(r.is_ok());
+            }
+            // Exotic (wrapper, Map, …) receivers cannot take a new
             // [[Prototype]] in tr — the
             // Object flavor throws / silently keeps; the honest
             // Reflect spelling of "the write cannot take effect" is
@@ -296,7 +338,9 @@ pub unsafe extern "C" fn __torajs_anyv_proto_member_set(obj: u64, proto: u64) {
                 }
                 return;
             }
-            if let Err(r) = exotic_set_prototype_of(obj, proto) {
+            if let Err(r) = arr_set_prototype_of(obj, cell, proto)
+                .unwrap_or_else(|| exotic_set_prototype_of(obj, proto))
+            {
                 throw_proto_refusal(r);
             }
             return;

@@ -9,7 +9,10 @@
 //! census no longer reaches fails [`no_stale_table_entry`].
 //!
 //! The census is a name-level call graph over the runtime crates'
-//! sources (every crate that builds a staticlib), two layers deep.
+//! sources (every crate that builds a staticlib), two layers deep. A
+//! call through a module's static fn-pointer table
+//! (`(module::accessor().field)(…)`) counts as a call to every fn that
+//! module's table initializers name under that field.
 //! Layer 1: exported kernels whose body reaches a dispatcher entry
 //! ([`SEAMS`]) through private helpers. Layer 2: exported kernels
 //! whose body reaches a seam or a layer-1 kernel the same way. Both
@@ -43,7 +46,7 @@ use std::path::{Path, PathBuf};
 
 use crate::cmd_build_dispatch_judge::{FALLBACK_PREFIXES, MID_CARRIERS, PREFIX_FAMILIES};
 use crate::cmd_build_dispatch_judge_census_parse::{
-    calls, drop_test_mods, fns, read_lossy, rs_files, strip,
+    calls, drop_test_mods, field_calls, fns, read_lossy, rs_files, strip, table_entries,
 };
 use crate::cmd_build_dispatch_judge_obj_world::COERCION_PREFIXES;
 use torajs_rc::any_method_family as fam;
@@ -110,6 +113,8 @@ fn crates_dir() -> PathBuf {
 
 pub(crate) fn build() -> Census {
     let mut bodies: Vec<(Key, String, String)> = Vec::new();
+    // (crate, module, table field) -> the fns a call through it reaches
+    let mut tables: HashMap<(String, String, String), Vec<String>> = HashMap::new();
     for e in std::fs::read_dir(crates_dir()).expect("crates/ is readable") {
         let dir = e.expect("dir entry is readable").path();
         let manifest = dir.join("Cargo.toml");
@@ -124,7 +129,13 @@ pub(crate) fn build() -> Census {
         let mut files = Vec::new();
         rs_files(&dir.join("src"), &mut files);
         for f in files {
-            for (name, body) in fns(&drop_test_mods(strip(&read_lossy(&f)))) {
+            let src = drop_test_mods(strip(&read_lossy(&f)));
+            let module = f.file_stem().map(|m| m.to_string_lossy().into_owned());
+            for (field, name) in table_entries(&src) {
+                let k = (krate.clone(), module.clone().unwrap_or_default(), field);
+                tables.entry(k).or_default().push(name);
+            }
+            for (name, body) in fns(&src) {
                 bodies.push((key(&krate, &name), krate.clone(), body));
             }
         }
@@ -132,7 +143,12 @@ pub(crate) fn build() -> Census {
     let defined: HashSet<Key> = bodies.iter().map(|(k, _, _)| k.clone()).collect();
     let mut callers: HashMap<Key, HashSet<Key>> = HashMap::new();
     for (caller, krate, body) in &bodies {
-        for callee in calls(body) {
+        let through = field_calls(body)
+            .into_iter()
+            .filter_map(|(m, f)| tables.get(&(krate.clone(), m.to_string(), f.to_string())))
+            .flatten()
+            .map(String::as_str);
+        for callee in calls(body).into_iter().chain(through) {
             let k = key(krate, callee);
             if k != *caller && defined.contains(&k) {
                 callers.entry(k).or_default().insert(caller.clone());

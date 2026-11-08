@@ -230,6 +230,66 @@ pub(crate) fn calls(body: &str) -> HashSet<&str> {
     out
 }
 
+/// The `(module, field)` pairs a body calls through a module's
+/// fn-pointer table: `(path::module::accessor().field)(…)`. A field
+/// called on a value with no module path (`(t.get)(…)`) is a table
+/// filled at run time and names nothing here.
+pub(crate) fn field_calls(body: &str) -> HashSet<(&str, &str)> {
+    let ident = |c: char| c.is_ascii_alphanumeric() || c == '_';
+    let mut out = HashSet::new();
+    let mut from = 0;
+    while let Some(rel) = body[from..].find(")(") {
+        let at = from + rel;
+        from = at + 2;
+        let head = body[..at].trim_end();
+        let Some(recv) = head.trim_end_matches(ident).strip_suffix('.') else {
+            continue;
+        };
+        let field = &head[recv.len() + 1..];
+        let Some(path) = recv.strip_suffix("()") else {
+            continue;
+        };
+        let path = &path[path.trim_end_matches(|c| ident(c) || c == ':').len()..];
+        let mut segs = path.rsplit("::");
+        if let (Some(_accessor), Some(module)) = (segs.next(), segs.next())
+            && !field.is_empty()
+        {
+            out.insert((module, field));
+        }
+    }
+    out
+}
+
+/// `field: path::name,` lines of a static table's initializer
+/// (`static T: Ty = Ty { … };`): a [`field_calls`] hit on the file's
+/// module and `field` reaches `name`.
+pub(crate) fn table_entries(s: &str) -> Vec<(String, String)> {
+    let ident = |c: char| c.is_ascii_alphanumeric() || c == '_';
+    let mut out = Vec::new();
+    let mut from = 0;
+    while let Some(rel) = s[from..].find("static ") {
+        let at = from + rel + "static ".len();
+        from = at;
+        let end = s[at..].find(';').map_or(s.len(), |p| at + p);
+        let Some(eq) = s[at..end].find('=') else {
+            continue;
+        };
+        for line in s[at + eq..end].lines() {
+            let line = line.trim().trim_end_matches(',');
+            let Some((field, path)) = line.split_once(": ") else {
+                continue;
+            };
+            let Some((_, name)) = path.rsplit_once("::") else {
+                continue;
+            };
+            if field.chars().all(ident) && path.chars().all(|c| ident(c) || c == ':') {
+                out.push((field.to_string(), name.to_string()));
+            }
+        }
+    }
+    out
+}
+
 pub(crate) fn rs_files(dir: &Path, out: &mut Vec<PathBuf>) {
     for e in std::fs::read_dir(dir).expect("crate src dir is readable") {
         let p = e.expect("dir entry is readable").path();
@@ -244,4 +304,30 @@ pub(crate) fn rs_files(dir: &Path, out: &mut Vec<PathBuf>) {
 /// Read as bytes: a stray NUL must not hide a file (rotation 678).
 pub(crate) fn read_lossy(p: &Path) -> String {
     String::from_utf8_lossy(&std::fs::read(p).expect("source is readable")).into_owned()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_call_through_a_module_table_names_module_and_field() {
+        let body = "unsafe { (crate::proxy_entries::kernels().get)(p, k, r) }";
+        let got = field_calls(body);
+        assert_eq!(got, HashSet::from([("proxy_entries", "get")]));
+    }
+
+    #[test]
+    fn a_field_call_on_a_plain_value_names_nothing() {
+        assert!(field_calls("let v = unsafe { (t.get)(m, k) };").is_empty());
+        assert!(field_calls("f()(x); (a.b)()").is_empty());
+    }
+
+    #[test]
+    fn a_static_initializer_lists_its_fn_fields() {
+        let src = "static K: T = T {\n    get: crate::proxy::get_body,\n    n: 3,\n};\n\
+                   static P: AtomicPtr<T> = AtomicPtr::new(null_mut());";
+        let got = table_entries(src);
+        assert_eq!(got, vec![("get".to_string(), "get_body".to_string())]);
+    }
 }

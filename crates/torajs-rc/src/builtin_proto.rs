@@ -392,7 +392,7 @@ mod patch_bits;
 pub use patch_bits::{
     __torajs_builtin_proto_has_patch, __torajs_builtin_proto_is_deleted,
     __torajs_builtin_proto_is_shadowed, __torajs_builtin_proto_mark_deleted,
-    __torajs_builtin_proto_note_key, __torajs_singleton_touched,
+    __torajs_builtin_proto_note_key, __torajs_singleton_touched, singletons_touched,
 };
 
 // Cargo-test stub for the dynobj_alloc extern. The real symbol lives

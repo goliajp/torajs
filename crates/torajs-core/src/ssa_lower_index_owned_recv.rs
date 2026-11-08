@@ -24,7 +24,7 @@ pub(crate) fn lower_typed_arr(
             .get(&index)
             .is_some_and(crate::check_type_of_index::array_key_domain)
     {
-        return crate::ssa_lower_index::lower_typed_arr_any_key(ctx, eid, arr_val, index);
+        return crate::ssa_lower_index::lower_typed_arr_any_key(ctx, eid, obj, arr_val, index);
     }
     // RC-4 F1a — a nullable-arr receiver (exec/match result) may be
     // null on miss; guard before the element load (both Arr<Any>

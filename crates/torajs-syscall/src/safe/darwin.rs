@@ -250,8 +250,37 @@ mod tests {
             *p.add(len - 1) = 0x22;
             assert_eq!(*p.add(len - 1), 0x22);
             munmap(p, len).expect("munmap");
-            assert!(madvise(p, len, MADV_FREE_REUSABLE).is_err());
+            if !translated() {
+                assert!(madvise(p, len, MADV_FREE_REUSABLE).is_err());
+            }
         }
+    }
+
+    /// Whether this x86_64 process runs translated on arm64. Rosetta
+    /// shows it 4 KiB pages over the host's 16 KiB ones and accepts
+    /// advice on a range just unmapped, through libc as through the
+    /// trap.
+    fn translated() -> bool {
+        unsafe extern "C" {
+            fn sysctlbyname(
+                name: *const u8,
+                old: *mut i32,
+                oldlen: *mut usize,
+                new: *const u8,
+                newlen: usize,
+            ) -> i32;
+        }
+        let (mut v, mut n) = (0i32, 4usize);
+        let rc = unsafe {
+            sysctlbyname(
+                c"sysctl.proc_translated".as_ptr().cast(),
+                &mut v,
+                &mut n,
+                core::ptr::null(),
+                0,
+            )
+        };
+        rc == 0 && v == 1
     }
 
     #[test]

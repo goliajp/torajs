@@ -171,6 +171,13 @@ pub(crate) fn lower_with_val(
     if let Type::Inline(sid) = obj_ty {
         return crate::ssa_lower::inline_elem::lower_field(ctx, obj, obj_val, sid, name);
     }
+    if matches!(obj_ty, Type::FnSig(_))
+        && let Some(op) = crate::ssa_lower_member_fn_intro::restricted::try_lower_read(
+            ctx, eid, obj, obj_val, name,
+        )
+    {
+        return op;
+    }
     if name == "__proto__" {
         // Annex B §B.2.2.1 — `o.__proto__` IS the [[Prototype]]
         // getter, and it answers for every receiver shape, so it sits

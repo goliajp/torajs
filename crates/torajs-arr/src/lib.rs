@@ -88,6 +88,7 @@ pub mod throw_empty;
 pub mod transform;
 pub mod transform_es2023;
 pub mod transform_splice;
+pub mod user_proto;
 
 pub use alloc::{__torajs_arr_alloc, __torajs_arr_alloc_pooled, __torajs_arr_free};
 pub use alloc_any::{

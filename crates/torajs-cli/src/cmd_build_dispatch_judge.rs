@@ -96,7 +96,7 @@ pub(crate) const NS_WORLD_PREFIXES: [&str; 4] = [
 /// iterable-init adders ride `map_`/`set_` (SET/ADD + the iterable
 /// walk), the iterator protocol rides `any_iter`/`*_iter_`, and
 /// generator steps ride `genfn_`/`closure_install_gen_proto`.
-pub(crate) const PREFIX_FAMILIES: [(&str, u16); 36] = [
+pub(crate) const PREFIX_FAMILIES: [(&str, u16); 37] = [
     // the array toLocaleString kernels walk Invoke(elem,
     // "toLocaleString") over ANY element value — the any-lane walk
     // directly, the typed kernels once the receiver is exotic (an
@@ -162,6 +162,13 @@ pub(crate) const PREFIX_FAMILIES: [(&str, u16); 36] = [
     // one does; its coercion (`Object(3) * 2`, `-Object(3)`) views
     // through to the num / str arm like a spelled-out wrapper's.
     ("__torajs_any_to_object", fam::FAM_NUM | fam::FAM_STR),
+    // `Object.assign(1, src)` wraps its primitive target the same way
+    // (§20.1.2.1 step 1), and a wrapper holding own entries converts
+    // through OrdinaryToPrimitive, which reads the num / str arm
+    (
+        "__torajs_anyv_to_object_strict",
+        fam::FAM_NUM | fam::FAM_STR,
+    ),
     ("__torajs_genfn_", fam::FAM_CLOSURE | fam::FAM_ITER),
     (
         "__torajs_closure_install_gen_proto",

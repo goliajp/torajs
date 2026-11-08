@@ -258,6 +258,8 @@ pub(crate) fn lower_for_of_iter_protocol(
         InstKind::Store(Operand::ConstI64(1), Operand::Value(done_slot), 0),
     );
     ctx.emit_drop_value(Operand::Value(step_val), step_ret_ty);
+    // the drop branches, so the natural exit leaves from its last block
+    let natural_exit = ctx.cur_block;
     ctx.f.set_term(ctx.cur_block, Terminator::Br(after));
 
     ctx.cur_block = body_blk;
@@ -310,7 +312,11 @@ pub(crate) fn lower_for_of_iter_protocol(
     // along with the body's own locals (the loop variable borrows).
     close_body_scope(ctx, header, body_open);
 
-    emit_loop_exit(ctx, after, iter_slot, done_slot, iter_ret_ty);
+    if crate::ssa_lower_for_of_teardown::exit_reached_early(ctx.f, header, natural_exit, after) {
+        emit_loop_exit(ctx, after, iter_slot, done_slot, iter_ret_ty);
+    } else {
+        ctx.cur_block = after;
+    }
     // The iter frame's close releases the iterator.
     ctx.close_scope_frame();
 }

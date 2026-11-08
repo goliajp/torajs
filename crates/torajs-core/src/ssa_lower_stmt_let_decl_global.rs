@@ -87,17 +87,12 @@ pub(crate) fn lower_global_init(
     // (FLAG_STATIC_LITERAL — rc and drop are no-ops), so there is no
     // stake to settle. Answers None for Any, which boxes to
     // ANY_UNDEF through the arm below instead.
-    let (init_val, converted) = if !converted
-        && matches!(
-            ctx.expr_types.get(&init),
-            Some(crate::check::Type::Undefined)
-        )
-        && let Some(sentinel) = ctx.str_undef_sentinel_for(slot_ty)
-    {
-        (sentinel, true)
-    } else {
-        (init_val, converted)
-    };
+    let (init_val, converted) =
+        if !converted && let Some(sentinel) = ctx.undef_value_cell(init, slot_ty) {
+            (sentinel, true)
+        } else {
+            (init_val, converted)
+        };
     // The scalar mirror of the chunk-698 crossing above, and the same
     // one the fn-scope lane has always made: an `any` init under a
     // `number` / `string` / `boolean` annotation decodes at the binding

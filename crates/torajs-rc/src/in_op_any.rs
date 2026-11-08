@@ -351,8 +351,10 @@ pub unsafe extern "C" fn __torajs_in_op_any_str(v: i64, key: *const u8) -> bool 
     // user [[Prototype]] link on the lazy expando dynobj at +24 (the
     // same `\x00proto` simulation entry), so `"s" in D` after
     // `Object.setPrototypeOf(D, P)` walks up like the dynobj arm.
-    // An explicit null ends the chain before the builtin face.
-    if type_tag == crate::Tag::Closure as u16 {
+    // An explicit null ends the chain before the builtin face. A
+    // re-parented array keeps its link the same way, in the props bag
+    // at the same offset.
+    if type_tag == crate::Tag::Closure as u16 || type_tag == TAG_ARR {
         let props = unsafe { *((ptr as *const u8).add(24) as *const u64) } as *mut c_void;
         if !props.is_null() {
             let parent = unsafe { __torajs_dynobj_user_proto(props) };

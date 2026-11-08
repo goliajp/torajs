@@ -68,8 +68,8 @@ use super::desugar_classes_super::ClassIndexEntry;
 use super::desugar_classes_super_prop_call as call_sites;
 use super::desugar_classes_super_prop_mint::{SiteCtx, nearest_declaring_shape};
 use super::super_collect_prop::{
-    SuperPropSite, SuperPropSites, collect_superprop_in_expr, collect_superprop_in_stmt,
-    delete_operands,
+    SuperPropSite, SuperPropSites, collect_superprop_in_expr, collect_superprop_in_params,
+    collect_superprop_in_stmt, delete_operands,
 };
 use super::{Ast, ClassMethod, Expr, ExprId, StaticInit};
 
@@ -109,6 +109,7 @@ pub(super) fn rewrite_super_prop_sites(
         // its static sites stay off the twin's side table
         let ctor_sites: Vec<ExprId> = inst.sites.iter().filter_map(static_site_key).collect();
         for m in methods {
+            collect_superprop_in_params(ast, &m.params, &mut inst);
             for s in &m.body {
                 collect_superprop_in_stmt(ast, s, &mut inst);
             }
@@ -325,6 +326,7 @@ fn static_context_sites(
 ) -> SuperPropSites {
     let mut stat = SuperPropSites::default();
     for m in static_methods {
+        collect_superprop_in_params(ast, &m.params, &mut stat);
         for s in &m.body {
             collect_superprop_in_stmt(ast, s, &mut stat);
         }

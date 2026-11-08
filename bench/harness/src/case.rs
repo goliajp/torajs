@@ -3,9 +3,10 @@ use serde::Deserialize;
 use std::fs;
 use std::path::{Path, PathBuf};
 
-// Every case runs the same count: the spread between result files
-// (4.5 % median) dwarfs the spread inside one (1.5 %), so repetition
-// belongs at the pass level, not per case.
+// Cases run the same count: the spread between result files (4.5 %
+// median) dwarfs the spread inside one (1.5 %), so repetition belongs at
+// the pass level, not per case. The exception is a case whose reading
+// other readings subtract (`startup`), which sets `run_runs` itself.
 const DEFAULT_RUN_WARMUP: u32 = 2;
 const DEFAULT_RUN_RUNS: u32 = 5;
 const DEFAULT_COMPILE_WARMUP: u32 = 1;
@@ -38,12 +39,14 @@ pub struct Case {
 ///
 /// ```toml
 /// args = "1000000 42"      # appended to the run command of every runtime
+/// run_runs = 15           # timed runs per pass, every runtime alike
 /// compile_runs = 5
 /// compile_warmup = 1
 /// tolerance = 500         # absolute int diff allowed on stdout's last line
 /// ```
 #[derive(Debug, Default, Deserialize)]
 struct CaseConfig {
+    run_runs: Option<u32>,
     compile_runs: Option<u32>,
     compile_warmup: Option<u32>,
     tolerance: Option<u64>,
@@ -95,7 +98,7 @@ pub fn discover_all(cases_dir: &Path) -> Result<Vec<Case>> {
             dir: path,
             expected_stdout,
             run_warmup: DEFAULT_RUN_WARMUP,
-            run_runs: DEFAULT_RUN_RUNS,
+            run_runs: cfg.run_runs.unwrap_or(DEFAULT_RUN_RUNS),
             compile_warmup: cfg.compile_warmup.unwrap_or(DEFAULT_COMPILE_WARMUP),
             compile_runs: cfg.compile_runs.unwrap_or(DEFAULT_COMPILE_RUNS),
             tolerance: cfg.tolerance.unwrap_or(0),

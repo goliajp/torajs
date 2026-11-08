@@ -246,3 +246,11 @@ pub extern "C" fn __torajs_singleton_touched(tag: i64) -> i64 {
     // no data is published with the bit, so no ordering is owed
     ((TOUCHED.load(Ordering::Relaxed) >> (tag as u32 & 63)) & 1) as i64
 }
+
+/// Whether any singleton in `tags` (bit `1 << tag` each) changed after
+/// its mint — [`__torajs_singleton_touched`] for several tags in one
+/// load, inlined into the caller.
+#[inline]
+pub fn singletons_touched(tags: u64) -> bool {
+    TOUCHED.load(Ordering::Relaxed) & tags != 0
+}

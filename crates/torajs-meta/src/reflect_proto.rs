@@ -381,6 +381,17 @@ pub unsafe extern "C" fn __torajs_anyv_get_proto_of_any(v: u64) -> u64 {
         // `class C extends Array`. Same class_tag → proto route as
         // the TAG_OBJ arm, identity from the blade-0 side table;
         // plain builtin cells (flag clear) fall through unchanged.
+        // A re-parented array answers its user link first, which
+        // overrides a subclass instance's class prototype too.
+        if tag == TAG_ARR {
+            let link = unsafe { crate::reflect_proto_arr::arr_user_proto_borrowed(dynobj) };
+            if link != 0 {
+                if link != VALUE_NULL_IMM {
+                    unsafe { __torajs_rc_inc(link as *mut c_void) };
+                }
+                return link;
+            }
+        }
         {
             let flags = unsafe { dynobj.cast::<u8>().add(6).cast::<u16>().read() };
             if flags & FLAG_SUBCLASSED != 0 {

@@ -12,6 +12,7 @@ use super::data_section_emit::DataAt;
 use super::dyld_emit::{write_la_ptr_section, write_stubs_section};
 use super::sign::build_adhoc_codesign_blob;
 use crate::archive_link::{ArchiveLayout, ArchiveLayoutError};
+use crate::archive_link_member_scan::refuse_foreign_members;
 use crate::archives_merge::merge_archive_indexes;
 use crate::class_name_table_layout::build_class_name_table_payload;
 use crate::dead_strip_config::{Retired, Stripped, detach_image, strip_inputs};
@@ -19,6 +20,7 @@ use crate::dead_strip_reach_cache::ReachCache;
 use crate::defined_extern_resolve::{effective_syms, link_defined_syms};
 use crate::fn_name_table_layout::build_fn_name_table_payload;
 use crate::format::{MachO, ObjectFormat};
+use crate::isa_ops::IsaOps;
 use crate::isa_relocs::check_relocs;
 use crate::link_config::LinkConfig;
 use crate::macho::read::member_data_apply::patch_member_data;
@@ -33,9 +35,7 @@ use crate::user_vtables_layout::build_user_vtables_payload;
 /// ad-hoc-codesigned `MH_EXECUTE` byte stream. User-fn + member
 /// relocs both resolve against one effective sym table (caller
 /// externs + every member defined-external + dyld stub vaddrs).
-pub fn link_to_exec_with_archives<F: ObjectFormat>(
-    cfg: &LinkConfig<F>,
-) -> Result<Vec<u8>, ArchiveLayoutError> {
+pub fn link_to_exec_with_archives(cfg: &LinkConfig<MachO>) -> Result<Vec<u8>, ArchiveLayoutError> {
     link(Cow::Borrowed(cfg), Release::Free, &[]).map(|(bytes, _)| bytes)
 }
 
@@ -45,17 +45,15 @@ pub fn link_to_exec_with_archives<F: ObjectFormat>(
 /// instead of being freed piece by piece, as clang's driver does with
 /// `-disable-free`. The config is taken so the dead-strip pre-pass
 /// can rewrite it in place instead of copying the parts it keeps.
-pub fn link_to_exec_for_exit<F: ObjectFormat>(
-    cfg: LinkConfig<F>,
-) -> Result<Vec<u8>, ArchiveLayoutError> {
+pub fn link_to_exec_for_exit(cfg: LinkConfig<MachO>) -> Result<Vec<u8>, ArchiveLayoutError> {
     link(Cow::Owned(cfg), Release::AtExit, &[]).map(|(bytes, _)| bytes)
 }
 
 /// [`link_to_exec_for_exit`] that also answers where the link put each
 /// of `names` (`None` for a name it does not define), for a loader
 /// that places the executable itself.
-pub(crate) fn link_to_exec_with_addrs<F: ObjectFormat>(
-    cfg: LinkConfig<F>,
+pub(crate) fn link_to_exec_with_addrs(
+    cfg: LinkConfig<MachO>,
     names: &[&str],
 ) -> Result<(Vec<u8>, Vec<Option<u64>>), ArchiveLayoutError> {
     link(Cow::Owned(cfg), Release::AtExit, names)
@@ -67,17 +65,18 @@ enum Release {
     AtExit,
 }
 
-fn link<F: ObjectFormat>(
-    mut cfg: Cow<'_, LinkConfig<F>>,
+fn link(
+    mut cfg: Cow<'_, LinkConfig<MachO>>,
     release: Release,
     names: &[&str],
 ) -> Result<(Vec<u8>, Vec<Option<u64>>), ArchiveLayoutError> {
-    check_relocs(MachO.isa(), &cfg.funcs).map_err(ArchiveLayoutError::ForeignReloc)?;
+    check_relocs(cfg.format.isa(), &cfg.funcs).map_err(ArchiveLayoutError::ForeignReloc)?;
     // Read the image once: the dead-strip pre-pass walks it and
     // installs its cuts into it, and layout and emit share it.
     let mut t = PhaseTimer::start(1);
     let image = detach_image(&mut cfg);
     let merged = merge_archive_indexes(&image).map_err(ArchiveLayoutError::Merge)?;
+    refuse_foreign_members(&merged, cfg.format.cpu)?;
     t.tick("merge_archive_indexes");
     // one parse per member body for every closure walk of this link
     let mut cache = ReachCache::default();
@@ -143,7 +142,8 @@ fn link<F: ObjectFormat>(
         baked_regex_lv,
     );
     t.tick("table_payloads");
-    let resolved = apply_macho_relocs(&cfg.funcs, &layout.fn_vaddrs, &effective_sym_table);
+    let isa = IsaOps::of(cfg.format.isa());
+    let resolved = apply_macho_relocs(&isa, &cfg.funcs, &layout.fn_vaddrs, &effective_sym_table);
     t.tick("apply_relocs");
 
     // S7-C5 — each member's __text is patched in place in the output
@@ -152,9 +152,10 @@ fn link<F: ObjectFormat>(
         merged: &merged,
         sym_table: &effective_sym_table,
         data_link_values: &data_rebase_link_values,
+        isa: &isa,
     };
     let bytes = emit_binary(
-        cfg,
+        (cfg, &isa),
         &layout,
         &members,
         &resolved,
@@ -174,11 +175,9 @@ fn link<F: ObjectFormat>(
     Ok((bytes, addrs))
 }
 
-/// e8-2b + Step 3b.4-5 + W-J A3c + C-5c.2c: region split of
-/// text_rebase_link_values = class_layouts | fn_name_table |
-/// class_name_table | baked_regex. class_layouts count is the head
-/// slice computed by subtraction so the split arithmetic stays
-/// single-source-of-truth even if other counts drift.
+/// `text_rebase_link_values` split into class_layouts | fn_name_table
+/// | class_name_table | baked_regex. The class_layouts count is the
+/// head computed by subtraction, so the split has one source of truth.
 fn text_rebase_regions(layout: &ArchiveLayout) -> [&[u64]; 4] {
     let total_text_rebase = layout.text_rebase_link_values.len();
     let fn_name_count = layout.fn_name_rebase_target_count;
@@ -197,8 +196,8 @@ fn text_rebase_regions(layout: &ArchiveLayout) -> [&[u64]; 4] {
 /// Concatenate header + LCs + __text + __LINKEDIT (nlist, strtab,
 /// codesign blob). Pure byte assembly — layout from `ArchiveLayout`.
 #[allow(clippy::too_many_arguments)] // one payload slice per output region, assembled in order
-fn emit_binary<F>(
-    cfg: &LinkConfig<F>,
+fn emit_binary(
+    (cfg, isa): (&LinkConfig<MachO>, &IsaOps),
     layout: &ArchiveLayout,
     members: &MemberText<'_, '_>,
     resolved: &[crate::resolve::ResolvedFunction],
@@ -210,7 +209,7 @@ fn emit_binary<F>(
 ) -> Result<Vec<u8>, ArchiveLayoutError> {
     let meta = compute_emit_lc_meta(layout);
     let mut buf: Vec<u8> = Vec::with_capacity(layout.total_size as usize);
-    let sect_addrs = write_header_and_load_commands(&mut buf, layout);
+    let sect_addrs = write_header_and_load_commands(&mut buf, layout, cfg.format.cpu);
 
     // The load-command region must END at or before where the layout
     // said `__text` begins. `pad_to` cannot repair an overrun — it
@@ -252,7 +251,7 @@ fn emit_binary<F>(
     if meta.has_dyld {
         // chunk 3 — pad to `stubs_file_offset` past per-section align.
         pad_to(&mut buf, layout.stubs_file_offset as usize);
-        write_stubs_section(&mut buf, layout);
+        write_stubs_section(&mut buf, layout, isa);
     }
     super::data_const_layout::write_data_const_payload(
         &mut buf,
@@ -266,7 +265,7 @@ fn emit_binary<F>(
         write_la_ptr_section(&mut buf, layout);
         let (merged, values) = (members.merged, members.data_link_values);
         patch_member_data(layout, merged, values, &mut DataAt(&mut buf))?;
-        super::tlv_thunk_emit::patch_tlv_thunk_slots(&mut buf, layout);
+        super::tlv_thunk_emit::patch_tlv_descriptors(&mut buf, layout, merged, members.sym_table)?;
     }
 
     pad_to(&mut buf, layout.linkedit_file_offset as usize);
@@ -419,7 +418,7 @@ mod tests {
         use crate::macho::write::exec_baseline::link_to_exec;
         let main_fn = Arm64::compile_function(&make_ret_const_fn("_main", 42));
         let cfg = LinkConfig {
-            format: crate::format::MachO,
+            format: crate::format::MachO::ARM64,
             user_loops: Default::default(),
             funcs: vec![main_fn],
             entry: "_main".into(),
@@ -472,7 +471,7 @@ mod tests {
         let main_cf = fn_calls_extern_then_returns("_main", "_foo");
 
         let cfg = LinkConfig {
-            format: crate::format::MachO,
+            format: crate::format::MachO::ARM64,
             user_loops: Default::default(),
             funcs: vec![main_cf],
             entry: "_main".into(),
@@ -553,7 +552,7 @@ mod tests {
         let main_cf = fn_calls_extern_then_returns("_main", "_foo");
 
         let cfg = LinkConfig {
-            format: crate::format::MachO,
+            format: crate::format::MachO::ARM64,
             user_loops: Default::default(),
             funcs: vec![main_cf],
             entry: "_main".into(),
@@ -627,7 +626,7 @@ mod tests {
         // debug-assert is happy; the runtime never executes this
         // binary in this test.
         let probe_cfg = LinkConfig {
-            format: crate::format::MachO,
+            format: crate::format::MachO::ARM64,
             user_loops: Default::default(),
             funcs: vec![main_cf.clone()],
             entry: "_main".into(),
@@ -656,7 +655,7 @@ mod tests {
         sym_table.insert("_malloc".into(), fake_malloc_vaddr);
 
         let cfg = LinkConfig {
-            format: crate::format::MachO,
+            format: crate::format::MachO::ARM64,
             user_loops: Default::default(),
             funcs: vec![main_cf.clone()],
             entry: "_main".into(),
@@ -685,15 +684,27 @@ mod tests {
 
         // Drive emit_binary directly — apply_relocs is happy
         // because the local table covers `_malloc`.
-        let resolved = apply_macho_relocs(&cfg.funcs, &layout.fn_vaddrs, &sym_table);
+        let isa = IsaOps::of(cfg.format.isa());
+        let resolved = apply_macho_relocs(&isa, &cfg.funcs, &layout.fn_vaddrs, &sym_table);
         let merged = merge_archive_indexes(&cfg.image).expect("merge");
         let members = MemberText {
             merged: &merged,
             sym_table: &sym_table,
             data_link_values: &[],
+            isa: &isa,
         };
-        let bytes =
-            emit_binary(&cfg, &layout, &members, &resolved, &[], &[], &[], &[], &[]).expect("emit");
+        let bytes = emit_binary(
+            (&cfg, &isa),
+            &layout,
+            &members,
+            &resolved,
+            &[],
+            &[],
+            &[],
+            &[],
+            &[],
+        )
+        .expect("emit");
 
         assert_eq!(
             bytes.len() as u32,
@@ -704,13 +715,14 @@ mod tests {
         // __stubs payload sits at stubs_file_offset, 12 bytes.
         let stubs_off = layout.stubs_file_offset as usize;
         let stubs = &bytes[stubs_off..stubs_off + 12];
-        let stub_bytes_match = crate::macho::write::stubs::build_stubs(
+        let mut stub_bytes_match = Vec::new();
+        crate::macho::write::stubs::write_stubs(
+            &mut stub_bytes_match,
             &layout.dyld_imports,
-            layout.stubs_section_vaddr,
-            layout.la_ptr_section_vaddr,
+            (layout.stubs_section_vaddr, layout.la_ptr_section_vaddr),
+            &isa,
         );
-        assert_eq!(stub_bytes_match.len(), 1);
-        assert_eq!(stubs, &stub_bytes_match[0].bytes);
+        assert_eq!(stubs, &stub_bytes_match[..]);
 
         // SD-3 — __la_symbol_ptr slot now carries the
         // dyld_chained_ptr_64_bind encoding (bind=1, ordinal=0,
@@ -766,7 +778,7 @@ mod tests {
     fn libsystem_extern_routes_through_stub_trampoline() {
         let main_cf = fn_calls_extern_then_returns("_main", "_malloc");
         let cfg = LinkConfig {
-            format: crate::format::MachO,
+            format: crate::format::MachO::ARM64,
             user_loops: Default::default(),
             funcs: vec![main_cf.clone()],
             entry: "_main".into(),
@@ -862,7 +874,7 @@ mod tests {
             &torajs_obj::write_object(std::slice::from_ref(&foo_cf)),
         );
         let cfg = LinkConfig {
-            format: crate::format::MachO,
+            format: crate::format::MachO::ARM64,
             user_loops: Default::default(),
             funcs: vec![main_cf],
             entry: "_main".into(),
@@ -912,7 +924,7 @@ mod tests {
         let main_cf = fn_calls_extern_then_returns("_main", "_foo");
 
         let cfg = LinkConfig {
-            format: crate::format::MachO,
+            format: crate::format::MachO::ARM64,
             user_loops: Default::default(),
             funcs: vec![main_cf],
             entry: "_main".into(),
