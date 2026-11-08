@@ -73,6 +73,10 @@ pub(crate) struct ProgramCensus {
     /// (§19.2.1 direct and indirect eval, §20.2.1.1 the Function
     /// constructor, the test262 host's `$262.evalScript`).
     pub(crate) eval: bool,
+    /// A `process` identifier may be in the arena, under the name the
+    /// program reads or the one the `node:process` module source spells
+    /// (`modules::load_builtin::is_process`).
+    pub(crate) process: bool,
 }
 
 impl ProgramCensus {
@@ -81,6 +85,8 @@ impl ProgramCensus {
         match name {
             "arguments" => self.arguments = true,
             "eval" | "Function" | "__t262_evalScript" => self.eval = true,
+            // the two spellings `load_builtin::is_process` answers
+            "process" | crate::modules::load_builtin::RESERVED_PROCESS => self.process = true,
             _ => {}
         }
     }
@@ -122,6 +128,25 @@ pub(crate) fn is_program_binding(ast: &Ast, name: &str) -> bool {
 
 #[cfg(test)]
 mod tests {
+    /// The census's `process` spellings are the ones `inject_process`
+    /// counts, so its early return skips no program that pass reads.
+    #[test]
+    fn the_process_bit_answers_what_inject_process_counts() {
+        use crate::modules::load_builtin::{RESERVED_FS, RESERVED_PROCESS, is_process};
+        for name in [
+            "process",
+            RESERVED_PROCESS,
+            RESERVED_FS,
+            "fs",
+            "os",
+            "Process",
+        ] {
+            let mut census = super::ProgramCensus::default();
+            census.note(name);
+            assert_eq!(census.process, is_process(name), "{name}");
+        }
+    }
+
     /// `census.arguments` is only sound while every minted `arguments`
     /// read goes through `Ast::arguments_ident`; a pass that built the
     /// node by hand would let `desugar_arguments_object` skip a program
