@@ -227,3 +227,20 @@ pub unsafe extern "C" fn __torajs_arr_cell_from_any(v: u64) -> *mut u8 {
     }
     core::ptr::null_mut()
 }
+
+/// [`__torajs_arr_cell_from_any`] for a slot that holds `null` and
+/// `undefined` as they are (an annotation or an `as` assertion converts
+/// nothing): both answer NULL with nothing pending, and the caller
+/// spells them in the slot's own way. Every other value that is no
+/// array is the TypeError.
+///
+/// # Safety
+///
+/// `v` is a valid NaN-box.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn __torajs_arr_cell_or_nullish_from_any(v: u64) -> *mut u8 {
+    if v == torajs_abi::nanbox::VALUE_NULL || v == torajs_abi::nanbox::VALUE_UNDEFINED {
+        return core::ptr::null_mut();
+    }
+    unsafe { __torajs_arr_cell_from_any(v) }
+}

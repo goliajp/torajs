@@ -39,9 +39,12 @@ pub(crate) fn arr_slot_takes_any(ctx: &LowerCtx<'_>, slot_ty: Type, v_ty: Type) 
 /// or a `string[]` slot the width table widened): the boxed array cell
 /// is shared as it is — an ANY-flavor block or a kind-marked typed one,
 /// both of which the slot's readers decode — and a non-array is a
-/// catchable TypeError. The box's stake passes into the slot with the
-/// cell (a heap box is the cell's pointer); a box the caller `owned`
-/// is released on the throw path, where no cell took it.
+/// catchable TypeError. `null` and `undefined` are held as they are, in
+/// the slot's own spelling of them (the null pointer, the undefined
+/// cell): neither an annotation nor an `as` assertion converts them.
+/// The box's stake passes into the slot with the cell (a heap box is
+/// the cell's pointer); a box the caller `owned` is released on the
+/// throw path, where no cell took it.
 pub(crate) fn arr_any_slot_takes_any(ctx: &LowerCtx<'_>, slot_ty: Type, v_ty: Type) -> bool {
     matches!(slot_ty, Type::Arr(s) if ctx.arr_layouts[s.0 as usize] == Type::Any)
         && v_ty == Type::Any
@@ -55,8 +58,8 @@ pub(crate) fn share_any_into_arr_any_slot(
 ) -> Operand {
     let fid = *ctx
         .fn_table
-        .get("__torajs_arr_cell_from_any")
-        .expect("__torajs_arr_cell_from_any intrinsic missing");
+        .get("__torajs_arr_cell_or_nullish_from_any")
+        .expect("__torajs_arr_cell_or_nullish_from_any intrinsic missing");
     let cur_block = ctx.cur_block;
     let out = ctx
         .f
@@ -66,7 +69,11 @@ pub(crate) fn share_any_into_arr_any_slot(
     } else {
         ctx.emit_throw_check(None);
     }
-    Operand::Value(out)
+    let b = ctx.cur_block;
+    let raw = (ctx.f).append_inst(b, InstKind::PtrToInt(Operand::Value(out)), Type::I64, None);
+    let word = crate::ssa_lower_binop_null_undef::undef_or_raw(ctx.f, b, slot_ty, v, raw);
+    let held = (ctx.f).append_inst(b, InstKind::IntToPtr(word), slot_ty, None);
+    Operand::Value(held)
 }
 
 /// The copy for [`arr_slot_takes_any`]. The box's stake — the borrow
