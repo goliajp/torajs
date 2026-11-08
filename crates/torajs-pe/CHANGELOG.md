@@ -32,6 +32,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `import`: `ImportDescriptor` (`IMAGE_IMPORT_DESCRIPTOR`),
   `ImportThunk64` and `HintName`.
 - `tls`: `TlsDirectory64` (`IMAGE_TLS_DIRECTORY64`).
+- `image`: `write_headers` (DOS header, stub, PE signature, file and
+  optional headers, section table), `headers_len`, `align_up` and
+  `PE_HEADER_OFFSET`.
+- `import_table`: `ImportTables` and `ImportDll`, the import
+  directory, lookup and address tables, hint/name entries and DLL
+  names laid out and encoded as one block, with each IAT slot's
+  offset.
+- `section`: `alignment_characteristics`, the inverse of
+  `section_alignment`.
 - `basereloc`: `BaseRelocationBlock` (`IMAGE_BASE_RELOCATION`),
   `BaseRelocation` and the `IMAGE_REL_BASED_*` types.
 - `archive`: `members`, `MemberHeader`, `MemberName`,
