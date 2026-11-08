@@ -1,4 +1,4 @@
-//! W1 (ann-width RFC) — module-level number-slot width inference.
+//! Module-level number-slot width inference.
 //!
 //! `: number` is semantically f64 (TS spec); I64 is a lowering-side
 //! representation choice that is only sound when every value reaching
@@ -6,7 +6,7 @@
 //! truth for that decision, replacing the per-site heuristics that
 //! used to disagree with each other (param widen looked only at body
 //! assignments, let-init widen only at the initializer, call-site
-//! args at nothing — see rfcs/20260611-ann-width-unification).
+//! args at nothing).
 //!
 //! Direction: every slot starts as an I64 narrow candidate; any
 //! statically-possible f64 reaching value poisons it to F64, and
