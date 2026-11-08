@@ -6,6 +6,7 @@ use torajs_codegen::id_hash::HashSet;
 
 use crate::dead_strip_elide::Guard;
 use crate::dead_strip_reach::{MemberReach, ReachResult};
+use crate::format::Spelled;
 
 /// A member key of the closure: `(archive_idx, member_idx)`.
 type Key = (usize, usize);
@@ -224,11 +225,11 @@ pub(crate) fn guard_live(reach: &ReachResult<'_>, idx: &GuardIndex<'_>, g: usize
                     for name in ignore {
                         name_positions(m, name, &mut at);
                     }
-                    m.sects.iter().enumerate().any(|(si, s)| {
+                    m.sections().enumerate().any(|(si, s)| {
                         let sect = (si + 1) as u8;
                         s.is_text
                             && (s.all_live
-                                || s.atoms.iter().zip(&s.live).any(|(&atom, &l)| {
+                                || s.atoms.iter().zip(s.live).any(|(&atom, &l)| {
                                     l && !(at.iter().any(|&(n, v)| n == sect && covers(atom, v))
                                         && atom_all_named(m, sect, atom, ignore))
                                 }))
@@ -248,7 +249,7 @@ pub(crate) fn guard_live(reach: &ReachResult<'_>, idx: &GuardIndex<'_>, g: usize
 
 /// Is the text atom covering `start` in section `sect` of `m` live?
 fn row_live(m: &MemberReach<'_>, sect: u8, start: u64) -> bool {
-    let Some(s) = (sect as usize).checked_sub(1).and_then(|i| m.sects.get(i)) else {
+    let Some(s) = (sect as usize).checked_sub(1).and_then(|i| m.sect(i)) else {
         return false;
     };
     let i = s.atoms.partition_point(|&(a, _)| a <= start);
@@ -306,7 +307,7 @@ fn atom_names<'m>(
 /// ignore test — an atom is only "just the writer entry" when every
 /// name it carries is one; a merged non-writer body, or other code
 /// sharing the writer's one-atom section, counts as member liveness.
-fn atom_all_named(m: &MemberReach<'_>, n_sect: u8, atom: (u64, u64), names: &[String]) -> bool {
+fn atom_all_named(m: &MemberReach<'_>, n_sect: u8, atom: (u64, u64), names: &[Spelled]) -> bool {
     let mut any = false;
     for a in atom_names(m, n_sect, atom) {
         any = true;
@@ -324,7 +325,7 @@ mod tests {
 
     /// The `Symbols` judgment as it read before the index: every
     /// live member searched for every name.
-    fn scan_symbols(reach: &ReachResult<'_>, syms: &[String]) -> bool {
+    fn scan_symbols(reach: &ReachResult<'_>, syms: &[Spelled]) -> bool {
         let mut at: Vec<(u8, u64)> = Vec::new();
         reach.members.values().any(|m| {
             at.clear();
@@ -357,14 +358,14 @@ mod tests {
     }
 
     fn syms(n: &[&str]) -> Guard {
-        Guard::Symbols(n.iter().map(|s| s.to_string()).collect())
+        Guard::Symbols(n.iter().map(|s| s.to_string().into()).collect())
     }
 
     /// One text member defining `rows`, its two atoms live as given.
     fn member(rows: &[(&str, u64)], live: [bool; 2]) -> MemberReach<'static> {
         let mut m = text_reach(0, 16, rows);
         assert_eq!(m.sects[0].atoms.len(), 2);
-        m.sects[0].live = live.to_vec();
+        m.live_mut(0).unwrap().copy_from_slice(&live);
         m
     }
 
@@ -529,10 +530,10 @@ mod tests {
         let mut m = text_reach(0x4000, 0x1000, &rows);
         m.member_name = crate::macho::read::archive::MemberName::new("rc.o");
         assert_eq!(m.sects[0].atoms.len(), 2);
-        m.sects[0].live = vec![false, true];
-        let closure = vec!["___torajs_closure_props_attach".to_string()];
-        let obj = vec!["___torajs_obj_props_attach".to_string()];
-        let all: Vec<String> = names.iter().map(|s| s.to_string()).collect();
+        m.live_mut(0).unwrap().copy_from_slice(&[false, true]);
+        let closure: Vec<Spelled> = vec!["___torajs_closure_props_attach".into()];
+        let obj: Vec<Spelled> = vec!["___torajs_obj_props_attach".into()];
+        let all: Vec<Spelled> = names.iter().map(|&s| s.into()).collect();
         // Ignore-list semantics: the atom is "just the writer" only
         // when every name it carries is ignored.
         assert!(!atom_all_named(&m, 1, (0x4800, 0x5000), &closure));
@@ -549,7 +550,7 @@ mod tests {
         assert!(live(&reach, &Guard::Symbols(closure.clone())));
         assert!(live(&reach, &Guard::Symbols(obj)));
         assert!(!live(&reach, &Guard::Symbols(vec!["other".into()])));
-        let member = |ignore: Vec<String>| Guard::Member {
+        let member = |ignore: Vec<Spelled>| Guard::Member {
             prefix: "rc".into(),
             ignore,
         };
@@ -565,7 +566,7 @@ mod tests {
         let mut m = text_reach(0, 16, &[("w", 0), ("w", 8)]);
         m.member_name = crate::macho::read::archive::MemberName::new("x.o");
         assert_eq!(m.sects[0].atoms.len(), 2);
-        m.sects[0].live = vec![true, false];
+        m.live_mut(0).unwrap().copy_from_slice(&[true, false]);
         let reach = ReachResult {
             members: [((0, 0), m)].into_iter().collect(),
             unresolved: Default::default(),
@@ -604,9 +605,9 @@ mod tests {
         };
         let reach_with = |live: bool| {
             let mut m = build_member_reach(&member).unwrap();
-            let text = m.sects.iter_mut().find(|s| s.is_text).unwrap();
-            assert_eq!(text.atoms.len(), 1);
-            text.live[0] = live;
+            let text = m.sects.iter().position(|s| s.is_text).unwrap();
+            assert_eq!(m.sects[text].atoms.len(), 1);
+            m.live_mut(text).unwrap()[0] = live;
             ReachResult {
                 members: [((0, 0), m)].into_iter().collect(),
                 unresolved: Default::default(),
@@ -614,7 +615,11 @@ mod tests {
                 preds: Default::default(),
             }
         };
-        let names = |n: &[&str]| n.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+        let names = |n: &[&str]| {
+            n.iter()
+                .map(|s| s.to_string().into())
+                .collect::<Vec<Spelled>>()
+        };
         let member_guard = |ignore: &[&str]| Guard::Member {
             prefix: "x".into(),
             ignore: names(ignore),

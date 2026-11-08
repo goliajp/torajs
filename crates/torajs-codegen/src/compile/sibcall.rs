@@ -1,7 +1,8 @@
 //! Sibling calls: a block whose call's result is the function's
 //! return value leaves through the callee. The arguments go to their
 //! registers, the epilogue releases this frame, and a `B` to the callee
-//! (a `BR` through a fn pointer) stands for `BL` + `RET`, so the callee
+//! (a `BR` through a fn pointer; on x86-64 a `jmp`) stands for `BL` +
+//! `RET`, so the callee
 //! returns straight to this function's caller and a recursion in tail
 //! position runs in constant stack (ECMA-262 §15.10, proper tail
 //! calls).
@@ -26,24 +27,34 @@
 //!   pointer's signature returns it
 //! - the callee keeps the throw register protocol
 //!   (`ThrowRegPlan::sibcall_allowed`, compile/throw_reg.rs)
-//! - every argument travels in a register: a stack argument would sit
-//!   in the frame the epilogue releases
-//! - the function takes no stack parameter of its own, and no address
-//!   in its frame is used as anything but the address of a load or
-//!   store on a path to the call: an argument pointing into the frame
-//!   (a call's argv buffer) would dangle once the epilogue releases it
-//!   (compile/sibcall_escape.rs)
+//! - the callee takes no more stack arguments than the slots this
+//!   function's own callers fill and it may overwrite
+//!   (compile/sibcall_slots.rs): they are stored there, above the
+//!   frame, since an outgoing slot sits in the frame the epilogue
+//!   releases; or the callee releases its stack arguments itself
+//!   (compile/sibcall_pops.rs)
+//! - no address in its frame is used as anything but the address of a
+//!   load or store on a path to the call: an argument pointing into
+//!   the frame (a call's argv buffer) would dangle once the epilogue
+//!   releases it (compile/sibcall_escape.rs)
+//!
+//! A stack parameter of the function's own does not break the shape:
+//! the entry copies it to its home, and its slot belongs to the
+//! caller, who releases it after the callee returns there. Nothing
+//! reads the slot after the entry, which is what lets a sibling call
+//! store its callee's stack arguments in it.
 //!
 //! Registers saved around the call hold values only what follows the
 //! call reads, and a sibling call runs none of it.
 
 use torajs_core::ssa::id_hash::HashMap;
-use torajs_core::ssa::{Block, FuncId, Function, InstKind, Operand};
+use torajs_core::ssa::{Block, FuncId, Function, InstKind, Operand, Type};
 
 use super::ModuleFacts;
 use super::sibcall_shape::Shape;
 use super::throw_reg::Role;
-use crate::isa::arm64::call_args::has_stack_lane;
+use crate::isa::Isa;
+use crate::reg::Reg;
 use crate::regalloc::Assignment;
 
 pub(super) const ARITH_PAIR: &str = "__torajs_anyv_arith_pair";
@@ -60,14 +71,34 @@ pub(crate) struct Sibling<'a> {
     pub(crate) args: &'a [Operand],
 }
 
-/// The block's sibling call, if it has one.
-pub(crate) fn plan<'a>(
+/// The block's sibling call under `I`'s argument registers, if it has
+/// one, in a function that may overwrite `in_slots` incoming stack
+/// slots: its callee's stack arguments fit there, or the callee
+/// releases them itself (compile/sibcall_pops.rs), which a moved frame
+/// hands them whatever their count.
+pub(crate) fn plan<'a, I: Isa>(
     func: &Function,
     block: &'a Block,
     blocks_by_id: &HashMap<u32, &Block>,
     alloc: &Assignment,
-    facts: &ModuleFacts,
-    role: Role,
+    (facts, role, in_slots): (&ModuleFacts, Role, u32),
+) -> Option<Sibling<'a>> {
+    let fits = |target: &Target, args: &[Operand], param_types: Option<&[Type]>| {
+        matches!(target, Target::Func(g) if facts.pops(*g) > 0)
+            || stack_lanes::<I>(args, alloc, param_types) <= in_slots
+    };
+    tail_call(func, block, blocks_by_id, (facts, role), fits)
+}
+
+/// The block's call in tail position, if it has one and `fits` takes
+/// its target, its arguments and, for a direct call, the callee's
+/// parameter types.
+pub(crate) fn tail_call<'a>(
+    func: &Function,
+    block: &'a Block,
+    blocks_by_id: &HashMap<u32, &Block>,
+    (facts, role): (&ModuleFacts, Role),
+    fits: impl Fn(&Target, &[Operand], Option<&[Type]>) -> bool,
 ) -> Option<Sibling<'a>> {
     let at = block
         .insts
@@ -104,11 +135,23 @@ pub(crate) fn plan<'a>(
     };
     (ret == func.ret
         && func.value_type(result) == func.ret
-        && alloc.stack_param_entry_loads.is_empty()
-        && !has_stack_lane(args, alloc, param_types)
+        && fits(&target, args, param_types)
         && shape.leaves_with(block, at, result)
         && !super::sibcall_escape::frame_escapes_before(func, block.id))
     .then_some(Sibling { at, target, args })
+}
+
+/// How many arguments travel on the stack: past their class's
+/// registers, a double counted by the declared parameter type where
+/// the callee has one, else by the operand's own class.
+fn stack_lanes<I: Isa>(args: &[Operand], alloc: &Assignment, param_types: Option<&[Type]>) -> u32 {
+    let fp = (args.iter().enumerate()).map(|(i, arg)| match (param_types, arg) {
+        (Some(pt), _) if i < pt.len() => pt[i] == Type::F64,
+        (_, Operand::ConstF64(_)) => true,
+        (_, Operand::Value(v)) => matches!(alloc.of(*v), Reg::Fpr(_) | Reg::SpillFpr(_)),
+        _ => false,
+    });
+    super::sibcall_slots::stack_slots::<I>(fp)
 }
 
 #[cfg(test)]
@@ -343,5 +386,50 @@ mod tests {
         };
         let (w, _) = compile(&tail_shape(false, slot, nothing));
         assert!(!w.contains(&BR_X17));
+    }
+
+    /// `f(p0, ..., p8) { return g(p8, p0, ..., p7) }` with `g` taking
+    /// nine integers: the ninth argument travels on the stack.
+    /// Compiled in a function that may overwrite `in_slots` incoming
+    /// slots; the word at `g`'s call site.
+    fn nine_into_nine(in_slots: u32) -> (Vec<u32>, u32) {
+        let mut f = Function::new("f", Type::I64);
+        let ps: Vec<Operand> = (0..9)
+            .map(|i| Operand::Value(f.add_param(Type::I64, &format!("p{i}"))))
+            .collect();
+        let b = f.add_block();
+        let mut args = vec![ps[8]];
+        args.extend_from_slice(&ps[..8]);
+        let r = f.append_inst(b, InstKind::Call(CALLEE, args), Type::I64, None);
+        f.set_term(b, Terminator::Ret(Some(Operand::Value(r))));
+        let facts = ModuleFacts {
+            fn_sigs: [vec![Type::I64; 9]].into_iter().collect(),
+            fn_rets: vec![Some(Type::I64)],
+            ..ModuleFacts::default()
+        };
+        let alloc = crate::linear_scan::allocate_linear_scan_with::<Arm64>(&f, facts.inline);
+        let roles = (Default::default(), Default::default(), (in_slots, 0));
+        let Ok((c, _)) = super::super::compile_with_role::<Arm64>(&f, alloc, &facts, roles);
+        let w: Vec<u32> = (c.bytes.as_chunks::<4>().0.iter())
+            .map(|w| u32::from_le_bytes(*w))
+            .collect();
+        let site = c.relocs[0].byte_offset as usize / 4;
+        let call = w[site];
+        (w, call)
+    }
+
+    #[test]
+    fn a_stack_argument_goes_to_an_incoming_slot_the_function_may_overwrite() {
+        let (w, call) = nine_into_nine(1);
+        // B, not BL, after a store to sp past the frame
+        assert_eq!(call & 0xFC00_0000, 0x1400_0000, "{w:#x?}");
+        let str_sp = |x: u32| x & 0xFFC0_03E0 == 0xF900_03E0;
+        assert!(w.iter().any(|&x| str_sp(x)), "{w:#x?}");
+    }
+
+    #[test]
+    fn a_stack_argument_with_no_reusable_slot_keeps_the_call() {
+        let (w, call) = nine_into_nine(0);
+        assert_eq!(call & 0xFC00_0000, 0x9400_0000, "{w:#x?}");
     }
 }

@@ -151,7 +151,7 @@ pub(crate) unsafe fn refuse(throw_on_refusal: bool) -> i64 {
 /// `recv` is a live Proxy AnyValue; `key` a live Str or Symbol cell.
 unsafe fn proxy_delete(recv: AnyValue, key: *const c_void, throw_on_refusal: bool) -> i64 {
     let cell = crate::nanbox::as_void_ptr(recv);
-    match unsafe { crate::proxy_ops::delete(cell, key, throw_on_refusal) } {
+    match unsafe { crate::proxy_seam::delete(cell, key, throw_on_refusal) } {
         Ok(true) => 1,
         Ok(false) => unsafe { refuse(throw_on_refusal) },
         Err(()) => 0,

@@ -58,7 +58,7 @@ pub(crate) unsafe fn own_face_write(
         // §10.5.6 — a Proxy's define is a separate trap from its set,
         // and this operation is a define.
         if crate::proxy::is_proxy(recv) {
-            return crate::proxy_define::create_data_property(recv, key, tag, value) != 0;
+            return crate::proxy_seam::create_data_property(recv, key, tag, value) != 0;
         }
         let cell_tag = (ptr.cast::<u8>().add(4) as *const u16).read();
         if cell_tag == Tag::DynObj as u16 {

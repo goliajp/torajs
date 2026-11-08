@@ -3,8 +3,9 @@
 //! Supplement, §3.2).
 //!
 //! The register pools, the frame, the terminators, the instructions
-//! that compute in registers and memory, calls, rip-relative symbol
-//! addresses, reference counting and NaN-box encoding are in place;
+//! that compute in registers and memory, calls and sibling calls,
+//! rip-relative symbol addresses, reference counting and NaN-box
+//! encoding are in place;
 //! vectors and the throw register and pin machinery are not, so
 //! [`X86_64::emit_function`] reports a function that needs one as
 //! [`Unsupported`], and the compile entries ([`Complete`]) plan no
@@ -22,6 +23,8 @@ mod call_args;
 mod call_frame_tests;
 #[cfg(test)]
 mod call_mixed_tests;
+#[cfg(test)]
+mod call_ret_tests;
 #[cfg(test)]
 mod call_target_tests;
 #[cfg(test)]
@@ -49,6 +52,11 @@ mod mem;
 #[cfg(test)]
 mod mem_tests;
 mod operand;
+#[cfg(test)]
+mod overlap_tests;
+mod pop;
+#[cfg(test)]
+mod pop_tests;
 mod rc;
 mod rc_dec;
 #[cfg(test)]
@@ -57,16 +65,18 @@ mod refs;
 #[cfg(test)]
 mod refs_tests;
 mod regs;
+mod sibcall;
+#[cfg(test)]
+mod sibcall_tests;
 #[cfg(test)]
 mod tests;
 
 use torajs_core::ssa::{BlockId, FuncId, Function, Module, TargetFacts};
 
 use super::{Complete, Isa};
-use crate::CompiledFunction;
 use crate::compile::pin_reg::PinRole;
 use crate::compile::throw_reg::Role;
-use crate::compile::{EmittedBody, ModuleFacts, compile_function_at_with_loops};
+use crate::compile::{EmittedBody, ModuleFacts, WithLoops, compile_function_at_with_loops};
 use crate::frame::FrameLayout;
 use crate::reg::{Fpr, Gpr};
 use crate::regalloc::Assignment;
@@ -218,7 +228,7 @@ impl Isa for X86_64 {
         if role.signals || role.reads {
             return Err(Unsupported::ThrowRole);
         }
-        body::emit(func, alloc, facts, frame, pin.is_entry())
+        body::emit(func, alloc, facts, frame, (role, pin.is_entry()))
     }
 }
 
@@ -226,14 +236,15 @@ impl Complete for X86_64 {
     /// No throw register, pin or inline-intrinsic plan: the emitters
     /// cover none of them, and a function is correct without them.
     fn module_facts(module: &Module) -> ModuleFacts {
-        ModuleFacts::unplanned(module)
+        (ModuleFacts::unplanned(module).with_in_slots::<Self>(module))
+            .with_pops::<Self>(module, true)
     }
 
     fn compile_module_function(
         func: &Function,
         id: FuncId,
         facts: &ModuleFacts,
-    ) -> Result<(CompiledFunction, Vec<(u32, u32)>), Unsupported> {
+    ) -> Result<WithLoops, Unsupported> {
         compile_function_at_with_loops::<Self>(func, id, facts)
     }
 }

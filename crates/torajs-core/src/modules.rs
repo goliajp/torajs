@@ -90,9 +90,9 @@ pub fn resolve_imports(
     entry: Option<&Path>,
     conditions: &[&str],
 ) -> Result<Vec<(PathBuf, Vec<u8>)>, String> {
-    let (files, builtin_exprs) =
+    let (files, builtin_exprs, builtin_decls) =
         dyn_body::resolve(ast, |ast, off| walk(ast, base_dir, entry, conditions, off))?;
-    crate::ast::lower_builtin_wrapper_calls(ast, &builtin_exprs);
+    crate::ast::lower_builtin_wrapper_calls(ast, &builtin_exprs, &builtin_decls);
     Ok(files)
 }
 
@@ -279,7 +279,7 @@ fn walk(
 
 mod ambient_class;
 mod assemble;
-mod dead_lib_exprs;
+pub(crate) mod dead_lib_exprs;
 mod declaration;
 mod deconflict;
 mod default_binding;
@@ -311,6 +311,7 @@ mod static_resolution;
 pub mod tsconfig;
 mod types_lane;
 mod work_item;
+pub(crate) use dead_lib_exprs::sweep as sweep_dead_exprs;
 use inject_export::{decl_name, inject_bare_exported_decl, inject_export_inner};
 use lib_walk::{LibRequest, walk_lib_stmt};
 use load_lib::seed_requests;

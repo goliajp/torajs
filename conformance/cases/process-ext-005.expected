@@ -1,0 +1,21 @@
+Error ERR_UNHANDLED_ERROR false true true
+Error [ERR_UNHANDLED_ERROR]: Unhandled error. ({ a: 1 })
+Error ERR_UNHANDLED_ERROR false true true
+Error [ERR_UNHANDLED_ERROR]: Unhandled error. ('boom')
+Error ERR_UNHANDLED_ERROR false true true
+Error [ERR_UNHANDLED_ERROR]: Unhandled error. ("it's")
+Error ERR_UNHANDLED_ERROR false true true
+Error [ERR_UNHANDLED_ERROR]: Unhandled error. (42)
+Error ERR_UNHANDLED_ERROR false true true
+Error [ERR_UNHANDLED_ERROR]: Unhandled error. (undefined)
+Error ERR_UNHANDLED_ERROR false true true
+Error [ERR_UNHANDLED_ERROR]: Unhandled error. (null)
+Error ERR_UNHANDLED_ERROR false true true
+Error [ERR_UNHANDLED_ERROR]: Unhandled error. ([ 1, 'x' ])
+Error ERR_UNHANDLED_ERROR false true true
+Error [ERR_UNHANDLED_ERROR]: Unhandled error. ({ s: 'q', n: { m: [ 1, 2 ] } })
+true undefined
+removed tick true, run 1
+0
+run 3, removed tock true, run 3, run 4
+1

@@ -1,11 +1,16 @@
-//! `tr run` — AOT, no cache. Mirrors `cmd_build`'s codegen + obj +
-//! link path, materializes the binary to a unique temp file (pid +
-//! nanos), `exec`s it, and cleans up. Equivalent to
-//! `tr build X.ts -o /tmp/X && /tmp/X` with cleanup; the conformance
-//! gate drives every fixture through this path.
+//! `tr run` — AOT, no cache. Mirrors `cmd_build`'s codegen and link
+//! path, then executes the program.
 //!
-//! Stdin/stdout/stderr inherit through to the user; child exit code
-//! (or 128 + signal for signal-killed runs) flows out as `ExitCode`.
+//! On an arm64 macOS host the program is linked against the prelinked
+//! runtime image and runs inside the tr process (cmd_run_inproc.rs).
+//! Anywhere else, or with `TORAJS_RUN_SPAWN=1`, it is linked like
+//! `tr build`, written to a unique temp file and started as a child.
+//!
+//! Either way the program sees the same process: stdio is tr's, its
+//! `argv[0]` is the script's real path (`process.argv[1]`, as bun
+//! gives it), and its exit is tr's exit — the status it returns,
+//! or the signal that kills it (a spawned child's signal is raised
+//! again in tr, so a caller's wait sees the signal, never 128 + n).
 
 use std::path::PathBuf;
 use std::process::{Command, ExitCode, Stdio};
@@ -46,6 +51,21 @@ pub(crate) fn run(args: &[String]) -> ExitCode {
     // Phase 0 step 8b — egraph mid-end pass. Honors TORAJS_EGRAPH_OFF=1.
     let mut ssa_module = torajs_egraph::transform_module(ssa_module);
     crate::cmd_build_prune::prune_after_egraph(&mut ssa_module);
+
+    let script = match script_path(path) {
+        Ok(s) => s,
+        Err(e) => {
+            eprintln!("error: {path}: {e}");
+            return ExitCode::from(1);
+        }
+    };
+
+    // the loader places only a Mach-O image, so only a tr that is
+    // itself an arm64 macOS process runs the program in process
+    #[cfg(all(target_arch = "aarch64", target_vendor = "apple"))]
+    if std::env::var_os("TORAJS_RUN_SPAWN").is_none_or(|v| v != "1") {
+        return crate::cmd_run_inproc::run(&ssa_module, &script, argv);
+    }
 
     // the same link as `tr build`: unreachable runtime members are
     // stripped, so a run copies, relocates and signs only what the
@@ -91,7 +111,15 @@ pub(crate) fn run(args: &[String]) -> ExitCode {
         }
     }
 
-    let status = Command::new(&target_path)
+    let mut cmd = Command::new(&target_path);
+    #[cfg(unix)]
+    {
+        use std::os::unix::process::CommandExt;
+        cmd.arg0(&script);
+    }
+    #[cfg(not(unix))]
+    let _ = &script;
+    let status = cmd
         .args(argv)
         .stdin(Stdio::inherit())
         .stdout(Stdio::inherit())
@@ -109,7 +137,7 @@ pub(crate) fn run(args: &[String]) -> ExitCode {
                 {
                     use std::os::unix::process::ExitStatusExt;
                     if let Some(sig) = s.signal() {
-                        return ExitCode::from((128 + sig).clamp(0, 255) as u8);
+                        return die_by(sig);
                     }
                 }
                 ExitCode::from(1)
@@ -120,6 +148,40 @@ pub(crate) fn run(args: &[String]) -> ExitCode {
             ExitCode::from(1)
         }
     }
+}
+
+/// The path the program sees as its script: the file's real path, as
+/// bun gives it in `process.argv[1]`, or `-` when the source is stdin.
+fn script_path(path: &str) -> std::io::Result<String> {
+    if path == "-" {
+        return Ok(path.to_string());
+    }
+    let real = std::fs::canonicalize(path)?;
+    Ok(real.to_string_lossy().into_owned())
+}
+
+/// End tr by `sig`, the signal that killed the spawned program, so the
+/// caller's wait reports a signal death as it would for the program
+/// itself or for an in-process run. Returns only if the signal does
+/// not end tr (it is blocked), with the shell's 128 + n.
+#[cfg(unix)]
+fn die_by(sig: i32) -> ExitCode {
+    use std::ffi::c_int;
+    const SIG_DFL: usize = 0;
+    // kill and getpid rather than raise: tr binds both already, and
+    // every symbol tr binds costs a libSystem search at each launch
+    unsafe extern "C" {
+        fn signal(sig: c_int, handler: usize) -> usize;
+        fn kill(pid: c_int, sig: c_int) -> c_int;
+        fn getpid() -> c_int;
+    }
+    // SAFETY: restoring the default action and signalling this process
+    // have no memory preconditions
+    unsafe {
+        signal(sig, SIG_DFL);
+        kill(getpid(), sig);
+    }
+    ExitCode::from((128 + sig).clamp(0, 255) as u8)
 }
 
 /// `tr run`'s own arguments: the `--conditions` flags, which go before

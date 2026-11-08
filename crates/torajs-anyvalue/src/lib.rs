@@ -284,6 +284,7 @@ mod proxy_ops;
 mod proxy_own;
 mod proxy_own_keys;
 mod proxy_revocable;
+mod proxy_seam;
 mod reflect_apply;
 mod reflect_construct;
 mod regexp_flags_getter;
@@ -952,6 +953,55 @@ mod tests {
     ) -> i64 {
         0
     }
+    // the any lane's Proxy seams (libtorajs_dispatch.a), forwarding
+    // to their kernels as the shipped defaults do
+    #[unsafe(no_mangle)]
+    pub unsafe extern "C" fn __torajs_proxy_set_slow(
+        cell: *mut c_void,
+        key: *mut c_void,
+        tag: u64,
+        value: u64,
+        receiver: u64,
+    ) -> i64 {
+        unsafe { crate::proxy_seam::__torajs_proxy_set_entry(cell, key, tag, value, receiver) }
+    }
+    #[unsafe(no_mangle)]
+    pub unsafe extern "C" fn __torajs_proxy_has_slow(cell: *mut c_void, key: *const c_void) -> i64 {
+        unsafe { crate::proxy_seam::__torajs_proxy_has_entry(cell, key) }
+    }
+    #[unsafe(no_mangle)]
+    pub unsafe extern "C" fn __torajs_proxy_delete_slow(
+        cell: *mut c_void,
+        key: *const c_void,
+        strict: i64,
+    ) -> i64 {
+        unsafe { crate::proxy_seam::__torajs_proxy_delete_entry(cell, key, strict) }
+    }
+    #[unsafe(no_mangle)]
+    pub unsafe extern "C" fn __torajs_proxy_own_descriptor_slow(
+        recv: u64,
+        key: *const c_void,
+    ) -> u64 {
+        unsafe { crate::proxy_own::__torajs_proxy_get_own_descriptor(recv, key) }
+    }
+    #[unsafe(no_mangle)]
+    pub unsafe extern "C" fn __torajs_proxy_create_data_slow(
+        recv: u64,
+        key: *mut c_void,
+        tag: u64,
+        value: u64,
+    ) -> i64 {
+        unsafe { crate::proxy_seam::__torajs_proxy_create_data_entry(recv, key, tag, value) }
+    }
+    #[unsafe(no_mangle)]
+    pub unsafe extern "C" fn __torajs_proxy_receiver_set_slow(
+        recv: u64,
+        key: *mut c_void,
+        tag: u64,
+        value: u64,
+    ) -> i64 {
+        unsafe { crate::proxy_seam::__torajs_proxy_receiver_set_entry(recv, key, tag, value) }
+    }
     // rotation 266 — the RegExpEscape arm's kernel (shipped binary
     // resolves libtorajs_regex.a).
     #[unsafe(no_mangle)]
@@ -1452,6 +1502,10 @@ mod tests {
     pub unsafe extern "C" fn __torajs_anyv_struct_print_inline(_v: u64) {}
     #[unsafe(no_mangle)]
     pub unsafe extern "C" fn __torajs_anyv_struct_print_inline_at(_v: u64, _indent: u32) {}
+    #[unsafe(no_mangle)]
+    pub unsafe extern "C" fn __torajs_struct_inspect_hooked(_cell: *const c_void) -> i32 {
+        0
+    }
     #[unsafe(no_mangle)]
     pub unsafe extern "C" fn __torajs_fn_print_inline(_fn_addr: u64) {}
     #[unsafe(no_mangle)]
@@ -2060,7 +2114,7 @@ mod tests {
         __torajs_finreg_unregister,
         __torajs_finreg_queue_pop,
         __torajs_finreg_take_pending,
-        __torajs_host_job_drain_install,
+        __torajs_host_source_install,
         __torajs_typedarray_is_kind,
         __torajs_typedarray_create,
         __torajs_typedarray_tracks_length,

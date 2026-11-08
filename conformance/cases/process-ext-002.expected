@@ -1,0 +1,26 @@
+true
+3 3
+true true
+false 0
+first, tick 1 a, once 1, first, tick 2 b
+1
+0
+2
+warning careful
+1
+this is process true 7
+2
+undefined
+RangeError ERR_OUT_OF_RANGE The value of "code" is out of range. It must be an integer. Received 1.5
+RangeError ERR_OUT_OF_RANGE The value of "code" is out of range. It must be an integer. Received NaN
+TypeError ERR_INVALID_ARG_TYPE The "code" argument must be of type number. Received type string ('abc')
+TypeError ERR_INVALID_ARG_TYPE The "code" argument must be of type number. Received type string ('')
+RangeError ERR_OUT_OF_RANGE The value of "code" is out of range. It must be an integer. Received 1.5
+RangeError ERR_OUT_OF_RANGE The value of "code" is out of range. It must be >= -9007199254740991 && <= 9007199254740991. Received 9_007_199_254_740_992
+exit RangeError ERR_OUT_OF_RANGE
+The "code" argument must be of type number. Received type string ('abcdefghijklmnopqrstuvwxy...')
+end of body
+microtask
+beforeExit 2 1
+queued in round 1
+exit 2 1 true

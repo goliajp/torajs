@@ -34,6 +34,7 @@ mod class;
 mod dispatch;
 mod probes;
 mod resume;
+mod wide_map;
 
 use crate::ssa::StringLiteral;
 use crate::ssa::{BinOp, BlockId, Function, IPred, InstKind, Operand, Terminator, Type, ValueId};

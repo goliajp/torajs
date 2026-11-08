@@ -76,6 +76,16 @@ pub fn getpid() -> i32 {
     n as i32
 }
 
+/// `kill(pid, sig) -> Ok(()) | Err(errno)`. Signal 0 sends nothing and
+/// only probes that `pid` exists and may be signalled. The third
+/// argument is Darwin's POSIX-conformance flag, which libc's `kill`
+/// passes as 1; Linux reads two arguments.
+#[inline]
+pub fn kill(pid: i32, sig: i32) -> Result<(), Errno> {
+    let raw = unsafe { syscall3(SYS_KILL, pid as i64, sig as i64, 1) };
+    decode(raw).map(|_| ())
+}
+
 /// `mmap` with the canonical "give me fresh zero-filled memory"
 /// flags (`MAP_PRIVATE | MAP_ANON`, read+write, no backing file).
 ///
@@ -145,6 +155,13 @@ mod tests {
         let msg = b"v0.7-A1 step4 safe wrapper write\n";
         let n = unsafe { write(STDOUT_FD, msg) }.expect("write");
         assert_eq!(n, msg.len());
+    }
+
+    #[test]
+    fn kill_probes_and_reports_a_missing_process() {
+        assert_eq!(kill(getpid(), 0), Ok(()));
+        // ESRCH: above every pid either kernel hands out
+        assert_eq!(kill(99_999_999, 0), Err(Errno(3)));
     }
 
     #[test]

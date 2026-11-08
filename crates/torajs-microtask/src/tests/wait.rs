@@ -128,9 +128,3 @@ fn an_awaited_byte_left_unset_answers_0() {
     }
     assert_eq!(seen(), vec![4]);
 }
-
-#[test]
-fn no_host_job_drain_installed_runs_none() {
-    let _g = TEST_LOCK.lock().unwrap();
-    assert_eq!(unsafe { crate::wait::__torajs_microtask_host_job() }, 0);
-}

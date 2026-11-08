@@ -26,43 +26,32 @@ impl UndefMemo {
 
 /// The closure's visited set: one bit per atom and per whole section
 /// of the members it walks, each member named by its position in the
-/// walk.
+/// walk. A member's bits sit as its liveness does
+/// ([`MemberReach::bit_count`]), from the member's base.
 pub(crate) struct Seen {
-    /// Per member, per section: where its atoms start in `atoms`.
-    base: Vec<Vec<usize>>,
-    atoms: Vec<bool>,
-    whole: Vec<Vec<bool>>,
+    /// Per member: where its bits start in `bits`.
+    base: Vec<usize>,
+    bits: Vec<bool>,
 }
 
 impl Seen {
     pub(crate) fn new(members: &[MemberReach<'_>]) -> Self {
-        let mut seen = Seen {
-            base: Vec::with_capacity(members.len()),
-            atoms: Vec::new(),
-            whole: Vec::with_capacity(members.len()),
-        };
+        let mut base = Vec::with_capacity(members.len());
         let mut n = 0;
         for r in members {
-            seen.base.push(
-                r.sects
-                    .iter()
-                    .map(|sa| {
-                        let at = n;
-                        n += sa.atoms.len();
-                        at
-                    })
-                    .collect(),
-            );
-            seen.whole.push(vec![false; r.sects.len()]);
+            base.push(n);
+            n += r.bit_count();
         }
-        seen.atoms = vec![false; n];
-        seen
+        Seen {
+            base,
+            bits: vec![false; n],
+        }
     }
 
-    /// Mark `node` of walked member `m` visited; true on its first
-    /// visit. A section outside the member is never recorded —
+    /// Mark `node` of walked member `m` (`members[m]`) visited; true on
+    /// its first visit. A section outside the member is never recorded —
     /// expanding it does nothing, so a repeat costs nothing.
-    pub(crate) fn insert(&mut self, m: usize, node: Node) -> bool {
+    pub(crate) fn insert(&mut self, members: &[MemberReach<'_>], m: usize, node: Node) -> bool {
         let (sect, atom) = match node {
             Node::Atom { sect, atom, .. } => (sect, Some(atom)),
             Node::AllSect { sect, .. } => (sect, None),
@@ -70,11 +59,11 @@ impl Seen {
         let Some(s) = (sect as usize).checked_sub(1) else {
             return true;
         };
-        let bit = match atom {
-            Some(a) => self.base[m].get(s).map(|&at| &mut self.atoms[at + a]),
-            None => self.whole[m].get_mut(s),
+        let Some(info) = members[m].sects.get(s) else {
+            return true;
         };
-        bit.is_none_or(|b| !std::mem::replace(b, true))
+        let at = self.base[m] + atom.map_or(s, |a| info.live_at + a);
+        !std::mem::replace(&mut self.bits[at], true)
     }
 }
 
@@ -101,18 +90,18 @@ mod tests {
         let members = [member(&[2, 3]), member(&[1])];
         let mut seen = Seen::new(&members);
         let atom = |key, sect, atom| Node::Atom { key, sect, atom };
-        assert!(seen.insert(0, atom((0, 3), 2, 2)));
-        assert!(!seen.insert(0, atom((0, 3), 2, 2)));
-        assert!(seen.insert(0, atom((0, 3), 1, 1)));
-        assert!(seen.insert(1, atom((1, 0), 1, 0)));
-        assert!(!seen.insert(1, atom((1, 0), 1, 0)));
+        assert!(seen.insert(&members, 0, atom((0, 3), 2, 2)));
+        assert!(!seen.insert(&members, 0, atom((0, 3), 2, 2)));
+        assert!(seen.insert(&members, 0, atom((0, 3), 1, 1)));
+        assert!(seen.insert(&members, 1, atom((1, 0), 1, 0)));
+        assert!(!seen.insert(&members, 1, atom((1, 0), 1, 0)));
         let whole = Node::AllSect {
             key: (0, 3),
             sect: 2,
         };
-        assert!(seen.insert(0, whole));
-        assert!(!seen.insert(0, whole));
-        assert!(!seen.insert(0, atom((0, 3), 2, 2)));
+        assert!(seen.insert(&members, 0, whole));
+        assert!(!seen.insert(&members, 0, whole));
+        assert!(!seen.insert(&members, 0, atom((0, 3), 2, 2)));
     }
 
     #[test]
@@ -121,8 +110,8 @@ mod tests {
         let mut seen = Seen::new(&members);
         for sect in [0, 9] {
             let node = Node::AllSect { key: (0, 0), sect };
-            assert!(seen.insert(0, node));
-            assert!(seen.insert(0, node));
+            assert!(seen.insert(&members, 0, node));
+            assert!(seen.insert(&members, 0, node));
         }
     }
 }

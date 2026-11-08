@@ -13,6 +13,7 @@ use super::{
     sibcall_emit, terminator, terminator_plan, throw_reg, throw_reg_emit, write_u32,
 };
 use crate::frame::FrameLayout;
+use crate::isa::Arm64;
 use crate::regalloc::Assignment;
 use crate::reloc::Reloc;
 
@@ -42,7 +43,12 @@ pub(crate) fn emit_body(
         HashMap::with_capacity_and_hasher(func.blocks.len(), Default::default());
 
     let shrink = open_frame(&mut bytes, func, alloc, frame, pin);
-    let frameless = FrameLayout::leaf_no_spill();
+    let in_slots = frame.in_slots;
+    // a frameless return still releases the arguments the function does
+    let frameless = FrameLayout {
+        pops: frame.pops,
+        ..FrameLayout::leaf_no_spill()
+    };
 
     let fusions = fusions::Fusions::of(func, alloc, facts, role, bit_tests);
 
@@ -80,7 +86,8 @@ pub(crate) fn emit_body(
         }
         let probe = fusions.reads_throw_reg(block.id.0);
         let fused = fusions.cmp_of(block.id.0).filter(|_| !probe);
-        let sib = sibcall::plan(func, block, &landing.blocks_by_id, alloc, facts, role)
+        let planned = (facts, role, in_slots);
+        let sib = sibcall::plan::<Arm64>(func, block, &landing.blocks_by_id, alloc, planned)
             .filter(|_| !pin.is_entry());
         let body = sib.as_ref().map_or(block.insts.len(), |s| s.at);
         let at = (block, body, block_slot);

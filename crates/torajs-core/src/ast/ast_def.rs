@@ -53,12 +53,11 @@ pub struct Ast {
     /// (a named fn expression's self-name still wins per §15.5.5).
     pub closure_dstr_names: std::collections::HashMap<String, String>,
     /// Hoisted generator-expression decl name (`__genexpr_N`) → the name a `.name` read must
-    /// answer. `hoist_gen_fn_exprs` erases the expression's syntactic position before pass-2B
-    /// can see it, so it resolves NamedEvaluation itself and parks the verdict here; the fn-
-    /// name registry reads it in place of the synthetic mint. An anonymous expression in no
-    /// naming position lands an EMPTY string (the ES answer), so a missing key means "not a
-    /// hoisted generator expression". An object literal's `*m() {}` (`__obj_gen_method_N`)
-    /// parks its key.
+    /// answer. `hoist_gen_fn_exprs` erases the expression's syntactic position before pass-2B can
+    /// see it, so it resolves NamedEvaluation itself and parks the verdict here; the fn-name
+    /// registry reads it in place of the synthetic mint. An anonymous expression in no naming
+    /// position lands an EMPTY string (the ES answer), so a missing key means "not a hoisted
+    /// generator expression". An object literal's `*m() {}` (`__obj_gen_method_N`) parks its key.
     pub genexpr_names: std::collections::HashMap<String, String>,
     /// Lifted nested-function symbol (`__nested_<parent>_<name>_<n>`) → the name it was written
     /// with. §B.3.3's hoist renames the declaration so two blocks can each declare `f`, and the

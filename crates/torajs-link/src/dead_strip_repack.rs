@@ -20,7 +20,7 @@ use torajs_codegen::CompiledFunction;
 use crate::archive_link_extra_syms::collect_extra_defined_syms;
 use crate::archives_merge::{MergedArchives, compute_required_members_cached};
 use crate::dead_strip_cut::Cut;
-use crate::dead_strip_reach::{MemberReach, SectAtoms, compute_reachability};
+use crate::dead_strip_reach::{MemberReach, Sect, compute_reachability};
 use crate::dead_strip_reach_cache::ReachCache;
 use crate::dead_strip_rewrite::{DeadRowPlacement, StrippedMember};
 use crate::format::ObjectFormat;
@@ -159,7 +159,7 @@ pub(crate) fn install_cuts(
 /// has no bytes to drop; the TLV family flows through dedicated
 /// descriptor / thunk layout passes (and is rooted by the closure
 /// anyway); flag-rooted sections come back `all_live`.
-fn strippable(sa: &SectAtoms) -> bool {
+fn strippable(sa: &Sect<'_>) -> bool {
     if sa.no_file_storage || sa.all_live || sa.size == 0 {
         return false;
     }
@@ -203,13 +203,12 @@ pub(crate) type Eligible<'r> = (u8, Vec<(u64, u64)>, &'r [bool]);
 /// Every section of `reach` the rewriter may cut, in section order.
 pub(crate) fn eligible_sections<'r>(reach: &'r MemberReach<'_>) -> Vec<Eligible<'r>> {
     reach
-        .sects
-        .iter()
+        .sections()
         .enumerate()
         .filter(|(_, sa)| strippable(sa))
         .map(|(i, sa)| {
             let atoms_rel = sa.atoms.iter().map(|&(s, e)| (s - sa.addr, e - sa.addr));
-            ((i + 1) as u8, atoms_rel.collect(), &sa.live[..])
+            ((i + 1) as u8, atoms_rel.collect(), sa.live)
         })
         .collect()
 }

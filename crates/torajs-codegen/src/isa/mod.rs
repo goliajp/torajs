@@ -18,10 +18,9 @@ pub use x86_64::X86_64;
 
 use torajs_core::ssa::{FuncId, Function, Module, TargetFacts};
 
-use crate::CompiledFunction;
 use crate::compile::pin_reg::PinRole;
 use crate::compile::throw_reg::Role;
-use crate::compile::{EmittedBody, ModuleFacts};
+use crate::compile::{EmittedBody, ModuleFacts, WithLoops};
 use crate::frame::FrameLayout;
 use crate::reg::{Fpr, Gpr};
 use crate::regalloc::Assignment;
@@ -189,10 +188,6 @@ pub trait Complete: Isa {
         facts: &ModuleFacts,
     ) -> Result<WithLoops, Self::Unsupported>;
 }
-
-/// A compiled function and the byte ranges `[start, end)` of its
-/// loops, shortest first.
-pub type WithLoops = (CompiledFunction, Vec<(u32, u32)>);
 
 const fn gpr_mask(regs: &[Gpr]) -> u64 {
     let (mut m, mut i) = (0u64, 0);

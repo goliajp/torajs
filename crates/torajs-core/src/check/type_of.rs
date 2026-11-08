@@ -251,8 +251,8 @@ impl Checker {
             }
             Expr::PostIncr { target, .. } => {
                 // `x++` / `x--` — Number target → Number result.
-                // See [`crate::check_type_of_misc::check_post_incr`].
-                crate::check_type_of_misc::check_post_incr(self, ast, *target)
+                // See [`crate::check_type_of_post_incr::check_post_incr`].
+                crate::check_type_of_post_incr::check_post_incr(self, ast, *target)
             }
             // V3-18 m1.h.6 — comma operator `(a, b)` evaluates left
             // (side effects, value discarded) then right; result type

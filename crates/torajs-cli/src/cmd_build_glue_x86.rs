@@ -81,12 +81,12 @@ impl Glue for X86_64 {
     /// The stub is entered with rsp 8 past a 16-byte boundary, so the
     /// pad is too; the seventh slot, `[rsp]`, is one the pad never
     /// reads.
-    fn reject_stub(fam: u32, pad: String) -> Code {
+    fn reject_stub(fam: u32, pad: &str) -> Code {
         let fam = i32::try_from(fam).expect("a family id fits an imm32");
         let (mut bytes, mut relocs) = (Vec::with_capacity(23), Vec::with_capacity(1));
         put(&mut bytes, sub_ri(Rsp, REJECT_FRAME));
         put(&mut bytes, mov_mi32(Mem::base_disp(Rsp, 8), fam));
-        put_to(&mut bytes, &mut relocs, call_rel32(), &pad);
+        put_to(&mut bytes, &mut relocs, call_rel32(), pad);
         put(&mut bytes, add_ri(Rsp, REJECT_FRAME));
         put(&mut bytes, ret());
         (bytes, relocs)
@@ -148,7 +148,7 @@ mod tests {
 
     #[test]
     fn a_reject_stub_passes_its_family_in_the_eighth_slot() {
-        let (bytes, relocs) = X86_64::reject_stub(65, "__torajs_dispatch_stub_reject".into());
+        let (bytes, relocs) = X86_64::reject_stub(65, "__torajs_dispatch_stub_reject");
         #[rustfmt::skip]
         let want = [
             0x48, 0x83, 0xEC, 0x18,                         // sub rsp, 24

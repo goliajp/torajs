@@ -44,6 +44,15 @@ fn linux_arm64_is_a_static_elf() {
 }
 
 #[test]
+fn linux_x86_64_is_a_static_elf() {
+    let t: Target = "x86_64-unknown-linux-musl".parse().unwrap();
+    assert_eq!(
+        (t.isa(), t.os(), t.env(), t.format()),
+        (Isa::X86_64, Os::Linux, Env::Musl, Format::Elf64)
+    );
+}
+
+#[test]
 fn planned_triples_are_not_yet_supported() {
     for s in TABLE.iter().filter(|s| s.status == Status::Planned) {
         assert_eq!(
@@ -187,7 +196,7 @@ fn freestanding_matches_neither_node_nor_browser() {
 
 #[cfg(all(target_arch = "x86_64", target_os = "linux"))]
 #[test]
-fn host_is_linux_x86_64() {
+fn x86_64_linux_host_is_static_musl() {
     assert_eq!(
         Target::host().unwrap().triple(),
         "x86_64-unknown-linux-musl"

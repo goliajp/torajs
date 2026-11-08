@@ -69,30 +69,50 @@ pub(super) fn declare_intrinsic_batches(
     (init_a, init_b, init_c, init_d)
 }
 
-/// The kernels behind `crypto`, `process.env` and the built-in `os`,
-/// `child_process` and `util/types` modules, each declared only where
-/// the program names one of its callees: a declaration takes a module
-/// function index that later symbol names spell. One walk over the
-/// expressions answers all five; the declaration order is fixed so
+/// The kernels behind `crypto`, `process.env`, the host-asking
+/// `process` members, the built-in `os`, `child_process` and
+/// `util/types` modules and the text codec classes, each declared only
+/// where the program names one of its callees: a declaration takes a
+/// module function index that later symbol names spell. One walk over
+/// the expressions answers all seven; the declaration order is fixed so
 /// symbol names stay stable.
 fn declare_host_kernels(
     ast: &crate::ast::Ast,
     module: &mut Module,
     fn_table: &mut HashMap<String, FuncId>,
 ) {
-    use crate::ssa_lower_call_class_synth::{child_process, crypto, os, process_env, util_types};
+    use crate::modules::load_builtin::PROCESS_END;
+    use crate::ssa_lower_call_class_synth::{
+        child_process, crypto, os, process_env, procx, text_codec, url, util_types,
+    };
     let (mut crypto_used, mut env_used, mut os_used) = (false, false, false);
     let (mut child_process_used, mut util_types_used) = (false, false);
+    let (mut url_used, mut url_printed) = (false, false);
+    let mut procx_used = false;
+    let mut text_codec_used = false;
     for e in &ast.exprs {
+        // every name below is in the runtime's reserved spelling: most
+        // identifiers leave at the prefix
         let crate::ast::Expr::Ident(n) = e else {
             continue;
         };
+        if !n.starts_with("__torajs_") {
+            continue;
+        }
         match n.as_str() {
             crypto::RANDOM_FILL | crypto::RANDOM_UUID => crypto_used = true,
             process_env::ENV_PAIRS => env_used = true,
             os::TEXT | os::NUMBER => os_used = true,
+            procx::TEXT | procx::NUMBER | PROCESS_END => procx_used = true,
             child_process::RUN | child_process::UTF8 => child_process_used = true,
             util_types::IS_PROMISE => util_types_used = true,
+            url::PARSE | url::PART | url::INSTALL => url_used = true,
+            url::INSPECT => url_printed = true,
+            text_codec::LABEL
+            | text_codec::ENCODE
+            | text_codec::ENCODE_INTO
+            | text_codec::ENCODED_LEN
+            | text_codec::DECODE => text_codec_used = true,
             _ => {}
         }
     }
@@ -110,5 +130,17 @@ fn declare_host_kernels(
     }
     if util_types_used {
         util_types::declare(module, fn_table);
+    }
+    if url_used {
+        url::declare(module, fn_table);
+    }
+    if url_printed {
+        url::declare_inspect(module, fn_table);
+    }
+    if procx_used {
+        procx::declare(module, fn_table);
+    }
+    if text_codec_used {
+        text_codec::declare(module, fn_table);
     }
 }

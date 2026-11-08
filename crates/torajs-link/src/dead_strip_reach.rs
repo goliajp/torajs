@@ -68,17 +68,37 @@ pub(crate) struct SectAtoms {
     pub(crate) sectname: [u8; 16],
     pub(crate) is_text: bool,
     pub(crate) atoms: Rc<[(u64, u64)]>,
-    pub(crate) live: Vec<bool>,
+    /// Where this section's atom bits start in its member's liveness.
+    pub(crate) live_at: usize,
+}
+
+/// One section of a member, with its liveness.
+pub(crate) struct Sect<'r> {
+    pub(crate) info: &'r SectAtoms,
+    pub(crate) live: &'r [bool],
+    /// Made live whole: an edge with no atom anchor, or a flag root.
     pub(crate) all_live: bool,
 }
 
+impl std::ops::Deref for Sect<'_> {
+    type Target = SectAtoms;
+
+    fn deref(&self) -> &SectAtoms {
+        self.info
+    }
+}
+
 /// Per-member reachability state. Everything but the liveness bits
-/// is shared with the link's [`ReachCache`].
+/// is shared with the link's [`ReachCache`], so a fresh copy is one
+/// allocation.
 #[derive(Clone)]
 pub(crate) struct MemberReach<'a> {
     pub(crate) member_name: MemberName<'a>,
     /// Indexed by 1-based section ordinal − 1.
-    pub(crate) sects: Vec<SectAtoms>,
+    pub(crate) sects: Rc<[SectAtoms]>,
+    /// One whole-section bit per section, then each section's atom
+    /// bits from its `live_at`.
+    live: Vec<bool>,
     pub(crate) nlist: Rc<[NlEntry<'a>]>,
     /// Defined (N_SECT) symbols by name → (n_sect, n_value), sorted.
     pub(crate) defined: Rc<[(&'a str, u8, u64)]>,
@@ -86,6 +106,64 @@ pub(crate) struct MemberReach<'a> {
     /// one `N_SECT` row carries them).
     pub(crate) dup_defined: Rc<[&'a str]>,
     pub(crate) no_dead_strip: Rc<[u32]>,
+}
+
+impl<'a> MemberReach<'a> {
+    /// `sects` with every atom dead.
+    pub(crate) fn new(
+        member_name: MemberName<'a>,
+        sects: Rc<[SectAtoms]>,
+        nlist: Rc<[NlEntry<'a>]>,
+        defined: Rc<[(&'a str, u8, u64)]>,
+        dup_defined: Rc<[&'a str]>,
+        no_dead_strip: Rc<[u32]>,
+    ) -> Self {
+        let bits = sects.last().map_or(0, |s| s.live_at + s.atoms.len());
+        MemberReach {
+            member_name,
+            live: vec![false; bits],
+            sects,
+            nlist,
+            defined,
+            dup_defined,
+            no_dead_strip,
+        }
+    }
+
+    /// How many liveness bits the member holds: one per section, then
+    /// one per atom.
+    pub(crate) fn bit_count(&self) -> usize {
+        self.live.len()
+    }
+
+    /// Section `i` (ordinal − 1).
+    pub(crate) fn sect(&self, i: usize) -> Option<Sect<'_>> {
+        let info = self.sects.get(i)?;
+        Some(Sect {
+            info,
+            live: &self.live[info.live_at..info.live_at + info.atoms.len()],
+            all_live: self.live[i],
+        })
+    }
+
+    /// Every section, in ordinal order.
+    pub(crate) fn sections(&self) -> impl Iterator<Item = Sect<'_>> {
+        (0..self.sects.len()).filter_map(|i| self.sect(i))
+    }
+
+    /// The atom bits of section `i` (ordinal − 1).
+    pub(crate) fn live_mut(&mut self, i: usize) -> Option<&mut [bool]> {
+        let s = self.sects.get(i)?;
+        Some(&mut self.live[s.live_at..s.live_at + s.atoms.len()])
+    }
+
+    /// Mark section `i` live whole, every atom with it.
+    pub(crate) fn set_all_live(&mut self, i: usize) {
+        if let Some(l) = self.live_mut(i) {
+            l.fill(true);
+            self.live[i] = true;
+        }
+    }
 }
 
 /// Worklist node.

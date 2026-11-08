@@ -4,7 +4,7 @@
 /// entries whose text liveness un-assumes the stub, landing-pad fam
 /// id). The join seam's enabler is the exotic-flag writer; the
 /// species probe's enablers are the two props-bag creators.
-pub(super) const SYMBOL_STUBS: [(&str, &[&str], u32); 22] = [
+pub(super) const SYMBOL_STUBS: [(&str, &[&str], u32); 34] = [
     (
         "___torajs_arr_join_exotic",
         &["___torajs_arr_flag_exotic"],
@@ -177,10 +177,32 @@ pub(super) const SYMBOL_STUBS: [(&str, &[&str], u32); 22] = [
     // pad that every program links.
     (
         "___torajs_dynobj_define_from_desc_forward",
-        &["___torajs_proxy_create", "___torajs_proxy_revocable"],
+        &PROXY_MAKERS,
         66,
     ),
+    // the Proxy internal methods other runtime crates call on a cell
+    // whose tag they read as Proxy (§10.5.1 / .2 / .3 from torajs-meta,
+    // §10.5.6 from the dynobj define, the value drop's Proxy arm), and
+    // nothing in torajs-anyvalue calls by name, so the stub reaches
+    // every call. Same enablers and the same pad as the forward above.
+    ("___torajs_proxy_get_prototype_of", &PROXY_MAKERS, 66),
+    ("___torajs_proxy_set_prototype_of", &PROXY_MAKERS, 66),
+    ("___torajs_proxy_is_extensible", &PROXY_MAKERS, 66),
+    ("___torajs_proxy_define_from_flags", &PROXY_MAKERS, 66),
+    ("___torajs_proxy_drop", &PROXY_MAKERS, 66),
+    ("___torajs_proxy_get_own_descriptor", &PROXY_MAKERS, 66),
+    // the any lane's own Proxy branches, each behind a seam of
+    // torajs-dispatch (`torajs-anyvalue/src/proxy_seam.rs`)
+    ("___torajs_proxy_set_slow", &PROXY_MAKERS, 66),
+    ("___torajs_proxy_has_slow", &PROXY_MAKERS, 66),
+    ("___torajs_proxy_delete_slow", &PROXY_MAKERS, 66),
+    ("___torajs_proxy_own_descriptor_slow", &PROXY_MAKERS, 66),
+    ("___torajs_proxy_create_data_slow", &PROXY_MAKERS, 66),
+    ("___torajs_proxy_receiver_set_slow", &PROXY_MAKERS, 66),
 ];
+
+/// The one writer of the Proxy tag and the entry that wraps it.
+const PROXY_MAKERS: [&str; 2] = ["___torajs_proxy_create", "___torajs_proxy_revocable"];
 
 /// Every entry that turns an array's NULL props slot into a bag; the
 /// index-only attach (holes) is a bag writer but never a named one.

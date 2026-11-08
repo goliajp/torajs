@@ -156,7 +156,7 @@ pub(crate) unsafe fn str_index_enumerable(len: u64, key: *const c_void) -> i64 {
 /// its [[GetOwnProperty]] reports.
 unsafe fn proxy_enumerable(recv: AnyValue, key: *const c_void) -> bool {
     unsafe {
-        let d = crate::proxy_own::__torajs_proxy_get_own_descriptor(recv, key);
+        let d = crate::proxy_seam::own_descriptor(recv, key);
         if is_undefined(d) {
             return false;
         }

@@ -1,0 +1,79 @@
+//! `tr run` on an arm64 macOS host: the program is linked against
+//! the prelinked runtime image tr embeds (rtlinked.rs) and runs inside
+//! the tr process, with no runtime link, no file written and no new
+//! executable started. The program's exit is the process's exit: a
+//! status code it returns or passes to `process.exit`, or the signal
+//! that kills it.
+
+use std::ffi::CString;
+use std::process::ExitCode;
+
+use torajs_codegen::isa::Arm64;
+use torajs_core::ssa::Module;
+use torajs_link::format::MachO;
+use torajs_link::phase_timer::PhaseTimer;
+use torajs_link::rtlinked_build::USER_TABLE_NAMES;
+use torajs_link::rtlinked_format::RtLinkedImage;
+use torajs_link::rtlinked_program::link_program_for_image;
+use torajs_runload::{bind_tlv, bind_user_tables, enter, image, image_export, program};
+
+use crate::cmd_build_link_config::build_prelinked_link_config;
+use crate::rtlinked::RTLINKED_IMAGE;
+
+/// The runtime's process exit: flush, then the exit system call.
+const PROCESS_EXIT: &str = "___torajs_process_exit";
+
+/// Link, place and enter `module`; returns only when placing fails.
+/// The program sees `script` as its `argv[0]`, then `args`.
+pub(crate) fn run(module: &Module, script: &str, args: &[String]) -> ExitCode {
+    let argv: Vec<CString> = std::iter::once(script)
+        .chain(args.iter().map(String::as_str))
+        .map(|a| CString::new(a).expect("argv strings hold no NUL"))
+        .collect();
+    let mut t = PhaseTimer::start(1);
+    let img = RtLinkedImage::parse(RTLINKED_IMAGE).expect("the embedded image parses");
+    let at = match image::reserve(&img) {
+        Ok(at) => at,
+        Err(e) => return fail("reserve", e),
+    };
+    t.tick("inproc_reserve");
+    let cfg = build_prelinked_link_config::<MachO, Arm64>(MachO, module);
+    t.tick("build_link_config");
+    let prog = match link_program_for_image(cfg, &img, at.image_at, at.program_at) {
+        Ok(p) => p,
+        Err(e) => {
+            eprintln!("link error: {e:?}");
+            return ExitCode::from(1);
+        }
+    };
+    t.tick("inproc_link");
+    let tables: Vec<(&str, Option<u64>)> = USER_TABLE_NAMES
+        .iter()
+        .copied()
+        .zip(prog.user_tables.iter().copied())
+        .collect();
+    // SAFETY: `at` was reserved for this image, nothing else maps into
+    // it, and the image is the one tr embeds
+    let entry = unsafe {
+        let placed = image::map_image(&img, &at)
+            .and_then(|()| program::map_program(&prog.macho, &at))
+            .and_then(|entry| bind_user_tables(&img, &at, &tables).map(|()| entry))
+            .and_then(|entry| bind_tlv(&img, &at).map(|()| entry));
+        match placed {
+            Ok(entry) => entry,
+            Err(e) => return fail("place", e),
+        }
+    };
+    let exit = match image_export(&img, &at, PROCESS_EXIT) {
+        Ok(a) => a,
+        Err(e) => return fail("place", e),
+    };
+    t.tick("inproc_place");
+    // SAFETY: the program and the image are placed and bound
+    unsafe { enter::enter(entry, exit, &argv) }
+}
+
+fn fail(what: &str, e: torajs_runload::LoadError) -> ExitCode {
+    eprintln!("tr run: in-process {what}: {e:?}");
+    ExitCode::from(1)
+}

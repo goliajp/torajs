@@ -148,7 +148,7 @@ impl Working {
         for (stub, &a) in cfg.guarded_stubs.iter().zip(applied) {
             if a {
                 funcs.push(CompiledFunction {
-                    name: stub.sym.clone(),
+                    name: stub.sym.to_string(),
                     bytes: stub.bytes.clone(),
                     relocs: stub.relocs.clone(),
                     frame: FrameLayout::leaf_no_spill(),

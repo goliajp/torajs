@@ -34,6 +34,11 @@ pub(crate) fn print_usage() {
         "                         --target-cpu <name>: the arm64 core (see `tr build --help`)"
     );
     println!("                         --conditions <name>: as for run");
+    println!("    test [path]...       build and run each test file (node:test), spec reporter");
+    println!(
+        "                         a directory, or the current one when none is given, is searched"
+    );
+    println!("                         for Node's default patterns (*.test.ts, test/**/*.js, ...)");
     println!("    ssa-demo             print a hand-built SSA fib40 (P3.5 step 1 leftover)");
     println!("    lsp                  speak Language Server Protocol over stdio");
     println!("    lsp-bench            measure LSP latency on a synthetic 1K-line fixture");
@@ -59,4 +64,8 @@ pub(crate) fn print_usage() {
     println!("    --help, -h           print this help");
     println!();
     println!("Use `-` as the file to read from stdin.");
+    println!();
+    println!("ENVIRONMENT:");
+    println!("    TORAJS_RUN_SPAWN=1   tr run: start the program as a child executable instead of");
+    println!("                         running it inside tr (the arm64 macOS default)");
 }

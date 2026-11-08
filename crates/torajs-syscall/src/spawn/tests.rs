@@ -124,3 +124,20 @@ fn writing_to_a_child_that_left_answers_epipe() {
     assert_eq!(e.0, EPIPE);
     crate::close(wr).unwrap();
 }
+
+#[test]
+fn a_wait_with_a_limit_ends_at_it_and_sees_what_is_ready_before() {
+    let [rd, wr] = pipe().unwrap();
+    let mut fds = [PollFd {
+        fd: rd,
+        events: POLLIN,
+        revents: 0,
+    }];
+    assert_eq!(poll_for(&mut fds, 10).unwrap(), 0);
+    assert_eq!(fds[0].revents, 0);
+    assert_eq!(unsafe { crate::write(wr, b"x") }.unwrap(), 1);
+    assert_eq!(poll_for(&mut fds, 10_000).unwrap(), 1);
+    assert_eq!(fds[0].revents & POLLIN, POLLIN);
+    crate::close(rd).unwrap();
+    crate::close(wr).unwrap();
+}

@@ -1,0 +1,118 @@
+URL {
+  n: 1,
+  s: "local",
+}
+URL {
+  href: 'https://a/b?k=v',
+  origin: 'https://a',
+  protocol: 'https:',
+  username: '',
+  password: '',
+  host: 'a',
+  hostname: 'a',
+  port: '',
+  pathname: '/b',
+  search: '?k=v',
+  searchParams: URLSearchParams { 'k' => 'v' },
+  hash: ''
+}
+[
+  URL {
+    n: 1,
+    s: "local",
+  }, URL {
+  href: 'https://a/b?k=v',
+  origin: 'https://a',
+  protocol: 'https:',
+  username: '',
+  password: '',
+  host: 'a',
+  hostname: 'a',
+  port: '',
+  pathname: '/b',
+  search: '?k=v',
+  searchParams: URLSearchParams { 'k' => 'v' },
+  hash: ''
+}
+]
+{
+  own: URL {
+    n: 1,
+    s: "local",
+  },
+  u: URL {
+  href: 'https://a/b?k=v',
+  origin: 'https://a',
+  protocol: 'https:',
+  username: '',
+  password: '',
+  host: 'a',
+  hostname: 'a',
+  port: '',
+  pathname: '/b',
+  search: '?k=v',
+  searchParams: URLSearchParams { 'k' => 'v' },
+  hash: ''
+},
+}
+URL {
+  n: 1,
+  s: "local",
+}
+[
+  Boxed {
+  href: 'https://n/',
+  origin: 'https://n',
+  protocol: 'https:',
+  username: '',
+  password: '',
+  host: 'n',
+  hostname: 'n',
+  port: '',
+  pathname: '/',
+  search: '',
+  searchParams: URLSearchParams {},
+  hash: ''
+}, Boxed {
+  href: 'https://s/',
+  origin: 'https://s',
+  protocol: 'https:',
+  username: '',
+  password: '',
+  host: 's',
+  hostname: 's',
+  port: '',
+  pathname: '/',
+  search: '',
+  searchParams: URLSearchParams {},
+  hash: ''
+}, Wide {
+  href: 'https://w/',
+  origin: 'https://w',
+  protocol: 'https:',
+  username: '',
+  password: '',
+  host: 'w',
+  hostname: 'w',
+  port: '',
+  pathname: '/',
+  search: '',
+  searchParams: URLSearchParams {},
+  hash: ''
+}
+]
+Wide {
+  href: 'https://w/',
+  origin: 'https://w',
+  protocol: 'https:',
+  username: '',
+  password: '',
+  host: 'w',
+  hostname: 'w',
+  port: '',
+  pathname: '/',
+  search: '',
+  searchParams: URLSearchParams {},
+  hash: ''
+}
+t 2 https://w/

@@ -67,6 +67,9 @@ pub(crate) struct ModuleScans {
     /// the module hold a closure release to settle
     /// (`ssa_lower_emit_drop_value::closure::settle_releases`).
     pub(crate) closure_releases: std::cell::Cell<bool>,
+    /// The injected `process` object's end (`load_builtin::PROCESS_END`),
+    /// looked up once by the module body, which alone calls it.
+    pub(crate) process_end: Option<crate::ssa::FuncId>,
     /// The top-level function names whose value leaves a call or
     /// member-base position (`ssa_lower_member_fn_intro::restricted`),
     /// filled by the first `caller` / `arguments` access.
@@ -101,6 +104,7 @@ impl ModuleScans {
                 })
                 .collect(),
             closure_releases: std::cell::Cell::new(false),
+            process_end: None,
             fn_value_escapes: std::cell::OnceCell::new(),
         }
     }

@@ -130,6 +130,7 @@ fn specifiers_that_name_no_file() {
         ("node:util", "node:util"),
         ("util/types", "node:util/types"),
         ("node:util/types", "node:util/types"),
+        ("node:test", "node:test"),
     ] {
         let found = resolve_path(&disk.0, s, DEFAULT_CONDITIONS);
         assert_eq!(found, Ok(PathBuf::from(path)), "{s}");
@@ -141,6 +142,7 @@ fn specifiers_that_name_no_file() {
         "node:fs/x",
         "node:internal/util/inspect",
         "internal/util/inspect",
+        "test",
     ] {
         assert!(resolve_path(&disk.0, s, DEFAULT_CONDITIONS).is_err(), "{s}");
     }

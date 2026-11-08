@@ -22,22 +22,22 @@
 //! supply the argument never evaluates it — exactly the spec's
 //! lazy-initializer semantics.
 //!
-//! Scope of the rewrite: a default whose evaluation provably reaches
-//! the parameter itself or a later one before anything else can
-//! observe it — a BARE identifier, an operand evaluated first (the
-//! left of a binary or logical operator, `??`, `,`, `as`, so
-//! `a = (b &&= 0), b` and `a = (b += 1), b` read `b` first), or a
-//! plain write to such a name (`a = (b = f()), b`: §13.15.2 evaluates
-//! `f()` and PutValue then throws, so the value stays ahead of the
-//! throw). An operand past the first (`x = 1 + x`) or a closure
-//! capture (`a = () => b, b`) stays untouched: a closure may legally
-//! run after the binding initializes, and a later operand cannot be
-//! judged without evaluation order analysis. Runs after `desugar_classes` (methods
-//! are flat `__cm_` FnDecls; hidden leading params never collide
-//! with user names) and before `lift_arrow_fns` (the minted arrow
-//! needs its env like any other).
+//! Scope of the rewrite: every reference to the parameter itself or a
+//! later one that the default evaluates outside a nested function —
+//! those bindings stay uninitialized for the whole initializer, so
+//! reaching the reference is what raises, wherever it sits (`x = x +
+//! 1`, `a = (b &&= 0), b`). A read becomes the throwing call in place;
+//! a write keeps its value ahead of the throw (§13.15.2 evaluates the
+//! value before PutValue raises, §9.1.1.1.5 step 3). A closure capture
+//! (`a = () => b, b`) stays untouched: it may run after the binding
+//! initializes. Runs after `desugar_classes` (methods are flat `__cm_`
+//! FnDecls; hidden leading params never collide with user names) and
+//! before `lift_arrow_fns` (the minted arrow needs its env like any
+//! other).
 
+use super::desugar_with::walk::expr_children;
 use super::{Ast, Expr, ExprId, Param, Stmt};
+use std::collections::HashSet;
 
 pub(crate) fn run(ast: &mut Ast) {
     let mut hits: Vec<Hit> = Vec::new();
@@ -62,48 +62,63 @@ pub(crate) fn run(ast: &mut Ast) {
             collect_param_hits(ast, params, &mut hits);
         }
     }
-    for (eid, name, before) in hits {
-        rewrite_to_throw_iife(ast, eid, &name, before);
+    for hit in hits {
+        match hit {
+            Hit::Read(eid, name) => rewrite_to_throw_iife(ast, eid, &name),
+            Hit::Write(eid, value, name) => {
+                let call = tdz_throw_iife(ast, &name, None, "any");
+                let right = ast.add_expr(call);
+                ast.exprs[eid.0 as usize] = Expr::Sequence { left: value, right };
+            }
+        }
     }
 }
 
-/// Record `(default eid, referenced name, value evaluated first)` for
-/// every default whose evaluation first touches its own parameter or a
-/// later sibling.
+/// A reference a default reaches while the binding is uninitialized:
+/// a read (the node raises in place), or a write with its value.
+enum Hit {
+    Read(ExprId, String),
+    Write(ExprId, ExprId, String),
+}
+
+/// Every reference in a default to its own parameter or a later
+/// sibling that the default itself evaluates.
 fn collect_param_hits(ast: &Ast, params: &[Param], hits: &mut Vec<Hit>) {
     for (i, p) in params.iter().enumerate() {
         let Some(d) = p.default else {
             continue;
         };
-        let dead = |n: &str| params[i..].iter().any(|q| q.name == n);
-        if let Some((name, before)) = first_dead_touch(ast, d, &dead) {
-            hits.push((d, name, before));
-        }
-    }
-}
-
-type Hit = (ExprId, String, Option<ExprId>);
-
-/// The dead name `e` reads or writes before anything else it evaluates
-/// can be seen, with the value a write evaluates ahead of its throw.
-fn first_dead_touch(
-    ast: &Ast,
-    e: ExprId,
-    dead: &dyn Fn(&str) -> bool,
-) -> Option<(String, Option<ExprId>)> {
-    match ast.get_expr(e) {
-        Expr::Ident(n) if dead(n) => Some((n.clone(), None)),
-        Expr::BinOp { left: first, .. }
-        | Expr::Nullish { lhs: first, .. }
-        | Expr::Sequence { left: first, .. }
-        | Expr::As { expr: first, .. } => first_dead_touch(ast, *first, dead),
-        Expr::Assign { target, value } => match ast.get_expr(*target) {
-            Expr::Ident(n) if dead(n) => {
-                first_dead_touch(ast, *value, dead).or(Some((n.clone(), Some(*value))))
-            }
+        let names: HashSet<&str> = params[i..].iter().map(|q| q.name.as_str()).collect();
+        let named = |t: ExprId| match ast.get_expr(t) {
+            Expr::Ident(n) if names.contains(n.as_str()) => Some(n.clone()),
             _ => None,
-        },
-        _ => None,
+        };
+        let mut seen = HashSet::new();
+        let mut stack = vec![d];
+        while let Some(e) = stack.pop() {
+            if !seen.insert(e) {
+                continue;
+            }
+            match ast.get_expr(e) {
+                Expr::Ident(n) if names.contains(n.as_str()) => hits.push(Hit::Read(e, n.clone())),
+                // `new b()` and `b++` read `b` before anything else
+                Expr::New { class_name, .. } if names.contains(class_name.as_str()) => {
+                    hits.push(Hit::Read(e, class_name.clone()));
+                }
+                Expr::PostIncr { target, .. } if let Some(n) = named(*target) => {
+                    hits.push(Hit::Read(e, n));
+                }
+                Expr::Assign { target, value } if let Some(n) = named(*target) => {
+                    hits.push(Hit::Write(e, *value, n));
+                    stack.push(*value);
+                }
+                // a closure may run once the binding exists, and
+                // deleting a binding never reads it
+                Expr::ArrowFn { .. } => {}
+                Expr::Delete { expr } if named(*expr).is_some() => {}
+                _ => stack.extend(expr_children(ast, e)),
+            }
+        }
     }
 }
 
@@ -114,8 +129,8 @@ fn first_dead_touch(
 /// `__new_ReferenceError` (the injected native-error class) — this
 /// pass runs after the `Expr::New`-rewriting passes, so a fresh `New`
 /// node would reach the checker unresolved.
-fn rewrite_to_throw_iife(ast: &mut Ast, eid: ExprId, name: &str, before: Option<ExprId>) {
-    let call = tdz_throw_iife(ast, name, before, "any");
+fn rewrite_to_throw_iife(ast: &mut Ast, eid: ExprId, name: &str) {
+    let call = tdz_throw_iife(ast, name, None, "any");
     ast.exprs[eid.0 as usize] = call;
 }
 

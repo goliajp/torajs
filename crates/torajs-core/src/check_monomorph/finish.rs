@@ -143,6 +143,8 @@ fn hand_over(
     owned_ast: &mut Ast,
     call_retargets: &HashMap<ExprId, String>,
 ) -> WidthTable {
+    let url_reads = std::mem::take(&mut c.url_arg_reads);
+    crate::ast::injected_globals::url::rewrite_args(owned_ast, url_reads, &mut c.expr_types);
     // over every body, specializations and clones included: their
     // checks record faces of their own
     super::let_faces::apply(c, owned_ast);

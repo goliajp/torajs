@@ -24,8 +24,8 @@
 use super::*;
 
 unsafe extern "C" {
-    /// torajs-regex — non-zero iff the cell carries the flag bit.
-    fn __torajs_regex_has_flag(re: *const c_void, bit: i64) -> i64;
+    /// torajs-regex — whether the cell carries the flag bit.
+    fn __torajs_regex_has_flag(re: *const c_void, bit: i64) -> bool;
     /// torajs-throw — record a pending catchable TypeError.
     fn __torajs_throw_type_error(msg: *const core::ffi::c_char);
     /// torajs-str — typed-tier replace, literal-needle lane.
@@ -162,7 +162,7 @@ pub unsafe extern "C" fn __torajs_str_replace_any_pattern_fn(
 ) -> *mut c_void {
     unsafe {
         if let Some(re) = regexp_cell(pat_av) {
-            if all != 0 && __torajs_regex_has_flag(re, RE_FLAG_G) == 0 {
+            if all != 0 && !__torajs_regex_has_flag(re, RE_FLAG_G) {
                 __torajs_throw_type_error(
                     c"String.prototype.replaceAll called with a non-global RegExp argument"
                         .as_ptr(),
@@ -214,7 +214,7 @@ pub unsafe extern "C" fn __torajs_str_replace_any_pattern(
 ) -> *mut c_void {
     unsafe {
         if let Some(re) = regexp_cell(pat_av) {
-            if all != 0 && __torajs_regex_has_flag(re, RE_FLAG_G) == 0 {
+            if all != 0 && !__torajs_regex_has_flag(re, RE_FLAG_G) {
                 __torajs_throw_type_error(
                     c"String.prototype.replaceAll called with a non-global RegExp argument"
                         .as_ptr(),

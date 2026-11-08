@@ -6,6 +6,7 @@
 
 use std::collections::HashMap;
 
+use crate::ast::injected_globals::url::ArgRead as UrlArgRead;
 use crate::ast::{Ast, BinOp, Expr, ExprId, PropKey, Stmt};
 use crate::lexer::Span;
 
@@ -397,6 +398,9 @@ pub(crate) struct Checker {
     /// Demoted speculative class-method rewrites, `call → alt
     /// member-call` ExprIds (single decision point — see cm_demote.rs).
     pub demoted_cm_rewrites: HashMap<ExprId, ExprId>,
+    /// Arguments that are an injected `URL` where it reads as its href
+    /// or prints (`(call, index, read)`), rewritten at the hand-over.
+    pub(crate) url_arg_reads: std::collections::HashSet<(ExprId, usize, UrlArgRead)>,
     /// Chunk 702 — array literals whose Array<Any> type came from a
     /// let-decl annotation (`apply_contextual_array_ann`). Lowering
     /// mints the FLAG_ARR_ANY flavor for exactly these, not for every

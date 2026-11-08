@@ -7,9 +7,10 @@ use crate::ast::Ast;
 /// (`class C { [kk]() {} }` → `class_computed_keys`) is the proven
 /// case: the gate caught mod-class-rename-002 losing a live class's
 /// key when the first sweep treated tree-reachability as the whole
-/// truth. Every VALUE-side ExprId table is a mark root; key-side
-/// tables (`gen_fn_exprs` / `dstr_default_names` / …) need nothing —
-/// a dead key simply never gets looked up. Cost of the conservatism:
+/// truth. Every VALUE-side ExprId table is a mark root; a key-side
+/// table (`dstr_default_names` / …) needs nothing — a dead key simply
+/// never gets looked up — unless a pass visits every key
+/// (`gen_fn_exprs`, `async_fn_value_exprs`), which the sweep drops. Cost of the conservatism:
 /// a dead copy's own side-table entries stay untombstoned, which is
 /// the harmless "stray gets rewritten, never materialized" class.
 pub(super) fn mark_side_table_roots(ast: &Ast, live: &mut [bool]) {

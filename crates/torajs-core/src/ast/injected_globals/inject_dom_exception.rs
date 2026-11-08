@@ -122,7 +122,7 @@ function __DOMException_new(message: string, name: string): $C {
 #[inline(never)]
 pub(super) fn inject(ast: &mut Ast) {
     let factory = (ast.exprs.iter()).any(|e| matches!(e, Expr::Ident(n) if n == FACTORY));
-    let own = toplevel_binds(ast, NAME) || declares_class(ast);
+    let own = toplevel_binds(ast, NAME) || super::declares_class(ast, NAME);
     if !factory && (own || !read_free(ast)) {
         return;
     }
@@ -175,21 +175,6 @@ fn read_free(ast: &Ast) -> bool {
     super::reads_through_global_object(ast, NAME)
         || (super::super::free_vars::free_vars_of_body(ast, &[], &ast.stmts).iter())
             .any(|n| n == NAME)
-}
-
-/// Some class declaration anywhere in the program is named
-/// `DOMException`: a nested one is hoisted to the top level later,
-/// where it would collide with the injected class.
-fn declares_class(ast: &Ast) -> bool {
-    let mut counts = std::collections::HashMap::new();
-    let arrow_bodies = ast.exprs.iter().filter_map(|e| match e {
-        Expr::ArrowFn { body, .. } => Some(body),
-        _ => None,
-    });
-    for s in ast.stmts.iter().chain(arrow_bodies.flatten()) {
-        super::super::hoist_nested_classes_census::count_class_decl_names(s, &mut counts);
-    }
-    counts.contains_key(NAME)
 }
 
 #[cfg(test)]

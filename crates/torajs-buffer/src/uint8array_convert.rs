@@ -321,7 +321,7 @@ pub unsafe extern "C" fn __torajs_uint8array_set_from_hex(
 /// # Safety
 /// Runs the allocator; answers `undefined` with a pending RangeError
 /// when the length does not fit.
-unsafe fn mint_uint8(bytes: &[u8]) -> AnyValue {
+pub unsafe fn mint_uint8(bytes: &[u8]) -> AnyValue {
     unsafe {
         let out = crate::typedarray_ctor::create_same_type(Kind::Uint8, bytes.len() as i64);
         if __torajs_throw_check() != 0 {

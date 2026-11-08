@@ -249,7 +249,7 @@ mod inject_array_from_async;
 mod inject_builtin_classes;
 mod inject_disposable_stack;
 mod inject_promise_finally;
-mod injected_globals;
+pub(crate) mod injected_globals;
 mod jsx;
 mod legacy_octal_sites;
 mod let_owned_elems;
@@ -424,7 +424,7 @@ pub use inject_builtin_classes::inject_builtin_classes;
 pub(crate) use inject_builtin_classes::{class_reaches_error, names_error_class};
 pub use inject_disposable_stack::inject_disposable_stack;
 pub use inject_promise_finally::inject_promise_finally;
-pub use injected_globals::inject_crypto_and_dom_exception;
+pub use injected_globals::inject_web_globals;
 pub use interface_extends::flatten_interface_extends;
 pub use jsx::{
     JsxAttr, JsxAttrValue, JsxChild, JsxConfig, JsxElement, JsxName, JsxOrigin, JsxRuntime, JsxStr,

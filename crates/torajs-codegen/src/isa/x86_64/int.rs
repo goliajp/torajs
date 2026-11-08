@@ -93,12 +93,30 @@ fn alu(code: &mut Vec<u8>, op: BinOp, dst: X, lhs: &Operand, rhs: &Operand, allo
         return;
     }
     let rm = gpr_in(code, rhs, RHS, alloc);
+    let (rn, rm) = right_kept(code, op, dst, rn, rm);
     mov_if(code, dst, rn);
     let insn = match op {
         BinOp::Mul => imul_rr(dst, rm),
         _ => forms(op).0(dst, rm),
     };
     put(code, insn);
+}
+
+/// The operands with the right one out of `dst`, which the move of the
+/// left one into `dst` would overwrite: a commuting `op` swaps them,
+/// a subtraction reads the right one from scratch.
+fn right_kept(code: &mut Vec<u8>, op: BinOp, dst: X, rn: X, rm: X) -> (X, X) {
+    if dst != rm || dst == rn {
+        return (rn, rm);
+    }
+    if matches!(
+        op,
+        BinOp::Add | BinOp::Mul | BinOp::And | BinOp::Or | BinOp::Xor
+    ) {
+        return (rm, rn);
+    }
+    put(code, mov_rr(RHS, rm));
+    (rn, RHS)
 }
 
 /// A `ConstI64` factor on either side and the other operand.

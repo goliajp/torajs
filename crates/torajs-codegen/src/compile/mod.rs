@@ -23,7 +23,9 @@ pub(crate) mod low32;
 pub(crate) mod pin_reg;
 pub(crate) mod sibcall;
 mod sibcall_escape;
+mod sibcall_pops;
 mod sibcall_shape;
+mod sibcall_slots;
 pub(crate) mod str_append;
 pub(crate) mod substr_drop;
 pub(crate) mod terminator_plan;
@@ -50,13 +52,13 @@ use crate::regalloc::Assignment;
 use crate::reloc::Reloc;
 
 pub use cell::CellOps;
-pub use in_module::ModuleFacts;
 pub(crate) use in_module::ParamTypes;
 #[cfg(test)]
 pub(crate) use in_module::compile_function_at;
 pub(crate) use in_module::compile_function_at_with_loops;
 #[cfg(test)]
 pub(crate) use in_module::compile_with_role;
+pub use in_module::{ModuleFacts, WithLoops};
 pub use inline_sites::InlineSites;
 pub(crate) use loop_ranges::EmittedBody;
 pub use str_append::StrAppendLit;
