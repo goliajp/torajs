@@ -1,15 +1,16 @@
-// An `any` value that is not an array, met by an array-annotated binding,
-// assignment or return inside a function, raises the TypeError of the
-// annotated slot at that call, inside the caller's `try`, every call.
+// An `any` value that is not an array, met by an array-annotated
+// binding, assignment or return inside a function.
 //
-// The function's own body has nothing else that raises, so the caller
-// checks for the throw only because the slot is one an `any` value is
-// cast into. Before, the raise was left pending: the caller's `try`
-// finished, a later check in the loop picked it up, and the calls
-// alternated between returning and throwing.
-//
-// bun strips the annotations and never raises, so every "c" below reads
-// "o" there; the two "kept" lines are the same.
+// A `let` / `const` binding and a later assignment of one hold the value
+// as it is, as bun does ("o" below). A parameter assigned the value, and
+// a return or `as` cast into an array type, still raise the TypeError of
+// the annotated slot at that call, inside the caller's `try`, every
+// call; bun never raises there. Those lines ("c") are the current state
+// and go once those slots hold the value too. The function's own body
+// has nothing else that raises, so the caller checks for the throw only
+// because the slot is one an `any` value is cast into; before, the raise
+// was left pending and the calls alternated between returning and
+// throwing. The two "kept" lines are bun's.
 
 function viaLet(r: any): number {
   const s: string[] = r

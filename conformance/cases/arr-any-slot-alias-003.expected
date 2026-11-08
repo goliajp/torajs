@@ -1,8 +1,0 @@
-held 7.5 7.5 true
-held-typed 9.5
-returned 7.5 true 9.5
-prop 7.5 true 7.5
-map 0.25 0.25 true
-any-elem 1.5 1.5
-callback 2.5
-caught 8.5

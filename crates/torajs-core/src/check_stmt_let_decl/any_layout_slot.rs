@@ -103,10 +103,12 @@ pub(crate) fn cast_face(ty: &T, init: ExprId, ast: &Ast, types: &HashMap<ExprId,
         .then_some(T::Any)
 }
 
-/// Whether a binding of checker type `ty` (an object type, a class or a
-/// function type) annotated `ann` holds the `any` value `init` reads,
-/// or one a later assignment stores into it (`widened`)
-/// (`super::held_any`).
+/// Whether a binding of checker type `ty` (an object type, a class, a
+/// function type or an array) annotated `ann` holds the `any` value
+/// `init` reads, or one a later assignment stores into it (`widened`)
+/// (`super::held_any`). An array annotation converts nothing either: the
+/// value may be no array at all, and a typed or boxed-element layout
+/// could only hold one that is.
 pub(crate) fn holds_any(
     ty: &T,
     (ann, init): (Option<&str>, ExprId),
@@ -118,8 +120,10 @@ pub(crate) fn holds_any(
         T::Nullable(t, _) => t,
         t => t,
     };
-    matches!(inner, T::Struct(_) | T::ClassRef(_) | T::Function(..))
-        && held_read(ann, init, (ast, types), widened)
+    matches!(
+        inner,
+        T::Struct(_) | T::ClassRef(_) | T::Function(..) | T::Array(_)
+    ) && held_read(ann, init, (ast, types), widened)
 }
 
 /// [`any_read`] or [`any_call`] into an annotated binding, or an `any`
@@ -193,6 +197,9 @@ pub(crate) fn value_repr(
         return Some(t);
     }
     let Type::Arr(id) = slot else { return None };
+    if held_read(ann, init, (ast, types), widened) {
+        return Some(Type::Any);
+    }
     (matches!(arr_layouts[id.0 as usize], Type::Obj(_))
         && (widened || has_dynamic_elem(init, ast, types)))
     .then(|| Type::Arr(crate::ssa_lower::intern_arr_layout(arr_layouts, Type::Any)))
