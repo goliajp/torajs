@@ -14,7 +14,7 @@ function __body(t: __TestNode, ctx: any): any {
   const outer = __owner;
   __owner = t;
   try {
-    return t.body(ctx);
+    return Reflect.apply(t.body, ctx, [ctx]);
   } catch (e) {
     __doom(t);
     throw e;

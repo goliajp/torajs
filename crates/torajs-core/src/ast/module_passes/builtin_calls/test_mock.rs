@@ -8,7 +8,8 @@
 //! may only call, or read one of [`uses::EXPORT_MEMBERS`] off and call that;
 //! a function literal it hands such a call takes the context the same
 //! way: it reads only `name` off its first parameter, or calls the
-//! context's `test` directly the same way again. Then no code
+//! context's `test` directly the same way again, and, a function
+//! expression called on the context, reads no `this`. Then no code
 //! holds one of those values: none reads a tracker by name, by a
 //! computed key, or by enumerating, copying or printing the value, all
 //! of which need the value. The mock module's declarations go, and so
@@ -241,7 +242,8 @@ mod tests {
                    beforeEach((t) => console.log(t.name));\n\
                    describe(\"s\", () => { it(\"a\", () => {}); });\n\
                    test.skip(\"b\", { todo: \"x\" }, () => {});\n\
-                   test(`c ${1}`, async (t) => { await t.test(\"d\", (t) => console.log(t.name)); });\n";
+                   test(`c ${1}`, async (t) => { await t.test(\"d\", (t) => console.log(t.name)); });\n\
+                   test(\"e\", function (t) { console.log(t.name, [1].map(function () { return this; })); });\n";
         assert!(!keeps_mock("none", src));
     }
 
@@ -258,6 +260,9 @@ mod tests {
             "import { test } from \"node:test\";\nconst f = (t: any) => t.mock;\ntest(\"a\", f);\n",
             "import { test } from \"node:test\";\ntest(\"a\", (t) => t.test(\"b\", (u) => u.mock));\n",
             "import { test } from \"node:test\";\ntest(\"a\", function () { return arguments[0].mock; });\n",
+            "import { test } from \"node:test\";\ntest(\"a\", function () { this.mock.fn(); });\n",
+            "import { test } from \"node:test\";\ntest(\"a\", function () { const f = () => this; f().mock.fn(); });\n",
+            "import { beforeEach } from \"node:test\";\nbeforeEach(function () { console.log(this); });\n",
             "import * as nt from \"node:test\";\nconst x = nt;\nconsole.log(x);\n",
             "import { test } from \"node:test\";\ntest.bind(null)(\"a\", (t) => t.mock.fn());\n",
             "import { test } from \"node:test\";\ntest(\"a\", (t) => t.valueOf().mock.fn());\n",

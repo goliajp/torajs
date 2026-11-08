@@ -1,6 +1,7 @@
 //! How a value of the `test` module is used where the program reads
 //! it: only called, or read one of [`EXPORT_MEMBERS`] off and called.
 
+use crate::ast::desugar_async_sm_this::{owns_this, reads_this};
 use crate::ast::{Ast, BinOp, Expr, ExprId, Param, Stmt, top_ref_sites};
 use std::collections::{HashMap, HashSet};
 
@@ -105,7 +106,12 @@ impl Uses {
             Expr::ObjectLit { fields } => fields.iter().all(|(k, v)| {
                 k.as_str().is_some_and(|k| !k.starts_with("__")) && self.arg_holds_nothing(ast, *v)
             }),
-            Expr::ArrowFn { params, body, .. } => self.takes_context(ast, params, body),
+            // a function expression is called on the context, so its
+            // own `this` is the context too
+            Expr::ArrowFn { params, body, .. } => {
+                !(owns_this(ast, a) && reads_this(ast, body))
+                    && self.takes_context(ast, params, body)
+            }
             _ => false,
         }
     }

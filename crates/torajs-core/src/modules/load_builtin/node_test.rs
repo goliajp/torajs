@@ -26,7 +26,8 @@
 //! `mock` is `internal/test_runner/mock`'s.
 //! Not provided: timeouts, `snapshot` and `run`; a test's context
 //! carries only its `name`, `test` and `mock` (on `TestContext`'s
-//! prototype, as Node's are), and a hook that throws
+//! prototype, as Node's are; a test's function and its `beforeEach`
+//! and `afterEach` hooks are called on it), and a hook that throws
 //! fails the test it ran for with the hook's own error.
 //! Running the tests is part two ([`super::node_test_run`]).
 
@@ -210,15 +211,16 @@ function __built(t: __TestNode): void {
 }
 
 // a function taking a second parameter is handed `done` and finishes
-// when it is called, failing with a truthy argument
+// when it is called, failing with a truthy argument; it is called on
+// what it is handed, a test's context or nothing
 async function __call(fn: any, arg: any): Promise<void> {
   if (fn.length >= 2) {
     await new Promise((resolve, reject) => {
-      fn(arg, (err?: any) => (err ? reject(err) : resolve(undefined)));
+      Reflect.apply(fn, arg, [arg, (err?: any) => (err ? reject(err) : resolve(undefined))]);
     });
     return;
   }
-  const r = fn(arg);
+  const r = Reflect.apply(fn, arg, [arg]);
   if (__is_thenable(r)) await r;
 }
 
