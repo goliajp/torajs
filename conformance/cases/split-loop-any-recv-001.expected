@@ -11,6 +11,8 @@ idx 1
 idx 2
 idx x,
 idx y
+typed 3 u w
+typed 2 x& y
 str p
 str q
 str-of p

@@ -16,6 +16,11 @@ function indexed(q: any) {
     i++;
   }
 }
+function typed(q: any) {
+  const r = q.split("&");
+  const s: string[] = r;
+  console.log("typed", s.length, s[0], s[s.length - 1]);
+}
 function plain(s: string) {
   const p = s.split("/");
   for (let i = 0; i < p.length; i++) console.log("str", p[i]);
@@ -33,4 +38,6 @@ forOf("c-d");
 forOf(splitter);
 indexed("1,2");
 indexed(splitter);
+typed("u&v&w");
+typed(splitter);
 plain("p/q");

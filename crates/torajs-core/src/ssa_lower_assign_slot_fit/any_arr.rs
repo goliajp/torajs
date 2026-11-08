@@ -13,16 +13,14 @@ use crate::ssa_lower::LowerCtx;
 /// Not for a view-layout slot: an `Arr<Substr>` block holds inline
 /// views, which no copy of owned strings can be.
 ///
-/// A slot whose class meets an `any`-annotated binding is widened to
-/// an `any` element by the width table and takes the cell itself
-/// ([`arr_any_slot_takes_any`]), so a borrowed rhs reaches this copy
-/// only when its `any` type is the checker's alone (an unannotated
-/// binding holding a split on an `any` receiver). The copy then
-/// detaches the slot from the source — a later write to the source is
-/// not seen through the slot, and the two are not `===` — where the
-/// runtime semantics share one array; the alternative was the
-/// compile-time refusal this replaces. Pinned by
-/// `arr-any-slot-from-any-002`.
+/// A slot whose class meets an `any`-annotated binding, or that is
+/// handed an `any` value (`s = r`, `r` a split on an `any` receiver), is
+/// widened to an `any` element by the width table and takes the cell
+/// itself ([`arr_any_slot_takes_any`]), so `s === r` and a write through
+/// either is seen through the other. A borrowed rhs reaches this copy
+/// only where that seed did not (a body no call enters); the copy then
+/// detaches the slot from the source. Pinned by
+/// `arr-any-slot-from-any-001`.
 pub(crate) fn arr_slot_takes_any(ctx: &LowerCtx<'_>, slot_ty: Type, v_ty: Type) -> Option<i64> {
     let Type::Arr(s) = slot_ty else {
         return None;
@@ -42,16 +40,18 @@ pub(crate) fn arr_slot_takes_any(ctx: &LowerCtx<'_>, slot_ty: Type, v_ty: Type) 
 /// is shared as it is — an ANY-flavor block or a kind-marked typed one,
 /// both of which the slot's readers decode — and a non-array is a
 /// catchable TypeError. The box's stake passes into the slot with the
-/// cell (a heap box is the cell's pointer).
+/// cell (a heap box is the cell's pointer); a box the caller `owned`
+/// is released on the throw path, where no cell took it.
 pub(crate) fn arr_any_slot_takes_any(ctx: &LowerCtx<'_>, slot_ty: Type, v_ty: Type) -> bool {
     matches!(slot_ty, Type::Arr(s) if ctx.arr_layouts[s.0 as usize] == Type::Any)
         && v_ty == Type::Any
 }
 
-pub(super) fn share_any_into_arr_any_slot(
+pub(crate) fn share_any_into_arr_any_slot(
     ctx: &mut LowerCtx<'_>,
     slot_ty: Type,
     v: Operand,
+    owned: bool,
 ) -> Operand {
     let fid = *ctx
         .fn_table
@@ -61,7 +61,11 @@ pub(super) fn share_any_into_arr_any_slot(
     let out = ctx
         .f
         .append_inst(cur_block, InstKind::Call(fid, vec![v]), slot_ty, None);
-    ctx.emit_throw_check(None);
+    if owned {
+        ctx.emit_throw_check_owned(None, v, Type::Any);
+    } else {
+        ctx.emit_throw_check(None);
+    }
     Operand::Value(out)
 }
 
@@ -85,7 +89,7 @@ pub(super) fn coerce_any_into_arr_slot(
         slot_ty,
         None,
     );
-    ctx.emit_throw_check(None);
+    ctx.emit_throw_check_owned(None, v, Type::Any);
     ctx.emit_drop_value(v, Type::Any);
     Operand::Value(out)
 }

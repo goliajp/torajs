@@ -223,13 +223,20 @@ fn cast_into_ret(
 }
 
 /// The decode-copy of an `Array<Any>` into the typed return, or the
-/// box as it is when there is nothing to copy.
+/// box as it is when there is nothing to copy. An `any` value meeting
+/// an `any`-element return shares its cell; the returned value holds a
+/// stake of its own (`lower_return_value` retained a borrowed one), so
+/// the throw path releases it whatever the expression's shape.
 fn arr_into_ret(
     ctx: &mut LowerCtx<'_>,
     eid: crate::ast::ExprId,
     op: Operand,
     actual: Type,
 ) -> Operand {
+    use crate::ssa_lower_assign_slot_fit::{arr_any_slot_takes_any, share_any_into_arr_any_slot};
+    if arr_any_slot_takes_any(ctx, ctx.f.ret, actual) {
+        return share_any_into_arr_any_slot(ctx, ctx.f.ret, op, true);
+    }
     let (v, converted) =
         crate::ssa_lower_stmt_let_decl::maybe_arr_any_to_typed(ctx, ctx.f.ret, eid, op);
     if converted {

@@ -17,7 +17,7 @@ pub(crate) fn coerce_for_global(
     } else if let Some(kind) = arr_slot_takes_any(ctx, slot_ty, v_ty) {
         coerce_any_into_arr_slot(ctx, slot_ty, kind, v)
     } else if arr_any_slot_takes_any(ctx, slot_ty, v_ty) {
-        share_any_into_arr_any_slot(ctx, slot_ty, v)
+        share_any_into_arr_any_slot(ctx, slot_ty, v, true)
     } else if super::fn_pointer_into_closure_slot(slot_ty, v_ty) {
         crate::ssa_lower_call_fn_cell::fn_value_cell(ctx, slot_ty, value, v)
     } else if super::any_into_heap_slot(slot_ty, v_ty) {

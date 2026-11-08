@@ -5,13 +5,13 @@
 //! - `maybe_any_to_typed_scalar` — an `any` init under a `number` /
 //!   `string` / `boolean` annotation decodes at the binding boundary.
 //! - `maybe_arr_any_to_typed` — an `Array<Any>` init under a typed
-//!   `Array<T>` annotation decode-copies into a fresh typed block.
-//!   Also serves the return-boundary caller in
-//!   `ssa_lower_stmt_return` and the global lane.
+//!   `Array<T>` annotation decode-copies into a fresh typed block; also
+//!   the return-boundary caller (`ssa_lower_stmt_return`) and globals.
 
 use crate::ast::ExprId;
 use crate::ssa::{InstKind, Operand, Type};
 use crate::ssa_lower::LowerCtx;
+use crate::ssa_lower_assign_slot_fit::{arr_any_slot_takes_any, share_any_into_arr_any_slot};
 use crate::ssa_lower_fresh_array::{FreshVia, fresh_array};
 
 /// An `any` init bound to a `number` / `string` / `boolean`
@@ -145,13 +145,11 @@ pub(crate) fn maybe_any_to_typed_scalar(
     (decoded, true)
 }
 
-/// `Array<Any>` init bound to a typed `Array<T>` annotation:
-/// decode-copy into a fresh typed block via
-/// `__torajs_arr_any_to_typed` (mismatch = catchable TypeError).
-/// Answers `(value, converted)`; on a `false` flag the init value is
-/// bound as it is, and the caller shares or takes it as for any other
-/// init. Gated on the init's Any elem + a mappable
-/// target kind so typed→typed decls pay no call.
+/// `Array<Any>` init bound to a typed `Array<T>` annotation: decode-copy
+/// into a fresh typed block via `__torajs_arr_any_to_typed` (mismatch =
+/// catchable TypeError). Answers `(value, converted)`; on a `false` flag
+/// the init value is bound as it is, and the caller shares or takes it as
+/// for any other init. Typed→typed decls pay no call.
 pub(crate) fn maybe_arr_any_to_typed(
     ctx: &mut LowerCtx,
     ty: Type,
@@ -159,10 +157,13 @@ pub(crate) fn maybe_arr_any_to_typed(
     init_val: Operand,
 ) -> (Operand, bool) {
     let init_ty = ctx.operand_ty(&init_val);
-    // An `any` value's block holds NaN-boxed slots, which a typed
-    // binding cannot share: whatever answered it (`anyArr()`,
-    // `src.map(f)` off an `any` receiver) is decoded, as before.
+    // An `any` block holds NaN-boxed slots: an `any`-element slot (W-ESC)
+    // shares the cell, a typed one decodes a fresh value (`anyArr()`)
     if init_ty == Type::Any {
+        if arr_any_slot_takes_any(ctx, ty, init_ty) {
+            let owned = ctx.expr_owned_shape(init);
+            return (share_any_into_arr_any_slot(ctx, ty, init_val, owned), false);
+        }
         if !ctx.expr_owned_shape(init) {
             return (init_val, false);
         }
@@ -198,10 +199,14 @@ pub(crate) fn maybe_arr_any_to_typed(
         ty,
         None,
     );
-    ctx.emit_throw_check(None);
     // A fresh owned init (Call / literal) hands its only ref off
-    // here; a borrowed shape (Ident / Member) keeps the source
-    // binding's stake untouched (the helper always copies).
+    // here, on either path; a borrowed shape (Ident / Member) keeps the
+    // source binding's stake untouched (the helper always copies).
+    if ctx.expr_owned_shape(init) {
+        ctx.emit_throw_check_owned(None, init_val, init_ty);
+    } else {
+        ctx.emit_throw_check(None);
+    }
     ctx.release_owned_temp(init, &init_val);
     (Operand::Value(v), true)
 }
@@ -231,7 +236,8 @@ fn any_box_to_typed_arr(
         ty,
         None,
     );
-    ctx.emit_throw_check(None);
+    // only an owned temp gets here; the throw path releases it too
+    ctx.emit_throw_check_owned(None, init_val, Type::Any);
     ctx.release_owned_temp(init, &init_val);
     (Operand::Value(v), true)
 }

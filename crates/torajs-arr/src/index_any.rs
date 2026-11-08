@@ -177,9 +177,9 @@ pub unsafe extern "C" fn __torajs_arr_index_get(arr: *const c_void, idx: i64) ->
 ///   without changing the array's element kind raises a catchable
 ///   TypeError — element-kind transitions (V8 style) are the RFC's
 ///   S7+ follow-up, never a silent corruption.
-/// - `ARR_KIND_HEAP` — rejected (TypeError): the 3-bit kind can't
-///   verify the *static* element type, so a through-any heap-element
-///   store could corrupt the typed tier.
+/// - `ARR_KIND_HEAP` — a heap value (`tag == 4`) replaces the slot's
+///   element, releasing the old one (same admit as `typed_push_pair`);
+///   an immediate is a kind mismatch.
 /// - OOB / negative index — catchable RangeError (tr arrays don't
 ///   sparse-grow on assignment; same contract as `arr_set_any`).
 ///
@@ -217,8 +217,16 @@ pub unsafe extern "C" fn __torajs_arr_index_set(arr: *mut c_void, idx: i64, tag:
         let head = *(p.add(ARR_HEAD_OFF) as *const u32) as u64;
         let slot = arr_data(p).add(((head + idx as u64) as usize) * 8) as *mut u64;
         let kind = header.arr_elem_kind();
+        // A pointer-element slot takes the transferred reference, as
+        // `typed_push_pair` does; the old element is released first (an
+        // inline split view hands its parent reference back).
+        if kind == ARR_KIND_HEAP && tag == 4 {
+            __torajs_value_drop_heap(*slot as *mut c_void);
+            *slot = value;
+            return;
+        }
         // Scalar coercion table shared with the chunk 622 typed
-        // writers (`any_typed_bridge`); every HEAP case is None.
+        // writers (`any_typed_bridge`).
         let Some(raw) = crate::any_typed_bridge::coerce_raw_scalar(kind, tag, value) else {
             return kind_mismatch(tag, value);
         };
