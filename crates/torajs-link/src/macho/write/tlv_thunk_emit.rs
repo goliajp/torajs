@@ -26,7 +26,34 @@
 //! end of the `__DATA` segment's file region, so the offset is
 //! always in-bounds for non-empty `tlv_descriptors`.
 
-use crate::layout_types::ArchiveLayout;
+use crate::archives_merge::MergedArchives;
+use crate::layout_types::{ArchiveLayout, ArchiveLayoutError};
+use crate::macho::write::tlv_template::tlv_template;
+use crate::resolve::SymLookup;
+
+/// Overwrite each TLV descriptor's `thunk` slot
+/// ([`patch_tlv_thunk_slots`]) and its 8-byte `offset` word with its
+/// variable's offset in the per-thread template ([`tlv_template`]);
+/// the member's word holds only the reloc's addend. No-op without TLV
+/// descriptors.
+pub(crate) fn patch_tlv_descriptors(
+    buf: &mut [u8],
+    layout: &ArchiveLayout,
+    merged: &MergedArchives<'_>,
+    sym_table: &dyn SymLookup,
+) -> Result<(), ArchiveLayoutError> {
+    patch_tlv_thunk_slots(buf, layout);
+    let Some(t) = tlv_template(layout, merged, sym_table).map_err(ArchiveLayoutError::TlvOffset)?
+    else {
+        return Ok(());
+    };
+    for (d, offset) in layout.tlv_descriptors.iter().zip(&t.offsets) {
+        let at = (u64::from(layout.la_ptr_file_offset) + (d.offset_slot_vaddr - layout.data_vmaddr))
+            as usize;
+        buf[at..at + 8].copy_from_slice(&offset.to_le_bytes());
+    }
+    Ok(())
+}
 
 /// Overwrite each TLV descriptor's 8-byte `thunk` slot with the
 /// pre-computed chained-fixups bind link. No-op when the
@@ -110,6 +137,7 @@ mod tests {
             data_non_text_file_size: 0,
             data_non_text_zerofill_vmsize: 0,
             data_merged_sections: Vec::new(),
+            got: Default::default(),
             tlv_descriptors,
             tlv_thunk_link_values,
             user_strings_layout: Default::default(),

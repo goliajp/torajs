@@ -1,0 +1,9 @@
+NaN
+3103
+[ "undefined", "undefined", NaN ] [ "number", "2", 103 ]
+[ "undefined", "undefined", NaN ] [ "string", "z", "100z" ]
+[ "undefined", "undefined", 100 ] [ "boolean", "true", 101 ]
+[ "undefined", "undefined", 101 ] [ "object", "[object Object]", 101 ]
+[ "undefined", 100, NaN ] [ "number", 106, 3 ]
+NaN
+3008

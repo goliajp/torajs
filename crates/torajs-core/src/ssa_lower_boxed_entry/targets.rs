@@ -11,7 +11,7 @@ use crate::ssa::id_hash::HashMap;
 
 use super::admit::{factory_always_admitted, program_constructs_from_value, promise_heir_classes};
 use super::build_rest::rest_slot_kind;
-use super::{DfltLit, MAX_BOXED_PARAMS, relay};
+use super::{DfltLit, relay};
 use crate::ast::{Ast, Stmt};
 use crate::ssa::{self, FuncId, Type};
 
@@ -164,9 +164,6 @@ fn target_facts(
     } else {
         param_tys[sig_skip..].to_vec()
     };
-    if user_tys.len() > MAX_BOXED_PARAMS {
-        return None;
-    }
     let (rest, rest_kind) = rest_slot_kind(params, &user_tys, arr_layouts)?;
     // a fn-typed slot crosses only to the all-`any` twin (`build`)
     let crosses = |t: &Type| boxable(t) || matches!(t, Type::FnSig(_));

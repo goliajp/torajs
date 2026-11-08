@@ -39,7 +39,7 @@ pub(crate) fn run(module: &Module, deny: CapabilitySet, script: &str, args: &[St
         Err(e) => return fail("reserve", e),
     };
     t.tick("inproc_reserve");
-    let cfg = build_prelinked_link_config::<MachO, Arm64>(MachO, module, deny);
+    let cfg = build_prelinked_link_config::<MachO, Arm64>(MachO::ARM64, module, deny);
     t.tick("build_link_config");
     let prog = match link_program_for_image(cfg, &img, at.image_at, at.program_at) {
         Ok(p) => p,

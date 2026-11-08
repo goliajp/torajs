@@ -10,11 +10,12 @@
 use torajs_macho::{N_EXT, N_SECT, N_TYPE, NLIST_64_SIZE};
 
 use crate::dead_strip_rewrite::{DeadRowPlacement, StrippedMember, scan_load_commands};
+use crate::macho::read::dead_strip_rewrite_relocs::walk_relocs;
 use crate::macho::read::dead_strip_rewrite_sections::{
-    Pass, SectionCut, copy_spans, patch_headers, plan, put32, put64, rd32, shift_off,
+    Pass, SectionCut, copy_spans, patch_headers, plan, put32, rd32, shift_off,
 };
 use crate::macho::read::dead_strip_rewrite_tables::{
-    RowPlan, filter_relocs, move_value, row_plan, unreferenced_undefs, walk_relocs,
+    Patch, RowPlan, filter_relocs, move_value, put_patch, row_plan, unreferenced_undefs,
 };
 
 #[derive(Debug)]
@@ -26,9 +27,8 @@ pub(crate) struct Cut {
     plans: Vec<Option<RowPlan>>,
     /// The surviving relocs of each cut section that has a table.
     pub(crate) kept: Vec<(u8, Vec<[u8; 8]>)>,
-    /// `(ordinal, offset in the section as cut, value)` of every moved
-    /// address addend, in section order.
-    pub(crate) patches: Vec<(u8, u32, u64)>,
+    /// Every moved address addend, in section order.
+    pub(crate) patches: Vec<Patch>,
     /// One bit per row: an undef row that loses `N_EXT`.
     neutered: Vec<u64>,
     dead_at: DeadRowPlacement,
@@ -93,7 +93,7 @@ impl Cut {
     }
 
     /// The moved address addends of section `ord`.
-    pub(crate) fn patches_of(&self, ord: u8) -> &[(u8, u32, u64)] {
+    pub(crate) fn patches_of(&self, ord: u8) -> &[Patch] {
         let lo = self.patches.partition_point(|p| p.0 < ord);
         let hi = self.patches.partition_point(|p| p.0 <= ord);
         &self.patches[lo..hi]
@@ -153,13 +153,10 @@ impl Cut {
             out[tbl + kept.len() * 8..tbl + hdr.nreloc as usize * 8].fill(0);
             put32(&mut out, hdr.hdr_pos + 60, kept.len() as u32);
         }
-        for &(ord, site, v) in &self.patches {
+        for &(ord, site, v, width) in &self.patches {
             let hdr = &sects[usize::from(ord) - 1];
-            put64(
-                &mut out,
-                shift_off(passes, hdr.offset) as usize + site as usize,
-                v,
-            );
+            let at = shift_off(passes, hdr.offset) as usize + site as usize;
+            put_patch(&mut out, at, v, width);
         }
         let dead_rows = match symtab {
             Some(symtab) => self.write_rows(&mut out, symtab),

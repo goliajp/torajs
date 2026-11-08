@@ -7,15 +7,10 @@
 //! nothing, or when nothing reads the answer (a call in statement
 //! position). Otherwise it types `any` and rides the boxed entry, which
 //! hands the value back; a store out of sight leaves the call `any`.
-//!
-//! The boxed entry takes at most `MAX_BOXED_PARAMS` arguments, and a
-//! function with more has none: a call that could reach one keeps the
-//! native entry and reads `undefined`.
 
 use super::{assign_stores, param_stores};
 use crate::ast::{Ast, Expr, ExprId, Stmt};
 use crate::check::{Checker, FnSlot, Type};
-use crate::ssa_lower_boxed_entry::MAX_BOXED_PARAMS;
 
 /// The slot a call reads through, before its stores are collected.
 enum Slot<'a> {
@@ -47,11 +42,6 @@ pub(super) fn ret_face(checker: &mut Checker, ast: &Ast, eid: ExprId, callee: Ex
 /// May the `=> void` slot `callee` reads hold a function that returns a
 /// value, which a call reaching the boxed entry hands back?
 pub(super) fn holds_value(checker: &mut Checker, ast: &Ast, callee: ExprId) -> bool {
-    let wide = matches!(checker.expr_types.get(&callee), Some(Type::Function(ps, _))
-        if ps.len() > MAX_BOXED_PARAMS);
-    if wide {
-        return false;
-    }
     let Some((key, slot)) = slot(checker, ast, callee) else {
         return false;
     };
@@ -67,10 +57,8 @@ pub(super) fn holds_value(checker: &mut Checker, ast: &Ast, callee: ExprId) -> b
                     param_stores(ast, &owner, n).map(|s| s.into_iter().map(|(_, e)| e).collect())
                 }
             };
-            let k = stores.is_some_and(|stores| {
-                stores.iter().all(|e| returns_nothing(checker, ast, *e))
-                    || stores.iter().any(|e| wide_store(ast, *e))
-            });
+            let k = stores
+                .is_some_and(|stores| stores.iter().all(|e| returns_nothing(checker, ast, *e)));
             checker.fn_slot_ret.kept.insert(key, k);
             k
         }
@@ -199,20 +187,4 @@ fn returns_nothing(checker: &Checker, ast: &Ast, store: ExprId) -> bool {
     }
     matches!(checker.globals.get(name), Some(Type::Function(_, r))
         if matches!(**r, Type::Void | Type::Undefined | Type::Never))
-}
-
-/// Is `store` a function with more parameters than the boxed entry
-/// takes?
-fn wide_store(ast: &Ast, store: ExprId) -> bool {
-    let Some(name) = fn_named(ast, store) else {
-        return false;
-    };
-    ast.stmts.iter().any(|s| match s {
-        Stmt::FnDecl {
-            name: g, params, ..
-        } if g == name => {
-            params.iter().filter(|p| !p.name.starts_with("__")).count() > MAX_BOXED_PARAMS
-        }
-        _ => false,
-    })
 }

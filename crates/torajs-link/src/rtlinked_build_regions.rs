@@ -8,12 +8,13 @@ use crate::archive_link::member_data_layouts;
 use crate::archive_link::{ArchiveLayout, ArchiveLayoutError};
 use crate::archives_merge::MergedArchives;
 use crate::format::{MachO, ObjectFormat};
+use crate::isa_ops::IsaOps;
 use crate::macho::read::member_apply::{MemberRelocApplyError, apply_member_relocs_with_got};
 use crate::macho::read::member_data_apply::collect_member_data_payloads;
 use crate::macho::read::member_obj::MemberObj;
 use crate::macho::read::member_reloc::MemberRelocError;
 use crate::macho::write::dyld_syms::DyldLib;
-use crate::macho::write::stubs::{LA_PTR_SLOT_SIZE, build_stubs};
+use crate::macho::write::stubs::{LA_PTR_SLOT_SIZE, write_stubs};
 use crate::member_data_rebase_layout::compute_member_data_rebase_targets;
 use crate::resolve::SymTable;
 use crate::rtlinked_build::RtLinkedBuildError;
@@ -75,7 +76,7 @@ pub(crate) fn text(
     merged: &MergedArchives<'_>,
     sym_table: &SymTable,
     got_slots: &SymTable,
-    origin: u64,
+    (origin, isa): (u64, &IsaOps),
     parts: &mut ImageParts,
 ) -> Result<(), RtLinkedBuildError> {
     let stubs_end = layout.stubs_section_vaddr + layout.stubs_section_size;
@@ -129,12 +130,9 @@ pub(crate) fn text(
             const_hi = const_hi.max(s.final_vaddr + u64::from(s.size));
         }
     }
-    let stubs = build_stubs(
-        &layout.dyld_imports,
-        layout.stubs_section_vaddr,
-        layout.la_ptr_section_vaddr,
-    );
-    let stub_bytes: Vec<u8> = stubs.iter().flat_map(|s| s.bytes).collect();
+    let mut stub_bytes = Vec::new();
+    let vaddrs = (layout.stubs_section_vaddr, layout.la_ptr_section_vaddr);
+    write_stubs(&mut stub_bytes, &layout.dyld_imports, vaddrs, isa);
     put(
         &mut buf,
         off(layout.stubs_section_vaddr, origin)?,

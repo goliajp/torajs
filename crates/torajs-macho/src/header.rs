@@ -32,6 +32,12 @@ pub const CPU_TYPE_ARM64: u32 = 0x0100_000C;
 /// `aarch64-apple-darwin` `.o` produced by clang uses.
 pub const CPU_SUBTYPE_ARM64_ALL: u32 = 0x0000_0000;
 
+/// `CPU_TYPE_X86_64` — `CPU_TYPE_X86 (7) | CPU_ARCH_ABI64 (1<<24)`.
+pub const CPU_TYPE_X86_64: u32 = 0x0100_0007;
+
+/// `CPU_SUBTYPE_X86_64_ALL` — generic x86-64 subtype.
+pub const CPU_SUBTYPE_X86_64_ALL: u32 = 0x0000_0003;
+
 /// `MH_OBJECT` (filetype = 1) — relocatable object file (`.o`), the
 /// input a static linker consumes.
 pub const MH_OBJECT: u32 = 0x0000_0001;
@@ -52,6 +58,10 @@ pub const MH_DYLDLINK: u32 = 0x4;
 pub const MH_TWOLEVEL: u32 = 0x80;
 /// `MH_PIE` — position-independent executable.
 pub const MH_PIE: u32 = 0x0020_0000;
+/// `MH_HAS_TLV_DESCRIPTORS` — the image has a `S_THREAD_LOCAL_VARIABLES`
+/// section; dyld fills its TLV descriptors (thunk and key) at load
+/// only when this bit is set.
+pub const MH_HAS_TLV_DESCRIPTORS: u32 = 0x0080_0000;
 
 /// In-memory representation of `mach_header_64`. Every field maps
 /// 1:1 to a 4-byte slot in the on-disk layout. There is no

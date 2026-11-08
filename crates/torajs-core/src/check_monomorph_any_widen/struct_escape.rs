@@ -47,11 +47,15 @@
 //! from its source (`ast::generator_any_twin`) instead of a clone. An
 //! async function's clone reaches its machine's generator through a
 //! direct call with `any` arguments, which takes that generator's
-//! twin. Out of reach, and left on the coercion kernel: a target with
-//! an argv channel (`__torajs_argv`, new.target), a generic without an
-//! object parameter, and a receiver channel (`__this`) except at the callback of an iteration
-//! handing `any` elements (`escaped_cb`), where the receiver rides
-//! argv[0] on both faces. Class methods take `__cmany_` / `__smany_`;
+//! twin. A `this`-reading declaration behind its receiver-first shell
+//! keeps its receiver head on the twin, which rides argv[0] on both
+//! faces, as at the callback of an iteration handing `any` elements
+//! (`escaped_cb`). A lifted body reading argument values keeps its
+//! argv pointer on the twin ([`target`]). Out of reach, and left on the
+//! coercion kernel: a declaration with an argv channel
+//! (`__torajs_argv`, new.target) and a generic without an object
+//! parameter, or with a receiver head.
+//! Class methods take `__cmany_` / `__smany_`;
 //! a class factory reached through the construct channel takes a clone
 //! of its own ([`factory`]).
 
@@ -112,20 +116,27 @@ pub(super) fn run(
         .stmts
         .iter()
         .filter_map(|s| match s {
-            Stmt::FnDecl { name, .. } if !name.contains("$$") => name
-                .strip_prefix("__forward_")
-                .map(|t| (name.clone(), t.to_string())),
+            Stmt::FnDecl { name, .. } if !name.contains("$$") => {
+                crate::ast::shell_target(name).map(|t| (name.clone(), t.to_string()))
+            }
             _ => None,
         })
         .collect();
-    let loose_shells = loose::loose_values(c, owned_ast, "__forward_");
+    let mut loose_shells = loose::loose_values(c, owned_ast, "__forward_");
+    loose_shells.extend(loose::loose_values(c, owned_ast, "__fwdrecv_"));
     for (shell, target) in shells {
+        // a `this`-reading declaration stands behind its receiver-first
+        // shell, which hands the twin the receiver in argv[0] as well
+        let recv = ShellFace::of(&shell) == ShellFace::ReceiverFirst;
         if c.generic_type_params.contains_key(&target) {
+            if recv {
+                continue;
+            }
             let tables = (worklist as &mut _, call_retargets as &mut _);
             generic_shell::run(c, owned_ast, (generics, cache), tables, &shell, &target);
             continue;
         }
-        let Some(found) = widenable_target(c, owned_ast, &target, false) else {
+        let Some(found) = widenable_target(c, owned_ast, &target, recv) else {
             continue;
         };
         if found.needs_escape && !loose_shells.contains(&shell) {

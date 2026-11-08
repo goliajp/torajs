@@ -4,10 +4,11 @@
 //! instance once, after parsing `--target`. Nothing on the link path
 //! branches on the format at run time, the same shape as mold's
 //! `Context<E>` and LLD's `template <class ELFT>`. The instance itself
-//! carries what the format leaves open: [`Elf64`] the instruction set
-//! its executables are for.
+//! carries what the format leaves open: the instruction set its
+//! executables are for.
 
 pub use crate::elf::read::member_obj::ElfMachine;
+pub use crate::macho::cpu::MachOCpu;
 pub use crate::member_record::{
     MemberObject, RelocKind, RelocRecord, RelocTarget, SectionKind, SectionRecord, SymbolPlace,
     SymbolRecord, SymbolScope,
@@ -76,24 +77,34 @@ fn c_name(macho: &str) -> &str {
         .unwrap_or_else(|| panic!("{macho} is not a Mach-O C symbol"))
 }
 
-/// 64-bit Mach-O as Apple Silicon macOS loads it.
+/// 64-bit Mach-O as macOS loads it, for one CPU.
 #[derive(Copy, Clone, Debug, Default, PartialEq, Eq)]
-pub struct MachO;
+pub struct MachO {
+    /// The executable's `cputype`: every runtime member must be an
+    /// object for it, and the user functions are compiled for it.
+    pub cpu: MachOCpu,
+}
 
 impl MachO {
+    /// Mach-O for Apple Silicon.
+    pub const ARM64: MachO = MachO {
+        cpu: MachOCpu::Arm64,
+    };
     /// `__PAGEZERO`'s vmsize: the whole 32-bit address range, so a
     /// null dereference traps.
     pub const PAGEZERO_VMSIZE: u64 = 0x1_0000_0000;
 }
 
 impl ObjectFormat for MachO {
-    // the kernel maps arm64 segments at 16 KiB granularity
+    // the kernel maps arm64 segments at 16 KiB granularity; an x86-64
+    // kernel at 4 KiB, of which 16 KiB is a multiple, and dyld takes
+    // either size as a chained-fixups page
     const PAGE: u64 = 0x4000;
     // directly after `__PAGEZERO`'s 4 GiB null guard
     const IMAGE_BASE: u64 = 0x1_0000_0000;
     const SYMBOL_PREFIX: &'static str = "_";
     fn isa(self) -> Isa {
-        Isa::Aarch64
+        self.cpu.isa()
     }
     type LinkError = crate::archive_link::ArchiveLayoutError;
     #[inline]

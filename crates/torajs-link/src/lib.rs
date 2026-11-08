@@ -78,6 +78,7 @@ pub mod fn_name_table_layout;
 pub(crate) mod force_emit_derive;
 pub mod format;
 pub mod isa_arm64;
+mod isa_ops;
 pub mod isa_relocs;
 pub mod isa_x86_64;
 pub mod layout_types;
@@ -126,5 +127,5 @@ pub use macho::write::dyld_syms::{is_libsystem_resolved, libsystem_sym_count};
 pub use macho::write::non_text_layout::{
     NonTextLayoutError, NonTextLayoutResult, NonTextSectionLayout, compute_non_text_layouts,
 };
-pub use macho::write::stubs::{LA_PTR_SLOT_SIZE, Stub, build_stubs};
+pub use macho::write::stubs::LA_PTR_SLOT_SIZE;
 pub use resolve::{ResolvedFunction, SymTable};

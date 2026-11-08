@@ -17,6 +17,28 @@ use std::collections::HashSet;
 
 use crate::ast::{Ast, Expr, Stmt};
 
+mod captured;
+
+pub(crate) use captured::cell_capture_rets;
+
+/// Does the fn `name` return a binding holding a cell: an `any`
+/// binding of its own ([`body_returns_any_binding`]), or a capture
+/// that holds one where the closure is created (`captured`)? Such a
+/// return takes the closure repr (`effective_ret_ty`) and may hand
+/// back the undefined sentinel, so the nullish guards ask exactly this
+/// question too.
+pub(crate) fn body_returns_cell_binding(
+    ast: &Ast,
+    widths: &crate::num_width::WidthTable,
+    name: &str,
+    params: &[crate::ast::Param],
+    body: &[Stmt],
+) -> bool {
+    body_returns_any_binding(ast, params, body)
+        || (captured::may_return_capture(ast, params, body)
+            && widths.returns_cell_capture(ast, name))
+}
+
 /// 398-11 — does the body return an Ident DECLARED `any` (a param or
 /// a local)? The fact this leans on is the one rotation 357's
 /// let-decl lane already ships: an Any box only ever carries the

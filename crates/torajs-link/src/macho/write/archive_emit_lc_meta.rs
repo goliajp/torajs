@@ -7,7 +7,9 @@ use torajs_macho::{SECTION_64_SIZE, SEGMENT_COMMAND_64_SIZE};
 
 use super::lc::{LOAD_DYLIB_LIBCURL_CMDSIZE, LOAD_DYLIB_LIBSYSTEM_CMDSIZE};
 use crate::archive_link::ArchiveLayout;
-use torajs_macho::{LINKEDIT_DATA_CMDSIZE, MH_DYLDLINK, MH_NOUNDEFS, MH_PIE, MH_TWOLEVEL};
+use torajs_macho::{
+    LINKEDIT_DATA_CMDSIZE, MH_DYLDLINK, MH_HAS_TLV_DESCRIPTORS, MH_NOUNDEFS, MH_PIE, MH_TWOLEVEL,
+};
 
 /// Flag set + LC sizing + MH flag bits that the prelude block of
 /// `emit_binary` needs to size the header and pick segment/load-cmd
@@ -77,6 +79,12 @@ pub(crate) fn compute_emit_lc_meta(layout: &ArchiveLayout) -> EmitLcMeta {
         MH_DYLDLINK | MH_TWOLEVEL | MH_PIE
     } else {
         MH_NOUNDEFS | MH_DYLDLINK | MH_TWOLEVEL | MH_PIE
+    };
+    // as ld64 sets it: whenever the image carries a TLV descriptor
+    let mh_flags = if layout.tlv_descriptors.is_empty() {
+        mh_flags
+    } else {
+        mh_flags | MH_HAS_TLV_DESCRIPTORS
     };
     EmitLcMeta {
         has_dyld,

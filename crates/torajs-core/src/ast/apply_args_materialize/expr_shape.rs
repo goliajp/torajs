@@ -48,7 +48,7 @@ pub(super) fn body_safe_default(
         Expr::Assign { target, value } => rec(*target) && rec(*value),
         Expr::PostIncr { target, .. } => rec(*target),
         Expr::ArrowFn { params, body, .. } => {
-            free_vars::free_vars_of_arrow(ast, params, body, global_fns, &[], None)
+            free_vars_of_literal(ast, e, params, body, global_fns)
                 .iter()
                 .all(|v| prior.contains(v))
         }
@@ -149,7 +149,7 @@ pub(super) fn refs_prior_param(
             params: aparams,
             body,
             ..
-        } => free_vars::free_vars_of_arrow(ast, aparams, body, global_fns, &[], None)
+        } => free_vars_of_literal(ast, d, aparams, body, global_fns)
             .iter()
             .any(|v| closure_params(params, pi, true).contains(v)),
         other
@@ -159,4 +159,19 @@ pub(super) fn refs_prior_param(
         }
         _ => false,
     }
+}
+
+/// The free names of the function literal `e`. Its self-name (a named
+/// function expression's, or the cell a generator expression's wrapper
+/// is minted) is bound by the literal's own environment, so it is
+/// never a capture of the parameter list around it.
+fn free_vars_of_literal(
+    ast: &Ast,
+    e: ExprId,
+    params: &[Param],
+    body: &[Stmt],
+    global_fns: &[String],
+) -> Vec<String> {
+    let self_name = ast.fn_expr_self_names.get(&e).map(String::as_str);
+    free_vars::free_vars_of_arrow(ast, params, body, global_fns, &[], self_name)
 }

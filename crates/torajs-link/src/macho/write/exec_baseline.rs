@@ -3,9 +3,9 @@
 //! link must match byte for byte when it is handed no archives.
 
 use torajs_macho::{
-    CPU_SUBTYPE_ARM64_ALL, CPU_TYPE_ARM64, MH_DYLDLINK, MH_EXECUTE, MH_MAGIC_64, MH_NOUNDEFS,
-    MH_PIE, MH_TWOLEVEL, MachHeader64, NLIST_64_SIZE, Nlist64, S_ATTR_PURE_INSTRUCTIONS,
-    S_ATTR_SOME_INSTRUCTIONS, SymtabCommand, VM_PROT_EXECUTE, VM_PROT_READ,
+    MH_DYLDLINK, MH_EXECUTE, MH_MAGIC_64, MH_NOUNDEFS, MH_PIE, MH_TWOLEVEL, MachHeader64,
+    NLIST_64_SIZE, Nlist64, S_ATTR_PURE_INSTRUCTIONS, S_ATTR_SOME_INSTRUCTIONS, SymtabCommand,
+    VM_PROT_EXECUTE, VM_PROT_READ,
 };
 use torajs_obj::{Section64, SegmentCommand64, StringTable};
 
@@ -16,7 +16,7 @@ use super::lc::{
 };
 use super::sign::build_adhoc_codesign_blob;
 use crate::format::{MachO, ObjectFormat};
-use crate::isa_arm64::TEXT_FN_ALIGN;
+use crate::isa_ops::IsaOps;
 use crate::isa_relocs::{ForeignReloc, check_relocs};
 use crate::link_config::LinkConfig;
 use crate::resolve::apply_macho_relocs;
@@ -36,16 +36,17 @@ use crate::resolve::apply_macho_relocs;
 /// LC_MAIN + LC_SYMTAB + LC_DYSYMTAB + LC_CODE_SIGNATURE).
 /// macOS 14+ kernel + dyld accept the binary directly — no
 /// external `codesign` tool needed.
-pub(crate) fn link_to_exec<F: ObjectFormat>(cfg: &LinkConfig<F>) -> Result<Vec<u8>, ForeignReloc> {
-    check_relocs(MachO.isa(), &cfg.funcs)?;
+pub(crate) fn link_to_exec(cfg: &LinkConfig<MachO>) -> Result<Vec<u8>, ForeignReloc> {
+    check_relocs(cfg.format.isa(), &cfg.funcs)?;
     let layout = compute_layout(cfg);
-    let resolved = apply_macho_relocs(&cfg.funcs, &layout.fn_vaddrs, &cfg.sym_table);
+    let isa = IsaOps::of(cfg.format.isa());
+    let resolved = apply_macho_relocs(&isa, &cfg.funcs, &layout.fn_vaddrs, &cfg.sym_table);
 
     // Build the load commands.
     let header = MachHeader64 {
         magic: MH_MAGIC_64,
-        cputype: CPU_TYPE_ARM64,
-        cpusubtype: CPU_SUBTYPE_ARM64_ALL,
+        cputype: cfg.format.cpu.cputype(),
+        cpusubtype: cfg.format.cpu.cpusubtype(),
         filetype: MH_EXECUTE,
         ncmds: 9,
         sizeofcmds: SIZEOFCMDS,
@@ -71,7 +72,7 @@ pub(crate) fn link_to_exec<F: ObjectFormat>(cfg: &LinkConfig<F>) -> Result<Vec<u
         addr: layout.text_vmaddr + u64::from(layout.text_file_offset),
         size: u64::from(layout.text_size),
         offset: layout.text_file_offset,
-        align_log2: TEXT_FN_ALIGN.trailing_zeros(),
+        align_log2: isa.fn_align.trailing_zeros(),
         reloff: 0,
         nreloc: 0,
         flags: S_ATTR_PURE_INSTRUCTIONS | S_ATTR_SOME_INSTRUCTIONS,

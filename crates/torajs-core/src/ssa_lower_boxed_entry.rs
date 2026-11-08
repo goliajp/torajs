@@ -1,10 +1,8 @@
-//! Any-method-call RFC 20260704 C3a-2 — boxed dual-entry synthesis.
-//!
-//! For every lifted closure body fn the module carries, synthesize a
-//! `__boxed_<name>(env, argv: *const AnyValue, argc) -> AnyValue`
-//! adapter (the V8 JSFunction code-entry analogue): unbox each
-//! argument slot per the body's static parameter type, call the body
-//! directly (known FuncId — zero indirection), box the native return.
+//! Boxed dual-entry synthesis. For every lifted closure body fn the
+//! module carries, synthesize a `__boxed_<name>(env, argv: *const
+//! AnyValue, argc) -> AnyValue` adapter (the V8 JSFunction code-entry
+//! analogue): unbox each argument slot per the body's static parameter
+//! type, call the body directly (known FuncId), box the native return.
 //! The closure construction site stores the adapter's address at
 //! `CLOSURE_BOXED_ENTRY_OFF` so any-world dynamic call sites
 //! (`o.f(x)` through a dynobj, Array HO callbacks) dispatch through
@@ -15,12 +13,10 @@
 //! growable once per-fn lowering starts). Modules without closures
 //! synthesize nothing.
 //!
-//! Bounds (entry stays 0 → the runtime answers a catchable
-//! TypeError, never a silent wrong call):
-//! - more than [`MAX_BOXED_PARAMS`] user params (the runtime
-//!   dispatcher hands the adapter a fixed 8-slot undefined-filled
-//!   argv);
-//! - a param/ret type outside the boxable set (struct-by-value etc.).
+//! Bound (entry stays 0 → the runtime answers a catchable TypeError,
+//! never a silent wrong call): a param/ret type outside the boxable
+//! set (struct-by-value etc.). More fixed params than
+//! [`MAX_BOXED_PARAMS`] read off a widened argv copy (`wide_argv`).
 //!
 //! Argument ledger: argv slots are BORROWED (the dynamic caller owns
 //! them); unboxed heap pointers pass through as borrows — the native
@@ -37,7 +33,7 @@ use crate::ssa::{self, FuncId, Module, Type};
 mod unbox;
 use unbox::{BoxedCoerceIntrinsics, declare_coerce_intrinsics};
 
-/// The runtime dispatcher's fixed argv width (undefined-filled).
+/// The argv slots every adapter caller keeps readable (undefined past argc).
 pub(crate) const MAX_BOXED_PARAMS: usize = 8;
 
 /// Intrinsic FuncIds the adapters call — a narrow slice of
@@ -131,7 +127,8 @@ pub(crate) fn synthesize_boxed_entries(
     if targets.is_empty() {
         return (entries, rerouted);
     }
-    let ids = declare_coerce_intrinsics(module, fn_table);
+    let heap_slots = targets.iter().any(|t| any_heap_slot(&t.user_tys));
+    let ids = declare_coerce_intrinsics(module, fn_table, heap_slots);
     let proto_keys = crate::ssa_lower_checked_cast::plan::ProtoKeyCache::default();
     let tables = crate::ssa_lower_checked_cast::plan::PlanTables {
         ast,
@@ -145,8 +142,9 @@ pub(crate) fn synthesize_boxed_entries(
     let (twins, monos): (Vec<_>, Vec<_>) = targets.into_iter().partition(|t| {
         is_twin_name(&t.name) || crate::check_monomorph_any_widen::struct_escape::is_twin(&t.name)
     });
+    let readers = argc_reads::ArgumentsReaders::new(ast);
     for t in twins.into_iter().chain(monos) {
-        let undef_misses = relay_target_reads_argc(ast, &t.name);
+        let undef_misses = readers.contains(ast, &t.name);
         let slots = kins.slot_tests(&mut module.strings, &t, undef_misses);
         let ret_undef = widths.returns_undef_on_fallthrough(&t.name);
         let casts = build_cast::param_casts(&t, &tables, &mut module.strings);
@@ -198,6 +196,7 @@ pub(crate) fn synthesize_boxed_entries(
 }
 
 mod admit;
+mod argc_reads;
 pub(crate) use admit::{
     factory_always_admitted, program_constructs_from_value, promise_heir_classes,
 };
@@ -211,17 +210,20 @@ mod build_reroute;
 mod build_rest;
 mod build_return;
 mod fit_tag;
+#[doc(hidden)]
+pub use fit_tag::arg_slot_lossy;
 mod kin;
 pub(crate) use kin::{admit_generic_rows, encode as encode_class_list};
 mod probe;
 use build::build_boxed_entry;
 pub(crate) use build_reroute::twin_adapter_of;
 use build_reroute::{TwinReroute, is_twin_name};
-use fit_tag::{SlotTest, lossy_slot};
+use fit_tag::{SlotTest, any_heap_slot, lossy_slot};
 mod relay;
 mod targets;
 use targets::{TargetTables, collect_boxed_targets};
 pub(crate) mod void_entry;
+mod wide_argv;
 
 /// Some user slot of `t` an argument may not cross as it is.
 /// The twin a target's lossy or fixed-count calls are rerouted to, when
@@ -296,13 +298,6 @@ fn any_lossy(t: &targets::BoxedEntryTarget, slots: &[SlotTest]) -> bool {
             t.rest && i + 1 == t.user_tys.len(),
         )
     })
-}
-
-/// A `__forward_<t>` relay whose `t` reads its hidden argc, so reads
-/// `arguments` ([`fit_tag::SlotTest::undef_misses`]).
-fn relay_target_reads_argc(ast: &Ast, name: &str) -> bool {
-    name.strip_prefix("__forward_")
-        .is_some_and(|t| ast.headless_argc_fns.contains(t))
 }
 
 /// A mono whose twin wears its own `(env, argv, argc)` face: a relay

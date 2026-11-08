@@ -15,6 +15,8 @@ use crate::archive_link::{ArchiveLayout, ArchiveLayoutError, compute_archive_lay
 use crate::archives_merge::{MergedArchives, merge_archive_indexes};
 use crate::defined_extern_resolve::insert_member_syms;
 use crate::exec_user_entries::UserDataGlobalEntry;
+use crate::format::ObjectFormat;
+use crate::isa_ops::IsaOps;
 use crate::macho::write::tlv_descriptor_layout::apply_tlv_overrides;
 use crate::resolve::SymTable;
 use crate::rtlinked_build_encode::{ImageParts, encode_image};
@@ -81,7 +83,8 @@ pub fn build_rtlinked_image(
         preferred_base,
         ..ImageParts::default()
     };
-    regions::text(&layout, &merged, &sym_table, &got_slots, origin, &mut parts)?;
+    let at = (origin, &IsaOps::of(cfg.format.isa()));
+    regions::text(&layout, &merged, &sym_table, &got_slots, at, &mut parts)?;
     regions::data(&layout, &merged, &sym_table, origin, &mut parts)?;
     crate::rtlinked_build_tlv::tlv(&layout, &merged, &sym_table, origin, &mut parts)?;
     regions::imports(&layout, &got_slots, origin, &mut parts)?;
@@ -143,7 +146,7 @@ pub(crate) fn link_cfg(
         })
         .collect();
     LinkConfig {
-        format: MachO,
+        format: MachO::ARM64,
         user_loops: Default::default(),
         funcs: vec![root],
         entry: ROOT_FN.into(),

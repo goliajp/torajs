@@ -1,23 +1,105 @@
-//! Per-site instruction / slot rewrites for member `__text` relocs,
-//! split out of `member_apply` so the walk and the encodings stay in
-//! separate files.
+//! What arm64's member `__text` reloc types mean at their sites: the
+//! per-site instruction / slot rewrites, split out of `member_apply`
+//! so the walk and the encodings stay in separate files.
 
 use torajs_macho::{
-    ARM64_RELOC_BRANCH26, ARM64_RELOC_GOT_LOAD_PAGE21, ARM64_RELOC_GOT_LOAD_PAGEOFF12,
-    ARM64_RELOC_PAGE21, ARM64_RELOC_PAGEOFF12, ARM64_RELOC_TLVP_LOAD_PAGE21,
-    ARM64_RELOC_TLVP_LOAD_PAGEOFF12, ARM64_RELOC_UNSIGNED,
+    ARM64_RELOC_ADDEND, ARM64_RELOC_BRANCH26, ARM64_RELOC_GOT_LOAD_PAGE21,
+    ARM64_RELOC_GOT_LOAD_PAGEOFF12, ARM64_RELOC_PAGE21, ARM64_RELOC_PAGEOFF12,
+    ARM64_RELOC_SUBTRACTOR, ARM64_RELOC_TLVP_LOAD_PAGE21, ARM64_RELOC_TLVP_LOAD_PAGEOFF12,
+    ARM64_RELOC_UNSIGNED,
 };
 
 use crate::isa_arm64::{
     patch_branch26, patch_page21, patch_pageoff12, read_u32_le, write_u32_le, write_unsigned64,
 };
-use crate::macho::read::member_apply::MemberRelocApplyError;
+use crate::macho::read::dead_strip_rewrite_relocs::CutIsa;
+use crate::macho::read::member_apply::{
+    MemberIsa, MemberRelocApplyError, Walk, classify_section_reloc,
+};
 use crate::macho::read::member_reloc::MemberRelocEntry;
+
+/// arm64's member relocs.
+pub(crate) struct Arm64Member;
+
+impl MemberIsa for Arm64Member {
+    #[inline]
+    fn addend_of(r: &MemberRelocEntry) -> Option<i64> {
+        // a 24-bit signed value per <mach-o/arm64/reloc.h>
+        (r.r_type == ARM64_RELOC_ADDEND).then(|| {
+            let raw = r.r_symbolnum & 0x00FF_FFFF;
+            if raw & 0x0080_0000 != 0 {
+                (raw | 0xFF00_0000) as i32 as i64
+            } else {
+                raw as i64
+            }
+        })
+    }
+
+    #[inline]
+    fn site_len(r: &MemberRelocEntry) -> u32 {
+        if r.r_type == ARM64_RELOC_UNSIGNED {
+            8
+        } else {
+            4
+        }
+    }
+
+    /// The section's final base; the pending addend says where in it.
+    fn section_target(
+        r: &MemberRelocEntry,
+        w: &Walk<'_, '_>,
+    ) -> Result<u64, MemberRelocApplyError> {
+        let Some(kind) = classify_section_reloc(r, 0) else {
+            return Err(MemberRelocApplyError::InvalidSectionIndex {
+                r_symbolnum: r.r_symbolnum,
+                nsects: w.non_text_sections.len(),
+            });
+        };
+        let crate::macho::read::member_apply::PatchKind::SectionRef { section_index, .. } = kind;
+        let layout = (w.non_text_sections.iter())
+            .find(|s| s.section_index == section_index)
+            .ok_or(MemberRelocApplyError::SectionNotInMember { section_index })?;
+        Ok(layout.final_vaddr)
+    }
+
+    #[inline]
+    fn patch_site(
+        bytes: &mut [u8],
+        r: &MemberRelocEntry,
+        off: usize,
+        site_vaddr: u64,
+        target_vaddr: u64,
+    ) -> Result<(), MemberRelocApplyError> {
+        patch_reloc_site(bytes, r, off, site_vaddr, target_vaddr)
+    }
+
+    #[inline]
+    fn patch_got_slot(
+        bytes: &mut [u8],
+        r: &MemberRelocEntry,
+        pending_addend: i64,
+        name: &str,
+        site_vaddr: u64,
+        slot_vaddr: u64,
+    ) -> Result<bool, MemberRelocApplyError> {
+        patch_got_slot_site(bytes, r, pending_addend, name, site_vaddr, slot_vaddr).map(|()| true)
+    }
+}
+
+impl CutIsa for Arm64Member {
+    const SUBTRACTOR: u8 = ARM64_RELOC_SUBTRACTOR;
+
+    /// A cut moves no pc-relative field of an arm64 member.
+    #[inline]
+    fn pcrel_bias(_: u8) -> Option<u64> {
+        None
+    }
+}
 
 /// Patch one reloc site in the member's `__text` copy — per-r_type
 /// instruction-word / 8-byte-slot rewrite. The caller has already
 /// bounds-checked `off + length_bytes <= bytes.len()`.
-pub(crate) fn patch_reloc_site(
+fn patch_reloc_site(
     bytes: &mut [u8],
     r: &MemberRelocEntry,
     off: usize,
@@ -45,15 +127,8 @@ pub(crate) fn patch_reloc_site(
         // is inside the binary's ±4 GiB range, which our
         // single-image binaries always satisfy.
         //
-        // TLVP_LOAD_PAGE21 (SD-4c-prereq+a) also patches the
-        // ADRP imm21, but the target is the TLV descriptor's
-        // `__DATA,__thread_vars` page. No "TLV relaxation"
-        // exists — dyld binds the descriptor's thunk slot, so
-        // the indirection through the descriptor stays. The
-        // PAGE21 patch math is the same; only the target
-        // source differs (prereq+b/c feeds the descriptor
-        // vaddr through the same sym_table path the named-sym
-        // branch already uses).
+        // TLVP_LOAD_PAGE21 likewise points its ADRP at the page of
+        // the TLV descriptor itself, which is always in the image.
         ARM64_RELOC_PAGE21 | ARM64_RELOC_GOT_LOAD_PAGE21 | ARM64_RELOC_TLVP_LOAD_PAGE21 => {
             let target_page = (target_vaddr & !0xFFF) as i64;
             let site_page = (site_vaddr & !0xFFF) as i64;
@@ -65,13 +140,7 @@ pub(crate) fn patch_reloc_site(
         // PAGEOFF12 patches the imm12 field (bits 21:10) of an
         // ADD or LDR instruction — the same bit slot regardless
         // of opcode, so a single patch covers both.
-        //
-        // TLVP_LOAD_PAGEOFF12 (SD-4c-prereq+a) likewise patches
-        // imm12, but unlike GOT_LOAD_PAGEOFF12 there is *no*
-        // LDR→ADD opcode rewrite: dyld must bind the TLV
-        // descriptor's thunk slot at process start, so the LDR-
-        // through-descriptor indirection is preserved.
-        ARM64_RELOC_PAGEOFF12 | ARM64_RELOC_TLVP_LOAD_PAGEOFF12 => {
+        ARM64_RELOC_PAGEOFF12 => {
             let offset12 = (target_vaddr & 0xFFF) as u32;
             let insn = read_u32_le(bytes, off);
             let patched =
@@ -90,13 +159,23 @@ pub(crate) fn patch_reloc_site(
         // four bits in the instruction word performs the
         // rewrite without touching the Rn/Rt fields. Verified
         // bit-for-bit against ARMv8-A C6.2.184 + C6.2.4.
-        ARM64_RELOC_GOT_LOAD_PAGEOFF12 => {
+        //
+        // TLVP_LOAD_PAGEOFF12's LDR reads a pointer to the TLV
+        // descriptor (ld64's `__thread_ptrs` slot); the code after it
+        // loads the descriptor's thunk from that pointer and calls it
+        // with the descriptor in x0. The descriptor is always in the
+        // image, so ld64 rewrites the LDR to the same ADD: x0 becomes
+        // the descriptor's own address. Kept as an LDR on the
+        // descriptor, x0 would hold the thunk and the call would jump
+        // to the thunk's first instruction word read as an address.
+        ARM64_RELOC_GOT_LOAD_PAGEOFF12 | ARM64_RELOC_TLVP_LOAD_PAGEOFF12 => {
             let insn_ldr = read_u32_le(bytes, off);
             // Hard error, not debug_assert: on a non-LDR encoding the
             // mask below fabricates a garbage instruction and ships it
-            // with every gate green (see GotLoadRelaxNotLdr).
+            // with every gate green (see LoadRelaxNotLdr).
             if insn_ldr & 0xFFC0_0000 != 0xF940_0000 {
-                return Err(MemberRelocApplyError::GotLoadRelaxNotLdr {
+                return Err(MemberRelocApplyError::LoadRelaxNotLdr {
+                    r_type: r.r_type,
                     insn: insn_ldr,
                     r_address: r.r_address,
                 });
@@ -134,7 +213,7 @@ fn misaligned(insn: u32, target_vaddr: u64, r: &MemberRelocEntry) -> MemberReloc
 /// Point a `GOT_LOAD_PAGE21` / `GOT_LOAD_PAGEOFF12` pair at the 8-byte
 /// slot `slot_vaddr` and keep the `LDR`, so the code loads the target's
 /// address from the slot at run time.
-pub(crate) fn patch_got_slot_site(
+fn patch_got_slot_site(
     bytes: &mut [u8],
     r: &MemberRelocEntry,
     pending_addend: i64,
@@ -151,7 +230,8 @@ pub(crate) fn patch_got_slot_site(
         }
         ARM64_RELOC_GOT_LOAD_PAGEOFF12 if pending_addend == 0 => {
             if insn & 0xFFC0_0000 != 0xF940_0000 {
-                return Err(MemberRelocApplyError::GotLoadRelaxNotLdr {
+                return Err(MemberRelocApplyError::LoadRelaxNotLdr {
+                    r_type: r.r_type,
                     insn,
                     r_address: r.r_address,
                 });
@@ -169,4 +249,58 @@ pub(crate) fn patch_got_slot_site(
     };
     write_u32_le(bytes, off, patched);
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn reloc(r_type: u8) -> MemberRelocEntry {
+        MemberRelocEntry {
+            r_address: 0,
+            r_symbolnum: 0,
+            r_pcrel: 0,
+            r_length: 2,
+            r_extern: 1,
+            r_type,
+        }
+    }
+
+    fn patched(insn: u32, r_type: u8, target: u64) -> Result<u32, MemberRelocApplyError> {
+        let mut bytes = insn.to_le_bytes();
+        patch_reloc_site(&mut bytes, &reloc(r_type), 0, 0x1_0000_4000, target)?;
+        Ok(u32::from_le_bytes(bytes))
+    }
+
+    /// `ldr x0, [x0, _tv@TLVPPAGEOFF]` becomes `add x0, x0, #off`: x0
+    /// holds the descriptor's address for the `ldr x8, [x0]; blr x8`
+    /// after it, not the thunk the descriptor stores.
+    #[test]
+    fn tlvp_pageoff12_ldr_becomes_add_of_the_descriptor() {
+        let ldr_x0_x0 = 0xF940_0000;
+        let add = patched(ldr_x0_x0, ARM64_RELOC_TLVP_LOAD_PAGEOFF12, 0x1_0000_8018).unwrap();
+        assert_eq!(add, 0x9100_0000 | (0x018 << 10), "add x0, x0, #0x18");
+    }
+
+    #[test]
+    fn tlvp_page21_points_at_the_descriptor_page() {
+        let adrp_x0 = 0x9000_0000;
+        let adrp = patched(adrp_x0, ARM64_RELOC_TLVP_LOAD_PAGE21, 0x1_0000_8018).unwrap();
+        // four pages up: immlo = 0, immhi = 1
+        assert_eq!(adrp, 0x9000_0000 | (1 << 5));
+    }
+
+    #[test]
+    fn tlvp_pageoff12_on_another_encoding_is_refused() {
+        let add_x0_x0 = 0x9100_0000;
+        let err = patched(add_x0_x0, ARM64_RELOC_TLVP_LOAD_PAGEOFF12, 0x1_0000_8018);
+        assert_eq!(
+            err,
+            Err(MemberRelocApplyError::LoadRelaxNotLdr {
+                r_type: ARM64_RELOC_TLVP_LOAD_PAGEOFF12,
+                insn: add_x0_x0,
+                r_address: 0,
+            })
+        );
+    }
 }

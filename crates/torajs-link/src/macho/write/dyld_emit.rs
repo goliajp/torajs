@@ -25,23 +25,23 @@ use torajs_macho::{
 };
 use torajs_obj::{Section64, SegmentCommand64};
 
-use super::stubs::build_stubs;
+use super::stubs::write_stubs;
 use crate::archive_link::ArchiveLayout;
-use crate::isa_arm64::STUB_SIZE;
+use crate::isa_ops::IsaOps;
 
 /// Build the `__TEXT,__stubs` `Section64` entry. Pairs with the
 /// existing `__text` section in the same segment (`__TEXT`) and
 /// uses the per-stub byte size as `reserved2` so `otool -hv` and
 /// dyld can walk the section.
-pub(crate) fn build_stubs_section(layout: &ArchiveLayout) -> Section64 {
+pub(crate) fn build_stubs_section(layout: &ArchiveLayout, isa: &IsaOps) -> Section64 {
     Section64 {
         sectname: "__stubs".into(),
         segname: "__TEXT".into(),
         addr: layout.stubs_section_vaddr,
         size: layout.stubs_section_size,
         offset: layout.stubs_file_offset,
-        // 4-byte alignment — instructions are 4 bytes wide and
-        // the stub trampoline is just three of them.
+        // 4-byte alignment: an arm64 instruction's, and more than an
+        // x86-64 stub needs
         align_log2: 2,
         reloff: 0,
         nreloc: 0,
@@ -49,7 +49,7 @@ pub(crate) fn build_stubs_section(layout: &ArchiveLayout) -> Section64 {
         reserved1: 0,
         // Per-stub byte size — both dyld and otool read this to
         // walk the section.
-        reserved2: STUB_SIZE as u32,
+        reserved2: isa.stub_size as u32,
         reserved3: 0,
     }
 }
@@ -134,17 +134,14 @@ pub(crate) fn build_data_segment(
 /// next + bind bit) from `layout.la_ptr_slot_values`, so dyld
 /// can walk the chain at load time and overwrite the encoded
 /// link with the real libSystem fn address.
-pub(crate) fn write_stubs_section(buf: &mut Vec<u8>, layout: &ArchiveLayout) {
+pub(crate) fn write_stubs_section(buf: &mut Vec<u8>, layout: &ArchiveLayout, isa: &IsaOps) {
     debug_assert_eq!(buf.len() as u32, layout.stubs_file_offset);
-    let stubs = build_stubs(
-        &layout.dyld_imports,
-        layout.stubs_section_vaddr,
-        layout.la_ptr_section_vaddr,
+    let vaddrs = (layout.stubs_section_vaddr, layout.la_ptr_section_vaddr);
+    write_stubs(buf, &layout.dyld_imports, vaddrs, isa);
+    debug_assert_eq!(
+        buf.len() as u64,
+        u64::from(layout.stubs_file_offset) + layout.stubs_section_size
     );
-    debug_assert_eq!(stubs.len() as u64 * STUB_SIZE, layout.stubs_section_size);
-    for stub in &stubs {
-        buf.extend_from_slice(&stub.bytes);
-    }
 }
 
 pub(crate) fn write_la_ptr_section(buf: &mut Vec<u8>, layout: &ArchiveLayout) {

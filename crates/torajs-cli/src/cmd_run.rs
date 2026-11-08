@@ -75,7 +75,7 @@ pub(crate) fn run(args: &[String]) -> ExitCode {
     // program reaches; runtime member symbols are not written (crash
     // triage builds with `tr build --no-strip`)
     let cfg = build_link_config::<MachO, Arm64>(
-        MachO,
+        MachO::ARM64,
         &ssa_module,
         TORAJS_RUNTIME_IMAGE,
         true,
