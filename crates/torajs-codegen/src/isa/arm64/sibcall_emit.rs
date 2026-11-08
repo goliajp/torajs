@@ -56,7 +56,9 @@ pub(super) fn emit(
                     target: CallTarget::Func(callee),
                 },
             });
-            write_u32(bytes, b_imm26(0));
+            // past the C entry of a callee that releases its own
+            let to = if pops > 0 { pop::to_body(pops) } else { 0 };
+            write_u32(bytes, b_imm26(to));
         }
         Target::Ptr(fn_ptr) => {
             // parked first: its home may be an argument register the

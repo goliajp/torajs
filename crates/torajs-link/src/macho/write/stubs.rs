@@ -34,29 +34,15 @@
 
 use std::collections::BTreeMap;
 
-use crate::isa_arm64::{STUB_SIZE, stub_bytes};
+use crate::isa_ops::IsaOps;
 
 /// Each `__DATA,__la_symbol_ptr` slot is 8 bytes (one 64-bit
 /// pointer; dyld writes the resolved fn address here at bind time).
 pub const LA_PTR_SLOT_SIZE: u64 = 8;
 
-/// One trampoline emitted for a dyld-imported symbol. `bytes` is
-/// the on-disk 12-byte payload that goes straight into the
-/// `__TEXT,__stubs` section in iteration order.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Stub {
-    /// Mangled symbol name — matches what the codegen-side reloc
-    /// reference uses (e.g. `_malloc`, `_pthread_create`,
-    /// `__tlv_bootstrap`).
-    pub name: String,
-    /// Three little-endian ARM64 instructions = 12 bytes total.
-    pub bytes: [u8; 12],
-}
-
-/// Build one `Stub` per import. The vector is in `dyld_imports`
-/// iteration order; since `dyld_imports` is a `BTreeSet`, the
-/// resulting order is sorted-by-name and reproducible (same input
-/// → same output bytes).
+/// Append one stub per import, in `dyld_imports` order (sorted by
+/// name, so the bytes are reproducible), each `isa.stub_size` bytes
+/// in the instruction set's encoding.
 ///
 /// `stubs_section_vaddr` is the final image vaddr of the first
 /// byte of `__TEXT,__stubs`. `la_ptr_section_vaddr` is the final
@@ -64,11 +50,11 @@ pub struct Stub {
 /// Per-stub vaddrs / slot vaddrs are derived from these bases:
 ///
 /// ```text
-///   stub_i_vaddr = stubs_section_vaddr + i * STUB_SIZE
+///   stub_i_vaddr = stubs_section_vaddr + i * isa.stub_size
 ///   slot_i_vaddr = la_ptr_section_vaddr + i * LA_PTR_SLOT_SIZE
 /// ```
 ///
-/// Each stub's three instructions then resolve to:
+/// Under AArch64 each stub's three instructions resolve to:
 ///
 /// ```text
 ///   ADRP X16, page_of(slot_i_vaddr)
@@ -77,31 +63,63 @@ pub struct Stub {
 ///   BR   X16
 /// ```
 ///
-/// Panics in debug builds if `la_ptr_section_vaddr` is not
-/// 8-byte aligned — the slot scale of `LDR (immediate, 64-bit
-/// unsigned offset)` requires the byte offset to be a multiple of
-/// 8 (the encoded `imm12` is `byte_offset / 8`).
-pub fn build_stubs(
+/// and panic if `la_ptr_section_vaddr` is not 8-byte aligned — the
+/// slot scale of `LDR (immediate, 64-bit unsigned offset)` requires
+/// the byte offset to be a multiple of 8 (the encoded `imm12` is
+/// `byte_offset / 8`). Under x86-64 a stub is `jmp *disp32(%rip)`.
+pub(crate) fn write_stubs(
+    buf: &mut Vec<u8>,
     dyld_imports: &BTreeMap<String, u8>,
-    stubs_section_vaddr: u64,
-    la_ptr_section_vaddr: u64,
-) -> Vec<Stub> {
-    let mut stubs = Vec::with_capacity(dyld_imports.len());
-    for (i, name) in dyld_imports.keys().enumerate() {
-        let stub_vaddr = stubs_section_vaddr + (i as u64) * STUB_SIZE;
-        let slot_vaddr = la_ptr_section_vaddr + (i as u64) * LA_PTR_SLOT_SIZE;
-        stubs.push(Stub {
-            name: name.clone(),
-            bytes: stub_bytes(stub_vaddr, slot_vaddr),
-        });
+    (stubs_section_vaddr, la_ptr_section_vaddr): (u64, u64),
+    isa: &IsaOps,
+) {
+    for i in 0..dyld_imports.len() as u64 {
+        let stub_vaddr = stubs_section_vaddr + i * isa.stub_size;
+        let slot_vaddr = la_ptr_section_vaddr + i * LA_PTR_SLOT_SIZE;
+        (isa.write_stub)(buf, stub_vaddr, slot_vaddr);
     }
-    stubs
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::isa_arm64::{ADRP_X16_BASE, BR_X16};
+    use torajs_target::Isa;
+
+    struct Stub {
+        name: String,
+        bytes: Vec<u8>,
+    }
+
+    /// The AArch64 stubs of `imports`, one per import, named.
+    fn build_stubs(imports: &BTreeMap<String, u8>, stubs: u64, la: u64) -> Vec<Stub> {
+        let mut buf = Vec::new();
+        write_stubs(&mut buf, imports, (stubs, la), &IsaOps::of(Isa::Aarch64));
+        let names = imports.keys().cloned();
+        (names.zip(buf.chunks(12)))
+            .map(|(name, b)| Stub {
+                name,
+                bytes: b.to_vec(),
+            })
+            .collect()
+    }
+
+    /// x86-64 stubs stride by six bytes, each field counted from its
+    /// own stub's end to its own slot.
+    #[test]
+    fn x86_64_stubs_are_rip_relative_jumps() {
+        let mut buf = Vec::new();
+        let x86 = IsaOps::of(Isa::X86_64);
+        let imports = imports_of(&["_a", "_b"]);
+        write_stubs(&mut buf, &imports, (0x1_0000_4000, 0x1_0000_8000), &x86);
+        assert_eq!(buf.len(), 12);
+        for (i, s) in buf.chunks(6).enumerate() {
+            let end = 0x1_0000_4006 + 6 * i as u64;
+            let disp = (0x1_0000_8000 + 8 * i as u64 - end) as u32;
+            assert_eq!(s[..2], [0xff, 0x25]);
+            assert_eq!(s[2..], disp.to_le_bytes());
+        }
+    }
 
     /// Test helper — all imports default to libSystem (ordinal 1).
     /// The stub builder doesn't read the ordinal field, so a

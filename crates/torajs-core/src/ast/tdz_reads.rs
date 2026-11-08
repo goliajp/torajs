@@ -164,6 +164,15 @@ pub(super) fn run_nested(ast: &Ast, stmts: &[Stmt], out: &mut HashSet<ExprId>) {
     }
 }
 
+/// A name the program declared, or the class lane's in-place rename of
+/// one: `let C = class { static f = C }` reads the alias from the
+/// static initializer, which the lowering emits ahead of the alias.
+fn dead_zone_binding(ast: &Ast, name: &str) -> bool {
+    is_program_binding(ast, name)
+        || super::capturing_classes::binding_names::es5_alias_source_name(name)
+            .is_some_and(|own| is_program_binding(ast, own))
+}
+
 fn mark_list(ast: &Ast, flat: &[&Stmt], marks: &mut HashSet<ExprId>) {
     let mut decl_at: HashMap<&str, usize> = HashMap::new();
     let mut mutable_decl: HashSet<&str> = HashSet::new();
@@ -175,7 +184,7 @@ fn mark_list(ast: &Ast, flat: &[&Stmt], marks: &mut HashSet<ExprId>) {
             mutable,
             ..
         } = s
-            && is_program_binding(ast, name)
+            && dead_zone_binding(ast, name)
             && !ast.var_without_dead_zone(name, *init)
             && decl_at.insert(name.as_str(), i).is_none()
             && *mutable

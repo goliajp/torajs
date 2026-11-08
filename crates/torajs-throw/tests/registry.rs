@@ -7,8 +7,8 @@
 
 use std::ffi::c_void;
 use torajs_throw::{
-    __torajs_register_native_error, NativeErrorFactory, SLOT_ERROR, SLOT_RANGE_ERROR,
-    SLOT_TYPE_ERROR,
+    __torajs_make_error, __torajs_register_native_error, NativeErrorFactory, SLOT_ERROR,
+    SLOT_RANGE_ERROR, SLOT_TYPE_ERROR,
 };
 
 // Three distinct marker fns so we can verify slot independence.
@@ -69,4 +69,19 @@ fn slot_const_discriminants_match_c_abi() {
     assert_eq!(SLOT_ERROR, 0);
     assert_eq!(SLOT_TYPE_ERROR, 1);
     assert_eq!(SLOT_RANGE_ERROR, 2);
+}
+
+unsafe extern "C" fn factory_echo(msg: *mut c_void, _opts: i64) -> *mut c_void {
+    msg
+}
+
+#[test]
+fn make_error_builds_through_the_error_slot_or_answers_null() {
+    let msg = 0x4444_4444 as *mut c_void;
+    unsafe {
+        __torajs_register_native_error(SLOT_ERROR as i64, std::ptr::null_mut());
+        assert!(__torajs_make_error(msg).is_null());
+        __torajs_register_native_error(SLOT_ERROR as i64, factory_echo as *mut c_void);
+        assert_eq!(__torajs_make_error(msg), msg);
+    }
 }

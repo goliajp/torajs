@@ -41,10 +41,10 @@
 //!
 //! Guarded faces:
 //! - On a top-level FnDecl only `any` / unannotated params convert
-//!   freely. A typed default converts through
-//!   the TypedNarrow lane ONLY when it references a prior param —
-//!   directly (`h(k: number, m: number = k + 1)`) or as an arrow's
-//!   capture (`h2(k: number, cb: (x) => x = (x) => x + k)`): the
+//!   freely. A typed default converts through the TypedNarrow lane
+//!   ONLY when it references a prior param — directly (`h(k: number,
+//!   m: number = k + 1)`) or as an arrow's capture, of a later param
+//!   too (`h2(k: number, cb: (x) => x = (x) => x + k)`): the
 //!   call-site pad pasted the expression into the CALLER's scope —
 //!   `unknown identifier k` + runtime ReferenceError where §9.2
 //!   wants the callee's params environment (or follows one that
@@ -79,6 +79,7 @@ mod ctor_relay;
 mod expr_shape;
 mod fn_value;
 mod guards;
+mod later_tdz;
 mod nested;
 mod nullable;
 mod param_scope;
@@ -86,14 +87,15 @@ mod thunk;
 mod value_entry;
 
 pub(crate) use fn_value::materialize_declared_fn_value;
+use guards::build_guards_and_pads;
 pub(crate) use guards::guard_widened_defaults;
 pub(super) use guards::{build_default_guard, splice_guards};
 pub use param_scope::split_param_scope;
 pub(crate) use value_entry::{VALUE_ENTRY, value_entry_target};
 
-use conv::{Conv, build_guards_and_pads, patch_params};
+use conv::{Conv, patch_params};
 pub(crate) use expr_shape::composite;
-use expr_shape::{body_safe_default, reads_arguments, refs_prior_param};
+use expr_shape::{body_safe_default, closure_params, reads_arguments, refs_prior_param};
 use nullable::{Aliases, Lane};
 
 /// Shared per-param conversion gate: a body-safe default on an
@@ -201,7 +203,12 @@ pub fn materialize_expr_defaults(ast: &mut Ast) {
     let mut sites = decl_sites(ast, &global_fns, &aliases);
     ctor_relay::relay_factory_params(ast, &mut sites);
     let arrow_plans: Vec<_> = (0..ast.exprs.len())
-        .map(|ei| (ei, fn_value::fn_value_conv(ast, ei, &global_fns, &aliases)))
+        .map(|ei| {
+            (
+                ei,
+                fn_value::fn_value_conv(ast, ei, &global_fns, &aliases, true),
+            )
+        })
         .filter(|(_, conv)| !conv.is_empty())
         .collect();
     // Phase B — mutate the FnDecls (guard/pad construction shared
@@ -215,11 +222,16 @@ pub fn materialize_expr_defaults(ast: &mut Ast) {
     for (si, mut conv) in by_stmt {
         conv.sort_by_key(|(pi, _, _)| *pi);
         let own_args = conv_reads_arguments(ast, &conv);
-        let (guards, pads) = build_guards_and_pads(ast, conv);
-        let at = match &ast.stmts[si] {
-            Stmt::FnDecl { name, body, .. } => ctor_relay::guard_offset(ast, name, body),
-            _ => 0,
+        let (at, keep) = match &ast.stmts[si] {
+            Stmt::FnDecl {
+                name, params, body, ..
+            } => (
+                ctor_relay::guard_offset(ast, name, body),
+                later_tdz::keep_names(params),
+            ),
+            _ => (0, Vec::new()),
         };
+        let (guards, pads) = build_guards_and_pads(ast, conv, &keep);
         let Stmt::FnDecl { params, body, .. } = &mut ast.stmts[si] else {
             unreachable!()
         };
@@ -314,7 +326,7 @@ fn collect_fn_conv(
     // that moved has to move too (§10.2.11 order)
     let mut moved = false;
     for (pi, p) in params.iter().enumerate() {
-        let mut prior: Vec<String> = params[..pi].iter().map(|q| q.name.clone()).collect();
+        let mut prior = closure_params(params, pi, true);
         if flagged {
             prior.push(flag.to_string());
         }

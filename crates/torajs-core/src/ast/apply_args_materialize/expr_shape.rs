@@ -28,11 +28,9 @@ use crate::ast::{Param, free_vars};
 /// [`super::splice_guards`]). Any other capture stays on the
 /// call-site pad: a top-level FnDecl passes no captured names, so its
 /// IIFE default reading a top-level `let` (`_ = (() => { cc++; })()`)
-/// runs at the top-level call site. A LATER-param capture also stays
-/// on the pad — its param may itself convert to a body `let` declared
-/// after this guard, and the capture passes owe no forward-reference
-/// story. Unknown shapes answer false — keeping today's behavior is
-/// always safe.
+/// runs at the top-level call site. A capture of the parameter itself
+/// or a LATER one is in `prior` too ([`closure_params`]). Unknown shapes answer false — keeping
+/// today's behavior is always safe.
 ///
 /// An assignment default (`n += 1`, `count++` — the t262
 /// dflt-params-arg-val templates) is admitted on every lane: in a
@@ -50,13 +48,30 @@ pub(super) fn body_safe_default(
         Expr::Assign { target, value } => rec(*target) && rec(*value),
         Expr::PostIncr { target, .. } => rec(*target),
         Expr::ArrowFn { params, body, .. } => {
-            free_vars::free_vars_of_arrow(ast, params, body, global_fns, &[], None)
+            free_vars_of_literal(ast, e, params, body, global_fns)
                 .iter()
                 .all(|v| prior.contains(v))
         }
         other if composite(other) => expr_children(ast, e).into_iter().all(rec),
         _ => false,
     }
+}
+
+/// The parameters a closure in the default of `params[pi]` may capture
+/// once the default runs in the body: every prior one, the parameter
+/// itself, and every later one. §10.2.11 puts all of them in the one
+/// parameter environment, so `(f = () => b, b = 7)` closes over the
+/// parameter `b` and `(f = () => typeof f)` over `f`, neither of which
+/// the pad at the call site could reach. A typed `b` is read by name
+/// as well: it is either the typed parameter itself or, once its own
+/// default moves, the typed local the guards narrow it into, a body
+/// `var` the closure captures like any other. A call before `b` is
+/// bound keeps its dead zone (`later_tdz`). The parameter's own
+/// guard sits in the block being planned, so it is always in; the
+/// later ones only when `later` is true.
+pub(super) fn closure_params(params: &[Param], pi: usize, later: bool) -> Vec<String> {
+    let upto = if later { params.len() } else { pi + 1 };
+    params[..upto].iter().map(|q| q.name.clone()).collect()
 }
 
 /// The shapes whose parts alone decide: an operator, a member or index
@@ -116,8 +131,10 @@ pub(super) fn reads_arguments(ast: &Ast, d: ExprId) -> bool {
 /// by `desugar_dflt_param_tdz` (they carry no param reference and stay
 /// on the pad). Only walks the
 /// shapes [`body_safe_default`] admits; an ArrowFn references a
-/// prior param through its FREE-VAR set (the capture, not a direct
-/// read).
+/// param through its FREE-VAR set (the capture, not a direct read),
+/// and there the param itself and a LATER one count too: the closure
+/// is created in the same parameter environment (`f: () => any = () =>
+/// b, …, b`, `f: () => any = () => typeof f`).
 pub(super) fn refs_prior_param(
     ast: &Ast,
     params: &[Param],
@@ -132,9 +149,9 @@ pub(super) fn refs_prior_param(
             params: aparams,
             body,
             ..
-        } => free_vars::free_vars_of_arrow(ast, aparams, body, global_fns, &[], None)
+        } => free_vars_of_literal(ast, d, aparams, body, global_fns)
             .iter()
-            .any(|v| params[..pi].iter().any(|p| p.name == *v)),
+            .any(|v| closure_params(params, pi, true).contains(v)),
         other
             if composite(other) || matches!(other, Expr::Assign { .. } | Expr::PostIncr { .. }) =>
         {
@@ -142,4 +159,19 @@ pub(super) fn refs_prior_param(
         }
         _ => false,
     }
+}
+
+/// The free names of the function literal `e`. Its self-name (a named
+/// function expression's, or the cell a generator expression's wrapper
+/// is minted) is bound by the literal's own environment, so it is
+/// never a capture of the parameter list around it.
+fn free_vars_of_literal(
+    ast: &Ast,
+    e: ExprId,
+    params: &[Param],
+    body: &[Stmt],
+    global_fns: &[String],
+) -> Vec<String> {
+    let self_name = ast.fn_expr_self_names.get(&e).map(String::as_str);
+    free_vars::free_vars_of_arrow(ast, params, body, global_fns, &[], self_name)
 }

@@ -77,7 +77,7 @@ fn build_main() -> CompiledFunction {
 
 fn main() {
     let cfg = LinkConfig {
-        format: torajs_link::format::MachO,
+        format: torajs_link::format::MachO::ARM64,
         user_loops: Default::default(),
         funcs: vec![build_main()],
         entry: "_main".into(),

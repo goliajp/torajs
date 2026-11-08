@@ -211,3 +211,58 @@ fn percent_encoding() {
     assert_eq!(tally.total(), 7);
     assert!(tally.failed.is_empty());
 }
+
+/// Runs the setter `name` with `value` on `url`.
+fn set(url: &mut Url, name: &str, value: &str) -> Result<(), ParseError> {
+    match name {
+        "href" => url.set_href(value)?,
+        "protocol" => url.set_protocol(value),
+        "username" => url.set_username(value),
+        "password" => url.set_password(value),
+        "host" => url.set_host(value)?,
+        "hostname" => url.set_hostname(value)?,
+        "port" => url.set_port(value),
+        "pathname" => url.set_pathname(value),
+        "search" => url.set_search(value),
+        "hash" => url.set_hash(value),
+        _ => unreachable!("setter {name}"),
+    }
+    Ok(())
+}
+
+/// Each case of `setters_tests.json`: the URL parsed from `href`, the
+/// attribute set to `new_value`, then every expected getter.
+#[test]
+fn setters() {
+    let mut tally = Tally::default();
+    let Json::Obj(attrs) = data("setters_tests.json") else {
+        panic!("the setters data is an object");
+    };
+    for (name, cases) in attrs.iter().filter(|(name, _)| *name != "comment") {
+        for case in cases.arr() {
+            let href = case.get("href").expect("href").str();
+            let value = case.get("new_value").expect("new_value").str();
+            let label = format!("{name} = {value:?} on {href}");
+            let after = Url::parse(href, None).and_then(|mut url| {
+                set(&mut url, name, value)?;
+                Ok(url)
+            });
+            tally.record(&label, &after, || {
+                let url = after.as_ref().map_err(|e| format!("{e:?}"))?;
+                let Some(Json::Obj(expected)) = case.get("expected") else {
+                    panic!("a case without expected");
+                };
+                for (getter_name, want) in expected {
+                    let (got, want) = (getter(url, getter_name), want.str());
+                    if got != want {
+                        return Err(format!("{getter_name}: got {got:?}, want {want:?}").into());
+                    }
+                }
+                Ok(())
+            });
+        }
+    }
+    tally.report("setters_tests.json");
+    assert_eq!(tally.total(), 278);
+    assert!(tally.failed.is_empty());
+}

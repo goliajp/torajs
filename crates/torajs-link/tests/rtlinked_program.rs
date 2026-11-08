@@ -51,7 +51,7 @@ fn calls_rc_inc(name: &str) -> CompiledFunction {
 
 fn cfg(funcs: Vec<CompiledFunction>) -> LinkConfig<MachO> {
     LinkConfig {
-        format: MachO,
+        format: MachO::ARM64,
         user_loops: Default::default(),
         funcs,
         entry: "_main".into(),

@@ -1,15 +1,14 @@
 //! The table half of one multi-section cut
 //! (`dead_strip_rewrite_sections`): each cut section's reloc table
-//! filtered to its surviving sites, the section-keyed address addends
-//! and every `N_SECT` row's value pushed through the passes in order,
-//! and the undef rows no surviving reloc names.
+//! filtered to its surviving sites, every `N_SECT` row's value pushed
+//! through the passes in order, and the undef rows no surviving reloc
+//! names. The walk over the surviving relocs is
+//! `dead_strip_rewrite_relocs`'s.
 
-use torajs_macho::{
-    ARM64_RELOC_SUBTRACTOR, ARM64_RELOC_UNSIGNED, N_EXT, N_TYPE, N_UNDF, NLIST_64_SIZE,
-};
+use torajs_macho::{N_EXT, N_TYPE, N_UNDF, NLIST_64_SIZE};
 
 use crate::dead_strip_rewrite::{DeadRowPlacement, SectHdr, addend_group_len, dead_row_addr};
-use crate::macho::read::dead_strip_rewrite_sections::{Pass, rd32, rd64};
+use crate::macho::read::dead_strip_rewrite_sections::{Pass, rd32};
 
 /// The relocs of `pass`'s section whose site survives, at their new
 /// `r_address`; `input` is the section's reloc table as it was read.
@@ -54,80 +53,19 @@ pub(crate) fn tables_after<'t>(
     }
 }
 
-/// An addend to rewrite: `(ordinal, offset in the section as cut, value)`.
-pub(crate) type Patch = (u8, u32, u64);
+/// An addend to rewrite: `(ordinal, offset in the section as cut,
+/// value, width)`, the field `width` (8 or 4) bytes long.
+pub(crate) type Patch = (u8, u32, u64, u8);
 
-/// One walk over every reloc the cut leaves. Returns the new values of
-/// the 8-byte addends of section-keyed (`r_extern=0`) UNSIGNED relocs,
-/// which are object-file addresses (a target in a cut section remaps
-/// through its runs, a dead one landing on the section's base, later
-/// ones shift down; SUBTRACTOR pairs are skipped, their stored value is
-/// a difference), as `(ordinal, offset in the section as cut, value)`;
-/// and which of the first `nsyms` rows some reloc names.
-pub(crate) fn walk_relocs(
-    bytes: &[u8],
-    sects: &[SectHdr],
-    passes: &[Pass],
-    kept: &[(u8, Vec<[u8; 8]>)],
-    nsyms: usize,
-) -> Result<(Vec<Patch>, Vec<bool>), String> {
-    let (mut patches, mut referenced) = (Vec::new(), vec![false; nsyms]);
-    for s in sects {
-        let patch = !passes.is_empty() && s.reloff != 0 && s.nreloc != 0 && s.offset != 0;
-        let own = passes.iter().find(|p| p.ord == s.ord);
-        let mut skip = false;
-        for e in tables_after(bytes, s, kept) {
-            let info = rd32(e, 4);
-            let (r_extern, symbolnum) = ((info >> 27) & 0x1, (info & 0x00FF_FFFF) as usize);
-            if r_extern == 1 && symbolnum < nsyms {
-                referenced[symbolnum] = true;
-            }
-            if !patch || std::mem::take(&mut skip) {
-                continue;
-            }
-            let r_type = ((info >> 28) & 0xF) as u8;
-            if r_type == ARM64_RELOC_SUBTRACTOR {
-                skip = true; // its mate's stored value is a difference
-                continue;
-            }
-            let (r_length, r_pcrel) = ((info >> 25) & 0x3, (info >> 24) & 0x1);
-            if r_extern == 0 && r_type == ARM64_RELOC_UNSIGNED && r_length == 3 && r_pcrel == 0 {
-                let site = rd32(e, 0);
-                let old_site = match own {
-                    Some(p) => p
-                        .unmap_rel(u64::from(site))
-                        .ok_or("kept reloc off its runs")?,
-                    None => u64::from(site),
-                };
-                let src = s.offset as usize + old_site as usize;
-                if bytes.len() < src + 8 {
-                    return Err(format!("sect {} addend site out of range", s.ord));
-                }
-                let v = moved_address(passes, symbolnum as u8, rd64(bytes, src));
-                patches.push((s.ord, site, v));
-            }
-        }
-    }
-    Ok((patches, referenced))
-}
-
-/// An address in section `sect` after every pass (a dead one lands on
-/// its section's base).
-fn moved_address(passes: &[Pass], sect: u8, mut v: u64) -> u64 {
-    for p in passes {
-        v = if sect == p.ord {
-            p.remap(v).unwrap_or(p.addr)
-        } else if v >= p.old_end() {
-            v - p.shift
-        } else {
-            v
-        };
-    }
-    v
+/// Write patch value `v` over the `width` bytes of `out` at `at`.
+pub(crate) fn put_patch(out: &mut [u8], at: usize, v: u64, width: u8) {
+    let w = usize::from(width);
+    out[at..at + w].copy_from_slice(&v.to_le_bytes()[..w]);
 }
 
 /// One bit per nlist row of `(symoff, nsyms)`: an `N_UNDF | N_EXT`
-/// row no reloc names (`referenced`, from [`walk_relocs`]). Returns the
+/// row no reloc names (`referenced`, from
+/// [`super::dead_strip_rewrite_relocs::walk_relocs`]). Returns the
 /// bits and how many are set.
 pub(crate) fn unreferenced_undefs(
     bytes: &[u8],

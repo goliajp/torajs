@@ -38,6 +38,18 @@ pub(crate) fn is_es5_inner_class_binding(name: &str) -> bool {
     numbered_binding(name, "__cci")
 }
 
+/// The user binding behind a `__cca<N>_<user name>` alias
+/// (`alias::mint_unique_aliases`): `let C = class { … }` renamed in
+/// place, so it keeps the source binding's position and dead zone.
+pub(crate) fn es5_alias_source_name(name: &str) -> Option<&str> {
+    let rest = name.strip_prefix("__cca")?;
+    let digits = rest.len() - rest.trim_start_matches(|c: char| c.is_ascii_digit()).len();
+    match digits {
+        0 => None,
+        _ => rest[digits..].strip_prefix('_'),
+    }
+}
+
 /// `<prefix><digits>_…` — the shape both halves of the pair wear, and
 /// the digit is what separates them from the lane's letter-carrying
 /// spellings.

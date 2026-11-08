@@ -11,7 +11,8 @@
 //! What may go is what evaluating does nothing observable for:
 //! - a function declaration
 //! - a `const` whose initializer only builds a value out of literals,
-//!   functions and bindings already initialized ([`inert`])
+//!   functions and bindings already initialized, or asks the symbol
+//!   registry for a string key ([`inert`])
 //! - a namespace object over such declarations, whose fields are cells
 //! - a statement storing such a binding in a property of a function
 //!   declaration (`ok.equal = equal`), which goes with that function
@@ -187,6 +188,8 @@ fn kinds(ast: &Ast, builtin_exprs: &[Range<usize>], builtin_decls: &HashSet<Stri
         *declared.entry(n).or_default() += 1;
     }
     let once = |n: &str| declared.get(n) == Some(&1);
+    // a name no top-level statement declares reads the global binding
+    let global = |n: &str| !declared.contains_key(n);
     // a class's parser synthetics follow their class
     let own = |n: &str| {
         once(n)
@@ -215,7 +218,7 @@ fn kinds(ast: &Ast, builtin_exprs: &[Range<usize>], builtin_decls: &HashSet<Stri
                 ..
             } if once(name)
                 && (namespace_of(ast, name, *init, builtin_decls)
-                    || (own(name) && inert(ast, *init, &settled))) =>
+                    || (own(name) && inert(ast, *init, &settled, &global))) =>
             {
                 Kind::Decl
             }
@@ -282,9 +285,15 @@ fn store(ast: &Ast, e: ExprId) -> Option<(&str, &str)> {
 }
 
 /// Whether evaluating `e` only builds a value: it runs no code, reads
-/// no property and no binding but a `settled` one, so it cannot throw
-/// and nothing can tell whether it ran.
-fn inert(ast: &Ast, e: ExprId, settled: &dyn Fn(&str) -> bool) -> bool {
+/// no property and no binding but a `settled` one (or the `global`
+/// `Symbol.for`), so it cannot throw and nothing can tell whether it
+/// ran.
+fn inert(
+    ast: &Ast,
+    e: ExprId,
+    settled: &dyn Fn(&str) -> bool,
+    global: &dyn Fn(&str) -> bool,
+) -> bool {
     match ast.get_expr(e) {
         Expr::String(_)
         | Expr::Number(_)
@@ -294,11 +303,19 @@ fn inert(ast: &Ast, e: ExprId, settled: &dyn Fn(&str) -> bool) -> bool {
         | Expr::Regex { .. }
         | Expr::ArrowFn { .. } => true,
         Expr::Ident(n) => settled(n),
-        Expr::Array(items) => items.iter().all(|i| inert(ast, *i, settled)),
+        // `Symbol.for("key")`: the registry mints a key's symbol on
+        // first ask, and a later `Symbol.for` / `Symbol.keyFor` answers
+        // the same whether or not this call ran
+        Expr::Call { callee, args } => {
+            matches!(ast.get_expr(*callee), Expr::Member { obj, name }
+                if name == "for" && matches!(ast.get_expr(*obj), Expr::Ident(s) if s == "Symbol" && global(s)))
+                && matches!(args.as_slice(), [a] if matches!(ast.get_expr(*a), Expr::String(_)))
+        }
+        Expr::Array(items) => items.iter().all(|i| inert(ast, *i, settled, global)),
         // a parser-synthesized key is a spread, an accessor or a
         // computed key
         Expr::ObjectLit { fields } => fields.iter().all(|(k, v)| {
-            k.as_str().is_some_and(|k| !k.starts_with("__")) && inert(ast, *v, settled)
+            k.as_str().is_some_and(|k| !k.starts_with("__")) && inert(ast, *v, settled, global)
         }),
         _ => false,
     }
@@ -383,6 +400,31 @@ mod tests {
         let kept = linked("object", "", src);
         for name in ["parseArgs", "callbackify", "isDate"] {
             assert!(has(&kept, name), "{name}: {kept:?}");
+        }
+    }
+
+    #[test]
+    fn a_registry_symbol_goes_unless_read() {
+        let src = "import { format } from \"node:util\";\nconsole.log(format(\"%d\", 1));\n";
+        let kept = linked("symfor", "", src);
+        assert!(!has(&kept, "__promisify_custom"), "{kept:?}");
+        // read by what inspects a value
+        assert!(has(&kept, "custom"), "{kept:?}");
+        // the program's own `Symbol` is no registry
+        let src = "import { format } from \"node:util\";\n\
+                   const Symbol: any = { for: (k: string) => k };\n\
+                   console.log(format(\"%d\", 1), Symbol);\n";
+        let kept = linked("symfor-own", "", src);
+        assert!(has(&kept, "__promisify_custom"), "{kept:?}");
+    }
+
+    #[test]
+    fn one_check_lands_without_inspect() {
+        let src = "import { isDate } from \"node:util/types\";\nconsole.log(isDate(1));\n";
+        let kept = linked("types-one", "", src);
+        assert!(has(&kept, "isDate"), "{kept:?}");
+        for gone in ["__look_up", "functionKind", "custom", "inspect"] {
+            assert!(!has(&kept, gone), "{gone}: {kept:?}");
         }
     }
 

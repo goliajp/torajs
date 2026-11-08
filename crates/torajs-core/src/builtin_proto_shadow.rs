@@ -69,7 +69,7 @@ mod scan;
 mod then_closed;
 mod typed_exec;
 
-pub(crate) use hooks::arr_to_string_shadowed;
+pub(crate) use hooks::{arr_to_string_shadowed, writes_global_object_property};
 pub(crate) use scan::collect_shadowed_builtin_methods;
 pub(crate) use then_closed::then_opening;
 

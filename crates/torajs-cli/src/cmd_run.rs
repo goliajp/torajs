@@ -21,9 +21,13 @@ use crate::runtime_image::TORAJS_RUNTIME_IMAGE;
 use crate::util::rand_suffix;
 use torajs_codegen::isa::{Arm64, Isa};
 use torajs_link::format::{MachO, ObjectFormat};
+use torajs_link::phase_timer::PhaseTimer;
+use torajs_target::CapabilitySet;
 
 pub(crate) fn run(args: &[String]) -> ExitCode {
-    let (conditions, path, argv) = match split_args(args) {
+    let split =
+        split_args(args).and_then(|s| crate::cmd_build_deny::link_passes_on(s.1).map(|()| s));
+    let (conditions, deny, path, argv) = match split {
         Ok(split) => split,
         Err(e) => {
             eprintln!("error: {e}");
@@ -42,15 +46,20 @@ pub(crate) fn run(args: &[String]) -> ExitCode {
     let darwin = torajs_target::Target::parse("aarch64-apple-darwin").expect("an implemented row");
     let facts = crate::target_cpu::facts(Arm64::FACTS, darwin, None)
         .expect("no core named, so the target decides");
+    let mut t = PhaseTimer::start(0);
     let mut ssa_module = match lower_to_ssa(path, &front, facts) {
         Ok(m) => m,
         Err(code) => return code,
     };
+    t.tick("lower_to_ssa");
     crate::cmd_build_prune::prune_unreachable(&mut ssa_module);
+    t.tick("pre_egraph_prune");
 
     // Phase 0 step 8b — egraph mid-end pass. Honors TORAJS_EGRAPH_OFF=1.
     let mut ssa_module = torajs_egraph::transform_module(ssa_module);
+    t.tick("egraph");
     crate::cmd_build_prune::prune_after_egraph(&mut ssa_module);
+    t.tick("post_egraph_prune");
 
     let script = match script_path(path) {
         Ok(s) => s,
@@ -64,15 +73,21 @@ pub(crate) fn run(args: &[String]) -> ExitCode {
     // itself an arm64 macOS process runs the program in process
     #[cfg(all(target_arch = "aarch64", target_vendor = "apple"))]
     if std::env::var_os("TORAJS_RUN_SPAWN").is_none_or(|v| v != "1") {
-        return crate::cmd_run_inproc::run(&ssa_module, &script, argv);
+        return crate::cmd_run_inproc::run(&ssa_module, deny, &script, argv);
     }
 
     // the same link as `tr build`: unreachable runtime members are
     // stripped, so a run copies, relocates and signs only what the
     // program reaches; runtime member symbols are not written (crash
     // triage builds with `tr build --no-strip`)
-    let cfg =
-        build_link_config::<MachO, Arm64>(MachO, &ssa_module, TORAJS_RUNTIME_IMAGE, true, true);
+    let cfg = build_link_config::<MachO, Arm64>(
+        MachO::ARM64,
+        &ssa_module,
+        TORAJS_RUNTIME_IMAGE,
+        true,
+        true,
+        deny,
+    );
 
     let bytes = match MachO::link_for_exit(cfg) {
         Ok(b) => b,
@@ -184,19 +199,28 @@ fn die_by(sig: i32) -> ExitCode {
     ExitCode::from((128 + sig).clamp(0, 255) as u8)
 }
 
-/// `tr run`'s own arguments: the `--conditions` flags, which go before
-/// the file, and the file. What follows the file is the program's own
-/// argv and passes through as written.
-fn split_args(args: &[String]) -> Result<(Vec<String>, &str, &[String]), String> {
+type RunArgs<'a> = (Vec<String>, CapabilitySet, &'a str, &'a [String]);
+
+/// `tr run`'s own arguments: the `--conditions` and `--deny-net` flags,
+/// which go before the file, and the file. What follows the file is
+/// the program's own argv and passes through as written.
+fn split_args(args: &[String]) -> Result<RunArgs<'_>, String> {
     let mut conditions: Vec<String> = Vec::new();
+    let mut deny = CapabilitySet::empty();
     let mut i = 0;
-    while let Some(name) = crate::conditions_arg::take_condition(args, &mut i) {
-        conditions.push(name?);
+    loop {
+        if crate::cmd_build_deny::take_deny(args, &mut i, &mut deny) {
+            continue;
+        }
+        match crate::conditions_arg::take_condition(args, &mut i) {
+            Some(name) => conditions.push(name?),
+            None => break,
+        }
     }
     let path = args
         .get(i)
         .ok_or("missing file argument (use `-` for stdin)")?;
-    Ok((conditions, path.as_str(), &args[i + 1..]))
+    Ok((conditions, deny, path.as_str(), &args[i + 1..]))
 }
 
 #[cfg(test)]
@@ -211,10 +235,22 @@ mod tests {
     #[test]
     fn flags_after_the_file_reach_the_program() {
         let a = args(&["--conditions=dev", "f.ts", "--conditions", "x"]);
-        let (conditions, path, argv) = split_args(&a).unwrap();
+        let (conditions, deny, path, argv) = split_args(&a).unwrap();
         assert_eq!(conditions, ["dev"]);
+        assert!(deny.is_empty());
         assert_eq!(path, "f.ts");
         assert_eq!(argv, ["--conditions", "x"]);
+    }
+
+    // `--deny-net` before the file is tr's, after it the program's
+    #[test]
+    fn deny_net_before_the_file_is_taken() {
+        let a = args(&["--deny-net", "--conditions=dev", "f.ts", "--deny-net"]);
+        let (conditions, deny, path, argv) = split_args(&a).unwrap();
+        assert_eq!(conditions, ["dev"]);
+        assert_eq!(deny, crate::cmd_build_deny::DENY_NET);
+        assert_eq!(path, "f.ts");
+        assert_eq!(argv, ["--deny-net"]);
     }
 
     #[test]

@@ -1,0 +1,22 @@
+http://user:pw@example.com:8080/a/b?q=1#top
+http:
+http://a%20b:p%3Aw@example.com:8080/a/b?q=1#top a%20b p%3Aw
+example.org:81 example.org 81
+http://a%20b:p%3Aw@[::1]:81/a/b?q=1#top
+[::1]
+8080
+http://a%20b:p%3Aw@[::1]/a/b?q=1#top
+
+/d%20e
+?x=1&y=a%20b http://a%20b:p%3Aw@[::1]/d%20e?x=1&y=a%20b#top
+"" http://a%20b:p%3Aw@[::1]/d%20e#top
+#frag%20ment
+http://a%20b:p%3Aw@[::1]/d%20e
+https://example.net/p?k=v#h https://example.net /p
+true https://example.net/p?k=v#h
+mailto:someone@example.com
+file://server/tmp/x
+http:
+other://h
+other:// true
+https://example.net/p?k=v#h https://example.net/p?k=v#h {"u":"https://example.net/p?k=v#h"}

@@ -154,7 +154,7 @@ pub(super) fn assemble_generator_class_and_factory(
             obj: this_id,
             name: "arguments".into(),
         });
-        let value = ast.add_expr(Expr::Ident("arguments".into()));
+        let value = ast.arguments_ident();
         let assign = ast.add_expr(Expr::Assign { target, value });
         ctor_body_with_params.push(Stmt::Expr(assign));
     }
@@ -219,7 +219,7 @@ fn replace_decl_with_factory(
         // params (parity with the historical next()-arity fold) —
         // never a compile break, never a loud regression on
         // declaration-only tests.
-        let src = ast.add_expr(Expr::Ident("arguments".into()));
+        let src = ast.arguments_ident();
         let spread = ast.add_expr(Expr::Spread { expr: src });
         factory_args.push(ast.add_expr(Expr::Array(vec![spread])));
     }

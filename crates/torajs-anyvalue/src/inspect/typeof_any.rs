@@ -101,6 +101,22 @@ pub unsafe extern "C" fn __torajs_anyv_str_fits(v: AnyValue) -> i64 {
     i64::from(tag == Tag::Str as u16)
 }
 
+/// 1 when `v` is a heap cell whose header tag is `tag`, the test the
+/// boxed adapter asks of an `any` argument headed for a slot of one
+/// heap family (`bigint`, `Date`, `Map`, a `symbol` ...); 0 for
+/// everything else, `undefined` among it, which such a slot cannot
+/// hold as passed (§10.2.1.3).
+///
+/// # Safety
+///
+/// Cell case: the encoded pointer names a live heap cell.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn __torajs_anyv_cell_fits(v: AnyValue, tag: i64) -> i64 {
+    i64::from(
+        is_cell(v) && i64::from(unsafe { heap_type_tag(as_void_ptr(v) as *const c_void) }) == tag,
+    )
+}
+
 unsafe extern "C" {
     /// torajs-arr — an array block's fit to a slot shape word.
     fn __torajs_anyv_arr_cell(v: u64, shape: u64) -> i64;

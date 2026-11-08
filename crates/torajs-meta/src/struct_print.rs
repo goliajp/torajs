@@ -144,8 +144,9 @@ pub unsafe extern "C" fn __torajs_anyv_struct_print_inline_at(v: u64, indent: u3
     }
     // a class with a body of its own (`struct_print_hook`)
     if crate::struct_print_hook::any()
-        && unsafe { crate::struct_print_hook::__torajs_struct_inspect_hook_run(cell, class_tag) }
-            != 0
+        && unsafe {
+            crate::struct_print_hook::__torajs_struct_inspect_hook_run(cell, class_tag, indent)
+        } != 0
     {
         unsafe { __torajs_inspect_line_reset(indent + 1) };
         return;

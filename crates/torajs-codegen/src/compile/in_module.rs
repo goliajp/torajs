@@ -130,10 +130,9 @@ impl ModuleFacts {
     /// These facts with the functions that release their own stack
     /// arguments under `I`'s argument registers; such a function
     /// overwrites none of its incoming slots, which its callers no
-    /// longer release. `c_entry` is whether `I` puts a C entry in front
-    /// of one for every way in but the module's direct calls.
-    pub(crate) fn with_pops<I: Isa>(mut self, module: &Module, c_entry: bool) -> ModuleFacts {
-        let pops = super::sibcall_pops::of::<I>(module, &self, c_entry);
+    /// longer release.
+    pub(crate) fn with_pops<I: Isa>(mut self, module: &Module) -> ModuleFacts {
+        let pops = super::sibcall_pops::of::<I>(module, &self);
         for (slots, &n) in self.in_slots.iter_mut().zip(&pops) {
             if n > 0 {
                 *slots = 0;
@@ -220,7 +219,8 @@ impl FromIterator<Vec<Type>> for ParamTypes {
     }
 }
 
-/// A compiled function and its loop ranges.
+/// A compiled function and the byte ranges `[start, end)` of its
+/// loops, shortest first.
 pub type WithLoops = (CompiledFunction, Vec<(u32, u32)>);
 
 pub(crate) fn compile_with_role<I: Isa>(

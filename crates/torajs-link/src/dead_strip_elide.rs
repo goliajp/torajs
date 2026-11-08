@@ -385,7 +385,7 @@ mod tests {
         sites: Vec<ElidableSite>,
     ) -> LinkConfig<crate::format::MachO> {
         LinkConfig {
-            format: crate::format::MachO,
+            format: crate::format::MachO::ARM64,
             user_loops: Default::default(),
             funcs,
             entry: "_main_user".into(),

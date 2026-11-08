@@ -1,0 +1,4 @@
+[ "undefined", NaN ] [ "number", 103 ] [ "number", 103 ]
+[ "undefined", "undefined", 5 ] [ "boolean", "object", 5 ]
+[ "undefined", NaN ] [ "number", 10 ]
+[ "undefined", NaN ] [ "string", "3q" ]

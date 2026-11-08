@@ -39,6 +39,7 @@ mod node_test_report;
 mod node_util;
 mod node_util_comparisons;
 mod node_util_errors;
+mod node_util_fn_kind;
 mod node_util_inspect;
 mod node_util_inspect_format;
 mod node_util_inspect_kind;
@@ -243,6 +244,7 @@ fn ts_source(name: &str) -> Option<&'static [&'static str]> {
             node_util_inspect_format::SRC,
         ]),
         "internal/util/comparisons" => Some(&[node_util_comparisons::SRC]),
+        "internal/util/fn_kind" => Some(&[node_util_fn_kind::SRC]),
         "util" => Some(&[node_util::SRC, node_util_parse_args::SRC]),
         "util/types" => Some(&[node_util_types::SRC]),
         "test" => Some(&[node_test::SRC]),
@@ -433,6 +435,7 @@ mod tests {
         assert_eq!(builtin_module_path("url"), None);
         assert_eq!(builtin_module_path("internal/util/inspect"), None);
         assert_eq!(builtin_module_path("internal/util/comparisons"), None);
+        assert_eq!(builtin_module_path("internal/util/fn_kind"), None);
         assert_eq!(builtin_module_path("internal/test_runner/reporter"), None);
     }
 

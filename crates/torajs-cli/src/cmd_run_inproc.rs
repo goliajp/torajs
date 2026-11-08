@@ -16,6 +16,7 @@ use torajs_link::rtlinked_build::USER_TABLE_NAMES;
 use torajs_link::rtlinked_format::RtLinkedImage;
 use torajs_link::rtlinked_program::link_program_for_image;
 use torajs_runload::{bind_tlv, bind_user_tables, enter, image, image_export, program};
+use torajs_target::CapabilitySet;
 
 use crate::cmd_build_link_config::build_prelinked_link_config;
 use crate::rtlinked::RTLINKED_IMAGE;
@@ -23,9 +24,10 @@ use crate::rtlinked::RTLINKED_IMAGE;
 /// The runtime's process exit: flush, then the exit system call.
 const PROCESS_EXIT: &str = "___torajs_process_exit";
 
-/// Link, place and enter `module`; returns only when placing fails.
-/// The program sees `script` as its `argv[0]`, then `args`.
-pub(crate) fn run(module: &Module, script: &str, args: &[String]) -> ExitCode {
+/// Link, place and enter `module`, leaving out the capabilities in
+/// `deny`; returns only when placing fails. The program sees `script`
+/// as its `argv[0]`, then `args`.
+pub(crate) fn run(module: &Module, deny: CapabilitySet, script: &str, args: &[String]) -> ExitCode {
     let argv: Vec<CString> = std::iter::once(script)
         .chain(args.iter().map(String::as_str))
         .map(|a| CString::new(a).expect("argv strings hold no NUL"))
@@ -37,7 +39,7 @@ pub(crate) fn run(module: &Module, script: &str, args: &[String]) -> ExitCode {
         Err(e) => return fail("reserve", e),
     };
     t.tick("inproc_reserve");
-    let cfg = build_prelinked_link_config::<MachO, Arm64>(MachO, module);
+    let cfg = build_prelinked_link_config::<MachO, Arm64>(MachO::ARM64, module, deny);
     t.tick("build_link_config");
     let prog = match link_program_for_image(cfg, &img, at.image_at, at.program_at) {
         Ok(p) => p,

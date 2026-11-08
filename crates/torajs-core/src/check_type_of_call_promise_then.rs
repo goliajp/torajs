@@ -136,6 +136,8 @@ fn try_then_two_arg(
                     // a two-handler `.then` whose legs differ by an
                     // undefined; the kernel stamps each settle
                     | Type::Nullable(_, _)
+                    // `fetch`'s, a heap cell like a struct's
+                    | Type::Object("Response")
             )
         {
             let inner_ty = (**inner).clone();
@@ -254,7 +256,12 @@ fn try_then_heterogeneous(
         if let Type::Promise(inner) = &src_ty
             && matches!(
                 **inner,
-                Type::Number | Type::String | Type::Boolean | Type::Struct(_) | Type::ClassRef(_)
+                Type::Number
+                    | Type::String
+                    | Type::Boolean
+                    | Type::Struct(_)
+                    | Type::ClassRef(_)
+                    | Type::Object("Response")
             )
         {
             let inner_ty = (**inner).clone();

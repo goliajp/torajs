@@ -325,7 +325,7 @@ mod tests {
         use crate::link_config::{UserClassLayoutEntry, UserMethodMetaEntry};
         use crate::resolve::SymTable;
         let mut cfg = LinkConfig {
-            format: crate::format::MachO,
+            format: crate::format::MachO::ARM64,
             user_loops: Default::default(),
             funcs: vec![f("_main", Vec::new()), f("__boxed___cm_P__m", Vec::new())],
             entry: "_main".into(),
@@ -378,7 +378,7 @@ mod tests {
             src_len: 0,
         };
         let mut cfg = LinkConfig {
-            format: crate::format::MachO,
+            format: crate::format::MachO::ARM64,
             user_loops: Default::default(),
             funcs: vec![
                 f("_main", vec![call_fid(1)]),

@@ -59,7 +59,8 @@ pub(super) struct TwinReroute {
     pub(super) argc_fixed: Option<usize>,
 }
 
-/// Test every lossy slot (user slot `i` is `argv[i]`); on the first
+/// Test every lossy slot (user slot `i` is `pos[i]`, the positional
+/// view of `argv`, `wide_argv`); on the first
 /// undefined scalar or non-fitting struct argument, call the twin
 /// adapter and return its answer. Returns the block the adapter
 /// continues in and, per user slot, the loaded argument of a struct
@@ -76,7 +77,7 @@ pub(super) fn emit_twin_reroute(
     coerce: &BoxedCoerceIntrinsics<'_>,
     rr: TwinReroute,
     env: ssa::ValueId,
-    argv: ssa::ValueId,
+    (argv, pos): (ssa::ValueId, ssa::ValueId),
     argc: ssa::ValueId,
     user_tys: &[Type],
     dflt_lits: &[Option<super::DfltLit>],
@@ -132,7 +133,7 @@ pub(super) fn emit_twin_reroute(
             On::Arg(extra) => {
                 let av = f.append_inst(
                     entry,
-                    InstKind::Load(Type::Any, Operand::Value(argv), (i as u64) * 8),
+                    InstKind::Load(Type::Any, Operand::Value(pos), (i as u64) * 8),
                     Type::Any,
                     None,
                 );

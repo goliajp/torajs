@@ -350,7 +350,7 @@ mod tests {
     #[test]
     fn presence_predicate_matches_layout_for_every_table() {
         let base = crate::link_config::LinkConfig {
-            format: crate::format::MachO,
+            format: crate::format::MachO::ARM64,
             user_loops: Default::default(),
             funcs: Vec::new(),
             entry: "_main".into(),

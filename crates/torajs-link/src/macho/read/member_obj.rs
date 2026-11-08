@@ -16,8 +16,10 @@ use torajs_macho::{
 
 use crate::archives_merge::MergedArchives;
 use crate::dead_strip_cut::Cut;
+use crate::macho::cpu::MachOCpu;
 use crate::macho::read::archive::ArMember;
 use crate::macho::read::dead_strip_rewrite_sections::{shift_addr, shift_off};
+use crate::macho::read::dead_strip_rewrite_tables::put_patch;
 pub(crate) use crate::macho::read::member_obj_syms::{Sym, symtab_lc_error, symtab_name_error};
 use crate::macho::read::member_obj_syms::{SymtabFault, checked_symtab};
 use crate::macho::read::member_reloc::{
@@ -62,6 +64,8 @@ impl<'a> MergedArchives<'a> {
 #[derive(Debug)]
 pub struct MemberObj<'a> {
     pub(crate) member: ArMember<'a>,
+    /// The header's `cputype`: which CPU's numbering the relocs follow.
+    pub(crate) cputype: u32,
     /// Every section, ordinal `i + 1` at index `i`.
     sections: Vec<MemberSectionInfo>,
     /// Each section's reloc table in the member: `(reloff, nreloc)`.
@@ -110,6 +114,7 @@ impl<'a> MemberObj<'a> {
         }
         Ok(MemberObj {
             member,
+            cputype: rd32(bytes, 4),
             sections,
             in_offs: Vec::new(),
             reloc_tables,
@@ -117,6 +122,12 @@ impl<'a> MemberObj<'a> {
             cut: None,
         }
         .with_in_offs())
+    }
+
+    /// The CPU the member is an object for; `None` for a `cputype` the
+    /// link has no CPU for.
+    pub fn cpu(&self) -> Option<MachOCpu> {
+        MachOCpu::from_cputype(self.cputype)
     }
 
     /// Every section in ordinal order.
@@ -180,8 +191,8 @@ impl<'a> MemberObj<'a> {
             }
             None => out.copy_from_slice(&data[self.in_offs[k] as usize..][..out.len()]),
         }
-        for &(_, site, v) in self.cut.iter().flat_map(|c| c.patches_of(ord)) {
-            out[site as usize..][..8].copy_from_slice(&v.to_le_bytes());
+        for &(_, site, v, width) in self.cut.iter().flat_map(|c| c.patches_of(ord)) {
+            put_patch(out, site as usize, v, width);
         }
     }
 
@@ -200,8 +211,8 @@ impl<'a> MemberObj<'a> {
             }
             None => buf.extend_from_slice(&data[self.in_offs[k] as usize..][..size]),
         }
-        for &(_, site, v) in self.cut.iter().flat_map(|c| c.patches_of(ord)) {
-            buf[start + site as usize..][..8].copy_from_slice(&v.to_le_bytes());
+        for &(_, site, v, width) in self.cut.iter().flat_map(|c| c.patches_of(ord)) {
+            put_patch(buf, start + site as usize, v, width);
         }
     }
 }

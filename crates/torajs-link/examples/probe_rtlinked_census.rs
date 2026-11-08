@@ -19,7 +19,7 @@ use torajs_link::archives_merge::{
     ArchiveLinkError, MergedArchives, compute_required_members, merge_archive_indexes,
 };
 use torajs_link::exec_user_entries::UserDataGlobalEntry;
-use torajs_link::format::MachO;
+use torajs_link::format::{MachO, MachOCpu};
 use torajs_link::link_config::LinkConfig;
 use torajs_link::macho::read::archive::ArMember;
 use torajs_link::macho::read::member_data_apply::parse_member_section_relocs;
@@ -107,7 +107,7 @@ fn link_cfg(image: Vec<u8>, main: CompiledFunction, user: &BTreeSet<String>) -> 
         })
         .collect();
     LinkConfig {
-        format: MachO,
+        format: MachO::ARM64,
         user_loops: Default::default(),
         funcs: vec![main],
         entry: "_main".into(),
@@ -153,7 +153,7 @@ fn classify(name: Option<&str>, user: &BTreeSet<String>) -> &'static str {
     match name {
         None => "local",
         Some(n) if user.contains(n) => "user",
-        Some(n) if dyld_lib_for(n).is_some() => "import",
+        Some(n) if dyld_lib_for(n, MachOCpu::Arm64).is_some() => "import",
         Some(_) => "internal",
     }
 }

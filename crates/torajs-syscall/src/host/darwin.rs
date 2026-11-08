@@ -6,7 +6,7 @@
 //! symbolication go through libSystem and `atos`, HTTP through
 //! libcurl.
 
-use core::ffi::{c_char, c_void};
+use core::ffi::{CStr, c_char, c_void};
 use core::sync::atomic::AtomicU32;
 
 use crate::arch::{syscall0, syscall3, syscall6};
@@ -125,7 +125,14 @@ pub(super) fn self_exe_realpath(buf: &mut [u8; 4096]) -> Option<usize> {
     (!out.is_null()).then(|| buf.iter().position(|&b| b == 0).unwrap_or(buf.len()))
 }
 
-/// `atos -o <self> -arch arm64 <static PCs> 1>&2`, each PC less the
+/// The `atos` command line up to the PCs, naming the architecture the
+/// program was built for.
+#[cfg(target_arch = "aarch64")]
+const ATOS_HEAD: &CStr = c"atos -o '%.*s' -arch arm64";
+#[cfg(target_arch = "x86_64")]
+const ATOS_HEAD: &CStr = c"atos -o '%.*s' -arch x86_64";
+
+/// `atos -o <self> -arch <arch> <static PCs> 1>&2`, each PC less the
 /// ASLR slide: `atos -l <slide>` has been unreliable on arm64. The path
 /// is quoted with `'` and assumed not to hold one.
 #[inline]
@@ -136,7 +143,7 @@ pub(super) unsafe fn write_backtrace(self_path: &[u8], frames: &[*mut c_void]) {
         snprintf(
             cmd.as_mut_ptr() as *mut c_char,
             cmd.len(),
-            c"atos -o '%.*s' -arch arm64".as_ptr().cast(),
+            ATOS_HEAD.as_ptr().cast(),
             self_path.len() as i32,
             self_path.as_ptr(),
         )

@@ -185,7 +185,7 @@ pub fn synthesize_new_target_ctor_faces(ast: &mut Ast) {
             let mut a: Vec<ExprId> = head
                 .map(|p| ast.add_expr(Expr::Ident(p.name.clone())))
                 .collect();
-            let all = ast.add_expr(Expr::Ident("arguments".into()));
+            let all = ast.arguments_ident();
             a.push(ast.add_expr(Expr::Spread { expr: all }));
             a
         } else {

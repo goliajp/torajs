@@ -188,6 +188,29 @@ fn collect_method_arguments_touch(ast: &Ast) -> std::collections::HashSet<String
 }
 
 pub fn desugar_arguments_object(ast: &mut Ast) {
+    if ast.census.arguments {
+        rewrite_arguments_faces(ast);
+        return;
+    }
+    // Every face but one starts from an `arguments` read (§10.4.4: the
+    // object is reachable through that name only), and with none no
+    // body is rewritten and no fn shadows the name. The one left: a
+    // ctor or one-slot head that a spread call site reaches takes the
+    // this-first argv channel off the call, not the body.
+    super::arguments_object_sloppy::rename_repeated_params(ast);
+    let none = std::collections::HashSet::new();
+    let this_first = super::arguments_object_this_first_argv::collect_this_first_argv(
+        ast,
+        &none,
+        &std::collections::HashMap::new(),
+        &[],
+    );
+    inject_argc_params(ast, &none, &none, &none, &this_first.argv);
+    ast.this_first_argc_fns = this_first.argc;
+    ast.this_first_argv_fns = this_first.argv;
+}
+
+fn rewrite_arguments_faces(ast: &mut Ast) {
     // Pre-passes: a pass-through return of an `arguments` element is
     // bound to a local (so the face scans see a return root they can
     // take); exclusively-called fn-value aliases become direct calls,

@@ -7,13 +7,16 @@ pub(crate) fn print_usage() {
     println!("    tr <COMMAND> <file|->");
     println!();
     println!("COMMANDS:");
-    println!("    run [--conditions <name>]... <file> [args]...");
+    println!("    run [--conditions <name>]... [--deny-net] <file> [args]...");
     println!("                         AOT-compile and execute");
     println!(
         "                         --conditions <name>: also match this package exports / imports"
     );
     println!(
         "                         condition; repeat for more, also spelled --conditions=<name>"
+    );
+    println!(
+        "                         --deny-net: no network access, fetch rejects with NotCapable"
     );
     println!("    jit <file>           alias for `run` (back-compat)");
     println!("    tokenize <file>      print the token stream");
@@ -25,7 +28,7 @@ pub(crate) fn print_usage() {
     );
     println!("                         --conditions <name>: as for run");
     println!("    ssa <file>           print the lowered SSA IR");
-    println!("    build <in> -o <out> [--target <triple>] [--conditions <name>]...");
+    println!("    build <in> -o <out> [--target <triple>] [--conditions <name>]... [--deny-net]");
     println!("                         AOT-compile via in-house aarch64 toolchain → native binary");
     println!(
         "                         --target <triple>: link for that target (default: the host's)"
@@ -33,7 +36,7 @@ pub(crate) fn print_usage() {
     println!(
         "                         --target-cpu <name>: the arm64 core (see `tr build --help`)"
     );
-    println!("                         --conditions <name>: as for run");
+    println!("                         --conditions <name>, --deny-net: as for run");
     println!("    test [path]...       build and run each test file (node:test), spec reporter");
     println!(
         "                         a directory, or the current one when none is given, is searched"

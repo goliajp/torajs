@@ -54,6 +54,9 @@ pub enum Part {
     Search,
     Hash,
     Origin,
+    /// The query without its `?`, empty when there is none: what a
+    /// `URLSearchParams` of the URL reads its name-value pairs from.
+    Query,
 }
 
 impl Part {
@@ -72,8 +75,91 @@ impl Part {
             7 => Search,
             8 => Hash,
             9 => Origin,
+            10 => Query,
             _ => return None,
         })
+    }
+}
+
+/// An attribute the `URL` interface has a setter for, and the change a
+/// `URLSearchParams` of the URL makes to its query.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Setter {
+    Protocol,
+    Username,
+    Password,
+    Host,
+    Hostname,
+    Port,
+    Pathname,
+    Search,
+    Hash,
+    Href,
+    /// The query set to a serialized name-value list as it is.
+    Query,
+}
+
+impl Setter {
+    /// The setter the injected class asks for by `index`: the getters'
+    /// indexes for the attributes, 10 for `href` and 11 for the query.
+    pub fn from_index(index: i64) -> Option<Setter> {
+        use Setter::*;
+        Some(match index {
+            0 => Protocol,
+            1 => Username,
+            2 => Password,
+            3 => Host,
+            4 => Hostname,
+            5 => Port,
+            6 => Pathname,
+            7 => Search,
+            8 => Hash,
+            10 => Href,
+            11 => Query,
+            _ => return None,
+        })
+    }
+}
+
+/// The href of the URL `href` after its setter `which` ran with
+/// `value`. [`Parsed::Invalid`] only for an `href` value that is not a
+/// URL, which the interface throws for; [`Parsed::Undecided`] for a
+/// change that depends on a domain needing UTS #46 processing, a new
+/// host or the origin of what became a `blob` URL.
+pub fn set(href: &str, which: Setter, value: &str) -> Parsed {
+    if which == Setter::Href {
+        return parse(value, None);
+    }
+    let Ok(mut url) = Url::parse(href, None) else {
+        debug_assert!(false, "an href the parser produced reparses: {href}");
+        return Parsed::Invalid;
+    };
+    let host = match which {
+        Setter::Host => url.set_host(value),
+        Setter::Hostname => url.set_hostname(value),
+        other => {
+            set_other(&mut url, other, value);
+            Ok(())
+        }
+    };
+    if host.is_err() || (url.scheme() == "blob" && url.origin().is_err()) {
+        return Parsed::Undecided;
+    }
+    Parsed::Href(url.into_string())
+}
+
+/// The setters that cannot meet an undecided domain.
+fn set_other(url: &mut Url, which: Setter, value: &str) {
+    match which {
+        Setter::Protocol => url.set_protocol(value),
+        Setter::Username => url.set_username(value),
+        Setter::Password => url.set_password(value),
+        Setter::Port => url.set_port(value),
+        Setter::Pathname => url.set_pathname(value),
+        Setter::Search => url.set_search(value),
+        Setter::Hash => url.set_hash(value),
+        Setter::Query => url.set_query_serialized(value),
+        Setter::Href | Setter::Host | Setter::Hostname => unreachable!("set by the caller"),
     }
 }
 
@@ -106,6 +192,7 @@ pub fn part(href: &str, which: Part) -> String {
             Ok(Origin::Opaque) => "null",
             Err(_) => unreachable!("parse answers no URL whose origin is undecided"),
         },
+        Part::Query => url.query().unwrap_or(""),
     };
     text.into()
 }
@@ -167,12 +254,36 @@ mod tests {
             let p = Part::from_index(i as i64).unwrap();
             assert_eq!(part(href, p), *w, "{p:?}");
         }
-        assert_eq!(Part::from_index(10), None);
+        assert_eq!(Part::from_index(10), Some(Part::Query));
+        assert_eq!(Part::from_index(11), None);
         assert_eq!(part("data:x", Part::Origin), "null");
         assert_eq!(
             part("blob:https://example.com/x", Part::Origin),
             "https://example.com"
         );
+    }
+
+    #[test]
+    fn setters_answer_the_new_href() {
+        let href = "https://example.com/a?q#f";
+        let set_to = |which: i64, value: &str| set(href, Setter::from_index(which).unwrap(), value);
+        let want = |s: &str| Parsed::Href(s.into());
+        assert_eq!(set_to(0, "http"), want("http://example.com/a?q#f"));
+        assert_eq!(set_to(3, "x.org:81"), want("https://x.org:81/a?q#f"));
+        assert_eq!(set_to(6, "b c"), want("https://example.com/b%20c?q#f"));
+        assert_eq!(set_to(7, ""), want("https://example.com/a#f"));
+        assert_eq!(set_to(8, "#g"), want("https://example.com/a?q#g"));
+        assert_eq!(set_to(10, "x:y"), want("x:y"));
+        assert_eq!(set_to(11, "a=b+c"), want("https://example.com/a?a=b+c#f"));
+        assert_eq!(set_to(10, "/rel"), Parsed::Invalid);
+        assert_eq!(set_to(3, "ü.com"), Parsed::Undecided);
+        assert_eq!(
+            set("foo:https://ü.com/", Setter::Protocol, "blob"),
+            Parsed::Undecided
+        );
+        assert_eq!(Setter::from_index(9), None);
+        assert_eq!(part(href, Part::Query), "q");
+        assert_eq!(part("https://example.com/", Part::Query), "");
     }
 
     #[test]

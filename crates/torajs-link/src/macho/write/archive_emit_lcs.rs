@@ -1,13 +1,11 @@
-//! Load-command emission + symtab/strtab halves of `emit_binary`,
-//! split out of `archive_emit.rs` (chunk 456) to keep that file under
-//! the 500-line prod limit. Byte sequences verbatim — probe smoke
-//! (6 probes byte-count) is the ground truth for this file.
+//! The header, load commands and symtab/strtab halves of
+//! `emit_binary`.
 
 use torajs_codegen::is_local_label;
 use torajs_macho::{
-    CPU_SUBTYPE_ARM64_ALL, CPU_TYPE_ARM64, MH_MAGIC_64, MachHeader64, N_EXT, N_SECT, Nlist64,
-    S_ATTR_PURE_INSTRUCTIONS, S_ATTR_SOME_INSTRUCTIONS, SECTION_64_SIZE, SEGMENT_COMMAND_64_SIZE,
-    SYMTAB_COMMAND_SIZE, SymtabCommand, VM_PROT_EXECUTE, VM_PROT_READ,
+    MH_MAGIC_64, MachHeader64, N_EXT, N_SECT, Nlist64, S_ATTR_PURE_INSTRUCTIONS,
+    S_ATTR_SOME_INSTRUCTIONS, SECTION_64_SIZE, SEGMENT_COMMAND_64_SIZE, SYMTAB_COMMAND_SIZE,
+    SymtabCommand, VM_PROT_EXECUTE, VM_PROT_READ,
 };
 use torajs_obj::{Section64, SegmentCommand64, StringTable};
 
@@ -20,10 +18,9 @@ use super::lc::{
     write_dyld_chained_fixups, write_dysymtab, write_lc_main, write_load_dylib_libcurl,
     write_load_dylib_libsystem, write_load_dylinker,
 };
-use crate::archive_link::ArchiveLayout;
-use crate::archive_link::member_data_layouts;
+use crate::archive_link::{ArchiveLayout, member_data_layouts};
 use crate::defined_extern_resolve::section_vaddr_for_sym;
-use crate::{format::MachO, link_config::LinkConfig};
+use crate::{format::MachO, format::MachOCpu, isa_ops::IsaOps, link_config::LinkConfig};
 use torajs_macho::{DYSYMTAB_CMDSIZE, LINKEDIT_DATA_CMDSIZE, MAIN_CMDSIZE, MH_EXECUTE};
 
 /// Mach-O header + all load commands (segments, dylinker, dylibs,
@@ -34,6 +31,7 @@ use torajs_macho::{DYSYMTAB_CMDSIZE, LINKEDIT_DATA_CMDSIZE, MAIN_CMDSIZE, MH_EXE
 pub(crate) fn write_header_and_load_commands(
     buf: &mut Vec<u8>,
     layout: &ArchiveLayout,
+    cpu: MachOCpu,
 ) -> Vec<u64> {
     let EmitLcMeta {
         has_dyld,
@@ -47,8 +45,8 @@ pub(crate) fn write_header_and_load_commands(
 
     let header = MachHeader64 {
         magic: MH_MAGIC_64,
-        cputype: CPU_TYPE_ARM64,
-        cpusubtype: CPU_SUBTYPE_ARM64_ALL,
+        cputype: cpu.cputype(),
+        cpusubtype: cpu.cpusubtype(),
         filetype: MH_EXECUTE,
         ncmds: 9 + extra_lc_count,
         sizeofcmds: SEGMENT_COMMAND_64_SIZE * 3
@@ -76,13 +74,14 @@ pub(crate) fn write_header_and_load_commands(
         sections: Vec::new(),
     };
 
+    let isa = IsaOps::of(cpu.isa());
     let text_section = Section64 {
         sectname: "__text".into(),
         segname: "__TEXT".into(),
         addr: layout.text_vmaddr + u64::from(layout.text_file_offset),
         size: u64::from(layout.text_size),
         offset: layout.text_file_offset,
-        align_log2: crate::isa_arm64::TEXT_FN_ALIGN.trailing_zeros(),
+        align_log2: isa.fn_align.trailing_zeros(),
         reloff: 0,
         nreloc: 0,
         flags: S_ATTR_PURE_INSTRUCTIONS | S_ATTR_SOME_INSTRUCTIONS,
@@ -92,7 +91,7 @@ pub(crate) fn write_header_and_load_commands(
     };
     // SD-2a: add __stubs section to __TEXT when has_libsystem.
     let text_sections = if has_dyld {
-        vec![text_section, build_stubs_section(layout)]
+        vec![text_section, build_stubs_section(layout, &isa)]
     } else {
         vec![text_section]
     };
@@ -323,7 +322,7 @@ mod tests {
     #[test]
     fn local_label_rows_follow_the_strip_policy() {
         let mut cfg = LinkConfig {
-            format: crate::format::MachO,
+            format: crate::format::MachO::ARM64,
             user_loops: Default::default(),
             funcs: vec![leaf("_main"), leaf(".Lfib.int"), leaf("___torajs_hook")],
             entry: "_main".into(),

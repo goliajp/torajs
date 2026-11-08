@@ -106,13 +106,13 @@ fn declare_host_kernels(
             procx::TEXT | procx::NUMBER | PROCESS_END => procx_used = true,
             child_process::RUN | child_process::UTF8 => child_process_used = true,
             util_types::IS_PROMISE => util_types_used = true,
-            url::PARSE | url::PART | url::INSTALL => url_used = true,
             url::INSPECT => url_printed = true,
             text_codec::LABEL
             | text_codec::ENCODE
             | text_codec::ENCODE_INTO
             | text_codec::ENCODED_LEN
             | text_codec::DECODE => text_codec_used = true,
+            n if url::is_kernel(n) => url_used = true,
             _ => {}
         }
     }
@@ -132,7 +132,7 @@ fn declare_host_kernels(
         util_types::declare(module, fn_table);
     }
     if url_used {
-        url::declare(module, fn_table);
+        url::declare(ast, module, fn_table);
     }
     if url_printed {
         url::declare_inspect(module, fn_table);

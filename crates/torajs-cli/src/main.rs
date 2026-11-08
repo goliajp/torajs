@@ -6,6 +6,7 @@ mod catch_infer_ir_tests;
 #[cfg(test)]
 mod closure_narrow_tests;
 mod cmd_build;
+mod cmd_build_deny;
 mod cmd_build_dispatch_judge;
 mod cmd_build_dispatch_judge_callee;
 #[cfg(test)]
@@ -76,6 +77,8 @@ mod generator_twin_join_check_tests;
 mod jsx_base;
 mod lsp;
 mod lsp_bench;
+#[cfg(test)]
+mod objlit_any_twin_tests;
 #[cfg(test)]
 mod objlit_argv_accessor_tests;
 #[cfg(test)]

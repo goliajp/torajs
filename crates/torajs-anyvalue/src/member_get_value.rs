@@ -201,6 +201,13 @@ pub unsafe extern "C" fn __torajs_any_member_get_value(recv: AnyValue, key: *con
             }
             reify_value(recv, key)
         },
+        // fetch Response own face — tag twin.
+        Some((ptr, t)) if t == Tag::Response as u16 => unsafe {
+            match crate::member_get_response::response_own_pair(ptr, key) {
+                Some((_, val)) => val,
+                None => reify_value(recv, key),
+            }
+        },
         _ => unsafe { reify_value(recv, key) },
     }
 }

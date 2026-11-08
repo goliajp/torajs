@@ -44,6 +44,9 @@
 use std::collections::BTreeSet;
 use std::sync::OnceLock;
 
+use super::dyld_names::DyldNames;
+use crate::format::MachOCpu;
+
 /// Per-import `lib_ordinal` value emitted into the
 /// `dyld_chained_import` entries and used by the linker to pick
 /// which `LC_LOAD_DYLIB` resolves the binding. `1` = first
@@ -72,30 +75,25 @@ impl DyldLib {
 /// SD-1 covered libSystem only. SD-4b extends this to libcurl,
 /// returning `DyldLib::LibCurl` for the small set of `curl_easy_*`
 /// symbols torajs-fetch transitively references.
-pub fn dyld_lib_for(name: &str) -> Option<DyldLib> {
-    if libsystem_set().contains(name) {
-        Some(DyldLib::LibSystem)
-    } else if libcurl_set().contains(name) {
-        Some(DyldLib::LibCurl)
-    } else {
-        None
-    }
+/// The libSystem names are `cpu`'s.
+pub fn dyld_lib_for(name: &str, cpu: MachOCpu) -> Option<DyldLib> {
+    DyldNames::of(cpu).lib_for(name)
 }
 
 /// Return `true` iff `name` is a known export of any dyld
-/// substrate library. Convenience wrapper over `dyld_lib_for`.
+/// substrate library an arm64 link binds.
 pub fn is_dyld_resolved(name: &str) -> bool {
-    dyld_lib_for(name).is_some()
+    dyld_lib_for(name, MachOCpu::Arm64).is_some()
 }
 
-/// Back-compat — `true` iff `name` is libSystem-resolved
-/// specifically. SD-1 callers used this; SD-4b callers should
+/// Back-compat — `true` iff `name` is libSystem-resolved in an
+/// arm64 link. SD-1 callers used this; SD-4b callers should
 /// prefer `dyld_lib_for` to get the lib_ordinal too.
 pub fn is_libsystem_resolved(name: &str) -> bool {
     libsystem_set().contains(name)
 }
 
-/// Number of distinct libSystem symbols recognised by SD-1.
+/// Number of distinct libSystem symbols an arm64 link binds.
 pub fn libsystem_sym_count() -> usize {
     libsystem_set().len()
 }
@@ -105,12 +103,13 @@ pub fn libcurl_sym_count() -> usize {
     libcurl_set().len()
 }
 
-fn libsystem_set() -> &'static BTreeSet<&'static str> {
+/// The libSystem names an arm64 link binds.
+pub(crate) fn libsystem_set() -> &'static BTreeSet<&'static str> {
     static SET: OnceLock<BTreeSet<&'static str>> = OnceLock::new();
     SET.get_or_init(|| LIBSYSTEM_SYMS.iter().copied().collect())
 }
 
-fn libcurl_set() -> &'static BTreeSet<&'static str> {
+pub(super) fn libcurl_set() -> &'static BTreeSet<&'static str> {
     static SET: OnceLock<BTreeSet<&'static str>> = OnceLock::new();
     SET.get_or_init(|| LIBCURL_SYMS.iter().copied().collect())
 }
@@ -128,10 +127,9 @@ const LIBCURL_SYMS: &[&str] = &[
     "_curl_easy_setopt",
 ];
 
-/// Static array form — kept sorted so the source diff is reviewable
-/// against future probe runs. `libsystem_set()` materialises it into
-/// a `BTreeSet` once for O(log N) membership checks.
-const LIBSYSTEM_SYMS: &[&str] = &[
+/// Kept sorted so the diff is reviewable against future probe runs;
+/// `libsystem_set()` makes it a `BTreeSet` once.
+pub(super) const LIBSYSTEM_SYMS: &[&str] = &[
     "_CCRandomGenerateBytes",
     "__NSGetArgc",
     "__NSGetArgv",
@@ -437,8 +435,30 @@ mod tests {
 
     #[test]
     fn sym_array_has_no_duplicates() {
-        let set = libsystem_set();
-        assert_eq!(set.len(), LIBSYSTEM_SYMS.len());
+        assert_eq!(libsystem_set().len(), LIBSYSTEM_SYMS.len());
+        let x86 = super::super::dyld_syms_x86_64::LIBSYSTEM_X86_64_SYMS;
+        assert_eq!(
+            super::super::dyld_syms_x86_64::libsystem_set_x86_64().len(),
+            LIBSYSTEM_SYMS.len() + x86.len()
+        );
+    }
+
+    /// The names only x86-64 archives use bind in an x86-64 link and
+    /// stay unresolved in an arm64 one.
+    #[test]
+    fn x86_64_only_names_bind_for_x86_64_alone() {
+        use super::{DyldLib, MachOCpu, dyld_lib_for};
+        for &name in super::super::dyld_syms_x86_64::LIBSYSTEM_X86_64_SYMS {
+            assert_eq!(
+                dyld_lib_for(name, MachOCpu::X86_64),
+                Some(DyldLib::LibSystem)
+            );
+            assert_eq!(dyld_lib_for(name, MachOCpu::Arm64), None, "{name}");
+        }
+        for cpu in [MachOCpu::Arm64, MachOCpu::X86_64] {
+            assert_eq!(dyld_lib_for("_malloc", cpu), Some(DyldLib::LibSystem));
+            assert_eq!(dyld_lib_for("_curl_easy_init", cpu), Some(DyldLib::LibCurl));
+        }
     }
 
     #[test]

@@ -5,7 +5,8 @@
 //! and marks a value met again further down as `[Circular *n]`. Only
 //! other built-in modules import it; `util` and `assert` share it.
 
-pub(super) const SRC: &str = r#"// Node's `util.inspect`: a value as a string, laid out as Node lays it
+pub(super) const SRC: &str = r#"import { functionKind } from "node:internal/util/fn_kind";
+// Node's `util.inspect`: a value as a string, laid out as Node lays it
 // out (`compact` 3, `breakLength` 80, `depth` 2 unless the options say
 // otherwise), with circular references marked `<ref *n>` /
 // `[Circular *n]` and a value's `[inspect.custom]` method consulted.

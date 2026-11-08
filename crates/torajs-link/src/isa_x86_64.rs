@@ -39,11 +39,34 @@ pub(crate) fn apply_relocs(
 /// lies out of the field's reach, and truncating would point the
 /// instruction somewhere else.
 pub fn patch_rel32(field: &mut [u8; 4], place: u64, target: u64) {
-    let addend = i64::from(i32::from_le_bytes(*field));
-    let value = target as i64 + addend - place as i64;
-    let value = i32::try_from(value)
-        .unwrap_or_else(|_| panic!("rel32 {value} at 0x{place:X} to 0x{target:X} overflows i32"));
-    *field = value.to_le_bytes();
+    *field = rel32(*field, place, target)
+        .unwrap_or_else(|v| panic!("rel32 {v} at 0x{place:X} to 0x{target:X} overflows i32"));
+}
+
+/// The rel32 `field` (holding its addend `A`) at `place` resolved
+/// against `target`: `target + A - place`, or that value when it does
+/// not fit in 32 signed bits.
+pub(crate) fn rel32(field: [u8; 4], place: u64, target: u64) -> Result<[u8; 4], i64> {
+    let addend = i64::from(i32::from_le_bytes(field));
+    let value = (target as i64)
+        .wrapping_add(addend)
+        .wrapping_sub(place as i64);
+    i32::try_from(value)
+        .map(i32::to_le_bytes)
+        .map_err(|_| value)
+}
+
+/// A Mach-O import stub: `jmp *disp32(%rip)`, `ff 25` and the field,
+/// as ld64 lays one out for x86-64.
+pub(crate) const STUB_SIZE: u64 = 6;
+
+/// Appends the stub at `stub_vaddr` that jumps through the 8-byte
+/// slot at `slot_vaddr`.
+pub(crate) fn write_stub(buf: &mut Vec<u8>, stub_vaddr: u64, slot_vaddr: u64) {
+    let mut field = [0u8; 4];
+    patch_rel32(&mut field, stub_vaddr + STUB_SIZE, slot_vaddr);
+    buf.extend_from_slice(&[0xff, 0x25]);
+    buf.extend_from_slice(&field);
 }
 
 /// Patch the field (or data slot) at `byte_offset` of a function placed

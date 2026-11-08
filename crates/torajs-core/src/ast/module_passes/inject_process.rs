@@ -81,6 +81,10 @@ enum Argv {
 }
 
 pub fn inject_process(ast: &mut Ast) {
+    // the scan below counts nothing without an identifier it names
+    if !ast.census.process {
+        return;
+    }
     // one arena scan answers the common case: no `process` read as a
     // value, and no `process.argv`
     let (known, argv) = only_known_shapes(ast);

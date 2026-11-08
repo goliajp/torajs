@@ -16,17 +16,21 @@ pub mod data_const_layout;
 pub mod data_section_emit;
 pub mod data_section_layout;
 pub mod dyld_emit;
+pub(crate) mod dyld_names;
 pub mod dyld_syms;
+pub(crate) mod dyld_syms_x86_64;
 #[cfg(test)]
 pub(crate) mod exec;
 #[cfg(test)]
 pub(crate) mod exec_baseline;
 #[cfg(test)]
 pub(crate) mod exec_layout;
+pub mod got_layout;
 pub mod lc;
 pub mod non_text_layout;
 pub mod sign;
 pub mod stubs;
 pub mod tlv_descriptor_layout;
 pub mod tlv_sym_overrides;
+pub(crate) mod tlv_template;
 pub mod tlv_thunk_emit;

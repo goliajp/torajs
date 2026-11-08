@@ -63,9 +63,9 @@ use std::sync::atomic::{AtomicI64, Ordering};
 pub mod registry;
 
 pub use registry::{
-    __torajs_make_aggregate_error, __torajs_register_native_error, AggregateErrorFactory,
-    NativeErrorFactory, SLOT_AGGREGATE_ERROR, SLOT_ERROR, SLOT_RANGE_ERROR, SLOT_REFERENCE_ERROR,
-    SLOT_SYNTAX_ERROR, SLOT_TYPE_ERROR, SLOT_URI_ERROR,
+    __torajs_make_aggregate_error, __torajs_make_error, __torajs_register_native_error,
+    AggregateErrorFactory, NativeErrorFactory, SLOT_AGGREGATE_ERROR, SLOT_ERROR, SLOT_RANGE_ERROR,
+    SLOT_REFERENCE_ERROR, SLOT_SYNTAX_ERROR, SLOT_TYPE_ERROR, SLOT_URI_ERROR,
 };
 use registry::{ANY_VALUE_UNDEFINED, SLOT_COUNT, lookup_factory};
 

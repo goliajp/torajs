@@ -464,7 +464,7 @@ pub use script_global_fns::{mint_script_global_receiver_shells, synthesize_scrip
 pub use sfi_pass::rewrite_split_for_i_to_iter;
 pub use sig_thunk::synthesize_sig_thunks;
 pub use sloppy_implicit_globals::synthesize_sloppy_implicit_globals;
-pub use source_dunder_idents::{is_synthesized_dunder, record_source_dunder_idents};
+pub use source_dunder_idents::{is_synthesized_dunder, record_source_spellings};
 pub use spread_callee_wrap::wrap_dynamic_spread_callees;
 pub use spread_method_demote::demote_dynamic_spread_method_calls;
 pub use stmt::{ExportStar, Stmt, SwitchCase};

@@ -1,13 +1,11 @@
-//! macOS aarch64 BSD syscall numbers.
+//! macOS BSD syscall numbers, shared by arm64 and x86_64.
 //!
 //! Cross-referenced against XNU `bsd/kern/syscalls.master` and
-//! `bsd/sys/syscall.h`. On aarch64 the BSD syscall class is
-//! implicit in the `svc #0x80` instruction; no `0x2000000` mask
-//! needed when `x16` carries the number (unlike the x86_64 path
-//! which uses the high bit).
-//!
-//! Linux + x86_64 macOS sysno tables land in v0.7-A1 follow-up
-//! sub-step (cfg-gated arch modules).
+//! `bsd/sys/syscall.h`. On arm64 the BSD class is implicit in the
+//! `svc #0x80` instruction and `x16` carries the bare number; the
+//! x86_64 trampoline tags the same number with the class
+//! (`0x2000000 |`) in `rax`. Structure layouts below are those of the
+//! 64-bit userland, the same on both.
 
 /// `exit(int code) -> noreturn` — process termination. Same as
 /// the C `_exit(2)` — no atexit handlers, no stdio flush.
@@ -38,7 +36,7 @@ pub const SYS_MUNMAP: u32 = 73;
 /// `madvise(void *addr, size_t len, int advice) -> int`.
 pub const SYS_MADVISE: u32 = 75;
 
-/// `fstat(int fd, struct stat *buf) -> int` (64-bit stat on aarch64).
+/// `fstat(int fd, struct stat *buf) -> int` (64-bit-inode stat).
 pub const SYS_FSTAT: u32 = 339;
 
 /// `unlink(const char *path) -> int` — remove a file. SDK
@@ -234,7 +232,7 @@ pub const F_GETPATH: i32 = 50;
 /// (typically 0o022, yielding 0o755 on disk).
 pub const MKDIR_DEFAULT_MODE: i32 = 0o777;
 
-/// `struct stat` (64-bit-inode, aarch64 macOS) byte layout — verified
+/// `struct stat` (64-bit-inode, arm64 and x86_64) byte layout — verified
 /// via `offsetof` against the SDK `<sys/stat.h>`: `sizeof == 144`,
 /// `offsetof(st_size) == 96` (`off_t`, i64), `offsetof(st_mode) == 4`
 /// (`mode_t`, u16). A fixed byte buffer + named offsets is cleaner
