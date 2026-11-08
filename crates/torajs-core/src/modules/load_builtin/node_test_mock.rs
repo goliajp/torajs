@@ -3,10 +3,10 @@
 //! `reset`, the `mock` a mock function carries, and the reset of a
 //! test's mocks once it ends. A program that cannot read a tracker
 //! links none of it (`ast::lower_builtin_wrapper_calls`). A mock function is
-//! a method standing in for Node's proxy: its `name` and `length` are
-//! its original's, copied when it is made, and it is not a constructor.
-//! Not provided: `new` on a mock, `getter`, `setter`, `property`,
-//! `timers` and `module`.
+//! a function standing in for Node's proxy: its `name`, `length` and
+//! `prototype` are its original's, copied when it is made, and it is a
+//! constructor when its original is one.
+//! Not provided: `getter`, `setter`, `property`, `timers` and `module`.
 
 pub(super) const MOCK_SRC: &str = r#"// what a mock function remembers and does, as its `mock`
 export class MockFunctionContext {
@@ -57,26 +57,41 @@ export class MockFunctionContext {
   }
 }
 
-// the mock is an object literal's method, which reads the receiver it
-// is called on; unlike Node's proxy it is not a constructor
+// the mock stands in for Node's proxy: called, it runs the
+// implementation on the receiver it is called on; under `new`, which
+// it takes when its original is a constructor, it constructs through
+// the implementation with the original's prototype and records the
+// instance as both the call's `this` and its result; a function
+// expression, which reads `new.target` where a nested declaration
+// does not yet, bound without an annotation, which keeps its `this`
+// tracked
 function __mock_of(ctx: MockFunctionContext, original: any): any {
-  const holder = {
-    mock(this: any, ...args: any[]): any {
-      const impl = ctx.__next();
-      let result: any = undefined;
-      let error: any = undefined;
-      try {
-        result = Reflect.apply(impl, this, args);
-        return result;
-      } catch (e) {
-        error = e;
-        throw e;
-      } finally {
-        ctx.__calls.push({ arguments: args, error: error, result: result, stack: new Error(), target: undefined, this: this });
-      }
-    },
+  const mock = function (this: any, ...args: any[]): any {
+    const target = new.target;
+    // the proxy's own check, before the call counts
+    if (target !== undefined) Reflect.construct(Object, [], original);
+    const impl = ctx.__next();
+    let result: any = undefined;
+    let error: any = undefined;
+    try {
+      result = target === undefined ? Reflect.apply(impl, this, args) : Reflect.construct(impl, args, target);
+      return result;
+    } catch (e) {
+      error = e;
+      throw e;
+    } finally {
+      ctx.__calls.push({
+        arguments: args,
+        error: error,
+        result: result,
+        stack: new Error(),
+        target: target === undefined ? undefined : original,
+        this: target === undefined ? this : result,
+      });
+    }
   };
-  const f = holder.mock;
+  const f: any = mock;
+  f.prototype = original.prototype;
   Object.defineProperty(f, "name", { value: original.name, configurable: true });
   Object.defineProperty(f, "length", { value: original.length, configurable: true });
   Object.defineProperty(f, "mock", { value: ctx, configurable: true });
