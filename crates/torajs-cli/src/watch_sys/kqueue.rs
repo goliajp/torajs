@@ -57,25 +57,58 @@ const O_EVTONLY: i32 = 0x8000;
 const EINTR: i32 = 4;
 const RLIMIT_NOFILE: c_int = 8;
 
+// Darwin's RTLD_DEFAULT
+const RTLD_DEFAULT: *mut c_void = -2isize as *mut c_void;
+
 unsafe extern "C" {
-    fn kqueue() -> c_int;
-    fn kevent(
-        kq: c_int,
-        changelist: *const Kevent,
-        nchanges: c_int,
-        eventlist: *mut Kevent,
-        nevents: c_int,
-        timeout: *const Timespec,
-    ) -> c_int;
-    fn getrlimit(resource: c_int, rlp: *mut Rlimit) -> c_int;
-    fn setrlimit(resource: c_int, rlp: *const Rlimit) -> c_int;
-    fn sysctlbyname(
-        name: *const c_char,
-        oldp: *mut c_void,
-        oldlenp: *mut usize,
-        newp: *mut c_void,
-        newlen: usize,
-    ) -> c_int;
+    fn dlsym(handle: *mut c_void, symbol: *const c_char) -> *mut c_void;
+}
+
+/// The libc entries only a watch calls, looked up when a watcher is
+/// made. Declared as imports they would be bound at every launch of
+/// tr, `tr build` included: dyld spends tens of thousands of
+/// instructions on each symbol tr does not otherwise import.
+#[derive(Clone, Copy)]
+struct Libc {
+    kqueue: unsafe extern "C" fn() -> c_int,
+    kevent: unsafe extern "C" fn(
+        c_int,
+        *const Kevent,
+        c_int,
+        *mut Kevent,
+        c_int,
+        *const Timespec,
+    ) -> c_int,
+    getrlimit: unsafe extern "C" fn(c_int, *mut Rlimit) -> c_int,
+    setrlimit: unsafe extern "C" fn(c_int, *const Rlimit) -> c_int,
+    sysctlbyname:
+        unsafe extern "C" fn(*const c_char, *mut c_void, *mut usize, *mut c_void, usize) -> c_int,
+}
+
+impl Libc {
+    fn load() -> io::Result<Self> {
+        // each type is the C declaration of the symbol it is read as
+        unsafe {
+            Ok(Libc {
+                kqueue: sym(c"kqueue")?,
+                kevent: sym(c"kevent")?,
+                getrlimit: sym(c"getrlimit")?,
+                setrlimit: sym(c"setrlimit")?,
+                sysctlbyname: sym(c"sysctlbyname")?,
+            })
+        }
+    }
+}
+
+/// The address of the function `name` as `F`, a function pointer type
+/// that must match its C declaration.
+unsafe fn sym<F: Copy>(name: &std::ffi::CStr) -> io::Result<F> {
+    debug_assert_eq!(size_of::<F>(), size_of::<*mut c_void>());
+    let p = unsafe { dlsym(RTLD_DEFAULT, name.as_ptr()) };
+    if p.is_null() {
+        return Err(io::Error::other(format!("no {}", name.to_string_lossy())));
+    }
+    Ok(unsafe { std::mem::transmute_copy::<*mut c_void, F>(&p) })
 }
 
 fn change(ident: usize, filter: i16, flags: u16, fflags: u32) -> Kevent {
@@ -94,16 +127,16 @@ fn change(ident: usize, filter: i16, flags: u16, fflags: u32) -> Kevent {
 /// may have: the hard limit (often `RLIM_INFINITY`) capped at
 /// `kern.maxfilesperproc`, since setrlimit refuses a soft limit above
 /// that. The limit as it was comes back for each run to restore.
-fn raise_open_files() -> io::Result<Rlimit> {
+fn raise_open_files(libc: &Libc) -> io::Result<Rlimit> {
     let mut old = Rlimit { cur: 0, max: 0 };
-    if unsafe { getrlimit(RLIMIT_NOFILE, &mut old) } == -1 {
+    if unsafe { (libc.getrlimit)(RLIMIT_NOFILE, &mut old) } == -1 {
         return Err(io::Error::last_os_error());
     }
     let mut per_proc: c_int = 0;
     let mut len = size_of::<c_int>();
     let name = c"kern.maxfilesperproc";
     let got = unsafe {
-        sysctlbyname(
+        (libc.sysctlbyname)(
             name.as_ptr(),
             (&raw mut per_proc).cast(),
             &mut len,
@@ -117,7 +150,7 @@ fn raise_open_files() -> io::Result<Rlimit> {
     let cur = old.max.min(per_proc.max(0) as u64);
     if cur > old.cur {
         let new = Rlimit { cur, max: old.max };
-        if unsafe { setrlimit(RLIMIT_NOFILE, &new) } == -1 {
+        if unsafe { (libc.setrlimit)(RLIMIT_NOFILE, &new) } == -1 {
             return Err(io::Error::last_os_error());
         }
     }
@@ -125,6 +158,7 @@ fn raise_open_files() -> io::Result<Rlimit> {
 }
 
 pub(crate) struct Watcher {
+    libc: Libc,
     kq: OwnedFd,
     /// the open watched files and directories; closing one drops its knote
     held: Vec<File>,
@@ -139,16 +173,18 @@ pub(crate) struct Watcher {
 
 impl Watcher {
     pub(crate) fn new() -> io::Result<Self> {
-        let kq = unsafe { kqueue() };
+        let libc = Libc::load()?;
+        let kq = unsafe { (libc.kqueue)() };
         if kq == -1 {
             return Err(io::Error::last_os_error());
         }
         // left as it was, the files past the limit fail to open and
         // each is reported as it does
-        let limit = raise_open_files()
+        let limit = raise_open_files(&libc)
             .inspect_err(|e| eprintln!("tr watch: cannot raise the open file limit: {e}"))
             .ok();
         Ok(Watcher {
+            libc,
             kq: unsafe { OwnedFd::from_raw_fd(kq) },
             held: Vec::new(),
             limit,
@@ -164,6 +200,7 @@ impl Watcher {
         let Some(old) = self.limit else {
             return;
         };
+        let setrlimit = self.libc.setrlimit;
         let restore = move || {
             // lowering a soft limit is always allowed
             if unsafe { setrlimit(RLIMIT_NOFILE, &old) } == -1 {
@@ -261,7 +298,7 @@ impl Watcher {
             tv_nsec: i64::from(t.subsec_nanos()),
         });
         let n = unsafe {
-            kevent(
+            (self.libc.kevent)(
                 self.kq.as_raw_fd(),
                 changes.as_ptr(),
                 changes.len() as c_int,
@@ -280,7 +317,7 @@ impl Watcher {
 
 #[cfg(test)]
 mod tests {
-    use super::{RLIMIT_NOFILE, Rlimit, getrlimit};
+    use super::{RLIMIT_NOFILE, Rlimit};
 
     // the limit a watch needs is in place once a watcher exists, and a
     // run's process gets the old one back
@@ -289,7 +326,7 @@ mod tests {
         let w = super::Watcher::new().unwrap();
         let old = w.limit.expect("raised");
         let mut now = Rlimit { cur: 0, max: 0 };
-        assert_eq!(unsafe { getrlimit(RLIMIT_NOFILE, &mut now) }, 0);
+        assert_eq!(unsafe { (w.libc.getrlimit)(RLIMIT_NOFILE, &mut now) }, 0);
         assert!(now.cur >= old.cur && now.cur > 256, "{now:?} from {old:?}");
         let mut cmd = std::process::Command::new("/bin/sh");
         cmd.args(["-c", "ulimit -n"]);
