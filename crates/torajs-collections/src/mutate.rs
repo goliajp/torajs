@@ -124,12 +124,8 @@ pub unsafe extern "C" fn __torajs_map_set(
         (*e).value_anyv = __torajs_anyv_box_from_pair(vt as i64, vp as i64);
         (*m).n_used += 1;
         (*m).n_entries += 1;
-        // Always route the slot placement through robin-hood probing —
-        // the `slot_idx` returned by lookup is an opportunistic
-        // insert-candidate, but letting slot_insert do the proper
-        // probe keeps the invariant that displaced cells get
-        // robin-hood-swapped correctly. Tombstones compact at the
-        // next rehash trigger.
+        // the slot is placed by robin-hood probing, which steps over
+        // tombstones; they compact at the next rehash trigger
         map_slot_insert((*m).slots, (*m).slots_count, hash, new_idx);
     }
 }

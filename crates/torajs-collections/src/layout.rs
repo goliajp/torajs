@@ -104,8 +104,8 @@ pub const ENTRY_HASH_TOMBSTONE: u32 = 0;
 pub const SLOT_EMPTY: u32 = 0xFFFF_FFFF;
 
 /// Slot-side tombstone sentinel — stored in low 32 bits of `MapSlot`.
-/// Iter / lookup walks past this and the first one found is the
-/// preferred reinsert candidate (lazy compaction).
+/// Lookup and insert walk past it; an insert never fills it, and the
+/// next rehash drops it.
 pub const SLOT_TOMBSTONE: u32 = 0xFFFF_FFFE;
 
 /// 64-bit slot: `(hash << 32) | entry_idx`.
