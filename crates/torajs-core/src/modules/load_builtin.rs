@@ -37,6 +37,7 @@ mod node_stream_writable;
 mod node_test;
 mod node_test_mock;
 mod node_test_report;
+mod node_test_run;
 mod node_url;
 mod node_url_legacy;
 mod node_util;
@@ -250,7 +251,7 @@ fn ts_source(name: &str) -> Option<&'static [&'static str]> {
         "internal/util/fn_kind" => Some(&[node_util_fn_kind::SRC]),
         "util" => Some(&[node_util::SRC, node_util_parse_args::SRC]),
         "util/types" => Some(&[node_util_types::SRC]),
-        "test" => Some(&[node_test::SRC]),
+        "test" => Some(&[node_test::SRC, node_test_run::SRC, node_test::TAIL_SRC]),
         "url" => Some(&[node_url::SRC, node_url_legacy::SRC, node_url::DEFAULT_SRC]),
         "internal/test_runner/reporter" => Some(&[node_test_report::REPORT_SRC]),
         "internal/test_runner/mock" => Some(&[node_test_mock::MOCK_SRC]),
