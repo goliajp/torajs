@@ -30,7 +30,7 @@ pub(crate) fn declare_intrinsic(
 ) -> FuncId {
     // a build declares about a thousand of these, and nothing reads a
     // declaration's parameters by name: none is given one
-    let mut f = ssa::Function::new(name, ret_ty);
+    let mut f = ssa::Function::new(ssa::FnName::from_static(name), ret_ty);
     for &t in param_tys {
         f.add_unnamed_param(t);
     }

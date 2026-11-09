@@ -134,7 +134,7 @@ mod tests {
 
     fn func(blocks: Vec<Block>) -> Function {
         Function {
-            name: "test".to_string(),
+            name: "test".into(),
             params: vec![],
             ret: Type::Void,
             blocks,

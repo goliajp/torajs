@@ -32,7 +32,7 @@ pub(super) fn build_clone(
     name: String,
 ) -> (Function, u32, u32) {
     let mut f = orig.clone();
-    f.name = name;
+    f.name = name.into();
     let narrowed: Vec<bool> = windows.iter().map(Option::is_some).collect();
     let mut aff = affine_values(&f, &narrowed);
     let mut roots: HashMap<ValueId, ValueId> = HashMap::default();

@@ -24,7 +24,7 @@ use super::{
 };
 
 impl Function {
-    pub fn new(name: impl Into<String>, ret: Type) -> Self {
+    pub fn new(name: impl Into<super::FnName>, ret: Type) -> Self {
         Self {
             name: name.into(),
             params: Vec::new(),

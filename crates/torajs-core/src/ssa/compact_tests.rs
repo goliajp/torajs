@@ -32,7 +32,7 @@ fn call(i: u32) -> InstKind {
 /// [`compact_declarations`], answering the removed names.
 fn compact(m: &mut Module, keep: &[&str]) -> Vec<String> {
     let mut removed = Vec::new();
-    let n = compact_declarations(m, keep, |f| removed.push(f.name));
+    let n = compact_declarations(m, keep, |f| removed.push(f.name.into()));
     assert_eq!(n, removed.len());
     removed
 }

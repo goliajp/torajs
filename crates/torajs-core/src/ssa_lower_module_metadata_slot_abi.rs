@@ -125,7 +125,7 @@ pub(crate) fn assert_vtable_slot_abi(
                 ),
                 Some(_) => {}
                 None => {
-                    claimed.insert((slot, root.clone()), (shape, name.clone()));
+                    claimed.insert((slot, root.clone()), (shape, name.to_string()));
                     let past = params.iter().skip(1).chain([ret]).copied();
                     sigs.insert((slot, root.clone()), past.collect());
                 }

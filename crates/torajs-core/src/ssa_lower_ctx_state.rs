@@ -181,7 +181,7 @@ impl<'a> LowerCtx<'a> {
         if self.is_main_fn {
             crate::num_width::SlotKey::Global(name.to_string())
         } else {
-            crate::num_width::SlotKey::Local(self.f.name.clone(), name.to_string())
+            crate::num_width::SlotKey::Local(self.f.name.to_string(), name.to_string())
         }
     }
 

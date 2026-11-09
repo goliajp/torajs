@@ -83,7 +83,7 @@ pub(super) fn lower(
         let stub = synth_dead_orphan_stub(name, fid, fn_sig_ids, fn_sigs, signatures);
         if let Some(own) = own {
             let mut copy = stub.clone();
-            copy.name = crate::ssa_lower_tail_call::own::copy_name(name);
+            copy.name = crate::ssa_lower_tail_call::own::copy_name(name).into();
             module.funcs[own.body.0 as usize] = copy;
         }
         module.funcs[fid.0 as usize] = stub;

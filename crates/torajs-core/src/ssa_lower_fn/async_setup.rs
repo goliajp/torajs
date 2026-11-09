@@ -180,7 +180,7 @@ pub(crate) fn install(
     intrinsics: &crate::ssa_lower::Intrinsics,
     arr_layouts: &ssa::ArrLayouts,
 ) {
-    let frame = setup.slots.get(&f.name).copied().zip(setup.calls);
+    let frame = setup.slots.get(f.name.as_str()).copied().zip(setup.calls);
     if frame.is_none() && !setup.sync.holds(&f.name) {
         module.funcs[fid.0 as usize] = f;
         // only a body kept as lowered still has the blocks the holds
@@ -258,7 +258,7 @@ pub(crate) fn install(
 /// the `cancelled` placeholder becomes the read of the frame's cancel
 /// word.
 fn frame_body(mut f: ssa::Function, name: &str, cancelled: FuncId) -> ssa::Function {
-    f.name = format!("__async_resume_{name}");
+    f.name = format!("__async_resume_{name}").into();
     let params = std::mem::take(&mut f.params);
     let frame = f.add_param(Type::Ptr, "__frame");
     let loads = params.iter().enumerate().map(|(i, &p)| Inst {

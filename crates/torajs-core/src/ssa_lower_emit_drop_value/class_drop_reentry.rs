@@ -167,7 +167,7 @@ mod tests {
             .map(|fid| ClassDropFn {
                 sid: ssa::StructId(fid.0),
                 fid: *fid,
-                name: m.funcs[fid.0 as usize].name.clone(),
+                name: m.funcs[fid.0 as usize].name.to_string(),
             })
             .collect();
         let mut sigs = crate::ssa::FnSigs::default();

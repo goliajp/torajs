@@ -103,7 +103,7 @@ fn is_factory_relay(ctx: &LowerCtx<'_>, callee_name: &str) -> bool {
             .strip_prefix("__cm_")
             .and_then(|r| r.strip_suffix("__ctor"))
             == Some(c)
-    }) && ctx.ast.headless_argc_fns.contains(&ctx.f.name)
+    }) && ctx.ast.headless_argc_fns.contains(ctx.f.name.as_str())
 }
 
 /// A `__dispatch_` stub's call to its slot's row while the slot

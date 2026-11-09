@@ -120,7 +120,10 @@ pub(crate) fn declare(
         module.funcs.push(shell);
         module.funcs.push(entry);
         fn_table.insert(copy, copy_fid);
-        fn_table.insert(module.funcs[entry_fid.0 as usize].name.clone(), entry_fid);
+        fn_table.insert(
+            module.funcs[entry_fid.0 as usize].name.to_string(),
+            entry_fid,
+        );
         if let Some(&sig) = fn_sig_ids.get(&fid) {
             fn_sig_ids.insert(copy_fid, sig);
         }
@@ -186,7 +189,8 @@ fn retarget_adapter(
         "{}entry_{}",
         ssa::TAIL_COPY_PREFIX,
         module.funcs[body.0 as usize].name
-    );
+    )
+    .into();
     Some(f)
 }
 
@@ -194,7 +198,7 @@ fn retarget_adapter(
 /// too: the self-tail rewrite keys on `__env`, and looping the copy
 /// would release its env once per round on a reference taken once.
 pub(crate) fn name_copy(f: &mut ssa::Function, name: &str) {
-    f.name = copy_name(name);
+    f.name = copy_name(name).into();
     if let Some(&env) = f.params.first() {
         f.values[env.0 as usize].name = Some(OWN_ENV_PARAM.into());
     }
