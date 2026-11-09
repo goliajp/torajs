@@ -216,10 +216,11 @@ fn reaches_tracker(
 
 #[cfg(test)]
 mod tests {
-    use crate::ast::Stmt;
+    use crate::ast::{AccessorKind, Stmt};
 
     /// Whether the program `src` keeps the mock module's tracker class
-    /// once it links.
+    /// once it links; the context's `mock` getter stays exactly when
+    /// the tracker does.
     fn keeps_mock(tag: &str, src: &str) -> bool {
         let dir =
             std::env::temp_dir().join(format!("torajs-test-mock-{tag}-{}", std::process::id()));
@@ -232,8 +233,16 @@ mod tests {
         let out = crate::modules::resolve_imports(&mut ast, &dir, Some(&entry), conditions);
         std::fs::remove_dir_all(&dir).unwrap();
         out.expect("resolve");
-        (ast.stmts.iter())
-            .any(|s| matches!(s, Stmt::ClassDecl { name, .. } if name.ends_with("MockTracker")))
+        let kept = (ast.stmts.iter())
+            .any(|s| matches!(s, Stmt::ClassDecl { name, .. } if name.ends_with("MockTracker")));
+        let getter = ast.stmts.iter().any(|s| match s {
+            Stmt::ClassDecl { methods, .. } => (methods.iter()).any(|m| {
+                m.name.as_str() == Some("mock") && m.accessor_kind == Some(AccessorKind::Getter)
+            }),
+            _ => false,
+        });
+        assert_eq!(kept, getter, "{src}");
+        kept
     }
 
     #[test]
