@@ -6,7 +6,7 @@
 
 use core::ffi::c_void;
 
-use torajs_rc::{FLAG_ARR_EXOTIC_INDEX, FLAG_FROZEN, FLAG_NON_EXTENSIBLE, FLAG_SEALED, Tag};
+use torajs_rc::Tag;
 
 use crate::index_any::i64_dec;
 
@@ -15,13 +15,6 @@ use crate::nanbox::{AnyValue, as_void_ptr, is_cell, is_null, is_undefined};
 unsafe extern "C" {
     /// torajs-buffer — §10.4.5.5 element write.
     fn __torajs_typedarray_index_set(recv: AnyValue, index: f64, value: AnyValue);
-    /// torajs-arr — kind-aware `arr[idx] = (tag, value)` (pair ABI,
-    /// tag 4 transfers one rc).
-    fn __torajs_arr_index_set(arr: *mut c_void, idx: i64, tag: u64, value: u64);
-    /// torajs-arr — §10.4.2.1 store refusal for one index (writable
-    /// / hole-vs-extensible, integrity level folded in). Shared with
-    /// the typed tier's emitted pre-store gate.
-    fn __torajs_arr_index_refuses_store(arr: *const c_void, idx: u64) -> i32;
     /// Universal NaN-box-safe heap dropper (torajs-value-drop).
     fn __torajs_value_drop_heap(p: *mut c_void);
     /// torajs-str — release a heap Str reference.
@@ -52,8 +45,9 @@ unsafe extern "C" {
 ///   the refusal into the TypeError — the answer the member spelling
 ///   (`n.x = 1`) already gave, while `n[0] = 1` silently discarded
 ///   the value on the sloppy-mode reading this doc used to cite.
-/// - `Tag::Arr` cell → `__torajs_arr_index_set` (kind-aware; OOB →
-///   catchable RangeError, kind mismatch → catchable TypeError).
+/// - `Tag::Arr` cell → [`crate::index_any_set_arr`] (kind-aware; an
+///   index at or past `length` creates the element per §10.4.2.1, kind
+///   mismatch → catchable TypeError, negative index → RangeError).
 /// - `Tag::DynObj` (L3b #3, chunk 527) → the numeric key
 ///   stringifies to its decimal form and stores through
 ///   `__torajs_dynobj_set` (the pair transfers into the bucket); a
@@ -147,56 +141,9 @@ pub(crate) unsafe fn any_index_set_impl(
         return 1;
     }
     if hdr_tag == Tag::Arr as u16 {
-        // §10.4.2.1 / OrdinarySetWithOwnDescriptor — a non-writable
-        // own index refuses the store, and a module-strict program
-        // turns that refusal into a TypeError. The element domain has
-        // no per-slot attribute storage, so the flags probe folds in
-        // both the defineProperty shadow and the cell's integrity
-        // level; an out-of-range index owns nothing and falls through
-        // to the kernel's own RangeError. Pre-fix `Object.freeze(a)`
-        // left `a[i] = v` MUTATING the frozen array (and a
-        // `writable: false` index was equally writable), while
-        // `Object.isFrozen` answered true.
-        //
-        // The probe is a cross-staticlib call, so the hot path skips
-        // it on the header word already loaded for `hdr_tag`: an
-        // index can only be non-writable through a defineProperty
-        // shadow (the exotic bit) or an integrity level, and a plain
-        // array carries neither.
-        let hflags = unsafe { (ptr.cast::<u8>().add(6) as *const u16).read() };
-        // §10.4.2.1 step 1.c / §10.1.9.2 — an index PAST the length of a
-        // non-extensible array is a new key, and a new key on a
-        // non-extensible receiver is refused before the element domain
-        // is asked (pre-fix it fell through to the kernel's RangeError,
-        // which no goal may discard).
-        let past_end = idx >= 0
-            && hflags & (FLAG_FROZEN | FLAG_SEALED | FLAG_NON_EXTENSIBLE) != 0
-            && (idx as u64)
-                >= unsafe {
-                    ptr.cast::<u8>()
-                        .add(crate::index_any::MIRROR_ARR_LEN_OFF)
-                        .cast::<u64>()
-                        .read()
-                };
-        if past_end
-            || (idx >= 0
-                && hflags
-                    & (FLAG_ARR_EXOTIC_INDEX | FLAG_FROZEN | FLAG_SEALED | FLAG_NON_EXTENSIBLE)
-                    != 0
-                && unsafe { __torajs_arr_index_refuses_store(ptr, idx as u64) } != 0)
-        {
-            unsafe {
-                drop_transferred_pair(tag, value);
-                if throw_on_refusal {
-                    __torajs_throw_type_error(
-                        c"Attempted to assign to readonly property.".as_ptr(),
-                    );
-                }
-            }
-            return 0;
-        }
-        unsafe { __torajs_arr_index_set(ptr, idx, tag, value) };
-        return 1;
+        return unsafe {
+            crate::index_any_set_arr::arr_index_set(ptr, idx, tag, value, throw_on_refusal)
+        };
     }
     if hdr_tag == Tag::Str as u16 {
         unsafe {
@@ -303,7 +250,7 @@ pub(crate) unsafe fn any_index_set_impl(
 }
 
 /// Release a transferred `tag == 4` rc (no-op for immediates).
-unsafe fn drop_transferred_pair(tag: u64, value: u64) {
+pub(crate) unsafe fn drop_transferred_pair(tag: u64, value: u64) {
     if tag == 4 {
         unsafe { __torajs_value_drop_heap(value as *mut c_void) };
     }

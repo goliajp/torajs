@@ -92,8 +92,12 @@ pub(crate) fn check(
     // only reason a typed receiver could never see a patch. The bitmap
     // is read when the call runs, so a call sequenced before the patch
     // still answers from the kernel.
+    // An array's or a string's `length` is an own property of the
+    // instance (§10.4.2.4 ArrayCreate, §10.4.3.4 StringCreate), so no
+    // prototype write can shadow it.
     if !checker.proto_shadow.is_empty()
         && let Some(family) = crate::builtin_proto_shadow::family_of(&obj_ty)
+        && !(name == "length" && matches!(family, "Array" | "String"))
         && checker.proto_shadow.shadows(family, name)
     {
         return Ok(Type::Any);

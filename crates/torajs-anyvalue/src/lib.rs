@@ -121,6 +121,7 @@ mod index_any_iter_len;
 mod index_any_keyed;
 mod index_any_method_call;
 mod index_any_set;
+mod index_any_set_arr;
 mod index_any_struct;
 mod index_str_keyed;
 mod index_typed_nonint;
@@ -889,6 +890,15 @@ mod tests {
         _tag: u64,
         _value: u64,
     ) {
+    }
+    #[unsafe(no_mangle)]
+    pub unsafe extern "C" fn __torajs_arr_set_any_grow(
+        arr: *mut c_void,
+        _i: u64,
+        _tag: u64,
+        _value: u64,
+    ) -> *mut u8 {
+        arr as *mut u8
     }
     #[unsafe(no_mangle)]
     pub unsafe extern "C" fn __torajs_arr_index_refuses_store(
