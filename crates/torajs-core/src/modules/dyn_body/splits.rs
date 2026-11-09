@@ -2,12 +2,16 @@
 //! nothing observable moving ([`splits`]).
 //!
 //! The deviation left with the program-wide switch on
-//! ([`super::DynBodies::enabled`]; a class, `using` or bare `let`, or
-//! a `var` name declared twice keeps it off): each memo of a cycle keeps its own error, where
+//! ([`super::DynBodies::enabled`]; a class but one of a built-in
+//! module whose definition runs no code ([`splits_at`]), `using` or
+//! bare `let`, or a `var` name declared twice keeps it off): each memo of a cycle keeps its own error, where
 //! §16.2.1.6.1.3 gives the whole strongly connected component one
 //! `[[EvaluationError]]`.
 
 use crate::ast::{Ast, Expr, Stmt};
+
+mod class_inert;
+pub(in crate::modules) use class_inert::{class_defines_inert, decl_of};
 
 /// Whether a module only an `import()` reaches splits: its function
 /// declarations land at the top level and initialize at program start,
@@ -78,10 +82,16 @@ pub(in crate::modules) fn splits_keeping(
 
 /// [`splits`] for the module at `path`. A built-in module's class
 /// declarations land beside its functions when defining one runs
-/// nothing ([`builtin_class_stays`]): no code but the module and the
-/// built-in modules importing it can name the class, and none of them
-/// reads it before the module evaluates, so defining it at program
-/// start moves nothing a program can observe.
+/// nothing ([`class_defines_inert`], well-known symbol member
+/// names allowed): no code but the module and the built-in modules
+/// importing it can name the class, and none of them reads it before
+/// the module evaluates, so defining it at program start moves nothing
+/// a program can observe. One deviation stays: a statement of the
+/// module's body ahead of the declaration that reads the class,
+/// directly or through a hoisted function, throws a ReferenceError by
+/// the specification (the binding is still uninitialized) and reads the
+/// class here. That is acceptable only for built-in modules, whose
+/// source never names a class ahead of its declaration.
 pub(in crate::modules) fn splits_at(
     ast: &Ast,
     lib_section: &[Stmt],
@@ -92,57 +102,8 @@ pub(in crate::modules) fn splits_at(
         return splits(ast, lib_section, inits_wait);
     }
     splits_keeping(ast, lib_section, inits_wait, |c| {
-        builtin_class_stays(ast, lib_section, c)
+        class_defines_inert(ast, lib_section, c, true)
     })
-}
-
-/// A class declaration whose definition (§15.7.14) runs no code: no
-/// computed member name but a well-known symbol, no static field or
-/// block, and a heritage that is absent or a name no top-level `let` /
-/// `const` / `var` of the module binds (a class of its own, an import,
-/// or a global constructor), so it holds a value before any statement
-/// runs.
-fn builtin_class_stays(ast: &Ast, lib_section: &[Stmt], s: &Stmt) -> bool {
-    let Stmt::ClassDecl {
-        decl_id,
-        parent,
-        static_init,
-        ..
-    } = s
-    else {
-        return false;
-    };
-    if !static_init.is_empty() || !computed_keys_are_symbols(ast, *decl_id) {
-        return false;
-    }
-    let Some(p) = parent else {
-        return true;
-    };
-    let Expr::Ident(base) = ast.get_expr(*p) else {
-        return false;
-    };
-    !lib_section.iter().any(|t| {
-        let t = match t {
-            Stmt::ExportDecl {
-                inner: Some(inner), ..
-            } => inner.as_ref(),
-            other => other,
-        };
-        matches!(t, Stmt::LetDecl { name, .. } if name == base)
-    })
-}
-
-/// Every computed member name of the class is a well-known symbol
-/// (`[Symbol.iterator]`), which the class lowering reads by name.
-fn computed_keys_are_symbols(ast: &Ast, decl_id: u32) -> bool {
-    (ast.class_computed_keys.iter())
-        .filter(|((_, sent), _)| crate::ast::class_computed_owner::owns(ast, sent, decl_id))
-        .all(|(_, key)| match ast.get_expr(*key) {
-            Expr::Member { obj, .. } => {
-                matches!(ast.get_expr(*obj), Expr::Ident(n) if n == "Symbol")
-            }
-            _ => false,
-        })
 }
 
 /// A single-name `let` / `const` / `var` with an initializer: the one
@@ -255,9 +216,9 @@ mod tests {
     fn a_built_in_module_keeps_a_class_whose_definition_runs_nothing() {
         for src in [
             "class A {}\nexport class B extends A { m() { return 1; } }\n",
-            "import { E } from \"node:x\";\nclass C extends E {}\n",
             "class D extends Error { static get k() { return 1; } }\n",
             "class I { [Symbol.iterator]() { return [][Symbol.iterator](); } }\n",
+            "class Q { [Symbol.asyncIterator]() {} get [Symbol.toStringTag]() { return \"Q\"; } }\n",
         ] {
             assert!(builtin_splits(src), "{src}");
             assert!(!splits(src), "{src}");
@@ -267,6 +228,12 @@ mod tests {
             "class B { static { console.log(1); } }\n",
             "const k = \"m\";\nclass K { [k]() {} }\n",
             "function mk() { return class {}; }\nconst Base = mk();\nclass H extends Base {}\n",
+            "import { E } from \"node:x\";\nclass C extends E {}\n",
+            "class L extends M {}\nclass M {}\n",
+            "class G extends Math {}\n",
+            "function F() {}\nclass J extends F {}\n",
+            "class W { [Symbol.foo]() {} }\n",
+            "const Symbol = { asyncIterator: \"m\" };\nclass V { [Symbol.asyncIterator]() {} }\n",
         ] {
             assert!(!builtin_splits(src), "{src}");
         }

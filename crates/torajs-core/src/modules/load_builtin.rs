@@ -98,10 +98,8 @@ pub(crate) fn builtin_namespace(name: &str) -> Option<&'static str> {
 /// The namespace object the ident `name` reads, if any. `fs` and
 /// `fs_promises` are reached only through their reserved spellings.
 pub(crate) fn ns_object_ident(name: &str) -> Option<&'static str> {
-    if matches!(name, "fs" | "fs_promises") {
-        return None;
-    }
-    crate::globals_table::ns_object(name)
+    let reserved = matches!(name, "fs" | "fs_promises");
+    crate::globals_table::ns_object(name).filter(|_| !reserved)
 }
 
 /// Whether `name` is the reserved spelling of a runtime namespace.

@@ -20,13 +20,14 @@
 //! every static module, so state passes from a module below one
 //! candidate to one below another through it, and a candidate below
 //! another candidate is called from that one's import. A module that
-//! splits declares only functions, which §16.2.1.6.4 instantiates
-//! before any body runs, and single-name `let` / `const` / `var` whose
+//! splits declares only functions (§16.2.1.6.4 instantiates them
+//! before any body runs), single-name `let` / `const` / `var` whose
 //! initialization waits with its body (`lib_walk::defer_init`) when its
-//! first walk collects that body: with the switch on nothing but
-//! function declarations runs there. A module waiting for a deferred
-//! namespace read evaluates through its unit (`defer_phase`) whichever
-//! of that read and an `import()` reaching it comes first.
+//! first walk collects that body, and in a built-in module classes
+//! whose definition runs no code: with the switch on nothing else runs
+//! there. A module waiting for a deferred namespace read evaluates
+//! through its unit (`defer_phase`) whichever of that read and an
+//! `import()` reaching it comes first.
 //!
 //! The switch is known only once a walk is over ([`resolve`]); the
 //! first takes it off and records what decides it. With it off every
@@ -49,10 +50,9 @@ use crate::ast::{Ast, Stmt};
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 
-use super::resolve_state::ResolveState;
-use super::static_resolution::EntrySeed;
+use super::{resolve_state::ResolveState, static_resolution::EntrySeed};
 
-mod splits;
+pub(in crate::modules) mod splits;
 pub(super) use splits::{Deferred, init_waits, splits_at, splits_keeping};
 
 /// The statements that wait for an `import()`.
