@@ -72,10 +72,7 @@ pub fn run() -> Result<(), Box<dyn std::error::Error + Sync + Send>> {
     // replaced at once
     let inbox = queue(connection.receiver.clone());
     let mut pending: VecDeque<Message> = VecDeque::new();
-    loop {
-        let Some(msg) = pending.pop_front().or_else(|| inbox.recv().ok()) else {
-            break;
-        };
+    while let Some(msg) = pending.pop_front().or_else(|| inbox.recv().ok()) {
         pending.extend(inbox.try_iter());
         match msg {
             Message::Request(req) if req.method == "shutdown" => {

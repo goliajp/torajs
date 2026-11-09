@@ -24,7 +24,7 @@ impl Bits {
     fn full(n: usize) -> Bits {
         let mut b = Bits(vec![!0; n.div_ceil(64)]);
         if let Some(last) = b.0.last_mut()
-            && n % 64 != 0
+            && !n.is_multiple_of(64)
         {
             *last = (1 << (n % 64)) - 1;
         }
