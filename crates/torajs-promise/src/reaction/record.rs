@@ -50,6 +50,20 @@ pub struct ReactionOps {
     pub release: unsafe extern "C" fn(arg: i64) -> *mut c_void,
 }
 
+/// Report one block slot to `visit` when it holds a cell.
+///
+/// # Safety
+/// `slot` points at a word of a live block; `visit` and `ctx` are the
+/// pair a [`ReactionOps::trace`] was handed.
+#[inline]
+pub(crate) unsafe fn visit_slot(slot: *mut *mut c_void, visit: TraceVisit, ctx: *mut c_void) {
+    unsafe {
+        if !(*slot).is_null() {
+            visit(0, *slot, slot as *mut c_void, ctx);
+        }
+    }
+}
+
 /// `state::__torajs_promise_attach_then` for a record described by
 /// `ops`; see the module doc for what the block may and may not own.
 ///

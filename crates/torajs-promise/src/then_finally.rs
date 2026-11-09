@@ -25,9 +25,10 @@ use core::ptr;
 
 use crate::layout::{REPR_ANY, REPR_HEAP, REPR_STR, REPR_VOID, STATE_FULFILLED, as_promise};
 use crate::pool::{__torajs_promise_drop, alloc_pending};
-use crate::state::{
-    __torajs_promise_attach_then, __torajs_promise_reject, __torajs_promise_resolve,
+use crate::reaction::record::{
+    __torajs_promise_attach_then_ops, ReactionOps, TraceVisit, visit_slot,
 };
+use crate::state::{__torajs_promise_reject, __torajs_promise_resolve};
 use crate::then::{FinallyCb, FinallyClosureFn, FinallyRecvClosureFn, stamp_result_repr};
 use crate::then_box::reject_on_pending_throw;
 
@@ -89,6 +90,8 @@ unsafe fn drop_handler_return(ret_repr: u8, ret: i64) {
 }
 
 /// The waited-on promise settled — §27.2.5.3's `.then(() => value)`.
+/// The record hangs on `inner`, so `inner` is its back-pointer
+/// (`reaction::record`); `source` and `result` are stakes.
 #[repr(C)]
 struct FinallyWaitArg {
     source: *mut c_void,
@@ -145,9 +148,79 @@ pub unsafe extern "C" fn __torajs_promise_finally_wait(
         (*w).source = source;
         (*w).inner = inner;
         (*w).result = result;
-        __torajs_promise_attach_then(inner, Some(finally_wait_dispatch), w as i64);
+        __torajs_promise_attach_then_ops(inner, finally_wait_dispatch, w as i64, &WAIT_OPS);
+        // the queued job takes its own stake on `inner`
+        __torajs_promise_drop(inner);
     }
 }
+
+static WAIT_OPS: ReactionOps = ReactionOps {
+    trace: wait_trace,
+    release: wait_release,
+};
+
+unsafe extern "C" fn wait_trace(arg: i64, visit: TraceVisit, ctx: *mut c_void) {
+    let a = arg as *mut FinallyWaitArg;
+    unsafe {
+        visit_slot(&raw mut (*a).source, visit, ctx);
+        visit_slot(&raw mut (*a).result, visit, ctx);
+    }
+}
+
+unsafe extern "C" fn wait_release(arg: i64) -> *mut c_void {
+    let a = arg as *mut FinallyWaitArg;
+    unsafe {
+        let result = (*a).result;
+        __torajs_promise_drop((*a).source);
+        free(a as *mut c_void);
+        result
+    }
+}
+
+/// The source died with the reaction parked; `result` is the only
+/// stake the block holds.
+unsafe extern "C" fn finally_release(arg: i64) -> *mut c_void {
+    let a = arg as *mut FinallyArg;
+    unsafe {
+        let result = (*a).result;
+        free(a as *mut c_void);
+        result
+    }
+}
+
+unsafe extern "C" fn finally_trace(arg: i64, visit: TraceVisit, ctx: *mut c_void) {
+    unsafe { visit_slot(&raw mut (*(arg as *mut FinallyArg)).result, visit, ctx) }
+}
+
+static FINALLY_OPS: ReactionOps = ReactionOps {
+    trace: finally_trace,
+    release: finally_release,
+};
+
+unsafe extern "C" fn finally_closure_trace(arg: i64, visit: TraceVisit, ctx: *mut c_void) {
+    let a = arg as *mut FinallyClosureArg;
+    unsafe {
+        visit_slot(&raw mut (*a).env, visit, ctx);
+        visit_slot(&raw mut (*a).result, visit, ctx);
+    }
+}
+
+unsafe extern "C" fn finally_closure_release(arg: i64) -> *mut c_void {
+    let a = arg as *mut FinallyClosureArg;
+    unsafe {
+        let result = (*a).result;
+        if !(*a).env.is_null() {
+            __torajs_value_drop_heap((*a).env);
+        }
+        free(a as *mut c_void);
+        result
+    }
+}
+
+static FINALLY_CLOSURE_OPS: ReactionOps = ReactionOps {
+    trace: finally_closure_trace,
+    release: finally_closure_release,
+};
 
 /// The tail both variants share: decide what the handler's return
 /// means and settle (or arrange to settle) the result.
@@ -234,9 +307,8 @@ pub unsafe extern "C" fn __torajs_promise_finally(
         (*a).cb = cb;
         (*a).result = result;
         (*a).ret_repr = ret_repr as u8;
-        __torajs_rc_inc(source);
         __torajs_rc_inc(result);
-        __torajs_promise_attach_then(source, Some(finally_dispatch), a as i64);
+        __torajs_promise_attach_then_ops(source, finally_dispatch, a as i64, &FINALLY_OPS);
     }
     result
 }
@@ -298,10 +370,14 @@ pub unsafe extern "C" fn __torajs_promise_finally_closure(
         (*a).env = env;
         (*a).result = result;
         (*a).ret_repr = ret_repr as u8;
-        __torajs_rc_inc(source);
         __torajs_rc_inc(result);
         __torajs_rc_inc(env);
-        __torajs_promise_attach_then(source, Some(finally_closure_dispatch), a as i64);
+        __torajs_promise_attach_then_ops(
+            source,
+            finally_closure_dispatch,
+            a as i64,
+            &FINALLY_CLOSURE_OPS,
+        );
     }
     result
 }

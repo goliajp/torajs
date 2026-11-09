@@ -25,7 +25,9 @@ use core::ptr;
 
 use crate::layout::{REPR_ANY, REPR_VOID, STATE_REJECTED, as_promise};
 use crate::pool::{__torajs_promise_drop, alloc_pending};
-use crate::state::__torajs_promise_attach_then;
+use crate::reaction::record::{
+    __torajs_promise_attach_then_ops, ReactionOps, TraceVisit, visit_slot,
+};
 use crate::then::{ThenCbI64, stamp_result_repr};
 use crate::then_box::{
     PARAM_ANY_FLAG, PARAM_REPR_SHIFT, handler_value, refuse_unstamped, settle_handler_return,
@@ -47,6 +49,9 @@ unsafe extern "C" {
 const FLAG_PARAM_ANY: u8 = 1;
 const FLAG_CLOSURE: u8 = 2;
 
+/// The reaction record's block: `source` is a back-pointer until the
+/// job is queued (`reaction::record`); the closure envs and `result`
+/// hold their own stakes.
 #[repr(C)]
 struct Then2Arg {
     source: *mut c_void,
@@ -124,6 +129,40 @@ unsafe extern "C" fn then2_dispatch(arg: i64) {
     }
 }
 
+static THEN2_OPS: ReactionOps = ReactionOps {
+    trace: then2_trace,
+    release: then2_release,
+};
+
+unsafe extern "C" fn then2_trace(arg: i64, visit: TraceVisit, ctx: *mut c_void) {
+    let a = arg as *mut Then2Arg;
+    unsafe {
+        if (*a).ok_flags & FLAG_CLOSURE != 0 {
+            visit_slot(&raw mut (*a).on_ok, visit, ctx);
+        }
+        if (*a).err_flags & FLAG_CLOSURE != 0 {
+            visit_slot(&raw mut (*a).on_err, visit, ctx);
+        }
+        visit_slot(&raw mut (*a).result, visit, ctx);
+    }
+}
+
+/// The source died with the reaction parked.
+unsafe extern "C" fn then2_release(arg: i64) -> *mut c_void {
+    let a = arg as *mut Then2Arg;
+    unsafe {
+        let result = (*a).result;
+        if (*a).ok_flags & FLAG_CLOSURE != 0 && !(*a).on_ok.is_null() {
+            __torajs_value_drop_heap((*a).on_ok);
+        }
+        if (*a).err_flags & FLAG_CLOSURE != 0 && !(*a).on_err.is_null() {
+            __torajs_value_drop_heap((*a).on_err);
+        }
+        free(a as *mut c_void);
+        result
+    }
+}
+
 fn split_word(word: i64) -> (u8, u8, u8) {
     let mut flags = 0u8;
     if word & PARAM_ANY_FLAG != 0 {
@@ -181,7 +220,6 @@ pub unsafe extern "C" fn __torajs_promise_then2(
         (*a).err_repr = err_repr;
         (*a).err_flags = err_flags;
         (*a).err_param_repr = err_param_repr;
-        __torajs_rc_inc(source);
         __torajs_rc_inc(result);
         if ok_flags & FLAG_CLOSURE != 0 {
             __torajs_rc_inc(on_ok);
@@ -189,7 +227,7 @@ pub unsafe extern "C" fn __torajs_promise_then2(
         if err_flags & FLAG_CLOSURE != 0 {
             __torajs_rc_inc(on_err);
         }
-        __torajs_promise_attach_then(source, Some(then2_dispatch), a as i64);
+        __torajs_promise_attach_then_ops(source, then2_dispatch, a as i64, &THEN2_OPS);
     }
     result
 }
