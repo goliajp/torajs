@@ -1,0 +1,21 @@
+[["alpha","a1, a2"],["b-2","b"],["b_1","b1"],["set-cookie","s1"],["set-cookie","s2"],["zeta","z"]]
+["alpha","b-2","b_1","set-cookie","set-cookie","zeta"]
+["a1, a2","b","b1","s1","s2","z"]
+alpha = a1, a2
+b-2 = b
+b_1 = b1
+set-cookie = s1
+set-cookie = s2
+zeta = z
+2 alpha
+2 b-2
+2 b_1
+2 set-cookie
+2 set-cookie
+2 zeta
+{"value":"b","done":false}
+{"value":"b","done":false}
+{"value":"c","done":false}
+{"done":true}
+{"done":true}
+["a","c","d"]
