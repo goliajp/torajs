@@ -41,6 +41,7 @@ mod fixtures;
 mod frontmatter;
 mod harness_shake;
 mod partial_ports;
+mod ported_includes;
 mod strict_shell;
 mod summary_json;
 mod verdict;
@@ -517,84 +518,19 @@ fn run_case(
     let case_src = expanded.unwrap_or(case_src);
 
     // Harness includes beyond assert/sta classify by whether the typed
-    // harness has ported them. A case whose every include is ported
+    // harness has ported them (`ported_includes`). A case whose every include is ported
     // runs normally (the `__t262_*` rewrites in transform_source bind
     // the call sites); any unported include keeps the case in the
     // harness-includes bucket — an attributable reject, NOT a silent
     // skip (the case would fail on the missing helper for bun and tr
     // alike).
-    const PORTED_INCLUDES: &[&str] = &[
-        "compareArray.js",
-        "dateConstants.js",
-        "propertyHelper.js",
-        "decimalToHexString.js",
-        "nans.js",
-        "promiseHelper.js",
-        "regExpUtils.js",
-        "tcoHelper.js",
-        // S-NEW 刀 3 — real `isConstructor`, once `__t262_isConstructor`
-        // stopped being a stub that answered true to everything.
-        "isConstructor.js",
-        // 2026-07-30 — real `__t262_asyncTest` + `__t262_throwsAsync`
-        // (constructor comparison kept, see the harness port note).
-        "asyncHelpers.js",
-        // 2026-08-11 — real global object: the stock body's
-        // `Function("return this;")()` runs on tr and answers the G2
-        // globalThis singleton, so the port returns it directly.
-        "fnGlobalObject.js",
-        // 2026-08-12 — real NativeFunction-grammar validator
-        // (ASCII-narrowed identifier classes; builtin names are
-        // ASCII, non-ASCII fails loud).
-        "nativeFunctionMatcher.js",
-        // 2026-08-19 — real structural equality (`__t262_deCompare`
-        // chain: optionality → primitive → object with cycle cache);
-        // the stock lazy-template format() is a depth-capped renderer
-        // (failure-message only, bun runs the same port).
-        "deepEqual.js",
-        // 2026-08-23 — real `allowProxyTraps` (RFC
-        // 20260823-proxy-substrate 刀 7): a full 14-trap handler
-        // whose unspecified traps throw Test262Error naming
-        // themselves, so a case asserts "this must not reach the
-        // handler" by leaving the trap out.
-        "proxyTrapsHelper.js",
-        // 2026-08-23 — real typed-array test driver (RFC
-        // 20260823-typedarray-substrate 刀 6). The single largest
-        // unported gate in the suite: 2064 cases sat behind it.
-        "testTypedArray.js",
-        // 2026-08-23 — `$DETACHBUFFER` over §25.1.6.7 `transfer`
-        // rather than a host hook: `transfer` empties its receiver,
-        // which is the whole job, and both engines have it.
-        "detachArrayBuffer.js",
-        // 2026-08-23 — resizable-buffer helper constants/functions,
-        // now that the TypedArray subclasses it builds
-        // (`class My… extends …`) construct for real. The stock
-        // `new Function('return class …')` capability probe becomes
-        // three static class declarations in the port.
-        "resizableArrayBufferUtils.js",
-        // 2026-09-08 — `assert.compareIterator`: the rewrite table
-        // had pointed at `__t262_compareIterator` all along, only the
-        // body was missing.
-        "compareIterator.js",
-        // 2026-09-08 — sm's `assertThrowsValue`, a same-name
-        // top-level definition (the decimalToHexString family's
-        // shape). It compares the thrown VALUE, not its constructor,
-        // which is the whole reason the sm suite reaches for it.
-        "sm/assertThrowsValue.js",
-        // 2026-09-08 — sm's Math shell: `assertNear` plus the two
-        // epsilon constants. Ported faithfully, self-checks included
-        // — the helper's whole value is that it compares by
-        // representable-values-apart rather than by an absolute
-        // epsilon, so a loosened port would answer a different
-        // question than the cases ask.
-        "sm/non262-Math-shell.js",
-    ];
     // `temporalHelpers.js` is ported per case — see `partial_ports`.
     let temporal_missing = partial_ports::temporal_helpers_unported(&case_src, &fm.features);
     let mut unported: Vec<String> = fm
         .includes
         .iter()
         .map(String::as_str)
-        .filter(|inc| !PORTED_INCLUDES.contains(inc))
+        .filter(|inc| !ported_includes::PORTED_INCLUDES.contains(inc))
         .filter(|inc| !(*inc == "sm/non262-strict-shell.js" && strict_shell_ported))
         .filter(|inc| !(*inc == "temporalHelpers.js" && temporal_missing.is_none()))
         .map(|inc| match (inc, &temporal_missing) {
@@ -639,16 +575,7 @@ fn run_case(
     // the harness segments this case references (dep-closed), not
     // the full ~700-line harness: the tr front-end otherwise spends
     // ~90% of its per-case time re-compiling identical helpers.
-    // Names defined BY an includable harness file: selectable only
-    // when the case's frontmatter declared that include (see
-    // `minimal_for`'s gate; today's one entry is the
-    // detachArrayBuffer.js port).
-    // `$262` is part of the same port — and its lead comment spells
-    // `$DETACHBUFFER`, so leaving it selectable would drag the gated
-    // segment back in through the dep closure.
-    const INCLUDE_DEFINES: &[(&str, &[&str])] =
-        &[("detachArrayBuffer.js", &["$DETACHBUFFER", "$262"])];
-    let gated: Vec<&str> = INCLUDE_DEFINES
+    let gated: Vec<&str> = ported_includes::INCLUDE_DEFINES
         .iter()
         .filter(|(inc, _)| !fm.includes.iter().any(|i| i == inc))
         .flat_map(|(_, names)| names.iter().copied())
