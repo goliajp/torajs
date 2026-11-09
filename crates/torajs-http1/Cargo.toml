@@ -1,0 +1,26 @@
+[package]
+name = "torajs-http1"
+description = "A no_std HTTP/1.1 message parser and encoder after RFC 9112: request and status lines, header fields, Content-Length and chunked framing, keep-alive, incremental parsing. 0 dependencies, no unsafe code, no I/O."
+keywords = ["http", "http1", "parser", "rfc9112", "no-std"]
+categories = ["parser-implementations", "network-programming", "web-programming", "no-std"]
+readme = "README.md"
+include = ["/src/", "/Cargo.toml", "/README.md", "/CHANGELOG.md", "/LICENSE-*"]
+documentation = "https://docs.rs/torajs-http1"
+license = "MIT OR Apache-2.0"
+rust-version = "1.88"
+version.workspace = true
+edition.workspace = true
+repository.workspace = true
+homepage.workspace = true
+authors.workspace = true
+
+[dependencies]
+
+[lints.rust]
+warnings = "deny"
+missing_docs = "deny"
+missing_debug_implementations = "deny"
+unsafe_code = "forbid"
+
+[lints.clippy]
+all = { level = "deny", priority = -1 }

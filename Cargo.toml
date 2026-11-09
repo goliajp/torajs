@@ -59,6 +59,7 @@ members = [
     "crates/torajs-x86",
     "crates/torajs-target",
     "crates/torajs-url",
+    "crates/torajs-http1",
     "crates/torajs-url-rt",
     "crates/torajs-text-codec",
     "crates/torajs-obj",

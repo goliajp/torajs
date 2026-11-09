@@ -6,7 +6,9 @@
 //! of counts and its failures, each behind a `\u{1}` marker line. A file
 //! that prints no counts, or counts no test, is one test named after
 //! its path, which passes when the file exits with status 0; so is a
-//! file that exits with a failure none of its tests reported.
+//! file that exits with a failure none of its tests reported. With
+//! `--test-only` a file runs with `TORAJS_TEST_ONLY=1` too, and then
+//! runs only its tests marked `only`, as under `node --test --test-only`.
 
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode, Stdio};
@@ -37,7 +39,13 @@ struct Totals {
 
 pub(crate) fn run(args: &[String]) -> ExitCode {
     let start = Instant::now();
-    let files = match test_files(args) {
+    let only = args.iter().any(|a| a == "--test-only");
+    let paths: Vec<String> = args
+        .iter()
+        .filter(|a| *a != "--test-only")
+        .cloned()
+        .collect();
+    let files = match test_files(&paths) {
         Ok(f) => f,
         Err(e) => {
             eprintln!("error: {e}");
@@ -62,7 +70,7 @@ pub(crate) fn run(args: &[String]) -> ExitCode {
     }
     let mut totals = Totals::default();
     for (i, file) in files.iter().enumerate() {
-        let out = run_file(&tr, file, &dir.join(format!("t{i}")));
+        let out = run_file(&tr, file, &dir.join(format!("t{i}")), only);
         print!("{}", totals.add(file, out));
     }
     let _ = std::fs::remove_dir_all(&dir);
@@ -82,7 +90,7 @@ struct FileRun {
     ms: f64,
 }
 
-fn run_file(tr: &Path, file: &Path, bin: &Path) -> FileRun {
+fn run_file(tr: &Path, file: &Path, bin: &Path, only: bool) -> FileRun {
     let start = Instant::now();
     let built = Command::new(tr)
         .arg("build")
@@ -98,11 +106,12 @@ fn run_file(tr: &Path, file: &Path, bin: &Path) -> FileRun {
             ms: ms(start),
         };
     }
-    let ran = Command::new(bin)
-        .env("TORAJS_TEST_CONTEXT", "child")
-        .stdin(Stdio::null())
-        .stderr(Stdio::inherit())
-        .output();
+    let mut child = Command::new(bin);
+    child.env("TORAJS_TEST_CONTEXT", "child");
+    if only {
+        child.env("TORAJS_TEST_ONLY", "1");
+    }
+    let ran = child.stdin(Stdio::null()).stderr(Stdio::inherit()).output();
     let _ = std::fs::remove_file(bin);
     let (stdout, ok) = match ran {
         Ok(o) => (

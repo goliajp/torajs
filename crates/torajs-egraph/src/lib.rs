@@ -46,7 +46,7 @@ pub mod frem_guard;
 pub mod frem_int;
 pub mod frem_narrow;
 pub mod fresh_cell;
-mod func_ids;
+pub mod func_ids;
 pub mod guard_cmp_sink;
 pub mod heap_to_stack;
 pub mod iconst_hoist;

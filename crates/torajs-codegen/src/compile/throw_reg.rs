@@ -61,7 +61,7 @@ use torajs_core::ssa::{Block, FuncId, Function, InstKind, Module, Terminator};
 use super::throw_probe::ProbedCalls;
 use super::throw_reg_lax::{self, LaxCall};
 
-const THROW_TAKE: &str = "__torajs_throw_take";
+pub(crate) const THROW_TAKE: &str = "__torajs_throw_take";
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct Role {

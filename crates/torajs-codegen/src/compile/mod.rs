@@ -59,7 +59,7 @@ pub(crate) use in_module::compile_function_at_with_loops;
 #[cfg(test)]
 pub(crate) use in_module::compile_with_role;
 pub use in_module::{ModuleFacts, WithLoops};
-pub use inline_sites::InlineSites;
+pub use inline_sites::{InlineSites, LOOKED_UP_BY_NAME};
 pub(crate) use loop_ranges::EmittedBody;
 pub use str_append::StrAppendLit;
 

@@ -315,6 +315,9 @@ unsafe fn throw_native_str(slot: i64, err: *mut u8) {
                 msg_len,
             );
             __torajs_str_drop(err);
+            // the reporters read this to render the text as they
+            // render the instance it stands for
+            (*(s as *mut torajs_abi::HeapHeader)).flags |= torajs_abi::str::STR_FLAG_NATIVE_RAISE;
             s
         }
     } else {

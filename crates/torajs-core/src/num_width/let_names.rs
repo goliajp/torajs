@@ -10,7 +10,7 @@
 //! `FnDecl` is its own scope and stops the walk.
 
 use crate::ast::Stmt;
-use std::collections::HashSet;
+use crate::ssa::id_hash::HashSet;
 
 /// One binding the walk found: its name, plus the `LetDecl` it came
 /// from when it is one (a for-of element binding and a catch param

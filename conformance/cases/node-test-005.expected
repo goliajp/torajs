@@ -1,0 +1,107 @@
+a
+in c1
+b function
+c
+d
+in c2
+resolved to undefined
+e
+in g1
+in g2
+in c3 c3
+in c3a
+in g3
+in orphan
+beforeEach awaited
+parent start
+beforeEach child one
+in child one
+afterEach child one
+beforeEach with grandchildren
+beforeEach grandchild
+in grandchild
+afterEach grandchild
+afterEach with grandchildren
+parent end
+afterEach awaited
+beforeEach not awaited
+beforeEach sync child a
+parent body done
+in sync child a
+afterEach sync child a
+beforeEach sync child b
+in sync child b
+afterEach sync child b
+afterEach not awaited
+beforeEach not awaited async child
+beforeEach async child
+in async child after awaits
+afterEach async child
+afterEach not awaited async child
+in last
+▶ no hooks
+  ✔ c1
+  ✔ c2
+  ✔ g1
+  ✔ g2
+  ▶ c3
+    ✔ c3a
+    ✔ g3
+  ✔ c3
+✔ no hooks
+▶ parent throws after starting a child
+  ✖ orphan
+  ✖ queued orphan
+✖ parent throws after starting a child
+▶ child fails, parent fine
+  ✖ bad
+  ⚠ todo bad # later
+  ﹣ skipped child # nope
+✖ child fails, parent fine
+▶ only a todo child fails
+  ⚠ todo bad 2 # TODO
+✔ only a todo child fails
+▶ with hooks
+  ▶ awaited
+    ✔ child one
+    ▶ with grandchildren
+      ✔ grandchild
+    ✔ with grandchildren
+  ✔ awaited
+  ▶ not awaited
+    ✔ sync child a
+    ✔ sync child b
+  ✔ not awaited
+  ▶ not awaited async child
+    ✔ async child
+  ✔ not awaited async child
+✔ with hooks
+✔ last
+ℹ tests 27
+ℹ suites 1
+ℹ pass 19
+ℹ fail 3
+ℹ cancelled 2
+ℹ skipped 1
+ℹ todo 2
+ℹ duration_ms *
+
+✖ failing tests:
+
+✖ orphan
+  'test did not finish before its parent and was cancelled'
+
+✖ queued orphan
+  'test did not finish before its parent and was cancelled'
+
+✖ parent throws after starting a child
+  [Error: parent broke]
+
+✖ bad
+  [Error: bad child]
+
+⚠ todo bad # later
+  [Error: todo child]
+
+⚠ todo bad 2 # TODO
+  [Error: todo child 2]

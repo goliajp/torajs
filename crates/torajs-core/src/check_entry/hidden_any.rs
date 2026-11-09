@@ -153,7 +153,11 @@ fn needs(
 /// Add the ids of `found` that belong to `ast` to `asked`; true when
 /// one was new. Ids past `ast.exprs` belong to specializations the mono
 /// pass clones, and name nothing of `ast`.
-fn extend_own(ast: &Ast, asked: &mut HashSet<ExprId>, found: &HashSet<ExprId>) -> bool {
+fn extend_own<S: std::hash::BuildHasher>(
+    ast: &Ast,
+    asked: &mut HashSet<ExprId>,
+    found: &HashSet<ExprId, S>,
+) -> bool {
     let before = asked.len();
     asked.extend((found.iter().copied()).filter(|e| (e.0 as usize) < ast.exprs.len()));
     asked.len() > before
@@ -163,7 +167,10 @@ fn extend_own(ast: &Ast, asked: &mut HashSet<ExprId>, found: &HashSet<ExprId>) -
 /// `boolean`; a field initialized with anything else has a slot that
 /// holds a value of any kind already, or a value whose name a field
 /// initializer gives it (§13.2.5.5) that an `as` would hide.
-fn scalar_values(types: &HashMap<ExprId, Type>, found: &HashSet<ExprId>) -> HashSet<ExprId> {
+fn scalar_values<S: std::hash::BuildHasher>(
+    types: &HashMap<ExprId, Type>,
+    found: &HashSet<ExprId, S>,
+) -> HashSet<ExprId> {
     (found.iter().copied())
         .filter(|e| {
             matches!(

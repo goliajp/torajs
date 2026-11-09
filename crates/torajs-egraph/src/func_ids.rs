@@ -60,6 +60,83 @@ pub(crate) fn appending() -> bool {
     TABLE.with_borrow(Option::is_some)
 }
 
+/// Every name a pass looks up with [`find`]: a declaration lowering
+/// made that no instruction names yet may still be found here and
+/// called, so the declarations that drop unnamed ones before the
+/// pipeline keep these.
+pub const LOOKED_UP_BY_NAME: [&str; 70] = [
+    "__torajs_any_length_get",
+    "__torajs_anyv_box_from_pair",
+    "__torajs_anyv_rc_dec",
+    "__torajs_anyv_rc_inc",
+    "__torajs_anyv_unbox_tag",
+    "__torajs_anyv_unbox_value",
+    "__torajs_arr_drop",
+    "__torajs_arr_drop_any",
+    "__torajs_arr_drop_scalar",
+    "__torajs_arr_mark_arguments",
+    "__torajs_closure_drop_props_slow",
+    "__torajs_cycle_buffer",
+    "__torajs_f64_to_str",
+    "__torajs_i64_to_str",
+    "__torajs_i64_to_str_into",
+    "__torajs_io_sink_to_stderr",
+    "__torajs_io_sink_to_stdout",
+    "__torajs_map_drop",
+    "__torajs_map_entry_get",
+    "__torajs_map_entry_get_f64",
+    "__torajs_map_find_str",
+    "__torajs_map_get_f64",
+    "__torajs_map_set_str",
+    "__torajs_map_size",
+    "__torajs_obj_alloc",
+    "__torajs_obj_buffer_slow",
+    "__torajs_obj_drop_sized",
+    "__torajs_obj_field_get_exotic",
+    "__torajs_obj_field_set_exotic",
+    "__torajs_obj_free_cell",
+    "__torajs_obj_props_drop_slow",
+    "__torajs_print_f64",
+    "__torajs_print_f64_inline",
+    "__torajs_print_i64",
+    "__torajs_print_i64_inline",
+    "__torajs_rc_inc",
+    "__torajs_regex_test",
+    "__torajs_split_part_concat_lit",
+    "__torajs_split_part_concat_lit_into",
+    "__torajs_str_alloc_capacity",
+    "__torajs_str_alloc_capacity_utf16",
+    "__torajs_str_append",
+    "__torajs_str_append_lit",
+    "__torajs_str_append_substr",
+    "__torajs_str_char_code_at",
+    "__torajs_str_concat",
+    "__torajs_str_concat_f64",
+    "__torajs_str_concat_i64",
+    "__torajs_str_concat_i64_into",
+    "__torajs_str_concat_lit",
+    "__torajs_str_drop",
+    "__torajs_str_ends_with",
+    "__torajs_str_eq",
+    "__torajs_str_includes",
+    "__torajs_str_index_of",
+    "__torajs_str_match_len",
+    "__torajs_str_null_check",
+    "__torajs_str_prepend_lit",
+    "__torajs_str_print",
+    "__torajs_str_starts_with",
+    "__torajs_substr_concat_lit",
+    "__torajs_substr_concat_lit_into",
+    "__torajs_substr_concat_str_substr",
+    "__torajs_substr_concat_substr_str",
+    "__torajs_substr_concat_substr_substr",
+    "__torajs_substr_drop",
+    "__torajs_substr_prepend_lit",
+    "__torajs_substr_print",
+    "__torajs_throw_check",
+    "__torajs_weakref_target_dying",
+];
+
 fn hash(name: &str) -> u64 {
     BuildHasherDefault::<IdHasher>::default().hash_one(name)
 }
@@ -81,11 +158,15 @@ pub(crate) fn find(module: &Module, name: &str) -> Option<FuncId> {
         t.seen = funcs.len();
         Some(t.first.get(&hash(name)).copied())
     });
-    match hit {
+    let found = match hit {
         Some(None) => None,
         Some(Some(i)) if funcs[i as usize].name == name => Some(FuncId(i)),
         _ => scan(funcs, name),
+    };
+    if found.is_none() && torajs_core::ssa::compact::was_removed(name) {
+        eprintln!("[pre-egraph-compact] looked up a removed declaration: {name}");
     }
+    found
 }
 
 #[cfg(test)]

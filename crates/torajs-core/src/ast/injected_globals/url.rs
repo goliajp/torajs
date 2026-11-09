@@ -52,6 +52,8 @@ use super::super::{Ast, Expr, ExprId, toplevel_binds};
 use super::{url_init, url_src};
 use crate::check::Type;
 
+pub(crate) use super::url_init::spread_args;
+
 pub(crate) const NAME: &str = "URL";
 pub(crate) const PARAMS: &str = "URLSearchParams";
 /// The member a program reads a URL's `URLSearchParams` through.
@@ -207,7 +209,7 @@ pub(crate) fn arg_read(
 /// of a subclass whose implicit constructor hands its arguments on to
 /// it, or the first after `this` and `new.target` of the `super(...)`
 /// call that reaches it.
-fn init_slot(ast: &Ast, callee: &str, i: usize) -> bool {
+pub(super) fn init_slot(ast: &Ast, callee: &str, i: usize) -> bool {
     let class = match i {
         0 => callee.strip_prefix("__new_"),
         2 => (callee.strip_prefix("__cm_")).and_then(|c| c.strip_suffix("__ctor")),

@@ -10,7 +10,7 @@
 //! function declared a scalar that returns a call answering a kind
 //! other than the one it declares.
 
-use std::collections::{HashMap, HashSet};
+use crate::ssa::id_hash::{HashMap, HashSet};
 
 use super::Read;
 use crate::check::Type;

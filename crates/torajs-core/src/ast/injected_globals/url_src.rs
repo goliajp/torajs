@@ -332,24 +332,24 @@ __torajs_url_params_inspect_install();
 /// The helper for an `init` whose list its type does not tell
 /// ([`super::url_init`]): converts it as WebIDL converts the
 /// constructor's union of a sequence of pairs, a record and a string,
-/// and answers the string with the same list; another
-/// `URLSearchParams` answers its serialization, the list iterating it
-/// gives. It reads no member of an `any` by a computed key: such a read
-/// links the dynamic dispatch of every class into the program, whether
-/// or not the helper is called. So a record's members come from
-/// `Object.entries`, and whether the object is a sequence is asked with
-/// `in` rather than by reading its `@@iterator`; an object whose
-/// `@@iterator` is present but undefined throws iterating rather than
-/// reading as a record. A symbol has no string conversion (§7.1.17), so
+/// and answers the string with the same list. Another
+/// `URLSearchParams` is a sequence like any other: the `for` reads its
+/// `@@iterator` once and its `toString` is never read. The helper
+/// reads no method of an `any` as a value (by a computed key, by a
+/// method's name, through a prototype or by `call`): such a read links
+/// the dynamic dispatch of every class into the program, one more
+/// 16 KB page whether or not the helper is called. So a record's
+/// members come from `Object.entries`, and whether the object is a
+/// sequence is asked with `in` rather than by reading its
+/// `@@iterator`; an object whose `@@iterator` is present but undefined
+/// throws iterating rather than reading as a record, and a proxy's
+/// `has` trap runs for the `in`. A symbol has no string conversion (§7.1.17), so
 /// one as the init, a member value, a pair element or an enumerable
 /// own key throws.
 pub(super) const INIT_FN_SRC: &str = r#"
 function __URLSearchParams_init(init: any): string {
   if (init === undefined) {
     return "";
-  }
-  if (init instanceof URLSearchParams) {
-    return init.toString();
   }
   if (typeof init === "symbol") {
     throw new TypeError("Cannot convert a Symbol value to a string");

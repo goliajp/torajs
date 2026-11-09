@@ -77,3 +77,21 @@ impl InlineSites {
             || self.promise_then.is_some_and(|t| t.matches(kind))
     }
 }
+
+/// Every declaration the code generator looks up by name, to recognize
+/// the calls it emits inline; a module may drop declarations nothing
+/// names before compiling, and keeps these.
+pub const LOOKED_UP_BY_NAME: [&str; 12] = [
+    super::arr_push::PUSH_NAMES[0],
+    super::arr_push::PUSH_NAMES[1],
+    super::throw_reg::THROW_TAKE,
+    super::substr_drop::SUBSTR_DROP_NAME,
+    super::cell::ALLOC_NAME,
+    super::cell::FREE_NAME,
+    super::str_append::APPEND_LIT_NAME,
+    str_append_substr::APPEND_SUBSTR_NAME,
+    str_assign_view::ASSIGN_VIEW_NAME,
+    promise_then::THEN_NAMES[0].0,
+    promise_then::THEN_NAMES[1].0,
+    super::sibcall::ARITH_PAIR,
+];

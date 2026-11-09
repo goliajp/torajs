@@ -149,7 +149,7 @@ fn a_call_argument_carrying_an_escaped_element_is_reported() {
         "{ESCAPED}function id(v: number): number {{ return v; }}\nid(d[1]);\nid(2);\nconst t: number[] = [3];\nid(t[0]);"
     );
     let (ast, h) = hidden_in(&src);
-    let want: std::collections::HashSet<_> = index_reads(&ast, "d").into_iter().collect();
+    let want: crate::ssa::id_hash::HashSet<_> = index_reads(&ast, "d").into_iter().collect();
     assert_eq!(want.len(), 1);
     assert_eq!(h.args, want);
 }

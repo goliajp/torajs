@@ -8,7 +8,6 @@
 //! back unchanged. Where the type alone tells the list, it is read
 //! without the dynamic lane:
 //!
-//! - another `URLSearchParams` `p` becomes `p.toString()`;
 //! - a `string[][]` becomes the pairs kernel's answer, which raises
 //!   the interface's `TypeError` for an element that is not a pair;
 //! - an object literal whose members are all strings, written in the
@@ -18,11 +17,26 @@
 //! Any other argument (a variable holding an object, whose value may
 //! have members its type does not name and enumerates them in its own
 //! order; a literal whose members enumerate in another order than they
-//! evaluate; an `any` or a union) is handed as `any` to the helper
+//! evaluate; another `URLSearchParams`, whose list is what its
+//! `@@iterator` yields, read once, never what its `toString` answers;
+//! an `any` or a union) is handed as `any` to the helper
 //! ([`super::url_src::INIT_FN_SRC`]), which converts it as WebIDL
 //! converts the constructor's union. The injection declares the helper
 //! for a program with an `init` that is not a string literal, before
 //! any type is known; a program that never calls it does not link it.
+//!
+//! Another `URLSearchParams` goes to the helper although its type is
+//! known: the type names the class, not the method its `@@iterator`
+//! resolves to when it is read, which WebIDL reads off the instance
+//! (GetMethod) and a write anywhere in the program may have replaced,
+//! on the instance, on the prototype or as a getter, under a key
+//! computed at run time. Neither typed reading is that read: the
+//! class's own `toString` is a different method, and a typed `for…of`
+//! over a class instance calls the class's own `@@iterator` body,
+//! standing down only for a re-parenting program or a subclass
+//! override. A typed form is right once the typed `for…of` reads the
+//! instance's `@@iterator`; the argument expression keeps its class
+//! type in the checker either way.
 
 use std::collections::HashMap;
 
@@ -33,7 +47,6 @@ use crate::ssa_lower_call_class_synth::url as kernels;
 /// How an argument is read.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub(crate) enum Init {
-    Params,
     Pairs,
     Record,
     /// Through the helper, as `any`.
@@ -48,7 +61,6 @@ pub(super) const INIT_FN: &str = "__URLSearchParams_init";
 /// literal, so no other argument reaches here).
 pub(super) fn form(ast: &Ast, arg: ExprId, ty: &Type) -> Option<Init> {
     match ty {
-        Type::ClassRef(c) if c == super::url::PARAMS && !subclassed(ast) => Some(Init::Params),
         Type::Array(inner) if matches!(&**inner, Type::Array(s) if **s == Type::String) => {
             Some(Init::Pairs)
         }
@@ -63,11 +75,43 @@ pub(super) fn form(ast: &Ast, arg: ExprId, ty: &Type) -> Option<Init> {
     }
 }
 
-/// Some class extends `URLSearchParams`. Its `toString` then dispatches
-/// on the receiver's class, which a call the rewrite makes is not set
-/// up for, so another `URLSearchParams` is handed to the helper too.
-fn subclassed(ast: &Ast) -> bool {
-    (ast.class_parents.values()).any(|p| p.as_deref() == Some(super::url::PARAMS))
+/// A spread among the arguments of a call that reaches the constructor
+/// (`super(...a)`, `new Q(...xs)`) would ride the runtime spread lane,
+/// which hands the `init` to the `string` parameter unconverted. The
+/// constructor reads one argument, so the arguments from the `init` on
+/// become the one argument `[...][0]`: it evaluates and spreads what the
+/// call would, and its type then tells how the `init` is read, as for
+/// any other argument. Run after the class desugar, which spells both
+/// calls; a program without the injected class pays one lookup.
+#[inline]
+pub(crate) fn spread_args(ast: &mut Ast) {
+    if ast.class_parents.contains_key(super::url::PARAMS) {
+        spread_args_in(ast);
+    }
+}
+
+#[inline(never)]
+fn spread_args_in(ast: &mut Ast) {
+    for i in 0..ast.exprs.len() {
+        let Expr::Call { callee, args } = &ast.exprs[i] else {
+            continue;
+        };
+        let Expr::Ident(f) = ast.get_expr(*callee) else {
+            continue;
+        };
+        let k = if f.starts_with("__new_") { 0 } else { 2 };
+        let spread = |a: &ExprId| matches!(ast.get_expr(*a), Expr::Spread { .. });
+        if !args.get(k..).is_some_and(|rest| rest.iter().any(spread))
+            || !super::url::init_slot(ast, f, k)
+        {
+            continue;
+        }
+        let (callee, mut args) = (*callee, args.clone());
+        let obj = ast.add_expr(Expr::Array(args.split_off(k)));
+        let index = ast.add_expr(Expr::Number(0.0));
+        args.push(ast.add_expr(Expr::Index { obj, index }));
+        ast.exprs[i] = Expr::Call { callee, args };
+    }
 }
 
 /// The program has the helper the injection declares, not one of its
@@ -84,19 +128,6 @@ pub(super) fn rewrite(
     types: &mut HashMap<ExprId, Type>,
 ) -> ExprId {
     match init {
-        Init::Params => {
-            let name = "toString".to_string();
-            let callee = ast.add_expr(Expr::Member { obj: arg, name });
-            types.insert(callee, Type::Function(vec![], Box::new(Type::String)));
-            typed(
-                ast,
-                types,
-                Expr::Call {
-                    callee,
-                    args: vec![],
-                },
-            )
-        }
         Init::Pairs => kernel_call(ast, types, kernels::FORM_PAIRS, arg),
         Init::Dynamic => {
             let ty_ann = "any".to_string();

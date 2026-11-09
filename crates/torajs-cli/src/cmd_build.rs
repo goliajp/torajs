@@ -226,7 +226,7 @@ fn build<F: ObjectFormat, I: isa::Complete + Glue>(
             return ExitCode::from(2);
         }
     };
-    let mut ssa_module = match lower_to_ssa(input, front, facts) {
+    let mut ssa_module = match lower_to_ssa(input, front, facts, None) {
         Ok(m) => m,
         Err(code) => return code,
     };

@@ -12,13 +12,24 @@ use super::{dyn_import, resolve_state, static_resolution};
 pub(super) type ClosureFiles = Vec<(PathBuf, Vec<u8>)>;
 
 /// What a whole walk hands back: the files it visited, the arena
-/// ranges its built-in modules parsed into and the names of the
-/// declarations those modules landed.
+/// ranges its built-in modules parsed into, the names of the
+/// declarations those modules landed, and those `test` and its mock
+/// module landed.
 pub(super) type Walked = (
     ClosureFiles,
     Vec<std::ops::Range<usize>>,
     std::collections::HashSet<String>,
+    TestDecls,
 );
+
+/// The names of the declarations the `test` module and the mock module
+/// only it imports landed: the mock goes when no part of the program
+/// can reach it (`ast::lower_builtin_wrapper_calls`).
+#[derive(Default)]
+pub struct TestDecls {
+    pub test: std::collections::HashSet<String>,
+    pub mock: std::collections::HashSet<String>,
+}
 
 /// Answers the files the walk visited and whether it wants the
 /// import-time module bodies on (`dyn_body::DynBodies::wanted`), or
@@ -44,6 +55,7 @@ pub(super) fn assemble(
     // sweep — see `splice::settle_and_splice`.
     st.ns.settle_star_names();
     let builtin_decls = builtin_decl_names(&st);
+    let test_decls = test_decl_names(&st);
     super::splice::settle_and_splice(
         ast,
         &st.graph,
@@ -68,7 +80,12 @@ pub(super) fn assemble(
     super::repeat_request::defer_alias_copies(ast, &st.repeat_aliases);
     super::types_lane::inject_type_aliases(ast, &st.type_aliases, &st.landed_by_path);
     super::declaration::land_faces(ast, &st.declared_faces, &st.landed_by_path);
-    let walked = (st.closure_files, st.builtin_exprs, builtin_decls);
+    let walked = (
+        st.closure_files,
+        st.builtin_exprs,
+        builtin_decls,
+        test_decls,
+    );
     Ok(Some((walked, st.dyn_bodies.wanted())))
 }
 
@@ -82,6 +99,24 @@ fn builtin_decl_names(st: &resolve_state::ResolveState) -> std::collections::Has
         .filter(|(path, _)| super::load_builtin::is_builtin(path))
         .flat_map(|(_, stmts)| stmts.iter().filter_map(super::decl_name))
         .collect()
+}
+
+/// The declarations `test` and its mock module landed; none unless the
+/// mock module did.
+fn test_decl_names(st: &resolve_state::ResolveState) -> TestDecls {
+    let landed = |name: &str| {
+        (st.injections_by_path.get(Path::new(name)).into_iter())
+            .flat_map(|stmts| stmts.iter().filter_map(super::decl_name))
+            .collect()
+    };
+    let mock: std::collections::HashSet<String> = landed("node:internal/test_runner/mock");
+    if mock.is_empty() {
+        return TestDecls::default();
+    }
+    TestDecls {
+        test: landed("node:test"),
+        mock,
+    }
 }
 
 /// The type declarations and faces of each JavaScript module whose

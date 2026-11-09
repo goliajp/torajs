@@ -18,7 +18,7 @@
 use super::Analysis;
 use super::Scope;
 use super::hidden_any::{Graph, Node};
-use std::collections::HashMap;
+use crate::ssa::id_hash::HashMap;
 
 use crate::ast::{Expr, ExprId, Stmt};
 use crate::check::Type;
@@ -75,7 +75,7 @@ impl Graph<'_> {
 pub(super) type AnyParams = HashMap<String, Vec<bool>>;
 
 fn any_params(a: &Analysis<'_>) -> AnyParams {
-    let mut out = AnyParams::new();
+    let mut out = AnyParams::default();
     for s in &a.ast.stmts {
         if let Stmt::FnDecl { name, params, .. } = s
             && !(params.iter()).any(|p| p.name == "__env" || p.name == "__torajs_argv")

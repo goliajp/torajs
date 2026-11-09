@@ -14,7 +14,7 @@
 use super::{Analysis, SlotKeyData, SlotKeyId};
 use crate::ast::PropKey;
 use crate::ast::{Expr, ExprId, Stmt};
-use std::collections::HashSet;
+use crate::ssa::id_hash::HashSet;
 
 /// `number`-domain spelling: `number` or absent (inference).
 pub(super) fn number_domain(ann: Option<&str>) -> bool {
@@ -43,7 +43,7 @@ impl<'a> Analysis<'a> {
         if number_domain(ann) {
             self.add_constraint(key, super::magnitude::f64_flow());
         }
-        let mut seen: HashSet<String> = HashSet::new();
+        let mut seen: HashSet<String> = HashSet::default();
         self.seed_number_faces(key, ann, &mut seen);
     }
 
@@ -104,7 +104,7 @@ impl Analysis<'_> {
         if self.is_idle(site) {
             return;
         }
-        let mut seen: HashSet<String> = HashSet::new();
+        let mut seen: HashSet<String> = HashSet::default();
         self.seed_number_faces(key, Some(ann), &mut seen);
     }
 

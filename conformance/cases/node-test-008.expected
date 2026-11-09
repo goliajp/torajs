@@ -1,0 +1,14 @@
+test holds mock: true true
+result 2 3
+calls 2
+bound calls 1
+✔ through valueOf
+✔ through a bound test
+ℹ tests 2
+ℹ suites 0
+ℹ pass 2
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms *
