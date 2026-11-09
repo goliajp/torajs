@@ -116,15 +116,21 @@ fn is_builtin_container_ty(t: &Type) -> bool {
 }
 
 /// Whether the receiver `recv` asserts a type on an `any` value
-/// (`(a as P).get()`). The assertion converts nothing, so the value is
-/// whatever the `any` held, an instance of no class or of another one
-/// included, and the call reads the value's own member by name, as it
-/// does on the `any` itself. `expr_types` has the receiver typed.
+/// (`(a as P).get()`, `(a as P)!.get()`). The assertion converts
+/// nothing, so the value is whatever the `any` held, an instance of no
+/// class or of another one included, and the call reads the value's
+/// own member by name, as it does on the `any` itself. `expr_types` has
+/// the receiver typed.
 pub(crate) fn asserts_out_of_any(
     ast: &Ast,
     expr_types: &std::collections::HashMap<ExprId, Type>,
-    recv: ExprId,
+    mut recv: ExprId,
 ) -> bool {
+    while let Expr::As { expr, ty_ann } = ast.get_expr(recv)
+        && ty_ann == "__nonnull__"
+    {
+        recv = *expr;
+    }
     matches!(ast.get_expr(recv), Expr::As { expr, ty_ann }
         if ty_ann != "__nonnull__" && matches!(expr_types.get(expr), Some(Type::Any)))
 }
