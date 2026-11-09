@@ -208,6 +208,10 @@ globals! {
     ),
     g("performance", WebMin(EVERY), Ns, OBJ | UNCAP | TOF),
     g("queueMicrotask", WebMin(EVERY), Func, KNOWN | UNCAP),
+    g("setTimeout", WebMin(OS_HOSTS), Func, KNOWN | UNCAP | TOF | STAND),
+    g("setInterval", WebMin(OS_HOSTS), Func, KNOWN | UNCAP | TOF | STAND),
+    g("clearTimeout", WebMin(OS_HOSTS), Func, KNOWN | UNCAP | TOF | STAND),
+    g("clearInterval", WebMin(OS_HOSTS), Func, KNOWN | UNCAP | TOF | STAND),
     g("fetch", WebMin(OS_HOSTS), Func, KNOWN | STAND),
     g("crypto", WebMin(OS_HOSTS), Ns, INJ),
     g("DOMException", WebMin(EVERY), Ctor, INJ),
@@ -312,7 +316,7 @@ mod tests {
 
     #[test]
     fn every_row_is_found_under_its_own_name() {
-        assert_eq!(NAMES.len(), 77);
+        assert_eq!(NAMES.len(), 81);
         for (i, r) in TABLE.iter().enumerate() {
             assert_eq!(r.name(), NAMES[i]);
             assert!(std::ptr::eq(row(r.name()).unwrap(), r), "{}", r.name());

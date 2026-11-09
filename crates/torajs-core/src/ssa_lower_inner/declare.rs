@@ -65,10 +65,10 @@ pub(super) fn declare_intrinsic_batches(
 
 /// The kernels behind `crypto`, `process.env`, the host-asking
 /// `process` members, the built-in `os`, `child_process` and
-/// `util/types` modules, the text codec classes and `atob` / `btoa`,
-/// each declared only where the program names one of its callees: a
-/// declaration takes a module function index that later symbol names
-/// spell. One walk over the expressions answers them all; the
+/// `util/types` modules, the text codec classes, `atob` / `btoa` and the
+/// timer globals, each declared only where the program names one of its
+/// callees: a declaration takes a module function index that later
+/// symbol names spell. One walk over the expressions answers them all; the
 /// declaration order is fixed so symbol names stay stable.
 fn declare_host_kernels(
     ast: &crate::ast::Ast,
@@ -88,6 +88,7 @@ fn declare_host_kernels(
             continue;
         };
         if !n.starts_with("__torajs_") {
+            used.timers |= crate::ssa_lower_call_timers::is_timer_name(n);
             continue;
         }
         match n.as_str() {
@@ -128,6 +129,7 @@ struct HostKernels {
     text_codec: bool,
     btoa: bool,
     atob: bool,
+    timers: bool,
 }
 
 impl HostKernels {
@@ -177,6 +179,9 @@ impl HostKernels {
         }
         if self.atob {
             base64::declare(module, fn_table, true);
+        }
+        if self.timers {
+            crate::ssa_lower_call_timers::declare(module, fn_table);
         }
     }
 }

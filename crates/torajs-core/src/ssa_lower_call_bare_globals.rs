@@ -52,6 +52,9 @@ pub(crate) fn try_lower(
         "decodeURIComponent" => Some(lower_uri(ctx, args, false, true)),
         "escape" => Some(lower_escape(ctx, args, true)),
         "unescape" => Some(lower_escape(ctx, args, false)),
+        n if crate::ssa_lower_call_timers::is_timer_name(n) => {
+            Some(crate::ssa_lower_call_timers::lower(ctx, n, args))
+        }
         _ => None,
     }
 }

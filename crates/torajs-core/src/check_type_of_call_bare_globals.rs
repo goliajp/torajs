@@ -55,6 +55,10 @@ pub(crate) fn has_route(name: &str) -> bool {
             | "decodeURIComponent"
             | "escape"
             | "unescape"
+            | "setTimeout"
+            | "setInterval"
+            | "clearTimeout"
+            | "clearInterval"
     )
 }
 
@@ -202,6 +206,9 @@ pub(crate) fn try_match(
                 Some(Ok(Type::Boolean))
             }
             "queueMicrotask" => queue_microtask(checker, ast, args),
+            "setTimeout" | "setInterval" | "clearTimeout" | "clearInterval" => {
+                timer(checker, ast, name, args)
+            }
             _ => None,
         }
     } else {
@@ -249,4 +256,27 @@ fn queue_microtask(
         }
     }
     Some(Ok(Type::Void))
+}
+
+/// HTML §8.6, the WinterTC timer globals: every argument is evaluated
+/// and handed over as it is. A callback that is not callable is the
+/// runtime's TypeError, as in node and bun, and the arguments after the
+/// delay go to the callback. `setTimeout` / `setInterval` answer the
+/// timer as `any` for now.
+fn timer(
+    checker: &mut Checker,
+    ast: &Ast,
+    name: &str,
+    args: &[ExprId],
+) -> Option<Result<Type, String>> {
+    for &a in args {
+        if let Err(e) = checker.type_of(ast, a) {
+            return Some(Err(e));
+        }
+    }
+    Some(Ok(if name.starts_with("set") {
+        Type::Any
+    } else {
+        Type::Void
+    }))
 }
