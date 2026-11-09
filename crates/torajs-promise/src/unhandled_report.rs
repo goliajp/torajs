@@ -65,7 +65,9 @@ unsafe fn __torajs_unhandled_error_render_slow(p: *const u8) {
 ///
 /// Reason rendering:
 ///   - heap Str (real heap pointer, type_tag == 0) → reuse
-///     `__torajs_str_print_err`, prefixed.
+///     `__torajs_str_print_err`, prefixed — except the text a native
+///     raise threw in place of an instance
+///     (`STR_FLAG_NATIVE_RAISE`), which already reads `<Name>: msg`.
 ///   - Error-derived instance (type_tag == Obj + FLAG_ERROR) →
 ///     `name: message\n` read from the Error layout prefix, with
 ///     `: message` omitted when the message is empty. Verbatim
@@ -110,7 +112,11 @@ pub(crate) unsafe fn fire_unhandled_reporter(pp: *mut Promise) {
         let header = reason as *const HeapHeader;
         let type_tag = unsafe { (*header).type_tag };
         if type_tag == TAG_STR {
-            unsafe { __torajs_syscall_write(2, PREFIX.as_ptr(), PREFIX.len()) };
+            // a native raise's `<Name>: <message>` stands for the
+            // instance, whose own name is its label
+            if unsafe { (*header).flags } & torajs_abi::str::STR_FLAG_NATIVE_RAISE == 0 {
+                unsafe { __torajs_syscall_write(2, PREFIX.as_ptr(), PREFIX.len()) };
+            }
             // `str_print_err` already appends a newline.
             unsafe { __torajs_str_print_err(reason as *const u8) };
             return;

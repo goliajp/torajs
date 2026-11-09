@@ -18,7 +18,7 @@ use crate::num_width::container::{UnionFind, canon_key_frozen};
 use crate::num_width::cycle::tarjan;
 use crate::num_width::slot_keys::{SlotKeyData, SlotKeys};
 use crate::num_width::{Analysis, SlotKeyId};
-use std::collections::{HashMap, HashSet};
+use crate::ssa::id_hash::{HashMap, HashSet};
 
 /// A write's bound and the innermost loop it runs in.
 type Write = (Mag, Option<usize>);
@@ -34,7 +34,7 @@ pub(in crate::num_width) fn settle(a: &mut Analysis) -> HashSet<ExprId> {
             .map(|(p, fns)| (p, fns.iter().map(|f| a.keys.ret(f)).collect()))
             .collect();
     let canon = |m: &Mag| canon_mag(&a.uf, &a.keys, &getters, m);
-    let mut writes: HashMap<SlotKeyId, Vec<Write>> = HashMap::new();
+    let mut writes: HashMap<SlotKeyId, Vec<Write>> = HashMap::default();
     for (t, m, at) in &record.writes {
         let t = canon_key_frozen(&a.uf, &a.keys, *t);
         writes.entry(t).or_default().push((canon(m), *at));
@@ -67,8 +67,8 @@ pub(in crate::num_width) fn settle(a: &mut Analysis) -> HashSet<ExprId> {
         }
     }
     let read = |k: &SlotKeyId| Some(bounds.get(k).map_or(UNRECORDED_REACH, |b| b.0));
-    let mut over: HashSet<ExprId> = HashSet::new();
-    let mut seen: HashSet<ExprId> = HashSet::new();
+    let mut over: HashSet<ExprId> = HashSet::default();
+    let mut seen: HashSet<ExprId> = HashSet::default();
     for (eid, m) in &record.arith {
         seen.insert(*eid);
         if lin(&canon(m), &read).k > EXACT_INT_MAX as u128 {
@@ -129,7 +129,7 @@ fn bound_slots(
     guards: &[Option<Guard>],
     direct: &HashSet<String>,
 ) -> HashMap<SlotKeyId, (u128, u128)> {
-    let mut index: HashMap<SlotKeyId, usize> = HashMap::new();
+    let mut index: HashMap<SlotKeyId, usize> = HashMap::default();
     let mut nodes: Vec<SlotKeyId> = Vec::new();
     let mut adj: Vec<Vec<(usize, bool)>> = Vec::new();
     let mut intern = |k: SlotKeyId, nodes: &mut Vec<SlotKeyId>, adj: &mut Vec<Vec<_>>| {
@@ -139,7 +139,7 @@ fn bound_slots(
             nodes.len() - 1
         })
     };
-    let mut deps_of: HashMap<SlotKeyId, Vec<SlotKeyId>> = HashMap::new();
+    let mut deps_of: HashMap<SlotKeyId, Vec<SlotKeyId>> = HashMap::default();
     for (t, ws) in writes {
         let deps = deps_of.entry(*t).or_default();
         ws.iter().for_each(|(m, _)| slots_of(m, deps));
@@ -228,7 +228,7 @@ fn guarded<'w>(
         keys.data(k),
         SlotKeyData::Local(..) | SlotKeyData::Param(..)
     );
-    let mut passes: HashMap<usize, u128> = HashMap::new();
+    let mut passes: HashMap<usize, u128> = HashMap::default();
     for (m, at) in ws {
         if lin(m, outside).x == 0 {
             continue;
@@ -264,7 +264,7 @@ fn guarded<'w>(
 /// walk never sees: by the runtime as a callback, through `call` or
 /// `apply`, or by a call that leaves a defaulted parameter out.
 fn direct_only(a: &Analysis) -> HashSet<String> {
-    let mut out: HashSet<String> = HashSet::new();
+    let mut out: HashSet<String> = HashSet::default();
     for s in &a.ast.stmts {
         if let Stmt::FnDecl {
             name,
@@ -279,7 +279,7 @@ fn direct_only(a: &Analysis) -> HashSet<String> {
             out.insert(name.clone());
         }
     }
-    let mut callees: HashSet<ExprId> = HashSet::new();
+    let mut callees: HashSet<ExprId> = HashSet::default();
     for i in 0..a.ast.exprs.len() {
         if let Expr::Call { callee, .. } = a.ast.get_expr(ExprId(i as u32)) {
             callees.insert(*callee);

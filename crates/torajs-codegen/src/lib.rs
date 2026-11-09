@@ -49,7 +49,8 @@ mod vec_homes;
 mod zext_load;
 
 pub use compile::{
-    CellOps, CompiledFunction, InlineSites, ModuleFacts, RUNTIME_SYMBOLS, StrAppendLit,
+    CellOps, CompiledFunction, InlineSites, LOOKED_UP_BY_NAME, ModuleFacts, RUNTIME_SYMBOLS,
+    StrAppendLit,
 };
 pub use reloc::{Reloc, RelocKind};
 pub use torajs_core::ssa::{id_hash, is_local_label};

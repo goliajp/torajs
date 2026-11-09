@@ -36,6 +36,14 @@ pub const STR_FLAG_HAS_CAPACITY: u16 = 1 << 11;
 /// of bit 12.
 pub const STR_FLAG_IS_ASCII: u16 = 1 << 12;
 
+/// Header flag, bit 7: the text a native raise threw in place of an
+/// error instance, `<Name>: <message>`, when no class of that name was
+/// injected (the program provably cannot look at the instance). The
+/// unhandled-rejection reporter prints such a reason without its
+/// `error: ` label, as it prints the instance. Bit 7 is
+/// [`crate::flags::FLAG_ERROR`] on an Obj, disjoint by tag.
+pub const STR_FLAG_NATIVE_RAISE: u16 = 1 << 7;
+
 /// Payload bytes of a `Str` block taken at the smallest pool class.
 pub const STR_POOL_MIN_PAYLOAD: u32 = 16;
 

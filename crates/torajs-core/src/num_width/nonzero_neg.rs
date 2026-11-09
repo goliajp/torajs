@@ -36,7 +36,7 @@
 //!
 //! Missing any of them only keeps the F64 face, never a wrong answer.
 
-use std::collections::{HashMap, HashSet};
+use crate::ssa::id_hash::{HashMap, HashSet};
 
 use super::captures::Body;
 use crate::ast::desugar_async_sm_walk::visit_expr_children;
@@ -52,7 +52,7 @@ type Env = HashSet<String>;
 
 struct Scan<'a> {
     ast: &'a Ast,
-    types: &'a HashMap<ExprId, Type>,
+    types: &'a std::collections::HashMap<ExprId, Type>,
     /// Names the current body may carry a fact for (rule 3).
     eligible: HashSet<String>,
     out: HashSet<ExprId>,
@@ -63,17 +63,17 @@ pub(super) fn collect(
     ast: &Ast,
     bodies: &[Body<'_>],
     toplevel: &HashSet<String>,
-    types: &HashMap<ExprId, Type>,
+    types: &std::collections::HashMap<ExprId, Type>,
 ) -> HashSet<ExprId> {
     let (sites, captured) = census(ast);
     let mut scan = Scan {
         ast,
         types,
-        eligible: HashSet::new(),
-        out: HashSet::new(),
+        eligible: HashSet::default(),
+        out: HashSet::default(),
     };
     for body in bodies {
-        let mut own: HashSet<ExprId> = HashSet::new();
+        let mut own: HashSet<ExprId> = HashSet::default();
         body.each_expr(ast, &mut |e| {
             own.insert(e);
         });
@@ -81,12 +81,12 @@ pub(super) fn collect(
             .iter()
             .filter(|(n, at)| {
                 let frame =
-                    body.name.is_empty() || (body.binds_frame_local(n) && !toplevel.contains(*n));
+                    body.name.is_empty() || (body.binds_frame_local(n) && !toplevel.contains(**n));
                 frame && !captured.contains(*n) && at.iter().all(|e| own.contains(e))
             })
-            .map(|(n, _)| n.clone())
+            .map(|(n, _)| n.to_string())
             .collect();
-        scan.seq(body.stmts(), &mut Env::new());
+        scan.seq(body.stmts(), &mut Env::default());
     }
     scan.out
 }
@@ -96,21 +96,21 @@ pub(super) fn collect(
 /// the names some closure captured. A name with no write at all is a
 /// `const` or never reassigned; it gets an empty site set, which every
 /// body owns.
-fn census(ast: &Ast) -> (HashMap<String, Vec<ExprId>>, HashSet<String>) {
-    let mut sites: HashMap<String, Vec<ExprId>> = HashMap::new();
-    let mut captured: HashSet<String> = HashSet::new();
+fn census(ast: &Ast) -> (HashMap<&str, Vec<ExprId>>, HashSet<&str>) {
+    let mut sites: HashMap<&str, Vec<ExprId>> = HashMap::default();
+    let mut captured: HashSet<&str> = HashSet::default();
     for (i, e) in ast.exprs.iter().enumerate() {
         let eid = ExprId(i as u32);
         match e {
             Expr::Assign { target, .. } | Expr::PostIncr { target, .. } => {
                 if let Expr::Ident(n) = ast.get_expr(*target) {
-                    sites.entry(n.clone()).or_default().push(eid);
+                    sites.entry(n.as_str()).or_default().push(eid);
                 }
             }
             Expr::Ident(n) => {
-                sites.entry(n.clone()).or_default();
+                sites.entry(n.as_str()).or_default();
             }
-            Expr::Closure { captures, .. } => captured.extend(captures.iter().cloned()),
+            Expr::Closure { captures, .. } => captured.extend(captures.iter().map(String::as_str)),
             _ => {}
         }
     }
@@ -143,7 +143,7 @@ impl Scan<'_> {
                     (else_branch.as_deref(), false),
                 ] {
                     if let Some(b) = branch {
-                        let mut facts = Env::new();
+                        let mut facts = Env::default();
                         self.guard_facts(*cond, holds, &mut facts);
                         // the cond may write a name after testing it
                         facts.retain(|n| !stmt_taints(ast, &cond_stmt, n, NO_ARRAY));

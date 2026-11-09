@@ -21,7 +21,7 @@ use torajs_abi::promise::{PARAM_ANY_FLAG, PROMISE_SIZE, RX_CATCH, RX_THEN};
 use torajs_abi::tlab::{TLAB_ROW_STRIDE, bucket_for};
 use torajs_core::ssa::{FuncId, Inst, InstKind, Module, Operand};
 
-const THEN_NAMES: [(&str, u8); 2] = [
+pub(crate) const THEN_NAMES: [(&str, u8); 2] = [
     ("__torajs_promise_then_simple", RX_THEN),
     ("__torajs_promise_catch_simple", RX_CATCH),
 ];

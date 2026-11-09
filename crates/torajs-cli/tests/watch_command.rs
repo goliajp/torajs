@@ -219,3 +219,19 @@ fn a_program_that_exits_is_reported_and_sigterm_ends_the_watch() {
     drop(watch);
     std::fs::remove_dir_all(&dir).unwrap();
 }
+
+#[test]
+fn the_program_sees_its_script_as_argv_1() {
+    let dir = scratch("argv");
+    std::fs::write(
+        dir.join("x.ts"),
+        "console.log(\"argv\", process.argv[1]);\nprocess.exit(0);\n",
+    )
+    .unwrap();
+    let mut watch = Watch::start(&dir, "x.ts");
+    let real = std::fs::canonicalize(dir.join("x.ts")).unwrap();
+    assert_eq!(watch.next("argv "), [real.to_string_lossy().into_owned()]);
+    assert_eq!(watch.signal_and_wait("-TERM").code(), Some(143));
+    drop(watch);
+    std::fs::remove_dir_all(&dir).unwrap();
+}

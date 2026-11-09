@@ -357,10 +357,10 @@ mod tests {
         let ast = parser::parse(src, &tokens).expect("parse");
         analyze(
             &ast,
-            &HashMap::new(),
-            &HashMap::new(),
-            &HashMap::new(),
-            &HashMap::new(),
+            &HashMap::default(),
+            &HashMap::default(),
+            &HashMap::default(),
+            &HashMap::default(),
         )
     }
 
@@ -370,10 +370,10 @@ mod tests {
         crate::ast::desugar_classes(&mut ast);
         analyze(
             &ast,
-            &HashMap::new(),
-            &HashMap::new(),
-            &HashMap::new(),
-            &HashMap::new(),
+            &HashMap::default(),
+            &HashMap::default(),
+            &HashMap::default(),
+            &HashMap::default(),
         )
     }
 

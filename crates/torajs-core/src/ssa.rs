@@ -11,6 +11,7 @@ mod arr_layouts;
 pub mod block_freq;
 pub mod branch_prob;
 pub mod call_hold;
+pub mod compact;
 pub(crate) mod consts;
 pub mod dominator;
 mod fn_sigs;

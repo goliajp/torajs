@@ -11,7 +11,7 @@ use super::Analysis;
 use super::fallthrough::alias_fallthrough_closures;
 use crate::ast::PropKey;
 use crate::ast::{Expr, Stmt};
-use std::collections::HashSet;
+use crate::ssa::id_hash::HashSet;
 use torajs_wtf8::Wtf8;
 
 /// The five name sets the sentinel question needs. They feed each
@@ -116,7 +116,13 @@ pub(super) fn close_sentinel_tables(a: &Analysis<'_>, stmts: &[Stmt]) -> Sentine
 /// the consumer, while missing one prints NaN where the program
 /// should see `undefined`.
 fn collect_sentinel_fields(a: &Analysis<'_>, t: &SentinelTables) -> HashSet<PropKey> {
-    let mut out = a.ast.accessor_field_names.optional_number_members().clone();
+    let mut out: HashSet<PropKey> = (a
+        .ast
+        .accessor_field_names
+        .optional_number_members()
+        .iter()
+        .cloned())
+    .collect();
     // a class factory seeds a `number` field nothing has written yet
     // with the sentinel
     out.extend(crate::ast::fresh_this::unset_number_fields(a.ast));
@@ -310,7 +316,7 @@ fn collect_sentinel_lets(a: &Analysis<'_>, t: &SentinelTables, stmts: &[Stmt]) -
             );
         }
     }
-    let mut out = HashSet::new();
+    let mut out = HashSet::default();
     walk(a, t, &stmts.iter().collect::<Vec<_>>(), &mut out);
     out
 }
@@ -337,7 +343,7 @@ fn collect_undef_sentinel_params(
     a: &Analysis<'_>,
     t: &SentinelTables,
 ) -> HashSet<(String, String)> {
-    let mut out = HashSet::new();
+    let mut out = HashSet::default();
     // A class method read as a value may run bare through its boxed
     // adapter, where a missing argument is `undefined` in whatever
     // slot the parameter has — no call site in the program spells

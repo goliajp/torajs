@@ -31,7 +31,7 @@
 
 use super::{Analysis, sentinel_tables::SentinelTables};
 use crate::ast::{Expr, ExprId};
-use std::collections::{HashMap, HashSet};
+use crate::ssa::id_hash::{HashMap, HashSet};
 
 /// Per-expression candidates, independent of how far the sentinel
 /// tables have closed.
@@ -55,7 +55,7 @@ pub(super) fn collect_member_candidates(a: &Analysis<'_>) -> MemberCandidates {
     // `getter_fn_names` is the single spelling of the name -> function
     // hop (shared with lowering) and each call scans the arena for
     // object-literal getters.
-    let mut memo: HashMap<String, Vec<String>> = HashMap::new();
+    let mut memo: HashMap<String, Vec<String>> = HashMap::default();
     for i in 0..a.ast.exprs.len() {
         let eid = ExprId(i as u32);
         let Expr::Member { name, .. } = a.ast.get_expr(eid) else {

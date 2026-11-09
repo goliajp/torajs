@@ -16,7 +16,7 @@ use torajs_core::ssa::{FuncId, InstKind, Module, Operand};
 
 use crate::isa::arm64::slot::X_IMM12_MAX;
 
-const APPEND_SUBSTR_NAME: &str = "__torajs_str_append_substr";
+pub(crate) const APPEND_SUBSTR_NAME: &str = "__torajs_str_append_substr";
 
 /// The largest frame offset at which a spilled view folds into the
 /// field loads `[sp, #slot + field]`: past it the furthest field leaves

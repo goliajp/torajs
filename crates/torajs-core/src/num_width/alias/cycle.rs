@@ -10,8 +10,8 @@ use super::*;
 /// path. Mentions are token-scanned, so exotic spellings (inline
 /// nests, generics) over-approximate toward cyclic — width-only cost.
 pub(super) fn cyclic_alias_names(ast: &Ast) -> HashSet<String> {
-    let mut mentions: HashMap<&str, HashSet<&str>> = HashMap::new();
-    let mut aliases: HashSet<&str> = HashSet::new();
+    let mut mentions: HashMap<&str, HashSet<&str>> = HashMap::default();
+    let mut aliases: HashSet<&str> = HashSet::default();
     for stmt in &ast.stmts {
         if let Stmt::TypeDecl {
             name,
@@ -33,9 +33,9 @@ pub(super) fn cyclic_alias_names(ast: &Ast) -> HashSet<String> {
             }
         }
     }
-    let mut cyclic = HashSet::new();
+    let mut cyclic = HashSet::default();
     for &a in &aliases {
-        if reaches(a, a, &mentions, &mut HashSet::new()) {
+        if reaches(a, a, &mentions, &mut HashSet::default()) {
             cyclic.insert(a.to_string());
         }
     }

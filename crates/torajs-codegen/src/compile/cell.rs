@@ -10,8 +10,8 @@ use torajs_core::ssa::{FuncId, InstKind, Module, Operand};
 /// the blocks, which every sized allocation pops first and every
 /// sized free pushes first.
 pub(crate) const TLAB_SYM: &str = "___torajs_core_tlab";
-const ALLOC_NAME: &str = "__torajs_obj_alloc";
-const FREE_NAME: &str = "__torajs_obj_drop_sized";
+pub(crate) const ALLOC_NAME: &str = "__torajs_obj_alloc";
+pub(crate) const FREE_NAME: &str = "__torajs_obj_drop_sized";
 
 /// The module's two object-cell intrinsics.
 #[derive(Debug, Clone, Copy)]

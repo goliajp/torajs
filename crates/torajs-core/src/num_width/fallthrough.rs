@@ -12,7 +12,7 @@
 use super::sentinel_tables::{SentinelTables, body_returns_sentinel};
 use super::{Analysis, Scope, SlotKeyId, WidthTable, let_names};
 use crate::ast::{Ast, Expr, Stmt};
-use std::collections::HashSet;
+use crate::ssa::id_hash::HashSet;
 
 /// One top-level `FnDecl`: seed its param / return escape faces, put
 /// it on the fall-through table when it can answer `undefined`, then
@@ -57,7 +57,7 @@ pub(super) fn seed_and_walk_fn(
         fn_name: name,
         params: params.iter().map(|p| p.name.clone()).collect(),
         locals: {
-            let mut s = HashSet::new();
+            let mut s = HashSet::default();
             for b in body {
                 let_names::collect_let_names(b, &mut s);
             }

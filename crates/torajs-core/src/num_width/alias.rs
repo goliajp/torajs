@@ -31,7 +31,7 @@
 
 use super::{Analysis, SlotKeyId};
 use crate::ast::{Ast, Stmt};
-use std::collections::{HashMap, HashSet};
+use crate::ssa::id_hash::{HashMap, HashSet};
 
 mod cycle;
 use cycle::cyclic_alias_names;

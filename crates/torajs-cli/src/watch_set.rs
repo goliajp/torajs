@@ -257,7 +257,10 @@ mod tests {
         let x = d.join("x.ts");
         let deep = d.join("a/b/y.ts");
         let dirs = watch_dirs(&[x, deep]);
-        assert_eq!(dirs.watch.into_iter().collect::<Vec<_>>(), [d.clone()]);
+        assert_eq!(
+            dirs.watch.into_iter().collect::<Vec<_>>(),
+            std::slice::from_ref(&d)
+        );
         assert_eq!(dirs.gone, [(d.join("a/b"), d.clone())]);
         std::fs::remove_dir_all(&d).unwrap();
     }
