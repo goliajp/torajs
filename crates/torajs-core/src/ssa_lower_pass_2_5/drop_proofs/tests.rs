@@ -142,6 +142,7 @@ fn a_skipped_function_exposes_nothing() {
 fn row(adapter: u32, twin: Option<u32>) -> ClassLayoutMeta {
     ClassLayoutMeta {
         class_name: "C".into(),
+        shown: None,
         child_offsets: Vec::new(),
         field_metadata: Vec::new(),
         is_named: true,

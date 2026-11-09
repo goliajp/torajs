@@ -1,0 +1,13 @@
+a threw true
+a returns 0 outer 0 nexts 2
+b threw true
+b returns 0 outer 0 nexts 3
+c threw true
+c returns 0 outer 0 nexts 10
+d threw true
+d returns 0 outer 0 nexts 13
+e threw true
+e returns 0 outer 0 nexts 16
+f k=v&s=t
+f returns 0 outer 0 nexts 22
+p=q 0

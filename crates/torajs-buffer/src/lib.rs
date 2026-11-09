@@ -20,6 +20,7 @@
 pub mod arraybuffer;
 pub mod arraybuffer_ops;
 pub mod arraybuffer_print;
+pub mod base64_ffi;
 pub mod binary16;
 pub mod crypto;
 pub mod dataview;
@@ -39,3 +40,4 @@ pub mod typedarray_span;
 pub mod typedarray_subclass;
 pub mod uint8array_codec;
 pub mod uint8array_convert;
+pub mod view_extent;

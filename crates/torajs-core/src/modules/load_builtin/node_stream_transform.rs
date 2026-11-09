@@ -20,13 +20,13 @@ export class Transform extends Duplex {
   _transform(chunk: any, encoding: string, cb: (err?: any, data?: any) => void): void {
     const f = this.__transformImpl;
     if (f === undefined) throw __errNotImplemented("_transform()");
-    f.call(this, chunk, encoding, cb);
+    Reflect.apply(f, this, [chunk, encoding, cb]);
   }
 
   _flush(cb: (err?: any, data?: any) => void): void {
     const f = this.__flushImpl;
     if (f === undefined) cb();
-    else f.call(this, cb);
+    else Reflect.apply(f, this, [cb]);
   }
 
   _final(cb: (err?: any) => void): void {

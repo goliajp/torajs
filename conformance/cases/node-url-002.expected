@@ -1,0 +1,38 @@
+["example.com","example.com"]
+["",""]
+["",""]
+["1.2.3.4","1.2.3.4"]
+["127.0.0.1","127.0.0.1"]
+["[::1]","[::1]"]
+["[1::]","[1::]"]
+["",""]
+["aa.com","aa.com"]
+["a","a"]
+["a","a"]
+["a","a"]
+["",""]
+["",""]
+["",""]
+["a_b","a_b"]
+["a!b","a!b"]
+["*","*"]
+[".","."]
+["..",".."]
+["a..b","a..b"]
+["",""]
+["",""]
+["xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx","xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"]
+TypeError ERR_MISSING_ARGS "The \"domain\" argument must be specified"
+TypeError ERR_MISSING_ARGS "The \"domain\" argument must be specified"
+"http://u:p@a.com/x?q#h"
+"http://a.com/x"
+"http://a.com/x#h"
+"http://u:p@a.com/x?q#h"
+TypeError ERR_INVALID_ARG_TYPE "The \"options\" argument must be of type object. Received type number (5)"
+"a:b?#"
+"a:b"
+"file:///x"
+"http://a.com:81/"
+"http://a.com/"
+TypeError ERR_INVALID_ARG_TYPE "The \"urlObject\" argument must be one of type object or string. Received type number (5)"
+TypeError ERR_INVALID_ARG_TYPE "The \"urlObject\" argument must be one of type object or string. Received null"

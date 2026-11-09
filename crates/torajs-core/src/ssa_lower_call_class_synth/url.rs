@@ -197,14 +197,16 @@ pub(crate) fn try_lower(ctx: &mut LowerCtx<'_>, name: &str, args: &[ExprId]) -> 
 /// class has.
 fn lower_install(ctx: &mut LowerCtx<'_>, boxed: ExprId) -> Operand {
     let boxed = i64::from(matches!(ctx.ast.get_expr(boxed), Expr::Number(n) if *n != 0.0));
-    let class = crate::ast::injected_globals::url::NAME;
+    use crate::ast::injected_globals::url;
+    let class = url::class_name(ctx.ast, url::NAME);
     install_per_tag(ctx, INSTALL, class, &[Operand::ConstI64(boxed)])
 }
 
 /// One install call for each class tag a `URLSearchParams` instance can
 /// wear, as for `URL`.
 fn lower_params_install(ctx: &mut LowerCtx<'_>) -> Operand {
-    let class = crate::ast::injected_globals::url::PARAMS;
+    use crate::ast::injected_globals::url;
+    let class = url::class_name(ctx.ast, url::PARAMS);
     install_per_tag(ctx, PARAMS_INSTALL, class, &[])
 }
 

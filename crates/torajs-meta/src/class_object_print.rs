@@ -49,8 +49,8 @@ unsafe extern "C" {
     /// (W-J Phase A3c), the same rodata an instance's printed prefix
     /// reads. Its rows carry `class_display_name`, so an anonymous
     /// class expression's row is empty, never the `__ClassExpr_<id>`
-    /// synth.
-    fn __torajs_struct_class_name(class_tag: u32) -> crate::struct_print::StrSlice;
+    /// synth. This is the part of the row's name the class prints as.
+    fn __torajs_struct_class_shown_name(class_tag: u32) -> crate::struct_print::StrSlice;
     /// torajs-io — per-byte stdout writer.
     fn __torajs_io_putc_out(c: i32) -> i32;
     /// torajs-anyvalue::inspect — bun `estimated_line_length` mirror.
@@ -90,7 +90,7 @@ pub(crate) unsafe fn tag_of_class_object(cell: *const c_void) -> Option<i64> {
 /// is absent or empty — an anonymous class expression in no naming
 /// position, and a class the layout table never got a row for.
 fn def_name(tag: i64) -> Option<&'static [u8]> {
-    let cn = unsafe { __torajs_struct_class_name(tag as u32) };
+    let cn = unsafe { __torajs_struct_class_shown_name(tag as u32) };
     if cn.ptr.is_null() || cn.len == 0 {
         return None;
     }

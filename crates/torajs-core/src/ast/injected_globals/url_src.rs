@@ -32,19 +32,21 @@ const PARTS: [&str; 9] = [
     "protocol", "username", "password", "host", "hostname", "port", "pathname", "search", "hash",
 ];
 
-/// The `URL` class; `boxed` when the program reads `searchParams`.
-pub(super) fn url_class(boxed: bool) -> String {
+/// The `URL` class, declared as `name`; `boxed` when the program reads
+/// `searchParams`, with `params` the name `URLSearchParams` is declared
+/// as.
+pub(super) fn url_class(boxed: bool, name: &str, params: &str) -> String {
     let href = if boxed { "this.#h.v" } else { "this.#href" };
-    let mut src = String::from("class URL {\n");
+    let mut src = format!("class {name} {{\n");
     if boxed {
         // a field, not the interface's getter: a getter's answer reads
         // as the class's shape without its methods
-        src.push_str(
-            "  #h: __URLHref;\n  readonly searchParams: URLSearchParams;\n  \
-             constructor(url: string, base?: string) {\n    \
+        src.push_str(&format!(
+            "  #h: __URLHref;\n  readonly searchParams: {params};\n  \
+             constructor(url: string, base?: string) {{\n    \
              this.#h = __URLHref_of(__URL_href(url, base, 2));\n    \
-             this.searchParams = new URLSearchParams(undefined, this.#h);\n  }\n",
-        );
+             this.searchParams = new {params}(undefined, this.#h);\n  }}\n",
+        ));
     } else {
         src.push_str(
             "  #href: string;\n  \
@@ -75,19 +77,19 @@ pub(super) fn url_class(boxed: bool) -> String {
         "  toString(): string {{\n    return {href};\n  }}\n  \
          toJSON(): string {{\n    return {href};\n  }}\n"
     ));
-    src.push_str(
-        r#"  static canParse(url: string, base?: string): boolean {
+    src.push_str(&format!(
+        r#"  static canParse(url: string, base?: string): boolean {{
     return __URL_href(url, base, 0) !== "";
-  }
-  static parse(url: string, base?: string): URL | null {
-    if (__URL_href(url, base, 0) === "") {
+  }}
+  static parse(url: string, base?: string): {name} | null {{
+    if (__URL_href(url, base, 0) === "") {{
       return null;
-    }
-    return new URL(url, base);
-  }
-}
+    }}
+    return new {name}(url, base);
+  }}
+}}
 "#,
-    );
+    ));
     src.push_str(&format!(
         "__torajs_url_inspect_install({});\n",
         u8::from(boxed)
@@ -96,8 +98,13 @@ pub(super) fn url_class(boxed: bool) -> String {
 }
 
 /// The box a `URL` shares with its `URLSearchParams`, and the
-/// `URLSearchParams` class.
-pub(super) const PARAMS_SRC: &str = r#"
+/// `URLSearchParams` class, declared as `name`.
+pub(super) fn params_src(name: &str) -> String {
+    (PARAMS_SRC.replace("class URLSearchParams {", &format!("class {name} {{")))
+        .replace("parent: URLSearchParams)", &format!("parent: {name})"))
+}
+
+const PARAMS_SRC: &str = r#"
 class __URLHref {
   v: string;
   constructor(v: string) {
@@ -327,87 +334,4 @@ class URLSearchParams {
   }
 }
 __torajs_url_params_inspect_install();
-"#;
-
-/// The helper for an `init` whose list its type does not tell
-/// ([`super::url_init`]): converts it as WebIDL converts the
-/// constructor's union of a sequence of pairs, a record and a string,
-/// and answers the string with the same list. Another
-/// `URLSearchParams` is a sequence like any other: the `for` reads its
-/// `@@iterator` once and its `toString` is never read. The helper
-/// reads no method of an `any` as a value (by a computed key, by a
-/// method's name, through a prototype or by `call`): such a read links
-/// the dynamic dispatch of every class into the program, one more
-/// 16 KB page whether or not the helper is called. So a record's
-/// members come from `Object.entries`, and whether the object is a
-/// sequence is asked with `in` rather than by reading its
-/// `@@iterator`; an object whose `@@iterator` is present but undefined
-/// throws iterating rather than reading as a record, and a proxy's
-/// `has` trap runs for the `in`. A symbol has no string conversion (§7.1.17), so
-/// one as the init, a member value, a pair element or an enumerable
-/// own key throws.
-pub(super) const INIT_FN_SRC: &str = r#"
-function __URLSearchParams_init(init: any): string {
-  if (init === undefined) {
-    return "";
-  }
-  if (typeof init === "symbol") {
-    throw new TypeError("Cannot convert a Symbol value to a string");
-  }
-  if ((typeof init !== "object" || init === null) && typeof init !== "function") {
-    return String(init);
-  }
-  const names: string[] = [];
-  const values: string[] = [];
-  if (Symbol.iterator in init) {
-    const pairs: string[][] = [];
-    for (const pair of init) {
-      if ((typeof pair !== "object" || pair === null) && typeof pair !== "function") {
-        throw new TypeError("Each query pair must be an iterable [name, value] tuple");
-      }
-      const strs: string[] = [];
-      for (const s of pair) {
-        if (typeof s === "symbol") {
-          throw new TypeError("Cannot convert a Symbol value to a string");
-        }
-        strs.push(String(s));
-      }
-      pairs.push(strs);
-    }
-    for (let i = 0; i < pairs.length; i++) {
-      if (pairs[i].length !== 2) {
-        throw new TypeError("Each query pair must be an iterable [name, value] tuple");
-      }
-      names.push(pairs[i][0]);
-      values.push(pairs[i][1]);
-    }
-  } else {
-    const entries: any[] = Object.entries(init);
-    for (let i = 0; i < entries.length; i++) {
-      const value: any = entries[i][1];
-      if (typeof value === "symbol") {
-        throw new TypeError("Cannot convert a Symbol value to a string");
-      }
-      names.push(String(entries[i][0]));
-      values.push(String(value));
-    }
-    const keys: any[] = Object.getOwnPropertySymbols(init);
-    for (let i = 0; i < keys.length; i++) {
-      const desc: any = Object.getOwnPropertyDescriptor(init, keys[i]);
-      if (desc !== undefined && desc.enumerable) {
-        throw new TypeError("Cannot convert a Symbol value to a string");
-      }
-    }
-  }
-  let out = "";
-  for (let i = 0; i < names.length; i++) {
-    if (i > 0) {
-      out += "&";
-    }
-    out += __torajs_url_form_encode(names[i]);
-    out += "=";
-    out += __torajs_url_form_encode(values[i]);
-  }
-  return out;
-}
 "#;

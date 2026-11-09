@@ -1,0 +1,15 @@
+true true true self
+true true
+true false {"x":1} x undefined undefined
+false {"x":1}
+{"own":2}
+true true TypeError bad false string
+Error
+true 8 7 9 false 8
+true 8 100 7 false
+true 2.5
+2 4 8
+true true
+object true 3
+object true 2 ab
+object true false

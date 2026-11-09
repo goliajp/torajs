@@ -74,6 +74,7 @@ pub(super) fn try_pad(
     for tp in type_params {
         subst.entry(tp.clone()).or_insert(Type::Any);
     }
+    super::clone_face::narrow(name, type_params, &mut subst);
     let resolved_ret = substitute_typevars(ret, &subst);
     let type_args: Vec<Type> = type_params
         .iter()

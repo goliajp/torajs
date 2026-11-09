@@ -147,7 +147,7 @@ function __once_wrap(target: EventEmitter, type: EventName, listener: Listener):
     if (fired) return;
     target.removeListener(type, wrapped);
     fired = true;
-    listener.apply(target, args);
+    Reflect.apply(listener, target, args);
   };
   (wrapped as any).listener = listener;
   return wrapped;
@@ -283,7 +283,7 @@ export class EventEmitter {
     }
     // listeners added or removed while dispatching do not change this call
     const snapshot = list.slice();
-    for (const l of snapshot) l.apply(this, args);
+    for (const l of snapshot) Reflect.apply(l, this, args);
     return true;
   }
 

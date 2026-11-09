@@ -1,0 +1,29 @@
+true true
+true true
+1
+"/a/b c/d"
+"/a/b/"
+"/€/%"
+"/etc/x"
+"/a"
+"/up"
+TypeError ERR_INVALID_FILE_URL_PATH "File URL path must not include encoded / characters"
+TypeError ERR_INVALID_FILE_URL_PATH "File URL path must not include encoded / characters"
+TypeError ERR_INVALID_URL_SCHEME "The URL must be of scheme file"
+TypeError ERR_INVALID_URL_SCHEME "The URL must be of scheme file"
+TypeError ERR_INVALID_FILE_URL_HOST "File URL host must be \"localhost\" or empty on <platform>"
+TypeError ERR_INVALID_URL "Invalid URL"
+URIError undefined "URI malformed"
+"file:///a/b%20c/%23%3F%25"
+"file:///a/b/"
+"file:///b/c/d/"
+"file:///a/%E2%82%AC%09%0A%0D%5C%20%7E"
+"file:///a%22%3C%3E%60%7B%7D%7C%5E%5B%5D'!$&()*+,;=:@"
+"file:///%01%7F%F0%9F%98%80%EF%BF%BD"
+"file:///"
+"file:///x/y"
+true
+true
+true
+true
+/tmp/a b/%/€

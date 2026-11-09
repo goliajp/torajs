@@ -23,8 +23,8 @@ struct StrSlice {
 }
 
 unsafe extern "C" {
-    /// torajs-structmeta — the class-name table row for `class_tag`.
-    fn __torajs_struct_class_name(class_tag: u32) -> StrSlice;
+    /// torajs-structmeta — the name the class `class_tag` prints as.
+    fn __torajs_struct_class_shown_name(class_tag: u32) -> StrSlice;
     /// torajs-fnname — mint `function <name>() { [native code] }`.
     fn __torajs_fn_native_form_str(name_ptr: *const u8, name_len: u32) -> *mut u8;
 }
@@ -88,7 +88,7 @@ pub extern "C" fn __torajs_class_native_form_for_cell(cell: *const c_void) -> *m
     // SAFETY: the two kernels read a table row and mint a Str; the
     // slice they hand back points at immortal rodata name bytes.
     unsafe {
-        let name = __torajs_struct_class_name(tag as u32);
+        let name = __torajs_struct_class_shown_name(tag as u32);
         if name.ptr.is_null() || name.len == 0 {
             return core::ptr::null_mut();
         }

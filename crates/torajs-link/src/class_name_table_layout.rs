@@ -11,12 +11,12 @@
 //! - `__torajs_class_name_table`       — N × 24-byte entries:
 //!     ```text
 //!       +0..3   : class_tag u32 (immediate; SSA-assigned tag)
-//!       +4..7   : _pad      u32 (0)
+//!       +4..7   : shown_off u32 (offset of the printed part)
 //!       +8..15  : name_ptr  *const u8 (link-time chain-fixup target
 //!                                       to a `__user_string_<sid>`
 //!                                       RawBytes payload)
-//!       +16..19 : name_len  u32
-//!       +20..23 : _pad2     u32 (0)
+//!       +16..19 : name_len  u32 (utf-8 byte length of the name)
+//!       +20..23 : shown_len u32 (its byte length; 0 = the whole name)
 //!     ```
 //! - `__torajs_n_class_names` — u64 entry count.
 //!
@@ -45,9 +45,12 @@ pub struct ClassNameTableEntryLayout {
     /// registered by `apply_user_string_overrides`). Resolves to
     /// the raw char payload's vaddr at link time.
     pub name_ptr_sym: String,
-    /// Code-unit count per ES `String.length`. Lives in the
+    /// Byte length of the utf-8 name payload. Lives in the
     /// `name_len: u32` field (NOT a chain-fixup target).
     pub name_len: u32,
+    /// The printed part of the name, `(offset, len)` in bytes;
+    /// `(0, 0)` prints the whole name.
+    pub shown: (u32, u32),
 }
 
 /// Aggregated layout for the single `__torajs_class_name_table[]` +
@@ -160,14 +163,14 @@ pub fn build_class_name_table_payload(
     );
     for (i, entry) in layout.entries.iter().enumerate() {
         let name_ptr_lv = slot_link_values[i];
-        // +0..3 class_tag u32 immediate, +4..7 _pad u32.
+        // +0..3 class_tag u32 immediate, +4..7 shown_off u32.
         buf.extend_from_slice(&entry.class_tag.to_le_bytes());
-        buf.extend_from_slice(&0u32.to_le_bytes());
+        buf.extend_from_slice(&entry.shown.0.to_le_bytes());
         // +8..15 name_ptr u64 chain-fixup target.
         buf.extend_from_slice(&name_ptr_lv.to_le_bytes());
-        // +16..19 name_len u32, +20..23 _pad2 u32.
+        // +16..19 name_len u32, +20..23 shown_len u32.
         buf.extend_from_slice(&entry.name_len.to_le_bytes());
-        buf.extend_from_slice(&0u32.to_le_bytes());
+        buf.extend_from_slice(&entry.shown.1.to_le_bytes());
     }
     let count = layout.entries.len() as u64;
     buf.extend_from_slice(&count.to_le_bytes());
@@ -289,6 +292,7 @@ mod tests {
             class_tag: tag,
             name_ptr_sym: format!("__user_string_{sid}"),
             name_len,
+            shown: (0, 0),
         }
     }
 
@@ -345,16 +349,27 @@ mod tests {
         assert_eq!(payload.len(), 32);
         // +0..3 class_tag = 7 LE
         assert_eq!(&payload[0..4], &7u32.to_le_bytes());
-        // +4..7 _pad = 0
+        // +4..7 shown_off = 0
         assert_eq!(&payload[4..8], &0u32.to_le_bytes());
         // +8..15 name_ptr = supplied link value LE
         assert_eq!(&payload[8..16], &0xdead_beef_0000_1234u64.to_le_bytes());
         // +16..19 name_len = 5 LE
         assert_eq!(&payload[16..20], &5u32.to_le_bytes());
-        // +20..23 _pad2 = 0
+        // +20..23 shown_len = 0
         assert_eq!(&payload[20..24], &0u32.to_le_bytes());
         // +24..31 count = 1 LE
         assert_eq!(&payload[24..32], &1u64.to_le_bytes());
+    }
+
+    #[test]
+    fn payload_carries_the_printed_part_of_the_name() {
+        let mut e = entry(3, 0, 12);
+        e.shown = (2, 3);
+        let layout = compute_class_name_table_layout(vec![e], 0x4000, 0x1_0000_4000, false);
+        let payload = build_class_name_table_payload(&layout, &[0]);
+        assert_eq!(&payload[4..8], &2u32.to_le_bytes());
+        assert_eq!(&payload[16..20], &12u32.to_le_bytes());
+        assert_eq!(&payload[20..24], &3u32.to_le_bytes());
     }
 
     #[test]
@@ -363,6 +378,7 @@ mod tests {
             class_tag: 1,
             name_ptr_sym: "__torajs_str_dyn_0".into(),
             name_len: 3,
+            shown: (0, 0),
         }];
         let syms = class_name_table_extra_defined_syms::<MachO>(&entries, false);
         assert!(syms.contains("___torajs_class_name_table"));

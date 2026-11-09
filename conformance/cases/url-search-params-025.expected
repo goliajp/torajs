@@ -1,0 +1,2 @@
+a=1&b=2
+get @@, ownKeys, gopd a, get a, gopd b, get b, gopd h

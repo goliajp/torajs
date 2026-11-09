@@ -61,6 +61,7 @@ pub fn append_fresh_class_layouts(
         };
         module.class_layouts.push(crate::ssa::ClassLayoutMeta {
             class_name,
+            shown: None,
             child_offsets,
             field_metadata,
             is_named: false,
