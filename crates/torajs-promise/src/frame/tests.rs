@@ -11,8 +11,8 @@ use crate::layout::{REPR_I64, frame_link, inline_link_derived};
 use crate::reaction::record::{__torajs_promise_attach_then_ops, ReactionOps, TraceVisit};
 use crate::state::__torajs_promise_resolve;
 use crate::then::__torajs_promise_then_simple;
-use torajs_microtask::__torajs_microtask_run_until_idle;
 use records::{Rec, attach_record, record_cb};
+use torajs_microtask::__torajs_microtask_run_until_idle;
 
 // The release paths these tests drive reach symbols other runtime
 // crates define at `tr build` link time. Nothing here has a weak

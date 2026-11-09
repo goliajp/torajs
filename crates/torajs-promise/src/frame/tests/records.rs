@@ -68,7 +68,6 @@ fn frames_and_records_resume_in_registration_order() {
     assert_eq!(offers() - before, 5);
 }
 
-
 /// A source dying with every form in its list: each frame is unlinked
 /// and dropped, the inline derived cell loses its back-pointer and the
 /// list's reference, the record is freed, and nothing runs.
@@ -108,4 +107,3 @@ fn a_dying_source_releases_frames_inline_cells_and_records_alike() {
     // the two parks; the dying source offers nothing
     assert_eq!(offers() - before, 2);
 }
-
