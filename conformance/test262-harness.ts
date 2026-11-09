@@ -843,9 +843,8 @@ const $MAX_ITERATIONS: number = 100000;
 // points; per-append string concat is quadratic without rope
 // strings — the earlier per-cp `+=` port shape timed out every
 // generated case).
-// testPropertyOfStrings declares nonMatchStrings as required — the
-// few generated cases that omit it (rgi-emoji property-of-strings)
-// land in the type-error bucket, attributably.
+// nonMatchStrings is optional, as the stock helper reads it: the
+// generated rgi-emoji property-of-strings cases leave it out.
 
 type __T262BuildStringArgs = { loneCodePoints: number[]; ranges: number[][] };
 
@@ -892,7 +891,7 @@ type __T262PropOfStringsArgs = {
   regExp: RegExp;
   expression: string;
   matchStrings: string[];
-  nonMatchStrings: string[];
+  nonMatchStrings?: string[];
 };
 
 function testPropertyOfStrings(args: __T262PropOfStringsArgs): void {
@@ -907,7 +906,8 @@ function testPropertyOfStrings(args: __T262PropOfStringsArgs): void {
       );
     }
   }
-  const nonMatchStrings: string[] = args.nonMatchStrings;
+  const nonMatchStrings: string[] | undefined = args.nonMatchStrings;
+  if (!nonMatchStrings) return;
   if (regExp.test(nonMatchStrings.join(""))) {
     for (const str of nonMatchStrings) {
       __t262_assert(
