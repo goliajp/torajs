@@ -385,11 +385,11 @@ impl Graph {
     }
 }
 
+/// A module's export entries and its `export *` targets with the node index.
+type Exports = (Vec<(String, Entry)>, Vec<(Target, usize)>);
+
 /// A module's export entries and `export *` targets, from its nodes.
-fn entries(
-    nodes: &[Node],
-    deps: &HashMap<String, Target>,
-) -> (Vec<(String, Entry)>, Vec<(Target, usize)>) {
+fn entries(nodes: &[Node], deps: &HashMap<String, Target>) -> Exports {
     let mut exports: Vec<(String, Entry)> = Vec::new();
     let mut stars = Vec::new();
     for (i, n) in nodes.iter().enumerate() {
