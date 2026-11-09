@@ -1,7 +1,8 @@
 //! Array bindings an element store hands a value of another kind.
 //!
 //! `a[i] = v`, `a.push(v)`, `a.unshift(v)`, `a.splice(i, n, v)` and
-//! `a.fill(v)` store `v` into the array as is (§10.4.2.1, §23.1.3):
+//! `a.fill(v)`, each also borrowed (`Array.prototype.push.call(a, v)`),
+//! store `v` into the array as is (§10.4.2.1, §23.1.3):
 //! an `any` value stored into a `number[]` keeps its kind, and the
 //! typed lane, which has no word for it, would convert it; one stored
 //! into an array of an object shape or a class would be read back
@@ -13,7 +14,11 @@
 //! lane that has no word for it) stored into an array of `number`,
 //! `string` or `boolean` no annotation types (tsc reads a JS file
 //! without strict null checks; into an annotated one it is a type
-//! error).
+//! error). An array literal of `null` / `undefined` alone (`let f =
+//! [undefined, undefined]`) carries no element type of its own (tsc
+//! gives it `any[]` in a JS file): stores of `T` values of one scalar
+//! kind widen it to `__nullish(T)[]`, stores of anything else to
+//! `any[]`.
 //!
 //! The widened array must be built in the wider lane from the start:
 //! every binding holding it ([`flow::holders`]) takes the wider
@@ -40,12 +45,13 @@ fn wants(ast: &Ast, types: &HashMap<ExprId, Type>) -> Vec<(ExprId, Type, Widen)>
                 _ => continue,
             },
             Expr::Call { callee, args } => match ast.get_expr(*callee) {
-                Expr::Member { obj, name } => match name.as_str() {
-                    "push" | "unshift" => (*obj, &args[..]),
-                    "splice" => (*obj, args.get(2..).unwrap_or(&[])),
-                    "fill" => (*obj, args.get(..1).unwrap_or(&[])),
-                    _ => continue,
-                },
+                Expr::Member { obj, name } if name == "call" => {
+                    match (calls::borrowed(ast, *obj), args.split_first()) {
+                        (Some(m), Some((recv, rest))) => (*recv, calls::stored_args(m, rest)),
+                        _ => continue,
+                    }
+                }
+                Expr::Member { obj, name } => (*obj, calls::stored_args(name, args)),
                 _ => continue,
             },
             _ => continue,
@@ -60,6 +66,10 @@ fn wants(ast: &Ast, types: &HashMap<ExprId, Type>) -> Vec<(ExprId, Type, Widen)>
             Type::Nullable(t, _) => ((**t).clone(), true),
             t => (t.clone(), false),
         };
+        if matches!(el, Type::Null | Type::Undefined) {
+            out.extend(nullish_alone(ast, types, values).map(|(el, w)| (obj, el, w)));
+            continue;
+        }
         let scalar = is_scalar(&el);
         if !scalar && !matches!(el, Type::Struct(_) | Type::ClassRef(_)) {
             continue;
@@ -79,6 +89,42 @@ fn wants(ast: &Ast, types: &HashMap<ExprId, Type>) -> Vec<(ExprId, Type, Widen)>
         }
     }
     out
+}
+
+/// How a store of `values` widens an array literal of `null` /
+/// `undefined` alone: not when each is nullish, to `__nullish(T)[]`
+/// when every other one is a `T` of one scalar kind, else (a function,
+/// an object: no `__nullish(T)[]` lane holds one) to `any[]`. A value
+/// a refused check left untyped beside a typed one may be of any kind.
+fn nullish_alone(
+    ast: &Ast,
+    types: &HashMap<ExprId, Type>,
+    values: &[ExprId],
+) -> Option<(Type, Widen)> {
+    let (mut kind, mut untyped) = (None, false);
+    for v in values {
+        let t = match stored_type(ast, types, *v) {
+            Some(Type::Null | Type::Undefined) => continue,
+            None => {
+                untyped = true;
+                continue;
+            }
+            Some(Type::Nullable(t, _)) => (**t).clone(),
+            Some(t) => t.clone(),
+        };
+        let t = match t {
+            Type::Literal(l) => l.base(),
+            t => t.lane(),
+        };
+        if !is_scalar(&t) || kind.as_ref().is_some_and(|k| *k != t) {
+            return Some((Type::Any, Widen::Any));
+        }
+        kind = Some(t);
+    }
+    match kind {
+        Some(_) if untyped => Some((Type::Any, Widen::Any)),
+        k => k.map(|t| (t, Widen::Nullish)),
+    }
 }
 
 /// The type of what `v` hands an element store: each element of a
@@ -232,6 +278,8 @@ fn reads_from(
         _ => false,
     }
 }
+
+mod calls;
 
 #[cfg(test)]
 mod tests;

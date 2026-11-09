@@ -107,3 +107,35 @@ fn an_any_value_stored_into_an_inferred_object_array_widens_to_any() {
     assert_eq!(a.get("b"), None);
     assert!(asked("const a = [{ x: 1 }];\na[0] = { x: 2 };\na[1] = null;\n").is_empty());
 }
+
+#[test]
+fn values_of_one_scalar_kind_stored_into_an_array_of_nullish_alone_keep_a_typed_lane() {
+    let a = asked("const a = [null];\na.push(1);\na[2] = 3;\n");
+    assert_eq!(a.get("a").map(String::as_str), Some("__nullish(number)[]"));
+    let a = asked("let s = [undefined, undefined];\ns.fill(\"y\");\n");
+    assert_eq!(a.get("s").map(String::as_str), Some("__nullish(string)[]"));
+    assert!(asked("const a = [undefined];\na[1] = undefined;\na.push(null);\n").is_empty());
+}
+
+#[test]
+fn other_values_stored_into_an_array_of_nullish_alone_widen_to_any() {
+    let src = "let f = [undefined, undefined];\nf[0] = function () { return 1; };\n";
+    assert_eq!(asked(src).get("f").map(String::as_str), Some("any[]"));
+    let a = asked("const a = [null];\na.push(1, \"two\");\n");
+    assert_eq!(a.get("a").map(String::as_str), Some("any[]"));
+    let a = asked("const a = [null];\na.push(1, true);\n");
+    assert_eq!(a.get("a").map(String::as_str), Some("any[]"));
+    let a = asked("const a = [null];\na[0] = { k: 1 };\n");
+    assert_eq!(a.get("a").map(String::as_str), Some("any[]"));
+    let a = asked("const v: any = 1;\nconst a = [null];\na.push(v);\n");
+    assert_eq!(a.get("a").map(String::as_str), Some("any[]"));
+}
+
+#[test]
+fn a_borrowed_array_method_stores_into_its_receiver() {
+    let src = "let f = [undefined];\nArray.prototype.push.call(f, function () { return 1; });\n";
+    assert_eq!(asked(src).get("f").map(String::as_str), Some("any[]"));
+    let a = asked("const a = [null];\nArray.prototype.unshift.call(a, 2);\n");
+    assert_eq!(a.get("a").map(String::as_str), Some("__nullish(number)[]"));
+    assert!(asked("const a = [null];\nArray.prototype.slice.call(a, 1);\n").is_empty());
+}

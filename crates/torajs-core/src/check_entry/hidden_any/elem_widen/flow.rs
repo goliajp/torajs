@@ -57,21 +57,18 @@ pub(super) fn admits(ann: Option<&str>, wider: &str) -> bool {
 
 /// Record `ann` for `init` unless it holds that one or a wider one;
 /// true when it did. Two asks for the same element that admit
-/// different nullish members take both.
+/// different nullish members take both; two for different elements
+/// take `any[]`, which holds both kinds.
 pub(super) fn ask(asks: &mut HashMap<ExprId, String>, init: ExprId, ann: String) -> bool {
     let key = crate::check_type_ann::nullish_key(&ann);
     let (ann, wider) = match asks.get(&init) {
         None => (ann, true),
-        Some(old)
-            if *old != ann && old != "any[]" && crate::check_type_ann::nullish_key(old) == key =>
-        {
+        Some(old) if *old == ann || old == "any[]" => (ann, false),
+        Some(old) if crate::check_type_ann::nullish_key(old) == key => {
             let wider = *old != key;
             (key, wider)
         }
-        Some(old) => {
-            let wider = ann == "any[]" && old != "any[]";
-            (ann, wider)
-        }
+        Some(_) => ("any[]".to_string(), true),
     };
     if wider {
         asks.insert(init, ann);
