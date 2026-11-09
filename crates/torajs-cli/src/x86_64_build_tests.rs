@@ -23,6 +23,7 @@ fn rejected(case: &str) -> Vec<String> {
         target: Some(target.spec()),
         conditions: &conditions,
         jsx: crate::jsx_base::jsx_base(crate::jsx_base::Command::Build { production: false }),
+        test_patterns: &Default::default(),
     };
     let module = lower_to_ssa(&path, &front, facts, None).expect("the case lowers");
     let module = torajs_egraph::transform_module(module);

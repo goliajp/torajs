@@ -225,3 +225,174 @@ fn test_only_runs_no_unmarked_test_even_when_none_is_marked() {
     assert_eq!(code, Some(0));
     std::fs::remove_dir_all(&dir).unwrap();
 }
+
+const PATTERNS: &str = "import { describe, it, test } from \"node:test\";\n\n\
+                        describe(\"math\", () => {\n  console.log(\"math body\");\n  \
+                        it(\"adds\", () => {});\n  it(\"Subtracts\", () => {});\n  \
+                        describe(\"deep\", () => {\n    console.log(\"deep body\");\n    \
+                        it(\"mul\", () => {});\n  });\n});\n\
+                        describe(\"str\", () => {\n  console.log(\"str body\");\n  \
+                        it(\"upper\", () => {});\n});\n\
+                        test(\"outer\", async (t) => {\n  console.log(\"outer body\");\n  \
+                        await t.test(\"inner\", () => {});\n});\n\
+                        test(\"adds too\", () => {});\n";
+
+const BODIES: &str = "math body\ndeep body\nstr body\n";
+
+fn pattern_counts(tests: u32, suites: u32) -> String {
+    format!(
+        "\u{2139} tests {tests}\n\u{2139} suites {suites}\n\u{2139} pass {tests}\n\
+         \u{2139} fail 0\n\u{2139} cancelled 0\n\u{2139} skipped 0\n\u{2139} todo 0\n\
+         \u{2139} duration_ms *\n"
+    )
+}
+
+// each expected output is `node --test` 27.0.0-alpha's on the same file
+// with the same flags, durations aside; suite bodies run whatever the
+// patterns, the bodies of tests they leave out do not
+#[test]
+fn name_and_skip_patterns_pick_the_tests_as_node_does() {
+    let dir = std::env::temp_dir().join(format!("tr-test-command-patterns-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join("p.test.ts"), PATTERNS).unwrap();
+    let cases: [(&[&str], String); 5] = [
+        // a test's own name
+        (
+            &["--test-name-pattern=adds"],
+            format!(
+                "{BODIES}\u{25B6} math\n  \u{2714} adds\n\u{2714} math\n\u{2714} adds too\n{}",
+                pattern_counts(2, 1)
+            ),
+        ),
+        // an ancestor's name
+        (
+            &["--test-name-pattern", "math"],
+            format!(
+                "{BODIES}\u{25B6} math\n  \u{2714} adds\n  \u{2714} Subtracts\n  \u{25B6} deep\n    \
+                 \u{2714} mul\n  \u{2714} deep\n\u{2714} math\n{}",
+                pattern_counts(3, 2)
+            ),
+        ),
+        // the ancestors' names and its own joined, a pattern with
+        // flags, and two patterns either of which picks a test
+        (
+            &[
+                "--test-name-pattern=math deep",
+                "--test-name-pattern=/subtracts/i",
+            ],
+            format!(
+                "{BODIES}\u{25B6} math\n  \u{2714} Subtracts\n  \u{25B6} deep\n    \
+                 \u{2714} mul\n  \u{2714} deep\n\u{2714} math\n{}",
+                pattern_counts(2, 2)
+            ),
+        ),
+        // a skipped suite takes its tests with it
+        (
+            &[
+                "--test-skip-pattern=math",
+                "--test-skip-pattern",
+                "/^adds$/",
+            ],
+            format!(
+                "{BODIES}outer body\n\u{25B6} str\n  \u{2714} upper\n\u{2714} str\n\u{25B6} outer\n  \
+                 \u{2714} inner\n\u{2714} outer\n\u{2714} adds too\n{}",
+                pattern_counts(4, 1)
+            ),
+        ),
+        // a file none of whose tests is picked is one test, which passes
+        (
+            &["--test-name-pattern=inner"],
+            format!("{BODIES}\u{2714} p.test.ts\n{}", pattern_counts(1, 0)),
+        ),
+    ];
+    for (args, expected) in cases {
+        let (out, code) = tr_test(&dir, args);
+        assert_eq!(without_durations(&out), expected, "{args:?}");
+        assert_eq!(code, Some(0), "{args:?}");
+    }
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+const HOOKED: &str = "import { after, before, describe, it, test } from \"node:test\";\n\n\
+                      describe(\"s1\", () => {\n  before(() => console.log(\"s1 before\"));\n  \
+                      after(() => console.log(\"s1 after\"));\n  it(\"keep\", () => {});\n  \
+                      it(\"drop\", () => {});\n});\n\
+                      describe(\"s2\", () => {\n  before(() => console.log(\"s2 before\"));\n  \
+                      after(() => console.log(\"s2 after\"));\n  it(\"drop2\", () => {});\n});\n\
+                      test(\"t\", async (t) => {\n  console.log(\"t body\");\n  \
+                      await t.test(\"tsub\", () => console.log(\"tsub body\"));\n  \
+                      await t.test(\"keep sub\", () => console.log(\"keep sub body\"));\n});\n";
+
+// as above, `node --test`'s output: a suite the patterns leave out runs
+// no `before` or `after` hook, a skip pattern reaches a subtest a
+// test's function declares, and a suite whose only match the skip
+// patterns take is left out whole
+#[test]
+fn patterns_leave_out_hooks_subtests_and_emptied_suites() {
+    let dir = std::env::temp_dir().join(format!("tr-test-command-hooked-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join("h.test.ts"), HOOKED).unwrap();
+    let cases: [(&[&str], String); 3] = [
+        (
+            &["--test-name-pattern=keep"],
+            format!(
+                "s1 before\ns1 after\n\u{25B6} s1\n  \u{2714} keep\n\u{2714} s1\n{}",
+                pattern_counts(1, 1)
+            ),
+        ),
+        (
+            &["--test-skip-pattern=tsub"],
+            format!(
+                "s1 before\ns1 after\ns2 before\ns2 after\nt body\nkeep sub body\n\
+                 \u{25B6} s1\n  \u{2714} keep\n  \u{2714} drop\n\u{2714} s1\n\
+                 \u{25B6} s2\n  \u{2714} drop2\n\u{2714} s2\n\
+                 \u{25B6} t\n  \u{2714} keep sub\n\u{2714} t\n{}",
+                pattern_counts(5, 2)
+            ),
+        ),
+        (
+            &["--test-name-pattern=keep", "--test-skip-pattern=/^keep$/"],
+            format!("\u{2714} h.test.ts\n{}", pattern_counts(1, 0)),
+        ),
+    ];
+    for (args, expected) in cases {
+        let (out, code) = tr_test(&dir, args);
+        assert_eq!(without_durations(&out), expected, "{args:?}");
+        assert_eq!(code, Some(0), "{args:?}");
+    }
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+// skip patterns alone leave a suite whose tests they all skip in place
+#[test]
+fn a_suite_whose_tests_are_all_skipped_still_reports() {
+    let dir = std::env::temp_dir().join(format!("tr-test-command-emptied-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join("p.test.ts"), PATTERNS).unwrap();
+    let (out, code) = tr_test(
+        &dir,
+        &["--test-skip-pattern=/^(adds|Subtracts|mul|upper|outer)$/"],
+    );
+    let expected = format!(
+        "{BODIES}\u{25B6} math\n  \u{2714} deep\n\u{2714} math\n\u{2714} str\n\u{2714} adds too\n{}",
+        pattern_counts(1, 3)
+    );
+    assert_eq!(without_durations(&out), expected);
+    assert_eq!(code, Some(0));
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+#[test]
+fn an_invalid_pattern_stops_tr_test_before_any_file_runs() {
+    let o = Command::new(env!("CARGO_BIN_EXE_tr"))
+        .args(["test", "--test-name-pattern", "(", "no-such-dir"])
+        .output()
+        .unwrap();
+    assert_eq!(o.status.code(), Some(2));
+    assert_eq!(
+        String::from_utf8_lossy(&o.stderr),
+        "error: the argument '--test-name-pattern' is an invalid regular expression. \
+         Received '('\n"
+    );
+    assert_eq!(o.stdout, b"");
+}
