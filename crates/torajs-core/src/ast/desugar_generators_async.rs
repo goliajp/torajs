@@ -26,16 +26,9 @@
 //! can read; assigning into the machine's step through `any` is
 //! refused) — and every consumer of an async iterator reads it through
 //! the any lane. The driver is an ordinary
-//! async function with statement-level awaits, so D1 moves it into its
-//! own machine: `inject_async_generator_driver` puts it in the tree
-//! BEFORE the pipeline's one `desugar_async_state_machine` run. Running
-//! that pass a second time from inside `desugar_generators` was wrong:
-//! by then `lift_nested_generators` had emptied the nested generator
-//! declarations out of async function values, blade 2's gate
-//! (`declares_fn_or_class`) let the value through, and the generator
-//! expression it minted was never hoisted (`hoist_gen_fn_exprs` had
-//! run) — its `yield` reached the checker (`Array/fromAsync`'s
-//! `asyncTest(async function () { async function* g() {…} … })`).
+//! async function with statement-level awaits, and suspends over an SSA
+//! frame like the user's: `inject_async_generator_driver` puts it in
+//! the tree before `mark_async_ssa_fns` judges the async functions.
 //!
 //! Requests queue (§27.6.3.3 AsyncGeneratorEnqueue): the iterator's
 //! `next` / `return` / `throw` chain on a per-instance promise
@@ -274,9 +267,8 @@ fn await_returns(ast: &mut Ast, s: &mut Stmt) {
 /// parser's roll `async_generator_fns`; an EXPRESSION is only in
 /// `gen_fn_exprs` until the hoist names it (`async-fn-value-expr-001`
 /// lost `__agen_enqueue` when this read the roll alone). Runs just
-/// before the pipeline's `desugar_async_state_machine`, which moves the
-/// driver's async declarations into their machines along with the
-/// user's; `desugar_generators` then collects those like any other.
+/// before the pipeline's `mark_async_ssa_fns`, which marks the
+/// driver's async declarations along with the user's.
 pub fn inject_async_generator_driver(ast: &mut Ast) {
     let has_async_gen = !ast.async_generator_fns.is_empty()
         || ast

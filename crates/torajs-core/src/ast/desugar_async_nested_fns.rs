@@ -1,6 +1,6 @@
 //! A `function` declared directly in the body of an ASYNC function or a
 //! GENERATOR becomes a function value bound in that body, before the
-//! body is moved into its state machine (RFC 20260805 blades 1-2).
+//! body is lowered.
 //!
 //! ```text
 //! async function outer() {
@@ -24,15 +24,8 @@
 //! `nested_fns_capture::hoist_above_first_use`). A local the move leaves
 //! below the value is a forward capture, which the machine's closure
 //! lane serves. An `async function` declaration becomes an async
-//! function value (`async_fn_value_exprs`), which blade 2 then moves
-//! like any other.
-//!
-//! Async function VALUES declaring a nested function were refused by
-//! blade 2 (`declares_fn_or_class`) and kept the synchronous lowering,
-//! where an await of an already-settled promise continues in the same
-//! job — one tick early against every ordering test
-//! (`async-disposable-stack-dispose-sync-calls`). Rewritten, those
-//! bodies declare nothing and move.
+//! function value (`async_fn_value_exprs`), which suspends like any
+//! other.
 //!
 //! An `async function*` declaration becomes an async generator
 //! EXPRESSION (`gen_fn_exprs`, kind AsyncGenerator): it had no lane —
