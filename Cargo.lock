@@ -839,6 +839,7 @@ dependencies = [
  "torajs-syscall",
  "torajs-text-codec",
  "torajs-throw",
+ "torajs-timer",
  "torajs-url-rt",
  "torajs-value-drop",
  "torajs-weak",
@@ -895,6 +896,15 @@ dependencies = [
  "torajs-abi",
  "torajs-bench",
  "torajs-mem",
+]
+
+[[package]]
+name = "torajs-timer"
+version = "0.1.0"
+dependencies = [
+ "torajs-abi",
+ "torajs-mmalloc",
+ "torajs-syscall",
 ]
 
 [[package]]

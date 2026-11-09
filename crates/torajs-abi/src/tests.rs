@@ -36,6 +36,7 @@ fn tag_discriminants_are_stable() {
         Tag::GlobalCell,
         Tag::FinalizationRegistry,
         Tag::AsyncFrame,
+        Tag::Timeout,
     ];
     for (i, t) in tags.iter().enumerate() {
         assert_eq!(*t as u16, i as u16, "{t:?}");
