@@ -124,7 +124,7 @@ pub(crate) struct AllBlock {
 
 /// Attach one job per element and answer the pending result.
 ///
-/// Every element gets a job, settled or not: `attach_then` enqueues an
+/// Every element gets a job, settled or not: the attach enqueues an
 /// already-settled one immediately, so one path covers both and the
 /// microtask order is the spec's rather than a mixture of synchronous
 /// reads and jobs. A NULL slot has nothing to wait on and no value to

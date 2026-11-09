@@ -4,7 +4,7 @@
 //! .then/.catch/.finally + .all/.allSettled/.race/.any +
 //! queueMicrotask). Microtask queue itself lives in
 //! the sibling `torajs-microtask` crate; this crate's resolve/
-//! reject/attach_then paths call into it via `extern "C"`.
+//! reject/attach paths call into it via `extern "C"`.
 //!
 //! ## Module split (each ≤ 500 LOC HARD RULE)
 //!
@@ -15,8 +15,8 @@
 //!   (pending/fulfilled/rejected × primitive/heap) + drop +
 //!   thenable absorption.
 //! - [`state`] — resolve/reject + drain_callbacks + get_value/
-//!   get_state + attach_then. Hot path: drain enqueues each cb
-//!   onto the microtask queue.
+//!   get_state. Hot path: drain enqueues each cb onto the
+//!   microtask queue.
 //! - [`then`] — .then/.catch (simple + closure × 2 handler kinds).
 //!   Each variant mints the derived cell and parks the reaction in
 //!   it ([`reaction`], one allocation per `then`). Any-param boxing
@@ -82,8 +82,8 @@ pub use pool::{
     __torajs_promise_alloc_rejected_heap, __torajs_promise_drop, __torajs_promise_resolve_thenable,
 };
 pub use state::{
-    __torajs_promise_attach_then, __torajs_promise_get_state, __torajs_promise_get_value,
-    __torajs_promise_reject, __torajs_promise_resolve,
+    __torajs_promise_get_state, __torajs_promise_get_value, __torajs_promise_reject,
+    __torajs_promise_resolve,
 };
 pub use then::{
     __torajs_promise_catch_closure, __torajs_promise_catch_simple, __torajs_promise_then_closure,

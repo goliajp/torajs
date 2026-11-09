@@ -4,6 +4,9 @@
 
 use core::ffi::c_void;
 
+use crate::promise_reaction_ops::{
+    __torajs_promise_attach_then_ops, ReactionOps, TraceVisit, visit_ptr,
+};
 use crate::promise_with_resolvers::{
     P_IS_HEAP_OFF, P_REPR_OFF, P_STATE_OFF, P_VALUE_OFF, STATE_REJECTED,
 };
@@ -11,21 +14,14 @@ use crate::promise_with_resolvers::{
 unsafe extern "C" {
     fn __torajs_promise_resolve(p: *mut c_void, value: i64);
     fn __torajs_promise_reject(p: *mut c_void, reason: i64);
-    /// Append a native reaction to a source promise's chain — fires
-    /// immediately (microtask) when the source is already settled,
-    /// else on its later settlement (torajs-promise `state.rs`). Used
-    /// by the adoption forward.
-    fn __torajs_promise_attach_then(
-        source_p: *mut c_void,
-        invoke: Option<unsafe extern "C" fn(i64)>,
-        arg: i64,
-    );
     fn __torajs_microtask_enqueue(fn_: Option<unsafe extern "C" fn(i64)>, arg: i64);
     fn __torajs_value_drop_heap(p: *mut c_void);
 }
 
 /// Forwarding-reaction arg — the inner (adopted) promise and the
-/// withResolvers promise the reaction settles.
+/// withResolvers promise the reaction settles. `inner` is a stake
+/// across the thenable job and the record's back-pointer once parked
+/// (`promise_reaction_ops`); `target` is a stake throughout.
 #[repr(C)]
 struct ForwardArg {
     inner: *mut c_void,
@@ -50,15 +46,40 @@ pub(crate) unsafe fn adopt_promise(target: *mut c_void, inner: *mut c_void) {
 }
 
 /// The NewPromiseResolveThenableJob of [`adopt_promise`]: `then` on a
-/// native promise attaches the forwarding reaction.
+/// native promise attaches the forwarding reaction, whose queued job
+/// takes its own stake on `inner`, so the one carried to here goes.
 unsafe extern "C" fn adopt_forward_job(arg: i64) {
     unsafe {
         let inner = (*(arg as *mut ForwardArg)).inner;
-        __torajs_promise_attach_then(inner, Some(adopt_forward_dispatch), arg);
+        __torajs_promise_attach_then_ops(inner, adopt_forward_dispatch, arg, &FORWARD_OPS);
+        __torajs_value_drop_heap(inner);
     }
 }
 
-/// Reaction body — the inner promise is settled by now (attach_then's
+static FORWARD_OPS: ReactionOps = ReactionOps {
+    trace: forward_trace,
+    release: forward_release,
+};
+
+unsafe extern "C" fn forward_trace(arg: i64, visit: TraceVisit, ctx: *mut c_void) {
+    unsafe { visit_ptr(&raw mut (*(arg as *mut ForwardArg)).target, visit, ctx) }
+}
+
+/// `inner` died with the reaction parked: `target` never settles
+/// through it.
+unsafe extern "C" fn forward_release(arg: i64) -> *mut c_void {
+    let a = arg as *mut ForwardArg;
+    unsafe {
+        let target = (*a).target;
+        std::alloc::dealloc(
+            a as *mut u8,
+            core::alloc::Layout::from_size_align(16, 8).unwrap(),
+        );
+        target
+    }
+}
+
+/// Reaction body — the inner promise is settled by now (the attach's
 /// contract). Copy its storage form onto `target` and settle it, then
 /// release both attach stakes. Mirrors the any-lane bridge's
 /// `forward_settle` (raw repr/is_heap/value copy + one owner for the

@@ -2,7 +2,7 @@
 //!
 //! P10.5-A3-b — every rejected Promise is appended to a process-
 //! global "pending unhandled" list at the point of rejection.
-//! `attach_then` / `get_value` mark the promise as observed by
+//! `attach_then_ops` / `get_value` mark the promise as observed by
 //! flipping its `has_handler` byte. At the synthesized `main`'s
 //! exit, after the microtask drain + cycle drain, ssa_lower's
 //! `main_exit_code` reads through this module, which first

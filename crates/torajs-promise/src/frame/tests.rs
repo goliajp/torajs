@@ -8,10 +8,11 @@ use std::sync::{Mutex, MutexGuard};
 
 use super::*;
 use crate::layout::{REPR_I64, frame_link, inline_link_derived};
-use crate::reaction::record::TraceVisit;
-use crate::state::{__torajs_promise_attach_then, __torajs_promise_resolve};
+use crate::reaction::record::{__torajs_promise_attach_then_ops, ReactionOps, TraceVisit};
+use crate::state::__torajs_promise_resolve;
 use crate::then::__torajs_promise_then_simple;
 use torajs_microtask::__torajs_microtask_run_until_idle;
+use records::{Rec, attach_record, record_cb};
 
 // The release paths these tests drive reach symbols other runtime
 // crates define at `tr build` link time. Nothing here has a weak
@@ -232,38 +233,6 @@ fn a_dying_source_unlinks_and_drops_its_parked_frame() {
     assert_eq!(offers() - before, 0);
 }
 
-/// A heap record's dispatcher: `arg` points at `(id, log)`.
-unsafe extern "C" fn record_cb(arg: i64) {
-    let (id, log) = unsafe { *(arg as *const (i64, *mut Vec<(i64, i64)>)) };
-    unsafe { (*log).push((id, -1)) };
-}
-
-#[test]
-fn frames_and_records_resume_in_registration_order() {
-    let _s = serial();
-    let before = offers();
-    let mut log = Vec::new();
-    let mut a = frame(1, &mut log);
-    let mut b = frame(2, &mut log);
-    let rec = (100i64, &mut log as *mut Vec<(i64, i64)>);
-    let src = pending_source();
-    unsafe {
-        rc_inc_cell(src);
-        __torajs_frame_await_promise(raw(&mut a), src);
-        __torajs_promise_attach_then(src, Some(record_cb), &rec as *const _ as i64);
-        __torajs_frame_await_promise(raw(&mut b), src);
-        assert_eq!((*as_promise(src)).callbacks, frame_link(&mut b.f));
-        __torajs_promise_resolve(src, 5);
-        __torajs_microtask_run_until_idle();
-        assert_eq!(log, vec![(1, 5), (100, -1), (2, 5)]);
-        assert!(a.dropped && b.dropped);
-        assert_eq!(rc(src), 1);
-        __torajs_promise_drop(src);
-    }
-    // two parks, two landings
-    assert_eq!(offers() - before, 4);
-}
-
 #[test]
 fn one_frame_awaits_the_same_source_twice() {
     let _s = serial();
@@ -310,42 +279,6 @@ fn only_an_untagged_awaiting_is_released() {
         __torajs_promise_drop(src);
     }
     assert_eq!(offers() - before, 0);
-}
-
-/// A source dying with every form in its list: each frame is unlinked
-/// and dropped, the inline derived cell loses its back-pointer and the
-/// list's reference, the record is freed, and nothing runs.
-#[test]
-fn a_dying_source_releases_frames_inline_cells_and_records_alike() {
-    let _s = serial();
-    let before = offers();
-    let mut log = Vec::new();
-    let mut a = frame(1, &mut log);
-    let mut b = frame(2, &mut log);
-    let rec = (100i64, &mut log as *mut Vec<(i64, i64)>);
-    let src = unsafe { crate::pool::alloc_pending() };
-    unsafe {
-        rc_inc_cell(src);
-        __torajs_frame_await_promise(raw(&mut a), src);
-        __torajs_promise_attach_then(src, Some(record_cb), &rec as *const _ as i64);
-        let d = __torajs_promise_then_simple(src, Some(double), REPR_I64 as i64);
-        rc_inc_cell(src);
-        __torajs_frame_await_promise(raw(&mut b), src);
-        assert_eq!(rc(src), 1);
-        assert_eq!(rc(d), 2, "the caller's and the list's");
-
-        __torajs_promise_drop(src);
-        assert!(a.dropped && b.dropped);
-        assert!(a.f.next.is_null() && b.f.next.is_null());
-        let dp = as_promise(d);
-        assert!((*dp).rx_source.is_null() && (*dp).rx_next.is_null());
-        assert_eq!(rc(d), 1, "the list's reference went");
-        __torajs_microtask_run_until_idle();
-        assert!(log.is_empty());
-        __torajs_promise_drop(d);
-    }
-    // the two parks; the dying source offers nothing
-    assert_eq!(offers() - before, 2);
 }
 
 /// A derived cell whose list starts with a parked frame is settled by
@@ -476,5 +409,6 @@ fn the_trace_reports_the_result_and_only_an_owned_awaiting() {
 }
 
 mod module_await;
+mod records;
 mod returns;
 mod runframe;

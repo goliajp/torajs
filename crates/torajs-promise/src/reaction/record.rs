@@ -1,12 +1,9 @@
-//! A heap reaction record whose `arg` block the runtime can see into.
-//!
-//! A kernel that parks its reaction as a heap record packs its state
-//! into an `arg` word only its own dispatcher can read: the drop
-//! kernel frees such a record without releasing the block, and the
-//! cycle collector cannot walk it. Attached through
-//! [`__torajs_promise_attach_then_ops`], the record carries a
-//! [`ReactionOps`] saying what the block owns, and it follows the
-//! inline reaction's ownership rule (`reaction.rs`, "Ownership"):
+//! A heap reaction record: a kernel that parks its reaction as a heap
+//! record packs its state into an `arg` block, and the record carries
+//! a [`ReactionOps`] saying what the block owns, so the drop kernel can
+//! release it and the cycle collector can walk it. Every record
+//! attaches through [`__torajs_promise_attach_then_ops`] and follows
+//! the inline reaction's ownership rule (`reaction.rs`, "Ownership"):
 //!
 //! - the block's pointer to the source is a back-pointer while the
 //!   record is parked. The job gets one reference on the source when
@@ -64,8 +61,11 @@ pub(crate) unsafe fn visit_slot(slot: *mut *mut c_void, visit: TraceVisit, ctx: 
     }
 }
 
-/// `state::__torajs_promise_attach_then` for a record described by
-/// `ops`; see the module doc for what the block may and may not own.
+/// `.then` runtime hook for a heap record: a settled source enqueues
+/// the job at once, a pending one head-pushes the record onto its list
+/// for resolve / reject to drain. Marks the source as handled
+/// (§27.2.5.4.1 PerformPromiseThen step 12, `SetPromiseIsHandled`).
+/// See the module doc for what the block may and may not own.
 ///
 /// # Safety
 /// `source` is a live Promise cell; `arg` is a block `ops` describes
