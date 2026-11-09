@@ -18,7 +18,9 @@ use super::{
 };
 use crate::method_call::{closure_cell_entry, invoke_with_this, not_callable};
 use crate::method_value::{builtin_method_family, builtin_method_mid, recv_proto_family};
-use crate::nanbox::{AnyValue, VALUE_UNDEFINED, as_void_ptr, is_cell};
+use crate::nanbox::{
+    AnyValue, VALUE_UNDEFINED, as_void_ptr, is_bool, is_cell, is_double, is_int32,
+};
 
 /// Resolve the receiver's builtin-prototype patch for `mid` to the
 /// callee it names, WITHOUT calling it — the `Get(O, P)` half of a
@@ -133,18 +135,9 @@ pub(crate) unsafe fn builtin_proto_patch_method(
             {
                 return Some(out);
             }
-            if let Some(out) = arraylike_over_prim_patch(recv, patch_mid, fam, argv, argc) {
-                return Some(out);
-            }
             // §23.1.3 "intentionally generic" — an Array method the
-            // program hung on %Object.prototype% (`Object.prototype
-            // .pop = Array.prototype.pop; ({0: 0}).pop()`, test262
-            // S15.4.4.x_A4) runs the array-like scan over the plain
-            // object, the same lane the own-bag store takes
-            // (`method_call_dynobj`); `recv_slot` rides along so a
-            // relocating mutator writes the moved cell back. A struct
-            // receiver hosts the read family only (its layout does
-            // not relocate, and the mutator lane is dynobj-shaped).
+            // program hung on a prototype runs its body over whatever
+            // receiver Get found it for (see `arraylike_over_patch`)
             return arraylike_over_patch(recv, patch_mid, fam, recv_slot, argv, argc);
         }
         if let Some((env, entry)) = closure_cell_entry(cell) {
@@ -154,37 +147,23 @@ pub(crate) unsafe fn builtin_proto_patch_method(
     }
 }
 
-/// The array-like lane behind a borrowed Array-prototype cell whose
-/// receiver is a number or a boolean, primitive or wrapper
-/// (`Number.prototype.push = Array.prototype.push; (5).push(7)`). Get
-/// found the method on the prototype, so the call runs its body over
-/// the receiver the way `Array.prototype.push.call(5, 7)` does: the
-/// nameless re-dispatch, which the number and boolean arms answer with
-/// the array-like scan. By name those arms miss, which is right only
-/// while no prototype holds the method. toString stays out: its body
-/// over a number looks up `join`, not the number's own toString.
-unsafe fn arraylike_over_prim_patch(
-    recv: AnyValue,
-    patch_mid: i64,
-    fam: i64,
-    argv: *const u64,
-    argc: i64,
-) -> Option<AnyValue> {
-    use crate::method_value::family::{ARR_PROTO_FAMILY, BOOL_PROTO_FAMILY, NUM_PROTO_FAMILY};
-    let recv_fam = recv_proto_family(recv);
-    if fam != ARR_PROTO_FAMILY
-        || patch_mid == torajs_rc::ANY_METHOD_TO_STRING
-        || !crate::method_call_arraylike::arraylike_supported(patch_mid)
-        || (recv_fam != NUM_PROTO_FAMILY && recv_fam != BOOL_PROTO_FAMILY)
-    {
-        return None;
-    }
-    let out = unsafe { crate::method_call::any_method_redispatch(recv, patch_mid, argv, argc) };
-    (out != crate::method_call::ANY_METHOD_NO_SUCH).then_some(out)
-}
-
-/// The array-like lane behind a borrowed Array-prototype cell whose
-/// receiver is a plain object (see the call site).
+/// The array-like lane behind a borrowed Array-prototype cell.
+///
+/// A plain object (`Object.prototype.pop = Array.prototype.pop;
+/// ({0: 0}).pop()`, test262 S15.4.4.x_A4) runs the array-like scan
+/// over itself, the same lane the own-bag store takes
+/// (`method_call_dynobj`); `recv_slot` rides along so a relocating
+/// mutator writes the moved cell back. A struct receiver hosts the
+/// read family only (its layout does not relocate, and the mutator
+/// lane is dynobj-shaped).
+///
+/// A number or a boolean, primitive or wrapper (`Number.prototype.push
+/// = Array.prototype.push; (5).push(7)`), runs the body the way
+/// `Array.prototype.push.call(5, 7)` does: the nameless re-dispatch,
+/// which the number and boolean arms answer with the array-like scan.
+/// By name those arms miss, which is right only while no prototype
+/// holds the method. toString stays out: its body over a number looks
+/// up `join`, not the number's own toString; concat has no scan there.
 unsafe fn arraylike_over_patch(
     recv: AnyValue,
     patch_mid: i64,
@@ -193,23 +172,37 @@ unsafe fn arraylike_over_patch(
     argv: *const u64,
     argc: i64,
 ) -> Option<AnyValue> {
+    use torajs_rc::Tag;
     if fam != crate::method_value::family::ARR_PROTO_FAMILY
         || !crate::method_call_arraylike_concat::obj_supported(patch_mid)
-        || !is_cell(recv)
     {
         return None;
     }
-    let ptr = as_void_ptr(recv);
-    // SAFETY: a cell box points at a live heap header; the tag word
-    // sits at offset 4.
-    let tag = unsafe { (ptr.cast::<u8>().add(4) as *const u16).read() };
-    let admitted = tag == torajs_rc::Tag::DynObj as u16
-        || (tag == torajs_rc::Tag::Obj as u16
-            && !crate::method_call_arraylike_mut::arraylike_mut_supported(patch_mid));
-    if !admitted {
+    let over_prim = if is_cell(recv) {
+        let ptr = as_void_ptr(recv);
+        // SAFETY: a cell box points at a live heap header; the tag word
+        // sits at offset 4.
+        let tag = unsafe { (ptr.cast::<u8>().add(4) as *const u16).read() };
+        if tag == Tag::DynObj as u16
+            || (tag == Tag::Obj as u16
+                && !crate::method_call_arraylike_mut::arraylike_mut_supported(patch_mid))
+        {
+            return Some(unsafe {
+                crate::method_call_arraylike_concat::obj_method(
+                    ptr, patch_mid, recv_slot, argv, argc,
+                )
+            });
+        }
+        tag == Tag::NumberWrapper as u16 || tag == Tag::BooleanWrapper as u16
+    } else {
+        is_bool(recv) || is_int32(recv) || is_double(recv)
+    };
+    if !over_prim
+        || patch_mid == torajs_rc::ANY_METHOD_TO_STRING
+        || patch_mid == torajs_rc::ANY_METHOD_CONCAT
+    {
         return None;
     }
-    Some(unsafe {
-        crate::method_call_arraylike_concat::obj_method(ptr, patch_mid, recv_slot, argv, argc)
-    })
+    let out = unsafe { crate::method_call::any_method_redispatch(recv, patch_mid, argv, argc) };
+    (out != crate::method_call::ANY_METHOD_NO_SUCH).then_some(out)
 }
