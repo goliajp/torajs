@@ -97,13 +97,6 @@ fn retarget_bare_writes(ast: &mut Ast) {
     }
 }
 
-/// Some read of `fetch` resolves past every scope of the program.
-fn read_free(ast: &Ast) -> bool {
-    super::reads_through_global_object(ast, NAME)
-        || (super::super::free_vars::free_vars_of_body(ast, &[], &ast.stmts).iter())
-            .any(|n| n == NAME)
-}
-
 /// Run only for a program that spells `fetch` (the entry scan of
 /// `injected_globals`).
 #[inline(never)]
@@ -111,7 +104,7 @@ pub(super) fn inject(ast: &mut Ast) {
     if !host_names::available(NAME, host_names::profile(ast))
         || toplevel_binds(ast, NAME)
         || !(read_as_value(ast) || written(ast))
-        || !read_free(ast)
+        || !super::read_free(ast, NAME)
     {
         return;
     }

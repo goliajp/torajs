@@ -109,6 +109,12 @@ pub(super) fn reads_through_global_object(ast: &Ast, name: &str) -> bool {
     })
 }
 
+/// Some read of `name` resolves past every scope of the program.
+pub(super) fn read_free(ast: &Ast, name: &str) -> bool {
+    reads_through_global_object(ast, name)
+        || (super::free_vars::free_vars_of_body(ast, &[], &ast.stmts).iter()).any(|n| n == name)
+}
+
 /// Some class declaration anywhere in the program is named `name`: a
 /// nested one is hoisted to the top level later, where it would
 /// collide with an injected class of that name.

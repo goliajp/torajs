@@ -115,7 +115,7 @@ pub(super) const DECODER: Iface = Iface {
 pub(super) fn inject(ast: &mut Ast, iface: &Iface) {
     let hidden = (ast.exprs.iter()).any(|e| matches!(e, Expr::Ident(n) if n == iface.hidden));
     let own = toplevel_binds(ast, iface.name) || super::declares_class(ast, iface.name);
-    let free = !own && read_free(ast, iface.name);
+    let free = !own && super::read_free(ast, iface.name);
     if !hidden && !free {
         return;
     }
@@ -134,13 +134,6 @@ pub(super) fn inject(ast: &mut Ast, iface: &Iface) {
         format!("const {}: any = undefined;\n", iface.hidden)
     };
     super::parse_in_front(ast, &src, name);
-}
-
-/// Some read of `name` resolves past every scope of the program.
-fn read_free(ast: &Ast, name: &str) -> bool {
-    super::reads_through_global_object(ast, name)
-        || (crate::ast::free_vars::free_vars_of_body(ast, &[], &ast.stmts).iter())
-            .any(|n| n == name)
 }
 
 #[cfg(test)]
