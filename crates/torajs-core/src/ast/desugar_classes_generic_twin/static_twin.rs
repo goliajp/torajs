@@ -45,7 +45,7 @@ pub(in crate::ast) fn mint_static_generic_twin(
         span,
     } = src;
     let mut cloner = BodyCloner::new(ast);
-    let cloned_body = cloner.clone_stmts(body);
+    let mut cloned_body = cloner.clone_stmts(body);
     // the parameter defaults run with the same receiver as the body
     // (§10.2.11 FunctionDeclarationInstantiation), so their `this`
     // sites are rebound with it
@@ -64,10 +64,11 @@ pub(in crate::ast) fn mint_static_generic_twin(
     // static body's `this.#f()` recorded its intact Member as a
     // speculative-demote alt — see `restore_dynamic_calls`). A form
     // with no record (the super rewrite) drops the mint.
-    if !restore_dynamic_calls(&mut cloner, params, body) {
+    if !restore_dynamic_calls(&mut cloner) {
         neutralize_clone(&mut cloner);
         return;
     }
+    super::nested_params::erase_class_params(&mut cloner, &mut cloned_body);
     // Rebind AGAIN, because `migrate` may have minted more receiver
     // reads: a speculative alt lives OUTSIDE the body (it hangs off
     // the side table, not off a cloned stmt), so `resolve_value`
