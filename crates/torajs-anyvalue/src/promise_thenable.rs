@@ -314,7 +314,7 @@ pub unsafe extern "C" fn __torajs_anyv_promise_resolve_fresh(bits: i64) -> *mut 
                 __torajs_promise_reject(p, reason as i64);
             }
             ThenProbe::NotThenable => {
-                crate::promise_with_resolvers::adopt_promise(p, crate::nanbox::as_void_ptr(v));
+                crate::promise_adopt_forward::adopt_promise(p, crate::nanbox::as_void_ptr(v));
                 crate::nanbox_ffi::__torajs_anyv_rc_dec(v);
             }
         }
@@ -347,7 +347,7 @@ pub unsafe extern "C" fn __torajs_anyv_promise_resolve(bits: i64) -> *mut c_void
                 let p = __torajs_promise_alloc_pending();
                 p.cast::<u8>().add(P_REPR_OFF).write(REPR_ANY);
                 p.cast::<u8>().add(P_IS_HEAP_OFF).write(1);
-                crate::promise_with_resolvers::adopt_promise(p, crate::nanbox::as_void_ptr(v));
+                crate::promise_adopt_forward::adopt_promise(p, crate::nanbox::as_void_ptr(v));
                 // The caller transferred one ref on the box; the
                 // adoption took its own stake above.
                 crate::nanbox_ffi::__torajs_anyv_rc_dec(v);
