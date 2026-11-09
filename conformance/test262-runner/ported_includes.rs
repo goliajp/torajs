@@ -68,6 +68,9 @@ pub(crate) const PORTED_INCLUDES: &[&str] = &[
     // 2026-11-10 — the stock body; the `__t262_*` rewrite already
     // pointed every call site at it.
     "assertRelativeDateMs.js",
+    // 2026-11-10 — Iterator.zip / zipKeyed drivers, every
+    // property-attribute check kept.
+    "iteratorZipUtils.js",
 ];
 
 // Names defined BY an includable harness file: selectable only
@@ -79,4 +82,18 @@ pub(crate) const PORTED_INCLUDES: &[&str] = &[
 pub(crate) const INCLUDE_DEFINES: &[(&str, &[&str])] = &[
     ("detachArrayBuffer.js", &["$DETACHBUFFER", "$262"]),
     ("assertRelativeDateMs.js", &["__t262_assertRelativeDateMs"]),
+    // sm/non262-generators-shell.js defines its own
+    // `assertIteratorResult`; only a zip case may get this one.
+    (
+        "iteratorZipUtils.js",
+        &[
+            "assertIteratorResult",
+            "assertIsPackedArray",
+            "_assertIsNullProtoMutableObject",
+            "assertZipped",
+            "assertZippedKeyed",
+            "forEachSequenceCombination",
+            "forEachSequenceCombinationKeyed",
+        ],
+    ),
 ];
