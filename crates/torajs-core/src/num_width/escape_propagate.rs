@@ -20,6 +20,7 @@ pub(super) fn synthetic(keys: &SlotKeys, k: SlotKeyId) -> bool {
         | SlotKeyData::Ret(n)
         | SlotKeyData::Class(n)
         | SlotKeyData::Local(_, n)
+        | SlotKeyData::Decl(_, n, _)
         | SlotKeyData::Param(_, n) => keys.dunder(n),
         SlotKeyData::Elem(x) => synthetic(keys, x),
         SlotKeyData::Field(x, name) => keys.dunder(name) || synthetic(keys, x),

@@ -65,6 +65,13 @@ fn class_declares_has_instance(ast: &Ast, class_name: &str) -> bool {
     false
 }
 
+/// Does some object literal in the module write a member under the
+/// computed key `[Symbol.hasInstance]`? Such a value answers
+/// `instanceof` with its own handler wherever it ends up on the right.
+pub(crate) fn literal_declares_has_instance(ast: &Ast) -> bool {
+    (ast.objlit_computed_keys.values()).any(|&key| is_symbol_has_instance(ast, key))
+}
+
 fn is_symbol_has_instance(ast: &Ast, key: ExprId) -> bool {
     let Expr::Member { obj, name } = ast.get_expr(key) else {
         return false;

@@ -1,0 +1,168 @@
+fn/bigint/miss
+undefined undefined
+fn/bigint/str
+string s
+fn/bigint/num
+number 7
+fn/Date/miss
+undefined undefined
+fn/Date/str
+string s
+fn/Date/num
+number 7
+fn/Map/miss
+undefined undefined
+fn/Map/str
+string s
+fn/Map/num
+number 7
+fn/symbol/miss
+undefined undefined
+fn/symbol/str
+string s
+fn/symbol/num
+number 7
+fn/optnum/miss
+undefined undefined
+fn/optnum/str
+string s
+fn/optnum/num
+number 7
+fn/lit/miss
+undefined undefined
+fn/lit/str
+string s
+fn/lit/num
+number 7
+fn/lit1/miss
+undefined undefined
+fn/lit1/str
+string s
+fn/lit1/num
+number 7
+call/bigint/miss
+undefined undefined
+call/bigint/str
+string s
+call/bigint/num
+number 7
+call/Date/miss
+undefined undefined
+call/Date/str
+string s
+call/Date/num
+number 7
+call/Map/miss
+undefined undefined
+call/Map/str
+string s
+call/Map/num
+number 7
+call/symbol/miss
+undefined undefined
+call/symbol/str
+string s
+call/symbol/num
+number 7
+call/optnum/miss
+undefined undefined
+call/optnum/str
+string s
+call/optnum/num
+number 7
+call/lit/miss
+undefined undefined
+call/lit/str
+string s
+call/lit/num
+number 7
+call/lit1/miss
+undefined undefined
+call/lit1/str
+string s
+call/lit1/num
+number 7
+inst/bigint/miss
+undefined undefined
+inst/bigint/str
+string s
+inst/bigint/num
+number 7
+inst/Date/miss
+undefined undefined
+inst/Date/str
+string s
+inst/Date/num
+number 7
+inst/Map/miss
+undefined undefined
+inst/Map/str
+string s
+inst/Map/num
+number 7
+inst/symbol/miss
+undefined undefined
+inst/symbol/str
+string s
+inst/symbol/num
+number 7
+inst/optnum/miss
+undefined undefined
+inst/optnum/str
+string s
+inst/optnum/num
+number 7
+inst/lit/miss
+undefined undefined
+inst/lit/str
+string s
+inst/lit/num
+number 7
+inst/lit1/miss
+undefined undefined
+inst/lit1/str
+string s
+inst/lit1/num
+number 7
+stat/bigint/miss
+undefined undefined
+stat/bigint/str
+string s
+stat/bigint/num
+number 7
+stat/Date/miss
+undefined undefined
+stat/Date/str
+string s
+stat/Date/num
+number 7
+stat/Map/miss
+undefined undefined
+stat/Map/str
+string s
+stat/Map/num
+number 7
+stat/symbol/miss
+undefined undefined
+stat/symbol/str
+string s
+stat/symbol/num
+number 7
+stat/optnum/miss
+undefined undefined
+stat/optnum/str
+string s
+stat/optnum/num
+number 7
+stat/lit/miss
+undefined undefined
+stat/lit/str
+string s
+stat/lit/num
+number 7
+stat/lit1/miss
+undefined undefined
+stat/lit1/str
+string s
+stat/lit1/num
+number 7

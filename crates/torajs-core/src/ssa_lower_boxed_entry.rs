@@ -144,8 +144,8 @@ pub(crate) fn synthesize_boxed_entries(
     });
     let readers = argc_reads::ArgumentsReaders::new(ast);
     for t in twins.into_iter().chain(monos) {
-        let undef_misses = readers.contains(ast, &t.name);
-        let slots = kins.slot_tests(&mut module.strings, &t, undef_misses);
+        let body = module.funcs[t.body_fid.0 as usize].name.as_str();
+        let slots = kins.slot_tests(&mut module.strings, &t, (&readers, widths, body));
         let ret_undef = widths.returns_undef_on_fallthrough(&t.name);
         let casts = build_cast::param_casts(&t, &tables, &mut module.strings);
         let twin_reroute =

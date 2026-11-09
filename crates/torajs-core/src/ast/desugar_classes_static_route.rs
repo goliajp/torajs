@@ -11,7 +11,7 @@
 //! `super.m(…)` whose target reads its receiver.
 
 use super::desugar_classes_statics::InheritedStaticOwners;
-use super::{Ast, Expr, PropKey};
+use super::{Ast, Expr, ExprId, PropKey};
 
 /// Every static-call receiver route, in the order they must run.
 pub(super) fn route_static_calls(ast: &mut Ast, inherited_static_owners: &InheritedStaticOwners) {
@@ -66,15 +66,7 @@ fn route_spread_static_calls(ast: &mut Ast, inherited_static_owners: &InheritedS
         else {
             continue;
         };
-        let twin_callee = ast.add_expr(Expr::Ident(twin));
-        let recv = ast.add_expr(Expr::Ident(key.0));
-        let mut new_args = Vec::with_capacity(args.len() + 1);
-        new_args.push(recv);
-        new_args.extend(args);
-        ast.exprs[i] = Expr::Call {
-            callee: twin_callee,
-            args: new_args,
-        };
+        route_to_twin(ast, i, callee, twin, key.0, args);
     }
 }
 
@@ -133,15 +125,7 @@ fn route_inherited_static_calls(ast: &mut Ast, inherited_static_owners: &Inherit
         else {
             continue;
         };
-        let twin_callee = ast.add_expr(Expr::Ident(twin));
-        let recv = ast.add_expr(Expr::Ident(key.0));
-        let mut new_args = Vec::with_capacity(args.len() + 1);
-        new_args.push(recv);
-        new_args.extend(args);
-        ast.exprs[i] = Expr::Call {
-            callee: twin_callee,
-            args: new_args,
-        };
+        route_to_twin(ast, i, callee, twin, key.0, args);
     }
 }
 
@@ -222,14 +206,41 @@ fn route_cast_static_calls(ast: &mut Ast, inherited_static_owners: &InheritedSta
         else {
             continue;
         };
-        let twin_callee = ast.add_expr(Expr::Ident(twin));
-        let recv = ast.add_expr(Expr::Ident(key.0));
-        let mut new_args = Vec::with_capacity(args.len() + 1);
-        new_args.push(recv);
-        new_args.extend(args);
-        ast.exprs[i] = Expr::Call {
-            callee: twin_callee,
-            args: new_args,
-        };
+        route_to_twin(ast, i, callee, twin, key.0, args);
     }
+}
+
+/// Call `i` becomes `twin(<class>, args…)`. The callee it replaces
+/// (`C.m`, or `C.m as any`) is unhooked to `Uninit`: left in the arena,
+/// the flat rewrite turns its member into a live `Ident("__sm_C__m")`
+/// no call names, which every census of the mono's uses reads as a
+/// value escape. Both argument faces then refused the mono, and a
+/// direct `C.m(1, 2, 3)` beside a routed spread call answered
+/// `arguments.length` 0.
+fn route_to_twin(
+    ast: &mut Ast,
+    i: usize,
+    callee: ExprId,
+    twin: String,
+    class_name: String,
+    args: Vec<ExprId>,
+) {
+    let mut old = Some(callee);
+    while let Some(id) = old {
+        old = match ast.get_expr(id) {
+            Expr::As { expr, .. } => Some(*expr),
+            Expr::Member { obj, .. } => Some(*obj),
+            _ => None,
+        };
+        ast.exprs[id.0 as usize] = Expr::Uninit;
+    }
+    let twin_callee = ast.add_expr(Expr::Ident(twin));
+    let recv = ast.add_expr(Expr::Ident(class_name));
+    let mut new_args = Vec::with_capacity(args.len() + 1);
+    new_args.push(recv);
+    new_args.extend(args);
+    ast.exprs[i] = Expr::Call {
+        callee: twin_callee,
+        args: new_args,
+    };
 }

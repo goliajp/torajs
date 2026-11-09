@@ -15,8 +15,14 @@
 //! `global-code/decl-lex` and `staging/sm/regress/regress-383902`
 //! assert the throw.
 //!
+//! An increment / decrement of a `const` at its declaring level is
+//! rewritten the same way: `(k as any)++` on a `const k: string` is a
+//! program tsc accepts, and the update has no typed lane to land in
+//! (the slot is a string, and an inlined literal has no slot at all),
+//! while the spec's answer is ToNumeric of the binding, then the throw.
+//!
 //! The rewrite reads the binding, then mints the readonly-global
-//! lane's throw — `(rhs, c, throw)` for an assignment, `(+c, throw)`
+//! lane's throw — `(rhs, c, throw)` for an assignment, `(-c, throw)`
 //! for `c++` — through the scope-aware collector the generator
 //! self-name pass uses: a nested function, arrow, block, `try` /
 //! `catch` / `finally` list, switch, for head, for-of head, catch

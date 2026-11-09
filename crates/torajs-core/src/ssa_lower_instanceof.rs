@@ -74,7 +74,7 @@ use dynamic::{
 };
 use fold::{builtin_proto_tag, try_compile_time_fold};
 use iterator::lower_iterator_instanceof;
-pub(crate) use names::{name_runs_operator, name_walks_proto_chain};
+pub(crate) use names::{literal_declares_has_instance, name_runs_operator, name_walks_proto_chain};
 use tags::{compute_descendant_tags, generic_half_tags};
 
 /// Which of the two lanes the right-hand side takes.

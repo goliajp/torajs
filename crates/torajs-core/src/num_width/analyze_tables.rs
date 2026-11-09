@@ -12,7 +12,7 @@
 use crate::ast::GenericStructDecls;
 use crate::ssa::id_hash::{HashMap, HashSet};
 
-use super::{Analysis, ByName, KeyMap, SlotKeyData, SlotKeyId, SlotKeys, container, let_names};
+use super::{Analysis, Atom, KeyMap, SlotKeyData, SlotKeyId, SlotKeys, container, let_names};
 use crate::ast::{Ast, Expr, Stmt, UnaryOp};
 
 /// Pre-walk name registry: every fn's param names, every top-level
@@ -69,7 +69,22 @@ fn int_literal_value(ast: &Ast, eid: crate::ast::ExprId) -> Option<f64> {
     }
 }
 
-pub(super) fn collect_slot_registry(ast: &Ast, keys: &SlotKeys) -> SlotRegistry {
+/// Every slot key per name (`collect_slot_registry`).
+pub(super) type ByName = crate::ssa::id_hash::HashMap<Atom, Vec<SlotKeyId>>;
+
+impl Analysis<'_> {
+    /// The slot keys the registry filed under the name `n`.
+    pub(super) fn named(&self, n: &str) -> Option<&Vec<SlotKeyId>> {
+        let a = self.keys.find_atom(torajs_wtf8::Wtf8::new(n))?;
+        self.by_name.get(&a)
+    }
+}
+
+pub(super) fn collect_slot_registry(
+    ast: &Ast,
+    keys: &SlotKeys,
+    split: &super::block_binds::SplitNames,
+) -> SlotRegistry {
     let mut fn_params: HashMap<String, Vec<String>> = HashMap::default();
     let mut toplevel_lets: HashSet<String> = HashSet::default();
     let mut by_name = ByName::default();
@@ -88,12 +103,19 @@ pub(super) fn collect_slot_registry(ast: &Ast, keys: &SlotKeys) -> SlotRegistry 
                     let k = keys.mk(SlotKeyData::Param(f, n));
                     by_name.entry(n).or_default().push(k);
                 }
+                let split = split.get(name);
                 if let Stmt::FnDecl { body, .. } = stmt {
                     for b in body {
                         let_names::walk_bindings(b, &mut |v, decl| {
                             let n = atom(v);
-                            let k = keys.mk(SlotKeyData::Local(f, n));
+                            let mut k = keys.mk(SlotKeyData::Local(f, n));
                             by_name.entry(n).or_default().push(k);
+                            if split.is_some_and(|s| s.contains(v))
+                                && let Some(id) = decl.and_then(super::block_binds::decl_id)
+                            {
+                                k = keys.mk(SlotKeyData::Decl(f, n, id.0));
+                                by_name.entry(n).or_default().push(k);
+                            }
                             record_const_int(ast, decl, k, &mut const_ints);
                         });
                     }

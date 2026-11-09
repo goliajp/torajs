@@ -82,3 +82,10 @@ pub(super) fn defaults(
         .collect();
     (lits, pads)
 }
+
+/// Per user slot, its parameter's name and type annotation.
+pub(super) fn slot_params(params: &[&crate::ast::Param]) -> Vec<(String, Option<String>)> {
+    (params.iter())
+        .map(|p| (p.name.clone(), p.type_ann.clone()))
+        .collect()
+}

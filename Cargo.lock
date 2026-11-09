@@ -692,6 +692,10 @@ name = "torajs-panic-runtime"
 version = "0.1.0"
 
 [[package]]
+name = "torajs-pe"
+version = "0.1.0"
+
+[[package]]
 name = "torajs-process"
 version = "0.1.0"
 dependencies = [

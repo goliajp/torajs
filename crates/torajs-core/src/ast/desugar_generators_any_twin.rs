@@ -12,15 +12,16 @@
 //! longer a body by then: it is a class whose field types the clone
 //! cannot change. So the twin is cut here, from the source generator,
 //! before the machine is built: `function* __genany_<name>` with
-//! every non-rest parameter `any` and the yield type `any`. It
+//! every parameter `any` (a rest `any[]`) and the yield type `any`. It
 //! desugars like any generator, into its own `__Gen___genany_<name>`
 //! whose param fields are `any`; the typed generator is untouched and
 //! still serves every argument that fits. The widen lanes call the
 //! twin instead of cloning the factory ([`generator_any_twin`]).
 //!
-//! Minted only for a generator with a parameter a scalar coercion
-//! cannot serve (anything but a number / boolean / bigint / `any`
-//! slot) whose factory may meet such an argument: its name is read as
+//! Minted only for a generator with a parameter that does not travel
+//! as `any`, by the verdict every function reached through `any` is
+//! twinned by (`declares_lossy_slot`), whose factory may meet such an
+//! argument: its name is read as
 //! a value (the callee of a direct call does not count), its
 //! capturing expression's wrapper is, or the checker found a direct
 //! call handing it an `any` argument and asked for the twin
@@ -37,6 +38,7 @@ use super::clone_body::BodyCloner;
 use std::collections::HashSet;
 
 use super::{Ast, Expr, ExprId, Param, Stmt};
+use crate::check_monomorph_any_widen::struct_escape::declares_lossy_slot;
 
 const PREFIX: &str = "__genany_";
 
@@ -222,6 +224,11 @@ pub(super) fn mint_generator_any_twins(ast: &mut Ast) -> bool {
         }
     }
     let escaped = escaped_names(ast);
+    let tables = std::cell::OnceCell::new();
+    let lossy = |params: &[Param]| {
+        let t = tables.get_or_init(|| crate::check_pipeline::collect_type_alias_tables(ast));
+        declares_lossy_slot(&t.aliases, &t.generic_alias_decls, params)
+    };
     let sources: Vec<usize> = ast
         .stmts
         .iter()
@@ -237,7 +244,7 @@ pub(super) fn mint_generator_any_twins(ast: &mut Ast) -> bool {
             } if type_params.is_empty()
                 && !name.starts_with(PREFIX)
                 && (ast.generator_twin_requests.contains(name)
-                    || escaped.contains(name.as_str()) && params.iter().any(lossy_param))
+                    || escaped.contains(name.as_str()) && lossy(params))
                 && !linked.iter().any(|(_, g)| g == name)
                 && !holds_wrapper(ast, body, &by_eid) =>
             {
@@ -322,18 +329,6 @@ fn holds_wrapper(
     !ws.is_empty()
 }
 
-/// A slot whose run-time check can fail: a declared non-rest param
-/// that is not a number / boolean / bigint / `any` scalar.
-fn lossy_param(p: &Param) -> bool {
-    !p.is_rest
-        && p.type_ann.as_deref().is_some_and(|ann| {
-            !matches!(
-                ann.trim(),
-                "any" | "unknown" | "number" | "boolean" | "bigint" | "i64" | "i32" | "f64"
-            )
-        })
-}
-
 fn mint_one(ast: &mut Ast, idx: usize) {
     let Stmt::FnDecl {
         name,
@@ -351,11 +346,7 @@ fn mint_one(ast: &mut Ast, idx: usize) {
         .iter()
         .map(|p| Param {
             name: p.name.clone(),
-            type_ann: if p.is_rest {
-                p.type_ann.clone()
-            } else {
-                Some("any".to_string())
-            },
+            type_ann: Some(if p.is_rest { "any[]" } else { "any" }.to_string()),
             default: p.default.map(|d| cloner.clone_expr(d)),
             is_rest: p.is_rest,
         })

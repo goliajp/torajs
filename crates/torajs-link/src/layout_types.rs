@@ -276,7 +276,7 @@ pub enum ArchiveLayoutError {
     /// A TLV descriptor's `offset` word could not be resolved: no
     /// thread-local section, or its initial value's reloc or symbol
     /// is missing.
-    TlvOffset(String),
+    TlvOffset(crate::macho::write::tlv_template::TlvTemplateError),
     /// `LinkConfig.data_globals` is non-empty but the closure imports
     /// nothing from dyld, so no `__DATA` segment hosts `__DATA,__bss`.
     DataGlobalsWithoutDyld { count: usize },

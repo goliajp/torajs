@@ -185,6 +185,20 @@ impl<'a> LowerCtx<'a> {
         }
     }
 
+    /// The num_width SlotKey of the scalar `let` binding whose
+    /// initializer is `init`: the declaration's own key where the
+    /// analysis keyed the name's same-named declarations apart.
+    pub(crate) fn num_width_decl_key(
+        &self,
+        name: &str,
+        init: crate::ast::ExprId,
+    ) -> crate::num_width::SlotKey {
+        if self.is_main_fn {
+            return self.num_width_local_key(name);
+        }
+        self.num_f64_slots.decl_key(&self.f.name, name, init)
+    }
+
     /// True iff the current block hasn't been terminated yet (still has the
     /// default `Unreachable` placeholder). Used after lowering a sub-statement
     /// to decide whether we still need to emit a fall-through Br.
