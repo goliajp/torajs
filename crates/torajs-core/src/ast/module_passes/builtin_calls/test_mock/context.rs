@@ -15,7 +15,8 @@ use std::collections::HashSet;
 
 /// The context members that go when unread, and the label of the
 /// runner's statement that runs what the member adds, when there is one.
-pub(super) const ON_DEMAND: [(&str, Option<&str>); 6] = [
+pub(super) const ON_DEMAND: [(&str, Option<&str>); 7] = [
+    ("diagnostic", None),
     ("skip", None),
     ("todo", None),
     ("before", None),

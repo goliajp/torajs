@@ -21,7 +21,7 @@ export class TestNode {
   // declared with `only`, and whether a test under it was
   only: boolean = false;
   hasOnly: boolean = false;
-  // a line the reporter prints under the test's own
+  // the lines printed under the test's own: `only`'s note, diagnostics
   note: any = undefined;
   nesting: number;
   parent: any;

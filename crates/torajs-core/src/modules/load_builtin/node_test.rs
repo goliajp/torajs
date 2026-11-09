@@ -24,10 +24,11 @@
 //! one its test's function fails before it ends is cancelled, and one
 //! started after its test finished runs at the root and fails.
 //! `mock` is `internal/test_runner/mock`'s.
-//! A test's context carries its `name`, `test`, `mock`, `skip` and
-//! `todo` (which mark the running test) and its own hooks (`before`, run at once, `after`, run once it and its
-//! subtests' `afterEach` hooks have, and `beforeEach` and `afterEach`
-//! for its subtests), on `TestContext`'s prototype, as Node's are; a
+//! A test's context carries its `name`, `test`, `mock`, `diagnostic`,
+//! `skip` and `todo` (which mark the running test) and its own hooks
+//! (`before`, run at once, `after`, run once it and its subtests'
+//! `afterEach` hooks have, and `beforeEach` and `afterEach` for its
+//! subtests), on `TestContext`'s prototype, as Node's are; a
 //! test's function and its hooks are called on it. A member no code
 //! reads is not linked (`ast::lower_builtin_wrapper_calls`).
 //! A hook that throws fails the test it ran for with the hook's own
@@ -286,6 +287,13 @@ class TestContext {
   }
   test(name?: any, options?: any, fn?: any): Promise<void> {
     return __declare(false, name, options, fn, "", this.#test).done;
+  }
+  // a line the report prints under the test's own, after any before it,
+  // each at the test's indent
+  diagnostic(message: any): void {
+    const t = this.#test;
+    const line = `${message}`;
+    t.note = t.note === undefined ? line : t.note + "\n" + "  ".repeat(t.nesting) + "ℹ " + line;
   }
   // from the test's own function: it is reported skipped, or todo, with
   // `message` when that is a string, and runs on
