@@ -308,12 +308,18 @@ function __t262_isConstructor(obj: any): boolean {
   }
   return __torajs_is_constructor(obj);
 }
-// assertRelativeDateMs.js is NOT ported, so no case that calls this
-// can get past the include gate. It throws rather than doing nothing
-// anyway: a no-op assertion is the shape that turns "the gate leaked"
-// into "the case passed", and that failure looks exactly like data.
-function __t262_assertRelativeDateMs(_date: any, _ms: any): void {
-  throw new Test262Error("assertRelativeDateMs.js is not ported");
+// assertRelativeDateMs.js — the stock body: the date's time value,
+// shifted by the local offset in force at that date, must equal the
+// expected epoch milliseconds.
+function __t262_assertRelativeDateMs(date: any, expectedMs: any): void {
+  var actualMs = date.valueOf();
+  var localOffset = date.getTimezoneOffset() * 60000;
+
+  if (actualMs - localOffset !== expectedMs) {
+    throw new Test262Error(
+      "Expected " + date + " to be " + expectedMs + " milliseconds from the Unix epoch",
+    );
+  }
 }
 
 // ─── asyncHelpers.js port (2026-07-30) ───

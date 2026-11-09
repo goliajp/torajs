@@ -65,14 +65,18 @@ pub(crate) const PORTED_INCLUDES: &[&str] = &[
     // epsilon, so a loosened port would answer a different
     // question than the cases ask.
     "sm/non262-Math-shell.js",
+    // 2026-11-10 — the stock body; the `__t262_*` rewrite already
+    // pointed every call site at it.
+    "assertRelativeDateMs.js",
 ];
 
 // Names defined BY an includable harness file: selectable only
 // when the case's frontmatter declared that include (see
-// `minimal_for`'s gate; today's one entry is the
-// detachArrayBuffer.js port).
-// `$262` is part of the same port — and its lead comment spells
-// `$DETACHBUFFER`, so leaving it selectable would drag the gated
-// segment back in through the dep closure.
-pub(crate) const INCLUDE_DEFINES: &[(&str, &[&str])] =
-    &[("detachArrayBuffer.js", &["$DETACHBUFFER", "$262"])];
+// `minimal_for`'s gate).
+// `$262` is part of the detachArrayBuffer.js port — and its lead
+// comment spells `$DETACHBUFFER`, so leaving it selectable would
+// drag the gated segment back in through the dep closure.
+pub(crate) const INCLUDE_DEFINES: &[(&str, &[&str])] = &[
+    ("detachArrayBuffer.js", &["$DETACHBUFFER", "$262"]),
+    ("assertRelativeDateMs.js", &["__t262_assertRelativeDateMs"]),
+];
