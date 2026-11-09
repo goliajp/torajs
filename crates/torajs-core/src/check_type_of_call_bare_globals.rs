@@ -201,46 +201,52 @@ pub(crate) fn try_match(
                 }
                 Some(Ok(Type::Boolean))
             }
-            "queueMicrotask" => {
-                // P10.1-A1 — WHATWG HTML §queueMicrotask:
-                // schedule cb to run as a microtask before
-                // the next event-loop turn. cb is exactly
-                // `() => void`. Higher arities / non-void ret
-                // / simple-fn (no-env) defer to A1.1.
-                //
-                // S323 — Web IDL §3.2.1 over-arity rule:
-                // operations silently ignore trailing args.
-                if args.is_empty() {
-                    return Some(Err("queueMicrotask expects 1 arg, got 0".to_string()));
-                }
-                let cb_ty = match checker.type_of(ast, args[0]) {
-                    Ok(t) => t,
-                    Err(e) => return Some(Err(e)),
-                };
-                match &cb_ty {
-                    // TS void-callback variance — a callback in a
-                    // void-returning position may return anything;
-                    // the value is discarded (bun/tsc accept
-                    // `queueMicrotask(() => order.push(1))`, and the
-                    // chunk-607 ret fallback types un-sniffable cbs
-                    // as `() => Any`). Param count stays exact.
-                    Type::Function(params, _) if params.is_empty() => {}
-                    _ => {
-                        return Some(Err(format!(
-                            "queueMicrotask cb must be `() => void`, got {cb_ty:?}"
-                        )));
-                    }
-                }
-                for &a in args.iter().skip(1) {
-                    if let Err(e) = checker.type_of(ast, a) {
-                        return Some(Err(e));
-                    }
-                }
-                Some(Ok(Type::Void))
-            }
+            "queueMicrotask" => queue_microtask(checker, ast, args),
             _ => None,
         }
     } else {
         None
     }
+}
+
+fn queue_microtask(
+    checker: &mut Checker,
+    ast: &Ast,
+    args: &[ExprId],
+) -> Option<Result<Type, String>> {
+    // P10.1-A1 — WHATWG HTML §queueMicrotask:
+    // schedule cb to run as a microtask before
+    // the next event-loop turn. cb is exactly
+    // `() => void`. Higher arities / non-void ret
+    // / simple-fn (no-env) defer to A1.1.
+    //
+    // S323 — Web IDL §3.2.1 over-arity rule:
+    // operations silently ignore trailing args.
+    if args.is_empty() {
+        return Some(Err("queueMicrotask expects 1 arg, got 0".to_string()));
+    }
+    let cb_ty = match checker.type_of(ast, args[0]) {
+        Ok(t) => t,
+        Err(e) => return Some(Err(e)),
+    };
+    match &cb_ty {
+        // TS void-callback variance — a callback in a
+        // void-returning position may return anything;
+        // the value is discarded (bun/tsc accept
+        // `queueMicrotask(() => order.push(1))`, and the
+        // chunk-607 ret fallback types un-sniffable cbs
+        // as `() => Any`). Param count stays exact.
+        Type::Function(params, _) if params.is_empty() => {}
+        _ => {
+            return Some(Err(format!(
+                "queueMicrotask cb must be `() => void`, got {cb_ty:?}"
+            )));
+        }
+    }
+    for &a in args.iter().skip(1) {
+        if let Err(e) = checker.type_of(ast, a) {
+            return Some(Err(e));
+        }
+    }
+    Some(Ok(Type::Void))
 }
