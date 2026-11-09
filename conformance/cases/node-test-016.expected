@@ -1,0 +1,44 @@
+still runs after skip
+child runs
+﹣ skip no msg # SKIP
+﹣ skip msg # not on this platform
+﹣ skip then throw # x
+✔ todo no msg # TODO
+⚠ todo msg then throw # later
+﹣ skip and todo # s
+﹣ skip twice # second
+﹣ skip number # SKIP
+﹣ skip empty # SKIP
+▶ parent
+  ✔ child
+﹣ parent # parent skipped
+▶ outer
+  ﹣ inner skip throw # SKIP
+✖ outer
+▶ suite
+  ﹣ in suite # suite skip
+  ﹣ todo then skip throws # SKIP
+✔ suite
+﹣ async skip # after an await
+ℹ tests 16
+ℹ suites 1
+ℹ pass 1
+ℹ fail 1
+ℹ cancelled 0
+ℹ skipped 12
+ℹ todo 2
+ℹ duration_ms *
+
+✖ failing tests:
+
+﹣ skip then throw # x
+  [Error: after skip]
+
+⚠ todo msg then throw # later
+  [Error: not done]
+
+﹣ inner skip throw # SKIP
+  [Error: inner]
+
+﹣ todo then skip throws # SKIP
+  [Error: x]

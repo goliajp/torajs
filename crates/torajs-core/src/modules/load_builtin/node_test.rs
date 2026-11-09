@@ -24,8 +24,8 @@
 //! one its test's function fails before it ends is cancelled, and one
 //! started after its test finished runs at the root and fails.
 //! `mock` is `internal/test_runner/mock`'s.
-//! A test's context carries its `name`, `test`, `mock` and its own
-//! hooks (`before`, run at once, `after`, run once it and its
+//! A test's context carries its `name`, `test`, `mock`, `skip` and
+//! `todo` (which mark the running test) and its own hooks (`before`, run at once, `after`, run once it and its
 //! subtests' `afterEach` hooks have, and `beforeEach` and `afterEach`
 //! for its subtests), on `TestContext`'s prototype, as Node's are; a
 //! test's function and its hooks are called on it. A member no code
@@ -286,6 +286,14 @@ class TestContext {
   }
   test(name?: any, options?: any, fn?: any): Promise<void> {
     return __declare(false, name, options, fn, "", this.#test).done;
+  }
+  // from the test's own function: it is reported skipped, or todo, with
+  // `message` when that is a string, and runs on
+  skip(message?: any): void {
+    this.#test.skip = message === undefined ? true : message;
+  }
+  todo(message?: any): void {
+    this.#test.todo = message === undefined ? true : message;
   }
   // the test is running: its own `before` hook runs now, and fails it
   // when it throws or rejects
