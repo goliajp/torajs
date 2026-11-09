@@ -23,9 +23,10 @@ use crate::layout::{
     HeapHeader, Promise, REPR_ANY, REPR_HEAP, STATE_REJECTED, TAG_PROMISE, as_promise,
 };
 use crate::pool::__torajs_promise_drop;
-use crate::state::{
-    __torajs_promise_attach_then, __torajs_promise_reject, __torajs_promise_resolve,
+use crate::reaction::record::{
+    __torajs_promise_attach_then_ops, ReactionOps, TraceVisit, visit_slot,
 };
+use crate::state::{__torajs_promise_reject, __torajs_promise_resolve};
 use crate::unhandled::reason_is_cell_like;
 
 unsafe extern "C" {
@@ -77,6 +78,8 @@ pub(crate) unsafe fn returned_promise(repr: u8, value: i64) -> Option<*mut c_voi
     }
 }
 
+/// The record hangs on `inner`, its back-pointer once parked
+/// (`reaction::record`); `result` is a stake.
 #[repr(C)]
 struct AdoptArg {
     inner: *mut c_void,
@@ -110,13 +113,41 @@ unsafe extern "C" fn adopt_dispatch(arg: i64) {
     }
 }
 
+static ADOPT_OPS: ReactionOps = ReactionOps {
+    trace: adopt_trace,
+    release: adopt_release,
+};
+
+unsafe extern "C" fn adopt_trace(arg: i64, visit: TraceVisit, ctx: *mut c_void) {
+    unsafe { visit_slot(&raw mut (*(arg as *mut AdoptArg)).result, visit, ctx) }
+}
+
+/// `inner` died with the reaction parked: `result` never settles.
+unsafe extern "C" fn adopt_release(arg: i64) -> *mut c_void {
+    let a = arg as *mut AdoptArg;
+    unsafe {
+        let result = (*a).result;
+        free(a as *mut c_void);
+        result
+    }
+}
+
+/// Park the adopt reaction on `inner` and let go of the stake the
+/// block carried to here: the queued job takes its own.
+unsafe fn park_on_inner(inner: *mut c_void, a: *mut AdoptArg) {
+    unsafe {
+        __torajs_promise_attach_then_ops(inner, adopt_dispatch, a as i64, &ADOPT_OPS);
+        __torajs_promise_drop(inner);
+    }
+}
+
 /// Settle `result` from `inner` whenever `inner` settles.
 ///
 /// Ownership: the handler returned `inner` owned and nobody else takes
-/// it, so that stake TRANSFERS into the job's arg block and the
-/// dispatcher releases it — no inc here. `result` needs one of its own,
-/// since the reaction dispatcher that called us drops its stake as soon
-/// as it returns.
+/// it, so that stake TRANSFERS into the job's arg block — held across
+/// the thenable job, given back once the reaction is parked. `result`
+/// needs one of its own, since the reaction dispatcher that called us
+/// drops its stake as soon as it returns.
 unsafe fn attach_settle(result: *mut c_void, inner: *mut c_void, job: bool) {
     unsafe {
         // §27.2.1.3.2 step 1 — resolving a promise with itself is a
@@ -141,7 +172,7 @@ unsafe fn attach_settle(result: *mut c_void, inner: *mut c_void, job: bool) {
         if job {
             __torajs_microtask_enqueue(adopt_attach_job, a as i64);
         } else {
-            __torajs_promise_attach_then(inner, Some(adopt_dispatch), a as i64);
+            park_on_inner(inner, a);
         }
     }
 }
@@ -150,8 +181,8 @@ unsafe fn attach_settle(result: *mut c_void, inner: *mut c_void, job: bool) {
 /// `then` attaches the settling reaction, one job after the resolution.
 unsafe extern "C" fn adopt_attach_job(arg: i64) {
     unsafe {
-        let inner = (*(arg as *mut AdoptArg)).inner;
-        __torajs_promise_attach_then(inner, Some(adopt_dispatch), arg);
+        let a = arg as *mut AdoptArg;
+        park_on_inner((*a).inner, a);
     }
 }
 

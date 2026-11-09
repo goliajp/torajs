@@ -24,9 +24,10 @@ use core::ffi::c_void;
 use crate::combinator_dyn::reject_with_pending_throw;
 use crate::layout::{ARR_DATA_PTR_OFF, ARR_HEAD_OFF, REPR_ANY, STATE_REJECTED, as_promise};
 use crate::pool::__torajs_promise_drop;
-use crate::state::{
-    __torajs_promise_attach_then, __torajs_promise_reject, __torajs_promise_resolve,
+use crate::reaction::record::{
+    __torajs_promise_attach_then_ops, ReactionOps, TraceVisit, visit_slot,
 };
+use crate::state::{__torajs_promise_reject, __torajs_promise_resolve};
 
 unsafe extern "C" {
     #[link_name = "__torajs_libc_malloc"]
@@ -54,9 +55,11 @@ unsafe extern "C" {
     fn __torajs_dynobj_set(obj_slot: *mut *mut c_void, key: *mut c_void, tag: u64, value: u64);
 }
 
-/// The finish job's shared block — one per keyed-combinator call.
-/// The job owns one stake on each field and frees the block after
-/// settling.
+/// The finish job's block — one per keyed-combinator call, the record
+/// parked on `source`. It holds a stake on `outer` and `keys`; `source`
+/// is the record's back-pointer until the job is queued
+/// (`reaction::record`). The job releases all three and frees it.
+#[repr(C)]
 struct KeyedBlock {
     /// The pending promise the caller holds.
     outer: *mut c_void,
@@ -159,22 +162,39 @@ unsafe fn keyed_dyn(v: u64, sync: unsafe extern "C" fn(*mut c_void) -> *mut c_vo
         (*as_promise(outer)).value_repr = REPR_ANY;
         (*as_promise(outer)).value_is_heap = 1;
         let b = malloc(core::mem::size_of::<KeyedBlock>()) as *mut KeyedBlock;
-        // The block takes its OWN stake on the outer and never
-        // releases it — deliberately, in both halves. Which then-lane
-        // holds a source stake varies by receiver shape (the typed
-        // closure lane incs, others read through the binding alone),
-        // so the finish cannot prove the cell outlives it without a
-        // stake of its own; and releasing that stake IN the finish
-        // recycled the cell under a later-dispatched handler (the
-        // keyed-4 probe read the NEXT call's result object). The
-        // retained stake matches the sibling combinators' recorded
-        // result-promise leak posture (see the allsettled module's
-        // "still leaking" note) at +1.
         __torajs_rc_inc(outer);
         (*b).outer = outer;
         (*b).source = source;
         (*b).keys = keys;
-        __torajs_promise_attach_then(source, Some(keyed_finish), b as i64);
+        __torajs_promise_attach_then_ops(source, keyed_finish, b as i64, &KEYED_OPS);
+        // the queued job takes its own stake on the source
+        __torajs_promise_drop(source);
+        outer
+    }
+}
+
+static KEYED_OPS: ReactionOps = ReactionOps {
+    trace: keyed_trace,
+    release: keyed_release,
+};
+
+unsafe extern "C" fn keyed_trace(arg: i64, visit: TraceVisit, ctx: *mut c_void) {
+    let b = arg as *mut KeyedBlock;
+    unsafe {
+        visit_slot(&raw mut (*b).outer, visit, ctx);
+        visit_slot(&raw mut (*b).keys, visit, ctx);
+    }
+}
+
+/// The source died with the finish parked: `outer` never settles.
+unsafe extern "C" fn keyed_release(arg: i64) -> *mut c_void {
+    let b = arg as *mut KeyedBlock;
+    unsafe {
+        let outer = (*b).outer;
+        if !(*b).keys.is_null() {
+            __torajs_value_drop_heap((*b).keys);
+        }
+        free(b as *mut c_void);
         outer
     }
 }
@@ -233,6 +253,7 @@ unsafe extern "C" fn keyed_finish(arg: i64) {
         }
         __torajs_value_drop_heap((*b).keys);
         __torajs_promise_drop((*b).source);
+        __torajs_promise_drop(outer);
         free(b as *mut c_void);
     }
 }

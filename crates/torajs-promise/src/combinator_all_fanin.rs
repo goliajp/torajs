@@ -17,8 +17,9 @@
 //! by index — §27.2.4.1.3's `remainingElementsCount` and its indexed
 //! resolve-element functions. Both live in a block the per-element jobs
 //! share, and the ownership protocol is `adopt_into`'s: each element's
-//! stake transfers into its job, the block is refcounted by the jobs
-//! holding it, and the dispatcher releases both.
+//! job is a reaction record that holds the element only once queued,
+//! the block is refcounted by the jobs holding it, and the dispatcher
+//! releases both.
 //!
 //! `allSettled` wants the same counter and the same indexed slots and
 //! differs in exactly two places: a rejected element contributes a
@@ -39,7 +40,7 @@
 use core::ffi::c_void;
 
 use crate::combinator::{absorb_inputs, arr_len, arr_slot_ptr};
-use crate::combinator_fanin_job::{attach_elem_job, release_block};
+use crate::combinator_fanin_job::{attach_elem, attach_elem_job, release_block};
 use crate::layout::{
     Promise, REPR_ANY, REPR_HEAP, REPR_UNSTAMPED, STATE_FULFILLED, STATE_REJECTED, as_promise,
 };
@@ -202,8 +203,8 @@ pub(crate) unsafe fn fan_in(
         __torajs_rc_inc(result);
 
         for i in 0..len {
-            // `minted` marks a wrapper this loop made: its single
-            // stake goes straight into the job, with no inc to pay.
+            // `minted` marks a wrapper this loop made, whose single
+            // stake is let go once its job is attached.
             let (pp, minted) = if input_any {
                 let bits = crate::combinator_any::any_slot(promises_arr, i);
                 match crate::combinator_any::slot_promise(bits) {
@@ -229,12 +230,13 @@ pub(crate) unsafe fn fan_in(
                 (*b).remaining -= 1;
                 continue;
             }
-            // An element borrowed from the input array takes an inc to
-            // pay for the stake its job consumes.
-            if !minted {
-                __torajs_rc_inc(pp as *mut c_void);
+            // An element borrowed from the input array is attached as
+            // it is; a minted wrapper's own stake is let go.
+            if minted {
+                attach_elem_job(b, pp, i);
+            } else {
+                attach_elem(b, pp, i);
             }
-            attach_elem_job(b, pp, i);
         }
         // An all-NULL (or empty) input owes nothing — §27.2.4.1 / .3
         // resolve with the empty array rather than waiting forever,
