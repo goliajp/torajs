@@ -2333,6 +2333,311 @@ function forEachSequenceCombination(callback: any): any {
   }
 }
 
+// ─── wellKnownIntrinsicObjects.js port (2026-11-10) ───
+//
+// The stock file evaluates each record's `source` string with
+// `new Function("return " + source)()` inside a try/catch. tr compiles
+// ahead of time, so the evaluator becomes a switch that maps each of
+// the table's source strings to the same expression written out
+// statically; it runs inside the same try/catch, and a source that
+// throws (an unimplemented global, a missing method) leaves the
+// record's value undefined exactly as in the stock harness. The
+// records themselves, the lookup function and its two throws are
+// unchanged. The switch is generated from the stock table: every
+// source string has exactly one case, and an unknown one throws.
+function __t262_wkioEval(source: string): any {
+  switch (source) {
+    case "AggregateError":
+      return AggregateError;
+    case "Array":
+      return Array;
+    case "ArrayBuffer":
+      return ArrayBuffer;
+    case "Object.getPrototypeOf([][Symbol.iterator]())":
+      return Object.getPrototypeOf([][Symbol.iterator]());
+    case "":
+      return undefined;
+    case "(async function() {}).constructor":
+      return (async function() {}).constructor;
+    case "(async function* () {}).constructor":
+      return (async function* () {}).constructor;
+    case "Object.getPrototypeOf(async function* () {}).prototype":
+      return Object.getPrototypeOf(async function* () {}).prototype;
+    case "Object.getPrototypeOf(Object.getPrototypeOf(async function* () {}).prototype)":
+      return Object.getPrototypeOf(Object.getPrototypeOf(async function* () {}).prototype);
+    case "Atomics":
+      return Atomics;
+    case "BigInt":
+      return BigInt;
+    case "BigInt64Array":
+      return BigInt64Array;
+    case "BigUint64Array":
+      return BigUint64Array;
+    case "Boolean":
+      return Boolean;
+    case "DataView":
+      return DataView;
+    case "Date":
+      return Date;
+    case "decodeURI":
+      return decodeURI;
+    case "decodeURIComponent":
+      return decodeURIComponent;
+    case "encodeURI":
+      return encodeURI;
+    case "encodeURIComponent":
+      return encodeURIComponent;
+    case "Error":
+      return Error;
+    case "eval":
+      return eval;
+    case "EvalError":
+      return EvalError;
+    case "FinalizationRegistry":
+      return FinalizationRegistry;
+    case "Float32Array":
+      return Float32Array;
+    case "Float64Array":
+      return Float64Array;
+    case "Function":
+      return Function;
+    case "(function* () {}).constructor":
+      return (function* () {}).constructor;
+    case "Object.getPrototypeOf(function * () {}).prototype":
+      return Object.getPrototypeOf(function * () {}).prototype;
+    case "Int8Array":
+      return Int8Array;
+    case "Int16Array":
+      return Int16Array;
+    case "Int32Array":
+      return Int32Array;
+    case "isFinite":
+      return isFinite;
+    case "isNaN":
+      return isNaN;
+    case "typeof Iterator !== \"undefined\" ? Iterator : Object.getPrototypeOf(Object.getPrototypeOf([][Symbol.iterator]())).constructor":
+      return typeof Iterator !== "undefined" ? Iterator : Object.getPrototypeOf(Object.getPrototypeOf([][Symbol.iterator]())).constructor;
+    case "Object.getPrototypeOf(Iterator.from([]).drop(0))":
+      return Object.getPrototypeOf(Iterator.from([]).drop(0));
+    case "JSON":
+      return JSON;
+    case "Map":
+      return Map;
+    case "Object.getPrototypeOf(new Map()[Symbol.iterator]())":
+      return Object.getPrototypeOf(new Map()[Symbol.iterator]());
+    case "Math":
+      return Math;
+    case "Number":
+      return Number;
+    case "Object":
+      return Object;
+    case "parseFloat":
+      return parseFloat;
+    case "parseInt":
+      return parseInt;
+    case "Promise":
+      return Promise;
+    case "Proxy":
+      return Proxy;
+    case "RangeError":
+      return RangeError;
+    case "ReferenceError":
+      return ReferenceError;
+    case "Reflect":
+      return Reflect;
+    case "RegExp":
+      return RegExp;
+    case "Object.getPrototypeOf(RegExp.prototype[Symbol.matchAll](\"\"))":
+      return Object.getPrototypeOf(RegExp.prototype[Symbol.matchAll](""));
+    case "Set":
+      return Set;
+    case "Object.getPrototypeOf(new Set()[Symbol.iterator]())":
+      return Object.getPrototypeOf(new Set()[Symbol.iterator]());
+    case "SharedArrayBuffer":
+      return SharedArrayBuffer;
+    case "String":
+      return String;
+    case "Object.getPrototypeOf(new String()[Symbol.iterator]())":
+      return Object.getPrototypeOf(new String()[Symbol.iterator]());
+    case "Symbol":
+      return Symbol;
+    case "SyntaxError":
+      return SyntaxError;
+    case "(function() { \"use strict\"; return Object.getOwnPropertyDescriptor(arguments, \"callee\").get })()":
+      return (function() { "use strict"; return Object.getOwnPropertyDescriptor(arguments, "callee").get })();
+    case "Object.getPrototypeOf(Uint8Array)":
+      return Object.getPrototypeOf(Uint8Array);
+    case "TypeError":
+      return TypeError;
+    case "Uint8Array":
+      return Uint8Array;
+    case "Uint8ClampedArray":
+      return Uint8ClampedArray;
+    case "Uint16Array":
+      return Uint16Array;
+    case "Uint32Array":
+      return Uint32Array;
+    case "URIError":
+      return URIError;
+    case "WeakMap":
+      return WeakMap;
+    case "WeakRef":
+      return WeakRef;
+    case "WeakSet":
+      return WeakSet;
+    case "Object.getPrototypeOf(Iterator.from({ [Symbol.iterator](){ return {}; } }))":
+      return Object.getPrototypeOf(Iterator.from({ [Symbol.iterator](){ return {}; } }));
+    case "escape":
+      return escape;
+    case "unescape":
+      return unescape;
+    case "Intl":
+      return Intl;
+    case "Intl.Collator":
+      return Intl.Collator;
+    case "Intl.DateTimeFormat":
+      return Intl.DateTimeFormat;
+    case "Intl.DisplayNames":
+      return Intl.DisplayNames;
+    case "Intl.DurationFormat":
+      return Intl.DurationFormat;
+    case "Intl.ListFormat":
+      return Intl.ListFormat;
+    case "Intl.Locale":
+      return Intl.Locale;
+    case "Intl.NumberFormat":
+      return Intl.NumberFormat;
+    case "Intl.PluralRules":
+      return Intl.PluralRules;
+    case "Intl.RelativeTimeFormat":
+      return Intl.RelativeTimeFormat;
+    case "Intl.Segmenter":
+      return Intl.Segmenter;
+    case "Object.getPrototypeOf(new Intl.Segmenter().segment()[Symbol.iterator]())":
+      return Object.getPrototypeOf(new Intl.Segmenter().segment()[Symbol.iterator]());
+    case "Object.getPrototypeOf(new Intl.Segmenter().segment())":
+      return Object.getPrototypeOf(new Intl.Segmenter().segment());
+    case "Temporal":
+      return Temporal;
+  }
+  throw new Test262Error("wellKnownIntrinsicObjects port has no static form for " + source);
+}
+
+const WellKnownIntrinsicObjects: any[] = [
+  { name: "%AggregateError%", source: "AggregateError" },
+  { name: "%Array%", source: "Array" },
+  { name: "%ArrayBuffer%", source: "ArrayBuffer" },
+  { name: "%ArrayIteratorPrototype%", source: "Object.getPrototypeOf([][Symbol.iterator]())" },
+  { name: "%AsyncFromSyncIteratorPrototype%", source: "" },
+  { name: "%AsyncFunction%", source: "(async function() {}).constructor" },
+  { name: "%AsyncGeneratorFunction%", source: "(async function* () {}).constructor" },
+  { name: "%AsyncGeneratorPrototype%", source: "Object.getPrototypeOf(async function* () {}).prototype" },
+  { name: "%AsyncIteratorPrototype%", source: "Object.getPrototypeOf(Object.getPrototypeOf(async function* () {}).prototype)" },
+  { name: "%Atomics%", source: "Atomics" },
+  { name: "%BigInt%", source: "BigInt" },
+  { name: "%BigInt64Array%", source: "BigInt64Array" },
+  { name: "%BigUint64Array%", source: "BigUint64Array" },
+  { name: "%Boolean%", source: "Boolean" },
+  { name: "%DataView%", source: "DataView" },
+  { name: "%Date%", source: "Date" },
+  { name: "%decodeURI%", source: "decodeURI" },
+  { name: "%decodeURIComponent%", source: "decodeURIComponent" },
+  { name: "%encodeURI%", source: "encodeURI" },
+  { name: "%encodeURIComponent%", source: "encodeURIComponent" },
+  { name: "%Error%", source: "Error" },
+  { name: "%eval%", source: "eval" },
+  { name: "%EvalError%", source: "EvalError" },
+  { name: "%FinalizationRegistry%", source: "FinalizationRegistry" },
+  { name: "%Float32Array%", source: "Float32Array" },
+  { name: "%Float64Array%", source: "Float64Array" },
+  { name: "%ForInIteratorPrototype%", source: "" },
+  { name: "%Function%", source: "Function" },
+  { name: "%GeneratorFunction%", source: "(function* () {}).constructor" },
+  { name: "%GeneratorPrototype%", source: "Object.getPrototypeOf(function * () {}).prototype" },
+  { name: "%Int8Array%", source: "Int8Array" },
+  { name: "%Int16Array%", source: "Int16Array" },
+  { name: "%Int32Array%", source: "Int32Array" },
+  { name: "%isFinite%", source: "isFinite" },
+  { name: "%isNaN%", source: "isNaN" },
+  { name: "%Iterator%", source: "typeof Iterator !== \"undefined\" ? Iterator : Object.getPrototypeOf(Object.getPrototypeOf([][Symbol.iterator]())).constructor" },
+  { name: "%IteratorHelperPrototype%", source: "Object.getPrototypeOf(Iterator.from([]).drop(0))" },
+  { name: "%JSON%", source: "JSON" },
+  { name: "%Map%", source: "Map" },
+  { name: "%MapIteratorPrototype%", source: "Object.getPrototypeOf(new Map()[Symbol.iterator]())" },
+  { name: "%Math%", source: "Math" },
+  { name: "%Number%", source: "Number" },
+  { name: "%Object%", source: "Object" },
+  { name: "%parseFloat%", source: "parseFloat" },
+  { name: "%parseInt%", source: "parseInt" },
+  { name: "%Promise%", source: "Promise" },
+  { name: "%Proxy%", source: "Proxy" },
+  { name: "%RangeError%", source: "RangeError" },
+  { name: "%ReferenceError%", source: "ReferenceError" },
+  { name: "%Reflect%", source: "Reflect" },
+  { name: "%RegExp%", source: "RegExp" },
+  { name: "%RegExpStringIteratorPrototype%", source: "Object.getPrototypeOf(RegExp.prototype[Symbol.matchAll](\"\"))" },
+  { name: "%Set%", source: "Set" },
+  { name: "%SetIteratorPrototype%", source: "Object.getPrototypeOf(new Set()[Symbol.iterator]())" },
+  { name: "%SharedArrayBuffer%", source: "SharedArrayBuffer" },
+  { name: "%String%", source: "String" },
+  { name: "%StringIteratorPrototype%", source: "Object.getPrototypeOf(new String()[Symbol.iterator]())" },
+  { name: "%Symbol%", source: "Symbol" },
+  { name: "%SyntaxError%", source: "SyntaxError" },
+  { name: "%ThrowTypeError%", source: "(function() { \"use strict\"; return Object.getOwnPropertyDescriptor(arguments, \"callee\").get })()" },
+  { name: "%TypedArray%", source: "Object.getPrototypeOf(Uint8Array)" },
+  { name: "%TypeError%", source: "TypeError" },
+  { name: "%Uint8Array%", source: "Uint8Array" },
+  { name: "%Uint8ClampedArray%", source: "Uint8ClampedArray" },
+  { name: "%Uint16Array%", source: "Uint16Array" },
+  { name: "%Uint32Array%", source: "Uint32Array" },
+  { name: "%URIError%", source: "URIError" },
+  { name: "%WeakMap%", source: "WeakMap" },
+  { name: "%WeakRef%", source: "WeakRef" },
+  { name: "%WeakSet%", source: "WeakSet" },
+  { name: "%WrapForValidIteratorPrototype%", source: "Object.getPrototypeOf(Iterator.from({ [Symbol.iterator](){ return {}; } }))" },
+  { name: "%escape%", source: "escape" },
+  { name: "%unescape%", source: "unescape" },
+  { name: "%Intl%", source: "Intl" },
+  { name: "%Intl.Collator%", source: "Intl.Collator" },
+  { name: "%Intl.DateTimeFormat%", source: "Intl.DateTimeFormat" },
+  { name: "%Intl.DisplayNames%", source: "Intl.DisplayNames" },
+  { name: "%Intl.DurationFormat%", source: "Intl.DurationFormat" },
+  { name: "%Intl.ListFormat%", source: "Intl.ListFormat" },
+  { name: "%Intl.Locale%", source: "Intl.Locale" },
+  { name: "%Intl.NumberFormat%", source: "Intl.NumberFormat" },
+  { name: "%Intl.PluralRules%", source: "Intl.PluralRules" },
+  { name: "%Intl.RelativeTimeFormat%", source: "Intl.RelativeTimeFormat" },
+  { name: "%Intl.Segmenter%", source: "Intl.Segmenter" },
+  { name: "%IntlSegmentIteratorPrototype%", source: "Object.getPrototypeOf(new Intl.Segmenter().segment()[Symbol.iterator]())" },
+  { name: "%IntlSegmentsPrototype%", source: "Object.getPrototypeOf(new Intl.Segmenter().segment())" },
+  { name: "%Temporal%", source: "Temporal" },
+];
+
+WellKnownIntrinsicObjects.forEach((wkio: any) => {
+  var actual: any;
+
+  try {
+    actual = __t262_wkioEval(wkio.source);
+  } catch (exception) {
+    // Nothing to do here.
+  }
+
+  wkio.value = actual;
+});
+
+// Returns a well-known intrinsic object, if the implementation provides it.
+// Otherwise, throws.
+function getWellKnownIntrinsicObject(key: any): any {
+  for (var ix = 0; ix < WellKnownIntrinsicObjects.length; ix++) {
+    if (WellKnownIntrinsicObjects[ix].name === key) {
+      var value = WellKnownIntrinsicObjects[ix].value;
+      if (value !== undefined) return value;
+      throw new Test262Error("this implementation could not obtain " + key);
+    }
+  }
+  throw new Test262Error("unknown well-known intrinsic " + key);
+}
+
 // ─── sm/assertThrowsValue.js port (2026-09-08) ───
 //
 // Same-name top-level definition, like the decimalToHexString family:

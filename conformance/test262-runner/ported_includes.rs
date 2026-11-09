@@ -71,6 +71,11 @@ pub(crate) const PORTED_INCLUDES: &[&str] = &[
     // 2026-11-10 — Iterator.zip / zipKeyed drivers, every
     // property-attribute check kept.
     "iteratorZipUtils.js",
+    // 2026-11-10 — the stock `new Function("return " + source)`
+    // evaluator becomes a switch over the table's source strings,
+    // still inside the try/catch that leaves a failing entry
+    // undefined.
+    "wellKnownIntrinsicObjects.js",
 ];
 
 // Names defined BY an includable harness file: selectable only
@@ -94,6 +99,14 @@ pub(crate) const INCLUDE_DEFINES: &[(&str, &[&str])] = &[
             "assertZippedKeyed",
             "forEachSequenceCombination",
             "forEachSequenceCombinationKeyed",
+        ],
+    ),
+    (
+        "wellKnownIntrinsicObjects.js",
+        &[
+            "__t262_wkioEval",
+            "WellKnownIntrinsicObjects",
+            "getWellKnownIntrinsicObject",
         ],
     ),
 ];
