@@ -118,9 +118,14 @@ pub(crate) unsafe fn builtin_proto_patch_method(
         // answered "not a function" for a method standing right
         // there, and the delete tombstone this write was undoing got
         // the last word. Map / String / Array all did it.
-        if builtin_method_mid(cell) == Some(mid)
+        //
+        // The owner row comes from `proto_cell_key`, the out-of-line
+        // copy of `intern_family` the prototype reads already link, so
+        // this patch-only branch does not inline the family table again.
+        let cell_mid = builtin_method_mid(cell);
+        if cell_mid == Some(mid)
             && builtin_method_family(cell)
-                == crate::method_value::family::intern_family(recv_proto_family(recv), mid)
+                == crate::method_support_proto_alias::proto_cell_key(recv_proto_family(recv), mid).0
         {
             return None;
         }
@@ -128,7 +133,7 @@ pub(crate) unsafe fn builtin_proto_patch_method(
         // String.prototype.split`) — String-family cells run the
         // §22.1.3 generic ToString(this) coerce; any other family
         // stays on the miss exit (see module doc).
-        if let Some(patch_mid) = builtin_method_mid(cell) {
+        if let Some(patch_mid) = cell_mid {
             let fam = builtin_method_family(cell);
             if let Some(out) =
                 crate::method_call_closure::generic_builtin_this(patch_mid, recv, argv, argc, fam)

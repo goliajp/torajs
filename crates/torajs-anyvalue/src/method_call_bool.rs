@@ -42,9 +42,15 @@ pub(crate) unsafe fn bool_method(
     if !name_str.is_null() {
         return unsafe { crate::method_call::method_no_such() };
     }
-    if crate::method_call_arraylike::arraylike_supported(mid)
-        && !crate::method_call_arraylike_mut::arraylike_mut_supported(mid)
-    {
+    // the mutator set is a subset of the array-like set, so testing it
+    // first leaves the second test without its exclusion
+    if crate::method_call_arraylike_mut::arraylike_mut_supported(mid) {
+        return unsafe {
+            crate::method_call_arraylike_mut_prim::prim_mut_method(4, recv, mid, argv, argc)
+        }
+        .unwrap_or(crate::method_call::ANY_METHOD_NO_SUCH);
+    }
+    if crate::method_call_arraylike::arraylike_supported(mid) {
         // §23.1.3 step 1 — ToObject(bool) mints the wrapper, whose
         // own-miss reads walk to the Boolean.prototype expando face
         // (`Boolean.prototype[1] = v; .length = 2`, RFC 20260721
@@ -54,13 +60,6 @@ pub(crate) unsafe fn bool_method(
         return unsafe {
             crate::method_call_arraylike::arraylike_on_minted_wrapper(recv, mid, argv, argc)
         };
-    }
-    if crate::method_call_arraylike_mut::arraylike_mut_supported(mid)
-        && let Some(out) = unsafe {
-            crate::method_call_arraylike_mut_prim::prim_mut_method(4, recv, mid, argv, argc)
-        }
-    {
-        return out;
     }
     unsafe { crate::method_call::method_no_such() }
 }
