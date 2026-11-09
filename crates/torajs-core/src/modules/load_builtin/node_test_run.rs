@@ -23,6 +23,18 @@ function __body(t: __TestNode, ctx: any): any {
   }
 }
 
+// runs `hooks` one after another, each on `ctx`; the first error fails
+// `t`, and the rest still run
+async function __run_hooks(hooks: any[], ctx: any, t: __TestNode): Promise<void> {
+  for (const h of hooks) {
+    try {
+      await __call(h, ctx);
+    } catch (e) {
+      if (!t.threw) __fail(t, e);
+    }
+  }
+}
+
 async function __run_test(t: __TestNode): Promise<void> {
   // held as `any`: typed with its class, this local makes the
   // function's state machine several times larger
@@ -31,7 +43,12 @@ async function __run_test(t: __TestNode): Promise<void> {
   const done = t.body.length >= 2;
   __active.push(t);
   try {
-    for (const h of __each(t.parent, "beforeEach")) await __call(h, ctx);
+    // its test's own `before` hook failed it (`__run`): its function is
+    // not called
+    __before_hooks: {
+      if (t.broken) throw t.error;
+    }
+    for (const h of t.parent.beforeEach) await __call(h, ctx);
     if (done) await __call(t.body, ctx);
     else {
       const r = __body(t, ctx);
@@ -62,24 +79,11 @@ async function __run_test(t: __TestNode): Promise<void> {
     });
   for (const c of t.children) if (!c.passed && c.todo === undefined) t.passed = false;
   __active.splice(__active.lastIndexOf(t), 1);
-  for (const h of __each(t.parent, "afterEach")) {
-    try {
-      await __call(h, ctx);
-    } catch (e) {
-      if (!t.threw) __fail(t, e);
-    }
-  }
+  await __run_hooks(t.parent.afterEach, ctx, t);
   // the test's own `after` hooks, which its context adds: a program that
-  // reads no context's `after` links no part of this block (a labeled
-  // block, not a labeled loop, which the for-of desugar would wrap)
+  // reads no context's `after` links no part of this block
   __after_hooks: {
-    for (const h of t.after) {
-      try {
-        await __call(h, ctx);
-      } catch (e) {
-        if (!t.threw) __fail(t, e);
-      }
-    }
+    await __run_hooks(t.after, ctx, t);
   }
   __reset_mocks(t);
 }
@@ -104,25 +108,13 @@ async function __run_suite(s: __TestNode): Promise<void> {
   try {
     for (const h of s.before) await __call(h, undefined);
   } catch (e) {
-    s.passed = false;
-    s.threw = true;
-    s.error = e;
+    __fail(s, e);
   }
   if (!s.threw) {
     for (let i = 0; i < s.children.length; i++) if (!__left_out(s, s.children[i])) await __run(s.children[i]);
     for (const c of s.children) if (!c.passed && c.todo === undefined) s.passed = false;
   }
-  for (const h of s.after) {
-    try {
-      await __call(h, undefined);
-    } catch (e) {
-      if (!s.threw) {
-        s.passed = false;
-        s.threw = true;
-        s.error = e;
-      }
-    }
-  }
+  await __run_hooks(s.after, undefined, s);
 }
 
 // a test left out of an `only` run: neither it nor anything under it
@@ -132,15 +124,52 @@ function __left_out(parent: __TestNode, t: __TestNode): boolean {
   return __only_run && (parent.hasOnly || (parent === __root && __test_only)) && !t.only && !t.hasOnly;
 }
 
+// a test or suite, as it starts, takes on its parent's `beforeEach` and
+// `afterEach` hooks as they are then, to run around its subtests after
+// and before its own
+function __inherit(t: __TestNode): void {
+  const each: any[] = [];
+  for (const h of t.parent.beforeEach) each.push(h);
+  for (const h of t.beforeEach) each.push(h);
+  t.beforeEach = each;
+  for (const h of t.parent.afterEach) t.afterEach.push(h);
+}
+
+// `fn` as `t`'s next own `afterEach` hook: after its other own ones,
+// before the ones it took on
+function __add_after_each(t: __TestNode, fn: any): void {
+  const list = t.afterEach;
+  list.push(fn);
+  for (let i = list.length - 1; i > t.ownAfterEach; i--) list[i] = list[i - 1];
+  list[t.ownAfterEach++] = fn;
+}
+
 async function __run(t: __TestNode): Promise<void> {
   __report_start(t);
   if (t.only && !__only_run) t.note = __ONLY_NOTE;
   const start = performance.now();
+  __inherit(t);
+  // a test's subtest or suite, skipped or not, waits for the test's own
+  // `before` hooks and fails, not run, when one did: a program that
+  // reads no context's `before` links no part of this block
+  __before_hooks: {
+    if (!t.parent.suite)
+      try {
+        for (const p of t.parent.before) await p;
+      } catch (e) {
+        __broke(t, e);
+      }
+  }
   if (t.skip === undefined) {
     if (t.suite) await __run_suite(t);
     else await __run_test(t);
   }
   t.duration = performance.now() - start;
+  // diagnostics become strings as the test reports: a program that
+  // reads no context's `diagnostic` links no part of this block
+  __diagnostics: {
+    if (Array.isArray(t.note)) t.note = t.note.map((v: any) => `${v}`).join("\n" + "  ".repeat(t.nesting) + "ℹ ");
+  }
   if (t.doomed) {
     t.passed = false;
     t.cancelled = true;

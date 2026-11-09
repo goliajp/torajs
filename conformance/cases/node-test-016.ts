@@ -2,8 +2,8 @@
 // normalize: test-durations
 // node:test: `t.skip()` and `t.todo()` called from a test's own function
 // mark the running test, which runs on: its line carries the message
-// when that is a non-empty string, a skip wins over a todo and the last
-// message is the one shown, a skipped test that throws is counted
+// when that is a non-empty string, a skip wins over a todo, the two
+// share one message and the last given is shown, a skipped test that throws is counted
 // skipped yet listed as failing (and fails a test it is a subtest of),
 // a todo test that throws is not a failure, and a skipped test's
 // subtests still run. The expected output is Node 26's, run with

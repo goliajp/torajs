@@ -29,7 +29,9 @@ export class TestNode {
   before: any[] = [];
   after: any[] = [];
   beforeEach: any[] = [];
+  // its own `afterEach` hooks come first, before the ones it takes on
   afterEach: any[] = [];
+  ownAfterEach: number = 0;
   passed: boolean = true;
   // the value the test threw, kept apart from a suite failing because
   // a test in it did

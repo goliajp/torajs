@@ -23,16 +23,11 @@
 //! running; its test ends once they all have, and fails when one does;
 //! one its test's function fails before it ends is cancelled, and one
 //! started after its test finished runs at the root and fails.
-//! `mock` is `internal/test_runner/mock`'s.
-//! A test's context carries its `name`, `test`, `mock`, `diagnostic`,
-//! `skip` and `todo` (which mark the running test) and its own hooks
-//! (`before`, run at once, `after`, run once it and its subtests'
-//! `afterEach` hooks have, and `beforeEach` and `afterEach` for its
-//! subtests), on `TestContext`'s prototype, as Node's are; a
-//! test's function and its hooks are called on it. A member no code
-//! reads is not linked (`ast::lower_builtin_wrapper_calls`).
-//! A hook that throws fails the test it ran for with the hook's own
-//! error. Not provided: timeouts, `snapshot` and `run`.
+//! `mock` is `internal/test_runner/mock`'s. A test's context is
+//! [`super::node_test_context`]'s. A hook that throws fails the test it
+//! ran for with the hook's own error. A test or suite takes on its
+//! parent's `beforeEach` and `afterEach` hooks as they are when it
+//! starts. Not provided: timeouts, `snapshot` and `run`.
 //! Running the tests is part two ([`super::node_test_run`]).
 
 pub(super) const SRC: &str = r#"import {
@@ -228,18 +223,6 @@ async function __call(fn: any, arg: any): Promise<void> {
   if (__is_thenable(r)) await r;
 }
 
-// the hooks of `kind` that apply to a test in `suite`: beforeEach
-// outermost suite first, afterEach innermost first, each suite's in the
-// order they were declared
-function __each(suite: __TestNode, kind: string): any[] {
-  const chain: __TestNode[] = [];
-  for (let s: any = suite; s !== null; s = s.parent) chain.push(s);
-  if (kind === "beforeEach") chain.reverse();
-  const hooks: any[] = [];
-  for (const s of chain) for (const h of kind === "beforeEach" ? s.beforeEach : s.afterEach) hooks.push(h);
-  return hooks;
-}
-
 // a subtest starts at once when none of its siblings is running, and
 // otherwise after them, in the order they were declared
 function __enqueue(p: __TestNode, t: __TestNode): void {
@@ -266,62 +249,6 @@ function __next(p: __TestNode): void {
   if (p.drained !== undefined) p.drained(undefined);
 }
 
-// a test's context, its members on the prototype as Node's are; a
-// test's mocks are made on first use and restored once it ends
-class TestContext {
-  // untyped: the node arrives read back out of an `any[]` (a parent's
-  // `children`), and a field typed with its class does not read such a
-  // value back correctly; a stopgap around that compiler defect, typed
-  // `__TestNode` again once the defect is fixed
-  #test: any;
-  constructor(t: any) {
-    this.#test = t;
-  }
-  get name(): string {
-    return this.#test.name;
-  }
-  get mock(): any {
-    const t = this.#test;
-    if (t.mocks === undefined) t.mocks = new __MockTracker();
-    return t.mocks;
-  }
-  test(name?: any, options?: any, fn?: any): Promise<void> {
-    return __declare(false, name, options, fn, "", this.#test).done;
-  }
-  // a line the report prints under the test's own, after any before it,
-  // each at the test's indent
-  diagnostic(message: any): void {
-    const t = this.#test;
-    const line = `${message}`;
-    t.note = t.note === undefined ? line : t.note + "\n" + "  ".repeat(t.nesting) + "ℹ " + line;
-  }
-  // from the test's own function: it is reported skipped, or todo, with
-  // `message` when that is a string, and runs on
-  skip(message?: any): void {
-    this.#test.skip = message === undefined ? true : message;
-  }
-  todo(message?: any): void {
-    this.#test.todo = message === undefined ? true : message;
-  }
-  // the test is running: its own `before` hook runs now, and fails it
-  // when it throws or rejects
-  before(fn?: any, options?: any): void {
-    const t = this.#test;
-    __call(fn, this).catch((e: any) => {
-      if (!t.threw) __fail(t, e);
-    });
-  }
-  after(fn?: any, options?: any): void {
-    this.#test.after.push(fn);
-  }
-  beforeEach(fn?: any, options?: any): void {
-    this.#test.beforeEach.push(fn);
-  }
-  afterEach(fn?: any, options?: any): void {
-    this.#test.afterEach.push(fn);
-  }
-}
-
 "#;
 
 /// The module's exports, after part two ([`super::node_test_run`]).
@@ -332,16 +259,12 @@ pub(super) const TAIL_SRC: &str = r#"function __hook(kind: string): any {
       // the root is already running: its `before` hook runs now
       if (s === __root)
         __root_before.push(
-          __call(fn, undefined).catch((e: any) => {
-            __root.passed = false;
-            __root.threw = true;
-            __root.error = e;
-          }),
+          __call(fn, undefined).catch((e: any) => __fail(__root, e)),
         );
       else s.before.push(fn);
     } else if (kind === "after") s.after.push(fn);
     else if (kind === "beforeEach") s.beforeEach.push(fn);
-    else s.afterEach.push(fn);
+    else __add_after_each(s, fn);
   };
 }
 

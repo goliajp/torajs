@@ -1,0 +1,60 @@
+d body
+q before done
+di body
+q after skipped kid2
+afterEach k
+▶ p
+  ﹣ skipped kid # SKIP
+  ⚠ todo kid # TODO
+✖ p
+▶ q
+  ▶ d
+    ✔ di
+  ✔ d
+  ﹣ skipped kid2 # SKIP
+✔ q
+▶ u
+  ▶ e
+    ✖ ei
+  ✖ e
+  ﹣ f # SKIP
+  ✖ k
+  ﹣ s # SKIP
+✖ u
+ℹ tests 10
+ℹ suites 3
+ℹ pass 2
+ℹ fail 3
+ℹ cancelled 1
+ℹ skipped 3
+ℹ todo 1
+ℹ duration_ms *
+
+✖ failing tests:
+
+﹣ skipped kid # SKIP
+  [Error: bb]
+
+⚠ todo kid # TODO
+  [Error: bb]
+
+✖ p
+  [Error: bb]
+
+✖ ei
+  'test did not finish before its parent and was cancelled'
+
+✖ e
+  [Error: ub]
+
+﹣ f # SKIP
+  [Error: ub]
+
+✖ k
+  [Error: ub]
+
+﹣ s # SKIP
+  [Error: ub]
+
+✖ u
+  [Error: ub]

@@ -274,9 +274,9 @@ mod tests {
     }
 
     /// The members of a test's context that come and go with what is
-    /// read, as `src` keeps them once it links, and whether it keeps
-    /// the runner's block over a test's own `after` hooks.
-    fn context_members(tag: &str, src: &str) -> (Vec<String>, bool) {
+    /// read, as `src` keeps them once it links, and the labels of the
+    /// runner's blocks that go with them it keeps.
+    fn context_members(tag: &str, src: &str) -> (Vec<String>, Vec<String>) {
         let ast = linked(tag, src);
         let mut kept = Vec::new();
         for s in &ast.stmts {
@@ -287,11 +287,25 @@ mod tests {
             }
         }
         kept.retain(|m| super::context::ON_DEMAND.iter().any(|(d, _)| d == m));
-        let runner = ast.stmts.iter().any(|s| match s {
-            Stmt::FnDecl { body, .. } => (body.iter())
-                .any(|s| matches!(s, Stmt::Labeled { label, .. } if label == "__after_hooks")),
-            _ => false,
-        });
+        fn labels(body: &[Stmt], out: &mut Vec<String>) {
+            for s in body {
+                match s {
+                    Stmt::Labeled { label, .. } => out.push(label.clone()),
+                    Stmt::Try { body, .. } => labels(body, out),
+                    _ => {}
+                }
+            }
+        }
+        let mut runner = Vec::new();
+        for s in &ast.stmts {
+            if let Stmt::FnDecl { body, .. } = s {
+                labels(body, &mut runner);
+            }
+        }
+        let on_demand = super::context::ON_DEMAND.iter().filter_map(|(_, l)| *l);
+        runner.retain(|l| on_demand.clone().any(|d| d == l));
+        runner.sort();
+        runner.dedup();
         (kept, runner)
     }
 
@@ -299,19 +313,29 @@ mod tests {
     fn a_context_member_nobody_reads_goes() {
         let none = "import { test } from \"node:test\";\n\
                     test(\"a\", (t) => { console.log(t.name); });\n";
-        assert_eq!(context_members("ctx0", none), (vec![], false));
+        assert_eq!(context_members("ctx0", none), (vec![], vec![]));
         let after = "import { test } from \"node:test\";\n\
                      test(\"a\", (t) => { t.after(() => {}); });\n";
         assert_eq!(
             context_members("ctx1", after),
-            (vec!["after".to_string()], true)
+            (vec!["after".to_string()], vec!["__after_hooks".to_string()])
+        );
+        // a block nested in the runner's `try` goes with its member too
+        let before = "import { test } from \"node:test\";\n\
+                      test(\"a\", (t) => { t.before(() => {}); t.diagnostic(\"d\"); });\n";
+        assert_eq!(
+            context_members("ctx3", before),
+            (
+                vec!["diagnostic".to_string(), "before".to_string()],
+                vec!["__before_hooks".to_string(), "__diagnostics".to_string()]
+            )
         );
         // a tracker read leaves the walk's answer about the context
         let mock = "import { test } from \"node:test\";\n\
                     test(\"a\", (t) => { t.mock.fn(); t.beforeEach((u) => u.name); });\n";
         assert_eq!(
             context_members("ctx2", mock),
-            (vec!["beforeEach".to_string()], false)
+            (vec!["beforeEach".to_string()], vec![])
         );
     }
 
@@ -320,6 +344,10 @@ mod tests {
         let all: Vec<String> = (super::context::ON_DEMAND.iter())
             .map(|(m, _)| m.to_string())
             .collect();
+        let mut blocks: Vec<String> = (super::context::ON_DEMAND.iter())
+            .filter_map(|(_, l)| l.map(str::to_string))
+            .collect();
+        blocks.sort();
         let cases = [
             "import { test } from \"node:test\";\ntest(\"a\", (t) => console.log(t));\n",
             "import { test } from \"node:test\";\ntest(\"a\", (t) => t.after(console.log));\n",
@@ -329,7 +357,7 @@ mod tests {
         for (i, src) in cases.iter().enumerate() {
             assert_eq!(
                 context_members(&format!("esc{i}"), src),
-                (all.clone(), true),
+                (all.clone(), blocks.clone()),
                 "{src}"
             );
         }
