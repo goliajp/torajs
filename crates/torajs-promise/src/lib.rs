@@ -38,6 +38,7 @@ pub(crate) mod combinator_all_sync;
 pub mod combinator_allsettled;
 pub(crate) mod combinator_any;
 pub mod combinator_dyn;
+pub(crate) mod combinator_fanin_job;
 pub(crate) mod combinator_fanin_slot;
 pub(crate) mod combinator_iter;
 pub(crate) mod combinator_iter_settle;
