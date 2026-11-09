@@ -129,11 +129,11 @@ pub(crate) fn run_ast_prelude(ast: &mut ast::Ast) -> Result<(), ()> {
     ast::census_program_reparents(ast);
     ast::desugar_using(ast);
     // RFC 20260809 B5 — after `desugar_using` (the classes contain no
-    // `using`), before `desugar_async` (their walk helpers are async
-    // fns the ordinary async desugar state-machines).
+    // `using`), before `mark_async_ssa_fns` (their walk helpers are
+    // async fns, marked to suspend like any other).
     ast::inject_disposable_stack(ast);
-    // RFC 20260914 — `Array.fromAsync` self-hosted: an async helper the
-    // same state-machine run moves, plus its startup bind.
+    // RFC 20260914 — `Array.fromAsync` self-hosted: an async helper
+    // marked like any other, plus its startup bind.
     ast::inject_array_from_async(ast);
     // RFC 20260915 — `finally` via `then`: the §27.2.5.3 closures as a
     // TypeScript helper the runtime's Invoke lane calls.
@@ -145,22 +145,16 @@ pub(crate) fn run_ast_prelude(ast: &mut ast::Ast) -> Result<(), ()> {
     // `process` read as a value: an object over the members the
     // lowering knows, injected only for a program that reads one
     ast::inject_process(ast);
-    // RFC 20260805-async-fn-state-machine blades 1-2: an async function
-    // suspends at its first await — the body becomes a generator driven
-    // by a promise. Before `hoist_gen_fn_exprs`, which lifts the
-    // generator EXPRESSIONS blade 2 mints for async function values,
-    // and before `desugar_generators`, which lowers every `function*`.
-    // D4's driver is an async declaration too, injected first so this
-    // one run moves it (a second run from inside `desugar_generators`
-    // moved async values whose nested generators had just been lifted
-    // out, past the hoist — `desugar_generators_async`).
+    // An async function suspends at each await over an SSA frame
+    // (`mark_async_ssa_fns`); an async generator keeps the generator
+    // lowering, which lifts its awaits itself (`desugar_generators_async`).
+    // The async generator driver is an async declaration too, injected
+    // before the marking so it is marked with the rest.
     // A `function` declared directly in an async body becomes a function
-    // value bound at the body's top, so the moved body declares nothing
-    // (a nested declaration cannot see the machine's fields; a value
-    // captures them) — `desugar_async_nested_fns`.
+    // value bound at the body's top — `desugar_async_nested_fns`.
     // An object literal's `async` / generator method is hoisted to a
     // top-level `__obj_*_method_N`; its `super` sites are claimed before
-    // the machines below move its body.
+    // the generator lowering below moves its body.
     if ast
         .stmts
         .iter()

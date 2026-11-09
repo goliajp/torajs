@@ -93,8 +93,7 @@ fn rewrite_async_decls(ast: &mut Ast, s: &mut Stmt) {
     // == "any"). `Promise.resolve` accepts Any at `check/promise_static.rs`;
     // `.then` / `.catch` accept `Promise<Any>` at `check.rs:5008` / `:5054`.
     let declared_ty = sniff::declared_or_sniffed(ast, &name, return_type, &params, &body);
-    let ssa = ast.async_ssa.fns.contains(&name);
-    let (wrapped_body, promise_ty) = build_async_body(ast, body, &declared_ty, ssa);
+    let (wrapped_body, promise_ty) = build_async_body(ast, body, &declared_ty);
     *s = Stmt::FnDecl {
         name,
         type_params,
@@ -155,8 +154,7 @@ fn rewrite_async_fn_value_exprs(ast: &mut Ast) {
             panic!("async_fn_value_exprs marker on a non-ArrowFn ExprId {eid:?} (parser contract)");
         };
         let declared_ty = return_type.unwrap_or_else(|| "any".into());
-        let ssa = ast.async_ssa.value_exprs.contains(&eid);
-        let (wrapped_body, promise_ty) = build_async_body(ast, body, &declared_ty, ssa);
+        let (wrapped_body, promise_ty) = build_async_body(ast, body, &declared_ty);
         ast.exprs[i] = Expr::ArrowFn {
             params,
             return_type: Some(promise_ty),
@@ -166,11 +164,9 @@ fn rewrite_async_fn_value_exprs(ast: &mut Ast) {
 }
 
 /// Shared async body transform (FnDecl and ArrowFn shapes): rewrite
-/// every `return e` to `return Promise.resolve(e)`, add the
-/// tail-safety default return, and wrap the whole body in `try {...}
-/// catch (__async_err: any) { return Promise.reject(__async_err) }`.
-/// Returns the wrapped body plus the `Promise<T>` annotation for the
-/// function's return slot.
+/// every `return e` to `return Promise.resolve(e)` and add the
+/// tail-safety default return. Returns the body plus the `Promise<T>`
+/// annotation for the function's return slot.
 ///
 /// P10.3-A2 — accept both annotation forms:
 ///   `async function f(): number { ... }`          → inner_ty = "number"
@@ -178,27 +174,19 @@ fn rewrite_async_fn_value_exprs(ast: &mut Ast) {
 /// Pre-P10.3-A2 the desugar unconditionally prepended `Promise<...>`,
 /// double-wrapping the idiomatic TS form into `Promise<Promise<T>>`.
 ///
-/// P10.5-A1 — the try/catch wrap is ES spec §27.7.3.6
-/// AsyncFunctionBody: an uncaught throw becomes a rejected Promise
-/// instead of propagating synchronously to the caller. P10.5-A2 —
-/// `catch_type` is `any` (spec-correct; `throw <expr>` may differ from
-/// inner T), accepted by `Promise.reject` at `check/promise_static.rs`.
-/// Shared with the class-method path
-/// (`desugar_classes_emit::maybe_rewrite_async_method_body`) — the two
-/// used to hold the same transform twice, and only this copy was taught
-/// the P10.7 default-`any`, so an async METHOD without a return
-/// annotation kept panicking long after the top-level requirement was
-/// lifted.
-///
-/// `ssa` — a body the SSA lowering suspends over a frame
+/// Every async function suspends over a frame in the SSA lowering
 /// (`desugar_async_ssa_gate`): the frame turns a throw into the
-/// rejection, so there is no try wrap, and the lowering returns each
-/// `Promise.resolve(e)` built here as `e` (`async_ssa.return_calls`).
+/// rejection (§27.7.3.6 AsyncFunctionBody), and the lowering returns
+/// each `Promise.resolve(e)` built here as `e`
+/// (`async_ssa.return_calls`), settling the result with it.
+/// Shared with the class-method path
+/// (`desugar_classes_emit::maybe_rewrite_async_method_body`) and the
+/// capturing lane's method values (`desugar_async_ssa_gate::
+/// method_value`).
 pub(super) fn build_async_body(
     ast: &mut Ast,
     body: Vec<Stmt>,
     declared_ty: &str,
-    ssa: bool,
 ) -> (Vec<Stmt>, String) {
     let first_new_expr = ast.exprs.len();
     let inner_ty = if let Some(rest) = declared_ty.strip_prefix("Promise<")
@@ -226,50 +214,10 @@ pub(super) fn build_async_body(
         let call = build_async_resolve(ast, tail_id, &inner_ty);
         new_body.push(Stmt::Return(Some(call)));
     }
-    if ssa {
-        let made = (first_new_expr..ast.exprs.len()).map(|i| ExprId(i as u32));
-        let calls: Vec<ExprId> = made
-            .filter(|e| ast.synth_promise_static_calls.contains(e))
-            .collect();
-        ast.async_ssa.return_calls.extend(calls);
-        return (new_body, promise_ty);
-    }
-
-    let err_ident_for_arg = ast.add_expr(Expr::Ident("__async_err".into()));
-    let promise_ident_rj = ast.add_expr(Expr::Ident("Promise".into()));
-    let reject_member = ast.add_expr(Expr::Member {
-        obj: promise_ident_rj,
-        name: "reject".into(),
-    });
-    let reject_call = ast.add_expr(Expr::Call {
-        callee: reject_member,
-        args: vec![err_ident_for_arg],
-    });
-    // Internal settle spelling — never the user's patchable slot
-    // (see `Ast::synth_promise_static_calls`).
-    ast.synth_promise_static_calls.insert(reject_call);
-    let catch_body = vec![Stmt::Return(Some(reject_call))];
-    // §11.2.2 — the body's strictness has to survive being wrapped.
-    // Everything downstream reads it off the directive prologue
-    // (`parser::strict_directive`), and the prologue is now one level
-    // down, inside the Try: `cur_fn_is_sloppy` looked at the head of
-    // the body it was lowering, found a `Stmt::Try`, and answered
-    // "sloppy" for every async function — including one carrying its
-    // own `"use strict"`. Re-minted at the head rather than moved:
-    // the original is a pure string expression, harmless where it is.
-    let strict = ast.body_says_use_strict(&new_body);
-    let mut wrapped_body = Vec::with_capacity(2);
-    if strict {
-        let e = crate::ast::sloppy_this_prologue::mint_use_strict_directive(ast);
-        wrapped_body.push(Stmt::Expr(e));
-    }
-    wrapped_body.push(Stmt::Try {
-        body: new_body,
-        had_catch: true,
-        catch_param: Some("__async_err".into()),
-        catch_type: Some("any".into()),
-        catch_body,
-        finally_body: None,
-    });
-    (wrapped_body, promise_ty)
+    let made = (first_new_expr..ast.exprs.len()).map(|i| ExprId(i as u32));
+    let calls: Vec<ExprId> = made
+        .filter(|e| ast.synth_promise_static_calls.contains(e))
+        .collect();
+    ast.async_ssa.return_calls.extend(calls);
+    (new_body, promise_ty)
 }

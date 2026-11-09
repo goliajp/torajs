@@ -203,8 +203,7 @@ pub(super) fn method_value(
     let ssa = ast.async_ssa.methods.contains(&key);
     if is_async {
         let declared = return_type.unwrap_or_else(|| "any".into());
-        let (settled, promise_ty) =
-            super::desugar_async::build_async_body(ast, body, &declared, ssa);
+        let (settled, promise_ty) = super::desugar_async::build_async_body(ast, body, &declared);
         body = settled;
         return_type = Some(promise_ty);
     }
