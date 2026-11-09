@@ -173,6 +173,7 @@ fn every_side_table_keeps_its_function_and_follows_it() {
     });
     m.class_layouts.push(ClassLayoutMeta {
         class_name: "C".into(),
+        shown: None,
         child_offsets: Vec::new(),
         field_metadata: Vec::new(),
         is_named: true,
