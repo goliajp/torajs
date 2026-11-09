@@ -137,12 +137,13 @@ function __sc_error(v: any): any {
 }
 
 // a Boolean, Number, String or BigInt object, or undefined for any other.
-// `Number.prototype.valueOf.call(v)` would read the value past an own
-// `valueOf`, but a builtin method called through `call` links the
-// String exotic object (about 0.26 MB) into every clone
+// The copy takes [[NumberData]] / [[BooleanData]] through the builtin
+// `valueOf`: `Number(v)` and `v == true` would call an own `valueOf`.
+// The `call` links the reified prototype method lane into every clone
+// (about 0.63 MB)
 function __sc_boxed(v: any): any {
-  if (v instanceof Number) return new Number(Number(v));
-  if (v instanceof Boolean) return new Boolean(v == true);
+  if (v instanceof Number) return new Number(Number.prototype.valueOf.call(v));
+  if (v instanceof Boolean) return new Boolean(Boolean.prototype.valueOf.call(v));
   if (v instanceof String) return __sc_string_object(v);
   // `Object(1n)` answers the primitive here, so no BigInt object
   // reaches this
