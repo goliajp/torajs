@@ -61,3 +61,37 @@ pub(crate) fn emit_admitted_set(
     let strict = i64::from(!crate::ssa_lower_set_flavor::cur_fn_is_sloppy(ctx));
     super::emit_any_member_set_dyn(ctx, entry, boxed, key, strict, tag, val, &None, false);
 }
+
+/// Whether a heap value of the type `v_ty` written through an `any`
+/// receiver into the private field `field` fits the field's slot in
+/// every receiver the brand gate lets through: the one class its
+/// mangled name names declares the field with that slot type, and the
+/// receivers carrying the brand are instances of that class or of a
+/// subclass, which lays the field out alike. Such a write takes
+/// [`PRIV_ADMITTED_SET`]; the plain private write keeps a heap value in
+/// the declared-field shadow, where the typed readers of the slot
+/// refuse it.
+///
+/// [`PRIV_ADMITTED_SET`]: crate::ssa_lower_intrinsics_any_cast::PRIV_ADMITTED_SET
+pub(crate) fn private_slot_of_type(ctx: &LowerCtx<'_>, field: &str, v_ty: Type) -> bool {
+    let Some(rest) = field.strip_prefix("__priv_") else {
+        return false;
+    };
+    let mut owners = ctx.ast.class_private_scopes.iter().filter(|(cls, names)| {
+        rest.strip_prefix(cls.as_str())
+            .and_then(|r| r.strip_prefix("__"))
+            .is_some_and(|raw| names.contains(raw))
+    });
+    let (Some((cls, _)), None) = (owners.next(), owners.next()) else {
+        return false;
+    };
+    let Some(Type::Obj(sid)) = ctx.aliases.get(cls) else {
+        return false;
+    };
+    (ctx.struct_layouts.get(sid.0 as usize))
+        .and_then(|layout| layout.iter().find(|(n, _)| n == field))
+        .is_some_and(|(_, t)| *t == v_ty)
+        && ctx
+            .fn_table
+            .contains_key(crate::ssa_lower_intrinsics_any_cast::PRIV_ADMITTED_SET)
+}

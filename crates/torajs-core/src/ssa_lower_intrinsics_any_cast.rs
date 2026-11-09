@@ -64,8 +64,8 @@ pub(crate) fn declare(module: &mut Module, fn_table: &mut HashMap<String, FuncId
 }
 
 /// The object cast kernels only some programs call: [`declare_members`],
-/// [`declare_own`], [`declare_crossed`] and [`declare_as_is`] each
-/// declare theirs when the program may.
+/// [`declare_own`], [`declare_crossed`], [`declare_priv_admitted`] and
+/// [`declare_as_is`] each declare theirs when the program may.
 pub(crate) fn declare_on_demand(
     module: &mut Module,
     fn_table: &mut HashMap<String, FuncId>,
@@ -74,6 +74,7 @@ pub(crate) fn declare_on_demand(
     declare_members(module, fn_table, ast);
     declare_own(module, fn_table, ast);
     declare_crossed(module, fn_table, ast);
+    declare_priv_admitted(module, fn_table, ast);
     declare_as_is(module, fn_table, ast);
     declare_intrinsic(
         module,
@@ -146,8 +147,24 @@ fn declare_crossed(
     declare_intrinsic(module, fn_table, ADMITTED_SET, &params, Type::Void);
 }
 
+/// The private write of a heap value of the field's own type through
+/// an `any` receiver (`ssa_lower_assign_member_any::admitted`); only a
+/// program with a private name declares it.
+fn declare_priv_admitted(
+    module: &mut Module,
+    fn_table: &mut HashMap<String, FuncId>,
+    ast: &crate::ast::Ast,
+) {
+    if ast.class_private_scopes.is_empty() {
+        return;
+    }
+    let params = [Type::Ptr, Type::Ptr, Type::I64, Type::I64, Type::I64];
+    declare_intrinsic(module, fn_table, PRIV_ADMITTED_SET, &params, Type::Void);
+}
+
 pub(crate) const OPEN_CAST: &str = "__torajs_anyv_cast_obj_open";
 pub(crate) const ADMITTED_SET: &str = "__torajs_any_member_set_admitted";
+pub(crate) const PRIV_ADMITTED_SET: &str = "__torajs_any_member_set_priv_admitted";
 
 /// The object cast entries a compiled plan may need beyond the plain
 /// one, as declared in the program.

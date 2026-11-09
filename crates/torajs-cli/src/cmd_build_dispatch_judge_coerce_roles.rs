@@ -66,13 +66,14 @@ pub(crate) const READERS_MORE: [&str; 2] =
     ["__torajs_any_member_get_pair", "__torajs_in_op_any_str"];
 
 /// Keyed writes: (entry, key operand, value operand when one `any`).
-pub(crate) const KEYED_WRITERS: [(&str, usize, Option<usize>); 27] = [
+pub(crate) const KEYED_WRITERS: [(&str, usize, Option<usize>); 28] = [
     ("__torajs_any_index_method_call", 1, None),
     ("__torajs_any_index_set_keyed", 1, None),
     ("__torajs_any_index_set_keyed_soft", 1, None),
     ("__torajs_any_member_set", 1, None),
     ("__torajs_any_member_set_admitted", 1, None),
     ("__torajs_any_member_set_priv", 1, None),
+    ("__torajs_any_member_set_priv_admitted", 1, None),
     ("__torajs_any_member_set_soft", 1, None),
     ("__torajs_any_member_set_with_receiver", 1, None),
     // `super[k] = v` stores onto `this`, `super[k]++` a number

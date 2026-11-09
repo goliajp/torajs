@@ -12,7 +12,7 @@ use crate::ssa_lower::LowerCtx;
 
 mod admitted;
 mod member_set;
-pub(crate) use admitted::{emit_admitted_set, lower_crossed_assign};
+pub(crate) use admitted::{emit_admitted_set, lower_crossed_assign, private_slot_of_type};
 pub(crate) use member_set::{emit_any_member_set, emit_any_member_set_dyn, write_back_recv};
 
 pub(crate) fn lower_dynobj_assign(
@@ -179,7 +179,17 @@ pub(crate) fn lower_dynobj_assign_value(
         }
         _ => panic!("ssa-lower: dynobj assign unsupported value type {v_ty:?}"),
     };
-    emit_any_member_set(ctx, obj_val, field, tag_op, val_op, obj_ident, recv_owned);
+    let heap = v_ty.is_refcounted() && !matches!(v_ty, Type::Str | Type::Substr);
+    if heap && private_slot_of_type(ctx, field, v_ty) {
+        let entry = ctx.fn_table[crate::ssa_lower_intrinsics_any_cast::PRIV_ADMITTED_SET];
+        let key = ctx.intern_string_literal(field);
+        // a class body is strict code: a refusal throws
+        emit_any_member_set_dyn(
+            ctx, entry, obj_val, key, 1, tag_op, val_op, obj_ident, recv_owned,
+        );
+    } else {
+        emit_any_member_set(ctx, obj_val, field, tag_op, val_op, obj_ident, recv_owned);
+    }
     // §13.15.2 — the expression's value is the rhs: transfer an owned
     // temp's stake, share a borrow (see `finish_assign_value`). A
     // ConstPtrNull rhs (null / undefined) is not refcounted and
