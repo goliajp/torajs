@@ -1,0 +1,10 @@
+first,once
+first,added during dispatch
+capture stops,capture after stop false
+one
+stopped before dispatch: 0
+dispatched again: 1 0
+InvalidStateError 11 true
+emitter true true
+false 1 true
+[object EventTarget] [object EventTarget]
