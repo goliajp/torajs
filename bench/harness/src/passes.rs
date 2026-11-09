@@ -15,7 +15,7 @@ use anyhow::Result;
 
 use crate::bench::{self, CacheRejected, RunOutcome};
 use crate::case::Case;
-use crate::machine_probe::{CELL_REDOS, Probe, REDO_PAUSE, Reading, is_clean};
+use crate::machine_probe::{CELL_REDOS, Probe, REDO_PAUSE, Reading, busy_snapshot, is_clean};
 use crate::report::Calibration;
 use crate::runner::Runner;
 
@@ -162,6 +162,7 @@ impl Passes<'_> {
                         pass_brackets.push((label.clone(), pre.ms, post.ms));
                         break outcome;
                     }
+                    busy_snapshot(&label);
                     if tries == CELL_REDOS {
                         eprintln!(
                             "⚠ {label}: still bracketed by a busy probe after {tries} redos \
@@ -258,6 +259,12 @@ fn finish(
         .map(|(mut rec, br)| {
             for (label, pre, post) in br {
                 if !(is_clean(*pre, floor_ms) && is_clean(*post, floor_ms)) {
+                    // no process list exists for these: the probes were clean when read
+                    eprintln!(
+                        "⚠ {label}: probe {pre:.3} / {post:.3} ms is busy against the final floor \
+                         {floor_ms:.3}; pass {} is contaminated",
+                        rec.pass
+                    );
                     rec.dirty.push(label.clone());
                 }
             }
