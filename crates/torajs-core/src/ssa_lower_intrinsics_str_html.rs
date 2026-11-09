@@ -6,8 +6,6 @@
 //! (big / blink / bold / fixed / italics / small / strike / sub /
 //! sup) take `(Str) -> Str`.
 
-use crate::ssa::id_hash::HashMap;
-
 use crate::ssa::{FuncId, Module, Type};
 use crate::ssa_lower::declare_intrinsic;
 
@@ -27,14 +25,16 @@ pub(crate) struct StrHtmlIds {
     pub str_sup: FuncId,
 }
 
-pub(crate) fn declare(module: &mut Module, fn_table: &mut HashMap<String, FuncId>) -> StrHtmlIds {
-    let mut attr =
-        |name: &str| declare_intrinsic(module, fn_table, name, &[Type::Str, Type::Str], Type::Str);
+pub(crate) fn declare(module: &mut Module, fn_table: &mut crate::ssa::FnTable) -> StrHtmlIds {
+    let mut attr = |name: &'static str| {
+        declare_intrinsic(module, fn_table, name, &[Type::Str, Type::Str], Type::Str)
+    };
     let str_anchor = attr("__torajs_str_anchor");
     let str_fontcolor = attr("__torajs_str_fontcolor");
     let str_fontsize = attr("__torajs_str_fontsize");
     let str_link = attr("__torajs_str_link");
-    let mut plain = |name: &str| declare_intrinsic(module, fn_table, name, &[Type::Str], Type::Str);
+    let mut plain =
+        |name: &'static str| declare_intrinsic(module, fn_table, name, &[Type::Str], Type::Str);
     StrHtmlIds {
         str_anchor,
         str_fontcolor,

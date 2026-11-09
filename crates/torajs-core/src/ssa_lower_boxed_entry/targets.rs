@@ -23,7 +23,7 @@ use head::{head_shape, sig_only_slots};
 pub(super) struct TargetTables<'a> {
     pub(super) ast: &'a Ast,
     pub(super) call_retargets: &'a crate::ssa_lower::CallRetargets,
-    pub(super) fn_table: &'a HashMap<String, FuncId>,
+    pub(super) fn_table: &'a crate::ssa::FnTable,
     pub(super) fn_sigs: &'a [(Vec<Type>, Type)],
     pub(super) fn_sig_ids: &'a HashMap<FuncId, ssa::SigId>,
     pub(super) arr_layouts: &'a crate::ssa::ArrLayouts,

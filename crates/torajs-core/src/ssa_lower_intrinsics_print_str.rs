@@ -9,8 +9,6 @@
 //! domain (arr/obj/num/regex/...) into its own sibling once the design
 //! is validated by ship + gate.
 
-use crate::ssa::id_hash::HashMap;
-
 use crate::ssa::{FuncId, Module, Type};
 use crate::ssa_lower::declare_intrinsic;
 
@@ -38,7 +36,7 @@ pub(crate) struct PrintStrIds {
     pub rc_inc: FuncId,
 }
 
-pub(crate) fn declare(module: &mut Module, fn_table: &mut HashMap<String, FuncId>) -> PrintStrIds {
+pub(crate) fn declare(module: &mut Module, fn_table: &mut crate::ssa::FnTable) -> PrintStrIds {
     // Never emitted by the lowering: torajs-egraph's `str_append` pass
     // moves a short static operand of a concat kernel onto these as
     // two immediates (payload bytes, then length and flags), and finds

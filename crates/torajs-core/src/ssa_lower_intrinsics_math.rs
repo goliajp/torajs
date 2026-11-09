@@ -20,8 +20,6 @@
 //!   pointer and returns the lossless sum.
 //! - `math_random() -> f64` — Math.random, [0, 1).
 
-use crate::ssa::id_hash::HashMap;
-
 use crate::ssa::{FuncId, Module, Type};
 use crate::ssa_lower::declare_intrinsic;
 
@@ -72,12 +70,12 @@ pub(crate) struct MathIds {
     pub globalthis_object: FuncId,
 }
 
-pub(crate) fn declare(module: &mut Module, fn_table: &mut HashMap<String, FuncId>) -> MathIds {
+pub(crate) fn declare(module: &mut Module, fn_table: &mut crate::ssa::FnTable) -> MathIds {
     // Helper closures for the common shapes.
-    let f_to_f = |m: &mut Module, t: &mut HashMap<String, FuncId>, name: &'static str| -> FuncId {
+    let f_to_f = |m: &mut Module, t: &mut crate::ssa::FnTable, name: &'static str| -> FuncId {
         declare_intrinsic(m, t, name, &[Type::F64], Type::F64)
     };
-    let ff_to_f = |m: &mut Module, t: &mut HashMap<String, FuncId>, name: &'static str| -> FuncId {
+    let ff_to_f = |m: &mut Module, t: &mut crate::ssa::FnTable, name: &'static str| -> FuncId {
         declare_intrinsic(m, t, name, &[Type::F64, Type::F64], Type::F64)
     };
     MathIds {

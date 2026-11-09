@@ -21,8 +21,6 @@
 //!   `throw_take` for `: any` catch slots that need to rebox via
 //!   `any_box(tag, value)`).
 
-use crate::ssa::id_hash::HashMap;
-
 use crate::ssa::{FuncId, Module, Type};
 use crate::ssa_lower::declare_intrinsic;
 
@@ -33,7 +31,7 @@ pub(crate) struct ThrowIds {
     pub throw_take_tag: FuncId,
 }
 
-pub(crate) fn declare(module: &mut Module, fn_table: &mut HashMap<String, FuncId>) -> ThrowIds {
+pub(crate) fn declare(module: &mut Module, fn_table: &mut crate::ssa::FnTable) -> ThrowIds {
     ThrowIds {
         throw_set: declare_intrinsic(
             module,

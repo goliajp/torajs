@@ -47,8 +47,6 @@
 //!   AggregateError), `Promise.allSettled<number>` (T-17.c —
 //!   Promise<Array<{status: string, value: number}>>).
 
-use crate::ssa::id_hash::HashMap;
-
 use crate::ssa::{FuncId, Module, Type};
 use crate::ssa_lower::declare_intrinsic;
 
@@ -113,7 +111,7 @@ pub(crate) struct PromiseIds {
 // `intrinsics_map_set` / `intrinsics_print_freeze` declare tables;
 // registered as a carve-out candidate in rotation 255's audit, stamp
 // applied on first touch per the ledger's instruction).
-pub(crate) fn declare(module: &mut Module, fn_table: &mut HashMap<String, FuncId>) -> PromiseIds {
+pub(crate) fn declare(module: &mut Module, fn_table: &mut crate::ssa::FnTable) -> PromiseIds {
     // knife 3 — then/catch entries carry the callback-return repr
     // (RFC 20260720-anylane-promise-methods). `finally` joined them
     // in rotation 301: §27.2.5.3 declares `onFinally` as `() => any`

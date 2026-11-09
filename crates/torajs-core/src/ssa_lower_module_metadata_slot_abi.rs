@@ -33,7 +33,7 @@ struct Claimed<'a> {
     /// Each population's rows.
     rows_of: HashMap<String, Vec<&'a str>>,
     ast: &'a crate::ast::Ast,
-    fn_table: &'a crate::ssa::id_hash::HashMap<String, ssa::FuncId>,
+    fn_table: &'a crate::ssa::FnTable,
 }
 
 impl Claimed<'_> {
@@ -87,7 +87,7 @@ pub(crate) fn assert_vtable_slot_abi(
     ast: &crate::ast::Ast,
     module: &Module,
     fn_sig_ids: &crate::ssa::id_hash::HashMap<ssa::FuncId, ssa::SigId>,
-    (views, fn_table): (&Laid, &crate::ssa::id_hash::HashMap<String, ssa::FuncId>),
+    (views, fn_table): (&Laid, &crate::ssa::FnTable),
 ) {
     let mut claimed: HashMap<SlotOf, ShapeOf> = HashMap::new();
     let mut sigs: HashMap<SlotOf, SigOf> = HashMap::new();

@@ -119,7 +119,7 @@ pub(crate) struct Pass1 {
 pub(crate) fn run(
     ast: &Ast,
     module: &mut Module,
-    fn_table: &mut crate::ssa::id_hash::HashMap<String, FuncId>,
+    fn_table: &mut crate::ssa::FnTable,
     aliases: &HashMap<String, Type>,
     arr_layouts: &mut crate::ssa::ArrLayouts,
     fn_sigs: &mut crate::ssa::FnSigs,

@@ -25,8 +25,6 @@
 //!   by a view, consuming the slot's old value: the view's copy lands
 //!   in the old cell when nobody else holds it.
 
-use crate::ssa::id_hash::HashMap;
-
 use crate::ssa::{FuncId, Module, Type};
 use crate::ssa_lower::declare_intrinsic;
 
@@ -43,10 +41,7 @@ pub(crate) struct ExecRecordIds {
     pub str_assign_view: FuncId,
 }
 
-pub(crate) fn declare(
-    module: &mut Module,
-    fn_table: &mut HashMap<String, FuncId>,
-) -> ExecRecordIds {
+pub(crate) fn declare(module: &mut Module, fn_table: &mut crate::ssa::FnTable) -> ExecRecordIds {
     macro_rules! decl {
         ($name:literal, [$($param:ident),*], $ret:ident) => {
             declare_intrinsic(module, fn_table, $name, &[$(Type::$param),*], Type::$ret)

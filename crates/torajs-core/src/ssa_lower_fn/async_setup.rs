@@ -68,7 +68,7 @@ pub(crate) struct SuspendSetup {
 pub(crate) fn preregister(
     ast: &Ast,
     module: &mut Module,
-    fn_table: &mut crate::ssa::id_hash::HashMap<String, FuncId>,
+    fn_table: &mut crate::ssa::FnTable,
     fn_sigs: &mut crate::ssa::FnSigs,
 ) -> SuspendSetup {
     super::async_main::declare(ast, module, fn_table);
@@ -84,7 +84,7 @@ pub(crate) fn preregister(
             ..SuspendSetup::default()
         };
     }
-    let mut decl = |name: &str, params: &[Type], ret: Type| {
+    let mut decl = |name: &'static str, params: &[Type], ret: Type| {
         declare_intrinsic(module, fn_table, name, params, ret)
     };
     let p = Type::Ptr;

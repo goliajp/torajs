@@ -11,8 +11,7 @@
 //! takes a module function index that later symbol names spell.
 
 use crate::ast::ExprId;
-use crate::ssa::id_hash::HashMap;
-use crate::ssa::{FuncId, InstKind, Module, Operand, Type};
+use crate::ssa::{InstKind, Module, Operand, Type};
 use crate::ssa_lower::{LowerCtx, declare_intrinsic};
 use crate::ssa_lower_any_method_call::pack_any_argv;
 
@@ -30,7 +29,7 @@ pub(crate) fn is_timer_name(name: &str) -> bool {
 /// (argv Ptr, argc I64, repeat I64) → owned Any, the Timeout cell, or
 /// undefined with a TypeError pending; (argv Ptr, argc I64) → nothing.
 /// Both borrow the argv.
-pub(crate) fn declare(module: &mut Module, fn_table: &mut HashMap<String, FuncId>) {
+pub(crate) fn declare(module: &mut Module, fn_table: &mut crate::ssa::FnTable) {
     let set_args = [Type::Ptr, Type::I64, Type::I64];
     declare_intrinsic(module, fn_table, SET_SYM, &set_args, Type::Any);
     let clear_args = [Type::Ptr, Type::I64];

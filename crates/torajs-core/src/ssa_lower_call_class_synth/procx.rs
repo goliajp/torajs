@@ -10,10 +10,8 @@
 //! process to the `exit` listeners, and the job count the `beforeExit`
 //! loop reads.
 
-use crate::ssa::id_hash::HashMap;
-
 use crate::ast::ExprId;
-use crate::ssa::{FuncId, InstKind, Module, Operand, Type};
+use crate::ssa::{InstKind, Module, Operand, Type};
 use crate::ssa_lower::{LowerCtx, declare_intrinsic};
 
 /// The callee names this file lowers.
@@ -36,7 +34,7 @@ pub(crate) fn kernel_ty(name: &str) -> Option<crate::check::Type> {
 
 /// Declare both kernels, the reporter and the job count; the caller does
 /// so only when the program names a kernel or the injected end.
-pub(crate) fn declare(module: &mut Module, fn_table: &mut HashMap<String, FuncId>) {
+pub(crate) fn declare(module: &mut Module, fn_table: &mut crate::ssa::FnTable) {
     // an owned Str
     declare_intrinsic(module, fn_table, TEXT, &[Type::F64], Type::Str);
     let three = [Type::F64, Type::F64, Type::F64];

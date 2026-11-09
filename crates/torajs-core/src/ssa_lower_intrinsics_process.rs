@@ -17,8 +17,6 @@
 //! - `process_argv() -> Ptr` — returns Array<Str> built from the
 //!   captured globals. Called by `process.argv` / `Bun.argv`.
 
-use crate::ssa::id_hash::HashMap;
-
 use crate::ssa::{FuncId, Module, Type};
 use crate::ssa_lower::declare_intrinsic;
 
@@ -31,7 +29,7 @@ pub(crate) struct ProcessIds {
     pub process_argv: FuncId,
 }
 
-pub(crate) fn declare(module: &mut Module, fn_table: &mut HashMap<String, FuncId>) -> ProcessIds {
+pub(crate) fn declare(module: &mut Module, fn_table: &mut crate::ssa::FnTable) -> ProcessIds {
     ProcessIds {
         process_exit: declare_intrinsic(
             module,

@@ -23,8 +23,8 @@ pub(crate) mod main_ctx;
 
 pub(crate) fn declare_intrinsic(
     module: &mut Module,
-    fn_table: &mut crate::ssa::id_hash::HashMap<String, FuncId>,
-    name: &str,
+    fn_table: &mut crate::ssa::FnTable,
+    name: &'static str,
     param_tys: &[Type],
     ret_ty: Type,
 ) -> FuncId {
@@ -36,7 +36,7 @@ pub(crate) fn declare_intrinsic(
     }
     // No blocks → declaration only; backend supplies the body.
     let id = FuncId(module.funcs.len() as u32);
-    fn_table.insert(name.to_string(), id);
+    fn_table.insert(name, id);
     module.funcs.push(f);
     id
 }

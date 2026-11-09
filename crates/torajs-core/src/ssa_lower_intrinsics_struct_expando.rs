@@ -17,8 +17,6 @@
 //! only its enumerable twin is new, and it lands here rather than
 //! beside it because that declare fn is registered known debt.
 
-use crate::ssa::id_hash::HashMap;
-
 use crate::ssa::{FuncId, Module, Type};
 use crate::ssa_lower::declare_intrinsic;
 
@@ -45,10 +43,7 @@ pub(crate) struct StructExpandoIds {
     pub own_method_call: FuncId,
 }
 
-pub(crate) fn declare(
-    module: &mut Module,
-    fn_table: &mut HashMap<String, FuncId>,
-) -> StructExpandoIds {
+pub(crate) fn declare(module: &mut Module, fn_table: &mut crate::ssa::FnTable) -> StructExpandoIds {
     StructExpandoIds {
         any_prop_enumerable: declare_intrinsic(
             module,

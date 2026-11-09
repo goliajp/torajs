@@ -98,7 +98,7 @@ pub(crate) fn push_then_twins(
 /// and its call roots the runner.
 pub(super) fn build_twin_run(
     module: &mut Module,
-    fn_table: &mut crate::ssa::id_hash::HashMap<String, FuncId>,
+    fn_table: &mut crate::ssa::FnTable,
     fn_sigs: &mut crate::ssa::FnSigs,
     fn_sig_ids: &mut crate::ssa::id_hash::HashMap<FuncId, SigId>,
 ) -> FuncId {

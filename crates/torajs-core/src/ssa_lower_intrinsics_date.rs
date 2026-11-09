@@ -27,8 +27,6 @@
 
 pub(crate) mod perf;
 
-use crate::ssa::id_hash::HashMap;
-
 use crate::ssa::{FuncId, Module, Type};
 use crate::ssa_lower::declare_intrinsic;
 
@@ -92,12 +90,12 @@ pub(crate) struct DateIds {
 /// `(Date) -> f64` getter shape — 21 of the 42 declarations
 /// (RFC 20260713-date-invalid-time: spec number semantics, NaN when
 /// the receiver is an invalid date)
-fn d_f64(module: &mut Module, fn_table: &mut HashMap<String, FuncId>, name: &str) -> FuncId {
+fn d_f64(module: &mut Module, fn_table: &mut crate::ssa::FnTable, name: &'static str) -> FuncId {
     declare_intrinsic(module, fn_table, name, &[Type::Date], Type::F64)
 }
 
 /// `(Date) -> Str` rendering shape — the 6 to*String declarations
-fn d_str(module: &mut Module, fn_table: &mut HashMap<String, FuncId>, name: &str) -> FuncId {
+fn d_str(module: &mut Module, fn_table: &mut crate::ssa::FnTable, name: &'static str) -> FuncId {
     declare_intrinsic(module, fn_table, name, &[Type::Date], Type::Str)
 }
 
@@ -106,8 +104,8 @@ fn d_str(module: &mut Module, fn_table: &mut HashMap<String, FuncId>, name: &str
 /// family; the trailing i64 mask carries bit k = arg k supplied)
 fn d_set(
     module: &mut Module,
-    fn_table: &mut HashMap<String, FuncId>,
-    name: &str,
+    fn_table: &mut crate::ssa::FnTable,
+    name: &'static str,
     n: usize,
 ) -> FuncId {
     let mut params = vec![Type::Date];
@@ -118,11 +116,11 @@ fn d_set(
 
 /// `(Date, f64) -> f64` single-mandatory-arg setter shape
 /// (`setTime` / annexB `setYear` — no present mask)
-fn d_set1(module: &mut Module, fn_table: &mut HashMap<String, FuncId>, name: &str) -> FuncId {
+fn d_set1(module: &mut Module, fn_table: &mut crate::ssa::FnTable, name: &'static str) -> FuncId {
     declare_intrinsic(module, fn_table, name, &[Type::Date, Type::F64], Type::F64)
 }
 
-pub(crate) fn declare(module: &mut Module, fn_table: &mut HashMap<String, FuncId>) -> DateIds {
+pub(crate) fn declare(module: &mut Module, fn_table: &mut crate::ssa::FnTable) -> DateIds {
     let seven_f64 = &[Type::F64; 7];
     DateIds {
         date_now: declare_intrinsic(module, fn_table, "__torajs_date_now", &[], Type::Date),

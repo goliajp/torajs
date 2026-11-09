@@ -84,7 +84,7 @@ pub(crate) fn declare(
     ast: &Ast,
     (closure_decls, expr_types): (&[(usize, FuncId)], &ExprTypes),
     module: &mut Module,
-    fn_table: &mut crate::ssa::id_hash::HashMap<String, FuncId>,
+    fn_table: &mut crate::ssa::FnTable,
     fn_sig_ids: &mut crate::ssa::id_hash::HashMap<FuncId, ssa::SigId>,
     boxed_entries: &HashMap<FuncId, (FuncId, ssa::SigId)>,
 ) -> TailOwn {

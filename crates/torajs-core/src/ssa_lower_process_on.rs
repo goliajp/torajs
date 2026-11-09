@@ -28,11 +28,9 @@
 //! Lives outside `ssa_lower.rs` so the file-size known-debt #1
 //! god-file doesn't grow on this substrate step.
 
-use crate::ssa::id_hash::HashMap;
-
 use crate::ast::{Expr, ExprId};
 use crate::modules::load_builtin::is_process;
-use crate::ssa::{FuncId, InstKind, Module, Operand, Type};
+use crate::ssa::{InstKind, Module, Operand, Type};
 use crate::ssa_lower::{LowerCtx, declare_intrinsic};
 
 const REG_SIMPLE_SYM: &str = "__torajs_process_on_unhandled_rejection_register_simple";
@@ -41,7 +39,7 @@ const REG_CLOSURE_SYM: &str = "__torajs_process_on_unhandled_rejection_register_
 /// Declare the two `process.on('unhandledRejection', cb)` runtime
 /// registers at module setup. Both take a single pointer-shaped
 /// argument (raw fn ptr or closure env) and return void.
-pub(crate) fn declare(module: &mut Module, fn_table: &mut HashMap<String, FuncId>) {
+pub(crate) fn declare(module: &mut Module, fn_table: &mut crate::ssa::FnTable) {
     declare_intrinsic(module, fn_table, REG_SIMPLE_SYM, &[Type::Ptr], Type::Void);
     declare_intrinsic(module, fn_table, REG_CLOSURE_SYM, &[Type::Ptr], Type::Void);
 }

@@ -7,10 +7,8 @@
 //! two kernels, as every declaration takes a module function index that
 //! later symbol names spell.
 
-use crate::ssa::id_hash::HashMap;
-
 use crate::ast::ExprId;
-use crate::ssa::{FuncId, InstKind, Module, Operand, Type};
+use crate::ssa::{InstKind, Module, Operand, Type};
 use crate::ssa_lower::{LowerCtx, declare_intrinsic};
 
 /// The callee names this file lowers.
@@ -45,7 +43,7 @@ pub(crate) fn kernel_ty(name: &str) -> Option<crate::check::Type> {
 
 /// Declare the encode kernels (`btoa`) or the decode ones (`atob`); the
 /// caller does so only for the direction the program names.
-pub(crate) fn declare(module: &mut Module, fn_table: &mut HashMap<String, FuncId>, decode: bool) {
+pub(crate) fn declare(module: &mut Module, fn_table: &mut crate::ssa::FnTable, decode: bool) {
     let names = if decode {
         [ATOB_VALID, ATOB]
     } else {

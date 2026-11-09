@@ -9,10 +9,8 @@
 //! Declared only for a program that calls them, as every declaration
 //! takes a module function index that later symbol names spell.
 
-use crate::ssa::id_hash::HashMap;
-
 use crate::ast::ExprId;
-use crate::ssa::{FuncId, InstKind, Module, Operand, Type};
+use crate::ssa::{InstKind, Module, Operand, Type};
 use crate::ssa_lower::{LowerCtx, declare_intrinsic, intern_arr_layout};
 
 /// The callee names this file lowers.
@@ -34,7 +32,7 @@ pub(crate) fn kernel_ty(name: &str) -> Option<crate::check::Type> {
 
 /// Declare both kernels; the caller does so only when the program
 /// names either.
-pub(crate) fn declare(module: &mut Module, fn_table: &mut HashMap<String, FuncId>) {
+pub(crate) fn declare(module: &mut Module, fn_table: &mut crate::ssa::FnTable) {
     // the strings borrowed; an owned array of owned Strs answered
     let run_params = [Type::Str, Type::Str, Type::Str, Type::Str, Type::F64];
     declare_intrinsic(module, fn_table, RUN, &run_params, Type::Ptr);

@@ -27,8 +27,6 @@
 //!   returned pointer points at the VALUE slot so all existing
 //!   Load/Store sites in the body still use offset 0.
 
-use crate::ssa::id_hash::HashMap;
-
 use crate::ssa::{FuncId, Module, Type};
 use crate::ssa_lower::declare_intrinsic;
 
@@ -55,10 +53,7 @@ pub(crate) struct ObjCaptureIds {
     pub capture_box_drop_any: FuncId,
 }
 
-pub(crate) fn declare(
-    module: &mut Module,
-    fn_table: &mut HashMap<String, FuncId>,
-) -> ObjCaptureIds {
+pub(crate) fn declare(module: &mut Module, fn_table: &mut crate::ssa::FnTable) -> ObjCaptureIds {
     declare_intrinsic(
         module,
         fn_table,

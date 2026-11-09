@@ -1,8 +1,6 @@
 //! Pass 0 of `lower_inner`: the four intrinsic-declare batches.
 
-use crate::ssa::id_hash::HashMap;
-
-use crate::ssa::{FuncId, Module};
+use crate::ssa::Module;
 
 /// M2.A fix — lifted closures (`__closure_N`) must lower in REVERSE
 /// append order so each closure's CONSTRUCTION site (in its enclosing
@@ -16,7 +14,7 @@ use crate::ssa::{FuncId, Module};
 /// siblings). Split 2026-07-03 (fn-debt decomp); bodies verbatim.
 pub(super) fn declare_intrinsic_batches(
     module: &mut Module,
-    fn_table: &mut HashMap<String, FuncId>,
+    fn_table: &mut crate::ssa::FnTable,
     ast: &crate::ast::Ast,
 ) -> (
     crate::ssa_lower_intrinsics_init_a::InitA,
@@ -73,7 +71,7 @@ pub(super) fn declare_intrinsic_batches(
 fn declare_host_kernels(
     ast: &crate::ast::Ast,
     module: &mut Module,
-    fn_table: &mut HashMap<String, FuncId>,
+    fn_table: &mut crate::ssa::FnTable,
 ) {
     use crate::modules::load_builtin::PROCESS_END;
     use crate::ssa_lower_call_class_synth::{
@@ -138,7 +136,7 @@ impl HostKernels {
         self,
         ast: &crate::ast::Ast,
         module: &mut Module,
-        fn_table: &mut HashMap<String, FuncId>,
+        fn_table: &mut crate::ssa::FnTable,
     ) {
         use crate::ssa_lower_call_class_synth::{
             base64, child_process, crypto, os, process_env, procx, text_codec, url, util_types,

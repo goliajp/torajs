@@ -75,7 +75,7 @@ pub(crate) fn synthesize_promise_thunks(
     ast: &Ast,
     table: &WidthTable,
     module: &mut Module,
-    fn_table: &mut crate::ssa::id_hash::HashMap<String, FuncId>,
+    fn_table: &mut crate::ssa::FnTable,
     fn_sigs: &mut crate::ssa::FnSigs,
     fn_sig_ids: &mut crate::ssa::id_hash::HashMap<FuncId, ssa::SigId>,
     obj_drop_sized_id: FuncId,

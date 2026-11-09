@@ -44,7 +44,7 @@ pub use consts::{
     WEAKREF_ACTIVE_SYM, fold_f64_result,
 };
 pub use fn_sigs::FnSigs;
-pub use ids::{ArrId, BlockId, FuncId, SigId, StringId, StructId, ValueId};
+pub use ids::{ArrId, BlockId, FnTable, FuncId, SigId, StringId, StructId, ValueId};
 pub use module_class_layouts::{ClassLayoutMeta, FieldMetaSpec, MethodMetaSpec, field_type_tag_of};
 pub use module_extras::{LOCAL_LABEL_PREFIX, THEN_TWINS_TABLE, demo_fib40, is_local_label};
 pub use module_methods::{

@@ -55,12 +55,12 @@ pub(super) struct BoxedCoerceIds {
 
 pub(super) fn declare_coerce_intrinsics(
     module: &mut ssa::Module,
-    fn_table: &mut crate::ssa::id_hash::HashMap<String, FuncId>,
+    fn_table: &mut crate::ssa::FnTable,
     heap_slots: bool,
 ) -> BoxedCoerceIds {
     use Type::{Any, I64, Ptr};
     let cast_obj_entries = crate::ssa_lower_intrinsics_any_cast::ObjCastEntries::find(fn_table);
-    let mut d = |name: &str, params: &[Type], ret: Type| {
+    let mut d = |name: &'static str, params: &[Type], ret: Type| {
         crate::ssa_lower_synthesize_main::declare_intrinsic(module, fn_table, name, params, ret)
     };
     BoxedCoerceIds {

@@ -74,7 +74,7 @@ pub(crate) fn run(
     closure_decls: Vec<(usize, FuncId)>,
     ast: &Ast,
     module: &mut Module,
-    fn_table: &crate::ssa::id_hash::HashMap<String, FuncId>,
+    fn_table: &crate::ssa::FnTable,
     signatures: &crate::ssa::id_hash::HashMap<FuncId, Type>,
     fn_sig_ids: &crate::ssa::id_hash::HashMap<FuncId, ssa::SigId>,
     fn_dflt_lits: &crate::ssa_lower_boxed_entry::FnDfltLits,

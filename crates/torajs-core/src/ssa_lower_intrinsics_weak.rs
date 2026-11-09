@@ -17,8 +17,6 @@
 //! - **WeakSet** (T-26.B): create / add / has -> i64 / delete -> i64
 //!   / drop.
 
-use crate::ssa::id_hash::HashMap;
-
 use crate::ssa::{FuncId, Module, Type};
 use crate::ssa_lower::declare_intrinsic;
 
@@ -67,7 +65,7 @@ pub(crate) struct WeakIds {
     pub weakref_new_checked: FuncId,
 }
 
-pub(crate) fn declare(module: &mut Module, fn_table: &mut HashMap<String, FuncId>) -> WeakIds {
+pub(crate) fn declare(module: &mut Module, fn_table: &mut crate::ssa::FnTable) -> WeakIds {
     WeakIds {
         weakref_create: declare_intrinsic(
             module,

@@ -9,8 +9,7 @@
 //! reads `init_b.<group>.<field>` directly in the `Intrinsics { ... }`
 //! literal.
 
-use crate::ssa::id_hash::HashMap;
-use crate::ssa::{FuncId, Module};
+use crate::ssa::Module;
 
 pub(crate) struct InitB {
     pub regex: crate::ssa_lower_intrinsics_regex::RegexIds,
@@ -21,7 +20,7 @@ pub(crate) struct InitB {
     pub object: crate::ssa_lower_intrinsics_object::ObjectIds,
 }
 
-pub(crate) fn declare(module: &mut Module, fn_table: &mut HashMap<String, FuncId>) -> InitB {
+pub(crate) fn declare(module: &mut Module, fn_table: &mut crate::ssa::FnTable) -> InitB {
     InitB {
         regex: crate::ssa_lower_intrinsics_regex::declare(module, fn_table),
         date: crate::ssa_lower_intrinsics_date::declare(module, fn_table),
