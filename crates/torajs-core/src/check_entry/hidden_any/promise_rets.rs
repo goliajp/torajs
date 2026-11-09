@@ -74,14 +74,11 @@ fn typed_spelling(inner: &str) -> bool {
         && !inner.contains("__union(")
 }
 
-/// An async function whose body a generator runs, an async generator,
-/// or a lifted async function value: what its declaration returns is
-/// the driver's promise or the generator object, not a settle of a
-/// value its body computed.
+/// An async generator or a lifted async function value: what its
+/// declaration returns is the generator object or the value's promise,
+/// not a settle of a value its body computed.
 fn driven(ast: &Ast, name: &str) -> bool {
-    ast.async_sm_fns.contains(name)
-        || ast.async_generator_fns.contains(name)
-        || ast.fn_async_value_fns.contains(name)
+    ast.async_generator_fns.contains(name) || ast.fn_async_value_fns.contains(name)
 }
 
 /// Does the returned `e` hand back a promise settled with a value of
