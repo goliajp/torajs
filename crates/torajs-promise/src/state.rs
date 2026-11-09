@@ -223,13 +223,13 @@ unsafe fn raise_reason(pp: *mut Promise) {
 /// `want_repr` of 0 means the caller has no lane in mind at all and
 /// wants the slot as-is.
 ///
-/// A cell still pending after the awaiting site drained the microtask
-/// queue has nothing left that can settle it, and this await cannot
-/// suspend yet. [`__torajs_promise_get_value`] answers 0 there, which
-/// every lane would read as a value that never existed: a null pointer
-/// in a heap slot, `0` / `false` in a Copy slot. So every lane raises
-/// a TypeError instead, through the throw slot a rejection uses — the
-/// same raise as the `any` lane's await.
+/// An await reads here only once its cell has settled: an async frame
+/// suspends on the cell until a job settles it, and a top-level await
+/// runs the host's jobs until it settles or none are left. A cell still
+/// pending here would make [`__torajs_promise_get_value`] answer 0, a
+/// value that never existed (a null pointer in a heap slot, `0` /
+/// `false` in a Copy slot), so it raises a TypeError instead, through
+/// the throw slot a rejection uses.
 ///
 /// # Safety
 /// `p` is NULL or a live Promise cell.
