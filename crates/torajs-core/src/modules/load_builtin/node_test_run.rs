@@ -69,6 +69,18 @@ async function __run_test(t: __TestNode): Promise<void> {
       if (!t.threw) __fail(t, e);
     }
   }
+  // the test's own `after` hooks, which its context adds: a program that
+  // reads no context's `after` links no part of this block (a labeled
+  // block, not a labeled loop, which the for-of desugar would wrap)
+  __after_hooks: {
+    for (const h of t.after) {
+      try {
+        await __call(h, ctx);
+      } catch (e) {
+        if (!t.threw) __fail(t, e);
+      }
+    }
+  }
   __reset_mocks(t);
 }
 

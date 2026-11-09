@@ -24,11 +24,14 @@
 //! one its test's function fails before it ends is cancelled, and one
 //! started after its test finished runs at the root and fails.
 //! `mock` is `internal/test_runner/mock`'s.
-//! Not provided: timeouts, `snapshot` and `run`; a test's context
-//! carries only its `name`, `test` and `mock` (on `TestContext`'s
-//! prototype, as Node's are; a test's function and its `beforeEach`
-//! and `afterEach` hooks are called on it), and a hook that throws
-//! fails the test it ran for with the hook's own error.
+//! A test's context carries its `name`, `test`, `mock` and its own
+//! hooks (`before`, run at once, `after`, run once it and its
+//! subtests' `afterEach` hooks have, and `beforeEach` and `afterEach`
+//! for its subtests), on `TestContext`'s prototype, as Node's are; a
+//! test's function and its hooks are called on it. A member no code
+//! reads is not linked (`ast::lower_builtin_wrapper_calls`).
+//! A hook that throws fails the test it ran for with the hook's own
+//! error. Not provided: timeouts, `snapshot` and `run`.
 //! Running the tests is part two ([`super::node_test_run`]).
 
 pub(super) const SRC: &str = r#"import {
@@ -283,6 +286,23 @@ class TestContext {
   }
   test(name?: any, options?: any, fn?: any): Promise<void> {
     return __declare(false, name, options, fn, "", this.#test).done;
+  }
+  // the test is running: its own `before` hook runs now, and fails it
+  // when it throws or rejects
+  before(fn?: any, options?: any): void {
+    const t = this.#test;
+    __call(fn, this).catch((e: any) => {
+      if (!t.threw) __fail(t, e);
+    });
+  }
+  after(fn?: any, options?: any): void {
+    this.#test.after.push(fn);
+  }
+  beforeEach(fn?: any, options?: any): void {
+    this.#test.beforeEach.push(fn);
+  }
+  afterEach(fn?: any, options?: any): void {
+    this.#test.afterEach.push(fn);
   }
 }
 

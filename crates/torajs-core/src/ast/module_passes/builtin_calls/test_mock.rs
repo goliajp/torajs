@@ -7,10 +7,13 @@
 //! test's function or a hook is called with. Each of those the program
 //! may only call, or read one of [`uses::EXPORT_MEMBERS`] off and call that;
 //! a function literal it hands such a call takes the context the same
-//! way: it reads only `name` off its first parameter, or calls the
-//! context's `test` directly the same way again, and, a function
-//! expression called on the context, reads no `this`. Then no code
-//! holds one of those values: none reads a tracker by name, by a
+//! way: it only reads members off its first parameter that hand the
+//! context on to nothing but such literals again (its `name`, `test`,
+//! `diagnostic`, ...), and, a function expression called on the
+//! context, reads no `this`. Then no code holds one of those values,
+//! and the context members nobody read go ([`context`]). When neither
+//! the `mock` export nor a context's `mock` is read either, none reads
+//! a tracker by name, by a
 //! computed key, or by enumerating, copying or printing the value, all
 //! of which need the value. The mock module's declarations go, and so
 //! do the `mock` export, its store into `test`, a context's `mock`
@@ -31,8 +34,9 @@ use crate::modules::TestDecls;
 use std::collections::{HashMap, HashSet};
 use std::ops::Range;
 
+mod context;
 mod uses;
-use uses::Uses;
+use uses::{Reach, Uses};
 
 /// Drop what the module doc says goes when no code can reach a tracker.
 pub(super) fn drop_unreachable_mock(
@@ -46,9 +50,18 @@ pub(super) fn drop_unreachable_mock(
     }
     let mut mock = mock_names(ast, decls);
     let trackers = trackers(ast, decls, &mock);
-    if reaches_tracker(ast, builtin_exprs, decls, &trackers) {
+    let reach = reach(ast, builtin_exprs, decls, &trackers);
+    if reach.escapes {
         return;
     }
+    let floor = builtin_exprs.iter().map(|r| r.start).min().unwrap_or(0);
+    if reach.tracker {
+        if context::drop_unread_members(ast, decls, &reach.members) {
+            crate::modules::sweep_dead_exprs(ast, floor);
+        }
+        return;
+    }
+    context::drop_unread_members(ast, decls, &reach.members);
     mock.extend(trackers);
     let gone: Vec<bool> = (ast.stmts.iter())
         .map(|s| match s {
@@ -87,7 +100,6 @@ pub(super) fn drop_unreachable_mock(
         ast.exprs[at.0 as usize] = Expr::Ident("undefined".into());
     }
     // no later whole-arena pass may read a dropped statement back
-    let floor = builtin_exprs.iter().map(|r| r.start).min().unwrap_or(0);
     crate::modules::sweep_dead_exprs(ast, floor);
 }
 
@@ -175,15 +187,19 @@ fn trackers(ast: &Ast, decls: &TestDecls, mock: &HashSet<String>) -> HashSet<Str
     }
 }
 
-/// Whether some code outside the built-in modules may read a tracker.
-fn reaches_tracker(
+/// What code outside the built-in modules does with the values of
+/// `test`: whether one escapes the walk, whether a tracker is read, and
+/// what is read off a context.
+fn reach(
     ast: &Ast,
     builtin_exprs: &[Range<usize>],
     decls: &TestDecls,
     trackers: &HashSet<String>,
-) -> bool {
+) -> Reach {
+    let mut reach = Reach::default();
     if has_direct_eval(ast) {
-        return true;
+        reach.escapes = true;
+        return reach;
     }
     // the exports, and a namespace object holding one
     let mut values: Vec<String> = decls.test.iter().cloned().collect();
@@ -203,25 +219,29 @@ fn reaches_tracker(
             continue;
         }
         // a node two parents share is no single use
-        let named = match ast.get_expr(site) {
-            Expr::Ident(n) => !trackers.contains(n),
-            _ => false,
-        };
-        if !seen.insert(site) || !named || !uses.called_through(ast, site) {
-            return true;
+        let followed = seen.insert(site)
+            && match ast.get_expr(site) {
+                Expr::Ident(n) if trackers.contains(n) => {
+                    reach.tracker = true;
+                    true
+                }
+                Expr::Ident(_) => uses.called_through(ast, site, &mut reach),
+                _ => false,
+            };
+        if !followed {
+            reach.escapes = true;
+            return reach;
         }
     }
-    false
+    reach
 }
 
 #[cfg(test)]
 mod tests {
     use crate::ast::{AccessorKind, Stmt};
 
-    /// Whether the program `src` keeps the mock module's tracker class
-    /// once it links; the context's `mock` getter stays exactly when
-    /// the tracker does.
-    fn keeps_mock(tag: &str, src: &str) -> bool {
+    /// The program `src` once it links.
+    fn linked(tag: &str, src: &str) -> crate::ast::Ast {
         let dir =
             std::env::temp_dir().join(format!("torajs-test-mock-{tag}-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
@@ -233,6 +253,14 @@ mod tests {
         let out = crate::modules::resolve_imports(&mut ast, &dir, Some(&entry), conditions);
         std::fs::remove_dir_all(&dir).unwrap();
         out.expect("resolve");
+        ast
+    }
+
+    /// Whether the program `src` keeps the mock module's tracker class
+    /// once it links; the context's `mock` getter stays exactly when
+    /// the tracker does.
+    fn keeps_mock(tag: &str, src: &str) -> bool {
+        let ast = linked(tag, src);
         let kept = (ast.stmts.iter())
             .any(|s| matches!(s, Stmt::ClassDecl { name, .. } if name.ends_with("MockTracker")));
         let getter = ast.stmts.iter().any(|s| match s {
@@ -243,6 +271,68 @@ mod tests {
         });
         assert_eq!(kept, getter, "{src}");
         kept
+    }
+
+    /// The members of a test's context that come and go with what is
+    /// read, as `src` keeps them once it links, and whether it keeps
+    /// the runner's block over a test's own `after` hooks.
+    fn context_members(tag: &str, src: &str) -> (Vec<String>, bool) {
+        let ast = linked(tag, src);
+        let mut kept = Vec::new();
+        for s in &ast.stmts {
+            if let Stmt::ClassDecl { name, methods, .. } = s
+                && name.ends_with("TestContext")
+            {
+                kept.extend((methods.iter()).filter_map(|m| m.name.as_str().map(str::to_string)));
+            }
+        }
+        kept.retain(|m| super::context::ON_DEMAND.iter().any(|(d, _)| d == m));
+        let runner = ast.stmts.iter().any(|s| match s {
+            Stmt::FnDecl { body, .. } => (body.iter())
+                .any(|s| matches!(s, Stmt::Labeled { label, .. } if label == "__after_hooks")),
+            _ => false,
+        });
+        (kept, runner)
+    }
+
+    #[test]
+    fn a_context_member_nobody_reads_goes() {
+        let none = "import { test } from \"node:test\";\n\
+                    test(\"a\", (t) => { console.log(t.name); });\n";
+        assert_eq!(context_members("ctx0", none), (vec![], false));
+        let after = "import { test } from \"node:test\";\n\
+                     test(\"a\", (t) => { t.after(() => {}); });\n";
+        assert_eq!(
+            context_members("ctx1", after),
+            (vec!["after".to_string()], true)
+        );
+        // a tracker read leaves the walk's answer about the context
+        let mock = "import { test } from \"node:test\";\n\
+                    test(\"a\", (t) => { t.mock.fn(); t.beforeEach((u) => u.name); });\n";
+        assert_eq!(
+            context_members("ctx2", mock),
+            (vec!["beforeEach".to_string()], false)
+        );
+    }
+
+    #[test]
+    fn a_context_handed_on_keeps_every_member() {
+        let all: Vec<String> = (super::context::ON_DEMAND.iter())
+            .map(|(m, _)| m.to_string())
+            .collect();
+        let cases = [
+            "import { test } from \"node:test\";\ntest(\"a\", (t) => console.log(t));\n",
+            "import { test } from \"node:test\";\ntest(\"a\", (t) => t.after(console.log));\n",
+            "import { test } from \"node:test\";\nconst f = (t: any) => t.after(() => {});\ntest(\"a\", f);\n",
+            "import { test } from \"node:test\";\ntest(\"a\", function () { this.after(() => {}); });\n",
+        ];
+        for (i, src) in cases.iter().enumerate() {
+            assert_eq!(
+                context_members(&format!("esc{i}"), src),
+                (all.clone(), true),
+                "{src}"
+            );
+        }
     }
 
     #[test]
