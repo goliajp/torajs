@@ -11,6 +11,8 @@ impl Checker {
     pub(crate) fn member_type(&mut self, obj_ty: &Type, name: &str) -> Result<Type, String> {
         match (obj_ty, name) {
             (Type::String, "length") | (Type::Array(_), "length") => Ok(Type::Number),
+            // §24.1.3.10 / §24.2.3.9 — the accessor the `.` spelling reads
+            (Type::Map(..), "size") | (Type::Set, "size") => Ok(Type::Number),
             /* v0.3 #3 — process.platform constant string read. */
             (Type::Object("process"), "platform") => Ok(Type::String),
             (Type::Object("process"), "argv") | (Type::Object("Bun"), "argv") => {

@@ -1,6 +1,6 @@
 //! What the return walk of `hidden_any::returns` looks up by name.
 
-use std::collections::{HashMap, HashSet};
+use crate::ssa::id_hash::{HashMap, HashSet};
 
 use crate::ast::{Expr, ExprId, Stmt};
 use crate::check::Type;
@@ -45,9 +45,9 @@ pub(in crate::num_width) struct Lookups {
 
 impl Lookups {
     pub(super) fn build(a: &Analysis<'_>) -> Self {
-        let mut stores: HashMap<String, Vec<ExprId>> = HashMap::new();
-        let mut call_args: HashMap<String, Vec<Vec<ExprId>>> = HashMap::new();
-        let (mut callees, mut stepped) = (HashSet::new(), HashSet::new());
+        let mut stores: HashMap<String, Vec<ExprId>> = HashMap::default();
+        let mut call_args: HashMap<String, Vec<Vec<ExprId>>> = HashMap::default();
+        let (mut callees, mut stepped) = (HashSet::default(), HashSet::default());
         for e in &a.ast.exprs {
             match e {
                 Expr::Assign { target, value } => {
@@ -75,16 +75,16 @@ impl Lookups {
                 _ => None,
             })
             .collect();
-        let mut user_params = HashMap::new();
-        let mut open_params = HashMap::new();
-        let mut param_anns = HashMap::new();
-        let mut let_anns = HashMap::new();
-        let mut decls: HashMap<String, Vec<Origin>> = HashMap::new();
-        let mut fields = HashMap::new();
-        let mut aliases = HashMap::new();
-        let mut structs = HashSet::new();
-        let mut rets = HashMap::new();
-        let mut written = HashSet::new();
+        let mut user_params = HashMap::default();
+        let mut open_params = HashMap::default();
+        let mut param_anns = HashMap::default();
+        let mut let_anns = HashMap::default();
+        let mut decls: HashMap<String, Vec<Origin>> = HashMap::default();
+        let mut fields = HashMap::default();
+        let mut aliases = HashMap::default();
+        let mut structs = HashSet::default();
+        let mut rets = HashMap::default();
+        let mut written = HashSet::default();
         crate::ast::walk_stmts(&a.ast.stmts, &mut |s| match s {
             Stmt::TypeDecl {
                 name,

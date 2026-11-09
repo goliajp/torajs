@@ -69,6 +69,7 @@ mod cmd_run;
 mod cmd_run_inproc;
 mod cmd_test;
 mod cmd_test_files;
+mod cmd_watch;
 mod conditions_arg;
 #[cfg(test)]
 mod fnexpr_this_escape_tests;
@@ -99,6 +100,8 @@ mod util;
 mod value_class_census_tests;
 #[cfg(test)]
 mod value_class_lower_tests;
+mod watch_set;
+mod watch_sys;
 #[cfg(test)]
 mod widen_ret_tests;
 #[cfg(test)]
@@ -162,6 +165,9 @@ fn main() -> ExitCode {
         // Pipeline: codegen → torajs-obj → torajs-link (in-house toolchain).
         Some("run") | Some("jit") => cmd_run::run(&args[1..]),
         Some("build") => cmd_build::run(&args[1..]),
+        Some("watch") => cmd_watch::run(&args[1..]),
+        // one run of `tr watch`: build, report the imported files, exec
+        Some("__watch-child") => cmd_watch::child(&args[1..]),
         Some("test") => cmd_test::run(&args[1..]),
         Some("lsp") => match lsp::run() {
             Ok(()) => ExitCode::SUCCESS,

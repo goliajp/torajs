@@ -11,7 +11,7 @@
 //! give every number field of `C` the F64 face for writes that cannot
 //! happen.
 
-use std::collections::HashMap;
+use crate::ssa::id_hash::HashMap;
 
 use crate::ast::desugar_async_sm_walk::{visit_expr_children, visit_stmt_exprs};
 use crate::ast::{Ast, ExprId, Stmt};
@@ -27,8 +27,8 @@ impl IdleBodies {
 
     pub(super) fn of(
         ast: &Ast,
-        retargets: &HashMap<ExprId, String>,
-        expr_types: &HashMap<ExprId, Type>,
+        retargets: &std::collections::HashMap<ExprId, String>,
+        expr_types: &std::collections::HashMap<ExprId, Type>,
     ) -> Self {
         let twins = TwinBodies::of(ast).idle(expr_types);
         let mut idle = IdleBodies(
@@ -39,7 +39,7 @@ impl IdleBodies {
         if !idle.0.contains(&true) {
             return idle;
         }
-        let mut sites: HashMap<&str, Vec<ExprId>> = HashMap::new();
+        let mut sites: HashMap<&str, Vec<ExprId>> = HashMap::default();
         for (eid, name) in retargets {
             if is_widened_clone(ast, name) {
                 sites.entry(name.as_str()).or_default().push(*eid);

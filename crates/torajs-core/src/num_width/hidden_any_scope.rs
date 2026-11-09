@@ -5,7 +5,7 @@
 //! A lifted closure reads a captured name through the declaration its
 //! construction site resolved the name to.
 
-use std::collections::HashMap;
+use crate::ssa::id_hash::HashMap;
 
 use super::captures::Body;
 use super::hidden_any::{Decl, Graph, Node, Origin, candidate};
@@ -34,7 +34,7 @@ impl Graph<'_> {
     }
 
     fn block(&mut self, a: &Analysis<'_>, sc: &Scope, stmts: &[&Stmt]) {
-        self.frames.push(HashMap::new());
+        self.frames.push(HashMap::default());
         self.predeclare(a, sc, stmts, false);
         for s in stmts {
             self.stmt(a, sc, s);
@@ -110,7 +110,7 @@ impl Graph<'_> {
         value: Option<ExprId>,
         body: &[&Stmt],
     ) {
-        self.frames.push(HashMap::new());
+        self.frames.push(HashMap::default());
         let origin = value.map_or(Origin::Unknown, Origin::Open);
         let key = self.keys.binding(sc.fn_name, n);
         let node = self.declare(key, n, (None, origin), self.frames.len() - 1);
@@ -231,7 +231,7 @@ impl Graph<'_> {
                 step,
                 body,
             } => {
-                self.frames.push(HashMap::new());
+                self.frames.push(HashMap::default());
                 if let Some(i) = init {
                     self.predeclare(a, sc, &[i], false);
                     self.stmt(a, sc, i);

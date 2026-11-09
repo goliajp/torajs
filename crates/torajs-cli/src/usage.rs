@@ -18,6 +18,23 @@ pub(crate) fn print_usage() {
     println!(
         "                         --deny-net: no network access, fetch rejects with NotCapable"
     );
+    println!("    watch [--conditions <name>]... [--deny-net] <file> [args]...");
+    println!(
+        "                         as run, and again whenever the file or a local module it imports"
+    );
+    println!(
+        "                         changes: the running program gets SIGTERM (SIGKILL after 300 ms),"
+    );
+    println!(
+        "                         `tr watch: <file> changed, restarting` goes to stderr; a failed"
+    );
+    println!(
+        "                         build, or a program that exits by itself, waits for the next"
+    );
+    println!(
+        "                         change; only the program's own process is stopped, not processes"
+    );
+    println!("                         it started; SIGINT / SIGTERM stop both and exit 130 / 143");
     println!("    jit <file>           alias for `run` (back-compat)");
     println!("    tokenize <file>      print the token stream");
     println!("    parse <file>         print the parsed AST");
@@ -37,11 +54,13 @@ pub(crate) fn print_usage() {
         "                         --target-cpu <name>: the arm64 core (see `tr build --help`)"
     );
     println!("                         --conditions <name>, --deny-net: as for run");
-    println!("    test [path]...       build and run each test file (node:test), spec reporter");
+    println!("    test [--test-only] [path]...");
+    println!("                         build and run each test file (node:test), spec reporter");
     println!(
         "                         a directory, or the current one when none is given, is searched"
     );
     println!("                         for Node's default patterns (*.test.ts, test/**/*.js, ...)");
+    println!("                         --test-only: run only the tests marked `only`");
     println!("    ssa-demo             print a hand-built SSA fib40 (P3.5 step 1 leftover)");
     println!("    lsp                  speak Language Server Protocol over stdio");
     println!("    lsp-bench            measure LSP latency on a synthetic 1K-line fixture");

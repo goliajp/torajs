@@ -1,0 +1,38 @@
+in before the mark
+in marked
+in inner before the mark
+in inner marked
+in beside the parent
+in starts a late subtest
+in after the late one
+in late
+in late and throws
+▶ parent
+  ✔ before the mark
+  ✔ marked
+  ▶ nested
+    ✔ inner before the mark
+    ✔ inner marked
+  ✔ nested
+✔ parent
+✔ beside the parent
+✔ starts a late subtest
+✔ after the late one
+✖ late
+✖ late and throws
+ℹ tests 11
+ℹ suites 0
+ℹ pass 9
+ℹ fail 2
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms *
+
+✖ failing tests:
+
+✖ late
+  'test could not be started because its parent finished'
+
+✖ late and throws
+  'test could not be started because its parent finished'

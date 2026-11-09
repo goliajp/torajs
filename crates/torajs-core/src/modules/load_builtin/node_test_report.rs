@@ -14,10 +14,15 @@ pub(super) const REPORT_SRC: &str = r#"import { inspectWith as __inspect } from 
 // one test or suite: its place in the tree and, once it ran, its outcome
 export class TestNode {
   name: string;
-  fn: any;
+  body: any;
   suite: boolean;
   skip: any;
   todo: any;
+  // declared with `only`, and whether a test under it was
+  only: boolean = false;
+  hasOnly: boolean = false;
+  // a line the reporter prints under the test's own
+  note: any = undefined;
   nesting: number;
   parent: any;
   children: any[] = [];
@@ -40,12 +45,24 @@ export class TestNode {
   buildEnd: any = undefined;
   // a microtask has run since the suite's body started
   resumed: boolean = false;
+  // a test's subtests waiting to run, whether one is running and, while
+  // the test waits for them, what it calls once none is
+  queue: any[] = [];
+  draining: boolean = false;
+  drained: any = undefined;
+  // reported, and whether its parent failed before it could finish
+  finished: boolean = false;
+  // the tracker behind its context's `mock`, once used
+  mocks: any = undefined;
+  // the promise its function returned is pending
+  inBody: boolean = false;
+  doomed: boolean = false;
   duration: number = 0;
   done: any;
   settle: any = undefined;
   constructor(name: string, fn: any, suite: boolean, skip: any, todo: any, parent: any) {
     this.name = name;
-    this.fn = fn;
+    this.body = fn;
     this.suite = suite;
     this.skip = skip;
     this.todo = todo;
@@ -102,6 +119,7 @@ export function reportEnd(t: TestNode): void {
   }
   if (__opened.length > 0 && __opened[0] === t) __opened.shift();
   __lines.push(prefix + __indent(t.nesting) + __title(t) + "\n");
+  if (t.note !== undefined) __lines.push(__indent(t.nesting) + "ℹ " + t.note + "\n");
   __count(t);
   if (t.threw) {
     const text = __inspect(t.error, { colors: false, breakLength: Infinity });

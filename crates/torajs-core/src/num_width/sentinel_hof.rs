@@ -15,7 +15,7 @@
 use super::Analysis;
 use super::bound_closures::callback_fn_name;
 use crate::ast::{Expr, Stmt};
-use std::collections::HashSet;
+use crate::ssa::id_hash::HashSet;
 
 use super::sentinel_tables::{SentinelTables, is_sentinel_source};
 
@@ -122,7 +122,7 @@ pub(super) fn collect_sentinel_elems(
     t: &SentinelTables,
     stmts: &[Stmt],
 ) -> HashSet<String> {
-    let mut out = HashSet::new();
+    let mut out = HashSet::default();
     for eid in 0..a.ast.exprs.len() {
         let eid = crate::ast::ExprId(eid as u32);
         match a.ast.get_expr(eid) {

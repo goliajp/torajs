@@ -49,7 +49,7 @@
 //! The direction is one-sided — a missed settlement costs an
 //! optimization, never an answer.
 
-use std::collections::{HashMap, HashSet};
+use crate::ssa::id_hash::{HashMap, HashSet};
 
 use crate::ast::{Ast, BinOp, Expr, ExprId, Stmt, UnaryOp};
 use crate::ssa_lower_bounds_proven::{guard_pair, stmt_taints};
@@ -74,8 +74,8 @@ struct Writes {
 /// non-negative integer at every read the guard dominates.
 pub(super) fn settled_guards(ast: &Ast) -> HashSet<ExprId> {
     let w = census(ast);
-    let mut out = HashSet::new();
-    let mut env = Env::new();
+    let mut out = HashSet::default();
+    let mut env = Env::default();
     scan_seq(ast, &ast.stmts, &mut env, &w, &mut out);
     out
 }
@@ -84,9 +84,9 @@ pub(super) fn settled_guards(ast: &Ast) -> HashSet<ExprId> {
 /// every statement and expression shape to be complete, and being
 /// incomplete here is silent-wrong, not a lost optimization.
 fn census(ast: &Ast) -> Writes {
-    let mut sites: HashMap<String, HashSet<ExprId>> = HashMap::new();
-    let mut steps: HashSet<ExprId> = HashSet::new();
-    let mut captured: HashSet<String> = HashSet::new();
+    let mut sites: HashMap<String, HashSet<ExprId>> = HashMap::default();
+    let mut steps: HashSet<ExprId> = HashSet::default();
+    let mut captured: HashSet<String> = HashSet::default();
     for (i, e) in ast.exprs.iter().enumerate() {
         let eid = ExprId(i as u32);
         match e {
@@ -200,7 +200,7 @@ fn scan_stmt(ast: &Ast, s: &Stmt, env: &mut Env, w: &Writes, out: &mut HashSet<E
         // Every callable body is a top-level FnDecl by now (arrows
         // lifted, methods flattened), so a fresh env per fn is the
         // whole scoping story.
-        Stmt::FnDecl { body, .. } => scan_seq(ast, body, &mut Env::new(), w, out),
+        Stmt::FnDecl { body, .. } => scan_seq(ast, body, &mut Env::default(), w, out),
         Stmt::ExportDecl { inner: Some(i), .. } => scan_stmt(ast, i, env, w, out),
         // Anything else: the loops under it are simply never offered
         // a settlement.
@@ -223,7 +223,7 @@ fn settled(
     if env.get(&i) != Some(&true) || w.captured.contains(&i) {
         return false;
     }
-    let mut seen: HashSet<ExprId> = HashSet::new();
+    let mut seen: HashSet<ExprId> = HashSet::default();
     if let Some(st) = step
         && !expr_steps(ast, st, &i, &mut seen)
     {

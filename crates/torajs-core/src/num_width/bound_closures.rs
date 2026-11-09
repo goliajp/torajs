@@ -19,7 +19,8 @@
 use super::captures::{Body, CaptureMap};
 use super::{Analysis, SlotKeyData, SlotKeyId, SlotKeys};
 use crate::ast::{Ast, Expr, ExprId, Stmt};
-use std::collections::{BTreeSet, HashMap, HashSet};
+use crate::ssa::id_hash::{HashMap, HashSet};
+use std::collections::BTreeSet;
 
 /// The closures a read may denote, sorted.
 #[derive(Clone, PartialEq, Debug)]
@@ -47,9 +48,9 @@ pub(super) fn collect(
 ) -> (BoundClosures, HashSet<ExprId>) {
     // binding key → its declarations; `None` = a binding that is not a
     // `let` / `const` (a for-of element, a catch param)
-    let mut decls: HashMap<SlotKeyId, Vec<Option<(ExprId, bool)>>> = HashMap::new();
+    let mut decls: HashMap<SlotKeyId, Vec<Option<(ExprId, bool)>>> = HashMap::default();
     // read → the binding it resolves to; `None` once two bodies disagree
-    let mut reads: HashMap<ExprId, Option<SlotKeyId>> = HashMap::new();
+    let mut reads: HashMap<ExprId, Option<SlotKeyId>> = HashMap::default();
     for b in bodies {
         b.each_binding(&mut |n, decl| {
             let d = match decl {
@@ -77,10 +78,10 @@ pub(super) fn collect(
     // `const j = h` reads `h` through its own entry, so the map grows
     // one alias hop per pass; the sets only grow, bounded by the
     // closures in the program
-    let mut out = BoundClosures::new();
+    let mut out = BoundClosures::default();
     for pass in 0.. {
         debug_assert!(pass <= decls.len() + 1, "bound-closure fixpoint diverged");
-        let mut by_key: HashMap<SlotKeyId, Candidates> = HashMap::new();
+        let mut by_key: HashMap<SlotKeyId, Candidates> = HashMap::default();
         for (k, ds) in &decls {
             let mut fns = BTreeSet::new();
             let mut exact = true;
@@ -268,7 +269,11 @@ impl Analysis<'_> {
 }
 
 /// Whether class `k` is `c` or descends from it.
-fn descends<'a>(parents: &'a HashMap<String, Option<String>>, mut k: &'a str, c: &str) -> bool {
+fn descends<'a>(
+    parents: &'a std::collections::HashMap<String, Option<String>>,
+    mut k: &'a str,
+    c: &str,
+) -> bool {
     loop {
         if k == c {
             return true;

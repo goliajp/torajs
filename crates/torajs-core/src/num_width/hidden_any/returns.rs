@@ -43,7 +43,7 @@
 //! bigint when an operand of any kind may be one, and a member of a
 //! typed value is what its type declares.
 
-use std::collections::HashSet;
+use crate::ssa::id_hash::HashSet;
 
 use super::{Graph, Node, Origin};
 use crate::ast::{BinOp, Expr, ExprId, UnaryOp};
@@ -73,7 +73,7 @@ impl Graph<'_> {
         }
         let ret = Node::RetAny(sc.fn_name.to_string());
         let mut from = Vec::new();
-        if self.spelled_any((a, sc), e, Read::Value, &mut from, &mut HashSet::new()) {
+        if self.spelled_any((a, sc), e, Read::Value, &mut from, &mut HashSet::default()) {
             self.seeds.push(ret.clone());
         }
         for n in from {

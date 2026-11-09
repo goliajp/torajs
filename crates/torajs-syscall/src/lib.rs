@@ -138,6 +138,8 @@ pub use safe::stack_limit;
 
 pub mod spawn;
 
+pub mod net;
+
 mod host;
 pub use host::{
     DirNames, HttpError, PLATFORM, ReadDir, atomic_wait, atomic_wake_one, capture_backtrace, cwd,

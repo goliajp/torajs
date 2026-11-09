@@ -165,3 +165,63 @@ fn a_file_named_directly_runs_alone() {
     assert_eq!(code, Some(0));
     std::fs::remove_dir_all(&dir).unwrap();
 }
+
+const ONLY: &str = "import { describe, it, test } from \"node:test\";\n\n\
+                    test(\"plain\", () => {});\n\
+                    test.only(\"marked\", () => {});\n\
+                    describe(\"outer\", () => {\n  \
+                    it(\"left\", () => {});\n  \
+                    it(\"kept\", { only: true }, () => {});\n});\n";
+
+const ONLY_NOTE: &str =
+    "\u{2139} 'only' and 'runOnly' require the --test-only command-line option.";
+
+fn only_counts(tests: u32, pass: u32) -> String {
+    format!(
+        "\u{2139} tests {tests}\n\u{2139} suites 1\n\u{2139} pass {pass}\n\u{2139} fail 0\n\
+         \u{2139} cancelled 0\n\u{2139} skipped 0\n\u{2139} todo 0\n\u{2139} duration_ms *\n"
+    )
+}
+
+#[test]
+fn only_needs_the_flag_under_tr_test() {
+    let dir = std::env::temp_dir().join(format!("tr-test-command-only-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join("only.test.ts"), ONLY).unwrap();
+    let (out, code) = tr_test(&dir, &[]);
+    let all = format!(
+        "\u{2714} plain\n\u{2714} marked\n{ONLY_NOTE}\n\u{25B6} outer\n  \u{2714} left\n  \
+         \u{2714} kept\n  {ONLY_NOTE}\n\u{2714} outer\n{}",
+        only_counts(4, 4)
+    );
+    assert_eq!(without_durations(&out), all);
+    assert_eq!(code, Some(0));
+    let (out, code) = tr_test(&dir, &["--test-only"]);
+    let only = format!(
+        "\u{2714} marked\n\u{25B6} outer\n  \u{2714} kept\n\u{2714} outer\n{}",
+        only_counts(2, 2)
+    );
+    assert_eq!(without_durations(&out), only);
+    assert_eq!(code, Some(0));
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+const UNMARKED: &str = "import { describe, it, test } from \"node:test\";\n\n\
+                        test(\"plain\", () => {});\n\
+                        describe(\"outer\", () => {\n  it(\"left\", () => {});\n});\n";
+
+// a file whose tests all are left out counts as one test, as one that
+// declares none does
+#[test]
+fn test_only_runs_no_unmarked_test_even_when_none_is_marked() {
+    let dir = std::env::temp_dir().join(format!("tr-test-command-unmarked-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join("unmarked.test.ts"), UNMARKED).unwrap();
+    let (out, code) = tr_test(&dir, &["--test-only"]);
+    let none = "\u{2714} unmarked.test.ts\n\u{2139} tests 1\n\u{2139} suites 0\n\
+                \u{2139} pass 1\n\u{2139} fail 0\n\u{2139} cancelled 0\n\u{2139} skipped 0\n\
+                \u{2139} todo 0\n\u{2139} duration_ms *\n";
+    assert_eq!(without_durations(&out), none);
+    assert_eq!(code, Some(0));
+    std::fs::remove_dir_all(&dir).unwrap();
+}

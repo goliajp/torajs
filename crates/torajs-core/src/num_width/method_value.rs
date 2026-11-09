@@ -11,7 +11,7 @@
 //! `typeof s`, `s.length`, `x + 1` on a missing argument then answer
 //! as they do for `undefined`, not for the sentinel's bit pattern.
 
-use std::collections::HashSet;
+use crate::ssa::id_hash::HashSet;
 
 use crate::ast::{Expr, ExprId, Param, PropKey, Stmt};
 use crate::check::Type;
@@ -102,7 +102,7 @@ pub(super) fn detached_methods(a: &Analysis<'_>) -> HashSet<String> {
             _ => None,
         })
         .collect();
-    let mut out = HashSet::new();
+    let mut out = HashSet::default();
     for (i, e) in a.ast.exprs.iter().enumerate() {
         let Expr::Member { obj, name } = e else {
             continue;

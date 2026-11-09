@@ -2,7 +2,7 @@
 //! back: a method by its declaration, a field or getter by its
 //! annotation.
 
-use std::collections::HashSet;
+use crate::ssa::id_hash::HashSet;
 
 use super::receivers::Receiver;
 use super::{Read, builtins, lookups};

@@ -9,7 +9,7 @@
 
 use torajs_core::ssa::{FuncId, InstKind, Module, Operand};
 
-const PUSH_NAMES: [&str; 2] = ["__torajs_arr_push", "__torajs_arr_push_non_deque"];
+pub(crate) const PUSH_NAMES: [&str; 2] = ["__torajs_arr_push", "__torajs_arr_push_non_deque"];
 
 /// The module's typed array push kernels.
 #[derive(Debug, Clone, Copy)]

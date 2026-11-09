@@ -89,10 +89,10 @@ use slot_keys::{Atom, KeyMap, KeySet, SlotKeyData, SlotKeyId, SlotKeys};
 pub(crate) use width_table::WidthTable;
 
 use crate::ast::{Ast, ExprId, GenericStructDecls, Stmt};
+use crate::ssa::id_hash::{HashMap, HashSet};
 use fallthrough::{alias_fallthrough_closures, seed_and_walk_fn};
 use lattice::{Dep, W, dump_f64_classes, fixpoint, join, literal_is_f64};
 use sentinel_tables::close_sentinel_tables;
-use std::collections::{HashMap, HashSet};
 
 pub(super) struct Scope<'a> {
     /// Enclosing fn name; `""` = module top level (locals resolve to
@@ -108,20 +108,20 @@ pub(super) struct Analysis<'a> {
     /// width a value arrives with depends on how lowering will
     /// materialize it rather than on where it came from — see the
     /// `Expr::As` arm in `width.rs`.
-    pub(super) expr_types: &'a HashMap<ExprId, crate::check::Type>,
+    pub(super) expr_types: &'a std::collections::HashMap<ExprId, crate::check::Type>,
     /// The members of each expression the checker types a union, as
     /// narrowed where it is read (`check::union_narrow::UnionFacts`).
-    pub(super) union_types: &'a HashMap<ExprId, crate::check::Type>,
+    pub(super) union_types: &'a std::collections::HashMap<ExprId, crate::check::Type>,
     /// Per-call-site monomorphization retargets — a generic call's
     /// callee ident still spells the generic name in the AST; the
     /// edges must land on the mono instance lowering actually calls.
-    pub(super) retargets: &'a HashMap<ExprId, String>,
+    pub(super) retargets: &'a std::collections::HashMap<ExprId, String>,
     /// Demoted speculative class-method rewrites (check.rs proved the
     /// receiver is a builtin container; ssa_lower already restored
     /// the member-call shape at these ExprIds). The `get` arm's
     /// `any_class_owns_method` gate is bypassed for them — receiver
     /// identity is typed evidence, not a name guess.
-    pub(super) demoted: &'a HashMap<ExprId, ExprId>,
+    pub(super) demoted: &'a std::collections::HashMap<ExprId, ExprId>,
     /// name → ordered param names, for call-arg → Param edges.
     pub(super) fn_params: HashMap<String, Vec<String>>,
     pub(super) bound_closures: bound_closures::BoundClosures,
@@ -276,10 +276,10 @@ pub(super) struct Analysis<'a> {
 /// walks) with the same retarget map lowering uses.
 pub(crate) fn analyze(
     ast: &Ast,
-    retargets: &HashMap<ExprId, String>,
-    demoted: &HashMap<ExprId, ExprId>,
-    expr_types: &HashMap<ExprId, crate::check::Type>,
-    union_types: &HashMap<ExprId, crate::check::Type>,
+    retargets: &std::collections::HashMap<ExprId, String>,
+    demoted: &std::collections::HashMap<ExprId, ExprId>,
+    expr_types: &std::collections::HashMap<ExprId, crate::check::Type>,
+    union_types: &std::collections::HashMap<ExprId, crate::check::Type>,
 ) -> WidthTable {
     let keys = SlotKeys::default();
     let bodies = captures::bodies(ast);
@@ -333,10 +333,10 @@ pub(crate) fn analyze(
         promises: promise_entry::reads_number_promises(ast, expr_types),
         bounds_stack: Vec::new(),
         lower_settled: bounds_lower::settled_guards(ast),
-        proven_reads: HashSet::new(),
-        settled_reads: HashSet::new(),
-        char_code_proven: HashSet::new(),
-        sentinel_member_reads: HashSet::new(),
+        proven_reads: HashSet::default(),
+        settled_reads: HashSet::default(),
+        char_code_proven: HashSet::default(),
+        sentinel_member_reads: HashSet::default(),
         mag: Default::default(),
         nonzero_negs,
         hof_receivers: Vec::new(),
@@ -356,8 +356,8 @@ pub(crate) fn analyze(
     // old `: number`-pinned I64 (the FpToSi truncation face).
     let top_scope = Scope {
         fn_name: "",
-        params: HashSet::new(),
-        locals: HashSet::new(),
+        params: HashSet::default(),
+        locals: HashSet::default(),
     };
     // Ahead of the walk: the fall-through table below asks whether a
     // body hands the sentinel back, and returning a parameter that a
@@ -420,6 +420,7 @@ pub(crate) fn analyze(
 mod tests {
     use super::*;
     use crate::{lexer, parser};
+    use std::collections::HashMap;
 
     struct Slots(WidthTable);
     impl Slots {
@@ -433,10 +434,10 @@ mod tests {
         let ast = parser::parse(src, &tokens).expect("parse");
         Slots(analyze(
             &ast,
-            &HashMap::new(),
-            &HashMap::new(),
-            &HashMap::new(),
-            &HashMap::new(),
+            &HashMap::default(),
+            &HashMap::default(),
+            &HashMap::default(),
+            &HashMap::default(),
         ))
     }
 

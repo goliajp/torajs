@@ -15,7 +15,7 @@
 use super::{Analysis, Scope, SlotKeyId, SlotKeys, W, let_names};
 use crate::ast::desugar_async_sm_walk::{visit_expr_children, visit_stmt_exprs};
 use crate::ast::{Ast, Expr, ExprId, Stmt};
-use std::collections::{HashMap, HashSet};
+use crate::ssa::id_hash::{HashMap, HashSet};
 
 /// Lifted fn → captured name → the creator-side binding it reads.
 /// `None` marks a capture whose binding could not be pinned to one
@@ -114,8 +114,8 @@ impl Body<'_> {
 pub(super) fn bodies(ast: &Ast) -> Vec<Body<'_>> {
     let mut top = Body {
         name: String::new(),
-        params: HashSet::new(),
-        locals: HashSet::new(),
+        params: HashSet::default(),
+        locals: HashSet::default(),
         stmts: Vec::new(),
     };
     let mut out = Vec::new();
@@ -127,7 +127,7 @@ pub(super) fn bodies(ast: &Ast) -> Vec<Body<'_>> {
             top.stmts.push(stmt);
             continue;
         };
-        let mut locals = HashSet::new();
+        let mut locals = HashSet::default();
         for b in body {
             let_names::collect_let_names(b, &mut locals);
         }
@@ -159,13 +159,13 @@ pub(super) fn collect_captures(
             }
         });
     }
-    let mut caps = CaptureMap::new();
+    let mut caps = CaptureMap::default();
     let mut passes = 0;
     loop {
         // one pass per closure nesting level
         passes += 1;
         debug_assert!(passes <= sites.len() + 2, "capture fixpoint diverged");
-        let mut next = CaptureMap::new();
+        let mut next = CaptureMap::default();
         for (b, cf, names) in &sites {
             let m = next.entry((*cf).clone()).or_default();
             for n in names.iter() {

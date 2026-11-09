@@ -7,14 +7,51 @@
 //! `TORAJS_PRE_EGRAPH_PRUNE_OFF=1` / `TORAJS_POST_EGRAPH_PRUNE_OFF=1`
 //! keep every body at that point (bisect gates);
 //! `TORAJS_PRE_EGRAPH_PRUNE_DIAG=1` prints the removed functions.
+//!
+//! After the first pruning, the declarations nothing names any longer
+//! are dropped and the function ids renumbered
+//! (`torajs_core::ssa::compact`), keeping those the e-graph and the
+//! code generator look up by name. `TORAJS_PRE_EGRAPH_COMPACT_OFF=1`
+//! keeps every declaration; `TORAJS_PRE_EGRAPH_COMPACT_DIAG=1` prints
+//! the dropped names and every later lookup of one.
 
 use torajs_core::ssa::{FuncId, Module};
 
 pub(crate) fn prune_unreachable(module: &mut Module) {
-    if off("TORAJS_PRE_EGRAPH_PRUNE_OFF") {
-        return;
+    prune_then_compact(
+        module,
+        !off("TORAJS_PRE_EGRAPH_PRUNE_OFF"),
+        !off("TORAJS_PRE_EGRAPH_COMPACT_OFF"),
+    );
+}
+
+fn prune_then_compact(module: &mut Module, prune_on: bool, compact_on: bool) {
+    if prune_on {
+        prune(module, "pre-egraph");
     }
-    prune(module, "pre-egraph");
+    if compact_on {
+        compact(module);
+    }
+}
+
+fn compact(module: &mut Module) {
+    let diag = std::env::var_os("TORAJS_PRE_EGRAPH_COMPACT_DIAG").is_some();
+    torajs_core::ssa::compact::set_diag(diag);
+    let keep: Vec<&str> = (torajs_egraph::func_ids::LOOKED_UP_BY_NAME.iter())
+        .chain(&torajs_codegen::LOOKED_UP_BY_NAME)
+        .copied()
+        .collect();
+    // the process exits soon after the link, and freeing these one by
+    // one costs more than finding them
+    let n = torajs_core::ssa::compact::compact_declarations(module, &keep, |f| {
+        if diag {
+            eprintln!("[pre-egraph-compact] removed: {}", f.name);
+        }
+        std::mem::forget(f);
+    });
+    if diag {
+        eprintln!("[pre-egraph-compact] {n} declarations removed");
+    }
 }
 
 /// Inlining has left callees nothing calls, and the escapes the
@@ -52,3 +89,7 @@ fn diag(module: &Module, removed: &[FuncId], at: &str) {
         eprintln!("[{at}-prune] {} fns removed", removed.len());
     }
 }
+
+#[cfg(test)]
+#[path = "cmd_build_prune_tests.rs"]
+mod tests;

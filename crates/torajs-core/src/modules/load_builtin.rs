@@ -35,6 +35,7 @@ mod node_stream_transform;
 mod node_stream_util;
 mod node_stream_writable;
 mod node_test;
+mod node_test_mock;
 mod node_test_report;
 mod node_util;
 mod node_util_comparisons;
@@ -249,6 +250,7 @@ fn ts_source(name: &str) -> Option<&'static [&'static str]> {
         "util/types" => Some(&[node_util_types::SRC]),
         "test" => Some(&[node_test::SRC]),
         "internal/test_runner/reporter" => Some(&[node_test_report::REPORT_SRC]),
+        "internal/test_runner/mock" => Some(&[node_test_mock::MOCK_SRC]),
         _ => None,
     }
 }

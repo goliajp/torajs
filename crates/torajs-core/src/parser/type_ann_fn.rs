@@ -247,7 +247,14 @@ impl Parser<'_> {
                 let pty = crate::check_type_ann::optional_ann(pty, name_question_colon);
                 params.push(pty);
                 match self.peek() {
-                    Token::Comma => self.pos += 1,
+                    Token::Comma => {
+                        self.pos += 1;
+                        // a trailing comma ends the list; `(T,)` is no grouped type
+                        if matches!(self.peek(), Token::RParen) {
+                            fn_shape_pinned = true;
+                            break;
+                        }
+                    }
                     Token::RParen => break,
                     t => {
                         return Err(format!(
@@ -377,5 +384,19 @@ mod tests {
     #[test]
     fn a_grouped_type_cannot_take_type_parameters() {
         assert!(!parses("let f: <T>((x: T) => T) = null as any;"));
+    }
+
+    #[test]
+    fn a_trailing_comma_ends_the_parameter_list() {
+        assert_eq!(
+            let_anns("let f: (a: string,\n) => string = null as any;"),
+            ["__fn(string)->(string)"]
+        );
+        assert_eq!(
+            let_anns("let g: (number,) => void = null as any;"),
+            ["__fn(number)->(void)"]
+        );
+        assert!(!parses("let h: (number,) = null as any;"));
+        assert!(!parses("let k: (a: number,,) => void = null as any;"));
     }
 }

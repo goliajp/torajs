@@ -1,0 +1,37 @@
+3 7
+2 2
+[ 1, 2 ] 3 undefined undefined undefined
+object true arguments,error,result,stack,target,this
+add 2 []
+calls is a copy 2
+undefined [ 5 ] undefined original 0
+caught bad
+undefined bad
+10
+-3
+100 -3
+0 7 0 0
+8
+0 0
+7
+9 9 2
+4 1
+11 1 true true
+30
+13 true
+13 false
+mocked
+hi
+1 2
+fake 1 1 true
+real
+✔ context mock
+✔ after context mock
+ℹ tests 2
+ℹ suites 0
+ℹ pass 2
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms *
