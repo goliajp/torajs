@@ -17,7 +17,7 @@ use crate::ast::{Expr, ExprId, Param, PropKey, Stmt};
 use crate::check::Type;
 use crate::ssa_lower_boxed_entry::DfltLit;
 
-use super::Analysis;
+use super::{Analysis, SlotKeyId};
 
 impl<'a> Analysis<'a> {
     /// `obj.name` in value position, `obj` a class instance: the
@@ -63,6 +63,19 @@ impl<'a> Analysis<'a> {
                 }
             }
         }
+    }
+
+    /// A builtin static held as a value (`const f: (s: string) =>
+    /// number = parseFloat`): its calls answer through the boxed entry
+    /// a double, `NaN` included, so the binding's result face is F64.
+    pub(super) fn seed_builtin_value_ret(&mut self, key: SlotKeyId, init: ExprId) {
+        let ns_static = crate::ssa_lower_stmt_let_decl_method_value::ns_static_value_id;
+        if ns_static(self.ast, self.expr_types, init).is_none() {
+            return;
+        }
+        let rk = self.keys.field(key, "__ret");
+        self.mark_containerish(rk);
+        self.add_container_constraint(rk, super::magnitude::f64_flow());
     }
 
     /// The declared body behind `obj.name` when `obj` is a class

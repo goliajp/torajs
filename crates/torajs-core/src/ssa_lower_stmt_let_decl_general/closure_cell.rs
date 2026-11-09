@@ -39,7 +39,15 @@ use crate::ssa_lower::LowerCtx;
 ///   code-address slot buys nothing; the closure slot spells
 ///   `undefined` with the same generic cell a FnSig slot does, and it
 ///   also holds a closure the binding is later given.
+/// - builtin static read as a value (`Array.isArray`, `parseInt`) —
+///   the interned ns-static cell.
 pub(super) fn init_yields_closure_cell(ctx: &LowerCtx, init: ExprId) -> bool {
+    if crate::ssa_lower_stmt_let_decl_method_value::ns_static_member_init_id(ctx, init).is_some()
+        && !matches!(ctx.ast.get_expr(init), Expr::Ident(n)
+            if ctx.locals.contains_key(n) || ctx.globals.contains_key(n))
+    {
+        return true;
+    }
     match ctx.ast.get_expr(init) {
         Expr::Closure { .. } => true,
         // the assertion has no runtime face (`const g: F = h!`)

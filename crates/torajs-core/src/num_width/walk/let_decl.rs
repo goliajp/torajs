@@ -47,6 +47,7 @@ impl Analysis<'_> {
         self.add_constraint(key, w);
         self.alias_guarded(key, init, scope);
         self.fn_value_flow(key, init, scope);
+        self.seed_builtin_value_ret(key, init);
         self.walk_expr(init, scope);
     }
 

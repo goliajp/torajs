@@ -52,6 +52,22 @@ pub(crate) fn record(ast: &mut Ast) {
         let ann_is_variadic = type_ann.as_deref().is_some_and(|a| a.contains("__rest("));
         let is_variadic = match ast.get_expr(*init) {
             Expr::Closure { fn_name, .. } => ann_is_variadic || fn_decl_is_variadic(ast, fn_name),
+            // a builtin static read as a value (`Array.isArray`,
+            // `parseInt`): its cell's code address is the typed-slot
+            // boundary, its boxed entry the real dispatcher
+            Expr::Member { obj, name }
+                if matches!(ast.get_expr(*obj),
+                Expr::Ident(ns) if torajs_rc::ns_static_id(ns, name) != torajs_rc::NS_STATIC_UNKNOWN
+                    && !super::toplevel_binds(ast, ns)) =>
+            {
+                true
+            }
+            Expr::Ident(g)
+                if crate::ssa_lower_ident::bare_global_ns_static_id(g).is_some()
+                    && !super::toplevel_binds(ast, g) =>
+            {
+                true
+            }
             // An ALIAS of such a binding (`const gb = ga`) holds the
             // identical env cell, so it is called the identical way.
             // Asked through the same one-hop spelling the alias's

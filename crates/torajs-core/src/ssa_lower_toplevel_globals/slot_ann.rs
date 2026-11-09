@@ -106,7 +106,10 @@ pub(super) fn slot_ty_from_ann(
         written,
         (cell_fns, globals),
         (degraded, widened),
-    );
+    ) || crate::ssa_lower_stmt_let_decl_method_value::ns_static_value_id(
+        ast, expr_types, peeled,
+    )
+    .is_some();
     // K.4's global-init store lane has no Any→Closure conversion: such
     // a slot stays main-local, where the fn-local let lane converts
     // (`initial_let_ty` mirror); a named-fn read of it is the recorded
