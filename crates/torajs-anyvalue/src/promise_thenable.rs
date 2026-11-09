@@ -25,8 +25,8 @@
 //! record over the same promise (`promise_with_resolvers::
 //! mint_resolving_pair`), which is why that record is per pair. The
 //! kernel [`__torajs_anyv_promise_resolve`] is the whole of
-//! PromiseResolve for the two lowering sites that spell it (`await`'s
-//! `__torajs_await_resolve`, `Promise.resolve(any)`), falling back to
+//! PromiseResolve for the lowering sites that spell it
+//! (`Promise.resolve(any)` among them), falling back to
 //! torajs-promise's `resolve_any` for the promise pass-through and the
 //! plain fulfill.
 
