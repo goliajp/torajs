@@ -20,8 +20,9 @@
 //!   value; drop dec's via `value_drop_heap`), thenable absorption
 //!   (`Promise.resolve(p)` where p is itself a Promise mirrors p's
 //!   (state, value) tuple inc'ing the inner's resolved-value rc).
-//! - **Lifecycle**: `promise_drop`, `promise_get_value` (T-15.g.2 —
-//!   `await p` desugars to `p.value` Member access at parse time).
+//! - **Lifecycle**: `promise_drop`, and `promise_get_value_as`, which
+//!   reads a settled cell's value word in the form the awaiting lane
+//!   asks for (an await suspends its frame until the cell settles).
 //! - **`.then(cb)`** simple (T-15.g.3, i64→i64 MVP, cb is generic Ptr
 //!   FnSig at SSA / opaque ptr at C boundary) + closure (T-15.g.5,
 //!   cb is env block pointer, runtime loads fn_addr from env+8 +
@@ -76,7 +77,6 @@ pub(crate) struct PromiseIds {
     pub promise_patched_result: FuncId,
     pub promise_stamp_repr: FuncId,
     pub promise_drop: FuncId,
-    pub promise_get_value: FuncId,
     pub promise_get_value_as: FuncId,
     pub promise_then_simple: FuncId,
     pub promise_then_passthrough: FuncId,
@@ -221,16 +221,9 @@ pub(crate) fn declare(module: &mut Module, fn_table: &mut HashMap<String, FuncId
             &[Type::Promise],
             Type::Void,
         ),
-        promise_get_value: declare_intrinsic(
-            module,
-            fn_table,
-            "__torajs_promise_get_value",
-            &[Type::Promise],
-            Type::I64,
-        ),
-        // RFC 20260727 blade 3 — the same read, told which typed lane
-        // the awaiting site will cast into so a cell settled from an
-        // `any` gets unboxed instead of reinterpreted.
+        // the settled cell's value word, told which typed lane the
+        // awaiting site will cast into so a cell settled from an `any`
+        // gets unboxed instead of reinterpreted
         promise_get_value_as: declare_intrinsic(
             module,
             fn_table,
