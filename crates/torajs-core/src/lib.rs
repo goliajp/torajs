@@ -1,8 +1,7 @@
-//! The torajs compiler library: lex → parse → desugar → typecheck → SSA
-//! lower. Downstream AOT codegen + Mach-O emit + linking lives in
-//! torajs-codegen → torajs-obj → torajs-link. Public modules let
-//! downstream callers (`torajs-cli`, the conformance and bench
-//! harnesses) drive any sub-stage of the pipeline directly.
+//! The torajs compiler library: lex → parse → desugar → typecheck → SSA lower. Downstream
+//! AOT codegen + Mach-O emit + linking lives in torajs-codegen → torajs-obj → torajs-link.
+//! Public modules let downstream callers (`torajs-cli`, the conformance and bench harnesses)
+//! drive any sub-stage of the pipeline directly.
 
 pub mod ast;
 pub mod ast_closure_param_tag;

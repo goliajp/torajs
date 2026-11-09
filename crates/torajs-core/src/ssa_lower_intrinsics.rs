@@ -4,9 +4,7 @@
 // nested-struct or trait-impl-per-arm design — not worth the invasive refactor
 // for what is fundamentally a flat data table.
 
-//! `Intrinsics` — flat table of `FuncId` slots for every backend-
-//! provided runtime entry point extracted from `ssa_lower.rs` chunk
-//! 407 — Path A.3-batch28.
+//! `Intrinsics` — flat table of `FuncId` slots for every backend-provided runtime entry point.
 //!
 //! Populated during `lower()`'s Pass 1 by `declare_intrinsic` (see
 //! `ssa_lower_synthesize_main.rs`); read at every SSA emit site that
