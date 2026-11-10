@@ -108,14 +108,9 @@ fn utf16_step(
     endian: Endian,
 ) -> impl FnMut(&mut [u8], &[u8], bool, bool, &mut Vec<u8>) -> Result<(), DecodeError> {
     move |cells, bytes, last, fatal, out| {
-        let mut d = Utf16Decoder {
-            lead_byte: (cells[0] & 1 != 0).then_some(cells[1]),
-            lead_surrogate: (cells[0] & 2 != 0).then(|| u16::from_le_bytes([cells[2], cells[3]])),
-        };
+        let mut d = Utf16Decoder::from_bytes([cells[0], cells[1], cells[2], cells[3]]);
         let r = d.decode(endian, bytes, last, fatal, out);
-        cells[0] = u8::from(d.lead_byte.is_some()) | u8::from(d.lead_surrogate.is_some()) << 1;
-        cells[1] = d.lead_byte.unwrap_or(0);
-        cells[2..4].copy_from_slice(&d.lead_surrogate.unwrap_or(0).to_le_bytes());
+        cells[..4].copy_from_slice(&d.to_bytes());
         r
     }
 }
@@ -287,7 +282,7 @@ pub unsafe extern "C" fn __torajs_text_decode_kind(
             }
             Family::Utf8 => __torajs_text_decode(input, state, flags),
             // SAFETY: the constructor stores no other kind
-            Family::MultiByte | Family::Replacement => core::hint::unreachable_unchecked(),
+            _ => core::hint::unreachable_unchecked(),
         }
     }
 }

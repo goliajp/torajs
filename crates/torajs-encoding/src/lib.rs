@@ -25,8 +25,10 @@ pub mod utf16;
 
 pub use encoding::Encoding;
 
-/// Which decoder an encoding decodes with.
+/// Which decoder an encoding decodes with. A multi-byte encoding that
+/// gains a decoder moves to a family of its own.
 #[derive(Clone, Copy, Debug)]
+#[non_exhaustive]
 pub enum Family {
     /// UTF-8, whose decoder `core::str::from_utf8` already is.
     Utf8,
@@ -64,6 +66,14 @@ impl Encoding {
 /// A fatal decoder met input its encoding cannot decode.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct DecodeError;
+
+impl core::fmt::Display for DecodeError {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        f.write_str("the input is not valid in its encoding")
+    }
+}
+
+impl core::error::Error for DecodeError {}
 
 /// U+FFFD in UTF-8.
 const REPLACEMENT: [u8; 3] = [0xEF, 0xBF, 0xBD];

@@ -1,6 +1,7 @@
-// CODEGEN: generated from the WHATWG Encoding Standard's data files,
-// https://encoding.spec.whatwg.org/encodings.json and
-// https://encoding.spec.whatwg.org/index-<name>.txt; do not edit by hand.
+// CODEGEN: tools/gen_tables.py over the WHATWG Encoding Standard's data
+// files https://encoding.spec.whatwg.org/encodings.json and
+// https://encoding.spec.whatwg.org/index-<name>.txt, then rustfmt; do not
+// edit by hand.
 
 //! The legacy single-byte indexes (§9): entry `p` is the code point of
 //! byte `0x80 + p`, 0 where the index has no entry.

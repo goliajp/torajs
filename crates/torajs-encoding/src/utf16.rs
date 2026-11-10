@@ -23,12 +23,36 @@ pub enum Endian {
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Utf16Decoder {
     /// The first byte of a code unit whose second byte is yet to come.
-    pub lead_byte: Option<u8>,
+    lead_byte: Option<u8>,
     /// A high surrogate whose low surrogate is yet to come.
-    pub lead_surrogate: Option<u16>,
+    lead_surrogate: Option<u16>,
 }
 
 impl Utf16Decoder {
+    /// The state as four bytes, for a caller that keeps it outside the
+    /// decoder: which halves are pending (bit 0 the lead byte, bit 1 the
+    /// lead surrogate), the lead byte, the lead surrogate little-endian.
+    /// A half that is not pending is 0.
+    pub fn to_bytes(self) -> [u8; 4] {
+        let [s0, s1] = self.lead_surrogate.unwrap_or(0).to_le_bytes();
+        let pending =
+            u8::from(self.lead_byte.is_some()) | u8::from(self.lead_surrogate.is_some()) << 1;
+        [pending, self.lead_byte.unwrap_or(0), s0, s1]
+    }
+
+    /// The state [`Self::to_bytes`] wrote. Bits 2 to 7 of the first byte
+    /// are ignored, and so is a byte of a half that is not pending; a
+    /// lead surrogate that is not a high surrogate decodes as the
+    /// standard's decoder would have left none.
+    pub fn from_bytes(b: [u8; 4]) -> Self {
+        let surrogate = u16::from_le_bytes([b[2], b[3]]);
+        Utf16Decoder {
+            lead_byte: (b[0] & 1 != 0).then_some(b[1]),
+            lead_surrogate: (b[0] & 2 != 0 && (0xD800..=0xDBFF).contains(&surrogate))
+                .then_some(surrogate),
+        }
+    }
+
     /// Decode the chunk `input`, appending UTF-8 to `out`; `last` marks
     /// the end of the queue.
     pub fn decode(
@@ -129,6 +153,30 @@ mod tests {
         );
         assert_eq!(whole(le, &[0x00, 0xD8, 0x42], false), Ok("\u{FFFD}".into()));
         assert_eq!(whole(le, &[0x00, 0xD8], true), Err(DecodeError));
+    }
+
+    #[test]
+    fn the_state_round_trips_through_its_bytes() {
+        let mut d = Utf16Decoder::default();
+        let mut out = Vec::new();
+        d.decode(Endian::Big, &[0xD8, 0x3D, 0xDE], false, true, &mut out)
+            .expect("decodes");
+        assert_eq!(d.to_bytes(), [3, 0xDE, 0x3D, 0xD8]);
+        let mut e = Utf16Decoder::from_bytes(d.to_bytes());
+        assert_eq!(e, d);
+        e.decode(Endian::Big, &[0x00], true, true, &mut out)
+            .expect("decodes");
+        assert_eq!(out, "\u{1F600}".as_bytes());
+        assert_eq!(Utf16Decoder::default().to_bytes(), [0; 4]);
+        // a pending half's byte is kept; a lead that is no high surrogate is dropped
+        assert_eq!(
+            Utf16Decoder::from_bytes([1, 0, 0x41, 0]).to_bytes(),
+            [1, 0, 0, 0]
+        );
+        assert_eq!(
+            Utf16Decoder::from_bytes([2, 0, 0x41, 0]),
+            Utf16Decoder::default()
+        );
     }
 
     #[test]
