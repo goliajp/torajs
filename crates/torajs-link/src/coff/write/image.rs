@@ -51,7 +51,7 @@ pub fn write_pe(
     if bytes.len() != shape.sections.len() {
         return Err(PeImageError::WrongBytes { index: bytes.len() });
     }
-    let entry = entry_rva(layout, entry_va)?;
+    let entry = layout.entry_rva(entry_va)?;
     let tables = tables_bytes(layout)?;
     let reloc = reloc_bytes(layout, base_relocs)?;
     let mut contents: Vec<&[u8]> = bytes.to_vec();
@@ -79,20 +79,8 @@ pub fn write_pe(
     Ok(out)
 }
 
-fn entry_rva(layout: &PeLayout, entry_va: u64) -> Result<u32, PeImageError> {
-    let in_code = layout.shape.sections.iter().enumerate().any(|(i, s)| {
-        let start = layout.va(i);
-        s.characteristics & IMAGE_SCN_CNT_CODE != 0
-            && (start..start + u64::from(s.file_size)).contains(&entry_va)
-    });
-    if !in_code {
-        return Err(PeImageError::BadEntry);
-    }
-    Ok((entry_va - IMAGE_BASE) as u32)
-}
-
-/// The import tables, then the TLS directory, its callback array and
-/// the index slot.
+/// The import tables, then the TLS directory, an empty callback array
+/// (used when the shape names none) and the index slot.
 fn tables_bytes(layout: &PeLayout) -> Result<Vec<u8>, PeImageError> {
     let t = layout.tables;
     let mut out = vec![0u8; t.size as usize];
@@ -104,11 +92,14 @@ fn tables_bytes(layout: &PeLayout) -> Result<Vec<u8>, PeImageError> {
     if let Some(tls) = layout.shape.tls {
         let template = layout.shape.sections[tls.section];
         let start = layout.va(tls.section);
-        let callbacks = layout.tables_va() + u64::from(t.tls_dir) + TlsDirectory64::SIZE as u64;
+        let tail = layout.tables_va() + u64::from(t.tls_dir) + TlsDirectory64::SIZE as u64;
+        let callbacks = tls
+            .callbacks
+            .map_or(tail, |(s, off)| layout.va(s) + u64::from(off));
         let dir = TlsDirectory64 {
             start_address_of_raw_data: start,
             end_address_of_raw_data: start + u64::from(template.file_size),
-            address_of_index: callbacks + 8,
+            address_of_index: tail + 8,
             address_of_call_backs: callbacks,
             size_of_zero_fill: template.virtual_size - template.file_size,
             characteristics: alignment_characteristics(tls.align).ok_or(PeImageError::BadIndex)?,

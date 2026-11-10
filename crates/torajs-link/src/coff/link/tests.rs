@@ -155,7 +155,8 @@ fn thread_locals_read_the_index_slot_and_their_template_offset() {
     assert_eq!(l.u32_at(l.va("bump") + 0x1d), 0);
     assert_eq!(l.u32_at(l.va("from_b") + 0x1e), 4);
     let tls = l.out.layout.shape.tls.unwrap();
-    assert_eq!(l.out.sections[tls.section], [7, 0, 0, 0, 5, 0, 0, 0]);
+    // the synthesized `.tls$ZZZ` byte ends it
+    assert_eq!(l.out.sections[tls.section], [7, 0, 0, 0, 5, 0, 0, 0, 0]);
 }
 
 #[test]

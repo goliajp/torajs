@@ -4,7 +4,8 @@
 //! and `.CRT$XC*` constructors, the entry, `exit`), the few C library
 //! functions the runtime calls (`write`, `exit` / `atexit`, `strlen`,
 //! `strncmp`, `floor` / `ceil` / `trunc` / `round`), `__chkstk`,
-//! `_fltused`, the brackets around the initializer lists, and (through [`dll_of`]) the import of each `__imp_` name
+//! `_fltused`, the brackets around the initializer and TLS callback
+//! lists, and (through [`dll_of`]) the import of each `__imp_` name
 //! nothing else defines.
 //!
 //! Each piece is a small COFF object offered after the last `.lib`: a
@@ -26,10 +27,19 @@ use torajs_pe::{
 
 use code::{Code, ENTRY};
 pub(crate) use dlls::dll_of;
-use obj::{Obj, RDATA, To};
+use obj::{DATA, Obj, RDATA, To};
 
 /// The symbol the image starts at when the link supplies the start code.
 pub(crate) const START: &str = code::MAIN_CRT_STARTUP.name;
+/// The null that ends the TLS callback list, linked whenever the image
+/// has a TLS directory.
+pub(crate) const TLS_CALLBACKS_END: &str = "__xl_z";
+/// Whether an input section named `name` holds TLS callbacks: the
+/// `.CRT$XLA` .. `.CRT$XLZ` list the TLS directory points at.
+pub(crate) fn is_tls_callback_list(name: &[u8]) -> bool {
+    name.starts_with(b".CRT$XL")
+}
+
 /// The `atexit` table's size: the 32 functions C guarantees.
 const ATEXIT_SLOTS: u32 = 32;
 
@@ -67,6 +77,13 @@ pub(crate) fn members(entry: &str) -> Vec<(&'static str, Vec<u8>)> {
         init.define(name, s, 0, true, false);
     }
     out.push(("initializers", init.bytes()));
+    let mut tls = Obj::default();
+    let end = tls.section(".CRT$XLZ", RDATA, 8, vec![0; 8]);
+    tls.define(TLS_CALLBACKS_END, end, 0, true, false);
+    // a template to point the directory at when no input has one
+    let template = tls.section(".tls$ZZZ", DATA, 1, vec![0]);
+    tls.define("_tls_end", template, 0, true, false);
+    out.push(("tls", tls.bytes()));
     let mut fltused = Obj::default();
     // the value the MSVC runtime gives it; only the definition matters
     let s = fltused.section(".rdata", RDATA, 4, 0x9875u32.to_le_bytes().to_vec());

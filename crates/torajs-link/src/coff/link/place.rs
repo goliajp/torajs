@@ -8,7 +8,8 @@
 //! with no initial value goes after every one that has one, since
 //! the template's zero fill is its tail. The `.CRT` lists go to
 //! `.rdata` whatever their flags, so each list's brackets share one
-//! section.
+//! section; the TLS directory's callback array is the first `.CRT$XL*`
+//! input.
 
 use std::collections::HashMap;
 
@@ -20,6 +21,7 @@ use torajs_pe::{
 use super::PeLinkError;
 use super::pool::Pool;
 use super::reach::Live;
+use crate::coff::crt::is_tls_callback_list;
 use crate::coff::read::group::{group_sections, section_group};
 use crate::coff::read::import::ImportBy;
 use crate::coff::write::layout::{PeImport, PeShape, SectionShape, TlsShape};
@@ -160,12 +162,24 @@ pub(super) fn place<'a>(pool: &Pool<'a>, live: &Live<'a>) -> Result<Placed<'a>, 
     }
     let (imports, import_at) = imports(pool, live)?;
     let (sections, index) = sections(&fills)?;
+    let callbacks = fills[RDATA_AT]
+        .at
+        .iter()
+        .filter(|&&((m, o), _)| {
+            is_tls_callback_list(pool.section(m, o).expect("live sections exist").name)
+        })
+        .map(|&(_, off)| off)
+        .min();
     let shape = PeShape {
         sections,
         imports,
         tls: index[TLS].map(|section| TlsShape {
             section,
             align: fills[TLS].align as u32,
+            callbacks: callbacks.map(|off| {
+                let rdata = index[RDATA_AT].expect("a callback list fills .rdata");
+                (rdata, off as u32)
+            }),
         }),
         exception: index[PDATA],
         base_relocs: live.base_relocs,

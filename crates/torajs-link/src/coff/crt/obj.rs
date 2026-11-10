@@ -12,6 +12,7 @@ use torajs_pe::{
 };
 
 pub(super) const RDATA: u32 = IMAGE_SCN_CNT_INITIALIZED_DATA | IMAGE_SCN_MEM_READ;
+pub(super) const DATA: u32 = RDATA | IMAGE_SCN_MEM_WRITE;
 pub(super) const BSS: u32 =
     IMAGE_SCN_CNT_UNINITIALIZED_DATA | IMAGE_SCN_MEM_READ | IMAGE_SCN_MEM_WRITE;
 

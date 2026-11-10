@@ -8,6 +8,10 @@
 //! with the section it is associated with (`.pdata` / `.xdata` with
 //! their function; CodeView ones are never mapped and stay out).
 //!
+//! An image with thread-locals or TLS callbacks gets a TLS directory,
+//! whose callback list the synthesized [`TLS_CALLBACKS_END`] ends: the
+//! walk takes it too.
+//!
 //! After the walk, [`super::check`] holds the COMDATs and strong
 //! definitions of every loaded member against the copies that won.
 
@@ -16,6 +20,7 @@ use std::collections::{BTreeSet, HashSet};
 use super::PeLinkError;
 use super::pool::Pool;
 use super::resolve::{Loc, Miss};
+use crate::coff::crt::{TLS_CALLBACKS_END, is_tls_callback_list};
 use crate::member_record::{MemberObject, RelocKind, RelocTarget, SectionKind};
 
 pub(super) struct Live<'a> {
@@ -96,6 +101,15 @@ impl<'a> Live<'a> {
         Ok(())
     }
 
+    /// Whether a live section is thread-local data or a TLS callback.
+    fn has_tls(&self, pool: &Pool<'a>) -> bool {
+        self.sections.iter().any(|&(m, o)| {
+            let s = pool.section(m, o).expect("live sections exist");
+            matches!(s.kind, SectionKind::TlsData | SectionKind::TlsBss)
+                || is_tls_callback_list(s.name)
+        })
+    }
+
     fn import(&mut self, n: u32) {
         if !self.imports.contains(&n) {
             self.imports.push(n);
@@ -174,6 +188,11 @@ pub(super) fn reach<'a>(pool: &Pool<'a>, entry: &str) -> Result<Live<'a>, PeLink
     };
     live.take(pool, start)?;
     live.drain(pool)?;
+    if live.has_tls(pool) {
+        let end = pool.by_name(TLS_CALLBACKS_END.as_bytes(), None);
+        live.take(pool, end.ok().flatten().expect("the link supplies it"))?;
+        live.drain(pool)?;
+    }
     if !live.unresolved.is_empty() {
         return Err(PeLinkError::Unresolved(
             live.unresolved.into_iter().collect(),

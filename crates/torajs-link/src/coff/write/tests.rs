@@ -49,6 +49,7 @@ fn shape() -> PeShape {
         tls: Some(TlsShape {
             section: 3,
             align: 8,
+            callbacks: None,
         }),
         exception: Some(4),
         base_relocs: true,

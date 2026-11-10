@@ -1,7 +1,12 @@
 //! A C program (`../crt/testdata/pe_crt.c`) linked against nothing but
 //! what the link synthesizes: the start code, the C library pieces it
-//! calls, `__chkstk`, `_fltused` and kernel32's imports, read back
-//! from the image.
+//! calls, `__chkstk`, `_fltused`, kernel32's imports and the TLS
+//! callback list, read back from the image. Set `TORAJS_PE_CRT_OUT`
+//! to a path to keep the image for `llvm-readobj` / `llvm-objdump`.
+
+use torajs_pe::{
+    IMAGE_DIRECTORY_ENTRY_TLS, OptionalHeader64, SectionHeader, TlsDirectory64, coff_header_offset,
+};
 
 use super::patch::Addrs;
 use super::pool::Pool;
@@ -15,7 +20,7 @@ struct Linked {
     vas: Vec<(&'static str, u64)>,
 }
 
-const NAMES: [&str; 17] = [
+const NAMES: [&str; 18] = [
     "mainCRTStartup",
     "main",
     "write",
@@ -28,6 +33,7 @@ const NAMES: [&str; 17] = [
     "__xi_z",
     "__xc_a",
     "__xc_z",
+    "__xl_z",
     "tls_callback",
     "initializer",
     "constructor",
@@ -157,4 +163,36 @@ fn initializer_and_constructor_lists_sit_between_their_brackets() {
         assert!((text..text + len).contains(&f), "{p}");
         assert!(l.out.base_relocs.contains(&rva(l.va(p))), "{p}");
     }
+}
+
+#[test]
+fn the_tls_directory_calls_the_programs_callback_then_stops() {
+    let l = link();
+    let exe = l.out.write().unwrap();
+    if let Some(path) = std::env::var_os("TORAJS_PE_CRT_OUT") {
+        std::fs::write(path, &exe).unwrap();
+    }
+    let at = coff_header_offset(&exe).unwrap();
+    let opt = OptionalHeader64::parse(&exe[at + 20..]).unwrap();
+    let first = at + 20 + OptionalHeader64::SIZE;
+    let count = u16::from_le_bytes([exe[at + 2], exe[at + 3]]) as usize;
+    let sections: Vec<_> = (0..count)
+        .map(|i| SectionHeader::parse(&exe[first + SectionHeader::SIZE * i..]).unwrap())
+        .collect();
+    let file_at = |rva: u32| {
+        let h = sections
+            .iter()
+            .find(|h| (h.virtual_address..h.virtual_address + h.virtual_size).contains(&rva))
+            .unwrap();
+        (h.pointer_to_raw_data + rva - h.virtual_address) as usize
+    };
+    let tls = opt.data_directories[IMAGE_DIRECTORY_ENTRY_TLS];
+    let dir = TlsDirectory64::parse(&exe[file_at(tls.virtual_address)..]).unwrap();
+    assert_eq!(dir.address_of_call_backs, l.va("tls_callback"));
+    assert_eq!(l.va("__xl_z"), l.va("tls_callback") + 8);
+    assert_eq!(l.u64_at(l.va("__xl_z")), 0);
+    // `tls_hits` (1) and the synthesized `.tls$ZZZ` byte
+    let template = &exe[file_at((dir.start_address_of_raw_data - IMAGE_BASE) as u32)..];
+    let len = dir.end_address_of_raw_data - dir.start_address_of_raw_data;
+    assert_eq!(template[..len as usize], [1, 0, 0, 0, 0]);
 }

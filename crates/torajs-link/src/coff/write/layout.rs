@@ -45,11 +45,14 @@ pub struct PeImport {
 }
 
 /// The thread-local template: section `section`'s initialised bytes,
-/// then zeros to its virtual size, aligned to `align`.
+/// then zeros to its virtual size, aligned to `align`; and the
+/// null-terminated array of TLS callbacks the loader calls, at an
+/// offset in a section, or an empty one the tables section holds.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct TlsShape {
     pub section: usize,
     pub align: u32,
+    pub callbacks: Option<(usize, u32)>,
 }
 
 /// Everything that fixes the addresses of an image.
@@ -72,8 +75,8 @@ pub enum PeImageError {
     /// Section `index` spans no memory, has more file bytes than it
     /// spans, or is uninitialised data with file bytes.
     BadSize { index: usize },
-    /// The TLS or exception section index names no section, or the
-    /// TLS alignment is not a power of two up to 8192.
+    /// The TLS, TLS callback or exception section index names no
+    /// section, or the TLS alignment is not a power of two up to 8192.
     BadIndex,
     /// An address or size passes 32 bits.
     TooLarge,
@@ -198,6 +201,19 @@ impl PeLayout {
         Some(self.tables_va() + u64::from(at))
     }
 
+    /// The RVA of `entry_va`, which must lie in a code section's bytes.
+    pub(super) fn entry_rva(&self, entry_va: u64) -> Result<u32, PeImageError> {
+        let in_code = self.shape.sections.iter().enumerate().any(|(i, s)| {
+            let start = self.va(i);
+            s.characteristics & torajs_pe::IMAGE_SCN_CNT_CODE != 0
+                && (start..start + u64::from(s.file_size)).contains(&entry_va)
+        });
+        if !in_code {
+            return Err(PeImageError::BadEntry);
+        }
+        Ok((entry_va - IMAGE_BASE) as u32)
+    }
+
     /// The address of the tables section.
     pub(super) fn tables_va(&self) -> u64 {
         self.va(self.shape.sections.len())
@@ -235,9 +251,11 @@ fn check_sections(shape: &PeShape) -> Result<(), PeImageError> {
         }
     }
     let n = shape.sections.len();
-    let tls_ok = shape
-        .tls
-        .is_none_or(|t| t.section < n && torajs_pe::alignment_characteristics(t.align).is_some());
+    let tls_ok = shape.tls.is_none_or(|t| {
+        t.section < n
+            && t.callbacks.is_none_or(|(s, _)| s < n)
+            && torajs_pe::alignment_characteristics(t.align).is_some()
+    });
     if !tls_ok || shape.exception.is_some_and(|e| e >= n) {
         return Err(PeImageError::BadIndex);
     }
