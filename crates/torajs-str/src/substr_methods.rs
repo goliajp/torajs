@@ -18,7 +18,6 @@ use core::ffi::c_void;
 
 use torajs_rc::HeapHeader;
 
-use crate::block::StrBlock;
 use crate::layout::{STR_FLAG_IS_LATIN1, STR_HDR_SIZE, STR_LEN_OFF};
 use crate::substr::{SUBSTR_LEN_OFF, SUBSTR_OFFSET_OFF, SUBSTR_PARENT_OFF};
 
@@ -261,18 +260,16 @@ pub unsafe extern "C" fn __torajs_substr_eq_str(v: *const u8, s: *const u8) -> i
 /// Materialize a Substr into a fresh OWNED Str (for crossing fn-call
 /// boundaries that expect `Type::Str` — Phase Substr.B).
 ///
-/// P11.1-S2.5 — encoding-aware: the result Str carries the parent's
-/// encoding flag, so downstream `str_print` / `concat` / etc see a
-/// canonical-encoded Str. `length` is derived from the Substr's
-/// byte count via the parent encoding stride (1 for Latin-1, 2
-/// for UTF-16). Pre-S2 the result was always Latin-1 byte-stream,
-/// which caused `console.log(s.charAt(1))` to print garbage when
-/// `s` was UTF-16.
+/// The result carries the canonical encoding of its units: Latin-1
+/// when every unit fits, whatever the parent's encoding.
 ///
 /// # Safety
 /// `v` is a live `*const Substr`. Returned pointer is a pooled Str
 /// (rc=1).
+// out of line: the `any` lane kernels of this crate that materialize a
+// view call it rather than carry the copy in their own bodies
 #[unsafe(no_mangle)]
+#[inline(never)]
 pub unsafe extern "C" fn __torajs_substr_to_owned(v: *const u8) -> *mut c_void {
     // The undefined sentinel materializes as the Str sentinel —
     // identity propagates across the repr change so every Str-lane
@@ -281,17 +278,9 @@ pub unsafe extern "C" fn __torajs_substr_to_owned(v: *const u8) -> *mut c_void {
     if crate::undef_sentinel::is_substr_undef(v) {
         return crate::undef_sentinel::undef_ptr() as *mut c_void;
     }
-    let length = unsafe { substr_len(v) } as u32;
-    let is_latin1 = unsafe { substr_parent_is_latin1(v) };
-    let stride: u32 = if is_latin1 { 1 } else { 2 };
-    let byte_len = length * stride;
-    let mut block = StrBlock::alloc_with_encoding(length, is_latin1);
-    if byte_len > 0 {
-        let dst = unsafe { block.as_bytes_mut(byte_len) };
-        let src = unsafe { core::slice::from_raw_parts(substr_data(v), byte_len as usize) };
-        dst.copy_from_slice(src);
-    }
-    block.into_raw() as *mut c_void
+    let (src, length) = unsafe { (substr_data(v), substr_len(v) as u32) };
+    let latin1 = unsafe { substr_parent_is_latin1(v) };
+    unsafe { crate::alloc_canonical::window_to_owned(src, length, latin1) as *mut c_void }
 }
 
 /// `substr.startsWith(needle: Str)` — view-aware.
