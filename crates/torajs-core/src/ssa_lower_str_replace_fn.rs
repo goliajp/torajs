@@ -56,12 +56,19 @@ pub(crate) fn try_lower(
     // step 3 — the test262 A1_T4 shape is `replace(null, fn)`);
     // other non-Str patterns (Any / number) stay on their existing
     // paths.
+    let owned_base = ctx.temps.argv_owned.len();
     let pat = match ctx.expr_types.get(&args[0]) {
         Some(crate::check::Type::String) => {
             let p = ctx.lower_expr(args[0]);
+            let p_ty = ctx.operand_ty(&p);
             // a substring view is read in place by the `_v` twins below
-            if !matches!(ctx.operand_ty(&p), Type::Str | Type::Substr) {
+            if !matches!(p_ty, Type::Str | Type::Substr) {
                 return None;
+            }
+            // a fresh pattern (`t.slice(1)`, a concat) is released after
+            // the call, on its throw edge too
+            if ctx.expr_is_fresh_owned(args[0]) {
+                ctx.park_argv_owned(p, p_ty);
             }
             p
         }
@@ -94,6 +101,7 @@ pub(crate) fn try_lower(
         // and a functional replacement's callback may too.
         ctx.emit_throw_check(None);
         ctx.release_read_box(repl_av);
+        crate::ssa_lower_str_str_intrinsic::drain_owned_temps(ctx, owned_base);
         return Some(Operand::Value(v));
     }
     let repl = ctx.lower_expr(args[1]);
@@ -128,5 +136,6 @@ pub(crate) fn try_lower(
     // Release an inline closure literal's minted env after the
     // runtime call consumed it (RFC 20260705 chunk 552 mirror).
     ctx.release_owned_temp(args[1], &repl);
+    crate::ssa_lower_str_str_intrinsic::drain_owned_temps(ctx, owned_base);
     Some(Operand::Value(v))
 }
