@@ -41,8 +41,10 @@ use crate::lexer::{self, Token};
 use strict::{
     body_lexes_bare_with, body_prologue_strict, strict_early_error, strict_param_name_error,
 };
+use this_scope::reads_own_this;
 
 mod strict;
+mod this_scope;
 
 /// Rewrite every argument-bearing `Function(...)` / `new Function(...)`
 /// whose arguments are all constant strings. The zero-argument shape is
@@ -158,16 +160,18 @@ pub(super) fn rewrite_function_ctors(ast: &mut Ast) {
                 // object. Harness `fnGlobalObject.js`'s
                 // `Function("return this;")()` is exactly this shape.
                 //
-                // The rewrite is only sound while every `this` in the
-                // tail belongs to the synthesized function itself: a
-                // nested `function` (declaration or expression) owns
-                // its own `this`, and the arena scan is flat — it
-                // cannot tell whose `this` it is looking at. The
-                // nesting judgement is a token scan of the body text
-                // (the `body_lexes_bare_with` precedent): any
-                // `function` keyword keeps the loud reject — a true
-                // arrow (`=>`) pierces `this` to the synthesized
-                // function per §8.3.4, so arrows do not disqualify.
+                // Only a `this` of the synthesized function's OWN scope
+                // asks for any of this (`this_scope`): one that
+                // sits inside a nested function binds that function's
+                // receiver, so a body whose every `this` is nested
+                // (`function f(){this.p=1}; return f`) lands as is.
+                // The rewrite itself still runs over the flat arena
+                // tail, which is only sound while no nested function
+                // exists: any `function` keyword in the body text (a
+                // token scan, the `body_lexes_bare_with` precedent)
+                // keeps the loud reject — a true arrow (`=>`) pierces
+                // `this` to the synthesized function per §8.3.4, so
+                // arrows do not disqualify.
                 // A strict-prologue body needs NO rewrite at all, and
                 // therefore no nesting judgement either: §10.2.1.2 step
                 // 3 passes the thisArg through untouched, which is what
@@ -177,9 +181,7 @@ pub(super) fn rewrite_function_ctors(ast: &mut Ast) {
                 // `.call(o)`, matching bun). The reject that used to
                 // stand here was the whole of it — the runtime was
                 // right all along.
-                let touches_this = ast.exprs[arena_before..]
-                    .iter()
-                    .any(|e| matches!(e, Expr::This));
+                let touches_this = is_the_decl && reads_own_this(&parsed[0], ast, arena_before);
                 let this_rewritable = touches_this && !strict_body && !body_lexes_fn_keyword(&body);
                 if this_rewritable {
                     for e in ast.exprs[arena_before..].iter_mut() {
