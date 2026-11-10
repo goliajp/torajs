@@ -28,7 +28,7 @@ pub(super) unsafe fn bind_time_name(kind: u64, target: u64) -> (*mut u8, u64) {
             let name = torajs_rc::any_method_meta(mid).map_or("", |(n, _)| n);
             __torajs_str_alloc(name.as_ptr(), name.len() as i64)
         } else {
-            crate::name_get::bound_target_name_str(target)
+            bound_target_name_str(target)
         };
         let prefix = __torajs_str_alloc(c"bound ".as_ptr() as *const u8, 6);
         let joined = crate::__torajs_str_concat(prefix as *const u8, tname as *const u8);
@@ -87,5 +87,41 @@ pub(crate) unsafe fn bound_cell_name(ptr: *mut c_void) -> *mut u8 {
         let joined = crate::__torajs_str_concat(head as *const u8, s as *const u8);
         __torajs_str_drop(head as *mut c_void);
         joined as *mut u8
+    }
+}
+
+/// §20.2.3.2 steps 12-14 — the target's contribution to a bound
+/// function's name is `Get(Target, "name")`, and a result that is not
+/// a String becomes the empty string.
+///
+/// The target's INTRINSIC name is a different thing, and the
+/// difference is the whole point of the step: `defineProperty(f,
+/// "name", {value: "target"})`, `delete f.name`, and a `name` set to
+/// a number are each observable here and none of them touch what the
+/// registry knows. Going through the full read also picks up the
+/// deleted-name tombstone and, for a bound-over-bound chain, the
+/// inner cell's own expando.
+///
+/// # Safety
+/// `target` is a live closure-shaped cell pointer.
+unsafe fn bound_target_name_str(target: u64) -> *mut u8 {
+    use crate::name_get::__torajs_any_name_get;
+    use crate::nanbox::{as_void_ptr, is_cell, is_short_str};
+    use torajs_rc::Tag;
+    unsafe {
+        let got = __torajs_any_name_get(crate::nanbox_encode::__torajs_anyv_box_from_pair(
+            4,
+            target as i64,
+        ));
+        let is_str = is_short_str(got)
+            || (is_cell(got)
+                && (as_void_ptr(got).cast::<u8>().add(4) as *const u16).read() == Tag::Str as u16);
+        if !is_str {
+            crate::nanbox_ffi::__torajs_anyv_rc_dec(got);
+            return __torajs_str_alloc(c"".as_ptr() as *const u8, 0);
+        }
+        let s = crate::nanbox_ffi::__torajs_anyv_to_str(got).cast::<u8>();
+        crate::nanbox_ffi::__torajs_anyv_rc_dec(got);
+        s
     }
 }

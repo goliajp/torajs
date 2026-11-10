@@ -208,13 +208,7 @@ fn link_config_for<F: ObjectFormat, I: Complete + Glue>(
     let guarded_stubs = if matches!(runtime, Runtime::Prelinked) {
         Vec::new()
     } else {
-        let mut stubs = crate::cmd_build_elide::guarded_stubs::<I>(F::SYMBOL_PREFIX);
-        stubs.extend(judged_stubs);
-        stubs.extend(crate::cmd_build_elide::url_inspect_install_stubs::<I>(
-            F::SYMBOL_PREFIX,
-            ssa_module,
-        ));
-        stubs
+        crate::cmd_build_guarded_stubs::collect::<F, I>(judged_stubs, ssa_module)
     };
     let mut cfg = LinkConfig {
         format,

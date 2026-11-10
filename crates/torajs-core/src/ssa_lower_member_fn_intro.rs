@@ -37,6 +37,7 @@ use crate::ast::{Expr, ExprId, Stmt};
 use crate::ssa::{InstKind, Operand, Type};
 use crate::ssa_lower::LowerCtx;
 
+pub(crate) mod fn_ctor;
 pub(crate) mod restricted;
 
 pub(crate) fn try_lower(ctx: &mut LowerCtx<'_>, obj: ExprId, name: &str) -> Option<Operand> {
