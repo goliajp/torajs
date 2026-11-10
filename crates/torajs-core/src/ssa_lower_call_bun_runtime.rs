@@ -24,7 +24,8 @@
 //! - `Bun.gc(synchronous)` — fires the Bacon-Rajan cycle collector
 //!   (`cycle_collect`). The bool arg is ignored (JSC gates concurrent
 //!   GC; tr runs the collector synchronously).
-//! - `fetch(url)` — synchronous wire of `__torajs_fetch_sync`, which
+//! - `fetch(url)` the injection left free — synchronous wire of
+//!   `__torajs_fetch_response`, which
 //!   returns the Promise itself: fulfilled with a heap Response*, or
 //!   rejected with a TypeError when no response came back.
 //! - `<response>.text()` — typed on `Type::Object("Response")`. Loads
@@ -126,7 +127,8 @@ fn try_lower_bun_cycle_collect(ctx: &mut LowerCtx<'_>, args: &[ExprId]) -> Optio
     Some(Operand::ConstI64(0))
 }
 
-/// `fetch(url)` — synchronous wire of `__torajs_fetch_sync`, which
+/// `fetch(url)` the injection left free — `__torajs_fetch_response`,
+/// which
 /// answers the Promise: fulfilled with a heap `Response*`, or rejected
 /// when no response came back.
 pub(crate) fn lower_fetch(ctx: &mut LowerCtx<'_>, args: &[ExprId]) -> Option<Operand> {
@@ -135,14 +137,14 @@ pub(crate) fn lower_fetch(ctx: &mut LowerCtx<'_>, args: &[ExprId]) -> Option<Ope
     }
     let url_op = ctx.lower_expr(args[0]);
     let cur_block = ctx.cur_block;
-    let fetch_sync = ctx.intrinsics.fetch_sync;
+    let kernel = ctx.fn_table[crate::ssa_lower_call_class_synth::fetch::CELL_KERNEL];
     let p_v = ctx.f.append_inst(
         cur_block,
-        InstKind::Call(fetch_sync, vec![url_op]),
+        InstKind::Call(kernel, vec![url_op]),
         Type::Promise,
         None,
     );
-    // `fetch_sync` borrows the url (reads into a CString), so an Ident
+    // the kernel borrows the url (reads into a CString), so an Ident
     // arg keeps its stake and its scope drop; owned temps release here.
     ctx.release_owned_temp(args[0], &url_op);
     Some(Operand::Value(p_v))

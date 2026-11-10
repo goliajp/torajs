@@ -1,10 +1,9 @@
 //! The global object's side of a WinterTC name the program gets as
 //! injected TypeScript (`crypto`, `DOMException`, `URL`,
-//! `URLSearchParams`, `TextEncoder`, `TextDecoder`, `Headers`, `fetch`,
-//! `atob`, `btoa`, `navigator`, `structuredClone`, `Event`,
-//! `EventTarget`, `AbortSignal`, `AbortController`, `Blob`, `File`):
-//! the injection is a top-level binding, not a property of the global
-//! object.
+//! `URLSearchParams`, `TextEncoder`, `TextDecoder`, `Headers`, `Response`,
+//! `fetch`, `atob`, `btoa`, `navigator`, `structuredClone`, `Event`,
+//! `EventTarget`, `AbortSignal`, `AbortController`, `Blob`, `File`): the
+//! injection is a top-level binding, not a property of the global object.
 //!
 //! - `globalThis.<name>` becomes the bare name in the G1 desugar
 //!   (`globalthis_member`), so a program that reads the name only
@@ -24,18 +23,19 @@ mod text_codec;
 const GLOBAL: &str = "globalThis";
 
 /// Injects `crypto`, `DOMException`, `URL`, `URLSearchParams`,
-/// `TextEncoder`, `TextDecoder`, `Headers`, `atob`, `btoa`, `navigator`,
-/// `structuredClone`, `Event`, `EventTarget`, `AbortSignal`,
-/// `AbortController`, `Blob` and `File` for a program that reads them,
-/// and `fetch` for one that reads it as a value. Runs on every build, so
-/// the entry is one arena scan that allocates nothing; a program that
-/// spells none of the names goes no further.
+/// `TextEncoder`, `TextDecoder`, `Headers`, `Response`, `fetch`, `atob`,
+/// `btoa`, `navigator`, `structuredClone`, `Event`, `EventTarget`,
+/// `AbortSignal`, `AbortController`, `Blob` and `File` for a program that
+/// reads them. Runs on every build, so the entry is one arena scan that
+/// allocates nothing; a program that spells none of the names goes no
+/// further.
 pub fn inject_web_globals(ast: &mut Ast) {
     use text_codec::{DECODER, ENCODER};
     let (mut crypto, mut dom, mut url, mut params) = (false, false, false, false);
     let mut params_spelled = false;
     let mut fetch = false;
     let mut headers = false;
+    let mut response = false;
     let (mut enc, mut dec) = (false, false);
     let (mut atob, mut btoa, mut navigator) = (false, false, false);
     let mut sclone = false;
@@ -62,6 +62,7 @@ pub fn inject_web_globals(ast: &mut Ast) {
             n if n == ENCODER.name || n == ENCODER.hidden => enc = true,
             n if n == DECODER.name || n == DECODER.hidden => dec = true,
             headers::NAME => headers = true,
+            response::NAME => response = true,
             inject_fetch::NAME if !matches!(e, Expr::New { .. }) => fetch = true,
             inject_base64::ATOB => atob = true,
             inject_base64::BTOA => btoa = true,
@@ -117,11 +118,16 @@ pub fn inject_web_globals(ast: &mut Ast) {
     if dec {
         text_codec::inject(ast, &DECODER);
     }
+    // the injected fetch builds its responses with the Response class,
+    // which keeps its headers in a Headers
+    if fetch && inject_fetch::inject(ast) {
+        response = true;
+    }
+    if response && response::inject(ast) {
+        headers = true;
+    }
     if headers {
         headers::inject(ast);
-    }
-    if fetch {
-        inject_fetch::inject(ast);
     }
     if navigator {
         inject_navigator::inject(ast);
@@ -278,6 +284,7 @@ pub(super) fn splice_in_front(ast: &mut Ast, src: &str) {
 mod abort_src;
 mod blob_src;
 mod event_src;
+mod fetch_src;
 mod headers;
 mod headers_src;
 mod inject_base64;
@@ -289,6 +296,8 @@ mod inject_fetch;
 mod inject_navigator;
 mod inject_structured_clone;
 pub(in crate::ast) use inject_fetch::written as fetch_written;
+mod response;
+mod response_src;
 mod structured_clone_src;
 pub(crate) mod url;
 mod url_hidden;

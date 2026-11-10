@@ -33,9 +33,9 @@
 //!   `() -> void` no value in/out, source state + value propagate
 //!   unchanged after cb runs).
 //! - **fetch_sync** (T-21 v0.6, intermixed in source order between
-//!   `.finally` simple + `.catch` closure): `fetch(url)` runs a sync
-//!   GET through the host's HTTP client and returns the Promise of a
-//!   `Response*` heap struct (status @ 8, body Str* @ 16), rejected
+//!   `.finally` simple + `.catch` closure): the injected `fetch` sends
+//!   one request through the host's HTTP client and gets the Promise
+//!   of the response string its `Response` is built from, rejected
 //!   with a TypeError when no response came back.
 //! - **Combinators** (T-17): `Promise.all` sync fast path (T-17.a —
 //!   Array<Promise> → Promise<Array<T>>; caller responsible for
@@ -291,7 +291,7 @@ pub(crate) fn declare(module: &mut Module, fn_table: &mut HashMap<String, FuncId
             module,
             fn_table,
             "__torajs_fetch_sync",
-            &[Type::Str],
+            &[Type::Str, Type::Str, Type::Str, Type::Str, Type::F64],
             Type::Promise,
         ),
         promise_catch_closure: declare_intrinsic(

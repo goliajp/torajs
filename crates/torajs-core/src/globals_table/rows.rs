@@ -89,6 +89,7 @@ globals! {
     g("AbortController", WebMin(EVERY), Ctor, INJ),
     g("Blob", WebMin(EVERY), Ctor, INJ),
     g("File", WebMin(EVERY), Ctor, INJ),
+    g("Response", WebMin(EVERY), Ctor, INJ),
     // host
     g("process", Host(OS_HOSTS), Ns, OBJ | KNOWN | UNCAP | TOF),
     g("Bun", Host(OS_HOSTS), Ns, OBJ | KNOWN | UNCAP | TOF),

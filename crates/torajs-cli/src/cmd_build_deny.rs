@@ -28,10 +28,16 @@ use torajs_target::{Capability, CapabilitySet};
 /// Each host kernel by the capability it exercises, with the entry
 /// that refuses it. A socket's other kernels act on a handle only
 /// listen and connect hand out, so refusing these two refuses them.
-const KERNELS: [(Capability, &str, &str); 3] = [
+const KERNELS: [(Capability, &str, &str); 4] = [
     (
         Capability::NetOut,
         "__torajs_fetch_sync",
+        "__torajs_fetch_not_capable",
+    ),
+    // the refusal reads no argument, so it stands in for both
+    (
+        Capability::NetOut,
+        "__torajs_fetch_response",
         "__torajs_fetch_not_capable",
     ),
     (

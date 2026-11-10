@@ -1,32 +1,33 @@
-//! `fetch(url)` HTTP client substrate for the torajs AOT
-//! TypeScript runtime.
+//! `fetch` HTTP client substrate for the torajs AOT TypeScript
+//! runtime.
 //!
-//! Wraps a single synchronous GET
-//! into a tora `Response` heap object:
+//! The injected `fetch` hands `__torajs_fetch_sync` the URL, the
+//! method, the header lines and the body, and gets back the promise of
+//! one string holding the response's status, URL, reason phrase,
+//! headers and body ([`exchange`] has both shapes), from which it
+//! builds its `Response`; the promise rejects with a TypeError when no
+//! response came back (a network error, or a host that provides no
+//! HTTP client).
+//!
+//! ## Scope
+//!
+//! - Synchronous (no suspending fetch yet)
+//! - Sent by the host's HTTP client (`torajs_syscall::http_send`):
+//!   libcurl on macOS; Linux provides none
+//! - Follow-redirects on (matches Bun)
+//! - The body is read whole and decoded as UTF-8 with replacement
+//!
+//! The 24-byte `Response` heap block below and its drop hook are what
+//! `fetch` answered before the `Response` class:
 //!
 //! ```text
 //! Response (24 bytes)
 //!   +0..7   : universal heap header (refcount + type_tag=9 + flags)
 //!   +8      : status i64 (HTTP code)
-//!   +16     : body *Str (UTF-8 bytes returned by the server)
+//!   +16     : body *Str
 //! ```
-//!
-//! SSA-side `fetch(url)` lowers to `__torajs_fetch_sync(url)`, which
-//! answers the `Promise<Response>`: fulfilled with the Response, or
-//! rejected with a TypeError when no response came back (a network
-//! error, or a host that provides no HTTP client).
-//! The user awaits it; `.text()` unwraps `body` (already owned),
-//! `.status` reads the i64 field.
-//!
-//! ## Scope
-//!
-//! - GET only (no POST / custom headers / body / method)
-//! - Synchronous (no suspending fetch yet)
-//! - Sent by the host's HTTP client (`torajs_syscall::http_send`):
-//!   libcurl on macOS; Linux provides none
-//! - Follow-redirects on (matches Bun)
-//! - Body returned as a Str (UTF-8 bytes — runtime doesn't validate)
 
+mod exchange;
 mod native;
 mod network_error;
 mod not_capable;
@@ -63,6 +64,26 @@ pub unsafe extern "C" fn __torajs_str_alloc_latin1(_src: *const u8, _len: i64) -
     panic!(
         "torajs-fetch test stub: __torajs_str_alloc_latin1 should not be called from cargo test"
     );
+}
+
+/// # Safety
+///
+/// cargo test link stub: never called, panics if reached. No
+/// precondition.
+#[cfg(test)]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn __torajs_str_alloc(_src: *const u8, _len: i64) -> *mut u8 {
+    panic!("torajs-fetch test stub: __torajs_str_alloc");
+}
+
+/// # Safety
+///
+/// cargo test link stub: never called, panics if reached. No
+/// precondition.
+#[cfg(test)]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn __torajs_str_wtf8_into(_s: *const u8, _buf: *mut u8, _cap: u32) -> u32 {
+    panic!("torajs-fetch test stub: __torajs_str_wtf8_into");
 }
 
 /// # Safety

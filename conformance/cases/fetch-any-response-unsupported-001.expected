@@ -1,6 +1,6 @@
 200
-ok TypeError this Response member is not supported yet
-statusText TypeError this Response member is not supported yet
-headers TypeError this Response member is not supported yet
-json TypeError this Response member is not supported yet
+ok true
+statusText OK
+headers object
+json function
 hello

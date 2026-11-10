@@ -222,14 +222,14 @@ const TAIL: &str = r#"  #append(name: string, value: string): void {
   }
   static {
     for (const n of ["append", "delete", "get", "getSetCookie", "has", "set", "entries", "forEach", "keys", "values"]) {
-      Object.defineProperty(Headers.prototype, n, { enumerable: true });
+      Reflect.defineProperty(Headers.prototype, n, { enumerable: true });
     }
-    Object.defineProperty(Headers.prototype, Symbol.iterator, {
+    Reflect.defineProperty(Headers.prototype, Symbol.iterator, {
       value: Headers.prototype.entries,
       writable: true,
       configurable: true,
     });
-    Object.defineProperty(Headers.prototype, Symbol.toStringTag, {
+    Reflect.defineProperty(Headers.prototype, Symbol.toStringTag, {
       value: "Headers",
       configurable: true,
     });
@@ -329,7 +329,7 @@ function __Headers_init(init: any): string[][] {
     const keys: any[] = Reflect.ownKeys(init);
     for (let i = 0; i < keys.length; i++) {
       const key: any = keys[i];
-      const desc: any = Object.getOwnPropertyDescriptor(init, key);
+      const desc: any = Reflect.getOwnPropertyDescriptor(init, key);
       if (desc === undefined || !desc.enumerable) {
         continue;
       }
