@@ -310,15 +310,19 @@ pub(crate) fn guarded_stubs<I: Glue>(p: &str) -> Vec<GuardedStub> {
     out
 }
 
-/// The `ret` that stands in for the `URL` and `URLSearchParams`
-/// inspect hooks' installs while no struct printer is live, for each
-/// the program declares.
+/// The `ret` that stands in for the `URL`, `URLSearchParams` and
+/// `Blob` inspect hooks' installs while no struct printer is live, for
+/// each the program declares.
 pub(crate) fn url_inspect_install_stubs<I: Glue>(p: &str, module: &Module) -> Vec<GuardedStub> {
     let installs = [
         (module.url_inspect_install, "___torajs_url_inspect_install"),
         (
             module.url_params_inspect_install,
             "___torajs_url_params_inspect_install",
+        ),
+        (
+            module.blob_inspect_install,
+            "___torajs_blob_inspect_install",
         ),
     ];
     (installs.into_iter().filter(|(declared, _)| *declared))

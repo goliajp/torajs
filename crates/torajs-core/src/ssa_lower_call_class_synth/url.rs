@@ -210,7 +210,12 @@ fn lower_params_install(ctx: &mut LowerCtx<'_>) -> Operand {
     install_per_tag(ctx, PARAMS_INSTALL, class, &[])
 }
 
-fn install_per_tag(ctx: &mut LowerCtx<'_>, kernel: &str, class: &str, rest: &[Operand]) -> Operand {
+pub(super) fn install_per_tag(
+    ctx: &mut LowerCtx<'_>,
+    kernel: &str,
+    class: &str,
+    rest: &[Operand],
+) -> Operand {
     use crate::ssa_lower_instanceof::tags::{descendant_tags, specialization_tags};
     let mut tags = descendant_tags(&ctx.ast.class_parents, ctx.class_name_to_tag, class);
     tags.extend(specialization_tags(ctx, class));

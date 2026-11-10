@@ -167,6 +167,8 @@ function __Blob_index(v: any, size: number): number {
   return x < 0 ? Math.max(size + x, 0) : Math.min(x, size);
 }
 
+// the printer (torajs-blob-rt) reads the first two fields, and a
+// file's next two
 class $Blob {
   #type: string;
   #bytes: Uint8Array;
@@ -221,6 +223,7 @@ $BLOB_CLONE    for (const n of ["size", "type", "slice", "text", "arrayBuffer", 
     });
   }
 }
+__torajs_blob_inspect_install("$Blob", 0);
 "#;
 
 /// The `File` class.
@@ -284,6 +287,7 @@ $FILE_CLONE    for (const n of ["name", "lastModified"]) {
     });
   }
 }
+__torajs_blob_inspect_install("$File", 1);
 "#;
 
 /// What the static block of `Blob` adds for a program that clones.

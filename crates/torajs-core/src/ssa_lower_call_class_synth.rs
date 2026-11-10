@@ -47,6 +47,7 @@ use crate::ssa_lower_call_class_synth_reify as reify;
 use crate::ssa_lower_call_class_synth_reify_computed as reify_computed;
 
 pub(crate) mod base64;
+pub(crate) mod blob;
 pub(crate) mod child_process;
 mod class_ref;
 pub(crate) mod clone_kernels;
@@ -144,6 +145,7 @@ pub(crate) fn try_lower(
         util_types::IS_PROMISE => util_types::try_lower(ctx, args),
         n if clone_kernels::bit(n) != 0 => clone_kernels::try_lower(ctx, n, args),
         n if url::is_kernel(n) => url::try_lower(ctx, n, args),
+        blob::INSTALL => blob::try_lower(ctx, args),
         n if net::is_kernel(n) => net::try_lower(ctx, n, args),
         n if text_codec::is_kernel(n) => text_codec::try_lower(ctx, n, args),
         // RFC 20260820-ctor-return-override — the §10.2.2 step 13

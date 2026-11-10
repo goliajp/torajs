@@ -416,6 +416,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "torajs-blob-rt"
+version = "0.1.0"
+dependencies = [
+ "torajs-abi",
+]
+
+[[package]]
 name = "torajs-buffer"
 version = "0.1.0"
 dependencies = [
@@ -818,6 +825,7 @@ dependencies = [
  "torajs-anyvalue-own",
  "torajs-arr",
  "torajs-bigint",
+ "torajs-blob-rt",
  "torajs-buffer",
  "torajs-capture-box",
  "torajs-child-process",

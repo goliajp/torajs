@@ -84,7 +84,8 @@ bigint_as_uint_n bigint_clone bigint_cmp bigint_ctor_any bigint_div bigint_drop_
 bigint_from_decimal bigint_from_hex bigint_from_number bigint_from_str bigint_is_nonzero \
 bigint_mod bigint_mul bigint_neg bigint_not bigint_or bigint_pow bigint_shl bigint_shr \
 bigint_sub bigint_to_locale_string bigint_to_number bigint_to_string bigint_to_string_radix \
-bigint_xor bool_to_str boolean_data boolean_wrapper_new boolean_wrapper_subclass_alloc \
+bigint_xor blob_inspect_install bool_to_str boolean_data boolean_wrapper_new \
+boolean_wrapper_subclass_alloc \
 boolean_wrapper_subclass_super btoa btoa_valid \
 builtin_ctor_value builtin_proto_method_value capture_box_alloc \
 capture_box_drop capture_box_drop_any capture_box_drop_heap capture_box_inc class_cell_raw \

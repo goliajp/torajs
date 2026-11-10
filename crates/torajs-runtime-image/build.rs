@@ -76,6 +76,7 @@ const STATICLIBS: &[&str] = &[
     "torajs_url_rt", // the global URL class's parse / component kernels over torajs-url; near last, so every member it shares resolves to the archive that owns it
     "torajs_text_codec", // the global TextEncoder / TextDecoder kernels over torajs-buffer; near last, so every member it shares resolves to the archive that owns it
     "torajs_text_legacy", // the decode kernels of a TextDecoder of any encoding but UTF-8; near last, so every member it shares resolves to the archive that owns it
+    "torajs_blob_rt", // the print hook of the global Blob / File classes; near last, so every member it shares resolves to the archive that owns it
     "torajs_net_rt", // the `http` module's sockets and poll loop over torajs-http1; last, so every member it shares resolves to the archive that owns it
 ];
 
