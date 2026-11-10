@@ -1,0 +1,6 @@
+1=one&b=2&a=3
+get 1, str one, get b, str 2, get a, str 3
+true
+y=9
+%EF%BF%BD=b&x=1
+%EF%BF%BD=c&x=1&y=2

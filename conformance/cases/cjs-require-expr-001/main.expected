@@ -1,0 +1,19 @@
+a body
+b body
+c body
+a true true
+b,c true
+3 true
+b false
+Cannot find module './lib/none.cjs' MODULE_NOT_FOUND true
+  stack main.ts true
+Cannot find module 'no-such-package-x/y' MODULE_NOT_FOUND true
+  stack main.ts true
+Cannot find module './gone' MODULE_NOT_FOUND true
+  stack a.cjs < main.ts true
+TypeError ERR_INVALID_ARG_TYPE The "id" argument must be of type string. Received type number (5)
+TypeError ERR_INVALID_ARG_TYPE The "id" argument must be of type string. Received undefined
+TypeError ERR_INVALID_ARG_TYPE The "id" argument must be of type string. Received null
+TypeError ERR_INVALID_ARG_VALUE The argument 'id' must be a non-empty string. Received ''
+TypeError ERR_INVALID_ARG_TYPE The "id" argument must be of type string. Received type boolean (true)
+TypeError ERR_INVALID_ARG_TYPE The "id" argument must be of type string. Received an instance of Object

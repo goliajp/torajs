@@ -13,7 +13,7 @@ use super::resolve_state::ResolveState;
 use super::{WorkItem, deconflict};
 
 mod pop;
-mod text;
+pub(super) mod text;
 pub(super) use pop::pop_phased;
 
 /// Seed every root request onto the worklist: the entry's static

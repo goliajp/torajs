@@ -18,8 +18,7 @@
 //! each is linked only where a read calls it.
 
 use crate::ast::{Ast, Expr, ExprId};
-use crate::ssa::id_hash::HashMap;
-use crate::ssa::{FuncId, InstKind, Module, Operand, Type};
+use crate::ssa::{InstKind, Module, Operand, Type};
 use crate::ssa_lower::LowerCtx;
 
 /// torajs-meta `fnkind_ctor.rs` — `(fn_ptr, key, fallback) -> any`,
@@ -35,7 +34,7 @@ const ASYNCFN_PROTO: &str = "__torajs_asyncfn_proto";
 /// Declare the kernel and the constructor reads when some member read
 /// spells `constructor`, and the async prototype read when one spells
 /// `getPrototypeOf`.
-pub(crate) fn declare(module: &mut Module, fn_table: &mut HashMap<String, FuncId>, ast: &Ast) {
+pub(crate) fn declare(module: &mut Module, fn_table: &mut crate::ssa::FnTable, ast: &Ast) {
     let spells = |n: &str| {
         ast.exprs
             .iter()

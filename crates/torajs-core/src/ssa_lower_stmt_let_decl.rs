@@ -296,7 +296,7 @@ fn finalize_and_bind(
         if ty == Type::I64
             && ctx
                 .num_f64_slots
-                .slot_is_f64(&ctx.num_width_local_key(name))
+                .slot_is_f64(&ctx.num_width_decl_key(name, init))
         {
             ty = Type::F64;
             init_val = ctx.coerce_to_f64(init_val);

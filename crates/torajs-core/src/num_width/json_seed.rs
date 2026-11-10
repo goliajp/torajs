@@ -228,7 +228,7 @@ impl Analysis<'_> {
                     crate::ast::walk_stmts(std::slice::from_ref(s), &mut |s| take(s, &n));
                 }
             }
-            SlotKeyData::Local(f, n) => {
+            SlotKeyData::Local(f, n) | SlotKeyData::Decl(f, n, _) => {
                 let n = name(n);
                 if let Some((_, body)) = decl(&name(f)) {
                     crate::ast::walk_stmts(body, &mut |s| take(s, &n));

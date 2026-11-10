@@ -1,0 +1,13 @@
+object
+true setTimeout expects a function
+true setTimeout expects a function
+true setTimeout expects a function
+true setTimeout expects a function
+true setTimeout expects a function
+true setInterval expects a function
+sync
+args 1 two undefined
+named 42
+count 10
+count 20
+count 30

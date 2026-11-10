@@ -86,6 +86,32 @@ pub(crate) fn getter_fn_names<'a>(ast: &'a Ast, prop: &str) -> Vec<&'a str> {
     out
 }
 
+/// Whether any accessor in the program serves `prop`: a getter or a
+/// setter of a class (instance or static) or of an object literal,
+/// by name and program-wide like [`getter_fn_names`].
+pub(crate) fn accessor_named(ast: &Ast, prop: &str) -> bool {
+    let key = torajs_wtf8::Wtf8::new(prop);
+    let tables = [
+        &ast.accessor_getters,
+        &ast.accessor_setters,
+        &ast.static_accessor_getters,
+        &ast.static_accessor_setters,
+    ];
+    if tables
+        .iter()
+        .any(|t| t.keys().any(|(_, p)| p.as_wtf8() == key))
+    {
+        return true;
+    }
+    let slots = [format!("__getter_{prop}"), format!("__setter_{prop}")];
+    (0..ast.exprs.len()).any(|id| {
+        let super::Expr::ObjectLit { fields } = ast.get_expr(super::ExprId(id as u32)) else {
+            return false;
+        };
+        (fields.iter()).any(|(f, _)| slots.iter().any(|s| f.as_wtf8() == s.as_str()))
+    })
+}
+
 /// Every getter by the property name it serves, in one arena pass:
 /// [`getter_fn_names`] for all names at once.
 pub(crate) fn getter_fns_by_prop(ast: &Ast) -> HashMap<String, Vec<&str>> {

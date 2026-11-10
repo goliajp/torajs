@@ -21,7 +21,7 @@ use crate::ssa_lower_module_metadata_methods::OwnMethods;
 /// per-factory rows the pool recorded (405-03).
 pub(crate) fn populate_class_layouts(
     ast: &crate::ast::Ast,
-    fn_table: &crate::ssa::id_hash::HashMap<String, ssa::FuncId>,
+    fn_table: &crate::ssa::FnTable,
     boxed_entries: &HashMap<ssa::FuncId, (ssa::FuncId, ssa::SigId)>,
     class_name_to_tag: &HashMap<String, u32>,
     aliases: &HashMap<String, Type>,
@@ -102,10 +102,12 @@ pub(crate) fn populate_class_layouts(
                 type_tag: ssa::field_type_tag_of(*fty),
             });
         }
+        // 563-05 — the printed prefix is this name (or its `shown` part),
+        // so a class expression's synth must not reach it.
+        let display = crate::ast::class_display_name(ast, cname);
         module.class_layouts.push(ClassLayoutMeta {
-            // 563-05 — the printed instance prefix IS this name, so a
-            // class expression's synth must not reach it.
-            class_name: crate::ast::class_display_name(ast, cname).to_string(),
+            class_name: display.to_string(),
+            shown: crate::ast::injected_globals::url::shown_range(ast, cname, display),
             child_offsets,
             field_metadata,
             is_named: true,
@@ -296,7 +298,7 @@ fn collect_this_free_fids(
 /// the `generic_methods` map.
 fn generic_class_placeholder_row(
     ast: &crate::ast::Ast,
-    fn_table: &crate::ssa::id_hash::HashMap<String, ssa::FuncId>,
+    fn_table: &crate::ssa::FnTable,
     boxed_entries: &HashMap<ssa::FuncId, (ssa::FuncId, ssa::SigId)>,
     own_methods: &OwnMethods,
     facts: &crate::ssa_lower_module_metadata_methods::MethodFidFacts<'_>,
@@ -311,6 +313,7 @@ fn generic_class_placeholder_row(
     );
     ClassLayoutMeta {
         class_name: crate::ast::class_display_name(ast, cname).to_string(),
+        shown: None,
         child_offsets: Vec::new(),
         field_metadata: Vec::new(),
         is_named: true,
@@ -391,6 +394,7 @@ fn register_anonymous_struct_layouts(
         }
         module.class_layouts.push(ClassLayoutMeta {
             class_name: format!("__anon_struct_{sid_idx}"),
+            shown: None,
             child_offsets,
             field_metadata,
             is_named: false,

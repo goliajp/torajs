@@ -32,7 +32,7 @@ impl<'a> LowerCtx<'a> {
         self.fn_table
             .iter()
             .find(|(_, v)| **v == fid)
-            .map(|(k, _)| k.clone())
+            .map(|(k, _)| k.to_string())
             .unwrap_or_default()
     }
 

@@ -11,8 +11,6 @@
 //! the exit are the ones a module without top-level await runs), with
 //! the exit code from `torajs-promise` `module_await`.
 
-use crate::ssa::id_hash::HashMap;
-
 use crate::ast::Ast;
 use crate::ssa::{FuncId, InstKind, Module, Type};
 use crate::ssa_lower::LowerCtx;
@@ -73,11 +71,11 @@ impl ModuleCalls {
 }
 
 /// Declare the calls, for a module that awaits at its top level.
-pub(crate) fn declare(ast: &Ast, module: &mut Module, fn_table: &mut HashMap<String, FuncId>) {
+pub(crate) fn declare(ast: &Ast, module: &mut Module, fn_table: &mut crate::ssa::FnTable) {
     if !ast.async_ssa.main {
         return;
     }
-    let mut decl = |name: &str, params: &[Type], ret: Type| {
+    let mut decl = |name: &'static str, params: &[Type], ret: Type| {
         declare_intrinsic(module, fn_table, name, params, ret);
     };
     decl(AWAIT_BYTE, &[Type::Ptr], Type::I64);

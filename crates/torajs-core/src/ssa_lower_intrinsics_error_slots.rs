@@ -12,8 +12,6 @@
 //! declare fn is a registered known-debt function, so new intrinsics
 //! land beside it rather than inside it.
 
-use crate::ssa::id_hash::HashMap;
-
 use crate::ssa::{FuncId, Module, Type};
 use crate::ssa_lower::declare_intrinsic;
 
@@ -32,9 +30,10 @@ pub(crate) struct ErrorSlotIds {
     pub throw_type_error_str: FuncId,
 }
 
-pub(crate) fn declare(module: &mut Module, fn_table: &mut HashMap<String, FuncId>) -> ErrorSlotIds {
+pub(crate) fn declare(module: &mut Module, fn_table: &mut crate::ssa::FnTable) -> ErrorSlotIds {
     let obj = &[Type::Ptr][..];
-    let mut decl = |name: &str, ret: Type| declare_intrinsic(module, fn_table, name, obj, ret);
+    let mut decl =
+        |name: &'static str, ret: Type| declare_intrinsic(module, fn_table, name, obj, ret);
     ErrorSlotIds {
         error_message_present: decl("__torajs_error_message_present", Type::Bool),
         error_message_get: decl("__torajs_error_message_get", Type::Str),

@@ -113,6 +113,24 @@ pub fn clean_run(cal: &[Calibration]) -> bool {
     bad.is_empty()
 }
 
+/// Writes the ten busiest processes to stderr, so a busy probe in the
+/// cell log names what ran next to it.
+pub fn busy_snapshot(why: &str) {
+    match std::process::Command::new("ps")
+        .args(["-axo", "pid,%cpu,etime,comm", "-r"])
+        .output()
+    {
+        Ok(o) => {
+            let text = String::from_utf8_lossy(&o.stdout);
+            eprintln!("busy probe ({why}), top processes by %cpu:");
+            for line in text.lines().take(11) {
+                eprintln!("  {line}");
+            }
+        }
+        Err(e) => eprintln!("busy probe ({why}): ps failed: {e}"),
+    }
+}
+
 unsafe extern "C" {
     fn getloadavg(loadavg: *mut f64, nelem: i32) -> i32;
 }

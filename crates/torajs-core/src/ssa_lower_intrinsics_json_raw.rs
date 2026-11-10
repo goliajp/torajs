@@ -8,8 +8,6 @@
 //! the rotation-255 rule — the `any_substrate` declare fn is a
 //! no-growth debt item.
 
-use crate::ssa::id_hash::HashMap;
-
 use crate::ssa::{FuncId, Module, Type};
 use crate::ssa_lower::declare_intrinsic;
 
@@ -42,7 +40,7 @@ pub(crate) struct JsonRawIds {
     pub ns_object_json: FuncId,
 }
 
-pub(crate) fn declare(module: &mut Module, fn_table: &mut HashMap<String, FuncId>) -> JsonRawIds {
+pub(crate) fn declare(module: &mut Module, fn_table: &mut crate::ssa::FnTable) -> JsonRawIds {
     JsonRawIds {
         json_raw_json: declare_intrinsic(
             module,

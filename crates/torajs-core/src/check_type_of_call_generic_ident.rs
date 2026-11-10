@@ -203,6 +203,7 @@ pub(crate) fn try_match(
                 void_widen::note_bound(&substitute_typevars(param_ty, &subst), arg_ty);
             }
         }
+        clone_face::narrow(name, &type_params, &mut subst);
         arg::record_objlit_args(checker, ast, &params, args, &subst);
         let resolved_ret = substitute_typevars(&ret, &subst);
         // Record the substitution for the SSA monomorphizer.
@@ -248,6 +249,7 @@ fn unify_opened(
 
 mod any_fn_ret;
 mod arg;
+pub(crate) mod clone_face;
 pub(crate) mod context;
 mod defaults;
 mod nested_ref;

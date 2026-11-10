@@ -60,7 +60,7 @@ fn compile_module_funcs<F: ObjectFormat, I: Complete + Glue>(
                 // Reserve a fn_vaddrs slot with empty bytes so call-site
                 // reloc rewrites below preserve FuncId indexing.
                 CompiledFunction {
-                    name: f.name.clone(),
+                    name: f.name.to_string(),
                     bytes: Vec::new(),
                     relocs: Vec::new(),
                     frame: FrameLayout::leaf_no_spill(),

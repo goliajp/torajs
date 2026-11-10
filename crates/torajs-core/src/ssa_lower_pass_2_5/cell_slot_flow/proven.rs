@@ -166,6 +166,7 @@ mod tests {
         for fields in [["a", "b"], ["x", "y"]] {
             m.class_layouts.push(ClassLayoutMeta {
                 class_name: "C".into(),
+                shown: None,
                 child_offsets: Vec::new(),
                 field_metadata: (fields.iter().enumerate())
                     .map(|(i, n)| FieldMetaSpec {

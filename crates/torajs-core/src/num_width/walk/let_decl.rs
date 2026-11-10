@@ -16,11 +16,7 @@ impl Analysis<'_> {
         scope: &Scope,
     ) {
         let w = self.flow(init, scope);
-        let key = if scope.fn_name.is_empty() {
-            self.keys.global(name)
-        } else {
-            self.keys.local(scope.fn_name, name)
-        };
+        let key = self.declare_binding(name, init, scope);
         // D5 — a binding annotated with a cyclic alias joins the
         // alias's nominal field-width point; F1 — one annotated with
         // a fn-type joins the spelling's signature class.

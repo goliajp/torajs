@@ -38,7 +38,7 @@ pub(super) fn param_casts(
 ) -> Vec<Option<ParamCast>> {
     (0..t.user_tys.len())
         .map(|i| {
-            let (Type::Obj(sid), Some(ann)) = (t.user_tys[i], t.type_anns.get(i)?.as_deref())
+            let (Type::Obj(sid), Some(ann)) = (t.user_tys[i], t.slot_params.get(i)?.1.as_deref())
             else {
                 return None;
             };

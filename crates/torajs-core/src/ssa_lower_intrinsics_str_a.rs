@@ -22,8 +22,6 @@
 //! chunk 113 continuation of the Pass 0 multi-sub-sibling split
 //! (chunks 110/111/112).
 
-use crate::ssa::id_hash::HashMap;
-
 use crate::ssa::{FuncId, Module, Type};
 use crate::ssa_lower::declare_intrinsic;
 
@@ -59,7 +57,7 @@ pub(crate) struct StrAIds {
     pub str_replace_all_fn: FuncId,
 }
 
-pub(crate) fn declare(module: &mut Module, fn_table: &mut HashMap<String, FuncId>) -> StrAIds {
+pub(crate) fn declare(module: &mut Module, fn_table: &mut crate::ssa::FnTable) -> StrAIds {
     StrAIds {
         str_repeat: declare_intrinsic(
             module,

@@ -41,16 +41,23 @@
 //!
 //! `URL` is injected for a program with a free read of it (or a read of
 //! `globalThis.URL`), `URLSearchParams` for one with a free read of
-//! that, or with a `URL` and a read of a member named `searchParams`;
-//! a program that never reads either pays nothing for it. A program
+//! that, or with a `URL` and a read of a member named `searchParams`,
+//! and each for a program that reads its hidden binding, which the `url`
+//! module re-exports it through ([`super::url_hidden`]); a program that
+//! never reads either pays nothing for it. A program
 //! that declares a class of either name keeps it and does not get that
-//! one.
+//! one under that name: it gets it under an internal one only for the
+//! `url` module, or for a `URL` whose `searchParams` it reads.
 
 use std::collections::{HashMap, HashSet};
 
 use super::super::{Ast, Expr, ExprId, toplevel_binds};
-use super::{url_init, url_src};
+use super::{url_hidden, url_init, url_src};
 use crate::check::Type;
+pub(crate) use url_hidden::{
+    HIDDEN, HIDDEN_PARAMS, class_name, is_hidden, reflected_name, shown_range,
+};
+use url_hidden::{INTERNAL, INTERNAL_PARAMS};
 
 pub(crate) use super::url_init::spread_args;
 
@@ -73,27 +80,55 @@ const HREF_BOX: &str = "__URLHref_of";
 /// `URLSearchParams`, without which no read of it can be free.
 #[inline(never)]
 pub(super) fn inject(ast: &mut Ast, params: bool, spelled: bool) {
-    let url = injectable(ast, NAME);
+    let (hidden, hidden_params) = url_hidden::take_aliases(ast);
+    // a class the program declares under the global name itself takes
+    // the injected one's name away, which is then declared as the
+    // internal one
+    let url_name = if unclaimed(ast, NAME) { NAME } else { INTERNAL };
+    let url = hidden || (url_name == NAME && read_free(ast, NAME));
+    let params_name = if unclaimed(ast, PARAMS) {
+        PARAMS
+    } else {
+        INTERNAL_PARAMS
+    };
     let with_params = params
-        && unclaimed(ast, PARAMS)
-        && ((spelled && read_free(ast, PARAMS)) || (url && reads_search_params(ast)));
+        && (hidden_params
+            || (params_name == PARAMS && spelled && read_free(ast, PARAMS))
+            || (url && reads_search_params(ast)));
     if !url && !with_params {
         return;
     }
     let mut src = String::new();
     if with_params {
-        src.push_str(url_src::PARAMS_SRC);
-        src = super::with_global_property(ast, &src, PARAMS);
-        if constructs_from_non_literal(ast) {
-            src.push_str(url_src::INIT_FN_SRC);
+        let class = url_src::params_src(params_name);
+        src = super::with_global_property_as(ast, &class, PARAMS, params_name);
+        // the hidden binding hands the class on to be constructed with an
+        // init of any form
+        if hidden_params || constructs_from_non_literal(ast, params_name) {
+            src.push_str(url_init::INIT_FN_SRC);
+        }
+        if hidden_params {
+            src.push_str(&url_hidden::holder(PARAMS, params_name));
+            url_hidden::construct_aliases_directly(ast, PARAMS, params_name);
         }
     }
     if url {
         src.push_str(url_src::HREF_FN_SRC);
-        let class = super::with_global_property(ast, &url_src::url_class(with_params), NAME);
-        src.push_str(&class);
+        let class = url_src::url_class(with_params, url_name, params_name);
+        src.push_str(&super::with_global_property_as(ast, &class, NAME, url_name));
+        if hidden {
+            src.push_str(&url_hidden::holder(NAME, url_name));
+            url_hidden::construct_directly(ast, url_name);
+            url_hidden::construct_aliases_directly(ast, NAME, url_name);
+        }
     }
-    let helpers = [HREF_FN, HREF_BOX, url_init::INIT_FN];
+    let helpers = [
+        HREF_FN,
+        HREF_BOX,
+        url_init::INIT_FN,
+        INTERNAL,
+        INTERNAL_PARAMS,
+    ];
     let spelled = helpers.map(|n| ast.source_dunder_idents.contains(n));
     super::splice_in_front(ast, &src);
     for (name, spelled) in helpers.into_iter().zip(spelled) {
@@ -101,12 +136,6 @@ pub(super) fn inject(ast: &mut Ast, params: bool, spelled: bool) {
             ast.source_dunder_idents.remove(name);
         }
     }
-}
-
-/// The program reads `name` freely and has no binding or class of
-/// its own by that name.
-fn injectable(ast: &Ast, name: &str) -> bool {
-    unclaimed(ast, name) && read_free(ast, name)
 }
 
 /// The program has no binding or class of its own named `name`.
@@ -117,15 +146,16 @@ fn unclaimed(ast: &Ast, name: &str) -> bool {
 /// Some `new URLSearchParams(init)` has an `init` that is not a string
 /// literal, which the helper for an `init` of another form may read, or
 /// the class is read other than by `new` (a subclass's heritage, whose
-/// constructor hands the class an `init` of its own).
-fn constructs_from_non_literal(ast: &Ast) -> bool {
+/// constructor hands the class an `init` of its own); `name` is the
+/// name the class is declared as.
+fn constructs_from_non_literal(ast: &Ast, name: &str) -> bool {
     ast.exprs.iter().any(|e| match e {
         Expr::New {
             class_name, args, ..
-        } if class_name == PARAMS => {
+        } if class_name == name => {
             (args.first()).is_some_and(|&a| !matches!(ast.get_expr(a), Expr::String(_)))
         }
-        Expr::Ident(n) => n == PARAMS,
+        Expr::Ident(n) => n == name,
         _ => false,
     })
 }
@@ -142,31 +172,33 @@ fn reads_search_params(ast: &Ast) -> bool {
 
 /// Whether the class `class` is the injected `URL` or `URLSearchParams`:
 /// the program has the helper declared beside it without having spelled
-/// it.
+/// it, and the class is declared under the name `class`.
 fn is_injected(ast: &Ast, class: &str) -> bool {
-    let marker = match class {
-        NAME => HREF_FN,
-        PARAMS => HREF_BOX,
+    let (global, marker) = match class {
+        NAME | INTERNAL => (NAME, HREF_FN),
+        PARAMS | INTERNAL_PARAMS => (PARAMS, HREF_BOX),
         _ => return false,
     };
-    !ast.source_dunder_idents.contains(marker) && toplevel_binds(ast, marker)
+    !ast.source_dunder_idents.contains(marker)
+        && toplevel_binds(ast, marker)
+        && class_name(ast, global) == class
 }
 
 /// An instance of the class `class` passed to the function `callee`
 /// reads as its `href`: the class is the injected `URL` and the callee
 /// its constructor, `canParse` or `parse`.
 pub(crate) fn href_arg(ast: &Ast, callee: &str, class: &str) -> bool {
-    let entry = matches!(
-        callee,
-        "__new_URL" | "__sm_URL__canParse" | "__sm_URL__parse"
-    );
-    entry && class == NAME && is_injected(ast, class)
+    let static_method = (callee.strip_prefix("__sm_"))
+        .and_then(|m| m.strip_prefix(class))
+        .is_some_and(|m| m == "__canParse" || m == "__parse");
+    let entry = static_method || callee.strip_prefix("__new_") == Some(class);
+    entry && matches!(class, NAME | INTERNAL) && is_injected(ast, class)
 }
 
 /// Whether a console argument of type `ty` is an instance of the
 /// injected `URL`, which prints through the inspect kernel.
 pub(crate) fn printed(ast: &Ast, ty: &Type) -> bool {
-    matches!(ty, Type::ClassRef(c) if c == NAME && is_injected(ast, c))
+    matches!(ty, Type::ClassRef(c) if matches!(c.as_str(), NAME | INTERNAL) && is_injected(ast, c))
 }
 
 /// How the hand-over rewrites an argument the checker recorded.
@@ -215,14 +247,19 @@ pub(super) fn init_slot(ast: &Ast, callee: &str, i: usize) -> bool {
         2 => (callee.strip_prefix("__cm_")).and_then(|c| c.strip_suffix("__ctor")),
         _ => None,
     };
-    class.is_some_and(|c| forwards_to_params(ast, c)) && is_injected(ast, PARAMS)
+    let Some(class) = class else {
+        return false;
+    };
+    let params = class_name(ast, PARAMS);
+    forwards_to_params(ast, class, params) && is_injected(ast, params)
 }
 
-/// The class `class` is `URLSearchParams`, or a subclass of it whose
-/// constructor and every one between them is the implicit one.
-fn forwards_to_params<'a>(ast: &'a Ast, mut class: &'a str) -> bool {
+/// The class `class` is `URLSearchParams` (declared as `params`), or a
+/// subclass of it whose constructor and every one between them is the
+/// implicit one.
+fn forwards_to_params<'a>(ast: &'a Ast, mut class: &'a str, params: &str) -> bool {
     for _ in 0..=ast.class_parents.len() {
-        if class == PARAMS {
+        if class == params {
             return true;
         }
         if !ast.derived_default_ctor_classes.contains(class) {

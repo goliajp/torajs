@@ -55,17 +55,20 @@
 //! coercion kernel: a declaration with an argv channel
 //! (`__torajs_argv`, new.target) and a generic without an object
 //! parameter, or with a receiver head.
-//! Class methods take `__cmany_` / `__smany_`;
+//! Class methods take `__cmany_` / `__smany_` ([`class_lossy`]);
 //! a class factory reached through the construct channel takes a clone
 //! of its own ([`factory`]).
 
 use std::collections::{HashMap, VecDeque};
 
 mod boxed_reach;
+mod class_lossy;
+pub(super) use class_lossy::receivers;
 pub(super) mod closure;
 pub(crate) mod escaped_cb;
 mod factory;
 mod generic_shell;
+mod instance_reach;
 pub(super) mod loose;
 mod named_cb;
 pub(super) mod objlit_recv;
@@ -79,8 +82,8 @@ use crate::check_monomorph::WorkItem;
 use crate::ssa_lower_generics_monomorph::Generics;
 pub(crate) use boxed_reach::refuse_untwinned;
 use pair::mint_pair;
-pub(crate) use target::twin_clone_params;
 pub(super) use target::widenable_target;
+pub(crate) use target::{declares_lossy_slot, twin_clone_params};
 
 const SUFFIX: &str = "$$anyws";
 

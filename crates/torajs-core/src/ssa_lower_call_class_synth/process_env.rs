@@ -6,10 +6,8 @@
 //! `crypto` kernels are: an unconditional declaration takes a module
 //! function index and renames later symbols in every program.
 
-use crate::ssa::id_hash::HashMap;
-
 use crate::ast::ExprId;
-use crate::ssa::{FuncId, InstKind, Module, Operand, Type};
+use crate::ssa::{InstKind, Module, Operand, Type};
 use crate::ssa_lower::{LowerCtx, declare_intrinsic, intern_arr_layout};
 
 /// The callee name this file lowers.
@@ -23,7 +21,7 @@ pub(crate) fn kernel_ty(name: &str) -> Option<crate::check::Type> {
 
 /// Declare the kernel; the caller does so only when the program names
 /// it.
-pub(crate) fn declare(module: &mut Module, fn_table: &mut HashMap<String, FuncId>) {
+pub(crate) fn declare(module: &mut Module, fn_table: &mut crate::ssa::FnTable) {
     // an owned array of owned Strs
     declare_intrinsic(module, fn_table, ENV_PAIRS, &[], Type::Ptr);
 }

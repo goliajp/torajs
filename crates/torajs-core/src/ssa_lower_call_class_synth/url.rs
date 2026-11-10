@@ -22,10 +22,8 @@
 //! Declared only for a program that calls them, as every declaration
 //! takes a module function index that later symbol names spell.
 
-use crate::ssa::id_hash::HashMap;
-
 use crate::ast::{Ast, Expr, ExprId};
-use crate::ssa::{FuncId, InstKind, Module, Operand, Type};
+use crate::ssa::{InstKind, Module, Operand, Type};
 use crate::ssa_lower::{LowerCtx, declare_intrinsic};
 
 /// The callee names this file lowers.
@@ -41,15 +39,18 @@ pub(crate) const PARAMS_INSTALL: &str = "__torajs_url_params_inspect_install";
 
 /// The string (`S`), number (`N`) and `string[][]` (`A`) parameters of
 /// the kernels that answer a string.
-fn params_of(name: &str) -> Option<&'static [u8]> {
-    Some(match name {
-        PARSE => b"SSN",
-        PART => b"SN",
-        SET => b"SNS",
-        INSPECT | FORM_DECODE | FORM_ENCODE => b"S",
-        FORM_PAIRS => b"A",
-        _ => return None,
-    })
+/// With the kernel's name as declared.
+fn params_of(name: &str) -> Option<(&'static str, &'static [u8])> {
+    const KERNELS: [(&str, &[u8]); 7] = [
+        (PARSE, b"SSN"),
+        (PART, b"SN"),
+        (SET, b"SNS"),
+        (INSPECT, b"S"),
+        (FORM_DECODE, b"S"),
+        (FORM_ENCODE, b"S"),
+        (FORM_PAIRS, b"A"),
+    ];
+    KERNELS.into_iter().find(|(k, _)| *k == name)
 }
 
 /// The checker's type of each kernel name.
@@ -60,7 +61,7 @@ pub(crate) fn kernel_ty(name: &str) -> Option<crate::check::Type> {
         PARAMS_INSTALL => return Some(T::Function(vec![], Box::new(T::Void))),
         _ => {}
     }
-    let params = params_of(name)?.iter().map(|&p| match p {
+    let params = params_of(name)?.1.iter().map(|&p| match p {
         b'S' => T::String,
         b'A' => T::Array(Box::new(T::Array(Box::new(T::String)))),
         _ => T::Number,
@@ -70,7 +71,7 @@ pub(crate) fn kernel_ty(name: &str) -> Option<crate::check::Type> {
 
 /// Declare each kernel `ast` names a call of, but the inspect kernel,
 /// which [`declare_inspect`] declares.
-pub(crate) fn declare(ast: &Ast, module: &mut Module, fn_table: &mut HashMap<String, FuncId>) {
+pub(crate) fn declare(ast: &Ast, module: &mut Module, fn_table: &mut crate::ssa::FnTable) {
     for e in &ast.exprs {
         let Expr::Ident(n) = e else {
             continue;
@@ -96,7 +97,7 @@ pub(crate) fn declare(ast: &Ast, module: &mut Module, fn_table: &mut HashMap<Str
             }
             INSPECT => {}
             _ => {
-                if let Some(params) = params_of(name) {
+                if let Some((name, params)) = params_of(name) {
                     declare_kernel(module, fn_table, name, params);
                 }
             }
@@ -113,8 +114,8 @@ pub(crate) fn is_kernel(name: &str) -> bool {
 /// Str answered.
 fn declare_kernel(
     module: &mut Module,
-    fn_table: &mut HashMap<String, FuncId>,
-    name: &str,
+    fn_table: &mut crate::ssa::FnTable,
+    name: &'static str,
     params: &[u8],
 ) {
     let params: Vec<Type> = (params.iter())
@@ -128,7 +129,7 @@ fn declare_kernel(
 }
 
 /// Declare the inspect kernel, for a program that prints a `URL`.
-pub(crate) fn declare_inspect(module: &mut Module, fn_table: &mut HashMap<String, FuncId>) {
+pub(crate) fn declare_inspect(module: &mut Module, fn_table: &mut crate::ssa::FnTable) {
     declare_kernel(module, fn_table, INSPECT, b"S");
 }
 
@@ -148,7 +149,7 @@ pub(crate) fn try_lower(ctx: &mut LowerCtx<'_>, name: &str, args: &[ExprId]) -> 
         PARAMS_INSTALL => return args.is_empty().then(|| lower_params_install(ctx)),
         _ => {}
     }
-    let params = params_of(name)?;
+    let (_, params) = params_of(name)?;
     if args.len() != params.len() {
         return None;
     }
@@ -197,14 +198,16 @@ pub(crate) fn try_lower(ctx: &mut LowerCtx<'_>, name: &str, args: &[ExprId]) -> 
 /// class has.
 fn lower_install(ctx: &mut LowerCtx<'_>, boxed: ExprId) -> Operand {
     let boxed = i64::from(matches!(ctx.ast.get_expr(boxed), Expr::Number(n) if *n != 0.0));
-    let class = crate::ast::injected_globals::url::NAME;
+    use crate::ast::injected_globals::url;
+    let class = url::class_name(ctx.ast, url::NAME);
     install_per_tag(ctx, INSTALL, class, &[Operand::ConstI64(boxed)])
 }
 
 /// One install call for each class tag a `URLSearchParams` instance can
 /// wear, as for `URL`.
 fn lower_params_install(ctx: &mut LowerCtx<'_>) -> Operand {
-    let class = crate::ast::injected_globals::url::PARAMS;
+    use crate::ast::injected_globals::url;
+    let class = url::class_name(ctx.ast, url::PARAMS);
     install_per_tag(ctx, PARAMS_INSTALL, class, &[])
 }
 

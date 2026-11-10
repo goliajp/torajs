@@ -88,6 +88,7 @@ pub fn lay_tables(cfg: &LinkConfig<Elf64>, cursor: u32, vaddr: u64) -> Tables {
             class_tag: e.class_tag,
             name_ptr_sym: e.name_ptr_sym.clone(),
             name_len: e.name_len,
+            shown: e.shown,
         })
         .collect();
     // the runtime binary-searches the table by tag

@@ -9,10 +9,8 @@
 //! their symbol names, so an unconditional one would rename symbols in
 //! programs that never touch `crypto`.
 
-use crate::ssa::id_hash::HashMap;
-
 use crate::ast::ExprId;
-use crate::ssa::{FuncId, InstKind, Module, Operand, Type};
+use crate::ssa::{InstKind, Module, Operand, Type};
 use crate::ssa_lower::{LowerCtx, declare_intrinsic};
 
 /// The callee names this file lowers.
@@ -33,7 +31,7 @@ pub(crate) fn kernel_ty(name: &str) -> Option<crate::check::Type> {
 
 /// Declare both kernels; the caller does so only when the program
 /// names either.
-pub(crate) fn declare(module: &mut Module, fn_table: &mut HashMap<String, FuncId>) {
+pub(crate) fn declare(module: &mut Module, fn_table: &mut crate::ssa::FnTable) {
     // the view borrowed, the rejection status answered; a value that
     // is no view at all leaves a pending TypeError
     declare_intrinsic(module, fn_table, RANDOM_FILL, &[Type::Any], Type::I64);

@@ -8,8 +8,11 @@
 
 use super::*;
 
+#[cfg(test)]
+mod doc_tests;
 mod fresh;
 mod labelled_fn;
+mod nested;
 pub(crate) mod synth;
 
 pub fn parse(source: &str, tokens: &[Spanned]) -> Result<Ast, String> {
@@ -52,6 +55,26 @@ pub fn parse_program_asked(
     };
     parse_goal(source, tokens, &mut ast, goal)?;
     Ok(ast)
+}
+
+/// [`parse_program`] for a documentation reader: the parse also fills
+/// the [`DocTables`] the AST does not keep. Nothing on a compile path
+/// calls this.
+pub fn parse_program_doc(
+    source: &str,
+    tokens: &[Spanned],
+    script_goal: bool,
+    dialect: Dialect,
+) -> Result<(Ast, DocTables), String> {
+    let mut ast = Ast::default();
+    let goal = Goal {
+        script_goal,
+        dialect,
+        doc: true,
+        ..Goal::NESTED
+    };
+    let (_, tables) = parse_goal_tables(source, tokens, &mut ast, goal)?;
+    Ok((ast, *tables.unwrap_or_default()))
 }
 
 /// Phase K.2 — append-mode parse. Parses `tokens` into the existing
@@ -154,6 +177,8 @@ struct Goal {
     /// where the parsed file starts in the source text; nonzero for a
     /// module file placed in [`Ast::module_text`], whose spans index it
     text_at: u32,
+    /// fill the [`DocTables`]; only [`parse_program_doc`] asks
+    doc: bool,
 }
 
 impl Goal {
@@ -163,6 +188,7 @@ impl Goal {
         script_goal: false,
         dialect: Dialect::Ts,
         text_at: 0,
+        doc: false,
     };
 }
 
@@ -172,12 +198,24 @@ fn parse_goal(
     target: &mut Ast,
     goal: Goal,
 ) -> Result<usize, String> {
+    parse_goal_tables(source, tokens, target, goal).map(|(at, _)| at)
+}
+
+type DocOut = Option<Box<DocTables>>;
+
+fn parse_goal_tables(
+    source: &str,
+    tokens: &[Spanned],
+    target: &mut Ast,
+    goal: Goal,
+) -> Result<(usize, DocOut), String> {
     let Goal {
         super_prop_ok,
         strict,
         script_goal,
         dialect,
         text_at,
+        doc,
     } = goal;
     // Which `__`-prefixed names did the PROGRAM spell? Recorded from
     // the token stream, before the parser starts minting Ident nodes
@@ -193,29 +231,7 @@ fn parse_goal(
     crate::ast::record_legacy_octal_sites(target, source, tokens);
     let stmt_offset = target.stmts.len();
     let id_offset = target.exprs.len() as u32;
-    // 420-06 — a NESTED parse (lib / eval / builtin-injection source
-    // appended to a non-empty arena) records class spans that index
-    // ITS source text, not `ast.source`; slicing the main text with
-    // them is garbage or out of bounds (the disposable-stack inject
-    // panicked erase_types). Snapshot the WHOLE table and restore it
-    // on exit: a key-only snapshot dropped the nested parse's new
-    // entries but let a same-named nested class OVERWRITE the main
-    // file's row in place (knife D — `class S1` in both entry and
-    // lib), handing the entry's toString slice a span into the lib's
-    // text. A whole-program parse starts from an empty arena and
-    // keeps its spans.
-    let nested_spans_snapshot = (stmt_offset > 0 || id_offset > 0).then(|| {
-        (
-            target.class_decl_spans.clone(),
-            target.class_decl_spans_by_decl.clone(),
-        )
-    });
-    // Same nested-parse story for the program-level `"use strict"`
-    // verdict: an imported module is its own program and an eval text
-    // is its own Script, so neither may answer the question "did the
-    // ENTRY say it" (the field's doc). Snapshot and restore.
-    let nested_prologue =
-        (stmt_offset > 0 || id_offset > 0).then_some(target.program_strict_prologue);
+    let kept = nested::Kept::take(target, stmt_offset, id_offset);
     let prior_kinds = super::fn_kind_split::PriorKinds {
         async_fns: target.async_fns.clone(),
         async_gens: target.async_generator_fns.clone(),
@@ -224,6 +240,7 @@ fn parse_goal(
     let mut p = Parser {
         in_strict_fn: strict,
         super_prop_allowed: super_prop_ok,
+        doc: doc.then(Box::default),
         ..Parser::fresh(source, tokens, taken, id_offset, (script_goal, dialect))
     };
     let result = p.parse_program();
@@ -236,6 +253,7 @@ fn parse_goal(
         p.resolve_private_refs(id_offset)?;
         Ok(r)
     });
+    let tables = p.doc.take();
     *target = p.ast;
     if dialect == Dialect::Tsx {
         let pragmas = crate::ast::collect_jsx_pragmas(source, tokens, text_at as usize);
@@ -253,15 +271,9 @@ fn parse_goal(
             &prior_kinds,
         );
     }
-    if let Some((snap, snap_by_decl)) = nested_spans_snapshot {
-        target.class_decl_spans = snap;
-        if text_at == 0 {
-            target.class_decl_spans_by_decl = snap_by_decl;
-        }
-    }
-    if let Some(was) = nested_prologue {
-        target.program_strict_prologue = was;
+    if let Some(kept) = kept {
+        kept.restore(target, text_at);
     }
     result?;
-    Ok(stmt_offset)
+    Ok((stmt_offset, tables))
 }

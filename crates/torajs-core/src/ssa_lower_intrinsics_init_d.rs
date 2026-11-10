@@ -13,7 +13,6 @@
 //! struct local to this module for uniform `init_d.<group>.<field>`
 //! access at the call site.
 
-use crate::ssa::id_hash::HashMap;
 use crate::ssa::{FuncId, Module};
 
 pub(crate) struct SubstrTrimIds {
@@ -35,7 +34,7 @@ pub(crate) struct InitD {
     pub exec_record: crate::ssa_lower_intrinsics_exec_record::ExecRecordIds,
 }
 
-pub(crate) fn declare(module: &mut Module, fn_table: &mut HashMap<String, FuncId>) -> InitD {
+pub(crate) fn declare(module: &mut Module, fn_table: &mut crate::ssa::FnTable) -> InitD {
     let promise = crate::ssa_lower_intrinsics_promise::declare(module, fn_table);
     crate::ssa_lower_promise_repr_mark::declare(module, fn_table);
     let substr = crate::ssa_lower_intrinsics_substr::declare(module, fn_table);

@@ -68,7 +68,7 @@ pub(crate) struct SuspendSetup {
 pub(crate) fn preregister(
     ast: &Ast,
     module: &mut Module,
-    fn_table: &mut crate::ssa::id_hash::HashMap<String, FuncId>,
+    fn_table: &mut crate::ssa::FnTable,
     fn_sigs: &mut crate::ssa::FnSigs,
 ) -> SuspendSetup {
     super::async_main::declare(ast, module, fn_table);
@@ -84,7 +84,7 @@ pub(crate) fn preregister(
             ..SuspendSetup::default()
         };
     }
-    let mut decl = |name: &str, params: &[Type], ret: Type| {
+    let mut decl = |name: &'static str, params: &[Type], ret: Type| {
         declare_intrinsic(module, fn_table, name, params, ret)
     };
     let p = Type::Ptr;
@@ -180,7 +180,7 @@ pub(crate) fn install(
     intrinsics: &crate::ssa_lower::Intrinsics,
     arr_layouts: &ssa::ArrLayouts,
 ) {
-    let frame = setup.slots.get(&f.name).copied().zip(setup.calls);
+    let frame = setup.slots.get(f.name.as_str()).copied().zip(setup.calls);
     if frame.is_none() && !setup.sync.holds(&f.name) {
         module.funcs[fid.0 as usize] = f;
         // only a body kept as lowered still has the blocks the holds
@@ -258,7 +258,7 @@ pub(crate) fn install(
 /// the `cancelled` placeholder becomes the read of the frame's cancel
 /// word.
 fn frame_body(mut f: ssa::Function, name: &str, cancelled: FuncId) -> ssa::Function {
-    f.name = format!("__async_resume_{name}");
+    f.name = format!("__async_resume_{name}").into();
     let params = std::mem::take(&mut f.params);
     let frame = f.add_param(Type::Ptr, "__frame");
     let loads = params.iter().enumerate().map(|(i, &p)| Inst {

@@ -21,7 +21,7 @@ use super::{BoxedEntryIntrinsics, DfltLit};
 #[allow(clippy::too_many_arguments)]
 pub(super) fn build_boxed_entry(
     module: &mut Module,
-    fn_table: &mut HashMap<String, FuncId>,
+    fn_table: &mut crate::ssa::FnTable,
     fn_sigs: &mut crate::ssa::FnSigs,
     fn_sig_ids: &mut HashMap<FuncId, ssa::SigId>,
     intr: &BoxedEntryIntrinsics,

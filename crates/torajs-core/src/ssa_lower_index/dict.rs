@@ -11,10 +11,8 @@
 //! exactly as the generic pair read or member-set kernel would. The
 //! call site is the call and its throw check, no branches of its own.
 
-use crate::ssa::id_hash::HashMap;
-
 use crate::ast::ExprId;
-use crate::ssa::{FuncId, InstKind, Module, Operand, Type, ValueId};
+use crate::ssa::{InstKind, Module, Operand, Type, ValueId};
 use crate::ssa_lower::{LowerCtx, declare_intrinsic};
 
 /// `__torajs_dynobj_dict_get(recv, key) -> any`, an owned answer.
@@ -36,7 +34,7 @@ const SET_ENTRY: &str = "__torajs_dynobj_dict_set_entry";
 /// program's SSA carries them.
 pub(crate) fn declare(
     module: &mut Module,
-    fn_table: &mut HashMap<String, FuncId>,
+    fn_table: &mut crate::ssa::FnTable,
     ast: &crate::ast::Ast,
 ) {
     if ast.number_dicts.is_empty() {

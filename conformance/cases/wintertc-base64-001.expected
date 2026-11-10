@@ -1,0 +1,44 @@
+
+YQ==
+YWI=
+YWJj
+SGVsbG8sIFdvcmxkIQ==
+//6AAA==
+bnVsbA==
+dW5kZWZpbmVk
+MTIzNDU=
+dHJ1ZQ==
+eA==
+btoa throws InvalidCharacterError 5 true
+btoa throws InvalidCharacterError 5 true
+btoa throws InvalidCharacterError 5 true
+btoa throws InvalidCharacterError 5 true
+""
+"a"
+atob throws InvalidCharacterError 5 true
+"a"
+"ab"
+"ab"
+"abc"
+"abcd"
+"a"
+"ÿ"
+atob throws InvalidCharacterError 5 true
+atob throws InvalidCharacterError 5 true
+atob throws InvalidCharacterError 5 true
+atob throws InvalidCharacterError 5 true
+atob throws InvalidCharacterError 5 true
+atob throws InvalidCharacterError 5 true
+atob throws InvalidCharacterError 5 true
+atob throws InvalidCharacterError 5 true
+atob throws InvalidCharacterError 5 true
+atob throws InvalidCharacterError 5 true
+atob throws InvalidCharacterError 5 true
+"ée"
+"×mø"
+344 AAECAwQFBgcICQoLDA0ODxAR 8PHy8/T19vf4+fr7/P3+/w==
+256 true
+true
+true
+function function 1 1 atob btoa
+function aGk= true

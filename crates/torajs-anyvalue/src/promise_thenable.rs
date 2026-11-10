@@ -27,8 +27,8 @@
 //! record over the same promise (`promise_with_resolvers::
 //! mint_resolving_pair`), which is why that record is per pair. The
 //! kernel [`__torajs_anyv_promise_resolve`] is the whole of
-//! PromiseResolve for the two lowering sites that spell it (`await`'s
-//! `__torajs_await_resolve`, `Promise.resolve(any)`), falling back to
+//! PromiseResolve for the lowering sites that spell it
+//! (`Promise.resolve(any)` among them), falling back to
 //! torajs-promise's `resolve_any` for the promise pass-through and the
 //! plain fulfill.
 
@@ -311,7 +311,7 @@ unsafe fn fresh_adopting(v: AnyValue) -> *mut c_void {
                 __torajs_promise_reject(p, reason as i64);
             }
             ThenProbe::NotThenable if adopt_by_attach(v) => {
-                crate::promise_with_resolvers::adopt_promise(p, as_void_ptr(v));
+                crate::promise_adopt_forward::adopt_promise(p, as_void_ptr(v));
                 crate::nanbox_ffi::__torajs_anyv_rc_dec(v);
             }
             // a `then` that is not callable: the promise is the value

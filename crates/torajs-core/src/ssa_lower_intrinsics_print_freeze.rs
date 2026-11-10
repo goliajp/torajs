@@ -38,8 +38,6 @@
 //!   `obj_check_not_frozen` is the silent-ignore mutation guard
 //!   inline-checked by field-write codegen.
 
-use crate::ssa::id_hash::HashMap;
-
 use crate::ssa::{FuncId, Module, Type};
 use crate::ssa_lower::declare_intrinsic;
 
@@ -107,10 +105,7 @@ pub(crate) struct PrintFreezeIds {
 // CARVE-OUT: dispatch table — a flat declare_intrinsic list (one
 // entry per runtime symbol, no logic branches); grows with the
 // intrinsic surface, same posture as ssa_lower_intrinsics_table.
-pub(crate) fn declare(
-    module: &mut Module,
-    fn_table: &mut HashMap<String, FuncId>,
-) -> PrintFreezeIds {
+pub(crate) fn declare(module: &mut Module, fn_table: &mut crate::ssa::FnTable) -> PrintFreezeIds {
     PrintFreezeIds {
         print_any: declare_intrinsic(
             module,

@@ -32,7 +32,7 @@ pub(super) fn rewrite_class(ast: &mut Ast, s: &mut Stmt, cx: &Cx, log: &mut Lift
     }
     convert_keys_ahead(ast, &keys, |_| true, log);
     let mut prefix = Vec::new();
-    lift_ordered(ast, &keys, &mut prefix, &cx.stable, log, cx.mark);
+    lift_ordered(ast, &keys, &mut prefix, &cx.stable, log);
     if !rewrite_list(ast, &mut prefix, cx, log) {
         return false;
     }

@@ -13,7 +13,7 @@ use crate::ssa_lower_pass_0_5::generic_views::GenericViews;
 pub(super) fn finalize_module(
     module: &mut Module,
     ast: &Ast,
-    fn_table: &crate::ssa::id_hash::HashMap<String, FuncId>,
+    fn_table: &crate::ssa::FnTable,
     fn_sig_ids: &crate::ssa::id_hash::HashMap<FuncId, ssa::SigId>,
     boxed_entries: &HashMap<FuncId, (FuncId, ssa::SigId)>,
     arr_layouts: crate::ssa::ArrLayouts,

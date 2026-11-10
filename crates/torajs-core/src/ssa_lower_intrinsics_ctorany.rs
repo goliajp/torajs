@@ -9,8 +9,6 @@
 //! closure takes the ordinary receiver-honoring call channel, and
 //! anything else raises §15.7.14's TypeError.
 
-use crate::ssa::id_hash::HashMap;
-
 use crate::ssa::{FuncId, Module, Type};
 use crate::ssa_lower::declare_intrinsic;
 
@@ -20,7 +18,7 @@ pub(crate) struct CtoranyIds {
     pub heritage_check: FuncId,
 }
 
-pub(crate) fn declare(module: &mut Module, fn_table: &mut HashMap<String, FuncId>) -> CtoranyIds {
+pub(crate) fn declare(module: &mut Module, fn_table: &mut crate::ssa::FnTable) -> CtoranyIds {
     CtoranyIds {
         ctorany_register: declare_intrinsic(
             module,

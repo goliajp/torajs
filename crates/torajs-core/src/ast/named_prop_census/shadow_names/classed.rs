@@ -381,6 +381,21 @@ mod tests {
         assert_eq!(read(&pq("A"), "b"), Type::Number);
     }
 
+    /// `(s.x as any)++` on a `string` field stores a number keyed by the
+    /// class: an unrelated class's field of the name keeps its type, a
+    /// structural view of the instance reads `any` (and, once a class
+    /// instance flows into an object type, so does every class's).
+    #[test]
+    fn an_asserted_update_of_a_class_field_reaches_its_class_only() {
+        let st = "class S { x: string = \"1\"; }\nclass T { x: string = \"a\"; }\n\
+                  const s = new S();\nconst t = new T();\n(s.x as any)++;\n";
+        let src = format!("{st}console.log(s.x, t.x);\n");
+        assert_eq!(read(&src, "s"), Type::Any);
+        assert_eq!(read(&src, "t"), Type::String);
+        let src = format!("{st}const o: {{ x: string }} = s;\nconsole.log(o.x);\n");
+        assert_eq!(read(&src, "o"), Type::Any);
+    }
+
     #[test]
     fn a_value_of_no_known_class_in_a_class_type_reaches_every_class() {
         let src = "const a = new A(v);\nconst b: B = v;\nconsole.log(a.x, b.x);\n";

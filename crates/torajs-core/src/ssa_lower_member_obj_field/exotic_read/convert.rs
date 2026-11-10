@@ -7,8 +7,6 @@
 //! admits `undefined` (`v?: number`, `s: string | undefined`) takes it
 //! in the slot's own spelling (the F64 and Str sentinels).
 
-use crate::ssa::id_hash::HashMap;
-
 use crate::ast::ExprId;
 use crate::check_type_ann::{is_nullish_marker, strip_nullish};
 use crate::ssa::{FuncId, InstKind, Module, Operand, StructId, Type};
@@ -25,7 +23,7 @@ const SAME_CELL: &str = "__torajs_obj_field_exotic_same_cell";
 /// `(any, site) -> ptr`: always the TypeError.
 const REFUSE: &str = "__torajs_obj_field_exotic_refuse";
 
-pub(super) fn declare(module: &mut Module, fn_table: &mut HashMap<String, FuncId>) {
+pub(super) fn declare(module: &mut Module, fn_table: &mut crate::ssa::FnTable) {
     declare_intrinsic(
         module,
         fn_table,

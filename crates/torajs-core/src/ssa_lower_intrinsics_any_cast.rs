@@ -6,8 +6,6 @@
 //! value not of the slot's type records a pending TypeError, so each
 //! call is followed by the lowering's throw check.
 
-use crate::ssa::id_hash::HashMap;
-
 use crate::ssa::{FuncId, Module, Type};
 use crate::ssa_lower::declare_intrinsic;
 
@@ -29,8 +27,8 @@ pub(crate) struct AnyCastIds {
     pub anyv_cast_obj: FuncId,
 }
 
-pub(crate) fn declare(module: &mut Module, fn_table: &mut HashMap<String, FuncId>) -> AnyCastIds {
-    let mut decl = |name: &str, params: &[Type], ret: Type| {
+pub(crate) fn declare(module: &mut Module, fn_table: &mut crate::ssa::FnTable) -> AnyCastIds {
+    let mut decl = |name: &'static str, params: &[Type], ret: Type| {
         declare_intrinsic(module, fn_table, name, params, ret)
     };
     AnyCastIds {
@@ -68,7 +66,7 @@ pub(crate) fn declare(module: &mut Module, fn_table: &mut HashMap<String, FuncId
 /// [`declare_as_is`] each declare theirs when the program may.
 pub(crate) fn declare_on_demand(
     module: &mut Module,
-    fn_table: &mut HashMap<String, FuncId>,
+    fn_table: &mut crate::ssa::FnTable,
     ast: &crate::ast::Ast,
 ) {
     declare_members(module, fn_table, ast);
@@ -93,11 +91,7 @@ pub(crate) const CHECK_FN: &str = "__torajs_anyv_check_fn";
 /// which the emitters find by name (`ssa_lower_checked_cast::plan_emit`,
 /// the boxed entries' parameter casts). Only a program that writes an
 /// optional member (`m?`) has such a plan, so no other declares it.
-fn declare_members(
-    module: &mut Module,
-    fn_table: &mut HashMap<String, FuncId>,
-    ast: &crate::ast::Ast,
-) {
+fn declare_members(module: &mut Module, fn_table: &mut crate::ssa::FnTable, ast: &crate::ast::Ast) {
     if ast.optional_members.none() {
         return;
     }
@@ -111,7 +105,7 @@ pub(crate) const MEMBERS_CAST: &str = "__torajs_anyv_cast_obj_members";
 /// prototype-chain keys (`ssa_lower_checked_cast::plan::proto_keys`),
 /// and the same with an optional member as well. Only a program with a
 /// class method or accessor has such a plan, so no other declares them.
-fn declare_own(module: &mut Module, fn_table: &mut HashMap<String, FuncId>, ast: &crate::ast::Ast) {
+fn declare_own(module: &mut Module, fn_table: &mut crate::ssa::FnTable, ast: &crate::ast::Ast) {
     let methods = (ast.stmts.iter())
         .any(|s| matches!(s, crate::ast::Stmt::FnDecl { name, .. } if name.starts_with("__cm_")));
     if !(methods || !ast.accessor_getters.is_empty() || !ast.accessor_setters.is_empty()) {
@@ -133,11 +127,7 @@ pub(crate) const MEMBERS_OWN_CAST: &str = "__torajs_anyv_cast_obj_members_own";
 /// (`ssa_lower_checked_cast::plan::class_tags`), and the write of a heap
 /// value admitted into a field (`ssa_lower_assign_member_any::admitted`).
 /// No other program declares them.
-fn declare_crossed(
-    module: &mut Module,
-    fn_table: &mut HashMap<String, FuncId>,
-    ast: &crate::ast::Ast,
-) {
+fn declare_crossed(module: &mut Module, fn_table: &mut crate::ssa::FnTable, ast: &crate::ast::Ast) {
     if ast.class_crossings.is_empty() {
         return;
     }
@@ -152,7 +142,7 @@ fn declare_crossed(
 /// program with a private name declares it.
 fn declare_priv_admitted(
     module: &mut Module,
-    fn_table: &mut HashMap<String, FuncId>,
+    fn_table: &mut crate::ssa::FnTable,
     ast: &crate::ast::Ast,
 ) {
     if ast.class_private_scopes.is_empty() {
@@ -177,7 +167,7 @@ pub(crate) struct ObjCastEntries {
 }
 
 impl ObjCastEntries {
-    pub(crate) fn find(fn_table: &HashMap<String, FuncId>) -> ObjCastEntries {
+    pub(crate) fn find(fn_table: &crate::ssa::FnTable) -> ObjCastEntries {
         ObjCastEntries {
             members: fn_table.get(MEMBERS_CAST).copied(),
             own: fn_table.get(OWN_CAST).copied(),
@@ -206,11 +196,7 @@ impl ObjCastEntries {
 /// (`ssa_lower_checked_cast::plan::uncast`): an interface dispatching
 /// through witness rows, a class rooted in an exotic builtin. Only a
 /// program with one of those has such a slot, so no other declares it.
-fn declare_as_is(
-    module: &mut Module,
-    fn_table: &mut HashMap<String, FuncId>,
-    ast: &crate::ast::Ast,
-) {
+fn declare_as_is(module: &mut Module, fn_table: &mut crate::ssa::FnTable, ast: &crate::ast::Ast) {
     if ast.iface_slots.layouts().next().is_none() && ast.exotic_parent.is_empty() {
         return;
     }

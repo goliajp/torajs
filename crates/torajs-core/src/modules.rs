@@ -69,18 +69,16 @@ pub(super) type NamedImport = (String, Option<String>);
 /// at the front of `ast.stmts`.
 ///
 /// Returns `(canonical_path, source_bytes)` for every file visited (BFS
-/// order, deduplicated): `tr run`'s cache key includes every entry, so an
-/// edit to a transitively-imported file invalidates the main file's slot.
+/// order, deduplicated); `tr run`'s cache key covers them all, so an edit
+/// to any imported file invalidates the main file's slot.
 ///
-/// `entry` is the entry file itself when it has one (stdin has none):
-/// a request that names it on the side-effect lane (`import
-/// "./self"`, or a lib's `export { x } from "./entry"`) evaluates
-/// nothing extra — the entry IS the program — where a lib walk would
-/// splice a second copy of its whole body in front of it.
+/// `entry` is the entry file itself when it has one (stdin has none): a
+/// request that names it on the side-effect lane (`import "./self"`, or a
+/// lib's `export { x } from "./entry"`) evaluates nothing extra — the entry
+/// IS the program — where a lib walk would splice a second copy in front.
 ///
-/// `conditions` are the `exports` / `imports` conditions a package
-/// entry is matched against: [`DEFAULT_CONDITIONS`] plus any the
-/// command line added.
+/// `conditions` are the `exports` / `imports` conditions a package entry
+/// is matched against: [`DEFAULT_CONDITIONS`] plus any the command line added.
 pub fn resolve_imports(
     ast: &mut Ast,
     base_dir: &Path,
@@ -95,9 +93,11 @@ pub fn resolve_imports(
     // once, before `dyn_body::resolve` copies the entry for its second
     // walk, which then reaches the same accessor
     import_meta::bind_entry(ast, base_dir, entry);
-    let (files, builtin_exprs, builtin_decls, test_decls) =
+    let own = cjs::entry::scan(ast);
+    let (mut files, builtin_exprs, builtin_decls, test_decls) =
         dyn_body::resolve(ast, |ast, off| walk(ast, base_dir, entry, conditions, off))?;
     crate::ast::lower_builtin_wrapper_calls(ast, &builtin_exprs, &builtin_decls, &test_decls);
+    cjs::link(ast, own, base_dir, entry, conditions, &mut files)?;
     Ok(files)
 }
 
@@ -284,6 +284,7 @@ fn walk(
 
 mod ambient_class;
 mod assemble;
+mod cjs;
 pub(crate) mod dead_lib_exprs;
 mod declaration;
 mod deconflict;
@@ -324,5 +325,5 @@ use inject_export::{decl_name, inject_bare_exported_decl, inject_export_inner};
 use lib_walk::{LibRequest, walk_lib_stmt};
 use load_lib::seed_requests;
 use resolve_helpers::{NsAccum, queue_reexport, queue_star_reexport};
-pub use resolve_path::DEFAULT_CONDITIONS;
 use resolve_path::resolve_path;
+pub use resolve_path::{DEFAULT_CONDITIONS, find_import};

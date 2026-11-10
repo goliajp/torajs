@@ -16,7 +16,7 @@ use crate::ssa_lower_stmt_break_continue::LabelFrame;
 pub(crate) struct LowerCtx<'a> {
     pub(crate) f: &'a mut ssa::Function,
     pub(crate) ast: &'a Ast,
-    pub(crate) fn_table: &'a crate::ssa::id_hash::HashMap<String, FuncId>,
+    pub(crate) fn_table: &'a crate::ssa::FnTable,
     /// FuncId → return type, populated in pass 1 of `lower`. Lets call-site
     /// lowering pick the right SSA result type even when the callee hasn't
     /// been body-lowered yet (forward refs, mutual recursion, bool returns).

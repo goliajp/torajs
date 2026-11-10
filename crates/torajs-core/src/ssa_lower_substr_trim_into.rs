@@ -27,8 +27,6 @@
 
 mod scan;
 
-use crate::ssa::id_hash::HashMap;
-
 use crate::ast::ExprId;
 use crate::ssa::{BinOp, FuncId, InstKind, Module, Operand, Terminator, Type};
 use crate::ssa_lower::{LowerCtx, declare_intrinsic};
@@ -49,7 +47,7 @@ use crate::ssa_lower::{LowerCtx, declare_intrinsic};
 /// zero growth on ssa_lower.rs.
 pub(crate) fn declare_all(
     module: &mut Module,
-    fn_table: &mut HashMap<String, FuncId>,
+    fn_table: &mut crate::ssa::FnTable,
 ) -> (FuncId, FuncId, FuncId, FuncId) {
     let trim = declare_intrinsic(
         module,

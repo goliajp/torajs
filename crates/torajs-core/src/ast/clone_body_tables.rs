@@ -206,7 +206,6 @@ pub(crate) fn carry_tables(cloner: &mut impl TableCloner, speculative: bool) {
     copy_set!(ast, pairs, fn_shadowed_new);
     copy_set!(ast, pairs, fnexpr_bind_local_inits);
     copy_set!(ast, pairs, async_fn_value_exprs);
-    copy_set!(ast, pairs, async_sm_value_exprs);
     copy_set!(ast, pairs, async_ssa.value_exprs);
     copy_set!(ast, pairs, async_ssa.return_calls);
     // the async desugar's own settle calls: a cloned body's are its

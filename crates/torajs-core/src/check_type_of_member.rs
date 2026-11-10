@@ -149,15 +149,14 @@ pub(crate) fn check(
     ) {
         return r;
     }
-    /* T-15.g.2 (v0.5.0) — built-in `Promise<T>.value` returns
-     * T. The parser desugars `await p` to `p.value` (Phase L
-     * MVP — synchronous read of the resolved value), so this
-     * Member-access rule is the entire `await` typing for
-     * built-in promises. ssa_lower's matching arm emits
-     * `__torajs_promise_get_value(p)` which reads the i64
-     * value slot from the Promise heap block. The user-class
-     * Promise pattern keeps working since Type::Object
-     * structs go through the field-lookup branch above. */
+    /* Built-in `Promise<T>.value` returns T. The parser
+     * desugars `await p` to `p.value`, so this Member-access
+     * rule is the entire `await` typing for built-in promises.
+     * ssa_lower's matching arm suspends the async frame on the
+     * cell and reads the value word only once it has settled.
+     * The user-class Promise pattern keeps working since
+     * Type::Object structs go through the field-lookup branch
+     * above. */
     if let Type::Promise(inner) = &obj_ty
         && name == "value"
     {

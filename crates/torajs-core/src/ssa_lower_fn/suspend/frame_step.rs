@@ -3,8 +3,6 @@
 //! function suspends its frame over it, a direct suspension that the
 //! queue resumes one job later.
 
-use crate::ssa::id_hash::HashMap;
-
 use crate::ast::Ast;
 use crate::ssa::{
     FuncId, IPred, InstKind, Module, Operand, SuspendKind, SuspendLane, Terminator, Type,
@@ -22,7 +20,7 @@ pub(super) const ANY_CLOSE_CHECK: &str = "__torajs_any_iter_close_result_check";
 /// Declare the calls of a frame body's `for await` over an `any` value,
 /// for a program with a function that suspends over a frame and has a
 /// `for await` (`AsyncSsa::frame_for_await`).
-pub(crate) fn declare(ast: &Ast, module: &mut Module, fn_table: &mut HashMap<String, FuncId>) {
+pub(crate) fn declare(ast: &Ast, module: &mut Module, fn_table: &mut crate::ssa::FnTable) {
     if !ast.async_ssa.frame_for_await {
         return;
     }

@@ -32,7 +32,7 @@ fn call(i: u32) -> InstKind {
 /// [`compact_declarations`], answering the removed names.
 fn compact(m: &mut Module, keep: &[&str]) -> Vec<String> {
     let mut removed = Vec::new();
-    let n = compact_declarations(m, keep, |f| removed.push(f.name));
+    let n = compact_declarations(m, keep, |f| removed.push(f.name.into()));
     assert_eq!(n, removed.len());
     removed
 }
@@ -173,6 +173,7 @@ fn every_side_table_keeps_its_function_and_follows_it() {
     });
     m.class_layouts.push(ClassLayoutMeta {
         class_name: "C".into(),
+        shown: None,
         child_offsets: Vec::new(),
         field_metadata: Vec::new(),
         is_named: true,

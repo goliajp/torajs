@@ -16,10 +16,8 @@
 //! A refcounted field's read answers OWNED on both arms, so the getter's
 //! fresh value has a release site; the plain arm takes a share.
 
-use crate::ssa::id_hash::HashMap;
-
 use crate::ast::ExprId;
-use crate::ssa::{FuncId, IPred, InstKind, Module, Operand, Terminator, Type};
+use crate::ssa::{IPred, InstKind, Module, Operand, Terminator, Type};
 use crate::ssa_lower::{LowerCtx, declare_intrinsic};
 
 mod convert;
@@ -30,7 +28,7 @@ pub(crate) use whole::{owned_field_or_any, slot_value};
 /// The read leg: `(cell, name Str) -> owned any`.
 const GET_LEG: &str = "__torajs_obj_field_get_exotic";
 
-pub(crate) fn declare(module: &mut Module, fn_table: &mut HashMap<String, FuncId>) {
+pub(crate) fn declare(module: &mut Module, fn_table: &mut crate::ssa::FnTable) {
     declare_intrinsic(
         module,
         fn_table,
@@ -45,7 +43,7 @@ pub(crate) fn declare(module: &mut Module, fn_table: &mut HashMap<String, FuncId
 /// (an operand with no expression of its own when `None`), whose slot
 /// is `slot_ty`, can meet an accessor, or a value a write of the
 /// program parked in the sidecar.
-fn applies(ctx: &LowerCtx<'_>, obj: Option<ExprId>, name: &str, slot_ty: Type) -> bool {
+pub(crate) fn applies(ctx: &LowerCtx<'_>, obj: Option<ExprId>, name: &str, slot_ty: Type) -> bool {
     let names = &ctx.ast.accessor_field_names;
     (names.may(name)
         || names.may_shadow_in(name, slot_ty == Type::F64, || {

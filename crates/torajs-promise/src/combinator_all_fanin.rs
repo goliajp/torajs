@@ -17,8 +17,9 @@
 //! by index — §27.2.4.1.3's `remainingElementsCount` and its indexed
 //! resolve-element functions. Both live in a block the per-element jobs
 //! share, and the ownership protocol is `adopt_into`'s: each element's
-//! stake transfers into its job, the block is refcounted by the jobs
-//! holding it, and the dispatcher releases both.
+//! job is a reaction record that holds the element only once queued,
+//! the block is refcounted by the jobs holding it, and the dispatcher
+//! releases both.
 //!
 //! `allSettled` wants the same counter and the same indexed slots and
 //! differs in exactly two places: a rejected element contributes a
@@ -39,19 +40,15 @@
 use core::ffi::c_void;
 
 use crate::combinator::{absorb_inputs, arr_len, arr_slot_ptr};
+use crate::combinator_fanin_job::{attach_elem, attach_elem_job, release_block};
 use crate::layout::{
     Promise, REPR_ANY, REPR_HEAP, REPR_UNSTAMPED, STATE_FULFILLED, STATE_REJECTED, as_promise,
 };
-use crate::pool::__torajs_promise_drop;
-use crate::state::__torajs_promise_attach_then;
 
 unsafe extern "C" {
     #[link_name = "__torajs_libc_malloc"]
     fn malloc(n: usize) -> *mut c_void;
-    #[link_name = "__torajs_libc_free"]
-    fn free(p: *mut c_void);
     fn __torajs_rc_inc(p: *mut c_void);
-    fn __torajs_value_drop_heap(p: *mut c_void);
     fn __torajs_arr_alloc(initial_cap: u64) -> *mut c_void;
     fn __torajs_arr_push(arr: *mut c_void, val: i64) -> *mut c_void;
     fn __torajs_arr_mark_kind(arr: *mut c_void, chain: u64);
@@ -125,65 +122,9 @@ pub(crate) struct AllBlock {
     pub(crate) result_any: u8,
 }
 
-#[repr(C)]
-struct AllElemArg {
-    block: *mut AllBlock,
-    /// The element promise, owned by this job (see module doc).
-    elem: *mut c_void,
-    index: u64,
-}
-
-/// Release one job's hold on the block; free it (and anything it still
-/// owns) when the last one lets go.
-pub(crate) unsafe fn release_block(b: *mut AllBlock) {
-    unsafe {
-        (*b).jobs -= 1;
-        if (*b).jobs != 0 {
-            return;
-        }
-        // Non-NULL only when the outer rejected: the array never
-        // reached it, so this is where it dies.
-        if !(*b).result_arr.is_null() {
-            __torajs_value_drop_heap((*b).result_arr);
-        }
-        __torajs_promise_drop((*b).result);
-        free(b as *mut c_void);
-    }
-}
-
-unsafe extern "C" fn all_elem_dispatch(arg: i64) {
-    let a = arg as *mut AllElemArg;
-    unsafe {
-        let b = (*a).block;
-        let ep = as_promise((*a).elem);
-        if (*b).done == 0 {
-            // `any` is the mirror: what short-circuits is a
-            // FULFILMENT, and what the counter waits for is the last
-            // rejection.
-            let short_circuits = if (*b).mode == MODE_ANY {
-                (*ep).state == STATE_FULFILLED
-            } else {
-                (*b).mode == MODE_ALL && (*ep).state == STATE_REJECTED
-            };
-            if short_circuits {
-                crate::combinator_fanin_slot::settle_from(b, ep);
-            } else {
-                crate::combinator_fanin_slot::store_element(b, (*a).index, ep);
-                (*b).remaining -= 1;
-                if (*b).remaining == 0 {
-                    crate::combinator_fanin_slot::finish(b);
-                }
-            }
-        }
-        __torajs_promise_drop((*a).elem);
-        release_block(b);
-        free(a as *mut c_void);
-    }
-}
-
 /// Attach one job per element and answer the pending result.
 ///
-/// Every element gets a job, settled or not: `attach_then` enqueues an
+/// Every element gets a job, settled or not: the attach enqueues an
 /// already-settled one immediately, so one path covers both and the
 /// microtask order is the spec's rather than a mixture of synchronous
 /// reads and jobs. A NULL slot has nothing to wait on and no value to
@@ -262,8 +203,8 @@ pub(crate) unsafe fn fan_in(
         __torajs_rc_inc(result);
 
         for i in 0..len {
-            // `minted` marks a wrapper this loop made: its single
-            // stake goes straight into the job, with no inc to pay.
+            // `minted` marks a wrapper this loop made, whose single
+            // stake is let go once its job is attached.
             let (pp, minted) = if input_any {
                 let bits = crate::combinator_any::any_slot(promises_arr, i);
                 match crate::combinator_any::slot_promise(bits) {
@@ -289,12 +230,13 @@ pub(crate) unsafe fn fan_in(
                 (*b).remaining -= 1;
                 continue;
             }
-            // An element borrowed from the input array takes an inc to
-            // pay for the stake its job consumes.
-            if !minted {
-                __torajs_rc_inc(pp as *mut c_void);
+            // An element borrowed from the input array is attached as
+            // it is; a minted wrapper's own stake is let go.
+            if minted {
+                attach_elem_job(b, pp, i);
+            } else {
+                attach_elem(b, pp, i);
             }
-            attach_elem_job(b, pp, i);
         }
         // An all-NULL (or empty) input owes nothing — §27.2.4.1 / .3
         // resolve with the empty array rather than waiting forever,
@@ -311,22 +253,6 @@ pub(crate) unsafe fn fan_in(
         }
         release_block(b);
         result
-    }
-}
-
-/// One element's job: take a block hold, park the (already-paid)
-/// element stake in the arg, and attach the dispatcher — settled or
-/// not, `attach_then` enqueues immediately for a settled source, so
-/// one path covers both. Shared with the iterator-interleaved lane,
-/// whose elements arrive one at a time rather than off an array.
-pub(crate) unsafe fn attach_elem_job(b: *mut AllBlock, pp: *mut Promise, index: u64) {
-    unsafe {
-        let a = malloc(core::mem::size_of::<AllElemArg>()) as *mut AllElemArg;
-        (*a).block = b;
-        (*a).elem = pp as *mut c_void;
-        (*a).index = index;
-        (*b).jobs += 1;
-        __torajs_promise_attach_then(pp as *mut c_void, Some(all_elem_dispatch), a as i64);
     }
 }
 

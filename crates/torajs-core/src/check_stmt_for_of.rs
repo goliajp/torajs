@@ -137,8 +137,8 @@ pub(crate) fn check(
     // Promise(T) element binds as T; every non-thenable element
     // awaits to itself, so Struct / Object / primitive elements bind
     // unchanged. The elem_expr stays typed Promise(T) in expr_types —
-    // ssa_lower's array lane reads that verdict to route the load
-    // through promise_get_value.
+    // ssa_lower's array lane reads that verdict to await the element:
+    // the frame suspends until the cell settles, then reads its value.
     let elem_ty = match elem_ty {
         Type::Promise(inner) if is_await => *inner,
         t => t,

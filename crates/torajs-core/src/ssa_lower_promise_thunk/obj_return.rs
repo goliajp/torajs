@@ -37,7 +37,7 @@ const KERNELS: [(&str, &[usize]); 7] = [
 /// placed after lowering, by the suspend split, off `ret_repr`).
 pub(crate) fn root_obj_return_mark(
     module: &mut Module,
-    fn_table: &mut HashMap<String, FuncId>,
+    fn_table: &mut crate::ssa::FnTable,
     fn_sigs: &mut crate::ssa::FnSigs,
     fn_sig_ids: &mut HashMap<FuncId, ssa::SigId>,
 ) {

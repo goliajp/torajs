@@ -7,15 +7,13 @@
 //! chain method's MRO still get an empty vtable so the layout stays
 //! uniform.
 
-use crate::ssa::id_hash::HashMap;
-
 use crate::ast::vtable_slot::heritage::{self, MonoIndex};
 use crate::ast::vtable_slot::instance::InstanceRoots;
 use crate::ssa::{self, Module, VtableGlobal};
 
 pub(crate) fn populate_vtables(
     ast: &crate::ast::Ast,
-    fn_table: &HashMap<String, ssa::FuncId>,
+    fn_table: &crate::ssa::FnTable,
     module: &mut Module,
 ) {
     if ast.method_index.is_empty() && ast.iface_slots.is_empty() {
@@ -94,7 +92,7 @@ pub(crate) fn populate_vtables(
 /// whether or not `m` has a slot.
 pub(crate) fn row_body(
     ast: &crate::ast::Ast,
-    fn_table: &HashMap<String, ssa::FuncId>,
+    fn_table: &crate::ssa::FnTable,
     row: &str,
     m: &str,
 ) -> Option<ssa::FuncId> {
@@ -111,7 +109,7 @@ pub(crate) fn row_body(
 /// What one class row's slot resolution reads.
 struct RowCtx<'a> {
     ast: &'a crate::ast::Ast,
-    fn_table: &'a HashMap<String, ssa::FuncId>,
+    fn_table: &'a crate::ssa::FnTable,
     roots: InstanceRoots<'a>,
     minted: MonoIndex,
 }
@@ -199,7 +197,7 @@ impl RowCtx<'_> {
 /// interface slots hold the literal thunks.
 fn push_lit_rows(
     ast: &crate::ast::Ast,
-    fn_table: &HashMap<String, ssa::FuncId>,
+    fn_table: &crate::ssa::FnTable,
     module: &mut Module,
     n_methods: usize,
 ) {
@@ -271,7 +269,7 @@ mod tests {
         if abstract_get {
             ast.abstract_methods.insert("__cm_Box__get".to_string());
         }
-        let fn_table: HashMap<String, ssa::FuncId> = (bodies.iter().enumerate())
+        let fn_table: crate::ssa::FnTable = (bodies.iter().enumerate())
             .map(|(i, b)| (b.to_string(), ssa::FuncId(i as u32)))
             .collect();
         let mut module = Module::default();

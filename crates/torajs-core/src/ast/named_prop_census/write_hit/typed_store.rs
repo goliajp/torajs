@@ -8,7 +8,7 @@ use std::collections::HashMap;
 
 use super::super::shadow_names::SlotKind;
 use super::{Hit, Kind, may_hold_unspelled, value_kind};
-use crate::ast::{Ast, ExprId};
+use crate::ast::{Ast, Expr, ExprId};
 use crate::check::{GenericAliasMap, Lit, Type};
 
 /// The checker's class shapes, which resolve a class instance's field
@@ -20,13 +20,26 @@ pub struct ClassShapes<'a> {
     pub generic_aliases: &'a GenericAliasMap,
 }
 
-/// What the typed store of `value` into the field `name` of `obj` reaches.
+/// What the typed store of `value` into the member `target` reaches. An
+/// update through an assertion of a `string` or `boolean` field of a
+/// class instance (`(this.s as any)++`) stores a number of any kind of
+/// slot, keyed by the class (`check_type_of_post_incr::step_field`).
 pub(super) fn hit(
     facts: &super::super::write_kind::Facts<'_, '_>,
-    (obj, name): (ExprId, &str),
+    target: ExprId,
     value: Option<ExprId>,
 ) -> Hit {
     let (ast, expr_types) = (facts.ast, facts.expr_types);
+    let Expr::Member { obj, name } = ast.get_expr(target) else {
+        return Hit::None;
+    };
+    let (obj, name) = (*obj, name.as_str());
+    if value.is_none()
+        && ast.asserted_targets.contains_key(&target)
+        && let Some(c) = crate::check_type_of_post_incr::stepped_class(ast, expr_types, obj, name)
+    {
+        return Hit::Field(c.to_string(), name.to_string());
+    }
     let Some(v) = value else {
         return Hit::None;
     };

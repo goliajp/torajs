@@ -1,0 +1,161 @@
+//! The timers of `setTimeout` / `setInterval` / `clearTimeout` /
+//! `clearInterval`, as node and bun run them (the HTML timer
+//! initialization steps, with node's delay coercion).
+//!
+//! A timer is a heap cell ([`cell`]); the armed ones sit in a min-heap
+//! by expiry and arming order ([`heap`]); [`source`] runs them as the
+//! timer source of the host loop (torajs-microtask `host`), one due
+//! timer per step with the microtasks drained between, and tells the
+//! loop how long it may wait for the next one. Delays are whole
+//! milliseconds of the monotonic clock.
+//!
+//! The archive is its own: only a program that sets a timer links it.
+
+mod cell;
+mod heap;
+mod source;
+
+use core::ffi::{CStr, c_void};
+
+use torajs_abi::nanbox::VALUE_UNDEFINED;
+use torajs_abi::{HeapHeader, Tag};
+
+use crate::cell::{ARMED, CLEARED, RUNNING};
+use crate::heap::Heap;
+
+unsafe extern "C" {
+    #[link_name = "__torajs_libc_malloc"]
+    fn malloc(size: usize) -> *mut c_void;
+    fn __torajs_anyv_rc_inc(v: u64);
+    fn __torajs_anyv_rc_dec(v: u64);
+    fn __torajs_anyv_to_number(v: u64) -> f64;
+    fn __torajs_throw_check() -> i64;
+    /// torajs-anyvalue — §7.2.3 IsCallable, taking the box's stake:
+    /// the callable's cell, or the undefined sentinel (stake dropped)
+    fn __torajs_anyv_to_callable_cell(v: u64) -> *mut u8;
+    fn __torajs_throw_type_error(msg: *const core::ffi::c_char);
+}
+
+/// The longest delay node and bun keep (`TIMEOUT_MAX`, 2^31 - 1).
+const DELAY_MAX: f64 = 2_147_483_647.0;
+
+/// node's `after *= 1; if (!(after >= 1 && after <= TIMEOUT_MAX))
+/// after = 1`, in whole milliseconds.
+fn delay_ms(d: f64) -> u64 {
+    if (1.0..=DELAY_MAX).contains(&d) {
+        d as u64
+    } else {
+        1
+    }
+}
+
+/// The callback in `v`, owned, or None when it is not callable.
+///
+/// # Safety
+/// `v` is a live AnyValue.
+unsafe fn take_callable(v: u64) -> Option<u64> {
+    unsafe {
+        __torajs_anyv_rc_inc(v);
+        let p = __torajs_anyv_to_callable_cell(v);
+        let tag = (*(p as *const HeapHeader)).type_tag;
+        (tag != Tag::Undefined as u16).then_some(p as u64)
+    }
+}
+
+/// `setTimeout(cb, delay, ...args)` (`repeat` 0) and `setInterval`
+/// (`repeat` 1) over their argument list: the Timeout cell, boxed and
+/// owned by the caller; undefined with a TypeError pending when `cb` is
+/// not callable.
+///
+/// # Safety
+/// `argv` holds `argc` live AnyValues, which stay the caller's.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn __torajs_timer_set(argv: *const u64, argc: i64, repeat: i64) -> u64 {
+    let arg = |i: i64| {
+        if i < argc {
+            unsafe { argv.add(i as usize).read() }
+        } else {
+            VALUE_UNDEFINED
+        }
+    };
+    let Some(callback) = (unsafe { take_callable(arg(0)) }) else {
+        let msg: &CStr = if repeat != 0 {
+            c"setInterval expects a function"
+        } else {
+            c"setTimeout expects a function"
+        };
+        unsafe { __torajs_throw_type_error(msg.as_ptr()) };
+        return VALUE_UNDEFINED;
+    };
+    let delay = unsafe { __torajs_anyv_to_number(arg(1)) };
+    // a delay whose ToNumber threw (a Symbol, a throwing valueOf) arms
+    // nothing
+    if unsafe { __torajs_throw_check() } != 0 {
+        unsafe { __torajs_anyv_rc_dec(callback) };
+        return VALUE_UNDEFINED;
+    }
+    let delay = delay_ms(delay);
+    let (args, n) = unsafe { own_args(argv, argc) };
+    let period = if repeat != 0 { delay } else { 0 };
+    unsafe {
+        let t = cell::alloc(callback, args, n, period);
+        source::install();
+        source::arm(t, source::now_ms() + delay);
+        // the caller's reference, beside the heap's
+        (*t).header.refcount += 1;
+        t as u64
+    }
+}
+
+/// A copy of the arguments after the delay, each value retained.
+///
+/// # Safety
+/// As [`__torajs_timer_set`].
+unsafe fn own_args(argv: *const u64, argc: i64) -> (*mut u64, u32) {
+    if argc <= 2 {
+        return (core::ptr::null_mut(), 0);
+    }
+    let n = (argc - 2) as usize;
+    unsafe {
+        let args = malloc(n * 8) as *mut u64;
+        for i in 0..n {
+            let v = argv.add(2 + i).read();
+            __torajs_anyv_rc_inc(v);
+            args.add(i).write(v);
+        }
+        (args, n as u32)
+    }
+}
+
+/// `clearTimeout(v)` / `clearInterval(v)` over their argument list (the
+/// two share one list of timers): disarm the timer `v` boxes. Anything else is ignored, as is a timer
+/// that already fired.
+///
+/// # Safety
+/// `argv` holds `argc` live AnyValues, which stay the caller's.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn __torajs_timer_clear(argv: *const u64, argc: i64) {
+    if argc < 1 {
+        return;
+    }
+    let Some(t) = cell::from_any(unsafe { argv.read() }) else {
+        return;
+    };
+    unsafe {
+        match (*t).state {
+            ARMED => {
+                let mut h = Heap::take();
+                h.remove((*t).slot);
+                h.put_back();
+                source::release(t);
+            }
+            RUNNING => (*t).state = CLEARED,
+            _ => {}
+        }
+    }
+}
+
+extern crate torajs_mmalloc as _;
+
+#[cfg(test)]
+mod tests;

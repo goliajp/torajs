@@ -98,7 +98,7 @@ pub(super) fn headless_target(
     ast: &Ast,
     call_retargets: &crate::ssa_lower::CallRetargets,
     name: &str,
-    fn_table: &HashMap<String, FuncId>,
+    fn_table: &crate::ssa::FnTable,
     fn_sigs: &[(Vec<Type>, Type)],
     fn_sig_ids: &HashMap<FuncId, ssa::SigId>,
     user_tys: &[Type],

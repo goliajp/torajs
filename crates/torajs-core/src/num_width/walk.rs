@@ -52,7 +52,7 @@ impl<'a> Analysis<'a> {
                 self.walk_stmt(body, scope);
             }
             Stmt::While { .. } | Stmt::DoWhile { .. } | Stmt::For { .. } => {
-                self.walk_loop(s, scope)
+                self.scoped(|a| a.walk_loop(s, scope))
             }
             Stmt::ForOf {
                 var_name,
@@ -113,20 +113,22 @@ impl<'a> Analysis<'a> {
                 scrutinee,
                 cases,
                 default,
-                ..
+                default_at,
             } => {
                 self.walk_expr(*scrutinee, scope);
-                for c in cases {
-                    self.walk_expr(c.value, scope);
-                    for cs in &c.body {
-                        self.walk_stmt(cs, scope);
+                // lowering's order: a mid-switch `default` follows the next case's test
+                let d = default.as_deref().unwrap_or_default();
+                let tail = if *default_at >= cases.len() { d } else { &[] };
+                self.scoped(|a| {
+                    for (i, c) in cases.iter().enumerate() {
+                        a.walk_expr(c.value, scope);
+                        let pre = if i == *default_at { d } else { &[] };
+                        for s in pre.iter().chain(&c.body) {
+                            a.walk_stmt(s, scope);
+                        }
                     }
-                }
-                if let Some(d) = default {
-                    for ds in d {
-                        self.walk_stmt(ds, scope);
-                    }
-                }
+                    tail.iter().for_each(|s| a.walk_stmt(s, scope));
+                });
             }
             Stmt::Try {
                 body,
@@ -155,24 +157,14 @@ impl<'a> Analysis<'a> {
                         self.uf.union(&self.keys, self.keys.thrown(), k);
                     }
                 }
-                for bs in body {
-                    self.walk_stmt(bs, scope);
-                }
-                for cs in catch_body {
-                    self.walk_stmt(cs, scope);
-                }
-                if let Some(fb) = finally_body {
-                    for fs in fb {
-                        self.walk_stmt(fs, scope);
-                    }
+                let fin = finally_body.as_deref().unwrap_or(&[]);
+                for part in [&body[..], &catch_body[..], fin] {
+                    self.scoped(|a| part.iter().for_each(|bs| a.walk_stmt(bs, scope)));
                 }
             }
-            Stmt::Block(v) | Stmt::Multi(v) => {
-                for bs in v {
-                    self.bounds_evict(bs);
-                    self.walk_stmt(bs, scope);
-                }
-            }
+            Stmt::Block(v) => self.scoped(|a| a.walk_seq(v, scope)),
+            // a declaration list, not a scope
+            Stmt::Multi(v) => self.walk_seq(v, scope),
             Stmt::ExportDecl {
                 inner,
                 default_expr,
@@ -348,7 +340,8 @@ impl<'a> Analysis<'a> {
                 // the body must not see them. Lowering agrees by
                 // giving every function body a fresh stack.
                 let outer = std::mem::take(&mut self.bounds_stack);
-                self.mag_opaque(|a| body.iter().for_each(|s| a.walk_stmt(s, &inner)));
+                let walk = |a: &mut Self| body.iter().for_each(|s| a.walk_stmt(s, &inner));
+                self.mag_opaque(|a| a.scoped(walk));
                 self.bounds_stack = outer;
             }
             // Closure construction sites carry no inline body (the

@@ -81,7 +81,9 @@ mod method_table;
 pub use accessor_table::{
     __torajs_accessor_name_kind, __torajs_struct_accessor_find, AccessorKind,
 };
-pub use class_name::{__torajs_struct_class_name, ClassNameTableEntry};
+pub use class_name::{
+    __torajs_struct_class_name, __torajs_struct_class_shown_name, ClassNameTableEntry,
+};
 pub use method_table::{
     __torajs_struct_accessor_method_find, __torajs_struct_method_find, METHOD_FLAG_THIS_FREE,
     MethodMeta,

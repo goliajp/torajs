@@ -23,20 +23,20 @@ pub(crate) mod main_ctx;
 
 pub(crate) fn declare_intrinsic(
     module: &mut Module,
-    fn_table: &mut crate::ssa::id_hash::HashMap<String, FuncId>,
-    name: &str,
+    fn_table: &mut crate::ssa::FnTable,
+    name: &'static str,
     param_tys: &[Type],
     ret_ty: Type,
 ) -> FuncId {
     // a build declares about a thousand of these, and nothing reads a
     // declaration's parameters by name: none is given one
-    let mut f = ssa::Function::new(name, ret_ty);
+    let mut f = ssa::Function::new(ssa::FnName::from_static(name), ret_ty);
     for &t in param_tys {
         f.add_unnamed_param(t);
     }
     // No blocks → declaration only; backend supplies the body.
     let id = FuncId(module.funcs.len() as u32);
-    fn_table.insert(name.to_string(), id);
+    fn_table.insert(name, id);
     module.funcs.push(f);
     id
 }

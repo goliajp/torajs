@@ -12,7 +12,6 @@ use super::desugar_classes_generic_twin::{neutralize_clone, restore_dynamic_call
 use super::expr::{Expr, Param};
 use super::stmt::Stmt;
 use crate::check_pipeline::TypeAliasTables;
-use crate::check_type_ann::{str_or_arr_ann, struct_shaped_ann};
 
 /// 405-01 face 2 — the receiver-polymorphic CTOR twin
 /// `__ctorany_<C>` beside `__cm_<C>__ctor`, minted only for the
@@ -207,27 +206,28 @@ pub(in crate::ast) fn close_real_parents_over_chain(
 /// counts them. A `string` or array slot counts as well: neither holds
 /// `null`, `undefined` or another kind of value, which the twin binds
 /// as passed (§10.2.1.3). So does a function-typed slot, which holds a
-/// bare function pointer no value handed over through `any` is.
-pub(super) fn has_lossy_param(ast: &Ast, tables: &TypeAliasTables, params: &[Param]) -> bool {
+/// bare function pointer no value handed over through `any` is, a slot
+/// of one heap family (`bigint`, `Date`, `Map` ...), which holds no
+/// other kind of value, and a typed rest, collected argument by
+/// argument. The verdict on a slot with no default (an optional slot's
+/// `undefined` is none) is the one every other function reached
+/// through `any` is twinned by (`declares_lossy_slot`); the receiver
+/// head carries the class's own annotation and is the mono adapter's
+/// env, not an argv slot. A slot typed by a bare type parameter has no
+/// verdict before monomorphization: the instance answers for it.
+pub(super) fn has_lossy_param(
+    ast: &Ast,
+    tables: &TypeAliasTables,
+    params: &[Param],
+    type_params: &[String],
+) -> bool {
+    use crate::check_monomorph_any_widen::struct_escape::declares_lossy_slot;
+    let generic = |p: &Param| {
+        (p.type_ann.as_deref()).is_some_and(|a| type_params.iter().any(|t| t == a.trim()))
+    };
     params.iter().any(|p| match p.default {
-        None => match p.type_ann.as_deref() {
-            Some("boolean" | "i64" | "i32" | "number") => true,
-            // the receiver head carries the class's own annotation
-            // and is the mono adapter's env, not an argv slot
-            // a typed rest is collected argument by argument, and an
-            // argument it cannot hold is the twin's to bind
-            Some(ann) if p.is_rest => {
-                ann != "any[]" && str_or_arr_ann(ann, &tables.aliases, &tables.generic_alias_decls)
-            }
-            Some(ann) => {
-                p.name != "__this"
-                    && (struct_shaped_ann(ann, &tables.aliases, &tables.generic_alias_decls)
-                        || str_or_arr_ann(ann, &tables.aliases, &tables.generic_alias_decls)
-                        || crate::ast_closure_param_tag::is_fnsig_ann(&p.type_ann))
-            }
-            None => false,
-        },
-        Some(d) => twin_runs_default(ast, d),
+        Some(d) if !crate::ast::is_absent_default(ast, d) => twin_runs_default(ast, d),
+        _ => !generic(p) && declares_lossy_slot(&tables.aliases, &tables.generic_alias_decls, [p]),
     })
 }
 

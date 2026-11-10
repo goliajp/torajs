@@ -8,10 +8,8 @@
 //! Re-exported from `ssa_lower_index` so every existing caller path
 //! is unchanged.
 
-use crate::ssa::id_hash::HashMap;
-
 use crate::ast::ExprId;
-use crate::ssa::{FuncId, InstKind, Module, Operand, Type, ValueId};
+use crate::ssa::{InstKind, Module, Operand, Type, ValueId};
 use crate::ssa_lower::{LowerCtx, declare_intrinsic};
 
 /// `__torajs_any_member_get_pair(recv, key, value_out) -> tag`: both
@@ -19,7 +17,7 @@ use crate::ssa_lower::{LowerCtx, declare_intrinsic};
 /// ordinary object), the value coming back through a stack slot.
 const GET_PAIR: &str = "__torajs_any_member_get_pair";
 
-pub(crate) fn declare_get_pair(module: &mut Module, fn_table: &mut HashMap<String, FuncId>) {
+pub(crate) fn declare_get_pair(module: &mut Module, fn_table: &mut crate::ssa::FnTable) {
     declare_intrinsic(
         module,
         fn_table,

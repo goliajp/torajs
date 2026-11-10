@@ -37,8 +37,6 @@
 //!   `anyv_is_extensible`, `anyv_seal`, `anyv_is_sealed`.
 //! - dynobj `has` / `delete` (continuing the dynobj group).
 
-use crate::ssa::id_hash::HashMap;
-
 use crate::ssa::{FuncId, Module, Type};
 use crate::ssa_lower::declare_intrinsic;
 
@@ -207,7 +205,7 @@ pub(crate) struct ObjectIds {
     pub dynobj_define_properties_from: FuncId,
 }
 
-pub(crate) fn declare(module: &mut Module, fn_table: &mut HashMap<String, FuncId>) -> ObjectIds {
+pub(crate) fn declare(module: &mut Module, fn_table: &mut crate::ssa::FnTable) -> ObjectIds {
     // defined inside the fn so `module` / `fn_table` resolve at the
     // macro definition site (macro_rules locals are hygienic)
     macro_rules! decl {

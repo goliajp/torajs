@@ -22,12 +22,16 @@ use crate::ssa::{StringId, StringLiteral, StructId, Type};
 use crate::ssa_lower_anon_stamp::AnonStampPoolCell;
 use crate::ssa_lower_instanceof::tags::descendant_tags;
 
+use super::argc_reads::ArgumentsReaders;
 use super::fit_tag::{FitTag, SlotTest, slot_test};
 use super::targets::BoxedEntryTarget;
+use crate::num_width::WidthTable;
+use crate::ssa_lower_fn::undef_params::param_reads_undef;
 
 /// The slot tests of one module's adapters; their class lists are
 /// interned once each.
 pub(super) struct Kins<'a> {
+    ast: &'a Ast,
     class_parents: &'a HashMap<String, Option<String>>,
     class_name_to_tag: &'a HashMap<String, u32>,
     aliases: &'a HashMap<String, Type>,
@@ -60,6 +64,7 @@ impl<'a> Kins<'a> {
             }
         }
         Kins {
+            ast,
             class_parents: &ast.class_parents,
             class_name_to_tag,
             aliases,
@@ -71,20 +76,30 @@ impl<'a> Kins<'a> {
         }
     }
 
-    /// The test of each user slot of `t`.
+    /// The test of each user slot of `t`, whose typed body is `body`.
+    /// An `undefined` argument is the twin's to bind in a slot whose
+    /// default the twin runs, in every slot of a body that reads
+    /// `arguments`, and in a slot the body does not read as one that
+    /// may hold the `undefined` sentinel (`param_reads_undef`): a
+    /// `number` slot would otherwise read it as NaN.
     pub(super) fn slot_tests(
         &mut self,
         strings: &mut Vec<StringLiteral>,
         t: &BoxedEntryTarget,
-        undef_misses: bool,
+        (readers, widths, body): (&ArgumentsReaders<'_>, &WidthTable, &str),
     ) -> Vec<SlotTest> {
         let arr_layouts = self.arr_layouts;
+        let reads_arguments = readers.contains(self.ast, &t.name);
         (0..t.user_tys.len())
             .map(|i| {
                 let ty = t.user_tys[i];
-                let misses = undef_misses || t.pad_dflts.get(i).copied().unwrap_or(false);
+                let param = t.slot_params.get(i);
+                let ann = param.and_then(|(_, a)| a.as_deref());
+                let reads_undef =
+                    param.is_some_and(|(p, _)| param_reads_undef(widths, body, p, ann));
+                let misses =
+                    reads_arguments || t.pad_dflts.get(i).copied().unwrap_or(false) || !reads_undef;
                 let test = slot_test(ty, arr_layouts, &|sid| self.sid_tag(sid), misses);
-                let ann = t.type_anns.get(i).and_then(|a| a.as_deref());
                 self.slot(strings, test, ty, ann)
             })
             .collect()

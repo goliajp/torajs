@@ -256,7 +256,7 @@ pub(super) fn is_twin_name(name: &str) -> bool {
 /// and its adapter exist.
 pub(crate) fn twin_adapter_of(
     ast: &Ast,
-    fn_table: &crate::ssa::id_hash::HashMap<String, FuncId>,
+    fn_table: &crate::ssa::FnTable,
     entries: &HashMap<FuncId, (FuncId, ssa::SigId)>,
     name: &str,
 ) -> Option<(FuncId, ssa::SigId)> {

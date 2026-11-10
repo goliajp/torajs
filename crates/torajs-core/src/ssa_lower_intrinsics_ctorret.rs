@@ -8,8 +8,6 @@
 //! operands. See `torajs-anyvalue::ctor_return` for the
 //! desugared shape these serve.
 
-use crate::ssa::id_hash::HashMap;
-
 use crate::ssa::{FuncId, Module, Type};
 use crate::ssa_lower::declare_intrinsic;
 
@@ -28,7 +26,7 @@ pub(crate) struct CtorRetIds {
     pub new_target_register_entries: FuncId,
 }
 
-pub(crate) fn declare(module: &mut Module, fn_table: &mut HashMap<String, FuncId>) -> CtorRetIds {
+pub(crate) fn declare(module: &mut Module, fn_table: &mut crate::ssa::FnTable) -> CtorRetIds {
     CtorRetIds {
         ctor_ret_value: declare_intrinsic(
             module,

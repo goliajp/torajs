@@ -147,16 +147,7 @@ fn flag_stmt(ast: &mut Ast, flag: &str, bound: bool) -> Stmt {
     Stmt::Expr(ast.add_expr(Expr::Assign { target, value }))
 }
 
-/// Splice the guard block into a function body. §15.8.4
-/// EvaluateAsyncFunctionBody steps 2-3: an abrupt completion from
-/// parameter instantiation REJECTS the async fn's promise instead
-/// of propagating synchronously. The async desugar wraps a body as
-/// exactly one `try { ... } catch (__async_err: any) { return
-/// Promise.reject(__async_err); }` (`build_async_body`, same shape
-/// for async class methods and async fn values), so guards for such
-/// a body go INSIDE that try. (Generators — sync AND async — are not: their
-/// factory body is never async-wrapped, and instantiation abrupt
-/// completions there propagate synchronously per §27.3/§27.6.)
+/// Splice the guard block into a function body.
 ///
 /// `at` is where the guards go in the (unwrapped) body — 0 for every
 /// function but a class constructor, whose parser-prepended field
@@ -170,26 +161,6 @@ pub(in crate::ast) fn splice_guards(
     at: usize,
     exprs: &[Expr],
 ) {
-    let list = guard_list_mut(body);
-    let at = at.max(directive_prologue_len(list, exprs)).min(list.len());
-    list.splice(at..at, guards);
-}
-
-/// The statement list the guards go into: the body itself, or the
-/// try body of an async-wrapped one (see [`splice_guards`]).
-pub(in crate::ast) fn guard_list_mut(body: &mut Vec<Stmt>) -> &mut Vec<Stmt> {
-    let into_try = matches!(
-        &body[..],
-        [Stmt::Try {
-            catch_param: Some(p),
-            ..
-        }] if p == "__async_err"
-    );
-    if !into_try {
-        return body;
-    }
-    let Stmt::Try { body: tb, .. } = &mut body[0] else {
-        unreachable!()
-    };
-    tb
+    let at = at.max(directive_prologue_len(body, exprs)).min(body.len());
+    body.splice(at..at, guards);
 }

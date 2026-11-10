@@ -303,7 +303,9 @@ fn emit_prototype_and_class_stmts(ast: &mut Ast, meta: &ClassMetadata, out: &mut
         // anonymous class expression bound by a declaration or a
         // destructuring default reflects the binding identifier as
         // `.name` instead of the `__ClassExpr_<id>` synth name.
-        let display = class_display_name(ast, cname).to_string();
+        let display = (super::injected_globals::url::reflected_name(ast, cname))
+            .unwrap_or_else(|| class_display_name(ast, cname))
+            .to_string();
         let name_expr = if meta.static_shadow.contains(&format!("__sm_{cname}__name")) {
             ast.add_expr(Expr::Ident(format!("__sm_{cname}__name")))
         } else {

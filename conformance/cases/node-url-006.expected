@@ -1,0 +1,12 @@
+x=1&y=2 object
+"?a=1" a=1 a 1 1
+"?a=1&b=2&c=3" a=1&b=2&c=3 a,b,c 1,2,3 3
+"?k=v&k=w" k=v&k=w k,k v,w 2
+"?e=&=f&g" e=&=f&g= e,,g ,f, 3
+"?sp=a+b&pct=%41%20c" sp=a+b&pct=A+c sp,pct a b,A c 2
+"?&&x=1&&" x=1 x 1 1
+""    0
+http://c.test/?x=9&y=2&z=3 2
+http://d.test/a?q=1
+m=1&n=2
+TypeError [ERR_INVALID_ARG_TYPE]: The "urlObject" argument must be one of type object or string. Received type number (5)

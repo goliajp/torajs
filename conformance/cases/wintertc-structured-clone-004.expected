@@ -1,0 +1,21 @@
+true true AbortError m 20
+true Error "" 0
+true true undefined ["__proto__","b"]
+true true undefined true
+true 16 4 9
+false 4
+8 2 true 16
+4 2
+true 9 1
+true 4 2 8 -2
+true 16 4 true
+DataCloneError true
+no throw
+true 2 1.5 -2
+true 2 -2n
+2 true 1 one true true
+custom
+"" false
+5
+3
+TypeError false

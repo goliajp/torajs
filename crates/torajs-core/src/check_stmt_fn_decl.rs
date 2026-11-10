@@ -116,19 +116,9 @@ pub(crate) fn check(checker: &mut Checker, ast: &Ast, name: &str, params: &[Para
     };
     let boxed = boxed_params(checker, ast, name);
     for (p, ty) in params.iter().zip(param_tys.iter()) {
-        let declared_class = if p.name == "__this" {
-            checker.current_class.clone()
-        } else {
-            p.type_ann.as_ref().and_then(|s| {
-                let base = crate::check_type_ann::strip_nullish(s);
-                if ast.class_parents.contains_key(base) {
-                    Some(base.to_string())
-                } else {
-                    None
-                }
-            })
-        };
+        let declared_class = declared_class(checker, ast, p);
         let binding_ty = crate::check_fn_type::body_param_ty(p, ty, checker);
+        let (held_ty, held_decl) = held_param(checker, name, &p.name, &binding_ty);
         if let Err(e) = checker.declare(
             p.name.clone(),
             LocalInfo {
@@ -138,7 +128,8 @@ pub(crate) fn check(checker: &mut Checker, ast: &Ast, name: &str, params: &[Para
                     .then(|| crate::check::FnSlot::Param(name.to_string())),
                 ann: p.type_ann.clone(),
                 decl: crate::check::FnSlot::param(name, &binding_ty),
-                ..LocalInfo::plain(binding_ty)
+                held_decl,
+                ..LocalInfo::plain(held_ty)
             },
         ) {
             checker.errors.push_err(e);
@@ -155,6 +146,33 @@ pub(crate) fn check(checker: &mut Checker, ast: &Ast, name: &str, params: &[Para
     checker.scopes = saved_scopes;
     checker.toplevel_captures.pop();
     checker.current_class = saved_class;
+}
+
+/// The class a parameter's annotation names (`p: Counter`), or the
+/// enclosing class for `__this`.
+fn declared_class(checker: &Checker, ast: &Ast, p: &Param) -> Option<String> {
+    if p.name == "__this" {
+        return checker.current_class.clone();
+    }
+    p.type_ann.as_ref().and_then(|s| {
+        let base = crate::check_type_ann::strip_nullish(s);
+        ast.class_parents
+            .contains_key(base)
+            .then(|| base.to_string())
+    })
+}
+
+/// The binding's type for parameter `p` of `owner` declared `ty`, and the
+/// type the TypeScript rules read it as when an update through an
+/// assertion steps it (`check_type_of_post_incr`): the binding then holds
+/// an `any` value from the entry.
+fn held_param(checker: &mut Checker, owner: &str, p: &str, ty: &Type) -> (Type, Option<Type>) {
+    let key = (owner.to_string(), p.to_string());
+    if !checker.held_any.stepped_params.contains(&key) {
+        return (ty.clone(), None);
+    }
+    checker.held_any.scalars = true;
+    (Type::Any, Some(ty.clone()))
 }
 
 /// The parameters of `name` whose direct calls ride the boxed entry: the

@@ -97,7 +97,7 @@ fn every_declared_entry_is_in_exactly_one_table() {
     let m = lower(PROGRAM);
     let declared: BTreeSet<String> = (m.funcs.iter())
         .filter(|f| f.blocks.is_empty() && f.name.starts_with("__torajs_"))
-        .map(|f| f.name.clone())
+        .map(|f| f.name.to_string())
         .collect();
     assert!(
         declared.len() > 900,

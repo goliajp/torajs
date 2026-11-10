@@ -1,8 +1,11 @@
 #[cfg(test)]
 mod accessor_override_check_tests;
+#[cfg(test)]
+mod any_callee_twin_tests;
 mod ast_pipeline;
 #[cfg(test)]
 mod catch_infer_ir_tests;
+mod check_desugar;
 #[cfg(test)]
 mod closure_narrow_tests;
 mod cmd_build;
@@ -60,6 +63,7 @@ mod cmd_build_value_escape_tests;
 mod cmd_cache;
 mod cmd_check;
 mod cmd_debug;
+mod cmd_doc;
 mod cmd_fmt;
 mod cmd_lint;
 mod cmd_print_targets;
@@ -168,6 +172,8 @@ fn main() -> ExitCode {
         // one run of `tr watch`: build, report the imported files, exec
         Some("__watch-child") => cmd_watch::child(&args[1..]),
         Some("test") => cmd_test::run(&args[1..]),
+        // one document's diagnostics for `tr lsp`, made apart from the server
+        Some(lsp::isolate::COMMAND) => lsp::isolate::serve(&args[1..]),
         Some("lsp") => match lsp::run() {
             Ok(()) => ExitCode::SUCCESS,
             Err(e) => {
@@ -184,6 +190,7 @@ fn main() -> ExitCode {
         },
         Some("repl") => repl::run(),
         Some("debug") => run_debug(&args[1..]),
+        Some("doc") => cmd_doc::run(&args[1..]),
         Some("fmt") => run_fmt(&args[1..]),
         Some("lint") => run_lint(&args[1..]),
         Some("ssa-demo") => {

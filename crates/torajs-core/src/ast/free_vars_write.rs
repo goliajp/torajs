@@ -125,3 +125,13 @@ pub(crate) fn unbound_sites(ast: &Ast, parts: &[&Stmt], name: &str) -> Option<Ve
     }
     (!sites.captured).then_some(sites.out)
 }
+
+/// The sites in `body`, read as one function body, of references to
+/// `name` that resolve outside it: no parameter, catch binding or
+/// declaration of `body` or of a scope inside it binds the name there.
+pub(crate) fn free_sites_of_body(ast: &Ast, body: &[Stmt], name: &str) -> Vec<ExprId> {
+    let names = [name.to_string()];
+    (super::free_vars::scoped_refs(ast, &[], body, &names).into_iter())
+        .map(|r| r.site)
+        .collect()
+}

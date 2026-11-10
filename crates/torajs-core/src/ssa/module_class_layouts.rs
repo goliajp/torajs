@@ -93,6 +93,12 @@ pub struct ClassLayoutMeta {
     /// Class name (informational; useful for naming a per-class
     /// debug symbol, but the runtime indexes by tag).
     pub class_name: String,
+    /// The part of `class_name` the class prints as (`[class URL]`, the
+    /// instance prefix, the native `toString`), as `(offset, len)` in
+    /// bytes; `None` prints the whole name. The rest of the runtime
+    /// tells classes apart by the whole name, so a class printing as
+    /// another class's name keeps a name of its own.
+    pub shown: Option<(u32, u32)>,
     /// Byte offsets within an instance where refcounted heap-pointer
     /// fields live (already includes OBJ_HEADER_SIZE = 24). Used by
     /// the cycle collector's per-tag visitor to enumerate children

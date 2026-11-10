@@ -13,10 +13,12 @@
 //!   L-6  latency tuning to < 50 ms on 1 K-line file
 
 mod hover;
+pub(crate) mod isolate;
 mod text_intel;
 
-use std::collections::HashMap;
+use std::collections::{HashMap, VecDeque};
 use std::path::PathBuf;
+use std::sync::mpsc;
 
 use lsp_server::{Connection, Message, Notification, Request, Response};
 use lsp_types::{
@@ -27,7 +29,6 @@ use lsp_types::{
     TextDocumentSyncKind, Uri,
 };
 
-use hover::compute_hover;
 use text_intel::{byte_to_position, compute_definition};
 
 const SERVER_NAME: &str = "tr";
@@ -63,16 +64,27 @@ pub fn run() -> Result<(), Box<dyn std::error::Error + Sync + Send>> {
     // sync mode) overwrites; didClose removes.
     let mut docs: HashMap<Uri, String> = HashMap::new();
 
-    for msg in &connection.receiver {
+    // lsp-server hands over one message at a time (a rendezvous
+    // channel), so a thread moves them into an unbounded queue: the
+    // messages that arrived while the last one was handled are then
+    // all in sight, and an edit whose document has a later edit or
+    // close among them is not checked, since its diagnostics would be
+    // replaced at once
+    let inbox = queue(connection.receiver.clone());
+    let mut pending: VecDeque<Message> = VecDeque::new();
+    while let Some(msg) = pending.pop_front().or_else(|| inbox.recv().ok()) {
+        pending.extend(inbox.try_iter());
         match msg {
-            Message::Request(req) => {
-                if connection.handle_shutdown(&req)? {
-                    break;
-                }
-                handle_request(&connection, &docs, req)?;
+            Message::Request(req) if req.method == "shutdown" => {
+                connection
+                    .sender
+                    .send(Response::new_ok(req.id, ()).into())?;
+                expect_exit(&inbox, &mut pending)?;
+                break;
             }
+            Message::Request(req) => handle_request(&connection, &docs, req)?,
             Message::Notification(notif) => {
-                handle_notification(&connection, &mut docs, notif)?;
+                handle_notification(&connection, &mut docs, notif, &pending)?;
             }
             Message::Response(_) => {}
         }
@@ -91,6 +103,7 @@ fn handle_notification(
     connection: &Connection,
     docs: &mut HashMap<Uri, String>,
     notif: Notification,
+    pending: &VecDeque<Message>,
 ) -> Result<(), Box<dyn std::error::Error + Sync + Send>> {
     match notif.method.as_str() {
         "textDocument/didOpen" => {
@@ -107,7 +120,9 @@ fn handle_notification(
             // the entire new text. (Per the capability we declared.)
             if let Some(change) = p.content_changes.into_iter().next() {
                 docs.insert(uri.clone(), change.text.clone());
-                publish_diagnostics(connection, &uri, &change.text)?;
+                if !superseded(pending, &uri) {
+                    publish_diagnostics(connection, &uri, &change.text)?;
+                }
             }
         }
         "textDocument/didClose" => {
@@ -115,7 +130,7 @@ fn handle_notification(
             docs.remove(&p.text_document.uri);
             // Clear diagnostics on close so the editor stops showing
             // stale squiggles.
-            publish_diagnostics(connection, &p.text_document.uri, "")?;
+            send_diagnostics(connection, &p.text_document.uri, Vec::new())?;
         }
         _ => {
             // initialized / didSave / configuration noise — ignore.
@@ -124,12 +139,67 @@ fn handle_notification(
     Ok(())
 }
 
+/// After shutdown, as lsp-server's own `handle_shutdown`: the next
+/// message must be exit.
+fn expect_exit(
+    inbox: &mpsc::Receiver<Message>,
+    pending: &mut VecDeque<Message>,
+) -> Result<(), Box<dyn std::error::Error + Sync + Send>> {
+    let next = match pending.pop_front() {
+        Some(m) => Ok(m),
+        None => inbox.recv_timeout(std::time::Duration::from_secs(30)),
+    };
+    match next {
+        Ok(Message::Notification(n)) if n.method == "exit" => Ok(()),
+        Ok(m) => Err(format!("unexpected message during shutdown: {m:?}").into()),
+        Err(e) => Err(format!("unexpected error during shutdown: {e}").into()),
+    }
+}
+
+/// The messages of `from`, moved by a thread into an unbounded queue.
+/// The thread ends when `from` ends (lsp-server's reader stops at
+/// stdin's end or at exit) or when the queue's receiver is dropped.
+fn queue<I>(from: I) -> mpsc::Receiver<Message>
+where
+    I: IntoIterator<Item = Message> + Send + 'static,
+{
+    let (to, queue) = mpsc::channel();
+    std::thread::spawn(move || {
+        for m in from {
+            if to.send(m).is_err() {
+                break;
+            }
+        }
+    });
+    queue
+}
+
+/// Whether `pending` holds a later edit or close of the document at `uri`.
+fn superseded(pending: &VecDeque<Message>, uri: &Uri) -> bool {
+    pending.iter().any(|m| match m {
+        Message::Notification(n) => {
+            matches!(
+                n.method.as_str(),
+                "textDocument/didChange" | "textDocument/didClose"
+            ) && n.params["textDocument"]["uri"].as_str() == Some(uri.as_str())
+        }
+        _ => false,
+    })
+}
+
 fn publish_diagnostics(
     connection: &Connection,
     uri: &Uri,
     text: &str,
 ) -> Result<(), Box<dyn std::error::Error + Sync + Send>> {
-    let diags = compute_diagnostics(uri, text);
+    send_diagnostics(connection, uri, isolate::diagnostics(uri, text))
+}
+
+fn send_diagnostics(
+    connection: &Connection,
+    uri: &Uri,
+    diags: Vec<Diagnostic>,
+) -> Result<(), Box<dyn std::error::Error + Sync + Send>> {
     let params = PublishDiagnosticsParams {
         uri: uri.clone(),
         diagnostics: diags,
@@ -187,140 +257,54 @@ fn uri_to_file_path(uri: &Uri) -> Option<PathBuf> {
 /// users see WHAT is wrong even when the squiggle position isn't
 /// exact. L-2.b refactors check.rs to attach real spans (~80-100
 /// push sites).
+/// The server runs this in a child process (see [`isolate`]): tr
+/// aborts on a panic, and a desugar or the checker panics on some
+/// legal files.
 fn compute_diagnostics(uri: &Uri, text: &str) -> Vec<Diagnostic> {
-    // A panic in lex/parse/desugar must not take the server down.
-    let computation = std::panic::AssertUnwindSafe(|| {
-        let dialect = dialect_of_uri(uri);
-        let tokens = match torajs_core::lexer::tokenize_as(text, false, dialect) {
-            Ok(t) => t,
-            Err(e) => return vec![error_at_origin(format!("lex error: {e}"))],
-        };
-        let mut ast = match torajs_core::parser::parse_program(text, &tokens, false, dialect) {
-            Ok(a) => a,
-            Err(e) => return vec![error_at_origin(format!("parse error: {e}"))],
-        };
-        ast.source = text.to_string();
-        ast.warm_newline_cache();
-        if let Err(e) = torajs_core::ast::desugar_jsx(&mut ast, 0, 0, text) {
-            return vec![error_at_origin(e)];
-        }
-
-        // Imports resolve relative to a file:// document's directory;
-        // a failure is one import-error diagnostic.
-        let entry = uri_to_file_path(uri);
-        let base_dir = entry
-            .as_ref()
-            .and_then(|p| p.parent().map(PathBuf::from))
-            .unwrap_or_else(|| PathBuf::from("."));
-        if let Err(e) = torajs_core::modules::resolve_imports(
-            &mut ast,
-            &base_dir,
-            entry.as_deref(),
-            torajs_core::modules::DEFAULT_CONDITIONS,
-        ) {
-            return vec![error_at_origin(format!("import error: {e}"))];
-        }
-
-        if let Err(e) = torajs_core::ast::resolve_type_decls(&mut ast) {
-            return vec![error_at_origin(format!("parse error: {e}"))];
-        }
-        // Block/CaseBlock redeclaration early errors on the raw AST.
-        torajs_core::ast::early_redecl_errors(&mut ast);
-        torajs_core::ast::dedupe_fn_decls(&mut ast);
-        torajs_core::ast::flatten_interface_extends(&mut ast);
-        if !ast.redecl_parse_errors.is_empty() {
-            return ast
-                .redecl_parse_errors
-                .iter()
-                .map(|msg| error_at_origin(format!("parse error: {msg}")))
-                .collect();
-        }
-        torajs_core::ast::unwrap_exports(&mut ast);
-        torajs_core::ast::desugar_using(&mut ast);
-        torajs_core::ast::inject_disposable_stack(&mut ast);
-        torajs_core::ast::inject_array_from_async(&mut ast);
-        torajs_core::ast::inject_promise_finally(&mut ast);
-        torajs_core::ast::inject_web_globals(&mut ast);
-        torajs_core::ast::inject_process(&mut ast);
-        torajs_core::ast::hoist_gen_fn_exprs(&mut ast);
-        torajs_core::ast::desugar_async_nested_fns(&mut ast);
-        torajs_core::ast::inject_async_generator_driver(&mut ast);
-        torajs_core::ast::mark_async_ssa_fns(&mut ast);
-        torajs_core::ast::desugar_async_state_machine(&mut ast);
-        torajs_core::ast::desugar_generators(&mut ast);
-        torajs_core::ast::desugar_async(&mut ast);
-        torajs_core::ast::desugar_builtin_new(&mut ast);
-        torajs_core::ast::desugar_regex_syntax_error(&mut ast);
-        torajs_core::ast::desugar_promise_try(&mut ast);
-        if !ast.regex_parse_errors.is_empty() {
-            return ast
-                .regex_parse_errors
-                .values()
-                .map(|msg| error_at_origin(format!("parse error: regex literal {msg}")))
-                .collect();
-        }
-        torajs_core::ast::desugar_prototype_call(&mut ast);
-        torajs_core::ast::inject_builtin_classes(&mut ast);
-        torajs_core::ast::rewrite_class_expr_self_names(&mut ast);
-        torajs_core::ast::desugar_classes(&mut ast);
-        torajs_core::ast::collect_private_touch_fns(&mut ast);
-        // §8.6.2 default-param TDZ — after desugar_classes, before materialize.
-        torajs_core::ast::desugar_dflt_param_tdz(&mut ast);
-        torajs_core::ast::materialize_expr_defaults(&mut ast);
-        torajs_core::ast::bind_this_param(&mut ast);
-        torajs_core::ast::rewrite_toplevel_this(&mut ast);
-        torajs_core::ast::synthesize_fn_constructors(&mut ast);
-        // See cmd_build: every factory exists by now (S-NEW 刀 4).
-        torajs_core::ast::route_non_class_new(&mut ast);
-        torajs_core::ast::synthesize_class_globals(&mut ast);
-        torajs_core::ast::tag_struct_field_closure_types(&mut ast);
-        torajs_core::ast::alias_arrow_arguments(&mut ast);
-        torajs_core::ast::lift_arrow_fns(&mut ast);
-        torajs_core::ast::infer_anonymous_closure_params(&mut ast);
-        torajs_core::ast::promote_this_fn_values(&mut ast);
-        torajs_core::ast_closure_param_tag::tag_closure_arg_params(&mut ast);
-        torajs_core::ast::synthesize_forwarders(&mut ast);
-        torajs_core::ast::synthesize_fn_to_closure_forwarders(&mut ast);
-        torajs_core::ast::wrap_escaping_fn_ident_bindings(&mut ast);
-        torajs_core::ast::desugar_function_prototype_methods(&mut ast);
-        torajs_core::ast::desugar_uninit_let(&mut ast);
-        torajs_core::ast::demote_dynamic_spread_method_calls(&mut ast);
-        torajs_core::ast::desugar_arguments_object(&mut ast);
-        torajs_core::ast::synthesize_script_global_fns(&mut ast);
-        torajs_core::ast::rewrite_split_for_i_to_iter(&mut ast);
-        torajs_core::ast::escape_analyze_array_literals(&mut ast);
-        torajs_core::ast::desugar_implicit_generics(&mut ast);
-        torajs_core::ast::apply_default_args(&mut ast);
-        torajs_core::ast::wrap_dynamic_spread_callees(&mut ast);
-        torajs_core::ast::apply_rest_args(&mut ast);
-        torajs_core::ast::apply_spread_args(&mut ast);
-        torajs_core::ast::fold_fromentries(&mut ast);
-        torajs_core::ast::synthesize_sig_thunks(&mut ast);
-
-        // T-04 (v0.3.0) — switch to the diagnostic stream so warnings
-        // surface alongside errors and per-site spans (where attached)
-        // anchor the editor squiggle. Sentinel span (0, 0) still falls
-        // back to file:1:1 via `byte_to_position` returning (0, 0).
-        let text_for_pos = ast.source.clone();
-        torajs_core::check::collect_diagnostics(&ast)
-            .into_iter()
-            .map(|d| diagnostic_from_core(&text_for_pos, d))
-            .collect()
-    });
-
-    match std::panic::catch_unwind(computation) {
-        Ok(diags) => diags,
-        Err(payload) => {
-            let msg = if let Some(s) = payload.downcast_ref::<&str>() {
-                (*s).to_string()
-            } else if let Some(s) = payload.downcast_ref::<String>() {
-                s.clone()
-            } else {
-                "internal error during typecheck".to_string()
-            };
-            vec![error_at_origin(format!("not yet supported: {msg}"))]
-        }
+    let dialect = dialect_of_uri(uri);
+    let tokens = match torajs_core::lexer::tokenize_as(text, false, dialect) {
+        Ok(t) => t,
+        Err(e) => return vec![error_at_origin(format!("lex error: {e}"))],
+    };
+    let mut ast = match torajs_core::parser::parse_program(text, &tokens, false, dialect) {
+        Ok(a) => a,
+        Err(e) => return vec![error_at_origin(format!("parse error: {e}"))],
+    };
+    ast.source = text.to_string();
+    ast.warm_newline_cache();
+    if let Err(e) = torajs_core::ast::desugar_jsx(&mut ast, 0, 0, text) {
+        return vec![error_at_origin(e)];
     }
+
+    // Imports resolve relative to a file:// document's directory;
+    // a failure is one import-error diagnostic.
+    let entry = uri_to_file_path(uri);
+    let base_dir = entry
+        .as_ref()
+        .and_then(|p| p.parent().map(PathBuf::from))
+        .unwrap_or_else(|| PathBuf::from("."));
+    if let Err(e) = torajs_core::modules::resolve_imports(
+        &mut ast,
+        &base_dir,
+        entry.as_deref(),
+        torajs_core::modules::DEFAULT_CONDITIONS,
+    ) {
+        return vec![error_at_origin(format!("import error: {e}"))];
+    }
+
+    if let Err(msgs) = crate::check_desugar::desugar_for_check(&mut ast) {
+        return msgs.into_iter().map(error_at_origin).collect();
+    }
+
+    // T-04 (v0.3.0) — switch to the diagnostic stream so warnings
+    // surface alongside errors and per-site spans (where attached)
+    // anchor the editor squiggle. Sentinel span (0, 0) still falls
+    // back to file:1:1 via `byte_to_position` returning (0, 0).
+    let text_for_pos = ast.source.clone();
+    torajs_core::check::collect_diagnostics(&ast)
+        .into_iter()
+        .map(|d| diagnostic_from_core(&text_for_pos, d))
+        .collect()
 }
 
 /// Build a single-character diagnostic at file:1:1 — used by the
@@ -409,7 +393,7 @@ fn handle_request(
             let pos = p.text_document_position_params.position;
             let hover = docs
                 .get(&uri)
-                .and_then(|text| compute_hover(&uri, text, pos));
+                .and_then(|text| isolate::hover(&uri, text, pos));
             Response::new_ok(req.id, hover)
         }
         "textDocument/definition" => {

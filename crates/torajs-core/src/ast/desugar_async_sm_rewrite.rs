@@ -1,14 +1,10 @@
-//! The body rewrite of [`super::desugar_async_sm`] — every await
-//! becomes a suspend point the state machine can take. Statement-level
+//! The await lift of an async GENERATOR body
+//! (`desugar_generators_async`): every await becomes a yield of an
+//! `__AwaitMark` around the awaited value, so the generator's driver
+//! can tell the body's own yields from its awaits. Statement-level
 //! awaits (`await e;` / `let v = await e;`) become `Stmt::Yield` /
 //! `YieldInto` directly; an await INSIDE an expression is first lifted
 //! to statement level by `desugar_async_sm_lift` (RFC 20260805 D1b).
-//! Split from the parent when the lift landed (file-size line).
-//!
-//! Two modes (D4): an async FUNCTION's body yields the awaited value
-//! itself; an async GENERATOR's body yields an `__AwaitMark` around it,
-//! so the driver can tell the body's own yields from its awaits
-//! (`desugar_generators_async`).
 
 mod class_heads;
 mod loops;
@@ -18,25 +14,15 @@ use super::desugar_async_sm_lift::{LiftLog, can_lift, lift, stable_names};
 use super::{Ast, ExprId, Stmt};
 use std::collections::HashSet;
 
-/// Rewrite every await in `body` into a yield. Answers false — leaving
-/// the arena exactly as it was and `body` for the caller to discard —
-/// when any await sits somewhere neither `Stmt::Yield` nor the lift can
-/// reach.
-pub(super) fn rewrite_body(ast: &mut Ast, body: &mut [Stmt]) -> bool {
-    rewrite_body_mode(ast, body, false)
-}
-
-/// D4 — the same rewrite for an async GENERATOR body: every await
-/// yields an `__AwaitMark`, and the body's own `yield`s stay, their
-/// operands lifted like any statement's.
+/// Rewrite every await in an async GENERATOR's `body` into a yield of
+/// an `__AwaitMark` around the awaited value; the body's own `yield`s
+/// stay, their operands lifted like any statement's. Answers false —
+/// leaving the arena exactly as it was and `body` for the caller to
+/// discard — when any await sits somewhere neither `Stmt::Yield` nor
+/// the lift can reach.
 pub(super) fn rewrite_body_marked(ast: &mut Ast, body: &mut [Stmt]) -> bool {
-    rewrite_body_mode(ast, body, true)
-}
-
-fn rewrite_body_mode(ast: &mut Ast, body: &mut [Stmt], mark: bool) -> bool {
     let cx = Cx {
         stable: stable_names(ast),
-        mark,
     };
     let mut log = LiftLog::default();
     let ok = rewrite_list(ast, body, &cx, &mut log);
@@ -49,17 +35,6 @@ fn rewrite_body_mode(ast: &mut Ast, body: &mut [Stmt], mark: bool) -> bool {
 /// What one body's rewrite shares.
 struct Cx {
     stable: HashSet<String>,
-    mark: bool,
-}
-
-/// The yield operand for `await inner`: the value itself in an async
-/// function, the mark in an async generator.
-fn await_operand(ast: &mut Ast, inner: ExprId, cx: &Cx) -> ExprId {
-    if cx.mark {
-        super::desugar_generators_async::mint_await_mark(ast, inner)
-    } else {
-        inner
-    }
 }
 
 fn rewrite_list(ast: &mut Ast, body: &mut [Stmt], cx: &Cx, log: &mut LiftLog) -> bool {
@@ -77,7 +52,7 @@ fn lift_root(ast: &mut Ast, root: ExprId, cx: &Cx, log: &mut LiftLog) -> Option<
     if !can_lift(ast, root) {
         return None;
     }
-    lift(ast, root, &mut prefix, &cx.stable, log, cx.mark);
+    lift(ast, root, &mut prefix, &cx.stable, log);
     // A guarded position's statement form carries its awaits inside
     // `if` branches — rewrite the prefix like any other body.
     if !rewrite_list(ast, &mut prefix, cx, log) {
@@ -106,7 +81,7 @@ fn rewrite_stmt(ast: &mut Ast, s: &mut Stmt, cx: &Cx, log: &mut LiftLog) -> bool
                 let Some(prefix) = lift_root(ast, inner, cx, log) else {
                     return false;
                 };
-                let operand = await_operand(ast, inner, cx);
+                let operand = super::desugar_generators_async::mint_await_mark(ast, inner);
                 *s = Stmt::Yield(operand);
                 with_prefix(s, prefix);
                 return true;
@@ -140,7 +115,7 @@ fn rewrite_stmt(ast: &mut Ast, s: &mut Stmt, cx: &Cx, log: &mut LiftLog) -> bool
                     return false;
                 };
                 ast.await_yield_values.insert(inner);
-                let operand = await_operand(ast, inner, cx);
+                let operand = super::desugar_generators_async::mint_await_mark(ast, inner);
                 *s = Stmt::YieldInto {
                     var: name.clone(),
                     type_ann: type_ann.clone(),

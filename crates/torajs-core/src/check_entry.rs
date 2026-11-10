@@ -23,6 +23,7 @@ use crate::ast::{Ast, ExprId};
 use crate::check::{Diagnostic, GenericCallSites, Severity, Type};
 use std::collections::{HashMap, HashSet};
 
+pub(crate) mod doc_types;
 mod fixpoint;
 mod hidden_any;
 pub(crate) mod shadowed_reads;
@@ -305,4 +306,28 @@ pub fn collect_types_and_errors(ast: &Ast) -> (HashMap<ExprId, Type>, Vec<String
         .map(|d| d.message)
         .collect();
     (c.expr_types, errs)
+}
+
+/// The per-expression types as a declaration keeps them: a union or
+/// a dictionary with its members (`expr_types` holds the `any` its
+/// value travels as), every other type as `expr_types` has it; a call
+/// typed by its callee's declared return.
+pub(crate) fn collect_decl_types(ast: &Ast) -> HashMap<ExprId, Type> {
+    let c = fixpoint::check_declared(ast);
+    let mut types = c.expr_types;
+    types.extend(c.unions.types);
+    // a call of a top-level function declared to return a union or a
+    // dictionary is recorded as the `any` its value travels as
+    for (eid, t) in types.iter_mut() {
+        if *t == Type::Any
+            && let crate::ast::Expr::Call { callee, .. } = ast.get_expr(*eid)
+            && let crate::ast::Expr::Ident(f) = ast.get_expr(*callee)
+            && let Some(Type::Function(_, ret)) = c.globals.get(f)
+            && ret.has_lane_fold()
+            && !c.generic_type_params.contains_key(f)
+        {
+            *t = (**ret).clone();
+        }
+    }
+    types
 }

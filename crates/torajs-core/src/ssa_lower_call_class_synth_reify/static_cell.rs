@@ -3,8 +3,7 @@
 //! and the class object's own property.
 
 use crate::ast::{Ast, Expr, ExprId};
-use crate::ssa::id_hash::HashMap;
-use crate::ssa::{FuncId, InstKind, Module, Operand, Type};
+use crate::ssa::{InstKind, Module, Operand, Type};
 use crate::ssa_lower::LowerCtx;
 
 /// torajs-meta `__torajs_class_static_field_bind(tag, name, slot, kind)`.
@@ -13,7 +12,7 @@ const STATIC_FIELD_BIND: &str = "__torajs_class_static_field_bind";
 /// Declare [`STATIC_FIELD_BIND`], which the intrinsic table does not
 /// carry, in a program with a slot to bind: a declaration takes a
 /// module function index, so a program without one keeps its bytes.
-pub(crate) fn declare(ast: &Ast, module: &mut Module, fn_table: &mut HashMap<String, FuncId>) {
+pub(crate) fn declare(ast: &Ast, module: &mut Module, fn_table: &mut crate::ssa::FnTable) {
     if ast.static_field_cell_slots.is_empty() {
         return;
     }

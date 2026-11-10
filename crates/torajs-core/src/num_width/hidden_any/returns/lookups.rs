@@ -11,6 +11,9 @@ use crate::num_width::hidden_any::Origin;
 pub(in crate::num_width) struct Lookups {
     /// Every value stored to a name by an assignment.
     pub(super) stores: HashMap<String, Vec<ExprId>>,
+    /// The names an update `++` / `--` steps, which leaves a number (or
+    /// a bigint) in the binding whatever it is annotated.
+    pub(super) stepped: HashSet<String>,
     /// (function, parameter) → whether its annotation leaves its kind
     /// open: absent, or [`open_ann`].
     pub(super) open_params: HashMap<(String, String), bool>,
@@ -44,12 +47,17 @@ impl Lookups {
     pub(super) fn build(a: &Analysis<'_>) -> Self {
         let mut stores: HashMap<String, Vec<ExprId>> = HashMap::default();
         let mut call_args: HashMap<String, Vec<Vec<ExprId>>> = HashMap::default();
-        let mut callees = HashSet::default();
+        let (mut callees, mut stepped) = (HashSet::default(), HashSet::default());
         for e in &a.ast.exprs {
             match e {
                 Expr::Assign { target, value } => {
                     if let Expr::Ident(n) = a.ast.get_expr(*target) {
                         stores.entry(n.clone()).or_default().push(*value);
+                    }
+                }
+                Expr::PostIncr { target, .. } => {
+                    if let Expr::Ident(n) = a.ast.get_expr(*target) {
+                        stepped.insert(n.clone());
                     }
                 }
                 Expr::Call { callee, args } => {
@@ -144,6 +152,7 @@ impl Lookups {
         });
         Lookups {
             stores,
+            stepped,
             open_params,
             decls,
             fields,

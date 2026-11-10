@@ -250,7 +250,7 @@ pub(crate) fn compile_with_role<I: Isa>(
     };
     let (bytes, relocs, loops) = I::emit_function(func, &alloc, facts, &frame, (role, pin))?;
     let compiled = CompiledFunction {
-        name: func.name.clone(),
+        name: func.name.to_string(),
         bytes,
         relocs,
         frame,

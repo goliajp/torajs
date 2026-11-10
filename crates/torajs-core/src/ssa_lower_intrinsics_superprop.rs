@@ -12,8 +12,6 @@
 //! `torajs-anyvalue::super_prop_call` for what the kernels owe the
 //! spec.
 
-use crate::ssa::id_hash::HashMap;
-
 use crate::ssa::{FuncId, Module, Type};
 use crate::ssa_lower::declare_intrinsic;
 
@@ -34,7 +32,7 @@ pub(crate) struct SuperPropIds {
     pub super_prop_opt_call: FuncId,
 }
 
-pub(crate) fn declare(module: &mut Module, fn_table: &mut HashMap<String, FuncId>) -> SuperPropIds {
+pub(crate) fn declare(module: &mut Module, fn_table: &mut crate::ssa::FnTable) -> SuperPropIds {
     SuperPropIds {
         super_prop_get: declare_intrinsic(
             module,

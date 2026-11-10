@@ -35,7 +35,7 @@ pub(crate) struct EnvDropSetup {
 pub(crate) fn run(
     ast: &crate::ast::Ast,
     module: &mut Module,
-    fn_table: &mut HashMap<String, FuncId>,
+    fn_table: &mut crate::ssa::FnTable,
     fn_sigs: &mut crate::ssa::FnSigs,
     fn_sig_ids: &mut HashMap<FuncId, ssa::SigId>,
     init_a: &InitA,
@@ -78,7 +78,7 @@ pub(crate) fn run(
 
     let env_drop_trivial_fid = {
         let fid = FuncId(module.funcs.len() as u32);
-        fn_table.insert("__env_drop_trivial".into(), fid);
+        fn_table.insert("__env_drop_trivial", fid);
         let sig = intern_fn_sig(fn_sigs, vec![Type::Ptr], Type::Void);
         fn_sig_ids.insert(fid, sig);
         let mut f = ssa::Function::new("__env_drop_trivial", Type::Void);

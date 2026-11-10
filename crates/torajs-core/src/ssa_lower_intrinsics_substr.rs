@@ -30,8 +30,6 @@
 //!     root parent — 32-byte malloc, no byte copy):
 //!     `substr_slice(s, start, end)`, `substr_substring(s, a, b)`.
 
-use crate::ssa::id_hash::HashMap;
-
 use crate::ssa::{FuncId, Module, Type};
 use crate::ssa_lower::declare_intrinsic;
 
@@ -77,7 +75,7 @@ pub(crate) struct SubstrIds {
     pub substr_index_view: FuncId,
 }
 
-pub(crate) fn declare(module: &mut Module, fn_table: &mut HashMap<String, FuncId>) -> SubstrIds {
+pub(crate) fn declare(module: &mut Module, fn_table: &mut crate::ssa::FnTable) -> SubstrIds {
     let ptr_str = &[Type::Ptr, Type::Str][..];
     SubstrIds {
         object_is_f64: declare_intrinsic(

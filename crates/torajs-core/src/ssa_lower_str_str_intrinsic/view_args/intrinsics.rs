@@ -16,8 +16,6 @@
 //! The search twins exist only in their `_from` shape: the 1-arg
 //! spellings pass the position the spec defaults to.
 
-use crate::ssa::id_hash::HashMap;
-
 use crate::ssa::{FuncId, Module, Type};
 use crate::ssa_lower::declare_intrinsic;
 
@@ -76,7 +74,7 @@ macro_rules! decl {
     };
 }
 
-pub(crate) fn declare(module: &mut Module, fn_table: &mut HashMap<String, FuncId>) -> StrArgIds {
+pub(crate) fn declare(module: &mut Module, fn_table: &mut crate::ssa::FnTable) -> StrArgIds {
     let (m, t) = (module, fn_table);
     StrArgIds {
         index_of_from: decl!(m, t, "__torajs_str_index_of_from", [Ptr, Ptr, I64], I64),
@@ -94,10 +92,7 @@ pub(crate) fn declare(module: &mut Module, fn_table: &mut HashMap<String, FuncId
     }
 }
 
-pub(crate) fn declare_twins(
-    module: &mut Module,
-    fn_table: &mut HashMap<String, FuncId>,
-) -> TwinIds {
+pub(crate) fn declare_twins(module: &mut Module, fn_table: &mut crate::ssa::FnTable) -> TwinIds {
     let (m, t) = (module, fn_table);
     TwinIds {
         index_of_from_v: decl!(m, t, "__torajs_str_index_of_from_v", [Ptr, Ptr, I64], I64),
@@ -174,7 +169,7 @@ mod tests {
     #[test]
     fn twin_methods_are_the_methods_the_twins_serve() {
         let mut module = Module::default();
-        let mut fn_table = HashMap::default();
+        let mut fn_table = crate::ssa::FnTable::default();
         let ids = declare_twins(&mut module, &mut fn_table);
         let twins = [
             ids.index_of_from_v,
@@ -192,9 +187,9 @@ mod tests {
             ids.split_count_v,
             ids.replace_any_repl_v,
         ];
-        assert_eq!(fn_table.len(), twins.len());
+        assert_eq!(fn_table.iter().count(), twins.len());
         for id in twins {
-            assert!(fn_table.values().any(|v| *v == id));
+            assert!(fn_table.iter().any(|(_, v)| *v == id));
         }
         let served: Vec<String> = fn_table.keys().map(|s| method_of(s)).collect();
         for m in &served {

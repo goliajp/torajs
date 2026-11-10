@@ -153,7 +153,7 @@ const ALL_SYNC_PROVED: &str = "__torajs_promise_all_sync_proved";
 /// Declare [`ALL_SYNC_PROVED`], which the intrinsic table does not carry.
 pub(crate) fn declare_all_sync_proved(
     module: &mut crate::ssa::Module,
-    fn_table: &mut crate::ssa::id_hash::HashMap<String, crate::ssa::FuncId>,
+    fn_table: &mut crate::ssa::FnTable,
 ) {
     let args = [Type::Ptr, Type::I64];
     crate::ssa_lower_synthesize_main::declare_intrinsic(

@@ -275,19 +275,19 @@ export class Writable extends Stream {
   _write(chunk: any, encoding: string, cb: (err?: any) => void): void {
     const f = this.__writeImpl;
     if (f === undefined) throw __errNotImplemented("_write()");
-    f.call(this, chunk, encoding, cb);
+    Reflect.apply(f, this, [chunk, encoding, cb]);
   }
 
   _final(cb: (err?: any) => void): void {
     const f = this.__finalImpl;
     if (f === undefined) cb();
-    else f.call(this, cb);
+    else Reflect.apply(f, this, [cb]);
   }
 
   _destroy(err: any, cb: (err?: any) => void): void {
     const f = this.__destroyImpl;
     if (f === undefined) cb(err);
-    else f.call(this, err, cb);
+    else Reflect.apply(f, this, [err, cb]);
   }
 
   write(chunk: any, encoding?: any, cb?: any): boolean {
@@ -339,7 +339,7 @@ export class Writable extends Stream {
 // inherited call would not see the subclass through
 Object.defineProperty(Writable, Symbol.hasInstance, {
   value: function (this: any, o: any): boolean {
-    if (Function.prototype[Symbol.hasInstance].call(this, o)) return true;
+    if (Reflect.apply(Function.prototype[Symbol.hasInstance], this, [o])) return true;
     if (this !== Writable) return false;
     return o !== null && o !== undefined && o._writableState instanceof WritableState;
   },
@@ -388,13 +388,13 @@ export class Duplex extends Readable {
   _write(chunk: any, encoding: string, cb: (err?: any) => void): void {
     const f = this.__writeImpl;
     if (f === undefined) throw __errNotImplemented("_write()");
-    f.call(this, chunk, encoding, cb);
+    Reflect.apply(f, this, [chunk, encoding, cb]);
   }
 
   _final(cb: (err?: any) => void): void {
     const f = this.__finalImpl;
     if (f === undefined) cb();
-    else f.call(this, cb);
+    else Reflect.apply(f, this, [cb]);
   }
 
   write(chunk: any, encoding?: any, cb?: any): boolean {

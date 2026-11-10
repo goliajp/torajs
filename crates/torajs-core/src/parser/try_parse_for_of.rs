@@ -404,9 +404,9 @@ impl<'a> Parser<'a> {
         // without a `value` field died on member lookup). The
         // `is_await` flag on Stmt::ForOf carries the async form;
         // check_stmt_for_of unwraps Promise(T) → T by type and
-        // ssa_lower_stmt_for_of routes Promise-typed elements through
-        // promise_get_value — every non-thenable element awaits to
-        // itself per §27.2.
+        // ssa_lower_stmt_for_of awaits Promise-typed elements (the
+        // frame suspends until each settles, then reads its value) —
+        // every non-thenable element awaits to itself per §27.2.
         let src_ref_for_index = self.ast.add_expr(Expr::Ident(src_ident_name.clone()));
         let i_ref_for_index = self.ast.add_expr(Expr::Ident(i_name.clone()));
         let elem_expr = self.ast.add_expr(Expr::Index {

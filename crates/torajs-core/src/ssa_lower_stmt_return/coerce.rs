@@ -49,7 +49,7 @@ pub(super) fn coerce_to_ret(
     if let Some(v) = cast_into_ret(ctx, op, maybe) {
         return v;
     }
-    if actual == Type::Any && !ctx.ast.contextual_ret_fns.contains(&ctx.f.name) {
+    if actual == Type::Any && !ctx.ast.contextual_ret_fns.contains(ctx.f.name.as_str()) {
         // RFC 20260922 S0 — a return type the program wrote casts; a
         // contextual seed keeps the spec's own coercion below.
         use crate::ssa_lower_checked_cast::{Admits, CastScope, CastSlot};

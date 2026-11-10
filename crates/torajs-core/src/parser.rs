@@ -54,6 +54,8 @@ mod destr_helpers;
 mod destr_obj_param;
 mod destr_param;
 mod destr_shape;
+mod doc_tables;
+pub use doc_tables::{DocTables, StmtGap};
 mod dstr_assign;
 mod dstr_assign_rest;
 mod dstr_assign_step;
@@ -61,7 +63,9 @@ pub(crate) mod entry;
 mod enum_decl;
 mod void_expr;
 pub use entry::parse_program_asked;
-pub use entry::{parse, parse_into, parse_into_as, parse_into_eval, parse_program};
+pub use entry::{
+    parse, parse_into, parse_into_as, parse_into_eval, parse_program, parse_program_doc,
+};
 mod expr_entry;
 mod expr_prec;
 mod expr_prec_short_circuit;
@@ -376,6 +380,9 @@ struct Parser<'a> {
     /// The file's grammar; [`Dialect::Tsx`] changes what a `<` at a
     /// unary position opens.
     dialect: Dialect,
+    /// `Some` only under [`parse_program_doc`]: the side tables a
+    /// documentation reader needs.
+    doc: Option<Box<DocTables>>,
     /// P-SURF S2.37 — name of the class whose STATIC member body we
     /// are currently inside, or None elsewhere. While set, `this`
     /// mints `Ident(<ClassName>)` directly: per ES §15.7.14 a static
