@@ -54,6 +54,10 @@ use crate::ast::{Ast, ExprId};
 pub(crate) trait TableCloner {
     /// The arena and the clone's `old → new` map.
     fn parts(&mut self) -> (&mut Ast, &HashMap<ExprId, ExprId>);
+    /// A point [`Self::pairs_since`] reads the pairs added after.
+    fn mark(&self) -> usize;
+    /// The pairs added since `mark`, in clone order.
+    fn pairs_since(&self, mark: usize) -> Vec<(ExprId, ExprId)>;
     /// Deep-clone `v`, an expression outside the cloned domain, its
     /// pairs joining the map.
     fn clone_side(&mut self, v: ExprId) -> ExprId;
@@ -62,6 +66,12 @@ pub(crate) trait TableCloner {
 impl TableCloner for BodyCloner<'_> {
     fn parts(&mut self) -> (&mut Ast, &HashMap<ExprId, ExprId>) {
         (&mut *self.ast, &self.map)
+    }
+    fn mark(&self) -> usize {
+        self.ast.exprs.len()
+    }
+    fn pairs_since(&self, mark: usize) -> Vec<(ExprId, ExprId)> {
+        sorted_pairs(&self.map, mark as u32)
     }
     fn clone_side(&mut self, v: ExprId) -> ExprId {
         self.clone_expr(v)
@@ -79,6 +89,12 @@ struct PairCloner<'a> {
 impl TableCloner for PairCloner<'_> {
     fn parts(&mut self) -> (&mut Ast, &HashMap<ExprId, ExprId>) {
         (&mut *self.ast, &self.map)
+    }
+    fn mark(&self) -> usize {
+        self.pairs.len()
+    }
+    fn pairs_since(&self, mark: usize) -> Vec<(ExprId, ExprId)> {
+        self.pairs[mark..].to_vec()
     }
     fn clone_side(&mut self, v: ExprId) -> ExprId {
         let from = self.pairs.len();
@@ -135,19 +151,19 @@ pub(crate) fn carry_pairs(ast: &mut Ast, pairs: &mut Vec<(ExprId, ExprId)>) {
 pub(crate) fn carry_tables(cloner: &mut impl TableCloner, speculative: bool) {
     // ExprId-valued tables first — may extend the map, and a round
     // walks the pairs the previous one's deep clones added.
-    // Clone order (new ids are minted in sequence), not hash order:
-    // `resolve_value` may deep-clone, and those new exprs land in this order.
-    let mut round = sorted_pairs(cloner.parts().1, 0);
+    // Clone order, not hash order: `resolve_value` may deep-clone, and
+    // the new exprs are minted in the order the pairs are walked.
+    let mut round = cloner.pairs_since(0);
     while !round.is_empty() {
-        let minted = cloner.parts().0.exprs.len() as u32;
+        let mark = cloner.mark();
         for (old, new) in &round {
             carry_valued(cloner, (*old, *new), speculative);
         }
-        round = sorted_pairs(cloner.parts().1, minted);
+        round = cloner.pairs_since(mark);
     }
 
+    let pairs = cloner.pairs_since(0);
     let (ast, map) = cloner.parts();
-    let pairs = sorted_pairs(map, 0);
 
     copy_map!(ast, pairs, fn_expr_self_names);
     copy_map!(ast, pairs, super_static_sites);
