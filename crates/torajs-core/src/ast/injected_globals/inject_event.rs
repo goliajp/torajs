@@ -1,18 +1,26 @@
-//! `Event` and `EventTarget` (DOM Standard §2) as injected TypeScript
-//! ([`super::event_src`]).
+//! `Event` and `EventTarget` (DOM Standard §2) and `AbortSignal` and
+//! `AbortController` (§3) as injected TypeScript ([`super::event_src`],
+//! [`super::abort_src`]).
 //!
-//! Injected for a program with a free read of either name (or a read
-//! of `globalThis.<name>`); the two classes refer to each other, so
-//! they come together. A program that declares one of the names keeps
-//! its own, and the injected class takes a hidden binding name. Each
-//! class throws its `InvalidStateError` through the `DOMException`
-//! factory, so injecting them brings `DOMException` too.
+//! Injected by dependency closure for a program with a free read of
+//! one of the names (or a read of `globalThis.<name>`): the event
+//! classes refer to each other, so either brings both; either abort
+//! class brings both abort classes and the event classes, since an
+//! `AbortSignal` is an `EventTarget` that fires an `Event`. A program
+//! that declares one of the names keeps its own, and the injected class
+//! takes a hidden binding name. The classes throw their DOMExceptions
+//! through the `DOMException` factory, so injecting them brings
+//! `DOMException` too. Without the abort classes, the `signal` member of
+//! addEventListener's options only accepts `undefined`.
 
 use super::super::{Ast, toplevel_binds};
-use super::event_src::{EVENT_SRC, NO_SIGNAL_CHECK};
+use super::abort_src::ABORT_SRC;
+use super::event_src::{EVENT_SRC, NO_SIGNAL_CHECK, SIGNAL_CHECK, SIGNAL_FOLLOW};
 
 pub(super) const EVENT: &str = "Event";
 pub(super) const TARGET: &str = "EventTarget";
+pub(super) const SIGNAL: &str = "AbortSignal";
+pub(super) const CONTROLLER: &str = "AbortController";
 
 /// Run only for a program that spells one of the names (the entry scan
 /// of `injected_globals`); answers whether the classes were injected.
@@ -22,16 +30,31 @@ pub(super) fn inject(ast: &mut Ast) -> bool {
     let read = |name: &str| {
         super::reads_through_global_object(ast, name) || free.iter().any(|n| n == name)
     };
-    if !read(EVENT) && !read(TARGET) {
+    let abort = read(SIGNAL) || read(CONTROLLER);
+    if !abort && !read(EVENT) && !read(TARGET) {
         return false;
     }
-    let event = Binding::of(ast, EVENT, "__Event");
-    let target = Binding::of(ast, TARGET, "__EventTarget");
-    let mut src = (EVENT_SRC.replace("$SIGNAL_CHECK", NO_SIGNAL_CHECK))
-        .replace("$SIGNAL_FOLLOW", "")
-        .replace("$E", event.class)
-        .replace("$T", target.class);
-    for b in [&event, &target] {
+    let mut bindings = vec![
+        Binding::of(ast, EVENT, "__Event"),
+        Binding::of(ast, TARGET, "__EventTarget"),
+    ];
+    let mut src = if abort {
+        bindings.push(Binding::of(ast, SIGNAL, "__AbortSignal"));
+        bindings.push(Binding::of(ast, CONTROLLER, "__AbortController"));
+        let events = EVENT_SRC.replace("$SIGNAL_CHECK", SIGNAL_CHECK);
+        let events = events.replace("$SIGNAL_FOLLOW", SIGNAL_FOLLOW);
+        (events + ABORT_SRC)
+            .replace("$S", bindings[2].class)
+            .replace("$C", bindings[3].class)
+    } else {
+        EVENT_SRC
+            .replace("$SIGNAL_CHECK", NO_SIGNAL_CHECK)
+            .replace("$SIGNAL_FOLLOW", "")
+    };
+    src = src
+        .replace("$E", bindings[0].class)
+        .replace("$T", bindings[1].class);
+    for b in &bindings {
         if !b.own {
             src = super::with_global_property(ast, &src, b.class);
         }
@@ -95,6 +118,17 @@ mod tests {
         ] {
             assert!(!injected(src).0, "{src}");
         }
+    }
+
+    #[test]
+    fn an_abort_class_brings_the_event_classes() {
+        let (done, ast) = injected("const c = new AbortController();\nc.abort();\n");
+        assert!(done);
+        for name in ["Event", "EventTarget", "AbortSignal", "AbortController"] {
+            assert!(toplevel_binds(&ast, name), "{name}");
+        }
+        let (done, ast) = injected("console.log(new Event(\"x\"));\n");
+        assert!(done && !toplevel_binds(&ast, "AbortSignal"));
     }
 
     #[test]

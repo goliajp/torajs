@@ -149,6 +149,11 @@ class $E {
   static {
     Object.defineProperty($E.prototype, Symbol.toStringTag, { value: "Event", configurable: true });
   }
+  static __trusted(type: string): $E {
+    const e = new $E(type);
+    e.isTrusted = true;
+    return e;
+  }
   static __dispatch(event: $E, target: $T, listeners: __EventListener[]): boolean {
     if (event.#dispatching) {
       throw __DOMException_new("The event is already being dispatched.", "InvalidStateError");
@@ -267,5 +272,24 @@ $SIGNAL_FOLLOW  }
 /// The `signal` member when the program has no `AbortSignal`.
 pub(super) const NO_SIGNAL_CHECK: &str = r#"    if (signal !== undefined) {
       throw new TypeError("The \"options.signal\" property must be an instance of AbortSignal");
+    }
+"#;
+
+/// The `signal` member when the program has the injected `AbortSignal`
+/// (`$S`): §2.7 add an event listener steps 2 and 6.
+pub(super) const SIGNAL_CHECK: &str = r#"    if (signal !== undefined) {
+      if (!(signal instanceof $S)) {
+        throw new TypeError("The \"options.signal\" property must be an instance of AbortSignal");
+      }
+      if (signal.aborted) {
+        return;
+      }
+    }
+"#;
+
+/// Removes the listener `l` when the signal aborts.
+pub(super) const SIGNAL_FOLLOW: &str = r#"    if (signal !== undefined) {
+      const self = this;
+      $S.__onAbort(signal, () => $T.__remove(self, l));
     }
 "#;

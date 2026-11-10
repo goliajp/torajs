@@ -2,8 +2,8 @@
 //! injected TypeScript (`crypto`, `DOMException`, `URL`,
 //! `URLSearchParams`, `TextEncoder`, `TextDecoder`, `Headers`, `fetch`,
 //! `atob`, `btoa`, `navigator`, `structuredClone`, `Event`,
-//! `EventTarget`): the injection is a top-level binding, not a property
-//! of the global object.
+//! `EventTarget`, `AbortSignal`, `AbortController`): the injection is a
+//! top-level binding, not a property of the global object.
 //!
 //! - `globalThis.<name>` becomes the bare name in the G1 desugar
 //!   (`globalthis_member`), so a program that reads the name only
@@ -24,10 +24,11 @@ const GLOBAL: &str = "globalThis";
 
 /// Injects `crypto`, `DOMException`, `URL`, `URLSearchParams`,
 /// `TextEncoder`, `TextDecoder`, `Headers`, `atob`, `btoa`, `navigator`,
-/// `structuredClone`, `Event` and `EventTarget` for a program that reads
-/// them, and `fetch` for one that reads it as a value. Runs on every
-/// build, so the entry is one arena scan that allocates nothing; a
-/// program that spells none of the names goes no further.
+/// `structuredClone`, `Event`, `EventTarget`, `AbortSignal` and
+/// `AbortController` for a program that reads them, and `fetch` for one
+/// that reads it as a value. Runs on every build, so the entry is one
+/// arena scan that allocates nothing; a program that spells none of the
+/// names goes no further.
 pub fn inject_web_globals(ast: &mut Ast) {
     use text_codec::{DECODER, ENCODER};
     let (mut crypto, mut dom, mut url, mut params) = (false, false, false, false);
@@ -65,7 +66,10 @@ pub fn inject_web_globals(ast: &mut Ast) {
             inject_base64::BTOA => btoa = true,
             inject_navigator::NAME => navigator = true,
             inject_structured_clone::NAME => sclone = true,
-            inject_event::EVENT | inject_event::TARGET => event = true,
+            inject_event::EVENT
+            | inject_event::TARGET
+            | inject_event::SIGNAL
+            | inject_event::CONTROLLER => event = true,
             _ => {}
         }
     }
@@ -84,7 +88,8 @@ pub fn inject_web_globals(ast: &mut Ast) {
     if sclone && inject_structured_clone::inject(ast, program_exprs) {
         dom = true;
     }
-    // the injected event classes build DOMExceptions through the factory
+    // the injected event and abort classes build DOMExceptions through
+    // the factory
     if event && inject_event::inject(ast) {
         dom = true;
     }
@@ -256,6 +261,7 @@ pub(super) fn splice_in_front(ast: &mut Ast, src: &str) {
     ast.stmts.splice(0..0, injected);
 }
 
+mod abort_src;
 mod event_src;
 mod headers;
 mod headers_src;

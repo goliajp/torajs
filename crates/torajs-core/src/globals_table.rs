@@ -263,6 +263,8 @@ globals! {
     g("Headers", WebMin(EVERY), Ctor, INJ),
     g("Event", WebMin(EVERY), Ctor, INJ),
     g("EventTarget", WebMin(EVERY), Ctor, INJ),
+    g("AbortSignal", WebMin(EVERY), Ctor, INJ),
+    g("AbortController", WebMin(EVERY), Ctor, INJ),
     // host
     g("process", Host(OS_HOSTS), Ns, OBJ | KNOWN | UNCAP | TOF),
     g("Bun", Host(OS_HOSTS), Ns, OBJ | KNOWN | UNCAP | TOF),
@@ -357,7 +359,7 @@ mod tests {
 
     #[test]
     fn every_row_is_found_under_its_own_name() {
-        assert_eq!(NAMES.len(), 80);
+        assert_eq!(NAMES.len(), 82);
         for (i, r) in TABLE.iter().enumerate() {
             assert_eq!(r.name(), NAMES[i]);
             assert!(std::ptr::eq(row(r.name()).unwrap(), r), "{}", r.name());
