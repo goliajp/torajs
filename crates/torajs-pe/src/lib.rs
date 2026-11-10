@@ -6,8 +6,9 @@
 //! optional header and its data directories, section headers, COFF
 //! symbols with their section definition and weak external records,
 //! the string table, COFF relocations with the x64 types, the import
-//! directory, the TLS directory, base relocations, and the members of
-//! a COFF archive (`.lib`) including import objects. Records are
+//! directory, the TLS directory, base relocations, the x64 function
+//! table (`RUNTIME_FUNCTION`, `UNWIND_INFO`), and the members of a
+//! COFF archive (`.lib`) including import objects. Records are
 //! spelled field-for-field so code using them can be audited against
 //! `<winnt.h>`; they decode from (`parse`) and encode to (`to_bytes`)
 //! their little-endian on-disk form, every `parse` failing with the
@@ -51,6 +52,7 @@ pub mod section;
 pub mod strtab;
 pub mod symbol;
 pub mod tls;
+pub mod unwind;
 
 mod le;
 
@@ -70,3 +72,4 @@ pub use section::*;
 pub use strtab::{Name, StringTable};
 pub use symbol::*;
 pub use tls::*;
+pub use unwind::*;

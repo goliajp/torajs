@@ -23,6 +23,11 @@ These break code written against the earlier unreleased API.
 
 ### Added
 
+- `RuntimeFunction`, `UnwindInfo`, `UnwindCode`, `UnwindOp` and the
+  `UWOP_*` / `UNW_FLAG_*` constants: the x64 function table, with an
+  `UNWIND_INFO` encoder that takes the prolog's operations in order and
+  picks each one's shortest form.
+- `WriteError::BadUnwindCode`.
 - `WriteError`, the error of the image writers (`Display`,
   `core::error::Error`, `#[non_exhaustive]`).
 

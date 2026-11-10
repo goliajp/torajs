@@ -105,6 +105,9 @@ pub enum WriteError {
     BadName,
     /// An address or size passes what its field holds.
     Overflow,
+    /// An unwind code whose operand has no encoding, or that is out of
+    /// prolog order or past its end.
+    BadUnwindCode,
 }
 
 impl fmt::Display for WriteError {
@@ -123,6 +126,7 @@ impl fmt::Display for WriteError {
             ),
             Self::BadName => write!(f, "a name is empty or holds a NUL"),
             Self::Overflow => write!(f, "an address or size passes its field"),
+            Self::BadUnwindCode => write!(f, "an unwind code has no encoding"),
         }
     }
 }
