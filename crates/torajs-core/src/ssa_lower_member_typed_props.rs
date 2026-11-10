@@ -180,7 +180,7 @@ pub(crate) fn try_lower(
         );
         return Some(Operand::Value(v));
     }
-    crate::ssa_lower_member_fn_intro::fn_ctor::try_lower_read(ctx, obj_val, &obj_ty, name)
+    crate::ssa_lower_member_fn_intro::fn_ctor::try_lower_read(ctx, obj, obj_val, &obj_ty, name)
 }
 
 /// The ns-static table id of a member READ receiver: a binding

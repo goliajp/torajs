@@ -75,8 +75,8 @@ pub(crate) struct PrintFreezeIds {
     /// typed lane's `.length`, runtime-first with the compile-time
     /// arity as the fallback.
     pub closure_length_or: FuncId,
-    /// RFC 20260721 刀 4 — flavor-keyed `.constructor` reflection
-    /// (async cell → %AsyncFunction%, else %Function%).
+    /// RFC 20260721 刀 4 — kind-keyed `.constructor` reflection (a
+    /// generator / async cell → its kind's, else %Function%).
     pub closure_ctor_value: FuncId,
     pub any_to_str: FuncId,
     /// `__torajs_anyv_to_str_param`: ToString for a value landing in a

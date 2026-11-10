@@ -274,10 +274,10 @@ pub unsafe extern "C" fn __torajs_closure_install_gen_proto(env: *mut c_void, pr
 
 /// Compiler face for the typed lane (`fun.constructor` on a
 /// closure-typed receiver, RFC 20260721 刀 4) — an own `constructor`
-/// expando shadows; otherwise the flavor-keyed interned ctor cell:
-/// %AsyncFunction% for an async-form cell (`FLAG_FN_ASYNC`),
-/// %Function% for every other closure. The cells are immortal
-/// (static-flagged), so the box carries no rc traffic.
+/// expando shadows; otherwise the constructor of the cell's kind
+/// (`fn_kind_ctor`: %GeneratorFunction% / %AsyncGeneratorFunction% /
+/// %AsyncFunction%), %Function% for every other closure. The cells
+/// are immortal (static-flagged), so the box carries no rc traffic.
 ///
 /// # Safety
 /// `env` is a live closure cell pointer.
@@ -293,11 +293,9 @@ pub unsafe extern "C" fn __torajs_closure_ctor_value(env: *mut c_void) -> u64 {
             }
         }
         let flags = (env.cast::<u8>().add(6) as *const u16).read();
-        let tag = if flags & torajs_rc::FLAG_FN_ASYNC != 0 {
-            14
-        } else {
-            13
-        };
-        crate::nanbox::box_void_ptr(crate::method_value::builtin_ctor_cell(tag) as *mut c_void)
+        if let Some(ctor) = crate::method_value::ctor::fn_kind_ctor(flags) {
+            return ctor;
+        }
+        crate::nanbox::box_void_ptr(crate::method_value::builtin_ctor_cell(13) as *mut c_void)
     }
 }

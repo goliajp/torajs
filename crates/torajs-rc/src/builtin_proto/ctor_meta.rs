@@ -29,6 +29,7 @@ pub fn builtin_ctor_meta(tag: i64) -> Option<(&'static str, u32)> {
         11 => ("Map", 0),
         12 => ("Set", 0),
         13 => ("Function", 1),
+        // reserved: no cell of slot 14 is minted (torajs-meta `asyncfn`)
         14 => ("AsyncFunction", 1),
         15 => ("Iterator", 0),
         16 => ("WeakMap", 0),

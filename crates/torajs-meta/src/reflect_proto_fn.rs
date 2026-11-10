@@ -21,12 +21,15 @@ unsafe extern "C" {
     /// torajs-anyvalue — a builtin ctor cell's non-Function parent
     /// (`0` = none; RFC 20260916-typedarray-intrinsic).
     fn __torajs_builtin_ctor_parent_value(cell: *const c_void) -> u64;
+    // torajs-dispatch link seams over `genfn` / `asyncfn` (owned).
+    fn __torajs_genfn_proto(kind: i64) -> u64;
+    fn __torajs_asyncfn_proto() -> u64;
 }
 
-/// RFC 20260721 刀 2 — a generator-factory cell's [[Prototype]] is
-/// %GeneratorFunction.prototype% (§27.3.2), the genfn trio singleton
-/// (already owned on return); every other closure keeps
-/// %Function.prototype% (the parent's builtin-tag answer).
+/// §27.3.3 / §27.4.3 / §27.7.3 — a generator, async generator or async
+/// function's [[Prototype]] is its kind's prototype object, each behind
+/// a link seam (torajs-dispatch), already owned on return; every other
+/// closure keeps %Function.prototype% (the parent's builtin-tag answer).
 ///
 /// # Safety
 /// `dynobj` points to a live `Tag::Closure` cell.
@@ -47,8 +50,12 @@ pub(crate) unsafe fn closure_proto(dynobj: *const c_void) -> Option<u64> {
         }
     }
     let flags = unsafe { dynobj.cast::<u8>().add(6).cast::<u16>().read() };
+    let is_async = flags & torajs_abi::FLAG_FN_ASYNC != 0;
     if flags & FLAG_FN_GENERATOR_BIT != 0 {
-        return Some(unsafe { crate::genfn::__torajs_genfn_proto(0) });
+        return Some(unsafe { __torajs_genfn_proto(i64::from(is_async)) });
+    }
+    if is_async {
+        return Some(unsafe { __torajs_asyncfn_proto() });
     }
     // §23.2.6 — `<Kind>Array`'s [[Prototype]] is the abstract
     // %TypedArray% constructor (an immortal interned cell).

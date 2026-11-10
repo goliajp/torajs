@@ -30,6 +30,7 @@ mod family;
 
 pub(crate) use construct::ctor_construct;
 use family::ctor_family_tag;
+pub(crate) use family::{fn_kind_ctor, fn_kind_native_form};
 
 static CTOR_CELLS: [AtomicU64; torajs_rc::builtin_proto::NUM_BUILTIN_PROTOS] =
     [const { AtomicU64::new(0) }; torajs_rc::builtin_proto::NUM_BUILTIN_PROTOS];
@@ -269,20 +270,25 @@ pub(crate) unsafe fn ctor_cell_for_recv(recv: AnyValue, key: *const c_void) -> O
     // entry — `My.prototype.constructor`, the class itself — shadows
     // the family cell. The entry's heap cell is borrow-shaped like
     // every other probe answer (the proto dynobj holds it alive).
-    if let Some((ptr, _)) = crate::member_get_layout::recv_cell(recv)
-        && unsafe { (ptr.cast::<u8>().add(6) as *const u16).read() } & torajs_rc::FLAG_SUBCLASSED
-            != 0
-    {
-        let proto = unsafe { __torajs_subclass_proto(ptr) };
-        if crate::nanbox::is_cell(proto) {
-            let pp = crate::nanbox::as_void_ptr(proto);
-            if !pp.is_null() {
-                let dtag = unsafe { __torajs_dynobj_get_tag(pp, key) };
-                if dtag == 4 {
-                    let dval = unsafe { __torajs_dynobj_get_value(pp, key) };
-                    return Some(dval as *mut u8);
+    if let Some((ptr, t)) = crate::member_get_layout::recv_cell(recv) {
+        let flags = unsafe { (ptr.cast::<u8>().add(6) as *const u16).read() };
+        if flags & torajs_rc::FLAG_SUBCLASSED != 0 {
+            let proto = unsafe { __torajs_subclass_proto(ptr) };
+            if crate::nanbox::is_cell(proto) {
+                let pp = crate::nanbox::as_void_ptr(proto);
+                if !pp.is_null() {
+                    let dtag = unsafe { __torajs_dynobj_get_tag(pp, key) };
+                    if dtag == 4 {
+                        let dval = unsafe { __torajs_dynobj_get_value(pp, key) };
+                        return Some(dval as *mut u8);
+                    }
                 }
             }
+        }
+        if t == Tag::Closure as u16
+            && let Some(ctor) = fn_kind_ctor(flags)
+        {
+            return Some(ctor as *mut u8);
         }
     }
     let tag = ctor_family_tag(recv)?;

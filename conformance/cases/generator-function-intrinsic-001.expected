@@ -1,0 +1,18 @@
+typeof: function function function
+identity: true true
+genexpr: true
+not Function: true
+name / length: GeneratorFunction 1
+prototype: true
+prototype.constructor: true
+prototype.prototype: true
+[[Prototype]]: true
+prototype [[Prototype]]: true
+instanceof: true true
+GF.prototype: false false false
+GF.name: GeneratorFunction false false true
+GF.length: 1 false false true
+GF.prototype.constructor: true false false true
+GF.prototype.prototype: false false true
+toStringTag: GeneratorFunction
+badge: [object GeneratorFunction]

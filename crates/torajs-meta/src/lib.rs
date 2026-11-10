@@ -23,6 +23,7 @@
 //! - `__torajs_str_alloc_pooled / str_drop` — `torajs-str`
 
 pub(crate) mod arr_reflect;
+pub(crate) mod asyncfn;
 pub(crate) mod buffer_reflect;
 pub mod class_object_print;
 pub mod classmeta;
@@ -30,6 +31,7 @@ pub(crate) mod closure_reflect;
 pub mod error_to_string;
 pub mod extensible_reflect;
 pub mod fn_computed_name;
+pub(crate) mod fnkind_ctor;
 pub mod fnprops;
 pub mod from_entries;
 pub mod genfn;

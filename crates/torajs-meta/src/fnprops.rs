@@ -239,7 +239,7 @@ pub unsafe extern "C" fn __torajs_fnprops_set(
 /// Resolve the fn's current bag for a read — the cell's props when
 /// bound, the node's own bag otherwise, null when neither exists.
 #[inline]
-fn lookup_bag(fn_ptr: *mut c_void) -> *mut c_void {
+pub(crate) fn lookup_bag(fn_ptr: *mut c_void) -> *mut c_void {
     let _g = FNPROPS_LOCK.lock();
     // SAFETY: lock held → exclusive (shared-immutable here) access.
     let buckets = unsafe { &*BUCKETS.0.get() };

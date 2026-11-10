@@ -1,0 +1,16 @@
+typeof: function function
+names: AsyncFunction AsyncGeneratorFunction 1 1
+identity: true true
+identity async gen: true true
+expr forms: true true
+distinct: true true true
+AF.prototype: true true
+AGF.prototype: true
+back links: true true
+AGF.prototype.prototype: true
+[[Prototype]]: true true
+prototype [[Prototype]]: true true
+instanceof: true true true
+AF.prototype desc: false false false
+AF.prototype.constructor desc: true false false true
+toStringTag: AsyncFunction AsyncGeneratorFunction

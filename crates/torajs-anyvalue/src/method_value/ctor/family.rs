@@ -1,8 +1,22 @@
-//! The builtin-prototype family a receiver's `constructor` answers —
-//! split from the parent so the per-tag table has room to grow. Body
-//! verbatim; a child module reaches the parent's imports directly.
+//! The builtin-prototype family a receiver's `constructor` answers,
+//! and the constructor of a non-plain function kind — split from the
+//! parent so the per-tag table has room to grow; a child module
+//! reaches the parent's imports directly.
 
 use super::*;
+
+unsafe extern "C" {
+    /// torajs-dispatch link seams over torajs-meta's function-kind
+    /// constructors: %GeneratorFunction% / %AsyncGeneratorFunction%
+    /// (kind 0 / 1) and %AsyncFunction%, owned and immortal.
+    fn __torajs_genfn_ctor(kind: i64) -> u64;
+    fn __torajs_asyncfn_ctor() -> u64;
+    /// torajs-meta — the initial name Str cell of a function-kind
+    /// constructor cell (borrowed), null for every other closure.
+    fn __torajs_fnkind_ctor_name(cell: *const c_void) -> *const u8;
+    /// torajs-fnname — the §20.2.3.5 native form from a name Str cell.
+    fn __torajs_fn_native_form_from_cell(name_cell: *const u8) -> *mut u8;
+}
 
 /// The builtin-prototype family tag of a receiver (`torajs-rc
 /// builtin_proto` order: Number 0 / Object 1 / Array 2 / String 3 /
@@ -36,16 +50,12 @@ pub(super) fn ctor_family_tag(recv: AnyValue) -> Option<i64> {
         // first), so the §10.1.8.1 chain bottom applies:
         // `Object.prototype.constructor` — the Object family cell.
         t if t == Tag::Obj as u16 => Some(1),
-        // RFC 20260721 刀 4 — an async-form cell (FLAG_FN_ASYNC,
-        // bit 7 Closure-private) reflects %AsyncFunction% (§27.7.1);
-        // every other closure keeps the Function ctor.
+        // A plain function's constructor is %Function%; a generator,
+        // async generator or async function's is its kind's
+        // ([`fn_kind_ctor`]), none of them a builtin-proto family.
         t if t == Tag::Closure as u16 => {
             let flags = unsafe { (ptr.cast::<u8>().add(6) as *const u16).read() };
-            if flags & torajs_rc::FLAG_FN_ASYNC != 0 {
-                Some(14)
-            } else {
-                Some(13)
-            }
+            (flags & (torajs_rc::FLAG_FN_ASYNC | torajs_rc::FLAG_FN_GENERATOR) == 0).then_some(13)
         }
         t if t == Tag::BigInt as u16 => Some(6),
         t if t == Tag::Symbol as u16 => Some(5),
@@ -74,4 +84,29 @@ pub(super) fn ctor_family_tag(recv: AnyValue) -> Option<i64> {
         },
         _ => None,
     }
+}
+
+/// The constructor a generator, async generator or async function
+/// cell reflects (`flags` its header flags; §27.3.3.1 / §27.4.3.1 /
+/// §27.7.3.1), boxed and immortal; `None` for every other closure,
+/// whose constructor is %Function%.
+pub(crate) fn fn_kind_ctor(flags: u16) -> Option<u64> {
+    let is_async = flags & torajs_rc::FLAG_FN_ASYNC != 0;
+    if flags & torajs_rc::FLAG_FN_GENERATOR != 0 {
+        return Some(unsafe { __torajs_genfn_ctor(i64::from(is_async)) });
+    }
+    if is_async {
+        return Some(unsafe { __torajs_asyncfn_ctor() });
+    }
+    None
+}
+
+/// §20.2.3.5 for a function-kind constructor cell: the native form
+/// under its initial name, `None` for every other closure.
+///
+/// # Safety
+/// `ptr` is a live `Tag::Closure` cell.
+pub(crate) unsafe fn fn_kind_native_form(ptr: *mut c_void) -> Option<*mut u8> {
+    let name = unsafe { __torajs_fnkind_ctor_name(ptr) };
+    (!name.is_null()).then(|| unsafe { __torajs_fn_native_form_from_cell(name) })
 }

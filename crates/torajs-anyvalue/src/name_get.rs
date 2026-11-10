@@ -352,8 +352,10 @@ pub unsafe extern "C" fn __torajs_fnsig_to_primitive_str(
     }
 }
 
-/// §20.2.3.5 for a BOUND cell — the native-code form spelled with
-/// the TARGET's name, which is where JSC (so bun) puts it. The
+/// §20.2.3.5 for a cell minted at run time with no registry row: a
+/// function-kind constructor under its initial name, or a BOUND cell
+/// — the native-code form spelled with the TARGET's name, which is
+/// where JSC (so bun) puts it. The
 /// compiler's old static bind wrapper answered this off its fn-name
 /// registry row; a bound CELL has no row, so it printed the anonymous
 /// form while its own `.name` said `"bound add"` (566-04). That name
@@ -364,6 +366,9 @@ pub unsafe extern "C" fn __torajs_fnsig_to_primitive_str(
 /// `ptr` is a live `Tag::Closure` cell.
 pub(crate) unsafe fn bound_native_form(ptr: *mut c_void) -> Option<*mut u8> {
     unsafe {
+        if let Some(form) = crate::method_value::ctor::fn_kind_native_form(ptr) {
+            return Some(form);
+        }
         crate::method_bind::bound_cell_meta(ptr)?;
         let name = closure_name_str(ptr);
         let form = __torajs_fn_native_form_from_cell(name as *const u8);

@@ -78,7 +78,8 @@ arr_substr_adopt_copied arr_substr_materialize_owned arr_throw_reduce_empty \
 arr_throw_reduce_right_empty arr_to_reversed arr_typed_nonint_any arr_typed_nonint_f64 \
 arr_typed_nonint_str arr_typed_set_grow arr_typed_set_grow_soft arr_typed_to_locale_string arr_unshift arr_unshift_any \
 arr_with array_from_dyn arraybuffer_create arraybuffer_is_view arrprops_get_tag \
-arrprops_get_value async_rejected async_resolved bigint_add bigint_and bigint_as_int_n \
+arrprops_get_value async_rejected async_resolved asyncfn_ctor asyncfn_proto bigint_add bigint_and \
+bigint_as_int_n \
 bigint_as_uint_n bigint_clone bigint_cmp bigint_ctor_any bigint_div bigint_drop_rc \
 bigint_from_decimal bigint_from_hex bigint_from_number bigint_from_str bigint_is_nonzero \
 bigint_mod bigint_mul bigint_neg bigint_not bigint_or bigint_pow bigint_shl bigint_shr \
@@ -112,13 +113,14 @@ dynobj_get_tag dynobj_get_value dynobj_has error_ctor_init error_is_error error_
 error_message_present error_name_get error_name_present error_proto_install error_to_string \
 error_tostring_dispatch f64_to_str fetch_sync finreg_new finreg_subclass_alloc \
 finreg_subclass_super fn_computed_name_define fn_name_str fn_print_outer fn_source_str \
-fnprops_bind_cell fnprops_cell fnprops_get_tag fnprops_get_value fnsig_to_primitive_str \
+fnprops_bind_cell fnprops_cell fnprops_ctor_value fnprops_get_tag fnprops_get_value \
+fnsig_to_primitive_str \
 fnsig_to_str \
 frame_await_direct frame_await_promise frame_cancelled frame_release_links frame_result_alloc \
 frame_return frame_throw frame_trace_links frame_unwind fs_access_errno fs_append_file_sync \
 fs_errno_code fs_errno_text fs_exists_sync fs_inspect_str fs_mkdir_sync fs_read_file_sync \
 fs_readdir_sync fs_size_sync fs_unlink_sync fs_write_file_sync \
-function_subclass_alloc generic_tag_match genfn_proto get_builtin_prototype global_ident_get \
+function_subclass_alloc generic_tag_match genfn_ctor genfn_proto get_builtin_prototype global_ident_get \
 global_ident_typeof globalthis_object heap_nullish_check host_jobs_run_until_idle i64_to_str \
 in_op_any_num instanceof_builtin_proto instanceof_class_any_tag instanceof_dynamic \
 instanceof_fn_value instanceof_generic_any instanceof_object_any io_putc_out io_sink_to_stderr \

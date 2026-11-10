@@ -14,6 +14,8 @@ mod report;
 mod proxy;
 // the typed array lanes' non-integral-index read seams
 mod arr_nonint;
+// a generator / async function's [[Prototype]] and constructor
+mod fn_kind;
 
 unsafe extern "C" {
     fn __torajs_arr_join_exotic_impl(
