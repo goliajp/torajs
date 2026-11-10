@@ -84,5 +84,7 @@
   "tokenizer-parser-eval-10k": {"kind": "same", "why": "tokens stored inline in a Vec (the Rust best form; tr also stores them inline), Box per AST node; int32 wrapping arithmetic in evaluate"},
   "regex-capture-exec-1m": {"kind": "different", "why": "a hand-written matcher for ([a-z]+)=(\\d+) stands in for a general regex engine; both captures are written as their own String and the digits parsed from the captured one, but only the length of the key is read, so rustc is free to remove that allocation"},
   "regex-replace-callback-1m": {"kind": "different", "why": "a hand-written matcher for ([a-z]+)=(\\d+) stands in for a general regex engine; both captures and the replacer's result are their own String, the output String is appended in place with no capacity hint"},
-  "error-new-catch-100k": {"kind": "different", "why": "Result<i64, Fail> return stands in for throw / catch; the Fail holds a format!-built String message, no unwinder"}
+  "error-new-catch-100k": {"kind": "different", "why": "Result<i64, Fail> return stands in for throw / catch; the Fail holds a format!-built String message, no unwinder"},
+  "echo-server-rps": {"kind": "different", "why": "a hand-written HTTP/1.1 subset over std::net, not an HTTP stack; one thread answers c requests at a time in lockstep batches where main.ts keeps c in flight on an event loop"},
+  "http-json-rps": {"kind": "different", "why": "a hand-written HTTP/1.1 subset over std::net, not an HTTP stack, in lockstep batches of c; the serializer is fixed to the record's keys, the parser is a general JSON value parser into a HashMap"}
 }
