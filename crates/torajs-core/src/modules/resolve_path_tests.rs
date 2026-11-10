@@ -1,4 +1,4 @@
-use super::{DEFAULT_CONDITIONS, find_module_file, resolve_path};
+use super::{DEFAULT_CONDITIONS, find_module_file, resolve_path, resolve_require};
 use std::path::PathBuf;
 
 /// A fresh directory holding `files` (relative paths, each created
@@ -99,12 +99,84 @@ fn an_uncompiled_hit_is_an_error_not_a_fall_through() {
 }
 
 #[test]
+fn a_require_loads_what_an_import_refuses() {
+    let disk = Disk::new(
+        "require",
+        &[
+            "c.cts",
+            "j.cjs",
+            "t.txt",
+            "node_modules/p/package.json",
+            "node_modules/p/r.cjs",
+            "node_modules/p/i.js",
+        ],
+    );
+    std::fs::write(
+        disk.0.join("node_modules/p/package.json"),
+        r#"{"exports": {"import": "./i.js", "require": "./r.cjs"}}"#,
+    )
+    .unwrap();
+    let required = |s: &str| {
+        resolve_require(&disk.0, s, DEFAULT_CONDITIONS).map(|p| {
+            p.map(|p| {
+                p.strip_prefix(&disk.0)
+                    .unwrap()
+                    .to_string_lossy()
+                    .into_owned()
+            })
+        })
+    };
+    assert_eq!(required("./c").unwrap().unwrap(), "c.cts");
+    assert_eq!(required("./j.cjs").unwrap().unwrap(), "j.cjs");
+    assert!(
+        disk.resolve("./j.cjs")
+            .unwrap_err()
+            .contains("is a .cjs file")
+    );
+    assert!(required("./t.txt").unwrap_err().contains("is a .txt file"));
+    // a file or package that is not there throws where the require runs
+    assert_eq!(required("./gone").unwrap(), None);
+    assert_eq!(required("q").unwrap(), None);
+    // a package entry matches `require` where an import matches `import`
+    assert_eq!(required("p").unwrap().unwrap(), "node_modules/p/r.cjs");
+    assert_eq!(disk.resolve("p").unwrap(), "node_modules/p/i.js");
+}
+
+#[test]
+fn a_require_of_a_built_in_module_is_refused() {
+    let disk = Disk::new("require-builtin", &["fs.cjs", "package.json"]);
+    std::fs::write(
+        disk.0.join("package.json"),
+        r##"{"imports": {"#p": "node:path"}}"##,
+    )
+    .unwrap();
+    // `fs` beside the importer is a built-in name all the same; `#p` maps to
+    // one, and `node:nope` is no module tr implements
+    for spec in [
+        "fs",
+        "node:fs",
+        "node:path",
+        "fs/promises",
+        "#p",
+        "node:nope",
+    ] {
+        let err = resolve_require(&disk.0, spec, DEFAULT_CONDITIONS).unwrap_err();
+        assert_eq!(
+            err,
+            format!("require {spec}: require of a built-in module is not supported yet")
+        );
+    }
+    // the import of an implemented one still resolves
+    assert!(resolve_path(&disk.0, "node:path", DEFAULT_CONDITIONS).is_ok());
+}
+
+#[test]
 fn specifiers_that_name_no_file() {
     let disk = Disk::new("spec", &["lib.ts", "fs.ts"]);
     // a bare name is a package, never a file beside the importer
     assert!(disk.resolve("lib").is_err());
     assert!(disk.resolve("#lib").is_err());
-    assert!(disk.resolve("node:url").unwrap_err().contains("node:url"));
+    assert!(disk.resolve("node:zlib").unwrap_err().contains("node:zlib"));
     assert_eq!(disk.resolve("./fs").unwrap(), "fs.ts");
     // an implemented builtin loads from its virtual path
     for (s, path) in [
@@ -112,6 +184,8 @@ fn specifiers_that_name_no_file() {
         ("node:fs", "node:fs"),
         ("fs/promises", "node:fs/promises"),
         ("node:fs/promises", "node:fs/promises"),
+        ("url", "node:url"),
+        ("node:url", "node:url"),
         ("path", "node:path"),
         ("node:path", "node:path"),
         ("path/posix", "node:path"),
@@ -136,8 +210,8 @@ fn specifiers_that_name_no_file() {
         assert_eq!(found, Ok(PathBuf::from(path)), "{s}");
     }
     for s in [
-        "url",
-        "node:url",
+        "zlib",
+        "node:zlib",
         "path/win32",
         "node:fs/x",
         "node:internal/util/inspect",

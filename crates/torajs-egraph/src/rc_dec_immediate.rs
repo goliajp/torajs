@@ -197,7 +197,7 @@ mod tests {
             .insts
             .iter()
             .map(|i| match &i.kind {
-                InstKind::Call(f, _) => m.funcs[f.0 as usize].name.clone(),
+                InstKind::Call(f, _) => m.funcs[f.0 as usize].name.to_string(),
                 other => format!("{other:?}"),
             })
             .collect()

@@ -7,10 +7,8 @@
 //! Declared only for a program that calls one, as every declaration
 //! takes a module function index that later symbol names spell.
 
-use crate::ssa::id_hash::HashMap;
-
 use crate::ast::ExprId;
-use crate::ssa::{FuncId, InstKind, Module, Operand, Type};
+use crate::ssa::{InstKind, Module, Operand, Type};
 use crate::ssa_lower::{LowerCtx, declare_intrinsic};
 
 /// The callee names this file lowers.
@@ -72,7 +70,7 @@ pub(super) fn checker_ty(params: &[Arg], ret: Type) -> crate::check::Type {
 
 /// Declare every kernel; the caller does so only when the program
 /// names one.
-pub(crate) fn declare(module: &mut Module, fn_table: &mut HashMap<String, FuncId>) {
+pub(crate) fn declare(module: &mut Module, fn_table: &mut crate::ssa::FnTable) {
     for name in [LABEL, ENCODE, ENCODE_INTO, ENCODED_LEN, DECODE] {
         let (params, ret, _) = sig(name).expect("a kernel of this file");
         declare_kernel(module, fn_table, name, params, ret);
@@ -82,8 +80,8 @@ pub(crate) fn declare(module: &mut Module, fn_table: &mut HashMap<String, FuncId
 /// Declare one kernel with these parameters and result.
 pub(super) fn declare_kernel(
     module: &mut Module,
-    fn_table: &mut HashMap<String, FuncId>,
-    name: &str,
+    fn_table: &mut crate::ssa::FnTable,
+    name: &'static str,
     params: &[Arg],
     ret: Type,
 ) {

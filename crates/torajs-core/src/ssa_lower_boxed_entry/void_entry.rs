@@ -39,7 +39,7 @@ const PREFIX: &str = "__void_";
 pub(crate) fn synthesize(
     ast: &Ast,
     module: &mut Module,
-    fn_table: &mut HashMap<String, FuncId>,
+    fn_table: &mut crate::ssa::FnTable,
     fn_sigs: &mut crate::ssa::FnSigs,
     fn_sig_ids: &mut HashMap<FuncId, ssa::SigId>,
     arr_layouts: &ssa::ArrLayouts,
@@ -99,11 +99,7 @@ pub(crate) fn body_of(entry: &str) -> Option<&str> {
 }
 
 /// The void entry minted for `name`, if it has one.
-pub(crate) fn entry_of(
-    ast: &Ast,
-    fn_table: &HashMap<String, FuncId>,
-    name: &str,
-) -> Option<FuncId> {
+pub(crate) fn entry_of(ast: &Ast, fn_table: &crate::ssa::FnTable, name: &str) -> Option<FuncId> {
     if !ast.void_slot_value_fns.contains(name) {
         return None;
     }

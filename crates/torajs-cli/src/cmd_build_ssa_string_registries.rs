@@ -75,7 +75,10 @@ pub fn build_class_names(
         }
         let class_tag = (i + 1) as u32;
         let name_bytes = meta.class_name.as_bytes().to_vec();
-        let name_len = meta.class_name.chars().count() as u32;
+        // the runtime reads the row's name as `name_len` raw utf-8 bytes
+        let name_len = name_bytes.len() as u32;
+        let shown = meta.shown.unwrap_or((0, 0));
+        debug_assert!(shown.0 as usize + shown.1 as usize <= name_bytes.len());
         let sym = format!("__torajs_class_name_str_{class_tag}");
         strings.push(UserStringEntry {
             sym: sym.clone(),
@@ -89,6 +92,7 @@ pub fn build_class_names(
             class_tag,
             name_ptr_sym: sym,
             name_len,
+            shown,
         });
     }
     class_names

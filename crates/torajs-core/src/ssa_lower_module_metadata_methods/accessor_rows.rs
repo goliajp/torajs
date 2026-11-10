@@ -34,7 +34,7 @@ pub(super) fn other_accessor_face(row: &PropKey) -> Option<PropKey> {
 /// misread answer.
 pub(crate) fn retarget_generic_class_methods(
     ast: &crate::ast::Ast,
-    fn_table: &crate::ssa::id_hash::HashMap<String, ssa::FuncId>,
+    fn_table: &crate::ssa::FnTable,
     boxed_entries: &HashMap<ssa::FuncId, (ssa::FuncId, ssa::SigId)>,
     base: &str,
     methods: Vec<ssa::MethodMetaSpec>,

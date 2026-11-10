@@ -25,7 +25,7 @@ pub(super) fn load_json_section(
     closure_paths: &mut HashSet<PathBuf>,
     closure_files: &mut Vec<(PathBuf, Vec<u8>)>,
 ) -> Result<(Vec<Stmt>, usize, PathBuf, deconflict::LibTableDelta), String> {
-    let (src, value) = read_document(target_path)?;
+    let (src, value) = read_document(target_path, "import")?;
     let lib_expr_offset = ast.exprs.len();
     let default = literal(ast, &value);
     if closure_paths.insert(target_path.to_path_buf()) {
@@ -54,14 +54,15 @@ pub(super) fn load_json_section(
 }
 
 /// The bytes of a `.json` module file and the document they hold; an
-/// invalid document is ParseJSONModule's SyntaxError.
-pub(super) fn read_document(path: &Path) -> Result<(Vec<u8>, Value), String> {
-    let src = std::fs::read(path).map_err(|e| format!("import {}: {e}", path.display()))?;
+/// invalid document is ParseJSONModule's SyntaxError. `verb` (`import`,
+/// `require`) names how the program asked for the file in an error.
+pub(super) fn read_document(path: &Path, verb: &str) -> Result<(Vec<u8>, Value), String> {
+    let src = std::fs::read(path).map_err(|e| format!("{verb} {}: {e}", path.display()))?;
     // the host decodes the file as UTF-8 first: a BOM goes, bad bytes become U+FFFD
     let text = String::from_utf8_lossy(&src);
     let value = json::parse(text.strip_prefix('\u{feff}').unwrap_or(&text)).map_err(|e| {
         format!(
-            "module resolution failure (SyntaxError): import {} parse: {e}",
+            "module resolution failure (SyntaxError): {verb} {} parse: {e}",
             path.display()
         )
     })?;
@@ -70,7 +71,7 @@ pub(super) fn read_document(path: &Path) -> Result<(Vec<u8>, Value), String> {
 
 /// The literal expression that evaluates to `v`, as `JSON.parse` would
 /// build it.
-fn literal(ast: &mut Ast, v: &Value) -> ExprId {
+pub(super) fn literal(ast: &mut Ast, v: &Value) -> ExprId {
     let e = match v {
         Value::Null => Expr::Null,
         Value::Bool(b) => Expr::Bool(*b),

@@ -1,7 +1,8 @@
 //! The global object's side of a WinterTC name the program gets as
 //! injected TypeScript (`crypto`, `DOMException`, `URL`,
-//! `URLSearchParams`, `TextEncoder`, `TextDecoder`, `fetch`): the
-//! injection is a top-level binding, not a property of the global object.
+//! `URLSearchParams`, `TextEncoder`, `TextDecoder`, `fetch`, `atob`,
+//! `btoa`, `navigator`, `structuredClone`): the injection is a top-level
+//! binding, not a property of the global object.
 //!
 //! - `globalThis.<name>` becomes the bare name in the G1 desugar
 //!   (`globalthis_member`), so a program that reads the name only
@@ -22,8 +23,9 @@ const GLOBAL: &str = "globalThis";
 
 /// Injects `crypto` (with `crypto.subtle` only for a program that also
 /// spells `subtle`, and its key operations only for one that also spells
-/// `importKey`, `encrypt` or `decrypt`), `DOMException`, `URL`, `URLSearchParams`,
-/// `TextEncoder` and `TextDecoder` for a program that reads them, and
+/// `importKey`, `encrypt` or `decrypt`), `DOMException`, `URL`,
+/// `URLSearchParams`, `TextEncoder`, `TextDecoder`, `atob`, `btoa`,
+/// `navigator` and `structuredClone` for a program that reads them, and
 /// `fetch` for one that reads it as a value. Runs on every build, so the
 /// entry is one arena scan that allocates nothing; a program that spells
 /// none of the names goes no further.
@@ -34,6 +36,10 @@ pub fn inject_web_globals(ast: &mut Ast) {
     let mut params_spelled = false;
     let mut fetch = false;
     let (mut enc, mut dec) = (false, false);
+    let (mut atob, mut btoa, mut navigator) = (false, false, false);
+    let mut sclone = false;
+    // the program's own expressions come before any injected source's
+    let program_exprs = ast.exprs.len();
     for e in &ast.exprs {
         let n = match e {
             Expr::Ident(n) | Expr::Member { name: n, .. } | Expr::New { class_name: n, .. } => n,
@@ -56,8 +62,9 @@ pub fn inject_web_globals(ast: &mut Ast) {
         match n.as_str() {
             inject_crypto::NAME if !matches!(e, Expr::New { .. }) => crypto = true,
             inject_dom_exception::NAME | inject_dom_exception::FACTORY => dom = true,
-            url::NAME => url = true,
+            url::NAME | url::HIDDEN => url = true,
             url::PARAMS => (params, params_spelled) = (true, true),
+            url::HIDDEN_PARAMS => params = true,
             url::SEARCH_PARAMS if matches!(e, Expr::Member { .. }) => params = true,
             inject_crypto::SUBTLE if matches!(e, Expr::Member { .. }) => subtle = true,
             n if matches!(e, Expr::Member { .. }) && inject_crypto::KEY_NAMES.contains(&n) => {
@@ -66,11 +73,26 @@ pub fn inject_web_globals(ast: &mut Ast) {
             n if n == ENCODER.name || n == ENCODER.hidden => enc = true,
             n if n == DECODER.name || n == DECODER.hidden => dec = true,
             inject_fetch::NAME if !matches!(e, Expr::New { .. }) => fetch = true,
+            inject_base64::ATOB => atob = true,
+            inject_base64::BTOA => btoa = true,
+            inject_navigator::NAME => navigator = true,
+            inject_structured_clone::NAME => sclone = true,
             _ => {}
         }
     }
     // the injected crypto object calls the DOMException factory
     if crypto && inject_crypto::inject(ast, subtle, subtle && keys) {
+        dom = true;
+    }
+    // both functions throw through the DOMException factory
+    if atob && inject_base64::inject(ast, inject_base64::ATOB) {
+        dom = true;
+    }
+    if btoa && inject_base64::inject(ast, inject_base64::BTOA) {
+        dom = true;
+    }
+    // a value it cannot clone is a DataCloneError
+    if sclone && inject_structured_clone::inject(ast, program_exprs) {
         dom = true;
     }
     if dom {
@@ -87,6 +109,9 @@ pub fn inject_web_globals(ast: &mut Ast) {
     }
     if fetch {
         inject_fetch::inject(ast);
+    }
+    if navigator {
+        inject_navigator::inject(ast);
     }
 }
 
@@ -151,6 +176,11 @@ const DECLARE: &str = "__torajs_global_fn_declare";
 /// than as the object of a known built-in's member read, which the G1
 /// desugar turns into the bare name.
 pub(super) fn with_global_property(ast: &Ast, src: &str, name: &str) -> String {
+    with_global_property_as(ast, src, name, name)
+}
+
+/// [`with_global_property`] for a class `src` declares as `class`.
+pub(super) fn with_global_property_as(ast: &Ast, src: &str, name: &str, class: &str) -> String {
     let mut rewritten: HashSet<ExprId> = HashSet::new();
     for e in &ast.exprs {
         if let Expr::Member { obj, name: n } = e
@@ -163,7 +193,7 @@ pub(super) fn with_global_property(ast: &Ast, src: &str, name: &str) -> String {
         matches!(e, Expr::Ident(g) if g == GLOBAL) && !rewritten.contains(&ExprId(i as u32))
     });
     if value_use {
-        with_declared_property(src, name)
+        with_declared_property_as(src, name, class)
     } else {
         src.to_string()
     }
@@ -172,7 +202,12 @@ pub(super) fn with_global_property(ast: &Ast, src: &str, name: &str) -> String {
 /// `src`, followed by the statement that defines `name` on the global
 /// object.
 pub(super) fn with_declared_property(src: &str, name: &str) -> String {
-    format!("{src}{DECLARE}(\"{name}\", {name});\n")
+    with_declared_property_as(src, name, name)
+}
+
+/// [`with_declared_property`] for a class `src` declares as `class`.
+fn with_declared_property_as(src: &str, name: &str, class: &str) -> String {
+    format!("{src}{DECLARE}(\"{name}\", {class});\n")
 }
 
 /// Whether the program text itself spells the kernel's name. Asked
@@ -219,11 +254,16 @@ pub(super) fn splice_in_front(ast: &mut Ast, src: &str) {
     ast.stmts.splice(0..0, injected);
 }
 
+mod inject_base64;
 mod inject_crypto;
 mod inject_dom_exception;
 mod inject_fetch;
+mod inject_navigator;
+mod inject_structured_clone;
 pub(in crate::ast) use inject_fetch::written as fetch_written;
+mod structured_clone_src;
 pub(crate) mod url;
+mod url_hidden;
 mod url_init;
 mod url_src;
 

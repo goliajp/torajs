@@ -12,7 +12,7 @@ use crate::ssa_lower::{CallRetargets, Intrinsics, LowerCtx};
 /// The program-wide tables the top level is lowered against.
 pub(crate) struct MainEnv<'a> {
     pub(crate) ast: &'a Ast,
-    pub(crate) fn_table: &'a crate::ssa::id_hash::HashMap<String, FuncId>,
+    pub(crate) fn_table: &'a crate::ssa::FnTable,
     pub(crate) signatures: &'a crate::ssa::id_hash::HashMap<FuncId, Type>,
     pub(crate) fn_sig_ids: &'a crate::ssa::id_hash::HashMap<FuncId, ssa::SigId>,
     pub(crate) fn_dflt_lits: &'a crate::ssa_lower_boxed_entry::FnDfltLits,

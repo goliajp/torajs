@@ -14,50 +14,8 @@
 
 use torajs_target::Profile;
 
-/// A set of target profiles a row lists.
-#[derive(Clone, Copy)]
-pub(crate) enum Hosts {
-    Every,
-    Os,
-}
-
-impl Hosts {
-    fn profiles(self) -> &'static [Profile] {
-        match self {
-            Hosts::Every => &[Profile::Native, Profile::Wasi, Profile::Freestanding],
-            Hosts::Os => &[Profile::Native, Profile::Wasi],
-        }
-    }
-}
-
-/// Where a global comes from, and so which targets have it.
-#[derive(Clone, Copy)]
-pub(crate) enum Layer {
-    /// ECMA-262: every target.
-    Es,
-    /// The WinterTC Minimum Common API: the listed profiles.
-    WebMin(Hosts),
-    /// Node / Bun host surface: the listed profiles.
-    Host(Hosts),
-}
-
-/// The `typeof` of a primitive global.
-#[derive(Clone, Copy)]
-pub(crate) enum Typeof {
-    Undefined,
-    Number,
-}
-
-/// What the global's value is.
-#[derive(Clone, Copy)]
-pub(crate) enum Kind {
-    Constructor,
-    /// A plain object holding statics (`Math`, `process`).
-    Namespace,
-    Function,
-    /// A primitive value, with its `typeof`.
-    Value(Typeof),
-}
+mod kinds;
+pub(crate) use kinds::{Hosts, Kind, Layer, Typeof};
 
 pub(crate) struct Global {
     /// The row's name: `ALL[start..start + len]`.
@@ -250,12 +208,20 @@ globals! {
     ),
     g("performance", WebMin(EVERY), Ns, OBJ | UNCAP | TOF),
     g("queueMicrotask", WebMin(EVERY), Func, KNOWN | UNCAP),
+    g("setTimeout", WebMin(OS_HOSTS), Func, KNOWN | UNCAP | TOF | STAND),
+    g("setInterval", WebMin(OS_HOSTS), Func, KNOWN | UNCAP | TOF | STAND),
+    g("clearTimeout", WebMin(OS_HOSTS), Func, KNOWN | UNCAP | TOF | STAND),
+    g("clearInterval", WebMin(OS_HOSTS), Func, KNOWN | UNCAP | TOF | STAND),
     g("fetch", WebMin(OS_HOSTS), Func, KNOWN | STAND),
     g("crypto", WebMin(OS_HOSTS), Ns, INJ),
     g("DOMException", WebMin(EVERY), Ctor, INJ),
     g("URL", WebMin(EVERY), Ctor, INJ),
     g("TextEncoder", WebMin(EVERY), Ctor, INJ),
     g("TextDecoder", WebMin(EVERY), Ctor, INJ),
+    g("atob", WebMin(EVERY), Func, INJ),
+    g("btoa", WebMin(EVERY), Func, INJ),
+    g("navigator", WebMin(EVERY), Ns, INJ),
+    g("structuredClone", WebMin(EVERY), Func, INJ),
     // host
     g("process", Host(OS_HOSTS), Ns, OBJ | KNOWN | UNCAP | TOF),
     g("Bun", Host(OS_HOSTS), Ns, OBJ | KNOWN | UNCAP | TOF),
@@ -350,7 +316,7 @@ mod tests {
 
     #[test]
     fn every_row_is_found_under_its_own_name() {
-        assert_eq!(NAMES.len(), 73);
+        assert_eq!(NAMES.len(), 81);
         for (i, r) in TABLE.iter().enumerate() {
             assert_eq!(r.name(), NAMES[i]);
             assert!(std::ptr::eq(row(r.name()).unwrap(), r), "{}", r.name());

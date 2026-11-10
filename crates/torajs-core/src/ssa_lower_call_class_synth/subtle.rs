@@ -7,11 +7,9 @@
 //! Declared only for a program that calls one, as every declaration
 //! takes a module function index that later symbol names spell.
 
-use crate::ssa::id_hash::HashMap;
-
 use super::text_codec::{Arg, checker_ty, declare_kernel, lower_kernel_call};
 use crate::ast::ExprId;
-use crate::ssa::{FuncId, Module, Operand, Type};
+use crate::ssa::{Module, Operand, Type};
 use crate::ssa_lower::LowerCtx;
 
 /// The callee names this file lowers.
@@ -67,7 +65,7 @@ pub(crate) fn is_aes_kernel(name: &str) -> bool {
 /// caller does so only when the program names one of them.
 pub(crate) fn declare(
     module: &mut Module,
-    fn_table: &mut HashMap<String, FuncId>,
+    fn_table: &mut crate::ssa::FnTable,
     digest: bool,
     aes: bool,
 ) {

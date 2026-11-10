@@ -1,0 +1,80 @@
+[class URL] [class URLSearchParams]
+URLSearchParams {
+  "a": "1",
+  "b": "two",
+}
+URLSearchParams {
+  "x": " y",
+}
+[
+  URLSearchParams {
+    "a": "1",
+    "b": "two",
+  }
+] {
+  p: URLSearchParams {
+    "a": "1",
+    "b": "two",
+  },
+}
+http://user@a.test:8080/p?q=1#h 1
+URL {
+  href: 'http://user@a.test:8080/p?q=1#h',
+  origin: 'http://a.test:8080',
+  protocol: 'http:',
+  username: 'user',
+  password: '',
+  host: 'a.test:8080',
+  hostname: 'a.test',
+  port: '8080',
+  pathname: '/p',
+  search: '?q=1',
+  searchParams: URLSearchParams { 'q' => '1' },
+  hash: '#h'
+}
+URL {
+  href: 'http://b.test/',
+  origin: 'http://b.test',
+  protocol: 'http:',
+  username: '',
+  password: '',
+  host: 'b.test',
+  hostname: 'b.test',
+  port: '',
+  pathname: '/',
+  search: '',
+  searchParams: URLSearchParams {},
+  hash: ''
+}
+[
+  URL {
+  href: 'http://b.test/',
+  origin: 'http://b.test',
+  protocol: 'http:',
+  username: '',
+  password: '',
+  host: 'b.test',
+  hostname: 'b.test',
+  port: '',
+  pathname: '/',
+  search: '',
+  searchParams: URLSearchParams {},
+  hash: ''
+}
+] {
+  u: URL {
+  href: 'http://b.test/',
+  origin: 'http://b.test',
+  protocol: 'http:',
+  username: '',
+  password: '',
+  host: 'b.test',
+  hostname: 'b.test',
+  port: '',
+  pathname: '/',
+  search: '',
+  searchParams: URLSearchParams {},
+  hash: ''
+},
+}
+true true

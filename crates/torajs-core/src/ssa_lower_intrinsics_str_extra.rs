@@ -21,8 +21,6 @@
 //!   `undefined_to_str() -> Str` (always "undefined" — ES §13.15.3
 //!   String + Undefined ToPrimitive(Default) → ToString).
 
-use crate::ssa::id_hash::HashMap;
-
 use crate::ssa::{FuncId, Module, Type};
 use crate::ssa_lower::declare_intrinsic;
 
@@ -43,7 +41,7 @@ pub(crate) struct StrExtraIds {
     pub str_unescape: FuncId,
 }
 
-pub(crate) fn declare(module: &mut Module, fn_table: &mut HashMap<String, FuncId>) -> StrExtraIds {
+pub(crate) fn declare(module: &mut Module, fn_table: &mut crate::ssa::FnTable) -> StrExtraIds {
     let ppi = &[Type::Ptr, Type::Ptr, Type::I64][..];
     StrExtraIds {
         symbol_to_str: declare_intrinsic(

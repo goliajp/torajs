@@ -13,7 +13,7 @@ use crate::ssa_lower_pass_0_5::generic_views::{GenericViews, Laid, class_ref};
 /// what its factory answers, `ret_of` reading a function's return type.
 pub(crate) fn row_layout<'a>(
     row: &str,
-    fn_table: &crate::ssa::id_hash::HashMap<String, crate::ssa::FuncId>,
+    fn_table: &crate::ssa::FnTable,
     ret_of: impl Fn(crate::ssa::FuncId) -> Option<Type>,
     struct_layouts: &'a [Vec<(PropKey, Type)>],
 ) -> Option<&'a [(PropKey, Type)]> {
@@ -26,10 +26,7 @@ pub(crate) fn row_layout<'a>(
 /// The signature past the receiver of the class row `row`'s body for
 /// `m`, `sig` reading a function's signature.
 pub(crate) fn row_sig<'s>(
-    (ast, fn_table): (
-        &crate::ast::Ast,
-        &crate::ssa::id_hash::HashMap<String, crate::ssa::FuncId>,
-    ),
+    (ast, fn_table): (&crate::ast::Ast, &crate::ssa::FnTable),
     row: &str,
     m: &str,
     sig: impl Fn(crate::ssa::FuncId) -> Option<&'s (Vec<Type>, Type)>,

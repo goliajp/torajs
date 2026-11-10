@@ -26,8 +26,6 @@
 //! chunk 115 continuation of the Pass 0 multi-sub-sibling split
 //! (chunks 110-114).
 
-use crate::ssa::id_hash::HashMap;
-
 use crate::ssa::{FuncId, Module, Type};
 use crate::ssa_lower::declare_intrinsic;
 
@@ -83,7 +81,7 @@ pub(crate) struct StrBIds {
     pub str_split_any_sep_lim: FuncId,
 }
 
-pub(crate) fn declare(module: &mut Module, fn_table: &mut HashMap<String, FuncId>) -> StrBIds {
+pub(crate) fn declare(module: &mut Module, fn_table: &mut crate::ssa::FnTable) -> StrBIds {
     let ids = StrBIds {
         str_slice: declare_intrinsic(
             module,

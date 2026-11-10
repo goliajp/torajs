@@ -63,8 +63,8 @@ pub(crate) fn boxed_entry_binding(ctx: &LowerCtx<'_>, name: &str) -> bool {
 /// longer loses TCO on its self-recursion (the `ac0c7452` kill only
 /// saved promoted-free programs).
 pub(super) fn recv_gate_reachable(ctx: &LowerCtx<'_>, callee_slot: crate::ssa::ValueId) -> bool {
-    let unpromoted_self =
-        ctx.self_name_slot == Some(callee_slot) && !ctx.ast.fnexpr_recv_fns.contains(&ctx.f.name);
+    let unpromoted_self = ctx.self_name_slot == Some(callee_slot)
+        && !ctx.ast.fnexpr_recv_fns.contains(ctx.f.name.as_str());
     !ctx.ast.fnexpr_recv_fns.is_empty() && !unpromoted_self
 }
 

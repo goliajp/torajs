@@ -11,7 +11,8 @@
 //!   semantics. Rejected → routes through the throw substrate
 //!   (`__torajs_throw_set`) so `await rejected` propagates to the
 //!   innermost try/catch.
-//! - `attach_then` — append a callback record to a source's chain.
+//! - the list drain — a settlement queues every reaction parked on
+//!   the cell (records attach through `reaction::record`).
 
 use core::ffi::c_void;
 use core::ptr;
@@ -24,9 +25,6 @@ use crate::layout::{
 };
 
 unsafe extern "C" {
-    /// torajs-mmalloc libc-compat — v0.7-A2 step 6b cutover.
-    #[link_name = "__torajs_malloc"]
-    fn malloc(n: usize) -> *mut c_void;
     #[link_name = "__torajs_free"]
     fn free(p: *mut c_void, size: usize);
 
@@ -90,10 +88,8 @@ pub(crate) unsafe fn drain_callbacks(pp: *mut Promise) {
                 crate::frame::queue_frame(pp, frame);
             } else {
                 let r = link;
-                // a described block's job holds the source from here
-                if !(*r).ops.is_null() {
-                    torajs_rc::rc_inc_cell(pp as *mut c_void);
-                }
+                // the record's job holds the source from here
+                torajs_rc::rc_inc_cell(pp as *mut c_void);
                 __torajs_microtask_enqueue((*r).invoke, (*r).arg);
                 link = (*r).next;
                 free(r as *mut c_void, core::mem::size_of::<PromiseCb>());
@@ -227,13 +223,13 @@ unsafe fn raise_reason(pp: *mut Promise) {
 /// `want_repr` of 0 means the caller has no lane in mind at all and
 /// wants the slot as-is.
 ///
-/// A cell still pending after the awaiting site drained the microtask
-/// queue has nothing left that can settle it, and this await cannot
-/// suspend yet. [`__torajs_promise_get_value`] answers 0 there, which
-/// every lane would read as a value that never existed: a null pointer
-/// in a heap slot, `0` / `false` in a Copy slot. So every lane raises
-/// a TypeError instead, through the throw slot a rejection uses — the
-/// same raise as the `any` lane's await.
+/// An await reads here only once its cell has settled: an async frame
+/// suspends on the cell until a job settles it, and a top-level await
+/// runs the host's jobs until it settles or none are left. A cell still
+/// pending here would make [`__torajs_promise_get_value`] answer 0, a
+/// value that never existed (a null pointer in a heap slot, `0` /
+/// `false` in a Copy slot), so it raises a TypeError instead, through
+/// the throw slot a rejection uses.
 ///
 /// # Safety
 /// `p` is NULL or a live Promise cell.
@@ -278,52 +274,6 @@ pub unsafe extern "C" fn __torajs_promise_get_state(p: *const c_void) -> u8 {
     }
     let pp = p as *const Promise;
     unsafe { (*pp).state }
-}
-
-/// `.then` runtime hook — append a heap callback record to the
-/// source Promise's chain (the typed then / catch kernels park their
-/// reaction inline instead — [`crate::reaction::attach_inline`]): a
-/// settled source enqueues at once, a pending one head-pushes onto
-/// its list for resolve / reject to drain. The record's `arg` is
-/// opaque; `reaction::record` attaches one the runtime can see into.
-///
-/// P10.5-A3-a — any `attach_then` (including `.then(onOk)` without
-/// onRejected) marks the source as observed per spec §27.2.5.4.1
-/// PerformPromiseThen step 12 (`SetPromiseIsHandled`). `.then(onOk)`
-/// without onRejected still counts because the rejection is forwarded
-/// into the result Promise via the dispatcher's REJECTED branch — the
-/// chain has taken ownership of the source's rejection; if the result
-/// itself is then unhandled, the result's own HPRT microtask reports
-/// it.
-///
-/// # Safety
-/// `source_p` is NULL or a live Promise cell; `invoke` accepts `arg` as its argument.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn __torajs_promise_attach_then(
-    source_p: *mut c_void,
-    invoke: Option<MicrotaskFn>,
-    arg: i64,
-) {
-    if source_p.is_null() {
-        return;
-    }
-    let Some(invoke) = invoke else { return };
-    let pp = as_promise(source_p);
-    unsafe { (*pp).has_handler = 1 };
-    let state = unsafe { (*pp).state };
-    if state != STATE_PENDING {
-        // Already settled — enqueue immediately.
-        unsafe { __torajs_microtask_enqueue(invoke, arg) };
-        return;
-    }
-    let node = unsafe { malloc(core::mem::size_of::<PromiseCb>()) } as *mut PromiseCb;
-    unsafe {
-        (*node).invoke = invoke;
-        (*node).arg = arg;
-        (*node).next = (*pp).callbacks;
-        (*node).ops = ptr::null();
-        (*pp).callbacks = node;
-    }
 }
 
 /// Stamp the cell's `value_repr` (RFC 20260720-anylane-promise-methods

@@ -19,7 +19,8 @@
 
 use core::ffi::c_void;
 
-use crate::combinator_all_fanin::{AllBlock, release_block};
+use crate::combinator_all_fanin::AllBlock;
+use crate::combinator_fanin_job::release_block;
 use crate::layout::{REPR_ANY, STATE_FULFILLED, STATE_REJECTED, as_promise};
 
 unsafe extern "C" {

@@ -1,0 +1,6 @@
+a body
+b body
+b sees a a1
+a sees b b1,b2
+main sees a a1,a2
+main sees b b1,b2

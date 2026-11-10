@@ -12,13 +12,9 @@
 //! accessor in the layout slot. The read here answers an owned `any`
 //! on each arm; the setter store and the spread copy use the same legs.
 
-use crate::ssa::id_hash::HashMap;
-
 use crate::ast::ExprId;
 use crate::ast::named_prop_census::shadow_names::SlotKind;
-use crate::ssa::{
-    BlockId, FuncId, IPred, InstKind, Module, Operand, StructId, Terminator, Type, ValueId,
-};
+use crate::ssa::{BlockId, IPred, InstKind, Module, Operand, StructId, Terminator, Type, ValueId};
 use crate::ssa_lower::{LowerCtx, declare_intrinsic};
 
 /// `(cell, name Str) -> i64`: the member's state, 0 while it is an own
@@ -32,7 +28,7 @@ const PROTO_GET: &str = "__torajs_obj_deleted_member_get";
 pub(crate) const STATE_DELETED: i64 = 1;
 
 /// Declare the two legs [`read`] calls.
-pub(crate) fn declare(module: &mut Module, fn_table: &mut HashMap<String, FuncId>) {
+pub(crate) fn declare(module: &mut Module, fn_table: &mut crate::ssa::FnTable) {
     let args = [Type::Ptr, Type::Str];
     declare_intrinsic(module, fn_table, DELETED, &args, Type::I64);
     declare_intrinsic(module, fn_table, PROTO_GET, &args, Type::Any);

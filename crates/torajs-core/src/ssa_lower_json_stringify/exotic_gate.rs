@@ -21,18 +21,16 @@
 //! literals, which no link fact can see; it calls the serializer
 //! directly.
 
-use crate::ssa::id_hash::HashMap;
-
 use crate::ast::PropKey;
 use crate::check;
-use crate::ssa::{FuncId, InstKind, Module, Operand, StructId, Type};
+use crate::ssa::{InstKind, Module, Operand, StructId, Type};
 use crate::ssa_lower::{LowerCtx, declare_intrinsic};
 use crate::ssa_lower_struct_exotic_gate::with_exotic_field_gate;
 
 /// The walk's seam: `(value, gap Str or NULL, depth) -> Str`.
 const WALK_SEAM: &str = "__torajs_anyv_json_stringify_exotic_obj";
 
-pub(crate) fn declare(module: &mut Module, fn_table: &mut HashMap<String, FuncId>) {
+pub(crate) fn declare(module: &mut Module, fn_table: &mut crate::ssa::FnTable) {
     declare_intrinsic(
         module,
         fn_table,

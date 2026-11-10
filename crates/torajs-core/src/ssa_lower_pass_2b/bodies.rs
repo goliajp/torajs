@@ -45,7 +45,7 @@ pub(super) fn lower(
     suspend: &crate::ssa_lower_fn::async_setup::SuspendSetup,
     ast: &Ast,
     module: &mut Module,
-    fn_table: &crate::ssa::id_hash::HashMap<String, FuncId>,
+    fn_table: &crate::ssa::FnTable,
     signatures: &crate::ssa::id_hash::HashMap<FuncId, Type>,
     fn_sig_ids: &crate::ssa::id_hash::HashMap<FuncId, ssa::SigId>,
     fn_dflt_lits: &crate::ssa_lower_boxed_entry::FnDfltLits,
@@ -83,7 +83,7 @@ pub(super) fn lower(
         let stub = synth_dead_orphan_stub(name, fid, fn_sig_ids, fn_sigs, signatures);
         if let Some(own) = own {
             let mut copy = stub.clone();
-            copy.name = crate::ssa_lower_tail_call::own::copy_name(name);
+            copy.name = crate::ssa_lower_tail_call::own::copy_name(name).into();
             module.funcs[own.body.0 as usize] = copy;
         }
         module.funcs[fid.0 as usize] = stub;

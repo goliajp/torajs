@@ -18,8 +18,6 @@
 //! Runtime semantics live in
 //! `torajs-promise::unhandled::__torajs_main_exit_code`.
 
-use crate::ssa::id_hash::HashMap;
-
 use crate::ssa::{BlockId, FuncId, IPred, InstKind, Module, Operand, Terminator, Type, ValueId};
 use crate::ssa_lower::{LowerCtx, declare_intrinsic};
 
@@ -44,7 +42,7 @@ const UNCAUGHT_RUN_JOBS_SYM: &str = "__torajs_uncaught_run_jobs";
 /// passes the module + fn_table being built; we register the
 /// symbols and discard the returned FuncIds (reachable via
 /// `fn_table[<sym>]` at emit time).
-pub(crate) fn declare(module: &mut Module, fn_table: &mut HashMap<String, FuncId>) {
+pub(crate) fn declare(module: &mut Module, fn_table: &mut crate::ssa::FnTable) {
     declare_intrinsic(module, fn_table, MAIN_EXIT_CODE_SYM, &[], Type::I32);
     declare_intrinsic(module, fn_table, UNCAUGHT_EXIT_SYM, &[], Type::Void);
     declare_intrinsic(module, fn_table, UNCAUGHT_END_SYM, &[], Type::Void);

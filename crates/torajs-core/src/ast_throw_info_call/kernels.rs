@@ -173,11 +173,6 @@ pub(super) fn synthetic_kernel_raises(name: &str, args: &[ExprId]) -> bool {
     if name.starts_with(crate::ssa_lower_call_super_builtin::PREFIX) {
         return true;
     }
-    // The driver's intrinsic PromiseResolve
-    // reads a thenable's `then` (user code), so it may throw.
-    if name == crate::ssa_lower_call_await_resolve::NAME {
-        return true;
-    }
     // A Script inside
     // a function: its preflight kernels record §16.1.7's
     // SyntaxError / TypeError and its declare kernels the

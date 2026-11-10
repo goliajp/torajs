@@ -137,13 +137,16 @@ impl FactCache {
 pub fn module_names<'a>(known: Option<&'a [String]>, module: &Module) -> Cow<'a, [String]> {
     match known {
         Some(n) if spells(n, module) => Cow::Borrowed(n),
-        _ => Cow::Owned(module.funcs.iter().map(|f| f.name.clone()).collect()),
+        _ => Cow::Owned(module.funcs.iter().map(|f| f.name.to_string()).collect()),
     }
 }
 
 fn spells(names: &[String], module: &Module) -> bool {
     names.len() == module.funcs.len()
-        && (crate::func_ids::appending() || names.iter().eq(module.funcs.iter().map(|f| &f.name)))
+        && (crate::func_ids::appending()
+            || names
+                .iter()
+                .eq(module.funcs.iter().map(|f| f.name.as_str())))
 }
 
 /// A body's block count and its count of unreachable terminators.

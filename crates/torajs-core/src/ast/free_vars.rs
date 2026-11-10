@@ -1,12 +1,5 @@
 //! Free-variable analysis for arrow-fn bodies.
 //!
-//! Chunk 346 — extracted from ast.rs. The entry `free_vars_of_arrow`
-//! and its sibling-private walkers (recursive arena traversal +
-//! `is_global_name` filter for built-in receivers) form one logical
-//! unit. Caller is one site in ast.rs (line ~3037, inside the
-//! arrow-fn lift pass) that resolves via the pub(super) marker on
-//! free_vars_of_arrow.
-//!
 //! This file is the statement half — `walk_stmt` and the frames it
 //! opens. The expression half lives next door in
 //! [`super::free_vars_expr`]; the two call each other, because a
@@ -399,11 +392,27 @@ pub(super) fn walk_stmt(ast: &Ast, s: &Stmt, bound: &mut Bound<'_>, out: &mut dy
             out,
         ),
         Stmt::ImportDecl { .. } => {}
-        Stmt::ExportDecl { inner, .. } => {
-            if let Some(inner) = inner {
-                walk_stmt(ast, inner, bound, out);
-            }
-        }
+        Stmt::ExportDecl {
+            inner,
+            default_expr,
+            ..
+        } => walk_export(ast, inner.as_deref(), *default_expr, bound, out),
+    }
+}
+
+/// An export's declaration and its `export default` expression.
+fn walk_export(
+    ast: &Ast,
+    inner: Option<&Stmt>,
+    default_expr: Option<ExprId>,
+    bound: &mut Bound<'_>,
+    out: &mut dyn FreeSink,
+) {
+    if let Some(inner) = inner {
+        walk_stmt(ast, inner, bound, out);
+    }
+    if let Some(e) = default_expr {
+        walk_expr(ast, e, bound, out);
     }
 }
 

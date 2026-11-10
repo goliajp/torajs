@@ -11,8 +11,6 @@
 //! Grows with future brand-check kernels (`#x in o`, private write
 //! miss).
 
-use crate::ssa::id_hash::HashMap;
-
 use crate::ssa::{FuncId, Module, Type};
 use crate::ssa_lower::declare_intrinsic;
 
@@ -48,7 +46,7 @@ pub(crate) struct PrivateIds {
     pub class_unit_static_field_define: FuncId,
 }
 
-pub(crate) fn declare(module: &mut Module, fn_table: &mut HashMap<String, FuncId>) -> PrivateIds {
+pub(crate) fn declare(module: &mut Module, fn_table: &mut crate::ssa::FnTable) -> PrivateIds {
     PrivateIds {
         any_member_get_priv_tag: declare_intrinsic(
             module,

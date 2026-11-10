@@ -41,7 +41,7 @@ impl LowerCtx<'_> {
         // a callback whose context seeded its return hands the value to
         // a caller that reads it at the seeded layout: copied into it,
         // since that caller has no lane for a value of any kind
-        let seeded = (self.ast.contextual_ret_fns.contains(&self.f.name))
+        let seeded = (self.ast.contextual_ret_fns.contains(self.f.name.as_str()))
             .then(|| self.ret_ann.clone())
             .flatten();
         let (Type::Obj(sid), Some(ann)) = (self.f.ret, self.written_ret_ann().or(seeded)) else {
@@ -60,8 +60,8 @@ impl LowerCtx<'_> {
     pub(crate) fn written_ret_ann(&self) -> Option<String> {
         let ann = self.ret_ann.clone()?;
         let inferred_shape = strip_nullish(&ann).trim().starts_with("__inlobj(")
-            && !self.scans.written_ret_fns.contains(&self.f.name);
-        let contextual = self.ast.contextual_ret_fns.contains(&self.f.name);
+            && !self.scans.written_ret_fns.contains(self.f.name.as_str());
+        let contextual = self.ast.contextual_ret_fns.contains(self.f.name.as_str());
         (!(contextual || inferred_shape)).then_some(ann)
     }
 

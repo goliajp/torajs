@@ -1,7 +1,7 @@
 //! A built-in module as a module record the resolver loads like any
 //! other. `path`, `events`, `os`, `stream`, `stream/promises`,
-//! `child_process`, `assert`, `assert/strict`, `util`, `util/types` and
-//! `test` are written in full as TypeScript, as are the `internal/` modules
+//! `child_process`, `assert`, `assert/strict`, `util`, `util/types`,
+//! `test` and `url` are written in full as TypeScript, as are the `internal/` modules
 //! they share, which only another built-in module can import. For
 //! `fs`, `fs/promises` and `process` the source is synthesized here, one
 //! `export function` per function export whose body forwards to the
@@ -37,6 +37,8 @@ mod node_stream_writable;
 mod node_test;
 mod node_test_mock;
 mod node_test_report;
+mod node_url;
+mod node_url_legacy;
 mod node_util;
 mod node_util_comparisons;
 mod node_util_errors;
@@ -249,6 +251,7 @@ fn ts_source(name: &str) -> Option<&'static [&'static str]> {
         "util" => Some(&[node_util::SRC, node_util_parse_args::SRC]),
         "util/types" => Some(&[node_util_types::SRC]),
         "test" => Some(&[node_test::SRC]),
+        "url" => Some(&[node_url::SRC, node_url_legacy::SRC, node_url::DEFAULT_SRC]),
         "internal/test_runner/reporter" => Some(&[node_test_report::REPORT_SRC]),
         "internal/test_runner/mock" => Some(&[node_test_mock::MOCK_SRC]),
         _ => None,
@@ -434,7 +437,7 @@ mod tests {
             builtin_module_path("test"),
             Some(PathBuf::from("node:test"))
         );
-        assert_eq!(builtin_module_path("url"), None);
+        assert_eq!(builtin_module_path("url"), Some(PathBuf::from("node:url")));
         assert_eq!(builtin_module_path("internal/util/inspect"), None);
         assert_eq!(builtin_module_path("internal/util/comparisons"), None);
         assert_eq!(builtin_module_path("internal/util/fn_kind"), None);
@@ -738,6 +741,37 @@ mod tests {
         ] {
             assert_eq!(linked_fns(tag, src), Vec::<String>::new(), "{tag}");
         }
+    }
+
+    #[test]
+    fn a_url_import_by_name_leaves_the_classes_it_does_not_read() {
+        let src = "import { fileURLToPath } from \"node:url\";\n\
+                   console.log(fileURLToPath(\"file:///a\"));\n";
+        let (fns, lets, _) = linked("urlpath", src);
+        for gone in ["__url_URL", "__url_URLSearchParams", "__url"] {
+            assert!(!lets.iter().any(|n| n == gone), "{gone}: {lets:?}");
+        }
+        assert!(fns.iter().any(|n| n == "fileURLToPath"), "{fns:?}");
+        for gone in ["pathToFileURL", "__url_parse_into", "__url_format_object"] {
+            assert!(!fns.iter().any(|n| n == gone), "{gone}: {fns:?}");
+        }
+        let ast = resolved("urlcls", src).unwrap();
+        let classes: Vec<_> = (ast.stmts.iter())
+            .filter_map(|s| match s {
+                crate::ast::Stmt::ClassDecl { name, .. } => Some(name.as_str()),
+                _ => None,
+            })
+            .collect();
+        assert!(!classes.contains(&"Url"), "{classes:?}");
+        // the class itself, imported, lands as the alias the injection
+        // later drops
+        let src = "import { URL } from \"url\";\nconsole.log(new URL(\"a:b\").href);\n";
+        let (_, lets, _) = linked("urlclass", src);
+        assert!(lets.iter().any(|n| n == "URL"), "{lets:?}");
+        assert!(
+            !lets.iter().any(|n| n == "__url_URLSearchParams"),
+            "{lets:?}"
+        );
     }
 
     #[test]

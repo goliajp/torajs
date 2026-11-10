@@ -7,8 +7,6 @@
 //! Iterator "class" has no per-instance heap tag — membership is
 //! purely prototype-chain). Helper-cell kernels join in 刀 2+.
 
-use crate::ssa::id_hash::HashMap;
-
 use crate::ssa::{FuncId, Module, Type};
 use crate::ssa_lower::declare_intrinsic;
 
@@ -30,7 +28,7 @@ pub(crate) struct IteratorIds {
     pub iter_close_abrupt: FuncId,
 }
 
-pub(crate) fn declare(module: &mut Module, fn_table: &mut HashMap<String, FuncId>) -> IteratorIds {
+pub(crate) fn declare(module: &mut Module, fn_table: &mut crate::ssa::FnTable) -> IteratorIds {
     IteratorIds {
         proto_chain_builtin: declare_intrinsic(
             module,

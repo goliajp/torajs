@@ -133,8 +133,7 @@ impl<'a, 'b> State<'a, 'b> {
     /// factory, a function all of whose returns are live, or a method
     /// dispatch stub every owner's body of which is.
     pub(super) fn call_live(&self, f: &str) -> bool {
-        // the runtime's PromiseResolve answers a promise
-        if super::walk::factory_class(f).is_some() || f == "__torajs_await_resolve" {
+        if super::walk::factory_class(f).is_some() {
             return true;
         }
         if self.c.shadowed(f) {

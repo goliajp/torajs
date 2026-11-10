@@ -7,8 +7,6 @@
 //! method dispatch, which are already declared — a new builtin
 //! class does not need one intrinsic per property.
 
-use crate::ssa::id_hash::HashMap;
-
 use crate::ssa::{FuncId, Module, Type};
 use crate::ssa_lower::declare_intrinsic;
 
@@ -22,7 +20,7 @@ pub(crate) struct BufferIds {
     pub dataview_create: FuncId,
 }
 
-pub(crate) fn declare(module: &mut Module, fn_table: &mut HashMap<String, FuncId>) -> BufferIds {
+pub(crate) fn declare(module: &mut Module, fn_table: &mut crate::ssa::FnTable) -> BufferIds {
     BufferIds {
         // (length, options — both borrowed Any) → owned ArrayBuffer
         // Any. Both coercions live in the kernel so that their spec

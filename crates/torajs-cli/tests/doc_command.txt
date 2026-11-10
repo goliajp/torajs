@@ -1,0 +1,62 @@
+index.ts (.)
+
+function add(a: number, b: number = 1): number
+  Adds two numbers.
+
+  @param a the first
+
+const answer: 42
+  The answer.
+
+let label: string
+
+function scale(x: number, ...rest: Array<number>): number  (exported as times)
+
+export * as util from "./util.ts"
+  const PI: number
+  function twice<T>(x: T, pair: Map<string, T>): T[]
+    Two of it.
+
+export * from "./util.ts"
+
+const PI: number  (from "./util.ts")
+
+function twice<T>(x: T, pair: Map<string, T>): T[]  (from "./util.ts")
+  Two of it.
+
+function greet(name?: string): string  (exported as default)
+  Greets.
+
+shapes.ts (./shapes)
+
+interface Shape
+  Anything with an area.
+  area(): number
+    The area.
+  readonly name: string
+  tag?: string
+
+type Pair<A, B = A> = { fst: A; snd: B }
+
+enum Color
+  Colors.
+  Red
+  Green = 2
+
+abstract class Base implements Shape
+  A base shape.
+  readonly name: string
+  protected sides: number
+  constructor(name: string)
+  abstract area(): number
+    Computes the area.
+  static unit(): number
+  private secret(): void
+  get label(): string
+
+util.ts (./util)
+
+const PI: number
+
+function twice<T>(x: T, pair: Map<string, T>): T[]
+  Two of it.

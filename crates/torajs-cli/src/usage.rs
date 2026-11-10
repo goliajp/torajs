@@ -61,6 +61,16 @@ pub(crate) fn print_usage() {
     );
     println!("                         for Node's default patterns (*.test.ts, test/**/*.js, ...)");
     println!("                         --test-only: run only the tests marked `only`");
+    println!("    doc [--json | --lint] [<file|dir>]...");
+    println!("                         print the documentation of a module's exports");
+    println!(
+        "                         a directory, or the current one when none is given, is read as a"
+    );
+    println!("                         package: its exports entries, else main, else index.ts");
+    println!("                         types print as written, else as the checker infers them");
+    println!("                         export * from is followed by the names it passes on");
+    println!("                         --json: one JSON document instead of text");
+    println!("                         --lint: check the exported API as deno doc --lint does");
     println!("    ssa-demo             print a hand-built SSA fib40 (P3.5 step 1 leftover)");
     println!("    lsp                  speak Language Server Protocol over stdio");
     println!("    lsp-bench            measure LSP latency on a synthetic 1K-line fixture");

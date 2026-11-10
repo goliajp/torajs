@@ -91,15 +91,12 @@ pub(crate) struct BodyStart {
 
 /// What a call site needs to tell the callee apart.
 pub(crate) struct CallNames<'a> {
-    pub(crate) fn_table: &'a crate::ssa::id_hash::HashMap<String, FuncId>,
+    pub(crate) fn_table: &'a crate::ssa::FnTable,
     pub(crate) drops: &'a HashMap<u32, FuncId>,
 }
 
 impl<'a> CallNames<'a> {
-    pub(crate) fn new(
-        fn_table: &'a crate::ssa::id_hash::HashMap<String, FuncId>,
-        drops: &'a HashMap<u32, FuncId>,
-    ) -> Self {
+    pub(crate) fn new(fn_table: &'a crate::ssa::FnTable, drops: &'a HashMap<u32, FuncId>) -> Self {
         CallNames { fn_table, drops }
     }
 }
@@ -121,7 +118,7 @@ impl CatchFacts {
                 .filter_map(|n| Some((*names.fn_table.get(n)?, n.clone())))
                 .collect(),
             quiet: (CLEAN.iter())
-                .filter_map(|n| names.fn_table.get(*n).copied())
+                .filter_map(|n| names.fn_table.get(n).copied())
                 .chain(names.drops.values().copied())
                 .collect(),
         });

@@ -45,6 +45,7 @@ use crate::ssa_lower_call_class_synth_proto as proto;
 use crate::ssa_lower_call_class_synth_reify as reify;
 use crate::ssa_lower_call_class_synth_reify_computed as reify_computed;
 
+pub(crate) mod base64;
 pub(crate) mod child_process;
 mod class_ref;
 pub(crate) mod crypto;
@@ -56,6 +57,7 @@ pub(crate) mod subtle;
 pub(crate) mod text_codec;
 pub(crate) mod url;
 pub(crate) mod util_types;
+pub(crate) mod view_extent;
 // r682 file-size split — the two `arguments`-object synthesis calls
 // moved to a sibling. They were lodgers here: this file's own doc
 // says "Four arms share the same shape", and the arguments pair is
@@ -140,12 +142,14 @@ pub(crate) fn try_lower(
             crate::ssa_lower_call_error_magic::try_lower_this_binding_throw(ctx, args)
         }
         n @ (crypto::RANDOM_FILL | crypto::RANDOM_UUID) => crypto::try_lower(ctx, n, args),
+        n if base64::is_kernel(n) => base64::try_lower(ctx, n, args),
         fetch::KERNEL => fetch::try_lower(ctx, args),
         process_env::ENV_PAIRS => process_env::try_lower(ctx, args),
         n @ (os::TEXT | os::NUMBER) => os::try_lower(ctx, n, args),
         n @ (procx::TEXT | procx::NUMBER) => procx::try_lower(ctx, n, args),
         n @ (child_process::RUN | child_process::UTF8) => child_process::try_lower(ctx, n, args),
         util_types::IS_PROMISE => util_types::try_lower(ctx, args),
+        view_extent::VIEW_EXTENT => view_extent::try_lower(ctx, args),
         n if url::is_kernel(n) => url::try_lower(ctx, n, args),
         n @ (text_codec::LABEL
         | text_codec::ENCODE

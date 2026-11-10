@@ -253,9 +253,11 @@ fn note_scalar(checker: &mut Checker, eid: crate::ast::ExprId, declared: Option<
 /// The type of a host kernel some injected source calls by name.
 fn host_kernel_ty(name: &str) -> Option<Type> {
     use crate::ssa_lower_call_class_synth::{
-        child_process, crypto, fetch, os, process_env, procx, subtle, text_codec, url, util_types,
+        base64, child_process, crypto, fetch, os, process_env, procx, subtle, text_codec, url,
+        util_types, view_extent,
     };
     crypto::kernel_ty(name)
+        .or_else(|| base64::kernel_ty(name))
         .or_else(|| text_codec::kernel_ty(name))
         .or_else(|| subtle::kernel_ty(name))
         .or_else(|| process_env::kernel_ty(name))
@@ -265,4 +267,5 @@ fn host_kernel_ty(name: &str) -> Option<Type> {
         .or_else(|| fetch::kernel_ty(name))
         .or_else(|| util_types::kernel_ty(name))
         .or_else(|| url::kernel_ty(name))
+        .or_else(|| view_extent::kernel_ty(name))
 }

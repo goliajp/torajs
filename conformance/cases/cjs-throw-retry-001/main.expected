@@ -1,0 +1,5 @@
+m body 1
+caught first try fails
+m body 2
+second require true 2
+cached true

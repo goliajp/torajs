@@ -34,13 +34,10 @@
 //! stand-in promise would give (test262
 //! `Promise/resolve/resolve-prms-cstm-then`).
 //!
-//! The async machinery's driver (`__w.then(...)` over the
-//! `__torajs_await_resolve` result, rotation 651-05) takes no probe:
-//! it is §27.7.5.3 Await = PerformPromiseThen, which never reads
-//! `then` — bun agrees (`await p` over a patched `p` runs no
-//! override). The desugar marks that receiver Ident in
-//! `synth_promise_static_calls` (the driver text goes through the
-//! lexer, so the source-dunder judge would call `__w` the program's).
+//! A receiver a desugar marks in `synth_promise_static_calls` is
+//! the machinery's own §27.7 operation and takes no probe: Await is
+//! PerformPromiseThen, which never reads `then` — bun agrees (`await
+//! p` over a patched `p` runs no override).
 
 use crate::ast::{Expr, ExprId};
 use crate::ssa::{BlockId, IPred, InstKind, Operand, Terminator, Type, ValueId};

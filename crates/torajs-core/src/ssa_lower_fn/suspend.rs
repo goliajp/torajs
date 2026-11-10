@@ -64,8 +64,19 @@ pub(crate) use sync_step::{await_sync_step, close_sync_iter, sync_iter_exits};
 /// The suspension releases the cell it awaited, so an operand that does
 /// not hand over a reference of its own (a promise a binding, a field
 /// or an element still holds, under whatever comma, assignment,
-/// conditional, `??` or `?.` reads it) is taken one first.
+/// conditional, `??` or `?.` reads it) is taken one first. A value read
+/// out of a settled cell is the await's own reference (the cast takes
+/// one, the cell keeps its own until it is released), so every lane
+/// answers it owned, as the direct and the object lanes already do.
 pub(crate) fn lower_await(ctx: &mut LowerCtx<'_>, eid: ExprId, obj: ExprId) -> Operand {
+    let v = lower_await_value(ctx, eid, obj);
+    if !ctx.operand_ty(&v).is_copy() {
+        ctx.owned_member_reads.insert(eid);
+    }
+    v
+}
+
+fn lower_await_value(ctx: &mut LowerCtx<'_>, eid: ExprId, obj: ExprId) -> Operand {
     if in_place::in_module_body(ctx)
         && let Some(v) = then_fused::lower(ctx, eid, obj)
     {

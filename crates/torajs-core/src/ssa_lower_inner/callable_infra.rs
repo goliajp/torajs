@@ -25,7 +25,7 @@ pub(super) struct CallableInfra {
 pub(super) fn setup_callable_infra(
     ast: &Ast,
     module: &mut Module,
-    fn_table: &mut crate::ssa::id_hash::HashMap<String, FuncId>,
+    fn_table: &mut crate::ssa::FnTable,
     fn_sigs: &mut crate::ssa::FnSigs,
     fn_sig_ids: &mut crate::ssa::id_hash::HashMap<FuncId, ssa::SigId>,
     init_a: &crate::ssa_lower_intrinsics_init_a::InitA,

@@ -191,7 +191,7 @@ fn place(
     let quiet: HashSet<FuncId> = fact.quiet.iter().copied().collect();
     let reached = reached_from_outside(module, &quiet, recv);
     let mut body_of: HashMap<FuncId, FuncId> = HashMap::default();
-    let mut names: HashSet<String> = module.funcs.iter().map(|f| f.name.clone()).collect();
+    let mut names: HashSet<String> = module.funcs.iter().map(|f| f.name.to_string()).collect();
     let fields = scalars::held(module, fact, members, &quiet, recv);
     let n = fields.len() as u8;
     for &m in members.iter().filter(|m| reached.contains(m)) {
@@ -205,7 +205,7 @@ fn place(
         names.insert(name.clone());
         let body_id = FuncId(module.funcs.len() as u32);
         let mut body = module.funcs[m.0 as usize].clone();
-        body.name = name;
+        body.name = name.into();
         module.funcs.push(body);
         module.funcs[m.0 as usize] = entry(&module.funcs[m.0 as usize], body_id);
         if n > 0 {

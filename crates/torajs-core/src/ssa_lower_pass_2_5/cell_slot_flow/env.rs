@@ -29,7 +29,7 @@ pub(crate) fn env_layouts(
         .iter()
         .enumerate()
         .filter_map(|(i, f)| {
-            let origin = match clone_origin.get(&f.name) {
+            let origin = match clone_origin.get(f.name.as_str()) {
                 Some(o) => o.as_str(),
                 None => void_entry::body_of(&f.name).unwrap_or(&f.name),
             };

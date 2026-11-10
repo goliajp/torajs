@@ -8,8 +8,6 @@
 //! answers the frozen template object — a BORROW of the per-site
 //! cached cell (see `ssa_lower_call_template_object`).
 
-use crate::ssa::id_hash::HashMap;
-
 use crate::ssa::{FuncId, Module, Type};
 use crate::ssa_lower::declare_intrinsic;
 
@@ -19,7 +17,7 @@ pub(crate) struct TemplateIds {
     pub template_object_end: FuncId,
 }
 
-pub(crate) fn declare(module: &mut Module, fn_table: &mut HashMap<String, FuncId>) -> TemplateIds {
+pub(crate) fn declare(module: &mut Module, fn_table: &mut crate::ssa::FnTable) -> TemplateIds {
     TemplateIds {
         template_object_begin: declare_intrinsic(
             module,

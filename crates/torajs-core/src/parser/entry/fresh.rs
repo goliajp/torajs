@@ -69,6 +69,7 @@ impl<'a> Parser<'a> {
             await_reserved: false,
             script_goal,
             dialect,
+            doc: None,
         }
     }
 }

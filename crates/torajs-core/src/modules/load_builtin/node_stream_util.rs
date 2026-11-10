@@ -232,7 +232,7 @@ function __eos(stream: Stream, wantReadable: boolean, wantWritable: boolean, cb:
   const done = (err?: any): void => {
     if (called) return;
     called = true;
-    cb.call(stream, err);
+    Reflect.apply(cb, stream, [err]);
   };
   const onfinish = (): void => {
     writableFinished = true;
@@ -340,7 +340,12 @@ export function finished(stream: Stream, opts: any, cb?: any): () => void {
   const o = opts !== undefined && opts !== null ? opts : {};
   const readable = o.readable !== undefined ? o.readable === true : __rs(stream) !== null;
   const writable = o.writable !== undefined ? o.writable === true : __ws(stream) !== null;
-  return __eos(stream, readable, writable, cb);
+  // a typed callback in front of the caller's value, so the untyped
+  // argument does not take a second, untyped copy of the whole watcher
+  const f = cb;
+  return __eos(stream, readable, writable, (err?: any): void => {
+    Reflect.apply(f, stream, [err]);
+  });
 }
 
 export function pipeline(...args: any[]): any {

@@ -1,0 +1,10 @@
+q body
+x body 1 function
+caught x fails on its first run
+x body 2 function
+Cannot find module './absent.cjs' MODULE_NOT_FOUND
+  stack x.cjs < q.cjs < x.cjs < main.ts true
+x body 3 function
+Cannot find module './absent.cjs' MODULE_NOT_FOUND
+  stack x.cjs < q.cjs < x.cjs < main.ts true
+done

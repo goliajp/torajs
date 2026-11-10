@@ -30,8 +30,6 @@
 //!   surface; `regex_exec` + non-global `s.match(re)` consult/update
 //!   the same field when the regex carries `g` or `y`.
 
-use crate::ssa::id_hash::HashMap;
-
 use crate::ssa::{FuncId, Module, Type};
 use crate::ssa_lower::declare_intrinsic;
 
@@ -125,7 +123,7 @@ pub(crate) struct RegexIds {
 // line count for macro hygiene at ≤ 3 lines saved per entry. Crossed
 // 200 in rotation 418, when the `any`-slot pattern family added three
 // entries.
-pub(crate) fn declare(module: &mut Module, fn_table: &mut HashMap<String, FuncId>) -> RegexIds {
+pub(crate) fn declare(module: &mut Module, fn_table: &mut crate::ssa::FnTable) -> RegexIds {
     RegexIds {
         regexp_escape_any: declare_intrinsic(
             module,

@@ -38,7 +38,7 @@ pub(super) fn build_intrinsics_and_boxed_entries(
     ast: &Ast,
     call_retargets: &crate::ssa_lower::CallRetargets,
     module: &mut Module,
-    fn_table: &mut crate::ssa::id_hash::HashMap<String, FuncId>,
+    fn_table: &mut crate::ssa::FnTable,
     fn_sigs: &mut crate::ssa::FnSigs,
     fn_sig_ids: &mut crate::ssa::id_hash::HashMap<FuncId, crate::ssa::SigId>,
     anon_stamp_pool: &crate::ssa_lower_anon_stamp::AnonStampPoolCell,

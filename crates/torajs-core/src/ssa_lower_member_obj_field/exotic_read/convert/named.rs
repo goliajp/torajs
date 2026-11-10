@@ -1,9 +1,7 @@
 //! A heap field read by name: the answer kept as the field's own cell
 //! when it is one, so that it keeps its identity.
 
-use crate::ssa::id_hash::HashMap;
-
-use crate::ssa::{FuncId, IPred, InstKind, Module, Operand, Terminator, Type};
+use crate::ssa::{IPred, InstKind, Module, Operand, Terminator, Type};
 use crate::ssa_lower::{LowerCtx, declare_intrinsic};
 
 /// `(any, instance, name, family) -> owned ptr or NULL`: the answer as
@@ -11,7 +9,7 @@ use crate::ssa_lower::{LowerCtx, declare_intrinsic};
 /// value crate says when).
 const NAMED_CELL: &str = "__torajs_obj_field_named_cell";
 
-pub(super) fn declare(module: &mut Module, fn_table: &mut HashMap<String, FuncId>) {
+pub(super) fn declare(module: &mut Module, fn_table: &mut crate::ssa::FnTable) {
     declare_intrinsic(
         module,
         fn_table,

@@ -124,9 +124,8 @@ unsafe fn released_alive(pp: *mut Promise) {
 unsafe fn free_cell(pp: *mut Promise, mut on_dead: impl FnMut(*mut Promise)) {
     unsafe {
         // Unfired reactions in this cell's list: a heap record is
-        // freed, its block released when `ops` describes it (an
-        // opaque block stays with the kernel that minted it) and the
-        // block's stake on its derived promise let go here; an inline
+        // freed, its block released through its `ops` and the block's
+        // stake on its derived promise let go here; an inline
         // derived cell has its back-pointer to this dying cell cut
         // and the list's stake on it let go; a parked async frame the
         // same, its result left pending for good (`frame.rs`).
@@ -149,15 +148,12 @@ unsafe fn free_cell(pp: *mut Promise, mut on_dead: impl FnMut(*mut Promise)) {
             } else {
                 let r = link;
                 let next = (*r).next;
-                let ops = (*r).ops;
-                if !ops.is_null() {
-                    let held = ((*ops).release)((*r).arg) as *mut Promise;
-                    if !held.is_null() {
-                        if rc_dec_cell(held as *mut c_void) {
-                            on_dead(held);
-                        } else {
-                            released_alive(held);
-                        }
+                let held = ((*(*r).ops).release)((*r).arg) as *mut Promise;
+                if !held.is_null() {
+                    if rc_dec_cell(held as *mut c_void) {
+                        on_dead(held);
+                    } else {
+                        released_alive(held);
                     }
                 }
                 free(r as *mut c_void, core::mem::size_of::<PromiseCb>());

@@ -128,7 +128,7 @@ unsafe fn init_cell(p: *mut Promise, state: u8, value: i64, is_heap: u8, repr: u
         (*p).state = state;
         (*p).value_is_heap = is_heap;
         // P10.5-A3-a — fresh Promise starts with no handler attached.
-        // attach_then / get_value set this to 1 as cb is hooked up;
+        // attach_then_ops / get_value set this to 1 as cb is hooked up;
         // unhandled::hprt_check_dispatch reads it.
         (*p).has_handler = 0;
         // UNSTAMPED unless the mint site knows the value's form — the

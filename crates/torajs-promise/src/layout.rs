@@ -58,13 +58,13 @@
 //! ## Callback chain (PromiseCb)
 //!
 //! Singly-linked list head-pushed onto `Promise.callbacks` by
-//! `attach_then`. Each node carries:
+//! `reaction::record`. Each node carries:
 //!
 //! ```text
 //!   +0      : invoke (extern "C" fn(int64_t)) — the dispatcher
 //!   +8      : arg (i64) — packed dispatcher state
 //!   +16     : next ptr (NULL = end of list)
-//!   +24     : ops — NULL, or how the runtime sees into `arg`
+//!   +24     : ops — how the runtime sees into `arg`
 //!             (`reaction::record`)
 //! ```
 //!

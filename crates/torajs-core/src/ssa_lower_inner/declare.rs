@@ -1,8 +1,6 @@
 //! Pass 0 of `lower_inner`: the four intrinsic-declare batches.
 
-use crate::ssa::id_hash::HashMap;
-
-use crate::ssa::{FuncId, Module};
+use crate::ssa::Module;
 
 /// M2.A fix — lifted closures (`__closure_N`) must lower in REVERSE
 /// append order so each closure's CONSTRUCTION site (in its enclosing
@@ -16,7 +14,7 @@ use crate::ssa::{FuncId, Module};
 /// siblings). Split 2026-07-03 (fn-debt decomp); bodies verbatim.
 pub(super) fn declare_intrinsic_batches(
     module: &mut Module,
-    fn_table: &mut HashMap<String, FuncId>,
+    fn_table: &mut crate::ssa::FnTable,
     ast: &crate::ast::Ast,
 ) -> (
     crate::ssa_lower_intrinsics_init_a::InitA,
@@ -65,26 +63,22 @@ pub(super) fn declare_intrinsic_batches(
 
 /// The kernels behind `crypto`, `process.env`, the host-asking
 /// `process` members, the built-in `os`, `child_process` and
-/// `util/types` modules, the text codec classes and `crypto.subtle`, each declared only
-/// where the program names one of its callees: a declaration takes a
-/// module function index that later symbol names spell. One walk over
-/// the expressions answers all of them; the declaration order is fixed so
-/// symbol names stay stable.
+/// `util/types` modules, the text codec classes, `atob` / `btoa`, the
+/// timer globals and `crypto.subtle`, each declared only where the program names one of its
+/// callees: a declaration takes a module function index that later
+/// symbol names spell. One walk over the expressions answers them all; the
+/// declaration order is fixed so symbol names stay stable.
 fn declare_host_kernels(
     ast: &crate::ast::Ast,
     module: &mut Module,
-    fn_table: &mut HashMap<String, FuncId>,
+    fn_table: &mut crate::ssa::FnTable,
 ) {
     use crate::modules::load_builtin::PROCESS_END;
     use crate::ssa_lower_call_class_synth::{
-        child_process, crypto, os, process_env, procx, subtle, text_codec, url, util_types,
+        base64, child_process, crypto, os, process_env, procx, subtle, text_codec, url, util_types,
+        view_extent,
     };
-    let (mut subtle_used, mut subtle_aes_used) = (false, false);
-    let (mut crypto_used, mut env_used, mut os_used) = (false, false, false);
-    let (mut child_process_used, mut util_types_used) = (false, false);
-    let (mut url_used, mut url_printed) = (false, false);
-    let mut procx_used = false;
-    let mut text_codec_used = false;
+    let mut used = HostKernels::default();
     for e in &ast.exprs {
         // every name below is in the runtime's reserved spelling: most
         // identifiers leave at the prefix
@@ -92,55 +86,107 @@ fn declare_host_kernels(
             continue;
         };
         if !n.starts_with("__torajs_") {
+            used.timers |= crate::ssa_lower_call_timers::is_timer_name(n);
             continue;
         }
         match n.as_str() {
-            crypto::RANDOM_FILL | crypto::RANDOM_UUID => crypto_used = true,
-            process_env::ENV_PAIRS => env_used = true,
-            os::TEXT | os::NUMBER => os_used = true,
-            procx::TEXT | procx::NUMBER | PROCESS_END => procx_used = true,
-            child_process::RUN | child_process::UTF8 => child_process_used = true,
-            util_types::IS_PROMISE => util_types_used = true,
-            url::INSPECT => url_printed = true,
+            crypto::RANDOM_FILL | crypto::RANDOM_UUID => used.crypto = true,
+            process_env::ENV_PAIRS => used.env = true,
+            os::TEXT | os::NUMBER => used.os = true,
+            procx::TEXT | procx::NUMBER | PROCESS_END => used.procx = true,
+            child_process::RUN | child_process::UTF8 => used.child_process = true,
+            util_types::IS_PROMISE => used.util_types = true,
+            view_extent::VIEW_EXTENT => used.view_extent = true,
+            url::INSPECT => used.url_printed = true,
             text_codec::LABEL
             | text_codec::ENCODE
             | text_codec::ENCODE_INTO
             | text_codec::ENCODED_LEN
-            | text_codec::DECODE => text_codec_used = true,
-            n if url::is_kernel(n) => url_used = true,
-            n if subtle::is_aes_kernel(n) => subtle_aes_used = true,
-            n if subtle::is_kernel(n) => subtle_used = true,
+            | text_codec::DECODE => used.text_codec = true,
+            base64::BTOA_VALID | base64::BTOA => used.btoa = true,
+            base64::ATOB_VALID | base64::ATOB => used.atob = true,
+            n if url::is_kernel(n) => used.url = true,
+            n if subtle::is_aes_kernel(n) => used.subtle_aes = true,
+            n if subtle::is_kernel(n) => used.subtle = true,
             _ => {}
         }
     }
-    if crypto_used {
-        crypto::declare(module, fn_table);
-    }
-    if env_used {
-        process_env::declare(module, fn_table);
-    }
-    if os_used {
-        os::declare(module, fn_table);
-    }
-    if child_process_used {
-        child_process::declare(module, fn_table);
-    }
-    if util_types_used {
-        util_types::declare(module, fn_table);
-    }
-    if url_used {
-        url::declare(ast, module, fn_table);
-    }
-    if url_printed {
-        url::declare_inspect(module, fn_table);
-    }
-    if procx_used {
-        procx::declare(module, fn_table);
-    }
-    if text_codec_used {
-        text_codec::declare(module, fn_table);
-    }
-    if subtle_used || subtle_aes_used {
-        subtle::declare(module, fn_table, subtle_used, subtle_aes_used);
+    used.declare(ast, module, fn_table);
+}
+
+/// The host-kernel groups a program names a callee of.
+#[derive(Default)]
+struct HostKernels {
+    crypto: bool,
+    env: bool,
+    os: bool,
+    child_process: bool,
+    util_types: bool,
+    view_extent: bool,
+    url: bool,
+    url_printed: bool,
+    procx: bool,
+    text_codec: bool,
+    btoa: bool,
+    atob: bool,
+    timers: bool,
+    subtle: bool,
+    subtle_aes: bool,
+}
+
+impl HostKernels {
+    /// Declare the named groups, in the fixed order.
+    fn declare(
+        self,
+        ast: &crate::ast::Ast,
+        module: &mut Module,
+        fn_table: &mut crate::ssa::FnTable,
+    ) {
+        use crate::ssa_lower_call_class_synth::{
+            base64, child_process, crypto, os, process_env, procx, subtle, text_codec, url,
+            util_types, view_extent,
+        };
+        if self.crypto {
+            crypto::declare(module, fn_table);
+        }
+        if self.env {
+            process_env::declare(module, fn_table);
+        }
+        if self.os {
+            os::declare(module, fn_table);
+        }
+        if self.child_process {
+            child_process::declare(module, fn_table);
+        }
+        if self.util_types {
+            util_types::declare(module, fn_table);
+        }
+        if self.view_extent {
+            view_extent::declare(module, fn_table);
+        }
+        if self.url {
+            url::declare(ast, module, fn_table);
+        }
+        if self.url_printed {
+            url::declare_inspect(module, fn_table);
+        }
+        if self.procx {
+            procx::declare(module, fn_table);
+        }
+        if self.text_codec {
+            text_codec::declare(module, fn_table);
+        }
+        if self.btoa {
+            base64::declare(module, fn_table, false);
+        }
+        if self.atob {
+            base64::declare(module, fn_table, true);
+        }
+        if self.timers {
+            crate::ssa_lower_call_timers::declare(module, fn_table);
+        }
+        if self.subtle || self.subtle_aes {
+            subtle::declare(module, fn_table, self.subtle, self.subtle_aes);
+        }
     }
 }

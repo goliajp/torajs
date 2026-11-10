@@ -64,6 +64,7 @@ members = [
     "crates/torajs-url-rt",
     "crates/torajs-text-codec",
     "crates/torajs-subtle",
+    "crates/torajs-timer",
     "crates/torajs-obj",
     "crates/torajs-rtimage",
     "crates/torajs-rtimage-test",

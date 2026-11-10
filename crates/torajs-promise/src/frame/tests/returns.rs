@@ -98,14 +98,18 @@ fn a_sole_waiter_queues_behind_a_job_already_pending() {
     let mut log = Vec::new();
     let mut f = frame(0, &mut log);
     let mut w = frame(2, &mut log);
-    let rec = (100i64, &mut log as *mut Vec<(i64, i64)>);
     let result = f.f.result;
     unsafe {
         rc_inc_cell(result);
         rc_inc_cell(result);
         __torajs_frame_await_promise(raw(&mut w), result);
         let first = crate::pool::alloc_pending();
-        __torajs_promise_attach_then(first, Some(record_cb), &rec as *const _ as i64);
+        let rec = Rec {
+            id: 100,
+            log: &mut log,
+            src: first,
+        };
+        attach_record(&rec);
         __torajs_promise_resolve(first, 0);
         body::__torajs_frame_return(raw(&mut f), REPR_I64 as i64, 9);
         __torajs_microtask_run_until_idle();

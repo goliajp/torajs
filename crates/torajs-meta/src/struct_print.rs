@@ -1,6 +1,6 @@
 //! W-J Phase D — `console.log(struct_instance)` walker for `Tag::Obj`
 //! struct cells. Reads `class_tag@+8` →
-//! `__torajs_struct_class_name(class_tag)` for the named-class
+//! `__torajs_struct_class_shown_name(class_tag)` for the named-class
 //! prefix → `__torajs_struct_field_{count,name,info}` (W-J Phase A4
 //! readers over the W-J Phase A3b inner-region rodata) for the
 //! per-field walk → decodes each slot to a borrowed NaN-box
@@ -43,7 +43,7 @@ use core::ffi::c_void;
 unsafe extern "C" {
     // torajs-structmeta (W-J Phase A3c chunk 2) — the class name
     // table read side, the prefix this file writes.
-    fn __torajs_struct_class_name(class_tag: u32) -> StrSlice;
+    fn __torajs_struct_class_shown_name(class_tag: u32) -> StrSlice;
 
     // torajs-io — per-byte stdout writer.
     pub(crate) fn __torajs_io_putc_out(c: i32) -> i32;
@@ -136,7 +136,7 @@ pub unsafe extern "C" fn __torajs_anyv_struct_print_inline_at(v: u64, indent: u3
     {
         unsafe { put_user_proto_prefix(cell) };
     } else {
-        let cn = unsafe { __torajs_struct_class_name(class_tag) };
+        let cn = unsafe { __torajs_struct_class_shown_name(class_tag) };
         if !cn.ptr.is_null() && cn.len > 0 {
             unsafe { put_bytes_from_raw(cn.ptr, cn.len) };
             unsafe { put_byte(b' ') };

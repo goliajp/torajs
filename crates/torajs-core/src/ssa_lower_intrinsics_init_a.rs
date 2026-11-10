@@ -12,8 +12,7 @@
 //! `init_a.<group>.<field>` when building the final `Intrinsics`
 //! struct literal.
 
-use crate::ssa::id_hash::HashMap;
-use crate::ssa::{FuncId, Module};
+use crate::ssa::Module;
 
 pub(crate) struct InitA {
     pub print_str: crate::ssa_lower_intrinsics_print_str::PrintStrIds,
@@ -25,7 +24,7 @@ pub(crate) struct InitA {
     pub str_html: crate::ssa_lower_intrinsics_str_html::StrHtmlIds,
 }
 
-pub(crate) fn declare(module: &mut Module, fn_table: &mut HashMap<String, FuncId>) -> InitA {
+pub(crate) fn declare(module: &mut Module, fn_table: &mut crate::ssa::FnTable) -> InitA {
     InitA {
         print_str: crate::ssa_lower_intrinsics_print_str::declare(module, fn_table),
         obj_capture: crate::ssa_lower_intrinsics_obj_capture::declare(module, fn_table),

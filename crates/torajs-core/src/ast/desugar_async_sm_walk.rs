@@ -1,9 +1,9 @@
-//! Structural walkers for [`super::desugar_async_sm`].
+//! Structural walkers over the expressions a statement evaluates.
 //!
 //! Both matches are deliberately EXHAUSTIVE — no `_ =>` arm. A new
 //! `Expr` or `Stmt` variant then fails to compile here instead of
-//! silently reading as "holds no await", which would let blade 1 move
-//! a function whose suspend point it cannot place. A wrong answer in
+//! silently reading as "holds no await", which would let the await
+//! lift skip a suspend point it cannot place. A wrong answer in
 //! that direction drops the suspend; a compile error is the cheap one.
 
 use super::{Ast, Expr, ExprId, Stmt};

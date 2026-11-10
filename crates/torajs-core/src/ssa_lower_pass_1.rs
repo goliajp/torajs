@@ -119,7 +119,7 @@ pub(crate) struct Pass1 {
 pub(crate) fn run(
     ast: &Ast,
     module: &mut Module,
-    fn_table: &mut crate::ssa::id_hash::HashMap<String, FuncId>,
+    fn_table: &mut crate::ssa::FnTable,
     aliases: &HashMap<String, Type>,
     arr_layouts: &mut crate::ssa::ArrLayouts,
     fn_sigs: &mut crate::ssa::FnSigs,
@@ -149,6 +149,8 @@ pub(crate) fn run(
     // since this runs before the user-decl pass, the only entries
     // are the Pass-0 intrinsics declared above.
     let mut param_tys: Vec<Type> = Vec::new();
+    // about a thousand entries, without a rehash at every doubling
+    fn_sig_ids.reserve(module.funcs.len());
     for (idx, f) in module.funcs.iter().enumerate() {
         let fid = FuncId(idx as u32);
         param_tys.clear();

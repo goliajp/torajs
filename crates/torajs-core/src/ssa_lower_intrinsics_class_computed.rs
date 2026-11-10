@@ -20,8 +20,6 @@
 //!   computed field after its key, and an ordinary closure carries that
 //!   name as an own property rather than on its layout.
 
-use crate::ssa::id_hash::HashMap;
-
 use crate::ssa::{FuncId, Module, Type};
 use crate::ssa_lower::declare_intrinsic;
 
@@ -49,10 +47,7 @@ pub(crate) struct ClassComputedIds {
     pub class_mark_call_constructs: FuncId,
 }
 
-pub(crate) fn declare(
-    module: &mut Module,
-    fn_table: &mut HashMap<String, FuncId>,
-) -> ClassComputedIds {
+pub(crate) fn declare(module: &mut Module, fn_table: &mut crate::ssa::FnTable) -> ClassComputedIds {
     ClassComputedIds {
         computed_method_define: declare_intrinsic(
             module,

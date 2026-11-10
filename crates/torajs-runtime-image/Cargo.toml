@@ -72,3 +72,4 @@ torajs-regexp-protocol = { path = "../torajs-regexp-protocol" }
 torajs-url-rt = { path = "../torajs-url-rt" }
 torajs-text-codec = { path = "../torajs-text-codec" }
 torajs-subtle = { path = "../torajs-subtle" }
+torajs-timer = { path = "../torajs-timer" }

@@ -19,8 +19,6 @@
 //!   the `_any` flavour takes `(tag: i64, val: i64)` so callers can
 //!   feed `(any_unbox_tag, any_unbox_value)` straight in).
 
-use crate::ssa::id_hash::HashMap;
-
 use crate::ssa::{FuncId, Module, Type};
 use crate::ssa_lower::declare_intrinsic;
 
@@ -54,7 +52,7 @@ pub(crate) struct NumIds {
     pub num_is_safe_integer_any: FuncId,
 }
 
-pub(crate) fn declare(module: &mut Module, fn_table: &mut HashMap<String, FuncId>) -> NumIds {
+pub(crate) fn declare(module: &mut Module, fn_table: &mut crate::ssa::FnTable) -> NumIds {
     NumIds {
         num_to_fixed_f: declare_intrinsic(
             module,

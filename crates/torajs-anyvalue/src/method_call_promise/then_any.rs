@@ -13,6 +13,9 @@ use super::{
 use crate::method_call_closure_dispatch::invoke_boxed;
 use crate::nanbox::VALUE_UNDEFINED;
 use crate::nanbox_encode::__torajs_anyv_box_from_pair;
+use crate::promise_reaction_ops::{
+    __torajs_promise_attach_then_ops, ReactionOps, TraceVisit, visit_ptr,
+};
 use torajs_rc::__torajs_rc_inc;
 
 /// Packed attach state for [`then_any_dispatch`]. Every closure and
@@ -36,24 +39,6 @@ pub(super) struct ThenAnyArg {
     pub(super) is_finally: i64,
 }
 
-unsafe extern "C" {
-    fn __torajs_promise_attach_then_ops(
-        source: *mut c_void,
-        invoke: unsafe extern "C" fn(i64),
-        arg: i64,
-        ops: *const ReactionOps,
-    );
-}
-
-/// torajs-promise `reaction::record::ReactionOps` (lockstep).
-#[repr(C)]
-struct ReactionOps {
-    trace: unsafe extern "C" fn(i64, TraceVisit, *mut c_void),
-    release: unsafe extern "C" fn(i64) -> *mut c_void,
-}
-
-type TraceVisit = unsafe extern "C" fn(i64, *mut c_void, *mut c_void, *mut c_void);
-
 static THEN_ANY_OPS: ReactionOps = ReactionOps {
     trace: then_any_trace,
     release: then_any_release,
@@ -68,15 +53,9 @@ pub(super) unsafe fn attach(source: *mut c_void, a: *mut ThenAnyArg) {
 unsafe extern "C" fn then_any_trace(arg: i64, visit: TraceVisit, ctx: *mut c_void) {
     let a = arg as *mut ThenAnyArg;
     unsafe {
-        for slot in [
-            &raw mut (*a).on_ok,
-            &raw mut (*a).on_err,
-            &raw mut (*a).result,
-        ] {
-            if !(*slot).is_null() {
-                visit(0, *slot, slot as *mut c_void, ctx);
-            }
-        }
+        visit_ptr(&raw mut (*a).on_ok, visit, ctx);
+        visit_ptr(&raw mut (*a).on_err, visit, ctx);
+        visit_ptr(&raw mut (*a).result, visit, ctx);
     }
 }
 

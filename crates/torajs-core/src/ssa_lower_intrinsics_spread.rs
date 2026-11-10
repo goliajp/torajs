@@ -6,8 +6,6 @@
 //! `any_method_call` twins cannot express. Own group per the
 //! any_substrate declare's no-growth ledger entry (rotation 245).
 
-use crate::ssa::id_hash::HashMap;
-
 use crate::ssa::{FuncId, Module, Type};
 use crate::ssa_lower::declare_intrinsic;
 
@@ -25,10 +23,7 @@ pub(crate) struct SpreadCallIds {
     pub anyv_construct_spread: FuncId,
 }
 
-pub(crate) fn declare(
-    module: &mut Module,
-    fn_table: &mut HashMap<String, FuncId>,
-) -> SpreadCallIds {
+pub(crate) fn declare(module: &mut Module, fn_table: &mut crate::ssa::FnTable) -> SpreadCallIds {
     SpreadCallIds {
         any_call_spread: declare_intrinsic(
             module,

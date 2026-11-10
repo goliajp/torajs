@@ -15,7 +15,7 @@ use crate::ssa_lower::{CLOSURE_CAP_BASE_OFF, CLOSURE_FN_ADDR_OFF};
 /// bit-casts the result out per the ret face.
 pub(super) fn build_thunk(
     module: &mut Module,
-    fn_table: &mut HashMap<String, FuncId>,
+    fn_table: &mut crate::ssa::FnTable,
     fn_sigs: &mut crate::ssa::FnSigs,
     fn_sig_ids: &mut HashMap<FuncId, ssa::SigId>,
     inner_closure: bool,
@@ -113,7 +113,7 @@ pub(super) fn build_thunk(
 /// `PTHUNK_ENV_SIZE` block.
 pub(super) fn build_env_drop(
     module: &mut Module,
-    fn_table: &mut HashMap<String, FuncId>,
+    fn_table: &mut crate::ssa::FnTable,
     fn_sigs: &mut crate::ssa::FnSigs,
     fn_sig_ids: &mut HashMap<FuncId, ssa::SigId>,
     obj_drop_sized_id: FuncId,
@@ -169,7 +169,7 @@ pub(super) fn build_env_drop(
 /// stays single-sourced.
 pub(super) fn build_env_trace(
     module: &mut Module,
-    fn_table: &mut HashMap<String, FuncId>,
+    fn_table: &mut crate::ssa::FnTable,
     fn_sigs: &mut crate::ssa::FnSigs,
     fn_sig_ids: &mut HashMap<FuncId, ssa::SigId>,
 ) -> (FuncId, ssa::SigId) {

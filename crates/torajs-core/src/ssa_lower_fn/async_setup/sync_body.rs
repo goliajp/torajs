@@ -49,13 +49,13 @@ impl SyncBodies {
         ast: &Ast,
         names: &mut Vec<&String>,
         module: &mut Module,
-        fn_table: &mut crate::ssa::id_hash::HashMap<String, FuncId>,
+        fn_table: &mut crate::ssa::FnTable,
     ) -> Self {
         let sync = never_await(ast, names);
         names.retain(|n| !sync.contains(n.as_str()));
         let fulfilled = fn_table[mark::ALLOC_FULFILLED_REPR];
         let fulfilled_heap = fn_table[mark::ALLOC_FULFILLED_HEAP_REPR];
-        let mut decl = |name: &str, params: &[Type]| {
+        let mut decl = |name: &'static str, params: &[Type]| {
             declare_intrinsic(module, fn_table, name, params, Type::Promise)
         };
         let calls = (!sync.is_empty()).then(|| SyncCalls {
