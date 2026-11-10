@@ -230,9 +230,9 @@ const SAVES: &str = "\
 /// The C entry of a function releasing two stack slots: push rbp;
 /// mov rbp, rsp; sub rsp, 80 (home 32 + 16, and 32 of scratch);
 /// mov rax, [rbp + 48]; mov [rsp + 32], rax; mov rax, [rbp + 56];
-/// mov [rsp + 40], rax; call body; add rsp, 32; pop rbp; ret.
+/// mov [rsp + 40], rax; call body; lea rsp, [rbp]; pop rbp; ret.
 const C_ENTRY_2: &str = "55 4889e5 4883ec50 488b4530 4889442420 488b4538 4889442428 e806000000 \
-                         4883c420 5d c3";
+                         488d6500 5d c3";
 
 #[test]
 fn a_releasing_function_frees_its_home_area_with_its_stack_slots() {

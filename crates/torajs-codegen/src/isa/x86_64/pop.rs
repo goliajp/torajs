@@ -19,9 +19,10 @@
 //! exported name, the runtime) reaches the function's first byte, its
 //! C entry: it builds a frame, copies the `n` stack arguments from its
 //! own incoming slots into `A` bytes below rsp, calls the body, which
-//! releases them, and returns as a C function does. A caller that
-//! passed fewer arguments leaves whatever its frame holds there; the
-//! copy only reads it.
+//! releases them, and returns as a C function does; its prologue is
+//! one of its own ([`c_entry_prologue`]). A caller that passed fewer
+//! arguments leaves whatever its frame holds there; the copy only
+//! reads it.
 //!
 //! A call in tail position made by such a function, or to one, moves
 //! the frame ([`move_frame`]): the callee's stack arguments go to the
@@ -32,8 +33,8 @@
 //! (compile/sibcall.rs).
 
 use torajs_x86::{
-    Gpr as X, Insn, Mem, add_ri, call_rel32, jmp_rel32, mov_mr, mov_rm, mov_rr, patch_rel32, pop_r,
-    push_r, ret, ret_imm16, sub_ri,
+    Gpr as X, Insn, Mem, add_ri, call_rel32, jmp_rel32, lea_rm, mov_mr, mov_rm, mov_rr,
+    patch_rel32, pop_r, push_r, ret, ret_imm16, sub_ri,
 };
 
 use super::call;
@@ -43,7 +44,9 @@ use super::regs::gpr;
 use crate::compile::{EmittedBody, loop_ranges};
 use crate::frame::FrameLayout;
 use crate::isa::Isa;
+use crate::reg::Gpr;
 use crate::reloc::{CallTarget, Reloc};
+use crate::unwind::Step;
 use torajs_core::ssa::FuncId;
 
 /// Holds the return address while a frame moves.
@@ -70,6 +73,30 @@ fn released<C: Isa>(n: u32) -> i32 {
     if n == 0 { 0 } else { area_i32::<C>(n) }
 }
 
+/// The prologue of the C entry of a function taking `n` stack slots,
+/// each instruction with what an unwinder undoes of it.
+pub(super) fn c_entry_prologue<C: Isa>(n: u32) -> [(Insn, Option<Step>); 3] {
+    let home = C::SHADOW_BYTES as i32;
+    let alloc = area_i32::<C>(n) + home;
+    [
+        (push_r(X::Rbp), Some(Step::Push(Gpr::RBP.number()))),
+        (mov_rr(X::Rbp, X::Rsp), None),
+        (sub_ri(X::Rsp, alloc), Some(Step::Alloc(alloc as u32))),
+    ]
+}
+
+/// What follows the `call` to the body in the C entry: under a
+/// convention with a home area, the body has left that scratch above
+/// rsp, so rsp comes back from rbp. That `lea` is the first
+/// instruction of an epilogue as the Microsoft x64 unwinder reads one,
+/// and it does not depend on rsp: unwinding from the return address
+/// while the body runs, rsp sits where it was before the `call`, not
+/// where the body's `ret` leaves it.
+fn c_entry_tail<C: Isa>() -> impl Iterator<Item = Insn> {
+    let back = (C::SHADOW_BYTES > 0).then(|| lea_rm(X::Rsp, Mem::base_disp(X::Rbp, 0)));
+    back.into_iter().chain([pop_r(X::Rbp), ret()])
+}
+
 /// The instructions of the C entry of a function taking `n` stack
 /// slots, the `call` to the body still to be patched.
 fn c_entry_insns<C: Isa>(n: u32) -> impl Iterator<Item = Insn> {
@@ -80,18 +107,10 @@ fn c_entry_insns<C: Isa>(n: u32) -> impl Iterator<Item = Insn> {
             mov_mr(Mem::base_disp(X::Rsp, home + 8 * j), RA),
         ]
     });
-    // the body releases its area and leaves the scratch above it
-    let scratch = (home > 0).then(|| add_ri(X::Rsp, home));
-    [
-        push_r(X::Rbp),
-        mov_rr(X::Rbp, X::Rsp),
-        sub_ri(X::Rsp, area_i32::<C>(n) + home),
-    ]
-    .into_iter()
-    .chain(copies)
-    .chain([call_rel32()])
-    .chain(scratch)
-    .chain([pop_r(X::Rbp), ret()])
+    (c_entry_prologue::<C>(n).into_iter().map(|(i, _)| i))
+        .chain(copies)
+        .chain([call_rel32()])
+        .chain(c_entry_tail::<C>())
 }
 
 /// The length of [`c_entry`]`(n)`.
@@ -106,15 +125,9 @@ pub(super) fn c_entry<C: Isa>(n: u32) -> Vec<u8> {
     for insn in c_entry_insns::<C>(n) {
         put(&mut code, insn);
     }
-    // the `call` is followed by `pop rbp; ret`, two bytes, after the
-    // scratch is given back
     let body = code.len();
-    let back = if C::SHADOW_BYTES > 0 {
-        add_ri(X::Rsp, C::SHADOW_BYTES as i32).len()
-    } else {
-        0
-    };
-    patch_rel32(&mut code, body - 6 - back, body);
+    let tail: usize = c_entry_tail::<C>().map(|i| i.len()).sum();
+    patch_rel32(&mut code, body - tail - 4, body);
     code
 }
 

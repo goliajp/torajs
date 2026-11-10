@@ -75,6 +75,9 @@ mod sibcall;
 mod sibcall_tests;
 #[cfg(test)]
 mod tests;
+mod unwind;
+#[cfg(test)]
+mod unwind_tests;
 mod win64;
 #[cfg(test)]
 mod win64_tests;

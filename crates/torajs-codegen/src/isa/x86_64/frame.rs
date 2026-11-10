@@ -36,6 +36,7 @@ use super::regs::{gpr, xmm};
 use crate::frame::FrameLayout;
 use crate::isa::Isa;
 use crate::reg::{Fpr, Gpr};
+use crate::unwind::Step;
 
 pub(super) fn put(code: &mut Vec<u8>, insn: Insn) {
     code.extend_from_slice(insn.as_bytes());
@@ -49,15 +50,20 @@ pub(super) fn saved<C: Isa>(frame: &FrameLayout) -> impl DoubleEndedIterator<Ite
 
 /// The callee-saved xmm registers the frame saves, each with its slot.
 pub(super) fn saved_xmm<C: Isa>(frame: &FrameLayout) -> impl Iterator<Item = (Fpr, Mem)> + '_ {
+    saved_xmm_at::<C>(frame).map(|(f, off)| (f, rsp_at(off)))
+}
+
+/// [`saved_xmm`] with each slot's offset from rsp.
+fn saved_xmm_at<C: Isa>(frame: &FrameLayout) -> impl Iterator<Item = (Fpr, u32)> + '_ {
     const { assert!(C::FP_CALLEE_SAVED_SCRATCH.is_empty() || C::FP_SAVE_BYTES == 16) };
     (C::FP_CALLEE_SAVED_SCRATCH.iter().copied())
         .filter(|f| frame.callee_saved_fpr_mask & (1 << f.number()) != 0)
         .zip(0..)
-        .map(|(f, k)| {
-            let off = frame.alloca_bytes + 16 * k;
-            let off = i32::try_from(off).expect("frame below 2 GiB");
-            (f, Mem::base_disp(X::Rsp, off))
-        })
+        .map(|(f, k)| (f, frame.alloca_bytes + 16 * k))
+}
+
+fn rsp_at(off: u32) -> Mem {
+    Mem::base_disp(X::Rsp, i32::try_from(off).expect("frame below 2 GiB"))
 }
 
 /// Bytes the prologue subtracts from rsp after its pushes.
@@ -71,21 +77,36 @@ pub(super) fn prologue<C: Isa>(frame: &FrameLayout, code: &mut Vec<u8>) {
     if frame.is_trivial() {
         return;
     }
-    put(code, push_r(X::Rbp));
-    put(code, mov_rr(X::Rbp, X::Rsp));
-    for g in saved::<C>(frame) {
-        put(code, push_r(gpr(g)));
-    }
-    let carve = carve(frame);
-    if carve > 0 {
-        put(code, sub_ri(X::Rsp, carve));
-    }
-    for (f, m) in saved_xmm::<C>(frame) {
-        put(code, movaps_mx(m, xmm(f)));
+    for (insn, _) in prologue_steps::<C>(frame) {
+        put(code, insn);
     }
     if let Some(g) = frame.zeroed {
         put(code, xor32_rr(gpr(g), gpr(g)));
     }
+}
+
+/// The instructions of the prologue of a non-trivial frame, each with
+/// what an unwinder undoes of it.
+pub(super) fn prologue_steps<C: Isa>(
+    frame: &FrameLayout,
+) -> impl Iterator<Item = (Insn, Option<Step>)> + '_ {
+    let carve = carve(frame);
+    let pushes = saved::<C>(frame).map(|g| (push_r(gpr(g)), Some(Step::Push(g.number()))));
+    let alloc = (carve > 0).then(|| (sub_ri(X::Rsp, carve), Some(Step::Alloc(carve as u32))));
+    let saves = saved_xmm_at::<C>(frame).map(|(f, off)| {
+        (
+            movaps_mx(rsp_at(off), xmm(f)),
+            Some(Step::SaveVector(f.number(), off)),
+        )
+    });
+    [
+        (push_r(X::Rbp), Some(Step::Push(Gpr::RBP.number()))),
+        (mov_rr(X::Rbp, X::Rsp), None),
+    ]
+    .into_iter()
+    .chain(pushes)
+    .chain(alloc)
+    .chain(saves)
 }
 
 /// Where incoming stack slot 0 sits from this frame's rsp: past the
