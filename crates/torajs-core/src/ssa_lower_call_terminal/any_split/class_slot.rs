@@ -4,7 +4,7 @@
 use crate::ast::{Ast, Stmt};
 use crate::ssa::{BinOp, BlockId, IPred, InstKind, Operand, StructId, Type, ValueId};
 use crate::ssa_lower::LowerCtx;
-use crate::ssa_lower_anyv_inline::{bin, branch, emit_bits, emit_is_cell, inst};
+use crate::ssa_lower_anyv_inline::{bin, branch, cmp_zero, emit_bits, inst};
 
 /// The bytes 4..12 of a cell, `type_tag u16 | flags u16 | class tag
 /// u32`, are one load at this offset; masked with [`HDR_WORD_MASK`],
@@ -12,6 +12,11 @@ use crate::ssa_lower_anyv_inline::{bin, branch, emit_bits, emit_is_cell, inst};
 /// (`cell_slot_flow` reads the test back as a proof of layout).
 pub(crate) const HDR_WORD_OFF: u64 = crate::ssa_lower::OBJ_CLASS_TAG_OFF - 4;
 pub(crate) const HDR_WORD_MASK: i64 = 0xFFFF_FFFF_0000_FFFF_u64 as i64;
+
+/// The bits a heap cell has clear: the top 16 and `TAG_BIT_TYPE_OTHER`
+/// (every number, ShortStr and sentinel encoding sets one of them).
+const CELL_MASK: i64 =
+    (torajs_abi::nanbox::TOP_16_MASK | torajs_abi::nanbox::TAG_BIT_TYPE_OTHER) as i64;
 
 /// The original annotation of each parameter the clone `clone` of
 /// `base` spells otherwise, in order; `None` when one has none.
@@ -63,11 +68,22 @@ pub(super) fn emit_test(
     tags: &[u32],
     wide_blk: BlockId,
 ) -> ValueId {
+    let nonzero_blk = ctx.f.add_block();
     let hdr_blk = ctx.f.add_block();
     let next = ctx.f.add_block();
     let bits = emit_bits(ctx, av);
-    let is_cell = emit_is_cell(ctx, bits);
-    branch(ctx, is_cell, hdr_blk, wide_blk);
+    // one exit per condition: a branch on their conjunction came out
+    // as two `cset`s and an `and` ahead of it
+    let tagged = inst(
+        ctx,
+        bin(BinOp::And, bits, Operand::ConstI64(CELL_MASK)),
+        Type::I64,
+    );
+    let untagged = inst(ctx, cmp_zero(IPred::Eq, tagged), Type::Bool);
+    branch(ctx, untagged, nonzero_blk, wide_blk);
+    ctx.cur_block = nonzero_blk;
+    let nonzero = inst(ctx, cmp_zero(IPred::Ne, bits), Type::Bool);
+    branch(ctx, nonzero, hdr_blk, wide_blk);
     ctx.cur_block = hdr_blk;
     let p = inst(ctx, InstKind::IntToPtr(Operand::Value(bits)), Type::Ptr);
     let word = inst(
