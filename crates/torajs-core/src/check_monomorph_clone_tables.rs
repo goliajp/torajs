@@ -67,7 +67,9 @@ pub(crate) fn carry_demoted(
 
 /// Copy every per-ExprId registry entry from the cloned-from ids to
 /// their clones.
-pub(crate) fn carry(owned_ast: &mut Ast, id_map: &[(ExprId, ExprId)]) {
+pub(crate) fn carry(owned_ast: &mut Ast, id_map: &mut Vec<(ExprId, ExprId)>) {
+    carry_side_exprs(owned_ast, id_map);
+    let id_map: &[(ExprId, ExprId)] = id_map;
     let groups: Vec<(ExprId, i64)> = id_map
         .iter()
         .filter_map(|&(old, new)| {
@@ -134,18 +136,34 @@ pub(crate) fn carry(owned_ast: &mut Ast, id_map: &[(ExprId, ExprId)]) {
     owned_ast.field_default_objlits.extend(owners);
     carry_optchain(owned_ast, id_map);
     carry_rest_packed(owned_ast, id_map);
-    carry_guarded_writes(owned_ast, id_map);
 }
 
-/// `guarded_writes` — a cloned write keeps its dead-zone check, on a
-/// copy of its own: the check is no child of the body, and one id read
-/// from two bodies is the collision a clone exists to avoid.
-pub(crate) fn carry_guarded_writes(owned_ast: &mut Ast, id_map: &[(ExprId, ExprId)]) {
-    for &(old, new) in id_map {
+/// The expressions a side table owns rather than the body —
+/// `guarded_writes` (a write's dead-zone check) and
+/// `objlit_computed_keys` (a `{ [k]: v }` field's key) — each on a copy
+/// of its own: one id read from two bodies is the collision a clone
+/// exists to avoid, and a literal that lost its key stores the field
+/// under its `__computed_<n>__` sentinel, so `o[k]` reads undefined.
+///
+/// Runs first: each copy's pairs join `id_map`, so a nested key, a
+/// closure built inside a key and every table carried after this
+/// follow the copy as they follow the body.
+pub(crate) fn carry_side_exprs(owned_ast: &mut Ast, id_map: &mut Vec<(ExprId, ExprId)>) {
+    let mut i = 0;
+    while i < id_map.len() {
+        let (old, new) = id_map[i];
         if let Some(&ok) = owned_ast.guarded_writes.get(&old) {
-            let copy = deep_clone_expr(owned_ast, &mut Vec::new(), ok);
+            let copy = deep_clone_expr(owned_ast, id_map, ok);
             owned_ast.guarded_writes.insert(new, copy);
         }
+        if let Some(&key) = owned_ast.objlit_computed_keys.get(&old) {
+            let copy = deep_clone_expr(owned_ast, id_map, key);
+            owned_ast.objlit_computed_keys.insert(new, copy);
+        }
+        if let Some(&getter) = owned_ast.objlit_computed_accessors.get(&old) {
+            owned_ast.objlit_computed_accessors.insert(new, getter);
+        }
+        i += 1;
     }
 }
 
