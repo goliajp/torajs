@@ -116,18 +116,17 @@ pub(super) fn follow(ast: &Ast, asks: &mut HashMap<ExprId, String>) -> bool {
     while more {
         more = false;
         for (read, to) in &edges {
-            let from = uses.get(read).into_iter().flatten();
-            let Some(ann) = from
-                .filter_map(|d| asks.get(d))
-                .max_by_key(|a| *a == "any[]")
-            else {
-                continue;
-            };
-            let ann = ann.clone();
-            for d in to {
-                if decls.get(d).is_some_and(|a| admits(*a, &ann)) && ask(asks, *d, ann.clone()) {
-                    more = true;
-                    grew = true;
+            // every declaration the read may name hands on its ask: `ask` joins
+            // them, so the outcome does not hang on the order of `uses`
+            let from: Vec<String> = (uses.get(read).into_iter().flatten())
+                .filter_map(|d| asks.get(d).cloned())
+                .collect();
+            for ann in &from {
+                for d in to {
+                    if decls.get(d).is_some_and(|a| admits(*a, ann)) && ask(asks, *d, ann.clone()) {
+                        more = true;
+                        grew = true;
+                    }
                 }
             }
         }
