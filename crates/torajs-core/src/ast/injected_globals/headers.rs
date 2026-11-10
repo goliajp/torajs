@@ -33,12 +33,18 @@ use super::headers_src::{INIT_FN_SRC, class_src};
 
 pub(super) const NAME: &str = "Headers";
 
+/// Whether the class is injected: the program reads `Headers` free and
+/// neither declares nor binds it.
+pub(super) fn wanted(ast: &Ast) -> bool {
+    let own = toplevel_binds(ast, NAME) || super::declares_class(ast, NAME);
+    !own && super::read_free(ast, NAME)
+}
+
 /// Run only for a program that spells `Headers` (the entry scan of
 /// `injected_globals`).
 #[inline(never)]
 pub(super) fn inject(ast: &mut Ast) {
-    let own = toplevel_binds(ast, NAME) || super::declares_class(ast, NAME);
-    if own || !super::read_free(ast, NAME) {
+    if !wanted(ast) {
         return;
     }
     let init = takes_init(ast);

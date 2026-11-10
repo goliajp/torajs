@@ -84,14 +84,22 @@ pub fn inject_web_globals(ast: &mut Ast) {
     if btoa && inject_base64::inject(ast, inject_base64::BTOA) {
         dom = true;
     }
-    // a value it cannot clone is a DataCloneError
-    if sclone && inject_structured_clone::inject(ast, program_exprs) {
-        dom = true;
-    }
     // the injected event and abort classes build DOMExceptions through
     // the factory
-    if event && inject_event::inject(ast) {
-        dom = true;
+    let mut platform = Vec::new();
+    if event {
+        platform = inject_event::inject(ast);
+        dom |= !platform.is_empty();
+    }
+    // a value it cannot clone is a DataCloneError, an instance of an
+    // injected platform class among them
+    if sclone {
+        if headers && headers::wanted(ast) {
+            platform.push(headers::NAME);
+        }
+        if inject_structured_clone::inject(ast, program_exprs, &platform) {
+            dom = true;
+        }
     }
     if dom {
         inject_dom_exception::inject(ast);
@@ -309,5 +317,54 @@ mod tests {
         inject_web_globals(&mut ast);
         assert!(crate::ast::toplevel_binds(&ast, "crypto"));
         assert!(crate::ast::toplevel_binds(&ast, "DOMException"));
+    }
+
+    /// The right-hand class names of every `instanceof` after injection.
+    fn instanceof_classes(src: &str) -> Vec<String> {
+        let mut ast = parsed(src);
+        inject_web_globals(&mut ast);
+        let mut seen: Vec<String> = (ast.exprs.iter())
+            .filter_map(|e| match e {
+                crate::ast::Expr::InstanceOf { rhs, .. } => match ast.get_expr(*rhs) {
+                    crate::ast::Expr::Ident(n) => Some(n.clone()),
+                    _ => None,
+                },
+                _ => None,
+            })
+            .collect();
+        seen.sort();
+        seen
+    }
+
+    /// The `instanceof` classes a program that also clones has beyond
+    /// those of the program alone and of a program that only clones.
+    fn clone_adds(program: &str) -> Vec<String> {
+        const CLONE: &str = "console.log(structuredClone(1));\n";
+        let mut with = instanceof_classes(&format!("{program}{CLONE}"));
+        for n in instanceof_classes(program)
+            .into_iter()
+            .chain(instanceof_classes(CLONE))
+        {
+            let i = with.iter().position(|w| *w == n).expect("still tested");
+            with.remove(i);
+        }
+        with
+    }
+
+    #[test]
+    fn structured_clone_refuses_only_the_platform_classes_the_program_gets() {
+        assert!(clone_adds("").is_empty());
+        assert_eq!(clone_adds("new Headers();\n"), ["Headers"]);
+        let abort = "new AbortController();\n";
+        assert_eq!(
+            clone_adds(abort),
+            ["AbortController", "Event", "EventTarget"]
+        );
+        assert_eq!(clone_adds("new Event(\"x\");\n"), ["Event", "EventTarget"]);
+        assert!(clone_adds("class Headers {}\nnew Headers();\n").is_empty());
+        assert_eq!(
+            clone_adds("class Event {}\nnew AbortController();\n"),
+            ["AbortController", "EventTarget", "__Event"]
+        );
     }
 }

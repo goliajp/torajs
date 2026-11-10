@@ -13,11 +13,11 @@
 //! maximum when the source is), typed arrays and DataView (the whole
 //! buffer once, each view rebuilt over it, a length-tracking view
 //! tracking again), and Boolean / Number / String objects. A function,
-//! a Symbol, a Promise, a WeakMap / WeakSet / WeakRef /
-//! FinalizationRegistry, a detached buffer and a view out of bounds
-//! throw a DataCloneError. Any other object is copied as a plain
-//! object, a generator object too, which the spec refuses: the walk
-//! tells kinds apart with `instanceof`, since
+//! a Symbol, a Promise, a WeakMap / WeakSet / WeakRef / FinalizationRegistry,
+//! a detached buffer, a view out of bounds and an injected platform object
+//! (`$PLATFORM` in [`SRC`]) throw a DataCloneError. Any other object is
+//! copied as a plain object, a generator object too, which the spec
+//! refuses: the walk tells kinds apart with `instanceof`, since
 //! `Object.prototype.toString.call` links the dynamic call path (about
 //! 0.8 MB). An object met a second time answers its first copy, so
 //! cycles and shared references survive. A primitive with no options
@@ -199,7 +199,7 @@ function __sc_opaque(v: any): boolean {
     v instanceof WeakSet ||
     v instanceof WeakRef ||
     v instanceof FinalizationRegistry ||
-    v instanceof Symbol
+    v instanceof Symbol$PLATFORM
   );
 }
 

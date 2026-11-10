@@ -26,17 +26,22 @@ fn read_free(ast: &Ast) -> bool {
 
 /// Run only for a program that spells `structuredClone` (the entry scan
 /// of `injected_globals`), whose own expressions are the first
-/// `program_exprs` of the arena; answers whether the function was
-/// injected, which then needs the DOMException factory.
+/// `program_exprs` of the arena; `platform` names the injected classes
+/// whose instances are a DataCloneError. Answers whether the function
+/// was injected, which then needs the DOMException factory.
 #[inline(never)]
-pub(super) fn inject(ast: &mut Ast, program_exprs: usize) -> bool {
+pub(super) fn inject(ast: &mut Ast, program_exprs: usize, platform: &[&str]) -> bool {
     if !read_free(ast) {
         return false;
     }
     use super::structured_clone_src as sc;
     let (regexp, string_object) = makes(ast, program_exprs);
+    let tests: String = platform
+        .iter()
+        .map(|c| format!(" ||\n    v instanceof {c}"))
+        .collect();
     let src = [
-        sc::SRC,
+        sc::SRC.replace("$PLATFORM", &tests).as_str(),
         if regexp { sc::REGEXP } else { sc::REGEXP_NONE },
         if string_object {
             sc::STRING_OBJECT
@@ -166,7 +171,7 @@ mod tests {
         let tokens = lexer::tokenize(src).expect("lexes");
         let mut ast: Ast = parser::parse(src, &tokens).expect("parses");
         let n = ast.exprs.len();
-        let done = inject(&mut ast, n);
+        let done = inject(&mut ast, n, &[]);
         assert_eq!(done, done && toplevel_binds(&ast, NAME));
         done
     }

@@ -23,16 +23,20 @@ pub(super) const SIGNAL: &str = "AbortSignal";
 pub(super) const CONTROLLER: &str = "AbortController";
 
 /// Run only for a program that spells one of the names (the entry scan
-/// of `injected_globals`); answers whether the classes were injected.
+/// of `injected_globals`); answers the names the injected classes are
+/// declared as whose instances no other one's `instanceof` covers
+/// (`Event`, `EventTarget`, and `AbortController` with the abort
+/// classes; an `AbortSignal` is an `EventTarget`), none when nothing
+/// was injected.
 #[inline(never)]
-pub(super) fn inject(ast: &mut Ast) -> bool {
+pub(super) fn inject(ast: &mut Ast) -> Vec<&'static str> {
     let free = free_reads(ast);
     let read = |name: &str| {
         super::reads_through_global_object(ast, name) || free.iter().any(|n| n == name)
     };
     let abort = read(SIGNAL) || read(CONTROLLER);
     if !abort && !read(EVENT) && !read(TARGET) {
-        return false;
+        return Vec::new();
     }
     let mut bindings = vec![
         Binding::of(ast, EVENT, "__Event"),
@@ -60,7 +64,11 @@ pub(super) fn inject(ast: &mut Ast) -> bool {
         }
     }
     super::parse_in_front(ast, &src, "Event");
-    true
+    let mut roots = vec![bindings[0].class, bindings[1].class];
+    if abort {
+        roots.push(bindings[3].class);
+    }
+    roots
 }
 
 /// The name an injected class is declared as.
@@ -94,7 +102,7 @@ mod tests {
     fn injected(src: &str) -> (bool, Ast) {
         let tokens = lexer::tokenize(src).expect("lexes");
         let mut ast: Ast = parser::parse(src, &tokens).expect("parses");
-        let done = inject(&mut ast);
+        let done = !inject(&mut ast).is_empty();
         (done, ast)
     }
 

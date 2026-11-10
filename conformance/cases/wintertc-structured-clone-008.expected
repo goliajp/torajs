@@ -1,0 +1,5 @@
+false {"a":1,"b":"two"}
+false {"type":"x"}
+controller true DataCloneError
+signal true DataCloneError
+{"type":"x","bubbles":false}
