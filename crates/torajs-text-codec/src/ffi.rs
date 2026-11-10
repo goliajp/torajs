@@ -18,12 +18,12 @@ unsafe extern "C" {
     fn __torajs_str_alloc(bytes: *const u8, len: i64) -> *mut u8;
 }
 
-/// The bytes a view or buffer holds right now; a detached or
-/// out-of-bounds one holds none.
+/// The bytes a view or buffer holds right now, none when detached or out of bounds.
 ///
 /// # Safety
 /// `v` is a live AnyValue; the slice lives until user code runs.
-unsafe fn buffer_source<'a>(v: AnyValue) -> Option<&'a [u8]> {
+#[inline(always)]
+pub unsafe fn buffer_source<'a>(v: AnyValue) -> Option<&'a [u8]> {
     let span = unsafe {
         if v == VALUE_UNDEFINED {
             None
@@ -98,15 +98,15 @@ pub unsafe extern "C" fn __torajs_text_encoded_len(s: *const c_void, units: f64)
 }
 
 /// Where a decoder's state sits in its six-byte state array.
-const PENDING_LEN: usize = 0;
+pub const PENDING_LEN: usize = 0;
 const PENDING: usize = 1;
-const BOM_SEEN: usize = 4;
-const DO_NOT_FLUSH: usize = 5;
+pub const BOM_SEEN: usize = 4;
+pub const DO_NOT_FLUSH: usize = 5;
 
 /// The bits of `decode`'s flags argument.
-const FATAL: u32 = 1;
-const IGNORE_BOM: u32 = 2;
-const STREAM: u32 = 4;
+pub const FATAL: u32 = 1;
+pub const IGNORE_BOM: u32 = 2;
+pub const STREAM: u32 = 4;
 
 /// `TextDecoder.prototype.decode(input, options)`: an owned Str, or
 /// null with a pending TypeError when `input` is no BufferSource or a

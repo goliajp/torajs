@@ -106,11 +106,7 @@ fn declare_host_kernels(
             util_types::IS_PROMISE => util_types_used = true,
             n if clone_kernels::bit(n) != 0 => clone_kernels_used |= clone_kernels::bit(n),
             url::INSPECT => url_printed = true,
-            text_codec::LABEL
-            | text_codec::ENCODE
-            | text_codec::ENCODE_INTO
-            | text_codec::ENCODED_LEN
-            | text_codec::DECODE => text_codec_used = true,
+            n if text_codec::is_kernel(n) => text_codec_used = true,
             base64::BTOA_VALID | base64::BTOA => btoa_used = true,
             base64::ATOB_VALID | base64::ATOB => atob_used = true,
             n if url::is_kernel(n) => url_used = true,
@@ -149,7 +145,7 @@ fn declare_host_kernels(
         procx::declare(module, fn_table);
     }
     if text_codec_used {
-        text_codec::declare(module, fn_table);
+        text_codec::declare(ast, module, fn_table);
     }
     if btoa_used {
         base64::declare(module, fn_table, false);

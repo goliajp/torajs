@@ -71,4 +71,5 @@ torajs-regexp-lane = { path = "../torajs-regexp-lane" }
 torajs-regexp-protocol = { path = "../torajs-regexp-protocol" }
 torajs-url-rt = { path = "../torajs-url-rt" }
 torajs-text-codec = { path = "../torajs-text-codec" }
+torajs-text-legacy = { path = "../torajs-text-legacy" }
 torajs-net-rt = { path = "../torajs-net-rt" }

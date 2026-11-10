@@ -491,6 +491,7 @@ version = "0.1.0"
 dependencies = [
  "torajs-abi",
  "torajs-buffer",
+ "torajs-encoding",
  "torajs-fmt",
  "torajs-rc",
  "torajs-regex",
@@ -550,6 +551,10 @@ dependencies = [
 
 [[package]]
 name = "torajs-elf"
+version = "0.1.0"
+
+[[package]]
+name = "torajs-encoding"
 version = "0.1.0"
 
 [[package]]
@@ -847,6 +852,7 @@ dependencies = [
  "torajs-structmeta",
  "torajs-syscall",
  "torajs-text-codec",
+ "torajs-text-legacy",
  "torajs-throw",
  "torajs-url-rt",
  "torajs-value-drop",
@@ -895,6 +901,17 @@ dependencies = [
  "torajs-anyvalue",
  "torajs-buffer",
  "torajs-rc",
+]
+
+[[package]]
+name = "torajs-text-legacy"
+version = "0.1.0"
+dependencies = [
+ "torajs-anyvalue",
+ "torajs-buffer",
+ "torajs-encoding",
+ "torajs-rc",
+ "torajs-text-codec",
 ]
 
 [[package]]

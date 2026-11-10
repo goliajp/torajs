@@ -1,0 +1,273 @@
+//! The `TextDecoder` class a program gets, by what the compiler can
+//! read of the labels it is constructed with (Encoding §8.2):
+//!
+//! - every construction names UTF-8 by a string literal, or no label
+//!   (or names an encoding the constructor rejects): the UTF-8 class,
+//!   which links no other decoder and no label table;
+//! - every construction has a string literal label: a class that
+//!   compares the label against those literals and calls the decode
+//!   kernel of each encoding they name, so only those encodings'
+//!   decoders and indexes are linked;
+//! - otherwise (a label read at run time, the class used as a value,
+//!   reached through the global object or the `util` module): a class
+//!   that looks the label up in the standard's table at run time and
+//!   decodes through the kernel that links every decoder.
+//!
+//! The constructor rejects the replacement encoding (§8.2 step 2) and,
+//! for now, the multi-byte CJK encodings, which have no decoder yet.
+
+use std::borrow::Cow;
+
+use torajs_encoding::Encoding;
+
+use crate::ast::{Ast, Expr};
+use crate::ssa_lower_call_class_synth::text_codec::{DECODE, decode_kernel, has_kernel};
+
+macro_rules! fields {
+    () => {
+        r#"{
+  #encoding: string = "utf-8";
+  #fatal: boolean;
+  #ignoreBOM: boolean;
+"#
+    };
+}
+
+macro_rules! ctor_head {
+    () => {
+        r#"  constructor(label: string = "utf-8", options?: any) {
+    if (options != null && typeof options !== "object" && typeof options !== "function") {
+      throw new TypeError("The \"options\" argument must be of type object.");
+    }
+    this.#fatal = options != null && options.fatal ? true : false;
+    this.#ignoreBOM = options != null && options.ignoreBOM ? true : false;
+"#
+    };
+}
+
+macro_rules! reject {
+    () => {
+        r#"throw new RangeError("Unsupported encoding label \"" + label + "\"");"#
+    };
+}
+
+macro_rules! decode_head {
+    () => {
+        r#"  decode(input?: any, options?: any): string {
+    const stream: boolean = options != null && options.stream ? true : false;
+    const flags: number = (this.#fatal ? 1 : 0) + (this.#ignoreBOM ? 2 : 0) + (stream ? 4 : 0);
+"#
+    };
+}
+
+macro_rules! tail {
+    () => {
+        r#"  get encoding(): string {
+    return this.#encoding;
+  }
+  get fatal(): boolean {
+    return this.#fatal;
+  }
+  get ignoreBOM(): boolean {
+    return this.#ignoreBOM;
+  }
+  static {
+    for (const n of ["decode", "encoding", "fatal", "ignoreBOM"]) {
+      Object.defineProperty(TextDecoder.prototype, n, { enumerable: true });
+    }
+    Object.defineProperty(TextDecoder.prototype, Symbol.toStringTag, {
+      value: "TextDecoder",
+      configurable: true,
+    });
+  }
+}"#
+    };
+}
+
+/// The class body of a program whose decoders are all UTF-8.
+pub(super) const UTF8: &str = concat!(
+    fields!(),
+    "  #state: any = new Uint8Array(6);\n",
+    ctor_head!(),
+    "    if (!__torajs_text_label_is_utf8(label)) {\n      ",
+    reject!(),
+    "\n    }\n  }\n",
+    decode_head!(),
+    "    return __torajs_text_decode(input, this.#state, flags);\n  }\n",
+    tail!(),
+);
+
+/// The constructor of a `TextDecoder` accepts the encoding.
+fn accepted(e: Encoding) -> bool {
+    e == Encoding::Utf8 || has_kernel(e)
+}
+
+/// What the compiler reads of a program's labels.
+#[derive(Debug, PartialEq)]
+pub(super) enum Labels {
+    /// UTF-8 alone.
+    Utf8,
+    /// Each string literal a construction passes that names an accepted
+    /// encoding, with that encoding.
+    Literal(Vec<(String, Encoding)>),
+    /// Some label is read at run time.
+    Runtime,
+}
+
+/// The labels of every construction of the free name `name`, where
+/// `hidden_observed` says the `util` module's binding can hand the class
+/// out.
+pub(super) fn labels(ast: &Ast, name: &str, hidden_observed: bool) -> Labels {
+    if hidden_observed {
+        return Labels::Runtime;
+    }
+    const GLOBAL: &str = "globalThis";
+    let member_objs: std::collections::HashSet<_> = (ast.exprs.iter())
+        .filter_map(|e| match e {
+            Expr::Member { obj, .. } => Some(*obj),
+            _ => None,
+        })
+        .collect();
+    let mut found: Vec<(String, Encoding)> = Vec::new();
+    for (i, e) in ast.exprs.iter().enumerate() {
+        let label = match e {
+            Expr::Ident(n) if n == GLOBAL => {
+                // the global object as a value can be asked for the class
+                if !member_objs.contains(&crate::ast::ExprId(i as u32)) {
+                    return Labels::Runtime;
+                }
+                continue;
+            }
+            Expr::Ident(n) | Expr::Member { name: n, .. } if n == name => return Labels::Runtime,
+            Expr::String(s) if *s == name => return Labels::Runtime,
+            Expr::New {
+                class_name, args, ..
+            } if class_name == name => match args.first() {
+                None => continue,
+                Some(&a) => match ast.get_expr(a) {
+                    Expr::String(s) => s.as_bytes(),
+                    _ => return Labels::Runtime,
+                },
+            },
+            _ => continue,
+        };
+        let Some(e) = Encoding::for_label(label).filter(|&e| accepted(e)) else {
+            continue;
+        };
+        // an accepted label is ASCII
+        let label = String::from_utf8_lossy(label).into_owned();
+        if !found.iter().any(|(l, _)| *l == label) {
+            found.push((label, e));
+        }
+    }
+    if found.iter().all(|&(_, e)| e == Encoding::Utf8) {
+        Labels::Utf8
+    } else {
+        Labels::Literal(found)
+    }
+}
+
+/// The class body for `labels`.
+pub(super) fn body(labels: &Labels) -> Cow<'static, str> {
+    let (fields, ctor, decode) = match labels {
+        Labels::Utf8 => return Cow::Borrowed(UTF8),
+        Labels::Literal(found) => literal(found),
+        Labels::Runtime => runtime(),
+    };
+    let mut s = String::from(fields!());
+    s.push_str(fields);
+    s.push_str(ctor_head!());
+    s.push_str(&ctor);
+    s.push_str("  }\n");
+    s.push_str(decode_head!());
+    s.push_str(&decode);
+    s.push_str("  }\n");
+    s.push_str(tail!());
+    Cow::Owned(s)
+}
+
+/// The name `encoding` answers.
+fn lower_name(e: Encoding) -> String {
+    e.name().to_ascii_lowercase()
+}
+
+/// A JavaScript string literal of the ASCII `s`.
+fn quoted(s: &str) -> String {
+    let mut q = String::from("\"");
+    for c in s.chars() {
+        match c {
+            '"' | '\\' => q.extend(['\\', c]),
+            '\t' => q.push_str("\\t"),
+            '\n' => q.push_str("\\n"),
+            '\x0C' => q.push_str("\\f"),
+            '\r' => q.push_str("\\r"),
+            _ => q.push(c),
+        }
+    }
+    q.push('"');
+    q
+}
+
+/// The fields past the attributes', the constructor's label steps and
+/// the decode dispatch for the literal labels `found`: the decoder keeps
+/// its encoding's ordinal in a field.
+fn literal(found: &[(String, Encoding)]) -> (&'static str, String, String) {
+    let mut ctor = String::from("    const k: number = ");
+    let utf8 = (String::from("utf-8"), Encoding::Utf8);
+    for (l, e) in found.iter().chain([&utf8]) {
+        ctor.push_str(&format!("label === {} ? {} : ", quoted(l), *e as u8));
+    }
+    ctor.push_str(concat!(
+        "-1;\n    if (k < 0) {\n      ",
+        reject!(),
+        "\n    }\n"
+    ));
+    let mut kinds: Vec<Encoding> = (found.iter().map(|&(_, e)| e))
+        .filter(|&e| e != Encoding::Utf8)
+        .collect();
+    kinds.sort();
+    kinds.dedup();
+    ctor.push_str("    this.#encoding = ");
+    let mut decode = String::new();
+    for e in &kinds {
+        let k = *e as u8;
+        ctor.push_str(&format!("k === {k} ? {} : ", quoted(&lower_name(*e))));
+        decode.push_str(&format!(
+            "    if (this.#kind === {k}) {{\n      return {}(input, this.#state, flags);\n    }}\n",
+            decode_kernel(*e)
+        ));
+    }
+    ctor.push_str("\"utf-8\";\n    this.#kind = k;\n");
+    decode.push_str(&format!(
+        "    return {DECODE}(input, this.#state, flags);\n"
+    ));
+    let fields = "  #state: any = new Uint8Array(6);\n  #kind: number = 0;\n";
+    (fields, ctor, decode)
+}
+
+/// The fields past the attributes', the constructor's label steps and
+/// the decode for a label read at run time: the encoding's ordinal is
+/// the state array's seventh byte, which the dispatch kernel reads.
+fn runtime() -> (&'static str, String, String) {
+    let (lo, hi) = rejected_kinds();
+    let ctor = format!(
+        "    const k: number = __torajs_text_label_index(label);\n    if (k < 0 || (k >= {lo} && k <= {hi})) {{\n      {}\n    }}\n    this.#encoding = __torajs_text_encoding_name(label);\n    this.#state[6] = k;\n",
+        reject!()
+    );
+    let decode = "    return __torajs_text_decode_kind(input, this.#state, flags);\n".to_string();
+    ("  #state: any = new Uint8Array(7);\n", ctor, decode)
+}
+
+/// The first and last ordinal the constructor rejects, which are all
+/// the ordinals between them.
+fn rejected_kinds() -> (u8, u8) {
+    let mut rejected = (Encoding::ALL.iter())
+        .filter(|&&e| !accepted(e))
+        .map(|&e| e as u8);
+    let lo = rejected.next().expect("some encoding is rejected");
+    (lo, rejected.last().unwrap_or(lo))
+}
+
+#[cfg(test)]
+#[path = "decoder_tests.rs"]
+mod tests;

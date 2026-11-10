@@ -145,11 +145,7 @@ pub(crate) fn try_lower(
         n if clone_kernels::bit(n) != 0 => clone_kernels::try_lower(ctx, n, args),
         n if url::is_kernel(n) => url::try_lower(ctx, n, args),
         n if net::is_kernel(n) => net::try_lower(ctx, n, args),
-        n @ (text_codec::LABEL
-        | text_codec::ENCODE
-        | text_codec::ENCODE_INTO
-        | text_codec::ENCODED_LEN
-        | text_codec::DECODE) => text_codec::try_lower(ctx, n, args),
+        n if text_codec::is_kernel(n) => text_codec::try_lower(ctx, n, args),
         // RFC 20260820-ctor-return-override — the §10.2.2 step 13
         // family lives in the `_ctorret` sibling.
         n if n.starts_with("__torajs_ctor_ret_") || n == crate::ast::new_target_param::REGISTER => {

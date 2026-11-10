@@ -1,0 +1,29 @@
+[package]
+name = "torajs-text-legacy"
+description = "The runtime kernels behind a torajs TextDecoder of an encoding other than UTF-8: the legacy single-byte encodings, x-user-defined and UTF-16LE / UTF-16BE, over torajs-encoding."
+keywords = ["torajs", "encoding", "utf-16", "runtime", "ffi"]
+categories = ["encoding"]
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+authors.workspace = true
+publish = false
+
+[lints]
+workspace = true
+
+# Its own archive, apart from torajs-text-codec's, so a program whose
+# decoders are all UTF-8 links neither these kernels nor their tables.
+[lib]
+crate-type = ["rlib", "staticlib"]
+
+[dependencies]
+# the BufferSource read and the state layout; the UTF-8 kernel and the
+# members this archive shares resolve to the archives listed before it
+torajs-text-codec = { path = "../torajs-text-codec" }
+torajs-encoding = { path = "../torajs-encoding" }
+torajs-buffer = { path = "../torajs-buffer" }
+torajs-rc = { path = "../torajs-rc" }
+torajs-anyvalue = { path = "../torajs-anyvalue" }

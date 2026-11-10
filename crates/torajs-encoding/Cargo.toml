@@ -1,0 +1,18 @@
+[package]
+name = "torajs-encoding"
+description = "The WHATWG Encoding Standard's encodings and labels, with decoders to UTF-8 for the legacy single-byte encodings, x-user-defined and UTF-16LE / UTF-16BE. `no_std` + `alloc`, zero dependencies."
+keywords = ["encoding", "whatwg", "utf-16", "windows-1252", "no-std"]
+categories = ["encoding", "no-std", "text-processing"]
+readme = "README.md"
+documentation = "https://docs.rs/torajs-encoding"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+authors.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]

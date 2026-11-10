@@ -124,11 +124,8 @@ pub(super) fn synthetic_kernel_raises(name: &str, args: &[ExprId]) -> bool {
     }
     // the text codec classes' kernels record a TypeError (no
     // Uint8Array / BufferSource, a fatal decoder's ill-formed input)
-    {
-        use crate::ssa_lower_call_class_synth::text_codec::{DECODE, ENCODE, ENCODE_INTO};
-        if matches!(name, ENCODE | ENCODE_INTO | DECODE) {
-            return true;
-        }
+    if crate::ssa_lower_call_class_synth::text_codec::raises(name) {
+        return true;
     }
     // The parser's synthetic relational calls
     // throw: `in` records a §13.10.1 step-5 TypeError on a
