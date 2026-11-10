@@ -69,6 +69,13 @@ function __Response_body(b: any): string[] {
   }
   return [String(b), "text/plain;charset=UTF-8"];
 }
+// the content type a body implies, unless one is set; a function, so
+// no method of a class calls a method on a local holding a Headers
+function __Response_default_type(headers: Headers, type: string): void {
+  if (!headers.has("content-type")) {
+    headers.append("content-type", type);
+  }
+}
 class __Response_Raw {
   status: number;
   statusText: string;
@@ -229,9 +236,7 @@ class Response {
       throw new TypeError("A Response with a null body status (" + r.status + ") cannot have a body");
     }
     const headers = r.headers;
-    if (!headers.has("content-type")) {
-      headers.append("content-type", "application/json");
-    }
+    __Response_default_type(headers, "application/json");
     const raw = new __Response_Raw(r.status, r.statusText, headers, s, true, "", false, "default");
     return new Response(null, undefined, raw);
   }
