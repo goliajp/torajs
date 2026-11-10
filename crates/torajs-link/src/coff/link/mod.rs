@@ -83,6 +83,13 @@ pub enum PeLinkError {
         site: u32,
         size: usize,
     },
+    /// Two loaded members define `symbol`, at least one of them
+    /// outside a COMDAT: `first` is the definition the link took.
+    DuplicateSymbol {
+        symbol: String,
+        first: String,
+        second: String,
+    },
     /// A weak external whose chain of defaults comes back to itself.
     WeakCycle {
         symbol: String,

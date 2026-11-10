@@ -8,8 +8,8 @@
 //! with the section it is associated with (`.pdata` / `.xdata` with
 //! their function; CodeView ones are never mapped and stay out).
 //!
-//! After the walk, [`super::check`] holds the COMDATs of every loaded
-//! member against the copy that won.
+//! After the walk, [`super::check`] holds the COMDATs and strong
+//! definitions of every loaded member against the copies that won.
 
 use std::collections::{BTreeSet, HashSet};
 
@@ -165,6 +165,6 @@ pub(super) fn reach<'a>(pool: &Pool<'a>, entry: &str) -> Result<Live<'a>, PeLink
             live.unresolved.into_iter().collect(),
         ));
     }
-    super::check::check_comdats(pool, &live.loaded)?;
+    super::check::check(pool, &live.loaded)?;
     Ok(live)
 }

@@ -1,12 +1,12 @@
 //! Objects that would send the link out of bounds or round in circles,
-//! built row by row: each is refused with an error naming what is
-//! wrong.
+//! or that define one name twice, built row by row: each is refused
+//! with an error naming what is wrong.
 
 use torajs_pe::{
-    AuxSectionDefinition, AuxWeakExternal, IMAGE_COMDAT_SELECT_ASSOCIATIVE, IMAGE_REL_AMD64_REL32,
-    IMAGE_SCN_CNT_CODE, IMAGE_SCN_LNK_COMDAT, IMAGE_SCN_MEM_EXECUTE, IMAGE_SCN_MEM_READ,
-    IMAGE_SYM_CLASS_EXTERNAL, IMAGE_SYM_CLASS_STATIC, IMAGE_SYM_CLASS_WEAK_EXTERNAL,
-    IMAGE_WEAK_EXTERN_SEARCH_ALIAS,
+    AuxSectionDefinition, AuxWeakExternal, IMAGE_COMDAT_SELECT_ANY,
+    IMAGE_COMDAT_SELECT_ASSOCIATIVE, IMAGE_REL_AMD64_REL32, IMAGE_SCN_CNT_CODE,
+    IMAGE_SCN_LNK_COMDAT, IMAGE_SCN_MEM_EXECUTE, IMAGE_SCN_MEM_READ, IMAGE_SYM_CLASS_EXTERNAL,
+    IMAGE_SYM_CLASS_STATIC, IMAGE_SYM_CLASS_WEAK_EXTERNAL, IMAGE_WEAK_EXTERN_SEARCH_ALIAS,
 };
 
 use super::*;
@@ -144,4 +144,44 @@ fn a_weak_default_may_be_weak_itself() {
     let out = link(&[&o]).unwrap();
     // `c` is 8 bytes past the field's start, 4 past its end
     assert_eq!(out.sections[0][..4], 4i32.to_le_bytes());
+}
+
+/// An object defining `dup` in a COMDAT of its own (`ANY`).
+fn comdat_dup() -> Vec<u8> {
+    let def = AuxSectionDefinition {
+        length: 16,
+        number_of_relocations: 0,
+        number_of_linenumbers: 0,
+        check_sum: 0,
+        number: 0,
+        selection: IMAGE_COMDAT_SELECT_ANY,
+    };
+    let syms = [
+        sym(b".text", 0, 1, IMAGE_SYM_CLASS_STATIC, 1),
+        def.to_bytes(),
+        sym(b"dup", 0, 1, IMAGE_SYM_CLASS_EXTERNAL, 0),
+    ];
+    object(&[text(CODE | IMAGE_SCN_LNK_COMDAT, &[])], &syms, b"")
+}
+
+#[test]
+fn two_strong_definitions_are_a_duplicate_unless_both_are_comdats() {
+    let dup = |r: Result<PeLinked, PeLinkError>| match r {
+        Err(PeLinkError::DuplicateSymbol { symbol, .. }) => symbol == "dup",
+        _ => false,
+    };
+    let plain = object(
+        &[text(CODE, &[1])],
+        &[start(), sym(b"dup", 8, 1, IMAGE_SYM_CLASS_EXTERNAL, 0)],
+        b"",
+    );
+    let other = object(
+        &[text(CODE, &[])],
+        &[sym(b"dup", 0, 1, IMAGE_SYM_CLASS_EXTERNAL, 0)],
+        b"",
+    );
+    assert!(dup(link(&[&plain, &other])));
+    assert!(dup(link(&[&plain, &comdat_dup()])));
+    let calls = object(&[text(CODE, &[1])], &[start(), undefined(b"dup")], b"");
+    assert!(link(&[&calls, &comdat_dup(), &comdat_dup()]).is_ok());
 }
