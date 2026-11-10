@@ -250,9 +250,11 @@ fn shown(m: &str) -> String {
     }
 }
 
-/// Hand the round's crossings to the AST the lowering reads.
+/// Hand the round's crossings, and whether a class type is open past
+/// them, to the AST the lowering reads.
 pub(crate) fn settle(ast: &mut crate::ast::Ast) {
     ast.class_crossings = NOTES.with(|n| n.borrow().crossings.clone());
+    ast.class_open = super::class_open::size().0;
 }
 
 #[cfg(test)]

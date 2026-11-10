@@ -11,6 +11,12 @@
 //! receiver may hold, the clone the call was retargeted to as the
 //! default arm. A heap-typed widened parameter has no inline test, and
 //! its call always takes the clones.
+//!
+//! The default arm is right only when every instance the receiver may
+//! hold wears a tag the rows list or one that runs the retargeted body.
+//! A receiver whose class the lowering cannot name, or one of a program
+//! that admits an `any` (or an object) into a class type, may hold an
+//! instance of any class, and a call that would take rows goes by name.
 
 use crate::ast::ExprId;
 use crate::check_assignable::class_crossing::slot_bodies;
@@ -57,6 +63,14 @@ impl Wide {
     }
 }
 
+/// The most tag compares a call's rows take before the call goes by name
+/// instead: each compare adds a block and a direct call with the whole
+/// argument list at the site, and past eight of them the chain is
+/// longer than the by-name call it stands in for (a boxed receiver, an
+/// argument buffer and one runtime call), with the average instance
+/// paying four or more compares before its body.
+const MAX_TAGS: usize = 8;
+
 /// The plan of call `eid` of `method` on `recv`, when the checker
 /// retargeted it to an any-widen clone of a class method.
 pub(crate) fn plan(ctx: &LowerCtx<'_>, eid: ExprId, recv: ExprId, method: &str) -> Option<Wide> {
@@ -66,18 +80,23 @@ pub(crate) fn plan(ctx: &LowerCtx<'_>, eid: ExprId, recv: ExprId, method: &str) 
         return None;
     }
     let head = *ctx.fn_table.get(target)?;
-    let Some(cname) = crate::ssa_lower_member_obj_field::class_name_of_expr(ctx, recv) else {
-        return Some(Wide::One(head));
-    };
     let ast = ctx.ast;
+    let Some(cname) = crate::ssa_lower_member_obj_field::class_name_of_expr(ctx, recv) else {
+        return Some(Wide::ByName(head));
+    };
     let Some(bodies) = slot_bodies(ast, &ast.class_crossings, &cname, method) else {
         return Some(Wide::ByName(head));
     };
     if bodies.keys().all(|b| b == base) {
         return Some(Wide::One(head));
     }
+    if ast.class_open {
+        return Some(Wide::ByName(head));
+    }
+    // past the receiver, whose type is each body's own class
     let face = |f: FuncId, name: &str| {
-        let sig = ctx.fn_sig_ids.get(&f).map(|s| &ctx.fn_sigs[s.0 as usize]);
+        let sig = (ctx.fn_sig_ids.get(&f)).map(|s| &ctx.fn_sigs[s.0 as usize]);
+        let sig = sig.map(|(params, ret)| (params.get(1..).unwrap_or(&[]), ret));
         let tier = (
             ast.this_first_argc_fns.get(name),
             ast.this_first_argv_fns.get(name),
@@ -100,6 +119,9 @@ pub(crate) fn plan(ctx: &LowerCtx<'_>, eid: ExprId, recv: ExprId, method: &str) 
         }
         throws |= ctx.may_throw_fns.contains(&clone);
         rows.push((clone, f, tags));
+    }
+    if rows.iter().map(|r| r.2.len()).sum::<usize>() > MAX_TAGS {
+        return Some(Wide::ByName(head));
     }
     Some(Wide::Rows(Rows { head, rows, throws }))
 }

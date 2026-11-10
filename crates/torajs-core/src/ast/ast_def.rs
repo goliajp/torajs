@@ -593,6 +593,9 @@ pub struct Ast {
     /// its instances are expected, neither below the other
     /// (`check_assignable::class_crossing`).
     pub class_crossings: std::collections::BTreeMap<String, std::collections::BTreeSet<String>>,
+    /// Whether a value of a class type may be an instance of a class
+    /// `class_crossings` does not name (`check_assignable::class_open`).
+    pub class_open: bool,
     /// The checker's table of each class's own methods, built on the
     /// first check of this AST (`check_assignable::class_crossing`).
     pub class_method_table:
