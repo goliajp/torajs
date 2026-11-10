@@ -41,6 +41,7 @@
 use crate::ast::{Expr, ExprId};
 use crate::ssa::{InstKind, Operand, Type};
 use crate::ssa_lower::LowerCtx;
+use crate::ssa_lower_call_class_synth_error as error;
 use crate::ssa_lower_call_class_synth_proto as proto;
 use crate::ssa_lower_call_class_synth_reify as reify;
 use crate::ssa_lower_call_class_synth_reify_computed as reify_computed;
@@ -79,15 +80,9 @@ pub(crate) fn try_lower(
         "__torajs_proto_register" => proto::try_lower_proto_register(ctx, args),
         "__torajs_proto_link_fresh" => proto::try_lower_proto_link_fresh(ctx, args),
         "__torajs_class_register" => try_lower_class_register(ctx, args),
-        "__torajs_error_proto_install" => {
-            crate::ssa_lower_call_class_synth_error::try_lower_error_proto_install(ctx, args)
-        }
-        "__torajs_error_ctor_init" => {
-            crate::ssa_lower_call_class_synth_error::try_lower_error_ctor_init(ctx, args)
-        }
-        "__torajs_error_is_error" => {
-            crate::ssa_lower_call_class_synth_error::try_lower_error_is_error(ctx, args)
-        }
+        "__torajs_error_proto_install" => error::try_lower_error_proto_install(ctx, args),
+        "__torajs_error_ctor_init" => error::try_lower_error_ctor_init(ctx, args),
+        "__torajs_error_is_error" => error::try_lower_error_is_error(ctx, args),
         "__torajs_is_constructor" => try_lower_is_constructor(ctx, args),
         "__torajs_static_method_reify" => reify::try_lower_static_method_reify(ctx, args),
         crate::ast::class_unit::UNIT_STATIC_METHOD_REIFY => {
@@ -131,9 +126,7 @@ pub(crate) fn try_lower(
         "__torajs_dstr_step_one" => {
             crate::ssa_lower_call_class_synth_dstr::try_lower_step_one(ctx, args)
         }
-        "__torajs_register_native_error" => {
-            crate::ssa_lower_call_class_synth_error::try_lower_register_native_error(ctx, args)
-        }
+        "__torajs_register_native_error" => error::try_lower_register_native_error(ctx, args),
         // the any-world operand family `ssa_lower_call_super_prop` lowers
         n if crate::ssa_lower_call_super_prop::is_kernel(n) => {
             crate::ssa_lower_call_super_prop::try_lower(ctx, n, args)

@@ -279,9 +279,8 @@ impl<'a> Analysis<'a> {
             // Ordered AFTER the `fn_params` arm, so a user function
             // of the same name keeps its own return width.
             Expr::Ident(f) if f == "Number" || f == "parseFloat" || f == "parseInt" => W::F64,
-            // the `os` module's number kernel answers a double (a load
-            // average, a fractional uptime); an integer slot storing it
-            // would keep its bits
+            // the os, process and http kernels that answer a double (a load
+            // average, a fractional uptime) keep it out of an integer slot
             Expr::Ident(f) if f == crate::ssa_lower_call_class_synth::os::NUMBER => W::F64,
             Expr::Ident(f) if f == crate::ssa_lower_call_class_synth::procx::NUMBER => W::F64,
             Expr::Ident(f) if crate::ssa_lower_call_class_synth::net::answers_number(f) => W::F64,
