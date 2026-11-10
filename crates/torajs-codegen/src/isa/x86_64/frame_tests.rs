@@ -13,7 +13,10 @@ use crate::reg::Gpr;
 
 fn frame_code(frame: &FrameLayout) -> (Vec<u8>, Vec<u8>) {
     let (mut pro, mut epi) = (Vec::new(), Vec::new());
-    prologue::<X86_64>(frame, &mut pro);
+    let mut relocs = Vec::new();
+    prologue::<X86_64>(frame, &mut pro, &mut relocs);
+    // System V has no stack probe
+    assert!(relocs.is_empty());
     epilogue::<X86_64>(frame, &mut epi);
     (pro, epi)
 }

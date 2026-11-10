@@ -27,16 +27,33 @@
 //! `alloca_bytes + 16k`, in pool order, 16-aligned since `alloca_bytes`
 //! and rsp are; System V preserves none, so its save mask is always
 //! empty.
+//!
+//! Under a convention with a stack probe ([`Isa::STACK_PROBE`]), a carve
+//! of a page or more is `mov eax, carve; call __chkstk; sub rsp, rax`:
+//! the probe touches every page from rsp down by eax, changes only r10,
+//! r11 and the flags, and leaves rsp alone. Nothing lives in rax, r10
+//! or r11 at entry, where only argument registers hold values.
 
 use torajs_x86::{
-    Gpr as X, Insn, Mem, add_ri, mov_rr, movaps_mx, movaps_xm, pop_r, push_r, sub_ri, xor32_rr,
+    Gpr as X, Insn, Mem, add_ri, call_rel32, mov_rr, mov32_ri, movaps_mx, movaps_xm, pop_r, push_r,
+    sub_ri, sub_rr, xor32_rr,
 };
 
 use super::regs::{gpr, xmm};
 use crate::frame::FrameLayout;
 use crate::isa::Isa;
 use crate::reg::{Fpr, Gpr};
+use crate::reloc::{CallTarget, Reloc, RelocKind};
 use crate::unwind::Step;
+
+/// The stack probe in the Mach-O spelling every extern name of the
+/// emitters takes (`_` + the symbol). Nothing respells it yet: the PE
+/// link, once tr calls it, has to resolve it to the `__chkstk` its CRT
+/// supplies, as the ELF path respells the runtime's literal names.
+pub(super) const CHKSTK_SYM: &str = "___chkstk";
+
+/// The smallest move of rsp that takes the probe: one page.
+const PROBE_FROM: u32 = 4096;
 
 pub(super) fn put(code: &mut Vec<u8>, insn: Insn) {
     code.extend_from_slice(insn.as_bytes());
@@ -72,14 +89,55 @@ fn carve(frame: &FrameLayout) -> i32 {
     i32::try_from(frame.frame_size() - pushed).expect("frame below 2 GiB")
 }
 
+/// `sub rsp, bytes` with what an unwinder undoes of it, preceded by the
+/// stack probe when the convention takes one and `bytes` reaches a page.
+pub(super) fn alloc_steps<C: Isa>(bytes: u32) -> impl Iterator<Item = (Insn, Option<Step>)> {
+    let imm = i32::try_from(bytes).expect("frame below 2 GiB");
+    let probe = C::STACK_PROBE && bytes >= PROBE_FROM;
+    let steps: [Option<(Insn, Option<Step>)>; 3] = if probe {
+        [
+            Some((mov32_ri(X::Rax, bytes), None)),
+            Some((call_rel32(), None)),
+            Some((sub_rr(X::Rsp, X::Rax), Some(Step::Alloc(bytes)))),
+        ]
+    } else {
+        [
+            Some((sub_ri(X::Rsp, imm), Some(Step::Alloc(bytes)))),
+            None,
+            None,
+        ]
+    };
+    steps.into_iter().flatten()
+}
+
+/// Puts `insns`, recording the probe's `call` (the only `call` a
+/// prologue holds) as a call site of [`CHKSTK_SYM`].
+pub(super) fn put_prologue(
+    code: &mut Vec<u8>,
+    relocs: &mut Vec<Reloc>,
+    insns: impl IntoIterator<Item = (Insn, Option<Step>)>,
+) {
+    let call = call_rel32();
+    for (insn, _) in insns {
+        if insn.as_bytes() == call.as_bytes() {
+            let field = code.len() + usize::from(insn.rel32_at().expect("a rel32 field"));
+            relocs.push(Reloc {
+                byte_offset: u32::try_from(field).expect("a body below 4 GiB"),
+                kind: RelocKind::CallSite {
+                    target: CallTarget::Extern(CHKSTK_SYM.into()),
+                },
+            });
+        }
+        put(code, insn);
+    }
+}
+
 /// The prologue; nothing for a trivial frame.
-pub(super) fn prologue<C: Isa>(frame: &FrameLayout, code: &mut Vec<u8>) {
+pub(super) fn prologue<C: Isa>(frame: &FrameLayout, code: &mut Vec<u8>, relocs: &mut Vec<Reloc>) {
     if frame.is_trivial() {
         return;
     }
-    for (insn, _) in prologue_steps::<C>(frame) {
-        put(code, insn);
-    }
+    put_prologue(code, relocs, prologue_steps::<C>(frame));
     if let Some(g) = frame.zeroed {
         put(code, xor32_rr(gpr(g), gpr(g)));
     }
@@ -92,7 +150,10 @@ pub(super) fn prologue_steps<C: Isa>(
 ) -> impl Iterator<Item = (Insn, Option<Step>)> + '_ {
     let carve = carve(frame);
     let pushes = saved::<C>(frame).map(|g| (push_r(gpr(g)), Some(Step::Push(g.number()))));
-    let alloc = (carve > 0).then(|| (sub_ri(X::Rsp, carve), Some(Step::Alloc(carve as u32))));
+    let alloc = (carve > 0)
+        .then(|| alloc_steps::<C>(carve as u32))
+        .into_iter()
+        .flatten();
     let saves = saved_xmm_at::<C>(frame).map(|(f, off)| {
         (
             movaps_mx(rsp_at(off), xmm(f)),

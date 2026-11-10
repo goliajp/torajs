@@ -38,7 +38,7 @@ use torajs_x86::{
 };
 
 use super::call;
-use super::frame::{in_slot_base, put, restore_xmm, saved};
+use super::frame::{alloc_steps, in_slot_base, put, put_prologue, restore_xmm, saved};
 use super::operand::slot;
 use super::regs::gpr;
 use crate::compile::{EmittedBody, loop_ranges};
@@ -75,14 +75,15 @@ fn released<C: Isa>(n: u32) -> i32 {
 
 /// The prologue of the C entry of a function taking `n` stack slots,
 /// each instruction with what an unwinder undoes of it.
-pub(super) fn c_entry_prologue<C: Isa>(n: u32) -> [(Insn, Option<Step>); 3] {
+pub(super) fn c_entry_prologue<C: Isa>(n: u32) -> impl Iterator<Item = (Insn, Option<Step>)> {
     let home = C::SHADOW_BYTES as i32;
     let alloc = area_i32::<C>(n) + home;
     [
         (push_r(X::Rbp), Some(Step::Push(Gpr::RBP.number()))),
         (mov_rr(X::Rbp, X::Rsp), None),
-        (sub_ri(X::Rsp, alloc), Some(Step::Alloc(alloc as u32))),
     ]
+    .into_iter()
+    .chain(alloc_steps::<C>(alloc as u32))
 }
 
 /// What follows the `call` to the body in the C entry: under a
@@ -98,8 +99,9 @@ fn c_entry_tail<C: Isa>() -> impl Iterator<Item = Insn> {
 }
 
 /// The instructions of the C entry of a function taking `n` stack
-/// slots, the `call` to the body still to be patched.
-fn c_entry_insns<C: Isa>(n: u32) -> impl Iterator<Item = Insn> {
+/// slots after its prologue, the `call` to the body still to be
+/// patched.
+fn c_entry_rest<C: Isa>(n: u32) -> impl Iterator<Item = Insn> {
     let home = C::SHADOW_BYTES as i32;
     let copies = (0..n as i32).flat_map(move |j| {
         [
@@ -107,34 +109,37 @@ fn c_entry_insns<C: Isa>(n: u32) -> impl Iterator<Item = Insn> {
             mov_mr(Mem::base_disp(X::Rsp, home + 8 * j), RA),
         ]
     });
-    (c_entry_prologue::<C>(n).into_iter().map(|(i, _)| i))
-        .chain(copies)
-        .chain([call_rel32()])
-        .chain(c_entry_tail::<C>())
+    copies.chain([call_rel32()]).chain(c_entry_tail::<C>())
 }
 
 /// The length of [`c_entry`]`(n)`.
 pub(super) fn c_entry_len<C: Isa>(n: u32) -> usize {
-    c_entry_insns::<C>(n).map(|i| i.len()).sum()
+    let prologue: usize = c_entry_prologue::<C>(n).map(|(i, _)| i.len()).sum();
+    prologue + c_entry_rest::<C>(n).map(|i| i.len()).sum::<usize>()
 }
 
 /// The C entry of a function taking `n` stack slots, which its body
-/// follows.
-pub(super) fn c_entry<C: Isa>(n: u32) -> Vec<u8> {
+/// follows, and its relocations (the stack probe's call, if any).
+pub(super) fn c_entry<C: Isa>(n: u32) -> (Vec<u8>, Vec<Reloc>) {
     let mut code = Vec::new();
-    for insn in c_entry_insns::<C>(n) {
+    let mut relocs = Vec::new();
+    put_prologue(&mut code, &mut relocs, c_entry_prologue::<C>(n));
+    for insn in c_entry_rest::<C>(n) {
         put(&mut code, insn);
     }
     let body = code.len();
     let tail: usize = c_entry_tail::<C>().map(|i| i.len()).sum();
     patch_rel32(&mut code, body - tail - 4, body);
-    code
+    (code, relocs)
 }
 
 /// `body` with the C entry of a function taking `n` stack slots in
 /// front.
 pub(super) fn with_c_entry<C: Isa>(body: EmittedBody, n: u32) -> EmittedBody {
-    loop_ranges::prepended(c_entry::<C>(n), body)
+    let (entry, entry_relocs) = c_entry::<C>(n);
+    let (code, mut relocs, loops) = loop_ranges::prepended(entry, body);
+    relocs.splice(0..0, entry_relocs);
+    (code, relocs, loops)
 }
 
 /// `insn`, a `call` or `jmp rel32`, to the body of `g`, which takes `n`

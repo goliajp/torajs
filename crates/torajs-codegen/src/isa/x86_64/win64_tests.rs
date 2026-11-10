@@ -239,14 +239,14 @@ fn a_releasing_function_frees_its_home_area_with_its_stack_slots() {
     // f(p0, ..., p5) { return p5 }, releasing its two slots:
     // mov r10, [rsp + 40]; mov r9, [rsp + 48]; mov rax, r9; ret 48
     let c = compile(&func(&[I; 6], I, |_, p| p[5]), 2);
-    assert_eq!(super::pop::c_entry::<W>(2), unhex(C_ENTRY_2));
+    assert_eq!(super::pop::c_entry::<W>(2).0, unhex(C_ENTRY_2));
     let body = "4c8b542428 4c8b4c2430 4c89c8 c23000";
     same(&c.bytes, &format!("{C_ENTRY_2}{body}"));
     // 8186 slots, the most whose area with the home area `ret imm16` frees
     for n in [1, 2, 3, 13, 14, 15, 100, 8186] {
         assert_eq!(
             super::pop::c_entry_len::<W>(n),
-            super::pop::c_entry::<W>(n).len()
+            super::pop::c_entry::<W>(n).0.len()
         );
     }
 }

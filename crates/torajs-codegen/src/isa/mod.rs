@@ -101,6 +101,12 @@ pub trait Isa: Copy + Default + core::fmt::Debug + 'static {
     /// x64); 0 under a convention without one.
     const SHADOW_BYTES: u32;
 
+    /// Whether a frame that moves rsp down by a page or more first calls
+    /// the stack probe, which touches each page on the way (Microsoft
+    /// x64: the system commits the stack one guard page at a time, so
+    /// skipping past the guard page faults).
+    const STACK_PROBE: bool = false;
+
     /// Floating-point counterpart of [`Isa::RESERVED_OP_SCRATCH`], by
     /// index: `[0]` the left operand, `[1]` the right operand, `[2]` the
     /// result staged for a spill slot. At least three entries.

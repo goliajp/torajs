@@ -3,12 +3,15 @@
 //! syntax) assembles for the same prologue written with `.seh_*`
 //! directives; the `UNWIND_INFO` bytes it writes are checked where the
 //! link encodes them.
+//! A `call` to the stack probe carries -4 in its rel32 field, the
+//! addend its relocation is recorded with.
 
 use super::X86_64Win64 as W;
-use super::frame::prologue;
+use super::frame::{CHKSTK_SYM, prologue};
 use super::pop::{c_entry, c_entry_len};
 use crate::frame::FrameLayout;
 use crate::reg::{Fpr, Gpr};
+use crate::reloc::{CallTarget, Reloc, RelocKind};
 use crate::unwind::{Prologue, Step};
 
 fn frame(alloca: u32, gprs: &[Gpr], fprs: &[Fpr], pops: u32) -> FrameLayout {
@@ -33,9 +36,26 @@ fn unhex(s: &str) -> Vec<u8> {
 }
 
 fn prologue_bytes(f: &FrameLayout) -> Vec<u8> {
-    let mut code = Vec::new();
-    prologue::<W>(f, &mut code);
-    code
+    prologue_and_relocs(f).0
+}
+
+fn prologue_and_relocs(f: &FrameLayout) -> (Vec<u8>, Vec<Reloc>) {
+    let (mut code, mut relocs) = (Vec::new(), Vec::new());
+    prologue::<W>(f, &mut code, &mut relocs);
+    (code, relocs)
+}
+
+/// The byte offsets of `relocs`, each of which must be a call of the
+/// stack probe.
+fn probes(relocs: &[Reloc]) -> Vec<u32> {
+    (relocs.iter())
+        .map(|r| match &r.kind {
+            RelocKind::CallSite {
+                target: CallTarget::Extern(n),
+            } if n == CHKSTK_SYM => r.byte_offset,
+            other => panic!("not a probe call: {other:?}"),
+        })
+        .collect()
 }
 
 fn one(begin: u32, end: u32, len: u32, steps: &[(u32, Step)]) -> Prologue {
@@ -81,43 +101,75 @@ fn saved_xmm_registers_are_described_from_rsp() {
 }
 
 #[test]
+fn a_frame_below_a_page_takes_no_probe() {
+    // push rbp; mov rbp, rsp; push r12; sub rsp, 4088
+    let f = frame(4080, &[Gpr::R12], &[], 0);
+    let (code, relocs) = prologue_and_relocs(&f);
+    assert_eq!(code, unhex("55 4889e5 4154 4881ecf80f0000"));
+    assert!(relocs.is_empty());
+}
+
+#[test]
 fn a_page_sized_frame_and_high_registers() {
-    // push rbp; mov rbp, rsp; push r15; push r12; sub rsp, 4096;
+    // push rbp; mov rbp, rsp; push r15; push r12;
+    // mov eax, 4096; call __chkstk; sub rsp, rax;
     // movaps [rsp + 4064], xmm8; movaps [rsp + 4080], xmm15
     let f = frame(4064, &[Gpr::R12, Gpr::R15], &[Fpr::XMM8, Fpr::XMM15], 0);
-    let code = "55 4889e5 4157 4154 4881ec00100000 440f298424e00f0000 440f29bc24f00f0000";
-    assert_eq!(prologue_bytes(&f), unhex(code));
+    let code = "55 4889e5 4157 4154 b800100000 e8fcffffff 4829c4 \
+                440f298424e00f0000 440f29bc24f00f0000";
+    let (bytes, relocs) = prologue_and_relocs(&f);
+    assert_eq!(bytes, unhex(code));
+    assert_eq!(probes(&relocs), [14]);
     let steps = [
         (1, Step::Push(RBP)),
         (6, Step::Push(15)),
         (8, Step::Push(12)),
-        (15, Step::Alloc(4096)),
-        (24, Step::SaveVector(8, 4064)),
-        (33, Step::SaveVector(15, 4080)),
+        (21, Step::Alloc(4096)),
+        (30, Step::SaveVector(8, 4064)),
+        (39, Step::SaveVector(15, 4080)),
     ];
-    assert_eq!(W::prologues(&f, 64), [one(0, 64, 33, &steps)]);
+    assert_eq!(W::prologues(&f, 64), [one(0, 64, 39, &steps)]);
 }
 
 #[test]
 fn a_frame_past_a_mebibyte() {
-    // push rbp; mov rbp, rsp; sub rsp, 1048592;
-    // movaps [rsp + 1048576], xmm6
+    // push rbp; mov rbp, rsp; mov eax, 1048592; call __chkstk;
+    // sub rsp, rax; movaps [rsp + 1048576], xmm6
     let f = frame(1 << 20, &[], &[Fpr::XMM6], 0);
-    let code = "55 4889e5 4881ec10001000 0f29b42400001000";
-    assert_eq!(prologue_bytes(&f), unhex(code));
+    let code = "55 4889e5 b810001000 e8fcffffff 4829c4 0f29b42400001000";
+    let (bytes, relocs) = prologue_and_relocs(&f);
+    assert_eq!(bytes, unhex(code));
+    assert_eq!(probes(&relocs), [10]);
     let steps = [
         (1, Step::Push(RBP)),
-        (11, Step::Alloc(1048592)),
-        (19, Step::SaveVector(6, 1 << 20)),
+        (17, Step::Alloc(1048592)),
+        (25, Step::SaveVector(6, 1 << 20)),
     ];
-    assert_eq!(W::prologues(&f, 32), [one(0, 32, 19, &steps)]);
+    assert_eq!(W::prologues(&f, 32), [one(0, 32, 25, &steps)]);
+}
+
+#[test]
+fn a_c_entry_moving_rsp_a_page_takes_the_probe() {
+    // 600 stack slots: area (32 + 4800 + 15) & !15 = 4832, plus the
+    // home area of the call to the body; push rbp; mov rbp, rsp;
+    // mov eax, 4864; call __chkstk; sub rsp, rax
+    let (entry, relocs) = c_entry::<W>(600);
+    assert_eq!(entry[..17], unhex("55 4889e5 b800130000 e8fcffffff 4829c4"));
+    assert_eq!(probes(&relocs), [10]);
+    assert_eq!(entry.len(), c_entry_len::<W>(600));
+    let at = c_entry_len::<W>(600) as u32;
+    let mut leaf = FrameLayout::leaf_no_spill();
+    leaf.pops = 600;
+    let c = one(0, at, 17, &[(1, Step::Push(RBP)), (17, Step::Alloc(4864))]);
+    assert_eq!(W::prologues(&leaf, at + 4), [c]);
+    assert!(c_entry::<W>(2).1.is_empty());
 }
 
 #[test]
 fn a_releasing_function_has_its_c_entry_and_its_body() {
     // C entry: push rbp; mov rbp, rsp; sub rsp, 80; ...; call body;
     // lea rsp, [rbp]; pop rbp; ret
-    let entry = c_entry::<W>(2);
+    let (entry, _) = c_entry::<W>(2);
     assert_eq!(entry[..8], unhex("55 4889e5 4883ec50"));
     assert_eq!(entry[entry.len() - 6..], unhex("488d6500 5d c3"));
     let at = c_entry_len::<W>(2) as u32;

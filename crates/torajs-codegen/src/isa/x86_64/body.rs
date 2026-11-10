@@ -85,7 +85,7 @@ fn emit_once<C: Isa>(
     let mut relocs = Vec::new();
     let mut starts = HashMap::default();
     let mut branches = Vec::new();
-    prologue::<C>(frame, &mut code);
+    prologue::<C>(frame, &mut code, &mut relocs);
     emit_entry_moves(&mut code, &alloc.param_entry_moves)?;
     emit_stack_param_loads::<C>(&mut code, alloc, frame);
     // instruction slots as the allocator numbers them: one per

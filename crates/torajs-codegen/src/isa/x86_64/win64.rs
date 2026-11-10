@@ -99,6 +99,7 @@ impl Isa for X86_64Win64 {
 
     const ARG_BY_POSITION: bool = true;
     const SHADOW_BYTES: u32 = 32;
+    const STACK_PROBE: bool = true;
 
     /// xmm4 and xmm5, the volatile registers that pass no argument, as
     /// the left operand and the staging register, and xmm3 as the right
