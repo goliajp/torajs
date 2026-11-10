@@ -74,7 +74,8 @@ const STATICLIBS: &[&str] = &[
     "torajs_regexp_lane", // the RegExp protocol seam's body (kernel lane or algorithm); near last, so every member it shares resolves to the archive that owns it
     "torajs_regexp_protocol", // RegExp protocol algorithms + ctor build behind two seams; near last, so every member it shares resolves to the archive that owns it
     "torajs_url_rt", // the global URL class's parse / component kernels over torajs-url; near last, so every member it shares resolves to the archive that owns it
-    "torajs_text_codec", // the global TextEncoder / TextDecoder kernels over torajs-buffer; last, so every member it shares resolves to the archive that owns it
+    "torajs_text_codec", // the global TextEncoder / TextDecoder kernels over torajs-buffer; near last, so every member it shares resolves to the archive that owns it
+    "torajs_str_view", // the String kernels' `_v` twins over substring views; last, so every member it shares resolves to the archive that owns it
 ];
 
 fn main() {

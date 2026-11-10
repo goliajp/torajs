@@ -18,6 +18,7 @@ members = [
     "crates/torajs-regexp-protocol",
     "crates/torajs-throw",
     "crates/torajs-str",
+    "crates/torajs-str-view",
     "crates/torajs-num",
     "crates/torajs-math",
     "crates/torajs-bigint",

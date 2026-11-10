@@ -831,6 +831,7 @@ dependencies = [
  "torajs-regexp-lane",
  "torajs-regexp-protocol",
  "torajs-str",
+ "torajs-str-view",
  "torajs-structmeta",
  "torajs-syscall",
  "torajs-text-codec",
@@ -854,6 +855,13 @@ dependencies = [
  "torajs-mutex",
  "torajs-rc",
  "torajs-syscall",
+]
+
+[[package]]
+name = "torajs-str-view"
+version = "0.1.0"
+dependencies = [
+ "torajs-str",
 ]
 
 [[package]]
