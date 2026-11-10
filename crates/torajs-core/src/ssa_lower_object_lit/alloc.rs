@@ -80,15 +80,16 @@ pub(super) fn init_header(
 /// (`check_monomorph_any_widen`), which builds `C`'s own layout and so
 /// an instance of `C`, wearing its tag and its vtable row. A generic
 /// class's specializations lay their fields out apart and wear tags of
-/// their own.
+/// their own. The cell is `C`'s when its struct is `C`'s own; the
+/// factory's return type cannot say, since a factory that relays its
+/// constructor's answer returns `any`.
 fn factory_class<'c>(ctx: &'c LowerCtx<'_>, sid: StructId) -> Option<&'c str> {
     let rest = ctx.f.name.strip_prefix("__new_")?;
     let Some((cname, suffix)) = rest.split_once("$$") else {
         return Some(rest);
     };
     let plain = (ctx.ast.class_type_params.get(cname)).is_none_or(Vec::is_empty);
-    let own = ctx.fn_table.get(&format!("__new_{cname}"));
-    let laid = own.and_then(|f| ctx.signatures.get(f)) == Some(&Type::Obj(sid));
+    let laid = ctx.aliases.get(cname) == Some(&Type::Obj(sid));
     (suffix.starts_with("anyw") && plain && laid).then_some(cname)
 }
 

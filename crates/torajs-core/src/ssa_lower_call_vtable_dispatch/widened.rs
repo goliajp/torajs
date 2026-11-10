@@ -87,11 +87,13 @@ pub(crate) fn plan(ctx: &LowerCtx<'_>, eid: ExprId, recv: ExprId, method: &str) 
     let Some(bodies) = slot_bodies(ast, &ast.class_crossings, &cname, method) else {
         return Some(Wide::ByName(head));
     };
-    if bodies.keys().all(|b| b == base) {
-        return Some(Wide::One(head));
-    }
+    // an open class type may hold an instance of a class no body lists,
+    // even when every listed body is the retarget's own
     if ast.class_open {
         return Some(Wide::ByName(head));
+    }
+    if bodies.keys().all(|b| b == base) {
+        return Some(Wide::One(head));
     }
     // past the receiver, whose type is each body's own class
     let face = |f: FuncId, name: &str| {
