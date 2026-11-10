@@ -50,7 +50,7 @@ fn link() -> Linked {
     let addrs = Addrs::new(&placed, &out.layout, &live);
     let vas = NAMES
         .iter()
-        .map(|&n| match pool.by_name(n.as_bytes(), None) {
+        .map(|&n| match pool.by_name(n.as_bytes(), None).unwrap() {
             // `absent` is a weak reference only `a` makes
             None => (n, u64::MAX),
             Some(loc) => (n, addrs.of(loc).unwrap().va),

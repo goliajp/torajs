@@ -38,6 +38,9 @@ pub enum CoffMemberError {
     /// Symbol row `index` is in a section number no object uses
     /// (`0xff00..=0xfffd`).
     ReservedSymbolSection { index: u32, number: u16 },
+    /// A relocation or a weak external names symbol table row `index`,
+    /// which is past the table or an auxiliary record.
+    BadSymbolIndex { index: u32 },
 }
 
 impl From<ParseError> for CoffMemberError {

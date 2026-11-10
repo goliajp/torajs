@@ -20,7 +20,7 @@ use torajs_pe::{
 
 use super::PeLinkError;
 use super::pool::{Pool, SymRef};
-use super::resolve::Loc;
+use super::resolve::{Loc, Miss};
 use crate::coff::read::group::section_group;
 use crate::member_record::{MemberObject, RelocTarget, SectionKind, SymbolScope};
 
@@ -104,16 +104,23 @@ impl<'a> Live<'a> {
                 let RelocTarget::Symbol(row) = r.target else {
                     unreachable!("a COFF relocation names a symbol row");
                 };
-                match pool.locate(SymRef { member, row }) {
+                match pool.locate(pool.row(member, row)?) {
                     Ok(loc) => self.take(pool, loc)?,
-                    Err(name) => {
+                    Err(Miss::Undefined(name)) => {
                         self.unresolved
                             .insert(String::from_utf8_lossy(name).into_owned());
                     }
+                    Err(Miss::WeakCycle(name)) => return Err(weak_cycle(name)),
                 }
             }
         }
         Ok(())
+    }
+}
+
+fn weak_cycle(name: &[u8]) -> PeLinkError {
+    PeLinkError::WeakCycle {
+        symbol: String::from_utf8_lossy(name).into_owned(),
     }
 }
 
@@ -138,9 +145,11 @@ pub(super) fn reach<'a>(pool: &Pool<'a>, entry: &str) -> Result<Live<'a>, PeLink
         unresolved: BTreeSet::new(),
         work: Vec::new(),
     };
-    let start = pool
-        .by_name(entry.as_bytes(), None)
-        .ok_or_else(|| PeLinkError::Unresolved(vec![entry.to_string()]))?;
+    let start = match pool.by_name(entry.as_bytes(), None) {
+        Ok(Some(start)) => start,
+        Ok(None) => return Err(PeLinkError::Unresolved(vec![entry.to_string()])),
+        Err(Miss::WeakCycle(name)) | Err(Miss::Undefined(name)) => return Err(weak_cycle(name)),
+    };
     live.take(pool, start)?;
     live.drain(pool)?;
     if !live.unresolved.is_empty() {

@@ -18,6 +18,8 @@ mod resolve;
 
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod tests_input;
 
 use crate::coff::read::archive::CoffArError;
 use crate::coff::read::object::CoffMemberError;
@@ -78,6 +80,10 @@ pub enum PeLinkError {
         site: u32,
         size: usize,
     },
+    /// A weak external whose chain of defaults comes back to itself.
+    WeakCycle {
+        symbol: String,
+    },
     /// A `SECREL` / `SECTION` relocation to an absolute symbol.
     NoSection {
         site: u64,
@@ -116,6 +122,8 @@ pub fn link_pe(input: &PeLinkInput<'_>) -> Result<PeLinked, PeLinkError> {
     let sections = section_bytes(&pool, &live, &addrs)?;
     let entry = pool
         .by_name(input.entry.as_bytes(), None)
+        .ok()
+        .flatten()
         .expect("reach resolved the entry");
     let entry_va = match entry {
         Loc::Section { .. } | Loc::Stub(_) => addrs.of(entry)?.va,

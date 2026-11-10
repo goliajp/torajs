@@ -17,7 +17,7 @@ pub mod object;
 pub(crate) mod records;
 
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;
 #[cfg(test)]
 mod tests_fixture;
 #[cfg(test)]

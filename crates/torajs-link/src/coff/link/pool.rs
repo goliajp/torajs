@@ -116,6 +116,11 @@ impl<'a> Pool<'a> {
             .map(|c| (c.section, c))
             .collect();
         let weak = obj.weak_externals().map_err(bad)?;
+        for c in comdats.values() {
+            if let Some(ordinal) = c.associated.filter(|&a| obj.section(a).is_err()) {
+                return Err(bad(CoffMemberError::NoSection { ordinal }));
+            }
+        }
         let mut associates: HashMap<u32, Vec<u32>> = HashMap::new();
         for c in comdats.values() {
             if let Some(parent) = c.associated {
@@ -127,6 +132,9 @@ impl<'a> Pool<'a> {
         let mut symbols = vec![None; rows];
         for r in records {
             symbols[r.index as usize] = Some(r);
+        }
+        if let Some(w) = weak.iter().find(|w| !is_row(&symbols, w.default)) {
+            return Err(bad(CoffMemberError::BadSymbolIndex { index: w.default }));
         }
         let member = Member {
             input,
@@ -210,6 +218,16 @@ impl<'a> Pool<'a> {
         self.import_input.push(input);
     }
 
+    /// Row `row` of `member` as a relocation names it, `Err` when it
+    /// names no symbol row.
+    pub(super) fn row(&self, member: u32, row: u32) -> Result<SymRef, PeLinkError> {
+        if is_row(&self.members[member as usize].symbols, row) {
+            Ok(SymRef { member, row })
+        } else {
+            Err(self.member_error(member, CoffMemberError::BadSymbolIndex { index: row }))
+        }
+    }
+
     pub(super) fn symbol(&self, r: SymRef) -> &SymbolRecord<'a> {
         self.members[r.member as usize].symbols[r.row as usize]
             .as_ref()
@@ -239,4 +257,10 @@ impl<'a> Pool<'a> {
             err,
         }
     }
+}
+
+/// Whether `row` is a symbol row of `symbols`, not past the table or
+/// an auxiliary record.
+fn is_row(symbols: &[Option<SymbolRecord<'_>>], row: u32) -> bool {
+    symbols.get(row as usize).is_some_and(Option::is_some)
 }

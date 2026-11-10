@@ -19,7 +19,7 @@ use crate::member_record::{
 
 /// One section of a synthetic object: name, characteristics, bytes
 /// (the size of uninitialized data), relocations `(site, symbol, type)`.
-pub(super) struct Sec<'s> {
+pub(crate) struct Sec<'s> {
     pub name: &'s [u8],
     pub flags: u32,
     pub data: Vec<u8>,
@@ -27,7 +27,7 @@ pub(super) struct Sec<'s> {
 }
 
 /// A symbol row (auxiliary records are rows too).
-pub(super) fn sym(name: &[u8], value: u32, section: i16, class: u8, aux: u8) -> [u8; 18] {
+pub(crate) fn sym(name: &[u8], value: u32, section: i16, class: u8, aux: u8) -> [u8; 18] {
     CoffSymbol {
         name: CoffSymbol::short_name(name).unwrap(),
         value,
@@ -41,7 +41,7 @@ pub(super) fn sym(name: &[u8], value: u32, section: i16, class: u8, aux: u8) -> 
 
 /// An x64 object of `secs` and `syms`, with `strings` (after the size
 /// field) as its string table.
-pub(super) fn object(secs: &[Sec<'_>], syms: &[[u8; 18]], strings: &[u8]) -> Vec<u8> {
+pub(crate) fn object(secs: &[Sec<'_>], syms: &[[u8; 18]], strings: &[u8]) -> Vec<u8> {
     let mut at = CoffFileHeader::SIZE + secs.len() * SectionHeader::SIZE;
     let mut body = Vec::new();
     let mut headers = Vec::new();
@@ -101,7 +101,7 @@ pub(super) fn object(secs: &[Sec<'_>], syms: &[[u8; 18]], strings: &[u8]) -> Vec
     out
 }
 
-pub(super) fn member(data: &[u8]) -> ArMember<'_> {
+pub(crate) fn member(data: &[u8]) -> ArMember<'_> {
     ArMember {
         name: MemberName::new("m.obj"),
         data,
