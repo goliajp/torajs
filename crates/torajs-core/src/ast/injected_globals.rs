@@ -80,6 +80,7 @@ pub fn inject_web_globals(ast: &mut Ast) {
     let lean = (fetch && !response && !headers)
         .then(|| fetch_demand::lean(ast))
         .flatten();
+    let direct = fetch && fetch_direct::direct(ast);
     // the injected crypto object calls the DOMException factory
     if crypto && inject_crypto::inject(ast) {
         dom = true;
@@ -124,7 +125,7 @@ pub fn inject_web_globals(ast: &mut Ast) {
     }
     // the injected fetch builds its responses with the Response class,
     // which keeps its headers in a Headers
-    let for_fetch = fetch && inject_fetch::inject(ast, lean.as_ref());
+    let for_fetch = fetch && inject_fetch::inject(ast, lean.as_ref(), direct);
     if (response || for_fetch) && response::inject(ast, lean.as_ref(), for_fetch) {
         headers = true;
     }
@@ -209,6 +210,17 @@ pub(super) fn with_global_property(ast: &Ast, src: &str, name: &str) -> String {
 
 /// [`with_global_property`] for a class `src` declares as `class`.
 pub(super) fn with_global_property_as(ast: &Ast, src: &str, name: &str, class: &str) -> String {
+    if global_value_use(ast) {
+        with_declared_property_as(src, name, class)
+    } else {
+        src.to_string()
+    }
+}
+
+/// The program uses the global object as a value other than to read a
+/// known builtin global off it, which the G1 desugar rewrites to the
+/// bare name.
+pub(super) fn global_value_use(ast: &Ast) -> bool {
     let mut rewritten: HashSet<ExprId> = HashSet::new();
     for e in &ast.exprs {
         if let Expr::Member { obj, name: n } = e
@@ -218,14 +230,9 @@ pub(super) fn with_global_property_as(ast: &Ast, src: &str, name: &str, class: &
             rewritten.insert(*obj);
         }
     }
-    let value_use = (ast.exprs.iter().enumerate()).any(|(i, e)| {
+    (ast.exprs.iter().enumerate()).any(|(i, e)| {
         matches!(e, Expr::Ident(g) if g == GLOBAL) && !rewritten.contains(&ExprId(i as u32))
-    });
-    if value_use {
-        with_declared_property_as(src, name, class)
-    } else {
-        src.to_string()
-    }
+    })
 }
 
 /// `src`, followed by the statement that defines `name` on the global
@@ -287,6 +294,7 @@ mod abort_src;
 mod blob_src;
 mod event_src;
 mod fetch_demand;
+pub(crate) mod fetch_direct;
 mod fetch_src;
 mod headers;
 mod headers_src;

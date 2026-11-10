@@ -1,0 +1,8 @@
+url TypeError true
+string TypeError true
+template TypeError true
+symbol returned a promise true
+symbol TypeError true
+number TypeError true
+any string TypeError true
+local 3

@@ -28,6 +28,7 @@ use std::collections::HashSet;
 
 use super::super::free_vars_write::unbound_sites;
 use super::super::{Ast, Expr, ExprId, Stmt, toplevel_binds};
+use super::fetch_src::Shape;
 use crate::check_type_of_ident::host_names;
 
 pub(super) const NAME: &str = "fetch";
@@ -72,23 +73,39 @@ fn retarget_bare_writes(ast: &mut Ast) {
 
 /// Run only for a program that spells `fetch` (the entry scan of
 /// `injected_globals`); true when the function was injected, the lean
-/// one ([`super::fetch_demand`]) when `lean`.
+/// one ([`super::fetch_demand`]) when `lean`, the typed one
+/// ([`super::fetch_direct`]) when `direct`.
 #[inline(never)]
-pub(super) fn inject(ast: &mut Ast, lean: Option<&super::fetch_demand::Lean>) -> bool {
+pub(super) fn inject(
+    ast: &mut Ast,
+    lean: Option<&super::fetch_demand::Lean>,
+    direct: bool,
+) -> bool {
     if !host_names::available(NAME, host_names::profile(ast))
         || toplevel_binds(ast, NAME)
         || !(written(ast) || super::read_free(ast, NAME))
     {
         return false;
     }
-    retarget_bare_writes(ast);
     let headers = lean.is_none_or(|l| l.spells("headers"));
+    if direct && super::fetch_direct::retarget(ast) {
+        let asked = |r: &str| ast.generator_twin_requests.contains(r);
+        let shape = Shape::Direct {
+            any_input: asked(super::fetch_direct::ANY_INPUT_REQUEST),
+            any: asked(super::fetch_direct::ANY_REQUEST),
+        };
+        let src = super::fetch_src::src(lean.is_some(), headers, shape, |f| format!("{f}\n"));
+        super::splice_in_front(ast, &src);
+        super::fetch_direct::unrecord(ast);
+        return true;
+    }
+    retarget_bare_writes(ast);
     let src = if written(ast) {
         // a [[Set]] of the absent property creates it with the host's
         // attributes (writable, enumerable, configurable, unlike a
         // script binding), so the program may redefine or delete it;
         // it names no binding the program could shadow, such as `Object`
-        super::fetch_src::src(lean.is_some(), headers, |f| {
+        super::fetch_src::src(lean.is_some(), headers, Shape::Value, |f| {
             format!("{GLOBAL}.{NAME} = {f};\n")
         })
     } else if super::reads_through_global_object(ast, NAME) {
@@ -96,11 +113,12 @@ pub(super) fn inject(ast: &mut Ast, lean: Option<&super::fetch_demand::Lean>) ->
         // desugar, which then keeps `globalThis.fetch` a read of the
         // runtime object
         super::with_declared_property(
-            &super::fetch_src::src(lean.is_some(), headers, |f| format!("{f}\n")),
+            &super::fetch_src::src(lean.is_some(), headers, Shape::Value, |f| format!("{f}\n")),
             NAME,
         )
     } else {
-        let src = super::fetch_src::src(lean.is_some(), headers, |f| format!("{f}\n"));
+        let src =
+            super::fetch_src::src(lean.is_some(), headers, Shape::Value, |f| format!("{f}\n"));
         super::with_global_property(ast, &src, NAME)
     };
     super::splice_in_front(ast, &src);
@@ -117,7 +135,7 @@ mod tests {
         let tokens = lexer::tokenize(src).expect("lexes");
         let mut ast: Ast = parser::parse(src, &tokens).expect("parses");
         let before = toplevel_binds(&ast, "fetch");
-        inject(&mut ast, None);
+        inject(&mut ast, None, false);
         !before && toplevel_binds(&ast, "fetch")
     }
 
@@ -168,7 +186,7 @@ mod tests {
             "function g(m: any) { fetch = m; }\nfetch(\"u\");",
         ] {
             let mut ast = parsed(src);
-            inject(&mut ast, None);
+            inject(&mut ast, None, false);
             assert!(!toplevel_binds(&ast, "fetch"), "{src}");
             assert!(super::written(&ast), "{src}");
             assert_eq!(member_writes(&ast), 2, "{src}");
@@ -179,7 +197,7 @@ mod tests {
     fn a_local_fetch_elsewhere_leaves_a_free_write_retargeted() {
         let src = "function g() { const fetch = 5; return fetch; }\nfetch = 1 as any;\nconst f: any = fetch;";
         let mut ast = parsed(src);
-        inject(&mut ast, None);
+        inject(&mut ast, None, false);
         assert!(!toplevel_binds(&ast, "fetch"));
         assert_eq!(member_writes(&ast), 2);
     }
@@ -190,7 +208,7 @@ mod tests {
             "Object.defineProperty(globalThis, \"fetch\", { value: 1 });\nconst f: any = fetch;";
         let mut ast = parsed(src);
         assert!(super::written(&ast));
-        inject(&mut ast, None);
+        inject(&mut ast, None, false);
         assert!(!toplevel_binds(&ast, "fetch"));
     }
 
@@ -204,7 +222,7 @@ mod tests {
         ] {
             let mut ast = parsed(src);
             assert!(super::written(&ast), "{src}");
-            inject(&mut ast, None);
+            inject(&mut ast, None, false);
             assert!(!toplevel_binds(&ast, "fetch"), "{src}");
             assert_eq!(member_writes(&ast), 1, "{src}");
         }
@@ -226,7 +244,7 @@ mod tests {
     fn a_bare_write_beside_a_binding_of_its_own_stays_bare() {
         let src = "function g(fetch: any) { fetch = 1; }\nconst f: any = fetch;";
         let mut ast = parsed(src);
-        inject(&mut ast, None);
+        inject(&mut ast, None, false);
         assert!(toplevel_binds(&ast, "fetch"));
         assert_eq!(member_writes(&ast), 0);
     }

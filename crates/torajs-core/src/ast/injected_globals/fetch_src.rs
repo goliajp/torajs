@@ -11,6 +11,7 @@
 //! `signal`; the other `RequestInit` members a server-side fetch has no
 //! use for are not read.
 
+use super::fetch_direct::{ANY, ANY_INPUT, DIRECT};
 use crate::ssa_lower_call_class_synth::fetch::KERNEL;
 
 /// The helpers the function calls, declared ahead of it.
@@ -138,43 +139,68 @@ function __fetch_url(input: any): string {
 }
 "#;
 
-/// The helpers, then `fetch` itself as `install` spells it: a
+/// How the injected function is bound and called.
+#[derive(Clone, Copy)]
+pub(super) enum Shape {
+    /// `fetch` itself, a value the program may read, write or call with
+    /// anything: it takes `any` and converts.
+    Value,
+    /// Every `fetch` of the program is a direct call, retargeted to
+    /// [`DIRECT`], which takes a string input; the hand-over sends the
+    /// other calls to the helpers that take `any`, injected only once a
+    /// check asked for them ([`super::fetch_direct`]).
+    Direct { any_input: bool, any: bool },
+}
+
+/// The helpers, then the function as `install` spells it: a
 /// declaration, or the assignment of a function expression. The lean
 /// `fetch` ([`super::fetch_demand`]) converts its input alone and sends
 /// a GET with no headers; `headers` when its response keeps the headers
 /// it was answered with (the full one always does).
-pub(super) fn src(lean: bool, headers: bool, install: impl FnOnce(&str) -> String) -> String {
-    // the kernel settles a string whatever the handler's parameter
-    // says; `String` keeps the reading of it on the typed lane
-    let then = "then((raw: string): Response => __fetch_response(String(raw), url))";
-    let function = if lean {
-        format!(
-            "function fetch(input: any): Promise<Response> {{
-  let url = \"\";
-  try {{
-    url = __fetch_url(input);
-  }} catch (e) {{
-    return Promise.reject(e);
-  }}
-  return {KERNEL}(url, \"GET\", \"\", \"\", 0).{then};
-}}"
-        )
-    } else {
-        format!(
-            "function fetch(input: any, init: any = undefined): Promise<Response> {{
-  let req: string[];
-  try {{
-    req = __fetch_request(input, init);
-  }} catch (e) {{
-    return Promise.reject(e);
-  }}
-  const url = req[0];
-  const sent = req[4] === \"1\" ? 1 : 0;
-  return {KERNEL}(url, req[1], req[2], req[3], sent).{then};
-}}"
-        )
+pub(super) fn src(
+    lean: bool,
+    headers: bool,
+    shape: Shape,
+    install: impl FnOnce(&str) -> String,
+) -> String {
+    let mut out = String::new();
+    let function = match shape {
+        Shape::Value if lean => {
+            out.push_str(URL);
+            input_fn("fetch")
+        }
+        Shape::Value => {
+            out.push_str(HELPERS);
+            full_fn("fetch", " = undefined")
+        }
+        Shape::Direct { any_input, any } => {
+            // the lean one's program spells no `Request`, so the input
+            // conversion alone is the full one's for it
+            let full = any || (any_input && !lean);
+            if full {
+                out.push_str(HELPERS);
+                out.push_str(&full_fn(ANY, ""));
+            }
+            if any_input && full {
+                out.push_str(&format!(
+                    "function {ANY_INPUT}(input: any): Promise<Response> {{
+  return {ANY}(input, undefined);
+}}
+"
+                ));
+            } else if any_input {
+                out.push_str(URL);
+                out.push_str(&input_fn(ANY_INPUT));
+            }
+            // a string converts to itself, so nothing here throws
+            format!(
+                "function {DIRECT}(input: string): Promise<Response> {{
+  return {KERNEL}(input, \"GET\", \"\", \"\", 0).{};
+}}",
+                then("input")
+            )
+        }
     };
-    let mut out = String::from(if lean { URL } else { HELPERS });
     out.push_str(RESPONSE);
     out.push_str(if headers { HEADERS_READ } else { HEADERS_SKIP });
     out.push_str(RESPONSE_TAIL);
@@ -184,4 +210,50 @@ pub(super) fn src(lean: bool, headers: bool, install: impl FnOnce(&str) -> Strin
     ));
     out.push_str(&install(&function));
     out
+}
+
+/// The reading of the string the kernel settles for the request to
+/// `url`.
+fn then(url: &str) -> String {
+    // the kernel settles a string whatever the handler's parameter
+    // says; `String` keeps the reading of it on the typed lane
+    format!("then((raw: string): Response => __fetch_response(String(raw), {url}))")
+}
+
+/// The function `name` that converts any input and sends a GET with no
+/// headers.
+fn input_fn(name: &str) -> String {
+    format!(
+        "function {name}(input: any): Promise<Response> {{
+  let url = \"\";
+  try {{
+    url = __fetch_url(input);
+  }} catch (e) {{
+    return Promise.reject(e);
+  }}
+  return {KERNEL}(url, \"GET\", \"\", \"\", 0).{};
+}}
+",
+        then("url")
+    )
+}
+
+/// The function `name` that converts any input and any `init`, whose
+/// `init` has the initializer `default`.
+fn full_fn(name: &str, default: &str) -> String {
+    format!(
+        "function {name}(input: any, init: any{default}): Promise<Response> {{
+  let req: string[];
+  try {{
+    req = __fetch_request(input, init);
+  }} catch (e) {{
+    return Promise.reject(e);
+  }}
+  const url = req[0];
+  const sent = req[4] === \"1\" ? 1 : 0;
+  return {KERNEL}(url, req[1], req[2], req[3], sent).{};
+}}
+",
+        then("url")
+    )
 }
