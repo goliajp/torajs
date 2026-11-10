@@ -164,7 +164,21 @@ fn held_read(
     let compiler_made = base.starts_with("__")
         && !base.starts_with("__inlobj(")
         && !crate::ast::is_fn_like_ann(base);
-    !compiler_made && (widened || any_read(init, ast, types) || any_call(init, ast, types))
+    !compiler_made
+        && (widened
+            || any_read(init, ast, types)
+            || any_call(init, ast, types)
+            || any_objlit(init, ast, types))
+}
+
+/// Whether `init` is an object literal the checker typed `any`: one
+/// with a member no struct layout expresses — a `__proto__: v`
+/// [[Prototype]] set (§B.3.1), a computed key, a spread of an `any`
+/// value. It builds a dynamic object, and the annotation converts
+/// nothing (§14.3.1.2): copying its fields into the declared layout
+/// dropped the prototype and every property the type does not name.
+fn any_objlit(init: ExprId, ast: &Ast, types: &HashMap<ExprId, T>) -> bool {
+    matches!(ast.get_expr(init), Expr::ObjectLit { .. }) && types.get(&init) == Some(&T::Any)
 }
 
 /// Whether `init` is a call answering an `any` value other than the two
