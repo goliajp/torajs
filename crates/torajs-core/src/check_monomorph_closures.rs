@@ -49,12 +49,9 @@ pub(crate) use prune::prune_unresolved_captures;
 ///
 /// Returns the original-name → clone-name map, whose keys the caller
 /// feeds to the lower-side skip set, and the clones' id pairs. With
-/// `carry` (a generic specialization) each clone carries its
-/// speculative `__cm_` rewrites onto its own ids here, and the caller
-/// restores the ones the spec check demotes
-/// (`check_monomorph_clone_tables::check_clone`). A widened clone of a
-/// plain function keeps them: its `any` parameter reaches a class
-/// method through the rewrite's checked cast into the class's layout.
+/// `carry` the spec body and each clone carry their speculative `__cm_`
+/// rewrites onto their own ids here, and the caller restores the ones
+/// the spec check demotes (`check_monomorph_clone_tables::restore_clone`).
 /// Lowering order is safe regardless of stmt position:
 /// `partition_closure_decls` defers every closure body behind the
 /// plain fns, so the spec's construction sites always lower first.
@@ -78,6 +75,9 @@ pub(crate) fn clone_spec_closures(
         &rename,
     );
     crate::check_monomorph_ctor_face::carry_sites(owned_ast, spec_body_id_map);
+    if carry {
+        crate::check_monomorph_clone_tables::carry_speculative(owned_ast, spec_body_id_map);
+    }
 
     while let Some(orig) = queue.pop_front() {
         if rename.contains_key(&orig) {

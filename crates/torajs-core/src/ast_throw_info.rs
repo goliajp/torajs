@@ -110,9 +110,7 @@ impl Scan<'_> {
             }
             Expr::Elision => {}
             Expr::Call { callee, args } => {
-                crate::ast_throw_info_call::scan_call(self, *callee, args);
-                self.direct |= self.args_cast(*callee, args) || self.entry_test_raises(eid, args);
-                self.direct |= self.args_reach_fn_cells(*callee, args);
+                crate::ast_throw_info_call::scan_call(self, eid, *callee, args)
             }
             Expr::BinOp { op, left, right } => {
                 // Band B — `Ast::spec_throws`: the lowering raises on typed

@@ -146,6 +146,12 @@ impl Live {
     pub(crate) fn entry_params(&self, call: ExprId) -> &[usize] {
         self.entry.get(&call).map_or(&[], Vec::as_slice)
     }
+
+    /// The any-widened clone the direct call `call` enters in place of
+    /// the function it names: what that clone raises, the call raises.
+    pub(crate) fn widened_target(&self, call: ExprId) -> Option<&str> {
+        self.widened.get(&call).map(String::as_str)
+    }
 }
 
 /// A slot of this type spells a nullish value in band: a pointer, or a

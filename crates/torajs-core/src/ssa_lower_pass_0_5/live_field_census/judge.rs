@@ -82,6 +82,10 @@ impl<'a> Census<'a> {
             unproven,
             members,
             entry,
+            widened: (self.retargets.iter())
+                .filter(|(_, t)| t.contains("$$anyw"))
+                .map(|(&e, t)| (e, t.clone()))
+                .collect(),
         }
     }
 

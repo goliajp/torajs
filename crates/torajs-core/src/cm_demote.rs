@@ -149,6 +149,9 @@ impl Checker {
         args: &[ExprId],
     ) -> Option<Result<Type, String>> {
         let &alt_id = ast.speculative_cm_rewrites.get(&eid)?;
+        debug_assert!(!crate::check_monomorph_clone_tables::restored(
+            ast, eid, alt_id
+        ));
         if !self.asserted_face_is_own(ast, alt_id) {
             self.demoted_cm_rewrites.insert(eid, alt_id);
             return Some(self.type_of(ast, alt_id));
@@ -245,6 +248,10 @@ impl Checker {
             && !crossed
             && !asserts_out_of_any(ast, &self.expr_types, recv_eid)
         {
+            // a body checked more than once (a clone's closure, a let-widen
+            // round) lowers off its last check's types, so the last decision
+            // stands
+            self.demoted_cm_rewrites.remove(&eid);
             return None;
         }
         self.demoted_cm_rewrites.insert(eid, alt_id);

@@ -10,11 +10,12 @@ use crate::ast_throw_info::Scan;
 
 mod kernels;
 
-/// `Expr::Call` arm of [`Scan::expr`] — the
+/// `Expr::Call` arm of [`Scan::expr`] for the call `eid` — the
 /// callee-shape dispatch deciding between named-target recording
 /// and the conservative may-throw bit, plus the callback-argument
-/// closure recording.
-pub(crate) fn scan_call(sc: &mut Scan<'_>, callee: ExprId, args: &[ExprId]) {
+/// closure recording, the any-widened clone the call enters, and the
+/// raises of its arguments' casts and entry tests.
+pub(crate) fn scan_call(sc: &mut Scan<'_>, eid: ExprId, callee: ExprId, args: &[ExprId]) {
     let reflect_set = sc.reflect_set_call(callee, args);
     match sc.ast.get_expr(callee) {
         Expr::Ident(name) => scan_ident_callee(sc, callee, name, args),
@@ -78,6 +79,11 @@ pub(crate) fn scan_call(sc: &mut Scan<'_>, callee: ExprId, args: &[ExprId]) {
             sc.record(fn_name);
         }
         sc.expr(*a);
+    }
+    sc.direct |= sc.args_cast(callee, args) || sc.entry_test_raises(eid, args);
+    sc.direct |= sc.args_reach_fn_cells(callee, args);
+    if let Some(clone) = sc.live.widened_target(eid) {
+        sc.record(clone);
     }
 }
 

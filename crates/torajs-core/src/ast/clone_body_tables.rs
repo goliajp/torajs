@@ -139,8 +139,8 @@ pub(crate) fn migrate(cloner: &mut BodyCloner<'_>) {
 /// pairs of every side expression it deep-clones join the list, so the
 /// caller's later walks over it (lifted-closure renames, speculative
 /// rewrites, stated type arguments) see those copies too. A generic
-/// specialization rebuilds its speculative rewrites itself
-/// (`check_monomorph_clone_tables::carry_speculative`).
+/// specialization and an any-widened clone rebuild their speculative
+/// rewrites themselves (`check_monomorph_clone_tables::carry_speculative`).
 pub(crate) fn carry_pairs(ast: &mut Ast, pairs: &mut Vec<(ExprId, ExprId)>) {
     let map = pairs.iter().copied().collect();
     carry_tables(&mut PairCloner { ast, pairs, map }, false);

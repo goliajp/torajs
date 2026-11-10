@@ -1,10 +1,12 @@
 //! The per-ExprId entries of a specialization clone that the shared
 //! side-table list (`ast::clone_body_tables`, which `clone_spec_body`
 //! and the lifted-closure clones run through `carry_pairs`) does not
-//! cover: the speculative `__cm_` rewrites a generic specialization
-//! rebuilds over its own receiver, a call's stated type arguments with
-//! the body's type parameters substituted, and the per-call entries a
-//! demoted rewrite moves back to its call id.
+//! cover: the speculative `__cm_` rewrites a generic specialization or
+//! an any-widened clone rebuilds over its own receiver (without them
+//! the clone's check cannot demote a rewrite, and `o.m()` on a receiver
+//! of no class calls that class's method), a call's stated type
+//! arguments with the body's type parameters substituted, and the
+//! per-call entries a demoted rewrite moves back to its call id.
 //!
 //! Split from `check_monomorph.rs` at the 500-line file cap.
 
@@ -65,10 +67,10 @@ pub(crate) fn carry_type_args(
 }
 
 /// The alt node of a speculative rewrite is no node of the cloned
-/// body: rebuild it over the clone's own receiver and arguments. A body
-/// the program's own check walked (a lifted closure, a plain function's
-/// widened clone) holds the rewrites that check demoted in their
-/// member-call shape already; those are no rewrites to carry.
+/// body: rebuild it over the clone's own receiver and arguments. The
+/// rewrites the program's own check demoted are in their member-call
+/// shape already; the ones it kept may still demote in the clone, whose
+/// receiver can type another way (a class parameter widened to `any`).
 pub(crate) fn carry_speculative(owned_ast: &mut Ast, id_map: &[(ExprId, ExprId)]) {
     let alts: Vec<(ExprId, ExprId)> = (id_map.iter())
         .filter_map(|&(old, new)| (owned_ast.speculative_cm_rewrites.get(&old)).map(|&a| (new, a)))
@@ -109,9 +111,8 @@ type Spec<'a> = (&'a str, &'a [(String, String)]);
 /// (`check_monomorph_closures::clone_spec_closures`, `spec` its suffix
 /// and substitution) and check it as a statement, the speculative
 /// rewrites of its body (`id_map`) and of its closures carried; each
-/// one the check demoted gets its member-call shape back, as
-/// `monomorphize_and_check` gives the program's own before cloning.
-/// Returns the closures' rename map.
+/// one the check demoted gets its member-call shape back
+/// ([`restore_clone`]). Returns the closures' rename map.
 pub(crate) fn check_clone(
     c: &mut crate::check::Checker,
     owned_ast: &mut Ast,
@@ -126,24 +127,37 @@ pub(crate) fn check_clone(
         (subst, true),
         None,
     );
-    carry_speculative(owned_ast, id_map);
     let saved_spec_body = std::mem::replace(&mut c.checking_spec_body, true);
     crate::let_widen::check_spec_stmt(c, owned_ast, decl);
     c.checking_spec_body = saved_spec_body;
-    restore_demoted(c, owned_ast, id_map);
-    restore_demoted(c, owned_ast, &closure_ids);
+    restore_clone(c, owned_ast, id_map, &closure_ids);
     rename
 }
 
-fn restore_demoted(
+/// After a clone's check (its body's ids `id_map`, its closures'
+/// `closure_ids`), give each speculative rewrite the check demoted its
+/// member-call shape back, as `monomorphize_and_check` does for the
+/// program's own before cloning.
+pub(crate) fn restore_clone(
     c: &mut crate::check::Checker,
     owned_ast: &mut Ast,
     id_map: &[(ExprId, ExprId)],
+    closure_ids: &[(ExprId, ExprId)],
 ) {
-    for &(_, new) in id_map {
+    for &(_, new) in id_map.iter().chain(closure_ids) {
         if let Some(&alt) = c.demoted_cm_rewrites.get(&new) {
+            debug_assert!(!restored(owned_ast, new, alt), "restored twice");
             owned_ast.exprs[new.0 as usize] = owned_ast.exprs[alt.0 as usize].clone();
             carry_demoted(c, owned_ast, new, alt);
         }
     }
+}
+
+/// Whether the rewrite `eid` (its member-call shape `alt`) wears that
+/// shape again. A restored rewrite is never checked again: its check
+/// would read the member call as the rewrite and decide nothing the
+/// lowering reads.
+pub(crate) fn restored(ast: &Ast, eid: ExprId, alt: ExprId) -> bool {
+    matches!((ast.get_expr(eid), ast.get_expr(alt)),
+        (Expr::Call { callee: a, .. }, Expr::Call { callee: b, .. }) if a == b)
 }
