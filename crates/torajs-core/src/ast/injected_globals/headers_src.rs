@@ -90,27 +90,18 @@ const TAIL: &str = r#"  #append(name: string, value: string): void {
     this.#values.push(v);
     this.#combined = undefined;
   }
+  // each operation converts its arguments, in order, to strings and
+  // runs its steps on those: a call through an any receiver may hand
+  // it other values, and a template literal is ToString (a symbol
+  // throws) that a typed string argument passes through unchanged
   append(name: string, value: string): void {
-    this.#append(name, value);
+    this.#append(`${name}`, `${value}`);
   }
   delete(name: string): void {
-    const n = __Headers_name(name);
-    const names: string[] = [];
-    const values: string[] = [];
-    for (let i = 0; i < this.#names.length; i++) {
-      if (this.#names[i] !== n) {
-        names.push(this.#names[i]);
-        values.push(this.#values[i]);
-      }
-    }
-    if (names.length !== this.#names.length) {
-      this.#names = names;
-      this.#values = values;
-      this.#combined = undefined;
-    }
+    this.#replace(__Headers_name(`${name}`), "", false);
   }
   get(name: string): string | null {
-    return this.#get(__Headers_name(name));
+    return this.#get(__Headers_name(`${name}`));
   }
   #get(n: string): string | null {
     let out: string | null = null;
@@ -131,14 +122,21 @@ const TAIL: &str = r#"  #append(name: string, value: string): void {
     return out;
   }
   has(name: string): boolean {
-    return this.#names.indexOf(__Headers_name(name)) >= 0;
+    return this.#names.indexOf(__Headers_name(`${name}`)) >= 0;
   }
   set(name: string, value: string): void {
-    const v = __Headers_value(value);
-    const n = __Headers_name(name);
+    const s = `${name}`;
+    const v = __Headers_value(`${value}`);
+    this.#replace(__Headers_name(s), v, true);
+  }
+  // drop every n from the list and, when put, put n with v where the
+  // first n was or else at the end; set and delete run these steps
+  // in this typed body because a body run through an any receiver
+  // cannot store a string into the typed lists
+  #replace(n: string, v: string, put: boolean): void {
     const names: string[] = [];
     const values: string[] = [];
-    let found = false;
+    let found = !put;
     for (let i = 0; i < this.#names.length; i++) {
       if (this.#names[i] !== n) {
         names.push(this.#names[i]);
@@ -153,9 +151,11 @@ const TAIL: &str = r#"  #append(name: string, value: string): void {
       names.push(n);
       values.push(v);
     }
-    this.#names = names;
-    this.#values = values;
-    this.#combined = undefined;
+    if (put || names.length !== this.#names.length) {
+      this.#names = names;
+      this.#values = values;
+      this.#combined = undefined;
+    }
   }
   #pairs(): string[] {
     const cached = this.#combined;
