@@ -49,7 +49,7 @@ impl<'a> PromiseTables<'a> {
         if d.init.is_some_and(|e| self.settles_any(ast, e)) {
             return Some("any".to_string());
         }
-        self.primitive(ast, &inner).then_some(inner)
+        self.seedable(ast, &inner).then_some(inner)
     }
 
     /// Does the promise `e` evaluates to settle a value of any kind, as
@@ -96,22 +96,24 @@ impl<'a> PromiseTables<'a> {
         {
             return Some("any".to_string());
         }
-        self.primitive(ast, &inner).then_some(inner)
+        self.seedable(ast, &inner).then_some(inner)
     }
 }
 
 impl PromiseTables<'_> {
     /// Is `inner` a type a handler can be seeded with from a binding's
-    /// or a return's annotation? Only a primitive: an object or array
-    /// element type reaches the handler with the widths of whatever
-    /// built the value, which the handler's own typed parameter does
-    /// not follow — `v[0].right` on a `Promise<{ right: number }[]>`
-    /// read the raw bits of 0.25. The host `Response` is the exception:
-    /// only the fetch kernel builds one, always at the same layout. A
-    /// `Response` the program declares itself is an object like any
+    /// or a return's annotation? A primitive, or an instance of a
+    /// nominal class. Any other object or array element type reaches
+    /// the handler with the widths of whatever built the value, which
+    /// the handler's own typed parameter does not follow — `v[0].right`
+    /// on a `Promise<{ right: number }[]>` read the raw bits of 0.25.
+    /// The host `Response` cell is an exception too: only the fetch
+    /// kernel builds one, always at the same layout. A `Response` the
+    /// program declares (or the injection does) is a class like any
     /// other.
-    fn primitive(&self, ast: &Ast, inner: &str) -> bool {
+    fn seedable(&self, ast: &Ast, inner: &str) -> bool {
         settled(inner).is_some()
+            || nominal_class(ast, inner)
             || (inner == RESPONSE
                 && !self.bindings.declared(RESPONSE)
                 && !declares_type(ast, RESPONSE))
@@ -125,6 +127,35 @@ fn declares_type(ast: &Ast, name: &str) -> bool {
     (super::super::toplevel_stmts_flat(ast).into_iter()).any(|s| {
         matches!(s, Stmt::TypeDecl { name: n, .. } | Stmt::ClassDecl { name: n, .. } if n == name)
     })
+}
+
+/// Is `name` the program's one class of that name, non-generic, whose
+/// constructor returns no other object, and whose instances carry a
+/// private name? Only an object the class's constructor initialized
+/// has that private name, so only such an object is assignable to the
+/// class type: a value settling a `Promise<name>` has the layout the
+/// class gives its instances, whoever built it.
+fn nominal_class(ast: &Ast, name: &str) -> bool {
+    if !ast.class_parents.contains_key(name)
+        || ast
+            .class_type_params
+            .get(name)
+            .is_some_and(|t| !t.is_empty())
+        || ast.ctor_return_override.contains(name)
+    {
+        return false;
+    }
+    let private = format!("__priv_{name}__");
+    let mut decls = (super::super::toplevel_stmts_flat(ast).into_iter()).filter_map(|s| match s {
+        Stmt::TypeDecl {
+            name: n, fields, ..
+        } if n == name => Some(fields),
+        _ => None,
+    });
+    let (Some(fields), None) = (decls.next(), decls.next()) else {
+        return false;
+    };
+    fields.iter().any(|(k, _)| k.lossy().starts_with(&private))
 }
 
 /// The written return type of the program's one non-generic function
