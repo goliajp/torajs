@@ -174,46 +174,65 @@ pub(crate) fn visible_params(ast: &Ast, fn_name: &str, params: &[Param]) -> Vec<
 
 /// The defaults that move into the body of an instantiation taking
 /// the `marked` parameters as `any`, with their parameter indices: from
-/// the first marked parameter whose default is not a literal
+/// the first marked parameter whose default only the body can run
 /// ([`first_moved`]), that default and every later one, since a
 /// default the caller evaluates runs before the guards do (§10.2.11
 /// evaluates them in parameter order). A marked parameter's literal
 /// default stays with the caller, which binds it for a run-time
 /// `undefined` too (`apply_runtime_dflt_lits`) and has nothing to
 /// order. A default the body cannot run ([`movable`]) stays with the
-/// caller, whose scope it was written for. Every caller of the
-/// instantiation gets the same answer, so [`unpad_moved_defaults`]
-/// finds the slots the guards read.
+/// caller, whose scope it was written for ([`caller_kept`]). Every
+/// caller of the instantiation gets the same answer, so
+/// [`unpad_moved_defaults`] finds the slots the guards read.
 pub(crate) fn moved_defaults(
     ast: &Ast,
     fn_name: &str,
     params: &[Param],
     marked: &[usize],
 ) -> Vec<(usize, ExprId)> {
-    let Some(from) = first_moved(ast, params, marked) else {
+    let Some(from) = first_moved(ast, fn_name, params, marked) else {
         return Vec::new();
     };
-    let nested = fn_name.starts_with("__nested_") || fn_name.starts_with("__closure_");
     (params.iter().enumerate().skip(from))
-        .filter(|(_, p)| runs_default(ast, p))
-        .filter_map(|(pi, p)| {
-            let prior: Vec<&str> = params[..pi].iter().map(|q| q.name.as_str()).collect();
-            let d = p.default?;
-            movable(ast, d, nested, &prior).then_some((pi, d))
-        })
+        .filter(|(pi, p)| runs_default(ast, p) && body_runs(ast, fn_name, params, *pi))
+        .filter_map(|(pi, p)| Some((pi, p.default?)))
         .collect()
 }
 
-/// The first marked parameter whose default only the body can run.
-fn first_moved(ast: &Ast, params: &[Param], marked: &[usize]) -> Option<usize> {
-    use crate::ssa_lower_boxed_entry::DfltLit;
+/// The first marked parameter whose default is not a literal and the
+/// body can run.
+fn first_moved(ast: &Ast, fn_name: &str, params: &[Param], marked: &[usize]) -> Option<usize> {
     (0..params.len()).find(|&j| {
-        marked.contains(&j)
-            && runs_default(ast, &params[j])
-            && params[j]
-                .default
-                .is_some_and(|d| DfltLit::of_default(ast, d).is_none())
+        marked.contains(&j) && expr_default(ast, &params[j]) && body_runs(ast, fn_name, params, j)
     })
+}
+
+/// Parameter `j`'s default when it is not a literal and only the
+/// caller can run it ([`movable`]): an instantiation taking `j` as
+/// `any` has no guard for it, so a call handing it a run-time
+/// `undefined` evaluates it where the call is, as the pad does for a
+/// missing argument.
+pub(crate) fn caller_kept(ast: &Ast, fn_name: &str, params: &[Param], j: usize) -> Option<ExprId> {
+    let p = params.get(j)?;
+    (expr_default(ast, p) && !body_runs(ast, fn_name, params, j)).then_some(p.default?)
+}
+
+/// Whether `p` carries a default that runs and is not a literal the
+/// caller binds itself.
+fn expr_default(ast: &Ast, p: &Param) -> bool {
+    use crate::ssa_lower_boxed_entry::DfltLit;
+    runs_default(ast, p)
+        && p.default
+            .is_some_and(|d| DfltLit::of_default(ast, d).is_none())
+}
+
+/// Whether the body of `fn_name` can run parameter `pi`'s default.
+fn body_runs(ast: &Ast, fn_name: &str, params: &[Param], pi: usize) -> bool {
+    let nested = fn_name.starts_with("__nested_") || fn_name.starts_with("__closure_");
+    let prior: Vec<&str> = params[..pi].iter().map(|q| q.name.as_str()).collect();
+    params[pi]
+        .default
+        .is_some_and(|d| movable(ast, d, nested, &prior))
 }
 
 /// Whether `p` carries a default that runs: not an absent one (the

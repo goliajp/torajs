@@ -4,8 +4,8 @@
 use std::collections::HashMap;
 
 use super::{marked_params, moved_defaults, visible_params};
-use crate::ast::{Ast, Expr, ExprId, Param, Stmt};
-use crate::check::{Checker, Type};
+use crate::ast::{Ast, BinOp, Expr, ExprId, Param, Stmt};
+use crate::check::{Checker, Type, WidenTarget};
 use crate::ssa_lower_generics_monomorph::Generics;
 
 /// A call to an instantiation whose body runs a default the caller
@@ -52,9 +52,10 @@ pub(in crate::check_monomorph) fn unpad_widened_defaults(
                 .is_some_and(|s| s.starts_with("$$anyw"))
         })
     };
-    let mut calls: Vec<(ExprId, String, Vec<usize>)> = (c.any_widen_mono_sites.iter())
+    type Site = (ExprId, String, Vec<(usize, WidenTarget)>);
+    let mut calls: Vec<Site> = (c.any_widen_mono_sites.iter())
         .filter(|(e, (name, _))| clone_of(e, name))
-        .map(|(e, (name, idxs))| (*e, name.clone(), idxs.iter().map(|(i, _)| *i).collect()))
+        .map(|(e, (name, idxs))| (*e, name.clone(), idxs.clone()))
         .collect();
     calls.sort_by_key(|(e, _, _)| e.0);
     for (eid, name, idxs) in calls {
@@ -69,9 +70,59 @@ pub(in crate::check_monomorph) fn unpad_widened_defaults(
         let visible = visible_params(ast, &name, &params);
         let marked: Vec<usize> = idxs
             .iter()
-            .filter_map(|&i| visible.get(i).copied())
+            .filter_map(|(i, _)| visible.get(*i).copied())
             .collect();
         unpad_call(c, ast, eid, (&name, &params), &visible, &marked);
+        for (i, _) in idxs.iter().filter(|(_, t)| *t == WidenTarget::Scalar) {
+            keep_caller_default(c, ast, eid, &name, *i);
+        }
+    }
+}
+
+/// Argument `i` of call `eid`, into a widened parameter of `name` whose
+/// default only the caller can run, becomes `v === undefined ?
+/// <default> : v` (`check_type_of_call::any_widen::caller_dflt`, which
+/// admitted only a `v` read by name, cast or not, and typed the default
+/// here); `v` is read at the name's own type. A pad already is the
+/// default.
+fn keep_caller_default(c: &mut Checker, ast: &mut Ast, eid: ExprId, name: &str, i: usize) {
+    use crate::check_type_of_call::any_widen::caller_dflt::{kept_default, read_name};
+    let Some(d) = kept_default(ast, name, i) else {
+        return;
+    };
+    let Expr::Call { args, .. } = ast.get_expr(eid) else {
+        return;
+    };
+    let Some(&a) = args.get(i).filter(|&&a| a != d) else {
+        return;
+    };
+    let Some((v, at)) = read_name(ast, a).map(|(v, at)| (v.to_string(), at)) else {
+        return;
+    };
+    let ty = c.expr_types.get(&at).cloned().unwrap_or(Type::Any);
+    let read = ast.add_expr(Expr::Ident(v.clone()));
+    let pass = ast.add_expr(Expr::Ident(v));
+    let undef = ast.add_expr(Expr::Ident("undefined".into()));
+    let cond = ast.add_expr(Expr::BinOp {
+        op: BinOp::Eq,
+        left: read,
+        right: undef,
+    });
+    let pick = ast.add_expr(Expr::Ternary {
+        cond,
+        then_branch: d,
+        else_branch: pass,
+    });
+    let types = [
+        (read, ty.clone()),
+        (pass, ty),
+        (undef, Type::Undefined),
+        (cond, Type::Boolean),
+        (pick, Type::Any),
+    ];
+    c.expr_types.extend(types);
+    if let Expr::Call { args, .. } = &mut ast.exprs[eid.0 as usize] {
+        args[i] = pick;
     }
 }
 

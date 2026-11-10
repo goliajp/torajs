@@ -4,13 +4,13 @@
 //! front of it, and the site recorder + clonability gate both the
 //! `Array(Any)` and the plain-`Any` wedges write through.
 //!
-//! Split out of `general.rs` (r381); the family answers one question:
-//! may this call site be retargeted to a callee clone with param `i`
-//! widened?
+//! The family answers one question: may this call site be retargeted
+//! to a callee clone with param `i` widened?
 
 use crate::ast::{Ast, ExprId};
 use crate::check::{Checker, Type, WidenTarget};
 
+pub(crate) mod caller_dflt;
 pub(crate) mod member;
 mod scalar_keep;
 
@@ -66,7 +66,7 @@ pub(super) fn any_into_heap_param(
     let Some(n) = clonable_callee(checker, ast, n, i) else {
         return false;
     };
-    if scalar_keep::keeps_scalar_coerce(ast, eid, &n, param_ty) {
+    if !caller_dflt::admits(checker, ast, eid, &n, (param_ty, i)) {
         return false;
     }
     record_widen_site(checker, eid, &n, i, WidenTarget::Scalar);
