@@ -382,13 +382,12 @@ pub unsafe extern "C" fn __torajs_builtin_proto_tag_of(p: *const c_void) -> i64 
     -1
 }
 
+pub mod ctor_watch;
 pub mod iter_proto;
 pub mod native_error_class;
 mod patch_bits;
 
-// The masks moved to the child, but callers across the workspace
-// reach them as `torajs_rc::builtin_proto::<fn>` — keep that path
-// answering so the split stays invisible outside this file.
+// callers reach the masks as `torajs_rc::builtin_proto::<fn>`
 pub(crate) use patch_bits::note_watched;
 pub use patch_bits::{
     __torajs_builtin_proto_has_patch, __torajs_builtin_proto_is_deleted,

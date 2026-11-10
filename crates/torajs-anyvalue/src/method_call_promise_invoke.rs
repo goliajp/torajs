@@ -130,27 +130,12 @@ unsafe fn invoke_then(recv: AnyValue, argv: *const u64, argc: i64) -> AnyValue {
     }
 }
 
-/// Staticlib face of the negation of [`then_is_not_builtin`] for the
-/// typed `finally` kernel (torajs-promise `then_finally::finish`),
-/// which cannot see a cell's expando bag or the prototype patch
-/// table from where it lives.
-///
-/// # Safety
-/// `cell` is a live Promise-tagged heap pointer.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn __torajs_promise_then_is_builtin(cell: *mut c_void) -> i64 {
-    unsafe { (!then_is_not_builtin(cell)) as i64 }
-}
-
 /// A `finally` handler returned a promise (§27.2.5.3 thenFinally /
-/// catchFinally after `promiseResolve`): `inner.then(thunk)` next.
-/// With the builtin `then` that is the kernels' direct wait; with
-/// any other `then` the Invoke must run — the injected
-/// `__promise_finally_resettle(inner, rejected, value)` spells
-/// exactly `inner.then(() => value)` / `inner.then(() => { throw
-/// reason })`, and what IT answers is waited on the same way (a
-/// non-promise answer resolves the result outright). Consumes one
-/// stake on each of `source`, `inner`, `result`.
+/// catchFinally): `PromiseResolve(%Promise%, inner).then(thunk)` next.
+/// Where resolve answers `inner` itself and its builtin `then` would
+/// construct with %Promise%, that is the kernels' direct wait;
+/// otherwise [`__torajs_promise_finally_resettle`] performs it.
+/// Consumes one stake on each of `source`, `inner`, `result`.
 ///
 /// # Safety
 /// All three are live Promise-tagged heap pointers; `source` is
@@ -161,7 +146,7 @@ pub(crate) unsafe fn finally_returned_promise(
     result: *mut c_void,
 ) {
     unsafe {
-        if !then_is_not_builtin(inner) {
+        if torajs_rc::builtin_proto::ctor_watch::promise_adopt_unobservable(inner) {
             __torajs_promise_finally_wait(source, inner, result);
             return;
         }
@@ -169,8 +154,14 @@ pub(crate) unsafe fn finally_returned_promise(
     }
 }
 
-/// The non-builtin-`then` half of [`finally_returned_promise`], as
-/// the C-ABI face the typed kernel calls too.
+/// The observable half of [`finally_returned_promise`], as the C-ABI
+/// face the typed kernel calls too: PromiseResolve first (a promise
+/// whose `constructor` is not %Promise% is adopted by a fresh one
+/// through its own `then`), then the Invoke of `then` on what it
+/// answers — the injected `__promise_finally_resettle(q, rejected,
+/// value)` spells exactly `q.then(() => value)` / `q.then(() => {
+/// throw reason })` — and what THAT answers is waited on the same way
+/// (a non-promise answer resolves the result outright).
 ///
 /// # Safety
 /// As [`finally_returned_promise`].
@@ -181,6 +172,12 @@ pub unsafe extern "C" fn __torajs_promise_finally_resettle(
     result: *mut c_void,
 ) {
     unsafe {
+        let boxed = crate::nanbox_encode::__torajs_anyv_box_from_pair(4, inner as i64);
+        let inner = crate::promise_thenable::__torajs_anyv_promise_resolve(boxed as i64);
+        if torajs_rc::builtin_proto::ctor_watch::promise_adopt_unobservable(inner) {
+            __torajs_promise_finally_wait(source, inner, result);
+            return;
+        }
         let state = source.cast::<u8>().add(P_STATE_OFF).read();
         let repr = source.cast::<u8>().add(P_REPR_OFF).read();
         let value = (source.cast::<u8>().add(P_VALUE_OFF) as *const i64).read();
@@ -208,7 +205,9 @@ pub unsafe extern "C" fn __torajs_promise_finally_resettle(
             __torajs_promise_drop(result);
             return;
         }
-        if is_promise_cell(answer) {
+        if is_promise_cell(answer)
+            && torajs_rc::builtin_proto::ctor_watch::promise_adopt_unobservable(as_void_ptr(answer))
+        {
             // `answer`'s stake moves into the wait.
             __torajs_promise_finally_wait(source, as_void_ptr(answer), result);
             return;

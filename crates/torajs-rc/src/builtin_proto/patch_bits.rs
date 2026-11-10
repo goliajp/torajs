@@ -171,6 +171,7 @@ pub unsafe extern "C" fn __torajs_builtin_proto_note_user_key(
 #[inline(never)]
 unsafe fn note_user_rare(obj: *const c_void, key: *const c_void) {
     unsafe { crate::class_touched::report_if_watched(obj.cast_mut()) };
+    super::ctor_watch::report_if_ctor_dict(obj);
     if maybe_minted(obj as usize) {
         unsafe { note_singleton_write(obj, key) }
     }

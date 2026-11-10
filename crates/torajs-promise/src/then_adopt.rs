@@ -19,6 +19,8 @@
 
 use core::ffi::c_void;
 
+use torajs_rc::builtin_proto::ctor_watch::promise_adopt_unobservable;
+
 use crate::layout::{
     HeapHeader, Promise, REPR_ANY, REPR_HEAP, STATE_REJECTED, TAG_PROMISE, as_promise,
 };
@@ -41,15 +43,22 @@ unsafe extern "C" {
     fn __torajs_microtask_enqueue(fn_: crate::layout::MicrotaskFn, arg: i64);
 }
 
-/// Is this handler return a promise cell the derived promise must
-/// adopt? Only the two reprs that can carry one are probed — a
-/// `REPR_HEAP` return moves a raw cell pointer, a `REPR_ANY` one a
-/// NaN-box whose heap tag has to be peeled first. Every other repr
-/// names a form no promise fits in.
-///
-/// tr has no user-defined thenables (no `Symbol.species`, no
-/// subclassing), so "is a %Promise% cell" is the whole of §27.2.1.3.2
-/// step 8's `IsCallable(then)` probe here.
+/// Is this handler return a promise cell the derived promise may adopt
+/// by attaching? §27.2.1.3.2 reads `then` off the cell and calls it in
+/// the job; [`promise_adopt_unobservable`] says when that read answers
+/// the builtin `then` and that `then` constructs with %Promise% itself,
+/// so the attach is the same job count and order. Any other promise (an
+/// own `then`, a subclass instance, a patched prototype or species)
+/// answers `None` and takes the resolve-function protocol, which
+/// performs the read.
+pub(crate) unsafe fn adoptable_promise(repr: u8, value: i64) -> Option<*mut c_void> {
+    unsafe { returned_promise(repr, value).filter(|&p| promise_adopt_unobservable(p)) }
+}
+
+/// Is this handler return a promise cell? Only the two reprs that can
+/// carry one are probed — a `REPR_HEAP` return moves a raw cell
+/// pointer, a `REPR_ANY` one a NaN-box whose heap tag has to be peeled
+/// first. Every other repr names a form no promise fits in.
 pub(crate) unsafe fn returned_promise(repr: u8, value: i64) -> Option<*mut c_void> {
     unsafe {
         let raw = match repr {
@@ -189,7 +198,7 @@ pub unsafe extern "C" fn __torajs_promise_adopt_if_thenable(
     value: i64,
 ) -> i64 {
     unsafe {
-        let Some(inner) = returned_promise(repr as u8, value) else {
+        let Some(inner) = adoptable_promise(repr as u8, value) else {
             return 0;
         };
         adopt_into(result, inner);

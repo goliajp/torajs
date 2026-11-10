@@ -13,11 +13,13 @@
 //! was stored verbatim and `await`ed as itself.
 //!
 //! [`probe_then`] answers the Get + IsCallable pair, leaving native
-//! promise cells to the callers' existing adoption (an attach, no
-//! job — the fast path engines take for `await`) UNLESS the cell
-//! carries an own `then` ([`has_own_then`]): step 8 reads the
-//! property off every Object, so an override is the resolution's
-//! `then` even on a promise. §27.2.4.7 PromiseResolve is a different
+//! promise cells to the callers' existing adoption (an attach one job
+//! later) only where that is unobservable ([`adopt_by_attach`]): step
+//! 8 reads the property off every Object, so an own `then`, a subclass
+//! prototype's, or a patched builtin's is the resolution's `then` even
+//! on a promise, and the builtin `then` under a subclass or a
+//! redefined species constructs through that constructor, which the
+//! job must call to be seen. §27.2.4.7 PromiseResolve is a different
 //! algorithm — it compares `constructor` and returns x itself, never
 //! reading `then` — so the kernel below answers that step before it
 //! reaches the probe. [`enqueue_thenable_
@@ -46,8 +48,7 @@ unsafe extern "C" {
     /// the transferred ref on the box.
     fn __torajs_promise_resolve_any(bits: i64) -> *mut c_void;
     fn __torajs_promise_reject_any(bits: i64) -> *mut c_void;
-    /// torajs-dynobj — own-entry existence probe over an expando bag.
-    fn __torajs_dynobj_has(obj: *const c_void, key: *const c_void) -> i32;
+    fn __torajs_promise_resolve(p: *mut c_void, value: i64);
     fn __torajs_str_alloc(bytes: *const u8, len: i64) -> *mut u8;
     fn __torajs_str_drop(s: *mut c_void);
     fn __torajs_throw_check() -> i64;
@@ -76,7 +77,7 @@ pub(crate) enum ThenProbe {
 /// `v` is a live AnyValue.
 pub(crate) unsafe fn probe_then(v: AnyValue) -> ThenProbe {
     unsafe {
-        if !is_cell(v) || (is_native_promise(v) && !has_own_then(v)) {
+        if !is_cell(v) || adopt_by_attach(v) {
             return ThenProbe::NotThenable;
         }
         // The full [[Get]] — an accessor `then` runs against the
@@ -97,32 +98,16 @@ pub(crate) unsafe fn probe_then(v: AnyValue) -> ThenProbe {
     }
 }
 
-/// Does this native %Promise% cell carry an OWN `then`?
-///
-/// §27.2.1.3.2 step 8 reads `then` off every Object, so a promise is
-/// only the callers' adopt-by-attach shape while `Promise.prototype
-/// .then` is the one that read answers. A user store (`p.then = f`)
-/// lands in the cell's lazy expando bag, which is NULL until the
-/// first such write — so the normal program pays one load and a
-/// branch, and the string only gets minted for a cell that has a bag
-/// at all.
-///
-/// Own-entry, not the full Get: a bag holding some OTHER expando must
-/// keep the fast path, because falling through would hand the job the
-/// builtin `then` and spend a microtask tick the adopt does not.
+/// Whether `v` is a native promise that a resolution may adopt by
+/// attaching instead of the job's `then` call — see
+/// [`torajs_rc::builtin_proto::ctor_watch::promise_adopt_unobservable`].
 ///
 /// # Safety
-/// `v` is a live AnyValue that [`is_native_promise`] accepted.
-pub(crate) unsafe fn has_own_then(v: AnyValue) -> bool {
+/// `v` is a live AnyValue.
+pub(crate) unsafe fn adopt_by_attach(v: AnyValue) -> bool {
     unsafe {
-        let props = crate::member_get_layout::promise_props(as_void_ptr(v));
-        if props.is_null() {
-            return false;
-        }
-        let k = __torajs_str_alloc(b"then".as_ptr(), 4);
-        let hit = __torajs_dynobj_has(props, k.cast()) != 0;
-        __torajs_str_drop(k.cast());
-        hit
+        is_native_promise(v)
+            && torajs_rc::builtin_proto::ctor_watch::promise_adopt_unobservable(as_void_ptr(v))
     }
 }
 
@@ -302,10 +287,22 @@ pub unsafe extern "C" fn __torajs_anyv_promise_resolve_fresh(bits: i64) -> *mut 
         if !is_native_promise(v) {
             return __torajs_anyv_promise_resolve(bits);
         }
+        fresh_adopting(v)
+    }
+}
+
+/// A fresh pending promise resolved with the native promise `v`
+/// (§27.2.1.3.2 over a new capability's resolve function): the job
+/// calls `v`'s `then` unless [`adopt_by_attach`] shows the attach is
+/// the same thing. `v`'s stake transfers in; the answer is owned.
+///
+/// # Safety
+/// `v` is a live native promise box.
+unsafe fn fresh_adopting(v: AnyValue) -> *mut c_void {
+    unsafe {
         let p = __torajs_promise_alloc_pending();
         p.cast::<u8>().add(P_REPR_OFF).write(REPR_ANY);
         p.cast::<u8>().add(P_IS_HEAP_OFF).write(1);
-        // an own `then` is the one the job calls
         match probe_then(v) {
             ThenProbe::Callable(then) => enqueue_thenable_job(p, v, then),
             ThenProbe::Threw => {
@@ -313,10 +310,12 @@ pub unsafe extern "C" fn __torajs_anyv_promise_resolve_fresh(bits: i64) -> *mut 
                 crate::nanbox_ffi::__torajs_anyv_rc_dec(v);
                 __torajs_promise_reject(p, reason as i64);
             }
-            ThenProbe::NotThenable => {
-                crate::promise_with_resolvers::adopt_promise(p, crate::nanbox::as_void_ptr(v));
+            ThenProbe::NotThenable if adopt_by_attach(v) => {
+                crate::promise_with_resolvers::adopt_promise(p, as_void_ptr(v));
                 crate::nanbox_ffi::__torajs_anyv_rc_dec(v);
             }
+            // a `then` that is not callable: the promise is the value
+            ThenProbe::NotThenable => __torajs_promise_resolve(p, v as i64),
         }
         p
     }
@@ -344,14 +343,7 @@ pub unsafe extern "C" fn __torajs_anyv_promise_resolve(bits: i64) -> *mut c_void
         // road.
         if is_native_promise(v) {
             if !constructor_is_builtin_promise(v) {
-                let p = __torajs_promise_alloc_pending();
-                p.cast::<u8>().add(P_REPR_OFF).write(REPR_ANY);
-                p.cast::<u8>().add(P_IS_HEAP_OFF).write(1);
-                crate::promise_with_resolvers::adopt_promise(p, crate::nanbox::as_void_ptr(v));
-                // The caller transferred one ref on the box; the
-                // adoption took its own stake above.
-                crate::nanbox_ffi::__torajs_anyv_rc_dec(v);
-                return p;
+                return fresh_adopting(v);
             }
             // Step 2 returns x ITSELF — PromiseResolve never reads
             // `then`. That read belongs to §27.2.1.3.2, whose probe
