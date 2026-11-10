@@ -1,0 +1,15 @@
+"text/plain" "text/plain"
+"TEXT/Plain; Charset=UTF-8" "text/plain; charset=utf-8"
+"aé" ""
+"a\tb" ""
+" x " " x "
+"~" "~"
+"" ""
+"" ""
+"42"
+"" ""
+TypeError TypeError
+TypeError
+TypeError TypeError TypeError
+TypeError
+endings,type

@@ -1,0 +1,22 @@
+undefined,undefined 10:0123456789
+3,undefined 7:3456789
+-3,undefined 3:789
+-30,undefined 10:0123456789
+30,undefined 0:
+2,5 3:234
+5,2 0:
+2,-2 6:234567
+-4,-1 3:678
+NaN,4 4:0123
+undefined,4 4:0123
+1.5,4 2:23
+2.5,4 2:23
+-2.5,undefined 2:89
+3,undefined 7:3456789
+0,Infinity 10:0123456789
+-Infinity,2 2:01
+"" "a/b"
+""
+1,-1 4:3456
+false true 2
+false 0

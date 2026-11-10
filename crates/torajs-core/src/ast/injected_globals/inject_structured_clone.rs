@@ -20,17 +20,18 @@ pub(super) const NAME: &str = clone_face::NAME;
 /// Some read of `structuredClone` resolves past every scope of the
 /// program; `toplevel_binds` also sees through `export`, which the
 /// walk's own top-level hoisting does not.
-fn read_free(ast: &Ast) -> bool {
+pub(super) fn read_free(ast: &Ast) -> bool {
     !toplevel_binds(ast, NAME) && super::read_free(ast, NAME)
 }
 
 /// Run only for a program that spells `structuredClone` (the entry scan
 /// of `injected_globals`), whose own expressions are the first
 /// `program_exprs` of the arena; `platform` names the injected classes
-/// whose instances are a DataCloneError. Answers whether the function
-/// was injected, which then needs the DOMException factory.
+/// whose instances are a DataCloneError, and `copy` is the walk's line
+/// for the injected classes it copies. Answers whether the function was
+/// injected, which then needs the DOMException factory.
 #[inline(never)]
-pub(super) fn inject(ast: &mut Ast, program_exprs: usize, platform: &[&str]) -> bool {
+pub(super) fn inject(ast: &mut Ast, program_exprs: usize, platform: &[&str], copy: &str) -> bool {
     if !read_free(ast) {
         return false;
     }
@@ -41,7 +42,9 @@ pub(super) fn inject(ast: &mut Ast, program_exprs: usize, platform: &[&str]) -> 
         .map(|c| format!(" ||\n    v instanceof {c}"))
         .collect();
     let src = [
-        sc::SRC.replace("$PLATFORM", &tests).as_str(),
+        (sc::SRC.replace("$PLATFORM", &tests))
+            .replace("$COPY", copy)
+            .as_str(),
         if regexp { sc::REGEXP } else { sc::REGEXP_NONE },
         if string_object {
             sc::STRING_OBJECT
@@ -171,7 +174,7 @@ mod tests {
         let tokens = lexer::tokenize(src).expect("lexes");
         let mut ast: Ast = parser::parse(src, &tokens).expect("parses");
         let n = ast.exprs.len();
-        let done = inject(&mut ast, n, &[]);
+        let done = inject(&mut ast, n, &[], "");
         assert_eq!(done, done && toplevel_binds(&ast, NAME));
         done
     }

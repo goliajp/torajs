@@ -2,8 +2,9 @@
 //! injected TypeScript (`crypto`, `DOMException`, `URL`,
 //! `URLSearchParams`, `TextEncoder`, `TextDecoder`, `Headers`, `fetch`,
 //! `atob`, `btoa`, `navigator`, `structuredClone`, `Event`,
-//! `EventTarget`, `AbortSignal`, `AbortController`): the injection is a
-//! top-level binding, not a property of the global object.
+//! `EventTarget`, `AbortSignal`, `AbortController`, `Blob`, `File`):
+//! the injection is a top-level binding, not a property of the global
+//! object.
 //!
 //! - `globalThis.<name>` becomes the bare name in the G1 desugar
 //!   (`globalthis_member`), so a program that reads the name only
@@ -24,11 +25,11 @@ const GLOBAL: &str = "globalThis";
 
 /// Injects `crypto`, `DOMException`, `URL`, `URLSearchParams`,
 /// `TextEncoder`, `TextDecoder`, `Headers`, `atob`, `btoa`, `navigator`,
-/// `structuredClone`, `Event`, `EventTarget`, `AbortSignal` and
-/// `AbortController` for a program that reads them, and `fetch` for one
-/// that reads it as a value. Runs on every build, so the entry is one
-/// arena scan that allocates nothing; a program that spells none of the
-/// names goes no further.
+/// `structuredClone`, `Event`, `EventTarget`, `AbortSignal`,
+/// `AbortController`, `Blob` and `File` for a program that reads them,
+/// and `fetch` for one that reads it as a value. Runs on every build, so
+/// the entry is one arena scan that allocates nothing; a program that
+/// spells none of the names goes no further.
 pub fn inject_web_globals(ast: &mut Ast) {
     use text_codec::{DECODER, ENCODER};
     let (mut crypto, mut dom, mut url, mut params) = (false, false, false, false);
@@ -38,7 +39,7 @@ pub fn inject_web_globals(ast: &mut Ast) {
     let (mut enc, mut dec) = (false, false);
     let (mut atob, mut btoa, mut navigator) = (false, false, false);
     let mut sclone = false;
-    let mut event = false;
+    let (mut event, mut blob) = (false, false);
     // the program's own expressions come before any injected source's
     let program_exprs = ast.exprs.len();
     for e in &ast.exprs {
@@ -70,6 +71,7 @@ pub fn inject_web_globals(ast: &mut Ast) {
             | inject_event::TARGET
             | inject_event::SIGNAL
             | inject_event::CONTROLLER => event = true,
+            inject_blob::BLOB | inject_blob::FILE => blob = true,
             _ => {}
         }
     }
@@ -91,13 +93,15 @@ pub fn inject_web_globals(ast: &mut Ast) {
         platform = inject_event::inject(ast);
         dom |= !platform.is_empty();
     }
+    let sclone = sclone && inject_structured_clone::read_free(ast);
+    let copy = (blob.then(|| inject_blob::inject(ast, sclone)).flatten()).unwrap_or_default();
     // a value it cannot clone is a DataCloneError, an instance of an
     // injected platform class among them
     if sclone {
         if headers && headers::wanted(ast) {
             platform.push(headers::NAME);
         }
-        if inject_structured_clone::inject(ast, program_exprs, &platform) {
+        if inject_structured_clone::inject(ast, program_exprs, &platform, &copy) {
             dom = true;
         }
     }
@@ -272,10 +276,12 @@ pub(super) fn splice_in_front(ast: &mut Ast, src: &str) {
 }
 
 mod abort_src;
+mod blob_src;
 mod event_src;
 mod headers;
 mod headers_src;
 mod inject_base64;
+mod inject_blob;
 mod inject_crypto;
 mod inject_dom_exception;
 mod inject_event;

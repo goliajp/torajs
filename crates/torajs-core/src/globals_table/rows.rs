@@ -87,6 +87,8 @@ globals! {
     g("EventTarget", WebMin(EVERY), Ctor, INJ),
     g("AbortSignal", WebMin(EVERY), Ctor, INJ),
     g("AbortController", WebMin(EVERY), Ctor, INJ),
+    g("Blob", WebMin(EVERY), Ctor, INJ),
+    g("File", WebMin(EVERY), Ctor, INJ),
     // host
     g("process", Host(OS_HOSTS), Ns, OBJ | KNOWN | UNCAP | TOF),
     g("Bun", Host(OS_HOSTS), Ns, OBJ | KNOWN | UNCAP | TOF),

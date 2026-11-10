@@ -9,19 +9,19 @@
 //! keys too), Date, RegExp (lastIndex starts at 0), Map, Set, the Error
 //! family (a name outside the seven native ones reads as "Error"; the
 //! message only from an own data property; the stack string kept),
-//! DOMException (its name and message), ArrayBuffer (resizable with its
-//! maximum when the source is), typed arrays and DataView (the whole
-//! buffer once, each view rebuilt over it, a length-tracking view
-//! tracking again), and Boolean / Number / String objects. A function,
-//! a Symbol, a Promise, a WeakMap / WeakSet / WeakRef / FinalizationRegistry,
-//! a detached buffer, a view out of bounds and an injected platform object
-//! (`$PLATFORM` in [`SRC`]) throw a DataCloneError. Any other object is
-//! copied as a plain object, a generator object too, which the spec
-//! refuses: the walk tells kinds apart with `instanceof`, since
+//! DOMException (its name and message), a Blob or File (`$COPY`),
+//! ArrayBuffer (resizable with its maximum when the source is), typed
+//! arrays and DataView (the whole buffer once, each view rebuilt over
+//! it, a length-tracking view tracking again), and Boolean / Number /
+//! String objects. A function, a Symbol, a Promise, a WeakMap / WeakSet
+//! / WeakRef / FinalizationRegistry, a detached buffer, a view out of
+//! bounds and an injected platform object (`$PLATFORM` in [`SRC`])
+//! throw a DataCloneError. Any other object is copied as a plain
+//! object, a generator object too, which the spec refuses: the walk
+//! tells kinds apart with `instanceof`, since
 //! `Object.prototype.toString.call` links the dynamic call path (about
-//! 0.8 MB). An object met a second time answers its first copy, so
-//! cycles and shared references survive. A primitive with no options
-//! goes back as it is, without the walk's bookkeeping.
+//! 0.8 MB). An object met again answers its first copy, so cycles and
+//! shared references survive; a primitive with no options goes back.
 //!
 //! `transfer` takes ArrayBuffers only. Each one gets its copy before
 //! the walk, so a view over it is rebuilt over the copy; its bytes go
@@ -217,7 +217,7 @@ function __sc_object(v: any, memo: Map<any, any>): any {
     // the Date constructor reads a Date argument's time value, not its getTime
     else if (v instanceof Date) out = new Date(v);
     else if (v instanceof RegExp) out = __sc_regexp(v);
-    else if (v instanceof Error) out = __sc_error(v);
+    else if (v instanceof Error) out = __sc_error(v);$COPY
     else if (__sc_opaque(v)) return __sc_fail();
     else {
       out = {};
