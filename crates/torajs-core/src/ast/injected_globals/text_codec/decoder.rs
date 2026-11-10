@@ -9,9 +9,11 @@
 //!   kernel of each encoding they name, so only those encodings'
 //!   decoders and indexes are linked;
 //! - otherwise (a label read at run time, the class used as a value,
-//!   reached through the global object or the `util` module): a class
-//!   that looks the label up in the standard's table at run time and
-//!   decodes through the kernel that links every decoder.
+//!   reached through the global object or the `util` module, or a
+//!   program with a form that can hand out the class without naming
+//!   it, see [`hands_out_class`]): a class that looks the label up in
+//!   the standard's table at run time and decodes through the kernel
+//!   that links every decoder.
 //!
 //! The constructor rejects the replacement encoding (§8.2 step 2) and,
 //! for now, the multi-byte CJK encodings, which have no decoder yet.
@@ -128,8 +130,12 @@ pub(super) fn labels(ast: &Ast, name: &str, hidden_observed: bool) -> Labels {
             _ => None,
         })
         .collect();
+    let sloppy = ast.program_is_sloppy();
     let mut found: Vec<(String, Encoding)> = Vec::new();
     for (i, e) in ast.exprs.iter().enumerate() {
+        if hands_out_class(e, sloppy) {
+            return Labels::Runtime;
+        }
         let label = match e {
             Expr::Ident(n) if n == GLOBAL => {
                 // the global object as a value can be asked for the class
@@ -164,6 +170,26 @@ pub(super) fn labels(ast: &Ast, name: &str, hidden_observed: bool) -> Labels {
         Labels::Utf8
     } else {
         Labels::Literal(found)
+    }
+}
+
+/// `e` can reach a constructor or the global object without spelling
+/// the class's name, so a construction with a label read at run time
+/// may hide behind it: a read of an instance's `constructor` or
+/// `__proto__` (by name or by a literal key), `getPrototypeOf`, a
+/// global object from a string of code (`Function`, indirect `eval`),
+/// `this` where a sloppy call can bind it to the global object, and
+/// the global object's own `globalThis` property.
+fn hands_out_class(e: &Expr, sloppy: bool) -> bool {
+    const NAMES: [&str; 4] = ["constructor", "__proto__", "getPrototypeOf", "globalThis"];
+    match e {
+        Expr::Member { name: n, .. } | Expr::OptChain { name: n, .. } => {
+            NAMES.contains(&n.as_str())
+        }
+        Expr::String(s) => NAMES[..2].iter().any(|n| *s == *n),
+        Expr::Ident(n) => matches!(n.as_str(), "getPrototypeOf" | "Function" | "eval"),
+        Expr::This => sloppy,
+        _ => false,
     }
 }
 

@@ -58,6 +58,74 @@ fn anything_else_reads_the_label_at_run_time() {
     );
 }
 
+/// `src` with a literal-label construction in front, so only the form
+/// under test can move it off the literal class.
+fn labels_with_literal(src: &str) -> Labels {
+    labels_of(&format!("const d = new TextDecoder(\"latin1\");\n{src}"))
+}
+
+#[test]
+fn an_instance_constructor_or_prototype_hands_out_the_class() {
+    for src in [
+        "new d.constructor(process.argv[2]);\n",
+        "new d?.constructor(process.argv[2]);\n",
+        "const c: any = (d as any)[\"constructor\"];\nnew c(process.argv[2]);\n",
+        "const { constructor: c } = d as any;\nnew c(process.argv[2]);\n",
+    ] {
+        assert_eq!(labels_with_literal(src), Labels::Runtime, "{src}");
+    }
+}
+
+#[test]
+fn a_proto_read_hands_out_the_class() {
+    for src in [
+        "new (d as any).__proto__.constructor(process.argv[2]);\n",
+        "const p: any = (d as any)[\"__proto__\"];\nconsole.log(p);\n",
+    ] {
+        assert_eq!(labels_with_literal(src), Labels::Runtime, "{src}");
+    }
+}
+
+#[test]
+fn get_prototype_of_hands_out_the_class() {
+    for src in [
+        "const p: any = Object.getPrototypeOf(d);\nconsole.log(p);\n",
+        "const p: any = Reflect.getPrototypeOf(d);\nconsole.log(p);\n",
+        "const { getPrototypeOf } = Object;\nconsole.log(getPrototypeOf(d));\n",
+    ] {
+        assert_eq!(labels_with_literal(src), Labels::Runtime, "{src}");
+    }
+}
+
+#[test]
+fn code_from_a_string_hands_out_the_global_object() {
+    for src in [
+        "const g: any = Function(\"return this\")();\nconsole.log(g);\n",
+        "const g: any = (0, eval)(\"this\");\nconsole.log(g);\n",
+    ] {
+        assert_eq!(labels_with_literal(src), Labels::Runtime, "{src}");
+    }
+}
+
+#[test]
+fn a_sloppy_this_is_the_global_object() {
+    let src = "const d = new TextDecoder(\"latin1\");\nconst g: any = this;\nconsole.log(g);\n";
+    let tokens = lexer::tokenize_as(src, true, crate::dialect::Dialect::Ts).expect("lexes");
+    let mut ast: Ast =
+        parser::parse_program(src, &tokens, true, crate::dialect::Dialect::Ts).expect("parses");
+    ast.sloppy_script_goal = true;
+    assert_eq!(labels(&ast, "TextDecoder", false), Labels::Runtime);
+    // under the module goal the top-level `this` is a fresh object
+    let lit = vec![("latin1".to_string(), Encoding::Windows1252)];
+    assert_eq!(labels_of(src), Labels::Literal(lit));
+}
+
+#[test]
+fn the_global_objects_own_property_hands_it_out() {
+    let src = "const g: any = globalThis.globalThis;\nconsole.log(g);\n";
+    assert_eq!(labels_with_literal(src), Labels::Runtime);
+}
+
 #[test]
 fn the_rejected_ordinals_are_one_range() {
     let (lo, hi) = rejected_kinds();

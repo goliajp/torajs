@@ -189,7 +189,8 @@ const DECLARE: &str = "__torajs_global_fn_declare";
 /// `src`, followed by the statement that defines `name` on the global
 /// object when the program uses the global object as a value other
 /// than as the object of a known built-in's member read, which the G1
-/// desugar turns into the bare name.
+/// desugar turns into the bare name. `globalThis.globalThis` is the
+/// global object itself, so it is such a use.
 pub(super) fn with_global_property(ast: &Ast, src: &str, name: &str) -> String {
     with_global_property_as(ast, src, name, name)
 }
@@ -200,6 +201,7 @@ pub(super) fn with_global_property_as(ast: &Ast, src: &str, name: &str, class: &
     for e in &ast.exprs {
         if let Expr::Member { obj, name: n } = e
             && is_known_builtin_global(n)
+            && n != GLOBAL
         {
             rewritten.insert(*obj);
         }
@@ -309,6 +311,24 @@ mod tests {
             inject_web_globals(&mut ast);
             assert_eq!(format!("{ast:?}"), before, "{src}");
         }
+    }
+
+    /// The injected source declares `name` on the global object.
+    fn declared(src: &str, name: &str) -> bool {
+        let mut ast = parsed(src);
+        let before = ast.exprs.len();
+        inject_web_globals(&mut ast);
+        (ast.exprs[before..].iter()).any(|e| matches!(e, crate::ast::Expr::String(s) if *s == name))
+            && (ast.exprs[before..].iter())
+                .any(|e| matches!(e, crate::ast::Expr::Ident(n) if n == super::DECLARE))
+    }
+
+    #[test]
+    fn the_global_objects_own_property_is_a_value_use() {
+        let src = "const g: any = globalThis.globalThis;\nconsole.log(g, new TextEncoder());\n";
+        assert!(declared(src, "TextEncoder"));
+        let src = "console.log(globalThis.Math, new TextEncoder());\n";
+        assert!(!declared(src, "TextEncoder"));
     }
 
     #[test]
