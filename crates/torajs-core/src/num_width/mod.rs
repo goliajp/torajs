@@ -155,6 +155,9 @@ pub(super) struct Analysis<'a> {
     /// world. They demote the containers reaching them and never seed
     /// the F64 fixpoint (`escape.rs` `push_any_seed`, `walk_cast`).
     pub(super) escape_only_seeds: Vec<SlotKeyId>,
+    /// The borrowed array methods each name is bound to, built when a
+    /// call through a name first asks (`container_namespace.rs`).
+    pub(super) borrowed_names: std::cell::OnceCell<std::rc::Rc<container_namespace::BorrowedNames>>,
     pub(super) c_edges: KeyMap<Vec<Dep>>,
     /// W4 — container alias classes. Unconditional unions (element
     /// writes, literal/method plumbing, nominal class hookups) land
@@ -321,6 +324,7 @@ pub(crate) fn analyze(
         c_edges: KeyMap::default(),
         any_seeds: Vec::new(),
         escape_only_seeds: Vec::new(),
+        borrowed_names: std::cell::OnceCell::new(),
         uf: container::UnionFind::default(),
         guarded_unions: Vec::new(),
         nested_unions: Vec::new(),

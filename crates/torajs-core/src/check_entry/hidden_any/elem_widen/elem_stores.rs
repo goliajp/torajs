@@ -28,38 +28,42 @@
 //! a store through anything but a binding's name, and so does an
 //! array an array literal spreads ([`spread_reads`]).
 
+use std::borrow::Cow;
 use std::collections::{HashMap, HashSet};
 
-use super::{Stores, Widen, flow, is_scalar, scope};
+use super::{Stores, Widen, flow, is_scalar};
 use crate::ast::{Ast, Expr, ExprId};
 use crate::check::Type;
+use calls::{Item, Items, Store, Uses};
 
 /// The arrays an element store hands a value their lane has no word
 /// for: (the read of the array, its element type, how far it widens).
-fn wants(ast: &Ast, types: &HashMap<ExprId, Type>) -> Vec<(ExprId, Type, Widen)> {
+fn wants(
+    ast: &Ast,
+    types: &HashMap<ExprId, Type>,
+    uses: &mut Uses<'_>,
+) -> Vec<(ExprId, Type, Widen)> {
     let mut out = Vec::new();
     for e in &ast.exprs {
-        let (obj, values): (ExprId, &[ExprId]) = match e {
+        let store = match e {
             Expr::Assign { target, value } => match ast.get_expr(*target) {
-                Expr::Index { obj, .. } => (*obj, std::slice::from_ref(value)),
+                Expr::Index { obj, .. } => Store::index(*obj, value),
                 _ => continue,
             },
-            Expr::Call { callee, args } => match ast.get_expr(*callee) {
-                Expr::Member { obj, name } if name == "call" => {
-                    match (calls::borrowed(ast, *obj), args.split_first()) {
-                        (Some(m), Some((recv, rest))) => (*recv, calls::stored_args(m, rest)),
-                        _ => continue,
-                    }
-                }
-                Expr::Member { obj, name } => (*obj, calls::stored_args(name, args)),
-                _ => continue,
+            Expr::Call { callee, args } => match calls::store_call(ast, *callee, args) {
+                Some(s) => s,
+                None => continue,
             },
             _ => continue,
         };
+        let obj = store.recv;
         if !matches!(ast.get_expr(obj), Expr::Ident(_)) {
             continue;
         }
         let Some(Type::Array(el)) = types.get(&obj) else {
+            continue;
+        };
+        let Some(values) = store.items(ast, uses) else {
             continue;
         };
         let (el, nullable) = match &**el {
@@ -75,7 +79,7 @@ fn wants(ast: &Ast, types: &HashMap<ExprId, Type>) -> Vec<(ExprId, Type, Widen)>
             continue;
         }
         let w = (values.iter())
-            .filter_map(|v| match stored_type(ast, types, *v) {
+            .filter_map(|v| match stored_type(ast, types, v).as_deref() {
                 Some(Type::Any) => Some(Widen::Any),
                 _ if nullable || !scalar => None,
                 Some(Type::Undefined) if el == Type::Number => None,
@@ -99,18 +103,18 @@ fn wants(ast: &Ast, types: &HashMap<ExprId, Type>) -> Vec<(ExprId, Type, Widen)>
 fn nullish_alone(
     ast: &Ast,
     types: &HashMap<ExprId, Type>,
-    values: &[ExprId],
+    values: Items<'_>,
 ) -> Option<(Type, Widen)> {
     let (mut kind, mut untyped) = (None, false);
-    for v in values {
-        let t = match stored_type(ast, types, *v) {
+    for v in values.iter() {
+        let t = match stored_type(ast, types, v).map(Cow::into_owned) {
             Some(Type::Null | Type::Undefined) => continue,
             None => {
                 untyped = true;
                 continue;
             }
-            Some(Type::Nullable(t, _)) => (**t).clone(),
-            Some(t) => t.clone(),
+            Some(Type::Nullable(t, _)) => *t,
+            Some(t) => t,
         };
         let t = match t {
             Type::Literal(l) => l.base(),
@@ -128,15 +132,27 @@ fn nullish_alone(
 }
 
 /// The type of what `v` hands an element store: each element of a
-/// spread (`a.push(...xs)`), else the value itself.
-fn stored_type<'a>(ast: &Ast, types: &'a HashMap<ExprId, Type>, v: ExprId) -> Option<&'a Type> {
-    let Expr::Spread { expr } = ast.get_expr(v) else {
-        return types.get(&v);
+/// spread (`a.push(...xs)`) or of an `apply` argument list, else the
+/// value itself. A nullable array hands its elements (spreading or
+/// applying `null` throws or hands nothing); an argument list of
+/// another type than an array may hold values of any kind (§7.3.18
+/// reads it as array-like).
+fn stored_type<'t>(ast: &Ast, types: &'t HashMap<ExprId, Type>, v: Item) -> Option<Cow<'t, Type>> {
+    let (list, spread) = match v {
+        Item::Each(list) => (list, false),
+        Item::Value(v) => match ast.get_expr(v) {
+            Expr::Spread { expr } => (*expr, true),
+            _ => return types.get(&v).map(Cow::Borrowed),
+        },
     };
-    match types.get(expr)? {
-        Type::Array(el) => Some(el),
-        t @ Type::Any => Some(t),
-        _ => None,
+    let t = match types.get(&list)? {
+        Type::Nullable(t, _) => &**t,
+        t => t,
+    };
+    match t {
+        Type::Array(el) => Some(Cow::Borrowed(&**el)),
+        _ if spread && !matches!(t, Type::Any) => None,
+        _ => Some(Cow::Owned(Type::Any)),
     }
 }
 
@@ -150,12 +166,13 @@ pub(super) fn extend(
     asks: &mut HashMap<ExprId, String>,
     stores: &Stores,
 ) -> bool {
-    let wants = wants(ast, types);
+    let mut uses = Uses::new(ast);
+    let wants = wants(ast, types, &mut uses);
     if wants.is_empty() {
         return false;
     }
     let decls = flow::decls(ast);
-    let uses = scope::bindings(ast);
+    let uses = uses.into_map();
     let edges = flow::alias_edges(ast, &decls, &uses);
     let mut grew = false;
     for (read, el, w) in wants {
