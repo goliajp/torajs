@@ -41,8 +41,8 @@ fn lookup(name: &[u8]) -> u8 {
 /// # Safety
 /// `name` is a live Str cell (borrowed).
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn __torajs_subtle_digest_alg(name: *const c_void) -> f64 {
-    f64::from(lookup(
+pub unsafe extern "C" fn __torajs_subtle_digest_alg(name: *const c_void) -> i64 {
+    i64::from(lookup(
         unsafe { torajs_rc::str_wtf8::StrWtf8::of(name) }.as_bytes(),
     ))
 }

@@ -22,7 +22,9 @@ pub(crate) const DIGEST: &str = "__torajs_subtle_digest";
 /// pending throw.
 fn sig(name: &str) -> Option<(&'static [Arg], Type, bool)> {
     Some(match name {
-        DIGEST_ALG => (&[Arg::Str], Type::F64, false),
+        // the id comes back as an integer: an F64 kernel result passed
+        // on to the digest's number parameter does not lower
+        DIGEST_ALG => (&[Arg::Str], Type::I64, false),
         // the ArrayBuffer, or a pending TypeError for data that is no
         // BufferSource (a RangeError when it cannot be allocated)
         DIGEST => (&[Arg::Num, Arg::Any], Type::Any, true),
