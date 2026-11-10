@@ -87,9 +87,12 @@ function __fetch_request(input: any, init: any): string[] {
   const sent = body.length > 0;
   return [url, method, lines.join(""), sent ? body[0] : "", sent ? "1" : ""];
 }
-// the response string of the fetch kernel: status, header count, url
-// and reason phrase a line each, a `name:value` line per header, then
-// the body
+"#;
+
+/// Reads the response string of the fetch kernel: status, header count,
+/// url and reason phrase a line each, a `name:value` line per header,
+/// then the body.
+const RESPONSE: &str = r#"
 function __fetch_response(raw: string, requested: string): Response {
   let at = raw.indexOf("\n");
   const status = Number(raw.slice(0, at));
@@ -101,7 +104,10 @@ function __fetch_response(raw: string, requested: string): Response {
   at = next;
   next = raw.indexOf("\n", at + 1);
   const statusText = raw.slice(at + 1, next);
-  const headers = new Headers();
+"#;
+
+/// Reads the header lines into the response's `Headers`.
+const HEADERS_READ: &str = r#"  const headers = new Headers();
   for (let i = 0; i < count; i++) {
     at = next;
     next = raw.indexOf("\n", at + 1);
@@ -109,18 +115,53 @@ function __fetch_response(raw: string, requested: string): Response {
     const colon = line.indexOf(":");
     headers.append(line.slice(0, colon), line.slice(colon + 1));
   }
-  const hasBody = !__Response_null_body(status);
+"#;
+
+/// Passes over the header lines, for a lean response with no `headers`.
+const HEADERS_SKIP: &str = r#"  for (let i = 0; i < count; i++) {
+    next = raw.indexOf("\n", next + 1);
+  }
+"#;
+
+/// The body and the response.
+const RESPONSE_TAIL: &str = r#"  const hasBody = !__Response_null_body(status);
   const body = hasBody ? raw.slice(next + 1) : "";
-  const r = new __Response_Raw(status, statusText, headers, body, hasBody, url, url !== requested, "default");
-  return new Response(null, undefined, r);
+"#;
+
+/// The input conversion of the lean `fetch`, which takes no `init`.
+const URL: &str = r#"
+function __fetch_url(input: any): string {
+  if (typeof input === "symbol") {
+    throw new TypeError("Cannot convert a Symbol value to a string");
+  }
+  return String(input);
 }
 "#;
 
 /// The helpers, then `fetch` itself as `install` spells it: a
-/// declaration, or the assignment of a function expression.
-pub(super) fn src(install: impl FnOnce(&str) -> String) -> String {
-    let function = format!(
-        "function fetch(input: any, init: any = undefined): Promise<Response> {{
+/// declaration, or the assignment of a function expression. The lean
+/// `fetch` ([`super::fetch_demand`]) converts its input alone and sends
+/// a GET with no headers; `headers` when its response keeps the headers
+/// it was answered with (the full one always does).
+pub(super) fn src(lean: bool, headers: bool, install: impl FnOnce(&str) -> String) -> String {
+    // the kernel settles a string whatever the handler's parameter
+    // says; `String` keeps the reading of it on the typed lane
+    let then = "then((raw: string): Response => __fetch_response(String(raw), url))";
+    let function = if lean {
+        format!(
+            "function fetch(input: any): Promise<Response> {{
+  let url = \"\";
+  try {{
+    url = __fetch_url(input);
+  }} catch (e) {{
+    return Promise.reject(e);
+  }}
+  return {KERNEL}(url, \"GET\", \"\", \"\", 0).{then};
+}}"
+        )
+    } else {
+        format!(
+            "function fetch(input: any, init: any = undefined): Promise<Response> {{
   let req: string[];
   try {{
     req = __fetch_request(input, init);
@@ -129,10 +170,18 @@ pub(super) fn src(install: impl FnOnce(&str) -> String) -> String {
   }}
   const url = req[0];
   const sent = req[4] === \"1\" ? 1 : 0;
-  return {KERNEL}(url, req[1], req[2], req[3], sent).then((raw: string): Response => __fetch_response(raw, url));
+  return {KERNEL}(url, req[1], req[2], req[3], sent).{then};
 }}"
-    );
-    let mut out = String::from(HELPERS);
+        )
+    };
+    let mut out = String::from(if lean { URL } else { HELPERS });
+    out.push_str(RESPONSE);
+    out.push_str(if headers { HEADERS_READ } else { HEADERS_SKIP });
+    out.push_str(RESPONSE_TAIL);
+    let h = if headers { "headers, " } else { "" };
+    out.push_str(&format!(
+        "  return __Response_fetched(status, statusText, {h}body, hasBody, url, url !== requested);\n}}\n"
+    ));
     out.push_str(&install(&function));
     out
 }

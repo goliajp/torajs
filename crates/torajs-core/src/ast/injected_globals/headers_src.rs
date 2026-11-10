@@ -2,6 +2,8 @@
 //! decides when): the class, the name and value checks its operations
 //! share, and the helper that converts a constructor `init`.
 
+use super::fetch_demand::Lean;
+
 /// The checks, the class's opening and its fields.
 const HEAD: &str = r#"
 // a tchar (RFC 9110 §5.6.2): ALPHA, DIGIT or one of !#$%&'*+-.^_`|~
@@ -83,14 +85,17 @@ const CTOR_INIT: &str = r#"  constructor(init?: any) {
 /// The constructor of the class no `init` reaches.
 const CTOR_NONE: &str = "  constructor() {}\n";
 
-/// The operations, the iterators and the static block.
-const TAIL: &str = r#"  #append(name: string, value: string): void {
+/// The append steps the constructor's fill shares with `append`.
+const PRIV_APPEND: &str = r#"  #append(name: string, value: string): void {
     const v = __Headers_value(value);
     this.#names.push(__Headers_name(name));
     this.#values.push(v);
     this.#combined = undefined;
   }
-  // each operation converts its arguments, in order, to strings and
+"#;
+
+/// The operations of the full class.
+const OPS_FULL: &str = r#"  // each operation converts its arguments, in order, to strings and
   // runs its steps on those: a call through an any receiver may hand
   // it other values, and a template literal is ToString (a symbol
   // throws) that a typed string argument passes through unchanged
@@ -157,7 +162,116 @@ const TAIL: &str = r#"  #append(name: string, value: string): void {
       this.#combined = undefined;
     }
   }
-  #pairs(): string[] {
+"#;
+
+/// The argument conversion of the lean class's operations: a call with
+/// typed arguments hands it a string, a call through the any lane
+/// anything.
+const LEAN_STR: &str = r#"
+function __Headers_str(v: any): string {
+  if (typeof v === "symbol") {
+    throw new TypeError("Cannot convert a Symbol value to a string");
+  }
+  return String(v);
+}
+"#;
+
+/// The operations of the lean class. Each converts its arguments before
+/// it reads them, calls no string method on a field and no private
+/// method, so its any-receiver twin reaches no string method and no
+/// method of unknown name through the any lane. `append` is the one
+/// the injected `fetch` calls; of the others the class has those the
+/// program spells, by name.
+const APPEND_LEAN: &str = r#"  append(name: string, value: string): void {
+    const n0 = __Headers_str(name);
+    const v = __Headers_value(__Headers_str(value));
+    this.#names.push(__Headers_name(n0));
+    this.#values.push(v);
+    this.#combined = undefined;
+  }
+"#;
+
+const DELETE_LEAN: &str = r#"  delete(name: string): void {
+    const n = __Headers_name(__Headers_str(name));
+    const names: string[] = [];
+    const values: string[] = [];
+    for (let i = 0; i < this.#names.length; i++) {
+      if (this.#names[i] !== n) {
+        names.push(this.#names[i]);
+        values.push(this.#values[i]);
+      }
+    }
+    if (names.length !== this.#names.length) {
+      this.#names = names;
+      this.#values = values;
+      this.#combined = undefined;
+    }
+  }
+"#;
+
+const GET_LEAN: &str = r#"  get(name: string): string | null {
+    const n = __Headers_name(__Headers_str(name));
+    let out: string | null = null;
+    for (let i = 0; i < this.#names.length; i++) {
+      if (this.#names[i] === n) {
+        out = out === null ? this.#values[i] : out + ", " + this.#values[i];
+      }
+    }
+    return out;
+  }
+"#;
+
+const GET_SET_COOKIE_LEAN: &str = r#"  getSetCookie(): string[] {
+    const out: string[] = [];
+    for (let i = 0; i < this.#names.length; i++) {
+      if (this.#names[i] === "set-cookie") {
+        out.push(this.#values[i]);
+      }
+    }
+    return out;
+  }
+"#;
+
+const HAS_LEAN: &str = r#"  has(name: string): boolean {
+    const n = __Headers_name(__Headers_str(name));
+    for (let i = 0; i < this.#names.length; i++) {
+      if (this.#names[i] === n) {
+        return true;
+      }
+    }
+    return false;
+  }
+"#;
+
+const SET_LEAN: &str = r#"  set(name: string, value: string): void {
+    const n0 = __Headers_str(name);
+    const v = __Headers_value(__Headers_str(value));
+    const n = __Headers_name(n0);
+    const names: string[] = [];
+    const values: string[] = [];
+    let found = false;
+    for (let i = 0; i < this.#names.length; i++) {
+      if (this.#names[i] !== n) {
+        names.push(this.#names[i]);
+        values.push(this.#values[i]);
+      } else if (!found) {
+        found = true;
+        names.push(n);
+        values.push(v);
+      }
+    }
+    if (!found) {
+      names.push(n);
+      values.push(v);
+    }
+    this.#names = names;
+    this.#values = values;
+    this.#combined = undefined;
+  }
+"#;
+
+/// The iteration and the static block of the full class.
+const TAIL_FULL: &str = r#"  #pairs(): string[] {
     const cached = this.#combined;
     if (cached !== undefined) {
       return cached;
@@ -237,13 +351,45 @@ const TAIL: &str = r#"  #append(name: string, value: string): void {
 }
 "#;
 
-/// The class; `init` when some construction may hand it an `init`.
-pub(super) fn class_src(init: bool) -> String {
-    let ctor = if init { CTOR_INIT } else { CTOR_NONE };
-    let mut src = String::with_capacity(HEAD.len() + ctor.len() + TAIL.len());
+/// The lean class's close: no iteration, no enumerable attributes, and
+/// `@@toStringTag` an accessor.
+const TAIL_LEAN: &str = r#"  get [Symbol.toStringTag](): string {
+    return "Headers";
+  }
+}
+"#;
+
+/// The class; `init` when some construction may hand it an `init`, the
+/// lean class ([`super::fetch_demand`]) for a `lean` program.
+pub(super) fn class_src(init: bool, lean: Option<&Lean>) -> String {
+    let mut src = String::new();
+    if lean.is_some() {
+        src.push_str(LEAN_STR);
+    }
     src.push_str(HEAD);
-    src.push_str(ctor);
-    src.push_str(TAIL);
+    src.push_str(if init { CTOR_INIT } else { CTOR_NONE });
+    if init || lean.is_none() {
+        src.push_str(PRIV_APPEND);
+    }
+    let Some(lean) = lean else {
+        src.push_str(OPS_FULL);
+        src.push_str(TAIL_FULL);
+        return src;
+    };
+    src.push_str(APPEND_LEAN);
+    let ops = [
+        ("delete", DELETE_LEAN),
+        ("get", GET_LEAN),
+        ("getSetCookie", GET_SET_COOKIE_LEAN),
+        ("has", HAS_LEAN),
+        ("set", SET_LEAN),
+    ];
+    for (name, op) in ops {
+        if lean.spells(name) {
+            src.push_str(op);
+        }
+    }
+    src.push_str(TAIL_LEAN);
     src
 }
 

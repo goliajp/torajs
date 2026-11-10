@@ -41,14 +41,15 @@ pub(super) fn wanted(ast: &Ast) -> bool {
 }
 
 /// Run only for a program that spells `Headers` (the entry scan of
-/// `injected_globals`).
+/// `injected_globals`); `lean` for the class only a lean `Response`
+/// makes ([`super::fetch_demand`]).
 #[inline(never)]
-pub(super) fn inject(ast: &mut Ast) {
+pub(super) fn inject(ast: &mut Ast, lean: Option<&super::fetch_demand::Lean>) {
     if !wanted(ast) {
         return;
     }
     let init = takes_init(ast);
-    let mut src = super::with_global_property(ast, &class_src(init), NAME);
+    let mut src = super::with_global_property(ast, &class_src(init, lean), NAME);
     if init {
         src.push_str(INIT_FN_SRC);
     }
@@ -82,7 +83,7 @@ mod tests {
         let mut ast: Ast = parser::parse(src, &tokens).expect("parses");
         let before = ast.stmts.len();
         let user = toplevel_binds(&ast, "Headers");
-        inject(&mut ast);
+        inject(&mut ast, None);
         (
             ast.stmts.len() - before,
             toplevel_binds(&ast, "Headers") && !user,

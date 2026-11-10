@@ -14,14 +14,20 @@ use crate::ast::{Ast, toplevel_binds};
 pub(super) const NAME: &str = "Response";
 
 /// Run only for a program that spells `Response` or gets `fetch` (the
-/// entry scan of `injected_globals`); true when the class was injected.
+/// entry scan of `injected_globals`); true when the class was injected,
+/// the lean one ([`super::fetch_demand`]) when `lean`. `for_fetch` when
+/// the injected `fetch` builds its responses through it.
 #[inline(never)]
-pub(super) fn inject(ast: &mut Ast) -> bool {
+pub(super) fn inject(
+    ast: &mut Ast,
+    lean: Option<&super::fetch_demand::Lean>,
+    for_fetch: bool,
+) -> bool {
     let own = toplevel_binds(ast, NAME) || super::declares_class(ast, NAME);
-    if own || !super::read_free(ast, NAME) {
+    if own || !(for_fetch || super::read_free(ast, NAME)) {
         return false;
     }
-    let src = super::with_global_property(ast, super::response_src::SRC, NAME);
+    let src = super::with_global_property(ast, &super::response_src::src(lean), NAME);
     super::parse_in_front(ast, &src, NAME);
     true
 }
@@ -36,7 +42,7 @@ mod tests {
         let tokens = lexer::tokenize(src).expect("lexes");
         let mut ast: Ast = parser::parse(src, &tokens).expect("parses");
         let user = toplevel_binds(&ast, "Response");
-        let done = inject(&mut ast);
+        let done = inject(&mut ast, None, false);
         assert_eq!(done, !user && toplevel_binds(&ast, "Response"), "{src}");
         done
     }

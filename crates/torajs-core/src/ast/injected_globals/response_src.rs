@@ -1,7 +1,7 @@
 //! The TypeScript the program gets for `Response` ([`super::response`]
 //! decides when): the class, the conversions its constructor shares
-//! with `fetch`, and the reading of a response string the fetch kernel
-//! answers (`torajs-fetch`'s `exchange` writes it).
+//! with `fetch`, and the hand-off through which `fetch` builds one from
+//! a response string the fetch kernel answers.
 //!
 //! A `Response` keeps its body as a whole string: `body` (a stream) is
 //! not modelled, and reading it from a response that has a body throws
@@ -11,9 +11,79 @@
 //! string, as WebIDL's `USVString` member of `BodyInit` converts it;
 //! those named are refused the same way. The headers of a response a
 //! request answered are not guarded against changes.
+//!
+//! The lean class ([`super::fetch_demand`]) is the one only `fetch`
+//! constructs: its constructor takes the parts `fetch` parked alone,
+//! and it has no `json`, `clone`, statics or enumerable attributes, its
+//! `@@toStringTag` an accessor rather than the data property, which
+//! only a program reading the descriptor could tell apart; of its
+//! attributes and body readers it has those the program spells.
 
-/// The helpers and the class.
-pub(super) const SRC: &str = r#"
+use super::fetch_demand::Lean;
+
+/// What both classes use: the null body statuses.
+const COMMON: &str = r#"
+function __Response_null_body(status: number): boolean {
+  return status === 101 || status === 103 || status === 204 || status === 205 || status === 304;
+}
+"#;
+
+/// The full class takes the parts of a response as a hidden third
+/// argument; `__Response_fetched` is how `fetch` builds one.
+const FROM_FULL: &str = r#"class __Response_Raw {
+  status: number;
+  statusText: string;
+  headers: Headers;
+  body: string;
+  hasBody: boolean;
+  url: string;
+  redirected: boolean;
+  type: string;
+  constructor(status: number, statusText: string, headers: Headers, body: string, hasBody: boolean, url: string, redirected: boolean, type: string) {
+    this.status = status;
+    this.statusText = statusText;
+    this.headers = headers;
+    this.body = body;
+    this.hasBody = hasBody;
+    this.url = url;
+    this.redirected = redirected;
+    this.type = type;
+  }
+}
+function __Response_from(raw: __Response_Raw): Response {
+  return new Response(null, undefined, raw);
+}
+function __Response_fetched(status: number, statusText: string, headers: Headers, body: string, hasBody: boolean, url: string, redirected: boolean): Response {
+  return __Response_from(new __Response_Raw(status, statusText, headers, body, hasBody, url, redirected, "default"));
+}
+"#;
+
+/// The lean class's constructor takes no argument, so `fetch` parks
+/// the parts where it takes them before anything else can run.
+const FROM_LEAN: &str = r#"let __Response_parked = false;
+let __Response_p_status = 0;
+let __Response_p_statusText = "";
+let __Response_p_headers: Headers = new Headers();
+let __Response_p_body = "";
+let __Response_p_hasBody = false;
+let __Response_p_url = "";
+let __Response_p_redirected = false;
+function __Response_fetched(status: number, statusText: string, headers: Headers, body: string, hasBody: boolean, url: string, redirected: boolean): Response {
+  __Response_parked = true;
+  __Response_p_status = status;
+  __Response_p_statusText = statusText;
+  __Response_p_headers = headers;
+  __Response_p_body = body;
+  __Response_p_hasBody = hasBody;
+  __Response_p_url = url;
+  __Response_p_redirected = redirected;
+  return new Response();
+}
+"#;
+
+/// The conversions of a constructor `init` and body, which the full
+/// `fetch` shares.
+const CONVERSIONS: &str = r#"
 // WebIDL ByteString: ToString, then no code unit above 0xFF
 function __Response_bytes(v: any): string {
   if (typeof v === "symbol") {
@@ -36,9 +106,6 @@ function __Response_reason(s: string): boolean {
     }
   }
   return true;
-}
-function __Response_null_body(status: number): boolean {
-  return status === 101 || status === 103 || status === 204 || status === 205 || status === 304;
 }
 // WebIDL unsigned short: ToNumber, truncated, modulo 2^16
 function __Response_ushort(v: any): number {
@@ -76,27 +143,10 @@ function __Response_default_type(headers: Headers, type: string): void {
     headers.append("content-type", type);
   }
 }
-class __Response_Raw {
-  status: number;
-  statusText: string;
-  headers: Headers;
-  body: string;
-  hasBody: boolean;
-  url: string;
-  redirected: boolean;
-  type: string;
-  constructor(status: number, statusText: string, headers: Headers, body: string, hasBody: boolean, url: string, redirected: boolean, type: string) {
-    this.status = status;
-    this.statusText = statusText;
-    this.headers = headers;
-    this.body = body;
-    this.hasBody = hasBody;
-    this.url = url;
-    this.redirected = redirected;
-    this.type = type;
-  }
-}
-class Response {
+"#;
+
+/// The class's opening and its fields.
+const HEAD: &str = r#"class Response {
   #status: number = 200;
   #statusText: string = "";
   #headers: Headers = new Headers();
@@ -106,7 +156,26 @@ class Response {
   #url: string = "";
   #redirected: boolean = false;
   #type: string = "default";
-  constructor(body: any = null, init: any = undefined, raw: any = undefined) {
+"#;
+
+/// Takes the parts `fetch` parked for the lean class.
+const TAKE_LEAN: &str = r#"  constructor() {
+    if (!__Response_parked) {
+      throw new TypeError("Illegal constructor");
+    }
+    __Response_parked = false;
+    this.#status = __Response_p_status;
+    this.#statusText = __Response_p_statusText;
+    this.#headers = __Response_p_headers;
+    this.#body = __Response_p_body;
+    this.#hasBody = __Response_p_hasBody;
+    this.#url = __Response_p_url;
+    this.#redirected = __Response_p_redirected;
+  }
+"#;
+
+/// Takes the parts the full `__Response_from` passes.
+const TAKE_FULL: &str = r#"  constructor(body: any = null, init: any = undefined, raw: any = undefined) {
     if (raw instanceof __Response_Raw) {
       const r: __Response_Raw = raw;
       this.#status = r.status;
@@ -119,7 +188,11 @@ class Response {
       this.#type = r.type;
       return;
     }
-    const b = __Response_body(body);
+"#;
+
+/// The rest of the full constructor, which validates its `init` as
+/// the Fetch Standard does.
+const CTOR_FULL: &str = r#"    const b = __Response_body(body);
     let status = 200;
     let statusText = "";
     if (init !== undefined && init !== null) {
@@ -161,44 +234,53 @@ class Response {
       this.#headers.append("content-type", type);
     }
   }
-  get type(): string {
-    return this.#type;
-  }
-  get url(): string {
-    return this.#url;
-  }
-  get redirected(): boolean {
-    return this.#redirected;
-  }
-  get status(): number {
-    return this.#status;
-  }
-  get ok(): boolean {
-    return this.#status >= 200 && this.#status <= 299;
-  }
-  get statusText(): string {
-    return this.#statusText;
-  }
-  get headers(): Headers {
-    return this.#headers;
-  }
-  get body(): any {
+"#;
+
+/// The attributes and the body readers both classes have.
+/// The lean class has those of them the program spells, by name.
+const MEMBERS: [(&str, &str); 14] = [
+    (
+        "type",
+        "  get type(): string {\n    return this.#type;\n  }\n",
+    ),
+    ("url", "  get url(): string {\n    return this.#url;\n  }\n"),
+    (
+        "redirected",
+        "  get redirected(): boolean {\n    return this.#redirected;\n  }\n",
+    ),
+    (
+        "status",
+        "  get status(): number {\n    return this.#status;\n  }\n",
+    ),
+    (
+        "ok",
+        "  get ok(): boolean {\n    return this.#status >= 200 && this.#status <= 299;\n  }\n",
+    ),
+    (
+        "statusText",
+        "  get statusText(): string {\n    return this.#statusText;\n  }\n",
+    ),
+    (
+        "headers",
+        "  get headers(): Headers {\n    return this.#headers;\n  }\n",
+    ),
+    (
+        "body",
+        r#"  get body(): any {
     if (!this.#hasBody) {
       return null;
     }
     throw new TypeError("Response.body is not supported yet: it needs streams");
   }
-  get bodyUsed(): boolean {
-    return this.#used;
-  }
-  clone(): Response {
-    if (this.#used) {
-      throw new TypeError("Body already used");
-    }
-    const raw = new __Response_Raw(this.#status, this.#statusText, new Headers(this.#headers), this.#body, this.#hasBody, this.#url, this.#redirected, this.#type);
-    return new Response(null, undefined, raw);
-  }
-  text(): Promise<string> {
+"#,
+    ),
+    (
+        "bodyUsed",
+        "  get bodyUsed(): boolean {\n    return this.#used;\n  }\n",
+    ),
+    (
+        "text",
+        r#"  text(): Promise<string> {
     if (this.#used) {
       return Promise.reject(new TypeError("Body already used"));
     }
@@ -207,24 +289,40 @@ class Response {
     }
     return Promise.resolve(this.#body);
   }
+"#,
+    ),
+    (
+        "arrayBuffer",
+        "  arrayBuffer(): Promise<any> {\n    return Promise.reject(new TypeError(\"Response.arrayBuffer() is not supported yet\"));\n  }\n",
+    ),
+    (
+        "blob",
+        "  blob(): Promise<any> {\n    return Promise.reject(new TypeError(\"Response.blob() is not supported yet\"));\n  }\n",
+    ),
+    (
+        "bytes",
+        "  bytes(): Promise<any> {\n    return Promise.reject(new TypeError(\"Response.bytes() is not supported yet\"));\n  }\n",
+    ),
+    (
+        "formData",
+        "  formData(): Promise<any> {\n    return Promise.reject(new TypeError(\"Response.formData() is not supported yet\"));\n  }\n",
+    ),
+];
+
+/// The members only the full class has, and its close.
+const TAIL_FULL: &str = r#"  clone(): Response {
+    if (this.#used) {
+      throw new TypeError("Body already used");
+    }
+    const raw = new __Response_Raw(this.#status, this.#statusText, new Headers(this.#headers), this.#body, this.#hasBody, this.#url, this.#redirected, this.#type);
+    return __Response_from(raw);
+  }
   json(): Promise<any> {
     return this.text().then((t: string): any => JSON.parse(t));
   }
-  arrayBuffer(): Promise<any> {
-    return Promise.reject(new TypeError("Response.arrayBuffer() is not supported yet"));
-  }
-  blob(): Promise<any> {
-    return Promise.reject(new TypeError("Response.blob() is not supported yet"));
-  }
-  bytes(): Promise<any> {
-    return Promise.reject(new TypeError("Response.bytes() is not supported yet"));
-  }
-  formData(): Promise<any> {
-    return Promise.reject(new TypeError("Response.formData() is not supported yet"));
-  }
   static error(): Response {
     const raw = new __Response_Raw(0, "", new Headers(), "", false, "", false, "error");
-    return new Response(null, undefined, raw);
+    return __Response_from(raw);
   }
   static json(data: any, init: any = undefined): Response {
     const s: any = JSON.stringify(data);
@@ -238,7 +336,7 @@ class Response {
     const headers = r.headers;
     __Response_default_type(headers, "application/json");
     const raw = new __Response_Raw(r.status, r.statusText, headers, s, true, "", false, "default");
-    return new Response(null, undefined, raw);
+    return __Response_from(raw);
   }
   static redirect(url: any, status: any = undefined): Response {
     throw new TypeError("Response.redirect() is not supported yet");
@@ -257,3 +355,48 @@ class Response {
   }
 }
 "#;
+
+/// The lean class's close.
+const TAIL_LEAN: &str = r#"  get [Symbol.toStringTag](): string {
+    return "Response";
+  }
+}
+"#;
+
+/// The helpers and the class; the lean class for a `lean` program.
+pub(super) fn src(lean: Option<&Lean>) -> String {
+    let Some(lean) = lean else {
+        let mut out = [COMMON, FROM_FULL, CONVERSIONS, HEAD, TAKE_FULL, CTOR_FULL].concat();
+        for (_, member) in MEMBERS {
+            out.push_str(member);
+        }
+        out.push_str(TAIL_FULL);
+        return out;
+    };
+    let mut out = String::from(COMMON);
+    out.push_str(&without_headers(FROM_LEAN, lean));
+    out.push_str(&without_headers(HEAD, lean));
+    out.push_str(&without_headers(TAKE_LEAN, lean));
+    for (name, member) in MEMBERS {
+        if lean.spells(name) {
+            out.push_str(member);
+        }
+    }
+    out.push_str(TAIL_LEAN);
+    out
+}
+
+/// `part` of the lean class, less the `#headers` field, its parking and
+/// the parameter that hands it over when the program never reads a
+/// response's `headers` (then the program needs no `Headers` at all).
+fn without_headers(part: &str, lean: &Lean) -> String {
+    if lean.spells("headers") {
+        return part.to_string();
+    }
+    let kept = part
+        .lines()
+        .filter(|l| !l.contains("__Response_p_headers") && !l.starts_with("  #headers:"));
+    let mut out: String = kept.flat_map(|l| [l, "\n"]).collect();
+    out = out.replace("headers: Headers, ", "");
+    out
+}

@@ -76,6 +76,10 @@ pub fn inject_web_globals(ast: &mut Ast) {
             _ => {}
         }
     }
+    // read off the program as written, before anything is injected
+    let lean = (fetch && !response && !headers)
+        .then(|| fetch_demand::lean(ast))
+        .flatten();
     // the injected crypto object calls the DOMException factory
     if crypto && inject_crypto::inject(ast) {
         dom = true;
@@ -120,14 +124,12 @@ pub fn inject_web_globals(ast: &mut Ast) {
     }
     // the injected fetch builds its responses with the Response class,
     // which keeps its headers in a Headers
-    if fetch && inject_fetch::inject(ast) {
-        response = true;
-    }
-    if response && response::inject(ast) {
+    let for_fetch = fetch && inject_fetch::inject(ast, lean.as_ref());
+    if (response || for_fetch) && response::inject(ast, lean.as_ref(), for_fetch) {
         headers = true;
     }
     if headers {
-        headers::inject(ast);
+        headers::inject(ast, lean.as_ref());
     }
     if navigator {
         inject_navigator::inject(ast);
@@ -284,6 +286,7 @@ pub(super) fn splice_in_front(ast: &mut Ast, src: &str) {
 mod abort_src;
 mod blob_src;
 mod event_src;
+mod fetch_demand;
 mod fetch_src;
 mod headers;
 mod headers_src;
