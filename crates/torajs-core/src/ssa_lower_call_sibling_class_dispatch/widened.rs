@@ -1,7 +1,8 @@
 //! The any-widen clone a by-name method call was retargeted to.
 
+use super::crossing::Own;
 use crate::ast::ExprId;
-use crate::ssa::{FuncId, InstKind, Operand};
+use crate::ssa::{FuncId, InstKind, Operand, Type};
 use crate::ssa_lower::LowerCtx;
 use crate::ssa_lower_call_vtable_dispatch::widened::{Rows, Wide};
 
@@ -72,4 +73,29 @@ pub(super) fn slot_call(
         ctx.emit_throw_check(None);
     }
     v
+}
+
+/// The parameter types of `fid`'s signature.
+pub(super) fn typed_sig(ctx: &LowerCtx<'_>, fid: FuncId) -> Vec<Type> {
+    (ctx.fn_sig_ids.get(&fid)).map_or_else(Vec::new, |s| ctx.fn_sigs[s.0 as usize].0.clone())
+}
+
+/// A call the clones serve hands `undefined` at each position it leaves
+/// to its bodies' own defaults where the clone takes the parameter as
+/// `any`: the guard of the clone the instance runs binds that body's
+/// own default. The typed face fills each row's own literal at the
+/// typed signature `typed_tys`.
+pub(super) fn clone_own<'a>(
+    ctx: &mut LowerCtx<'_>,
+    own: Option<Own<'a>>,
+    typed_tys: &'a [Type],
+    argv: &mut [Operand],
+) -> Option<Own<'a>> {
+    let (o, (at, tys)) = own?;
+    for i in o.positions().filter(|&i| tys.get(i) == Some(&Type::Any)) {
+        let mut v = Vec::with_capacity(1);
+        crate::ssa_lower_call_terminal::pad_undef_tail(ctx, &[Type::Any], 1, &mut v);
+        argv[at + i] = v[0];
+    }
+    Some((o, (at, typed_tys.get(at..).unwrap_or(&[]))))
 }

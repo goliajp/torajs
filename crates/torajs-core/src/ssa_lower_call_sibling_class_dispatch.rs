@@ -220,6 +220,11 @@ fn lower_member_call(
     argv.extend(arg_ops);
     let row = (fn_name.as_str(), param_tys.as_slice(), at);
     let own = own_defaults::pad(ctx, (eid, own, tail_at.is_some()), row, hidden, &mut argv);
+    let typed_tys = widened::typed_sig(ctx, fid);
+    let own = match clone {
+        Some(_) => widened::clone_own(ctx, own, &typed_tys, &mut argv),
+        None => own,
+    };
     let typed = move |ctx: &mut LowerCtx<'_>, argv: Vec<Operand>| {
         let ret_ty = ctx.f_ret_type_hint(fid);
         let (v, may_throw) = match (slot, ctx.fn_sig_ids.get(&fid).copied()) {

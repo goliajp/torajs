@@ -174,14 +174,14 @@ pub(crate) fn visible_params(ast: &Ast, fn_name: &str, params: &[Param]) -> Vec<
 
 /// The defaults that move into the body of an instantiation taking
 /// the `marked` parameters as `any`, with their parameter indices: from
-/// the first marked parameter whose default only the body can run
+/// the first marked parameter with a default the body can run
 /// ([`first_moved`]), that default and every later one, since a
 /// default the caller evaluates runs before the guards do (§10.2.11
-/// evaluates them in parameter order). A marked parameter's literal
-/// default stays with the caller, which binds it for a run-time
-/// `undefined` too (`apply_runtime_dflt_lits`) and has nothing to
-/// order. A default the body cannot run ([`movable`]) stays with the
-/// caller, whose scope it was written for ([`caller_kept`]). Every
+/// evaluates them in parameter order). A literal moves too: a call
+/// through a method's slot or the class-tag rows reaches the clone of
+/// the body the instance runs, whose own literal no caller binds. A
+/// default the body cannot run ([`movable`]) stays with the caller,
+/// whose scope it was written for ([`caller_kept`]). Every
 /// caller of the instantiation gets the same answer, so
 /// [`unpad_moved_defaults`] finds the slots the guards read.
 pub(crate) fn moved_defaults(
@@ -199,11 +199,10 @@ pub(crate) fn moved_defaults(
         .collect()
 }
 
-/// The first marked parameter whose default is not a literal and the
-/// body can run.
+/// The first marked parameter with a default the body can run.
 fn first_moved(ast: &Ast, fn_name: &str, params: &[Param], marked: &[usize]) -> Option<usize> {
     (0..params.len()).find(|&j| {
-        marked.contains(&j) && expr_default(ast, &params[j]) && body_runs(ast, fn_name, params, j)
+        marked.contains(&j) && runs_default(ast, &params[j]) && body_runs(ast, fn_name, params, j)
     })
 }
 
