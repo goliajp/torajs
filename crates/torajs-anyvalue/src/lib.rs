@@ -192,8 +192,7 @@ mod method_call;
 pub(crate) mod method_call_bool;
 mod size_get;
 pub use method_call::any_method_dispatch_impl;
-pub use method_value::ctor_date_call_impl;
-pub use method_value::ns_static_cell_impl;
+pub use method_value::{ctor_date_call_impl, ns_static_cell_impl};
 mod concat_spreadable;
 mod construct_new_target;
 mod method_call_arr;
@@ -334,8 +333,6 @@ pub use nanbox::*;
 
 pub(crate) mod nanbox_encode;
 
-// Step 8b-C — ShortStr materialize helpers carved out of
-// nanbox_ffi.rs to keep that file's prod LOC ≤ 500 hard limit.
 mod nanbox_ffi_materialize;
 pub use nanbox_encode::*;
 
