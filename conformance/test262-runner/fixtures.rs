@@ -1,8 +1,10 @@
-//! Sibling `*_FIXTURE.js` staging for module-import cases.
+//! Sibling `_FIXTURE` file staging for module-import cases.
 //!
 //! test262 module cases import fixture files from their own corpus
-//! directory (`import "./setup_FIXTURE.js"` — the `_FIXTURE` suffix
-//! marks files the runner must never execute as tests). The runner
+//! directory (`import "./setup_FIXTURE.js"`, `import v from
+//! "./json-value_FIXTURE.json" with { type: "json" }`). Any file whose
+//! name contains `_FIXTURE` is a fixture, whatever its extension
+//! (test262 INTERPRETING.md), and must never run as a test. The runner
 //! executes the assembled case from a temp file, so those relative
 //! imports resolved against the temp dir and always missed. Staging
 //! copies the case directory's fixtures next to the assembled
@@ -20,7 +22,7 @@ use std::path::Path;
 
 /// Prepare `slot_dir` for one case: clear fixtures staged by the
 /// previous case on this slot, then — when the case references a
-/// fixture — copy every sibling `*_FIXTURE.js` in and answer the
+/// fixture — copy every sibling `_FIXTURE` file in and answer the
 /// cache salt. Chained fixture-to-fixture imports resolve because
 /// the whole sibling set stages together. Best-effort on I/O errors:
 /// a missing fixture keeps today's import-error verdict.
@@ -29,9 +31,10 @@ pub fn stage(slot_dir: &Path, case_path: &Path, case_src: &str) -> Vec<u8> {
     if let Ok(rd) = std::fs::read_dir(slot_dir) {
         for e in rd.flatten() {
             // Fixtures AND the previous case's self-import alias —
-            // both are `.js`; the assembled case itself is `case.ts`
-            // / `case.cts` and never matches.
-            if e.file_name().to_string_lossy().ends_with(".js") {
+            // `.js` or named `_FIXTURE`; the assembled case itself is
+            // `case.ts` / `case.cts` and never matches.
+            let n = e.file_name().to_string_lossy().into_owned();
+            if n.ends_with(".js") || n.contains("_FIXTURE") {
                 let _ = std::fs::remove_file(e.path());
             }
         }
@@ -62,7 +65,7 @@ pub fn stage(slot_dir: &Path, case_path: &Path, case_src: &str) -> Vec<u8> {
     let mut names: Vec<String> = rd
         .flatten()
         .map(|e| e.file_name().to_string_lossy().into_owned())
-        .filter(|n| n.ends_with("_FIXTURE.js"))
+        .filter(|n| n.contains("_FIXTURE"))
         .collect();
     // Deterministic salt across sweeps regardless of read_dir order.
     names.sort();

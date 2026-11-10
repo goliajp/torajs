@@ -82,10 +82,10 @@ fn collect_cases(root: &Path, filter: Option<&str>) -> Vec<PathBuf> {
             if p.extension().is_none_or(|x| x != "js") {
                 continue;
             }
-            // Test262 includes _FIXTURE.js helper sources that aren't
-            // standalone test cases — they're loaded by includes:.
+            // A file whose name contains `_FIXTURE` is a module fixture
+            // imported by a case, never a standalone test.
             let stem = p.file_name().and_then(|s| s.to_str()).unwrap_or_default();
-            if stem.ends_with("_FIXTURE.js") {
+            if stem.contains("_FIXTURE") {
                 continue;
             }
             if let Some(f) = filter
@@ -644,7 +644,7 @@ fn run_case(
     }
 
     // Distinct tmp SUBDIRECTORY per worker slot to avoid races —
-    // sibling `*_FIXTURE.js` files stage beside the assembled case
+    // sibling `_FIXTURE` files stage beside the assembled case
     // so its relative module imports resolve (fixtures module doc).
     // `.ts` (or `.cts` for the sloppy goal) so tr's read_source
     // treats it as a normal source file.
