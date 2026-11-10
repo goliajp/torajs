@@ -19,6 +19,8 @@ use crate::ast::{Expr, ExprId};
 use crate::ssa::Operand;
 use crate::ssa_lower::LowerCtx;
 
+mod sequence;
+
 // CARVE-OUT: dispatch table — match-arm-per-Expr-variant thin
 // delegation to per-shape sibling modules (1-6 lines each); length
 // comes from variant count × per-arm doc comments, not logic.
@@ -398,8 +400,8 @@ pub(crate) fn lower(ctx: &mut LowerCtx, eid: ExprId) -> Operand {
             let (inner, ann) = (*expr, ty_ann.clone());
             ctx.lower_as_cast(eid, inner, &ann)
         }
-        // V3-18 m1.h.6 — comma operator; see [`lower_sequence`].
-        Expr::Sequence { left, right } => lower_sequence(ctx, eid, *left, *right),
+        // V3-18 m1.h.6 — comma operator; see [`sequence::lower_sequence`].
+        Expr::Sequence { left, right } => sequence::lower_sequence(ctx, eid, *left, *right),
         // P-PARSE.8 — `let x;` placeholder reaches here when
         // desugar_uninit_let couldn't find a follow-up assignment
         // to splice in. Emit the same shape as Expr::Null (the
@@ -412,31 +414,6 @@ pub(crate) fn lower(ctx: &mut LowerCtx, eid: ExprId) -> Operand {
         Expr::Elision => Operand::ConstPtrNull,
         other => panic!("ssa-lower: unsupported expr: {other:?}"),
     }
-}
-
-/// V3-18 m1.h.6 — comma operator: lower left for side effects, drop
-/// the result if non-Copy heap, then return the right operand's
-/// value. Drop emission keeps the refcount math sane on heap-typed
-/// left expressions.
-fn lower_sequence(ctx: &mut LowerCtx, eid: ExprId, left: ExprId, right: ExprId) -> Operand {
-    let l = ctx.lower_expr(left);
-    // Rotation 326 — the discarded left is only released when its
-    // value is an owned temp. The unconditional type-shaped drop
-    // stole an ident-bound borrow's stake: `void D` (Sequence via
-    // the §13.5.2 desugar) dec'd the class-object cell the tag
-    // registry still points at — one line was enough to underflow
-    // every class object it named.
-    ctx.release_owned_temp(left, &l);
-    // a discarded comma discards its right operand too: an assignment
-    // there mints no consumer stake (`for (…; k++, x = s + k)` leaked
-    // one string per iteration)
-    let saved = ctx.discarded_stmt_expr;
-    if saved == Some(eid) {
-        ctx.discarded_stmt_expr = Some(right);
-    }
-    let r = ctx.lower_expr(right);
-    ctx.discarded_stmt_expr = saved;
-    r
 }
 
 impl<'a> LowerCtx<'a> {
