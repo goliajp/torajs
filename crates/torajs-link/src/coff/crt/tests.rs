@@ -175,15 +175,3 @@ fn each_member_defines_its_names_and_reaches_the_rest() {
     // a leaf has no unwind data
     assert_eq!(parse(&members[0].1).sections().len(), 1);
 }
-
-#[test]
-fn functions_outside_kernel32_import_from_their_own_dll() {
-    assert_eq!(dll_of(b"NtWriteFile"), "ntdll.dll");
-    assert_eq!(dll_of(b"RtlNtStatusToDosError"), "ntdll.dll");
-    assert_eq!(dll_of(b"WSAStartup"), "ws2_32.dll");
-    assert_eq!(dll_of(b"GetUserProfileDirectoryW"), "userenv.dll");
-    assert_eq!(dll_of(b"WaitOnAddress"), "api-ms-win-core-synch-l1-2-0.dll");
-    // kernel32 exports these Rtl functions itself
-    assert_eq!(dll_of(b"RtlCaptureContext"), "kernel32.dll");
-    assert_eq!(dll_of(b"WriteFile"), "kernel32.dll");
-}

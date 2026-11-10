@@ -20,6 +20,8 @@ mod obj;
 
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod tests_dlls;
 
 use torajs_pe::{
     IMAGE_REL_AMD64_REL32, IMAGE_SCN_CNT_CODE, IMAGE_SCN_MEM_EXECUTE, IMAGE_SCN_MEM_READ,

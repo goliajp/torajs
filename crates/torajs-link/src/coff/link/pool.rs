@@ -6,7 +6,8 @@
 //! COMDAT replaces a smaller one. A short import defines `__imp_X`,
 //! its IAT slot, and for code also `X`, a stub that jumps through it.
 //! After the archives come the members the link synthesizes, then an
-//! import for each `__imp_X` a member refers to that nothing defines.
+//! import for each `__imp_X` a member refers to that nothing defines,
+//! from the DLL [`dll_of`] lists `X` under.
 
 use std::collections::HashMap;
 
@@ -114,9 +115,12 @@ impl<'a> Pool<'a> {
         }
         for name in std::mem::take(&mut pool.imp_refs) {
             let symbol = &name[IMP_PREFIX.len()..];
-            if !pool.index.contains_key(name) && !pool.imp_index.contains_key(symbol) {
-                let dll = dll_of(symbol).as_bytes();
-                pool.add_import(at, ShortImport::by_name(symbol, dll));
+            if pool.index.contains_key(name) || pool.imp_index.contains_key(symbol) {
+                continue;
+            }
+            // a name the table does not list stays undefined
+            if let Some(dll) = dll_of(symbol) {
+                pool.add_import(at, ShortImport::by_name(symbol, dll.as_bytes()));
             }
         }
         Ok(pool)
