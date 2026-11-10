@@ -1,5 +1,5 @@
 //! The kernel call behind `util.types.isPromise`
-//! (`modules::load_builtin::node_util_types`): `__torajs_is_promise(v)`
+//! (`modules::load_builtin::sources::node_util_types`): `__torajs_is_promise(v)`
 //! answers whether `v` carries a promise's internal slots, read off the
 //! heap header, so the test runs no `then` and leaves a rejection's
 //! handled state alone. Routed here from the synthesized-name dispatch

@@ -1,5 +1,5 @@
 //! The two kernel calls behind the built-in `os` module
-//! (`modules::load_builtin::node_os`): `__torajs_os_text(which)`
+//! (`modules::load_builtin::sources::node_os`): `__torajs_os_text(which)`
 //! answers a text fact about the host, `__torajs_os_number(which,
 //! index)` a number. Routed here from the synthesized-name dispatch in
 //! `ssa_lower_call_class_synth`.

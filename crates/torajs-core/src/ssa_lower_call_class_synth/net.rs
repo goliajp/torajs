@@ -1,5 +1,5 @@
 //! The kernel calls behind the built-in `http` module
-//! (`modules::load_builtin::node_http`), all in torajs-net-rt: sockets
+//! (`modules::load_builtin::sources::node_http`), all in torajs-net-rt: sockets
 //! by handle id, HTTP heads and bodies written through torajs-http1,
 //! the event loop's wait (`__torajs_net_wait`, a promise the net host
 //! source fulfils) and take (`__torajs_net_next`, one event as strings,

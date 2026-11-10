@@ -1,5 +1,5 @@
 //! The two kernel calls behind the built-in `child_process` module
-//! (`modules::load_builtin::node_child_process`):
+//! (`modules::load_builtin::sources::node_child_process`):
 //! `__torajs_cp_run(argv, env, cwd, input, flags)` runs one program to
 //! its end and answers what it printed and how it ended, as strings;
 //! `__torajs_cp_utf8(raw)` decodes the bytes a Latin-1 string spells
