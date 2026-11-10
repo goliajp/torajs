@@ -1,0 +1,4 @@
+top: object function
+in a function: true true true function
+headersSent after flushHeaders: true
+client: 200 chunked ok

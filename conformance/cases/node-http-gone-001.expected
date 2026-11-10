@@ -1,0 +1,10 @@
+request /hang
+client error ECONNRESET socket hang up
+client close
+res close, writableEnded false
+end after close did not throw
+req close /hang
+request /after
+req close /after
+second response 200 ok 2
+server closed
