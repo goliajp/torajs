@@ -19,6 +19,7 @@ fn input(objects: &[&'static [u8]]) -> PeLinkInput<'static> {
         objects: objects.iter().map(|&o| ("o.obj", o)).collect(),
         libs: vec![KERNEL32],
         entry: "start",
+        crt_start: false,
     }
 }
 
@@ -43,7 +44,9 @@ const NAMES: [&str; 9] = [
 fn link() -> Linked {
     let input = input(&[A, B]);
     let out = link_pe(&input).unwrap();
-    let pool = Pool::read(&input).unwrap();
+    let crt = crate::coff::crt::members(input.entry);
+    let crt: Vec<(&str, &[u8])> = crt.iter().map(|(n, b)| (*n, b.as_slice())).collect();
+    let pool = Pool::read(&input, &crt).unwrap();
     let live = reach::reach(&pool, "start").unwrap();
     let placed = place::place(&pool, &live).unwrap();
     assert_eq!(placed.shape, out.layout.shape);
@@ -269,10 +272,12 @@ fn absolute_fields_out_of_range_are_errors_and_section_indexes_count_from_one() 
 
 /// The runtime archives of an x86_64-pc-windows-msvc build linked from
 /// a root object (`TORAJS_PE_LINK_ROOT`, entered at `start`) against
-/// every `.lib` in `TORAJS_PE_LINK_LIBS`; prints what stays undefined.
+/// every `.lib` in `TORAJS_PE_LINK_LIBS`: the link supplies every C
+/// library function and import they need, so all that stays undefined
+/// is the tables a program's own build emits.
 #[test]
 #[ignore = "needs the runtime archives of a Windows build"]
-fn runtime_archives_leave_only_the_shims_undefined() {
+fn runtime_archives_leave_only_the_programs_tables_undefined() {
     let var = |v| std::env::var_os(v).expect(v);
     let root = std::fs::read(var("TORAJS_PE_LINK_ROOT")).unwrap();
     let mut libs: Vec<_> = std::fs::read_dir(var("TORAJS_PE_LINK_LIBS"))
@@ -286,14 +291,16 @@ fn runtime_archives_leave_only_the_shims_undefined() {
         objects: vec![("root.obj", &root)],
         libs: bytes.iter().map(Vec::as_slice).collect(),
         entry: "start",
+        crt_start: false,
     };
     match link_pe(&input) {
         Ok(out) => println!("linked: {} sections", out.sections.len()),
         Err(PeLinkError::Unresolved(names)) => {
             println!("{} undefined:", names.len());
-            for n in names {
+            for n in &names {
                 println!("  {n}");
             }
+            assert!(names.iter().all(|n| n.starts_with("__torajs_")));
         }
         Err(e) => panic!("{e:?}"),
     }

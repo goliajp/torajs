@@ -53,6 +53,7 @@ fn link(objects: &[&[u8]]) -> Result<PeLinked, PeLinkError> {
         objects: objects.iter().map(|&o| ("x.obj", o)).collect(),
         libs: vec![],
         entry: "start",
+        crt_start: false,
     })
 }
 

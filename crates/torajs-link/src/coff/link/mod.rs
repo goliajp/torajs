@@ -6,7 +6,9 @@
 //!
 //! Only what the entry reaches is paid for: an unreached member's
 //! sections are never copied or patched, an import gets a table entry
-//! only when referenced and a stub only when called by its bare name.
+//! only when referenced and a stub only when called by its bare name,
+//! and of the members the link synthesizes ([`crate::coff::crt`]) only
+//! those a reference reaches are linked.
 //!
 //! Nothing in `tr` calls this module yet, so no `tr` links it.
 
@@ -20,10 +22,13 @@ mod resolve;
 #[cfg(test)]
 mod tests;
 #[cfg(test)]
+mod tests_crt;
+#[cfg(test)]
 mod tests_input;
 #[cfg(test)]
 mod tests_keep;
 
+use crate::coff::crt;
 use crate::coff::read::archive::CoffArError;
 use crate::coff::read::object::CoffMemberError;
 use crate::coff::write::image::write_pe;
@@ -40,8 +45,13 @@ pub struct PeLinkInput<'a> {
     pub objects: Vec<(&'a str, &'a [u8])>,
     /// Archives searched in order for what the objects leave undefined.
     pub libs: Vec<&'a [u8]>,
-    /// The symbol the image starts at.
+    /// The symbol the image starts at, or with `crt_start` the
+    /// function the start code calls.
     pub entry: &'a str,
+    /// Whether the image starts at the synthesized start code, which
+    /// calls `entry` as `main(argc, argv, envp)` and exits with what it
+    /// returns.
+    pub crt_start: bool,
 }
 
 #[derive(Debug)]
@@ -126,14 +136,21 @@ impl PeLinked {
 
 /// Link `input` into an image entered at `input.entry`.
 pub fn link_pe(input: &PeLinkInput<'_>) -> Result<PeLinked, PeLinkError> {
-    let pool = pool::Pool::read(input)?;
-    let live = reach::reach(&pool, input.entry)?;
+    let crt = crt::members(input.entry);
+    let crt: Vec<(&str, &[u8])> = crt.iter().map(|(n, b)| (*n, b.as_slice())).collect();
+    let pool = pool::Pool::read(input, &crt)?;
+    let start = if input.crt_start {
+        crt::START
+    } else {
+        input.entry
+    };
+    let live = reach::reach(&pool, start)?;
     let placed = place::place(&pool, &live)?;
     let layout = PeLayout::new(placed.shape.clone()).map_err(PeLinkError::Layout)?;
     let addrs = Addrs::new(&placed, &layout, &live);
     let (sections, base_relocs) = section_bytes(&pool, &live, &addrs)?;
     let entry = pool
-        .by_name(input.entry.as_bytes(), None)
+        .by_name(start.as_bytes(), None)
         .ok()
         .flatten()
         .expect("reach resolved the entry");

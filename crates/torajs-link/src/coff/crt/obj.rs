@@ -1,0 +1,252 @@
+//! A COFF object for x64 written from sections, symbols and
+//! relocations held in memory: the form every synthesized member takes,
+//! so the link reads it as it reads a compiler's object. Symbols are
+//! written definitions first, in the order defined, then the names
+//! relocations reach that nothing here defines, as undefined externals.
+
+use torajs_pe::{
+    CoffFileHeader, CoffRelocation, CoffSymbol, IMAGE_FILE_MACHINE_AMD64, IMAGE_REL_AMD64_ADDR32NB,
+    IMAGE_SCN_CNT_INITIALIZED_DATA, IMAGE_SCN_CNT_UNINITIALIZED_DATA, IMAGE_SCN_MEM_READ,
+    IMAGE_SCN_MEM_WRITE, IMAGE_SYM_CLASS_EXTERNAL, IMAGE_SYM_CLASS_STATIC,
+    IMAGE_SYM_DTYPE_FUNCTION, N_BTSHFT, SectionHeader, alignment_characteristics,
+};
+
+pub(super) const RDATA: u32 = IMAGE_SCN_CNT_INITIALIZED_DATA | IMAGE_SCN_MEM_READ;
+pub(super) const BSS: u32 =
+    IMAGE_SCN_CNT_UNINITIALIZED_DATA | IMAGE_SCN_MEM_READ | IMAGE_SCN_MEM_WRITE;
+
+struct Section {
+    name: &'static str,
+    flags: u32,
+    /// Empty for uninitialised data, whose size is `zero`.
+    bytes: Vec<u8>,
+    zero: u32,
+    relocs: Vec<(u32, u16, To)>,
+}
+
+/// `UNWIND_INFO` version 1 with one code, `UWOP_ALLOC_SMALL` of `alloc`
+/// bytes at the end of a `prologue`-byte prologue.
+pub(super) fn unwind_info(prologue: u8, alloc: u8) -> [u8; 8] {
+    debug_assert!((8..=128).contains(&alloc) && alloc.is_multiple_of(8));
+    let code = 0x02 | (((alloc - 8) / 8) << 4);
+    [1, prologue, 1, 0, prologue, code, 0, 0]
+}
+
+/// What a relocation reaches: a symbol of this object by its row, or
+/// a name, defined here or not.
+#[derive(Clone)]
+pub(super) enum To {
+    Row(u32),
+    Name(String),
+}
+
+struct Symbol {
+    name: String,
+    /// 1-based.
+    section: u16,
+    value: u32,
+    external: bool,
+    function: bool,
+}
+
+#[derive(Default)]
+pub(super) struct Obj {
+    sections: Vec<Section>,
+    symbols: Vec<Symbol>,
+}
+
+impl Obj {
+    /// Add a section of `bytes` aligned to `align`; answers its
+    /// 1-based number.
+    pub(super) fn section(
+        &mut self,
+        name: &'static str,
+        flags: u32,
+        align: u32,
+        bytes: Vec<u8>,
+    ) -> u16 {
+        let align = alignment_characteristics(align).expect("a power of two up to 8192");
+        self.sections.push(Section {
+            name,
+            flags: flags | align,
+            bytes,
+            zero: 0,
+            relocs: Vec::new(),
+        });
+        self.sections.len() as u16
+    }
+
+    /// Add `size` bytes of uninitialised data aligned to `align`.
+    pub(super) fn bss(&mut self, name: &'static str, align: u32, size: u32) -> u16 {
+        let s = self.section(name, BSS, align, Vec::new());
+        self.sections[s as usize - 1].zero = size;
+        s
+    }
+
+    /// Define `name` at `value` in section `section`, visible to other
+    /// members when `external`; answers its row.
+    pub(super) fn define(
+        &mut self,
+        name: &str,
+        section: u16,
+        value: u32,
+        external: bool,
+        function: bool,
+    ) -> u32 {
+        self.symbols.push(Symbol {
+            name: name.to_string(),
+            section,
+            value,
+            external,
+            function,
+        });
+        self.symbols.len() as u32 - 1
+    }
+
+    /// A relocation of type `kind` at `at` in `section` to `target`,
+    /// whose field already holds the addend.
+    pub(super) fn reloc(&mut self, section: u16, at: u32, kind: u16, target: To) {
+        self.sections[section as usize - 1]
+            .relocs
+            .push((at, kind, target));
+    }
+
+    /// The `RUNTIME_FUNCTION` and [`unwind_info`] of function `func`,
+    /// defined here and `len` bytes long, whose prologue is one
+    /// `sub rsp, alloc` of `prologue` bytes.
+    pub(super) fn unwind(&mut self, func: &str, len: u32, prologue: u8, alloc: u8) {
+        let info = unwind_info(prologue, alloc).to_vec();
+        let xdata = self.section(".xdata", RDATA, 4, info);
+        let xdata = self.define(".xdata", xdata, 0, false, false);
+        let mut entry = [0u8; 12];
+        entry[4..8].copy_from_slice(&len.to_le_bytes());
+        let pdata = self.section(".pdata", RDATA, 4, entry.to_vec());
+        let func = To::Name(func.to_string());
+        self.reloc(pdata, 0, IMAGE_REL_AMD64_ADDR32NB, func.clone());
+        self.reloc(pdata, 4, IMAGE_REL_AMD64_ADDR32NB, func);
+        self.reloc(pdata, 8, IMAGE_REL_AMD64_ADDR32NB, To::Row(xdata));
+    }
+
+    /// The object's bytes.
+    pub(super) fn bytes(&self) -> Vec<u8> {
+        let undefined = self.undefined();
+        let headers_end = CoffFileHeader::SIZE + SectionHeader::SIZE * self.sections.len();
+        let (headers, body) = self.section_bytes(&undefined, headers_end);
+        let (symtab, strings) = self.symbol_table(&undefined);
+        let file = CoffFileHeader {
+            machine: IMAGE_FILE_MACHINE_AMD64,
+            number_of_sections: self.sections.len() as u16,
+            time_date_stamp: 0,
+            pointer_to_symbol_table: (headers_end + body.len()) as u32,
+            number_of_symbols: (self.symbols.len() + undefined.len()) as u32,
+            size_of_optional_header: 0,
+            characteristics: 0,
+        };
+        let mut out = file.to_bytes().to_vec();
+        for h in &headers {
+            out.extend_from_slice(&h.to_bytes());
+        }
+        out.extend_from_slice(&body);
+        out.extend_from_slice(&symtab);
+        out.extend_from_slice(&(4 + strings.len() as u32).to_le_bytes());
+        out.extend_from_slice(&strings);
+        out
+    }
+
+    /// The row of the external definition of `name`.
+    fn external(&self, name: &str) -> Option<usize> {
+        self.symbols
+            .iter()
+            .position(|s| s.external && s.name == name)
+    }
+
+    /// The names relocations reach that nothing here defines, first
+    /// reached first.
+    fn undefined(&self) -> Vec<&str> {
+        let mut undefined: Vec<&str> = Vec::new();
+        for (_, _, t) in self.sections.iter().flat_map(|s| &s.relocs) {
+            if let To::Name(n) = t
+                && self.external(n).is_none()
+                && !undefined.contains(&n.as_str())
+            {
+                undefined.push(n);
+            }
+        }
+        undefined
+    }
+
+    /// The section headers, and each section's bytes and relocations,
+    /// the first at `at` in the file.
+    fn section_bytes(&self, undefined: &[&str], at: usize) -> (Vec<SectionHeader>, Vec<u8>) {
+        let row = |t: &To| match t {
+            To::Row(r) => *r,
+            To::Name(n) => self.external(n).unwrap_or_else(|| {
+                self.symbols.len() + undefined.iter().position(|u| u == n).unwrap()
+            }) as u32,
+        };
+        let mut body = Vec::new();
+        let mut headers = Vec::new();
+        for s in &self.sections {
+            let data_at = (at + body.len()) as u32;
+            body.extend_from_slice(&s.bytes);
+            let relocs_at = (at + body.len()) as u32;
+            for (site, kind, target) in &s.relocs {
+                let r = CoffRelocation {
+                    virtual_address: *site,
+                    symbol_table_index: row(target),
+                    kind: *kind,
+                };
+                body.extend_from_slice(&r.to_bytes());
+            }
+            let raw = s.bytes.len() as u32;
+            headers.push(SectionHeader {
+                name: SectionHeader::short_name(s.name.as_bytes()).expect("a short section name"),
+                virtual_size: 0,
+                virtual_address: 0,
+                size_of_raw_data: raw + s.zero,
+                pointer_to_raw_data: if raw == 0 { 0 } else { data_at },
+                pointer_to_relocations: if s.relocs.is_empty() { 0 } else { relocs_at },
+                pointer_to_linenumbers: 0,
+                number_of_relocations: s.relocs.len() as u16,
+                number_of_linenumbers: 0,
+                characteristics: s.flags,
+            });
+        }
+        (headers, body)
+    }
+
+    /// The symbol table, definitions then `undefined`, and the strings
+    /// of the names past eight bytes.
+    fn symbol_table(&self, undefined: &[&str]) -> (Vec<u8>, Vec<u8>) {
+        let mut strings = Vec::new();
+        let mut symtab = Vec::new();
+        let rows = self.symbols.iter().map(|s| (s.name.as_str(), Some(s)));
+        for (name, def) in rows.chain(undefined.iter().map(|&n| (n, None))) {
+            let field = CoffSymbol::short_name(name.as_bytes()).unwrap_or_else(|| {
+                let at = 4 + strings.len() as u32;
+                strings.extend_from_slice(name.as_bytes());
+                strings.push(0);
+                CoffSymbol::long_name(at)
+            });
+            let function = def.is_some_and(|d| d.function);
+            let sym = CoffSymbol {
+                name: field,
+                value: def.map_or(0, |d| d.value),
+                section_number: def.map_or(0, |d| d.section as i16),
+                kind: if function {
+                    IMAGE_SYM_DTYPE_FUNCTION << N_BTSHFT
+                } else {
+                    0
+                },
+                storage_class: if def.is_none_or(|d| d.external) {
+                    IMAGE_SYM_CLASS_EXTERNAL
+                } else {
+                    IMAGE_SYM_CLASS_STATIC
+                },
+                number_of_aux_symbols: 0,
+            };
+            symtab.extend_from_slice(&sym.to_bytes());
+        }
+        (symtab, strings)
+    }
+}

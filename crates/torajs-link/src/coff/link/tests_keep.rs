@@ -108,6 +108,7 @@ fn a_loaded_member_brings_its_non_comdat_sections_and_drops_unreached_comdats() 
         objects: vec![("o.obj", &o)],
         libs: vec![&archive],
         entry: "start",
+        crt_start: false,
     })
     .unwrap();
     // the object's and `helper`'s code and `.pdata`; not `unused`, not

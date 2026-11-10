@@ -5,6 +5,8 @@
 //! a common one and a larger copy of an `IMAGE_COMDAT_SELECT_LARGEST`
 //! COMDAT replaces a smaller one. A short import defines `__imp_X`,
 //! its IAT slot, and for code also `X`, a stub that jumps through it.
+//! After the archives come the members the link synthesizes, then an
+//! import for each `__imp_X` a member refers to that nothing defines.
 
 use std::collections::HashMap;
 
@@ -13,9 +15,10 @@ use torajs_rtimage::archive::ArMember;
 use torajs_rtimage::member_name::MemberName;
 
 use super::{PeLinkError, PeLinkInput};
+use crate::coff::crt::dll_of;
 use crate::coff::read::archive::{CoffArMember, parse_coff_archive};
 use crate::coff::read::comdat::{Comdat, WeakExternal};
-use crate::coff::read::import::ShortImport;
+use crate::coff::read::import::{IMP_PREFIX, ShortImport};
 use crate::coff::read::object::{CoffMemberError, CoffMemberObj};
 use crate::coff::read::records::section_record;
 use crate::member_record::{SectionRecord, SymbolPlace, SymbolRecord, SymbolScope};
@@ -68,10 +71,16 @@ pub(super) struct Pool<'a> {
     pub(super) weak_index: HashMap<&'a [u8], SymRef>,
     /// The largest size and alignment each common name asks for.
     pub(super) commons: HashMap<&'a [u8], (u64, u64)>,
+    /// The undefined `__imp_` names members refer to.
+    imp_refs: Vec<&'a [u8]>,
 }
 
 impl<'a> Pool<'a> {
-    pub(super) fn read(input: &PeLinkInput<'a>) -> Result<Pool<'a>, PeLinkError> {
+    /// `input`, then the synthesized `crt` members, each named.
+    pub(super) fn read(
+        input: &PeLinkInput<'a>,
+        crt: &[(&'a str, &'a [u8])],
+    ) -> Result<Pool<'a>, PeLinkError> {
         let mut pool = Pool {
             members: Vec::new(),
             imports: Vec::new(),
@@ -81,6 +90,7 @@ impl<'a> Pool<'a> {
             imp_index: HashMap::new(),
             weak_index: HashMap::new(),
             commons: HashMap::new(),
+            imp_refs: Vec::new(),
         };
         for (i, &(name, data)) in input.objects.iter().enumerate() {
             let name = MemberName::new(name);
@@ -95,6 +105,18 @@ impl<'a> Pool<'a> {
                     CoffArMember::Object(m) => pool.add_object(at, m)?,
                     CoffArMember::Import { import, .. } => pool.add_import(at, import),
                 }
+            }
+        }
+        let at = pool.objects + input.libs.len();
+        for &(name, data) in crt {
+            let name = MemberName::new(name);
+            pool.add_object(at, ArMember { name, data })?;
+        }
+        for name in std::mem::take(&mut pool.imp_refs) {
+            let symbol = &name[IMP_PREFIX.len()..];
+            if !pool.index.contains_key(name) && !pool.imp_index.contains_key(symbol) {
+                let dll = dll_of(symbol).as_bytes();
+                pool.add_import(at, ShortImport::by_name(symbol, dll));
             }
         }
         Ok(pool)
@@ -168,7 +190,12 @@ impl<'a> Pool<'a> {
                     *c = (c.0.max(size), c.1.max(align));
                     defs.push((s.name, r));
                 }
-                (SymbolScope::Global, SymbolPlace::Undefined) | (SymbolScope::Local, _) => {}
+                (SymbolScope::Global, SymbolPlace::Undefined) => {
+                    if s.name.starts_with(IMP_PREFIX) {
+                        self.imp_refs.push(s.name);
+                    }
+                }
+                (SymbolScope::Local, _) => {}
                 (SymbolScope::Global, _) => defs.push((s.name, r)),
             }
         }

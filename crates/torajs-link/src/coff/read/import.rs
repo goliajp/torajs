@@ -3,9 +3,9 @@
 //! import table asks the loader for.
 
 use torajs_pe::{
-    IMPORT_OBJECT_CONST, IMPORT_OBJECT_DATA, IMPORT_OBJECT_NAME, IMPORT_OBJECT_NAME_EXPORTAS,
-    IMPORT_OBJECT_NAME_NOPREFIX, IMPORT_OBJECT_NAME_UNDECORATE, IMPORT_OBJECT_ORDINAL,
-    ImportObjectHeader, ParseError,
+    IMAGE_FILE_MACHINE_AMD64, IMPORT_OBJECT_CODE, IMPORT_OBJECT_CONST, IMPORT_OBJECT_DATA,
+    IMPORT_OBJECT_NAME, IMPORT_OBJECT_NAME_EXPORTAS, IMPORT_OBJECT_NAME_NOPREFIX,
+    IMPORT_OBJECT_NAME_UNDECORATE, IMPORT_OBJECT_ORDINAL, ImportObjectHeader, ParseError,
 };
 
 /// The prefix of the symbol naming an import's address table slot.
@@ -101,6 +101,25 @@ impl<'a> ShortImport<'a> {
             dll,
             export_as,
         })
+    }
+
+    /// The import of code `symbol` from `dll` by the same name, as an
+    /// import library would hold it.
+    pub fn by_name(symbol: &'a [u8], dll: &'a [u8]) -> Self {
+        let header = ImportObjectHeader {
+            version: 0,
+            machine: IMAGE_FILE_MACHINE_AMD64,
+            time_date_stamp: 0,
+            size_of_data: (symbol.len() + dll.len() + 2) as u32,
+            ordinal_or_hint: 0,
+            flags: ImportObjectHeader::flags_of(IMPORT_OBJECT_CODE, IMPORT_OBJECT_NAME),
+        };
+        Self {
+            header,
+            symbol,
+            dll,
+            export_as: None,
+        }
     }
 
     /// `__imp_` and the symbol: the address table slot's name.

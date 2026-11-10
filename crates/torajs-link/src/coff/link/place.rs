@@ -6,7 +6,9 @@
 //! their brackets), members in input order. The import stubs follow
 //! the code, the common symbols the zero-filled data; a thread-local
 //! with no initial value goes after every one that has one, since
-//! the template's zero fill is its tail.
+//! the template's zero fill is its tail. The `.CRT` lists go to
+//! `.rdata` whatever their flags, so each list's brackets share one
+//! section.
 
 use std::collections::HashMap;
 
@@ -41,6 +43,7 @@ const OUT: [(&str, u32); 6] = [
     (".bss", BSS),
 ];
 const TEXT: usize = 0;
+const RDATA_AT: usize = 1;
 const PDATA: usize = 3;
 const TLS: usize = 4;
 const BSS_AT: usize = 5;
@@ -50,7 +53,8 @@ fn out_of(name: &[u8], kind: SectionKind) -> usize {
     match kind {
         SectionKind::Text => TEXT,
         SectionKind::ReadOnly if section_group(name).0 == b".pdata" => PDATA,
-        SectionKind::ReadOnly => 1,
+        _ if section_group(name).0 == b".CRT" => RDATA_AT,
+        SectionKind::ReadOnly => RDATA_AT,
         SectionKind::Data => 2,
         SectionKind::TlsData | SectionKind::TlsBss => TLS,
         SectionKind::Bss => BSS_AT,
