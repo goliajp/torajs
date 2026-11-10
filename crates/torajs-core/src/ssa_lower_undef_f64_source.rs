@@ -58,11 +58,14 @@ pub(crate) fn is_undef_f64_source(ctx: &LowerCtx<'_>, eid: ExprId) -> bool {
         // together; here only the plain one was listed, so `const a =
         // zs?.[9]` printed NaN and answered `typeof` "number" while
         // `zs[9]` one line above answered `undefined`.
-        Expr::Index { obj, .. } | Expr::OptIndex { obj, .. } => {
+        // A literal key on a struct reads the field it names, as the
+        // member arm below does (`o["a-b"]`, `o[0]`).
+        Expr::Index { obj, index } | Expr::OptIndex { obj, index } => {
             matches!(
                 ctx.expr_types.get(obj),
                 Some(crate::check::Type::Array(elem)) if **elem == crate::check::Type::Number
-            )
+            ) || crate::ast::literal_prop_key(ctx.ast, *index)
+                .is_some_and(|k| k.as_str().is_some_and(|n| field_may_hold(ctx, n)))
         }
         // `xs.at(i)` on a number[] rides the same OOB exit as `xs[i]`
         // (RFC 20260721 G1 routes at() through the checked index
@@ -100,10 +103,7 @@ pub(crate) fn is_undef_f64_source(ctx: &LowerCtx<'_>, eid: ExprId) -> bool {
         // one bits compare; blanket-true for every `number` field
         // would instead arm the ToNumber step on arithmetic that can
         // never see a sentinel.
-        Expr::Member { name, .. } => {
-            ctx.undefable_f64_fields.contains(Wtf8::new(name))
-                || getter_hands_back_sentinel(ctx, name)
-        }
+        Expr::Member { name, .. } => field_may_hold(ctx, name),
         // The value-transparent wrappers — the same set the 11-A1
         // escape visitor names in `collect_value_flow_idents`. What
         // comes out is what went in, so the question passes straight
@@ -126,6 +126,11 @@ pub(crate) fn is_undef_f64_source(ctx: &LowerCtx<'_>, eid: ExprId) -> bool {
         Expr::As { expr, .. } => is_undef_f64_source(ctx, *expr),
         _ => false,
     }
+}
+
+/// Whether a read of property `name` may answer the sentinel.
+fn field_may_hold(ctx: &LowerCtx<'_>, name: &str) -> bool {
+    ctx.undefable_f64_fields.contains(Wtf8::new(name)) || getter_hands_back_sentinel(ctx, name)
 }
 
 /// Whether reading property `name` runs a getter whose body can hand

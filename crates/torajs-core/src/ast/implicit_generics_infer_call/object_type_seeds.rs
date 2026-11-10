@@ -42,9 +42,8 @@ pub(crate) fn object_type_seeds(ast: &Ast) -> HashMap<String, String> {
         let rows: Option<Vec<String>> = fields
             .iter()
             .map(|(k, ann)| {
-                let k = k.as_str()?;
-                (k != "__alias__" && k != crate::ast::interface_extends::EXTENDS_FIELD)
-                    .then(|| format!("{k}:{ann}"))
+                (*k != "__alias__" && *k != crate::ast::interface_extends::EXTENDS_FIELD)
+                    .then(|| format!("{}:{ann}", crate::check_type_ann::spell_member(k)))
             })
             .collect();
         if let Some(rows) = rows

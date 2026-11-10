@@ -14,6 +14,7 @@
 //! internal to this cluster. All promoted `pub(super)` per the
 //! sibling-impl pack pattern. Body unchanged.
 
+mod member_name;
 mod method_shape;
 mod type_params;
 
@@ -202,24 +203,20 @@ impl<'a> Parser<'a> {
         // ident-shaped field name.
         if let Token::Ident(s) = self.peek()
             && s == "readonly"
-            && let Some(next) = self.tokens.get(self.pos + 1)
-            && matches!(next.token, Token::Ident(_))
+            && self.at_type_member_name(1)
         {
             self.pos += 1;
         }
-        let name = match self.peek() {
-            Token::Ident(n) => n.clone(),
-            t => {
-                return Err(format!(
-                    "expected field name in type body, got {t:?} at {}",
-                    self.at()
-                ));
-            }
+        let Some(name) = self.type_member_name() else {
+            return Err(format!(
+                "expected field name in type body, got {:?} at {}",
+                self.peek(),
+                self.at()
+            ));
         };
-        self.pos += 1;
         if matches!(self.peek(), Token::LParen | Token::Lt) {
             let ann = self.with_fn_type_params(Self::parse_method_shape_ann)?;
-            return Ok((PropKey::from(name), ann));
+            return Ok((name, ann));
         }
         // V3-18 wedge — optional field `field?: T` in a `type X = {...}`
         // declaration. Same modeling as the inline-obj path: optional
@@ -227,7 +224,7 @@ impl<'a> Parser<'a> {
         let optional = matches!(self.peek(), Token::Question);
         if optional {
             self.pos += 1;
-            let at = (owner.to_string(), PropKey::from(name.as_str()));
+            let at = (owner.to_string(), name.clone());
             self.ast.optional_members.all.insert(at);
         }
         // `m?(p: T): R` — an optional method is an optional member of
@@ -235,23 +232,24 @@ impl<'a> Parser<'a> {
         if optional && matches!(self.peek(), Token::LParen | Token::Lt) {
             let ann = self.with_fn_type_params(Self::parse_method_shape_ann)?;
             let ann = crate::check_type_ann::optional_ann(ann, true);
-            return Ok((PropKey::from(name), ann));
+            return Ok((name, ann));
         }
         match self.peek() {
             Token::Colon => self.pos += 1,
             t => {
                 return Err(format!(
-                    "expected `:` after field name `{name}`, got {t:?} at {}",
+                    "expected `:` after field name `{}`, got {t:?} at {}",
+                    name.lossy(),
                     self.at()
                 ));
             }
         }
         let ty_raw = self.parse_type_ann()?;
         if optional && !crate::check_type_ann::is_nullish_marker(&ty_raw) {
-            let at = (owner.to_string(), PropKey::from(name.as_str()));
+            let at = (owner.to_string(), name.clone());
             self.ast.optional_members.plain.insert(at);
         }
         let ty = crate::check_type_ann::optional_ann(ty_raw, optional);
-        Ok((PropKey::from(name), ty))
+        Ok((name, ty))
     }
 }

@@ -11,7 +11,7 @@
 //! spells as an object type literal (`__inlobj(..)`) with its members'
 //! nullish and optional marks, a class as its name.
 
-use crate::check::{Lit, Type};
+use crate::check::Type;
 use crate::check_type_ann::spell_nullish;
 
 /// The `i`-th parameter of `callee`, the checked type of the function
@@ -48,7 +48,7 @@ fn spell(ty: &Type) -> Option<String> {
         Type::Struct(fields) => {
             let mut parts = Vec::with_capacity(fields.len());
             for (k, ft) in fields.iter() {
-                let name = spell_key(&k.lossy());
+                let name = crate::check_type_ann::spell_member(k);
                 let opt = if fields.is_optional(k) { "?" } else { "" };
                 parts.push(format!("{name}{opt}:{}", spell_field(ft)?));
             }
@@ -60,21 +60,6 @@ fn spell(ty: &Type) -> Option<String> {
         Type::Function(args, ret) => spell_fn("__fn", args, ret),
         other => spelled_leaf(other).then(|| crate::check::type_to_ann(other)),
     }
-}
-
-/// A member name as an object type literal spells it: as written,
-/// unless a reader of the encoding would cut it (at `:`, `|`, the
-/// brackets, a `?` mark, trimmed edges), which spells it as the hex
-/// string marker [`crate::check_type_ann::literal_marker`] writes and
-/// `inlobj_fields` reads back.
-fn spell_key(name: &str) -> String {
-    let cut = name.contains([':', '|', '(', ')', '<', '>', '?'])
-        || name.trim() != name
-        || name.is_empty();
-    if !cut {
-        return name.to_string();
-    }
-    crate::check_type_ann::literal_marker(&Lit::Str(name.into()))
 }
 
 /// A member's annotation: a function-typed member is a closure slot.

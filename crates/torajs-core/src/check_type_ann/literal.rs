@@ -12,6 +12,9 @@
 
 use crate::check::{Lit, Type};
 
+mod member_name;
+pub(crate) use member_name::{member_row, read_member, spell_member};
+
 const STR: &str = "__lits(";
 const NUM: &str = "__litn(";
 const BOOL: &str = "__litb(";
@@ -68,6 +71,12 @@ fn erase_literal_markers(ann: &str) -> Option<String> {
             continue;
         };
         let close = tail.find(')')?;
+        // a member name spelled as a marker is a name, not a type
+        if member_name::names_a_member(&tail[close + 1..]) {
+            out.push_str(&rest[..at + close + 1]);
+            rest = &tail[close + 1..];
+            continue;
+        }
         out.push_str(&rest[..at]);
         out.push_str(base);
         rest = &tail[close + 1..];
@@ -149,5 +158,10 @@ mod tests {
             Some("boolean")
         );
         assert_eq!(erase_literal_markers("__inlobj(a:number)"), None);
+        let named = format!("__inlobj({a}:{one}|{a}?:number)");
+        assert_eq!(
+            erase_literal_markers(&named),
+            Some(format!("__inlobj({a}:number|{a}?:number)"))
+        );
     }
 }
