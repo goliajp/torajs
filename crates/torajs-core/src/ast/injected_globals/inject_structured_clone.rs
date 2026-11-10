@@ -18,12 +18,10 @@ use crate::check_type_of_call_generic_ident::clone_face;
 pub(super) const NAME: &str = clone_face::NAME;
 
 /// Some read of `structuredClone` resolves past every scope of the
-/// program.
+/// program; `toplevel_binds` also sees through `export`, which the
+/// walk's own top-level hoisting does not.
 fn read_free(ast: &Ast) -> bool {
-    !toplevel_binds(ast, NAME)
-        && (super::reads_through_global_object(ast, NAME)
-            || (super::super::free_vars::free_vars_of_body(ast, &[], &ast.stmts).iter())
-                .any(|n| n == NAME))
+    !toplevel_binds(ast, NAME) && super::read_free(ast, NAME)
 }
 
 /// Run only for a program that spells `structuredClone` (the entry scan
