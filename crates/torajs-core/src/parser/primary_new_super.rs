@@ -278,7 +278,7 @@ impl<'a> Parser<'a> {
             // apply to it (the t262 dynamic-import
             // `*no-new-call-expression` family). Keep the loud
             // parse-phase reject.
-            Token::Import => {
+            Token::Import if !self.at_import_meta() => {
                 return Err(format!(
                     "`new` cannot be applied to `import(...)` (ImportCall is not a \
                      MemberExpression, ES §13.3) at {}",

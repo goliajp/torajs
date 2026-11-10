@@ -18,6 +18,9 @@ impl<'a> Parser<'a> {
         // Dynamic import / parenthesized-or-arrow — extracted to
         // parser/primary_atoms.rs (chunk 422).
         if matches!(self.peek(), Token::Import) {
+            if self.at_import_meta() {
+                return self.parse_import_meta();
+            }
             return self.parse_primary_dyn_import();
         }
         if matches!(self.peek(), Token::LParen) {

@@ -58,22 +58,19 @@
 
 use crate::ast::Ast;
 use std::path::{Path, PathBuf};
+use work_item::WorkItem;
 
 /// One named entry in an `import` clause: `(orig_name, alias)`. `alias`
 /// is `Some` for `import { foo as bar }`, `None` otherwise.
 pub(super) type NamedImport = (String, Option<String>);
 
-use work_item::WorkItem;
-
 /// Resolve every `import` in `ast` by reading + parsing the target file
 /// and injecting its requested named exports as top-level declarations
-/// at the front of `ast.stmts`. Single-file mode (no `ImportDecl`s) is
-/// a no-op.
+/// at the front of `ast.stmts`.
 ///
-/// Returns the list of `(canonical_path, source_bytes)` for every file
-/// visited (BFS order, deduplicated). `tr run`'s cache key includes
-/// every entry so an edit to a transitively-imported file invalidates
-/// the cache slot for the main file.
+/// Returns `(canonical_path, source_bytes)` for every file visited (BFS
+/// order, deduplicated): `tr run`'s cache key includes every entry, so an
+/// edit to a transitively-imported file invalidates the main file's slot.
 ///
 /// `entry` is the entry file itself when it has one (stdin has none):
 /// a request that names it on the side-effect lane (`import
@@ -95,6 +92,9 @@ pub fn resolve_imports(
     // on the module it names, and a text request names its text
     // module, not the file's source module
     load_text::mark(&mut ast.stmts);
+    // once, before `dyn_body::resolve` copies the entry for its second
+    // walk, which then reaches the same accessor
+    import_meta::bind_entry(ast, base_dir, entry);
     let (files, builtin_exprs, builtin_decls, test_decls) =
         dyn_body::resolve(ast, |ast, off| walk(ast, base_dir, entry, conditions, off))?;
     crate::ast::lower_builtin_wrapper_calls(ast, &builtin_exprs, &builtin_decls, &test_decls);
@@ -298,6 +298,7 @@ mod dyn_import_poison;
 mod entry_namespace;
 mod export_faces;
 mod graph;
+pub(crate) mod import_meta;
 mod inject_export;
 mod lib_walk;
 pub(crate) mod load_builtin;

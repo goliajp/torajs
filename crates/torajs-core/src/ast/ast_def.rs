@@ -1404,14 +1404,15 @@ pub struct Ast {
     /// Every namespace object literal's field values (`Ident`s of landed
     /// exports); one over a mutable export lowers to a cell over its slot.
     pub ns_binding_fields: std::collections::HashSet<ExprId>,
-    /// Classes a type-only import named that no value walk landed:
-    /// their declarations are in the program for their shape alone
-    /// (TS `import type`), so a value use — `new C()`, `C` read as a
+    /// Classes a type-only import named that no value walk landed: their declarations are in the
+    /// program for their shape alone (TS `import type`), so a value use — `new C()`, `C` read as a
     /// value, `x instanceof C` — is the TS1361 compile-time refusal.
     pub type_only_classes: std::collections::HashSet<String>,
     /// Whether the parser saw a dynamic `import(...)` (any argument shape, §13.3.10): a program
     /// without one pays for no candidate collection and no `__torajs_dyn_import` dispatcher.
     pub dyn_import_present: bool,
+    /// Whether the parser saw `import.meta` (§13.3.12): only then does `modules::import_meta` run.
+    pub import_meta_present: bool,
     /// Initializers of the single-name declarations of a module only an import() reaches, by name,
     /// run at the import (§16.2.1.5.3); the declaration keeps one for its type.
     pub deferred_inits: std::collections::HashMap<String, ExprId>,

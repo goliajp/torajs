@@ -221,6 +221,14 @@ pub(super) fn load_lib_section(
         .unwrap_or_else(|| base_dir.to_path_buf());
     let mut lib_section: Vec<Stmt> = ast.stmts.drain(lib_offset..).collect();
     super::load_text::mark(&mut lib_section);
+    let exprs = lib_expr_offset..ast.exprs.len();
+    super::import_meta::bind(
+        ast,
+        exprs,
+        &mut lib_section,
+        || target_path.to_path_buf(),
+        false,
+    );
     // a class expression's own name, out of reach of the census renames
     ast::rewrite_class_expr_self_names_in(ast, &lib_section);
     // §16.2.1.5 CreateImportBinding — the library's writes to its own

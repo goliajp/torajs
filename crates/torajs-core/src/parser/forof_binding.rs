@@ -81,7 +81,7 @@ impl<'a> Parser<'a> {
                 Expr::Member { .. } | Expr::Index { .. } if !self.in_optional_chain(lhs) => {
                     Some((None, format!("__forvar_{id}"), None, Some(lhs)))
                 }
-                Expr::Call { .. } if !self.strict_here() && !self.in_optional_chain(lhs) => {
+                Expr::Call { .. } if self.web_compat_call_target(lhs) => {
                     Some((None, format!("__forvar_{id}"), None, Some(lhs)))
                 }
                 _ => {
