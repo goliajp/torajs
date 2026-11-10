@@ -64,7 +64,7 @@ pub unsafe extern "C" fn __torajs_iterator_zip_keyed(obj: AnyValue, options: Any
             return VALUE_UNDEFINED;
         }
         // Steps 2-6 — options / mode / padding option (shared).
-        let Some((mode, padding_opt)) = zip_parse_options(options) else {
+        let Some((mode, padding)) = zip_parse_options(options) else {
             return VALUE_UNDEFINED;
         };
         // Steps 7-8 — walk [[OwnPropertyKeys]], keeping the enumerable
@@ -92,10 +92,10 @@ pub unsafe extern "C" fn __torajs_iterator_zip_keyed(obj: AnyValue, options: Any
         if mode == ZIP_MODE_LONGEST {
             padding_arr = __torajs_arr_alloc_any(count) as *mut c_void;
             for i in 0..count {
-                let v = if padding_opt != VALUE_UNDEFINED {
+                let v = if padding.0 != VALUE_UNDEFINED {
                     let key = (key_data.add(i as usize * 8) as *const *mut c_void).read();
                     let v = crate::index_any_keyed::__torajs_any_index_get_keyed(
-                        padding_opt,
+                        padding.0,
                         crate::nanbox_encode::__torajs_anyv_box_pointer(key),
                     );
                     if __torajs_throw_check() != 0 {

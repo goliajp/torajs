@@ -151,6 +151,7 @@ mod iter_helper_next;
 mod iter_minted_entries;
 mod iter_zip;
 mod iter_zip_keyed;
+mod iter_zip_options;
 mod iter_zip_shared;
 mod len_get;
 mod len_get_expando;
