@@ -81,6 +81,9 @@ function __notImplemented(what: string): Error {
 
 // the socket errors Node reports, from the kernels' code and errno
 function __sysError(syscall: string, code: string, errno: number, address: string, port: number): Error {
+  // a build without the capability (`--deny-net`) put a refusal in
+  // place of the listen or connect kernel; its answer is Deno's error
+  if (errno === 2e6) return __notCapable(syscall === "listen" ? "net-listen" : "net-out");
   const where = address === "" ? "" : " " + address + ":" + port;
   const e: any = new Error(syscall + " " + code + where);
   e.errno = -errno;
@@ -90,6 +93,13 @@ function __sysError(syscall: string, code: string, errno: number, address: strin
     e.address = address;
     e.port = port;
   }
+  return e;
+}
+
+// worded as fetch's refusal is
+function __notCapable(capability: string): Error {
+  const e: any = new Error("Requires " + capability + " access, which this program was built without (--deny-net)");
+  e.name = "NotCapable";
   return e;
 }
 

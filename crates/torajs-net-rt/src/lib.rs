@@ -69,17 +69,23 @@ use torajs_syscall::Errno;
 
 mod events;
 mod inbound;
+mod not_capable;
 mod registry;
 mod text;
 
 pub use events::errno_code;
 pub use inbound::{End, Inbound, Message, Side};
+pub use not_capable::__torajs_net_not_capable;
 pub use registry::HIGH_WATER;
 use registry::{HeadError, Registry};
 pub use text::{ipv4, latin1_of_wtf8, pairs, usv};
 
 /// What listen and connect answer for a host that needs a name lookup.
 pub const NEEDS_LOOKUP: f64 = -1.0e6;
+/// What listen and connect answer in a build without the capability
+/// (`--deny-net`), whose link put [`__torajs_net_not_capable`] in their
+/// place.
+pub const NOT_CAPABLE: f64 = -2.0e6;
 /// What a write answers for a handle that is gone.
 pub const GONE: f64 = -1.0;
 /// What a head answers when HTTP cannot carry it.
