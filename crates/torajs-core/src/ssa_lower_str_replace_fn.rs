@@ -59,7 +59,8 @@ pub(crate) fn try_lower(
     let pat = match ctx.expr_types.get(&args[0]) {
         Some(crate::check::Type::String) => {
             let p = ctx.lower_expr(args[0]);
-            if ctx.operand_ty(&p) != Type::Str {
+            // a substring view is read in place by the `_v` twins below
+            if !matches!(ctx.operand_ty(&p), Type::Str | Type::Substr) {
                 return None;
             }
             p
@@ -77,17 +78,15 @@ pub(crate) fn try_lower(
         for &a in args.iter().skip(2) {
             let _ = ctx.lower_expr(a);
         }
+        let fid = if ctx.operand_ty(&pat) == Type::Substr {
+            crate::ssa_lower_str_str_intrinsic::view_args::view_twins(ctx).replace_any_repl_v
+        } else {
+            ctx.intrinsics.str_replace_any_repl
+        };
+        let all = Operand::ConstI64(i64::from(method == "replaceAll"));
         let v = ctx.f.append_inst(
             ctx.cur_block,
-            InstKind::Call(
-                ctx.intrinsics.str_replace_any_repl,
-                vec![
-                    recv_op,
-                    pat,
-                    repl_av.op,
-                    Operand::ConstI64(i64::from(method == "replaceAll")),
-                ],
-            ),
+            InstKind::Call(fid, vec![recv_op, pat, repl_av.op, all]),
             Type::Str,
             None,
         );
@@ -119,12 +118,11 @@ pub(crate) fn try_lower(
     } else {
         ctx.intrinsics.str_replace_all_fn
     };
-    let v = ctx.f.append_inst(
-        ctx.cur_block,
-        InstKind::Call(fid, vec![recv_op, pat, repl]),
-        Type::Str,
-        None,
-    );
+    let mut argv = vec![recv_op, pat, repl];
+    let fid = crate::ssa_lower_str_str_intrinsic::view_args::twin(ctx, fid, &mut argv);
+    let v = ctx
+        .f
+        .append_inst(ctx.cur_block, InstKind::Call(fid, argv), Type::Str, None);
     // The callback can throw — propagate the pending throw.
     ctx.emit_throw_check(None);
     // Release an inline closure literal's minted env after the

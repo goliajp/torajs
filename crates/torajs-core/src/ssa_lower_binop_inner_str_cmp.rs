@@ -115,14 +115,13 @@ pub(crate) fn try_lower(
     // V3-18 m1.h.17 — Lt/Gt/Le/Ge on two Str operands routes through
     // __torajs_str_locale_compare (returns -1/0/1) then ICmp against 0
     // with the right predicate. Same shape as the BigInt cmp branch.
-    // Substr operands not yet supported here — would need a
-    // substr-vs-str comparator; can materialize on the fly when those
-    // call sites surface in conformance / test262.
+    // The kernel reads either operand by its header flags, so a
+    // substring view compares in place.
     if matches!(
         op,
         AstBinOp::Lt | AstBinOp::Gt | AstBinOp::Le | AstBinOp::Ge
-    ) && a_ty == Type::Str
-        && b_ty == Type::Str
+    ) && matches!(a_ty, Type::Str | Type::Substr)
+        && matches!(b_ty, Type::Str | Type::Substr)
     {
         let c = ctx.f.append_inst(
             ctx.cur_block,

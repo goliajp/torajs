@@ -57,7 +57,7 @@ pub(super) fn declare_intrinsic_batches(
     // sub-systems, 170 FuncIds) declare via aggregator in
     // [`crate::ssa_lower_intrinsics_init_d`] (chunk-326 RFC final
     // batch). After this Pass 0 is fully drained from `lower_inner`.
-    let init_d = crate::ssa_lower_intrinsics_init_d::declare(module, fn_table);
+    let mut init_d = crate::ssa_lower_intrinsics_init_d::declare(module, fn_table);
     crate::ssa_lower_member_obj_field::declare_deletable_accessor(module, fn_table);
     crate::ssa_lower_call_promise_static::declare_all_sync_proved(module, fn_table);
     crate::ssa_lower_call_class_synth_reify::static_cell::declare(ast, module, fn_table);
@@ -65,7 +65,10 @@ pub(super) fn declare_intrinsic_batches(
     if ast.accessor_field_names.may_refuse_index_store() {
         crate::ssa_lower_index_assign_guards::declare(module, fn_table);
     }
-    declare_host_kernels(ast, module, fn_table);
+    if declare_host_kernels(ast, module, fn_table) {
+        use crate::ssa_lower_str_str_intrinsic::view_args::intrinsics::declare_twins;
+        init_d.str_extra.str_arg.twins = Some(declare_twins(module, fn_table));
+    }
     (init_a, init_b, init_c, init_d)
 }
 
@@ -74,28 +77,38 @@ pub(super) fn declare_intrinsic_batches(
 /// `util/types` modules and the text codec classes, each declared only
 /// where the program names one of its callees: a declaration takes a
 /// module function index that later symbol names spell. One walk over
-/// the expressions answers all seven; the declaration order is fixed so
-/// symbol names stay stable.
+/// the expressions answers all seven, and whether the program calls a
+/// String method that can take a substring view argument (the answer);
+/// the declaration order is fixed so symbol names stay stable.
 fn declare_host_kernels(
     ast: &crate::ast::Ast,
     module: &mut Module,
     fn_table: &mut HashMap<String, FuncId>,
-) {
+) -> bool {
     use crate::modules::load_builtin::PROCESS_END;
     use crate::ssa_lower_call_class_synth::{
         child_process, crypto, os, process_env, procx, text_codec, url, util_types,
     };
+    use crate::ssa_lower_str_str_intrinsic::view_args::intrinsics::is_twin_method;
     let (mut crypto_used, mut env_used, mut os_used) = (false, false, false);
     let (mut child_process_used, mut util_types_used) = (false, false);
     let (mut url_used, mut url_printed) = (false, false);
     let mut procx_used = false;
     let mut text_codec_used = false;
+    let mut twins_used = false;
     for e in &ast.exprs {
-        // every name below is in the runtime's reserved spelling: most
-        // identifiers leave at the prefix
-        let crate::ast::Expr::Ident(n) = e else {
-            continue;
+        // a member name is a method name, never in the runtime's reserved
+        // spelling, so it is tested before the prefix test below
+        let n = match e {
+            crate::ast::Expr::Ident(n) => n,
+            crate::ast::Expr::Member { name, .. } => {
+                twins_used = twins_used || is_twin_method(name);
+                continue;
+            }
+            _ => continue,
         };
+        // every identifier below is in the runtime's reserved spelling:
+        // most leave at the prefix
         if !n.starts_with("__torajs_") {
             continue;
         }
@@ -143,4 +156,5 @@ fn declare_host_kernels(
     if text_codec_used {
         text_codec::declare(module, fn_table);
     }
+    twins_used
 }

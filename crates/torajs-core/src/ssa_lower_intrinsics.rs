@@ -190,6 +190,7 @@ pub(crate) struct Intrinsics {
     pub(crate) str_split_any_sep_lim: FuncId,
     /// The exec-record and replace-inline lanes' kernels.
     pub(crate) exec_record: crate::ssa_lower_intrinsics_exec_record::ExecRecordIds,
+    pub(crate) str_arg: crate::ssa_lower_str_str_intrinsic::view_args::intrinsics::StrArgIds,
     /// Phase Substr.A — substring view runtime helpers.
     pub(crate) substr_create: FuncId,
     pub(crate) substr_drop: FuncId,
@@ -1053,11 +1054,6 @@ pub(crate) struct Intrinsics {
     pub(crate) arr_join_bool: FuncId,
     pub(crate) arr_join_any: FuncId,
     pub(crate) symbol_to_str: FuncId,
-    pub(crate) str_index_of_from: FuncId,
-    pub(crate) str_last_index_of_from: FuncId,
-    pub(crate) str_starts_with_from: FuncId,
-    pub(crate) str_ends_with_from: FuncId,
-    pub(crate) str_includes_from: FuncId,
     pub(crate) symbol_description: FuncId,
     pub(crate) str_uri_encode: FuncId,
     pub(crate) str_uri_decode: FuncId,
