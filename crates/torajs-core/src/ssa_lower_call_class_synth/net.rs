@@ -79,13 +79,13 @@ pub(crate) fn is_kernel(name: &str) -> bool {
 /// Whether `name` is a kernel answering a double, which an integer
 /// slot must not take as its bits.
 pub(crate) fn answers_number(name: &str) -> bool {
-    is_kernel(name) && sig(name).is_some_and(|(_, r)| r == R::Num)
+    name.starts_with(PREFIX) && sig(name).is_some_and(|(_, r)| r == R::Num)
 }
 
 /// The checker's type of each kernel name.
 pub(crate) fn kernel_ty(name: &str) -> Option<crate::check::Type> {
     use crate::check::Type as T;
-    if !is_kernel(name) {
+    if !name.starts_with(PREFIX) {
         return None;
     }
     let (params, ret) = sig(name)?;
