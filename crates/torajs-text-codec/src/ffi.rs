@@ -5,9 +5,8 @@
 
 use core::ffi::{c_char, c_void};
 
-use torajs_anyvalue::nanbox::{AnyValue, VALUE_UNDEFINED, as_void_ptr};
-use torajs_buffer::arraybuffer::{byte_len, data_ptr, is_arraybuffer};
-use torajs_buffer::dataview::is_dataview;
+use torajs_anyvalue::nanbox::{AnyValue, as_void_ptr};
+use torajs_buffer::arraybuffer::buffer_source;
 use torajs_buffer::typedarray::{Kind, is_typedarray, kind_of, resolve};
 use torajs_rc::str_wtf8::StrWtf8;
 
@@ -16,34 +15,6 @@ use crate::codec::{self, DecodeFlags, DecodeState};
 unsafe extern "C" {
     fn __torajs_throw_type_error(msg: *const c_char);
     fn __torajs_str_alloc(bytes: *const u8, len: i64) -> *mut u8;
-}
-
-/// The bytes a view or buffer holds right now; a detached or
-/// out-of-bounds one holds none.
-///
-/// # Safety
-/// `v` is a live AnyValue; the slice lives until user code runs.
-unsafe fn buffer_source<'a>(v: AnyValue) -> Option<&'a [u8]> {
-    let span = unsafe {
-        if v == VALUE_UNDEFINED {
-            None
-        } else if is_typedarray(v) {
-            let p = as_void_ptr(v);
-            resolve(p).map(|(base, len)| (base, len * kind_of(p).element_size()))
-        } else if is_dataview(v) {
-            torajs_buffer::dataview::resolve(as_void_ptr(v))
-        } else if is_arraybuffer(v) {
-            let p = as_void_ptr(v);
-            let data = data_ptr(p);
-            (!data.is_null()).then(|| (data, byte_len(p)))
-        } else {
-            return None;
-        }
-    };
-    Some(match span {
-        Some((base, len)) if len > 0 => unsafe { core::slice::from_raw_parts(base, len as usize) },
-        _ => &[],
-    })
 }
 
 /// Encoding §4.2 "get an encoding" answers UTF-8 for `label`.

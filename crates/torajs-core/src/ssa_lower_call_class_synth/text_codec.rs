@@ -21,9 +21,9 @@ pub(crate) const ENCODED_LEN: &str = "__torajs_text_encoded_len";
 pub(crate) const DECODE: &str = "__torajs_text_decode";
 
 /// How one argument crosses: a borrowed Str, a borrowed AnyValue, or a
-/// double.
+/// double. `subtle` lowers its kernels the same way.
 #[derive(Clone, Copy)]
-enum Arg {
+pub(super) enum Arg {
     Str,
     Any,
     Num,
@@ -49,8 +49,13 @@ fn sig(name: &str) -> Option<(&'static [Arg], Type, bool)> {
 
 /// The checker's type of each kernel name.
 pub(crate) fn kernel_ty(name: &str) -> Option<crate::check::Type> {
-    use crate::check::Type as T;
     let (params, ret, _) = sig(name)?;
+    Some(checker_ty(params, ret))
+}
+
+/// The checker's type of a kernel with these parameters and result.
+pub(super) fn checker_ty(params: &[Arg], ret: Type) -> crate::check::Type {
+    use crate::check::Type as T;
     let param = |a: &Arg| match a {
         Arg::Str => T::String,
         Arg::Any => T::Any,
@@ -62,10 +67,7 @@ pub(crate) fn kernel_ty(name: &str) -> Option<crate::check::Type> {
         Type::Str => T::String,
         _ => T::Number,
     };
-    Some(T::Function(
-        params.iter().map(param).collect(),
-        Box::new(ret),
-    ))
+    T::Function(params.iter().map(param).collect(), Box::new(ret))
 }
 
 /// Declare every kernel; the caller does so only when the program
@@ -73,15 +75,26 @@ pub(crate) fn kernel_ty(name: &str) -> Option<crate::check::Type> {
 pub(crate) fn declare(module: &mut Module, fn_table: &mut HashMap<String, FuncId>) {
     for name in [LABEL, ENCODE, ENCODE_INTO, ENCODED_LEN, DECODE] {
         let (params, ret, _) = sig(name).expect("a kernel of this file");
-        let params: Vec<Type> = (params.iter())
-            .map(|a| match a {
-                Arg::Str => Type::Str,
-                Arg::Any => Type::Any,
-                Arg::Num => Type::F64,
-            })
-            .collect();
-        declare_intrinsic(module, fn_table, name, &params, ret);
+        declare_kernel(module, fn_table, name, params, ret);
     }
+}
+
+/// Declare one kernel with these parameters and result.
+pub(super) fn declare_kernel(
+    module: &mut Module,
+    fn_table: &mut HashMap<String, FuncId>,
+    name: &str,
+    params: &[Arg],
+    ret: Type,
+) {
+    let params: Vec<Type> = (params.iter())
+        .map(|a| match a {
+            Arg::Str => Type::Str,
+            Arg::Any => Type::Any,
+            Arg::Num => Type::F64,
+        })
+        .collect();
+    declare_intrinsic(module, fn_table, name, &params, ret);
 }
 
 /// Strings and AnyValues go in borrowed and are released after the
@@ -89,6 +102,17 @@ pub(crate) fn declare(module: &mut Module, fn_table: &mut HashMap<String, FuncId
 /// the throw check.
 pub(crate) fn try_lower(ctx: &mut LowerCtx<'_>, name: &str, args: &[ExprId]) -> Option<Operand> {
     let (params, ret, raises) = sig(name)?;
+    lower_kernel_call(ctx, name, (params, ret, raises), args)
+}
+
+/// The call of a declared kernel with this signature (`try_lower`'s
+/// body, shared with `subtle`).
+pub(super) fn lower_kernel_call(
+    ctx: &mut LowerCtx<'_>,
+    name: &str,
+    (params, ret, raises): (&[Arg], Type, bool),
+    args: &[ExprId],
+) -> Option<Operand> {
     if args.len() != params.len() {
         return None;
     }

@@ -1,6 +1,11 @@
 //! The host `crypto` object (W3C Web Crypto §10): `getRandomValues`
 //! and `randomUUID`, as a TypeScript class over two runtime kernels
-//! (`ssa_lower_call_class_synth::crypto`).
+//! (`ssa_lower_call_class_synth::crypto`), and `crypto.subtle` (§14)
+//! over the kernels of `ssa_lower_call_class_synth::subtle`.
+//!
+//! `subtle` comes only with a program that also spells the name (as a
+//! member, a destructured key or a string): one that uses only
+//! `randomUUID` gets neither the class nor a link of torajs-subtle.
 //!
 //! Gated on the name: only a program with a free read of `crypto` (or
 //! a read of `globalThis.crypto`) gets the object. A read of a binding
@@ -13,6 +18,51 @@ use super::super::{Ast, Stmt, toplevel_binds};
 use crate::check_type_of_ident::host_names;
 
 pub(super) const NAME: &str = "crypto";
+pub(super) const SUBTLE: &str = "subtle";
+
+/// §14.3.5 `digest`: the WebIDL conversions of both arguments come
+/// first (`AlgorithmIdentifier` keeps an object and converts anything
+/// else to a string; `BufferSource` is the kernel's TypeError when the
+/// algorithm id is 0), then §18.4 normalization (the dictionary's
+/// required `name`, its ASCII case-insensitive lookup) and the hash.
+/// Every error is a rejection, as for any promise-returning operation.
+/// The promise settles before the method returns, so its reactions run
+/// in the microtask checkpoint of the current task rather than one
+/// queued after the digest.
+const SUBTLE_SRC: &str = r#"
+class __SubtleCrypto {
+  digest(__algorithm: any, __data: any): Promise<any> {
+    try {
+      let __alg: any = __algorithm;
+      if (__algorithm === null || (typeof __algorithm !== "object" && typeof __algorithm !== "function")) {
+        __alg = `${__algorithm}`;
+      }
+      let __bytes: any = __data;
+      let __name: string = "";
+      if (typeof __alg === "string") {
+        __torajs_subtle_digest(0, __data);
+        __name = __alg;
+      } else {
+        // the name's getter and its ToString may run user code that
+        // changes the data, so the bytes are copied first
+        __bytes = __torajs_subtle_digest(4, __data);
+        const __n: any = __alg.name;
+        if (__n === undefined) {
+          return Promise.reject(new TypeError("Algorithm: name: Missing or not a string"));
+        }
+        __name = `${__n}`;
+      }
+      const __id: number = __torajs_subtle_digest_alg(__name);
+      if (__id === 0) {
+        return Promise.reject(__DOMException_new("Unrecognized algorithm name", "NotSupportedError"));
+      }
+      return Promise.resolve(__torajs_subtle_digest(__id, __bytes));
+    } catch (__e) {
+      return Promise.reject(__e);
+    }
+  }
+}
+"#;
 
 const SRC: &str = r#"
 class __Crypto {
@@ -33,6 +83,10 @@ class __Crypto {
 const crypto: __Crypto = new __Crypto();
 "#;
 
+/// `__Crypto`'s `subtle` attribute, a getter on the prototype as a
+/// WebIDL readonly attribute is, answering one object ([SameObject]).
+const SUBTLE_GETTER: &str = "\n  get subtle(): __SubtleCrypto {\n    return __subtle;\n  }\n";
+
 /// Some read of `crypto` resolves past every scope of the program;
 /// `toplevel_binds` also sees through `export`, which the walk's own
 /// top-level hoisting does not.
@@ -46,11 +100,21 @@ fn read_free(ast: &Ast) -> bool {
 /// Run only for a program that spells `crypto` (the entry scan of
 /// `injected_globals`); answers whether the object was injected.
 #[inline(never)]
-pub(super) fn inject(ast: &mut Ast) -> bool {
+pub(super) fn inject(ast: &mut Ast, subtle: bool) -> bool {
     if !host_names::available(NAME, host_names::profile(ast)) || !read_free(ast) {
         return false;
     }
-    let src = super::with_global_property(ast, SRC, NAME);
+    let src = if subtle {
+        let with_getter = SRC.replacen(
+            "class __Crypto {",
+            &format!("class __Crypto {{{SUBTLE_GETTER}"),
+            1,
+        );
+        format!("{SUBTLE_SRC}const __subtle: __SubtleCrypto = new __SubtleCrypto();\n{with_getter}")
+    } else {
+        SRC.to_string()
+    };
+    let src = super::with_global_property(ast, &src, NAME);
     let tokens = crate::lexer::tokenize(&src).expect("crypto lex");
     let expr_base = ast.exprs.len();
     let type_ann_base = ast.type_ann_spans.len();
@@ -90,7 +154,7 @@ mod tests {
         ast.host_target =
             triple.map(|t| torajs_target::TargetSpec::lookup(t).expect("a triple of the table"));
         let before = ast.stmts.len();
-        inject(&mut ast);
+        inject(&mut ast, false);
         let class = toplevel_binds(&ast, "__Crypto");
         (before, ast.stmts.len(), class)
     }
@@ -155,5 +219,16 @@ mod tests {
         assert_eq!(after, before);
         let (before, after, _) = injected(src, Some("wasm32-wasip2"));
         assert_eq!(after, before + 2);
+    }
+
+    #[test]
+    fn subtle_comes_only_when_asked() {
+        let src = "console.log(crypto.randomUUID().length);\n";
+        let tokens = lexer::tokenize(src).expect("lexes");
+        let mut ast: Ast = parser::parse(src, &tokens).expect("parses");
+        let before = ast.stmts.len();
+        inject(&mut ast, true);
+        assert_eq!(ast.stmts.len(), before + 4);
+        assert!(toplevel_binds(&ast, "__SubtleCrypto"));
     }
 }

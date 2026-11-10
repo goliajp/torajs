@@ -65,10 +65,10 @@ pub(super) fn declare_intrinsic_batches(
 
 /// The kernels behind `crypto`, `process.env`, the host-asking
 /// `process` members, the built-in `os`, `child_process` and
-/// `util/types` modules and the text codec classes, each declared only
+/// `util/types` modules, the text codec classes and `crypto.subtle`, each declared only
 /// where the program names one of its callees: a declaration takes a
 /// module function index that later symbol names spell. One walk over
-/// the expressions answers all seven; the declaration order is fixed so
+/// the expressions answers all of them; the declaration order is fixed so
 /// symbol names stay stable.
 fn declare_host_kernels(
     ast: &crate::ast::Ast,
@@ -77,8 +77,9 @@ fn declare_host_kernels(
 ) {
     use crate::modules::load_builtin::PROCESS_END;
     use crate::ssa_lower_call_class_synth::{
-        child_process, crypto, os, process_env, procx, text_codec, url, util_types,
+        child_process, crypto, os, process_env, procx, subtle, text_codec, url, util_types,
     };
+    let mut subtle_used = false;
     let (mut crypto_used, mut env_used, mut os_used) = (false, false, false);
     let (mut child_process_used, mut util_types_used) = (false, false);
     let (mut url_used, mut url_printed) = (false, false);
@@ -107,6 +108,7 @@ fn declare_host_kernels(
             | text_codec::ENCODED_LEN
             | text_codec::DECODE => text_codec_used = true,
             n if url::is_kernel(n) => url_used = true,
+            n if subtle::is_kernel(n) => subtle_used = true,
             _ => {}
         }
     }
@@ -136,5 +138,8 @@ fn declare_host_kernels(
     }
     if text_codec_used {
         text_codec::declare(module, fn_table);
+    }
+    if subtle_used {
+        subtle::declare(module, fn_table);
     }
 }

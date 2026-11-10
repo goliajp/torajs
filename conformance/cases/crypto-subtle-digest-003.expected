@@ -1,0 +1,9 @@
+unknown true NotSupportedError
+no-dash true NotSupportedError
+no-name true TypeError
+string-data true TypeError
+number-data true TypeError
+array-data true TypeError
+undefined-data true TypeError
+symbol-alg true TypeError
+both true TypeError

@@ -130,6 +130,11 @@ pub(super) fn synthetic_kernel_raises(name: &str, args: &[ExprId]) -> bool {
             return true;
         }
     }
+    // `crypto.subtle.digest`'s kernel records a TypeError for data that
+    // is no BufferSource; the injected method turns it into a rejection
+    if crate::ssa_lower_call_class_synth::subtle::raises(name) {
+        return true;
+    }
     // The parser's synthetic relational calls
     // throw: `in` records a §13.10.1 step-5 TypeError on a
     // non-Object rhs, and the `#x in o` brand check does the
