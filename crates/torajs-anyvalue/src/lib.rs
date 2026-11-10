@@ -611,6 +611,7 @@ mod tests {
     pub unsafe extern "C" fn __torajs_struct_expando_order(
         _cell: *const c_void,
         _lane: i64,
+        _prev: i64,
         _out: *mut u64,
         _cap: u64,
     ) -> u64 {

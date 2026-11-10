@@ -3,6 +3,8 @@
 
 use core::ffi::c_void;
 
+use crate::obj_own_keys_key_shape::key_canonical_index;
+
 use super::{
     __torajs_anyv_box_from_pair, __torajs_dynobj_get_tag, __torajs_dynobj_get_value,
     __torajs_dynobj_iter_flags, __torajs_dynobj_iter_key, __torajs_inspect_line_add,
@@ -52,4 +54,49 @@ pub(super) unsafe fn put_expando_row(
     let eval = unsafe { __torajs_dynobj_get_value(props, key.cast::<u8>()) };
     let anyv = unsafe { __torajs_anyv_box_from_pair(etag as i64, eval as i64) };
     unsafe { __torajs_print_anyv_inline_at(anyv, indent + 2) };
+}
+
+/// The leading run of `idx` (array-index expando rows, ascending) that
+/// prints before the layout row whose key `row` spells: the indices
+/// below its own when it is an array index, all of them before any
+/// other row or past the last (`None`). Answers the rows still owed.
+/// A dict entry under a name the layout declares is the field's
+/// attribute sidecar / shadow (RFC 20260806 / 20260915), never a second
+/// own property: the layout row prints it.
+///
+/// # Safety
+/// `cell` is a live `Tag::Obj` cell, `props` its expando dict and `idx`
+/// indices from its print order; `row` points at `len` readable bytes.
+pub(super) unsafe fn put_index_rows<'a>(
+    (cell, props, row): (*const c_void, *const c_void, Option<(*const u8, usize)>),
+    idx: &'a [u64],
+    (nearer, indent, any_emitted, slow): (&[*const c_void], u32, &mut bool, i32),
+) -> &'a [u64] {
+    if idx.is_empty() {
+        return idx;
+    }
+    let below = row.and_then(|(p, len)| {
+        let bytes = if p.is_null() {
+            &[][..]
+        } else {
+            unsafe { core::slice::from_raw_parts(p, len) }
+        };
+        crate::arr_reflect::canonical_index(bytes)
+    });
+    let n = idx
+        .iter()
+        .take_while(|&&pi| {
+            let key = unsafe { __torajs_dynobj_iter_key(props, pi) };
+            below.is_none_or(|b| {
+                key.is_null() || unsafe { key_canonical_index(key) }.is_some_and(|v| v < b)
+            })
+        })
+        .count();
+    for &pi in &idx[..n] {
+        if unsafe { crate::struct_field_attrs::expando_key_declared(cell, props, pi) } {
+            continue;
+        }
+        unsafe { put_expando_row(props, pi, nearer, indent, any_emitted, slow) };
+    }
+    &idx[n..]
 }

@@ -23,6 +23,7 @@ unsafe extern "C" {
     fn __torajs_struct_expando_order(
         cell: *const c_void,
         lane: i64,
+        prev: i64,
         out: *mut u64,
         cap: u64,
     ) -> u64;
@@ -46,6 +47,9 @@ pub(super) struct KeysInK {
     taken: bool,
     /// K's dict; null while untaken, or when the struct had none.
     k: *mut c_void,
+    /// The row the last before-row lane was for (`-1`: none yet), what
+    /// the next one merges the integer keys after.
+    prev: i64,
 }
 
 impl KeysInK {
@@ -54,6 +58,7 @@ impl KeysInK {
         KeysInK {
             taken: false,
             k: core::ptr::null_mut(),
+            prev: -1,
         }
     }
 
@@ -141,6 +146,10 @@ pub(super) unsafe fn write_struct_expandos(
     emitted: &mut bool,
     (lane, k): (i64, &mut KeysInK),
 ) {
+    let prev = k.prev;
+    if lane >= 0 {
+        k.prev = lane;
+    }
     unsafe {
         let props = crate::member_get_layout::struct_props(ptr)
             .cast_mut()
@@ -150,7 +159,7 @@ pub(super) unsafe fn write_struct_expandos(
         }
         let n_props = __torajs_dynobj_iter_len(props);
         let mut order = vec![0u64; n_props as usize];
-        let n_ord = __torajs_struct_expando_order(ptr, lane, order.as_mut_ptr(), n_props);
+        let n_ord = __torajs_struct_expando_order(ptr, lane, prev, order.as_mut_ptr(), n_props);
         for &pi in order.iter().take(n_ord as usize) {
             if __torajs_dynobj_iter_flags(props, pi) & BUCKET_FLAG_ENUMERABLE == 0 {
                 continue;

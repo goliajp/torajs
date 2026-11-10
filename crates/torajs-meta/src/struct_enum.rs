@@ -31,7 +31,7 @@
 
 use crate::obj_own_keys_struct::{ExpandoLane, push_expando_entries, push_expando_values};
 use crate::reflect::{TAG_OBJ, heap_type_tag, is_cell_imm};
-use crate::struct_enum_order::{key_already_emitted, layout_field_order};
+use crate::struct_enum_order::{key_already_emitted, layout_field_order, layout_rows_with_prev};
 use crate::struct_reflect::slot_key;
 use core::ffi::{c_char, c_void};
 use value::slot_own_value;
@@ -307,8 +307,8 @@ pub unsafe extern "C" fn __torajs_anyv_struct_values(v: u64) -> *mut c_void {
     let n = unsafe { __torajs_struct_field_count(layout) };
 
     let mut out = unsafe { __torajs_arr_alloc_any(n as u64) };
-    for i in unsafe { layout_field_order(layout, n) } {
-        unsafe { push_expando_values(cell, ExpandoLane::Before(i), &mut out) };
+    for (i, prev) in unsafe { layout_rows_with_prev(layout, n) } {
+        unsafe { push_expando_values(cell, ExpandoLane::Before(i, prev), &mut out) };
         let name = unsafe { __torajs_struct_field_name(layout, i) };
         // A get/set pair is ONE own property: skip the second slot, the
         // same dedup the keys walk does (pre-blade-6 the values walk had
@@ -330,8 +330,8 @@ pub unsafe extern "C" fn __torajs_anyv_struct_values(v: u64) -> *mut c_void {
         }
         out = unsafe { __torajs_arr_push_any(out as *mut c_void, tag, val) };
     }
-    // the expandos the rows left: integer keys rode the first row (or
-    // come here when there is none), the rest in insertion order
+    // the expandos the rows left: integer keys merged in among the rows
+    // (or come here when no row has another name), the rest in order
     unsafe {
         push_expando_values(cell, ExpandoLane::Tail, &mut out);
         push_expando_values(cell, ExpandoLane::Rest, &mut out);
@@ -370,8 +370,8 @@ pub unsafe extern "C" fn __torajs_anyv_struct_entries(v: u64) -> *mut c_void {
     let n = unsafe { __torajs_struct_field_count(layout) };
 
     let mut outer = unsafe { __torajs_arr_alloc(n as u64) };
-    for i in unsafe { layout_field_order(layout, n) } {
-        unsafe { push_expando_entries(cell, ExpandoLane::Before(i), &mut outer) };
+    for (i, prev) in unsafe { layout_rows_with_prev(layout, n) } {
+        unsafe { push_expando_entries(cell, ExpandoLane::Before(i, prev), &mut outer) };
         let name = unsafe { __torajs_struct_field_name(layout, i) };
         // The freshly minted name Str (rc=1) is consumed by push_any.
         // An accessor slot pairs under its plain property name, and its

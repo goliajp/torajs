@@ -46,7 +46,12 @@ pub(crate) fn unfold_spread(
         panic!("ssa-lower: object spread source must be a struct, got {src_ty:?}");
     };
     let layout = ctx.struct_layouts[sid.0 as usize].clone();
-    for (idx, (sn, st)) in layout.iter().enumerate() {
+    // §7.3.25 visits the source's [[OwnPropertyKeys]] (§10.1.11.1), so a
+    // getter under an array-index key runs ahead of the string-keyed ones
+    let slot = crate::check_type_of_object_lit::accessor_slot;
+    let keys = layout.iter().map(|(sn, _)| slot(sn).map_or(&**sn, |a| a.1));
+    for idx in crate::ast::own_key_order(keys) {
+        let (sn, st) = &layout[idx];
         if crate::check_type_of_object_lit::private_slot(sn) {
             continue;
         }
