@@ -8,8 +8,9 @@
 //! with no initial value goes after every one that has one, since
 //! the template's zero fill is its tail. The `.CRT` lists go to
 //! `.rdata` whatever their flags, so each list's brackets share one
-//! section; the TLS directory's callback array is the first `.CRT$XL*`
-//! input.
+//! section; the TLS directory's callback array starts 8 bytes past
+//! `__xl_a`, the null opening the list, so a null an input puts in
+//! `.CRT$XLA` ahead of it does not end the list early.
 
 use std::collections::HashMap;
 
@@ -21,7 +22,8 @@ use torajs_pe::{
 use super::PeLinkError;
 use super::pool::Pool;
 use super::reach::Live;
-use crate::coff::crt::is_tls_callback_list;
+use super::resolve::Loc;
+use crate::coff::crt::TLS_CALLBACKS_START;
 use crate::coff::read::group::{group_sections, section_group};
 use crate::coff::read::import::ImportBy;
 use crate::coff::write::layout::{PeImport, PeShape, SectionShape, TlsShape};
@@ -162,14 +164,10 @@ pub(super) fn place<'a>(pool: &Pool<'a>, live: &Live<'a>) -> Result<Placed<'a>, 
     }
     let (imports, import_at) = imports(pool, live)?;
     let (sections, index) = sections(&fills)?;
-    let callbacks = fills[RDATA_AT]
-        .at
-        .iter()
-        .filter(|&&((m, o), _)| {
-            is_tls_callback_list(pool.section(m, o).expect("live sections exist").name)
-        })
-        .map(|&(_, off)| off)
-        .min();
+    let callbacks = match index[TLS] {
+        Some(_) => Some(tls_callbacks(pool, &fills[RDATA_AT])?),
+        None => None,
+    };
     let shape = PeShape {
         sections,
         imports,
@@ -205,6 +203,25 @@ pub(super) fn place<'a>(pool: &Pool<'a>, live: &Live<'a>) -> Result<Placed<'a>, 
         import_at,
         pdata: index[PDATA],
     })
+}
+
+/// The offset in `.rdata` of the TLS callback array: 8 bytes past
+/// [`TLS_CALLBACKS_START`], which must be there.
+fn tls_callbacks(pool: &Pool<'_>, rdata: &Fill) -> Result<u64, PeLinkError> {
+    let Ok(Some(Loc::Section {
+        member,
+        ordinal,
+        offset,
+    })) = pool.by_name(TLS_CALLBACKS_START.as_bytes(), None)
+    else {
+        return Err(PeLinkError::TlsCallbacks);
+    };
+    rdata
+        .at
+        .iter()
+        .find(|&&(key, _)| key == (member, ordinal))
+        .map(|&(_, off)| off + offset + 8)
+        .ok_or(PeLinkError::TlsCallbacks)
 }
 
 type Imports = (Vec<PeImport>, HashMap<u32, (usize, usize)>);

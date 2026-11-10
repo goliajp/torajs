@@ -126,6 +126,7 @@ fn each_member_defines_its_names_and_reaches_the_rest() {
             "exit",
             START,
             "initializers",
+            "tls_start",
             "tls",
             "_fltused"
         ]
@@ -152,7 +153,8 @@ fn each_member_defines_its_names_and_reaches_the_rest() {
         defined(&members[10].1),
         ["__xi_a", "__xi_z", "__xc_a", "__xc_z"]
     );
-    assert_eq!(defined(&members[11].1), [TLS_CALLBACKS_END, "_tls_end"]);
+    assert_eq!(defined(&members[11].1), [TLS_CALLBACKS_START]);
+    assert_eq!(defined(&members[12].1), [TLS_CALLBACKS_END, "_tls_end"]);
     // the start code calls the entry it was given, and has unwind data
     let start = parse(&members[9].1);
     let calls: Vec<_> = relocs(&start, 1).into_iter().map(|r| r.2).collect();

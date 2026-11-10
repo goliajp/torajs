@@ -110,6 +110,8 @@ pub enum PeLinkError {
     },
     /// The entry is not code.
     BadEntry,
+    /// `__xl_a`, which opens the TLS callback list, is not in `.rdata`.
+    TlsCallbacks,
     /// A section passes 4 GiB.
     TooLarge,
     Layout(PeImageError),

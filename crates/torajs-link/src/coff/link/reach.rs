@@ -9,8 +9,8 @@
 //! their function; CodeView ones are never mapped and stay out).
 //!
 //! An image with thread-locals or TLS callbacks gets a TLS directory,
-//! whose callback list the synthesized [`TLS_CALLBACKS_END`] ends: the
-//! walk takes it too.
+//! whose callback list sits between [`TLS_CALLBACKS_START`] and
+//! [`TLS_CALLBACKS_END`]: the walk takes both.
 //!
 //! After the walk, [`super::check`] holds the COMDATs and strong
 //! definitions of every loaded member against the copies that won.
@@ -20,7 +20,7 @@ use std::collections::{BTreeSet, HashSet};
 use super::PeLinkError;
 use super::pool::Pool;
 use super::resolve::{Loc, Miss};
-use crate::coff::crt::{TLS_CALLBACKS_END, is_tls_callback_list};
+use crate::coff::crt::{TLS_CALLBACKS_END, TLS_CALLBACKS_START, is_tls_callback_list};
 use crate::member_record::{MemberObject, RelocKind, RelocTarget, SectionKind};
 
 pub(super) struct Live<'a> {
@@ -189,8 +189,10 @@ pub(super) fn reach<'a>(pool: &Pool<'a>, entry: &str) -> Result<Live<'a>, PeLink
     live.take(pool, start)?;
     live.drain(pool)?;
     if live.has_tls(pool) {
-        let end = pool.by_name(TLS_CALLBACKS_END.as_bytes(), None);
-        live.take(pool, end.ok().flatten().expect("the link supplies it"))?;
+        for name in [TLS_CALLBACKS_START, TLS_CALLBACKS_END] {
+            let at = pool.by_name(name.as_bytes(), None);
+            live.take(pool, at.ok().flatten().expect("the link supplies it"))?;
+        }
         live.drain(pool)?;
     }
     if !live.unresolved.is_empty() {

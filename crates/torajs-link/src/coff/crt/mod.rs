@@ -22,6 +22,8 @@ mod obj;
 mod tests;
 #[cfg(test)]
 mod tests_dlls;
+#[cfg(test)]
+mod tests_tls;
 
 use torajs_pe::{
     IMAGE_REL_AMD64_REL32, IMAGE_SCN_CNT_CODE, IMAGE_SCN_MEM_EXECUTE, IMAGE_SCN_MEM_READ,
@@ -33,6 +35,11 @@ use obj::{DATA, Obj, RDATA, To};
 
 /// The symbol the image starts at when the link supplies the start code.
 pub(crate) const START: &str = code::MAIN_CRT_STARTUP.name;
+/// The null in `.CRT$XLA` that opens the TLS callback list, linked
+/// whenever the image has a TLS directory; the directory points 8 bytes
+/// past it. A member of its own, so an input that defines it (as the
+/// MSVC runtime's `tlssup.obj` does) leaves no second null after it.
+pub(crate) const TLS_CALLBACKS_START: &str = "__xl_a";
 /// The null that ends the TLS callback list, linked whenever the image
 /// has a TLS directory.
 pub(crate) const TLS_CALLBACKS_END: &str = "__xl_z";
@@ -79,6 +86,10 @@ pub(crate) fn members(entry: &str) -> Vec<(&'static str, Vec<u8>)> {
         init.define(name, s, 0, true, false);
     }
     out.push(("initializers", init.bytes()));
+    let mut start = Obj::default();
+    let s = start.section(".CRT$XLA", RDATA, 8, vec![0; 8]);
+    start.define(TLS_CALLBACKS_START, s, 0, true, false);
+    out.push(("tls_start", start.bytes()));
     let mut tls = Obj::default();
     let end = tls.section(".CRT$XLZ", RDATA, 8, vec![0; 8]);
     tls.define(TLS_CALLBACKS_END, end, 0, true, false);
