@@ -210,16 +210,19 @@ const TAIL: &str = r#"  #append(name: string, value: string): void {
       yield this.#pairs()[2 * i + 1];
     }
   }
-  *[Symbol.iterator]() {
-    for (let i = 0; 2 * i < this.#pairs().length; i++) {
-      const pairs = this.#pairs();
-      yield [pairs[2 * i], pairs[2 * i + 1]];
-    }
+  // the static block makes this property entries itself (WebIDL §3.7.9)
+  [Symbol.iterator]() {
+    return this.entries();
   }
   static {
     for (const n of ["append", "delete", "get", "getSetCookie", "has", "set", "entries", "forEach", "keys", "values"]) {
       Object.defineProperty(Headers.prototype, n, { enumerable: true });
     }
+    Object.defineProperty(Headers.prototype, Symbol.iterator, {
+      value: Headers.prototype.entries,
+      writable: true,
+      configurable: true,
+    });
     Object.defineProperty(Headers.prototype, Symbol.toStringTag, {
       value: "Headers",
       configurable: true,
