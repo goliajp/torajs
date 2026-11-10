@@ -1,0 +1,18 @@
+big5
+41 4e2d 6587 43f0 79d4
+27267 21a63
+ca 304 ca 30c ea 304 ea 30c
+fffd 7f fffd | TypeError The encoded data was not valid for encoding big5
+fffd 40 | TypeError The encoded data was not valid for encoding big5
+fffd fffd 41 | TypeError The encoded data was not valid for encoding big5
+41 fffd | TypeError The encoded data was not valid for encoding big5
+0 4e2d ca 304 21a63 4e59 fffd
+1 4e2d ca 304 21a63 4e59 fffd
+2 4e2d ca 304 21a63 4e59 fffd
+3 4e2d ca 304 21a63 4e59 fffd
+4 4e2d ca 304 21a63 4e59 fffd
+5 4e2d ca 304 21a63 4e59 fffd
+6 4e2d ca 304 21a63 4e59 fffd
+7 4e2d ca 304 21a63 4e59 fffd
+8 4e2d ca 304 21a63 4e59 fffd
+9 4e2d ca 304 21a63 4e59 fffd

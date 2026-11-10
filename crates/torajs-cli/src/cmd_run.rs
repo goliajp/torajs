@@ -175,6 +175,7 @@ fn lower_and_optimize(
         target: None,
         conditions: &conditions,
         jsx: crate::jsx_base::jsx_base(crate::jsx_base::Command::Run),
+        test_patterns: &Default::default(),
     };
     let darwin = torajs_target::Target::parse("aarch64-apple-darwin").expect("an implemented row");
     let facts = crate::target_cpu::facts(Arm64::FACTS, darwin, None)

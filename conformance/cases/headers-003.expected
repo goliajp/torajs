@@ -1,0 +1,22 @@
+empty name TypeError
+space in name TypeError
+colon in name TypeError
+token chars ok
+name above 0xff TypeError
+name above 0xff 2 TypeError
+NUL inside TypeError
+LF inside TypeError
+CR inside TypeError
+value latin1 ok
+value above 0xff TypeError
+get bad name TypeError
+has bad name TypeError
+delete bad name TypeError
+set bad value TypeError
+init bad name TypeError
+init bad value TypeError
+"value with  inner\ttab"
+""
+"edge"
+"café" 4
+["!#$%&'*+-.^_`|~09azaz","crlf","latin","pad"]

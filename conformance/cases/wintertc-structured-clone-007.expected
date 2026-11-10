@@ -1,0 +1,8 @@
+headers true DataCloneError
+event true DataCloneError
+target true DataCloneError
+controller true DataCloneError
+signal true DataCloneError
+nested true DataCloneError
+subclass true DataCloneError
+plain cloned object

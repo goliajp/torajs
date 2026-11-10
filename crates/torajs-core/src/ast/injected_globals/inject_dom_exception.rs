@@ -133,7 +133,7 @@ pub(super) fn inject(ast: &mut Ast) {
     let factory = (ast.exprs.iter()).any(|e| matches!(e, Expr::Ident(n) if n == FACTORY));
     let brand = (ast.exprs.iter()).any(|e| matches!(e, Expr::Ident(n) if n == BRAND));
     let own = toplevel_binds(ast, NAME) || super::declares_class(ast, NAME);
-    if !factory && (own || !read_free(ast)) {
+    if !factory && (own || !super::read_free(ast, NAME)) {
         return;
     }
     let class = if own { HIDDEN } else { NAME };
@@ -181,13 +181,6 @@ fn class_src() -> String {
     (CLASS_SRC.replace("$STATICS", &statics))
         .replace("$GETTERS", &getters)
         .replace("$NAMES", &format!("[{}]", names.join(", ")))
-}
-
-/// Some read of `DOMException` resolves past every scope of the program.
-fn read_free(ast: &Ast) -> bool {
-    super::reads_through_global_object(ast, NAME)
-        || (super::super::free_vars::free_vars_of_body(ast, &[], &ast.stmts).iter())
-            .any(|n| n == NAME)
 }
 
 #[cfg(test)]

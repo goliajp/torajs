@@ -37,10 +37,7 @@ const crypto: __Crypto = new __Crypto();
 /// `toplevel_binds` also sees through `export`, which the walk's own
 /// top-level hoisting does not.
 fn read_free(ast: &Ast) -> bool {
-    !toplevel_binds(ast, NAME)
-        && (super::reads_through_global_object(ast, NAME)
-            || (super::super::free_vars::free_vars_of_body(ast, &[], &ast.stmts).iter())
-                .any(|n| n == NAME))
+    !toplevel_binds(ast, NAME) && super::read_free(ast, NAME)
 }
 
 /// Run only for a program that spells `crypto` (the entry scan of

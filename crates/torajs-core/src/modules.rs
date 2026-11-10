@@ -58,12 +58,11 @@
 
 use crate::ast::Ast;
 use std::path::{Path, PathBuf};
+use work_item::WorkItem;
 
 /// One named entry in an `import` clause: `(orig_name, alias)`. `alias`
 /// is `Some` for `import { foo as bar }`, `None` otherwise.
 pub(super) type NamedImport = (String, Option<String>);
-
-use work_item::WorkItem;
 
 /// Resolve every `import` in `ast` by reading + parsing the target file
 /// and injecting its requested named exports as top-level declarations
@@ -308,6 +307,7 @@ mod resolve_state;
 pub(crate) mod splice;
 mod split_decls;
 mod static_resolution;
+pub mod test_patterns;
 pub mod tsconfig;
 mod types_lane;
 mod work_item;

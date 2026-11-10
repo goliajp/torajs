@@ -14,7 +14,7 @@ use crate::safe::{Errno, close, fcntl_getpath, getdirentries64, open};
 use crate::sysno::*;
 
 mod http;
-pub(super) use http::http_get;
+pub(super) use http::http_send;
 
 /// `process.platform`.
 pub const PLATFORM: &str = "darwin";

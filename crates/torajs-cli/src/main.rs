@@ -96,6 +96,7 @@ mod stage_pipeline;
 #[cfg(test)]
 mod str_split_ir_tests;
 mod target_cpu;
+mod test_pattern_arg;
 mod usage;
 mod util;
 #[cfg(test)]

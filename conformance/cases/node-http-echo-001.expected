@@ -1,0 +1,13 @@
+listening: number
+server: GET /hello?x=1 1.1
+server x-echo: one
+server body: ""
+client: 200 text/plain one
+client body: "GET /hello?x=1 "
+server: POST /submit 1.1
+server x-echo: two
+server body: "hello world"
+client: 201 text/plain two
+client body: "POST /submit hello world"
+server closed
+close callback

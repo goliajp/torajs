@@ -1,0 +1,39 @@
+iso-2022-jp
+61 65e5 672c a5 203e ff61 ff9f 5c 7e
+65e5
+3000 7199
+fffd fffd fffd | TypeError The encoded data was not valid for encoding iso-2022-jp
+fffd 61 | TypeError The encoded data was not valid for encoding iso-2022-jp
+fffd 28 5a | TypeError The encoded data was not valid for encoding iso-2022-jp
+fffd 41 | TypeError The encoded data was not valid for encoding iso-2022-jp
+65e5 fffd fffd | TypeError The encoded data was not valid for encoding iso-2022-jp
+fffd 61 | TypeError The encoded data was not valid for encoding iso-2022-jp
+fffd fffd | TypeError The encoded data was not valid for encoding iso-2022-jp
+fffd fffd | TypeError The encoded data was not valid for encoding iso-2022-jp
+61 fffd | TypeError The encoded data was not valid for encoding iso-2022-jp
+61 fffd 24 | TypeError The encoded data was not valid for encoding iso-2022-jp
+fffd fffd | TypeError The encoded data was not valid for encoding iso-2022-jp
+fffd | TypeError The encoded data was not valid for encoding iso-2022-jp
+ | 
+0 65e5 672c ff71 7a a5 fffd 24
+1 65e5 672c ff71 7a a5 fffd 24
+2 65e5 672c ff71 7a a5 fffd 24
+3 65e5 672c ff71 7a a5 fffd 24
+4 65e5 672c ff71 7a a5 fffd 24
+5 65e5 672c ff71 7a a5 fffd 24
+6 65e5 672c ff71 7a a5 fffd 24
+7 65e5 672c ff71 7a a5 fffd 24
+8 65e5 672c ff71 7a a5 fffd 24
+9 65e5 672c ff71 7a a5 fffd 24
+10 65e5 672c ff71 7a a5 fffd 24
+11 65e5 672c ff71 7a a5 fffd 24
+12 65e5 672c ff71 7a a5 fffd 24
+13 65e5 672c ff71 7a a5 fffd 24
+14 65e5 672c ff71 7a a5 fffd 24
+15 65e5 672c ff71 7a a5 fffd 24
+16 65e5 672c ff71 7a a5 fffd 24
+17 65e5 672c ff71 7a a5 fffd 24
+18 65e5 672c ff71 7a a5 fffd 24
+19 65e5 672c ff71 7a a5 fffd 24
+20 65e5 672c ff71 7a a5 fffd 24
+21 65e5 672c ff71 7a a5 fffd 24

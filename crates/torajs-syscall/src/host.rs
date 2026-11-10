@@ -11,7 +11,7 @@
 //! only some of them use is `#[inline]` all the way down: it is compiled
 //! into the crate that calls it and not into each archive.
 
-use core::ffi::{CStr, c_void};
+use core::ffi::c_void;
 use core::sync::atomic::AtomicU32;
 
 use crate::safe::Errno;
@@ -30,6 +30,9 @@ mod clock;
 pub use clock::{monotonic_hz, monotonic_ticks};
 
 pub use os::{DirNames, PLATFORM, ReadDir};
+
+mod http;
+pub use http::{HttpRequest, HttpResponse};
 
 /// Open the directory at `path` for listing.
 ///
@@ -111,12 +114,11 @@ pub enum HttpError {
     Transport,
 }
 
-/// GET `url` through the host's HTTP client, following redirects, and
-/// append the response body to `body`. `Ok(status)` is the HTTP status
-/// of the response that came back.
+/// Send `req` through the host's HTTP client, following redirects, and
+/// fill `resp` with the response that came back.
 #[inline]
-pub fn http_get(url: &CStr, body: &mut Vec<u8>) -> Result<i64, HttpError> {
-    os::http_get(url, body)
+pub fn http_send(req: &HttpRequest<'_>, resp: &mut HttpResponse) -> Result<(), HttpError> {
+    os::http_send(req, resp)
 }
 
 /// Write a report of `frames`, as [`capture_backtrace`] filled them, to

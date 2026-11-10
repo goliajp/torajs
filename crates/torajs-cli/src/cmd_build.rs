@@ -11,11 +11,25 @@ use std::process::ExitCode;
 use crate::cmd_build_glue::Glue;
 use crate::cmd_build_link_config::build_link_config;
 use torajs_codegen::isa::{self, Arm64};
+use torajs_core::modules::test_patterns::TestPatterns;
 use torajs_link::format::{Elf64, ElfMachine, MachO, MachOCpu, ObjectFormat};
 use torajs_link::phase_timer::PhaseTimer;
 use torajs_target::{CapabilitySet, Format, Isa, Target, TargetError};
 
 use crate::cmd_build_lower::{Front, lower_to_ssa};
+
+/// The value after the flag at `args[*i]`, with `*i` moved past both;
+/// `None`, once it printed that the flag requires `what`, when there is
+/// none.
+fn flag_value<'a>(args: &'a [String], i: &mut usize, what: &str) -> Option<&'a str> {
+    let flag = &args[*i];
+    *i += 2;
+    let value = args.get(*i - 1).map(String::as_str);
+    if value.is_none() {
+        eprintln!("error: `{flag}` requires {what}");
+    }
+    value
+}
 
 pub(crate) fn run(args: &[String]) -> ExitCode {
     if matches!(
@@ -34,8 +48,14 @@ pub(crate) fn run(args: &[String]) -> ExitCode {
     let mut cpu: Option<&str> = None;
     let mut conditions: Vec<String> = Vec::new();
     let mut deny = CapabilitySet::empty();
+    let mut test_patterns = TestPatterns::default();
     let mut i = 0;
     while i < args.len() {
+        match crate::test_pattern_arg::take_for_build(args, &mut i, &mut test_patterns) {
+            Ok(true) => continue,
+            Ok(false) => {}
+            Err(code) => return code,
+        }
         if crate::cmd_build_deny::take_deny(args, &mut i, &mut deny) {
             continue;
         }
@@ -58,33 +78,18 @@ pub(crate) fn run(args: &[String]) -> ExitCode {
                 production = true;
                 i += 1;
             }
-            "--target" => {
-                i += 1;
-                let Some(triple) = args.get(i) else {
-                    eprintln!("error: `--target` requires a triple");
-                    return ExitCode::from(2);
-                };
-                target = Some(triple.as_str());
-                i += 1;
-            }
-            "--target-cpu" => {
-                i += 1;
-                let Some(name) = args.get(i) else {
-                    eprintln!("error: `--target-cpu` requires a core name");
-                    return ExitCode::from(2);
-                };
-                cpu = Some(name.as_str());
-                i += 1;
-            }
-            "-o" => {
-                i += 1;
-                let Some(path) = args.get(i) else {
-                    eprintln!("error: `-o` requires a path");
-                    return ExitCode::from(2);
-                };
-                output = Some(path.as_str());
-                i += 1;
-            }
+            "--target" => match flag_value(args, &mut i, "a triple") {
+                Some(triple) => target = Some(triple),
+                None => return ExitCode::from(2),
+            },
+            "--target-cpu" => match flag_value(args, &mut i, "a core name") {
+                Some(name) => cpu = Some(name),
+                None => return ExitCode::from(2),
+            },
+            "-o" => match flag_value(args, &mut i, "a path") {
+                Some(path) => output = Some(path),
+                None => return ExitCode::from(2),
+            },
             other if !other.starts_with('-') && input.is_none() => {
                 input = Some(other);
                 i += 1;
@@ -140,6 +145,7 @@ pub(crate) fn run(args: &[String]) -> ExitCode {
         target: Some(target.spec()),
         conditions: &conditions,
         jsx: crate::jsx_base::jsx_base(crate::jsx_base::Command::Build { production }),
+        test_patterns: &test_patterns,
     };
     let out = (output, no_strip, image, deny);
     let at = (target, cpu);

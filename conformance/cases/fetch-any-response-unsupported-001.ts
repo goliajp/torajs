@@ -1,8 +1,5 @@
-// The Response members not modelled yet (ok, statusText, url, headers,
-// json and the rest) must not read as undefined through an any slot:
-// each throws a TypeError saying it is not supported. bun answers the
-// real values, so the expected output is written by hand from that
-// rule; status and text() still answer as bun does. A local one-shot
+// A Response held in an any slot answers ok, statusText, headers and
+// json as bun and node do, read through the any lane. A local one-shot
 // server (python3, gone after one request or 20 s in all) answers
 // "hello". A host whose runtime has no HTTP client (linux) skips the
 // request.

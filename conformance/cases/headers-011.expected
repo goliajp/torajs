@@ -1,0 +1,11 @@
+0 Headers
+append 2 append
+delete 1 delete
+get 1 get
+getSetCookie 0 getSetCookie
+has 1 has
+set 2 set
+forEach 1 forEach
+entries 0 entries
+keys 0 keys
+values 0 values

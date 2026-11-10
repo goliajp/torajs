@@ -35,6 +35,10 @@ torajs-rc = { path = "../torajs-rc" }
 torajs-str = { path = "../torajs-str" }
 # TypedArray kind names.
 torajs-buffer = { path = "../torajs-buffer" }
+# Host-side only: the Encoding Standard's labels, read off a
+# TextDecoder's literal label at compile time, and which encodings
+# have a decode kernel.
+torajs-encoding = { path = "../torajs-encoding" }
 # RegExp literals are parsed, checked and compiled to their matcher
 # image at compile time.
 torajs-regex = { path = "../torajs-regex" }
