@@ -1,13 +1,16 @@
 #!/usr/bin/env python3
-"""Generate torajs-encoding's encoding.rs and index.rs from the WHATWG
-Encoding Standard data files (encodings.json, index-<name>.txt).
+"""Generate torajs-encoding's encoding.rs, index.rs and cjk_index/*.rs
+from the WHATWG Encoding Standard data files (encodings.json,
+index-<name>.txt).
 
 usage: gen_tables.py <data dir> <crate src dir>
-then: rustfmt --edition 2024 <crate src dir>/index.rs
+then: rustfmt --edition 2024 <crate src dir>/index.rs <crate src dir>/cjk_index/*.rs
 
-The data dir holds the standard's encodings.json and the
-index-<name>.txt of every single-byte encoding. Nothing in the build
-runs this script.
+The data dir holds the standard's encodings.json, the index-<name>.txt
+of every single-byte encoding, and index-gb18030.txt,
+index-gb18030-ranges.txt, index-big5.txt, index-jis0208.txt,
+index-jis0212.txt and index-euc-kr.txt. Nothing in the build runs this
+script.
 """
 import json
 import re
@@ -120,4 +123,66 @@ for n in single:
         lines.append("    " + " ".join(f"0x{v:04X}," for v in vals[i:i + 8]))
     lines.append("]);\n")
 open(f"{out}/index.rs", "w").write("\n".join(lines))
+
+
+def read_index(name):
+    rows = []
+    for ln in open(f"{data}/index-{name}.txt", encoding="utf-8"):
+        if ln.startswith("#") or not ln.strip():
+            continue
+        p, cp = ln.split("\t")[:2]
+        rows.append((int(p), int(cp, 16)))
+    return rows
+
+
+def hex_rows(vals, width, per_row):
+    return ["    " + " ".join(f"0x{v:0{width}X}," for v in vals[i:i + per_row])
+            for i in range(0, len(vals), per_row)]
+
+
+# cjk_index/<name>.rs: one file per multi-byte index, each its own
+# statics, linked only where a decoder reads them
+for name in ["gb18030", "big5", "jis0208", "jis0212", "euc-kr"]:
+    rows = read_index(name)
+    first, last = rows[0][0], rows[-1][0]
+    assert [p for p, _ in rows] == sorted({p for p, _ in rows})
+    vals = [0] * (last - first + 1)
+    plane2 = [0] * ((len(vals) + 31) // 32)
+    for p, cp in rows:
+        # 0 marks no entry, and U+20000 would read as none in Big5
+        assert cp not in (0, 0x20000)
+        if cp > 0xFFFF:
+            # Big5 alone reaches past the BMP, and only into plane 2
+            assert name == "big5" and cp >> 16 == 2
+            plane2[(p - first) // 32] |= 1 << ((p - first) % 32)
+        vals[p - first] = cp & 0xFFFF
+    lines = [HEAD, f"//! index-{name}.txt: entry `p` of [`CODE_POINTS`] is the low 16 bits",
+             "//! of the code point of pointer [`FIRST`] + `p`, 0 where the index has",
+             "//! no entry."]
+    if name == "big5":
+        lines.append("//! Bit `p` of [`PLANE_2`] marks an entry in plane 2 (U+2xxxx).")
+    lines.append("")
+    lines.append("/// The first pointer of the index.")
+    lines.append(f"pub(crate) const FIRST: usize = {first};\n")
+    lines.append(f"/// index-{name}.txt from pointer [`FIRST`] on.")
+    lines.append(f"pub(crate) static CODE_POINTS: [u16; {len(vals)}] = [")
+    lines += hex_rows(vals, 4, 12)
+    lines.append("];")
+    if name == "big5":
+        lines.append("\n/// The entries of [`CODE_POINTS`] in plane 2, one bit each.")
+        lines.append(f"pub(crate) static PLANE_2: [u32; {len(plane2)}] = [")
+        lines += hex_rows(plane2, 8, 8)
+        lines.append("];")
+    if name == "gb18030":
+        ranges = read_index("gb18030-ranges")
+        assert ranges[0] == (0, 0x80)
+        lines.append("\n/// index-gb18030-ranges.txt: each range's first pointer and code point.")
+        lines.append(f"pub(crate) static RANGES: [(u32, u32); {len(ranges)}] = [")
+        for i in range(0, len(ranges), 4):
+            row = ranges[i:i + 4]
+            lines.append("    " + " ".join(f"({p}, 0x{cp:04X})," for p, cp in row))
+        lines.append("];")
+    path = f"{out}/cjk_index/{name.replace('-', '_')}.rs"
+    open(path, "w").write("\n".join(lines) + "\n")
+
 print(len(encs), "encodings", len(labels), "labels", len(seen), "indexes")

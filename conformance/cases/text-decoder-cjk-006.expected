@@ -1,0 +1,17 @@
+euc-kr euc-kr
+41 d55c ad6d c5b4
+ac02 8a70
+3000 ff21 4e00
+fffd 40 fffd | TypeError The encoded data was not valid for encoding euc-kr
+fffd fffd 41 | TypeError The encoded data was not valid for encoding euc-kr
+fffd fffd 41 | TypeError The encoded data was not valid for encoding euc-kr
+41 fffd | TypeError The encoded data was not valid for encoding euc-kr
+0 d55c 5a ad6d fffd 40 fffd
+1 d55c 5a ad6d fffd 40 fffd
+2 d55c 5a ad6d fffd 40 fffd
+3 d55c 5a ad6d fffd 40 fffd
+4 d55c 5a ad6d fffd 40 fffd
+5 d55c 5a ad6d fffd 40 fffd
+6 d55c 5a ad6d fffd 40 fffd
+7 d55c 5a ad6d fffd 40 fffd
+8 d55c 5a ad6d fffd 40 fffd

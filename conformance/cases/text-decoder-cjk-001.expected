@@ -1,0 +1,24 @@
+gb18030 gbk gbk
+41 20ac 4f60 597d 41 20ac 4f60 597d
+4e02 3000 e4c5 4e02 3000 e4c5
+80 e7c7 ffff 80 e7c7 ffff
+10000 1f600 10ffff 10000 1f600 10ffff
+fffd 30 4e04 | TypeError The encoded data was not valid for encoding gb18030
+fffd 30 41 | TypeError The encoded data was not valid for encoding gb18030
+fffd 7f fffd fffd | TypeError The encoded data was not valid for encoding gb18030
+fffd fffd | TypeError The encoded data was not valid for encoding gb18030
+41 fffd | TypeError The encoded data was not valid for encoding gb18030
+0 10000 4f60 fffd 30 4e04 5a fffd
+1 10000 4f60 fffd 30 4e04 5a fffd
+2 10000 4f60 fffd 30 4e04 5a fffd
+3 10000 4f60 fffd 30 4e04 5a fffd
+4 10000 4f60 fffd 30 4e04 5a fffd
+5 10000 4f60 fffd 30 4e04 5a fffd
+6 10000 4f60 fffd 30 4e04 5a fffd
+7 10000 4f60 fffd 30 4e04 5a fffd
+8 10000 4f60 fffd 30 4e04 5a fffd
+9 10000 4f60 fffd 30 4e04 5a fffd
+10 10000 4f60 fffd 30 4e04 5a fffd
+11 10000 4f60 fffd 30 4e04 5a fffd
+12 10000 4f60 fffd 30 4e04 5a fffd
+10000 4f60 fffd 30 4e04 5a fffd

@@ -1,7 +1,8 @@
 //! The decode kernels of a `TextDecoder` whose encoding is not UTF-8:
 //! one per decoder (each single-byte index, x-user-defined, UTF-16LE,
-//! UTF-16BE), and the label lookup, name and dispatch kernels a decoder
-//! whose label the compiler cannot read calls.
+//! UTF-16BE, and in [`cjk`] each multi-byte encoding), and the label
+//! lookup, name and dispatch kernels a decoder whose label the compiler
+//! cannot read calls.
 //!
 //! A program links only the kernels it names, and a kernel only the
 //! index it decodes with: a decoder built from a literal label calls
@@ -21,6 +22,8 @@ use torajs_rc::str_wtf8::StrWtf8;
 use torajs_text_codec::ffi::{
     BOM_SEEN, DO_NOT_FLUSH, FATAL, IGNORE_BOM, PENDING_LEN, STREAM, buffer_source,
 };
+
+pub mod cjk;
 
 unsafe extern "C" {
     fn __torajs_throw_type_error(msg: *const c_char);
@@ -102,17 +105,21 @@ unsafe fn decode_framed(
     }
 }
 
-/// A UTF-16 decoder's state in its cells: which halves are pending,
-/// the lead byte, the lead surrogate's two bytes.
+/// A UTF-16 decoder's step in byte order `endian`, its state in its
+/// cells: which halves are pending, the lead byte, the lead surrogate's
+/// two bytes.
 fn utf16_step(
     endian: Endian,
-) -> impl FnMut(&mut [u8], &[u8], bool, bool, &mut Vec<u8>) -> Result<(), DecodeError> {
-    move |cells, bytes, last, fatal, out| {
-        let mut d = Utf16Decoder::from_bytes([cells[0], cells[1], cells[2], cells[3]]);
-        let r = d.decode(endian, bytes, last, fatal, out);
-        cells[..4].copy_from_slice(&d.to_bytes());
-        r
-    }
+    cells: &mut [u8],
+    bytes: &[u8],
+    last: bool,
+    fatal: bool,
+    out: &mut Vec<u8>,
+) -> Result<(), DecodeError> {
+    let mut d = Utf16Decoder::from_bytes([cells[0], cells[1], cells[2], cells[3]]);
+    let r = d.decode(endian, bytes, last, fatal, out);
+    cells[..4].copy_from_slice(&d.to_bytes());
+    r
 }
 
 /// `decode` of a UTF-16LE decoder.
@@ -125,7 +132,7 @@ pub unsafe extern "C" fn __torajs_text_decode_utf_16le(
     state: AnyValue,
     flags: f64,
 ) -> *mut u8 {
-    let step = &mut utf16_step(Endian::Little);
+    let step: Run<'_> = &mut |c, b, l, f, o| utf16_step(Endian::Little, c, b, l, f, o);
     unsafe { decode_framed(input, state, flags, "utf-16le", true, step) }
 }
 
@@ -139,7 +146,7 @@ pub unsafe extern "C" fn __torajs_text_decode_utf_16be(
     state: AnyValue,
     flags: f64,
 ) -> *mut u8 {
-    let step = &mut utf16_step(Endian::Big);
+    let step: Run<'_> = &mut |c, b, l, f, o| utf16_step(Endian::Big, c, b, l, f, o);
     unsafe { decode_framed(input, state, flags, "utf-16be", true, step) }
 }
 
@@ -278,11 +285,14 @@ pub unsafe extern "C" fn __torajs_text_decode_kind(
             Family::SingleByte(index) => decode_single_byte(input, state, flags, index, name),
             Family::XUserDefined => __torajs_text_decode_x_user_defined(input, state, flags),
             Family::Utf16(endian) => {
-                decode_framed(input, state, flags, name, true, &mut utf16_step(endian))
+                let step: Run<'_> = &mut |c, b, l, f, o| utf16_step(endian, c, b, l, f, o);
+                decode_framed(input, state, flags, name, true, step)
             }
             Family::Utf8 => __torajs_text_decode(input, state, flags),
-            // SAFETY: the constructor stores no other kind
-            _ => core::hint::unreachable_unchecked(),
+            // SAFETY: the constructor stores no other kind than these
+            // and the multi-byte ones
+            _ => cjk::decode_multi_byte(input, state, flags, e, name)
+                .unwrap_or_else(|| core::hint::unreachable_unchecked()),
         }
     }
 }

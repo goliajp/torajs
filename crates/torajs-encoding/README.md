@@ -8,10 +8,15 @@ The encodings of the [WHATWG Encoding Standard](https://encoding.spec.whatwg.org
 - Decoders to UTF-8 for the legacy single-byte encodings (`single_byte`,
   with the standard's indexes as static tables), for `x-user-defined`, and
   for UTF-16LE / UTF-16BE (`utf16`, resumable across chunks).
+- Decoders to UTF-8 for the legacy multi-byte encodings, each resumable
+  across chunks: GBK and gb18030 (`gb18030`), Big5 (`big5`), EUC-JP
+  (`euc_jp`), ISO-2022-JP (`iso_2022_jp`), Shift_JIS (`shift_jis`) and
+  EUC-KR (`euc_kr`).
 
 Each decoder reports an error where the standard's decoder returns error
-when asked to be fatal, and otherwise writes U+FFFD there and goes on. The
-multi-byte CJK encodings are named and labelled but have no decoder yet.
+when asked to be fatal, and otherwise writes U+FFFD there and goes on.
+Every index is its own static, so a program links only the indexes of the
+decoders it calls.
 
 The tables are generated from the standard's `encodings.json` and
 `index-<name>.txt` files. `no_std` with `alloc`, no dependencies.

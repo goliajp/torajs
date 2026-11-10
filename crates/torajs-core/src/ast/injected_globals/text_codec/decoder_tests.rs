@@ -14,7 +14,6 @@ new TextDecoder();
 new TextDecoder("UTF8", { fatal: true });
 new TextDecoder(" unicode-1-1-utf-8 ");
 new TextDecoder("foo");
-new TextDecoder("gbk");
 new TextDecoder("replacement");
 "#;
     assert_eq!(labels_of(src), Labels::Utf8);
@@ -29,11 +28,15 @@ new TextDecoder("\tUTF-16");
 new TextDecoder("latin1");
 new TextDecoder("utf-8");
 new TextDecoder("csiso2022kr");
+new TextDecoder("x-sjis");
+new TextDecoder("GBK");
 "#;
     let want = vec![
         ("latin1".to_string(), Encoding::Windows1252),
         ("\tUTF-16".to_string(), Encoding::Utf16le),
         ("utf-8".to_string(), Encoding::Utf8),
+        ("x-sjis".to_string(), Encoding::ShiftJis),
+        ("GBK".to_string(), Encoding::Gbk),
     ];
     assert_eq!(labels_of(src), Labels::Literal(want));
 }
@@ -127,11 +130,12 @@ fn the_global_objects_own_property_hands_it_out() {
 }
 
 #[test]
-fn the_rejected_ordinals_are_one_range() {
-    let (lo, hi) = rejected_kinds();
+fn the_constructor_rejects_the_replacement_encoding_alone() {
     for e in Encoding::ALL {
-        assert_eq!(accepted(e), !(lo..=hi).contains(&(e as u8)), "{e:?}");
+        assert_eq!(accepted(e), e != Encoding::Replacement, "{e:?}");
     }
+    let rt = body(&Labels::Runtime);
+    assert!(rt.contains("if (k < 0 || k === 36) {"));
 }
 
 #[test]
@@ -142,6 +146,9 @@ fn each_body_names_only_its_kernels() {
     )]));
     assert!(lit.contains("label === \"latin1\" ? 21 : "));
     assert!(lit.contains("__torajs_text_decode_windows_1252(input"));
+    let sjis = body(&Labels::Literal(vec![("sjis".into(), Encoding::ShiftJis)]));
+    assert!(sjis.contains("__torajs_text_decode_shift_jis(input"));
+    assert!(sjis.contains("k === 34 ? \"shift_jis\" : "));
     assert!(!lit.contains("__torajs_text_label_index"));
     let rt = body(&Labels::Runtime);
     assert!(rt.contains("__torajs_text_label_index(label)"));

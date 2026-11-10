@@ -36,7 +36,15 @@ const DECODE_KIND: &str = "__torajs_text_decode_kind";
 pub(crate) fn has_kernel(e: Encoding) -> bool {
     matches!(
         e.family(),
-        Family::SingleByte(_) | Family::XUserDefined | Family::Utf16(_)
+        Family::SingleByte(_)
+            | Family::XUserDefined
+            | Family::Utf16(_)
+            | Family::Gb18030
+            | Family::Big5
+            | Family::EucJp
+            | Family::Iso2022Jp
+            | Family::ShiftJis
+            | Family::EucKr
     )
 }
 

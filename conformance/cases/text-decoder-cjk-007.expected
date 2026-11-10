@@ -1,0 +1,8 @@
+gbk | 4f60 20ac 80 | 4f60 20ac 80 | TypeError The encoded data was not valid for encoding gbk
+gb18030 | 1f600 3000 | 1f600 3000 | TypeError The encoded data was not valid for encoding gb18030
+big5 | 4e2d ca 304 21a63 | 4e2d ca 304 21a63 | TypeError The encoded data was not valid for encoding big5
+euc-jp | 65e5 ff71 2d8 | 65e5 ff71 2d8 | TypeError The encoded data was not valid for encoding euc-jp
+iso-2022-jp | 65e5 ff71 | 65e5 ff71 | TypeError The encoded data was not valid for encoding iso-2022-jp
+shift_jis | 65e5 ff71 e000 | 65e5 ff71 e000 | TypeError The encoded data was not valid for encoding shift_jis
+euc-kr | d55c ac02 | d55c ac02 | TypeError The encoded data was not valid for encoding euc-kr
+2f 4f60 20ac 80 2f 1f600 3000 2f 4e2d ca 304 21a63 2f 65e5 ff71 2d8 2f 65e5 ff71 2f 65e5 ff71 e000 2f d55c ac02

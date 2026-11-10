@@ -15,8 +15,8 @@
 //!   the standard's table at run time and decodes through the kernel
 //!   that links every decoder.
 //!
-//! The constructor rejects the replacement encoding (§8.2 step 2) and,
-//! for now, the multi-byte CJK encodings, which have no decoder yet.
+//! The constructor rejects the replacement encoding (§8.2 step 2) and
+//! accepts every other encoding of the standard.
 
 use std::borrow::Cow;
 
@@ -275,23 +275,13 @@ fn literal(found: &[(String, Encoding)]) -> (&'static str, String, String) {
 /// the decode for a label read at run time: the encoding's ordinal is
 /// the state array's seventh byte, which the dispatch kernel reads.
 fn runtime() -> (&'static str, String, String) {
-    let (lo, hi) = rejected_kinds();
+    let replacement = Encoding::Replacement as u8;
     let ctor = format!(
-        "    const k: number = __torajs_text_label_index(label);\n    if (k < 0 || (k >= {lo} && k <= {hi})) {{\n      {}\n    }}\n    this.#encoding = __torajs_text_encoding_name(label);\n    this.#state[6] = k;\n",
+        "    const k: number = __torajs_text_label_index(label);\n    if (k < 0 || k === {replacement}) {{\n      {}\n    }}\n    this.#encoding = __torajs_text_encoding_name(label);\n    this.#state[6] = k;\n",
         reject!()
     );
     let decode = "    return __torajs_text_decode_kind(input, this.#state, flags);\n".to_string();
     ("  #state: any = new Uint8Array(7);\n", ctor, decode)
-}
-
-/// The first and last ordinal the constructor rejects, which are all
-/// the ordinals between them.
-fn rejected_kinds() -> (u8, u8) {
-    let mut rejected = (Encoding::ALL.iter())
-        .filter(|&&e| !accepted(e))
-        .map(|&e| e as u8);
-    let lo = rejected.next().expect("some encoding is rejected");
-    (lo, rejected.last().unwrap_or(lo))
 }
 
 #[cfg(test)]

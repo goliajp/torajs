@@ -1,0 +1,19 @@
+shift_jis shift_jis shift_jis
+5c 7e 80 ff61 ff9f
+65e5 672c 8a9e 3000 2170
+e000 e757
+fffd 7f fffd | TypeError The encoded data was not valid for encoding shift_jis
+fffd fffd fffd fffd | TypeError The encoded data was not valid for encoding shift_jis
+fffd 40 | TypeError The encoded data was not valid for encoding shift_jis
+41 fffd | TypeError The encoded data was not valid for encoding shift_jis
+0 65e5 ff71 672c e000 fffd 30 fffd
+1 65e5 ff71 672c e000 fffd 30 fffd
+2 65e5 ff71 672c e000 fffd 30 fffd
+3 65e5 ff71 672c e000 fffd 30 fffd
+4 65e5 ff71 672c e000 fffd 30 fffd
+5 65e5 ff71 672c e000 fffd 30 fffd
+6 65e5 ff71 672c e000 fffd 30 fffd
+7 65e5 ff71 672c e000 fffd 30 fffd
+8 65e5 ff71 672c e000 fffd 30 fffd
+9 65e5 ff71 672c e000 fffd 30 fffd
+10 65e5 ff71 672c e000 fffd 30 fffd
