@@ -154,6 +154,11 @@ pub(super) fn load_lib_section(
     closure_files: &mut Vec<(PathBuf, Vec<u8>)>,
     declared_faces: &mut HashMap<PathBuf, super::declaration::Faces>,
 ) -> Result<(Vec<Stmt>, usize, PathBuf, deconflict::LibTableDelta), String> {
+    if let Some(loaded) =
+        super::load_text::load_text_section(ast, target_path, closure_paths, closure_files)
+    {
+        return loaded;
+    }
     if target_path.extension().is_some_and(|e| e == "json") {
         return super::load_json::load_json_section(
             ast,
@@ -214,7 +219,8 @@ pub(super) fn load_lib_section(
         .parent()
         .map(Path::to_path_buf)
         .unwrap_or_else(|| base_dir.to_path_buf());
-    let lib_section: Vec<Stmt> = ast.stmts.drain(lib_offset..).collect();
+    let mut lib_section: Vec<Stmt> = ast.stmts.drain(lib_offset..).collect();
+    super::load_text::mark(&mut lib_section);
     // a class expression's own name, out of reach of the census renames
     ast::rewrite_class_expr_self_names_in(ast, &lib_section);
     // §16.2.1.5 CreateImportBinding — the library's writes to its own

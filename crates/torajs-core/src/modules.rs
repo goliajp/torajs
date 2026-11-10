@@ -90,6 +90,11 @@ pub fn resolve_imports(
     entry: Option<&Path>,
     conditions: &[&str],
 ) -> Result<Vec<(PathBuf, Vec<u8>)>, String> {
+    // before any walk reads the entry's requests: the entry's binding
+    // census (`deconflict::seed_seen_names`) keys each import binding
+    // on the module it names, and a text request names its text
+    // module, not the file's source module
+    load_text::mark(&mut ast.stmts);
     let (files, builtin_exprs, builtin_decls, test_decls) =
         dyn_body::resolve(ast, |ast, off| walk(ast, base_dir, entry, conditions, off))?;
     crate::ast::lower_builtin_wrapper_calls(ast, &builtin_exprs, &builtin_decls, &test_decls);
@@ -298,6 +303,7 @@ mod lib_walk;
 pub(crate) mod load_builtin;
 mod load_json;
 mod load_lib;
+mod load_text;
 mod module_scope;
 mod namespace_objlit;
 mod ns_tables;

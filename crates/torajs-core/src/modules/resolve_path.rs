@@ -62,7 +62,8 @@ pub(super) fn resolve_path(
 ) -> Result<PathBuf, String> {
     find_module_file(base_dir, source, conditions)?.ok_or_else(|| {
         format!(
-            "import path not found: {source} (resolved against {})",
+            "import path not found: {} (resolved against {})",
+            super::load_text::request(source).unwrap_or(source),
             base_dir.display()
         )
     })
@@ -84,8 +85,29 @@ pub(super) fn find_module_file(
 }
 
 fn find(base_dir: &Path, source: &str, conditions: &[&str]) -> Result<Option<PathBuf>, String> {
+    match super::load_text::request(source) {
+        Some(inner) => {
+            Ok(find_file(base_dir, inner, conditions, true)?.map(super::load_text::module_path))
+        }
+        None => find_file(base_dir, source, conditions, false),
+    }
+}
+
+/// The file `source` names; `text` when it is read as a text module,
+/// which any file can be and a built-in module cannot.
+fn find_file(
+    base_dir: &Path,
+    source: &str,
+    conditions: &[&str],
+    text: bool,
+) -> Result<Option<PathBuf>, String> {
+    let no_text = || format!("import {source}: a built-in module has no text");
+    let builtin_path = |name: &str| match text {
+        true => Err(no_text()),
+        false => builtin(source, name),
+    };
     if let Some(path) = super::load_builtin::internal_module_path(base_dir, source) {
-        return Ok(Some(path));
+        return if text { Err(no_text()) } else { Ok(Some(path)) };
     }
     let resolver = Resolver::new(&HostFs, conditions);
     let spec = Specifier::parse(source);
@@ -94,12 +116,12 @@ fn find(base_dir: &Path, source: &str, conditions: &[&str]) -> Result<Option<Pat
     if !matches!(spec, Ok(Specifier::Relative(_) | Specifier::Builtin(_)))
         && let Some(found) = super::tsconfig::mapped(base_dir, source)?
     {
-        return compiled(source, PathBuf::from(&found.file)).map(Some);
+        return compiled(source, PathBuf::from(&found.file), text).map(Some);
     }
     let mut joined: PathBuf = match spec {
         Ok(Specifier::Relative(rel)) => lexical(&base_dir.join(rel)),
         Ok(Specifier::Absolute(abs)) => lexical(Path::new(abs)),
-        Ok(Specifier::Builtin(name)) => return builtin(source, name).map(Some),
+        Ok(Specifier::Builtin(name)) => return builtin_path(name).map(Some),
         Ok(Specifier::Url(_)) => {
             return Err(format!(
                 "import {source}: URL specifiers are not supported yet"
@@ -113,8 +135,8 @@ fn find(base_dir: &Path, source: &str, conditions: &[&str]) -> Result<Option<Pat
                 resolver.resolve_package(source, from)
             };
             return match found {
-                Ok(Module::File(file)) => compiled(source, PathBuf::from(file)).map(Some),
-                Ok(Module::Builtin(name)) => builtin(source, &name).map(Some),
+                Ok(Module::File(file)) => compiled(source, PathBuf::from(file), text).map(Some),
+                Ok(Module::Builtin(name)) => builtin_path(&name).map(Some),
                 Ok(other) => Err(format!(
                     "import {source}: resolved to {other:?}, not supported yet"
                 )),
@@ -132,7 +154,7 @@ fn find(base_dir: &Path, source: &str, conditions: &[&str]) -> Result<Option<Pat
     let Some(found) = resolver.load_path(utf8(&joined, source)?) else {
         return Ok(None);
     };
-    compiled(source, PathBuf::from(found)).map(Some)
+    compiled(source, PathBuf::from(found), text).map(Some)
 }
 
 pub(super) fn utf8<'p>(path: &'p Path, source: &str) -> Result<&'p str, String> {
@@ -149,8 +171,8 @@ fn builtin(source: &str, name: &str) -> Result<PathBuf, String> {
 
 /// The canonical path of a found file tr compiles; a file of another
 /// kind is an error naming it.
-fn compiled(source: &str, found: PathBuf) -> Result<PathBuf, String> {
-    if let Some(ext) = uncompiled_extension(&found) {
+fn compiled(source: &str, found: PathBuf, text: bool) -> Result<PathBuf, String> {
+    if let Some(ext) = uncompiled_extension(&found).filter(|_| !text) {
         return Err(format!(
             "import {source}: {} is a .{ext} file; tr does not load .{ext} modules yet \
              (it compiles .ts, .mts, .tsx, .js, .mjs and .jsx)",
