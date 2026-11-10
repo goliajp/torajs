@@ -10,6 +10,7 @@
 //!
 //! Nothing in `tr` calls this module yet, so no `tr` links it.
 
+mod check;
 mod patch;
 mod place;
 mod pool;
