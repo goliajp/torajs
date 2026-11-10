@@ -11,12 +11,12 @@ use torajs_x86::{
 
 use crate::cmd_build_glue::{Code, Glue, call_to};
 
-fn put(bytes: &mut Vec<u8>, insn: Insn) {
+pub(crate) fn put(bytes: &mut Vec<u8>, insn: Insn) {
     bytes.extend_from_slice(insn.as_bytes());
 }
 
 /// `insn`, a `call rel32` or `jmp rel32`, to `target`.
-fn put_to(bytes: &mut Vec<u8>, relocs: &mut Vec<Reloc>, insn: Insn, target: &str) {
+pub(crate) fn put_to(bytes: &mut Vec<u8>, relocs: &mut Vec<Reloc>, insn: Insn, target: &str) {
     let field = bytes.len() + usize::from(insn.rel32_at().expect("a rel32 field"));
     relocs.push(call_to(field, target));
     put(bytes, insn);
