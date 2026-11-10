@@ -55,8 +55,14 @@ fn fn_kind_stubs<F: ObjectFormat, I: Glue>(module: &Module) -> Vec<GuardedStub> 
     let closure = torajs_rc::Tag::Closure as i32;
     let gen_bit = i32::from(torajs_rc::flags::FLAG_FN_GENERATOR) << 16;
     let async_bit = i32::from(torajs_rc::flags::FLAG_FN_ASYNC) << 16;
-    // the declared seams' ids; a seam no function declares has none
-    let ids = FN_KIND_SEAMS.map(|s| module.funcs.iter().position(|f| f.name == s));
+    // which seam the call of `f` enters, if any: the first function of
+    // a seam's name is its declaration, looked up only for a callee of
+    // that name, so a program calling no seam walks no declaration list
+    let seam_of = |f: usize| {
+        let name = module.funcs[f].name.as_str();
+        let k = FN_KIND_SEAMS.iter().position(|s| *s == name)?;
+        (module.funcs.iter().position(|g| g.name == name) == Some(f)).then_some(k)
+    };
     // per pair (generator, async): some function mints the kind or
     // calls one of its two seams
     let mut kept = [false; 2];
@@ -72,7 +78,7 @@ fn fn_kind_stubs<F: ObjectFormat, I: Glue>(module: &Module) -> Vec<GuardedStub> 
                 kept[1] |= *v & (gen_bit | async_bit) == async_bit;
             }
             InstKind::Call(f, _) => {
-                if let Some(k) = ids.iter().position(|id| *id == Some(f.0 as usize)) {
+                if let Some(k) = seam_of(f.0 as usize) {
                     kept[k / 2] = true;
                 }
             }
