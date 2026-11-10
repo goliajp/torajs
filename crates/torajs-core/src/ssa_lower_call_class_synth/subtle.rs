@@ -1,6 +1,6 @@
 //! The kernel calls behind the injected `crypto.subtle` object
 //! (`ast::injected_globals::inject_crypto`), in torajs-subtle: the
-//! `digest` algorithm lookup and the digest itself. Routed here from
+//! `digest` algorithm lookup, the digest itself and AES-GCM. Routed here from
 //! the synthesized-name dispatch in `ssa_lower_call_class_synth`, and
 //! lowered as the text codec kernels are.
 //!
@@ -17,6 +17,7 @@ use crate::ssa_lower::LowerCtx;
 /// The callee names this file lowers.
 pub(crate) const DIGEST_ALG: &str = "__torajs_subtle_digest_alg";
 pub(crate) const DIGEST: &str = "__torajs_subtle_digest";
+pub(crate) const AES_GCM: &str = "__torajs_subtle_aes_gcm";
 
 /// Each kernel's parameters, result, and whether it can leave a
 /// pending throw.
@@ -28,6 +29,14 @@ fn sig(name: &str) -> Option<(&'static [Arg], Type, bool)> {
         // the ArrayBuffer, or a pending TypeError for data that is no
         // BufferSource (a RangeError when it cannot be allocated)
         DIGEST => (&[Arg::Num, Arg::Any], Type::Any, true),
+        // the mode, the raw key, iv, additionalData and data; the
+        // ArrayBuffer, `undefined` for an OperationError, or a pending
+        // RangeError when it cannot be allocated
+        AES_GCM => (
+            &[Arg::Num, Arg::Any, Arg::Any, Arg::Any, Arg::Any],
+            Type::Any,
+            true,
+        ),
         _ => return None,
     })
 }
@@ -48,10 +57,22 @@ pub(crate) fn kernel_ty(name: &str) -> Option<crate::check::Type> {
     Some(checker_ty(params, ret))
 }
 
-/// Declare every kernel; the caller does so only when the program
-/// names one.
-pub(crate) fn declare(module: &mut Module, fn_table: &mut HashMap<String, FuncId>) {
-    for name in [DIGEST_ALG, DIGEST] {
+/// Whether `name` is the AES-GCM kernel, declared apart from the
+/// digest ones: only a program that imports a key calls it.
+pub(crate) fn is_aes_kernel(name: &str) -> bool {
+    name == AES_GCM
+}
+
+/// Declare the digest kernels, and the AES-GCM one when `aes`; the
+/// caller does so only when the program names one of them.
+pub(crate) fn declare(
+    module: &mut Module,
+    fn_table: &mut HashMap<String, FuncId>,
+    digest: bool,
+    aes: bool,
+) {
+    let names = [(DIGEST_ALG, digest), (DIGEST, digest), (AES_GCM, aes)];
+    for name in names.into_iter().filter_map(|(n, on)| on.then_some(n)) {
         let (params, ret, _) = sig(name).expect("a kernel of this file");
         declare_kernel(module, fn_table, name, params, ret);
     }

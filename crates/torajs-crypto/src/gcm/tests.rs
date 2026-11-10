@@ -137,6 +137,36 @@ fn open_rejects_and_wipes() {
     }
 }
 
+#[test]
+fn truncated_tags() {
+    let key = Aes128Gcm::new(&[9; 16], CpuFeatures::portable());
+    let iv = [4u8; 12];
+    let mut sealed = *b"a truncated tag";
+    let tag = key.seal_with_iv(&iv, b"aad", &mut sealed).unwrap();
+    for len in 0..=TAG_LEN + 1 {
+        let allowed = matches!(len, 4 | 8 | 12..=16);
+        let mut cut = std::vec![0u8; len];
+        let n = len.min(TAG_LEN);
+        cut[..n].copy_from_slice(&tag[..n]);
+        let mut buf = sealed;
+        let got = key.open_with_iv_truncated(&iv, b"aad", &mut buf, &cut);
+        assert_eq!(got.is_ok(), allowed, "length {len}");
+        if allowed {
+            assert_eq!(&buf, b"a truncated tag");
+            // one flipped bit in the kept prefix is refused and wipes
+            cut[len - 1] ^= 1;
+            let mut buf = sealed;
+            assert!(
+                key.open_with_iv_truncated(&iv, b"aad", &mut buf, &cut)
+                    .is_err()
+            );
+            assert_eq!(buf, [0; 15], "length {len}");
+        } else {
+            assert_eq!(buf, [0; 15], "length {len}");
+        }
+    }
+}
+
 /// xorshift64*; deterministic so a failure reproduces.
 struct Rng(u64);
 

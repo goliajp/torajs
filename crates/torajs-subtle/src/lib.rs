@@ -2,6 +2,8 @@
 //! Cryptography API §14): the kernels the injected `SubtleCrypto`
 //! class calls, over the primitives of torajs-crypto.
 //!
-//! The archive is its own: only a program that names a kernel links it.
+//! The archive is its own: only a program that names a kernel links it,
+//! and only one that imports a key reaches the AES-GCM kernel.
 
+pub mod aes_gcm;
 pub mod digest;

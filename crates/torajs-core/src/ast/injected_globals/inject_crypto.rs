@@ -6,6 +6,10 @@
 //! `subtle` comes only with a program that also spells the name (as a
 //! member, a destructured key or a string): one that uses only
 //! `randomUUID` gets neither the class nor a link of torajs-subtle.
+//! The key operations (`importKey`, `encrypt`, `decrypt` and the
+//! `CryptoKey` class) come only with one that also spells `importKey`
+//! (the only way to a key), `encrypt` or `decrypt`: one that only
+//! digests reaches no AES code.
 //!
 //! Gated on the name: only a program with a free read of `crypto` (or
 //! a read of `globalThis.crypto`) gets the object. A read of a binding
@@ -14,11 +18,17 @@
 //! (freestanding) gets nothing either, so a read there stays the
 //! `error[host]` diagnostic the checker gives every host global.
 
+mod keys;
+
 use super::super::{Ast, Stmt, toplevel_binds};
 use crate::check_type_of_ident::host_names;
+use keys::{KEY_METHODS, KEY_SRC};
 
 pub(super) const NAME: &str = "crypto";
 pub(super) const SUBTLE: &str = "subtle";
+/// The names that bring the key operations: the way to a key, and the
+/// two operations a program may test for before it has one.
+pub(super) const KEY_NAMES: [&str; 3] = ["importKey", "encrypt", "decrypt"];
 
 /// §14.3.5 `digest`: the WebIDL conversions of both arguments come
 /// first (`AlgorithmIdentifier` keeps an object and converts anything
@@ -100,7 +110,7 @@ fn read_free(ast: &Ast) -> bool {
 /// Run only for a program that spells `crypto` (the entry scan of
 /// `injected_globals`); answers whether the object was injected.
 #[inline(never)]
-pub(super) fn inject(ast: &mut Ast, subtle: bool) -> bool {
+pub(super) fn inject(ast: &mut Ast, subtle: bool, keys: bool) -> bool {
     if !host_names::available(NAME, host_names::profile(ast)) || !read_free(ast) {
         return false;
     }
@@ -110,7 +120,17 @@ pub(super) fn inject(ast: &mut Ast, subtle: bool) -> bool {
             &format!("class __Crypto {{{SUBTLE_GETTER}"),
             1,
         );
-        format!("{SUBTLE_SRC}const __subtle: __SubtleCrypto = new __SubtleCrypto();\n{with_getter}")
+        let subtle_src = if keys {
+            let with_keys = SUBTLE_SRC.replacen(
+                "class __SubtleCrypto {",
+                &format!("class __SubtleCrypto {{{KEY_METHODS}"),
+                1,
+            );
+            format!("{KEY_SRC}{with_keys}")
+        } else {
+            SUBTLE_SRC.to_string()
+        };
+        format!("{subtle_src}const __subtle: __SubtleCrypto = new __SubtleCrypto();\n{with_getter}")
     } else {
         SRC.to_string()
     };
@@ -154,7 +174,7 @@ mod tests {
         ast.host_target =
             triple.map(|t| torajs_target::TargetSpec::lookup(t).expect("a triple of the table"));
         let before = ast.stmts.len();
-        inject(&mut ast, false);
+        inject(&mut ast, false, false);
         let class = toplevel_binds(&ast, "__Crypto");
         (before, ast.stmts.len(), class)
     }
@@ -227,8 +247,21 @@ mod tests {
         let tokens = lexer::tokenize(src).expect("lexes");
         let mut ast: Ast = parser::parse(src, &tokens).expect("parses");
         let before = ast.stmts.len();
-        inject(&mut ast, true);
+        inject(&mut ast, true, false);
         assert_eq!(ast.stmts.len(), before + 4);
         assert!(toplevel_binds(&ast, "__SubtleCrypto"));
+        assert!(!toplevel_binds(&ast, "__CryptoKey"));
+    }
+
+    #[test]
+    fn keys_add_the_key_class_and_its_functions() {
+        let src = "console.log(crypto.randomUUID().length);\n";
+        let tokens = lexer::tokenize(src).expect("lexes");
+        let mut ast: Ast = parser::parse(src, &tokens).expect("parses");
+        let before = ast.stmts.len();
+        inject(&mut ast, true, true);
+        assert_eq!(ast.stmts.len(), before + 8);
+        assert!(toplevel_binds(&ast, "__CryptoKey"));
+        assert!(toplevel_binds(&ast, "__subtle_aes_gcm"));
     }
 }

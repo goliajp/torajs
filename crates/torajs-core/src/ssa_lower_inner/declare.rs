@@ -79,7 +79,7 @@ fn declare_host_kernels(
     use crate::ssa_lower_call_class_synth::{
         child_process, crypto, os, process_env, procx, subtle, text_codec, url, util_types,
     };
-    let mut subtle_used = false;
+    let (mut subtle_used, mut subtle_aes_used) = (false, false);
     let (mut crypto_used, mut env_used, mut os_used) = (false, false, false);
     let (mut child_process_used, mut util_types_used) = (false, false);
     let (mut url_used, mut url_printed) = (false, false);
@@ -108,6 +108,7 @@ fn declare_host_kernels(
             | text_codec::ENCODED_LEN
             | text_codec::DECODE => text_codec_used = true,
             n if url::is_kernel(n) => url_used = true,
+            n if subtle::is_aes_kernel(n) => subtle_aes_used = true,
             n if subtle::is_kernel(n) => subtle_used = true,
             _ => {}
         }
@@ -139,7 +140,7 @@ fn declare_host_kernels(
     if text_codec_used {
         text_codec::declare(module, fn_table);
     }
-    if subtle_used {
-        subtle::declare(module, fn_table);
+    if subtle_used || subtle_aes_used {
+        subtle::declare(module, fn_table, subtle_used, subtle_aes_used);
     }
 }

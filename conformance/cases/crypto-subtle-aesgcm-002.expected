@@ -1,0 +1,31 @@
+short true DataError
+long true DataError
+sign true SyntaxError
+sign-short true SyntaxError
+no-usage true SyntaxError
+bad-usage true TypeError
+usage-string true TypeError
+bad-format true TypeError
+unknown-alg true NotSupportedError
+no-name true TypeError
+raw-from-object true TypeError
+raw-from-number true TypeError
+raw-from-object-unknown-alg true NotSupportedError
+no-iv true TypeError
+string-alg true TypeError
+iv-number true TypeError
+aad-string true TypeError
+not-a-key true TypeError
+data-string true TypeError
+tag-100 true OperationError
+tag-0 true OperationError
+tag-nan true TypeError
+empty-iv true OperationError
+no-decrypt true InvalidAccessError
+unknown-op-alg true NotSupportedError
+ct 19
+good resolved
+tampered true OperationError
+too-short true OperationError
+other-iv true OperationError
+tag-mismatch-len true OperationError

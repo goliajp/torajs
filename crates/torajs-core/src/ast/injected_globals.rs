@@ -21,7 +21,8 @@ mod text_codec;
 const GLOBAL: &str = "globalThis";
 
 /// Injects `crypto` (with `crypto.subtle` only for a program that also
-/// spells `subtle`), `DOMException`, `URL`, `URLSearchParams`,
+/// spells `subtle`, and its key operations only for one that also spells
+/// `importKey`, `encrypt` or `decrypt`), `DOMException`, `URL`, `URLSearchParams`,
 /// `TextEncoder` and `TextDecoder` for a program that reads them, and
 /// `fetch` for one that reads it as a value. Runs on every build, so the
 /// entry is one arena scan that allocates nothing; a program that spells
@@ -29,7 +30,7 @@ const GLOBAL: &str = "globalThis";
 pub fn inject_web_globals(ast: &mut Ast) {
     use text_codec::{DECODER, ENCODER};
     let (mut crypto, mut dom, mut url, mut params) = (false, false, false, false);
-    let mut subtle = false;
+    let (mut subtle, mut keys) = (false, false);
     let mut params_spelled = false;
     let mut fetch = false;
     let (mut enc, mut dec) = (false, false);
@@ -46,6 +47,10 @@ pub fn inject_web_globals(ast: &mut Ast) {
                 subtle = true;
                 continue;
             }
+            Expr::String(s) if inject_crypto::KEY_NAMES.iter().any(|&k| s == k) => {
+                keys = true;
+                continue;
+            }
             _ => continue,
         };
         match n.as_str() {
@@ -55,6 +60,9 @@ pub fn inject_web_globals(ast: &mut Ast) {
             url::PARAMS => (params, params_spelled) = (true, true),
             url::SEARCH_PARAMS if matches!(e, Expr::Member { .. }) => params = true,
             inject_crypto::SUBTLE if matches!(e, Expr::Member { .. }) => subtle = true,
+            n if matches!(e, Expr::Member { .. }) && inject_crypto::KEY_NAMES.contains(&n) => {
+                keys = true
+            }
             n if n == ENCODER.name || n == ENCODER.hidden => enc = true,
             n if n == DECODER.name || n == DECODER.hidden => dec = true,
             inject_fetch::NAME if !matches!(e, Expr::New { .. }) => fetch = true,
@@ -62,7 +70,7 @@ pub fn inject_web_globals(ast: &mut Ast) {
         }
     }
     // the injected crypto object calls the DOMException factory
-    if crypto && inject_crypto::inject(ast, subtle) {
+    if crypto && inject_crypto::inject(ast, subtle, subtle && keys) {
         dom = true;
     }
     if dom {
@@ -267,6 +275,37 @@ mod tests {
             assert!(crate::ast::toplevel_binds(&ast, "crypto"), "{src}");
             assert_eq!(
                 crate::ast::toplevel_binds(&ast, "__SubtleCrypto"),
+                want,
+                "{src}"
+            );
+        }
+    }
+
+    #[test]
+    fn keys_come_only_with_import_key() {
+        for (src, want) in [
+            ("console.log(typeof crypto.subtle.digest);\n", false),
+            ("console.log(typeof crypto.subtle.importKey);\n", true),
+            ("console.log(typeof crypto.subtle.encrypt);\n", true),
+            (
+                "const s = crypto.subtle;\nconsole.log(typeof s[\"importKey\"]);\n",
+                true,
+            ),
+            (
+                "const { importKey } = crypto.subtle;\nconsole.log(typeof importKey);\n",
+                true,
+            ),
+            // no subtle, no key operations
+            (
+                "const o = { importKey: 1 };\nconsole.log(crypto.randomUUID().length, o.importKey);\n",
+                false,
+            ),
+        ] {
+            let mut ast = parsed(src);
+            inject_web_globals(&mut ast);
+            assert!(crate::ast::toplevel_binds(&ast, "crypto"), "{src}");
+            assert_eq!(
+                crate::ast::toplevel_binds(&ast, "__CryptoKey"),
                 want,
                 "{src}"
             );
