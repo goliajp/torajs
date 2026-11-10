@@ -188,6 +188,12 @@ const TAIL: &str = r#"  #append(name: string, value: string): void {
     return out;
   }
   forEach(callback: (value: string, key: string, parent: Headers) => void, thisArg?: any): void {
+    // the argument converts to a callback function before the list is
+    // read; Reflect.apply throws the TypeError a value that is not
+    // callable gets, and a typed callback folds the whole check away
+    if (typeof callback !== "function") {
+      Reflect.apply(callback, thisArg, []);
+    }
     let pairs = this.#pairs();
     for (let i = 0; 2 * i < pairs.length; i++) {
       Reflect.apply(callback, thisArg, [pairs[2 * i + 1], pairs[2 * i], this]);
