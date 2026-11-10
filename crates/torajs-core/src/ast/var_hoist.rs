@@ -127,6 +127,11 @@ pub fn desugar_var_hoist(ast: &mut super::Ast) {
         }
     }
     ast.stmts = top;
+    // The walkers above mint straight into the arena; give each minted
+    // node the span `Ast::add_expr` would have, so every later node's
+    // span lands at its own id.
+    let sentinel = crate::lexer::Span { start: 0, end: 0 };
+    ast.expr_spans.resize(ast.exprs.len(), sentinel);
 }
 
 /// Walks `body` recursively, collects every `is_var: true` LetDecl's
@@ -297,5 +302,13 @@ mod tests {
     fn redeclaration_without_init_is_dropped() {
         let ast = hoisted_ast("var m = { x: 7 };\nvar m;\n");
         assert_eq!(count_letdecls(&ast, "m"), 1);
+    }
+
+    #[test]
+    fn minted_nodes_keep_the_span_table_aligned() {
+        let ast = hoisted_ast(
+            "function f() {\n  var a = 1;\n  var a = 2;\n  return a;\n}\nvar b = f();\n",
+        );
+        assert_eq!(ast.expr_spans.len(), ast.exprs.len());
     }
 }
