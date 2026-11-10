@@ -209,7 +209,9 @@ mod tests {
             (true, 0)
         );
         let mixed = "Function(\"function f(){ return this }; return this\");\n";
-        assert_eq!(land(mixed), (false, 0));
+        assert_eq!(land(mixed), (true, 1));
+        let expr = "Function(\"var g = function(){ return this }; return [this, g]\");\n";
+        assert_eq!(land(expr), (true, 1));
     }
 
     #[test]

@@ -37,7 +37,6 @@ use super::scope::binds_name;
 use super::source::{
     EvalRefusal, EvalStrictness, first_line, parse_eval_source, syntax_error_throw,
 };
-use crate::lexer::{self, Token};
 use strict::{
     body_lexes_bare_with, body_prologue_strict, strict_early_error, strict_param_name_error,
 };
@@ -171,16 +170,14 @@ pub(super) fn rewrite_function_ctors(ast: &mut Ast) {
                 // asks for any of this (`this_scope`): one that sits
                 // inside a nested function binds that function's
                 // receiver, so a body whose every `this` is nested
-                // (`function f(){this.p=1}; return f`) lands as is.
-                // A body that reads its own `this` AND holds a
-                // `function` keyword (a token scan, the
-                // `body_lexes_bare_with` precedent) keeps the loud
-                // reject, as does a `this` the scope walk cannot place
-                // — a true arrow (`=>`) pierces `this` to the
-                // synthesized function per §8.3.4, so arrows do not
-                // disqualify. The rewrite calls a top-level helper that
-                // names `globalThis` and `Object`, so a program that
-                // binds either one keeps the reject too.
+                // (`function f(){this.p=1}; return f`) lands as is, and
+                // in a body that reads both kinds only the own reads are
+                // rewritten. A `this` the scope walk cannot place keeps
+                // the loud reject; a true arrow (`=>`) pierces `this` to
+                // the synthesized function per §8.3.4, so an arrow's
+                // `this` is an own read. The rewrite calls a top-level
+                // helper that names `globalThis` and `Object`, so a
+                // program that binds either one keeps the reject too.
                 // A strict-prologue body needs NO rewrite at all, and
                 // therefore no nesting judgement either: §10.2.1.2 step
                 // 3 passes the thisArg through untouched, which is what
@@ -197,11 +194,10 @@ pub(super) fn rewrite_function_ctors(ast: &mut Ast) {
                     _ if strict_body => is_the_decl,
                     Some(slots) if slots.is_empty() => true,
                     Some(slots) => {
-                        let bindable = !body_lexes_fn_keyword(&body) && !globals_rebound;
-                        if bindable {
+                        if !globals_rebound {
                             bind_sloppy_this(slots, ast);
                         }
-                        bindable
+                        !globals_rebound
                     }
                     None => false,
                 };
@@ -276,18 +272,6 @@ fn is_simple_ident(s: &str) -> bool {
         .next()
         .is_some_and(|c| c.is_ascii_alphabetic() || c == '_' || c == '$')
         && chars.all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '$')
-}
-
-/// Whether the body text contains a `function` keyword — the
-/// this-rewrite disqualifier (a nested function owns its own `this`).
-/// Token-level like the `with` scan (`strict`), so a "function" inside a
-/// string literal does not disqualify; an unlexable body answers
-/// false and the parse-failure arm keeps it loud anyway.
-fn body_lexes_fn_keyword(body: &str) -> bool {
-    let Ok(ts) = lexer::tokenize_script(body) else {
-        return false;
-    };
-    ts.iter().any(|s| matches!(&s.token, Token::Function))
 }
 
 /// Replace the call site with `(() => { throw ... })()`.
