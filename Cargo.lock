@@ -654,6 +654,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "torajs-net-rt"
+version = "0.1.0"
+dependencies = [
+ "torajs-abi",
+ "torajs-anyvalue",
+ "torajs-buffer",
+ "torajs-http1",
+ "torajs-syscall",
+]
+
+[[package]]
 name = "torajs-num"
 version = "0.1.0"
 dependencies = [
@@ -820,6 +831,7 @@ dependencies = [
  "torajs-meta",
  "torajs-microtask",
  "torajs-mmalloc",
+ "torajs-net-rt",
  "torajs-num",
  "torajs-os",
  "torajs-panic",
