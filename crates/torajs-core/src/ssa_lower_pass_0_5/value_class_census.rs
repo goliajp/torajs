@@ -8,8 +8,9 @@
 //! and hands the instance straight to the constructor, and a
 //! constructor that only copies its parameters or literals into the
 //! fields; no program spelling can freeze, delete, redefine or shadow a
-//! field. Its fields must all lower to scalar slots, and no other name
-//! may share its layout ([`value_sids`]).
+//! field. Its fields must all lower to scalar slots, no other name may
+//! share its layout, and no slot declared as an array of it may escape
+//! into the `any` lane (`escape`; [`value_sids`]).
 //!
 //! The program around it (`walk`): every expression the checker types
 //! as holding an instance — the class, an array of it, or a container
@@ -26,6 +27,7 @@
 //! costs nothing but the pointer element the program has today.
 
 mod decl;
+mod escape;
 mod program;
 pub(crate) mod queries;
 mod view;
@@ -201,6 +203,9 @@ fn layout_takes(
     ast: &Ast,
     widths: &WidthTable,
 ) -> Result<(), String> {
+    if let Some(why) = escape::escaped_slot(class, ast, widths) {
+        return Err(why);
+    }
     let layout = &struct_layouts[sid.0 as usize];
     if aliases
         .iter()
