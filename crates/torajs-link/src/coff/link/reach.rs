@@ -1,11 +1,12 @@
 //! Which sections of which members the image carries: the closure of
 //! the entry symbol over the members' relocations, one section at a
-//! time, as the ELF link's reach walks it. Two COFF rules add
-//! sections no relocation names: an associative COMDAT section comes
+//! time, as the ELF link's reach walks it. As in lld, only COMDAT
+//! sections are dropped when nothing reaches them: a member, once
+//! loaded, brings every non-COMDAT section it maps (`.pdata` / `.xdata`
+//! of non-COMDAT code, `.CRT$X*` lists), and every object named on the
+//! link is loaded before the walk. An associative COMDAT section comes
 //! with the section it is associated with (`.pdata` / `.xdata` with
-//! their function; CodeView ones are never mapped and stay out), and
-//! a member's `.CRT$X*` lists come with the member, the way a COFF
-//! link keeps every non-COMDAT section of an object it loads.
+//! their function; CodeView ones are never mapped and stay out).
 //!
 //! After the walk, [`super::check`] holds the COMDATs of every loaded
 //! member against the copy that won.
@@ -15,13 +16,14 @@ use std::collections::{BTreeSet, HashSet};
 use super::PeLinkError;
 use super::pool::Pool;
 use super::resolve::{Loc, Miss};
-use crate::coff::read::group::section_group;
 use crate::member_record::{MemberObject, RelocTarget, SectionKind};
 
 pub(super) struct Live<'a> {
     /// `(member, ordinal)` in pull order.
     pub(super) sections: Vec<(u32, u32)>,
     set: HashSet<(u32, u32)>,
+    /// Every object, and each `.lib` member with a section in the
+    /// image.
     loaded: HashSet<u32>,
     /// Each common name, once.
     pub(super) commons: Vec<&'a [u8]>,
@@ -53,11 +55,20 @@ impl<'a> Live<'a> {
                 self.pull(pool, member, a)?;
             }
         }
-        if self.loaded.insert(member) {
-            for s in &m.sections {
-                if section_group(s.name).0 == b".CRT" {
-                    self.pull(pool, member, s.ordinal)?;
-                }
+        self.load(pool, member)
+    }
+
+    /// The non-COMDAT sections `member` maps, the first time it is
+    /// loaded.
+    fn load(&mut self, pool: &Pool<'a>, member: u32) -> Result<(), PeLinkError> {
+        if !self.loaded.insert(member) {
+            return Ok(());
+        }
+        let m = &pool.members[member as usize];
+        for s in &m.sections {
+            let mapped = s.kind != SectionKind::NonAlloc && s.size > 0;
+            if mapped && !m.comdats.contains_key(&s.ordinal) {
+                self.pull(pool, member, s.ordinal)?;
             }
         }
         Ok(())
@@ -139,6 +150,9 @@ pub(super) fn reach<'a>(pool: &Pool<'a>, entry: &str) -> Result<Live<'a>, PeLink
         unresolved: BTreeSet::new(),
         work: Vec::new(),
     };
+    for m in (0..pool.members.len() as u32).filter(|&m| pool.is_object(m)) {
+        live.load(pool, m)?;
+    }
     let start = match pool.by_name(entry.as_bytes(), None) {
         Ok(Some(start)) => start,
         Ok(None) => return Err(PeLinkError::Unresolved(vec![entry.to_string()])),
@@ -151,8 +165,6 @@ pub(super) fn reach<'a>(pool: &Pool<'a>, entry: &str) -> Result<Live<'a>, PeLink
             live.unresolved.into_iter().collect(),
         ));
     }
-    let loaded = (0..pool.members.len() as u32).filter(|&m| pool.is_object(m));
-    live.loaded.extend(loaded);
     super::check::check_comdats(pool, &live.loaded)?;
     Ok(live)
 }

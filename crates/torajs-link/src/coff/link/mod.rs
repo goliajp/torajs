@@ -21,6 +21,8 @@ mod resolve;
 mod tests;
 #[cfg(test)]
 mod tests_input;
+#[cfg(test)]
+mod tests_keep;
 
 use crate::coff::read::archive::CoffArError;
 use crate::coff::read::object::CoffMemberError;
