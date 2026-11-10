@@ -213,7 +213,7 @@ mod fit_tag;
 #[doc(hidden)]
 pub use fit_tag::arg_slot_lossy;
 mod kin;
-pub(crate) use kin::{admit_generic_rows, encode as encode_class_list};
+pub(crate) use kin::{admit_generic_rows, ann_class, encode as encode_class_list};
 mod probe;
 use build::build_boxed_entry;
 pub(crate) use build_reroute::twin_adapter_of;

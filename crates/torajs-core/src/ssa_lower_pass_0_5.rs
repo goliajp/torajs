@@ -215,6 +215,7 @@ pub(crate) fn run(
             value_inits,
             twins_unreachable: !dead_twins.is_empty(),
             assigned: Default::default(),
+            decl_reads: Default::default(),
             catch: catch_types,
             generic_views,
             asserted_from_any: crate::ssa_lower_toplevel_globals::var_seed::asserted_from_any(

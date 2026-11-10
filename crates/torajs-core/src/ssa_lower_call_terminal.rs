@@ -33,7 +33,7 @@
 //!    collapsing to ConstPtrNull).
 //! 6. **Emit `Call`** with `f_ret_type_hint(target)` + `emit_throw_check`.
 
-mod any_split;
+pub(crate) mod any_split;
 mod pad;
 
 pub(crate) use pad::{pad_trailing_undef, pad_undef_tail};
@@ -198,11 +198,11 @@ pub(crate) fn emit(
     // H1 — the synthetic slots move in LAST, after every positional
     // zip above has run against the user-aligned argv.
     insert_headless_slots(ctx, eid, callee, headless, args, &mut argv, headless_argv);
-    let result = match any_split::emit(ctx, eid, target, &argv) {
-        Some(r) => r,
-        None => emit_direct_call(ctx, target, argv),
+    let (result, thrower) = match any_split::emit(ctx, eid, target, &argv) {
+        Some(split) => split,
+        None => (emit_direct_call(ctx, target, argv), target),
     };
-    ctx.emit_throw_check(Some(target));
+    ctx.emit_throw_check(Some(thrower));
     // Unpark before the unconditional releases below.
     for t in arg_toks.into_iter().chain(coerce_toks) {
         ctx.pop_throw_temp(t);

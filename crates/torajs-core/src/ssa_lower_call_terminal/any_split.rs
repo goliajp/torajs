@@ -1,5 +1,6 @@
 //! The run-time split of a direct call that the checker retargeted to
-//! a clone taking a `string`, `number` or `boolean` parameter as `any`.
+//! a clone taking a `string`, `number`, `boolean` or class-typed
+//! parameter as `any`.
 //!
 //! The clone binds whatever the caller passed (§10.2.1.3), so `null`
 //! stays `null` and `"5"` stays a string in the body. Most such
@@ -18,6 +19,17 @@
 //! - `I64` (a `number` the width analysis proved integral): the int32
 //!   encoding, read as its integer.
 //! - `Bool`: one of the two boolean encodings, read as its low bit.
+//! - a slot annotated with a declared class: a `Tag::Obj` cell wearing
+//!   the tag of the class or of a subclass, the cells a typed caller
+//!   can hand the slot, borrowed as it is. The typed body then answers
+//!   for the cell as it does for theirs: its own guards on a method
+//!   call (`ssa_lower_call_reparent_guard`: an own property, a
+//!   re-parent, a written prototype) and its member reads' types under
+//!   the program's any-lane writes (`check_entry::shadowed_reads`) do
+//!   not ask where the cell came from. A cell of another class, of
+//!   the same layout or not, and a class with a generic half
+//!   (`class_tags_for_catch`), whose instances wear tags no constant
+//!   list holds, go to the clone.
 
 use torajs_abi::nanbox::VALUE_FALSE;
 
@@ -29,41 +41,51 @@ use crate::ssa_lower_anyv_inline::{bin, branch, cmp_zero, emit_bits, emit_is_cel
 /// The substring-view bit of a Str cell's header flags.
 const SUBSTR_VIEW: i64 = torajs_abi::str::FLAG_SUBSTR_VIEW as i64;
 
+pub(crate) mod class_slot;
+
 /// The two faces of a split call.
 struct Split {
     orig: FuncId,
     /// Signature positions the clone widened to `any`, with the
-    /// original's slot type there.
-    slots: Vec<(usize, Type)>,
+    /// original's slot type there and, for a class slot, the class
+    /// tags it admits.
+    slots: Vec<(usize, Type, Option<Vec<u32>>)>,
     /// The typed answer is boxed: the clone answers `any`.
     box_ret: bool,
+    /// The original may throw (`may_throw_fns`).
+    orig_throws: bool,
 }
 
 /// Emit the split of call `eid` for `argv` (already aligned to the
 /// retargeted `clone`'s signature) and answer the joined result in
-/// `clone`'s return type. `None`, with nothing emitted, when the call
-/// was not retargeted to an any-widened clone, or `clone` is not its
-/// original with some scalar parameters widened to `any` and the same
+/// `clone`'s return type, with the face whose may-throw verdict the
+/// throw check after the join reads: the original when it may throw,
+/// else the clone. `None`, with nothing emitted, when the call was not
+/// retargeted to an any-widened clone, or `clone` is not its original
+/// with some scalar or class parameters widened to `any` and the same
 /// return face.
 pub(super) fn emit(
     ctx: &mut LowerCtx<'_>,
     eid: ExprId,
     clone: FuncId,
     argv: &[Operand],
-) -> Option<Operand> {
+) -> Option<(Operand, FuncId)> {
     let split = split_slots(ctx, eid, clone, argv.len())?;
+    let thrower = if split.orig_throws { split.orig } else { clone };
     let rt = ctx.f_ret_type_hint(clone);
     let slot = (rt != Type::Void).then(|| ctx.alloca_in_entry(rt, None));
     let wide_blk = ctx.f.add_block();
     let join = ctx.f.add_block();
     let mut narrow_argv = argv.to_vec();
-    for &(p, ty) in &split.slots {
-        let v = match ty {
-            Type::Str => emit_str_cell_test(ctx, &argv[p], wide_blk),
-            Type::F64 => emit_number_test(ctx, argv[p], wide_blk),
-            Type::I64 => emit_int32_test(ctx, argv[p], wide_blk),
-            Type::Bool => emit_bool_test(ctx, &argv[p], wide_blk),
-            _ => unreachable!("split_slots keeps only Str / F64 / I64 / Bool slots"),
+    for (p, ty, tags) in &split.slots {
+        let (p, ty) = (*p, *ty);
+        let v = match (ty, tags) {
+            (_, Some(tags)) => class_slot::emit_test(ctx, &argv[p], ty, tags, wide_blk),
+            (Type::Str, None) => emit_str_cell_test(ctx, &argv[p], wide_blk),
+            (Type::F64, None) => emit_number_test(ctx, argv[p], wide_blk),
+            (Type::I64, None) => emit_int32_test(ctx, argv[p], wide_blk),
+            (Type::Bool, None) => emit_bool_test(ctx, &argv[p], wide_blk),
+            _ => unreachable!("split_slots keeps only scalar and class slots"),
         };
         narrow_argv[p] = Operand::Value(v);
     }
@@ -80,13 +102,14 @@ pub(super) fn emit(
     store(ctx, slot, any);
     ctx.f.set_term(ctx.cur_block, Terminator::Br(join));
     ctx.cur_block = join;
-    Some(match slot {
+    let result = match slot {
         Some(s) => {
             let load = InstKind::Load(rt, Operand::Value(s), 0);
             Operand::Value(ctx.f.append_inst(join, load, rt, None))
         }
         None => Operand::ConstPtrNull,
-    })
+    };
+    Some((result, thrower))
 }
 
 /// Leave for `wide_blk` unless `av` is a heap Str cell that is not a
@@ -171,12 +194,13 @@ fn emit_bool_test(ctx: &mut LowerCtx<'_>, av: &Operand, wide_blk: BlockId) -> Va
 }
 
 /// The split of call `eid`, when its retarget `clone` is the any-widen
-/// clone of a lowered original that differs only in scalar slots the
-/// clone takes as `any`. The any-widen lane names its clone
+/// clone of a lowered original that differs only in scalar and class
+/// slots the clone takes as `any`. The any-widen lane names its clone
 /// `<callee>$$anyw<slots>`; any other retarget (a generic instance,
 /// whose original is never lowered) has no typed body to split to.
 fn split_slots(ctx: &LowerCtx<'_>, eid: ExprId, clone: FuncId, argc: usize) -> Option<Split> {
-    let (base, _) = ctx.call_retargets.get(&eid)?.rsplit_once("$$anyw")?;
+    let clone_name = ctx.call_retargets.get(&eid)?;
+    let (base, _) = clone_name.rsplit_once("$$anyw")?;
     let orig = *ctx.fn_table.get(base)?;
     let wide = &ctx.fn_sigs[ctx.fn_sig_ids.get(&clone)?.0 as usize].0;
     let narrow = &ctx.fn_sigs[ctx.fn_sig_ids.get(&orig)?.0 as usize].0;
@@ -184,12 +208,30 @@ fn split_slots(ctx: &LowerCtx<'_>, eid: ExprId, clone: FuncId, argc: usize) -> O
         return None;
     }
     let mut slots = Vec::new();
+    let mut anns: Option<Vec<&str>> = None;
+    let mut widened = 0;
     for (p, (w, n)) in wide.iter().zip(narrow).enumerate() {
         match (w, n) {
-            (Type::Any, Type::Str | Type::F64 | Type::I64 | Type::Bool) => slots.push((p, *n)),
-            _ if w == n => {}
+            _ if w == n => continue,
+            (Type::Any, Type::Str | Type::F64 | Type::I64 | Type::Bool) => {
+                slots.push((p, *n, None))
+            }
+            (Type::Any, Type::Obj(sid)) => {
+                if anns.is_none() {
+                    anns = Some(class_slot::widened_anns(ctx, base, clone_name)?);
+                }
+                let ann = anns.as_deref()?.get(widened)?;
+                let tags = class_slot::tags(ctx, ann, *sid)?;
+                slots.push((p, *n, Some(tags)));
+            }
             _ => return None,
         }
+        widened += 1;
+    }
+    // the k-th signature slot the clone widened is its k-th widened
+    // parameter: the hidden slots are the same on both faces
+    if anns.is_some_and(|a| a.len() != widened) {
+        return None;
     }
     let (rt, ro) = (ctx.f_ret_type_hint(clone), ctx.f_ret_type_hint(orig));
     let box_ret = match (rt, ro) {
@@ -201,6 +243,7 @@ fn split_slots(ctx: &LowerCtx<'_>, eid: ExprId, clone: FuncId, argc: usize) -> O
         orig,
         slots,
         box_ret,
+        orig_throws: ctx.may_throw_fns.contains(base),
     })
 }
 

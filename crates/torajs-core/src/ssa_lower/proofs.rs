@@ -56,6 +56,10 @@ pub(crate) struct ProgramFacts {
     /// Every name some statement of the program assigns, read once on
     /// first need ([`Proofs::assigned_anywhere`]).
     pub(crate) assigned: std::cell::OnceCell<HashSet<String>>,
+    /// The top-level aliases no other name shadows, and each top-level
+    /// function declaration's statement index by name, read once on
+    /// first need ([`Proofs::decl_reads`]).
+    pub(crate) decl_reads: std::cell::OnceCell<DeclReads>,
     /// What an unannotated catch parameter is inferred to hold, and the
     /// lowering's record that confirms it ([`catch`]).
     pub(crate) catch: catch::CatchFacts,
@@ -68,6 +72,14 @@ pub(crate) struct ProgramFacts {
 }
 
 pub(crate) type ProgramFactsRc = std::rc::Rc<ProgramFacts>;
+
+/// See [`ProgramFacts::decl_reads`].
+pub(crate) struct DeclReads {
+    /// `ast::scalar_alias_inline::unshadowed_aliases`.
+    pub(crate) aliases: HashMap<String, String>,
+    /// The first top-level `function` of each name.
+    pub(crate) fn_decls: HashMap<String, usize>,
+}
 
 #[derive(Default)]
 pub(crate) struct Proofs {
@@ -146,6 +158,28 @@ impl Proofs {
                 &[],
             )
         })
+    }
+
+    /// See [`ProgramFacts::decl_reads`].
+    pub(crate) fn decl_reads(&self, ast: &crate::ast::Ast) -> &DeclReads {
+        self.facts.decl_reads.get_or_init(|| {
+            let mut fn_decls = HashMap::new();
+            for (i, s) in ast.stmts.iter().enumerate() {
+                if let crate::ast::Stmt::FnDecl { name, .. } = s {
+                    fn_decls.entry(name.clone()).or_insert(i);
+                }
+            }
+            DeclReads {
+                aliases: crate::ast::scalar_alias_inline::unshadowed_aliases(ast),
+                fn_decls,
+            }
+        })
+    }
+
+    /// The census proved no code tells an instance of `sid` apart from
+    /// a copy of its fields (`ssa_lower_pass_0_5::value_class_census`).
+    pub(crate) fn is_value_class(&self, sid: crate::ssa::StructId) -> bool {
+        self.facts.value_classes.contains(&sid)
     }
 
     /// See [`ProgramFacts::asserted_from_any`].
