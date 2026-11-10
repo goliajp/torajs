@@ -351,6 +351,7 @@ pub use class_globals::{
 };
 pub(crate) use class_globals_shadow::rewrite_class_expr_self_names_in;
 pub use class_private_touch::collect_private_touch_fns;
+pub(crate) use clone_body_tables::carry_pairs;
 pub(crate) use closure_capture_anns::{SiteAnns, collect_closure_capture_anns};
 pub(crate) use closure_capture_anns_outer::collect_outer_binds;
 pub use closure_tdz_flag::flag_closure_tdz;

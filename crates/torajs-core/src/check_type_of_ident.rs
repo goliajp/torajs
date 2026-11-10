@@ -65,7 +65,7 @@ pub(crate) fn check(
     // §8.1.1.1 — a read ahead of its top-level declaration reaches that
     // binding, uninitialized; the lowering raises the ReferenceError.
     // A builtin of the same name below is not what it reads.
-    if checker.tdz_reads.contains(&eid) {
+    if ast.tdz_reads.contains(&eid) {
         return Ok(Type::Any);
     }
     if let Some(e) = host_names::unavailable_error(name, ast, eid) {
@@ -206,7 +206,7 @@ pub(crate) fn check(
                     "`{other}` only refers to a type, but is being used as a value here"
                 ));
             }
-            if !checker.tdz_reads.contains(&eid) {
+            if !ast.tdz_reads.contains(&eid) {
                 checker.undeclared_reads.insert(eid, other.to_string());
             }
             Ok(Type::Any)

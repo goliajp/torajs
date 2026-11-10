@@ -239,12 +239,6 @@ pub(crate) struct Checker {
     /// scope-correct walk). Such an unannotated `let x = { ... }` types as `any` so it
     /// lowers through the P3.2 dynobj-init lane and the define write-back can rebind it.
     pub(crate) dynobj_degraded: std::collections::HashSet<crate::ast::ExprId>,
-    /// §8.1.1.1 — `Ast::tdz_reads`, so the ident lane can tell a
-    /// dead-zone read (resolvable, raises on GetValue) from an
-    /// unresolvable one (answers for `typeof`, warns once at the end
-    /// of the pipeline). Both raise ReferenceError; only the second
-    /// is a name that is not there.
-    pub(crate) tdz_reads: std::collections::HashSet<crate::ast::ExprId>,
     /// RFC 20260804-mutable-let-widen — init ExprIds of mutable
     /// lets later reassigned a different syntactic family
     /// (`crate::let_widen` scope-correct walk); such bindings type

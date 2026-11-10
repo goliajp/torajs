@@ -50,7 +50,7 @@ pub(super) fn missing(
         matches!(ast.get_expr(*a), Expr::Ident(n) if n == "undefined")
             && checker.lookup("undefined").is_none()
             && !checker.globals.contains_key("undefined")
-            && !checker.tdz_reads.contains(a)
+            && !ast.tdz_reads.contains(a)
     };
     let written: Vec<usize> = row.map_or(Vec::new(), |row| {
         let at = args.iter().enumerate().take(params.len());

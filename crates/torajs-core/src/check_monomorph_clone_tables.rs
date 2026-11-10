@@ -1,44 +1,16 @@
-//! Per-ExprId side tables that must ride a specialization clone.
-//!
-//! `clone_spec_body` deep-clones a generic body into fresh ExprIds;
-//! anything the pipeline recorded against the ORIGINAL ids is
-//! invisible to the clone unless copied across the id map. Two
-//! registries qualify today — both keyed by a call/destructuring
-//! site the clone reproduces verbatim:
-//!
-//! * `ary_destr_groups` — the array-destructuring group registry, so
-//!   the specialization's own check picks each group's lane (it can
-//!   differ per instantiation: the same `const [a, b] = xs`
-//!   destructures an array in one and a generator in the next).
-//! * `default_padded_argc` — the source-written argument count of a
-//!   call `apply_default_args` padded; without the carry the fresh
-//!   ExprId falls back to the padded length and the head-less tier's
-//!   `arguments.length` over-counts.
-//! * `default_undefined_slots` — the positions where that pad replaced
-//!   a written `undefined` with the declared default, which the clone's
-//!   deep copy of the default no longer shows.
-//! * `arity_hole_args` — the `undefined` that same pad wrote into a
-//!   slot with no default of its own; the mark is what types it
-//!   `Any` instead of `Undefined`.
-//! * `field_default_objlits` — the class a nested field-default
-//!   literal mints a cell of; without it the specialization's copy
-//!   falls back to naming the enclosing factory's class.
-//! * `speculative_cm_rewrites`, for a generic specialization only
-//!   ([`check_clone`]) — the member-call shape of a call desugar
-//!   rewrote to a class method by name alone; without it the
-//!   specialization's check cannot demote the rewrite, and `o.m()` on
-//!   a receiver of no class calls that class's method.
+//! The per-ExprId entries of a specialization clone that the shared
+//! side-table list (`ast::clone_body_tables`, which `clone_spec_body`
+//! and the lifted-closure clones run through `carry_pairs`) does not
+//! cover: the speculative `__cm_` rewrites a generic specialization
+//! rebuilds over its own receiver, a call's stated type arguments with
+//! the body's type parameters substituted, and the per-call entries a
+//! demoted rewrite moves back to its call id.
 //!
 //! Split from `check_monomorph.rs` at the 500-line file cap.
 
 use std::collections::HashMap;
 
 use crate::ast::{Ast, Expr, ExprId, Stmt};
-use crate::ssa_lower_deep_clone_expr::deep_clone_expr;
-pub(crate) use marks::carry_awaits;
-use marks::carry_optchain;
-
-mod marks;
 
 /// A demoted speculative `__cm_` rewrite gets the ALT node's shape
 /// back at the CALL ExprId, and lowering consults the call id — so
@@ -63,123 +35,6 @@ pub(crate) fn carry_demoted(
         Some(n) => owned_ast.default_padded_argc.insert(call, n),
         None => owned_ast.default_padded_argc.remove(&call),
     };
-}
-
-/// Copy every per-ExprId registry entry from the cloned-from ids to
-/// their clones.
-pub(crate) fn carry(owned_ast: &mut Ast, id_map: &mut Vec<(ExprId, ExprId)>) {
-    carry_side_exprs(owned_ast, id_map);
-    let id_map: &[(ExprId, ExprId)] = id_map;
-    let groups: Vec<(ExprId, i64)> = id_map
-        .iter()
-        .filter_map(|&(old, new)| {
-            owned_ast
-                .ary_destr_groups
-                .get(&old)
-                .map(|&limit| (new, limit))
-        })
-        .collect();
-    owned_ast.ary_destr_groups.extend(groups);
-    let argc: Vec<(ExprId, usize)> = id_map
-        .iter()
-        .filter_map(|&(old, new)| {
-            owned_ast
-                .default_padded_argc
-                .get(&old)
-                .map(|&count| (new, count))
-        })
-        .collect();
-    owned_ast.default_padded_argc.extend(argc);
-    let slots: Vec<(ExprId, Vec<usize>)> = id_map
-        .iter()
-        .filter_map(|&(old, new)| {
-            (owned_ast.default_undefined_slots.get(&old)).map(|v| (new, v.clone()))
-        })
-        .collect();
-    owned_ast.default_undefined_slots.extend(slots);
-    // `synth_promise_static_calls` — the async desugar's own settle
-    // spellings: a cloned async body reproduces those Call sites, and
-    // the clone bypasses the Promise-static patch probe as they do.
-    let synth: Vec<ExprId> = id_map
-        .iter()
-        .filter_map(|&(old, new)| {
-            owned_ast
-                .synth_promise_static_calls
-                .contains(&old)
-                .then_some(new)
-        })
-        .collect();
-    owned_ast.synth_promise_static_calls.extend(synth);
-    carry_awaits(owned_ast, id_map);
-    // `arity_hole_args` — the default pad's hole fillers (rotation
-    // 515). A cloned body reproduces the padded call verbatim, and a
-    // clone whose hole lost the mark types it `Undefined` again,
-    // which is the disagreement the mark exists to close.
-    let holes: Vec<ExprId> = id_map
-        .iter()
-        .filter_map(|&(old, new)| owned_ast.arity_hole_args.contains(&old).then_some(new))
-        .collect();
-    owned_ast.arity_hole_args.extend(holes);
-    // `field_default_objlits` — a generic class's specialization
-    // reproduces its factory's `__this` seed verbatim, nested field
-    // defaults included; a clone that lost the mark stamps the
-    // factory's identity on a cell of another class again.
-    let owners: Vec<(ExprId, String)> = id_map
-        .iter()
-        .filter_map(|&(old, new)| {
-            owned_ast
-                .field_default_objlits
-                .get(&old)
-                .map(|cname| (new, cname.clone()))
-        })
-        .collect();
-    owned_ast.field_default_objlits.extend(owners);
-    carry_optchain(owned_ast, id_map);
-    carry_rest_packed(owned_ast, id_map);
-}
-
-/// The expressions a side table owns rather than the body —
-/// `guarded_writes` (a write's dead-zone check) and
-/// `objlit_computed_keys` (a `{ [k]: v }` field's key) — each on a copy
-/// of its own: one id read from two bodies is the collision a clone
-/// exists to avoid, and a literal that lost its key stores the field
-/// under its `__computed_<n>__` sentinel, so `o[k]` reads undefined.
-///
-/// Runs first: each copy's pairs join `id_map`, so a nested key, a
-/// closure built inside a key and every table carried after this
-/// follow the copy as they follow the body.
-pub(crate) fn carry_side_exprs(owned_ast: &mut Ast, id_map: &mut Vec<(ExprId, ExprId)>) {
-    let mut i = 0;
-    while i < id_map.len() {
-        let (old, new) = id_map[i];
-        if let Some(&ok) = owned_ast.guarded_writes.get(&old) {
-            let copy = deep_clone_expr(owned_ast, id_map, ok);
-            owned_ast.guarded_writes.insert(new, copy);
-        }
-        if let Some(&key) = owned_ast.objlit_computed_keys.get(&old) {
-            let copy = deep_clone_expr(owned_ast, id_map, key);
-            owned_ast.objlit_computed_keys.insert(new, copy);
-        }
-        if let Some(&getter) = owned_ast.objlit_computed_accessors.get(&old) {
-            owned_ast.objlit_computed_accessors.insert(new, getter);
-        }
-        i += 1;
-    }
-}
-
-/// `rest_packed_sites` / `rest_packed_from` — a cloned body reproduces
-/// its packed rest calls, and a clone that lost the marks reads the
-/// packed tail as a written array: the checker widens no rest slot for
-/// it and `Array.from` walks a spread source as an array-like.
-pub(crate) fn carry_rest_packed(owned_ast: &mut Ast, id_map: &[(ExprId, ExprId)]) {
-    for &(old, new) in id_map {
-        if let Some(&given) = owned_ast.rest_packed_sites.get(&old) {
-            owned_ast.rest_packed_sites.insert(new, given);
-        }
-        if owned_ast.rest_packed_from.contains(&old) {
-            owned_ast.rest_packed_from.insert(new);
-        }
-    }
 }
 
 /// A call's stated type arguments, and a `new`'s defaults, onto its
