@@ -1,4 +1,5 @@
-//! The error every record's `parse` returns.
+//! The error every record's `parse` returns, and the one the image
+//! writers return.
 
 use core::fmt;
 
@@ -72,6 +73,70 @@ impl fmt::Display for ParseError {
 
 impl core::error::Error for ParseError {}
 
+/// Why an image writer ([`write_headers`](crate::write_headers),
+/// [`ImportTables::write`](crate::ImportTables::write)) wrote nothing.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[non_exhaustive]
+pub enum WriteError {
+    /// The output is shorter than what is written (`need` bytes).
+    BufferTooShort {
+        /// The bytes written.
+        need: usize,
+        /// The length of the output given.
+        got: usize,
+    },
+    /// The file header's `SizeOfOptionalHeader` is not the optional
+    /// header's size.
+    OptionalHeaderSize {
+        /// `SizeOfOptionalHeader`.
+        declared: u16,
+        /// The optional header's size.
+        actual: usize,
+    },
+    /// The file header's `NumberOfSections` is not the number of
+    /// section headers.
+    SectionCount {
+        /// `NumberOfSections`.
+        declared: u16,
+        /// The section headers given.
+        actual: usize,
+    },
+    /// A name is empty or holds a NUL.
+    BadName,
+    /// An address or size passes what its field holds.
+    Overflow,
+}
+
+impl fmt::Display for WriteError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match *self {
+            Self::BufferTooShort { need, got } => {
+                write!(f, "output needs {need} bytes, got {got}")
+            }
+            Self::OptionalHeaderSize { declared, actual } => write!(
+                f,
+                "SizeOfOptionalHeader is {declared}, the optional header {actual} bytes"
+            ),
+            Self::SectionCount { declared, actual } => write!(
+                f,
+                "NumberOfSections is {declared}, {actual} section headers given"
+            ),
+            Self::BadName => write!(f, "a name is empty or holds a NUL"),
+            Self::Overflow => write!(f, "an address or size passes its field"),
+        }
+    }
+}
+
+impl core::error::Error for WriteError {}
+
+/// The first `need` bytes of `out`, `Err(BufferTooShort)` when it is
+/// shorter.
+pub(crate) fn prefix(out: &mut [u8], need: usize) -> Result<&mut [u8], WriteError> {
+    let got = out.len();
+    out.get_mut(..need)
+        .ok_or(WriteError::BufferTooShort { need, got })
+}
+
 /// `Err(Truncated)` when `b` is shorter than `need`.
 pub(crate) fn need(b: &[u8], need: usize) -> Result<(), ParseError> {
     if b.len() < need {
@@ -117,6 +182,26 @@ mod tests {
             b"optional header magic 0x10b is not PE32+ (0x20b)"
         );
         let e: &dyn core::error::Error = &ParseError::BadDosMagic;
+        assert!(e.source().is_none());
+    }
+
+    #[test]
+    fn write_errors_display_what_disagreed() {
+        let mut b = Buf { b: [0; 96], n: 0 };
+        let e = WriteError::BufferTooShort { need: 24, got: 23 };
+        fmt::write(&mut b, format_args!("{e}")).unwrap();
+        assert_eq!(&b.b[..b.n], b"output needs 24 bytes, got 23");
+        let mut b = Buf { b: [0; 96], n: 0 };
+        let e = WriteError::SectionCount {
+            declared: 2,
+            actual: 1,
+        };
+        fmt::write(&mut b, format_args!("{e}")).unwrap();
+        assert_eq!(
+            &b.b[..b.n],
+            b"NumberOfSections is 2, 1 section headers given"
+        );
+        let e: &dyn core::error::Error = &WriteError::BadName;
         assert!(e.source().is_none());
     }
 }

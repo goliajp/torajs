@@ -7,7 +7,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+These break code written against the earlier unreleased API.
+
+- `write_headers` and `ImportTables::write` return
+  `Result<usize, WriteError>` instead of `Option<usize>`: the error
+  says whether the output was too short, the file header disagreed
+  with the optional header or the section table, a name was empty or
+  held a NUL, or an address passed its field.
+- `headers_len` returns `Option<usize>`, `None` when the length
+  passes `usize::MAX`.
+- `ImportDll` is `#[non_exhaustive]`; build one with
+  `ImportDll::new`, a `const fn`.
+
 ### Added
+
+- `WriteError`, the error of the image writers (`Display`,
+  `core::error::Error`, `#[non_exhaustive]`).
 
 - `ParseError`, the error of every `parse` (`Display`,
   `core::error::Error`, `#[non_exhaustive]`).

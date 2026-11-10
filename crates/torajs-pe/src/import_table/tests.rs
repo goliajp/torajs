@@ -3,14 +3,8 @@ use super::*;
 const K32: &[&[u8]] = &[b"ExitProcess", b"GetStdHandle", b"WriteFile"];
 const NTDLL: &[&[u8]] = &[b"RtlCaptureContext"];
 const DLLS: &[ImportDll] = &[
-    ImportDll {
-        name: b"KERNEL32.dll",
-        symbols: K32,
-    },
-    ImportDll {
-        name: b"ntdll.dll",
-        symbols: NTDLL,
-    },
+    ImportDll::new(b"KERNEL32.dll", K32),
+    ImportDll::new(b"ntdll.dll", NTDLL),
 ];
 
 fn u64_at(b: &[u8], at: usize) -> u64 {
@@ -39,7 +33,7 @@ fn writes_tables_the_loader_walks() {
     let t = ImportTables::new(DLLS);
     let rva = 0x5000;
     let mut out = [0xccu8; 512];
-    assert_eq!(t.write(&mut out, rva), Some(t.size()));
+    assert_eq!(t.write(&mut out, rva), Ok(t.size()));
     let d0 = ImportDescriptor::parse(&out).unwrap();
     let d1 = ImportDescriptor::parse(&out[20..]).unwrap();
     assert!(ImportDescriptor::parse(&out[40..]).unwrap().is_null());
@@ -72,19 +66,31 @@ fn writes_tables_the_loader_walks() {
 fn refuses_bad_names_short_buffers_and_far_addresses() {
     let t = ImportTables::new(DLLS);
     let mut out = [0u8; 512];
-    assert_eq!(t.write(&mut out[..t.size() - 1], 0x1000), None);
-    assert_eq!(t.write(&mut out, 0x7fff_fff0), None);
-    assert_eq!(t.write(&mut out, u32::MAX - 8), None);
-    let nul = [ImportDll {
-        name: b"a\0b",
-        symbols: K32,
-    }];
-    assert_eq!(ImportTables::new(&nul).write(&mut out, 0x1000), None);
-    let empty: [ImportDll; 1] = [ImportDll {
-        name: b"x.dll",
-        symbols: &[b""],
-    }];
-    assert_eq!(ImportTables::new(&empty).write(&mut out, 0x1000), None);
+    let size = t.size();
+    assert_eq!(
+        t.write(&mut out[..size - 1], 0x1000),
+        Err(WriteError::BufferTooShort {
+            need: size,
+            got: size - 1
+        })
+    );
+    assert_eq!(t.write(&mut out, 0x7fff_fff0), Err(WriteError::Overflow));
+    assert_eq!(t.write(&mut out, u32::MAX - 8), Err(WriteError::Overflow));
+    let nul = [ImportDll::new(b"a\0b", K32)];
+    assert_eq!(
+        ImportTables::new(&nul).write(&mut out, 0x1000),
+        Err(WriteError::BadName)
+    );
+    let empty = [ImportDll::new(b"x.dll", &[b""])];
+    assert_eq!(
+        ImportTables::new(&empty).write(&mut out, 0x1000),
+        Err(WriteError::BadName)
+    );
+    let nul_symbol = [ImportDll::new(b"x.dll", &[b"Exit\0"])];
+    assert_eq!(
+        ImportTables::new(&nul_symbol).write(&mut out, 0x1000),
+        Err(WriteError::BadName)
+    );
 }
 
 #[test]
@@ -92,6 +98,6 @@ fn no_dlls_is_the_zero_descriptor_alone() {
     let t = ImportTables::new(&[]);
     assert_eq!((t.directory_size(), t.iat_size(), t.size()), (20, 0, 24));
     let mut out = [0xffu8; 24];
-    assert_eq!(t.write(&mut out, 0x1000), Some(24));
+    assert_eq!(t.write(&mut out, 0x1000), Ok(24));
     assert_eq!(out, [0; 24]);
 }

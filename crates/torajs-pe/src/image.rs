@@ -13,6 +13,7 @@
 //! ```
 
 use crate::dos::{DOS_STUB, DosHeader, PE_SIGNATURE};
+use crate::error::{WriteError, prefix};
 use crate::file_header::CoffFileHeader;
 use crate::le::put;
 use crate::optional::OptionalHeader64;
@@ -37,13 +38,16 @@ pub const fn align_up(x: u32, align: u32) -> Option<u32> {
 /// The bytes from the start of the file to the end of the section
 /// table, for an optional header of `optional_header_size` bytes and
 /// `number_of_sections` sections: `SizeOfHeaders` before rounding up
-/// to `FileAlignment`.
-pub const fn headers_len(optional_header_size: usize, number_of_sections: usize) -> usize {
-    PE_HEADER_OFFSET as usize
-        + PE_SIGNATURE.len()
-        + CoffFileHeader::SIZE
-        + optional_header_size
-        + number_of_sections * SectionHeader::SIZE
+/// to `FileAlignment`. `None` when that passes `usize::MAX`.
+pub const fn headers_len(optional_header_size: usize, number_of_sections: usize) -> Option<usize> {
+    let fixed = PE_HEADER_OFFSET as usize + PE_SIGNATURE.len() + CoffFileHeader::SIZE;
+    let Some(table) = number_of_sections.checked_mul(SectionHeader::SIZE) else {
+        return None;
+    };
+    match fixed.checked_add(optional_header_size) {
+        Some(n) => n.checked_add(table),
+        None => None,
+    }
 }
 
 /// Write the DOS header, [`DOS_STUB`], the PE signature, `file`,
@@ -51,24 +55,31 @@ pub const fn headers_len(optional_header_size: usize, number_of_sections: usize)
 /// returning the bytes written ([`headers_len`]). Bytes of `out` past
 /// them are left as they are.
 ///
-/// `None` when `out` is shorter than that, or `file` disagrees with
-/// what follows it: `size_of_optional_header` is not
-/// [`OptionalHeader64::size`], or `number_of_sections` is not the
-/// length of `sections`.
+/// Fails when `file` disagrees with what follows it
+/// (`size_of_optional_header` is not [`OptionalHeader64::size`],
+/// `number_of_sections` is not the length of `sections`), or when
+/// `out` is shorter than the headers.
 pub fn write_headers(
     out: &mut [u8],
     file: &CoffFileHeader,
     optional: &OptionalHeader64,
     sections: &[SectionHeader],
-) -> Option<usize> {
+) -> Result<usize, WriteError> {
     let opt_size = optional.size();
-    if usize::from(file.size_of_optional_header) != opt_size
-        || usize::from(file.number_of_sections) != sections.len()
-    {
-        return None;
+    if usize::from(file.size_of_optional_header) != opt_size {
+        return Err(WriteError::OptionalHeaderSize {
+            declared: file.size_of_optional_header,
+            actual: opt_size,
+        });
     }
-    let len = headers_len(opt_size, sections.len());
-    let o = out.get_mut(..len)?;
+    if usize::from(file.number_of_sections) != sections.len() {
+        return Err(WriteError::SectionCount {
+            declared: file.number_of_sections,
+            actual: sections.len(),
+        });
+    }
+    let len = headers_len(opt_size, sections.len()).ok_or(WriteError::Overflow)?;
+    let o = prefix(out, len)?;
     put(o, 0, &DosHeader::new(PE_HEADER_OFFSET).to_bytes());
     put(o, DosHeader::SIZE, &DOS_STUB);
     let mut at = PE_HEADER_OFFSET as usize;
@@ -82,7 +93,7 @@ pub fn write_headers(
         put(o, at, &s.to_bytes());
         at += SectionHeader::SIZE;
     }
-    Some(len)
+    Ok(len)
 }
 
 #[cfg(test)]

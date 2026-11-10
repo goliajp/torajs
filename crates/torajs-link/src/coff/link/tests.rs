@@ -68,9 +68,9 @@ impl Linked {
         let l = &self.out.layout;
         let i = (0..self.out.sections.len())
             .rev()
-            .find(|&i| l.section_va(i) <= va)
+            .find(|&i| l.section_va(i).unwrap() <= va)
             .unwrap();
-        &self.out.sections[i][(va - l.section_va(i)) as usize..][..len]
+        &self.out.sections[i][(va - l.section_va(i).unwrap()) as usize..][..len]
     }
 
     fn u32_at(&self, va: u64) -> u32 {

@@ -57,7 +57,7 @@ fn rel32(field_end: u64, target: u64) -> [u8; 4] {
 }
 
 fn text(layout: &PeLayout) -> Vec<u8> {
-    let t = layout.section_va(0);
+    let t = layout.section_va(0).unwrap();
     let ops = IsaOps::of(Isa::X86_64);
     let stub = t + STUB_AT as u64;
     let mut b = vec![0x48, 0x83, 0xec, 0x28, 0x8b, 0x05];
@@ -76,7 +76,7 @@ fn text(layout: &PeLayout) -> Vec<u8> {
 fn image() -> (PeLayout, Vec<u8>) {
     let layout = PeLayout::new(shape()).unwrap();
     let text = text(&layout);
-    let rva = |i: usize| (layout.section_va(i) - IMAGE_BASE) as u32;
+    let rva = |i: usize| (layout.section_va(i).unwrap() - IMAGE_BASE) as u32;
     let mut pdata = Vec::new();
     for v in [rva(0), rva(0) + MAIN_LEN, rva(5)] {
         pdata.extend(v.to_le_bytes());
@@ -84,7 +84,7 @@ fn image() -> (PeLayout, Vec<u8>) {
     let tls = 42u64.to_le_bytes();
     let data = [7u8; 16];
     let bytes: [&[u8]; 6] = [&text, &data, &[], &tls, &pdata, &XDATA];
-    let out = write_pe(&layout, &bytes, layout.section_va(0)).unwrap();
+    let out = write_pe(&layout, &bytes, layout.section_va(0).unwrap()).unwrap();
     if let Some(path) = std::env::var_os("TORAJS_PE_SAMPLE") {
         std::fs::write(path, &out).unwrap();
     }
@@ -186,7 +186,7 @@ fn imports_resolve_through_the_iat_slot_the_stub_jumps_through() {
         b"ExitProcess"
     );
     let stub = &at_rva(&b, &sections, 0x1000 + STUB_AT as u32)[..6];
-    let field_end = layout.section_va(0) + STUB_AT as u64 + 6;
+    let field_end = layout.section_va(0).unwrap() + STUB_AT as u64 + 6;
     assert_eq!(stub[..2], [0xff, 0x25]);
     assert_eq!(stub[2..], rel32(field_end, slot));
 }
@@ -216,7 +216,7 @@ fn tls_and_exception_directories_point_at_their_sections() {
     let main = at_rva(&b, &sections, 0x1000);
     assert_eq!(
         main[6..10],
-        rel32(layout.section_va(0) + 10, dir.address_of_index)
+        rel32(layout.section_va(0).unwrap() + 10, dir.address_of_index)
     );
 }
 
@@ -252,21 +252,24 @@ fn refuses_shapes_and_bytes_that_disagree() {
     let text = vec![0u8; TEXT_LEN as usize];
     let short: [&[u8]; 6] = [&text, &[0; 15], &[], &[0; 8], &[0; 12], &[0; 8]];
     assert_eq!(
-        write_pe(&layout, &short, layout.section_va(0)),
+        write_pe(&layout, &short, layout.section_va(0).unwrap()),
         Err(PeImageError::WrongBytes { index: 1 })
     );
     let ok: [&[u8]; 6] = [&text, &[0; 16], &[], &[0; 8], &[0; 12], &[0; 8]];
     assert_eq!(
-        write_pe(&layout, &ok, layout.section_va(1)),
+        write_pe(&layout, &ok, layout.section_va(1).unwrap()),
         Err(PeImageError::BadEntry)
     );
     let mut s = shape();
     s.imports[0].symbols[0] = "Exit\0".into();
     let nul = PeLayout::new(s).unwrap();
     assert_eq!(
-        write_pe(&nul, &ok, nul.section_va(0)),
-        Err(PeImageError::BadImport)
+        write_pe(&nul, &ok, nul.section_va(0).unwrap()),
+        Err(PeImageError::Write(WriteError::BadName))
     );
+    assert_eq!(layout.section_va(5).map(|v| v - IMAGE_BASE), Some(0x6000));
+    // the tables section is the writer's, not one of the shape's
+    assert_eq!(layout.section_va(6), None);
 }
 
 #[test]
@@ -280,7 +283,7 @@ fn an_image_without_imports_or_tls_has_no_tables_section() {
     let layout = PeLayout::new(shape).unwrap();
     assert_eq!(layout.tls_index_va(), None);
     assert_eq!(layout.iat_slot_va(0, 0), None);
-    let b = write_pe(&layout, &[&[0xc3]], layout.section_va(0)).unwrap();
+    let b = write_pe(&layout, &[&[0xc3]], layout.section_va(0).unwrap()).unwrap();
     let (file, opt, _) = headers(&b);
     assert_eq!(file.number_of_sections, 1);
     assert!(opt.data_directories.iter().all(|d| d.is_empty()));

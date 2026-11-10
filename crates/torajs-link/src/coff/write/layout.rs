@@ -5,7 +5,9 @@
 //! section's start) are read from here; [`super::image::write_pe`]
 //! then writes the bytes at those same addresses.
 
-use torajs_pe::{ImportDll, ImportTables, OptionalHeader64, TlsDirectory64, align_up, headers_len};
+use torajs_pe::{
+    ImportDll, ImportTables, OptionalHeader64, TlsDirectory64, WriteError, align_up, headers_len,
+};
 
 /// The preferred base of a 64-bit executable, above 4 GiB as Microsoft's
 /// linker places one.
@@ -68,8 +70,10 @@ pub enum PeImageError {
     BadIndex,
     /// An address or size passes 32 bits.
     TooLarge,
-    /// An import names an empty or NUL-holding DLL or function.
-    BadImport,
+    /// The stone crate refused to write the headers or the import
+    /// tables (an import names an empty or NUL-holding DLL or
+    /// function).
+    Write(WriteError),
     /// Section `index`'s bytes are not its shape's `file_size`.
     WrongBytes { index: usize },
     /// The entry point lies in no code section.
@@ -107,12 +111,16 @@ impl PeLayout {
         let import_size = if shape.imports.is_empty() {
             0
         } else {
-            let size = with_tables(&shape.imports, |t| t.size())?;
+            let size = with_tables(&shape.imports, |t| t.size());
             u32::try_from(size).map_err(|_| PeImageError::TooLarge)?
         };
-        let tls_dir = import_size.next_multiple_of(8);
+        let tls_dir = import_size
+            .checked_next_multiple_of(8)
+            .ok_or(PeImageError::TooLarge)?;
         let size = match shape.tls {
-            Some(_) => tls_dir + (TlsDirectory64::SIZE as u32) + TLS_TAIL,
+            Some(_) => tls_dir
+                .checked_add(TlsDirectory64::SIZE as u32 + TLS_TAIL)
+                .ok_or(PeImageError::TooLarge)?,
             None => import_size,
         };
         let tables = TablesLayout {
@@ -121,7 +129,9 @@ impl PeLayout {
             tls_dir,
         };
         let count = shape.sections.len() + usize::from(size > 0);
-        let headers = headers_len(OptionalHeader64::SIZE, count) as u32;
+        let headers = headers_len(OptionalHeader64::SIZE, count)
+            .and_then(|n| u32::try_from(n).ok())
+            .ok_or(PeImageError::TooLarge)?;
         let size_of_headers = align_up(headers, FILE_ALIGNMENT).ok_or(PeImageError::TooLarge)?;
         let spans = shape.sections.iter().map(|s| s.virtual_size);
         let mut rvas = Vec::with_capacity(count);
@@ -143,8 +153,14 @@ impl PeLayout {
         })
     }
 
-    /// The address section `index` starts at.
-    pub fn section_va(&self, index: usize) -> u64 {
+    /// The address section `index` starts at; `None` when the shape
+    /// has no section `index`.
+    pub fn section_va(&self, index: usize) -> Option<u64> {
+        (index < self.shape.sections.len()).then(|| self.va(index))
+    }
+
+    /// The address of section `index`, the tables section counted.
+    pub(super) fn va(&self, index: usize) -> u64 {
         IMAGE_BASE + u64::from(self.rvas[index])
     }
 
@@ -165,7 +181,7 @@ impl PeLayout {
 
     /// The address of the tables section.
     pub(super) fn tables_va(&self) -> u64 {
-        self.section_va(self.shape.sections.len())
+        self.va(self.shape.sections.len())
     }
 
     /// Append one import stub per imported function, in DLL then
@@ -210,10 +226,7 @@ fn check_sections(shape: &PeShape) -> Result<(), PeImageError> {
 }
 
 /// `f` of the stone crate's view of `imports`.
-pub(super) fn with_tables<T>(
-    imports: &[PeImport],
-    f: impl FnOnce(&ImportTables<'_>) -> T,
-) -> Result<T, PeImageError> {
+pub(super) fn with_tables<T>(imports: &[PeImport], f: impl FnOnce(&ImportTables<'_>) -> T) -> T {
     let names: Vec<Vec<&[u8]>> = imports
         .iter()
         .map(|i| i.symbols.iter().map(|s| s.as_bytes()).collect())
@@ -221,12 +234,9 @@ pub(super) fn with_tables<T>(
     let dlls: Vec<ImportDll<'_>> = imports
         .iter()
         .zip(&names)
-        .map(|(i, symbols)| ImportDll {
-            name: i.dll.as_bytes(),
-            symbols,
-        })
+        .map(|(i, symbols)| ImportDll::new(i.dll.as_bytes(), symbols))
         .collect();
-    Ok(f(&ImportTables::new(&dlls)))
+    f(&ImportTables::new(&dlls))
 }
 
 fn import_slots(imports: &[PeImport], tables_rva: u32) -> Result<Vec<Vec<u32>>, PeImageError> {
@@ -241,5 +251,5 @@ fn import_slots(imports: &[PeImport], tables_rva: u32) -> Result<Vec<Vec<u32>>, 
             .map(|(d, i)| (0..i.symbols.len()).map(|s| slot(d, s)).collect())
             .collect::<Option<Vec<Vec<u32>>>>()
             .ok_or(PeImageError::TooLarge)
-    })?
+    })
 }

@@ -46,9 +46,16 @@ impl<'p, 'a> Addrs<'p, 'a> {
         }
     }
 
+    /// The address of image section `section`, one `place` laid out.
+    pub(super) fn section_va(&self, section: usize) -> u64 {
+        self.layout
+            .section_va(section)
+            .expect("placed sections are in the layout")
+    }
+
     fn in_section(&self, (section, off): (usize, u64)) -> Addr {
         Addr {
-            va: self.layout.section_va(section) + off,
+            va: self.section_va(section) + off,
             section: Some(section),
         }
     }
@@ -128,7 +135,7 @@ pub(super) fn section_bytes(
         let (section, off) = addrs.placed.at[&(m, o)];
         let bytes = &mut out[section][off as usize..][..payload.len()];
         bytes.copy_from_slice(payload);
-        let base = addrs.layout.section_va(section) + off;
+        let base = addrs.section_va(section) + off;
         for r in &relocs {
             let RelocTarget::Symbol(row) = r.target else {
                 unreachable!("a COFF relocation names a symbol row");
@@ -154,7 +161,7 @@ fn write_stubs(
 ) -> Result<(), PeLinkError> {
     let (text, first) = addrs.placed.stubs;
     for (k, &n) in (0..).zip(&live.stubs) {
-        let va = addrs.layout.section_va(text) + first + STUB_SIZE * k;
+        let va = addrs.section_va(text) + first + STUB_SIZE * k;
         let mut stub = Vec::new();
         crate::isa_x86_64::write_stub(&mut stub, va, addrs.of(Loc::Slot(n))?.va);
         let at = (first + STUB_SIZE * k) as usize;
@@ -200,7 +207,8 @@ pub(super) fn apply(
             (fits(d, i32::MIN.into(), 1 << 31, r.kind, p)?, 4)
         }
         RelocKind::SecRel32 => {
-            let d = v.wrapping_sub(layout.section_va(section()?) as i64);
+            let start = layout.section_va(section()?);
+            let d = v.wrapping_sub(start.expect("placed sections are in the layout") as i64);
             (fits(d, 0, 1 << 32, r.kind, p)?, 4)
         }
         RelocKind::SectionIndex16 => {

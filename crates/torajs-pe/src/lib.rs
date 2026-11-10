@@ -15,7 +15,8 @@
 //! out too, both pure layout: [`write_headers`] puts the headers and
 //! section table at the start of an image, and [`ImportTables`] lays
 //! out and encodes the import directory, lookup and address tables
-//! and names as one block. Nothing here knows about any particular
+//! and names as one block; both fail with [`WriteError`]. Nothing
+//! here knows about any particular
 //! reader, writer or linker.
 //!
 //! `no_std` without `alloc`, no dependencies, no `unsafe`.
@@ -58,7 +59,7 @@ pub use auxiliary::*;
 pub use basereloc::*;
 pub use directory::*;
 pub use dos::*;
-pub use error::ParseError;
+pub use error::{ParseError, WriteError};
 pub use file_header::*;
 pub use image::*;
 pub use import::*;

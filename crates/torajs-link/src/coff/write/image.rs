@@ -60,7 +60,7 @@ pub fn write_pe(
     let mut out = vec![0u8; end as usize];
     let file = file_header(headers.len());
     let optional = optional_header(layout, &headers, entry);
-    write_headers(&mut out, &file, &optional, &headers).ok_or(PeImageError::TooLarge)?;
+    write_headers(&mut out, &file, &optional, &headers).map_err(PeImageError::Write)?;
     for (h, b) in headers.iter().zip(&contents) {
         let at = h.pointer_to_raw_data as usize;
         out[at..at + b.len()].copy_from_slice(b);
@@ -70,7 +70,7 @@ pub fn write_pe(
 
 fn entry_rva(layout: &PeLayout, entry_va: u64) -> Result<u32, PeImageError> {
     let in_code = layout.shape.sections.iter().enumerate().any(|(i, s)| {
-        let start = layout.section_va(i);
+        let start = layout.va(i);
         s.characteristics & IMAGE_SCN_CNT_CODE != 0
             && (start..start + u64::from(s.file_size)).contains(&entry_va)
     });
@@ -87,12 +87,12 @@ fn tables_bytes(layout: &PeLayout) -> Result<Vec<u8>, PeImageError> {
     let mut out = vec![0u8; t.size as usize];
     if t.import_size > 0 {
         let rva = layout.rvas[layout.shape.sections.len()];
-        with_tables(&layout.shape.imports, |tables| tables.write(&mut out, rva))?
-            .ok_or(PeImageError::BadImport)?;
+        with_tables(&layout.shape.imports, |tables| tables.write(&mut out, rva))
+            .map_err(PeImageError::Write)?;
     }
     if let Some(tls) = layout.shape.tls {
         let template = layout.shape.sections[tls.section];
-        let start = layout.section_va(tls.section);
+        let start = layout.va(tls.section);
         let callbacks = layout.tables_va() + u64::from(t.tls_dir) + TlsDirectory64::SIZE as u64;
         let dir = TlsDirectory64 {
             start_address_of_raw_data: start,
@@ -216,8 +216,7 @@ fn directories(layout: &PeLayout) -> [DataDirectory; IMAGE_NUMBEROF_DIRECTORY_EN
     if t.import_size > 0 {
         let (dir, iat, iat_size) = with_tables(&layout.shape.imports, |x| {
             (x.directory_size(), x.iat_offset(), x.iat_size())
-        })
-        .expect("the layout sized these tables");
+        });
         d[IMAGE_DIRECTORY_ENTRY_IMPORT] = entry(tables_rva, dir);
         d[IMAGE_DIRECTORY_ENTRY_IAT] = entry(tables_rva + iat as u32, iat_size);
     }
