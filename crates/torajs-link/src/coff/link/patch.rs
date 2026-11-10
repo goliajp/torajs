@@ -6,7 +6,8 @@
 //! a thread-local is its offset in the TLS template, `SECTION` the
 //! image section's 1-based index); then the import stubs, and the
 //! `.pdata` entries sorted by function address, the order the
-//! unwinder's binary search reads them in.
+//! unwinder's binary search reads them in. Each 64-bit address written
+//! is a base relocation site.
 
 use std::collections::HashMap;
 
@@ -15,7 +16,7 @@ use torajs_pe::IMAGE_SCN_CNT_CODE;
 use super::PeLinkError;
 use super::place::{Placed, STUB_SIZE};
 use super::pool::Pool;
-use super::reach::Live;
+use super::reach::{Live, moves_with_image};
 use super::resolve::Loc;
 use crate::coff::write::layout::{IMAGE_BASE, PeLayout};
 use crate::member_record::{MemberObject, RelocKind, RelocRecord, RelocTarget};
@@ -104,12 +105,13 @@ impl<'p, 'a> Addrs<'p, 'a> {
     }
 }
 
-/// Each image section's file bytes.
+/// Each image section's file bytes, and the RVAs of the 64-bit
+/// addresses in them.
 pub(super) fn section_bytes(
     pool: &Pool<'_>,
     live: &Live<'_>,
     addrs: &Addrs<'_, '_>,
-) -> Result<Vec<Vec<u8>>, PeLinkError> {
+) -> Result<(Vec<Vec<u8>>, Vec<u32>), PeLinkError> {
     let shape = &addrs.placed.shape;
     let mut out: Vec<Vec<u8>> = shape
         .sections
@@ -124,6 +126,7 @@ pub(super) fn section_bytes(
             vec![fill; s.file_size as usize]
         })
         .collect();
+    let mut sites = Vec::new();
     for &(m, o) in &live.sections {
         if !pool.section(m, o).is_some_and(|s| s.has_file_bytes) {
             continue;
@@ -144,13 +147,16 @@ pub(super) fn section_bytes(
                 .locate(super::pool::SymRef { member: m, row })
                 .expect("reach resolved every relocation");
             apply(bytes, base, r, addrs.of(loc)?, addrs.layout)?;
+            if moves_with_image(r.kind, loc) {
+                sites.push((base + u64::from(r.site) - IMAGE_BASE) as u32);
+            }
         }
     }
     write_stubs(&mut out, live, addrs)?;
     if let Some(p) = addrs.placed.pdata {
         sort_pdata(&mut out[p]);
     }
-    Ok(out)
+    Ok((out, sites))
 }
 
 /// One `jmp *slot(%rip)` per import called by its bare name.

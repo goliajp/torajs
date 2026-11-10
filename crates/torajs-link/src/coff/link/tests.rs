@@ -189,6 +189,17 @@ fn pdata_entries_cover_the_reached_functions_in_address_order() {
 }
 
 #[test]
+fn each_64_bit_address_but_an_absolute_one_is_a_base_relocation_site() {
+    let l = link();
+    let rva = |name| (l.va(name) - IMAGE_BASE) as u32;
+    let mut sites = l.out.base_relocs.clone();
+    sites.sort_unstable();
+    // `table`'s two pointers; `.refptr.absent` holds absolute 0
+    assert_eq!(sites, [rva("table"), rva("table") + 8]);
+    assert!(l.out.layout.shape.base_relocs);
+}
+
+#[test]
 fn unresolved_names_are_listed_sorted() {
     let Err(PeLinkError::Unresolved(names)) = link_pe(&input(&[A])) else {
         panic!("`a` alone linked");

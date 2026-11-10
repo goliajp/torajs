@@ -106,11 +106,13 @@ pub enum PeLinkError {
 }
 
 /// A linked image before its headers are written: the layout fixing
-/// every address, each image section's bytes, and the entry.
+/// every address, each image section's bytes, the RVAs of the 64-bit
+/// addresses in them, and the entry.
 #[derive(Debug)]
 pub struct PeLinked {
     pub layout: PeLayout,
     pub sections: Vec<Vec<u8>>,
+    pub base_relocs: Vec<u32>,
     pub entry_va: u64,
 }
 
@@ -118,7 +120,7 @@ impl PeLinked {
     /// The executable's bytes.
     pub fn write(&self) -> Result<Vec<u8>, PeImageError> {
         let bytes: Vec<&[u8]> = self.sections.iter().map(Vec::as_slice).collect();
-        write_pe(&self.layout, &bytes, self.entry_va)
+        write_pe(&self.layout, &bytes, &self.base_relocs, self.entry_va)
     }
 }
 
@@ -129,7 +131,7 @@ pub fn link_pe(input: &PeLinkInput<'_>) -> Result<PeLinked, PeLinkError> {
     let placed = place::place(&pool, &live)?;
     let layout = PeLayout::new(placed.shape.clone()).map_err(PeLinkError::Layout)?;
     let addrs = Addrs::new(&placed, &layout, &live);
-    let sections = section_bytes(&pool, &live, &addrs)?;
+    let (sections, base_relocs) = section_bytes(&pool, &live, &addrs)?;
     let entry = pool
         .by_name(input.entry.as_bytes(), None)
         .ok()
@@ -142,6 +144,7 @@ pub fn link_pe(input: &PeLinkInput<'_>) -> Result<PeLinked, PeLinkError> {
     Ok(PeLinked {
         layout,
         sections,
+        base_relocs,
         entry_va,
     })
 }

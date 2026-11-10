@@ -164,6 +164,7 @@ pub(super) fn place<'a>(pool: &Pool<'a>, live: &Live<'a>) -> Result<Placed<'a>, 
             align: fills[TLS].align as u32,
         }),
         exception: index[PDATA],
+        base_relocs: live.base_relocs,
     };
     let mut at = HashMap::new();
     for (k, fill) in fills.iter().enumerate() {

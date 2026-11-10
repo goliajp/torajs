@@ -1,6 +1,8 @@
 //! Where each section of a PE32+ executable lands, before any of its
 //! bytes exist: the caller's sections in order, one page apart, then
-//! the tables the link synthesizes (`.idata`). The addresses code
+//! the tables the link synthesizes (`.idata`), then the base
+//! relocations (`.reloc`), whose size is known only once the caller
+//! has patched its sections, which is why it comes last. The addresses code
 //! needs while it is being patched (an IAT slot, the TLS index slot, a
 //! section's start) are read from here; [`super::image::write_pe`]
 //! then writes the bytes at those same addresses.
@@ -21,6 +23,8 @@ pub const FILE_ALIGNMENT: u32 = 0x200;
 pub const STACK_RESERVE: u64 = 8 << 20;
 /// The section holding the import and TLS tables the link writes.
 pub const TABLES_SECTION: &str = ".idata";
+/// The section holding the base relocations.
+pub const RELOC_SECTION: &str = ".reloc";
 
 /// One section the caller lays out: its name, its initialised bytes
 /// (0 for `.bss`), the bytes it spans in memory, and its
@@ -56,6 +60,9 @@ pub struct PeShape {
     pub tls: Option<TlsShape>,
     /// The section holding the `RUNTIME_FUNCTION` table (`.pdata`).
     pub exception: Option<usize>,
+    /// Whether the sections hold 64-bit addresses the loader moves with
+    /// the image, the sites [`super::image::write_pe`] is given.
+    pub base_relocs: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -78,6 +85,12 @@ pub enum PeImageError {
     WrongBytes { index: usize },
     /// The entry point lies in no code section.
     BadEntry,
+    /// A base relocation site whose 8 bytes are not inside one
+    /// section's initialised bytes.
+    BadRelocSite { rva: u32 },
+    /// Base relocation sites given for a shape without
+    /// `base_relocs`, or none for one with it.
+    BaseRelocs,
 }
 
 /// Offsets inside the tables section.
@@ -96,6 +109,9 @@ pub struct PeLayout {
     pub(super) rvas: Vec<u32>,
     pub(super) tables: TablesLayout,
     pub(super) size_of_headers: u32,
+    /// Where `.reloc` starts, when the image has one: past the tables,
+    /// so also the size of the image without it.
+    pub(super) reloc_rva: Option<u32>,
     pub(super) size_of_image: u32,
     /// Each import's IAT slot, by DLL then function.
     slots: Vec<Vec<u32>>,
@@ -128,7 +144,9 @@ impl PeLayout {
             import_size,
             tls_dir,
         };
-        let count = shape.sections.len() + usize::from(size > 0);
+        // the TLS directory holds four addresses
+        let has_reloc = shape.base_relocs || shape.tls.is_some();
+        let count = shape.sections.len() + usize::from(size > 0) + usize::from(has_reloc);
         let headers = headers_len(OptionalHeader64::SIZE, count)
             .and_then(|n| u32::try_from(n).ok())
             .ok_or(PeImageError::TooLarge)?;
@@ -148,6 +166,7 @@ impl PeLayout {
             rvas,
             tables,
             size_of_headers,
+            reloc_rva: has_reloc.then_some(rva),
             size_of_image: rva,
             slots,
         })

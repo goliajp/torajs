@@ -16,7 +16,7 @@ use std::collections::{BTreeSet, HashSet};
 use super::PeLinkError;
 use super::pool::Pool;
 use super::resolve::{Loc, Miss};
-use crate::member_record::{MemberObject, RelocTarget, SectionKind};
+use crate::member_record::{MemberObject, RelocKind, RelocTarget, SectionKind};
 
 pub(super) struct Live<'a> {
     /// `(member, ordinal)` in pull order.
@@ -31,6 +31,9 @@ pub(super) struct Live<'a> {
     pub(super) imports: Vec<u32>,
     /// The imports code calls by their bare name, which get a stub.
     pub(super) stubs: Vec<u32>,
+    /// Whether a live section holds a 64-bit address the loader moves
+    /// with the image.
+    pub(super) base_relocs: bool,
     seen: HashSet<Loc<'a>>,
     unresolved: BTreeSet<String>,
     work: Vec<(u32, u32)>,
@@ -110,7 +113,10 @@ impl<'a> Live<'a> {
                     unreachable!("a COFF relocation names a symbol row");
                 };
                 match pool.locate(pool.row(member, row)?) {
-                    Ok(loc) => self.take(pool, loc)?,
+                    Ok(loc) => {
+                        self.base_relocs |= moves_with_image(r.kind, loc);
+                        self.take(pool, loc)?;
+                    }
                     Err(Miss::Undefined(name)) => {
                         self.unresolved
                             .insert(String::from_utf8_lossy(name).into_owned());
@@ -121,6 +127,13 @@ impl<'a> Live<'a> {
         }
         Ok(())
     }
+}
+
+/// Whether a relocation of `kind` to `loc` writes an address the
+/// loader must move with the image: a 64-bit one to anything but an
+/// absolute symbol.
+pub(super) fn moves_with_image(kind: RelocKind, loc: Loc<'_>) -> bool {
+    kind == RelocKind::Abs64 && !matches!(loc, Loc::Absolute(_))
 }
 
 fn weak_cycle(name: &[u8]) -> PeLinkError {
@@ -146,6 +159,7 @@ pub(super) fn reach<'a>(pool: &Pool<'a>, entry: &str) -> Result<Live<'a>, PeLink
         commons: Vec::new(),
         imports: Vec::new(),
         stubs: Vec::new(),
+        base_relocs: false,
         seen: HashSet::new(),
         unresolved: BTreeSet::new(),
         work: Vec::new(),

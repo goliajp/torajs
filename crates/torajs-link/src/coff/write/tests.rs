@@ -1,7 +1,7 @@
 //! A minimal console image: `main` reads a thread-local through the
 //! TLS index and exits with it through an import stub to
 //! `KERNEL32.dll!ExitProcess`, with one `.pdata` entry and its unwind
-//! info. Set `TORAJS_PE_SAMPLE` to a path to keep the image for
+//! info, and one 64-bit address at the start of `.data`. Set `TORAJS_PE_SAMPLE` to a path to keep the image for
 //! `llvm-readobj` / `llvm-objdump`.
 
 use torajs_pe::*;
@@ -20,6 +20,8 @@ const TEXT_LEN: u32 = STUB_AT as u32 + 6;
 const MAIN_LEN: u32 = 35;
 /// version 1, 4-byte prologue, one code: at 4, UWOP_ALLOC_SMALL 40
 const XDATA: [u8; 8] = [0x01, 0x04, 0x01, 0x00, 0x04, 0x42, 0x00, 0x00];
+/// The RVA of `.data`, holding the image's one 64-bit address.
+const DATA_SITE: u32 = 0x2000;
 
 fn sec(name: &'static str, file_size: u32, virtual_size: u32, flags: u32) -> SectionShape {
     SectionShape {
@@ -49,6 +51,7 @@ fn shape() -> PeShape {
             align: 8,
         }),
         exception: Some(4),
+        base_relocs: true,
     }
 }
 
@@ -84,7 +87,7 @@ fn image() -> (PeLayout, Vec<u8>) {
     let tls = 42u64.to_le_bytes();
     let data = [7u8; 16];
     let bytes: [&[u8]; 6] = [&text, &data, &[], &tls, &pdata, &XDATA];
-    let out = write_pe(&layout, &bytes, layout.section_va(0).unwrap()).unwrap();
+    let out = write_pe(&layout, &bytes, &[DATA_SITE], layout.section_va(0).unwrap()).unwrap();
     if let Some(path) = std::env::var_os("TORAJS_PE_SAMPLE") {
         std::fs::write(path, &out).unwrap();
     }
@@ -111,14 +114,14 @@ fn at_rva<'a>(b: &'a [u8], sections: &[SectionHeader], rva: u32) -> &'a [u8] {
 }
 
 #[test]
-fn headers_describe_a_fixed_base_console_image() {
+fn headers_describe_a_relocatable_console_image() {
     let (_, b) = image();
     let (file, opt, sections) = headers(&b);
     assert_eq!(file.machine, IMAGE_FILE_MACHINE_AMD64);
-    assert_eq!(file.number_of_sections, 7);
+    assert_eq!(file.number_of_sections, 8);
     assert_eq!(
         file.characteristics,
-        IMAGE_FILE_EXECUTABLE_IMAGE | IMAGE_FILE_LARGE_ADDRESS_AWARE | IMAGE_FILE_RELOCS_STRIPPED
+        IMAGE_FILE_EXECUTABLE_IMAGE | IMAGE_FILE_LARGE_ADDRESS_AWARE
     );
     assert_eq!(opt.image_base, 0x1_4000_0000);
     assert_eq!((opt.section_alignment, opt.file_alignment), (0x1000, 0x200));
@@ -126,21 +129,24 @@ fn headers_describe_a_fixed_base_console_image() {
         (opt.address_of_entry_point, opt.base_of_code),
         (0x1000, 0x1000)
     );
-    assert_eq!((opt.size_of_headers, opt.size_of_image), (0x400, 0x8000));
+    assert_eq!((opt.size_of_headers, opt.size_of_image), (0x400, 0x9000));
     assert_eq!(opt.size_of_stack_reserve, 8 << 20);
     assert_eq!(opt.subsystem, IMAGE_SUBSYSTEM_WINDOWS_CUI);
     assert_eq!(
-        opt.dll_characteristics & IMAGE_DLLCHARACTERISTICS_DYNAMIC_BASE,
-        0
+        opt.dll_characteristics,
+        IMAGE_DLLCHARACTERISTICS_DYNAMIC_BASE
+            | IMAGE_DLLCHARACTERISTICS_HIGH_ENTROPY_VA
+            | IMAGE_DLLCHARACTERISTICS_NX_COMPAT
+            | IMAGE_DLLCHARACTERISTICS_TERMINAL_SERVER_AWARE
     );
     assert_eq!(
         (opt.size_of_code, opt.size_of_uninitialized_data),
         (0x200, 0x200)
     );
-    assert_eq!(opt.size_of_initialized_data, 5 * 0x200);
+    assert_eq!(opt.size_of_initialized_data, 6 * 0x200);
     let names: Vec<_> = sections.iter().map(|s| s.name().unwrap()).collect();
     let want = [
-        ".text", ".data", ".bss", ".tls", ".pdata", ".xdata", ".idata",
+        ".text", ".data", ".bss", ".tls", ".pdata", ".xdata", ".idata", ".reloc",
     ];
     for (n, w) in names.iter().zip(want) {
         assert_eq!(*n, Name::Short(w.as_bytes()));
@@ -148,7 +154,13 @@ fn headers_describe_a_fixed_base_console_image() {
     let rvas: Vec<_> = sections.iter().map(|s| s.virtual_address).collect();
     assert_eq!(
         rvas,
-        [0x1000, 0x2000, 0x3000, 0x4000, 0x5000, 0x6000, 0x7000]
+        [
+            0x1000, 0x2000, 0x3000, 0x4000, 0x5000, 0x6000, 0x7000, 0x8000
+        ]
+    );
+    assert_eq!(
+        sections[7].characteristics,
+        IMAGE_SCN_CNT_INITIALIZED_DATA | IMAGE_SCN_MEM_READ | IMAGE_SCN_MEM_DISCARDABLE
     );
     assert_eq!(
         (
@@ -158,7 +170,35 @@ fn headers_describe_a_fixed_base_console_image() {
         (0, 0)
     );
     assert_eq!(sections[3].pointer_to_raw_data, 0x800);
-    assert_eq!(b.len(), 0x400 + 6 * 0x200);
+    assert_eq!(b.len(), 0x400 + 7 * 0x200);
+}
+
+#[test]
+fn base_relocations_cover_the_callers_site_and_the_tls_directory() {
+    let (_, b) = image();
+    let (_, opt, sections) = headers(&b);
+    let dir = opt.data_directories[IMAGE_DIRECTORY_ENTRY_BASERELOC];
+    // page 0x2000: one entry and the pad; the TLS page: four entries
+    assert_eq!((dir.virtual_address, dir.size), (0x8000, 12 + 16));
+    let tls = opt.data_directories[IMAGE_DIRECTORY_ENTRY_TLS].virtual_address;
+    let table = &at_rva(&b, &sections, dir.virtual_address)[..dir.size as usize];
+    let mut sites = Vec::new();
+    let mut at = 0;
+    while at < table.len() {
+        let block = BaseRelocationBlock::parse(&table[at..]).unwrap();
+        let entries = block.entry_count().unwrap() as usize;
+        for i in 0..entries {
+            let e = &table[at + BaseRelocationBlock::SIZE + 2 * i..];
+            let r = BaseRelocation::from_u16(u16::from_le_bytes([e[0], e[1]]));
+            if r.kind == IMAGE_REL_BASED_DIR64 {
+                sites.push(block.virtual_address + u32::from(r.offset));
+            } else {
+                assert_eq!(r.kind, IMAGE_REL_BASED_ABSOLUTE);
+            }
+        }
+        at += block.size_of_block as usize;
+    }
+    assert_eq!(sites, [DATA_SITE, tls, tls + 8, tls + 16, tls + 24]);
 }
 
 #[test]
@@ -250,21 +290,33 @@ fn refuses_shapes_and_bytes_that_disagree() {
     );
     let layout = PeLayout::new(shape()).unwrap();
     let text = vec![0u8; TEXT_LEN as usize];
+    let va0 = layout.section_va(0).unwrap();
     let short: [&[u8]; 6] = [&text, &[0; 15], &[], &[0; 8], &[0; 12], &[0; 8]];
     assert_eq!(
-        write_pe(&layout, &short, layout.section_va(0).unwrap()),
+        write_pe(&layout, &short, &[DATA_SITE], va0),
         Err(PeImageError::WrongBytes { index: 1 })
     );
     let ok: [&[u8]; 6] = [&text, &[0; 16], &[], &[0; 8], &[0; 12], &[0; 8]];
     assert_eq!(
-        write_pe(&layout, &ok, layout.section_va(1).unwrap()),
+        write_pe(&layout, &ok, &[DATA_SITE], layout.section_va(1).unwrap()),
         Err(PeImageError::BadEntry)
     );
+    assert_eq!(
+        write_pe(&layout, &ok, &[], va0),
+        Err(PeImageError::BaseRelocs)
+    );
+    // the field runs past `.data`'s 16 bytes; `.bss` has no file bytes
+    for rva in [DATA_SITE + 9, 0x3000] {
+        assert_eq!(
+            write_pe(&layout, &ok, &[rva], va0),
+            Err(PeImageError::BadRelocSite { rva })
+        );
+    }
     let mut s = shape();
     s.imports[0].symbols[0] = "Exit\0".into();
     let nul = PeLayout::new(s).unwrap();
     assert_eq!(
-        write_pe(&nul, &ok, nul.section_va(0).unwrap()),
+        write_pe(&nul, &ok, &[DATA_SITE], nul.section_va(0).unwrap()),
         Err(PeImageError::Write(WriteError::BadName))
     );
     assert_eq!(layout.section_va(5).map(|v| v - IMAGE_BASE), Some(0x6000));
@@ -273,17 +325,23 @@ fn refuses_shapes_and_bytes_that_disagree() {
 }
 
 #[test]
-fn an_image_without_imports_or_tls_has_no_tables_section() {
+fn an_image_without_imports_tls_or_addresses_has_no_tables_or_reloc_section() {
     let shape = PeShape {
         sections: vec![sec(".text", 1, 1, CODE)],
         imports: vec![],
         tls: None,
         exception: None,
+        base_relocs: false,
     };
     let layout = PeLayout::new(shape).unwrap();
     assert_eq!(layout.tls_index_va(), None);
     assert_eq!(layout.iat_slot_va(0, 0), None);
-    let b = write_pe(&layout, &[&[0xc3]], layout.section_va(0).unwrap()).unwrap();
+    let va0 = layout.section_va(0).unwrap();
+    assert_eq!(
+        write_pe(&layout, &[&[0xc3]], &[0x1000], va0),
+        Err(PeImageError::BaseRelocs)
+    );
+    let b = write_pe(&layout, &[&[0xc3]], &[], va0).unwrap();
     let (file, opt, _) = headers(&b);
     assert_eq!(file.number_of_sections, 1);
     assert!(opt.data_directories.iter().all(|d| d.is_empty()));
