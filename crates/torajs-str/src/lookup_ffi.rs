@@ -9,10 +9,14 @@
 
 use core::cmp::Ordering;
 
+use crate::arg_read::OwnedArg;
 use crate::eq::resolve_payload;
 use crate::lookup::{
-    align_haystack_needle, clamp_from_to_byte_off, code_unit_compare, index_of_with_stride,
-    last_index_of_with_stride, str_len, str_view,
+    align_haystack_needle, code_unit_compare, last_index_of_with_stride, str_len, str_view,
+};
+use crate::lookup_from::{
+    ends_with_from_impl, includes_from_impl, index_of_from_impl, last_index_of_from_impl,
+    starts_with_from_impl,
 };
 
 /// `s.localeCompare(other)` — three-way ordinal compare, returns
@@ -112,23 +116,7 @@ pub unsafe extern "C" fn __torajs_str_starts_with_from(
     sub: *const u8,
     pos: i64,
 ) -> i64 {
-    let (ss, s_len, s_latin1) = unsafe { str_view(s) };
-    let (nn, n_len, n_latin1) = unsafe { str_view(sub) };
-    if n_len == 0 {
-        return 1;
-    }
-    let Some((haystack, needle, stride)) = align_haystack_needle(ss, s_latin1, nn, n_latin1) else {
-        return 0;
-    };
-    let start = clamp_from_to_byte_off(pos, s_len, stride);
-    if start + needle.len() > haystack.len() {
-        return 0;
-    }
-    if &haystack[start..start + needle.len()] == needle.as_ref() {
-        1
-    } else {
-        0
-    }
+    unsafe { starts_with_from_impl::<OwnedArg>(s, sub, pos) }
 }
 
 /// `s.endsWith(needle, end)` — 1 if matches, 0 otherwise. `end`
@@ -143,24 +131,7 @@ pub unsafe extern "C" fn __torajs_str_ends_with_from(
     sub: *const u8,
     end: i64,
 ) -> i64 {
-    let (ss, s_len, s_latin1) = unsafe { str_view(s) };
-    let (nn, n_len, n_latin1) = unsafe { str_view(sub) };
-    if n_len == 0 {
-        return 1;
-    }
-    let Some((haystack, needle, stride)) = align_haystack_needle(ss, s_latin1, nn, n_latin1) else {
-        return 0;
-    };
-    let e_byte = clamp_from_to_byte_off(end, s_len, stride);
-    if e_byte < needle.len() {
-        return 0;
-    }
-    let off = e_byte - needle.len();
-    if &haystack[off..e_byte] == needle.as_ref() {
-        1
-    } else {
-        0
-    }
+    unsafe { ends_with_from_impl::<OwnedArg>(s, sub, end) }
 }
 
 /// `s.indexOf(needle, fromIdx)` — found code-unit index or `-1`.
@@ -173,19 +144,7 @@ pub unsafe extern "C" fn __torajs_str_index_of_from(
     sub: *const u8,
     from: i64,
 ) -> i64 {
-    let (ss, s_len, s_latin1) = unsafe { str_view(s) };
-    let (nn, _, n_latin1) = unsafe { str_view(sub) };
-    if nn.is_empty() {
-        return from.max(0).min(s_len as i64);
-    }
-    let Some((haystack, needle, stride)) = align_haystack_needle(ss, s_latin1, nn, n_latin1) else {
-        return -1;
-    };
-    let start = clamp_from_to_byte_off(from, s_len, stride);
-    match index_of_with_stride(haystack, needle.as_ref(), start, stride) {
-        Some(byte_off) => (byte_off / stride) as i64,
-        None => -1,
-    }
+    unsafe { index_of_from_impl::<OwnedArg>(s, sub, from) }
 }
 
 /// `s.includes(needle, fromIdx)` — 1 if found, 0 otherwise.
@@ -198,20 +157,7 @@ pub unsafe extern "C" fn __torajs_str_includes_from(
     sub: *const u8,
     from: i64,
 ) -> i64 {
-    let (ss, s_len, s_latin1) = unsafe { str_view(s) };
-    let (nn, _, n_latin1) = unsafe { str_view(sub) };
-    if nn.is_empty() {
-        return 1;
-    }
-    let Some((haystack, needle, stride)) = align_haystack_needle(ss, s_latin1, nn, n_latin1) else {
-        return 0;
-    };
-    let start = clamp_from_to_byte_off(from, s_len, stride);
-    if index_of_with_stride(haystack, needle.as_ref(), start, stride).is_some() {
-        1
-    } else {
-        0
-    }
+    unsafe { includes_from_impl::<OwnedArg>(s, sub, from) }
 }
 
 /// `s.lastIndexOf(needle, fromIdx)` — found code-unit index or `-1`.
@@ -224,19 +170,7 @@ pub unsafe extern "C" fn __torajs_str_last_index_of_from(
     sub: *const u8,
     from: i64,
 ) -> i64 {
-    let (ss, s_len, s_latin1) = unsafe { str_view(s) };
-    let (nn, _, n_latin1) = unsafe { str_view(sub) };
-    if nn.is_empty() {
-        return from.max(0).min(s_len as i64);
-    }
-    let Some((haystack, needle, stride)) = align_haystack_needle(ss, s_latin1, nn, n_latin1) else {
-        return -1;
-    };
-    let cap = clamp_from_to_byte_off(from, s_len, stride);
-    match last_index_of_with_stride(haystack, needle.as_ref(), cap, stride) {
-        Some(byte_off) => (byte_off / stride) as i64,
-        None => -1,
-    }
+    unsafe { last_index_of_from_impl::<OwnedArg>(s, sub, from) }
 }
 
 /// `s.lastIndexOf(needle)` — found code-unit index or `-1`.

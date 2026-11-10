@@ -110,10 +110,11 @@ pub(crate) fn write_stderr(bytes: &[u8]) {
     }
 }
 
-pub(crate) mod alloc_canonical;
+pub mod alloc_canonical;
 pub mod append;
 pub mod append_lit;
 pub mod append_substr;
+pub mod arg_read;
 pub mod assign_view;
 pub mod block;
 pub mod block_ffi;
@@ -142,6 +143,7 @@ pub mod literals;
 pub mod locale_id;
 pub mod lookup;
 pub mod lookup_ffi;
+pub mod lookup_from;
 pub mod max_len;
 pub mod method_any;
 pub mod method_any_ext;

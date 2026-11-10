@@ -18,7 +18,7 @@ use crate::max_len::{__torajs_str_too_long, str_len_of};
 /// `is_latin1`, narrowing a UTF-16 payload to Latin-1 when every
 /// unit fits. `src` must be aligned to the encoding's code-unit
 /// stride (callers pass whole-unit byte ranges).
-pub(crate) fn alloc_units_canonical(src: &[u8], is_latin1: bool) -> *mut u8 {
+pub fn alloc_units_canonical(src: &[u8], is_latin1: bool) -> *mut u8 {
     if !is_latin1 {
         let all_narrow = src
             .as_chunks::<2>()
