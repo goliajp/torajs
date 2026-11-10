@@ -41,7 +41,7 @@ use crate::lexer::{self, Token};
 use strict::{
     body_lexes_bare_with, body_prologue_strict, strict_early_error, strict_param_name_error,
 };
-use this_scope::reads_own_this;
+use this_scope::{bind_sloppy_this, own_this_slots};
 
 mod strict;
 mod this_scope;
@@ -54,6 +54,11 @@ pub(super) fn rewrite_function_ctors(ast: &mut Ast) {
     if binds_name(ast, "Function") {
         return;
     }
+    // the sloppy this-binding helper reads both names from the global
+    // scope (`this_scope`), which only a program-level binding reaches;
+    // asked before any dynamic function lands, so their own bindings
+    // do not count
+    let globals_rebound = binds_name(ast, "Object") || binds_name(ast, "globalThis");
     let mut synth = 0usize;
     let mut i = 0;
     while i < ast.exprs.len() {
@@ -150,47 +155,57 @@ pub(super) fn rewrite_function_ctors(ast: &mut Ast) {
                     i += 1;
                     continue;
                 }
-                // A body that touches `this`: a dynamic function is
-                // sloppy (absent a 'use strict' prologue), and a
-                // sloppy function called with an undefined thisArg
-                // binds `this` to the GLOBAL OBJECT (§10.2.1.2
-                // OrdinaryCallBindThis step 5.a.ii) — which tr mints
-                // (the G2 globalThis singleton), so the read rewrites
-                // to the `globalThis` ident and answers the same
-                // object. Harness `fnGlobalObject.js`'s
-                // `Function("return this;")()` is exactly this shape.
+                // A body that reads its own `this`: a dynamic function
+                // is sloppy (absent a 'use strict' prologue), and a
+                // sloppy function binds `this` per §10.2.1.2
+                // OrdinaryCallBindThis — the GLOBAL OBJECT for an
+                // undefined / null thisArg (tr mints it, the G2
+                // globalThis singleton), ToObject of anything else.
+                // Each own read is rewritten to spell that out
+                // (`this_scope::bind_sloppy_this`), so
+                // `Function("return this;")()` (harness
+                // `fnGlobalObject.js`) answers the global object and
+                // `Function("this.x = 1").call(o)` writes to `o`.
                 //
                 // Only a `this` of the synthesized function's OWN scope
-                // asks for any of this (`this_scope`): one that
-                // sits inside a nested function binds that function's
+                // asks for any of this (`this_scope`): one that sits
+                // inside a nested function binds that function's
                 // receiver, so a body whose every `this` is nested
                 // (`function f(){this.p=1}; return f`) lands as is.
-                // The rewrite itself still runs over the flat arena
-                // tail, which is only sound while no nested function
-                // exists: any `function` keyword in the body text (a
-                // token scan, the `body_lexes_bare_with` precedent)
-                // keeps the loud reject — a true arrow (`=>`) pierces
-                // `this` to the synthesized function per §8.3.4, so
-                // arrows do not disqualify.
+                // A body that reads its own `this` AND holds a
+                // `function` keyword (a token scan, the
+                // `body_lexes_bare_with` precedent) keeps the loud
+                // reject, as does a `this` the scope walk cannot place
+                // — a true arrow (`=>`) pierces `this` to the
+                // synthesized function per §8.3.4, so arrows do not
+                // disqualify. The rewrite calls a top-level helper that
+                // names `globalThis` and `Object`, so a program that
+                // binds either one keeps the reject too.
                 // A strict-prologue body needs NO rewrite at all, and
                 // therefore no nesting judgement either: §10.2.1.2 step
                 // 3 passes the thisArg through untouched, which is what
                 // tr's substrate already does for every function it
                 // compiles (`function f() { return this }` answers
                 // `undefined` under a bare call and the receiver under
-                // `.call(o)`, matching bun). The reject that used to
-                // stand here was the whole of it — the runtime was
-                // right all along.
-                let touches_this = is_the_decl && reads_own_this(&parsed[0], ast, arena_before);
-                let this_rewritable = touches_this && !strict_body && !body_lexes_fn_keyword(&body);
-                if this_rewritable {
-                    for e in ast.exprs[arena_before..].iter_mut() {
-                        if matches!(e, Expr::This) {
-                            *e = Expr::Ident("globalThis".into());
+                // `.call(o)`, matching bun).
+                let own_this = if is_the_decl {
+                    own_this_slots(&parsed[0], ast, arena_before)
+                } else {
+                    None
+                };
+                let lands = match &own_this {
+                    _ if strict_body => is_the_decl,
+                    Some(slots) if slots.is_empty() => true,
+                    Some(slots) => {
+                        let bindable = !body_lexes_fn_keyword(&body) && !globals_rebound;
+                        if bindable {
+                            bind_sloppy_this(slots, ast);
                         }
+                        bindable
                     }
-                }
-                if is_the_decl && (!touches_this || strict_body || this_rewritable) {
+                    None => false,
+                };
+                if lands {
                     let mut decl = parsed.pop().unwrap();
                     // The parse assigned spans relative to the
                     // ASSEMBLED text, but the fn-source registry
