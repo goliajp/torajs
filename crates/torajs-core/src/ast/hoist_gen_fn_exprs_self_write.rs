@@ -27,7 +27,7 @@ use super::{Ast, Expr, Stmt, UnaryOp};
 
 mod scope_sites;
 
-use scope_sites::{Site, collect_expr_fns_only, collect_stmt, collect_stmt_fns_only};
+use scope_sites::{Site, collect_expr, collect_expr_fns_only, collect_stmt, collect_stmt_fns_only};
 pub(super) use scope_sites::{ctor_field_inits, list_declares};
 
 /// Rewrite every write to `sn` inside `body`; answers how many.
@@ -49,12 +49,13 @@ pub(crate) fn rewrite_self_name_writes(
 
 /// Rewrite every write to the `const` `name` that sits INSIDE a
 /// function of `stmts` — a declaration's body, a function
-/// expression's, an arrow's — and leave writes at `stmts`' own level
-/// alone. The const-write pass uses it: a `const` written from a
-/// nested function is a runtime TypeError (§9.1.1.1.5
-/// SetMutableBinding on an immutable binding, strict or sloppy),
-/// while the same write at the declaring level stays the checker's.
-/// Answers how many.
+/// expression's, an arrow's — and every increment / decrement of it
+/// at `stmts`' own level, and leave assignments at that level alone.
+/// The const-write pass uses it: a write to a `const` is a runtime
+/// TypeError (§9.1.1.1.5 SetMutableBinding on an immutable binding,
+/// strict or sloppy); an assignment at the declaring level stays the
+/// checker's, which marks it for the assign lane's throw. Answers how
+/// many.
 ///
 /// The binding is read before the throw: SetMutableBinding answers
 /// a binding still in its dead zone with a ReferenceError (step 3)
@@ -63,30 +64,52 @@ pub(crate) fn rewrite_self_name_writes(
 pub(super) fn rewrite_writes_inside_functions(ast: &mut Ast, stmts: &[Stmt], name: &str) -> usize {
     // `stmts` is the list that DECLARES the name (the premise, not
     // a shadow), so no same-level declaration check here.
-    let mut sites: Vec<Site> = Vec::new();
+    let (mut sites, mut all) = (Vec::new(), Vec::new());
     for s in stmts {
         collect_stmt_fns_only(ast, s, name, &mut sites);
+        collect_stmt(ast, s, name, &mut all);
     }
-    apply_const_sites(ast, &sites, name);
-    sites.len()
+    apply_const_sites(ast, &with_level_updates(sites, all), name)
 }
 
 /// [`rewrite_writes_inside_functions`] for a `for` statement whose
 /// head declares the `const` `name`: the head's scope covers the
 /// test, the step and the body (§14.7.4.2).
 pub(super) fn rewrite_writes_inside_functions_of_for(ast: &mut Ast, s: &Stmt, name: &str) -> usize {
-    let mut sites: Vec<Site> = Vec::new();
+    let (mut sites, mut all) = (Vec::new(), Vec::new());
     for e in stmt_exprs(s) {
         collect_expr_fns_only(ast, e, name, &mut sites);
+        collect_expr(ast, e, name, &mut all);
     }
     for c in stmt_children_ref(s) {
         collect_stmt_fns_only(ast, c, name, &mut sites);
+        collect_stmt(ast, c, name, &mut all);
     }
-    apply_const_sites(ast, &sites, name);
-    sites.len()
+    apply_const_sites(ast, &with_level_updates(sites, all), name)
 }
 
-fn apply_const_sites(ast: &mut Ast, sites: &[Site], name: &str) {
+/// Every write to the `const` loop variable `name` in `body` (a `for`
+/// head's test, step and body, or a `for`-of body): an update is
+/// ToNumeric of the binding, then the TypeError. Answers how many.
+pub(crate) fn rewrite_const_loop_writes(ast: &mut Ast, body: &[Stmt], name: &str) -> usize {
+    let mut sites: Vec<Site> = Vec::new();
+    if !list_declares(body, name) {
+        for s in body {
+            collect_stmt(ast, s, name, &mut sites);
+        }
+    }
+    apply_const_sites(ast, &sites, name)
+}
+
+/// The writes from nested functions `fns`, and the increments /
+/// decrements among the writes `all` the declaring level makes.
+fn with_level_updates(mut fns: Vec<Site>, mut all: Vec<Site>) -> Vec<Site> {
+    all.retain(|u| u.value.is_none() && !fns.iter().any(|f| f.eid == u.eid));
+    fns.append(&mut all);
+    fns
+}
+
+fn apply_const_sites(ast: &mut Ast, sites: &[Site], name: &str) -> usize {
     // a candidate's initialization at its import is the `const`'s own
     for site in sites {
         if ast.init_writes.contains(&site.eid) {
@@ -110,6 +133,7 @@ fn apply_const_sites(ast: &mut Ast, sites: &[Site], name: &str) {
         let right = super::readonly_globals::mint_readonly_throw(ast);
         ast.exprs[site.eid.0 as usize] = Expr::Sequence { left: read, right };
     }
+    sites.len()
 }
 
 fn apply_sites(ast: &mut Ast, sites: &[Site], strict: bool) {

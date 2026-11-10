@@ -404,7 +404,7 @@ impl<'a> Parser<'a> {
 
     pub(super) fn throw_on_const_loop_var_writes(&mut self, name: &str, body: Stmt) -> Stmt {
         let mut list = vec![body];
-        crate::ast::rewrite_self_name_writes(&mut self.ast, &list, name, true);
+        crate::ast::rewrite_const_loop_writes(&mut self.ast, &list, name);
         list.pop().expect("the body pushed above")
     }
 }

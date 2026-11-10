@@ -1,0 +1,19 @@
+[package]
+name = "torajs-pe"
+description = "PE32+ / COFF format vocabulary: the constants and fixed-size records of the Microsoft PE and COFF specification (DOS header, COFF file header, PE32+ optional header, section headers, COFF symbols and relocations, import and TLS directories, base relocations, `.lib` archive members), with little-endian encode / decode to fixed-size byte arrays. `no_std`, no allocator, 0 dependencies."
+keywords = ["pe", "coff", "windows", "linker", "no-std"]
+categories = ["development-tools", "no-std", "no-std::no-alloc", "parser-implementations"]
+readme = "README.md"
+documentation = "https://docs.rs/torajs-pe"
+rust-version = "1.85"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+authors.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]

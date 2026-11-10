@@ -7,10 +7,8 @@
 //! while no struct printer is live. Routed here from the
 //! synthesized-name dispatch in `ssa_lower_call_class_synth`.
 
-use crate::ssa::id_hash::HashMap;
-
 use crate::ast::{Expr, ExprId};
-use crate::ssa::{FuncId, Module, Operand, Type};
+use crate::ssa::{Module, Operand, Type};
 use crate::ssa_lower::{LowerCtx, declare_intrinsic};
 
 pub(crate) const INSTALL: &str = "__torajs_blob_inspect_install";
@@ -23,7 +21,7 @@ pub(crate) fn kernel_ty(name: &str) -> Option<crate::check::Type> {
 
 /// Declare the kernel; the caller does so only when the program names
 /// it.
-pub(crate) fn declare(module: &mut Module, fn_table: &mut HashMap<String, FuncId>) {
+pub(crate) fn declare(module: &mut Module, fn_table: &mut crate::ssa::FnTable) {
     declare_intrinsic(
         module,
         fn_table,

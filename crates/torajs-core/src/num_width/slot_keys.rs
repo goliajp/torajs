@@ -45,6 +45,7 @@ impl SlotKeyId {
 pub(crate) enum SlotKeyData {
     Global(Atom),
     Local(Atom, Atom),
+    Decl(Atom, Atom, u32),
     Param(Atom, Atom),
     Ret(Atom),
     Class(Atom),
@@ -164,6 +165,11 @@ impl SlotKeys {
         self.mk(SlotKeyData::Local(f, n))
     }
 
+    pub(crate) fn decl(&self, f: &str, n: &str, d: u32) -> SlotKeyId {
+        let (f, n) = (self.atom(Wtf8::new(f)), self.atom(Wtf8::new(n)));
+        self.mk(SlotKeyData::Decl(f, n, d))
+    }
+
     pub(crate) fn param(&self, f: &str, n: &str) -> SlotKeyId {
         let (f, n) = (self.atom(Wtf8::new(f)), self.atom(Wtf8::new(n)));
         self.mk(SlotKeyData::Param(f, n))
@@ -223,6 +229,7 @@ impl SlotKeys {
         match k {
             SlotKey::Global(n) => self.global(n),
             SlotKey::Local(f, n) => self.local(f, n),
+            SlotKey::Decl(f, n, d) => self.decl(f, n, *d),
             SlotKey::Param(f, n) => self.param(f, n),
             SlotKey::Ret(f) => self.ret(f),
             SlotKey::Class(c) => self.class(c),
@@ -246,6 +253,7 @@ impl SlotKeys {
         let d = match k {
             SlotKey::Global(n) => SlotKeyData::Global(a(n)?),
             SlotKey::Local(f, n) => SlotKeyData::Local(a(f)?, a(n)?),
+            SlotKey::Decl(f, n, d) => SlotKeyData::Decl(a(f)?, a(n)?, *d),
             SlotKey::Param(f, n) => SlotKeyData::Param(a(f)?, a(n)?),
             SlotKey::Ret(f) => SlotKeyData::Ret(a(f)?),
             SlotKey::Class(c) => SlotKeyData::Class(a(c)?),
@@ -264,6 +272,7 @@ impl SlotKeys {
         match self.data(id) {
             SlotKeyData::Global(x) => SlotKey::Global(n(x)),
             SlotKeyData::Local(f, x) => SlotKey::Local(n(f), n(x)),
+            SlotKeyData::Decl(f, x, d) => SlotKey::Decl(n(f), n(x), d),
             SlotKeyData::Param(f, x) => SlotKey::Param(n(f), n(x)),
             SlotKeyData::Ret(f) => SlotKey::Ret(n(f)),
             SlotKeyData::Class(c) => SlotKey::Class(n(c)),

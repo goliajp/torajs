@@ -1,6 +1,8 @@
 //! `x++` / `--x`: the update expression's target and answer. Moved
 //! out of [`crate::check_type_of_misc`].
 
+use std::collections::HashMap;
+
 use crate::ast::{Ast, Expr, ExprId, Stmt};
 use crate::check::{Checker, DiagPush, FnSlot, Type};
 
@@ -63,15 +65,39 @@ pub(crate) fn check_post_incr(
     // own width with no coercion in between; an `any` slot carries
     // the coercion into the runtime step and answers `any` (the
     // result is a Number or, for a BigInt operand, a BigInt).
-    // A `bigint` name steps as a BigInt (ToNumeric hands it back as it
-    // is); a bigint property or element has no lane yet.
-    match ty {
-        Type::Number => Ok(Type::Number),
-        Type::Any => Ok(Type::Any),
-        Type::BigInt if matches!(ast.get_expr(target), Expr::Ident(_)) => Ok(Type::BigInt),
-        other => Err(format!(
+    // A `bigint` name or property steps as a BigInt (ToNumeric hands it
+    // back as it is); a property the program can redefine as an
+    // accessor or shadow with a value of another type answers `any`. A
+    // bigint element has no lane yet.
+    match (ty, ast.get_expr(target)) {
+        (Type::Number, _) => Ok(Type::Number),
+        (Type::Any, _) => Ok(Type::Any),
+        (Type::BigInt, Expr::Member { obj, name }) if redefinable(checker, ast, *obj, name) => {
+            Ok(Type::Any)
+        }
+        (Type::BigInt, Expr::Ident(_) | Expr::Member { .. }) => Ok(Type::BigInt),
+        (other, _) => Err(format!(
             "post-increment requires a number target, got {other:?}"
         )),
+    }
+}
+
+/// Whether a `bigint` property `name` can answer a value of another
+/// type: a definer of the program can make it an accessor, or an
+/// any-lane write can shadow its slot. A receiver of a class type
+/// meets only the stores keyed by a class whose instances it may hold,
+/// as a read of the field does.
+fn redefinable(checker: &mut Checker, ast: &Ast, obj: ExprId, name: &str) -> bool {
+    use crate::ast::named_prop_census::shadow_names::{SlotKind, classed};
+    if ast.accessor_field_names.may(name) {
+        return true;
+    }
+    let recv = checker.expr_types.get(&obj).cloned();
+    match classed::key(ast, recv.as_ref()) {
+        Some(c) => {
+            (checker.shadowed_reads).retypes_in((name, SlotKind::Other), c, &ast.class_parents)
+        }
+        None => checker.shadowed_reads.retypes(name, SlotKind::Other),
     }
 }
 
@@ -103,13 +129,13 @@ fn through_view(
         return None;
     }
     let Expr::Ident(name) = ast.get_expr(target) else {
-        return None;
+        return step_field(checker, ast, target, ty);
     };
     // a function body reaches a top-level binding as a global
     let init = match checker.lookup(name) {
         Some(i) if i.mutable => match i.decl {
             Some(FnSlot::Let(init)) => init,
-            _ => return None,
+            _ => return step_param(checker, ast, name, ty),
         },
         Some(_) => return None,
         None => ast.stmts.iter().find_map(|s| match s {
@@ -123,6 +149,86 @@ fn through_view(
         })?,
     };
     (checker.held_any.stepped_views).insert(target, (init, ty.clone()));
+    Some(Type::Any)
+}
+
+/// [`through_view`] on a `string` or `boolean` property (`(o.s as
+/// any)++`): a typed slot of that kind has no lane that holds the
+/// stepped number, so its [[Set]] parks the number beside the slot and
+/// the object keeps its layout and its identity wherever it flows. On
+/// an instance of a class ([`stepped_class`]) the census keys the store
+/// by the class, so only the reads through a class type that may hold
+/// such an instance type `any`, the update's own target among them,
+/// which then steps through the any lane. Any other receiver is read
+/// as an `any` one by the next check (`(o as any).s++`,
+/// `check_entry::view_writes`), and the census has every typed read of
+/// a field of that name test for the number.
+fn step_field(checker: &mut Checker, ast: &Ast, target: ExprId, ty: &Type) -> Option<Type> {
+    if !matches!(ty, Type::String | Type::Boolean) {
+        return None;
+    }
+    let Expr::Member { obj, name } = ast.get_expr(target) else {
+        return None;
+    };
+    if accessor_may_serve(ast, name) {
+        return None;
+    }
+    if stepped_class(ast, &checker.expr_types, *obj, name).is_none() {
+        checker.held_any.stepped_fields.insert(target);
+    }
+    Some(Type::Any)
+}
+
+/// The class an update through an assertion keys its store by: the
+/// receiver `obj` is an instance of a class the census keys stores by
+/// (`shadow_names::classed::key`), and the stepped field `name` is
+/// declared `string` or `boolean`, which no accessor of the program
+/// may serve. The census reads the update the same way
+/// (`write_hit::typed_store`).
+pub(crate) fn stepped_class<'t>(
+    ast: &Ast,
+    expr_types: &'t HashMap<ExprId, Type>,
+    obj: ExprId,
+    name: &str,
+) -> Option<&'t str> {
+    use crate::ast::named_prop_census::shadow_names::classed;
+    let class = classed::key(ast, expr_types.get(&obj))?;
+    let ann = crate::ast_throw_info::class_field_ann(ast, expr_types, obj, name)?;
+    let stepped = matches!(ann.as_str(), "string" | "boolean");
+    (stepped && !accessor_may_serve(ast, name)).then_some(class)
+}
+
+/// Whether an accessor of the program may serve the property `name`:
+/// the stepped number would reach a setter whose parameter is checked
+/// at its annotation, and the field that setter stores to would keep
+/// its typed reads, so such an update keeps its refusal.
+fn accessor_may_serve(ast: &Ast, name: &str) -> bool {
+    crate::ast::accessor_lookup::accessor_named(ast, name) || ast.accessor_field_names.may(name)
+}
+
+/// [`through_view`] on a parameter `name` of the function being checked
+/// whose type is `string` or `boolean`: the next round declares it
+/// holding an `any` value from the function's entry, as a `let` of that
+/// type holds one, and the signature keeps its type. A parameter of
+/// another type, or one a closure reaches as a capture, is left to the
+/// operand's own type.
+fn step_param(checker: &mut Checker, ast: &Ast, name: &str, ty: &Type) -> Option<Type> {
+    if !matches!(ty, Type::String | Type::Boolean) {
+        return None;
+    }
+    let owner = checker.ret_owner.clone()?;
+    match checker.lookup_with_depth(name) {
+        Some((info, 0)) if !info.captured => {}
+        _ => return None,
+    }
+    let declares = ast.stmts.iter().any(|s| {
+        matches!(s, Stmt::FnDecl { name: f, params, .. }
+            if *f == owner && params.iter().any(|p| p.name == name))
+    });
+    if !declares {
+        return None;
+    }
+    (checker.held_any.stepped_params).insert((owner, name.to_string()));
     Some(Type::Any)
 }
 
@@ -151,6 +257,25 @@ pub(crate) fn refuse_unwidened(checker: &mut Checker) {
     refused.sort_by_key(|(target, _)| target.0);
     for (_, ty) in refused {
         let msg = format!("post-increment requires a number target, got {ty:?}");
+        checker.errors.push_err(msg);
+    }
+}
+
+/// Hand the parameters the last round declared holding an `any` value to
+/// the lowering, and refuse each update [`step_param`] took only after
+/// that round (a specialization's body is checked once): its parameter
+/// keeps its own type.
+pub(crate) fn hand_over_params(checker: &mut Checker, owned_ast: &mut Ast) {
+    let held = &checker.held_any;
+    let mut late: Vec<_> = (held.stepped_params.difference(&held.settled_params))
+        .cloned()
+        .collect();
+    late.sort();
+    (owned_ast.held_any_params).extend(held.settled_params.iter().cloned());
+    let held = &mut checker.held_any;
+    held.stepped_params.clone_from(&held.settled_params);
+    for (f, p) in late {
+        let msg = format!("post-increment requires a number target: parameter `{p}` of `{f}`");
         checker.errors.push_err(msg);
     }
 }

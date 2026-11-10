@@ -38,8 +38,6 @@
 //!   of main. Nothing else runs the job queue in place outside the
 //!   module body's awaits (`ssa_lower_fn::suspend::in_place`).
 
-use crate::ssa::id_hash::HashMap;
-
 use crate::ssa::{FuncId, Module, Type};
 use crate::ssa_lower::declare_intrinsic;
 
@@ -84,10 +82,7 @@ pub(crate) struct RuntimeMiscIds {
     pub anyv_or_default: FuncId,
 }
 
-pub(crate) fn declare(
-    module: &mut Module,
-    fn_table: &mut HashMap<String, FuncId>,
-) -> RuntimeMiscIds {
+pub(crate) fn declare(module: &mut Module, fn_table: &mut crate::ssa::FnTable) -> RuntimeMiscIds {
     RuntimeMiscIds {
         cycle_buffer: declare_intrinsic(
             module,

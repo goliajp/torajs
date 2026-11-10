@@ -132,7 +132,8 @@ pub enum Stmt {
         /// await unwrap with a real user member). The checker unwraps
         /// a Promise(T) element to T under this flag (every
         /// non-thenable awaits to itself per §27.2); the array lane
-        /// routes Promise-typed elements through promise_get_value;
+        /// awaits Promise-typed elements, suspending the frame until
+        /// each settles and reading its value after;
         /// the iterator-protocol lane awaits each `next()` — an async
         /// generator's step methods answer `Promise<IteratorResult>`
         /// per §27.6.

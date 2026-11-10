@@ -19,13 +19,14 @@
 //! type error whatever `k` is. A value that passes and fits a name's own
 //! type is written as typed; one that does not fit it is held as `any`
 //! (§13.15.2 converts nothing), and so is the number an update `(k as
-//! any)++` steps a mutable `let` / `var` of another type to. Two
-//! TypeScript forms are not written yet, and the checker refuses them:
-//! a property or an element given a value that does not fit the field's
-//! or the element's type (a typed field or element slot has no lane
-//! that holds a value of another type), and the same update of a
-//! property, an element, a parameter or a `const` whose type is not
-//! numeric.
+//! any)++` steps a mutable `let` / `var` or a `string` or `boolean`
+//! parameter to, and a `string` or `boolean` property steps through an
+//! `any` receiver; the same update of a `const` is ToNumeric, then the
+//! TypeError. Two TypeScript forms are not written yet, and the checker
+//! refuses them: a property or an element given a value that does not
+//! fit the field's or the element's type (a typed field or element slot
+//! has no lane that holds a value of another type), and the same update
+//! of any other property, an element, or a parameter of another type.
 
 use super::*;
 

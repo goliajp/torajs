@@ -1,0 +1,12 @@
+s0-ababab 0 p0 3 a0 f0
+s1-ababab 1 p1 3 a1 f1
+s2-ababab 2 p2 3 a2 f2
+s3-ababab 3 p3 3 a3 f3
+s0-ababab,s1-ababab,s2-ababab,s3-ababab p0,p1,p2,p3
+s7-ababab s7-ababab true
+6
+s0-ababab p0 a0 0
+s1-ababab p1 a1 3
+s2-ababab p2 a2 6
+s0-ababab|s1-ababab|s2-ababab
+p9 p9 true

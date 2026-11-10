@@ -28,8 +28,6 @@
 //! - **Any unbox / drop**: `anyv_unbox_tag`, `anyv_unbox_value`,
 //!   `anyv_rc_dec` (= legacy `any_box_drop`).
 
-use crate::ssa::id_hash::HashMap;
-
 use crate::ssa::{FuncId, Module, Type};
 use crate::ssa_lower::declare_intrinsic;
 
@@ -258,10 +256,7 @@ pub(crate) struct AnySubstrateIds {
 // callers read by name; same shape as the intrinsics_table /
 // intrinsics_map_set / intrinsics_print_freeze declarations already
 // carved out, and it grows by one line per helper the runtime gains.
-pub(crate) fn declare(
-    module: &mut Module,
-    fn_table: &mut HashMap<String, FuncId>,
-) -> AnySubstrateIds {
+pub(crate) fn declare(module: &mut Module, fn_table: &mut crate::ssa::FnTable) -> AnySubstrateIds {
     // defined inside the fn so `module` / `fn_table` resolve at the
     // macro definition site (macro_rules locals are hygienic) — the
     // chunk 457 intrinsics_object convergence pattern

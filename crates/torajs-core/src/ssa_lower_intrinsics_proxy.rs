@@ -5,8 +5,6 @@
 //! already exist, so the trap dispatch needs no intrinsic of its
 //! own — only the two spellings that MINT one.
 
-use crate::ssa::id_hash::HashMap;
-
 use crate::ssa::{FuncId, Module, Type};
 use crate::ssa_lower::declare_intrinsic;
 
@@ -15,7 +13,7 @@ pub(crate) struct ProxyIds {
     pub proxy_revocable: FuncId,
 }
 
-pub(crate) fn declare(module: &mut Module, fn_table: &mut HashMap<String, FuncId>) -> ProxyIds {
+pub(crate) fn declare(module: &mut Module, fn_table: &mut crate::ssa::FnTable) -> ProxyIds {
     ProxyIds {
         // (target, handler — both borrowed Any) → owned Proxy Any;
         // a non-object argument records the §10.5.14 TypeError and

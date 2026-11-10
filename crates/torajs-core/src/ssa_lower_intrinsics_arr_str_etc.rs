@@ -42,8 +42,6 @@
 //!   `Number.prototype.toLocaleString`, en-US `,`-grouping default;
 //!   plain `join` / `toString` stays on ToString helpers).
 
-use crate::ssa::id_hash::HashMap;
-
 use crate::ssa::{FuncId, Module, Type};
 use crate::ssa_lower::declare_intrinsic;
 
@@ -86,7 +84,7 @@ pub(crate) struct ArrStrEtcIds {
     pub arr_join_any: FuncId,
 }
 
-pub(crate) fn declare(module: &mut Module, fn_table: &mut HashMap<String, FuncId>) -> ArrStrEtcIds {
+pub(crate) fn declare(module: &mut Module, fn_table: &mut crate::ssa::FnTable) -> ArrStrEtcIds {
     // defined inside the fn so `module` / `fn_table` resolve at the
     // macro definition site (macro_rules locals are hygienic) — the
     // chunk 457 intrinsics_object convergence pattern

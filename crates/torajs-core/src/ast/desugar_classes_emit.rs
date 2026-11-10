@@ -149,15 +149,12 @@ fn maybe_rewrite_async_method_body(
     method: &ClassMethod,
 ) -> Option<(Vec<Stmt>, Option<String>)> {
     let mangled = format!("{mangled_prefix}{cname}__{}", mangle_key(&method.name));
-    // Blade 3 moved this body into a generator; the forwarder's
-    // `return __async_drive(...)` already IS the promise.
-    if !ast.async_fns.contains(&mangled) || ast.async_sm_fns.contains(&mangled) {
+    if !ast.async_fns.contains(&mangled) {
         return None;
     }
     let declared_ty = method.return_type.clone().unwrap_or_else(|| "any".into());
-    let ssa = ast.async_ssa.fns.contains(&mangled);
     let (new_body, promise_ty) =
-        super::desugar_async::build_async_body(ast, method.body.clone(), &declared_ty, ssa);
+        super::desugar_async::build_async_body(ast, method.body.clone(), &declared_ty);
     Some((new_body, Some(promise_ty)))
 }
 
@@ -271,20 +268,18 @@ pub(in crate::ast) fn emit_class_instance_methods(
                     rewrite_this_in_ann(&effective_ret, this_ann),
                 )
             });
-        // RFC 20260804-method-rebind-generic-body blade 2 — the
-        // receiver-polymorphic twin, minted off the SAME body the
-        // mono FnDecl gets (async methods clone the rewritten body).
-        // RFC 20260815 刀 5 — accessor faces mint too: a GENERIC
-        // class's dispatch rows retarget at the twin (the mono getter
-        // reads fields at one specialization's offsets), and without
-        // a twin the accessor row was dropped outright — `b.value`
-        // through `any` answered a silent undefined.
+        // the all-`any` twin, minted off the same body the mono gets
+        // (async methods clone the rewritten body); accessor faces mint
+        // too: a generic class's dispatch rows retarget at the twin, as
+        // the mono getter reads fields at one specialization's offsets
         let src = TwinSource {
             mono_name: &fn_name,
             params: &params,
             body: &body,
             type_params: &fn_tp,
             span: m.span,
+            key: (m.accessor_kind.is_none() && !ast.async_fns.contains(&fn_name))
+                .then_some(&m.name),
         };
         super::desugar_classes_generic_twin::mint_generic_twin(ast, tables, src, appended);
         if m.accessor_kind.is_none()
@@ -400,6 +395,7 @@ pub(in crate::ast) fn emit_class_static_methods(
                 body: &body,
                 type_params: &fn_tp,
                 span: sm.span,
+                key: Some(&sm.name),
             };
             super::desugar_classes_generic_twin::mint_static_generic_twin(
                 ast, tables, src, appended,

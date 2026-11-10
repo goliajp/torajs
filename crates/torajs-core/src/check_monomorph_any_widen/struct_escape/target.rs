@@ -9,7 +9,9 @@
 //! twinned only behind a loose value ([`Twinnable::needs_escape`]).
 
 use crate::ast::{Ast, NameRead, Param, Stmt};
-use crate::check::{Checker, Type};
+use std::collections::HashMap;
+
+use crate::check::{Checker, GenericAliasMap, Type};
 use crate::check_type_ann::{resolve_type_ann_full, str_or_arr_ann, struct_shaped_ann};
 use crate::check_type_to_ann::type_to_ann;
 use crate::ssa_lower_parse_type::nullable_inner_boxes;
@@ -99,10 +101,11 @@ fn clone_params(ast: &Ast, target: &str, recv: bool, argv_head: bool) -> Option<
 }
 
 /// The target `target` when this lane can twin it
-/// ([`twin_clone_params`]), declaring at least one non-rest struct,
-/// string, array, `number`, `boolean` or function-typed parameter. A body on the
-/// hidden-argc tier counts only the parameters it may read: one it
-/// never reads binds whatever the call hands it unseen.
+/// ([`twin_clone_params`]), declaring at least one slot a call through
+/// `any` may hand what it cannot hold ([`declares_lossy_slot`]). A body
+/// on the hidden-argc tier counts only its struct slots, and only the
+/// parameters it may read: one it never reads binds whatever the call
+/// hands it unseen.
 pub(in crate::check_monomorph_any_widen) fn widenable_target(
     c: &Checker,
     ast: &Ast,
@@ -128,34 +131,21 @@ pub(in crate::check_monomorph_any_widen) fn widenable_target(
     let headless = ast.headless_argv_fns.contains(target) && !target.starts_with("__new_")
         || ast.this_first_argc_fns.contains_key(target);
     let unseen = unseen_params(ast, target);
-    let slots = || {
-        params[recv_head..]
-            .iter()
-            .filter(|p| !p.is_rest && !unseen.contains(&p.name.as_str()))
-    };
-    let anns = || slots().filter_map(|p| p.type_ann.as_deref());
-    let shaped = anns().any(|ann| {
-        struct_shaped_ann(ann, &c.aliases, &c.generic_alias_decls)
-            || !headless && str_or_arr_ann(ann, &c.aliases, &c.generic_alias_decls)
-    });
-    let scalar = !headless && anns().any(|ann| scalar_ann(c, ann));
-    // a fn-typed slot calls its value through a typed entry, which not
-    // every callable handed over through `any` has: the mono adapter
-    // passes every such call to the twin, where the slot binds the
-    // value as it is
-    let fn_slot = !headless && slots().any(|p| p.type_ann.as_deref().is_some_and(fn_typed_ann));
-    (shaped || scalar || fn_slot).then_some(Twinnable {
+    let slots = || (params[recv_head..].iter()).filter(|p| !unseen.contains(&p.name.as_str()));
+    let shaped = (slots().filter(|p| !p.is_rest))
+        .filter_map(|p| p.type_ann.as_deref())
+        .any(|ann| {
+            struct_shaped_ann(ann, &c.aliases, &c.generic_alias_decls)
+                || !headless && str_or_arr_ann(ann, &c.aliases, &c.generic_alias_decls)
+        });
+    // any other slot that may not hold what a call through `any` hands
+    // it (a `number`, a `Date`, a fn-typed or a typed rest slot) the
+    // mono adapter hands to the twin, which binds the argument as passed
+    let lossy = !headless && declares_lossy_slot(&c.aliases, &c.generic_alias_decls, slots());
+    (shaped || lossy).then_some(Twinnable {
         params,
         needs_escape: !shaped,
     })
-}
-
-/// Does `ann` resolve to `number` or `boolean`?
-fn scalar_ann(c: &Checker, ann: &str) -> bool {
-    matches!(
-        resolve_type_ann_full(ann, &c.aliases, &[], &c.generic_alias_decls),
-        Some(Type::Number | Type::Boolean)
-    )
 }
 
 /// Does one of `params`, past its receiver and argv heads, type a slot
@@ -166,9 +156,13 @@ fn scalar_ann(c: &Checker, ann: &str) -> bool {
 /// `boolean` ([`boxes_as_any`]), or left unannotated with no default;
 /// a rest slot holds every value when its elements travel as `any`.
 /// Every other slot counts.
-pub(super) fn declares_lossy_slot(c: &Checker, params: &[Param]) -> bool {
-    let lane = |ann: &str| resolve_type_ann_full(ann, &c.aliases, &[], &c.generic_alias_decls);
-    (params.iter())
+pub(crate) fn declares_lossy_slot<'p>(
+    aliases: &HashMap<String, Type>,
+    generic_alias_decls: &GenericAliasMap,
+    params: impl IntoIterator<Item = &'p Param>,
+) -> bool {
+    let lane = |ann: &str| resolve_type_ann_full(ann, aliases, &[], generic_alias_decls);
+    (params.into_iter())
         .filter(|p| !matches!(p.name.as_str(), "__env" | "__this" | "__torajs_argv"))
         .any(|p| match (p.type_ann.as_deref(), p.is_rest) {
             (None, rest) => !rest && p.default.is_some(),
@@ -187,16 +181,6 @@ fn boxes_as_any(t: &Type) -> bool {
         Type::Nullable(inner, _) => nullable_inner_boxes(&type_to_ann(inner)),
         _ => false,
     }
-}
-
-/// Does `ann` type a function slot, bare pointer (`__fn(`) or closure
-/// (`__cls(`), optional or not?
-fn fn_typed_ann(ann: &str) -> bool {
-    let t = ann.trim_start();
-    let t = crate::check_type_ann::nullish_marker(t)
-        .map(|(_, r)| r)
-        .unwrap_or(t);
-    t.starts_with("__fn(") || t.starts_with("__cls(")
 }
 
 /// The parameters a body on the hidden-argc tier that reads no

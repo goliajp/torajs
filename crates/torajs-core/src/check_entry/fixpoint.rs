@@ -108,6 +108,7 @@ fn fixpoint_with(
     );
     c.run_full_pipeline(ast);
     let program = Default::default();
+    let mut held_params = 0;
     loop {
         let found = crate::let_widen::collect_cross_type_widen_inits(ast, Some(&c.expr_types));
         let shadowed = ShadowedNames::of_shared(ast, &c.expr_types, &program);
@@ -129,22 +130,18 @@ fn fixpoint_with(
             && !then
             && kept.is_empty()
             && !crossed
+            && c.held_any.stepped_params.len() == held_params
         {
             // no read answers otherwise under the grown set: a run
             // seeded with it would type the program the same
             c.shadowed_reads.names.extend(shadowed);
             crate::check_type_of_post_incr::refuse_unwidened(&mut c);
+            c.held_any.settled_params = c.held_any.stepped_params.clone();
             return c;
         }
-        let mut seed = std::mem::take(&mut c.cross_type_widened);
-        seed.extend(found);
+        held_params = c.held_any.stepped_params.len();
         let mut reads = std::mem::take(&mut c.shadowed_reads).names;
         reads.extend(shadowed);
-        let face_slots = std::mem::take(&mut c.face_slots);
-        let lets = std::mem::take(&mut c.face_mismatch_lets);
-        let params = std::mem::take(&mut c.face_mismatch_params);
-        let mut kept = std::mem::take(&mut c.narrows.capture_kept);
-        kept.extend(std::mem::take(&mut c.narrows.capture_wanted));
         let mut shadow = std::mem::take(&mut c.proto_shadow);
         if exec {
             shadow.seed_exec_written();
@@ -152,14 +149,28 @@ fn fixpoint_with(
         if then {
             shadow.seed_then_open();
         }
-        c = fresh(widen_ret_declared, hidden, reads, shadow);
-        c.cross_type_widened = seed;
-        c.face_slots = face_slots;
-        c.face_mismatch_lets = lets;
-        c.face_mismatch_params = params;
-        c.narrows.capture_kept = kept;
+        let next = fresh(widen_ret_declared, hidden, reads, shadow);
+        c = carried(c, next, found);
         c.run_full_pipeline(ast);
     }
+}
+
+/// The run `next` seeded with what the run `c` gathered that only grows:
+/// the widen set (with the inits the walk `found` over `c`'s types), the
+/// slot and face census, the kept capture narrows and the stepped
+/// parameters.
+fn carried(mut c: Checker, mut next: Checker, found: HashSet<ExprId>) -> Checker {
+    let mut seed = std::mem::take(&mut c.cross_type_widened);
+    seed.extend(found);
+    let mut kept = std::mem::take(&mut c.narrows.capture_kept);
+    kept.extend(std::mem::take(&mut c.narrows.capture_wanted));
+    next.cross_type_widened = seed;
+    next.face_slots = std::mem::take(&mut c.face_slots);
+    next.face_mismatch_lets = std::mem::take(&mut c.face_mismatch_lets);
+    next.face_mismatch_params = std::mem::take(&mut c.face_mismatch_params);
+    next.narrows.capture_kept = kept;
+    next.held_any.stepped_params = std::mem::take(&mut c.held_any.stepped_params);
+    next
 }
 
 /// A checker for one run of [`fixpoint_with`]: the members `reads`

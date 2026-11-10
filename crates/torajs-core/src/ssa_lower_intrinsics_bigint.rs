@@ -20,8 +20,6 @@
 //! - Convert: `bigint_as_int_n(bits, b)`, `bigint_as_uint_n(bits, b)`.
 //! - Lifecycle: `bigint_clone`, `bigint_drop_rc`.
 
-use crate::ssa::id_hash::HashMap;
-
 use crate::ssa::{FuncId, Module, Type};
 use crate::ssa_lower::declare_intrinsic;
 
@@ -74,7 +72,7 @@ pub(crate) struct BigIntIds {
     pub boolean_wrapper_new: FuncId,
 }
 
-pub(crate) fn declare(module: &mut Module, fn_table: &mut HashMap<String, FuncId>) -> BigIntIds {
+pub(crate) fn declare(module: &mut Module, fn_table: &mut crate::ssa::FnTable) -> BigIntIds {
     let bb = &[Type::BigInt, Type::BigInt][..];
     BigIntIds {
         bigint_from_decimal: declare_intrinsic(

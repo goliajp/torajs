@@ -34,10 +34,10 @@
 use core::ffi::c_void;
 
 use crate::combinator_all_fanin::{
-    AllBlock, MODE_ALL, MODE_ALLSETTLED, MODE_ANY, MODE_RACE, attach_elem_job, release_block,
-    wrap_plain,
+    AllBlock, MODE_ALL, MODE_ALLSETTLED, MODE_ANY, MODE_RACE, wrap_plain,
 };
 use crate::combinator_dyn::{IterStepFn, reject_with_pending_throw};
+use crate::combinator_fanin_job::{attach_elem_job, release_block};
 use crate::layout::{REPR_ANY, REPR_HEAP, as_promise};
 
 unsafe extern "C" {

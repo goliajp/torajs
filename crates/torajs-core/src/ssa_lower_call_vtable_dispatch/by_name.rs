@@ -6,7 +6,6 @@
 //! name through the any lane, which finds the body by the instance's own
 //! class and boxes what it takes and answers.
 
-use crate::ssa::id_hash::HashMap;
 use std::collections::HashSet;
 
 use crate::ast::ExprId;
@@ -90,7 +89,7 @@ pub(crate) enum TableBody {
 /// [`TableBody`] of the class row `row` for `m`.
 pub(crate) fn table_body(
     ast: &crate::ast::Ast,
-    fn_table: &HashMap<String, crate::ssa::FuncId>,
+    fn_table: &crate::ssa::FnTable,
     row: &str,
     m: &str,
 ) -> TableBody {

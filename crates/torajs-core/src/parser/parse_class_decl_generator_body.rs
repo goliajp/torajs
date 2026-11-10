@@ -196,15 +196,9 @@ impl<'a> Parser<'a> {
         // An instance receiver carries the declaring class's own name
         // (S2.11): `super.m()` rewrites below to `__cm_<Parent>__<m>`,
         // whose first parameter is the parent's nominal type, and `any`
-        // is not admitted into a heap-typed parameter slot. Naming the
-        // declaring class rather than the parent is what makes the
-        // inherited direction work too — the receiver slot admits a
-        // subclass by prefix layout, so a grandchild instance reaching a
-        // generator declared two levels up still type-checks.
-        //
-        // `static *g()` keeps `any`: there the receiver is the class
-        // object rather than an instance, and no nominal type describes
-        // it.
+        // is not admitted into a heap-typed parameter slot; a subclass
+        // instance passes by prefix layout. `static *g()` keeps `any`:
+        // its receiver is the class object, which no nominal type names.
         let synth_name = format!("{GEN_METHOD_PREFIX}{class_name}__{member_name}");
         if destr_prefix > 0 {
             self.ast
@@ -237,7 +231,12 @@ impl<'a> Parser<'a> {
                 is_rest: false,
             });
         }
-        synth_params.extend(params.iter().cloned());
+        // the forwarder hands a rest over as the array it collected
+        synth_params.extend(params.iter().map(|p| Param {
+            type_ann: (p.type_ann.clone()).or_else(|| p.is_rest.then(|| "any[]".into())),
+            is_rest: false,
+            ..p.clone()
+        }));
         // Knife 2b — the argv rides a trailing `any` param: an
         // ordinary generator param, so the __Gen field / ctor /
         // factory plumbing carries it with zero desugar changes.

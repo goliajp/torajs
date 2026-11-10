@@ -2,10 +2,8 @@
 //! kernel writes whatever it is handed, so the lowering asks the
 //! element domain first, through the runtime's own per-index probes.
 
-use crate::ssa::id_hash::HashMap;
-
 use super::FLAGS_SHIFT;
-use crate::ssa::{BlockId, FuncId, IPred, InstKind, Module, Operand, Terminator, Type};
+use crate::ssa::{BlockId, IPred, InstKind, Module, Operand, Terminator, Type};
 use crate::ssa_lower::{LowerCtx, declare_intrinsic};
 
 /// §10.4.2.1 refusal of a store into one live index: not writable, or
@@ -14,7 +12,7 @@ pub(super) const INDEX_REFUSES_STORE: &str = "__torajs_arr_index_refuses_store";
 /// The accessor pair behind an index, or null (`(arr, idx) -> pair`).
 const INDEX_ACCESSOR: &str = "__torajs_arr_index_accessor";
 
-pub(crate) fn declare(module: &mut Module, fn_table: &mut HashMap<String, FuncId>) {
+pub(crate) fn declare(module: &mut Module, fn_table: &mut crate::ssa::FnTable) {
     declare_intrinsic(
         module,
         fn_table,

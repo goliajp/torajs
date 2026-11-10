@@ -35,9 +35,10 @@
 use std::collections::{HashMap, HashSet, VecDeque};
 
 use super::closure::{all_any, mint_one, outer_binding_ty, typed_outer_writes, untwinned};
+use super::declares_lossy_slot;
 use super::is_twin;
 use super::recv_gate::RecvGate;
-use super::target::{declares_lossy_slot, objlit_accessor_twin_params};
+use super::target::objlit_accessor_twin_params;
 use crate::ast::{Ast, Expr, ExprId, NameRead, Param, Stmt, body_reads};
 use crate::check::Checker;
 use crate::check_monomorph::WorkItem;
@@ -149,7 +150,7 @@ fn nominal_members(c: &Checker, ast: &Ast, from: usize) -> Vec<(String, bool, bo
             }
             let mut args_only = false;
             if !accessor {
-                let gate = gate.get_or_insert_with(|| RecvGate::new(ast, &c.expr_types));
+                let gate = gate.get_or_insert_with(|| RecvGate::new(ast, &c.expr_types, None));
                 args_only = !gate.may_rebind(key);
                 if args_only && !gate.called_off_any(key) {
                     continue;
@@ -181,16 +182,17 @@ fn nominal_members(c: &Checker, ast: &Ast, from: usize) -> Vec<(String, bool, bo
                 p.name == "__this"
                     && (p.type_ann.as_deref()).is_some_and(|a| a.starts_with("__ObjLit_"))
             };
-            (params.iter().any(nominal) && (!args_only || declares_lossy_slot(c, params))).then(
-                || {
-                    (
-                        n.to_string(),
-                        body_reads(ast, body, "__this") != NameRead::No,
-                        accessor,
-                        args_only,
-                    )
-                },
-            )
+            (params.iter().any(nominal)
+                && (!args_only
+                    || declares_lossy_slot(&c.aliases, &c.generic_alias_decls, params.iter())))
+            .then(|| {
+                (
+                    n.to_string(),
+                    body_reads(ast, body, "__this") != NameRead::No,
+                    accessor,
+                    args_only,
+                )
+            })
         })
         .collect()
 }

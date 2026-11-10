@@ -79,7 +79,7 @@ const NARROW_ROUNDS: usize = 2;
 
 /// Analyze every function body. Index-aligned with `module.funcs`.
 pub fn analyze_module(module: &Module) -> Vec<HashMap<ValueId, NumFact>> {
-    let names: Vec<String> = module.funcs.iter().map(|f| f.name.clone()).collect();
+    let names: Vec<String> = module.funcs.iter().map(|f| f.name.to_string()).collect();
     analyze_module_with(module, &names)
 }
 

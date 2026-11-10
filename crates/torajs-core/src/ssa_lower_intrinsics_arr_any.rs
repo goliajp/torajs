@@ -29,8 +29,6 @@
 //!   checking, returns ANY_UNDEF=5 / value=0 for OOB per ES
 //!   §10.4.2.1).
 
-use crate::ssa::id_hash::HashMap;
-
 use crate::ssa::{FuncId, Module, Type};
 use crate::ssa_lower::declare_intrinsic;
 
@@ -105,7 +103,7 @@ pub(crate) struct ArrAnyIds {
     pub arguments_callee: FuncId,
 }
 
-pub(crate) fn declare(module: &mut Module, fn_table: &mut HashMap<String, FuncId>) -> ArrAnyIds {
+pub(crate) fn declare(module: &mut Module, fn_table: &mut crate::ssa::FnTable) -> ArrAnyIds {
     // Single-line declaration table (chunk 457 idiom — macro_rules
     // locals are hygienic, so `module` / `fn_table` resolve at the
     // definition site).

@@ -6,8 +6,6 @@
 //! in the map_set group. Own group per the map_set declare's
 //! no-growth ledger entry (rotation 266).
 
-use crate::ssa::id_hash::HashMap;
-
 use crate::ssa::{FuncId, Module, Type};
 use crate::ssa_lower::declare_intrinsic;
 
@@ -21,7 +19,7 @@ pub(crate) struct SetLikeIds {
     pub setop_setlike: FuncId,
 }
 
-pub(crate) fn declare(module: &mut Module, fn_table: &mut HashMap<String, FuncId>) -> SetLikeIds {
+pub(crate) fn declare(module: &mut Module, fn_table: &mut crate::ssa::FnTable) -> SetLikeIds {
     SetLikeIds {
         relation_setlike: declare_intrinsic(
             module,

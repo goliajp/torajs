@@ -19,8 +19,6 @@
 //! program with no `globalThis` in it — and a program that never wrote
 //! through the object has nothing there for a read to find anyway.
 
-use crate::ssa::id_hash::HashMap;
-
 use crate::ssa::{FuncId, Module, Type};
 use crate::ssa_lower::declare_intrinsic;
 
@@ -35,10 +33,7 @@ pub(crate) struct GlobalObjectIds {
     pub global_fn_declare: FuncId,
 }
 
-pub(crate) fn declare(
-    module: &mut Module,
-    fn_table: &mut HashMap<String, FuncId>,
-) -> GlobalObjectIds {
+pub(crate) fn declare(module: &mut Module, fn_table: &mut crate::ssa::FnTable) -> GlobalObjectIds {
     GlobalObjectIds {
         // (name Str, borrowed) → owned Any, or the recorded
         // ReferenceError and undefined.

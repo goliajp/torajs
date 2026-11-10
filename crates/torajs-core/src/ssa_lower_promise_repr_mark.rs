@@ -20,9 +20,7 @@
 //! Codes mirror `torajs-promise/src/layout.rs::REPR_*` — must move in
 //! lockstep.
 
-use crate::ssa::id_hash::HashMap;
-
-use crate::ssa::{FuncId, InstKind, Module, Operand, Type};
+use crate::ssa::{InstKind, Module, Operand, Type};
 use crate::ssa_lower::{LowerCtx, declare_intrinsic};
 
 /// `__torajs_promise_alloc_fulfilled[_heap]_repr(value, repr)`: the
@@ -30,7 +28,7 @@ use crate::ssa_lower::{LowerCtx, declare_intrinsic};
 pub(crate) const ALLOC_FULFILLED_REPR: &str = "__torajs_promise_alloc_fulfilled_repr";
 pub(crate) const ALLOC_FULFILLED_HEAP_REPR: &str = "__torajs_promise_alloc_fulfilled_heap_repr";
 
-pub(crate) fn declare(module: &mut Module, fn_table: &mut HashMap<String, FuncId>) {
+pub(crate) fn declare(module: &mut Module, fn_table: &mut crate::ssa::FnTable) {
     for name in [ALLOC_FULFILLED_REPR, ALLOC_FULFILLED_HEAP_REPR] {
         declare_intrinsic(
             module,

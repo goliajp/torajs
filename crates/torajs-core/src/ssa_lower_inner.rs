@@ -108,7 +108,7 @@ fn lower_once(
         target,
         ..Module::default()
     };
-    let mut fn_table: crate::ssa::id_hash::HashMap<String, FuncId> = Default::default();
+    let mut fn_table: crate::ssa::FnTable = Default::default();
     let (init_a, init_b, init_c, init_d) =
         declare_intrinsic_batches(&mut module, &mut fn_table, ast);
 
@@ -296,7 +296,7 @@ fn lower_once(
 #[allow(clippy::too_many_arguments)]
 fn register_toplevel_globals(
     ast: &Ast,
-    fn_table: &crate::ssa::id_hash::HashMap<String, FuncId>,
+    fn_table: &crate::ssa::FnTable,
     expr_types: &HashMap<crate::ast::ExprId, crate::check::Type>,
     global_spellings: &HashMap<String, String>,
     aliases: &HashMap<String, Type>,
@@ -317,7 +317,7 @@ fn register_toplevel_globals(
     let cell_fns: HashSet<&str> = fn_table
         .iter()
         .filter(|(_, f)| matches!(module.funcs[f.0 as usize].ret, Type::Closure(_)))
-        .map(|(n, _)| n.as_str())
+        .map(|(n, _)| n)
         .collect();
     let globals = crate::ssa_lower_toplevel_globals::collect_toplevel_globals(
         ast,

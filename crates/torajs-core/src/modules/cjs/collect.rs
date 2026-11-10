@@ -7,6 +7,10 @@ use super::dynamic::{self, Arm};
 use super::{Call, Sites, Target, Unit, load};
 use crate::ast::Ast;
 
+/// A batch of literal requires still to load: the directory they
+/// resolve against, the module that holds them, the calls.
+type Todo = (PathBuf, usize, Vec<(usize, String)>);
+
 /// The modules, each module's file, every `require` call met on the
 /// way, and, for `require(<expr>)`, the requests the program can load.
 #[derive(Default)]
@@ -26,7 +30,7 @@ pub(super) struct Graph {
     keys: HashSet<String>,
     /// the literal requires still to load: the directory they resolve
     /// against, the module that holds them, the calls
-    todo: Vec<(PathBuf, usize, Vec<(usize, String)>)>,
+    todo: Vec<Todo>,
     /// code with `require(<expr>)` calls whose string literals are
     /// still to try as requests: the directory they resolve against,
     /// the module that holds them, the literals

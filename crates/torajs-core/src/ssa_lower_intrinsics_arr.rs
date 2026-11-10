@@ -22,8 +22,6 @@
 //! - shift / unshift / splice: in-place memmove-based head ops.
 //! - reserve / extend / slice: bulk cap mgmt + spread fast-paths.
 
-use crate::ssa::id_hash::HashMap;
-
 use crate::ssa::{FuncId, Module, Type};
 use crate::ssa_lower::declare_intrinsic;
 
@@ -53,7 +51,7 @@ pub(crate) struct ArrIds {
     pub arr_sort_cb: FuncId,
 }
 
-pub(crate) fn declare(module: &mut Module, fn_table: &mut HashMap<String, FuncId>) -> ArrIds {
+pub(crate) fn declare(module: &mut Module, fn_table: &mut crate::ssa::FnTable) -> ArrIds {
     // the cold arm of a push opened in place, reached through
     // `fn_table` by `ssa_lower_arr_grow_kernel`
     declare_intrinsic(

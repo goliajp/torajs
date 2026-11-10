@@ -10,8 +10,6 @@
 //! the any world (dict-mode). Grows one mint + one super pair per tag
 //! as blade 2 walks the remaining builtins.
 
-use crate::ssa::id_hash::HashMap;
-
 use crate::ssa::{FuncId, Module, Type};
 use crate::ssa_lower::declare_intrinsic;
 
@@ -56,7 +54,7 @@ pub(crate) struct ExoticSubclassIds {
 
 pub(crate) fn declare(
     module: &mut Module,
-    fn_table: &mut HashMap<String, FuncId>,
+    fn_table: &mut crate::ssa::FnTable,
 ) -> ExoticSubclassIds {
     let tag_only = &[Type::I64][..];
     let super_pair = &[Type::Any, Type::Any][..];
@@ -90,8 +88,8 @@ pub(crate) fn declare(
     );
     let d =
         |module: &mut Module,
-         fn_table: &mut HashMap<String, FuncId>,
-         name: &str,
+         fn_table: &mut crate::ssa::FnTable,
+         name: &'static str,
          params: &[Type]| declare_intrinsic(module, fn_table, name, params, Type::Any);
     ExoticSubclassIds {
         arr_subclass_alloc: d(

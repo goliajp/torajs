@@ -19,7 +19,7 @@ pub(crate) const CELL_KERNEL: &str = "__torajs_fetch_response";
 /// Declares [`CELL_KERNEL`] for a program that spells `fetch`.
 pub(crate) fn declare_cell(
     module: &mut crate::ssa::Module,
-    fn_table: &mut crate::ssa::id_hash::HashMap<String, crate::ssa::FuncId>,
+    fn_table: &mut crate::ssa::FnTable,
     ast: &crate::ast::Ast,
 ) {
     if (ast.exprs.iter()).any(|e| matches!(e, crate::ast::Expr::Ident(n) if n == "fetch")) {

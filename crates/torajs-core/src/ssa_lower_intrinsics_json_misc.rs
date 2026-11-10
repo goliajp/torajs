@@ -38,8 +38,6 @@
 //!   - `arr_fill(arr, val, start, end) -> Ptr`.
 //!   - `arr_copy_within(arr, target, start, end) -> Ptr`.
 
-use crate::ssa::id_hash::HashMap;
-
 use crate::ssa::{FuncId, Module, Type};
 use crate::ssa_lower::declare_intrinsic;
 
@@ -84,7 +82,7 @@ pub(crate) struct JsonMiscIds {
 // `any_substrate`): the field order is what callers read the ids back
 // out by, so the body is data, not branches. Grows one entry per new
 // intrinsic.
-pub(crate) fn declare(module: &mut Module, fn_table: &mut HashMap<String, FuncId>) -> JsonMiscIds {
+pub(crate) fn declare(module: &mut Module, fn_table: &mut crate::ssa::FnTable) -> JsonMiscIds {
     let s_pp = &[Type::Str, Type::Ptr][..];
     let s_pi = &[Type::Str, Type::Ptr, Type::I64][..];
     let ptr1 = &[Type::Ptr][..];

@@ -15,8 +15,7 @@
 //! Folding the side effects in keeps the caller's Pass 0 a single
 //! line per batch. Same orchestration-only shape as init_a / init_b.
 
-use crate::ssa::id_hash::HashMap;
-use crate::ssa::{FuncId, Module};
+use crate::ssa::Module;
 
 pub(crate) struct InitC {
     pub any_substrate: crate::ssa_lower_intrinsics_any_substrate::AnySubstrateIds,
@@ -45,7 +44,7 @@ pub(crate) struct InitC {
     pub runtime_misc: crate::ssa_lower_intrinsics_runtime_misc::RuntimeMiscIds,
 }
 
-pub(crate) fn declare(module: &mut Module, fn_table: &mut HashMap<String, FuncId>) -> InitC {
+pub(crate) fn declare(module: &mut Module, fn_table: &mut crate::ssa::FnTable) -> InitC {
     let any_substrate = crate::ssa_lower_intrinsics_any_substrate::declare(module, fn_table);
     let global_object = crate::ssa_lower_intrinsics_global_object::declare(module, fn_table);
     let error_slots = crate::ssa_lower_intrinsics_error_slots::declare(module, fn_table);

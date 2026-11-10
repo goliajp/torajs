@@ -87,7 +87,7 @@ pub(super) fn tree(func: &Function, build: impl FnOnce() -> DominatorTree) -> Do
         return t;
     }
     let t = build();
-    TREES.with_borrow_mut(|m| m.insert(func.name.clone(), (key, t.clone())));
+    TREES.with_borrow_mut(|m| m.insert(func.name.to_string(), (key, t.clone())));
     t
 }
 
@@ -96,7 +96,7 @@ pub(super) fn keep(func: &Function, tree: DominatorTree) {
     let key = CfgKey::of(func);
     TREES.with_borrow_mut(|m| match m.get_mut(func.name.as_str()) {
         Some(kept) => *kept = (key, tree),
-        None => drop(m.insert(func.name.clone(), (key, tree))),
+        None => drop(m.insert(func.name.to_string(), (key, tree))),
     });
 }
 
@@ -123,7 +123,7 @@ pub(crate) fn loops(
         exit: dom.exit.clone(),
         loops: l.clone(),
     };
-    LOOPS.with_borrow_mut(|m| m.insert(func.name.clone(), entry));
+    LOOPS.with_borrow_mut(|m| m.insert(func.name.to_string(), entry));
     l
 }
 
@@ -135,7 +135,7 @@ mod tests {
 
     fn func(name: &str, terms: Vec<Terminator>) -> Function {
         Function {
-            name: name.to_string(),
+            name: name.into(),
             params: vec![],
             ret: Type::Void,
             blocks: terms

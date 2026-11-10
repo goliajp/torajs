@@ -12,10 +12,8 @@
 //! declaration takes a module function index that later symbol names
 //! spell.
 
-use crate::ssa::id_hash::HashMap;
-
 use crate::ast::ExprId;
-use crate::ssa::{FuncId, InstKind, Module, Operand, Type};
+use crate::ssa::{InstKind, Module, Operand, Type};
 use crate::ssa_lower::{LowerCtx, declare_intrinsic};
 
 /// The callee names this file lowers, in declaration order.
@@ -41,11 +39,11 @@ pub(crate) fn kernel_ty(name: &str) -> Option<crate::check::Type> {
 
 /// Declare the kernels whose bits are in `used`; the caller passes only
 /// the ones the program names.
-pub(crate) fn declare(module: &mut Module, fn_table: &mut HashMap<String, FuncId>, used: u8) {
+pub(crate) fn declare(module: &mut Module, fn_table: &mut crate::ssa::FnTable, used: u8) {
     for (i, k) in KERNELS.iter().enumerate() {
         if used & (1 << i) != 0 {
             // the value borrowed; [[NumberData]] comes back as its bits
-            declare_intrinsic(module, fn_table, k, &[Type::Any], Type::I64);
+            declare_intrinsic(module, fn_table, *k, &[Type::Any], Type::I64);
         }
     }
 }

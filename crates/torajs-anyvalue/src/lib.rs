@@ -260,7 +260,9 @@ mod method_value_class;
 mod name_get;
 mod private_cursor;
 mod private_foreign;
+mod promise_adopt_forward;
 mod promise_capability;
+mod promise_reaction_ops;
 mod promise_static_patch;
 mod promise_subclass;
 mod promise_thenable;
@@ -2304,7 +2306,6 @@ mod tests {
         __torajs_promise_combinator_dyn_c,
         __torajs_promise_allsettled_dyn,
         __torajs_promise_any_dyn,
-        __torajs_promise_attach_then,
         __torajs_promise_attach_then_ops,
         __torajs_promise_drop,
         __torajs_promise_get_value,

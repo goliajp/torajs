@@ -15,10 +15,8 @@ use std::collections::HashSet;
 
 use torajs_encoding::{Encoding, Family};
 
-use crate::ssa::id_hash::HashMap;
-
 use crate::ast::{Ast, Expr, ExprId};
-use crate::ssa::{FuncId, InstKind, Module, Operand, Type};
+use crate::ssa::{InstKind, Module, Operand, Type};
 use crate::ssa_lower::{LowerCtx, declare_intrinsic};
 
 /// The callee names this file lowers.
@@ -48,13 +46,58 @@ pub(crate) fn has_kernel(e: Encoding) -> bool {
     )
 }
 
-/// The decode kernel of `e`, one [`has_kernel`] answers for: its name
-/// in lowercase with `_` for `-`.
-pub(crate) fn decode_kernel(e: Encoding) -> String {
-    format!(
-        "{DECODE}_{}",
-        e.name().to_ascii_lowercase().replace('-', "_")
-    )
+/// The decode kernel of each encoding [`has_kernel`] answers for, in
+/// `Encoding::ALL` order: `DECODE`, `_`, then the encoding's name in
+/// lowercase with `_` for `-`. Spelled out because a declaration takes
+/// its name as a literal.
+const DECODE_KERNELS: [&str; 38] = [
+    "__torajs_text_decode_ibm866",
+    "__torajs_text_decode_iso_8859_2",
+    "__torajs_text_decode_iso_8859_3",
+    "__torajs_text_decode_iso_8859_4",
+    "__torajs_text_decode_iso_8859_5",
+    "__torajs_text_decode_iso_8859_6",
+    "__torajs_text_decode_iso_8859_7",
+    "__torajs_text_decode_iso_8859_8",
+    "__torajs_text_decode_iso_8859_8_i",
+    "__torajs_text_decode_iso_8859_10",
+    "__torajs_text_decode_iso_8859_13",
+    "__torajs_text_decode_iso_8859_14",
+    "__torajs_text_decode_iso_8859_15",
+    "__torajs_text_decode_iso_8859_16",
+    "__torajs_text_decode_koi8_r",
+    "__torajs_text_decode_koi8_u",
+    "__torajs_text_decode_macintosh",
+    "__torajs_text_decode_windows_874",
+    "__torajs_text_decode_windows_1250",
+    "__torajs_text_decode_windows_1251",
+    "__torajs_text_decode_windows_1252",
+    "__torajs_text_decode_windows_1253",
+    "__torajs_text_decode_windows_1254",
+    "__torajs_text_decode_windows_1255",
+    "__torajs_text_decode_windows_1256",
+    "__torajs_text_decode_windows_1257",
+    "__torajs_text_decode_windows_1258",
+    "__torajs_text_decode_x_mac_cyrillic",
+    "__torajs_text_decode_gbk",
+    "__torajs_text_decode_gb18030",
+    "__torajs_text_decode_big5",
+    "__torajs_text_decode_euc_jp",
+    "__torajs_text_decode_iso_2022_jp",
+    "__torajs_text_decode_shift_jis",
+    "__torajs_text_decode_euc_kr",
+    "__torajs_text_decode_utf_16be",
+    "__torajs_text_decode_utf_16le",
+    "__torajs_text_decode_x_user_defined",
+];
+
+/// The decode kernel of `e`, one [`has_kernel`] answers for.
+pub(crate) fn decode_kernel(e: Encoding) -> &'static str {
+    let at = (Encoding::ALL.into_iter())
+        .filter(|&k| has_kernel(k))
+        .position(|k| k == e)
+        .expect("an encoding with a decode kernel");
+    DECODE_KERNELS[at]
 }
 
 /// The encoding whose decode kernel `name` is.
@@ -130,7 +173,7 @@ pub(crate) fn kernel_ty(name: &str) -> Option<crate::check::Type> {
 
 /// Declare the UTF-8 kernels, then each other kernel the program
 /// names; the caller does so only when the program names one.
-pub(crate) fn declare(ast: &Ast, module: &mut Module, fn_table: &mut HashMap<String, FuncId>) {
+pub(crate) fn declare(ast: &Ast, module: &mut Module, fn_table: &mut crate::ssa::FnTable) {
     let named: HashSet<&str> = (ast.exprs.iter())
         .filter_map(|e| match e {
             Expr::Ident(n) if n.starts_with(DECODE) || n == LABEL_INDEX || n == ENCODING_NAME => {
@@ -141,11 +184,11 @@ pub(crate) fn declare(ast: &Ast, module: &mut Module, fn_table: &mut HashMap<Str
         .collect();
     let kernels = (Encoding::ALL.into_iter()).filter(|&e| has_kernel(e));
     let extra = (kernels.map(decode_kernel))
-        .chain([LABEL_INDEX, ENCODING_NAME, DECODE_KIND].map(String::from))
-        .filter(|n| named.contains(n.as_str()));
-    let base = [LABEL, ENCODE, ENCODE_INTO, ENCODED_LEN, DECODE].map(String::from);
+        .chain([LABEL_INDEX, ENCODING_NAME, DECODE_KIND])
+        .filter(|n| named.contains(n));
+    let base = [LABEL, ENCODE, ENCODE_INTO, ENCODED_LEN, DECODE];
     for name in base.into_iter().chain(extra) {
-        let (params, ret, _) = sig(&name).expect("a kernel of this file");
+        let (params, ret, _) = sig(name).expect("a kernel of this file");
         let params: Vec<Type> = (params.iter())
             .map(|a| match a {
                 Arg::Str => Type::Str,
@@ -153,7 +196,7 @@ pub(crate) fn declare(ast: &Ast, module: &mut Module, fn_table: &mut HashMap<Str
                 Arg::Num => Type::F64,
             })
             .collect();
-        declare_intrinsic(module, fn_table, &name, &params, ret);
+        declare_intrinsic(module, fn_table, name, &params, ret);
     }
 }
 
@@ -207,4 +250,21 @@ pub(crate) fn try_lower(ctx: &mut LowerCtx<'_>, name: &str, args: &[ExprId]) -> 
         ctx.emit_throw_check(None);
     }
     Some(Operand::Value(v))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn each_decode_kernel_is_spelled_from_its_encoding() {
+        let kernels: Vec<Encoding> = (Encoding::ALL.into_iter())
+            .filter(|&e| has_kernel(e))
+            .collect();
+        assert_eq!(kernels.len(), DECODE_KERNELS.len());
+        for e in kernels {
+            let name = e.name().to_ascii_lowercase().replace('-', "_");
+            assert_eq!(decode_kernel(e), format!("{DECODE}_{name}"));
+        }
+    }
 }

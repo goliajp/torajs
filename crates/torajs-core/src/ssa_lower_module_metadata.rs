@@ -21,7 +21,7 @@ use crate::ssa_lower_module_metadata_methods::OwnMethods;
 /// per-factory rows the pool recorded (405-03).
 pub(crate) fn populate_class_layouts(
     ast: &crate::ast::Ast,
-    fn_table: &crate::ssa::id_hash::HashMap<String, ssa::FuncId>,
+    fn_table: &crate::ssa::FnTable,
     boxed_entries: &HashMap<ssa::FuncId, (ssa::FuncId, ssa::SigId)>,
     class_name_to_tag: &HashMap<String, u32>,
     aliases: &HashMap<String, Type>,
@@ -298,7 +298,7 @@ fn collect_this_free_fids(
 /// the `generic_methods` map.
 fn generic_class_placeholder_row(
     ast: &crate::ast::Ast,
-    fn_table: &crate::ssa::id_hash::HashMap<String, ssa::FuncId>,
+    fn_table: &crate::ssa::FnTable,
     boxed_entries: &HashMap<ssa::FuncId, (ssa::FuncId, ssa::SigId)>,
     own_methods: &OwnMethods,
     facts: &crate::ssa_lower_module_metadata_methods::MethodFidFacts<'_>,

@@ -275,7 +275,7 @@ pub(super) fn rewrite_split_for_of(
         return false;
     }
     let mut prefix = Vec::new();
-    lift_ordered(ast, &kids, &mut prefix, &cx.stable, log, cx.mark);
+    lift_ordered(ast, &kids, &mut prefix, &cx.stable, log);
     if !rewrite_list(ast, &mut prefix, cx, log) {
         return false;
     }

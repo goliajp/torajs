@@ -1,8 +1,7 @@
 //! Which of the modules waiting for an `import()` evaluate
 //! asynchronously.
 
-use crate::ast::desugar_async_sm_gate::stmt_suspends;
-use crate::ast::{Ast, Stmt};
+use crate::ast::{Ast, Stmt, stmt_suspends};
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 

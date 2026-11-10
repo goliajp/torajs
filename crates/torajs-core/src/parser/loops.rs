@@ -386,7 +386,7 @@ impl<'a> Parser<'a> {
             let mut list: Vec<Stmt> = hoisted.iter().chain(&hoisted_step).cloned().collect();
             list.extend(cond.into_iter().chain(step).map(Stmt::Expr));
             list.push(*body);
-            crate::ast::rewrite_self_name_writes(&mut self.ast, &list, &name, true);
+            crate::ast::rewrite_const_loop_writes(&mut self.ast, &list, &name);
             Box::new(list.pop().expect("the body pushed above"))
         } else {
             body

@@ -111,7 +111,7 @@ pub(super) fn write(
                 let kind = if number { Kind::Number } else { kind() };
                 return Hit::Name(name.clone(), kind);
             }
-            typed_store::hit(ast, expr_types, (*obj, name), value)
+            typed_store::hit(ast, expr_types, target, value)
         }
         Expr::Index { obj, index } => {
             if !property_receiver(expr_types.get(obj)) {

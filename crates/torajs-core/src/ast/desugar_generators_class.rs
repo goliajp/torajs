@@ -140,7 +140,13 @@ pub(super) fn assemble_generator_class_and_factory(
     // named `arguments` (the body rewrite minted `this.arguments`
     // reads; the ctor's own param named `arguments` is exactly the
     // sloppy shadow the arguments pass already exempts).
-    let mut ctor_params = gen_params.clone();
+    // a rest arrives collected: the factory hands the ctor its array
+    let mut ctor_params: Vec<Param> = (gen_params.iter())
+        .map(|p| Param {
+            is_rest: false,
+            ..p.clone()
+        })
+        .collect();
     if captures_arguments {
         class_fields.push(("arguments".into(), "any".into()));
         ctor_params.push(Param {

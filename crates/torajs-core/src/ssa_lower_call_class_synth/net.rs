@@ -11,10 +11,8 @@
 //! Declared only for a program that calls them, as every declaration
 //! takes a module function index that later symbol names spell.
 
-use crate::ssa::id_hash::HashMap;
-
 use crate::ast::ExprId;
-use crate::ssa::{FuncId, InstKind, Module, Operand, Type};
+use crate::ssa::{InstKind, Module, Operand, Type};
 use crate::ssa_lower::{LowerCtx, declare_intrinsic, intern_arr_layout};
 
 /// What every kernel name starts with: most names leave at it.
@@ -120,7 +118,7 @@ fn ssa_param(p: P) -> Type {
 
 /// Declare every kernel; the caller does so only when the program
 /// names one.
-pub(crate) fn declare(module: &mut Module, fn_table: &mut HashMap<String, FuncId>) {
+pub(crate) fn declare(module: &mut Module, fn_table: &mut crate::ssa::FnTable) {
     for name in ALL {
         let (params, ret) = sig(name).expect("listed kernels have signatures");
         let params: Vec<Type> = params.iter().map(|&p| ssa_param(p)).collect();

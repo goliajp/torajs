@@ -9,7 +9,9 @@
 //! sniff forgets it and a return of it falls to `any`. A mutable
 //! binding a closure in the body captures may be reassigned in the
 //! closure's lifted body, which this walk cannot see, so the sniff
-//! forgets it too.
+//! forgets it too. So does a `string` / `boolean` binding an update
+//! steps: only `(k as any)++` and its kin are legal there, and they
+//! leave a number in it (§13.4.2.1 - §13.4.5.1).
 
 use std::collections::{HashMap, HashSet};
 
@@ -26,9 +28,17 @@ pub(super) fn drop_rebound(
     binds: &mut HashMap<String, String>,
     fn_sigs: &HashMap<String, String>,
 ) {
-    let (assigned, captured_mutable) = assigned_values(exprs, body);
+    let (assigned, captured_mutable, stepped) = assigned_values(exprs, body);
     for name in captured_mutable {
         binds.remove(&name);
+    }
+    for name in stepped {
+        if binds
+            .get(&name)
+            .is_some_and(|a| matches!(a.as_str(), "string" | "boolean"))
+        {
+            binds.remove(&name);
+        }
     }
     drop_held(exprs, body, binds, fn_sigs);
     loop {
@@ -89,14 +99,19 @@ fn drop_held(
     }
 }
 
-/// Every `name = value` rhs in `body`, by name, and the mutable
-/// `let`s of `body` some closure made in it captures. A nested
-/// function is its own scope and is not entered.
+/// Every `name = value` rhs in `body`, by name, the mutable `let`s of
+/// `body` some closure made in it captures, and the names an update
+/// steps. A nested function is its own scope and is not entered.
 fn assigned_values(
     exprs: AstExprsView,
     body: &[Stmt],
-) -> (HashMap<String, Vec<ExprId>>, HashSet<String>) {
+) -> (
+    HashMap<String, Vec<ExprId>>,
+    HashSet<String>,
+    HashSet<String>,
+) {
     let mut out: HashMap<String, Vec<ExprId>> = HashMap::new();
+    let mut stepped: HashSet<String> = HashSet::new();
     let mut mutable: HashSet<&str> = HashSet::new();
     let mut captured: HashSet<&str> = HashSet::new();
     let mut stmts: Vec<&Stmt> = body.iter().collect();
@@ -120,6 +135,11 @@ fn assigned_values(
         {
             out.entry(name.clone()).or_default().push(*value);
         }
+        if let Expr::PostIncr { target, .. } = node
+            && let Expr::Ident(name) = &exprs[target.0 as usize]
+        {
+            stepped.insert(name.clone());
+        }
         if let Expr::Closure { captures, .. } = node {
             captured.extend(captures.iter().map(String::as_str));
         }
@@ -129,5 +149,5 @@ fn assigned_values(
         .intersection(&captured)
         .map(|s| s.to_string())
         .collect();
-    (out, captured_mutable)
+    (out, captured_mutable, stepped)
 }

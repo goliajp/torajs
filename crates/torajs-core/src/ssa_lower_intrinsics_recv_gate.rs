@@ -8,8 +8,6 @@
 //! (the 398-11 any-boundary family) grow here, not in the
 //! `any_substrate` declare (registered no-growth).
 
-use crate::ssa::id_hash::HashMap;
-
 use crate::ssa::{FuncId, Module, Type};
 use crate::ssa_lower::declare_intrinsic;
 
@@ -29,7 +27,7 @@ pub(crate) struct RecvGateIds {
     pub anyv_require_object_coercible: FuncId,
 }
 
-pub(crate) fn declare(module: &mut Module, fn_table: &mut HashMap<String, FuncId>) -> RecvGateIds {
+pub(crate) fn declare(module: &mut Module, fn_table: &mut crate::ssa::FnTable) -> RecvGateIds {
     RecvGateIds {
         closure_call_with_this: declare_intrinsic(
             module,

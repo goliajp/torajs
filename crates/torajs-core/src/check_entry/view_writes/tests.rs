@@ -56,8 +56,12 @@ fn an_update_without_a_lane_stays_refused() {
     };
     refused("let k: string = \"5\";\n(k as unknown)++;\nconsole.log(k);\n");
     refused("let k: string = \"5\";\n(k as string)++;\nconsole.log(k);\n");
-    refused("function f(k: string): void { (k as any)++; }\nf(\"1\");\n");
-    refused("const o: { s: string } = { s: \"1\" };\n(o.s as any)++;\nconsole.log(o.s);\n");
+    // a parameter of an object type, and one a closure steps
+    refused("function f(k: { a: number }): void { (k as any)++; }\nf({ a: 1 });\n");
+    refused(concat!(
+        "function f(k: string): void {\n  const g = (): void => { (k as any)++; };\n",
+        "  g();\n}\nf(\"1\");\n",
+    ));
     // annotations the widen marks but leaves holding their own type
     refused("let xs: number[] = [1];\n(xs as any)++;\nconsole.log(xs);\n");
     refused("let m: Map<string, number> = new Map();\n(m as any)++;\nconsole.log(m);\n");
@@ -81,4 +85,95 @@ fn an_update_through_a_view_tsc_refuses_as_a_conversion_is_accepted() {
     // asserted type, so this is accepted as `(k as unknown as number)++`
     // is, and steps `k` to 6
     accepted("let k: string = \"5\";\n(k as number)++;\nconsole.log(k);\n");
+}
+
+#[test]
+fn an_update_through_an_assertion_steps_a_scalar_parameter() {
+    accepted("function f(k: string): void { (k as any)++; }\nf(\"1\");\n");
+    accepted("function f(k: boolean): any { return --(k as any); }\nf(true);\n");
+    accepted(concat!(
+        "function f(k: string, n: number): string {\n  (k as any)--;\n",
+        "  return typeof k + n;\n}\nconsole.log(f(\"1\", 2));\n",
+    ));
+}
+
+#[test]
+fn an_update_of_a_const_is_its_runtime_throw() {
+    // the const-write pass rewrites the update in place, at the
+    // declaring level too, to ToNumeric of the binding, then the throw
+    let updates_left = |src: &str| {
+        let tokens = crate::lexer::tokenize(src).expect(src);
+        let mut ast = crate::parser::parse(src, &tokens).expect(src);
+        crate::ast::rewrite_const_writes_in_functions(&mut ast);
+        (ast.exprs.iter())
+            .filter(|e| matches!(e, crate::ast::Expr::PostIncr { .. }))
+            .count()
+    };
+    assert_eq!(updates_left("const k: string = \"5\";\n(k as any)++;\n"), 0);
+    assert_eq!(updates_left("const k = 5;\n--k;\n"), 0);
+    assert_eq!(updates_left("const k = 5n;\nk++;\n"), 0);
+    assert_eq!(
+        updates_left("function g(): void { const k = \"5\"; ++(k as any); }\n"),
+        0
+    );
+    // a `for` / `for`-of head's own binding, one name or two
+    assert_eq!(updates_left("for (const k of [5]) { (k as any)++; }\n"), 0);
+    assert_eq!(updates_left("for (const k = 5; ; ) { k++; break; }\n"), 0);
+    assert_eq!(
+        updates_left("for (const k = 5, j = 6; ; ) { k++; --j; break; }\n"),
+        0
+    );
+    // a block's own binding shadows the outer `let`
+    assert_eq!(updates_left("let k = 0;\n{ const k = 1; k++; }\nk++;\n"), 1);
+}
+
+#[test]
+fn an_update_through_an_assertion_steps_a_string_or_boolean_property() {
+    accepted("const o = { s: \"5\", n: 1 };\n(o.s as any)++;\nconsole.log(o.s, o.n + 1);\n");
+    accepted("let o = { b: true };\n--(o.b as any);\nconsole.log(o.b);\n");
+    accepted("function f(): void { const o = { s: \"1\" }; ++(o.s as any); }\nf();\n");
+    accepted("const o: { s: string } = { s: \"1\" };\n(o.s as any)++;\nconsole.log(o.s);\n");
+    accepted("function f(x: { s: string }): void { (x.s as any)--; }\nf({ s: \"1\" });\n");
+}
+
+#[test]
+fn an_update_through_an_assertion_of_a_property_an_accessor_serves_stays_refused() {
+    let refused = |src: &str| {
+        let tokens = crate::lexer::tokenize(src).expect(src);
+        let mut ast = crate::parser::parse(src, &tokens).expect(src);
+        crate::ast::desugar_classes(&mut ast);
+        crate::ast::lift_arrow_fns(&mut ast);
+        let e = crate::check::check_with_types(&ast)
+            .map(|_| ())
+            .expect_err(src);
+        assert!(
+            e.contains("post-increment requires a number target, got String"),
+            "{e}\n{src}"
+        );
+    };
+    let pair = concat!(
+        "class G {\n  _s: string = \"5\";\n  get s(): string { return this._s; }\n",
+        "  set s(v: string) { this._s = v; }\n}\n",
+    );
+    refused(&format!(
+        "{pair}const g = new G();\n(g.s as any)++;\nconsole.log(g._s);\n"
+    ));
+    // a field of the same name elsewhere is reached by name too
+    refused(&format!(
+        "{pair}const o = {{ s: \"1\" }};\n(o.s as any)++;\nconsole.log(o.s);\n"
+    ));
+    refused(concat!(
+        "class H {\n  static _s: string = \"5\";\n  static get s(): string { return H._s; }\n",
+        "  static set s(v: string) { H._s = v; }\n}\n(H.s as any)++;\nconsole.log(H._s);\n",
+    ));
+    // a subclass's accessor over a base class's field
+    refused(concat!(
+        "class F { s: string = \"5\"; }\nclass K extends F {\n  _t: string = \"7\";\n",
+        "  get s(): string { return this._t; }\n  set s(v: string) { this._t = v; }\n}\n",
+        "const f: F = new K();\n(f.s as any)++;\nconsole.log(f.s);\n",
+    ));
+    refused(concat!(
+        "let t: string = \"5\";\nconst o = { get s(): string { return t; }, ",
+        "set s(v: string) { t = v; } };\n(o.s as any)++;\nconsole.log(t);\n",
+    ));
 }

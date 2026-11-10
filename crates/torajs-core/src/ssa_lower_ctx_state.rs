@@ -181,8 +181,22 @@ impl<'a> LowerCtx<'a> {
         if self.is_main_fn {
             crate::num_width::SlotKey::Global(name.to_string())
         } else {
-            crate::num_width::SlotKey::Local(self.f.name.clone(), name.to_string())
+            crate::num_width::SlotKey::Local(self.f.name.to_string(), name.to_string())
         }
+    }
+
+    /// The num_width SlotKey of the scalar `let` binding whose
+    /// initializer is `init`: the declaration's own key where the
+    /// analysis keyed the name's same-named declarations apart.
+    pub(crate) fn num_width_decl_key(
+        &self,
+        name: &str,
+        init: crate::ast::ExprId,
+    ) -> crate::num_width::SlotKey {
+        if self.is_main_fn {
+            return self.num_width_local_key(name);
+        }
+        self.num_f64_slots.decl_key(&self.f.name, name, init)
     }
 
     /// True iff the current block hasn't been terminated yet (still has the

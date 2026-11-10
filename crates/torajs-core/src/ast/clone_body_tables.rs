@@ -114,7 +114,6 @@ pub(crate) fn migrate(cloner: &mut BodyCloner<'_>) {
     copy_set!(cloner, pairs, fn_shadowed_new);
     copy_set!(cloner, pairs, fnexpr_bind_local_inits);
     copy_set!(cloner, pairs, async_fn_value_exprs);
-    copy_set!(cloner, pairs, async_sm_value_exprs);
     copy_set!(cloner, pairs, async_ssa.value_exprs);
     copy_set!(cloner, pairs, async_ssa.return_calls);
     // the async desugar's own settle calls: a cloned body's are its

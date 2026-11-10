@@ -24,8 +24,6 @@
 //! - **ArrIter** (P6.4c-C3): same shape as MapIter, distinct
 //!   intrinsics for `Array<Any>` source layout.
 
-use crate::ssa::id_hash::HashMap;
-
 use crate::ssa::{FuncId, Module, Type};
 use crate::ssa_lower::declare_intrinsic;
 
@@ -79,7 +77,7 @@ pub(crate) struct MapSetIds {
 // read site) or trade line count for a `decl!(name, params, ret)` macro
 // that saves ≤ 3 lines per entry against the added macro-hygiene cost.
 // Same rationale as `ssa_lower_intrinsics_table.rs::build`.
-pub(crate) fn declare(module: &mut Module, fn_table: &mut HashMap<String, FuncId>) -> MapSetIds {
+pub(crate) fn declare(module: &mut Module, fn_table: &mut crate::ssa::FnTable) -> MapSetIds {
     let set_pair = &[Type::Set, Type::Set][..];
     MapSetIds {
         map_create: declare_intrinsic(module, fn_table, "__torajs_map_create", &[], Type::Map),

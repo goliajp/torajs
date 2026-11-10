@@ -13,7 +13,10 @@
 //! a pass that walks a map and feeds what it reads back into the same
 //! walk must take its inputs from a snapshot or sort first.
 
+use std::borrow::Cow;
 use std::hash::{BuildHasherDefault, Hasher};
+
+use super::FuncId;
 
 pub type HashMap<K, V> = std::collections::HashMap<K, V, BuildHasherDefault<IdHasher>>;
 pub type HashSet<T> = std::collections::HashSet<T, BuildHasherDefault<IdHasher>>;
@@ -74,6 +77,61 @@ impl Hasher for IdHasher {
     #[inline]
     fn finish(&self) -> u64 {
         self.hash
+    }
+}
+
+/// The functions the lowering finds by name. A runtime intrinsic is
+/// named by a literal, which the table borrows instead of copying: a
+/// build declares about a thousand of them, and an owned copy of each
+/// name was one allocation and one free per declaration.
+#[derive(Default)]
+pub struct FnTable(HashMap<Cow<'static, str>, FuncId>);
+
+impl FnTable {
+    pub fn get(&self, name: &str) -> Option<&FuncId> {
+        self.0.get(name)
+    }
+
+    pub fn contains_key(&self, name: &str) -> bool {
+        self.0.contains_key(name)
+    }
+
+    pub fn insert(&mut self, name: impl Into<Cow<'static, str>>, id: FuncId) -> Option<FuncId> {
+        self.0.insert(name.into(), id)
+    }
+
+    pub fn reserve(&mut self, additional: usize) {
+        self.0.reserve(additional);
+    }
+
+    pub fn iter(&self) -> impl Iterator<Item = (&str, &FuncId)> {
+        self.0.iter().map(|(n, f)| (&**n, f))
+    }
+
+    pub fn keys(&self) -> impl Iterator<Item = &str> {
+        self.0.keys().map(|n| &**n)
+    }
+}
+
+impl<N: Into<Cow<'static, str>>> FromIterator<(N, FuncId)> for FnTable {
+    fn from_iter<I: IntoIterator<Item = (N, FuncId)>>(iter: I) -> Self {
+        FnTable(iter.into_iter().map(|(n, f)| (n.into(), f)).collect())
+    }
+}
+
+impl std::ops::Index<&str> for FnTable {
+    type Output = FuncId;
+
+    fn index(&self, name: &str) -> &FuncId {
+        &self.0[name]
+    }
+}
+
+impl std::ops::Index<&String> for FnTable {
+    type Output = FuncId;
+
+    fn index(&self, name: &String) -> &FuncId {
+        &self.0[name.as_str()]
     }
 }
 

@@ -1,0 +1,8 @@
+sync
+tick 1
+x 1
+tick 2
+x 2
+x 3
+sum 6
+done 6

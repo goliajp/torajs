@@ -89,10 +89,10 @@ pub(super) fn walk_expr(ast: &Ast, eid: ExprId, bound: &mut Bound<'_>, out: &mut
             // lift excludes it from that arrow's own captures, but an
             // encloser walked FIRST sees the still-raw body: the arena
             // is walked in index order, and a wrapper the generator
-            // hoist mints for an async value reuses an ExprId minted
-            // AFTER its enclosers (`desugar_async_sm_values`), so the
-            // encloser's captures grew a `__genenv_N` nothing binds
-            // (642-05: "unknown identifier `__genenv_29`").
+            // hoist mints can reuse an ExprId minted AFTER its
+            // enclosers, so the encloser's captures grew a
+            // `__genenv_N` nothing binds (642-05: "unknown identifier
+            // `__genenv_29`").
             if let Some(sn) = ast.fn_expr_self_names.get(&eid) {
                 bound.names.push(sn.clone());
             }

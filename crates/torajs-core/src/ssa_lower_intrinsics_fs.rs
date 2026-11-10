@@ -19,8 +19,6 @@
 //!   failure or non-regular file; consumed by `Bun.file(p).size` +
 //!   future `fs.statSync(p).size`)
 
-use crate::ssa::id_hash::HashMap;
-
 use crate::ast::{Ast, Expr};
 use crate::ssa::{FuncId, Module, Type};
 use crate::ssa_lower::declare_intrinsic;
@@ -36,7 +34,7 @@ pub(crate) struct FsIds {
     pub fs_size_sync: FuncId,
 }
 
-pub(crate) fn declare(module: &mut Module, fn_table: &mut HashMap<String, FuncId>) -> FsIds {
+pub(crate) fn declare(module: &mut Module, fn_table: &mut crate::ssa::FnTable) -> FsIds {
     FsIds {
         fs_read_file_sync: declare_intrinsic(
             module,
@@ -108,11 +106,7 @@ pub(crate) const INSPECT_STR: &str = "__torajs_fs_inspect_str";
 
 /// Declares the errno-answering helpers for a program that reads the
 /// `fs` runtime namespace.
-pub(crate) fn declare_errno(
-    module: &mut Module,
-    fn_table: &mut HashMap<String, FuncId>,
-    ast: &Ast,
-) {
+pub(crate) fn declare_errno(module: &mut Module, fn_table: &mut crate::ssa::FnTable, ast: &Ast) {
     let ns = crate::modules::load_builtin::RESERVED_FS;
     if !(ast.exprs.iter()).any(|e| matches!(e, Expr::Ident(n) if n == ns)) {
         return;

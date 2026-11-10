@@ -176,7 +176,7 @@ fn bound_slots(
         // a binding is written only where the walk sees; anything else
         // may also hold what the runtime hands it
         let binding = |i: &usize| match keys.data(nodes[*i]) {
-            SlotKeyData::Local(..) | SlotKeyData::Global(_) => true,
+            SlotKeyData::Local(..) | SlotKeyData::Decl(..) | SlotKeyData::Global(_) => true,
             SlotKeyData::Param(f, _) => direct.contains(&*keys.name(f)),
             _ => false,
         };
@@ -226,7 +226,7 @@ fn guarded<'w>(
 ) -> Option<(u128, u128)> {
     let own = matches!(
         keys.data(k),
-        SlotKeyData::Local(..) | SlotKeyData::Param(..)
+        SlotKeyData::Local(..) | SlotKeyData::Decl(..) | SlotKeyData::Param(..)
     );
     let mut passes: HashMap<usize, u128> = HashMap::default();
     for (m, at) in ws {

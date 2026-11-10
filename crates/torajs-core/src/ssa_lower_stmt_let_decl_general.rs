@@ -111,7 +111,7 @@ pub(crate) fn initial_let_ty(
             && type_ann.map(|s| s.as_str()) == Some("number")
             && ctx
                 .num_f64_slots
-                .slot_is_f64(&ctx.num_width_local_key(name))
+                .slot_is_f64(&ctx.num_width_decl_key(name, init))
         {
             (Type::F64, false)
         } else {

@@ -8,11 +8,6 @@
 //! number / string / boolean / array / struct / Date / RegExp /
 //! Nullable / Promise<T> (thenable absorption). T-15.g.5 history
 //! lived here; T-19.b/d/f extensions all landed inside this dispatch.
-//!
-//! P10.5-A2 will widen the `reject` arm to accept Type::Any so the
-//! async-fn body try/catch wrapper (P10.5-A1) can shadow
-//! `__async_err` as spec-correct `any` instead of the narrow MVP
-//! `inner_ty` workaround.
 
 use super::{Checker, Type};
 use crate::ast::{Ast, Expr, ExprId};

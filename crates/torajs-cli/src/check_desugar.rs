@@ -34,7 +34,6 @@ pub(crate) fn desugar_for_check(ast: &mut Ast) -> Result<(), Vec<String>> {
     ast::desugar_async_nested_fns(ast);
     ast::inject_async_generator_driver(ast);
     ast::mark_async_ssa_fns(ast);
-    ast::desugar_async_state_machine(ast);
     ast::desugar_generators(ast);
     ast::desugar_async(ast);
     ast::desugar_builtin_new(ast);

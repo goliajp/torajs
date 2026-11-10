@@ -10,9 +10,13 @@ pub(crate) enum SlotKey {
     /// a data global or localizes into main — both consumers key here).
     Global(String),
     /// Fn-local `let` binding: (fn name, var name). Block-scoped
-    /// same-name lets within one fn share a key — merging their
-    /// poison is conservative (F64-ward), never wrong.
+    /// same-name lets within one fn share this key unless
+    /// `block_binds` keys them apart by declaration (`Decl`); for those
+    /// names it is the join of every declaration's key.
     Local(String, String),
+    /// One declaration of a fn-local name `block_binds` splits: (fn
+    /// name, var name, the declaration's initializer).
+    Decl(String, String, u32),
     /// Fn parameter: (fn name, param name).
     Param(String, String),
     /// Fn return slot.

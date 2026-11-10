@@ -23,7 +23,7 @@ pub fn analyze_gated(module: &Module) -> Option<(Vec<HashMap<ValueId, NumFact>>,
     if std::env::var("TORAJS_INTERVAL_OFF").as_deref() == Ok("1") {
         return None;
     }
-    let names: Vec<String> = module.funcs.iter().map(|f| f.name.clone()).collect();
+    let names: Vec<String> = module.funcs.iter().map(|f| f.name.to_string()).collect();
     let (facts, edges): (Vec<_>, Vec<_>) = module
         .funcs
         .iter()

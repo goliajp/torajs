@@ -276,7 +276,7 @@ impl DocTypes {
                     (_, Type::Null | Type::Undefined) => rhs(),
                     // the left side's own type stays in the union
                     (Logic::Or, t) if primitive(t) => wide_unless_unknown(),
-                    (Logic::Or | Logic::Nullish, Type::Nullable(b, _)) if primitive(&**b) => {
+                    (Logic::Or | Logic::Nullish, Type::Nullable(b, _)) if primitive(b) => {
                         wide_unless_unknown()
                     }
                     // never nullish: the left side's type

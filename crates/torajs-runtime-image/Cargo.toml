@@ -74,3 +74,4 @@ torajs-text-codec = { path = "../torajs-text-codec" }
 torajs-text-legacy = { path = "../torajs-text-legacy" }
 torajs-blob-rt = { path = "../torajs-blob-rt" }
 torajs-net-rt = { path = "../torajs-net-rt" }
+torajs-timer = { path = "../torajs-timer" }

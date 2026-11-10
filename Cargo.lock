@@ -717,6 +717,10 @@ name = "torajs-panic-runtime"
 version = "0.1.0"
 
 [[package]]
+name = "torajs-pe"
+version = "0.1.0"
+
+[[package]]
 name = "torajs-process"
 version = "0.1.0"
 dependencies = [
@@ -862,6 +866,7 @@ dependencies = [
  "torajs-text-codec",
  "torajs-text-legacy",
  "torajs-throw",
+ "torajs-timer",
  "torajs-url-rt",
  "torajs-value-drop",
  "torajs-weak",
@@ -929,6 +934,15 @@ dependencies = [
  "torajs-abi",
  "torajs-bench",
  "torajs-mem",
+]
+
+[[package]]
+name = "torajs-timer"
+version = "0.1.0"
+dependencies = [
+ "torajs-abi",
+ "torajs-mmalloc",
+ "torajs-syscall",
 ]
 
 [[package]]

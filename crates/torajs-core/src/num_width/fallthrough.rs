@@ -67,6 +67,7 @@ pub(super) fn seed_and_walk_fn(
     for b in body {
         a.walk_stmt(b, &scope);
     }
+    a.blocks.stack.clear();
 }
 
 /// The values a function with the declared return type `r` returns

@@ -102,7 +102,7 @@ fn body(m: &Module) -> &Function {
 
 fn callee(m: &Module, i: &Inst) -> Option<String> {
     match &i.kind {
-        InstKind::Call(fid, _) => Some(m.funcs[fid.0 as usize].name.clone()),
+        InstKind::Call(fid, _) => Some(m.funcs[fid.0 as usize].name.to_string()),
         _ => None,
     }
 }

@@ -120,7 +120,7 @@ pub(crate) fn run(
             call_retargets,
             mono_decls,
             generic_fn_names,
-        ) || struct_escape::objlit_recv::run(
+        ) || struct_escape::receivers(
             c,
             owned_ast,
             generics,

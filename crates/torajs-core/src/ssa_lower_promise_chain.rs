@@ -232,17 +232,16 @@ impl crate::ssa_lower::LowerCtx<'_> {
         v
     }
 
-    /* T-15.g.3 (v0.5.0) — `p.then(cb)` for built-in Promise.
-     * MVP: cb is `(v: number) => number`. Lowers to a
-     * runtime helper that:
+    /* `p.then(cb)` for built-in Promise. Lowers to a runtime
+     * helper that:
      *   1. allocates a fresh result Promise (pending)
      *   2. heap-allocates a {source, cb, result} struct
      *   3. attaches the dispatcher to source's callbacks
      *   4. returns result Promise
-     * The dispatcher reads source's resolved value via
-     * __torajs_promise_get_value, calls cb, resolves
-     * result. T-15.g.4 generalizes to non-i64 types and
-     * Type::Closure (env-carrying) cb. */
+     * The dispatcher runs as a job once source has settled:
+     * it reads source's value word in the form the cell's
+     * `value_repr` stamp records, calls cb (a plain function
+     * or an env-carrying closure), and resolves result. */
     /// Returns None when the receiver is not a provably built-in
     /// Promise (user-class `.then` keeps the regular Member-call
     /// path). Extracted from lower_expr's Call arm (file-size

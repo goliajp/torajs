@@ -106,7 +106,7 @@ fn shells(ctx: &LowerCtx<'_>) -> Vec<(FuncId, String, FuncId)> {
     let mut out: Vec<(FuncId, String, FuncId)> = (ctx.fn_table.iter())
         .filter_map(|(name, &shell_fid)| {
             let target = *ctx.fn_table.get(crate::ast::shell_target(name)?)?;
-            Some((target, name.clone(), shell_fid))
+            Some((target, name.to_string(), shell_fid))
         })
         .collect();
     out.sort_by(|a, b| a.1.cmp(&b.1));

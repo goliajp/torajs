@@ -26,17 +26,15 @@ use crate::method_call_promise::{
 use crate::nanbox::{AnyValue, VALUE_UNDEFINED};
 use crate::nanbox_encode::__torajs_anyv_box_from_pair;
 use crate::nanbox_ffi::__torajs_anyv_rc_dec;
+use crate::promise_reaction_ops::{
+    __torajs_promise_attach_then_ops, ReactionOps, TraceVisit, visit_box, visit_ptr,
+};
 
 /// `torajs_rc::builtin_proto` tag of %Promise.prototype% (the
 /// `promise_static_patch` constant).
 const PROMISE_PROTO_TAG: i64 = 10;
 
 unsafe extern "C" {
-    fn __torajs_promise_attach_then(
-        source: *mut c_void,
-        invoke: Option<unsafe extern "C" fn(i64)>,
-        arg: i64,
-    );
     fn __torajs_promise_drop(p: *mut c_void);
     fn __torajs_throw_check() -> i64;
     fn __torajs_throw_take() -> i64;
@@ -46,9 +44,10 @@ unsafe extern "C" {
     fn __torajs_libc_free(p: *mut c_void);
 }
 
-/// Packed attach state for [`then_cap_dispatch`]. `source` and the
-/// handler envs hold +1 stakes taken at attach; `resolve` / `reject`
-/// are the capability's owned boxes.
+/// Packed attach state for [`then_cap_dispatch`]. The handler envs
+/// hold +1 stakes taken at attach; `resolve` / `reject` are the
+/// capability's owned boxes; `source` is the record's back-pointer, a
+/// stake once the job is queued (`promise_reaction_ops`).
 #[repr(C)]
 struct ThenCapArg {
     source: *mut c_void,
@@ -146,14 +145,49 @@ pub(crate) unsafe fn then_via_species(
             resolve,
             reject,
         });
-        __torajs_rc_inc(cell);
         for env in [ok_env, err_env] {
             if !env.is_null() {
                 __torajs_rc_inc(env);
             }
         }
-        __torajs_promise_attach_then(cell, Some(then_cap_dispatch), a as i64);
+        __torajs_promise_attach_then_ops(cell, then_cap_dispatch, a as i64, &THEN_CAP_OPS);
         Some(promise)
+    }
+}
+
+static THEN_CAP_OPS: ReactionOps = ReactionOps {
+    trace: then_cap_trace,
+    release: then_cap_release,
+};
+
+unsafe extern "C" fn then_cap_trace(arg: i64, visit: TraceVisit, ctx: *mut c_void) {
+    let a = arg as *mut ThenCapArg;
+    unsafe {
+        visit_ptr(&raw mut (*a).on_ok, visit, ctx);
+        visit_ptr(&raw mut (*a).on_err, visit, ctx);
+        visit_box(&raw mut (*a).resolve, visit, ctx);
+        visit_box(&raw mut (*a).reject, visit, ctx);
+    }
+}
+
+/// The source died with the reaction parked: the capability's promise
+/// is `C`'s, settled only through `resolve` / `reject`, so there is no
+/// derived cell to hand back.
+unsafe extern "C" fn then_cap_release(arg: i64) -> *mut c_void {
+    let a = arg as *mut ThenCapArg;
+    unsafe {
+        for env in [(*a).on_ok, (*a).on_err] {
+            if !env.is_null() {
+                __torajs_value_drop_heap(env);
+            }
+        }
+        for f in [(*a).resolve, (*a).reject] {
+            if f != 0 {
+                __torajs_anyv_rc_dec(f);
+            }
+        }
+        __torajs_libc_free(a as *mut c_void);
+        core::ptr::null_mut()
     }
 }
 

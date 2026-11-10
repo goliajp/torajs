@@ -104,7 +104,7 @@ pub fn compact_declarations(
             module.funcs.push(f);
         } else {
             if diag {
-                gone.insert(f.name.clone());
+                gone.insert(f.name.to_string());
             }
             removed(f);
         }

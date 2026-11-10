@@ -1,9 +1,7 @@
 //! Which async functions suspend in the SSA lowering: the function is
 //! lowered as a body over one heap frame, each `await` parks the frame
 //! and returns, and the microtask queue resumes it there
-//! (`ssa_lower_suspend`, the split pass in torajs-egraph). Everything
-//! this gate refuses keeps the generator-driven state machine
-//! (`desugar_async_sm`) or the synchronous lowering behind it.
+//! (`ssa_lower_suspend`, the split pass in torajs-egraph).
 //!
 //! A body that never awaits (its own awaits and `for await` loops; a
 //! nested async value is a function of its own and is judged by itself)
@@ -52,8 +50,7 @@
 //! (a collision rename's `__hc<N>_`, the capturing lane's `__cc<N>_`),
 //! where [`name_moved_methods`] marks the mangled `__cm_` / `__sm_`
 //! name it will emit. A top-level class keeps its name, and its methods
-//! are marked by name here as well, for the state machine that runs
-//! before the classes are desugared (`desugar_async_sm_methods`).
+//! are marked by name here as well.
 
 mod nested;
 
@@ -206,8 +203,7 @@ pub(super) fn method_value(
     let ssa = ast.async_ssa.methods.contains(&key);
     if is_async {
         let declared = return_type.unwrap_or_else(|| "any".into());
-        let (settled, promise_ty) =
-            super::desugar_async::build_async_body(ast, body, &declared, ssa);
+        let (settled, promise_ty) = super::desugar_async::build_async_body(ast, body, &declared);
         body = settled;
         return_type = Some(promise_ty);
     }

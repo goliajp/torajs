@@ -2,7 +2,7 @@
 //!
 //! P10.5-A3-b — every rejected Promise is appended to a process-
 //! global "pending unhandled" list at the point of rejection.
-//! `attach_then` / `get_value` mark the promise as observed by
+//! `attach_then_ops` / `get_value` mark the promise as observed by
 //! flipping its `has_handler` byte. At the synthesized `main`'s
 //! exit, after the microtask drain + cycle drain, ssa_lower's
 //! `main_exit_code` reads through this module, which first
@@ -13,17 +13,14 @@
 //!
 //! ## Why a separate list, not the microtask queue
 //!
-//! `await p` lowers to a synchronous `microtask_run_until_idle`
-//! immediately followed by `promise_get_value(p)`
-//! (ssa_lower:23814). If the HPRT-check microtask were enqueued
-//! at reject time, the `await`'s drain would pop it BEFORE
-//! `get_value` had a chance to set `has_handler = 1`, surfacing
-//! a spurious unhandled-rejection on every awaited rejection
-//! (and every catch-wrapped throw inside an async fn body —
-//! P10.5-A1's wrap re-rejects with __async_err). Keeping HPRT
-//! off the microtask queue and deferring the sweep until
-//! `main`'s exit lets every same-tick observation register first
-//! — matching the V8 / SpiderMonkey HPRT timing.
+//! A rejection is often observed later in the same turn: a frame
+//! parked on the promise, or a handler attached after the reject, sets
+//! `has_handler = 1` only when that code runs. If the HPRT-check job
+//! were enqueued at reject time it could run before that observation
+//! and report a handled rejection. Keeping HPRT off the microtask queue
+//! and deferring the sweep until `main`'s exit lets every same-tick
+//! observation register first — matching the V8 / SpiderMonkey HPRT
+//! timing.
 //!
 //! ## Wire-up
 //!

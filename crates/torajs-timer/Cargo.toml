@@ -1,0 +1,27 @@
+[package]
+name = "torajs-timer"
+description = "The timers behind setTimeout / setInterval / clearTimeout / clearInterval in torajs programs: one heap cell per timer, a min-heap of the armed ones by expiry and insertion order, run as the timer source of the host event loop."
+keywords = ["torajs", "timer", "event-loop", "runtime", "ffi"]
+categories = ["concurrency"]
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+authors.workspace = true
+publish = false
+
+[lints]
+workspace = true
+
+# Its own archive, so a program that sets no timer links none of it.
+[lib]
+crate-type = ["rlib", "staticlib"]
+
+[dependencies]
+# heap header, tags and the NaN-box encoding
+torajs-abi = { path = "../torajs-abi" }
+# the monotonic clock
+torajs-syscall = { path = "../torajs-syscall" }
+# force-link mmalloc for the `__torajs_realloc` / `__torajs_libc_*` externs
+torajs-mmalloc = { path = "../torajs-mmalloc" }

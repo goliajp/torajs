@@ -1,0 +1,12 @@
+cls direct 1
+cls direct number
+cls direct 3
+cls direct number
+cls any 2
+cls any direct 3
+async 1
+async string
+async 3
+async number
+async direct 1
+async direct number
