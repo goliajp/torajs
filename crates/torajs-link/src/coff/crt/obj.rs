@@ -25,12 +25,27 @@ struct Section {
     relocs: Vec<(u32, u16, To)>,
 }
 
-/// `UNWIND_INFO` version 1 with one code, `UWOP_ALLOC_SMALL` of `alloc`
-/// bytes at the end of a `prologue`-byte prologue.
-pub(super) fn unwind_info(prologue: u8, alloc: u8) -> [u8; 8] {
+/// `UNWIND_INFO` version 1 for a prologue that pushes the registers
+/// numbered `pushes`, in order, then subtracts `alloc` from rsp: a
+/// `UWOP_PUSH_NONVOL` per push and one `UWOP_ALLOC_SMALL`, each at the
+/// end of its instruction, the last one first.
+pub(super) fn unwind_info(pushes: &[u8], alloc: u8) -> Vec<u8> {
     debug_assert!((8..=128).contains(&alloc) && alloc.is_multiple_of(8));
-    let code = 0x02 | (((alloc - 8) / 8) << 4);
-    [1, prologue, 1, 0, prologue, code, 0, 0]
+    let mut codes = Vec::new();
+    let mut end = 0u8;
+    for &reg in pushes {
+        // `push r8`..`push r15` take a REX prefix
+        end += if reg < 8 { 1 } else { 2 };
+        codes.push([end, reg << 4]);
+    }
+    // `sub rsp, imm8`
+    end += 4;
+    codes.push([end, 0x02 | (((alloc - 8) / 8) << 4)]);
+    let mut out = vec![1, end, codes.len() as u8, 0];
+    out.extend(codes.iter().rev().flatten());
+    // the code array is padded to an even count
+    out.resize(out.len().next_multiple_of(4), 0);
+    out
 }
 
 /// What a relocation reaches: a symbol of this object by its row, or
@@ -113,10 +128,10 @@ impl Obj {
     }
 
     /// The `RUNTIME_FUNCTION` and [`unwind_info`] of function `func`,
-    /// defined here and `len` bytes long, whose prologue is one
-    /// `sub rsp, alloc` of `prologue` bytes.
-    pub(super) fn unwind(&mut self, func: &str, len: u32, prologue: u8, alloc: u8) {
-        let info = unwind_info(prologue, alloc).to_vec();
+    /// defined here and `len` bytes long, whose prologue pushes
+    /// `pushes` and allocates `alloc` bytes.
+    pub(super) fn unwind(&mut self, func: &str, len: u32, pushes: &[u8], alloc: u8) {
+        let info = unwind_info(pushes, alloc);
         let xdata = self.section(".xdata", RDATA, 4, info);
         let xdata = self.define(".xdata", xdata, 0, false, false);
         let mut entry = [0u8; 12];

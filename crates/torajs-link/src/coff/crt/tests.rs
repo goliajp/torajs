@@ -103,12 +103,8 @@ fn code_matches_the_assembled_source() {
         assert_eq!(u32_at(e, 0), at, "{}", c.name);
         assert_eq!(u32_at(e, 4), at + c.bytes.len() as u32, "{}", c.name);
         let x = u32_at(e, 8) as usize;
-        assert_eq!(
-            xdata[x..x + 8],
-            unwind_info(f.prologue, f.alloc),
-            "{}",
-            c.name
-        );
+        let info = unwind_info(f.pushes, f.alloc);
+        assert_eq!(xdata[x..x + info.len()], info, "{}", c.name);
     }
 }
 
@@ -163,7 +159,10 @@ fn each_member_defines_its_names_and_reaches_the_rest() {
     assert!(calls.contains(&"program_main".to_string()));
     assert!(!calls.contains(&ENTRY.to_string()));
     assert_eq!(start.payload(1).unwrap(), MAIN_CRT_STARTUP.bytes);
-    assert_eq!(start.payload(2).unwrap(), unwind_info(4, 72));
+    assert_eq!(
+        start.payload(2).unwrap(),
+        unwind_info(&[3, 6, 7, 12, 13, 14, 15], 64)
+    );
     let pdata = relocs(&start, 3);
     let to = |n: &str| (IMAGE_REL_AMD64_ADDR32NB, n.to_string());
     let pdata: Vec<_> = pdata.into_iter().map(|r| (r.1, r.2)).collect();

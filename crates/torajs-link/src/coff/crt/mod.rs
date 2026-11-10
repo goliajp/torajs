@@ -144,7 +144,7 @@ fn text(codes: &[Code], entry: &str) -> Obj {
     }
     for c in codes {
         if let Some(f) = c.frame {
-            o.unwind(c.name, c.bytes.len() as u32, f.prologue, f.alloc);
+            o.unwind(c.name, c.bytes.len() as u32, f.pushes, f.alloc);
         }
     }
     o

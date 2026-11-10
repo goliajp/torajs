@@ -1,4 +1,10 @@
 //! The one table of target triples.
+//!
+//! Every x86-64 target assumes x86-64-v2 (SSE4.2, POPCNT): code
+//! generation emits `popcnt` unguarded for all of them, so the code
+//! built for `x86_64-unknown-linux-musl` and `x86_64-apple-darwin`
+//! already needs it, and the PE link's start code rounds with SSE4.1
+//! `roundsd`. Windows 11 24H2 itself requires SSE4.2 and POPCNT.
 
 use crate::{Env, Format, Isa, Os, Profile, Status, TargetSpec};
 

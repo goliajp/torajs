@@ -27,12 +27,17 @@ static int main_argc;
 static char *main_argv[64];
 static char *main_envp[64];
 
-MS static void *GetProcessHeap(void) { return (void *)1; }
+static int misaligned;
+// each fake is called with rsp 16-byte aligned, so after the return
+// address and the saved rbp its frame address is aligned again
+#define ALIGNED() (misaligned += ((uintptr_t)__builtin_frame_address(0) & 15) != 0)
+MS static void *GetProcessHeap(void) { ALIGNED(); return (void *)1; }
 MS static const uint16_t *GetCommandLineW(void) { return cmdline; }
 MS static const uint16_t *GetEnvironmentStringsW(void) { return envblock; }
-MS static void *HeapAlloc(void *h, unsigned f, size_t n) { return malloc(n ? n : 1); }
+MS static void *HeapAlloc(void *h, unsigned f, size_t n) { ALIGNED(); return malloc(n ? n : 1); }
 MS static int WideCharToMultiByte(unsigned cp, unsigned fl, const uint16_t *w, int n, char *o, int cap,
                                   const char *d, int *u) {
+  ALIGNED();
   if (cp != 65001 || fl || d || u) { printf("bad WCTMB args\n"); fails++; }
   int len = 0;
   for (int i = 0; i < n; i++) {
@@ -48,9 +53,10 @@ MS static int WideCharToMultiByte(unsigned cp, unsigned fl, const uint16_t *w, i
   }
   return len;
 }
-MS static void ExitProcess(unsigned c) { exit_code = c; longjmp(out, 1); }
+MS static void ExitProcess(unsigned c) { ALIGNED(); exit_code = c; longjmp(out, 1); }
 MS static void *GetStdHandle(unsigned n) { return (void *)(uintptr_t)n; }
 MS static int WriteFile(void *h, const char *b, unsigned n, unsigned *w, void *ov) {
+  ALIGNED();
   snprintf(log_buf + strlen(log_buf), sizeof log_buf - strlen(log_buf), "[%u:%.*s]", (unsigned)(uintptr_t)h, n, b);
   *w = n;
   return 1;
@@ -63,6 +69,7 @@ MS static void my_ctor(void) { seen_ctor = ++order; }
 MS static void my_atexit(void) { seen_atexit = ++order; }
 static uint64_t sym(const char *n);
 MS static int my_main(int argc, char **argv, char **envp) {
+  ALIGNED();
   seen_main = ++order;
   main_argc = argc;
   for (int i = 0; i <= argc; i++) main_argv[i] = argv[i];
@@ -171,15 +178,16 @@ int main(void) {
   cmdline = wide("p");
   {
     static uint16_t block[64];
-    const char *vars[] = {"A=1", "B=xyz", "=C:=C:\\"};
+    const char *vars[] = {"=C:=C:\\", "A=1", "=D:=D:\\x", "B=xyz", "=::=::\\"};
     int k = 0;
-    for (int i = 0; i < 3; i++) { uint16_t *w = wide(vars[i]); while (*w) block[k++] = *w++; block[k++] = 0; }
+    for (int i = 0; i < 5; i++) { uint16_t *w = wide(vars[i]); while (*w) block[k++] = *w++; block[k++] = 0; }
     block[k] = 0;
     envblock = block;
   }
   start();
+  // the per-drive directories (`=C:=C:\dir`) are not variables
   if (!(main_envp[0] && !strcmp(main_envp[0], "A=1") && !strcmp(main_envp[1], "B=xyz") &&
-        !strcmp(main_envp[2], "=C:=C:\\") && !main_envp[3])) { fails++; printf("FAIL envp\n"); }
+        !main_envp[2])) { fails++; printf("FAIL envp\n"); }
   if (!(seen_init == 1 && seen_ctor == 2 && seen_main == 3 && seen_atexit == 4 && exit_code == 7)) {
     fails++; printf("FAIL order %d %d %d %d exit %d\n", seen_init, seen_ctor, seen_main, seen_atexit, exit_code);
   }
@@ -224,6 +232,7 @@ int main(void) {
   __asm__ volatile("mov $77, %%rbx\n mov %2, %%rax\n call *%3\n mov %%rbx, %0\n mov %%rax, %1"
                    : "=r"(rbx_out), "=r"(rax_out) : "r"(rax), "r"(chk) : "rax", "rbx", "r10", "r11", "cc", "memory");
   if (rbx_out != 77 || rax_out != rax) { fails++; printf("FAIL chkstk\n"); }
+  if (misaligned) { fails++; printf("FAIL %d calls with rsp misaligned\n", misaligned); }
   printf(fails ? "HARNESS FAIL %d\n" : "HARNESS OK\n", fails);
   return fails != 0;
 }

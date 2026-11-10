@@ -24,6 +24,8 @@ __chkstk:
 	test	qword ptr [r10], r10
 	ret
 
+# roundsd is SSE4.1: every x86-64 target assumes x86-64-v2, as the
+# code generator does when it emits popcnt.
 	.globl	floor
 floor:
 	roundsd	xmm0, xmm0, 9
@@ -113,12 +115,16 @@ atexit:
 	ret
 
 # Runs the atexit functions last-registered first, then ExitProcess.
+# rbx holds the status across the calls, saved so that an unwinder
+# walking through this frame restores the caller's.
 	.globl	exit
 	.def	exit; .scl 2; .type 32; .endef
 	.seh_proc exit
 exit:
-	sub	rsp, 40
-	.seh_stackalloc 40
+	push	rbx
+	.seh_pushreg rbx
+	sub	rsp, 32
+	.seh_stackalloc 32
 	.seh_endprologue
 	mov	ebx, ecx
 .Lexit_loop:
@@ -209,7 +215,11 @@ write:
 # WideCharToMultiByte, runs the .CRT$XI* initializers (a nonzero
 # return exits with 255) and the .CRT$XC* constructors, calls
 # main(argc, argv, envp) and leaves through exit with its result.
-# Everything it allocates lives until the process ends.
+# Entries of the environment that start with `=` (the current
+# directory of each drive, `=C:=C:\dir`) are not variables and are left
+# out of envp, as the UCRT leaves them out. Everything it allocates
+# lives until the process ends. The non-volatile registers below are
+# saved, with unwind codes, so the frame unwinds like any other.
 #   rbx  process heap        r12  argc
 #   rsi  source cursor       r13  in_quotes, then envp
 #   rdi  output cursor       r14  wide length
@@ -218,8 +228,22 @@ write:
 	.def	mainCRTStartup; .scl 2; .type 32; .endef
 	.seh_proc mainCRTStartup
 mainCRTStartup:
-	sub	rsp, 72
-	.seh_stackalloc 72
+	push	rbx
+	.seh_pushreg rbx
+	push	rsi
+	.seh_pushreg rsi
+	push	rdi
+	.seh_pushreg rdi
+	push	r12
+	.seh_pushreg r12
+	push	r13
+	.seh_pushreg r13
+	push	r14
+	.seh_pushreg r14
+	push	r15
+	.seh_pushreg r15
+	sub	rsp, 64
+	.seh_stackalloc 64
 	.seh_endprologue
 	call	qword ptr [rip + __imp_GetProcessHeap]
 	mov	rbx, rax
@@ -381,6 +405,8 @@ mainCRTStartup:
 .Lenvp:
 	cmp	byte ptr [rsi], 0
 	je	.Lenvp_done
+	cmp	byte ptr [rsi], 61
+	je	.Lenvp_str
 	mov	qword ptr [rdi], rsi
 	add	rdi, 8
 .Lenvp_str:
