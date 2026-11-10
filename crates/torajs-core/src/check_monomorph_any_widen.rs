@@ -32,6 +32,7 @@ mod escape;
 mod faces;
 mod lifted;
 mod mirror;
+mod spec_sig;
 mod stmt_escape;
 pub(crate) mod struct_escape;
 pub(crate) use closure_anns::{Resets, widened_closure_sigs};
@@ -248,34 +249,13 @@ fn emit_widened_spec(
     let (mut new_params, new_return_type, mut new_body, id_map) =
         clone_spec_body(owned_ast, &params, &return_type, &body, &no_subst);
     let visible = crate::check_monomorph::any_fn_param::visible_params(owned_ast, fn_name, &params);
-    for (i, target) in idxs {
-        if let Some(&j) = visible.get(*i) {
-            new_params[j].type_ann = Some(target.ann().to_string());
-        }
-    }
-    let mut widened: Vec<usize> = (idxs.iter())
-        .filter_map(|(i, _)| visible.get(*i).copied())
-        .collect();
-    // a widened slot binds a run-time `undefined` as passed, so the
-    // defaults the caller would have run move into the body
-    let moved = crate::check_monomorph::any_fn_param::moved_defaults(
+    let (widened, moved) = spec_sig::widen_params(
         owned_ast,
         fn_name,
-        &new_params,
-        &widened,
+        (&mut new_params, &mut new_body),
+        &visible,
+        idxs,
     );
-    crate::ast::apply_args_materialize::guard_widened_defaults(
-        owned_ast,
-        &mut new_params,
-        &mut new_body,
-        &widened,
-        &moved,
-    );
-    for &(j, _) in &moved {
-        if !widened.contains(&j) {
-            widened.push(j);
-        }
-    }
     let resets = Resets::plan(owned_ast, &new_params, &new_body, &widened);
     // a clone of a body that suspends over a frame suspends too: it
     // carries the same awaits and has no exception wrap of its own
@@ -293,25 +273,7 @@ fn emit_widened_spec(
             .insert(mono_name.to_string(), fn_name.to_string());
     }
     let new_return_type = ret.ann(c.generic_type_params.get(fn_name), new_return_type);
-    if let Some(Type::Function(ptys, rty)) = c.globals.get(fn_name).cloned() {
-        let mut spec_ptys = ptys;
-        for (i, target) in idxs {
-            if let Some(t) = spec_ptys.get_mut(*i) {
-                *t = target.ty();
-            }
-        }
-        for (j, _) in &moved {
-            if let Some(t) =
-                (visible.iter().position(|v| v == j)).and_then(|i| spec_ptys.get_mut(i))
-            {
-                *t = Type::Any;
-            }
-        }
-        c.globals.insert(
-            mono_name.to_string(),
-            Type::Function(spec_ptys, ret.ty(rty)),
-        );
-    }
+    spec_sig::register(c, (fn_name, mono_name), idxs, (&moved, &visible), ret);
     if let Some(d) = c.fn_defaults.get(fn_name).cloned() {
         c.fn_defaults.insert(mono_name.to_string(), d);
     }
