@@ -60,7 +60,7 @@ pub(crate) fn section_align(h: &SectionHeader) -> u32 {
     }
 }
 
-fn section_record<'o>(s: &CoffSection<'o>) -> SectionRecord<'o> {
+pub(crate) fn section_record<'o>(s: &CoffSection<'o>) -> SectionRecord<'o> {
     let c = s.header.characteristics;
     SectionRecord {
         ordinal: s.ordinal,

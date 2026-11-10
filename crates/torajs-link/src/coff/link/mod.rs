@@ -1,0 +1,129 @@
+//! Linking COFF objects and `.lib` archives into an x64 PE32+ image:
+//! read every input once ([`pool`]), take the closure of the entry
+//! over the relocations ([`reach`]), place the live sections into
+//! image sections ([`place`]), fix their addresses with
+//! [`PeLayout`], and patch their bytes ([`patch`]).
+//!
+//! Only what the entry reaches is paid for: an unreached member's
+//! sections are never copied or patched, an import gets a table entry
+//! only when referenced and a stub only when called by its bare name.
+//!
+//! Nothing in `tr` calls this module yet, so no `tr` links it.
+
+mod patch;
+mod place;
+mod pool;
+mod reach;
+mod resolve;
+
+#[cfg(test)]
+mod tests;
+
+use crate::coff::read::archive::CoffArError;
+use crate::coff::read::object::CoffMemberError;
+use crate::coff::write::image::write_pe;
+use crate::coff::write::layout::{PeImageError, PeLayout};
+use crate::member_record::RelocKind;
+use patch::{Addrs, section_bytes};
+use resolve::Loc;
+
+/// What a link reads.
+#[derive(Debug, Clone)]
+pub struct PeLinkInput<'a> {
+    /// Objects every one of which is loaded, each with a name for
+    /// errors.
+    pub objects: Vec<(&'a str, &'a [u8])>,
+    /// Archives searched in order for what the objects leave undefined.
+    pub libs: Vec<&'a [u8]>,
+    /// The symbol the image starts at.
+    pub entry: &'a str,
+}
+
+#[derive(Debug)]
+pub enum PeLinkError {
+    /// Input `input` (objects first, then archives) is no `.lib`.
+    Archive {
+        input: usize,
+        err: CoffArError,
+    },
+    Member {
+        input: usize,
+        member: String,
+        err: CoffMemberError,
+    },
+    /// Names nothing defines, sorted.
+    Unresolved(Vec<String>),
+    /// A reached section the image cannot map (debug info).
+    UnsupportedSection {
+        member: String,
+        section: String,
+    },
+    /// An import by ordinal, which the import table does not write.
+    OrdinalImport {
+        symbol: String,
+    },
+    /// A COMDAT copy its `IMAGE_COMDAT_SELECT_*` rule refuses next to
+    /// the copy kept.
+    DuplicateComdat {
+        symbol: String,
+        selection: u8,
+    },
+    /// A relocation's value does not fit its field.
+    RelocOverflow {
+        site: u64,
+        kind: RelocKind,
+        value: i64,
+    },
+    SiteOutOfRange {
+        site: u32,
+        size: usize,
+    },
+    /// A `SECREL` / `SECTION` relocation to an absolute symbol.
+    NoSection {
+        site: u64,
+    },
+    /// The entry is not code.
+    BadEntry,
+    /// A section passes 4 GiB.
+    TooLarge,
+    Layout(PeImageError),
+}
+
+/// A linked image before its headers are written: the layout fixing
+/// every address, each image section's bytes, and the entry.
+#[derive(Debug)]
+pub struct PeLinked {
+    pub layout: PeLayout,
+    pub sections: Vec<Vec<u8>>,
+    pub entry_va: u64,
+}
+
+impl PeLinked {
+    /// The executable's bytes.
+    pub fn write(&self) -> Result<Vec<u8>, PeImageError> {
+        let bytes: Vec<&[u8]> = self.sections.iter().map(Vec::as_slice).collect();
+        write_pe(&self.layout, &bytes, self.entry_va)
+    }
+}
+
+/// Link `input` into an image entered at `input.entry`.
+pub fn link_pe(input: &PeLinkInput<'_>) -> Result<PeLinked, PeLinkError> {
+    let pool = pool::Pool::read(input)?;
+    let live = reach::reach(&pool, input.entry)?;
+    let placed = place::place(&pool, &live)?;
+    let layout = PeLayout::new(placed.shape.clone()).map_err(PeLinkError::Layout)?;
+    let addrs = Addrs::new(&placed, &layout, &live);
+    let sections = section_bytes(&pool, &live, &addrs)?;
+    let entry = pool
+        .by_name(input.entry.as_bytes(), None)
+        .expect("reach resolved the entry");
+    let entry_va = match entry {
+        Loc::Section { .. } | Loc::Stub(_) => addrs.of(entry)?.va,
+        _ => return Err(PeLinkError::BadEntry),
+    };
+    Ok(PeLinked {
+        layout,
+        sections,
+        entry_va,
+    })
+}

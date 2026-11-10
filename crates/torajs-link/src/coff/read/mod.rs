@@ -14,7 +14,7 @@ pub mod comdat;
 pub mod group;
 pub mod import;
 pub mod object;
-mod records;
+pub(crate) mod records;
 
 #[cfg(test)]
 mod tests;
