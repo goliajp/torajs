@@ -22,7 +22,7 @@
 //!
 //! - GET only (no POST / custom headers / body / method)
 //! - Synchronous (no suspending fetch yet)
-//! - Sent by the host's HTTP client (`torajs_syscall::http_get`):
+//! - Sent by the host's HTTP client (`torajs_syscall::http_send`):
 //!   libcurl on macOS; Linux provides none
 //! - Follow-redirects on (matches Bun)
 //! - Body returned as a Str (UTF-8 bytes — runtime doesn't validate)

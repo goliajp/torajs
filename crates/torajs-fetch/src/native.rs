@@ -1,5 +1,5 @@
 //! One synchronous GET through the host's HTTP client
-//! (`torajs_syscall::http_get`), settled into the promise `fetch`
+//! (`torajs_syscall::http_send`), settled into the promise `fetch`
 //! returns.
 //!
 //! Cross-tier externs (`__torajs_str_alloc_*`, `__torajs_rc_dec`,
@@ -97,18 +97,25 @@ unsafe fn alloc_response(status: i64, body_str_ptr: *mut c_void) -> *mut c_void 
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn __torajs_fetch_sync(url_str_ptr: *mut c_void) -> *mut c_void {
     let url = unsafe { str_to_cstring(url_str_ptr) };
-    let mut body = Vec::new();
-    let status = match torajs_syscall::http_get(&url, &mut body) {
-        Ok(status) => status,
+    let req = torajs_syscall::HttpRequest {
+        url: &url,
+        method: c"GET",
+        headers: &[],
+        body: None,
+    };
+    let mut resp = torajs_syscall::HttpResponse::default();
+    match torajs_syscall::http_send(&req, &mut resp) {
+        Ok(()) => {}
         Err(err) => unsafe {
             __torajs_throw_type_error(crate::network_error::message(err, &url).as_ptr());
             let tag = __torajs_throw_take_tag();
             return __torajs_async_rejected(tag, __torajs_throw_take());
         },
-    };
+    }
+    let body = resp.body;
     // the bytes as Latin-1 units; past the longest Str, a RangeError
     let body = unsafe { __torajs_str_alloc_latin1(body.as_ptr(), body.len() as i64) };
-    let response = unsafe { alloc_response(status, body as *mut c_void) };
+    let response = unsafe { alloc_response(resp.status, body as *mut c_void) };
     // stamped, so a handler that takes `any` knows how to box it
     unsafe { __torajs_promise_alloc_fulfilled_heap_repr(response as i64, REPR_HEAP as i64) }
 }
