@@ -11,6 +11,9 @@ use torajs_pe::{
     IMAGE_SYM_DTYPE_FUNCTION, N_BTSHFT, SectionHeader, alignment_characteristics,
 };
 
+use crate::coff::unwind::FunctionTable;
+use torajs_codegen::unwind::{Prologue, Step};
+
 pub(super) const RDATA: u32 = IMAGE_SCN_CNT_INITIALIZED_DATA | IMAGE_SCN_MEM_READ;
 pub(super) const DATA: u32 = RDATA | IMAGE_SCN_MEM_WRITE;
 pub(super) const BSS: u32 =
@@ -23,29 +26,6 @@ struct Section {
     bytes: Vec<u8>,
     zero: u32,
     relocs: Vec<(u32, u16, To)>,
-}
-
-/// `UNWIND_INFO` version 1 for a prologue that pushes the registers
-/// numbered `pushes`, in order, then subtracts `alloc` from rsp: a
-/// `UWOP_PUSH_NONVOL` per push and one `UWOP_ALLOC_SMALL`, each at the
-/// end of its instruction, the last one first.
-pub(super) fn unwind_info(pushes: &[u8], alloc: u8) -> Vec<u8> {
-    debug_assert!((8..=128).contains(&alloc) && alloc.is_multiple_of(8));
-    let mut codes = Vec::new();
-    let mut end = 0u8;
-    for &reg in pushes {
-        // `push r8`..`push r15` take a REX prefix
-        end += if reg < 8 { 1 } else { 2 };
-        codes.push([end, reg << 4]);
-    }
-    // `sub rsp, imm8`
-    end += 4;
-    codes.push([end, 0x02 | (((alloc - 8) / 8) << 4)]);
-    let mut out = vec![1, end, codes.len() as u8, 0];
-    out.extend(codes.iter().rev().flatten());
-    // the code array is padded to an even count
-    out.resize(out.len().next_multiple_of(4), 0);
-    out
 }
 
 /// What a relocation reaches: a symbol of this object by its row, or
@@ -127,20 +107,48 @@ impl Obj {
             .push((at, kind, target));
     }
 
-    /// The `RUNTIME_FUNCTION` and [`unwind_info`] of function `func`,
-    /// defined here and `len` bytes long, whose prologue pushes
-    /// `pushes` and allocates `alloc` bytes.
+    /// The `RUNTIME_FUNCTION` and `UNWIND_INFO` of function `func`,
+    /// defined here and `len` bytes long, whose prologue pushes the
+    /// registers numbered `pushes`, in order, then subtracts `alloc`
+    /// from rsp.
     pub(super) fn unwind(&mut self, func: &str, len: u32, pushes: &[u8], alloc: u8) {
-        let info = unwind_info(pushes, alloc);
-        let xdata = self.section(".xdata", RDATA, 4, info);
+        let mut steps = Vec::new();
+        let mut end = 0u32;
+        for &reg in pushes {
+            // `push r8`..`push r15` take a REX prefix
+            end += if reg < 8 { 1 } else { 2 };
+            steps.push((end, Step::Push(reg)));
+        }
+        // `sub rsp, imm8`
+        end += 4;
+        steps.push((end, Step::Alloc(u32::from(alloc))));
+        let p = Prologue {
+            begin: 0,
+            end: len,
+            len: end,
+            steps,
+        };
+        let mut t = FunctionTable::default();
+        t.add(func, &[p]);
+        self.function_table(t);
+    }
+
+    /// `t` as a `.xdata` section and a `.pdata` section relocated to
+    /// it and to the functions.
+    pub(super) fn function_table(&mut self, t: FunctionTable) {
+        let xdata = self.section(".xdata", RDATA, 4, t.xdata);
         let xdata = self.define(".xdata", xdata, 0, false, false);
-        let mut entry = [0u8; 12];
-        entry[4..8].copy_from_slice(&len.to_le_bytes());
-        let pdata = self.section(".pdata", RDATA, 4, entry.to_vec());
-        let func = To::Name(func.to_string());
-        self.reloc(pdata, 0, IMAGE_REL_AMD64_ADDR32NB, func.clone());
-        self.reloc(pdata, 4, IMAGE_REL_AMD64_ADDR32NB, func);
-        self.reloc(pdata, 8, IMAGE_REL_AMD64_ADDR32NB, To::Row(xdata));
+        let pdata: Vec<u8> = (t.entries.iter())
+            .flat_map(|e| [e.begin, e.end, e.xdata])
+            .flat_map(u32::to_le_bytes)
+            .collect();
+        let pdata = self.section(".pdata", RDATA, 4, pdata);
+        for (k, e) in (0..).zip(&t.entries) {
+            let func = To::Name(e.func.clone());
+            self.reloc(pdata, 12 * k, IMAGE_REL_AMD64_ADDR32NB, func.clone());
+            self.reloc(pdata, 12 * k + 4, IMAGE_REL_AMD64_ADDR32NB, func);
+            self.reloc(pdata, 12 * k + 8, IMAGE_REL_AMD64_ADDR32NB, To::Row(xdata));
+        }
     }
 
     /// The object's bytes.

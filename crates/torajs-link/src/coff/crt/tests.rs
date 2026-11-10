@@ -7,7 +7,6 @@ use torajs_rtimage::archive::ArMember;
 use torajs_rtimage::member_name::MemberName;
 
 use super::code::*;
-use super::obj::unwind_info;
 use super::*;
 use crate::coff::read::object::CoffMemberObj;
 use crate::member_record::{SymbolPlace, SymbolScope};
@@ -26,6 +25,28 @@ const ALL: [Code; 11] = [
     WRITE,
     MAIN_CRT_STARTUP,
 ];
+
+/// What the link encodes for a prologue that pushes the registers
+/// numbered `pushes`, in order, then subtracts `alloc` from rsp.
+fn unwind_info(pushes: &[u8], alloc: u8) -> Vec<u8> {
+    use torajs_codegen::unwind::{Prologue, Step};
+    let mut steps = Vec::new();
+    let mut end = 0u32;
+    for &reg in pushes {
+        // `push r8`..`push r15` take a REX prefix
+        end += if reg < 8 { 1 } else { 2 };
+        steps.push((end, Step::Push(reg)));
+    }
+    // `sub rsp, imm8`
+    end += 4;
+    steps.push((end, Step::Alloc(u32::from(alloc))));
+    crate::coff::unwind::unwind_info(&Prologue {
+        begin: 0,
+        end: 0,
+        len: end,
+        steps,
+    })
+}
 
 fn parse(data: &[u8]) -> CoffMemberObj<'_> {
     CoffMemberObj::parse(ArMember {
