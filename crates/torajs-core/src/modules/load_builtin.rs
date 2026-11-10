@@ -1,19 +1,19 @@
 //! A built-in module as a module record the resolver loads like any
 //! other. `path`, `events`, `os`, `stream`, `stream/promises`,
-//! `child_process`, `assert`, `assert/strict`, `util`, `util/types`,
-//! `test` and `url` are written in full as TypeScript, as are the `internal/` modules
-//! they share, which only another built-in module can import. For
-//! `fs`, `fs/promises` and `process` the source is synthesized here, one
-//! `export function` per function export whose body forwards to the
-//! runtime namespace, one `export const` per value export that reads the
-//! namespace's member, plus the default export: an object of the
-//! functions, or the namespace itself. The importer then binds,
-//! re-exports and passes these functions around as ordinary values; a
-//! direct call still lowers straight to the runtime helper, and a read
-//! of a value export or of the namespace reads the namespace in place
-//! (`ast::lower_builtin_wrapper_calls`). `fs` also exports `promises`,
-//! the default export of `fs/promises` itself, so `fs.promises` and that
-//! module's object are one object.
+//! `child_process`, `http`, `assert`, `assert/strict`, `util`,
+//! `util/types`, `test` and `url` are written in full as TypeScript, as
+//! are the `internal/` modules they share, which only another built-in
+//! module can import. For `fs`, `fs/promises` and `process` the source
+//! is synthesized here, one `export function` per function export whose
+//! body forwards to the runtime namespace, one `export const` per value
+//! export that reads the namespace's member, plus the default export:
+//! an object of the functions, or the namespace itself. The importer
+//! then binds, re-exports and passes these functions around as ordinary
+//! values; a direct call still lowers straight to the runtime helper,
+//! and a read of a value export or of the namespace reads the namespace
+//! in place (`ast::lower_builtin_wrapper_calls`). `fs` also exports
+//! `promises`, the default export of `fs/promises` itself, so
+//! `fs.promises` and that module's object are one object.
 //!
 //! The namespace a body reads is spelled with the reserved `__torajs_`
 //! prefix: a program's own `fs` binding (an `import * as fs from "fs"`
@@ -26,6 +26,11 @@ mod node_assert_api;
 mod node_assert_throws;
 mod node_child_process;
 mod node_events;
+mod node_http;
+mod node_http_client;
+mod node_http_outgoing;
+mod node_http_server;
+mod node_internal_buffer;
 mod node_os;
 mod node_path;
 mod node_stream;
@@ -68,17 +73,18 @@ pub(crate) const PROCESS_END: &str = "__torajs_process_end";
 pub(crate) const PROCESS_BEFORE_EXIT: &str = "__torajs_process_before_exit";
 
 /// The namespace ident `name` reads: a reserved spelling answers its
-/// program-visible one. The `os` and `child_process` modules' kernels
-/// answer their module's name, so a target without a host names that
-/// module.
+/// program-visible one. The `os`, `child_process` and `http` modules'
+/// kernels answer their module's name, so a target without a host
+/// names that module.
 pub(crate) fn namespace_spelling(name: &str) -> &str {
-    use crate::ssa_lower_call_class_synth::{child_process, os};
+    use crate::ssa_lower_call_class_synth::{child_process, net, os};
     match name {
         RESERVED_FS => "fs",
         RESERVED_FS_PROMISES => "fs_promises",
         RESERVED_PROCESS => "process",
         os::TEXT | os::NUMBER => "os",
         child_process::RUN | child_process::UTF8 => "child_process",
+        n if net::is_kernel(n) => "http",
         other => other,
     }
 }
@@ -231,6 +237,12 @@ fn ts_source(name: &str) -> Option<&'static [&'static str]> {
         ]),
         "stream/promises" => Some(&[node_stream_util::PROMISES_SRC]),
         "child_process" => Some(&[node_child_process::SRC]),
+        "http" => Some(&[
+            node_http::SRC,
+            node_http_outgoing::OUTGOING_SRC,
+            node_http_server::SRC,
+            node_http_client::CLIENT_SRC,
+        ]),
         "assert" => Some(&[
             node_assert::SRC,
             node_assert_api::SRC,
@@ -248,6 +260,7 @@ fn ts_source(name: &str) -> Option<&'static [&'static str]> {
         ]),
         "internal/util/comparisons" => Some(&[node_util_comparisons::SRC]),
         "internal/util/fn_kind" => Some(&[node_util_fn_kind::SRC]),
+        "internal/buffer" => Some(&[node_internal_buffer::SRC]),
         "util" => Some(&[node_util::SRC, node_util_parse_args::SRC]),
         "util/types" => Some(&[node_util_types::SRC]),
         "test" => Some(&node_test_context::MODULE),
@@ -438,6 +451,7 @@ mod tests {
         assert_eq!(builtin_module_path("internal/util/inspect"), None);
         assert_eq!(builtin_module_path("internal/util/comparisons"), None);
         assert_eq!(builtin_module_path("internal/util/fn_kind"), None);
+        assert_eq!(builtin_module_path("internal/buffer"), None);
         assert_eq!(builtin_module_path("internal/test_runner/reporter"), None);
     }
 

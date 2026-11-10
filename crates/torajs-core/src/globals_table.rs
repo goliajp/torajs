@@ -276,6 +276,8 @@ globals! {
     g("os", Host(OS_HOSTS), Ns, 0),
     // the built-in `child_process` module, whose kernels read as this name
     g("child_process", Host(OS_HOSTS), Ns, 0),
+    // the built-in `http` module, whose kernels read as this name
+    g("http", Host(OS_HOSTS), Ns, 0),
 }
 
 fn row_with(name: &str, ask: u8) -> Option<&'static Global> {
@@ -359,7 +361,7 @@ mod tests {
 
     #[test]
     fn every_row_is_found_under_its_own_name() {
-        assert_eq!(NAMES.len(), 82);
+        assert_eq!(NAMES.len(), 83);
         for (i, r) in TABLE.iter().enumerate() {
             assert_eq!(r.name(), NAMES[i]);
             assert!(std::ptr::eq(row(r.name()).unwrap(), r), "{}", r.name());

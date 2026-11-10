@@ -51,6 +51,7 @@ mod class_ref;
 pub(crate) mod clone_kernels;
 pub(crate) mod crypto;
 pub(crate) mod fetch;
+pub(crate) mod net;
 pub(crate) mod os;
 pub(crate) mod process_env;
 pub(crate) mod procx;
@@ -150,6 +151,7 @@ pub(crate) fn try_lower(
         util_types::IS_PROMISE => util_types::try_lower(ctx, args),
         n if clone_kernels::bit(n) != 0 => clone_kernels::try_lower(ctx, n, args),
         n if url::is_kernel(n) => url::try_lower(ctx, n, args),
+        n if net::is_kernel(n) => net::try_lower(ctx, n, args),
         n @ (text_codec::LABEL
         | text_codec::ENCODE
         | text_codec::ENCODE_INTO

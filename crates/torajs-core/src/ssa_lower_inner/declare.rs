@@ -77,7 +77,7 @@ fn declare_host_kernels(
 ) {
     use crate::modules::load_builtin::PROCESS_END;
     use crate::ssa_lower_call_class_synth::{
-        base64, child_process, clone_kernels, crypto, os, process_env, procx, text_codec, url,
+        base64, child_process, clone_kernels, crypto, net, os, process_env, procx, text_codec, url,
         util_types,
     };
     let (mut crypto_used, mut env_used, mut os_used) = (false, false, false);
@@ -87,6 +87,7 @@ fn declare_host_kernels(
     let mut procx_used = false;
     let mut text_codec_used = false;
     let (mut btoa_used, mut atob_used) = (false, false);
+    let mut net_used = false;
     for e in &ast.exprs {
         // every name below is in the runtime's reserved spelling: most
         // identifiers leave at the prefix
@@ -113,6 +114,7 @@ fn declare_host_kernels(
             base64::BTOA_VALID | base64::BTOA => btoa_used = true,
             base64::ATOB_VALID | base64::ATOB => atob_used = true,
             n if url::is_kernel(n) => url_used = true,
+            n if net::is_kernel(n) => net_used = true,
             _ => {}
         }
     }
@@ -139,6 +141,9 @@ fn declare_host_kernels(
     }
     if url_printed {
         url::declare_inspect(module, fn_table);
+    }
+    if net_used {
+        net::declare(module, fn_table);
     }
     if procx_used {
         procx::declare(module, fn_table);

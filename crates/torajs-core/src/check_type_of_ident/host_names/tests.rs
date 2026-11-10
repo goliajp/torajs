@@ -46,7 +46,7 @@ fn the_default_profile_is_native() {
 }
 
 /// The globals missing on some profile.
-const HOST_NAMES: [&str; 8] = [
+const HOST_NAMES: [&str; 9] = [
     "process",
     "Bun",
     "fs",
@@ -55,6 +55,7 @@ const HOST_NAMES: [&str; 8] = [
     "crypto",
     "os",
     "child_process",
+    "http",
 ];
 
 #[test]
