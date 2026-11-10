@@ -226,4 +226,40 @@ only one tip for the future, sunscreen would be it.";
         }
         assert_eq!(ChaCha20Poly1305::KEY_LEN, 32);
     }
+    /// The portable engine and the run-time detected one agree on 10^5
+    /// random seals (key, nonce, AAD, data), and each opens the other's
+    /// output. A few rounds take 1–17 KiB so the wide vector steps run.
+    #[test]
+    fn paths_agree_on_random_inputs() {
+        let mut x = 0x2545_f491_4f6c_dd1du64;
+        let mut next = move || {
+            x ^= x << 13;
+            x ^= x >> 7;
+            x ^= x << 17;
+            x
+        };
+        let cpu = crate::testutil::detected();
+        for round in 0..100_000u32 {
+            let key: [u8; 32] = core::array::from_fn(|_| next() as u8);
+            let nonce: [u8; NONCE_LEN] = core::array::from_fn(|_| next() as u8);
+            let aad_len = (next() % 90) as usize;
+            let aad: std::vec::Vec<u8> = (0..aad_len).map(|_| next() as u8).collect();
+            let data_len = if round % 1000 == 0 {
+                1024 + (next() % 16384) as usize
+            } else {
+                (next() % 300) as usize
+            };
+            let data: std::vec::Vec<u8> = (0..data_len).map(|_| next() as u8).collect();
+            let soft = ChaCha20Poly1305::new(&key, CpuFeatures::portable());
+            let other = ChaCha20Poly1305::new(&key, cpu);
+            let (mut a, mut b) = (data.clone(), data.clone());
+            let ta = soft.seal(&nonce, &aad, &mut a).unwrap();
+            let tb = other.seal(&nonce, &aad, &mut b).unwrap();
+            assert_eq!((&a, ta), (&b, tb), "round {round}");
+            other.open(&nonce, &aad, &mut a, &ta).unwrap();
+            soft.open(&nonce, &aad, &mut b, &tb).unwrap();
+            assert_eq!(a, data, "round {round}");
+            assert_eq!(b, data, "round {round}");
+        }
+    }
 }

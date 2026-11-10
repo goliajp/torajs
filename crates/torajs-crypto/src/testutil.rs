@@ -75,3 +75,67 @@ pub(crate) fn check_inv_chain<const N: usize>(
         }
     }
 }
+
+/// The compile-time features plus the AEAD-relevant ones this CPU reports
+/// at run time. Test builds carry no `-C target-feature`, so without this
+/// the hardware engines are never reached on a Linux runner.
+#[allow(unsafe_code)]
+pub(crate) fn detected() -> crate::cpu::CpuFeatures {
+    #[allow(unused_mut)]
+    let mut cpu = crate::cpu::CpuFeatures::compile_time();
+    #[cfg(target_arch = "x86_64")]
+    {
+        use crate::cpu::Feature;
+        for (on, f) in [
+            (std::is_x86_feature_detected!("aes"), Feature::X86Aes),
+            (
+                std::is_x86_feature_detected!("pclmulqdq"),
+                Feature::X86Pclmulqdq,
+            ),
+            (std::is_x86_feature_detected!("ssse3"), Feature::X86Ssse3),
+        ] {
+            if on {
+                // SAFETY: the feature was just detected on this CPU.
+                cpu = unsafe { cpu.with(f) };
+            }
+        }
+    }
+    #[cfg(target_arch = "aarch64")]
+    {
+        use crate::cpu::Feature;
+        for (on, f) in [
+            (
+                std::arch::is_aarch64_feature_detected!("aes"),
+                Feature::Aarch64Aes,
+            ),
+            (
+                std::arch::is_aarch64_feature_detected!("pmull"),
+                Feature::Aarch64Pmull,
+            ),
+            (
+                std::arch::is_aarch64_feature_detected!("neon"),
+                Feature::Aarch64Neon,
+            ),
+        ] {
+            if on {
+                // SAFETY: the feature was just detected on this CPU.
+                cpu = unsafe { cpu.with(f) };
+            }
+        }
+    }
+    cpu
+}
+
+/// Whether [`detected`] found everything the GCM hardware engine needs.
+pub(crate) fn gcm_hardware_detected() -> bool {
+    #[cfg(target_arch = "x86_64")]
+    return std::is_x86_feature_detected!("aes")
+        && std::is_x86_feature_detected!("pclmulqdq")
+        && std::is_x86_feature_detected!("ssse3");
+    #[cfg(target_arch = "aarch64")]
+    return cfg!(target_endian = "little")
+        && std::arch::is_aarch64_feature_detected!("aes")
+        && std::arch::is_aarch64_feature_detected!("pmull");
+    #[allow(unreachable_code)]
+    false
+}

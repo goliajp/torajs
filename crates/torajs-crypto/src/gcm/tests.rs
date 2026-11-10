@@ -71,7 +71,7 @@ const CASES: &[Case] = &[
 
 fn engines(key: &[u8]) -> Vec<Core> {
     let mut v = std::vec![Core::new(key, CpuFeatures::portable())];
-    let hw = Core::new(key, CpuFeatures::compile_time());
+    let hw = Core::new(key, crate::testutil::detected());
     if hw.is_hardware() {
         v.push(hw);
     }
@@ -158,10 +158,17 @@ impl Rng {
 }
 
 /// The hardware and portable engines agree byte for byte on 10^5 random
-/// inputs. On targets without the hardware path this compares the
-/// portable engine with itself and still checks the round trip.
+/// inputs. The hardware engine is chosen from the CPU's run-time features;
+/// on a CPU without them this compares the portable engine with itself and
+/// still checks the round trip.
 #[test]
 fn hardware_and_portable_agree() {
+    let cpu = crate::testutil::detected();
+    // a detection that silently falls back would compare portable with portable
+    assert_eq!(
+        Core::new(&[0; 16], cpu).is_hardware(),
+        crate::testutil::gcm_hardware_detected() && !cfg!(torajs_crypto_portable)
+    );
     let mut rng = Rng(0x9e37_79b9_7f4a_7c15);
     for round in 0..100_000 {
         let key_len = [16, 24, 32][rng.below(3)];
@@ -177,7 +184,7 @@ fn hardware_and_portable_agree() {
         let data_len = rng.below(300);
         let data = rng.bytes(data_len);
         let soft = Core::new(&key, CpuFeatures::portable());
-        let hw = Core::new(&key, CpuFeatures::compile_time());
+        let hw = Core::new(&key, cpu);
         let (mut a, mut b) = (data.clone(), data.clone());
         let ta = soft.seal(&iv, &aad, &mut a).unwrap();
         let tb = hw.seal(&iv, &aad, &mut b).unwrap();
