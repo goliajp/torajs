@@ -1,0 +1,6 @@
+listen returned false
+true NotCapable
+Requires net-listen access, which this program was built without (--deny-net)
+NotCapable: Requires net-listen access, which this program was built without (--deny-net)
+undefined undefined
+false null
