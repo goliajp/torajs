@@ -445,11 +445,10 @@ fn lower_str_receiver_keys(
     Operand::Value(v)
 }
 
-/// The own property keys a struct layout declares, in slot order.
-/// RFC 20260714-objlit-accessor — an accessor lives in the layout under
-/// a synthetic slot name (`__getter_v` / `__setter_v`), but ES §10.4
-/// makes it one own property keyed by the plain name: enumerated as
-/// `v`, once. A private element's slot is no property at all.
+/// The own property keys a struct layout declares, in §10.1.11.1 order.
+/// An accessor's synthetic slot (`__getter_v` / `__setter_v`) is one own
+/// property keyed by the plain name, enumerated as `v` once (§10.4); a
+/// private element's slot is no property at all.
 fn struct_key_names(layout: &[(PropKey, Type)]) -> Vec<PropKey> {
     let mut out: Vec<PropKey> = Vec::new();
     for (fname, _) in layout {
@@ -464,5 +463,6 @@ fn struct_key_names(layout: &[(PropKey, Type)]) -> Vec<PropKey> {
             out.push(key);
         }
     }
-    out
+    let order = crate::ast::own_key_order(out.iter().map(|k| &**k));
+    order.into_iter().map(|i| out[i].clone()).collect()
 }

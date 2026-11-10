@@ -15,6 +15,8 @@ use core::ffi::c_void;
 unsafe extern "C" {
     // torajs-structmeta — read-side over __torajs_class_layouts.
     fn __torajs_struct_field_name(layout: *const c_void, idx: u32) -> StrSlice;
+    fn __torajs_struct_layout_lookup(class_tag: u32) -> *const c_void;
+    fn __torajs_struct_field_count(layout: *const c_void) -> u32;
 }
 
 /// A private element's layout row (`#x` is stored as the field
@@ -48,6 +50,36 @@ pub(crate) unsafe fn layout_field_order(layout: *const c_void, n: u32) -> Vec<u3
     }
     ints.sort_by_key(|(v, _)| *v);
     ints.into_iter().map(|(_, i)| i).chain(rest).collect()
+}
+
+/// The row [`layout_field_order`] puts first for the struct cell
+/// `cell` (the least integer-index name, else the first other property
+/// row), `None` when its layout has no property row.
+///
+/// # Safety
+/// `cell` is a live `Tag::Obj` cell.
+pub(crate) unsafe fn first_visited_row(cell: *const c_void) -> Option<u32> {
+    let class_tag = unsafe { cell.cast::<u8>().add(8).cast::<u32>().read() };
+    let layout = unsafe { __torajs_struct_layout_lookup(class_tag) };
+    if layout.is_null() {
+        return None;
+    }
+    let mut least: Option<(u64, u32)> = None;
+    let mut first_rest = None;
+    for i in 0..unsafe { __torajs_struct_field_count(layout) } {
+        let name = unsafe { __torajs_struct_field_name(layout, i) };
+        let (kp, klen) = unsafe { slot_key(name.ptr, name.len) };
+        let bytes = unsafe { core::slice::from_raw_parts(kp, klen) };
+        if is_private_row(bytes) {
+            continue;
+        }
+        match crate::arr_reflect::canonical_index(bytes) {
+            Some(v) if least.is_none_or(|(l, _)| v < l) => least = Some((v, i)),
+            Some(_) => {}
+            None => first_rest = first_rest.or(Some(i)),
+        }
+    }
+    least.map(|(_, i)| i).or(first_rest)
 }
 
 /// The same order handed across the ABI: `out` receives the property

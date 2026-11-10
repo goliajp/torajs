@@ -330,10 +330,8 @@ pub unsafe extern "C" fn __torajs_anyv_struct_values(v: u64) -> *mut c_void {
         }
         out = unsafe { __torajs_arr_push_any(out as *mut c_void, tag, val) };
     }
-    // Blade 3 — expando values after the layout fields (insertion
-    // order; a computed field rides its declaration row, 628-05).
-    // Numeric-key ordering interleave is a recorded boundary: keys
-    // merges integers first, values/entries append.
+    // the expandos the rows left: integer keys rode the first row (or
+    // come here when there is none), the rest in insertion order
     unsafe {
         push_expando_values(cell, ExpandoLane::Tail, &mut out);
         push_expando_values(cell, ExpandoLane::Rest, &mut out);

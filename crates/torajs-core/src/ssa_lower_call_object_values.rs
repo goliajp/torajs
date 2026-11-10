@@ -245,8 +245,8 @@ pub(crate) fn try_lower(
     Some(out)
 }
 
-/// The static unfold: one array slot per own property, in declaration
-/// order.
+/// The static unfold: one array slot per own property, in the order
+/// `own_props` answers.
 ///
 /// `filtered` swaps fixed slots for pushes and asks the runtime, per
 /// member, whether a sidecar has hidden it since. The array is still

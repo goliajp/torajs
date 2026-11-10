@@ -80,9 +80,8 @@ pub(crate) enum ExpandoLane {
 }
 
 /// The expando dict iteration indices `lane` selects, in dict order —
-/// a class with no computed fields answers nothing for `Before` /
-/// `Tail` and the whole dict for `Rest`, so the common path is one
-/// empty-slice test.
+/// a class with no computed fields answers only the integer keys for
+/// `Before` / `Tail` and the whole dict for `Rest`.
 ///
 /// # Safety
 /// `cell` is a live `Tag::Obj` cell whose props dict is non-NULL.
@@ -97,9 +96,6 @@ unsafe fn lane_order(cell: *const c_void, props: *const c_void, lane: ExpandoLan
     // property. Free unless the instance carries a sidecar at all.
     order.retain(|&i| !unsafe { crate::struct_field_attrs::expando_key_declared(cell, props, i) });
     let fields = unsafe { computed_fields(cell) };
-    if fields.is_empty() && !matches!(lane, ExpandoLane::Before(0) | ExpandoLane::Rest) {
-        return Vec::new();
-    }
     let key_at = |i: u64| unsafe { __torajs_dynobj_iter_key(props, i) };
     // §10.1.11.1 step 1 — an integer-like key comes before every
     // string key, ascending, wherever it was declared or inserted;
@@ -114,28 +110,15 @@ unsafe fn lane_order(cell: *const c_void, props: *const c_void, lane: ExpandoLan
             unsafe { key_canonical_index(k) }
         }
     };
-    let anchor = match lane {
-        ExpandoLane::Before(0) => {
-            let mut ints: Vec<(u64, u64)> = order
-                .iter()
-                .filter_map(|&i| int_of(i).map(|v| (v, i)))
-                .collect();
-            ints.sort_by_key(|(v, _)| *v);
-            let mut out: Vec<u64> = ints.into_iter().map(|(_, i)| i).collect();
-            out.extend(
-                anchored(fields, BEFORE_EVERY_ROW, &order, key_at)
-                    .into_iter()
-                    .filter(|&i| int_of(i).is_none()),
-            );
-            return out;
-        }
-        ExpandoLane::Before(i) => i - 1,
+    let (anchor, row) = match lane {
+        ExpandoLane::Before(0) => (BEFORE_EVERY_ROW, Some(0)),
+        ExpandoLane::Before(i) => (i - 1, Some(i)),
         ExpandoLane::Tail => {
             let class_tag = unsafe { cell.cast::<u8>().add(8).cast::<u32>().read() };
             let layout = unsafe { __torajs_struct_layout_lookup(class_tag) };
             match unsafe { __torajs_struct_field_count(layout) } {
-                0 => BEFORE_EVERY_ROW,
-                n => n - 1,
+                0 => (BEFORE_EVERY_ROW, None),
+                n => (n - 1, None),
             }
         }
         ExpandoLane::Rest => {
@@ -147,10 +130,23 @@ unsafe fn lane_order(cell: *const c_void, props: *const c_void, lane: ExpandoLan
             return order;
         }
     };
-    anchored(fields, anchor, &order, key_at)
-        .into_iter()
-        .filter(|&i| int_of(i).is_none())
-        .collect()
+    // The integer keys go ahead of the first row the walk visits: not
+    // row 0 when that one is private or sorts later, and past the loop
+    // (`Tail`) when the layout has no property row at all.
+    let mut ints: Vec<(u64, u64)> = order
+        .iter()
+        .filter_map(|&i| int_of(i).map(|v| (v, i)))
+        .collect();
+    if !ints.is_empty() && unsafe { crate::struct_enum_order::first_visited_row(cell) } != row {
+        ints.clear();
+    }
+    ints.sort_by_key(|(v, _)| *v);
+    let ints = ints.into_iter().map(|(_, i)| i);
+    if fields.is_empty() {
+        return ints.collect();
+    }
+    let rest = anchored(fields, anchor, &order, key_at).into_iter();
+    ints.chain(rest.filter(|&i| int_of(i).is_none())).collect()
 }
 
 /// The dict indices of the computed fields anchored at `anchor`, in
