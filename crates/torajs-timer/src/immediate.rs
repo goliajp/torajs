@@ -11,7 +11,7 @@
 //! The queue lives in four atomics, taken into a [`Queue`] for one
 //! operation and put back before anything that can run user code.
 
-use core::ffi::{CStr, c_void};
+use core::ffi::c_void;
 use core::ptr;
 use std::sync::atomic::{AtomicPtr, AtomicUsize, Ordering};
 
@@ -25,7 +25,6 @@ unsafe extern "C" {
     fn malloc(size: usize) -> *mut c_void;
     #[link_name = "__torajs_libc_free"]
     fn free(p: *mut c_void);
-    fn __torajs_throw_type_error(msg: *const core::ffi::c_char);
 }
 
 static BUF: AtomicPtr<*mut Timeout> = AtomicPtr::new(ptr::null_mut());
@@ -130,8 +129,7 @@ pub unsafe extern "C" fn __torajs_immediate_set(argv: *const u64, argc: i64) -> 
         VALUE_UNDEFINED
     };
     let Some(callback) = (unsafe { crate::take_callable(cb) }) else {
-        let msg: &CStr = c"setImmediate expects a function";
-        unsafe { __torajs_throw_type_error(msg.as_ptr()) };
+        unsafe { crate::arg_error::raise_not_callable(crate::arg_error::Setter::Immediate, argc) };
         return VALUE_UNDEFINED;
     };
     let (args, n) = unsafe { crate::own_args(argv, argc, 1) };

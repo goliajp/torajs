@@ -1,3 +1,4 @@
+use crate::arg_error::Setter;
 use crate::cell::{self, Timeout};
 use crate::heap::Heap;
 use crate::ids::{Table, decimal};
@@ -210,4 +211,19 @@ fn a_turn_runs_its_queued_immediates_then_the_timers_due_when_they_are_done() {
     assert_eq!(turn.next(0, None, || unreachable!()), Step::End);
     // nothing queued and nothing due: the turn ends at once
     assert_eq!(turn.next(0, Some(9), || 8), Step::End);
+}
+
+#[test]
+fn a_missing_callback_and_a_wrong_one_read_as_bun_words_them() {
+    let m = |s: Setter, argc| s.message(argc).to_str().unwrap();
+    assert_eq!(m(Setter::Timeout, 1), "setTimeout expects a function");
+    assert_eq!(m(Setter::Interval, 3), "setInterval expects a function");
+    assert_eq!(
+        m(Setter::Immediate, 0),
+        "setImmediate requires 1 argument (a function)"
+    );
+    assert_eq!(
+        m(Setter::Timeout, 0),
+        "setTimeout requires 1 argument (a function)"
+    );
 }

@@ -12,6 +12,7 @@
 //!
 //! The archive is its own: only a program that sets a timer links it.
 
+mod arg_error;
 mod cell;
 mod heap;
 mod ids;
@@ -21,11 +22,12 @@ mod source;
 mod tick;
 mod values;
 
-use core::ffi::{CStr, c_void};
+use core::ffi::c_void;
 
 use torajs_abi::nanbox::VALUE_UNDEFINED;
 use torajs_abi::{HeapHeader, Tag};
 
+use crate::arg_error::{Setter, raise_not_callable};
 use crate::cell::{ARMED, CLEARED, DONE, Kind, REFRESHED, RUNNING, Timeout};
 
 unsafe extern "C" {
@@ -38,7 +40,6 @@ unsafe extern "C" {
     /// torajs-anyvalue — §7.2.3 IsCallable, taking the box's stake:
     /// the callable's cell, or the undefined sentinel (stake dropped)
     fn __torajs_anyv_to_callable_cell(v: u64) -> *mut u8;
-    fn __torajs_throw_type_error(msg: *const core::ffi::c_char);
 }
 
 /// The longest delay node and bun keep (`TIMEOUT_MAX`, 2^31 - 1).
@@ -84,12 +85,12 @@ pub unsafe extern "C" fn __torajs_timer_set(argv: *const u64, argc: i64, repeat:
         }
     };
     let Some(callback) = (unsafe { take_callable(arg(0)) }) else {
-        let msg: &CStr = if repeat != 0 {
-            c"setInterval expects a function"
+        let setter = if repeat != 0 {
+            Setter::Interval
         } else {
-            c"setTimeout expects a function"
+            Setter::Timeout
         };
-        unsafe { __torajs_throw_type_error(msg.as_ptr()) };
+        unsafe { raise_not_callable(setter, argc) };
         return VALUE_UNDEFINED;
     };
     let delay = unsafe { __torajs_anyv_to_number(arg(1)) };
