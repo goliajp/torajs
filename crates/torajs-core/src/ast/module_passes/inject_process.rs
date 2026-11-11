@@ -88,10 +88,12 @@ pub fn inject_process(ast: &mut Ast) {
     if !ast.census.process {
         return;
     }
-    next_tick::lower_calls(ast);
     // one arena scan answers the common case: no `process` read as a
     // value, and no `process.argv`
-    let (known, argv) = only_known_shapes(ast);
+    let (mut known, mut argv, tick) = scan_shapes(ast);
+    if tick && next_tick::lower_calls(ast) {
+        (known, argv, _) = scan_shapes(ast);
+    }
     match argv {
         Argv::None if known => return,
         // evaluated at most once, a fresh array from the runtime call is
@@ -113,15 +115,16 @@ pub fn inject_process(ast: &mut Ast) {
 /// `process` or of one of its members sends the program to [`inject`]:
 /// a compound write reads a copy of its target sharing the receiver,
 /// which would be counted twice. Each `process.argv` is counted, and so
-/// is each index or `.length` read of one.
-fn only_known_shapes(ast: &Ast) -> (bool, Argv) {
+/// is each index or `.length` read of one. Last, whether the program may
+/// spell `process.nextTick`: it does, or the scan stopped early.
+fn scan_shapes(ast: &Ast) -> (bool, Argv, bool) {
     let is_p = |e: ExprId| matches!(ast.get_expr(e), Expr::Ident(n) if is_process(n));
     // the member name of `process.<name>`
     let on_p = |e: ExprId| match ast.get_expr(e) {
         Expr::Member { obj, name } if is_p(*obj) => Some(name.as_str()),
         _ => None,
     };
-    let (mut sites, mut known) = (0usize, 0usize);
+    let (mut sites, mut known, mut tick) = (0usize, 0usize, false);
     // the `process.argv` accesses, the last of them, and the reads of one
     let (mut argvs, mut last, mut consumed) = (0usize, ExprId(0), 0usize);
     let argv = |argvs: usize, last: ExprId, consumed: usize| match argvs {
@@ -146,6 +149,7 @@ fn only_known_shapes(ast: &Ast) -> (bool, Argv) {
                 if other || on_p(*obj) == Some("env") {
                     known += 1;
                 }
+                tick |= name == "nextTick" && is_p(*obj);
                 if name == "argv" && is_p(*obj) {
                     (argvs, last) = (argvs + 1, ExprId(i as u32));
                 }
@@ -160,7 +164,7 @@ fn only_known_shapes(ast: &Ast) -> (bool, Argv) {
                 known += usize::from(is_p(*obj) && ext::unhandled_rejection_on(ast, e));
                 match on_p(*obj) {
                     // `process.env.NAME(...)` reads env as an object
-                    Some("env") => return (false, argv(argvs, last, consumed)),
+                    Some("env") => return (false, argv(argvs, last, consumed), true),
                     Some("stdout" | "stderr") if name == "write" => known += 1,
                     _ => {}
                 }
@@ -171,13 +175,13 @@ fn only_known_shapes(ast: &Ast) -> (bool, Argv) {
                 if let Expr::Member { obj, .. } | Expr::Index { obj, .. } = ast.get_expr(*target)
                     && (is_p(*obj) || on_p(*obj).is_some())
                 {
-                    return (false, argv(argvs, last, consumed));
+                    return (false, argv(argvs, last, consumed), true);
                 }
             }
             _ => {}
         }
     }
-    (sites == known, argv(argvs, last, consumed))
+    (sites == known, argv(argvs, last, consumed), tick)
 }
 
 /// `value_reads`: the entry scan found a read of `process` as a value.
@@ -404,9 +408,14 @@ fn splice(ast: &mut Ast, src: &str) {
 
 #[cfg(test)]
 mod tests {
-    use super::{ARGV, Argv, ENV, VALUE, inject_process, only_known_shapes};
+    use super::{ARGV, Argv, ENV, VALUE, inject_process};
     use crate::ast::{Ast, Expr, Stmt, toplevel_binds};
     use crate::{lexer, parser};
+
+    fn only_known_shapes(ast: &Ast) -> (bool, Argv) {
+        let (known, argv, _) = super::scan_shapes(ast);
+        (known, argv)
+    }
 
     fn parsed(src: &str) -> Ast {
         let tokens = lexer::tokenize(src).expect("lexes");

@@ -18,7 +18,7 @@ use super::super::builtin_calls::{Shape, top_sites};
 use super::{mangle, splice};
 use crate::ast::hoist_gen_fn_exprs_names::each_binding;
 use crate::check_type_of_ident::host_names;
-use crate::modules::load_builtin::{RESERVED_PROCESS, is_process};
+use crate::modules::load_builtin::RESERVED_PROCESS;
 use crate::ssa_lower_call_class_synth::next_tick::KERNEL;
 use std::collections::{HashMap, HashSet};
 
@@ -31,13 +31,10 @@ const RELAY_SRC: &str =
 ";
 
 /// Rewrite every `process.nextTick(...)` call of the program, unless
-/// the object could see one of them.
-pub(super) fn lower_calls(ast: &mut Ast) {
-    let named = |ast: &Ast, e: ExprId| matches!(ast.get_expr(e), Expr::Ident(n) if is_process(n));
-    let any_tick = (ast.exprs.iter())
-        .any(|e| matches!(e, Expr::Member { obj, name } if name == "nextTick" && named(ast, *obj)));
-    if !any_tick || !host_names::available("process", host_names::profile(ast)) {
-        return;
+/// the object could see one of them; whether one was.
+pub(super) fn lower_calls(ast: &mut Ast) -> bool {
+    if !host_names::available("process", host_names::profile(ast)) {
+        return false;
     }
     let mut names = HashSet::from([RESERVED_PROCESS.to_string()]);
     if !super::super::super::toplevel_binds(ast, "process") {
@@ -61,13 +58,13 @@ pub(super) fn lower_calls(ast: &mut Ast) {
     let mut ticks = Vec::new();
     for (site, _) in &sites {
         if shape.written(*site) {
-            return;
+            return false;
         }
         let Some(&member) = shape.member_of.get(site) else {
             if typeof_operands.contains(site) {
                 continue;
             }
-            return;
+            return false;
         };
         let Expr::Member { name, .. } = ast.get_expr(member) else {
             continue;
@@ -76,13 +73,14 @@ pub(super) fn lower_calls(ast: &mut Ast) {
             continue;
         }
         if shape.written(member) {
-            return;
+            return false;
         }
         if let Some(&call) = calls.get(&member) {
             ticks.push((*site, member, call));
         }
     }
     let mut relay = None;
+    let mut lowered = false;
     for (site, member, call) in ticks {
         let Expr::Call { args, .. } = &ast.exprs[call] else {
             continue;
@@ -100,10 +98,12 @@ pub(super) fn lower_calls(ast: &mut Ast) {
         };
         ast.exprs[member.0 as usize] = Expr::Ident(callee);
         ast.tombstone_expr(site);
+        lowered = true;
     }
     if let Some(name) = relay {
         splice(ast, &RELAY_SRC.replace(RELAY, &name));
     }
+    lowered
 }
 
 /// Whether the program's text shows `cb` takes no parameter: a function
