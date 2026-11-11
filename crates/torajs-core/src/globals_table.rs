@@ -41,9 +41,8 @@ const NUMBER: Typeof = Typeof::Number;
 /// The checker types a bare read as the namespace object
 /// `Type::Object(name)`.
 const OBJ: u8 = 1;
-/// A known built-in global: a read that resolves nowhere is a compiler
-/// bug rather than an undeclared name, and `globalThis.<name>` reads
-/// it.
+/// A known built-in global: a read that resolves nowhere is a compiler bug
+/// rather than an undeclared name, and `globalThis.<name>` reads it.
 const KNOWN: u8 = 1 << 1;
 /// An ordinary extensible object: a member tr does not model answers
 /// `undefined` (and may be written) instead of failing the program.

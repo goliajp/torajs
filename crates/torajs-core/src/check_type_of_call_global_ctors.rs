@@ -67,8 +67,6 @@ pub(crate) fn try_match(
             }
             return Some(Ok(Type::Any));
         }
-        // the host `fetch` left free by the injection: the native
-        // response cell (`ast::injected_globals` says when)
         if args.len() != 1 {
             return Some(Err(format!(
                 "fetch(url) expects 1 string arg, got {}",

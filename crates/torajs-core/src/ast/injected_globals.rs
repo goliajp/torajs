@@ -22,24 +22,17 @@ mod text_codec;
 
 const GLOBAL: &str = "globalThis";
 
-/// Injects `crypto`, `DOMException`, `URL`, `URLSearchParams`,
-/// `TextEncoder`, `TextDecoder`, `Headers`, `Response`, `fetch`, `atob`,
-/// `btoa`, `navigator`, `structuredClone`, `Event`, `EventTarget`,
-/// `AbortSignal`, `AbortController`, `Blob` and `File` for a program that
-/// reads them. Runs on every build, so the entry is one arena scan that
-/// allocates nothing; a program that spells none of the names goes no
-/// further.
+/// Injects each name the module doc lists for a program that reads it.
+/// Runs on every build, so the entry is one arena scan that allocates
+/// nothing; a program that spells none of the names goes no further.
 pub fn inject_web_globals(ast: &mut Ast) {
     use text_codec::{DECODER, ENCODER};
     let (mut crypto, mut dom, mut url, mut params) = (false, false, false, false);
     let mut params_spelled = false;
-    let mut fetch = false;
-    let mut headers = false;
-    let mut response = false;
+    let (mut fetch, mut headers, mut response) = (false, false, false);
     let (mut enc, mut dec) = (false, false);
     let (mut atob, mut btoa, mut navigator) = (false, false, false);
-    let mut sclone = false;
-    let (mut event, mut blob) = (false, false);
+    let (mut sclone, mut event, mut blob) = (false, false, false);
     // the program's own expressions come before any injected source's
     let program_exprs = ast.exprs.len();
     for e in &ast.exprs {
@@ -125,8 +118,7 @@ pub fn inject_web_globals(ast: &mut Ast) {
     if dec {
         text_codec::inject(ast, &DECODER);
     }
-    // the injected fetch builds its responses with the Response class,
-    // which keeps its headers in a Headers
+    // an injected fetch answers Response objects, which keep a Headers
     let for_fetch = fetch && !native && inject_fetch::inject(ast, lean.as_ref(), direct);
     if (response || for_fetch) && response::inject(ast, lean.as_ref(), for_fetch) {
         headers = true;
