@@ -95,7 +95,7 @@ pub(crate) fn decode_reloc<'a>(
     if e.r_extern == 1 {
         let entry = r.nlist.get(e.r_symbolnum as usize)?;
         if entry.n_type & N_TYPE == N_UNDF {
-            Some(RelocTarget::Undef(e.r_symbolnum, entry.name))
+            Some(RelocTarget::Undef(e.r_symbolnum, entry.name_str()))
         } else if entry.n_type & N_TYPE == N_SECT {
             Some(RelocTarget::Local {
                 sect: entry.n_sect,
