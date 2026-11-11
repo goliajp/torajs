@@ -13,6 +13,8 @@
 
 mod cell;
 mod heap;
+mod ids;
+mod methods;
 mod source;
 
 use core::ffi::{CStr, c_void};
@@ -20,8 +22,7 @@ use core::ffi::{CStr, c_void};
 use torajs_abi::nanbox::VALUE_UNDEFINED;
 use torajs_abi::{HeapHeader, Tag};
 
-use crate::cell::{ARMED, CLEARED, RUNNING};
-use crate::heap::Heap;
+use crate::cell::{ARMED, CLEARED, DONE, REFRESHED, RUNNING, Timeout};
 
 unsafe extern "C" {
     #[link_name = "__torajs_libc_malloc"]
@@ -96,11 +97,11 @@ pub unsafe extern "C" fn __torajs_timer_set(argv: *const u64, argc: i64, repeat:
     }
     let delay = delay_ms(delay);
     let (args, n) = unsafe { own_args(argv, argc) };
-    let period = if repeat != 0 { delay } else { 0 };
     unsafe {
-        let t = cell::alloc(callback, args, n, period);
+        let t = cell::alloc(callback, args, n, delay, repeat != 0);
         source::install();
         source::arm(t, source::now_ms() + delay);
+        ids::on_live(t);
         // the caller's reference, beside the heap's
         (*t).header.refcount += 1;
         t as u64
@@ -128,8 +129,10 @@ unsafe fn own_args(argv: *const u64, argc: i64) -> (*mut u64, u32) {
 }
 
 /// `clearTimeout(v)` / `clearInterval(v)` over their argument list (the
-/// two share one list of timers): disarm the timer `v` boxes. Anything else is ignored, as is a timer
-/// that already fired.
+/// two share one list of timers): disarm the timer `v` is, or the one
+/// whose number it is (`+timer`, or that number's decimal spelling, as
+/// bun takes it). Anything else is ignored, as is a timer that already
+/// fired.
 ///
 /// # Safety
 /// `argv` holds `argc` live AnyValues, which stay the caller's.
@@ -138,18 +141,29 @@ pub unsafe extern "C" fn __torajs_timer_clear(argv: *const u64, argc: i64) {
     if argc < 1 {
         return;
     }
-    let Some(t) = cell::from_any(unsafe { argv.read() }) else {
-        return;
+    let v = unsafe { argv.read() };
+    let t = match cell::from_any(v) {
+        Some(t) => Some(t),
+        None => unsafe { ids::id_of(v) }.and_then(|id| ids::find(id, source::running())),
     };
+    if let Some(t) = t {
+        unsafe { clear(t) };
+    }
+}
+
+/// Disarm `t`: out of the heap now, or once its running callback
+/// returns.
+///
+/// # Safety
+/// `t` is a live cell.
+pub(crate) unsafe fn clear(t: *mut Timeout) {
     unsafe {
         match (*t).state {
             ARMED => {
-                let mut h = Heap::take();
-                h.remove((*t).slot);
-                h.put_back();
-                source::release(t);
+                source::disarm(t);
+                source::release(t, DONE);
             }
-            RUNNING => (*t).state = CLEARED,
+            RUNNING | REFRESHED => (*t).state = CLEARED,
             _ => {}
         }
     }

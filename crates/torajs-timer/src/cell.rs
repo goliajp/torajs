@@ -1,5 +1,6 @@
-//! The `Timeout` cell (`Tag::Timeout`): what `setTimeout` and
-//! `setInterval` answer and `clearTimeout` / `clearInterval` take.
+//! The `Timeout` cell (`Tag::Timeout`, layout in `torajs_abi::timeout`):
+//! what `setTimeout` and `setInterval` answer and `clearTimeout` /
+//! `clearInterval` take.
 //!
 //! The cell owns its callback and arguments only while it is armed or
 //! running, and the timer heap holds one reference to it for exactly
@@ -10,7 +11,10 @@
 //! no timer links nothing of this crate through them.
 
 use core::ffi::c_void;
+use core::mem::offset_of;
+use std::sync::atomic::{AtomicU32, Ordering};
 
+use torajs_abi::timeout::{FLAG_REFED, FLAG_REPEAT, FLAGS_OFF, ID_OFF, SIZE};
 use torajs_abi::{HeapHeader, Tag};
 
 unsafe extern "C" {
@@ -19,13 +23,18 @@ unsafe extern "C" {
 }
 
 /// Armed: in the heap, holding the heap's reference.
-pub(crate) const ARMED: u32 = 1;
+pub(crate) const ARMED: u16 = 1;
 /// Its callback is running; the runner holds the heap's reference.
-pub(crate) const RUNNING: u32 = 2;
+pub(crate) const RUNNING: u16 = 2;
 /// Cleared while running: the runner releases it instead of re-arming.
-pub(crate) const CLEARED: u32 = 3;
-/// Fired or cleared; it owns nothing.
-pub(crate) const DONE: u32 = 4;
+pub(crate) const CLEARED: u16 = 3;
+/// Refreshed while running: the runner re-arms it at `when`, set by
+/// the refresh, whether or not it repeats.
+pub(crate) const REFRESHED: u16 = 4;
+/// Cleared; it owns nothing.
+pub(crate) const DONE: u16 = 5;
+/// Fired and not re-armed; it owns nothing.
+pub(crate) const FIRED: u16 = 6;
 
 #[repr(C)]
 pub(crate) struct Timeout {
@@ -35,39 +44,76 @@ pub(crate) struct Timeout {
     /// The order of its arming: among timers due in the same
     /// millisecond, the lower runs first.
     pub(crate) seq: u64,
-    /// The repeat period in milliseconds; 0 for a one-shot timer.
-    pub(crate) period: u64,
+    /// The delay in milliseconds, and an interval's repeat period.
+    pub(crate) delay: u64,
     /// The callback, an owned AnyValue while armed or running.
     pub(crate) callback: u64,
     /// `argc` owned AnyValues, or null when there are none.
     pub(crate) args: *mut u64,
     pub(crate) argc: u32,
-    pub(crate) state: u32,
+    pub(crate) state: u16,
+    /// `FLAG_REFED` / `FLAG_REPEAT`.
+    pub(crate) flags: u16,
     /// Its index in the heap while armed.
-    pub(crate) slot: usize,
+    pub(crate) slot: u32,
+    /// The number `+timer` answers, unique in the process.
+    pub(crate) id: u32,
 }
 
-const _: () = assert!(core::mem::size_of::<Timeout>() == 64);
+const _: () = assert!(core::mem::size_of::<Timeout>() == SIZE);
+const _: () = assert!(offset_of!(Timeout, id) == ID_OFF);
+const _: () = assert!(offset_of!(Timeout, flags) == FLAGS_OFF);
 
-/// A new cell with one reference (the heap's, once armed), owning
-/// `callback` and the `argc` values at `args`.
+/// The id the next timer takes; node and bun count from 1.
+static NEXT_ID: AtomicU32 = AtomicU32::new(1);
+
+impl Timeout {
+    pub(crate) fn refed(&self) -> bool {
+        self.flags & FLAG_REFED != 0
+    }
+
+    pub(crate) fn repeats(&self) -> bool {
+        self.flags & FLAG_REPEAT != 0
+    }
+
+    /// Whether it still owns its callback (armed or running).
+    pub(crate) fn live(&self) -> bool {
+        !matches!(self.state, DONE | FIRED)
+    }
+}
+
+/// A new, referenced cell with one reference (the heap's, once
+/// armed), owning `callback` and the `argc` values at `args`.
 ///
 /// # Safety
 /// `args` is null or a block from `__torajs_libc_malloc` holding
 /// `argc` owned values.
-pub(crate) unsafe fn alloc(callback: u64, args: *mut u64, argc: u32, period: u64) -> *mut Timeout {
-    let t = unsafe { malloc(core::mem::size_of::<Timeout>()) } as *mut Timeout;
+pub(crate) unsafe fn alloc(
+    callback: u64,
+    args: *mut u64,
+    argc: u32,
+    delay: u64,
+    repeat: bool,
+) -> *mut Timeout {
+    let t = unsafe { malloc(SIZE) } as *mut Timeout;
+    let flags = if repeat {
+        FLAG_REFED | FLAG_REPEAT
+    } else {
+        FLAG_REFED
+    };
     unsafe {
         t.write(Timeout {
             header: HeapHeader::new(Tag::Timeout),
             when: 0,
             seq: 0,
-            period,
+            delay,
             callback,
             args,
             argc,
             state: DONE,
+            flags,
             slot: 0,
+            id: NEXT_ID.fetch_add(1, Ordering::Relaxed),
         })
     };
     t

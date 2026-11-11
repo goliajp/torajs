@@ -1,0 +1,9 @@
+fresh true
+unref answers t true false
+unref twice false
+ref answers t true true
+close answers c true false
+ref after close false
+t fires, referenced again
+k in its callback true
+k after it fired false

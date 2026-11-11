@@ -427,9 +427,9 @@ pub(super) unsafe fn put_substr_cell_inline_esc(child: *const c_void, escape: bo
 
 /// Primitive-wrapper inspect form — `[String: "<data>"]` /
 /// `[Number: <n>]` / `[Boolean: <b>]` (bun's shape; RFC 20260721
-/// G5 tail). Answers true iff `tag` named a wrapper cell and the
-/// bytes were emitted; the two dispatchers keep their `[object]`
-/// fallback on false.
+/// G5 tail), and a timer's `Timeout (#N)`. Answers true iff `tag`
+/// named one of those cells and the bytes were emitted; the two
+/// dispatchers keep their `[object]` fallback on false.
 pub(super) unsafe fn put_wrapper_inline(child: *const c_void, tag: u16) -> bool {
     use torajs_rc::Tag;
     if tag == Tag::StringWrapper as u16 {
@@ -460,6 +460,10 @@ pub(super) unsafe fn put_wrapper_inline(child: *const c_void, tag: u16) -> bool 
                 b"[Boolean: false]"
             });
         }
+        return true;
+    }
+    if tag == Tag::Timeout as u16 {
+        unsafe { crate::inspect::timeout::put_inline(child) };
         return true;
     }
     false

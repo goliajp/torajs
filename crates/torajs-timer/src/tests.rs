@@ -1,9 +1,11 @@
 use crate::cell::{self, Timeout};
 use crate::heap::Heap;
+use crate::ids::{Table, decimal};
+use crate::methods::Method;
 use crate::{delay_ms, source};
 
 fn timer(when: u64, seq: u64) -> *mut Timeout {
-    let t = unsafe { cell::alloc(0, core::ptr::null_mut(), 0, 0) };
+    let t = unsafe { cell::alloc(0, core::ptr::null_mut(), 0, 0, false) };
     unsafe {
         (*t).when = when;
         (*t).seq = seq;
@@ -58,7 +60,7 @@ fn removing_a_timer_from_the_middle_keeps_the_order_of_the_rest() {
     for (i, &t) in ts.iter().enumerate() {
         if i % 3 == 0 {
             let slot = unsafe { (*t).slot };
-            assert!(std::ptr::eq(unsafe { h.remove(slot) }, t));
+            assert!(std::ptr::eq(unsafe { h.remove(slot as usize) }, t));
         } else {
             kept.push(unsafe { ((*t).when, (*t).seq) });
         }
@@ -84,4 +86,64 @@ fn the_clock_does_not_go_back() {
     let a = source::now_ms();
     let b = source::now_ms();
     assert!(b >= a);
+}
+
+#[test]
+fn timers_get_ascending_ids_from_one_call_to_the_next() {
+    let a = timer(0, 0);
+    let b = timer(0, 0);
+    assert_eq!(unsafe { (*b).id }, unsafe { (*a).id } + 1);
+}
+
+#[test]
+fn the_id_table_finds_every_live_timer_through_removals_and_growth() {
+    let mut tab = Table::new();
+    let ts: Vec<*mut Timeout> = (0..300u64).map(|i| timer(i, i)).collect();
+    for &t in &ts {
+        tab.insert(t);
+    }
+    // take out every other one, then every one is found or not as it should be
+    for &t in ts.iter().step_by(2) {
+        let i = tab.index_of(unsafe { (*t).id }).unwrap();
+        tab.remove_at(i);
+    }
+    for (k, &t) in ts.iter().enumerate() {
+        let found = tab.index_of(unsafe { (*t).id }).map(|i| tab.at(i));
+        if k % 2 == 0 {
+            assert_eq!(found, None);
+        } else {
+            assert_eq!(found, Some(t));
+        }
+    }
+    assert_eq!(tab.index_of(u32::MAX), None);
+}
+
+#[test]
+fn a_timer_number_spelled_as_text_is_only_its_canonical_decimal() {
+    assert_eq!(decimal(b"7"), Some(7));
+    assert_eq!(decimal(b"4294967295"), Some(u32::MAX));
+    for s in [
+        &b""[..],
+        b"0",
+        b"07",
+        b" 7",
+        b"7 ",
+        b"7.0",
+        b"-7",
+        b"4294967296",
+        b"1e3",
+    ] {
+        assert_eq!(decimal(s), None, "{:?}", core::str::from_utf8(s));
+    }
+}
+
+#[test]
+fn the_timer_methods_are_named_as_node_names_them() {
+    assert_eq!(Method::of(b"ref"), Some(Method::Ref));
+    assert_eq!(Method::of(b"unref"), Some(Method::Unref));
+    assert_eq!(Method::of(b"hasRef"), Some(Method::HasRef));
+    assert_eq!(Method::of(b"refresh"), Some(Method::Refresh));
+    assert_eq!(Method::of(b"close"), Some(Method::Close));
+    assert_eq!(Method::of(b"hasref"), None);
+    assert_eq!(Method::of(b"\xff"), None);
 }

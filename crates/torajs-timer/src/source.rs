@@ -1,15 +1,16 @@
 //! The timers as the host loop's timer source (torajs-microtask
 //! `host`, kind slot 3): `run_ready` runs the earliest due timer,
-//! `alive` holds the process open while any is armed, and `arm` bounds
-//! the loop's one wait by the time to the next expiry. Timers wait on
-//! no descriptor, so `dispatch` has nothing to read.
+//! `alive` holds the process open while a referenced timer is armed,
+//! and `arm` bounds the loop's one wait by the time to the next
+//! expiry. Timers wait on no descriptor, so `dispatch` has nothing to
+//! read.
 
 use core::ffi::c_void;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicPtr, AtomicU64, AtomicUsize, Ordering};
 
 use torajs_syscall::{monotonic_hz, monotonic_ticks};
 
-use crate::cell::{ARMED, CLEARED, DONE, RUNNING, Timeout};
+use crate::cell::{ARMED, CLEARED, DONE, FIRED, REFRESHED, RUNNING, Timeout};
 use crate::heap::Heap;
 
 unsafe extern "C" {
@@ -45,14 +46,27 @@ static TIMER_SOURCE: HostSource = HostSource {
 /// The arming order the next armed timer takes.
 static SEQ: AtomicU64 = AtomicU64::new(0);
 
+/// How many armed timers are referenced: the process stays open while
+/// this is not 0.
+static REFED_ARMED: AtomicUsize = AtomicUsize::new(0);
+
+/// The timer whose callback is running, or null.
+static RUNNING_TIMER: AtomicPtr<Timeout> = AtomicPtr::new(core::ptr::null_mut());
+
 /// Put the timers in the host loop (idempotent).
 pub(crate) fn install() {
     unsafe { __torajs_host_source_install(KIND_TIMER, &TIMER_SOURCE) };
+    crate::methods::install();
 }
 
 /// Milliseconds of the monotonic clock.
 pub(crate) fn now_ms() -> u64 {
     (monotonic_ticks() as u128 * 1000 / monotonic_hz() as u128) as u64
+}
+
+/// The timer whose callback is running, or null.
+pub(crate) fn running() -> *mut Timeout {
+    RUNNING_TIMER.load(Ordering::Relaxed)
 }
 
 /// Arm `t` to expire at `when`; the heap takes over the reference
@@ -65,19 +79,50 @@ pub(crate) unsafe fn arm(t: *mut Timeout, when: u64) {
         (*t).when = when;
         (*t).seq = SEQ.fetch_add(1, Ordering::Relaxed);
         (*t).state = ARMED;
+        if (*t).refed() {
+            REFED_ARMED.fetch_add(1, Ordering::Relaxed);
+        }
         let mut h = Heap::take();
         h.push(t);
         h.put_back();
     }
 }
 
-/// Drop what `t` owns and the heap's reference to it.
+/// Take the armed `t` out of the heap; the caller takes over the
+/// heap's reference.
+///
+/// # Safety
+/// `t` is armed.
+pub(crate) unsafe fn disarm(t: *mut Timeout) {
+    unsafe {
+        let mut h = Heap::take();
+        h.remove((*t).slot as usize);
+        h.put_back();
+        if (*t).refed() {
+            REFED_ARMED.fetch_sub(1, Ordering::Relaxed);
+        }
+    }
+}
+
+/// Count `t`, armed, as referenced (`on`) or not, after its flag
+/// changed.
+pub(crate) fn recount(on: bool) {
+    if on {
+        REFED_ARMED.fetch_add(1, Ordering::Relaxed);
+    } else {
+        REFED_ARMED.fetch_sub(1, Ordering::Relaxed);
+    }
+}
+
+/// Drop what `t` owns and the heap's reference to it, leaving it in
+/// `state` (`DONE` cleared, `FIRED` fired).
 ///
 /// # Safety
 /// `t` is out of the heap, and its owned fields are still set.
-pub(crate) unsafe fn release(t: *mut Timeout) {
+pub(crate) unsafe fn release(t: *mut Timeout, state: u16) {
     unsafe {
-        (*t).state = DONE;
+        crate::ids::on_release(t);
+        (*t).state = state;
         let cb = core::mem::replace(&mut (*t).callback, 0);
         __torajs_anyv_rc_dec(cb);
         let args = core::mem::replace(&mut (*t).args, core::ptr::null_mut());
@@ -95,35 +140,42 @@ pub(crate) unsafe fn release(t: *mut Timeout) {
 /// Run the earliest timer if it is due: 1 it ran, 0 none is due, -1
 /// its callback threw (the pending throw is the loop's to report).
 /// An interval re-arms from the time it ran (`now`), as node's does,
-/// unless its callback cleared it or threw.
+/// unless its callback cleared it or threw; a timer its callback
+/// refreshed re-arms at the time the refresh set.
 unsafe extern "C" fn run_ready() -> i32 {
     let now = now_ms();
-    let mut h = Heap::take();
-    let t = match h.peek() {
-        Some(t) if unsafe { (*t).when } <= now => unsafe { h.remove(0) },
-        _ => {
-            h.put_back();
-            return 0;
+    let t = {
+        let h = Heap::take();
+        let due = h.peek().filter(|&t| unsafe { (*t).when } <= now);
+        h.put_back();
+        match due {
+            Some(t) => t,
+            None => return 0,
         }
     };
-    h.put_back();
     unsafe {
+        disarm(t);
         (*t).state = RUNNING;
+        RUNNING_TIMER.store(t, Ordering::Relaxed);
         let r = __torajs_any_call_with_this((*t).callback, t as u64, (*t).args, (*t).argc as i64);
+        RUNNING_TIMER.store(core::ptr::null_mut(), Ordering::Relaxed);
         __torajs_anyv_rc_dec(r);
         let threw = __torajs_throw_check() != 0;
-        if (*t).period != 0 && (*t).state == RUNNING && !threw {
-            arm(t, now + (*t).period);
-        } else {
-            debug_assert!(matches!((*t).state, RUNNING | CLEARED));
-            release(t);
+        match (*t).state {
+            REFRESHED if !threw => arm(t, (*t).when),
+            RUNNING if (*t).repeats() && !threw => arm(t, now + (*t).delay),
+            CLEARED => release(t, DONE),
+            _ => {
+                debug_assert!(matches!((*t).state, RUNNING | REFRESHED));
+                release(t, FIRED);
+            }
         }
         if threw { -1 } else { 1 }
     }
 }
 
 unsafe extern "C" fn alive() -> i32 {
-    i32::from(!Heap::program_is_empty())
+    i32::from(REFED_ARMED.load(Ordering::Relaxed) != 0)
 }
 
 /// The milliseconds until the earliest expiry (no descriptor to add).
