@@ -165,18 +165,18 @@ pub fn build_user_regex_baked_payload(
     entries: &[UserBakedRegexEntry],
     baked_regex_link_values: &[u64],
 ) -> Vec<u8> {
+    // one value per slot, in every format: a miscount misplaces a pointer
+    assert_eq!(
+        baked_regex_link_values.len(),
+        layout.entries.len(),
+        "baked regex slot values"
+    );
     let mut buf: Vec<u8> = Vec::with_capacity(layout.total_size as usize);
     if layout.total_size == 0 {
         debug_assert!(entries.is_empty());
-        debug_assert!(baked_regex_link_values.is_empty());
         return buf;
     }
     debug_assert_eq!(layout.entries.len(), entries.len());
-    debug_assert_eq!(
-        baked_regex_link_values.len(),
-        entries.len(),
-        "baked_regex_link_values must carry one u64 per entry — emit-pass split misaligned",
-    );
     let region_start = layout.file_offset;
     // Phase 1: inner DfaState arrays. Each entry's payload is the
     // pre-serialised `#[repr(C)] DfaState` byte image authored by

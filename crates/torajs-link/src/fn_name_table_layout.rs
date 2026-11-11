@@ -189,6 +189,17 @@ pub fn build_fn_name_table_payload(
     layout: &FnNameTableLayout,
     slot_link_values: &[u64],
 ) -> Vec<u8> {
+    let expected_link_count: usize = layout
+        .entries
+        .iter()
+        .map(|e| 2 + usize::from(e.src_ptr_sym.is_some()))
+        .sum();
+    // one value per slot, in every format: a miscount misplaces a pointer
+    assert_eq!(
+        slot_link_values.len(),
+        expected_link_count,
+        "fn name table slot values"
+    );
     let mut buf = Vec::with_capacity(layout.total_size as usize);
     if layout.entries.is_empty() && layout.total_size == 0 {
         // Empty + !force_emit — no bytes.
@@ -211,19 +222,6 @@ pub fn build_fn_name_table_payload(
     // Each entry: 2-3 chain-fixup-encoded u64s (fn_addr, name_ptr,
     // src_ptr when present) + literal name_len / arity / src_len /
     // pad. Link-value count varies per entry, so walk with a cursor.
-    let expected_link_count: usize = layout
-        .entries
-        .iter()
-        .map(|e| 2 + usize::from(e.src_ptr_sym.is_some()))
-        .sum();
-    debug_assert_eq!(
-        slot_link_values.len(),
-        expected_link_count,
-        "slot_link_values mismatch — expected {} (2-3 per entry × {} entries), got {}",
-        expected_link_count,
-        layout.entries.len(),
-        slot_link_values.len(),
-    );
     let mut lv_cursor = 0usize;
     for entry in layout.entries.iter() {
         let fn_addr_lv = slot_link_values[lv_cursor];

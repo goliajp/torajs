@@ -23,7 +23,6 @@ use crate::fn_name_table_layout::{
 };
 use crate::format::ObjectFormat;
 use crate::link_config::{LinkConfig, UserBakedRegexEntry};
-use crate::macho::write::chained_fixups_starts::RebaseTarget;
 use crate::resolve::SymTable;
 use crate::user_class_layouts_layout::{
     UserClassLayoutsLayout, apply_user_class_layouts_overrides, build_user_class_layouts_payload,
@@ -39,6 +38,11 @@ use crate::user_vtables_layout::{
     UserVtablesLayout, apply_user_vtable_overrides, build_user_vtables_payload,
     compute_user_vtables_layout,
 };
+
+/// One pointer slot: where it is, counted from the start of the run or
+/// segment holding it, and where its target is, counted from the image
+/// base.
+pub type PointerSlot = (u64, u64);
 
 /// The tables whose slots hold absolute pointers: class layouts, the
 /// fn-name table, the class-name table, the baked regexes, in that
@@ -128,7 +132,7 @@ impl PointerTables {
         strings: &UserStringsLayout,
         seg_vmaddr: u64,
         image_base: u64,
-    ) -> [Vec<RebaseTarget>; 4] {
+    ) -> [Vec<PointerSlot>; 4] {
         [
             compute_class_layouts_rebase_targets(
                 &self.class_layouts,
@@ -225,7 +229,7 @@ impl ProgramTables {
     /// Every pointer slot of the four pointer tables, in
     /// [`PointerTables::rebase_targets`]' order: the slot's offset from
     /// the run's first byte, and the target's from `image_base`.
-    pub fn pointer_slots(&self, fn_vaddrs: &[u64], image_base: u64) -> [Vec<RebaseTarget>; 4] {
+    pub fn pointer_slots(&self, fn_vaddrs: &[u64], image_base: u64) -> [Vec<PointerSlot>; 4] {
         self.pointers
             .rebase_targets(fn_vaddrs, &self.strings, self.vaddr, image_base)
     }

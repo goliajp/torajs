@@ -24,7 +24,7 @@ pub fn build_user_class_layouts_payload(
 ) -> Vec<u8> {
     let mut buf: Vec<u8> = Vec::with_capacity(layout.total_size as usize);
     if layout.total_size == 0 {
-        debug_assert!(class_layouts_link_values.is_empty());
+        assert!(class_layouts_link_values.is_empty());
         return buf;
     }
     let region_start = layout.file_offset;
@@ -162,7 +162,10 @@ pub fn build_user_class_layouts_payload(
         };
         buf.extend_from_slice(&method_table_lv.to_le_bytes());
     }
-    debug_assert_eq!(
+    // every format fills one value per slot the layout names; a value
+    // left over means the two walks disagree and a slot holds the
+    // wrong pointer
+    assert_eq!(
         link_idx,
         class_layouts_link_values.len(),
         "class_layouts_link_values carries extras the layout did not consume — caller misalignment",

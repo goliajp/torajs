@@ -138,6 +138,17 @@ pub fn build_class_name_table_payload(
     layout: &ClassNameTableLayout,
     slot_link_values: &[u64],
 ) -> Vec<u8> {
+    // one value per slot the layout names, in every format: a count
+    // that differs would put a pointer in the wrong slot
+    let expected_link_count = layout.entries.len();
+    assert_eq!(
+        slot_link_values.len(),
+        expected_link_count,
+        "slot_link_values mismatch — expected {} (1 per entry × {} entries), got {}",
+        expected_link_count,
+        layout.entries.len(),
+        slot_link_values.len(),
+    );
     let mut buf = Vec::with_capacity(layout.total_size as usize);
     if layout.entries.is_empty() && layout.total_size == 0 {
         return buf;
@@ -152,15 +163,6 @@ pub fn build_class_name_table_payload(
     let entries_total = (layout.entries.len() as u32) * ENTRY_SIZE;
     let leading_pad = layout.total_size as usize - entries_total as usize - COUNT_SIZE as usize;
     buf.resize(leading_pad, 0);
-    let expected_link_count = layout.entries.len();
-    debug_assert_eq!(
-        slot_link_values.len(),
-        expected_link_count,
-        "slot_link_values mismatch — expected {} (1 per entry × {} entries), got {}",
-        expected_link_count,
-        layout.entries.len(),
-        slot_link_values.len(),
-    );
     for (i, entry) in layout.entries.iter().enumerate() {
         let name_ptr_lv = slot_link_values[i];
         // +0..3 class_tag u32 immediate, +4..7 shown_off u32.
