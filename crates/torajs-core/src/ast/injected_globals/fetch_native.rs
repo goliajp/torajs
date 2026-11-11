@@ -212,6 +212,32 @@ mod tests {
     }
 
     #[test]
+    fn the_fixture_shapes_are_native() {
+        // fetch-native-001's own forms: inside a function, a handler that
+        // takes `any`, and a second read through text()'s two handlers
+        assert!(native_of(
+            "async function probe(url: string): Promise<void> {
+  const r = await fetch(url);
+  console.log(r.status, r.ok, r.statusText, r.url === url, r.redirected, r.type);
+  console.log(r.bodyUsed, await r.text(), r.bodyUsed);
+  await r.text().then(
+    (t) => console.log(\"read twice\", t),
+    (e) => console.log(\"read twice\", e.name, e.message),
+  );
+  await fetch(url).then(async (x: any) => {
+    console.log(x.status, x.bodyUsed);
+    console.log(await x.text(), x.bodyUsed);
+    await x.text().catch((e: any) => console.log(\"any read twice\", e.name));
+  });
+}
+probe(\"u\");"
+        ));
+        assert!(native_of(
+            "async function f(): Promise<void> {\n  const r: any = await fetch(\"u\");\n  console.log(r.ok);\n}\nf();"
+        ));
+    }
+
+    #[test]
     fn member_reads_are_contained() {
         assert!(of(
             "const r = await fetch(\"u\");\nconsole.log(r.status, await r.text());"
