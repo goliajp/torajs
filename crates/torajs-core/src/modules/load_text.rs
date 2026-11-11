@@ -69,12 +69,15 @@ fn file_of(path: &Path) -> Option<&Path> {
 
 /// [`load_lib_section`](super::load_lib::load_lib_section) for a text
 /// module: `None` when `path` is not one.
+/// The statements of a text section, the next id, its file and the library table delta.
+type TextSection = (Vec<Stmt>, usize, PathBuf, deconflict::LibTableDelta);
+
 pub(super) fn load_text_section(
     ast: &mut Ast,
     path: &Path,
     closure_paths: &mut HashSet<PathBuf>,
     closure_files: &mut Vec<(PathBuf, Vec<u8>)>,
-) -> Option<Result<(Vec<Stmt>, usize, PathBuf, deconflict::LibTableDelta), String>> {
+) -> Option<Result<TextSection, String>> {
     let file = file_of(path)?;
     let src = match std::fs::read(file) {
         Ok(src) => src,

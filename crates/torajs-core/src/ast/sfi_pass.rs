@@ -8,10 +8,10 @@
 //! whose body is materialised via the `sfi_rewrite` sibling.
 //!
 //! The two walkers (`rewrite_sfi_walk_list`, `rewrite_sfi_walk_stmt`)
-//! + the `SplitForICtx` counter live here; the four pattern-matchers in
-//! `matchers`. The pub entry stays
-//!   reachable at `torajs_core::ast::rewrite_split_for_i_to_iter` via the
-//!   `pub use` in ast.rs.
+//! and the `SplitForICtx` counter live here; the four pattern-matchers in
+//! `matchers`. The pub entry stays reachable at
+//! `torajs_core::ast::rewrite_split_for_i_to_iter` via the `pub use` in
+//! ast.rs.
 
 mod matchers;
 

@@ -119,7 +119,7 @@ pub(crate) fn render_live_dump(r: &ReachResult<'_>, pats: &[String]) -> String {
                         n.n_type & 0x0e == 0x0e && n.n_sect as usize == snum && n.n_value <= s
                     })
                     .max_by_key(|n| n.n_value)
-                    .map(|n| n.name)
+                    .map(|n| n.name_str())
                     .unwrap_or("+gap");
                 let _ = writeln!(
                     out,
@@ -151,7 +151,7 @@ pub(crate) fn render_why(r: &ReachResult<'_>, pats: &str) -> String {
                 if shown >= 3 {
                     break;
                 }
-                if e.n_type & 0x0e != 0x0e || !e.name.contains(pat) {
+                if e.n_type & 0x0e != 0x0e || !e.name_str().contains(pat) {
                     continue;
                 }
                 let Some(sa) = m.sect(e.n_sect as usize - 1) else {
@@ -162,7 +162,7 @@ pub(crate) fn render_why(r: &ReachResult<'_>, pats: &str) -> String {
                     continue;
                 }
                 shown += 1;
-                let _ = writeln!(out, "[deadstrip-why] {} ({}):", e.name, m.member_name);
+                let _ = writeln!(out, "[deadstrip-why] {} ({}):", e.name_str(), m.member_name);
                 let mut node = Node::Atom {
                     key,
                     sect: e.n_sect,
@@ -220,7 +220,7 @@ fn node_label(r: &ReachResult<'_>, node: Node) -> String {
         .iter()
         .filter(|e| e.n_type & 0x0e == 0x0e && e.n_sect == sect && e.n_value <= start)
         .max_by_key(|e| e.n_value)
-        .map(|e| e.name)
+        .map(|e| e.name_str())
         .unwrap_or("+gap");
     format!("{}:{sname}:{sym}", m.member_name)
 }

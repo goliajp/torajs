@@ -202,7 +202,7 @@ impl crate::ssa_lower::LowerCtx<'_> {
             None,
         );
         let word = crate::ssa_lower_binop_null_undef::undef_or_raw(
-            &mut self.f,
+            self.f,
             self.cur_block,
             face,
             inner_op,

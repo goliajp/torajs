@@ -1,0 +1,6 @@
+replacement 1 0
+callback one
+replacement 2 1
+callback two 2
+sync 2
+microtask 2

@@ -247,6 +247,7 @@ pub(super) fn helper_defines_nothing(h: &str) -> bool {
             | "in_op"
             | "my_class_ref"
             | "new_target_register"
+            | "next_tick"
             | "obj_rest"
             | "proto_link_fresh"
             | "proto_register"

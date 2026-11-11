@@ -82,14 +82,14 @@ impl<'a> MemberReach<'a> {
     /// [`Self::defined`] of a name read as bytes.
     pub(crate) fn defined_bytes(&self, name: &[u8]) -> Option<(u8, u64)> {
         let d = &self.defined;
-        d.binary_search_by(|e| e.0.as_bytes().cmp(name))
+        d.binary_search_by(|e| e.0.cmp(name))
             .ok()
             .map(|k| (d[k].1, d[k].2))
     }
 
     /// Whether more than one `N_SECT` row is named `name`.
     pub(crate) fn is_dup_defined(&self, name: &str) -> bool {
-        self.dup_defined.binary_search(&name).is_ok()
+        self.dup_defined.binary_search(&name.as_bytes()).is_ok()
     }
 
     /// The `N_SECT` rows flagged `N_NO_DEAD_STRIP`, in nlist order.
@@ -207,13 +207,6 @@ fn table_nlist<'a>(
     (symoff, stroff, n_nlist): (usize, usize, usize),
     lens_off: usize,
 ) -> Rc<[NlEntry<'a>]> {
-    // the string table checked as UTF-8 once, up to its first bad
-    // byte: a name in there that starts and ends on a char boundary is
-    // that slice, any other name is checked on its own
-    let strs = match std::str::from_utf8(&b[stroff..]) {
-        Ok(s) => s,
-        Err(e) => std::str::from_utf8(&b[stroff..stroff + e.valid_up_to()]).unwrap_or(""),
-    };
     (0..n_nlist)
         .map(|i| {
             let off = symoff + i * NLIST_64_SIZE as usize;
@@ -221,13 +214,11 @@ fn table_nlist<'a>(
             // a length of 0 is a row without a name or with one that
             // is not UTF-8; any other length is a checked UTF-8 name
             let len = u32_at(tab, lens_off + i * 4) as usize;
-            let name = if len == 0 {
-                ""
+            let name: &[u8] = if len == 0 {
+                b""
             } else {
                 let strx = u32::from_le_bytes(row[0..4].try_into().unwrap()) as usize;
-                strs.get(strx..strx + len)
-                    .or_else(|| std::str::from_utf8(&b[stroff + strx..][..len]).ok())
-                    .unwrap_or("")
+                &b[stroff + strx..][..len]
             };
             NlEntry {
                 name,
@@ -338,7 +329,7 @@ mod tests {
                 (0x4c00, 0x5000)
             ]
         );
-        let names: Vec<&str> = r.nlist.iter().map(|e| e.name).collect();
+        let names: Vec<&str> = r.nlist.iter().map(|e| e.name_str()).collect();
         assert_eq!(names, ["_b", "_a", "_b", ""]);
         assert_eq!(r.nlist.iter().count(), 4);
         assert!(r.nlist.get(4).is_none());
@@ -374,7 +365,7 @@ mod tests {
         .unwrap();
         let rows: Vec<(&str, u64)> = r
             .no_dead_strip_rows()
-            .map(|e| (e.name, e.n_value))
+            .map(|e| (e.name_str(), e.n_value))
             .collect();
         assert_eq!(rows, [("_a", 0), ("_c", 0x20)]);
     }

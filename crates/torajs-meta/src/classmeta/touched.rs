@@ -166,6 +166,8 @@ impl Marks {
         }
         // the classes below: each registered prototype whose chain
         // reaches `p`, and every unit class
+        // `u` also keys unit_slot_at and raise, not only the table read
+        #[allow(clippy::needless_range_loop)]
         for u in 1..MAX_CLASSES {
             // SAFETY: single-threaded JS runtime, a plain indexed read.
             let pu = unsafe { PROTOS_BY_TAG_IMM[u] };
