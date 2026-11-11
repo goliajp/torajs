@@ -53,6 +53,9 @@ pub(crate) struct ProgramFacts {
     /// No receiver can enter a method twin (`__cmany_<C>__<m>`) the
     /// censuses left out (`arr_head_census::unreachable_twin_exprs`).
     pub(crate) twins_unreachable: bool,
+    /// Some `constructor` read may hand out a constructor that runs
+    /// source text (`ast::dynamic_code::constructor_reaches_code`).
+    pub(crate) ctor_runs_code: bool,
     /// Every name some statement of the program assigns, read once on
     /// first need ([`Proofs::assigned_anywhere`]).
     pub(crate) assigned: std::cell::OnceCell<HashSet<String>>,

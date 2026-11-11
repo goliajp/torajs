@@ -73,12 +73,12 @@ pub(crate) fn asleep(
     module: &Module,
     ast: &Ast,
     hooks: &DropHooks,
-    asked: bool,
+    (asked, ctor_runs_code): (bool, bool),
 ) -> Option<Vec<bool>> {
     if hooks.hooks.is_empty() && !asked {
         return None;
     }
-    if let Some(why) = wakes_rows(ast) {
+    if let Some(why) = wakes_rows(ast, ctor_runs_code) {
         if stats() {
             eprintln!("[drop_proof] none: {why}");
         }
@@ -242,9 +242,12 @@ fn verdicts(
 /// A name in the program that reaches a class or a scope as a value:
 /// a road, a class named as a value, a `new` of a computed callee, or
 /// `new.target`.
-fn wakes_rows(ast: &Ast) -> Option<String> {
+fn wakes_rows(ast: &Ast, ctor_runs_code: bool) -> Option<String> {
     if !ast.new_target_fns.is_empty() {
         return Some("`new.target`".into());
+    }
+    if ctor_runs_code {
+        return Some("a `constructor` read that may run source text".into());
     }
     ast.exprs.iter().find_map(|e| match e {
         Expr::Ident(n) if ROADS.contains(&n.as_str()) || names_code_global(n) => {

@@ -18,13 +18,15 @@ pub(crate) mod arr_head_census;
 mod class_field_width;
 pub(crate) mod generic_views;
 pub(crate) mod live_field_census;
+mod type_decls;
 pub(crate) mod value_class_census;
-pub use value_class_census::queries::{value_class_inits, value_class_names, value_class_verdicts};
+pub use value_class_census::queries::{
+    constructor_reaches_code, value_class_inits, value_class_names, value_class_verdicts,
+};
 
-use crate::ast::{Ast, ExprId, Stmt};
+use crate::ast::{Ast, ExprId};
 use crate::check_monomorph::MonoOutput;
-use crate::ssa::{self, BakedRegexEntry, Module, Type};
-use crate::ssa_lower_parse_type::{parse_struct_field_type, parse_type};
+use crate::ssa::{BakedRegexEntry, Module, Type};
 
 pub(crate) struct Pass05 {
     pub aliases: HashMap<String, Type>,
@@ -47,165 +49,40 @@ pub(crate) fn run(
 ) -> Pass05 {
     let (ast, num_f64_slots) = (&mono.mono_ast, &mono.widths);
     let widths = (num_f64_slots, &mono.call_retargets);
-    let mut aliases: HashMap<String, Type> = HashMap::new();
-    let mut arr_layouts = crate::ssa::ArrLayouts::default();
-    let mut fn_sigs = crate::ssa::FnSigs::default();
     let dead_twins = arr_head_census::unreachable_twin_exprs(ast, expr_types);
-    let live = live_field_census::program_live(ast, expr_types, widths, &dead_twins);
+    let ctor_runs_code = crate::ast::dynamic_code::constructor_reaches_code(ast, expr_types, |e| {
+        dead_twins.contains(e)
+    });
+    let live =
+        live_field_census::program_live(ast, expr_types, widths, (&dead_twins, ctor_runs_code));
     let generic_views = generic_views::generic_views(ast, expr_types);
     let names = (&live, scans.proto_shadow.hook_written("hasInstance"));
     let throws = generic_views.may_throw_fns(ast, expr_types, num_f64_slots, names);
     let catch_types =
         crate::ast_throw_info::catch_types::infer(ast, expr_types, num_f64_slots, &live, &throws);
     let (may_throw, nonint_reads_run_code) = (throws.may_throw, throws.props_run_code);
-    let arr_head_pinned = arr_head_census::program_pins_arr_head(ast, expr_types, &dead_twins);
+    let arr_head_pinned =
+        arr_head_census::program_pins_arr_head(ast, expr_types, &dead_twins, ctor_runs_code);
     let mut value_class_names =
         value_class_census::program_value_classes(ast, expr_types, &dead_twins, arr_head_pinned);
     value_class_names.retain(|(n, _)| !held_as_cells.contains(n));
 
-    let mut generic_struct_decls: GenericStructDecls = HashMap::new();
-    let mut struct_layouts: Vec<Vec<(PropKey, Type)>> = std::mem::take(&mut module.struct_layouts);
-    let mut inst_memo = crate::ssa_lower_parse_type::InstMemo::default();
-    let mut class_sids: HashMap<String, ssa::StructId> = HashMap::new();
-    // every generic declaration first: a bare alias may instantiate one
-    // (`type R = Box<number>`) wherever it is declared
-    for stmt in &ast.stmts {
-        if let Stmt::TypeDecl {
-            name,
-            type_params,
-            fields,
-        } = stmt
-            && !type_params.is_empty()
-        {
-            generic_struct_decls.insert(
-                name.clone(),
-                ast.generic_struct_decl(name, type_params, fields),
-            );
-        }
-    }
-    for stmt in &ast.stmts {
-        if let Stmt::TypeDecl {
-            name,
-            type_params,
-            fields,
-        } = stmt
-        {
-            if !type_params.is_empty() {
-                continue;
-            }
-            // V3-18 wedge — bare type alias (`type ID = number`)
-            // is encoded by the parser as a single field named
-            // "__alias__"; skip the placeholder-sid reservation
-            // and resolve to the underlying type instead.
-            if fields.len() == 1 && fields[0].0 == "__alias__" {
-                // RFC 20260708-variadic chunk 1 — a variadic fn-type
-                // alias has no SSA shape yet (the boxed_entry call
-                // lane is chunk 2): skip registration so a declared-
-                // but-unused alias stays inert while any USE keeps
-                // the loud unknown-type reject.
-                if fields[0].1.contains("__rest(") {
-                    continue;
-                }
-                let ty = parse_type(
-                    Some(fields[0].1.as_str()),
-                    &aliases,
-                    &mut arr_layouts,
-                    &mut fn_sigs,
-                    &generic_struct_decls,
-                    &mut struct_layouts,
-                    &mut inst_memo,
-                );
-                aliases.insert(name.clone(), ty);
-                continue;
-            }
-            let sid = ssa::StructId(struct_layouts.len() as u32);
-            struct_layouts.push(Vec::new());
-            class_sids.insert(name.clone(), sid);
-            aliases.insert(name.clone(), Type::Obj(sid));
-        }
-    }
-    // Reserved sids whose layout has not been written yet — excluded
-    // from the intern candidates below (an aliased class's slot stays
-    // pending forever: it is empty and nothing references it).
-    let mut pending_reserved: HashSet<u32> = class_sids.values().map(|s| s.0).collect();
-    for stmt in &ast.stmts {
-        if let Stmt::TypeDecl {
-            name,
-            type_params,
-            fields,
-        } = stmt
-        {
-            if !type_params.is_empty() {
-                continue;
-            }
-            // V3-18 wedge — already handled in the placeholder
-            // pass above for bare aliases; skip here to avoid
-            // accidentally finalizing a struct layout.
-            if fields.len() == 1 && fields[0].0 == "__alias__" {
-                continue;
-            }
-            let mut layout: Vec<(PropKey, Type)> = Vec::with_capacity(fields.len());
-            // W4 — class field widths join over all instances through
-            // the nominal Class key. D5 — cyclic plain aliases take
-            // the same nominal widths (their reserved sid closes the
-            // recursion right here; see num_width/alias.rs). F3 —
-            // generator `__step_*` aliases too, so the state machine's
-            // value slot width joins over every yielded expression.
-            // Other plain aliases widen per consuming slot instead.
-            let class_key = (ast.class_parents.contains_key(name)
-                || num_f64_slots.is_nominal_alias(name))
-            .then(|| crate::num_width::SlotKey::Class(name.clone()));
-            for (fname, fty_ann) in fields {
-                let plain_optional = ast.optional_members.plain_at(name, fname);
-                let mut ty = parse_struct_field_type(
-                    fty_ann.as_str(),
-                    plain_optional,
-                    &aliases,
-                    &mut arr_layouts,
-                    &mut fn_sigs,
-                    &generic_struct_decls,
-                    &mut struct_layouts,
-                    &mut inst_memo,
-                );
-                if let Some(ck) = &class_key {
-                    ty = class_field_width::widen_class_field(
-                        ty,
-                        ck,
-                        fname,
-                        fty_ann,
-                        num_f64_slots,
-                        &mut arr_layouts,
-                        &mut struct_layouts,
-                        &mut fn_sigs,
-                    );
-                }
-                layout.push((fname.clone(), ty));
-            }
-            intern_or_finalize(
-                name,
-                layout,
-                class_sids[name],
-                &mut struct_layouts,
-                &mut aliases,
-                &mut pending_reserved,
-            );
-        }
-    }
-
+    let layouts = std::mem::take(&mut module.struct_layouts);
+    let mut d = type_decls::TypeDecls::resolve(ast, num_f64_slots, layouts);
     let value_inits = value_class_census::value_sids(
         &value_class_names,
-        &aliases,
-        &struct_layouts,
+        &d.aliases,
+        &d.struct_layouts,
         ast,
         num_f64_slots,
     );
-    arr_layouts.hold_in_place(value_inits.keys().copied());
+    d.arr_layouts.hold_in_place(value_inits.keys().copied());
 
     Pass05 {
-        aliases,
-        arr_layouts,
+        aliases: d.aliases,
+        arr_layouts: d.arr_layouts,
         baked_regex_buf: Vec::new(),
-        fn_sigs,
+        fn_sigs: d.fn_sigs,
         may_throw,
         facts: std::rc::Rc::new(crate::ssa_lower::proofs::ProgramFacts {
             arr_head_pinned,
@@ -214,6 +91,7 @@ pub(crate) fn run(
             value_classes: value_inits.keys().copied().collect(),
             value_inits,
             twins_unreachable: !dead_twins.is_empty(),
+            ctor_runs_code,
             assigned: Default::default(),
             decl_reads: Default::default(),
             catch: catch_types,
@@ -222,49 +100,10 @@ pub(crate) fn run(
                 ast, expr_types,
             ),
         }),
-        generic_struct_decls,
-        struct_layouts,
-        inst_memo,
+        generic_struct_decls: d.generic_struct_decls,
+        struct_layouts: d.struct_layouts,
+        inst_memo: d.inst_memo,
         class_name_to_tag: class_tags(ast),
-    }
-}
-
-/// Settle a declared class's freshly parsed layout: intern onto an
-/// existing FINALIZED layout that matches (alias `name` to that sid and
-/// leave the reserved slot empty — harmless, nothing references it), or
-/// write it into the reserved slot.
-///
-/// A reserved slot that has not been finalized yet is an empty `Vec`
-/// indistinguishable from a genuinely empty layout, so a zero-field
-/// class declared ahead of any other class used to intern onto its
-/// NEIGHBOUR's still-empty slot — which the neighbour then filled with
-/// its own fields. `class A {}` + `class B { v = 7 }` gave `A`
-/// instances B's layout: `new A()` printed `v: 0`, and the runtime drop
-/// walked B's child offsets over A's smaller block (rotation 497 — the
-/// iterator-helpers SIGBUS and the inspect `v: 0` drift behind the
-/// injection-reachability gate were both this; the injected Error
-/// family had merely kept user classes off the last-declared position
-/// where the collision cannot happen). `pending_reserved` is the set
-/// of reserved sids not yet written; an aliased class's slot stays in
-/// it forever (empty, unreferenced) and never becomes a candidate.
-fn intern_or_finalize(
-    name: &str,
-    layout: Vec<(PropKey, Type)>,
-    reserved_sid: ssa::StructId,
-    struct_layouts: &mut [Vec<(PropKey, Type)>],
-    aliases: &mut HashMap<String, Type>,
-    pending_reserved: &mut HashSet<u32>,
-) {
-    let found = struct_layouts.iter().enumerate().find_map(|(i, ex)| {
-        let i = i as u32;
-        (i != reserved_sid.0 && !pending_reserved.contains(&i) && *ex == layout)
-            .then_some(ssa::StructId(i))
-    });
-    if let Some(canonical) = found {
-        aliases.insert(name.to_string(), Type::Obj(canonical));
-    } else {
-        struct_layouts[reserved_sid.0 as usize] = layout;
-        pending_reserved.remove(&reserved_sid.0);
     }
 }
 

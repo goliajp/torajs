@@ -37,10 +37,13 @@ pub(crate) fn program_pins_arr_head(
     ast: &Ast,
     expr_types: &HashMap<ExprId, Type>,
     dead_twins: &ExprMask,
+    ctor_runs_code: bool,
 ) -> bool {
-    !ast.exprs.iter().enumerate().any(|(i, e)| {
-        !dead_twins.contains(ExprId(i as u32)) && expr_may_reach_head_mutation(ast, expr_types, e)
-    })
+    !ctor_runs_code
+        && !ast.exprs.iter().enumerate().any(|(i, e)| {
+            !dead_twins.contains(ExprId(i as u32))
+                && expr_may_reach_head_mutation(ast, expr_types, e)
+        })
 }
 
 fn expr_may_reach_head_mutation(ast: &Ast, expr_types: &HashMap<ExprId, Type>, e: &Expr) -> bool {

@@ -41,15 +41,29 @@
 //! lets a whole-tree pass return at once.
 
 use super::Ast;
-use crate::lexer::{Spanned, Token};
+use crate::lexer::{Spanned, TemplatePart, Token};
 
 pub fn record_source_spellings(ast: &mut Ast, tokens: &[Spanned]) {
-    for t in tokens {
-        if let Token::Ident(n) = &t.token {
-            ast.census.note(n);
-            if n.starts_with("__") && !ast.source_dunder_idents.contains(n) {
-                ast.source_dunder_idents.insert(n.clone());
+    for (i, t) in tokens.iter().enumerate() {
+        match &t.token {
+            Token::Ident(n) => {
+                ast.census.note(n);
+                if n.starts_with("__") && !ast.source_dunder_idents.contains(n) {
+                    ast.source_dunder_idents.insert(n.clone());
+                }
+                if n == "constructor"
+                    && i > 0
+                    && matches!(tokens[i - 1].token, Token::Dot | Token::QuestionDot)
+                {
+                    ast.census.constructor_key = true;
+                }
             }
+            Token::String(s) if *s == "constructor" => ast.census.constructor_key = true,
+            Token::Template { parts } => {
+                let key = |p: &TemplatePart| matches!(p, TemplatePart::Lit { cooked, .. } if *cooked == "constructor");
+                ast.census.constructor_key |= parts.iter().any(key);
+            }
+            _ => {}
         }
     }
 }
@@ -83,6 +97,11 @@ pub(crate) struct ProgramCensus {
     /// too. False lets `rename_builtin_shadows` skip the program without
     /// a walk.
     pub(crate) binds_builtin_name: bool,
+    /// A `constructor` property may be read by a key the program
+    /// spells: a member name after `.` or `?.`, or a string or
+    /// template literal that could be a computed key
+    /// ([`super::dynamic_code::constructor_reaches_code`]).
+    pub(crate) constructor_key: bool,
 }
 
 impl ProgramCensus {

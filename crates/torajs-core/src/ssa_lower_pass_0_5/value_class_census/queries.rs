@@ -3,12 +3,21 @@
 
 use crate::ssa_lower_pass_0_5::arr_head_census;
 
+/// Whether some `constructor` read of the program may hand out a
+/// constructor that runs source text, as pass 0.5 reads it.
+pub fn constructor_reaches_code(artifacts: &crate::check::CheckArtifacts) -> bool {
+    let (ast, types) = (&artifacts.5.mono_ast, &artifacts.1);
+    let dead = arr_head_census::unreachable_twin_exprs(ast, types);
+    crate::ast::dynamic_code::constructor_reaches_code(ast, types, |e| dead.contains(e))
+}
+
 /// The classes the value-class census admits, by name, sorted, each
 /// field with what a new instance holds there.
 pub fn value_class_inits(artifacts: &crate::check::CheckArtifacts) -> Vec<super::Admitted> {
     let (ast, types) = (&artifacts.5.mono_ast, &artifacts.1);
     let dead = arr_head_census::unreachable_twin_exprs(ast, types);
-    let pinned = arr_head_census::program_pins_arr_head(ast, types, &dead);
+    let code = crate::ast::dynamic_code::constructor_reaches_code(ast, types, |e| dead.contains(e));
+    let pinned = arr_head_census::program_pins_arr_head(ast, types, &dead, code);
     super::program_value_classes(ast, types, &dead, pinned)
 }
 
@@ -19,7 +28,8 @@ pub fn value_class_verdicts(
 ) -> Vec<(String, Option<String>)> {
     let (ast, types) = (&artifacts.5.mono_ast, &artifacts.1);
     let dead = arr_head_census::unreachable_twin_exprs(ast, types);
-    let pinned = arr_head_census::program_pins_arr_head(ast, types, &dead);
+    let code = crate::ast::dynamic_code::constructor_reaches_code(ast, types, |e| dead.contains(e));
+    let pinned = arr_head_census::program_pins_arr_head(ast, types, &dead, code);
     super::verdicts(ast, types, &dead, pinned)
         .into_iter()
         .map(|(c, v)| (c.to_string(), v.err()))
