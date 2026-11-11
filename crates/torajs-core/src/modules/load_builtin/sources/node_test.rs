@@ -38,15 +38,6 @@ pub(super) const SRC: &str = r#"import {
   counts as __counts,
 } from "node:internal/test_runner/reporter";
 import { MockTracker as __MockTracker, resetMocks as __reset_mocks } from "node:internal/test_runner/mock";
-import {
-  assertEnd as __assert_end,
-  assertFor as __assert_for,
-  count as __plan_count,
-  end as __plan_end,
-  option as __plan_option,
-  set as __plan_set,
-  start as __plan_start,
-} from "node:internal/test_runner/plan";
 
 const __root: __TestNode = new __TestNode("<root>", undefined, true, undefined, undefined, null);
 // the suite whose body is running; a test or hook declared now is its
@@ -107,11 +98,6 @@ function __declare(suite: boolean, a: any, b: any, c: any, form: string, into: a
   const t = new __TestNode(name, fn, suite, skip, todo, parent);
   parent.children.push(t);
   if (late) __fail(t, __LATE);
-  // a program that reads no context's `plan` and gives no test a `plan`
-  // option links no part of this block
-  __plan: {
-    if (options.plan) __plan_option(t, options.plan);
-  }
   if (form === "only" || options.only) {
     t.only = true;
     // a test's own subtests are what its mark picks among

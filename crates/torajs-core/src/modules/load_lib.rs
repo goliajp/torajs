@@ -100,17 +100,12 @@ pub(super) fn pop_next(work: &mut VecDeque<WorkItem>) -> Option<WorkItem> {
 /// An `import defer` request met during the static phase is held back
 /// (`defer_phase::admit`), and its walks drain before the candidates
 /// join: a candidate of a module a deferred namespace reaches then finds
-/// the module's body already waiting there. A request of a built-in
-/// module that walks late (`load_builtin::walks_late`) waits, within the
-/// static phase, until no other request does.
+/// the module's body already waiting there.
 pub(super) fn pop_phased(
     st: &mut super::resolve_state::ResolveState,
     dyn_work: &mut VecDeque<WorkItem>,
 ) -> Option<WorkItem> {
     loop {
-        if st.work.is_empty() {
-            st.work.append(&mut st.late);
-        }
         if st.work.is_empty() {
             st.static_phase = false;
             st.work.append(&mut st.defer.held);
@@ -120,11 +115,6 @@ pub(super) fn pop_phased(
             }
         }
         let item = pop_next(&mut st.work)?;
-        let late = |w: &WorkItem| super::load_builtin::walks_late(&w.path);
-        if st.static_phase && late(&item) && st.work.iter().any(|w| !late(w)) {
-            st.late.push_back(item);
-            continue;
-        }
         if let Some(item) = super::defer_phase::admit(st, item) {
             return Some(item);
         }

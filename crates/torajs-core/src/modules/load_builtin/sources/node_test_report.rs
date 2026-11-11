@@ -9,17 +9,7 @@
 //! Under `tr test` (`TORAJS_TEST_CONTEXT=child`) the counts and the
 //! failure list go to `tr test` instead, which adds up every file's.
 
-/// The pieces of the module with the `spec` reporter, in order.
-pub(super) const SPEC: [&str; 5] = [
-    NODE_SRC,
-    TITLE_SRC,
-    SPEC_END_SRC,
-    COUNT_SRC,
-    SPEC_SUMMARY_SRC,
-];
-
-/// The test tree's node, which every reporter reads.
-pub(super) const NODE_SRC: &str = r#"import { inspectWith as __inspect } from "node:internal/util/inspect";
+pub(super) const REPORT_SRC: &str = r#"import { inspectWith as __inspect } from "node:internal/util/inspect";
 
 // one test or suite: its place in the tree and, once it ran, its outcome
 export class TestNode {
@@ -86,10 +76,7 @@ export class TestNode {
   }
 }
 
-"#;
-
-/// What the reporters keep and how they title a finished test.
-pub(super) const TITLE_SRC: &str = r#"// the tests started and not yet reported, newest first, and the
+// the tests started and not yet reported, newest first, and the
 // suites whose `▶` line is already out
 const __started: any[] = [];
 const __opened: any[] = [];
@@ -120,10 +107,7 @@ function __title(t: TestNode): string {
   return symbol + title;
 }
 
-"#;
-
-/// The `spec` reporter hearing a test start and end.
-pub(super) const SPEC_END_SRC: &str = r#"export function reportStart(t: TestNode): void {
+export function reportStart(t: TestNode): void {
   __started.unshift(t);
 }
 
@@ -145,10 +129,7 @@ export function reportEnd(t: TestNode): void {
   }
 }
 
-"#;
-
-/// How a finished test adds to the counts.
-pub(super) const COUNT_SRC: &str = r#"function __count(t: TestNode): void {
+function __count(t: TestNode): void {
   if (t.suite) {
     counts.suites++;
     return;
@@ -161,10 +142,7 @@ pub(super) const COUNT_SRC: &str = r#"function __count(t: TestNode): void {
   counts.tests++;
 }
 
-"#;
-
-/// What the `spec` reporter prints once the run is over.
-pub(super) const SPEC_SUMMARY_SRC: &str = r#"// what the run prints once it is over
+// what the run prints once it is over
 export function reportSummary(durationMs: number): string {
   let out = __lines.join("");
   if (process.env.TORAJS_TEST_CONTEXT === "child") {

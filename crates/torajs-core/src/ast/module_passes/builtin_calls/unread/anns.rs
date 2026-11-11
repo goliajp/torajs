@@ -1,7 +1,7 @@
 //! The names the program's annotations read, for the sweep: the
 //! binding a type query reads (`typeof a.b`, spelled `__typeof(a.b)` in
-//! an annotation, reads `a`), and a candidate class or type declaration
-//! an annotation names. A class named by the annotations of one top-level statement is read
+//! an annotation, reads `a`), and a candidate class an annotation names.
+//! A class named by the annotations of one top-level statement is read
 //! by that statement; one named anywhere else (a cast, an arrow
 //! function, a type argument list) stays whatever goes.
 

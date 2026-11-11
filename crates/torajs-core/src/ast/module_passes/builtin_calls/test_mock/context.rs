@@ -6,20 +6,17 @@
 //! the module, no other code holds a context. Each member of
 //! [`ON_DEMAND`] not read then leaves `TestContext`, and the statement
 //! of the runner labeled with the name it gives (in a function's body,
-//! a context method's, or a `try` block there) leaves the runner. A
-//! test's `plan` option reads as its context's `plan`. Both
+//! or a `try` block there) leaves the runner. Both
 //! are taken out whole, so a program that reads none of them links what
 //! it would without them, down to the names of the declarations.
 
-use crate::ast::{AccessorKind, Ast, ClassMethod, Stmt};
+use crate::ast::{Ast, ClassMethod, Stmt};
 use crate::modules::TestDecls;
 use std::collections::HashSet;
 
 /// The context members that go when unread, and the label of the
 /// runner's statement that runs what the member adds, when there is one.
-pub(super) const ON_DEMAND: [(&str, Option<&str>); 9] = [
-    ("plan", Some("__plan")),
-    ("assert", Some("__assert")),
+pub(super) const ON_DEMAND: [(&str, Option<&str>); 7] = [
     ("diagnostic", Some("__diagnostics")),
     ("skip", None),
     ("todo", None),
@@ -42,7 +39,7 @@ pub(super) fn drop_unread_members(
         return false;
     }
     let is_gone = |m: &ClassMethod| {
-        m.accessor_kind != Some(AccessorKind::Setter)
+        m.accessor_kind.is_none()
             && m.name
                 .as_str()
                 .is_some_and(|n| gone.iter().any(|g| g.0 == n))
@@ -57,9 +54,6 @@ pub(super) fn drop_unread_members(
                 let before = methods.len();
                 methods.retain(|m| !is_gone(m));
                 dropped |= methods.len() != before;
-                for m in methods.iter_mut() {
-                    dropped |= drop_labeled(&mut m.body, &labeled);
-                }
             }
             Stmt::FnDecl { name, body, .. } if decls.test.contains(name) => {
                 dropped |= drop_labeled(body, &labeled);
