@@ -91,20 +91,19 @@ fn factory_class(name: &str) -> Option<&str> {
     Some(param_widen_original(rest).unwrap_or(rest))
 }
 
-/// [`factory_class`] when this cell of `sid` is that class's own
-/// instance: always in `__new_C` itself, and in a twin or widened clone
-/// only when `C` is a plain class whose struct is `sid` (the factory's
-/// return type cannot say, since a factory that relays its
-/// constructor's answer returns `any`). Another literal such a clone
-/// builds keeps the stamp a literal outside a factory gets.
-fn own_factory_class<'c>(ctx: &'c LowerCtx<'_>, sid: StructId) -> Option<&'c str> {
+/// [`factory_class`] when the cells this factory builds are that
+/// class's own instances: always in `__new_C` itself, and in a twin or
+/// widened clone of a plain class, which builds the cell `__new_C`
+/// builds. The cell's struct does not decide it: the `__this` literal
+/// resolves against the binding's widened layout and its seeds, so in
+/// `__new_C` and its clones alike it can intern a struct other than
+/// the class alias's while being the class's instance. A generic
+/// class's specializations lay their fields out apart and wear tags of
+/// their own.
+fn own_factory_class<'c>(ctx: &'c LowerCtx<'_>) -> Option<&'c str> {
     let c = factory_class(&ctx.f.name)?;
-    if ctx.f.name.strip_prefix("__new_") == Some(c) {
-        return Some(c);
-    }
-    let plain = (ctx.ast.class_type_params.get(c)).is_none_or(Vec::is_empty);
-    let laid = ctx.aliases.get(c) == Some(&Type::Obj(sid));
-    (plain && laid).then_some(c)
+    let own = ctx.f.name.strip_prefix("__new_") == Some(c);
+    (own || (ctx.ast.class_type_params.get(c)).is_none_or(Vec::is_empty)).then_some(c)
 }
 
 /// The fn a parameter-widened clone (`f$$anyw0s`, `f$$anyw0a_2s_r`)
@@ -142,7 +141,7 @@ pub(super) fn write_class_tag(
         return;
     }
     let factory_tag =
-        own_factory_class(ctx, sid).and_then(|cname| ctx.class_name_to_tag.get(cname).copied());
+        own_factory_class(ctx).and_then(|cname| ctx.class_name_to_tag.get(cname).copied());
     // 404-01 / 405-03 — a GENERIC class's mono factory
     // (`__new_G$$_number` / `__new_G$$anywv`) misses the name lookup
     // above. Its instances need a tag of their own — per FACTORY,
@@ -213,7 +212,7 @@ pub(super) fn write_vtable_ptr(
             // none and takes the null a non-factory literal takes.
             Some(cname).filter(|c| ctx.class_name_to_tag.contains_key(*c))
         } else if let Some(c) =
-            own_factory_class(ctx, sid).filter(|c| ctx.class_name_to_tag.contains_key(*c))
+            own_factory_class(ctx).filter(|c| ctx.class_name_to_tag.contains_key(*c))
         {
             Some(c)
         } else {
