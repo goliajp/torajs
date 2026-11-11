@@ -60,6 +60,12 @@ pub(super) fn check(
             && i == 0
             && fetch_direct::is_direct(ast, f)
         {
+            // the call as written: the arity wedge drops the `init` the
+            // typed function has no parameter for
+            let args = match ast.get_expr(eid) {
+                crate::ast::Expr::Call { args, .. } => args.as_slice(),
+                _ => args,
+            };
             for &rest in &args[1..] {
                 checker.type_of(ast, rest)?;
             }
