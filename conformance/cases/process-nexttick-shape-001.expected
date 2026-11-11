@@ -1,0 +1,7 @@
+sync
+inner twice x
+maybe undefined undefined
+maybe 7 undefined
+show text string
+outer twice
+function expression inline,named,arrow

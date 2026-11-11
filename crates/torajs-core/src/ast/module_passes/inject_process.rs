@@ -25,7 +25,9 @@
 //! round.
 //!
 //! The members of the object alone (`pid`, `exitCode`, the events, ...)
-//! take every `process` of a program that reaches one (`ext`).
+//! take every `process` of a program that reaches one (`ext`), but a
+//! `process.nextTick(...)` call, which queues without the object
+//! (`next_tick`).
 //!
 //! Every name the pass injects starts with `__process_` or `__Process`;
 //! when the program spells one of them itself, all of them take a
@@ -39,6 +41,7 @@ use std::collections::HashSet;
 
 mod argv_once;
 mod ext;
+mod next_tick;
 mod source;
 
 use source::SRC;
@@ -85,6 +88,7 @@ pub fn inject_process(ast: &mut Ast) {
     if !ast.census.process {
         return;
     }
+    next_tick::lower_calls(ast);
     // one arena scan answers the common case: no `process` read as a
     // value, and no `process.argv`
     let (known, argv) = only_known_shapes(ast);
