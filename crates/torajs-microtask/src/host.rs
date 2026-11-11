@@ -261,10 +261,7 @@ pub extern "C" fn __torajs_host_alive() -> i32 {
 /// Same as [`__torajs_microtask_run_until_idle`].
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn __torajs_host_jobs_run_until_idle() {
-    match host_loop() {
-        Some(l) => unsafe { (l.until_idle)() },
-        None => unsafe { __torajs_microtask_run_until_idle() },
-    }
+    unsafe { checkpoint(|l| l.until_idle) }
 }
 
 /// The checkpoint a throw out of the top level runs (torajs-throw's
@@ -274,9 +271,17 @@ pub unsafe extern "C" fn __torajs_host_jobs_run_until_idle() {
 /// # Safety
 /// Same as [`__torajs_microtask_run_until_idle`].
 pub unsafe extern "C" fn __torajs_host_jobs_run_ready() {
-    match host_loop() {
-        Some(l) => unsafe { (l.ready_until_idle)() },
-        None => unsafe { __torajs_microtask_run_until_idle() },
+    unsafe { checkpoint(|l| l.ready_until_idle) }
+}
+
+/// The loop's entry `pick`; with no loop yet, the microtasks first, as a
+/// job there may arm the first timer and so install it.
+unsafe fn checkpoint(pick: fn(&HostLoop) -> unsafe extern "C" fn()) {
+    if host_loop().is_none() {
+        unsafe { __torajs_microtask_run_until_idle() };
+    }
+    if let Some(l) = host_loop() {
+        unsafe { pick(l)() };
     }
 }
 
