@@ -60,7 +60,7 @@ pub(crate) fn config(funcs: Vec<CompiledFunction>) -> LinkConfig<Elf64> {
     config_in(x64, funcs)
 }
 
-fn config_in<F>(format: F, funcs: Vec<CompiledFunction>) -> LinkConfig<F> {
+pub(crate) fn config_in<F>(format: F, funcs: Vec<CompiledFunction>) -> LinkConfig<F> {
     LinkConfig {
         format,
         user_loops: Default::default(),

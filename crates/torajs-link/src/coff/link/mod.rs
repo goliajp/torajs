@@ -22,6 +22,8 @@ mod resolve;
 #[cfg(test)]
 mod tests;
 #[cfg(test)]
+mod tests_config;
+#[cfg(test)]
 mod tests_crt;
 #[cfg(test)]
 mod tests_image;
