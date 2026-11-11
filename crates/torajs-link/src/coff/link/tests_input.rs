@@ -9,6 +9,7 @@ use torajs_pe::{
     IMAGE_SYM_CLASS_STATIC, IMAGE_SYM_CLASS_WEAK_EXTERNAL, IMAGE_WEAK_EXTERN_SEARCH_ALIAS,
 };
 
+use super::tests_keep::lib;
 use super::*;
 use crate::coff::read::tests::{Sec, object, sym};
 
@@ -185,4 +186,45 @@ fn two_strong_definitions_are_a_duplicate_unless_both_are_comdats() {
     assert!(dup(link(&[&plain, &comdat_dup()])));
     let calls = object(&[text(CODE, &[1])], &[start(), undefined(b"dup")], b"");
     assert!(link(&[&calls, &comdat_dup(), &comdat_dup()]).is_ok());
+}
+
+#[test]
+fn a_program_definition_overrides_a_loaded_library_members() {
+    // the program defines `dup` at 8 and calls `other`; the member that
+    // defines `other` defines `dup` too and calls it
+    let program = object(
+        &[text(CODE, &[2])],
+        &[
+            start(),
+            sym(b"dup", 8, 1, IMAGE_SYM_CLASS_EXTERNAL, 0),
+            undefined(b"other"),
+        ],
+        b"",
+    );
+    let member = object(
+        &[text(CODE, &[1])],
+        &[
+            sym(b"other", 0, 1, IMAGE_SYM_CLASS_EXTERNAL, 0),
+            sym(b"dup", 8, 1, IMAGE_SYM_CLASS_EXTERNAL, 0),
+        ],
+        b"",
+    );
+    let archive = lib(&[&member]);
+    let out = link_pe(&PeLinkInput {
+        objects: vec![("p.obj", &program)],
+        libs: vec![&archive],
+        entry: "start",
+        crt_start: false,
+    })
+    .unwrap();
+    // the member's call, at 16, reaches the program's `dup` at 8, not
+    // its own at 24
+    assert_eq!(out.sections[0].len(), 32);
+    assert_eq!(out.sections[0][16..20], (-12i32).to_le_bytes());
+    // the same two definitions both named on the link are refused
+    let err = link(&[&program, &member]).unwrap_err();
+    assert!(
+        matches!(&err, PeLinkError::DuplicateSymbol { symbol, .. } if symbol == "dup"),
+        "{err:?}"
+    );
 }

@@ -2,7 +2,8 @@
 //! COMDAT copy that lost, by its selection rule (`NODUPLICATES`,
 //! `SAME_SIZE`, `EXACT_MATCH`), then each strong definition that lost
 //! where one of the two is outside a COMDAT, which lld reports as a
-//! duplicate symbol. Members are taken in input order, so the error
+//! duplicate symbol, unless a program object's definition overrides a
+//! `.lib` member's. Members are taken in input order, so the error
 //! reported is the same on every run.
 
 use std::collections::HashSet;
@@ -62,7 +63,11 @@ fn check_comdats(pool: &Pool<'_>, loaded: &[u32]) -> Result<(), PeLinkError> {
 
 /// Every global a loaded member defines in a section or as an absolute
 /// value that lost to another loaded member's definition, refused
-/// unless both sit in COMDATs (which [`check_comdats`] judged).
+/// unless both sit in COMDATs (which [`check_comdats`] judged), or
+/// the winner is an object named on the link and the loser a `.lib` or
+/// synthesized CRT member: the program's definition overrides the
+/// library's, as on the ELF and Mach-O links, even when another of
+/// the member's names loaded it.
 fn check_duplicates(
     pool: &Pool<'_>,
     members: &[u32],
@@ -84,7 +89,9 @@ fn check_duplicates(
             let Some(winner) = pool.winner(s.name).filter(|w| *w != ours) else {
                 continue;
             };
+            let overridden = pool.is_object(winner.member) && !pool.is_object(member);
             if loaded.contains(&winner.member)
+                && !overridden
                 && !(in_comdat(pool, ours) && in_comdat(pool, winner))
             {
                 return Err(PeLinkError::DuplicateSymbol {

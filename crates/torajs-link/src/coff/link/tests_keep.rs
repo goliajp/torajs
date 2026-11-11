@@ -39,7 +39,7 @@ fn pdata() -> Sec<'static> {
 }
 
 /// A `.lib` of `members`, without linker members.
-fn lib(members: &[&[u8]]) -> Vec<u8> {
+pub(super) fn lib(members: &[&[u8]]) -> Vec<u8> {
     let mut out = b"!<arch>\n".to_vec();
     for (i, m) in members.iter().enumerate() {
         let name = format!("m{i}.obj/");
