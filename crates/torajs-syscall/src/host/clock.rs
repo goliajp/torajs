@@ -76,3 +76,24 @@ pub fn monotonic_ticks() -> u64 {
 pub fn monotonic_hz() -> u64 {
     1_000_000_000
 }
+
+/// Counter ticks of a monotonic clock that is never set back with the
+/// wall clock; [`monotonic_hz`] of them make a second.
+///
+/// The performance counter, whose rate the system fixes at boot.
+#[cfg(all(target_arch = "x86_64", target_os = "windows"))]
+#[inline]
+pub fn monotonic_ticks() -> u64 {
+    let mut t = 0i64;
+    unsafe { crate::win32::QueryPerformanceCounter(&mut t) };
+    t as u64
+}
+
+/// Ticks per second of [`monotonic_ticks`].
+#[cfg(all(target_arch = "x86_64", target_os = "windows"))]
+#[inline]
+pub fn monotonic_hz() -> u64 {
+    let mut f = 0i64;
+    unsafe { crate::win32::QueryPerformanceFrequency(&mut f) };
+    f as u64
+}

@@ -131,6 +131,10 @@ enum Exotic {
 #[cfg(not(test))]
 unsafe fn exotic_to_primitive(cell: *mut c_void, hint: &[u8]) -> Exotic {
     unsafe {
+        // a timer's hook is builtin and answers its number for any hint
+        if (*(cell as *const HeapHeader)).tag() == Tag::Timeout {
+            return Exotic::Answered(Some(crate::inspect::timeout::to_primitive(cell)));
+        }
         let sym = __torajs_symbol_well_known(WK_TO_PRIMITIVE);
         if sym.is_null() {
             return Exotic::NoHook;

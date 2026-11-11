@@ -54,9 +54,11 @@ pub(crate) mod clone_kernels;
 pub(crate) mod crypto;
 pub(crate) mod fetch;
 pub(crate) mod net;
+pub(crate) mod next_tick;
 pub(crate) mod os;
 pub(crate) mod process_env;
 pub(crate) mod procx;
+pub(crate) mod subtle;
 pub(crate) mod text_codec;
 pub(crate) mod url;
 pub(crate) mod util_types;
@@ -141,6 +143,7 @@ pub(crate) fn try_lower(
         process_env::ENV_PAIRS => process_env::try_lower(ctx, args),
         n @ (os::TEXT | os::NUMBER) => os::try_lower(ctx, n, args),
         n @ (procx::TEXT | procx::NUMBER) => procx::try_lower(ctx, n, args),
+        next_tick::KERNEL => next_tick::try_lower(ctx, args),
         n @ (child_process::RUN | child_process::UTF8) => child_process::try_lower(ctx, n, args),
         util_types::IS_PROMISE => util_types::try_lower(ctx, args),
         n if clone_kernels::bit(n) != 0 => clone_kernels::try_lower(ctx, n, args),
@@ -148,6 +151,7 @@ pub(crate) fn try_lower(
         blob::INSTALL => blob::try_lower(ctx, args),
         n if net::is_kernel(n) => net::try_lower(ctx, n, args),
         n if text_codec::is_kernel(n) => text_codec::try_lower(ctx, n, args),
+        n if subtle::is_kernel(n) => subtle::try_lower(ctx, n, args),
         // RFC 20260820-ctor-return-override — the §10.2.2 step 13
         // family lives in the `_ctorret` sibling.
         n if n.starts_with("__torajs_ctor_ret_") || n == crate::ast::new_target_param::REGISTER => {

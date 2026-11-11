@@ -43,7 +43,7 @@ const TARGET: X = gpr(X86_64::RESERVED_OP_SCRATCH[3]);
 /// written, when it is not covered. `fn_sigs` are the parameter types
 /// of the module's functions, `pops` the stack slots each releases
 /// itself (pop.rs; empty when none does).
-pub(super) fn emit(
+pub(super) fn emit<C: Isa>(
     (code, relocs): (&mut Vec<u8>, &mut Vec<Reloc>),
     func: &Function,
     inst: &Inst,
@@ -77,29 +77,30 @@ pub(super) fn emit(
     // the release calls only on its slow arm, which stores and reloads
     // these itself
     if let InstKind::RcDecAny(v) = &inst.kind {
-        super::rc_dec::dec_any((code, relocs), v, alloc, &saves);
+        super::rc_dec::dec_any::<C>((code, relocs), v, alloc, &saves);
         return true;
     }
     store_saves(code, &saves);
     match &inst.kind {
         InstKind::Call(f, args) => {
             let param_types = fn_sigs.get(f.0 as usize);
-            call_args::pass(code, (args, 0), alloc, param_types);
+            call_args::pass::<C>(code, (args, C::SHADOW_BYTES), alloc, param_types);
             match pops.get(f.0 as usize).copied().unwrap_or(0) {
                 0 => call_to(code, relocs, CallTarget::Func(*f)),
-                n => super::pop::call_to(code, relocs, (*f, n)),
+                n => super::pop::call_to::<C>(code, relocs, (*f, n)),
             }
         }
-        InstKind::CallIndirect(_, target, args) => indirect(code, target, args, alloc),
+        InstKind::CallIndirect(_, target, args) => indirect::<C>(code, target, args, alloc),
         InstKind::BinOp(_, a, b) => {
             let args = [*a, *b];
-            call_args::pass(code, (&args, 0), alloc, Some(&[Type::F64, Type::F64]));
+            let fp = Some(&[Type::F64, Type::F64][..]);
+            call_args::pass::<C>(code, (&args, C::SHADOW_BYTES), alloc, fp);
             call_to(code, relocs, CallTarget::Extern(FMOD_SYM.into()));
         }
         _ => unreachable!("matched above"),
     }
     if let Some(r) = inst.result {
-        take_result(code, r, func.value_type(r), alloc);
+        take_result::<C>(code, r, func.value_type(r), alloc);
     }
     reload_saves(code, &saves);
     true
@@ -152,7 +153,8 @@ pub(super) fn rel32_to(
 /// when the arguments leave it alone, else r11, where a target in an
 /// argument register moves before they are put in place and any other
 /// is loaded after.
-fn indirect(code: &mut Vec<u8>, target: &Operand, args: &[Operand], alloc: &Assignment) {
+fn indirect<C: Isa>(code: &mut Vec<u8>, target: &Operand, args: &[Operand], alloc: &Assignment) {
+    let args = (args, C::SHADOW_BYTES);
     let home = match target {
         Operand::Value(v) => match alloc.of(*v) {
             Reg::Gpr(g) => Some(g),
@@ -161,17 +163,17 @@ fn indirect(code: &mut Vec<u8>, target: &Operand, args: &[Operand], alloc: &Assi
         _ => None,
     };
     let reg = match home {
-        Some(g) if X86_64::ARG.contains(&g) => {
+        Some(g) if C::ARG.contains(&g) => {
             put(code, torajs_x86::mov_rr(TARGET, gpr(g)));
-            call_args::pass(code, (args, 0), alloc, None);
+            call_args::pass::<C>(code, args, alloc, None);
             TARGET
         }
         Some(g) => {
-            call_args::pass(code, (args, 0), alloc, None);
+            call_args::pass::<C>(code, args, alloc, None);
             gpr(g)
         }
         None => {
-            call_args::pass(code, (args, 0), alloc, None);
+            call_args::pass::<C>(code, args, alloc, None);
             gpr_in(code, target, TARGET, alloc)
         }
     };
@@ -180,8 +182,8 @@ fn indirect(code: &mut Vec<u8>, target: &Operand, args: &[Operand], alloc: &Assi
 
 /// The result from rax or xmm0 to its home, a bool or an I32 widened
 /// on the way.
-fn take_result(code: &mut Vec<u8>, r: ValueId, ty: Type, alloc: &Assignment) {
-    let (ret, fp_ret) = (gpr(X86_64::RET), xmm(X86_64::FP_RET));
+fn take_result<C: Isa>(code: &mut Vec<u8>, r: ValueId, ty: Type, alloc: &Assignment) {
+    let (ret, fp_ret) = (gpr(C::RET), xmm(C::FP_RET));
     let widen = |code: &mut Vec<u8>, dst: X| match ty {
         Type::Bool => put(code, movzx8_rr(dst, ret)),
         Type::I32 => put(code, mov32_rr(dst, ret)),

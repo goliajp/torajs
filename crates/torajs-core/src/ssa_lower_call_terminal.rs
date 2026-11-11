@@ -33,7 +33,7 @@
 //!    collapsing to ConstPtrNull).
 //! 6. **Emit `Call`** with `f_ret_type_hint(target)` + `emit_throw_check`.
 
-mod any_split;
+pub(crate) mod any_split;
 mod pad;
 
 pub(crate) use pad::{pad_trailing_undef, pad_undef_tail};

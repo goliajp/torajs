@@ -10,10 +10,18 @@
 
 use super::non_text_layout::NonTextLayoutError;
 use crate::archives_merge::MergedArchives;
-use crate::macho::read::member_sections::{MemberSectionInfo, is_no_file_storage};
+use crate::macho::read::member_sections::{
+    MemberSectionInfo, is_no_file_storage, is_tlv_descriptor,
+};
 use torajs_macho::{S_THREAD_LOCAL_REGULAR, S_THREAD_LOCAL_ZEROFILL, SECTION_TYPE};
 
 const DATA_SEGNAME: &[u8] = b"__DATA";
+
+/// log2 of a pointer's alignment. A TLV descriptor is three pointer
+/// words that dyld (or the rtlinked loader) writes, yet LLVM emits
+/// `__thread_vars` with alignment 2^0, so the section's own alignment
+/// cannot place it.
+const TLV_DESCRIPTOR_ALIGN: u8 = 3;
 
 /// Final-binary placement for a single `__DATA,*` section pulled
 /// from an archive member. `has_file_storage` discriminates the two
@@ -293,6 +301,8 @@ impl Walk {
                     }
                     let align = if group.is_none() && is_thread_template(sec.flags) {
                         self.thread_align
+                    } else if is_tlv_descriptor(sec.flags) {
+                        sec.align.max(TLV_DESCRIPTOR_ALIGN)
                     } else {
                         sec.align
                     };

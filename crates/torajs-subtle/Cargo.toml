@@ -1,0 +1,29 @@
+[package]
+name = "torajs-subtle"
+description = "The runtime kernels behind the global crypto.subtle object of torajs programs: Web Crypto operations over torajs-crypto and buffer cells."
+keywords = ["torajs", "webcrypto", "crypto", "runtime", "ffi"]
+categories = ["cryptography"]
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+authors.workspace = true
+publish = false
+
+[lints]
+workspace = true
+
+# Its own archive, so a program that never reads crypto.subtle links
+# none of it and none of torajs-crypto.
+[lib]
+crate-type = ["rlib", "staticlib"]
+
+[dependencies]
+torajs-crypto = { path = "../torajs-crypto" }
+# the buffer and view cells; the members this archive shares resolve to
+# the torajs-buffer archive listed before it
+torajs-buffer = { path = "../torajs-buffer" }
+torajs-anyvalue = { path = "../torajs-anyvalue" }
+# the borrowed name string
+torajs-rc = { path = "../torajs-rc" }

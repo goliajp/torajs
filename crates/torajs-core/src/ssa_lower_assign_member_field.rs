@@ -30,7 +30,7 @@ pub(crate) fn try_lower_setter_call(
     // ANCESTOR (the [[Set]] walk starts from the full ClassRef key); a
     // generic declarer's setter is reached through the mono retarget
     // the checker recorded for this site.
-    use crate::ssa_lower_member_obj_field::accessor_slot;
+    use crate::ssa_lower_member_obj_field::{accessor_argv, accessor_slot};
     let cls_key = accessor_slot::class_key_of(ctx, obj)?;
     let hit = crate::ast::accessor_lookup::accessor_setter_in_chain(ctx.ast, &cls_key, field)?;
     let fid = match ctx.fn_table.get(&hit.fn_name).copied() {
@@ -53,7 +53,10 @@ pub(crate) fn try_lower_setter_call(
     }
     let mut holds = crate::ssa_lower::call_hold::Holds::default();
     holds.take(ctx, obj, obj_val);
-    let v = ctx.lower_expr(value);
+    // the checker types the write as the setter's parameter, which an
+    // object literal value is laid out as, its `any` members cast
+    let expected = accessor_argv::class_setter_value_ty(ctx, fid, &hit.fn_name);
+    let v = ctx.lower_param_arg(value, expected.as_ref(), ctx.expr_types.get(&eid));
     holds.take(ctx, value, v);
     // Chunk 566 — SHARE: no consume. The value passes to the setter
     // as a +0 borrow; the setter body's own field store takes the

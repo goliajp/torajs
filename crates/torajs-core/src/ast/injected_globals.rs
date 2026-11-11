@@ -28,6 +28,7 @@ const GLOBAL: &str = "globalThis";
 pub fn inject_web_globals(ast: &mut Ast) {
     use text_codec::{DECODER, ENCODER};
     let (mut crypto, mut dom, mut url, mut params) = (false, false, false, false);
+    let (mut subtle, mut keys) = (false, false);
     let mut params_spelled = false;
     let (mut fetch, mut headers, mut response) = (false, false, false);
     let (mut enc, mut dec) = (false, false);
@@ -43,6 +44,15 @@ pub fn inject_web_globals(ast: &mut Ast) {
                 params = true;
                 continue;
             }
+            // and `crypto["subtle"]` by this one
+            Expr::String(s) if s == inject_crypto::SUBTLE => {
+                subtle = true;
+                continue;
+            }
+            Expr::String(s) if inject_crypto::KEY_NAMES.iter().any(|&k| s == k) => {
+                keys = true;
+                continue;
+            }
             _ => continue,
         };
         match n.as_str() {
@@ -52,6 +62,10 @@ pub fn inject_web_globals(ast: &mut Ast) {
             url::PARAMS => (params, params_spelled) = (true, true),
             url::HIDDEN_PARAMS => params = true,
             url::SEARCH_PARAMS if matches!(e, Expr::Member { .. }) => params = true,
+            inject_crypto::SUBTLE if matches!(e, Expr::Member { .. }) => subtle = true,
+            n if matches!(e, Expr::Member { .. }) && inject_crypto::KEY_NAMES.contains(&n) => {
+                keys = true
+            }
             n if n == ENCODER.name || n == ENCODER.hidden => enc = true,
             n if n == DECODER.name || n == DECODER.hidden => dec = true,
             headers::NAME => headers = true,
@@ -77,7 +91,7 @@ pub fn inject_web_globals(ast: &mut Ast) {
     // the calls answer the native response cell, and nothing is injected
     let native = fetch && fetch_native::native(ast, direct.as_ref());
     // the injected crypto object calls the DOMException factory
-    if crypto && inject_crypto::inject(ast) {
+    if crypto && inject_crypto::inject(ast, subtle, subtle && keys) {
         dom = true;
     }
     // both functions throw through the DOMException factory
@@ -360,6 +374,59 @@ mod tests {
         inject_web_globals(&mut ast);
         assert!(crate::ast::toplevel_binds(&ast, "crypto"));
         assert!(crate::ast::toplevel_binds(&ast, "DOMException"));
+    }
+
+    #[test]
+    fn subtle_comes_with_any_spelling_of_the_name() {
+        for (src, want) in [
+            ("console.log(crypto.randomUUID().length);\n", false),
+            ("console.log(typeof crypto.subtle);\n", true),
+            (
+                "const { subtle } = crypto;\nconsole.log(typeof subtle);\n",
+                true,
+            ),
+            ("console.log(typeof crypto[\"subtle\"]);\n", true),
+        ] {
+            let mut ast = parsed(src);
+            inject_web_globals(&mut ast);
+            assert!(crate::ast::toplevel_binds(&ast, "crypto"), "{src}");
+            assert_eq!(
+                crate::ast::toplevel_binds(&ast, "__SubtleCrypto"),
+                want,
+                "{src}"
+            );
+        }
+    }
+
+    #[test]
+    fn keys_come_only_with_import_key() {
+        for (src, want) in [
+            ("console.log(typeof crypto.subtle.digest);\n", false),
+            ("console.log(typeof crypto.subtle.importKey);\n", true),
+            ("console.log(typeof crypto.subtle.encrypt);\n", true),
+            (
+                "const s = crypto.subtle;\nconsole.log(typeof s[\"importKey\"]);\n",
+                true,
+            ),
+            (
+                "const { importKey } = crypto.subtle;\nconsole.log(typeof importKey);\n",
+                true,
+            ),
+            // no subtle, no key operations
+            (
+                "const o = { importKey: 1 };\nconsole.log(crypto.randomUUID().length, o.importKey);\n",
+                false,
+            ),
+        ] {
+            let mut ast = parsed(src);
+            inject_web_globals(&mut ast);
+            assert!(crate::ast::toplevel_binds(&ast, "crypto"), "{src}");
+            assert_eq!(
+                crate::ast::toplevel_binds(&ast, "__CryptoKey"),
+                want,
+                "{src}"
+            );
+        }
     }
 
     /// The right-hand class names of every `instanceof` after injection.

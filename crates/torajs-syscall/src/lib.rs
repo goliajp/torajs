@@ -17,6 +17,9 @@
 //! - x86_64 Linux (`syscall`, number in `rax`, x86_64 table).
 //! - x86_64 macOS (`syscall`, the BSD number tagged `0x2000000` in
 //!   `rax`, the macOS table; an error sets the carry flag, as on arm64).
+//! - x86_64 Windows: no syscall is made; the same calls go through
+//!   kernel32 (`safe_windows.rs`, `win32.rs`), with each Win32 error
+//!   mapped to the C runtime's `errno`.
 //!
 //! ## Architecture
 //!
@@ -51,6 +54,15 @@ pub use sysno_linux_aarch64 as sysno;
 
 #[cfg(all(target_arch = "x86_64", target_os = "linux"))]
 pub use sysno_linux_x86_64 as sysno;
+
+#[cfg(target_os = "windows")]
+pub mod sysno_windows;
+
+#[cfg(target_os = "windows")]
+pub use sysno_windows as sysno;
+
+#[cfg(target_os = "windows")]
+mod win32;
 
 #[cfg(all(target_arch = "aarch64", target_os = "macos"))]
 pub mod arch_aarch64_macos;
@@ -105,13 +117,24 @@ pub mod census;
 
 // C-ABI exports (`__torajs_syscall_*`) bound at link by the
 // 0-Cargo-deps staticlibs (panic-runtime / abort).
-#[cfg(any(target_arch = "aarch64", target_arch = "x86_64"))]
+#[cfg(all(
+    any(target_arch = "aarch64", target_arch = "x86_64"),
+    not(target_os = "windows")
+))]
+pub mod extern_api;
+
+#[cfg(all(target_arch = "x86_64", target_os = "windows"))]
+#[path = "extern_api_windows.rs"]
 pub mod extern_api;
 
 pub mod osinfo;
 
+#[cfg(not(target_os = "windows"))]
 pub mod rlimit;
+#[cfg(not(target_os = "windows"))]
 pub use rlimit::stack_limit;
+#[cfg(target_os = "windows")]
+pub use safe::stack_limit;
 
 pub mod spawn;
 
@@ -125,6 +148,10 @@ pub use host::{
     reuse_pages_advice, self_exe_path, self_exe_realpath, write_backtrace,
 };
 
+#[cfg(not(target_os = "windows"))]
+pub mod safe;
+#[cfg(target_os = "windows")]
+#[path = "safe_windows.rs"]
 pub mod safe;
 pub use safe::{
     Errno, access, close, exit, fstat_size, getentropy, getpid, gettimeofday, kill, madvise, mkdir,

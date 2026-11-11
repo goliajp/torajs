@@ -61,6 +61,19 @@ pub const fn movdqa_mx(m: Mem, src: Xmm) -> Insn {
     mem(xop(0x66, false, &[0x0F, 0x7F]), src.enc(), m).finish()
 }
 
+/// `movaps dst, xmmword [m]`, all 128 bits; `m` must be 16-byte
+/// aligned. One byte shorter than [`movdqa_xm`], in the floating-point
+/// domain. `0F 28 /r` MOVAPS xmm1, xmm2/m128.
+pub const fn movaps_xm(dst: Xmm, m: Mem) -> Insn {
+    mem(xop(0, false, &[0x0F, 0x28]), dst.enc(), m).finish()
+}
+
+/// `movaps xmmword [m], src`; `m` must be 16-byte aligned.
+/// `0F 29 /r` MOVAPS xmm2/m128, xmm1.
+pub const fn movaps_mx(m: Mem, src: Xmm) -> Insn {
+    mem(xop(0, false, &[0x0F, 0x29]), src.enc(), m).finish()
+}
+
 /// `pinsrq dst, src, lane`, `lane < 2`: `src` into that 64-bit lane of
 /// `dst`, the other kept. Needs SSE4.1 (x86-64-v2).
 /// `66 REX.W 0F 3A 22 /r ib` PINSRQ xmm1, r/m64, imm8.

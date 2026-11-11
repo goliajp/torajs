@@ -1,0 +1,9 @@
+cleared then refreshed false
+refresh answers a true
+b: runs at 70
+a: refreshed at 30, runs at 90, after b
+r fired 1 true
+iv tick 1
+r fired 2 true
+r fired 3 true
+iv tick 2

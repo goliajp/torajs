@@ -60,6 +60,7 @@ const GET_FLAG_ENUMERABLE: u64 = 1 << 1;
 const GET_FLAG_CONFIGURABLE: u64 = 1 << 2;
 const DEFINE_FLAG_WRITABLE: u64 = torajs_abi::dynobj::DEFINE_FLAG_WRITABLE;
 const DEFINE_FLAG_ENUMERABLE: u64 = torajs_abi::dynobj::DEFINE_FLAG_ENUMERABLE;
+const DEFINE_FLAG_CONFIGURABLE: u64 = torajs_abi::dynobj::DEFINE_FLAG_CONFIGURABLE;
 const DEFINE_PRESENT_WRITABLE: u64 = torajs_abi::dynobj::DEFINE_PRESENT_WRITABLE;
 const DEFINE_PRESENT_ENUMERABLE: u64 = torajs_abi::dynobj::DEFINE_PRESENT_ENUMERABLE;
 const DEFINE_PRESENT_CONFIGURABLE: u64 = torajs_abi::dynobj::DEFINE_PRESENT_CONFIGURABLE;
@@ -234,6 +235,38 @@ pub unsafe extern "C" fn __torajs_global_fn_declare(key: *mut c_void, v: AnyValu
         } else {
             __torajs_dynobj_set(&mut obj, key, tag, value);
         }
+    }
+    GLOBALTHIS_OBJECT.store(obj as u64, Ordering::Release);
+}
+
+/// What a host global carries on the global object (WebIDL §3.7.6 for
+/// an operation of a `[Global]` interface: `setTimeout` and the other
+/// timer functions are writable, enumerable and configurable).
+const HOST_GLOBAL_FLAGS: u64 = SCRIPT_BINDING_FLAGS | DEFINE_FLAG_CONFIGURABLE;
+
+/// `__torajs_global_host_define(key, v)` — give the global object the
+/// host function `v` under `key`, unless it already has a property of
+/// that name (one the program wrote there wins). The entry takes its
+/// own stake on a heap payload; the argument stays the caller's.
+///
+/// # Safety
+///
+/// `key` is a live Str cell (borrowed); `v` a valid AnyValue.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn __torajs_global_host_define(key: *mut c_void, v: AnyValue) {
+    let mut obj = super::globalthis_object::globalthis_object_ptr();
+    // SAFETY: `obj` is the filled singleton; `key` a Str cell per the
+    // caller invariant; the stake taken below moves into the entry.
+    unsafe {
+        if __torajs_dynobj_has(obj, key) != 0 {
+            return;
+        }
+        let tag = __torajs_anyv_unbox_tag(v) as u64;
+        let value = __torajs_anyv_unbox_value(v) as u64;
+        if tag == PAIR_TAG_HEAP {
+            __torajs_rc_inc(value as *mut c_void);
+        }
+        __torajs_dynobj_define_plain(&mut obj, key, tag, value, HOST_GLOBAL_FLAGS);
     }
     GLOBALTHIS_OBJECT.store(obj as u64, Ordering::Release);
 }

@@ -206,6 +206,24 @@ pub unsafe extern "C" fn __torajs_uncaught_run_jobs() {
     }
 }
 
+/// A host job (a timer, an immediate) threw at the program's exit
+/// checkpoint: as in bun, the jobs ready without waiting still run, with
+/// the throw held out of the slot, and it is put back after them for the
+/// end to report, unless one of them left a throw of its own.
+///
+/// # Safety
+/// As [`__torajs_uncaught_run_jobs`].
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn __torajs_uncaught_job_threw() {
+    unsafe { __torajs_uncaught_run_jobs() };
+    HELD.store(0, Ordering::Relaxed);
+    if THROW_ACTIVE.load(Ordering::Relaxed) == 0 {
+        let tag = HELD_TAG.load(Ordering::Relaxed);
+        let value = HELD_VALUE.load(Ordering::Relaxed);
+        unsafe { crate::__torajs_throw_set(tag, value) };
+    }
+}
+
 /// The end of a throw that escaped the top level, after its site
 /// dropped what it owns: [`__torajs_uncaught_run_jobs`], then
 /// [`__torajs_uncaught_exit`]. The site makes one call that does not

@@ -7,12 +7,16 @@ use crate::ssa_lower::LowerCtx;
 
 pub(super) fn emit_fnsig_call(
     ctx: &mut LowerCtx<'_>,
+    eid: ExprId,
+    callee: ExprId,
     recv_op: Operand,
     offset: u64,
     sig_id: SigId,
     args: &[ExprId],
-    pad_n: usize,
 ) -> Operand {
+    // the checker's count of missing trailing `any` args: a CallIndirect
+    // argv shorter than its signature reads garbage in the callee
+    let pad_n = ctx.arity_pad_count.get(&eid).copied().unwrap_or(0);
     let fn_ptr = ctx.f.append_inst(
         ctx.cur_block,
         InstKind::Load(Type::Ptr, recv_op, offset),
@@ -30,7 +34,7 @@ pub(super) fn emit_fnsig_call(
     // stay out of the bare-sig argv (mirror of emit_closure_call).
     let mut argv: Vec<Operand> = Vec::with_capacity(args.len());
     for (i, a) in args.iter().enumerate() {
-        let op = ctx.lower_expr(*a);
+        let op = ctx.lower_indirect_arg(*a, params.get(i), (ctx.expr_types.get(&callee), i));
         if i >= params.len() {
             ctx.release_owned_temp(*a, &op);
             continue;

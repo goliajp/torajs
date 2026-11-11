@@ -3,22 +3,16 @@
 //! `Array(T)` param (`check_type_of_call/general.rs` reverse-widen
 //! wedge, `Checker::any_widen_mono_sites`).
 //!
-//! TS any-assignability says `any[]` flows into `number[]`, but tr's
-//! runtime reprs differ: an Arr<Any> block holds NaN-boxed slots
-//! while a typed `Array(T)` reader loads raw i64/f64 — handing the
-//! block through directly reads garbage bits. Instead of taxing every
-//! typed reader with a kind check, the callee is re-instantiated with
-//! the mismatched params widened to `any[]` (its body re-checks and
-//! re-lowers through the kind-aware any lanes) and the call site
-//! retargets to the clone via the existing `call_retargets` channel.
-//! Typed callers keep the original decl untouched — zero hot-path
-//! cost. The original fn stays live (unlike the generic originals it
-//! is lowered as-is), so its lifted closures are NOT retired; the
-//! spec body gets its own closure clones per RFC 20260731.
+//! `any[]` flows into `number[]`, but an Arr<Any> block holds NaN-boxed
+//! slots where a typed reader loads raw i64/f64. Instead of a kind check
+//! in every typed reader, the callee is re-instantiated with the params
+//! widened (its body re-lowers through the any lanes) and the call site
+//! retargets to the clone (`call_retargets`); typed callers keep the
+//! original, which stays live, so its lifted closures are not retired
+//! and the clone gets its own closure clones.
 //!
-//! Alternates with the generic worklist until both drain: a spec
-//! body's re-check can seed generic instantiations, and a generic
-//! specialization's body check can record new any-widen sites.
+//! Alternates with the generic worklist until both drain (a spec body's
+//! re-check seeds generic instantiations, and back).
 
 use std::collections::{HashMap, HashSet, VecDeque};
 
@@ -34,9 +28,11 @@ use crate::ssa_lower_generics_monomorph::Generics;
 type WidenSite = (String, Vec<(usize, WidenTarget)>);
 
 mod closure_anns;
+mod escape;
 mod faces;
 mod lifted;
 mod mirror;
+mod spec_sig;
 mod stmt_escape;
 pub(crate) mod struct_escape;
 pub(crate) use closure_anns::{Resets, widened_closure_sigs};
@@ -103,7 +99,7 @@ pub(crate) fn run(
             worklist,
             call_retargets,
             mono_decls,
-        ) || escape_widen_one(
+        ) || escape::escape_widen_one(
             c,
             owned_ast,
             generics,
@@ -134,64 +130,6 @@ pub(crate) fn run(
             break;
         }
     }
-}
-
-/// L3b ③ twin of [`widen_one`] for the VALUE-escape sites
-/// (`Checker::fn_escape_widen_sites`): clone the fn with EVERY
-/// TypeVar param widened to plain `any` (suffix `$$anywv`) and
-/// retarget the escaping init Ident to the clone through the same
-/// `call_retargets` channel the ident lowering already consults for
-/// ExprId-keyed renames. Returns false when no site is pending.
-fn escape_widen_one(
-    c: &mut Checker,
-    owned_ast: &mut Ast,
-    generics: &Generics,
-    cache: &mut HashMap<(String, Vec<String>), String>,
-    worklist: &mut VecDeque<WorkItem>,
-    call_retargets: &mut HashMap<ExprId, String>,
-    mono_decls: &mut Vec<Stmt>,
-) -> bool {
-    let mut pending: Vec<(ExprId, String)> = c
-        .fn_escape_widen_sites
-        .iter()
-        .filter(|(eid, _)| !call_retargets.contains_key(eid))
-        .map(|(k, v)| (*k, v.clone()))
-        .collect();
-    pending.sort_by_key(|(eid, _)| eid.0);
-    let Some((init_eid, fn_name)) = pending.into_iter().next() else {
-        return false;
-    };
-    // Widen every TypeVar-typed param (the implicit-generics pass
-    // types each unannotated param with its own fresh TypeVar).
-    let idxs: Vec<(usize, WidenTarget)> = match c.globals.get(&fn_name) {
-        Some(Type::Function(ptys, _)) => ptys
-            .iter()
-            .enumerate()
-            .filter(|(_, t)| matches!(t, Type::TypeVar(_)))
-            .map(|(i, _)| (i, WidenTarget::Scalar))
-            .collect(),
-        _ => Vec::new(),
-    };
-    let mono_name = format!("{fn_name}$$anywv");
-    mirror_clone_tables(owned_ast, &fn_name, &mono_name);
-    if !c.globals.contains_key(&mono_name) {
-        emit_widened_spec(
-            c,
-            owned_ast,
-            generics,
-            cache,
-            worklist,
-            call_retargets,
-            mono_decls,
-            &fn_name,
-            &mono_name,
-            "$$anywv",
-            &idxs,
-            RetFace::EraseTypeVar,
-        );
-    }
-    call_retargets.insert(init_eid, mono_name);
-    true
 }
 
 /// Clone + check + retarget the lowest-ExprId pending site (lowest
@@ -239,25 +177,30 @@ fn widen_one(
             .join("_"),
         if ret == RetFace::Any { "_r" } else { "" }
     );
-    let mono_name = format!("{fn_name}{suffix}");
-    mirror_clone_tables(owned_ast, &fn_name, &mono_name);
-    if !c.globals.contains_key(&mono_name) {
-        emit_widened_spec(
-            c,
-            owned_ast,
-            generics,
-            cache,
-            worklist,
-            call_retargets,
-            mono_decls,
-            &fn_name,
-            &mono_name,
-            &suffix,
-            &idxs,
-            ret,
-        );
+    // a by-name method call may run the clone of each body its receiver may hold
+    let rows =
+        crate::check_type_of_call::any_widen::member::site_bodies(c, owned_ast, call_eid, &fn_name);
+    for body in std::iter::once(fn_name.clone()).chain(rows) {
+        let mono_name = format!("{body}{suffix}");
+        mirror_clone_tables(owned_ast, &body, &mono_name);
+        if !c.globals.contains_key(&mono_name) {
+            emit_widened_spec(
+                c,
+                owned_ast,
+                generics,
+                cache,
+                worklist,
+                call_retargets,
+                mono_decls,
+                &body,
+                &mono_name,
+                &suffix,
+                &idxs,
+                ret,
+            );
+        }
     }
-    call_retargets.insert(call_eid, mono_name);
+    call_retargets.insert(call_eid, format!("{fn_name}{suffix}"));
     true
 }
 
@@ -303,17 +246,16 @@ fn emit_widened_spec(
     // so the type-side rewrite below stays at `i`).
     let lifted = params.first().is_some_and(|p| p.name == "__env");
     let no_subst: Vec<(String, String)> = Vec::new();
-    let (mut new_params, new_return_type, new_body, id_map) =
+    let (mut new_params, new_return_type, mut new_body, id_map) =
         clone_spec_body(owned_ast, &params, &return_type, &body, &no_subst);
     let visible = crate::check_monomorph::any_fn_param::visible_params(owned_ast, fn_name, &params);
-    for (i, target) in idxs {
-        if let Some(&j) = visible.get(*i) {
-            new_params[j].type_ann = Some(target.ann().to_string());
-        }
-    }
-    let widened: Vec<usize> = (idxs.iter())
-        .filter_map(|(i, _)| visible.get(*i).copied())
-        .collect();
+    let (widened, moved) = spec_sig::widen_params(
+        owned_ast,
+        fn_name,
+        (&mut new_params, &mut new_body),
+        &visible,
+        idxs,
+    );
     let resets = Resets::plan(owned_ast, &new_params, &new_body, &widened);
     // a clone of a body that suspends over a frame suspends too: it
     // carries the same awaits and has no exception wrap of its own
@@ -331,18 +273,7 @@ fn emit_widened_spec(
             .insert(mono_name.to_string(), fn_name.to_string());
     }
     let new_return_type = ret.ann(c.generic_type_params.get(fn_name), new_return_type);
-    if let Some(Type::Function(ptys, rty)) = c.globals.get(fn_name).cloned() {
-        let mut spec_ptys = ptys;
-        for (i, target) in idxs {
-            if let Some(t) = spec_ptys.get_mut(*i) {
-                *t = target.ty();
-            }
-        }
-        c.globals.insert(
-            mono_name.to_string(),
-            Type::Function(spec_ptys, ret.ty(rty)),
-        );
-    }
+    spec_sig::register(c, (fn_name, mono_name), idxs, (&moved, &visible), ret);
     if let Some(d) = c.fn_defaults.get(fn_name).cloned() {
         c.fn_defaults.insert(mono_name.to_string(), d);
     }

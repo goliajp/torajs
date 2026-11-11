@@ -580,19 +580,19 @@ pub struct Ast {
     /// `regex_parse_errors`: the CLI drivers print each entry with
     /// the `parse error:` prefix and exit 1 before any desugar runs.
     pub redecl_parse_errors: Vec<String>,
-    /// T-24 — virtual method index. Populated for every OVERRIDDEN
-    /// method name (some owner is a strict descendant of another —
-    /// `desugar_classes_method_owners::vtable_methods`, rotation 507):
-    /// the single-chain names go through `__dispatch_<M>`, the rest
-    /// through the sibling-dispatch lane's Member-shape sites. Each
-    /// gets a stable u32 slot in the per-class vtable; the lowering
-    /// loads `vtable_ptr[method_index] -> fn_ptr` and `CallIndirect`s.
-    /// Indices are sorted by method name so codegen is reproducible.
+    /// A stable u32 slot in the per-class vtable for every overridden
+    /// method name (`desugar_classes_method_owners::vtable_methods`),
+    /// sorted by name so codegen is reproducible; the lowering loads
+    /// `vtable_ptr[method_index] -> fn_ptr` and `CallIndirect`s (a name
+    /// on one chain goes through `__dispatch_<M>`, others sibling dispatch).
     pub method_index: std::collections::HashMap<String, u32>,
     /// Class → the classes whose instances the checker admitted where
     /// its instances are expected, neither below the other
     /// (`check_assignable::class_crossing`).
     pub class_crossings: std::collections::BTreeMap<String, std::collections::BTreeSet<String>>,
+    /// Whether a value of a class type may be an instance of a class
+    /// `class_crossings` does not name (`check_assignable::class_open`).
+    pub class_open: bool,
     /// The checker's table of each class's own methods, built on the
     /// first check of this AST (`check_assignable::class_crossing`).
     pub class_method_table:

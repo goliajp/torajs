@@ -5,7 +5,8 @@
 //! from its [`Isa::emit_function`]; each target supplies one
 //! implementation, and the compile entries a build calls in
 //! [`Complete`]: AArch64 ([`Arm64`]) emits every function, x86-64
-//! ([`X86_64`]) reports the ones it cannot emit yet.
+//! ([`X86_64`] under System V, [`X86_64Win64`] under Microsoft x64)
+//! reports the ones it cannot emit yet.
 
 pub mod arm64;
 mod box_const;
@@ -14,7 +15,7 @@ pub(crate) mod test_isa;
 pub mod x86_64;
 
 pub use arm64::Arm64;
-pub use x86_64::X86_64;
+pub use x86_64::{X86_64, X86_64Win64};
 
 use torajs_core::ssa::{FuncId, Function, Module, TargetFacts};
 
@@ -86,6 +87,26 @@ pub trait Isa: Copy + Default + core::fmt::Debug + 'static {
     /// Floating-point register that carries the `f64` return value.
     const FP_RET: Fpr;
 
+    /// Whether an argument's position in the whole list picks its
+    /// register, in [`Isa::ARG`] or [`Isa::FP_ARG`] by its class, so a
+    /// double at position 1 takes the second floating-point register
+    /// and leaves the second integer one unused (Microsoft x64);
+    /// otherwise each class counts its own arguments (System V,
+    /// AAPCS64). Either way the arguments past their registers take
+    /// consecutive stack slots.
+    const ARG_BY_POSITION: bool;
+
+    /// Bytes a caller reserves at the bottom of its outgoing area, below
+    /// the stack arguments, for every call (the home area of Microsoft
+    /// x64); 0 under a convention without one.
+    const SHADOW_BYTES: u32;
+
+    /// Whether a frame that moves rsp down by a page or more first calls
+    /// the stack probe, which touches each page on the way (Microsoft
+    /// x64: the system commits the stack one guard page at a time, so
+    /// skipping past the guard page faults).
+    const STACK_PROBE: bool = false;
+
     /// Floating-point counterpart of [`Isa::RESERVED_OP_SCRATCH`], by
     /// index: `[0]` the left operand, `[1]` the right operand, `[2]` the
     /// result staged for a spill slot. At least three entries.
@@ -94,10 +115,14 @@ pub trait Isa: Copy + Default + core::fmt::Debug + 'static {
     /// Floating-point counterpart of [`Isa::CALLER_SAVED_SCRATCH`].
     const FP_CALLER_SAVED_SCRATCH: &'static [Fpr];
 
-    /// Floating-point counterpart of [`Isa::CALLEE_SAVED_SCRATCH`]; a
-    /// save covers whatever width the convention preserves for an
-    /// `f64`.
+    /// Floating-point counterpart of [`Isa::CALLEE_SAVED_SCRATCH`].
     const FP_CALLEE_SAVED_SCRATCH: &'static [Fpr];
+
+    /// Bytes the save area gives each register of
+    /// [`Isa::FP_CALLEE_SAVED_SCRATCH`]: the width the convention
+    /// preserves, which a callee cannot narrow to the `f64` it keeps
+    /// there, as its caller may hold more.
+    const FP_SAVE_BYTES: u32;
 
     /// Callee-saved integer register in which a user function hands a
     /// pending throw back to its caller, so the probe after a call

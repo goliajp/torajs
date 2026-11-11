@@ -20,15 +20,27 @@ use super::X86_64;
 use super::frame::put;
 use super::regs::{gpr, xmm};
 use crate::isa::Isa;
-use crate::reg::Reg;
+use crate::reg::{Fpr, Reg};
 use crate::regalloc::Assignment;
 
-/// The reserved scratch registers by role (see [`Isa::RESERVED_OP_SCRATCH`]).
+/// The integer reserved scratch registers by role (see
+/// [`Isa::RESERVED_OP_SCRATCH`]), the same under every x86-64
+/// convention.
 pub(super) const LHS: X = gpr(X86_64::RESERVED_OP_SCRATCH[0]);
 pub(super) const RHS: X = gpr(X86_64::RESERVED_OP_SCRATCH[1]);
 pub(super) const TMP: X = gpr(X86_64::RESERVED_OP_SCRATCH[2]);
-pub(super) const FLHS: Xmm = xmm(X86_64::FP_RESERVED_OP_SCRATCH[0]);
-pub(super) const FRHS: Xmm = xmm(X86_64::FP_RESERVED_OP_SCRATCH[1]);
+
+/// The floating-point reserved scratch registers by role (see
+/// [`Isa::FP_RESERVED_OP_SCRATCH`]), which each convention picks among
+/// the registers a callee may clobber.
+pub(super) trait FpScratch: Isa {
+    const FLHS: Xmm = xmm(Self::FP_RESERVED_OP_SCRATCH[0]);
+    const FRHS: Xmm = xmm(Self::FP_RESERVED_OP_SCRATCH[1]);
+    /// Stages an f64 result bound for a spill slot.
+    const FSTAGE: Fpr = Self::FP_RESERVED_OP_SCRATCH[2];
+}
+
+impl<C: Isa> FpScratch for C {}
 
 // the fixed operands: dividend and quotient in rax, remainder in rdx,
 // a variable shift count in cl
@@ -171,8 +183,8 @@ pub(super) fn def_gpr(alloc: &Assignment, v: ValueId) -> (X, Option<Mem>) {
 }
 
 /// [`def_gpr`] for an f64 result.
-pub(super) fn def_xmm(alloc: &Assignment, v: ValueId) -> (Xmm, Option<Mem>) {
-    let (f, off) = alloc.def_fpr(v, X86_64::FP_RESERVED_OP_SCRATCH[2]);
+pub(super) fn def_xmm<C: Isa>(alloc: &Assignment, v: ValueId) -> (Xmm, Option<Mem>) {
+    let (f, off) = alloc.def_fpr(v, C::FSTAGE);
     (xmm(f), off.map(slot))
 }
 
@@ -229,13 +241,13 @@ pub(super) fn move_gpr(code: &mut Vec<u8>, r: ValueId, op: &Operand, alloc: &Ass
 }
 
 /// `r = op` for an f64 value.
-pub(super) fn move_xmm(code: &mut Vec<u8>, r: ValueId, op: &Operand, alloc: &Assignment) {
+pub(super) fn move_xmm<C: Isa>(code: &mut Vec<u8>, r: ValueId, op: &Operand, alloc: &Assignment) {
     if same_home(op, r, alloc) {
         return;
     }
-    match def_xmm(alloc, r) {
+    match def_xmm::<C>(alloc, r) {
         (_, Some(m)) => {
-            let src = xmm_in(code, op, FLHS, LHS, alloc);
+            let src = xmm_in(code, op, C::FLHS, LHS, alloc);
             put(code, movsd_mx(m, src));
         }
         (dst, None) => {

@@ -33,13 +33,13 @@ pub(super) fn emit_value_callee(
             &[crate::ssa_lower_binop_null_undef::UNDEF_CELL_SYM],
         );
     }
-    emit_fnsig_callee(ctx, eid, callee_op, sig_id, args)
+    emit_fnsig_callee(ctx, (eid, callee), callee_op, sig_id, args)
 }
 
 /// Emit direct CallIndirect for a `Type::FnSig` callee (no env prefix).
 pub(crate) fn emit_fnsig_callee(
     ctx: &mut LowerCtx<'_>,
-    eid: ExprId,
+    (eid, callee): (ExprId, ExprId),
     callee_op: Operand,
     sig_id: crate::ssa::SigId,
     args: &[ExprId],
@@ -58,10 +58,9 @@ pub(crate) fn emit_fnsig_callee(
         .iter()
         .enumerate()
         .map(|(i, a)| {
-            // Chunk 641 — empty `[]` arg allocs with the param's layout.
-            let raw = ctx
-                .try_lower_empty_array_arg(*a, target_params.get(i))
-                .unwrap_or_else(|| ctx.lower_expr(*a));
+            // the arg lowers against the param type (`lower_indirect_arg`)
+            let raw =
+                ctx.lower_indirect_arg(*a, target_params.get(i), (ctx.expr_types.get(&callee), i));
             temps.push(ctx, *a, raw);
             // RFC 20260707 chunk 626 — typed array into an Arr<Any>
             // param marks the block's elem kind (self-gating).

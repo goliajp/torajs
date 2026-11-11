@@ -68,6 +68,8 @@ use crate::struct_reflect::{accessor_slot_name, field_slot_to_anyv_borrowed, slo
 
 mod accessor;
 use accessor::{accessor_emitted_before, accessor_tag};
+mod expando_row;
+use expando_row::{put_expando_row, put_index_rows};
 
 /// Mint a layout field name into a Str cell. The name is rodata
 /// bytes, but both the shared key writer and the shadow probe key by
@@ -174,8 +176,9 @@ pub(crate) unsafe fn put_rows(
 
     // Expando entries in bun's print order (see dynobj
     // `iter_print_order`); the leading `n_idx` are array-index keys,
-    // which bun prints before the layout fields (the butterfly comes
-    // before the structure's properties), the rest after them.
+    // which bun prints merged ascending with the integer-named layout
+    // fields and before the others (the butterfly comes before the
+    // structure's properties), the rest after them.
     let mut order = vec![0u64; n_props as usize];
     let n_ord = if n_props > 0 {
         unsafe { __torajs_dynobj_iter_print_order(props, order.as_mut_ptr(), n_props) }
@@ -210,15 +213,7 @@ pub(crate) unsafe fn put_rows(
     }
     // Accessor slots collapse a get/set pair into one entry, so the
     // separator keys off what was actually emitted, not off `i`.
-    // A dict entry under a name the layout declares is the field's
-    // attribute sidecar / shadow (RFC 20260806 / 20260915), never a
-    // second own property: the layout row prints it.
-    for &pi in &order[..n_idx] {
-        if unsafe { crate::struct_field_attrs::expando_key_declared(cell, props, pi) } {
-            continue;
-        }
-        unsafe { put_expando_row(props, pi, nearer, indent, any_emitted, slow) };
-    }
+    let mut idx_rows = &order[..n_idx];
     // Data fields in §10.1.11.1 order (`layout_field_order`: integer
     // names first ascending, then declaration order — what
     // Object.keys / JSON.stringify already walk; bun's inspect prints
@@ -237,6 +232,9 @@ pub(crate) unsafe fn put_rows(
         let name = unsafe { __torajs_struct_field_name(layout, i) };
         let kind = unsafe { accessor_slot_name(name.ptr, name.len) };
         let (kp, klen) = unsafe { slot_key(name.ptr, name.len) };
+        let row = kind.is_none().then_some((kp, klen));
+        let at = (cell, props, row);
+        idx_rows = unsafe { put_index_rows(at, idx_rows, (nearer, indent, any_emitted, slow)) };
         // The second half of a pair was already rendered under the
         // same key by the first (RFC 20260714-objlit-accessor).
         if kind.is_some() && unsafe { accessor_emitted_before(layout, i, (kp, klen)) } {
@@ -294,6 +292,8 @@ pub(crate) unsafe fn put_rows(
         let anyv = unsafe { field_slot_to_anyv_borrowed(type_tag, raw) };
         unsafe { __torajs_print_anyv_inline_at(anyv, indent + 2) };
     }
+    let past_last = (cell, props, None);
+    unsafe { put_index_rows(past_last, idx_rows, (nearer, indent, any_emitted, slow)) };
     // Blade 3 — the string- and Symbol-keyed expando entries render
     // after the layout fields.
     for &pi in &order[n_idx..] {
@@ -310,48 +310,4 @@ pub(crate) unsafe fn put_rows(
             crate::struct_print_methods::print_proto_methods(cell, nearer, indent, any_emitted)
         };
     }
-}
-
-/// One expando entry row — `key: value`, enumerable or not; the pair
-/// read is a borrow, boxed for the inline printer with zero rc
-/// traffic. The row opens the block if nothing printed yet.
-///
-/// # Safety
-/// `props` is the live expando dynobj of the struct being printed
-/// and `pi` a dense-entry index from its print order.
-unsafe fn put_expando_row(
-    props: *const c_void,
-    pi: u64,
-    nearer: &[*const c_void],
-    indent: u32,
-    any_emitted: &mut bool,
-    slow: i32,
-) {
-    let key = unsafe { __torajs_dynobj_iter_key(props, pi) };
-    if key.is_null() {
-        return;
-    }
-    let flags = unsafe { __torajs_dynobj_iter_flags(props, pi) };
-    if unsafe { __torajs_key_cell_inspect_hidden(key, flags, slow) } != 0 {
-        return;
-    }
-    if !nearer.is_empty() && unsafe { shadowed(nearer, key.cast()) } {
-        return;
-    }
-    unsafe { open_row(indent, any_emitted) };
-    // Line accounting counts the key's code units (bun adds
-    // str.length); the key itself goes through the shared key
-    // writer, like a dynobj key (a Symbol expando prints as
-    // `[Symbol(desc)]`).
-    let klen = unsafe { __torajs_key_cell_print_len(key) };
-    unsafe { put_indent(indent + 2) };
-    unsafe { __torajs_print_str_cell_as_key(key) };
-    unsafe { put_bytes(b": ") };
-    unsafe { __torajs_inspect_line_add(klen + 2) };
-    // The kernel keys by the live Str CELL (fnprops' `*const u8`
-    // spelling is the same pointer).
-    let etag = unsafe { __torajs_dynobj_get_tag(props, key.cast::<u8>()) };
-    let eval = unsafe { __torajs_dynobj_get_value(props, key.cast::<u8>()) };
-    let anyv = unsafe { __torajs_anyv_box_from_pair(etag as i64, eval as i64) };
-    unsafe { __torajs_print_anyv_inline_at(anyv, indent + 2) };
 }

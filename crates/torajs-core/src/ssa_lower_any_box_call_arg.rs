@@ -51,4 +51,45 @@ impl<'a> LowerCtx<'a> {
         );
         Some(Operand::Value(v))
     }
+
+    /// An argument of an indirect call (a closure or function pointer)
+    /// lowered against the callee's parameter type `expected`: an empty
+    /// `[]` with the parameter's layout, an object literal (or an array
+    /// of them) pinned to the parameter's declared layout as a direct
+    /// call's argument is, so the literal is laid out the way the
+    /// callee reads it, annotated as the `i`-th parameter of `callee`,
+    /// the checked type of the function value called, says
+    /// (`indirect_param_ann`).
+    pub(crate) fn lower_indirect_arg(
+        &mut self,
+        arg: crate::ast::ExprId,
+        expected: Option<&Type>,
+        (callee, i): (Option<&crate::check::Type>, usize),
+    ) -> Operand {
+        let param = crate::ssa_lower_object_lit::checked_param(callee, i);
+        self.lower_param_arg(arg, expected, param)
+    }
+
+    /// [`Self::lower_indirect_arg`] with the parameter's checked type
+    /// `param` in hand: a class setter's, which the checker gives its
+    /// assignment.
+    pub(crate) fn lower_param_arg(
+        &mut self,
+        arg: crate::ast::ExprId,
+        expected: Option<&Type>,
+        param: Option<&crate::check::Type>,
+    ) -> Operand {
+        if let Some(op) = self.try_lower_empty_array_arg(arg, expected) {
+            return op;
+        }
+        if let Some(&slot) = expected
+            && self.pins_declared(slot, arg)
+        {
+            let ann = crate::ssa_lower_object_lit::indirect_param_ann(param);
+            self.pin_declared(slot, ann.as_deref(), arg);
+        }
+        let v = self.lower_expr(arg);
+        self.let_declared_obj_layout = None;
+        v
+    }
 }

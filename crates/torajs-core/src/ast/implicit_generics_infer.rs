@@ -27,6 +27,7 @@
 //! `implicit_generics_value_return` sibling.
 
 use super::{Expr, ExprId, Param, Stmt, UnaryOp, retag_field_fn_ann};
+use crate::check_type_ann::member_row;
 
 mod let_binds;
 mod ternary;
@@ -396,9 +397,7 @@ pub(crate) fn infer_expr_ann_with(
             }
             fields
                 .iter()
-                .map(|(n, eid)| {
-                    recur(*eid).map(|t| format!("{}:{}", n.lossy(), retag_field_fn_ann(&t)))
-                })
+                .map(|(n, eid)| recur(*eid).map(|t| member_row(n, &retag_field_fn_ann(&t))))
                 .collect::<Option<Vec<_>>>()
                 .map(|p| format!("__inlobj({})", p.join("|")))
         }

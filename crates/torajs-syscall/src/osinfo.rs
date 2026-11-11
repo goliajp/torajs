@@ -17,6 +17,11 @@ mod linux;
 #[cfg(target_os = "linux")]
 use linux as os;
 
+#[cfg(target_os = "windows")]
+mod windows;
+#[cfg(target_os = "windows")]
+use windows as os;
+
 /// The instruction set the program was compiled for, in Node's
 /// spelling (`process.arch`).
 #[cfg(target_arch = "aarch64")]

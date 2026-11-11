@@ -1,0 +1,8 @@
+function true
+setTimeout function true true true setTimeout 1
+setInterval function true true true setInterval 1
+clearTimeout function true true true clearTimeout 1
+clearInterval function true true true clearInterval 1
+true true
+object
+ran through a computed read

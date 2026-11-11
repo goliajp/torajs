@@ -41,8 +41,11 @@ use super::sibcall_slots::own_slots;
 use crate::isa::Isa;
 
 /// The most stack slots a function releases itself: `ret imm16` takes
-/// at most 65535 bytes, and the area is `8n` rounded up to 16.
-pub(crate) const MAX_SLOTS: u32 = 8190;
+/// at most 65535 bytes, and the area is the home area and `8n`, rounded
+/// up to 16.
+pub(crate) const fn max_slots<I: Isa>() -> u32 {
+    ((u16::MAX as u32 & !15) - I::SHADOW_BYTES) / 8
+}
 
 /// A call in tail position: to a function, or through a fn pointer
 /// with its argument count.
@@ -111,7 +114,7 @@ pub(crate) fn of<I: Isa>(module: &Module, facts: &ModuleFacts) -> Vec<u32> {
 }
 
 /// Per `FuncId`, whether the function keeps the C convention whatever
-/// calls it: it takes no stack slot or more than [`MAX_SLOTS`], has no
+/// calls it: it takes no stack slot or more than [`max_slots`], has no
 /// call in tail position, is `main` or a runtime helper, some direct
 /// call passes it fewer than its parameters, or joining would cost it
 /// a sibling call into its own incoming slots.
@@ -124,7 +127,7 @@ fn kept_out<I: Isa>(
     let mut out: Vec<bool> = (funcs.iter().zip(slots).zip(tails))
         .map(|((f, &n), t)| {
             n == 0
-                || n > MAX_SLOTS
+                || n > max_slots::<I>()
                 || t.is_empty()
                 || f.name == "main"
                 || f.name.starts_with("__torajs_")
@@ -326,9 +329,11 @@ mod tests {
 
     #[test]
     fn an_area_past_what_ret_imm16_releases_keeps_the_c_convention() {
-        let last = 6 + i64::from(super::MAX_SLOTS);
+        let last = 6 + i64::from(super::max_slots::<X86_64>());
         assert_eq!(pops::<X86_64>(&module_of(last, true, last))[0], 8190);
         assert!(pops::<X86_64>(&module_of(last + 1, true, last + 1)).is_empty());
+        // the home area takes four slots of what ret imm16 frees
+        assert_eq!(super::max_slots::<crate::isa::X86_64Win64>(), 8186);
     }
 
     #[test]

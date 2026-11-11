@@ -409,7 +409,7 @@ pub(crate) unsafe fn cell_method(
 }
 
 /// C-ABI shape shared by every dispatch arm seam.
-type SeamArm =
+pub(crate) type SeamArm =
     unsafe extern "C" fn(AnyValue, i64, *const u8, *mut u64, *const u64, i64) -> AnyValue;
 
 /// The gate-free half of the tag ladder — tags whose whole arm IS
@@ -442,6 +442,7 @@ fn seam_arm_for_tag(tag: u16) -> Option<SeamArm> {
         }
         // a fetch Response cell (`member_get_response`)
         x if x == t(Tag::Response) => crate::member_get_response::response_arm,
+        x if x == t(Tag::Timeout) => return crate::inspect::timeout::method_arm(),
         _ => return None,
     })
 }

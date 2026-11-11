@@ -21,6 +21,7 @@ torajs-crypto = { path = "../torajs-crypto" }
 torajs-elf = { path = "../torajs-elf" }
 torajs-macho = { path = "../torajs-macho" }
 torajs-obj = { path = "../torajs-obj" }
+torajs-pe = { path = "../torajs-pe" }
 torajs-rtimage = { path = "../torajs-rtimage" }
 # the linux syscall numbers `_start` traps with
 torajs-syscall = { path = "../torajs-syscall" }

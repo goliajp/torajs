@@ -93,7 +93,7 @@ impl Fill {
         hit.then_some(fill)
     }
 
-    fn positions(&self) -> impl Iterator<Item = usize> + '_ {
+    pub(super) fn positions(&self) -> impl Iterator<Item = usize> + '_ {
         (self.written.iter().copied()).chain(self.omitted.0..self.omitted.1)
     }
 

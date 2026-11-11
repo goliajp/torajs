@@ -69,12 +69,14 @@ pub fn closure_field_read_ann(
         Some(a) => a.to_string(),
         None => objlit_literal_inlobj_ann(ast, recv_init)?,
     };
-    let body = layout.strip_prefix("__inlobj(")?.strip_suffix(')')?;
-    let field = crate::check_type_ann::split_top_pipe(body)
+    if !layout.starts_with("__inlobj(") {
+        return None;
+    }
+    let field = crate::ast_collect_fn_closure_init::inlobj_fields(&layout)?
         .into_iter()
-        .find_map(|f| f.strip_prefix(name.as_str())?.strip_prefix(':'))?;
+        .find_map(|(k, optional, a)| (!optional && k == *name).then_some(a))?;
     let is_closure = field.starts_with("__cls(")
-        || crate::check_type_ann::nullish_marker(field)
+        || crate::check_type_ann::nullish_marker(&field)
             .is_some_and(|(_, r)| r.starts_with("__cls("));
-    is_closure.then(|| field.to_string())
+    is_closure.then_some(field)
 }

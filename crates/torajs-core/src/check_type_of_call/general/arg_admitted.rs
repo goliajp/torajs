@@ -5,6 +5,7 @@ use super::container_admit::container_admitted;
 use super::defaulted_param::nullable_into_defaulted_param;
 use crate::ast::{Ast, ExprId};
 use crate::check::{Checker, Type};
+use crate::check_type_of_call::any_widen::member::any_into_method_param;
 use crate::check_type_of_call::any_widen::{
     any_into_heap_param, arr_any_into_typed_arr_param, as_cast_inner_ty,
     hidden_any_into_scalar_param,
@@ -143,10 +144,10 @@ pub(super) fn arg_admitted(
     if fn_array_into_fn_array_param(checker, param_ty, arg_ty) {
         return true;
     }
-    if any_into_heap_param(checker, ast, eid, callee, arg_ty, param_ty, i) {
-        return true;
-    }
-    if any_into_scalar_param(ast, callee, param_ty, arg_ty) {
+    if any_into_method_param(checker, ast, eid, callee, (param_ty, arg_ty), i)
+        || any_into_heap_param(checker, ast, eid, callee, arg_ty, param_ty, i)
+        || any_into_scalar_param(ast, callee, param_ty, arg_ty)
+    {
         return true;
     }
     // Chunk 762 — struct-param Nullable-field covariance wedge:

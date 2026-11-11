@@ -111,6 +111,45 @@ macro_rules! aes_gcm {
             ) -> Result<(), AeadError> {
                 self.0.open(iv, aad, in_out, tag)
             }
+
+            /// [`Self::open_with_iv`] against a tag truncated to its
+            /// leading bytes: 16, 15, 14, 13 or 12, or 8 or 4 for the
+            /// uses SP 800-38D Appendix C allows them (§5.2.1.2). A tag
+            /// from [`Self::seal_with_iv`] cut to that length verifies.
+            ///
+            /// # Errors
+            ///
+            /// [`AeadError`] when `tag` has another length, does not
+            /// match, `iv` is empty or a length exceeds the limits;
+            /// `in_out` is overwritten with zeros then.
+            ///
+            /// ```
+            /// use torajs_crypto::cpu::CpuFeatures;
+            #[doc = concat!("use torajs_crypto::gcm::", stringify!($name), ";")]
+            ///
+            #[doc = concat!("let key = ", stringify!($name), "::new(&[7; ", stringify!($name), "::KEY_LEN], CpuFeatures::compile_time());")]
+            /// let iv = [1u8; 12];
+            /// let mut data = *b"payload";
+            /// let tag = key.seal_with_iv(&iv, b"", &mut data)?;
+            /// key.open_with_iv_truncated(&iv, b"", &mut data, &tag[..12])?;
+            /// assert_eq!(&data, b"payload");
+            /// // a length outside the list is refused
+            /// assert!(key.open_with_iv_truncated(&iv, b"", &mut data, &tag[..10]).is_err());
+            /// # Ok::<(), torajs_crypto::aead::AeadError>(())
+            /// ```
+            pub fn open_with_iv_truncated(
+                &self,
+                iv: &[u8],
+                aad: &[u8],
+                in_out: &mut [u8],
+                tag: &[u8],
+            ) -> Result<(), AeadError> {
+                if !matches!(tag.len(), 4 | 8 | 12..=TAG_LEN) {
+                    crate::ct::zeroize::zeroize(in_out);
+                    return Err(AeadError);
+                }
+                self.0.open(iv, aad, in_out, tag)
+            }
         }
 
         impl sealed::Sealed for $name {}

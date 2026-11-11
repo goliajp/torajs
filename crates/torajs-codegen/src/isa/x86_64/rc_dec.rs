@@ -36,7 +36,6 @@ use torajs_x86::{
     movzx16_rm, patch_rel32, shr_ri, sub32_mi, test_rr, test32_rr,
 };
 
-use super::X86_64;
 use super::call::{call_to, reload_saves, store_saves};
 use super::frame::put;
 use super::operand::{LHS, RHS, TMP, gpr_in, mov_if};
@@ -100,7 +99,7 @@ impl Jumps {
 
 /// `rc_dec_any v`; `saves` are the allocator's call saves for this
 /// site: they belong to the call, so only the slow arm pays them.
-pub(super) fn dec_any(
+pub(super) fn dec_any<C: Isa>(
     (code, relocs): (&mut Vec<u8>, &mut Vec<Reloc>),
     v: &Operand,
     alloc: &Assignment,
@@ -113,7 +112,7 @@ pub(super) fn dec_any(
     let p = gpr_in(code, v, LHS, alloc);
     let (start, from) = (code.len(), relocs.len());
     for wide in [false, true] {
-        if release(code, relocs, p, saves, wide) {
+        if release::<C>(code, relocs, p, saves, wide) {
             return;
         }
         code.truncate(start);
@@ -124,7 +123,7 @@ pub(super) fn dec_any(
 
 /// The sequence with `p` the operand; `false` when a short branch
 /// missed its label.
-fn release(
+fn release<C: Isa>(
     code: &mut Vec<u8>,
     relocs: &mut Vec<Reloc>,
     p: X,
@@ -168,7 +167,7 @@ fn release(
 
     j.bind(code, Label::Slow);
     store_saves(code, saves);
-    mov_if(code, gpr(X86_64::ARG[0]), p);
+    mov_if(code, gpr(C::ARG[0]), p);
     call_to(code, relocs, CallTarget::Extern(DROP_SYM.into()));
     reload_saves(code, saves);
 
