@@ -41,13 +41,6 @@ pub(crate) fn is_shadowable_global(name: &str) -> bool {
     })
 }
 
-/// Whether `name` is shadowable ([`is_shadowable_global`]) and always
-/// bound: an injected name is left out, being bound only when the
-/// program reads it free, by passes that look the name up themselves.
-pub(crate) fn is_bound_shadowable_global(name: &str) -> bool {
-    is_shadowable_global(name) && !is_injected_global(name)
-}
-
 /// The table's own spelling of `name` when it is a global object whose
 /// unmodeled members answer `undefined`.
 pub(crate) fn open_object(name: &str) -> Option<&'static str> {

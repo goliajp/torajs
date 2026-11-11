@@ -32,14 +32,15 @@ pub(in crate::modules) struct SeedNames {
 impl SeedNames {
     /// Whether a declaration landing under `name` collides with any
     /// other: the entry's own top-level declarations, a committed
-    /// injection, and every builtin name the entry does not import.
-    /// §9.1.1.5 — a library's declarations live in its own module
-    /// environment, so one named like a builtin must not land at the
-    /// flat top level under that name, where the entry's own reads of
-    /// the builtin would reach it.
+    /// injection, and every builtin name the entry does not import,
+    /// an injected one (`URL`, `TextEncoder`) too. §9.1.1.5 — a
+    /// library's declarations live in its own module environment, so
+    /// one named like a builtin must not land at the flat top level
+    /// under that name, where the entry's own reads of the builtin
+    /// would reach it.
     pub(in crate::modules) fn is_hard(&self, name: &str) -> bool {
         self.hard.contains(name)
-            || (crate::globals_table::is_bound_shadowable_global(name)
+            || (crate::globals_table::is_shadowable_global(name)
                 && !self.builtins_imported.contains(name))
     }
 
@@ -136,7 +137,7 @@ pub(in crate::modules) fn seed_seen_names(
     }
     // only a builtin spelling the entry imports keeps it (`is_hard`)
     seed.builtins_imported = (seed.reserved.keys())
-        .filter(|n| crate::globals_table::is_bound_shadowable_global(n))
+        .filter(|n| crate::globals_table::is_shadowable_global(n))
         .cloned()
         .collect();
     seed
