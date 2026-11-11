@@ -148,7 +148,7 @@ pub(super) fn deconflict_lib_section(
             .get(&name)
             .or_else(|| hidden_prior.get(&name))
             .cloned();
-        let collides = seed.hard.contains(surface)
+        let collides = seed.is_hard(surface)
             || seed
                 .reserved
                 .get(surface)

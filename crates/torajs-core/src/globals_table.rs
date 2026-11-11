@@ -16,9 +16,9 @@ mod ask;
 mod kinds;
 
 pub(crate) use ask::{
-    builtin_global_typeof, host_profiles, is_injected_global, is_known_builtin_global,
-    is_shadowable_global, is_standdown_global_fn, ns_object, open_object, typeof_member_ns,
-    uncaptured, uncaptured_names,
+    builtin_global_typeof, host_profiles, is_bound_shadowable_global, is_injected_global,
+    is_known_builtin_global, is_shadowable_global, is_standdown_global_fn, ns_object, open_object,
+    typeof_member_ns, uncaptured, uncaptured_names,
 };
 pub(crate) use kinds::{Hosts, Kind, Layer, Typeof};
 
