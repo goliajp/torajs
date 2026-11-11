@@ -1,7 +1,8 @@
 //! The source of the built-in `test` module, its test context: the
 //! value a test's function and its hooks are called on and handed. It
 //! carries the test's `name`, `test` (a subtest), `mock`, `diagnostic`,
-//! `skip` and `todo` (which mark the running test) and its own hooks:
+//! `skip` and `todo` (which mark the running test), `plan` and `assert`
+//! ([`super::node_test_plan`]) and its own hooks:
 //! `before`, run at once, which a subtest waits for and fails with when
 //! it throws or rejects; `after`, run once the test, its subtests and
 //! the `afterEach` hooks around it have; and `beforeEach` and
@@ -39,7 +40,17 @@ class TestContext {
     return t.mocks;
   }
   test(name?: any, options?: any, fn?: any): Promise<void> {
+    // a subtest counts toward its test's plan
+    __plan: {
+      __plan_count(this.#test);
+    }
     return __declare(false, name, options, fn, "", this.#test).done;
+  }
+  plan(count?: any, options?: any): void {
+    __plan_set(this.#test, count, options);
+  }
+  get assert(): any {
+    return __assert_for(this.#test, this);
   }
   // a line the report prints under the test's own, after any before it;
   // kept as given, it becomes a string when the test reports

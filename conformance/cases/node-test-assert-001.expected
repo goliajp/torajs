@@ -1,0 +1,42 @@
+true true
+true
+ok function
+all passed
+false
+✔ the object
+✔ passing checks
+✖ strictEqual fails
+✖ ok fails
+✖ fail fails
+▶ a subtest's own
+  ✔ inner
+✔ a subtest's own
+ℹ tests 7
+ℹ suites 0
+ℹ pass 4
+ℹ fail 3
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms *
+
+✖ failing tests:
+
+✖ strictEqual fails
+  [AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+  
+  1 !== 2
+  ] {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: 1,
+    expected: 2,
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+✖ ok fails
+  [AssertionError [ERR_ASSERTION]: zero is falsy] { generatedMessage: false, code: 'ERR_ASSERTION', actual: 0, expected: true, operator: '==', diff: 'simple' }
+
+✖ fail fails
+  [AssertionError [ERR_ASSERTION]: boom] { generatedMessage: false, code: 'ERR_ASSERTION', actual: undefined, expected: undefined, operator: 'fail', diff: 'simple' }

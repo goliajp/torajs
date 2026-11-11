@@ -48,6 +48,9 @@ async function __run_test(t: __TestNode): Promise<void> {
     __before_hooks: {
       if (t.broken) throw t.error;
     }
+    __plan: {
+      __plan_start(t);
+    }
     for (const h of t.parent.beforeEach) await __call(h, ctx);
     if (done) await __call(t.body, ctx);
     else {
@@ -77,6 +80,12 @@ async function __run_test(t: __TestNode): Promise<void> {
     await new Promise((resolve) => {
       t.drained = resolve;
     });
+  // its plan is checked once its subtests have finished: a program that
+  // reads no context's `plan` and gives no test a `plan` option links
+  // no part of this block
+  __plan: {
+    await __plan_end(t);
+  }
   for (const c of t.children) if (!c.passed && c.todo === undefined) t.passed = false;
   __active.splice(__active.lastIndexOf(t), 1);
   await __run_hooks(t.parent.afterEach, ctx, t);
@@ -84,6 +93,11 @@ async function __run_test(t: __TestNode): Promise<void> {
   // reads no context's `after` links no part of this block
   __after_hooks: {
     await __run_hooks(t.after, ctx, t);
+  }
+  // the `assert` object its context made goes: a program that reads no
+  // context's `assert` links no part of this block
+  __assert: {
+    __assert_end(ctx);
   }
   __reset_mocks(t);
 }

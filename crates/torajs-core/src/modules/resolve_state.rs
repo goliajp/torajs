@@ -79,6 +79,9 @@ pub(super) struct ResolveState {
     /// Whether the entry's static closure is still being walked —
     /// [`super::load_lib::pop_phased`] clears it once that drains.
     pub(super) static_phase: bool,
+    /// The requests of built-in modules that walk late
+    /// (`load_lib::pop_phased`).
+    pub(super) late: std::collections::VecDeque<super::WorkItem>,
     /// The module bodies an `import()` runs — see `dyn_body`.
     pub(super) dyn_bodies: super::dyn_body::DynBodies,
     /// Every module a walk reached before the static closure drained:
@@ -161,6 +164,7 @@ impl ResolveState {
             default_bound_as: HashMap::new(),
             ledger: static_resolution::LedgerState::default(),
             static_phase: true,
+            late: Default::default(),
             dyn_bodies: super::dyn_body::DynBodies::new(dyn_off),
             runs_at_startup: HashSet::new(),
             defer: Default::default(),

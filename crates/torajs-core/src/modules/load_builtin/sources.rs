@@ -22,6 +22,7 @@ mod node_stream_writable;
 mod node_test;
 mod node_test_context;
 mod node_test_mock;
+mod node_test_plan;
 mod node_test_report;
 mod node_test_run;
 mod node_url;
@@ -85,6 +86,7 @@ pub(super) fn ts_source(name: &str) -> Option<&'static [&'static str]> {
         "url" => Some(&[node_url::SRC, node_url_legacy::SRC, node_url::DEFAULT_SRC]),
         "internal/test_runner/reporter" => Some(&[node_test_report::REPORT_SRC]),
         "internal/test_runner/mock" => Some(&[node_test_mock::MOCK_SRC]),
+        "internal/test_runner/plan" => Some(&[node_test_plan::PLAN_SRC]),
         _ => None,
     }
 }

@@ -222,6 +222,15 @@ pub(super) fn internal_module_path(importer_dir: &Path, source: &str) -> Option<
         .then(|| PathBuf::from(source))
 }
 
+/// Whether `path` is a built-in module that waits to be walked until
+/// every other module the static closure reaches has been: what those
+/// land is named in the order they are walked (`deconflict`), so a
+/// module only some programs use leaves the names of the others' as
+/// they would be without it. The `test` module's plans are one.
+pub(super) fn walks_late(path: &Path) -> bool {
+    path.to_str() == Some("node:internal/test_runner/plan")
+}
+
 /// Whether `path` is a built-in module's virtual path.
 pub(super) fn is_builtin(path: &Path) -> bool {
     (path.to_str())

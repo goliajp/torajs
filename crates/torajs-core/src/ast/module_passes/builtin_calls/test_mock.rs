@@ -409,4 +409,36 @@ mod tests {
             assert!(keeps_mock(&format!("way{i}"), src), "{src}");
         }
     }
+
+    #[test]
+    fn a_program_reading_no_plan_or_assert_links_neither() {
+        // what the plan module and `assert` declare, as they land
+        let theirs = |n: &str| {
+            [
+                "planOf",
+                "assertFor",
+                "__TestPlan",
+                "__plans",
+                "AssertionError",
+                "__op_text",
+            ]
+            .iter()
+            .any(|d| n == *d || n.ends_with(&format!("_{d}")))
+        };
+        let plain = "import { test } from \"node:test\";\n\
+                     test(\"a\", (t) => { t.diagnostic(t.name); });\n";
+        let planned = "import { test } from \"node:test\";\n\
+                       test(\"a\", (t) => { t.plan(1); t.assert.ok(1); });\n";
+        for (tag, src, kept) in [("plan0", plain, false), ("plan1", planned, true)] {
+            let ast = linked(tag, src);
+            let landed = (ast.stmts.iter()).any(|s| match s {
+                Stmt::FnDecl { name, .. }
+                | Stmt::LetDecl { name, .. }
+                | Stmt::ClassDecl { name, .. } => theirs(name),
+                _ => false,
+            });
+            assert_eq!(landed, kept, "{src}");
+            assert_eq!(ast.optional_members.none(), !kept, "{src}");
+        }
+    }
 }

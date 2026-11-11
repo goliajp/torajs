@@ -27,7 +27,7 @@ pub(super) const EXPORT_MEMBERS: [&str; 11] = [
 
 /// The members of a test's context that may be read off it without
 /// handing it on; `mock` reads a tracker.
-const CONTEXT_MEMBERS: [&str; 10] = [
+const CONTEXT_MEMBERS: [&str; 12] = [
     "name",
     "test",
     "mock",
@@ -38,6 +38,8 @@ const CONTEXT_MEMBERS: [&str; 10] = [
     "after",
     "beforeEach",
     "afterEach",
+    "plan",
+    "assert",
 ];
 
 /// The context members taking functions the context is handed to in
@@ -143,9 +145,13 @@ impl Uses {
             }
             // an options object; a parser-synthesized key is a spread,
             // an accessor or a computed key
+            // a `plan` option sets the test's plan as its context's would
             Expr::ObjectLit { fields } => fields.iter().all(|(k, v)| {
-                k.as_str().is_some_and(|k| !k.starts_with("__"))
-                    && self.arg_holds_nothing(ast, *v, reach)
+                let key = k.as_str().filter(|k| !k.starts_with("__"));
+                if key == Some("plan") {
+                    reach.members.insert("plan");
+                }
+                key.is_some() && self.arg_holds_nothing(ast, *v, reach)
             }),
             // a function expression is called on the context, so its
             // own `this` is the context too
