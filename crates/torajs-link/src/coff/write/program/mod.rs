@@ -1,0 +1,244 @@
+//! The program's own COFF object, written from a [`LinkConfig`] for
+//! the PE link to load whole next to the runtime archives:
+//!
+//! - `.text`: the user functions, each on the x64 function alignment,
+//!   then the relative tables (vtables, the `.then` / `.catch` twin
+//!   table, the suspended frames' descriptors) on 8 bytes. A relative
+//!   slot holds `fn - table`, both in this one section, which the link
+//!   places whole, so the value is final here and needs no relocation
+//!   (x64 COFF has no 64-bit relative one).
+//! - `.rdata`: the string literals and the pointer tables (class
+//!   layouts, the fn-name and class-name tables, baked regexes), each
+//!   pointer slot an `IMAGE_REL_AMD64_ADDR64` the link turns into a
+//!   base relocation.
+//! - `.bss`: the data globals.
+//! - `.xdata` / `.pdata`: the functions' unwind data.
+//!
+//! A user function's call or address into `.text` is resolved here;
+//! one into `.rdata` or `.bss` is an `IMAGE_REL_AMD64_REL32` to that
+//! section's symbol, and one to anything else a `REL32` to an undefined
+//! external.
+//!
+//! Only what a runtime member reaches by name is external: the entry,
+//! the exported functions and the tables the runtime reads. Every
+//! other definition has no symbol of its own: the link indexes this
+//! object first, so a program function or data global named like a
+//! runtime or C library definition (`pow`) and written external would
+//! take every member's reference to that name.
+//!
+//! The elide's rewrites are not applied: every elidable site keeps the
+//! call it was compiled with and no guarded stub is added. Only a PE
+//! link writes this object.
+
+mod data;
+mod text;
+
+#[cfg(test)]
+pub(crate) mod tests;
+
+use std::collections::HashMap;
+
+use torajs_codegen::reloc::{CallTarget, RelocKind};
+use torajs_codegen::{CompiledFunction, isa::X86_64Win64};
+
+use crate::coff::unwind::FunctionTable;
+use crate::coff::write::object::{Object, RDATA, TEXT, Target};
+use crate::fn_addr_syms::fn_addr_alias_index;
+use crate::format::{ObjectFormat, names_macho};
+use crate::link_config::LinkConfig;
+use crate::rtlinked_build::USER_TABLE_NAMES;
+
+/// Where the layouts below put `.text` and `.rdata`: apart, so a
+/// pointer slot's target names its section by its range. The object's
+/// fields hold offsets from the section, never these addresses.
+const TEXT_AT: u64 = 1 << 32;
+const RDATA_AT: u64 = 2 << 32;
+
+/// A section of the object.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+enum Sec {
+    Text,
+    Rdata,
+    Bss,
+}
+
+/// Where a name a user function reaches lands.
+#[derive(Clone, Debug, PartialEq, Eq)]
+enum Place<'c> {
+    /// `off` bytes into section `sec` of the object.
+    In(Sec, u32),
+    /// A definition of another input.
+    Extern(&'c str),
+}
+
+/// A relocation of the object before section numbers and rows exist.
+#[derive(Debug, PartialEq, Eq)]
+struct Reloc {
+    at: u32,
+    kind: u16,
+    to: To,
+}
+
+#[derive(Debug, PartialEq, Eq)]
+enum To {
+    Sec(Sec),
+    Name(String),
+}
+
+/// The object `cfg`'s program links from.
+///
+/// # Panics
+///
+/// On an AArch64 relocation in `cfg.funcs`, which a link entry rejects
+/// up front ([`crate::isa_relocs::check_relocs`]); when `cfg.entry` is
+/// no function with a body; when a table slot names a function
+/// without one.
+pub fn write_program_object<F: ObjectFormat>(cfg: &LinkConfig<F>) -> Vec<u8> {
+    // the table holds absolute addresses, which a relocatable object
+    // cannot carry; tr build leaves it empty
+    assert!(
+        cfg.sym_table.is_empty(),
+        "a PE program object takes no symbol table"
+    );
+    let text = text::lay(cfg);
+    let mut data = data::lay(cfg, &text.fn_vaddrs());
+    let places = Places::new(&cfg.funcs, &text.fn_offs, text.syms().chain(data.syms()));
+    assert!(
+        places.by_name.contains_key(cfg.entry.as_str()),
+        "the entry {} is no function with a body",
+        cfg.entry
+    );
+    let (code, code_relocs) = text.bytes(cfg, &places);
+    let data_relocs = std::mem::take(&mut data.relocs);
+
+    let mut o = Object::default();
+    // each section's number and the row of its symbol
+    let mut sections = HashMap::new();
+    let s = o.section(".text", TEXT, text::FN_ALIGN, code);
+    sections.insert(Sec::Text, (s, o.define(".text", s, 0, false, false)));
+    if !data.rdata.is_empty() {
+        let s = o.section(".rdata", RDATA, 8, std::mem::take(&mut data.rdata));
+        sections.insert(Sec::Rdata, (s, o.define(".rdata", s, 0, false, false)));
+    }
+    if let Some((size, align)) = data.bss {
+        let s = o.bss(".bss", align, size);
+        sections.insert(Sec::Bss, (s, o.define(".bss", s, 0, false, false)));
+    }
+    let target = |to: To| match to {
+        To::Sec(s) => Target::Row(sections[&s].1),
+        To::Name(n) => Target::Name(n),
+    };
+    for (sec, relocs) in [(Sec::Text, code_relocs), (Sec::Rdata, data_relocs)] {
+        for r in relocs {
+            o.reloc(sections[&sec].0, r.at, r.kind, target(r.to));
+        }
+    }
+    let faces = (text.faces(cfg))
+        .chain(text.table_faces::<F>())
+        .chain(data.faces::<F>());
+    for (name, sec, off, function) in faces {
+        o.define(name, sections[&sec].0, off, true, function);
+    }
+    let unwind = unwind(&cfg.funcs, &text.fn_offs, &target(To::Sec(Sec::Text)));
+    if !unwind.entries.is_empty() {
+        o.function_table(unwind);
+    }
+    o.bytes()
+}
+
+/// Whether the runtime reads the table `name`, spelled as `F` spells
+/// it, by its name.
+fn runtime_reads<F: ObjectFormat>(name: &str) -> bool {
+    names_macho(F::SYMBOL_PREFIX, name, &USER_TABLE_NAMES)
+}
+
+/// The function table of the functions with bodies, each at its
+/// offset from `text`.
+fn unwind(funcs: &[CompiledFunction], offs: &[Option<u32>], text: &Target) -> FunctionTable {
+    let mut t = FunctionTable::default();
+    for (f, off) in funcs.iter().zip(offs) {
+        if let Some(off) = *off {
+            let prologues = X86_64Win64::prologues(&f.frame, f.bytes.len() as u32);
+            t.add(text, off, &prologues);
+        }
+    }
+    t
+}
+
+/// Where each name a user function reaches lands, looked up as the
+/// other formats' links look it up: a function with a body by name
+/// (the first of the name), a fn address alias, a table or data
+/// global, else another input's definition.
+struct Places<'c> {
+    funcs: &'c [CompiledFunction],
+    offs: &'c [Option<u32>],
+    by_name: HashMap<&'c str, u32>,
+    /// The tables' names, then the data globals', a later one taking a
+    /// name from an earlier.
+    syms: HashMap<&'c str, (Sec, u32)>,
+}
+
+impl<'c> Places<'c> {
+    fn new(
+        funcs: &'c [CompiledFunction],
+        offs: &'c [Option<u32>],
+        syms: impl Iterator<Item = (&'c str, Sec, u32)>,
+    ) -> Self {
+        let mut by_name = HashMap::with_capacity(funcs.len());
+        for (f, off) in funcs.iter().zip(offs) {
+            if let Some(off) = *off {
+                by_name.entry(f.name.as_str()).or_insert(off);
+            }
+        }
+        let syms = syms.map(|(n, s, off)| (n, (s, off))).collect();
+        Places {
+            funcs,
+            offs,
+            by_name,
+            syms,
+        }
+    }
+
+    /// Function `i`'s body. A declaration slot reaches the runtime through
+    /// an extern relocation, never here: binding it by name would let a
+    /// broken invariant land on a runtime definition silently.
+    fn func(&self, i: usize) -> Place<'c> {
+        match self.offs[i] {
+            Some(off) => Place::In(Sec::Text, off),
+            None => panic!(
+                "function {i} ({}) is referenced but has no body",
+                self.funcs[i].name
+            ),
+        }
+    }
+
+    fn named(&self, name: &'c str) -> Place<'c> {
+        if let Some(&off) = self.by_name.get(name) {
+            return Place::In(Sec::Text, off);
+        }
+        if let Some(i) = fn_addr_alias_index(name).filter(|&i| i < self.funcs.len()) {
+            return self.func(i);
+        }
+        match self.syms.get(name) {
+            Some(&(s, off)) => Place::In(s, off),
+            None => Place::Extern(name),
+        }
+    }
+
+    /// Where the relocation `kind` reaches.
+    fn of(&self, kind: &'c RelocKind) -> Place<'c> {
+        match kind {
+            RelocKind::CallSite {
+                target: CallTarget::Func(f),
+            } => self.func(f.0 as usize),
+            RelocKind::CallSite {
+                target: CallTarget::Extern(name),
+            }
+            | RelocKind::Pc32 { target_sym: name }
+            | RelocKind::AbsPtr64 { target_sym: name } => self.named(name),
+            RelocKind::Page21 { .. } | RelocKind::PageOff12 { .. } => {
+                unreachable!("aarch64 relocation past isa_relocs::check_relocs: {kind:?}")
+            }
+        }
+    }
+}
