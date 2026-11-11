@@ -1,7 +1,9 @@
-//! The per-thread template sections in [`compute_data_section_layouts`].
+//! The thread-local sections in [`compute_data_section_layouts`]: the
+//! TLV descriptor tables and the per-thread template.
 
 use torajs_macho::{
-    CPU_TYPE_ARM64, S_REGULAR, S_THREAD_LOCAL_REGULAR, S_THREAD_LOCAL_ZEROFILL, S_ZEROFILL,
+    CPU_TYPE_ARM64, S_REGULAR, S_THREAD_LOCAL_REGULAR, S_THREAD_LOCAL_VARIABLES,
+    S_THREAD_LOCAL_ZEROFILL, S_ZEROFILL,
 };
 
 use crate::archives_merge::merge_archive_indexes;
@@ -75,4 +77,35 @@ fn thread_template_is_one_span_between_file_and_zerofill() {
     let data = named(&res, "__thread_data");
     let bss = named(&res, "__thread_bss");
     assert_eq!(bss.vaddr, (data.vaddr + data.size).next_multiple_of(16));
+}
+
+/// LLVM emits `__thread_vars` with alignment 2^0. A 4-byte and an
+/// 8-byte `__data` leave the cursor 4 mod 8; each descriptor table
+/// still starts on a pointer boundary, since dyld and the rtlinked
+/// loader write its words.
+#[test]
+fn tlv_descriptor_tables_start_on_a_pointer_boundary() {
+    let member = |data: usize| {
+        object(
+            CPU_TYPE_ARM64,
+            &[
+                sect("__data", S_REGULAR, 0, data),
+                sect("__thread_vars", S_THREAD_LOCAL_VARIABLES, 0, 24),
+            ],
+            &[],
+        )
+    };
+    let (a, b) = (member(4), member(8));
+    let image =
+        torajs_rtimage::image::build(&[archive(&a).as_slice(), archive(&b).as_slice()]).unwrap();
+    let merged = merge_archive_indexes(&image).unwrap();
+    let res =
+        compute_data_section_layouts(&merged, &[(0, 0), (1, 0)], 0x8000, 0x1_0000_8000).unwrap();
+    let vars: Vec<u64> = (res.per_member.iter().flatten())
+        .filter(|s| s.sectname.starts_with(b"__thread_vars\0"))
+        .map(|s| s.final_vaddr)
+        .collect();
+    assert_eq!(vars.len(), 2);
+    assert!(vars.iter().all(|v| v % 8 == 0), "{vars:#x?}");
+    assert_eq!(named(&res, "__thread_vars").align, 3);
 }
