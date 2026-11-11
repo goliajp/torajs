@@ -90,6 +90,7 @@ fn declare_host_kernels(
         };
         if !n.starts_with("__torajs_") {
             used.timers |= crate::ssa_lower_call_timers::is_timer_name(n);
+            used.immediates |= crate::ssa_lower_call_timers::is_immediate_name(n);
             used.global_this |= n == "globalThis";
             continue;
         }
@@ -134,6 +135,7 @@ struct HostKernels {
     btoa: bool,
     atob: bool,
     timers: bool,
+    immediates: bool,
     /// a string literal spells a timer name
     timer_spelled: bool,
     global_this: bool,
@@ -198,6 +200,9 @@ impl HostKernels {
         }
         if self.timers {
             crate::ssa_lower_call_timers::declare(module, fn_table);
+        }
+        if self.immediates {
+            crate::ssa_lower_call_timers::declare_immediates(module, fn_table);
         }
         if (self.timers || self.timer_spelled) && self.global_this {
             crate::ssa_lower_call_timers::declare_on_global(module, fn_table);

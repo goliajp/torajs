@@ -1,5 +1,5 @@
-//! `setTimeout` / `setInterval` / `clearTimeout` / `clearInterval` read
-//! as values (`const st = setTimeout`, `globalThis["setTimeout"]`): one
+//! `setTimeout` / `setInterval` / `clearTimeout` / `clearInterval` /
+//! `setImmediate` / `clearImmediate` read as values (`const st = setTimeout`, `globalThis["setTimeout"]`): one
 //! immortal function cell each, minted on first read, whose boxed entry
 //! is the same kernel a direct call reaches. The cells are called
 //! through the any lane; the typed entry (a value cast to a typed
@@ -15,6 +15,7 @@ use torajs_abi::dynobj::{
 };
 use torajs_abi::{AnySlotTag, HeapHeader, Tag};
 
+use crate::immediate::{__torajs_immediate_clear, __torajs_immediate_set};
 use crate::{__torajs_timer_clear, __torajs_timer_set};
 
 unsafe extern "C" {
@@ -46,13 +47,15 @@ const FN_PROP_FLAGS: u64 = DEFINE_PRESENT_VALUE
     | DEFINE_PRESENT_CONFIGURABLE
     | DEFINE_FLAG_CONFIGURABLE;
 
-/// Which of the four a cell is, as `__torajs_timer_fn` numbers them.
+/// Which of the six a cell is, as `__torajs_timer_fn` numbers them.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(crate) enum TimerFn {
     SetTimeout = 0,
     SetInterval = 1,
     ClearTimeout = 2,
     ClearInterval = 3,
+    SetImmediate = 4,
+    ClearImmediate = 5,
 }
 
 impl TimerFn {
@@ -62,15 +65,19 @@ impl TimerFn {
             1 => TimerFn::SetInterval,
             2 => TimerFn::ClearTimeout,
             3 => TimerFn::ClearInterval,
+            4 => TimerFn::SetImmediate,
+            5 => TimerFn::ClearImmediate,
             _ => return None,
         })
     }
 
-    pub(crate) const ALL: [TimerFn; 4] = [
+    pub(crate) const ALL: [TimerFn; 6] = [
         TimerFn::SetTimeout,
         TimerFn::SetInterval,
         TimerFn::ClearTimeout,
         TimerFn::ClearInterval,
+        TimerFn::SetImmediate,
+        TimerFn::ClearImmediate,
     ];
 
     pub(crate) fn name(self) -> &'static [u8] {
@@ -79,6 +86,8 @@ impl TimerFn {
             TimerFn::SetInterval => b"setInterval",
             TimerFn::ClearTimeout => b"clearTimeout",
             TimerFn::ClearInterval => b"clearInterval",
+            TimerFn::SetImmediate => b"setImmediate",
+            TimerFn::ClearImmediate => b"clearImmediate",
         }
     }
 
@@ -87,20 +96,22 @@ impl TimerFn {
             TimerFn::SetTimeout => set_timeout,
             TimerFn::SetInterval => set_interval,
             TimerFn::ClearTimeout | TimerFn::ClearInterval => clear,
+            TimerFn::SetImmediate => set_immediate,
+            TimerFn::ClearImmediate => clear_immediate,
         }
     }
 }
 
 type BoxedEntry = unsafe extern "C" fn(*mut c_void, *const u64, i64) -> u64;
 
-/// The four cells, 0 until minted; each holds the cell's one reference.
-static CELLS: [AtomicU64; 4] = [const { AtomicU64::new(0) }; 4];
+/// The six cells, 0 until minted; each holds the cell's one reference.
+static CELLS: [AtomicU64; TimerFn::ALL.len()] = [const { AtomicU64::new(0) }; TimerFn::ALL.len()];
 
 /// The function `kind` names (a [`TimerFn`]) as a value, owned by the
 /// caller.
 ///
 /// # Safety
-/// `kind` is 0 to 3.
+/// `kind` is 0 to 5.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn __torajs_timer_fn(kind: i64) -> u64 {
     let f = TimerFn::of(kind).expect("timer function kind");
@@ -152,10 +163,10 @@ unsafe fn define(obj: *mut *mut c_void, key: &[u8], tag: u64, value: u64) {
     }
 }
 
-/// Whether the four are on the global object yet.
+/// Whether the six are on the global object yet.
 static ON_GLOBAL: AtomicBool = AtomicBool::new(false);
 
-/// Put the four timer functions on the global object, once, so that a
+/// Put the six timer functions on the global object, once, so that a
 /// computed read (`globalThis[name]`) finds them; a property the
 /// program put there first is kept. Runs before each `globalThis`
 /// value read of a program that spells a timer name.
@@ -185,6 +196,15 @@ unsafe extern "C" fn set_interval(_env: *mut c_void, argv: *const u64, argc: i64
 
 unsafe extern "C" fn clear(_env: *mut c_void, argv: *const u64, argc: i64) -> u64 {
     unsafe { __torajs_timer_clear(argv, argc) };
+    torajs_abi::nanbox::VALUE_UNDEFINED
+}
+
+unsafe extern "C" fn set_immediate(_env: *mut c_void, argv: *const u64, argc: i64) -> u64 {
+    unsafe { __torajs_immediate_set(argv, argc) }
+}
+
+unsafe extern "C" fn clear_immediate(_env: *mut c_void, argv: *const u64, argc: i64) -> u64 {
+    unsafe { __torajs_immediate_clear(argv, argc) };
     torajs_abi::nanbox::VALUE_UNDEFINED
 }
 

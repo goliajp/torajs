@@ -53,6 +53,9 @@ unsafe extern "C" {
     /// torajs-throw — the checkpoint a throw out of the top level runs
     /// before its report
     safe fn __torajs_uncaught_jobs_install(run: unsafe extern "C" fn());
+    /// torajs-throw — a host job threw at the exit checkpoint: run the
+    /// jobs ready now with the throw held, then put it back
+    fn __torajs_uncaught_job_threw();
 }
 
 /// The queue tests link no torajs-throw: no throw escapes them.
@@ -60,6 +63,8 @@ unsafe extern "C" {
 mod uncaught_stub {
     #[unsafe(no_mangle)]
     extern "C" fn __torajs_uncaught_jobs_install(_run: unsafe extern "C" fn()) {}
+    #[unsafe(no_mangle)]
+    extern "C" fn __torajs_uncaught_job_threw() {}
 }
 
 // v0.7-A2 step 6b — force-link mmalloc.

@@ -31,7 +31,10 @@ use std::sync::atomic::{AtomicPtr, AtomicU32, AtomicUsize, Ordering};
 use torajs_syscall::spawn::{PollFd, poll_for};
 
 use super::tick::{TICKS, run_ticks};
-use super::{__torajs_microtask_run_until_idle, __torajs_uncaught_jobs_install, realloc};
+use super::{
+    __torajs_microtask_run_until_idle, __torajs_uncaught_job_threw, __torajs_uncaught_jobs_install,
+    realloc,
+};
 
 /// The fixed kind slots, run in this order.
 pub const KIND_FINREG: u32 = 0;
@@ -155,8 +158,9 @@ unsafe fn run_ready(mask: u32) -> Ready {
 }
 
 /// Arm every live source, wait once, dispatch. False when no source
-/// is alive: nothing will become ready again.
-unsafe fn wait_once(mask: u32) -> bool {
+/// is alive: nothing will become ready again, or, for `no_wait`, when
+/// some source would have the wait block: only a poll is allowed.
+unsafe fn wait_once(mask: u32, no_wait: bool) -> bool {
     let mut armed = 0u32;
     let mut set = WaitSet::take();
     let mut limit = -1i32;
@@ -170,11 +174,12 @@ unsafe fn wait_once(mask: u32) -> bool {
             limit = t;
         }
     }
-    if armed == 0 {
+    if armed == 0 || (no_wait && limit != 0) {
         set.put_back();
         return false;
     }
-    if poll_for(set.fds_mut(), limit).is_err() {
+    // a zero wait on no descriptor has nothing to learn from the kernel
+    if !(limit == 0 && set.len == 0) && poll_for(set.fds_mut(), limit).is_err() {
         // the kernel refused the wait (EINVAL past the descriptor
         // limit, ENOMEM): no source can be served
         wait_failed();
@@ -206,30 +211,43 @@ unsafe fn run_jobs() {
 
 /// The exit checkpoint with the loop installed: run the ticks and the
 /// microtasks, then one ready host job, and again; wait when only
-/// waiting is left; stop when nothing is alive, or at a job that threw.
+/// waiting is left; stop when nothing is alive, or at a job that threw,
+/// after the jobs ready without waiting (the throw pending again for the
+/// end).
 unsafe extern "C" fn until_idle() {
     loop {
         unsafe { run_jobs() };
         let mask = INSTALLED.load(Ordering::Relaxed);
         match unsafe { run_ready(mask) } {
             Ready::Ran => continue,
-            Ready::Threw => return,
+            Ready::Threw => {
+                unsafe { __torajs_uncaught_job_threw() };
+                return;
+            }
             Ready::None => {}
         }
-        if !unsafe { wait_once(mask) } {
+        if !unsafe { wait_once(mask, false) } {
             return;
         }
     }
 }
 
 /// [`until_idle`] with no wait: the jobs ready now, for a throw that
-/// escaped the top level (the process ends after them).
+/// escaped the top level (the process ends after them). A source that
+/// asks for a zero wait between its turns (a queued immediate) still
+/// gets its poll.
 unsafe extern "C" fn ready_until_idle() {
     loop {
         unsafe { run_jobs() };
         let mask = INSTALLED.load(Ordering::Relaxed);
-        if !matches!(unsafe { run_ready(mask) }, Ready::Ran) {
-            return;
+        match unsafe { run_ready(mask) } {
+            Ready::Ran => {}
+            Ready::Threw => return,
+            Ready::None => {
+                if !unsafe { wait_once(mask, true) } {
+                    return;
+                }
+            }
         }
     }
 }
@@ -245,7 +263,7 @@ unsafe extern "C" fn step() -> i32 {
     match unsafe { run_ready(mask) } {
         Ready::Ran => 1,
         Ready::Threw => -1,
-        Ready::None => i32::from(unsafe { wait_once(mask) }),
+        Ready::None => i32::from(unsafe { wait_once(mask, false) }),
     }
 }
 
@@ -290,6 +308,15 @@ pub unsafe extern "C" fn __torajs_host_source_install(kind: u32, src: *const Hos
 pub(crate) fn install_loop() {
     __torajs_host_loop.store(&raw const LOOP as *mut HostLoop, Ordering::Relaxed);
     __torajs_uncaught_jobs_install(__torajs_host_jobs_run_ready);
+}
+
+/// Whether some installed source is alive: the loop goes on while one
+/// is. A source that runs in turns asks before it begins one.
+#[unsafe(no_mangle)]
+pub extern "C" fn __torajs_host_alive() -> i32 {
+    let mask = INSTALLED.load(Ordering::Relaxed);
+    // SAFETY: `alive` of an installed source runs no user code
+    i32::from(installed(mask).any(|src| unsafe { (src.alive)() } != 0))
 }
 
 /// Add `fd`, waited on for `events` (`poll` bits), to the wait being

@@ -1,12 +1,14 @@
 use crate::cell::{self, Timeout};
 use crate::heap::Heap;
 use crate::ids::{Table, decimal};
+use crate::immediate::Queue;
 use crate::methods::Method;
+use crate::tick::{Phase, Step, Turn};
 use crate::values::TimerFn;
 use crate::{delay_ms, source};
 
 fn timer(when: u64, seq: u64) -> *mut Timeout {
-    let t = unsafe { cell::alloc(0, core::ptr::null_mut(), 0, 0, false) };
+    let t = unsafe { cell::alloc(0, core::ptr::null_mut(), 0, 0, cell::Kind::Timeout) };
     unsafe {
         (*t).when = when;
         (*t).seq = seq;
@@ -150,8 +152,8 @@ fn the_timer_methods_are_named_as_node_names_them() {
 }
 
 #[test]
-fn the_four_timer_functions_are_numbered_in_the_compilers_order() {
-    let all: Vec<_> = (0..4).map(|k| TimerFn::of(k).unwrap()).collect();
+fn the_six_timer_functions_are_numbered_in_the_compilers_order() {
+    let all: Vec<_> = (0..6).map(|k| TimerFn::of(k).unwrap()).collect();
     assert_eq!(all, TimerFn::ALL);
     let names: Vec<_> = all.iter().map(|f| f.name()).collect();
     assert_eq!(
@@ -160,8 +162,52 @@ fn the_four_timer_functions_are_numbered_in_the_compilers_order() {
             &b"setTimeout"[..],
             b"setInterval",
             b"clearTimeout",
-            b"clearInterval"
+            b"clearInterval",
+            b"setImmediate",
+            b"clearImmediate"
         ]
     );
-    assert_eq!(TimerFn::of(4), None);
+    assert_eq!(TimerFn::of(6), None);
+}
+
+#[test]
+fn the_immediate_queue_is_first_in_first_out_across_wraps_and_growth() {
+    let mut q = Queue::new();
+    let cells: Vec<_> = (0..100u64).map(|i| timer(0, i)).collect();
+    let mut want = std::collections::VecDeque::new();
+    let mut got = Vec::new();
+    // interleave pushes and pops so the ring wraps before it grows
+    for (i, &t) in cells.iter().enumerate() {
+        q.push_back(t);
+        want.push_back(t);
+        if i % 3 == 2 {
+            got.push(q.pop_front().unwrap());
+            want.pop_front();
+        }
+        assert_eq!(q.len(), want.len());
+    }
+    while let Some(t) = q.pop_front() {
+        got.push(t);
+    }
+    assert_eq!(got, cells);
+    assert_eq!(q.pop_front(), None);
+}
+
+#[test]
+fn a_turn_runs_its_queued_immediates_then_the_timers_due_when_they_are_done() {
+    let mut turn = Turn::new();
+    // two immediates queued when the turn begins, a timer due at 5
+    assert_eq!(turn.next(2, Some(5), || unreachable!()), Step::Immediate);
+    // an immediate queued meanwhile does not join this turn
+    assert_eq!(turn.next(3, Some(5), || unreachable!()), Step::Immediate);
+    assert_eq!(turn.next(1, Some(5), || 7), Step::Timer);
+    assert_eq!(turn.cutoff, 7);
+    // a timer that comes due after the cutoff waits for the next turn
+    assert_eq!(turn.next(1, Some(8), || unreachable!()), Step::End);
+    assert_eq!(turn.phase, Phase::Idle);
+    assert_eq!(turn.next(1, Some(8), || unreachable!()), Step::Immediate);
+    assert_eq!(turn.next(0, Some(8), || 8), Step::Timer);
+    assert_eq!(turn.next(0, None, || unreachable!()), Step::End);
+    // nothing queued and nothing due: the turn ends at once
+    assert_eq!(turn.next(0, Some(9), || 8), Step::End);
 }

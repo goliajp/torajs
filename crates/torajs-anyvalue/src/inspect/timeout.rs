@@ -1,7 +1,8 @@
 //! A timer (`Tag::Timeout`, torajs-timer's cell) in the any lane: its
 //! number, which `+timer` and `${timer}` answer (bun's
 //! `Timeout.prototype[Symbol.toPrimitive]`); the way console.log
-//! prints it, `Timeout (#N)` or `Timeout (#N, repeats)`; and the hook
+//! prints it, `Timeout (#N)`, `Timeout (#N, repeats)` or
+//! `Immediate (#N)`; and the hook
 //! its methods are reached through.
 //!
 //! The methods live in torajs-timer, which stores their arm in
@@ -15,7 +16,7 @@
 use core::ffi::c_void;
 use core::sync::atomic::{AtomicPtr, Ordering};
 
-use torajs_abi::timeout::{FLAG_REPEAT, FLAGS_OFF, ID_OFF};
+use torajs_abi::timeout::{FLAG_IMMEDIATE, FLAG_REPEAT, FLAGS_OFF, ID_OFF};
 
 use crate::nanbox::AnyValue;
 
@@ -53,17 +54,21 @@ pub(crate) unsafe fn to_primitive(cell: *const c_void) -> AnyValue {
     crate::nanbox::box_i64(i64::from(n))
 }
 
-/// `Timeout (#N)`, or `Timeout (#N, repeats)` for an interval, no
-/// newline.
+/// `Timeout (#N)`, `Timeout (#N, repeats)` for an interval, or
+/// `Immediate (#N)`, no newline.
 ///
 /// # Safety
 /// `cell` is a live Timeout cell.
 pub(crate) unsafe fn put_inline(cell: *const c_void) {
     use crate::inspect::formatters::{put_bytes, put_i64_inline};
     unsafe {
-        put_bytes(b"Timeout (#");
-        put_i64_inline(i64::from(id(cell)));
         let flags = (cell.cast::<u8>().add(FLAGS_OFF) as *const u16).read();
+        put_bytes(if flags & FLAG_IMMEDIATE != 0 {
+            b"Immediate (#"
+        } else {
+            b"Timeout (#"
+        });
+        put_i64_inline(i64::from(id(cell)));
         put_bytes(if flags & FLAG_REPEAT != 0 {
             b", repeats)"
         } else {

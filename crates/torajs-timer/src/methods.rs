@@ -78,6 +78,10 @@ unsafe extern "C" fn timeout_arm(
         return NO_SUCH;
     };
     let t = recv as *mut Timeout;
+    // an immediate has no `refresh` and no `close` (bun's Immediate)
+    if unsafe { (*t).immediate() } && matches!(m, Method::Refresh | Method::Close) {
+        return NO_SUCH;
+    }
     match m {
         Method::HasRef => return box_bool(unsafe { has_ref(t) }),
         Method::Ref => unsafe { set_ref(t, true) },
@@ -105,7 +109,16 @@ unsafe extern "C" fn timeout_arm(
 /// # Safety
 /// `t` is a live cell.
 unsafe fn has_ref(t: *mut Timeout) -> bool {
-    unsafe { (*t).refed() && matches!((*t).state, ARMED | RUNNING | REFRESHED) }
+    unsafe {
+        // an immediate stops holding the process open once it is taken
+        // off the queue to run
+        (*t).refed()
+            && match (*t).state {
+                ARMED => true,
+                RUNNING | REFRESHED => !(*t).immediate(),
+                _ => false,
+            }
+    }
 }
 
 /// `ref()` / `unref()`: whether an armed `t` holds the process open.

@@ -1,10 +1,12 @@
 //! The `Timeout` cell (`Tag::Timeout`, layout in `torajs_abi::timeout`):
 //! what `setTimeout` and `setInterval` answer and `clearTimeout` /
-//! `clearInterval` take.
+//! `clearInterval` take, and, flagged an immediate, what `setImmediate`
+//! answers and `clearImmediate` takes.
 //!
 //! The cell owns its callback and arguments only while it is armed or
-//! running, and the timer heap holds one reference to it for exactly
-//! that span. A program's own references can therefore never be the
+//! running, and the timer heap (an immediate: the immediate queue)
+//! holds one reference to it for exactly that span. A cleared
+//! immediate stays in the queue owning nothing until its turn comes. A program's own references can therefore never be the
 //! last while the cell owns anything, so the universal drop's leaf arm
 //! (rc-dec, then free the block) and the collector's leaf treatment are
 //! right for it: neither needs a Timeout arm, and a program that sets
@@ -14,7 +16,7 @@ use core::ffi::c_void;
 use core::mem::offset_of;
 use std::sync::atomic::{AtomicU32, Ordering};
 
-use torajs_abi::timeout::{FLAG_REFED, FLAG_REPEAT, FLAGS_OFF, ID_OFF, SIZE};
+use torajs_abi::timeout::{FLAG_IMMEDIATE, FLAG_REFED, FLAG_REPEAT, FLAGS_OFF, ID_OFF, SIZE};
 use torajs_abi::{HeapHeader, Tag};
 
 unsafe extern "C" {
@@ -22,7 +24,7 @@ unsafe extern "C" {
     fn malloc(size: usize) -> *mut c_void;
 }
 
-/// Armed: in the heap, holding the heap's reference.
+/// Armed: in the heap (an immediate: queued), holding its reference.
 pub(crate) const ARMED: u16 = 1;
 /// Its callback is running; the runner holds the heap's reference.
 pub(crate) const RUNNING: u16 = 2;
@@ -76,14 +78,27 @@ impl Timeout {
         self.flags & FLAG_REPEAT != 0
     }
 
+    pub(crate) fn immediate(&self) -> bool {
+        self.flags & FLAG_IMMEDIATE != 0
+    }
+
     /// Whether it still owns its callback (armed or running).
     pub(crate) fn live(&self) -> bool {
         !matches!(self.state, DONE | FIRED)
     }
 }
 
-/// A new, referenced cell with one reference (the heap's, once
-/// armed), owning `callback` and the `argc` values at `args`.
+/// What a new cell is: a timeout, an interval or an immediate.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(crate) enum Kind {
+    Timeout,
+    Interval,
+    Immediate,
+}
+
+/// A new, referenced cell of `kind` with one reference (the heap's or
+/// the queue's, once armed), owning `callback` and the `argc` values at
+/// `args`.
 ///
 /// # Safety
 /// `args` is null or a block from `__torajs_libc_malloc` holding
@@ -93,14 +108,15 @@ pub(crate) unsafe fn alloc(
     args: *mut u64,
     argc: u32,
     delay: u64,
-    repeat: bool,
+    kind: Kind,
 ) -> *mut Timeout {
     let t = unsafe { malloc(SIZE) } as *mut Timeout;
-    let flags = if repeat {
-        FLAG_REFED | FLAG_REPEAT
-    } else {
-        FLAG_REFED
-    };
+    let flags = FLAG_REFED
+        | match kind {
+            Kind::Timeout => 0,
+            Kind::Interval => FLAG_REPEAT,
+            Kind::Immediate => FLAG_IMMEDIATE,
+        };
     unsafe {
         t.write(Timeout {
             header: HeapHeader::new(Tag::Timeout),
@@ -119,7 +135,7 @@ pub(crate) unsafe fn alloc(
     t
 }
 
-/// The Timeout cell `v` boxes, or None.
+/// The Timeout cell `v` boxes, an immediate included, or None.
 pub(crate) fn from_any(v: u64) -> Option<*mut Timeout> {
     if !torajs_abi::nanbox::is_cell(v) {
         return None;

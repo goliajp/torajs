@@ -107,4 +107,7 @@ globals! {
     g("child_process", Host(OS_HOSTS), Ns, 0),
     // the built-in `http` module, whose kernels read as this name
     g("http", Host(OS_HOSTS), Ns, 0),
+    // node's immediates, which bun has too
+    g("setImmediate", Host(OS_HOSTS), Func, KNOWN | UNCAP | TOF | STAND),
+    g("clearImmediate", Host(OS_HOSTS), Func, KNOWN | UNCAP | TOF | STAND),
 }

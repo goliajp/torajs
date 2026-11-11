@@ -1,6 +1,7 @@
 //! The timers of `setTimeout` / `setInterval` / `clearTimeout` /
 //! `clearInterval`, as node and bun run them (the HTML timer
-//! initialization steps, with node's delay coercion).
+//! initialization steps, with node's delay coercion), and the
+//! immediates of `setImmediate` / `clearImmediate` ([`immediate`]).
 //!
 //! A timer is a heap cell ([`cell`]); the armed ones sit in a min-heap
 //! by expiry and arming order ([`heap`]); [`source`] runs them as the
@@ -14,8 +15,10 @@
 mod cell;
 mod heap;
 mod ids;
+mod immediate;
 mod methods;
 mod source;
+mod tick;
 mod values;
 
 use core::ffi::{CStr, c_void};
@@ -23,7 +26,7 @@ use core::ffi::{CStr, c_void};
 use torajs_abi::nanbox::VALUE_UNDEFINED;
 use torajs_abi::{HeapHeader, Tag};
 
-use crate::cell::{ARMED, CLEARED, DONE, REFRESHED, RUNNING, Timeout};
+use crate::cell::{ARMED, CLEARED, DONE, Kind, REFRESHED, RUNNING, Timeout};
 
 unsafe extern "C" {
     #[link_name = "__torajs_libc_malloc"]
@@ -55,7 +58,7 @@ fn delay_ms(d: f64) -> u64 {
 ///
 /// # Safety
 /// `v` is a live AnyValue.
-unsafe fn take_callable(v: u64) -> Option<u64> {
+pub(crate) unsafe fn take_callable(v: u64) -> Option<u64> {
     unsafe {
         __torajs_anyv_rc_inc(v);
         let p = __torajs_anyv_to_callable_cell(v);
@@ -97,9 +100,14 @@ pub unsafe extern "C" fn __torajs_timer_set(argv: *const u64, argc: i64, repeat:
         return VALUE_UNDEFINED;
     }
     let delay = delay_ms(delay);
-    let (args, n) = unsafe { own_args(argv, argc) };
+    let (args, n) = unsafe { own_args(argv, argc, 2) };
+    let kind = if repeat != 0 {
+        Kind::Interval
+    } else {
+        Kind::Timeout
+    };
     unsafe {
-        let t = cell::alloc(callback, args, n, delay, repeat != 0);
+        let t = cell::alloc(callback, args, n, delay, kind);
         source::install();
         source::arm(t, source::now_ms() + delay);
         ids::on_live(t);
@@ -109,19 +117,20 @@ pub unsafe extern "C" fn __torajs_timer_set(argv: *const u64, argc: i64, repeat:
     }
 }
 
-/// A copy of the arguments after the delay, each value retained.
+/// A copy of the arguments from index `from` on (after the delay, or
+/// after an immediate's callback), each value retained.
 ///
 /// # Safety
 /// As [`__torajs_timer_set`].
-unsafe fn own_args(argv: *const u64, argc: i64) -> (*mut u64, u32) {
-    if argc <= 2 {
+pub(crate) unsafe fn own_args(argv: *const u64, argc: i64, from: i64) -> (*mut u64, u32) {
+    if argc <= from {
         return (core::ptr::null_mut(), 0);
     }
-    let n = (argc - 2) as usize;
+    let n = (argc - from) as usize;
     unsafe {
         let args = malloc(n * 8) as *mut u64;
         for i in 0..n {
-            let v = argv.add(2 + i).read();
+            let v = argv.add(from as usize + i).read();
             __torajs_anyv_rc_inc(v);
             args.add(i).write(v);
         }
@@ -132,8 +141,8 @@ unsafe fn own_args(argv: *const u64, argc: i64) -> (*mut u64, u32) {
 /// `clearTimeout(v)` / `clearInterval(v)` over their argument list (the
 /// two share one list of timers): disarm the timer `v` is, or the one
 /// whose number it is (`+timer`, or that number's decimal spelling, as
-/// bun takes it). Anything else is ignored, as is a timer that already
-/// fired.
+/// bun takes it). Anything else is ignored, an immediate included, as
+/// is a timer that already fired.
 ///
 /// # Safety
 /// `argv` holds `argc` live AnyValues, which stay the caller's.
@@ -147,7 +156,9 @@ pub unsafe extern "C" fn __torajs_timer_clear(argv: *const u64, argc: i64) {
         Some(t) => Some(t),
         None => unsafe { ids::id_of(v) }.and_then(|id| ids::find(id, source::running())),
     };
-    if let Some(t) = t {
+    if let Some(t) = t
+        && !unsafe { (*t).immediate() }
+    {
         unsafe { clear(t) };
     }
 }

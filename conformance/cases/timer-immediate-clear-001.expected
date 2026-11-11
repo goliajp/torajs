@@ -1,0 +1,13 @@
+Timeout (#1) Immediate (#2)
+1 object
+undefined
+true true false true true
+undefined undefined
+true setImmediate expects a function
+i ran
+cleared by number? no
+cleared by string? no
+r ran
+inner ran, hasRef false
+after clearing itself false
+timeout survives clearImmediate
