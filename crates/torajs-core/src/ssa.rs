@@ -459,6 +459,20 @@ mod tests {
     }
 
     #[test]
+    fn response_type_wiring() {
+        // the native fetch response cell: refcounted, affine, one pointer,
+        // and reflected as a raw heap pointer rather than a NaN-box
+        assert_eq!(Type::Response.as_str(), "response");
+        assert!(Type::Response.is_refcounted());
+        assert!(!Type::Response.is_copy());
+        assert!(Type::Response.is_pointer_shaped());
+        assert_eq!(
+            field_type_tag_of(Type::Response),
+            field_type_tag_of(Type::Ptr)
+        );
+    }
+
+    #[test]
     fn fib40_pretty_prints() {
         let m = demo_fib40();
         let mut s = String::new();
