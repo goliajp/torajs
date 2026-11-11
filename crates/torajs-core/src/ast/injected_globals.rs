@@ -4,6 +4,9 @@
 //! `fetch`, `atob`, `btoa`, `navigator`, `structuredClone`, `Event`,
 //! `EventTarget`, `AbortSignal`, `AbortController`, `Blob`, `File`): the
 //! injection is a top-level binding, not a property of the global object.
+//! `crypto.subtle` comes only with a program that also spells `subtle`,
+//! and its key operations only with one that also spells `importKey`,
+//! `encrypt` or `decrypt`.
 //!
 //! - `globalThis.<name>` becomes the bare name in the G1 desugar
 //!   (`globalthis_member`), so a program that reads the name only
