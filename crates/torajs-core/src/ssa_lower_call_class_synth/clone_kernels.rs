@@ -43,7 +43,7 @@ pub(crate) fn declare(module: &mut Module, fn_table: &mut crate::ssa::FnTable, u
     for (i, k) in KERNELS.iter().enumerate() {
         if used & (1 << i) != 0 {
             // the value borrowed; [[NumberData]] comes back as its bits
-            declare_intrinsic(module, fn_table, *k, &[Type::Any], Type::I64);
+            declare_intrinsic(module, fn_table, k, &[Type::Any], Type::I64);
         }
     }
 }
