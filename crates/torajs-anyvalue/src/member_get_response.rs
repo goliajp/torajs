@@ -7,26 +7,9 @@
 use core::ffi::c_void;
 use core::sync::atomic::{AtomicPtr, Ordering};
 
-use crate::nanbox::AnyValue;
+use torajs_abi::response::ResponseFace;
 
-/// The members of a Response cell, as `torajs-fetch` answers them.
-#[repr(C)]
-pub struct ResponseFace {
-    /// The own member named by the WTF-8 bytes `key[..len]`, written
-    /// to `out` as a borrow-shaped `(tag, value)` pair (the cell keeps
-    /// the stake); false for a name the cell does not carry.
-    pub member:
-        unsafe extern "C" fn(cell: *mut c_void, key: *const u8, len: usize, out: *mut u64) -> bool,
-    /// The method named by `name[..len]` called with no argument, its
-    /// boxed result written to `out` and owned by the caller; false for
-    /// a name the cell has no method for.
-    pub call: unsafe extern "C" fn(
-        cell: *mut c_void,
-        name: *const u8,
-        len: usize,
-        out: *mut AnyValue,
-    ) -> bool,
-}
+use crate::nanbox::AnyValue;
 
 /// The face `torajs-fetch` installs before it hands out a cell; null in
 /// a program that never built one.

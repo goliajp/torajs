@@ -204,8 +204,9 @@ pub unsafe extern "C" fn __torajs_anyv_box_pointer(_p: *mut core::ffi::c_void) -
 /// cargo test link stub for torajs-anyvalue's face slot.
 #[cfg(test)]
 #[unsafe(no_mangle)]
-pub static __torajs_response_face: core::sync::atomic::AtomicPtr<core::ffi::c_void> =
-    core::sync::atomic::AtomicPtr::new(core::ptr::null_mut());
+pub static __torajs_response_face: core::sync::atomic::AtomicPtr<
+    torajs_abi::response::ResponseFace,
+> = core::sync::atomic::AtomicPtr::new(core::ptr::null_mut());
 
 #[cfg(test)]
 mod tests {

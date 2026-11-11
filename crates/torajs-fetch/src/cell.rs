@@ -15,8 +15,8 @@ use torajs_abi::HeapHeader;
 use torajs_abi::nanbox::AnyValue;
 use torajs_abi::promise::{REPR_HEAP, REPR_STR};
 use torajs_abi::response::{
-    BODY_OFF, OK_OFF, REDIRECTED_OFF, SIZE, STATUS_OFF, STATUS_TEXT_OFF, TYPE_OFF, URL_OFF,
-    USED_OFF,
+    BODY_OFF, OK_OFF, REDIRECTED_OFF, ResponseFace, SIZE, STATUS_OFF, STATUS_TEXT_OFF, TYPE_OFF,
+    URL_OFF, USED_OFF,
 };
 
 use crate::{TAG_RESPONSE, exchange, native};
@@ -34,15 +34,7 @@ unsafe extern "C" {
     fn __torajs_throw_take() -> i64;
     fn __torajs_anyv_box_pointer(p: *mut c_void) -> AnyValue;
     /// torajs-anyvalue — where the any lane asks a cell for its members
-    static __torajs_response_face: AtomicPtr<c_void>;
-}
-
-/// `torajs_anyvalue::member_get_response::ResponseFace`, which this
-/// crate fills in.
-#[repr(C)]
-struct ResponseFace {
-    member: unsafe extern "C" fn(*mut c_void, *const u8, usize, *mut u64) -> bool,
-    call: unsafe extern "C" fn(*mut c_void, *const u8, usize, *mut AnyValue) -> bool,
+    static __torajs_response_face: AtomicPtr<ResponseFace>;
 }
 
 static FACE: ResponseFace = ResponseFace {
@@ -120,7 +112,7 @@ pub unsafe extern "C" fn __torajs_fetch_response(url: *mut c_void) -> *mut c_voi
     }
     let response = unsafe { alloc(&resp) };
     // an any slot may hold the cell from here on
-    let face = &FACE as *const ResponseFace as *mut c_void;
+    let face = &FACE as *const ResponseFace as *mut ResponseFace;
     unsafe { __torajs_response_face.store(face, Ordering::Relaxed) };
     // stamped, so a handler that takes `any` knows how to box it
     unsafe { __torajs_promise_alloc_fulfilled_heap_repr(response as i64, REPR_HEAP as i64) }
