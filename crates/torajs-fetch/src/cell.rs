@@ -5,9 +5,8 @@
 //! Its members follow the injected `Response` class field for field:
 //! the status line, the URL and the reason phrase are bytes read as the
 //! code unit of each (isomorphic decode), the body is decoded as UTF-8
-//! with replacement, `redirected` says the URL differs from the one
-//! requested, and a reader marks the body used unless the status is a
-//! null body status.
+//! with replacement, `redirected` says a redirect was followed, and a
+//! reader marks the body used unless the status is a null body status.
 
 use core::ffi::{c_char, c_void};
 use core::sync::atomic::{AtomicPtr, Ordering};
@@ -69,9 +68,8 @@ unsafe fn latin1(bytes: &[u8]) -> *mut c_void {
     unsafe { __torajs_str_alloc_latin1(bytes.as_ptr(), bytes.len() as i64) as *mut c_void }
 }
 
-/// A fresh cell for `resp`, a response to a request for `requested`
-/// (its WTF-8 spelling), refcount 1.
-unsafe fn alloc(resp: &torajs_syscall::HttpResponse, requested: &[u8]) -> *mut c_void {
+/// A fresh cell for `resp`, refcount 1.
+unsafe fn alloc(resp: &torajs_syscall::HttpResponse) -> *mut c_void {
     let block = unsafe { std::alloc::alloc(layout()) };
     if block.is_null() {
         return core::ptr::null_mut();
@@ -83,8 +81,6 @@ unsafe fn alloc(resp: &torajs_syscall::HttpResponse, requested: &[u8]) -> *mut c
     } else {
         unsafe { __torajs_str_alloc(b"".as_ptr(), 0) as *mut c_void }
     };
-    let final_url: String = resp.url.iter().map(|&b| b as char).collect();
-    let redirected = final_url != String::from_utf8_lossy(requested);
     unsafe {
         let h = block as *mut HeapHeader;
         (*h).refcount = 1;
@@ -94,7 +90,7 @@ unsafe fn alloc(resp: &torajs_syscall::HttpResponse, requested: &[u8]) -> *mut c
         *(block.add(BODY_OFF) as *mut *mut c_void) = body;
         *(block.add(STATUS_TEXT_OFF) as *mut *mut c_void) = latin1(&resp.status_text);
         *(block.add(URL_OFF) as *mut *mut c_void) = latin1(&resp.url);
-        *(block.add(REDIRECTED_OFF) as *mut u64) = redirected as u64;
+        *(block.add(REDIRECTED_OFF) as *mut u64) = (resp.redirects > 0) as u64;
         *(block.add(USED_OFF) as *mut u64) = 0;
         *(block.add(OK_OFF) as *mut u64) = (200..=299).contains(&resp.status) as u64;
         *(block.add(TYPE_OFF) as *mut *mut c_void) = latin1(b"default");
@@ -111,8 +107,7 @@ unsafe fn alloc(resp: &torajs_syscall::HttpResponse, requested: &[u8]) -> *mut c
 /// `url` is a live Str (borrowed).
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn __torajs_fetch_response(url: *mut c_void) -> *mut c_void {
-    let requested = unsafe { exchange::wtf8(url) };
-    let url = native::c_string(requested.clone());
+    let url = native::c_string(unsafe { exchange::wtf8(url) });
     let req = torajs_syscall::HttpRequest {
         url: &url,
         method: c"GET",
@@ -123,7 +118,7 @@ pub unsafe extern "C" fn __torajs_fetch_response(url: *mut c_void) -> *mut c_voi
     if let Err(err) = torajs_syscall::http_send(&req, &mut resp) {
         return unsafe { native::rejected(err, &url) };
     }
-    let response = unsafe { alloc(&resp, &requested) };
+    let response = unsafe { alloc(&resp) };
     // an any slot may hold the cell from here on
     let face = &FACE as *const ResponseFace as *mut c_void;
     unsafe { __torajs_response_face.store(face, Ordering::Relaxed) };

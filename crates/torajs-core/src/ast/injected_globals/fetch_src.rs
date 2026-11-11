@@ -220,14 +220,17 @@ function __fetch_with(input: string, method: string, names: string[], values: st
 }
 "#;
 
-/// Reads the response string of the fetch kernel: status, header count,
-/// url and reason phrase a line each, a `name:value` line per header,
-/// then the body.
+/// Reads the response string of the fetch kernel: status, redirects
+/// followed, header count, url and reason phrase a line each, a
+/// `name:value` line per header, then the body.
 const RESPONSE: &str = r#"
-function __fetch_response(raw: string, requested: string): Response {
+function __fetch_response(raw: string): Response {
   let at = raw.indexOf("\n");
   const status = Number(raw.slice(0, at));
   let next = raw.indexOf("\n", at + 1);
+  const redirected = raw.slice(at + 1, next) !== "0";
+  at = next;
+  next = raw.indexOf("\n", at + 1);
   const count = Number(raw.slice(at + 1, next));
   at = next;
   next = raw.indexOf("\n", at + 1);
@@ -315,11 +318,7 @@ pub(super) fn src(
             with_init,
         } => {
             if with_init {
-                out.push_str(
-                    &WITH
-                        .replace("KERNEL", KERNEL)
-                        .replace("THEN", &then("input")),
-                );
+                out.push_str(&WITH.replace("KERNEL", KERNEL).replace("THEN", then()));
             }
             // the lean one's program spells no `Request`, so the input
             // conversion alone is the full one's for it
@@ -344,7 +343,7 @@ pub(super) fn src(
                 "function {DIRECT}(input: string): Promise<Response> {{
   return {KERNEL}(input, \"GET\", \"\", \"\", 0).{};
 }}",
-                then("input")
+                then()
             )
         }
     };
@@ -353,18 +352,17 @@ pub(super) fn src(
     out.push_str(RESPONSE_TAIL);
     let h = if headers { "headers, " } else { "" };
     out.push_str(&format!(
-        "  return __Response_fetched(status, statusText, {h}body, hasBody, url, url !== requested);\n}}\n"
+        "  return __Response_fetched(status, statusText, {h}body, hasBody, url, redirected);\n}}\n"
     ));
     out.push_str(&install(&function));
     out
 }
 
-/// The reading of the string the kernel settles for the request to
-/// `url`.
-fn then(url: &str) -> String {
+/// The reading of the string the kernel settles.
+fn then() -> &'static str {
     // the kernel settles a string whatever the handler's parameter
     // says; `String` keeps the reading of it on the typed lane
-    format!("then((raw: string): Response => __fetch_response(String(raw), {url}))")
+    "then((raw: string): Response => __fetch_response(String(raw)))"
 }
 
 /// The function `name` that converts any input and sends a GET with no
@@ -381,7 +379,7 @@ fn input_fn(name: &str) -> String {
   return {KERNEL}(url, \"GET\", \"\", \"\", 0).{};
 }}
 ",
-        then("url")
+        then()
     )
 }
 
@@ -401,6 +399,6 @@ fn full_fn(name: &str, default: &str) -> String {
   return {KERNEL}(url, req[1], req[2], req[3], sent).{};
 }}
 ",
-        then("url")
+        then()
     )
 }

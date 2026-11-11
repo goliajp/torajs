@@ -36,6 +36,7 @@ const CURLOPT_POSTFIELDS: i32 = 10015;
 const CURLOPT_POSTFIELDSIZE_LARGE: i32 = 30120;
 const CURLINFO_RESPONSE_CODE: i32 = 0x200002;
 const CURLINFO_EFFECTIVE_URL: i32 = 0x100001;
+const CURLINFO_REDIRECT_COUNT: i32 = 0x200014;
 
 const RTLD_LAZY: i32 = 0x1;
 
@@ -251,9 +252,15 @@ pub(in crate::host) fn http_send(
     let rc = unsafe { (curl.perform)(handle) };
     if rc == CURLE_OK {
         let mut status: c_long = 0;
+        let mut redirects: c_long = 0;
         let mut url: *const c_char = core::ptr::null();
         unsafe {
             (curl.getinfo)(handle, CURLINFO_RESPONSE_CODE, &mut status as *mut c_long);
+            (curl.getinfo)(
+                handle,
+                CURLINFO_REDIRECT_COUNT,
+                &mut redirects as *mut c_long,
+            );
             (curl.getinfo)(
                 handle,
                 CURLINFO_EFFECTIVE_URL,
@@ -261,6 +268,7 @@ pub(in crate::host) fn http_send(
             );
         }
         resp.status = status as i64;
+        resp.redirects = redirects as u32;
         resp.url = if url.is_null() {
             req.url.to_bytes().to_vec()
         } else {
