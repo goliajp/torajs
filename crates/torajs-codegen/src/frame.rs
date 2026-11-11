@@ -83,7 +83,7 @@ impl FrameLayout {
 
     /// Build a frame layout from raw alloca+spill byte count with no
     /// callee-saved registers. Rounds up to the 16-byte sp-alignment.
-    pub fn from_alloca_bytes(raw_alloca_bytes: u32, uses_calls: bool) -> Self {
+    pub const fn from_alloca_bytes(raw_alloca_bytes: u32, uses_calls: bool) -> Self {
         Self::with_callee_saved(raw_alloca_bytes, 0, 0, uses_calls)
     }
 
@@ -91,7 +91,7 @@ impl FrameLayout {
     /// `fpr_mask` are the `Gpr::number` / `Fpr::number` bitmasks of the
     /// callee-saved registers the allocator used for call-crossing
     /// values; an FPR takes 8 bytes unless `fpr_save_bytes` is set.
-    pub fn with_callee_saved(
+    pub const fn with_callee_saved(
         raw_alloca_bytes: u32,
         callee_saved_gpr_mask: u32,
         callee_saved_fpr_mask: u32,

@@ -21,6 +21,7 @@
 //! program's code would then no longer show every way in.
 
 use torajs_codegen::CompiledFunction;
+use torajs_codegen::frame::FrameLayout;
 use torajs_codegen::reloc::{CallTarget, RelocKind};
 use torajs_link::link_config::{Guard, GuardedStub};
 use torajs_target::{Capability, CapabilitySet};
@@ -137,6 +138,7 @@ pub(crate) fn deny_stubs<I: Glue>(
                 sym: sym.into(),
                 bytes,
                 relocs,
+                frame: FrameLayout::leaf_no_spill(),
                 guard,
             }
         })
@@ -224,7 +226,7 @@ mod tests {
                     target: CallTarget::Extern(sym.to_string()),
                 },
             }],
-            frame: torajs_codegen::frame::FrameLayout::leaf_no_spill(),
+            frame: FrameLayout::leaf_no_spill(),
             exported: false,
         }]
     }

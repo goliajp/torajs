@@ -154,6 +154,7 @@
 //! check at run time.
 
 use torajs_codegen::CompiledFunction;
+use torajs_codegen::frame::FrameLayout;
 use torajs_codegen::reloc::{CallTarget, RelocKind};
 use torajs_core::ssa::Module;
 use torajs_link::format::{names_macho, respell_all, respell_macho};
@@ -282,6 +283,7 @@ pub(crate) fn guarded_stubs<I: Glue>(p: &str) -> Vec<GuardedStub> {
         sym: respell_macho(p, weak_hook),
         bytes: I::RETURN.to_vec(),
         relocs: Vec::new(),
+        frame: FrameLayout::leaf_no_spill(),
         guard: guard(p, "torajs_weak-", &[weak_hook]),
     }];
     let forced = std::env::var("TORAJS_LINK_STUB_FORCE").unwrap_or_default();
@@ -298,6 +300,7 @@ pub(crate) fn guarded_stubs<I: Glue>(p: &str) -> Vec<GuardedStub> {
             sym: respell_macho(p, sym),
             bytes,
             relocs,
+            frame: I::REJECT_FRAME,
             guard: guard_of(sym, writers),
         }
     }));
@@ -305,6 +308,7 @@ pub(crate) fn guarded_stubs<I: Glue>(p: &str) -> Vec<GuardedStub> {
         sym: respell_macho(p, sym),
         bytes: I::ANSWER_ZERO.to_vec(),
         relocs: Vec::new(),
+        frame: FrameLayout::leaf_no_spill(),
         guard: guard_of(sym, entries),
     }));
     out
@@ -330,6 +334,7 @@ pub(crate) fn url_inspect_install_stubs<I: Glue>(p: &str, module: &Module) -> Ve
             sym: respell_macho(p, sym),
             bytes: I::RETURN.to_vec(),
             relocs: Vec::new(),
+            frame: FrameLayout::leaf_no_spill(),
             guard: Guard::Symbols(vec![respell_macho(p, "___torajs_struct_inspect_hook_run")]),
         })
         .collect()
@@ -354,7 +359,6 @@ const PTR_RETURNING: [&str; 10] = [
 #[cfg(test)]
 mod tests {
     use super::*;
-    use torajs_codegen::frame::FrameLayout;
     use torajs_codegen::isa::Arm64;
     use torajs_codegen::reloc::Reloc;
 
@@ -746,5 +750,24 @@ mod tests {
             stubs[6].guard.to_string(),
             "syms:___torajs_register_native_error"
         );
+    }
+
+    /// A stub that calls opens a frame under Microsoft x64, whose unwind
+    /// entry is built from the frame the stub carries; elsewhere every
+    /// stub carries the trivial frame.
+    #[test]
+    fn a_stub_that_calls_carries_its_frame_only_under_win64() {
+        use torajs_codegen::isa::{X86_64, X86_64Win64};
+        let stubs = guarded_stubs::<X86_64Win64>("");
+        assert!(stubs.iter().any(|s| !s.relocs.is_empty()));
+        for s in &stubs {
+            assert_eq!(!s.relocs.is_empty(), !s.frame.is_trivial(), "{}", s.sym);
+        }
+        for s in guarded_stubs::<Arm64>("_")
+            .iter()
+            .chain(&guarded_stubs::<X86_64>(""))
+        {
+            assert!(s.frame.is_trivial(), "{}", s.sym);
+        }
     }
 }

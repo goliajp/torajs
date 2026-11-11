@@ -28,7 +28,6 @@
 //! to its parent's) keeps every row as soon as any instance escapes.
 
 use torajs_codegen::CompiledFunction;
-use torajs_codegen::frame::FrameLayout;
 use torajs_core::ssa::{ClassLayoutMeta, Module, reach};
 use torajs_link::format::ObjectFormat;
 
@@ -84,7 +83,7 @@ pub(crate) fn replacements<F: ObjectFormat, I: Glue>(
         name: TWIN_REJECT_SYM.into(),
         bytes,
         relocs,
-        frame: FrameLayout::leaf_no_spill(),
+        frame: I::REJECT_FRAME,
         exported: false,
     });
     kept.iter().map(|k| (!k).then_some(stub)).collect()

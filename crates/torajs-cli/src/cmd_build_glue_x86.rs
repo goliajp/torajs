@@ -2,6 +2,7 @@
 //! (psABI §3.2): every call and jump is a `rel32` whose field the link
 //! resolves as it does a call site in compiled code.
 
+use torajs_codegen::frame::FrameLayout;
 use torajs_codegen::isa::X86_64;
 use torajs_codegen::reloc::Reloc;
 use torajs_x86::Gpr::{Rbp, Rsp};
@@ -24,7 +25,7 @@ pub(crate) fn put_to(bytes: &mut Vec<u8>, relocs: &mut Vec<Reloc>, insn: Insn, t
 
 /// The frame a reject stub opens: two argument slots below a 16-byte
 /// aligned stack pointer, and the 8 bytes that realign it.
-const REJECT_FRAME: i32 = 24;
+const REJECT_CARVE: i32 = 24;
 
 impl Glue for X86_64 {
     /// A frame-pointer frame around one `call` per callee:
@@ -84,13 +85,17 @@ impl Glue for X86_64 {
     fn reject_stub(fam: u32, pad: &str) -> Code {
         let fam = i32::try_from(fam).expect("a family id fits an imm32");
         let (mut bytes, mut relocs) = (Vec::with_capacity(23), Vec::with_capacity(1));
-        put(&mut bytes, sub_ri(Rsp, REJECT_FRAME));
+        put(&mut bytes, sub_ri(Rsp, REJECT_CARVE));
         put(&mut bytes, mov_mi32(Mem::base_disp(Rsp, 8), fam));
         put_to(&mut bytes, &mut relocs, call_rel32(), pad);
-        put(&mut bytes, add_ri(Rsp, REJECT_FRAME));
+        put(&mut bytes, add_ri(Rsp, REJECT_CARVE));
         put(&mut bytes, ret());
         (bytes, relocs)
     }
+
+    /// ELF builds no unwind table from a frame layout.
+    const ENTRY_FRAME: FrameLayout = FrameLayout::leaf_no_spill();
+    const REJECT_FRAME: FrameLayout = FrameLayout::leaf_no_spill();
 
     /// `xor eax, eax` + `ret`.
     const ANSWER_ZERO: &'static [u8] = &[0x31, 0xC0, 0xC3];

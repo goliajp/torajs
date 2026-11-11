@@ -7,6 +7,7 @@
 //! instruction set chooses only the bytes and where their relocations
 //! sit.
 
+use torajs_codegen::frame::FrameLayout;
 use torajs_codegen::isa::Arm64;
 use torajs_codegen::isa::arm64::enc::{
     add_imm, b_imm26, bl_imm26, ldp_post_index, mrs_fpcr, msr_fpcr, orr_imm_bit, ret, stp_pre_index,
@@ -33,6 +34,15 @@ pub(crate) trait Glue {
     /// unchanged and `fam` as its eighth, and answers what `pad`
     /// answers.
     fn reject_stub(fam: u32, pad: &str) -> Code;
+
+    /// The frame [`Glue::entry_wrapper`] opens, as the unwind tables of
+    /// a target that builds them from a [`FrameLayout`] (PE's `.pdata`
+    /// / `.xdata`) describe it; [`FrameLayout::leaf_no_spill`] where no
+    /// table is built from it.
+    const ENTRY_FRAME: FrameLayout;
+
+    /// The frame [`Glue::reject_stub`] opens, as [`Glue::ENTRY_FRAME`].
+    const REJECT_FRAME: FrameLayout;
 
     /// A body that answers 0.
     const ANSWER_ZERO: &'static [u8];
@@ -138,9 +148,87 @@ impl Glue for Arm64 {
         (bytes, vec![call_to(4, pad)])
     }
 
+    /// Mach-O and ELF build no unwind table from a frame layout.
+    const ENTRY_FRAME: FrameLayout = FrameLayout::leaf_no_spill();
+    const REJECT_FRAME: FrameLayout = FrameLayout::leaf_no_spill();
+
     /// `movz x0, #0` + `ret`.
     const ANSWER_ZERO: &'static [u8] = &torajs_link::isa_arm64::ANSWER_ZERO_STUB;
 
     /// `ret` (x30).
     const RETURN: &'static [u8] = &[0xC0, 0x03, 0x5F, 0xD6];
+}
+
+#[cfg(test)]
+mod tests {
+    use torajs_codegen::isa::X86_64;
+
+    use super::*;
+
+    fn calls(relocs: &[Reloc]) -> Vec<(u32, &str)> {
+        (relocs.iter())
+            .map(|r| match &r.kind {
+                RelocKind::CallSite {
+                    target: CallTarget::Extern(n),
+                } => (r.byte_offset, n.as_str()),
+                k => panic!("the glue only calls by name, not {k:?}"),
+            })
+            .collect()
+    }
+
+    // the expected bytes are what LLVM MC 23.1.5
+    // (`llvm-mc --triple=aarch64-apple-darwin --show-encoding`)
+    // assembles the listed text into, each branch to offset 0
+    #[test]
+    fn the_arm64_glue_bytes() {
+        let (bytes, relocs) = Arm64::entry_wrapper(&["a".into(), "b".into()]);
+        #[rustfmt::skip]
+        let want = [
+            0x10, 0x44, 0x3B, 0xD5,    // mrs  x16, fpcr
+            0x10, 0x02, 0x67, 0xB2,    // orr  x16, x16, #0x2000000
+            0x10, 0x44, 0x1B, 0xD5,    // msr  fpcr, x16
+            0xFD, 0x7B, 0xBF, 0xA9,    // stp  x29, x30, [sp, #-16]!
+            0xFD, 0x03, 0x00, 0x91,    // mov  x29, sp
+            0x00, 0x00, 0x00, 0x94,    // bl   a
+            0x00, 0x00, 0x00, 0x94,    // bl   b
+            0xFD, 0x7B, 0xC1, 0xA8,    // ldp  x29, x30, [sp], #16
+            0xC0, 0x03, 0x5F, 0xD6,    // ret
+        ];
+        assert_eq!(bytes, want);
+        assert_eq!(calls(&relocs), [(20, "a"), (24, "b")]);
+        let (bytes, relocs) = Arm64::tail_jump("f".into());
+        assert_eq!(bytes, [0x00, 0x00, 0x00, 0x14]); // b f
+        assert_eq!(calls(&relocs), [(0, "f")]);
+        let (bytes, relocs) = Arm64::reject_stub(65, "pad");
+        #[rustfmt::skip]
+        let want = [
+            0x27, 0x08, 0x80, 0xD2,    // movz x7, #65
+            0x00, 0x00, 0x00, 0x14,    // b    pad
+        ];
+        assert_eq!(bytes, want);
+        assert_eq!(calls(&relocs), [(4, "pad")]);
+        assert_eq!(
+            Arm64::ANSWER_ZERO,
+            [0x00, 0x00, 0x80, 0xD2, 0xC0, 0x03, 0x5F, 0xD6]
+        );
+        assert_eq!(Arm64::RETURN, [0xC0, 0x03, 0x5F, 0xD6]);
+    }
+
+    /// Mach-O and ELF build no unwind table from a frame layout, so the
+    /// functions their glue makes keep the trivial frame they have
+    /// always carried; only PE's are described.
+    #[test]
+    fn only_the_pe_glue_carries_a_frame() {
+        for f in [
+            Arm64::ENTRY_FRAME,
+            Arm64::REJECT_FRAME,
+            X86_64::ENTRY_FRAME,
+            X86_64::REJECT_FRAME,
+        ] {
+            assert!(f.is_trivial());
+        }
+        type W = torajs_codegen::isa::X86_64Win64;
+        assert!(!W::ENTRY_FRAME.is_trivial());
+        assert!(!W::REJECT_FRAME.is_trivial());
+    }
 }
