@@ -42,6 +42,9 @@ pub(super) fn lower_calls(ast: &mut Ast) -> bool {
     }
     let shape = Shape::of(ast);
     let sites = top_sites(ast, &names);
+    if writes_next_tick(ast, &sites) {
+        return false;
+    }
     let typeof_operands: HashSet<ExprId> = (ast.exprs.iter())
         .filter_map(|e| match e {
             Expr::TypeOf { expr } => Some(*expr),
@@ -104,6 +107,22 @@ pub(super) fn lower_calls(ast: &mut Ast) -> bool {
         splice(ast, &RELAY_SRC.replace(RELAY, &name));
     }
     lowered
+}
+
+/// Whether a write or `delete` targets `nextTick` off one of `sites`. A
+/// compound write reads a copy of its target over the same receiver,
+/// so the member that receiver leads to may be the copy, not the target.
+fn writes_next_tick(ast: &Ast, sites: &[(ExprId, String)]) -> bool {
+    let sites: HashSet<ExprId> = sites.iter().map(|(s, _)| *s).collect();
+    (ast.exprs.iter()).any(|e| {
+        let target = match e {
+            Expr::Assign { target, .. } | Expr::PostIncr { target, .. } => target,
+            Expr::Delete { expr } => expr,
+            _ => return false,
+        };
+        matches!(ast.get_expr(*target),
+            Expr::Member { obj, name } if name == "nextTick" && sites.contains(obj))
+    })
 }
 
 /// Whether the program's text shows `cb` takes no parameter: a function
@@ -215,6 +234,8 @@ mod tests {
             "const p = process;\nprocess.nextTick(() => {});\n",
             "process.nextTick = (cb: () => void): void => {};\nprocess.nextTick(() => {});\n",
             "const k = \"nextTick\";\nprocess[k](() => {});\nprocess.nextTick(() => {});\n",
+            "process.nextTick &&= (cb: () => void): void => {};\nprocess.nextTick(() => {});\n",
+            "process.nextTick += \"\";\nprocess.nextTick(() => {});\n",
         ] {
             let (kernel, relay, object, _) = after(src);
             assert_eq!((kernel, relay, object), (1, 0, true), "{src}");
