@@ -177,7 +177,7 @@ fn a_releasing_function_has_its_c_entry_and_its_body() {
     // a trivial body is a leaf
     let mut leaf = FrameLayout::leaf_no_spill();
     leaf.pops = 2;
-    assert_eq!(W::prologues(&leaf, at + 4), [c.clone()]);
+    assert_eq!(W::prologues(&leaf, at + 4), std::slice::from_ref(&c));
     let f = frame(16, &[Gpr::RSI], &[], 2);
     let body = one(
         at,
