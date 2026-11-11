@@ -243,7 +243,8 @@ pub(super) fn is_builtin(path: &Path) -> bool {
 pub(super) fn builtin_source(path: &Path) -> Option<String> {
     let name = path.to_str()?.strip_prefix(SCHEME)?;
     if let Some(pieces) = ts_source(name) {
-        return Some(super::test_patterns::with_patterns(name, pieces.concat()));
+        let src = sources::with_reporter(name, pieces, super::test_patterns::reporter());
+        return Some(super::test_patterns::with_patterns(name, src));
     }
     let module = table(name)?;
     let ns = module.ns;

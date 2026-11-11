@@ -1,9 +1,12 @@
-//! `--test-name-pattern` / `--test-skip-pattern`, which `tr test` takes
-//! as Node does (`--flag=<re>` or `--flag <re>`, once per pattern) and
-//! hands each test file's `tr build` in the second spelling.
+//! `--test-name-pattern` / `--test-skip-pattern` and `--test-reporter`,
+//! which `tr test` takes as Node does (`--flag=<value>` or
+//! `--flag <value>`, once per pattern) and hands each test file's
+//! `tr build` in the second spelling.
 
 use std::process::ExitCode;
-use torajs_core::modules::test_patterns::{PatternKind, TestPatterns};
+use torajs_core::modules::test_patterns::{PatternKind, Reporter, TestPatterns};
+
+pub(crate) const REPORTER_FLAG: &str = "--test-reporter";
 
 pub(crate) const FLAGS: [(&str, PatternKind); 2] = [
     ("--test-name-pattern", PatternKind::Name),
@@ -20,14 +23,16 @@ pub(crate) fn take_test_pattern<'a>(
     into: &mut TestPatterns,
 ) -> Option<Result<(&'static str, &'a str), String>> {
     let arg = args.get(*i)?.as_str();
-    let (flag, kind, value) = FLAGS.iter().find_map(|&(flag, kind)| {
+    let spelled = |flag: &'static str| {
         if arg == flag {
-            Some((flag, kind, None))
+            Some(None)
         } else {
-            let v = arg.strip_prefix(flag)?.strip_prefix('=')?;
-            Some((flag, kind, Some(v)))
+            Some(Some(arg.strip_prefix(flag)?.strip_prefix('=')?))
         }
-    })?;
+    };
+    let (flag, kind, value) = (FLAGS.iter().map(|&(f, k)| (f, Some(k))))
+        .chain([(REPORTER_FLAG, None)])
+        .find_map(|(flag, kind)| Some((flag, kind, spelled(flag)?)))?;
     let value = match value {
         Some(v) => v,
         None => {
@@ -36,12 +41,28 @@ pub(crate) fn take_test_pattern<'a>(
                 Some(v) => v.as_str(),
                 None => {
                     *i += 1;
-                    return Some(Err(format!("`{flag}` requires a pattern")));
+                    let what = if kind.is_some() {
+                        "a pattern"
+                    } else {
+                        "a reporter"
+                    };
+                    return Some(Err(format!("`{flag}` requires {what}")));
                 }
             }
         }
     };
     *i += 1;
+    let Some(kind) = kind else {
+        return Some(match Reporter::named(value) {
+            Some(r) => {
+                into.reporter = r;
+                Ok((flag, value))
+            }
+            None => Err(format!(
+                "the reporter '{value}' is not one tr provides: spec, tap or dot"
+            )),
+        });
+    };
     Some(match into.add(kind, value) {
         Ok(()) => Ok((flag, value)),
         Err(_) => Err(format!(
@@ -119,5 +140,34 @@ mod tests {
             ))
         );
         assert!(p.is_empty());
+    }
+
+    #[test]
+    fn a_reporter_is_one_tr_provides() {
+        let a = args(&[
+            "--test-reporter=tap",
+            "--test-reporter",
+            "dot",
+            "--test-reporter=junit",
+        ]);
+        let mut p = TestPatterns::default();
+        let mut i = 0;
+        let got = take_test_pattern(&a, &mut i, &mut p);
+        assert_eq!(got, Some(Ok(("--test-reporter", "tap"))));
+        assert_eq!(p.reporter, Reporter::Tap);
+        let got = take_test_pattern(&a, &mut i, &mut p);
+        assert_eq!(got, Some(Ok(("--test-reporter", "dot"))));
+        assert_eq!((p.reporter, i), (Reporter::Dot, 3));
+        let got = take_test_pattern(&a, &mut i, &mut p);
+        assert_eq!(
+            got,
+            Some(Err(
+                "the reporter 'junit' is not one tr provides: spec, tap or dot".into()
+            ))
+        );
+        assert!(p.is_empty());
+        // the destination is `tr test`'s own
+        let a = args(&["--test-reporter-destination=stdout"]);
+        assert_eq!(take_test_pattern(&a, &mut 0, &mut p), None);
     }
 }

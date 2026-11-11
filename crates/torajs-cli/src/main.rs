@@ -72,6 +72,7 @@ mod cmd_run;
 mod cmd_run_inproc;
 mod cmd_test;
 mod cmd_test_files;
+mod cmd_test_report;
 mod cmd_watch;
 mod conditions_arg;
 #[cfg(test)]

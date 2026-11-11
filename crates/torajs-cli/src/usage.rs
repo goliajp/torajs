@@ -57,7 +57,7 @@ pub(crate) fn print_usage() {
     println!(
         "    test [--test-only] [--test-name-pattern <re>] [--test-skip-pattern <re>] [path]..."
     );
-    println!("                         build and run each test file (node:test), spec reporter");
+    println!("                         build and run each test file (node:test)");
     println!(
         "                         a directory, or the current one when none is given, is searched"
     );
@@ -67,6 +67,8 @@ pub(crate) fn print_usage() {
         "                         --test-name-pattern <re>: run only the tests it matches (repeatable)"
     );
     println!("                         --test-skip-pattern <re>: leave out the tests it matches");
+    println!("                         --test-reporter <spec|tap|dot>: how to report (spec)");
+    println!("                         --test-reporter-destination <stdout|stderr|file>: where to");
     println!("    doc [--json | --lint] [<file|dir>]...");
     println!("                         print the documentation of a module's exports");
     println!(

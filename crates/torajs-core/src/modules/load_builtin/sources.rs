@@ -24,6 +24,8 @@ mod node_test_context;
 mod node_test_mock;
 mod node_test_plan;
 mod node_test_report;
+mod node_test_report_dot;
+mod node_test_report_tap;
 mod node_test_run;
 mod node_url;
 mod node_url_legacy;
@@ -84,9 +86,26 @@ pub(super) fn ts_source(name: &str) -> Option<&'static [&'static str]> {
         "util/types" => Some(&[node_util_types::SRC]),
         "test" => Some(&node_test_context::MODULE),
         "url" => Some(&[node_url::SRC, node_url_legacy::SRC, node_url::DEFAULT_SRC]),
-        "internal/test_runner/reporter" => Some(&[node_test_report::REPORT_SRC]),
+        "internal/test_runner/reporter" => Some(&node_test_report::SPEC),
         "internal/test_runner/mock" => Some(&[node_test_mock::MOCK_SRC]),
         "internal/test_runner/plan" => Some(&[node_test_plan::PLAN_SRC]),
         _ => None,
+    }
+}
+
+/// The source of the built-in module `name`, `pieces` as [`ts_source`]
+/// gives them, as a build with `reporter` reads it: the `test` module's
+/// reporter module, and what the `test` module itself says for it.
+pub(super) fn with_reporter(
+    name: &str,
+    pieces: &[&str],
+    reporter: super::super::test_patterns::Reporter,
+) -> String {
+    use super::super::test_patterns::Reporter;
+    match (name, reporter) {
+        ("internal/test_runner/reporter", Reporter::Tap) => node_test_report_tap::source(),
+        ("internal/test_runner/reporter", Reporter::Dot) => node_test_report_dot::SOURCE.concat(),
+        ("test", Reporter::Tap) => node_test_report_tap::splice_test(pieces.concat()),
+        _ => pieces.concat(),
     }
 }

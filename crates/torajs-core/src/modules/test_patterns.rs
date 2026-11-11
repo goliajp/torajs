@@ -10,6 +10,8 @@
 //! ancestors' names and its own joined by spaces. The tests are not
 //! cut at build time: a left-out test is still declared, and its
 //! `test()` call still returns its promise.
+//! `tr test --test-reporter` names the reporter a build links in place
+//! of `spec` ([`Reporter`]).
 
 use std::cell::RefCell;
 
@@ -22,12 +24,42 @@ pub enum PatternKind {
     Skip,
 }
 
+/// Which of Node's reporters a build's `test` module prints with.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Reporter {
+    #[default]
+    Spec,
+    Tap,
+    Dot,
+}
+
+impl Reporter {
+    /// The reporter `--test-reporter` names, among those tr provides.
+    pub fn named(name: &str) -> Option<Reporter> {
+        match name {
+            "spec" => Some(Reporter::Spec),
+            "tap" => Some(Reporter::Tap),
+            "dot" => Some(Reporter::Dot),
+            _ => None,
+        }
+    }
+
+    pub fn name(self) -> &'static str {
+        match self {
+            Reporter::Spec => "spec",
+            Reporter::Tap => "tap",
+            Reporter::Dot => "dot",
+        }
+    }
+}
+
 /// The patterns of one build, each kept as the regex literal its
-/// argument reads as.
+/// argument reads as, and its reporter.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct TestPatterns {
     name: Vec<String>,
     skip: Vec<String>,
+    pub reporter: Reporter,
 }
 
 impl TestPatterns {
@@ -70,6 +102,11 @@ pub fn with_test_patterns<R>(patterns: &TestPatterns, f: impl FnOnce() -> R) -> 
     CURRENT.with(|c| *c.borrow_mut() = patterns.clone());
     let _clear = Clear;
     f()
+}
+
+/// The reporter of the build resolving now on this thread.
+pub(super) fn reporter() -> Reporter {
+    CURRENT.with(|c| c.borrow().reporter)
 }
 
 /// The header of `__left_out` in the `test` module's source.
