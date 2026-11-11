@@ -151,6 +151,7 @@ mod desugar_generators_yield_into;
 mod desugar_generators_yieldstar;
 mod desugar_generators_yieldstar_ast;
 pub(crate) mod desugar_objlit_super;
+mod desugar_reexports;
 mod desugar_using;
 mod dflt_param_tdz;
 mod early_label_errors;
@@ -358,27 +359,7 @@ pub(crate) use control_flow_never::{Completion, body_never_completes, list_compl
 pub use dedupe_fn_decls::dedupe_fn_decls;
 pub use delete_arr_widen::widen_deleted_array_bindings;
 pub use delete_bare_name::triage_delete_bare_names;
-pub(crate) use desugar_async::UNDEF_SLOT_MARKER;
-pub use desugar_async::desugar_async;
-pub use desugar_async_nested_fns::desugar_async_nested_fns;
-pub(crate) use desugar_async_sm::{stmt_has_await, stmt_suspends};
-pub use desugar_async_ssa_gate::{body_awaits, mark_async_ssa_fns, record_async_method};
-pub use desugar_classes::desugar_classes;
-pub(crate) use desugar_classes_computed_fields::class_has_computed_instance_fields;
-pub(crate) use desugar_classes_ctor_twin::twin_runs_default;
-pub use desugar_classes_pass2::route_non_class_new;
-pub(crate) use desugar_eval::body_owned_exprs;
-pub use desugar_eval::desugar_eval;
-pub use desugar_generators::desugar_generators;
-pub(crate) use desugar_generators_alpha::rebinds_in_stmt;
-pub(crate) use desugar_generators_any_twin::{
-    generator_any_twin, is_generator_any_twin_decl, minted_generator_any_twin,
-};
-pub use desugar_generators_async::inject_async_generator_driver;
-pub(crate) use desugar_generators_rewrite::GEN_SELF_ALIAS;
-pub(crate) use desugar_generators_yield_into::expand_yield_into_in_stmt;
-pub use desugar_objlit_super::{desugar_objlit_super, desugar_objlit_super_early};
-pub use desugar_using::desugar_using;
+pub use desugar_reexports::*;
 pub use early_label_errors::{early_label_errors, early_label_errors_in};
 pub use escape_analyze::escape_analyze_array_literals;
 pub use export_names::triage_duplicate_exports;
