@@ -52,6 +52,9 @@ mod declared;
 mod tests;
 
 pub fn rename_builtin_shadows(ast: &mut Ast) {
+    if !ast.census.binds_builtin_name {
+        return;
+    }
     let watch = declared::shadowing_names(ast);
     if watch.is_empty() {
         return;
@@ -207,6 +210,12 @@ fn move_fn_name_tables(ast: &mut Ast, old: &str, new: &str) {
 }
 
 impl Ast {
+    /// Record that a declaration binds `name`, for the parser at every
+    /// binding it reads.
+    pub(crate) fn note_bound_name(&mut self, name: &str) {
+        self.census.binds_builtin_name = self.census.binds_builtin_name || watched(name);
+    }
+
     /// `msg` with every spelling [`rename_builtin_shadows`] gave a
     /// binding read back as the source name, so a compile-time
     /// diagnostic quotes the program.

@@ -338,7 +338,7 @@ impl<'a> Parser<'a> {
     /// `const` head keeps the name in `var_name`; a `var` head's lives
     /// in `assign_target` (its `var_name` is the minted loop-local).
     pub(super) fn judge_forof_head_binding(
-        &self,
+        &mut self,
         is_var_decl: Option<bool>,
         var_name: &str,
         assign_target: Option<&str>,
@@ -350,6 +350,7 @@ impl<'a> Parser<'a> {
         };
         match bound {
             Some(name) if !name.starts_with("__") => {
+                self.ast.note_bound_name(name);
                 self.reject_if_strict_binding(name, self.strict_here())
             }
             _ => Ok(()),

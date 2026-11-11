@@ -81,6 +81,7 @@ impl<'a> Parser<'a> {
                 .field_init_names
                 .entry(init)
                 .or_insert_with(|| name.clone());
+            self.ast.note_bound_name(&name);
             decls.push(Stmt::UsingDecl {
                 name,
                 type_ann,

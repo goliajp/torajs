@@ -88,6 +88,7 @@ impl Parser<'_> {
     /// enclosing function's answer.
     pub(super) fn note_strict_binding(&mut self, name: &str, strict: bool) -> Result<(), String> {
         self.refuse_ident_spelled_reserved(name)?;
+        self.ast.note_bound_name(name);
         if !refused_as_binding(name) {
             return Ok(());
         }

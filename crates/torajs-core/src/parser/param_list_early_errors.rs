@@ -91,6 +91,7 @@ impl<'a> Parser<'a> {
         self.reject_duplicate_params(params, unique)?;
         for p in params {
             self.class_value_aliases.remove(&p.name);
+            self.ast.note_bound_name(&p.name);
         }
         for s in destr_lets {
             if let Stmt::LetDecl { name, .. } = s {

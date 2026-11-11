@@ -77,6 +77,12 @@ pub(crate) struct ProgramCensus {
     /// program reads or the one the `node:process` module source spells
     /// (`modules::load_builtin::is_process`).
     pub(crate) process: bool,
+    /// Some declaration binds a builtin global's name: set by the
+    /// parser where it reads a binding (`Ast::note_bound_name`); library,
+    /// eval and helper sources parse into the same Ast, so theirs count
+    /// too. False lets `rename_builtin_shadows` skip the program without
+    /// a walk.
+    pub(crate) binds_builtin_name: bool,
 }
 
 impl ProgramCensus {

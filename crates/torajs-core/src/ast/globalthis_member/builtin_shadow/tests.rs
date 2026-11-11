@@ -117,3 +117,44 @@ fn a_diagnostic_quotes_the_source_name() {
         "`String` is not callable here; String_bs01 x_String_bs0"
     );
 }
+
+#[test]
+fn the_parser_flags_every_binding_form_and_no_reference() {
+    let flagged = |src: &str| {
+        let tokens = tokenize(src).expect("tokenize");
+        parse(src, &tokens)
+            .expect("parse")
+            .census
+            .binds_builtin_name
+    };
+    for src in [
+        "const String = 1;",
+        "let { a: Map } = { a: 1 };",
+        "var [Set] = [1];",
+        "function parseInt() {}",
+        "function f(Number: any) {}",
+        "const f = (Array: any) => Array;",
+        "class C { m(Error: any) {} constructor(Date: any) {} }",
+        "try {} catch (TypeError) {}",
+        "for (const Symbol of [1]) {}",
+        "import { a as JSON } from \"./x\";",
+        "import * as Math from \"./x\";",
+        "import { TextEncoder } from \"node:util\";",
+        "const { Set = 3 }: any = {};",
+        "const f = async Map => Map;",
+        "enum Symbol { A }",
+        "function* Map() {}",
+        "export default function parseInt() {}",
+        "const [...Map] = [];",
+        "for (var Map in {}) {}",
+    ] {
+        assert!(flagged(src), "{src}");
+    }
+    for src in [
+        "console.log(String(1), new Map(), Math.max(1), JSON.stringify({}));",
+        "const eval2 = 1;",
+        "const o = { String: 1 }; o.Map = 2;",
+    ] {
+        assert!(!flagged(src), "{src}");
+    }
+}

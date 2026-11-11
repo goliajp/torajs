@@ -57,20 +57,20 @@ pub(super) fn mark_foreign_reads(ast: &mut Ast, st: &ResolveState, entry_seed: &
             .difference(&visible_by_path[path.as_path()])
             .cloned()
             .partition(|n| is_shadowable_global(n));
+        if foreign.is_empty() && globals.is_empty() {
+            continue;
+        }
         for s in stmts {
-            if !foreign.is_empty() {
-                marks.extend(foreign_ref_sites(ast, s, &foreign, false));
-            }
-            if !globals.is_empty() {
-                global_refs.extend(foreign_ref_sites(ast, s, &globals, true));
-            }
+            let (f, g) = foreign_ref_sites(ast, s, &foreign, &globals);
+            marks.extend(f);
+            global_refs.extend(g);
         }
     }
     ast.synth_global_refs.extend(global_refs);
     let foreign: HashSet<String> = all.difference(&entry_visible).cloned().collect();
     if !foreign.is_empty() {
         for s in &ast.stmts {
-            marks.extend(foreign_ref_sites(ast, s, &foreign, false));
+            marks.extend(foreign_ref_sites(ast, s, &foreign, &HashSet::new()).0);
         }
     }
     ast.module_foreign_reads.extend(marks);

@@ -75,6 +75,7 @@ impl<'a> Parser<'a> {
         let id = self.mint_desugar_id();
         let fresh = format!("__fouse_{id}");
         let fresh_ref = self.ast.add_expr(Expr::Ident(fresh.clone()));
+        self.ast.note_bound_name(&user_var);
         let user_decl = Stmt::UsingDecl {
             name: user_var,
             type_ann: None,

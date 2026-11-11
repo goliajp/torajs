@@ -92,7 +92,9 @@ impl Parser<'_> {
             if is_ident_spelled_reserved(n) {
                 return None;
             }
-            return Some(n.clone());
+            let n = n.clone();
+            self.ast.note_bound_name(&n);
+            return Some(n);
         }
         self.shorthand_binding_name().map(|s| s.to_string())
     }

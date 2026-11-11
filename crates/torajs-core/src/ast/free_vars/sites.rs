@@ -73,7 +73,8 @@ pub(crate) fn top_ref_frames(
 
 /// The `Ident` sites in one top-level statement whose free name is
 /// one of `names` — no frame between the site and the top level binds
-/// it — and with `with_new` the `New`s naming one as their class too.
+/// it — and, in a second list, the `Ident` and `New` sites whose free
+/// name is one of `globals`, in the same walk.
 /// The module resolver asks this about the names another module
 /// declared (`modules::module_scope`); a spelling on the global-name
 /// list still reports, as in [`top_ref_sites`].
@@ -81,25 +82,26 @@ pub(crate) fn foreign_ref_sites(
     ast: &Ast,
     s: &Stmt,
     names: &HashSet<String>,
-    with_new: bool,
-) -> Vec<ExprId> {
+    globals: &HashSet<String>,
+) -> (Vec<ExprId>, Vec<ExprId>) {
     struct Sites<'a> {
         ast: &'a Ast,
         names: &'a HashSet<String>,
-        with_new: bool,
-        out: Vec<ExprId>,
+        globals: &'a HashSet<String>,
+        out: (Vec<ExprId>, Vec<ExprId>),
     }
     impl FreeSink for Sites<'_> {
         fn free(&mut self, name: &str, site: Option<ExprId>, _bound: &[String]) {
-            if let Some(site) = site
-                && self.names.contains(name)
-                && (self.with_new || matches!(self.ast.get_expr(site), Expr::Ident(_)))
+            let Some(site) = site else { return };
+            if self.globals.contains(name) {
+                self.out.1.push(site);
+            } else if self.names.contains(name) && matches!(self.ast.get_expr(site), Expr::Ident(_))
             {
-                self.out.push(site);
+                self.out.0.push(site);
             }
         }
     }
-    let rebound_globals: Vec<String> = names.iter().cloned().collect();
+    let rebound_globals: Vec<String> = names.iter().chain(globals).cloned().collect();
     let mut bound = Bound {
         names: Vec::new(),
         rebound_globals: &rebound_globals,
@@ -107,8 +109,8 @@ pub(crate) fn foreign_ref_sites(
     let mut sites = Sites {
         ast,
         names,
-        with_new,
-        out: Vec::new(),
+        globals,
+        out: (Vec::new(), Vec::new()),
     };
     walk_stmt(ast, s, &mut bound, &mut sites);
     sites.out

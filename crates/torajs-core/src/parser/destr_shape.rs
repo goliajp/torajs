@@ -346,10 +346,9 @@ impl<'a> Parser<'a> {
                 }
                 let default = self.read_pattern_default()?;
                 // Shorthand binds the Ident arm's own spelling.
-                ObjBinding::Bind {
-                    name: field.to_string(),
-                    default,
-                }
+                let name = field.to_string();
+                self.ast.note_bound_name(&name);
+                ObjBinding::Bind { name, default }
             };
             fields.push(ObjField {
                 key: FieldKey::Named(field),
