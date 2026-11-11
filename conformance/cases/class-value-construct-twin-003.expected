@@ -1,0 +1,23 @@
+false no/3/3 number C {
+  b: false,
+  n: 2,
+  s: 3,
+  show: [Function: show],
+}
+0 no/41/true number string boolean
+true yes/2/ok C {
+  b: true,
+  n: 1,
+  s: "ok",
+  show: [Function: show],
+}
+false no:x 0 no:12 no:null yes:y
+D {
+  b: false,
+  t: "x",
+  show: [Function: show],
+} D {
+  b: 0,
+  t: 12,
+  show: [Function: show],
+} true true

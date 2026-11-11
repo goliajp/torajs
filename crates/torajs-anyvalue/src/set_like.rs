@@ -64,7 +64,7 @@ pub(crate) struct SetRecord {
 /// sentinel resolved (a struct `get size()` / dynobj accessor runs
 /// its getter; §9.1.8 observable). A pending throw answers
 /// `undefined` with the throw left for the caller's check.
-unsafe fn get_prop(obj: AnyValue, name: &[u8]) -> AnyValue {
+pub(crate) unsafe fn get_prop(obj: AnyValue, name: &[u8]) -> AnyValue {
     unsafe {
         let key = __torajs_str_alloc(name.as_ptr(), name.len() as i64) as *const c_void;
         let (t, v) = member_pair_cell(obj, key);

@@ -137,6 +137,7 @@ pub(crate) fn run(
 
     crate::ssa_lower_intrinsics_any_cast::declare_on_demand(module, fn_table, ast);
     crate::ssa_lower_index::dict::declare(module, fn_table, ast);
+    crate::ssa_lower_member_fn_intro::fn_ctor::declare(module, fn_table, ast);
     crate::ssa_lower_intrinsics_date::perf::declare(module, fn_table, ast);
     crate::ssa_lower_call_class_synth::fetch::declare_cell(module, fn_table, ast);
     crate::ssa_lower_intrinsics_fs::declare_errno(module, fn_table, ast);

@@ -308,12 +308,18 @@ function __t262_isConstructor(obj: any): boolean {
   }
   return __torajs_is_constructor(obj);
 }
-// assertRelativeDateMs.js is NOT ported, so no case that calls this
-// can get past the include gate. It throws rather than doing nothing
-// anyway: a no-op assertion is the shape that turns "the gate leaked"
-// into "the case passed", and that failure looks exactly like data.
-function __t262_assertRelativeDateMs(_date: any, _ms: any): void {
-  throw new Test262Error("assertRelativeDateMs.js is not ported");
+// assertRelativeDateMs.js — the stock body: the date's time value,
+// shifted by the local offset in force at that date, must equal the
+// expected epoch milliseconds.
+function __t262_assertRelativeDateMs(date: any, expectedMs: any): void {
+  var actualMs = date.valueOf();
+  var localOffset = date.getTimezoneOffset() * 60000;
+
+  if (actualMs - localOffset !== expectedMs) {
+    throw new Test262Error(
+      "Expected " + date + " to be " + expectedMs + " milliseconds from the Unix epoch",
+    );
+  }
 }
 
 // ─── asyncHelpers.js port (2026-07-30) ───
@@ -837,9 +843,8 @@ const $MAX_ITERATIONS: number = 100000;
 // points; per-append string concat is quadratic without rope
 // strings — the earlier per-cp `+=` port shape timed out every
 // generated case).
-// testPropertyOfStrings declares nonMatchStrings as required — the
-// few generated cases that omit it (rgi-emoji property-of-strings)
-// land in the type-error bucket, attributably.
+// nonMatchStrings is optional, as the stock helper reads it: the
+// generated rgi-emoji property-of-strings cases leave it out.
 
 type __T262BuildStringArgs = { loneCodePoints: number[]; ranges: number[][] };
 
@@ -886,7 +891,7 @@ type __T262PropOfStringsArgs = {
   regExp: RegExp;
   expression: string;
   matchStrings: string[];
-  nonMatchStrings: string[];
+  nonMatchStrings?: string[];
 };
 
 function testPropertyOfStrings(args: __T262PropOfStringsArgs): void {
@@ -901,7 +906,8 @@ function testPropertyOfStrings(args: __T262PropOfStringsArgs): void {
       );
     }
   }
-  const nonMatchStrings: string[] = args.nonMatchStrings;
+  const nonMatchStrings: string[] | undefined = args.nonMatchStrings;
+  if (!nonMatchStrings) return;
   if (regExp.test(nonMatchStrings.join(""))) {
     for (const str of nonMatchStrings) {
       __t262_assert(
@@ -2117,6 +2123,519 @@ function __t262_compareIterator(iter: any, validators: any, message: any = ""): 
     undefined,
     "Expected value of `undefined` when iterator completes. " + message,
   );
+}
+
+// ─── iteratorZipUtils.js port (2026-11-10) ───
+//
+// The stock bodies, with the harness's own `assert.*` / bare helper
+// calls spelled as the flat names they rewrite to everywhere else.
+// Every check is kept, including the property-attribute walks.
+
+// Assert |result| is an object created by CreateIteratorResultObject.
+function assertIteratorResult(result: any, value: any, done: any, label: any): void {
+  __t262_sameValue(
+    Object.getPrototypeOf(result),
+    Object.prototype,
+    label + ": [[Prototype]] of iterator result is Object.prototype",
+  );
+
+  __t262_assert(Object.isExtensible(result), label + ": iterator result is extensible");
+
+  var ownKeys = Reflect.ownKeys(result);
+  __t262_compareArray_assert(ownKeys, ["value", "done"], label + ": iterator result properties");
+
+  __t262_verifyProperty(result, "value", {
+    value: value,
+    writable: true,
+    enumerable: true,
+    configurable: true,
+  });
+
+  __t262_verifyProperty(result, "done", {
+    value: done,
+    writable: true,
+    enumerable: true,
+    configurable: true,
+  });
+}
+
+// Assert |array| is a packed array with default property attributes.
+function assertIsPackedArray(array: any, label: any): void {
+  __t262_assert(Array.isArray(array), label + ": array is an array exotic object");
+
+  __t262_sameValue(
+    Object.getPrototypeOf(array),
+    Array.prototype,
+    label + ": [[Prototype]] of array is Array.prototype",
+  );
+
+  __t262_assert(Object.isExtensible(array), label + ": array is extensible");
+
+  // Ensure "length" property has its default property attributes.
+  __t262_verifyProperty(array, "length", {
+    writable: true,
+    enumerable: false,
+    configurable: false,
+  });
+
+  // Ensure no holes and all elements have the default property attributes.
+  for (var i = 0; i < array.length; i++) {
+    __t262_verifyProperty(array, i, {
+      writable: true,
+      enumerable: true,
+      configurable: true,
+    });
+  }
+}
+
+// Assert |array| is an extensible null-prototype object with default property attributes.
+function _assertIsNullProtoMutableObject(object: any, label: any): void {
+  __t262_sameValue(Object.getPrototypeOf(object), null, label + ": [[Prototype]] of object is null");
+
+  __t262_assert(Object.isExtensible(object), label + ": object is extensible");
+
+  // Ensure all properties have the default property attributes.
+  var keys = Object.getOwnPropertyNames(object);
+  for (var i = 0; i < keys.length; i++) {
+    __t262_verifyProperty(object, keys[i], {
+      writable: true,
+      enumerable: true,
+      configurable: true,
+    });
+  }
+}
+
+// Assert that the `zipped` iterator yields the first `count` outputs of Iterator.zip.
+// Assumes `inputs` is an array of arrays, each with length >= `count`.
+// Advances `zipped` by `count` steps.
+function assertZipped(zipped: any, inputs: any, count: any, label: any): void {
+  // Last returned elements array.
+  var last: any = null;
+
+  for (var i = 0; i < count; i++) {
+    var itemLabel = label + ", step " + i;
+
+    var result = zipped.next();
+    var value = result.value;
+
+    // Test IteratorResult structure.
+    assertIteratorResult(result, value, false, itemLabel);
+
+    // Ensure value is a new array.
+    __t262_notSameValue(value, last, itemLabel + ": returns a new array");
+    last = value;
+
+    // Ensure all array elements have the expected value.
+    var expected = inputs.map(function (array: any) {
+      return array[i];
+    });
+    __t262_compareArray_assert(value, expected, itemLabel + ": values");
+
+    // Ensure value is a packed array with default data properties.
+    assertIsPackedArray(value, itemLabel);
+  }
+}
+
+// Assert that the `zipped` iterator yields the first `count` outputs of Iterator.zipKeyed.
+// Assumes `inputs` is an object whose values are arrays, each with length >= `count`.
+// Advances `zipped` by `count` steps.
+function assertZippedKeyed(zipped: any, inputs: any, count: any, label: any): void {
+  // Last returned elements array.
+  var last: any = null;
+
+  var expectedKeys = Object.keys(inputs);
+
+  for (var i = 0; i < count; i++) {
+    var itemLabel = label + ", step " + i;
+
+    var result = zipped.next();
+    var value = result.value;
+
+    // Test IteratorResult structure.
+    assertIteratorResult(result, value, false, itemLabel);
+
+    // Ensure resulting object is a new object.
+    __t262_notSameValue(value, last, itemLabel + ": returns a new object");
+    last = value;
+
+    // Ensure resulting object has the expected keys and values.
+    __t262_compareArray_assert(Reflect.ownKeys(value), expectedKeys, itemLabel + ": result object keys");
+
+    var expectedValues = Object.values(inputs).map(function (array: any) {
+      return array[i];
+    });
+    __t262_compareArray_assert(Object.values(value), expectedValues, itemLabel + ": result object values");
+
+    // Ensure resulting object is a null-prototype mutable object with default data properties.
+    _assertIsNullProtoMutableObject(value, itemLabel);
+  }
+}
+
+function forEachSequenceCombinationKeyed(callback: any): any {
+  return forEachSequenceCombination(function (inputs: any, inputsLabel: any, min: any, max: any) {
+    var object: any = {};
+    for (var i = 0; i < inputs.length; ++i) {
+      object["prop_" + i] = inputs[i];
+    }
+    inputsLabel = "inputs = " + JSON.stringify(object);
+    callback(object, inputsLabel, min, max);
+  });
+}
+
+function forEachSequenceCombination(callback: any): any {
+  function test(inputs: any): void {
+    if (inputs.length === 0) {
+      callback(inputs, "inputs = []", 0, 0);
+      return;
+    }
+
+    var lengths = inputs.map(function (array: any) {
+      return array.length;
+    });
+
+    var min = Math.min.apply(null, lengths);
+    var max = Math.max.apply(null, lengths);
+
+    var inputsLabel = "inputs = " + JSON.stringify(inputs);
+
+    callback(inputs, inputsLabel, min, max);
+  }
+
+  // Yield all prefixes of the string |s|.
+  function* prefixes(s: any): any {
+    for (var i = 0; i <= s.length; ++i) {
+      yield s.slice(0, i);
+    }
+  }
+
+  // Zip an empty iterable.
+  test([]);
+
+  // Zip a single iterator.
+  for (var prefix of prefixes("abcd")) {
+    test([prefix.split("")]);
+  }
+
+  // Zip two iterators.
+  for (var prefix1 of prefixes("abcd")) {
+    for (var prefix2 of prefixes("efgh")) {
+      test([prefix1.split(""), prefix2.split("")]);
+    }
+  }
+
+  // Zip three iterators.
+  for (var prefix1 of prefixes("abcd")) {
+    for (var prefix2 of prefixes("efgh")) {
+      for (var prefix3 of prefixes("ijkl")) {
+        test([prefix1.split(""), prefix2.split(""), prefix3.split("")]);
+      }
+    }
+  }
+}
+
+// ─── wellKnownIntrinsicObjects.js port (2026-11-10) ───
+//
+// The stock file evaluates each record's `source` string with
+// `new Function("return " + source)()` inside a try/catch. tr compiles
+// ahead of time, so the evaluator becomes a switch that maps each of
+// the table's source strings to the same expression written out
+// statically; it runs inside the same try/catch, and a source that
+// throws (an unimplemented global, a missing method) leaves the
+// record's value undefined exactly as in the stock harness. The
+// records themselves, the lookup function and its two throws are
+// unchanged. The switch is generated from the stock table: every
+// source string has exactly one case, and an unknown one throws.
+function __t262_wkioEval(source: string): any {
+  switch (source) {
+    case "AggregateError":
+      return AggregateError;
+    case "Array":
+      return Array;
+    case "ArrayBuffer":
+      return ArrayBuffer;
+    case "Object.getPrototypeOf([][Symbol.iterator]())":
+      return Object.getPrototypeOf([][Symbol.iterator]());
+    case "":
+      return undefined;
+    case "(async function() {}).constructor":
+      return (async function() {}).constructor;
+    case "(async function* () {}).constructor":
+      return (async function* () {}).constructor;
+    case "Object.getPrototypeOf(async function* () {}).prototype":
+      return Object.getPrototypeOf(async function* () {}).prototype;
+    case "Object.getPrototypeOf(Object.getPrototypeOf(async function* () {}).prototype)":
+      return Object.getPrototypeOf(Object.getPrototypeOf(async function* () {}).prototype);
+    case "Atomics":
+      return Atomics;
+    case "BigInt":
+      return BigInt;
+    case "BigInt64Array":
+      return BigInt64Array;
+    case "BigUint64Array":
+      return BigUint64Array;
+    case "Boolean":
+      return Boolean;
+    case "DataView":
+      return DataView;
+    case "Date":
+      return Date;
+    case "decodeURI":
+      return decodeURI;
+    case "decodeURIComponent":
+      return decodeURIComponent;
+    case "encodeURI":
+      return encodeURI;
+    case "encodeURIComponent":
+      return encodeURIComponent;
+    case "Error":
+      return Error;
+    case "eval":
+      return eval;
+    case "EvalError":
+      return EvalError;
+    case "FinalizationRegistry":
+      return FinalizationRegistry;
+    case "Float32Array":
+      return Float32Array;
+    case "Float64Array":
+      return Float64Array;
+    case "Function":
+      return Function;
+    case "(function* () {}).constructor":
+      return (function* () {}).constructor;
+    case "Object.getPrototypeOf(function * () {}).prototype":
+      return Object.getPrototypeOf(function * () {}).prototype;
+    case "Int8Array":
+      return Int8Array;
+    case "Int16Array":
+      return Int16Array;
+    case "Int32Array":
+      return Int32Array;
+    case "isFinite":
+      return isFinite;
+    case "isNaN":
+      return isNaN;
+    case "typeof Iterator !== \"undefined\" ? Iterator : Object.getPrototypeOf(Object.getPrototypeOf([][Symbol.iterator]())).constructor":
+      return typeof Iterator !== "undefined" ? Iterator : Object.getPrototypeOf(Object.getPrototypeOf([][Symbol.iterator]())).constructor;
+    case "Object.getPrototypeOf(Iterator.from([]).drop(0))":
+      return Object.getPrototypeOf(Iterator.from([]).drop(0));
+    case "JSON":
+      return JSON;
+    case "Map":
+      return Map;
+    case "Object.getPrototypeOf(new Map()[Symbol.iterator]())":
+      return Object.getPrototypeOf(new Map()[Symbol.iterator]());
+    case "Math":
+      return Math;
+    case "Number":
+      return Number;
+    case "Object":
+      return Object;
+    case "parseFloat":
+      return parseFloat;
+    case "parseInt":
+      return parseInt;
+    case "Promise":
+      return Promise;
+    case "Proxy":
+      return Proxy;
+    case "RangeError":
+      return RangeError;
+    case "ReferenceError":
+      return ReferenceError;
+    case "Reflect":
+      return Reflect;
+    case "RegExp":
+      return RegExp;
+    case "Object.getPrototypeOf(RegExp.prototype[Symbol.matchAll](\"\"))":
+      return Object.getPrototypeOf(RegExp.prototype[Symbol.matchAll](""));
+    case "Set":
+      return Set;
+    case "Object.getPrototypeOf(new Set()[Symbol.iterator]())":
+      return Object.getPrototypeOf(new Set()[Symbol.iterator]());
+    case "SharedArrayBuffer":
+      return SharedArrayBuffer;
+    case "String":
+      return String;
+    case "Object.getPrototypeOf(new String()[Symbol.iterator]())":
+      return Object.getPrototypeOf(new String()[Symbol.iterator]());
+    case "Symbol":
+      return Symbol;
+    case "SyntaxError":
+      return SyntaxError;
+    case "(function() { \"use strict\"; return Object.getOwnPropertyDescriptor(arguments, \"callee\").get })()":
+      return (function() { "use strict"; return Object.getOwnPropertyDescriptor(arguments, "callee").get })();
+    case "Object.getPrototypeOf(Uint8Array)":
+      return Object.getPrototypeOf(Uint8Array);
+    case "TypeError":
+      return TypeError;
+    case "Uint8Array":
+      return Uint8Array;
+    case "Uint8ClampedArray":
+      return Uint8ClampedArray;
+    case "Uint16Array":
+      return Uint16Array;
+    case "Uint32Array":
+      return Uint32Array;
+    case "URIError":
+      return URIError;
+    case "WeakMap":
+      return WeakMap;
+    case "WeakRef":
+      return WeakRef;
+    case "WeakSet":
+      return WeakSet;
+    case "Object.getPrototypeOf(Iterator.from({ [Symbol.iterator](){ return {}; } }))":
+      return Object.getPrototypeOf(Iterator.from({ [Symbol.iterator](){ return {}; } }));
+    case "escape":
+      return escape;
+    case "unescape":
+      return unescape;
+    case "Intl":
+      return Intl;
+    case "Intl.Collator":
+      return Intl.Collator;
+    case "Intl.DateTimeFormat":
+      return Intl.DateTimeFormat;
+    case "Intl.DisplayNames":
+      return Intl.DisplayNames;
+    case "Intl.DurationFormat":
+      return Intl.DurationFormat;
+    case "Intl.ListFormat":
+      return Intl.ListFormat;
+    case "Intl.Locale":
+      return Intl.Locale;
+    case "Intl.NumberFormat":
+      return Intl.NumberFormat;
+    case "Intl.PluralRules":
+      return Intl.PluralRules;
+    case "Intl.RelativeTimeFormat":
+      return Intl.RelativeTimeFormat;
+    case "Intl.Segmenter":
+      return Intl.Segmenter;
+    case "Object.getPrototypeOf(new Intl.Segmenter().segment()[Symbol.iterator]())":
+      return Object.getPrototypeOf(new Intl.Segmenter().segment()[Symbol.iterator]());
+    case "Object.getPrototypeOf(new Intl.Segmenter().segment())":
+      return Object.getPrototypeOf(new Intl.Segmenter().segment());
+    case "Temporal":
+      return Temporal;
+  }
+  throw new Test262Error("wellKnownIntrinsicObjects port has no static form for " + source);
+}
+
+const WellKnownIntrinsicObjects: any[] = [
+  { name: "%AggregateError%", source: "AggregateError" },
+  { name: "%Array%", source: "Array" },
+  { name: "%ArrayBuffer%", source: "ArrayBuffer" },
+  { name: "%ArrayIteratorPrototype%", source: "Object.getPrototypeOf([][Symbol.iterator]())" },
+  { name: "%AsyncFromSyncIteratorPrototype%", source: "" },
+  { name: "%AsyncFunction%", source: "(async function() {}).constructor" },
+  { name: "%AsyncGeneratorFunction%", source: "(async function* () {}).constructor" },
+  { name: "%AsyncGeneratorPrototype%", source: "Object.getPrototypeOf(async function* () {}).prototype" },
+  { name: "%AsyncIteratorPrototype%", source: "Object.getPrototypeOf(Object.getPrototypeOf(async function* () {}).prototype)" },
+  { name: "%Atomics%", source: "Atomics" },
+  { name: "%BigInt%", source: "BigInt" },
+  { name: "%BigInt64Array%", source: "BigInt64Array" },
+  { name: "%BigUint64Array%", source: "BigUint64Array" },
+  { name: "%Boolean%", source: "Boolean" },
+  { name: "%DataView%", source: "DataView" },
+  { name: "%Date%", source: "Date" },
+  { name: "%decodeURI%", source: "decodeURI" },
+  { name: "%decodeURIComponent%", source: "decodeURIComponent" },
+  { name: "%encodeURI%", source: "encodeURI" },
+  { name: "%encodeURIComponent%", source: "encodeURIComponent" },
+  { name: "%Error%", source: "Error" },
+  { name: "%eval%", source: "eval" },
+  { name: "%EvalError%", source: "EvalError" },
+  { name: "%FinalizationRegistry%", source: "FinalizationRegistry" },
+  { name: "%Float32Array%", source: "Float32Array" },
+  { name: "%Float64Array%", source: "Float64Array" },
+  { name: "%ForInIteratorPrototype%", source: "" },
+  { name: "%Function%", source: "Function" },
+  { name: "%GeneratorFunction%", source: "(function* () {}).constructor" },
+  { name: "%GeneratorPrototype%", source: "Object.getPrototypeOf(function * () {}).prototype" },
+  { name: "%Int8Array%", source: "Int8Array" },
+  { name: "%Int16Array%", source: "Int16Array" },
+  { name: "%Int32Array%", source: "Int32Array" },
+  { name: "%isFinite%", source: "isFinite" },
+  { name: "%isNaN%", source: "isNaN" },
+  { name: "%Iterator%", source: "typeof Iterator !== \"undefined\" ? Iterator : Object.getPrototypeOf(Object.getPrototypeOf([][Symbol.iterator]())).constructor" },
+  { name: "%IteratorHelperPrototype%", source: "Object.getPrototypeOf(Iterator.from([]).drop(0))" },
+  { name: "%JSON%", source: "JSON" },
+  { name: "%Map%", source: "Map" },
+  { name: "%MapIteratorPrototype%", source: "Object.getPrototypeOf(new Map()[Symbol.iterator]())" },
+  { name: "%Math%", source: "Math" },
+  { name: "%Number%", source: "Number" },
+  { name: "%Object%", source: "Object" },
+  { name: "%parseFloat%", source: "parseFloat" },
+  { name: "%parseInt%", source: "parseInt" },
+  { name: "%Promise%", source: "Promise" },
+  { name: "%Proxy%", source: "Proxy" },
+  { name: "%RangeError%", source: "RangeError" },
+  { name: "%ReferenceError%", source: "ReferenceError" },
+  { name: "%Reflect%", source: "Reflect" },
+  { name: "%RegExp%", source: "RegExp" },
+  { name: "%RegExpStringIteratorPrototype%", source: "Object.getPrototypeOf(RegExp.prototype[Symbol.matchAll](\"\"))" },
+  { name: "%Set%", source: "Set" },
+  { name: "%SetIteratorPrototype%", source: "Object.getPrototypeOf(new Set()[Symbol.iterator]())" },
+  { name: "%SharedArrayBuffer%", source: "SharedArrayBuffer" },
+  { name: "%String%", source: "String" },
+  { name: "%StringIteratorPrototype%", source: "Object.getPrototypeOf(new String()[Symbol.iterator]())" },
+  { name: "%Symbol%", source: "Symbol" },
+  { name: "%SyntaxError%", source: "SyntaxError" },
+  { name: "%ThrowTypeError%", source: "(function() { \"use strict\"; return Object.getOwnPropertyDescriptor(arguments, \"callee\").get })()" },
+  { name: "%TypedArray%", source: "Object.getPrototypeOf(Uint8Array)" },
+  { name: "%TypeError%", source: "TypeError" },
+  { name: "%Uint8Array%", source: "Uint8Array" },
+  { name: "%Uint8ClampedArray%", source: "Uint8ClampedArray" },
+  { name: "%Uint16Array%", source: "Uint16Array" },
+  { name: "%Uint32Array%", source: "Uint32Array" },
+  { name: "%URIError%", source: "URIError" },
+  { name: "%WeakMap%", source: "WeakMap" },
+  { name: "%WeakRef%", source: "WeakRef" },
+  { name: "%WeakSet%", source: "WeakSet" },
+  { name: "%WrapForValidIteratorPrototype%", source: "Object.getPrototypeOf(Iterator.from({ [Symbol.iterator](){ return {}; } }))" },
+  { name: "%escape%", source: "escape" },
+  { name: "%unescape%", source: "unescape" },
+  { name: "%Intl%", source: "Intl" },
+  { name: "%Intl.Collator%", source: "Intl.Collator" },
+  { name: "%Intl.DateTimeFormat%", source: "Intl.DateTimeFormat" },
+  { name: "%Intl.DisplayNames%", source: "Intl.DisplayNames" },
+  { name: "%Intl.DurationFormat%", source: "Intl.DurationFormat" },
+  { name: "%Intl.ListFormat%", source: "Intl.ListFormat" },
+  { name: "%Intl.Locale%", source: "Intl.Locale" },
+  { name: "%Intl.NumberFormat%", source: "Intl.NumberFormat" },
+  { name: "%Intl.PluralRules%", source: "Intl.PluralRules" },
+  { name: "%Intl.RelativeTimeFormat%", source: "Intl.RelativeTimeFormat" },
+  { name: "%Intl.Segmenter%", source: "Intl.Segmenter" },
+  { name: "%IntlSegmentIteratorPrototype%", source: "Object.getPrototypeOf(new Intl.Segmenter().segment()[Symbol.iterator]())" },
+  { name: "%IntlSegmentsPrototype%", source: "Object.getPrototypeOf(new Intl.Segmenter().segment())" },
+  { name: "%Temporal%", source: "Temporal" },
+];
+
+WellKnownIntrinsicObjects.forEach((wkio: any) => {
+  var actual: any;
+
+  try {
+    actual = __t262_wkioEval(wkio.source);
+  } catch (exception) {
+    // Nothing to do here.
+  }
+
+  wkio.value = actual;
+});
+
+// Returns a well-known intrinsic object, if the implementation provides it.
+// Otherwise, throws.
+function getWellKnownIntrinsicObject(key: any): any {
+  for (var ix = 0; ix < WellKnownIntrinsicObjects.length; ix++) {
+    if (WellKnownIntrinsicObjects[ix].name === key) {
+      var value = WellKnownIntrinsicObjects[ix].value;
+      if (value !== undefined) return value;
+      throw new Test262Error("this implementation could not obtain " + key);
+    }
+  }
+  throw new Test262Error("unknown well-known intrinsic " + key);
 }
 
 // ─── sm/assertThrowsValue.js port (2026-09-08) ───

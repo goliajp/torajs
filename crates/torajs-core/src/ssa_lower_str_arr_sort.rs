@@ -21,6 +21,7 @@
 use crate::ast::{Expr, ExprId};
 use crate::ssa::{IPred, InstKind, Operand, Terminator, Type};
 use crate::ssa_lower::{ARR_LEN_OFF, LowerCtx};
+use crate::ssa_lower_call_recv_gate::undef_hof_recv;
 
 mod boxed;
 mod helper;
@@ -102,17 +103,18 @@ pub(crate) fn try_dispatch(
         // static test the HOF lane makes) owns a leading `__this`;
         // §23.1.3.30.2 binds it undefined. The helper fast path reads
         // the cell's flag at runtime instead.
-        let promoted = cmp_val.is_some()
-            && args.first().is_some_and(|&a0| {
-                matches!(ctx.ast.get_expr(a0),
-                    Expr::Closure { fn_name, .. } if ctx.ast.fnexpr_recv_fns.contains(fn_name))
-                    || ctx.ast.is_fnexpr_recv_use(a0)
-            });
+        let promoted = args.first().is_some_and(|&a0| {
+            matches!(ctx.ast.get_expr(a0),
+                Expr::Closure { fn_name, .. } if ctx.ast.fnexpr_recv_fns.contains(fn_name))
+                || ctx.ast.is_fnexpr_recv_use(a0)
+        });
+        let this_arg = match (cmp_val, cmp_ty, args.first()) {
+            (Some(cv), Some(ct), Some(&a0)) => undef_hof_recv(ctx, a0, cv, ct, promoted),
+            _ => None,
+        };
         let route = pred::CmpRoute {
             argv_face,
-            this_arg: promoted.then(|| {
-                Operand::Value(crate::ssa_lower_call_arr_ho_loop::emit_undef_any_box(ctx))
-            }),
+            this_arg,
         };
         // Perf Round 5 attack #1 (RFC 20260703-perf-arr-sort-nlogn):
         // a user comparator whose signature matches the element layout

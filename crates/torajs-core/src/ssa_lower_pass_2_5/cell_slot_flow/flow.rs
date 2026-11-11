@@ -5,7 +5,7 @@
 
 use std::cell::RefCell;
 
-use crate::ssa::id_hash::{HashMap, HashSet};
+use crate::ssa::id_hash::HashMap;
 use crate::ssa::{FuncId, Module, StructId, Type};
 
 use super::super::any_holds::AnyHolds;
@@ -226,8 +226,8 @@ impl<'a> Flow<'a> {
                 fn_addrs: HashMap::default(),
                 env_of: HashMap::default(),
                 loaded: HashMap::default(),
-                tested: HashSet::default(),
-                bits_of: HashMap::default(),
+                proven: Default::default(),
+                cur: crate::ssa::BlockId(0),
                 open: &mut self.open,
                 paths: &self.paths,
                 pins: self.pins.as_mut(),

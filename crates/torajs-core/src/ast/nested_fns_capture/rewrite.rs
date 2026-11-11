@@ -60,6 +60,9 @@ pub(super) fn rewrite_in_place(ast: &mut Ast, slot: &mut Stmt, shared: bool) {
     });
     ast.set_expr_span(eid, span);
     ast.fn_expr_exprs.insert(eid);
+    // `bind_new_target_param` ran over the function expressions before
+    // this one existed
+    crate::ast::new_target_param::bind_fn_expr_reads(ast, eid);
     // an async declaration that suspends over a frame keeps doing so
     // as a value (`lift_arrow_fns` names it)
     if ast.async_ssa.fns.contains(&name) {

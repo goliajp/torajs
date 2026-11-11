@@ -88,7 +88,10 @@ fn seed_returned_values(a: &mut Analysis<'_>, rk: SlotKeyId, r: &str, body: &[St
         a.any_object_seed(e, rk, r);
     }
     for e in lit_rets {
-        a.any_member_seed(e, rk, r);
+        match a.asserted_any_ann(e) {
+            Some(ann) => a.any_object_seed(e, rk, &ann),
+            None => a.any_member_seed(e, rk, r),
+        }
     }
 }
 

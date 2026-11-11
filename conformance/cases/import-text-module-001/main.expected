@@ -1,0 +1,6 @@
+string "line one\nline \"two\"\n"
+default true true
+3 bom
+string 0
+3 fffd
+"export const b: number = 2;\n" 2

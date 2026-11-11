@@ -137,7 +137,7 @@ pub(crate) unsafe fn settle_handler_return(result: *mut c_void, ret_repr: u8, va
         if reject_on_pending_throw(result) {
             return;
         }
-        if let Some(inner) = crate::then_adopt::returned_promise(ret_repr, value) {
+        if let Some(inner) = crate::then_adopt::adoptable_promise(ret_repr, value) {
             crate::then_adopt::adopt_into(result, inner);
             return;
         }

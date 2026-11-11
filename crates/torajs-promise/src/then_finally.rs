@@ -41,14 +41,9 @@ unsafe extern "C" {
     fn free(p: *mut c_void);
     fn __torajs_rc_inc(p: *mut c_void);
     fn __torajs_value_drop_heap(p: *mut c_void);
-    /// torajs-anyvalue — whether a promise cell's `then` is the
-    /// builtin's (no own entry, no `Promise.prototype.then` patch);
-    /// the bag and the patch table live on that side.
-    fn __torajs_promise_then_is_builtin(cell: *mut c_void) -> i64;
-    /// torajs-anyvalue — the Invoke of a non-builtin `then` on the
-    /// returned promise (§27.2.5.3 thenFinally / catchFinally's
-    /// `.then(thunk)`), then the wait on its answer. Consumes one
-    /// stake on each cell.
+    /// torajs-anyvalue — §27.2.5.3 thenFinally / catchFinally's
+    /// `PromiseResolve(C, result).then(thunk)` performed as written,
+    /// then the wait on its answer. Consumes one stake on each cell.
     fn __torajs_promise_finally_resettle(
         source: *mut c_void,
         inner: *mut c_void,
@@ -153,10 +148,10 @@ unsafe fn finish(source: *mut c_void, result: *mut c_void, ret_repr: u8, ret: i6
         if let Some(inner) = crate::then_adopt::returned_promise(ret_repr, ret) {
             // All three stakes move on: the two this call was handed,
             // and the handler's on what it returned.
-            if __torajs_promise_then_is_builtin(inner) == 0 {
-                __torajs_promise_finally_resettle(source, inner, result);
-            } else {
+            if torajs_rc::builtin_proto::ctor_watch::promise_adopt_unobservable(inner) {
                 __torajs_promise_finally_wait(source, inner, result);
+            } else {
+                __torajs_promise_finally_resettle(source, inner, result);
             }
             return;
         }

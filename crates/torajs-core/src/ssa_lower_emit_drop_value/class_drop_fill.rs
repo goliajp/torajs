@@ -21,7 +21,7 @@ use crate::ssa::{self, BlockId, FuncId, Module, Operand, Terminator, Type};
 use crate::ssa_lower::Intrinsics;
 use crate::ssa_lower_emit_drop_value::class_drop::{Cx, branch, emit_release};
 use crate::ssa_lower_emit_drop_value::class_drop_cells::emit_is_undef;
-use crate::ssa_lower_emit_drop_value::class_drop_setup::ClassDropFn;
+use crate::ssa_lower_emit_drop_value::class_drop_setup::{ClassDropFn, tags_and_named};
 use crate::ssa_lower_emit_drop_value::class_drop_worklist as worklist;
 
 /// A per-cell test of a release fn.
@@ -273,37 +273,4 @@ pub(crate) fn populate_class_drop_bodies(
         class_sids,
         names,
     }
-}
-
-/// The class tags of every sid (sorted), and the classes whose layout
-/// holds an array field by their internal name.
-type TagsAndNamed<'a> = (HashMap<u32, Vec<u32>>, Vec<(&'a str, u32)>);
-
-/// [`TagsAndNamed`], gathered in one pass over `class_name_to_tag`.
-fn tags_and_named<'a>(
-    class_name_to_tag: &'a HashMap<String, u32>,
-    sid_of: &impl Fn(&String) -> Option<u32>,
-    struct_layouts: &[Vec<(PropKey, Type)>],
-    anon_stamp_pool: &crate::ssa_lower_anon_stamp::AnonStampPoolCell,
-    class_sids: &HashSet<u32>,
-) -> TagsAndNamed<'a> {
-    let mut tags: HashMap<u32, Vec<u32>> = HashMap::new();
-    let holds_arr =
-        |sid: u32| (struct_layouts[sid as usize].iter()).any(|(_, t)| matches!(t, Type::Arr(_)));
-    let mut named: Vec<(&str, u32)> = Vec::new();
-    for (cn, tag) in class_name_to_tag {
-        if let Some(sid) = sid_of(cn) {
-            tags.entry(sid).or_default().push(*tag);
-            if holds_arr(sid) {
-                named.push((cn.as_str(), sid));
-            }
-        }
-    }
-    for (sid, tag) in anon_stamp_pool.borrow().sid_to_tag_iter() {
-        if !class_sids.contains(&sid.0) {
-            tags.entry(sid.0).or_insert_with(|| vec![0]).push(tag);
-        }
-    }
-    tags.values_mut().for_each(|t| t.sort_unstable());
-    (tags, named)
 }

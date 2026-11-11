@@ -108,6 +108,22 @@ impl Analysis<'_> {
         self.seed_number_faces(key, Some(ann), &mut seen);
     }
 
+    /// The type an assertion out of `any` asserts (`v as P[]`): the
+    /// binding or return it reaches casts the value into that type
+    /// (`LowerCtx::cast_asserted_any`), so its faces seed as an `any`
+    /// write's do.
+    pub(super) fn asserted_any_ann(&self, e: ExprId) -> Option<String> {
+        match self.ast.get_expr(e) {
+            Expr::As { expr, ty_ann }
+                if ty_ann != "__nonnull__"
+                    && self.expr_types.get(expr) == Some(&crate::check::Type::Any) =>
+            {
+                Some(ty_ann.clone())
+            }
+            _ => None,
+        }
+    }
+
     /// Does `site` sit in a body no call can enter (`idle_bodies`)?
     pub(super) fn is_idle(&self, site: ExprId) -> bool {
         let (ast, retargets, types) = (self.ast, self.retargets, self.expr_types);

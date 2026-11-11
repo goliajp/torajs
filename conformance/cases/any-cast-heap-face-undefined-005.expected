@@ -1,0 +1,20 @@
+true true true
+undefined undefined undefined undefined undefined
+true undefined
+true undefined
+true undefined
+for-of true
+destructure true
+spread true
+keys true
+0 0
+0 true
+3 1
+str string
+0
+true undefined
+2 1
+true
+7 1 true 2 1
+6 BB 4.5 number
+true undefined ret fallback

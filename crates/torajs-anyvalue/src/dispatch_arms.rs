@@ -329,10 +329,10 @@ pub unsafe fn weak_arm_impl(
 pub unsafe fn num_arm_impl(
     recv: AnyValue,
     mid: i64,
-    _name_str: *const u8,
+    name_str: *const u8,
     _recv_slot: *mut u64,
     argv: *const u64,
     argc: i64,
 ) -> AnyValue {
-    unsafe { crate::method_call_num::number_method(recv, mid, argv, argc) }
+    unsafe { crate::method_call_num::number_method(recv, mid, name_str, argv, argc) }
 }

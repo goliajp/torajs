@@ -31,12 +31,15 @@ pub(crate) const SUBSTR_UNDEF_CELL_SYM: &str = "___TORAJS_SUBSTR_UNDEF_CELL";
 pub(crate) const LATIN1_TRIM_WS_SYM: &str = "___TORAJS_LATIN1_TRIM_WS";
 /// torajs-rc's builtin prototype slots, one pointer per tag.
 pub(crate) const BUILTIN_PROTO_SLOTS_SYM: &str = "___torajs_builtin_proto_slots";
+/// torajs-rc's class-touched table, one u32 of bits per class tag
+/// (`torajs_abi::dynobj::CLASS_TOUCHED_*`).
+pub(crate) const CLASS_TOUCHED_SYM: &str = "___torajs_class_touched";
 
 /// Every runtime definition the SSA names by one of the constants
 /// above rather than through a declaration. The SSA spells a runtime
 /// name the way Mach-O does, the C name behind one underscore; the
 /// link configuration of another format respells exactly these.
-pub const RUNTIME_SYMBOLS: [&str; 12] = [
+pub const RUNTIME_SYMBOLS: [&str; 13] = [
     THROW_ACTIVE_SYM,
     WEAKREF_ACTIVE_SYM,
     TAIL_ARGV_SYM,
@@ -49,6 +52,7 @@ pub const RUNTIME_SYMBOLS: [&str; 12] = [
     SUBSTR_UNDEF_CELL_SYM,
     LATIN1_TRIM_WS_SYM,
     BUILTIN_PROTO_SLOTS_SYM,
+    CLASS_TOUCHED_SYM,
 ];
 /// The name prefix of a function's owned copy and its adapter
 /// (`ssa_lower_tail_call::own`). The adapter's call of the copy is its tail

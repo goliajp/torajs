@@ -13,6 +13,17 @@ pub unsafe extern "C" fn __torajs_builtin_proto_note_key(
 ) {
 }
 
+// Faithful no-op double: besides the singletons, the user note only
+// reaches watched class objects, and no unit test wires a class.
+/// # Safety
+/// Test stub; dereferences none of its arguments.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn __torajs_builtin_proto_note_user_key(
+    _obj: *const core::ffi::c_void,
+    _key: *const core::ffi::c_void,
+) {
+}
+
 // Faithful double for the same reason: no unit test mints a
 // `<Ctor>.prototype` singleton, so the real probe answers 0 here too.
 /// # Safety

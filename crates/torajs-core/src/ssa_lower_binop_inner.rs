@@ -36,6 +36,7 @@ pub(crate) mod add_str_coerce;
 use crate::ast::BinOp as AstBinOp;
 use crate::ssa::{Operand, Type};
 use crate::ssa_lower::LowerCtx;
+use crate::ssa_lower_any_box_call_arg::ReadBox;
 
 pub(crate) fn lower(ctx: &mut LowerCtx, op: AstBinOp, a: Operand, b: Operand) -> Operand {
     // V3-18 m3 — `==` / `!=` short-circuit folds for null /
@@ -80,7 +81,16 @@ pub(crate) fn lower(ctx: &mut LowerCtx, op: AstBinOp, a: Operand, b: Operand) ->
     // `-` / `*` / `/` / `%` deliberately do NOT come here: ToNumeric
     // has no answer but a number, so they keep the static f64 lane in
     // `coerce_object_operands` below.
-    let (a, b) = box_object_operands_for_any_lane(ctx, op, a, b);
+    let (a, b, held) = box_object_operands_for_any_lane(ctx, op, a, b);
+    let v = lower_after_box(ctx, op, a, b);
+    // a string view's box is the kernel's to read, not to keep
+    for h in held.into_iter().flatten() {
+        ctx.release_read_box(h);
+    }
+    v
+}
+
+fn lower_after_box(ctx: &mut LowerCtx, op: AstBinOp, a: Operand, b: Operand) -> Operand {
     if let Some(v) = crate::ssa_lower_binop_inner_any_arith::try_lower(ctx, op, a, b) {
         return v;
     }
@@ -227,7 +237,7 @@ fn box_object_operands_for_any_lane(
     op: AstBinOp,
     a: Operand,
     b: Operand,
-) -> (Operand, Operand) {
+) -> (Operand, Operand, [Option<ReadBox>; 2]) {
     let stringish = |t: &Type| matches!(t, Type::Str | Type::Substr);
     let a_str = stringish(&ctx.operand_ty(&a));
     let b_str = stringish(&ctx.operand_ty(&b));
@@ -289,24 +299,28 @@ fn box_object_operands_for_any_lane(
             (ctx.binop.left_nullable_str, a_str),
             (ctx.binop.right_nullable_str, b_str),
         );
-    if nullable_str_pair {
-        let a = if a_str { ctx.box_to_any(a) } else { a };
-        let b = if b_str { ctx.box_to_any(b) } else { b };
-        return (a, b);
-    }
-    let a_obj = coercible(ctx, &a);
-    let b_obj = coercible(ctx, &b);
-    if !a_obj && !b_obj {
-        return (a, b);
-    }
-    // A String side this operator does NOT ToNumeric blocks the whole
-    // boxing — the concat / lexicographic lane owns the pair.
-    if !str_lane && (a_str || b_str) {
-        return (a, b);
-    }
-    let a = if a_obj { ctx.box_to_any(a) } else { a };
-    let b = if b_obj { ctx.box_to_any(b) } else { b };
-    (a, b)
+    let (a_box, b_box) = if nullable_str_pair {
+        (a_str, b_str)
+    } else {
+        let a_obj = coercible(ctx, &a);
+        let b_obj = coercible(ctx, &b);
+        // A String side this operator does NOT ToNumeric blocks the
+        // whole boxing — the concat / lexicographic lane owns the pair.
+        if (!a_obj && !b_obj) || (!str_lane && (a_str || b_str)) {
+            return (a, b, [None, None]);
+        }
+        (a_obj, b_obj)
+    };
+    let boxed = |ctx: &mut LowerCtx, v: Operand, yes: bool| {
+        if !yes {
+            return (v, None);
+        }
+        let r = ctx.box_op_for_read(v);
+        (r.op, Some(r))
+    };
+    let (a, a_held) = boxed(ctx, a, a_box);
+    let (b, b_held) = boxed(ctx, b, b_box);
+    (a, b, [a_held, b_held])
 }
 
 fn coerce_object_operands(

@@ -115,3 +115,56 @@ fn a_spread_argument_ends_a_held_call_check() {
          const t: [number, number] = [1, 2]; console.log(g(...t)) }\nf(add);\n",
     );
 }
+
+fn held_arr(body: &str) -> String {
+    format!("function f(v: any) {{ const s: number[] = v; {body} }}\nf([1]);\n")
+}
+
+#[test]
+fn a_held_array_binding_reads_its_declared_members() {
+    refused(
+        &held_arr("const n: string = s.length"),
+        "declared String, init has Number",
+    );
+    refused(
+        &held_arr("const n: string = s[0]"),
+        "declared String, init has Number",
+    );
+    accepted(&held_arr(
+        "const n: number = s.length + s[0]; console.log(n)",
+    ));
+}
+
+// a callback taking fewer parameters than the method hands it is one the
+// typed array call admits, and so does a held one
+#[test]
+fn a_held_array_binding_calls_its_methods_as_a_typed_one() {
+    accepted(
+        "function show(v: any): string { return typeof v }\n\
+         function f(v: any) { const a: any[] = v; a.forEach(show); \
+         console.log(a.map(show).join(\",\")) }\nf([1]);\n",
+    );
+}
+
+fn held_arr_of_str(body: &str) -> String {
+    format!("function f(v: any) {{ const s: string[] = v; {body} }}\nf([\"abc\"]);\n")
+}
+
+// a builtin method read off a held string may leave its optional
+// parameters out, as on a typed string; the arguments given still meet
+// theirs
+#[test]
+fn a_builtin_method_off_a_held_read_leaves_optional_arguments_out() {
+    accepted(&held_arr_of_str(
+        "const t: string = s[0].slice(1) + s[0].indexOf(\"b\"); console.log(t)",
+    ));
+    accepted(
+        "class N { s: string = \"\" }\n\
+         function f(v: any) { const q: N = v; console.log(q.s.slice(1), q.s.split(\"b\")) }\n\
+         f(new N());\n",
+    );
+    refused(
+        &held_arr_of_str("console.log(s[0].slice(\"x\"))"),
+        "argument 0: expected Number, got String",
+    );
+}

@@ -100,6 +100,10 @@ impl FnTable {
         self.0.insert(name.into(), id)
     }
 
+    pub fn remove(&mut self, name: &str) -> Option<FuncId> {
+        self.0.remove(name)
+    }
+
     pub fn reserve(&mut self, additional: usize) {
         self.0.reserve(additional);
     }

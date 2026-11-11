@@ -40,6 +40,10 @@ pub(crate) fn face(c: &Checker, ast: &Ast, eid: ExprId) -> Option<Type> {
             expr,
         } => face(c, ast, *expr).map(|_| Type::Number),
         Expr::Member { obj, name } => member_face(c, ast, &face(c, ast, *obj)?, name),
+        Expr::Index { obj, index } => match face(c, ast, *obj)? {
+            Type::Array(el) if c.expr_types.get(index) == Some(&Type::Number) => Some(*el),
+            _ => None,
+        },
         Expr::Call { callee, args } => {
             match super::face_class::callee_face(c, ast, *callee, args)?.0 {
                 Type::Function(_, ret) => Some(*ret),

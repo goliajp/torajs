@@ -153,7 +153,7 @@ fn widen_latin1_to_utf16(src: &[u8]) -> alloc::vec::Vec<u8> {
 /// return either a borrowed payload (same-encoding fast path) or
 /// an owned widened buffer (Latin-1 needle widened to UTF-16) under
 /// a single byte-slice API.
-pub(crate) enum PayloadBuf<'a> {
+pub enum PayloadBuf<'a> {
     Borrowed(&'a [u8]),
     Owned(alloc::vec::Vec<u8>),
 }

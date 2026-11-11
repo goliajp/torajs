@@ -75,11 +75,21 @@ pub fn out_count(s: &[u8], sep: &[u8], stride: usize) -> u64 {
 /// Both `s` and `sep` must be valid flat Str heap blocks.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn __torajs_str_split_count(s: *const u8, sep: *const u8) -> i64 {
+    unsafe { split_count_with::<crate::arg_read::OwnedArg>(s, sep) }
+}
+
+/// [`__torajs_str_split_count`]'s body; `R` reads the separator.
+///
+/// # Safety
+/// `s` must be a valid Str heap block; `sep` a block `R` reads.
+#[inline(always)]
+pub unsafe fn split_count_with<R: crate::arg_read::ArgRead>(s: *const u8, sep: *const u8) -> i64 {
     let (s_payload, _, s_latin1) = unsafe { super::ops::str_view(s) };
-    let (sep_payload, _, sep_latin1) = unsafe { super::ops::str_view(sep) };
+    let (sep_buf, sep_len, sep_latin1) = unsafe { R::read(s_latin1, sep) };
+    let sep_payload = sep_buf.as_ref();
     // the dominant shape, answered before the general count's frame
     // (it saves a dozen registers) is set up
-    if s_latin1 && sep_latin1 && sep_payload.len() == 1 {
+    if s_latin1 && sep_latin1 && sep_len == 1 {
         return super::count_byte::count_byte_inline(s_payload, sep_payload[0]) as i64 + 1;
     }
     count_general(s_payload, s_latin1, sep_payload, sep_latin1)

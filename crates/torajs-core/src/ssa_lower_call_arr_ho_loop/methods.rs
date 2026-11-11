@@ -8,6 +8,7 @@
 use super::dispatch::{cb_args, emit_do_call, emit_undef_any_box};
 use crate::ssa::{FuncId, InstKind, Operand, Terminator, Type, ValueId};
 use crate::ssa_lower::{LowerCtx, PreReserveState};
+use crate::ssa_lower_call_recv_gate::HofRecv;
 
 mod hole;
 pub(super) use hole::emit_map_hole_block;
@@ -21,7 +22,7 @@ pub(super) fn emit_map(
     known_fid: Option<FuncId>,
     fn_val: &Operand,
     fn_ty: Type,
-    this_arg: Option<&Operand>,
+    this_arg: Option<&HofRecv>,
     i_now: ValueId,
     src_arr: ValueId,
     cb_arity: usize,
@@ -40,7 +41,7 @@ pub(super) fn emit_map(
             fn_val,
             fn_ty,
             cb_args(this_arg, elem, i_now, src_arr, cb_arity),
-            usize::from(this_arg.is_some()),
+            this_arg,
             3,
             argv_face,
         );
@@ -56,7 +57,7 @@ pub(super) fn emit_map(
             fn_val,
             fn_ty,
             cb_args(this_arg, elem, i_now, src_arr, cb_arity),
-            usize::from(this_arg.is_some()),
+            this_arg,
             3,
             argv_face,
         );
@@ -101,7 +102,7 @@ pub(super) fn emit_filter(
     known_fid: Option<FuncId>,
     fn_val: &Operand,
     fn_ty: Type,
-    this_arg: Option<&Operand>,
+    this_arg: Option<&HofRecv>,
     i_now: ValueId,
     src_arr: ValueId,
     cb_arity: usize,
@@ -116,7 +117,7 @@ pub(super) fn emit_filter(
             fn_val,
             fn_ty,
             cb_args(this_arg, elem, i_now, src_arr, cb_arity),
-            usize::from(this_arg.is_some()),
+            this_arg,
             3,
             argv_face,
         );
@@ -128,7 +129,7 @@ pub(super) fn emit_filter(
         fn_val,
         fn_ty,
         cb_args(this_arg, elem, i_now, src_arr, cb_arity),
-        usize::from(this_arg.is_some()),
+        this_arg,
         3,
         argv_face,
     );
@@ -192,7 +193,7 @@ pub(super) fn emit_reduce(
     acc_slot: Option<ValueId>,
     acc_ty: Type,
     elem: ValueId,
-    this_arg: Option<&Operand>,
+    this_arg: Option<&HofRecv>,
     known_fid: Option<FuncId>,
     fn_val: &Operand,
     fn_ty: Type,
@@ -212,10 +213,9 @@ pub(super) fn emit_reduce(
     // RFC 20260905 residue 1 — a promoted reducer's leading `__this`
     // (undefined, §23.1.3.24 step 8.b.iii) rides ahead of the
     // accumulator and is skipped when aligning against the sig.
-    let mut reduce_args: Vec<Operand> = this_arg.cloned().into_iter().collect();
+    let mut reduce_args: Vec<Operand> = this_arg.map(|r| r.op).into_iter().collect();
     reduce_args.push(Operand::Value(acc_now));
     reduce_args.push(Operand::Value(elem));
-    let sig_skip = usize::from(this_arg.is_some());
     // An argv-face reducer packs the WHOLE spec list — its sig's
     // params are the synthetic argv head, not positional slots.
     if cb_arity >= 3 || argv_face {
@@ -235,7 +235,7 @@ pub(super) fn emit_reduce(
             fn_val,
             fn_ty,
             reduce_args,
-            sig_skip,
+            this_arg,
             4,
             argv_face,
         );
@@ -247,7 +247,7 @@ pub(super) fn emit_reduce(
             fn_val,
             fn_ty,
             reduce_args,
-            sig_skip,
+            this_arg,
             4,
             argv_face,
         );

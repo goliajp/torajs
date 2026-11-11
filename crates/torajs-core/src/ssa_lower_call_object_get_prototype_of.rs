@@ -79,55 +79,8 @@ pub(crate) fn try_lower(
     if let Some(res) = lower_nullish_or_any_gate(ctx, args[0], is_reflect) {
         return Some(res);
     }
-    // RFC 20260713 blade 5 cut 4 — a generator factory fn as the
-    // receiver: `Object.getPrototypeOf(g)` answers the
-    // %GeneratorFunction.prototype% / %AsyncGeneratorFunction
-    // .prototype% intrinsic singleton per §27.3 (compile-time
-    // resolved from the factory name; the fn value itself is never
-    // materialized).
-    if let Expr::Ident(fn_name) = ctx.ast.get_expr(args[0])
-        && ctx.ast.generator_factory_classes.contains_key(fn_name)
-    {
-        let kind: i64 = if ctx.ast.async_generator_fns.contains(fn_name) {
-            1
-        } else {
-            0
-        };
-        let v = ctx.f.append_inst(
-            ctx.cur_block,
-            InstKind::Call(ctx.intrinsics.genfn_proto, vec![Operand::ConstI64(kind)]),
-            Type::Any,
-            None,
-        );
-        return Some(Operand::Value(v));
-    }
-    // Ordinary top-level fn receiver — §10.2 a function's
-    // [[Prototype]] is %Function.prototype% (builtin-proto tag 13),
-    // mirroring the runtime classifier's Tag::Closure answer. Bare
-    // fn idents lower to non-refcounted FnSig operands, which used
-    // to fall through to the null arm.
-    if let Expr::Ident(fn_name) = ctx.ast.get_expr(args[0])
-        && ctx.fn_table.contains_key(fn_name)
-    {
-        let proto = ctx.f.append_inst(
-            ctx.cur_block,
-            InstKind::Call(
-                ctx.intrinsics.get_builtin_prototype,
-                vec![Operand::ConstI64(13)],
-            ),
-            Type::Ptr,
-            None,
-        );
-        // Owned box off the borrowed singleton slot — the consumer's
-        // drop balances (see any_boxed_builtin_proto's twin note).
-        ctx.emit_rc_inc(Operand::Value(proto));
-        let v = ctx.f.append_inst(
-            ctx.cur_block,
-            InstKind::BoxAny(4, Operand::Value(proto)),
-            Type::Any,
-            None,
-        );
-        return Some(Operand::Value(v));
+    if let Some(res) = crate::ssa_lower_member_fn_intro::fn_ctor::proto_of_decl(ctx, args[0]) {
+        return Some(res);
     }
     // BORROW semantics — see module doc for rc-balance rationale.
     let v = ctx.lower_expr(args[0]);

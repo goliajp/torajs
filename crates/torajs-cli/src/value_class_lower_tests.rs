@@ -72,3 +72,49 @@ fn a_view_shadowed_in_a_block_lowers_in_agreement() {
     let tail = "const t = ts[0]\n{\n  const t = ts[1]\n  s = s + t.kind\n}\ns = s + t.kind\n";
     admitted_and_lowered(&BASE.replace("TAIL", tail));
 }
+
+/// A container whose method hands its receiver to a function: the copy
+/// of that function taking the receiver as `any` (for the method's twin)
+/// makes the arrays the container's field holds `any` arrays.
+const HANDED_ON: &str = "class Token {
+  kind: number
+  value: number
+  constructor(kind: number, value: number) {
+    this.kind = kind
+    this.value = value
+  }
+}
+class P {
+  toks: Token[]
+  pos: number
+  constructor(toks: Token[]) {
+    this.toks = toks
+    this.pos = 0
+  }
+  f(): number {
+    if (this.pos > 3) return 0
+    this.pos = this.pos + 1
+    return CALL
+  }
+}
+function nested(n: number, p: P): number {
+  return n + p.f()
+}
+function lex(spec: number[]): Token[] {
+  const out: Token[] = []
+  for (let i = 0; i < spec.length; i = i + 2) {
+    out.push(new Token(spec[i], spec[i + 1]))
+  }
+  return out
+}
+const p = new P(lex([1, 2, 3, 4]))
+console.log(p.f(), p.toks.length)
+";
+
+#[test]
+fn an_array_the_width_analysis_hands_to_any_keeps_the_class_out() {
+    let src = HANDED_ON.replace("CALL", "nested(0, this)");
+    assert_eq!(classes(&src), Vec::<String>::new(), "{src}");
+    // the same program calling the method directly admits it
+    admitted_and_lowered(&HANDED_ON.replace("CALL", "this.f()"));
+}

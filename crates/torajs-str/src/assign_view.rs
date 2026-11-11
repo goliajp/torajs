@@ -123,7 +123,6 @@ mod tests {
     use crate::block::{__torajs_str_free, StrBlock};
     use crate::layout::{STR_POOL_PAYLOADS, byte_capacity};
     use alloc::vec::Vec;
-    use torajs_rc::FLAG_STATIC_LITERAL;
 
     fn latin1(payload: &[u8]) -> *mut u8 {
         let mut b = StrBlock::alloc_with_encoding(payload.len() as u32, true);
@@ -151,7 +150,7 @@ mod tests {
 
     fn view(parent: *mut u8, offset: u64, len: u64) -> [u64; 4] {
         [
-            (FLAG_STATIC_LITERAL as u64) << 48,
+            torajs_abi::str::STACK_VIEW_HEADER,
             len,
             parent as u64,
             offset,

@@ -47,11 +47,12 @@ use crate::cmd_build_dispatch_judge_ctor_uses::{GOPD, KEYED_READERS, Use, use_li
 
 /// Readers that hand out every own property or answer a constructor
 /// directly — any call may surface a constructor cell.
-const OPEN_READERS: [&str; 2] = [
+const OPEN_READERS: [&str; 3] = [
     "__torajs_anyv_get_property_descriptors",
-    // typed `f.constructor` on a closure answers the builtin
-    // Function / AsyncFunction cell through its own entry
+    // typed `f.constructor` on a closure or on a declared function's
+    // bare value answers the builtin constructor cell of its flavor
     "__torajs_closure_ctor_value",
+    "__torajs_fnprops_ctor_value",
 ];
 
 /// The any-lane keyed read that answers the tag and leaves the value

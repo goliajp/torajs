@@ -59,7 +59,8 @@ pub(crate) fn owns_species(proto_tag: i64) -> bool {
 }
 
 /// Install the accessor into a freshly minted constructor cell's
-/// props slot, allocating the dict.
+/// props slot, allocating the dict; %Promise%'s dict is watched for
+/// user writes.
 ///
 /// # Safety
 /// `props_slot` is the unpublished cell's null props slot.
@@ -75,6 +76,9 @@ pub(crate) unsafe fn install(proto_tag: i64, props_slot: *mut *mut c_void) {
         let key = symbol_static::well_known_singleton(WK_SPECIES) as *mut c_void;
         __torajs_dynobj_define_plain(props_slot, key, ANY_HEAP, pair as u64, ACCESSOR_ENTRY_FLAGS);
         INSTALLED_PAIR[proto_tag as usize].store(pair as u64, Ordering::Relaxed);
+        if proto_tag as usize == torajs_rc::builtin_proto::ctor_watch::PROMISE_PROTO_TAG {
+            torajs_rc::builtin_proto::ctor_watch::watch_promise_ctor_dict(*props_slot);
+        }
     }
 }
 

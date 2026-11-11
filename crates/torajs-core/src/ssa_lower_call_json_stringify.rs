@@ -107,17 +107,20 @@ pub(crate) fn try_lower(
         .as_ref()
         .is_some_and(|(_, t)| !matches!(t, Type::F64 | Type::I64 | Type::Str | Type::Bool));
     let gap = space_op.map(|(space, space_ty)| {
-        let boxed = if matches!(space_ty, Type::Any) {
-            space
-        } else {
-            ctx.box_to_any(space)
-        };
+        // the kernel only reads the box: a view's is released after it
+        let read = (!matches!(space_ty, Type::Any)).then(|| ctx.box_op_for_read(space));
         let g = ctx.f.append_inst(
             ctx.cur_block,
-            InstKind::Call(ctx.intrinsics.anyv_json_gap_str, vec![boxed]),
+            InstKind::Call(
+                ctx.intrinsics.anyv_json_gap_str,
+                vec![read.as_ref().map_or(space, |b| b.op)],
+            ),
             Type::Str,
             None,
         );
+        if let Some(b) = read {
+            ctx.release_read_box(b);
+        }
         Operand::Value(g)
     });
     if gap_may_throw && let Some(g) = gap {
@@ -128,13 +131,14 @@ pub(crate) fn try_lower(
     // — the whole walk moves into the kernel, with the value boxed
     // into the any lane the kernel serializes.
     if let Some(rep) = replacer_op {
-        let boxed = ctx.box_to_any_from_expr(args[0], arg_op);
+        // the kernel only reads the value's box: a view's is released after it
+        let read = ctx.box_for_read(args[0], arg_op);
         let gap_arg = gap.unwrap_or(Operand::ConstPtrNull);
         let out = ctx.f.append_inst(
             ctx.cur_block,
             InstKind::Call(
                 ctx.intrinsics.json_stringify_full,
-                vec![boxed, rep, gap_arg, Operand::ConstI64(0)],
+                vec![read.op, rep, gap_arg, Operand::ConstI64(0)],
             ),
             Type::Str,
             None,
@@ -142,6 +146,7 @@ pub(crate) fn try_lower(
         if let Some(g) = gap {
             ctx.emit_drop_value(g, Type::Str);
         }
+        ctx.release_read_box(read);
         ctx.emit_throw_check_releasing(args[0], &arg_raw);
         release_extra_args(ctx, &replacer_raw, &space_raw);
         return Some(Operand::Value(out));

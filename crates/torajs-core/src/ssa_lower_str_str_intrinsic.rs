@@ -23,6 +23,8 @@ use crate::ast::ExprId;
 use crate::ssa::{InstKind, Operand, Type};
 use crate::ssa_lower::LowerCtx;
 
+pub(crate) mod view_args;
+
 /// Dispatch the prepared `argv` through the appropriate runtime
 /// helper for `method`. Returns the resulting `Operand` (caller wraps
 /// in `Some` for the outer `try_dispatch` Option contract).
@@ -30,16 +32,17 @@ pub(crate) fn dispatch_intrinsic(
     ctx: &mut LowerCtx<'_>,
     method: &str,
     args: &[ExprId],
-    argv: Vec<Operand>,
+    mut argv: Vec<Operand>,
     owned_base: usize,
 ) -> Operand {
     // V3-18 m1.h.50 — indexOf / lastIndexOf 2-arg (needle, fromIndex)
     if matches!(method, "indexOf" | "lastIndexOf") && args.len() >= 2 {
         let target = if method == "indexOf" {
-            ctx.intrinsics.str_index_of_from
+            ctx.intrinsics.str_arg.index_of_from
         } else {
-            ctx.intrinsics.str_last_index_of_from
+            ctx.intrinsics.str_arg.last_index_of_from
         };
+        let target = view_args::twin(ctx, target, &mut argv);
         let v = ctx
             .f
             .append_inst(ctx.cur_block, InstKind::Call(target, argv), Type::I64, None);
@@ -49,10 +52,11 @@ pub(crate) fn dispatch_intrinsic(
     // V3-18 m1.h.51 — startsWith / endsWith / includes 2-arg
     if matches!(method, "startsWith" | "endsWith" | "includes") && args.len() >= 2 {
         let target = match method {
-            "startsWith" => ctx.intrinsics.str_starts_with_from,
-            "endsWith" => ctx.intrinsics.str_ends_with_from,
-            _ => ctx.intrinsics.str_includes_from,
+            "startsWith" => ctx.intrinsics.str_arg.starts_with_from,
+            "endsWith" => ctx.intrinsics.str_arg.ends_with_from,
+            _ => ctx.intrinsics.str_arg.includes_from,
         };
+        let target = view_args::twin(ctx, target, &mut argv);
         let v = ctx.f.append_inst(
             ctx.cur_block,
             InstKind::Call(target, argv),
@@ -106,6 +110,7 @@ pub(crate) fn dispatch_intrinsic(
         "localeCompare" => (ctx.intrinsics.str_locale_compare, Type::I64),
         _ => unreachable!(),
     };
+    let target = view_args::twin(ctx, target, &mut argv);
     let v = ctx
         .f
         .append_inst(ctx.cur_block, InstKind::Call(target, argv), ret_ty, None);
@@ -141,7 +146,7 @@ pub(crate) fn builds_past_input(method: &str) -> bool {
 /// temps) now that the helper call has consumed them. The base
 /// index keeps a nested str-method lowering (an arg expression that
 /// is itself a str method call) from draining its caller's parks.
-fn drain_owned_temps(ctx: &mut LowerCtx<'_>, owned_base: usize) {
+pub(crate) fn drain_owned_temps(ctx: &mut LowerCtx<'_>, owned_base: usize) {
     let temps: Vec<_> = ctx.temps.argv_owned.split_off(owned_base);
     for (op, ty, tok) in temps {
         ctx.pop_throw_temp(tok);

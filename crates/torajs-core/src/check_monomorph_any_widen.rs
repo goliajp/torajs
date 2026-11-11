@@ -235,9 +235,8 @@ fn emit_widened_spec(
         } if name == fn_name => Some((params.clone(), return_type.clone(), body.clone())),
         _ => None,
     }) else {
-        // The admit gate verified the decl exists; an absent decl here
-        // would leave the site retargeted to an unknown name (loud at
-        // lower), never a silent wrong block.
+        // The admit gate verified the decl exists; an absent one leaves
+        // the site retargeted to an unknown name, loud at lower.
         return;
     };
     // 551-03 — a lifted closure body's `__env` head is not a user
@@ -289,15 +288,15 @@ fn emit_widened_spec(
     let saved_sites = std::mem::take(&mut c.generic_call_sites);
     let saved_pads = std::mem::take(&mut c.arity_pad_count);
     let saved_error_count = c.errors.len();
-    // Spec-local closure clones (RFC 20260731 channel). The rename
-    // keys are NOT retired into `generic_fn_names`: the original fn
-    // still lowers, so its closures' original construction sites stay
-    // live — retiring them would break the typed callers.
-    let (renamed, _) = clone_spec_closures(
+    // Spec-local closure clones, the speculative `__cm_` rewrites
+    // carried. The rename keys are NOT retired into `generic_fn_names`:
+    // the original fn still lowers, so its closures' construction sites
+    // stay live for the typed callers.
+    let (renamed, closure_ids) = clone_spec_closures(
         c,
         owned_ast,
         (suffix, &id_map),
-        (&no_subst, false),
+        (&no_subst, true),
         Some(&resets),
     );
     (owned_ast.any_widen_clones).extend(renamed.into_values().chain([mono_name.into()]));
@@ -309,6 +308,7 @@ fn emit_widened_spec(
         crate::let_widen::check_spec_stmt(c, owned_ast, &spec_decl);
     }
     c.errors.truncate(saved_error_count);
+    crate::check_monomorph_clone_tables::restore_clone(c, owned_ast, &id_map, &closure_ids);
     let inner_sites = std::mem::replace(&mut c.generic_call_sites, saved_sites);
     let inner_pads = std::mem::replace(&mut c.arity_pad_count, saved_pads);
     let mut inner: Vec<(ExprId, (String, Vec<Type>))> =

@@ -61,7 +61,10 @@ pub unsafe extern "C" fn __torajs_struct_proto_member_has(
         return 0;
     }
     let class_tag = unsafe { ptr.cast::<u8>().add(OBJ_CLASS_TAG_OFF).cast::<u32>().read() };
-    i64::from(unsafe { class_member_has(class_tag, key) })
+    // a table hit is stale once a user write reached the class's
+    // prototype chain: the caller then walks the prototype object itself
+    let hit = unsafe { class_member_has(class_tag, key) };
+    i64::from(hit && !unsafe { crate::struct_probe::touched::tables_stale(ptr, class_tag) })
 }
 
 /// Whether the class `class_tag` names registers `key` as a prototype

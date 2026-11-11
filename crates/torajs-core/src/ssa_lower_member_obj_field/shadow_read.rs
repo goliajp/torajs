@@ -51,11 +51,11 @@ pub(crate) fn mistyped(ctx: &LowerCtx<'_>, eid: ExprId, name: &str, slot_ty: Typ
 }
 
 /// A slot of a member the checker can retype: a number, a string, a
-/// boolean.
+/// boolean, a bigint.
 fn scalar_slot(slot_ty: Type) -> bool {
     matches!(
         slot_ty,
-        Type::F64 | Type::I64 | Type::I32 | Type::Bool | Type::Str | Type::Substr
+        Type::F64 | Type::I64 | Type::I32 | Type::Bool | Type::Str | Type::Substr | Type::BigInt
     )
 }
 
@@ -64,8 +64,8 @@ fn scalar_slot(slot_ty: Type) -> bool {
 /// the member: an `any` value, since the field may hold a value of
 /// another type.
 pub(crate) fn mistyped_field(ctx: &LowerCtx<'_>, name: &str, slot_ty: Type) -> bool {
-    // the checker retypes a scalar member only (a number, a string, a
-    // boolean); a heap member keeps its checked read. The slot's kind is
+    // the checker retypes a primitive member only (a number, a string,
+    // a boolean, a bigint); a heap member keeps its checked read. The slot's kind is
     // what `SlotKind::of_member` names on the checker's side.
     scalar_slot(slot_ty)
         && (ctx.ast.accessor_field_names).mistyped_read(name, SlotKind::of_slot(slot_ty))

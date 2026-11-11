@@ -45,7 +45,7 @@ pub(crate) fn guard_widened_defaults(
     for &(pi, d) in moved {
         let mut id_map = Vec::new();
         let d = crate::ssa_lower_deep_clone_expr::deep_clone_expr(ast, &mut id_map, d);
-        crate::check_monomorph_clone_tables::carry(ast, &id_map);
+        crate::ast::carry_pairs(ast, &mut id_map);
         let p = &params[pi];
         let kind = match p.type_ann.as_deref().map(str::trim) {
             Some(ann) if ann != "any" && !widened.contains(&pi) => {

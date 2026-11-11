@@ -92,21 +92,37 @@ pub(super) fn any_read(init: ExprId, ast: &Ast, types: &HashMap<ExprId, T>) -> b
         }
 }
 
-/// The checker type of a binding of struct or function type `ty` whose
-/// initializer is `v as A` with `v: any`: the cast keeps the box (an
-/// `as` converts nothing; a function slot may hold a callable that is
-/// no closure, a Proxy or a class object), so the binding is `any`,
-/// with or without an annotation, as the lowering binds it — `None`
-/// keeps `ty`.
-pub(crate) fn cast_face(ty: &T, init: ExprId, ast: &Ast, types: &HashMap<ExprId, T>) -> Option<T> {
-    (matches!(ty, T::Struct(_) | T::ClassRef(_) | T::Function(..)) && any_cast(init, ast, types))
-        .then_some(T::Any)
+/// Whether `init` is `v as A[]` with `v: any` and `v` no call whose
+/// typed lane decodes into the asserted layout ([`decoder_call`]).
+pub(crate) fn any_arr_cast(init: ExprId, ast: &Ast, types: &HashMap<ExprId, T>) -> bool {
+    matches!(ast.get_expr(init), Expr::As { expr, .. }
+        if types.get(expr) == Some(&T::Any) && !decoder_call(ast, *expr))
 }
 
-/// Whether a binding of checker type `ty` (an object type, a class or a
-/// function type) annotated `ann` holds the `any` value `init` reads,
-/// or one a later assignment stores into it (`widened`)
-/// (`super::held_any`).
+/// The checker type of a binding of struct, function or array type
+/// `ty` whose initializer is `v as A` with `v: any`: the cast keeps the
+/// box (an `as` converts nothing; a function slot may hold a callable
+/// that is no closure, a Proxy or a class object, an array slot
+/// `undefined` or an object that is no array), so the binding is
+/// `any`, with or without an annotation, as the lowering binds it —
+/// `None` keeps `ty`.
+pub(crate) fn cast_face(ty: &T, init: ExprId, ast: &Ast, types: &HashMap<ExprId, T>) -> Option<T> {
+    let held = match ty {
+        T::Struct(_) | T::ClassRef(_) | T::Function(..) => any_cast(init, ast, types),
+        T::Array(_) => any_arr_cast(init, ast, types),
+        _ => false,
+    };
+    held.then_some(T::Any)
+}
+
+/// Whether a binding of checker type `ty` (an object type, a class, a
+/// function type or an array) annotated `ann` holds the `any` value
+/// `init` reads, or one a later assignment stores into it (`widened`)
+/// (`super::held_any`). An array annotation converts nothing either: the
+/// value may be no array at all, and a typed or boxed-element layout
+/// could only hold one that is. So does a binding an array assertion
+/// out of `any` made `any` ([`cast_face`]): a function body reads the
+/// top-level one as a global declared with the asserted type.
 pub(crate) fn holds_any(
     ty: &T,
     (ann, init): (Option<&str>, ExprId),
@@ -114,12 +130,17 @@ pub(crate) fn holds_any(
     types: &HashMap<ExprId, T>,
     widened: bool,
 ) -> bool {
+    if *ty == T::Any {
+        return any_arr_cast(init, ast, types) && matches!(types.get(&init), Some(T::Array(_)));
+    }
     let inner = match ty {
         T::Nullable(t, _) => t,
         t => t,
     };
-    matches!(inner, T::Struct(_) | T::ClassRef(_) | T::Function(..))
-        && held_read(ann, init, (ast, types), widened)
+    matches!(
+        inner,
+        T::Struct(_) | T::ClassRef(_) | T::Function(..) | T::Array(_)
+    ) && held_read(ann, init, (ast, types), widened)
 }
 
 /// [`any_read`] or [`any_call`] into an annotated binding, or an `any`
@@ -143,7 +164,21 @@ fn held_read(
     let compiler_made = base.starts_with("__")
         && !base.starts_with("__inlobj(")
         && !crate::ast::is_fn_like_ann(base);
-    !compiler_made && (widened || any_read(init, ast, types) || any_call(init, ast, types))
+    !compiler_made
+        && (widened
+            || any_read(init, ast, types)
+            || any_call(init, ast, types)
+            || any_objlit(init, ast, types))
+}
+
+/// Whether `init` is an object literal the checker typed `any`: one
+/// with a member no struct layout expresses — a `__proto__: v`
+/// [[Prototype]] set (§B.3.1), a computed key, a spread of an `any`
+/// value. It builds a dynamic object, and the annotation converts
+/// nothing (§14.3.1.2): copying its fields into the declared layout
+/// dropped the prototype and every property the type does not name.
+fn any_objlit(init: ExprId, ast: &Ast, types: &HashMap<ExprId, T>) -> bool {
+    matches!(ast.get_expr(init), Expr::ObjectLit { .. }) && types.get(&init) == Some(&T::Any)
 }
 
 /// Whether `init` is a call answering an `any` value other than the two
@@ -193,6 +228,9 @@ pub(crate) fn value_repr(
         return Some(t);
     }
     let Type::Arr(id) = slot else { return None };
+    if any_arr_cast(init, ast, types) || held_read(ann, init, (ast, types), widened) {
+        return Some(Type::Any);
+    }
     (matches!(arr_layouts[id.0 as usize], Type::Obj(_))
         && (widened || has_dynamic_elem(init, ast, types)))
     .then(|| Type::Arr(crate::ssa_lower::intern_arr_layout(arr_layouts, Type::Any)))

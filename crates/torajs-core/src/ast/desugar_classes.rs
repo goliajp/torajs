@@ -210,12 +210,12 @@ fn desugar_class_decls(ast: &mut Ast) {
         &chain_methods,
     );
 
-    // Pass 2.5 — build static-member rewrite table (consumed by
-    // Pass 3 below). Extracted to `desugar_classes_statics.rs`
-    // sub-sibling (chunk 177, 2026-06-28) — pure function, no
-    // `&mut Ast` mutation.
+    // Pass 2.5 — the static-member rewrite table (consumed by Pass 3
+    // below), and the static-field slots the program reaches.
     let (static_member_rewrites, static_accessor_rewrites, inherited_static_owners) =
         super::desugar_classes_statics::build_static_member_rewrites(ast, &class_index);
+    ast.static_field_cell_slots =
+        super::desugar_classes_statics::reached::reached_static_slots(ast, &class_index);
 
     // Pass 3 — ClassDecl → TypeDecl replacement + per-class synthetic
     // FnDecl emission (ctor / methods / factory / static fields /

@@ -30,14 +30,29 @@
 //! entry through its own runtime entry rather than the any lane's
 //! method dispatcher, whose unknown-name id would keep every builtin
 //! family's dispatch arm in the artifact.
+//!
+//! The writes that can give an instance an own `m`, and a re-parent,
+//! can as well change a class prototype (`C.prototype.m = f`, a write
+//! through `Object.getPrototypeOf(c)`, `Object.setPrototypeOf(
+//! C.prototype, X)`). So a guarded method call first tests its static
+//! class's slot in the runtime's class-touched table, which the first
+//! user write to a prototype on that class's chain or below it raises
+//! (one load at a constant offset); raised, the call takes the taken
+//! branch, whose struct arm reads `m` by [[Get]].
 
 use crate::ast::{Expr, ExprId};
 use crate::ssa::{InstKind, Operand, Terminator, Type};
 use crate::ssa_lower::LowerCtx;
 
+mod accessor;
 mod guard;
 mod held;
+mod super_call;
+mod watch;
+pub(crate) use accessor::{accessor_guarded, guarded_getter, guarded_setter};
 use guard::{Guard, split_on_guard};
+pub(crate) use watch::emit_class_watch;
+use watch::{touched_slot, watches_class_protos};
 
 /// Lower call `eid` under the guard when it is a speculative
 /// class-method rewrite on a class-typed receiver in a program that can
@@ -48,9 +63,11 @@ pub(crate) fn try_lower(
     callee: ExprId,
     args: &[ExprId],
 ) -> Option<Operand> {
-    let fields = &ctx.ast.accessor_field_names;
-    if !ctx.ast.program_reparents && !fields.may_own_any() {
+    if !watches_class_protos(ctx) {
         return None;
+    }
+    if let Some(op) = super_call::try_lower(ctx, eid, callee, args) {
+        return Some(op);
     }
     let (recv_eid, name, user_args) = method_call_shape(ctx, eid, callee, args)?;
     let shadow = ctx.ast.accessor_field_names.may_own(&name);
@@ -72,6 +89,7 @@ pub(crate) fn try_lower(
     }
     let owned_recv = recv;
     let guard = Guard {
+        touched: Some(touched_slot(ctx, recv_eid)),
         reparent: ctx.ast.program_reparents,
         shadow: shadow.then_some(name.as_str()),
     };
@@ -114,60 +132,6 @@ pub(crate) fn try_lower(
             Operand::Value(r)
         },
     ))
-}
-
-/// A typed class-getter read `obj.name` (`fid` the getter body) under
-/// the same guard: a re-parented instance reads `name` through the any
-/// lane, which walks its user chain. `obj_val` is already lowered.
-pub(crate) fn guarded_getter(
-    ctx: &mut LowerCtx<'_>,
-    eid: ExprId,
-    obj_val: Operand,
-    name: &str,
-    static_read: impl FnOnce(&mut LowerCtx<'_>) -> Operand,
-) -> Operand {
-    let recv = obj_val;
-    let guard = Guard {
-        reparent: true,
-        shadow: None,
-    };
-    split_join(ctx, &obj_val, guard, static_read, |ctx| {
-        let boxed = ctx.box_to_any(recv);
-        crate::ssa_lower_any_member::lower_any_member_read(ctx, eid, boxed, name)
-    })
-}
-
-/// A typed class-setter write `obj.field = v` under the guard: a
-/// re-parented instance writes through the any lane, whose set walk
-/// finds its user chain's setter (or creates the own property).
-/// `v` is the lowered right-hand side, borrowed.
-pub(crate) fn guarded_setter(
-    ctx: &mut LowerCtx<'_>,
-    obj_val: Operand,
-    field: &str,
-    v: Operand,
-    static_call: impl FnOnce(&mut LowerCtx<'_>),
-) {
-    let guard = Guard {
-        reparent: true,
-        shadow: None,
-    };
-    let (dyn_blk, static_blk, join_blk) = split_on_guard(ctx, &obj_val, guard);
-    ctx.cur_block = static_blk;
-    static_call(ctx);
-    store_and_join(ctx, None, Operand::ConstI64(0), join_blk);
-    ctx.cur_block = dyn_blk;
-    // The member write takes the caller's +1 on a heap payload.
-    let ty = ctx.operand_ty(&v);
-    ctx.emit_owned_result_inc(v, ty);
-    let (tag, val) = ctx.box_to_tag_value(v);
-    let boxed = ctx.box_to_any(obj_val);
-    crate::ssa_lower_assign_member_any::emit_any_member_set(
-        ctx, boxed, field, tag, val, &None, false,
-    );
-    ctx.emit_throw_check(None);
-    store_and_join(ctx, None, Operand::ConstI64(0), join_blk);
-    ctx.cur_block = join_blk;
 }
 
 /// Split on `guard` over `recv`: `static_arm` lowers the class's own
@@ -243,8 +207,7 @@ fn method_call_shape(
     // `this.m()` inside a method: rewritten the same way, recorded
     // apart (no demotion decision exists for it). A method reached
     // through a re-parented instance's chain still runs with that
-    // instance as `this`. A super call is never recorded — it is
-    // static by spec.
+    // instance as `this`. A super call is never recorded.
     if let Some(member) = ctx.ast.cm_this_static_calls.get(&eid) {
         let Expr::Member { name, .. } = ctx.ast.get_expr(*member) else {
             return None;

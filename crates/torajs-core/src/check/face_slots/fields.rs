@@ -80,13 +80,24 @@ pub(crate) fn record_field_store(
 /// has not typed yet is not, and a reader of the census
 /// (`hidden_any::method_lits::opaque`) takes the literal as seen. An
 /// array literal's elements are recorded against a function element
-/// type instead.
+/// type instead. Each arm of a conditional is a value the slot takes.
 pub(crate) fn record_objlit_stores(
     checker: &mut Checker,
     ast: &Ast,
     slot_ty: &Type,
     value: ExprId,
 ) {
+    if let Expr::Ternary {
+        then_branch,
+        else_branch,
+        ..
+    } = ast.get_expr(value)
+    {
+        for arm in [*then_branch, *else_branch] {
+            record_objlit_stores(checker, ast, slot_ty, arm);
+        }
+        return;
+    }
     let Expr::ObjectLit { fields } = ast.get_expr(value) else {
         elems::record_arrlit_stores(checker, ast, slot_ty, value);
         return;

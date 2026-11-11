@@ -112,9 +112,10 @@ const SEEDS: [&str; 2] = [
 /// registers, the rc traffic, the ctor-side registries a reader can
 /// only query with a cell it already holds, and the prologue's
 /// prototype-chain links between private cells.
-const SINKS: [&str; 10] = [
+const SINKS: [&str; 11] = [
     "__torajs_anyv_proto_register",
     "__torajs_anyv_class_register",
+    "__torajs_class_watch",
     "__torajs_anyv_rc_dec",
     "__torajs_class_cell_release",
     "__torajs_anyv_rc_inc",

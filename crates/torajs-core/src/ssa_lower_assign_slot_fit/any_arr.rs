@@ -5,7 +5,7 @@ use crate::ssa::{InstKind, Operand, Type};
 use crate::ssa_lower::LowerCtx;
 
 /// An `any` value meeting a typed `Arr<T>` slot (`a = o` with `o:
-/// any`, a split on an `any` receiver rebound into a `string[]`): the
+/// any`, in a body no call enters, below): the
 /// box is decode-copied into a fresh typed block at the boundary, the
 /// crossing the binding lane makes for an `Array<Any>` init under a
 /// typed annotation (chunk 698); a non-array, or an element the kind
@@ -13,16 +13,14 @@ use crate::ssa_lower::LowerCtx;
 /// Not for a view-layout slot: an `Arr<Substr>` block holds inline
 /// views, which no copy of owned strings can be.
 ///
-/// A slot whose class meets an `any`-annotated binding is widened to
-/// an `any` element by the width table and takes the cell itself
-/// ([`arr_any_slot_takes_any`]), so a borrowed rhs reaches this copy
-/// only when its `any` type is the checker's alone (an unannotated
-/// binding holding a split on an `any` receiver). The copy then
-/// detaches the slot from the source — a later write to the source is
-/// not seen through the slot, and the two are not `===` — where the
-/// runtime semantics share one array; the alternative was the
-/// compile-time refusal this replaces. Pinned by
-/// `arr-any-slot-from-any-002`.
+/// A slot whose class meets an `any`-annotated binding, or that is
+/// handed an `any` value (`s = r`, `r` a split on an `any` receiver), is
+/// widened to an `any` element by the width table and takes the cell
+/// itself ([`arr_any_slot_takes_any`]), so `s === r` and a write through
+/// either is seen through the other. A borrowed rhs reaches this copy
+/// only where that seed did not (a body no call enters); the copy then
+/// detaches the slot from the source. Pinned by
+/// `arr-any-slot-from-any-001`.
 pub(crate) fn arr_slot_takes_any(ctx: &LowerCtx<'_>, slot_ty: Type, v_ty: Type) -> Option<i64> {
     let Type::Arr(s) = slot_ty else {
         return None;
@@ -41,28 +39,41 @@ pub(crate) fn arr_slot_takes_any(ctx: &LowerCtx<'_>, slot_ty: Type, v_ty: Type) 
 /// or a `string[]` slot the width table widened): the boxed array cell
 /// is shared as it is — an ANY-flavor block or a kind-marked typed one,
 /// both of which the slot's readers decode — and a non-array is a
-/// catchable TypeError. The box's stake passes into the slot with the
-/// cell (a heap box is the cell's pointer).
+/// catchable TypeError. `null` and `undefined` are held as they are, in
+/// the slot's own spelling of them (the null pointer, the undefined
+/// cell): neither an annotation nor an `as` assertion converts them.
+/// The box's stake passes into the slot with the cell (a heap box is
+/// the cell's pointer); a box the caller `owned` is released on the
+/// throw path, where no cell took it.
 pub(crate) fn arr_any_slot_takes_any(ctx: &LowerCtx<'_>, slot_ty: Type, v_ty: Type) -> bool {
     matches!(slot_ty, Type::Arr(s) if ctx.arr_layouts[s.0 as usize] == Type::Any)
         && v_ty == Type::Any
 }
 
-pub(super) fn share_any_into_arr_any_slot(
+pub(crate) fn share_any_into_arr_any_slot(
     ctx: &mut LowerCtx<'_>,
     slot_ty: Type,
     v: Operand,
+    owned: bool,
 ) -> Operand {
     let fid = *ctx
         .fn_table
-        .get("__torajs_arr_cell_from_any")
-        .expect("__torajs_arr_cell_from_any intrinsic missing");
+        .get("__torajs_arr_cell_or_nullish_from_any")
+        .expect("__torajs_arr_cell_or_nullish_from_any intrinsic missing");
     let cur_block = ctx.cur_block;
     let out = ctx
         .f
         .append_inst(cur_block, InstKind::Call(fid, vec![v]), slot_ty, None);
-    ctx.emit_throw_check(None);
-    Operand::Value(out)
+    if owned {
+        ctx.emit_throw_check_owned(None, v, Type::Any);
+    } else {
+        ctx.emit_throw_check(None);
+    }
+    let b = ctx.cur_block;
+    let raw = (ctx.f).append_inst(b, InstKind::PtrToInt(Operand::Value(out)), Type::I64, None);
+    let word = crate::ssa_lower_binop_null_undef::undef_or_raw(ctx.f, b, slot_ty, v, raw);
+    let held = (ctx.f).append_inst(b, InstKind::IntToPtr(word), slot_ty, None);
+    Operand::Value(held)
 }
 
 /// The copy for [`arr_slot_takes_any`]. The box's stake — the borrow
@@ -85,7 +96,7 @@ pub(super) fn coerce_any_into_arr_slot(
         slot_ty,
         None,
     );
-    ctx.emit_throw_check(None);
+    ctx.emit_throw_check_owned(None, v, Type::Any);
     ctx.emit_drop_value(v, Type::Any);
     Operand::Value(out)
 }

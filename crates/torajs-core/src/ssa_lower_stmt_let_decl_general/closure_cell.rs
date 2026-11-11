@@ -39,12 +39,16 @@ use crate::ssa_lower::LowerCtx;
 ///   code-address slot buys nothing; the closure slot spells
 ///   `undefined` with the same generic cell a FnSig slot does, and it
 ///   also holds a closure the binding is later given.
-/// - namespace-static value read (`Math.max`, `parseInt`) — the minted
-///   cell; the same judgment routes the binding's calls through its
-///   boxed entry (`record_binding_flags`).
+/// - builtin static read as a value (`Array.isArray`, `Math.max`,
+///   `parseInt`) — the interned ns-static cell; the same judgment routes
+///   the binding's calls through its boxed entry (`record_binding_flags`).
+///   A module binding spelled like the builtin is the user's value.
 pub(super) fn init_yields_closure_cell(ctx: &LowerCtx, init: ExprId) -> bool {
-    crate::ssa_lower_stmt_let_decl_method_value::ns_static_member_init_id(ctx, init).is_some()
-        || shape_yields_cell(ctx, init)
+    let builtin_static =
+        crate::ssa_lower_stmt_let_decl_method_value::ns_static_member_init_id(ctx, init).is_some()
+            && !matches!(ctx.ast.get_expr(init), Expr::Ident(n)
+                if ctx.locals.contains_key(n) || ctx.globals.contains_key(n));
+    builtin_static || shape_yields_cell(ctx, init)
 }
 
 /// [`init_yields_closure_cell`] by the init's expression shape.

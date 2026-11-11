@@ -10,7 +10,9 @@
 //! every branch fits, the conditional takes the declared type instead:
 //! the lowering stores each arm's pointer as it is (an `undefined` arm
 //! as the slot's undefined cell), and every class instance let in is
-//! noted like one assigned there directly.
+//! noted like one assigned there directly. An array type takes the
+//! same join (`return n > 0 ? [n] : undefined` under `number[] |
+//! undefined`): boxed, the `undefined` arm had no array to decode to.
 //!
 //! A function against `undefined` already joins to the function or
 //! undefined (`unify_ternary`), declared position or not. A function
@@ -63,7 +65,8 @@ pub(super) fn declared_join(
         t => (false, t),
     };
     let fn_slot = matches!(inner, Type::Function(..));
-    if !fn_slot && !matches!(inner, Type::Struct(_) | Type::ClassRef(_)) {
+    let arr_slot = matches!(inner, Type::Array(_));
+    if !fn_slot && !arr_slot && !matches!(inner, Type::Struct(_) | Type::ClassRef(_)) {
         return value_ty;
     }
     for b in [then_branch, else_branch] {
@@ -79,6 +82,23 @@ pub(super) fn declared_join(
             // callback admit widens) stays on the boxed join, where
             // every call through the slot takes the boxed entry
             (_, Type::Function(..)) => bt == *inner,
+            // an array slot reads its elements in its own layout: an
+            // array of the element type itself is laid out that way, and
+            // so is one of functions the slot's element takes, each a
+            // closure cell called through its own entry, as a direct
+            // `return [(x) => x]` hands it back
+            (_, Type::Array(want)) => {
+                bt == *inner
+                    || matches!((&bt, &**want), (Type::Array(have), Type::Function(..))
+                        if matches!(**have, Type::Function(..)))
+                        && crate::check_assignable::is_assignable_to_resolved(
+                            to,
+                            &bt,
+                            &checker.class_structs,
+                            &checker.aliases,
+                            &checker.generic_alias_decls,
+                        )
+            }
             // a class slot reads its own offsets: only an instance of
             // the class or of one below it is laid out that way, as a
             // direct initializer is held to

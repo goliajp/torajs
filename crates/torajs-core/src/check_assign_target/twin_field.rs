@@ -238,9 +238,9 @@ pub(super) fn asks_twin_param(
 }
 
 fn request(checker: &mut Checker, ast: &Ast, key: String) -> bool {
-    if ast.generator_twin_requests.contains(&key) {
+    if ast.recompile_requests.contains(&key) {
         return false;
     }
-    checker.twin_field_requests.insert(key);
+    checker.recompile_requests.insert(key);
     true
 }

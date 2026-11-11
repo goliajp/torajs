@@ -201,6 +201,13 @@ pub(crate) fn emit_arg_conv(
         ArgConv::None => op,
         ArgConv::ToF64 => ctx.coerce_to_f64(op),
         ArgConv::ToI64 => ctx.coerce_to_i64(op),
+        // the parameter borrows its argument, so a view's box is the
+        // lane's to release
+        ArgConv::BoxAny if actual == Type::Substr => {
+            let boxed = ctx.box_with_stake(op);
+            owned.push((boxed, Type::Any));
+            boxed
+        }
         ArgConv::BoxAny => ctx.box_to_any_from_expr(arg, op),
         ArgConv::AnyToNumber(t) => ctx.coerce_any_to_number(op, t),
         ArgConv::AnyToBool => ctx.coerce_to_bool(op),

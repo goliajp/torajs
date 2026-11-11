@@ -1,0 +1,6 @@
+sloppy objlit: silent undefined
+sloppy objlit computed / update: silent undefined
+class set: true
+class update: true
+use strict objlit: true
+undefined

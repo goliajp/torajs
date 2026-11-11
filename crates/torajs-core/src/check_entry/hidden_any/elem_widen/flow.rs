@@ -57,21 +57,18 @@ pub(super) fn admits(ann: Option<&str>, wider: &str) -> bool {
 
 /// Record `ann` for `init` unless it holds that one or a wider one;
 /// true when it did. Two asks for the same element that admit
-/// different nullish members take both.
+/// different nullish members take both; two for different elements
+/// take `any[]`, which holds both kinds.
 pub(super) fn ask(asks: &mut HashMap<ExprId, String>, init: ExprId, ann: String) -> bool {
     let key = crate::check_type_ann::nullish_key(&ann);
     let (ann, wider) = match asks.get(&init) {
         None => (ann, true),
-        Some(old)
-            if *old != ann && old != "any[]" && crate::check_type_ann::nullish_key(old) == key =>
-        {
+        Some(old) if *old == ann || old == "any[]" => (ann, false),
+        Some(old) if crate::check_type_ann::nullish_key(old) == key => {
             let wider = *old != key;
             (key, wider)
         }
-        Some(old) => {
-            let wider = ann == "any[]" && old != "any[]";
-            (ann, wider)
-        }
+        Some(_) => ("any[]".to_string(), true),
     };
     if wider {
         asks.insert(init, ann);
@@ -119,18 +116,17 @@ pub(super) fn follow(ast: &Ast, asks: &mut HashMap<ExprId, String>) -> bool {
     while more {
         more = false;
         for (read, to) in &edges {
-            let from = uses.get(read).into_iter().flatten();
-            let Some(ann) = from
-                .filter_map(|d| asks.get(d))
-                .max_by_key(|a| *a == "any[]")
-            else {
-                continue;
-            };
-            let ann = ann.clone();
-            for d in to {
-                if decls.get(d).is_some_and(|a| admits(*a, &ann)) && ask(asks, *d, ann.clone()) {
-                    more = true;
-                    grew = true;
+            // every declaration the read may name hands on its ask: `ask` joins
+            // them, so the outcome does not hang on the order of `uses`
+            let from: Vec<String> = (uses.get(read).into_iter().flatten())
+                .filter_map(|d| asks.get(d).cloned())
+                .collect();
+            for ann in &from {
+                for d in to {
+                    if decls.get(d).is_some_and(|a| admits(*a, ann)) && ask(asks, *d, ann.clone()) {
+                        more = true;
+                        grew = true;
+                    }
                 }
             }
         }

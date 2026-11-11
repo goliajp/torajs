@@ -56,11 +56,19 @@ pub(crate) fn try_lower(
     // step 3 — the test262 A1_T4 shape is `replace(null, fn)`);
     // other non-Str patterns (Any / number) stay on their existing
     // paths.
+    let owned_base = ctx.temps.argv_owned.len();
     let pat = match ctx.expr_types.get(&args[0]) {
         Some(crate::check::Type::String) => {
             let p = ctx.lower_expr(args[0]);
-            if ctx.operand_ty(&p) != Type::Str {
+            let p_ty = ctx.operand_ty(&p);
+            // a substring view is read in place by the `_v` twins below
+            if !matches!(p_ty, Type::Str | Type::Substr) {
                 return None;
+            }
+            // a fresh pattern (`t.slice(1)`, a concat) is released after
+            // the call, on its throw edge too
+            if ctx.expr_is_fresh_owned(args[0]) {
+                ctx.park_argv_owned(p, p_ty);
             }
             p
         }
@@ -72,27 +80,28 @@ pub(crate) fn try_lower(
     };
     if repl_is_any {
         let raw = ctx.lower_expr(args[1]);
-        let repl_av = ctx.box_to_any_from_expr(args[1], raw);
+        // the kernel only reads the box: a view's is released after it
+        let repl_av = ctx.box_for_read(args[1], raw);
         for &a in args.iter().skip(2) {
             let _ = ctx.lower_expr(a);
         }
+        let fid = if ctx.operand_ty(&pat) == Type::Substr {
+            crate::ssa_lower_str_str_intrinsic::view_args::view_twins(ctx).replace_any_repl_v
+        } else {
+            ctx.intrinsics.str_replace_any_repl
+        };
+        let all = Operand::ConstI64(i64::from(method == "replaceAll"));
         let v = ctx.f.append_inst(
             ctx.cur_block,
-            InstKind::Call(
-                ctx.intrinsics.str_replace_any_repl,
-                vec![
-                    recv_op,
-                    pat,
-                    repl_av,
-                    Operand::ConstI64(i64::from(method == "replaceAll")),
-                ],
-            ),
+            InstKind::Call(fid, vec![recv_op, pat, repl_av.op, all]),
             Type::Str,
             None,
         );
         // ToString(replaceValue) may throw (a Symbol replacement),
         // and a functional replacement's callback may too.
         ctx.emit_throw_check(None);
+        ctx.release_read_box(repl_av);
+        crate::ssa_lower_str_str_intrinsic::drain_owned_temps(ctx, owned_base);
         return Some(Operand::Value(v));
     }
     let repl = ctx.lower_expr(args[1]);
@@ -117,16 +126,16 @@ pub(crate) fn try_lower(
     } else {
         ctx.intrinsics.str_replace_all_fn
     };
-    let v = ctx.f.append_inst(
-        ctx.cur_block,
-        InstKind::Call(fid, vec![recv_op, pat, repl]),
-        Type::Str,
-        None,
-    );
+    let mut argv = vec![recv_op, pat, repl];
+    let fid = crate::ssa_lower_str_str_intrinsic::view_args::twin(ctx, fid, &mut argv);
+    let v = ctx
+        .f
+        .append_inst(ctx.cur_block, InstKind::Call(fid, argv), Type::Str, None);
     // The callback can throw — propagate the pending throw.
     ctx.emit_throw_check(None);
     // Release an inline closure literal's minted env after the
     // runtime call consumed it (RFC 20260705 chunk 552 mirror).
     ctx.release_owned_temp(args[1], &repl);
+    crate::ssa_lower_str_str_intrinsic::drain_owned_temps(ctx, owned_base);
     Some(Operand::Value(v))
 }

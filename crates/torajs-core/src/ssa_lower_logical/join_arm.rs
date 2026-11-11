@@ -42,6 +42,21 @@ impl LowerCtx<'_> {
             if matches!(self.expr_types.get(obj), Some(crate::check::Type::String)))
     }
 
+    /// The arm `eid`, lowered to `val`, boxed for an `any` join slot,
+    /// and whether the box holds a reference of its own. A view's box
+    /// does (an inline or a stack view is copied out), so a view the
+    /// arm minted is released here and the box rides as an owned arm.
+    pub(crate) fn box_join_arm(&mut self, eid: ExprId, val: Operand) -> (Operand, bool) {
+        if self.operand_ty(&val) != Type::Substr {
+            return (self.box_to_any_from_expr(eid, val), false);
+        }
+        let boxed = self.box_with_stake(val);
+        if self.join_arm_mints(eid) {
+            self.emit_drop_value(val, Type::Substr);
+        }
+        (boxed, true)
+    }
+
     /// Settle the arm `eid`, lowered to `val` and ending in `*block`,
     /// into a join slot of type `slot_ty`; `*block` and `cur_block`
     /// answer the block the arm now ends in. A view arm joining a

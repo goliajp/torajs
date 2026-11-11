@@ -5,6 +5,7 @@
 use crate::ast::{Expr, ExprId};
 use crate::ssa::{BlockId, IPred, InstKind, Operand, Terminator, Type};
 use crate::ssa_lower::LowerCtx;
+use crate::ssa_lower_member_obj_field::exotic_read::receiver_class;
 
 mod absent;
 
@@ -155,7 +156,7 @@ pub(crate) fn store_guarded(ctx: &LowerCtx, obj: ExprId, field: &str, slot_ty: T
     // (`ssa_lower_fn::fresh_this`)
     !generator_own_slot(ctx, obj)
         && !ctx.proofs.fresh_this_recv.contains(&obj)
-        && store_may_divert(ctx, field, slot_ty)
+        && store_may_divert(ctx, obj, field, slot_ty)
 }
 
 /// Whether some instance's `field` can be anything but a writable data
@@ -166,12 +167,12 @@ pub(crate) fn store_guarded(ctx: &LowerCtx, obj: ExprId, field: &str, slot_ty: T
 /// sidecar; the absent set behind a literal or a cast that leaves a
 /// member out. The exotic bit is per instance, not per field: one
 /// raised by another field's redefinition leaves this one a plain slot.
-fn store_may_divert(ctx: &LowerCtx, field: &str, slot_ty: Type) -> bool {
+fn store_may_divert(ctx: &LowerCtx, obj: ExprId, field: &str, slot_ty: Type) -> bool {
     let names = &ctx.ast.accessor_field_names;
     ctx.ast.mints_absent_set
         || names.may_freeze_or_delete()
         || names.may(field)
-        || names.may_shadow(field, slot_ty == Type::F64)
+        || names.may_shadow_in(field, slot_ty == Type::F64, || receiver_class(ctx, obj))
 }
 
 /// Whether the assignment storing into `obj.field` is an expression

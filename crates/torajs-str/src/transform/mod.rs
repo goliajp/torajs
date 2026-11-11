@@ -28,6 +28,7 @@ pub mod cp_block;
 pub mod pad;
 pub mod repeat;
 pub mod replace;
+pub mod replace_body;
 pub mod replace_fn;
 pub mod replace_subst;
 pub mod trim;

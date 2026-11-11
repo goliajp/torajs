@@ -79,10 +79,14 @@ pub unsafe extern "C" fn __torajs_builtin_proto_is_deleted(tag: i64, mid: i64) -
 // A single "anything minted" flag sent every own write of a program
 // that once read a missing key, which mints %Object.prototype%, into
 // the scan.
+// The user write note tests a second filter: the singletons and every
+// watched class prototype, so a class adds no test to the hot path and
+// never enters MINT_FILTER (`__torajs_builtin_proto_tag_of`'s gate).
 const MINT_FILTER_WORDS: usize = 16;
 #[allow(clippy::declare_interior_mutable_const)]
 const MINT_FILTER_INIT: AtomicU64 = AtomicU64::new(0);
 static MINT_FILTER: [AtomicU64; MINT_FILTER_WORDS] = [MINT_FILTER_INIT; MINT_FILTER_WORDS];
+static USER_NOTE_FILTER: [AtomicU64; MINT_FILTER_WORDS] = [MINT_FILTER_INIT; MINT_FILTER_WORDS];
 
 /// The filter bit of `addr`: bits 4..14 of the cell address (cells are
 /// 16-byte aligned) pick one of the filter's 1024 bits — a word and a
@@ -97,6 +101,13 @@ fn mint_filter_bit(addr: usize) -> (usize, u32) {
 pub(super) fn note_minted(addr: usize) {
     let (w, b) = mint_filter_bit(addr);
     MINT_FILTER[w].fetch_or(1 << b, Ordering::Release);
+    USER_NOTE_FILTER[w].fetch_or(1 << b, Ordering::Release);
+}
+
+/// Record a class prototype about to be watched.
+pub(crate) fn note_watched(addr: usize) {
+    let (w, b) = mint_filter_bit(addr);
+    USER_NOTE_FILTER[w].fetch_or(1 << b, Ordering::Release);
 }
 
 // Per-tag patched-method-id bitmask (RFC 20260721 刀 11 G13) — the
@@ -132,6 +143,38 @@ pub unsafe extern "C" fn __torajs_builtin_proto_note_key(obj: *const c_void, key
         return;
     }
     unsafe { note_singleton_write(obj, key) }
+}
+
+/// [`__torajs_builtin_proto_note_key`] for a user write, define or
+/// delete, which first reports a watched class prototype
+/// (`class_touched`); the prologue's own defines call the plain note.
+///
+/// # Safety
+/// `obj` is a live dynobj cell; `key` is null or a live key cell.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn __torajs_builtin_proto_note_user_key(
+    obj: *const c_void,
+    key: *const c_void,
+) {
+    let (w, b) = mint_filter_bit(obj as usize);
+    if (USER_NOTE_FILTER[w].load(Ordering::Acquire) >> b) & 1 == 0 {
+        return;
+    }
+    unsafe { note_user_rare(obj, key) }
+}
+
+/// The user note's rare half.
+///
+/// # Safety
+/// As [`__torajs_builtin_proto_note_user_key`].
+#[cold]
+#[inline(never)]
+unsafe fn note_user_rare(obj: *const c_void, key: *const c_void) {
+    unsafe { crate::class_touched::report_if_watched(obj.cast_mut()) };
+    super::ctor_watch::report_if_ctor_dict(obj);
+    if maybe_minted(obj as usize) {
+        unsafe { note_singleton_write(obj, key) }
+    }
 }
 
 /// False proves `addr` is no minted singleton; true may be a hash

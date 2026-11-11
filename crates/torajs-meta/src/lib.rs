@@ -23,6 +23,7 @@
 //! - `__torajs_str_alloc_pooled / str_drop` — `torajs-str`
 
 pub(crate) mod arr_reflect;
+pub(crate) mod asyncfn;
 pub(crate) mod buffer_reflect;
 pub mod class_object_print;
 pub mod classmeta;
@@ -30,6 +31,7 @@ pub(crate) mod closure_reflect;
 pub mod error_to_string;
 pub mod extensible_reflect;
 pub mod fn_computed_name;
+pub(crate) mod fnkind_ctor;
 pub mod fnprops;
 pub mod from_entries;
 pub mod genfn;
@@ -63,6 +65,7 @@ pub mod reflect_get_property_descriptor;
 pub mod reflect_gopd_dynobj;
 pub mod reflect_proto;
 mod reflect_proto_arr;
+mod reflect_proto_fn;
 pub mod reflect_proto_set;
 mod reflect_proto_set_faces;
 pub mod str_descriptor;
@@ -206,6 +209,23 @@ pub unsafe extern "C" fn __torajs_accessor_pair_new(
         "torajs-meta test stub: __torajs_accessor_pair_new should not be called from cargo test"
     );
 }
+
+/// # Safety
+/// Never reached: a link-time stand-in for torajs-rc's class-watch arm
+/// in the cargo test binary that panics on call.
+#[cfg(test)]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn __torajs_class_watch_arm(_cell: *mut core::ffi::c_void, _note: usize) {
+    panic!("torajs-meta test stub: __torajs_class_watch_arm should not be called from cargo test");
+}
+
+/// A link-time stand-in for torajs-rc's class-touched table in the
+/// cargo test binary.
+#[cfg(test)]
+#[unsafe(no_mangle)]
+pub static __torajs_class_touched: [core::sync::atomic::AtomicU32;
+    torajs_abi::dynobj::CLASS_TOUCHED_LEN] =
+    [const { core::sync::atomic::AtomicU32::new(0) }; torajs_abi::dynobj::CLASS_TOUCHED_LEN];
 
 /// # Safety
 /// Never reached: a link-time stand-in for the cargo test binary that

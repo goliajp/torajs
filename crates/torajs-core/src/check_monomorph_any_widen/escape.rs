@@ -1,4 +1,4 @@
-//! The value-escape twin of the any-widen lane.
+//! The widened clones of a function whose value escapes into `any`.
 
 use std::collections::{HashMap, VecDeque};
 
@@ -8,7 +8,7 @@ use crate::check::{Checker, Type};
 use crate::check_monomorph::WorkItem;
 use crate::ssa_lower_generics_monomorph::Generics;
 
-/// L3b ③ twin of [`widen_one`] for the VALUE-escape sites
+/// L3b ③ twin of [`super::widen_one`] for the VALUE-escape sites
 /// (`Checker::fn_escape_widen_sites`): clone the fn with EVERY
 /// TypeVar param widened to plain `any` (suffix `$$anywv`) and
 /// retarget the escaping init Ident to the clone through the same

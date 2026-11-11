@@ -71,40 +71,14 @@ pub(crate) fn try_lower(
     // release; a predicate that throws mid-loop drops it.
     let fn_tok = ctx.park_owned_temp(args[0], &fn_val);
     let fn_ty = ctx.operand_ty(&fn_val);
-    // Rotation 261 — a promoted fn-expr predicate (inline Closure in
-    // `fnexpr_recv_fns`, or a knife-2 variable-routed binding in
-    // `fnexpr_recv_locals`) takes the §23.1.3 thisArg (T) as its
-    // leading `__this` arg: args[1] lowers into an Any box
-    // (undefined when absent) — the arr_ho knife-4 protocol mirrored
-    // onto the predicate family. The box borrows the temp's stake;
-    // the release rides the after-loop settlement below.
-    let promoted = matches!(ctx.ast.get_expr(args[0]),
-        Expr::Closure { fn_name, .. } if ctx.ast.fnexpr_recv_fns.contains(fn_name))
-        || ctx.ast.is_fnexpr_recv_use(args[0]);
-    let mut this_temp: Option<(ExprId, Operand)> = None;
-    let mut this_tok: Option<usize> = None;
-    let this_arg: Option<Operand> = if promoted {
-        if let Some(&t) = args.get(1) {
-            let op = ctx.lower_expr(t);
-            let boxed = ctx.box_to_any_from_expr(t, op);
-            this_tok = ctx.park_owned_temp(t, &op);
-            this_temp = Some((t, op));
-            Some(boxed)
-        } else {
-            Some(Operand::Value(
-                crate::ssa_lower_call_arr_ho_loop::emit_undef_any_box(ctx),
-            ))
-        }
-    } else {
-        None
-    };
-    // S270 — eval-and-drop trailing args (thisArg + any extras) so side-
-    // effect expressions fire per ES §23.1.3.X trailing-arg ignore. SSA-
-    // emit reads only args[0] (the predicate cb); a promoted
-    // predicate's thisArg lowered above.
-    for &t in args.iter().skip(if promoted { 2 } else { 1 }) {
-        let _ = ctx.lower_expr(t);
-    }
+    // The array-method receiver protocol mirrored onto the predicate
+    // family (`lower_hof_this`): a promoted predicate takes the §23.1.3
+    // thisArg (T) as its leading `__this` arg, an unresolved one behind
+    // the runtime receiver gate. The box borrows the temp's stake; the
+    // release rides the after-loop settlement below. The trailing args
+    // lower for effect.
+    let hof_this = crate::ssa_lower_call_recv_gate::lower_hof_this(ctx, args, 0, fn_val, fn_ty);
+    let this_arg = hof_this.recv;
     // Rotation 364 — an argv-face predicate (body reads `arguments`
     // values; collector doc at
     // `arguments_object_collect::collect_hof_anon_argv`) must not
@@ -185,10 +159,7 @@ pub(crate) fn try_lower(
     ctx.release_owned_temp(args[0], &fn_val);
     ctx.unpark_owned_temp(recv_tok);
     ctx.release_owned_temp(obj, &recv_op);
-    ctx.unpark_owned_temp(this_tok);
-    if let Some((t, op)) = this_temp {
-        ctx.release_owned_temp(t, &op);
-    }
+    hof_this.release(ctx);
     Some(out)
 }
 

@@ -5,15 +5,14 @@
 //! - `maybe_any_to_typed_scalar` — an `any` init under a `number` /
 //!   `string` / `boolean` annotation decodes at the binding boundary.
 //! - `maybe_arr_any_to_typed` — an `Array<Any>` init under a typed
-//!   `Array<T>` annotation decode-copies into a fresh typed block.
-//!   Also serves the return-boundary caller in
-//!   `ssa_lower_stmt_return` and the global lane.
+//!   `Array<T>` annotation decode-copies into a fresh typed block; also
+//!   the return-boundary caller (`ssa_lower_stmt_return`) and globals.
 
-use std::collections::HashMap;
-
-use crate::ast::{Ast, Expr, ExprId};
+use crate::ast::ExprId;
 use crate::ssa::{InstKind, Operand, Type};
 use crate::ssa_lower::LowerCtx;
+use crate::ssa_lower_assign_slot_fit::{arr_any_slot_takes_any, share_any_into_arr_any_slot};
+use crate::ssa_lower_fresh_array::{FreshVia, fresh_array};
 
 /// An `any` init bound to a `number` / `string` / `boolean`
 /// annotation: §7.1.4 ToNumber via `any_to_number` / §7.1.17 ToString
@@ -146,13 +145,11 @@ pub(crate) fn maybe_any_to_typed_scalar(
     (decoded, true)
 }
 
-/// `Array<Any>` init bound to a typed `Array<T>` annotation:
-/// decode-copy into a fresh typed block via
-/// `__torajs_arr_any_to_typed` (mismatch = catchable TypeError).
-/// Answers `(value, converted)`; on a `false` flag the init value is
-/// bound as it is, and the caller shares or takes it as for any other
-/// init. Gated on the init's Any elem + a mappable
-/// target kind so typed→typed decls pay no call.
+/// `Array<Any>` init bound to a typed `Array<T>` annotation: decode-copy
+/// into a fresh typed block via `__torajs_arr_any_to_typed` (mismatch =
+/// catchable TypeError). Answers `(value, converted)`; on a `false` flag
+/// the init value is bound as it is, and the caller shares or takes it as
+/// for any other init. Typed→typed decls pay no call.
 pub(crate) fn maybe_arr_any_to_typed(
     ctx: &mut LowerCtx,
     ty: Type,
@@ -160,10 +157,13 @@ pub(crate) fn maybe_arr_any_to_typed(
     init_val: Operand,
 ) -> (Operand, bool) {
     let init_ty = ctx.operand_ty(&init_val);
-    // An `any` value's block holds NaN-boxed slots, which a typed
-    // binding cannot share: whatever answered it (`anyArr()`,
-    // `src.map(f)` off an `any` receiver) is decoded, as before.
+    // An `any` block holds NaN-boxed slots: an `any`-element slot (W-ESC)
+    // shares the cell, a typed one decodes a fresh value (`anyArr()`)
     if init_ty == Type::Any {
+        if arr_any_slot_takes_any(ctx, ty, init_ty) {
+            let owned = ctx.expr_owned_shape(init);
+            return (share_any_into_arr_any_slot(ctx, ty, init_val, owned), false);
+        }
         if !ctx.expr_owned_shape(init) {
             return (init_val, false);
         }
@@ -199,10 +199,14 @@ pub(crate) fn maybe_arr_any_to_typed(
         ty,
         None,
     );
-    ctx.emit_throw_check(None);
     // A fresh owned init (Call / literal) hands its only ref off
-    // here; a borrowed shape (Ident / Member) keeps the source
-    // binding's stake untouched (the helper always copies).
+    // here, on either path; a borrowed shape (Ident / Member) keeps the
+    // source binding's stake untouched (the helper always copies).
+    if ctx.expr_owned_shape(init) {
+        ctx.emit_throw_check_owned(None, init_val, init_ty);
+    } else {
+        ctx.emit_throw_check(None);
+    }
     ctx.release_owned_temp(init, &init_val);
     (Operand::Value(v), true)
 }
@@ -232,7 +236,8 @@ fn any_box_to_typed_arr(
         ty,
         None,
     );
-    ctx.emit_throw_check(None);
+    // only an owned temp gets here; the throw path releases it too
+    ctx.emit_throw_check_owned(None, init_val, Type::Any);
     ctx.release_owned_temp(init, &init_val);
     (Operand::Value(v), true)
 }
@@ -248,61 +253,4 @@ pub(crate) fn arr_elem_kind_const(elem: &Type) -> Option<i64> {
         t if t.is_refcounted() => 4,
         _ => return None,
     })
-}
-
-/// Array methods that answer an array no other name holds yet.
-const FRESH_ARRAY_METHODS: [&str; 10] = [
-    "map",
-    "filter",
-    "slice",
-    "concat",
-    "flat",
-    "flatMap",
-    "toSorted",
-    "toReversed",
-    "toSpliced",
-    "with",
-];
-
-/// The built-in calls besides a [`FRESH_ARRAY_METHODS`] call on an
-/// array that [`fresh_array`] counts.
-#[derive(Clone, Copy)]
-pub(crate) enum FreshVia {
-    /// `s.split(sep)` on a string.
-    Split,
-    /// `Array.from` / `Array.of` on the global `Array`.
-    ArrayCtor,
-}
-
-/// Does `e` answer an array nothing else holds: an array literal, or
-/// what a built-in that allocates its result returns (a
-/// [`FRESH_ARRAY_METHODS`] call on an array, or the calls `via` names)?
-/// A call to anything else may hand out an array it keeps.
-pub(crate) fn fresh_array(
-    ast: &Ast,
-    types: &HashMap<ExprId, crate::check::Type>,
-    e: ExprId,
-    via: FreshVia,
-) -> bool {
-    use crate::check::Type as T;
-    match ast.get_expr(e) {
-        Expr::Array(_) => true,
-        Expr::Call { callee, .. } => match ast.get_expr(*callee) {
-            Expr::Member { obj, name } => match (types.get(obj), via) {
-                (Some(T::Array(_)), _) => FRESH_ARRAY_METHODS.contains(&name.as_str()),
-                (Some(T::String), FreshVia::Split) => name == "split",
-                // the checker types `Array` so only while it names the
-                // global constructor, not a binding shadowing it
-                (Some(T::Object("Array")), FreshVia::ArrayCtor) => {
-                    matches!(name.as_str(), "from" | "of")
-                }
-                _ => false,
-            },
-            _ => false,
-        },
-        Expr::As { expr, .. } | Expr::Sequence { right: expr, .. } => {
-            fresh_array(ast, types, *expr, via)
-        }
-        _ => false,
-    }
 }

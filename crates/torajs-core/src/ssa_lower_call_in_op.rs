@@ -246,17 +246,19 @@ fn in_any_resolved_key(
     obj_op: Operand,
     (key_op, key_ty, key_expr): (Operand, Type, ExprId),
 ) -> Operand {
-    let key_any = if matches!(key_ty, Type::Any) {
-        key_op
-    } else {
-        ctx.box_to_any(key_op)
-    };
+    let key_any = (!matches!(key_ty, Type::Any)).then(|| ctx.box_op_for_read(key_op));
     let k = ctx.f.append_inst(
         ctx.cur_block,
-        InstKind::Call(ctx.intrinsics.anyv_to_property_key, vec![key_any]),
+        InstKind::Call(
+            ctx.intrinsics.anyv_to_property_key,
+            vec![key_any.as_ref().map_or(key_op, |b| b.op)],
+        ),
         Type::Ptr,
         None,
     );
+    if let Some(b) = key_any {
+        ctx.release_read_box(b);
+    }
     ctx.release_owned_temp(key_expr, &key_op);
     ctx.emit_throw_check(None);
     let r = ctx.f.append_inst(

@@ -47,7 +47,7 @@ unsafe extern "C" {
 
 /// Number of builtin prototypes ssa_lower can request. Order is
 /// fixed by the tag constants ssa_lower emits — never reorder
-/// (append-only; AsyncFunction joined as 14, RFC 20260721 刀 4;
+/// (append-only; 14, AsyncFunction's once, is reserved: torajs-meta `asyncfn` owns that pair;
 /// Iterator joined as 15, RFC 20260730-iterator-global 刀 1;
 /// WeakMap 16 / WeakSet 17 / WeakRef 18 joined in rotation 314 —
 /// the first two already had instances and any-lane dispatch and
@@ -238,7 +238,7 @@ static SLOTS: [AtomicUsize; NUM_BUILTIN_PROTOS] =
 /// `tag` ∈ \[0, [`NUM_BUILTIN_PROTOS`]): Number=0, Object=1,
 /// Array=2, String=3, Boolean=4, Symbol=5, BigInt=6, RegExp=7,
 /// Date=8, Error=9, Promise=10, Map=11, Set=12, Function=13,
-/// AsyncFunction=14, Iterator=15, WeakMap=16, WeakSet=17,
+/// 14 reserved, Iterator=15, WeakMap=16, WeakSet=17,
 /// WeakRef=18, FinalizationRegistry=40.
 /// ssa_lower must emit one of these via `Operand::ConstI64(<tag>)`.
 /// Out-of-range `tag` returns NULL (defensive — ssa_lower should
@@ -382,13 +382,13 @@ pub unsafe extern "C" fn __torajs_builtin_proto_tag_of(p: *const c_void) -> i64 
     -1
 }
 
+pub mod ctor_watch;
 pub mod iter_proto;
 pub mod native_error_class;
 mod patch_bits;
 
-// The masks moved to the child, but callers across the workspace
-// reach them as `torajs_rc::builtin_proto::<fn>` — keep that path
-// answering so the split stays invisible outside this file.
+// callers reach the masks as `torajs_rc::builtin_proto::<fn>`
+pub(crate) use patch_bits::note_watched;
 pub use patch_bits::{
     __torajs_builtin_proto_has_patch, __torajs_builtin_proto_is_deleted,
     __torajs_builtin_proto_is_shadowed, __torajs_builtin_proto_mark_deleted,

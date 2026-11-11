@@ -35,7 +35,7 @@ pub(crate) mod any_scalar_slot;
 pub(crate) mod contextual_array;
 mod empty_array;
 pub(crate) mod fn_face_slot;
-mod fresh_map;
+pub(crate) mod fresh_map;
 pub(crate) mod held_any;
 pub(crate) use contextual_array::{apply_contextual_array_ann, apply_contextual_array_ann_store};
 

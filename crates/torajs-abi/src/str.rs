@@ -77,6 +77,15 @@ pub const FLAG_SUBSTR_VIEW: u16 = 1 << 10;
 /// at [`STR_DATA_OFF`].
 pub const FLAG_SUBSTR_ANY: u16 = FLAG_SUBSTR_INLINE | FLAG_SUBSTR_VIEW;
 
+/// The header word (refcount 0, `Tag::Str`, flags at bits 48..64) of a
+/// view written into a caller's stack record: the split loop's part,
+/// a regex replace walk's match. Static, so refcount traffic and drop
+/// never touch it, and a view, so every reader goes through its parent.
+/// Its storage is the caller's frame, so whatever keeps one past the
+/// statement that read it copies it out first.
+pub const STACK_VIEW_HEADER: u64 =
+    ((crate::flags::FLAG_STATIC_LITERAL | FLAG_SUBSTR_VIEW) as u64) << 48;
+
 /// Bit position of a short literal's code-unit count in its `meta`
 /// immediate. The low bits of `meta` carry the header flags the
 /// literal's cell would carry ([`STR_FLAG_IS_LATIN1`],

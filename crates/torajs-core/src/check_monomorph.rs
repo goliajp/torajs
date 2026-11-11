@@ -417,7 +417,7 @@ pub(crate) fn clone_spec_body(
         .iter()
         .map(|s| crate::ssa_lower::deep_clone_stmt(owned_ast, &mut id_map, s))
         .collect();
-    crate::check_monomorph_clone_tables::carry(owned_ast, &id_map);
+    crate::ast::carry_pairs(owned_ast, &mut id_map);
     crate::check_monomorph_clone_tables::carry_type_args(owned_ast, &id_map, subst);
     for s in new_body.iter_mut() {
         substitute_in_stmt(s, subst);

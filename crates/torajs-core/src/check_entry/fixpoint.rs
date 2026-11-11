@@ -111,7 +111,7 @@ fn fixpoint_with(
     let mut held_params = 0;
     loop {
         let found = crate::let_widen::collect_cross_type_widen_inits(ast, Some(&c.expr_types));
-        let shadowed = ShadowedNames::of_shared(ast, &c.expr_types, &program);
+        let shadowed = ShadowedNames::of_shared(ast, &c.expr_types, &program, c.class_shapes());
         let retypes = c.shadowed_reads.would_retype(&shadowed, &ast.class_parents);
         // a computed-key write that may give a RegExp an own `exec`
         // stands the typed String regex calls down, which only the

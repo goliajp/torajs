@@ -8,7 +8,11 @@ fn settled(src: &str, types: impl Fn(&Ast) -> HashMap<ExprId, Type>) -> Accessor
     AccessorFieldNames::settle_shadow_writes(
         &mut ast,
         &types,
-        (&HashMap::new(), &HashMap::new()),
+        ClassShapes {
+            structs: &HashMap::new(),
+            aliases: &HashMap::new(),
+            generic_aliases: &HashMap::new(),
+        },
         &ShadowedNames::default(),
     );
     ast.accessor_field_names
@@ -36,17 +40,36 @@ fn a_write_through_an_any_receiver_names_its_field() {
 }
 
 #[test]
-fn a_typed_store_of_a_number_keeps_the_bare_load() {
+fn a_typed_store_shadows_a_slot_only_with_a_value_it_cannot_hold() {
     let fs = crate::check::Type::struct_of(vec![
         (PropKey::from("a"), Type::Number),
         (PropKey::from("s"), Type::String),
+        (PropKey::from("b"), Type::Boolean),
+        (PropKey::from("o"), Type::struct_of(vec![])),
     ]);
-    let n = settled("p.a = 1; p.s = v;", |ast| {
+    let n = settled("p.a = 1; p.s = w; p.o = v;", |ast| {
+        let mut t = ident_types(ast, "p", fs.clone());
+        t.extend(ident_types(ast, "v", Type::Any));
+        t.extend(ident_types(ast, "w", Type::String));
+        t
+    });
+    assert!(!n.may_shadow("a", true) && !n.may_shadow("s", false));
+    assert!(!n.may_shadow("o", false));
+    // an any-lane value into a string or boolean slot is stored as it is
+    let n = settled("p.s = v; p.b = v;", |ast| {
         let mut t = ident_types(ast, "p", fs.clone());
         t.extend(ident_types(ast, "v", Type::Any));
         t
     });
-    assert!(!n.may_shadow("a", true) && !n.may_shadow("s", false));
+    assert!(n.may_shadow("s", false) && n.may_shadow("b", false));
+    assert!(!n.may_shadow("a", true));
+    // one known to be of the slot's kind lands in the slot
+    let n = settled("p.s = v + \"!\"; p.b = !v;", |ast| {
+        let mut t = ident_types(ast, "p", fs.clone());
+        t.extend(ident_types(ast, "v", Type::Any));
+        t
+    });
+    assert!(!n.may_shadow("s", false) && !n.may_shadow("b", false));
     let n = settled("p.a = v; p.a = null;", |ast| {
         let mut t = ident_types(ast, "p", fs.clone());
         t.extend(ident_types(ast, "v", Type::Any));

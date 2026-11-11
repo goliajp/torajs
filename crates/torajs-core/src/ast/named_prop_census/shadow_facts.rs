@@ -14,6 +14,10 @@ pub struct ShadowFacts {
     /// any lane (`super::shadow_names`). A typed read of one tests the
     /// same header bit as an accessor's and answers the sidecar.
     pub(super) shadow: Reach,
+    /// The fields only a typed store through a class instance parks a
+    /// value in, each with the classes a typed read through a value of
+    /// whose type can meet such a store (`super::shadow_names::classed`).
+    pub(super) shadow_by_class: HashMap<String, HashSet<String>>,
     /// The fields a `number` the program writes through the any lane
     /// can reach: it fits an f64 slot, and shadows any other.
     pub(super) shadow_number: Reach,
@@ -69,7 +73,25 @@ impl AccessorFieldNames {
     /// `name` holding a value its slot cannot spell; `f64_slot` says
     /// the slot holds every number, which a `number` write then fits.
     pub fn may_shadow(&self, name: &str, f64_slot: bool) -> bool {
-        self.shadowed.shadow.may(name) || (!f64_slot && self.shadowed.shadow_number.may(name))
+        self.may_shadow_in(name, f64_slot, || None)
+    }
+
+    /// [`AccessorFieldNames::may_shadow`] for the field of a receiver
+    /// whose class type `class` answers (`shadow_names::classed::key`),
+    /// `None` for any other receiver: a store keyed by another class
+    /// reaches it only when the two class types can hold an instance of
+    /// one class. `class` runs only for a name such a store writes.
+    pub fn may_shadow_in<'c>(
+        &self,
+        name: &str,
+        f64_slot: bool,
+        class: impl FnOnce() -> Option<&'c str>,
+    ) -> bool {
+        let s = &self.shadowed;
+        s.shadow.may(name)
+            || (!f64_slot && s.shadow_number.may(name))
+            || (s.shadow_by_class.get(name))
+                .is_some_and(|readers| class().is_none_or(|c| readers.contains(c)))
     }
 
     /// Whether a write of the program can give an instance an own
@@ -83,7 +105,10 @@ impl AccessorFieldNames {
     /// Whether [`AccessorFieldNames::may_own`] answers yes for some name.
     pub fn may_own_any(&self) -> bool {
         let none = |r: &Reach| matches!(r, Reach::None);
-        self.reaches_any() || !none(&self.shadowed.shadow) || !none(&self.shadowed.shadow_number)
+        self.reaches_any()
+            || !none(&self.shadowed.shadow)
+            || !none(&self.shadowed.shadow_number)
+            || !self.shadowed.shadow_by_class.is_empty()
     }
 
     /// [`AccessorFieldNames::may`] as it will answer once

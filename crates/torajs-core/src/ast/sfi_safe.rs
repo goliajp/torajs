@@ -263,3 +263,25 @@ fn sfi_expr_x_safe(ast: &Ast, eid: ExprId, x_name: &str, shape: XShape<'_>) -> b
 pub(super) fn sfi_stmt_uses_ident(ast: &Ast, s: &Stmt, name: &str) -> bool {
     !sfi_stmt_x_safe(ast, s, name, XShape::SeqIndex("<<UNUSED>>"))
 }
+
+/// The request the checker makes when the receiver of a rewritten loop's
+/// `split` is not a string: the rewrite reads it as one, so the driver
+/// compiles again with the loop left as written, whose `split` and
+/// index reads then take the receiver's own lane. Keyed by the
+/// receiver's source range, which every round parses alike
+/// ([`split_loop_asked`] gives one to a receiver the parser records none
+/// for); none for a receiver minted without one (`add_expr`'s 0-0).
+pub(crate) fn split_loop_request(ast: &Ast, parent: ExprId) -> Option<String> {
+    let span = ast.expr_spans[parent.0 as usize];
+    (span.end != 0).then(|| format!("split-loop@{}-{}", span.start, span.end))
+}
+
+/// Was the loop over `parent`'s split `call` asked back as written? A
+/// receiver with no source range of its own (a bare name) takes the
+/// call's, so the checker reading the rewritten loop keys it alike.
+pub(crate) fn split_loop_asked(ast: &mut Ast, parent: ExprId, call: ExprId) -> bool {
+    if ast.expr_spans[parent.0 as usize].end == 0 {
+        ast.expr_spans[parent.0 as usize] = ast.expr_spans[call.0 as usize];
+    }
+    split_loop_request(ast, parent).is_some_and(|k| ast.recompile_requests.contains(&k))
+}

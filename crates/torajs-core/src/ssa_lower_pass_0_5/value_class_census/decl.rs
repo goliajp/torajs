@@ -114,6 +114,8 @@ fn plain_fields<'a>(
     fields: &'a [(PropKey, String)],
 ) -> Option<Vec<&'a str>> {
     let names = &ast.accessor_field_names;
+    let plain = crate::ast::named_prop_census::shadow_names::classed::plain;
+    let class = || plain(ast, owner).then_some(owner);
     let mut out = Vec::with_capacity(fields.len());
     for (k, ann) in fields {
         let std::borrow::Cow::Borrowed(f) = k.lossy() else {
@@ -122,7 +124,7 @@ fn plain_fields<'a>(
         if !matches!(ann.as_str(), "number" | "boolean")
             || ast.optional_members.declared(owner, k)
             || names.may(f)
-            || names.may_shadow(f, false)
+            || names.may_shadow_in(f, false, class)
         {
             return None;
         }

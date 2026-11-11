@@ -77,12 +77,16 @@ pub unsafe extern "C" fn __torajs_arr_any_to_typed(arr: *mut u8, kind: i64) -> *
         }
         let cloned = unsafe { crate::slice::__torajs_arr_slice(arr as *const u8, 0, len as i64) };
         if want == ARR_KIND_HEAP {
-            for k in 0..len {
-                let p = unsafe { *(arr_data(cloned).add((k as usize) * 8) as *const u64) };
-                if p != 0 {
-                    unsafe { __torajs_rc_inc(p as *mut c_void) };
-                }
-            }
+            // a split product's slots point at views inline in its own
+            // block, which dies with the source: the copy takes owned
+            // strings for those and one share of every other cell
+            unsafe {
+                crate::substr_materialize::__torajs_arr_substr_adopt_copied(
+                    cloned as *mut c_void,
+                    0,
+                    len as i64,
+                )
+            };
         }
         return cloned;
     }
@@ -222,4 +226,21 @@ pub unsafe extern "C" fn __torajs_arr_cell_from_any(v: u64) -> *mut u8 {
         __torajs_throw_type_error(c"value is not an array".as_ptr());
     }
     core::ptr::null_mut()
+}
+
+/// [`__torajs_arr_cell_from_any`] for a slot that holds `null` and
+/// `undefined` as they are (an annotation or an `as` assertion converts
+/// nothing): both answer NULL with nothing pending, and the caller
+/// spells them in the slot's own way. Every other value that is no
+/// array is the TypeError.
+///
+/// # Safety
+///
+/// `v` is a valid NaN-box.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn __torajs_arr_cell_or_nullish_from_any(v: u64) -> *mut u8 {
+    if v == torajs_abi::nanbox::VALUE_NULL || v == torajs_abi::nanbox::VALUE_UNDEFINED {
+        return core::ptr::null_mut();
+    }
+    unsafe { __torajs_arr_cell_from_any(v) }
 }

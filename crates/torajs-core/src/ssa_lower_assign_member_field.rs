@@ -74,10 +74,10 @@ pub(crate) fn try_lower_setter_call(
         ctx.f.append_void(cur_block, InstKind::Call(fid, args));
         ctx.emit_throw_check(Some(fid));
     };
-    if ctx.ast.program_reparents {
-        // RFC 20260920-struct-user-proto K4 — a re-parented instance
-        // writes through its user chain's setter.
-        crate::ssa_lower_call_reparent_guard::guarded_setter(ctx, recv, field, v, call);
+    if crate::ssa_lower_call_reparent_guard::accessor_guarded(ctx) {
+        // RFC 20260920-struct-user-proto K4 — a re-parented instance, or
+        // one whose class prototype was written, writes by [[Set]].
+        crate::ssa_lower_call_reparent_guard::guarded_setter(ctx, (obj, recv), field, v, call);
     } else {
         call(ctx);
     }

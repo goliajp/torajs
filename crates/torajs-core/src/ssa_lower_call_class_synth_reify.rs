@@ -11,6 +11,8 @@ use crate::ssa_lower::LowerCtx;
 
 pub(crate) use crate::ssa_lower_call_class_synth_writeback::emit_class_binding_writeback;
 
+pub(crate) mod static_cell;
+
 /// Knife B cut 2 (RFC 20260717-class-first-class-value) —
 /// `__torajs_static_method_reify("<C>", "<M>")`: resolve
 /// `__sm_<C>__<M>`'s boxed adapter and hand the runtime the
@@ -317,17 +319,7 @@ pub(super) fn try_lower_static_field_reify(
         return Some(Operand::ConstI64(0));
     };
     let name_op = ctx.lower_expr(args[1]);
-    let val = ctx.lower_expr(args[2]);
-    let (vtag, vvalue) = ctx.box_to_tag_value(val);
-    let define = ctx.intrinsics.static_field_define;
-    let cur_block = ctx.cur_block;
-    ctx.f.append_void(
-        cur_block,
-        InstKind::Call(
-            define,
-            vec![Operand::ConstI64(tag as i64), name_op, vtag, vvalue],
-        ),
-    );
+    static_cell::define(ctx, tag, name_op, args[2]);
     // The lowered Str literal is a caller-owned temp — the runtime
     // key copy is the define's own (dynobj_define rc_incs the key).
     let ty = ctx.operand_ty(&name_op);

@@ -213,11 +213,11 @@ mod fit_tag;
 #[doc(hidden)]
 pub use fit_tag::arg_slot_lossy;
 mod kin;
-pub(crate) use kin::{admit_generic_rows, encode as encode_class_list};
+pub(crate) use kin::{admit_generic_rows, ann_class, encode as encode_class_list};
 mod probe;
 use build::build_boxed_entry;
 pub(crate) use build_reroute::twin_adapter_of;
-use build_reroute::{TwinReroute, is_twin_name};
+use build_reroute::{TwinReroute, env_faced, fixed_argc_of, is_twin_name};
 use fit_tag::{SlotTest, any_heap_slot, lossy_slot};
 mod relay;
 mod targets;
@@ -298,17 +298,4 @@ fn any_lossy(t: &targets::BoxedEntryTarget, slots: &[SlotTest]) -> bool {
             t.rest && i + 1 == t.user_tys.len(),
         )
     })
-}
-
-/// A mono whose twin wears its own `(env, argv, argc)` face: a relay
-/// shell, a lifted closure, or a class factory (head-less on both).
-fn env_faced(name: &str) -> bool {
-    crate::ast::is_shell(name) || name.starts_with("__closure_") || name.starts_with("__new_")
-}
-
-/// The count a `__cm_` mono's body answers for, when its twin hosts
-/// the others (a `$$` specialization answers through its base).
-fn fixed_argc_of(ast: &Ast, name: &str) -> Option<usize> {
-    let base = name.split_once("$$").map_or(name, |(b, _)| b);
-    ast.cm_fixed_argc.get(base).copied()
 }

@@ -92,6 +92,8 @@ pub(crate) struct Live {
     pub(crate) members: ExprMask,
     /// The arguments each direct call tests before the call (`entry`).
     entry: Entry,
+    /// The any-widened clone each retargeted direct call enters, by call.
+    widened: id_hash::HashMap<ExprId, String>,
 }
 
 /// Argument indices, by direct call.

@@ -27,51 +27,10 @@ pub(super) fn emit_set_for_each(
     };
     let fn_val = ctx.lower_expr(args[0]);
     let fn_ty = ctx.operand_ty(&fn_val);
-    // Knife 4 mapset mirror — promoted fn-expr callback takes the
-    // §24.2.3.6 thisArg as its leading boxed `__this` arg (see
-    // Map.forEach above).
-    // Rotation 597 — and a knife-2 variable-routed BINDING of the same
-    // closure (`fnexpr_recv_locals`), which the four array lanes have
-    // tested since rotation 286 and this pair never gained. Without it
-    // `const s = new Set([7]); s.forEach(F)` passed argv unshifted to a
-    // callee whose first declared param is `__this`, so the callback
-    // read its receiver off the first spec argument and its own first
-    // parameter off the second: measured, Map.forEach handed the
-    // callback the KEY where the value belongs and bound `this` to the
-    // value, where the spec says the absent thisArg is `undefined`.
-    let promoted = matches!(ctx.ast.get_expr(args[0]),
-        Expr::Closure { fn_name, .. } if ctx.ast.fnexpr_recv_fns.contains(fn_name))
-        || ctx.ast.is_fnexpr_recv_use(args[0]);
-    let mut this_temp: Option<(ExprId, Operand)> = None;
-    let this_arg: Option<Operand> = if promoted {
-        if let Some(&t) = args.get(1) {
-            let op = ctx.lower_expr(t);
-            // box_to_any is a pure encoding — an owned-shape thisArg
-            // temp keeps its stake in `op`; release after the loop
-            // (arr_ho mirror), else iteration 2 reads freed memory.
-            let boxed = ctx.box_to_any_from_expr(t, op);
-            this_temp = Some((t, op));
-            Some(boxed)
-        } else {
-            Some(Operand::Value(
-                crate::ssa_lower_call_arr_ho_loop::emit_undef_any_box(ctx),
-            ))
-        }
-    } else {
-        None
-    };
-    // S316 — trailing args lower after cb-lower so eval order is
-    // cb → trailing → loop. A promoted callback's thisArg lowered
-    // above.
-    for &a in args.iter().skip(if promoted { 2 } else { 1 }) {
-        let _ = ctx.lower_expr(a);
-    }
-    // Rotation 552 — env and owned thisArg park for the callback's
-    // throw path (Map.forEach mirror).
+    // env and owned thisArg park for the throw path (Map.forEach mirror)
     let env_tok = ctx.park_owned_temp(args[0], &fn_val);
-    let this_tok = this_temp
-        .as_ref()
-        .and_then(|(t, op)| ctx.park_owned_temp(*t, op));
+    let hof_this = crate::ssa_lower_call_recv_gate::lower_hof_this(ctx, args, 0, fn_val, fn_ty);
+    let this_arg = hof_this.recv;
 
     let i_slot = ctx.alloca(Type::I64, Some("__set_iter_i"));
     // Sentinel for runtime-side iterator (see Map.forEach above).
@@ -132,8 +91,8 @@ pub(super) fn emit_set_for_each(
     // declared `number` parameter takes each through the slot kernel
     // (Map.forEach's twin: the generic conversion runs §7.1.4 and
     // spends the F64 sentinel for an ordinary NaN).
-    let has_this = this_arg.is_some();
-    let sig_skip = usize::from(has_this);
+    let has_this = this_arg.is_some_and(|r| r.gate.is_none());
+    let sig_skip = usize::from(this_arg.is_some());
     let boxed_fn =
         crate::ssa_lower_call_arr_ho_loop::boxed_fn_slot(ctx, known_fid, fn_ty, sig_skip);
     let (a0, a1) = if boxed_fn {
@@ -165,12 +124,9 @@ pub(super) fn emit_set_for_each(
     ctx.cur_block = after_blk;
     // RFC 20260705 chunk 552 — release an inline arrow's minted env
     // after the loop consumed it.
-    ctx.unpark_owned_temp(this_tok);
     ctx.unpark_owned_temp(env_tok);
     ctx.release_owned_temp(args[0], &fn_val);
-    if let Some((t, op)) = this_temp {
-        ctx.release_owned_temp(t, &op);
-    }
+    hof_this.release(ctx);
     Operand::ConstI64(0)
 }
 

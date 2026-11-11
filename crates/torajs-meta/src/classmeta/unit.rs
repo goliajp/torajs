@@ -159,7 +159,7 @@ pub(super) unsafe fn unit_instance_proto(cell: *const c_void, off: u32) -> u64 {
 ///
 /// # Safety
 /// `class` is any AnyValue word.
-unsafe fn unit_class_prototype(class: u64) -> u64 {
+pub(super) unsafe fn unit_class_prototype(class: u64) -> u64 {
     unsafe {
         if !is_cell_imm(class) || heap_type_tag(class as *const c_void) != TAG_DYNOBJ {
             return 0;

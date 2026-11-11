@@ -104,12 +104,11 @@ pub(crate) unsafe fn redefine_entry(
     let desc_enumerable = flags_byte & DEFINE_FLAG_ENUMERABLE != 0;
     let desc_configurable = flags_byte & DEFINE_FLAG_CONFIGURABLE != 0;
     let cur_kp_tagged = unsafe { (*e).key_ptr_tagged };
-    let cur_value_anyv = unsafe { (*e).value_anyv };
+    let mut cur_value_anyv = unsafe { (*e).value_anyv };
     let cur_flags = bucket_flags(cur_kp_tagged);
     let cur_writable = cur_flags & BUCKET_FLAG_WRITABLE != 0;
     let cur_enumerable = cur_flags & BUCKET_FLAG_ENUMERABLE != 0;
     let cur_configurable = cur_flags & BUCKET_FLAG_CONFIGURABLE != 0;
-    let cur_value_tag = nanbox::unbox_tag(cur_value_anyv) as u64;
     // Descriptor kind split (RFC 20260713 residual fix-up) — the
     // data-only writable/value rules must not fire on accessor pairs
     // (a fresh pair never SameValue-matches the current one, so a
@@ -217,36 +216,18 @@ pub(crate) unsafe fn redefine_entry(
         return 0;
     }
 
-    // RFC 20260912-global-var-cell — the entry is a top-level
-    // binding's slot: a [[Value]]-only redefine writes THROUGH, an
-    // attribute change is refused (see `redefine_through_cell`).
+    // RFC 20260912-global-var-cell — the entry is a top-level binding's
+    // (or a class static field's) slot: see `redefine_through_cell`.
     if unsafe { value_is_global_cell(cur_value_anyv) } {
-        return match unsafe {
-            redefine_through_cell(
-                cur_value_anyv,
-                cur_flags,
-                tag & BUCKET_TAG_MASK,
-                value,
-                flags_byte,
-                ((*e).key_ptr_tagged & !0x7) as *mut c_void,
-            )
-        } {
-            // A configurable binding took an enumerable / configurable
-            // change: repack the entry's flags in place, keeping the
-            // cell as the value (any value write-through already landed
-            // in the slot).
-            Ok(CellRedefine::RepackFlags) => {
-                let cur_key_ptr = (cur_kp_tagged & BUCKET_KEY_PTR_MASK) as *mut c_void;
-                unsafe {
-                    (*e).key_ptr_tagged =
-                        bucket_make_key_tagged(cur_key_ptr, fold_flags(flags_byte, cur_flags));
-                }
-                1
+        match unsafe { redefine_through_cell(e, tag & BUCKET_TAG_MASK, value, flags_byte) } {
+            CellRedefine::Done => return 1,
+            CellRedefine::Refused(msg) => {
+                return unsafe { refuse(throw_on_refusal, msg, has_value, tag, value) };
             }
-            Ok(CellRedefine::Done) => 1,
-            Err(msg) => unsafe { refuse(throw_on_refusal, msg, has_value, tag, value) },
-        };
+            CellRedefine::Detached => cur_value_anyv = unsafe { (*e).value_anyv },
+        }
     }
+    let cur_value_tag = nanbox::unbox_tag(cur_value_anyv) as u64;
 
     // Validation passed — apply. Drop the old heap value first if
     // the new descriptor brings a fresh [[Value]] over an ANY_HEAP slot.
@@ -339,7 +320,7 @@ unsafe fn merge_accessor_redefine(
 
 /// §10.1.6.3 per-attribute fold: a flag PRESENT in the descriptor
 /// takes the descriptor's value, an absent one keeps the entry's.
-fn fold_flags(flags_byte: u64, cur_flags: u64) -> u64 {
+pub(crate) fn fold_flags(flags_byte: u64, cur_flags: u64) -> u64 {
     let pick = |present: u64, desc: u64, cur: u64| -> u64 {
         let on = if flags_byte & present != 0 {
             flags_byte & desc != 0

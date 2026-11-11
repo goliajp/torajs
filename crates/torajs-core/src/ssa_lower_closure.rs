@@ -205,8 +205,8 @@ pub(crate) fn alloc_env(
     // own no `prototype`; a plain `function` form (expression via the
     // lift side-channel, decl via the `__forward_` singleton) owns
     // the lazily materialized §10.2.5 `.prototype`. Generator
-    // factories and async-generator steps keep both bits clear
-    // (their reflection surface is the G2 substrate).
+    // factories carry bit 3 (FLAG_FN_GENERATOR) instead, plus bit 7
+    // for the async kind; async-generator steps keep all clear.
     // `__fwdrecv_<decl>` is the receiver-first flavor of the same
     // decl singleton (namedfn_recv_cb) — same fn-flavor story: a
     // plain-decl copy owns a `.prototype` (the value-shaped-parent
@@ -219,10 +219,10 @@ pub(crate) fn alloc_env(
     if decl_name.is_some_and(|n| ctx.ast.generator_factory_classes.contains_key(n)) {
         // Generator factory — [[Prototype]] routes to the genfn trio
         // (RFC 20260721 刀 2); its `.prototype` rides the class-proto
-        // channel, so FLAG_FN_PROTO stays off. Async generators keep
-        // both flavor bits clear until their reflection lands (G2
-        // async half).
-        flags |= 1 << 3;
+        // channel, so FLAG_FN_PROTO stays off. An async generator
+        // also carries the async bit, which selects the §27.4 trio.
+        let is_async = decl_name.is_some_and(|n| ctx.ast.async_generator_fns.contains(n));
+        flags |= 1 << 3 | i32::from(is_async) << 7;
     } else if ctx.ast.fn_async_value_fns.contains(fn_name)
         || decl_name.is_some_and(|n| ctx.ast.async_fns.contains(n))
     {

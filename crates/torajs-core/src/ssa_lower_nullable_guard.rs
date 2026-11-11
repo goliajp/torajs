@@ -30,6 +30,7 @@ use crate::ssa_lower::LowerCtx;
 pub(crate) use cell_types::spells_undef_with_generic_cell;
 pub(crate) use passed_through::passed_through;
 
+mod call_cell;
 mod cell_types;
 mod passed_through;
 mod undef_cell;
@@ -228,25 +229,6 @@ pub(crate) fn is_nullable_str_shape(ctx: &LowerCtx<'_>, eid: ExprId) -> bool {
 /// `ctx.undefable_heap_lets` (let-init of those shapes,
 /// alias-propagated). Over-broad for hit-path reads — one
 /// well-predicted cmp, never wrong.
-/// 403-03 — does `callee` name a FnDecl whose declared fn-typed
-/// return got the `effective_ret_ty` cell-binding upgrade? Such a fn
-/// can hand back the undefined sentinel (`coerce_to_ret`'s
-/// Any→Closure arm), so its call result is an undefable-heap source.
-/// The upgrade's own predicate, so the two sites answer alike.
-fn ret_upgraded_from_cell_binding(ctx: &LowerCtx<'_>, callee: ExprId) -> bool {
-    let Expr::Ident(n) = ctx.ast.get_expr(callee) else {
-        return false;
-    };
-    ctx.ast.stmts.iter().any(|s| {
-        matches!(s,
-            crate::ast::Stmt::FnDecl { name, params, return_type, body, .. }
-            if name == n
-                && return_type.as_deref().is_some_and(crate::ast::is_fn_like_ann)
-                && crate::ssa_lower_body_returns_closure::body_returns_cell_binding(
-                    ctx.ast, ctx.num_f64_slots, name, params, body))
-    })
-}
-
 pub(crate) fn is_undefable_heap_source(ctx: &LowerCtx<'_>, eid: ExprId) -> bool {
     undefable_heap(ctx, eid, true)
 }
@@ -277,7 +259,7 @@ fn undefable_heap(ctx: &LowerCtx<'_>, eid: ExprId, census: bool) -> bool {
         // does — the mirror of `is_undef_f64_source`'s Index arm, for
         // the element families that have a cell to answer with.
         Expr::Index { obj, .. } | Expr::OptIndex { obj, .. } => heap_elem_array(ctx, *obj),
-        Expr::Call { callee, .. } => call_answers_cell(ctx, *callee),
+        Expr::Call { callee, .. } => call_cell::call_answers_cell(ctx, *callee),
         // A field read. The class factory seeds a field of one of these
         // types with that same immortal cell (`default_init_for_type`),
         // and it stays there until something writes the field — so a
@@ -299,28 +281,17 @@ fn undefable_heap(ctx: &LowerCtx<'_>, eid: ExprId, census: bool) -> bool {
             .expr_types
             .get(&eid)
             .is_some_and(spells_undef_with_generic_cell),
-        Expr::As { expr, .. } => undefable_heap(ctx, *expr, census),
+        // out of `any` into one heap layout the assertion lands an
+        // `undefined` it holds as that layout's cell (`lower_as_cast`)
+        Expr::As { expr, .. } => {
+            (matches!(ctx.expr_types.get(expr), Some(Type::Any))
+                && (ctx.expr_types.get(&eid))
+                    .and_then(crate::ssa_lower_recv_face::monomorphic_face)
+                    .is_some())
+                || undefable_heap(ctx, *expr, census)
+        }
         _ => false,
     }
-}
-
-/// A call through `callee` may answer the generic immortal cell.
-fn call_answers_cell(ctx: &LowerCtx<'_>, callee: ExprId) -> bool {
-    matches!(
-        ctx.ast.get_expr(callee),
-        // `pop` / `shift` on an empty array answer undefined the
-        // same way a miss does, and `at` is here because it takes
-        // the same out-of-range exit under another spelling. A
-        // pointer-shaped element slot spells it with the generic
-        // immortal cell.
-        Expr::Member { obj, name } if matches!(name.as_str(), "find" | "findLast" | "pop" | "shift" | "at")
-            && heap_elem_array(ctx, *obj)
-    )
-    // 403-03 — a call whose callee's fn-typed return was
-    // upgraded from a cell binding (`effective_ret_ty`):
-    // coerce_to_ret answers the sentinel for a non-callable
-    // box, so calling the RESULT must arm the guard.
-    || ret_upgraded_from_cell_binding(ctx, callee)
 }
 
 /// True when `obj` is an array whose elements spell `undefined` with

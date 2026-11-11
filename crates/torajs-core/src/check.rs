@@ -239,12 +239,6 @@ pub(crate) struct Checker {
     /// scope-correct walk). Such an unannotated `let x = { ... }` types as `any` so it
     /// lowers through the P3.2 dynobj-init lane and the define write-back can rebind it.
     pub(crate) dynobj_degraded: std::collections::HashSet<crate::ast::ExprId>,
-    /// §8.1.1.1 — `Ast::tdz_reads`, so the ident lane can tell a
-    /// dead-zone read (resolvable, raises on GetValue) from an
-    /// unresolvable one (answers for `typeof`, warns once at the end
-    /// of the pipeline). Both raise ReferenceError; only the second
-    /// is a name that is not there.
-    pub(crate) tdz_reads: std::collections::HashSet<crate::ast::ExprId>,
     /// RFC 20260804-mutable-let-widen — init ExprIds of mutable
     /// lets later reassigned a different syntactic family
     /// (`crate::let_widen` scope-correct walk); such bindings type
@@ -290,9 +284,9 @@ pub(crate) struct Checker {
     /// back what its body computed from the widened params, so it
     /// answers `any` (see `check_type_of_call::any_widen_ret`).
     pub widen_ret_any: std::collections::HashSet<ExprId>,
-    /// Iterator fields asked to hold a generator twin's instance
-    /// (`desugar_generators_any_twin::twin_field_request`), handed to the driver on the mono AST.
-    pub twin_field_requests: std::collections::HashSet<String>,
+    /// What this check asks the driver to compile again with
+    /// ([`crate::ast::Ast::recompile_requests`]), handed over on the mono AST.
+    pub recompile_requests: std::collections::HashSet<String>,
     /// Set for the run that types those calls by their declared
     /// return instead, so a program TS rejects on that type is
     /// rejected here too (`check_entry::check_to_fixpoint`).

@@ -180,7 +180,7 @@ fn hand_over(
     crate::ast::AccessorFieldNames::settle_shadow_writes(
         owned_ast,
         &c.expr_types,
-        (&c.aliases, &c.generic_alias_decls),
+        c.class_shapes(),
         &c.shadowed_reads.names,
     );
     owned_ast.mints_absent_set |= owned_ast

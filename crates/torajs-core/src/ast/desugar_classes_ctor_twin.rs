@@ -50,10 +50,14 @@ pub(in crate::ast) fn mint_ctor_generic_twin(
     );
     super::clone_body_tables::migrate(&mut cloner);
     retarget_super_ctor_twin_calls(&mut cloner);
-    if !restore_dynamic_calls(&mut cloner, &user_params, &body) {
+    if !restore_dynamic_calls(&mut cloner) {
         neutralize_clone(&mut cloner);
         return;
     }
+    super::desugar_classes_generic_twin::nested_params::erase_class_params(
+        &mut cloner,
+        &mut cloned_body,
+    );
     let mut params: Vec<Param> = Vec::with_capacity(user_params.len() + 2);
     for head in ["__this", "__new_target"] {
         params.push(Param {
