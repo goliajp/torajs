@@ -368,7 +368,7 @@ fn drop_stmts(ast: &mut Ast, gone: &[bool]) {
 /// reaches; the walk never sees them.
 pub(super) fn top_sites(ast: &Ast, names: &HashSet<String>) -> Vec<(ExprId, String)> {
     (ast.stmts.iter())
-        .flat_map(|s| foreign_ref_sites(ast, s, names))
+        .flat_map(|s| foreign_ref_sites(ast, s, names, false))
         .filter_map(|e| match ast.get_expr(e) {
             Expr::Ident(n) => Some((e, n.clone())),
             _ => None,

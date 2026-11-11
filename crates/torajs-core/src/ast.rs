@@ -384,7 +384,7 @@ pub use forwarders_object::{synthesize_fn_to_closure_forwarders, tag_struct_fiel
 pub(crate) use free_vars::is_global_name as free_vars_is_global_name;
 pub(crate) use free_vars::{foreign_ref_sites, free_idents_of_stmt, top_ref_frames, top_ref_sites};
 pub use gen_fn_expr::{GenEnvInfo, GenFnExprInfo, GenFnExprKind, gen_env_methods_by_wrapper};
-pub use globalthis_member::desugar_globalthis_members;
+pub use globalthis_member::{builtin_shadow::rename_builtin_shadows, desugar_globalthis_members};
 pub use goal_triage::{
     triage_annexb_fn_decls, triage_annexb_forin_init, triage_await_idents, triage_duplicate_params,
     triage_strict_reserved_idents, triage_yield_idents,

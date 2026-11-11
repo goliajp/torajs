@@ -27,6 +27,20 @@ pub(crate) fn is_injected_global(name: &str) -> bool {
     row_with(name, INJ).is_some()
 }
 
+/// Whether `name` is a global the compiler knows by name that an
+/// ordinary binding can shadow: every row but the primitive values
+/// (`undefined` / `NaN` / `Infinity`, which a few passes read as
+/// literals), the global object itself, and the module names that are
+/// no global binding at all (`fs`, `os`, a reserved spelling).
+pub(crate) fn is_shadowable_global(name: &str) -> bool {
+    row(name).is_some_and(|r| {
+        r.name() == name
+            && name != "globalThis"
+            && !matches!(r.kind, Kind::Value(_))
+            && r.asks & (KNOWN | UNCAP | INJ) != 0
+    })
+}
+
 /// The table's own spelling of `name` when it is a global object whose
 /// unmodeled members answer `undefined`.
 pub(crate) fn open_object(name: &str) -> Option<&'static str> {

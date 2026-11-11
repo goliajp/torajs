@@ -64,6 +64,8 @@ pub(crate) fn run_ast_prelude(ast: &mut ast::Ast) -> Result<(), ()> {
     // moves a default (the body's names are final once eval and `with`
     // have been inlined).
     ast::split_param_scope(ast);
+    // before any pass reads a builtin by its spelling (doc on the pass)
+    ast::rename_builtin_shadows(ast);
     // §14.11 — an object literal used as a `with` scope object is
     // dynamic by contract (per-reference HasBinding, body-side
     // `delete`, fall-through misses); widen its declaration to `any`

@@ -74,6 +74,19 @@ impl Ast {
         id
     }
 
+    /// A `new <class>(args)` the compiler writes to mean the realm's
+    /// intrinsic constructor, whatever the program binds `class` to
+    /// (`synth_global_refs`).
+    pub(crate) fn add_intrinsic_new(&mut self, class: &str, args: Vec<ExprId>) -> ExprId {
+        let id = self.add_expr(Expr::New {
+            class_name: class.to_string(),
+            args,
+            type_args: Vec::new(),
+        });
+        self.synth_global_refs.insert(id);
+        id
+    }
+
     /// v0.3 #4 — record the source byte range of `eid`'s originating
     /// token (or sub-token range). Idempotent in the sense that
     /// later calls overwrite earlier ones; parser is the canonical

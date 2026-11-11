@@ -73,20 +73,27 @@ pub(crate) fn top_ref_frames(
 
 /// The `Ident` sites in one top-level statement whose free name is
 /// one of `names` — no frame between the site and the top level binds
-/// it. The module resolver asks this about the names another module
+/// it — and with `with_new` the `New`s naming one as their class too.
+/// The module resolver asks this about the names another module
 /// declared (`modules::module_scope`); a spelling on the global-name
 /// list still reports, as in [`top_ref_sites`].
-pub(crate) fn foreign_ref_sites(ast: &Ast, s: &Stmt, names: &HashSet<String>) -> Vec<ExprId> {
+pub(crate) fn foreign_ref_sites(
+    ast: &Ast,
+    s: &Stmt,
+    names: &HashSet<String>,
+    with_new: bool,
+) -> Vec<ExprId> {
     struct Sites<'a> {
         ast: &'a Ast,
         names: &'a HashSet<String>,
+        with_new: bool,
         out: Vec<ExprId>,
     }
     impl FreeSink for Sites<'_> {
         fn free(&mut self, name: &str, site: Option<ExprId>, _bound: &[String]) {
             if let Some(site) = site
                 && self.names.contains(name)
-                && matches!(self.ast.get_expr(site), Expr::Ident(_))
+                && (self.with_new || matches!(self.ast.get_expr(site), Expr::Ident(_)))
             {
                 self.out.push(site);
             }
@@ -100,6 +107,7 @@ pub(crate) fn foreign_ref_sites(ast: &Ast, s: &Stmt, names: &HashSet<String>) ->
     let mut sites = Sites {
         ast,
         names,
+        with_new,
         out: Vec::new(),
     };
     walk_stmt(ast, s, &mut bound, &mut sites);

@@ -235,11 +235,7 @@ impl<'a> Parser<'a> {
                     .to_string()
                     .into(),
             ));
-            let err = self.ast.add_expr(Expr::New {
-                class_name: "ReferenceError".to_string(),
-                args: vec![msg],
-                type_args: Vec::new(),
-            });
+            let err = self.ast.add_intrinsic_new("ReferenceError", vec![msg]);
             return Stmt::Block(vec![Stmt::Expr(lhs), Stmt::Throw(err), body]);
         }
         let fresh_ref = self.ast.add_expr(Expr::Ident(fresh.to_string()));

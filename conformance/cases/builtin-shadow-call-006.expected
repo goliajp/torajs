@@ -1,0 +1,7 @@
+TypeError TypeError
+TypeError
+SyntaxError SyntaxError true TypeError
+nonstr TypeError
+json SyntaxError
+plain ok
+function user:1 user:2

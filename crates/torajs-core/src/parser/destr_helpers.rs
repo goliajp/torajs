@@ -36,11 +36,7 @@ impl<'a> Parser<'a> {
         let msg = self.ast.add_expr(Expr::String(
             "cannot destructure null or undefined".to_string().into(),
         ));
-        let err = self.ast.add_expr(Expr::New {
-            class_name: "TypeError".to_string(),
-            args: vec![msg],
-            type_args: vec![],
-        });
+        let err = self.ast.add_intrinsic_new("TypeError", vec![msg]);
         Stmt::If {
             cond,
             then_branch: Box::new(Stmt::Block(vec![Stmt::Throw(err)])),

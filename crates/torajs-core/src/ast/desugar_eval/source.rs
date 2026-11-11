@@ -458,10 +458,6 @@ pub(super) fn first_line(src: &str) -> String {
 /// reached one raises at the right moment with the right error type.
 pub(super) fn syntax_error_throw(msg: String, ast: &mut Ast) -> Stmt {
     let msg_id = ast.add_expr(Expr::String(msg.into()));
-    let exc = ast.add_expr(Expr::New {
-        class_name: "SyntaxError".to_string(),
-        args: vec![msg_id],
-        type_args: Vec::new(),
-    });
+    let exc = ast.add_intrinsic_new("SyntaxError", vec![msg_id]);
     Stmt::Throw(exc)
 }
