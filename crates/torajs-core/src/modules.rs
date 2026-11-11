@@ -88,191 +88,12 @@ pub fn resolve_imports(
 ) -> Result<Vec<(PathBuf, Vec<u8>)>, String> {
     let own = cjs::entry::scan(ast);
     let (mut files, builtin_exprs, builtin_decls, test_decls) =
-        dyn_body::resolve(ast, |ast, off| walk(ast, base_dir, entry, conditions, off))?;
+        dyn_body::resolve(ast, |ast, off| {
+            walk::walk(ast, base_dir, entry, conditions, off)
+        })?;
     crate::ast::lower_builtin_wrapper_calls(ast, &builtin_exprs, &builtin_decls, &test_decls);
     cjs::link(ast, own, base_dir, entry, conditions, &mut files)?;
     Ok(files)
-}
-
-/// One whole resolution, `dyn_off` as `dyn_body::resolve` passes it.
-fn walk(
-    ast: &mut Ast,
-    base_dir: &Path,
-    entry: Option<&Path>,
-    conditions: &[&str],
-    dyn_off: bool,
-) -> Result<Option<(assemble::Walked, bool)>, String> {
-    tsconfig::reset();
-    let mut st = resolve_state::ResolveState::new(ast, base_dir, entry, conditions, dyn_off);
-    let (entry_seed, dyn_table) = seed_requests(
-        ast,
-        base_dir,
-        entry,
-        &mut st.work,
-        &mut st.graph,
-        conditions,
-    )?;
-    // The dynamic-import candidates are the worklist's tail (one per
-    // `dyn_roots` entry) — held back until the static closure drains.
-    let mut dyn_work = (st.work).split_off(st.work.len() - entry_seed.dyn_roots.len());
-
-    while let Some(WorkItem {
-        path: target_path,
-        named,
-        default_alias,
-        side_effect_only,
-        namespace_alias,
-        ns_star_feed,
-        types_only,
-        ..
-    }) = st.pop_request(&mut dyn_work)
-    {
-        if types_only {
-            types_lane::walk_types(ast, &mut st, &target_path, base_dir, conditions)?;
-            continue;
-        }
-        // Repeat-visit alignment + per-path filter + mangle-memory
-        // realignment — see [`repeat_request::align_and_filter`].
-        let Some((named, mut default_alias, namespace_alias, side_effect_only)) =
-            repeat_request::align_and_filter(
-                ast,
-                &target_path,
-                entry_seed.entry_path.as_deref(),
-                named,
-                default_alias,
-                namespace_alias,
-                side_effect_only,
-                ns_star_feed,
-                &mut st,
-                conditions,
-            )?
-        else {
-            continue;
-        };
-
-        let (mut lib_section, lib_expr_offset, target_dir, table_delta) =
-            st.load_walked(ast, &target_path, base_dir, conditions)?;
-
-        deconflict::mangle_colliding_import_bindings(
-            ast,
-            &mut lib_section,
-            lib_expr_offset,
-            &target_dir,
-            &target_path,
-            conditions,
-            &mut st,
-        )?;
-        let (role, repeat_default_field, orig_names) = repeat_request::walk_roles(
-            &mut st,
-            ast,
-            &entry_seed,
-            &target_path,
-            &lib_section,
-            &namespace_alias,
-            &mut default_alias,
-            side_effect_only,
-            ns_star_feed,
-        );
-        let dyn_body::Role {
-            evaluate,
-            defer_body,
-            collect,
-        } = role;
-        let (want, rename, bare_exports, own_exports, demangle, hidden, other_faces) =
-            deconflict::prep_lib_request(
-                ast,
-                &mut lib_section,
-                lib_expr_offset,
-                &target_path,
-                &named,
-                &mut st.seen_names,
-                st.mangled_by_path.entry(target_path.clone()).or_default(),
-                st.landed_by_path.entry(target_path.clone()).or_default(),
-                st.hidden_by_path.entry(target_path.clone()).or_default(),
-                &mut st.mangle_seq,
-                deconflict::LaneShape {
-                    has_default_alias: default_alias.is_some(),
-                    is_ns: namespace_alias.is_some(),
-                    side_effect_only,
-                    evaluate,
-                    defers_body: defer_body,
-                },
-                &table_delta,
-            )?;
-
-        let first_field =
-            repeat_request::open_ns_walk(&namespace_alias, &mut st.ns.accums, &mut st.ns.order);
-        let mut req = LibRequest {
-            side_effect_only,
-            ns_star_feed,
-            default_alias: &default_alias,
-            want: &want,
-            rename: &rename,
-            ns: namespace_alias
-                .as_ref()
-                .and_then(|a| st.ns.accums.get_mut(a.as_str())),
-            bare_exports: &bare_exports,
-            other_faces: &other_faces,
-            own_exports: &own_exports,
-            // Re-borrowed rather than kept from the filter above —
-            // the parse in between needed `ast`, and the walk is the
-            // ledger's writer: every decl it injects records here so
-            // a later request (any lane) skips it.
-            injected: st.injected_names.entry(target_path.clone()).or_default(),
-            demangle: &demangle,
-            hidden: &hidden,
-            landings: inject_export::Landings {
-                path: &target_path,
-                first: &mut st.landing_first,
-                ambiguous: &mut st.ambiguous_locals,
-                aliases: &mut st.repeat_aliases,
-            },
-            ledger: st.ledger.ledger(&target_path),
-            deferred: defer_phase::body_slot(
-                &mut st.defer,
-                &mut st.dyn_bodies,
-                collect,
-                &target_path,
-            ),
-            evaluate,
-            conditions,
-        };
-
-        let mut injections = st
-            .injections_by_path
-            .remove(&target_path)
-            .unwrap_or_default();
-        let work_mark = st.work.len();
-        let inject_mark = injections.len();
-        let landed = st.landed_by_path.entry(target_path.clone()).or_default();
-        for (s, orig) in lib_section.into_iter().zip(orig_names) {
-            types_lane::note_type_aliases(&mut st.type_aliases, &target_dir, &s, conditions);
-            let before = injections.len();
-            walk_lib_stmt(ast, &mut st.work, &target_dir, &mut injections, s, &mut req)?;
-            if let Some(orig) = orig {
-                repeat_request::bind_repeat_decls(
-                    ast,
-                    &mut injections[before..],
-                    &orig,
-                    landed,
-                    req.landings.aliases,
-                );
-            }
-        }
-
-        repeat_request::close_walk(
-            &mut st,
-            &target_path,
-            injections,
-            inject_mark,
-            work_mark,
-            &namespace_alias,
-            repeat_default_field,
-            first_field,
-            ns_star_feed,
-        );
-    }
-    assemble::assemble(ast, st, &entry_seed, &dyn_table)
 }
 
 mod ambient_class;
@@ -310,6 +131,7 @@ mod static_resolution;
 pub mod test_patterns;
 pub mod tsconfig;
 mod types_lane;
+mod walk;
 mod work_item;
 pub(crate) use assemble::TestDecls;
 pub(crate) use dead_lib_exprs::sweep as sweep_dead_exprs;
