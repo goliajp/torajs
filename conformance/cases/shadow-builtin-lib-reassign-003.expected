@@ -1,0 +1,3 @@
+lib(1) lib(2) lib(3) 45
+fn(5) fn(6) fn(7) 89
+string text text text 11
