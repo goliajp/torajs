@@ -18,7 +18,9 @@
 //!   bound the awaited fetch to, told by the checker's type
 //!   `Type::Object("Response")`; each attribute is a load off the cell
 //!   (`torajs_abi::response`). The status is an i64, so the load lines
-//!   up with the Number ABI directly.
+//!   up with the Number ABI directly. A receiver that is an owned temp
+//!   (`(await fetch(u)).status`) is released after the load, a string
+//!   read off it detached first, as `ssa_lower_member::lower` does.
 //!
 //! Returns `Some(op)` on hit; `None` on miss (another member name, or
 //! a receiver shape that does not match).
@@ -27,10 +29,15 @@ use crate::ast::{Expr, ExprId};
 use crate::ssa::{InstKind, Operand, Type};
 use crate::ssa_lower::LowerCtx;
 
-pub(crate) fn try_lower(ctx: &mut LowerCtx<'_>, obj: ExprId, name: &str) -> Option<Operand> {
+pub(crate) fn try_lower(
+    ctx: &mut LowerCtx<'_>,
+    eid: ExprId,
+    obj: ExprId,
+    name: &str,
+) -> Option<Operand> {
     match name {
         "size" => try_bun_file_size(ctx, obj),
-        _ => try_response_attr(ctx, obj, name),
+        _ => try_response_attr(ctx, eid, obj, name),
     }
 }
 
@@ -77,7 +84,12 @@ fn try_bun_file_size(ctx: &mut LowerCtx<'_>, obj: ExprId) -> Option<Operand> {
 
 /// An attribute of the native Response cell (`torajs_abi::response`),
 /// read off the cell: a Str borrowed from it as a struct field is.
-fn try_response_attr(ctx: &mut LowerCtx<'_>, obj: ExprId, name: &str) -> Option<Operand> {
+fn try_response_attr(
+    ctx: &mut LowerCtx<'_>,
+    eid: ExprId,
+    obj: ExprId,
+    name: &str,
+) -> Option<Operand> {
     use torajs_abi::response as r;
     let (ty, off) = match name {
         "status" => (Type::I64, r::STATUS_OFF),
@@ -98,5 +110,23 @@ fn try_response_attr(ctx: &mut LowerCtx<'_>, obj: ExprId, name: &str) -> Option<
     let resp_op = ctx.lower_expr(obj);
     let cur_block = ctx.cur_block;
     let v = (ctx.f).append_inst(cur_block, InstKind::Load(ty, resp_op, off as u64), ty, None);
+    // the cell's last reference may go with the receiver temp: a string
+    // read off it takes its own first, which the consumer then owns
+    let owned = owned_receiver(ctx, obj, &resp_op);
+    if owned && !ty.is_copy() {
+        ctx.emit_owned_result_inc(Operand::Value(v), ty);
+        ctx.owned_member_reads.insert(eid);
+    }
+    if owned {
+        ctx.emit_drop_value(resp_op, Type::Response);
+    }
     Some(Operand::Value(v))
+}
+
+/// The Response receiver `obj` lowered to `op` is a temp its reader
+/// releases: an owned shape, or an `await` of the fetch promise, whose
+/// read of the settled value takes a reference of its own
+/// (`ssa_lower_member_promise_value::cast_promise_value`).
+pub(crate) fn owned_receiver(ctx: &LowerCtx<'_>, obj: ExprId, op: &Operand) -> bool {
+    ctx.owned_temp_ty(obj, op).is_some() || ctx.ast.await_value_reads.contains(&obj)
 }

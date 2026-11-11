@@ -171,7 +171,9 @@ fn try_lower_response_text(ctx: &mut LowerCtx<'_>, resp_id: ExprId) -> Option<Op
         None,
     );
     // the kernel borrows the cell
-    ctx.release_owned_temp(resp_id, &resp_op);
+    if crate::ssa_lower_member_web_runtime::owned_receiver(ctx, resp_id, &resp_op) {
+        ctx.emit_drop_value(resp_op, Type::Response);
+    }
     Some(Operand::Value(p_v))
 }
 

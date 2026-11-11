@@ -30,7 +30,13 @@ pub(crate) fn declare_cell(
     if (ast.exprs.iter()).any(|e| matches!(e, crate::ast::Expr::Ident(n) if n == "fetch")) {
         let declare = crate::ssa_lower::declare_intrinsic;
         declare(module, fn_table, CELL_KERNEL, &[Type::Str], Type::Promise);
-        declare(module, fn_table, TEXT_KERNEL, &[Type::Ptr], Type::Promise);
+        declare(
+            module,
+            fn_table,
+            TEXT_KERNEL,
+            &[Type::Response],
+            Type::Promise,
+        );
     }
 }
 

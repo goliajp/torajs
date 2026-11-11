@@ -29,8 +29,8 @@ pub(super) fn parse_keyword(s: &str, aliases: &HashMap<String, Type>) -> Type {
         // `Date` is the TS-spelled annotation; `date` is the internal
         // spelling type_to_ann emits. Mirrors the check_type_ann arm.
         "date" | "Date" => Type::Date,
-        // T-21 — `fetch(url)` Response heap struct; ptr at SSA.
-        "Response" if !aliases.contains_key("Response") => Type::Ptr,
+        // the native response cell of a `fetch(url)` the injection left free
+        "Response" if !aliases.contains_key("Response") => Type::Response,
         // T-10.a — Any plumbing; single 64B ptr slot, tag via heap header.
         "any" => Type::Any,
         // a union's / dictionary's value is NaN-boxed: the members are a checker fact
