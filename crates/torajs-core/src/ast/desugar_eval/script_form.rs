@@ -119,12 +119,13 @@ impl Names {
     }
 }
 
-/// The program's own lexical names, for the program alone: the half of
-/// [`throw_colliding_scripts`] that holds with no eval in it.
+/// The program's own Script instantiation, for the program alone: the
+/// half of [`throw_colliding_scripts`] that holds with no eval in it.
+/// No inline reads the lexical names, so they are not kept.
 pub(super) fn instantiate_program_script_alone(ast: &mut Ast) {
     let mut reg = Names::default();
     reg.top_level(&ast.stmts);
-    instantiate_program_script(ast, &reg);
+    throw_restricted_lex(ast, &reg);
 }
 
 /// Record the program's lexical names for the inlines to collide with,
@@ -136,6 +137,12 @@ pub(super) fn instantiate_program_script_alone(ast: &mut Ast) {
 /// negative).
 fn instantiate_program_script(ast: &mut Ast, reg: &Names) -> bool {
     ast.eval_global_names.program_lex = reg.lex.clone();
+    throw_restricted_lex(ast, reg)
+}
+
+/// §16.1.7 step 5.c on the program's lexical names under the script
+/// goal; false when the program became the throw.
+fn throw_restricted_lex(ast: &mut Ast, reg: &Names) -> bool {
     if ast.sloppy_script_goal
         && let Some(restricted) = reg
             .lex
