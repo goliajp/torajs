@@ -5,14 +5,22 @@
 [![License](https://img.shields.io/crates/l/torajs-fetch?style=flat-square)](#license)
 [![Downloads](https://img.shields.io/crates/d/torajs-fetch?style=flat-square)](https://crates.io/crates/torajs-fetch)
 
-Synchronous HTTP fetch for the [torajs] AOT TypeScript runtime:
-`__torajs_fetch_sync(url) -> Promise<Response>` and
-`__torajs_response_drop`. The request goes through the host's HTTP
-client, which `torajs-syscall` provides (libcurl-easy on macOS); on a
-host without one (Linux today) the Promise rejects with a TypeError.
+Synchronous HTTP fetch for the [torajs] AOT TypeScript runtime. The
+request goes through the host's HTTP client, which `torajs-syscall`
+provides (libcurl-easy on macOS); on a host without one (Linux today)
+the Promise rejects with a TypeError.
 
-The TS `fetch(url)` lowers to a single `__torajs_fetch_sync(url)` call,
-which returns the settled Promise.
+A program gets one of two shapes of `Response`:
+
+- a program that calls `fetch` with a string input alone and reads
+  neither the headers nor the body stream gets a native `Response`
+  cell: `__torajs_fetch_response(url)` sends the GET and answers the
+  Promise of the cell, `__torajs_response_text` reads its body once,
+  and `__torajs_response_drop` frees it;
+- any other program gets the `Response` class the compiler injects,
+  built from the string `__torajs_fetch_sync(url, method, headers,
+  body, hasBody)` answers: status, URL, reason phrase, header lines and
+  body.
 
 ## Why synchronous (for now)
 
@@ -24,39 +32,42 @@ codegen into a Promise so user code follows the expected `.then` /
 becomes a proper non-blocking implementation; user code doesn't
 change.
 
-## Response layout
+## Response cell layout
 
 ```text
-Response = [header:8][status:8][body:Str]
++0   heap header (refcount + type_tag=Response + flags)
++8   status, i64
++16  body, *Str
++24  statusText, *Str
++32  url, *Str
++40  redirected, i64 (0 or 1)
++48  bodyUsed, i64 (0 or 1)
++56  ok, i64 (0 or 1)
++64  type, *Str
 ```
-
-- `header:8` — universal heap header (`refcount + type_tag=Response +
-  flags`).
-- `status:8` — HTTP status code as i64 (200, 404, 500, ...).
-- `body` — Str pointer (refcount-shared).
-
-`__torajs_response_drop` decrements the body Str's refcount and
-frees the Response block.
 
 ## ABI
 
 ```rust
-// Performs the GET through the host's HTTP client and returns the
-// Promise: fulfilled with the Response, or rejected with a TypeError
-// when no response came back (a network error, or a host with no
-// HTTP client).
-pub unsafe extern "C" fn __torajs_fetch_sync(url: *const u8) -> *mut c_void;
-
+pub unsafe extern "C" fn __torajs_fetch_response(url: *mut c_void) -> *mut c_void;
+pub unsafe extern "C" fn __torajs_response_text(r: *mut c_void) -> *mut c_void;
 pub unsafe extern "C" fn __torajs_response_drop(p: *mut c_void);
+pub unsafe extern "C" fn __torajs_fetch_sync(
+    url: *mut c_void,
+    method: *mut c_void,
+    headers: *mut c_void,
+    body: *mut c_void,
+    has_body: f64,
+) -> *mut c_void;
 ```
 
-## What's NOT in scope (v0.1.0)
+A build with `--deny-net` links `__torajs_fetch_not_capable` in place
+of both request entries: the Promise rejects with a `NotCapable` error.
 
-- **HTTP methods other than GET**: POST / PUT / DELETE / PATCH are
-  not yet supported. Add when a user-code path needs them.
-- **Headers**: no request- or response-header API. Body-only.
-- **Streaming response**: full body materialized before the
-  Response is returned.
+## What's NOT in scope yet
+
+- **Streaming response**: the full body is read before the Response
+  is returned.
 - **TLS configuration**: uses libcurl defaults (system CA bundle).
 - **Cookies / authentication / timeouts**: not yet configurable.
 - **Async / cancellation**: synchronous-only as documented above.

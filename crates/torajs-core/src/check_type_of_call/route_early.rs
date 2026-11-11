@@ -156,7 +156,9 @@ pub(crate) fn try_route(
     // shape decomposition). All 4 are early-route Ident
     // callee shapes that must run BEFORE the regular
     // method-table / general-call dispatch.
-    if let Some(r) = crate::check_type_of_call_global_ctors::try_match(checker, ast, callee, args) {
+    if let Some(r) =
+        crate::check_type_of_call_global_ctors::try_match(checker, ast, (eid, callee), args)
+    {
         return Some(r);
     }
     // Number.parseInt + Number.parseFloat early-route arms —

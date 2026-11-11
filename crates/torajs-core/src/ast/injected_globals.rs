@@ -81,6 +81,8 @@ pub fn inject_web_globals(ast: &mut Ast) {
         .then(|| fetch_demand::lean(ast))
         .flatten();
     let direct = fetch.then(|| fetch_direct::direct(ast)).flatten();
+    // the calls answer the native response cell, and nothing is injected
+    let native = fetch && fetch_native::native(ast, direct.as_ref());
     // the injected crypto object calls the DOMException factory
     if crypto && inject_crypto::inject(ast) {
         dom = true;
@@ -125,7 +127,7 @@ pub fn inject_web_globals(ast: &mut Ast) {
     }
     // the injected fetch builds its responses with the Response class,
     // which keeps its headers in a Headers
-    let for_fetch = fetch && inject_fetch::inject(ast, lean.as_ref(), direct);
+    let for_fetch = fetch && !native && inject_fetch::inject(ast, lean.as_ref(), direct);
     if (response || for_fetch) && response::inject(ast, lean.as_ref(), for_fetch) {
         headers = true;
     }
@@ -296,6 +298,7 @@ mod event_src;
 mod fetch_demand;
 pub(crate) mod fetch_direct;
 mod fetch_init;
+mod fetch_native;
 mod fetch_src;
 mod headers;
 mod headers_src;

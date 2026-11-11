@@ -3,7 +3,7 @@
 //! as chunk-60 of the decomp (chunks 1-59 = ... + Symbol.<wellknown>
 //! singleton Member arm).
 //!
-//! Two atomic Member lowerings:
+//! The atomic Member lowerings:
 //!
 //! - **T-18.c (v0.5.0)** — `Bun.file(<path>).size`. The receiver
 //!   shape is `Call{callee=Bun.file, args=[path]}`. We unwrap the
@@ -13,15 +13,15 @@
 //!   passthroughs the path Str unchanged, so we re-extract it from
 //!   the AST rather than lowering the entire receiver Call (avoids
 //!   an extra str dup + drop).
-//! - **T-21 (v0.6.0)** — `<response>.status`. Receiver is whatever
-//!   the user code chose to bind the awaited fetch to; we identify
-//!   it by `check.rs`'s per-Expr type side-channel showing
-//!   `Type::Object("Response")`. Status is `i64` at offset 8
-//!   (runtime stores the full HTTP code as 8 bytes so the Load
-//!   lines up with tora's Number ABI directly — no zext).
+//! - The attributes of the native `Response` cell a `fetch(url)` the
+//!   injection left free answers. The receiver is whatever the program
+//!   bound the awaited fetch to, told by the checker's type
+//!   `Type::Object("Response")`; each attribute is a load off the cell
+//!   (`torajs_abi::response`). The status is an i64, so the load lines
+//!   up with the Number ABI directly.
 //!
-//! Returns `Some(op)` on hit; `None` on miss (Member name not
-//! `size`/`status`, or receiver shape mismatches).
+//! Returns `Some(op)` on hit; `None` on miss (another member name, or
+//! a receiver shape that does not match).
 
 use crate::ast::{Expr, ExprId};
 use crate::ssa::{InstKind, Operand, Type};
@@ -30,8 +30,7 @@ use crate::ssa_lower::LowerCtx;
 pub(crate) fn try_lower(ctx: &mut LowerCtx<'_>, obj: ExprId, name: &str) -> Option<Operand> {
     match name {
         "size" => try_bun_file_size(ctx, obj),
-        "status" => try_response_status(ctx, obj),
-        _ => None,
+        _ => try_response_attr(ctx, obj, name),
     }
 }
 
@@ -76,7 +75,20 @@ fn try_bun_file_size(ctx: &mut LowerCtx<'_>, obj: ExprId) -> Option<Operand> {
     Some(Operand::Value(v))
 }
 
-fn try_response_status(ctx: &mut LowerCtx<'_>, obj: ExprId) -> Option<Operand> {
+/// An attribute of the native Response cell (`torajs_abi::response`),
+/// read off the cell: a Str borrowed from it as a struct field is.
+fn try_response_attr(ctx: &mut LowerCtx<'_>, obj: ExprId, name: &str) -> Option<Operand> {
+    use torajs_abi::response as r;
+    let (ty, off) = match name {
+        "status" => (Type::I64, r::STATUS_OFF),
+        "ok" => (Type::Bool, r::OK_OFF),
+        "redirected" => (Type::Bool, r::REDIRECTED_OFF),
+        "bodyUsed" => (Type::Bool, r::USED_OFF),
+        "statusText" => (Type::Str, r::STATUS_TEXT_OFF),
+        "url" => (Type::Str, r::URL_OFF),
+        "type" => (Type::Str, r::TYPE_OFF),
+        _ => return None,
+    };
     if !matches!(
         ctx.expr_types.get(&obj),
         Some(crate::check::Type::Object("Response"))
@@ -85,11 +97,6 @@ fn try_response_status(ctx: &mut LowerCtx<'_>, obj: ExprId) -> Option<Operand> {
     }
     let resp_op = ctx.lower_expr(obj);
     let cur_block = ctx.cur_block;
-    let v = ctx.f.append_inst(
-        cur_block,
-        InstKind::Load(Type::I64, resp_op, 8),
-        Type::I64,
-        None,
-    );
+    let v = (ctx.f).append_inst(cur_block, InstKind::Load(ty, resp_op, off as u64), ty, None);
     Some(Operand::Value(v))
 }

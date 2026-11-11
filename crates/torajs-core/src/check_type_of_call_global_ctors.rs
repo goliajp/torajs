@@ -33,7 +33,7 @@ use crate::check_type_of_ident::host_names;
 pub(crate) fn try_match(
     checker: &mut Checker,
     ast: &Ast,
-    callee: &ExprId,
+    (call, callee): (ExprId, &ExprId),
     args: &[ExprId],
 ) -> Option<Result<Type, String>> {
     // `fetch` the injection left free (`ast::injected_globals`): on a
@@ -80,9 +80,11 @@ pub(crate) fn try_match(
             Err(e) => return Some(Err(e)),
         };
         if !matches!(url_ty, Type::String) {
-            return Some(Err(format!(
-                "fetch(url) — url must be string, got {url_ty:?}"
-            )));
+            // the input converts as the value `fetch` converts it: the
+            // hand-over asks for the injected helper that takes `any`,
+            // and the driver compiles again with it
+            use crate::ast::injected_globals::fetch_direct::FetchRead;
+            checker.fetch_arg_reads.insert((call, FetchRead::AnyInput));
         }
         return Some(Ok(Type::Promise(Box::new(Type::Object("Response")))));
     }
