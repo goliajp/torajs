@@ -12,6 +12,7 @@
 pub mod archive;
 pub mod comdat;
 pub mod group;
+pub mod image;
 pub mod import;
 pub mod object;
 pub(crate) mod records;

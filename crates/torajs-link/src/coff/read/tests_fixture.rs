@@ -42,9 +42,9 @@ fn the_archive_reads_imports_objects_and_its_index() {
     let imports: Vec<_> = ar.members[..3]
         .iter()
         .map(|m| match m {
-            CoffArMember::Import { name, import } => {
+            CoffArMember::Import { member, import } => {
                 assert_eq!(
-                    (name.as_bytes(), import.dll),
+                    (member.name.as_bytes(), import.dll),
                     (&b"imported.dll"[..], &b"imported.dll"[..])
                 );
                 let by = match import.import_by() {
