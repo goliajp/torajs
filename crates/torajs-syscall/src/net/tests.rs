@@ -72,16 +72,21 @@ fn a_write_to_a_closed_peer_answers_epipe_without_a_signal() {
     wait_for(lfd, POLLIN);
     let server = accept_nonblock(lfd).unwrap().unwrap();
     crate::close(server).unwrap();
-    // the first write may still be taken; a later one meets the reset
-    let mut last = Ok(0);
-    for _ in 0..64 {
-        last = send(client, b"x");
-        if last.is_err() {
-            break;
+    // the peer's close is seen first as the end of the stream
+    assert_eq!(read_some(client), b"");
+    // a write after it may still be taken; the peer answers it with a reset,
+    // and a write once the reset is in fails. When it arrives depends on the
+    // machine, so write until one fails, bounded by time rather than count
+    let start = std::time::Instant::now();
+    let e = loop {
+        match send(client, b"x") {
+            Err(e) => break e.0,
+            Ok(_) => {
+                assert!(start.elapsed().as_secs() < 10, "no reset in 10 s");
+                std::thread::sleep(std::time::Duration::from_millis(1));
+            }
         }
-        let _ = wait_for(client, POLLOUT | POLLIN);
-    }
-    let e = last.unwrap_err().0;
+    };
     assert!(e == crate::spawn::EPIPE || e == ECONNRESET, "errno {e}");
     crate::close(client).unwrap();
     crate::close(lfd).unwrap();
