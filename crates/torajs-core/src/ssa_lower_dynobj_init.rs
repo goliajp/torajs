@@ -69,6 +69,14 @@ impl<'a> LowerCtx<'a> {
         let transfers = self.expr_transfers_ownership(fval_eid);
         let v_ty = self.operand_ty(&v_raw);
         let v_keep = v_raw;
+        // `undefined` as the null pointer or a slot's undefined cell
+        if let Some((tag, val)) = self.undef_aware_pair(fval_eid, v_raw) {
+            self.emit_dynobj_set_for(slot, fname, runtime_key, tag, val, fresh);
+            if transfers && v_ty.is_refcounted() {
+                self.emit_drop_value(v_keep, v_ty);
+            }
+            return;
+        }
         let (tag, val_op): (i64, Operand) = match v_ty {
             Type::I64 | Type::I32 => (2, v_raw),
             Type::F64 => {

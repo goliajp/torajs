@@ -32,13 +32,6 @@ impl<'a> LowerCtx<'a> {
         // Null there (rotation 640: a generator read `null` from the
         // `next()` a `for…of` sends). A local of that name shadows the
         // global, and would not lower to the null pointer anyway.
-        let is_undef = matches!(
-            self.expr_types.get(&eid),
-            Some(crate::check::Type::Undefined)
-        ) || (matches!(self.ast.get_expr(eid), Expr::Ident(n) if n == "undefined")
-            && !self.locals.contains_key("undefined"))
-            || matches!(self.ast.get_expr(eid), Expr::Ident(n)
-                if n.starts_with(crate::ast::UNDEF_SLOT_MARKER));
         // A call whose checker type is `Void` answers `undefined` — the
         // method's own "return undefined" step. Its lowering may hand
         // back a placeholder operand of some other SSA type
@@ -49,8 +42,7 @@ impl<'a> LowerCtx<'a> {
         // `box_to_any` already has the right arm for a genuinely
         // `Type::Void` operand; this is the same answer for the case
         // where only the expression knows.
-        let is_undef =
-            is_undef || matches!(self.expr_types.get(&eid), Some(crate::check::Type::Void));
+        let is_undef = self.expr_is_undef(eid);
         let val_ty = self.operand_ty(&val);
         // a pointer slot spells `undefined` as its sentinel cell (an
         // optional parameter's padded `__undef_slot__T` default), which
