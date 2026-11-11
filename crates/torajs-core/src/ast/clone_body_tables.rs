@@ -59,7 +59,8 @@ pub(crate) trait TableCloner {
     /// The pairs added since `mark`, in clone order.
     fn pairs_since(&self, mark: usize) -> Vec<(ExprId, ExprId)>;
     /// Deep-clone `v`, an expression outside the cloned domain, its
-    /// pairs joining the map.
+    /// pairs joining the map; a node of the clone `v` holds stays mapped
+    /// to the clone's copy.
     fn clone_side(&mut self, v: ExprId) -> ExprId;
 }
 
@@ -74,7 +75,7 @@ impl TableCloner for BodyCloner<'_> {
         sorted_pairs(&self.map, mark as u32)
     }
     fn clone_side(&mut self, v: ExprId) -> ExprId {
-        self.clone_expr(v)
+        self.clone_shared(v)
     }
 }
 
@@ -99,7 +100,11 @@ impl TableCloner for PairCloner<'_> {
     fn clone_side(&mut self, v: ExprId) -> ExprId {
         let from = self.pairs.len();
         let copy = crate::ssa_lower_deep_clone_expr::deep_clone_expr(self.ast, self.pairs, v);
-        self.map.extend(self.pairs[from..].iter().copied());
+        // a node of the body the side expression holds is copied again;
+        // the body's copy stays the one the map names
+        for &(old, new) in &self.pairs[from..] {
+            self.map.entry(old).or_insert(new);
+        }
         copy
     }
 }

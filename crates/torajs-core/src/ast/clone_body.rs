@@ -27,6 +27,9 @@ pub(crate) struct BodyCloner<'a> {
     /// old → new for every cloned Expr node. A walk over it that mints
     /// exprs sorts by the new id first (clone order).
     pub(crate) map: HashMap<ExprId, ExprId>,
+    /// set while [`Self::clone_shared`] runs: a node already copied
+    /// keeps its one copy
+    shared: bool,
 }
 
 impl<'a> BodyCloner<'a> {
@@ -34,6 +37,7 @@ impl<'a> BodyCloner<'a> {
         Self {
             ast,
             map: HashMap::new(),
+            shared: false,
         }
     }
 
@@ -43,7 +47,25 @@ impl<'a> BodyCloner<'a> {
 }
 
 impl<'a> BodyCloner<'a> {
+    /// Deep-clone `old`, an expression outside the cloned body that may
+    /// hold nodes of it: a speculative rewrite's member-call shape holds
+    /// the call's own arguments. A node the clone already copied keeps
+    /// that copy, so the clone shares what the original shares; a second
+    /// copy would take the first one's place in `map`, and the body's
+    /// copy would lose every side-table mark carried after.
+    pub(crate) fn clone_shared(&mut self, old: ExprId) -> ExprId {
+        let was = std::mem::replace(&mut self.shared, true);
+        let new = self.clone_expr(old);
+        self.shared = was;
+        new
+    }
+
     pub(crate) fn clone_expr(&mut self, old: ExprId) -> ExprId {
+        if self.shared
+            && let Some(&new) = self.map.get(&old)
+        {
+            return new;
+        }
         let e = self.ast.get_expr(old).clone();
         let cloned = match e {
             Expr::Jsx(el) => Expr::Jsx(Box::new(el.map_exprs(|e| self.clone_expr(e)))),
