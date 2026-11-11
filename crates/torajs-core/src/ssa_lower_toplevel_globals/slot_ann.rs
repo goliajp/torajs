@@ -107,15 +107,26 @@ pub(super) fn slot_ty_from_ann(
         (cell_fns, globals),
         (degraded, widened),
     );
-    // K.4's global-init store lane has no Any→Closure conversion: such
-    // a slot stays main-local, where the fn-local let lane converts
-    // (`initial_let_ty` mirror); a named-fn read of it is the recorded
-    // main-local unknown-ident limitation.
+    // K.4's global-init store lane has no Any→Closure conversion. A
+    // binding that holds the box its `any` init reads or a call answers
+    // (`any_layout_slot::value_repr`, the checker's `holds_any`) takes
+    // an `any` slot, as the fn-local lane binds it, and its calls ride
+    // the any lane; any other such slot stays main-local, where the
+    // fn-local let lane converts (`initial_let_ty` mirror), and a
+    // named-fn read of it is the recorded unknown-ident limitation.
     if matches!(parsed, Type::FnSig(_))
         && !init_is_lifted_arrow
         && init_is_any_cell(expr_types, ast, init)
     {
-        return None;
+        let held = crate::check_stmt_let_decl::any_layout_slot::value_repr(
+            &parsed,
+            (Some(ann), init),
+            ast,
+            expr_types,
+            widened.contains(&init),
+            arr_layouts,
+        );
+        return (written && held == Some(Type::Any)).then_some(Type::Any);
     }
     let parsed = match parsed {
         Type::FnSig(sig) if !ann.contains("__rest(") && closure_shaped => Type::Closure(sig),
