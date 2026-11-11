@@ -21,6 +21,8 @@ crate-type = ["rlib", "staticlib"]
 [dependencies]
 # heap header, tags and the NaN-box encoding
 torajs-abi = { path = "../torajs-abi" }
+# a string's bytes, for a timer number spelled as text
+torajs-rc = { path = "../torajs-rc" }
 # the monotonic clock
 torajs-syscall = { path = "../torajs-syscall" }
 # force-link mmalloc for the `__torajs_realloc` / `__torajs_libc_*` externs

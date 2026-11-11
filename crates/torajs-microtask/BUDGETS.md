@@ -22,10 +22,13 @@ bench numbers. Latency budget per op is in low-ns territory.
 
 ## Memory budget
 
-- Static globals: one ring of 16 B task records plus three counters.
+- Static globals: two rings of 16 B task records (the microtask queue
+  and the `process.nextTick` queue), each four atomic fields (head,
+  tail, capacity, buffer pointer). The tick ring allocates nothing
+  until the first `process.nextTick`.
   Steady-state capacity for Promise-heavy bench corpus is
   ~256 entries × 16 B = 4 KB resident.
-- The ring doubles only when full, so its size is bounded by
+- Each ring doubles only when full, so its size is bounded by
   `O(queue_max_depth)`.
 
 ## Integrated bench corpus impact

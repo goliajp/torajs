@@ -98,10 +98,16 @@ pub(crate) fn lower(ctx: &mut LowerCtx<'_>, eid: crate::ast::ExprId, name: &str)
         if let Some(op) = try_builtin_ctor_ident(ctx, name) {
             return op;
         }
+        if name == "globalThis" {
+            crate::ssa_lower_call_timers::before_globalthis_read(ctx);
+        }
         if let Some(op) = try_ns_object_ident(ctx, name) {
             return op;
         }
         if let Some(op) = try_ns_static_ident(ctx, eid, name) {
+            return op;
+        }
+        if let Some(op) = crate::ssa_lower_call_timers::try_value(ctx, name) {
             return op;
         }
         // §8.1.1.1, last — the binding exists but has no home a read

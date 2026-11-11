@@ -1,4 +1,6 @@
-//! `queueMicrotask(cb)` global — closure + named-fn variants.
+//! `queueMicrotask(cb)` global — closure + named-fn variants, and the
+//! same two for `process.nextTick(cb)`, which queue on the tick queue
+//! instead (its arguments are the callback's captures by then).
 //!
 //! Port of `runtime_promise.c` P10.1-A1 section (P6.1, 2026-05-24).
 //! ssa_lower picks the right variant based on cb's static type:
@@ -29,6 +31,8 @@ unsafe extern "C" {
     fn __torajs_rc_inc(p: *mut c_void);
     fn __torajs_value_drop_heap(p: *mut c_void);
     fn __torajs_microtask_enqueue(fn_: MicrotaskFn, arg: i64);
+    /// torajs-microtask — the `process.nextTick` queue
+    fn __torajs_tick_enqueue(fn_: MicrotaskFn, arg: i64);
     /// torajs-throw — the in-flight flag, read in place as user code
     /// reads it
     static __torajs_throw_active: AtomicI64;
@@ -107,4 +111,27 @@ pub unsafe extern "C" fn __torajs_queue_microtask_simple(fn_ptr: *mut c_void) {
         return;
     }
     unsafe { __torajs_microtask_enqueue(queue_micro_simple_dispatch, fn_ptr as i64) };
+}
+
+/// `process.nextTick(closureCb)`: [`__torajs_queue_microtask_closure`]
+/// on the tick queue.
+///
+/// # Safety
+/// `env` is a live closure env cell.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn __torajs_next_tick_closure(env: *mut c_void) {
+    unsafe {
+        __torajs_rc_inc(env);
+        __torajs_tick_enqueue(queue_micro_closure_dispatch, env as i64);
+    }
+}
+
+/// `process.nextTick(namedFn)`: [`__torajs_queue_microtask_simple`] on
+/// the tick queue.
+///
+/// # Safety
+/// `fn_ptr` is the entry of a compiled zero-argument callback.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn __torajs_next_tick_simple(fn_ptr: *mut c_void) {
+    unsafe { __torajs_tick_enqueue(queue_micro_simple_dispatch, fn_ptr as i64) };
 }

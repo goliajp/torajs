@@ -59,6 +59,8 @@ pub(crate) fn has_route(name: &str) -> bool {
             | "setInterval"
             | "clearTimeout"
             | "clearInterval"
+            | "setImmediate"
+            | "clearImmediate"
     )
 }
 
@@ -206,9 +208,8 @@ pub(crate) fn try_match(
                 Some(Ok(Type::Boolean))
             }
             "queueMicrotask" => queue_microtask(checker, ast, args),
-            "setTimeout" | "setInterval" | "clearTimeout" | "clearInterval" => {
-                timer(checker, ast, name, args)
-            }
+            "setTimeout" | "setInterval" | "clearTimeout" | "clearInterval" | "setImmediate"
+            | "clearImmediate" => timer(checker, ast, name, args),
             _ => None,
         }
     } else {
@@ -274,9 +275,10 @@ fn timer(
             return Some(Err(e));
         }
     }
+    // the clears answer undefined, which a caller can print
     Some(Ok(if name.starts_with("set") {
         Type::Any
     } else {
-        Type::Void
+        Type::Undefined
     }))
 }

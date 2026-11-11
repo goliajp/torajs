@@ -64,17 +64,12 @@ impl Heap {
         CAP.store(self.cap, Ordering::Relaxed);
     }
 
-    /// Whether the program's heap holds no armed timer.
-    pub(crate) fn program_is_empty() -> bool {
-        LEN.load(Ordering::Relaxed) == 0
-    }
-
-    #[cfg(test)]
     pub(crate) fn len(&self) -> usize {
         self.len
     }
 
-    fn at(&self, i: usize) -> *mut Timeout {
+    /// The timer at index `i` < `len`.
+    pub(crate) fn at(&self, i: usize) -> *mut Timeout {
         // SAFETY: callers pass `i` < `len`
         unsafe { *self.buf.add(i) }
     }
@@ -83,7 +78,7 @@ impl Heap {
         // SAFETY: `i` < `cap`, and `t` is a live cell
         unsafe {
             *self.buf.add(i) = t;
-            (*t).slot = i;
+            (*t).slot = i as u32;
         }
     }
 
@@ -114,7 +109,7 @@ impl Heap {
         self.cap = cap;
     }
 
-    /// Take out the timer at index `i`; it.
+    /// Take out the timer at index `i` and answer it.
     ///
     /// # Safety
     /// `i` < `len`.

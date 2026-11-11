@@ -122,6 +122,9 @@ pub(super) const EXT_MEMBERS: &str = r#"  get exitCode(): number | undefined {
   listenerCount(event: string): number {
     return __process_list(event).length;
   }
+  nextTick(callback: (...args: any[]) => void, ...args: any[]): void {
+    __torajs_next_tick((): void => callback(...args));
+  }
 "#;
 
 // every event's listeners live in one table, whatever the name: an

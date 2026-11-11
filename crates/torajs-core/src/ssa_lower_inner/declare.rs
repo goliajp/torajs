@@ -75,18 +75,23 @@ fn declare_host_kernels(
 ) {
     use crate::modules::load_builtin::PROCESS_END;
     use crate::ssa_lower_call_class_synth::{
-        base64, blob, child_process, clone_kernels, crypto, net, os, process_env, procx, subtle,
-        text_codec, url, util_types,
+        base64, blob, child_process, clone_kernels, crypto, net, next_tick, os, process_env, procx,
+        subtle, text_codec, url, util_types,
     };
     let mut used = HostKernels::default();
     for e in &ast.exprs {
         // every name below is in the runtime's reserved spelling: most
         // identifiers leave at the prefix
         let crate::ast::Expr::Ident(n) = e else {
+            if let crate::ast::Expr::String(s) = e {
+                used.timer_spelled |= crate::ssa_lower_call_timers::is_timer_spelling(s.as_bytes());
+            }
             continue;
         };
         if !n.starts_with("__torajs_") {
             used.timers |= crate::ssa_lower_call_timers::is_timer_name(n);
+            used.immediates |= crate::ssa_lower_call_timers::is_immediate_name(n);
+            used.global_this |= n == "globalThis";
             continue;
         }
         match n.as_str() {
@@ -94,6 +99,7 @@ fn declare_host_kernels(
             process_env::ENV_PAIRS => used.env = true,
             os::TEXT | os::NUMBER => used.os = true,
             procx::TEXT | procx::NUMBER | PROCESS_END => used.procx = true,
+            next_tick::KERNEL => used.next_tick = true,
             child_process::RUN | child_process::UTF8 => used.child_process = true,
             util_types::IS_PROMISE => used.util_types = true,
             n if clone_kernels::bit(n) != 0 => used.clone_kernels |= clone_kernels::bit(n),
@@ -126,10 +132,15 @@ struct HostKernels {
     net: bool,
     blob: bool,
     procx: bool,
+    next_tick: bool,
     text_codec: bool,
     btoa: bool,
     atob: bool,
     timers: bool,
+    immediates: bool,
+    /// a string literal spells a timer name
+    timer_spelled: bool,
+    global_this: bool,
     subtle: bool,
     subtle_aes: bool,
 }
@@ -179,6 +190,9 @@ impl HostKernels {
         if self.procx {
             procx::declare(module, fn_table);
         }
+        if self.next_tick {
+            crate::ssa_lower_call_class_synth::next_tick::declare(module, fn_table);
+        }
         if self.text_codec {
             text_codec::declare(ast, module, fn_table);
         }
@@ -190,6 +204,12 @@ impl HostKernels {
         }
         if self.timers {
             crate::ssa_lower_call_timers::declare(module, fn_table);
+        }
+        if self.immediates {
+            crate::ssa_lower_call_timers::declare_immediates(module, fn_table);
+        }
+        if (self.timers || self.timer_spelled) && self.global_this {
+            crate::ssa_lower_call_timers::declare_on_global(module, fn_table);
         }
         if self.subtle || self.subtle_aes {
             subtle::declare(module, fn_table, self.subtle, self.subtle_aes);

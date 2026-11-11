@@ -122,6 +122,7 @@ fs_errno_code fs_errno_text fs_exists_sync fs_inspect_str fs_mkdir_sync fs_read_
 fs_readdir_sync fs_size_sync fs_unlink_sync fs_write_file_sync \
 function_subclass_alloc generic_tag_match genfn_proto get_builtin_prototype global_ident_get \
 global_ident_typeof globalthis_object heap_nullish_check host_jobs_run_until_idle i64_to_str \
+immediate_clear immediate_set \
 in_op_any_num instanceof_builtin_proto instanceof_class_any_tag instanceof_dynamic \
 instanceof_fn_value instanceof_generic_any instanceof_object_any io_putc_out io_sink_to_stderr \
 io_sink_to_stdout is_constructor is_promise is_undef_cell iter_close_abrupt iter_close_value \
@@ -145,6 +146,7 @@ microtask_await_byte microtask_pending_count microtask_yield module_await_promis
 module_await_slow module_await_slow_frame module_body_end module_cancelled module_exit_code \
 module_ns_finalize module_yield_rethrow net_body net_close net_code net_connect net_head net_listen \
 net_local_port net_next net_send net_send_bytes net_wait new_target_register new_target_register_entries \
+next_tick_closure next_tick_simple \
 ns_object_console ns_object_json ns_object_math ns_object_reflect ns_static_bind ns_static_cell \
 null_to_str num_is_finite_any num_is_finite_f num_is_finite_i num_is_integer_any \
 num_is_integer_f num_is_integer_i num_is_nan_any num_is_nan_f num_is_nan_i \
@@ -225,7 +227,7 @@ text_decode_x_user_defined text_encode text_encode_into text_encoded_len text_en
 text_label_index text_label_is_utf8 then_twin_run \
 this_binding_throw throw_check throw_readonly_assign throw_reference_error_name \
 throw_reference_error_super_delete throw_reference_error_tdz throw_set throw_take throw_take_tag \
-throw_type_error_str timer_clear timer_set to_index typedarray_create typedarray_is_kind typedarray_subclass_alloc \
+throw_type_error_str timer_clear timer_fn timer_on_global timer_set to_index typedarray_create typedarray_is_kind typedarray_subclass_alloc \
 typedarray_subclass_super uint8array_from_base64 uint8array_from_hex uncaught_end uncaught_exit \
 uncaught_report uncaught_run_jobs undefined_to_str url_form_decode url_form_encode url_form_pairs \
 url_inspect url_inspect_install url_params_inspect_install url_parse url_part url_set value_drop_heap \

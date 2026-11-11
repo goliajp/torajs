@@ -8,18 +8,14 @@ use std::sync::Mutex;
 
 use super::*;
 use torajs_microtask::{
-    __torajs_kept_clear_install, __torajs_microtask_head, __torajs_microtask_kept_clear,
-    __torajs_microtask_tail,
+    __torajs_kept_clear_install, __torajs_microtask_kept_clear, __torajs_microtask_queue,
 };
 
 /// `(pop count, push count)` at each landing.
 static AT_LANDING: Mutex<Vec<(usize, usize)>> = Mutex::new(Vec::new());
 
 unsafe extern "C" fn counted_resume(arg: i64) {
-    let at = (
-        __torajs_microtask_head.load(core::sync::atomic::Ordering::Relaxed),
-        __torajs_microtask_tail.load(core::sync::atomic::Ordering::Relaxed),
-    );
+    let at = __torajs_microtask_queue.counts();
     AT_LANDING.lock().unwrap().push(at);
     unsafe { test_resume(arg) }
 }

@@ -138,6 +138,9 @@ cases = [
   "promise-then-100k",
   "promise-then-pending-100k",
   "promise-then-pending-fn-100k",
+  "timer-many-100k",
+  "timer-clear-100k",
+  "immediate-chain-1m",
 ]
 
 [categories.closure]

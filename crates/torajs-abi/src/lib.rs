@@ -33,6 +33,7 @@ pub mod promise;
 pub mod response;
 pub mod str;
 pub mod tag;
+pub mod timeout;
 pub mod tlab;
 mod undef_f64;
 pub mod wrapper;

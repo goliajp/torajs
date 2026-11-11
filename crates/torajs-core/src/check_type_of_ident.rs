@@ -125,6 +125,9 @@ pub(crate) fn check(
             Box::new(Type::Number),
         )),
         "parseFloat" => Ok(Type::Function(vec![Type::String], Box::new(Type::Number))),
+        // HTML §8.6 — a timer global as a VALUE is its function cell,
+        // called through the any lane (`ssa_lower_call_timers`)
+        n if crate::ssa_lower_call_timers::is_timer_name(n) => Ok(Type::Any),
         "isNaN" | "isFinite" => Ok(Type::Function(vec![Type::Any], Box::new(Type::Boolean))),
         "encodeURI" | "encodeURIComponent" | "decodeURI" | "decodeURIComponent"
         // §B.2.1 escape / unescape — same shape, String in, String out.
@@ -263,6 +266,7 @@ fn host_kernel_ty(name: &str) -> Option<Type> {
         .or_else(|| process_env::kernel_ty(name))
         .or_else(|| os::kernel_ty(name))
         .or_else(|| procx::kernel_ty(name))
+        .or_else(|| crate::ssa_lower_call_class_synth::next_tick::kernel_ty(name))
         .or_else(|| child_process::kernel_ty(name))
         .or_else(|| fetch::kernel_ty(name))
         .or_else(|| util_types::kernel_ty(name))

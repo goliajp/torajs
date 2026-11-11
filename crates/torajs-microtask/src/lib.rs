@@ -3,11 +3,9 @@
 
 //! ## Algorithm
 //!
-//! Single global FIFO queue. Tasks pushed at the tail via
+//! Single global FIFO queue, a [`Ring`]. Tasks pushed at the tail via
 //! `__torajs_microtask_enqueue`, popped at the head via the drain
-//! loop in `__torajs_microtask_run_until_idle`. The backing array is
-//! a power-of-two ring (starts at 32 slots) indexed by free-running
-//! head / tail counters, and doubles when the ring is full.
+//! loop in `__torajs_microtask_run_until_idle`.
 //!
 //! The `fn` signature is `void (*)(int64_t arg)` — a single i64
 //! slot carries either a primitive value or a heap pointer cast
@@ -30,7 +28,7 @@
 
 use core::ffi::c_void;
 use core::ptr;
-use std::sync::atomic::{AtomicPtr, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicPtr, Ordering};
 
 /// Public typedef of the microtask function pointer. Matches
 /// `runtime_promise.c::__torajs_microtask_fn_t = void (*)(int64_t)`.
@@ -38,36 +36,13 @@ use std::sync::atomic::{AtomicPtr, AtomicUsize, Ordering};
 /// runtime_promise.c, eventually Rust-side P6.1) get the same ABI.
 pub type MicrotaskFn = unsafe extern "C" fn(arg: i64);
 
-/// One queue entry: a function pointer + the i64 arg slot.
-#[repr(C)]
-#[derive(Copy, Clone)]
-struct Microtask {
-    fn_: MicrotaskFn,
-    arg: i64,
-}
-
-/// Ring storage. NULL until first push; `realloc`'d to
-/// `MT_CAP × sizeof(Microtask)` on growth.
-static MT_QUEUE: AtomicPtr<Microtask> = AtomicPtr::new(ptr::null_mut());
-
-/// Count of tasks popped. A task's slot is its count masked by
-/// `MT_CAP - 1`; the pending tasks are the counts `MT_HEAD..MT_TAIL`.
-///
-/// The two counts and the kept-objects hook are exported under C
-/// names: a running promise job reads them in place to tell whether
-/// the reaction it is about to queue would be the next job anyway
-/// (torajs-promise `reaction::settle_into_chain`).
+/// The microtask queue. Exported under its C name: a running promise
+/// job reads its counts in place to tell whether the reaction it is
+/// about to queue would be the next job anyway (torajs-promise
+/// `reaction::settle_into_chain`).
 #[unsafe(no_mangle)]
-pub static __torajs_microtask_head: AtomicUsize = AtomicUsize::new(0);
-use __torajs_microtask_head as MT_HEAD;
-
-/// Count of tasks pushed.
-#[unsafe(no_mangle)]
-pub static __torajs_microtask_tail: AtomicUsize = AtomicUsize::new(0);
-use __torajs_microtask_tail as MT_TAIL;
-
-/// Ring capacity in entries: 0, or a power of two from 32.
-static MT_CAP: AtomicUsize = AtomicUsize::new(0);
+pub static __torajs_microtask_queue: Ring = Ring::new();
+use __torajs_microtask_queue as QUEUE;
 
 unsafe extern "C" {
     /// torajs-mmalloc libc-compat realloc — v0.7-A2 step 6b cutover.
@@ -78,6 +53,9 @@ unsafe extern "C" {
     /// torajs-throw — the checkpoint a throw out of the top level runs
     /// before its report
     safe fn __torajs_uncaught_jobs_install(run: unsafe extern "C" fn());
+    /// torajs-throw — a host job threw at the exit checkpoint: run the
+    /// jobs ready now with the throw held, then put it back
+    fn __torajs_uncaught_job_threw();
 }
 
 /// The queue tests link no torajs-throw: no throw escapes them.
@@ -85,41 +63,20 @@ unsafe extern "C" {
 mod uncaught_stub {
     #[unsafe(no_mangle)]
     extern "C" fn __torajs_uncaught_jobs_install(_run: unsafe extern "C" fn()) {}
+    #[unsafe(no_mangle)]
+    extern "C" fn __torajs_uncaught_job_threw() {}
 }
 
 // v0.7-A2 step 6b — force-link mmalloc.
 extern crate torajs_mmalloc as _;
 
 pub mod host;
+mod ring;
+pub mod tick;
 pub mod wait;
 
-/// The ring is full: double it, then push `(fn_, arg)`. The pending
-/// tasks keep their order — the run that wrapped to the front of the
-/// old ring moves up behind its end, where the doubled mask finds it,
-/// and the counters restart from the old head slot.
-#[cold]
-#[inline(never)]
-fn grow_and_push(fn_: MicrotaskFn, arg: i64) {
-    let cap = MT_CAP.load(Ordering::Relaxed);
-    let new_cap = if cap == 0 {
-        // the first job: from here on an uncaught throw runs the queue
-        __torajs_uncaught_jobs_install(host::__torajs_host_jobs_run_ready);
-        32
-    } else {
-        cap * 2
-    };
-    let elem = core::mem::size_of::<Microtask>();
-    let old = MT_QUEUE.load(Ordering::Relaxed);
-    let buf = unsafe { realloc(old as *mut c_void, cap * elem, new_cap * elem) } as *mut Microtask;
-    let head = MT_HEAD.load(Ordering::Relaxed) & cap.wrapping_sub(1);
-    unsafe { ptr::copy_nonoverlapping(buf, buf.add(cap), head) };
-    let tail = head + cap;
-    unsafe { *buf.add(tail) = Microtask { fn_, arg } };
-    MT_QUEUE.store(buf, Ordering::Relaxed);
-    MT_CAP.store(new_cap, Ordering::Relaxed);
-    MT_HEAD.store(head, Ordering::Relaxed);
-    MT_TAIL.store(tail + 1, Ordering::Relaxed);
-}
+use ring::Job;
+pub use ring::Ring;
 
 /// Enqueue `(fn, arg)` at the tail of the microtask queue. NULL
 /// `fn` is a defensive silent no-op (matches C contract). A full ring
@@ -131,14 +88,10 @@ fn grow_and_push(fn_: MicrotaskFn, arg: i64) {
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn __torajs_microtask_enqueue(fn_: Option<MicrotaskFn>, arg: i64) {
     let Some(fn_) = fn_ else { return };
-    let tail = MT_TAIL.load(Ordering::Relaxed);
-    let cap = MT_CAP.load(Ordering::Relaxed);
-    if tail - MT_HEAD.load(Ordering::Relaxed) == cap {
-        return grow_and_push(fn_, arg);
-    }
-    let buf = MT_QUEUE.load(Ordering::Relaxed);
-    unsafe { *buf.add(tail & (cap - 1)) = Microtask { fn_, arg } };
-    MT_TAIL.store(tail + 1, Ordering::Relaxed);
+    // the first job: from here on an uncaught throw runs the queue
+    QUEUE.push(Job { fn_, arg }, || {
+        __torajs_uncaught_jobs_install(host::__torajs_host_jobs_run_ready)
+    });
 }
 
 /// [`__torajs_microtask_enqueue`] of a job whose argument is a cell,
@@ -175,7 +128,7 @@ pub unsafe extern "C" fn __torajs_microtask_run_until_idle() {
     // an empty queue is the drain's whole work at most call sites
     // (every `await` checkpoint); answering it here keeps that case
     // free of the drain loop's frame
-    if MT_HEAD.load(Ordering::Relaxed) == MT_TAIL.load(Ordering::Relaxed) {
+    if QUEUE.is_empty() {
         // the job that called the drain is over
         unsafe { clear_kept_objects() };
         return;
@@ -189,21 +142,16 @@ unsafe fn drain() {
     // The job that called the drain is over.
     unsafe { clear_kept_objects() };
     loop {
-        let head = MT_HEAD.load(Ordering::Relaxed);
-        // a job may grow the ring, so its geometry is read per pop
-        let slot = head & (MT_CAP.load(Ordering::Relaxed) - 1);
-        let t = unsafe { *MT_QUEUE.load(Ordering::Relaxed).add(slot) };
-        MT_HEAD.store(head + 1, Ordering::Relaxed);
+        let t = unsafe { QUEUE.pop() };
         unsafe { (t.fn_)(t.arg) };
         // a job may install the hook (its first WeakRef), so it is read
         // after every job
         unsafe { clear_kept_objects() };
-        if MT_HEAD.load(Ordering::Relaxed) == MT_TAIL.load(Ordering::Relaxed) {
+        if QUEUE.is_empty() {
             break;
         }
     }
-    MT_HEAD.store(0, Ordering::Relaxed);
-    MT_TAIL.store(0, Ordering::Relaxed);
+    QUEUE.reset();
 }
 
 /// §9.10 ClearKeptObjects — torajs-weak's kept list, installed by its
@@ -230,20 +178,21 @@ unsafe fn clear_kept_objects() {
     }
 }
 
-/// `tail - head` — number of pending microtasks. Returns
+/// The number of pending jobs: microtasks and ticks. Returns
 /// `usize` to match the C `size_t` signature.
 ///
 /// # Safety
 /// Takes no pointer arguments.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn __torajs_microtask_pending_count() -> usize {
-    MT_TAIL.load(Ordering::Relaxed) - MT_HEAD.load(Ordering::Relaxed)
+    QUEUE.len() + tick::TICKS.len()
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use std::sync::Mutex;
+    use std::sync::atomic::AtomicUsize;
 
     // Tests run sequentially because they share the process-global
     // queue. `cargo test --release` (LTO=fat) builds one shared
@@ -252,8 +201,7 @@ mod tests {
     static TEST_LOCK: Mutex<()> = Mutex::new(());
 
     fn reset_queue() {
-        MT_HEAD.store(0, Ordering::Relaxed);
-        MT_TAIL.store(0, Ordering::Relaxed);
+        QUEUE.reset();
     }
 
     static mut COUNTER: i64 = 0;
@@ -322,7 +270,7 @@ mod tests {
     static IDLE_IN_JOB: AtomicUsize = AtomicUsize::new(0);
 
     unsafe extern "C" fn note_idle(_arg: i64) {
-        let idle = MT_HEAD.load(Ordering::Relaxed) == MT_TAIL.load(Ordering::Relaxed);
+        let idle = QUEUE.is_empty();
         IDLE_IN_JOB.store(idle as usize, Ordering::Relaxed);
     }
 
@@ -342,6 +290,7 @@ mod tests {
     }
 
     mod host;
+    mod tick;
     mod wait;
 
     #[test]

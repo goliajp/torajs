@@ -151,7 +151,7 @@ pub(crate) fn reason_is_cell_like(v: i64) -> bool {
 /// Pending-unhandled list backing array. NULL until first push;
 /// grown by doubling through mmalloc's `__torajs_realloc` — the
 /// same AtomicPtr + AtomicUsize shape as `torajs_microtask::
-/// MT_QUEUE` (single-threaded runtime today, Relaxed ordering;
+/// Ring` (single-threaded runtime today, Relaxed ordering;
 /// pre-pays the multi-threaded story per the §6.2 policy).
 ///
 /// SIGBUS fix (2026-07-03) — this was `static Mutex<Vec<i64>>`.
@@ -188,7 +188,7 @@ pub(crate) static UNHANDLED_REJECTION_OCCURRED: AtomicI32 = AtomicI32::new(0);
 /// Single-threaded runtime → Relaxed ordering is sufficient; the
 /// AtomicPtr/AtomicU8 pair pre-pays the future multi-threaded
 /// story per the project-wide static-mut → atomic policy
-/// (`torajs_microtask::MT_QUEUE`, `torajs_arr::pool`, ...).
+/// (`torajs_microtask::Ring`, `torajs_arr::pool`, ...).
 const CB_KIND_NONE: u8 = 0;
 const CB_KIND_SIMPLE: u8 = 1;
 const CB_KIND_CLOSURE: u8 = 2;
