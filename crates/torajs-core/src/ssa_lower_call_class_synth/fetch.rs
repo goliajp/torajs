@@ -20,14 +20,14 @@ pub(crate) const CELL_KERNEL: &str = "__torajs_fetch_response";
 /// (`ssa_lower_call_bun_runtime::try_lower_response_text`).
 pub(crate) const TEXT_KERNEL: &str = "__torajs_response_text";
 
-/// Declares [`CELL_KERNEL`] and [`TEXT_KERNEL`] for a program that
-/// spells `fetch`.
+/// Declares [`CELL_KERNEL`] and [`TEXT_KERNEL`] for a program whose
+/// `fetch` the injection left free (`Ast::fetch_left_free`).
 pub(crate) fn declare_cell(
     module: &mut crate::ssa::Module,
     fn_table: &mut crate::ssa::FnTable,
     ast: &crate::ast::Ast,
 ) {
-    if (ast.exprs.iter()).any(|e| matches!(e, crate::ast::Expr::Ident(n) if n == "fetch")) {
+    if ast.fetch_left_free {
         let declare = crate::ssa_lower::declare_intrinsic;
         declare(module, fn_table, CELL_KERNEL, &[Type::Str], Type::Promise);
         declare(

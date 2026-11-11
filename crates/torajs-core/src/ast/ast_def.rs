@@ -1632,12 +1632,12 @@ pub struct Ast {
     /// instead, unless the rule really does name the goal symbol (only
     /// §13.1.1 `await` does).
     pub sloppy_script_goal: bool,
-    /// The parser met a §14.11 `with` (sloppy goal only, rare) and emitted
-    /// its `{ let __with_<n> = …; body }` shape; without one,
-    /// `desugar_with`, the first prelude pass, skips its walk.
+    /// The parser met a §14.11 `with` (sloppy goal only) and emitted its
+    /// `{ let __with_<n> = …; body }` shape; else `desugar_with` skips its walk.
     pub has_with_stmt: bool,
-    /// The source offset of the first JSX element the parser built, so
-    /// the JSX desugar reads one field instead of the arena.
+    /// `fetch` is spelled and no injection took it, so calls may answer the native cell.
+    pub fetch_left_free: bool,
+    /// Offset of the first JSX element parsed; the JSX desugar reads it, not the arena.
     pub jsx_at: Option<u32>,
     /// The `@jsx*` comments of the `.tsx` / `.jsx` file being parsed,
     /// read by the JSX desugar and cleared with `jsx_at`.
