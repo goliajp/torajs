@@ -40,6 +40,10 @@ use crate::coff::read::import::CoffImportError;
 use crate::coff::read::object::CoffMemberError;
 use crate::coff::write::image::write_pe;
 use crate::coff::write::layout::{PeImageError, PeLayout};
+use crate::coff::write::program::write_program_object;
+use crate::format::Pe;
+use crate::isa_relocs::{ForeignReloc, check_relocs};
+use crate::link_config::LinkConfig;
 use crate::member_record::RelocKind;
 use patch::{Addrs, section_bytes};
 use resolve::Loc;
@@ -76,6 +80,8 @@ pub enum PeLibs<'a> {
 
 #[derive(Debug)]
 pub enum PeLinkError {
+    /// A user function compiled for an instruction set other than x64.
+    ForeignReloc(ForeignReloc),
     /// Input `input` (objects first, then archives) is no `.lib`.
     Archive {
         input: usize,
@@ -196,4 +202,26 @@ pub fn link_pe(input: &PeLinkInput<'_>) -> Result<PeLinked, PeLinkError> {
         base_relocs,
         entry_va,
     })
+}
+
+/// Link `cfg`'s program, written as one object, against its runtime
+/// image into the bytes of an image entered at the start code, which
+/// calls `cfg.entry` as `main`.
+///
+/// The elide's sites and stubs are not read: every site keeps the call
+/// it was compiled with, to the runtime's own definition. The image
+/// carries no symbol table and no signature, so `strip_member_symbols`
+/// and `codesign_ident` have nothing to act on, and the link takes only
+/// what the start code reaches whether `dead_strip` is set or not.
+#[inline]
+pub fn link_pe_config(cfg: &LinkConfig<Pe>) -> Result<Vec<u8>, PeLinkError> {
+    check_relocs(cfg.isa(), &cfg.funcs).map_err(PeLinkError::ForeignReloc)?;
+    let program = write_program_object(cfg);
+    let input = PeLinkInput {
+        objects: vec![("program", &program)],
+        libs: PeLibs::Image(&cfg.image),
+        entry: &cfg.entry,
+        crt_start: true,
+    };
+    link_pe(&input)?.write().map_err(PeLinkError::Layout)
 }

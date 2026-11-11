@@ -143,6 +143,28 @@ impl ObjectFormat for Elf64 {
     }
 }
 
+/// An x64 PE32+ executable as Windows loads it, its C runtime the
+/// pieces the link synthesizes ([`crate::coff`] reads and writes x64
+/// only).
+#[derive(Copy, Clone, Debug, Default, PartialEq, Eq)]
+pub struct Pe;
+
+impl ObjectFormat for Pe {
+    const PAGE: u64 = crate::coff::write::layout::SECTION_ALIGNMENT as u64;
+    const IMAGE_BASE: u64 = crate::coff::write::layout::IMAGE_BASE;
+    const SYMBOL_PREFIX: &'static str = "";
+    fn isa(self) -> Isa {
+        Isa::X86_64
+    }
+    type LinkError = crate::coff::link::PeLinkError;
+    // inline keeps the PE link out of every tr that never names this
+    // format: the code is generated where a caller instantiates it
+    #[inline]
+    fn link_for_exit(cfg: LinkConfig<Self>) -> Result<Vec<u8>, Self::LinkError> {
+        crate::coff::link::link_pe_config(&cfg)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::{Elf64, MachO, ObjectFormat, names_macho, respell_macho};
