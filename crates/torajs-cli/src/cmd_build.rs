@@ -10,9 +10,9 @@ use std::process::ExitCode;
 
 use crate::cmd_build_glue::Glue;
 use crate::cmd_build_link_config::build_link_config;
-use torajs_codegen::isa::{self, Arm64};
+use torajs_codegen::isa::{self, Arm64, X86_64Win64};
 use torajs_core::modules::test_patterns::TestPatterns;
-use torajs_link::format::{Elf64, ElfMachine, MachO, MachOCpu, ObjectFormat};
+use torajs_link::format::{Elf64, ElfMachine, MachO, MachOCpu, ObjectFormat, Pe};
 use torajs_link::phase_timer::PhaseTimer;
 use torajs_target::{CapabilitySet, Format, Isa, Target, TargetError};
 
@@ -131,6 +131,10 @@ pub(crate) fn run(args: &[String]) -> ExitCode {
             return ExitCode::from(2);
         }
     };
+    if let Err(e) = crate::cmd_build_deny::format_places_stubs(deny, target) {
+        eprintln!("error: {e}");
+        return ExitCode::from(2);
+    }
     let Some(image) = crate::runtime_image::for_target(target) else {
         eprintln!(
             "error: this tr was built without the `{}` runtime",
@@ -138,8 +142,6 @@ pub(crate) fn run(args: &[String]) -> ExitCode {
         );
         return ExitCode::from(2);
     };
-    // the one place the instruction set and the format turn from values
-    // into types
     let conditions = crate::conditions_arg::with_defaults(target.profile(), &conditions);
     let front = Front {
         target: Some(target.spec()),
@@ -148,41 +150,57 @@ pub(crate) fn run(args: &[String]) -> ExitCode {
         test_patterns: &test_patterns,
     };
     let out = (output, no_strip, image, deny);
-    let at = (target, cpu);
+    build_for(input, out, &front, (target, cpu))
+}
+
+/// The one place the instruction set and the format turn from values
+/// into types; a pair whose runtime this tr does not carry is refused.
+fn build_for(
+    input: &str,
+    out: (&str, bool, &'static [u8], CapabilitySet),
+    front: &Front,
+    at: (Target, Option<&str>),
+) -> ExitCode {
+    let target = at.0;
+    use crate::runtime_image::{
+        CARRIES_AARCH64_ELF64, CARRIES_X86_64_ELF64, CARRIES_X86_64_MACHO, CARRIES_X86_64_PE,
+    };
     match (target.isa(), target.format()) {
-        (Isa::Aarch64, Format::MachO) => {
-            build::<MachO, Arm64>(MachO::ARM64, input, out, &front, at)
-        }
-        (Isa::Aarch64, Format::Elf64) if crate::runtime_image::CARRIES_ELF64 => {
+        (Isa::Aarch64, Format::MachO) => build::<MachO, Arm64>(MachO::ARM64, input, out, front, at),
+        (Isa::Aarch64, Format::Elf64) if CARRIES_AARCH64_ELF64 => {
             let elf = Elf64 {
                 machine: ElfMachine::Aarch64,
             };
-            build::<Elf64, Arm64>(elf, input, out, &front, at)
+            build::<Elf64, Arm64>(elf, input, out, front, at)
         }
-        (Isa::X86_64, Format::Elf64)
-            if crate::runtime_image::CARRIES_ELF64 && crate::runtime_image::CARRIES_X86_64 =>
-        {
+        (Isa::X86_64, Format::Elf64) if CARRIES_X86_64_ELF64 => {
             let elf = Elf64 {
                 machine: ElfMachine::X86_64,
             };
-            build::<Elf64, isa::X86_64>(elf, input, out, &front, at)
+            build::<Elf64, isa::X86_64>(elf, input, out, front, at)
         }
-        (Isa::X86_64, Format::MachO) if crate::runtime_image::CARRIES_X86_64 => {
+        (Isa::X86_64, Format::MachO) if CARRIES_X86_64_MACHO => {
             let macho = MachO {
                 cpu: MachOCpu::X86_64,
             };
-            build::<MachO, isa::X86_64>(macho, input, out, &front, at)
+            build::<MachO, isa::X86_64>(macho, input, out, front, at)
         }
-        // `for_target` found no image for an ELF or x86-64 target in a tr
+        (Isa::X86_64, Format::Pe) if CARRIES_X86_64_PE => {
+            build::<Pe, X86_64Win64>(Pe, input, out, front, at)
+        }
+        // `for_target` found no image for one of these targets in a tr
         // that carries none
-        (Isa::Aarch64 | Isa::X86_64, Format::Elf64) | (Isa::X86_64, Format::MachO) => {
+        (Isa::Aarch64, Format::Elf64)
+        | (Isa::X86_64, Format::Elf64 | Format::MachO | Format::Pe) => {
             eprintln!(
                 "error: this tr was built without the `{}` runtime",
                 target.triple()
             );
             ExitCode::from(2)
         }
-        (Isa::Aarch64 | Isa::X86_64, Format::Pe | Format::WasmComponent) | (Isa::Wasm32, _) => {
+        (Isa::Aarch64, Format::Pe)
+        | (Isa::Aarch64 | Isa::X86_64, Format::WasmComponent)
+        | (Isa::Wasm32, _) => {
             eprintln!("error: tr has no code generator for `{target}` yet");
             ExitCode::from(2)
         }

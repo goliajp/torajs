@@ -92,24 +92,35 @@ fn extra_images(published: &std::collections::BTreeSet<String>) -> String {
         );
     }
     src += "];\n";
-    // a format no carried image uses is never linked: its arm in
-    // `cmd_build` folds away, and with it that format's linker
-    let host_elf = std::env::var("CARGO_CFG_TARGET_OS").is_ok_and(|os| os == "linux");
-    let elf = host_elf
-        || rows
-            .iter()
-            .any(|s| s.format == torajs_target::Format::Elf64);
-    src += &format!(
-        "\n/// Some image this tr carries is linked as ELF.\n\
-         pub(crate) const CARRIES_ELF64: bool = {elf};\n"
-    );
-    // likewise the x86-64 code generator: compiled in only when an
-    // x86-64 image is carried
-    let host_x86 = std::env::var("CARGO_CFG_TARGET_ARCH").is_ok_and(|a| a == "x86_64");
-    let x86 = host_x86 || rows.iter().any(|s| s.isa == torajs_target::Isa::X86_64);
-    src += &format!(
-        "\n/// Some image this tr carries is for x86-64.\n\
-         pub(crate) const CARRIES_X86_64: bool = {x86};\n"
-    );
+    // an (instruction set, format) pair no carried image uses is never
+    // linked: its arm in `cmd_build` folds away, and with it that
+    // format's linker and that instruction set's code generator. Judged
+    // per pair, so a Windows image does not pull in the x86-64 Mach-O
+    // arm, nor an x86-64 ELF image the arm64 ELF one
+    use torajs_target::{Format, Isa};
+    let host_isa = match std::env::var("CARGO_CFG_TARGET_ARCH").unwrap().as_str() {
+        "aarch64" => Some(Isa::Aarch64),
+        "x86_64" => Some(Isa::X86_64),
+        _ => None,
+    };
+    let host_format = match std::env::var("CARGO_CFG_TARGET_OS").unwrap().as_str() {
+        "macos" => Some(Format::MachO),
+        "linux" => Some(Format::Elf64),
+        "windows" => Some(Format::Pe),
+        _ => None,
+    };
+    for (name, isa, format) in [
+        ("AARCH64_ELF64", Isa::Aarch64, Format::Elf64),
+        ("X86_64_ELF64", Isa::X86_64, Format::Elf64),
+        ("X86_64_MACHO", Isa::X86_64, Format::MachO),
+        ("X86_64_PE", Isa::X86_64, Format::Pe),
+    ] {
+        let carried = (host_isa == Some(isa) && host_format == Some(format))
+            || rows.iter().any(|s| s.isa == isa && s.format == format);
+        src += &format!(
+            "\n/// Some image this tr carries is for {isa:?} as {format:?}.\n\
+             pub(crate) const CARRIES_{name}: bool = {carried};\n"
+        );
+    }
     src
 }

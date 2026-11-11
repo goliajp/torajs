@@ -10,7 +10,8 @@
 //! and of the members the link synthesizes ([`crate::coff::crt`]) only
 //! those a reference reaches are linked.
 //!
-//! Nothing in `tr` calls this module yet, so no `tr` links it.
+//! Only a `tr` carrying a PE target's runtime image calls this module,
+//! so no other `tr` links it.
 
 mod check;
 mod patch;
