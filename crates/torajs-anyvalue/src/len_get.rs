@@ -249,10 +249,11 @@ pub unsafe extern "C" fn __torajs_any_length_get(recv: AnyValue) -> AnyValue {
             // the order the general struct arm does. The accessor step
             // is what this arm was missing: `{get length() {…}}.length`
             // read undefined while `o["length"]` answered.
+            // a miss is the ordinary walk of the chain (`name_get`'s twin)
             if let Some(v) = crate::struct_probe::struct_own_named(ptr, recv, b"length") {
                 return v;
             }
-            return VALUE_UNDEFINED;
+            return crate::member_get_receiver::get_named(recv, b"length");
         }
         if tag == Tag::Closure as u16 {
             return closure_length_arm(ptr, recv).unwrap_or(VALUE_UNDEFINED);

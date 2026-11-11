@@ -140,13 +140,15 @@ pub unsafe extern "C" fn __torajs_any_name_get(recv: AnyValue) -> AnyValue {
             return closure_name(ptr);
         }
         if tag == Tag::Obj as u16 {
-            // The struct arm this getter never had — twin of the one
-            // in `len_get`. A `name` field / `get name()` / expando
-            // are own properties and all three read undefined here.
+            // The struct arm — twin of the one in `len_get`. A `name`
+            // field / `get name()` / expando answer as own properties;
+            // anything else is the ordinary walk of the chain: a class
+            // method `name`, or the prototype's accessor once a write
+            // to the class prototype retired the class tables.
             if let Some(v) = crate::struct_probe::struct_own_named(ptr, recv, b"name") {
                 return v;
             }
-            return VALUE_UNDEFINED;
+            return crate::member_get_receiver::get_named(recv, b"name");
         }
         if tag == Tag::DynObj as u16 {
             // Own-property probe for the literal key "name" — the
