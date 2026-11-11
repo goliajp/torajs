@@ -83,10 +83,14 @@ fn declare_host_kernels(
         // every name below is in the runtime's reserved spelling: most
         // identifiers leave at the prefix
         let crate::ast::Expr::Ident(n) = e else {
+            if let crate::ast::Expr::String(s) = e {
+                used.timer_spelled |= crate::ssa_lower_call_timers::is_timer_spelling(s.as_bytes());
+            }
             continue;
         };
         if !n.starts_with("__torajs_") {
             used.timers |= crate::ssa_lower_call_timers::is_timer_name(n);
+            used.global_this |= n == "globalThis";
             continue;
         }
         match n.as_str() {
@@ -130,6 +134,9 @@ struct HostKernels {
     btoa: bool,
     atob: bool,
     timers: bool,
+    /// a string literal spells a timer name
+    timer_spelled: bool,
+    global_this: bool,
 }
 
 impl HostKernels {
@@ -191,6 +198,9 @@ impl HostKernels {
         }
         if self.timers {
             crate::ssa_lower_call_timers::declare(module, fn_table);
+        }
+        if (self.timers || self.timer_spelled) && self.global_this {
+            crate::ssa_lower_call_timers::declare_on_global(module, fn_table);
         }
     }
 }

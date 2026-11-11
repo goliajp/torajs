@@ -274,9 +274,10 @@ fn timer(
             return Some(Err(e));
         }
     }
+    // the clears answer undefined, which a caller can print
     Some(Ok(if name.starts_with("set") {
         Type::Any
     } else {
-        Type::Void
+        Type::Undefined
     }))
 }

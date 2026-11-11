@@ -2,6 +2,7 @@ use crate::cell::{self, Timeout};
 use crate::heap::Heap;
 use crate::ids::{Table, decimal};
 use crate::methods::Method;
+use crate::values::TimerFn;
 use crate::{delay_ms, source};
 
 fn timer(when: u64, seq: u64) -> *mut Timeout {
@@ -146,4 +147,21 @@ fn the_timer_methods_are_named_as_node_names_them() {
     assert_eq!(Method::of(b"close"), Some(Method::Close));
     assert_eq!(Method::of(b"hasref"), None);
     assert_eq!(Method::of(b"\xff"), None);
+}
+
+#[test]
+fn the_four_timer_functions_are_numbered_in_the_compilers_order() {
+    let all: Vec<_> = (0..4).map(|k| TimerFn::of(k).unwrap()).collect();
+    assert_eq!(all, TimerFn::ALL);
+    let names: Vec<_> = all.iter().map(|f| f.name()).collect();
+    assert_eq!(
+        names,
+        [
+            &b"setTimeout"[..],
+            b"setInterval",
+            b"clearTimeout",
+            b"clearInterval"
+        ]
+    );
+    assert_eq!(TimerFn::of(4), None);
 }

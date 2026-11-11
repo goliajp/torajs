@@ -195,6 +195,15 @@ fn routes(
     // accumulator disagrees with its seed and type the slot from the
     // parameter alone. See [`reduce_acc`].
     reduce_acc::check(checker, ast, callee, args)?;
+    // a timer global is a value too (`any`), so its bare call is
+    // claimed here, ahead of the any-callee route
+    if let Expr::Ident(n) = ast.get_expr(*callee)
+        && crate::ssa_lower_call_timers::is_timer_name(n)
+        && let Some(r) =
+            crate::check_type_of_call_bare_globals::try_match(checker, ast, callee, args)
+    {
+        return r;
+    }
     if let Some(r) =
         crate::check_type_of_call_super_value::try_match_priv_brand(checker, ast, callee, args)
             .or_else(|| route_early::try_route(checker, ast, eid, callee, args))
