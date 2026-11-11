@@ -1,0 +1,61 @@
+root beforeEach
+t.before ctx hooks
+body
+root beforeEach
+t.beforeEach sub a
+in sub a
+t.afterEach sub a
+root afterEach
+root beforeEach
+t.beforeEach sub b
+in sub b
+t.afterEach sub b
+root afterEach
+body end
+root afterEach
+t.after 1 ctx hooks
+t.after 2
+root beforeEach
+root afterEach
+after runs on failure
+root beforeEach
+root afterEach
+root beforeEach
+root afterEach
+async after done
+root beforeEach
+body runs on
+root afterEach
+root beforeEach
+root afterEach
+after in suite in suite
+▶ ctx hooks
+  ✔ sub a
+  ✔ sub b
+✔ ctx hooks
+✖ after on failure
+✖ after throws
+✔ after async
+✖ before rejects
+▶ suite
+  ✔ in suite
+✔ suite
+ℹ tests 8
+ℹ suites 1
+ℹ pass 5
+ℹ fail 3
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms *
+
+✖ failing tests:
+
+✖ after on failure
+  [Error: boom]
+
+✖ after throws
+  [Error: after broke]
+
+✖ before rejects
+  [Error: before broke]

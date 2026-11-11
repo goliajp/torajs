@@ -1,0 +1,16 @@
+a 1 true true
+b 2 true true
+set-cookie x=1 true true
+set-cookie y=2 true true
+expression a 1 true
+expression b 2 true
+expression set-cookie x=1 true
+expression set-cookie y=2 true
+arrow a 1
+arrow b 2
+arrow set-cookie x=1
+arrow set-cookie y=2
+["a=1","c=3"]
+[object Headers]
+[object Headers]
+function true

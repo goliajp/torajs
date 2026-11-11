@@ -8,7 +8,8 @@
 //! within `PROBE_CLEAN_PCT` of the fastest probe of the whole run; a
 //! cell bracketed by a slow probe runs again after a pause, and a cell
 //! still bracketed by one after `CELL_REDOS` tries marks its pass
-//! contaminated, which fails the run.
+//! contaminated and ends the run there, failed: no file of a
+//! contaminated run is pooled, so the cells after it are not run.
 //!
 //! The system's one-minute load average is recorded at every probe
 //! next to it. It lags the machine by about a minute and counts the

@@ -1,0 +1,18 @@
+[package]
+name = "torajs-encoding"
+description = "The WHATWG Encoding Standard's encodings and labels, with decoders to UTF-8 for the legacy single-byte and multi-byte (GBK, gb18030, Big5, EUC-JP, ISO-2022-JP, Shift_JIS, EUC-KR) encodings, x-user-defined and UTF-16LE / UTF-16BE. `no_std` + `alloc`, zero dependencies."
+keywords = ["encoding", "whatwg", "shift-jis", "gb18030", "no-std"]
+categories = ["encoding", "no-std", "text-processing"]
+readme = "README.md"
+documentation = "https://docs.rs/torajs-encoding"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+authors.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]

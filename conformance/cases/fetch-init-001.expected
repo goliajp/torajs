@@ -1,0 +1,13 @@
+GET body TypeError true
+HEAD body TypeError true
+bad method TypeError true
+TRACE TypeError true
+bad header TypeError true
+bad init TypeError true
+201 true Made true false
+yes a=1|b=2
+POST /a ct=text/plain;charset=UTF-8 xa=one len=6 héllo
+PUT /b ct=application/json xa=two len=7 {"k":1}
+DELETE /c ct=- xa=- len=0 
+true true
+GET /final ct=- xa=- len=0 

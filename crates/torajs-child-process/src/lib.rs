@@ -2,7 +2,7 @@
 //! synchronous calls. `__torajs_cp_run` starts one program, feeds it
 //! its input, collects both of its output streams and waits for it;
 //! `__torajs_cp_utf8` decodes the bytes a Latin-1 string spells as
-//! UTF-8, for the module's `Buffer`. The host side is
+//! UTF-8, for the `Buffer` that `child_process` and `http` hand out. The host side is
 //! `torajs_syscall::spawn`.
 //!
 //! The module's source packs the argument vector and the environment

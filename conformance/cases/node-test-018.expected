@@ -1,0 +1,114 @@
+root beforeEach
+before done
+root beforeEach
+child runs
+root afterEach
+root afterEach
+root beforeEach
+root afterEach
+root afterEach
+parent continues
+root afterEach
+root beforeEach
+after sync before
+root afterEach
+root afterEach
+root beforeEach
+root afterEach
+root beforeEach
+root afterEach
+root beforeEach
+root afterEach
+root beforeEach
+root beforeEach
+root afterEach
+root afterEach
+root beforeEach
+root beforeEach
+a beforeEach 1 b
+root beforeEach
+a beforeEach 1 c
+b beforeEach c
+in c
+root beforeEach
+a beforeEach 1 d
+b beforeEach d
+in d
+b afterEach d
+a afterEach 1 d
+root afterEach
+b afterEach c
+a afterEach 1 c
+root afterEach
+a afterEach 1 b
+root afterEach
+root beforeEach
+a beforeEach 1 e
+a beforeEach 2 e
+root beforeEach
+a beforeEach 1 f
+a beforeEach 2 f
+in f
+a afterEach 1 f
+root afterEach
+a afterEach 1 e
+root afterEach
+root afterEach
+root beforeEach
+root afterEach
+▶ async before
+  ✔ child
+✔ async before
+▶ before rejects
+  ✖ c1
+  ✖ c2
+✖ before rejects
+▶ sync before throws
+  ✖ c3
+✖ sync before throws
+﹣ skip then todo # t
+﹣ skip then bare todo # SKIP
+﹣ todo then bare skip # SKIP
+▶ parent todo
+  ⚠ kid # TODO
+✔ parent todo # pt
+▶ a
+  ▶ b
+    ▶ c
+      ✔ d
+    ✔ c
+  ✔ b
+  ▶ e
+    ✔ f
+  ✔ e
+✔ a
+✔ diag value
+ℹ v=2
+ℹ tests 19
+ℹ suites 0
+ℹ pass 9
+ℹ fail 5
+ℹ cancelled 0
+ℹ skipped 3
+ℹ todo 2
+ℹ duration_ms *
+
+✖ failing tests:
+
+✖ c1
+  [Error: before boom]
+
+✖ c2
+  [Error: before boom]
+
+✖ before rejects
+  [Error: before boom]
+
+✖ c3
+  [Error: sync boom]
+
+✖ sync before throws
+  [Error: sync boom]
+
+⚠ kid # TODO
+  [Error: kid fails]

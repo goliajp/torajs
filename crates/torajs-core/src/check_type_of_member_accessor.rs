@@ -14,7 +14,7 @@
 //!   RETURN type per ES §10.1.7 [[Get]]).
 
 use crate::ast::{Ast, Expr, ExprId, PropKey, Visibility};
-use crate::check::{Checker, Type, resolve_class_ref};
+use crate::check::{Checker, Type};
 
 /// The two accessor-read probes, in the order the member checker ran
 /// them inline: the objlit `__getter_` layout slot on the RESOLVED
@@ -103,19 +103,12 @@ pub(crate) fn try_accessor_read(
         checker
             .generic_call_sites
             .insert(site, (hit.fn_name.clone(), type_args));
-        return Some(Ok(resolve_class_ref(
-            &ret2,
-            &checker.class_structs,
-            &checker.aliases,
-            &checker.generic_alias_decls,
-        )));
+        return Some(Ok(ret2));
     }
-    Some(Ok(resolve_class_ref(
-        &ret,
-        &checker.class_structs,
-        &checker.aliases,
-        &checker.generic_alias_decls,
-    )))
+    // the return type as declared, as a field read answers it: a
+    // resolved `ClassRef` would be the class's shape with no class to
+    // look a method up in
+    Some(Ok(*ret))
 }
 
 /// M-OO.5 — visibility enforcement. Find the binding's nominal class:

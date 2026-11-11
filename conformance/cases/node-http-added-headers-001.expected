@@ -1,0 +1,6 @@
+server sees: {"x-a":"1"} undefined undefined
+server has: false false false
+server names: ["x-a"]
+on the wire: string string 1
+client sees: ["host"] undefined
+client host: true

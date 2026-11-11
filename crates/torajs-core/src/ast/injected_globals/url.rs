@@ -85,7 +85,7 @@ pub(super) fn inject(ast: &mut Ast, params: bool, spelled: bool) {
     // the injected one's name away, which is then declared as the
     // internal one
     let url_name = if unclaimed(ast, NAME) { NAME } else { INTERNAL };
-    let url = hidden || (url_name == NAME && read_free(ast, NAME));
+    let url = hidden || (url_name == NAME && super::read_free(ast, NAME));
     let params_name = if unclaimed(ast, PARAMS) {
         PARAMS
     } else {
@@ -93,7 +93,7 @@ pub(super) fn inject(ast: &mut Ast, params: bool, spelled: bool) {
     };
     let with_params = params
         && (hidden_params
-            || (params_name == PARAMS && spelled && read_free(ast, PARAMS))
+            || (params_name == PARAMS && spelled && super::read_free(ast, PARAMS))
             || (url && reads_search_params(ast)));
     if !url && !with_params {
         return;
@@ -337,13 +337,6 @@ pub(crate) fn rewrite_args(
             args[i] = arg;
         }
     }
-}
-
-/// Some read of `name` resolves past every scope of the program.
-fn read_free(ast: &Ast, name: &str) -> bool {
-    super::reads_through_global_object(ast, name)
-        || (super::super::free_vars::free_vars_of_body(ast, &[], &ast.stmts).iter())
-            .any(|n| n == name)
 }
 
 /// Some class declaration anywhere in the program is named `name`: a

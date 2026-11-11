@@ -316,6 +316,7 @@ mod resolve_state;
 pub(crate) mod splice;
 mod split_decls;
 mod static_resolution;
+pub mod test_patterns;
 pub mod tsconfig;
 mod types_lane;
 mod work_item;

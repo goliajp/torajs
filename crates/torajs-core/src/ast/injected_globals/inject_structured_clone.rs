@@ -18,27 +18,33 @@ use crate::check_type_of_call_generic_ident::clone_face;
 pub(super) const NAME: &str = clone_face::NAME;
 
 /// Some read of `structuredClone` resolves past every scope of the
-/// program.
-fn read_free(ast: &Ast) -> bool {
-    !toplevel_binds(ast, NAME)
-        && (super::reads_through_global_object(ast, NAME)
-            || (super::super::free_vars::free_vars_of_body(ast, &[], &ast.stmts).iter())
-                .any(|n| n == NAME))
+/// program; `toplevel_binds` also sees through `export`, which the
+/// walk's own top-level hoisting does not.
+pub(super) fn read_free(ast: &Ast) -> bool {
+    !toplevel_binds(ast, NAME) && super::read_free(ast, NAME)
 }
 
 /// Run only for a program that spells `structuredClone` (the entry scan
 /// of `injected_globals`), whose own expressions are the first
-/// `program_exprs` of the arena; answers whether the function was
+/// `program_exprs` of the arena; `platform` names the injected classes
+/// whose instances are a DataCloneError, and `copy` is the walk's line
+/// for the injected classes it copies. Answers whether the function was
 /// injected, which then needs the DOMException factory.
 #[inline(never)]
-pub(super) fn inject(ast: &mut Ast, program_exprs: usize) -> bool {
+pub(super) fn inject(ast: &mut Ast, program_exprs: usize, platform: &[&str], copy: &str) -> bool {
     if !read_free(ast) {
         return false;
     }
     use super::structured_clone_src as sc;
     let (regexp, string_object) = makes(ast, program_exprs);
+    let tests: String = platform
+        .iter()
+        .map(|c| format!(" ||\n    v instanceof {c}"))
+        .collect();
     let src = [
-        sc::SRC,
+        (sc::SRC.replace("$PLATFORM", &tests))
+            .replace("$COPY", copy)
+            .as_str(),
         if regexp { sc::REGEXP } else { sc::REGEXP_NONE },
         if string_object {
             sc::STRING_OBJECT
@@ -168,7 +174,7 @@ mod tests {
         let tokens = lexer::tokenize(src).expect("lexes");
         let mut ast: Ast = parser::parse(src, &tokens).expect("parses");
         let n = ast.exprs.len();
-        let done = inject(&mut ast, n);
+        let done = inject(&mut ast, n, &[], "");
         assert_eq!(done, done && toplevel_binds(&ast, NAME));
         done
     }

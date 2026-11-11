@@ -1,0 +1,5 @@
+chunk: Buffer true
+body: "héllo wörld" string
+cookie: "a=1; b=2"
+x-dup: "p, q" ["p","q"]
+response: 200 "éhéllo wörld"

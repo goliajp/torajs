@@ -1,7 +1,8 @@
 //! `TextEncoder` and `TextDecoder` (WHATWG Encoding §8.1, §8.2) as
-//! TypeScript classes over the torajs-buffer kernels
-//! (`ssa_lower_call_class_synth::text_codec`). The decoder speaks UTF-8
-//! alone: any other label is a RangeError.
+//! TypeScript classes over the torajs-text-codec kernels
+//! (`ssa_lower_call_class_synth::text_codec`). Which decoders the
+//! `TextDecoder` class can reach follows from its labels
+//! ([`decoder`]).
 //!
 //! The IDL attributes (`encoding`, `fatal`, `ignoreBOM`) are enumerable
 //! getters on the prototype over private fields (WebIDL §3.7.6), the
@@ -27,6 +28,7 @@
 
 use crate::ast::{Ast, Expr, toplevel_binds};
 
+mod decoder;
 mod observed;
 
 /// One of the two classes.
@@ -68,45 +70,7 @@ pub(super) const ENCODER: Iface = Iface {
 pub(super) const DECODER: Iface = Iface {
     name: "TextDecoder",
     hidden: "__TextDecoder",
-    body: r#"{
-  #encoding: string = "utf-8";
-  #fatal: boolean;
-  #ignoreBOM: boolean;
-  #state: any = new Uint8Array(6);
-  constructor(label: string = "utf-8", options?: any) {
-    if (options != null && typeof options !== "object" && typeof options !== "function") {
-      throw new TypeError("The \"options\" argument must be of type object.");
-    }
-    this.#fatal = options != null && options.fatal ? true : false;
-    this.#ignoreBOM = options != null && options.ignoreBOM ? true : false;
-    if (!__torajs_text_label_is_utf8(label)) {
-      throw new RangeError("Unsupported encoding label \"" + label + "\"");
-    }
-  }
-  decode(input?: any, options?: any): string {
-    const stream: boolean = options != null && options.stream ? true : false;
-    const flags: number = (this.#fatal ? 1 : 0) + (this.#ignoreBOM ? 2 : 0) + (stream ? 4 : 0);
-    return __torajs_text_decode(input, this.#state, flags);
-  }
-  get encoding(): string {
-    return this.#encoding;
-  }
-  get fatal(): boolean {
-    return this.#fatal;
-  }
-  get ignoreBOM(): boolean {
-    return this.#ignoreBOM;
-  }
-  static {
-    for (const n of ["decode", "encoding", "fatal", "ignoreBOM"]) {
-      Object.defineProperty(TextDecoder.prototype, n, { enumerable: true });
-    }
-    Object.defineProperty(TextDecoder.prototype, Symbol.toStringTag, {
-      value: "TextDecoder",
-      configurable: true,
-    });
-  }
-}"#,
+    body: decoder::UTF8,
 };
 
 /// Run only for a program that spells the class's name or its hidden
@@ -115,18 +79,25 @@ pub(super) const DECODER: Iface = Iface {
 pub(super) fn inject(ast: &mut Ast, iface: &Iface) {
     let hidden = (ast.exprs.iter()).any(|e| matches!(e, Expr::Ident(n) if n == iface.hidden));
     let own = toplevel_binds(ast, iface.name) || super::declares_class(ast, iface.name);
-    let free = !own && read_free(ast, iface.name);
+    let free = !own && super::read_free(ast, iface.name);
     if !hidden && !free {
         return;
     }
-    let (name, body) = (iface.name, iface.body);
+    let name = iface.name;
+    let observed = hidden && observed::observed(ast, iface.hidden, name);
+    let body = || match name == DECODER.name {
+        true => decoder::body(&decoder::labels(ast, name, observed)),
+        false => iface.body.into(),
+    };
     let src = if free {
+        let body = body();
         let mut src = format!("class {name} {body}\n");
         if hidden {
             src.push_str(&format!("const {} = {name};\n", iface.hidden));
         }
         super::with_global_property(ast, &src, name)
-    } else if observed::observed(ast, iface.hidden, name) {
+    } else if observed {
+        let body = body();
         format!("const {} = class {name} {body};\n", iface.hidden)
     } else {
         // the `util` module's body reads the binding, and nothing reads
@@ -134,13 +105,6 @@ pub(super) fn inject(ast: &mut Ast, iface: &Iface) {
         format!("const {}: any = undefined;\n", iface.hidden)
     };
     super::parse_in_front(ast, &src, name);
-}
-
-/// Some read of `name` resolves past every scope of the program.
-fn read_free(ast: &Ast, name: &str) -> bool {
-    super::reads_through_global_object(ast, name)
-        || (crate::ast::free_vars::free_vars_of_body(ast, &[], &ast.stmts).iter())
-            .any(|n| n == name)
 }
 
 #[cfg(test)]

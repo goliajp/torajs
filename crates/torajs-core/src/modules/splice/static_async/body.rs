@@ -1,13 +1,11 @@
 //! Which of an asynchronous module's statements stay at the top level
 //! and which wait in its run function.
 
-use crate::ast::desugar_classes_builtin_heritage::is_subclassable_builtin;
 use crate::ast::desugar_generators_tdz_flag::class_flag::{
     class_flag_name, guard_class_references,
 };
-use crate::ast::{
-    Ast, Expr, ExprId, Stmt, class_computed_owner, keeps_type_early, names_error_class,
-};
+use crate::ast::{Ast, Expr, ExprId, Stmt, keeps_type_early};
+use crate::modules::dyn_body::splits::{class_defines_inert, decl_of};
 use crate::modules::dyn_body::{Deferred, init_waits, splits_keeping};
 use crate::modules::lib_walk::defer_init::defer;
 
@@ -116,73 +114,12 @@ fn flag_set(ast: &mut Ast, flag: &str) -> Stmt {
 }
 
 /// A class declaration that can be defined at the module's place in
-/// the synchronous pass instead of where its run function reaches it:
-/// ClassDefinitionEvaluation (§15.7.14) runs no user code for it, as it
-/// has no static field or block, no computed member name, and a
-/// heritage that is absent, an earlier class of this module, or a
-/// builtin constructor this module does not rebind (the class lowering
-/// resolves those by name). Nothing reads the class before the run
-/// function: no other module reaches an asynchronous module's bindings
-/// before it evaluates.
+/// the synchronous pass instead of where its run function reaches it
+/// ([`class_defines_inert`], no computed member name). Nothing reads
+/// the class before the run function: no other module reaches an
+/// asynchronous module's bindings before it evaluates.
 fn class_stays(ast: &Ast, stmts: &[Stmt], s: &Stmt) -> bool {
-    let Stmt::ClassDecl {
-        decl_id,
-        parent,
-        static_init,
-        ..
-    } = s
-    else {
-        return false;
-    };
-    if class_computed_owner::has_any(ast, *decl_id) || !static_init.is_empty() {
-        return false;
-    }
-    let Some(p) = parent else {
-        return true;
-    };
-    let Expr::Ident(base) = ast.get_expr(*p) else {
-        return false;
-    };
-    let here = stmts.iter().position(|t| std::ptr::eq(decl_of(t), s));
-    let bound: Vec<(usize, bool)> = (stmts.iter().enumerate())
-        .filter(|(_, t)| binds(t, base))
-        .map(|(k, t)| (k, matches!(decl_of(t), Stmt::ClassDecl { .. })))
-        .collect();
-    match bound[..] {
-        [] => is_subclassable_builtin(base) || names_error_class(base),
-        [(k, true)] => here.is_some_and(|h| k < h),
-        _ => false,
-    }
-}
-
-fn decl_of(s: &Stmt) -> &Stmt {
-    match s {
-        Stmt::ExportDecl {
-            inner: Some(inner), ..
-        } => inner.as_ref(),
-        other => other,
-    }
-}
-
-/// Whether the top-level statement binds `name` in the module scope.
-fn binds(s: &Stmt, name: &str) -> bool {
-    let is = |n: &String| n == name;
-    match decl_of(s) {
-        Stmt::LetDecl { name: n, .. }
-        | Stmt::FnDecl { name: n, .. }
-        | Stmt::ClassDecl { name: n, .. } => is(n),
-        Stmt::ImportDecl {
-            default,
-            namespace,
-            named,
-            ..
-        } => {
-            default.as_ref().is_some_and(is)
-                || namespace.as_ref().is_some_and(is)
-                || (named.iter()).any(|(a, b)| is(a) || b.as_ref().is_some_and(is))
-        }
-        _ => false,
-    }
+    class_defines_inert(ast, stmts, s, false)
 }
 
 /// A declaration with nothing to run where it stands (a bare `var` is

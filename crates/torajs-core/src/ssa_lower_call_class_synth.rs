@@ -41,22 +41,25 @@
 use crate::ast::{Expr, ExprId};
 use crate::ssa::{InstKind, Operand, Type};
 use crate::ssa_lower::LowerCtx;
+use crate::ssa_lower_call_class_synth_error as error;
 use crate::ssa_lower_call_class_synth_proto as proto;
 use crate::ssa_lower_call_class_synth_reify as reify;
 use crate::ssa_lower_call_class_synth_reify_computed as reify_computed;
 
 pub(crate) mod base64;
+pub(crate) mod blob;
 pub(crate) mod child_process;
 mod class_ref;
+pub(crate) mod clone_kernels;
 pub(crate) mod crypto;
 pub(crate) mod fetch;
+pub(crate) mod net;
 pub(crate) mod os;
 pub(crate) mod process_env;
 pub(crate) mod procx;
 pub(crate) mod text_codec;
 pub(crate) mod url;
 pub(crate) mod util_types;
-pub(crate) mod view_extent;
 // r682 file-size split — the two `arguments`-object synthesis calls
 // moved to a sibling. They were lodgers here: this file's own doc
 // says "Four arms share the same shape", and the arguments pair is
@@ -78,15 +81,9 @@ pub(crate) fn try_lower(
         "__torajs_proto_register" => proto::try_lower_proto_register(ctx, args),
         "__torajs_proto_link_fresh" => proto::try_lower_proto_link_fresh(ctx, args),
         "__torajs_class_register" => try_lower_class_register(ctx, args),
-        "__torajs_error_proto_install" => {
-            crate::ssa_lower_call_class_synth_error::try_lower_error_proto_install(ctx, args)
-        }
-        "__torajs_error_ctor_init" => {
-            crate::ssa_lower_call_class_synth_error::try_lower_error_ctor_init(ctx, args)
-        }
-        "__torajs_error_is_error" => {
-            crate::ssa_lower_call_class_synth_error::try_lower_error_is_error(ctx, args)
-        }
+        "__torajs_error_proto_install" => error::try_lower_error_proto_install(ctx, args),
+        "__torajs_error_ctor_init" => error::try_lower_error_ctor_init(ctx, args),
+        "__torajs_error_is_error" => error::try_lower_error_is_error(ctx, args),
         "__torajs_is_constructor" => try_lower_is_constructor(ctx, args),
         "__torajs_static_method_reify" => reify::try_lower_static_method_reify(ctx, args),
         crate::ast::class_unit::UNIT_STATIC_METHOD_REIFY => {
@@ -130,9 +127,7 @@ pub(crate) fn try_lower(
         "__torajs_dstr_step_one" => {
             crate::ssa_lower_call_class_synth_dstr::try_lower_step_one(ctx, args)
         }
-        "__torajs_register_native_error" => {
-            crate::ssa_lower_call_class_synth_error::try_lower_register_native_error(ctx, args)
-        }
+        "__torajs_register_native_error" => error::try_lower_register_native_error(ctx, args),
         // the any-world operand family `ssa_lower_call_super_prop` lowers
         n if crate::ssa_lower_call_super_prop::is_kernel(n) => {
             crate::ssa_lower_call_super_prop::try_lower(ctx, n, args)
@@ -148,13 +143,11 @@ pub(crate) fn try_lower(
         n @ (procx::TEXT | procx::NUMBER) => procx::try_lower(ctx, n, args),
         n @ (child_process::RUN | child_process::UTF8) => child_process::try_lower(ctx, n, args),
         util_types::IS_PROMISE => util_types::try_lower(ctx, args),
-        view_extent::VIEW_EXTENT => view_extent::try_lower(ctx, args),
+        n if clone_kernels::bit(n) != 0 => clone_kernels::try_lower(ctx, n, args),
         n if url::is_kernel(n) => url::try_lower(ctx, n, args),
-        n @ (text_codec::LABEL
-        | text_codec::ENCODE
-        | text_codec::ENCODE_INTO
-        | text_codec::ENCODED_LEN
-        | text_codec::DECODE) => text_codec::try_lower(ctx, n, args),
+        blob::INSTALL => blob::try_lower(ctx, args),
+        n if net::is_kernel(n) => net::try_lower(ctx, n, args),
+        n if text_codec::is_kernel(n) => text_codec::try_lower(ctx, n, args),
         // RFC 20260820-ctor-return-override — the §10.2.2 step 13
         // family lives in the `_ctorret` sibling.
         n if n.starts_with("__torajs_ctor_ret_") || n == crate::ast::new_target_param::REGISTER => {

@@ -1,10 +1,8 @@
-// Request options are not implemented yet. A call through fetch held
-// as a value that passes an init object must not send the plain GET it
-// would otherwise send: its promise rejects with a TypeError that says
-// options are not supported. bun sends the POST, so the first line is
-// written by hand from that rule; the rest is bun's output. An init of
-// undefined is no options at all and requests as usual. The address is
-// one nothing listens on, so the case needs no network.
+// A call through fetch held as a value that passes an init object
+// sends the request it asks for (a POST here) rather than a plain GET,
+// and an init of undefined is no options at all. The address is one
+// nothing listens on, so both reject with the network error; the
+// expected output is bun's, whose message the runtime follows.
 
 const url = "http://127.0.0.1:1/";
 const f: any = fetch;

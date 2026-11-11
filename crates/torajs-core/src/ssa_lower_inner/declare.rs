@@ -86,8 +86,8 @@ fn declare_host_kernels(
 ) -> bool {
     use crate::modules::load_builtin::PROCESS_END;
     use crate::ssa_lower_call_class_synth::{
-        base64, child_process, crypto, os, process_env, procx, text_codec, url, util_types,
-        view_extent,
+        base64, blob, child_process, clone_kernels, crypto, net, os, process_env, procx,
+        text_codec, url, util_types,
     };
     use crate::ssa_lower_str_str_intrinsic::view_args::intrinsics::is_twin_method;
     let mut used = HostKernels::default();
@@ -115,16 +115,14 @@ fn declare_host_kernels(
             procx::TEXT | procx::NUMBER | PROCESS_END => used.procx = true,
             child_process::RUN | child_process::UTF8 => used.child_process = true,
             util_types::IS_PROMISE => used.util_types = true,
-            view_extent::VIEW_EXTENT => used.view_extent = true,
+            n if clone_kernels::bit(n) != 0 => used.clone_kernels |= clone_kernels::bit(n),
             url::INSPECT => used.url_printed = true,
-            text_codec::LABEL
-            | text_codec::ENCODE
-            | text_codec::ENCODE_INTO
-            | text_codec::ENCODED_LEN
-            | text_codec::DECODE => used.text_codec = true,
+            n if text_codec::is_kernel(n) => used.text_codec = true,
             base64::BTOA_VALID | base64::BTOA => used.btoa = true,
             base64::ATOB_VALID | base64::ATOB => used.atob = true,
             n if url::is_kernel(n) => used.url = true,
+            n if net::is_kernel(n) => used.net = true,
+            blob::INSTALL => used.blob = true,
             _ => {}
         }
     }
@@ -141,9 +139,11 @@ struct HostKernels {
     os: bool,
     child_process: bool,
     util_types: bool,
-    view_extent: bool,
+    clone_kernels: u8,
     url: bool,
     url_printed: bool,
+    net: bool,
+    blob: bool,
     procx: bool,
     text_codec: bool,
     btoa: bool,
@@ -163,8 +163,8 @@ impl HostKernels {
         fn_table: &mut crate::ssa::FnTable,
     ) {
         use crate::ssa_lower_call_class_synth::{
-            base64, child_process, crypto, os, process_env, procx, text_codec, url, util_types,
-            view_extent,
+            base64, blob, child_process, clone_kernels, crypto, net, os, process_env, procx,
+            text_codec, url, util_types,
         };
         if self.crypto {
             crypto::declare(module, fn_table);
@@ -181,8 +181,8 @@ impl HostKernels {
         if self.util_types {
             util_types::declare(module, fn_table);
         }
-        if self.view_extent {
-            view_extent::declare(module, fn_table);
+        if self.clone_kernels != 0 {
+            clone_kernels::declare(module, fn_table, self.clone_kernels);
         }
         if self.url {
             url::declare(ast, module, fn_table);
@@ -190,11 +190,17 @@ impl HostKernels {
         if self.url_printed {
             url::declare_inspect(module, fn_table);
         }
+        if self.net {
+            net::declare(module, fn_table);
+        }
+        if self.blob {
+            blob::declare(module, fn_table);
+        }
         if self.procx {
             procx::declare(module, fn_table);
         }
         if self.text_codec {
-            text_codec::declare(module, fn_table);
+            text_codec::declare(ast, module, fn_table);
         }
         if self.btoa {
             base64::declare(module, fn_table, false);

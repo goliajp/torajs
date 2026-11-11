@@ -1,0 +1,138 @@
+//! The TypeScript the program gets for `fetch` ([`super::inject_fetch`]
+//! decides when and how it is bound): the function, the conversion of
+//! its arguments into the request the kernel sends, and the reading of
+//! the response string the kernel answers (`torajs-fetch`'s `exchange`
+//! writes it) into a `Response`.
+//!
+//! The arguments convert as WebIDL converts them, and a conversion that
+//! throws rejects the promise instead (a promise-returning operation).
+//! A `Request` input is refused with a `TypeError` saying it is not
+//! supported yet, and so are a `redirect` other than `"follow"` and a
+//! `signal`; the other `RequestInit` members a server-side fetch has no
+//! use for are not read.
+
+use crate::ssa_lower_call_class_synth::fetch::KERNEL;
+
+/// The helpers the function calls, declared ahead of it.
+const HELPERS: &str = r#"
+// a method: a token, the forbidden ones refused, the standard ones
+// upper-cased
+function __fetch_method(v: any): string {
+  const m = __Response_bytes(v);
+  let ok = m.length > 0;
+  for (let i = 0; ok && i < m.length; i++) {
+    const c = m.charCodeAt(i);
+    ok = (c >= 97 && c <= 122) || (c >= 65 && c <= 90) || (c >= 48 && c <= 57)
+      || "!#$%&'*+-.^_`|~".indexOf(m.charAt(i)) >= 0;
+  }
+  if (!ok) {
+    throw new TypeError("Invalid HTTP method: \"" + m + "\"");
+  }
+  const u = m.toUpperCase();
+  if (u === "CONNECT" || u === "TRACE" || u === "TRACK") {
+    throw new TypeError("Forbidden HTTP method: \"" + m + "\"");
+  }
+  if (u === "DELETE" || u === "GET" || u === "HEAD" || u === "OPTIONS" || u === "POST" || u === "PUT") {
+    return u;
+  }
+  return m;
+}
+// [url, method, header lines, body, "1" when there is a body]
+function __fetch_request(input: any, init: any): string[] {
+  if ((typeof input === "object" && input !== null) && input[Symbol.toStringTag] === "Request") {
+    throw new TypeError("fetch of a Request is not supported yet");
+  }
+  if (typeof input === "symbol") {
+    throw new TypeError("Cannot convert a Symbol value to a string");
+  }
+  const url = String(input);
+  let method = "GET";
+  let headers = new Headers();
+  let body: string[] = [];
+  if (init !== undefined && init !== null) {
+    if (typeof init !== "object" && typeof init !== "function") {
+      throw new TypeError("The fetch init must be an object");
+    }
+    const b: any = init.body;
+    if (b !== undefined) {
+      body = __Response_body(b);
+    }
+    const h: any = init.headers;
+    if (h !== undefined) {
+      headers = new Headers(h);
+    }
+    const m: any = init.method;
+    if (m !== undefined) {
+      method = __fetch_method(m);
+    }
+    const r: any = init.redirect;
+    if (r !== undefined && String(r) !== "follow") {
+      throw new TypeError("fetch redirect \"" + String(r) + "\" is not supported yet");
+    }
+    const s: any = init.signal;
+    if (s !== undefined && s !== null) {
+      throw new TypeError("fetch signal is not supported yet");
+    }
+  }
+  if (body.length > 0 && (method === "GET" || method === "HEAD")) {
+    throw new TypeError("Request with a GET or HEAD method cannot have a body");
+  }
+  if (body.length > 0 && !headers.has("content-type")) {
+    headers.append("content-type", body[1]);
+  }
+  const lines: string[] = [];
+  headers.forEach((value: string, name: string) => {
+    lines.push(name + ": " + value + "\n");
+  });
+  const sent = body.length > 0;
+  return [url, method, lines.join(""), sent ? body[0] : "", sent ? "1" : ""];
+}
+// the response string of the fetch kernel: status, header count, url
+// and reason phrase a line each, a `name:value` line per header, then
+// the body
+function __fetch_response(raw: string, requested: string): Response {
+  let at = raw.indexOf("\n");
+  const status = Number(raw.slice(0, at));
+  let next = raw.indexOf("\n", at + 1);
+  const count = Number(raw.slice(at + 1, next));
+  at = next;
+  next = raw.indexOf("\n", at + 1);
+  const url = raw.slice(at + 1, next);
+  at = next;
+  next = raw.indexOf("\n", at + 1);
+  const statusText = raw.slice(at + 1, next);
+  const headers = new Headers();
+  for (let i = 0; i < count; i++) {
+    at = next;
+    next = raw.indexOf("\n", at + 1);
+    const line = raw.slice(at + 1, next);
+    const colon = line.indexOf(":");
+    headers.append(line.slice(0, colon), line.slice(colon + 1));
+  }
+  const hasBody = !__Response_null_body(status);
+  const body = hasBody ? raw.slice(next + 1) : "";
+  const r = new __Response_Raw(status, statusText, headers, body, hasBody, url, url !== requested, "default");
+  return new Response(null, undefined, r);
+}
+"#;
+
+/// The helpers, then `fetch` itself as `install` spells it: a
+/// declaration, or the assignment of a function expression.
+pub(super) fn src(install: impl FnOnce(&str) -> String) -> String {
+    let function = format!(
+        "function fetch(input: any, init: any = undefined): Promise<Response> {{
+  let req: string[];
+  try {{
+    req = __fetch_request(input, init);
+  }} catch (e) {{
+    return Promise.reject(e);
+  }}
+  const url = req[0];
+  const sent = req[4] === \"1\" ? 1 : 0;
+  return {KERNEL}(url, req[1], req[2], req[3], sent).then((raw: string): Response => __fetch_response(raw, url));
+}}"
+    );
+    let mut out = String::from(HELPERS);
+    out.push_str(&install(&function));
+    out
+}

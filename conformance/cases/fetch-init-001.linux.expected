@@ -1,0 +1,7 @@
+GET body TypeError true
+HEAD body TypeError true
+bad method TypeError true
+TRACE TypeError true
+bad header TypeError true
+bad init TypeError true
+request skipped

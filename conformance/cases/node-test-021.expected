@@ -1,0 +1,69 @@
+root be for g
+root be for c
+g be1 for c
+g be2 for c
+root be for gc
+g be1 for gc
+c be for gc
+gc body
+c ae for gc
+g ae1 for gc
+g ae1 for c
+g ae2 for c
+root be for d
+g be1 for d
+g be2 for d
+d body
+g ae1 for d
+g ae2 for d
+root be for h
+root be for c1
+h be for c1
+root be for gc1
+gc1 body
+h ae1 for gc1
+h ae1 for c1
+h ae2 for c1
+root be for c2
+h be for c2
+root be for gc2
+h be for gc2
+gc2 body
+c2 ae for gc2
+h ae1 for gc2
+h ae2 for gc2
+h ae1 for c2
+h ae2 for c2
+root be for x
+s be for x
+inner be for x
+x body
+inner ae for x
+s ae for x
+▶ g
+  ▶ c
+    ✔ gc
+  ✔ c
+  ✔ d
+✔ g
+▶ h
+  ▶ c1
+    ✔ gc1
+  ✔ c1
+  ▶ c2
+    ✔ gc2
+  ✔ c2
+✔ h
+▶ s
+  ▶ inner
+    ✔ x
+  ✔ inner
+✔ s
+ℹ tests 10
+ℹ suites 2
+ℹ pass 10
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms *

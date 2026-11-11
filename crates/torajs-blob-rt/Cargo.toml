@@ -1,0 +1,26 @@
+[package]
+name = "torajs-blob-rt"
+description = "The runtime side of the global Blob and File classes of torajs programs: how console.log prints an instance."
+keywords = ["torajs", "blob", "runtime", "ffi"]
+categories = ["web-programming"]
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+authors.workspace = true
+publish = false
+
+[lints]
+workspace = true
+
+# Its own archive, so a program that names neither class links none of
+# it, and the archives every program links keep their bytes.
+[lib]
+crate-type = ["rlib", "staticlib"]
+
+[dependencies]
+# the object header's class-tag offset; the printer, layout, string and
+# typed-array kernels resolve at `tr build` link time against the
+# archives listed before this one
+torajs-abi = { path = "../torajs-abi" }

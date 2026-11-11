@@ -1,0 +1,4 @@
+client: /one 200 "seen /one"
+client: /two 200 "seen /two"
+unregister: true true
+closed, kept 2

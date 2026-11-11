@@ -19,6 +19,9 @@ pub(crate) struct Front<'a> {
     pub conditions: &'a [&'a str],
     /// What every file's JSX pragmas start from (`jsx_base`).
     pub jsx: torajs_core::ast::JsxConfig,
+    /// The `tr test` patterns a `test` module bakes in (none outside
+    /// `tr test`).
+    pub test_patterns: &'a modules::test_patterns::TestPatterns,
 }
 
 /// `deps`, when given, receives the files the imports resolved to
@@ -133,11 +136,10 @@ fn check_program(
     t.tick("parse");
     let base_dir = base_dir_for(input);
     let entry = (input != "-").then(|| std::path::Path::new(input));
-    let files =
-        modules::resolve_imports(&mut ast, &base_dir, entry, front.conditions).map_err(|e| {
-            eprintln!("import error: {e}");
-            ExitCode::from(1)
-        })?;
+    let files = resolve_imports(&mut ast, &base_dir, entry, front).map_err(|e| {
+        eprintln!("import error: {e}");
+        ExitCode::from(1)
+    })?;
     if let Some(deps) = deps {
         deps.clear();
         deps.extend(files.into_iter().map(|(path, _)| path));
@@ -158,4 +160,17 @@ fn check_program(
     })?;
     t.tick("check");
     Ok((ast, artifacts, warnings))
+}
+
+/// The imports of `ast` resolved, a `test` module among them reading
+/// `front`'s test patterns.
+fn resolve_imports(
+    ast: &mut torajs_core::ast::Ast,
+    base_dir: &std::path::Path,
+    entry: Option<&std::path::Path>,
+    front: &Front,
+) -> Result<Vec<(std::path::PathBuf, Vec<u8>)>, String> {
+    modules::test_patterns::with_test_patterns(front.test_patterns, || {
+        modules::resolve_imports(ast, base_dir, entry, front.conditions)
+    })
 }

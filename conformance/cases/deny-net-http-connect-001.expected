@@ -1,0 +1,6 @@
+request returned
+request true NotCapable
+Requires net-out access, which this program was built without (--deny-net)
+NotCapable: Requires net-out access, which this program was built without (--deny-net)
+undefined
+get NotCapable Requires net-out access, which this program was built without (--deny-net)
