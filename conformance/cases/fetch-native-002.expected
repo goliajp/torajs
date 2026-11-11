@@ -1,0 +1,8 @@
+200 true OK true false default
+false hello true
+read twice TypeError Body already used
+204 true No Content
+"" false
+200 true OK true false default false
+hello true
+any read twice TypeError
