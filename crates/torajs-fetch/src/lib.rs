@@ -23,7 +23,7 @@
 //! sends the GET and answers the promise of the cell, whose members
 //! the typed lane reads off it and the any lane through
 //! `torajs-anyvalue`; `__torajs_response_text` reads the body and
-//! `__torajs_response_drop` frees it.
+//! the drop it installs in torajs-value-drop frees it.
 
 mod cell;
 mod exchange;
@@ -207,6 +207,12 @@ pub unsafe extern "C" fn __torajs_anyv_box_pointer(_p: *mut core::ffi::c_void) -
 pub static __torajs_response_face: core::sync::atomic::AtomicPtr<
     torajs_abi::response::ResponseFace,
 > = core::sync::atomic::AtomicPtr::new(core::ptr::null_mut());
+
+/// cargo test link stub for torajs-value-drop's drop slot.
+#[cfg(test)]
+#[unsafe(no_mangle)]
+pub static __torajs_response_drop_slot: core::sync::atomic::AtomicPtr<core::ffi::c_void> =
+    core::sync::atomic::AtomicPtr::new(core::ptr::null_mut());
 
 #[cfg(test)]
 mod tests {

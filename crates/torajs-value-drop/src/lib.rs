@@ -25,7 +25,7 @@
 //! |-----------------|---------------------------------|-------------------|
 //! | `Str`           | `__torajs_str_drop`             | torajs-str        |
 //! | `Arr`           | `__torajs_arr_drop{,_any,_heap}`| torajs-arr        |
-//! | `Response`      | `__torajs_response_drop`        | torajs-fetch      |
+//! | `Response`      | the drop in `response`'s slot   | torajs-fetch      |
 //! | `BigInt`        | `__torajs_bigint_drop`          | torajs-bigint     |
 //! | `WeakRef`       | `__torajs_weakref_drop`         | torajs-weak       |
 //! | `WeakMap`       | `__torajs_weakmap_drop`         | torajs-weak       |
@@ -73,6 +73,7 @@ use torajs_rc::{__torajs_rc_dec, ARR_KIND_HEAP, FLAG_ARR_ANY, HeapHeader, Tag};
 
 mod closure;
 mod dropguard;
+mod response;
 
 pub use dropguard::{__torajs_drop_release, ReleaseFn};
 
@@ -132,7 +133,6 @@ unsafe extern "C" {
     fn __torajs_string_wrapper_drop(p: *mut c_void);
     fn __torajs_boolean_wrapper_drop(p: *mut c_void);
     fn __torajs_symbol_wrapper_drop(p: *mut c_void);
-    fn __torajs_response_drop(p: *mut c_void);
 }
 
 /// Universal heap-typed drop dispatch. NULL is a no-op. Reads
@@ -192,7 +192,7 @@ pub unsafe extern "C" fn __torajs_value_drop_heap(child: *mut c_void) {
                 __torajs_arr_drop(child);
             }
         },
-        t if t == Tag::Response as u16 => unsafe { __torajs_response_drop(child) },
+        t if t == Tag::Response as u16 => unsafe { response::release(child) },
         t if t == Tag::BigInt as u16 => unsafe {
             // BigInt has no inner refs — rc-dec, then drop on hit-zero.
             if __torajs_rc_dec(child) != 0 {

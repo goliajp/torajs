@@ -35,6 +35,8 @@ unsafe extern "C" {
     fn __torajs_anyv_box_pointer(p: *mut c_void) -> AnyValue;
     /// torajs-anyvalue — where the any lane asks a cell for its members
     static __torajs_response_face: AtomicPtr<ResponseFace>;
+    /// torajs-value-drop — where a release of a cell finds its drop
+    static __torajs_response_drop_slot: AtomicPtr<c_void>;
 }
 
 static FACE: ResponseFace = ResponseFace {
@@ -111,9 +113,11 @@ pub unsafe extern "C" fn __torajs_fetch_response(url: *mut c_void) -> *mut c_voi
         return unsafe { native::rejected(err, &url) };
     }
     let response = unsafe { alloc(&resp) };
-    // an any slot may hold the cell from here on
+    // an any slot may hold the cell from here on, and a release drop it
     let face = &FACE as *const ResponseFace as *mut ResponseFace;
     unsafe { __torajs_response_face.store(face, Ordering::Relaxed) };
+    let drop: unsafe extern "C" fn(*mut c_void) = drop_cell;
+    unsafe { __torajs_response_drop_slot.store(drop as *mut c_void, Ordering::Relaxed) };
     // stamped, so a handler that takes `any` knows how to box it
     unsafe { __torajs_promise_alloc_fulfilled_heap_repr(response as i64, REPR_HEAP as i64) }
 }
@@ -202,16 +206,16 @@ unsafe extern "C" fn any_call(
     true
 }
 
-/// Drop hook — called from torajs-value-drop's
-/// `__torajs_value_drop_heap` via the `TAG_RESPONSE` case. Releases the
-/// four Strs (through the generic value drop, so substrings and
-/// interned strings drop correctly) then frees the cell.
+/// The drop torajs-value-drop's `__torajs_value_drop_heap` calls for a
+/// `TAG_RESPONSE` cell, through the slot [`__torajs_fetch_response`]
+/// fills: releases one reference and, on the last, the four Strs
+/// (through the generic value drop, so substrings and interned strings
+/// drop correctly), then frees the cell.
 ///
 /// # Safety
 ///
 /// `p` is null or a cell [`__torajs_fetch_response`] answered.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn __torajs_response_drop(p: *mut c_void) {
+unsafe extern "C" fn drop_cell(p: *mut c_void) {
     if p.is_null() || unsafe { __torajs_rc_dec(p) } == 0 {
         return;
     }
