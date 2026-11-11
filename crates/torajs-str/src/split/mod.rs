@@ -42,7 +42,7 @@
 //! borrows both strings, so there is no teardown call.
 
 mod byte_sep;
-mod count;
+pub mod count;
 mod count_byte;
 pub mod iter;
 pub mod ops;

@@ -27,6 +27,7 @@ use std::cell::OnceCell;
 use std::collections::{HashMap, HashSet};
 
 use super::accessor_names::{AccessorFieldNames, Reach};
+pub(crate) use super::write_hit::{ClassShapes, value_fits};
 use super::write_hit::{Hit, any_receiver, call, literal, spare, write};
 use super::write_sites::candidates;
 use crate::ast::{Ast, Expr, ExprId, PropKey};
@@ -50,7 +51,7 @@ impl AccessorFieldNames {
     pub fn settle_shadow_writes(
         ast: &mut Ast,
         expr_types: &HashMap<ExprId, Type>,
-        (aliases, generic_aliases): (&HashMap<String, Type>, &GenericAliasMap),
+        classes: ClassShapes<'_>,
         mistyped: &ShadowedNames,
     ) {
         ast.accessor_field_names.shadowed.mistyped = mistyped.clone();
@@ -59,6 +60,7 @@ impl AccessorFieldNames {
         ast.accessor_field_names.shadowed.optional_number = optional_number.clone();
         if matches!(ast.accessor_field_names.reach, Reach::All) {
             ast.accessor_field_names.shadowed.shadow = Reach::All;
+            ast.accessor_field_names.shadowed.shadow_by_class = HashMap::new();
             return;
         }
         let fields = &ast.accessor_field_names;
@@ -68,16 +70,26 @@ impl AccessorFieldNames {
             &optional_number,
             &|n| fields.may(n),
             &ProgramWrites::default(),
+            classes,
         );
         ast.accessor_field_names.shadowed.found = ShadowedNames::of_names(&names);
         // a cast reaches no optional member in a program that has none
         if typed_optional || !ast.optional_members.none() {
-            let resolve = (aliases, generic_aliases);
+            let resolve = (classes.aliases, classes.generic_aliases);
             let out = cast_reach(ast, expr_types, resolve, &optional_number, &mut names);
             ast.accessor_field_names.shadowed.cast_leaves_members_out = out;
         }
-        let unknown = names.unknown_names().cloned().collect();
+        // a class-keyed store reaches the reads through the class types
+        // that can hold an instance of its class; one the census keeps no
+        // class for (a member the compiler mints) reaches its name
+        let (classed, admitted) = classed::of(&names.classed);
+        let by_class = classed::reached_reads(ast, &classed, &admitted);
+        let unclassed = (names.classed.iter())
+            .map(|(_, n)| n)
+            .filter(|n| !by_class.contains_key(*n));
+        let unknown = names.unknown.iter().chain(unclassed).cloned().collect();
         ast.accessor_field_names.shadowed.shadow = Names::reach(names.all_unknown, unknown);
+        ast.accessor_field_names.shadowed.shadow_by_class = by_class;
         ast.accessor_field_names.shadowed.shadow_number =
             Names::reach(names.all_number, names.number);
     }
@@ -143,6 +155,7 @@ fn writes<'a>(
     optional_number: &HashSet<PropKey>,
     accessor: &dyn Fn(&str) -> bool,
     program: &ProgramWrites<'a>,
+    classes: ClassShapes<'_>,
 ) -> Names {
     // a literal writes only an optional `number` member
     let with_literals;
@@ -185,6 +198,7 @@ fn writes<'a>(
                 asked: &asked,
                 accessor,
                 optional_number,
+                classes,
             };
             hits[k] = verdict(&facts, &origins, &dead, sites[k]);
             asked_by[k] = asked.into_inner();
@@ -227,6 +241,8 @@ fn verdict<'o>(
             (call(ast, expr_types, (id, *callee), args), None)
         }
         Expr::ObjectLit { fields } => (literal(expr_types, facts.optional_number, fields), None),
+        // a bulk writer read as a value (`write_sites::escaped_bulk`)
+        Expr::Member { .. } => (Hit::All(super::write_hit::Kind::Unknown), None),
         _ => (Hit::None, None),
     };
     if matches!(hit, Hit::None) {

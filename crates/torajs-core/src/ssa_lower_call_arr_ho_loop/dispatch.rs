@@ -12,6 +12,7 @@
 
 use crate::ssa::{FuncId, InstKind, Operand, Type, ValueId};
 use crate::ssa_lower::LowerCtx;
+use crate::ssa_lower_call_recv_gate::HofRecv;
 
 /// RC-1 — a boxed `undefined` AnyValue (`any_box(ANY_UNDEF=5, 0)`),
 /// the JS result of calling a callback that never returns a value.
@@ -24,15 +25,15 @@ pub(crate) fn emit_undef_any_box(ctx: &mut LowerCtx<'_>) -> ValueId {
     )
 }
 
-/// Callback arg list — a promoted receiver-first callback takes the
-/// boxed thisArg (knife 4) as its leading `__this` arg; a plain
-/// callback keeps `(elem, …)`. Spec §23.1.3 callbacks also receive
+/// Callback arg list — the lane's receiver ([`HofRecv`]) leads it,
+/// outside the callback's sig; a callback without one keeps
+/// `(elem, …)`. Spec §23.1.3 callbacks also receive
 /// (index, sourceArray); those slots are appended only when the
 /// callback's own sig declares them (`user_arity` 2 / 3), and
 /// `materialize_call_args` aligns the reprs (I64 index → F64 / Any
 /// box, array → Any box with the rc bookkeeping).
 pub(super) fn cb_args(
-    this_arg: Option<&Operand>,
+    this_arg: Option<&HofRecv>,
     elem: ValueId,
     i_now: ValueId,
     src_arr: ValueId,
@@ -40,7 +41,7 @@ pub(super) fn cb_args(
 ) -> Vec<Operand> {
     let mut a: Vec<Operand> = Vec::with_capacity(4);
     if let Some(t) = this_arg {
-        a.push(*t);
+        a.push(t.op);
     }
     a.push(Operand::Value(elem));
     if user_arity >= 2 {
@@ -92,8 +93,16 @@ pub(crate) fn emit_argv_face_call(
         Some("__hof_argv"),
     );
     for (i, a) in args.into_iter().enumerate() {
-        let boxed = if ctx.operand_ty(&a) == Type::Any {
+        // a number slot holding the undefined sentinel, or a pointer slot
+        // holding its undefined cell (a hole the find family visits),
+        // arrives as undefined, as on the direct lane below
+        let ty = ctx.operand_ty(&a);
+        let boxed = if ty == Type::Any {
             a
+        } else if ty == Type::F64 {
+            ctx.box_f64_or_undef(a)
+        } else if crate::ssa_lower_index_undef::has_undef_spelling(ty) {
+            ctx.box_heap_slot_or_undef(a)
         } else {
             ctx.box_to_any(a)
         };
@@ -127,10 +136,11 @@ pub(super) fn emit_do_call(
     fn_val: &Operand,
     fn_ty: Type,
     args: Vec<Operand>,
-    sig_skip: usize,
+    recv: Option<&HofRecv>,
     spec_argc: i64,
     argv_face: bool,
 ) -> ValueId {
+    let sig_skip = usize::from(recv.is_some());
     if argv_face {
         return emit_argv_face_call(ctx, fn_val, fn_ty, args, sig_skip, spec_argc);
     }
@@ -174,7 +184,9 @@ pub(super) fn emit_do_call(
         .collect::<Vec<_>>();
     let r = match known_fid {
         Some(fid) => ctx.call_fn_value_devirt(fid, *fn_val, fn_ty, args, sig_skip, spec_argc),
-        None => ctx.call_fn_value(*fn_val, fn_ty, args, sig_skip, spec_argc),
+        None => {
+            crate::ssa_lower_call_recv_gate::call_hof_cb(ctx, *fn_val, fn_ty, args, recv, spec_argc)
+        }
     };
     // §23.1.3.15 step 5.c ReturnIfAbrupt — a throwing callback ends
     // the iteration; without this the loop ran every remaining

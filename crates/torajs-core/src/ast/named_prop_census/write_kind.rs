@@ -166,6 +166,8 @@ pub(super) struct Facts<'a, 'b> {
     pub(super) accessor: &'b dyn Fn(&str) -> bool,
     /// The optional `number` members kept in an f64 slot.
     pub(super) optional_number: &'b HashSet<PropKey>,
+    /// The checker's class shapes, which type a class instance's fields.
+    pub(super) classes: super::write_hit::ClassShapes<'b>,
 }
 
 impl Facts<'_, '_> {

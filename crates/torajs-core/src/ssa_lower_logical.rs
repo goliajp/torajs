@@ -73,10 +73,10 @@ impl LowerCtx<'_> {
         } else {
             self.class_join_repr(eid).unwrap_or(a_ty)
         };
-        let a_for_slot = if widen_to_any && a_ty != Type::Any {
-            self.box_to_any_from_expr(left, a)
+        let (a_for_slot, a_boxed_owned) = if widen_to_any && a_ty != Type::Any {
+            self.box_join_arm(left, a)
         } else {
-            a
+            (a, false)
         };
         let eval_b = self.f.add_block();
         let false_blk = self.f.add_block();
@@ -90,7 +90,7 @@ impl LowerCtx<'_> {
             },
         );
         self.cur_block = eval_b;
-        let a_owned = slot_ty.is_refcounted() && self.join_arm_mints(left);
+        let a_owned = a_boxed_owned || (slot_ty.is_refcounted() && self.join_arm_mints(left));
         // On the eval-b arm the lhs value is dead (the result is b) —
         // an owned lhs temp releases here, mirroring the ternary
         // condition release (chunk 636). The false arm keeps a's
@@ -101,10 +101,10 @@ impl LowerCtx<'_> {
         self.proofs.enter_cond();
         let b = crate::ssa_lower_closure_canonical::lower_slot_arm(self, slot_ty, right);
         self.proofs.leave_cond();
-        let b_for_slot = if widen_to_any && self.operand_ty(&b) != Type::Any {
-            self.box_to_any_from_expr(right, b)
+        let (b_for_slot, b_boxed_owned) = if widen_to_any && self.operand_ty(&b) != Type::Any {
+            self.box_join_arm(right, b)
         } else {
-            b
+            (b, false)
         };
         // The slot's width is settled once both arms are in hand, so
         // its alloca waits for the rhs. Entry-block, the standard
@@ -127,7 +127,8 @@ impl LowerCtx<'_> {
         // the slot, and the strand cut the error-prototype cycle at
         // the at-exit drain (proto-own-undefined-read-001's census
         // underflow). A join over two borrows stays a borrow.
-        let b_owned = slot_ty.is_refcounted() && (b_minted || self.join_arm_mints(right));
+        let b_owned =
+            b_boxed_owned || (slot_ty.is_refcounted() && (b_minted || self.join_arm_mints(right)));
         // a view lhs settling into a `Str` slot is copied out on its own path
         let a_owned = a_owned || (a_ty == Type::Substr && slot_ty == Type::Str);
         let join_owned = slot_ty.is_refcounted() && (a_owned || b_owned);
@@ -195,10 +196,10 @@ impl LowerCtx<'_> {
         } else {
             self.class_join_repr(eid).unwrap_or(a_ty)
         };
-        let a_for_slot = if widen_to_any && a_ty != Type::Any {
-            self.box_to_any_from_expr(left, a)
+        let (a_for_slot, a_boxed_owned) = if widen_to_any && a_ty != Type::Any {
+            self.box_join_arm(left, a)
         } else {
-            a
+            (a, false)
         };
         let true_blk = self.f.add_block();
         let eval_b = self.f.add_block();
@@ -211,7 +212,7 @@ impl LowerCtx<'_> {
                 else_blk: eval_b,
             },
         );
-        let a_owned = slot_ty.is_refcounted() && self.join_arm_mints(left);
+        let a_owned = a_boxed_owned || (slot_ty.is_refcounted() && self.join_arm_mints(left));
         self.cur_block = eval_b;
         // On the eval-b arm the (falsy) lhs value is dead — an owned
         // lhs temp releases here; the truthy arm keeps a's stake
@@ -222,10 +223,10 @@ impl LowerCtx<'_> {
         self.proofs.enter_cond();
         let b = crate::ssa_lower_closure_canonical::lower_slot_arm(self, slot_ty, right);
         self.proofs.leave_cond();
-        let b_for_slot = if widen_to_any && self.operand_ty(&b) != Type::Any {
-            self.box_to_any_from_expr(right, b)
+        let (b_for_slot, b_boxed_owned) = if widen_to_any && self.operand_ty(&b) != Type::Any {
+            self.box_join_arm(right, b)
         } else {
-            b
+            (b, false)
         };
         // Slot width settles once both arms are in hand — see the `&&`
         // arm above.
@@ -238,7 +239,8 @@ impl LowerCtx<'_> {
         );
         // Rotation 325 — owned unification (chunk-722 ternary
         // contract): see the `&&` arm above for the rationale.
-        let b_owned = slot_ty.is_refcounted() && (b_minted || self.join_arm_mints(right));
+        let b_owned =
+            b_boxed_owned || (slot_ty.is_refcounted() && (b_minted || self.join_arm_mints(right)));
         // a view lhs settling into a `Str` slot is copied out on its own path
         let a_owned = a_owned || (a_ty == Type::Substr && slot_ty == Type::Str);
         let join_owned = slot_ty.is_refcounted() && (a_owned || b_owned);

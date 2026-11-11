@@ -68,6 +68,21 @@ pub(super) fn settle_typed_init(
     if slot_ty == Type::Str && got == Type::Substr {
         return substr_into_str(ctx, init, init_val);
     }
+    // an assertion (or a comma) hands on its operand's value, so a
+    // borrowed operand leaves the slot without a stake of its own
+    let src = crate::ssa_lower_return_borrow::peel_passthrough(ctx.ast, init);
+    if src != init {
+        if matches!(
+            ctx.ast.get_expr(src),
+            Expr::Ident(_) | Expr::Member { .. } | Expr::Index { .. }
+        ) && !ctx.owned_member_reads.contains(&init)
+            && !ctx.owned_member_reads.contains(&src)
+            && !ctx.expr_transfers_ownership(src)
+        {
+            ctx.emit_owned_result_inc(init_val, got);
+        }
+        return init_val;
+    }
     match ctx.ast.get_expr(init) {
         Expr::Ident(_) => {
             if !ident_alias_fits(ctx, name, slot_ty, got) {

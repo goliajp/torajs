@@ -8,17 +8,16 @@
 
 use crate::ssa::{FPred, IPred, InstKind, Operand, Terminator, Type, ValueId};
 use crate::ssa_lower::LowerCtx;
+use crate::ssa_lower_call_recv_gate::{HofRecv, call_hof_cb};
 
 /// How the user comparator is invoked — the two facts about its
 /// native entry the inline path threads down to the call. An
-/// argv-face callee rides the boxed variadic pack; a promoted
-/// (receiver-first) callee takes the undefined box ahead of «x, y»
-/// (§23.1.3.30.2 calls the comparator with an undefined `this`; RFC
-/// 20260905 residue 1 — this lane passed «x, y» unshifted and the
-/// callee read `x` as its receiver).
+/// argv-face callee rides the boxed variadic pack; a promoted callee,
+/// or one behind the receiver gate, takes the undefined box ahead of
+/// «x, y» (§23.1.3.30.2 calls the comparator with an undefined `this`).
 pub(super) struct CmpRoute {
     pub(super) argv_face: bool,
-    pub(super) this_arg: Option<Operand>,
+    pub(super) this_arg: Option<HofRecv>,
 }
 
 /// Emit the `cmp(prev, cur) > 0` (or default-compare `prev > cur`)
@@ -220,7 +219,7 @@ fn emit_user_cmp_pred(
         Type::Closure(s) | Type::FnSig(s) => ctx.fn_sigs[s.0 as usize].0.clone(),
         _ => Vec::new(),
     };
-    let mut args: Vec<Operand> = route.this_arg.iter().cloned().collect();
+    let mut args: Vec<Operand> = route.this_arg.iter().map(|r| r.op).collect();
     for (i, v) in [prev, cur].iter().enumerate() {
         let op = Operand::Value(*v);
         if params.get(i) == Some(&Type::F64) && ctx.operand_ty(&op) == Type::I64 {
@@ -237,7 +236,7 @@ fn emit_user_cmp_pred(
     let cmp_ret = if route.argv_face {
         crate::ssa_lower_call_arr_ho_loop::emit_argv_face_call(ctx, cv, *ct, args, sig_skip, 2)
     } else {
-        ctx.call_fn_value(*cv, *ct, args, sig_skip, 2)
+        call_hof_cb(ctx, *cv, *ct, args, route.this_arg.as_ref(), 2)
     };
     let cmp_ret_ty = ctx.f.value_type(cmp_ret);
     match cmp_ret_ty {

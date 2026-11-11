@@ -71,7 +71,7 @@ pub unsafe extern "C" fn __torajs_iterator_zip(iterables: AnyValue, options: Any
             return VALUE_UNDEFINED;
         }
         // Steps 2-6 — options / mode / padding option (shared).
-        let Some((mode, padding_opt)) = zip_parse_options(options) else {
+        let Some((mode, padding)) = zip_parse_options(options) else {
             return VALUE_UNDEFINED;
         };
         // Steps 7-8 — GetIterator(iterables), then open every input
@@ -118,8 +118,8 @@ pub unsafe extern "C" fn __torajs_iterator_zip(iterables: AnyValue, options: Any
         let mut padding_arr: *mut c_void = core::ptr::null_mut();
         if mode == ZIP_MODE_LONGEST {
             padding_arr = __torajs_arr_alloc_any(count) as *mut c_void;
-            if padding_opt != VALUE_UNDEFINED
-                && !zip_padding_from_iterable(padding_opt, count, &mut padding_arr)
+            if padding.0 != VALUE_UNDEFINED
+                && !zip_padding_from_iterable(padding.0, count, &mut padding_arr)
             {
                 cols.close_and_drop();
                 __torajs_arr_drop_any(padding_arr);

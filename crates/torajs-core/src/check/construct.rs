@@ -27,7 +27,6 @@ impl Checker {
             closure_captures: HashMap::new(),
             closure_fn_names: std::collections::HashSet::new(),
             dynobj_degraded: std::collections::HashSet::new(),
-            tdz_reads: std::collections::HashSet::new(),
             proto_shadow: Default::default(),
             declared_privates: Default::default(),
             cross_type_widened: std::collections::HashSet::new(),
@@ -38,7 +37,7 @@ impl Checker {
             generic_call_sites: HashMap::new(),
             any_widen_mono_sites: HashMap::new(),
             widen_ret_any: std::collections::HashSet::new(),
-            twin_field_requests: std::collections::HashSet::new(),
+            recompile_requests: std::collections::HashSet::new(),
             widen_ret_declared: false,
             hidden_any_args: std::collections::HashSet::new(),
             fn_slot_ret: Default::default(),
@@ -83,12 +82,6 @@ impl Checker {
         // `crate::dynobj_degrade`). Collected before the passes so
         // the LetDecl arm sees the set.
         self.dynobj_degraded = crate::dynobj_degrade::collect_dynobj_degraded_inits(ast);
-        // §8.1.1.1 — the pipeline already settled which top-level
-        // reads sit in a dead zone (`ast::mark_tdz_reads`).
-        // Carried, not recomputed: the answer is about STATEMENT
-        // POSITION in the tree the pipeline finished, and this side
-        // has no other way to ask.
-        self.tdz_reads = ast.tdz_reads.clone();
         // RFC 20260806 — what this module might patch onto a builtin
         // prototype, so a member read of such a method answers Any and
         // the call takes the dispatcher lane instead of a kernel.

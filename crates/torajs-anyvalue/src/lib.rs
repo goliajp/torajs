@@ -121,6 +121,7 @@ mod index_any_iter_len;
 mod index_any_keyed;
 mod index_any_method_call;
 mod index_any_set;
+mod index_any_set_arr;
 mod index_any_struct;
 mod index_str_keyed;
 mod index_typed_nonint;
@@ -150,6 +151,7 @@ mod iter_helper_next;
 mod iter_minted_entries;
 mod iter_zip;
 mod iter_zip_keyed;
+mod iter_zip_options;
 mod iter_zip_shared;
 mod len_get;
 mod len_get_expando;
@@ -190,8 +192,7 @@ mod method_call;
 pub(crate) mod method_call_bool;
 mod size_get;
 pub use method_call::any_method_dispatch_impl;
-pub use method_value::ctor_date_call_impl;
-pub use method_value::ns_static_cell_impl;
+pub use method_value::{ctor_date_call_impl, ns_static_cell_impl};
 mod concat_spreadable;
 mod construct_new_target;
 mod method_call_arr;
@@ -332,8 +333,6 @@ pub use nanbox::*;
 
 pub(crate) mod nanbox_encode;
 
-// Step 8b-C — ShortStr materialize helpers carved out of
-// nanbox_ffi.rs to keep that file's prod LOC ≤ 500 hard limit.
 mod nanbox_ffi_materialize;
 pub use nanbox_encode::*;
 
@@ -892,6 +891,15 @@ mod tests {
         _tag: u64,
         _value: u64,
     ) {
+    }
+    #[unsafe(no_mangle)]
+    pub unsafe extern "C" fn __torajs_arr_set_any_grow(
+        arr: *mut c_void,
+        _i: u64,
+        _tag: u64,
+        _value: u64,
+    ) -> *mut u8 {
+        arr as *mut u8
     }
     #[unsafe(no_mangle)]
     pub unsafe extern "C" fn __torajs_arr_index_refuses_store(
@@ -1539,6 +1547,13 @@ mod tests {
     /// stable dummy address (identity compares still behave).
     #[unsafe(no_mangle)]
     pub unsafe extern "C" fn __torajs_str_undef() -> *mut u8 {
+        static DUMMY: u8 = 0;
+        &DUMMY as *const u8 as *mut u8
+    }
+    /// The Substr-shaped twin, read by the view materialization every
+    /// owned any payload goes through.
+    #[unsafe(no_mangle)]
+    pub unsafe extern "C" fn __torajs_substr_undef() -> *mut u8 {
         static DUMMY: u8 = 0;
         &DUMMY as *const u8 as *mut u8
     }
@@ -2266,6 +2281,9 @@ mod tests {
         __torajs_fn_source_str,
         __torajs_fn_native_form_from_cell,
         __torajs_fn_print_from_cell,
+        __torajs_genfn_ctor,
+        __torajs_asyncfn_ctor,
+        __torajs_fnkind_ctor_name,
         __torajs_instanceof_builtin_proto,
         __torajs_map_clear,
         __torajs_map_delete,

@@ -39,6 +39,7 @@ mod static_reach;
 mod static_twin;
 pub(crate) use static_reach::StaticReach;
 pub(in crate::ast) use static_twin::mint_static_generic_twin;
+pub(in crate::ast) mod nested_params;
 mod super_site;
 pub(crate) use super_site::{SuperFace, SuperStaticSite, SuperStaticSites};
 
@@ -69,7 +70,7 @@ pub(in crate::ast) fn mint_generic_twin(
     } = src;
     let reads_arguments = super::arguments_object_walkers::body_has_any_arguments_touch(ast, body);
     let mut cloner = BodyCloner::new(ast);
-    let cloned_body = cloner.clone_stmts(body);
+    let mut cloned_body = cloner.clone_stmts(body);
     let cloned_params: Vec<Param> = params
         .iter()
         .map(|p| Param {
@@ -115,10 +116,11 @@ pub(in crate::ast) fn mint_generic_twin(
     // receiver param rejects `any`, so the twin takes the receiver-aware
     // super kernel instead (`super_site`). A static form with no restore
     // entry at all drops the mint.
-    if !restore_dynamic_calls(&mut cloner, params, body) {
+    if !restore_dynamic_calls(&mut cloner) {
         neutralize_clone(&mut cloner);
         return;
     }
+    nested_params::erase_class_params(&mut cloner, &mut cloned_body);
     let cloned: Vec<crate::ast::ExprId> = cloner.map.values().copied().collect();
     ast.twin_body_exprs.extend(cloned);
     let twin_name = format!("__cmany_{}", &mono_name["__cm_".len()..]);
@@ -153,11 +155,7 @@ pub(super) fn neutralize_clone(cloner: &mut BodyCloner<'_>) {
 /// shape (see the call-site comment in [`mint_generic_twin`]). `true`
 /// = every static form restored; `false` = a form with no restore
 /// entry — the caller neutralizes the clone and drops the mint.
-pub(super) fn restore_dynamic_calls(
-    cloner: &mut BodyCloner<'_>,
-    params: &[Param],
-    body: &[Stmt],
-) -> bool {
+pub(super) fn restore_dynamic_calls(cloner: &mut BodyCloner<'_>) -> bool {
     let new_ids: Vec<crate::ast::ExprId> = cloner.map.values().copied().collect();
     for id in new_ids {
         let Expr::Call { callee, args } = cloner.ast.get_expr(id) else {
@@ -174,7 +172,7 @@ pub(super) fn restore_dynamic_calls(
             continue;
         }
         let Some(member) = cloner.ast.cm_this_static_calls.get(&id).copied() else {
-            match restore_unrecorded(cloner, id, &args, params, body) {
+            match restore_unrecorded(cloner, id, &args) {
                 Some(true) => drop_static_callee(cloner.ast, callee),
                 Some(false) => {}
                 None => return false,
@@ -201,8 +199,6 @@ fn restore_unrecorded(
     cloner: &mut BodyCloner<'_>,
     id: crate::ast::ExprId,
     args: &[crate::ast::ExprId],
-    params: &[Param],
-    body: &[Stmt],
 ) -> Option<bool> {
     // Knife 3c (RFC 20260804-fn-this-channel) — a receiver
     // that was not `this` at rewrite time (a typed receiver,
@@ -221,19 +217,17 @@ fn restore_unrecorded(
         else {
             return None;
         };
-        // The twin retypes only what flows from its receiver
-        // and its parameters. A receiver the method never
-        // binds — a module-level `let g = new Box()` read from
-        // the body — keeps its static class in the twin too,
-        // and the member-call shape has no lane for a typed
-        // receiver (every lane past the static one expects
-        // `any`): `class K { m() { this.x; return g.get() } }`
-        // died in lowering with "unsupported member call
-        // shape", and so did every generator body doing the
-        // same, since `__Gen_<f>.next` always reads `this`.
-        // Static dispatch is exactly right for such a
-        // receiver, so the rewrite stands.
-        if receiver_keeps_static_type(cloner.ast, alt_callee, params, body) {
+        // Only a receiver the twin rebinds is the twin's to re-spell.
+        // Every other one keeps the speculative rewrite, and the
+        // checker's demotion (`try_demote_cm_rewrite`) decides it off
+        // the receiver's type in the twin, as it does in the mono body:
+        // a receiver flowing from a parameter types `any` there and
+        // demotes to the any lane, while one the twin does not retype
+        // (`const r = new R()`, a module-level instance) keeps its class
+        // and the static call, the only lane a typed receiver has.
+        // Re-spelling those here left `r.m()` with no lane at all
+        // ("unsupported member call shape: m").
+        if !receiver_is_rebound(cloner.ast, alt_callee) {
             return Some(false);
         }
         cloner.ast.exprs[id.0 as usize] = Expr::Call {
@@ -255,46 +249,14 @@ fn drop_static_callee(ast: &mut Ast, callee: crate::ast::ExprId) {
     ast.exprs[callee.0 as usize] = Expr::Uninit;
 }
 
-/// Is the member call's receiver a bare name the method neither takes
-/// as a parameter nor binds anywhere in its body — a free variable
-/// whose static type the twin leaves alone? `this`, `__this` and
-/// every parameter are retyped `any` in the twin; a local may inherit
-/// that through its initializer, so any name the body binds answers
-/// `false` (the conservative direction: restoring keeps today's path).
-fn receiver_keeps_static_type(
-    ast: &Ast,
-    callee: crate::ast::ExprId,
-    params: &[Param],
-    body: &[Stmt],
-) -> bool {
+/// Is the member call's receiver the one the twin rebinds to its `any`
+/// receiver: `__this`, or a static body's `this` that pass 2 already
+/// spelled as the class name (knife 2; `rebind_this_sites` turns it
+/// into `__this` after this step)?
+fn receiver_is_rebound(ast: &Ast, callee: crate::ast::ExprId) -> bool {
     let Expr::Member { obj, .. } = ast.get_expr(callee) else {
         return false;
     };
-    // A fresh instance — pass 2 spelled `new C(…)` as a call to the
-    // factory `__new_C` — is of the class the factory names whatever
-    // the twin retypes: its arguments may read `this`, its class does
-    // not. Restoring the member shape here left `new C().k(3)` inside
-    // any `this`-reading method (a generator's `next` included, so
-    // every async body moved into one) with no lane past the static
-    // one ("unsupported member call shape: k", rotation 642).
-    if let Expr::Call { callee: f, .. } = ast.get_expr(*obj)
-        && let Expr::Ident(f) = ast.get_expr(*f)
-        && f.starts_with("__new_")
-        && f != "__new_target"
-    {
-        return true;
-    }
-    let Expr::Ident(name) = ast.get_expr(*obj) else {
-        return false;
-    };
-    // A static body's `this.h()` reached pass 2 already spelled as
-    // `<Class>.h()` (knife 2), so its alt's receiver is the class
-    // name — the one free name the twin DOES rebind (`rebind_this_sites`
-    // turns it into `__this` after this step).
-    name != "__this"
-        && !ast.class_parents.contains_key(name)
-        && !params.iter().any(|p| p.name == *name)
-        && !body
-            .iter()
-            .any(|s| super::desugar_generators_alpha::rebinds_in_stmt(s, name))
+    matches!(ast.get_expr(*obj), Expr::Ident(name)
+        if name == "__this" || ast.class_parents.contains_key(name))
 }

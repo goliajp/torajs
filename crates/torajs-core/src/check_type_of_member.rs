@@ -92,8 +92,12 @@ pub(crate) fn check(
     // only reason a typed receiver could never see a patch. The bitmap
     // is read when the call runs, so a call sequenced before the patch
     // still answers from the kernel.
+    // An array's or a string's `length` is an own property of the
+    // instance (§10.4.2.4 ArrayCreate, §10.4.3.4 StringCreate), so no
+    // prototype write can shadow it.
     if !checker.proto_shadow.is_empty()
         && let Some(family) = crate::builtin_proto_shadow::family_of(&obj_ty)
+        && !(name == "length" && matches!(family, "Array" | "String"))
         && checker.proto_shadow.shadows(family, name)
     {
         return Ok(Type::Any);
@@ -221,7 +225,8 @@ pub(crate) fn check(
 /// consumers take the any lane — an annotated binding casts it
 /// (checked), an inferred one holds it as it is. An `any` member needs
 /// nothing; an optional `number` member keeps its own lane, the f64
-/// slot's sentinel read boxed (`shadow_read`). A member of a heap type
+/// slot's sentinel read boxed (`shadow_read`). A `bigint` member is a
+/// primitive too and is retyped the same way. A member of a heap type
 /// keeps the read's checked conversion: its typed lane (a closure's
 /// calling face, a layout) has no any-lane spelling to fall back on. A
 /// receiver of a class type meets only the stores keyed by a class whose
@@ -236,7 +241,7 @@ fn mistyped_read(
     let scalar = |t: &Type| {
         matches!(
             t,
-            Type::Number | Type::String | Type::Boolean | Type::Literal(_)
+            Type::Number | Type::String | Type::Boolean | Type::BigInt | Type::Literal(_)
         )
     };
     let scalar = scalar(ty) || matches!(ty, Type::Nullable(t, _) if scalar(t));

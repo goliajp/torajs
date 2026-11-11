@@ -26,13 +26,12 @@
 //! still settles the binding exactly as it did before the entry
 //! existed. Dropping the cell frees 24 bytes and nothing else.
 //!
-//! A typed slot can only take a value of its own representation. A
-//! write through the object of anything else is REFUSED (the caller
-//! records the TypeError): storing a string's bits into an `i64` slot
-//! would be silent wrong at every bare read after it, and widening the
-//! slot is a compile-time decision this run cannot revisit. The `any`
-//! slot — which is what every hoisted top-level `var` becomes — takes
-//! everything.
+//! A typed slot only takes a value of its own representation. A write
+//! of anything else through a binding's cell is refused (the caller
+//! records the TypeError): a string's bits in an `i64` slot would be
+//! silent wrong at every bare read after it. A class static field's
+//! cell gives way to a plain value instead ([`detach`]). The `any`
+//! slot, which every hoisted top-level `var` becomes, takes everything.
 
 use core::ffi::c_void;
 
@@ -40,7 +39,9 @@ use crate::nanbox;
 
 use crate::layout::ANY_HEAP;
 
+mod detach;
 mod redefine;
+pub(crate) use detach::{detach, set_through_cell};
 pub(crate) use redefine::{CellRedefine, redefine_through_cell};
 
 unsafe extern "C" {
@@ -89,7 +90,7 @@ pub const KIND_HEAP: u64 = 5;
 const KIND_MASK: u64 = 0xff;
 pub use torajs_abi::dynobj::{KIND_FLAG_UNDEF_UNTIL_INIT, KIND_FLAG_WRITERLESS};
 /// The bits of a kind word a cell keeps.
-const KIND_KEPT: u64 = KIND_MASK | KIND_FLAG_WRITERLESS | KIND_FLAG_UNDEF_UNTIL_INIT;
+const KIND_KEPT: u64 = KIND_MASK | KIND_FLAG_WRITERLESS | KIND_FLAG_UNDEF_UNTIL_INIT | detach::FLAG;
 // the bits of an f64 slot that spell undefined in a `number` slot;
 // one definition shared with the compiler and the other runtime crates
 use torajs_abi::F64_UNDEF_SENTINEL_BITS;
@@ -256,13 +257,10 @@ pub(crate) unsafe fn global_cell_read(cell: *const c_void, key: *mut c_void) -> 
         KIND_F64 if word == F64_UNDEF_SENTINEL_BITS => nanbox::box_from_pair(ANY_UNDEF as i64, 0),
         KIND_F64 => nanbox::box_from_pair(ANY_F64 as i64, word as i64),
         KIND_BOOL => nanbox::box_from_pair(ANY_BOOL as i64, (word & 1) as i64),
-        _ => {
-            if word == 0 {
-                nanbox::box_from_pair(ANY_UNDEF as i64, 0)
-            } else {
-                nanbox::box_from_pair(ANY_HEAP as i64, word as i64)
-            }
+        _ if unsafe { detach::slot_spells_undefined(kind, word) } => {
+            nanbox::box_from_pair(ANY_UNDEF as i64, 0)
         }
+        _ => nanbox::box_from_pair(ANY_HEAP as i64, word as i64),
     }
 }
 

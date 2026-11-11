@@ -15,6 +15,7 @@ use crate::ast::{Ast, Expr, ExprId};
 pub(super) fn candidates(ast: &Ast, literals: bool) -> Vec<ExprId> {
     let member = |t: &ExprId| matches!(ast.get_expr(*t), Expr::Member { .. } | Expr::Index { .. });
     let generic = generic_bodies(ast);
+    let called = bulk_callees(ast);
     (ast.exprs.iter().enumerate())
         .filter(|(i, e)| {
             !generic.get(*i).is_some_and(|g| *g)
@@ -23,6 +24,7 @@ pub(super) fn candidates(ast: &Ast, literals: bool) -> Vec<ExprId> {
                     | Expr::PostIncr { target, .. }
                     | Expr::Delete { expr: target } => member(target),
                     Expr::Call { callee, .. } | Expr::OptCall { callee, .. } => bulk(ast, *callee),
+                    Expr::Member { .. } => escaped_bulk(ast, &called, ExprId(*i as u32)),
                     Expr::ObjectLit { .. } => literals,
                     _ => false,
                 }
@@ -90,4 +92,27 @@ fn bulk(ast: &Ast, callee: ExprId) -> bool {
         if (b == "Reflect" && matches!(name.as_str(), "set" | "deleteProperty"))
             || (b == "Object" && name == "assign")
             || descriptor_getter(b, name))
+}
+
+/// The bulk writers ([`bulk`]) that sit in callee position.
+fn bulk_callees(ast: &Ast) -> std::collections::HashSet<ExprId> {
+    (ast.exprs.iter())
+        .filter_map(|e| match e {
+            Expr::Call { callee, .. } | Expr::OptCall { callee, .. } if bulk(ast, *callee) => {
+                Some(*callee)
+            }
+            _ => None,
+        })
+        .collect()
+}
+
+/// A bulk writer read as a value (`const s = Reflect.set`,
+/// `Reflect.apply(Reflect.set, …)`): whatever calls it later may write
+/// any name, so the read itself is a write site that reaches every one.
+pub(super) fn escaped_bulk(
+    ast: &Ast,
+    called: &std::collections::HashSet<ExprId>,
+    id: ExprId,
+) -> bool {
+    bulk(ast, id) && !called.contains(&id)
 }

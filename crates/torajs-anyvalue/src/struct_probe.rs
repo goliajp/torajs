@@ -1,8 +1,7 @@
 //! The `Tag::Obj` own-property surface for the `any` lane: the
 //! class-layout FIELD probe (chunk 744) and — RFC
 //! 20260714-objlit-accessor blade 5 — the ACCESSOR [[Get]] behind it.
-//! Carved out of `member_get.rs`, which owns the tag/value dispatch and
-//! was over the 500-line file limit with both halves in it.
+//! Carved out of `member_get.rs`, which owns the tag/value dispatch.
 //!
 //! Blades 1-4 taught the reflection surface (keys / gOPD / hasOwnProperty
 //! / JSON) that an accessor is an own property, and the TYPED member
@@ -44,6 +43,7 @@ pub(crate) use accessor_state::{AccessorState, accessor_state};
 mod own_named;
 pub(crate) use own_named::struct_own_named;
 pub(crate) mod field_read;
+pub(crate) mod touched;
 pub(crate) use field_read::{
     declared_accessor_sidecar, declared_field_deleted, deleted_field_write_gate, expando_own_has,
     struct_field_pair, struct_field_pair_bytes, struct_layout_declares,
@@ -174,7 +174,7 @@ pub(crate) unsafe fn resolve(ptr: *mut c_void, prop: &[u8], kind: u8) -> Option<
             kind,
             &mut mflags,
         );
-        if adapter.is_null() {
+        if adapter.is_null() || touched::hides_class_accessor(ptr, class_tag, prop) {
             return None;
         }
         if mflags & METHOD_FLAG_TWIN_PRIMARY != 0 {

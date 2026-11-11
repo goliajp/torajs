@@ -1,0 +1,8 @@
+replace x_yab-cab x_yab_cab x-y-b-cab x-yzb-czb -b-ca-b abzcazb
+replacefn x--yab-cab x<1>yab<5>cab
+replaceany x[-]yab-cab x[-]yab[-]cab x#yab-cab x#yab#cab
+pad ---7 7ab --ab-ca-b ab-ca-b--
+split [ "x", "yab", "cab" ] [ "x", "yab" ] 3 [ "ab", "ca", "b" ] 3 1
+splititer 7
+empty 0 9 true 9 ^x-yab-cab 7
+cmp false true true false true true 0 1

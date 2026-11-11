@@ -85,7 +85,7 @@ pub(crate) fn run(ast: &mut Ast) {
         escaped_use_strict,
         objlit_computed_keys,
         objlit_computed_accessors,
-        generator_twin_requests,
+        recompile_requests,
         ..
     } = ast;
     let sloppy = sloppy.then_some(&*escaped_use_strict);
@@ -138,7 +138,7 @@ pub(crate) fn run(ast: &mut Ast) {
         closure_argv_fns,
         &type_seeds,
         &mut fn_sigs,
-        generator_twin_requests,
+        recompile_requests,
     );
     // RFC 20260714-objlit-accessor blade 1 — must sit between the
     // pre-infer above and the main loop below: the lifted closures and
@@ -236,12 +236,12 @@ pub(crate) fn run(ast: &mut Ast) {
             body,
             ast_exprs_view,
             &mut fn_sigs,
-            generator_twin_requests,
+            recompile_requests,
         );
     }
     crate::ast::desugar_generators_any_twin::apply_twin_ret_requests(
         stmts,
-        generator_twin_requests,
+        recompile_requests,
         &unwritten_rets,
     );
 }

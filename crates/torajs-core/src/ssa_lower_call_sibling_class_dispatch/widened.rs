@@ -42,20 +42,23 @@ pub(super) fn call_clone(
     c: FuncId,
     argv: Vec<Operand>,
 ) -> Operand {
-    let v = match crate::ssa_lower_call_terminal::any_split::emit(ctx, eid, c, &argv) {
-        Some(v) => v,
+    // the throw check reads the face that may throw, as the direct
+    // call's split does
+    let (v, thrower) = match crate::ssa_lower_call_terminal::any_split::emit(ctx, eid, c, &argv) {
+        Some(split) => split,
         None => {
             let ret_ty = ctx.f_ret_type_hint(c);
             let call = InstKind::Call(c, argv);
-            if ret_ty == crate::ssa::Type::Void {
+            let v = if ret_ty == crate::ssa::Type::Void {
                 ctx.f.append_void(ctx.cur_block, call);
                 Operand::ConstPtrNull
             } else {
                 Operand::Value(ctx.f.append_inst(ctx.cur_block, call, ret_ty, None))
-            }
+            };
+            (v, c)
         }
     };
-    ctx.emit_throw_check(Some(c));
+    ctx.emit_throw_check(Some(thrower));
     v
 }
 

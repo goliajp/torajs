@@ -107,3 +107,126 @@ fn an_any_value_stored_into_an_inferred_object_array_widens_to_any() {
     assert_eq!(a.get("b"), None);
     assert!(asked("const a = [{ x: 1 }];\na[0] = { x: 2 };\na[1] = null;\n").is_empty());
 }
+
+#[test]
+fn values_of_one_scalar_kind_stored_into_an_array_of_nullish_alone_keep_a_typed_lane() {
+    let a = asked("const a = [null];\na.push(1);\na[2] = 3;\n");
+    assert_eq!(a.get("a").map(String::as_str), Some("__nullish(number)[]"));
+    let a = asked("let s = [undefined, undefined];\ns.fill(\"y\");\n");
+    assert_eq!(a.get("s").map(String::as_str), Some("__nullish(string)[]"));
+    assert!(asked("const a = [undefined];\na[1] = undefined;\na.push(null);\n").is_empty());
+}
+
+#[test]
+fn other_values_stored_into_an_array_of_nullish_alone_widen_to_any() {
+    let src = "let f = [undefined, undefined];\nf[0] = function () { return 1; };\n";
+    assert_eq!(asked(src).get("f").map(String::as_str), Some("any[]"));
+    let a = asked("const a = [null];\na.push(1, \"two\");\n");
+    assert_eq!(a.get("a").map(String::as_str), Some("any[]"));
+    let a = asked("const a = [null];\na.push(1, true);\n");
+    assert_eq!(a.get("a").map(String::as_str), Some("any[]"));
+    let a = asked("const a = [null];\na[0] = { k: 1 };\n");
+    assert_eq!(a.get("a").map(String::as_str), Some("any[]"));
+    let a = asked("const v: any = 1;\nconst a = [null];\na.push(v);\n");
+    assert_eq!(a.get("a").map(String::as_str), Some("any[]"));
+}
+
+#[test]
+fn a_borrowed_array_method_stores_into_its_receiver() {
+    let src = "let f = [undefined];\nArray.prototype.push.call(f, function () { return 1; });\n";
+    assert_eq!(asked(src).get("f").map(String::as_str), Some("any[]"));
+    let a = asked("const a = [null];\nArray.prototype.unshift.call(a, 2);\n");
+    assert_eq!(a.get("a").map(String::as_str), Some("__nullish(number)[]"));
+    assert!(asked("const a = [null];\nArray.prototype.slice.call(a, 1);\n").is_empty());
+}
+
+#[test]
+fn every_spelling_of_a_borrowed_method_stores_into_its_receiver() {
+    let fun = "const g = () => 7;\n";
+    for call in [
+        "Array.prototype.push.apply(f, [g]);",
+        "[].push.call(f, g);",
+        "[].push.apply(f, [g]);",
+        "Reflect.apply(Array.prototype.push, f, [g]);",
+        "Array.prototype.unshift.apply(f, [g]);",
+        "Array.prototype.splice.apply(f, [0, 0, g]);",
+        "const push = Array.prototype.push;\npush.call(f, g);",
+        "const push = Array.prototype.push;\npush.apply(f, [g]);",
+        "const push = [].push;\nReflect.apply(push, f, [g]);",
+    ] {
+        let a = asked(&format!("{fun}const f = [undefined];\n{call}\n"));
+        assert_eq!(a.get("f").map(String::as_str), Some("any[]"), "{call}");
+    }
+    let a = asked("const f = [undefined];\nReflect.apply(Array.prototype.push, f, [1, 2]);\n");
+    assert_eq!(a.get("f").map(String::as_str), Some("__nullish(number)[]"));
+}
+
+#[test]
+fn an_apply_list_not_written_out_stores_each_of_its_elements() {
+    let a = asked("const xs = [1, 2];\nconst f = [undefined];\n[].push.apply(f, xs);\n");
+    assert_eq!(a.get("f").map(String::as_str), Some("__nullish(number)[]"));
+    let a = asked("const xs: any = [1];\nconst f = [undefined];\n[].push.apply(f, xs);\n");
+    assert_eq!(a.get("f").map(String::as_str), Some("any[]"));
+    // an absent or nullish list hands nothing (§20.2.3.1 step 3)
+    assert!(asked("const f = [undefined];\n[].push.apply(f, null);\n").is_empty());
+    assert!(asked("const f = [undefined];\n[].push.apply(f);\n").is_empty());
+}
+
+#[test]
+fn a_binding_handed_another_function_stores_every_argument() {
+    let src = "let m = Array.prototype.fill;\nm = Array.prototype.push;\n\
+               const f = [undefined];\nm.call(f, 1, \"two\");\n";
+    assert_eq!(asked(src).get("f").map(String::as_str), Some("any[]"));
+    // a binding no borrowed method reaches stores nothing
+    let src = "const m = (x: number) => x;\nconst f = [undefined];\nm.call(f, 1);\n";
+    assert!(asked(src).is_empty());
+    assert!(asked("const f = [undefined];\nArray.prototype.slice.apply(f, [1]);\n").is_empty());
+}
+
+#[test]
+fn a_spread_among_splice_or_fill_arguments_stores_every_argument() {
+    // which position a spread value lands in is not written out, so any
+    // argument may be a value stored
+    let src = "const xs = [0, 0];\nconst f = [undefined];\nf.splice(...xs, \"s\");\n";
+    assert_eq!(asked(src).get("f").map(String::as_str), Some("any[]"));
+    let src = "const xs = [0, 0];\nconst f = [undefined];\nf.fill(undefined, ...xs);\n";
+    assert_eq!(
+        asked(src).get("f").map(String::as_str),
+        Some("__nullish(number)[]")
+    );
+    let src = "const xs = [0, 0];\nconst f = [undefined];\n\
+               Array.prototype.splice.call(f, ...xs, \"s\");\n";
+    assert_eq!(asked(src).get("f").map(String::as_str), Some("any[]"));
+    // written out, an index is no value stored
+    assert!(asked("const f = [undefined];\nf.splice(0, 1);\nf.fill(undefined, 0);\n").is_empty());
+}
+
+#[test]
+fn a_nullable_array_list_hands_its_elements() {
+    // `null` hands nothing (§20.2.3.1 step 3), an array its elements:
+    // numbers, not values of any kind
+    let src = "const xs: number[] | null = Math.random() > 2 ? null : [1];\n\
+               const f = [undefined];\n[].push.apply(f, xs);\n";
+    assert_eq!(
+        asked(src).get("f").map(String::as_str),
+        Some("__nullish(number)[]")
+    );
+}
+
+#[test]
+fn a_binding_of_fill_alone_stores_its_first_argument() {
+    let src = "const fill = Array.prototype.fill;\nconst f = [undefined, undefined];\n\
+               fill.call(f, 3, 0, 1);\n";
+    assert_eq!(
+        asked(src).get("f").map(String::as_str),
+        Some("__nullish(number)[]")
+    );
+    // a binding of the same name in another scope is another binding
+    let src = "const fill = Array.prototype.fill;\nconst f = [undefined];\n\
+               function h() {\n  let fill = (x: number) => x;\n  return fill;\n}\n\
+               fill.call(f, \"s\", 0);\n";
+    assert_eq!(
+        asked(src).get("f").map(String::as_str),
+        Some("__nullish(string)[]")
+    );
+}

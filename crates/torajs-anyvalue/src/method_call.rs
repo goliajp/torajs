@@ -427,7 +427,7 @@ pub unsafe fn any_method_dispatch_impl(
         }
     }
     if is_bool(recv) {
-        return unsafe { crate::method_call_bool::bool_method(recv, mid, argv, argc) };
+        return unsafe { crate::method_call_bool::bool_method(recv, mid, name_str, argv, argc) };
     }
     if is_int32(recv) || is_double(recv) {
         return unsafe {

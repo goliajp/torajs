@@ -178,13 +178,15 @@ fn collect_position_faces(
     let this_store_keys = super::fnexpr_this_store_fields::this_store_keys(stmts, exprs);
     let mut any_arraylit_inits = std::collections::HashSet::new();
     collect_any_arraylit_inits(stmts, exprs, &any_recvs, &mut any_arraylit_inits);
+    let mut fixed_arity = super::fnexpr_this_arraylit::FixedArityFnExprs::new(stmts);
     for i in 0..exprs.len() {
         // 399-02 — the array-literal ELEMENT position, when the
         // literal initializes an `: any` binding (doc on the
         // collector). Non-fn-expr elements fall out of collect_face.
         if let Expr::Array(elems) = &exprs[i] {
-            if any_arraylit_inits.contains(&ExprId(i as u32)) {
-                for el in elems {
+            let any_init = any_arraylit_inits.contains(&ExprId(i as u32));
+            for el in elems {
+                if any_init || fixed_arity.admits(exprs, fn_expr_exprs, *el) {
                     collect_face(stmts, exprs, *el, fn_expr_exprs, patches);
                 }
             }

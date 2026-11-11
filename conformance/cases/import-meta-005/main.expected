@@ -1,0 +1,5 @@
+true true lib.ts
+true true true
+dyn.ts false true false
+main.ts true false
+1 undefined

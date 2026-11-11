@@ -7,6 +7,9 @@
 //! `fnexpr_this_routed.rs` under the 500-line file rule.
 
 use super::{Expr, ExprId, Stmt};
+
+mod fn_slot;
+use fn_slot::{FnSig, collect_fn_decl_params};
 // The never-calls VALUE-position classifiers moved to the valueops
 // sibling at the 500-line cap (rotation 410); the re-export keeps
 // `fnexpr_this_shapes`'s import path intact.
@@ -115,6 +118,7 @@ pub(super) fn collect_any_param_literal_faces(
     collect_fn_decl_params(stmts, &mut fn_params);
     let safe_generics = safe_generic_param_names(stmts, exprs, &fn_params);
     let promise_unshadowed = !super::fnexpr_this_names::name_shadowed_elsewhere(stmts, "Promise");
+    let mut fn_slots = fn_slot::FnSlots::new(stmts, exprs, fn_expr_exprs);
     for e in exprs {
         let Expr::Call { callee, args } = e else {
             continue;
@@ -147,6 +151,7 @@ pub(super) fn collect_any_param_literal_faces(
                     ann == "any"
                         || (type_params.iter().any(|t| t == ann)
                             && safe_generics.contains(p.name.as_str()))
+                        || fn_slots.admits(&p.name, ann, *a)
                 })
             {
                 super::fnexpr_this_faces::collect_face(stmts, exprs, *a, fn_expr_exprs, patches);
@@ -170,36 +175,6 @@ fn is_promise_settle_call(exprs: &[Expr], callee: ExprId) -> bool {
     };
     matches!(&exprs[obj.0 as usize], Expr::Ident(n) if n == "Promise")
         && matches!(name.as_str(), "resolve" | "reject")
-}
-
-/// FnDecl type-params + params by name over the whole program (fn
-/// bodies and blocks recurse). A second decl of the same name
-/// poisons the entry to `None` — a by-name call cannot tell which
-/// one runs.
-type FnSig<'a> = (&'a [String], &'a [super::Param]);
-
-fn collect_fn_decl_params<'a>(
-    stmts: &'a [Stmt],
-    out: &mut std::collections::HashMap<&'a str, Option<FnSig<'a>>>,
-) {
-    for s in stmts {
-        match s {
-            Stmt::FnDecl {
-                name,
-                type_params,
-                params,
-                body,
-                ..
-            } => {
-                out.entry(name.as_str())
-                    .and_modify(|e| *e = None)
-                    .or_insert(Some((type_params.as_slice(), params.as_slice())));
-                collect_fn_decl_params(body, out);
-            }
-            Stmt::Block(inner) | Stmt::Multi(inner) => collect_fn_decl_params(inner, out),
-            _ => {}
-        }
-    }
 }
 
 /// 590-02 — the VALUE stored into a slot annotated exactly `any`:

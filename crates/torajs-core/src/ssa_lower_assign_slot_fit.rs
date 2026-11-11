@@ -15,8 +15,8 @@ mod closure_slot;
 mod global;
 mod views;
 
-pub(crate) use any_arr::{arr_any_slot_takes_any, arr_slot_takes_any};
-use any_arr::{coerce_any_into_arr_slot, share_any_into_arr_any_slot};
+use any_arr::coerce_any_into_arr_slot;
+pub(crate) use any_arr::{arr_any_slot_takes_any, arr_slot_takes_any, share_any_into_arr_any_slot};
 use closure_slot::{any_into_closure_slot, closure_arr_alias, fn_pointer_into_closure_slot};
 pub(crate) use closure_slot::{any_into_heap_slot, any_into_pointer_slot, nullish_admitted};
 pub(super) use global::coerce_for_global;
@@ -233,7 +233,7 @@ pub(super) fn coerce_for_local(
     } else if let Some(kind) = arr_slot_takes_any(ctx, snap_ty, v_ty) {
         coerce_any_into_arr_slot(ctx, snap_ty, kind, v)
     } else if arr_any_slot_takes_any(ctx, snap_ty, v_ty) {
-        share_any_into_arr_any_slot(ctx, snap_ty, v)
+        share_any_into_arr_any_slot(ctx, snap_ty, v, true)
     } else if snap_ty == Type::Any && v_ty != Type::Any {
         // S2.28 (RFC 20260727-dstr-assignment) — the eid-aware box,
         // same as the global lane and the let-init lane: a typed OOB

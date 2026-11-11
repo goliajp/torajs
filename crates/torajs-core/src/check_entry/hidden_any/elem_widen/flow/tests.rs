@@ -53,3 +53,20 @@ fn a_program_still_refused_after_widening_reports_the_first_check() {
     assert!(err.contains("got Null"), "{err}");
     assert!(err.contains("type mismatch on `s`"), "{err}");
 }
+
+#[test]
+fn asks_for_two_element_kinds_join_in_any() {
+    let mut asks = std::collections::HashMap::new();
+    let d = crate::ast::ExprId(0);
+    assert!(super::ask(&mut asks, d, "__nullish(number)[]".into()));
+    assert!(!super::ask(&mut asks, d, "__nullish(number)[]".into()));
+    assert!(super::ask(&mut asks, d, "__nullish(string)[]".into()));
+    assert_eq!(asks.get(&d).map(String::as_str), Some("any[]"));
+    assert!(!super::ask(&mut asks, d, "__nullish(boolean)[]".into()));
+}
+
+#[test]
+fn stores_of_two_scalar_kinds_into_a_nullish_literal_are_accepted() {
+    accepted("const a = [null];\na.push(1);\na.push(\"two\");\nconsole.log(a[2]);\n");
+    accepted("let s = [undefined];\ns[0] = \"x\";\ns.push(\"y\");\nconsole.log(s[1]);\n");
+}

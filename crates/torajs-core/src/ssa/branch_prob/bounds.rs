@@ -1,5 +1,9 @@
-//! Rule 4, the length guard: an unsigned compare against the array
-//! length word, or against the register cell `len_promote` keeps it in.
+//! Rule 4, the length guard: `icmp ult i, len` / `icmp uge i, len` with
+//! `len` the array length word (`load p +8`, or the register cell
+//! `len_promote` keeps it in across a loop). Its cold arm is the
+//! out-of-bounds one (a grow on a store, `undefined` on a read, the
+//! empty arm of a pop / shift, whose guard is `icmp uge 0, len`). Only
+//! bounds checks compare unsigned; loop conditions use `slt`.
 
 use crate::ssa::{BlockId, Function, IPred, InstKind, Operand, ValueId};
 

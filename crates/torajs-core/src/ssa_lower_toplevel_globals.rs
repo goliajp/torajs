@@ -170,6 +170,9 @@ pub(crate) fn collect_toplevel_globals(
                     arr_layouts,
                 )
                 .unwrap_or(ty),
+                None if var_seed::asserted_stays_boxed(ast, expr_types, arr_layouts, *init, ty) => {
+                    Type::Any
+                }
                 None => ty,
             };
             // RFC 20260912-global-var-cell — a script's top-level `var`
@@ -184,6 +187,14 @@ pub(crate) fn collect_toplevel_globals(
             // `log.push` on "value is not a function"), so those bind
             // only when the checker promotes them anyway.
             if ast.script_global_var_names.contains_key(name) && ty == Type::Any {
+                globals.insert(name.clone(), ty);
+                continue;
+            }
+            // A static field whose class object's entry is a cell over
+            // its slot needs the slot at a stable address.
+            if ast.static_field_cell_slots.contains(name)
+                && crate::ssa_lower_stmt_let_decl_global::global_cell_kind(&ty).is_some()
+            {
                 globals.insert(name.clone(), ty);
                 continue;
             }

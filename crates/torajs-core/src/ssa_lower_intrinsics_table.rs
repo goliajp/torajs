@@ -1,17 +1,10 @@
 //! Build the per-module `Intrinsics` table that the Pass-2 lowerer
-//! reads to resolve each runtime-helper FuncId. After Pass-0 batches
-//! A-D (chunks 323-326) each declared its sub-system's FuncIds into a
-//! holder struct (`InitA` / `InitB` / `InitC` / `InitD`), the
-//! corresponding aggregate became a 467-LOC `Intrinsics { field:
-//! init_X.group.subfield, ... }` literal inside `lower_inner`. This
-//! sibling drains that literal out of the god-fn (chunk-330 of the
-//! lower_inner RFC decomp, after Pass 0.5 / Pass 1 siblings in
-//! chunks 328-329).
+//! reads to resolve each runtime-helper FuncId, from the holder structs
+//! Pass 0 declared (`InitA` / `InitB` / `InitC` / `InitD`).
 //!
-//! Pure mechanical move: every field assignment is preserved
-//! verbatim. The only non-init_X-derived field is
-//! `env_drop_trivial`, which is built in `lower_inner` from a
-//! freshly-synthesized FuncId and passed in as the first argument.
+//! Every field is a plain copy of an init_X field except
+//! `env_drop_trivial`, which `lower_inner` builds from a
+//! freshly-synthesized FuncId and passes in as the first argument.
 
 use crate::ssa::{self, FuncId};
 use crate::ssa_lower::Intrinsics;
@@ -168,6 +161,7 @@ pub(crate) fn build(
         str_split_any_sep: init_a.str_b.str_split_any_sep,
         str_split_any_sep_lim: init_a.str_b.str_split_any_sep_lim,
         exec_record: init_d.exec_record,
+        str_arg: init_d.str_extra.str_arg,
         substr_create: init_d.substr.substr_create,
         substr_drop: init_d.substr.substr_drop,
         arr_drop_str_elems: init_d.substr.arr_drop_str_elems,
@@ -434,6 +428,7 @@ pub(crate) fn build(
         any_payload_rc_inc: init_c.any_substrate.any_payload_rc_inc,
         anyv_retain: init_c.any_substrate.anyv_retain,
         proto_register: init_c.any_substrate.proto_register,
+        class_watch: init_c.any_substrate.class_watch,
         proto_link_fresh: init_c.any_substrate.proto_link_fresh,
         register_native_error: init_c.any_substrate.register_native_error,
         proto_get: init_c.any_substrate.proto_get,
@@ -453,7 +448,6 @@ pub(crate) fn build(
         json_parse_reviver: init_c.json_raw.json_parse_reviver,
         json_value_is: init_c.json_raw.json_value_is,
         ns_object_json: init_c.json_raw.ns_object_json,
-
         class_register: init_c.any_substrate.class_register,
         error_proto_install: init_c.any_substrate.error_proto_install,
         error_is_error: init_c.any_substrate.error_is_error,
@@ -877,11 +871,6 @@ pub(crate) fn build(
         arr_join_bool: init_d.arr_str_etc.arr_join_bool,
         arr_join_any: init_d.arr_str_etc.arr_join_any,
         symbol_to_str: init_d.str_extra.symbol_to_str,
-        str_index_of_from: init_d.str_extra.str_index_of_from,
-        str_last_index_of_from: init_d.str_extra.str_last_index_of_from,
-        str_starts_with_from: init_d.str_extra.str_starts_with_from,
-        str_ends_with_from: init_d.str_extra.str_ends_with_from,
-        str_includes_from: init_d.str_extra.str_includes_from,
         symbol_description: init_d.str_extra.symbol_description,
         str_uri_encode: init_d.str_extra.str_uri_encode,
         str_uri_decode: init_d.str_extra.str_uri_decode,

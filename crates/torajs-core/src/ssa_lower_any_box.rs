@@ -365,10 +365,13 @@ impl<'a> LowerCtx<'a> {
             // undefined sentinel (string index OOB read, optindex
             // route included); the box helper decodes it to a real
             // ANY_UNDEF so the any world's typeof / strict-eq / print
-            // all agree. RC-NEUTRAL like every box-family kernel —
-            // the caller owns the stake story. Heap views stay a pure
-            // tag-4 encode (any-world readers dispatch on the header's
-            // Tag::Str + FLAG_SUBSTR_VIEW).
+            // all agree. A standalone heap view is a pure tag-4 encode,
+            // rc-neutral like every box-family kernel (any-world readers
+            // dispatch on the header's Tag::Str + FLAG_SUBSTR_VIEW). An
+            // inline or a stack view is copied out and the box holds the
+            // copy's only stake, which a consumer that keeps the box
+            // keeps; one that only reads it boxes through `box_for_read`
+            // and releases the box after the read.
             Type::Substr => {
                 let v = self.f.append_inst(
                     self.cur_block,

@@ -1,0 +1,4 @@
+generic number ReferenceError
+generic string ReferenceError
+plain ReferenceError
+generic undefined ReferenceError

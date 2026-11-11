@@ -1,0 +1,8 @@
+param undefined
+true undefined
+falsy
+true true
+{}
+undefined
+true undefined
+fallback

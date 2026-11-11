@@ -200,7 +200,7 @@ impl<'a> Analysis<'a> {
                         let any = self.expr_types.get(value) == Some(&crate::check::Type::Any);
                         for ann in self.binding_anns(k) {
                             if any {
-                                self.any_object_seed(*value, k, &ann);
+                                self.any_binding_seed(*value, k, &ann);
                             } else {
                                 self.any_member_seed(*value, k, &ann);
                             }

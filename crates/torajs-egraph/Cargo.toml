@@ -20,6 +20,7 @@ publish = false
 # `cmd_run` between `ssa_lower::lower_with_arity` and
 # `torajs_codegen::compile_function`. No cycle.
 [dependencies]
+torajs-abi = { path = "../torajs-abi" }
 torajs-core = { path = "../torajs-core" }
 
 [lints]

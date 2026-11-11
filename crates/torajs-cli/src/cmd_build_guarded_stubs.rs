@@ -1,0 +1,166 @@
+//! The guarded stubs a program linked against the runtime archive
+//! carries: each shadows a runtime member while its guard says the
+//! program cannot reach it (`torajs_link::link_config::GuardedStub`).
+//! Moved from `cmd_build_link_config.rs`; the prelinked image has none
+//! to shadow, so only the archive link asks.
+
+use torajs_core::ssa::{InstKind, Module, Operand};
+use torajs_link::format::ObjectFormat;
+use torajs_link::link_config::{Guard, GuardedStub};
+
+use crate::cmd_build_dispatch_stubs::{reject_stub_body, stub_off};
+use crate::cmd_build_glue::Glue;
+
+/// The policy stubs, the dispatch judgment's `judged` ones, the
+/// url-inspect install stubs and the function-kind stubs, in link
+/// order.
+pub(crate) fn collect<F: ObjectFormat, I: Glue>(
+    judged: Vec<GuardedStub>,
+    ssa_module: &Module,
+) -> Vec<GuardedStub> {
+    let mut stubs = crate::cmd_build_elide::guarded_stubs::<I>(F::SYMBOL_PREFIX);
+    stubs.extend(judged);
+    stubs.extend(crate::cmd_build_elide::url_inspect_install_stubs::<I>(
+        F::SYMBOL_PREFIX,
+        ssa_module,
+    ));
+    if !stub_off() {
+        stubs.extend(fn_kind_stubs::<F, I>(ssa_module));
+    }
+    stubs
+}
+
+/// The function-kind seams (torajs-dispatch): `__torajs_genfn_proto` /
+/// `__torajs_genfn_ctor` answer a generator or async generator
+/// function's [[Prototype]] / `constructor`, `__torajs_asyncfn_proto` /
+/// `__torajs_asyncfn_ctor` an async function's.
+const FN_KIND_SEAMS: [&str; 4] = [
+    "__torajs_genfn_proto",
+    "__torajs_genfn_ctor",
+    "__torajs_asyncfn_proto",
+    "__torajs_asyncfn_ctor",
+];
+
+/// The runtime enters the generator pair of [`FN_KIND_SEAMS`] only for
+/// a closure cell whose header carries `FLAG_FN_GENERATOR`, the async
+/// pair only for one carrying `FLAG_FN_ASYNC` without it, and the one
+/// writer of either bit is the header store a function of that kind
+/// makes when its closure is minted. A pair whose kind no function of
+/// the program mints, and that no user function calls itself (a
+/// declaration's `getPrototypeOf` / `constructor` read does), gets
+/// stubs (fam 66 / 67), guarded like the RegExp-world ones: applied
+/// only while some live atom imports the seam. The kind's intrinsics
+/// then leave the product with the seam's default body.
+fn fn_kind_stubs<F: ObjectFormat, I: Glue>(module: &Module) -> Vec<GuardedStub> {
+    let closure = torajs_rc::Tag::Closure as i32;
+    let gen_bit = i32::from(torajs_rc::flags::FLAG_FN_GENERATOR) << 16;
+    let async_bit = i32::from(torajs_rc::flags::FLAG_FN_ASYNC) << 16;
+    // which seam the call of `f` enters, if any: the first function of
+    // a seam's name is its declaration, looked up only for a callee of
+    // that name, so a program calling no seam walks no declaration list
+    let seam_of = |f: usize| {
+        let name = module.funcs[f].name.as_str();
+        let k = FN_KIND_SEAMS.iter().position(|s| *s == name)?;
+        (module.funcs.iter().position(|g| g.name == name) == Some(f)).then_some(k)
+    };
+    // per pair (generator, async): some function mints the kind or
+    // calls one of its two seams
+    let mut kept = [false; 2];
+    for i in module
+        .funcs
+        .iter()
+        .flat_map(|f| &f.blocks)
+        .flat_map(|b| &b.insts)
+    {
+        match &i.kind {
+            InstKind::Store(Operand::ConstI32(v), _, 4) if *v & 0xffff == closure => {
+                kept[0] |= *v & gen_bit != 0;
+                kept[1] |= *v & (gen_bit | async_bit) == async_bit;
+            }
+            InstKind::Call(f, _) => {
+                if let Some(k) = seam_of(f.0 as usize) {
+                    kept[k / 2] = true;
+                }
+            }
+            _ => {}
+        }
+    }
+    let mut stubs = Vec::new();
+    for (k, sym) in FN_KIND_SEAMS.into_iter().enumerate() {
+        if kept[k / 2] {
+            continue;
+        }
+        let (bytes, relocs) = reject_stub_body::<F, I>(66 + k as u32 / 2);
+        stubs.push(GuardedStub {
+            sym: [F::SYMBOL_PREFIX, sym].concat().into(),
+            bytes,
+            relocs,
+            guard: Guard::Symbols(Vec::new()),
+        });
+    }
+    stubs
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use torajs_codegen::isa::{Arm64, Isa};
+    use torajs_core::{check, lexer, parser, ssa_lower};
+    use torajs_link::format::MachO;
+
+    fn lower(src: &str) -> Module {
+        let tokens = lexer::tokenize(src).expect("fixture lexes");
+        let mut ast = parser::parse(src, &tokens).expect("fixture parses");
+        ast.source = src.to_string();
+        ast.warm_newline_cache();
+        crate::ast_pipeline::run_ast_prelude(&mut ast).expect("prelude");
+        crate::ast_pipeline::run_ast_desugar_pipeline(&mut ast).expect("desugar");
+        let artifacts = check::check_with_arity(&ast).expect("fixture checks");
+        ssa_lower::lower_with_arity(&ast, &artifacts, Arm64::FACTS)
+    }
+
+    /// The stubbed seams of `src`, unprefixed, in seam order.
+    fn stubbed(src: &str) -> Vec<String> {
+        fn_kind_stubs::<MachO, Arm64>(&lower(src))
+            .into_iter()
+            .map(|s| s.sym.trim_start_matches('_').to_string())
+            .collect()
+    }
+
+    fn seams(pair: &[usize]) -> Vec<String> {
+        pair.iter()
+            .map(|&i| FN_KIND_SEAMS[i].trim_start_matches('_').to_string())
+            .collect()
+    }
+
+    /// No function of either kind and no direct seam call: all four.
+    #[test]
+    fn a_program_without_either_kind_stubs_both_pairs() {
+        assert_eq!(stubbed("console.log(1)\n"), seams(&[0, 1, 2, 3]));
+    }
+
+    /// A generator's closure mint keeps the generator pair, and an
+    /// async generator's (both bits) keeps the same pair.
+    #[test]
+    fn a_generator_mint_keeps_the_generator_pair() {
+        let gen_src = "function* g() { yield 1 }\nconst v: any = g\nconsole.log(typeof v)\n";
+        assert_eq!(stubbed(gen_src), seams(&[2, 3]));
+        let agen_src = "async function* g() { yield 1 }\nconst v: any = g\nconsole.log(typeof v)\n";
+        assert_eq!(stubbed(agen_src), seams(&[2, 3]));
+    }
+
+    /// An async function's closure mint keeps the async pair.
+    #[test]
+    fn an_async_mint_keeps_the_async_pair() {
+        let src = "async function f() {}\nconst v: any = f\nconsole.log(typeof v)\n";
+        assert_eq!(stubbed(src), seams(&[0, 1]));
+    }
+
+    /// A declaration's static `getPrototypeOf` calls the generator
+    /// seam itself, which keeps the pair with no closure minted.
+    #[test]
+    fn a_direct_seam_call_keeps_its_pair() {
+        let src = "function* g() { yield 1 }\nconsole.log(Object.getPrototypeOf(g) !== null)\n";
+        assert_eq!(stubbed(src), seams(&[2, 3]));
+    }
+}

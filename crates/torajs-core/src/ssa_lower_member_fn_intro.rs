@@ -37,6 +37,7 @@ use crate::ast::{Expr, ExprId, Stmt};
 use crate::ssa::{InstKind, Operand, Type};
 use crate::ssa_lower::LowerCtx;
 
+pub(crate) mod fn_ctor;
 pub(crate) mod restricted;
 
 pub(crate) fn try_lower(ctx: &mut LowerCtx<'_>, obj: ExprId, name: &str) -> Option<Operand> {
@@ -47,6 +48,12 @@ pub(crate) fn try_lower(ctx: &mut LowerCtx<'_>, obj: ExprId, name: &str) -> Opti
         return None;
     };
     let fn_name_ref = fn_name_ref.clone();
+    // a binding that is not a function value shadows any fn-table entry
+    // of the same spelling (`const gc: any = …` over the `gc` global):
+    // its member reads are the value's, not a fold of that fn's arity
+    if binding_holds_non_fn(ctx, &fn_name_ref) {
+        return None;
+    }
     if name == "prototype" {
         return try_generator_factory_prototype(ctx, &fn_name_ref);
     }
@@ -54,6 +61,14 @@ pub(crate) fn try_lower(ctx: &mut LowerCtx<'_>, obj: ExprId, name: &str) -> Opti
         return Some(op);
     }
     try_closure_local_binding(ctx, &fn_name_ref, name)
+}
+
+pub(crate) fn binding_holds_non_fn(ctx: &LowerCtx<'_>, name: &str) -> bool {
+    let fn_like = |t: &Type| matches!(t, Type::Closure(_) | Type::FnSig(_));
+    match ctx.locals.get(name) {
+        Some(l) => !fn_like(&l.ty),
+        None => ctx.globals.get(name).is_some_and(|t| !fn_like(t)),
+    }
 }
 
 /// RFC 20260713 blade 5 — `g.prototype` on a generator factory fn.

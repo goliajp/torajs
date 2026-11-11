@@ -18,10 +18,14 @@ pub(super) fn skip_reason(
     body: &[BlockId],
     in_region: &[bool],
     nested: bool,
+    recv_only: bool,
 ) -> Option<Skip> {
-    if nested {
+    // a loop deciding only one callback's receiver bit already reads it
+    // once per entry, and its step tests it: the one copy pays for
+    // itself from the second step, whatever the nesting and the size
+    if nested && !recv_only {
         Some(Skip::Nested)
-    } else if size(func, body) > BODY_INST_BUDGET {
+    } else if !recv_only && size(func, body) > BODY_INST_BUDGET {
         Some(Skip::Budget)
     } else if escapes(func, defs, in_region) {
         Some(Skip::Escaping)

@@ -50,8 +50,8 @@ pub(crate) struct Scan<'a> {
     /// integrity level can refuse yet (`ast::fresh_this`).
     pub(crate) fresh_recv: HashSet<ExprId>,
     /// Parameters and `let`s some declaration annotates with an object
-    /// type (`obj_cast::object_ann`): an `any` value assigned to one is
-    /// cast. Never narrowed by a shadowing declaration.
+    /// or array type (`obj_cast::cast_binding_ann`): an `any` value
+    /// assigned to one is cast. Never narrowed by a shadowing declaration.
     pub(crate) obj_slots: HashSet<String>,
     /// The scanned fn, for the width table's slot lookups.
     pub(crate) fn_name: String,
@@ -104,7 +104,8 @@ impl<'a> Scan<'a> {
             fresh_recv: HashSet::new(),
             obj_slots: (params.iter())
                 .filter(|p| {
-                    (p.type_ann.as_deref()).is_some_and(|a| super::obj_cast::object_ann(ast, a))
+                    (p.type_ann.as_deref())
+                        .is_some_and(|a| super::obj_cast::cast_binding_ann(ast, a))
                 })
                 .map(|p| p.name.clone())
                 .collect(),
@@ -188,13 +189,10 @@ impl<'a> Scan<'a> {
         {
             f |= ANY;
         }
-        // an `any` initializer of an object-typed binding, or of an
-        // array of objects, is cast
+        // an `any` initializer of an object-typed or array binding is cast
         let any_init = matches!(self.expr_types.get(&init), Some(crate::check::Type::Any));
-        if type_ann.is_some_and(|a| super::obj_cast::object_ann(self.ast, a)) {
+        if type_ann.is_some_and(|a| super::obj_cast::cast_binding_ann(self.ast, a)) {
             self.obj_slots.insert(name.to_string());
-            self.direct |= any_init;
-        } else if type_ann.is_some_and(|a| super::obj_cast::cast_binding_ann(self.ast, a)) {
             self.direct |= any_init;
         }
         if let Some(a) = type_ann {

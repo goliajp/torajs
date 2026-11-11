@@ -1,6 +1,6 @@
 //! The binding-declaration arm of the statement walk.
 
-use super::super::{Analysis, Scope};
+use super::super::{Analysis, Scope, SlotKeyId};
 use crate::ast::ExprId;
 
 impl Analysis<'_> {
@@ -31,16 +31,36 @@ impl Analysis<'_> {
         // face seeds F64 (see json_seed.rs).
         if self.is_json_parse(init) {
             self.json_parse_seed(key, type_ann);
+        } else if let Some(ann) = self.asserted_any_ann(init) {
+            self.any_binding_seed(init, key, &ann);
         } else if let Some(ann) = type_ann
             && self.expr_types.get(&init) == Some(&crate::check::Type::Any)
         {
-            self.any_object_seed(init, key, ann);
+            self.any_binding_seed(init, key, ann);
         } else if let Some(ann) = type_ann {
             self.any_member_seed(init, key, ann);
         }
         self.add_constraint(key, w);
         self.alias_guarded(key, init, scope);
         self.fn_value_flow(key, init, scope);
+        self.seed_builtin_value_ret(key, init);
         self.walk_expr(init, scope);
+    }
+
+    /// An `any` value bound to, or assigned into, the binding `key`
+    /// annotated `ann`: its number faces are cast as an object read
+    /// off the any side is (`any_object_seed`), and an array face
+    /// escapes the binding's class (W-ESC), since the value is the
+    /// array the any side holds (`const s: string[] = r`, `r` a split
+    /// on an `any` receiver): the binding shares that cell with boxed
+    /// slots, so `s === r` and a write through either is seen through
+    /// the other, where a decode-copy would detach them.
+    pub(super) fn any_binding_seed(&mut self, site: ExprId, key: SlotKeyId, ann: &str) {
+        self.any_object_seed(site, key, ann);
+        if super::super::alias::named_ref(ann).is_some_and(|(_, depth)| depth > 0)
+            && !self.is_idle(site)
+        {
+            self.escape_only_seeds.push(key);
+        }
     }
 }

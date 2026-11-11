@@ -33,12 +33,13 @@ pub(crate) enum Role {
 }
 
 /// The fresh-object initializers.
-pub(crate) const FRESH: [&str; 21] = [
+pub(crate) const FRESH: [&str; 22] = [
     "__torajs_anyv_proto_register",
     "__torajs_class_accessor_define",
     "__torajs_class_computed_accessor_define",
     "__torajs_class_computed_method_define",
     "__torajs_class_static_accessor_define",
+    "__torajs_class_static_field_bind",
     "__torajs_class_static_field_define",
     "__torajs_class_static_method_define",
     "__torajs_class_static_own_move_to_end",
@@ -65,13 +66,14 @@ pub(crate) const READERS_MORE: [&str; 2] =
     ["__torajs_any_member_get_pair", "__torajs_in_op_any_str"];
 
 /// Keyed writes: (entry, key operand, value operand when one `any`).
-pub(crate) const KEYED_WRITERS: [(&str, usize, Option<usize>); 27] = [
+pub(crate) const KEYED_WRITERS: [(&str, usize, Option<usize>); 28] = [
     ("__torajs_any_index_method_call", 1, None),
     ("__torajs_any_index_set_keyed", 1, None),
     ("__torajs_any_index_set_keyed_soft", 1, None),
     ("__torajs_any_member_set", 1, None),
     ("__torajs_any_member_set_admitted", 1, None),
     ("__torajs_any_member_set_priv", 1, None),
+    ("__torajs_any_member_set_priv_admitted", 1, None),
     ("__torajs_any_member_set_soft", 1, None),
     ("__torajs_any_member_set_with_receiver", 1, None),
     // `super[k] = v` stores onto `this`, `super[k]++` a number

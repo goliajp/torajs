@@ -22,29 +22,14 @@
 //! - `__torajs_str_pad_start(s, target_len: i64, pad) -> Str`
 //! - `__torajs_str_pad_end(s, target_len: i64, pad) -> Str`
 
+use crate::arg_read::{ArgRead, OwnedArg};
 use crate::block::StrBlock;
-use crate::layout::{STR_DATA_OFF, STR_FLAG_IS_LATIN1, STR_LEN_OFF};
 use crate::max_len::{__torajs_str_too_long, str_len_of};
 use alloc::vec::Vec;
-use torajs_rc::HeapHeader;
 
 // ============================================================
 // Layout-aware FFI helpers (sub-module-local)
 // ============================================================
-
-#[inline]
-unsafe fn str_view<'a>(p: *const u8) -> (&'a [u8], u32, bool) {
-    let length = unsafe { (p.add(STR_LEN_OFF) as *const u32).read() };
-    let header = unsafe { &*(p as *const HeapHeader) };
-    let is_latin1 = (header.flags & STR_FLAG_IS_LATIN1) != 0;
-    let byte_cnt = if is_latin1 {
-        length as usize
-    } else {
-        (length as usize) * 2
-    };
-    let payload = unsafe { core::slice::from_raw_parts(p.add(STR_DATA_OFF), byte_cnt) };
-    (payload, length, is_latin1)
-}
 
 #[inline]
 fn widen_latin1_to_utf16(src: &[u8]) -> Vec<u8> {
@@ -141,8 +126,16 @@ pub fn pad_output_len(target_len: i64, s_len: u32) -> PadLen {
 /// Common entry: build the result Str for either pad variant. The
 /// caller picks whether `s` goes before (`pad_end=false` → padStart)
 /// or after (`pad_end=true` → padEnd) the pad fill.
-unsafe fn pad_impl(s: *const u8, target_len: i64, pad: *const u8, pad_end: bool) -> *mut u8 {
-    let (s_payload, s_length, s_latin1) = unsafe { str_view(s) };
+///
+/// # Safety
+/// `s` and `pad` must be live blocks of a layout `R` reads.
+pub unsafe fn pad_impl<R: ArgRead>(
+    s: *const u8,
+    target_len: i64,
+    pad: *const u8,
+    pad_end: bool,
+) -> *mut u8 {
+    let (s_payload, s_length, s_latin1) = unsafe { R::read_hay(s) };
     let alloc_passthrough = || -> *mut u8 {
         let mut block = StrBlock::alloc_with_encoding(s_length, s_latin1);
         if !s_payload.is_empty() {
@@ -155,7 +148,7 @@ unsafe fn pad_impl(s: *const u8, target_len: i64, pad: *const u8, pad_end: bool)
     if out_length == PadLen::Keep {
         return alloc_passthrough();
     }
-    let (pad_payload, _, pad_latin1) = unsafe { str_view(pad) };
+    let (pad_payload, _, pad_latin1) = unsafe { R::read_hay(pad) };
     if pad_payload.is_empty() {
         // ES §22.1.3.16.5 step 6: filler is the empty String → return S.
         return alloc_passthrough();
@@ -195,7 +188,7 @@ pub unsafe extern "C" fn __torajs_str_pad_start(
     target_len: i64,
     pad: *const u8,
 ) -> *mut u8 {
-    unsafe { pad_impl(s, target_len, pad, false) }
+    unsafe { pad_impl::<OwnedArg>(s, target_len, pad, false) }
 }
 
 /// `s.padEnd(targetLen, padStr)`. Appends pad code units so the
@@ -210,7 +203,7 @@ pub unsafe extern "C" fn __torajs_str_pad_end(
     target_len: i64,
     pad: *const u8,
 ) -> *mut u8 {
-    unsafe { pad_impl(s, target_len, pad, true) }
+    unsafe { pad_impl::<OwnedArg>(s, target_len, pad, true) }
 }
 
 #[cfg(test)]
@@ -248,7 +241,7 @@ mod tests {
     }
 
     fn read_payload(p: *const u8) -> Vec<u8> {
-        let (payload, _, _) = unsafe { str_view(p) };
+        let (payload, _, _) = unsafe { crate::lookup::str_view(p) };
         payload.to_vec()
     }
 

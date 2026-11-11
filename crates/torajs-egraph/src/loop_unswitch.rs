@@ -52,7 +52,10 @@
 //!
 //! A second family, a branch on an array's flag bits that the loop
 //! caches in a cell, is decided the same way for one of its outcomes
-//! only: see `flag_cell`.
+//! only: see `flag_cell`. The width test's shape on a closure cell's
+//! receiver-first bit (a higher-order lane's callback, read once ahead
+//! of the loop) is decided like the width, in any loop and at any size:
+//! see `width`.
 //!
 //! After `offset_base`, the last pass that reads a string's loop uses
 //! through the string itself, and before `block_layout`, which lays
@@ -71,7 +74,7 @@ use copy::{Fold, clone_folded, reach, unread_folds};
 use defs::Defs;
 use flag_cell::{FlagTest, has_tests};
 use skip::{Skip, count, size, skip_reason};
-use width::is_width_mask;
+use width::{is_recv_test, is_width_mask};
 
 mod candidates;
 mod copy;
@@ -198,7 +201,11 @@ fn plan_function(
         if flags.is_empty() && widths.is_empty() {
             continue;
         }
-        if let Some(why) = skip_reason(func, &defs, &l.body, &in_region, nested) {
+        // one receiver test only: each further one would copy the loop
+        // again, 2^K copies of a body no budget looked at
+        let recv_only =
+            flags.is_empty() && widths.len() == 1 && is_recv_test(func, &defs, widths[0]);
+        if let Some(why) = skip_reason(func, &defs, &l.body, &in_region, nested, recv_only) {
             count(skips.as_deref_mut(), why);
             continue;
         }
@@ -269,5 +276,7 @@ fn apply(func: &mut Function, defs: &Defs, plan: &Plan) -> u32 {
     u32::from(!plan.flags.is_empty()) + u32::from(plan.width.is_some())
 }
 
+#[cfg(test)]
+mod recv_tests;
 #[cfg(test)]
 mod tests;

@@ -11,7 +11,6 @@ unsafe extern "C" {
     /// torajs-dynobj — remove one own entry. 562-07 uses it to move
     /// an entry to the end of the insertion order by defining it
     /// again right after.
-    fn __torajs_dynobj_delete(obj: *mut c_void, key: *const c_void) -> i32;
     /// torajs-str — the well-known symbol behind a `__sym_Symbol_<x>__`
     /// member name (owned +1), NULL for any other name.
     fn __torajs_symbol_well_known_of_member(name: *const u8, len: usize) -> *mut c_void;
@@ -174,7 +173,7 @@ unsafe fn define_row(
                     let (get_adapter, set_adapter) = accessor_adapters(layout, n, prop);
                     let key = alloc_str_key(prop);
                     if reinsert {
-                        __torajs_dynobj_delete(*slot, key.cast::<c_void>());
+                        super::touched::own_delete(*slot, key.cast::<c_void>());
                     }
                     super::define::define_accessor_pair(
                         slot,
@@ -253,7 +252,7 @@ unsafe fn define_row(
                 sym.cast::<u8>()
             };
             if reinsert {
-                __torajs_dynobj_delete(*slot, key.cast::<c_void>());
+                super::touched::own_delete(*slot, key.cast::<c_void>());
             }
             // The define's transferred stake is the entry's sole
             // handle: an immortal face is FLAG_STATIC_LITERAL (rc

@@ -1,19 +1,15 @@
 //! Pass 0 `declare_intrinsic` group: symbol_to_str +
-//! `str_*_from` variants (`fromIndex` arg of String.prototype methods)
-//! + `symbol_description` + Bool/Null/Undefined → String coerce.
+//! `symbol_description` + Bool/Null/Undefined → String coerce.
+//! The `str_*_from` search kernels, declared right after
+//! `symbol_to_str`, live with their `_v` twins in
+//! [`crate::ssa_lower_str_str_intrinsic::view_args::intrinsics`].
 //!
 //! chunk 131 continuation of the Pass 0 multi-sub-sibling split
-//! (chunks 110-130). 10 declarations covering the short contiguous
-//! source block between `_arr_str_etc` and the math block.
+//! (chunks 110-130), covering the short contiguous source block
+//! between `_arr_str_etc` and the math block.
 //!
 //! Subgroups (source order):
 //! - `symbol_to_str(Symbol) -> Str` — `Symbol.prototype.toString()`.
-//! - **`str_*_from` family** — 5 declarations (`str_index_of_from`,
-//!   `_last_index_of_from`, `_starts_with_from`, `_ends_with_from`,
-//!   `_includes_from`) for the `fromIndex` second-arg overload of
-//!   String.prototype.{indexOf, lastIndexOf, startsWith, endsWith,
-//!   includes}. All take `(Ptr, Ptr, I64)` — receiver str ptr +
-//!   needle str ptr + fromIndex.
 //! - `symbol_description(Symbol) -> Str` — `Symbol.prototype.description`.
 //! - **Bool/Null/Undefined → String coerce** (V3-18 m1.d + S142):
 //!   `bool_to_str(Bool) -> Str` (ToString(true)="true", false="false"),
@@ -26,11 +22,7 @@ use crate::ssa_lower::declare_intrinsic;
 
 pub(crate) struct StrExtraIds {
     pub symbol_to_str: FuncId,
-    pub str_index_of_from: FuncId,
-    pub str_last_index_of_from: FuncId,
-    pub str_starts_with_from: FuncId,
-    pub str_ends_with_from: FuncId,
-    pub str_includes_from: FuncId,
+    pub str_arg: crate::ssa_lower_str_str_intrinsic::view_args::intrinsics::StrArgIds,
     pub symbol_description: FuncId,
     pub bool_to_str: FuncId,
     pub null_to_str: FuncId,
@@ -42,7 +34,6 @@ pub(crate) struct StrExtraIds {
 }
 
 pub(crate) fn declare(module: &mut Module, fn_table: &mut crate::ssa::FnTable) -> StrExtraIds {
-    let ppi = &[Type::Ptr, Type::Ptr, Type::I64][..];
     StrExtraIds {
         symbol_to_str: declare_intrinsic(
             module,
@@ -51,40 +42,8 @@ pub(crate) fn declare(module: &mut Module, fn_table: &mut crate::ssa::FnTable) -
             &[Type::Symbol],
             Type::Str,
         ),
-        str_index_of_from: declare_intrinsic(
-            module,
-            fn_table,
-            "__torajs_str_index_of_from",
-            ppi,
-            Type::I64,
-        ),
-        str_last_index_of_from: declare_intrinsic(
-            module,
-            fn_table,
-            "__torajs_str_last_index_of_from",
-            ppi,
-            Type::I64,
-        ),
-        str_starts_with_from: declare_intrinsic(
-            module,
-            fn_table,
-            "__torajs_str_starts_with_from",
-            ppi,
-            Type::Bool,
-        ),
-        str_ends_with_from: declare_intrinsic(
-            module,
-            fn_table,
-            "__torajs_str_ends_with_from",
-            ppi,
-            Type::Bool,
-        ),
-        str_includes_from: declare_intrinsic(
-            module,
-            fn_table,
-            "__torajs_str_includes_from",
-            ppi,
-            Type::Bool,
+        str_arg: crate::ssa_lower_str_str_intrinsic::view_args::intrinsics::declare(
+            module, fn_table,
         ),
         symbol_description: declare_intrinsic(
             module,

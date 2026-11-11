@@ -151,7 +151,7 @@ use super::{Ast, Expr, Stmt, free_vars};
 use collapse::{completes_empty_effect_free, decl_names, is_effect_free_decl, name_mentioned};
 use recognize::{has_use_strict_prologue, literal_eval_call, nonstring_literal_eval_arg};
 use rewrite::rewrite_list;
-use scope::binds_eval;
+use scope::{binds_eval, binds_name};
 use source::{CallForm, EvalStrictness, eval_strictness, parse_eval_source};
 
 /// Resolve every literal `eval` call this pass can resolve exactly.
@@ -170,10 +170,11 @@ pub fn desugar_eval(ast: &mut Ast) {
         }
         return;
     }
-    if !binds_eval(ast) {
-        // Named constant sources first — `var s = '…'; eval(s)`
-        // becomes a literal call, so every rewrite below sees it.
-        const_prop::propagate_eval_const_args(ast);
+    let eval_free = !binds_eval(ast);
+    // Named constant sources first — `var s = '…'; eval(s)` / `Function(s)`
+    // become literal calls, so every rewrite below sees them.
+    const_prop::propagate_const_source_args(ast, eval_free, !binds_name(ast, "Function"));
+    if eval_free {
         // §19.2.1.3 special case BEFORE the value collapse: a direct
         // eval in non-arrow default-parameter position whose source
         // var-declares `arguments` must throw a SyntaxError when the

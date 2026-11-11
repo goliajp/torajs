@@ -12,8 +12,8 @@ use core::ffi::c_void;
 
 use super::*;
 
-/// The entries that land on the class object itself.
-mod statics;
+mod statics; // the entries that land on the class object itself
+mod statics_cell;
 
 /// RFC 20260718-accessor-reify 刀 2 — one accessor own entry on the
 /// class prototype. ssa_lower hands the resolved quad (`tag`, the

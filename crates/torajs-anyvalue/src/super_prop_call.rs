@@ -102,7 +102,8 @@ unsafe fn super_get_kp(base: AnyValue, kp: *const c_void, this_arg: AnyValue) ->
 /// no expression-level way to answer the old value without a temp,
 /// and because the spec's order is the reference's: the base is
 /// coercibility-checked BEFORE the key is coerced, and the key is
-/// coerced ONCE for both the read and the write.
+/// coerced ONCE for both the read and the write. A refused write
+/// throws as `__torajs_anyv_super_prop_set`'s does.
 ///
 /// # Safety
 /// Cell operands are valid heap pointers.
@@ -113,6 +114,7 @@ pub unsafe extern "C" fn __torajs_anyv_super_prop_update(
     this_arg: AnyValue,
     is_inc: i64,
     is_prefix: i64,
+    strict: i64,
 ) -> AnyValue {
     unsafe {
         if is_undefined(base) || is_null(base) {
@@ -145,7 +147,7 @@ pub unsafe extern "C" fn __torajs_anyv_super_prop_update(
             &mut recv as *mut AnyValue,
         );
         crate::index_any_keyed::__torajs_anyv_property_key_drop(kp);
-        if wrote == 0 && __torajs_throw_check() == 0 {
+        if wrote == 0 && strict != 0 && __torajs_throw_check() == 0 {
             __torajs_throw_type_error(c"cannot assign to a super property".as_ptr());
         }
         if is_prefix != 0 {
@@ -249,11 +251,8 @@ pub unsafe extern "C" fn __torajs_anyv_super_prop_opt_call(
 /// receiver is what a data write lands on. Answers the assignment's
 /// value, which is what an assignment expression evaluates to.
 ///
-/// A refused write raises §13.15.2's strict-assignment TypeError.
-/// Recorded boundary: tr has no per-function sloppy write flavor for
-/// this lane, so the sloppy silent-no-op spelling is not available
-/// here — the strict answer is the one every other member write in
-/// the language takes.
+/// A refused write throws (§6.2.5.6 PutValue step 5.d) only when
+/// `strict` says the site is strict code; sloppy code fails silently.
 ///
 /// # Safety
 /// Cell operands are valid heap pointers; `value` is an owned box.
@@ -263,6 +262,7 @@ pub unsafe extern "C" fn __torajs_anyv_super_prop_set(
     key: AnyValue,
     value: AnyValue,
     this_arg: AnyValue,
+    strict: i64,
 ) -> AnyValue {
     unsafe {
         if is_undefined(base) || is_null(base) {
@@ -290,7 +290,7 @@ pub unsafe extern "C" fn __torajs_anyv_super_prop_set(
             &mut recv as *mut AnyValue,
         );
         crate::index_any_keyed::__torajs_anyv_property_key_drop(kp);
-        if wrote == 0 && __torajs_throw_check() == 0 {
+        if wrote == 0 && strict != 0 && __torajs_throw_check() == 0 {
             __torajs_throw_type_error(c"cannot assign to a super property".as_ptr());
         }
         // An assignment expression answers the value it stored, and

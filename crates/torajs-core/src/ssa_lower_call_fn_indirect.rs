@@ -37,6 +37,7 @@ use crate::ssa_lower_call_closure_emit::{ClosureThis, emit_closure_callee_with_t
 mod callee_shape;
 mod fnsig;
 mod local_fnsig;
+pub(crate) use callee_shape::rest_tail;
 use callee_shape::{elem_face_slot, is_choice, nonnull_inner, ret_face_call};
 pub(crate) use fnsig::emit_fnsig_callee;
 use fnsig::emit_value_callee;
@@ -220,11 +221,7 @@ fn emit_closure_arm(
     // injected params read garbage — SIGSEGV). Route through
     // the boxed dual entry, mirroring the struct-field arm
     // (`callable_field_is_variadic`).
-    if matches!(
-        ctx.expr_types.get(&callee),
-        Some(crate::check::Type::Function(ps, _))
-            if matches!(ps.last(), Some(crate::check::Type::Rest(_)))
-    ) {
+    if rest_tail(ctx, callee) {
         return crate::ssa_lower_call_closure_local::emit_variadic_boxed_call(
             ctx,
             callee_op,

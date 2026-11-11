@@ -99,7 +99,7 @@ pub(crate) fn emit_versioned_header(ctx: &mut LowerCtx, sl: &SplitLoop) -> Split
     // the fast arm yields; the slow arm's kernel writes all four.
     if fill_sub {
         for (val, off) in [
-            (Operand::ConstI64(word::HDR_STATIC_LITERAL), 0),
+            (Operand::ConstI64(word::HDR_STACK_VIEW), 0),
             (*parent_op, 16),
         ] {
             ctx.f

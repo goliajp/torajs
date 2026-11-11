@@ -62,6 +62,7 @@ mod dstr_assign_step;
 pub(crate) mod entry;
 mod enum_decl;
 mod void_expr;
+pub use entry::parse_program_asked;
 pub use entry::{
     parse, parse_into, parse_into_as, parse_into_eval, parse_program, parse_program_doc,
 };
@@ -430,15 +431,14 @@ struct Parser<'a> {
     /// `super_call_allowed` — `super()` in a base class's constructor
     /// is the same early error as `super()` in a method.
     current_class_has_parent: bool,
-    /// P8.5 — parser-synthesized ClassDecls produced when a class
-    /// appears in expression position (`const F = class { ... }`,
-    /// `new (class { ... })()`, etc.). Each entry is anonymous on
-    /// the source side; parser mints `__ClassExpr_<id>` via
-    /// `mint_desugar_id`. Drained at the end of every `parse_stmt`
-    /// in `parse_program` and prepended to that stmt in `ast.stmts`,
-    /// so declaration order (parent before child, synth before use)
-    /// is preserved without re-splicing at AST root (which would
-    /// break the `stmt_offset` contract of `parse_into`).
+    /// P8.5 — parser-synthesized ClassDecls produced when a class appears
+    /// in expression position (`const F = class { ... }`, `new (class {
+    /// ... })()`, etc.). Each entry is anonymous on the source side;
+    /// parser mints `__ClassExpr_<id>` via `mint_desugar_id`. Drained at
+    /// the end of every `parse_stmt` in `parse_program` and prepended to
+    /// that stmt in `ast.stmts`, so declaration order (parent before
+    /// child, synth before use) is preserved without re-splicing at AST
+    /// root (which would break the `stmt_offset` contract of `parse_into`).
     synth_classes: Vec<Stmt>,
     /// P8.5 — narrow-surface alias map: const-bindings whose init is
     /// directly a class expression (`const F = class { ... }`) or

@@ -32,17 +32,20 @@ pub(crate) fn to_int32(ctx: &mut LowerCtx<'_>, eid: ExprId, arg: Operand) -> Ope
     if matches!(ty, Type::F64 | Type::Bool) {
         return ctx.coerce_to_i64(arg);
     }
-    let boxed = if ty == Type::Any {
-        arg
-    } else {
-        ctx.box_to_any(arg)
-    };
+    // the kernel only reads the box: a view's is released after it
+    let read = (ty != Type::Any).then(|| ctx.box_op_for_read(arg));
     let f = ctx.f.append_inst(
         ctx.cur_block,
-        InstKind::Call(ctx.intrinsics.any_to_number, vec![boxed]),
+        InstKind::Call(
+            ctx.intrinsics.any_to_number,
+            vec![read.as_ref().map_or(arg, |b| b.op)],
+        ),
         Type::F64,
         None,
     );
+    if let Some(b) = read {
+        ctx.release_read_box(b);
+    }
     if ty != Type::Any {
         ctx.release_owned_temp(eid, &arg);
     }

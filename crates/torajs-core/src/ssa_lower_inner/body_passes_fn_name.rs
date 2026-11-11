@@ -42,8 +42,11 @@ use std::collections::HashMap;
 /// may itself contain `$$` (`class C { "a$$b"() {} }`), and its tail
 /// is neither of those nor `_`-led.
 pub(crate) fn strip_mono_suffix(name: &str) -> &str {
+    if let Some(base) = crate::check_monomorph_any_widen::struct_escape::twin_original(name) {
+        return base;
+    }
     match name.rsplit_once("$$") {
-        Some((base, tail)) if tail == "anywv" || tail == "anyws" || tail.starts_with('_') => base,
+        Some((base, tail)) if tail == "anywv" || tail.starts_with('_') => base,
         _ => name,
     }
 }

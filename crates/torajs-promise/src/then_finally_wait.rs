@@ -60,9 +60,10 @@ unsafe extern "C" fn finally_wait_dispatch(arg: i64) {
 }
 
 /// §27.2.5.3's `promiseResolve(C, r).then(() => value)` over a
-/// returned promise whose `then` is the builtin's: attach the wait
-/// directly. Consumes one stake on each of `source`, `inner`,
-/// `result` (all three move into the job). The any lane's finally
+/// returned promise that resolve answers as itself and whose builtin
+/// `then` constructs with %Promise%: attach the wait directly.
+/// Consumes one stake on each of `source`, `inner`, `result` (all
+/// three move into the job). The any lane's finally
 /// reaction (torajs-anyvalue `then_any_dispatch`) shares it.
 ///
 /// # Safety

@@ -6,6 +6,7 @@
 
 use std::collections::HashSet;
 
+use torajs_core::parser::Dialect;
 use torajs_core::{check, lexer, parser};
 
 /// Check `src` with the twin of every generator in `seeded` already
@@ -15,14 +16,14 @@ fn check_seeded(src: &str, seeded: &[&str]) -> Result<(), String> {
     let mut requests: HashSet<String> = seeded.iter().map(|s| s.to_string()).collect();
     loop {
         let tokens = lexer::tokenize(src).expect("fixture lexes");
-        let mut ast = parser::parse(src, &tokens).expect("fixture parses");
+        let mut ast = parser::parse_program_asked(src, &tokens, false, Dialect::Ts, &requests)
+            .expect("fixture parses");
         ast.source = src.to_string();
         ast.warm_newline_cache();
-        ast.generator_twin_requests = requests.clone();
         crate::ast_pipeline::run_ast_prelude(&mut ast).expect("prelude");
         crate::ast_pipeline::run_ast_desugar_pipeline(&mut ast).expect("desugar");
         let artifacts = check::check_with_arity(&ast)?;
-        let asked = &artifacts.5.mono_ast.generator_twin_requests;
+        let asked = &artifacts.5.mono_ast.recompile_requests;
         if asked.is_subset(&requests) {
             return Ok(());
         }

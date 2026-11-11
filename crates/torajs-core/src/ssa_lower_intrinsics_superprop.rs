@@ -18,13 +18,14 @@ use crate::ssa_lower::declare_intrinsic;
 pub(crate) struct SuperPropIds {
     /// §13.3.7 read off a Super Reference.
     pub super_prop_get: FuncId,
-    /// §9.1.9 write through a Super Reference.
+    /// §9.1.9 write through a Super Reference, plus a `strict` flag:
+    /// whether a refused write throws (§6.2.5.6).
     pub super_prop_set: FuncId,
     /// §13.3.6 call off a Super Reference.
     pub super_prop_call: FuncId,
     /// §13.4.4–13.4.7 update (`super[k]++` family) through a Super
     /// Reference: the read's three operands plus the `is_inc` /
-    /// `is_prefix` flags.
+    /// `is_prefix` flags and the write's `strict` flag.
     pub super_prop_update: FuncId,
     /// §13.3.9.1 optional call off a Super Reference — the call's
     /// operands, a nullish callee answering undefined.
@@ -44,7 +45,7 @@ pub(crate) fn declare(module: &mut Module, fn_table: &mut crate::ssa::FnTable) -
             module,
             fn_table,
             "__torajs_anyv_super_prop_set",
-            &[Type::Any, Type::Any, Type::Any, Type::Any],
+            &[Type::Any, Type::Any, Type::Any, Type::Any, Type::I64],
             Type::Any,
         ),
         super_prop_call: declare_intrinsic(
@@ -58,7 +59,14 @@ pub(crate) fn declare(module: &mut Module, fn_table: &mut crate::ssa::FnTable) -
             module,
             fn_table,
             "__torajs_anyv_super_prop_update",
-            &[Type::Any, Type::Any, Type::Any, Type::I64, Type::I64],
+            &[
+                Type::Any,
+                Type::Any,
+                Type::Any,
+                Type::I64,
+                Type::I64,
+                Type::I64,
+            ],
             Type::Any,
         ),
         super_prop_opt_call: declare_intrinsic(

@@ -98,9 +98,8 @@ impl FakeStrKey {
     }
 }
 
-/// Look a property name up in the descriptor's own store and return
-/// its NaN-box `value_anyv` if present (the property's stored
-/// AnyValue, an accessor pair included).
+/// The descriptor's own property `name` as a NaN-box, if present: an accessor pair as is, a
+/// global cell (a class static field's) resolved to its slot's current value, borrowed.
 ///
 /// # Safety
 /// `desc`'s pointer is a live heap block of the matching shape.
@@ -138,8 +137,9 @@ unsafe fn desc_field(desc: DescStore, name: &str) -> Option<u64> {
     if !pr.found {
         return None;
     }
-    let ent = unsafe { entries(table) };
-    Some(unsafe { (*ent.add(pr.entry as usize)).value_anyv })
+    let e = unsafe { entries(table).add(pr.entry as usize) };
+    let key = unsafe { (*e).key_ptr_tagged & !0x7 } as *mut c_void;
+    Some(unsafe { crate::global_cell::deref_global_cell((*e).value_anyv, key) })
 }
 
 /// Consume an `owned` flag from `read` after the value has been

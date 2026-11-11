@@ -24,15 +24,6 @@ const FLAG_SUBCLASSED: u16 = torajs_abi::FLAG_SUBCLASSED;
 /// together with `FLAG_ARR_ARGUMENTS` (bit 11).
 const ARR_FLAGS_ARGUMENTS: u16 = torajs_abi::FLAG_ARR_ANY | torajs_abi::FLAG_ARR_ARGUMENTS;
 
-/// `torajs_rc::FLAG_FN_GENERATOR` mirror (Tag::Closure-private
-/// header-flags bit 3, RFC 20260721 刀 2).
-const FLAG_FN_GENERATOR_BIT: u16 = torajs_abi::FLAG_FN_GENERATOR;
-
-/// Closure-cell lazy props slot — mirror of torajs-core
-/// `ssa_lower.rs::CLOSURE_PROPS_OFF` (405-01: the expando dynobj is
-/// what carries a re-parented function value's [[Prototype]] link).
-const CLOSURE_PROPS_OFF: usize = torajs_abi::closure::PROPS_OFF;
-
 unsafe extern "C" {
     fn __torajs_rc_inc(p: *mut c_void);
     fn __torajs_rc_dec(p: *mut c_void);
@@ -49,9 +40,6 @@ unsafe extern "C" {
     // torajs-rc — a builtin prototype's own [[Prototype]] slot (-1 =
     // the null root), and the slot an iterator cell inherits from.
     fn __torajs_proto_parent_tag(tag: i64) -> i64;
-    /// torajs-anyvalue — a builtin ctor cell's non-Function parent
-    /// (`0` = none; RFC 20260916-typedarray-intrinsic).
-    fn __torajs_builtin_ctor_parent_value(cell: *const c_void) -> u64;
     fn __torajs_iter_cell_proto_tag(ptr: *const c_void, tag: i64) -> i64;
     // torajs-dynobj — DefineOwnProperty kernel (resize relocates
     // through the slot; the create-link insert is the fresh dict's
@@ -125,7 +113,7 @@ unsafe fn proto_singleton(tag: i64) -> u64 {
 /// # Safety
 /// `dynobj` points to a valid TAG_DYNOBJ heap object.
 #[inline]
-unsafe fn dynobj_is_null_proto(dynobj: *const c_void) -> bool {
+pub(crate) unsafe fn dynobj_is_null_proto(dynobj: *const c_void) -> bool {
     let flags = unsafe { (dynobj.cast::<u8>().add(6) as *const u16).read() };
     flags & DYNOBJ_HDR_FLAG_NULL_PROTO != 0
 }
@@ -140,7 +128,7 @@ unsafe fn dynobj_is_null_proto(dynobj: *const c_void) -> bool {
 ///
 /// # Safety
 /// `dynobj` points to a valid TAG_DYNOBJ heap object.
-unsafe fn dynobj_entry(dynobj: *const c_void, key_bytes: &[u8]) -> Option<u64> {
+pub(crate) unsafe fn dynobj_entry(dynobj: *const c_void, key_bytes: &[u8]) -> Option<u64> {
     let k = unsafe { alloc_str_key(key_bytes) };
     if !unsafe { __torajs_dynobj_has(dynobj, k) } {
         unsafe { __torajs_str_drop(k) };
@@ -411,36 +399,10 @@ pub unsafe extern "C" fn __torajs_anyv_get_proto_of_any(v: u64) -> u64 {
         // `getPrototypeOf(xs) === Array.prototype` holds). Tags with
         // no proto singleton (struct / iterator internals) keep the
         // null answer (recorded boundary).
-        // RFC 20260721 刀 2 — a generator-factory cell's
-        // [[Prototype]] is %GeneratorFunction.prototype% (§27.3.2),
-        // the genfn trio singleton (already owned on return); every
-        // other closure keeps %Function.prototype% below.
-        if tag == TAG_CLOSURE {
-            // 405-01 substrate — a re-parented function value answers
-            // its user [[Prototype]] link from the expando carrier
-            // (the `\x00proto` entry `setPrototypeOf` wrote there);
-            // an explicit null answers null. Untouched closures fall
-            // to the builtin faces below.
-            let props = unsafe { *(dynobj.cast::<u8>().add(CLOSURE_PROPS_OFF) as *const u64) }
-                as *const c_void;
-            if !props.is_null() {
-                if unsafe { dynobj_is_null_proto(props) } {
-                    return VALUE_NULL_IMM;
-                }
-                if let Some(own) = unsafe { dynobj_entry(props, PROTO_SLOT_KEY) } {
-                    return own;
-                }
-            }
-            let flags = unsafe { dynobj.cast::<u8>().add(6).cast::<u16>().read() };
-            if flags & FLAG_FN_GENERATOR_BIT != 0 {
-                return unsafe { crate::genfn::__torajs_genfn_proto(0) };
-            }
-            // §23.2.6 — `<Kind>Array`'s [[Prototype]] is the abstract
-            // %TypedArray% constructor (an immortal interned cell).
-            let parent = unsafe { __torajs_builtin_ctor_parent_value(dynobj) };
-            if parent != 0 {
-                return parent;
-            }
+        if tag == TAG_CLOSURE
+            && let Some(p) = unsafe { crate::reflect_proto_fn::closure_proto(dynobj) }
+        {
+            return p;
         }
         // §10.4.4.7 step 2 — an arguments materialization's
         // [[Prototype]] is %Object.prototype%, not Array.prototype

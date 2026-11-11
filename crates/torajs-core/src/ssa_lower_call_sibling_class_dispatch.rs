@@ -96,7 +96,10 @@ fn lower_member_call(
     let Expr::Member { obj, name } = ctx.ast.get_expr(callee) else {
         return None;
     };
-    if !lane_takes(ctx, name) || on_process(ctx, *obj) {
+    // a receiver asserted out of `any` holds whatever the `any` held,
+    // so even a method of one owner goes by name below (`boxed`)
+    let asserted = crate::cm_demote::asserts_out_of_any(ctx.ast, ctx.expr_types, *obj);
+    if !(asserted || lane_takes(ctx, name)) || on_process(ctx, *obj) {
         return None;
     }
     let recv_id = *obj;

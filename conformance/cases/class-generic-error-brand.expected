@@ -1,0 +1,5 @@
+true Error: gen [object Error] 1
+true Error: str [object Error] x
+caught Error: gen [object Error]
+true true boom Error: boom
+[object Error]

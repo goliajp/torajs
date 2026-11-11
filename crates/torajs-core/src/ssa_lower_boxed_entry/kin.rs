@@ -214,7 +214,7 @@ fn decode(bytes: &[u8]) -> Vec<u32> {
 /// The class name an annotation spells behind `depth` levels of array
 /// (`C[]`, `Array<C>`), seen through `C | null` / `C | undefined`,
 /// `readonly` and type aliases; `None` for any other shape.
-fn ann_class<'a>(
+pub(crate) fn ann_class<'a>(
     ann: &'a str,
     depth: u32,
     aliases: &'a HashMap<String, String>,

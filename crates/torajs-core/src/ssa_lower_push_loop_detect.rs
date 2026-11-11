@@ -148,6 +148,9 @@ pub(crate) fn lower_reserve_bound(
     names: &[String],
     body: &Stmt,
 ) -> Option<Operand> {
+    if push_stands_down(ctx) {
+        return None;
+    }
     // `xs.length` may be read as a bound only when nothing the body
     // does can move it, which needs each filled array proved to be
     // this body's alone.
@@ -301,6 +304,14 @@ fn collect_push_targets_only(ast: &Ast, s: &Stmt, out: &mut Vec<String>) -> bool
         }
         _ => false,
     }
+}
+
+/// Whether `Array.prototype.push` may be patched in this module, so
+/// every push dispatches at run time. No fill lane may then install:
+/// the runtime push grows the array behind the reserve, and a length
+/// word held back until the loop ends would erase every append it made.
+pub(crate) fn push_stands_down(ctx: &LowerCtx<'_>) -> bool {
+    ctx.scans.proto_shadow.shadows("Array", "push")
 }
 
 /// 12-c-1 — while-shape variant of [`detect_push_loop_arrays`]. Recognises

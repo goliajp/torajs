@@ -44,9 +44,9 @@ const LANE_ONES: i64 = 0x0101_0101_0101_0101;
 const LOW7: i64 = 0x7f7f_7f7f_7f7f_7f7f;
 /// The high bit of every lane.
 const HIGHS: i64 = 0x8080_8080_8080_8080_u64 as i64;
-/// `FLAG_STATIC_LITERAL` in the packed header word (flags u16 @6, bit 2):
-/// a yielded Substr borrows the parent, so its drop is a no-op.
-pub(super) const HDR_STATIC_LITERAL: i64 = 0x0004i64 << 48;
+/// The header word of a yielded part: a static stack view, which
+/// borrows the parent, so its drop is a no-op.
+pub(super) const HDR_STACK_VIEW: i64 = torajs_abi::str::STACK_VIEW_HEADER as i64;
 
 /// The word scan's separator, its state across parts — the marks left
 /// in the word last read and that word's index — and the word index

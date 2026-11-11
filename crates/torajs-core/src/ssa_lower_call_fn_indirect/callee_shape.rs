@@ -13,6 +13,17 @@ pub(super) fn elem_face_slot(ctx: &LowerCtx<'_>, obj: ExprId) -> bool {
         .is_some_and(|t| crate::check::face_slots::elem_hit(&ctx.ast.face_slots, t))
 }
 
+/// Is `e` typed as a function whose parameter list ends in a rest
+/// parameter (`(...args: any[]) => R`)? Its SSA sig carries only the
+/// fixed prefix, not the arity of the closure a slot of it holds.
+pub(crate) fn rest_tail(ctx: &LowerCtx<'_>, e: ExprId) -> bool {
+    matches!(
+        ctx.expr_types.get(&e),
+        Some(crate::check::Type::Function(ps, _))
+            if matches!(ps.last(), Some(crate::check::Type::Rest(_)))
+    )
+}
+
 /// The operand of a non-null assertion callee (`hs.at(i)!(x)`).
 pub(super) fn nonnull_inner(ctx: &LowerCtx<'_>, callee: ExprId) -> Option<ExprId> {
     match ctx.ast.get_expr(callee) {

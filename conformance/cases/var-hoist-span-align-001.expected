@@ -1,0 +1,3 @@
+options = undefined, inputs = [[]]: after completion {"done":true} undefined true
+options = undefined, inputs = [["a"]]: after completion {"done":true} undefined true
+options = undefined, inputs = [["a","b"]]: after completion {"done":true} undefined true

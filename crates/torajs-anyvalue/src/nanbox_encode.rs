@@ -83,8 +83,8 @@ unsafe extern "C" {
     /// world decodes against its address the same way.
     fn __torajs_substr_undef() -> *mut u8;
     /// Fresh owned Str with a view's text (torajs-str
-    /// `substr_methods.rs`). An INLINE view boxed into the any world
-    /// is materialized through it — see [`materialize_inline_view`].
+    /// `substr_methods.rs`). A view whose storage is not its own is
+    /// copied out through it ([`materialize_borrowed_view`]).
     fn __torajs_substr_to_owned(v: *const u8) -> *mut c_void;
 }
 
@@ -92,6 +92,10 @@ unsafe extern "C" {
 /// bit 0): a view whose 32-byte cell lives in the tail of the split
 /// block that produced it.
 const FLAG_SUBSTR_INLINE: u16 = torajs_abi::str::FLAG_SUBSTR_INLINE;
+/// The flags of a view written into a caller's stack record
+/// (`torajs_abi::str::STACK_VIEW_HEADER`); the Substr undefined
+/// sentinel carries the same pair and is told apart by identity.
+const STACK_VIEW_FLAGS: u16 = (torajs_abi::str::STACK_VIEW_HEADER >> 48) as u16;
 
 /// The any world cannot hold an inline view: the cell's storage is
 /// the split block's and dies with it, and the box would point at
@@ -102,23 +106,37 @@ const FLAG_SUBSTR_INLINE: u16 = torajs_abi::str::FLAG_SUBSTR_INLINE;
 /// which the box then owns outright (rc 1 = the box's stake). A
 /// standalone view (FLAG_SUBSTR_VIEW only) owns its own cell and is
 /// refcounted like any heap value, so it is shared as before; the
-/// sentinels never reach here.
+/// sentinels never reach here. A stack view is copied out as well: its
+/// record dies with the frame (or with the next part of a split loop),
+/// and a stake on it is a no-op.
 #[inline]
-unsafe fn materialize_inline_view(p: *mut c_void) -> *mut c_void {
-    // Bit 0 is a Str-tag bit (`FLAG_SUBCLASSED` on other tags).
+unsafe fn materialize_borrowed_view(p: *mut c_void) -> *mut c_void {
     let h = unsafe { &*(p as *const torajs_rc::HeapHeader) };
-    if h.type_tag == torajs_rc::Tag::Str as u16 && h.flags & FLAG_SUBSTR_INLINE != 0 {
+    // the tag first: the flag bits mean other things on other tags, and
+    // the sentinel's identity check is a call
+    if h.type_tag != torajs_rc::Tag::Str as u16 {
+        return p;
+    }
+    // one test keeps a plain heap string on the path it took before
+    // stack views were told apart
+    if h.flags & (FLAG_SUBSTR_INLINE | STACK_VIEW_FLAGS) == 0 {
+        return p;
+    }
+    let borrowed = h.flags & FLAG_SUBSTR_INLINE != 0
+        || (h.flags & STACK_VIEW_FLAGS == STACK_VIEW_FLAGS
+            && p != unsafe { __torajs_substr_undef() } as *mut c_void);
+    if borrowed {
         unsafe { __torajs_substr_to_owned(p as *const u8) }
     } else {
         p
     }
 }
 
-/// A borrowed heap cell made the caller's own: an inline view is
-/// copied out (the copy's rc 1 is the stake), anything else is shared
-/// by one refcount. The answer may be a different cell than `p`.
+/// A borrowed heap cell made the caller's own: an inline or stack view
+/// is copied out (the copy's rc 1 is the stake), anything else is
+/// shared by one refcount. The answer may be a different cell than `p`.
 pub(crate) fn payload_owned(p: *mut c_void) -> *mut c_void {
-    let q = unsafe { materialize_inline_view(p) };
+    let q = unsafe { materialize_borrowed_view(p) };
     if q == p {
         payload_rc_inc(AnySlotTag::Heap as i64, p as i64);
     }
@@ -149,8 +167,13 @@ pub unsafe extern "C" fn __torajs_anyv_box_str_slot(p: *mut c_void) -> AnyValue 
 /// 185 — Substr mirror of [`__torajs_anyv_box_str_slot`]). A Substr
 /// slot carries three shapes: NULL, the Substr-shaped undefined
 /// sentinel view (string index OOB read), or a real heap Substr.
-/// Rc-neutral like every box-family kernel — the caller owns the
-/// stake story.
+/// A standalone heap view is boxed rc-neutral like every box-family
+/// kernel, the caller owning the stake story. An inline or a stack
+/// view, whose storage is not its own, is copied into a fresh owned
+/// string ([`materialize_borrowed_view`]) whose rc 1 the box holds: a
+/// consumer that keeps the box keeps a value that outlives the view,
+/// and the lowering releases the box after a consumer that only reads
+/// it (`LowerCtx::box_for_read`).
 ///
 /// # Safety
 /// `p` is the raw Substr slot value: null or a live Substr cell.
@@ -162,10 +185,7 @@ pub unsafe extern "C" fn __torajs_anyv_box_substr_slot(p: *mut c_void) -> AnyVal
     if p == unsafe { __torajs_substr_undef() } as *mut c_void {
         return VALUE_UNDEFINED;
     }
-    // An inline view is copied out as an owned string the box owns;
-    // the caller's stake on the view cell is a header bump the inline
-    // drop path never reads (rotation 468).
-    box_void_ptr(unsafe { materialize_inline_view(p) })
+    box_void_ptr(unsafe { materialize_borrowed_view(p) })
 }
 
 /// `(tag, …)` half of the Str-slot pair decode (RFC 20260707
@@ -205,9 +225,9 @@ pub unsafe extern "C" fn __torajs_anyv_substr_slot_tag(p: *mut c_void) -> i64 {
 
 /// `(…, value)` half of the Substr-slot pair decode (rotation 185 —
 /// mirror of [`__torajs_anyv_str_slot_value`]): 0 for both nullish
-/// shapes, the pointer + rc_inc for a heap Substr view (the slot
-/// takes its +1; the sentinel's FLAG_STATIC_LITERAL makes the inc a
-/// no-op path it never reaches anyway).
+/// shapes, the pointer + rc_inc for a standalone heap Substr view
+/// (the slot takes its +1), and a fresh owned copy for an inline or a
+/// stack view ([`payload_owned`]).
 ///
 /// # Safety
 /// `p` is the raw Substr slot value: null or a live Substr cell.
@@ -216,14 +236,8 @@ pub unsafe extern "C" fn __torajs_anyv_substr_slot_value(p: *mut c_void) -> i64 
     if p.is_null() || p == unsafe { __torajs_substr_undef() } as *mut c_void {
         0
     } else {
-        // An inline view is copied out as an owned string — rc 1 IS
-        // the slot's +1; a standalone view takes its +1 as before
-        // (rotation 468).
-        let q = unsafe { materialize_inline_view(p) };
-        if q == p {
-            payload_rc_inc(AnySlotTag::Heap as i64, p as i64);
-        }
-        q as i64
+        // a copied-out view's rc 1 IS the slot's +1
+        payload_owned(p) as i64
     }
 }
 

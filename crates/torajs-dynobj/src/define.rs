@@ -378,7 +378,7 @@ pub(crate) unsafe fn define_apply(
         return if throw_on_refusal { 1 } else { 0 };
     }
     // a define landing on a builtin `<Ctor>.prototype` singleton
-    unsafe { crate::proto_note::note_own_write(obj, key) };
+    unsafe { crate::proto_note::note_user_write(obj, key) };
     // Dense-array-full guard — same shape as set.rs. Resize swaps the
     // store inside the header cell — `obj` itself stays valid.
     if unsafe { entries_len(obj) } == unsafe { entries_cap(obj) } {

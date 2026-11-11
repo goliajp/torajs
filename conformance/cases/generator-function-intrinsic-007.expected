@@ -1,0 +1,12 @@
+computed: true true true
+computed any: true true
+toString: function GeneratorFunction() { [native code] }
+toString: function AsyncFunction() { [native code] }
+toString: function AsyncGeneratorFunction() { [native code] }
+Function(): true
+GF(): true
+new GF(): true
+AF(): true
+new AF(): true
+AGF(): true
+new AGF(): true
