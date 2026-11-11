@@ -13,9 +13,7 @@
 use core::ptr;
 use std::sync::atomic::{AtomicU8, Ordering};
 
-use super::{
-    __torajs_microtask_enqueue, KEPT_CLEAR, MT_CAP, MT_HEAD, MT_QUEUE, MT_TAIL, clear_kept_objects,
-};
+use super::{__torajs_microtask_enqueue, KEPT_CLEAR, QUEUE, clear_kept_objects};
 
 /// Set by [`mark_job`]: the job queued where a continuation goes has
 /// been reached.
@@ -29,13 +27,10 @@ unsafe extern "C" fn mark_job(_: i64) {
 /// Answers false when there is none.
 #[inline(always)]
 unsafe fn run_one() -> bool {
-    let head = MT_HEAD.load(Ordering::Relaxed);
-    if head == MT_TAIL.load(Ordering::Relaxed) {
+    if QUEUE.is_empty() {
         return false;
     }
-    let slot = head & (MT_CAP.load(Ordering::Relaxed) - 1);
-    let t = unsafe { *MT_QUEUE.load(Ordering::Relaxed).add(slot) };
-    MT_HEAD.store(head + 1, Ordering::Relaxed);
+    let t = unsafe { QUEUE.pop() };
     unsafe { (t.fn_)(t.arg) };
     unsafe { clear_kept_objects() };
     true
@@ -44,9 +39,8 @@ unsafe fn run_one() -> bool {
 /// The ring is empty: restart the counts, as the drain does.
 #[inline(always)]
 fn reset_if_idle() {
-    if MT_HEAD.load(Ordering::Relaxed) == MT_TAIL.load(Ordering::Relaxed) {
-        MT_HEAD.store(0, Ordering::Relaxed);
-        MT_TAIL.store(0, Ordering::Relaxed);
+    if QUEUE.is_empty() {
+        QUEUE.reset();
     }
 }
 
@@ -67,8 +61,7 @@ pub unsafe extern "C" fn __torajs_microtask_run_until(watch: *const u8) -> i64 {
             return 1;
         }
         if !unsafe { run_one() } {
-            MT_HEAD.store(0, Ordering::Relaxed);
-            MT_TAIL.store(0, Ordering::Relaxed);
+            QUEUE.reset();
             return 0;
         }
     }
@@ -110,17 +103,15 @@ unsafe fn await_byte_run(watch: *const u8) -> i64 {
     unsafe { clear_kept_objects() };
     loop {
         if !unsafe { run_one() } {
-            MT_HEAD.store(0, Ordering::Relaxed);
-            MT_TAIL.store(0, Ordering::Relaxed);
+            QUEUE.reset();
             return 0;
         }
         // SAFETY: the caller's contract; a job may have written it
         let byte = unsafe { ptr::read_volatile(watch) };
         if byte != 0 {
-            if MT_HEAD.load(Ordering::Relaxed) == MT_TAIL.load(Ordering::Relaxed) {
+            if QUEUE.is_empty() {
                 // the job that set it ended at its boundary
-                MT_HEAD.store(0, Ordering::Relaxed);
-                MT_TAIL.store(0, Ordering::Relaxed);
+                QUEUE.reset();
             } else {
                 unsafe { yield_behind() };
             }
@@ -139,11 +130,10 @@ unsafe fn await_byte_run(watch: *const u8) -> i64 {
 /// The caller is the module body (no job is running).
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn __torajs_microtask_yield() -> i64 {
-    if MT_HEAD.load(Ordering::Relaxed) != MT_TAIL.load(Ordering::Relaxed) {
+    if !QUEUE.is_empty() {
         return unsafe { yield_behind() };
     }
-    MT_HEAD.store(0, Ordering::Relaxed);
-    MT_TAIL.store(0, Ordering::Relaxed);
+    QUEUE.reset();
     if !KEPT_CLEAR.load(Ordering::Relaxed).is_null() {
         return unsafe { clear_kept_then_go_on() };
     }
