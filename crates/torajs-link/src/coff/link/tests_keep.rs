@@ -106,7 +106,7 @@ fn a_loaded_member_brings_its_non_comdat_sections_and_drops_unreached_comdats() 
     let archive = lib(&[&used, &unused]);
     let out = link_pe(&PeLinkInput {
         objects: vec![("o.obj", &o)],
-        libs: vec![&archive],
+        libs: PeLibs::Archives(vec![&archive]),
         entry: "start",
         crt_start: false,
     })

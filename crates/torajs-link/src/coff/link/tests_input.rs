@@ -52,7 +52,7 @@ fn undefined(name: &[u8]) -> [u8; 18] {
 fn link(objects: &[&[u8]]) -> Result<PeLinked, PeLinkError> {
     link_pe(&PeLinkInput {
         objects: objects.iter().map(|&o| ("x.obj", o)).collect(),
-        libs: vec![],
+        libs: PeLibs::Archives(vec![]),
         entry: "start",
         crt_start: false,
     })
@@ -212,7 +212,7 @@ fn a_program_definition_overrides_a_loaded_library_members() {
     let archive = lib(&[&member]);
     let out = link_pe(&PeLinkInput {
         objects: vec![("p.obj", &program)],
-        libs: vec![&archive],
+        libs: PeLibs::Archives(vec![&archive]),
         entry: "start",
         crt_start: false,
     })

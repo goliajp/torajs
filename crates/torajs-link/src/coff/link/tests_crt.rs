@@ -44,7 +44,7 @@ const NAMES: [&str; 18] = [
 fn link() -> Linked {
     let input = PeLinkInput {
         objects: vec![("pe_crt.obj", PROGRAM)],
-        libs: Vec::new(),
+        libs: PeLibs::Archives(Vec::new()),
         entry: "main",
         crt_start: true,
     };

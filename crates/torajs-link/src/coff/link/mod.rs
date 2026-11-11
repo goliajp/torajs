@@ -24,12 +24,17 @@ mod tests;
 #[cfg(test)]
 mod tests_crt;
 #[cfg(test)]
+mod tests_image;
+#[cfg(test)]
 mod tests_input;
 #[cfg(test)]
 mod tests_keep;
 
+use torajs_rtimage::image::ImageError;
+
 use crate::coff::crt;
 use crate::coff::read::archive::CoffArError;
+use crate::coff::read::import::CoffImportError;
 use crate::coff::read::object::CoffMemberError;
 use crate::coff::write::image::write_pe;
 use crate::coff::write::layout::{PeImageError, PeLayout};
@@ -44,7 +49,7 @@ pub struct PeLinkInput<'a> {
     /// errors.
     pub objects: Vec<(&'a str, &'a [u8])>,
     /// Archives searched in order for what the objects leave undefined.
-    pub libs: Vec<&'a [u8]>,
+    pub libs: PeLibs<'a>,
     /// The symbol the image starts at, or with `crt_start` the
     /// function the start code calls.
     pub entry: &'a str,
@@ -54,12 +59,35 @@ pub struct PeLinkInput<'a> {
     pub crt_start: bool,
 }
 
+/// The archives a link searches, in search order.
+#[derive(Debug, Clone)]
+pub enum PeLibs<'a> {
+    /// `.lib` files as written.
+    Archives(Vec<&'a [u8]>),
+    /// The runtime image of `.lib` files ([`build_pe_image`]): the same
+    /// members in the same order, without the linker members a link
+    /// does not read.
+    ///
+    /// [`build_pe_image`]: crate::coff::read::image::build_pe_image
+    Image(&'a [u8]),
+}
+
 #[derive(Debug)]
 pub enum PeLinkError {
     /// Input `input` (objects first, then archives) is no `.lib`.
     Archive {
         input: usize,
         err: CoffArError,
+    },
+    /// The runtime image does not parse.
+    Image(ImageError),
+    /// A member of the runtime image's archive `input` (counted as in
+    /// [`PeLinkError::Archive`]) has the import signatures but does not
+    /// decode as a short import.
+    Import {
+        input: usize,
+        member: String,
+        err: CoffImportError,
     },
     Member {
         input: usize,

@@ -1,6 +1,7 @@
 //! Every input of a PE link read once, and the definition each global
 //! name resolves to. Objects named on the link come first, then the
-//! `.lib` members in archive and file order; a name resolves to the
+//! `.lib` members in archive and file order, read from the files or
+//! from their runtime image alike; a name resolves to the
 //! first input defining it, except that a section definition replaces
 //! a common one and a larger copy of an `IMAGE_COMDAT_SELECT_LARGEST`
 //! COMDAT replaces a smaller one. A short import defines `__imp_X`,
@@ -13,9 +14,10 @@ use std::collections::HashMap;
 
 use torajs_pe::{IMAGE_COMDAT_SELECT_LARGEST, IMPORT_OBJECT_CODE};
 use torajs_rtimage::archive::ArMember;
+use torajs_rtimage::image::Image;
 use torajs_rtimage::member_name::MemberName;
 
-use super::{PeLinkError, PeLinkInput};
+use super::{PeLibs, PeLinkError, PeLinkInput};
 use crate::coff::crt::dll_of;
 use crate::coff::read::archive::{CoffArMember, parse_coff_archive};
 use crate::coff::read::comdat::{Comdat, WeakExternal};
@@ -97,18 +99,7 @@ impl<'a> Pool<'a> {
             let name = MemberName::new(name);
             pool.add_object(i, ArMember { name, data })?;
         }
-        for (a, lib) in input.libs.iter().enumerate() {
-            let at = pool.objects + a;
-            let ar =
-                parse_coff_archive(lib).map_err(|err| PeLinkError::Archive { input: at, err })?;
-            for m in ar.members {
-                match m {
-                    CoffArMember::Object(m) => pool.add_object(at, m)?,
-                    CoffArMember::Import { import, .. } => pool.add_import(at, import),
-                }
-            }
-        }
-        let at = pool.objects + input.libs.len();
+        let at = pool.objects + pool.read_libs(&input.libs)?;
         for &(name, data) in crt {
             let name = MemberName::new(name);
             pool.add_object(at, ArMember { name, data })?;
@@ -124,6 +115,49 @@ impl<'a> Pool<'a> {
             }
         }
         Ok(pool)
+    }
+
+    /// Every member of `libs`, archive by archive; the number of
+    /// archives.
+    fn read_libs(&mut self, libs: &PeLibs<'a>) -> Result<usize, PeLinkError> {
+        match *libs {
+            PeLibs::Archives(ref libs) => {
+                for (a, lib) in libs.iter().enumerate() {
+                    let at = self.objects + a;
+                    let ar = parse_coff_archive(lib)
+                        .map_err(|err| PeLinkError::Archive { input: at, err })?;
+                    for m in ar.members {
+                        self.add_member(at, m)?;
+                    }
+                }
+                Ok(libs.len())
+            }
+            PeLibs::Image(bytes) => {
+                let image = Image::parse(bytes).map_err(PeLinkError::Image)?;
+                for a in 0..image.archive_count() {
+                    let at = self.objects + a;
+                    for raw in image.members(a) {
+                        let m = CoffArMember::classify(raw).map_err(|err| PeLinkError::Import {
+                            input: at,
+                            member: raw.name.to_string(),
+                            err,
+                        })?;
+                        self.add_member(at, m)?;
+                    }
+                }
+                Ok(image.archive_count())
+            }
+        }
+    }
+
+    fn add_member(&mut self, input: usize, m: CoffArMember<'a>) -> Result<(), PeLinkError> {
+        match m {
+            CoffArMember::Object(m) => self.add_object(input, m),
+            CoffArMember::Import { import, .. } => {
+                self.add_import(input, import);
+                Ok(())
+            }
+        }
     }
 
     fn add_object(&mut self, input: usize, raw: ArMember<'a>) -> Result<(), PeLinkError> {

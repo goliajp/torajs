@@ -17,7 +17,7 @@ const KERNEL32: &[u8] = include_bytes!("testdata/kernel32.lib");
 fn input(objects: &[&'static [u8]]) -> PeLinkInput<'static> {
     PeLinkInput {
         objects: objects.iter().map(|&o| ("o.obj", o)).collect(),
-        libs: vec![KERNEL32],
+        libs: PeLibs::Archives(vec![KERNEL32]),
         entry: "start",
         crt_start: false,
     }
@@ -290,7 +290,7 @@ fn runtime_archives_leave_only_the_programs_tables_undefined() {
     let bytes: Vec<Vec<u8>> = libs.iter().map(|p| std::fs::read(p).unwrap()).collect();
     let input = PeLinkInput {
         objects: vec![("root.obj", &root)],
-        libs: bytes.iter().map(Vec::as_slice).collect(),
+        libs: PeLibs::Archives(bytes.iter().map(Vec::as_slice).collect()),
         entry: "start",
         crt_start: false,
     };

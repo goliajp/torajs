@@ -9,7 +9,7 @@ use torajs_pe::IMAGE_REL_AMD64_REL32;
 
 use super::TEXT;
 use super::dlls::{dll_of, rows};
-use crate::coff::link::{PeLinkError, PeLinkInput, link_pe};
+use crate::coff::link::{PeLibs, PeLinkError, PeLinkInput, link_pe};
 use crate::coff::write::object::{Object, Target};
 
 #[test]
@@ -162,7 +162,7 @@ fn caller(f: &str) -> Vec<u8> {
 fn link(obj: &[u8]) -> Result<crate::coff::link::PeLinked, PeLinkError> {
     link_pe(&PeLinkInput {
         objects: vec![("t.obj", obj)],
-        libs: Vec::new(),
+        libs: PeLibs::Archives(Vec::new()),
         entry: "main",
         crt_start: false,
     })

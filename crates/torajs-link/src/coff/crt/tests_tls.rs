@@ -4,7 +4,7 @@
 use torajs_pe::IMAGE_REL_AMD64_ADDR64;
 
 use super::TEXT;
-use crate::coff::link::{PeLinkInput, PeLinked, link_pe};
+use crate::coff::link::{PeLibs, PeLinkInput, PeLinked, link_pe};
 use crate::coff::write::object::{Object, RDATA, Target};
 
 /// `main` and `cb` (each a `ret`, 16 bytes apart) and the list
@@ -38,7 +38,7 @@ fn an_inputs_list_null_does_not_hide_its_callbacks() {
         let obj = program(xla);
         let out = link_pe(&PeLinkInput {
             objects: vec![("t.obj", &obj)],
-            libs: Vec::new(),
+            libs: PeLibs::Archives(Vec::new()),
             entry: "main",
             crt_start: false,
         })
