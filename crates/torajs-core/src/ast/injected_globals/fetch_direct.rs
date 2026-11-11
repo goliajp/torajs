@@ -8,9 +8,12 @@
 //!
 //! - an instance of the injected `URL` reads as its `href`, which is
 //!   what WebIDL's `USVString` conversion answers for it;
-//! - any other input that is not a string, and any call with an
-//!   `init`, goes to a helper that takes `any` and converts as the
-//!   value `fetch` does: [`ANY_INPUT`] for an input alone, [`ANY`]
+//! - an `init` written as an object literal of members the typed
+//!   request helper takes becomes that helper's positional arguments
+//!   ([`super::fetch_init`]);
+//! - any other input that is not a string, and any other `init`, goes
+//!   to a helper that takes `any` and converts as the value `fetch`
+//!   does: [`ANY_INPUT`] for an input alone, [`ANY`]
 //!   with an `init`. The conversion throws inside the helper, so the
 //!   call answers a rejected promise as `fetch` must.
 //!
@@ -52,9 +55,10 @@ pub(crate) const ANY_REQUEST: &str = "fetch:any";
 /// object, no use of the global object as a value, and none of the
 /// names this module injects spelled by the program. Read off the
 /// program as written, before anything is injected.
-pub(super) fn direct(ast: &Ast) -> bool {
+pub(super) fn direct(ast: &Ast) -> Option<Direct> {
     let mut reads = 0usize;
     let mut calls = 0usize;
+    let mut with_init = false;
     for e in &ast.exprs {
         match e {
             Expr::Ident(n) if n == super::inject_fetch::NAME => reads += 1,
@@ -62,27 +66,37 @@ pub(super) fn direct(ast: &Ast) -> bool {
             {
                 let spread = |a: &ExprId| matches!(ast.get_expr(*a), Expr::Spread { .. });
                 if !(1..=2).contains(&args.len()) || args.iter().any(spread) {
-                    return false;
+                    return None;
                 }
+                with_init |= super::fetch_init::literal_call(ast, args);
                 calls += 1;
             }
             _ => {}
         }
     }
     let spelled = |n: &str| ast.source_dunder_idents.contains(n);
-    reads == calls
-        && ![DIRECT, ANY_INPUT, ANY].into_iter().any(spelled)
+    let names = [DIRECT, ANY_INPUT, ANY, super::fetch_init::WITH];
+    let direct = reads == calls
+        && !names.into_iter().any(spelled)
         && !super::inject_fetch::written(ast)
         && !super::reads_through_global_object(ast, super::inject_fetch::NAME)
-        && !super::global_value_use(ast)
+        && !super::global_value_use(ast);
+    direct.then_some(Direct { with_init })
+}
+
+/// A program whose `fetch` calls are all direct.
+#[derive(Clone, Copy)]
+pub(super) struct Direct {
+    /// Some call has an object literal as its `init`.
+    pub(super) with_init: bool,
 }
 
 /// Undoes the parse's record of the names this module injects as
 /// spelled by the program: [`direct`] admits only a program that spells
 /// none of them, and the check tells the injected [`DIRECT`] from a
-/// program's own function by that record ([`arg_read`]).
+/// program's own function by that record ([`is_direct`]).
 pub(super) fn unrecord(ast: &mut Ast) {
-    for n in [DIRECT, ANY_INPUT, ANY] {
+    for n in [DIRECT, ANY_INPUT, ANY, super::fetch_init::WITH] {
         ast.source_dunder_idents.remove(n);
     }
 }
@@ -107,27 +121,40 @@ pub(super) fn retarget(ast: &mut Ast) -> bool {
 pub(crate) enum FetchRead {
     /// The input `u` becomes `u.href`.
     Href,
+    /// The call goes to [`super::fetch_init::WITH`], its input read as
+    /// its href when `href`.
+    Init { href: bool },
     /// The call goes to [`ANY_INPUT`].
     AnyInput,
     /// The call goes to [`ANY`].
     Any,
 }
 
-/// How a call of `callee` with `argc` arguments, whose input has type
-/// `ty`, is read; `None` for a call [`DIRECT`] takes as it is, or one
-/// of another function.
-pub(crate) fn arg_read(ast: &Ast, callee: &str, argc: usize, ty: &Type) -> Option<FetchRead> {
-    if callee != DIRECT || ast.source_dunder_idents.contains(DIRECT) {
-        return None;
-    }
-    if argc > 1 {
-        return Some(FetchRead::Any);
-    }
-    match ty {
-        Type::String => None,
-        // an instance of the injected `URL`, whose string is its href
-        t if super::url::printed(ast, t) => Some(FetchRead::Href),
-        _ => Some(FetchRead::AnyInput),
+/// `callee` is the typed function this module injects.
+pub(crate) fn is_direct(ast: &Ast, callee: &str) -> bool {
+    callee == DIRECT && !ast.source_dunder_idents.contains(DIRECT)
+}
+
+/// How a call of [`DIRECT`] with the arguments `args`, whose input has
+/// type `ty`, is read, every argument typed in `types`; `None` for a
+/// call it takes as it is.
+pub(crate) fn arg_read(
+    ast: &Ast,
+    types: &HashMap<ExprId, Type>,
+    args: &[ExprId],
+    ty: &Type,
+) -> Option<FetchRead> {
+    // an instance of the injected `URL`, whose string is its href
+    let href = super::url::printed(ast, ty);
+    let input = *ty == Type::String || href;
+    match args {
+        [_] if *ty == Type::String => None,
+        [_] if href => Some(FetchRead::Href),
+        [_] => Some(FetchRead::AnyInput),
+        [_, init] if input && super::fetch_init::typed(ast, types, *init) => {
+            Some(FetchRead::Init { href })
+        }
+        _ => Some(FetchRead::Any),
     }
 }
 
@@ -158,6 +185,20 @@ pub(crate) fn rewrite_args(
                 }
                 continue;
             }
+            FetchRead::Init { href } => {
+                let input = if href {
+                    let name = "href".to_string();
+                    let e = ast.add_expr(Expr::Member { obj: args[0], name });
+                    types.insert(e, Type::String);
+                    e
+                } else {
+                    args[0]
+                };
+                let ret = returned(types, callee, call);
+                let with = super::fetch_init::rewrite(ast, types, input, args[1], ret);
+                ast.exprs[call.0 as usize] = with;
+                continue;
+            }
             FetchRead::AnyInput => (ANY_INPUT, ANY_INPUT_REQUEST),
             FetchRead::Any => (ANY, ANY_REQUEST),
         };
@@ -165,10 +206,7 @@ pub(crate) fn rewrite_args(
             ast.generator_twin_requests.insert(request.to_string());
             continue;
         }
-        let ret = match types.get(&callee) {
-            Some(Type::Function(_, ret)) => (**ret).clone(),
-            _ => types.get(&call).cloned().unwrap_or(Type::Any),
-        };
+        let ret = returned(types, callee, call);
         let args: Vec<ExprId> = (args.iter())
             .map(|&a| {
                 let ty_ann = "any".to_string();
@@ -181,5 +219,13 @@ pub(crate) fn rewrite_args(
         let fn_ty = Type::Function(vec![Type::Any; args.len()], Box::new(ret));
         types.insert(callee, fn_ty);
         ast.exprs[call.0 as usize] = Expr::Call { callee, args };
+    }
+}
+
+/// What the call `call` of `callee` answers.
+fn returned(types: &HashMap<ExprId, Type>, callee: ExprId, call: ExprId) -> Type {
+    match types.get(&callee) {
+        Some(Type::Function(_, ret)) => (**ret).clone(),
+        _ => types.get(&call).cloned().unwrap_or(Type::Any),
     }
 }

@@ -90,6 +90,136 @@ function __fetch_request(input: any, init: any): string[] {
 }
 "#;
 
+/// The typed request helper a literal `init` is handed to
+/// ([`super::fetch_init`]): the members arrive as strings, so each
+/// conversion is the check alone, and one that fails answers a rejected
+/// promise with the `TypeError` the value `fetch` throws, in the same
+/// order (the headers, a value before its name, then the method, then a
+/// body on GET or HEAD).
+const WITH: &str = r#"
+// a tchar (RFC 9110 §5.6.2)
+function __fetch_tchar(c: number): boolean {
+  return (c >= 97 && c <= 122) || (c >= 65 && c <= 90) || (c >= 48 && c <= 57)
+    || (c < 127 && "!#$%&'*+-.^_`|~".indexOf(String.fromCharCode(c)) >= 0);
+}
+function __fetch_token(s: string): boolean {
+  let ok = s.length > 0;
+  for (let i = 0; ok && i < s.length; i++) {
+    ok = __fetch_tchar(s.charCodeAt(i));
+  }
+  return ok;
+}
+function __fetch_ws(c: number): boolean {
+  return c === 32 || c === 9 || c === 10 || c === 13;
+}
+// a header value with its leading and trailing whitespace removed
+function __fetch_trim(v: string): string {
+  let lo = 0;
+  let hi = v.length;
+  while (lo < hi && __fetch_ws(v.charCodeAt(lo))) {
+    lo++;
+  }
+  while (hi > lo && __fetch_ws(v.charCodeAt(hi - 1))) {
+    hi--;
+  }
+  return lo === 0 && hi === v.length ? v : v.slice(lo, hi);
+}
+// a value with, once trimmed, no NUL, LF or CR
+function __fetch_value_ok(v: string): boolean {
+  const t = __fetch_trim(v);
+  for (let i = 0; i < t.length; i++) {
+    const c = t.charCodeAt(i);
+    if (c === 0 || c === 10 || c === 13) {
+      return false;
+    }
+  }
+  return true;
+}
+function __fetch_bytes_ok(s: string): boolean {
+  for (let i = 0; i < s.length; i++) {
+    if (s.charCodeAt(i) > 255) {
+      return false;
+    }
+  }
+  return true;
+}
+// the header lines, sorted by name, the values of a name but
+// set-cookie combined
+function __fetch_lines(names: string[], values: string[]): string {
+  const sorted: string[] = [];
+  for (let i = 0; i < names.length; i++) {
+    if (sorted.indexOf(names[i]) < 0) {
+      sorted.push(names[i]);
+    }
+  }
+  sorted.sort();
+  let out = "";
+  for (let k = 0; k < sorted.length; k++) {
+    const n = sorted[k];
+    let combined = "";
+    let first = true;
+    for (let i = 0; i < names.length; i++) {
+      if (names[i] !== n) {
+        continue;
+      }
+      if (n === "set-cookie") {
+        out += n + ": " + values[i] + "\n";
+      } else {
+        combined = first ? values[i] : combined + ", " + values[i];
+        first = false;
+      }
+    }
+    if (n !== "set-cookie") {
+      out += n + ": " + combined + "\n";
+    }
+  }
+  return out;
+}
+function __fetch_with(input: string, method: string, names: string[], values: string[], body: string, hasBody: boolean): Promise<Response> {
+  const ns: string[] = [];
+  const vs: string[] = [];
+  let typed = false;
+  // the record converts every key and value before the list is filled
+  for (let i = 0; i < names.length; i++) {
+    if (!__fetch_bytes_ok(names[i]) || !__fetch_bytes_ok(values[i])) {
+      return Promise.reject(new TypeError("Cannot convert a string with a code unit above 255 to a ByteString"));
+    }
+  }
+  for (let i = 0; i < names.length; i++) {
+    if (!__fetch_value_ok(values[i])) {
+      return Promise.reject(new TypeError("Invalid header value: \"" + values[i] + "\""));
+    }
+    if (!__fetch_token(names[i])) {
+      return Promise.reject(new TypeError("Invalid header name: \"" + names[i] + "\""));
+    }
+    const n = names[i].toLowerCase();
+    typed = typed || n === "content-type";
+    ns.push(n);
+    vs.push(__fetch_trim(values[i]));
+  }
+  if (!__fetch_bytes_ok(method)) {
+    return Promise.reject(new TypeError("Cannot convert a string with a code unit above 255 to a ByteString"));
+  }
+  if (!__fetch_token(method)) {
+    return Promise.reject(new TypeError("Invalid HTTP method: \"" + method + "\""));
+  }
+  const u = method.toUpperCase();
+  if (u === "CONNECT" || u === "TRACE" || u === "TRACK") {
+    return Promise.reject(new TypeError("Forbidden HTTP method: \"" + method + "\""));
+  }
+  const standard = u === "DELETE" || u === "GET" || u === "HEAD" || u === "OPTIONS" || u === "POST" || u === "PUT";
+  const m = standard ? u : method;
+  if (hasBody && (m === "GET" || m === "HEAD")) {
+    return Promise.reject(new TypeError("Request with a GET or HEAD method cannot have a body"));
+  }
+  if (hasBody && !typed) {
+    ns.push("content-type");
+    vs.push("text/plain;charset=UTF-8");
+  }
+  return KERNEL(input, m, __fetch_lines(ns, vs), body, hasBody ? 1 : 0).THEN;
+}
+"#;
+
 /// Reads the response string of the fetch kernel: status, header count,
 /// url and reason phrase a line each, a `name:value` line per header,
 /// then the body.
@@ -146,10 +276,16 @@ pub(super) enum Shape {
     /// anything: it takes `any` and converts.
     Value,
     /// Every `fetch` of the program is a direct call, retargeted to
-    /// [`DIRECT`], which takes a string input; the hand-over sends the
-    /// other calls to the helpers that take `any`, injected only once a
-    /// check asked for them ([`super::fetch_direct`]).
-    Direct { any_input: bool, any: bool },
+    /// [`DIRECT`], which takes a string input; the hand-over sends a
+    /// call with a literal `init` to [`WITH`] (`with_init` when some
+    /// call has one) and the other calls to the helpers that take
+    /// `any`, injected only once a check asked for them
+    /// ([`super::fetch_direct`]).
+    Direct {
+        any_input: bool,
+        any: bool,
+        with_init: bool,
+    },
 }
 
 /// The helpers, then the function as `install` spells it: a
@@ -173,7 +309,18 @@ pub(super) fn src(
             out.push_str(HELPERS);
             full_fn("fetch", " = undefined")
         }
-        Shape::Direct { any_input, any } => {
+        Shape::Direct {
+            any_input,
+            any,
+            with_init,
+        } => {
+            if with_init {
+                out.push_str(
+                    &WITH
+                        .replace("KERNEL", KERNEL)
+                        .replace("THEN", &then("input")),
+                );
+            }
             // the lean one's program spells no `Request`, so the input
             // conversion alone is the full one's for it
             let full = any || (any_input && !lean);

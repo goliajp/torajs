@@ -1,0 +1,8 @@
+GET body TypeError true
+bad method TypeError true
+TRACE TypeError true
+bad header TypeError true
+bad value TypeError true
+wide value TypeError true
+manual TypeError true
+request skipped

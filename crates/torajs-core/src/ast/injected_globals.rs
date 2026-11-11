@@ -80,7 +80,7 @@ pub fn inject_web_globals(ast: &mut Ast) {
     let lean = (fetch && !response && !headers)
         .then(|| fetch_demand::lean(ast))
         .flatten();
-    let direct = fetch && fetch_direct::direct(ast);
+    let direct = fetch.then(|| fetch_direct::direct(ast)).flatten();
     // the injected crypto object calls the DOMException factory
     if crypto && inject_crypto::inject(ast) {
         dom = true;
@@ -295,6 +295,7 @@ mod blob_src;
 mod event_src;
 mod fetch_demand;
 pub(crate) mod fetch_direct;
+mod fetch_init;
 mod fetch_src;
 mod headers;
 mod headers_src;

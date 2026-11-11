@@ -11,8 +11,11 @@
 //! (`Headers`' `append`, which `fetch` calls, always). A program
 //! qualifies when
 //! - every `fetch` it spells is the callee of a call with one argument
-//!   that is not spread, so no `init` is ever passed, and nothing reads
-//!   or writes `fetch` another way;
+//!   that is not spread, or with an object literal `init` as well, which
+//!   the typed request helper takes once checked
+//!   ([`super::fetch_init`]; one it does not take asks for the helper
+//!   that converts any `init`, and the program compiles again with the
+//!   full family), and nothing reads or writes `fetch` another way;
 //! - it never spells `Response`, `Headers` or `Request`, so no object of
 //!   the family is made but by `fetch`, and no static is read;
 //! - it spells none of the left-out members, as a member name or as a
@@ -117,7 +120,9 @@ pub(super) fn lean(ast: &Ast) -> Option<Lean> {
             Expr::Call { callee, args } => {
                 let is_fetch = matches!(ast.get_expr(*callee), Expr::Ident(n) if n == super::inject_fetch::NAME);
                 if is_fetch {
-                    if args.len() != 1 || matches!(ast.get_expr(args[0]), Expr::Spread { .. }) {
+                    let input =
+                        args.len() == 1 && !matches!(ast.get_expr(args[0]), Expr::Spread { .. });
+                    if !input && !super::fetch_init::literal_call(ast, args) {
                         return None;
                     }
                     fetch_calls += 1;
@@ -208,7 +213,8 @@ mod tests {
 
     #[test]
     fn an_init_a_value_read_or_a_family_name_is_not() {
-        assert!(!of("fetch(\"u\", { method: \"POST\" });"));
+        assert!(of("fetch(\"u\", { method: \"POST\" });"));
+        assert!(!of("const i: any = {};\nfetch(\"u\", i);"));
         assert!(!of("const f: any = fetch;\nf(\"u\");"));
         assert!(!of("globalThis.fetch = (u: any) => 1;\nfetch(\"u\");"));
         assert!(!of("fetch(\"u\").then((r) => r instanceof Response);"));
