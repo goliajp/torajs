@@ -23,11 +23,11 @@ use std::collections::HashMap;
 use super::pool::Pool;
 use super::reach::{Live, SymKey};
 use super::start::start_size;
-use super::tables::Tables;
 use crate::elf::read::member_obj::ElfMachine;
 use crate::format::{Elf64, ObjectFormat};
 use crate::link_config::LinkConfig;
 use crate::member_record::SectionKind;
+use crate::program_tables::ProgramTables;
 use crate::resolve::SymTable;
 use torajs_elf::{Elf64Ehdr, Elf64Phdr};
 
@@ -80,7 +80,7 @@ pub struct Layout<'a> {
     pub fn_vaddrs: Vec<u64>,
     pub fn_offs: Vec<Option<u64>>,
     pub sections: HashMap<(u32, u32), Placed>,
-    pub tables: Tables,
+    pub tables: ProgramTables,
     pub tables_off: u64,
     pub got_off: u64,
     /// Slot index per GOT key.

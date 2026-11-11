@@ -239,8 +239,6 @@ pub(crate) fn compute_archive_layout_with_required<'a, F: ObjectFormat>(
         user_strings_payload: tp.user_strings_payload,
         user_data_globals_layout: dp.user_data_globals_layout,
         user_vtables_layout: tp.user_vtables_layout,
-        fn_name_table_layout: dp.data_const_layout.fn_name_table_layout.clone(),
-        class_name_table_layout: dp.data_const_layout.class_name_table_layout.clone(),
         data_const_layout: dp.data_const_layout,
         text_rebase_link_values: lp.text_rebase_link_values,
         fn_name_rebase_target_count: lp.fn_name_rebase_target_count,

@@ -159,8 +159,6 @@ mod tests {
             user_strings_payload: Vec::new(),
             user_data_globals_layout: Default::default(),
             user_vtables_layout: Default::default(),
-            fn_name_table_layout: Default::default(),
-            class_name_table_layout: Default::default(),
             data_const_layout: Default::default(),
             text_rebase_link_values: Vec::new(),
             fn_name_rebase_target_count: 0,

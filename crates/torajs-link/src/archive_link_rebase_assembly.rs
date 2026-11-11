@@ -12,13 +12,9 @@
 //! payload builder. Vtables are relative since r506 and never enter
 //! this list.
 
-use crate::class_name_table_layout::class_name_table_rebase_targets_from_layouts;
-use crate::fn_name_table_layout::fn_name_table_rebase_targets_from_layouts;
 use crate::format::{MachO, ObjectFormat};
 use crate::macho::write::chained_fixups_starts::RebaseTarget;
 use crate::macho::write::data_const_layout::DataConstLayout;
-use crate::user_class_layouts_layout::compute_class_layouts_rebase_targets;
-use crate::user_regex_baked_layout::compute_user_regex_baked_rebase_targets;
 use crate::user_strings_layout::UserStringsLayout;
 
 /// Combined rebase output for `compute_archive_layout` Phase 3.
@@ -41,29 +37,15 @@ pub fn assemble_text_rebase_targets(
     fn_vaddrs: &[u64],
     user_strings_layout: &UserStringsLayout,
 ) -> TextRebaseAssembly {
-    let seg_vmaddr_base = data_const_layout.segment_vmaddr;
-    let class_layouts_targets = compute_class_layouts_rebase_targets(
-        &data_const_layout.class_layouts_layout,
-        fn_vaddrs,
-        seg_vmaddr_base,
-        MachO::IMAGE_BASE,
-    );
-    let fn_name_targets = fn_name_table_rebase_targets_from_layouts(
-        &data_const_layout.fn_name_table_layout,
+    let [
+        class_layouts_targets,
+        fn_name_targets,
+        class_name_targets,
+        baked_regex_targets,
+    ] = data_const_layout.tables.rebase_targets(
         fn_vaddrs,
         user_strings_layout,
-        seg_vmaddr_base,
-        MachO::IMAGE_BASE,
-    );
-    let class_name_targets = class_name_table_rebase_targets_from_layouts(
-        &data_const_layout.class_name_table_layout,
-        user_strings_layout,
-        seg_vmaddr_base,
-        MachO::IMAGE_BASE,
-    );
-    let baked_regex_targets = compute_user_regex_baked_rebase_targets(
-        &data_const_layout.baked_regex_layout,
-        seg_vmaddr_base,
+        data_const_layout.segment_vmaddr,
         MachO::IMAGE_BASE,
     );
     let fn_name_rebase_target_count = fn_name_targets.len();

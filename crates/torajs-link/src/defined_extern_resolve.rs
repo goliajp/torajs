@@ -24,9 +24,7 @@
 
 use crate::archive_link::member_data_layouts;
 use crate::archives_merge::MergedArchives;
-use crate::class_name_table_layout::apply_class_name_table_overrides;
 use crate::fn_addr_syms::register_user_fn_syms;
-use crate::fn_name_table_layout::apply_fn_name_table_overrides;
 use crate::format::MachO;
 use crate::layout_types::ArchiveLayout;
 use crate::layout_types::ArchiveLayoutError;
@@ -35,9 +33,7 @@ use crate::macho::write::data_section_layout::DataSectionLayout;
 use crate::macho::write::non_text_layout::NonTextSectionLayout;
 use crate::macho::write::tlv_descriptor_layout::apply_tlv_overrides;
 use crate::resolve::{SymIndex, SymTable};
-use crate::user_class_layouts_layout::apply_user_class_layouts_overrides;
 use crate::user_data_globals_layout::apply_user_data_global_overrides;
-use crate::user_regex_baked_layout::apply_user_regex_baked_overrides;
 use crate::user_strings_emit::apply_user_string_overrides;
 use crate::user_vtables_layout::apply_user_vtable_overrides;
 
@@ -181,17 +177,13 @@ pub(crate) fn link_defined_syms(
     apply_user_string_overrides(&layout.user_strings_layout, &mut syms);
     apply_user_data_global_overrides(&layout.user_data_globals_layout, &mut syms);
     apply_user_vtable_overrides(&layout.user_vtables_layout, &mut syms);
-    apply_user_class_layouts_overrides::<MachO>(
-        &layout.data_const_layout.class_layouts_layout,
-        &mut syms,
-    );
-    apply_fn_name_table_overrides::<MachO>(&layout.fn_name_table_layout, &mut syms);
-    apply_class_name_table_overrides::<MachO>(&layout.class_name_table_layout, &mut syms);
-    // C-5c.2d — outer `___torajs_baked_regex_<i>` syms point at each
-    // entry's `BakedDfaMeta` block in __DATA_CONST. Inner `states_sym`
-    // is not registered (reader goes through chain-LC rebased
-    // `BakedDfaMeta::states_ptr` slot, see C-5c.2b/c).
-    apply_user_regex_baked_overrides(&layout.data_const_layout.baked_regex_layout, &mut syms);
+    // `___torajs_baked_regex_<i>` points at each entry's
+    // `BakedDfaMeta` block; its inner states are reached through the
+    // rebased `states_ptr` slot, so no symbol names them
+    layout
+        .data_const_layout
+        .tables
+        .apply_overrides::<MachO>(&mut syms);
     Ok(syms)
 }
 

@@ -179,10 +179,13 @@ fn check_no_program_regions(layout: &ArchiveLayout) -> Result<(), RtLinkedBuildE
             !layout.user_vtables_layout.entries.is_empty(),
         ),
         ("__DATA_CONST", layout.data_const_layout.has_data_const),
-        ("fn name table", layout.fn_name_table_layout.total_size != 0),
+        (
+            "fn name table",
+            layout.data_const_layout.tables.fn_names.total_size != 0,
+        ),
         (
             "class name table",
-            layout.class_name_table_layout.total_size != 0,
+            layout.data_const_layout.tables.class_names.total_size != 0,
         ),
     ];
     match present.iter().find(|(_, p)| *p) {

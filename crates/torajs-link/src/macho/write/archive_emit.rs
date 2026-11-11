@@ -14,11 +14,9 @@ use super::sign::build_adhoc_codesign_blob;
 use crate::archive_link::{ArchiveLayout, ArchiveLayoutError};
 use crate::archive_link_member_scan::refuse_foreign_members;
 use crate::archives_merge::merge_archive_indexes;
-use crate::class_name_table_layout::build_class_name_table_payload;
 use crate::dead_strip_config::{Retired, Stripped, detach_image, strip_inputs};
 use crate::dead_strip_reach_cache::ReachCache;
 use crate::defined_extern_resolve::{effective_syms, link_defined_syms};
-use crate::fn_name_table_layout::build_fn_name_table_payload;
 use crate::format::{MachO, ObjectFormat};
 use crate::isa_ops::IsaOps;
 use crate::isa_relocs::check_relocs;
@@ -28,7 +26,6 @@ use crate::member_data_rebase_layout::compute_member_data_rebase_targets;
 use crate::phase_timer::PhaseTimer;
 use crate::resolve::{SymLookup, apply_macho_relocs};
 use crate::text_payload::write_text_payload;
-use crate::user_class_layouts_layout::build_user_class_layouts_payload;
 use crate::user_vtables_layout::build_user_vtables_payload;
 
 /// Link a `LinkConfig` against its runtime image into a complete
@@ -125,22 +122,14 @@ fn link(
     );
     t.tick("chained_fixups");
 
-    let [class_lv, fn_name_lv, class_name_lv, baked_regex_lv] = text_rebase_regions(&layout);
     // r506 — relative vtable slots resolve straight off the fn vaddr
     // table; no chain link value is involved.
     let user_vtables_payload =
         build_user_vtables_payload(&layout.user_vtables_layout, &layout.fn_vaddrs);
-    let user_class_layouts_payload =
-        build_user_class_layouts_payload(&layout.data_const_layout.class_layouts_layout, class_lv);
-    let fn_name_table_payload =
-        build_fn_name_table_payload(&layout.fn_name_table_layout, fn_name_lv);
-    let class_name_table_payload =
-        build_class_name_table_payload(&layout.class_name_table_layout, class_name_lv);
-    let user_regex_baked_payload = crate::user_regex_baked_layout::build_user_regex_baked_payload(
-        &layout.data_const_layout.baked_regex_layout,
-        &cfg.baked_regex_entries,
-        baked_regex_lv,
-    );
+    let data_const_payloads = layout
+        .data_const_layout
+        .tables
+        .payloads(&cfg.baked_regex_entries, text_rebase_regions(&layout));
     t.tick("table_payloads");
     let isa = IsaOps::of(cfg.format.isa());
     let resolved = apply_macho_relocs(&isa, &cfg.funcs, &layout.fn_vaddrs, &effective_sym_table);
@@ -160,10 +149,7 @@ fn link(
         &members,
         &resolved,
         &user_vtables_payload,
-        &user_class_layouts_payload,
-        &fn_name_table_payload,
-        &class_name_table_payload,
-        &user_regex_baked_payload,
+        &data_const_payloads,
     )?;
     t.tick("emit_binary");
     let addrs = names.iter().map(|n| effective_sym_table.vaddr(n)).collect();
@@ -202,10 +188,7 @@ fn emit_binary(
     members: &MemberText<'_, '_>,
     resolved: &[crate::resolve::ResolvedFunction],
     user_vtables_payload: &[u8],
-    user_class_layouts_payload: &[u8],
-    fn_name_table_payload: &[u8],
-    class_name_table_payload: &[u8],
-    user_regex_baked_payload: &[u8],
+    data_const_payloads: &[Vec<u8>; 4],
 ) -> Result<Vec<u8>, ArchiveLayoutError> {
     let meta = compute_emit_lc_meta(layout);
     let mut buf: Vec<u8> = Vec::with_capacity(layout.total_size as usize);
@@ -256,10 +239,7 @@ fn emit_binary(
     super::data_const_layout::write_data_const_payload(
         &mut buf,
         &layout.data_const_layout,
-        user_class_layouts_payload,
-        fn_name_table_payload,
-        class_name_table_payload,
-        user_regex_baked_payload,
+        data_const_payloads,
     );
     if meta.has_dyld {
         write_la_ptr_section(&mut buf, layout);
@@ -699,10 +679,7 @@ mod tests {
             &members,
             &resolved,
             &[],
-            &[],
-            &[],
-            &[],
-            &[],
+            &Default::default(),
         )
         .expect("emit");
 
