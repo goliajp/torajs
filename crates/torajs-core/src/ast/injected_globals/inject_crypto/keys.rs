@@ -109,9 +109,9 @@ function __subtle_is_aes_gcm(__s: string): boolean {
 }
 
 // §14.3.1 encrypt / §14.3.2 decrypt with AES-GCM (§29.4): the WebIDL
-// conversions of the arguments, the copy of the data, the normalization
-// to AesGcmParams (its members read in order: name, additionalData,
-// iv, tagLength), the key's usages, then the operation
+// conversions of the arguments, the normalization to AesGcmParams (its
+// members read in order: name, additionalData, iv, tagLength), the copy
+// of the data, the key's usages, then the operation
 function __subtle_aes_gcm(__algorithm: any, __key: any, __data: any, __decrypt: boolean): Promise<any> {
   try {
     let __alg: any = __algorithm;
@@ -121,7 +121,7 @@ function __subtle_aes_gcm(__algorithm: any, __key: any, __data: any, __decrypt: 
     if (!__CryptoKey.__is(__key)) {
       return Promise.reject(new TypeError("The key argument must be a CryptoKey"));
     }
-    const __bytes: any = __torajs_subtle_digest(4, __data);
+    __torajs_subtle_digest(0, __data);
     let __name: string = "";
     if (typeof __alg === "string") {
       __name = __alg;
@@ -164,6 +164,7 @@ function __subtle_aes_gcm(__algorithm: any, __key: any, __data: any, __decrypt: 
         return Promise.reject(new TypeError("AesGcmParams: tagLength: outside the octet range"));
       }
     }
+    const __bytes: any = __torajs_subtle_digest(4, __data);
     const __out: any = __CryptoKey.__op(__key, __decrypt, __tag, __iv, __aad, __bytes);
     if (__out === null) {
       return Promise.reject(__DOMException_new("The key does not allow this operation", "InvalidAccessError"));
