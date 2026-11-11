@@ -138,6 +138,10 @@ pub use safe::stack_limit;
 
 pub mod spawn;
 
+#[cfg(not(target_os = "windows"))]
+pub mod net;
+#[cfg(target_os = "windows")]
+#[path = "net_windows.rs"]
 pub mod net;
 
 mod host;
