@@ -2,12 +2,16 @@
 //! nothing observable moving ([`splits`]).
 //!
 //! The deviation left with the program-wide switch on
-//! ([`super::DynBodies::enabled`]; a class, `using` or bare `let`, or
-//! a `var` name declared twice keeps it off): each memo of a cycle keeps its own error, where
+//! ([`super::DynBodies::enabled`]; a class but one of a built-in
+//! module whose definition runs no code ([`splits_at`]), `using` or
+//! bare `let`, or a `var` name declared twice keeps it off): each memo of a cycle keeps its own error, where
 //! §16.2.1.6.1.3 gives the whole strongly connected component one
 //! `[[EvaluationError]]`.
 
 use crate::ast::{Ast, Expr, Stmt};
+
+mod class_inert;
+pub(in crate::modules) use class_inert::{class_defines_inert, decl_of};
 
 /// Whether a module only an `import()` reaches splits: its function
 /// declarations land at the top level and initialize at program start,
@@ -76,6 +80,32 @@ pub(in crate::modules) fn splits_keeping(
     all && vars_once(lib_section)
 }
 
+/// [`splits`] for the module at `path`. A built-in module's class
+/// declarations land beside its functions when defining one runs
+/// nothing ([`class_defines_inert`], well-known symbol member
+/// names allowed): no code but the module and the built-in modules
+/// importing it can name the class, and none of them reads it before
+/// the module evaluates, so defining it at program start moves nothing
+/// a program can observe. One deviation stays: a statement of the
+/// module's body ahead of the declaration that reads the class,
+/// directly or through a hoisted function, throws a ReferenceError by
+/// the specification (the binding is still uninitialized) and reads the
+/// class here. That is acceptable only for built-in modules, whose
+/// source never names a class ahead of its declaration.
+pub(in crate::modules) fn splits_at(
+    ast: &Ast,
+    lib_section: &[Stmt],
+    inits_wait: bool,
+    path: &std::path::Path,
+) -> bool {
+    if !crate::modules::load_builtin::is_builtin(path) {
+        return splits(ast, lib_section, inits_wait);
+    }
+    splits_keeping(ast, lib_section, inits_wait, |c| {
+        class_defines_inert(ast, lib_section, c, true)
+    })
+}
+
 /// A single-name `let` / `const` / `var` with an initializer: the one
 /// declaration whose initialization waits.
 pub(in crate::modules) fn init_waits(ast: &Ast, s: &Stmt) -> bool {
@@ -119,11 +149,14 @@ pub(in crate::modules) struct Deferred<'a> {
     pub(in crate::modules) inits: bool,
 }
 
+/// A function, a type, an ambient declaration, or the empty statement
+/// an overload signature parses to.
 fn declares_no_value(s: &Stmt) -> bool {
-    matches!(
-        s,
-        Stmt::FnDecl { .. } | Stmt::TypeDecl { .. } | Stmt::AmbientDecl { .. }
-    )
+    match s {
+        Stmt::FnDecl { .. } | Stmt::TypeDecl { .. } | Stmt::AmbientDecl { .. } => true,
+        Stmt::Block(b) => b.is_empty(),
+        _ => false,
+    }
 }
 
 /// A `var` anywhere in the statement, outside a nested function.
@@ -159,6 +192,51 @@ mod tests {
                    console.log(a, g());\n\
                    if (a) { let y = 1; console.log(y); }\n";
         assert!(splits(src));
+    }
+
+    #[test]
+    fn an_overload_signature_splits() {
+        let src = "export function f(a: string): string;\n\
+                   export function f(a: number): number;\n\
+                   export function f(a: any): any { return a; }\n\
+                   console.log(f(1));\n";
+        assert!(splits(src));
+    }
+
+    /// [`super::splits_at`] of `src` as the built-in module `node:x`.
+    fn builtin_splits(src: &str) -> bool {
+        let tokens = crate::lexer::tokenize(src).expect("tokenize");
+        let mut ast = crate::parser::parse(src, &tokens).expect("parse");
+        let stmts = std::mem::take(&mut ast.stmts);
+        let section = crate::modules::split_decls::split_declarations(&ast, stmts);
+        super::splits_at(&ast, &section, true, std::path::Path::new("node:events"))
+    }
+
+    #[test]
+    fn a_built_in_module_keeps_a_class_whose_definition_runs_nothing() {
+        for src in [
+            "class A {}\nexport class B extends A { m() { return 1; } }\n",
+            "class D extends Error { static get k() { return 1; } }\n",
+            "class I { [Symbol.iterator]() { return [][Symbol.iterator](); } }\n",
+            "class Q { [Symbol.asyncIterator]() {} get [Symbol.toStringTag]() { return \"Q\"; } }\n",
+        ] {
+            assert!(builtin_splits(src), "{src}");
+            assert!(!splits(src), "{src}");
+        }
+        for src in [
+            "class S { static n = 1; }\n",
+            "class B { static { console.log(1); } }\n",
+            "const k = \"m\";\nclass K { [k]() {} }\n",
+            "function mk() { return class {}; }\nconst Base = mk();\nclass H extends Base {}\n",
+            "import { E } from \"node:x\";\nclass C extends E {}\n",
+            "class L extends M {}\nclass M {}\n",
+            "class G extends Math {}\n",
+            "function F() {}\nclass J extends F {}\n",
+            "class W { [Symbol.foo]() {} }\n",
+            "const Symbol = { asyncIterator: \"m\" };\nclass V { [Symbol.asyncIterator]() {} }\n",
+        ] {
+            assert!(!builtin_splits(src), "{src}");
+        }
     }
 
     #[test]

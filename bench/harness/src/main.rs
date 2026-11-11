@@ -393,7 +393,7 @@ fn run_cmd(bench_dir: &Path, args: &[String]) -> Result<bool> {
             r.runner, r.entries_found, r.check
         );
     }
-    let (rows, calibration) = passes::Passes {
+    let passes = passes::Passes {
         cases: &cases,
         runners: &runners,
         runs,
@@ -403,7 +403,14 @@ fn run_cmd(bench_dir: &Path, args: &[String]) -> Result<bool> {
         calibration_bin,
         cache: Some(&checked),
     }
-    .run()?;
+    .run();
+    let (rows, calibration) = match passes {
+        Ok(r) => r,
+        Err(e) => {
+            let _ = std::fs::remove_dir_all(&work_dir);
+            return Err(e);
+        }
+    };
     report.calibration = calibration;
     cache_record.count_rows(&rows);
     report.artifact_cache = Some(cache_record);

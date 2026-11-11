@@ -1,0 +1,6 @@
+GET /204 204 content-length: undefined transfer-encoding: undefined body: ""
+GET /204w 204 content-length: undefined transfer-encoding: undefined body: ""
+GET /304 304 content-length: undefined transfer-encoding: undefined body: ""
+HEAD / 200 content-length: undefined transfer-encoding: undefined body: ""
+GET / 200 content-length: 5 transfer-encoding: undefined body: "hello"
+closed

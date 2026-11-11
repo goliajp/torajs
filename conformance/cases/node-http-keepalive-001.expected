@@ -1,0 +1,16 @@
+server: GET /whole keep-alive
+client: /whole 200 keep-alive
+  content-length: 5
+  transfer-encoding: undefined
+  body: "whole"
+server: GET /chunked keep-alive
+client: /chunked 200 keep-alive
+  content-length: undefined
+  transfer-encoding: chunked
+  body: "part one, part two"
+server: GET /close close
+client: /close 200 close
+  content-length: 5
+  transfer-encoding: undefined
+  body: "whole"
+closed

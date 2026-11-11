@@ -1,0 +1,9 @@
+false null 0
+text/plain text/plain true
+[["content-type","text/plain"],["x-two","2"]]
+a, b 1 null
+[["accept","a, b"],["x-one","1"]]
+1 changed a, b
+["accept","x-one"]
+[["k","v"],["k2","w"]]
+1 true

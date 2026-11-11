@@ -165,6 +165,13 @@ cases = ["throw-catch-100k", "throw-unwind-depth8-1m", "error-new-catch-100k"]
 weight = 10
 cases = ["startup"]
 
+# server and client in one process over 127.0.0.1, one connection per
+# request: the request path of a web service, framing and sockets
+# included
+[categories.network]
+weight = 8
+cases = ["echo-server-rps", "http-json-rps"]
+
 # Substrate gaps — categories with no cases yet (bench coverage
 # backlog; substrate work required before these can ship):
 #

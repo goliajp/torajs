@@ -1,0 +1,25 @@
+a.txt 5 text/plain 42 abcde
+true true false
+65533 7
+NaN 0
+1.9 1
+-1.9 -1
+0 0
+100000000000000000000 7766279631452242000
+9223372036854776000 -9223372036854776000
+-9223372036854780000 9223372036854772000
+12 12
+null 0
+number true
+TypeError TypeError
+TypeError TypeError
+TypeError
+3
+0 2 Blob File
+[object Blob] [object File]
+size,type,slice,text,arrayBuffer,bytes name,lastModified
+true true
+File false false true
+function undefined true true
+true q.txt 3 1 1
+function function

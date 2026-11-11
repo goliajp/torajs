@@ -4,11 +4,11 @@
 //! and keeps the executable's path and the process's start under
 //! `/proc/self`. No libc is reached: the static target links none.
 
-use core::ffi::{CStr, c_void};
+use core::ffi::c_void;
 use core::sync::atomic::AtomicU32;
 
 use crate::arch::{syscall3, syscall6};
-use crate::host::HttpError;
+use crate::host::{HttpError, HttpRequest, HttpResponse};
 use crate::safe::{Errno, close, getcwd, getdents64, open, readlink, write};
 use crate::sysno::*;
 
@@ -240,7 +240,7 @@ pub(super) fn main_stack_size(limit: u64) -> u64 {
 
 /// Linux gives the runtime no HTTP client.
 #[inline]
-pub(super) fn http_get(_url: &CStr, _body: &mut Vec<u8>) -> Result<i64, HttpError> {
+pub(super) fn http_send(_req: &HttpRequest<'_>, _resp: &mut HttpResponse) -> Result<(), HttpError> {
     Err(HttpError::NoClient)
 }
 

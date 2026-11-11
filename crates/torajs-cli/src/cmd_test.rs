@@ -9,13 +9,18 @@
 //! file that exits with a failure none of its tests reported. With
 //! `--test-only` a file runs with `TORAJS_TEST_ONLY=1` too, and then
 //! runs only its tests marked `only`, as under `node --test --test-only`.
+//! `--test-name-pattern` / `--test-skip-pattern` are checked here and
+//! passed on to each file's build, which bakes them into its `test`
+//! module.
 
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode, Stdio};
 use std::time::Instant;
 
 use crate::cmd_test_files::test_files;
+use crate::test_pattern_arg::take_test_pattern;
 use crate::util::rand_suffix;
+use torajs_core::modules::test_patterns::TestPatterns;
 
 const COUNTS: &str = "\u{1}torajs-test ";
 const FAILURE: &str = "\u{1}torajs-test-failure\n";
@@ -39,12 +44,29 @@ struct Totals {
 
 pub(crate) fn run(args: &[String]) -> ExitCode {
     let start = Instant::now();
-    let only = args.iter().any(|a| a == "--test-only");
-    let paths: Vec<String> = args
-        .iter()
-        .filter(|a| *a != "--test-only")
-        .cloned()
-        .collect();
+    let mut only = false;
+    let mut paths: Vec<String> = Vec::new();
+    // the patterns, checked here and handed to each file's build
+    let mut patterns = TestPatterns::default();
+    let mut forward: Vec<&str> = Vec::new();
+    let mut i = 0;
+    while i < args.len() {
+        match take_test_pattern(args, &mut i, &mut patterns) {
+            Some(Ok((flag, value))) => forward.extend([flag, value]),
+            Some(Err(e)) => {
+                eprintln!("error: {e}");
+                return ExitCode::from(2);
+            }
+            None => {
+                if args[i] == "--test-only" {
+                    only = true;
+                } else {
+                    paths.push(args[i].clone());
+                }
+                i += 1;
+            }
+        }
+    }
     let files = match test_files(&paths) {
         Ok(f) => f,
         Err(e) => {
@@ -70,7 +92,7 @@ pub(crate) fn run(args: &[String]) -> ExitCode {
     }
     let mut totals = Totals::default();
     for (i, file) in files.iter().enumerate() {
-        let out = run_file(&tr, file, &dir.join(format!("t{i}")), only);
+        let out = run_file(&tr, file, &dir.join(format!("t{i}")), (only, &forward));
         print!("{}", totals.add(file, out));
     }
     let _ = std::fs::remove_dir_all(&dir);
@@ -90,13 +112,16 @@ struct FileRun {
     ms: f64,
 }
 
-fn run_file(tr: &Path, file: &Path, bin: &Path, only: bool) -> FileRun {
+/// `only` is `--test-only`; `patterns`, the pattern flags for the
+/// build.
+fn run_file(tr: &Path, file: &Path, bin: &Path, (only, patterns): (bool, &[&str])) -> FileRun {
     let start = Instant::now();
     let built = Command::new(tr)
         .arg("build")
         .arg(file)
         .arg("-o")
         .arg(bin)
+        .args(patterns)
         .stdout(Stdio::null())
         .status();
     if !built.is_ok_and(|s| s.success()) {

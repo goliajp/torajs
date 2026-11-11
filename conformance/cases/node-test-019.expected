@@ -1,0 +1,19 @@
+before hooks
+beforeEach k
+in k
+afterEach k
+after hooks
+▶ hooks
+  ✔ k
+✔ hooks
+﹣ marks # escaped skip
+ℹ d
+✔ later # TODO
+ℹ tests 4
+ℹ suites 0
+ℹ pass 2
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 1
+ℹ todo 1
+ℹ duration_ms *

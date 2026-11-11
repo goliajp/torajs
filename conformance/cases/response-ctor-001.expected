@@ -1,0 +1,24 @@
+201 true Made default true false
+1 text/plain;charset=UTF-8
+false true function 0
+hello true
+read twice TypeError
+200 true true null
+"" false
+false false
+application/json
+2 2
+202 application/json
+{"n":3,"s":"x"}
+copy copy 1
+clone used TypeError true
+error 0 false true
+status 99 RangeError true
+status 600 RangeError true
+status 204 body TypeError true
+204
+bad statusText TypeError true
+bad header TypeError true
+bad json TypeError true
+parse SyntaxError
+12345 text/plain;charset=UTF-8

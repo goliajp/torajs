@@ -1,0 +1,7 @@
+# One process serves and requests on 127.0.0.1: n GET requests for
+# /item/<i>, at most c in flight; the server answers JSON.stringify of a
+# record named by argv, the client JSON.parse-s it and sums `score`.
+# Every request goes out with `Connection: close` (and, in main.ts,
+# `agent: false`), so each runtime opens one TCP connection per request,
+# as in echo-server-rps.
+args = "2000 8 item"

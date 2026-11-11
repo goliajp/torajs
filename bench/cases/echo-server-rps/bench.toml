@@ -1,0 +1,8 @@
+# One process serves and requests on 127.0.0.1: n POST requests, at most
+# c in flight, each body `<prefix><i>` echoed back by the server.
+# Every request goes out with `Connection: close` (and, in main.ts,
+# `agent: false`), so each runtime opens one TCP connection per request:
+# the http module's client pools no sockets, while bun's and Node's
+# globalAgent keep connections alive by default. The reading is
+# requests per second with a connect, an accept and a close in each.
+args = "2000 8 payload-"

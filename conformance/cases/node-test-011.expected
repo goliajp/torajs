@@ -1,0 +1,18 @@
+point true true 1 2 3
+call 2 1 2 true true true undefined
+plain call undefined 1 undefined 3
+class true 5 true true
+class called: true true undefined
+object result 1 true true
+no original object true false
+implementation 20 true true
+arrow: true 0
+✔ new on a mock
+ℹ tests 1
+ℹ suites 0
+ℹ pass 1
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms *

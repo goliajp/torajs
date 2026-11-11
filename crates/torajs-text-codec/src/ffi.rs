@@ -6,7 +6,8 @@
 use core::ffi::{c_char, c_void};
 
 use torajs_anyvalue::nanbox::{AnyValue, as_void_ptr};
-use torajs_buffer::arraybuffer::buffer_source;
+// the decoders of other encodings (torajs-text-legacy) read their input through it too
+pub use torajs_buffer::arraybuffer::buffer_source;
 use torajs_buffer::typedarray::{Kind, is_typedarray, kind_of, resolve};
 use torajs_rc::str_wtf8::StrWtf8;
 
@@ -69,15 +70,15 @@ pub unsafe extern "C" fn __torajs_text_encoded_len(s: *const c_void, units: f64)
 }
 
 /// Where a decoder's state sits in its six-byte state array.
-const PENDING_LEN: usize = 0;
+pub const PENDING_LEN: usize = 0;
 const PENDING: usize = 1;
-const BOM_SEEN: usize = 4;
-const DO_NOT_FLUSH: usize = 5;
+pub const BOM_SEEN: usize = 4;
+pub const DO_NOT_FLUSH: usize = 5;
 
 /// The bits of `decode`'s flags argument.
-const FATAL: u32 = 1;
-const IGNORE_BOM: u32 = 2;
-const STREAM: u32 = 4;
+pub const FATAL: u32 = 1;
+pub const IGNORE_BOM: u32 = 2;
+pub const STREAM: u32 = 4;
 
 /// `TextDecoder.prototype.decode(input, options)`: an owned Str, or
 /// null with a pending TypeError when `input` is no BufferSource or a

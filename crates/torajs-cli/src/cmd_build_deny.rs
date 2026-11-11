@@ -28,12 +28,31 @@ use torajs_target::{Capability, CapabilitySet};
 use crate::cmd_build_glue::Glue;
 
 /// Each host kernel by the capability it exercises, with the entry
-/// that refuses it.
-const KERNELS: [(Capability, &str, &str); 1] = [(
-    Capability::NetOut,
-    "__torajs_fetch_sync",
-    "__torajs_fetch_not_capable",
-)];
+/// that refuses it. A socket's other kernels act on a handle only
+/// listen and connect hand out, so refusing these two refuses them.
+const KERNELS: [(Capability, &str, &str); 4] = [
+    (
+        Capability::NetOut,
+        "__torajs_fetch_sync",
+        "__torajs_fetch_not_capable",
+    ),
+    // the refusal reads no argument, so it stands in for both
+    (
+        Capability::NetOut,
+        "__torajs_fetch_response",
+        "__torajs_fetch_not_capable",
+    ),
+    (
+        Capability::NetListen,
+        "__torajs_net_listen",
+        "__torajs_net_not_capable",
+    ),
+    (
+        Capability::NetOut,
+        "__torajs_net_connect",
+        "__torajs_net_not_capable",
+    ),
+];
 
 /// What `--deny-net` leaves out.
 pub(crate) const DENY_NET: CapabilitySet =
@@ -270,7 +289,7 @@ mod tests {
     /// defines it, and nothing else may name it.
     #[test]
     fn only_the_program_calls_a_kernel() {
-        let allowed = ["torajs-core", "torajs-cli", "torajs-fetch"];
+        let allowed = ["torajs-core", "torajs-cli", "torajs-fetch", "torajs-net-rt"];
         let callers = naming(&allowed, &KERNELS.map(|(_, k, _)| k));
         assert!(
             callers.is_empty(),
@@ -290,6 +309,40 @@ mod tests {
             callers.is_empty(),
             "a crate other than the kernel's calls the host network: {callers:?}"
         );
+    }
+
+    /// A socket is opened only by the listen and connect kernels, so
+    /// refusing them denies both capabilities only while no other
+    /// crate opens one.
+    #[test]
+    fn only_the_socket_kernels_open_a_socket() {
+        // spelled in two halves so this file does not name it
+        let open = ["socket", "_tcp_v4"].concat();
+        let callers = naming(&["torajs-syscall", "torajs-net-rt"], &[&open]);
+        assert!(
+            callers.is_empty(),
+            "a crate other than the socket kernels' opens a socket: {callers:?}"
+        );
+    }
+
+    #[test]
+    fn listening_and_connecting_are_refused_by_their_own_capability() {
+        let kernels = ["___torajs_net_listen", "___torajs_net_connect"];
+        let calls: Vec<_> = kernels.iter().flat_map(|k| caller_of(k)).collect();
+        let refused = |deny| {
+            let stubs = deny_stubs::<Arm64>("_", deny, &calls);
+            (stubs.iter()).map(|s| s.sym.clone()).collect::<Vec<_>>()
+        };
+        let listen = CapabilitySet::of(Capability::NetListen);
+        assert_eq!(refused(listen), ["___torajs_net_listen"]);
+        let out = CapabilitySet::of(Capability::NetOut);
+        assert_eq!(refused(out), ["___torajs_net_connect"]);
+        assert_eq!(refused(DENY_NET).len(), 2);
+        let mut placed = calls.clone();
+        retarget_denied("_", listen, &mut placed);
+        assert!(!named(&placed, "___torajs_net_listen"));
+        assert!(named(&placed, "___torajs_net_connect"));
+        assert!(named(&placed, "___torajs_net_not_capable"));
     }
 
     /// The sources of every crate not in `allowed` that name any of

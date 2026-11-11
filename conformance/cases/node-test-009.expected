@@ -1,0 +1,21 @@
+own 0 0
+hasOwn false false false
+in true true true
+proto TestContext true
+name function undefined false true
+mock function undefined false true
+test function true false true
+values context shape true function
+same proto true inner false
+✔ context shape
+▶ a subtest's context
+  ✔ inner
+✔ a subtest's context
+ℹ tests 3
+ℹ suites 0
+ℹ pass 3
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms *

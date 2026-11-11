@@ -47,14 +47,20 @@ unsafe fn replace_slot(err: *mut c_void, off: usize, s: *mut u8) {
     unsafe { __torajs_str_drop(old) };
 }
 
-/// `fetch(url)` under `--deny-net`: a promise already rejected with
+/// The request kernel under `--deny-net`: a promise already rejected with
 /// the `NotCapable` error.
 ///
 /// # Safety
 ///
-/// No precondition: the url is never read.
+/// No precondition: no argument is read.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn __torajs_fetch_not_capable(_url: *mut c_void) -> *mut c_void {
+pub unsafe extern "C" fn __torajs_fetch_not_capable(
+    _url: *mut c_void,
+    _method: *mut c_void,
+    _headers: *mut c_void,
+    _body: *mut c_void,
+    _has_body: f64,
+) -> *mut c_void {
     let message = str_of(MESSAGE);
     let err = unsafe { __torajs_make_error(message as *mut c_void) };
     // the instance's field took its own reference

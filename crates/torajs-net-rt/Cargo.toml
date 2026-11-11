@@ -1,0 +1,32 @@
+[package]
+name = "torajs-net-rt"
+description = "The kernels behind the torajs AOT TypeScript runtime's built-in `http` module: IPv4 TCP sockets on one poll loop, with HTTP/1.1 messages parsed and encoded by torajs-http1."
+keywords = ["torajs", "http", "net", "runtime", "ffi"]
+categories = ["network-programming"]
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+authors.workspace = true
+publish = false
+
+[lints]
+workspace = true
+
+# Dual emit like every runtime crate: `rlib` for workspace builds,
+# `staticlib` for the in-house link pipeline. Being a separate archive
+# member is load-bearing: only a program that imports `http` links it.
+[lib]
+crate-type = ["rlib", "staticlib"]
+
+[dependencies]
+torajs-abi = { path = "../torajs-abi" }
+torajs-http1 = { path = "../torajs-http1" }
+torajs-syscall = { path = "../torajs-syscall" }
+# the Uint8Array cells bodies go out of and come in through; the members
+# this archive shares resolve to the torajs-buffer archive listed before it
+torajs-buffer = { path = "../torajs-buffer" }
+torajs-anyvalue = { path = "../torajs-anyvalue" }
+# The string, array, promise, refcount and microtask kernels resolve at
+# `tr build` link time against their own archives.

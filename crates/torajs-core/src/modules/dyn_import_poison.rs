@@ -209,9 +209,10 @@ pub(super) fn collect_decl_names(stmts: &[Stmt], out: &mut HashSet<String>) {
 /// Parse the candidate into a throwaway arena. `None` = unreadable —
 /// not a candidate; `Some(Err(reason))` = readable but not module code
 /// tr compiles (the same three judgements `load_lib_section` makes of
-/// a requested module, minus the link).
+/// a requested module, minus the link). A built-in module's source is
+/// read as the walk reads it.
 pub(super) fn speculative_probe(path: &Path) -> Option<Result<Ast, String>> {
-    let src = std::fs::read_to_string(path).ok()?;
+    let (src, _) = super::load_builtin::module_text(path).ok()?;
     let dialect = parser::Dialect::of_path(path);
     let tokens = match lexer::tokenize_as(&src, false, dialect) {
         Ok(t) => t,

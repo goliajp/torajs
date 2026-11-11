@@ -164,15 +164,16 @@ impl Passes<'_> {
                     }
                     busy_snapshot(&label);
                     if tries == CELL_REDOS {
-                        eprintln!(
-                            "⚠ {label}: still bracketed by a busy probe after {tries} redos \
-                             ({:.3} / {:.3} ms, floor {:.3}); pass {pass} is contaminated",
+                        // a contaminated pass fails the run whatever the other cells
+                        // read, so the rest of the run would be time spent for nothing
+                        anyhow::bail!(
+                            "CONTAMINATED: {label}: still bracketed by a busy probe after \
+                             {tries} redos ({:.3} / {:.3} ms, floor {:.3}); pass {pass} is \
+                             contaminated, the run ends here",
                             pre.ms,
                             post.ms,
                             p.floor_ms()
                         );
-                        rec.dirty.push(label.clone());
-                        break outcome;
                     }
                     tries += 1;
                     eprintln!(
@@ -309,6 +310,86 @@ mod tests {
         sorted.sort_unstable();
         assert_eq!(sorted, (0..46).collect::<Vec<_>>());
         assert_ne!(Shuffle(44 | 1).order(46), a);
+    }
+
+    /// A probe that turns slow once the floor is taken keeps the first cell
+    /// bracketed by a busy probe through every redo: the run ends there,
+    /// failed, and the second cell never runs.
+    #[test]
+    fn a_contaminated_pass_ends_the_run() {
+        use std::os::unix::fs::PermissionsExt;
+        let t = crate::testdir::TempDir::new("contaminated");
+        let ran = t.0.join("ran");
+        let counter = t.0.join("probes");
+        // 5 floor probes and the pass's first probe, three runs each, are fast
+        let probe = t.0.join("probe.sh");
+        std::fs::write(
+            &probe,
+            format!(
+                "#!/bin/sh\nn=$(cat {c} 2>/dev/null || echo 0); n=$((n + 1)); echo $n > {c}\n\
+                 [ \"$n\" -le 18 ] || sleep 0.3\n",
+                c = counter.display()
+            ),
+        )
+        .unwrap();
+        std::fs::set_permissions(&probe, std::fs::Permissions::from_mode(0o755)).unwrap();
+        let cases: Vec<Case> = ["one", "two"]
+            .iter()
+            .map(|name| {
+                let dir = t.0.join(name);
+                std::fs::create_dir_all(&dir).unwrap();
+                std::fs::write(
+                    dir.join("main.c"),
+                    format!("echo hi\necho {name} >> {}\n", ran.display()),
+                )
+                .unwrap();
+                Case {
+                    name: (*name).into(),
+                    dir,
+                    expected_stdout: "hi\n".into(),
+                    run_warmup: 0,
+                    run_runs: 1,
+                    compile_warmup: 0,
+                    compile_runs: 1,
+                    tolerance: 0,
+                    args: Vec::new(),
+                }
+            })
+            .collect();
+        let runners = [Runner {
+            name: "cp".into(),
+            detect: "/bin/echo cp-1.0".into(),
+            src_filename: "main.c".into(),
+            compile: Some("/bin/cp {src} {out}".into()),
+            run: "/bin/sh {out}".into(),
+            phases_env: None,
+            cache: false,
+        }];
+        let err = Passes {
+            cases: &cases,
+            runners: &runners,
+            runs: 2,
+            work_dir: &t.0,
+            workspace: &t.0,
+            seed: 7,
+            calibration_bin: Some(probe.to_string_lossy().to_string()),
+            cache: None,
+        }
+        .run()
+        .expect_err("a contaminated pass fails the run");
+        assert!(err.to_string().starts_with("CONTAMINATED: "), "{err}");
+        let lines = std::fs::read_to_string(&ran).unwrap();
+        let lines: Vec<&str> = lines.lines().collect();
+        assert!(!lines.is_empty());
+        assert!(lines.iter().all(|l| *l == lines[0]), "{lines:?}");
+        // floor + first probe 18, then 1 + CELL_REDOS brackets of two probes:
+        // a pause read takes 6 runs, a plain one 3
+        let probes: usize = std::fs::read_to_string(&counter)
+            .unwrap()
+            .trim()
+            .parse()
+            .unwrap();
+        assert_eq!(probes, 18 + 3 + CELL_REDOS * (6 + 3));
     }
 
     /// The first try rejects an entry whose file changed after the check

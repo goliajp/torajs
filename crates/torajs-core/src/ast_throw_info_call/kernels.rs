@@ -124,11 +124,8 @@ pub(super) fn synthetic_kernel_raises(name: &str, args: &[ExprId]) -> bool {
     }
     // the text codec classes' kernels record a TypeError (no
     // Uint8Array / BufferSource, a fatal decoder's ill-formed input)
-    {
-        use crate::ssa_lower_call_class_synth::text_codec::{DECODE, ENCODE, ENCODE_INTO};
-        if matches!(name, ENCODE | ENCODE_INTO | DECODE) {
-            return true;
-        }
+    if crate::ssa_lower_call_class_synth::text_codec::raises(name) {
+        return true;
     }
     // `crypto.subtle.digest`'s kernel records a TypeError for data that
     // is no BufferSource; the injected method turns it into a rejection

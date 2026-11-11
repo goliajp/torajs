@@ -1,0 +1,35 @@
+▶ diag
+  ✔ sub
+  ℹ sub note
+✔ diag
+ℹ first note
+ℹ 42
+ℹ multi
+line
+ℹ after sub
+✖ diag fail
+ℹ before failing
+✔ diag values
+ℹ [object Object]
+ℹ undefined
+ℹ null
+ℹ 1,2
+▶ suite
+  ✔ nested
+  ℹ in a suite
+✔ suite
+﹣ diag skip # why
+ℹ noted
+ℹ tests 6
+ℹ suites 1
+ℹ pass 4
+ℹ fail 1
+ℹ cancelled 0
+ℹ skipped 1
+ℹ todo 0
+ℹ duration_ms *
+
+✖ failing tests:
+
+✖ diag fail
+  [Error: x]

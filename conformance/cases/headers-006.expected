@@ -1,0 +1,17 @@
+null TypeError
+string TypeError
+number TypeError
+undefined ok []
+short pair TypeError
+long pair TypeError
+pair not iterable TypeError
+pair string TypeError
+bad iterator TypeError
+symbol key TypeError
+symbol value TypeError
+byte value TypeError
+record own enumerable ok [["shown","yes"]]
+custom iterable ok [["k1","v1"],["k2","v2"]]
+["iterator","next0","next1","next2"]
+object value ok [["a","from toString"]]
+array of arrays from entries ok [["x","1"],["y","2"]]

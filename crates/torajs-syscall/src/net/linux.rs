@@ -12,6 +12,8 @@ pub(super) const EINPROGRESS: i32 = 115;
 pub(super) const EADDRINUSE: i32 = 98;
 pub(super) const ECONNRESET: i32 = 104;
 pub(super) const ECONNREFUSED: i32 = 111;
+pub(super) const ECONNABORTED: i32 = 103;
+pub(super) const EPROTO: i32 = 71;
 
 pub(super) const SOL_SOCKET: i64 = 1;
 pub(super) const SO_REUSEADDR: i64 = 2;

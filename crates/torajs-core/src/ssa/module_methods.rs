@@ -129,6 +129,8 @@ pub struct Module {
     pub url_inspect_install: bool,
     /// The same for `__torajs_url_params_inspect_install`.
     pub url_params_inspect_install: bool,
+    /// The same for `__torajs_blob_inspect_install`.
+    pub blob_inspect_install: bool,
 }
 
 #[derive(Debug, Clone)]

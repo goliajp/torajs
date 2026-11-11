@@ -416,9 +416,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "torajs-blob-rt"
+version = "0.1.0"
+dependencies = [
+ "torajs-abi",
+]
+
+[[package]]
 name = "torajs-buffer"
 version = "0.1.0"
 dependencies = [
+ "torajs-abi",
  "torajs-anyvalue",
  "torajs-mmalloc",
  "torajs-rc",
@@ -490,6 +498,7 @@ version = "0.1.0"
 dependencies = [
  "torajs-abi",
  "torajs-buffer",
+ "torajs-encoding",
  "torajs-fmt",
  "torajs-rc",
  "torajs-regex",
@@ -549,6 +558,10 @@ dependencies = [
 
 [[package]]
 name = "torajs-elf"
+version = "0.1.0"
+
+[[package]]
+name = "torajs-encoding"
 version = "0.1.0"
 
 [[package]]
@@ -650,6 +663,17 @@ dependencies = [
 name = "torajs-mutex"
 version = "0.1.0"
 dependencies = [
+ "torajs-syscall",
+]
+
+[[package]]
+name = "torajs-net-rt"
+version = "0.1.0"
+dependencies = [
+ "torajs-abi",
+ "torajs-anyvalue",
+ "torajs-buffer",
+ "torajs-http1",
  "torajs-syscall",
 ]
 
@@ -806,6 +830,7 @@ dependencies = [
  "torajs-anyvalue-own",
  "torajs-arr",
  "torajs-bigint",
+ "torajs-blob-rt",
  "torajs-buffer",
  "torajs-capture-box",
  "torajs-child-process",
@@ -824,6 +849,7 @@ dependencies = [
  "torajs-meta",
  "torajs-microtask",
  "torajs-mmalloc",
+ "torajs-net-rt",
  "torajs-num",
  "torajs-os",
  "torajs-panic",
@@ -840,6 +866,7 @@ dependencies = [
  "torajs-subtle",
  "torajs-syscall",
  "torajs-text-codec",
+ "torajs-text-legacy",
  "torajs-throw",
  "torajs-timer",
  "torajs-url-rt",
@@ -899,6 +926,17 @@ dependencies = [
  "torajs-anyvalue",
  "torajs-buffer",
  "torajs-rc",
+]
+
+[[package]]
+name = "torajs-text-legacy"
+version = "0.1.0"
+dependencies = [
+ "torajs-anyvalue",
+ "torajs-buffer",
+ "torajs-encoding",
+ "torajs-rc",
+ "torajs-text-codec",
 ]
 
 [[package]]

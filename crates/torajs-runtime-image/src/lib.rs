@@ -92,6 +92,9 @@ macro_rules! runtime_staticlib_envs {
             "TORAJS_URL_RT_STATICLIB_PATH",
             "TORAJS_TEXT_CODEC_STATICLIB_PATH",
             "TORAJS_SUBTLE_STATICLIB_PATH",
+            "TORAJS_TEXT_LEGACY_STATICLIB_PATH",
+            "TORAJS_BLOB_RT_STATICLIB_PATH",
+            "TORAJS_NET_RT_STATICLIB_PATH",
             "TORAJS_TIMER_STATICLIB_PATH",
         )
     };

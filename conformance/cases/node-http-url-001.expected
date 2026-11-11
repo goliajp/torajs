@@ -1,0 +1,3 @@
+get(new URL): 200 "path /from-url?q=1"
+get(url, options): 200 "path /second"
+connection | request /from-url?q=1 | connection | request /second

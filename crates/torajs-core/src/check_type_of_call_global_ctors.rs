@@ -6,7 +6,8 @@
 //!
 //! Covers the 4 bare-Ident global call shapes that route
 //! BEFORE the regular ident-callee dispatch table:
-//! - `fetch(url)` → Promise<Response> (T-21 v0.6.0)
+//! - `fetch(url)` the injection left free → Promise<Response>, or
+//!   refused on a profile without the host global
 //! - `Number(x)` / `String(x)` / `Boolean(x)` callable
 //!   coercion (NOT `new` — wrapper-object form deferred);
 //!   spec §21.1.1 / §22.1.1 / §20.3.1. Per-input type
@@ -35,12 +36,9 @@ pub(crate) fn try_match(
     callee: &ExprId,
     args: &[ExprId],
 ) -> Option<Result<Type, String>> {
-    /* T-21 (v0.6.0) — `fetch(url)` returns Promise<Response>.
-     * Response has `.text(): Promise<string>` and a `status:
-     * number` property; both are SSA-level operations on
-     * the heap-alloc'd Response struct populated by
-     * `__torajs_fetch_sync`. POST / headers / method /
-     * body land in a fetch options follow-up. */
+    // `fetch` the injection left free (`ast::injected_globals`): on a
+    // profile without the host global the call is refused, or throws
+    // where JavaScript would; otherwise it answers the native response
     if let Expr::Ident(n) = ast.get_expr(*callee)
         && n == "fetch"
     {
@@ -69,6 +67,8 @@ pub(crate) fn try_match(
             }
             return Some(Ok(Type::Any));
         }
+        // the host `fetch` left free by the injection: the native
+        // response cell (`ast::injected_globals` says when)
         if args.len() != 1 {
             return Some(Err(format!(
                 "fetch(url) expects 1 string arg, got {}",

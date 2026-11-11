@@ -142,10 +142,10 @@ pub mod net;
 
 mod host;
 pub use host::{
-    DirNames, HttpError, PLATFORM, ReadDir, atomic_wait, atomic_wake_one, capture_backtrace, cwd,
-    http_get, main_stack_size, monotonic_hz, monotonic_ticks, outermost_frame, process_start_ms,
-    readdir, release_pages_advice, reuse_pages_advice, self_exe_path, self_exe_realpath,
-    write_backtrace,
+    DirNames, HttpError, HttpRequest, HttpResponse, PLATFORM, ReadDir, atomic_wait,
+    atomic_wake_one, capture_backtrace, cwd, http_send, main_stack_size, monotonic_hz,
+    monotonic_ticks, outermost_frame, process_start_ms, readdir, release_pages_advice,
+    reuse_pages_advice, self_exe_path, self_exe_realpath, write_backtrace,
 };
 
 #[cfg(not(target_os = "windows"))]

@@ -1,0 +1,18 @@
+utf-16le utf-16be false false
+41 e9 1f600
+41 4e2d 1f600
+feff 42
+fffe 42
+true feff 43
+fffd fffd 41 fffd 10000 fffd
+fffd
+TypeError The encoded data was not valid for encoding utf-16le
+TypeError The encoded data was not valid for encoding utf-16le
+TypeError The encoded data was not valid for encoding utf-16le
+TypeError The encoded data was not valid for encoding utf-16le
+1f600
+1f600 41 fffd
+44
+feff 45
+46
+263a 41 0

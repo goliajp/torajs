@@ -1,0 +1,19 @@
+euc-jp
+41 65e5 672c 8a9e 3000 ff02
+ff61 ff9f
+2d8 9fa5
+fffd 41 fffd | TypeError The encoded data was not valid for encoding euc-jp
+fffd fffd 41 | TypeError The encoded data was not valid for encoding euc-jp
+fffd fffd | TypeError The encoded data was not valid for encoding euc-jp
+fffd fffd | TypeError The encoded data was not valid for encoding euc-jp
+0 2d8 65e5 ff71 fffd 41 fffd
+1 2d8 65e5 ff71 fffd 41 fffd
+2 2d8 65e5 ff71 fffd 41 fffd
+3 2d8 65e5 ff71 fffd 41 fffd
+4 2d8 65e5 ff71 fffd 41 fffd
+5 2d8 65e5 ff71 fffd 41 fffd
+6 2d8 65e5 ff71 fffd 41 fffd
+7 2d8 65e5 ff71 fffd 41 fffd
+8 2d8 65e5 ff71 fffd 41 fffd
+9 2d8 65e5 ff71 fffd 41 fffd
+10 2d8 65e5 ff71 fffd 41 fffd

@@ -250,7 +250,8 @@ fn resolve_type_ann_inner(
         // `fetch(url)`. Its surface (.text() / .status) is wired in
         // the method-table arm; the type-resolver entry lets users
         // write `let r: Response = await fetch(url)` explicitly.
-        "Response" => Some(Type::Object("Response")),
+        // The injected `Response` class claims the spelling.
+        "Response" if !aliases.contains_key("Response") => Some(Type::Object("Response")),
         // User-declared struct alias (P2.4): `type Point = { x: number, y: number }`
         // adds `Point` to the aliases map. Resolution returns the
         // structural Type::Struct directly — no nominal layer above.

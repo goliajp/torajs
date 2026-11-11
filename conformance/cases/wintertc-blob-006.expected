@@ -1,0 +1,55 @@
+Blob (0 KB)
+Blob (1 bytes)
+Blob (4 bytes) {
+  type: "text/plain"
+}
+Blob (0 KB) {
+  type: "a/b"
+}
+Blob (511 bytes)
+Blob (0.51 KB)
+Blob (1.00 KB)
+Blob (1.0 KB)
+Blob (1.54 KB)
+Blob (3.00 KB)
+Blob (10.24 KB)
+Blob (1.0 MB)
+File (3 bytes) {
+  name: "a.txt",
+  type: "text/plain",
+  lastModified: 5
+}
+File (0 KB) {
+  name: "x"
+}
+File (2 bytes) {
+  name: "q"é",
+  lastModified: -5
+}
+[
+  Blob (1 bytes), Blob (1 bytes)
+]
+{
+  a: Blob (0 KB),
+  b: 1,
+}
+{
+  deep: {
+    deeper: {
+      deepest: Blob (1 bytes) {
+        type: "t"
+      },
+    },
+  },
+}
+[
+  [
+    File (1 bytes) {
+      name: "z",
+      lastModified: 9
+    }
+  ]
+]
+Blob (1 bytes) {
+  type: "t"
+} after
