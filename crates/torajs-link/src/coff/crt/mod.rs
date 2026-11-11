@@ -24,14 +24,12 @@ mod tests_dlls;
 #[cfg(test)]
 mod tests_tls;
 
-use torajs_pe::{
-    IMAGE_REL_AMD64_REL32, IMAGE_SCN_CNT_CODE, IMAGE_SCN_MEM_EXECUTE, IMAGE_SCN_MEM_READ,
-};
+use torajs_pe::IMAGE_REL_AMD64_REL32;
 
 use torajs_codegen::unwind::{Prologue, Step};
 
 use crate::coff::unwind::FunctionTable;
-use crate::coff::write::object::{DATA, Object, RDATA, Target};
+use crate::coff::write::object::{DATA, Object, RDATA, TEXT, Target};
 use code::{Code, ENTRY, Frame};
 pub(crate) use dlls::dll_of;
 
@@ -53,8 +51,6 @@ pub(crate) fn is_tls_callback_list(name: &[u8]) -> bool {
 
 /// The `atexit` table's size: the 32 functions C guarantees.
 const ATEXIT_SLOTS: u32 = 32;
-
-const TEXT: u32 = IMAGE_SCN_CNT_CODE | IMAGE_SCN_MEM_EXECUTE | IMAGE_SCN_MEM_READ;
 
 /// Every synthesized member, named, `entry` the function the start
 /// code calls.
@@ -183,6 +179,6 @@ fn unwind(o: &mut Object, func: &str, len: u32, frame: Frame) {
         steps,
     };
     let mut t = FunctionTable::default();
-    t.add(func, &[p]);
+    t.add(&Target::Name(func.to_string()), 0, &[p]);
     o.function_table(t);
 }

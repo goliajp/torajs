@@ -8,6 +8,7 @@ use torajs_codegen::isa::X86_64Win64;
 use torajs_codegen::unwind::{Prologue, Step};
 
 use super::unwind::{Entry, FunctionTable, unwind_info};
+use super::write::object::Target;
 
 fn unhex(s: &str) -> Vec<u8> {
     let s: String = s.split_whitespace().collect();
@@ -95,22 +96,24 @@ fn a_c_entry_and_its_body_get_one_entry_each() {
     f.pops = 2;
     let ps = X86_64Win64::prologues(&f, 200);
     assert_eq!(unwind_info(&ps[0]), unhex("01080200 08920150"));
+    // a function 0x40 bytes into the section of row 3
+    let text = Target::Row(3);
     let mut t = FunctionTable::default();
-    t.add("f", &ps);
+    t.add(&text, 0x40, &ps);
     let body = ps[1].begin;
     assert_eq!(
         t.entries,
         [
             Entry {
-                func: "f".into(),
-                begin: 0,
-                end: body,
+                func: text.clone(),
+                begin: 0x40,
+                end: 0x40 + body,
                 xdata: 0,
             },
             Entry {
-                func: "f".into(),
-                begin: body,
-                end: 200,
+                func: text,
+                begin: 0x40 + body,
+                end: 0x40 + 200,
                 xdata: 8,
             },
         ]
@@ -121,17 +124,19 @@ fn a_c_entry_and_its_body_get_one_entry_each() {
 fn each_distinct_unwind_info_is_written_once() {
     let calls = FrameLayout::from_alloca_bytes(0, true);
     let spills = FrameLayout::from_alloca_bytes(32, true);
+    let name = |n: &str| Target::Name(n.into());
     let mut t = FunctionTable::default();
-    t.add("a", &X86_64Win64::prologues(&calls, 10));
+    t.add(&name("a"), 0, &X86_64Win64::prologues(&calls, 10));
     t.add(
-        "leaf",
+        &name("leaf"),
+        0,
         &X86_64Win64::prologues(&FrameLayout::leaf_no_spill(), 3),
     );
-    t.add("b", &X86_64Win64::prologues(&spills, 20));
-    t.add("c", &X86_64Win64::prologues(&calls, 30));
-    let at: Vec<(&str, u32)> = (t.entries.iter())
-        .map(|e| (e.func.as_str(), e.xdata))
+    t.add(&name("b"), 0, &X86_64Win64::prologues(&spills, 20));
+    t.add(&name("c"), 0, &X86_64Win64::prologues(&calls, 30));
+    let at: Vec<(Target, u32)> = (t.entries.iter())
+        .map(|e| (e.func.clone(), e.xdata))
         .collect();
-    assert_eq!(at, [("a", 0), ("b", 8), ("c", 0)]);
+    assert_eq!(at, [(name("a"), 0), (name("b"), 8), (name("c"), 0)]);
     assert_eq!(t.xdata, unhex("01010100 01500000 01080200 08320150"));
 }

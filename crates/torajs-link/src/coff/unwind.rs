@@ -10,12 +10,14 @@ use std::collections::HashMap;
 use torajs_codegen::unwind::{Prologue, Step};
 use torajs_pe::{UnwindCode, UnwindInfo, UnwindOp};
 
-/// One `RUNTIME_FUNCTION` before relocation: `begin..end` of the
-/// function named `func`, its unwind data at `xdata` in the table's
+use crate::coff::write::object::Target;
+
+/// One `RUNTIME_FUNCTION` before relocation: `begin..end` counted from
+/// the symbol `func`, its unwind data at `xdata` in the table's
 /// `.xdata`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Entry {
-    pub(crate) func: String,
+    pub(crate) func: Target,
     pub(crate) begin: u32,
     pub(crate) end: u32,
     pub(crate) xdata: u32,
@@ -31,8 +33,9 @@ pub(crate) struct FunctionTable {
 }
 
 impl FunctionTable {
-    /// Entries for each prologue of function `func`.
-    pub(crate) fn add(&mut self, func: &str, prologues: &[Prologue]) {
+    /// Entries for each prologue of the function `at` bytes past the
+    /// symbol `func`.
+    pub(crate) fn add(&mut self, func: &Target, at: u32, prologues: &[Prologue]) {
         for p in prologues {
             let info = unwind_info(p);
             let xdata = *self.at.entry(info).or_insert_with_key(|info| {
@@ -41,9 +44,9 @@ impl FunctionTable {
                 at
             });
             self.entries.push(Entry {
-                func: func.to_string(),
-                begin: p.begin,
-                end: p.end,
+                func: func.clone(),
+                begin: at + p.begin,
+                end: at + p.end,
                 xdata,
             });
         }
