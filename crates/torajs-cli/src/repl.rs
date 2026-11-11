@@ -248,19 +248,22 @@ enum ParseOutcome {
     Error(String),
 }
 
-fn parse_check(src: &str) -> ParseOutcome {
-    let tokens = match lexer::tokenize(src) {
-        Ok(t) => t,
-        Err(e) => return ParseOutcome::Error(format!("lex: {e}")),
-    };
-    let mut a = match parser::parse(src, &tokens) {
-        Ok(a) => a,
-        Err(e) => {
-            if looks_like_unfinished(&e) {
-                return ParseOutcome::Incomplete;
-            }
-            return ParseOutcome::Error(format!("parse: {e}"));
+/// The chunk's AST, or why there is none yet.
+fn parse_src(src: &str) -> Result<ast::Ast, ParseOutcome> {
+    let tokens = lexer::tokenize(src).map_err(|e| ParseOutcome::Error(format!("lex: {e}")))?;
+    parser::parse(src, &tokens).map_err(|e| {
+        if looks_like_unfinished(&e) {
+            ParseOutcome::Incomplete
+        } else {
+            ParseOutcome::Error(format!("parse: {e}"))
         }
+    })
+}
+
+fn parse_check(src: &str) -> ParseOutcome {
+    let mut a = match parse_src(src) {
+        Ok(a) => a,
+        Err(outcome) => return outcome,
     };
     a.source = src.to_string();
     a.warm_newline_cache();
