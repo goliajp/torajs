@@ -72,8 +72,8 @@ pub(super) fn declare_intrinsic_batches(
 
 /// The kernels behind `crypto`, `process.env`, the host-asking
 /// `process` members, the built-in `os`, `child_process` and
-/// `util/types` modules, the text codec classes, `atob` / `btoa` and the
-/// timer globals, each declared only where the program names one of its
+/// `util/types` modules, the text codec classes, `atob` / `btoa`, the
+/// timer globals and `crypto.subtle`, each declared only where the program names one of its
 /// callees: a declaration takes a module function index that later
 /// symbol names spell. One walk over the expressions answers them all,
 /// and whether the program calls a String method that can take a
@@ -86,8 +86,8 @@ fn declare_host_kernels(
 ) -> bool {
     use crate::modules::load_builtin::PROCESS_END;
     use crate::ssa_lower_call_class_synth::{
-        base64, blob, child_process, clone_kernels, crypto, net, os, process_env, procx,
-        text_codec, url, util_types,
+        base64, blob, child_process, clone_kernels, crypto, net, next_tick, os, process_env, procx,
+        subtle, text_codec, url, util_types,
     };
     use crate::ssa_lower_str_str_intrinsic::view_args::intrinsics::is_twin_method;
     let mut used = HostKernels::default();
@@ -100,12 +100,18 @@ fn declare_host_kernels(
                 used.twins = used.twins || is_twin_method(name);
                 continue;
             }
+            crate::ast::Expr::String(s) => {
+                used.timer_spelled |= crate::ssa_lower_call_timers::is_timer_spelling(s.as_bytes());
+                continue;
+            }
             _ => continue,
         };
         // every identifier below is in the runtime's reserved spelling:
         // most leave at the prefix
         if !n.starts_with("__torajs_") {
             used.timers |= crate::ssa_lower_call_timers::is_timer_name(n);
+            used.immediates |= crate::ssa_lower_call_timers::is_immediate_name(n);
+            used.global_this |= n == "globalThis";
             continue;
         }
         match n.as_str() {
@@ -113,6 +119,7 @@ fn declare_host_kernels(
             process_env::ENV_PAIRS => used.env = true,
             os::TEXT | os::NUMBER => used.os = true,
             procx::TEXT | procx::NUMBER | PROCESS_END => used.procx = true,
+            next_tick::KERNEL => used.next_tick = true,
             child_process::RUN | child_process::UTF8 => used.child_process = true,
             util_types::IS_PROMISE => used.util_types = true,
             n if clone_kernels::bit(n) != 0 => used.clone_kernels |= clone_kernels::bit(n),
@@ -121,6 +128,8 @@ fn declare_host_kernels(
             base64::BTOA_VALID | base64::BTOA => used.btoa = true,
             base64::ATOB_VALID | base64::ATOB => used.atob = true,
             n if url::is_kernel(n) => used.url = true,
+            n if subtle::is_aes_kernel(n) => used.subtle_aes = true,
+            n if subtle::is_kernel(n) => used.subtle = true,
             n if net::is_kernel(n) => used.net = true,
             blob::INSTALL => used.blob = true,
             _ => {}
@@ -145,10 +154,17 @@ struct HostKernels {
     net: bool,
     blob: bool,
     procx: bool,
+    next_tick: bool,
     text_codec: bool,
     btoa: bool,
     atob: bool,
     timers: bool,
+    immediates: bool,
+    /// a string literal spells a timer name
+    timer_spelled: bool,
+    global_this: bool,
+    subtle: bool,
+    subtle_aes: bool,
     // not a group: a call of a String method that can take a substring
     // view argument, whose `_v` twins the caller declares
     twins: bool,
@@ -164,7 +180,7 @@ impl HostKernels {
     ) {
         use crate::ssa_lower_call_class_synth::{
             base64, blob, child_process, clone_kernels, crypto, net, os, process_env, procx,
-            text_codec, url, util_types,
+            subtle, text_codec, url, util_types,
         };
         if self.crypto {
             crypto::declare(module, fn_table);
@@ -199,6 +215,9 @@ impl HostKernels {
         if self.procx {
             procx::declare(module, fn_table);
         }
+        if self.next_tick {
+            crate::ssa_lower_call_class_synth::next_tick::declare(module, fn_table);
+        }
         if self.text_codec {
             text_codec::declare(ast, module, fn_table);
         }
@@ -210,6 +229,15 @@ impl HostKernels {
         }
         if self.timers {
             crate::ssa_lower_call_timers::declare(module, fn_table);
+        }
+        if self.immediates {
+            crate::ssa_lower_call_timers::declare_immediates(module, fn_table);
+        }
+        if (self.timers || self.timer_spelled) && self.global_this {
+            crate::ssa_lower_call_timers::declare_on_global(module, fn_table);
+        }
+        if self.subtle || self.subtle_aes {
+            subtle::declare(module, fn_table, self.subtle, self.subtle_aes);
         }
     }
 }

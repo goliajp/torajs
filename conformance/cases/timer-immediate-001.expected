@@ -1,0 +1,13 @@
+function function setImmediate 1
+sync end
+sync microtask
+A immediate
+A microtask
+A immediate 2 7 x
+A timeout 0
+B timeout
+C timeout from immediate
+C nested immediate
+D immediate from timeout
+D timeout from timeout
+five turns 5

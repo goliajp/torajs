@@ -49,8 +49,11 @@ pub(crate) fn try_lower(
     // §13.15.2 step 1.e / §6.2.5.6 — the right-hand side is evaluated
     // ONCE, before PutValue reaches [[Set]] and reads the setter out of
     // the slot. The same operand is the setter's argument and the
-    // assignment's value (not whatever the setter body returned).
-    let op = ctx.lower_expr(value);
+    // assignment's value (not whatever the setter body returned), laid
+    // out as the setter's parameter like any indirect call's argument.
+    let expected = ctx.fn_sigs[sig_id.0 as usize].0.first().copied();
+    let setter = recv.and_then(|r| setter_ty(ctx.expr_types.get(&r)?, &slot));
+    let op = ctx.lower_indirect_arg(value, expected.as_ref(), (setter, 0));
     let lane = crate::ssa_lower_call_struct_method_dispatch::objlit_slot::emit_setter_call;
     let deleted = crate::ssa_lower_member_obj_field::deleted_accessor::reaches(ctx, field);
     let done = deleted.then(|| store_if_gone(ctx, obj_val, field, op));
@@ -67,6 +70,15 @@ pub(crate) fn try_lower(
     Some(crate::ssa_lower_assign_member::finish_assign_value(
         ctx, eid, op, ty, transfers,
     ))
+}
+
+/// The checked type of the setter slot `slot` of an object literal's
+/// type `recv`.
+fn setter_ty<'t>(recv: &'t crate::check::Type, slot: &str) -> Option<&'t crate::check::Type> {
+    let crate::check::Type::Struct(fields) = recv else {
+        return None;
+    };
+    fields.iter().find(|(k, _)| *k == slot).map(|(_, t)| t)
 }
 
 /// The receiver of the member assignment `eid` (`obj` of `obj.f = v`).

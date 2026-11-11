@@ -1,0 +1,25 @@
+setTimeout(5) | TypeError | ERR_INVALID_ARG_TYPE | setTimeout expects a function | true
+ keys 
+setTimeout() | TypeError | ERR_INVALID_ARG_TYPE | setTimeout requires 1 argument (a function) | true
+ keys 
+setTimeout(undefined) | TypeError | ERR_INVALID_ARG_TYPE | setTimeout expects a function | true
+ keys 
+setTimeout(null) | TypeError | ERR_INVALID_ARG_TYPE | setTimeout expects a function | true
+ keys 
+setTimeout('x') | TypeError | ERR_INVALID_ARG_TYPE | setTimeout expects a function | true
+ keys 
+setTimeout({}) | TypeError | ERR_INVALID_ARG_TYPE | setTimeout expects a function | true
+ keys 
+setTimeout(1n) | TypeError | ERR_INVALID_ARG_TYPE | setTimeout expects a function | true
+ keys 
+setInterval('x') | TypeError | ERR_INVALID_ARG_TYPE | setInterval expects a function | true
+ keys 
+setInterval() | TypeError | ERR_INVALID_ARG_TYPE | setInterval requires 1 argument (a function) | true
+ keys 
+setImmediate(5) | TypeError | ERR_INVALID_ARG_TYPE | setImmediate expects a function | true
+ keys 
+setImmediate() | TypeError | ERR_INVALID_ARG_TYPE | setImmediate requires 1 argument (a function) | true
+ keys 
+value setTimeout(true) | TypeError | ERR_INVALID_ARG_TYPE | setTimeout expects a function | true
+ keys 
+a real timer still runs

@@ -31,7 +31,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   a `CpuFeatures`; on AArch64 with NEON the keystream runs on vector
   registers, twelve blocks at a time on bulk data.
 - `gcm`: `Aes128Gcm`, `Aes192Gcm`, `Aes256Gcm` (NIST SP 800-38D), with
-  `seal_with_iv` / `open_with_iv` for IVs of any non-zero length. The
+  `seal_with_iv` / `open_with_iv` for IVs of any non-zero length and
+  `open_with_iv_truncated` for the shorter tags SP 800-38D allows. The
   constructors take a `CpuFeatures`; on AArch64 with AES and PMULL, and on
   x86-64 with AES-NI, PCLMULQDQ and SSSE3, the hardware path is used,
   otherwise bitsliced AES and a table-free GHASH.

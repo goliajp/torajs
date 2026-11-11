@@ -136,9 +136,8 @@ pub enum Tag {
     /// in torajs-promise `frame`; collector arms in torajs-cycle
     /// `frame`.
     AsyncFrame = 32,
-    /// The timer `setTimeout` / `setInterval` answer: `{ header:8 |
-    /// when:8 | seq:8 | period:8 | callback:8 (AnyValue) | args:8 |
-    /// argc:4 state:4 | slot:8 }` (64 B). It owns its callback and
+    /// The timer `setTimeout` / `setInterval` answer (64 B, layout in
+    /// [`crate::timeout`]). It owns its callback and
     /// arguments only while armed or running, and the timer heap holds
     /// a reference for exactly that span, so the cell never dies owning
     /// them: drop and the collector treat it as a leaf. Substrate in

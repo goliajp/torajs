@@ -67,9 +67,13 @@ fn alignment_field_decodes() {
     for (i, (flag, bytes)) in aligns.iter().enumerate() {
         assert_eq!(*flag, (i as u32 + 1) << 20);
         assert_eq!(section_alignment(flag | IMAGE_SCN_CNT_CODE), Some(*bytes));
+        assert_eq!(alignment_characteristics(*bytes), Some(*flag));
     }
     assert_eq!(section_alignment(IMAGE_SCN_CNT_CODE), None);
     assert_eq!(section_alignment(IMAGE_SCN_ALIGN_MASK), None);
+    assert_eq!(alignment_characteristics(0), None);
+    assert_eq!(alignment_characteristics(24), None);
+    assert_eq!(alignment_characteristics(16384), None);
     let mut h = text();
     h.characteristics |= IMAGE_SCN_ALIGN_16BYTES;
     assert_eq!(h.alignment(), Some(16));

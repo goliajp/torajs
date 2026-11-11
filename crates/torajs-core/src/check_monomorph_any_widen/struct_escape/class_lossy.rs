@@ -17,7 +17,10 @@
 //! sixty). A class whose instances the check admitted where another
 //! class's are expected takes it too: a call through that class's type
 //! hands the method the arguments written for the other's
-//! (`class_crossing`). The desugar left
+//! (`class_crossing`). Once an `any` may stand behind a class type
+//! (`class_open`), a call through that type retargeted to an any-widen
+//! clone goes by name, and hands its `any` arguments to the method of
+//! whatever class the value holds. The desugar left
 //! these methods to this lane (`ast.deferred_cmany`); a method whose
 //! body reads its receiver or `arguments` took its twin there.
 //!
@@ -117,6 +120,10 @@ pub(super) fn run(
     // a call off `any` reaches a method only through an instance that
     // reached `any`
     let mut reach: Option<InstanceReach> = None;
+    // once an `any` may stand behind a class type, a call through that
+    // type that hands an `any` argument to a widened clone goes by name,
+    // and reaches whatever class the value holds
+    let open = crate::check_assignable::class_open::size().0;
     let (checker, pending, retargets) = (&*c, &*mono_decls, &*call_retargets);
     lossy.retain(|(m, _)| {
         let key = &ast.deferred_cmany[m];
@@ -128,7 +135,7 @@ pub(super) fn run(
         {
             return true;
         }
-        if !gate.called_off_any(key) {
+        if !gate.called_off_any(key) && !(open && widened_call(retargets, key)) {
             return false;
         }
         let reach =
@@ -157,4 +164,14 @@ pub(super) fn run(
         owned_ast.cmany_twins.insert(mono.clone(), twin);
     }
     !lossy.is_empty()
+}
+
+/// Is some call retargeted to an any-widen clone `__cm_<C>__<key>$$anyw…`
+/// of a method stored under `key`?
+fn widened_call(retargets: &HashMap<ExprId, String>, key: &crate::ast::PropKey) -> bool {
+    let tail = format!("__{}", mangle_key(key));
+    (retargets.values()).any(|t| {
+        t.rsplit_once("$$anyw")
+            .is_some_and(|(b, _)| b.starts_with("__cm_") && b.ends_with(&tail))
+    })
 }

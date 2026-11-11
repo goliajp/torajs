@@ -28,6 +28,18 @@ fn vector_moves() {
         movdqa_mx(Mem::base(R8), Xmm9).as_bytes(),
         [0x66, 0x45, 0x0F, 0x7F, 0x08]
     );
+    assert_eq!(
+        movaps_mx(Mem::base_disp(Rsp, 32), Xmm6).as_bytes(),
+        [0x0F, 0x29, 0x74, 0x24, 0x20]
+    );
+    assert_eq!(
+        movaps_xm(Xmm15, Mem::base_disp(Rsp, 0x90)).as_bytes(),
+        [0x44, 0x0F, 0x28, 0xBC, 0x24, 0x90, 0x00, 0x00, 0x00]
+    );
+    assert_eq!(
+        movaps_mx(Mem::base(R13), Xmm8).as_bytes(),
+        [0x45, 0x0F, 0x29, 0x45, 0x00]
+    );
 }
 
 #[test]

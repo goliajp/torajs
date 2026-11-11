@@ -12,18 +12,19 @@ use torajs_x86::{
 
 use super::frame::put;
 use super::operand::{
-    FLHS, LHS, RHS, TMP, def_gpr, def_xmm, gpr_in, seq, spilled, store_gpr, store_xmm, unless,
+    FpScratch, LHS, RHS, TMP, def_gpr, def_xmm, gpr_in, seq, spilled, store_gpr, store_xmm, unless,
     xmm_in,
 };
+use crate::isa::Isa;
 use crate::regalloc::Assignment;
 
 /// `r = bits of the f64 op`; from a spill slot, a plain load.
-pub(super) fn f64_bits(code: &mut Vec<u8>, r: ValueId, op: &Operand, alloc: &Assignment) {
+pub(super) fn f64_bits<C: Isa>(code: &mut Vec<u8>, r: ValueId, op: &Operand, alloc: &Assignment) {
     let (dst, spill) = def_gpr(alloc, r);
     match spilled(op, alloc) {
         Some(m) => put(code, mov_rm(dst, m)),
         None => {
-            let x = xmm_in(code, op, FLHS, LHS, alloc);
+            let x = xmm_in(code, op, C::FLHS, LHS, alloc);
             put(code, movq_rx(dst, x));
         }
     }
@@ -31,8 +32,8 @@ pub(super) fn f64_bits(code: &mut Vec<u8>, r: ValueId, op: &Operand, alloc: &Ass
 }
 
 /// `r = the f64 whose bits are op`.
-pub(super) fn bits_f64(code: &mut Vec<u8>, r: ValueId, op: &Operand, alloc: &Assignment) {
-    let (dst, spill) = def_xmm(alloc, r);
+pub(super) fn bits_f64<C: Isa>(code: &mut Vec<u8>, r: ValueId, op: &Operand, alloc: &Assignment) {
+    let (dst, spill) = def_xmm::<C>(alloc, r);
     match spilled(op, alloc) {
         Some(m) => put(code, movsd_xm(dst, m)),
         None => {
@@ -45,8 +46,8 @@ pub(super) fn bits_f64(code: &mut Vec<u8>, r: ValueId, op: &Operand, alloc: &Ass
 
 /// `r = (f64) op`. The zeroing `xorpd` cuts `cvtsi2sd`'s dependence on
 /// the old upper half of the register.
-pub(super) fn si_to_fp(code: &mut Vec<u8>, r: ValueId, op: &Operand, alloc: &Assignment) {
-    let (dst, spill) = def_xmm(alloc, r);
+pub(super) fn si_to_fp<C: Isa>(code: &mut Vec<u8>, r: ValueId, op: &Operand, alloc: &Assignment) {
+    let (dst, spill) = def_xmm::<C>(alloc, r);
     let rn = gpr_in(code, op, LHS, alloc);
     put(code, xorpd_xx(dst, dst));
     put(code, cvtsi2sd_xr(dst, rn));
@@ -54,9 +55,9 @@ pub(super) fn si_to_fp(code: &mut Vec<u8>, r: ValueId, op: &Operand, alloc: &Ass
 }
 
 /// `r = (i64) op`, truncated, saturating, NaN to 0.
-pub(super) fn fp_to_si(code: &mut Vec<u8>, r: ValueId, op: &Operand, alloc: &Assignment) {
+pub(super) fn fp_to_si<C: Isa>(code: &mut Vec<u8>, r: ValueId, op: &Operand, alloc: &Assignment) {
     let (dst, spill) = def_gpr(alloc, r);
-    let x = xmm_in(code, op, FLHS, LHS, alloc);
+    let x = xmm_in(code, op, C::FLHS, LHS, alloc);
     trunc_sat(code, dst, x, (TMP, RHS));
     store_gpr(code, dst, spill);
 }
@@ -88,9 +89,14 @@ pub(super) fn trunc_sat(code: &mut Vec<u8>, dst: X, x: Xmm, (sign, zero): (X, X)
 /// exponent land past bit 62): zero once the shift passes 31, NaN and
 /// the infinities included, else the raw bits shifted, negated for a
 /// negative input.
-pub(super) fn fp_to_int32(code: &mut Vec<u8>, r: ValueId, op: &Operand, alloc: &Assignment) {
+pub(super) fn fp_to_int32<C: Isa>(
+    code: &mut Vec<u8>,
+    r: ValueId,
+    op: &Operand,
+    alloc: &Assignment,
+) {
     let (dst, spill) = def_gpr(alloc, r);
-    let x = xmm_in(code, op, FLHS, LHS, alloc);
+    let x = xmm_in(code, op, C::FLHS, LHS, alloc);
     put(code, cvttsd2si_rx(dst, x));
     put(code, cmp_ri(dst, 1));
     let neg = seq(&[neg32_r(dst)]);

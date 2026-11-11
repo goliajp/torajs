@@ -27,6 +27,7 @@ use core::ffi::c_void;
 
 use crate::obj_own_keys::FLAG_ENUMERABLE;
 use crate::obj_own_keys_key_shape::{key_canonical_index, key_is_hidden_own};
+use crate::struct_enum_order::{int_span_before, int_span_tail, span_holds};
 
 use crate::classmeta::computed_fields::{BEFORE_EVERY_ROW, ComputedField, computed_fields, key_eq};
 
@@ -70,19 +71,19 @@ pub(crate) unsafe fn struct_props(cell: *const c_void) -> *const c_void {
 #[derive(Clone, Copy)]
 pub(crate) enum ExpandoLane {
     /// The computed fields declared right before row `i` (before
-    /// every row for `i == 0`). Called at the top of each row.
-    Before(u32),
-    /// The computed fields declared after the last row. Called once
-    /// past the loop.
+    /// every row for `i == 0`) and the integer keys owed ahead of it,
+    /// after the row visited before. Called at the top of each row.
+    Before(u32, Option<u32>),
+    /// The computed fields declared after the last row, and the
+    /// integer keys still owed. Called once past the loop.
     Tail,
     /// Every other expando, in insertion order.
     Rest,
 }
 
 /// The expando dict iteration indices `lane` selects, in dict order —
-/// a class with no computed fields answers nothing for `Before` /
-/// `Tail` and the whole dict for `Rest`, so the common path is one
-/// empty-slice test.
+/// a class with no computed fields answers only the integer keys for
+/// `Before` / `Tail` (ascending) and the rest of the dict for `Rest`.
 ///
 /// # Safety
 /// `cell` is a live `Tag::Obj` cell whose props dict is non-NULL.
@@ -97,9 +98,6 @@ unsafe fn lane_order(cell: *const c_void, props: *const c_void, lane: ExpandoLan
     // property. Free unless the instance carries a sidecar at all.
     order.retain(|&i| !unsafe { crate::struct_field_attrs::expando_key_declared(cell, props, i) });
     let fields = unsafe { computed_fields(cell) };
-    if fields.is_empty() && !matches!(lane, ExpandoLane::Before(0) | ExpandoLane::Rest) {
-        return Vec::new();
-    }
     let key_at = |i: u64| unsafe { __torajs_dynobj_iter_key(props, i) };
     // §10.1.11.1 step 1 — an integer-like key comes before every
     // string key, ascending, wherever it was declared or inserted;
@@ -114,30 +112,13 @@ unsafe fn lane_order(cell: *const c_void, props: *const c_void, lane: ExpandoLan
             unsafe { key_canonical_index(k) }
         }
     };
-    let anchor = match lane {
-        ExpandoLane::Before(0) => {
-            let mut ints: Vec<(u64, u64)> = order
-                .iter()
-                .filter_map(|&i| int_of(i).map(|v| (v, i)))
-                .collect();
-            ints.sort_by_key(|(v, _)| *v);
-            let mut out: Vec<u64> = ints.into_iter().map(|(_, i)| i).collect();
-            out.extend(
-                anchored(fields, BEFORE_EVERY_ROW, &order, key_at)
-                    .into_iter()
-                    .filter(|&i| int_of(i).is_none()),
-            );
-            return out;
-        }
-        ExpandoLane::Before(i) => i - 1,
-        ExpandoLane::Tail => {
-            let class_tag = unsafe { cell.cast::<u8>().add(8).cast::<u32>().read() };
-            let layout = unsafe { __torajs_struct_layout_lookup(class_tag) };
-            match unsafe { __torajs_struct_field_count(layout) } {
-                0 => BEFORE_EVERY_ROW,
-                n => n - 1,
-            }
-        }
+    let class_tag = unsafe { cell.cast::<u8>().add(8).cast::<u32>().read() };
+    let layout = unsafe { __torajs_struct_layout_lookup(class_tag) };
+    let (next, span) = match lane {
+        ExpandoLane::Before(row, prev) => (row, unsafe { int_span_before(layout, row, prev) }),
+        ExpandoLane::Tail => unsafe {
+            (__torajs_struct_field_count(layout), int_span_tail(layout))
+        },
         ExpandoLane::Rest => {
             order.retain(|&i| {
                 let k = key_at(i);
@@ -147,10 +128,19 @@ unsafe fn lane_order(cell: *const c_void, props: *const c_void, lane: ExpandoLan
             return order;
         }
     };
-    anchored(fields, anchor, &order, key_at)
-        .into_iter()
-        .filter(|&i| int_of(i).is_none())
-        .collect()
+    // the computed fields declared after the row before `next`
+    let anchor = next.checked_sub(1).unwrap_or(BEFORE_EVERY_ROW);
+    let mut ints: Vec<(u64, u64)> = order
+        .iter()
+        .filter_map(|&i| int_of(i).filter(|&v| span_holds(span, v)).map(|v| (v, i)))
+        .collect();
+    ints.sort_by_key(|(v, _)| *v);
+    let ints = ints.into_iter().map(|(_, i)| i);
+    if fields.is_empty() {
+        return ints.collect();
+    }
+    let rest = anchored(fields, anchor, &order, key_at).into_iter();
+    ints.chain(rest.filter(|&i| int_of(i).is_none())).collect()
 }
 
 /// The dict indices of the computed fields anchored at `anchor`, in
@@ -366,11 +356,11 @@ unsafe fn interleave_computed(
     out
 }
 
-/// JSON.stringify's spelling of [`lane_order`] (torajs-anyvalue
-/// `json_stringify::struct_expando`): `lane` is `-1` for the rest,
-/// `-2` for the tail, a row index for the entries before that row.
-/// Fills `out` with dict iteration indices and answers the count
-/// (capped at `cap`); NULL props answers 0.
+/// JSON.stringify's spelling of [`lane_order`]: `lane` is `-1` for the
+/// rest, `-2` for the tail, a row index for the entries before that
+/// row, `prev` the row the walk visited before it (`-1`: none). Fills
+/// `out` with dict iteration indices and answers the count (capped at
+/// `cap`); NULL props answers 0.
 ///
 /// # Safety
 /// `cell` is a live `Tag::Obj` cell; `out` has `cap` writable slots.
@@ -378,6 +368,7 @@ unsafe fn interleave_computed(
 pub unsafe extern "C" fn __torajs_struct_expando_order(
     cell: *const c_void,
     lane: i64,
+    prev: i64,
     out: *mut u64,
     cap: u64,
 ) -> u64 {
@@ -385,10 +376,11 @@ pub unsafe extern "C" fn __torajs_struct_expando_order(
     if props.is_null() {
         return 0;
     }
+    let prev = u32::try_from(prev).ok();
     let lane = match lane {
         -1 => ExpandoLane::Rest,
         -2 => ExpandoLane::Tail,
-        i => ExpandoLane::Before(i as u32),
+        i => ExpandoLane::Before(i as u32, prev),
     };
     let order = unsafe { lane_order(cell, props, lane) };
     let n = order.len().min(cap as usize);

@@ -110,15 +110,13 @@ pub(super) fn slot_ty_from_ann(
         ast, expr_types, peeled,
     )
     .is_some();
-    // K.4's global-init store lane has no Any→Closure conversion: such
-    // a slot stays main-local, where the fn-local let lane converts
-    // (`initial_let_ty` mirror); a named-fn read of it is the recorded
-    // main-local unknown-ident limitation.
+    // K.4's global-init store lane has no Any→Closure conversion
     if matches!(parsed, Type::FnSig(_))
         && !init_is_lifted_arrow
         && init_is_any_cell(expr_types, ast, init)
     {
-        return None;
+        let held = (ann, written, init, widened.contains(&init));
+        return any_cell_slot(&parsed, held, ast, expr_types, arr_layouts);
     }
     let parsed = match parsed {
         Type::FnSig(sig) if !ann.contains("__rest(") && closure_shaped => Type::Closure(sig),
@@ -190,6 +188,32 @@ fn init_is_any_cell(
 ) -> bool {
     matches!(expr_types.get(&init), Some(crate::check::Type::Any))
         || crate::check_type_of_call::fn_face::has_method_value_arm(expr_types, ast, init)
+}
+
+/// The slot of a function-annotated binding (`parsed`, a FnSig) whose
+/// init [`init_is_any_cell`] answers for. One that holds the box its
+/// `any` init reads or a call answers (`any_layout_slot::value_repr`,
+/// the checker's `holds_any`) takes an `any` slot, as the fn-local lane
+/// binds it, and its calls ride the any lane. Any other stays main-local
+/// (`None`), where the fn-local let lane converts (`initial_let_ty`
+/// mirror); a named-fn read of it is the recorded unknown-ident
+/// limitation.
+fn any_cell_slot(
+    parsed: &Type,
+    (ann, written, init, widened): (&str, bool, ExprId, bool),
+    ast: &Ast,
+    expr_types: &HashMap<ExprId, crate::check::Type>,
+    arr_layouts: &mut crate::ssa::ArrLayouts,
+) -> Option<Type> {
+    let held = crate::check_stmt_let_decl::any_layout_slot::value_repr(
+        parsed,
+        (Some(ann), init),
+        ast,
+        expr_types,
+        widened,
+        arr_layouts,
+    );
+    (written && held == Some(Type::Any)).then_some(Type::Any)
 }
 
 /// Does the init `peeled` (its `as` casts peeled off) hand the slot an

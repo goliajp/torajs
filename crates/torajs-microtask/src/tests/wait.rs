@@ -56,8 +56,7 @@ fn a_dry_run_answers_0_with_the_counts_restarted() {
         assert_eq!(__torajs_microtask_run_until(WATCH.as_ptr()), 0);
     }
     assert_eq!(seen(), vec![1, 2]);
-    assert_eq!(MT_HEAD.load(Ordering::Relaxed), 0);
-    assert_eq!(MT_TAIL.load(Ordering::Relaxed), 0);
+    assert_eq!(QUEUE.counts(), (0, 0));
 }
 
 #[test]
@@ -84,8 +83,7 @@ fn a_yield_on_an_empty_queue_goes_on_at_once() {
     seen();
     unsafe { __torajs_microtask_yield() };
     assert!(seen().is_empty());
-    assert_eq!(MT_HEAD.load(Ordering::Relaxed), 0);
-    assert_eq!(MT_TAIL.load(Ordering::Relaxed), 0);
+    assert_eq!(QUEUE.counts(), (0, 0));
 }
 
 static BYTE: AtomicU8 = AtomicU8::new(0);

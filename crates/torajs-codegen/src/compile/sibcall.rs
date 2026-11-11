@@ -151,7 +151,7 @@ fn stack_lanes<I: Isa>(args: &[Operand], alloc: &Assignment, param_types: Option
         (_, Operand::Value(v)) => matches!(alloc.of(*v), Reg::Fpr(_) | Reg::SpillFpr(_)),
         _ => false,
     });
-    super::sibcall_slots::stack_slots::<I>(fp)
+    crate::linear_scan_lanes::stack_slots::<I>(fp)
 }
 
 #[cfg(test)]

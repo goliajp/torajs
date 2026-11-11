@@ -1,8 +1,8 @@
 //! Project Wycheproof vectors for AES-GCM and ChaCha20-Poly1305
 //! (tests/data, Apache-2.0).
 //!
-//! Every vector runs on the portable code and, where the build has one,
-//! on the hardware path. Both runners count the tests against
+//! Every vector runs on the portable code and, where the CPU has one, on
+//! the hardware path (picked from run-time detected features). Both runners count the tests against
 //! `numberOfTests`, so a parser that silently skips a group fails.
 
 mod json;
@@ -12,6 +12,8 @@ use torajs_crypto::Aead;
 use torajs_crypto::aead::{AeadError, TAG_LEN};
 use torajs_crypto::chacha20poly1305::ChaCha20Poly1305;
 use torajs_crypto::cpu::CpuFeatures;
+#[cfg(any(target_arch = "x86_64", target_arch = "aarch64"))]
+use torajs_crypto::cpu::Feature;
 use torajs_crypto::gcm::{Aes128Gcm, Aes192Gcm, Aes256Gcm};
 
 fn load(name: &str) -> Json {
@@ -90,8 +92,55 @@ fn check(
     }
 }
 
-fn cpus() -> [CpuFeatures; 2] {
-    [CpuFeatures::portable(), CpuFeatures::compile_time()]
+/// Portable, the build's own features, and the run-time detected ones:
+/// test builds carry no `-C target-feature`, so only the last reaches the
+/// hardware engines on a Linux runner.
+fn cpus() -> [CpuFeatures; 3] {
+    [
+        CpuFeatures::portable(),
+        CpuFeatures::compile_time(),
+        detected(),
+    ]
+}
+
+fn detected() -> CpuFeatures {
+    #[allow(unused_mut)]
+    let mut cpu = CpuFeatures::compile_time();
+    #[cfg(target_arch = "x86_64")]
+    for (on, f) in [
+        (std::is_x86_feature_detected!("aes"), Feature::X86Aes),
+        (
+            std::is_x86_feature_detected!("pclmulqdq"),
+            Feature::X86Pclmulqdq,
+        ),
+        (std::is_x86_feature_detected!("ssse3"), Feature::X86Ssse3),
+    ] {
+        if on {
+            // SAFETY: the feature was just detected on this CPU.
+            cpu = unsafe { cpu.with(f) };
+        }
+    }
+    #[cfg(target_arch = "aarch64")]
+    for (on, f) in [
+        (
+            std::arch::is_aarch64_feature_detected!("aes"),
+            Feature::Aarch64Aes,
+        ),
+        (
+            std::arch::is_aarch64_feature_detected!("pmull"),
+            Feature::Aarch64Pmull,
+        ),
+        (
+            std::arch::is_aarch64_feature_detected!("neon"),
+            Feature::Aarch64Neon,
+        ),
+    ] {
+        if on {
+            // SAFETY: the feature was just detected on this CPU.
+            cpu = unsafe { cpu.with(f) };
+        }
+    }
+    cpu
 }
 
 /// Runs one vector on a key type through both the any-length IV methods

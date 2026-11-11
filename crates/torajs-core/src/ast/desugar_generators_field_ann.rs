@@ -203,7 +203,7 @@ fn objlit_ann(ast: &Ast, fields: &[(PropKey, super::ExprId)], ctx: &LiftCtx) -> 
             field_ann(ast, *eid, ctx).map(|t| {
                 format!(
                     "{}:{}",
-                    n.lossy(),
+                    crate::check_type_ann::spell_member(n),
                     super::lift_arrow_fns::retag_field_fn_ann(&t)
                 )
             })

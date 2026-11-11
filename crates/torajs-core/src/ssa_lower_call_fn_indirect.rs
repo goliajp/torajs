@@ -271,5 +271,5 @@ fn emit_closure_arm(
     // through bytes past the sentinel header. No-op unless
     // the callee source can spell the sentinel.
     crate::ssa_lower_nullable_guard::emit_undefable_heap_guard(ctx, callee, &callee_op);
-    emit_closure_callee_with_this(ctx, eid, callee_op, user_sig_id, args, this)
+    emit_closure_callee_with_this(ctx, (eid, callee), callee_op, user_sig_id, args, this)
 }

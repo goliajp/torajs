@@ -4,14 +4,14 @@
 //! front of it, and the site recorder + clonability gate both the
 //! `Array(Any)` and the plain-`Any` wedges write through.
 //!
-//! Split out of `general.rs` (r381): the `as`-cast peel pushed that
-//! file past the 500-line limit, and this family is the one part of it
-//! that answers a single question — may this call site be retargeted
+//! The family answers one question: may this call site be retargeted
 //! to a callee clone with param `i` widened?
 
 use crate::ast::{Ast, ExprId};
 use crate::check::{Checker, Type, WidenTarget};
 
+pub(crate) mod caller_dflt;
+pub(crate) mod member;
 mod scalar_keep;
 
 /// r380 — the heap-typed half of TS any-assignability at the call
@@ -28,20 +28,20 @@ mod scalar_keep;
 /// throws where bun throws). Typed callers keep the original decl —
 /// zero hot-path cost.
 ///
-/// A `string` / `number` / `boolean` param widens too: the caller-side
-/// ToString / ToNumber / ToBoolean would hand the body the text "null",
-/// a NaN or a `true` for an argument of another kind, where §10.2.1.3
-/// binds the parameter to the value passed. The lowering splits such a
-/// call at run time, so an argument of the parameter's kind still runs
-/// the typed body. The call checker asks this before its scalar coerce,
-/// so a callee the lane cannot clone keeps the coerce, as do the
-/// params [`scalar_keep::keeps_scalar_coerce`] names.
+/// A `string` / `number` / `boolean` / `bigint` param widens too: the
+/// caller-side ToString / ToNumber / ToBoolean / ToBigInt would hand the
+/// body the text "null", a NaN, a `true` or a TypeError for an argument
+/// of another kind, where §10.2.1.3 binds the parameter to the value
+/// passed. The lowering splits such a call at run time, so an argument
+/// of the parameter's kind still runs the typed body. The call checker
+/// asks this before its scalar coerce, so a callee the lane cannot
+/// clone keeps the coerce, as do the params
+/// [`scalar_keep::keeps_scalar_coerce`] names.
 ///
 /// The excluded param types are the ones that must NOT reach here:
-/// a `bigint` rides the caller-side coerce, `Any` needs nothing,
-/// and `Rest` / `TypeVar` name shapes the clone lane cannot serve
-/// (`widenable_fn_decl` rejects rest params and generic decls
-/// anyway — the match keeps the intent readable at the gate).
+/// `Any` needs nothing, and `Rest` / `TypeVar` name shapes the clone
+/// lane cannot serve (`widenable_fn_decl` rejects rest params and
+/// generic decls anyway — the match keeps the intent readable).
 #[allow(clippy::too_many_arguments)]
 pub(super) fn any_into_heap_param(
     checker: &mut Checker,
@@ -55,7 +55,7 @@ pub(super) fn any_into_heap_param(
     if !matches!(arg_ty, Type::Any)
         || matches!(
             param_ty,
-            Type::Any | Type::BigInt | Type::Void | Type::Rest(_) | Type::TypeVar(_)
+            Type::Any | Type::Void | Type::Rest(_) | Type::TypeVar(_)
         )
     {
         return false;
@@ -66,7 +66,7 @@ pub(super) fn any_into_heap_param(
     let Some(n) = clonable_callee(checker, ast, n, i) else {
         return false;
     };
-    if scalar_keep::keeps_scalar_coerce(ast, eid, &n, i, param_ty) {
+    if !caller_dflt::admits(checker, ast, eid, &n, (param_ty, i)) {
         return false;
     }
     record_widen_site(checker, eid, &n, i, WidenTarget::Scalar);
@@ -100,44 +100,11 @@ pub(super) fn hidden_any_into_scalar_param(
     let Some(n) = clonable_callee(checker, ast, n, i) else {
         return false;
     };
-    if param_expr_default(ast, &n, i)
-        || crate::ast::desugar_generators_any_twin::generator_any_twin_barred(ast, &n)
-    {
+    if crate::ast::desugar_generators_any_twin::generator_any_twin_barred(ast, &n) {
         return false;
     }
     record_widen_site(checker, eid, &n, i, WidenTarget::Scalar);
     true
-}
-
-/// Does user param `i` of the decl `name` carry a default that is not
-/// a literal? A scalar param with one stays on the caller-side lane:
-/// the call site substitutes a literal default for a run-time
-/// `undefined` in front of the widened clone as well
-/// (`ssa_lower_call_terminal_coerce::apply_runtime_dflt_lits`), but an
-/// expression default is evaluated only on the pad of a missing
-/// argument, which the clone has no run-time counterpart of.
-pub(crate) fn param_expr_default(ast: &Ast, name: &str, i: usize) -> bool {
-    param_default(ast, name, i)
-        .is_some_and(|d| crate::ssa_lower_boxed_entry::DfltLit::of_default(ast, d).is_none())
-}
-
-/// The default of user param `i` of the decl `name`, if it has one.
-fn param_default(ast: &Ast, name: &str, i: usize) -> Option<ExprId> {
-    ast.stmts.iter().find_map(|s| match s {
-        crate::ast::Stmt::FnDecl {
-            name: n, params, ..
-        } if n == name => {
-            let user = &params[usize::from(params.first().is_some_and(|p| p.name == "__env"))..];
-            // `i` counts the caller-visible params, which leave out
-            // a hidden argv slot
-            let hidden = crate::check_stmt_fn_decl::argv_slot_hidden_in(ast, name, user);
-            user.iter()
-                .filter(|p| !(hidden && p.name == "__torajs_argv"))
-                .nth(i)
-                .and_then(|p| p.default)
-        }
-        _ => None,
-    })
 }
 
 /// RFC 20260802 `Array(Any)` → typed `Array(T)` wedge, the container

@@ -1,0 +1,7 @@
+object
+1 1 1 1 2 1
+Timeout (#1)
+Timeout (#2, repeats)
+Timeout (#2, repeats) 2
+Timeout (#3) true
+t fired

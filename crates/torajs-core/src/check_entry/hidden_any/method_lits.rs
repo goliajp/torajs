@@ -67,14 +67,17 @@ fn shapes(r: &Ast, fam: &Family) -> Vec<Shape> {
         if !type_params.is_empty() {
             continue;
         }
+        // keys as an object type literal spells them, which is what
+        // `retype` compares a literal's members with
+        let spell = |k: &PropKey| crate::check_type_ann::spell_member(k).into_owned();
         let keys: HashSet<String> = (fields.iter())
             .filter(|(k, _)| fam.members.contains(&(name.clone(), k.clone())))
-            .filter_map(|(k, _)| k.as_str().map(str::to_string))
+            .map(|(k, _)| spell(k))
             .collect();
-        let shape = (fields.iter())
-            .map(|(k, a)| Some((k.as_str()?.to_string(), a.trim().to_string())))
-            .collect::<Option<Vec<_>>>();
-        if let Some(shape) = shape.filter(|_| !keys.is_empty()) {
+        let shape: Vec<(String, String)> = (fields.iter())
+            .map(|(k, a)| (spell(k), a.trim().to_string()))
+            .collect();
+        if !keys.is_empty() {
             out.push((shape, keys));
         }
     }

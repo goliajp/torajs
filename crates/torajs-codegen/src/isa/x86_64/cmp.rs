@@ -10,9 +10,10 @@ use torajs_x86::{
 
 use super::frame::put;
 use super::operand::{
-    FLHS, FRHS, LHS, RHS, TMP, def_gpr, def_xmm, gpr_in, imm32, mov_if, movapd_if, seq, spilled,
+    FpScratch, LHS, RHS, TMP, def_gpr, def_xmm, gpr_in, imm32, mov_if, movapd_if, seq, spilled,
     store_gpr, store_xmm, unless, xmm_in,
 };
+use crate::isa::Isa;
 use crate::regalloc::Assignment;
 
 /// An f64 right operand: an xmm register, or its spill slot read in
@@ -22,10 +23,10 @@ enum Src {
     M(Mem),
 }
 
-fn fp_src(code: &mut Vec<u8>, op: &Operand, alloc: &Assignment) -> Src {
+fn fp_src<C: Isa>(code: &mut Vec<u8>, op: &Operand, alloc: &Assignment) -> Src {
     match spilled(op, alloc) {
         Some(m) => Src::M(m),
-        None => Src::X(xmm_in(code, op, FRHS, RHS, alloc)),
+        None => Src::X(xmm_in(code, op, C::FRHS, RHS, alloc)),
     }
 }
 
@@ -33,7 +34,7 @@ type Xx = fn(Xmm, Xmm) -> Insn;
 type Xm = fn(Xmm, Mem) -> Insn;
 
 /// `r = lhs op rhs` for `FAdd` / `FSub` / `FMul` / `FDiv`.
-pub(super) fn fp_binop(
+pub(super) fn fp_binop<C: Isa>(
     code: &mut Vec<u8>,
     op: BinOp,
     r: ValueId,
@@ -46,9 +47,9 @@ pub(super) fn fp_binop(
         BinOp::FMul => (mulsd_xx, mulsd_xm),
         _ => (divsd_xx, divsd_xm),
     };
-    let (dst, spill) = def_xmm(alloc, r);
-    let mut rn = xmm_in(code, lhs, FLHS, LHS, alloc);
-    let mut src = fp_src(code, rhs, alloc);
+    let (dst, spill) = def_xmm::<C>(alloc, r);
+    let mut rn = xmm_in(code, lhs, C::FLHS, LHS, alloc);
+    let mut src = fp_src::<C>(code, rhs, alloc);
     // a result in the right operand's register would be overwritten by
     // the move: an add or a multiply swaps the operands, a subtract or a
     // divide reads the right one from scratch
@@ -59,8 +60,8 @@ pub(super) fn fp_binop(
         if matches!(op, BinOp::FAdd | BinOp::FMul) {
             (rn, src) = (rm, Src::X(rn));
         } else {
-            put(code, movapd_xx(FRHS, rm));
-            src = Src::X(FRHS);
+            put(code, movapd_xx(C::FRHS, rm));
+            src = Src::X(C::FRHS);
         }
     }
     movapd_if(code, dst, rn);
@@ -148,7 +149,7 @@ pub(super) fn icmp(
 /// ZF = PF = CF = 1, so the ordered predicates read "above" (CF = 0)
 /// with the operands swapped for less-than, `One` is plain "not equal"
 /// and `Oeq` / `Une` also test parity, the way LLVM lowers them.
-pub(super) fn fcmp(
+pub(super) fn fcmp<C: Isa>(
     code: &mut Vec<u8>,
     pred: FPred,
     r: ValueId,
@@ -160,8 +161,8 @@ pub(super) fn fcmp(
         _ => (lhs, rhs),
     };
     let (dst, spill) = def_gpr(alloc, r);
-    let ra = xmm_in(code, a, FLHS, LHS, alloc);
-    let src = fp_src(code, b, alloc);
+    let ra = xmm_in(code, a, C::FLHS, LHS, alloc);
+    let src = fp_src::<C>(code, b, alloc);
     put(code, xor32_rr(dst, dst));
     let parity = match pred {
         FPred::Oeq => Some((Cond::E, Cond::Np, and32_rr as fn(_, _) -> Insn)),
@@ -199,7 +200,7 @@ pub(super) fn fcmp(
 /// `r = cond ? then_op : else_op`. The condition is tested once both
 /// arms are in registers (a constant arm's `xor` writes the flags); an
 /// integer result takes `cmov`, an f64 one a branch around a move.
-pub(super) fn select(
+pub(super) fn select<C: Isa>(
     code: &mut Vec<u8>,
     ty: Type,
     r: ValueId,
@@ -207,9 +208,9 @@ pub(super) fn select(
     alloc: &Assignment,
 ) {
     if ty == Type::F64 {
-        let (dst, spill) = def_xmm(alloc, r);
-        let ra = xmm_in(code, then_op, FLHS, LHS, alloc);
-        let rb = xmm_in(code, else_op, FRHS, RHS, alloc);
+        let (dst, spill) = def_xmm::<C>(alloc, r);
+        let ra = xmm_in(code, then_op, C::FLHS, LHS, alloc);
+        let rb = xmm_in(code, else_op, C::FRHS, RHS, alloc);
         let rc = gpr_in(code, cond, TMP, alloc);
         if dst == ra {
             put(code, test_rr(rc, rc));

@@ -7,7 +7,29 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+These break code written against the earlier unreleased API.
+
+- `write_headers` and `ImportTables::write` return
+  `Result<usize, WriteError>` instead of `Option<usize>`: the error
+  says whether the output was too short, the file header disagreed
+  with the optional header or the section table, a name was empty or
+  held a NUL, or an address passed its field.
+- `headers_len` returns `Option<usize>`, `None` when the length
+  passes `usize::MAX`.
+- `ImportDll` is `#[non_exhaustive]`; build one with
+  `ImportDll::new`, a `const fn`.
+
 ### Added
+
+- `RuntimeFunction`, `UnwindInfo`, `UnwindCode`, `UnwindOp` and the
+  `UWOP_*` / `UNW_FLAG_*` constants: the x64 function table, with an
+  `UNWIND_INFO` encoder that takes the prolog's operations in order and
+  picks each one's shortest form.
+- `WriteError::BadUnwindCode`.
+- `WriteError`, the error of the image writers (`Display`,
+  `core::error::Error`, `#[non_exhaustive]`).
 
 - `ParseError`, the error of every `parse` (`Display`,
   `core::error::Error`, `#[non_exhaustive]`).
@@ -32,6 +54,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `import`: `ImportDescriptor` (`IMAGE_IMPORT_DESCRIPTOR`),
   `ImportThunk64` and `HintName`.
 - `tls`: `TlsDirectory64` (`IMAGE_TLS_DIRECTORY64`).
+- `image`: `write_headers` (DOS header, stub, PE signature, file and
+  optional headers, section table), `headers_len`, `align_up` and
+  `PE_HEADER_OFFSET`.
+- `import_table`: `ImportTables` and `ImportDll`, the import
+  directory, lookup and address tables, hint/name entries and DLL
+  names laid out and encoded as one block, with each IAT slot's
+  offset.
+- `section`: `alignment_characteristics`, the inverse of
+  `section_alignment`.
 - `basereloc`: `BaseRelocationBlock` (`IMAGE_BASE_RELOCATION`),
   `BaseRelocation` and the `IMAGE_REL_BASED_*` types.
 - `archive`: `members`, `MemberHeader`, `MemberName`,

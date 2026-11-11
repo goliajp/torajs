@@ -45,9 +45,12 @@ pub struct FrameLayout {
     /// values. 0 for leaf / non-crossing functions.
     pub callee_saved_gpr_mask: u32,
     /// Bitmask of the callee-saved FPRs (`Fpr::number`, from the ISA's
-    /// `FP_CALLEE_SAVED_SCRATCH`) this function must save/restore, 8
-    /// bytes each: the part of the register the convention preserves.
+    /// `FP_CALLEE_SAVED_SCRATCH`) this function must save/restore,
+    /// `fpr_save_bytes` each.
     pub callee_saved_fpr_mask: u32,
+    /// The bytes a saved FPR takes: the ISA's `FP_SAVE_BYTES`, the part
+    /// of the register the convention preserves.
+    pub fpr_save_bytes: u32,
     /// True if the function makes any call — forces the frame record.
     pub uses_calls: bool,
     /// The prologue ends by zeroing this register, which the
@@ -70,6 +73,7 @@ impl FrameLayout {
             alloca_bytes: 0,
             callee_saved_gpr_mask: 0,
             callee_saved_fpr_mask: 0,
+            fpr_save_bytes: 8,
             uses_calls: false,
             zeroed: None,
             in_slots: 0,
@@ -86,7 +90,7 @@ impl FrameLayout {
     /// Build a frame layout including a callee-save area. `gpr_mask` /
     /// `fpr_mask` are the `Gpr::number` / `Fpr::number` bitmasks of the
     /// callee-saved registers the allocator used for call-crossing
-    /// values.
+    /// values; an FPR takes 8 bytes unless `fpr_save_bytes` is set.
     pub fn with_callee_saved(
         raw_alloca_bytes: u32,
         callee_saved_gpr_mask: u32,
@@ -98,6 +102,7 @@ impl FrameLayout {
             alloca_bytes: aligned,
             callee_saved_gpr_mask,
             callee_saved_fpr_mask,
+            fpr_save_bytes: 8,
             uses_calls,
             zeroed: None,
             in_slots: 0,
@@ -105,10 +110,11 @@ impl FrameLayout {
         }
     }
 
-    /// Bytes occupied by the callee-save area (8 per saved register,
-    /// pre-alignment).
+    /// Bytes occupied by the callee-save area (8 per saved GPR,
+    /// `fpr_save_bytes` per saved FPR, pre-alignment).
     fn callee_saved_bytes(&self) -> u32 {
-        (self.callee_saved_gpr_mask.count_ones() + self.callee_saved_fpr_mask.count_ones()) * 8
+        self.callee_saved_gpr_mask.count_ones() * 8
+            + self.callee_saved_fpr_mask.count_ones() * self.fpr_save_bytes
     }
 
     /// Total sp adjustment the prologue carves = alloca/spill region +
@@ -162,6 +168,7 @@ mod tests {
             alloca_bytes: 0,
             callee_saved_gpr_mask: 0,
             callee_saved_fpr_mask: 0,
+            fpr_save_bytes: 8,
             uses_calls: true,
             zeroed: None,
             in_slots: 0,

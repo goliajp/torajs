@@ -229,8 +229,10 @@ impl Core {
         iv: &[u8],
         aad: &[u8],
         in_out: &mut [u8],
-        tag: &[u8; TAG_LEN],
+        tag: &[u8],
     ) -> Result<(), AeadError> {
+        // the caller vouches that `tag` is a length SP 800-38D allows
+        debug_assert!((4..=TAG_LEN).contains(&tag.len()));
         if !Self::lengths_ok(iv, aad, in_out) {
             zeroize(in_out);
             return Err(AeadError);
@@ -239,7 +241,7 @@ impl Core {
         // decryption is fused with hashing, so the plaintext exists in the
         // buffer before the verdict; a mismatch wipes it
         let mut ours = self.crypt::<false>(iv, aad, in_out);
-        let ok = ct_eq(&ours, tag).reveal();
+        let ok = ct_eq(&ours[..tag.len()], tag).reveal();
         zeroize(&mut ours);
         if ok {
             Ok(())

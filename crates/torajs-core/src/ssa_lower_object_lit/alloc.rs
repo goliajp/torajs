@@ -91,6 +91,22 @@ fn factory_class(name: &str) -> Option<&str> {
     Some(param_widen_original(rest).unwrap_or(rest))
 }
 
+/// [`factory_class`] when this cell of `sid` is that class's own
+/// instance: always in `__new_C` itself, and in a twin or widened clone
+/// only when `C` is a plain class whose struct is `sid` (the factory's
+/// return type cannot say, since a factory that relays its
+/// constructor's answer returns `any`). Another literal such a clone
+/// builds keeps the stamp a literal outside a factory gets.
+fn own_factory_class<'c>(ctx: &'c LowerCtx<'_>, sid: StructId) -> Option<&'c str> {
+    let c = factory_class(&ctx.f.name)?;
+    if ctx.f.name.strip_prefix("__new_") == Some(c) {
+        return Some(c);
+    }
+    let plain = (ctx.ast.class_type_params.get(c)).is_none_or(Vec::is_empty);
+    let laid = ctx.aliases.get(c) == Some(&Type::Obj(sid));
+    (plain && laid).then_some(c)
+}
+
 /// The fn a parameter-widened clone (`f$$anyw0s`, `f$$anyw0a_2s_r`)
 /// was cut from. Such a clone changes parameters and the return only;
 /// a generic mono (`$$_number`, `$$anywv`) is not one.
@@ -126,17 +142,7 @@ pub(super) fn write_class_tag(
         return;
     }
     let factory_tag =
-        factory_class(&ctx.f.name).and_then(|cname| ctx.class_name_to_tag.get(cname).copied());
-    // a twin's or widened clone's instances wear the class's row, laid
-    // out as its own
-    debug_assert!(
-        factory_tag.is_none()
-            || ctx.f.name.strip_prefix("__new_") == factory_class(&ctx.f.name)
-            || factory_class(&ctx.f.name)
-                .is_some_and(|c| ctx.aliases.get(c) == Some(&Type::Obj(sid))),
-        "`{}` builds a cell its class does not lay out",
-        ctx.f.name
-    );
+        own_factory_class(ctx, sid).and_then(|cname| ctx.class_name_to_tag.get(cname).copied());
     // 404-01 / 405-03 — a GENERIC class's mono factory
     // (`__new_G$$_number` / `__new_G$$anywv`) misses the name lookup
     // above. Its instances need a tag of their own — per FACTORY,
@@ -206,11 +212,15 @@ pub(super) fn write_vtable_ptr(
             // so it wants that class's method table. An alias owner has
             // none and takes the null a non-factory literal takes.
             Some(cname).filter(|c| ctx.class_name_to_tag.contains_key(*c))
+        } else if let Some(c) =
+            own_factory_class(ctx, sid).filter(|c| ctx.class_name_to_tag.contains_key(*c))
+        {
+            Some(c)
         } else {
+            // a generic class's specialization: one row per mono factory
             factory_class(&ctx.f.name).filter(|c| {
-                ctx.class_name_to_tag.contains_key(*c)
-                    || c.split_once("$$")
-                        .is_some_and(|(base, _)| ctx.class_name_to_tag.contains_key(base))
+                c.split_once("$$")
+                    .is_some_and(|(base, _)| ctx.class_name_to_tag.contains_key(base))
             })
         };
     // a literal that can stand in for an interface wears the row of

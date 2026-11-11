@@ -82,11 +82,10 @@ fn lower_obj_concat(
     gap: Option<Operand>,
     depth: u32,
 ) -> Operand {
-    // Chunk 658 — the accumulator lives in a slot and the `,`
-    // separator is a runtime decision (`json_obj_sep`: emitted-any-
-    // field ⇔ acc longer than the opening `{`): an undefined Str
-    // field skips key + value + separator per §25.5.2.4 step 8.b,
-    // which a compile-time `i > 0` comma cannot express.
+    // The accumulator lives in a slot and the `,` is a runtime decision
+    // (`json_obj_sep`: some field emitted ⇔ acc longer than `{`): an
+    // undefined Str field skips key, value and separator (§25.5.2.4
+    // step 8.b), which a compile-time `i > 0` comma cannot express.
     let lbrace = ctx.intern_string_literal("{");
     let rbrace = ctx.intern_string_literal("}");
     let colon = ctx.intern_string_literal(":");
@@ -95,7 +94,8 @@ fn lower_obj_concat(
         ctx.cur_block,
         InstKind::Store(Operand::Value(lbrace), Operand::Value(acc_slot), 0),
     );
-    for (i, (fname, slot_ty)) in layout.iter().enumerate() {
+    for i in crate::ssa_lower_struct_own_props::slot_enum_order(layout) {
+        let (fname, slot_ty) = &layout[i];
         let fe =
             fe_fields.and_then(|fs| fs.iter().find(|(n, _)| n == fname).map(|(_, t)| t.clone()));
         emit_field(

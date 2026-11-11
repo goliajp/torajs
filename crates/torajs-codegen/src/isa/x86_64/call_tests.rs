@@ -9,6 +9,7 @@ use torajs_x86::{
     not_r, sar_ri, ucomisd_xx, xchg_rr, xor_rr, xor32_rr, xorpd_xx,
 };
 
+use super::X86_64;
 use super::tests::check;
 use crate::reg::{Fpr, Gpr, Reg};
 use crate::regalloc::Assignment;
@@ -59,7 +60,8 @@ pub(super) fn site(
     let (mut code, mut relocs) = (Vec::new(), Vec::new());
     let sink = (&mut code, &mut relocs);
     let sigs: crate::compile::ParamTypes = sigs.iter().cloned().collect();
-    assert!(super::call::emit(sink, &f, &inst, &alloc, (&sigs, &[]), 0));
+    let covered = super::call::emit::<X86_64>(sink, &f, &inst, &alloc, (&sigs, &[]), 0);
+    assert!(covered);
     (code, relocs)
 }
 

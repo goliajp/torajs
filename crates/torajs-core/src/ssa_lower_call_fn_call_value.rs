@@ -148,7 +148,7 @@ pub(crate) fn try_lower(
         };
         let out = crate::ssa_lower_call_closure_emit::emit_closure_callee_with_this(
             ctx,
-            eid,
+            (eid, obj),
             callee_op,
             sig,
             &rest,

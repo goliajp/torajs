@@ -22,6 +22,7 @@ mod demote;
 mod elem;
 mod note;
 mod sigs;
+mod slot_bodies;
 mod table;
 pub(crate) use demote::{alt_method, held, misses_body, noted, noted_size, stale};
 pub(crate) use elem::{class_pair, written_param};
@@ -29,6 +30,7 @@ pub(crate) use note::{
     behind_object, declared, declared_leaf, in_slot, note, note_anywhere, note_cast, object_leaf,
     quiet, reorders_both_ways, union_fits, within_slot, written_inner,
 };
+pub(crate) use slot_bodies::slot_bodies;
 pub(crate) use table::install;
 
 /// The members each class declares itself, and the class tree.
@@ -254,9 +256,11 @@ fn shown(m: &str) -> String {
     }
 }
 
-/// Hand the round's crossings to the AST the lowering reads.
+/// Hand the round's crossings, and whether a class type is open past
+/// them, to the AST the lowering reads.
 pub(crate) fn settle(ast: &mut crate::ast::Ast) {
     ast.class_crossings = NOTES.with(|n| n.borrow().crossings.clone());
+    ast.class_open = super::class_open::size().0;
 }
 
 #[cfg(test)]

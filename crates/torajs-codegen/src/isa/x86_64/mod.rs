@@ -10,6 +10,11 @@
 //! [`X86_64::emit_function`] reports a function that needs one as
 //! [`Unsupported`], and the compile entries ([`Complete`]) plan no
 //! throw register, pin or inline intrinsic for any function.
+//!
+//! The emitters read the calling convention (argument and return
+//! registers, callee-saved pools, floating-point scratch, lane
+//! counting, home area) through the [`Isa`] they are instantiated with:
+//! [`X86_64`] is System V, [`X86_64Win64`] Microsoft x64 (win64.rs).
 
 mod body;
 mod box_any;
@@ -70,6 +75,14 @@ mod sibcall;
 mod sibcall_tests;
 #[cfg(test)]
 mod tests;
+mod unwind;
+#[cfg(test)]
+mod unwind_tests;
+mod win64;
+#[cfg(test)]
+mod win64_tests;
+
+pub use win64::X86_64Win64;
 
 use torajs_core::ssa::{BlockId, FuncId, Function, Module, TargetFacts};
 
@@ -105,11 +118,18 @@ impl X86_64 {
     pub(crate) fn compile_function(
         func: &Function,
     ) -> Result<crate::CompiledFunction, Unsupported> {
-        let alloc = crate::linear_scan::allocate_linear_scan_with::<Self>(func, Default::default());
-        let facts = ModuleFacts::default();
-        crate::compile::compile_with_role::<Self>(func, alloc, &facts, Default::default())
-            .map(|(c, _)| c)
+        compile_alone::<Self>(func)
     }
+}
+
+/// [`X86_64::compile_function`] under convention `C`.
+#[cfg(test)]
+pub(crate) fn compile_alone<C: Isa<Unsupported = Unsupported>>(
+    func: &Function,
+) -> Result<crate::CompiledFunction, Unsupported> {
+    let alloc = crate::linear_scan::allocate_linear_scan_with::<C>(func, Default::default());
+    let facts = ModuleFacts::default();
+    crate::compile::compile_with_role::<C>(func, alloc, &facts, Default::default()).map(|(c, _)| c)
 }
 
 // Nothing arrives in, or leaves through, a register outside the pools
@@ -176,6 +196,11 @@ impl Isa for X86_64 {
 
     const FP_RET: Fpr = Fpr::XMM0;
 
+    /// Each class counts its own arguments (§3.2.3), and nothing is
+    /// reserved below the stack arguments.
+    const ARG_BY_POSITION: bool = false;
+    const SHADOW_BYTES: u32 = 0;
+
     const FP_RESERVED_OP_SCRATCH: &'static [Fpr] = &[Fpr::XMM13, Fpr::XMM14, Fpr::XMM15];
 
     /// xmm8-xmm12, then the argument registers but xmm0, the return
@@ -197,6 +222,7 @@ impl Isa for X86_64 {
 
     /// System V preserves no xmm register across a call (§3.2.1).
     const FP_CALLEE_SAVED_SCRATCH: &'static [Fpr] = &[];
+    const FP_SAVE_BYTES: u32 = 0;
 
     /// Never a base register, so the SIB byte r12 needs as one is never
     /// paid.
@@ -228,7 +254,7 @@ impl Isa for X86_64 {
         if role.signals || role.reads {
             return Err(Unsupported::ThrowRole);
         }
-        body::emit(func, alloc, facts, frame, (role, pin.is_entry()))
+        body::emit::<Self>(func, alloc, facts, frame, (role, pin.is_entry()))
     }
 }
 

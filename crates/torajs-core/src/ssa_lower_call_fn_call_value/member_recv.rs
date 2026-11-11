@@ -83,7 +83,7 @@ pub(super) fn lower_member_receiver(
         crate::ssa::Type::Closure(sig) => Some(
             crate::ssa_lower_call_closure_emit::emit_closure_callee_with_this(
                 ctx,
-                eid,
+                (eid, obj),
                 callee_op,
                 sig,
                 rest,
@@ -91,7 +91,11 @@ pub(super) fn lower_member_receiver(
             ),
         ),
         crate::ssa::Type::FnSig(sig) => Some(crate::ssa_lower_call_fn_indirect::emit_fnsig_callee(
-            ctx, eid, callee_op, sig, rest,
+            ctx,
+            (eid, obj),
+            callee_op,
+            sig,
+            rest,
         )),
         _ => None,
     };

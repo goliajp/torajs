@@ -30,11 +30,12 @@
 //! `check_type_of_call_generic_ident::any_fn_ret`), so they name their
 //! own instance and never enter the type-variable substitution.
 
-use std::collections::HashMap;
-
 use crate::ast::{Ast, Expr, ExprId, Param, Stmt};
 use crate::check::{Checker, Type};
 use crate::ssa_lower_generics_monomorph::Generics;
+
+mod unpad;
+pub(super) use unpad::{unpad_moved_defaults, unpad_widened_defaults};
 
 const MARK: &str = "__anyarg";
 const RET_MARK: &str = "__anyret";
@@ -173,46 +174,64 @@ pub(crate) fn visible_params(ast: &Ast, fn_name: &str, params: &[Param]) -> Vec<
 
 /// The defaults that move into the body of an instantiation taking
 /// the `marked` parameters as `any`, with their parameter indices: from
-/// the first marked parameter whose default is not a literal
+/// the first marked parameter with a default the body can run
 /// ([`first_moved`]), that default and every later one, since a
 /// default the caller evaluates runs before the guards do (§10.2.11
-/// evaluates them in parameter order). A marked parameter's literal
-/// default stays with the caller, which binds it for a run-time
-/// `undefined` too (`apply_runtime_dflt_lits`) and has nothing to
-/// order. A default the body cannot run ([`movable`]) stays with the
-/// caller, whose scope it was written for. Every caller of the
-/// instantiation gets the same answer, so [`unpad_moved_defaults`]
-/// finds the slots the guards read.
+/// evaluates them in parameter order). A literal moves too: a call
+/// through a method's slot or the class-tag rows reaches the clone of
+/// the body the instance runs, whose own literal no caller binds. A
+/// default the body cannot run ([`movable`]) stays with the caller,
+/// whose scope it was written for ([`caller_kept`]). Every
+/// caller of the instantiation gets the same answer, so
+/// [`unpad_moved_defaults`] finds the slots the guards read.
 pub(crate) fn moved_defaults(
     ast: &Ast,
     fn_name: &str,
     params: &[Param],
     marked: &[usize],
 ) -> Vec<(usize, ExprId)> {
-    let Some(from) = first_moved(ast, params, marked) else {
+    let Some(from) = first_moved(ast, fn_name, params, marked) else {
         return Vec::new();
     };
-    let nested = fn_name.starts_with("__nested_") || fn_name.starts_with("__closure_");
     (params.iter().enumerate().skip(from))
-        .filter(|(_, p)| runs_default(ast, p))
-        .filter_map(|(pi, p)| {
-            let prior: Vec<&str> = params[..pi].iter().map(|q| q.name.as_str()).collect();
-            let d = p.default?;
-            movable(ast, d, nested, &prior).then_some((pi, d))
-        })
+        .filter(|(pi, p)| runs_default(ast, p) && body_runs(ast, fn_name, params, *pi))
+        .filter_map(|(pi, p)| Some((pi, p.default?)))
         .collect()
 }
 
-/// The first marked parameter whose default only the body can run.
-fn first_moved(ast: &Ast, params: &[Param], marked: &[usize]) -> Option<usize> {
-    use crate::ssa_lower_boxed_entry::DfltLit;
+/// The first marked parameter with a default the body can run.
+fn first_moved(ast: &Ast, fn_name: &str, params: &[Param], marked: &[usize]) -> Option<usize> {
     (0..params.len()).find(|&j| {
-        marked.contains(&j)
-            && runs_default(ast, &params[j])
-            && params[j]
-                .default
-                .is_some_and(|d| DfltLit::of_default(ast, d).is_none())
+        marked.contains(&j) && runs_default(ast, &params[j]) && body_runs(ast, fn_name, params, j)
     })
+}
+
+/// Parameter `j`'s default when it is not a literal and only the
+/// caller can run it ([`movable`]): an instantiation taking `j` as
+/// `any` has no guard for it, so a call handing it a run-time
+/// `undefined` evaluates it where the call is, as the pad does for a
+/// missing argument.
+pub(crate) fn caller_kept(ast: &Ast, fn_name: &str, params: &[Param], j: usize) -> Option<ExprId> {
+    let p = params.get(j)?;
+    (expr_default(ast, p) && !body_runs(ast, fn_name, params, j)).then_some(p.default?)
+}
+
+/// Whether `p` carries a default that runs and is not a literal the
+/// caller binds itself.
+fn expr_default(ast: &Ast, p: &Param) -> bool {
+    use crate::ssa_lower_boxed_entry::DfltLit;
+    runs_default(ast, p)
+        && p.default
+            .is_some_and(|d| DfltLit::of_default(ast, d).is_none())
+}
+
+/// Whether the body of `fn_name` can run parameter `pi`'s default.
+fn body_runs(ast: &Ast, fn_name: &str, params: &[Param], pi: usize) -> bool {
+    let nested = fn_name.starts_with("__nested_") || fn_name.starts_with("__closure_");
+    let prior: Vec<&str> = params[..pi].iter().map(|q| q.name.as_str()).collect();
+    params[pi]
+        .default
+        .is_some_and(|d| movable(ast, d, nested, &prior))
 }
 
 /// Whether `p` carries a default that runs: not an absent one (the
@@ -247,64 +266,5 @@ fn movable(ast: &Ast, d: ExprId, nested: bool, prior: &[&str]) -> bool {
             (expr_children(ast, d).into_iter()).all(|c| movable(ast, c, nested, prior))
         }
         _ => false,
-    }
-}
-
-/// A call to an instantiation whose body runs a default the caller
-/// would otherwise supply hands that slot `undefined` instead, so the
-/// guard evaluates the default once, in the callee. An argument the
-/// default pad supplied sits past the written count, or stands for a
-/// written `undefined` (`Ast::default_undefined_slots`: in a cloned
-/// body the slot holds a copy of the default, not its node).
-pub(super) fn unpad_moved_defaults(
-    c: &mut Checker,
-    ast: &mut Ast,
-    generics: &Generics,
-    cache: &HashMap<(String, Vec<String>), String>,
-    call_retargets: &HashMap<ExprId, String>,
-) {
-    let by_mono: HashMap<&str, (&str, &[String])> = (cache.iter())
-        .map(|((n, k), m)| (m.as_str(), (n.as_str(), k.as_slice())))
-        .collect();
-    let mut calls: Vec<(ExprId, &str)> = (call_retargets.iter())
-        .map(|(e, m)| (*e, m.as_str()))
-        .collect();
-    calls.sort_by_key(|(e, _)| e.0);
-    for (eid, mono) in calls {
-        let Some(&(name, key)) = by_mono.get(mono) else {
-            continue;
-        };
-        let Some((_, params, _, _)) = generics.get(name) else {
-            continue;
-        };
-        let visible = visible_params(ast, name, params);
-        let marked = marked_params(key, &visible);
-        if marked.is_empty() {
-            continue;
-        }
-        let written = ast.default_padded_argc.get(&eid).copied();
-        let subst = ast.default_undefined_slots.get(&eid).cloned();
-        for (j, _) in moved_defaults(ast, name, params, &marked) {
-            let Some(i) = visible.iter().position(|&v| v == j) else {
-                continue;
-            };
-            let Expr::Call { args, .. } = ast.get_expr(eid) else {
-                break;
-            };
-            let Some(&a) = args.get(i) else {
-                continue;
-            };
-            let undef_already = matches!(ast.get_expr(a), Expr::Ident(n) if n == "undefined");
-            let padded =
-                written.is_some_and(|w| i >= w) || subst.as_ref().is_some_and(|s| s.contains(&i));
-            if undef_already || !padded {
-                continue;
-            }
-            let undef = ast.add_expr(Expr::Ident("undefined".into()));
-            c.expr_types.insert(undef, Type::Undefined);
-            if let Expr::Call { args, .. } = &mut ast.exprs[eid.0 as usize] {
-                args[i] = undef;
-            }
-        }
     }
 }

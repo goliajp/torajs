@@ -95,10 +95,10 @@ extern crate std;
 // resolve to the mmalloc shim at link time.
 extern crate torajs_mmalloc as _;
 
-/// Write `bytes` to stderr (fd 2) via a raw `write(2)` syscall — the
-/// no_std replacement for `std::io::stderr` on the `console.error`
-/// path. Best-effort: a short write or `EINTR` is ignored (the
-/// console.error path has no error channel to surface it on).
+/// Write `bytes` to stderr (fd 2) via a raw `write(2)` syscall, for
+/// `console.error`. Best-effort: a short write or `EINTR` is ignored
+/// (the console.error path has no error channel to surface it on).
+#[cfg(not(target_os = "windows"))]
 pub(crate) fn write_stderr(bytes: &[u8]) {
     unsafe {
         torajs_syscall::syscall3(
@@ -265,4 +265,11 @@ pub unsafe extern "C" fn __torajs_throw_range_error(_msg: *const u8) {
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn __torajs_throw_uri_error(_msg: *const core::ffi::c_char) {
     STUB_THROW_RAISED.store(true, core::sync::atomic::Ordering::SeqCst);
+}
+
+/// Write `bytes` to stderr, best-effort, through the runtime's `write`:
+/// Windows has no syscall to make.
+#[cfg(target_os = "windows")]
+pub(crate) fn write_stderr(bytes: &[u8]) {
+    let _ = unsafe { torajs_syscall::write(torajs_syscall::sysno::STDERR_FD, bytes) };
 }

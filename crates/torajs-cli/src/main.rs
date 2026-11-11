@@ -44,6 +44,7 @@ mod cmd_build_elide;
 mod cmd_build_elide_class;
 mod cmd_build_extern_relocs;
 mod cmd_build_glue;
+mod cmd_build_glue_win64;
 mod cmd_build_glue_x86;
 mod cmd_build_guarded_stubs;
 mod cmd_build_link_config;

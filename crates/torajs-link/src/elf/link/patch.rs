@@ -40,7 +40,10 @@ pub(super) fn got_slot_addend(kind: RelocKind, addend: i64) -> Option<i64> {
         | RelocKind::Prel64
         | RelocKind::Rel32
         | RelocKind::TpOff32
-        | RelocKind::GotPcRelX(_) => None,
+        | RelocKind::GotPcRelX(_)
+        | RelocKind::ImageRel32
+        | RelocKind::SecRel32
+        | RelocKind::SectionIndex16 => None,
     }
 }
 
@@ -85,6 +88,9 @@ pub fn apply(
             | RelocKind::GotPcRel32
             | RelocKind::TpOff32 => 4,
             RelocKind::GotPcRelX(_) => unreachable!("rewritten above"),
+            RelocKind::ImageRel32 | RelocKind::SecRel32 | RelocKind::SectionIndex16 => {
+                unreachable!("no ELF relocation reads as a PE kind")
+            }
         };
         let size = bytes.len();
         let slot = bytes
@@ -176,6 +182,9 @@ fn patch_word(
         RelocKind::TpOff32 => checked(tp_rel(v, tls, p)?, i32::MIN.into(), 0, kind, p)? as u32,
         RelocKind::Abs64 | RelocKind::Prel64 => unreachable!("8-byte kinds are written whole"),
         RelocKind::GotPcRelX(_) => unreachable!("rewritten in place by relax_x86"),
+        RelocKind::ImageRel32 | RelocKind::SecRel32 | RelocKind::SectionIndex16 => {
+            unreachable!("no ELF relocation reads as a PE kind")
+        }
     })
 }
 

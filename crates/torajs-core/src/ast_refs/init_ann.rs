@@ -150,8 +150,7 @@ pub fn unique_toplevel_binding<'a>(ast: &'a Ast, name: &str) -> Option<(ExprId, 
 /// an equivalent written annotation). `None` — keeping the binding
 /// main-local — for any field that isn't a Number/String/Bool
 /// literal or a lifted arrow, a computed-key / symbol / spread /
-/// dunder sentinel name, a non-identifier name (the spelling's `:` /
-/// `|` separators must stay unambiguous), or an empty literal (`{}`
+/// dunder sentinel name, or an empty literal (`{}`
 /// is the dynobj-family idiom, left to the degrade passes).
 ///
 /// A method-valued field carries its lifted fn's `__fn(...)->T`
@@ -174,19 +173,12 @@ pub fn objlit_literal_inlobj_ann(ast: &Ast, init: ExprId) -> Option<String> {
     let mut parts: Vec<(PropKey, String)> = Vec::with_capacity(fields.len());
     for (key, val) in fields {
         let fname = key.as_str()?;
-        let mut chars = fname.chars();
-        let head_ok = chars
-            .next()
-            .is_some_and(|c| c.is_ascii_alphabetic() || c == '_' || c == '$');
         // an accessor rides under its parser key (`__getter_v`), its
         // body lifted as a receiver-first method like any other
         let accessor = (fname.starts_with("__getter_") || fname.starts_with("__setter_"))
             && matches!(ast.get_expr(*val), Expr::Closure { fn_name, .. }
                 if ast.fnexpr_recv_fns.contains(fn_name));
-        if !head_ok
-            || !chars.all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '$')
-            || (fname.starts_with("__") && !accessor)
-        {
+        if fname.starts_with("__") && !accessor {
             return None;
         }
         // the layout the checker gives the literal, member for member
@@ -194,7 +186,7 @@ pub fn objlit_literal_inlobj_ann(ast: &Ast, init: ExprId) -> Option<String> {
         same_property::define(&mut parts, key, ann);
     }
     let parts: Vec<String> = (parts.iter())
-        .map(|(k, ann)| format!("{}:{ann}", k.lossy()))
+        .map(|(k, ann)| format!("{}:{ann}", crate::check_type_ann::spell_member(k)))
         .collect();
     Some(format!("__inlobj({})", parts.join("|")))
 }

@@ -1,0 +1,8 @@
+f: runs (' n ' is not canonical)
+g: runs ('n.0' is not canonical)
+h: runs ('0n' is not canonical)
+i: runs (n + 0.5 is no timer)
+j: runs (-n is no timer)
+tick 1
+tick 2
+tick 3

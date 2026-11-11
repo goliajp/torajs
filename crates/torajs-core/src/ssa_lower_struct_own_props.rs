@@ -94,7 +94,8 @@ pub(crate) fn obj_member_shadowed(ctx: &LowerCtx<'_>, ty: &Type, recv: ExprId) -
     some_member_shadowed(ctx, &props, recv)
 }
 
-/// Walk a struct layout into its own properties, in declaration order.
+/// Walk a struct layout into its own properties, in §10.1.11.1 order
+/// (array-index keys ascending, then the rest in declaration order).
 /// A get/set pair collapses into one entry keyed by the plain name (the
 /// getter half wins whichever order the two slots appear in).
 pub(crate) fn own_props(layout: &[(PropKey, Type)], fn_sigs: &[(Vec<Type>, Type)]) -> Vec<OwnProp> {
@@ -125,7 +126,21 @@ pub(crate) fn own_props(layout: &[(PropKey, Type)], fn_sigs: &[(Vec<Type>, Type)
             None => out.push(OwnProp { key, src }),
         }
     }
-    out
+    let order = crate::ast::own_key_order(out.iter().map(|p| &*p.key));
+    let mut slots: Vec<Option<OwnProp>> = out.into_iter().map(Some).collect();
+    order.into_iter().filter_map(|i| slots[i].take()).collect()
+}
+
+/// The layout's slot indices in §10.1.11.1 order, for a walk that reads
+/// slots rather than [`own_props`]: an accessor slot sorts under its
+/// plain property name.
+pub(crate) fn slot_enum_order(layout: &[(PropKey, Type)]) -> Vec<usize> {
+    crate::ast::own_key_order(layout.iter().map(|(fname, _)| {
+        match crate::check_type_of_object_lit::accessor_slot(fname) {
+            Some((_, prop)) => prop,
+            None => &**fname,
+        }
+    }))
 }
 
 /// Emit the property's value off `obj`. The bool is OWNED: `true` when

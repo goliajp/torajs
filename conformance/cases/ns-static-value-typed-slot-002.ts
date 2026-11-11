@@ -1,19 +1,22 @@
-// builtin statics stored in top-level bindings with a written function type
-const assign: (t: any, src: any) => any = Object.assign;
-const o: any = {};
-assign(o, { k: 3 });
-console.log(o.k);
-const keys: (o: any) => string[] = Object.keys;
-console.log(keys({ a: 1, b: 2 }).join(","));
-const isArr: (v: any) => boolean = Array.isArray;
-console.log(isArr([1]), isArr(3));
-const mx: (...xs: number[]) => number = Math.max;
-console.log(mx(1, 5, 3));
-const js: (v: any) => string = JSON.stringify;
-console.log(js({ a: [1, "x"] }));
-let pf: (s: string) => number = parseFloat;
-console.log(pf("4.5"));
-function reads(): boolean {
-  return isArr([]);
+// a namespace-static function read into a binding annotated with a
+// function type is called like the unannotated alias
+const m: (a: number, b: number) => number = Math.max;
+console.log(m(1, 5));
+const r: () => number = Math.random;
+console.log(r() < 1);
+const p: (s: string, radix: number) => number = parseInt;
+console.log(p("42", 10));
+function inner(): void {
+  const h: (x: number) => number = Math.sqrt;
+  console.log(h(16));
 }
-console.log(reads(), assign({}, { z: 1 }).z);
+inner();
+let n: (a: number, b: number) => number = Math.min;
+console.log(n(4, 2));
+function sub(a: number, b: number): number {
+  return a - b;
+}
+n = sub;
+console.log(n(4, 2));
+n = Math.max;
+console.log(n(4, 9));

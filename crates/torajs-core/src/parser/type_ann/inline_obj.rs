@@ -14,8 +14,9 @@ use super::*;
 
 mod dict;
 
-/// One named member of an object type body: name, annotation, the
-/// annotation's source text and the name's byte offset.
+/// One named member of an object type body: name (as an annotation
+/// spells it, `check_type_ann::spell_member`, with its optional mark),
+/// annotation, the annotation's source text and the name's byte offset.
 type ObjTypeMember = (String, String, String, u32);
 
 /// An index signature `[k: K]: V`: key annotation, its source text and
@@ -86,8 +87,7 @@ impl Parser<'_> {
             // discarded.
             if let Token::Ident(s) = self.peek()
                 && s == "readonly"
-                && let Some(next) = self.tokens.get(self.pos + 1)
-                && matches!(next.token, Token::Ident(_) | Token::LBracket)
+                && self.at_type_member_name(1)
             {
                 self.pos += 1;
             }
@@ -160,16 +160,14 @@ impl Parser<'_> {
     /// One named member `name: T` / `name?: T` / `m(p: T): R`.
     fn parse_obj_type_field(&mut self, what: &str) -> Result<ObjTypeMember, String> {
         let at = self.at();
-        let fname = match self.peek() {
-            Token::Ident(n) => n.clone(),
-            t => {
-                return Err(format!(
-                    "expected field name in {what}, got {t:?} at {}",
-                    self.at()
-                ));
-            }
+        let Some(key) = self.type_member_name() else {
+            return Err(format!(
+                "expected field name in {what}, got {:?} at {}",
+                self.peek(),
+                self.at()
+            ));
         };
-        self.pos += 1;
+        let fname = crate::check_type_ann::spell_member(&key).into_owned();
         // `field?: T` (TS §3.9.2): the value is `T | undefined`, and the
         // name keeps the `?` (`__inlobj(field?:T)`), since only an
         // optional member may be absent while a `T | null` one may not

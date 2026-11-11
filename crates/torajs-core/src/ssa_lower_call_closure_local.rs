@@ -183,10 +183,8 @@ pub(crate) fn try_lower_with_this(
     // list still lower (ES §13.3.6.1 ArgumentListEvaluation side
     // effects) but don't enter argv.
     for (i, a) in args.iter().enumerate() {
-        // Chunk 641 — empty `[]` arg allocs with the param's layout.
-        let raw = ctx
-            .try_lower_empty_array_arg(*a, user_params.get(i))
-            .unwrap_or_else(|| ctx.lower_expr(*a));
+        // the arg lowers against the param type (`lower_indirect_arg`)
+        let raw = ctx.lower_indirect_arg(*a, user_params.get(i), (ctx.expr_types.get(&callee), i));
         // Chunk 569 — snapshot pre-box owned temps for the
         // post-call release; borrow-shape args pass +0 and keep
         // their stake (no inc: the body never drops params, no

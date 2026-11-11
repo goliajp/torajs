@@ -45,10 +45,13 @@ use crate::ast::{Expr, ExprId};
 use crate::ssa::{Operand, Type};
 use crate::ssa_lower::LowerCtx;
 use crate::ssa_lower_call_vtable_dispatch::SlotHead;
+use crate::ssa_lower_call_vtable_dispatch::widened::Wide;
 
-mod crossing;
+mod args;
+pub(crate) mod crossing;
 mod declaring;
 mod own_defaults;
+mod widened;
 
 pub(crate) use own_defaults::{Fill, lower_call};
 
@@ -142,15 +145,12 @@ fn lower_member_call(
 
     let site = ctx.fn_sig_ids.get(&fid).copied();
     let crossing = crossing::plan(ctx, slot.is_some(), &cname, &method_name, (&fn_name, fid));
-    if let Some(crossing::Plan::ByName) = crossing {
-        let site = (recv_id, recv_op);
-        return Some(crossing::by_name(
-            ctx,
-            (&cname, &method_name),
-            site,
-            passed,
-            fid,
-        ));
+    let wide =
+        crate::ssa_lower_call_vtable_dispatch::widened::plan(ctx, eid, recv_id, &method_name);
+    if matches!(crossing, Some(crossing::Plan::ByName)) || matches!(wide, Some(Wide::ByName(_))) {
+        let (names, site) = ((cname.as_str(), method_name.as_str()), (recv_id, recv_op));
+        let answer = wide.as_ref().map_or(fid, Wide::head);
+        return Some(crossing::by_name(ctx, names, site, passed, answer));
     }
     if slot.is_some()
         && crate::ssa_lower_call_vtable_dispatch::by_name_applies(ctx, recv_id, &method_name, site)
@@ -165,7 +165,10 @@ fn lower_member_call(
             ret_ty,
         ));
     }
-    let param_tys: Vec<Type> = match ctx.fn_sig_ids.get(&fid).copied() {
+    // a call retargeted to the any-widen clone of the body splits on its arguments
+    let one = slot.is_none() && crossing.is_none();
+    let (rows, clone) = widened::faces(ctx, eid, wide, (&fn_name, one));
+    let param_tys: Vec<Type> = match ctx.fn_sig_ids.get(&clone.unwrap_or(fid)).copied() {
         Some(sig_id) => ctx.fn_sigs[sig_id.0 as usize].0.clone(),
         None => Vec::new(),
     };
@@ -188,24 +191,7 @@ fn lower_member_call(
     // undefined below, and a tail that was never reached is empty.
     let tail_from = tail_at.map_or(args.len(), |n| n.min(args.len()));
     let head = &args[..tail_from];
-    let mut holds = crate::ssa_lower::call_hold::Holds::default();
-    holds.take(ctx, recv_id, recv_op);
-    // an owned argument temp is the call's to release, and a throw in
-    // a later argument or in the callee drops it on the way out
-    let mut arg_toks: Vec<usize> = Vec::new();
-    let mut arg_ops: Vec<Operand> = Vec::with_capacity(head.len());
-    for a in head {
-        let v = ctx.lower_expr(*a);
-        if let Some((op, ty)) = ctx.throw_temp_of(*a, &v) {
-            arg_toks.push(ctx.push_throw_temp(op, ty));
-        }
-        holds.take(ctx, *a, v);
-        arg_ops.push(v);
-    }
-    let owned_temps: Vec<(ExprId, Operand)> = (head.iter().zip(arg_ops.iter()))
-        .filter(|(a, _)| ctx.expr_owned_shape(**a))
-        .map(|(a, op)| (*a, *op))
-        .collect();
+    let (mut arg_ops, temps) = args::lower(ctx, (recv_id, recv_op), head);
     // S2.42 (rotation 240) — this lane handed every argument verbatim
     // while all its sibling call lanes route through the `arg_conv`
     // contract; an i64 into the callee's Any param arrived as raw
@@ -237,35 +223,41 @@ fn lower_member_call(
     argv.extend(arg_ops);
     let row = (fn_name.as_str(), param_tys.as_slice(), at);
     let own = own_defaults::pad(ctx, (eid, own, tail_at.is_some()), row, hidden, &mut argv);
-    let ret_ty = ctx.f_ret_type_hint(fid);
-    let (v, may_throw) = match (slot, ctx.fn_sig_ids.get(&fid).copied()) {
-        (Some(idx), Some(sig_id)) => (
-            crate::ssa_lower_call_vtable_dispatch::emit_vtable_call(ctx, idx, sig_id, ret_ty, argv),
-            // Any body the slot can resolve to at or below the static
-            // class may be the one that throws.
-            owners.iter().any(|o| {
-                crate::ast::method_owner_is_in_chain(&ctx.ast.class_parents, &cname, o)
-                    && ctx
-                        .may_throw_fns
-                        .contains(&format!("__cm_{o}__{method_name}"))
-            }) || ctx.may_throw_fns.contains(&fn_name),
-        ),
-        _ => crossing::call(ctx, crossing, (&fn_name, fid), (argv, own), ret_ty),
+    let typed_tys = widened::typed_sig(ctx, fid);
+    let own = match clone {
+        Some(_) => widened::clone_own(ctx, own, &typed_tys, &mut argv),
+        None => own,
     };
-    if may_throw {
-        ctx.emit_throw_check(None);
-    }
-    for t in arg_toks {
-        ctx.pop_throw_temp(t);
-    }
-    holds.release(ctx);
-    for (op, ty) in coerce_owned {
-        ctx.emit_drop_value(op, ty);
-    }
-    for (a, op) in owned_temps {
-        ctx.release_owned_temp(a, &op);
-    }
-    Some(Operand::Value(v))
+    let typed = move |ctx: &mut LowerCtx<'_>, argv: Vec<Operand>| {
+        let ret_ty = ctx.f_ret_type_hint(fid);
+        let (v, may_throw) = match (slot, ctx.fn_sig_ids.get(&fid).copied()) {
+            (Some(idx), Some(sig_id)) => (
+                crate::ssa_lower_call_vtable_dispatch::emit_vtable_call(
+                    ctx, idx, sig_id, ret_ty, argv,
+                ),
+                // Any body the slot can resolve to at or below the static
+                // class may be the one that throws.
+                owners.iter().any(|o| {
+                    crate::ast::method_owner_is_in_chain(&ctx.ast.class_parents, &cname, o)
+                        && ctx
+                            .may_throw_fns
+                            .contains(&format!("__cm_{o}__{method_name}"))
+                }) || ctx.may_throw_fns.contains(&fn_name),
+            ),
+            _ => crossing::call(ctx, crossing, (&fn_name, fid), (argv, own), ret_ty),
+        };
+        if may_throw {
+            ctx.emit_throw_check(None);
+        }
+        Operand::Value(v)
+    };
+    let v = match (rows, clone) {
+        (Some(w), _) => widened::slot_call(ctx, eid, &w, argv, typed),
+        (None, Some(c)) => widened::call_clone(ctx, eid, c, argv),
+        _ => typed(ctx, argv),
+    };
+    temps.release(ctx, coerce_owned);
+    Some(v)
 }
 
 /// Whether this lane resolves `.name(…)` on a class-typed receiver: a

@@ -10,7 +10,7 @@
 //! import path) continue to work without churn.
 
 use crate::check::Type;
-use crate::check_type_ann::spell_nullish;
+use crate::check_type_ann::{spell_member, spell_nullish};
 
 /// `<marker>(P1|...)->(R)` — the fn-type ann shape. `marker` picks the
 /// repr `parse_type` interns: `__fn` = `Type::FnSig` (bare ptr, direct
@@ -56,7 +56,7 @@ pub fn type_to_ann(ty: &Type) -> String {
         Type::Struct(fields) => {
             let parts: Vec<String> = fields
                 .iter()
-                .map(|(n, ft)| format!("{}:{}", n.lossy(), field_ann(ft)))
+                .map(|(n, ft)| format!("{}:{}", spell_member(n), field_ann(ft)))
                 .collect();
             format!("__struct({})", parts.join("|"))
         }

@@ -253,3 +253,63 @@ pub fn literal_prop_key(ast: &Ast, index: ExprId) -> Option<PropKey> {
         _ => None,
     }
 }
+
+/// The array index (§6.1.7) a key spells: the canonical decimal form of
+/// an integer below 2^32 - 1. `"01"`, `"-1"` and `"4294967295"` are
+/// plain string keys.
+pub fn array_index(key: &Wtf8) -> Option<u32> {
+    let b = key.as_bytes();
+    if b.is_empty() || b.len() > 10 || (b[0] == b'0' && b.len() > 1) {
+        return None;
+    }
+    let mut v: u64 = 0;
+    for &c in b {
+        if !c.is_ascii_digit() {
+            return None;
+        }
+        v = v * 10 + u64::from(c - b'0');
+    }
+    (v < u64::from(u32::MAX)).then_some(v as u32)
+}
+
+/// §10.1.11.1 OrdinaryOwnPropertyKeys over keys given in creation
+/// order: the positions of the array-index keys by ascending index,
+/// then every other position as given. A layout's slots keep their
+/// declaration order; only the walks that enumerate it read this.
+pub fn own_key_order<'a>(keys: impl Iterator<Item = &'a Wtf8>) -> Vec<usize> {
+    let mut ints: Vec<(u32, usize)> = Vec::new();
+    let mut rest: Vec<usize> = Vec::new();
+    for (i, k) in keys.enumerate() {
+        match array_index(k) {
+            Some(v) => ints.push((v, i)),
+            None => rest.push(i),
+        }
+    }
+    ints.sort_unstable();
+    ints.into_iter().map(|(_, i)| i).chain(rest).collect()
+}
+
+#[cfg(test)]
+mod own_key_order_tests {
+    use super::*;
+
+    #[test]
+    fn array_index_bounds() {
+        let ix = |s: &str| array_index(Wtf8::new(s));
+        assert_eq!(ix("0"), Some(0));
+        assert_eq!(ix("4294967294"), Some(4294967294));
+        assert_eq!(ix("4294967295"), None);
+        assert_eq!(ix("01"), None);
+        assert_eq!(ix("-1"), None);
+        assert_eq!(ix("1.5"), None);
+        assert_eq!(ix(""), None);
+        assert_eq!(ix("99999999999"), None);
+    }
+
+    #[test]
+    fn integer_keys_first_ascending() {
+        let keys = ["b", "10", "a", "2", "01", "4294967294"];
+        let order = own_key_order(keys.iter().map(|k| Wtf8::new(k)));
+        assert_eq!(order, vec![3, 1, 5, 0, 2, 4]);
+    }
+}

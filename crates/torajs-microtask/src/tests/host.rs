@@ -2,9 +2,10 @@
 
 use super::*;
 use crate::host::{
-    __torajs_host_jobs_run_ready, __torajs_host_jobs_run_until_idle, __torajs_host_source_install,
-    __torajs_microtask_host_job, __torajs_wait_set_add, __torajs_wait_set_revents, HostSource,
-    KIND_CHILD, KIND_FINREG, KIND_NET, KIND_TIMER, WaitSet, reset_sources,
+    __torajs_host_alive, __torajs_host_jobs_run_ready, __torajs_host_jobs_run_until_idle,
+    __torajs_host_source_install, __torajs_microtask_host_job, __torajs_wait_set_add,
+    __torajs_wait_set_revents, HostSource, KIND_CHILD, KIND_FINREG, KIND_NET, KIND_TIMER, WaitSet,
+    reset_sources,
 };
 use std::sync::atomic::AtomicI32;
 use torajs_syscall::spawn::{POLLIN, pipe};
@@ -300,8 +301,57 @@ fn the_uncaught_checkpoint_runs_the_ready_jobs_and_never_waits() {
         __torajs_host_source_install(KIND_CHILD, &CHILD_SOURCE);
         __torajs_host_jobs_run_ready();
     }
-    assert_eq!(events(), ["finreg", "microtask"]);
+    // the child is armed to learn its wait, which is not zero: no poll
+    assert_eq!(events(), ["finreg", "microtask", "arm"]);
     CHILD.left.store(0, Ordering::Relaxed);
     torajs_syscall::close(w).unwrap();
     torajs_syscall::close(CHILD.read_fd.load(Ordering::Relaxed)).unwrap();
+}
+
+/// A source with a job between turns: its next turn is ready after a
+/// zero wait, which the uncaught checkpoint still makes.
+static TURNS_LEFT: AtomicI32 = AtomicI32::new(0);
+static TURN_READY: AtomicI32 = AtomicI32::new(0);
+
+unsafe extern "C" fn turn_run() -> i32 {
+    if TURN_READY.swap(0, Ordering::Relaxed) == 0 {
+        return 0;
+    }
+    note("turn");
+    1
+}
+
+unsafe extern "C" fn turn_alive() -> i32 {
+    i32::from(TURNS_LEFT.load(Ordering::Relaxed) != 0)
+}
+
+unsafe extern "C" fn turn_arm(_: *mut WaitSet) -> i32 {
+    0
+}
+
+unsafe extern "C" fn turn_dispatch(_: *const WaitSet) {
+    if TURNS_LEFT.load(Ordering::Relaxed) != 0 {
+        TURNS_LEFT.fetch_sub(1, Ordering::Relaxed);
+        TURN_READY.store(1, Ordering::Relaxed);
+    }
+}
+
+static TURNS: HostSource = HostSource {
+    run_ready: turn_run,
+    alive: turn_alive,
+    arm: turn_arm,
+    dispatch: turn_dispatch,
+};
+
+#[test]
+fn the_uncaught_checkpoint_polls_for_a_source_that_asks_no_wait() {
+    let _g = setup();
+    TURN_READY.store(1, Ordering::Relaxed);
+    TURNS_LEFT.store(2, Ordering::Relaxed);
+    unsafe {
+        __torajs_host_source_install(KIND_TIMER, &TURNS);
+        __torajs_host_jobs_run_ready();
+    }
+    assert_eq!(events(), ["turn", "turn", "turn"]);
+    assert_eq!(__torajs_host_alive(), 0);
 }

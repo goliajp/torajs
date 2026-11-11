@@ -1,0 +1,13 @@
+f0
+sync end
+tick main
+f1
+g1
+p main
+f2
+q in g
+g2
+f3
+g done
+tick in f
+tick in g

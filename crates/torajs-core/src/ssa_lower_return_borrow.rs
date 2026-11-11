@@ -93,14 +93,18 @@ pub(crate) fn retain_borrowed_answer(
     // mark (the index is read, never handed out). Gated on the
     // receiver's static Arr<Any> type — other Any-producing
     // index lanes may answer owned boxes where a retain would
-    // leak.
+    // leak. A module-level `any[]` reads its element the same way:
+    // `return box[0]` handed the caller the slot's own stake, and
+    // releasing the result freed the element under the live array.
     if let Expr::Index { obj, .. } = ctx.ast.get_expr(src_eid)
         && let Expr::Ident(obj_name) = ctx.ast.get_expr(*obj)
         && ctx.operand_ty(v) == Type::Any
-        && ctx.locals.get(obj_name).is_some_and(|info| {
-            matches!(info.ty, Type::Arr(id)
-                if ctx.arr_layouts[id.0 as usize] == Type::Any)
-        })
+        && let Some(recv_ty) = ctx
+            .locals
+            .get(obj_name)
+            .map(|info| info.ty)
+            .or_else(|| ctx.globals.get(obj_name).copied())
+        && matches!(recv_ty, Type::Arr(id) if ctx.arr_layouts[id.0 as usize] == Type::Any)
     {
         let retained = ctx.f.append_inst(
             ctx.cur_block,

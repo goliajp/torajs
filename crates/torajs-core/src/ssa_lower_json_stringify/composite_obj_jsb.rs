@@ -46,7 +46,8 @@ pub(super) fn lower_obj_jsb(
     // skips its key per §25.5.2.4 step 8.b, so the `,` decision
     // is "has any field been emitted" (builder `pending_sep`),
     // not the compile-time `i > 0`.
-    for (i, (fname, fty)) in layout.iter().enumerate() {
+    for i in crate::ssa_lower_struct_own_props::slot_enum_order(layout) {
+        let (fname, fty) = &layout[i];
         let key_str = ctx.intern_string_literal(&json_key_spelling(fname));
         let field_off = OBJ_HEADER_SIZE + (i as u64) * 8;
         let field_v = ctx.f.append_inst(
@@ -143,7 +144,8 @@ fn try_lower_obj_shape(
     }
     let mut desc = String::with_capacity(1 + layout.len() * 12);
     desc.push((layout.len() as u8 + 1) as char);
-    for (i, (fname, fty)) in layout.iter().enumerate() {
+    for i in crate::ssa_lower_struct_own_props::slot_enum_order(layout) {
+        let (fname, fty) = &layout[i];
         let ty_code: u8 = match fty {
             Type::I64 => 1,
             Type::Bool => 2,
