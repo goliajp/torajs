@@ -154,6 +154,7 @@ pub(crate) mod desugar_objlit_super;
 mod desugar_reexports;
 mod desugar_using;
 mod dflt_param_tdz;
+pub(crate) mod dynamic_code;
 mod early_label_errors;
 mod enum_fold;
 mod escape_analyze;

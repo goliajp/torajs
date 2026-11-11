@@ -9,7 +9,7 @@ use crate::check::Type;
 
 use super::bindings::{CallsTally, holds_nullish_in_band};
 use super::walk::{derives_from, factory_class, key_is_numeric, never_an_instance};
-use super::{Census, ExprMask, ROADS};
+use super::{Census, ExprMask, road};
 
 impl<'a> Census<'a> {
     /// One expression of the arena (`live` when no dead twin holds it),
@@ -27,7 +27,7 @@ impl<'a> Census<'a> {
                 self.judge_read(id);
                 if live {
                     calls.ident(n, &self.fns);
-                    self.road |= ROADS.contains(&n.as_str());
+                    self.road |= road(n);
                 }
             }
             Expr::Call { callee, args } => {
@@ -66,12 +66,12 @@ impl<'a> Census<'a> {
             }
             _ if !live => {}
             Expr::Member { name, .. } | Expr::OptChain { name, .. } => {
-                if ROADS.contains(&name.as_str()) {
+                if road(name) {
                     self.road = true;
                 }
             }
             Expr::String(s) => {
-                if ROADS.iter().any(|n| s == *n) {
+                if s.as_str().is_some_and(road) {
                     self.road = true;
                 }
             }

@@ -45,6 +45,7 @@ mod undef;
 
 use std::collections::{BTreeSet, HashMap};
 
+use crate::ast::dynamic_code::names_code_global;
 use crate::ast::{Ast, Expr};
 use crate::ssa::{InstKind, Module, Operand, StructId, Type};
 use crate::ssa_lower::OBJ_CLASS_TAG_OFF;
@@ -57,14 +58,7 @@ use super::cell_slot_flow::{EnvLayouts, is_prefix};
 
 /// Names that reach a class, a prototype or a scope by a road the
 /// SSA does not show.
-const ROADS: &[&str] = &[
-    "eval",
-    "Function",
-    "Reflect",
-    "Proxy",
-    "globalThis",
-    "arguments",
-];
+const ROADS: &[&str] = &["Reflect", "Proxy", "globalThis", "arguments"];
 
 const OBJ_ALLOC: &str = "__torajs_obj_alloc";
 
@@ -253,7 +247,9 @@ fn wakes_rows(ast: &Ast) -> Option<String> {
         return Some("`new.target`".into());
     }
     ast.exprs.iter().find_map(|e| match e {
-        Expr::Ident(n) if ROADS.contains(&n.as_str()) => Some(format!("the road `{n}`")),
+        Expr::Ident(n) if ROADS.contains(&n.as_str()) || names_code_global(n) => {
+            Some(format!("the road `{n}`"))
+        }
         Expr::Ident(n) if ast.class_parents.contains_key(n) => {
             Some(format!("the class `{n}` as a value"))
         }

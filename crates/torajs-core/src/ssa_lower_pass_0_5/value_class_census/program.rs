@@ -4,6 +4,7 @@
 
 use std::collections::{HashMap, HashSet};
 
+use crate::ast::dynamic_code::names_code_global;
 use crate::ast::{Ast, Expr, ExprId, Param, PropKey, Stmt};
 use crate::check::Type;
 
@@ -12,14 +13,7 @@ use super::super::live_field_census::walk::nested_stmts;
 use super::Candidate;
 
 /// Identifiers that reach a value by a road no typed census follows.
-const ROADS: &[&str] = &[
-    "Reflect",
-    "eval",
-    "Function",
-    "Proxy",
-    "globalThis",
-    "arguments",
-];
+const ROADS: &[&str] = &["Reflect", "Proxy", "globalThis", "arguments"];
 
 pub(super) struct FnInfo<'a> {
     pub params: &'a [Param],
@@ -69,7 +63,9 @@ impl<'a> Program<'a> {
                 continue;
             }
             match e {
-                Expr::Ident(n) if ROADS.contains(&n.as_str()) => p.road = Some(n),
+                Expr::Ident(n) if ROADS.contains(&n.as_str()) || names_code_global(n) => {
+                    p.road = Some(n)
+                }
                 Expr::NewDynamic { .. } => p.road = Some("a dynamic `new`"),
                 Expr::ArrowFn { params, body, .. } => {
                     p.bound.extend(params.iter().map(|q| q.name.as_str()));

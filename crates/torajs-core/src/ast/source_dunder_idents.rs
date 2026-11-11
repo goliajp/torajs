@@ -90,7 +90,9 @@ impl ProgramCensus {
     pub(crate) fn note(&mut self, name: &str) {
         match name {
             "arguments" => self.arguments = true,
-            "eval" | "Function" | "__t262_evalScript" => self.eval = true,
+            n if super::dynamic_code::names_code_global(n) || n == "__t262_evalScript" => {
+                self.eval = true
+            }
             // the two spellings `load_builtin::is_process` answers
             "process" | crate::modules::load_builtin::RESERVED_PROCESS => self.process = true,
             _ => {}

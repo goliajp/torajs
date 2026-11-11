@@ -29,6 +29,7 @@ pub(crate) use twin_roads::{ExprMask, TwinBodies, unreachable_twin_exprs};
 
 use std::collections::HashMap;
 
+use crate::ast::dynamic_code::names_code_global;
 use crate::ast::{Ast, Expr, ExprId};
 use crate::check::Type;
 
@@ -44,10 +45,9 @@ pub(crate) fn program_pins_arr_head(
 
 fn expr_may_reach_head_mutation(ast: &Ast, expr_types: &HashMap<ExprId, Type>, e: &Expr) -> bool {
     match e {
-        Expr::Ident(n) => matches!(
-            n.as_str(),
-            "shift" | "unshift" | "Reflect" | "eval" | "Function"
-        ),
+        Expr::Ident(n) => {
+            matches!(n.as_str(), "shift" | "unshift" | "Reflect") || names_code_global(n)
+        }
         Expr::Member { name, .. } | Expr::OptChain { name, .. } => matches!(
             name.as_str(),
             "shift"

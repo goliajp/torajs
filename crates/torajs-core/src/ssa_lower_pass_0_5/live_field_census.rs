@@ -104,8 +104,6 @@ const THIS: &str = "__this";
 /// instance by other means than a typed read or write.
 const ROADS: &[&str] = &[
     "Reflect",
-    "eval",
-    "Function",
     "Proxy",
     "assign",
     "defineProperty",
@@ -114,6 +112,11 @@ const ROADS: &[&str] = &[
     "setPrototypeOf",
     "__proto__",
 ];
+
+/// One of [`ROADS`], or a global that runs code from a string.
+fn road(n: &str) -> bool {
+    ROADS.contains(&n) || crate::ast::dynamic_code::names_code_global(n)
+}
 
 struct Ctor<'a> {
     /// The constructor function's own name.

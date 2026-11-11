@@ -66,7 +66,7 @@ impl StaticReach {
             let r = role[i];
             match e {
                 Expr::Ident(n) if r & OBJ == 0 => {
-                    out.all |= n == "eval" || n == "Function";
+                    out.all |= crate::ast::dynamic_code::names_code_global(n);
                     out.all |= r & CALLEE == 0 && n.starts_with("__sm_");
                     if classes.contains(n.as_str()) {
                         out.class(ast, n);

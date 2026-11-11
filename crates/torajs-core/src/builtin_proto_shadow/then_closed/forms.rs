@@ -1,6 +1,7 @@
 //! The name tables of the `then` closure proof. Each list says what is
 //! known to be harmless; a name outside it opens the proof.
 
+use crate::ast::dynamic_code::names_code_global;
 use crate::ast::{Ast, Expr, ExprId};
 use crate::ssa::id_hash::HashSet;
 
@@ -14,8 +15,6 @@ pub(super) fn ident_opens(n: &str) -> bool {
         n,
         "Reflect"
             | "Proxy"
-            | "eval"
-            | "Function"
             | "globalThis"
             | "global"
             | "self"
@@ -29,7 +28,7 @@ pub(super) fn ident_opens(n: &str) -> bool {
             | "__defineSetter__"
             | "__lookupGetter__"
             | "__lookupSetter__"
-    )
+    ) || names_code_global(n)
 }
 
 /// Globals with statics that define properties or prototypes next to
@@ -177,8 +176,8 @@ pub(super) fn danger_member(n: &str) -> bool {
 pub(super) fn global_member(n: &str) -> bool {
     matches!(
         n,
-        "Reflect" | "Proxy" | "eval" | "Function" | "globalThis" | "Object" | "JSON" | "Promise"
-    )
+        "Reflect" | "Proxy" | "globalThis" | "Object" | "JSON" | "Promise"
+    ) || names_code_global(n)
 }
 
 /// Keys a computed access may not name: `then`, a [`danger_member`],

@@ -187,7 +187,7 @@ fn hands_out_class(e: &Expr, sloppy: bool) -> bool {
             NAMES.contains(&n.as_str())
         }
         Expr::String(s) => NAMES[..2].iter().any(|n| *s == *n),
-        Expr::Ident(n) => matches!(n.as_str(), "getPrototypeOf" | "Function" | "eval"),
+        Expr::Ident(n) => n == "getPrototypeOf" || crate::ast::dynamic_code::names_code_global(n),
         Expr::This => sloppy,
         _ => false,
     }
