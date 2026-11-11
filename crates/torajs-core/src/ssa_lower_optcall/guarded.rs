@@ -13,7 +13,7 @@ pub(super) fn lower_guarded(
     let v_ty = ctx.operand_ty(&v);
     // a bare code address has no box: call it through its signature
     if let Type::FnSig(sig) = v_ty {
-        return super::fnsig::lower(ctx, eid, v, sig, args);
+        return super::fnsig::lower(ctx, (eid, callee), v, sig, args);
     }
     let res_slot = ctx.alloca_in_entry(Type::Any, Some("__optcall"));
     let nullish = emit_nullish_cond(ctx, &v, &v_ty);

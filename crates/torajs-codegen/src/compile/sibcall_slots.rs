@@ -26,22 +26,11 @@ const HIDDEN_ARGC: &str = "__torajs_argc";
 
 /// The stack slots `f`'s parameters arrive in under `I`.
 pub(super) fn own_slots<I: Isa>(f: &Function) -> u32 {
-    stack_slots::<I>(
+    crate::linear_scan_lanes::stack_slots::<I>(
         f.params
             .iter()
             .map(|p| f.values[p.0 as usize].ty == Type::F64),
     )
-}
-
-/// How many stack slots a sequence of lanes takes, `true` for a
-/// double: those past each class's registers
-/// (`linear_scan_lanes::classify_lanes`).
-pub(crate) fn stack_slots<I: Isa>(fp: impl Iterator<Item = bool>) -> u32 {
-    let (mut ints, mut fps) = (0usize, 0usize);
-    for is_fp in fp {
-        *(if is_fp { &mut fps } else { &mut ints }) += 1;
-    }
-    (ints.saturating_sub(I::ARG.len()) + fps.saturating_sub(I::FP_ARG.len())) as u32
 }
 
 /// Per `FuncId`, the incoming stack slots the function may overwrite;

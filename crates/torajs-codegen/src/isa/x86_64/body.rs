@@ -16,7 +16,7 @@ use torajs_x86::{
 };
 
 use super::frame::{epilogue, in_slot_base, prologue, put};
-use super::operand::{FLHS, LHS, gpr_in, is_f64, mov_if, movapd_if, slot, spilled, xmm_in};
+use super::operand::{FpScratch, LHS, gpr_in, is_f64, mov_if, movapd_if, slot, spilled, xmm_in};
 use super::regs::{gpr, xmm};
 use super::{Unsupported, X86_64, call, inst, pop, refs, sibcall};
 use crate::compile::sibcall::Sibling;
@@ -39,7 +39,7 @@ struct Branch {
 /// The code of a function with no instruction the emitters do not
 /// cover, in throw register role `role`; `entry_loads` is whether its
 /// pin cluster loads at entry.
-pub(super) fn emit(
+pub(super) fn emit<C: Isa>(
     func: &Function,
     alloc: &Assignment,
     facts: &ModuleFacts,
@@ -49,17 +49,17 @@ pub(super) fn emit(
     if entry_loads {
         return Err(Unsupported::PinEntry);
     }
-    let sibs = sibcall::plan(func, alloc, (facts, role), frame);
+    let sibs = sibcall::plan::<C>(func, alloc, (facts, role), frame);
     let mut long = Vec::new();
     loop {
         let (code, relocs, starts, branches) =
-            emit_once(func, alloc, (facts, &sibs), frame, &long)?;
+            emit_once::<C>(func, alloc, (facts, &sibs), frame, &long)?;
         let (code, short_misses) = resolve(code, &starts, &branches);
         if short_misses.is_empty() {
             let body = loop_ranges::emitted(func, code, relocs, &starts);
             return Ok(match frame.pops {
                 0 => body,
-                n => pop::with_c_entry(body, n),
+                n => pop::with_c_entry::<C>(body, n),
             });
         }
         long.resize(branches.len(), false);
@@ -74,7 +74,7 @@ type Placed = (Vec<u8>, Vec<Reloc>, HashMap<u32, u32>, Vec<Branch>);
 /// The body with branch `i` in its long form where `long[i]`, its
 /// relocations, the start of each block, and the branches still to
 /// resolve; a block with a sibling call in `sibs` ends in it.
-fn emit_once(
+fn emit_once<C: Isa>(
     func: &Function,
     alloc: &Assignment,
     (facts, sibs): (&ModuleFacts, &[Option<Sibling>]),
@@ -85,9 +85,9 @@ fn emit_once(
     let mut relocs = Vec::new();
     let mut starts = HashMap::default();
     let mut branches = Vec::new();
-    prologue(frame, &mut code);
+    prologue::<C>(frame, &mut code, &mut relocs);
     emit_entry_moves(&mut code, &alloc.param_entry_moves)?;
-    emit_stack_param_loads(&mut code, alloc, frame);
+    emit_stack_param_loads::<C>(&mut code, alloc, frame);
     // instruction slots as the allocator numbers them: one per
     // instruction and one per terminator
     let mut site = 0u32;
@@ -101,10 +101,10 @@ fn emit_once(
             let covered = if lowers_to_call(&inst.kind) {
                 let at = first + index as u32;
                 let sink = (&mut code, &mut relocs);
-                call::emit(sink, func, inst, alloc, (&facts.fn_sigs, &facts.pops), at)
+                call::emit::<C>(sink, func, inst, alloc, (&facts.fn_sigs, &facts.pops), at)
             } else {
                 refs::emit((&mut code, &mut relocs), inst, alloc)
-                    || inst::emit(&mut code, func, inst, alloc)
+                    || inst::emit::<C>(&mut code, func, inst, alloc)
             };
             if !covered {
                 return Err(Unsupported::Inst {
@@ -114,7 +114,7 @@ fn emit_once(
             }
         }
         if let Some(s) = sib {
-            sibcall::emit((&mut code, &mut relocs), s, alloc, facts, frame);
+            sibcall::emit::<C>((&mut code, &mut relocs), s, alloc, facts, frame);
             continue;
         }
         let next = func.blocks.get(bi + 1).map(|b| b.id);
@@ -161,10 +161,10 @@ fn emit_once(
             }
             Terminator::Ret(value) => {
                 if let Some(op) = value {
-                    ret_value(&mut code, op, alloc);
+                    ret_value::<C>(&mut code, op, alloc);
                 }
-                epilogue(frame, &mut code);
-                put(&mut code, pop::ret_of(frame));
+                epilogue::<C>(frame, &mut code);
+                put(&mut code, pop::ret_of::<C>(frame));
             }
             Terminator::Unreachable => put(&mut code, ud2()),
         }
@@ -173,13 +173,13 @@ fn emit_once(
 }
 
 /// `op` into the return register of its class.
-fn ret_value(code: &mut Vec<u8>, op: &Operand, alloc: &Assignment) {
+fn ret_value<C: Isa>(code: &mut Vec<u8>, op: &Operand, alloc: &Assignment) {
     if is_f64(op, alloc) {
-        let ret = xmm(X86_64::FP_RET);
+        let ret = xmm(C::FP_RET);
         let x = xmm_in(code, op, ret, LHS, alloc);
         movapd_if(code, ret, x);
     } else {
-        let ret = gpr(X86_64::RET);
+        let ret = gpr(C::RET);
         let g = gpr_in(code, op, ret, alloc);
         mov_if(code, ret, g);
     }
@@ -255,8 +255,8 @@ pub(super) fn emit_entry_moves(
 
 /// Each parameter that arrives on the stack copied to its home, from
 /// the caller's outgoing slots.
-fn emit_stack_param_loads(code: &mut Vec<u8>, alloc: &Assignment, frame: &FrameLayout) {
-    let base = in_slot_base(frame);
+fn emit_stack_param_loads<C: Isa>(code: &mut Vec<u8>, alloc: &Assignment, frame: &FrameLayout) {
+    let base = in_slot_base::<C>(frame);
     for &(j, dst) in &alloc.stack_param_entry_loads {
         let m = slot(base + j * 8);
         match dst {
@@ -268,8 +268,8 @@ fn emit_stack_param_loads(code: &mut Vec<u8>, alloc: &Assignment, frame: &FrameL
                 put(code, mov_mr(slot(off), t));
             }
             Reg::SpillFpr(off) => {
-                put(code, movsd_xm(FLHS, m));
-                put(code, movsd_mx(slot(off), FLHS));
+                put(code, movsd_xm(C::FLHS, m));
+                put(code, movsd_mx(slot(off), C::FLHS));
             }
         }
     }

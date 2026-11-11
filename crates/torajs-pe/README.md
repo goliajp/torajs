@@ -10,7 +10,11 @@ image writer meet, with little-endian encode / decode.
 - images: `DosHeader` and `DOS_STUB`, `CoffFileHeader`,
   `OptionalHeader64` with its 16 `DataDirectory` entries,
   `SectionHeader`, `ImportDescriptor` / `ImportThunk64` / `HintName`,
-  `TlsDirectory64`, `BaseRelocationBlock` / `BaseRelocation`
+  `TlsDirectory64`, `BaseRelocationBlock` / `BaseRelocation`,
+  `RuntimeFunction` and `UnwindInfo` (x64 unwind data, encoded from
+  prolog operations)
+- image writing: `write_headers` for the headers and section table,
+  `ImportTables` for the import tables as one block
 - objects: `CoffSymbol` with `AuxSectionDefinition` (COMDAT selection)
   and `AuxWeakExternal`, `StringTable`, `CoffRelocation` and the
   `IMAGE_REL_AMD64_*` types

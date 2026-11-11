@@ -34,7 +34,7 @@ pub(crate) const PROPS_OFF: usize = 32;
 const CELL_SIZE: usize = 40;
 
 /// `max_byte_len` when the object has no `[[ArrayBufferMaxByteLength]]`.
-pub(crate) const NOT_RESIZABLE: i64 = -1;
+pub const NOT_RESIZABLE: i64 = -1;
 
 unsafe extern "C" {
     fn __torajs_throw_type_error(msg: *const c_char);
@@ -109,7 +109,7 @@ pub(crate) unsafe fn max_byte_len(ptr: *mut c_void) -> i64 {
 ///
 /// Answers a raw cell pointer, or null when the reservation fails —
 /// callers turn that into the §25.1.3.1 step 4 RangeError.
-pub(crate) fn allocate(len: i64, max: i64) -> *mut c_void {
+pub fn allocate(len: i64, max: i64) -> *mut c_void {
     let reserve = if max == NOT_RESIZABLE { len } else { max };
     // A zero-length buffer is legal and still needs a distinguishable
     // non-null `data` — null means detached, and a fresh buffer is
@@ -392,4 +392,55 @@ pub unsafe extern "C" fn __torajs_arraybuffer_is_view(av: AnyValue) -> i64 {
     }
     let tag = unsafe { as_void_ptr(av).cast::<u8>().add(4).cast::<u16>().read() };
     i64::from(tag == Tag::TypedArray as u16 || tag == Tag::DataView as u16)
+}
+
+/// The bytes a BufferSource (a TypedArray, DataView or ArrayBuffer)
+/// holds right now, or `None` for any other value; a detached or
+/// out-of-bounds one holds none. Inline, so the archive that defines it
+/// carries none of it: only the kernels that read a BufferSource do.
+///
+/// # Safety
+/// `v` is a live AnyValue; the slice lives until user code runs.
+#[inline]
+pub unsafe fn buffer_source<'a>(v: AnyValue) -> Option<&'a [u8]> {
+    use crate::typedarray::{is_typedarray, kind_of};
+    let span = unsafe {
+        if v == VALUE_UNDEFINED {
+            None
+        } else if is_typedarray(v) {
+            let p = as_void_ptr(v);
+            crate::typedarray::resolve(p).map(|(base, len)| (base, len * kind_of(p).element_size()))
+        } else if crate::dataview::is_dataview(v) {
+            crate::dataview::resolve(as_void_ptr(v))
+        } else if is_arraybuffer(v) {
+            let p = as_void_ptr(v);
+            let data = data_ptr(p);
+            (!data.is_null()).then(|| (data, byte_len(p)))
+        } else {
+            return None;
+        }
+    };
+    Some(match span {
+        Some((base, len)) if len > 0 => unsafe { core::slice::from_raw_parts(base, len as usize) },
+        _ => &[],
+    })
+}
+
+/// A fresh fixed-length ArrayBuffer holding `bytes`, boxed as `any`,
+/// or `undefined` with a pending RangeError when it cannot be
+/// allocated. Inline for the same reason as [`buffer_source`].
+///
+/// # Safety
+/// Called from a runtime kernel on the program's thread.
+#[inline]
+pub unsafe fn mint(bytes: &[u8]) -> AnyValue {
+    let cell = allocate(bytes.len() as i64, NOT_RESIZABLE);
+    unsafe {
+        if cell.is_null() {
+            __torajs_throw_range_error(c"ArrayBuffer allocation failed".as_ptr().cast());
+            return VALUE_UNDEFINED;
+        }
+        core::ptr::copy_nonoverlapping(bytes.as_ptr(), data_ptr(cell), bytes.len());
+        __torajs_anyv_box_pointer(cell)
+    }
 }

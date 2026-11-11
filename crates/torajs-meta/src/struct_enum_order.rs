@@ -15,6 +15,7 @@ use core::ffi::c_void;
 unsafe extern "C" {
     // torajs-structmeta — read-side over __torajs_class_layouts.
     fn __torajs_struct_field_name(layout: *const c_void, idx: u32) -> StrSlice;
+    fn __torajs_struct_field_count(layout: *const c_void) -> u32;
 }
 
 /// A private element's layout row (`#x` is stored as the field
@@ -48,6 +49,74 @@ pub(crate) unsafe fn layout_field_order(layout: *const c_void, n: u32) -> Vec<u3
     }
     ints.sort_by_key(|(v, _)| *v);
     ints.into_iter().map(|(_, i)| i).chain(rest).collect()
+}
+
+/// [`layout_field_order`], each row paired with the row visited
+/// before it (what [`int_span_before`] reads).
+pub(crate) unsafe fn layout_rows_with_prev(
+    layout: *const c_void,
+    n: u32,
+) -> impl Iterator<Item = (u32, Option<u32>)> {
+    let order = unsafe { layout_field_order(layout, n) };
+    (0..order.len()).map(move |k| (order[k], k.checked_sub(1).map(|p| order[p])))
+}
+
+/// The array index a layout row's property name spells.
+unsafe fn row_index(layout: *const c_void, i: u32) -> Option<u64> {
+    let name = unsafe { __torajs_struct_field_name(layout, i) };
+    let (kp, klen) = unsafe { slot_key(name.ptr, name.len) };
+    crate::arr_reflect::canonical_index(unsafe { core::slice::from_raw_parts(kp, klen) })
+}
+
+/// Which integer-index expandos a walk over [`layout_field_order`]
+/// emits right before `row`, `prev` being the row it visited before:
+/// those above the previous integer name and below this row's, so the
+/// two merge ascending; the first non-integer row takes every one above
+/// the last integer name, and the rows after it none (`None`). The
+/// bounds are exclusive, `None` meaning unbounded.
+///
+/// # Safety
+/// `layout` is a live layout entry and `row` / `prev` rows of it.
+pub(crate) unsafe fn int_span_before(
+    layout: *const c_void,
+    row: u32,
+    prev: Option<u32>,
+) -> Option<(Option<u64>, Option<u64>)> {
+    let above = prev.and_then(|p| unsafe { row_index(layout, p) });
+    if prev.is_some() && above.is_none() {
+        return None;
+    }
+    Some((above, unsafe { row_index(layout, row) }))
+}
+
+/// Whether the span [`int_span_before`] / [`int_span_tail`] answered
+/// holds the array index `v`.
+pub(crate) fn span_holds(span: Option<(Option<u64>, Option<u64>)>, v: u64) -> bool {
+    span.is_some_and(|(a, b)| a.is_none_or(|a| v > a) && b.is_none_or(|b| v < b))
+}
+
+/// [`int_span_before`] past the last row: every integer-index expando
+/// above the greatest integer name when no row has another name, else
+/// none.
+///
+/// # Safety
+/// `layout` is null or a live layout entry.
+pub(crate) unsafe fn int_span_tail(layout: *const c_void) -> Option<(Option<u64>, Option<u64>)> {
+    let mut above = None;
+    let n = if layout.is_null() {
+        0
+    } else {
+        unsafe { __torajs_struct_field_count(layout) }
+    };
+    for i in 0..n {
+        let name = unsafe { __torajs_struct_field_name(layout, i) };
+        let (kp, klen) = unsafe { slot_key(name.ptr, name.len) };
+        let bytes = unsafe { core::slice::from_raw_parts(kp, klen) };
+        if !is_private_row(bytes) {
+            above = above.max(Some(crate::arr_reflect::canonical_index(bytes)?));
+        }
+    }
+    Some((above, None))
 }
 
 /// The same order handed across the ABI: `out` receives the property

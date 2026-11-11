@@ -44,6 +44,7 @@ pub mod reloc;
 mod shrink_wrap;
 pub mod spill_weight;
 mod switches;
+pub mod unwind;
 mod value_map;
 mod vec_homes;
 mod zext_load;

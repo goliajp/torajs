@@ -27,7 +27,7 @@ use crate::reloc::Reloc;
 const FN_PTR_PARK: X = gpr(X86_64::RESERVED_OP_SCRATCH[3]);
 
 /// Each block's sibling call, by layout index.
-pub(super) fn plan<'a>(
+pub(super) fn plan<'a, C: Isa>(
     func: &'a Function,
     alloc: &Assignment,
     (facts, role): (&ModuleFacts, Role),
@@ -37,7 +37,7 @@ pub(super) fn plan<'a>(
     let vector = |op: &Operand| matches!(op, Operand::Value(v) if matches!(func.value_type(*v), Type::Vec(_)));
     (func.blocks.iter())
         .map(|b| {
-            sibcall::plan::<X86_64>(func, b, &by_id, alloc, (facts, role, frame.in_slots))
+            sibcall::plan::<C>(func, b, &by_id, alloc, (facts, role, frame.in_slots))
                 .filter(|s| !s.args.iter().any(vector))
         })
         .collect()
@@ -49,7 +49,7 @@ pub(super) fn plan<'a>(
 /// which become the callee's once the epilogue has run; when this
 /// function or the callee releases its own stack arguments, the frame
 /// moves instead (pop.rs).
-pub(super) fn emit(
+pub(super) fn emit<C: Isa>(
     (code, relocs): (&mut Vec<u8>, &mut Vec<Reloc>),
     s: &Sibling<'_>,
     alloc: &Assignment,
@@ -62,27 +62,31 @@ pub(super) fn emit(
     };
     // a moved frame takes the stack arguments from the outgoing area
     let moved = frame.pops > 0 || pops > 0;
-    let base = if moved { 0 } else { in_slot_base(frame) };
+    let base = if moved {
+        C::SHADOW_BYTES
+    } else {
+        in_slot_base::<C>(frame)
+    };
     let leave = |code: &mut Vec<u8>| {
         if moved {
-            pop::move_frame(code, frame, pops);
+            pop::move_frame::<C>(code, frame, pops);
         } else {
-            epilogue(frame, code);
+            epilogue::<C>(frame, code);
         }
     };
     match s.target {
         Target::Func(callee) => {
             let param_types = facts.fn_sigs.get(callee.0 as usize);
-            call_args::pass(code, (s.args, base), alloc, param_types);
+            call_args::pass::<C>(code, (s.args, base), alloc, param_types);
             leave(code);
-            pop::jmp_to(code, relocs, (callee, pops));
+            pop::jmp_to::<C>(code, relocs, (callee, pops));
         }
         Target::Ptr(fn_ptr) => {
             // parked first: its home may be an argument register the
             // setup overwrites, or a callee-saved one the epilogue does
             let r = gpr_in(code, fn_ptr, FN_PTR_PARK, alloc);
             mov_if(code, FN_PTR_PARK, r);
-            call_args::pass(code, (s.args, base), alloc, None);
+            call_args::pass::<C>(code, (s.args, base), alloc, None);
             leave(code);
             put(code, jmp_r(FN_PTR_PARK));
         }

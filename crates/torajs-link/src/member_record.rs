@@ -2,7 +2,8 @@
 //! sections by ordinal and kind, relocations by what they patch and
 //! what they point at, symbols by where they live. The ELF reader
 //! translates its tables into these records and the ELF link reads
-//! nothing else; the Mach-O link still reads its own rows directly.
+//! nothing else; the COFF reader speaks them too; the Mach-O link
+//! still reads its own rows directly.
 
 use core::fmt::Debug;
 
@@ -118,6 +119,16 @@ pub enum RelocKind {
     /// (System V x86-64 psABI §B.2); the rewrite is fixed by the
     /// instruction the field ends.
     GotPcRelX(GotRelax),
+    /// A 4-byte offset from the image base, `S + A - ImageBase`: PE
+    /// `IMAGE_REL_AMD64_ADDR32NB`, an RVA.
+    ImageRel32,
+    /// A 4-byte offset from the start of the output section holding
+    /// the symbol, `S + A - SectionStart`: PE `IMAGE_REL_AMD64_SECREL`,
+    /// a thread-local's offset in the TLS template.
+    SecRel32,
+    /// The 2-byte 1-based index of the output section holding the
+    /// symbol, plus `A`: PE `IMAGE_REL_AMD64_SECTION`.
+    SectionIndex16,
 }
 
 /// How an x86-64 instruction that reads a symbol's address from its

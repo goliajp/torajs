@@ -257,11 +257,12 @@ fn note_scalar(checker: &mut Checker, eid: crate::ast::ExprId, declared: Option<
 fn host_kernel_ty(name: &str) -> Option<Type> {
     use crate::ssa_lower_call_class_synth::{
         base64, blob, child_process, clone_kernels, crypto, fetch, net, os, process_env, procx,
-        text_codec, url, util_types,
+        subtle, text_codec, url, util_types,
     };
     crypto::kernel_ty(name)
         .or_else(|| base64::kernel_ty(name))
         .or_else(|| text_codec::kernel_ty(name))
+        .or_else(|| subtle::kernel_ty(name))
         .or_else(|| process_env::kernel_ty(name))
         .or_else(|| os::kernel_ty(name))
         .or_else(|| procx::kernel_ty(name))

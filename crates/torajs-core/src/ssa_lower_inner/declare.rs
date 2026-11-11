@@ -63,8 +63,8 @@ pub(super) fn declare_intrinsic_batches(
 
 /// The kernels behind `crypto`, `process.env`, the host-asking
 /// `process` members, the built-in `os`, `child_process` and
-/// `util/types` modules, the text codec classes, `atob` / `btoa` and the
-/// timer globals, each declared only where the program names one of its
+/// `util/types` modules, the text codec classes, `atob` / `btoa`, the
+/// timer globals and `crypto.subtle`, each declared only where the program names one of its
 /// callees: a declaration takes a module function index that later
 /// symbol names spell. One walk over the expressions answers them all; the
 /// declaration order is fixed so symbol names stay stable.
@@ -76,7 +76,7 @@ fn declare_host_kernels(
     use crate::modules::load_builtin::PROCESS_END;
     use crate::ssa_lower_call_class_synth::{
         base64, blob, child_process, clone_kernels, crypto, net, next_tick, os, process_env, procx,
-        text_codec, url, util_types,
+        subtle, text_codec, url, util_types,
     };
     let mut used = HostKernels::default();
     for e in &ast.exprs {
@@ -108,6 +108,8 @@ fn declare_host_kernels(
             base64::BTOA_VALID | base64::BTOA => used.btoa = true,
             base64::ATOB_VALID | base64::ATOB => used.atob = true,
             n if url::is_kernel(n) => used.url = true,
+            n if subtle::is_aes_kernel(n) => used.subtle_aes = true,
+            n if subtle::is_kernel(n) => used.subtle = true,
             n if net::is_kernel(n) => used.net = true,
             blob::INSTALL => used.blob = true,
             _ => {}
@@ -139,6 +141,8 @@ struct HostKernels {
     /// a string literal spells a timer name
     timer_spelled: bool,
     global_this: bool,
+    subtle: bool,
+    subtle_aes: bool,
 }
 
 impl HostKernels {
@@ -151,7 +155,7 @@ impl HostKernels {
     ) {
         use crate::ssa_lower_call_class_synth::{
             base64, blob, child_process, clone_kernels, crypto, net, os, process_env, procx,
-            text_codec, url, util_types,
+            subtle, text_codec, url, util_types,
         };
         if self.crypto {
             crypto::declare(module, fn_table);
@@ -206,6 +210,9 @@ impl HostKernels {
         }
         if (self.timers || self.timer_spelled) && self.global_this {
             crate::ssa_lower_call_timers::declare_on_global(module, fn_table);
+        }
+        if self.subtle || self.subtle_aes {
+            subtle::declare(module, fn_table, self.subtle, self.subtle_aes);
         }
     }
 }

@@ -44,7 +44,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   each as `_xx` and `_xm`; `cvttsd2si_rx`, `cvttsd2si32_rx`,
   `cvtsi2sd_xr`, `cvtsi2sd32_xr`; `roundsd_xxi` (SSE4.1) with the
   rounding control `Round`.
-- 128-bit SIMD: `movdqu_xm`, `movdqu_mx`, `movdqa_xm`, `movdqa_mx`;
+- 128-bit SIMD: `movdqu_xm`, `movdqu_mx`, `movdqa_xm`, `movdqa_mx`,
+  `movaps_xm`, `movaps_mx`;
   `pinsrq_xri`, `pextrq_rxi`; `paddq`, `psubq`, `pand`, `pandn`, `por`,
   `pxor`, `pcmpeqq`, `pcmpgtq`, `pblendvb`, `addpd`, `subpd`, `mulpd`,
   `divpd`, `ptest` and `punpcklqdq`, each as `_xx` and `_xm`;

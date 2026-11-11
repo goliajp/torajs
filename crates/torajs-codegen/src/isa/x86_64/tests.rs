@@ -50,7 +50,7 @@ pub(super) fn one(
         origin: None,
     };
     let mut code = Vec::new();
-    super::inst::emit(&mut code, &f, &inst, &alloc).then_some(code)
+    super::inst::emit::<X86_64>(&mut code, &f, &inst, &alloc).then_some(code)
 }
 
 /// A function of `params` (values 0..) whose blocks, numbered from 0,

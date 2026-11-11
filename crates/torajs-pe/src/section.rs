@@ -105,6 +105,16 @@ pub fn section_alignment(characteristics: u32) -> Option<u32> {
     }
 }
 
+/// The `IMAGE_SCN_ALIGN_*` value asking for `align` bytes, the inverse
+/// of [`section_alignment`]; `None` unless `align` is a power of two
+/// from 1 to 8192.
+pub const fn alignment_characteristics(align: u32) -> Option<u32> {
+    if !align.is_power_of_two() || align > 8192 {
+        return None;
+    }
+    Some((align.trailing_zeros() + 1) << 20)
+}
+
 /// `IMAGE_SECTION_HEADER`, field for field.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct SectionHeader {

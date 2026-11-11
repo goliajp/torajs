@@ -285,7 +285,7 @@ fn link_config_for<F: ObjectFormat, I: Complete + Glue>(
         // no stub shadows a runtime placed already
         crate::cmd_build_deny::retarget_denied(F::SYMBOL_PREFIX, deny, &mut cfg.funcs);
     } else {
-        let deny_stubs = crate::cmd_build_deny::deny_stubs(F::SYMBOL_PREFIX, deny, &cfg.funcs);
+        let deny_stubs = crate::cmd_build_deny::deny_stubs::<I>(F::SYMBOL_PREFIX, deny, &cfg.funcs);
         cfg.guarded_stubs.extend(deny_stubs);
     }
     // r499/r501 — the drains and the adapter mints become conditional

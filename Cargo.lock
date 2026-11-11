@@ -613,6 +613,7 @@ dependencies = [
  "torajs-elf",
  "torajs-macho",
  "torajs-obj",
+ "torajs-pe",
  "torajs-rtimage",
  "torajs-rtimage-test",
  "torajs-syscall",
@@ -862,6 +863,7 @@ dependencies = [
  "torajs-regexp-protocol",
  "torajs-str",
  "torajs-structmeta",
+ "torajs-subtle",
  "torajs-syscall",
  "torajs-text-codec",
  "torajs-text-legacy",
@@ -891,6 +893,16 @@ dependencies = [
 [[package]]
 name = "torajs-structmeta"
 version = "0.1.0"
+
+[[package]]
+name = "torajs-subtle"
+version = "0.1.0"
+dependencies = [
+ "torajs-anyvalue",
+ "torajs-buffer",
+ "torajs-crypto",
+ "torajs-rc",
+]
 
 [[package]]
 name = "torajs-syscall"

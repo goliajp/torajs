@@ -239,6 +239,7 @@ pub(crate) fn compile_with_role<I: Isa>(
         zeroed: guarded,
         in_slots,
         pops,
+        fpr_save_bytes: I::FP_SAVE_BYTES,
         ..FrameLayout::with_callee_saved(
             alloc.total_frame_bytes(),
             alloc.used_callee_gpr_mask

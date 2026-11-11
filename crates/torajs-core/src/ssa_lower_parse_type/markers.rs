@@ -44,7 +44,9 @@ pub(super) fn parse_struct(
             struct_layouts,
             inst_memo,
         );
-        fields.push((PropKey::from(n.trim_end_matches('?')), fty));
+        let name = crate::check_type_ann::read_member(n.trim_end_matches('?'))
+            .unwrap_or_else(|| panic!("ssa-lower: malformed member name `{n}`"));
+        fields.push((name, fty));
     }
     // Intern by structural equality.
     for (i, ex) in struct_layouts.iter().enumerate() {

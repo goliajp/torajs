@@ -35,7 +35,7 @@ pub(super) fn held_names(objects: &ObjectTypes, ann: &str, out: &mut HashSet<Pro
         for p in split_top(&rest[open..open + close]) {
             if let Some((k, a)) = p.split_once(':') {
                 if objects.held(a) {
-                    out.insert(PropKey::from(k));
+                    out.insert(member_key(k));
                 }
                 held_names(objects, a, out);
             }
@@ -158,9 +158,7 @@ impl Widen<'_> {
             let body = &rest[open..open + close];
             let fields: Vec<String> = (split_top(body).into_iter())
                 .map(|p| match p.split_once(':') {
-                    Some((k, a))
-                        if self.names.contains(&PropKey::from(k)) && self.objects.held(a) =>
-                    {
+                    Some((k, a)) if self.names.contains(&member_key(k)) && self.objects.held(a) => {
                         format!("{k}:any")
                     }
                     Some((k, a)) => format!("{k}:{}", self.widen(a)),
@@ -175,6 +173,12 @@ impl Widen<'_> {
         out.push_str(rest);
         out
     }
+}
+
+/// The key a member spelled `k` names (an optional mark kept, as the
+/// declared types' names never carry one).
+fn member_key(k: &str) -> PropKey {
+    crate::check_type_ann::read_member(k).unwrap_or_else(|| PropKey::from(k))
 }
 
 /// The offset of the `)` closing the group `s` opens into.

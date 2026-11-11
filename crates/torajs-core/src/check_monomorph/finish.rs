@@ -77,6 +77,7 @@ pub(crate) fn finish(
             cache,
             &call_retargets,
         );
+        super::any_fn_param::unpad_widened_defaults(c, &mut owned_ast, &call_retargets);
         let widths = hand_over(c, &mut owned_ast, &call_retargets);
         let minted = escaped_cb::mint_escaped_callback_twins(
             c,
