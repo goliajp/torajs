@@ -141,6 +141,11 @@ impl<'a> MemberReach<'a> {
         self.live.len()
     }
 
+    /// Some section or atom of the member is live.
+    pub(crate) fn any_live(&self) -> bool {
+        self.live.contains(&true)
+    }
+
     /// Section `i` (ordinal − 1).
     pub(crate) fn sect(&self, i: usize) -> Option<Sect<'_>> {
         let info = self.sects.get(i)?;
