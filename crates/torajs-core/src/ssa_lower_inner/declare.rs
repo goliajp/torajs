@@ -87,7 +87,7 @@ fn declare_host_kernels(
     use crate::modules::load_builtin::PROCESS_END;
     use crate::ssa_lower_call_class_synth::{
         base64, blob, child_process, clone_kernels, crypto, net, next_tick, os, process_env, procx,
-        subtle, text_codec, url, util_types,
+        text_codec, url, util_types,
     };
     use crate::ssa_lower_str_str_intrinsic::view_args::intrinsics::is_twin_method;
     let mut used = HostKernels::default();
@@ -128,8 +128,7 @@ fn declare_host_kernels(
             base64::BTOA_VALID | base64::BTOA => used.btoa = true,
             base64::ATOB_VALID | base64::ATOB => used.atob = true,
             n if url::is_kernel(n) => used.url = true,
-            n if subtle::is_aes_kernel(n) => used.subtle_aes = true,
-            n if subtle::is_kernel(n) => used.subtle = true,
+            n if used.subtle.mark(n) => {}
             n if net::is_kernel(n) => used.net = true,
             blob::INSTALL => used.blob = true,
             _ => {}
@@ -163,8 +162,7 @@ struct HostKernels {
     /// a string literal spells a timer name
     timer_spelled: bool,
     global_this: bool,
-    subtle: bool,
-    subtle_aes: bool,
+    subtle: crate::ssa_lower_call_class_synth::subtle::Groups,
     // not a group: a call of a String method that can take a substring
     // view argument, whose `_v` twins the caller declares
     twins: bool,
@@ -236,8 +234,6 @@ impl HostKernels {
         if (self.timers || self.timer_spelled) && self.global_this {
             crate::ssa_lower_call_timers::declare_on_global(module, fn_table);
         }
-        if self.subtle || self.subtle_aes {
-            subtle::declare(module, fn_table, self.subtle, self.subtle_aes);
-        }
+        subtle::declare(module, fn_table, self.subtle);
     }
 }

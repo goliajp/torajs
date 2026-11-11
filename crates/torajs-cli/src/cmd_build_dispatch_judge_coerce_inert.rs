@@ -212,7 +212,7 @@ substr_concat_str_substr substr_concat_substr_str substr_concat_substr_substr su
 substr_eq_str substr_includes substr_index_of substr_index_view substr_prepend_lit substr_print \
 substr_print_inline substr_share substr_slice substr_starts_with substr_substring \
 substr_to_owned substr_trim substr_trim_end substr_trim_into substr_trim_start subtle_aes_gcm \
-subtle_digest subtle_digest_alg symbol_alloc \
+subtle_digest subtle_digest_alg subtle_hmac symbol_alloc \
 symbol_async_iterator symbol_description symbol_drop symbol_for symbol_for_any symbol_iterator \
 symbol_key_for symbol_key_for_any symbol_print symbol_to_primitive symbol_to_str \
 symbol_well_known template_object_begin template_object_end template_object_str \

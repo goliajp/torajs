@@ -23,8 +23,9 @@ mod text_codec;
 const GLOBAL: &str = "globalThis";
 
 /// Injects `crypto` (with `crypto.subtle` only for a program that also
-/// spells `subtle`, and its key operations only for one that also spells
-/// `importKey`, `encrypt` or `decrypt`), `DOMException`, `URL`,
+/// spells `subtle`, its key operations only for one that also spells
+/// `importKey`, `encrypt` or `decrypt`, and HMAC only for one that then
+/// also spells `sign` or `verify`), `DOMException`, `URL`,
 /// `URLSearchParams`, `TextEncoder`, `TextDecoder`, `Headers`,
 /// `Response`, `fetch`, `atob`, `btoa`, `navigator`, `structuredClone`,
 /// `Event`, `EventTarget`, `AbortSignal`, `AbortController`, `Blob` and
@@ -34,7 +35,7 @@ const GLOBAL: &str = "globalThis";
 pub fn inject_web_globals(ast: &mut Ast) {
     use text_codec::{DECODER, ENCODER};
     let (mut crypto, mut dom, mut url, mut params) = (false, false, false, false);
-    let (mut subtle, mut keys) = (false, false);
+    let (mut subtle, mut keys, mut hmac) = (false, false, false);
     let mut params_spelled = false;
     let mut fetch = false;
     let mut headers = false;
@@ -62,6 +63,10 @@ pub fn inject_web_globals(ast: &mut Ast) {
                 keys = true;
                 continue;
             }
+            Expr::String(s) if inject_crypto::HMAC_NAMES.iter().any(|&k| s == k) => {
+                hmac = true;
+                continue;
+            }
             _ => continue,
         };
         match n.as_str() {
@@ -74,6 +79,9 @@ pub fn inject_web_globals(ast: &mut Ast) {
             inject_crypto::SUBTLE if matches!(e, Expr::Member { .. }) => subtle = true,
             n if matches!(e, Expr::Member { .. }) && inject_crypto::KEY_NAMES.contains(&n) => {
                 keys = true
+            }
+            n if matches!(e, Expr::Member { .. }) && inject_crypto::HMAC_NAMES.contains(&n) => {
+                hmac = true
             }
             n if n == ENCODER.name || n == ENCODER.hidden => enc = true,
             n if n == DECODER.name || n == DECODER.hidden => dec = true,
@@ -93,7 +101,7 @@ pub fn inject_web_globals(ast: &mut Ast) {
         }
     }
     // the injected crypto object calls the DOMException factory
-    if crypto && inject_crypto::inject(ast, subtle, subtle && keys) {
+    if crypto && inject_crypto::inject(ast, subtle, subtle && keys, subtle && keys && hmac) {
         dom = true;
     }
     // both functions throw through the DOMException factory
@@ -417,6 +425,37 @@ mod tests {
             assert!(crate::ast::toplevel_binds(&ast, "crypto"), "{src}");
             assert_eq!(
                 crate::ast::toplevel_binds(&ast, "__CryptoKey"),
+                want,
+                "{src}"
+            );
+        }
+    }
+
+    #[test]
+    fn hmac_comes_only_with_sign_or_verify() {
+        for (src, want) in [
+            (
+                "crypto.subtle.importKey(\"raw\", new Uint8Array(16), \"AES-GCM\", false, [\"encrypt\"]);\n",
+                false,
+            ),
+            (
+                "crypto.subtle.importKey(\"raw\", new Uint8Array(16), \"HMAC\", false, [\"sign\"]);\n",
+                true,
+            ),
+            (
+                "const s = crypto.subtle;\nconsole.log(typeof s.importKey, typeof s.verify);\n",
+                true,
+            ),
+            // sign without a key operation brings nothing
+            (
+                "console.log(typeof crypto.subtle.sign, Math.sign(1));\n",
+                false,
+            ),
+        ] {
+            let mut ast = parsed(src);
+            inject_web_globals(&mut ast);
+            assert_eq!(
+                crate::ast::toplevel_binds(&ast, "__subtle_hmac"),
                 want,
                 "{src}"
             );

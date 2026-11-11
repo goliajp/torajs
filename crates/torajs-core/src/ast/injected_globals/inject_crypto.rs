@@ -9,7 +9,9 @@
 //! The key operations (`importKey`, `encrypt`, `decrypt` and the
 //! `CryptoKey` class) come only with one that also spells `importKey`
 //! (the only way to a key), `encrypt` or `decrypt`: one that only
-//! digests reaches no AES code.
+//! digests reaches no AES code. HMAC (its importKey branch, `sign` and
+//! `verify`) comes only with one that also spells `sign` or `verify`:
+//! one that only encrypts gets the AES-GCM source unchanged.
 //!
 //! Gated on the name: only a program with a free read of `crypto` (or
 //! a read of `globalThis.crypto`) gets the object. A read of a binding
@@ -18,6 +20,7 @@
 //! (freestanding) gets nothing either, so a read there stays the
 //! `error[host]` diagnostic the checker gives every host global.
 
+mod hmac;
 mod keys;
 
 use super::super::{Ast, Stmt, toplevel_binds};
@@ -29,6 +32,8 @@ pub(super) const SUBTLE: &str = "subtle";
 /// The names that bring the key operations: the way to a key, and the
 /// two operations a program may test for before it has one.
 pub(super) const KEY_NAMES: [&str; 3] = ["importKey", "encrypt", "decrypt"];
+/// The names that bring HMAC, beside those that bring the key operations.
+pub(super) const HMAC_NAMES: [&str; 2] = ["sign", "verify"];
 
 /// §14.3.5 `digest`: the WebIDL conversions of both arguments come
 /// first (`AlgorithmIdentifier` keeps an object and converts anything
@@ -107,7 +112,7 @@ fn read_free(ast: &Ast) -> bool {
 /// Run only for a program that spells `crypto` (the entry scan of
 /// `injected_globals`); answers whether the object was injected.
 #[inline(never)]
-pub(super) fn inject(ast: &mut Ast, subtle: bool, keys: bool) -> bool {
+pub(super) fn inject(ast: &mut Ast, subtle: bool, keys: bool, hmac: bool) -> bool {
     if !host_names::available(NAME, host_names::profile(ast)) || !read_free(ast) {
         return false;
     }
@@ -118,12 +123,17 @@ pub(super) fn inject(ast: &mut Ast, subtle: bool, keys: bool) -> bool {
             1,
         );
         let subtle_src = if keys {
+            let (key_src, methods) = if hmac {
+                (hmac::key_src(KEY_SRC), hmac::key_methods(KEY_METHODS))
+            } else {
+                (KEY_SRC.to_string(), KEY_METHODS.to_string())
+            };
             let with_keys = SUBTLE_SRC.replacen(
                 "class __SubtleCrypto {",
-                &format!("class __SubtleCrypto {{{KEY_METHODS}"),
+                &format!("class __SubtleCrypto {{{methods}"),
                 1,
             );
-            format!("{KEY_SRC}{with_keys}")
+            format!("{key_src}{with_keys}")
         } else {
             SUBTLE_SRC.to_string()
         };
@@ -171,7 +181,7 @@ mod tests {
         ast.host_target =
             triple.map(|t| torajs_target::TargetSpec::lookup(t).expect("a triple of the table"));
         let before = ast.stmts.len();
-        inject(&mut ast, false, false);
+        inject(&mut ast, false, false, false);
         let class = toplevel_binds(&ast, "__Crypto");
         (before, ast.stmts.len(), class)
     }
@@ -244,7 +254,7 @@ mod tests {
         let tokens = lexer::tokenize(src).expect("lexes");
         let mut ast: Ast = parser::parse(src, &tokens).expect("parses");
         let before = ast.stmts.len();
-        inject(&mut ast, true, false);
+        inject(&mut ast, true, false, false);
         assert_eq!(ast.stmts.len(), before + 4);
         assert!(toplevel_binds(&ast, "__SubtleCrypto"));
         assert!(!toplevel_binds(&ast, "__CryptoKey"));
@@ -256,9 +266,23 @@ mod tests {
         let tokens = lexer::tokenize(src).expect("lexes");
         let mut ast: Ast = parser::parse(src, &tokens).expect("parses");
         let before = ast.stmts.len();
-        inject(&mut ast, true, true);
+        inject(&mut ast, true, true, false);
         assert_eq!(ast.stmts.len(), before + 8);
         assert!(toplevel_binds(&ast, "__CryptoKey"));
         assert!(toplevel_binds(&ast, "__subtle_aes_gcm"));
+        assert!(!toplevel_binds(&ast, "__subtle_hmac"));
+    }
+
+    #[test]
+    fn hmac_adds_its_functions() {
+        let src = "console.log(crypto.randomUUID().length);\n";
+        let tokens = lexer::tokenize(src).expect("lexes");
+        let mut ast: Ast = parser::parse(src, &tokens).expect("parses");
+        let before = ast.stmts.len();
+        inject(&mut ast, true, true, true);
+        assert_eq!(ast.stmts.len(), before + 11);
+        assert!(toplevel_binds(&ast, "__subtle_aes_gcm"));
+        assert!(toplevel_binds(&ast, "__subtle_import_hmac"));
+        assert!(toplevel_binds(&ast, "__subtle_hmac"));
     }
 }
