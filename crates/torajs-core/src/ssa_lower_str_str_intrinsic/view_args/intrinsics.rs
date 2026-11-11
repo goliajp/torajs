@@ -191,7 +191,7 @@ mod tests {
         for id in twins {
             assert!(fn_table.iter().any(|(_, v)| *v == id));
         }
-        let served: Vec<String> = fn_table.keys().map(|s| method_of(s)).collect();
+        let served: Vec<String> = fn_table.keys().map(method_of).collect();
         for m in &served {
             // a twin whose method is_twin_method refuses
             assert!(is_twin_method(m), "{m}");

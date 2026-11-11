@@ -32,12 +32,6 @@ unsafe extern "C" {
     static __TORAJS_STR_UNDEF_CELL: u8;
 }
 
-#[cfg(test)]
-mod stub {
-    #[unsafe(no_mangle)]
-    pub static __TORAJS_STR_UNDEF_CELL: [u8; 32] = [0; 32];
-}
-
 /// Whether `cell` may give way to a plain value ([`FLAG`]).
 #[inline]
 pub(super) unsafe fn cell_is_detachable(cell: *const c_void) -> bool {
@@ -118,4 +112,10 @@ pub(crate) unsafe fn set_through_cell(
         }
     }
     0
+}
+
+#[cfg(test)]
+mod stub {
+    #[unsafe(no_mangle)]
+    pub static __TORAJS_STR_UNDEF_CELL: [u8; 32] = [0; 32];
 }

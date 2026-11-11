@@ -24,10 +24,7 @@ pub(crate) fn emit_class_watch(ctx: &mut LowerCtx<'_>, tag: u32, proto: &Operand
     let watch = ctx.intrinsics.class_watch;
     ctx.f.append_void(
         ctx.cur_block,
-        InstKind::Call(
-            watch,
-            vec![Operand::ConstI64(i64::from(tag)), proto.clone()],
-        ),
+        InstKind::Call(watch, vec![Operand::ConstI64(i64::from(tag)), *proto]),
     );
 }
 

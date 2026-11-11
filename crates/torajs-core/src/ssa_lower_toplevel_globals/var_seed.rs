@@ -94,11 +94,11 @@ pub(crate) fn asserted_from_any(
             ))
     };
     (crate::ast::toplevel_stmts_flat(ast).into_iter())
-        .filter_map(|s| match s {
+        .map(|s| match s {
             crate::ast::Stmt::ExportDecl {
                 inner: Some(inner), ..
-            } => Some(inner.as_ref()),
-            s => Some(s),
+            } => inner.as_ref(),
+            s => s,
         })
         .filter_map(|s| match s {
             crate::ast::Stmt::LetDecl { name, init, .. } if asserts(*init) => Some(name.clone()),
