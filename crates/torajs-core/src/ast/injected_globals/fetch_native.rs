@@ -18,6 +18,11 @@
 //!   in turn;
 //! - discarded.
 //!
+//! A binding of a response (a declaration or a handler's parameter)
+//! carries no annotation, or `any`: under any other type the checker
+//! holds the value to that type (`const r: { status: number } = …`),
+//! which the class answers and the cell does not.
+//!
 //! A member read is one of the attributes the cell carries or a call of
 //! `text()` with no argument. Anything else (a response passed on,
 //! converted, printed, stored, returned or reached another way) leaves
@@ -98,7 +103,12 @@ impl<'a> Uses<'a> {
         let mut stack: Vec<&Stmt> = ast.stmts.iter().chain(arrow_bodies.flatten()).collect();
         while let Some(s) = stack.pop() {
             match s {
-                Stmt::LetDecl { name, init, .. } => {
+                Stmt::LetDecl {
+                    name,
+                    init,
+                    type_ann,
+                    ..
+                } if untyped(type_ann) => {
                     declared.insert(*init, name.as_str());
                 }
                 Stmt::Expr(e) => {
@@ -138,9 +148,9 @@ impl<'a> Uses<'a> {
         };
         match name.as_str() {
             "then" => match call.1.first().map(|&h| self.ast.get_expr(h)) {
-                Some(Expr::ArrowFn { params, .. }) => {
-                    params.first().is_none_or(|r| self.name_reads(&r.name))
-                }
+                Some(Expr::ArrowFn { params, .. }) => params
+                    .first()
+                    .is_none_or(|r| untyped(&r.type_ann) && self.name_reads(&r.name)),
                 _ => false,
             },
             "catch" | "finally" => self.promise(call.0),
@@ -173,6 +183,11 @@ impl<'a> Uses<'a> {
             _ => true,
         })
     }
+}
+
+/// A binding with no annotation, or `any`.
+fn untyped(ann: &Option<String>) -> bool {
+    ann.as_deref().is_none_or(|a| a == "any")
 }
 
 #[cfg(test)]
@@ -235,6 +250,17 @@ probe(\"u\");"
         assert!(native_of(
             "async function f(): Promise<void> {\n  const r: any = await fetch(\"u\");\n  console.log(r.ok);\n}\nf();"
         ));
+    }
+
+    #[test]
+    fn a_binding_typed_otherwise_is_not() {
+        assert!(!of(
+            "const r: { status: number } = await fetch(\"u\");\nconsole.log(r.status);"
+        ));
+        assert!(!of(
+            "fetch(\"u\").then((r: { ok: boolean }) => console.log(r.ok));"
+        ));
+        assert!(of("fetch(\"u\").then((r: any) => console.log(r.ok));"));
     }
 
     #[test]
