@@ -33,6 +33,8 @@ mod tests_input;
 mod tests_keep;
 #[cfg(test)]
 mod tests_program;
+#[cfg(test)]
+mod tests_shim;
 
 use torajs_rtimage::image::ImageError;
 
