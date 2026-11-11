@@ -262,6 +262,7 @@ fn host_kernel_ty(name: &str) -> Option<Type> {
         .or_else(|| process_env::kernel_ty(name))
         .or_else(|| os::kernel_ty(name))
         .or_else(|| procx::kernel_ty(name))
+        .or_else(|| crate::ssa_lower_call_class_synth::next_tick::kernel_ty(name))
         .or_else(|| child_process::kernel_ty(name))
         .or_else(|| fetch::kernel_ty(name))
         .or_else(|| util_types::kernel_ty(name))

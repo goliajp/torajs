@@ -75,7 +75,7 @@ fn declare_host_kernels(
 ) {
     use crate::modules::load_builtin::PROCESS_END;
     use crate::ssa_lower_call_class_synth::{
-        base64, blob, child_process, clone_kernels, crypto, net, os, process_env, procx,
+        base64, blob, child_process, clone_kernels, crypto, net, next_tick, os, process_env, procx,
         text_codec, url, util_types,
     };
     let mut used = HostKernels::default();
@@ -94,6 +94,7 @@ fn declare_host_kernels(
             process_env::ENV_PAIRS => used.env = true,
             os::TEXT | os::NUMBER => used.os = true,
             procx::TEXT | procx::NUMBER | PROCESS_END => used.procx = true,
+            next_tick::KERNEL => used.next_tick = true,
             child_process::RUN | child_process::UTF8 => used.child_process = true,
             util_types::IS_PROMISE => used.util_types = true,
             n if clone_kernels::bit(n) != 0 => used.clone_kernels |= clone_kernels::bit(n),
@@ -124,6 +125,7 @@ struct HostKernels {
     net: bool,
     blob: bool,
     procx: bool,
+    next_tick: bool,
     text_codec: bool,
     btoa: bool,
     atob: bool,
@@ -174,6 +176,9 @@ impl HostKernels {
         }
         if self.procx {
             procx::declare(module, fn_table);
+        }
+        if self.next_tick {
+            crate::ssa_lower_call_class_synth::next_tick::declare(module, fn_table);
         }
         if self.text_codec {
             text_codec::declare(ast, module, fn_table);

@@ -34,7 +34,8 @@ backing is a power-of-two ring of `{fn: fn_ptr, arg: i64}` records
 indexed by free-running head and tail counters (slot = counter masked
 by capacity − 1). Pop advances head, push advances tail; a full ring
 doubles, keeping the pending tasks in order. Its size follows the
-deepest backlog, not the number of tasks ever queued.
+deepest backlog, not the number of tasks ever queued. The `process.nextTick` queue is a
+second ring of the same shape.
 
 ## ABI
 
@@ -54,8 +55,14 @@ pub unsafe extern "C" fn __torajs_microtask_enqueue(
 // is empty.
 pub unsafe extern "C" fn __torajs_microtask_run_until_idle();
 
-// Inspect pending count — used by Promise spec edge cases (e.g.
-// the resolve-or-reject double-call check).
+// Enqueue on the `process.nextTick` queue: a second ring, run to
+// empty before the microtasks each time the loop turns to them and
+// again whenever they run dry. The first tick installs the host loop.
+pub unsafe extern "C" fn __torajs_tick_enqueue(fn_: MicrotaskFn, arg: i64);
+
+// Inspect pending count: pending microtasks plus pending ticks.
+// Used by Promise spec edge cases (e.g. the resolve-or-reject
+// double-call check).
 pub unsafe extern "C" fn __torajs_microtask_pending_count() -> usize;
 ```
 

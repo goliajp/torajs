@@ -1,6 +1,6 @@
 //! The `process` members past the ones the lowering knows by their
-//! shape: `pid`, `execPath`, `execArgv`, `exitCode`, `kill` and the
-//! events. A program that reaches one of them reads every `process` of
+//! shape: `pid`, `execPath`, `execArgv`, `exitCode`, `kill`, the
+//! events and `nextTick`. A program that reaches one of them reads every `process` of
 //! its own through the injected object, whose class takes these members
 //! in place of its plain `exit` (`source::EXT_MEMBERS`); a program that
 //! reaches none is left as the rest of the pass leaves it.
@@ -31,7 +31,7 @@ use std::collections::HashSet;
 
 /// The members whose reach takes the program onto the object. `on` with
 /// the literal `"unhandledRejection"` keeps its own lowering.
-pub(super) const MEMBERS: [&str; 16] = [
+pub(super) const MEMBERS: [&str; 17] = [
     "pid",
     "execPath",
     "execArgv",
@@ -48,6 +48,7 @@ pub(super) const MEMBERS: [&str; 16] = [
     "emit",
     "listeners",
     "listenerCount",
+    "nextTick",
 ];
 
 /// Every top-level name [`EXT_FNS`] adds to the base source, but the two

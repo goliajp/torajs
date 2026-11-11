@@ -145,6 +145,7 @@ microtask_await_byte microtask_pending_count microtask_yield module_await_promis
 module_await_slow module_await_slow_frame module_body_end module_cancelled module_exit_code \
 module_ns_finalize module_yield_rethrow net_body net_close net_code net_connect net_head net_listen \
 net_local_port net_next net_send net_send_bytes net_wait new_target_register new_target_register_entries \
+next_tick_closure next_tick_simple \
 ns_object_console ns_object_json ns_object_math ns_object_reflect ns_static_bind ns_static_cell \
 null_to_str num_is_finite_any num_is_finite_f num_is_finite_i num_is_integer_any \
 num_is_integer_f num_is_integer_i num_is_nan_any num_is_nan_f num_is_nan_i \

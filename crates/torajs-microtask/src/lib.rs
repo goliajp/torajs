@@ -67,6 +67,7 @@ extern crate torajs_mmalloc as _;
 
 pub mod host;
 mod ring;
+pub mod tick;
 pub mod wait;
 
 use ring::Job;
@@ -172,14 +173,14 @@ unsafe fn clear_kept_objects() {
     }
 }
 
-/// `tail - head` — number of pending microtasks. Returns
+/// The number of pending jobs: microtasks and ticks. Returns
 /// `usize` to match the C `size_t` signature.
 ///
 /// # Safety
 /// Takes no pointer arguments.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn __torajs_microtask_pending_count() -> usize {
-    QUEUE.len()
+    QUEUE.len() + tick::TICKS.len()
 }
 
 #[cfg(test)]
@@ -284,6 +285,7 @@ mod tests {
     }
 
     mod host;
+    mod tick;
     mod wait;
 
     #[test]

@@ -1,0 +1,6 @@
+sync 5 0
+show 1 two true
+rest 3 1|a|
+no args
+chain done 5
+microtask sees 5
