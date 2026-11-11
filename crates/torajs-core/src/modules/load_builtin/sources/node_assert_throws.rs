@@ -5,8 +5,7 @@
 
 pub(super) const SRC: &str = r#"
 // what a block threw, or this marker when it returned
-class __NoException {}
-const __none = new __NoException();
+const __none: object = {};
 
 function __caught(block: () => unknown): unknown {
   try {

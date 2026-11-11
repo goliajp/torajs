@@ -25,39 +25,47 @@ export interface AssertionErrorOptions {
 
 // how assertion messages name a value: Node's `util.inspect`, either
 // with its defaults or with the options Node's assertion errors use
-// (every entry on its own line, keys sorted, no depth limit)
-const __expanded_options: any = {
-  compact: false,
-  customInspect: false,
-  depth: 1000,
-  maxArrayLength: Infinity,
-  showHidden: false,
-  showProxy: false,
-  sorted: true,
-  getters: true,
-};
-
+// (every entry on its own line, keys sorted, no depth limit); built
+// per message, so a program that fails no check builds none
 function __inspect(v: unknown, expanded: boolean): string {
-  return __inspect_with(v, expanded ? __expanded_options : undefined);
+  if (!expanded) return __inspect_with(v, undefined);
+  return __inspect_with(v, {
+    compact: false,
+    customInspect: false,
+    depth: 1000,
+    maxArrayLength: Infinity,
+    showHidden: false,
+    showProxy: false,
+    sorted: true,
+    getters: true,
+  });
 }
 
 // the `actual` / `expected` pair each comparison prints in its message
-const __readable: Map<string, string> = new Map([
-  ["deepStrictEqual", "Expected values to be strictly deep-equal:"],
-  ["strictEqual", "Expected values to be strictly equal:"],
-  ["strictEqualObject", 'Expected "actual" to be reference-equal to "expected":'],
-  ["deepEqual", "Expected values to be loosely deep-equal:"],
-  ["notDeepStrictEqual", 'Expected "actual" not to be strictly deep-equal to:'],
-  ["notStrictEqual", 'Expected "actual" to be strictly unequal to:'],
-  ["notStrictEqualObject", 'Expected "actual" not to be reference-equal to "expected":'],
-  ["notDeepEqual", 'Expected "actual" not to be loosely deep-equal to:'],
-  ["notIdentical", "Values have same structure but are not reference-equal:"],
-  ["notDeepEqualUnequal", "Expected values not to be loosely deep-equal:"],
-]);
-
 function __op_text(op: string): string {
-  const t = __readable.get(op);
-  return t === undefined ? op : t;
+  switch (op) {
+    case "deepStrictEqual":
+      return "Expected values to be strictly deep-equal:";
+    case "strictEqual":
+      return "Expected values to be strictly equal:";
+    case "strictEqualObject":
+      return 'Expected "actual" to be reference-equal to "expected":';
+    case "deepEqual":
+      return "Expected values to be loosely deep-equal:";
+    case "notDeepStrictEqual":
+      return 'Expected "actual" not to be strictly deep-equal to:';
+    case "notStrictEqual":
+      return 'Expected "actual" to be strictly unequal to:';
+    case "notStrictEqualObject":
+      return 'Expected "actual" not to be reference-equal to "expected":';
+    case "notDeepEqual":
+      return 'Expected "actual" not to be loosely deep-equal to:';
+    case "notIdentical":
+      return "Values have same structure but are not reference-equal:";
+    case "notDeepEqualUnequal":
+      return "Expected values not to be loosely deep-equal:";
+  }
+  return op;
 }
 
 function __is_obj(v: unknown): boolean {

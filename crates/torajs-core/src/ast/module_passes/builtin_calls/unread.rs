@@ -13,6 +13,9 @@
 //! - a class declaration with no heritage but a global error constructor,
 //!   no static initializer and no computed key; a class an annotation names stays with the statement
 //!   whose annotation it is ([`anns`])
+//! - an interface or object type declaration, which an annotation names
+//!   as it does a class; the optional members it declares go with it, so
+//!   lowering finds no optional member of it to plan casts for
 //! - a `const` whose initializer only builds a value out of literals,
 //!   functions and bindings already initialized, or asks the symbol
 //!   registry for a string key ([`inert`])
@@ -36,6 +39,9 @@ use std::collections::{HashMap, HashSet};
 use std::ops::Range;
 
 mod anns;
+mod decls;
+
+use decls::decl_name;
 
 /// What one top-level statement is to the sweep.
 enum Kind {
@@ -68,7 +74,9 @@ pub(super) fn drop_unreached(
     // only a program that leaves a candidate walks its annotations
     let classes: HashSet<String> = (ast.stmts.iter().zip(&kinds))
         .filter_map(|(s, k)| match (s, k) {
-            (Stmt::ClassDecl { name, .. }, Kind::Decl) => Some(name.clone()),
+            (Stmt::ClassDecl { name, .. } | Stmt::TypeDecl { name, .. }, Kind::Decl) => {
+                Some(name.clone())
+            }
             _ => None,
         })
         .collect();
@@ -94,7 +102,7 @@ pub(super) fn drop_unreached(
     let mut refs: Vec<String> = (anns.global.into_iter())
         .filter(|n| names.contains(n))
         .collect();
-    for e in side_table_exprs(ast) {
+    for e in decls::side_table_exprs(ast) {
         top_refs_among(ast, &Stmt::Expr(e), &names, &rebound, &mut refs);
     }
     loop {
@@ -115,28 +123,12 @@ pub(super) fn drop_unreached(
     if live.iter().all(|l| *l) {
         return;
     }
-    for (s, _) in ast.stmts.iter().zip(&live).filter(|(_, l)| !**l) {
-        if let Stmt::LetDecl { name, .. } = s {
-            ast.namespace_bindings.remove(name);
-        }
-    }
+    decls::forget_dropped(ast, &live);
     let mut live = live.into_iter();
     ast.stmts.retain(|_| live.next().unwrap_or(true));
     // no later whole-arena pass may read a dropped statement back
     let floor = builtin_exprs.iter().map(|r| r.start).min().unwrap_or(0);
     crate::modules::sweep_dead_exprs(ast, floor);
-}
-
-/// The expressions only a side table holds: a live class or object
-/// reads them, so what they reference stays.
-fn side_table_exprs(ast: &Ast) -> Vec<ExprId> {
-    (ast.speculative_cm_rewrites.values())
-        .chain(ast.cm_this_static_calls.values())
-        .chain(ast.objlit_computed_keys.values())
-        .chain(ast.class_computed_keys.values())
-        .copied()
-        .chain(ast.class_computed_static_fields.iter().map(|r| r.2))
-        .collect()
 }
 
 /// Whether `parent` reads a global error constructor, which a class
@@ -151,15 +143,6 @@ fn error_class(ast: &Ast, parent: ExprId, global: &dyn Fn(&str) -> bool) -> bool
 fn computed_keys(ast: &Ast, class: &str) -> bool {
     ast.class_computed_keys.keys().any(|(c, _)| c == class)
         || (ast.class_computed_static_fields.iter()).any(|(c, ..)| c == class)
-}
-
-fn decl_name(s: &Stmt) -> Option<&str> {
-    match s {
-        Stmt::FnDecl { name, .. } | Stmt::LetDecl { name, .. } | Stmt::ClassDecl { name, .. } => {
-            Some(name.as_str())
-        }
-        _ => None,
-    }
 }
 
 /// Each top-level statement's [`Kind`].
@@ -221,6 +204,7 @@ fn kinds(ast: &Ast, builtin_exprs: &[Range<usize>], builtin_decls: &HashSet<Stri
             {
                 Kind::Decl
             }
+            Stmt::TypeDecl { name, .. } if own(name) => Kind::Decl,
             Stmt::Expr(e) if in_builtin(builtin_exprs, *e) => {
                 match store(ast, *e)
                     .filter(|&(owner, v)| fns.contains(owner) && own(owner) && settled(v))
@@ -327,6 +311,15 @@ mod tests {
     /// The names of the top-level functions and `const`s left once the
     /// program `src`, beside a module `./lib` holding `lib`, links.
     fn linked(tag: &str, lib: &str, src: &str) -> Vec<String> {
+        (linked_ast(tag, lib, src).stmts.iter())
+            .filter_map(|s| match s {
+                Stmt::FnDecl { name, .. } | Stmt::LetDecl { name, .. } => Some(name.clone()),
+                _ => None,
+            })
+            .collect()
+    }
+
+    fn linked_ast(tag: &str, lib: &str, src: &str) -> crate::ast::Ast {
         let dir = std::env::temp_dir().join(format!("torajs-unread-{tag}-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         std::fs::write(dir.join("lib.ts"), lib).unwrap();
@@ -338,12 +331,7 @@ mod tests {
         let out = crate::modules::resolve_imports(&mut ast, &dir, Some(&entry), conditions);
         std::fs::remove_dir_all(&dir).unwrap();
         out.expect("resolve");
-        (ast.stmts.iter())
-            .filter_map(|s| match s {
-                Stmt::FnDecl { name, .. } | Stmt::LetDecl { name, .. } => Some(name.clone()),
-                _ => None,
-            })
-            .collect()
+        ast
     }
 
     /// Whether `name` is left, under its own spelling or the one a
@@ -458,6 +446,21 @@ mod tests {
         let kept = linked("own", lib, src);
         for name in ["used", "unused", "table", "idle"] {
             assert!(has(&kept, name), "{name}: {kept:?}");
+        }
+    }
+
+    #[test]
+    fn an_interface_nobody_names_goes_with_its_optional_members() {
+        let unread = "import { AssertionError } from \"node:assert\";\nconsole.log(1);\n";
+        let read = "import { AssertionError } from \"node:assert\";\n\
+                    console.log(new AssertionError({ message: \"m\" }).message);\n";
+        for (tag, src, kept) in [("iface0", unread, false), ("iface1", read, true)] {
+            let ast = linked_ast(tag, "", src);
+            let declared = (ast.stmts.iter()).any(
+                |s| matches!(s, Stmt::TypeDecl { name, .. } if name.ends_with("AssertionErrorOptions")),
+            );
+            assert_eq!(declared, kept, "{src}");
+            assert_eq!(ast.optional_members.none(), !kept, "{src}");
         }
     }
 }
