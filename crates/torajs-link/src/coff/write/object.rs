@@ -1,23 +1,32 @@
-//! A COFF object for x64 written from sections, symbols and
-//! relocations held in memory: the form every synthesized member takes,
-//! so the link reads it as it reads a compiler's object. Symbols are
-//! written definitions first, in the order defined, then the names
-//! relocations reach that nothing here defines, as undefined externals.
+//! A COFF relocatable object for x64 written from sections, symbols and
+//! relocations held in memory, so the link reads it as it reads a
+//! compiler's object. Symbols are written definitions first, in the
+//! order defined, then the names relocations reach that nothing here
+//! defines, as undefined externals.
+//!
+//! A section with more than 65535 relocations is written the way the
+//! PE/COFF specification extends the 16-bit count: the header's count
+//! is 0xFFFF, `IMAGE_SCN_LNK_NRELOC_OVFL` is set, and a first record
+//! whose `VirtualAddress` holds the real count, itself included,
+//! precedes the real records.
 
 use torajs_pe::{
-    CoffFileHeader, CoffRelocation, CoffSymbol, IMAGE_FILE_MACHINE_AMD64, IMAGE_REL_AMD64_ADDR32NB,
-    IMAGE_SCN_CNT_INITIALIZED_DATA, IMAGE_SCN_CNT_UNINITIALIZED_DATA, IMAGE_SCN_MEM_READ,
-    IMAGE_SCN_MEM_WRITE, IMAGE_SYM_CLASS_EXTERNAL, IMAGE_SYM_CLASS_STATIC,
-    IMAGE_SYM_DTYPE_FUNCTION, N_BTSHFT, SectionHeader, alignment_characteristics,
+    CoffFileHeader, CoffRelocation, CoffSymbol, IMAGE_FILE_MACHINE_AMD64, IMAGE_REL_AMD64_ABSOLUTE,
+    IMAGE_REL_AMD64_ADDR32NB, IMAGE_SCN_CNT_INITIALIZED_DATA, IMAGE_SCN_CNT_UNINITIALIZED_DATA,
+    IMAGE_SCN_LNK_NRELOC_OVFL, IMAGE_SCN_MEM_READ, IMAGE_SCN_MEM_WRITE, IMAGE_SYM_CLASS_EXTERNAL,
+    IMAGE_SYM_CLASS_STATIC, IMAGE_SYM_DTYPE_FUNCTION, N_BTSHFT, SectionHeader,
+    alignment_characteristics,
 };
 
 use crate::coff::unwind::FunctionTable;
-use torajs_codegen::unwind::{Prologue, Step};
 
-pub(super) const RDATA: u32 = IMAGE_SCN_CNT_INITIALIZED_DATA | IMAGE_SCN_MEM_READ;
-pub(super) const DATA: u32 = RDATA | IMAGE_SCN_MEM_WRITE;
-pub(super) const BSS: u32 =
+pub(crate) const RDATA: u32 = IMAGE_SCN_CNT_INITIALIZED_DATA | IMAGE_SCN_MEM_READ;
+pub(crate) const DATA: u32 = RDATA | IMAGE_SCN_MEM_WRITE;
+pub(crate) const BSS: u32 =
     IMAGE_SCN_CNT_UNINITIALIZED_DATA | IMAGE_SCN_MEM_READ | IMAGE_SCN_MEM_WRITE;
+
+/// The most relocations a section header counts itself.
+const RELOC_COUNT_MAX: usize = 0xffff;
 
 struct Section {
     name: &'static str,
@@ -25,13 +34,13 @@ struct Section {
     /// Empty for uninitialised data, whose size is `zero`.
     bytes: Vec<u8>,
     zero: u32,
-    relocs: Vec<(u32, u16, To)>,
+    relocs: Vec<(u32, u16, Target)>,
 }
 
 /// What a relocation reaches: a symbol of this object by its row, or
 /// a name, defined here or not.
 #[derive(Clone)]
-pub(super) enum To {
+pub(crate) enum Target {
     Row(u32),
     Name(String),
 }
@@ -46,15 +55,15 @@ struct Symbol {
 }
 
 #[derive(Default)]
-pub(super) struct Obj {
+pub(crate) struct Object {
     sections: Vec<Section>,
     symbols: Vec<Symbol>,
 }
 
-impl Obj {
+impl Object {
     /// Add a section of `bytes` aligned to `align`; answers its
     /// 1-based number.
-    pub(super) fn section(
+    pub(crate) fn section(
         &mut self,
         name: &'static str,
         flags: u32,
@@ -69,11 +78,12 @@ impl Obj {
             zero: 0,
             relocs: Vec::new(),
         });
-        self.sections.len() as u16
+        // a symbol's section number is signed 16-bit
+        i16::try_from(self.sections.len()).expect("at most 32767 sections") as u16
     }
 
     /// Add `size` bytes of uninitialised data aligned to `align`.
-    pub(super) fn bss(&mut self, name: &'static str, align: u32, size: u32) -> u16 {
+    pub(crate) fn bss(&mut self, name: &'static str, align: u32, size: u32) -> u16 {
         let s = self.section(name, BSS, align, Vec::new());
         self.sections[s as usize - 1].zero = size;
         s
@@ -81,7 +91,7 @@ impl Obj {
 
     /// Define `name` at `value` in section `section`, visible to other
     /// members when `external`; answers its row.
-    pub(super) fn define(
+    pub(crate) fn define(
         &mut self,
         name: &str,
         section: u16,
@@ -101,41 +111,15 @@ impl Obj {
 
     /// A relocation of type `kind` at `at` in `section` to `target`,
     /// whose field already holds the addend.
-    pub(super) fn reloc(&mut self, section: u16, at: u32, kind: u16, target: To) {
+    pub(crate) fn reloc(&mut self, section: u16, at: u32, kind: u16, target: Target) {
         self.sections[section as usize - 1]
             .relocs
             .push((at, kind, target));
     }
 
-    /// The `RUNTIME_FUNCTION` and `UNWIND_INFO` of function `func`,
-    /// defined here and `len` bytes long, whose prologue pushes the
-    /// registers numbered `pushes`, in order, then subtracts `alloc`
-    /// from rsp.
-    pub(super) fn unwind(&mut self, func: &str, len: u32, pushes: &[u8], alloc: u8) {
-        let mut steps = Vec::new();
-        let mut end = 0u32;
-        for &reg in pushes {
-            // `push r8`..`push r15` take a REX prefix
-            end += if reg < 8 { 1 } else { 2 };
-            steps.push((end, Step::Push(reg)));
-        }
-        // `sub rsp, imm8`
-        end += 4;
-        steps.push((end, Step::Alloc(u32::from(alloc))));
-        let p = Prologue {
-            begin: 0,
-            end: len,
-            len: end,
-            steps,
-        };
-        let mut t = FunctionTable::default();
-        t.add(func, &[p]);
-        self.function_table(t);
-    }
-
     /// `t` as a `.xdata` section and a `.pdata` section relocated to
     /// it and to the functions.
-    pub(super) fn function_table(&mut self, t: FunctionTable) {
+    pub(crate) fn function_table(&mut self, t: FunctionTable) {
         let xdata = self.section(".xdata", RDATA, 4, t.xdata);
         let xdata = self.define(".xdata", xdata, 0, false, false);
         let pdata: Vec<u8> = (t.entries.iter())
@@ -144,15 +128,20 @@ impl Obj {
             .collect();
         let pdata = self.section(".pdata", RDATA, 4, pdata);
         for (k, e) in (0..).zip(&t.entries) {
-            let func = To::Name(e.func.clone());
+            let func = Target::Name(e.func.clone());
             self.reloc(pdata, 12 * k, IMAGE_REL_AMD64_ADDR32NB, func.clone());
             self.reloc(pdata, 12 * k + 4, IMAGE_REL_AMD64_ADDR32NB, func);
-            self.reloc(pdata, 12 * k + 8, IMAGE_REL_AMD64_ADDR32NB, To::Row(xdata));
+            self.reloc(
+                pdata,
+                12 * k + 8,
+                IMAGE_REL_AMD64_ADDR32NB,
+                Target::Row(xdata),
+            );
         }
     }
 
     /// The object's bytes.
-    pub(super) fn bytes(&self) -> Vec<u8> {
+    pub(crate) fn bytes(&self) -> Vec<u8> {
         let undefined = self.undefined();
         let headers_end = CoffFileHeader::SIZE + SectionHeader::SIZE * self.sections.len();
         let (headers, body) = self.section_bytes(&undefined, headers_end);
@@ -189,7 +178,7 @@ impl Obj {
     fn undefined(&self) -> Vec<&str> {
         let mut undefined: Vec<&str> = Vec::new();
         for (_, _, t) in self.sections.iter().flat_map(|s| &s.relocs) {
-            if let To::Name(n) = t
+            if let Target::Name(n) = t
                 && self.external(n).is_none()
                 && !undefined.contains(&n.as_str())
             {
@@ -202,9 +191,9 @@ impl Obj {
     /// The section headers, and each section's bytes and relocations,
     /// the first at `at` in the file.
     fn section_bytes(&self, undefined: &[&str], at: usize) -> (Vec<SectionHeader>, Vec<u8>) {
-        let row = |t: &To| match t {
-            To::Row(r) => *r,
-            To::Name(n) => self.external(n).unwrap_or_else(|| {
+        let row = |t: &Target| match t {
+            Target::Row(r) => *r,
+            Target::Name(n) => self.external(n).unwrap_or_else(|| {
                 self.symbols.len() + undefined.iter().position(|u| u == n).unwrap()
             }) as u32,
         };
@@ -214,6 +203,16 @@ impl Obj {
             let data_at = (at + body.len()) as u32;
             body.extend_from_slice(&s.bytes);
             let relocs_at = (at + body.len()) as u32;
+            let overflow = s.relocs.len() > RELOC_COUNT_MAX;
+            if overflow {
+                let count = CoffRelocation {
+                    virtual_address: u32::try_from(s.relocs.len() + 1)
+                        .expect("a relocation count that fits 32 bits"),
+                    symbol_table_index: 0,
+                    kind: IMAGE_REL_AMD64_ABSOLUTE,
+                };
+                body.extend_from_slice(&count.to_bytes());
+            }
             for (site, kind, target) in &s.relocs {
                 let r = CoffRelocation {
                     virtual_address: *site,
@@ -231,9 +230,13 @@ impl Obj {
                 pointer_to_raw_data: if raw == 0 { 0 } else { data_at },
                 pointer_to_relocations: if s.relocs.is_empty() { 0 } else { relocs_at },
                 pointer_to_linenumbers: 0,
-                number_of_relocations: s.relocs.len() as u16,
+                number_of_relocations: s.relocs.len().min(RELOC_COUNT_MAX) as u16,
                 number_of_linenumbers: 0,
-                characteristics: s.flags,
+                characteristics: if overflow {
+                    s.flags | IMAGE_SCN_LNK_NRELOC_OVFL
+                } else {
+                    s.flags
+                },
             });
         }
         (headers, body)

@@ -9,8 +9,8 @@ use torajs_pe::IMAGE_REL_AMD64_REL32;
 
 use super::TEXT;
 use super::dlls::{dll_of, rows};
-use super::obj::{Obj, To};
 use crate::coff::link::{PeLinkError, PeLinkInput, link_pe};
+use crate::coff::write::object::{Object, Target};
 
 #[test]
 fn the_table_names_each_functions_dll() {
@@ -147,10 +147,15 @@ fn the_table_covers_std_and_the_runtime() {
 
 /// A one-function object whose `main` calls through `__imp_<f>`.
 fn caller(f: &str) -> Vec<u8> {
-    let mut o = Obj::default();
+    let mut o = Object::default();
     let s = o.section(".text", TEXT, 16, vec![0xff, 0x15, 0, 0, 0, 0, 0xc3]);
     o.define("main", s, 0, true, true);
-    o.reloc(s, 2, IMAGE_REL_AMD64_REL32, To::Name(format!("__imp_{f}")));
+    o.reloc(
+        s,
+        2,
+        IMAGE_REL_AMD64_REL32,
+        Target::Name(format!("__imp_{f}")),
+    );
     o.bytes()
 }
 

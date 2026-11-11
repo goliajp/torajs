@@ -16,7 +16,6 @@
 
 mod code;
 mod dlls;
-mod obj;
 
 #[cfg(test)]
 mod tests;
@@ -29,9 +28,12 @@ use torajs_pe::{
     IMAGE_REL_AMD64_REL32, IMAGE_SCN_CNT_CODE, IMAGE_SCN_MEM_EXECUTE, IMAGE_SCN_MEM_READ,
 };
 
-use code::{Code, ENTRY};
+use torajs_codegen::unwind::{Prologue, Step};
+
+use crate::coff::unwind::FunctionTable;
+use crate::coff::write::object::{DATA, Object, RDATA, Target};
+use code::{Code, ENTRY, Frame};
 pub(crate) use dlls::dll_of;
-use obj::{DATA, Obj, RDATA, To};
 
 /// The symbol the image starts at when the link supplies the start code.
 pub(crate) const START: &str = code::MAIN_CRT_STARTUP.name;
@@ -75,7 +77,7 @@ pub(crate) fn members(entry: &str) -> Vec<(&'static str, Vec<u8>)> {
     );
     out.push(("exit", exit.bytes()));
     out.push((START, text(&[MAIN_CRT_STARTUP], entry).bytes()));
-    let mut init = Obj::default();
+    let mut init = Object::default();
     for (section, name) in [
         (".CRT$XIA", "__xi_a"),
         (".CRT$XIZ", "__xi_z"),
@@ -86,18 +88,18 @@ pub(crate) fn members(entry: &str) -> Vec<(&'static str, Vec<u8>)> {
         init.define(name, s, 0, true, false);
     }
     out.push(("initializers", init.bytes()));
-    let mut start = Obj::default();
+    let mut start = Object::default();
     let s = start.section(".CRT$XLA", RDATA, 8, vec![0; 8]);
     start.define(TLS_CALLBACKS_START, s, 0, true, false);
     out.push(("tls_start", start.bytes()));
-    let mut tls = Obj::default();
+    let mut tls = Object::default();
     let end = tls.section(".CRT$XLZ", RDATA, 8, vec![0; 8]);
     tls.define(TLS_CALLBACKS_END, end, 0, true, false);
     // a template to point the directory at when no input has one
     let template = tls.section(".tls$ZZZ", DATA, 1, vec![0]);
     tls.define("_tls_end", template, 0, true, false);
     out.push(("tls", tls.bytes()));
-    let mut fltused = Obj::default();
+    let mut fltused = Object::default();
     // the value the MSVC runtime gives it; only the definition matters
     let s = fltused.section(".rdata", RDATA, 4, 0x9875u32.to_le_bytes().to_vec());
     fltused.define("_fltused", s, 0, true, false);
@@ -131,8 +133,8 @@ pub(crate) fn code_of(name: &str) -> (&'static [u8], &'static [(u32, &'static st
 
 /// One `.text` holding `codes`, each 16-byte aligned, with their
 /// relocations and unwind data.
-fn text(codes: &[Code], entry: &str) -> Obj {
-    let mut o = Obj::default();
+fn text(codes: &[Code], entry: &str) -> Object {
+    let mut o = Object::default();
     let mut bytes = Vec::new();
     let mut at = Vec::new();
     for c in codes {
@@ -149,14 +151,38 @@ fn text(codes: &[Code], entry: &str) -> Obj {
                 s,
                 base + site,
                 IMAGE_REL_AMD64_REL32,
-                To::Name(target.to_string()),
+                Target::Name(target.to_string()),
             );
         }
     }
     for c in codes {
         if let Some(f) = c.frame {
-            o.unwind(c.name, c.bytes.len() as u32, f.pushes, f.alloc);
+            unwind(&mut o, c.name, c.bytes.len() as u32, f);
         }
     }
     o
+}
+
+/// The `RUNTIME_FUNCTION` and `UNWIND_INFO` of function `func`, defined
+/// in `o` and `len` bytes long, whose prologue is `frame`.
+fn unwind(o: &mut Object, func: &str, len: u32, frame: Frame) {
+    let mut steps = Vec::new();
+    let mut end = 0u32;
+    for &reg in frame.pushes {
+        // `push r8`..`push r15` take a REX prefix
+        end += if reg < 8 { 1 } else { 2 };
+        steps.push((end, Step::Push(reg)));
+    }
+    // `sub rsp, imm8`
+    end += 4;
+    steps.push((end, Step::Alloc(u32::from(frame.alloc))));
+    let p = Prologue {
+        begin: 0,
+        end: len,
+        len: end,
+        steps,
+    };
+    let mut t = FunctionTable::default();
+    t.add(func, &[p]);
+    o.function_table(t);
 }

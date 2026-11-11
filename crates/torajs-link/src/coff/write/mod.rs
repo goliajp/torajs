@@ -4,13 +4,17 @@
 //! the section bytes and the tables the link synthesizes (import
 //! directory with its lookup and address tables, TLS directory with
 //! its index slot and callback array, and the base relocations
-//! that let the loader map the image anywhere).
+//! that let the loader map the image anywhere). [`object`] writes the
+//! COFF relocatable objects the link synthesizes.
 //!
 //! Nothing in `tr` calls this module yet, so no `tr` links it.
 
 mod basereloc;
 pub mod image;
 pub mod layout;
+pub(crate) mod object;
 
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod tests_object;
