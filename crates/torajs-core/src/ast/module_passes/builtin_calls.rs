@@ -257,12 +257,14 @@ fn rewrite_site(
 }
 
 /// Whether the program calls `eval` directly anywhere, a module copy
-/// no statement reaches included.
+/// no statement reaches included. None without an `eval` spelled
+/// anywhere (`census.eval`).
 fn has_direct_eval(ast: &Ast) -> bool {
-    (ast.exprs.iter()).any(|e| {
-        matches!(e, Expr::Call { callee, .. }
+    ast.census.eval
+        && (ast.exprs.iter()).any(|e| {
+            matches!(e, Expr::Call { callee, .. }
             if matches!(ast.get_expr(*callee), Expr::Ident(n) if n == "eval"))
-    })
+        })
 }
 
 /// Drop every pure object, every alias of a module object and every
