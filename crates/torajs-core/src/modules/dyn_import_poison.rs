@@ -146,7 +146,7 @@ impl Poisoned {
 /// never runs from `Ast::init_writes` to `Ast::unrun_inits`: each
 /// binding stays in its dead zone, and its reads, all in the graph whose
 /// link fails, are dead code.
-fn unrun(ast: &mut Ast, body: &[Stmt]) {
+pub(in crate::modules) fn unrun(ast: &mut Ast, body: &[Stmt]) {
     for s in body {
         let Stmt::Expr(w) = s else { continue };
         if !ast.init_writes.remove(w) {

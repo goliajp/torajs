@@ -150,6 +150,7 @@ pub(super) fn walk(
                 &mut st.dyn_bodies,
                 collect,
                 &target_path,
+                (ast, &lib_section),
             ),
             evaluate,
             conditions,

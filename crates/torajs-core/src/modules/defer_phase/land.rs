@@ -57,8 +57,11 @@ pub(in crate::modules) fn land_groups(
             // a module whose link fails never evaluates, and its body may
             // read an import binding that never materialized: its unit is
             // reached only from units that fail with it, or through an
-            // alias that holds `undefined`
-            Some(_) if poisoned.link_fails(&unit.path) => {}
+            // alias that holds `undefined`; the initializing writes its
+            // body holds never run
+            Some(k) if poisoned.link_fails(&unit.path) => {
+                super::super::dyn_import_poison::unrun(ast, &d.waiting[k].body);
+            }
             Some(k) => {
                 for r in graph.eval_requests(&unit.path) {
                     if let Some(v) = plan.waiting_unit(r) {
