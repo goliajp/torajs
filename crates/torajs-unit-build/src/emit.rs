@@ -202,6 +202,10 @@ impl<'a> Ids<'a> {
                 fmt::RelocTarget::Data(i.expect("the census found it") as u32)
             }
             RefClass::FnCell => fmt::RelocTarget::Name(format!("{}{sym}", self.prefix)),
+            // named by a per-module index the program would reuse for its own
+            RefClass::FrameDesc | RefClass::BakedRegex | RefClass::ThenTwins => {
+                return Err(format!("{sym}: a unit cannot carry it yet"));
+            }
             // a declaration's `__torajs_fn_<n>` binds by its name
             _ => match indexed("__torajs_fn_").or_else(|| indexed("__torajs_boxed_")) {
                 Some(n) => fmt::RelocTarget::Name(m.func_name(FuncId(n)).to_string()),

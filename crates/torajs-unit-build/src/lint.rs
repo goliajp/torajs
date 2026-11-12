@@ -109,6 +109,10 @@ pub fn source(s: &Surface) -> Vec<Violation> {
             Exported::Const(_) => {}
         }
     }
+    // an exported class's ancestors declared here are entries too
+    for c in crate::surface::unexported_ancestors(s) {
+        out.class(c);
+    }
     out.v
 }
 

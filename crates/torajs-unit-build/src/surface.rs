@@ -182,3 +182,46 @@ fn decl_name(s: &Stmt) -> Option<&str> {
         _ => None,
     }
 }
+
+/// The classes this source declares without exporting that an exported
+/// class extends, directly or through another, each once.
+pub(crate) fn unexported_ancestors(s: &Surface) -> Vec<&Stmt> {
+    let decls: Vec<&Stmt> = (s.ast.stmts.iter())
+        .map(|st| match st {
+            Stmt::ExportDecl { inner: Some(i), .. } => &**i,
+            st => st,
+        })
+        .filter(|st| matches!(st, Stmt::ClassDecl { .. }))
+        .collect();
+    let named = |n: &str| decls.iter().copied().find(|d| class_name(d) == Some(n));
+    let exported: Vec<&str> = (s.exports.iter())
+        .filter_map(|e| match e {
+            Exported::Class(c) => class_name(c),
+            _ => None,
+        })
+        .collect();
+    let mut out: Vec<&Stmt> = Vec::new();
+    for e in &exported {
+        let mut cur = named(e);
+        while let Some(Stmt::ClassDecl { parent, .. }) = cur {
+            cur = s.ast.parent_ident_name(*parent).and_then(named);
+            match cur {
+                Some(p) if !exported.contains(&class_name(p).unwrap_or_default()) => {
+                    if out.iter().any(|o| std::ptr::eq(*o, p)) {
+                        break;
+                    }
+                    out.push(p);
+                }
+                _ => {}
+            }
+        }
+    }
+    out
+}
+
+fn class_name(st: &Stmt) -> Option<&str> {
+    match st {
+        Stmt::ClassDecl { name, .. } => Some(name.as_str()),
+        _ => None,
+    }
+}
