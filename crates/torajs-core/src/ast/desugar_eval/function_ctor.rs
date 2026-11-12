@@ -44,13 +44,15 @@ use strict::{
 use this_scope::{bind_sloppy_this, own_this_slots};
 
 mod params;
+mod runtime;
 mod strict;
 mod this_scope;
 
 /// Rewrite every argument-bearing `Function(...)` / `new Function(...)`
-/// whose arguments are all constant strings. The zero-argument shape is
-/// not handled here — it carries no dynamic text and already desugars
-/// to `() => {}` in `ast_desugar_builtin_new::fn_ctor`.
+/// whose arguments are all constant strings; a call with any other
+/// argument goes to the constructor at run time ([`runtime`]). The
+/// zero-argument shape is not handled here — it carries no dynamic text
+/// and already desugars to `() => {}` in `ast_desugar_builtin_new::fn_ctor`.
 pub(super) fn rewrite_function_ctors(ast: &mut Ast) {
     if binds_name(ast, "Function") {
         return;
@@ -247,6 +249,7 @@ pub(super) fn rewrite_function_ctors(ast: &mut Ast) {
         }
         i += 1;
     }
+    runtime::route_runtime_calls(ast);
 }
 
 /// Replace the call site with `(() => { throw ... })()`.
