@@ -19,7 +19,8 @@
 //! const __cjsio<j>: any = __cjs_snapshot(require("<file>"));
 //! export default __cjsio<j>.default;
 //! export const __cjsio<j>_ns: any = __cjsio<j>;
-//! export const <name>: any = __cjs_named(__cjsio<j>, "<name>", "<file>");
+//! const __cjsio<j>_n<i>: any = __cjs_named(__cjsio<j>, "<name>", "<file>");
+//! export { __cjsio<j>_n<i> as "<name>" };
 //! ```
 //!
 //! with one `<name>` for each name some import asked for so far. The
@@ -58,12 +59,6 @@ pub(super) fn request(w: &mut WorkItem, j: usize, names: &mut Vec<String>) -> Re
         ));
     }
     for (orig, _) in &w.named {
-        if !is_identifier(orig) {
-            return Err(format!(
-                "import {{ \"{orig}\" }} from {file}: tr imports a CommonJS module's names \
-                 that are identifiers only yet"
-            ));
-        }
         if orig != "default" && !names.contains(orig) {
             names.push(orig.clone());
         }
@@ -78,13 +73,6 @@ pub(super) fn request(w: &mut WorkItem, j: usize, names: &mut Vec<String>) -> Re
         w.named.push((format!("__cjsio{j}_ns"), Some(ns)));
     }
     Ok(())
-}
-
-fn is_identifier(s: &str) -> bool {
-    let mut cs = s.chars();
-    cs.next()
-        .is_some_and(|c| c.is_alphabetic() || c == '_' || c == '$')
-        && cs.all(|c| c.is_alphanumeric() || c == '_' || c == '$')
 }
 
 /// Whether the namespace alias `a` is an `import()` candidate's.
@@ -115,10 +103,14 @@ export default __cjsio{j}.default;
 export const __cjsio{j}_ns: any = __cjsio{j};
 "
     );
-    for n in names {
+    // a binding of its own per name: an imported name may be a keyword
+    // or a string (§16.2.2 ModuleExportName)
+    for (i, n) in names.iter().enumerate() {
+        let n = js_string(n);
         src.push_str(&format!(
-            "export const {n}: any = __cjs_named(__cjsio{j}, {}, {file});\n",
-            js_string(n)
+            "const __cjsio{j}_n{i}: any = __cjs_named(__cjsio{j}, {n}, {file});
+export {{ __cjsio{j}_n{i} as {n} }};
+"
         ));
     }
     crate::parser::entry::synth::parse_synth_source(ast, &src)
@@ -157,16 +149,7 @@ function __cjs_named(__s: any, __k: string, __p: string): any {
 
 #[cfg(test)]
 mod tests {
-    use super::{is_identifier, is_snapshot_field};
-
-    #[test]
-    fn an_import_name_is_an_identifier_or_refused() {
-        assert!(is_identifier("a"));
-        assert!(is_identifier("$_x1"));
-        assert!(!is_identifier("a-b"));
-        assert!(!is_identifier("1a"));
-        assert!(!is_identifier(""));
-    }
+    use super::is_snapshot_field;
 
     #[test]
     fn only_a_section_snapshot_export_is_its_snapshot_field() {
