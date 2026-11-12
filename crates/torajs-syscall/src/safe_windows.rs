@@ -63,6 +63,12 @@ pub fn getpid() -> i32 {
     unsafe { GetCurrentProcessId() as i32 }
 }
 
+/// `kill(pid, sig)`: signalling another process is not done yet, so
+/// every call answers `ENOSYS`.
+pub fn kill(_pid: i32, _sig: i32) -> Result<(), Errno> {
+    Err(Errno(ENOSYS))
+}
+
 /// `exit(code)` through `ExitProcess`, which ends every thread.
 pub fn exit(code: i32) -> ! {
     unsafe { ExitProcess(code as u32) }

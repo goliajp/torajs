@@ -4,7 +4,7 @@
 name = "deno-aot"
 detect = "deno --version"
 src_filename = "main.ts"
-compile = "deno compile --output {out} {src}"
+compile = "deno compile --allow-net --output {out} {src}"
 run = "{out}"
 # artifact kept across runs, keyed by source, compiler version and command
 cache = true
