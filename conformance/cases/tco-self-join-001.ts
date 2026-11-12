@@ -3,6 +3,9 @@
 // proper tail calls, sec-static-semantics-hascallintailposition), or
 // sits in a catch block whose binding is released on the way out.
 // 100k frames overflow the stack unless each round reuses one.
+// The output is fixed in the .expected file: bun's tail call out of a
+// catch block depends on when its JIT tiers up, and on a loaded machine
+// it overflows the stack in `viaCatch` and exits 1.
 const DEPTH = 100000;
 
 // number results
