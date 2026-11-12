@@ -17,6 +17,7 @@ mod cmd_build_dispatch_judge_callee;
 mod cmd_build_dispatch_judge_census;
 #[cfg(test)]
 mod cmd_build_dispatch_judge_census_parse;
+mod cmd_build_dispatch_judge_code_entry;
 mod cmd_build_dispatch_judge_coerce_defs;
 mod cmd_build_dispatch_judge_coerce_hooks;
 #[cfg(test)]

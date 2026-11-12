@@ -43,7 +43,7 @@ pub(crate) struct CalleeFacts {
 }
 
 impl CalleeFacts {
-    fn of(name: &str) -> Self {
+    pub(crate) fn of(name: &str) -> Self {
         let printer = is_printer_sym(name);
         Self {
             synth_error: is_synth_error_fn(name),

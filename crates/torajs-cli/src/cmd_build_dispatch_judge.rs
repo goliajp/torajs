@@ -32,6 +32,7 @@ use torajs_rc::any_method_family as fam;
 
 use crate::cmd_build_dispatch_judge_buffer_world::BufferWorld;
 use crate::cmd_build_dispatch_judge_callee::{CalleeMemo, observe_mid, tail_method_slots};
+use crate::cmd_build_dispatch_judge_code_entry::CodeEntry;
 use crate::cmd_build_dispatch_judge_ns_static::judge_ns_static;
 use crate::cmd_build_dispatch_judge_obj_world::COERCION_KEEP;
 use crate::cmd_build_dispatch_judge_regexp_escape::typed_regexp_opens;
@@ -258,6 +259,7 @@ pub(crate) fn judge(module: &Module, live: &[bool]) -> DispatchJudgment {
     let mut symbol_gate = false;
     let (mut regexp_world, mut regexp_ctor, mut regexp_typed) = (false, false, false);
     let mut buffer = BufferWorld::default();
+    let mut code_entry = CodeEntry::default();
     // (`@@match` reached directly, some symbol minted)
     let mut match_symbol = (false, false);
 
@@ -298,6 +300,7 @@ pub(crate) fn judge(module: &Module, live: &[bool]) -> DispatchJudgment {
                 symbol_gate |= facts.symbol_gate;
                 regexp_ctor |= facts.ctor_handout.hands_out(args, |t| t == REGEXP_TAG);
                 buffer.observe(facts, args);
+                code_entry.observe(name, facts, args);
                 (facts.match_symbol).observe(facts.ctor_handout, args, &mut match_symbol);
                 regexp_world |= facts.opens_regexp_world;
                 regexp_typed |= facts.mints_regexp;
@@ -368,6 +371,7 @@ pub(crate) fn judge(module: &Module, live: &[bool]) -> DispatchJudgment {
              printer_ref={printer_ref} print_world={print_world} ns_world={ns_world} \
              regexp_world={regexp_world} regexp_ctor={regexp_ctor}"
         );
+        eprintln!("[judge] code_entry={}", code_entry.report(fallback));
     }
     // a fallback trigger hides protocol ids only behind a key the
     // program spells or cannot pin
