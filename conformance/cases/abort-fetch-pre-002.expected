@@ -1,0 +1,4 @@
+number TypeError signal is not of type AbortSignal.
+string TypeError signal is not of type AbortSignal.
+object TypeError signal is not of type AbortSignal.
+object TypeError signal is not of type AbortSignal.

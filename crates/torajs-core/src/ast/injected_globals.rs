@@ -114,9 +114,9 @@ pub fn inject_web_globals(ast: &mut Ast) {
     }
     // the injected event and abort classes build DOMExceptions through
     // the factory
-    let mut platform = Vec::new();
+    let (mut platform, mut signal) = (Vec::new(), None);
     if event {
-        platform = inject_event::inject(ast);
+        (platform, signal) = inject_event::inject(ast);
         dom |= !platform.is_empty();
     }
     let sclone = sclone && inject_structured_clone::read_free(ast);
@@ -144,7 +144,7 @@ pub fn inject_web_globals(ast: &mut Ast) {
         text_codec::inject(ast, &DECODER);
     }
     // an injected fetch answers Response objects, which keep a Headers
-    let for_fetch = fetch && !native && inject_fetch::inject(ast, lean.as_ref(), direct);
+    let for_fetch = fetch && !native && inject_fetch::inject(ast, lean.as_ref(), direct, signal);
     ast.fetch_left_free = fetch && !for_fetch;
     if (response || for_fetch) && response::inject(ast, lean.as_ref(), for_fetch) {
         headers = true;

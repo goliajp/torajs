@@ -27,16 +27,17 @@ pub(super) const CONTROLLER: &str = "AbortController";
 /// declared as whose instances no other one's `instanceof` covers
 /// (`Event`, `EventTarget`, and `AbortController` with the abort
 /// classes; an `AbortSignal` is an `EventTarget`), none when nothing
-/// was injected.
+/// was injected, and the name the `AbortSignal` class is declared as
+/// when the abort classes were.
 #[inline(never)]
-pub(super) fn inject(ast: &mut Ast) -> Vec<&'static str> {
+pub(super) fn inject(ast: &mut Ast) -> (Vec<&'static str>, Option<&'static str>) {
     let free = free_reads(ast);
     let read = |name: &str| {
         super::reads_through_global_object(ast, name) || free.iter().any(|n| n == name)
     };
     let abort = read(SIGNAL) || read(CONTROLLER);
     if !abort && !read(EVENT) && !read(TARGET) {
-        return Vec::new();
+        return (Vec::new(), None);
     }
     let mut bindings = vec![
         Binding::of(ast, EVENT, "__Event"),
@@ -73,7 +74,7 @@ pub(super) fn inject(ast: &mut Ast) -> Vec<&'static str> {
     if abort {
         roots.push(bindings[3].class);
     }
-    roots
+    (roots, abort.then(|| bindings[2].class))
 }
 
 /// The name an injected class is declared as.
@@ -118,7 +119,7 @@ mod tests {
     fn injected(src: &str) -> (bool, Ast) {
         let tokens = lexer::tokenize(src).expect("lexes");
         let mut ast: Ast = parser::parse(src, &tokens).expect("parses");
-        let done = !inject(&mut ast).is_empty();
+        let done = !inject(&mut ast).0.is_empty();
         (done, ast)
     }
 
