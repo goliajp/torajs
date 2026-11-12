@@ -1,7 +1,4 @@
-//! T-24 virtual-dispatch interception via vtable — `__dispatch_<M>`
-//! synthetic call pulled out of [`crate::ssa_lower::lower_expr_inner`]'s
-//! `Expr::Call` god-arm as chunk-43 of the decomp (chunks 1-42 = ...
-//! + P3.struct-method-dispatch).
+//! Virtual dispatch of the synthetic `__dispatch_<M>` call via vtable.
 //!
 //! Desugar rewrites `obj.M()` (for chain methods) into a call to the
 //! synthetic `__dispatch_<M>(obj, args)`. This arm bypasses that
@@ -16,16 +13,12 @@
 //! The return type + signature are resolved from the base owner's
 //! `__cm_<base>__<M>` fn. Every override shares the signature
 //! (Liskov: subclass `__cm` has the same param + return shape as the
-//! base). Args SHARE (chunk 569): non-Copy idents pass as +0
-//! borrows and keep their stake — the historical blanket consume
-//! orphaned every fresh-binding arg (32B/iter leak, probe-proven);
-//! owned-shape temps release after the call (call_terminal mirror).
+//! base). Args share: non-Copy idents pass as +0 borrows and keep
+//! their stake; owned-shape temps release after the call.
 //!
-//! Returns `Some(op)` on hit; `None` on miss (callee not an
-//! `Ident("__dispatch_<M>")`, `M` absent from `method_owners` /
-//! `method_index`, args empty, or no resolvable slot signature —
-//! a generic base owner whose mono the checker never retargeted
-//! falls back to the plain call lanes instead of panicking).
+//! Returns `None` when the callee is no `__dispatch_<M>`, `M` has no
+//! owners or slot, or no slot signature resolves (a generic base owner
+//! whose mono the checker never retargeted takes the plain call lanes).
 
 use crate::ast::{Expr, ExprId};
 use crate::ssa::{BinOp as SsaBinOp, InstKind, Operand, Type};
@@ -103,20 +96,14 @@ pub(crate) fn try_lower(
         }
     };
     let by_clone = matches!(wide, Some(widened::Wide::ByName(_)));
-    if by_clone || direct_fid.is_none() && by_name::applies(ctx, args[0], method_name, sig_id) {
-        let ret_ty = (wide.as_ref()).map_or(ret_ty, |w| ctx.f_ret_type_hint(w.head()));
-        let recv = ctx.lower_expr(args[0]);
-        let site = (args[0], recv);
-        // the any lane counts what it is handed: only the arguments the
-        // source wrote, not the dispatch stub's padded defaults
-        let written = crate::ast::source_argc(ctx.ast, eid, args);
-        return Some(by_name::emit(
-            ctx,
-            site,
-            method_name,
-            &args[1..written],
-            ret_ty,
-        ));
+    let any_ret = by_name::any_receiver(ctx, eid, args[0], method_name, ret_ty);
+    if by_clone
+        || any_ret.is_some()
+        || direct_fid.is_none() && by_name::applies(ctx, args[0], method_name, sig_id)
+    {
+        let wide_ret = (wide.as_ref()).map(|w| ctx.f_ret_type_hint(w.head()));
+        let ret_ty = any_ret.or(wide_ret).unwrap_or(ret_ty);
+        return Some(by_name::emit_call(ctx, eid, args, method_name, ret_ty));
     }
     // every body the slot resolves to is a user method
     let mut holds = crate::ssa_lower::call_hold::Holds::default();
