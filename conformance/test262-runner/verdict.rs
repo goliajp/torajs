@@ -197,6 +197,27 @@ pub fn async_completed(stdout: &[u8]) -> bool {
     s.contains(ASYNC_COMPLETE) && !s.contains(ASYNC_FAILURE)
 }
 
+/// The banner tr's unhandled-rejection report starts with; a throw
+/// nobody caught reads `error: uncaught ` instead.
+const UNHANDLED_REJECTION: &str = "error: unhandled rejection: ";
+
+/// INTERPRETING.md, "Test Results": a test fails by generating an
+/// uncaught exception, and passes when execution completes without
+/// one. A promise rejected with no handler is not an exception the
+/// script's evaluation threw, so a run whose only failure is such a
+/// rejection completed: it exits 1 (tr, like bun and node, reports
+/// the rejection at exit) with nothing on stderr but the rejection
+/// banners and compile warnings. Any other line, any other status or
+/// a signal is a failure as before.
+fn only_unhandled_rejections(out: &std::process::Output) -> bool {
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    let mut lines = stderr.lines().filter(|l| !l.is_empty()).peekable();
+    out.status.code() == Some(1)
+        && lines.peek().is_some()
+        && lines.all(|l| l.starts_with(UNHANDLED_REJECTION) || l.starts_with("warning: "))
+        && stderr.contains(UNHANDLED_REJECTION)
+}
+
 /// Judge a positive case bun itself failed on: the assert harness
 /// self-validates, so exit 0 is a pass. Failures classify through
 /// the subset table with a `no-oracle:` prefix. Async cases
@@ -218,7 +239,7 @@ pub fn judge_no_oracle(out: &std::process::Output, is_async: bool) -> Outcome {
             msg,
         };
     }
-    if out.status.success() {
+    if out.status.success() || (!is_async && only_unhandled_rejections(out)) {
         return Outcome::PassNoOracle;
     }
     let first_line = first_stderr_line(out);
@@ -319,6 +340,38 @@ mod tests {
             judge_oracle(&o, b"", false),
             Outcome::Bug { msg, .. } if msg == "error: uncaught TypeError: nope"
         ));
+    }
+
+    #[test]
+    fn a_run_whose_only_failure_is_an_unhandled_rejection_passes() {
+        let o = out(1, "error: unhandled rejection: TypeError: nope\n");
+        assert!(matches!(judge_no_oracle(&o, false), Outcome::PassNoOracle));
+        let o = out(
+            1,
+            "warning: unknown identifier `u`\nerror: unhandled rejection: 5\n",
+        );
+        assert!(matches!(judge_no_oracle(&o, false), Outcome::PassNoOracle));
+    }
+
+    #[test]
+    fn an_uncaught_throw_beside_a_rejection_still_fails() {
+        let o = out(
+            1,
+            "error: unhandled rejection: 5\nerror: uncaught Test262Error: wrong\n",
+        );
+        assert!(matches!(judge_no_oracle(&o, false), Outcome::Bug { .. }));
+        let o = out(1, "error: uncaught Test262Error: wrong\n");
+        assert!(matches!(judge_no_oracle(&o, false), Outcome::Bug { .. }));
+        let o = out(2, "error: unhandled rejection: 5\n");
+        assert!(matches!(judge_no_oracle(&o, false), Outcome::Bug { .. }));
+        let o = out(1, "");
+        assert!(matches!(judge_no_oracle(&o, false), Outcome::Bug { .. }));
+    }
+
+    #[test]
+    fn an_async_case_never_passes_on_a_rejection_alone() {
+        let o = out(1, "error: unhandled rejection: 5\n");
+        assert!(matches!(judge_no_oracle(&o, true), Outcome::Bug { .. }));
     }
 
     #[test]
