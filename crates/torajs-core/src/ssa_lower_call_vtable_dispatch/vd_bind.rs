@@ -74,18 +74,34 @@ pub(crate) fn declare(
     }
 }
 
-/// Whether every instance a receiver of `class` may hold runs `body`
-/// for `m` (module doc).
-fn one_body(ast: &Ast, row_body: &RowBody<'_>, (class, m): (&str, &str), body: FuncId) -> bool {
+/// Why a declaration binds where it does: `Direct` when every instance a
+/// receiver of the class may hold runs the body for the method (module
+/// doc), otherwise the first reason one may not.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Held {
+    Direct,
+    /// `Ast::class_open`: the program admits other values into a class type
+    Open,
+    /// a descendant declares the method
+    Overridden,
+    /// a class admitted by its members runs another body
+    Crossing,
+}
+
+fn one_body(ast: &Ast, row_body: &RowBody<'_>, (class, m): (&str, &str), body: FuncId) -> Held {
     let parents = &ast.class_parents;
     let owners = ast.method_owners.get(m).map_or(&[][..], Vec::as_slice);
-    if ast.class_open || declared_below(parents, class, owners) {
-        return false;
+    if ast.class_open {
+        return Held::Open;
+    }
+    if declared_below(parents, class, owners) {
+        return Held::Overridden;
     }
     let held = held(parents, &ast.class_crossings, class);
-    (held.iter())
+    let one = (held.iter())
         .filter(|h| !at_or_below(parents, class, h.as_str()))
-        .all(|h| row_body(h, m) == Some(body))
+        .all(|h| row_body(h, m) == Some(body));
+    if one { Held::Direct } else { Held::Crossing }
 }
 
 /// Bind every `__vd_` declaration a body calls (module doc); runs once
@@ -112,10 +128,15 @@ pub(crate) fn bind(
         .collect();
     let row_body = row_bodies(ast, fn_table);
     let mut trampolines: HashMap<(String, u32), FuncId> = HashMap::new();
+    let diag = std::env::var("TORAJS_VD_DIAG").as_deref() == Ok("1");
     for d in called.into_iter().map(FuncId) {
         let (class, m, body) = &decls[&d];
         let sig = fn_sig_ids[&d];
-        let target = if one_body(ast, &row_body, (class, m), *body) {
+        let held = one_body(ast, &row_body, (class, m), *body);
+        if diag {
+            eprintln!("[vd] {} {held:?}", decl_name(class, m));
+        }
+        let target = if held == Held::Direct {
             *body
         } else if let Some(&t) = trampolines.get(&(m.clone(), sig.0)) {
             t
