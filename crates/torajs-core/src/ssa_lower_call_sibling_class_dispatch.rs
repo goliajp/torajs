@@ -42,10 +42,10 @@
 //! in `fn_table`) so the caller falls through to the next arm.
 
 use crate::ast::{Expr, ExprId};
-use crate::ssa::{InstKind, Operand, Type};
+use crate::ssa::{Operand, Type};
 use crate::ssa_lower::LowerCtx;
 use crate::ssa_lower_call_vtable_dispatch::widened::Wide;
-use crate::ssa_lower_call_vtable_dispatch::{SlotHead, vd};
+use crate::ssa_lower_call_vtable_dispatch::{SlotHead, by_name_emit, emit_vtable_call, vd};
 
 mod args;
 pub(crate) mod crossing;
@@ -157,13 +157,7 @@ fn lower_member_call(
     {
         let ret_ty = ctx.f_ret_type_hint(fid);
         let site = (recv_id, recv_op);
-        return Some(crate::ssa_lower_call_vtable_dispatch::by_name_emit(
-            ctx,
-            site,
-            &method_name,
-            passed,
-            ret_ty,
-        ));
+        return Some(by_name_emit(ctx, site, &method_name, passed, ret_ty));
     }
     // a call retargeted to the any-widen clone of the body splits on its arguments
     let one = slot.is_none() && crossing.is_none();
@@ -229,23 +223,14 @@ fn lower_member_call(
         None => own,
     };
     // through an open class, the declaration the module binds at its end
-    let sig = ctx.fn_sig_ids.get(&fid).copied();
-    let vd = (slot.is_some() && rows.is_none() && clone.is_none() && !fn_name.contains("$$"))
-        .then_some(sig)
-        .flatten()
-        .filter(|_| vd::open(ctx, &cname))
-        .map(|sig| vd::decl(ctx, &cname, &method_name, sig));
+    let slotted = slot.is_some() && rows.is_none() && clone.is_none();
+    let vd = vd::member_decl(ctx, (&cname, &method_name, &fn_name), slotted, fid);
     let typed = move |ctx: &mut LowerCtx<'_>, argv: Vec<Operand>| {
         let ret_ty = ctx.f_ret_type_hint(fid);
-        let (v, may_throw) = match (slot, sig, vd) {
-            (_, _, Some(d)) => {
-                let call = InstKind::Call(d, argv);
-                (ctx.f.append_inst(ctx.cur_block, call, ret_ty, None), true)
-            }
+        let (v, may_throw) = match (slot, ctx.fn_sig_ids.get(&fid).copied(), vd) {
+            (_, _, Some(d)) => (vd::call(ctx, d, argv, ret_ty), true),
             (Some(idx), Some(sig_id), None) => (
-                crate::ssa_lower_call_vtable_dispatch::emit_vtable_call(
-                    ctx, idx, sig_id, ret_ty, argv,
-                ),
+                emit_vtable_call(ctx, idx, sig_id, ret_ty, argv),
                 // Any body the slot can resolve to at or below the static
                 // class may be the one that throws.
                 owners.iter().any(|o| {

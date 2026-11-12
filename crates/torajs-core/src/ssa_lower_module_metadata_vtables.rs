@@ -94,14 +94,25 @@ pub(crate) fn row_body(
     row: &str,
     m: &str,
 ) -> Option<ssa::FuncId> {
-    let suffix = row.find("$$").map_or("", |i| &row[i..]);
+    row_bodies(ast, fn_table)(row, m)
+}
+
+/// [`row_body`] for many rows and methods, what the resolution reads
+/// built once.
+pub(crate) fn row_bodies<'a>(
+    ast: &'a crate::ast::Ast,
+    fn_table: &'a crate::ssa::FnTable,
+) -> impl Fn(&str, &str) -> Option<ssa::FuncId> + 'a {
     let row_ctx = RowCtx {
         ast,
         fn_table,
         roots: InstanceRoots::new(ast),
         minted: MonoIndex::new(ast),
     };
-    row_ctx.resolve(row, suffix, heritage::row_anns(ast, row).as_deref(), m)
+    move |row, m| {
+        let suffix = row.find("$$").map_or("", |i| &row[i..]);
+        row_ctx.resolve(row, suffix, heritage::row_anns(ast, row).as_deref(), m)
+    }
 }
 
 /// What one class row's slot resolution reads.

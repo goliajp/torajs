@@ -8,6 +8,7 @@ use std::collections::HashMap;
 
 use crate::ast::{Ast, PropKey};
 use crate::ssa::{self, FuncId, Module, Type};
+use crate::ssa_lower_call_vtable_dispatch::vd_bind;
 
 pub(super) struct CallableInfra {
     pub env_drop_fids: Vec<(String, FuncId, ssa::SigId)>,
@@ -37,9 +38,6 @@ pub(super) fn setup_callable_infra(
     // wrapper) — see [`crate::ssa_lower_env_drop_setup`].
     let env_drop_setup =
         crate::ssa_lower_env_drop_setup::run(ast, module, fn_table, fn_sigs, fn_sig_ids, init_a);
-    let env_drop_fids = env_drop_setup.env_drop_fids;
-    let env_drop_trivial_fid = env_drop_setup.env_drop_trivial_fid;
-    let env_trace_fids = env_drop_setup.env_trace_fids;
 
     // Per-class release fns `__drop_<C>` — pre-registered here, bodies
     // in `body_passes` once every layout is final.
@@ -69,9 +67,7 @@ pub(super) fn setup_callable_infra(
     );
 
     // the `__vd_` declarations an open class's slot calls name
-    crate::ssa_lower_call_vtable_dispatch::vd_bind::declare(
-        ast, module, fn_table, fn_sigs, fn_sig_ids,
-    );
+    vd_bind::declare(ast, module, fn_table, fn_sigs, fn_sig_ids);
 
     // Snapshot every callable's return type — used inside lower_fn to type
     // call-site results correctly.
@@ -82,9 +78,9 @@ pub(super) fn setup_callable_infra(
         .map(|(i, f)| (FuncId(i as u32), f.ret))
         .collect();
     CallableInfra {
-        env_drop_fids,
-        env_drop_trivial_fid,
-        env_trace_fids,
+        env_drop_fids: env_drop_setup.env_drop_fids,
+        env_drop_trivial_fid: env_drop_setup.env_drop_trivial_fid,
+        env_trace_fids: env_drop_setup.env_trace_fids,
         class_drops,
         promise_thunks,
         signatures,

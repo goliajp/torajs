@@ -2,34 +2,43 @@
 //! is lowered, and bound once every body is.
 //!
 //! A declaration `__vd_<C>__<m>` exists for each open class `C` and
-//! each slot name `m` some class on `C`'s ancestor chain (`C` included)
-//! declares with a plain body, on that body's signature. Each one a
-//! call names is bound in `Module::vd_binds`: to that body when no
-//! class below `C` declares `m` (the call costs what a direct call
-//! does), otherwise to `__vdt_<m>`, a body that reads slot `m` of its
+//! each slot name `m` whose body in `C`'s vtable row has a signature,
+//! on that signature. Each one a call names is bound in
+//! `Module::vd_binds`: to that body when every instance a receiver of
+//! `C` may hold runs it (the call costs what a direct call does),
+//! otherwise to `__vdt_<m>`, a body that reads slot `m` of its
 //! receiver's vtable and calls through it, one per slot name and
-//! signature.
+//! signature. A receiver of `C` holds instances of `C`'s descendants
+//! and of each class the checker admitted into it by its members
+//! (`Ast::class_crossings`); a program that admits other values into a
+//! class type (`Ast::class_open`) may hold any class's.
 
 use std::collections::{BTreeSet, HashMap};
 
 use super::devirt::declared_below;
 use super::vd::decl_name;
-use crate::ast::Ast;
+use crate::ast::{Ast, method_owner_is_in_chain as at_or_below};
+use crate::check_assignable::class_crossing::held;
 use crate::ssa::{BinOp, FnTable, FuncId, Function, InstKind, Module, Operand, SigId};
 use crate::ssa::{Terminator, Type};
 use crate::ssa_lower::OBJ_VTABLE_OFF;
+use crate::ssa_lower_module_metadata_vtables::row_bodies;
 
 const TRAMPOLINE_PREFIX: &str = "__vdt_";
 
-/// Each open class, slot name and the plain body the class resolves
-/// the name to, in a fixed order.
+/// The body a class row holds in a method's slot.
+type RowBody<'a> = dyn Fn(&str, &str) -> Option<FuncId> + 'a;
+
+/// Each open class, slot name and the body the class's vtable row holds
+/// in that slot, in a fixed order.
 fn pairs(ast: &Ast, fn_table: &FnTable) -> Vec<(String, String, FuncId)> {
     let open: BTreeSet<&String> = ast.units.open.iter().collect();
     let slots: BTreeSet<&String> = ast.method_index.keys().collect();
+    let row_body = row_bodies(ast, fn_table);
     let mut out = Vec::new();
     for c in open {
         for m in &slots {
-            if let Some(body) = resolve(ast, fn_table, c, m) {
+            if let Some(body) = row_body(c, m) {
                 out.push((c.clone(), (*m).clone(), body));
             }
         }
@@ -37,23 +46,8 @@ fn pairs(ast: &Ast, fn_table: &FnTable) -> Vec<(String, String, FuncId)> {
     out
 }
 
-/// The plain `__cm_<X>__<m>` body the first class `X` up from `class`
-/// declaring `m` has; a generic declarer has none.
-fn resolve(ast: &Ast, fn_table: &FnTable, class: &str, m: &str) -> Option<FuncId> {
-    let mut cur = Some(class.to_string());
-    while let Some(c) = cur {
-        if let Some(&fid) = fn_table.get(&format!("__cm_{c}__{m}")) {
-            return Some(fid);
-        }
-        if ast.method_owners.get(m).is_some_and(|o| o.contains(&c)) {
-            return None;
-        }
-        cur = ast.class_parents.get(&c).cloned().flatten();
-    }
-    None
-}
-
-/// Declare every `__vd_` pair; nothing when the switch is off.
+/// Declare every `__vd_` pair whose body has a signature; nothing when
+/// the switch is off.
 pub(crate) fn declare(
     ast: &Ast,
     module: &mut Module,
@@ -65,7 +59,9 @@ pub(crate) fn declare(
         return;
     }
     for (c, m, body) in pairs(ast, fn_table) {
-        let sig = fn_sig_ids[&body];
+        let Some(&sig) = fn_sig_ids.get(&body) else {
+            continue;
+        };
         let (params, ret) = &fn_sigs[sig.0 as usize];
         let name = decl_name(&c, &m);
         let mut f = Function::new(name.as_str(), *ret);
@@ -76,6 +72,20 @@ pub(crate) fn declare(
         fn_table.insert(name, fid);
         fn_sig_ids.insert(fid, sig);
     }
+}
+
+/// Whether every instance a receiver of `class` may hold runs `body`
+/// for `m` (module doc).
+fn one_body(ast: &Ast, row_body: &RowBody<'_>, (class, m): (&str, &str), body: FuncId) -> bool {
+    let parents = &ast.class_parents;
+    let owners = ast.method_owners.get(m).map_or(&[][..], Vec::as_slice);
+    if ast.class_open || declared_below(parents, class, owners) {
+        return false;
+    }
+    let held = held(parents, &ast.class_crossings, class);
+    (held.iter())
+        .filter(|h| !at_or_below(parents, class, h.as_str()))
+        .all(|h| row_body(h, m) == Some(body))
 }
 
 /// Bind every `__vd_` declaration a body calls (module doc); runs once
@@ -90,7 +100,7 @@ pub(crate) fn bind(
         return;
     }
     let decls: HashMap<FuncId, (String, String, FuncId)> = (pairs(ast, fn_table).into_iter())
-        .map(|(c, m, body)| (fn_table[&decl_name(&c, &m)], (c, m, body)))
+        .filter_map(|(c, m, body)| Some((*fn_table.get(&decl_name(&c, &m))?, (c, m, body))))
         .collect();
     let called: BTreeSet<u32> = (module.funcs.iter())
         .flat_map(|f| &f.blocks)
@@ -100,28 +110,19 @@ pub(crate) fn bind(
             _ => None,
         })
         .collect();
+    let row_body = row_bodies(ast, fn_table);
     let mut trampolines: HashMap<(String, u32), FuncId> = HashMap::new();
     for d in called.into_iter().map(FuncId) {
         let (class, m, body) = &decls[&d];
-        let owners = ast.method_owners.get(m).map_or(&[][..], Vec::as_slice);
         let sig = fn_sig_ids[&d];
-        let target = if declared_below(&ast.class_parents, class, owners) {
-            let key = (m.clone(), sig.0);
-            if let Some(&t) = trampolines.get(&key) {
-                t
-            } else {
-                let t = trampoline(module, ast.method_index[m], m, sig, trampolines.len());
-                trampolines.insert(key, t);
-                t
-            }
-        } else {
-            assert_eq!(
-                fn_sig_ids.get(body),
-                Some(&sig),
-                "{}: bound to a body on another signature",
-                module.func_name(d)
-            );
+        let target = if one_body(ast, &row_body, (class, m), *body) {
             *body
+        } else if let Some(&t) = trampolines.get(&(m.clone(), sig.0)) {
+            t
+        } else {
+            let t = trampoline(module, ast.method_index[m], m, sig, trampolines.len());
+            trampolines.insert((m.clone(), sig.0), t);
+            t
         };
         module.vd_binds.push((d, target));
     }

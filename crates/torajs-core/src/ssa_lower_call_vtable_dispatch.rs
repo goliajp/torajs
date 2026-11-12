@@ -48,19 +48,10 @@ pub(crate) fn try_lower(
         return None;
     };
     let callee_name = callee_name.clone();
-    let method_name = callee_name.strip_prefix("__dispatch_")?;
+    let method_name = (callee_name.strip_prefix("__dispatch_")).filter(|_| !args.is_empty())?;
     // an any-widen retarget whose receiver runs one body splits as a direct call
     let wide = widened::plan(ctx, eid, args[0], method_name);
     if let Some(widened::Wide::One(_)) = wide {
-        return None;
-    }
-    let open = args.first().and_then(|a| vd::open_class(ctx, *a));
-    let open = open.as_deref();
-    let owners = ctx.ast.method_owners.get(method_name).cloned();
-    let owners = vd::or_stop(owners, open, method_name, "no owners")?;
-    let method_idx = ctx.ast.method_index.get(method_name).copied();
-    let method_idx = vd::or_stop(method_idx, open, method_name, "no slot")?;
-    if args.is_empty() {
         return None;
     }
     // The base owner's fn supplies the shared slot signature (Liskov:
@@ -78,6 +69,8 @@ pub(crate) fn try_lower(
         .and_then(|r| r.strip_prefix(callee_name.as_str()))
         .unwrap_or("")
         .to_string();
+    let open = vd::open_class(ctx, args[0], &suffix);
+    let (owners, method_idx) = vd::owners_and_slot(ctx, open.as_deref(), method_name)?;
     // Devirtualization fast path — the receiver's STATIC class with
     // no method-declaring descendant makes the slot invariant across
     // every possible dynamic type (closed world: `method_owners`
@@ -94,12 +87,8 @@ pub(crate) fn try_lower(
             ctx.f_ret_type_hint(fid),
         ),
         None => {
-            let base_bare = format!("__cm_{}__{method_name}", owners[0]);
-            let base_fid = (ctx.fn_table.get(&base_bare))
-                .or_else(|| ctx.fn_table.get(&format!("{base_bare}{suffix}")));
-            let base_fid = *vd::or_stop(base_fid, open, method_name, "no base body")?;
-            let sig = ctx.fn_sig_ids.get(&base_fid).copied();
-            let sig = vd::or_stop(sig, open, method_name, "no signature")?;
+            let base = (method_name, owners[0].as_str(), suffix.as_str());
+            let (base_fid, sig) = vd::base_body(ctx, open.as_deref(), base)?;
             (None, Some(sig), ctx.f_ret_type_hint(base_fid))
         }
     };
@@ -121,8 +110,8 @@ pub(crate) fn try_lower(
     let mut arg_ops: Vec<Operand> = Vec::with_capacity(args.len());
     let rows = wide.and_then(widened::Wide::into_rows);
     // through an open class, the declaration the module binds at its end
-    let vd = (open.filter(|_| suffix.is_empty() && rows.is_none()))
-        .map(|c| vd::decl(ctx, c, method_name, sig_id.unwrap()));
+    let vd = (open.filter(|_| rows.is_none()).zip(sig_id))
+        .and_then(|(c, sig)| vd::decl(ctx, &c, method_name, sig));
     let param_sig = rows
         .as_ref()
         .map_or(sig_id, |r| ctx.fn_sig_ids.get(&r.head).copied());

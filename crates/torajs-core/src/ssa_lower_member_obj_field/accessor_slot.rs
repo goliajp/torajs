@@ -12,8 +12,9 @@
 //! any-member lane, so a slot found here covers them all.
 
 use crate::ast::{ExprId, PropKey, mangle_key};
-use crate::ssa::{FuncId, InstKind, Operand, Type, ValueId};
+use crate::ssa::{FuncId, Operand, Type, ValueId};
 use crate::ssa_lower::LowerCtx;
+use crate::ssa_lower_call_vtable_dispatch::vd;
 
 /// One face's slot: its index, its method-table name, its owners.
 pub(crate) struct AccessorSlot {
@@ -63,7 +64,7 @@ pub(crate) fn find(
     if !crate::ssa_lower_call_vtable_dispatch::overridden_below(ctx, static_class, owners) {
         return None;
     }
-    let vd = crate::ssa_lower_call_vtable_dispatch::vd::open(ctx, static_class);
+    let vd = vd::open(ctx, static_class);
     Some(AccessorSlot {
         idx,
         owners: owners.clone(),
@@ -149,11 +150,9 @@ pub(crate) fn emit_call(
     let fn_name = ctx.f_name_of(fid);
     let suffix = fn_name.strip_prefix(decl_fn).unwrap_or("");
     // through an open class, the declaration the module binds at its end
-    if let Some(c) = slot.open.as_deref().filter(|_| suffix.is_empty()) {
-        let d = crate::ssa_lower_call_vtable_dispatch::vd::decl(ctx, c, &slot.name, sig);
-        let v = ctx
-            .f
-            .append_inst(ctx.cur_block, InstKind::Call(d, argv), ret_ty, None);
+    let open = slot.open.as_deref().filter(|_| suffix.is_empty());
+    if let Some(d) = open.and_then(|c| vd::decl(ctx, c, &slot.name, sig)) {
+        let v = vd::call(ctx, d, argv, ret_ty);
         ctx.emit_throw_check(None);
         return v;
     }
