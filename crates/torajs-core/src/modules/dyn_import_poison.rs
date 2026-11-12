@@ -38,7 +38,7 @@ fn poisoned_candidates(
     ambiguous_locals: &HashSet<String>,
 ) -> HashSet<String> {
     let namespaces = table.iter().filter_map(|(_, t)| match t {
-        DynTarget::Namespace { ns, .. } => Some(ns),
+        DynTarget::Namespace { ns, .. } | DynTarget::Synthetic { ns, .. } => Some(ns),
         DynTarget::SyntaxError(_) => None,
     });
     let needs_scan = namespaces

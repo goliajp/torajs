@@ -55,7 +55,7 @@ mod reserved_names;
 mod specifiers;
 mod unmanglable;
 use reserved_names::entry_reserved_names;
-use specifiers::{import_call_specifiers, names_builtin};
+use specifiers::{import_call_specifiers, import_call_synthetic_requests, names_builtin};
 use unmanglable::unmanglable_names;
 
 /// The dispatcher FnDecl's name. Parser-minted at every `import()`
@@ -70,6 +70,13 @@ pub(super) enum DynTarget {
     /// A source module (`json: false`) asked for with `type: "json"`
     /// rejects instead.
     Namespace { ns: String, json: bool },
+    /// A text or bytes module of the file the specifier names, read
+    /// ahead for an `import()` whose options are a literal asking for
+    /// it (`load_text`): answered only when the call asks for `kind`.
+    Synthetic {
+        ns: String,
+        kind: super::load_text::Synthetic,
+    },
     /// The file exists but is not module code tr compiles — ParseModule
     /// failed (§16.2.1.6 HostLoadImportedModule; a lex / parse error or
     /// a §16.2.1.1 top-level early error): reject with a SyntaxError
@@ -120,8 +127,47 @@ pub(super) fn seed_candidates(
             };
             table.push((lit, target));
         }
+        // the arms that answer a text or bytes request come first
+        let mut synthetic = seed_synthetic(ast, base_dir, work, conditions, table.len());
+        synthetic.append(&mut table);
+        table = synthetic;
     }
     table
+}
+
+/// Queue the text and bytes module of every relative specifier an
+/// `import()` asks for one with literal options, under `__dyn_ns_c<k>`
+/// aliases numbered from `first`, and answer their rows. One that names
+/// no file has no row: its request fails as an unread one.
+fn seed_synthetic(
+    ast: &Ast,
+    base_dir: &Path,
+    work: &mut VecDeque<WorkItem>,
+    conditions: &[&str],
+    first: usize,
+) -> DynTable {
+    use super::load_text::marked;
+    let mut out: DynTable = Vec::new();
+    let mut ns_by_path: HashMap<PathBuf, String> = HashMap::new();
+    for (lit, kind) in import_call_synthetic_requests(ast) {
+        if !(lit.starts_with("./") || lit.starts_with("../")) {
+            continue;
+        }
+        let Ok(Some(path)) = find_module_file(base_dir, &marked(kind, lit), conditions) else {
+            continue;
+        };
+        let ns = match ns_by_path.get(&path) {
+            Some(ns) => ns.clone(),
+            None => {
+                let ns = format!("__dyn_ns_c{}", first + out.len());
+                ns_by_path.insert(path.clone(), ns.clone());
+                work.push_back(WorkItem::namespace(path, ns.clone()));
+                ns
+            }
+        };
+        out.push((lit.to_string(), DynTarget::Synthetic { ns, kind }));
+    }
+    out
 }
 
 /// Scan the entry file's expression arena for string literals that

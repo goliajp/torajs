@@ -222,7 +222,8 @@ fn import_time_bodies(
     let live: HashSet<String> = dyn_table
         .iter()
         .filter_map(|(_, t)| match t {
-            dyn_import::DynTarget::Namespace { ns, .. } => Some(ns),
+            dyn_import::DynTarget::Namespace { ns, .. }
+            | dyn_import::DynTarget::Synthetic { ns, .. } => Some(ns),
             dyn_import::DynTarget::SyntaxError(_) => None,
         })
         .filter(|ns| poisoned.mints_eval(ns))

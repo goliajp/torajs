@@ -33,11 +33,19 @@ pub(super) enum Synthetic {
 impl Synthetic {
     const ALL: [Synthetic; 2] = [Synthetic::Text, Synthetic::Bytes];
 
-    fn of_type(value: &str) -> Option<Synthetic> {
+    pub(super) fn of_type(value: &str) -> Option<Synthetic> {
         match value {
             "text" => Some(Synthetic::Text),
             "bytes" => Some(Synthetic::Bytes),
             _ => None,
+        }
+    }
+
+    /// The `type` attribute's value that asks for this module type.
+    pub(super) fn type_name(self) -> &'static str {
+        match self {
+            Synthetic::Text => "text",
+            Synthetic::Bytes => "bytes",
         }
     }
 
@@ -88,6 +96,11 @@ pub(super) fn mark(stmts: &mut [Stmt]) {
             source.insert_str(0, kind.mark());
         }
     }
+}
+
+/// `spec` as a request for a `kind` module.
+pub(super) fn marked(kind: Synthetic, spec: &str) -> String {
+    format!("{}{spec}", kind.mark())
 }
 
 /// The module type and the specifier a marked one wraps, when `source`

@@ -13,7 +13,8 @@ use super::dyn_import::{DISPATCHER_NAME, DynTarget};
 use super::dyn_import_eval::async_eval::AsyncEval;
 use super::dyn_import_eval::{DepCall, synth_eval_fn};
 use super::dyn_import_options::{
-    push_json_request_arm, push_syntax_error_arm, synth_options_check,
+    kind_is, push_json_request_arm, push_syntax_error_arm, push_unread_synthetic_arm,
+    synth_options_check,
 };
 use super::dyn_import_poison::Poisoned;
 use super::ns_tables::NsTables;
@@ -24,8 +25,10 @@ use super::ns_tables::NsTables;
 /// function __torajs_dyn_import(__spec: any, __opts: any): any {
 ///   try {
 ///     const __s: any = String(__spec);
-///     const __json: any = __torajs_dyn_import_options(__opts);
-///     if (__s === "<lit_0>" && __json) throw new SyntaxError("…");
+///     const __kind: any = __torajs_dyn_import_options(__opts);
+///     if (__s === "<lit_t>" && __kind === "text") return …;  // read ahead
+///     if (__kind === "text" || __kind === "bytes") throw new TypeError("…");
+///     if (__s === "<lit_0>" && __kind === "json") throw new SyntaxError("…");
 ///     if (__s === "<lit_0>") return Promise.resolve(undefined).then(() => __dyn_eval_c0());
 ///     if (__s === "<lit_1>") throw new SyntaxError("…");  // its link fails
 ///     ...
@@ -83,16 +86,32 @@ pub(super) fn synth_dispatcher(
     out.extend(helper_fn);
     body.push(check);
     let mut evals: HashMap<&str, String> = HashMap::new();
+    // the text and bytes arms lead the table; past them such a request
+    // was not read ahead
+    let mut unread_armed = false;
     // Per candidate: if (__s === "<lit>") return Promise.resolve(<ns>);
     for (lit, target) in table {
+        if !unread_armed && !matches!(target, DynTarget::Synthetic { .. }) {
+            push_unread_synthetic_arm(ast, &mut body);
+            unread_armed = true;
+        }
         let s_ref = ast.add_expr(Expr::Ident("__s".to_string()));
         let lit_expr = ast.add_expr(Expr::String(lit.clone().into()));
-        let cond = ast.add_expr(Expr::BinOp {
+        let mut cond = ast.add_expr(Expr::BinOp {
             op: BinOp::Eq,
             left: s_ref,
             right: lit_expr,
         });
         let ns_name = match target {
+            DynTarget::Synthetic { ns, kind } => {
+                let asked = kind_is(ast, kind.type_name());
+                cond = ast.add_expr(Expr::BinOp {
+                    op: BinOp::LAnd,
+                    left: cond,
+                    right: asked,
+                });
+                ns
+            }
             DynTarget::SyntaxError(reason) => {
                 push_syntax_error_arm(ast, &mut body, cond, reason.clone());
                 continue;
@@ -140,6 +159,9 @@ pub(super) fn synth_dispatcher(
             then_branch: Box::new(Stmt::Return(Some(chained))),
             else_branch: None,
         });
+    }
+    if !unread_armed {
+        push_unread_synthetic_arm(ast, &mut body);
     }
     body.push(miss_throw(ast));
     out.push(dispatcher_decl(ast, body));
