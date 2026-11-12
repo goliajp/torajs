@@ -25,6 +25,7 @@ mod module_extras;
 mod module_methods;
 mod op_impls;
 pub mod reach;
+mod reach_names;
 mod reach_tables;
 pub mod suspend;
 mod type_def;

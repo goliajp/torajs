@@ -26,59 +26,8 @@
 //! `GlobalRef` of a class's or a literal's vtable, which reaches every
 //! slot of it ([`super::reach_tables`]).
 
-use super::id_hash::HashMap;
+use super::reach_names::Names;
 use super::{FuncId, InstKind, Module};
-
-const FN_ADDR_ALIAS_PREFIXES: [&str; 2] = ["__torajs_fn_", "__torajs_boxed_"];
-
-/// The bodies a symbol name resolves to.
-struct Names<'m> {
-    bodies: HashMap<&'m str, Vec<usize>>,
-    /// The bodies whose name is another one behind Mach-O's leading
-    /// underscore, keyed by that other name.
-    underscored: HashMap<&'m str, Vec<usize>>,
-    /// The slots of each vtable a `GlobalRef` may name, by symbol.
-    tables: HashMap<String, Vec<usize>>,
-    n: usize,
-}
-
-impl<'m> Names<'m> {
-    fn of(module: &'m Module) -> Names<'m> {
-        let mut bodies: HashMap<&str, Vec<usize>> = HashMap::default();
-        let mut underscored: HashMap<&str, Vec<usize>> = HashMap::default();
-        for (i, f) in module.funcs.iter().enumerate() {
-            if !f.is_declaration() {
-                bodies.entry(f.name.as_str()).or_default().push(i);
-                if let Some(rest) = f.name.strip_prefix('_') {
-                    underscored.entry(rest).or_default().push(i);
-                }
-            }
-        }
-        Names {
-            bodies,
-            underscored,
-            tables: super::reach_tables::by_symbol(module),
-            n: module.funcs.len(),
-        }
-    }
-
-    fn resolve(&self, name: &str, out: &mut Vec<usize>) {
-        out.extend(self.bodies.get(name).into_iter().flatten());
-        out.extend(self.tables.get(name).into_iter().flatten());
-        let alias = FN_ADDR_ALIAS_PREFIXES
-            .iter()
-            .find_map(|p| name.strip_prefix(p))
-            .and_then(|t| t.parse::<usize>().ok());
-        out.extend(alias.filter(|&i| i < self.n));
-    }
-
-    /// [`Self::resolve`] of a declaration's name, and of its Mach-O
-    /// spelling.
-    fn resolve_declared(&self, name: &str, out: &mut Vec<usize>) {
-        self.resolve(name, out);
-        out.extend(self.underscored.get(name).into_iter().flatten());
-    }
-}
 
 /// What function `i` reaches: a body, through its instructions (a
 /// function they name is resolved when it is visited); a declaration,
