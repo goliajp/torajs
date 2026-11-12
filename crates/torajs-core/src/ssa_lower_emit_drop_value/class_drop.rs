@@ -53,8 +53,8 @@ use crate::ssa_lower_emit_drop_value::class_drop_worklist::{self as worklist, Wo
 pub(crate) struct Cx<'a> {
     pub layouts: &'a [Vec<(PropKey, Type)>],
     pub arr_layouts: &'a crate::ssa::ArrLayouts,
-    /// sids a declared class is aliased to (they buffer as cycle roots
-    /// and notify the WeakRef registry; anonymous shapes do neither)
+    /// sids a declared class is aliased to (they buffer as cycle roots;
+    /// anonymous shapes do not)
     pub class_sids: &'a HashSet<u32>,
     /// the tags a cell of each sid walks by its compile-time layout
     /// under; an anonymous sid the pool never stamped answers `[0]`
@@ -243,11 +243,10 @@ fn emit_walk(
     sid: u32,
     stack: &mut Vec<u32>,
 ) -> BlockId {
-    let mut cur = blk;
-    if cx.class_sids.contains(&sid) {
-        cx.hook(sid, Test::WeakRef, cur);
-        cur = emit_weakref_notify(f, cx, cur, val);
-    }
+    // any object can be a weak target, an anonymous field as much as
+    // a class instance; the proofs fold the test for a sealed sid
+    cx.hook(sid, Test::WeakRef, blk);
+    let mut cur = emit_weakref_notify(f, cx, blk, val);
     // the worklist's own instance goes on with its last own-sid field
     let layout = &cx.layouts[sid as usize];
     let next = (cx.worklist.as_ref()).filter(|wl| wl.sid == sid).map(|wl| {

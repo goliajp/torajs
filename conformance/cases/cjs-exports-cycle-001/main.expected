@@ -1,0 +1,4 @@
+function true
+sync end
+microtask
+cleanup initial exports, x

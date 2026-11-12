@@ -124,9 +124,9 @@ impl Sink for CallSink {
 }
 
 /// Release the slots of `p` when this is its last owner, then the
-/// array itself. `CLASS` is true for a class's instances: they carry
-/// the WeakRef notice, the cycle-buffer flag and the shared-release
-/// buffer seam, which an anonymous struct cell never needs. `size`:
+/// array itself. Every dying cell gets the WeakRef notice; `CLASS` is
+/// true for a class's instances, which also carry the cycle-buffer
+/// flag and the shared-release buffer seam. `size`:
 /// the block size of every cell the slots can hold, `None` to free
 /// each by what it says of itself.
 ///
@@ -170,7 +170,7 @@ unsafe fn walk<const CLASS: bool, S: Sink>(slots: *const *mut u8, extent: usize,
     // read once: releasing cells runs no user code, and only user
     // code registers a weak observer; one that goes away meanwhile
     // costs a notice that finds nobody
-    let observed = CLASS && unsafe { __torajs_weakref_active.load(Ordering::Relaxed) } != 0;
+    let observed = unsafe { __torajs_weakref_active.load(Ordering::Relaxed) } != 0;
     let mut slot = slots;
     let end = unsafe { slots.add(extent) };
     while slot != end {
@@ -206,7 +206,7 @@ unsafe fn release_leaf<const CLASS: bool, S: Sink>(elem: *mut u8, sink: &mut S, 
         }
         return;
     }
-    if CLASS && observed {
+    if observed {
         unsafe { sink.call_out(|| __torajs_weakref_target_dying(arg)) };
     }
     if !unsafe { *props }.is_null() {

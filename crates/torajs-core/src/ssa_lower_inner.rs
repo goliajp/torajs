@@ -155,7 +155,7 @@ fn lower_once(
         &mut fn_table,
         &mut fn_sigs,
         &mut fn_sig_ids,
-        &init_a,
+        (&init_a, init_c.weak.weakref_target_dying),
         num_f64_slots,
         &aliases,
         &struct_layouts,

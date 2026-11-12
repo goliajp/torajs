@@ -136,7 +136,7 @@ pub(crate) fn emit_weakref_notify(
     blk: BlockId,
     p: Operand,
 ) -> BlockId {
-    let active = match cx.worklist.as_ref().and_then(|wl| wl.active) {
+    let active = match cx.worklist.as_ref().map(|wl| wl.active) {
         Some(active) => active,
         None => {
             let ptr = f.append_inst(

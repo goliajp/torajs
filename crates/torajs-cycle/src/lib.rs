@@ -114,6 +114,13 @@ pub unsafe extern "C" fn __torajs_rc_dec(_p: *mut core::ffi::c_void) -> i32 {
     );
 }
 
+/// No weak observer exists in a unit test, so the collector never
+/// asks the registry.
+#[cfg(test)]
+#[unsafe(no_mangle)]
+pub static __torajs_weakref_active: std::sync::atomic::AtomicU64 =
+    std::sync::atomic::AtomicU64::new(0);
+
 /// # Safety
 /// Never called; any call panics.
 #[cfg(test)]

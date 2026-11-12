@@ -13,8 +13,9 @@
 //!   the typed anon drop skips the buffer scrub for speed, so a
 //!   runtime-buffered anon struct would leave a dangling buffer
 //!   entry when the typed side frees it.
-//! - on hit-zero: named-class instances clear their WeakRefs
-//!   (T-26), then every layout `child_offsets` slot releases one
+//! - on hit-zero: the rc-dec has already told the cell's weak
+//!   observers (any object can be a target), then every layout
+//!   `child_offsets` slot releases one
 //!   reference through `value_drop_heap` (NaN-box immediates in
 //!   `any`-typed fields are filtered by its cell gate), then the
 //!   +24 props dynobj (fixed offset — released for anonymous
