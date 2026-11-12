@@ -1,7 +1,7 @@
 //! The `u32` code each enum is stored as. Every `from_code` refuses a
 //! code no variant has.
 
-use crate::model::{Format, Isa, MethodKind, RelocKind};
+use crate::model::{Format, Isa, MethodFlags, MethodKind, RelocKind};
 
 macro_rules! codes {
     ($ty:ty { $($variant:ident = $code:literal),* $(,)? }) => {
@@ -56,6 +56,24 @@ impl RelocKind {
             RelocKind::AbsPtr64 => 8,
             _ => 4,
         }
+    }
+}
+
+impl MethodFlags {
+    pub(crate) fn code(self) -> u32 {
+        u32::from(self.this_free)
+            | (u32::from(self.twin_primary) << 1)
+            | (u32::from(self.declared_here) << 2)
+            | (u32::from(self.touches_private) << 3)
+    }
+
+    pub(crate) fn from_code(code: u32) -> Option<Self> {
+        (code < 16).then_some(MethodFlags {
+            this_free: code & 1 != 0,
+            twin_primary: code & 2 != 0,
+            declared_here: code & 4 != 0,
+            touches_private: code & 8 != 0,
+        })
     }
 }
 

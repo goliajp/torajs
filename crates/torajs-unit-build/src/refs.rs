@@ -25,7 +25,8 @@ pub enum RefClass {
     RuntimeStatic,
     /// A data global of the unit.
     DataGlobal,
-    /// A function-value cell (`__fncell_*`).
+    /// A function-value cell (`__fncell_*`) the unit does not define
+    /// as a data global.
     FnCell,
     /// A function each program's link synthesizes for itself.
     Synthesized,
@@ -74,14 +75,7 @@ pub fn census(module: &Module, funcs: &[(FuncId, CompiledFunction)], image: &[u8
     let names = Names::of(module, &image);
     let mut out = Census::default();
     for r in funcs.iter().flat_map(|(_, cf)| &cf.relocs) {
-        let class = match &r.kind {
-            RelocKind::CallSite { target } => names.call(target),
-            RelocKind::Page21 { target_sym }
-            | RelocKind::PageOff12 { target_sym }
-            | RelocKind::Pc32 { target_sym }
-            | RelocKind::AbsPtr64 { target_sym } => names.address(target_sym),
-        };
-        match class {
+        match names.class_of(&r.kind) {
             Ok(c) => out.counts[CLASSES.iter().position(|k| *k == c).expect("listed")] += 1,
             Err(name) => out.unclassified.push(name),
         }
@@ -90,14 +84,26 @@ pub fn census(module: &Module, funcs: &[(FuncId, CompiledFunction)], image: &[u8
 }
 
 /// What a name means in the unit.
-struct Names<'a> {
+pub(crate) struct Names<'a> {
     module: &'a Module,
     image: &'a Image<'a>,
 }
 
 impl<'a> Names<'a> {
-    fn of(module: &'a Module, image: &'a Image<'a>) -> Self {
+    pub(crate) fn of(module: &'a Module, image: &'a Image<'a>) -> Self {
         Names { module, image }
+    }
+
+    /// The kind of what a relocation names; `Err` the name no kind
+    /// covers.
+    pub(crate) fn class_of(&self, kind: &RelocKind) -> Result<RefClass, String> {
+        match kind {
+            RelocKind::CallSite { target } => self.call(target),
+            RelocKind::Page21 { target_sym }
+            | RelocKind::PageOff12 { target_sym }
+            | RelocKind::Pc32 { target_sym }
+            | RelocKind::AbsPtr64 { target_sym } => self.address(target_sym),
+        }
     }
 
     fn call(&self, target: &CallTarget) -> Result<RefClass, String> {
@@ -145,6 +151,8 @@ impl<'a> Names<'a> {
             RefClass::Str
         } else if indexed("__torajs_baked_regex_").is_some() {
             RefClass::BakedRegex
+        } else if m.data_globals.iter().any(|g| g.name == sym) {
+            RefClass::DataGlobal
         } else if sym.starts_with("__fncell_") {
             RefClass::FnCell
         } else if sym == THEN_TWINS_TABLE {
@@ -153,8 +161,6 @@ impl<'a> Names<'a> {
             RefClass::Vtable
         } else if sym.starts_with("__vd_") {
             RefClass::VdDecl
-        } else if m.data_globals.iter().any(|g| g.name == sym) {
-            RefClass::DataGlobal
         } else if m.suspend_fns.iter().any(|s| s.desc_sym == sym) {
             RefClass::FrameDesc
         } else if m

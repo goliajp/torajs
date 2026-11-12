@@ -1,21 +1,35 @@
-//! `tr debug unit <module> [--tag-base <n>]` — compile the built-in
-//! module `<module>` on its own as a unit for this machine and print
-//! how many functions it compiled to and what their relocations name,
-//! by kind.
+//! `tr debug unit <module> [--tag-base <n>] [--out <file>]` — compile
+//! the built-in module `<module>` on its own as a unit for this machine
+//! and print how many functions it compiled to and what their
+//! relocations name, by kind. With `--out`, write the unit's export
+//! data to `<file>`, read it back, and check its function and
+//! relocation counts against the compile.
 
 use std::process::ExitCode;
 
 use torajs_codegen::isa::{self, Arm64, Complete};
 use torajs_target::{Isa, Target};
 use torajs_unit_build::refs::{CLASSES, RefClass};
-use torajs_unit_build::unit::{UnitTarget, compile_unit};
+use torajs_unit_build::torajs_unit::{FunctionRow, RelocRow, RelocTargetRef, Section, UnitView};
+use torajs_unit_build::unit::{Unit, UnitTarget, compile_unit};
 
 pub(crate) fn run(args: &[String]) -> ExitCode {
     let mut name: Option<&str> = None;
     let mut tag_base = 0u32;
+    let mut out: Option<&str> = None;
     let mut i = 0;
     while i < args.len() {
         match args[i].as_str() {
+            "--out" => match args.get(i + 1) {
+                Some(f) => {
+                    out = Some(f);
+                    i += 2;
+                }
+                None => {
+                    eprintln!("error: `--out` requires a file");
+                    return ExitCode::from(2);
+                }
+            },
             "--tag-base" => match args.get(i + 1).and_then(|v| v.parse().ok()) {
                 Some(n) => {
                     tag_base = n;
@@ -37,7 +51,7 @@ pub(crate) fn run(args: &[String]) -> ExitCode {
         }
     }
     let Some(name) = name else {
-        eprintln!("USAGE: tr debug unit <module> [--tag-base <n>]");
+        eprintln!("USAGE: tr debug unit <module> [--tag-base <n>] [--out <file>]");
         return ExitCode::from(2);
     };
     let Ok(target) = Target::host() else {
@@ -45,8 +59,8 @@ pub(crate) fn run(args: &[String]) -> ExitCode {
         return ExitCode::from(2);
     };
     match target.isa() {
-        Isa::Aarch64 => report::<Arm64>(name, tag_base, target),
-        Isa::X86_64 => report::<isa::X86_64>(name, tag_base, target),
+        Isa::Aarch64 => report::<Arm64>(name, (tag_base, out), target),
+        Isa::X86_64 => report::<isa::X86_64>(name, (tag_base, out), target),
         Isa::Wasm32 => {
             eprintln!("error: tr has no code generator for `{target}` yet");
             ExitCode::from(2)
@@ -54,7 +68,11 @@ pub(crate) fn run(args: &[String]) -> ExitCode {
     }
 }
 
-fn report<I: Complete>(name: &str, tag_base: u32, target: Target) -> ExitCode {
+fn report<I: Complete>(
+    name: &str,
+    (tag_base, out): (u32, Option<&str>),
+    target: Target,
+) -> ExitCode {
     let Some(image) = crate::runtime_image::for_target(target) else {
         eprintln!(
             "error: this tr was built without the `{}` runtime",
@@ -92,8 +110,96 @@ fn report<I: Complete>(name: &str, tag_base: u32, target: Target) -> ExitCode {
     for n in &names {
         println!("    {n}");
     }
+    let code = match out {
+        Some(path) => write_out(&unit, image, path),
+        None => ExitCode::SUCCESS,
+    };
     std::mem::forget(unit); // the process exits next
+    code
+}
+
+/// Write `unit`'s export data to `path`, read the file back and check
+/// it holds every function the unit compiled and every relocation the
+/// census sorted, the census kinds matching the targets read back.
+fn write_out(unit: &Unit, image: &[u8], path: &str) -> ExitCode {
+    let data = match torajs_unit_build::emit::emit(unit, image) {
+        Ok(d) => d,
+        Err(e) => {
+            eprintln!("error: {e}");
+            return ExitCode::from(1);
+        }
+    };
+    if let Err(e) = std::fs::write(path, data.write()) {
+        eprintln!("error: cannot write `{path}`: {e}");
+        return ExitCode::from(1);
+    }
+    let bytes = match std::fs::read(path) {
+        Ok(b) => b,
+        Err(e) => {
+            eprintln!("error: cannot read `{path}` back: {e}");
+            return ExitCode::from(1);
+        }
+    };
+    let view = match UnitView::parse(&bytes) {
+        Ok(v) => v,
+        Err(e) => {
+            eprintln!("error: `{path}` does not read back: {e}");
+            return ExitCode::from(1);
+        }
+    };
+    let (funcs, relocs) = (view.count(Section::Functions), view.count(Section::Relocs));
+    let census_relocs: usize = unit.refs.counts.iter().sum();
+    let by_target = target_counts(&view);
+    let by_census = census_targets(unit);
+    println!("wrote {path}: {} bytes", bytes.len());
+    println!("  read back: functions {funcs}, relocations {relocs}");
+    println!(
+        "  compiled:  functions {}, relocations {census_relocs}",
+        unit.funcs.len()
+    );
+    println!("  targets read back (own function, string, data, name): {by_target:?}");
+    println!("  targets by census kind:                               {by_census:?}");
+    let agree = funcs == unit.funcs.len() && relocs == census_relocs && by_target == by_census;
+    if !agree || !unit.refs.unclassified.is_empty() {
+        eprintln!("error: `{path}` does not account for the compiled unit");
+        return ExitCode::from(1);
+    }
+    println!("  counts agree");
     ExitCode::SUCCESS
+}
+
+/// The relocations read back, by what their target names: a function
+/// of the unit, a string, a data global, a symbol by name.
+fn target_counts(view: &UnitView) -> [usize; 4] {
+    let mut out = [0; 4];
+    for f in view.rows::<FunctionRow>() {
+        for r in view.rows_in::<RelocRow>(f.relocs) {
+            let i = match r.target {
+                RelocTargetRef::Func(_) | RelocTargetRef::BoxedEntry(_) => 0,
+                RelocTargetRef::StaticStr(_) | RelocTargetRef::DynStr(_) => 1,
+                RelocTargetRef::Data(_) => 2,
+                RelocTargetRef::Name(_) => 3,
+            };
+            out[i] += 1;
+        }
+    }
+    out
+}
+
+/// [`target_counts`] as the census kinds predict it; a function-value
+/// cell is a data global when the unit defines one of that name.
+fn census_targets(unit: &Unit) -> [usize; 4] {
+    let mut out = [0; 4];
+    for (class, n) in CLASSES.iter().zip(unit.refs.counts) {
+        let i = match class {
+            RefClass::Call | RefClass::FnAddr => 0,
+            RefClass::Str => 1,
+            RefClass::DataGlobal => 2,
+            _ => 3,
+        };
+        out[i] += n;
+    }
+    out
 }
 
 fn label(class: RefClass) -> &'static str {

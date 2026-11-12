@@ -16,6 +16,7 @@ use torajs_target::Target;
 
 use crate::front::Front;
 use crate::refs::{Census, census};
+use crate::surface::Surface;
 
 /// What a unit is compiled for.
 pub struct UnitTarget<'a> {
@@ -27,10 +28,16 @@ pub struct UnitTarget<'a> {
 
 /// A compiled unit.
 pub struct Unit {
+    pub spec: UnitSpec,
+    pub target: Target,
+    /// The module's source as written.
+    pub surface: Surface,
     /// The module as the code generator read it.
     pub module: Module,
     /// Each function with a body, compiled.
     pub funcs: Vec<(FuncId, CompiledFunction)>,
+    /// The code offset ranges of each function's loops, as `funcs`.
+    pub loops: Vec<Vec<(u32, u32)>>,
     /// What each relocation of `funcs` names.
     pub refs: Census,
 }
@@ -52,6 +59,10 @@ pub fn compile_unit<I: Complete>(
         jsx: Default::default(),
         test_patterns: &Default::default(),
     };
+    let surface = Surface::of_builtin(name).map_err(|e| {
+        eprintln!("error: {e}");
+        ExitCode::from(1)
+    })?;
     let src = format!("import \"node:{name}\";");
     let input = format!("unit:{name}");
     let t = PhaseTimer::start(1);
@@ -59,14 +70,17 @@ pub fn compile_unit<I: Complete>(
     compact(&mut module);
     let module = torajs_egraph::transform_module(module);
     let facts = I::module_facts(&module);
-    let mut funcs = Vec::new();
+    let (mut funcs, mut loops) = (Vec::new(), Vec::new());
     for (i, f) in module.funcs.iter().enumerate() {
         if f.is_declaration() {
             continue;
         }
         let id = FuncId(i as u32);
         match I::compile_module_function(f, id, &facts) {
-            Ok((cf, _loops)) => funcs.push((id, cf)),
+            Ok((cf, l)) => {
+                funcs.push((id, cf));
+                loops.push(l);
+            }
             Err(e) => {
                 eprintln!("not yet supported: {} {e:?}", f.name);
                 return Err(ExitCode::from(3));
@@ -75,8 +89,12 @@ pub fn compile_unit<I: Complete>(
     }
     let refs = census(&module, &funcs, at.image);
     Ok(Unit {
+        spec,
+        target: at.target,
+        surface,
         module,
         funcs,
+        loops,
         refs,
     })
 }

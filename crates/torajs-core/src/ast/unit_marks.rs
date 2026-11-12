@@ -62,7 +62,7 @@ pub struct UnitMarks {
     /// The open classes: those `exported` names and their ancestors.
     pub open: HashSet<String>,
     /// Whether a slot call through an open class calls its `__vd_`
-    /// declaration (`TORAJS_VD_ALIAS=1`); read once, with `on`.
+    /// declaration (`TORAJS_VD_ALIAS=1`, or a unit); read once, with `on`.
     pub vd: bool,
 }
 

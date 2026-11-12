@@ -29,8 +29,8 @@ fn reloc(offset: u32, kind: RelocKind, target: RelocTarget) -> Reloc {
     }
 }
 
-/// A unit with at least two rows in every section that holds rows.
-pub(crate) fn sample() -> Unit {
+/// The sample's functions.
+fn functions() -> Vec<Function> {
     let f = |sym: &str, code: Vec<u8>, frame, loops, relocs| Function {
         symbol: s(sym),
         code,
@@ -38,7 +38,7 @@ pub(crate) fn sample() -> Unit {
         loops,
         relocs,
     };
-    let functions = vec![
+    vec![
         f(
             "__tb_events__EventEmitter_on",
             (0..32).collect(),
@@ -74,18 +74,42 @@ pub(crate) fn sample() -> Unit {
             vec![],
             vec![],
         ),
-    ];
-    let field = |name: &str, offset, ty| Field {
-        name: s(name),
-        offset,
-        ty,
-    };
-    let method = |class, name: &str, func, kind, is_static| Method {
+    ]
+}
+
+fn method(
+    class: u32,
+    name: &str,
+    func: u32,
+    kind: MethodKind,
+    is_static: bool,
+    twin: Option<u32>,
+) -> Method {
+    Method {
         class,
         name: s(name),
         func,
         kind,
         is_static,
+        adapter: 1,
+        twin,
+        flags: MethodFlags {
+            this_free: is_static,
+            twin_primary: false,
+            declared_here: true,
+            touches_private: twin.is_some(),
+        },
+    }
+}
+
+/// A unit with at least two rows in every section that holds rows.
+pub(crate) fn sample() -> Unit {
+    let functions = functions();
+    let field = |name: &str, offset, ty, type_tag| Field {
+        name: s(name),
+        offset,
+        ty,
+        type_tag,
     };
     Unit {
         name: s("events"),
@@ -121,12 +145,16 @@ pub(crate) fn sample() -> Unit {
                 params: vec![1, 2],
                 ret: 0,
                 result_repr: 3,
+                ssa_params: vec![0, 1],
+                ssa_ret: 0,
             },
             Signature {
                 func: 1,
                 params: vec![],
                 ret: 1,
                 result_repr: 0,
+                ssa_params: vec![2],
+                ssa_ret: 1,
             },
         ],
         classes: vec![
@@ -136,7 +164,13 @@ pub(crate) fn sample() -> Unit {
                 tag: 200,
                 ctor: Some(0),
                 drop: Some(1),
-                fields: vec![field("_events", 8, 2), field("_maxListeners", 16, 0)],
+                fields: vec![
+                    field("_events", 8, Some(2), 9),
+                    field("_maxListeners", 16, None, 2),
+                ],
+                is_named: true,
+                is_generic: false,
+                shown: None,
             },
             Class {
                 name: s("Sub"),
@@ -144,13 +178,16 @@ pub(crate) fn sample() -> Unit {
                 tag: 215,
                 ctor: None,
                 drop: None,
-                fields: vec![field("extra", 24, 1)],
+                fields: vec![field("extra", 24, Some(1), 4)],
+                is_named: true,
+                is_generic: true,
+                shown: Some((0, 3)),
             },
         ],
         methods: vec![
-            method(0, "on", 0, MethodKind::Method, false),
-            method(0, "maxListeners", 1, MethodKind::Getter, false),
-            method(1, "defaultMaxListeners", 1, MethodKind::Setter, true),
+            method(0, "on", 0, MethodKind::Method, false, Some(2)),
+            method(0, "maxListeners", 1, MethodKind::Getter, false, None),
+            method(1, "defaultMaxListeners", 1, MethodKind::Setter, true, None),
         ],
         anon_layouts: vec![
             AnonLayout {
@@ -281,6 +318,13 @@ fn view_reads_rows_in_place() {
     let sig: SignatureRow = view.row(0);
     let params: Vec<u32> = view.rows_in(sig.params).map(|p| p.ty).collect();
     assert_eq!(params, [1, 2]);
+    let ssa: Vec<u32> = view.rows_in(sig.ssa_params).map(|p| p.ty).collect();
+    assert_eq!(ssa, [0, 1]);
+    let c: ClassRow = view.row(1);
+    assert_eq!((c.is_generic, c.shown), (true, Some((0, 3))));
+    let m: MethodRow = view.row(0);
+    assert_eq!((m.adapter, m.twin), (1, Some(2)));
+    assert!(m.flags.declared_here && m.flags.touches_private);
 }
 
 #[test]

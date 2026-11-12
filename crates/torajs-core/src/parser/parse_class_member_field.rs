@@ -232,6 +232,7 @@ impl<'a> Parser<'a> {
                 .field_modifiers
                 .mark_readonly(name, member_name.clone());
         }
+        (self.ast.field_modifiers).mark_unannotated(name, member_name.clone());
         let undef = self.ast.add_expr(Expr::Ident("undefined".into()));
         if is_static {
             static_init.push(StaticInit::Field(ast::StaticField {

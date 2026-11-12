@@ -21,7 +21,7 @@
 
 use std::path::{Path, PathBuf};
 
-mod sources;
+pub(super) mod sources;
 
 use sources::ts_source;
 

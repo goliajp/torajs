@@ -40,7 +40,7 @@ mod node_util_types;
 
 /// A built-in module written in full as TypeScript source, as the
 /// pieces it concatenates.
-pub(super) fn ts_source(name: &str) -> Option<&'static [&'static str]> {
+pub(in crate::modules) fn ts_source(name: &str) -> Option<&'static [&'static str]> {
     match name {
         "path" => Some(&[node_path::SRC]),
         "events" => Some(&[node_events::SRC]),

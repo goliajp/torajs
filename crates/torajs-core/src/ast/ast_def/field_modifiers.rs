@@ -17,12 +17,21 @@ pub struct FieldModifiers {
     /// states the type of an inherited property and defines nothing.
     /// Keyed by the declaration, which no class rename touches.
     pub declared: HashSet<(u32, PropKey)>,
+    /// `(class_name, field_name)` of the fields the source gives no
+    /// type: the parser reads one off a literal initializer or takes
+    /// `any`.
+    pub unannotated: HashSet<(String, PropKey)>,
 }
 
 impl FieldModifiers {
     /// Record `field` of `class` as `readonly`.
     pub fn mark_readonly(&mut self, class: &str, field: PropKey) {
         self.readonly.insert((class.to_string(), field));
+    }
+
+    /// Record `field` of `class` as written with no type.
+    pub fn mark_unannotated(&mut self, class: &str, field: PropKey) {
+        self.unannotated.insert((class.to_string(), field));
     }
 
     /// Whether `field` of the class declaration `decl_id` is a `declare`

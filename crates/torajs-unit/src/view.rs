@@ -61,7 +61,7 @@ impl Section {
     /// Words per row.
     pub(crate) fn width(self) -> usize {
         const WIDTHS: [usize; SECTION_COUNT] =
-            [2, 4, 2, 1, 5, 8, 4, 6, 3, 7, 4, 3, 16, 2, 5, 6, 4, 0];
+            [2, 4, 2, 1, 8, 12, 5, 9, 3, 7, 4, 3, 16, 2, 5, 6, 4, 0];
         WIDTHS[self as usize]
     }
 }

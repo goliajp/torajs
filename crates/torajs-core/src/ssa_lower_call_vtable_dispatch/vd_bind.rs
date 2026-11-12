@@ -105,14 +105,15 @@ fn one_body(ast: &Ast, row_body: &RowBody<'_>, (class, m): (&str, &str), body: F
 }
 
 /// Bind every `__vd_` declaration a body calls (module doc); runs once
-/// every body is lowered and `module.signatures` is final.
+/// every body is lowered and `module.signatures` is final. A unit
+/// compiled on its own binds none: the program that links it does.
 pub(crate) fn bind(
     ast: &Ast,
     module: &mut Module,
     fn_table: &FnTable,
     fn_sig_ids: &crate::ssa::id_hash::HashMap<FuncId, SigId>,
 ) {
-    if !ast.units.vd {
+    if !ast.units.vd || ast.units.unit.is_some() {
         return;
     }
     let decls: HashMap<FuncId, (String, String, FuncId)> = (pairs(ast, fn_table).into_iter())
