@@ -42,7 +42,7 @@ use crate::modules::work_item::WorkItem;
 
 /// Whether the file `path` is a CommonJS module by its extension: Node
 /// and Bun read a `.cjs` (Bun a `.cts`) file as one whatever it holds.
-pub(super) fn is_commonjs(path: &Path) -> bool {
+pub(in crate::modules) fn is_commonjs(path: &Path) -> bool {
     path.extension().is_some_and(|e| e == "cjs" || e == "cts")
 }
 

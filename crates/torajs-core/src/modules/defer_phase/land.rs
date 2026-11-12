@@ -137,6 +137,8 @@ pub(in crate::modules) fn land_groups(
             } else if foreign::is_require(alias) {
                 let eager = plan.units[u].waiting.is_none() && dyn_owner(&g.root).is_none();
                 foreign::require_record(ast, u, &g.src, eager)
+            } else if foreign::is_cjs(&g.root) {
+                foreign::cjs_namespace(ast, u, &g.src, ns.fields_by_path.get(&g.root))
             } else {
                 defer_ns_call(ast, u, &g.src)
             };
@@ -144,7 +146,8 @@ pub(in crate::modules) fn land_groups(
         }
     }
     let require = d.aliases().any(|a| foreign::is_require(&a));
-    head.extend(foreign::parse_helpers(ast, require));
+    let cjs = d.groups.iter().any(|g| foreign::is_cjs(&g.root));
+    head.extend(foreign::parse_helpers(ast, require, cjs));
     injections.splice(0..0, head);
 }
 
