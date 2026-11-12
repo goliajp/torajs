@@ -73,13 +73,13 @@ pub(super) fn any_into_heap_param(
     true
 }
 
-/// An argument the width analysis found may carry a value of another
-/// kind than it types as (`num_width::hidden_any`: an element of a
-/// typed array whose alias escaped into the `any` world, a binding
-/// retyped `any` for one) into a `number` / `boolean` / `string`
-/// parameter. The typed slot would convert it, while §10.2.1.3 binds
-/// it as passed, so the call takes the clone with that parameter `any`,
-/// as an `any` argument into a heap-typed parameter does.
+/// An argument that may carry a value of another kind than it types as
+/// (`num_width::hidden_any`: an element of a typed array whose alias
+/// escaped into the `any` world, a binding retyped `any`) into a
+/// `number` / `boolean` / `string` parameter: the typed slot would
+/// convert it where §10.2.1.3 binds it as passed, so the call takes
+/// the clone with that parameter `any`. A `__dispatch_` stub only
+/// forwards: its call widens the bodies the receiver may run.
 pub(super) fn hidden_any_into_scalar_param(
     checker: &mut Checker,
     ast: &Ast,
@@ -97,6 +97,9 @@ pub(super) fn hidden_any_into_scalar_param(
     let crate::ast::Expr::Ident(n) = ast.get_expr(*callee) else {
         return false;
     };
+    if n.starts_with("__dispatch_") {
+        return member::widen_method_site(checker, ast, eid, callee, param_ty, i);
+    }
     let Some(n) = clonable_callee(checker, ast, n, i) else {
         return false;
     };
@@ -144,12 +147,8 @@ pub(super) fn arr_any_into_typed_arr_param(
 }
 
 /// The type UNDER an `as` cast, or None when the argument is not one.
-///
-/// TS treats the assertion as erasing nothing at runtime, and neither
-/// does tr: the operand `lower_as_cast` hands on for a non-scalar
-/// annotation is the value itself. So the cast must not buy the
-/// argument past a repr gate its uncast twin has to clear — both
-/// widen wedges re-run against what is really underneath.
+/// The cast erases nothing at run time (`lower_as_cast` hands on the
+/// value itself), so both widen wedges re-run against what is beneath.
 pub(super) fn as_cast_inner_ty(checker: &mut Checker, ast: &Ast, arg_id: &ExprId) -> Option<Type> {
     let crate::ast::Expr::As { expr, .. } = ast.get_expr(*arg_id) else {
         return None;
