@@ -174,6 +174,11 @@ pub fn inject_builtin_classes(ast: &mut Ast) {
     // dependency surface.
     let observable = instance_shape_observable(ast) | GATE_HELD_OPEN;
 
+    // §19.2.1.2 — the runtime refuses a source string with an EvalError,
+    // so a program that may call a code-running value and may look at
+    // what it throws needs the class, named or not.
+    let reaches_code = observable && super::dynamic_code::may_reach_code_values(ast);
+
     // Subclasses to inject: (referenced OR implied OR runtime-thrown)
     // AND not user-shadowed.
     //
@@ -190,15 +195,16 @@ pub fn inject_builtin_classes(ast: &mut Ast) {
     // case-by-case; force-inject closes it module-wide. SyntaxError
     // joined the runtime-thrown set with RFC 20260720 刀 5b (the
     // StringToBigInt parse-failure raise); EvalError / URIError are
-    // never emitted by runtime helpers, so their reference-gated
-    // path stays — programs that never mention them pay no cost.
+    // raised only by the code-running values and the URI globals, so
+    // they are implied by those (above) rather than forced.
     let want_sub: Vec<&str> = ERROR_SUBCLASSES
         .iter()
         .copied()
         .filter(|n| {
             let shadowed = user_declares_top_level(ast, n);
-            let implied =
-                (*n == "RangeError" && uses_bigint) || (*n == "URIError" && uses_uri_global);
+            let implied = (*n == "RangeError" && uses_bigint)
+                || (*n == "URIError" && uses_uri_global)
+                || (*n == "EvalError" && reaches_code);
             let runtime_thrown = observable
                 && matches!(
                     *n,
