@@ -96,13 +96,12 @@ fn prestripped(paths: &[String], mac: &str) -> Rc<[u8]> {
     })
 }
 
+/// A runtime image builder over the archives' bytes.
+type ImageBuild<E> = fn(&[&[u8]]) -> Result<Vec<u8>, E>;
+
 /// The runtime image `build` makes of the ELF or PE archives at
 /// `paths`: every member, as the archives hold it.
-fn member_image<E: Debug>(
-    paths: &[String],
-    mac: &str,
-    build: fn(&[&[u8]]) -> Result<Vec<u8>, E>,
-) -> Rc<[u8]> {
+fn member_image<E: Debug>(paths: &[String], mac: &str, build: ImageBuild<E>) -> Rc<[u8]> {
     let archives: Vec<Vec<u8>> = paths
         .iter()
         .map(|p| std::fs::read(p).unwrap_or_else(|e| panic!("{mac}: read {p}: {e}")))
