@@ -1112,6 +1112,8 @@ mod tests {
     }
     #[unsafe(no_mangle)]
     pub unsafe extern "C" fn __torajs_throw_type_error(_msg: *const core::ffi::c_char) {}
+    #[unsafe(no_mangle)]
+    pub unsafe extern "C" fn __torajs_throw_eval_error(_msg: *const core::ffi::c_char) {}
     /// RFC 20260719-ns-static-value-reify — the ns-static dispatch
     /// table references the `__torajs_math_*` kernels by address
     /// (shipped binary resolves libtorajs_num.a); identity/zero

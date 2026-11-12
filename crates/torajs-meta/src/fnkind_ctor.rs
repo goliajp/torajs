@@ -17,9 +17,9 @@
 //! entries (both deleted-face bits are set), so a `delete` of either
 //! leaves nothing behind. It is a constructor (`FLAG_FN_PROTO`), whose
 //! `prototype` is the bag entry, so `instanceof` reads it the way it
-//! reads any function's. Calling or constructing one is dynamic code,
-//! which tr has no runtime channel for: both entries raise a
-//! TypeError, like `Function(...)` through a value does.
+//! reads any function's. Calling or constructing one is dynamic code:
+//! both entries go to the HostEnsureCanCompileStrings point
+//! (`__torajs_dynamic_code`), the same one `Function(...)` reaches.
 //!
 //! The `constructor` a bare function value reads (a declaration
 //! named directly) also resolves here: [`__torajs_fnprops_ctor_value`].
@@ -44,7 +44,9 @@ unsafe extern "C" {
     /// proto tag, boxed (immortal; no rc traffic).
     fn __torajs_builtin_ctor_value(proto_tag: i64) -> u64;
     fn __torajs_symbol_well_known(idx: i64) -> *mut c_void;
-    fn __torajs_throw_type_error(msg: *const core::ffi::c_char);
+    /// torajs-anyvalue — §20.2.1.1.1's steps up to the refusal to
+    /// compile a source string (`kind` 1: a dynamic function).
+    fn __torajs_dynamic_code(kind: i64, argv: *const u64, argc: i64) -> u64;
 }
 
 const ANY_I64: u64 = 2;
@@ -67,8 +69,6 @@ pub(crate) const FUNCTION_PROTO_TAG: i64 = 13;
 /// Index of `Symbol.toStringTag` in torajs-str's alphabetical
 /// well-known table (proto_tostringtag_install's constant).
 const WK_TO_STRING_TAG: i64 = 13;
-
-const VALUE_UNDEFINED: u64 = crate::reflect::VALUE_UNDEFINED_IMM;
 
 /// An own data entry holding a heap cell. The define consumes one rc
 /// of the value; these objects are immortal, so the extra inc keeps
@@ -118,22 +118,16 @@ pub(crate) unsafe fn define_to_string_tag(obj: *mut c_void, tag: &[u8]) {
     };
 }
 
-unsafe extern "C" fn call_entry(_env: *mut c_void, _argv: *const u64, _argc: i64) -> u64 {
-    unsafe { throw_dynamic_code() };
-    VALUE_UNDEFINED
+/// `__torajs_dynamic_code`'s `kind` for CreateDynamicFunction.
+const KIND_FUNCTION: i64 = 1;
+
+unsafe extern "C" fn call_entry(_env: *mut c_void, argv: *const u64, argc: i64) -> u64 {
+    unsafe { __torajs_dynamic_code(KIND_FUNCTION, argv, argc) }
 }
 
 unsafe extern "C" fn native_entry() -> u64 {
-    unsafe { throw_dynamic_code() };
+    unsafe { __torajs_dynamic_code(KIND_FUNCTION, core::ptr::null(), 0) };
     0
-}
-
-unsafe fn throw_dynamic_code() {
-    unsafe {
-        __torajs_throw_type_error(
-            c"this constructor cannot be called as a function through a first-class value".as_ptr(),
-        )
-    };
 }
 
 /// Mint the constructor named `name` whose `prototype` is `proto`.

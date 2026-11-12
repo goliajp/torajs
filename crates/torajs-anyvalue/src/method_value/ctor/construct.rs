@@ -143,6 +143,12 @@ pub(crate) unsafe fn ctor_construct(tag: i64, argv: *const u64, argc: i64) -> u6
                     VALUE_UNDEFINED
                 },
             ),
+            // §20.2.1.1 — the same CreateDynamicFunction as the call
+            13 => super::dynamic_code::__torajs_dynamic_code(
+                super::dynamic_code::KIND_FUNCTION,
+                argv,
+                argc,
+            ),
             18 => {
                 let cell = crate::method_call_weak::__torajs_weakref_new_checked(arg0());
                 if __torajs_throw_check() != 0 {
