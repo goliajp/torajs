@@ -53,6 +53,10 @@ pub(crate) fn populate_class_layouts(
         this_free: &this_free_fids,
         touches_private: &touches_private_fids,
     };
+    // the reserved tags' rows come first: the runtime indexes by `class_tag - 1`
+    for _ in 0..crate::ssa_lower_pass_0_5::tag_base() {
+        module.class_layouts.push(ClassLayoutMeta::reserved());
+    }
     for (cname, _tag) in &class_names_by_tag {
         let sid = match module.struct_layouts.iter().enumerate().find_map(|(i, _)| {
             aliases.get(*cname).and_then(|t| match t {

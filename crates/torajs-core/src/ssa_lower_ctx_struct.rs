@@ -115,8 +115,9 @@ pub(crate) struct LowerCtx<'a> {
     /// W-J Phase A1 — `anonymous-ObjectLit sid → runtime tag`. Snapshot
     /// built at Pass 1.5 boundary; sids interned later inside Pass 2
     /// (e.g. generic mono) miss this map and stamp tag 0 (MVP fallback).
-    /// Tag space starts at `class_name_to_tag.len() + 1` so it doesn't
-    /// collide with named class tags; cycle visitor / reflection helper
+    /// Tag space starts past the named class tags
+    /// (`ssa_lower_pass_0_5::named_tag_end`) so it doesn't collide
+    /// with them; cycle visitor / reflection helper
     /// indexes class_layouts via `class_tag - 1`, push order in the
     /// class_layouts emit loop mirrors this map's enumeration.
     pub(crate) anon_stamp_pool: &'a crate::ssa_lower_anon_stamp::AnonStampPoolCell,

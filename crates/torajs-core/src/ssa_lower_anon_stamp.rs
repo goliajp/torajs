@@ -251,7 +251,7 @@ pub fn build_snapshot_pool(
             _ => None,
         })
         .collect();
-    let n_named = class_name_to_tag.len() as u32;
+    let n_named = crate::ssa_lower_pass_0_5::named_tag_end(class_name_to_tag);
     let snapshot: HashMap<ssa::StructId, u32> = struct_layouts
         .iter()
         .enumerate()
