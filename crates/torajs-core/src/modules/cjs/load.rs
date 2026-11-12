@@ -144,8 +144,13 @@ pub(super) fn parse_module(
     let off = text
         .finish_as(ast, at, parsed, strict)
         .map_err(|e| syntax(format!("require {} parse: {e}", path.display())))?;
-    let body: Vec<Stmt> = ast.stmts.drain(off..).collect();
+    let mut body: Vec<Stmt> = ast.stmts.drain(off..).collect();
     let module_decl = |s: &&Stmt| matches!(s, Stmt::ImportDecl { .. } | Stmt::ExportDecl { .. });
+    // only TypeScript's CommonJS form has types to erase; in a `.cjs`
+    // file an `import type` is the SyntaxError Node reports
+    if path.extension().is_some_and(|e| e == "cts") {
+        body = erase_type_only(body);
+    }
     match body.iter().find(module_decl) {
         Some(_) if !super::esm_import::is_commonjs(path) => return Ok(None),
         Some(Stmt::ImportDecl { .. }) => {
@@ -200,4 +205,40 @@ fn filename_use(ast: &Ast, exprs: Range<usize>, stmts: &[Stmt]) -> Option<bool> 
         Expr::Assign { target, .. } | Expr::PostIncr { target, .. } => free.contains(target),
         _ => false,
     }))
+}
+
+/// The body without the import and export declarations a `.cts` file
+/// may hold that type stripping erases whole (`import type`, `export
+/// type { … }`, `export interface`): they are no module syntax at run
+/// time, and an exported type declaration stays as the declaration. A
+/// clause whose every name is marked `type` (`import { type T } from`)
+/// is not erased: Node strips the names and keeps the empty clause,
+/// which is the SyntaxError a CommonJS file's import is.
+fn erase_type_only(body: Vec<Stmt>) -> Vec<Stmt> {
+    let mut out = Vec::with_capacity(body.len());
+    for s in body {
+        match s {
+            Stmt::ImportDecl {
+                type_only: true, ..
+            }
+            | Stmt::ExportDecl {
+                type_only: true, ..
+            } => {}
+            Stmt::ExportDecl {
+                inner: Some(inner), ..
+            } if declares_type(&inner) => out.push(*inner),
+            s => out.push(s),
+        }
+    }
+    out
+}
+
+/// A type, an ambient declaration, or the empty statement an overload
+/// signature parses to.
+fn declares_type(s: &Stmt) -> bool {
+    match s {
+        Stmt::TypeDecl { .. } | Stmt::AmbientDecl { .. } => true,
+        Stmt::Block(b) => b.is_empty(),
+        _ => false,
+    }
 }
