@@ -27,8 +27,8 @@
 //! shape; ctor return-override semantics (§9.2.2 step 13) are the
 //! same pre-existing face user derived classes have.
 //!
-//! Array / RegExp / Promise / Iterator parents each need their own
-//! exotic-instance substrate and join this table one by one.
+//! Exotic parents (Array / Promise / Map / ...) mint a real builtin
+//! cell; their `super(...)` sites rewrite in `super_site`.
 
 use super::desugar_classes_builtin_heritage_rest::{
     synthesize_exotic_rest_ctor, synthesize_typedarray_forward_ctor,
@@ -36,6 +36,8 @@ use super::desugar_classes_builtin_heritage_rest::{
 use super::desugar_classes_super::ClassIndexEntry;
 use super::super_collect::collect_super_in_stmt;
 use super::*;
+
+mod super_site;
 
 /// Builtins accepted as an `extends` parent today. Instances stay
 /// ordinary `Tag::Obj` cells; Iterator additionally chains the
@@ -126,51 +128,6 @@ pub(crate) fn exotic_alloc_self_magic(parent: &str) -> &'static str {
         p if is_typedarray_ctor(p) => "__torajs_typedarray_subclass_alloc_self",
         _ => unreachable!("not an exotic subclassable builtin: {parent}"),
     }
-}
-
-/// The ctor-side one-argument `super(v)` semantics kernel — `new
-/// Array(len)` length semantics (§23.1.2.1) / the wrapper ctors'
-/// `[[*Data]] = To*(v)` coercion (§21.1.1.1 / §22.1.1.1 / §20.3.1.1).
-/// `None` = no one-argument form exists for this parent yet
-/// (`Function`'s body-source form needs dynamic compilation — the
-/// eval-shape seam; Map/Set's iterable seeding (§24.1.1.1
-/// AddEntriesFromIterable) is its own later seam) — those forms stay
-/// in the loud bucket.
-fn exotic_super_kernel(parent: &str) -> Option<&'static str> {
-    match parent {
-        "Array" => Some("__torajs_arr_subclass_super_len"),
-        "Number" => Some("__torajs_number_wrapper_subclass_super"),
-        "String" => Some("__torajs_string_wrapper_subclass_super"),
-        "Boolean" => Some("__torajs_boolean_wrapper_subclass_super"),
-        "Promise" => Some("__torajs_promise_subclass_super"),
-        "RegExp" => Some("__torajs_regex_subclass_super"),
-        // Rotation 371 — the collection ctors' §24.1.1.1 / §24.2.1.1
-        // iterable walk applied to the minted subclass cell.
-        "Map" => Some("__torajs_map_subclass_super"),
-        "Set" => Some("__torajs_set_subclass_super"),
-        // Rotation 373 — the weak twins (§24.3.1.1 / §24.4.1.1 ride
-        // the same iterable kernel) and Date's §21.4.2.1 step-4
-        // value ladder applied onto the minted cell.
-        "WeakMap" => Some("__torajs_weakmap_subclass_super"),
-        "WeakSet" => Some("__torajs_weakset_subclass_super"),
-        "Date" => Some("__torajs_date_subclass_super"),
-        // §26.1.1.1 / §26.2.1.1 — the target / callback check and the
-        // slot write, applied onto the minted cell.
-        "WeakRef" => Some("__torajs_weakref_subclass_super"),
-        "FinalizationRegistry" => Some("__torajs_finreg_subclass_super"),
-        "Function" => None,
-        p if is_typedarray_ctor(p) => Some("__torajs_typedarray_subclass_super"),
-        _ => unreachable!("not an exotic subclassable builtin: {parent}"),
-    }
-}
-
-/// Whether a bare `super()` is the builtin's no-argument ctor (a
-/// no-op against the mint's default). Promise is the exception:
-/// §27.2.3.1 step 2 rejects a non-callable executor, so `super()`
-/// routes to the kernel with undefined and takes the TypeError.
-fn exotic_super_zero_is_noop(parent: &str) -> bool {
-    // WeakRef(undefined) and FinalizationRegistry(undefined) throw too.
-    !matches!(parent, "Promise" | "WeakRef" | "FinalizationRegistry")
 }
 
 /// SUBCLASSABLE (stripped, ordinary-instance) parents whose only
@@ -285,8 +242,8 @@ pub(super) fn strip_builtin_heritage(ast: &mut Ast, class_index: &mut [ClassInde
         // with the same dispatch (its r373 compile-time reject
         // predates the argc-aware relay): the mint IS `new Date()`
         // (subclass_alloc seeds the wall clock), so 0-arg no-ops and
-        // 1-arg rides the §21.4.2.1 value ladder; the components
-        // form (2+ args) throws loud like Array's elements form.
+        // 1-arg rides the §21.4.2.1 value ladder, 2+ the components
+        // kernel (Array's elements form likewise).
         if exotic
             && ctor.is_none()
             && matches!(
@@ -307,72 +264,7 @@ pub(super) fn strip_builtin_heritage(ast: &mut Ast, class_index: &mut [ClassInde
             }
             for (eid, args) in sites {
                 if exotic {
-                    // The builtin's [[Construct]] under an active
-                    // newTarget: `super()` contributes nothing beyond
-                    // the minted cell (each mint already carries the
-                    // no-argument default); `super(v)` applies the
-                    // builtin ctor's semantics to it where a
-                    // one-argument form exists. The rest — multi-arg
-                    // (`super(a, b, ...)`) and Function's body-source
-                    // compile — are later seams, loud in the same
-                    // not-yet-supported bucket as M5.2.
-                    match args.len() {
-                        0 if exotic_super_zero_is_noop(p) => {
-                            ast.exprs[eid.0 as usize] = Expr::Ident("undefined".into());
-                        }
-                        // Buffer-family blade — up to three slots,
-                        // padded with undefined (argument-count
-                        // agnostic per the kernel's contract).
-                        1..=3 if is_typedarray_ctor(p) => {
-                            let callee = ast.add_expr(Expr::Ident(
-                                "__torajs_typedarray_subclass_super".to_string(),
-                            ));
-                            let this_id = ast.add_expr(Expr::This);
-                            let mut call_args = vec![this_id];
-                            for slot in 0..3usize {
-                                call_args.push(args.get(slot).copied().unwrap_or_else(|| {
-                                    ast.add_expr(Expr::Ident("undefined".to_string()))
-                                }));
-                            }
-                            ast.exprs[eid.0 as usize] = Expr::Call {
-                                callee,
-                                args: call_args,
-                            };
-                        }
-                        0 | 1 if exotic_super_kernel(p).is_some() => {
-                            let callee = ast
-                                .add_expr(Expr::Ident(exotic_super_kernel(p).unwrap().to_string()));
-                            let this_id = ast.add_expr(Expr::This);
-                            let arg = args.first().copied().unwrap_or_else(|| {
-                                ast.add_expr(Expr::Ident("undefined".to_string()))
-                            });
-                            ast.exprs[eid.0 as usize] = Expr::Call {
-                                callee,
-                                args: vec![this_id, arg],
-                            };
-                        }
-                        // RegExp's §22.2.4.1 two-argument form —
-                        // `super(pattern, flags)` rides its own
-                        // kernel. Exactly two: a 3+ form would have
-                        // to evaluate the extras for their side
-                        // effects before ignoring them, and this
-                        // rewrite has no seat for that — loud beats
-                        // a silently reordered evaluation.
-                        2 if p == "RegExp" => {
-                            let callee = ast.add_expr(Expr::Ident(
-                                "__torajs_regex_subclass_super_flags".to_string(),
-                            ));
-                            let this_id = ast.add_expr(Expr::This);
-                            ast.exprs[eid.0 as usize] = Expr::Call {
-                                callee,
-                                args: vec![this_id, args[0], args[1]],
-                            };
-                        }
-                        _ => panic!(
-                            "M5.N: `{cname} extends {p}` — this super(...) argument form \
-                             is not yet supported for an exotic builtin parent"
-                        ),
-                    }
+                    super_site::rewrite_exotic_super_site(ast, cname, p, eid, &args);
                     continue;
                 }
                 if args.is_empty() {

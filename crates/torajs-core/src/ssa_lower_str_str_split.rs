@@ -26,13 +26,13 @@
 //!   panic GPR materialization on fractional / NaN literals.
 //!   Trailing args are already lower-and-dropped by the caller's
 //!   S282 loop guard so `argv` stops at `[recv, sep, limit]`.
-//! - 1-arg `s.split(sep)` with non-undef sep: emit the standard
-//!   2-arg `Call(str_split, [recv, sep])` — the original arm's
-//!   fall-through into the post-match Call site.
+//! - 1-arg `s.split(sep)` with non-undef sep: the standard 2-arg
+//!   `Call(str_split, [recv, sep])`, the `_v` twin for a view `sep`.
 
 use crate::ast::ExprId;
 use crate::ssa::{BinOp as SsaBinOp, IPred, InstKind, Operand, Terminator, Type};
 use crate::ssa_lower::{ARR_LEN_OFF, LowerCtx, intern_arr_layout};
+use crate::ssa_lower_str_str_intrinsic::view_args::twin;
 
 mod count_byte;
 
@@ -94,7 +94,7 @@ pub(crate) fn lower_split(
     let split_fid = if sep_is_any {
         ctx.intrinsics.str_split_any_sep
     } else {
-        ctx.intrinsics.str_split
+        twin(ctx, ctx.intrinsics.str_split, &mut argv)
     };
     // separator === null — §22.1.3.23 step 15: null is NOT undefined,
     // so it splits by ToString(null) = "null". The Null literal lowers
@@ -208,7 +208,7 @@ pub(crate) fn lower_split(
         }
         let n = ctx.f.append_inst(
             ctx.cur_block,
-            InstKind::Call(ctx.intrinsics.str_split_count, argv),
+            InstKind::Call(twin(ctx, ctx.intrinsics.str_split_count, &mut argv), argv),
             Type::I64,
             None,
         );

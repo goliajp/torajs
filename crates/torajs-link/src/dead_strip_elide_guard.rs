@@ -5,7 +5,7 @@
 use torajs_codegen::id_hash::HashSet;
 
 use crate::dead_strip_elide::Guard;
-use crate::dead_strip_reach::{MemberReach, ReachResult};
+use crate::dead_strip_reach::{MemberReach, ReachResult, name_str};
 use crate::format::Spelled;
 
 /// A member key of the closure: `(archive_idx, member_idx)`.
@@ -117,8 +117,10 @@ impl<'n> GuardIndex<'n> {
             // only the rows between the least and the greatest open
             // name can carry one
             let d = &m.defined;
+            let (lo, hi) = (lo.as_bytes(), hi.as_bytes());
             let d = &d[d.partition_point(|e| e.0 < lo)..d.partition_point(|e| e.0 <= hi)];
             for &(name, sect, value) in d {
+                let name = name_str(name);
                 let Some(i) = self.table.find(&self.names, name) else {
                     continue;
                 };
@@ -265,7 +267,7 @@ fn name_positions(m: &MemberReach<'_>, name: &str, out: &mut Vec<(u8, u64)>) {
         out.extend(
             m.nlist
                 .iter()
-                .filter(|n| n.n_type & N_TYPE == N_SECT && n.name == name)
+                .filter(|n| n.n_type & N_TYPE == N_SECT && n.name == name.as_bytes())
                 .map(|n| (n.n_sect, n.n_value)),
         );
     } else if let Some(p) = m.defined(name) {
@@ -300,7 +302,7 @@ fn atom_names<'m>(
         .filter(move |n| {
             n.n_type & N_TYPE == N_SECT && n.n_sect == n_sect && covers(atom, n.n_value)
         })
-        .map(|n| n.name)
+        .map(|n| n.name_str())
 }
 
 /// Are ALL of the atom's names in `names`? The `Member` guard's

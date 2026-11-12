@@ -117,6 +117,12 @@ fn cut_members(
     let mut members = StrippedMembers::new();
     let mut dead_rows = DeadRows::new();
     for (&key, r) in reach {
+        // no live atom imports a symbol of a member with nothing live,
+        // so the member closure after the cuts never requires it and
+        // its cut would be thrown away
+        if !r.any_live() {
+            continue;
+        }
         let data = merged.member(key.0, key.1).data;
         let cut = with_cuts(r, |cuts| {
             Cut::plan(data, cuts, DeadRowPlacement::SectionBase, true)

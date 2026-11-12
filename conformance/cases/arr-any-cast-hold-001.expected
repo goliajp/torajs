@@ -1,0 +1,29 @@
+const false false object 9 false
+let false false object 9 false
+ann false false object 9 false
+let after 1 7
+const false false string 3 false
+let false false string 3 false
+ann false false string 3 false
+let after 1 7
+const false true object undefined false
+let false true object undefined false
+ann false true object undefined false
+let after 1 7
+const true false undefined undefined false
+let true false undefined undefined false
+ann true false undefined undefined false
+let after 1 7
+const false false object 2 true
+let false false object 2 true
+ann false false object 2 true
+let after 1 7
+string:3
+retAs true false undefined undefined false
+retPlain undef true false undefined undefined false
+retPlain null false true object undefined false
+retNull true object
+retPlain arr false false object 2 true
+assign true undefined
+assign null true
+assign arr true 2

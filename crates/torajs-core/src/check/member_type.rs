@@ -4,6 +4,18 @@
 use super::*;
 
 impl Checker {
+    /// The class shapes the shadow census resolves a class instance's
+    /// fields with.
+    pub(crate) fn class_shapes(
+        &self,
+    ) -> crate::ast::named_prop_census::shadow_names::ClassShapes<'_> {
+        crate::ast::named_prop_census::shadow_names::ClassShapes {
+            structs: &self.class_structs,
+            aliases: &self.aliases,
+            generic_aliases: &self.generic_alias_decls,
+        }
+    }
+
     /// Look up `name` on `obj_ty` and return the field/method type.
     /// Pulled out so OptChain can reuse Member's resolution logic
     /// without re-implementing the alias / array / class / Math /

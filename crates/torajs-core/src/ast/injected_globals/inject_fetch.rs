@@ -91,7 +91,7 @@ pub(super) fn inject(
     if let Some(direct) = direct
         && super::fetch_direct::retarget(ast)
     {
-        let asked = |r: &str| ast.generator_twin_requests.contains(r);
+        let asked = |r: &str| ast.recompile_requests.contains(r);
         let shape = Shape::Direct {
             any_input: asked(super::fetch_direct::ANY_INPUT_REQUEST),
             any: asked(super::fetch_direct::ANY_REQUEST),

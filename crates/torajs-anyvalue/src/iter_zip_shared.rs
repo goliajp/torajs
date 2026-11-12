@@ -10,18 +10,16 @@
 use core::ffi::c_void;
 
 use crate::iter_helper::{NEXT_OFF, UNDERLYING_OFF};
+pub(crate) use crate::iter_zip_options::zip_parse_options;
 use crate::nanbox::{AnyValue, VALUE_UNDEFINED, as_void_ptr, is_cell, is_short_str};
 use torajs_rc::Tag;
 
 unsafe extern "C" {
-    fn __torajs_throw_type_error(msg: *const core::ffi::c_char);
     fn __torajs_throw_check() -> i64;
     fn __torajs_arr_alloc_any(cap: u64) -> *mut u8;
     fn __torajs_arr_push_any(arr: *mut c_void, tag: u64, value: u64) -> *mut u8;
     fn __torajs_arr_get_any_boxed(arr: *const c_void, i: u64) -> u64;
     fn __torajs_arr_drop_any(arr: *mut c_void);
-    fn __torajs_str_alloc(bytes: *const u8, len: i64) -> *mut u8;
-    fn __torajs_str_drop(s: *mut c_void);
     fn __torajs_dynobj_set(dst: *mut *mut c_void, key: *mut c_void, tag: u64, value: u64);
     fn __torajs_value_drop_heap(p: *mut c_void);
 }
@@ -30,9 +28,6 @@ unsafe extern "C" {
 pub(crate) const ARR_LEN_OFF: usize = torajs_abi::arr::ARR_LEN_OFF;
 /// B1 data pointer slot (mirror of `layout::ARR_DATA_PTR_OFF`).
 pub(crate) const ARR_DATA_PTR_OFF: usize = torajs_abi::arr::ARR_DATA_PTR_OFF;
-/// torajs-str Str layout — u64 length at +8, payload at +16.
-const STR_LEN_OFF: usize = torajs_abi::str::STR_LEN_OFF;
-const STR_HDR_SIZE: usize = torajs_abi::str::STR_HDR_SIZE;
 
 /// Member-protocol slot tags.
 pub(crate) const TAG_UNDEF: u64 = torajs_abi::AnySlotTag::Undef as u64;
@@ -55,43 +50,6 @@ pub unsafe fn av_is_object(v: AnyValue) -> bool {
     t != Tag::Str as u16 && t != Tag::Symbol as u16 && t != Tag::BigInt as u16
 }
 
-/// Compare a string-family AnyValue against ASCII `expect`. Only
-/// called after the string-family gate; materializes through
-/// ToString (no coercion side effects on an actual string).
-unsafe fn str_av_eq(v: AnyValue, expect: &[u8]) -> bool {
-    unsafe {
-        let s = crate::nanbox_ffi::__torajs_anyv_to_str(v);
-        if s.is_null() {
-            return false;
-        }
-        let len = (s.cast::<u8>().add(STR_LEN_OFF) as *const u32).read() as usize;
-        let eq = len == expect.len()
-            && core::slice::from_raw_parts(s.cast::<u8>().add(STR_HDR_SIZE), len) == expect;
-        __torajs_str_drop(s);
-        eq
-    }
-}
-
-/// True when `v` sits in the string family (ShortStr immediate or a
-/// Str-tagged cell — Substr views share the tag).
-unsafe fn av_is_string(v: AnyValue) -> bool {
-    if is_short_str(v) {
-        return true;
-    }
-    is_cell(v)
-        && unsafe { (as_void_ptr(v).cast::<u8>().add(4) as *const u16).read() } == Tag::Str as u16
-}
-
-/// Borrowed member read `(tag, payload)` off an object, string key.
-pub(crate) unsafe fn member_pair(obj: AnyValue, name: &[u8]) -> (u64, u64) {
-    unsafe {
-        let key = __torajs_str_alloc(name.as_ptr(), name.len() as i64);
-        let pair = member_pair_cell(obj, key as *const c_void);
-        __torajs_str_drop(key as *mut c_void);
-        pair
-    }
-}
-
 /// Borrowed member read with an existing key cell.
 /// # Safety
 /// `obj` is a live AnyValue; `key` a live Str cell.
@@ -105,51 +63,6 @@ pub unsafe fn member_pair_cell(obj: AnyValue, key: *const c_void) -> (u64, u64) 
             crate::member_get_value::__torajs_any_member_get_value(obj, key)
         };
         (tag, payload)
-    }
-}
-
-/// GetOptionsObject + mode + (longest) padding-option — the shared
-/// head of both statics. `None` = pending throw.
-pub(crate) unsafe fn zip_parse_options(options: AnyValue) -> Option<(u64, AnyValue)> {
-    unsafe {
-        if options != VALUE_UNDEFINED && !av_is_object(options) {
-            __torajs_throw_type_error(c"Iterator.zip options is not an object".as_ptr());
-            return None;
-        }
-        let mut mode = ZIP_MODE_SHORTEST;
-        if options != VALUE_UNDEFINED {
-            let (t, p) = member_pair(options, b"mode");
-            if t != TAG_UNDEF {
-                let mode_av = crate::nanbox_encode::__torajs_anyv_box_from_pair(t as i64, p as i64);
-                if !av_is_string(mode_av) {
-                    __torajs_throw_type_error(c"Iterator.zip mode is invalid".as_ptr());
-                    return None;
-                }
-                mode = if str_av_eq(mode_av, b"shortest") {
-                    ZIP_MODE_SHORTEST
-                } else if str_av_eq(mode_av, b"longest") {
-                    ZIP_MODE_LONGEST
-                } else if str_av_eq(mode_av, b"strict") {
-                    ZIP_MODE_STRICT
-                } else {
-                    __torajs_throw_type_error(c"Iterator.zip mode is invalid".as_ptr());
-                    return None;
-                };
-            }
-        }
-        let mut padding_opt = VALUE_UNDEFINED;
-        if mode == ZIP_MODE_LONGEST && options != VALUE_UNDEFINED {
-            let (t, p) = member_pair(options, b"padding");
-            if t != TAG_UNDEF {
-                let pad_av = crate::nanbox_encode::__torajs_anyv_box_from_pair(t as i64, p as i64);
-                if !av_is_object(pad_av) {
-                    __torajs_throw_type_error(c"Iterator.zip padding is not an object".as_ptr());
-                    return None;
-                }
-                padding_opt = pad_av;
-            }
-        }
-        Some((mode, padding_opt))
     }
 }
 

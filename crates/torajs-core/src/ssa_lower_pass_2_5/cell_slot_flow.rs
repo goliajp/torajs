@@ -31,16 +31,19 @@
 //! A boxed adapter decodes an `any` argument into a cell or array
 //! slot only on the path where `__torajs_anyv_struct_fits` /
 //! `__torajs_anyv_arr_fits` answered for it (the non-fitting path
-//! goes to the all-`any` twin), so that decode is exact
+//! goes to the all-`any` twin), and a split call into a class slot
+//! only where the cell's class tag is one of the class's or its
+//! subclasses' (`proven`), so those decodes are exact
 //! (`Scan::proven_fit`, which records the extending layouts the test
 //! admits as paths); every other decode out of `any` opens.
 
-use crate::ssa::id_hash::{HashMap, HashSet};
+use crate::ssa::id_hash::HashMap;
 use std::cell::RefCell;
 
 use crate::ast::PropKey;
 use crate::ssa::{
-    ArrId, FuncId, Function, InstKind, Module, Operand, StructId, Terminator, Type, ValueId,
+    ArrId, BlockId, FuncId, Function, InstKind, Module, Operand, StructId, Terminator, Type,
+    ValueId,
 };
 use crate::ssa_lower::{ARR_DATA_PTR_OFF, CLOSURE_FN_ADDR_OFF};
 
@@ -48,6 +51,7 @@ mod env;
 mod fit;
 mod flow;
 mod paths;
+mod proven;
 
 use super::any_holds::AnyHolds;
 pub(crate) use env::{EnvLayouts, env_layouts};
@@ -87,10 +91,10 @@ struct Scan<'a> {
     /// The struct layout the function reads through each `(base,
     /// offset)` that no declaration types.
     loaded: HashMap<(ValueId, u64), StructId>,
-    /// The `any` values an adapter's layout test answered for, and
-    /// each `PtrToInt` result by the value it took the bits of.
-    tested: HashSet<ValueId>,
-    bits_of: HashMap<ValueId, ValueId>,
+    /// The tests a decode out of `any` may sit behind, and the block
+    /// being read.
+    proven: proven::Proven,
+    cur: BlockId,
     open: &'a mut Vec<bool>,
     paths: &'a RefCell<Paths>,
     /// The field writes and method calls `pin_facts` reads.
@@ -101,6 +105,7 @@ impl Scan<'_> {
     fn run(&mut self) {
         let f = self.f;
         for inst in f.blocks.iter().flat_map(|b| &b.insts) {
+            self.proven.note(f, inst.result, &inst.kind, self.fits);
             match (&inst.kind, inst.result) {
                 (InstKind::Alloca(ty), Some(v)) => {
                     self.allocas.insert(v, *ty);
@@ -110,14 +115,6 @@ impl Scan<'_> {
                 }
                 (InstKind::FnAddr(fid), Some(v)) => {
                     self.fn_addrs.insert(v, *fid);
-                }
-                (InstKind::PtrToInt(Operand::Value(av)), Some(v)) => {
-                    self.bits_of.insert(v, *av);
-                }
-                (InstKind::Call(fid, args), _) if self.fits.contains(fid) => {
-                    if let Some(Operand::Value(av)) = args.first() {
-                        self.tested.insert(*av);
-                    }
                 }
                 (InstKind::Load(Type::Ptr, Operand::Value(arr), ARR_DATA_PTR_OFF), Some(v)) => {
                     if let Type::Arr(a) = f.value_type(*arr) {
@@ -135,8 +132,10 @@ impl Scan<'_> {
                 _ => {}
             }
         }
+        self.proven.entered(f);
         self.type_box_slots();
         for block in &f.blocks {
+            self.cur = block.id;
             for inst in &block.insts {
                 self.inst(inst.result, &inst.kind);
             }

@@ -1,13 +1,15 @@
 // An `any` value that is an object but no class instance (a JSON.parse
 // result, an object literal held as `any`), written into a slot the
-// program annotated with a class or an object type, is checked against
-// the type's fields and copied into a fresh cell of the slot's layout:
-// a class slot then holds an instance of the class, whose methods run
-// on it. Other properties, their order and whether something else holds
-// the object do not matter; a missing field or a field of another type
-// throws a TypeError. bun keeps the object as it is (no methods, no
-// instance, one object behind both names), so the lines that differ
-// are checked against the .expected.
+// program annotated with a class or an object type. A JSON.parse result
+// cast into such a slot is checked against the type's fields and copied
+// into a fresh cell of the slot's layout, an instance of the class
+// whose methods run on it; a missing field or a field of another type
+// throws a TypeError. A field written from it, a function returning it
+// and a binding of an `any` object literal hold the object as it is,
+// so the class's methods are not on it, and calling one throws a
+// TypeError (§13.3.6.2 EvaluateCall: the callee is not callable). bun
+// keeps every such object as it is (no methods, no instance), so the
+// lines that differ are checked against the .expected.
 
 class Cfg {
   name: string;

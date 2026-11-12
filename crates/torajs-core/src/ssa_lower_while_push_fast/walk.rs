@@ -293,7 +293,11 @@ fn plan(ctx: &LowerCtx<'_>, counter: &str, cond: ExprId, body: &Stmt) -> Option<
     let Type::Arr(id) = info.ty else {
         return None;
     };
-    if per_trip == 0 || info.boxed || ctx.arr_layouts[id.0 as usize] == Type::Any {
+    if per_trip == 0
+        || info.boxed
+        || ctx.arr_layouts[id.0 as usize] == Type::Any
+        || crate::ssa_lower_push_loop_detect::push_stands_down(ctx)
+    {
         return None;
     }
     Some(Plan { arr, per_trip, src })

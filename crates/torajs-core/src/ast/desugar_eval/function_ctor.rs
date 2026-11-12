@@ -37,7 +37,13 @@ use super::scope::binds_name;
 use super::source::{
     EvalRefusal, EvalStrictness, first_line, parse_eval_source, syntax_error_throw,
 };
-use crate::lexer::{self, Token};
+use strict::{
+    body_lexes_bare_with, body_prologue_strict, strict_early_error, strict_param_name_error,
+};
+use this_scope::{bind_sloppy_this, own_this_slots};
+
+mod strict;
+mod this_scope;
 
 /// Rewrite every argument-bearing `Function(...)` / `new Function(...)`
 /// whose arguments are all constant strings. The zero-argument shape is
@@ -47,6 +53,11 @@ pub(super) fn rewrite_function_ctors(ast: &mut Ast) {
     if binds_name(ast, "Function") {
         return;
     }
+    // the sloppy this-binding helper reads both names from the global
+    // scope (`this_scope`), which only a program-level binding reaches;
+    // asked before any dynamic function lands, so their own bindings
+    // do not count
+    let globals_rebound = binds_name(ast, "Object") || binds_name(ast, "globalThis");
     let mut synth = 0usize;
     let mut i = 0;
     while i < ast.exprs.len() {
@@ -143,47 +154,54 @@ pub(super) fn rewrite_function_ctors(ast: &mut Ast) {
                     i += 1;
                     continue;
                 }
-                // A body that touches `this`: a dynamic function is
-                // sloppy (absent a 'use strict' prologue), and a
-                // sloppy function called with an undefined thisArg
-                // binds `this` to the GLOBAL OBJECT (§10.2.1.2
-                // OrdinaryCallBindThis step 5.a.ii) — which tr mints
-                // (the G2 globalThis singleton), so the read rewrites
-                // to the `globalThis` ident and answers the same
-                // object. Harness `fnGlobalObject.js`'s
-                // `Function("return this;")()` is exactly this shape.
+                // A body that reads its own `this`: a dynamic function
+                // is sloppy (absent a 'use strict' prologue), and a
+                // sloppy function binds `this` per §10.2.1.2
+                // OrdinaryCallBindThis — the GLOBAL OBJECT for an
+                // undefined / null thisArg (tr mints it, the G2
+                // globalThis singleton), ToObject of anything else.
+                // Each own read is rewritten to spell that out
+                // (`this_scope::bind_sloppy_this`), so
+                // `Function("return this;")()` (harness
+                // `fnGlobalObject.js`) answers the global object and
+                // `Function("this.x = 1").call(o)` writes to `o`.
                 //
-                // The rewrite is only sound while every `this` in the
-                // tail belongs to the synthesized function itself: a
-                // nested `function` (declaration or expression) owns
-                // its own `this`, and the arena scan is flat — it
-                // cannot tell whose `this` it is looking at. The
-                // nesting judgement is a token scan of the body text
-                // (the `body_lexes_bare_with` precedent): any
-                // `function` keyword keeps the loud reject — a true
-                // arrow (`=>`) pierces `this` to the synthesized
-                // function per §8.3.4, so arrows do not disqualify.
+                // Only a `this` of the synthesized function's OWN scope
+                // asks for any of this (`this_scope`): one that sits
+                // inside a nested function binds that function's
+                // receiver, so a body whose every `this` is nested
+                // (`function f(){this.p=1}; return f`) lands as is, and
+                // in a body that reads both kinds only the own reads are
+                // rewritten. A `this` the scope walk cannot place keeps
+                // the loud reject; a true arrow (`=>`) pierces `this` to
+                // the synthesized function per §8.3.4, so an arrow's
+                // `this` is an own read. The rewrite calls a top-level
+                // helper that names `globalThis` and `Object`, so a
+                // program that binds either one keeps the reject too.
                 // A strict-prologue body needs NO rewrite at all, and
                 // therefore no nesting judgement either: §10.2.1.2 step
                 // 3 passes the thisArg through untouched, which is what
                 // tr's substrate already does for every function it
                 // compiles (`function f() { return this }` answers
                 // `undefined` under a bare call and the receiver under
-                // `.call(o)`, matching bun). The reject that used to
-                // stand here was the whole of it — the runtime was
-                // right all along.
-                let touches_this = ast.exprs[arena_before..]
-                    .iter()
-                    .any(|e| matches!(e, Expr::This));
-                let this_rewritable = touches_this && !strict_body && !body_lexes_fn_keyword(&body);
-                if this_rewritable {
-                    for e in ast.exprs[arena_before..].iter_mut() {
-                        if matches!(e, Expr::This) {
-                            *e = Expr::Ident("globalThis".into());
+                // `.call(o)`, matching bun).
+                let own_this = if is_the_decl {
+                    own_this_slots(&parsed[0], ast, arena_before)
+                } else {
+                    None
+                };
+                let lands = match &own_this {
+                    _ if strict_body => is_the_decl,
+                    Some(slots) if slots.is_empty() => true,
+                    Some(slots) => {
+                        if !globals_rebound {
+                            bind_sloppy_this(slots, ast);
                         }
+                        !globals_rebound
                     }
-                }
-                if is_the_decl && (!touches_this || strict_body || this_rewritable) {
+                    None => false,
+                };
+                if lands {
                     let mut decl = parsed.pop().unwrap();
                     // The parse assigned spans relative to the
                     // ASSEMBLED text, but the fn-source registry
@@ -229,52 +247,6 @@ pub(super) fn rewrite_function_ctors(ast: &mut Ast) {
     }
 }
 
-/// Whether the body text's directive prologue opens with a
-/// 'use strict' directive (either quote form). First-statement-only is
-/// the §11.2.1 shape every test262 case uses; a directive buried
-/// after other directives is a recorded non-detection (stays sloppy
-/// here → no early error → the loud paths keep it).
-fn body_prologue_strict(body: &str) -> bool {
-    let t = body.trim_start();
-    t.starts_with("'use strict'") || t.starts_with("\"use strict\"")
-}
-
-/// §15.2.1 strict early errors detectable on the synthesized decl:
-/// duplicate parameter names, `eval` / `arguments` / a future
-/// reserved word as a parameter name, and assignment (or ++/--) to
-/// `eval` / `arguments` anywhere in the body — the parse appended
-/// every body expression after `arena_before`, so the arena tail scan
-/// sees all depths (same posture as the `this` scan).
-/// The names §15.2.1 refuses as a parameter of a strict function —
-/// `eval` / `arguments` (§13.1.1) plus the §12.7.2 future reserved
-/// words.
-const FUTURE_RESERVED: &[&str] = &[
-    "eval",
-    "arguments",
-    "implements",
-    "interface",
-    "let",
-    "package",
-    "private",
-    "protected",
-    "public",
-    "static",
-    "yield",
-];
-
-/// The same rule read off the parameter TEXT, for the names the parser
-/// refuses before a declaration can be handed back. Splitting on commas
-/// is the spec's own assembly (step 16 joins the argument strings with
-/// commas), and only a segment that is EXACTLY the bare name counts, so
-/// the legal `function f(a = eval)` stays untouched.
-fn strict_param_name_error(params: &str) -> Option<String> {
-    params
-        .split(',')
-        .map(str::trim)
-        .find(|seg| FUTURE_RESERVED.contains(seg))
-        .map(|name| format!("dynamic function: `{name}` as a parameter name in strict mode"))
-}
-
 /// The sloppy half of the duplicate-parameter answer (call-site doc at
 /// the assembly step): rename every occurrence but the last to a fresh
 /// synthetic, only for a plain comma list of simple identifiers.
@@ -300,68 +272,6 @@ fn is_simple_ident(s: &str) -> bool {
         .next()
         .is_some_and(|c| c.is_ascii_alphabetic() || c == '_' || c == '$')
         && chars.all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '$')
-}
-
-fn strict_early_error(parsed: &[Stmt], ast: &Ast, arena_before: usize) -> Option<String> {
-    let [Stmt::FnDecl { params, .. }] = parsed else {
-        return None;
-    };
-    let mut seen: Vec<&str> = Vec::new();
-    for p in params {
-        let name = &p.name;
-        if seen.contains(&name.as_str()) {
-            return Some(format!("dynamic function: duplicate parameter `{name}`"));
-        }
-        if FUTURE_RESERVED.contains(&name.as_str()) {
-            return Some(format!(
-                "dynamic function: `{name}` as a parameter name in strict mode"
-            ));
-        }
-        seen.push(name);
-    }
-    for e in &ast.exprs[arena_before..] {
-        let target = match e {
-            Expr::Assign { target, .. } => target,
-            Expr::PostIncr { target, .. } => target,
-            _ => continue,
-        };
-        if let Expr::Ident(n) = ast.get_expr(*target)
-            && (n == "eval" || n == "arguments")
-        {
-            return Some(format!(
-                "dynamic function: assignment to `{n}` in strict mode"
-            ));
-        }
-    }
-    None
-}
-
-/// Whether the body text lexes a BARE `with` identifier token — one
-/// that is neither a member name (`x.with`) nor an object key
-/// (`{ with: 1 }`), the two positions where strict mode still allows
-/// the word. A "with" inside a string or comment never lexes as an
-/// Ident, so no textual false positives.
-/// Whether the body text contains a `function` keyword — the
-/// this-rewrite disqualifier (a nested function owns its own `this`).
-/// Token-level like the `with` scan below, so a "function" inside a
-/// string literal does not disqualify; an unlexable body answers
-/// false and the parse-failure arm keeps it loud anyway.
-fn body_lexes_fn_keyword(body: &str) -> bool {
-    let Ok(ts) = lexer::tokenize_script(body) else {
-        return false;
-    };
-    ts.iter().any(|s| matches!(&s.token, Token::Function))
-}
-
-fn body_lexes_bare_with(body: &str) -> bool {
-    let Ok(ts) = lexer::tokenize_script(body) else {
-        return false;
-    };
-    ts.iter().enumerate().any(|(idx, s)| {
-        matches!(&s.token, Token::Ident(n) if n == "with")
-            && !matches!(idx.checked_sub(1).map(|p| &ts[p].token), Some(Token::Dot))
-            && !matches!(ts.get(idx + 1).map(|n| &n.token), Some(Token::Colon))
-    })
 }
 
 /// Replace the call site with `(() => { throw ... })()`.

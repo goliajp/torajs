@@ -106,7 +106,10 @@ pub(super) fn slot_ty_from_ann(
         written,
         (cell_fns, globals),
         (degraded, widened),
-    );
+    ) || crate::ssa_lower_stmt_let_decl_method_value::ns_static_value_id(
+        ast, expr_types, peeled,
+    )
+    .is_some();
     // K.4's global-init store lane has no Any→Closure conversion
     if matches!(parsed, Type::FnSig(_))
         && !init_is_lifted_arrow

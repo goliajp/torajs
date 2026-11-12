@@ -32,13 +32,6 @@ impl<'a> LowerCtx<'a> {
         // Null there (rotation 640: a generator read `null` from the
         // `next()` a `for…of` sends). A local of that name shadows the
         // global, and would not lower to the null pointer anyway.
-        let is_undef = matches!(
-            self.expr_types.get(&eid),
-            Some(crate::check::Type::Undefined)
-        ) || (matches!(self.ast.get_expr(eid), Expr::Ident(n) if n == "undefined")
-            && !self.locals.contains_key("undefined"))
-            || matches!(self.ast.get_expr(eid), Expr::Ident(n)
-                if n.starts_with(crate::ast::UNDEF_SLOT_MARKER));
         // A call whose checker type is `Void` answers `undefined` — the
         // method's own "return undefined" step. Its lowering may hand
         // back a placeholder operand of some other SSA type
@@ -49,8 +42,7 @@ impl<'a> LowerCtx<'a> {
         // `box_to_any` already has the right arm for a genuinely
         // `Type::Void` operand; this is the same answer for the case
         // where only the expression knows.
-        let is_undef =
-            is_undef || matches!(self.expr_types.get(&eid), Some(crate::check::Type::Void));
+        let is_undef = self.expr_is_undef(eid);
         let val_ty = self.operand_ty(&val);
         // a pointer slot spells `undefined` as its sentinel cell (an
         // optional parameter's padded `__undef_slot__T` default), which
@@ -365,10 +357,13 @@ impl<'a> LowerCtx<'a> {
             // undefined sentinel (string index OOB read, optindex
             // route included); the box helper decodes it to a real
             // ANY_UNDEF so the any world's typeof / strict-eq / print
-            // all agree. RC-NEUTRAL like every box-family kernel —
-            // the caller owns the stake story. Heap views stay a pure
-            // tag-4 encode (any-world readers dispatch on the header's
-            // Tag::Str + FLAG_SUBSTR_VIEW).
+            // all agree. A standalone heap view is a pure tag-4 encode,
+            // rc-neutral like every box-family kernel (any-world readers
+            // dispatch on the header's Tag::Str + FLAG_SUBSTR_VIEW). An
+            // inline or a stack view is copied out and the box holds the
+            // copy's only stake, which a consumer that keeps the box
+            // keeps; one that only reads it boxes through `box_for_read`
+            // and releases the box after the read.
             Type::Substr => {
                 let v = self.f.append_inst(
                     self.cur_block,

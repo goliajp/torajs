@@ -170,11 +170,11 @@ impl Parser<'_> {
         // current token = `(`
         self.pos += 1;
         let mut params: Vec<String> = Vec::new();
-        // Chunk 735 — a `name:` label or rest param pins the shape as
-        // a fn-type; without either, a single parenthesized type can
+        // Chunk 735 — a `name:` label, rest or this param pins the shape as
+        // a fn-type; without any, a single parenthesized type can
         // re-read as TS ParenthesizedType when no `=>` follows the
         // close paren (`(() => string)[]`).
-        let mut fn_shape_pinned = false;
+        let mut fn_shape_pinned = self.consume_fn_type_this_param()?;
         if !matches!(self.peek(), Token::RParen) {
             loop {
                 // `...name: E[]` rest param (RFC 20260708-variadic) —

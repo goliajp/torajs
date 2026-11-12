@@ -1,0 +1,3 @@
+"const t = \"lib\";\nexport const x = t + \"!\";\nexport function readT(): string {\n  return t;\n}\n"
+lib! lib
+true true

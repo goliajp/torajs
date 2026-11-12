@@ -52,6 +52,25 @@ pub unsafe extern "C" fn __torajs_any_member_set_priv(
     value: u64,
     hint: i64,
 ) {
+    if !unsafe { priv_set_gate(recv_slot, key, tag, value) } {
+        unsafe { __torajs_any_member_set(recv_slot, key, tag, value, hint) }
+    }
+}
+
+/// The brand gates of a private write: `true` when they settled it (a
+/// foreign-store write, or a TypeError recorded), `false` when the
+/// receiver carries the brand and the write is the [[Set]]'s.
+///
+/// # Safety
+/// As [`__torajs_any_member_set_priv`]; when it answers `true` the
+/// payload is spent.
+#[inline]
+pub unsafe fn priv_set_gate(
+    recv_slot: *mut AnyValue,
+    key: *mut c_void,
+    tag: u64,
+    value: u64,
+) -> bool {
     let recv = unsafe { *recv_slot };
     // Slice 2c — an element held in the foreign store takes the write
     // there; the store takes its own stake, so the handed-in one ends.
@@ -61,7 +80,7 @@ pub unsafe extern "C" fn __torajs_any_member_set_priv(
         if tag == torajs_rc::AnySlotTag::Heap as u64 && value != 0 {
             unsafe { __torajs_value_drop_heap(value as *mut c_void) };
         }
-        return;
+        return true;
     }
     if !unsafe { priv_brand_declared(recv, key) } {
         unsafe {
@@ -69,7 +88,7 @@ pub unsafe extern "C" fn __torajs_any_member_set_priv(
                 c"cannot write private member to an object whose class did not declare it".as_ptr(),
             );
         }
-        return;
+        return true;
     }
     // §7.3.32 step 4 — a private METHOD is not writable. Of the brand
     // faces above only a class method is neither a layout field, an
@@ -80,7 +99,7 @@ pub unsafe extern "C" fn __torajs_any_member_set_priv(
         && unsafe { private_method_face(ptr, key) }
     {
         unsafe { __torajs_throw_type_error(c"private method is not writable".as_ptr()) };
-        return;
+        return true;
     }
     // §7.3.32 step 5.c — an accessor without a setter throws whatever
     // the strictness; a static one is an own AccessorPair entry on the
@@ -97,9 +116,9 @@ pub unsafe extern "C" fn __torajs_any_member_set_priv(
         unsafe {
             __torajs_throw_type_error(c"private accessor was defined without a setter".as_ptr())
         };
-        return;
+        return true;
     }
-    unsafe { __torajs_any_member_set(recv_slot, key, tag, value, hint) }
+    false
 }
 
 /// Whether a brand-declared private `key` on the struct cell `ptr`

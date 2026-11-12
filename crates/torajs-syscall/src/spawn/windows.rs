@@ -30,7 +30,7 @@ pub(super) fn set_nonblocking(_fd: i32) -> Result<(), Errno> {
 }
 
 #[inline]
-pub(super) fn poll(_fds: &mut [PollFd]) -> Result<usize, Errno> {
+pub(super) fn poll(_fds: &mut [PollFd], _timeout_ms: i32) -> Result<usize, Errno> {
     Err(Errno(ENOSYS))
 }
 

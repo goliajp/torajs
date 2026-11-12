@@ -6,7 +6,7 @@
 //! in `container_lookup.rs`.
 
 use super::{Analysis, Scope};
-use crate::ast::{Expr, ExprId};
+use crate::ast::{Ast, Expr, ExprId};
 
 mod arg_params;
 
@@ -155,7 +155,7 @@ impl<'a> Analysis<'a> {
         }
         self.mark_containerish(recv);
         let ek = self.keys.elem(recv);
-        for &a in written_args(&name, args) {
+        for &a in written_args(self.ast, &name, args) {
             self.any_arg_write(&name, obj, recv, a, scope);
             let w = self.flow(a, scope);
             self.add_container_constraint(ek, w);
@@ -291,9 +291,13 @@ pub(super) fn in_number_domain(ann: &Option<String>) -> bool {
 /// promoted receiver's product truncated to the class width), `with`'s
 /// value, and a Map's `set` value or a Set's `add` value (read back by
 /// `get`; on a non-container receiver the class has no consumer).
-pub(super) fn written_args<'x>(name: &str, args: &'x [ExprId]) -> &'x [ExprId] {
+/// A spread among the arguments hides which position each value lands
+/// in, so every argument counts then.
+pub(super) fn written_args<'x>(ast: &Ast, name: &str, args: &'x [ExprId]) -> &'x [ExprId] {
+    let spread = || (args.iter()).any(|a| matches!(ast.get_expr(*a), Expr::Spread { .. }));
     match name {
         "push" | "unshift" => args,
+        "fill" | "add" | "splice" | "toSpliced" | "with" | "set" if spread() => args,
         "fill" | "add" => &args[..args.len().min(1)],
         "splice" | "toSpliced" => args.get(2..).unwrap_or(&[]),
         "with" | "set" => args.get(1..2).unwrap_or(&[]),

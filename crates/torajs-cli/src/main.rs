@@ -46,6 +46,7 @@ mod cmd_build_extern_relocs;
 mod cmd_build_glue;
 mod cmd_build_glue_win64;
 mod cmd_build_glue_x86;
+mod cmd_build_guarded_stubs;
 mod cmd_build_link_config;
 mod cmd_build_lower;
 mod cmd_build_prune;

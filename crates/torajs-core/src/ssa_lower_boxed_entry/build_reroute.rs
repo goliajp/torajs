@@ -279,3 +279,16 @@ pub(crate) fn twin_adapter_of(
     };
     entries.get(&fid).copied()
 }
+
+/// A mono whose twin wears its own `(env, argv, argc)` face: a relay
+/// shell, a lifted closure, or a class factory (head-less on both).
+pub(super) fn env_faced(name: &str) -> bool {
+    crate::ast::is_shell(name) || name.starts_with("__closure_") || name.starts_with("__new_")
+}
+
+/// The count a `__cm_` mono's body answers for, when its twin hosts
+/// the others (a `$$` specialization answers through its base).
+pub(super) fn fixed_argc_of(ast: &crate::ast::Ast, name: &str) -> Option<usize> {
+    let base = name.split_once("$$").map_or(name, |(b, _)| b);
+    ast.cm_fixed_argc.get(base).copied()
+}

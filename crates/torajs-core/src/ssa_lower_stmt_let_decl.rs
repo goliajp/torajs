@@ -154,7 +154,7 @@ pub(crate) fn lower(
     // (no alias, no share-inc), while the source keeps its layout
     // and its stake untouched (the helper always copies; an owned
     // temp init releases through release_owned_temp).
-    let (init_val, converted) = maybe_arr_any_to_typed(ctx, ty, init, init_val);
+    let (init_val, converted) = ctx.any_init_into_slot(init, ty, init_val, type_ann.map(|a| &**a));
     // The scalar sibling of the crossing above. `const x: number = t`
     // (`t: any`) reaches here with an Any operand and an I64/F64 slot;
     // without a decode the NaN-box bits ARE the stored number

@@ -20,8 +20,8 @@ use crate::ssa_lower::LowerCtx;
 pub(crate) fn lower_any_lhs(
     ctx: &mut LowerCtx<'_>,
     eid: ExprId,
-    lhs: ExprId,
     lhs_op: Operand,
+    lhs_owned: bool,
     rhs: ExprId,
 ) -> Operand {
     let rhs_blk = ctx.f.add_block();
@@ -35,7 +35,7 @@ pub(crate) fn lower_any_lhs(
     // over, a borrowed one takes a stake of its own; a nullish one is
     // an immediate that owns nothing
     ctx.cur_block = unbox_blk;
-    if !ctx.expr_owned_shape(lhs) {
+    if !lhs_owned {
         ctx.emit_rc_inc(lhs_op);
     }
     let unbox_end = ctx.cur_block;

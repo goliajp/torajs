@@ -6,7 +6,11 @@
 //! which test262 writes constantly (S10.2.3_A* builds the source in a
 //! `var`, the sm/eval exhaustive family builds it inside the test fn).
 //! After this rewrite every downstream eval pass sees a plain literal
-//! call and needs no knowledge of the binding.
+//! call and needs no knowledge of the binding. The argument texts of a
+//! `Function(...)` / `new Function(...)` call get the same treatment
+//! (`var source = '…'; Function(source)`): §20.2.1.1 reads each
+//! argument's value the same way, so the dynamic-function desugar then
+//! sees the literal form it resolves.
 //!
 //! Safety is static, not approximate. A name propagates only when ALL
 //! of the following hold:
@@ -31,8 +35,16 @@ use std::collections::{HashMap, HashSet};
 
 use super::super::{Ast, Expr, ExprId, Stmt};
 use super::recognize::{callee_eval_form, const_string};
+use taint::collect_taint;
 
-pub(super) fn propagate_eval_const_args(ast: &mut Ast) {
+mod taint;
+
+/// `eval_ok` / `fn_ok`: the program does not rebind `eval` /
+/// `Function`, so a call through that name is the intrinsic.
+pub(super) fn propagate_const_source_args(ast: &mut Ast, eval_ok: bool, fn_ok: bool) {
+    if !eval_ok && !fn_ok {
+        return;
+    }
     let mut cands: HashMap<String, String> = HashMap::new();
     let mut decl_counts: HashMap<String, u32> = HashMap::new();
     scan_seq(&ast.stmts, ast, &mut cands, &mut decl_counts);
@@ -40,28 +52,38 @@ pub(super) fn propagate_eval_const_args(ast: &mut Ast) {
         return;
     }
     let mut tainted: HashSet<String> = HashSet::new();
-    collect_taint(ast, &mut tainted, &mut decl_counts);
+    collect_taint(ast, &cands, &mut tainted, &mut decl_counts);
     cands.retain(|n, _| decl_counts.get(n) == Some(&1) && !tainted.contains(n));
     if cands.is_empty() {
         return;
     }
     for i in 0..ast.exprs.len() {
-        let (callee, arg) = match &ast.exprs[i] {
-            Expr::Call { callee, args } if args.len() == 1 => (*callee, args[0]),
+        let args: Vec<ExprId> = match &ast.exprs[i] {
+            Expr::Call { callee, args }
+                if eval_ok && args.len() == 1 && callee_eval_form(*callee, ast).is_some() =>
+            {
+                args.clone()
+            }
+            Expr::Call { callee, args }
+                if fn_ok && matches!(ast.get_expr(*callee), Expr::Ident(n) if n == "Function") =>
+            {
+                args.clone()
+            }
+            Expr::New {
+                class_name, args, ..
+            } if fn_ok && class_name == "Function" => args.clone(),
             _ => continue,
         };
-        if callee_eval_form(callee, ast).is_none() {
-            continue;
+        for (k, arg) in args.into_iter().enumerate() {
+            let Some(Expr::Ident(n)) = ast.exprs.get(arg.0 as usize) else {
+                continue;
+            };
+            let Some(val) = cands.get(n) else { continue };
+            let lit = ast.add_expr(Expr::String(val.clone().into()));
+            if let Expr::Call { args, .. } | Expr::New { args, .. } = &mut ast.exprs[i] {
+                args[k] = lit;
+            }
         }
-        let Some(Expr::Ident(n)) = ast.exprs.get(arg.0 as usize) else {
-            continue;
-        };
-        let Some(val) = cands.get(n) else { continue };
-        let lit = ast.add_expr(Expr::String(val.clone().into()));
-        let Expr::Call { args, .. } = &mut ast.exprs[i] else {
-            continue;
-        };
-        args[0] = lit;
     }
 }
 
@@ -235,225 +257,117 @@ fn expr_calls_out(eid: ExprId, ast: &Ast) -> bool {
     }
 }
 
-/// Names that are ever written, rebound, or introduced by a non-let
-/// binding form anywhere in the program. Arrow-fn bodies live in the
-/// expression arena — scan_seq never enters them, so their let
-/// declarations register their shadow COUNTS here instead (an arrow
-/// body's own `let s` must kill an outer candidate `s` its `eval(s)`
-/// would otherwise resolve to).
-fn collect_taint(ast: &Ast, out: &mut HashSet<String>, counts: &mut HashMap<String, u32>) {
-    for e in &ast.exprs {
-        match e {
-            Expr::Assign { target, .. } | Expr::PostIncr { target, .. } => {
-                if let Some(Expr::Ident(n)) = ast.exprs.get(target.0 as usize) {
-                    out.insert(n.clone());
-                }
-            }
-            Expr::ArrowFn { params, body, .. } => {
-                for p in params {
-                    out.insert(p.name.clone());
-                }
-                count_letdecls(body, counts);
-                collect_stmt_taint(body, out);
-            }
-            _ => {}
-        }
-    }
-    collect_stmt_taint(&ast.stmts, out);
-}
+#[cfg(test)]
+mod tests {
+    use super::propagate_const_source_args;
+    use crate::ast::{Ast, Expr, ExprId};
+    use crate::lexer::tokenize;
+    use crate::parser::parse;
 
-/// Shadow counter over a statement tree (arrow bodies only — the
-/// scan_seq walk already counts every list it enters).
-fn count_letdecls(stmts: &[Stmt], counts: &mut HashMap<String, u32>) {
-    for s in stmts {
-        if let Stmt::LetDecl { name, .. } = s {
-            *counts.entry(name.clone()).or_insert(0) += 1;
-        }
-        for_each_child_list(s, &mut |l| count_letdecls(l, counts));
+    /// The argument nodes of every `Function(...)` / `new Function(...)`
+    /// after the propagation: `Some(text)` for a string literal, `None`
+    /// for anything else.
+    fn fn_ctor_args(src: &str, fn_ok: bool) -> Vec<Vec<Option<String>>> {
+        fn_ctor_args_goal(src, fn_ok, false)
     }
-}
 
-/// Visit every direct child statement list of `s`.
-fn for_each_child_list(s: &Stmt, f: &mut dyn FnMut(&[Stmt])) {
-    match s {
-        Stmt::Block(b) | Stmt::Multi(b) => f(b),
-        Stmt::FnDecl { body, .. } => f(body),
-        Stmt::If {
-            then_branch,
-            else_branch,
-            ..
-        } => {
-            f(std::slice::from_ref(then_branch));
-            if let Some(e) = else_branch {
-                f(std::slice::from_ref(e));
-            }
-        }
-        Stmt::While { body, .. }
-        | Stmt::DoWhile { body, .. }
-        | Stmt::Labeled { body, .. }
-        | Stmt::ForOf { body, .. }
-        | Stmt::ForOfSplitIter { body, .. } => f(std::slice::from_ref(body)),
-        Stmt::For { init, body, .. } => {
-            if let Some(i) = init {
-                f(std::slice::from_ref(i));
-            }
-            f(std::slice::from_ref(body));
-        }
-        Stmt::Try {
-            body,
-            catch_body,
-            finally_body,
-            ..
-        } => {
-            f(body);
-            f(catch_body);
-            if let Some(fb) = finally_body {
-                f(fb);
-            }
-        }
-        Stmt::Switch { cases, default, .. } => {
-            for c in cases {
-                f(&c.body);
-            }
-            if let Some(d) = default {
-                f(d);
-            }
-        }
-        Stmt::ClassDecl {
-            ctor,
-            methods,
-            static_methods,
-            ..
-        } => {
-            if let Some(c) = ctor {
-                f(&c.body);
-            }
-            for m in methods.iter().chain(static_methods) {
-                f(&m.body);
-            }
-        }
-        Stmt::ExportDecl { inner: Some(i), .. } => f(std::slice::from_ref(i)),
-        _ => {}
+    fn fn_ctor_args_goal(src: &str, fn_ok: bool, script: bool) -> Vec<Vec<Option<String>>> {
+        let tokens = tokenize(src).expect("tokenize");
+        let mut ast: Ast = parse(src, &tokens).expect("parse");
+        ast.sloppy_script_goal = script;
+        propagate_const_source_args(&mut ast, true, fn_ok);
+        let text = |a: &ExprId| match ast.get_expr(*a) {
+            Expr::String(s) => Some(s.to_string()),
+            _ => None,
+        };
+        ast.exprs
+            .iter()
+            .filter_map(|e| match e {
+                Expr::Call { callee, args }
+                    if matches!(ast.get_expr(*callee), Expr::Ident(n) if n == "Function") =>
+                {
+                    Some(args.iter().map(text).collect())
+                }
+                Expr::New {
+                    class_name, args, ..
+                } if class_name == "Function" => Some(args.iter().map(text).collect()),
+                _ => None,
+            })
+            .collect()
     }
-}
 
-fn collect_stmt_taint(stmts: &[Stmt], out: &mut HashSet<String>) {
-    for s in stmts {
-        match s {
-            Stmt::FnDecl {
-                name, params, body, ..
-            } => {
-                out.insert(name.clone());
-                for p in params {
-                    out.insert(p.name.clone());
+    #[test]
+    fn named_constant_reaches_function_args() {
+        let got = fn_ctor_args(
+            "var p = \"a\";\nvar s = \"return a\";\nFunction(s);\nnew Function(p, s);\n",
+            true,
+        );
+        let one = |t: &str| Some(t.to_string());
+        assert_eq!(
+            got,
+            vec![vec![one("return a")], vec![one("a"), one("return a")]]
+        );
+    }
+
+    #[test]
+    fn reassigned_or_shadowed_name_stays_a_name() {
+        let got = fn_ctor_args(
+            "var s = \"return 1\";\ns = \"return 2\";\nFunction(s);\n",
+            true,
+        );
+        assert_eq!(got, vec![vec![None]]);
+        let got = fn_ctor_args(
+            "var s = \"return 1\";\nfunction g() { let s = \"x\"; return s; }\nFunction(s);\n",
+            true,
+        );
+        assert_eq!(got, vec![vec![None]]);
+    }
+
+    #[test]
+    fn a_write_spelled_in_function_text_taints_the_name_under_the_script_goal() {
+        let script = |src: &str| fn_ctor_args_goal(src, true, true);
+        let one = vec![Some("return 1".to_string())];
+        let src = "var src = \"return 1\";\nFunction(\"src = 'return 2'\")();\nFunction(src);\n";
+        assert_eq!(script(src)[1], vec![None]);
+        // a module's top-level var is not the global the text assigns
+        assert_eq!(fn_ctor_args(src, true)[1], one);
+        let nested = "var src = \"return 1\";\nFunction(\"eval('src = 2')\");\nFunction(src);\n";
+        assert_eq!(script(nested)[1], vec![None]);
+        let named =
+            "var w = \"src = 'x'\";\nvar src = \"return 1\";\nFunction(w);\nFunction(src);\n";
+        assert_eq!(script(named)[1], vec![None]);
+        let global = "var src = \"return 1\";\nglobalThis.src = \"return 2\";\nFunction(src);\n";
+        assert_eq!(script(global), vec![vec![None]]);
+        assert_eq!(fn_ctor_args(global, true), vec![one.clone()]);
+        let untouched = "var src = \"return 1\";\nFunction(\"return other\");\nFunction(src);\n";
+        assert_eq!(script(untouched)[1], one);
+    }
+
+    #[test]
+    fn a_write_spelled_in_eval_text_taints_the_name() {
+        let src = "var s = \"1\";\neval(\"s = '2'\");\neval(s);\n";
+        let tokens = tokenize(src).expect("tokenize");
+        let mut ast: Ast = parse(src, &tokens).expect("parse");
+        propagate_const_source_args(&mut ast, true, true);
+        let last_arg = ast
+            .exprs
+            .iter()
+            .filter_map(|e| match e {
+                Expr::Call { callee, args }
+                    if matches!(ast.get_expr(*callee), Expr::Ident(n) if n == "eval") =>
+                {
+                    Some(args[0])
                 }
-                collect_stmt_taint(body, out);
-            }
-            Stmt::ClassDecl {
-                name,
-                ctor,
-                methods,
-                static_methods,
-                ..
-            } => {
-                out.insert(name.clone());
-                if let Some(c) = ctor {
-                    for p in &c.params {
-                        out.insert(p.name.clone());
-                    }
-                    collect_stmt_taint(&c.body, out);
-                }
-                for m in methods.iter().chain(static_methods) {
-                    for p in &m.params {
-                        out.insert(p.name.clone());
-                    }
-                    collect_stmt_taint(&m.body, out);
-                }
-            }
-            Stmt::TypeDecl { name, .. } => {
-                out.insert(name.clone());
-            }
-            Stmt::ForOf {
-                var_name,
-                i_ident,
-                body,
-                ..
-            } => {
-                out.insert(var_name.clone());
-                out.insert(i_ident.clone());
-                collect_stmt_taint(std::slice::from_ref(body), out);
-            }
-            Stmt::ForOfSplitIter { var_name, body, .. } => {
-                out.insert(var_name.clone());
-                collect_stmt_taint(std::slice::from_ref(body), out);
-            }
-            Stmt::Try {
-                body,
-                catch_param,
-                catch_body,
-                finally_body,
-                ..
-            } => {
-                if let Some(p) = catch_param {
-                    out.insert(p.clone());
-                }
-                collect_stmt_taint(body, out);
-                collect_stmt_taint(catch_body, out);
-                if let Some(f) = finally_body {
-                    collect_stmt_taint(f, out);
-                }
-            }
-            Stmt::YieldInto { var, .. } => {
-                out.insert(var.clone());
-            }
-            Stmt::ImportDecl {
-                default,
-                namespace,
-                named,
-                ..
-            } => {
-                if let Some(d) = default {
-                    out.insert(d.clone());
-                }
-                if let Some(n) = namespace {
-                    out.insert(n.clone());
-                }
-                for (a, b) in named {
-                    out.insert(b.clone().unwrap_or_else(|| a.clone()));
-                }
-            }
-            Stmt::Block(b) | Stmt::Multi(b) => collect_stmt_taint(b, out),
-            Stmt::If {
-                then_branch,
-                else_branch,
-                ..
-            } => {
-                collect_stmt_taint(std::slice::from_ref(then_branch), out);
-                if let Some(e) = else_branch {
-                    collect_stmt_taint(std::slice::from_ref(e), out);
-                }
-            }
-            Stmt::While { body, .. } | Stmt::DoWhile { body, .. } | Stmt::Labeled { body, .. } => {
-                collect_stmt_taint(std::slice::from_ref(body), out);
-            }
-            Stmt::For { init, body, .. } => {
-                if let Some(i) = init {
-                    collect_stmt_taint(std::slice::from_ref(i), out);
-                }
-                collect_stmt_taint(std::slice::from_ref(body), out);
-            }
-            Stmt::Switch { cases, default, .. } => {
-                for c in cases {
-                    collect_stmt_taint(&c.body, out);
-                }
-                if let Some(d) = default {
-                    collect_stmt_taint(d, out);
-                }
-            }
-            Stmt::ExportDecl { inner: Some(i), .. } => {
-                collect_stmt_taint(std::slice::from_ref(i), out);
-            }
-            _ => {}
-        }
+                _ => None,
+            })
+            .last()
+            .expect("an eval call");
+        assert!(matches!(ast.get_expr(last_arg), Expr::Ident(n) if n == "s"));
+    }
+
+    #[test]
+    fn rebound_function_name_is_left_alone() {
+        let got = fn_ctor_args("var s = \"return 1\";\nFunction(s);\n", false);
+        assert_eq!(got, vec![vec![None]]);
     }
 }

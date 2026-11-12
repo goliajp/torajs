@@ -24,19 +24,20 @@ pub(crate) fn object_ann(ast: &Ast, ann: &str) -> bool {
         })
 }
 
-/// Whether a binding annotated `ann` is a slot the object cast guards
-/// (`ssa_lower_checked_cast::obj`): an object type, a written object
-/// type literal, or an array of either at any depth.
+/// Whether a binding annotated `ann` is a slot an `any` value is cast
+/// into, raising on a mismatch: an object type or object type literal
+/// (`ssa_lower_checked_cast::obj`), or any array (`slot_fit::any_arr`).
 pub(crate) fn cast_binding_ann(ast: &Ast, ann: &str) -> bool {
     let base = strip_nullish(ann).trim();
     object_ann(ast, base)
         || (base.starts_with("__inlobj(") && base != "__inlobj()")
-        || elem_ann(ast, base).is_some_and(|e| cast_binding_ann(ast, &e))
+        || elem_ann(ast, base).is_some()
 }
 
 /// Whether the object literal `lit`, lowered against the annotation
-/// `ann`, holds an `any` member that the annotation gives an object
-/// type or an array of them, at any depth: the lowering casts that
+/// `ann`, holds an `any` member that the annotation gives a slot
+/// [`cast_binding_ann`] answers for (an object type or any array), at
+/// any depth: the lowering casts that
 /// member into its slot (`ssa_lower_object_lit::declared`). An array
 /// literal lowered against an array annotation lays its object literal
 /// elements out at the element type (`ssa_lower_array`), so it casts
@@ -159,7 +160,8 @@ pub(crate) fn object_ty(t: Option<&Type>) -> bool {
 }
 
 /// Whether the function `name`, declared at `span` returning `ret`,
-/// returns an `any` value into an object return type it wrote, or an
+/// returns an `any` value into an object return type it wrote or any
+/// array return type (`arr_into_ret` skips no contextual seed), or an
 /// object literal with a member [`lit_casts_member`] casts.
 pub(crate) fn returns_any_into_obj(
     ast: &Ast,
@@ -173,19 +175,17 @@ pub(crate) fn returns_any_into_obj(
         let base = strip_nullish(r).trim();
         base.starts_with("__inlobj(") && base != "__inlobj()" && ast.fn_ret_written(name, span)
     };
-    if !ret.is_some_and(|r| object_ann(ast, r) || written_shape(r))
-        || ast.contextual_ret_fns.contains(name)
+    let arr = ret.is_some_and(|r| elem_ann(ast, r).is_some());
+    if !arr
+        && (!ret.is_some_and(|r| object_ann(ast, r) || written_shape(r))
+            || ast.contextual_ret_fns.contains(name))
     {
         return false;
     }
     let mut hit = false;
     crate::ast::walk_stmts(body, &mut |s| {
-        if let Stmt::Return(Some(e)) = s
-            && (expr_types.get(e) == Some(&Type::Any)
-                || ret.is_some_and(|r| lit_casts_member(ast, expr_types, r, *e)))
-        {
-            hit = true;
-        }
+        hit |= matches!(s, Stmt::Return(Some(e)) if expr_types.get(e) == Some(&Type::Any)
+            || ret.is_some_and(|r| lit_casts_member(ast, expr_types, r, *e)));
     });
     hit
 }

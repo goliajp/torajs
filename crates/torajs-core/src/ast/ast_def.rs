@@ -388,9 +388,10 @@ pub struct Ast {
     /// these see §8.4 NamedEvaluation through the call; a user-written
     /// `(() => class {})()` does not.
     pub class_expr_iife_calls: std::collections::HashMap<ExprId, String>,
-    /// RFC 20260917-class-eval-unit K1 — hoisted classes whose every
-    /// evaluation mints its own class object (`ast::class_unit`).
+    /// Hoisted classes whose every evaluation mints its own class object (`ast::class_unit`).
     pub eval_unit_classes: std::collections::HashSet<String>,
+    /// The `__sf_` slots their class object's own entry is a cell over (`desugar_classes_statics`).
+    pub static_field_cell_slots: std::collections::HashSet<String>,
     /// Recorded by `desugar_classes` so post-desugar passes (check, ssa_lower)
     /// can resolve `instanceof Parent` on a subclass instance: maps each
     /// declared class name to its parent (None if no `extends`). Empty
@@ -542,7 +543,7 @@ pub struct Ast {
     /// the static `__cm_` / `__dispatch_` call would reject at the checker's ClassRef arg gate
     /// (RFC 20260804 blade 2).
     pub cm_this_static_calls: std::collections::HashMap<ExprId, ExprId>,
-    /// The instance super sites the super rewrites bound statically, for the twin mint.
+    /// The instance super sites the super rewrites bound statically (twin mint, touched guard).
     pub(crate) super_static_sites: super::desugar_classes_generic_twin::SuperStaticSites,
     /// Mono class-method name (`__cm_<C>__<m>`) → its all-`any` twin (`__cmany_<C>__<m>`),
     /// which the boxed adapter routes a foreign receiver or an argument the mono cannot bind to.
@@ -597,8 +598,7 @@ pub struct Ast {
     /// first check of this AST (`check_assignable::class_crossing`).
     pub class_method_table:
         std::cell::OnceCell<std::rc::Rc<crate::check_assignable::class_crossing::Table>>,
-    /// Interface witness slots, after the `method_index` ones
-    /// (`crate::iface_witness`).
+    /// Interface witness slots, after the `method_index` ones (`crate::iface_witness`).
     pub iface_slots: crate::iface_witness::IfaceSlots,
     /// The members declared optional (`optional_members`).
     pub optional_members: optional_members::OptionalMembers,
@@ -1382,14 +1382,15 @@ pub struct Ast {
     /// Every namespace object literal's field values (`Ident`s of landed
     /// exports); one over a mutable export lowers to a cell over its slot.
     pub ns_binding_fields: std::collections::HashSet<ExprId>,
-    /// Classes a type-only import named that no value walk landed:
-    /// their declarations are in the program for their shape alone
-    /// (TS `import type`), so a value use — `new C()`, `C` read as a
+    /// Classes a type-only import named that no value walk landed: their declarations are in the
+    /// program for their shape alone (TS `import type`), so a value use — `new C()`, `C` read as a
     /// value, `x instanceof C` — is the TS1361 compile-time refusal.
     pub type_only_classes: std::collections::HashSet<String>,
     /// Whether the parser saw a dynamic `import(...)` (any argument shape, §13.3.10): a program
     /// without one pays for no candidate collection and no `__torajs_dyn_import` dispatcher.
     pub dyn_import_present: bool,
+    /// Whether the parser saw `import.meta` (§13.3.12): only then does `modules::import_meta` run.
+    pub import_meta_present: bool,
     /// Initializers of the single-name declarations of a module only an import() reaches, by name,
     /// run at the import (§16.2.1.5.3); the declaration keeps one for its type.
     pub deferred_inits: std::collections::HashMap<String, ExprId>,
@@ -1515,12 +1516,11 @@ pub struct Ast {
     /// The same counts keyed by (name, span start, end): a nested
     /// generator's name is not unique, and a pass renaming one reads it.
     pub gen_param_destr_prefix_at: std::collections::HashMap<(String, u32, u32), usize>,
-    /// Generator factories that need an all-`any` twin no syntactic read
-    /// reveals (a direct call handed an `any` argument), and iterator
-    /// fields `<class>.<field>` that hold such a twin's instance, known
-    /// only once checked (`desugar_generators_any_twin`). The checker
-    /// records them; the driver compiles again with this set seeded.
-    pub generator_twin_requests: std::collections::HashSet<String>,
+    /// What a check asked the driver to compile again with: generator
+    /// factories needing an all-`any` twin and the iterator fields holding
+    /// one (`desugar_generators_any_twin`), and split loops whose receiver
+    /// is not a string (`split_loop_request`).
+    pub recompile_requests: std::collections::HashSet<String>,
     /// A type declaration's fields as written, literal types kept
     /// (`check_type_ann::literal`), keyed by its name — the checker's
     /// alone; its AST fields spell each literal as its base type. `None`

@@ -5,7 +5,8 @@
 //! quartet — the SuperProperty synthetics the desugars emit for
 //! `super[k]`, `super[k] = v`, `super[k](…)` and `super[k]++`'s four
 //! spellings (the update flags ride the callee name and become two
-//! trailing i64 constants on the one update kernel).
+//! trailing i64 constants on the one update kernel; the write and the
+//! update take one more, whether the site is strict code).
 //!
 //! Every operand boxes into the any world: the super base, the
 //! property key (a string literal for `super.m`, a runtime value for
@@ -89,6 +90,11 @@ pub(crate) fn try_lower(ctx: &mut LowerCtx<'_>, name: &str, args: &[ExprId]) -> 
     if let Some((is_inc, is_prefix)) = flags {
         ops.push(Operand::ConstI64(is_inc));
         ops.push(Operand::ConstI64(is_prefix));
+    }
+    // §6.2.5.6 PutValue: a refused write throws only in strict code.
+    if kernel == ctx.intrinsics.super_prop_set || kernel == ctx.intrinsics.super_prop_update {
+        let strict = !crate::ssa_lower_set_flavor::cur_fn_is_sloppy(ctx);
+        ops.push(Operand::ConstI64(i64::from(strict)));
     }
     let cur_block = ctx.cur_block;
     let out = ctx

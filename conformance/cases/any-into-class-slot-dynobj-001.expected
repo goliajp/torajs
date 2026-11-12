@@ -6,10 +6,8 @@ lit:1 false
 changed changed true
 literal ok
 db:5432 true
-false db:5432
-field ok
-db:5432 true false db:5432
-return ok
+field true value is not a function on this any receiver
+return true value is not a function on this any receiver
 db:5432 true | p:2 true
 push ok
 db:5432 true

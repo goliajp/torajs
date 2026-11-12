@@ -21,7 +21,7 @@ use crate::nanbox;
 
 use crate::accessor::{__torajs_accessor_invoke_setter, TAG_ACCESSOR_PAIR};
 use crate::get::type_tag;
-use crate::global_cell::{TAG_GLOBAL_CELL, global_cell_write};
+use crate::global_cell::{TAG_GLOBAL_CELL, set_through_cell};
 use crate::layout::{
     ANY_HEAP, BUCKET_FLAG_CONFIGURABLE, BUCKET_FLAG_WRITABLE, BUCKET_FLAGS_DEFAULT,
     BUCKET_TAG_MASK, DYNOBJ_HDR_FLAG_NON_EXTENSIBLE,
@@ -114,7 +114,7 @@ unsafe fn dynobj_set_impl(
     if !pr.found && own_only {
         return DYNOBJ_SET_OWN_MISS;
     }
-    unsafe { crate::proto_note::note_own_write(obj, key) };
+    unsafe { crate::proto_note::note_user_write(obj, key) };
     if pr.found {
         unsafe {
             write_own_entry(
@@ -283,24 +283,11 @@ unsafe fn write_own_entry(
         return 0;
     }
     // RFC 20260912-global-var-cell — the entry is a top-level
-    // binding's slot: the write lands IN the binding. A typed
-    // slot that cannot spell the value refuses loudly rather
-    // than storing bits every bare read after it would misread.
+    // binding's (or a class static field's) slot: the write lands IN
+    // the slot (`global_cell::set_through_cell`).
     match cur_kind {
         Some(TAG_GLOBAL_CELL) => {
-            let cell = cur_value_anyv as *const c_void;
-            if unsafe { global_cell_write(cell, tag & BUCKET_TAG_MASK, value) } {
-                return 1;
-            }
-            if throw_on_refusal {
-                unsafe {
-                    __torajs_throw_type_error(
-                        c"Cannot store a value of this type into a typed global variable binding through the global object (not yet supported)."
-                            .as_ptr() as *const u8,
-                    );
-                }
-            }
-            return 0;
+            return unsafe { set_through_cell(e, tag & BUCKET_TAG_MASK, value, throw_on_refusal) };
         }
         // Drop the old value if it is a heap cell. A ShortStr also
         // decodes to ANY_HEAP, but it is an immediate the drop's own

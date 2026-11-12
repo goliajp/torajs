@@ -1,0 +1,7 @@
+[[1,3],[2,null]] get mode,get padding
+[[1,3],[2,null]]
+[{"a":1,"b":3},{"a":2,"b":"pb"}] mode,padding
+bad mode true
+padding throws true p
+[[1,3]]
+strict true

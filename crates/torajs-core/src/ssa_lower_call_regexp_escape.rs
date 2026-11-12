@@ -36,11 +36,9 @@ pub(crate) fn try_lower(
     }
     let arg_op = ctx.lower_expr(args[0]);
     let arg_ty = ctx.operand_ty(&arg_op);
-    let any_op = if matches!(arg_ty, Type::Any) {
-        arg_op
-    } else {
-        ctx.box_to_any_from_expr(args[0], arg_op)
-    };
+    // the kernel only reads the box: a view's is released after it
+    let read = (!matches!(arg_ty, Type::Any)).then(|| ctx.box_for_read(args[0], arg_op));
+    let any_op = read.as_ref().map_or(arg_op, |b| b.op);
     for a in args.iter().skip(1) {
         let _ = ctx.lower_expr(*a);
     }
@@ -52,5 +50,8 @@ pub(crate) fn try_lower(
         None,
     );
     ctx.emit_throw_check(None);
+    if let Some(b) = read {
+        ctx.release_read_box(b);
+    }
     Some(Operand::Value(v))
 }

@@ -44,14 +44,15 @@ impl<'a> LowerCtx<'a> {
         match self.operand_ty(&raw) {
             Type::I64 | Type::I32 | Type::F64 => raw,
             _ => {
-                let boxed = self.box_to_any_from_expr(eid, raw);
+                let boxed = self.box_for_read(eid, raw);
                 let n = self.f.append_inst(
                     self.cur_block,
-                    InstKind::Call(self.intrinsics.any_to_number, vec![boxed]),
+                    InstKind::Call(self.intrinsics.any_to_number, vec![boxed.op]),
                     Type::F64,
                     None,
                 );
                 self.emit_throw_check(None);
+                self.release_read_box(boxed);
                 Operand::Value(n)
             }
         }

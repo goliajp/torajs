@@ -65,9 +65,7 @@ pub(crate) fn lower(
             ctx.ast.get_expr(elem_expr)
         );
     };
-    // a head some store handed a value of another face
-    // (`check_stmt_let_decl::fn_face_slot`) calls through the boxed entry
-    if ctx.ast.face_mismatch_lets.contains(&elem_expr) {
+    if element::boxed_head(ctx, elem_expr) {
         ctx.variadic_locals.insert(var_name.to_string());
     }
     let src_ptr_op = ctx.lower_expr(src_ref_eid);

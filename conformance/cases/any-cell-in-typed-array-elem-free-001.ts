@@ -11,10 +11,13 @@
 // A write of an `any` into a class-annotated slot now checks the value
 // is an instance of that class. The literal and the indexed assignment
 // reject the mismatched cell with a TypeError at the element write.
-// The two conversions still accept the array with the cell inside, so
-// the array itself is released holding it; the element read back into
-// a class-annotated binding is what rejects there. Each rejection is
-// counted, and the wide and kept cells below must come out intact.
+// An `any` bound to a class-array annotation is held as it is, so the
+// element read back from it is an `any` that a class-annotated binding
+// holds unchecked. The `any[]` conversion still accepts the array with
+// the cell inside, so the array itself is released holding it; the
+// element read back into a class-annotated binding is what rejects
+// there. Each rejection is counted, and the wide and kept cells below
+// must come out intact.
 class Small {
   a: number
   constructor(a: number) {

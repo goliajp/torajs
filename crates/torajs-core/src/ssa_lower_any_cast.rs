@@ -12,6 +12,8 @@
 use crate::ast::ExprId;
 use crate::ssa::{InstKind, Operand, Type};
 
+pub(crate) mod asserted;
+
 impl crate::ssa_lower::LowerCtx<'_> {
     pub(crate) fn lower_as_cast(&mut self, eid: ExprId, inner: ExprId, ty_ann: &str) -> Operand {
         // An object literal cast to `any` promotes to the dynobj
@@ -182,22 +184,34 @@ impl crate::ssa_lower::LowerCtx<'_> {
                 .get(&eid)
                 .and_then(crate::ssa_lower_recv_face::monomorphic_face)
             {
-                let raw = self.f.append_inst(
-                    self.cur_block,
-                    InstKind::Call(self.intrinsics.any_cell_ptr, vec![inner_op]),
-                    Type::I64,
-                    None,
-                );
-                let cell = self.f.append_inst(
-                    self.cur_block,
-                    InstKind::IntToPtr(Operand::Value(raw)),
-                    face,
-                    None,
-                );
-                return Operand::Value(cell);
+                return self.monomorphic_cast(face, inner_op);
             }
         }
         self.class_face(eid, inner, inner_op)
+    }
+
+    /// The cell an `any` asserted to a single-layout heap type holds.
+    /// The decode answers 0 for `undefined` as for `null`; the
+    /// assertion changes no value, so `undefined` lands as the face's
+    /// own undefined cell and `null` stays the null word.
+    fn monomorphic_cast(&mut self, face: Type, inner_op: Operand) -> Operand {
+        let raw = self.f.append_inst(
+            self.cur_block,
+            InstKind::Call(self.intrinsics.any_cell_ptr, vec![inner_op]),
+            Type::I64,
+            None,
+        );
+        let word = crate::ssa_lower_binop_null_undef::undef_or_raw(
+            self.f,
+            self.cur_block,
+            face,
+            inner_op,
+            raw,
+        );
+        let cell = self
+            .f
+            .append_inst(self.cur_block, InstKind::IntToPtr(word), face, None);
+        Operand::Value(cell)
     }
 
     /// An object read through another object type (an interface) and

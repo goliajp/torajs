@@ -9,6 +9,7 @@ use crate::ast::{Ast, Expr, ExprId, PropKey};
 use crate::check::{Lit, Type};
 
 mod typed_store;
+pub(crate) use typed_store::{ClassShapes, value_fits};
 
 /// What a written value may be.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -111,7 +112,7 @@ pub(super) fn write(
                 let kind = if number { Kind::Number } else { kind() };
                 return Hit::Name(name.clone(), kind);
             }
-            typed_store::hit(ast, expr_types, target, value)
+            typed_store::hit(facts, target, value)
         }
         Expr::Index { obj, index } => {
             if !property_receiver(expr_types.get(obj)) {

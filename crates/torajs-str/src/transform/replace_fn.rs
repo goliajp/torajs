@@ -21,13 +21,9 @@
 //! inside the callback aborts the walk and the caller's throw-check
 //! discards the placeholder result.
 
-use alloc::vec::Vec;
+use super::replace_body::replace_fn_inner;
+use crate::arg_read::OwnedArg;
 use core::ffi::c_void;
-
-use super::replace::{
-    PayloadBuf, alloc_str_copy, build_result_with, coerce_payload, find_first_with_stride,
-    splice_into, str_view,
-};
 
 unsafe extern "C" {
     /// torajs-rc — the one boxed-entry reader (link-judged; see
@@ -84,7 +80,7 @@ const TAG_UNDEF: i64 = torajs_abi::AnySlotTag::Undef as i64;
 ///
 /// `matched` is consumed (dropped here after the call); `whole_str`
 /// is borrowed (+0 — the callee never drops its params).
-unsafe fn invoke_cb(
+pub(super) unsafe fn invoke_cb(
     closure: *mut c_void,
     matched: *mut c_void,
     position_cu: i64,
@@ -123,109 +119,6 @@ unsafe fn invoke_cb(
     r
 }
 
-/// Shared walk: find matches of `needle` in `s`, invoke the cb per
-/// match, splice `ToString(ret)` in place of the matched span.
-/// `global=false` stops after the first match (replace);
-/// `global=true` walks every non-overlapping match (replaceAll,
-/// empty-needle inserts at every position per §22.1.3.19).
-unsafe fn replace_fn_inner(
-    s: *const c_void,
-    needle: *const c_void,
-    closure: *mut c_void,
-    global: bool,
-) -> *mut c_void {
-    let (s_payload, _, s_latin1) = unsafe { str_view(s as *const u8) };
-    let (n_payload, n_len_cu, n_latin1) = unsafe { str_view(needle as *const u8) };
-
-    // A UTF-16 needle can't occur inside a Latin-1 haystack (except
-    // the empty-needle insert case) — mirror __torajs_str_replace.
-    if s_latin1 && !n_latin1 && n_len_cu != 0 {
-        return alloc_str_copy(s_payload, s_latin1) as *mut c_void;
-    }
-
-    // Normalize haystack + needle to a common search encoding.
-    let search_latin1 = s_latin1 && n_latin1;
-    let stride: usize = if search_latin1 { 1 } else { 2 };
-    let s_buf = coerce_payload(s_payload, s_latin1, search_latin1);
-    let n_buf = coerce_payload(n_payload, n_latin1, search_latin1);
-    let s_bytes = s_buf.as_ref();
-    let n_bytes = n_buf.as_ref();
-    let n_len = n_bytes.len();
-
-    // Collect (byte_start, repl Str) pairs in search encoding.
-    let mut hits: Vec<(usize, *mut c_void)> = Vec::new();
-    let mut all_repl_latin1 = true;
-    let mut pos = 0usize;
-    while pos <= s_bytes.len() {
-        let Some(rel) = find_first_with_stride(&s_bytes[pos..], n_bytes, stride) else {
-            break;
-        };
-        let found = pos + rel;
-        let matched = alloc_str_copy(&s_bytes[found..found + n_len], search_latin1);
-        let r = unsafe { invoke_cb(closure, matched as *mut c_void, (found / stride) as i64, s) };
-        if r.is_null() {
-            // Pending throw — drop collected repls, hand back a
-            // placeholder copy the caller's throw-check discards.
-            for (_, rp) in &hits {
-                unsafe { __torajs_str_drop(*rp) };
-            }
-            return alloc_str_copy(s_payload, s_latin1) as *mut c_void;
-        }
-        let (_, _, r_latin1) = unsafe { str_view(r as *const u8) };
-        all_repl_latin1 &= r_latin1;
-        hits.push((found, r));
-        if !global {
-            break;
-        }
-        // Advance past the match; an empty needle steps one code
-        // unit so every position (incl. end-of-string) matches once.
-        pos = found + if n_len == 0 { stride } else { n_len };
-    }
-    if hits.is_empty() {
-        return alloc_str_copy(s_payload, s_latin1) as *mut c_void;
-    }
-
-    // Result encoding = widest of haystack + every replacement.
-    let out_latin1 = search_latin1 && all_repl_latin1;
-    let widen = |b: usize| {
-        if search_latin1 == out_latin1 {
-            b
-        } else {
-            b * 2
-        }
-    };
-    let s_out = coerce_payload(s_bytes, search_latin1, out_latin1);
-    let s_out = s_out.as_ref();
-
-    let mut total = 0usize;
-    let mut r_bufs: Vec<PayloadBuf<'_>> = Vec::with_capacity(hits.len());
-    for (_, r) in &hits {
-        let (r_payload, _, r_latin1) = unsafe { str_view(*r as *const u8) };
-        let rb = coerce_payload(r_payload, r_latin1, out_latin1);
-        total += rb.as_ref().len();
-        r_bufs.push(rb);
-    }
-    total += s_out.len() - hits.len() * widen(n_len);
-
-    let result = build_result_with(total, out_latin1, |dst| {
-        let mut src_i = 0usize;
-        let mut dst_i = 0usize;
-        for ((found, _), rb) in hits.iter().zip(r_bufs.iter()) {
-            let f = widen(*found);
-            let pre = &s_out[src_i..f];
-            let rb = rb.as_ref();
-            splice_into(&mut dst[dst_i..dst_i + pre.len() + rb.len()], pre, rb, &[]);
-            dst_i += pre.len() + rb.len();
-            src_i = f + widen(n_len);
-        }
-        dst[dst_i..].copy_from_slice(&s_out[src_i..]);
-    });
-    for (_, r) in &hits {
-        unsafe { __torajs_str_drop(*r) };
-    }
-    result as *mut c_void
-}
-
 /// `s.replace(needle, cb)` — first occurrence only.
 ///
 /// # Safety
@@ -238,7 +131,7 @@ pub unsafe extern "C" fn __torajs_str_replace_fn(
     needle: *const c_void,
     closure: *mut c_void,
 ) -> *mut c_void {
-    unsafe { replace_fn_inner(s, needle, closure, false) }
+    unsafe { replace_fn_inner::<OwnedArg>(s, needle, closure, false) }
 }
 
 /// `s.replaceAll(needle, cb)` — every non-overlapping occurrence.
@@ -252,7 +145,7 @@ pub unsafe extern "C" fn __torajs_str_replace_all_fn(
     needle: *const c_void,
     closure: *mut c_void,
 ) -> *mut c_void {
-    unsafe { replace_fn_inner(s, needle, closure, true) }
+    unsafe { replace_fn_inner::<OwnedArg>(s, needle, closure, true) }
 }
 
 /// `s.replace(needle, cb)` / `replaceAll` glue for a FUNCTIONAL
@@ -279,7 +172,7 @@ pub unsafe extern "C" fn __torajs_str_any_replace_fn(
     unsafe {
         let (src, t0) = crate::method_any::owned_src(s);
         let (nd, t1) = crate::method_any::owned_src(needle);
-        let out = replace_fn_inner(src.cast(), nd.cast(), closure, all != 0);
+        let out = replace_fn_inner::<OwnedArg>(src.cast(), nd.cast(), closure, all != 0);
         crate::method_any::drop_tmp(t1);
         crate::method_any::drop_tmp(t0);
         out as u64

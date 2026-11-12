@@ -64,4 +64,45 @@ impl<'a> LowerCtx<'a> {
         );
         Operand::Value(b)
     }
+
+    /// Whether `eid` is `undefined` whatever its lowered operand: by the
+    /// checker's type (`Void` included: a call that produces no value
+    /// produces `undefined`), or by the spelling of an expression the
+    /// checker never visited (a parameter's default the for-of protocol
+    /// lowers straight at SSA). A local of that name shadows the global.
+    pub(crate) fn expr_is_undef(&self, eid: crate::ast::ExprId) -> bool {
+        use crate::ast::Expr;
+        matches!(
+            self.expr_types.get(&eid),
+            Some(crate::check::Type::Undefined | crate::check::Type::Void)
+        ) || (matches!(self.ast.get_expr(eid), Expr::Ident(n) if n == "undefined")
+            && !self.locals.contains_key("undefined"))
+            || matches!(self.ast.get_expr(eid), Expr::Ident(n)
+                if n.starts_with(crate::ast::UNDEF_SLOT_MARKER))
+    }
+
+    /// The `(tag, value)` a store into an any-lane slot takes for the
+    /// value `val` of `eid` when that value may be `undefined` in a shape
+    /// its operand type does not say: the null pointer the lowering
+    /// spells the literal as, or the generic undefined cell a
+    /// pointer-shaped slot holds for it. `None` for every other value.
+    /// A heap value answers with the slot's own reference taken.
+    pub(crate) fn undef_aware_pair(
+        &mut self,
+        eid: crate::ast::ExprId,
+        val: Operand,
+    ) -> Option<(Operand, Operand)> {
+        let ty = self.operand_ty(&val);
+        if self.expr_is_undef(eid) && matches!(ty, Type::Ptr | Type::I64 | Type::Void) {
+            return Some((Operand::ConstI64(5), Operand::ConstI64(0)));
+        }
+        if !crate::ssa_lower_nullable_guard::holds_undef_cell(self, eid, ty) {
+            return None;
+        }
+        if ty.is_refcounted() {
+            self.emit_rc_inc(val);
+        }
+        self.emit_arr_mark_kind(&val);
+        Some(self.heap_slot_tag_value(val))
+    }
 }

@@ -16,29 +16,39 @@ use crate::ssa_lower::LowerCtx;
 /// under: table hit + obj typed `Type::Object` (a user binding
 /// shadowing `Math` never matches) + member typed `Function`.
 pub(crate) fn ns_static_member_init_id(ctx: &LowerCtx, init: ExprId) -> Option<i64> {
+    ns_static_value_id(ctx.ast, ctx.expr_types, init)
+}
+
+/// [`ns_static_member_init_id`] off the checker's types alone, for the
+/// slot decisions made before a lowering context exists.
+pub(crate) fn ns_static_value_id(
+    ast: &crate::ast::Ast,
+    expr_types: &std::collections::HashMap<ExprId, crate::check::Type>,
+    init: ExprId,
+) -> Option<i64> {
     // rotation 368 — a bare global function property (`const p =
     // parseInt`) is the same cell through the ident lane; the alias
     // registers variadic so its calls take the boxed dual entry.
-    if let Expr::Ident(gname) = ctx.ast.get_expr(init)
+    if let Expr::Ident(gname) = ast.get_expr(init)
         && let Some(id) = crate::ssa_lower_ident::bare_global_ns_static_id(gname)
         && matches!(
-            ctx.expr_types.get(&init),
+            expr_types.get(&init),
             Some(crate::check::Type::Function(..))
         )
     {
         return Some(id);
     }
-    let Expr::Member { obj, name } = ctx.ast.get_expr(init) else {
+    let Expr::Member { obj, name } = ast.get_expr(init) else {
         return None;
     };
-    let Expr::Ident(ns) = ctx.ast.get_expr(*obj) else {
+    let Expr::Ident(ns) = ast.get_expr(*obj) else {
         return None;
     };
     let id = torajs_rc::ns_static_id(ns, name);
     if id != torajs_rc::NS_STATIC_UNKNOWN
-        && matches!(ctx.expr_types.get(obj), Some(crate::check::Type::Object(_)))
+        && matches!(expr_types.get(obj), Some(crate::check::Type::Object(_)))
         && matches!(
-            ctx.expr_types.get(&init),
+            expr_types.get(&init),
             Some(crate::check::Type::Function(..))
         )
     {

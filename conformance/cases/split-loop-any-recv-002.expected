@@ -1,0 +1,15 @@
+g1|g2
+method m1
+method m2
+generic x
+generic y
+generic z
+generic w
+mixed a c
+mixed a d
+mixed b c
+mixed b d
+arrow p
+arrow q
+async s1
+async s2

@@ -24,7 +24,7 @@
 use crate::ast::{Expr, ExprId};
 use crate::ssa::{InstKind, Operand, Type};
 use crate::ssa_lower::{ARR_LEN_OFF, LowerCtx, intern_arr_layout};
-use crate::ssa_lower_call_array_from_loop::{emit_map_loop, from_mapfn_promoted};
+use crate::ssa_lower_call_array_from_loop::emit_map_loop;
 
 /// Try to lower `Array.from(...)`. Returns `Some` when dispatched.
 pub(crate) fn try_lower(
@@ -92,19 +92,6 @@ pub(crate) fn try_lower(
     let src_arr_op = materialize_src(ctx, arg_op, arg_ty, args[0], spread);
     if args.len() == 1 {
         return Some(src_arr_op);
-    }
-    // S275 — eval-and-drop trailing args so side-effect exprs fire per
-    // ES §23.1.2.1 trailing-arg ignore. A plain callback doesn't bind
-    // `this`, so args[2] (thisArg) is dropped too; a promoted fn-expr
-    // callback's thisArg lowers inside the map loop instead (knife-4
-    // mirror), so the drop walk starts after it.
-    let promoted_skip = if from_mapfn_promoted(ctx, args[1]) {
-        3
-    } else {
-        2
-    };
-    for &a in args.iter().skip(promoted_skip) {
-        let _ = ctx.lower_expr(a);
     }
     Some(emit_map_loop(ctx, src_arr_op, args, eid))
 }

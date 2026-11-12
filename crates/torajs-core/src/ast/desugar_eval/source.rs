@@ -185,12 +185,12 @@ pub(super) fn parse_eval_source(
         });
     ast.legacy_octal_positions.truncate(octal_before);
     ast.strict_code_spans.truncate(strict_spans_before);
-    // Eval code is Script code (§19.2.1.1), so an `await` the parser
-    // read as a top-level operator is the script goal's SyntaxError
-    // (`ast::triage_await_idents`), whatever the program's own goal.
+    // Eval code is Script code (§19.2.1.1), so an `await` the parser read
+    // as a top-level operator (`ast::triage_await_idents`) and any
+    // `import.meta` are the script goal's SyntaxErrors, whatever the program's.
     let module_await = ast.module_await_positions.len() > module_await_before;
     ast.module_await_positions.truncate(module_await_before);
-    if module_await {
+    if module_await || crate::modules::import_meta::spelled_since(ast, exprs_before) {
         return Err(neutralize(ast, exprs_before, EvalRefusal::EarlyError));
     }
     if crate::ast_early_redecl::eval_code_redecl(&stmts, ast, text_strict).is_some() {

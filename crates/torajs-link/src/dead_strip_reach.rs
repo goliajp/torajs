@@ -41,10 +41,24 @@ use crate::phase_timer::PhaseTimer;
 
 /// One parsed nlist row — just the fields reachability needs.
 pub(crate) struct NlEntry<'a> {
-    pub(crate) name: &'a str,
+    /// The name's bytes, valid UTF-8: the table gives a name that is
+    /// not UTF-8 a length of 0, so building the rows reads no name.
+    pub(crate) name: &'a [u8],
     pub(crate) n_type: u8,
     pub(crate) n_sect: u8,
     pub(crate) n_value: u64,
+}
+
+impl<'a> NlEntry<'a> {
+    /// The row's name.
+    pub(crate) fn name_str(&self) -> &'a str {
+        name_str(self.name)
+    }
+}
+
+/// A name of the table as text.
+pub(crate) fn name_str(name: &[u8]) -> &str {
+    std::str::from_utf8(name).unwrap_or("")
 }
 
 /// Atom table over one section: sorted `(start, end)` object-file
@@ -101,10 +115,10 @@ pub(crate) struct MemberReach<'a> {
     live: Vec<bool>,
     pub(crate) nlist: Rc<[NlEntry<'a>]>,
     /// Defined (N_SECT) symbols by name → (n_sect, n_value), sorted.
-    pub(crate) defined: Rc<[(&'a str, u8, u64)]>,
+    pub(crate) defined: Rc<[(&'a [u8], u8, u64)]>,
     /// Sorted names `defined` holds only the last row of (more than
     /// one `N_SECT` row carries them).
-    pub(crate) dup_defined: Rc<[&'a str]>,
+    pub(crate) dup_defined: Rc<[&'a [u8]]>,
     pub(crate) no_dead_strip: Rc<[u32]>,
     /// The member CPU's [`crate::isa_ops::IsaOps::macho_pcrel_bias`],
     /// read off its header once.
@@ -117,8 +131,8 @@ impl<'a> MemberReach<'a> {
         member_name: MemberName<'a>,
         sects: Rc<[SectAtoms]>,
         nlist: Rc<[NlEntry<'a>]>,
-        defined: Rc<[(&'a str, u8, u64)]>,
-        dup_defined: Rc<[&'a str]>,
+        defined: Rc<[(&'a [u8], u8, u64)]>,
+        dup_defined: Rc<[&'a [u8]]>,
         no_dead_strip: Rc<[u32]>,
         pcrel_bias: Option<fn(u8) -> Option<u64>>,
     ) -> Self {
@@ -139,6 +153,11 @@ impl<'a> MemberReach<'a> {
     /// one per atom.
     pub(crate) fn bit_count(&self) -> usize {
         self.live.len()
+    }
+
+    /// Some section or atom of the member is live.
+    pub(crate) fn any_live(&self) -> bool {
+        self.live.contains(&true)
     }
 
     /// Section `i` (ordinal − 1).
@@ -279,7 +298,7 @@ pub(crate) fn atom_is_cut(r: &MemberReach<'_>, node: Node, cuts: &[String]) -> b
             && en.n_sect == sect
             && en.n_value >= s
             && en.n_value < e
-            && cuts.iter().any(|c| en.name.contains(c.as_str()))
+            && cuts.iter().any(|c| en.name_str().contains(c.as_str()))
     })
 }
 

@@ -40,11 +40,13 @@ pub(crate) fn try_lower(
     if ns != "JSON" {
         return None;
     }
-    let arg = match args.first() {
-        Some(&text) => {
-            let op = ctx.lower_expr(text);
-            ctx.box_to_any_from_expr(text, op)
-        }
+    // the kernels only read the text
+    let text_read = args.first().map(|&text| {
+        let op = ctx.lower_expr(text);
+        ctx.box_for_read(text, op)
+    });
+    let arg = match &text_read {
+        Some(b) => b.op,
         None => {
             let v = ctx.f.append_inst(
                 ctx.cur_block,
@@ -72,5 +74,8 @@ pub(crate) fn try_lower(
         .f
         .append_inst(ctx.cur_block, InstKind::Call(kernel, argv), Type::Any, None);
     ctx.emit_throw_check(None);
+    if let Some(b) = text_read {
+        ctx.release_read_box(b);
+    }
     Some(Operand::Value(out))
 }

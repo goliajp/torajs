@@ -92,7 +92,7 @@ impl Lean {
 /// The program qualifies for the lean family (see the module doc).
 pub(super) fn lean(ast: &Ast) -> Option<Lean> {
     // a call the check sent to the helper that converts an `init`
-    if (ast.generator_twin_requests).contains(super::fetch_direct::ANY_REQUEST) {
+    if (ast.recompile_requests).contains(super::fetch_direct::ANY_REQUEST) {
         return None;
     }
     let reaches = |n: &str| FAMILY.contains(&n) || UNREACHED.contains(&n);

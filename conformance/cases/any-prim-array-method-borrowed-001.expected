@@ -1,0 +1,45 @@
+Number push number 5 1
+Number push number 2.5 1
+Number push wrapper 5 1
+Number every number 5 true
+Number every number 2.5 true
+Number every wrapper 5 true
+Number indexOf number 5 -1
+Number indexOf number 2.5 -1
+Number indexOf wrapper 5 -1
+Number join number 5 
+Number join number 2.5 
+Number join wrapper 5 
+Boolean push boolean true 1
+Boolean push boolean false 1
+Boolean push wrapper false 1
+Boolean every boolean true true
+Boolean every boolean false true
+Boolean every wrapper false true
+Boolean indexOf boolean true -1
+Boolean indexOf boolean false -1
+Boolean indexOf wrapper false -1
+Boolean join boolean true 
+Boolean join boolean false 
+Boolean join wrapper false 
+Object push number 5 1
+Object push number 2.5 1
+Object push boolean true 1
+Object push wrapper 5 1
+Object push wrapper true 1
+Object every number 5 true
+Object every number 2.5 true
+Object every boolean true true
+Object every wrapper 5 true
+Object every wrapper true true
+Object indexOf number 5 -1
+Object indexOf number 2.5 -1
+Object indexOf boolean true -1
+Object indexOf wrapper 5 -1
+Object indexOf wrapper true -1
+Object join number 5 
+Object join number 2.5 
+Object join boolean true 
+Object join wrapper 5 
+Object join wrapper true 
+after delete threw TypeError

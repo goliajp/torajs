@@ -1,0 +1,33 @@
+HI:42/2/yes/7 42 true true
+ABC:2/3/no/2 2 3 true true
+true Pt
+Pt {
+  x: 1,
+  s: "abc",
+  b: 0,
+  o: {
+    k: 2,
+  },
+  show: [Function: show],
+}
+Q:21/1/yes/3 4 q true true Pt {
+  x: "2",
+  s: "q",
+  b: 1,
+  o: {
+    k: 3,
+  },
+  show: [Function: show],
+}
+Pt {
+  x: 5,
+  s: "zz",
+  b: true,
+  o: {
+    k: 9,
+  },
+  show: [Function: show],
+} ZZ:6/2/yes/9
+true true boom 7 string
+[object Error] true
+boom true

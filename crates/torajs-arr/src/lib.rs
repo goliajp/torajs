@@ -47,6 +47,7 @@ pub mod flat_present;
 pub mod from_string;
 pub mod grow;
 pub mod grow_store;
+pub mod heap_slot;
 pub mod index_any;
 pub mod iter;
 pub mod join;

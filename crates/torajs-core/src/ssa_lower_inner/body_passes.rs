@@ -111,7 +111,6 @@ pub(crate) fn run(
     }
 
     // Pass 3: synthesize `main` from top-level non-FnDecl statements.
-    // Delegated to [`crate::ssa_lower_pass_3::run`].
     crate::ssa_lower_pass_3::run(
         ast,
         module,
@@ -145,8 +144,7 @@ pub(crate) fn run(
         scans,
     );
 
-    // Pass 2B (T-15.g.5): lower lifted-closure bodies. Delegated to
-    // [`crate::ssa_lower_pass_2b::run`].
+    // Pass 2B (T-15.g.5): lower lifted-closure bodies.
     crate::ssa_lower_pass_2b::run(
         suspend,
         closure_decls,
@@ -183,8 +181,7 @@ pub(crate) fn run(
     );
 
     // Pass 2.5: synthesize each pre-registered env-drop fn body now
-    // that closure_captures is populated. Delegated to
-    // [`crate::ssa_lower_pass_2_5::populate_env_drop_bodies`].
+    // that closure_captures is populated.
     crate::ssa_lower_pass_2_5::populate_env_drop_bodies(
         env_drop_fids,
         closure_captures,
@@ -195,7 +192,7 @@ pub(crate) fn run(
 
     // Pass 2.5b: the paired env-trace fn bodies (RFC 20260717
     // closure-env-cycle knife 2) from the same closure_captures
-    // truth — [`crate::ssa_lower_pass_2_5::populate_env_trace_bodies`].
+    // truth.
     crate::ssa_lower_pass_2_5::populate_env_trace_bodies(
         env_trace_fids,
         closure_captures,

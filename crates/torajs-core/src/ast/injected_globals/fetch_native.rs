@@ -67,7 +67,7 @@ pub(super) fn native(ast: &Ast, direct: Option<&super::fetch_direct::Direct>) ->
         _ => false,
     };
     direct.is_some_and(|d| !d.with_init)
-        && !(ast.generator_twin_requests).contains(super::fetch_direct::ANY_INPUT_REQUEST)
+        && !(ast.recompile_requests).contains(super::fetch_direct::ANY_INPUT_REQUEST)
         && !ast.exprs.iter().any(family)
         && contained(ast)
 }

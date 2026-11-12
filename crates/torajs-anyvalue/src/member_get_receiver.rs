@@ -15,6 +15,23 @@ use crate::nanbox::AnyValue;
 unsafe extern "C" {
     /// torajs-dynobj — getter dispatch against an AccessorPair cell.
     fn __torajs_accessor_invoke_getter(pair: *const c_void, recv_anyv: u64) -> u64;
+    fn __torajs_str_alloc(bytes: *const u8, len: i64) -> *mut u8;
+    fn __torajs_str_drop(p: *mut c_void);
+}
+
+/// `recv.[[Get]](name, recv)` for a literal key: the ordinary read the
+/// dedicated `.name` / `.length` getters fall back to once their own
+/// shapes do not answer, as `.size` does. OWNED result.
+///
+/// # Safety
+/// `recv` is an AnyValue that is neither null nor undefined.
+pub(crate) unsafe fn get_named(recv: AnyValue, name: &[u8]) -> AnyValue {
+    unsafe {
+        let key = __torajs_str_alloc(name.as_ptr(), name.len() as i64) as *const c_void;
+        let v = __torajs_any_member_get_with_receiver(recv, key, recv);
+        __torajs_str_drop(key as *mut c_void);
+        v
+    }
 }
 
 /// `target.[[Get]](key, receiver)`. The result is OWNED — a data

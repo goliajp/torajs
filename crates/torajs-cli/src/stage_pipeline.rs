@@ -107,7 +107,8 @@ fn pipeline(run: &Run, requests: &std::collections::HashSet<String>) -> ExitCode
         return ExitCode::SUCCESS;
     }
 
-    let mut ast = match parser::parse_program(src, &tokens, sloppy_goal, util::dialect_of(entry)) {
+    let dialect = util::dialect_of(entry);
+    let mut ast = match parser::parse_program_asked(src, &tokens, sloppy_goal, dialect, requests) {
         Ok(a) => a,
         Err(e) => {
             eprintln!("parse error: {e}");
@@ -122,7 +123,6 @@ fn pipeline(run: &Run, requests: &std::collections::HashSet<String>) -> ExitCode
     // RFC 20260810-sloppy-goal-arguments S1 — goal bit from the input
     // extension (bun mapping: `.cts` = CommonJS sloppy).
     ast.sloppy_script_goal = sloppy_goal;
-    ast.generator_twin_requests = requests.clone();
     ast.host_target = target;
     // Goal-triage gates that must beat the resolver's diagnostics —
     // see ast_pipeline.rs.
@@ -161,7 +161,7 @@ fn pipeline(run: &Run, requests: &std::collections::HashSet<String>) -> ExitCode
     };
     // the generator twins this check asked for: compile again with
     // them seeded, as `tr build` does (`cmd_build::lower_to_ssa`)
-    let asked = &artifacts.5.mono_ast.generator_twin_requests;
+    let asked = &artifacts.5.mono_ast.recompile_requests;
     if !asked.is_subset(requests) {
         let mut seeded = requests.clone();
         seeded.extend(asked.iter().cloned());

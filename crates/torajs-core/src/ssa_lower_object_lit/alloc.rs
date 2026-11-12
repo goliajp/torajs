@@ -52,16 +52,19 @@ pub(super) fn alloc_obj(
 pub(super) fn init_header(
     ctx: &mut LowerCtx<'_>,
     obj_ptr: crate::ssa::ValueId,
-    sid: StructId,
+    _sid: StructId,
     owner: Option<&str>,
 ) -> i32 {
     ctx.emit_obj_header_init(Operand::Value(obj_ptr));
     let cell_class = match owner {
         Some(cname) => Some(cname.to_owned()),
-        None => factory_class(ctx, sid).map(str::to_owned),
+        None => factory_class(&ctx.f.name).map(str::to_owned),
     };
+    // a generic class's specialization (`__new_G$$_number`,
+    // `__new_G$$anywv`) builds instances of `G`, an Error subclass's too
+    let strip = crate::ssa_lower_inner::body_passes_fn_name::strip_mono_suffix;
     if let Some(cname) = cell_class
-        && ctx.class_is_error_derived(&cname)
+        && ctx.class_is_error_derived(strip(&cname))
     {
         let packed = 1_i32 | ((torajs_abi::FLAG_ERROR as i32) << 16);
         let cur_block = ctx.cur_block;
@@ -74,23 +77,43 @@ pub(super) fn init_header(
     1
 }
 
-/// The plain class whose own instances the enclosing factory builds
-/// with this cell of `sid`: `__new_C`'s, and those of the clone
-/// `__new_C$$anyw…` taking some parameters as `any`
-/// (`check_monomorph_any_widen`), which builds `C`'s own layout and so
-/// an instance of `C`, wearing its tag and its vtable row. A generic
+/// The class whose factory body this is: `__new_C`, the factory's
+/// all-`any` twin `__new_C$$anyws`, or a clone with some parameters
+/// widened to `any` for a call site handing it `any` arguments
+/// (`__new_C$$anyw0s`). Both take other arguments, not another class:
+/// their instances are C's own, laid out as C's, so they wear C's tag,
+/// Error flag and method table (instanceof, the prototype,
+/// `.constructor`, accessors read through `any` and every tag-keyed
+/// hook read them).
+fn factory_class(name: &str) -> Option<&str> {
+    let rest = name.strip_prefix("__new_")?;
+    let rest = crate::check_monomorph_any_widen::struct_escape::twin_original(rest).unwrap_or(rest);
+    Some(param_widen_original(rest).unwrap_or(rest))
+}
+
+/// [`factory_class`] when the cells this factory builds are that
+/// class's own instances: always in `__new_C` itself, and in a twin or
+/// widened clone of a plain class, which builds the cell `__new_C`
+/// builds. The cell's struct does not decide it: the `__this` literal
+/// resolves against the binding's widened layout and its seeds, so in
+/// `__new_C` and its clones alike it can intern a struct other than
+/// the class alias's while being the class's instance. A generic
 /// class's specializations lay their fields out apart and wear tags of
-/// their own. The cell is `C`'s when its struct is `C`'s own; the
-/// factory's return type cannot say, since a factory that relays its
-/// constructor's answer returns `any`.
-fn factory_class<'c>(ctx: &'c LowerCtx<'_>, sid: StructId) -> Option<&'c str> {
-    let rest = ctx.f.name.strip_prefix("__new_")?;
-    let Some((cname, suffix)) = rest.split_once("$$") else {
-        return Some(rest);
-    };
-    let plain = (ctx.ast.class_type_params.get(cname)).is_none_or(Vec::is_empty);
-    let laid = ctx.aliases.get(cname) == Some(&Type::Obj(sid));
-    (suffix.starts_with("anyw") && plain && laid).then_some(cname)
+/// their own.
+fn own_factory_class<'c>(ctx: &'c LowerCtx<'_>) -> Option<&'c str> {
+    let c = factory_class(&ctx.f.name)?;
+    let own = ctx.f.name.strip_prefix("__new_") == Some(c);
+    (own || (ctx.ast.class_type_params.get(c)).is_none_or(Vec::is_empty)).then_some(c)
+}
+
+/// The fn a parameter-widened clone (`f$$anyw0s`, `f$$anyw0a_2s_r`)
+/// was cut from. Such a clone changes parameters and the return only;
+/// a generic mono (`$$_number`, `$$anywv`) is not one.
+fn param_widen_original(name: &str) -> Option<&str> {
+    let (base, tail) = name.rsplit_once("$$")?;
+    tail.strip_prefix("anyw")?
+        .starts_with(|c: char| c.is_ascii_digit())
+        .then_some(base)
 }
 
 pub(super) fn write_class_tag(
@@ -118,7 +141,7 @@ pub(super) fn write_class_tag(
         return;
     }
     let factory_tag =
-        factory_class(ctx, sid).and_then(|cname| ctx.class_name_to_tag.get(cname).copied());
+        own_factory_class(ctx).and_then(|cname| ctx.class_name_to_tag.get(cname).copied());
     // 404-01 / 405-03 — a GENERIC class's mono factory
     // (`__new_G$$_number` / `__new_G$$anywv`) misses the name lookup
     // above. Its instances need a tag of their own — per FACTORY,
@@ -130,13 +153,13 @@ pub(super) fn write_class_tag(
     // that tag the specialization's layout plus the class's name and
     // method table. Everything else keeps the sid-keyed anon stamp.
     let generic_tag = || {
-        let rest = ctx.f.name.strip_prefix("__new_")?;
+        let rest = factory_class(&ctx.f.name)?;
         let (base, _mono) = rest.split_once("$$")?;
         if !ctx.class_name_to_tag.contains_key(base) {
             return None;
         }
         Some(ctx.anon_stamp_pool.borrow_mut().assign_generic(
-            (&ctx.f.name, true),
+            (&format!("__new_{rest}"), true),
             sid,
             base.to_string(),
         ))
@@ -188,13 +211,15 @@ pub(super) fn write_vtable_ptr(
             // so it wants that class's method table. An alias owner has
             // none and takes the null a non-factory literal takes.
             Some(cname).filter(|c| ctx.class_name_to_tag.contains_key(*c))
-        } else if let Some(c) = factory_class(ctx, sid) {
-            Some(c).filter(|c| ctx.class_name_to_tag.contains_key(*c))
+        } else if let Some(c) =
+            own_factory_class(ctx).filter(|c| ctx.class_name_to_tag.contains_key(*c))
+        {
+            Some(c)
         } else {
-            ctx.f.name.strip_prefix("__new_").filter(|c| {
-                ctx.class_name_to_tag.contains_key(*c)
-                    || c.split_once("$$")
-                        .is_some_and(|(base, _)| ctx.class_name_to_tag.contains_key(base))
+            // a generic class's specialization: one row per mono factory
+            factory_class(&ctx.f.name).filter(|c| {
+                c.split_once("$$")
+                    .is_some_and(|(base, _)| ctx.class_name_to_tag.contains_key(base))
             })
         };
     // a literal that can stand in for an interface wears the row of

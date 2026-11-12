@@ -1,0 +1,4 @@
+narrow 1 1 true true true 1
+narrow2 2 [ "b", "a" ] za zz a!a 0
+narrow3 2 [ "b" ] true
+wide -1 false 1 3 3 é+ü—a é+ü+a a———

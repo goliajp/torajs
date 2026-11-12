@@ -78,8 +78,17 @@ impl<'a> Analysis<'a> {
             self.reflect_write(name, args, scope);
             return true;
         }
+        // §28.1.1 Reflect.apply(m, a, xs) is `m.apply(a, xs)`
+        if let Expr::Ident(ns) = self.ast.get_expr(obj)
+            && ns == "Reflect"
+            && self.resolve(ns, scope).is_none()
+            && name == "apply"
+            && let Some((&m, rest)) = args.split_first()
+        {
+            self.borrowed_call("apply", m, rest, scope);
+        }
         if matches!(name, "call" | "apply") {
-            self.array_proto_call(name, obj, args, scope);
+            self.borrowed_call(name, obj, args, scope);
         }
         if let Expr::Ident(ns) = self.ast.get_expr(obj)
             && ns == "Object"
@@ -120,20 +129,29 @@ impl<'a> Analysis<'a> {
     /// with the elements of `xs`), so an `any` item it stores into `a`
     /// writes `a` as `a.<m>(...items)` does, and an item of another
     /// kind than `a`'s elements (`"x"` into a `number[]`) is a store no
-    /// typed lane holds either.
-    fn array_proto_call(&mut self, call: &str, callee_obj: ExprId, args: &[ExprId], scope: &Scope) {
+    /// typed lane holds either. With `as_push` the method runs as `push`
+    /// does: storing every item.
+    fn array_proto_call(
+        &mut self,
+        call: &str,
+        callee_obj: ExprId,
+        as_push: bool,
+        args: &[ExprId],
+        scope: &Scope,
+    ) {
         use crate::check::Type;
-        let Expr::Member {
-            obj: proto,
-            name: m,
-        } = self.ast.get_expr(callee_obj)
-        else {
+        let Expr::Member { obj: proto, name } = self.ast.get_expr(callee_obj) else {
             return;
         };
-        let m = m.clone();
-        if !matches!(m.as_str(), "push" | "unshift" | "fill" | "splice")
-            || !self.array_proto(*proto, scope)
-        {
+        let m = match name.as_str() {
+            _ if as_push => "push",
+            "push" => "push",
+            "unshift" => "unshift",
+            "fill" => "fill",
+            "splice" => "splice",
+            _ => return,
+        };
+        if !self.array_proto(*proto, scope) {
             return;
         }
         let Some((&a0, rest)) = args.split_first() else {
@@ -142,7 +160,7 @@ impl<'a> Analysis<'a> {
         let items = if call == "apply" {
             &rest[..rest.len().min(1)]
         } else {
-            super::container_methods::written_args(&m, rest)
+            super::container_methods::written_args(self.ast, m, rest)
         };
         if items.is_empty() {
             return;
@@ -160,7 +178,7 @@ impl<'a> Analysis<'a> {
         };
         for &a in items {
             if call != "apply" {
-                self.any_arg_write(&m, a0, rk, a, scope);
+                self.any_arg_write(m, a0, rk, a, scope);
             }
             // the kind each element of `a` is handed: an item's own, a
             // spread item's or the `apply` array's element kind
@@ -179,6 +197,32 @@ impl<'a> Analysis<'a> {
                 && !self.is_idle(a)
             {
                 self.escape_only_seeds.push(rk);
+            }
+        }
+    }
+
+    /// `f.call(...)` / `f.apply(...)` run on the method reads `f` stands
+    /// for: `f` itself when it is a member read, else for a name every
+    /// element-storing method read (`Array.prototype.push`) a
+    /// declaration or assignment of that name anywhere binds, run as
+    /// `push` when the name is bound to another value as well (it may
+    /// hold any function by then). A name in another scope that only
+    /// shares the spelling makes its calls count as stores too, which
+    /// demotes an array that kept its lane.
+    fn borrowed_call(&mut self, call: &str, f: ExprId, args: &[ExprId], scope: &Scope) {
+        let ast = self.ast;
+        let n = match ast.get_expr(f) {
+            Expr::Member { .. } => return self.array_proto_call(call, f, false, args, scope),
+            Expr::Ident(n) => n,
+            _ => return,
+        };
+        let names = self
+            .borrowed_names
+            .get_or_init(|| borrowed_names(ast).into());
+        let names = std::rc::Rc::clone(names);
+        if let Some((reads, other)) = names.get(n) {
+            for &m in reads {
+                self.array_proto_call(call, m, *other, args, scope);
             }
         }
     }
@@ -268,6 +312,55 @@ fn holds_as_is(el: &crate::check::Type, t: &crate::check::Type) -> bool {
         _ => {
             t == el
                 || matches!(el, Type::Nullable(inner, n) if **inner == *t || *t == Type::Null && n.has_null())
+        }
+    }
+}
+
+/// Each name a declaration or an assignment binds to a read of an
+/// element-storing method, with those reads and whether the name is
+/// bound to another value as well.
+pub(super) type BorrowedNames = std::collections::HashMap<String, (Vec<ExprId>, bool)>;
+
+/// [`BorrowedNames`] (`const push = Array.prototype.push`);
+/// [`Analysis::array_proto_call`] checks which of the reads read the
+/// prototype's.
+fn borrowed_names(ast: &crate::ast::Ast) -> BorrowedNames {
+    let stores = |v: &ExprId| {
+        matches!(ast.get_expr(*v), Expr::Member { name, .. }
+            if matches!(name.as_str(), "push" | "unshift" | "fill" | "splice"))
+    };
+    let mut out = BorrowedNames::default();
+    each_binding(ast, |n, v| {
+        if stores(&v) {
+            out.entry(n.clone()).or_default().0.push(v);
+        }
+    });
+    if !out.is_empty() {
+        each_binding(ast, |n, v| {
+            if !stores(&v)
+                && let Some((_, other)) = out.get_mut(n)
+            {
+                *other = true;
+            }
+        });
+    }
+    out
+}
+
+/// Each (name, value) a declaration or an assignment to a name binds.
+fn each_binding(ast: &crate::ast::Ast, mut f: impl FnMut(&String, ExprId)) {
+    let mut stack: Vec<&crate::ast::Stmt> = ast.stmts.iter().collect();
+    while let Some(s) = stack.pop() {
+        if let crate::ast::Stmt::LetDecl { name, init, .. } = s {
+            f(name, *init);
+        }
+        crate::ast_closure_param_tag::push_child_stmts(s, &mut stack);
+    }
+    for e in &ast.exprs {
+        if let Expr::Assign { target, value } = e
+            && let Expr::Ident(n) = ast.get_expr(*target)
+        {
+            f(n, *value);
         }
     }
 }

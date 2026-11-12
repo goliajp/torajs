@@ -540,7 +540,7 @@ mod tests {
     /// A stack view over `parent`: `[header][len][parent][offset]`.
     fn view(parent: *mut u8, offset: u64, len: u64) -> [u64; 4] {
         [
-            (FLAG_STATIC_LITERAL as u64) << 48,
+            torajs_abi::str::STACK_VIEW_HEADER,
             len,
             parent as u64,
             offset,

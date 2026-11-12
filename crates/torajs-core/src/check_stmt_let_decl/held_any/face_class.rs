@@ -1,5 +1,5 @@
 //! The TypeScript rules for a held `any` value read through a binding
-//! declared with a class or a function type.
+//! declared with a class, a function or an array type.
 //!
 //! Such a binding types every read `any` (`check_type_of_ident`), as
 //! its members are read off the value it holds, but its declaration
@@ -21,6 +21,9 @@ use super::face::face;
 pub(crate) fn member_face(c: &Checker, ast: &Ast, recv: &Type, name: &str) -> Option<Type> {
     match recv {
         Type::ClassRef(cls) => class_member(c, ast, cls, name),
+        // an array's methods are checked by the typed call lanes, whose
+        // callback rules no plain signature here states
+        Type::Array(_) => (name == "length").then_some(Type::Number),
         Type::Number | Type::String | Type::Boolean | Type::Function(..) => {
             crate::check_type_of_member::try_family_dispatch(recv, name)?.ok()
         }
@@ -188,7 +191,19 @@ pub(crate) fn check_call(
     let Some((Type::Function(params, _), args)) = callee_face(c, ast, callee, args) else {
         return Ok(());
     };
-    check_params(c, ast, &params, args, "")
+    // a builtin family signature lists its optional parameters too
+    // (`slice(start, end)`), which the typed call's routes let a call
+    // leave out: only the arguments given are held to it
+    let given = match ast.get_expr(callee) {
+        Expr::Member { obj, .. } => match face(c, ast, *obj) {
+            Some(Type::Number | Type::String | Type::Boolean | Type::Function(..)) => {
+                params.len().min(args.len())
+            }
+            _ => params.len(),
+        },
+        _ => params.len(),
+    };
+    check_params(c, ast, &params[..given], args, "")
 }
 
 /// Each argument of a call against its parameter, and a missing one

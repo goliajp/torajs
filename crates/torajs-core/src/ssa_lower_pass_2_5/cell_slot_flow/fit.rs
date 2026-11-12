@@ -124,12 +124,14 @@ impl Scan<'_> {
         elem_obj(self.module, ty)
     }
 
-    /// `bits` are the bits of an `any` a boxed adapter's layout test
-    /// (`__torajs_anyv_struct_fits` / `__torajs_anyv_arr_fits`)
-    /// answered for: the adapter decodes it only on the fitting path,
-    /// so the cell has the slot's layout or one extending it, and an
-    /// array holds such cells in every element. Only an adapter emits
-    /// the test, and it branches on the answer before the decode.
+    /// `bits` are the bits of an `any` a test answered for before this
+    /// decode: a boxed adapter's layout test
+    /// (`__torajs_anyv_struct_fits` / `__torajs_anyv_arr_fits`), which
+    /// the adapter branches on before it decodes, so the cell has the
+    /// slot's layout or one extending it and an array holds such cells
+    /// in every element; or, for a cell slot, a split call's class tag
+    /// test guarding the block, every tag it admits wearing a row that
+    /// extends the slot's layout.
     ///
     /// Exact means no foreign layout, not the slot's layout alone: a
     /// proven decode into a slot of type `slot` records every layout
@@ -141,14 +143,11 @@ impl Scan<'_> {
         let Operand::Value(b) = bits else {
             return false;
         };
-        let proven = self
-            .f
-            .name
-            .starts_with(super::super::any_holds::BOXED_ENTRY_PREFIX)
-            && self
-                .bits_of
-                .get(b)
-                .is_some_and(|av| self.tested.contains(av));
+        let adapter = (self.f.name).starts_with(super::super::any_holds::BOXED_ENTRY_PREFIX)
+            && self.proven.adapter_tested(*b);
+        let proven = adapter
+            || matches!(slot, Type::Obj(sid)
+                if self.proven.class_tested(self.module, self.cur, *b, sid));
         if proven {
             self.paths.borrow_mut().entered_blind(self.module, slot);
         }

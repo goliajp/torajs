@@ -13,8 +13,8 @@
 //!   resolution + static fold handled at ssa_lower.
 //! - **`lhs ?? rhs`** — `Type::Any` lhs → rhs type; `Type::Nullable<T>`
 //!   lhs + rhs of T → T; lhs + rhs of `Nullable<T>` → `Nullable<T>`;
-//!   `Null`/`Undefined` lhs → rhs type; non-nullable lhs → lhs type
-//!   (rhs is dead-branch but still typechecked).
+//!   `Null`/`Undefined` lhs → rhs type; non-nullable lhs: see
+//!   [`nullish_join`].
 //! - **`obj?.field`** (P3.5) — `Type::Any` per spec §13.3.9: hit
 //!   yields boxed field value; miss yields ANY_UNDEF. `Type::Null`/
 //!   `Undefined` obj → `Any`; plain (non-nullable) obj → concrete
@@ -30,6 +30,9 @@ use crate::ast::{Ast, Expr, ExprId};
 use crate::check::{Checker, Type, is_known_builtin_global};
 use crate::check_type_ann::resolve_type_ann_full;
 use crate::check_type_of_call_generic_ident::context::type_of_ann;
+
+mod nullish_join;
+use nullish_join::join;
 
 pub(crate) fn check_typeof(checker: &mut Checker, ast: &Ast, expr: ExprId) -> Result<Type, String> {
     // `typeof C` on a type-only class is a value use too (TS1361);
@@ -137,12 +140,7 @@ pub(crate) fn check_nullish(
         Type::Nullable(inner, _) => Some((**inner).clone()),
         Type::Null => None,
         Type::Undefined => None,
-        other => {
-            // ES §13.4.2 — non-nullable typed lhs is a static no-op;
-            // result is lhs's type (rhs dead-branch but still typed).
-            let _ = rhs_ty;
-            return Ok(other.clone());
-        }
+        other => return Ok(join(checker, ast, (lhs, other), (rhs, &rhs_ty))),
     };
     // If lhs was Null/Undefined literal, the answer is just rhs's type.
     let Some(inner) = lhs_inner else {

@@ -203,7 +203,7 @@ pub(crate) fn rewrite_args(
             FetchRead::Any => (ANY, ANY_REQUEST),
         };
         if !toplevel_binds(ast, helper) {
-            ast.generator_twin_requests.insert(request.to_string());
+            ast.recompile_requests.insert(request.to_string());
             continue;
         }
         let ret = returned(types, callee, call);

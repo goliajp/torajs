@@ -13,6 +13,7 @@
 use std::cell::Cell;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
+use super::class_crossing::names_class;
 use crate::check::Type;
 
 thread_local! {
@@ -157,7 +158,20 @@ fn pair(to: &Type, from: &Type, structs: Option<&HashMap<String, Type>>, flags: 
         }
         (T::Union(ts), f) => ts.iter().for_each(|t| pair(t, f, structs, flags)),
         (t, T::Union(fs)) => fs.iter().for_each(|f| pair(t, f, structs, flags)),
-        (T::ClassRef(_), T::ClassRef(_)) => {}
+        // a placeholder naming no class (an interface or a generic
+        // alias closing its cycle, a builtin) is an object type: the
+        // crossings name only classes
+        (T::ClassRef(_), T::ClassRef(_)) => match (names_class(to), names_class(from)) {
+            (true, true) | (false, false) => {}
+            (false, true) => flags.into_object = true,
+            (true, false) => flags.object_into_class = true,
+        },
+        // the fields a placeholder naming no class declares are not at
+        // hand: each field value may stand where anything it names is
+        // expected
+        (T::ClassRef(_), T::Struct(fs)) if !names_class(to) => {
+            fs.iter().for_each(|(_, f)| rest(to, f, flags));
+        }
         (T::ClassRef(c), T::Struct(fs)) => {
             flags.object_into_class = true;
             match structs.and_then(|s| s.get(c)) {
@@ -166,7 +180,9 @@ fn pair(to: &Type, from: &Type, structs: Option<&HashMap<String, Type>>, flags: 
             }
         }
         (T::Struct(ts), T::Struct(fs)) => fields((ts, fs), structs, flags),
-        (T::Struct(_), T::ClassRef(_)) => flags.into_object = true,
+        // a value of a placeholder naming no class is an object already:
+        // whatever instance it holds was noted where it entered one
+        (T::Struct(_), T::ClassRef(_)) => flags.into_object |= names_class(from),
         // whoever calls a `from` where a `to` is expected passes it what
         // `to`'s parameters take, and takes back what `from` returns
         (T::Function(tps, tr), T::Function(fps, fr)) => {
@@ -217,11 +233,16 @@ fn fields(
 /// where anything `to` mentions is expected.
 fn rest(to: &Type, from: &Type, flags: &mut Flags) {
     let any = mentions(from, &|t| matches!(t, Type::Any));
-    let class = mentions(from, &|t| matches!(t, Type::ClassRef(_)));
-    let object = mentions(from, &|t| matches!(t, Type::Struct(_)));
-    // a function taking a class instance, handed to the any lane, may
-    // be called with any value there
-    let takes_class = |t: &Type| matches!(t, Type::Function(ps, _) if ps.iter().any(|p| mentions(p, &class_like)));
+    let class = mentions(from, &|t| matches!(t, Type::ClassRef(_)) && names_class(t));
+    let object = mentions(from, &|t| match t {
+        Type::Struct(_) => true,
+        Type::ClassRef(_) => !names_class(t),
+        _ => false,
+    });
+    // a function taking a class instance (or a value of a placeholder,
+    // which may be one), handed to the any lane, may be called with any
+    // value there
+    let takes_class = |t: &Type| matches!(t, Type::Function(ps, _) if ps.iter().any(|p| mentions(p, &|t| matches!(t, Type::ClassRef(_) | Type::TypeVar(_)))));
     flags.any_into_class |= any && mentions(to, &class_like)
         || mentions(to, &|t| matches!(t, Type::Any)) && mentions(from, &takes_class);
     flags.object_into_class |= object && mentions(to, &class_like);
@@ -230,12 +251,21 @@ fn rest(to: &Type, from: &Type, flags: &mut Flags) {
 
 /// A class type, or a type parameter a specialization may make one.
 fn class_like(t: &Type) -> bool {
-    matches!(t, Type::ClassRef(_) | Type::TypeVar(_))
+    match t {
+        Type::TypeVar(_) => true,
+        Type::ClassRef(_) => names_class(t),
+        _ => false,
+    }
 }
 
-/// An object type, or a type parameter a specialization may make one.
+/// An object type (a placeholder naming no class among them), or a
+/// type parameter a specialization may make one.
 fn object_like(t: &Type) -> bool {
-    matches!(t, Type::Struct(_) | Type::TypeVar(_))
+    match t {
+        Type::Struct(_) | Type::TypeVar(_) => true,
+        Type::ClassRef(_) => !names_class(t),
+        _ => false,
+    }
 }
 
 /// Whether `t` or a type inside it is one `hit` picks.

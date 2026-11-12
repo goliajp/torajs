@@ -1,4 +1,5 @@
-//! The tests that send a typed call off its static path: a raised
+//! The tests that send a typed call off its static path: a raised bit
+//! of the receiver's class in the class-touched table, a raised
 //! `FLAG_OBJ_USER_PROTO`, and an own property of the method's name in
 //! the instance's expando dict.
 
@@ -9,11 +10,13 @@ use crate::ssa_lower::LowerCtx;
 /// are its high half).
 const USER_PROTO_BIT: i32 = (torajs_abi::FLAG_OBJ_USER_PROTO as i32) << 16;
 
-/// What sends a call off the static path: a raised
-/// `FLAG_OBJ_USER_PROTO` (`reparent`), an own property of the name
-/// `shadow` in the instance's expando dict.
+/// What sends a call off the static path: a user write to a prototype
+/// on the chain of the class whose slot `touched` names in the
+/// class-touched table, a raised `FLAG_OBJ_USER_PROTO` (`reparent`),
+/// an own property of the name `shadow` in the instance's expando dict.
 #[derive(Clone, Copy)]
 pub(super) struct Guard<'n> {
+    pub(super) touched: Option<u32>,
     pub(super) reparent: bool,
     pub(super) shadow: Option<&'n str>,
 }
@@ -67,6 +70,15 @@ pub(super) fn split_on_guard(
     crate::ssa::BlockId,
 ) {
     let (dyn_blk, static_blk, join_blk) = (ctx.f.add_block(), ctx.f.add_block(), ctx.f.add_block());
+    if let Some(slot) = guard.touched {
+        let next = match guard.reparent || guard.shadow.is_some() {
+            true => ctx.f.add_block(),
+            false => static_blk,
+        };
+        let hit = class_touched(ctx, slot);
+        cond_br(ctx, hit, dyn_blk, next);
+        ctx.cur_block = next;
+    }
     if guard.reparent {
         let next = match guard.shadow {
             Some(_) => ctx.f.add_block(),
@@ -140,6 +152,40 @@ fn own_key_branch(
         None,
     );
     cond_br(ctx, Operand::Value(own), hit, miss);
+}
+
+/// Whether slot `slot` of the class-touched table carries
+/// `CLASS_TOUCHED_PROTO`: one load at a constant offset, no call.
+fn class_touched(ctx: &mut LowerCtx<'_>, slot: u32) -> Operand {
+    let table = ctx.f.append_inst(
+        ctx.cur_block,
+        InstKind::GlobalRef(crate::ssa::consts::CLASS_TOUCHED_SYM.to_string()),
+        Type::Ptr,
+        None,
+    );
+    let word = ctx.f.append_inst(
+        ctx.cur_block,
+        InstKind::Load(Type::I32, Operand::Value(table), u64::from(slot) * 4),
+        Type::I32,
+        None,
+    );
+    let masked = ctx.f.append_inst(
+        ctx.cur_block,
+        InstKind::BinOp(
+            crate::ssa::BinOp::And,
+            Operand::Value(word),
+            Operand::ConstI32(torajs_abi::dynobj::CLASS_TOUCHED_PROTO as i32),
+        ),
+        Type::I32,
+        None,
+    );
+    let hit = ctx.f.append_inst(
+        ctx.cur_block,
+        InstKind::ICmp(IPred::Ne, Operand::Value(masked), Operand::ConstI32(0)),
+        Type::Bool,
+        None,
+    );
+    Operand::Value(hit)
 }
 
 /// Whether struct `recv` carries `FLAG_OBJ_USER_PROTO`.

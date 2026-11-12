@@ -16,6 +16,7 @@
 
 use super::*;
 
+mod fn_this_param;
 mod inline_obj;
 mod predicate;
 mod type_query;

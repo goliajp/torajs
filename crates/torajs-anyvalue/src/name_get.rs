@@ -28,9 +28,7 @@ use core::sync::atomic::{AtomicU64, Ordering};
 
 use torajs_rc::Tag;
 
-use crate::nanbox::{
-    AnyValue, VALUE_UNDEFINED, as_void_ptr, is_cell, is_null, is_short_str, is_undefined,
-};
+use crate::nanbox::{AnyValue, VALUE_UNDEFINED, as_void_ptr, is_cell, is_null, is_undefined};
 
 unsafe extern "C" {
     /// torajs-str — fresh rc=1 Str from raw bytes.
@@ -142,13 +140,15 @@ pub unsafe extern "C" fn __torajs_any_name_get(recv: AnyValue) -> AnyValue {
             return closure_name(ptr);
         }
         if tag == Tag::Obj as u16 {
-            // The struct arm this getter never had — twin of the one
-            // in `len_get`. A `name` field / `get name()` / expando
-            // are own properties and all three read undefined here.
+            // The struct arm — twin of the one in `len_get`. A `name`
+            // field / `get name()` / expando answer as own properties;
+            // anything else is the ordinary walk of the chain: a class
+            // method `name`, or the prototype's accessor once a write
+            // to the class prototype retired the class tables.
             if let Some(v) = crate::struct_probe::struct_own_named(ptr, recv, b"name") {
                 return v;
             }
-            return VALUE_UNDEFINED;
+            return crate::member_get_receiver::get_named(recv, b"name");
         }
         if tag == Tag::DynObj as u16 {
             // Own-property probe for the literal key "name" — the
@@ -354,8 +354,10 @@ pub unsafe extern "C" fn __torajs_fnsig_to_primitive_str(
     }
 }
 
-/// §20.2.3.5 for a BOUND cell — the native-code form spelled with
-/// the TARGET's name, which is where JSC (so bun) puts it. The
+/// §20.2.3.5 for a cell minted at run time with no registry row: a
+/// function-kind constructor under its initial name, or a BOUND cell
+/// — the native-code form spelled with the TARGET's name, which is
+/// where JSC (so bun) puts it. The
 /// compiler's old static bind wrapper answered this off its fn-name
 /// registry row; a bound CELL has no row, so it printed the anonymous
 /// form while its own `.name` said `"bound add"` (566-04). That name
@@ -366,44 +368,14 @@ pub unsafe extern "C" fn __torajs_fnsig_to_primitive_str(
 /// `ptr` is a live `Tag::Closure` cell.
 pub(crate) unsafe fn bound_native_form(ptr: *mut c_void) -> Option<*mut u8> {
     unsafe {
+        if let Some(form) = crate::method_value::ctor::fn_kind_native_form(ptr) {
+            return Some(form);
+        }
         crate::method_bind::bound_cell_meta(ptr)?;
         let name = closure_name_str(ptr);
         let form = __torajs_fn_native_form_from_cell(name as *const u8);
         __torajs_str_drop(name as *mut c_void);
         Some(form)
-    }
-}
-
-/// §20.2.3.2 steps 12-14 — the target's contribution to a bound
-/// function's name is `Get(Target, "name")`, and a result that is not
-/// a String becomes the empty string.
-///
-/// The target's INTRINSIC name is a different thing, and the
-/// difference is the whole point of the step: `defineProperty(f,
-/// "name", {value: "target"})`, `delete f.name`, and a `name` set to
-/// a number are each observable here and none of them touch what the
-/// registry knows. Going through the full read also picks up the
-/// deleted-name tombstone and, for a bound-over-bound chain, the
-/// inner cell's own expando.
-///
-/// # Safety
-/// `target` is a live closure-shaped cell pointer.
-pub(crate) unsafe fn bound_target_name_str(target: u64) -> *mut u8 {
-    unsafe {
-        let got = __torajs_any_name_get(crate::nanbox_encode::__torajs_anyv_box_from_pair(
-            4,
-            target as i64,
-        ));
-        let is_str = is_short_str(got)
-            || (is_cell(got)
-                && (as_void_ptr(got).cast::<u8>().add(4) as *const u16).read() == Tag::Str as u16);
-        if !is_str {
-            crate::nanbox_ffi::__torajs_anyv_rc_dec(got);
-            return __torajs_str_alloc(c"".as_ptr() as *const u8, 0);
-        }
-        let s = crate::nanbox_ffi::__torajs_anyv_to_str(got).cast::<u8>();
-        crate::nanbox_ffi::__torajs_anyv_rc_dec(got);
-        s
     }
 }
 
@@ -413,7 +385,7 @@ pub(crate) unsafe fn bound_target_name_str(target: u64) -> *mut u8 {
 /// Recursive over bound-cell targets (chunk 719 — ES §20.2.3.2
 /// SetFunctionName: `"bound " + targetName`, nesting concatenates
 /// outside-in), through the target's full `name` READ rather than its
-/// intrinsic name — see [`bound_target_name_str`].
+/// intrinsic name — see `method_bind::name`.
 ///
 /// # Safety
 /// `ptr` is a live `Tag::Closure` cell.

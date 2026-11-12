@@ -1,0 +1,14 @@
+alone
+picked string
+5 no foo
+1
+undefined arg
+true undefined
+get true
+size true
+in fn 1
+7 1 1 Map(1) {
+  "k": 7,
+}
+true 2 object false
+true false object null fallback undefined

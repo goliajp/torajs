@@ -20,7 +20,8 @@ use core::ptr::NonNull;
 
 use torajs_rc::{__torajs_rc_inc, FLAG_SPLIT_BLOCK, FLAG_STATIC_LITERAL, HeapHeader, Tag};
 
-use crate::layout::{STR_DATA_OFF, STR_FLAG_IS_LATIN1, STR_LEN_OFF};
+use crate::arg_read::{ArgRead, OwnedArg};
+use crate::layout::STR_LEN_OFF;
 use crate::split::byte_sep;
 use crate::split::count::out_count;
 use crate::split::pool::{self, ARR_HDR_SIZE};
@@ -37,21 +38,7 @@ pub(crate) unsafe fn str_len(p: *const u8) -> u32 {
     unsafe { (p.add(STR_LEN_OFF) as *const u32).read() }
 }
 
-/// Read a Str's `(payload_bytes, code_unit_count, is_latin1)` view.
-/// Used by the split entry to size scans + decide stride.
-#[inline]
-pub(super) unsafe fn str_view<'a>(p: *const u8) -> (&'a [u8], u32, bool) {
-    let length = unsafe { (p.add(STR_LEN_OFF) as *const u32).read() };
-    let header = unsafe { &*(p as *const HeapHeader) };
-    let is_latin1 = (header.flags & STR_FLAG_IS_LATIN1) != 0;
-    let byte_cnt = if is_latin1 {
-        length as usize
-    } else {
-        (length as usize) * 2
-    };
-    let payload = unsafe { core::slice::from_raw_parts(p.add(STR_DATA_OFF), byte_cnt) };
-    (payload, length, is_latin1)
-}
+pub(super) use crate::lookup::str_view;
 
 /// Widen a Latin-1 byte payload to UTF-16 LE — each input byte
 /// becomes a `(byte, 0)` u16 pair. Used when the haystack is
@@ -319,6 +306,16 @@ unsafe fn fill_substrs<const PARENT_RC: bool>(
 /// Both `s` and `sep` must be valid Str heap blocks.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn __torajs_str_split(s: *const u8, sep: *const u8) -> *mut u8 {
+    unsafe { split_with::<OwnedArg>(s, sep) }
+}
+
+/// [`__torajs_str_split`]'s body; `R` reads the separator (the
+/// receiver is always an owned Str: it parents the products).
+///
+/// # Safety
+/// `s` must be a valid Str heap block; `sep` a block `R` reads.
+#[inline(always)]
+pub unsafe fn split_with<R: ArgRead>(s: *const u8, sep: *const u8) -> *mut u8 {
     // V0.2 P14-S9 — hoist `FLAG_STATIC_LITERAL` check on `parent` once;
     // the inline-substr fill loop monomorphizes via `PARENT_RC` so the
     // dominant `.rodata`-string bench shape (`"...".split(" ")` in a
@@ -327,13 +324,14 @@ pub unsafe extern "C" fn __torajs_str_split(s: *const u8, sep: *const u8) -> *mu
     // parent also early-returns for static literals, so balance holds.
     let parent_static = unsafe { parent_is_static_literal(s) };
     let (s_payload, _, s_latin1) = unsafe { str_view(s) };
-    let (sep_payload, _, sep_latin1) = unsafe { str_view(sep) };
+    let (sep_buf, sep_len, sep_latin1) = unsafe { R::read(s_latin1, sep) };
+    let sep_payload = sep_buf.as_ref();
     // The shape nearly every split in the corpus has — a Latin-1
     // string cut on one byte — takes the single-pass lane; everything
     // else (UTF-16 on either side, multi-byte or empty separators)
     // goes through the general two-pass build, kept out of line so
     // this entry keeps a small frame.
-    if s_latin1 && sep_latin1 && sep_payload.len() == 1 && !s_payload.is_empty() {
+    if s_latin1 && sep_latin1 && sep_len == 1 && !s_payload.is_empty() {
         let target = sep_payload[0];
         if parent_static {
             if let Some(block) = unsafe { byte_sep::split_byte_sep::<false>(s, s_payload, target) }
@@ -346,7 +344,7 @@ pub unsafe extern "C" fn __torajs_str_split(s: *const u8, sep: *const u8) -> *mu
             return block;
         }
     }
-    unsafe { split_general(s, sep, parent_static) }
+    unsafe { split_general::<R>(s, sep, parent_static) }
 }
 
 /// The general two-pass build: `out_count` sizes the block, then
@@ -359,9 +357,10 @@ pub unsafe extern "C" fn __torajs_str_split(s: *const u8, sep: *const u8) -> *mu
 /// Both `s` and `sep` must be valid Str heap blocks.
 #[cold]
 #[inline(never)]
-unsafe fn split_general(s: *const u8, sep: *const u8, parent_static: bool) -> *mut u8 {
+unsafe fn split_general<R: ArgRead>(s: *const u8, sep: *const u8, parent_static: bool) -> *mut u8 {
     let (s_payload, s_len_cu, s_latin1) = unsafe { str_view(s) };
-    let (sep_payload, sep_len_cu, sep_latin1) = unsafe { str_view(sep) };
+    let (sep_buf, sep_len_cu, sep_latin1) = unsafe { R::read(s_latin1, sep) };
+    let sep_payload = sep_buf.as_ref();
     let stride: usize = if s_latin1 { 1 } else { 2 };
 
     // Canonical-encoding short-circuit + needle widening, mirroring
@@ -462,6 +461,7 @@ pub unsafe extern "C" fn __torajs_str_split_no_sep(s: *const u8) -> *mut u8 {
 mod tests {
     use super::*;
     use crate::block::{__torajs_str_free, StrBlock};
+    use crate::layout::{STR_DATA_OFF, STR_FLAG_IS_LATIN1};
     use crate::split::iter::{__torajs_split_iter_init, __torajs_split_iter_next, SplitIter};
     use alloc::{vec, vec::Vec};
 

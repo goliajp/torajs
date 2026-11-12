@@ -154,6 +154,8 @@ pub(crate) fn declare(module: &mut Module, fn_table: &mut crate::ssa::FnTable) -
     // Its `Array<Any>`-slot sibling: the boxed array cell itself,
     // shared, or a TypeError.
     let _ = decl!("__torajs_arr_cell_from_any", [Any], Ptr);
+    // The same, passing `null` / `undefined` as NULL with no throw.
+    let _ = decl!("__torajs_arr_cell_or_nullish_from_any", [Any], Ptr);
     // The last-owner release of an array of fields-all-scalar struct
     // cells — resolved by name in `ssa_lower_emit_drop_value::leaf_arr`
     // (sized, with the sid `cell_size::settle` reads and drops) and

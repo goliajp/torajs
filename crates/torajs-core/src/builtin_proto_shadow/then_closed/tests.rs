@@ -248,4 +248,6 @@ fn a_reserved_namespace_reads_as_its_global() {
         assert_eq!(why(src), None, "{src}");
     }
     assert_eq!(why("__torajs_zz(1);"), Some("helper"));
+    // the tick queue's kernel only queues the callback it is handed
+    assert_eq!(why("__torajs_next_tick(() => console.log(1));"), None);
 }

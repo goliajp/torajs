@@ -12,13 +12,14 @@
 //! RFC 20260712-string-proto-cluster chunk A2.
 
 use crate::block::StrBlock;
+use crate::layout::{STR_DATA_OFF, STR_FLAG_IS_LATIN1};
 use crate::max_len::{__torajs_str_too_long, str_len_of};
 
 /// Allocate a fresh owned Str holding the `src` payload bytes under
 /// `is_latin1`, narrowing a UTF-16 payload to Latin-1 when every
 /// unit fits. `src` must be aligned to the encoding's code-unit
 /// stride (callers pass whole-unit byte ranges).
-pub(crate) fn alloc_units_canonical(src: &[u8], is_latin1: bool) -> *mut u8 {
+pub fn alloc_units_canonical(src: &[u8], is_latin1: bool) -> *mut u8 {
     if !is_latin1 {
         let all_narrow = src
             .as_chunks::<2>()
@@ -46,6 +47,67 @@ pub(crate) fn alloc_units_canonical(src: &[u8], is_latin1: bool) -> *mut u8 {
         dst.copy_from_slice(src);
     }
     block.into_raw()
+}
+
+/// A fresh owned Str holding the `length` code units at `src`, read
+/// under the encoding `latin1` says: a window of a UTF-16 string can
+/// hold Latin-1 units only, and comes out Latin-1. The Latin-1 path
+/// carries neither the scan nor the narrowing; a UTF-16 result, and a
+/// payload past the pool's classes, take the shared entry.
+///
+/// # Safety
+///
+/// `src` must point at `length` code units of that encoding.
+#[inline(always)]
+pub(crate) unsafe fn window_to_owned(src: *const u8, length: u32, latin1: bool) -> *mut u8 {
+    let narrow = !latin1 && unsafe { wide_units_fit_latin1(src, length) };
+    let out = if latin1 || narrow {
+        match StrBlock::pop_pooled(length, length, STR_FLAG_IS_LATIN1) {
+            Some(block) => block.into_raw(),
+            None => unsafe { crate::block_ffi::__torajs_str_alloc_pooled_enc(length.into(), 1) },
+        }
+    } else {
+        unsafe { crate::block_ffi::__torajs_str_alloc_pooled_enc(length.into(), 0) }
+    };
+    let dst = unsafe { out.add(STR_DATA_OFF) };
+    if narrow {
+        unsafe { narrow_units_into(src, dst, length) };
+    } else {
+        let bytes = crate::layout::byte_capacity(length, latin1) as usize;
+        unsafe { core::ptr::copy_nonoverlapping(src, dst, bytes) };
+    }
+    out
+}
+
+/// Whether every one of the `units` UTF-16 code units at `src` fits
+/// Latin-1. Out of line and compiled for size: a caller asks it only of
+/// a UTF-16 source, and keeps its Latin-1 path free of the scan.
+///
+/// # Safety
+///
+/// `src` must point at `2 * units` readable bytes.
+#[cold]
+#[inline(never)]
+#[optimize(size)]
+unsafe fn wide_units_fit_latin1(src: *const u8, units: u32) -> bool {
+    let bytes = unsafe { core::slice::from_raw_parts(src, 2 * units as usize) };
+    bytes.as_chunks::<2>().0.iter().all(|u| u[1] == 0)
+}
+
+/// Write the low byte of each of the `units` UTF-16 code units at `src`
+/// to `dst`, the Latin-1 spelling of units that all fit it.
+///
+/// # Safety
+///
+/// `src` must point at `2 * units` readable bytes, `dst` at `units`
+/// writable ones.
+#[cold]
+#[inline(never)]
+#[optimize(size)]
+unsafe fn narrow_units_into(src: *const u8, dst: *mut u8, units: u32) {
+    for i in 0..units as usize {
+        unsafe { dst.add(i).write(*src.add(2 * i)) };
+    }
 }
 
 /// [`alloc_units_canonical`] for a payload an escaper built longer

@@ -49,12 +49,9 @@ pub(crate) use prune::prune_unresolved_captures;
 ///
 /// Returns the original-name → clone-name map, whose keys the caller
 /// feeds to the lower-side skip set, and the clones' id pairs. With
-/// `carry` (a generic specialization) each clone carries its
-/// speculative `__cm_` rewrites onto its own ids here, and the caller
-/// restores the ones the spec check demotes
-/// (`check_monomorph_clone_tables::check_clone`). A widened clone of a
-/// plain function keeps them: its `any` parameter reaches a class
-/// method through the rewrite's checked cast into the class's layout.
+/// `carry` the spec body and each clone carry their speculative `__cm_`
+/// rewrites onto their own ids here, and the caller restores the ones
+/// the spec check demotes (`check_monomorph_clone_tables::restore_clone`).
 /// Lowering order is safe regardless of stmt position:
 /// `partition_closure_decls` defers every closure body behind the
 /// plain fns, so the spec's construction sites always lower first.
@@ -78,6 +75,9 @@ pub(crate) fn clone_spec_closures(
         &rename,
     );
     crate::check_monomorph_ctor_face::carry_sites(owned_ast, spec_body_id_map);
+    if carry {
+        crate::check_monomorph_clone_tables::carry_speculative(owned_ast, spec_body_id_map);
+    }
 
     while let Some(orig) = queue.pop_front() {
         if rename.contains_key(&orig) {
@@ -107,7 +107,7 @@ pub(crate) fn clone_spec_closures(
                 *ann = substitute_in_ann(ann, subst);
             }
         }
-        carry_tables(owned_ast, &id_map, carry);
+        carry_tables(owned_ast, &mut id_map, subst, carry);
         collect_lifted_refs(owned_ast, &id_map, &mut queue, &mut rewrite_sites, &rename);
         crate::check_monomorph_ctor_face::carry_sites(owned_ast, &id_map);
         // Name-keyed side tables must mirror BEFORE the clone checks:
@@ -176,19 +176,18 @@ pub(crate) fn clone_spec_closures(
     (rename, clone_ids)
 }
 
-/// Carry a closure clone's ExprId-keyed entries onto its ids: the
-/// destructuring groups, the awaits and the packed rest calls, as the
-/// spec body clone does (the remaining table sweep is a recorded
-/// follow-up, kept identical for both clones), and with `carry` the
-/// speculative rewrites.
-fn carry_tables(owned_ast: &mut Ast, id_map: &[(ExprId, ExprId)], carry: bool) {
-    let groups: Vec<(ExprId, i64)> = (id_map.iter())
-        .filter_map(|&(old, new)| owned_ast.ary_destr_groups.get(&old).map(|&n| (new, n)))
-        .collect();
-    owned_ast.ary_destr_groups.extend(groups);
-    crate::check_monomorph_clone_tables::carry_awaits(owned_ast, id_map);
-    crate::check_monomorph_clone_tables::carry_rest_packed(owned_ast, id_map);
-    crate::check_monomorph_clone_tables::carry_guarded_writes(owned_ast, id_map);
+/// Carry a closure clone's ExprId-keyed entries onto its ids, as the
+/// spec body clone does: the shared side-table list (whose side
+/// expression copies join `id_map`), the stated type arguments with
+/// `subst` applied, and with `carry` the speculative rewrites.
+fn carry_tables(
+    owned_ast: &mut Ast,
+    id_map: &mut Vec<(ExprId, ExprId)>,
+    subst: &[(String, String)],
+    carry: bool,
+) {
+    crate::ast::carry_pairs(owned_ast, id_map);
+    crate::check_monomorph_clone_tables::carry_type_args(owned_ast, id_map, subst);
     if carry {
         crate::check_monomorph_clone_tables::carry_speculative(owned_ast, id_map);
     }

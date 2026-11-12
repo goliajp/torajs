@@ -8,9 +8,10 @@
 //!   materializing).
 //! - Substr-trim stack-write fast path (delegates to
 //!   [`crate::ssa_lower_substr_trim_into::try_emit`]).
+//! - The five searches, on the Str lane's argument road
+//!   ([`crate::ssa_lower_str_str_intrinsic::view_args::lower_substr_search`]).
 //! - View-aware fast paths backed by `substr_*` intrinsics
-//!   (`charCodeAt`, `codePointAt`, `startsWith`, `endsWith`,
-//!   `includes`, `indexOf`, `slice`, `substring`, `trim`/`trimStart`/
+//!   (`charCodeAt`, `codePointAt`, `slice`, `substring`, `trim`/`trimStart`/
 //!   `trimEnd`).
 //! - Materialize-then-route fallback that calls `substr_to_owned`
 //!   and replays the resulting Str through the matching
@@ -128,15 +129,21 @@ pub(crate) fn try_dispatch(
     {
         return Some(v);
     }
+    if matches!(
+        method,
+        "indexOf" | "lastIndexOf" | "includes" | "startsWith" | "endsWith"
+    ) {
+        return Some(
+            crate::ssa_lower_str_str_intrinsic::view_args::lower_substr_search(
+                ctx, method, args, recv_op,
+            ),
+        );
+    }
     // View-aware fast paths — read bytes from
     // parent + offset directly, no per-call malloc.
     let view_aware = match method {
         "charCodeAt" => Some((ctx.intrinsics.substr_char_code_at, Type::F64)),
         "codePointAt" => Some((ctx.intrinsics.substr_code_point_at, Type::I64)),
-        "startsWith" => Some((ctx.intrinsics.substr_starts_with, Type::Bool)),
-        "endsWith" => Some((ctx.intrinsics.substr_ends_with, Type::Bool)),
-        "includes" => Some((ctx.intrinsics.substr_includes, Type::Bool)),
-        "indexOf" => Some((ctx.intrinsics.substr_index_of, Type::I64)),
         "slice" => Some((ctx.intrinsics.substr_slice, Type::Substr)),
         "substring" => Some((ctx.intrinsics.substr_substring, Type::Substr)),
         "trim" => Some((ctx.intrinsics.substr_trim, Type::Substr)),
@@ -212,11 +219,6 @@ pub(crate) fn try_dispatch(
                 "trimEnd" | "trimRight" => (ctx.intrinsics.str_trim_end, Type::Str),
                 "padStart" => (ctx.intrinsics.str_pad_start, Type::Str),
                 "padEnd" => (ctx.intrinsics.str_pad_end, Type::Str),
-                "startsWith" => (ctx.intrinsics.str_starts_with, Type::Bool),
-                "endsWith" => (ctx.intrinsics.str_ends_with, Type::Bool),
-                "includes" => (ctx.intrinsics.str_includes, Type::Bool),
-                "indexOf" => (ctx.intrinsics.str_index_of, Type::I64),
-                "lastIndexOf" => (ctx.intrinsics.str_last_index_of, Type::I64),
                 "localeCompare" => (ctx.intrinsics.str_locale_compare, Type::I64),
                 // V3-18 wedge — Substr.search routes
                 // through str_index_of after
@@ -231,6 +233,8 @@ pub(crate) fn try_dispatch(
                     panic!("ssa-lower: unsupported Substr method `{other}`")
                 }
             };
+            let target =
+                crate::ssa_lower_str_str_intrinsic::view_args::twin(ctx, target, &mut argv);
             let v = ctx
                 .f
                 .append_inst(ctx.cur_block, InstKind::Call(target, argv), ret_ty, None);

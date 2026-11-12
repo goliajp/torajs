@@ -4,10 +4,10 @@
 //! executable's path, the working directory and the process's start
 //! come from their own calls. No HTTP client is reached yet.
 
-use core::ffi::{CStr, c_void};
+use core::ffi::c_void;
 use core::sync::atomic::AtomicU32;
 
-use crate::host::NoHttpClient;
+use crate::host::{HttpError, HttpRequest, HttpResponse};
 use crate::safe::{Errno, write};
 use crate::sysno::*;
 use crate::win32::*;
@@ -154,6 +154,13 @@ pub(super) fn self_exe_path(buf: &mut [u8]) -> Option<usize> {
     Some(len)
 }
 
+/// The canonical path takes `GetFinalPathNameByHandleW`, which is not
+/// among the imports yet: the host does not answer.
+#[inline]
+pub(super) fn self_exe_realpath(_buf: &mut [u8; 4096]) -> Option<usize> {
+    None
+}
+
 /// Each return address as its offset into the executable, one per
 /// line, for a symbolizer reading the image to resolve.
 #[inline]
@@ -248,6 +255,6 @@ pub(super) fn main_stack_size(limit: u64) -> u64 {
 
 /// Windows gives the runtime no HTTP client yet.
 #[inline]
-pub(super) fn http_get(_url: &CStr, _body: &mut Vec<u8>) -> Result<i64, NoHttpClient> {
-    Err(NoHttpClient)
+pub(super) fn http_send(_req: &HttpRequest<'_>, _resp: &mut HttpResponse) -> Result<(), HttpError> {
+    Err(HttpError::NoClient)
 }

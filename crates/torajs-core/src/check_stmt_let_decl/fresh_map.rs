@@ -18,7 +18,7 @@ pub(super) fn record_fresh_map_ty(checker: &mut Checker, ast: &Ast, init: ExprId
 
 /// An unannotated `new Map<K, V>()` is the Map its type arguments
 /// spell — `check_map` never sees them and answers `Map<any, any>`.
-pub(super) fn map_ty_from_type_args(checker: &Checker, ast: &Ast, init: ExprId, ty: Type) -> Type {
+pub(crate) fn map_ty_from_type_args(checker: &Checker, ast: &Ast, init: ExprId, ty: Type) -> Type {
     match ast.get_expr(init) {
         Expr::New {
             class_name,

@@ -9,33 +9,38 @@
 //! shared [[Prototype]] of every per-generator `.prototype` object.
 //! Async generators mirror the trio under §27.4.
 //!
-//! tr mints each kind's trio lazily as dynobj singletons (the same
-//! immortal-singleton shape as `builtin_proto.rs`), wired with the
-//! spec attribute flags via the DefineOwnProperty kernel:
+//! tr mints each kind's trio lazily as immortal singletons (the same
+//! shape as `builtin_proto.rs`), wired with the spec attribute flags
+//! via the DefineOwnProperty kernel:
 //!
 //! - fn_proto.constructor → ctor            {W:0, E:0, C:1} §27.3.3.1
 //! - fn_proto.prototype   → gen_proto       {W:0, E:0, C:1} §27.3.3.2
+//! - fn_proto[@@toStringTag] → "GeneratorFunction" {W:0, E:0, C:1} §27.3.3.3
 //! - fn_proto.[[Prototype]] → Function.prototype (internal
 //!   PROTO_SLOT_KEY entry)
-//! - ctor.name            → "GeneratorFunction" {W:0, E:0, C:1}
-//! - ctor.length          → 1               {W:0, E:0, C:1}
-//! - ctor.prototype       → fn_proto        {W:0, E:0, C:0} §27.3.2.1
+//! - ctor: the `%GeneratorFunction%` function (`fnkind_ctor`)
 //! - gen_proto.constructor → fn_proto       {W:0, E:0, C:1} §27.5.1.1
 //!
-//! Known boundary: `%GeneratorFunction%` is a dynobj, not a callable
-//! cell — `typeof` answers "object" and dynamic construction
-//! (`GeneratorFunction("yield 1")`) is out of scope (eval surface).
-//! ctor.__proto__ (%Function%) is unwired for the same reason.
+//! Every entry is reached through the `__torajs_genfn_proto` /
+//! `__torajs_genfn_ctor` link seams (torajs-dispatch) or the chain
+//! write a generator's own prototype makes; `tr build` stubs both
+//! seams in a program none of whose functions mints a generator
+//! closure, and the trio leaves the product with them.
 
 //! Capacity invariant: every dynobj minted or written here stays at
-//! ≤ 4 entries (gen_proto: constructor + next/return/throw), under
-//! DYNOBJ_INITIAL_CAP's 7-entry dense capacity — no insert below
-//! ever relocates a cell, so the raw pointers held in `CELLS` (and
-//! the circular cross-links) stay valid without the obj_slot
-//! writeback dance.
+//! ≤ 7 entries (gen_proto: constructor + next/return/throw +
+//! @@toStringTag, then the parent link for kind 0 or @@asyncDispose +
+//! @@asyncIterator for kind 1; fn_proto: constructor + prototype +
+//! @@toStringTag + parent link), within DYNOBJ_INITIAL_CAP's 7-entry
+//! dense capacity — no insert below ever relocates a cell, so the raw
+//! pointers held in `CELLS` (and the circular cross-links) stay valid
+//! without the obj_slot writeback dance.
 
 use core::ffi::c_void;
 
+use crate::fnkind_ctor::{
+    ANY_HEAP, ATTRS_WEC_001, FLAG_CONFIGURABLE, PRESENT_ALL_VALUE, define_heap,
+};
 use crate::reflect::{PROTO_SLOT_ATTRS, PROTO_SLOT_KEY, alloc_str_key, is_cell_imm};
 
 unsafe extern "C" {
@@ -71,32 +76,13 @@ unsafe extern "C" {
     fn __torajs_symbol_well_known(idx: i64) -> *mut c_void;
 }
 
-const ANY_I64: u64 = 2;
-const ANY_HEAP: u64 = 4;
-
-/// `layout.rs` DEFINE_* mirrors (flags-byte ABI): value-present +
-/// all-three-attrs-present, with the attr bits themselves cleared
-/// except as noted.
-const PRESENT_ALL_VALUE: u64 = (1 << 3) | (1 << 4) | (1 << 5) | (1 << 6);
-const FLAG_CONFIGURABLE: u64 = 1 << 2;
-/// {writable:false, enumerable:false, configurable:true}
-const ATTRS_WEC_001: u64 = PRESENT_ALL_VALUE | FLAG_CONFIGURABLE;
-/// {writable:false, enumerable:false, configurable:false}
-const ATTRS_WEC_000: u64 = PRESENT_ALL_VALUE;
 /// {writable:true, enumerable:false, configurable:true} — the
 /// §27.5.1 step-method attribute set.
 const ATTRS_WEC_101: u64 = PRESENT_ALL_VALUE | FLAG_CONFIGURABLE | 1;
 
-/// Builtin-proto singleton tag for Function.prototype
-/// (`builtin_proto.rs` tag space).
-const FUNCTION_PROTO_TAG: i64 = 13;
-
 /// Builtin-proto singleton tag for %Iterator.prototype%
 /// (RFC 20260730-iterator-global 刀 1).
 const ITERATOR_PROTO_TAG: i64 = 15;
-/// Index of `Symbol.toStringTag` in torajs-str's alphabetical
-/// well-known table (proto_tostringtag_install's constant).
-const WK_TO_STRING_TAG: i64 = 13;
 
 /// Per-kind trio: [fn_proto, ctor, gen_proto]. kind 0 = generator,
 /// kind 1 = async generator. Pointer addresses stored as usize so
@@ -110,67 +96,40 @@ const CELL_INIT: core::sync::atomic::AtomicUsize = core::sync::atomic::AtomicUsi
 static CELLS: [[core::sync::atomic::AtomicUsize; 3]; 2] = [[CELL_INIT; 3], [CELL_INIT; 3]];
 static GENFN_LOCK: torajs_mutex::Mutex<()> = torajs_mutex::Mutex::new(());
 
-#[inline]
-fn heap_anyv(p: *mut c_void) -> u64 {
-    // Heap pointers ARE the cell-encoded AnyValue (48-bit user VA,
-    // top bits clear) — same encoding box_pair_imm(ANY_HEAP, p)
-    // produces for cells.
-    p as u64
-}
-
-unsafe fn define_heap(obj: *mut c_void, key: &[u8], value: *mut c_void, flags: u64) {
+/// A symbol-keyed method entry {W:1, E:0, C:1} holding `cell`.
+unsafe fn define_symbol_method(obj: *mut c_void, wk_idx: i64, cell: *mut c_void) {
+    let sym = unsafe { __torajs_symbol_well_known(wk_idx) };
+    if sym.is_null() || cell.is_null() {
+        return;
+    }
+    unsafe { __torajs_rc_inc(cell) };
     let mut slot = obj;
-    let k = unsafe { alloc_str_key(key) };
-    // define consumes one rc of an ANY_HEAP value — the singletons
-    // are immortal, so the extra inc keeps the circular graph alive
-    // by design (mirrors builtin_proto's leaked singletons).
-    unsafe { __torajs_rc_inc(value) };
-    unsafe { __torajs_dynobj_define_plain(&mut slot, k, ANY_HEAP, heap_anyv(value), flags) };
-    unsafe { __torajs_str_drop(k) };
+    unsafe {
+        __torajs_dynobj_define_plain(
+            &mut slot,
+            sym as *const u8,
+            ANY_HEAP,
+            cell as u64,
+            ATTRS_WEC_101,
+        )
+    };
 }
 
 unsafe fn mint_kind(kind: usize) {
     let fn_proto = unsafe { __torajs_dynobj_alloc() };
-    let ctor = unsafe { __torajs_dynobj_alloc() };
     let gen_proto = unsafe { __torajs_dynobj_alloc() };
+    let (fn_name, gen_tag): (&[u8], &[u8]) = if kind == 0 {
+        (b"GeneratorFunction", b"Generator")
+    } else {
+        (b"AsyncGeneratorFunction", b"AsyncGenerator")
+    };
+    let ctor = unsafe { crate::fnkind_ctor::mint_ctor(fn_name, fn_proto) };
 
-    // fn_proto: constructor / prototype / __proto__.
+    // fn_proto: constructor / prototype / @@toStringTag / __proto__.
     unsafe { define_heap(fn_proto, b"constructor", ctor, ATTRS_WEC_001) };
     unsafe { define_heap(fn_proto, b"prototype", gen_proto, ATTRS_WEC_001) };
-    let func_proto = unsafe { __torajs_get_builtin_prototype(FUNCTION_PROTO_TAG) };
-    if !func_proto.is_null() {
-        unsafe { define_heap(fn_proto, PROTO_SLOT_KEY, func_proto, PROTO_SLOT_ATTRS) };
-        unsafe { crate::reflect::mark_proto_link(fn_proto) };
-    }
-
-    // ctor: name / length / prototype.
-    let name: &[u8] = if kind == 0 {
-        b"GeneratorFunction"
-    } else {
-        b"AsyncGeneratorFunction"
-    };
-    let name_str = unsafe { alloc_str_key(name) };
-    {
-        let mut slot = ctor;
-        let k = unsafe { alloc_str_key(b"name") };
-        unsafe {
-            __torajs_dynobj_define_plain(
-                &mut slot,
-                k,
-                ANY_HEAP,
-                heap_anyv(name_str as *mut c_void),
-                ATTRS_WEC_001,
-            )
-        };
-        unsafe { __torajs_str_drop(k) };
-    }
-    {
-        let mut slot = ctor;
-        let k = unsafe { alloc_str_key(b"length") };
-        unsafe { __torajs_dynobj_define_plain(&mut slot, k, ANY_I64, 1, ATTRS_WEC_001) };
-        unsafe { __torajs_str_drop(k) };
-    }
-    unsafe { define_heap(ctor, b"prototype", fn_proto, ATTRS_WEC_000) };
+    unsafe { crate::fnkind_ctor::define_to_string_tag(fn_proto, fn_name) };
+    unsafe { crate::fnkind_ctor::define_function_proto_parent(fn_proto) };
 
     // gen_proto: constructor back-link (§27.5.1.1 / §27.6.1.1).
     unsafe { define_heap(gen_proto, b"constructor", fn_proto, ATTRS_WEC_001) };
@@ -181,82 +140,28 @@ unsafe fn mint_kind(kind: usize) {
     // 20260730-iterator-global 刀 1.
     if kind == 0 {
         let iter_proto = unsafe { __torajs_get_builtin_prototype(ITERATOR_PROTO_TAG) };
-        if !iter_proto.is_null() {
-            unsafe { define_heap(gen_proto, PROTO_SLOT_KEY, iter_proto, PROTO_SLOT_ATTRS) };
-            unsafe { crate::reflect::mark_proto_link(gen_proto) };
-        }
+        unsafe { crate::fnkind_ctor::define_parent(gen_proto, iter_proto) };
     }
     // §27.1.6.1 — the async family's [@@asyncDispose]. Spec hangs it
     // on %AsyncIteratorPrototype%, which tr does not have (recorded
     // boundary above); the kind-1 shared prototype is the chain root
     // every async-generator instance walks, so the face lives here.
-    // Symbol-keyed define: the singleton key is immortal, the extra
-    // value inc keeps the immortal cell's circular graph alive
-    // (define_heap posture).
+    // §27.1.3.1 — its [@@asyncIterator] returns this (the sync kind
+    // inherits @@iterator from %Iterator.prototype%, wired above).
+    // Well-known indices 0 / 1 = asyncDispose / asyncIterator
+    // (alphabetical).
     if kind == 1 {
         let cell = unsafe { __torajs_gen_asyncdispose_cell() } as *mut c_void;
-        let sym = unsafe { __torajs_symbol_well_known(0) };
-        if !sym.is_null() && !cell.is_null() {
-            unsafe { __torajs_rc_inc(cell) };
-            let mut slot = gen_proto;
-            unsafe {
-                __torajs_dynobj_define_plain(
-                    &mut slot,
-                    sym as *const u8,
-                    ANY_HEAP,
-                    heap_anyv(cell),
-                    ATTRS_WEC_101,
-                )
-            };
-        }
-    }
-    // §27.1.3.1 — gen_proto[@@asyncIterator] returns this (kind 1 only;
-    // the sync kind inherits @@iterator from %Iterator.prototype%,
-    // wired above). Index 1 = "asyncIterator" (alphabetical).
-    if kind == 1 {
+        unsafe { define_symbol_method(gen_proto, 0, cell) };
         let cell = unsafe { __torajs_gen_asynciterator_cell() } as *mut c_void;
-        let sym = unsafe { __torajs_symbol_well_known(1) };
-        if !sym.is_null() && !cell.is_null() {
-            unsafe { __torajs_rc_inc(cell) };
-            let mut slot = gen_proto;
-            unsafe {
-                __torajs_dynobj_define_plain(
-                    &mut slot,
-                    sym as *const u8,
-                    ANY_HEAP,
-                    heap_anyv(cell),
-                    ATTRS_WEC_101,
-                )
-            };
-        }
+        unsafe { define_symbol_method(gen_proto, 1, cell) };
     }
     // §27.5.1.5 / §27.6.1.5 — gen_proto[@@toStringTag] = "Generator" /
-    // "AsyncGenerator" ({W:0,E:0,C:1}), a real own entry so both the
-    // badge's step-15 [[Get]] and getOwnPropertyDescriptor agree
-    // (proto_tostringtag_install posture). An instance inherits it
-    // through the chain, so `Object.prototype.toString.call(g())`
-    // answers "[object Generator]".
-    {
-        let tag: &[u8] = if kind == 0 {
-            b"Generator"
-        } else {
-            b"AsyncGenerator"
-        };
-        let sym = unsafe { __torajs_symbol_well_known(WK_TO_STRING_TAG) };
-        if !sym.is_null() {
-            let value = unsafe { alloc_str_key(tag) };
-            let mut slot = gen_proto;
-            unsafe {
-                __torajs_dynobj_define_plain(
-                    &mut slot,
-                    sym as *const u8,
-                    ANY_HEAP,
-                    heap_anyv(value as *mut c_void),
-                    ATTRS_WEC_001,
-                )
-            };
-        }
-    }
+    // "AsyncGenerator", a real own entry so both the badge's step-15
+    // [[Get]] and getOwnPropertyDescriptor agree (proto_tostringtag_install
+    // posture). An instance inherits it through the chain, so
+    // `Object.prototype.toString.call(g())` answers "[object Generator]".
+    unsafe { crate::fnkind_ctor::define_to_string_tag(gen_proto, gen_tag) };
     // gen_proto: next / return / throw step methods (§27.5.1.2-4 /
     // §27.6.1.2-4, {W:1, E:0, C:1}) — interned reflection cells
     // (RFC 20260721 刀 2; the call face records a loud reject, live
@@ -288,20 +193,34 @@ unsafe fn cell(kind: i64, idx: usize) -> u64 {
     }
     let p = CELLS[k][idx].load(Ordering::Acquire) as *mut c_void;
     unsafe { __torajs_rc_inc(p) };
-    heap_anyv(p)
+    // a heap pointer IS its cell-encoded AnyValue
+    p as u64
 }
 
 /// `%GeneratorFunction.prototype%` (kind 0) /
 /// `%AsyncGeneratorFunction.prototype%` (kind 1) as an owned
 /// AnyValue — what `Object.getPrototypeOf(<generator fn>)` answers.
+/// The default body of the `__torajs_genfn_proto` link seam.
 ///
 /// # Safety
 /// No preconditions: any `kind` other than 1 selects the generator
 /// family, and the cells are minted on first use. Unsafe for the
 /// uniform extern signature of the runtime surface.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn __torajs_genfn_proto(kind: i64) -> u64 {
+pub unsafe extern "C" fn __torajs_genfn_proto_impl(kind: i64) -> u64 {
     unsafe { cell(kind, 0) }
+}
+
+/// `%GeneratorFunction%` (kind 0) / `%AsyncGeneratorFunction%`
+/// (kind 1) as an owned value — what a generator function's
+/// `constructor` answers (immortal, so the +1 is moot). The default
+/// body of the `__torajs_genfn_ctor` link seam.
+///
+/// # Safety
+/// No preconditions (see [`__torajs_genfn_proto_impl`]).
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn __torajs_genfn_ctor_impl(kind: i64) -> u64 {
+    unsafe { cell(kind, 1) }
 }
 
 /// Chain a per-generator `__proto___Gen_<name>` object (passed as

@@ -1,0 +1,21 @@
+[package]
+name = "torajs-str-view"
+description = "The `_v` twins of the torajs AOT TypeScript runtime's String kernels that take a string argument: the same bodies, reading an operand that may be a substring view (an index, charAt, a split part) in place. An archive member of its own, so only a program the compiler routes to a twin links or walks it."
+keywords = ["torajs", "string", "substring", "dead-strip"]
+categories = ["text-processing"]
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+authors.workspace = true
+publish = false
+
+[lints]
+workspace = true
+
+[lib]
+crate-type = ["rlib", "staticlib"]
+
+[dependencies]
+torajs-str = { path = "../torajs-str" }

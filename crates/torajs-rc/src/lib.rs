@@ -91,6 +91,7 @@
 use std::ffi::c_void;
 
 pub mod builtin_proto;
+pub mod class_touched;
 pub mod extensible;
 mod undef_f64;
 pub use undef_f64::F64_UNDEF_SENTINEL_BITS;

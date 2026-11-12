@@ -25,6 +25,7 @@ use crate::ssa_lower_call_arr_ho_loop::{begin_loop, emit_per_method_body, end_lo
 use crate::ssa_lower_call_arr_ho_slots::{
     dst_array_type, lower_reduce_init, prepare_acc_slot, prepare_dst_slot, resolve_acc_ty,
 };
+use crate::ssa_lower_call_recv_gate::{HofRecv, HofThis, lower_hof_this, undef_hof_recv};
 
 /// Try to lower `<recv>.{map|filter|reduce|reduceRight|forEach}(fn[, init?])`.
 /// Returns `Some(result)` when the callee matches the Member-of-method
@@ -109,63 +110,40 @@ fn lower_higher_order(
     // values, or typed slots fed `any` elements: `cb_face`) takes the
     // boxed variadic dispatch (emit_argv_face_call), never a direct call.
     let fn_ty = ctx.operand_ty(&fn_val);
-    let (fn_ty, argv_face) =
-        crate::ssa_lower_call_arr_ho::cb_face::cb_face(ctx, args[0], fn_ty, arr_ty, &method, eid);
-    // Knife 4 (RFC 20260717-fnexpr-this-channel) — a promoted fn-expr
-    // callback takes the §23.1.3 thisArg (T) as its leading `__this`
-    // arg: args[1] lowers into an Any box (undefined when absent).
-    // Only map / filter / forEach carry a thisArg — reduce's args[1]
-    // is the initialValue.
+    let (fn_ty, argv_face) = cb_face::cb_face(ctx, args[0], fn_ty, arr_ty, &method, eid);
+    // A promoted fn-expr callback takes the §23.1.3 thisArg (T) as its
+    // leading `__this` arg, an unresolved one behind the runtime
+    // receiver gate (`lower_hof_this`, which also lowers the trailing
+    // args for effect). box_to_any is a pure encoding: an owned-shape
+    // thisArg keeps its single stake in the temp, which the after-loop
+    // settlement releases (releasing it before the loop freed the
+    // payload after the first iteration). reduce's args[1] is the
+    // initialValue, lowered below; a promoted reducer still takes an
+    // undefined receiver (§23.1.3.24).
     let is_reduce = matches!(method.as_str(), "reduce" | "reduceRight");
     let promoted = cb_face::promoted_callback(ctx, args[0], &method);
-    let mut this_temp: Option<(ExprId, Operand)> = None;
-    let mut this_tok: Option<usize> = None;
-    let this_arg: Option<Operand> = if promoted {
-        if !is_reduce && let Some(&t) = args.get(1) {
-            let op = ctx.lower_expr(t);
-            // box_to_any is a pure encoding (chunk 753) — an
-            // owned-shape thisArg temp (inline object literal) keeps
-            // its single stake in `op`, and the box borrows it every
-            // iteration. Releasing here freed the payload after the
-            // first iteration (`this.mul` read garbage); the release
-            // rides the after-loop settlement below instead.
-            let boxed = ctx.box_to_any_from_expr(t, op);
-            this_tok = ctx.park_owned_temp(t, &op);
-            this_temp = Some((t, op));
-            Some(boxed)
-        } else {
-            Some(Operand::Value(
-                crate::ssa_lower_call_arr_ho_loop::emit_undef_any_box(ctx),
-            ))
+    let hof_this = if is_reduce {
+        let recv = undef_hof_recv(ctx, args[0], fn_val, fn_ty, promoted);
+        HofThis {
+            recv,
+            temp: None,
+            tok: None,
         }
     } else {
-        None
+        lower_hof_this(ctx, args, 0, fn_val, fn_ty)
     };
-    // S270 — eval-and-drop trailing args (thisArg + extras) so
-    // side-effect expressions fire per ES §23.1.3.X trailing-arg ignore.
-    // SSA-emit reads only args[0] (cb) for map/filter/forEach; for
-    // reduce/reduceRight args[1] is initialValue and lowered later, so
-    // skip it here. A promoted callback's thisArg lowered above.
-    let skip_n = if matches!(method.as_str(), "reduce" | "reduceRight") || promoted {
-        2
-    } else {
-        1
-    };
-    for &t in args.iter().skip(skip_n) {
-        let _ = ctx.lower_expr(t);
-    }
+    let this_arg = hof_this.recv;
     let dst_arr_ty = dst_array_type(ctx, &method, fn_ty, arr_ty, eid);
     let dst_slot = prepare_dst_slot(ctx, &method, src_arr, dst_arr_ty);
     // Explicit reduce init lowers here (arg order preserved: cb, then
     // initialValue) so its static type can pick the acc lane below.
-    let is_reduce_family = matches!(method.as_str(), "reduce" | "reduceRight");
-    let reduce_init_op = if is_reduce_family && args.len() >= 2 {
+    let reduce_init_op = if is_reduce && args.len() >= 2 {
         Some(lower_reduce_init(ctx, args[1], fn_ty, promoted))
     } else {
         None
     };
-    let acc_ty = resolve_acc_ty(ctx, fn_ty, elem_ty, is_reduce_family, &reduce_init_op);
-    let reduce_no_init = matches!(method.as_str(), "reduce" | "reduceRight") && args.len() == 1;
+    let acc_ty = resolve_acc_ty(ctx, fn_ty, elem_ty, is_reduce, &reduce_init_op);
+    let reduce_no_init = is_reduce && args.len() == 1;
     let (acc_slot, seed_start) = prepare_acc_slot(
         ctx,
         &method,
@@ -183,6 +161,13 @@ fn lower_higher_order(
     // accumulators answer no token. Each loop copy parks the dst itself
     // (`emit_hof_loop`), once its pre-reserve shape is known.
     let acc_tok = acc_slot.and_then(|s| ctx.push_throw_typed_slot(s, acc_ty));
+    // reduce's arguments past the initialValue lower for effect after
+    // it, once the accumulator it seeded is parked
+    if is_reduce {
+        for &t in args.iter().skip(2) {
+            let _ = ctx.lower_expr(t);
+        }
+    }
     let plan = HofLoop {
         method: &method,
         src_arr,
@@ -213,10 +198,7 @@ fn lower_higher_order(
     ctx.release_owned_temp(args[0], &fn_val);
     ctx.unpark_owned_temp(recv_tok);
     ctx.release_owned_temp(obj, &recv_op);
-    ctx.unpark_owned_temp(this_tok);
-    if let Some((t, op)) = this_temp {
-        ctx.release_owned_temp(t, &op);
-    }
+    hof_this.release(ctx);
     if is_reduce && args.len() >= 2 {
         return reduce_cast::cast_reduce_product(ctx, eid, args[0], fn_ty, promoted, out);
     }
@@ -237,7 +219,7 @@ struct HofLoop<'o> {
     known_fid: Option<FuncId>,
     fn_val: &'o Operand,
     fn_ty: Type,
-    this_arg: Option<&'o Operand>,
+    this_arg: Option<&'o HofRecv>,
     argv_face: bool,
     /// The gate the dense copy runs: `Len` for a typed source the
     /// callback may shorten, `Present` for one it may punch a hole

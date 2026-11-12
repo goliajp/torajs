@@ -1,0 +1,6 @@
+plain: true Function
+generator: true GeneratorFunction
+async: true AsyncFunction
+async generator: true AsyncGeneratorFunction
+distinct: true true
+own entry: 7 7

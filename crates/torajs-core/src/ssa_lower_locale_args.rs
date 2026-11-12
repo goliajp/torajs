@@ -16,6 +16,7 @@
 use crate::ast::{Expr, ExprId};
 use crate::ssa::{FuncId, InstKind, Operand, Type};
 use crate::ssa_lower::LowerCtx;
+use crate::ssa_lower_any_box_call_arg::ReadBox;
 
 /// A `toLocaleString`-family call's `locales` / `options`, boxed
 /// (`options` is undefined when absent), with the expressions they
@@ -23,7 +24,7 @@ use crate::ssa_lower::LowerCtx;
 struct LocaleArgs {
     locales: Operand,
     options: Operand,
-    srcs: [Option<(ExprId, Operand)>; 2],
+    srcs: [Option<(ExprId, Operand, ReadBox)>; 2],
 }
 
 fn box_undefined(ctx: &mut LowerCtx<'_>) -> Operand {
@@ -44,14 +45,14 @@ fn lower_locale_args(ctx: &mut LowerCtx<'_>, args: &[ExprId]) -> Option<LocaleAr
     for (i, &a) in args.iter().enumerate() {
         let op = ctx.lower_expr(a);
         if i < 2 {
-            srcs[i] = Some((a, ctx.box_to_any_from_expr(a, op)));
+            srcs[i] = Some((a, op, ctx.box_for_read(a, op)));
         } else {
             ctx.release_owned_temp(a, &op);
         }
     }
-    let (_, locales) = srcs[0]?;
-    let options = match srcs[1] {
-        Some((_, op)) => op,
+    let locales = srcs[0].as_ref()?.2.op;
+    let options = match &srcs[1] {
+        Some((_, _, b)) => b.op,
         None => box_undefined(ctx),
     };
     Some(LocaleArgs {
@@ -62,9 +63,17 @@ fn lower_locale_args(ctx: &mut LowerCtx<'_>, args: &[ExprId]) -> Option<LocaleAr
 }
 
 /// Release the boxed arguments once the consuming call is emitted.
-fn release_locale_args(ctx: &mut LowerCtx<'_>, la: &LocaleArgs) {
-    for (eid, op) in la.srcs.iter().flatten() {
-        ctx.release_owned_temp(*eid, op);
+fn release_locale_args(ctx: &mut LowerCtx<'_>, la: LocaleArgs) {
+    for (eid, raw, read) in la.srcs.into_iter().flatten() {
+        // a view's box holds a stake of its own (released here) and
+        // leaves the view's own temp to release; any other box carries
+        // the temp's reference itself
+        if read.holds_stake() {
+            ctx.release_read_box(read);
+            ctx.release_owned_temp(eid, &raw);
+        } else {
+            ctx.release_owned_temp(eid, &read.op);
+        }
     }
 }
 
@@ -138,7 +147,7 @@ pub(crate) fn emit_locale_args_check(
             }
         }
     }
-    release_locale_args(ctx, &la);
+    release_locale_args(ctx, la);
     ctx.emit_throw_check(None);
 }
 
