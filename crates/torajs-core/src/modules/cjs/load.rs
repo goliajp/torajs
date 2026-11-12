@@ -92,16 +92,40 @@ fn load(
     )))
 }
 
+/// Why a module file does not load: what its require throws, and
+/// whether Node throws it as a `SyntaxError`.
+#[derive(Clone)]
+pub(super) struct Failure {
+    pub(super) why: String,
+    pub(super) syntax: bool,
+}
+
+impl From<String> for Failure {
+    fn from(why: String) -> Self {
+        Failure { why, syntax: false }
+    }
+}
+
+impl From<Failure> for String {
+    fn from(f: Failure) -> Self {
+        f.why
+    }
+}
+
 /// Read, lex and parse the module file `path` as Script code, taking
 /// its statements out of the program: the arena index its expressions
 /// start at, and its body; none when the file is an ES module, by its
-/// name or by an import or export declaration in it. Sloppy code in a
-/// program that is not of the sloppy goal fails the require.
+/// name or (a file not named as CommonJS) by an import or export
+/// declaration in it. Sloppy code in a program that is not of the
+/// sloppy goal fails the require, as does a lex or parse error and an
+/// import or export declaration in a `.cjs` / `.cts` file, both
+/// `SyntaxError`s in Node.
 pub(super) fn parse_module(
     ast: &mut Ast,
     path: &Path,
     files: &mut Vec<(PathBuf, Vec<u8>)>,
-) -> Result<Option<(usize, Vec<Stmt>)>, String> {
+) -> Result<Option<(usize, Vec<Stmt>)>, Failure> {
+    let syntax = |why: String| Failure { why, syntax: true };
     if es_module_by_name(path) {
         return Ok(None);
     }
@@ -110,7 +134,7 @@ pub(super) fn parse_module(
     let dialect = crate::parser::Dialect::of_path(path);
     // CommonJS code is Script code, which reads HTML-like comments
     let mut tokens = crate::lexer::tokenize_as(&src, true, dialect)
-        .map_err(|e| format!("require {} lex: {e}", path.display()))?;
+        .map_err(|e| syntax(format!("require {} lex: {e}", path.display())))?;
     let at = ast.exprs.len();
     let text = crate::modules::load_lib::text::Placed::new(ast, &src, &mut tokens, true);
     let parsed = text.parse(ast, &tokens, dialect);
@@ -119,21 +143,26 @@ pub(super) fn parse_module(
         .is_ok_and(|&off| ast.body_says_use_strict(&ast.stmts[off..]));
     let off = text
         .finish_as(ast, at, parsed, strict)
-        .map_err(|e| format!("require {} parse: {e}", path.display()))?;
+        .map_err(|e| syntax(format!("require {} parse: {e}", path.display())))?;
     let body: Vec<Stmt> = ast.stmts.drain(off..).collect();
-    if body
-        .iter()
-        .any(|s| matches!(s, Stmt::ImportDecl { .. } | Stmt::ExportDecl { .. }))
-    {
-        return Ok(None);
+    let module_decl = |s: &&Stmt| matches!(s, Stmt::ImportDecl { .. } | Stmt::ExportDecl { .. });
+    match body.iter().find(module_decl) {
+        Some(_) if !super::esm_import::is_commonjs(path) => return Ok(None),
+        Some(Stmt::ImportDecl { .. }) => {
+            return Err(syntax(
+                "Cannot use import statement outside a module".into(),
+            ));
+        }
+        Some(_) => return Err(syntax("Unexpected token 'export'".into())),
+        None => {}
     }
     files.push((path.to_path_buf(), src.into_bytes()));
     if !strict && !ast.sloppy_script_goal {
-        return Err(format!(
+        return Err(Failure::from(format!(
             "require {}: a CommonJS module without a \"use strict\" directive is sloppy \
              code, which tr does not compile inside an ES module program yet",
             path.display()
-        ));
+        )));
     }
     Ok(Some((at, body)))
 }

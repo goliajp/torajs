@@ -42,6 +42,8 @@ pub(in crate::modules) struct Walked {
     /// each ES module a literal require names and the binding of its
     /// status record
     pub(super) esm: Vec<(PathBuf, String)>,
+    /// the CommonJS files a literal require names that do not load
+    pub(super) failed: std::collections::HashMap<PathBuf, super::load::Failure>,
     /// whether an import names a CommonJS file
     pub(super) imports: bool,
 }
@@ -131,6 +133,7 @@ impl Walk {
         Walked {
             libs,
             esm,
+            failed: self.found.failed,
             imports: !self.imported.is_empty(),
         }
     }

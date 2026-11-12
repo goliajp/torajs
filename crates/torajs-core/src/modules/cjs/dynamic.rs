@@ -9,7 +9,11 @@
 //! `import()` of a non-literal takes, see `dyn_import`). A literal whose file does not load (a
 //! parse error, or an ES module no literal require names, which the
 //! walk never linked) is still a request: the require throws the reason
-//! when it names it, and the program builds as it did without it.
+//! when it names it, and the program builds as it did without it. A
+//! literal `require` of a file that does not load (`load::Failure`) is
+//! such a call as well, so it throws only when it runs (a `typeof
+//! require` test may guard it): a `SyntaxError` for code Node would not
+//! parse, an `Error` for code tr does not compile yet.
 //!
 //! The call becomes `__cjs_require(<expr>, from)`, which does what
 //! Node's `require` does with its argument before it looks for a file:
@@ -35,7 +39,7 @@ use super::missing::js_string;
 pub(super) enum Arm {
     Module(usize),
     Esm(usize),
-    Fails(String),
+    Fails(super::load::Failure),
 }
 
 /// Whether Node reads the request `spec` as a path: relative to the
@@ -108,7 +112,10 @@ pub(super) fn scaffold(
         let then = match arm {
             Arm::Module(k) => format!("return __cjs{k}_init(__from);"),
             Arm::Esm(e) => format!("return {};", esm[*e]),
-            Arm::Fails(why) => format!("throw new Error({});", js_string(why)),
+            Arm::Fails(f) => {
+                let ctor = if f.syntax { "SyntaxError" } else { "Error" };
+                format!("throw new {ctor}({});", js_string(&f.why))
+            }
         };
         arms.push_str(&format!(
             "  if (__k === {}) {{\n    {then}\n  }}\n",

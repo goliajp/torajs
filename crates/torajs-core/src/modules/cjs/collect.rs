@@ -32,8 +32,9 @@ pub(super) struct Graph {
     /// module's index in `esm`, and the file of its holder
     pub(super) esm_calls: Vec<(usize, usize, String)>,
     /// the ES modules a literal require names, as the walk found them
-    /// ([`super::require_esm`])
+    /// ([`super::require_esm`]), and the files it names that do not load
     esm: Vec<PathBuf>,
+    failed: HashMap<PathBuf, load::Failure>,
     /// each request key ([`dynamic::request_key`]) and what a
     /// `require(<expr>)` that names it answers
     pub(super) table: Vec<(String, Arm)>,
@@ -56,11 +57,12 @@ pub(super) struct Graph {
 /// (each module's file and its sites) reach, transitively, then every
 /// module a `require(<expr>)` may name ([`dynamic`]). `entry` is the
 /// entry file's absolute path, none for standard input; `esm` the ES
-/// modules the walk found a literal require names.
+/// modules the walk found a literal require names, `failed` the files
+/// it names that do not load.
 pub(super) fn collect(
     ast: &mut Ast,
     (sites, libs): (Sites, Vec<(PathBuf, Sites)>),
-    esm: Vec<PathBuf>,
+    (esm, failed): (Vec<PathBuf>, HashMap<PathBuf, load::Failure>),
     (base_dir, entry): (&Path, Option<&Path>),
     conditions: &[&str],
     files: &mut Vec<(PathBuf, Vec<u8>)>,
@@ -68,6 +70,7 @@ pub(super) fn collect(
     let mut g = Graph {
         entry: entry.map(Path::to_path_buf),
         esm,
+        failed,
         ..Graph::default()
     };
     let key_dir = match entry.and_then(Path::parent) {
@@ -138,23 +141,41 @@ impl Graph {
                     self.calls.push((at, from, Target::Missing(spec)));
                     continue;
                 };
-                let arm = match self.module(ast, path.clone(), files)? {
-                    Some(k) => {
-                        self.calls.push((at, from, Target::Module(k)));
-                        Arm::Module(k)
+                let key = dynamic::request_key(&self.dirs[from], from, &spec);
+                let arm = match (self.failed.get(&path), &key) {
+                    // a file that does not load fails the require where it
+                    // runs: the call looks its request up ([`dynamic`])
+                    (Some(f), Some(_)) => {
+                        self.calls.push((at, from, Target::Dynamic));
+                        Arm::Fails(f.clone())
                     }
-                    None => {
-                        let e = self.esm_index(&path)?;
-                        self.esm_calls.push((at, e, self.holder_file(from)));
-                        Arm::Esm(e)
-                    }
+                    _ => self.arm(ast, path, at, from, files)?,
                 };
-                if let Some(key) = dynamic::request_key(&self.dirs[from], from, &spec) {
+                if let Some(key) = key {
                     self.enter(key, arm);
                 }
             }
         }
         Ok(())
+    }
+
+    /// The module or ES module the literal require `at` of the holder
+    /// `from` names: the file `path`.
+    fn arm(
+        &mut self,
+        ast: &mut Ast,
+        path: PathBuf,
+        at: usize,
+        from: usize,
+        files: &mut Vec<(PathBuf, Vec<u8>)>,
+    ) -> Result<Arm, String> {
+        let Some(k) = self.module(ast, path.clone(), files)? else {
+            let e = self.esm_index(&path)?;
+            self.esm_calls.push((at, e, self.holder_file(from)));
+            return Ok(Arm::Esm(e));
+        };
+        self.calls.push((at, from, Target::Module(k)));
+        Ok(Arm::Module(k))
     }
 
     /// The module whose file is `path`, loaded and its requires queued
@@ -225,7 +246,7 @@ impl Graph {
         let path = match super::super::resolve_path::resolve_require(dir, spec, conditions) {
             Ok(Some(path)) => path,
             Ok(None) => return,
-            Err(why) if dynamic::is_path(spec) => return self.enter(key, Arm::Fails(why)),
+            Err(why) if dynamic::is_path(spec) => return self.enter(key, Arm::Fails(why.into())),
             Err(_) => return,
         };
         // the entry is no CommonJS module of the program
@@ -246,7 +267,7 @@ impl Graph {
             Ok(arm) => self.enter(key, arm),
             Err(why) => {
                 self.undo(mark, ast, files);
-                self.enter(key, Arm::Fails(why));
+                self.enter(key, Arm::Fails(why.into()));
             }
         }
     }

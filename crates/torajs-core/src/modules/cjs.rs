@@ -224,7 +224,8 @@ fn link_modules(
     };
     let esm = (walked.esm.iter()).map(|(p, ..)| p.clone()).collect();
     let at = (base_dir, entry_path.as_deref());
-    let g = collect::collect(ast, (sites, walked.libs), esm, at, conditions, files)?;
+    let found = (esm, walked.failed);
+    let g = collect::collect(ast, (sites, walked.libs), found, at, conditions, files)?;
     let track = (g.calls.iter()).any(|(_, _, t)| !matches!(t, Target::Module(_)));
     let dynamic = (g.calls.iter()).any(|(_, _, t)| matches!(t, Target::Dynamic));
     require_esm::rewrite(ast, &g.esm_calls, &walked.esm);

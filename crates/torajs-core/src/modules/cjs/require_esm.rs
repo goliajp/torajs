@@ -26,7 +26,7 @@
 //! before that throws the cycle error, where Node evaluates it at the
 //! require.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 
 use super::{load, sites_in};
@@ -46,6 +46,8 @@ pub(super) fn alias(e: usize) -> String {
 pub(super) struct Discovery {
     seen: HashSet<PathBuf>,
     pub(super) esm: Vec<PathBuf>,
+    /// the CommonJS files that do not load, and why
+    pub(super) failed: HashMap<PathBuf, load::Failure>,
     /// the entry file's absolute path once the walk started
     entry: Option<PathBuf>,
 }
@@ -54,8 +56,9 @@ impl Discovery {
     /// Follow the literal requests `todo` (the directory each resolves
     /// against, its specifier) through the CommonJS files they reach: a
     /// deferred namespace request for each ES module met that no
-    /// require named before. A file that does not resolve or parse is
-    /// the link's to report.
+    /// require named before. A file that does not resolve is the link's
+    /// to report; one that does not load joins `failed`, and a require
+    /// of it throws why where it runs (`collect`).
     pub(super) fn follow(
         &mut self,
         ast: &Ast,
@@ -93,7 +96,9 @@ impl Discovery {
                     let d = path.parent().unwrap_or(&path).to_path_buf();
                     todo.extend(sites.literal.into_iter().map(|(_, s)| (d.clone(), s)));
                 }
-                Err(_) => {}
+                Err(f) => {
+                    self.failed.insert(path, f);
+                }
             }
         }
         out
