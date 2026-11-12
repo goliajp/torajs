@@ -89,7 +89,7 @@ pub(crate) fn is_process(name: &str) -> bool {
 
 /// The prefix of the virtual path a built-in module loads under; no
 /// absolute file path starts with it.
-const SCHEME: &str = "node:";
+pub(crate) const SCHEME: &str = "node:";
 
 /// One function export: its name, its parameters with their types and
 /// its return type. A parameter spelled with a trailing `?` is

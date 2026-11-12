@@ -233,7 +233,7 @@ fn undef_to_declared(
 // tag / vtable pointer) lives in the child module at the 500-line
 // file cap; `lower` above is its only caller.
 pub(crate) mod absent;
-mod alloc;
+pub(crate) mod alloc;
 use alloc::{alloc_obj, init_header, write_class_tag, write_vtable_ptr};
 mod any_slot;
 pub(crate) mod declared;

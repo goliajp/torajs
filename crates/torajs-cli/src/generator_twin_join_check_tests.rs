@@ -20,8 +20,8 @@ fn check_seeded(src: &str, seeded: &[&str]) -> Result<(), String> {
             .expect("fixture parses");
         ast.source = src.to_string();
         ast.warm_newline_cache();
-        crate::ast_pipeline::run_ast_prelude(&mut ast).expect("prelude");
-        crate::ast_pipeline::run_ast_desugar_pipeline(&mut ast).expect("desugar");
+        torajs_unit_build::run_ast_prelude(&mut ast).expect("prelude");
+        torajs_unit_build::run_ast_desugar_pipeline(&mut ast).expect("desugar");
         let artifacts = check::check_with_arity(&ast)?;
         let asked = &artifacts.5.mono_ast.recompile_requests;
         if asked.is_subset(&requests) {

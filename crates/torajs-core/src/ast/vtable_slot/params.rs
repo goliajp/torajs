@@ -122,9 +122,8 @@ fn plan_slot_params(
         roots.sort();
         for root in roots {
             let rows = &by_root[root];
-            // A row missing from `sigs` is not a `__this` shape at
-            // all, so there is no list to align — leave the slot as
-            // the ABI check found it.
+            // a row missing from `sigs` is no `__this` shape, so there is
+            // no list to align: leave the slot as the ABI check found it
             if rows.iter().any(|r| !sigs.contains_key(r)) {
                 continue;
             }
@@ -370,6 +369,7 @@ pub(super) fn split_rest(ps: &[Param]) -> (&[Param], Option<&Param>) {
 fn apply_param_plan(ast: &mut Ast, mut plan: HashMap<String, RowPlan>) {
     let mut head: HashMap<String, Vec<Stmt>> = HashMap::new();
     for (name, row) in &mut plan {
+        defaults::respell_absent(ast, &mut row.params);
         if row.moved.is_empty() && row.rebound.is_empty() {
             continue;
         }
@@ -597,6 +597,26 @@ mod tests {
         assert!(plan_one_root(&ast, &rows, &s, &[], &mut plan).is_some());
         assert!(plan["b"].moved.is_empty());
         assert!(plan["b"].params[1].default.is_some());
+    }
+
+    /// An optional parameter's per-type undefined is what an omitted
+    /// argument binds, not a default to move: the slot widens, and the
+    /// row binds the plain `undefined` once its position reads `any`.
+    #[test]
+    fn an_optional_sentinel_default_widens_and_is_respelled() {
+        let mut ast = Ast::default();
+        let marker = format!("{}Fn", crate::ast::UNDEF_SLOT_MARKER);
+        let cb = dflt(p("cb", Some("Fn")), &mut ast, Expr::Ident(marker));
+        let s = sigs(&[("a", vec![p("x", None)]), ("b", vec![p("x", None), cb])]);
+        let mut plan = HashMap::new();
+        let rows = vec!["a".to_string(), "b".to_string()];
+        assert!(plan_one_root(&ast, &rows, &s, &[], &mut plan).is_some());
+        assert!(plan["b"].moved.is_empty());
+        let mut params = plan.remove("b").unwrap().params;
+        assert_eq!(params[1].type_ann.as_deref(), Some("any"));
+        defaults::respell_absent(&mut ast, &mut params);
+        let d = params[1].default.unwrap();
+        assert!(matches!(ast.get_expr(d), Expr::Ident(n) if n == "undefined"));
     }
 
     /// Fixed arities agreeing, one row variadic: every row gains the

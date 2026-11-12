@@ -98,7 +98,7 @@ pub(crate) fn try_lower(
 /// growth-relocating methods write the fresh pointer back — local
 /// alloca or K.3 top-level global slot (the same two shapes as
 /// index-assign's WriteBack); every other shape passes NULL.
-fn recv_slot(ctx: &mut LowerCtx<'_>, obj: ExprId) -> Operand {
+pub(crate) fn recv_slot(ctx: &mut LowerCtx<'_>, obj: ExprId) -> Operand {
     let Expr::Ident(n) = ctx.ast.get_expr(obj) else {
         return Operand::ConstPtrNull;
     };

@@ -236,6 +236,7 @@ impl<'a> Clusters<'a> {
         let inside: HashSet<FuncId> = cluster.iter().copied().collect();
         let rows: HashSet<FuncId> = (self.module.vtable_globals.iter())
             .flat_map(|v| v.fn_ids.iter().flatten().copied())
+            .chain(self.module.vd_binds.iter().map(|(_, b)| *b))
             .collect();
         let entries = (cluster.iter().copied())
             .filter(|m| {

@@ -22,6 +22,8 @@ path = "src/main.rs"
 
 [dependencies]
 torajs-core = { path = "../torajs-core" }
+# the post-parse desugar sequence, shared with builtin unit compilation
+torajs-unit-build = { path = "../torajs-unit-build" }
 # the runtime archives tr embeds: their paths (`links`), their order
 # (`runtime_staticlib_envs!`) and the edges that build them first
 torajs-runtime-image = { path = "../torajs-runtime-image" }

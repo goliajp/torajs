@@ -31,7 +31,7 @@
 
 use super::{has_direct_eval, in_builtin};
 use crate::ast::free_vars::top_refs_among;
-use crate::ast::{Ast, Expr, ExprId, Stmt};
+use crate::ast::{Ast, Expr, ExprId, Stmt, unit_marks::BuiltinDecls};
 use std::collections::{HashMap, HashSet};
 use std::ops::Range;
 
@@ -52,8 +52,11 @@ enum Kind {
 pub(super) fn drop_unreached(
     ast: &mut Ast,
     builtin_exprs: &[Range<usize>],
-    builtin_decls: &HashSet<String>,
+    builtin_decls: &BuiltinDecls,
 ) {
+    // a unit module is compiled whole: what the program reaches of it is the link's to trim
+    let outside = crate::ast::unit_marks::outside_units(ast, builtin_decls);
+    let builtin_decls = outside.as_ref().unwrap_or(builtin_decls);
     if builtin_decls.is_empty() || has_direct_eval(ast) {
         return;
     }
@@ -163,7 +166,7 @@ fn decl_name(s: &Stmt) -> Option<&str> {
 }
 
 /// Each top-level statement's [`Kind`].
-fn kinds(ast: &Ast, builtin_exprs: &[Range<usize>], builtin_decls: &HashSet<String>) -> Vec<Kind> {
+fn kinds(ast: &Ast, builtin_exprs: &[Range<usize>], builtin_decls: &BuiltinDecls) -> Vec<Kind> {
     let mut declared: HashMap<&str, usize> = HashMap::new();
     for n in ast.stmts.iter().filter_map(decl_name) {
         *declared.entry(n).or_default() += 1;
@@ -174,7 +177,7 @@ fn kinds(ast: &Ast, builtin_exprs: &[Range<usize>], builtin_decls: &HashSet<Stri
     // a class's parser synthetics follow their class
     let own = |n: &str| {
         once(n)
-            && builtin_decls.contains(n)
+            && builtin_decls.contains_key(n)
             && !n.starts_with("__ccmk_")
             && !n.starts_with("__cm_gen_")
     };
@@ -252,15 +255,15 @@ fn kinds(ast: &Ast, builtin_exprs: &[Range<usize>], builtin_decls: &HashSet<Stri
 
 /// Whether `name` is bound to the namespace object of a built-in
 /// module: every field a cell over a declaration one landed.
-fn namespace_of(ast: &Ast, name: &str, init: ExprId, builtin_decls: &HashSet<String>) -> bool {
+fn namespace_of(ast: &Ast, name: &str, init: ExprId, builtin_decls: &BuiltinDecls) -> bool {
     let Expr::ObjectLit { fields } = ast.get_expr(init) else {
         return false;
     };
     ast.namespace_bindings.contains_key(name)
         && !fields.is_empty()
-        && fields
-            .iter()
-            .all(|(_, v)| matches!(ast.get_expr(*v), Expr::Ident(n) if builtin_decls.contains(n)))
+        && fields.iter().all(
+            |(_, v)| matches!(ast.get_expr(*v), Expr::Ident(n) if builtin_decls.contains_key(n)),
+        )
 }
 
 /// The function and the binding of `<function>.<property> = <binding>`.

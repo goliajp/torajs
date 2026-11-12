@@ -1,0 +1,13 @@
+newListener data
+newListener monitor
+newListener error
+newListener ready
+data 1
+monitor boom
+error boom
+ready once
+data 2
+newListener,newListener,newListener,newListener,data,error,monitor,ready,ready,data
+newListener removeListener
+removeListener data
+newListener,newListener,newListener,newListener,data,error,monitor,ready,ready,data,newListener,removeListener 0

@@ -44,8 +44,8 @@
 use crate::ast::{Expr, ExprId};
 use crate::ssa::{Operand, Type};
 use crate::ssa_lower::LowerCtx;
-use crate::ssa_lower_call_vtable_dispatch::SlotHead;
 use crate::ssa_lower_call_vtable_dispatch::widened::Wide;
+use crate::ssa_lower_call_vtable_dispatch::{SlotHead, by_name_emit, emit_vtable_call, vd};
 
 mod args;
 pub(crate) mod crossing;
@@ -157,13 +157,7 @@ fn lower_member_call(
     {
         let ret_ty = ctx.f_ret_type_hint(fid);
         let site = (recv_id, recv_op);
-        return Some(crate::ssa_lower_call_vtable_dispatch::by_name_emit(
-            ctx,
-            site,
-            &method_name,
-            passed,
-            ret_ty,
-        ));
+        return Some(by_name_emit(ctx, site, &method_name, passed, ret_ty));
     }
     // a call retargeted to the any-widen clone of the body splits on its arguments
     let one = slot.is_none() && crossing.is_none();
@@ -228,13 +222,15 @@ fn lower_member_call(
         Some(_) => widened::clone_own(ctx, own, &typed_tys, &mut argv),
         None => own,
     };
+    // through an open class, the declaration the module binds at its end
+    let slotted = slot.is_some() && rows.is_none() && clone.is_none();
+    let vd = vd::member_decl(ctx, (&cname, &method_name, &fn_name), slotted, fid);
     let typed = move |ctx: &mut LowerCtx<'_>, argv: Vec<Operand>| {
         let ret_ty = ctx.f_ret_type_hint(fid);
-        let (v, may_throw) = match (slot, ctx.fn_sig_ids.get(&fid).copied()) {
-            (Some(idx), Some(sig_id)) => (
-                crate::ssa_lower_call_vtable_dispatch::emit_vtable_call(
-                    ctx, idx, sig_id, ret_ty, argv,
-                ),
+        let (v, may_throw) = match (slot, ctx.fn_sig_ids.get(&fid).copied(), vd) {
+            (_, _, Some(d)) => (vd::call(ctx, d, argv, ret_ty), true),
+            (Some(idx), Some(sig_id), None) => (
+                emit_vtable_call(ctx, idx, sig_id, ret_ty, argv),
                 // Any body the slot can resolve to at or below the static
                 // class may be the one that throws.
                 owners.iter().any(|o| {

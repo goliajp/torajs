@@ -129,7 +129,8 @@ pub(super) fn build_intrinsics_and_boxed_entries(
 /// Tag space layout (must align with the class_layouts emit loop's
 /// push order — A0 + this anon push both walk `struct_layouts.iter()
 /// .enumerate().filter(|(idx,_)| !named_sids.contains(idx))`):
-///   - [1 .. n_named]                                = named classes
+///   - [1 .. base]                                   = reserved (`tag_base`)
+///   - [base+1 .. n_named]                           = named classes
 ///   - [n_named+1 .. n_named+n_anon] (per anon_idx)  = anonymous structs
 ///     Cycle visitor indexes class_layouts via `class_tag - 1`, so the
 ///     vec push order must mirror this enumeration.

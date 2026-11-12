@@ -8,7 +8,7 @@
 
 use std::collections::HashSet;
 
-use crate::ast::ExprId;
+use crate::ast::{Expr, ExprId};
 use crate::ssa::{InstKind, Operand, SigId, Type, ValueId};
 use crate::ssa_lower::LowerCtx;
 use crate::ssa_lower::proofs::row_sig;
@@ -57,6 +57,69 @@ pub(crate) fn applies(ctx: &LowerCtx<'_>, recv: ExprId, method: &str, site: Opti
         );
     }
     true
+}
+
+/// The type call `eid` reads back when its receiver `recv` is typed
+/// `any` and `method` can be found by name; `None` otherwise. Such a
+/// receiver (`this` in a body cloned for an `any` receiver, or in a
+/// value-inherited subclass `class C extends B` with `const B = A`)
+/// may hold an object of no class, which has no method table to read,
+/// so the call looks the method up on the object as the any lane does
+/// (§13.3.6.1 EvaluateCall over the [[Get]] of `method`).
+pub(crate) fn any_receiver(
+    ctx: &LowerCtx<'_>,
+    eid: ExprId,
+    recv: ExprId,
+    method: &str,
+    base: Type,
+) -> Option<Type> {
+    let any = matches!(ctx.expr_types.get(&recv), Some(crate::check::Type::Any));
+    if !any || !by_name_member(ctx.ast, method) {
+        return None;
+    }
+    let target = ctx
+        .call_retargets
+        .get(&eid)
+        .and_then(|t| ctx.fn_table.get(t));
+    Some(target.map_or(base, |f| ctx.f_ret_type_hint(*f)))
+}
+
+/// The by-name call of `method` at `eid` (`args`, the receiver first),
+/// its answer brought to `ret_ty`. The any lane counts what it is
+/// handed: the arguments the source wrote, not the callee's padded
+/// defaults, with a rest tail the call passes packed
+/// (`Ast::rest_packed_sites`) read back as the arguments it packs. A
+/// list holding a spread has a run-time count and takes the spread lane.
+pub(crate) fn emit_call(
+    ctx: &mut LowerCtx<'_>,
+    eid: ExprId,
+    args: &[ExprId],
+    method: &str,
+    ret_ty: Type,
+) -> Operand {
+    let ast = ctx.ast;
+    let mut written = args[1..crate::ast::source_argc(ast, eid, args)].to_vec();
+    if let (Some(&given), Some(&tail)) = (ast.rest_packed_sites.get(&eid), args.last()) {
+        written = args.get(1..given.min(args.len())).unwrap_or(&[]).to_vec();
+        match ast.get_expr(tail) {
+            Expr::Array(elems) => written.extend(elems),
+            // `Array.from(src)` stands for `...src`, the empty array's helper for nothing
+            _ if ast.rest_packed_from.contains(&tail) => written.push(tail),
+            _ => {}
+        }
+    }
+    let spread = |e: &ExprId| {
+        matches!(ast.get_expr(*e), Expr::Spread { .. }) || ast.rest_packed_from.contains(e)
+    };
+    if written.iter().any(spread) {
+        let v = crate::ssa_lower_call_spread::lower_method_spread(ctx, args[0], method, &written);
+        return match v {
+            Operand::Value(v) => answer(ctx, v, ret_ty),
+            other => other,
+        };
+    }
+    let recv = ctx.lower_expr(args[0]);
+    emit(ctx, (args[0], recv), method, &written, ret_ty)
 }
 
 /// How a value of this type is passed: in a float register, in a

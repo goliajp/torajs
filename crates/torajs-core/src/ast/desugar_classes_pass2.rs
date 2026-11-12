@@ -42,11 +42,13 @@ pub(super) fn rewrite_expr_arena_pass2(
 ) {
     let n = ast.exprs.len();
     let enclosing = crate::cm_demote::this_enclosing_classes(ast, class_index);
+    let open = ast.units.open.clone();
     let tables = calls::Pass2Tables {
         class_index,
         method_owners,
         chain_methods,
         enclosing: &enclosing,
+        open: &open,
     };
     for i in 0..n {
         match &ast.exprs[i] {

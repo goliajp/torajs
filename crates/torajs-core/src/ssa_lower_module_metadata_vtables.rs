@@ -27,21 +27,19 @@ pub(crate) fn populate_vtables(
     }
     let mut class_names: Vec<String> = ast.class_parents.keys().cloned().collect();
     // A GENERIC class's instances come from mono factories
-    // (`__new_<Base>$$<suffix>`) and need a vtable row per
-    // specialization — the bare row's slots all miss (a generic
-    // method's bare `__cm_` name never enters fn_table), so an
-    // instance wearing it would CallIndirect through null. Slot
-    // resolution walks the same ancestor chain but tries the
-    // suffixed spelling first (`__cm_<X>__<M>$$<suffix>` — the
-    // stub-body recheck seeded it wherever a call site exists),
-    // then the bare one (non-generic ancestors / overriders).
+    // (`__new_<Base>$$<suffix>`) and need a vtable row per specialization:
+    // a generic method's bare `__cm_` name never enters fn_table, so the
+    // bare row's slots all miss. Slot resolution walks the same ancestor
+    // chain, trying `__cm_<X>__<M>$$<suffix>` first, then the bare name.
     let mut mono_rows: Vec<(String, String)> = fn_table
         .keys()
         .filter_map(|k| {
             let rest = k.strip_prefix("__new_")?;
-            // a factory's any twin builds the class's own instances,
-            // which wear the class's row
-            if crate::check_monomorph_any_widen::struct_escape::is_twin(rest) {
+            // an any twin and a param-widened clone (`__new_C$$anyw1s`) build
+            // the class's own instances, which wear the class's row
+            if crate::check_monomorph_any_widen::struct_escape::is_twin(rest)
+                || crate::ssa_lower_object_lit::alloc::param_widen_original(rest).is_some()
+            {
                 return None;
             }
             let (base, _) = rest.split_once("$$")?;
@@ -96,14 +94,25 @@ pub(crate) fn row_body(
     row: &str,
     m: &str,
 ) -> Option<ssa::FuncId> {
-    let suffix = row.find("$$").map_or("", |i| &row[i..]);
+    row_bodies(ast, fn_table)(row, m)
+}
+
+/// [`row_body`] for many rows and methods, what the resolution reads
+/// built once.
+pub(crate) fn row_bodies<'a>(
+    ast: &'a crate::ast::Ast,
+    fn_table: &'a crate::ssa::FnTable,
+) -> impl Fn(&str, &str) -> Option<ssa::FuncId> + 'a {
     let row_ctx = RowCtx {
         ast,
         fn_table,
         roots: InstanceRoots::new(ast),
         minted: MonoIndex::new(ast),
     };
-    row_ctx.resolve(row, suffix, heritage::row_anns(ast, row).as_deref(), m)
+    move |row, m| {
+        let suffix = row.find("$$").map_or("", |i| &row[i..]);
+        row_ctx.resolve(row, suffix, heritage::row_anns(ast, row).as_deref(), m)
+    }
 }
 
 /// What one class row's slot resolution reads.

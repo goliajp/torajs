@@ -564,16 +564,9 @@ pub struct Ast {
     /// The nodes of every any-receiver twin body (`__cmany_` / `__smany_`), and of whatever
     /// is lifted or cloned out of one; a call among them passes the twin's `any` params on.
     pub(crate) twin_body_exprs: std::collections::HashSet<ExprId>,
-    /// RFC 20260724-regex-literal-syntax-error — side-channel populated
-    /// by `ast_desugar_regex_syntax_error::run`. Keyed by `Expr::Regex`
-    /// ExprId; value = the SyntaxError message to raise when the
-    /// literal is entered at runtime. Chunk 1 populates this table
-    /// (pre-parse each `Expr::Regex` via `torajs-regex` parser; when
-    /// parse fails, record a spec-shaped SyntaxError message) and
-    /// rewrites `Stmt::LetDecl { init: Expr::Regex(malformed) }` at
-    /// the top level into `Stmt::Throw(new SyntaxError(msg))`.
-    /// Non-let-init positions (nested stmts, expr-position) stay
-    /// silent-wrong pending chunk 2 (expr-position IIFE wrapper).
+    /// `Expr::Regex` → the SyntaxError message its malformed pattern
+    /// raises when the literal is evaluated, filled by
+    /// `ast_desugar_regex_syntax_error::run`.
     pub regex_parse_errors: std::collections::HashMap<ExprId, String>,
     /// Block / switch-CaseBlock redeclaration early errors (§14.2.1 /
     /// §14.12.1), filled by `ast_early_redecl::run` on the raw
@@ -587,6 +580,8 @@ pub struct Ast {
     /// `vtable_ptr[method_index] -> fn_ptr` and `CallIndirect`s (a name
     /// on one chain goes through `__dispatch_<M>`, others sibling dispatch).
     pub method_index: std::collections::HashMap<String, u32>,
+    /// Built-in declarations by module, and the conservative unit mode.
+    pub units: super::unit_marks::UnitMarks,
     /// Class → the classes whose instances the checker admitted where
     /// its instances are expected, neither below the other
     /// (`check_assignable::class_crossing`).

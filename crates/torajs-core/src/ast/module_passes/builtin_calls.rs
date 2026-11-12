@@ -38,7 +38,7 @@
 //! member's binding or a catch parameter of the same name keeps its
 //! own meaning.
 
-use super::super::{Ast, Expr, ExprId, Stmt, foreign_ref_sites};
+use super::super::{Ast, Expr, ExprId, Stmt, foreign_ref_sites, unit_marks::BuiltinDecls};
 use std::collections::{HashMap, HashSet};
 use std::ops::Range;
 
@@ -52,12 +52,12 @@ mod unread;
 use objects::Object;
 use recognize::{Target, declared, in_builtin, wrappers};
 
-/// `builtin_decls` names every declaration a built-in module landed,
-/// `test_decls` those of `test` and its mock module.
+/// `builtin_decls` maps each built-in declaration to its module,
+/// `test_decls` names those of `test` and its mock module.
 pub fn lower_builtin_wrapper_calls(
     ast: &mut Ast,
     builtin_exprs: &[Range<usize>],
-    builtin_decls: &HashSet<String>,
+    builtin_decls: &BuiltinDecls,
     test_decls: &crate::modules::TestDecls,
 ) {
     // a program that imports no built-in module skips the whole rewrite
@@ -71,7 +71,7 @@ pub fn lower_builtin_wrapper_calls(
 fn lower_imported(
     ast: &mut Ast,
     builtin_exprs: &[Range<usize>],
-    builtin_decls: &HashSet<String>,
+    builtin_decls: &BuiltinDecls,
     test_decls: &crate::modules::TestDecls,
 ) {
     let aliases = aliases::inline(ast, builtin_exprs);

@@ -134,6 +134,22 @@ pub struct ClassLayoutMeta {
     pub methods: Vec<MethodMetaSpec>,
 }
 
+impl ClassLayoutMeta {
+    /// The row of a tag no instance in this program wears: no name, no
+    /// fields, no methods.
+    pub fn reserved() -> Self {
+        ClassLayoutMeta {
+            class_name: String::new(),
+            shown: None,
+            child_offsets: Vec::new(),
+            field_metadata: Vec::new(),
+            is_named: false,
+            is_generic: false,
+            methods: Vec::new(),
+        }
+    }
+}
+
 /// W-J Phase A3 — coarse `Type` → 8-bit `type_tag` for [`FieldMetaSpec`].
 /// Discriminator values are kept stable across builds so the link layer
 /// + runtime helper can decode in lockstep. Unknown variants fold to

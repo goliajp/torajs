@@ -35,6 +35,21 @@ pub(in crate::check_type_of_call) fn any_into_method_param(
     {
         return false;
     }
+    widen_method_site(checker, ast, eid, callee, param_ty, i)
+}
+
+/// Retarget the by-name method call `eid` to the any-widen clone of
+/// the body its receiver's static class resolves the name to, for
+/// argument `i` into a parameter typed `param_ty`; false when the call
+/// is no method site or a body cannot be cloned.
+pub(in crate::check_type_of_call) fn widen_method_site(
+    checker: &mut Checker,
+    ast: &Ast,
+    eid: ExprId,
+    callee: &ExprId,
+    param_ty: &Type,
+    i: usize,
+) -> bool {
     let Some((recv, method, slot)) = method_site(ast, eid, callee, i) else {
         return false;
     };

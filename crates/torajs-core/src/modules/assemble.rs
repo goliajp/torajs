@@ -18,7 +18,7 @@ pub(super) type ClosureFiles = Vec<(PathBuf, Vec<u8>)>;
 pub(super) type Walked = (
     ClosureFiles,
     Vec<std::ops::Range<usize>>,
-    std::collections::HashSet<String>,
+    crate::ast::unit_marks::BuiltinDecls,
     TestDecls,
     super::cjs::walk::Walked,
 );
@@ -93,14 +93,21 @@ pub(super) fn assemble(
 }
 
 /// The name of every declaration a built-in module landed.
-fn builtin_decl_names(st: &resolve_state::ResolveState) -> std::collections::HashSet<String> {
+fn builtin_decl_names(st: &resolve_state::ResolveState) -> crate::ast::unit_marks::BuiltinDecls {
     // a program that imports no built-in module has none
     if st.builtin_exprs.is_empty() {
         return Default::default();
     }
     (st.injections_by_path.iter())
         .filter(|(path, _)| super::load_builtin::is_builtin(path))
-        .flat_map(|(_, stmts)| stmts.iter().filter_map(super::decl_name))
+        .flat_map(|(path, stmts)| {
+            let module = path.to_string_lossy();
+            let module = module
+                .strip_prefix(super::load_builtin::SCHEME)
+                .unwrap_or(&module);
+            let module = module.to_string();
+            (stmts.iter().filter_map(super::decl_name)).map(move |n| (n, module.clone()))
+        })
         .collect()
 }
 

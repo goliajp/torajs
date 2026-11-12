@@ -467,6 +467,7 @@ dependencies = [
  "torajs-runload",
  "torajs-runtime-image",
  "torajs-target",
+ "torajs-unit-build",
  "torajs-x86",
 ]
 
@@ -984,6 +985,18 @@ name = "torajs-ucd"
 version = "0.1.0"
 dependencies = [
  "torajs-bench",
+]
+
+[[package]]
+name = "torajs-unit"
+version = "0.1.0"
+
+[[package]]
+name = "torajs-unit-build"
+version = "0.1.0"
+dependencies = [
+ "torajs-core",
+ "torajs-target",
 ]
 
 [[package]]

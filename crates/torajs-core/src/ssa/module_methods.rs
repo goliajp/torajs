@@ -35,6 +35,11 @@ pub struct Module {
     /// Functions the link keeps although nothing in the program calls
     /// them: each exists to keep what it calls linked (`llvm.used`).
     pub kept_fns: Vec<FuncId>,
+    /// `(declaration, body)`: each call to a `__vd_` declaration is a
+    /// call to its body, which the code generator binds in the call's
+    /// relocation; a body here is entered from outside the module's
+    /// direct calls, as a table row is.
+    pub vd_binds: Vec<(FuncId, FuncId)>,
     /// The references calls hold on values read out of a place, as
     /// lowering left them (`call_hold`). Read and emptied by the pass
     /// that removes the needless ones before the module leaves

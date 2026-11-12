@@ -17,6 +17,7 @@ mod check;
 mod patch;
 mod place;
 mod pool;
+mod pool_rows;
 mod reach;
 mod resolve;
 

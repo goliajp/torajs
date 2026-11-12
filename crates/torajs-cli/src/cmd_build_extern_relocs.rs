@@ -48,11 +48,15 @@ pub(crate) fn respell_runtime_literals<F: ObjectFormat>(
 /// through the archive symbol table (`___torajs_*` Apple form) instead
 /// of a stale fn_vaddrs slot. Page21 / PageOff12 / Pc32 / AbsPtr64 with
 /// `target_sym = "__torajs_fn_<fid>"` pointing at an extern get the same
-/// treatment — FnAddr of an extern becomes an external sym ref.
+/// treatment — FnAddr of an extern becomes an external sym ref. A call
+/// to a bound `__vd_` declaration is first pointed at its body
+/// ([`bind_vd_calls`]).
 pub(crate) fn rewrite_extern_relocs<F: ObjectFormat>(
     compiled: &mut [torajs_codegen::CompiledFunction],
-    ssa_funcs: &[torajs_core::ssa::Function],
+    module: &torajs_core::ssa::Module,
 ) {
+    bind_vd_calls(compiled, &module.vd_binds);
+    let ssa_funcs = &module.funcs;
     let is_extern: Vec<bool> = ssa_funcs.iter().map(|f| f.is_declaration()).collect();
     for cf in compiled.iter_mut() {
         for r in cf.relocs.iter_mut() {
@@ -78,6 +82,30 @@ pub(crate) fn rewrite_extern_relocs<F: ObjectFormat>(
                 }
                 _ => {}
             }
+        }
+    }
+}
+
+/// Point each call to a `__vd_` declaration at the body it is bound to
+/// (`Module::vd_binds`). The code generator emitted the call as one to a
+/// declaration, which releases no stack argument, so it carries no
+/// addend and enters the body at its first byte: the C entry in front
+/// of a body that releases its own.
+fn bind_vd_calls(
+    compiled: &mut [torajs_codegen::CompiledFunction],
+    binds: &[(torajs_core::ssa::FuncId, torajs_core::ssa::FuncId)],
+) {
+    if binds.is_empty() {
+        return;
+    }
+    let to: std::collections::HashMap<_, _> = binds.iter().copied().collect();
+    for r in compiled.iter_mut().flat_map(|cf| cf.relocs.iter_mut()) {
+        if let RelocKind::CallSite {
+            target: CallTarget::Func(fid),
+        } = &mut r.kind
+            && let Some(&body) = to.get(fid)
+        {
+            *fid = body;
         }
     }
 }

@@ -1,6 +1,7 @@
-//! The post-parse AST desugar sequence shared by `tr run` (main.rs)
-//! and `tr build` (cmd_build.rs), kept in one place so the two do not
-//! drift (the REPL and LSP keep their own reduced pipelines).
+//! The post-parse AST desugar sequence shared by `tr run` and `tr build`,
+//! kept in one place so the two do not drift (the REPL and LSP keep their
+//! own reduced pipelines). A library of its own so that a builtin unit can
+//! be compiled through the same sequence outside the `tr` binary.
 //!
 //! Ordering notes live where they bind:
 //! - `lift_arrow_fns` (M2 Phase A) — lifts arrow fns to top-level
@@ -34,12 +35,13 @@ use torajs_core::{ast, ast_closure_param_tag, ast_closure_param_tag_ns_values};
 
 mod pre_resolve;
 mod prelude;
-pub(crate) use pre_resolve::run_pre_resolve_gates;
-pub(crate) use prelude::run_ast_prelude;
+pub use pre_resolve::run_pre_resolve_gates;
+pub use prelude::run_ast_prelude;
 
 /// `Err(())` = a gate inside the chain refused the program and has
 /// already printed its diagnostic (same contract as the prelude).
-pub(crate) fn run_ast_desugar_pipeline(ast: &mut ast::Ast) -> Result<(), ()> {
+#[allow(clippy::result_unit_err)] // the diagnostic is already printed; callers only branch
+pub fn run_ast_desugar_pipeline(ast: &mut ast::Ast) -> Result<(), ()> {
     // T-12 tagged templates — renumber the parser's `-1` site
     // placeholders program-wide (arena order, deterministic); must
     // run after modules splice so ids are unique across files.

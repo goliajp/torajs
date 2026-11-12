@@ -63,8 +63,6 @@
 //! disables the pass (A/B pricing); `TORAJS_LINK_ELIDE_DIAG=1`
 //! prints each verdict to stderr.
 
-use std::collections::BTreeSet;
-
 use torajs_codegen::CompiledFunction;
 use torajs_codegen::frame::FrameLayout;
 
@@ -277,26 +275,6 @@ fn explain_live(reach: &ReachResult<'_>, guard: &Guard) -> String {
             crate::dead_strip_diag::render_live_dump(reach, &[prefix.to_string()])
         }
     }
-}
-
-/// Every symbol name a non-empty user fn's relocs carry.
-pub(crate) fn user_fn_reloc_names(funcs: &[CompiledFunction]) -> BTreeSet<&str> {
-    use torajs_codegen::reloc::{CallTarget, RelocKind};
-    funcs
-        .iter()
-        .filter(|f| !f.bytes.is_empty())
-        .flat_map(|f| f.relocs.iter())
-        .filter_map(|r| match &r.kind {
-            RelocKind::CallSite {
-                target: CallTarget::Extern(name),
-            } => Some(name.as_str()),
-            RelocKind::CallSite { .. } => None,
-            RelocKind::Page21 { target_sym }
-            | RelocKind::PageOff12 { target_sym }
-            | RelocKind::Pc32 { target_sym }
-            | RelocKind::AbsPtr64 { target_sym } => Some(target_sym.as_str()),
-        })
-        .collect()
 }
 
 #[cfg(test)]

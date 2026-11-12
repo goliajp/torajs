@@ -329,6 +329,7 @@ mod toplevel_this;
 mod trim_length_only;
 mod uncallable_builtins;
 pub(crate) mod uninit_let;
+pub mod unit_marks;
 mod var_hoist;
 mod var_hoist_eval_sites;
 mod var_hoist_recurse;

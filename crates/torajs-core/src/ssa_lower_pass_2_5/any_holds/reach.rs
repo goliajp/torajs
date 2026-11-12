@@ -62,7 +62,8 @@ pub(in crate::ssa_lower_pass_2_5) fn dead_adapters(module: &Module) -> Vec<bool>
 }
 
 /// Functions the runtime calls through a table: vtable slots, the
-/// method rows' boxed adapters, the fn-name registry.
+/// method rows' boxed adapters, the fn-name registry; and the bodies
+/// `__vd_` declarations are bound to, which no direct call names.
 pub(super) fn table_held_fns(module: &Module) -> HashSet<FuncId> {
     let vtables = module
         .vtable_globals
@@ -75,5 +76,8 @@ pub(super) fn table_held_fns(module: &Module) -> HashSet<FuncId> {
     });
     let named = module.fn_name_globals.iter().map(|e| e.fn_id);
     let frames = (module.suspend_fns.iter()).flat_map(|s| [s.resume, s.drop, s.trace]);
-    vtables.chain(adapters).chain(named).chain(frames).collect()
+    let bound = module.vd_binds.iter().map(|(_, b)| *b);
+    (vtables.chain(adapters).chain(named).chain(frames))
+        .chain(bound)
+        .collect()
 }

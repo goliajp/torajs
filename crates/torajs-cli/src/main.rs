@@ -2,7 +2,6 @@
 mod accessor_override_check_tests;
 #[cfg(test)]
 mod any_callee_twin_tests;
-mod ast_pipeline;
 #[cfg(test)]
 mod catch_infer_ir_tests;
 mod check_desugar;
@@ -50,6 +49,7 @@ mod cmd_build_glue;
 mod cmd_build_glue_win64;
 mod cmd_build_glue_x86;
 mod cmd_build_guarded_stubs;
+mod cmd_build_help;
 mod cmd_build_link_config;
 mod cmd_build_lower;
 mod cmd_build_prune;

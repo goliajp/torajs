@@ -204,7 +204,7 @@ fn try_lower_headless_argv_spread(
 /// Member callee: the receiver boxes at this any-lane boundary and
 /// the method dispatches by interned id + name (the
 /// `ssa_lower_any_method_call` pack, minus the fixed argv).
-fn lower_method_spread(
+pub(crate) fn lower_method_spread(
     ctx: &mut LowerCtx<'_>,
     obj: ExprId,
     name: &str,
@@ -222,21 +222,7 @@ fn lower_method_spread(
     // Ident receivers ride their variable slot along so
     // growth-relocating methods write the fresh pointer back (the
     // any-method-call arm's two shapes).
-    let recv_slot = if let Expr::Ident(n) = ctx.ast.get_expr(obj) {
-        if let Some(info) = ctx.locals.get(n) {
-            Operand::Value(info.slot)
-        } else if ctx.globals.contains_key(n) {
-            let gname = n.clone();
-            let gref =
-                ctx.f
-                    .append_inst(ctx.cur_block, InstKind::GlobalRef(gname), Type::Ptr, None);
-            Operand::Value(gref)
-        } else {
-            Operand::ConstPtrNull
-        }
-    } else {
-        Operand::ConstPtrNull
-    };
+    let recv_slot = crate::ssa_lower_any_method_call::recv_slot(ctx, obj);
     let args_arr = build_args_arr(ctx, args);
     let arr_any_id = intern_arr_layout(ctx.arr_layouts, Type::Any);
     let result = ctx.f.append_inst(
@@ -275,11 +261,18 @@ fn lower_method_spread(
 /// `[Symbol.iterator]` shapes and non-iterables resolve per §7.4.2
 /// GetIterator at runtime). `pub(crate)` for the super-builtin
 /// lane's spread flavor ([`crate::ssa_lower_call_super_builtin`]).
+/// A rest tail `apply_rest_args` packed as `Array.from(src)` spreads
+/// `src`, the argument it was written as.
 pub(crate) fn build_args_arr(ctx: &mut LowerCtx<'_>, args: &[ExprId]) -> Operand {
     let arr_any_id = intern_arr_layout(ctx.arr_layouts, Type::Any);
+    let spread_of = |ctx: &LowerCtx<'_>, a: ExprId| match ctx.ast.get_expr(a) {
+        Expr::Spread { expr } => Some(*expr),
+        Expr::Call { args, .. } if ctx.ast.rest_packed_from.contains(&a) => args.first().copied(),
+        _ => None,
+    };
     let literal_count = args
         .iter()
-        .filter(|a| !matches!(ctx.ast.get_expr(**a), Expr::Spread { .. }))
+        .filter(|a| spread_of(ctx, **a).is_none())
         .count() as i64;
     let mut arr = Operand::Value(ctx.f.append_inst(
         ctx.cur_block,
@@ -291,8 +284,7 @@ pub(crate) fn build_args_arr(ctx: &mut LowerCtx<'_>, args: &[ExprId]) -> Operand
         None,
     ));
     for &aid in args {
-        if let Expr::Spread { expr } = ctx.ast.get_expr(aid) {
-            let inner = *expr;
+        if let Some(inner) = spread_of(ctx, aid) {
             let src = ctx.lower_expr(inner);
             // Same §13.2.4.1 GetIterator step as the array-literal
             // spread: a source holding the cell is `undefined`, and

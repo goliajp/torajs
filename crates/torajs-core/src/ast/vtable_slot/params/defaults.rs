@@ -22,8 +22,10 @@ pub use own::move_disagreeing_defaults;
 
 /// What becomes of one row's default once its slot is widened.
 pub(super) enum DefaultFate {
-    /// Nothing to carry: no default, or the `undefined` literal that
-    /// is already what a pad sends.
+    /// Nothing to carry: no default, the `undefined` literal that is
+    /// already what a pad sends, or an optional parameter's per-type
+    /// undefined sentinel ([`respell_absent`] keeps it in step with
+    /// the annotation the slot settles on).
     Absent,
     /// Movable into the body, guarded on the parameter itself.
     Move(ExprId),
@@ -46,7 +48,7 @@ fn default_fate(ast: &Ast, p: &Param, prior: &[String], global_fns: &[String]) -
     let Some(d) = p.default else {
         return DefaultFate::Absent;
     };
-    if matches!(ast.get_expr(d), Expr::Ident(n) if n == "undefined") {
+    if super::super::super::apply_args_materialize::is_absent_default(ast, d) {
         return DefaultFate::Absent;
     }
     // a method row is a FnDecl lane: its default moves into the body
@@ -79,6 +81,30 @@ pub(super) fn root_default_fates(
         out.push(fates);
     }
     Some(out)
+}
+
+/// Re-spell the undefined an optional parameter binds when the slot
+/// gave it another annotation: `cb?: Fn` binds the `Fn` sentinel, and
+/// once the slot widens that position to `any` it binds the plain
+/// `undefined` the parser would have written for `cb?: any` (§10.2.11:
+/// an omitted argument is undefined whatever the slot's width).
+pub(super) fn respell_absent(ast: &mut Ast, params: &mut [Param]) {
+    for p in params {
+        let Some(d) = p.default else { continue };
+        let Expr::Ident(n) = ast.get_expr(d) else {
+            continue;
+        };
+        let Some(was) = n.strip_prefix(crate::ast::UNDEF_SLOT_MARKER) else {
+            continue;
+        };
+        if p.type_ann.as_deref() == Some(was) {
+            continue;
+        }
+        let ann = p.type_ann.clone();
+        let fresh =
+            crate::parser::param_optional_default::implicit_optional_default(ast, ann.as_deref());
+        p.default = Some(fresh);
+    }
 }
 
 /// Top-level function names, for the arrow-shaped default's free-var

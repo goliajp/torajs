@@ -113,12 +113,33 @@ pub(crate) fn run(
 /// silently mis-route `__dispatch_<M>`. Tag 0 is reserved for "not a
 /// class". Walk names in lexical order so codegen stays deterministic
 /// across builds (HashMap iteration is unordered).
+///
+/// Named tags start after [`tag_base`]'s reserved rows.
 fn class_tags(ast: &Ast) -> HashMap<String, u32> {
+    let base = tag_base();
     let mut class_names: Vec<&String> = ast.class_parents.keys().collect();
     class_names.sort();
     class_names
         .iter()
         .enumerate()
-        .map(|(i, cname)| ((*cname).clone(), (i as u32) + 1))
+        .map(|(i, cname)| ((*cname).clone(), base + (i as u32) + 1))
         .collect()
+}
+
+/// The tags `[1..=base]` held back below the program's own: a
+/// precompiled builtin unit owns that range, so code compiled before
+/// the program was seen agrees with it on every tag. Read from
+/// `TORAJS_TAG_BASE` until the units supply it; only a decimal count
+/// counts, anything else reads as 0, the layout every build had before.
+pub(crate) fn tag_base() -> u32 {
+    std::env::var("TORAJS_TAG_BASE")
+        .ok()
+        .and_then(|v| v.parse::<u32>().ok())
+        .unwrap_or(0)
+}
+
+/// One past the highest named class tag: where the anonymous shapes'
+/// tags begin.
+pub(crate) fn named_tag_end(class_name_to_tag: &HashMap<String, u32>) -> u32 {
+    tag_base() + class_name_to_tag.len() as u32
 }

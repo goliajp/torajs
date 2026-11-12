@@ -1,7 +1,4 @@
-//! T-24 virtual-dispatch interception via vtable — `__dispatch_<M>`
-//! synthetic call pulled out of [`crate::ssa_lower::lower_expr_inner`]'s
-//! `Expr::Call` god-arm as chunk-43 of the decomp (chunks 1-42 = ...
-//! + P3.struct-method-dispatch).
+//! Virtual dispatch of the synthetic `__dispatch_<M>` call via vtable.
 //!
 //! Desugar rewrites `obj.M()` (for chain methods) into a call to the
 //! synthetic `__dispatch_<M>(obj, args)`. This arm bypasses that
@@ -16,16 +13,12 @@
 //! The return type + signature are resolved from the base owner's
 //! `__cm_<base>__<M>` fn. Every override shares the signature
 //! (Liskov: subclass `__cm` has the same param + return shape as the
-//! base). Args SHARE (chunk 569): non-Copy idents pass as +0
-//! borrows and keep their stake — the historical blanket consume
-//! orphaned every fresh-binding arg (32B/iter leak, probe-proven);
-//! owned-shape temps release after the call (call_terminal mirror).
+//! base). Args share: non-Copy idents pass as +0 borrows and keep
+//! their stake; owned-shape temps release after the call.
 //!
-//! Returns `Some(op)` on hit; `None` on miss (callee not an
-//! `Ident("__dispatch_<M>")`, `M` absent from `method_owners` /
-//! `method_index`, args empty, or no resolvable slot signature —
-//! a generic base owner whose mono the checker never retargeted
-//! falls back to the plain call lanes instead of panicking).
+//! Returns `None` when the callee is no `__dispatch_<M>`, `M` has no
+//! owners or slot, or no slot signature resolves (a generic base owner
+//! whose mono the checker never retargeted takes the plain call lanes).
 
 use crate::ast::{Expr, ExprId};
 use crate::ssa::{BinOp as SsaBinOp, InstKind, Operand, Type};
@@ -33,12 +26,16 @@ use crate::ssa_lower::{LowerCtx, OBJ_VTABLE_OFF};
 
 pub(crate) mod by_name;
 mod devirt;
+mod may_throw;
 mod slot_head;
+pub(crate) mod vd;
+pub(crate) mod vd_bind;
 pub(crate) mod widened;
 
 pub(crate) use by_name::{applies as by_name_applies, emit as by_name_emit};
 use devirt::devirt_target;
 pub(crate) use devirt::overridden_below;
+pub(crate) use may_throw::slot_may_throw;
 pub(crate) use slot_head::SlotHead;
 
 pub(crate) fn try_lower(
@@ -51,15 +48,10 @@ pub(crate) fn try_lower(
         return None;
     };
     let callee_name = callee_name.clone();
-    let method_name = callee_name.strip_prefix("__dispatch_")?;
+    let method_name = (callee_name.strip_prefix("__dispatch_")).filter(|_| !args.is_empty())?;
     // an any-widen retarget whose receiver runs one body splits as a direct call
     let wide = widened::plan(ctx, eid, args[0], method_name);
     if let Some(widened::Wide::One(_)) = wide {
-        return None;
-    }
-    let owners = ctx.ast.method_owners.get(method_name).cloned()?;
-    let method_idx = ctx.ast.method_index.get(method_name).copied()?;
-    if args.is_empty() {
         return None;
     }
     // The base owner's fn supplies the shared slot signature (Liskov:
@@ -77,6 +69,8 @@ pub(crate) fn try_lower(
         .and_then(|r| r.strip_prefix(callee_name.as_str()))
         .unwrap_or("")
         .to_string();
+    let open = vd::open_class(ctx, args[0], &suffix);
+    let (owners, method_idx) = vd::owners_and_slot(ctx, open.as_deref(), method_name)?;
     // Devirtualization fast path — the receiver's STATIC class with
     // no method-declaring descendant makes the slot invariant across
     // every possible dynamic type (closed world: `method_owners`
@@ -93,30 +87,20 @@ pub(crate) fn try_lower(
             ctx.f_ret_type_hint(fid),
         ),
         None => {
-            let base_bare = format!("__cm_{}__{method_name}", owners[0]);
-            let base_fid = match ctx.fn_table.get(&base_bare) {
-                Some(fid) => *fid,
-                None => *ctx.fn_table.get(&format!("{base_bare}{suffix}"))?,
-            };
-            let sig = *ctx.fn_sig_ids.get(&base_fid)?;
+            let base = (method_name, owners[0].as_str(), suffix.as_str());
+            let (base_fid, sig) = vd::base_body(ctx, open.as_deref(), base)?;
             (None, Some(sig), ctx.f_ret_type_hint(base_fid))
         }
     };
     let by_clone = matches!(wide, Some(widened::Wide::ByName(_)));
-    if by_clone || direct_fid.is_none() && by_name::applies(ctx, args[0], method_name, sig_id) {
-        let ret_ty = (wide.as_ref()).map_or(ret_ty, |w| ctx.f_ret_type_hint(w.head()));
-        let recv = ctx.lower_expr(args[0]);
-        let site = (args[0], recv);
-        // the any lane counts what it is handed: only the arguments the
-        // source wrote, not the dispatch stub's padded defaults
-        let written = crate::ast::source_argc(ctx.ast, eid, args);
-        return Some(by_name::emit(
-            ctx,
-            site,
-            method_name,
-            &args[1..written],
-            ret_ty,
-        ));
+    let any_ret = by_name::any_receiver(ctx, eid, args[0], method_name, ret_ty);
+    if by_clone
+        || any_ret.is_some()
+        || direct_fid.is_none() && by_name::applies(ctx, args[0], method_name, sig_id)
+    {
+        let wide_ret = (wide.as_ref()).map(|w| ctx.f_ret_type_hint(w.head()));
+        let ret_ty = any_ret.or(wide_ret).unwrap_or(ret_ty);
+        return Some(by_name::emit_call(ctx, eid, args, method_name, ret_ty));
     }
     // every body the slot resolves to is a user method
     let mut holds = crate::ssa_lower::call_hold::Holds::default();
@@ -125,6 +109,9 @@ pub(crate) fn try_lower(
     let mut arg_toks: Vec<usize> = Vec::new();
     let mut arg_ops: Vec<Operand> = Vec::with_capacity(args.len());
     let rows = wide.and_then(widened::Wide::into_rows);
+    // through an open class, the declaration the module binds at its end
+    let vd = (open.filter(|_| rows.is_none()).zip(sig_id))
+        .and_then(|(c, sig)| vd::decl(ctx, &c, method_name, sig));
     let param_sig = rows
         .as_ref()
         .map_or(sig_id, |r| ctx.fn_sig_ids.get(&r.head).copied());
@@ -175,7 +162,7 @@ pub(crate) fn try_lower(
         None => Vec::new(),
     };
     head.insert(&mut arg_ops);
-    let slot = (direct_fid, method_idx, sig_id, ret_ty);
+    let slot = (direct_fid.or(vd), method_idx, sig_id, ret_ty);
     let typed = move |ctx: &mut LowerCtx<'_>, argv| typed_call(ctx, slot, argv);
     let r = match &rows {
         Some(w) => widened::emit(ctx, eid, w, arg_ops, typed),
@@ -184,7 +171,9 @@ pub(crate) fn try_lower(
     // a throwing override reaches the caller's handler: the stub's name
     // is never may-throw (it only forwards), so the check keys on every
     // body the slot can resolve to at or below the static class
-    if rows.is_some_and(|w| w.throws) || slot_may_throw(ctx, args[0], method_name, &suffix, &owners)
+    if vd.is_some()
+        || rows.is_some_and(|w| w.throws)
+        || slot_may_throw(ctx, args[0], method_name, &suffix, &owners)
     {
         ctx.emit_throw_check(None);
     }
@@ -216,34 +205,6 @@ fn typed_call(
     Operand::Value(match fid {
         Some(fid) => (ctx.f).append_inst(ctx.cur_block, InstKind::Call(fid, argv), ret_ty, None),
         None => emit_vtable_call(ctx, idx, sig.unwrap(), ret_ty, argv),
-    })
-}
-
-/// True iff a body the slot may resolve to for this receiver is a
-/// may-throw fn. With a `ClassRef` receiver only the declarers at or
-/// below its class count; otherwise every owner does.
-pub(crate) fn slot_may_throw(
-    ctx: &LowerCtx<'_>,
-    recv: ExprId,
-    method_name: &str,
-    suffix: &str,
-    owners: &[String],
-) -> bool {
-    let static_class = match ctx.expr_types.get(&recv) {
-        Some(crate::check::Type::ClassRef(key)) => {
-            Some(key.split('<').next().unwrap_or(key.as_str()).to_string())
-        }
-        _ => None,
-    };
-    owners.iter().any(|o| {
-        static_class.as_deref().is_none_or(|base| {
-            crate::ast::method_owner_is_in_chain(&ctx.ast.class_parents, base, o)
-        }) && [
-            format!("__cm_{o}__{method_name}{suffix}"),
-            format!("__cm_{o}__{method_name}"),
-        ]
-        .iter()
-        .any(|n| ctx.may_throw_fns.contains(n))
     })
 }
 

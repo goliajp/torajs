@@ -15,8 +15,8 @@ fn pipeline_ok(src: &str) -> bool {
     let mut ast = parser::parse(&src, &tokens).expect("fixture parses");
     ast.source = src.clone();
     ast.warm_newline_cache();
-    crate::ast_pipeline::run_ast_prelude(&mut ast).expect("prelude");
-    crate::ast_pipeline::run_ast_desugar_pipeline(&mut ast).is_ok()
+    torajs_unit_build::run_ast_prelude(&mut ast).expect("prelude");
+    torajs_unit_build::run_ast_desugar_pipeline(&mut ast).is_ok()
 }
 
 /// `body` holds `CALL`; the refused program puts `call` there, the

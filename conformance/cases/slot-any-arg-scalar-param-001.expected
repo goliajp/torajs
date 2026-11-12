@@ -1,0 +1,21 @@
+ok 3
+TypeError not a number: string
+TypeError not a number: object
+TypeError not a number: undefined
+TypeError not a number: boolean
+sub sees number 3
+ok 3
+sub sees string 3
+TypeError not a number: string
+sub sees object null
+TypeError not a number: object
+sub sees undefined undefined
+TypeError not a number: undefined
+sub sees boolean true
+TypeError not a number: boolean
+R 1 number 2 2 number
+R 1 string two 2 number
+R 1 number 3
+S R 5 number 2 two string
+S R 5 string two two string
+S R 5 number 3
