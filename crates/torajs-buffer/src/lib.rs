@@ -18,6 +18,7 @@
 //! on every access.
 
 pub mod arraybuffer;
+pub mod arraybuffer_alloc;
 pub mod arraybuffer_ops;
 pub mod arraybuffer_print;
 pub mod base64_ffi;
