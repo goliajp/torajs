@@ -20,6 +20,11 @@ use torajs_rc::{AnySlotTag, Tag};
 
 use crate::nanbox::AnyValue;
 
+mod numeric_key;
+pub(crate) mod proto_key;
+
+pub(crate) use numeric_key::canonical_numeric_key;
+
 unsafe extern "C" {
     fn __torajs_throw_type_error(msg: *const core::ffi::c_char);
     fn __torajs_arraybuffer_byte_length(av: AnyValue) -> i64;
@@ -44,84 +49,6 @@ unsafe extern "C" {
 /// `recv` is a live TypedArray AnyValue.
 pub(crate) unsafe fn typedarray_len(recv: AnyValue) -> i64 {
     unsafe { __torajs_typedarray_length(recv) }
-}
-
-/// §7.1.21 CanonicalNumericIndexString over a Str-cell key —
-/// `Some(n)` when the spelling is `"-0"` or round-trips through
-/// ToString(ToNumber(key)). The buffer family needs the full
-/// grammar, not just array indices: §10.4.5 routes EVERY canonical
-/// numeric spelling ("-0", "1.5", "NaN") to the element face, where
-/// an invalid one still coerces the value and then drops the store.
-///
-/// # Safety
-/// `key` is NULL or a live Str cell.
-pub(crate) unsafe fn canonical_numeric_key(key: *const c_void) -> Option<f64> {
-    if key.is_null() {
-        return None;
-    }
-    let k = unsafe { crate::prop_has::key_bytes(key) };
-    let s = k.as_bytes();
-    if s.is_empty() || s.len() > 32 {
-        return None;
-    }
-    // Integer fast path — the overwhelmingly common spelling, no
-    // allocation. Leading zeros are non-canonical ("01" != "1").
-    if s.iter().all(u8::is_ascii_digit) && !(s.len() > 1 && s[0] == b'0') {
-        let mut v: u64 = 0;
-        for &b in s {
-            v = v.checked_mul(10)?.checked_add((b - b'0') as u64)?;
-        }
-        // Beyond 2^53 the decimal spelling stops round-tripping
-        // exactly; fall to the printed comparison below.
-        if v < (1u64 << 53) {
-            return Some(v as f64);
-        }
-    }
-    if s == b"-0" {
-        return Some(-0.0);
-    }
-    if s == b"NaN" {
-        return Some(f64::NAN);
-    }
-    if s == b"Infinity" {
-        return Some(f64::INFINITY);
-    }
-    if s == b"-Infinity" {
-        return Some(f64::NEG_INFINITY);
-    }
-    // General form — parse, print with the JS ToString kernel, and
-    // demand the exact spelling back.
-    let txt = core::str::from_utf8(s).ok()?;
-    let n: f64 = txt.parse().ok()?;
-    if !n.is_finite() {
-        // "1e999" parses to inf but does not spell "Infinity".
-        return None;
-    }
-    unsafe {
-        let printed = crate::__torajs_f64_to_str(n);
-        let eq = crate::prop_has::key_is(printed as *const c_void, s);
-        crate::__torajs_str_drop(printed);
-        if eq { Some(n) } else { None }
-    }
-}
-
-/// The ABI face of [`canonical_numeric_key`] for torajs-dynobj's
-/// [[DefineOwnProperty]] arm: 1 = numeric (with `out` written).
-///
-/// # Safety
-/// `key` is NULL or a live Str cell; `out` is a valid slot.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn __torajs_buffer_canonical_numeric_index(
-    key: *const c_void,
-    out: *mut f64,
-) -> i64 {
-    match unsafe { canonical_numeric_key(key) } {
-        Some(n) => {
-            unsafe { *out = n };
-            1
-        }
-        None => 0,
-    }
 }
 
 /// Does `tag` name a cell whose accessors this module answers? One
@@ -304,69 +231,6 @@ pub(crate) unsafe fn dataview_prop(recv: AnyValue, key: *const c_void) -> Option
         }
         None
     }
-}
-
-/// §7.3.12 HasProperty's prototype half for a buffer-family
-/// receiver: does the family's PROTOTYPE own `key`? Name-level only
-/// — `in` never invokes a getter, so this must not touch the
-/// accessor kernels (an out-of-bounds DataView still answers true
-/// for "byteLength" without throwing).
-///
-/// # Safety
-/// `key` is NULL or a live Str cell.
-pub(crate) unsafe fn buffer_proto_key(recv: *const c_void, tag: u16, key: *const c_void) -> bool {
-    let names: &[&[u8]] = if tag == Tag::TypedArray as u16 {
-        &[
-            b"length",
-            b"byteLength",
-            b"byteOffset",
-            b"buffer",
-            b"BYTES_PER_ELEMENT",
-        ]
-    } else if tag == Tag::DataView as u16 {
-        &[b"byteLength", b"byteOffset", b"buffer"]
-    } else {
-        &[b"byteLength", b"maxByteLength", b"resizable", b"detached"]
-    };
-    for n in names {
-        if unsafe { crate::prop_has::key_is(key, n) } {
-            return true;
-        }
-    }
-    // Interned prototype methods — the same per-tag support tables
-    // the method dispatch resolves with.
-    if key.is_null() {
-        return false;
-    }
-    let k = unsafe { crate::prop_has::key_bytes(key) };
-    let Ok(name) = core::str::from_utf8(k.as_bytes()) else {
-        return false;
-    };
-    let mid = torajs_rc::any_method_intern::any_method_id(name);
-    if mid == torajs_rc::ANY_METHOD_UNKNOWN {
-        return false;
-    }
-    if tag == Tag::TypedArray as u16 {
-        unsafe { crate::method_support::typedarray_supports_on(recv, mid) }
-    } else if tag == Tag::ArrayBuffer as u16 {
-        crate::method_support::arraybuffer_supports(mid)
-    } else {
-        crate::method_support::dataview_supports(mid)
-    }
-}
-
-/// [`buffer_proto_key`] at the C edge — torajs-rc's `in` kernel
-/// reaches it link-time (that crate keeps zero Cargo deps).
-///
-/// # Safety
-/// `key` is NULL or a live Str cell.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn __torajs_buffer_family_proto_key(
-    recv: *const c_void,
-    tag: i64,
-    key: *const c_void,
-) -> i64 {
-    unsafe { buffer_proto_key(recv, tag as u16, key) as i64 }
 }
 
 /// A byte count on the probe pair. JS numbers are doubles and the
