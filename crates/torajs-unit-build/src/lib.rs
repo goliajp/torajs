@@ -33,6 +33,8 @@
 
 use torajs_core::{ast, ast_closure_param_tag, ast_closure_param_tag_ns_values};
 
+pub mod entry;
+pub mod front;
 mod pre_resolve;
 mod prelude;
 pub use pre_resolve::run_pre_resolve_gates;

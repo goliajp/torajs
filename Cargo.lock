@@ -996,6 +996,7 @@ name = "torajs-unit-build"
 version = "0.1.0"
 dependencies = [
  "torajs-core",
+ "torajs-link",
  "torajs-target",
 ]
 

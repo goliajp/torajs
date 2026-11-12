@@ -14,4 +14,5 @@ workspace = true
 
 [dependencies]
 torajs-core = { path = "../torajs-core" }
+torajs-link = { path = "../torajs-link" }
 torajs-target = { path = "../torajs-target" }
