@@ -14,12 +14,12 @@ use torajs_rtimage::image::Image;
 pub enum RefClass {
     /// A call to a function of the unit.
     Call,
-    /// The address of a function of the unit, by its `__torajs_fn_<n>`
-    /// / `__torajs_boxed_<n>` alias or by its name.
+    /// The address of a function of the unit with a body, by its
+    /// `__torajs_fn_<n>` / `__torajs_boxed_<n>` alias or by its name.
     FnAddr,
     /// A string literal of the unit.
     Str,
-    /// A call to a runtime declaration.
+    /// A call to a runtime declaration, or its address.
     RuntimeCall,
     /// The address of a runtime static.
     RuntimeStatic,
@@ -101,39 +101,49 @@ impl<'a> Names<'a> {
     }
 
     fn call(&self, target: &CallTarget) -> Result<RefClass, String> {
-        let name = match target {
+        match target {
             CallTarget::Func(f) => {
                 let callee = &self.module.funcs[f.0 as usize];
                 if !callee.is_declaration() {
                     return Ok(RefClass::Call);
                 }
-                callee.name.as_str()
+                self.declared(callee.name.as_str())
             }
-            CallTarget::Extern(name) => name.as_str(),
-        };
+            CallTarget::Extern(name) => self.declared(name),
+        }
+    }
+
+    /// A function the unit only declares, by its name: tr build binds
+    /// a call to it, or its `__torajs_fn_<n>` address, by that name.
+    fn declared(&self, name: &str) -> Result<RefClass, String> {
         if name.starts_with("__vd_") {
             return Ok(RefClass::VdDecl);
         }
-        if self.in_runtime(name) {
-            return Ok(RefClass::RuntimeCall);
-        }
         if SYNTHESIZED.contains(&name) {
             return Ok(RefClass::Synthesized);
+        }
+        if self.in_runtime(name) {
+            return Ok(RefClass::RuntimeCall);
         }
         Err(name.to_string())
     }
 
     fn address(&self, sym: &str) -> Result<RefClass, String> {
-        let indexed = |prefix: &str| {
-            sym.strip_prefix(prefix)
-                .is_some_and(|n| n.parse::<usize>().is_ok())
-        };
+        let indexed =
+            |prefix: &str| (sym.strip_prefix(prefix)).and_then(|n| n.parse::<usize>().ok());
         let m = self.module;
-        let class = if indexed("__torajs_fn_") || indexed("__torajs_boxed_") {
+        let fn_index = indexed("__torajs_fn_").or_else(|| indexed("__torajs_boxed_"));
+        let class = if let Some(n) = fn_index {
+            // the code generator spells a declaration's address by its
+            // index too; tr build renames it to the declared name
+            let f = &m.funcs[n];
+            if f.is_declaration() {
+                return self.declared(f.name.as_str());
+            }
             RefClass::FnAddr
-        } else if indexed("__torajs_str_lit_") || indexed("__torajs_str_dyn_") {
+        } else if indexed("__torajs_str_lit_").is_some() || indexed("__torajs_str_dyn_").is_some() {
             RefClass::Str
-        } else if indexed("__torajs_baked_regex_") {
+        } else if indexed("__torajs_baked_regex_").is_some() {
             RefClass::BakedRegex
         } else if sym.starts_with("__fncell_") {
             RefClass::FnCell

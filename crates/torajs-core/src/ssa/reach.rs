@@ -11,8 +11,9 @@
 //!
 //! Roots: every function named `main` (the entry wrapper calls the
 //! renamed one), the functions kept for what they call (`kept_fns`),
-//! a unit's entries (`unit_entries`), every slot of the `.then` twin table (the runtime reads it), each async
-//! frame descriptor's resume / drop / trace, each class-method row's
+//! a unit's entries (`unit_entries`), every slot of the `.then` twin
+//! table (the runtime reads it), each async frame descriptor's
+//! resume / drop / trace, each class-method row's
 //! adapter and, where the caller says the row keeps it, its twin (or,
 //! for a caller that judges the rows itself, no row column until it
 //! says so: [`RowRoots`]), and every function named like a runtime

@@ -77,7 +77,7 @@ pub(crate) fn lower(
         }
         requests.extend(asked.iter().cloned());
     };
-    // RFC 20260730-undeclared-ident — non-fatal diagnostics: printed,
+    // Non-fatal diagnostics: printed,
     // program still compiles and runs (spec semantics take over at
     // runtime). The `warning:` prefix stays outside the test262
     // verdict classifier's compile-reject set.
@@ -135,7 +135,7 @@ fn check_program(
         })?;
     ast.source = src.to_string();
     ast.warm_newline_cache();
-    // RFC 20260810-sloppy-goal-arguments S1 — goal bit from the input
+    // Goal bit from the input
     // extension (bun mapping: `.cts` = CommonJS sloppy).
     ast.sloppy_script_goal = sloppy_goal;
     ast.jsx_base = front.jsx.clone();
@@ -143,7 +143,7 @@ fn check_program(
     // before the walk, which reads it to mark the unit's exports
     ast.units.unit = unit.cloned();
     // Goal-triage gates that must beat the resolver's diagnostics —
-    // see ast_pipeline.rs.
+    // see the crate root.
     crate::run_pre_resolve_gates(&mut ast).map_err(ExitCode::from)?;
     t.tick("parse");
     let base_dir = base_dir_for(input);
@@ -159,9 +159,9 @@ fn check_program(
     t.tick("resolve_imports");
 
     // Raw-AST early-error gates + the pre-chain passes — see
-    // ast_pipeline.rs.
+    // the crate root.
     crate::run_ast_prelude(&mut ast).map_err(|()| ExitCode::from(1))?;
-    // Shared 31-pass desugar chain — see ast_pipeline.rs for the
+    // Shared 31-pass desugar chain — see the crate root for the
     // per-pass ordering notes.
     crate::run_ast_desugar_pipeline(&mut ast).map_err(|()| ExitCode::from(1))?;
     t.tick("desugar");

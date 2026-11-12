@@ -97,7 +97,7 @@ pub(crate) fn note_exports(ast: &mut Ast, path: &std::path::Path, section: &[Stm
         return;
     };
     let own = (ast.units.unit.as_ref()).is_some_and(|u| u.module == module);
-    let marks = ast.units.on && UNIT_MODULES.contains(&module);
+    let marks = ast.units.on && (UNIT_MODULES.contains(&module) || own);
     if !own && !marks {
         return;
     }

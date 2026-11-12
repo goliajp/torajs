@@ -118,6 +118,18 @@ pub(crate) fn run(
         let fid = crate::ssa::FuncId(module.funcs.len() as u32);
         module.call_holds.push((fid, holds));
     }
+    push_top_level(ast, module, main_fn, wrapper);
+}
+
+/// Append the function the top level lowered into, then the wrapper
+/// `main` when there is one; under a unit the former is its init, the
+/// first of its entries.
+fn push_top_level(
+    ast: &Ast,
+    module: &mut Module,
+    main_fn: ssa::Function,
+    wrapper: Option<ssa::Function>,
+) {
     let init = FuncId(module.funcs.len() as u32);
     module.funcs.push(main_fn);
     module.unit_entries =

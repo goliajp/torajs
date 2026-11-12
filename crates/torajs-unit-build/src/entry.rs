@@ -5,7 +5,7 @@
 use std::path::{Path, PathBuf};
 use torajs_core::parser::Dialect;
 
-/// RFC 20260810-sloppy-goal-arguments S1 — bun's file-extension goal
+/// Bun's file-extension goal
 /// mapping: a `.cts` input compiles under the CommonJS sloppy-script
 /// goal. Stdin (`-`) and every other extension stay on the default
 /// always-strict module goal.
