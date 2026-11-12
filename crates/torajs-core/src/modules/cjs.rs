@@ -54,7 +54,7 @@ mod missing;
 mod require_esm;
 mod scaffold;
 pub(super) mod walk;
-pub(super) use esm_import::is_commonjs;
+pub(super) use esm_import::{is_commonjs, is_snapshot_field};
 
 /// A literal `require` call: its arena index and its specifier.
 pub(super) type Site = (usize, String);

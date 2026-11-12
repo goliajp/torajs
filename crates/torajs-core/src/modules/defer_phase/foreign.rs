@@ -56,7 +56,7 @@ pub(super) fn cjs_namespace(
 ) -> ExprId {
     let field = (fields.into_iter().flatten())
         .map(|(name, _)| name)
-        .find(|n| n.starts_with("__cjsio") && n.ends_with("_ns"))
+        .find(|n| crate::modules::cjs::is_snapshot_field(n))
         .expect("a CommonJS file's section exports its snapshot")
         .clone();
     let callee = ident(ast, "__torajs_defer_ns_cjs");

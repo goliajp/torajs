@@ -16,6 +16,7 @@ use super::dyn_import_options::{
     push_json_request_arm, push_syntax_error_arm, synth_options_check,
 };
 use super::dyn_import_poison::Poisoned;
+use super::ns_tables::NsTables;
 
 /// Synthesize the dispatcher FnDecl:
 ///
@@ -55,7 +56,7 @@ pub(super) fn synth_dispatcher(
     table: &[(String, DynTarget)],
     poisoned: &Poisoned,
     eval_bodies: &HashMap<String, Vec<Stmt>>,
-    shared: &HashMap<String, String>,
+    tables: &NsTables,
     deps: Option<&HashMap<String, Vec<DepCall>>>,
     asyncm: &HashMap<String, AsyncEval>,
 ) -> Vec<Stmt> {
@@ -114,7 +115,8 @@ pub(super) fn synth_dispatcher(
                 ns
             }
         };
-        let shared_alias = super::namespace_objlit::shared_object(shared, poisoned, ns_name);
+        let shared_alias =
+            super::namespace_objlit::shared_object(&tables.dyn_ns_shared, poisoned, ns_name);
         let how = asyncm.get(ns_name.as_str());
         // two spellings of one module share its one memoized evaluation
         let eval_name = match evals.get(ns_name.as_str()) {
@@ -125,7 +127,8 @@ pub(super) fn synth_dispatcher(
                     .cloned()
                     .unwrap_or_default();
                 let deps = deps.map(|d| d.get(ns_name.as_str()).map_or(&[][..], Vec::as_slice));
-                let name = synth_eval_fn(ast, &mut out, ns_name, stmts, shared_alias, deps, how);
+                let answer = eval_answer(ast, tables, shared_alias.unwrap_or(ns_name));
+                let name = synth_eval_fn(ast, &mut out, ns_name, stmts, answer, deps, how);
                 evals.insert(ns_name, name.clone());
                 name
             }
@@ -141,6 +144,20 @@ pub(super) fn synth_dispatcher(
     body.push(miss_throw(ast));
     out.push(dispatcher_decl(ast, body));
     out
+}
+
+/// What a candidate's evaluation answers: its module's namespace object
+/// `object`, or, for a CommonJS file, the snapshot that object's field
+/// holds (`cjs::esm_import`), which an import of the file binds too.
+fn eval_answer(ast: &mut Ast, ns: &NsTables, object: &str) -> ExprId {
+    let obj = ast.add_expr(Expr::Ident(object.to_string()));
+    match ns.cjs_snapshot_field(object) {
+        Some(field) => ast.add_expr(Expr::Member {
+            obj,
+            name: field.to_string(),
+        }),
+        None => obj,
+    }
 }
 
 /// `Promise.resolve(undefined).then(() => <eval>())`: the module body

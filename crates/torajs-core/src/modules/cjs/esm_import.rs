@@ -47,8 +47,8 @@ pub(in crate::modules) fn is_commonjs(path: &Path) -> bool {
 }
 
 /// A request of the CommonJS file `w.path`, the `j`-th an import names:
-/// the names it imports join `names`, and a namespace import becomes an
-/// import of `__cjsio<j>_ns` under the namespace's name.
+/// the names it imports join `names`, and a static namespace import
+/// becomes an import of `__cjsio<j>_ns` under the namespace's name.
 pub(super) fn request(w: &mut WorkItem, j: usize, names: &mut Vec<String>) -> Result<(), String> {
     let file = w.path.display();
     if w.ns_star_feed {
@@ -68,7 +68,13 @@ pub(super) fn request(w: &mut WorkItem, j: usize, names: &mut Vec<String>) -> Re
             names.push(orig.clone());
         }
     }
-    if let Some(ns) = w.namespace_alias.take() {
+    // an `import()` candidate keeps its namespace, which is what names
+    // it one (`repeat_request::candidate_alias`): its body waits for the
+    // import, whose evaluation answers the object's snapshot field
+    // (`NsTables::cjs_snapshot_field`)
+    if !w.namespace_alias.as_deref().is_some_and(is_candidate)
+        && let Some(ns) = w.namespace_alias.take()
+    {
         w.named.push((format!("__cjsio{j}_ns"), Some(ns)));
     }
     Ok(())
@@ -79,6 +85,19 @@ fn is_identifier(s: &str) -> bool {
     cs.next()
         .is_some_and(|c| c.is_alphabetic() || c == '_' || c == '$')
         && cs.all(|c| c.is_alphanumeric() || c == '_' || c == '$')
+}
+
+/// Whether the namespace alias `a` is an `import()` candidate's.
+fn is_candidate(a: &str) -> bool {
+    a.starts_with("__dyn_ns_")
+}
+
+/// Whether the export `name` of a CommonJS file's section is its
+/// snapshot (`__cjsio<j>_ns`).
+pub(in crate::modules) fn is_snapshot_field(name: &str) -> bool {
+    (name.strip_prefix("__cjsio"))
+        .and_then(|r| r.strip_suffix("_ns"))
+        .is_some_and(|j| !j.is_empty() && j.bytes().all(|b| b.is_ascii_digit()))
 }
 
 /// The section the CommonJS file `path`, the `j`-th an import names,
@@ -138,7 +157,7 @@ function __cjs_named(__s: any, __k: string, __p: string): any {
 
 #[cfg(test)]
 mod tests {
-    use super::is_identifier;
+    use super::{is_identifier, is_snapshot_field};
 
     #[test]
     fn an_import_name_is_an_identifier_or_refused() {
@@ -147,5 +166,15 @@ mod tests {
         assert!(!is_identifier("a-b"));
         assert!(!is_identifier("1a"));
         assert!(!is_identifier(""));
+    }
+
+    #[test]
+    fn only_a_section_snapshot_export_is_its_snapshot_field() {
+        assert!(is_snapshot_field("__cjsio0_ns"));
+        assert!(is_snapshot_field("__cjsio12_ns"));
+        assert!(!is_snapshot_field("__cjsio0_n1"));
+        assert!(!is_snapshot_field("__cjsio_ns"));
+        assert!(!is_snapshot_field("__cjsiox_ns"));
+        assert!(!is_snapshot_field("ns"));
     }
 }
