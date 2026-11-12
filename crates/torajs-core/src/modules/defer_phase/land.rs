@@ -63,7 +63,12 @@ pub(in crate::modules) fn land_groups(
             Some(k) if poisoned.link_fails(&unit.path) => {
                 super::super::dyn_import_poison::unrun(ast, &d.waiting[k].body);
             }
-            Some(k) => {
+            None if unit.moved.is_none() => {
+                if let Some(alias) = dyn_owner(&unit.path) {
+                    body.push(Stmt::Expr(dyn_eval_call(ast, alias)));
+                }
+            }
+            k => {
                 for r in graph.eval_requests(&unit.path) {
                     if let Some(v) = plan.waiting_unit(r) {
                         body.push(Stmt::Expr(eval_call(ast, v, false)));
@@ -71,12 +76,11 @@ pub(in crate::modules) fn land_groups(
                         body.push(Stmt::Expr(dyn_eval_call(ast, alias)));
                     }
                 }
-                body.extend(d.waiting[k].body.iter().cloned());
-            }
-            None => {
-                if let Some(alias) = dyn_owner(&unit.path) {
-                    body.push(Stmt::Expr(dyn_eval_call(ast, alias)));
-                }
+                let own = match (k, unit.moved) {
+                    (Some(k), _) => &d.waiting[k].body,
+                    (None, i) => &plan.moved[i.expect("matched above")],
+                };
+                body.extend(own.iter().cloned());
             }
         }
         head.push(memo_decl(ast, &memo_name(u), unit.blocked));
@@ -135,8 +139,9 @@ pub(in crate::modules) fn land_groups(
             let init = if fails {
                 ident(ast, "undefined")
             } else if foreign::is_require(alias) {
-                let eager = plan.units[u].waiting.is_none() && dyn_owner(&g.root).is_none();
-                foreign::require_record(ast, u, &g.src, eager)
+                let eager = plan.waiting_unit(&g.root).is_none() && dyn_owner(&g.root).is_none();
+                let tla = plan.asynchronous.contains(&g.root);
+                foreign::require_record(ast, u, &g.src, foreign::RequireKind { eager, tla })
             } else if foreign::is_cjs(&g.root) {
                 foreign::cjs_namespace(ast, u, &g.src, ns.fields_by_path.get(&g.root))
             } else {

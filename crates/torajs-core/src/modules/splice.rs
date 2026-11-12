@@ -94,7 +94,14 @@ pub(super) fn assemble_and_splice(
 ) {
     let plan = (!defer.is_empty()).then(|| {
         let entry = &entry_seed.entry_path;
-        super::defer_phase::plan(ast, defer, graph, &mut injections_by_path, entry)
+        super::defer_phase::plan(
+            ast,
+            defer,
+            graph,
+            &mut injections_by_path,
+            entry,
+            dyn_bodies,
+        )
     });
     let order = match &plan {
         Some(p) => p.eval.order.clone(),

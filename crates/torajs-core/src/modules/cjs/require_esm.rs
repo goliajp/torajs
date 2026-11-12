@@ -8,10 +8,12 @@
 //! record, and the require becomes a call of `__cjs_esm<e>_load`, which
 //! answers the module's namespace object once it evaluated (evaluating
 //! it first if nothing has yet, or throwing what its evaluation threw).
-//! A module whose evaluation is under way, or one the module graph
-//! evaluates in place and has not reached yet, throws Node's
-//! `ERR_REQUIRE_CYCLE_MODULE` error (`defer_phase::foreign`). The
-//! function is parsed from
+//! A module the module graph evaluates after the requiring code
+//! evaluates at the require, and its place skips it
+//! (`defer_phase::adopt`); a module whose evaluation is under way throws
+//! Node's `ERR_REQUIRE_CYCLE_MODULE` error, and one whose graph holds a
+//! top-level `await` its `ERR_REQUIRE_ASYNC_MODULE` error
+//! (`defer_phase::foreign`). The function is parsed from
 //! source, so the binding it reads is one the program spells: a
 //! CommonJS module's body is a function, and a top-level binding a
 //! function reads becomes a global only when the program spells it
@@ -21,10 +23,13 @@
 //! reads them once more apart from the program ([`Discovery`]) to find
 //! the ES modules among them.
 //!
-//! Where Node differs: an ES module that some import also reaches
-//! evaluates where the module graph puts it, so a require that runs
-//! before that throws the cycle error, where Node evaluates it at the
-//! require.
+//! Where Node differs: a module the graph evaluates later that cannot
+//! move out of its place (`adopt`: a class declaration, say) throws the
+//! cycle error at a require that runs before its place, where Node
+//! evaluates it at the require (one that cannot move costs nothing at a
+//! require after its place); and the require stack of the
+//! `ERR_REQUIRE_ASYNC_MODULE` message names only the requiring file,
+//! where Node names each CommonJS module whose require led there.
 
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
