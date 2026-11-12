@@ -135,6 +135,7 @@ impl ResolveState {
         )?;
         if super::load_builtin::is_builtin(path) {
             self.builtin_exprs.push(loaded.1..ast.exprs.len());
+            crate::ast::unit_marks::note_exports(ast, path, &loaded.0);
         }
         Ok(loaded)
     }

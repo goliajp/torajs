@@ -226,8 +226,10 @@ fn assert_dispatch_stub_abi(
             .get(bare)
             .and_then(|o| o.first())
             .map(|base| roots.instance(base, &f.name));
-        for ((_, root), (row_shape, row_name)) in slots.rows {
-            if !owns_method(module, row_name, bare) || *row_shape == shape {
+        for ((slot, root), (row_shape, row_name)) in slots.rows {
+            // the row sits in the method's own slot: a body's name does
+            // not say which method it is (`__cm_C___read` ends in `__read`)
+            if slots.methods.get(*slot) != Some(&bare) || *row_shape == shape {
                 continue;
             }
             let row = slots.instances.get(root);
@@ -245,18 +247,4 @@ fn assert_dispatch_stub_abi(
             );
         }
     }
-}
-
-/// Is `row_name` a `__cm_<C>__<m>` body for method `m`? The class
-/// boundary is not parseable (a class name may itself contain `__`),
-/// so the method is matched off the tail, with a mono row's `$$`
-/// suffix dropped first.
-fn owns_method(module: &Module, row_name: &str, m: &str) -> bool {
-    let _ = module;
-    let tail = row_name
-        .split_once("$$")
-        .map(|(b, _)| b)
-        .unwrap_or(row_name);
-    tail.strip_suffix(m)
-        .is_some_and(|h| h.ends_with("__") && h.starts_with("__cm_"))
 }

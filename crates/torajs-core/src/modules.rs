@@ -90,6 +90,7 @@ pub fn resolve_imports(
     // on the module it names, and a text request names its text
     // module, not the file's source module
     load_text::mark(&mut ast.stmts);
+    ast.units.on = crate::ast::unit_marks::switch();
     // once, before `dyn_body::resolve` copies the entry for its second
     // walk, which then reaches the same accessor
     import_meta::bind_entry(ast, base_dir, entry);

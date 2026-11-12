@@ -137,29 +137,25 @@ fn desugar_class_decls(ast: &mut Ast) {
     // can walk the chain when the LHS is a subclass and the RHS names
     // an ancestor.
     ast.class_parents = parent_map.clone();
+    super::unit_marks::settle_open(ast, &class_index, &parent_map);
     super::private_brand::run(ast, &class_index);
     for (_, cname, tp, ..) in &class_index {
         ast.class_type_params.insert(cname.clone(), tp.clone());
     }
     super::desugar_classes_ctor_twin::close_real_parents_over_chain(ast, &parent_map);
-    // method_owners populated below; expose only the multi-owner entries
-    // so ssa_lower's `__dispatch_` interception is a constant-time
-    // contains lookup.
-    // (Filled in after the per-method walk; HashMap moved at end.)
     // Field-inheritance flattening + declaration-order validation
     // extracted to `desugar_classes_fields.rs` sub-sibling (chunk 179,
     // 2026-06-28). Pure data computation over `class_index`; panics on
     // forward-reference parent / subclass field collision.
     let full_fields = super::desugar_classes_fields::full_fields(ast, &class_index);
 
-    // Method-owner table + Phase I.1 chain-classification extracted to
-    // `desugar_classes_method_owners.rs` sub-sibling (chunk 180,
-    // 2026-06-28). Pure data computation over `class_index` +
-    // `parent_map`; no `&mut Ast` mutation.
+    // the method-owner table and which names go through `__dispatch_`;
+    // an open class's methods all do
     let (method_owners, chain_methods) =
         super::desugar_classes_method_owners::compute_method_owners_and_chain_methods(
             &class_index,
             &parent_map,
+            &ast.units.open,
         );
 
     // Phase H.3.b — `__dispatch_<method>` synthesis extracted to

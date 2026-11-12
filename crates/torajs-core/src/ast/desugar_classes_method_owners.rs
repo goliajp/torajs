@@ -37,6 +37,7 @@ use std::collections::{HashMap, HashSet};
 pub(super) fn compute_method_owners_and_chain_methods(
     class_index: &[ClassIndexEntry],
     parent_map: &HashMap<String, Option<String>>,
+    open: &HashSet<String>,
 ) -> (HashMap<String, Vec<String>>, HashSet<String>) {
     // method name → ordered list of declaring classes. Source order
     // (deepest sub last) — this matters for dispatcher emission since
@@ -71,10 +72,12 @@ pub(super) fn compute_method_owners_and_chain_methods(
     // and gets the `__dispatch_<M>` runtime-tag dispatcher (override
     // case). Otherwise (siblings in unrelated hierarchies, or a mix),
     // call sites stay as Member-shape and ssa_lower picks the right
-    // `__cm_<C>__M` from obj's static type.
+    // `__cm_<C>__M` from obj's static type. A method an open class of
+    // the conservative unit mode alone declares dispatches as if a
+    // subclass overrode it.
     let chain_methods: HashSet<String> = method_owners
         .iter()
-        .filter(|(_, owners)| owners.len() > 1)
+        .filter(|(_, owners)| owners.len() > 1 || open.contains(&owners[0]))
         .filter(|(_, owners)| {
             let base = &owners[0];
             owners
@@ -106,16 +109,20 @@ pub(super) fn finalize_side_tables(
         .iter()
         .chain(&accessor_setter_records);
     ast.accessor_slots = add_accessor_owners(ast, &mut method_owners, faces);
-    let slots = vtable_methods(&method_owners, &ast.class_parents);
+    let mut slots = vtable_methods(&method_owners, &ast.class_parents);
+    super::unit_marks::open_slots(&ast.units.open, &method_owners, &mut slots);
     ast.method_index = slots
         .into_iter()
         .enumerate()
         .map(|(i, n)| (n, i as u32))
         .collect();
-    ast.method_owners = method_owners
-        .into_iter()
-        .filter(|(_, owners)| owners.len() > 1)
+    let open = &ast.units.open;
+    let dispatched =
+        |owners: &[String]| owners.len() > 1 || owners.iter().any(|c| open.contains(c));
+    let kept = (method_owners.into_iter())
+        .filter(|(_, owners)| dispatched(owners))
         .collect();
+    ast.method_owners = kept;
     for (cname, prop, fn_name) in accessor_getter_records {
         ast.accessor_getters.insert((cname, prop), fn_name);
     }

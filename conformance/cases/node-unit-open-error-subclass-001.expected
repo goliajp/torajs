@@ -1,0 +1,3 @@
+true true MyErr bad 7 undefined
+true true MyErr bad 7 undefined
+false true ERR_UNHANDLED_ERROR plain

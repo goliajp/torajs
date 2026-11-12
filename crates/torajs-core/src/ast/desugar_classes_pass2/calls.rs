@@ -19,6 +19,9 @@ pub(super) struct Pass2Tables<'a> {
     /// `cm_demote::this_enclosing_classes` — the class each expr sits
     /// in, by expr index.
     pub(super) enclosing: &'a [Option<usize>],
+    /// The open classes of the conservative unit mode, whose methods
+    /// of one declarer go through the dispatcher, not the static call.
+    pub(super) open: &'a HashSet<String>,
 }
 
 /// Rewrite the call at arena index `i` (callee `callee_id`, arguments
@@ -57,7 +60,7 @@ pub(super) fn rewrite_method_call(
             //     `__dispatch_<M>` runtime-tag dispatcher.
             // (3) Multi-owner across unrelated hierarchies
             //     (sibling collision) — leave Member as-is.
-            if owners.len() == 1 {
+            if owners.len() == 1 && !t.open.contains(&owners[0]) {
                 let enclosing_cname = t
                     .enclosing
                     .get(obj_id.0 as usize)

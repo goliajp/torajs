@@ -62,8 +62,12 @@ pub(super) fn devirt_target(
 
 /// True iff some declarer in `owners` is a STRICT descendant of
 /// `base` — an instance statically typed `base` may then be wearing
-/// an override, so the call must read the slot.
+/// an override, so the call must read the slot. An open class of the
+/// conservative unit mode answers true whatever the program declares.
 pub(crate) fn overridden_below(ctx: &LowerCtx<'_>, base: &str, owners: &[String]) -> bool {
+    if ctx.ast.units.open.contains(base) {
+        return true;
+    }
     owners.iter().any(|c| {
         if c == base {
             return false;
