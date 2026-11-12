@@ -2,13 +2,14 @@
 //! type implements, the typed [`Rows`] list a row field holds, and the
 //! checked field readers each `decode` is written with.
 
+use core::cell::Cell;
 use core::fmt;
 use core::marker::PhantomData;
 use core::ops::Range;
 
 use crate::NONE;
 use crate::error::UnitError;
-use crate::view::{Section, UnitView};
+use crate::view::{SECTION_COUNT, Section, UnitView};
 
 mod sealed {
     pub trait Sealed {}
@@ -30,6 +31,7 @@ pub trait Row<'a>: Sized + Sealed {
 pub enum Bad {
     Index,
     Code,
+    Order,
     Utf8,
 }
 
@@ -86,6 +88,29 @@ pub struct Reader<'v, 'a> {
     pub(crate) row: usize,
     /// The row's byte offset.
     pub(crate) at: usize,
+    /// Set while `parse` checks the rows.
+    pub(crate) next: Option<&'v Cursors>,
+}
+
+/// Where the next name, byte run and list into each section must
+/// start, while `parse` reads the rows in table order.
+#[derive(Debug)]
+pub(crate) struct Cursors {
+    pub(crate) names: Cell<u32>,
+    pub(crate) blob: Cell<u32>,
+    pub(crate) lists: [Cell<u32>; SECTION_COUNT],
+}
+
+/// Takes `off..off + len` off the front of what `at` has left; the run
+/// is already known to lie inside a region, so the sum fits a `u32`.
+fn take(at: Option<&Cell<u32>>, off: u32, len: u32) -> Result<(), Bad> {
+    if let Some(at) = at {
+        if off != at.get() {
+            return Err(Bad::Order);
+        }
+        at.set(off + len);
+    }
+    Ok(())
 }
 
 impl<'a> Reader<'_, 'a> {
@@ -96,14 +121,19 @@ impl<'a> Reader<'_, 'a> {
     /// A name `{ off, len }` at words `i, i + 1`.
     pub(crate) fn name(&self, i: usize) -> Result<&'a str, Bad> {
         let names: &'a [u8] = self.view.names;
-        let bytes = run(names, self.u(i), self.u(i + 1))?;
+        let (off, len) = (self.u(i), self.u(i + 1));
+        let bytes = run(names, off, len)?;
+        take(self.next.map(|c| &c.names), off, len)?;
         core::str::from_utf8(bytes).map_err(|_| Bad::Utf8)
     }
 
     /// A byte run `{ off, len }` into the blob at words `i, i + 1`.
     pub(crate) fn bytes(&self, i: usize) -> Result<&'a [u8], Bad> {
         let blob: &'a [u8] = self.view.blob;
-        run(blob, self.u(i), self.u(i + 1))
+        let (off, len) = (self.u(i), self.u(i + 1));
+        let bytes = run(blob, off, len)?;
+        take(self.next.map(|c| &c.blob), off, len)?;
+        Ok(bytes)
     }
 
     /// An index into `of` at word `i`.
@@ -131,6 +161,8 @@ impl<'a> Reader<'_, 'a> {
         if end > self.view.count(R::SECTION) as u64 {
             return Err(Bad::Index);
         }
+        let next = self.next.map(|c| &c.lists[R::SECTION as usize]);
+        take(next, start, count)?;
         Ok(Rows {
             start,
             count,
@@ -163,6 +195,7 @@ impl<'a> Reader<'_, 'a> {
         match bad {
             Bad::Index => UnitError::BadIndex { section, row },
             Bad::Code => UnitError::BadCode { section, row },
+            Bad::Order => UnitError::BadOrder { section, row },
             Bad::Utf8 => UnitError::BadUtf8 { section, row },
         }
     }

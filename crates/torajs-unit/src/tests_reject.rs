@@ -1,6 +1,7 @@
 use alloc::string::ToString;
 
 use crate::tests::sample;
+use crate::tests_layout::{header_word, row_word};
 use crate::*;
 
 fn parse_err(unit: &Unit) -> UnitError {
@@ -114,16 +115,18 @@ fn bad_codes_and_names_in_the_bytes() {
     let unit = sample();
     let bytes = unit.write();
     let view = UnitView::parse(&bytes).unwrap();
-    // the kind word of the first method row
-    let methods_off = u32::from_le_bytes(table_entry(&bytes, Section::Methods));
-    let at = methods_off as usize + 4 * 4;
-    let mut bad = bytes.clone();
-    bad[at..at + 4].copy_from_slice(&9u32.to_le_bytes());
-    let (section, row) = (Section::Methods, 0);
-    assert_eq!(
-        UnitView::parse(&bad).unwrap_err(),
-        UnitError::BadCode { section, row }
-    );
+    // the kind and static words of the methods
+    let section = Section::Methods;
+    for (row, word) in [(0, 4), (2, 5)] {
+        let at = row_word(&bytes, section, row, word);
+        let mut bad = bytes.clone();
+        bad[at..at + 4].copy_from_slice(&9u32.to_le_bytes());
+        let row = row as u32;
+        assert_eq!(
+            UnitView::parse(&bad).unwrap_err(),
+            UnitError::BadCode { section, row }
+        );
+    }
 
     // the first dep's name follows the unit name in the names pool
     let first_dep: DepRow = view.row(0);
@@ -149,13 +152,62 @@ fn errors_display() {
         UnitError::BadVersion(3).to_string(),
         "unsupported torajs unit version 3"
     );
+    let e = UnitError::BadOrder {
+        section: Section::Fields,
+        row: 2,
+    };
+    assert_eq!(e.to_string(), "Fields row 2 is out of order");
 }
 
-fn table_entry(bytes: &[u8], s: Section) -> [u8; 4] {
-    let at = HEADER_LEN + 8 * s as usize;
-    bytes[at..at + 4].try_into().unwrap()
+#[test]
+fn data_relocations() {
+    let mut unit = sample();
+    unit.data_relocs[1].offset = 9;
+    let (section, row) = (Section::DataRelocs, 1);
+    assert_eq!(parse_err(&unit), UnitError::BadCode { section, row });
+
+    let mut unit = sample();
+    unit.data_relocs[0].kind = RelocKind::Pc32;
+    let row = 0;
+    assert_eq!(parse_err(&unit), UnitError::BadCode { section, row });
+
+    let mut unit = sample();
+    unit.data_relocs[0].target = RelocTarget::StaticStr(2);
+    assert_eq!(parse_err(&unit), UnitError::BadIndex { section, row });
+
+    let mut unit = sample();
+    unit.data_relocs[0].data = 2;
+    assert_eq!(parse_err(&unit), UnitError::BadIndex { section, row });
 }
 
-fn header_word(bytes: &[u8], i: usize) -> u32 {
-    u32::from_le_bytes(bytes[8 + 4 * i..12 + 4 * i].try_into().unwrap())
+#[test]
+fn data_and_class_references() {
+    let mut unit = sample();
+    unit.data[0].ty = Some(3);
+    let (section, row) = (Section::Data, 0);
+    assert_eq!(parse_err(&unit), UnitError::BadIndex { section, row });
+
+    for align in [0, 12] {
+        let mut unit = sample();
+        unit.data[0].align = align;
+        assert_eq!(parse_err(&unit), UnitError::BadCode { section, row });
+    }
+
+    let mut unit = sample();
+    unit.classes[0].drop = Some(3);
+    let section = Section::Classes;
+    assert_eq!(parse_err(&unit), UnitError::BadIndex { section, row });
+}
+
+#[test]
+fn string_lengths_count_code_units() {
+    let mut unit = sample();
+    unit.strings[0].length = 10;
+    let (section, row) = (Section::Strings, 0);
+    assert_eq!(parse_err(&unit), UnitError::BadCode { section, row });
+
+    let mut unit = sample();
+    unit.strings[1].length = 4;
+    let row = 1;
+    assert_eq!(parse_err(&unit), UnitError::BadCode { section, row });
 }

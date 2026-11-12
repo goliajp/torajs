@@ -3,6 +3,8 @@
 //!
 //! [`Unit::write`]: crate::Unit::write
 
+use core::ops::Range;
+
 use crate::error::UnitError;
 use crate::model::{Format, Isa};
 use crate::row::{Reader, Row, Rows};
@@ -26,12 +28,13 @@ pub enum Section {
     Functions,
     Loops,
     Relocs,
+    DataRelocs,
     ScanFacts,
     /// Reserved for the per-function judgement summaries; always empty.
     Judgments,
 }
 
-pub(crate) const SECTION_COUNT: usize = 17;
+pub(crate) const SECTION_COUNT: usize = 18;
 
 impl Section {
     pub const ALL: [Section; SECTION_COUNT] = [
@@ -50,13 +53,15 @@ impl Section {
         Section::Functions,
         Section::Loops,
         Section::Relocs,
+        Section::DataRelocs,
         Section::ScanFacts,
         Section::Judgments,
     ];
 
     /// Words per row.
     pub(crate) fn width(self) -> usize {
-        const WIDTHS: [usize; SECTION_COUNT] = [2, 4, 2, 1, 5, 7, 4, 6, 3, 6, 4, 3, 16, 2, 5, 4, 0];
+        const WIDTHS: [usize; SECTION_COUNT] =
+            [2, 4, 2, 1, 5, 8, 4, 6, 3, 7, 4, 3, 16, 2, 5, 6, 4, 0];
         WIDTHS[self as usize]
     }
 }
@@ -70,8 +75,8 @@ pub struct UnitView<'a> {
     name: &'a str,
     target_facts: &'a [u8],
     source_hash: &'a [u8; 32],
-    tag_lo: u32,
-    tag_hi: u32,
+    tag_start: u32,
+    tag_end: u32,
     init: u32,
     sections: [(usize, usize); SECTION_COUNT],
     pub(crate) names: &'a [u8],
@@ -88,22 +93,35 @@ fn region(bytes: &[u8], off: u32, len: u32) -> Option<&[u8]> {
     bytes.get(off as usize..end)
 }
 
-/// Every section's `(rows_off, n_rows)`, each extent inside `bytes`.
-fn section_table(bytes: &[u8]) -> Result<[(usize, usize); SECTION_COUNT], UnitError> {
-    let table_off = HEADER_LEN;
-    if bytes.len() < table_off + SECTION_COUNT * 8 {
+/// `bytes[off..off + len]` when it starts at `at`: the region that
+/// follows the one ending there.
+fn packed(bytes: &[u8], at: usize, off: u32, len: u32) -> Result<&[u8], UnitError> {
+    if off as usize != at {
+        return Err(UnitError::BadLayout);
+    }
+    region(bytes, off, len).ok_or(UnitError::Truncated)
+}
+
+type Table = [(usize, usize); SECTION_COUNT];
+
+/// Every section's `(rows_off, n_rows)`, packed one after the other
+/// from the end of the table, and the offset where the rows end.
+fn section_table(bytes: &[u8]) -> Result<(Table, usize), UnitError> {
+    let mut at = HEADER_LEN + SECTION_COUNT * 8;
+    if bytes.len() < at {
         return Err(UnitError::Truncated);
     }
     let mut sections = [(0, 0); SECTION_COUNT];
     for (i, s) in Section::ALL.into_iter().enumerate() {
-        let off = word(bytes, table_off + 8 * i);
-        let n = word(bytes, table_off + 8 * i + 4);
+        let off = word(bytes, HEADER_LEN + 8 * i);
+        let n = word(bytes, HEADER_LEN + 8 * i + 4);
         let len = (n as u64) * (s.width() as u64) * 4;
         let len = u32::try_from(len).map_err(|_| UnitError::Truncated)?;
-        region(bytes, off, len).ok_or(UnitError::Truncated)?;
-        sections[i] = (off as usize, n as usize);
+        packed(bytes, at, off, len)?;
+        sections[i] = (at, n as usize);
+        at += len as usize;
     }
-    Ok(sections)
+    Ok((sections, at))
 }
 
 impl<'a> UnitView<'a> {
@@ -123,32 +141,34 @@ impl<'a> UnitView<'a> {
         if f(14) as usize != SECTION_COUNT {
             return Err(UnitError::BadHeader);
         }
-        let sections = section_table(bytes)?;
-        let names = region(bytes, f(10), f(11)).ok_or(UnitError::Truncated)?;
-        let blob = region(bytes, f(12), f(13)).ok_or(UnitError::Truncated)?;
+        let (sections, rows_end) = section_table(bytes)?;
+        let names = packed(bytes, rows_end, f(10), f(11))?;
+        let blob = packed(bytes, rows_end + names.len(), f(12), f(13))?;
+        if bytes.len() != rows_end + names.len() + blob.len() {
+            return Err(UnitError::BadLayout);
+        }
         let name = region(names, f(6), f(7)).ok_or(UnitError::BadHeader)?;
         let name = core::str::from_utf8(name).map_err(|_| UnitError::BadHeader)?;
         let target_facts = region(blob, f(8), f(9)).ok_or(UnitError::BadHeader)?;
+        if f(6) != 0 || f(8) != 0 {
+            return Err(UnitError::BadLayout);
+        }
         let hash_off = 8 + 4 * HEADER_WORDS;
-        let source_hash = bytes[hash_off..hash_off + 32].try_into().unwrap();
-        let isa = Isa::from_code(f(1)).ok_or(UnitError::BadHeader)?;
-        let format = Format::from_code(f(2)).ok_or(UnitError::BadHeader)?;
-        let (tag_lo, tag_hi, init) = (f(3), f(4), f(5));
         let view = UnitView {
             bytes,
-            isa,
-            format,
+            isa: Isa::from_code(f(1)).ok_or(UnitError::BadHeader)?,
+            format: Format::from_code(f(2)).ok_or(UnitError::BadHeader)?,
             name,
             target_facts,
-            source_hash,
-            tag_lo,
-            tag_hi,
-            init,
+            source_hash: bytes[hash_off..hash_off + 32].try_into().unwrap(),
+            tag_start: f(3),
+            tag_end: f(4),
+            init: f(5),
             sections,
             names,
             blob,
         };
-        if tag_lo > tag_hi || init as usize >= view.count(Section::Functions) {
+        if view.tag_start > view.tag_end || view.init as usize >= view.count(Section::Functions) {
             return Err(UnitError::BadHeader);
         }
         view.check_rows()?;
@@ -175,9 +195,9 @@ impl<'a> UnitView<'a> {
         self.source_hash
     }
 
-    /// `(tag_lo, tag_hi)`, both inclusive.
-    pub fn tag_range(&self) -> (u32, u32) {
-        (self.tag_lo, self.tag_hi)
+    /// The class tags the unit owns; empty when it owns none.
+    pub fn tags(&self) -> Range<u32> {
+        self.tag_start..self.tag_end
     }
 
     /// The init function, index into the functions.
@@ -213,6 +233,7 @@ impl<'a> UnitView<'a> {
             section,
             row: i,
             at: off + i * section.width() * 4,
+            next: None,
         }
     }
 
@@ -221,6 +242,6 @@ impl<'a> UnitView<'a> {
     }
 
     pub(crate) fn in_tags(&self, tag: u32) -> bool {
-        (self.tag_lo..=self.tag_hi).contains(&tag)
+        self.tags().contains(&tag)
     }
 }

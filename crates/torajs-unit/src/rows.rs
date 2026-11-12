@@ -1,9 +1,11 @@
-//! The borrowed row types, one per section, and how each is read.
+//! The borrowed row types, one per section, and how each is read; the
+//! relocation rows are in `rows_reloc`.
 
 use crate::NONE;
 use crate::codes::*;
-use crate::model::{ExportTarget, Frame, Loop, MethodKind, RelocKind};
+use crate::model::{ExportTarget, Frame, Loop, MethodKind};
 use crate::row::{Bad, Reader, Row, Rows, Sealed};
+use crate::rows_reloc::RelocRow;
 use crate::view::Section;
 
 macro_rules! row {
@@ -26,6 +28,7 @@ macro_rules! row {
         }
     };
 }
+pub(crate) use row;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct DepRow<'a> {
@@ -89,6 +92,7 @@ pub struct ClassRow<'a> {
     pub parent: Option<u32>,
     pub tag: u32,
     pub ctor: Option<u32>,
+    pub drop: Option<u32>,
     pub fields: Rows<FieldRow<'a>>,
 }
 row!(ClassRow<'a>, Classes, |r| Ok(ClassRow {
@@ -96,7 +100,8 @@ row!(ClassRow<'a>, Classes, |r| Ok(ClassRow {
     parent: r.opt_index(2, Section::Classes)?,
     tag: r.tag(3)?,
     ctor: r.opt_index(4, Section::Functions)?,
-    fields: r.list(5)?,
+    drop: r.opt_index(5, Section::Functions)?,
+    fields: r.list(6)?,
 }));
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -143,17 +148,19 @@ pub struct DataRow<'a> {
     pub size: u32,
     pub align: u32,
     pub init: &'a [u8],
+    pub ty: Option<u32>,
 }
 row!(DataRow<'a>, Data, |r| {
-    let (size, init) = (r.u(2), r.bytes(4)?);
-    if init.len() > size as usize {
+    let (name, size, align, init) = (r.name(0)?, r.u(2), r.u(3), r.bytes(4)?);
+    if init.len() > size as usize || !align.is_power_of_two() {
         return Err(Bad::Code);
     }
     Ok(DataRow {
-        name: r.name(0)?,
+        name,
         size,
-        align: r.u(3),
+        align,
         init,
+        ty: r.opt_index(6, Section::Types)?,
     })
 });
 
@@ -163,11 +170,18 @@ pub struct StringRow<'a> {
     pub is_latin1: bool,
     pub length: u32,
 }
-row!(StringRow<'a>, Strings, |r| Ok(StringRow {
-    bytes: r.bytes(0)?,
-    is_latin1: r.flag(2)?,
-    length: r.u(3),
-}));
+row!(StringRow<'a>, Strings, |r| {
+    let (bytes, is_latin1, length) = (r.bytes(0)?, r.flag(2)?, r.u(3));
+    let unit = if is_latin1 { 1 } else { 2 };
+    if bytes.len() as u64 != length as u64 * unit {
+        return Err(Bad::Code);
+    }
+    Ok(StringRow {
+        bytes,
+        is_latin1,
+        length,
+    })
+});
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct FnNameRow<'a> {
@@ -213,48 +227,6 @@ row!(Loop, Loops, |r| {
         return Err(Bad::Code);
     }
     Ok(Loop { start, end })
-});
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct RelocRow<'a> {
-    pub offset: u32,
-    pub kind: RelocKind,
-    pub target: RelocTargetRef<'a>,
-}
-
-/// [`RelocTarget`](crate::RelocTarget) with the name borrowed.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum RelocTargetRef<'a> {
-    Func(u32),
-    BoxedEntry(u32),
-    StaticStr(u32),
-    DynStr(u32),
-    Data(u32),
-    Name(&'a str),
-}
-
-row!(RelocRow<'a>, Relocs, |r| {
-    let kind = RelocKind::from_code(r.u(1)).ok_or(Bad::Code)?;
-    let indexed = |of| {
-        if r.u(4) != 0 {
-            return Err(Bad::Code);
-        }
-        r.index(3, of)
-    };
-    let target = match r.u(2) {
-        TARGET_FUNC => RelocTargetRef::Func(indexed(Section::Functions)?),
-        TARGET_BOXED_ENTRY => RelocTargetRef::BoxedEntry(indexed(Section::Functions)?),
-        TARGET_STATIC_STR => RelocTargetRef::StaticStr(indexed(Section::Strings)?),
-        TARGET_DYN_STR => RelocTargetRef::DynStr(indexed(Section::Strings)?),
-        TARGET_DATA => RelocTargetRef::Data(indexed(Section::Data)?),
-        TARGET_NAME => RelocTargetRef::Name(r.name(3)?),
-        _ => return Err(Bad::Code),
-    };
-    Ok(RelocRow {
-        offset: r.u(0),
-        kind,
-        target,
-    })
 });
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

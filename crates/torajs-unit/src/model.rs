@@ -4,6 +4,7 @@
 
 use alloc::string::String;
 use alloc::vec::Vec;
+use core::ops::Range;
 
 /// The instruction set a unit's machine code is for.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -34,10 +35,9 @@ pub struct Unit {
     pub target_facts: Vec<u8>,
     /// The hash of the unit's source.
     pub source_hash: [u8; 32],
-    /// The class tags the unit owns, `tag_lo..=tag_hi`; every class and
-    /// anonymous layout tag lies inside.
-    pub tag_lo: u32,
-    pub tag_hi: u32,
+    /// The class tags the unit owns, empty for a unit that owns none;
+    /// every class and anonymous layout tag lies inside.
+    pub tags: Range<u32>,
     /// The units this one calls into, by name.
     pub deps: Vec<String>,
     /// The function that runs the module's top level, index into
@@ -52,6 +52,8 @@ pub struct Unit {
     pub methods: Vec<Method>,
     pub anon_layouts: Vec<AnonLayout>,
     pub data: Vec<DataGlobal>,
+    /// Addresses inside the data globals' initial bytes.
+    pub data_relocs: Vec<DataReloc>,
     pub strings: Vec<LitString>,
     pub fn_names: Vec<FnName>,
     pub functions: Vec<Function>,
@@ -97,6 +99,9 @@ pub struct Class {
     pub tag: u32,
     /// Index into `functions`.
     pub ctor: Option<u32>,
+    /// The function that releases an instance's fields, index into
+    /// `functions`.
+    pub drop: Option<u32>,
     /// In layout order.
     pub fields: Vec<Field>,
 }
@@ -144,6 +149,20 @@ pub struct DataGlobal {
     pub align: u32,
     /// The initial bytes, at most `size` of them; the rest is zero.
     pub init: Vec<u8>,
+    /// The global's type, index into `types`.
+    pub ty: Option<u32>,
+}
+
+/// An address the linker writes into a data global's initial bytes.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DataReloc {
+    /// Index into `data`.
+    pub data: u32,
+    /// Byte offset into the global's `init`.
+    pub offset: u32,
+    /// Always [`RelocKind::AbsPtr64`] in this version.
+    pub kind: RelocKind,
+    pub target: RelocTarget,
 }
 
 /// A literal string the code addresses.
@@ -151,7 +170,8 @@ pub struct DataGlobal {
 pub struct LitString {
     pub bytes: Vec<u8>,
     pub is_latin1: bool,
-    /// The string's `length`, in UTF-16 code units.
+    /// The string's `length`, in UTF-16 code units: the byte count
+    /// when `is_latin1`, half of it otherwise.
     pub length: u32,
 }
 
@@ -163,7 +183,9 @@ pub struct FnName {
     pub name: String,
 }
 
-/// One compiled function.
+/// One compiled function. A unit's functions carry no export flag:
+/// a user program reaches one only through `exports`, a class row or
+/// a method row.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Function {
     pub symbol: String,

@@ -4,21 +4,21 @@ use alloc::borrow::ToOwned;
 
 use crate::model::*;
 use crate::rows::*;
+use crate::rows_reloc::*;
 use crate::view::UnitView;
 
 impl<'a> UnitView<'a> {
-    /// Copies every row out; writing the result gives back the bytes
-    /// this view was parsed from.
+    /// Copies every row out. `parse` accepts only the packed layout
+    /// [`Unit::write`] produces, so writing the result gives back the
+    /// bytes this view was parsed from.
     pub fn to_unit(&self) -> Unit {
-        let (tag_lo, tag_hi) = self.tag_range();
         Unit {
             name: self.name().into(),
             isa: self.isa(),
             format: self.format(),
             target_facts: self.target_facts().to_vec(),
             source_hash: *self.source_hash(),
-            tag_lo,
-            tag_hi,
+            tags: self.tags(),
             deps: self.rows::<DepRow>().map(|d| d.name.into()).collect(),
             init: self.init(),
             exports: self.rows::<ExportRow>().map(export).collect(),
@@ -31,6 +31,7 @@ impl<'a> UnitView<'a> {
             methods: self.rows::<MethodRow>().map(method).collect(),
             anon_layouts: self.rows::<AnonLayoutRow>().map(anon).collect(),
             data: self.rows::<DataRow>().map(data).collect(),
+            data_relocs: self.rows::<DataRelocRow>().map(data_reloc).collect(),
             strings: self.rows::<StringRow>().map(string).collect(),
             fn_names: self.rows::<FnNameRow>().map(fn_name).collect(),
             functions: self.rows().map(|f| self.function(f)).collect(),
@@ -53,6 +54,7 @@ impl<'a> UnitView<'a> {
             parent: c.parent,
             tag: c.tag,
             ctor: c.ctor,
+            drop: c.drop,
             fields: self.rows_in(c.fields).map(field).collect(),
         }
     }
@@ -106,6 +108,7 @@ fn data(d: DataRow<'_>) -> DataGlobal {
         size: d.size,
         align: d.align,
         init: d.init.to_vec(),
+        ty: d.ty,
     }
 }
 
@@ -124,19 +127,31 @@ fn fn_name(f: FnNameRow<'_>) -> FnName {
     }
 }
 
-fn reloc(r: RelocRow<'_>) -> Reloc {
-    let target = match r.target {
+fn target(t: RelocTargetRef<'_>) -> RelocTarget {
+    match t {
         RelocTargetRef::Func(i) => RelocTarget::Func(i),
         RelocTargetRef::BoxedEntry(i) => RelocTarget::BoxedEntry(i),
         RelocTargetRef::StaticStr(i) => RelocTarget::StaticStr(i),
         RelocTargetRef::DynStr(i) => RelocTarget::DynStr(i),
         RelocTargetRef::Data(i) => RelocTarget::Data(i),
         RelocTargetRef::Name(n) => RelocTarget::Name(n.to_owned()),
-    };
+    }
+}
+
+fn reloc(r: RelocRow<'_>) -> Reloc {
     Reloc {
         offset: r.offset,
         kind: r.kind,
-        target,
+        target: target(r.target),
+    }
+}
+
+fn data_reloc(r: DataRelocRow<'_>) -> DataReloc {
+    DataReloc {
+        data: r.data,
+        offset: r.offset,
+        kind: r.kind,
+        target: target(r.target),
     }
 }
 

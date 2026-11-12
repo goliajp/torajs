@@ -93,8 +93,7 @@ pub(crate) fn sample() -> Unit {
         format: Format::MachO,
         target_facts: vec![9, 8, 7, 6, 5],
         source_hash: core::array::from_fn(|i| i as u8 * 7),
-        tag_lo: 200,
-        tag_hi: 215,
+        tags: 200..216,
         deps: vec![s("stream"), s("internal/buffer")],
         init: 2,
         exports: vec![
@@ -136,6 +135,7 @@ pub(crate) fn sample() -> Unit {
                 parent: None,
                 tag: 200,
                 ctor: Some(0),
+                drop: Some(1),
                 fields: vec![field("_events", 8, 2), field("_maxListeners", 16, 0)],
             },
             Class {
@@ -143,6 +143,7 @@ pub(crate) fn sample() -> Unit {
                 parent: Some(0),
                 tag: 215,
                 ctor: None,
+                drop: None,
                 fields: vec![field("extra", 24, 1)],
             },
         ],
@@ -167,12 +168,28 @@ pub(crate) fn sample() -> Unit {
                 size: 8,
                 align: 8,
                 init: vec![10],
+                ty: Some(0),
             },
             DataGlobal {
                 name: s("__tb_events__errorMonitor"),
-                size: 16,
+                size: 24,
                 align: 8,
-                init: vec![],
+                init: vec![0; 16],
+                ty: None,
+            },
+        ],
+        data_relocs: vec![
+            DataReloc {
+                data: 1,
+                offset: 0,
+                kind: RelocKind::AbsPtr64,
+                target: RelocTarget::StaticStr(0),
+            },
+            DataReloc {
+                data: 1,
+                offset: 8,
+                kind: RelocKind::AbsPtr64,
+                target: RelocTarget::Name(s("__vtable_EventEmitter")),
             },
         ],
         strings: vec![
@@ -245,7 +262,13 @@ fn view_reads_rows_in_place() {
     let bytes = sample().write();
     let view = UnitView::parse(&bytes).unwrap();
     assert_eq!(view.name(), "events");
-    assert_eq!(view.tag_range(), (200, 215));
+    assert_eq!(view.tags(), 200..216);
+    let d: DataRow = view.row(0);
+    assert_eq!(d.ty, Some(0));
+    let dr: DataRelocRow = view.row(1);
+    assert_eq!(dr.target, RelocTargetRef::Name("__vtable_EventEmitter"));
+    let c: ClassRow = view.row(0);
+    assert_eq!(c.drop, Some(1));
     assert_eq!(view.source_hash()[3], 21);
     let f: FunctionRow = view.row(0);
     assert_eq!(f.frame.zeroed, Some(21));
@@ -268,6 +291,7 @@ fn empty_lists_round_trip() {
     unit.classes[0].fields.clear();
     unit.methods.retain(|m| m.class == 0);
     unit.scan_facts.clear();
+    unit.data_relocs.clear();
     let bytes = unit.write();
     assert_eq!(UnitView::parse(&bytes).unwrap().to_unit(), unit);
 }

@@ -1,10 +1,12 @@
 //! The write side: [`Unit::write`] lays a unit out in the format the
-//! crate root describes.
+//! crate root describes. Sections are filled in table order and rows
+//! in row order, so the names, byte runs and lists come out packed in
+//! the order `parse` requires.
 
 use alloc::vec::Vec;
 
 use crate::codes::*;
-use crate::model::{Class, ExportTarget, Function, Reloc, RelocTarget, Signature, Unit};
+use crate::model::{ExportTarget, Function, RelocTarget, Unit};
 use crate::view::{SECTION_COUNT, Section};
 use crate::{HEADER_LEN, MAGIC, NONE, VERSION};
 
@@ -16,7 +18,7 @@ fn opt(i: Option<u32>) -> u32 {
     i.unwrap_or(NONE)
 }
 
-/// The pools and every section's rows, filled in table order.
+/// The pools and every section's rows.
 struct Out {
     names: Vec<u8>,
     blob: Vec<u8>,
@@ -41,72 +43,16 @@ impl Out {
         self.rows[section as usize].extend_from_slice(words);
     }
 
-    /// The rows `section` holds so far; none for the reserved
-    /// zero-width section.
+    /// The rows `section` holds; none for the reserved zero-width
+    /// section.
     fn count(&self, section: Section) -> u32 {
         let words = self.rows[section as usize].len();
         u32v(words.checked_div(section.width()).unwrap_or(0))
     }
 
-    fn signature(&mut self, s: &Signature) {
-        let start = self.count(Section::TypeLists);
-        for &ty in &s.params {
-            self.push(Section::TypeLists, &[ty]);
-        }
-        let n = u32v(s.params.len());
-        self.push(
-            Section::Signatures,
-            &[s.func, start, n, s.ret, s.result_repr],
-        );
-    }
-
-    fn class(&mut self, c: &Class) {
-        let [off, len] = self.name(&c.name);
-        let start = self.count(Section::Fields);
-        for f in &c.fields {
-            let [foff, flen] = self.name(&f.name);
-            self.push(Section::Fields, &[foff, flen, f.offset, f.ty]);
-        }
-        let n = u32v(c.fields.len());
-        let row = [off, len, opt(c.parent), c.tag, opt(c.ctor), start, n];
-        self.push(Section::Classes, &row);
-    }
-
-    fn function(&mut self, f: &Function) {
-        let [sym_off, sym_len] = self.name(&f.symbol);
-        let [code_off, code_len] = self.bytes(&f.code);
-        let loops = self.count(Section::Loops);
-        for l in &f.loops {
-            self.push(Section::Loops, &[l.start, l.end]);
-        }
-        let relocs = self.count(Section::Relocs);
-        for r in &f.relocs {
-            self.reloc(r);
-        }
-        let fr = &f.frame;
-        let row = [
-            sym_off,
-            sym_len,
-            code_off,
-            code_len,
-            fr.alloca_bytes,
-            fr.callee_saved_gpr_mask,
-            fr.callee_saved_fpr_mask,
-            fr.fpr_save_bytes,
-            u32::from(fr.uses_calls),
-            opt(fr.zeroed),
-            fr.in_slots,
-            fr.pops,
-            loops,
-            u32v(f.loops.len()),
-            relocs,
-            u32v(f.relocs.len()),
-        ];
-        self.push(Section::Functions, &row);
-    }
-
-    fn reloc(&mut self, r: &Reloc) {
-        let (kind, [a, b]) = match &r.target {
+    /// `{ target_kind, a, b }`.
+    fn target(&mut self, t: &RelocTarget) -> [u32; 3] {
+        let (kind, [a, b]) = match t {
             RelocTarget::Func(i) => (TARGET_FUNC, [*i, 0]),
             RelocTarget::BoxedEntry(i) => (TARGET_BOXED_ENTRY, [*i, 0]),
             RelocTarget::StaticStr(i) => (TARGET_STATIC_STR, [*i, 0]),
@@ -114,11 +60,11 @@ impl Out {
             RelocTarget::Data(i) => (TARGET_DATA, [*i, 0]),
             RelocTarget::Name(n) => (TARGET_NAME, self.name(n)),
         };
-        self.push(Section::Relocs, &[r.offset, r.kind.code(), kind, a, b]);
+        [kind, a, b]
     }
 
-    /// Every section's rows, as filled from `u`.
-    fn fill(&mut self, u: &Unit) {
+    /// The sections up to the methods.
+    fn fill_declarations(&mut self, u: &Unit) {
         for d in &u.deps {
             let n = self.name(d);
             self.push(Section::Deps, &n);
@@ -137,37 +83,48 @@ impl Out {
             let n = self.name(t);
             self.push(Section::Types, &n);
         }
+        let mut start = 0;
         for s in &u.signatures {
-            self.signature(s);
+            for &ty in &s.params {
+                self.push(Section::TypeLists, &[ty]);
+            }
+            let n = u32v(s.params.len());
+            let row = [s.func, start, n, s.ret, s.result_repr];
+            self.push(Section::Signatures, &row);
+            start += n;
         }
+        let mut start = 0;
         for c in &u.classes {
-            self.class(c);
+            let [off, len] = self.name(&c.name);
+            let n = u32v(c.fields.len());
+            let (parent, ctor, drop) = (opt(c.parent), opt(c.ctor), opt(c.drop));
+            let row = [off, len, parent, c.tag, ctor, drop, start, n];
+            self.push(Section::Classes, &row);
+            start += n;
+        }
+        for f in u.classes.iter().flat_map(|c| &c.fields) {
+            let [off, len] = self.name(&f.name);
+            self.push(Section::Fields, &[off, len, f.offset, f.ty]);
         }
         for m in &u.methods {
             let [off, len] = self.name(&m.name);
-            let row = [
-                m.class,
-                off,
-                len,
-                m.func,
-                m.kind.code(),
-                u32::from(m.is_static),
-            ];
+            let kind = m.kind.code();
+            let row = [m.class, off, len, m.func, kind, u32::from(m.is_static)];
             self.push(Section::Methods, &row);
         }
+    }
+
+    /// The sections from the anonymous layouts on.
+    fn fill_code(&mut self, u: &Unit) {
         for a in &u.anon_layouts {
             let [off, len] = self.name(&a.shape);
             self.push(Section::AnonLayouts, &[off, len, a.tag]);
         }
-        self.fill_code(u);
-    }
-
-    /// The sections the unit's code addresses, from `data` on.
-    fn fill_code(&mut self, u: &Unit) {
         for d in &u.data {
             let [off, len] = self.name(&d.name);
             let [ioff, ilen] = self.bytes(&d.init);
-            self.push(Section::Data, &[off, len, d.size, d.align, ioff, ilen]);
+            let row = [off, len, d.size, d.align, ioff, ilen, opt(d.ty)];
+            self.push(Section::Data, &row);
         }
         for s in &u.strings {
             let [off, len] = self.bytes(&s.bytes);
@@ -178,13 +135,54 @@ impl Out {
             let [off, len] = self.name(&f.name);
             self.push(Section::FnNames, &[f.func, off, len]);
         }
-        for f in &u.functions {
-            self.function(f);
+        self.functions(&u.functions);
+        for r in &u.data_relocs {
+            let [kind, a, b] = self.target(&r.target);
+            let row = [r.data, r.offset, r.kind.code(), kind, a, b];
+            self.push(Section::DataRelocs, &row);
         }
         for s in &u.scan_facts {
             let [off, len] = self.name(&s.name);
             let [doff, dlen] = self.bytes(&s.data);
             self.push(Section::ScanFacts, &[off, len, doff, dlen]);
+        }
+    }
+
+    /// The functions, then all their loops, then all their relocations.
+    fn functions(&mut self, functions: &[Function]) {
+        let (mut loops, mut relocs) = (0, 0);
+        for f in functions {
+            let [sym_off, sym_len] = self.name(&f.symbol);
+            let [code_off, code_len] = self.bytes(&f.code);
+            let (n_loops, n_relocs) = (u32v(f.loops.len()), u32v(f.relocs.len()));
+            let fr = &f.frame;
+            let row = [
+                sym_off,
+                sym_len,
+                code_off,
+                code_len,
+                fr.alloca_bytes,
+                fr.callee_saved_gpr_mask,
+                fr.callee_saved_fpr_mask,
+                fr.fpr_save_bytes,
+                u32::from(fr.uses_calls),
+                opt(fr.zeroed),
+                fr.in_slots,
+                fr.pops,
+                loops,
+                n_loops,
+                relocs,
+                n_relocs,
+            ];
+            self.push(Section::Functions, &row);
+            (loops, relocs) = (loops + n_loops, relocs + n_relocs);
+        }
+        for l in functions.iter().flat_map(|f| &f.loops) {
+            self.push(Section::Loops, &[l.start, l.end]);
+        }
+        for r in functions.iter().flat_map(|f| &f.relocs) {
+            let [kind, a, b] = self.target(&r.target);
+            self.push(Section::Relocs, &[r.offset, r.kind.code(), kind, a, b]);
         }
     }
 }
@@ -206,7 +204,8 @@ impl Unit {
         };
         let [name_off, name_len] = out.name(&self.name);
         let [facts_off, facts_len] = out.bytes(&self.target_facts);
-        out.fill(self);
+        out.fill_declarations(self);
+        out.fill_code(self);
 
         let mut table = Vec::with_capacity(SECTION_COUNT * 2);
         let mut at = HEADER_LEN + SECTION_COUNT * 8;
@@ -220,8 +219,8 @@ impl Unit {
             VERSION,
             self.isa.code(),
             self.format.code(),
-            self.tag_lo,
-            self.tag_hi,
+            self.tags.start,
+            self.tags.end,
             self.init,
             name_off,
             name_len,
