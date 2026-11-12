@@ -66,6 +66,7 @@ pub(crate) unsafe fn mint(
         let cell = std::alloc::alloc_zeroed(layout);
         *(cell as *mut u32) = 1;
         *(cell.add(4) as *mut u16) = Tag::TypedArray as u16;
+        *(cell.add(6) as *mut u16) = crate::typedarray::view_flags_for(buffer);
         *(cell.add(BUFFER_OFF) as *mut u64) = buffer;
         *(cell.add(BYTE_OFFSET_OFF) as *mut i64) = byte_offset;
         *(cell.add(ARRAY_LEN_OFF) as *mut i64) = array_len;

@@ -8,7 +8,7 @@ use core::ffi::{c_char, c_void};
 use torajs_anyvalue::nanbox::{AnyValue, as_void_ptr};
 // the decoders of other encodings (torajs-text-legacy) read their input through it too
 pub use torajs_buffer::arraybuffer::buffer_source;
-use torajs_buffer::typedarray::{Kind, is_typedarray, kind_of, resolve};
+use torajs_buffer::typedarray::{Kind, is_typedarray, kind_of, resolve, views_immutable};
 use torajs_rc::str_wtf8::StrWtf8;
 
 use crate::codec::{self, DecodeFlags, DecodeState};
@@ -49,6 +49,16 @@ pub unsafe extern "C" fn __torajs_text_encode_into(s: *const c_void, dest: AnyVa
     unsafe {
         if !is_typedarray(dest) || kind_of(as_void_ptr(dest)) != Kind::Uint8 {
             __torajs_throw_type_error(c"Expected Uint8Array".as_ptr());
+            return 0;
+        }
+        // The bytes of an immutable buffer may not be modified by
+        // anything an implementation does (immutable-arraybuffer
+        // proposal, AllocateImmutableArrayBuffer). WebIDL has no
+        // clause for it yet; TypeError is the answer its conversion
+        // gives the other buffer kinds an operation does not accept
+        // (shared, resizable).
+        if views_immutable(as_void_ptr(dest)) {
+            __torajs_throw_type_error(c"encodeInto: the destination is immutable".as_ptr());
             return 0;
         }
         let out: &mut [u8] = match resolve(as_void_ptr(dest)) {

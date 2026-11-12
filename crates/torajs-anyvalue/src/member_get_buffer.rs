@@ -31,6 +31,7 @@ unsafe extern "C" {
     fn __torajs_arraybuffer_max_byte_length(av: AnyValue) -> i64;
     fn __torajs_arraybuffer_resizable(av: AnyValue) -> i64;
     fn __torajs_arraybuffer_detached(av: AnyValue) -> i64;
+    fn __torajs_arraybuffer_immutable(av: AnyValue) -> i64;
     fn __torajs_typedarray_length(av: AnyValue) -> i64;
     fn __torajs_typedarray_byte_length(av: AnyValue) -> i64;
     fn __torajs_typedarray_byte_offset(av: AnyValue) -> i64;
@@ -79,7 +80,7 @@ pub(crate) unsafe fn buffer_family_prop(
 }
 
 /// The `(tag, value)` probe pair for an ArrayBuffer receiver, or
-/// `None` when the key names none of the four accessors and the read
+/// `None` when the key names none of the five accessors and the read
 /// belongs to the builtin-method reify.
 ///
 /// # Safety
@@ -98,6 +99,9 @@ pub(crate) unsafe fn arraybuffer_prop(recv: AnyValue, key: *const c_void) -> Opt
         }
         if crate::prop_has::key_is(key, b"detached") {
             return Some(boolean(__torajs_arraybuffer_detached(recv)));
+        }
+        if crate::prop_has::key_is(key, b"immutable") {
+            return Some(boolean(__torajs_arraybuffer_immutable(recv)));
         }
         None
     }

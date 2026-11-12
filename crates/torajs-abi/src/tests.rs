@@ -82,6 +82,8 @@ fn tag_private_flags_avoid_shared_header_fields() {
     let shared = COLOR_MASK | FLAG_BUFFERED;
     for f in [
         FLAG_SPLIT_BLOCK,
+        FLAG_AB_IMMUTABLE,
+        FLAG_VIEW_IMMUTABLE,
         FLAG_STATIC_LITERAL,
         FLAG_ARR_ANY,
         FLAG_FROZEN,

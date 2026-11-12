@@ -2102,6 +2102,9 @@ mod tests {
         __torajs_arraybuffer_resize,
         // 刀 8 — §25.1.6.7-8 transfer / transferToFixedLength.
         __torajs_arraybuffer_transfer,
+        // the immutable-arraybuffer proposal's getter and slice.
+        __torajs_arraybuffer_immutable,
+        __torajs_arraybuffer_slice_to_immutable,
         __torajs_arraybuffer_print,
         __torajs_arraybuffer_create,
         __torajs_arraybuffer_is_view,
@@ -2148,6 +2151,7 @@ mod tests {
         __torajs_typedarray_with,
         __torajs_typedarray_set,
         __torajs_typedarray_validate,
+        __torajs_typedarray_validate_write,
         __torajs_typedarray_create_same_type,
         // §23.2.3's four Uint8Array text conversions, plus the brand
         // test the reflection faces ask by cell pointer.

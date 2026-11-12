@@ -1,0 +1,23 @@
+false false
+true false 4 4
+true 0 1,2,3,4
+4 9,8,0,0
+1 9
+false 2 2 true
+true 3 20,30,40
+false false 5
+true false
+false 2,3
+TypeError TypeError
+TypeError
+TypeError
+3
+TypeError 0
+true 4 1,2,3,4
+TypeError TypeError
+RangeError
+TypeError species 3
+function undefined false true get immutable
+TypeError TypeError
+0 2
+transferToImmutable sliceToImmutable

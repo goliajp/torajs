@@ -25,16 +25,18 @@ const ALLOCATE: &str = "___torajs_arraybuffer_allocate";
 /// (kernel, answers an integer): an integer answer lands on the NULL
 /// pad, so the caller reads 0 with the TypeError pending; the others
 /// read `undefined`.
-const BUFFER_STUBS: [(&str, bool); 47] = [
+const BUFFER_STUBS: [(&str, bool); 51] = [
     ("___torajs_arraybuffer_byte_length", true),
     ("___torajs_arraybuffer_create", false),
     ("___torajs_arraybuffer_detached", true),
     ("___torajs_arraybuffer_drop", false),
+    ("___torajs_arraybuffer_immutable", true),
     ("___torajs_arraybuffer_max_byte_length", true),
     ("___torajs_arraybuffer_print", false),
     ("___torajs_arraybuffer_resizable", true),
     ("___torajs_arraybuffer_resize", false),
     ("___torajs_arraybuffer_slice", false),
+    ("___torajs_arraybuffer_slice_to_immutable", false),
     ("___torajs_arraybuffer_transfer", false),
     ("___torajs_dataview_buffer", false),
     ("___torajs_dataview_byte_length", true),
@@ -59,7 +61,8 @@ const BUFFER_STUBS: [(&str, bool); 47] = [
     // answers an f64 in d0, which this pad does not set: like every
     // stub here it is entered only by a buffer cell, which cannot exist
     ("___torajs_typedarray_index_of", false),
-    ("___torajs_typedarray_index_set", false),
+    ("___torajs_typedarray_index_set", true),
+    ("___torajs_typedarray_is_immutable", true),
     ("___torajs_typedarray_kind", true),
     // an f64, as `index_of`
     ("___torajs_typedarray_last_index_of", false),
@@ -71,6 +74,7 @@ const BUFFER_STUBS: [(&str, bool); 47] = [
     ("___torajs_typedarray_subarray", false),
     ("___torajs_typedarray_to_reversed", false),
     ("___torajs_typedarray_validate", true),
+    ("___torajs_typedarray_validate_write", true),
     ("___torajs_typedarray_with", false),
     ("___torajs_uint8array_set_from_base64", false),
     ("___torajs_uint8array_set_from_hex", false),

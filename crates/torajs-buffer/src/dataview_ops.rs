@@ -149,6 +149,13 @@ pub unsafe extern "C" fn __torajs_dataview_set(
             __torajs_throw_type_error(c"DataView method called on a non-DataView".as_ptr());
             return;
         }
+        // The immutable-arraybuffer proposal's SetViewValue step 3:
+        // an immutable buffer refuses BEFORE ToIndex, so neither the
+        // offset's nor the value's `valueOf` runs.
+        if crate::typedarray::views_immutable(as_void_ptr(recv)) {
+            __torajs_throw_type_error(c"DataView set on an immutable ArrayBuffer".as_ptr());
+            return;
+        }
         let kind = Kind::from_repr(kind as u8);
         let Some(index) = to_request_index(offset) else {
             return;

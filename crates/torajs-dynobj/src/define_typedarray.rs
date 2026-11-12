@@ -24,7 +24,13 @@ unsafe extern "C" {
     /// torajs-buffer — the view's CURRENT element count and the
     /// §10.4.5.5 element store (coerce first).
     fn __torajs_typedarray_length(v: u64) -> i64;
-    fn __torajs_typedarray_index_set(recv: u64, idx: f64, v: u64);
+    fn __torajs_typedarray_index_set(recv: u64, idx: f64, v: u64) -> i64;
+    /// torajs-buffer — is the view over an immutable buffer; and the
+    /// §10.4.5 element read (an owned box).
+    fn __torajs_typedarray_is_immutable(v: u64) -> i64;
+    fn __torajs_typedarray_index_get(v: u64, idx: f64) -> u64;
+    /// torajs-anyvalue — §7.2.10 SameValue.
+    fn __torajs_anyv_same_value(l: u64, r: u64) -> bool;
 }
 
 /// §7.3 integrity flags on the universal heap header (torajs-rc
@@ -129,6 +135,9 @@ unsafe fn typedarray_numeric_define(
         let len = __torajs_typedarray_length(recv);
         let valid =
             n.fract() == 0.0 && !(n == 0.0 && n.is_sign_negative()) && n >= 0.0 && (n as i64) < len;
+        if valid && __torajs_typedarray_is_immutable(recv) != 0 {
+            return immutable_numeric_define(recv, n, tag, value, flags_byte, throw_on_refusal);
+        }
         let refuse = !valid
             || flags_byte & (DEFINE_PRESENT_GET | DEFINE_PRESENT_SET) != 0
             || (flags_byte & DEFINE_PRESENT_CONFIGURABLE != 0
@@ -155,6 +164,55 @@ unsafe fn typedarray_numeric_define(
             if __torajs_throw_check() != 0 {
                 return 0;
             }
+        }
+        1
+    }
+}
+
+/// The immutable-arraybuffer proposal's §10.4.5.3 step 1.b.ii over a
+/// valid index of a view whose buffer is immutable: the current
+/// property is `{ value, writable: false, enumerable: true,
+/// configurable: false }`, and ValidateAndApplyPropertyDescriptor
+/// against it (with nothing to apply) accepts only a descriptor that
+/// changes nothing. A [[Value]] has to be SameValue the element as
+/// stored — a value that would merely CAST to it is still refused.
+unsafe fn immutable_numeric_define(
+    recv: u64,
+    n: f64,
+    tag: u64,
+    value: u64,
+    flags_byte: u64,
+    throw_on_refusal: bool,
+) -> i64 {
+    use crate::layout::{
+        DEFINE_FLAG_CONFIGURABLE, DEFINE_FLAG_ENUMERABLE, DEFINE_FLAG_WRITABLE,
+        DEFINE_PRESENT_CONFIGURABLE, DEFINE_PRESENT_ENUMERABLE, DEFINE_PRESENT_GET,
+        DEFINE_PRESENT_SET, DEFINE_PRESENT_WRITABLE,
+    };
+    let has = |bit: u64| flags_byte & bit != 0;
+    let mut refuse = (has(DEFINE_PRESENT_CONFIGURABLE) && has(DEFINE_FLAG_CONFIGURABLE))
+        || (has(DEFINE_PRESENT_ENUMERABLE) && !has(DEFINE_FLAG_ENUMERABLE))
+        || has(DEFINE_PRESENT_GET)
+        || has(DEFINE_PRESENT_SET)
+        || (has(DEFINE_PRESENT_WRITABLE) && has(DEFINE_FLAG_WRITABLE));
+    unsafe {
+        if has(DEFINE_PRESENT_VALUE) {
+            let boxed = nanbox::box_from_pair(tag as i64, value as i64);
+            if !refuse {
+                let current = __torajs_typedarray_index_get(recv, n);
+                refuse = !__torajs_anyv_same_value(boxed, current);
+                __torajs_anyv_rc_dec(current);
+            }
+            __torajs_anyv_rc_dec(boxed);
+        }
+        if refuse {
+            if throw_on_refusal && __torajs_throw_check() == 0 {
+                __torajs_throw_type_error(
+                    c"Cannot redefine an element of a typed array over an immutable ArrayBuffer."
+                        .as_ptr() as *const u8,
+                );
+            }
+            return 0;
         }
         1
     }

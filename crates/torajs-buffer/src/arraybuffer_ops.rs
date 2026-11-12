@@ -14,6 +14,7 @@ use torajs_anyvalue::nanbox::{AnyValue, VALUE_UNDEFINED, as_void_ptr};
 use crate::arraybuffer::{
     BYTE_LEN_OFF, NOT_RESIZABLE, allocate, byte_len, data_ptr, is_arraybuffer, max_byte_len,
 };
+use crate::arraybuffer_immutable::{allocate_immutable, is_immutable, move_to_immutable};
 
 unsafe extern "C" {
     fn __torajs_throw_type_error(msg: *const c_char);
@@ -86,6 +87,13 @@ pub unsafe extern "C" fn __torajs_arraybuffer_resize(av: AnyValue, new_length: A
     }
 }
 
+/// [`__torajs_arraybuffer_transfer`]'s `mode`: `transferToFixedLength`.
+pub const MODE_FIXED_LENGTH: i64 = 0;
+/// `transfer` — a resizable buffer stays resizable.
+pub const MODE_PRESERVE_RESIZABILITY: i64 = 1;
+/// `transferToImmutable` (immutable-arraybuffer proposal).
+pub const MODE_IMMUTABLE: i64 = 2;
+
 /// §25.1.6.7 `ArrayBuffer.prototype.transfer(newLength)` and
 /// §25.1.6.8 `transferToFixedLength(newLength)` — one body, because
 /// the spec gives them one (AbstractSetBufferMaxByteLength calls the
@@ -98,9 +106,15 @@ pub unsafe extern "C" fn __torajs_arraybuffer_resize(av: AnyValue, new_length: A
 ///
 /// Step order matters twice. `ToIndex` runs BEFORE the detached
 /// check (step 3 before step 4), so `detached.transfer({valueOf(){…}})`
-/// runs the user code and only then reports the buffer. And the
-/// allocation happens before the detach, so a failed reservation
-/// leaves the receiver intact rather than half-transferred.
+/// runs the user code and only then reports the buffer; the immutable
+/// check sits right after the detached one, so an immutable receiver
+/// also runs `valueOf` before it refuses. And the allocation happens
+/// before the detach, so a failed reservation leaves the receiver
+/// intact rather than half-transferred.
+///
+/// `mode` is the proposal's three-way ArrayBufferCopyAndDetach
+/// argument: [`MODE_FIXED_LENGTH`], [`MODE_PRESERVE_RESIZABILITY`] or
+/// [`MODE_IMMUTABLE`] (`transferToImmutable`).
 ///
 /// # Safety
 /// `av` and `new_length` are live AnyValues.
@@ -108,7 +122,7 @@ pub unsafe extern "C" fn __torajs_arraybuffer_resize(av: AnyValue, new_length: A
 pub unsafe extern "C" fn __torajs_arraybuffer_transfer(
     av: AnyValue,
     new_length: AnyValue,
-    preserve_resizability: i64,
+    mode: i64,
 ) -> AnyValue {
     if !is_arraybuffer(av) {
         unsafe {
@@ -143,11 +157,41 @@ pub unsafe extern "C" fn __torajs_arraybuffer_transfer(
             );
             return VALUE_UNDEFINED;
         }
+        // An immutable buffer cannot be detached, so none of the
+        // three modes can move it.
+        if is_immutable(ptr) {
+            __torajs_throw_type_error(
+                c"ArrayBuffer.prototype.transfer: buffer is immutable".as_ptr(),
+            );
+            return VALUE_UNDEFINED;
+        }
+        // Steps 8-9 — the shorter of the two lengths travels; a grow
+        // reads the fresh cell's zeroed tail.
+        let copied = new_len.min(old_len);
+        if mode == MODE_IMMUTABLE {
+            // A fixed-length source keeping its length hands its byte
+            // store over as it is — the move the spec's note allows.
+            let fresh = if new_len == old_len && max_byte_len(ptr) == NOT_RESIZABLE {
+                move_to_immutable(ptr)
+            } else {
+                allocate_immutable(new_len, data_ptr(ptr), copied)
+            };
+            if fresh.is_null() {
+                __torajs_throw_range_error(
+                    c"ArrayBuffer.prototype.transferToImmutable: allocation failed"
+                        .as_ptr()
+                        .cast(),
+                );
+                return VALUE_UNDEFINED;
+            }
+            crate::arraybuffer::detach(ptr);
+            return __torajs_anyv_box_pointer(fresh);
+        }
         // Step 5 — `transfer` keeps a resizable buffer resizable;
         // `transferToFixedLength` is the same steps with that turned
         // off, which is the whole difference between the two names.
         let old_max = max_byte_len(ptr);
-        let new_max = if preserve_resizability != 0 && old_max != NOT_RESIZABLE {
+        let new_max = if mode == MODE_PRESERVE_RESIZABILITY && old_max != NOT_RESIZABLE {
             old_max
         } else {
             NOT_RESIZABLE
@@ -169,9 +213,6 @@ pub unsafe extern "C" fn __torajs_arraybuffer_transfer(
             );
             return VALUE_UNDEFINED;
         }
-        // Steps 8-9 — the shorter of the two lengths travels; a grow
-        // reads the fresh cell's zeroed tail.
-        let copied = if new_len < old_len { new_len } else { old_len };
         if copied > 0 {
             core::ptr::copy_nonoverlapping(data_ptr(ptr), data_ptr(fresh), copied as usize);
         }

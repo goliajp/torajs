@@ -5,15 +5,16 @@
 use core::ffi::c_void;
 
 use super::set_expando_member;
+use crate::member_set::__torajs_throw_type_error;
 
 unsafe extern "C" {
-    /// torajs-buffer — §10.4.5.5 TypedArraySetElement (coerce first,
-    /// store only on a valid index).
+    /// torajs-buffer — §10.4.5.5 [[Set]] (coerce first, store only on
+    /// a valid index); 0 = refused (an immutable buffer), 1 = handled.
     fn __torajs_typedarray_index_set(
         recv: crate::nanbox::AnyValue,
         idx: f64,
         v: crate::nanbox::AnyValue,
-    );
+    ) -> i64;
 }
 
 /// Buffer-family cell lazy props slots — mirrors of torajs-buffer
@@ -50,10 +51,16 @@ pub(crate) unsafe fn set_buffer_member(
         unsafe {
             let recv = crate::nanbox_encode::__torajs_anyv_box_pointer(ptr);
             let boxed = crate::nanbox_encode::__torajs_anyv_box_from_pair(tag as i64, value as i64);
-            __torajs_typedarray_index_set(recv, n, boxed);
+            let wrote = __torajs_typedarray_index_set(recv, n, boxed);
             crate::nanbox_ffi::__torajs_anyv_rc_dec(boxed);
+            if wrote == 0 && throw_on_refusal {
+                __torajs_throw_type_error(
+                    c"cannot assign to an element of a typed array over an immutable ArrayBuffer"
+                        .as_ptr(),
+                );
+            }
+            return wrote;
         }
-        return 1;
     }
     let off = if cell_tag == torajs_rc::Tag::TypedArray as u16 {
         MEMBER_SET_TYPEDARRAY_PROPS_OFF

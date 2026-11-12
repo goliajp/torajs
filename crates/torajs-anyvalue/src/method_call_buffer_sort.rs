@@ -41,9 +41,10 @@ unsafe extern "C" {
     fn __torajs_anyv_rc_dec(v: AnyValue);
     /// §23.2.4.4 at the ABI — the length, or -1 with a pending throw.
     fn __torajs_typedarray_validate(av: AnyValue) -> i64;
+    fn __torajs_typedarray_validate_write(av: AnyValue) -> i64;
     fn __torajs_typedarray_create_same_type(av: AnyValue, len: i64) -> AnyValue;
     fn __torajs_typedarray_index_get(av: AnyValue, index: f64) -> AnyValue;
-    fn __torajs_typedarray_index_set(av: AnyValue, index: f64, value: AnyValue);
+    fn __torajs_typedarray_index_set(av: AnyValue, index: f64, value: AnyValue) -> i64;
     fn __torajs_anyv_rc_inc(v: AnyValue);
 }
 
@@ -224,7 +225,14 @@ pub(crate) unsafe fn typedarray_sort(
                 entry: c.entry(),
             },
         };
-        let len = __torajs_typedarray_validate(recv);
+        // `sort` writes the ordered List back into the receiver, so it
+        // validates in the immutable-arraybuffer proposal's write
+        // mode; `toSorted` only reads it.
+        let len = if in_place {
+            __torajs_typedarray_validate_write(recv)
+        } else {
+            __torajs_typedarray_validate(recv)
+        };
         if len < 0 {
             return VALUE_UNDEFINED;
         }

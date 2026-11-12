@@ -25,7 +25,13 @@ pub(crate) unsafe fn buffer_proto_key(recv: *const c_void, tag: u16, key: *const
     } else if tag == Tag::DataView as u16 {
         &[b"byteLength", b"byteOffset", b"buffer"]
     } else {
-        &[b"byteLength", b"maxByteLength", b"resizable", b"detached"]
+        &[
+            b"byteLength",
+            b"maxByteLength",
+            b"resizable",
+            b"detached",
+            b"immutable",
+        ]
     };
     for n in names {
         if unsafe { crate::prop_has::key_is(key, n) } {

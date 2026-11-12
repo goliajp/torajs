@@ -30,7 +30,7 @@ use torajs_rc::Tag;
 use torajs_rc::str_wtf8::StrWtf8;
 
 use crate::typedarray::{Kind, is_object_value};
-use crate::typedarray_span::{Span, validate};
+use crate::typedarray_span::{Span, validate, validate_write};
 use crate::uint8array_codec::{
     Decoded, LastChunk, decode_base64, decode_hex, encode_base64, encode_hex,
 };
@@ -66,10 +66,10 @@ unsafe fn type_error(msg: *const c_char) -> AnyValue {
     VALUE_UNDEFINED
 }
 
-/// §23.2 ValidateUint8Array — the brand alone. `validate` answers the
-/// whole `%TypedArray%` family, and these four are `Uint8Array`'s.
-unsafe fn uint8_span(recv: AnyValue) -> Option<Span> {
-    let span = unsafe { validate(recv) }?;
+/// §23.2 ValidateUint8Array — `check` is `validate`, or `validate_write`
+/// (immutable-arraybuffer write mode) for the two that store bytes.
+unsafe fn uint8_span(recv: AnyValue, check: unsafe fn(AnyValue) -> Option<Span>) -> Option<Span> {
+    let span = unsafe { check(recv) }?;
     if span.kind != Kind::Uint8 {
         unsafe { __torajs_throw_type_error(cmsg!("this is not a Uint8Array")) };
         return None;
@@ -182,7 +182,7 @@ pub unsafe extern "C" fn __torajs_uint8array_to_base64(
     options: AnyValue,
 ) -> AnyValue {
     unsafe {
-        if uint8_span(recv).is_none() {
+        if uint8_span(recv, validate).is_none() {
             return VALUE_UNDEFINED;
         }
         let Some(bag) = options_bag(options) else {
@@ -195,7 +195,7 @@ pub unsafe extern "C" fn __torajs_uint8array_to_base64(
             return VALUE_UNDEFINED;
         };
         // The bag's getters ran, so the extent is asked for again.
-        let Some(span) = uint8_span(recv) else {
+        let Some(span) = uint8_span(recv, validate) else {
             return VALUE_UNDEFINED;
         };
         let src = core::slice::from_raw_parts(span.base, span.len as usize);
@@ -208,7 +208,7 @@ pub unsafe extern "C" fn __torajs_uint8array_to_base64(
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn __torajs_uint8array_to_hex(recv: AnyValue) -> AnyValue {
     unsafe {
-        let Some(span) = uint8_span(recv) else {
+        let Some(span) = uint8_span(recv, validate) else {
             return VALUE_UNDEFINED;
         };
         let src = core::slice::from_raw_parts(span.base, span.len as usize);
@@ -242,7 +242,7 @@ unsafe fn commit(recv: AnyValue, d: Decoded) -> AnyValue {
         // The decode ran no user code, so the extent taken before it
         // is still the one to write through — but ask again anyway,
         // because that is free and a stale base pointer is not.
-        let Some(span) = uint8_span(recv) else {
+        let Some(span) = uint8_span(recv, validate) else {
             return VALUE_UNDEFINED;
         };
         let n = d.bytes.len().min(span.len as usize);
@@ -266,7 +266,7 @@ pub unsafe extern "C" fn __torajs_uint8array_set_from_base64(
     options: AnyValue,
 ) -> AnyValue {
     unsafe {
-        if uint8_span(recv).is_none() {
+        if uint8_span(recv, validate_write).is_none() {
             return VALUE_UNDEFINED;
         }
         let Some(text) = string_bytes(string) else {
@@ -281,7 +281,7 @@ pub unsafe extern "C" fn __torajs_uint8array_set_from_base64(
         let Some(handling) = string_option(bag, b"lastChunkHandling", &HANDLINGS) else {
             return VALUE_UNDEFINED;
         };
-        let Some(span) = uint8_span(recv) else {
+        let Some(span) = uint8_span(recv, validate) else {
             return VALUE_UNDEFINED;
         };
         let d = decode_base64(
@@ -302,7 +302,7 @@ pub unsafe extern "C" fn __torajs_uint8array_set_from_hex(
     string: AnyValue,
 ) -> AnyValue {
     unsafe {
-        let Some(span) = uint8_span(recv) else {
+        let Some(span) = uint8_span(recv, validate_write) else {
             return VALUE_UNDEFINED;
         };
         let Some(text) = string_bytes(string) else {
@@ -327,7 +327,7 @@ pub unsafe fn mint_uint8(bytes: &[u8]) -> AnyValue {
         if __torajs_throw_check() != 0 {
             return VALUE_UNDEFINED;
         }
-        let Some(span) = uint8_span(out) else {
+        let Some(span) = uint8_span(out, validate) else {
             return VALUE_UNDEFINED;
         };
         core::ptr::copy_nonoverlapping(bytes.as_ptr(), span.base, bytes.len());

@@ -9,6 +9,7 @@ use torajs_anyvalue::__torajs_anyv_box_pointer;
 use torajs_anyvalue::nanbox::{AnyValue, VALUE_UNDEFINED, as_void_ptr, box_double};
 
 use crate::arraybuffer::{NOT_RESIZABLE, allocate, byte_len, data_ptr, is_arraybuffer};
+use crate::arraybuffer_immutable::{allocate_immutable, is_immutable};
 
 unsafe extern "C" {
     /// torajs-anyvalue — §7.3.20 SpeciesConstructor, the constructor
@@ -130,13 +131,12 @@ pub unsafe extern "C" fn __torajs_arraybuffer_slice(
 /// `undefined` on every failure, throw already raised, so the caller
 /// returns it as its own completion.
 ///
-/// The four checks after Construct are the spec's, and test262 has a
+/// The five checks after Construct are the spec's, and test262 has a
 /// case behind each: a product that is not an ArrayBuffer, one that
-/// came back already detached, the SOURCE handed back as its own
-/// slice, and one too small to hold `newLen` bytes. IsImmutableBuffer
-/// is the fifth and is deliberately absent — the immutable-arraybuffer
-/// proposal has no substrate in tr at all, so there is no predicate to
-/// ask, and `sliceToImmutable` would fail before reaching here anyway.
+/// came back already detached, one that is immutable (the
+/// immutable-arraybuffer proposal's step: `slice` has to write the
+/// copy into it), the SOURCE handed back as its own slice, and one
+/// too small to hold `newLen` bytes.
 ///
 /// # Safety
 /// `av` is a live ArrayBuffer AnyValue.
@@ -165,6 +165,8 @@ unsafe fn slice_product(av: AnyValue, new_len: i64) -> AnyValue {
             Some(c"ArrayBuffer.prototype.slice: species constructor did not return an ArrayBuffer")
         } else if data_ptr(as_void_ptr(product)).is_null() {
             Some(c"ArrayBuffer.prototype.slice: species constructor returned a detached buffer")
+        } else if is_immutable(as_void_ptr(product)) {
+            Some(c"ArrayBuffer.prototype.slice: species constructor returned an immutable buffer")
         } else if product == av {
             Some(c"ArrayBuffer.prototype.slice: species constructor returned the source buffer")
         } else if byte_len(as_void_ptr(product)) < new_len {
@@ -178,6 +180,78 @@ unsafe fn slice_product(av: AnyValue, new_len: i64) -> AnyValue {
             return VALUE_UNDEFINED;
         }
         product
+    }
+}
+
+/// `ArrayBuffer.prototype.sliceToImmutable(start, end)`
+/// (immutable-arraybuffer proposal) — a fresh immutable buffer holding
+/// the copied range; there is no species step.
+///
+/// The bounds coerce first and can run user code, so the detached
+/// check is made again after them, and a source that shrank below the
+/// range end in the meantime is a RangeError rather than a short copy.
+///
+/// # Safety
+/// `av`, `start` and `end` are live AnyValues.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn __torajs_arraybuffer_slice_to_immutable(
+    av: AnyValue,
+    start: AnyValue,
+    end: AnyValue,
+) -> AnyValue {
+    if !is_arraybuffer(av) {
+        unsafe {
+            __torajs_throw_type_error(
+                c"ArrayBuffer.prototype.sliceToImmutable called on incompatible receiver".as_ptr(),
+            )
+        };
+        return VALUE_UNDEFINED;
+    }
+    unsafe {
+        let ptr = as_void_ptr(av);
+        if data_ptr(ptr).is_null() {
+            __torajs_throw_type_error(
+                c"ArrayBuffer.prototype.sliceToImmutable: buffer is detached".as_ptr(),
+            );
+            return VALUE_UNDEFINED;
+        }
+        let len = byte_len(ptr);
+        let n = __torajs_anyv_to_number(start);
+        if __torajs_throw_check() != 0 {
+            return VALUE_UNDEFINED;
+        }
+        let first = clamp_relative(to_integer_or_infinity(n), len);
+        let last = if end == VALUE_UNDEFINED {
+            len
+        } else {
+            let n = __torajs_anyv_to_number(end);
+            if __torajs_throw_check() != 0 {
+                return VALUE_UNDEFINED;
+            }
+            clamp_relative(to_integer_or_infinity(n), len)
+        };
+        let new_len = (last - first).max(0);
+        let src = data_ptr(ptr);
+        if src.is_null() {
+            __torajs_throw_type_error(
+                c"ArrayBuffer.prototype.sliceToImmutable: buffer is detached".as_ptr(),
+            );
+            return VALUE_UNDEFINED;
+        }
+        if byte_len(ptr) < last {
+            __torajs_throw_range_error(
+                c"ArrayBuffer.prototype.sliceToImmutable: buffer shrank below the range end"
+                    .as_ptr()
+                    .cast(),
+            );
+            return VALUE_UNDEFINED;
+        }
+        let cell = allocate_immutable(new_len, src.add(first as usize), new_len);
+        if cell.is_null() {
+            __torajs_throw_range_error(c"ArrayBuffer allocation failed".as_ptr().cast());
+            return VALUE_UNDEFINED;
+        }
+        __torajs_anyv_box_pointer(cell)
     }
 }
 

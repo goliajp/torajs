@@ -24,7 +24,9 @@
 use torajs_anyvalue::nanbox::{AnyValue, VALUE_UNDEFINED};
 
 use crate::typedarray_elem;
-use crate::typedarray_span::{clamp_relative, revalidate, to_integer_or_infinity, validate};
+use crate::typedarray_span::{
+    clamp_relative, revalidate, to_integer_or_infinity, validate, validate_write,
+};
 
 unsafe extern "C" {
     /// §10.4.5.4 [[Get]] — the same entry the `ta[i]` lowering uses,
@@ -87,7 +89,7 @@ pub unsafe extern "C" fn __torajs_typedarray_fill(
     end: AnyValue,
 ) -> AnyValue {
     unsafe {
-        let Some(span) = validate(recv) else {
+        let Some(span) = validate_write(recv) else {
             return VALUE_UNDEFINED;
         };
         let len = span.len;
@@ -140,7 +142,7 @@ pub unsafe extern "C" fn __torajs_typedarray_copy_within(
     end: AnyValue,
 ) -> AnyValue {
     unsafe {
-        let Some(span) = validate(recv) else {
+        let Some(span) = validate_write(recv) else {
             return VALUE_UNDEFINED;
         };
         let len = span.len;
@@ -201,7 +203,7 @@ pub unsafe extern "C" fn __torajs_typedarray_copy_within(
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn __torajs_typedarray_reverse(recv: AnyValue) -> AnyValue {
     unsafe {
-        let Some(span) = validate(recv) else {
+        let Some(span) = validate_write(recv) else {
             return VALUE_UNDEFINED;
         };
         let esize = span.kind.element_size() as usize;

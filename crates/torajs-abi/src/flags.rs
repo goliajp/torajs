@@ -5,7 +5,7 @@
 //! | bits  | user | scope |
 //! |-------|------|-------|
 //! | 0     | [`FLAG_SUBCLASSED`] | universal |
-//! | 1     | [`FLAG_SPLIT_BLOCK`] (Str, and the Arr cell of a split block) / [`FLAG_CLOSURE_NS_STATIC`] (Closure) / PROTO_LINK (`dynobj.rs`, DynObj) | disjoint-by-tag |
+//! | 1     | [`FLAG_SPLIT_BLOCK`] (Str, and the Arr cell of a split block) / [`FLAG_CLOSURE_NS_STATIC`] (Closure) / PROTO_LINK (`dynobj.rs`, DynObj) / [`FLAG_AB_IMMUTABLE`] (ArrayBuffer) / [`FLAG_VIEW_IMMUTABLE`] (TypedArray, DataView) | disjoint-by-tag |
 //! | 2     | [`FLAG_STATIC_LITERAL`] | universal |
 //! | 3     | [`FLAG_ARR_ANY`] (Arr) / [`FLAG_FN_GENERATOR`] (Closure) / CLASS_WATCH (`dynobj.rs`, DynObj) | disjoint-by-tag |
 //! | 4     | [`FLAG_FROZEN`] | universal |
@@ -45,10 +45,8 @@ pub const FLAG_SUBCLASSED: u16 = 1 << 0;
 pub const FLAG_SPLIT_BLOCK: u16 = 1 << 1;
 /// `Tag::Closure` cell interned by the ns-static table (the
 /// `Math.max` / `JSON.parse` … namespace-static faces). Identity probes
-/// (`ns_static_id_of` and friends) read this bit instead of comparing
-/// the boxed dual entry against the dispatch fn's ADDRESS — the address
-/// compare link-rooted the whole ns-static dispatch universe from every
-/// generic kernel that merely asked "is this an ns-static cell". Bit 1
+/// (`ns_static_id_of` and friends) read this bit, not the dispatch fn's
+/// address, so asking does not link-root the ns-static dispatch. Bit 1
 /// is Tag::Closure-private (disjoint-by-tag reuse of Str
 /// [`FLAG_SPLIT_BLOCK`] / Arr [`FLAG_ARR_ARGUMENTS`]).
 pub const FLAG_CLOSURE_NS_STATIC: u16 = 1 << 1;
@@ -66,11 +64,7 @@ pub const FLAG_CLOSURE_NS_STATIC: u16 = 1 << 1;
 /// [`FLAG_ARR_ANY_HOLEY`] arrangement: bit 11 is the element-kind field
 /// on a typed cell, an Any cell keeps that field UNSET, and every
 /// arguments mint is an Any cell. Ask [`arr_flags_are_arguments`], never
-/// the bit alone. It used to be bit 1, which a `str_split` block (an Arr
-/// cell carrying [`FLAG_SPLIT_BLOCK`]) also sets: every identity reader
-/// took a split result for an arguments object (its prototype answered
-/// `Object.prototype`, `delete parts.length` succeeded), and the free
-/// path could file an arguments cell in the split pool.
+/// the bit alone; bit 1 would collide with a split block's [`FLAG_SPLIT_BLOCK`].
 pub const FLAG_ARR_ARGUMENTS: u16 = 1 << 11;
 
 /// Is an Arr cell with these header flags a materialized `arguments`
@@ -80,6 +74,12 @@ pub const fn arr_flags_are_arguments(flags: u16) -> bool {
     const BOTH: u16 = FLAG_ARR_ANY | FLAG_ARR_ARGUMENTS;
     flags & BOTH == BOTH
 }
+/// `Tag::ArrayBuffer`: `[[ArrayBufferIsImmutable]]`, set at the mint, never cleared.
+pub const FLAG_AB_IMMUTABLE: u16 = 1 << 1;
+/// `Tag::TypedArray` / `Tag::DataView`: the buffer's [`FLAG_AB_IMMUTABLE`],
+/// copied at the view's mint (neither fact ever changes), so a write
+/// kernel tests the header it already loaded for the tag.
+pub const FLAG_VIEW_IMMUTABLE: u16 = 1 << 1;
 /// rc_inc / rc_dec / str_free no-op when set (immortal literal).
 pub const FLAG_STATIC_LITERAL: u16 = 1 << 2;
 /// `Array<Any>`: 16-byte slots instead of 8.

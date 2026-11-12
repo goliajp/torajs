@@ -47,8 +47,9 @@ unsafe extern "C" {
     fn __torajs_throw_type_error(msg: *const core::ffi::c_char);
     /// torajs-throw — non-zero iff a throw is in flight.
     fn __torajs_throw_check() -> i64;
-    /// torajs-buffer — §23.2.3.18 `get %TypedArray%.prototype.length`.
-    fn __torajs_typedarray_length(recv: AnyValue) -> i64;
+    /// torajs-buffer — ValidateTypedArray in write mode: the length,
+    /// or -1 with a pending TypeError.
+    fn __torajs_typedarray_validate_write(recv: AnyValue) -> i64;
 }
 
 /// The recv-first dispatch arm: argv[0] is the constructor the call
@@ -231,7 +232,15 @@ unsafe fn typed_array_create(c: AnyValue, len: i64) -> Option<AnyValue> {
             );
             return None;
         }
-        if __torajs_typedarray_length(product) < len {
+        // ValidateTypedArray(newTypedArray, seq-cst, write) — the
+        // immutable-arraybuffer proposal's write mode, since from / of
+        // store every element into the product.
+        let plen = __torajs_typedarray_validate_write(product);
+        if plen < 0 {
+            __torajs_anyv_rc_dec(product);
+            return None;
+        }
+        if plen < len {
             __torajs_anyv_rc_dec(product);
             __torajs_throw_type_error(
                 c"TypedArray.from: constructed TypedArray is too short".as_ptr(),

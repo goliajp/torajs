@@ -96,6 +96,12 @@ pub unsafe extern "C" fn __torajs_typedarray_subclass_super(
         let pp = as_void_ptr(product).cast::<u8>();
         let old_buf = (tp.add(BUFFER_OFF) as *const u64).read();
         (tp.add(BUFFER_OFF) as *mut u64).write((pp.add(BUFFER_OFF) as *const u64).read());
+        // the immutable-view bit travels with the buffer it describes
+        let flags = tp.add(6) as *mut u16;
+        flags.write(
+            (flags.read() & !torajs_rc::FLAG_VIEW_IMMUTABLE)
+                | ((pp.add(6) as *const u16).read() & torajs_rc::FLAG_VIEW_IMMUTABLE),
+        );
         (tp.add(BYTE_OFFSET_OFF) as *mut i64).write((pp.add(BYTE_OFFSET_OFF) as *const i64).read());
         (tp.add(ARRAY_LEN_OFF) as *mut i64).write((pp.add(ARRAY_LEN_OFF) as *const i64).read());
         let layout = core::alloc::Layout::from_size_align(CELL_SIZE, 8).unwrap();

@@ -17,6 +17,8 @@ unsafe extern "C" {
     /// element read (an owned box).
     fn __torajs_typedarray_length(av: u64) -> i64;
     fn __torajs_typedarray_index_get(av: u64, index: f64) -> u64;
+    /// torajs-buffer — 1 when the view's buffer is immutable.
+    fn __torajs_typedarray_is_immutable(av: u64) -> i64;
 }
 use crate::reflect_get_property_descriptor::{
     __torajs_anyv_get_property_descriptor, ARRAYBUFFER_PROPS_OFF, TAG_TYPEDARRAY,
@@ -75,7 +77,10 @@ pub(crate) unsafe fn buffer_cell_descriptor(
         let v = unsafe { __torajs_typedarray_index_get(dynobj as u64, i as f64) };
         let tag = unsafe { crate::reflect::__torajs_anyv_unbox_tag(v) } as u64;
         let val = unsafe { crate::reflect::__torajs_anyv_unbox_value(v) } as u64;
-        return unsafe { build_data_descriptor(tag, val, 1, 1, 1) };
+        // An immutable buffer's elements are neither writable nor
+        // configurable (immutable-arraybuffer proposal §10.4.5.1).
+        let mutable = u64::from(unsafe { __torajs_typedarray_is_immutable(dynobj as u64) } == 0);
+        return unsafe { build_data_descriptor(tag, val, mutable, 1, mutable) };
     }
     unsafe { expando_bag_descriptor(dynobj, off, key) }
 }

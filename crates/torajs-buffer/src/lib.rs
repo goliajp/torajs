@@ -19,6 +19,7 @@
 
 pub mod arraybuffer;
 pub mod arraybuffer_alloc;
+pub mod arraybuffer_immutable;
 pub mod arraybuffer_ops;
 pub mod arraybuffer_print;
 pub mod arraybuffer_slice;

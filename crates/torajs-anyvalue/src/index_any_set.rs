@@ -13,8 +13,9 @@ use crate::index_any::i64_dec;
 use crate::nanbox::{AnyValue, as_void_ptr, is_cell, is_null, is_undefined};
 
 unsafe extern "C" {
-    /// torajs-buffer — §10.4.5.5 element write.
-    fn __torajs_typedarray_index_set(recv: AnyValue, index: f64, value: AnyValue);
+    /// torajs-buffer — §10.4.5.5 element write; 0 = [[Set]] refused
+    /// (an immutable buffer), 1 = handled.
+    fn __torajs_typedarray_index_set(recv: AnyValue, index: f64, value: AnyValue) -> i64;
     /// Universal NaN-box-safe heap dropper (torajs-value-drop).
     fn __torajs_value_drop_heap(p: *mut c_void);
     /// torajs-str — release a heap Str reference.
@@ -132,13 +133,20 @@ pub(crate) unsafe fn any_index_set_impl(
     // unconditionally, and the store only happens when the index is
     // a valid one. The kernel owns that order; the pair arrives
     // transferred, so it is boxed for the call and released after.
+    // A view over an immutable buffer refuses (0) before coercing.
     if hdr_tag == Tag::TypedArray as u16 {
         unsafe {
             let boxed = crate::__torajs_anyv_box_from_pair(tag as i64, value as i64);
-            __torajs_typedarray_index_set(recv, idx as f64, boxed);
+            let wrote = __torajs_typedarray_index_set(recv, idx as f64, boxed);
             crate::__torajs_anyv_rc_dec(boxed);
+            if wrote == 0 && throw_on_refusal {
+                __torajs_throw_type_error(
+                    c"cannot assign to an element of a typed array over an immutable ArrayBuffer"
+                        .as_ptr(),
+                );
+            }
+            return wrote;
         }
-        return 1;
     }
     if hdr_tag == Tag::Arr as u16 {
         return unsafe {

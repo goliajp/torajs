@@ -23,10 +23,11 @@ pub(crate) use family_brand::family_rejects_receiver;
 unsafe extern "C" {
     fn __torajs_arraybuffer_slice(av: AnyValue, start: AnyValue, end: AnyValue) -> AnyValue;
     fn __torajs_arraybuffer_resize(av: AnyValue, new_length: AnyValue);
-    fn __torajs_arraybuffer_transfer(
+    fn __torajs_arraybuffer_transfer(av: AnyValue, new_length: AnyValue, mode: i64) -> AnyValue;
+    fn __torajs_arraybuffer_slice_to_immutable(
         av: AnyValue,
-        new_length: AnyValue,
-        preserve_resizability: i64,
+        start: AnyValue,
+        end: AnyValue,
     ) -> AnyValue;
     fn __torajs_typedarray_at(recv: AnyValue, index: AnyValue) -> AnyValue;
     /// §23.2.3's four `Uint8Array.prototype` text conversions. The
@@ -103,11 +104,20 @@ pub(crate) unsafe fn arraybuffer_method(
         // §25.1.6.7 / §25.1.6.8 — one body, two names; the flag is
         // the whole difference (`transfer` keeps a resizable buffer
         // resizable, `transferToFixedLength` does not).
+        // The third argument is ArrayBufferCopyAndDetach's mode:
+        // 0 fixed-length, 1 preserve-resizability, 2 immutable
+        // (torajs-buffer `arraybuffer_ops::MODE_*`).
         torajs_rc::ANY_METHOD_TRANSFER => {
             Some(unsafe { __torajs_arraybuffer_transfer(recv, arg(0), 1) })
         }
         torajs_rc::ANY_METHOD_TRANSFER_TO_FIXED_LENGTH => {
             Some(unsafe { __torajs_arraybuffer_transfer(recv, arg(0), 0) })
+        }
+        torajs_rc::any_method_buffer::ANY_METHOD_TRANSFER_TO_IMMUTABLE => {
+            Some(unsafe { __torajs_arraybuffer_transfer(recv, arg(0), 2) })
+        }
+        torajs_rc::any_method_buffer::ANY_METHOD_SLICE_TO_IMMUTABLE => {
+            Some(unsafe { __torajs_arraybuffer_slice_to_immutable(recv, arg(0), arg(1)) })
         }
         _ => None,
     }
