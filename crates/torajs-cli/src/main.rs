@@ -33,6 +33,7 @@ mod cmd_build_dispatch_judge_ctor_uses;
 mod cmd_build_dispatch_judge_ctor_uses_tests;
 mod cmd_build_dispatch_judge_ctor_walk;
 mod cmd_build_dispatch_judge_match_symbol;
+mod cmd_build_dispatch_judge_ns_static;
 mod cmd_build_dispatch_judge_obj_world;
 mod cmd_build_dispatch_judge_regexp_escape;
 mod cmd_build_dispatch_judge_regexp_unseen;

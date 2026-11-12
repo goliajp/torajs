@@ -27,11 +27,12 @@
 //! named TypeError, caught by the conformance gate and the test262
 //! sweep — never a silent wrong answer.
 
-use torajs_core::ssa::{InstKind, Module, Operand};
+use torajs_core::ssa::{InstKind, Module};
 use torajs_rc::any_method_family as fam;
 
 use crate::cmd_build_dispatch_judge_buffer_world::BufferWorld;
 use crate::cmd_build_dispatch_judge_callee::{CalleeMemo, observe_mid, tail_method_slots};
+use crate::cmd_build_dispatch_judge_ns_static::judge_ns_static;
 use crate::cmd_build_dispatch_judge_obj_world::COERCION_KEEP;
 use crate::cmd_build_dispatch_judge_regexp_escape::typed_regexp_opens;
 use crate::cmd_build_dispatch_judge_regexp_world::REGEXP_TAG;
@@ -235,39 +236,6 @@ pub(crate) struct DispatchJudgment {
     pub stub_regexp_algorithms: bool,
     pub stub_ctor_regexp: bool,
     pub offer_buffer_stubs: bool,
-}
-
-/// A reified namespace static: the constant id resolves the cell
-/// kernel's modelled re-dispatch surface (per-static table).
-fn judge_ns_static(
-    args: &[Operand],
-    diag: bool,
-    keep_bits: &mut u16,
-    print_world: &mut bool,
-    fallback: &mut bool,
-) {
-    match args.first() {
-        Some(Operand::ConstI64(id)) => match torajs_rc::ns_static_judge::ns_static_judge(*id) {
-            torajs_rc::ns_static_judge::NsStaticJudge::Keep(bits) => {
-                if diag && *keep_bits & bits != bits {
-                    eprintln!("[judge] ns-static keep: id {id} -> {bits:#b}");
-                }
-                *keep_bits |= bits;
-            }
-            torajs_rc::ns_static_judge::NsStaticJudge::Print => {
-                *print_world = true;
-            }
-            torajs_rc::ns_static_judge::NsStaticJudge::Fallback => {
-                if diag {
-                    eprintln!("[judge] ns-static fallback: id {id}");
-                }
-                *fallback = true;
-            }
-        },
-        // a non-constant id slot: a lowering changed shape under us —
-        // unknowable, punt.
-        _ => *fallback = true,
-    }
 }
 
 /// Scan the lowered module's fns the link keeps (`live`, by FuncId)
