@@ -160,6 +160,7 @@ pub(crate) fn rows_reached(module: &Module, extern_names: &[&str]) -> (Vec<bool>
             walk.keep_row(row);
         }
     }
+    crate::cmd_build_reach_why::print(module, &walk);
     (kept, walk.live())
 }
 

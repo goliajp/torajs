@@ -11,7 +11,7 @@
 //!
 //! Roots: every function named `main` (the entry wrapper calls the
 //! renamed one), the functions kept for what they call (`kept_fns`),
-//! every vtable slot (the `.then` twin table included), each async
+//! every slot of the `.then` twin table (the runtime reads it), each async
 //! frame descriptor's resume / drop / trace, each class-method row's
 //! adapter and, where the caller says the row keeps it, its twin (or,
 //! for a caller that judges the rows itself, no row column until it
@@ -22,7 +22,9 @@
 //! Edges: `Call`, `FnAddr` and `BoxedEntryAddr` of a function with a
 //! body; of a declaration, the bodies its symbol spells (with and
 //! without Mach-O's leading underscore); `GlobalRef` of a body's name
-//! or of a `__torajs_fn_<i>` / `__torajs_boxed_<i>` alias.
+//! or of a `__torajs_fn_<i>` / `__torajs_boxed_<i>` alias, and
+//! `GlobalRef` of a class's or a literal's vtable, which reaches every
+//! slot of it ([`super::reach_tables`]).
 
 use super::id_hash::HashMap;
 use super::{FuncId, InstKind, Module};
@@ -35,6 +37,8 @@ struct Names<'m> {
     /// The bodies whose name is another one behind Mach-O's leading
     /// underscore, keyed by that other name.
     underscored: HashMap<&'m str, Vec<usize>>,
+    /// The slots of each vtable a `GlobalRef` may name, by symbol.
+    tables: HashMap<String, Vec<usize>>,
     n: usize,
 }
 
@@ -53,12 +57,14 @@ impl<'m> Names<'m> {
         Names {
             bodies,
             underscored,
+            tables: super::reach_tables::by_symbol(module),
             n: module.funcs.len(),
         }
     }
 
     fn resolve(&self, name: &str, out: &mut Vec<usize>) {
         out.extend(self.bodies.get(name).into_iter().flatten());
+        out.extend(self.tables.get(name).into_iter().flatten());
         let alias = FN_ADDR_ALIAS_PREFIXES
             .iter()
             .find_map(|p| name.strip_prefix(p))
@@ -113,32 +119,56 @@ pub enum RowRoots<'a> {
     Unjudged,
 }
 
-/// The roots listed in the module doc.
-fn roots(module: &Module, names: &Names, rows: RowRoots, extern_names: &[&str]) -> Vec<usize> {
-    let mut out: Vec<usize> = Vec::new();
-    names.resolve("main", &mut out);
+/// Why the walk reached a function: a root of some kind, or a call /
+/// address / name in another reached body.
+#[derive(Clone, Copy, Debug)]
+pub enum Why {
+    Root(&'static str),
+    Vtable(usize),
+    Row(usize),
+    From(usize),
+}
+
+type Seed = (usize, Why);
+
+/// The roots listed in the module doc, each with why it is one.
+fn roots(module: &Module, names: &Names, rows: RowRoots, extern_names: &[&str]) -> Vec<Seed> {
+    let mut out: Vec<Seed> = Vec::new();
+    let tag = |out: &mut Vec<Seed>, ids: &mut Vec<usize>, why: Why| {
+        out.extend(ids.drain(..).map(|i| (i, why)));
+    };
+    let mut ids = Vec::new();
+    names.resolve("main", &mut ids);
     for name in extern_names {
-        names.resolve(name, &mut out);
+        names.resolve(name, &mut ids);
     }
-    out.extend(module.kept_fns.iter().map(|f| f.0 as usize));
-    let slots = module.vtable_globals.iter().flat_map(|vt| vt.fn_ids.iter());
-    out.extend(slots.flatten().map(|f| f.0 as usize));
+    tag(&mut out, &mut ids, Why::Root("main / runtime symbol"));
+    ids.extend(module.kept_fns.iter().map(|f| f.0 as usize));
+    tag(&mut out, &mut ids, Why::Root("kept_fns"));
+    for (v, vt) in module.vtable_globals.iter().enumerate() {
+        if super::reach_tables::read_by_runtime(vt) {
+            ids.extend(vt.fn_ids.iter().flatten().map(|f| f.0 as usize));
+            tag(&mut out, &mut ids, Why::Vtable(v));
+        }
+    }
     for s in &module.suspend_fns {
-        out.extend([s.resume, s.drop, s.trace].map(|f| f.0 as usize));
+        ids.extend([s.resume, s.drop, s.trace].map(|f| f.0 as usize));
     }
+    tag(&mut out, &mut ids, Why::Root("suspend frame"));
     let RowRoots::Adapters(twins) = rows else {
         return out;
     };
     for (row, cl) in module.class_layouts.iter().enumerate() {
         let keeps_twin = twins.get(row).copied().unwrap_or(true);
         for m in &cl.methods {
-            out.push(m.adapter_fid.0 as usize);
-            out.extend(
+            ids.push(m.adapter_fid.0 as usize);
+            ids.extend(
                 m.twin_adapter_fid
                     .filter(|_| keeps_twin)
                     .map(|f| f.0 as usize),
             );
         }
+        tag(&mut out, &mut ids, Why::Row(row));
     }
     out
 }
@@ -150,6 +180,9 @@ pub struct Reach<'m> {
     module: &'m Module,
     names: Names<'m>,
     seen: Vec<bool>,
+    /// Per reached function, the first reason the walk found.
+    why: Vec<Option<Why>>,
+    seeds: Vec<Seed>,
 }
 
 impl<'m> Reach<'m> {
@@ -161,20 +194,56 @@ impl<'m> Reach<'m> {
             module,
             names,
             seen: vec![false; module.funcs.len()],
+            why: vec![None; module.funcs.len()],
+            seeds: Vec::new(),
         };
         r.grow(stack);
         r
     }
 
-    fn grow(&mut self, mut stack: Vec<usize>) {
+    /// Every root seed so far (a function may be seeded more than
+    /// once), and what function `i` names: for a diagnosis that wants
+    /// every road to a body, not the first.
+    pub fn seeds_and_edges(&self) -> (Vec<(usize, Why)>, Vec<Vec<usize>>) {
+        let none = vec![false; self.seen.len()];
+        let edges = (0..self.seen.len())
+            .map(|i| {
+                let mut out = Vec::new();
+                if self.seen[i] {
+                    successors(self.module, &self.names, i, &none, &mut out);
+                }
+                out
+            })
+            .collect();
+        (self.seeds.clone(), edges)
+    }
+
+    fn grow(&mut self, mut stack: Vec<Seed>) {
         let n = self.seen.len();
-        while let Some(i) = stack.pop() {
+        self.seeds.extend(stack.iter().copied());
+        let mut next = Vec::new();
+        while let Some((i, why)) = stack.pop() {
             if i >= n || self.seen[i] {
                 continue;
             }
             self.seen[i] = true;
-            successors(self.module, &self.names, i, &self.seen, &mut stack);
+            self.why[i] = Some(why);
+            successors(self.module, &self.names, i, &self.seen, &mut next);
+            stack.extend(next.drain(..).map(|j| (j, Why::From(i))));
         }
+    }
+
+    /// The reasons from function `i` back to its root, `i` first.
+    pub fn why_chain(&self, mut i: usize) -> Vec<(usize, Why)> {
+        let mut chain = Vec::new();
+        while let Some(why) = self.why.get(i).copied().flatten() {
+            chain.push((i, why));
+            match why {
+                Why::From(p) => i = p,
+                _ => break,
+            }
+        }
+        chain
     }
 
     /// Root both columns of class-layout row `row` as well.
@@ -183,7 +252,7 @@ impl<'m> Reach<'m> {
         let columns = methods.into_iter().flatten();
         let columns =
             columns.flat_map(|m| std::iter::once(m.adapter_fid).chain(m.twin_adapter_fid));
-        self.grow(columns.map(|f| f.0 as usize).collect());
+        self.grow(columns.map(|f| (f.0 as usize, Why::Row(row))).collect());
     }
 
     /// Whether function `i` has a body the walk reached.
@@ -216,7 +285,8 @@ pub fn prune_unreachable(
     remove_unreached(module, &live)
 }
 
-/// [`prune_unreachable`] for a decided `live`.
+/// [`prune_unreachable`] for a decided `live`. The vtables no
+/// remaining body names go too: the walk rooted none of their slots.
 pub fn remove_unreached(module: &mut Module, live: &[bool]) -> Vec<FuncId> {
     let mut removed = Vec::new();
     let mut gone = vec![false; live.len()];
@@ -234,6 +304,7 @@ pub fn remove_unreached(module: &mut Module, live: &[bool]) -> Vec<FuncId> {
         fact.quiet.retain(|f| !gone(f));
     }
     module.pins.retain(|fact| !fact.cluster.is_empty());
+    super::reach_tables::drop_unnamed(module);
     removed
 }
 

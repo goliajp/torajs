@@ -66,7 +66,7 @@ fn address_names_and_aliases_are_edges() {
 #[test]
 fn table_roots_survive_and_a_dropped_twin_goes() {
     let mut m = module(vec![
-        body("main", Vec::new()),
+        body("main", vec![InstKind::GlobalRef("__vtable_C".into())]),
         body("slot", Vec::new()),
         body("adapter", Vec::new()),
         body("twin", Vec::new()),
@@ -99,4 +99,44 @@ fn table_roots_survive_and_a_dropped_twin_goes() {
     assert!(reachable(&m, &[true], &externs).iter().all(|l| *l));
     let removed = prune_unreachable(&mut m, &[false], &externs);
     assert_eq!(removed, vec![FuncId(3)]);
+}
+
+#[test]
+fn an_unnamed_vtable_roots_nothing_and_goes() {
+    let mut m = module(vec![
+        body("main", vec![InstKind::GlobalRef("__vtable_Made".into())]),
+        body("made_slot", Vec::new()),
+        body("never_made_slot", Vec::new()),
+        body("then_run", Vec::new()),
+    ]);
+    let table = |name: &str, slot: u32| VtableGlobal {
+        class_name: name.into(),
+        fn_ids: vec![None, Some(FuncId(slot))],
+    };
+    m.vtable_globals.push(table("Made", 1));
+    m.vtable_globals.push(table("NeverMade", 2));
+    m.vtable_globals
+        .push(table(crate::ssa::THEN_TWINS_TABLE, 3));
+    let removed = prune_unreachable(&mut m, &[], &[]);
+    assert_eq!(removed, vec![FuncId(2)]);
+    let left: Vec<&str> = (m.vtable_globals.iter())
+        .map(|v| v.class_name.as_str())
+        .collect();
+    assert_eq!(left, vec!["Made", crate::ssa::THEN_TWINS_TABLE]);
+}
+
+#[test]
+fn a_vtable_named_from_a_slot_body_is_reached_too() {
+    let mut m = module(vec![
+        body("main", vec![InstKind::GlobalRef("__vtable_A".into())]),
+        body("a_slot", vec![InstKind::GlobalRef("__vtable_B".into())]),
+        body("b_slot", Vec::new()),
+    ]);
+    for (class, slot) in [("A", 1), ("B", 2)] {
+        m.vtable_globals.push(VtableGlobal {
+            class_name: class.into(),
+            fn_ids: vec![Some(FuncId(slot))],
+        });
+    }
+    assert!(reachable(&m, &[], &[]).iter().all(|l| *l));
 }
