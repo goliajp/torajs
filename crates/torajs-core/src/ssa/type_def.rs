@@ -169,6 +169,12 @@ pub enum Type {
     /// layout that the runtime helper can't walk without an
     /// elem-tag parameter (P5.4 follow-up).
     ArrIter,
+    /// The native `Response` cell a `fetch(url)` the injection left free
+    /// answers (`torajs_abi::response`): a refcounted heap cell whose
+    /// members the typed lane loads at fixed offsets. Lowers to a single
+    /// pointer; drop routes through `__torajs_value_drop_heap`'s
+    /// `Tag::Response` case.
+    Response,
     /// T-10 (v0.4.0) — `Type::Any` carries a tagged value at runtime:
     /// either a primitive (i64 / f64 / bool / null) or a heap pointer
     /// (Str / Obj / Arr / Closure / RegExp / Date). At the SSA layer

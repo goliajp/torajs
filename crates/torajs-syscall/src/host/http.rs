@@ -24,6 +24,8 @@ pub struct HttpResponse {
     pub status_text: Vec<u8>,
     /// The URL the response came from.
     pub url: Vec<u8>,
+    /// How many redirects were followed to reach it.
+    pub redirects: u32,
     /// Each header as a name and a value, in the order received, the
     /// value trimmed of surrounding spaces and tabs.
     pub headers: Vec<(Vec<u8>, Vec<u8>)>,

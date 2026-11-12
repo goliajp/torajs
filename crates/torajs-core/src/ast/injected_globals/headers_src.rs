@@ -2,6 +2,13 @@
 //! decides when): the class, the name and value checks its operations
 //! share, and the helper that converts a constructor `init`.
 
+use super::fetch_demand::Lean;
+
+mod init;
+mod lean;
+
+pub(super) use init::INIT_FN_SRC;
+
 /// The checks, the class's opening and its fields.
 const HEAD: &str = r#"
 // a tchar (RFC 9110 §5.6.2): ALPHA, DIGIT or one of !#$%&'*+-.^_`|~
@@ -83,14 +90,17 @@ const CTOR_INIT: &str = r#"  constructor(init?: any) {
 /// The constructor of the class no `init` reaches.
 const CTOR_NONE: &str = "  constructor() {}\n";
 
-/// The operations, the iterators and the static block.
-const TAIL: &str = r#"  #append(name: string, value: string): void {
+/// The append steps the constructor's fill shares with `append`.
+const PRIV_APPEND: &str = r#"  #append(name: string, value: string): void {
     const v = __Headers_value(value);
     this.#names.push(__Headers_name(name));
     this.#values.push(v);
     this.#combined = undefined;
   }
-  // each operation converts its arguments, in order, to strings and
+"#;
+
+/// The operations of the full class.
+const OPS_FULL: &str = r#"  // each operation converts its arguments, in order, to strings and
   // runs its steps on those: a call through an any receiver may hand
   // it other values, and a template literal is ToString (a symbol
   // throws) that a typed string argument passes through unchanged
@@ -157,7 +167,10 @@ const TAIL: &str = r#"  #append(name: string, value: string): void {
       this.#combined = undefined;
     }
   }
-  #pairs(): string[] {
+"#;
+
+/// The iteration and the static block of the full class.
+const TAIL_FULL: &str = r#"  #pairs(): string[] {
     const cached = this.#combined;
     if (cached !== undefined) {
       return cached;
@@ -237,106 +250,23 @@ const TAIL: &str = r#"  #append(name: string, value: string): void {
 }
 "#;
 
-/// The class; `init` when some construction may hand it an `init`.
-pub(super) fn class_src(init: bool) -> String {
-    let ctor = if init { CTOR_INIT } else { CTOR_NONE };
-    let mut src = String::with_capacity(HEAD.len() + ctor.len() + TAIL.len());
+/// The class; `init` when some construction may hand it an `init`, the
+/// lean class ([`super::fetch_demand`]) for a `lean` program.
+pub(super) fn class_src(init: bool, lean: Option<&Lean>) -> String {
+    let mut src = String::new();
+    if lean.is_some() {
+        src.push_str(lean::STR);
+    }
     src.push_str(HEAD);
-    src.push_str(ctor);
-    src.push_str(TAIL);
+    src.push_str(if init { CTOR_INIT } else { CTOR_NONE });
+    if init || lean.is_none() {
+        src.push_str(PRIV_APPEND);
+    }
+    let Some(lean) = lean else {
+        src.push_str(OPS_FULL);
+        src.push_str(TAIL_FULL);
+        return src;
+    };
+    lean::push_ops(&mut src, lean);
     src
 }
-
-/// The helper that converts a constructor `init` as WebIDL converts
-/// `HeadersInit`, the union of `sequence<sequence<ByteString>>` and
-/// `record<ByteString, ByteString>` (WebIDL §3.2.24): an object whose
-/// `@@iterator` GetMethod finds is a sequence, iterated with that one
-/// read, and each element a sequence converted element by element as
-/// it is read; any other object is a record of its enumerable own keys,
-/// each key converted and its value read and converted before the next
-/// key; anything that is not an object is a TypeError. A ByteString is
-/// ToString of the value (a symbol throws, §7.1.17) with no code unit
-/// above 0xFF. The pairs' lengths are checked by the constructor, as
-/// the fill steps check them (Fetch §5.2), after the whole conversion.
-pub(super) const INIT_FN_SRC: &str = r#"
-function __Headers_iter(obj: any, method: any): any {
-  const iter: any = Reflect.apply(method, obj, []);
-  if ((typeof iter !== "object" || iter === null) && typeof iter !== "function") {
-    throw new TypeError("Result of the Symbol.iterator method is not an object");
-  }
-  return iter;
-}
-function __Headers_step(iter: any, next: any): any {
-  const step: any = Reflect.apply(next, iter, []);
-  if ((typeof step !== "object" || step === null) && typeof step !== "function") {
-    throw new TypeError("Iterator result is not an object");
-  }
-  return step;
-}
-function __Headers_bytes(v: any): string {
-  if (typeof v === "symbol") {
-    throw new TypeError("Cannot convert a Symbol value to a string");
-  }
-  const s = String(v);
-  for (let i = 0; i < s.length; i++) {
-    if (s.charCodeAt(i) > 255) {
-      throw new TypeError("Cannot convert a string with a code unit above 255 to a ByteString");
-    }
-  }
-  return s;
-}
-function __Headers_seq(obj: any, what: string): any {
-  if ((typeof obj !== "object" || obj === null) && typeof obj !== "function") {
-    throw new TypeError(what + " is not an iterable object");
-  }
-  const method: any = obj[Symbol.iterator];
-  if (typeof method !== "function") {
-    throw new TypeError(what + " is not an iterable object");
-  }
-  return method;
-}
-function __Headers_init(init: any): string[][] {
-  if ((typeof init !== "object" || init === null) && typeof init !== "function") {
-    throw new TypeError("The Headers init must be a sequence of pairs or a record");
-  }
-  const list: string[][] = [];
-  const method: any = init[Symbol.iterator];
-  if (method !== undefined && method !== null) {
-    if (typeof method !== "function") {
-      throw new TypeError("Symbol.iterator is not a function");
-    }
-    const iter: any = __Headers_iter(init, method);
-    const next: any = iter.next;
-    while (true) {
-      const step: any = __Headers_step(iter, next);
-      if (step.done) {
-        break;
-      }
-      const pair: any = step.value;
-      const inner: any = __Headers_iter(pair, __Headers_seq(pair, "A header pair"));
-      const innerNext: any = inner.next;
-      const strs: string[] = [];
-      while (true) {
-        const s: any = __Headers_step(inner, innerNext);
-        if (s.done) {
-          break;
-        }
-        strs.push(__Headers_bytes(s.value));
-      }
-      list.push(strs);
-    }
-  } else {
-    const keys: any[] = Reflect.ownKeys(init);
-    for (let i = 0; i < keys.length; i++) {
-      const key: any = keys[i];
-      const desc: any = Reflect.getOwnPropertyDescriptor(init, key);
-      if (desc === undefined || !desc.enumerable) {
-        continue;
-      }
-      const name = __Headers_bytes(key);
-      list.push([name, __Headers_bytes(init[key])]);
-    }
-  }
-  return list;
-}
-"#;

@@ -440,7 +440,7 @@ fn seam_arm_for_tag(tag: u16) -> Option<SeamArm> {
         {
             seam::__torajs_dispatch_weak_arm
         }
-        // a fetch Response's `text()` (`member_get_response`)
+        // a fetch Response cell (`member_get_response`)
         x if x == t(Tag::Response) => crate::member_get_response::response_arm,
         x if x == t(Tag::Timeout) => return crate::inspect::timeout::method_arm(),
         _ => return None,

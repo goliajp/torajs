@@ -148,15 +148,14 @@ pub(crate) fn try_route(
     if let Some(r) = super::route_early_promise::try_route(checker, ast, callee, args) {
         return Some(r);
     }
-    // Global bare-Ident ctor / coercion call shapes
-    // (`fetch(url)` / `Number|String|Boolean(x)` callable
-    // coercion / `BigInt(value)` ctor / `Symbol(desc?)`) —
-    // see [`crate::check_type_of_call_global_ctors`] (chunk
-    // 208 — second sub-batch of check_type_of_call.rs per-
-    // shape decomposition). All 4 are early-route Ident
-    // callee shapes that must run BEFORE the regular
+    // Global bare-Ident ctor / coercion call shapes (`fetch(url)` /
+    // `Number|String|Boolean(x)` callable coercion / `BigInt(value)`
+    // ctor / `Symbol(desc?)`), [`crate::check_type_of_call_global_ctors`]:
+    // early-route Ident callee shapes that must run BEFORE the regular
     // method-table / general-call dispatch.
-    if let Some(r) = crate::check_type_of_call_global_ctors::try_match(checker, ast, callee, args) {
+    if let Some(r) =
+        crate::check_type_of_call_global_ctors::try_match(checker, ast, (eid, callee), args)
+    {
         return Some(r);
     }
     // Number.parseInt + Number.parseFloat early-route arms —

@@ -164,7 +164,10 @@ pub fn field_type_tag_of(ty: super::Type) -> u8 {
         Type::WeakSet => 18,
         Type::MapIter => 19,
         Type::ArrIter => 20,
-        Type::Ptr => 21,
+        // the native response cell carries the universal heap header, so
+        // reflection boxes its raw pointer as a heap value the way it did
+        // when the cell was an opaque Ptr; 0 would read it as a NaN-box
+        Type::Ptr | Type::Response => 21,
         _ => 0,
     }
 }

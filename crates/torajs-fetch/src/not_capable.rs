@@ -1,5 +1,5 @@
 //! The kernel a `--deny-net` build links in place of
-//! `__torajs_fetch_sync`: the program was built without the `net-out`
+//! `__torajs_fetch_sync` and `__torajs_fetch_response`: the program was built without the `net-out`
 //! capability, so `fetch` sends nothing and its promise rejects with a
 //! `NotCapable` error.
 //!

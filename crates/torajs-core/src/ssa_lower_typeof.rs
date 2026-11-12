@@ -256,7 +256,8 @@ fn lower_by_ssa_type_inner(ctx: &mut LowerCtx<'_>, expr: ExprId, v: Operand, ty:
         | Type::Map
         | Type::Set
         | Type::MapIter
-        | Type::ArrIter => "object",
+        | Type::ArrIter
+        | Type::Response => "object",
         Type::Void | Type::Ptr => "object",
         Type::Vec(_) => unreachable!("no JS value has a vector SSA type"),
         Type::Any => {

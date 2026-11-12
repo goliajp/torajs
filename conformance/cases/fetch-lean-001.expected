@@ -1,0 +1,7 @@
+200 true OK true false default
+yes true false 2
+no false null
+false hello true
+read twice TypeError
+[object Response] [object Headers]
+then 200

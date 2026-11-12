@@ -32,6 +32,7 @@ impl Type {
             Type::Set => "set",
             Type::MapIter => "mapiter",
             Type::ArrIter => "arriter",
+            Type::Response => "response",
             Type::Vec(shape) => shape.as_str(),
         }
     }
@@ -99,6 +100,7 @@ impl Type {
                 | Type::Set
                 | Type::MapIter
                 | Type::ArrIter
+                | Type::Response
         )
     }
 
@@ -150,6 +152,7 @@ impl Type {
             | Type::Set
             | Type::MapIter
             | Type::ArrIter
+            | Type::Response
             | Type::Ptr => true,
             // an inline element is never a slot of its own; the array
             // it sits in answers for a missing one

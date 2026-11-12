@@ -136,6 +136,7 @@ pub(crate) fn emit(ctx: &mut LowerCtx, val: Operand, ty: Type) {
         Type::Map | Type::Set => ctx.intrinsics.map_drop,
         Type::MapIter => ctx.intrinsics.map_iter_drop,
         Type::ArrIter => ctx.intrinsics.arr_iter_drop,
+        Type::Response => ctx.intrinsics.value_drop_heap,
         other if other.is_copy() => return,
         other => panic!("ssa-lower: no drop sequence for type {other:?}"),
     };

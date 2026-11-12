@@ -13,7 +13,9 @@
 //! each module's evaluation statements as a [`Waiting`] module: each one
 //! is evaluated once, by its own function, after the waiting modules it
 //! requests ([`plan`] and [`land_groups`]). Declarations still land at
-//! the top level, as for a dynamic import candidate.
+//! the top level, as for a dynamic import candidate, and a `let` /
+//! `const` / `var` initializes where its module's function runs it when
+//! nothing but functions initializes at the top level ([`body_slot`]).
 //!
 //! The namespace object is a proxy over a non-extensible, null-prototype
 //! target holding the export keys and `@@toStringTag` "Deferred Module"
@@ -28,7 +30,7 @@
 use std::collections::{HashMap, VecDeque};
 use std::path::{Path, PathBuf};
 
-use crate::ast::Stmt;
+use crate::ast::{Ast, Stmt};
 
 use super::WorkItem;
 use super::dyn_body::{Collect, Deferred, DynBodies};
@@ -162,6 +164,7 @@ pub(super) fn body_slot<'a>(
     dyn_bodies: &'a mut DynBodies,
     collect: Collect,
     target_path: &Path,
+    (ast, lib_section): (&Ast, &[Stmt]),
 ) -> Option<Deferred<'a>> {
     if !matches!(collect, Collect::Waiting) {
         return dyn_bodies.slot(collect, target_path);
@@ -180,8 +183,15 @@ pub(super) fn body_slot<'a>(
             });
             waiting.len() - 1
         });
+    // the module's own body always waits for its unit, and so do its
+    // declarations' initializations, the import-time switch on or off,
+    // when the module splits: a read of the namespace from a module
+    // evaluated ahead of this module's section then finds them written.
+    // A class (or a second `var` of a name) stays at the module's
+    // place, defined at program start, and may read a declaration
+    // there, so then every initialization stays with it
     Some(Deferred {
         stmts: &mut waiting[k].body,
-        inits: dyn_bodies.enabled(),
+        inits: super::dyn_body::splits_at(ast, lib_section, true, target_path),
     })
 }

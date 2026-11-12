@@ -53,6 +53,27 @@ pub(super) fn check(
             checker.url_arg_reads.insert((eid, i, read));
             continue;
         }
+        // a call of the typed `fetch` with an input it does not take,
+        // or with an `init`, is sent elsewhere by the hand-over
+        use crate::ast::injected_globals::fetch_direct;
+        if let crate::ast::Expr::Ident(f) = ast.get_expr(*callee)
+            && i == 0
+            && fetch_direct::is_direct(ast, f)
+        {
+            // the call as written: the arity wedge drops the `init` the
+            // typed function has no parameter for
+            let args = match ast.get_expr(eid) {
+                crate::ast::Expr::Call { args, .. } => args.as_slice(),
+                _ => args,
+            };
+            for &rest in &args[1..] {
+                checker.type_of(ast, rest)?;
+            }
+            if let Some(read) = fetch_direct::arg_read(ast, &checker.expr_types, args, &arg_ty) {
+                checker.fetch_arg_reads.insert((eid, read));
+                return Ok(Some(false));
+            }
+        }
         held_face::check_arg(checker, ast, (i, *arg_id), param_ty)?;
         crate::check_type_ann::generic_fn::slot::check_arg(checker, ast, *callee, (i, *arg_id))?;
         let Some(boxed) = arg_route(

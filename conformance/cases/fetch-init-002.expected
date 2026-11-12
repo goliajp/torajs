@@ -1,0 +1,14 @@
+GET body TypeError true
+bad method TypeError true
+TRACE TypeError true
+bad header TypeError true
+bad value TypeError true
+wide value TypeError true
+manual TypeError true
+GET /a ct=- xb=- len=0 
+POST /b ct=application/json xb=1, 2 len=7 {"k":1}
+PUT /c ct=text/plain;charset=UTF-8 xb=- len=1 x
+GET /d ct=- xb=sp len=0 
+DELETE /e ct=- xb=held len=0 
+POST /f?q=1 ct=text/plain;charset=UTF-8 xb=- len=3 bé
+GET /g ct=- xb=- len=0 

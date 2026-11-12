@@ -6,6 +6,7 @@
 
 use std::collections::HashMap;
 
+use crate::ast::injected_globals::fetch_direct::FetchRead;
 use crate::ast::injected_globals::url::ArgRead as UrlArgRead;
 use crate::ast::{Ast, BinOp, Expr, ExprId, PropKey, Stmt};
 use crate::lexer::Span;
@@ -379,13 +380,10 @@ pub(crate) struct Checker {
     /// to allow caller to omit trailing args, and at lower time to
     /// supply the default expr at the call site.
     pub fn_defaults: HashMap<String, Vec<Option<ExprId>>>,
-    /// v0.3 #5 LSP — every successful `type_of(eid)` call records
-    /// its result here so the LSP `hover` handler can answer "what
-    /// is the type of the expression at this position?" by looking
-    /// up the smallest-containing ExprId in the side table.
-    /// Empty / unused outside the LSP entry point. Stays per-check
-    /// (rebuilt each `collect_types_and_errors` call) so stale
-    /// entries from edits don't surface.
+    /// Every successful `type_of(eid)`'s result, for the LSP `hover`
+    /// handler (the smallest ExprId containing a position). Rebuilt by
+    /// each `collect_types_and_errors` call, so no edit leaves it stale.
+    /// Empty outside the LSP entry point.
     pub expr_types: HashMap<ExprId, Type>,
     /// Union types, their narrows and loose bindings.
     pub(crate) unions: union_narrow::UnionFacts,
@@ -395,6 +393,8 @@ pub(crate) struct Checker {
     /// Arguments that are an injected `URL` where it reads as its href
     /// or prints (`(call, index, read)`), rewritten at the hand-over.
     pub(crate) url_arg_reads: std::collections::HashSet<(ExprId, usize, UrlArgRead)>,
+    /// Typed `fetch` calls whose arguments it does not take (`fetch_direct`).
+    pub(crate) fetch_arg_reads: std::collections::HashSet<(ExprId, FetchRead)>,
     /// Chunk 702 — array literals whose Array<Any> type came from a
     /// let-decl annotation (`apply_contextual_array_ann`). Lowering
     /// mints the FLAG_ARR_ANY flavor for exactly these, not for every

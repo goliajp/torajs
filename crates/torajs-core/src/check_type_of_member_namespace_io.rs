@@ -10,7 +10,7 @@
 //! - `Date` static (now / parse / UTC)
 //! - `Bun` (write / file / gc)
 //! - `BunFile` (text / exists / json / size)
-//! - `Response` (text / status)
+//! - `Response` (text and the attributes but headers and body)
 //! - `process` (exit / cwd / platform / argv / env /
 //!   stdout / stderr)
 //! - `Bun.argv` (folded into the process.argv union)
@@ -107,16 +107,16 @@ pub(crate) fn try_match(obj_ty: &Type, name: &str) -> Option<Result<Type, String
          * uses -1 to keep the missing case observable
          * until typed-throw fs lands). */
         (Type::Object("BunFile"), "size") => Type::Number,
-        /* T-21 (v0.6.0) — `fetch(url)` Response surface.
-         * `.text()` returns the (already-loaded) body as
-         * `Promise<string>`; `.status` is the HTTP status
-         * code (a network error rejects instead). `.ok` and JSON
-         * parsing land alongside the fetch options
-         * follow-up. */
+        // the native Response cell a `fetch(url)` the injection left
+        // free answers (`torajs_abi::response`): the attributes and the
+        // body reader of the injected class that such a program can
+        // spell
         (Type::Object("Response"), "text") => {
             Type::Function(Vec::new(), Box::new(Type::Promise(Box::new(Type::String))))
         }
         (Type::Object("Response"), "status") => Type::Number,
+        (Type::Object("Response"), "ok" | "redirected" | "bodyUsed") => Type::Boolean,
+        (Type::Object("Response"), "statusText" | "url" | "type") => Type::String,
         // W3C High Resolution Time: `performance.now()` and
         // `performance.timeOrigin`, both milliseconds as a double
         (Type::Object("performance"), "now") => Type::Function(Vec::new(), Box::new(Type::Number)),

@@ -4,6 +4,9 @@
 //! `fetch`, `atob`, `btoa`, `navigator`, `structuredClone`, `Event`,
 //! `EventTarget`, `AbortSignal`, `AbortController`, `Blob`, `File`): the
 //! injection is a top-level binding, not a property of the global object.
+//! `crypto.subtle` comes only with a program that also spells `subtle`,
+//! and its key operations only with one that also spells `importKey`,
+//! `encrypt` or `decrypt`.
 //!
 //! - `globalThis.<name>` becomes the bare name in the G1 desugar
 //!   (`globalthis_member`), so a program that reads the name only
@@ -22,27 +25,18 @@ mod text_codec;
 
 const GLOBAL: &str = "globalThis";
 
-/// Injects `crypto` (with `crypto.subtle` only for a program that also
-/// spells `subtle`, and its key operations only for one that also spells
-/// `importKey`, `encrypt` or `decrypt`), `DOMException`, `URL`,
-/// `URLSearchParams`, `TextEncoder`, `TextDecoder`, `Headers`,
-/// `Response`, `fetch`, `atob`, `btoa`, `navigator`, `structuredClone`,
-/// `Event`, `EventTarget`, `AbortSignal`, `AbortController`, `Blob` and
-/// `File` for a program that reads them. Runs on every build, so the
-/// entry is one arena scan that allocates nothing; a program that spells
-/// none of the names goes no further.
+/// Injects each name the module doc lists for a program that reads it.
+/// Runs on every build, so the entry is one arena scan that allocates
+/// nothing; a program that spells none of the names goes no further.
 pub fn inject_web_globals(ast: &mut Ast) {
     use text_codec::{DECODER, ENCODER};
     let (mut crypto, mut dom, mut url, mut params) = (false, false, false, false);
     let (mut subtle, mut keys) = (false, false);
     let mut params_spelled = false;
-    let mut fetch = false;
-    let mut headers = false;
-    let mut response = false;
+    let (mut fetch, mut headers, mut response) = (false, false, false);
     let (mut enc, mut dec) = (false, false);
     let (mut atob, mut btoa, mut navigator) = (false, false, false);
-    let mut sclone = false;
-    let (mut event, mut blob) = (false, false);
+    let (mut sclone, mut event, mut blob) = (false, false, false);
     // the program's own expressions come before any injected source's
     let program_exprs = ast.exprs.len();
     for e in &ast.exprs {
@@ -92,6 +86,13 @@ pub fn inject_web_globals(ast: &mut Ast) {
             _ => {}
         }
     }
+    // read off the program as written, before anything is injected
+    let lean = (fetch && !response && !headers)
+        .then(|| fetch_demand::lean(ast))
+        .flatten();
+    let direct = fetch.then(|| fetch_direct::direct(ast)).flatten();
+    // the calls answer the native response cell, and nothing is injected
+    let native = fetch && fetch_native::native(ast, direct.as_ref());
     // the injected crypto object calls the DOMException factory
     if crypto && inject_crypto::inject(ast, subtle, subtle && keys) {
         dom = true;
@@ -134,16 +135,14 @@ pub fn inject_web_globals(ast: &mut Ast) {
     if dec {
         text_codec::inject(ast, &DECODER);
     }
-    // the injected fetch builds its responses with the Response class,
-    // which keeps its headers in a Headers
-    if fetch && inject_fetch::inject(ast) {
-        response = true;
-    }
-    if response && response::inject(ast) {
+    // an injected fetch answers Response objects, which keep a Headers
+    let for_fetch = fetch && !native && inject_fetch::inject(ast, lean.as_ref(), direct);
+    ast.fetch_left_free = fetch && !for_fetch;
+    if (response || for_fetch) && response::inject(ast, lean.as_ref(), for_fetch) {
         headers = true;
     }
     if headers {
-        headers::inject(ast);
+        headers::inject(ast, lean.as_ref());
     }
     if navigator {
         inject_navigator::inject(ast);
@@ -223,6 +222,17 @@ pub(super) fn with_global_property(ast: &Ast, src: &str, name: &str) -> String {
 
 /// [`with_global_property`] for a class `src` declares as `class`.
 pub(super) fn with_global_property_as(ast: &Ast, src: &str, name: &str, class: &str) -> String {
+    if global_value_use(ast) {
+        with_declared_property_as(src, name, class)
+    } else {
+        src.to_string()
+    }
+}
+
+/// The program uses the global object as a value other than to read a
+/// known builtin global off it, which the G1 desugar rewrites to the
+/// bare name.
+pub(super) fn global_value_use(ast: &Ast) -> bool {
     let mut rewritten: HashSet<ExprId> = HashSet::new();
     for e in &ast.exprs {
         if let Expr::Member { obj, name: n } = e
@@ -232,14 +242,9 @@ pub(super) fn with_global_property_as(ast: &Ast, src: &str, name: &str, class: &
             rewritten.insert(*obj);
         }
     }
-    let value_use = (ast.exprs.iter().enumerate()).any(|(i, e)| {
+    (ast.exprs.iter().enumerate()).any(|(i, e)| {
         matches!(e, Expr::Ident(g) if g == GLOBAL) && !rewritten.contains(&ExprId(i as u32))
-    });
-    if value_use {
-        with_declared_property_as(src, name, class)
-    } else {
-        src.to_string()
-    }
+    })
 }
 
 /// `src`, followed by the statement that defines `name` on the global
@@ -300,6 +305,10 @@ pub(super) fn splice_in_front(ast: &mut Ast, src: &str) {
 mod abort_src;
 mod blob_src;
 mod event_src;
+mod fetch_demand;
+pub(crate) mod fetch_direct;
+mod fetch_init;
+mod fetch_native;
 mod fetch_src;
 mod headers;
 mod headers_src;

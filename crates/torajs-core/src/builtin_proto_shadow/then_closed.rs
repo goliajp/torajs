@@ -81,7 +81,7 @@ fn open(why: &'static str, at: impl Into<String>) -> Option<Opening> {
 /// asks again with the run's types, and again over the mono program
 /// with its specializations' types (`check_entry::check_round`).
 pub(crate) fn then_opening(ast: &Ast, types: Option<&HashMap<ExprId, Type>>) -> Option<Opening> {
-    if !ast.class_computed_keys.is_empty() || !ast.objlit_computed_keys.is_empty() {
+    if !keys::class_keys_are_symbols(ast) || !ast.objlit_computed_keys.is_empty() {
         return open("computed member key", "");
     }
     if let Some(p) =

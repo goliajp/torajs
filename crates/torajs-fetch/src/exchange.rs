@@ -9,7 +9,7 @@
 //! Out: one string the injected `Response` reads back:
 //!
 //! ```text
-//! <status>\n<header count>\n<url>\n<status text>\n
+//! <status>\n<redirects followed>\n<header count>\n<url>\n<status text>\n
 //! <name>:<value>\n   (header count times)
 //! <body>
 //! ```
@@ -96,6 +96,8 @@ pub(crate) fn encode(resp: &HttpResponse) -> String {
     let mut out = String::new();
     out.push_str(&resp.status.to_string());
     out.push('\n');
+    out.push_str(&resp.redirects.to_string());
+    out.push('\n');
     out.push_str(&resp.headers.len().to_string());
     out.push('\n');
     push_isomorphic(&mut out, &resp.url);
@@ -142,12 +144,13 @@ mod tests {
             status: 404,
             status_text: b"Not Found".to_vec(),
             url: b"http://h/x".to_vec(),
+            redirects: 1,
             headers: vec![(b"Content-Type".to_vec(), vec![b'a', 0xE9])],
             body: "\u{e9}t\u{e9}".as_bytes().to_vec(),
         };
         assert_eq!(
             encode(&resp),
-            "404\n1\nhttp://h/x\nNot Found\nContent-Type:a\u{e9}\n\u{e9}t\u{e9}"
+            "404\n1\n1\nhttp://h/x\nNot Found\nContent-Type:a\u{e9}\n\u{e9}t\u{e9}"
         );
     }
 }

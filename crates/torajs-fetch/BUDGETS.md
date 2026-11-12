@@ -10,15 +10,16 @@ irrelevant next to even the fastest network roundtrip (~1 ms locally,
 
 | Path | Hot/Cold | Notes |
 | --- | --- | --- |
-| `__torajs_fetch_sync` | Warm | Per `fetch(url)` user call. Network-dominated. |
-| `__torajs_response_drop` | Warm | Paired with fetch_sync. Two free()s (body Str + Response block). |
+| `__torajs_fetch_sync` | Warm | Per `fetch` call of the injected class. Network-dominated. |
+| `__torajs_fetch_response` | Warm | Per `fetch(url)` call answering the native cell. Network-dominated. |
+| `__torajs_response_drop` | Warm | Paired with fetch_response. Four Str drops + the cell. |
 
 ## Budgets (Rust-side overhead only — network excluded)
 
 | Path | Budget | Observed (dev, network excluded) | Notes |
 | --- | ---: | ---: | --- |
 | `__torajs_fetch_sync` setup | ≤ 200 µs | ~50 µs | curl_easy_init + curl_easy_setopt × N + write-fn registration. The curl_easy_perform call is network-dominated; not budgeted here. |
-| `__torajs_response_drop` | ≤ 1 µs | ~200 ns | Two free()s + universal-header refcount-dec. |
+| `__torajs_response_drop` | ≤ 1 µs | not re-measured | Four Str drops + one free() + universal-header refcount-dec. |
 
 ## Network latency (informational only — out of scope)
 
@@ -30,7 +31,7 @@ irrelevant next to even the fastest network roundtrip (~1 ms locally,
 
 ## Allocation count per `fetch(url)`
 
-- 1 × `Response` heap block (16 bytes header + 8 + body Str ptr).
+- 1 × `Response` cell (72 bytes) for the native shape, with its body, statusText, url and type Strs.
 - 1 × body `Str` heap block (16-byte header + N response body
   bytes).
 - libcurl internal allocations (variable; tens of small allocs per

@@ -17,16 +17,15 @@
 //! - Follow-redirects on (matches Bun)
 //! - The body is read whole and decoded as UTF-8 with replacement
 //!
-//! The 24-byte `Response` heap block below and its drop hook are what
-//! `fetch` answered before the `Response` class:
-//!
-//! ```text
-//! Response (24 bytes)
-//!   +0..7   : universal heap header (refcount + type_tag=9 + flags)
-//!   +8      : status i64 (HTTP code)
-//!   +16     : body *Str
-//! ```
+//! A `fetch(url)` the injection left free (a program that reads no
+//! response headers, nor any member only the injected class has) gets
+//! a native `Response` cell instead ([`cell`]): `__torajs_fetch_response`
+//! sends the GET and answers the promise of the cell, whose members
+//! the typed lane reads off it and the any lane through
+//! `torajs-anyvalue`; `__torajs_response_text` reads the body and
+//! the drop it installs in torajs-value-drop frees it.
 
+mod cell;
 mod exchange;
 mod native;
 mod network_error;
@@ -46,6 +45,9 @@ pub const RESPONSE_STATUS_OFF: usize = torajs_abi::response::STATUS_OFF;
 
 /// Byte offset of `body` (*Str) within the Response block.
 pub const RESPONSE_BODY_OFF: usize = torajs_abi::response::BODY_OFF;
+
+/// Byte offset of `bodyUsed` (a word) within the Response block.
+pub const RESPONSE_USED_OFF: usize = torajs_abi::response::USED_OFF;
 
 // Cross-tier extern stubs for cargo unit tests — real symbols
 // live in sibling staticlibs (torajs-str + torajs-rc) at
@@ -84,6 +86,16 @@ pub unsafe extern "C" fn __torajs_str_alloc(_src: *const u8, _len: i64) -> *mut 
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn __torajs_str_wtf8_into(_s: *const u8, _buf: *mut u8, _cap: u32) -> u32 {
     panic!("torajs-fetch test stub: __torajs_str_wtf8_into");
+}
+
+/// # Safety
+///
+/// cargo test link stub: never called, panics if reached. No
+/// precondition.
+#[cfg(test)]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn __torajs_rc_inc(_p: *mut core::ffi::c_void) {
+    panic!("torajs-fetch test stub: __torajs_rc_inc");
 }
 
 /// # Safety
@@ -179,19 +191,41 @@ pub unsafe extern "C" fn __torajs_make_error(_m: *mut core::ffi::c_void) -> *mut
     panic!("torajs-fetch test stub: __torajs_make_error");
 }
 
+/// # Safety
+///
+/// cargo test link stub: never called, panics if reached. No
+/// precondition.
+#[cfg(test)]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn __torajs_anyv_box_pointer(_p: *mut core::ffi::c_void) -> u64 {
+    panic!("torajs-fetch test stub: __torajs_anyv_box_pointer");
+}
+
+/// cargo test link stub for torajs-anyvalue's face slot.
+#[cfg(test)]
+#[unsafe(no_mangle)]
+pub static __torajs_response_face: core::sync::atomic::AtomicPtr<
+    torajs_abi::response::ResponseFace,
+> = core::sync::atomic::AtomicPtr::new(core::ptr::null_mut());
+
+/// cargo test link stub for torajs-value-drop's drop slot.
+#[cfg(test)]
+#[unsafe(no_mangle)]
+pub static __torajs_response_drop_slot: core::sync::atomic::AtomicPtr<core::ffi::c_void> =
+    core::sync::atomic::AtomicPtr::new(core::ptr::null_mut());
+
 #[cfg(test)]
 mod tests {
     use super::*;
 
     #[test]
-    fn response_layout_matches_c_port() {
-        // The Response heap block layout is fixed at 24 bytes:
-        //   header 8 + status 8 + body_ptr 8.
-        // ssa_lower reads `.status` at +8 and `.text()` body at +16,
-        // so the offsets are part of the cross-tier ABI.
-        assert_eq!(RESPONSE_SIZE, 24);
+    fn response_layout_is_the_abi() {
+        // the typed lane loads the members at these offsets, so they
+        // are part of the cross-tier ABI
+        assert_eq!(RESPONSE_SIZE, 72);
         assert_eq!(RESPONSE_STATUS_OFF, 8);
         assert_eq!(RESPONSE_BODY_OFF, 16);
+        assert_eq!(RESPONSE_USED_OFF, 48);
         assert_eq!(TAG_RESPONSE, 9);
     }
 }

@@ -11,6 +11,7 @@
 //! `signal`; the other `RequestInit` members a server-side fetch has no
 //! use for are not read.
 
+use super::fetch_direct::{ANY, ANY_INPUT, DIRECT};
 use crate::ssa_lower_call_class_synth::fetch::KERNEL;
 
 /// The helpers the function calls, declared ahead of it.
@@ -87,13 +88,149 @@ function __fetch_request(input: any, init: any): string[] {
   const sent = body.length > 0;
   return [url, method, lines.join(""), sent ? body[0] : "", sent ? "1" : ""];
 }
-// the response string of the fetch kernel: status, header count, url
-// and reason phrase a line each, a `name:value` line per header, then
-// the body
-function __fetch_response(raw: string, requested: string): Response {
+"#;
+
+/// The typed request helper a literal `init` is handed to
+/// ([`super::fetch_init`]): the members arrive as strings, so each
+/// conversion is the check alone, and one that fails answers a rejected
+/// promise with the `TypeError` the value `fetch` throws, in the same
+/// order (the headers, a value before its name, then the method, then a
+/// body on GET or HEAD).
+const WITH: &str = r#"
+// a tchar (RFC 9110 §5.6.2)
+function __fetch_tchar(c: number): boolean {
+  return (c >= 97 && c <= 122) || (c >= 65 && c <= 90) || (c >= 48 && c <= 57)
+    || (c < 127 && "!#$%&'*+-.^_`|~".indexOf(String.fromCharCode(c)) >= 0);
+}
+function __fetch_token(s: string): boolean {
+  let ok = s.length > 0;
+  for (let i = 0; ok && i < s.length; i++) {
+    ok = __fetch_tchar(s.charCodeAt(i));
+  }
+  return ok;
+}
+function __fetch_ws(c: number): boolean {
+  return c === 32 || c === 9 || c === 10 || c === 13;
+}
+// a header value with its leading and trailing whitespace removed
+function __fetch_trim(v: string): string {
+  let lo = 0;
+  let hi = v.length;
+  while (lo < hi && __fetch_ws(v.charCodeAt(lo))) {
+    lo++;
+  }
+  while (hi > lo && __fetch_ws(v.charCodeAt(hi - 1))) {
+    hi--;
+  }
+  return lo === 0 && hi === v.length ? v : v.slice(lo, hi);
+}
+// a value with, once trimmed, no NUL, LF or CR
+function __fetch_value_ok(v: string): boolean {
+  const t = __fetch_trim(v);
+  for (let i = 0; i < t.length; i++) {
+    const c = t.charCodeAt(i);
+    if (c === 0 || c === 10 || c === 13) {
+      return false;
+    }
+  }
+  return true;
+}
+function __fetch_bytes_ok(s: string): boolean {
+  for (let i = 0; i < s.length; i++) {
+    if (s.charCodeAt(i) > 255) {
+      return false;
+    }
+  }
+  return true;
+}
+// the header lines, sorted by name, the values of a name but
+// set-cookie combined
+function __fetch_lines(names: string[], values: string[]): string {
+  const sorted: string[] = [];
+  for (let i = 0; i < names.length; i++) {
+    if (sorted.indexOf(names[i]) < 0) {
+      sorted.push(names[i]);
+    }
+  }
+  sorted.sort();
+  let out = "";
+  for (let k = 0; k < sorted.length; k++) {
+    const n = sorted[k];
+    let combined = "";
+    let first = true;
+    for (let i = 0; i < names.length; i++) {
+      if (names[i] !== n) {
+        continue;
+      }
+      if (n === "set-cookie") {
+        out += n + ": " + values[i] + "\n";
+      } else {
+        combined = first ? values[i] : combined + ", " + values[i];
+        first = false;
+      }
+    }
+    if (n !== "set-cookie") {
+      out += n + ": " + combined + "\n";
+    }
+  }
+  return out;
+}
+function __fetch_with(input: string, method: string, names: string[], values: string[], body: string, hasBody: boolean): Promise<Response> {
+  const ns: string[] = [];
+  const vs: string[] = [];
+  let typed = false;
+  // the record converts every key and value before the list is filled
+  for (let i = 0; i < names.length; i++) {
+    if (!__fetch_bytes_ok(names[i]) || !__fetch_bytes_ok(values[i])) {
+      return Promise.reject(new TypeError("Cannot convert a string with a code unit above 255 to a ByteString"));
+    }
+  }
+  for (let i = 0; i < names.length; i++) {
+    if (!__fetch_value_ok(values[i])) {
+      return Promise.reject(new TypeError("Invalid header value: \"" + values[i] + "\""));
+    }
+    if (!__fetch_token(names[i])) {
+      return Promise.reject(new TypeError("Invalid header name: \"" + names[i] + "\""));
+    }
+    const n = names[i].toLowerCase();
+    typed = typed || n === "content-type";
+    ns.push(n);
+    vs.push(__fetch_trim(values[i]));
+  }
+  if (!__fetch_bytes_ok(method)) {
+    return Promise.reject(new TypeError("Cannot convert a string with a code unit above 255 to a ByteString"));
+  }
+  if (!__fetch_token(method)) {
+    return Promise.reject(new TypeError("Invalid HTTP method: \"" + method + "\""));
+  }
+  const u = method.toUpperCase();
+  if (u === "CONNECT" || u === "TRACE" || u === "TRACK") {
+    return Promise.reject(new TypeError("Forbidden HTTP method: \"" + method + "\""));
+  }
+  const standard = u === "DELETE" || u === "GET" || u === "HEAD" || u === "OPTIONS" || u === "POST" || u === "PUT";
+  const m = standard ? u : method;
+  if (hasBody && (m === "GET" || m === "HEAD")) {
+    return Promise.reject(new TypeError("Request with a GET or HEAD method cannot have a body"));
+  }
+  if (hasBody && !typed) {
+    ns.push("content-type");
+    vs.push("text/plain;charset=UTF-8");
+  }
+  return KERNEL(input, m, __fetch_lines(ns, vs), body, hasBody ? 1 : 0).THEN;
+}
+"#;
+
+/// Reads the response string of the fetch kernel: status, redirects
+/// followed, header count, url and reason phrase a line each, a
+/// `name:value` line per header, then the body.
+const RESPONSE: &str = r#"
+function __fetch_response(raw: string): Response {
   let at = raw.indexOf("\n");
   const status = Number(raw.slice(0, at));
   let next = raw.indexOf("\n", at + 1);
+  const redirected = raw.slice(at + 1, next) !== "0";
+  at = next;
+  next = raw.indexOf("\n", at + 1);
   const count = Number(raw.slice(at + 1, next));
   at = next;
   next = raw.indexOf("\n", at + 1);
@@ -101,7 +238,10 @@ function __fetch_response(raw: string, requested: string): Response {
   at = next;
   next = raw.indexOf("\n", at + 1);
   const statusText = raw.slice(at + 1, next);
-  const headers = new Headers();
+"#;
+
+/// Reads the header lines into the response's `Headers`.
+const HEADERS_READ: &str = r#"  const headers = new Headers();
   for (let i = 0; i < count; i++) {
     at = next;
     next = raw.indexOf("\n", at + 1);
@@ -109,18 +249,145 @@ function __fetch_response(raw: string, requested: string): Response {
     const colon = line.indexOf(":");
     headers.append(line.slice(0, colon), line.slice(colon + 1));
   }
-  const hasBody = !__Response_null_body(status);
+"#;
+
+/// Passes over the header lines, for a lean response with no `headers`.
+const HEADERS_SKIP: &str = r#"  for (let i = 0; i < count; i++) {
+    next = raw.indexOf("\n", next + 1);
+  }
+"#;
+
+/// The body and the response.
+const RESPONSE_TAIL: &str = r#"  const hasBody = !__Response_null_body(status);
   const body = hasBody ? raw.slice(next + 1) : "";
-  const r = new __Response_Raw(status, statusText, headers, body, hasBody, url, url !== requested, "default");
-  return new Response(null, undefined, r);
+"#;
+
+/// The input conversion of the lean `fetch`, which takes no `init`.
+const URL: &str = r#"
+function __fetch_url(input: any): string {
+  if (typeof input === "symbol") {
+    throw new TypeError("Cannot convert a Symbol value to a string");
+  }
+  return String(input);
 }
 "#;
 
-/// The helpers, then `fetch` itself as `install` spells it: a
-/// declaration, or the assignment of a function expression.
-pub(super) fn src(install: impl FnOnce(&str) -> String) -> String {
-    let function = format!(
-        "function fetch(input: any, init: any = undefined): Promise<Response> {{
+/// How the injected function is bound and called.
+#[derive(Clone, Copy)]
+pub(super) enum Shape {
+    /// `fetch` itself, a value the program may read, write or call with
+    /// anything: it takes `any` and converts.
+    Value,
+    /// Every `fetch` of the program is a direct call, retargeted to
+    /// [`DIRECT`], which takes a string input; the hand-over sends a
+    /// call with a literal `init` to [`WITH`] (`with_init` when some
+    /// call has one) and the other calls to the helpers that take
+    /// `any`, injected only once a check asked for them
+    /// ([`super::fetch_direct`]).
+    Direct {
+        any_input: bool,
+        any: bool,
+        with_init: bool,
+    },
+}
+
+/// The helpers, then the function as `install` spells it: a
+/// declaration, or the assignment of a function expression. The lean
+/// `fetch` ([`super::fetch_demand`]) converts its input alone and sends
+/// a GET with no headers; `headers` when its response keeps the headers
+/// it was answered with (the full one always does).
+pub(super) fn src(
+    lean: bool,
+    headers: bool,
+    shape: Shape,
+    install: impl FnOnce(&str) -> String,
+) -> String {
+    let mut out = String::new();
+    let function = match shape {
+        Shape::Value if lean => {
+            out.push_str(URL);
+            input_fn("fetch")
+        }
+        Shape::Value => {
+            out.push_str(HELPERS);
+            full_fn("fetch", " = undefined")
+        }
+        Shape::Direct {
+            any_input,
+            any,
+            with_init,
+        } => {
+            if with_init {
+                out.push_str(&WITH.replace("KERNEL", KERNEL).replace("THEN", then()));
+            }
+            // the lean one's program spells no `Request`, so the input
+            // conversion alone is the full one's for it
+            let full = any || (any_input && !lean);
+            if full {
+                out.push_str(HELPERS);
+                out.push_str(&full_fn(ANY, ""));
+            }
+            if any_input && full {
+                out.push_str(&format!(
+                    "function {ANY_INPUT}(input: any): Promise<Response> {{
+  return {ANY}(input, undefined);
+}}
+"
+                ));
+            } else if any_input {
+                out.push_str(URL);
+                out.push_str(&input_fn(ANY_INPUT));
+            }
+            // a string converts to itself, so nothing here throws
+            format!(
+                "function {DIRECT}(input: string): Promise<Response> {{
+  return {KERNEL}(input, \"GET\", \"\", \"\", 0).{};
+}}",
+                then()
+            )
+        }
+    };
+    out.push_str(RESPONSE);
+    out.push_str(if headers { HEADERS_READ } else { HEADERS_SKIP });
+    out.push_str(RESPONSE_TAIL);
+    let h = if headers { "headers, " } else { "" };
+    out.push_str(&format!(
+        "  return __Response_fetched(status, statusText, {h}body, hasBody, url, redirected);\n}}\n"
+    ));
+    out.push_str(&install(&function));
+    out
+}
+
+/// The reading of the string the kernel settles.
+fn then() -> &'static str {
+    // the kernel settles a string whatever the handler's parameter
+    // says; `String` keeps the reading of it on the typed lane
+    "then((raw: string): Response => __fetch_response(String(raw)))"
+}
+
+/// The function `name` that converts any input and sends a GET with no
+/// headers.
+fn input_fn(name: &str) -> String {
+    format!(
+        "function {name}(input: any): Promise<Response> {{
+  let url = \"\";
+  try {{
+    url = __fetch_url(input);
+  }} catch (e) {{
+    return Promise.reject(e);
+  }}
+  return {KERNEL}(url, \"GET\", \"\", \"\", 0).{};
+}}
+",
+        then()
+    )
+}
+
+/// The function `name` that converts any input and any `init`, whose
+/// `init` has the initializer `default`.
+fn full_fn(name: &str, default: &str) -> String {
+    format!(
+        "function {name}(input: any, init: any{default}): Promise<Response> {{
   let req: string[];
   try {{
     req = __fetch_request(input, init);
@@ -129,10 +396,9 @@ pub(super) fn src(install: impl FnOnce(&str) -> String) -> String {
   }}
   const url = req[0];
   const sent = req[4] === \"1\" ? 1 : 0;
-  return {KERNEL}(url, req[1], req[2], req[3], sent).then((raw: string): Response => __fetch_response(raw, url));
-}}"
-    );
-    let mut out = String::from(HELPERS);
-    out.push_str(&install(&function));
-    out
+  return {KERNEL}(url, req[1], req[2], req[3], sent).{};
+}}
+",
+        then()
+    )
 }

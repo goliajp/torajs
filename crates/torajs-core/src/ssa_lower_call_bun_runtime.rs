@@ -28,9 +28,8 @@
 //!   `__torajs_fetch_response`, which
 //!   returns the Promise itself: fulfilled with a heap Response*, or
 //!   rejected with a TypeError when no response came back.
-//! - `<response>.text()` — typed on `Type::Object("Response")`. Loads
-//!   the body Str at offset 16, bumps its rc, wraps in fulfilled
-//!   Promise.
+//! - `<response>.text()` — typed on `Type::Object("Response")`:
+//!   `__torajs_response_text`, which reads the body once.
 //! - `<bunfile>.text() / .exists()` — receiver shape `Bun.file(...)`.
 //!   `.text()` routes through `fs_read_file_sync`, `.exists()` through
 //!   `fs_exists_sync` (bool → i64 coerced before primitive-Promise wrap).
@@ -150,10 +149,11 @@ pub(crate) fn lower_fetch(ctx: &mut LowerCtx<'_>, args: &[ExprId]) -> Option<Ope
     Some(Operand::Value(p_v))
 }
 
-/// `<response>.text()` — typed on `Type::Object("Response")`. Loads
-/// body Str at offset 16, rc-bumps, wraps in fulfilled Promise.
-/// Returns `None` if the receiver is not typed Response so a sibling
-/// arm (BunFile) can claim the call.
+/// `<response>.text()` on the native Response cell:
+/// `__torajs_response_text`, which marks the body used and answers its
+/// promise, or one rejected when it was used already. Returns `None` if
+/// the receiver is not typed Response so a sibling arm (BunFile) can
+/// claim the call.
 fn try_lower_response_text(ctx: &mut LowerCtx<'_>, resp_id: ExprId) -> Option<Operand> {
     if !matches!(
         ctx.expr_types.get(&resp_id),
@@ -163,20 +163,17 @@ fn try_lower_response_text(ctx: &mut LowerCtx<'_>, resp_id: ExprId) -> Option<Op
     }
     let resp_op = ctx.lower_expr(resp_id);
     let cur_block = ctx.cur_block;
-    let promise_alloc_fulfilled_heap = ctx.intrinsics.promise_alloc_fulfilled_heap;
-    let body_v = ctx.f.append_inst(
-        cur_block,
-        InstKind::Load(Type::Str, resp_op, 16),
-        Type::Str,
-        None,
-    );
-    ctx.emit_rc_inc(Operand::Value(body_v));
+    let text = ctx.fn_table[crate::ssa_lower_call_class_synth::fetch::TEXT_KERNEL];
     let p_v = ctx.f.append_inst(
         cur_block,
-        InstKind::Call(promise_alloc_fulfilled_heap, vec![Operand::Value(body_v)]),
+        InstKind::Call(text, vec![resp_op]),
         Type::Promise,
         None,
     );
+    // the kernel borrows the cell
+    if crate::ssa_lower_member_web_runtime::owned_receiver(ctx, resp_id, &resp_op) {
+        ctx.emit_drop_value(resp_op, Type::Response);
+    }
     Some(Operand::Value(p_v))
 }
 

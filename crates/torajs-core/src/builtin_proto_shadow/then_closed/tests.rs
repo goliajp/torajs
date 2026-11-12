@@ -139,6 +139,20 @@ fn a_class_member_under_a_computed_key_opens() {
 }
 
 #[test]
+fn a_class_member_under_a_well_known_symbol_stays_closed() {
+    let tag = "class T { get [Symbol.toStringTag]() { return \"T\"; } }";
+    assert_eq!(why(tag), None);
+    // a `Symbol` the program binds is no longer the global one
+    assert!(
+        why(&format!(
+            "const Symbol = {{ toStringTag: \"then\" }};\n{tag}"
+        ))
+        .is_some()
+    );
+    assert!(why("class T { get [Symbol.foo]() { return 1; } }").is_some());
+}
+
+#[test]
 fn a_super_write_clears_only_under_a_spelled_harmless_key() {
     let objlit = |body: &str| {
         why(&format!(

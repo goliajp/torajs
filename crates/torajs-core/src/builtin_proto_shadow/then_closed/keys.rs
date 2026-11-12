@@ -9,7 +9,30 @@
 use super::counters::Counters;
 use super::forms::danger_key;
 use super::{Opening, open};
-use crate::ast::{Ast, BinOp, Expr, ExprId};
+use crate::ast::{Ast, BinOp, Expr, ExprId, Stmt};
+use crate::ssa_lower_member_symbol_wellknown::WELL_KNOWN_SYMBOL_NAMES;
+
+/// Is every computed class member key a well-known symbol read off the
+/// global `Symbol` (a read no binding of the program answers)? Such a
+/// key is a symbol, never the string `then` nor `__proto__`, whatever
+/// the class installs under it.
+pub(super) fn class_keys_are_symbols(ast: &Ast) -> bool {
+    if ast.class_computed_keys.is_empty() {
+        return true;
+    }
+    let top: Vec<&Stmt> = ast.stmts.iter().collect();
+    let Some(free) = crate::ast::free_vars_write::unbound_sites(ast, &top, "Symbol") else {
+        return false;
+    };
+    (ast.class_computed_keys.values()).all(|&k| match ast.get_expr(k) {
+        Expr::Member { obj, name } => {
+            matches!(ast.get_expr(*obj), Expr::Ident(n) if n == "Symbol")
+                && free.contains(obj)
+                && WELL_KNOWN_SYMBOL_NAMES.contains(&name.as_str())
+        }
+        _ => false,
+    })
+}
 
 /// A computed member key that does not fold to a harmless spelled key.
 pub(super) fn key_opening(ast: &Ast, index: ExprId, counters: &Counters) -> Option<Opening> {

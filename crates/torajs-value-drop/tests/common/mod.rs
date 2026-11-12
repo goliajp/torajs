@@ -52,7 +52,6 @@ unreachable_stub!(
     __torajs_dynobj_drop,
     __torajs_accessor_drop,
     __torajs_global_cell_drop,
-    __torajs_response_drop,
     __torajs_regex_drop,
     __torajs_date_drop,
     __torajs_symbol_drop,

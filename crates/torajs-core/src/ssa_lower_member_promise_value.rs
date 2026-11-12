@@ -16,7 +16,7 @@
 //! **Value-cast switch** — a settled cell's value word is an i64
 //! whatever T is; [`cast_promise_value`] gives it the SSA shape:
 //! - heap T (`Str / Substr / Obj / Arr / Closure / RegExp / Date /
-//!   Symbol / Promise / Any / Ptr`): `IntToPtr` + `emit_rc_inc` (the
+//!   Symbol / Promise / Response / Any / Ptr`): `IntToPtr` + `emit_rc_inc` (the
 //!   promise owns one reference on its value, released with the cell)
 //! - `Bool`: `TruncI64ToBool`
 //! - `F64`: `BitCastI64ToF64` (resolve and the callback thunks write
@@ -116,6 +116,7 @@ pub(crate) fn cast_promise_value(
                     | Type::Date
                     | Type::Symbol
                     | Type::Promise
+                    | Type::Response
                     | Type::Any
                     | Type::Ptr
             ) =>

@@ -235,10 +235,16 @@ pub(super) fn helper_defines_nothing(h: &str) -> bool {
             | "body_arguments"
             | "class_accessor_reify"
             | "class_call_throw"
+            // defines a member under a class's computed key, which the
+            // proof cleared first (`keys::class_keys_are_symbols`)
+            | "class_computed_reify"
             | "class_register"
             | "class_static_accessor_reify"
             | "class_static_own_move_to_end"
             | "class_unit_wire"
+            // the request kernel of the injected `fetch`: a promise of
+            // the response string
+            | "fetch"
             | "gen_argv"
             | "genfn_chain"
             | "global_fn_declare"
