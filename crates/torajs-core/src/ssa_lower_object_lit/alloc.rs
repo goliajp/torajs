@@ -109,7 +109,7 @@ fn own_factory_class<'c>(ctx: &'c LowerCtx<'_>) -> Option<&'c str> {
 /// The fn a parameter-widened clone (`f$$anyw0s`, `f$$anyw0a_2s_r`)
 /// was cut from. Such a clone changes parameters and the return only;
 /// a generic mono (`$$_number`, `$$anywv`) is not one.
-fn param_widen_original(name: &str) -> Option<&str> {
+pub(crate) fn param_widen_original(name: &str) -> Option<&str> {
     let (base, tail) = name.rsplit_once("$$")?;
     tail.strip_prefix("anyw")?
         .starts_with(|c: char| c.is_ascii_digit())
