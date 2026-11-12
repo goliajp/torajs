@@ -20,3 +20,12 @@ decoders it calls.
 
 The tables are generated from the standard's `encodings.json` and
 `index-<name>.txt` files. `no_std` with `alloc`, no dependencies.
+
+## License
+
+Licensed under either of
+
+- Apache License, Version 2.0 ([LICENSE-APACHE](LICENSE-APACHE))
+- MIT license ([LICENSE-MIT](LICENSE-MIT))
+
+at your option.
