@@ -82,10 +82,10 @@ fn an_uncompiled_hit_is_an_error_not_a_fall_through() {
     assert_eq!(disk.resolve("./x").unwrap(), "x.jsx");
     // a `.json` hit is a JSON module
     assert_eq!(disk.resolve("./j").unwrap(), "j.json");
-    for (source, ext) in [("./c", ".cts"), ("./t.txt", ".txt")] {
-        let err = disk.resolve(source).unwrap_err();
-        assert!(err.contains(&format!("is a {ext} file")), "{source}: {err}");
-    }
+    // a `.cts` hit is a CommonJS module
+    assert_eq!(disk.resolve("./c").unwrap(), "c.cts");
+    let err = disk.resolve("./t.txt").unwrap_err();
+    assert!(err.contains("is a .txt file"), "{err}");
     assert!(
         disk.resolve("./missing")
             .unwrap_err()
@@ -95,11 +95,11 @@ fn an_uncompiled_hit_is_an_error_not_a_fall_through() {
         find_module_file(&disk.0, "./missing", DEFAULT_CONDITIONS),
         Ok(None)
     );
-    assert!(find_module_file(&disk.0, "./c", DEFAULT_CONDITIONS).is_err());
+    assert!(find_module_file(&disk.0, "./t.txt", DEFAULT_CONDITIONS).is_err());
 }
 
 #[test]
-fn a_require_loads_what_an_import_refuses() {
+fn a_require_loads_a_commonjs_file_and_its_package_entry() {
     let disk = Disk::new(
         "require",
         &[
@@ -128,11 +128,7 @@ fn a_require_loads_what_an_import_refuses() {
     };
     assert_eq!(required("./c").unwrap().unwrap(), "c.cts");
     assert_eq!(required("./j.cjs").unwrap().unwrap(), "j.cjs");
-    assert!(
-        disk.resolve("./j.cjs")
-            .unwrap_err()
-            .contains("is a .cjs file")
-    );
+    assert_eq!(disk.resolve("./j.cjs").unwrap(), "j.cjs");
     assert!(required("./t.txt").unwrap_err().contains("is a .txt file"));
     // a file or package that is not there throws where the require runs
     assert_eq!(required("./gone").unwrap(), None);

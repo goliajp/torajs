@@ -7,18 +7,25 @@ use super::{Sites, Unit, free_sites, sites_in};
 use crate::ast::{Ast, Expr, Stmt};
 
 /// The file `path` as module `k`: a `.json` document or a module of
-/// code, and the `require` calls in it.
+/// code, and the `require` calls in it; none when the file is an ES
+/// module ([`super::require_esm`]).
 pub(super) fn unit(
     ast: &mut Ast,
     path: &Path,
     k: usize,
     files: &mut Vec<(PathBuf, Vec<u8>)>,
-) -> Result<(Unit, Sites), String> {
+) -> Result<Option<(Unit, Sites)>, String> {
     if path.extension().is_some_and(|e| e == "json") {
-        Ok((load_json(ast, path, k, files)?, Sites::default()))
+        Ok(Some((load_json(ast, path, k, files)?, Sites::default())))
     } else {
         load(ast, path, k, files)
     }
+}
+
+/// Whether the file `path` is an ES module by its extension alone, as
+/// Node reads `.mjs` (and Bun `.mts`) whatever the code holds.
+pub(super) fn es_module_by_name(path: &Path) -> bool {
+    path.extension().is_some_and(|e| e == "mjs" || e == "mts")
 }
 
 /// The `.json` file `path` as module `k`: a body that sets the slot to
@@ -48,14 +55,16 @@ fn load_json(
 }
 
 /// Read and parse the module file `path` as module `k`: its body, and
-/// the `require` calls in it.
+/// the `require` calls in it; none for an ES module.
 fn load(
     ast: &mut Ast,
     path: &Path,
     k: usize,
     files: &mut Vec<(PathBuf, Vec<u8>)>,
-) -> Result<(Unit, Sites), String> {
-    let (at, body) = parse_module(ast, path, files)?;
+) -> Result<Option<(Unit, Sites)>, String> {
+    let Some((at, body)) = parse_module(ast, path, files)? else {
+        return Ok(None);
+    };
     let exprs = at..ast.exprs.len();
     if crate::modules::declaration::is_javascript(path) {
         (ast.declared_faces).javascript_source(exprs.clone());
@@ -72,7 +81,7 @@ fn load(
         .any(|e| matches!(e, Expr::This));
     let filename = filename_use(ast, exprs.clone(), &body);
     let sites = sites_in(ast, exprs, &body);
-    Ok((
+    Ok(Some((
         Unit {
             body,
             uses_this,
@@ -80,18 +89,22 @@ fn load(
             filename,
         },
         sites,
-    ))
+    )))
 }
 
 /// Read, lex and parse the module file `path` as Script code, taking
 /// its statements out of the program: the arena index its expressions
-/// start at, and its body. An ES module, or sloppy code in a program
-/// that is not of the sloppy goal, fails the require.
-fn parse_module(
+/// start at, and its body; none when the file is an ES module, by its
+/// name or by an import or export declaration in it. Sloppy code in a
+/// program that is not of the sloppy goal fails the require.
+pub(super) fn parse_module(
     ast: &mut Ast,
     path: &Path,
     files: &mut Vec<(PathBuf, Vec<u8>)>,
-) -> Result<(usize, Vec<Stmt>), String> {
+) -> Result<Option<(usize, Vec<Stmt>)>, String> {
+    if es_module_by_name(path) {
+        return Ok(None);
+    }
     let src =
         std::fs::read_to_string(path).map_err(|e| format!("require {}: {e}", path.display()))?;
     let dialect = crate::parser::Dialect::of_path(path);
@@ -108,16 +121,13 @@ fn parse_module(
         .finish_as(ast, at, parsed, strict)
         .map_err(|e| format!("require {} parse: {e}", path.display()))?;
     let body: Vec<Stmt> = ast.stmts.drain(off..).collect();
-    files.push((path.to_path_buf(), src.into_bytes()));
     if body
         .iter()
         .any(|s| matches!(s, Stmt::ImportDecl { .. } | Stmt::ExportDecl { .. }))
     {
-        return Err(format!(
-            "require {}: the file is an ES module; requiring one is not supported yet",
-            path.display()
-        ));
+        return Ok(None);
     }
+    files.push((path.to_path_buf(), src.into_bytes()));
     if !strict && !ast.sloppy_script_goal {
         return Err(format!(
             "require {}: a CommonJS module without a \"use strict\" directive is sloppy \
@@ -125,7 +135,7 @@ fn parse_module(
             path.display()
         ));
     }
-    Ok((at, body))
+    Ok(Some((at, body)))
 }
 
 /// Rewrite each `module.exports` in the body (`stmts`, whose expressions

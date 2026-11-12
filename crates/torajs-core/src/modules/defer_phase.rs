@@ -98,6 +98,12 @@ impl DeferState {
         self.waiting_of.contains_key(path)
     }
 
+    /// The binding of the ordinary namespace object of `path`, a module
+    /// a deferred request named.
+    pub(super) fn src_of(&self, path: &Path) -> Option<&str> {
+        (self.by_path.get(path)).map(|&k| self.groups[k].src.as_str())
+    }
+
     /// Every importer binding of a deferred namespace.
     pub(super) fn aliases(&self) -> impl Iterator<Item = String> + '_ {
         self.groups.iter().flat_map(|g| g.aliases.iter().cloned())

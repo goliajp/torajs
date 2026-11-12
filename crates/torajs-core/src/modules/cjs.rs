@@ -31,6 +31,9 @@
 //!   parameter, a catch binding, a declaration) is that binding: only
 //!   the references no scope binds are rewritten.
 //!
+//! An ES module imports a CommonJS file ([`esm_import`]) and requires
+//! one ([`walk`]); a require of an ES module evaluates it ([`require_esm`]).
+//!
 //! The slot is `any`. A module whose code is sloppy (no `"use strict"`
 //! directive) compiles only inside a program of the sloppy goal: the
 //! goal is one bit of the whole program.
@@ -44,10 +47,13 @@ use crate::ast::{Ast, Expr, ExprId, Stmt};
 mod collect;
 mod dynamic;
 pub(super) mod entry;
+mod esm_import;
 mod flow;
 mod load;
 mod missing;
+mod require_esm;
 mod scaffold;
+pub(super) mod walk;
 
 /// A literal `require` call: its arena index and its specifier.
 pub(super) type Site = (usize, String);
@@ -172,10 +178,11 @@ enum Target {
 /// entry, `k + 1` module `k`) and what it becomes.
 type Call = (usize, usize, Target);
 
-/// Load every CommonJS module the entry's `require` calls reach, rewrite
-/// each call, and declare the modules at the front of the program, and
-/// before them the entry's own `__filename` / `__dirname` (`own` is what
-/// [`entry::scan`] read). `files` gains each module file.
+/// Load every CommonJS module the `require` calls of the entry and of
+/// the ES modules (`walked`, [`walk`]) reach, rewrite each call, and
+/// declare the modules at the front of the program, and before them the
+/// entry's own `__filename` / `__dirname` (`own` is what [`entry::scan`]
+/// read). `files` gains each module file.
 ///
 /// A require whose specifier names no file throws Node's
 /// `MODULE_NOT_FOUND` error when it is called ([`missing`]), as does a
@@ -185,26 +192,26 @@ type Call = (usize, usize, Target);
 /// `requireStack` is read.
 pub(super) fn link(
     ast: &mut Ast,
-    own: (Sites, Option<entry::Names>),
+    (own, walked): ((Sites, Option<entry::Names>), walk::Walked),
     base_dir: &Path,
     entry: Option<&Path>,
     conditions: &[&str],
     files: &mut Vec<(PathBuf, Vec<u8>)>,
 ) -> Result<(), String> {
     let (sites, names) = own;
-    link_modules(ast, sites, base_dir, entry, conditions, files)?;
+    link_modules(ast, (sites, walked), base_dir, entry, conditions, files)?;
     entry::declare(ast, names, entry)
 }
 
 fn link_modules(
     ast: &mut Ast,
-    sites: Sites,
+    (sites, walked): (Sites, walk::Walked),
     base_dir: &Path,
     entry: Option<&Path>,
     conditions: &[&str],
     files: &mut Vec<(PathBuf, Vec<u8>)>,
 ) -> Result<(), String> {
-    if sites.is_empty() {
+    if sites.is_empty() && walked.libs.is_empty() {
         return Ok(());
     }
     let entry_path = match entry {
@@ -214,25 +221,28 @@ fn link_modules(
         ),
         None => None,
     };
-    let g = collect::collect(
-        ast,
-        sites,
-        base_dir,
-        entry_path.as_deref(),
-        conditions,
-        files,
-    )?;
+    let esm = (walked.esm.iter()).map(|(p, ..)| p.clone()).collect();
+    let at = (base_dir, entry_path.as_deref());
+    let g = collect::collect(ast, (sites, walked.libs), esm, at, conditions, files)?;
     let track = (g.calls.iter()).any(|(_, _, t)| !matches!(t, Target::Module(_)));
     let dynamic = (g.calls.iter()).any(|(_, _, t)| matches!(t, Target::Dynamic));
+    require_esm::rewrite(ast, &g.esm_calls, &walked.esm);
     rewrite_calls(ast, g.calls, track);
     let mut src: String = (g.units.iter().enumerate())
-        .map(|(k, u)| scaffold::scaffold(k, u, track, &g.paths[k]))
+        .map(|(k, u)| scaffold::scaffold(k, u, track, (&g.paths[k], g.holder[k])))
         .collect();
     if track {
-        src.push_str(&missing::scaffold(entry_path.as_deref(), &g.paths));
+        src.push_str(&missing::scaffold(entry_path.as_deref(), &g.holder_files));
     }
     if dynamic {
-        src.push_str(&dynamic::scaffold(&g.table, &g.dirs));
+        let esm = require_esm::calls(&walked.esm);
+        src.push_str(&dynamic::scaffold(&g.table, &g.dirs, &esm));
+    }
+    if !walked.esm.is_empty() {
+        src.push_str(&require_esm::helpers(&walked.esm));
+    }
+    if walked.imports {
+        src.push_str(esm_import::HELPERS);
     }
     declare(ast, g.units, &src)
 }

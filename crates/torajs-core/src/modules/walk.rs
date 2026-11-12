@@ -7,13 +7,15 @@ use std::path::Path;
 
 use super::work_item::WorkItem;
 use super::{
-    LibRequest, assemble, deconflict, defer_phase, dyn_body, inject_export, repeat_request,
+    LibRequest, assemble, cjs, deconflict, defer_phase, dyn_body, inject_export, repeat_request,
     resolve_state, seed_requests, tsconfig, types_lane, walk_lib_stmt,
 };
 
-/// One whole resolution, `dyn_off` as `dyn_body::resolve` passes it.
+/// One whole resolution, `dyn_off` as `dyn_body::resolve` passes it;
+/// `sites` are the entry's `require` calls (`cjs::entry::scan`).
 pub(super) fn walk(
     ast: &mut Ast,
+    sites: &cjs::Sites,
     base_dir: &Path,
     entry: Option<&Path>,
     conditions: &[&str],
@@ -21,6 +23,7 @@ pub(super) fn walk(
 ) -> Result<Option<(assemble::Walked, bool)>, String> {
     tsconfig::reset();
     let mut st = resolve_state::ResolveState::new(ast, base_dir, entry, conditions, dyn_off);
+    (st.cjs).begin(ast, sites, base_dir, (entry, conditions), &mut st.work);
     let (entry_seed, dyn_table) = seed_requests(
         ast,
         base_dir,
@@ -33,17 +36,17 @@ pub(super) fn walk(
     // `dyn_roots` entry) — held back until the static closure drains.
     let mut dyn_work = (st.work).split_off(st.work.len() - entry_seed.dyn_roots.len());
 
-    while let Some(WorkItem {
-        path: target_path,
-        named,
-        default_alias,
-        side_effect_only,
-        namespace_alias,
-        ns_star_feed,
-        types_only,
-        ..
-    }) = st.pop_request(&mut dyn_work)
-    {
+    while let Some(item) = st.pop_request(&mut dyn_work) {
+        let WorkItem {
+            path: target_path,
+            named,
+            default_alias,
+            side_effect_only,
+            namespace_alias,
+            ns_star_feed,
+            types_only,
+            ..
+        } = st.cjs.request(item)?;
         if types_only {
             types_lane::walk_types(ast, &mut st, &target_path, base_dir, conditions)?;
             continue;
@@ -67,8 +70,9 @@ pub(super) fn walk(
             continue;
         };
 
+        let from = (base_dir, entry, conditions);
         let (mut lib_section, lib_expr_offset, target_dir, table_delta) =
-            st.load_walked(ast, &target_path, base_dir, conditions)?;
+            cjs::walk::load(&mut st, ast, &target_path, from)?;
 
         deconflict::mangle_colliding_import_bindings(
             ast,

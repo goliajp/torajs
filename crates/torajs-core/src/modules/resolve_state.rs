@@ -87,6 +87,8 @@ pub(super) struct ResolveState {
     pub(super) runs_at_startup: HashSet<PathBuf>,
     /// The `import defer` groups — see `defer_phase`.
     pub(super) defer: super::defer_phase::DeferState,
+    /// What the walk keeps and adds for CommonJS — see `cjs::walk`.
+    pub(super) cjs: super::cjs::walk::Walk,
     /// Type imports seen in any walked module, as (source path,
     /// exported name, local spelling) — see
     /// `types_lane::note_type_aliases`.
@@ -164,6 +166,7 @@ impl ResolveState {
             dyn_bodies: super::dyn_body::DynBodies::new(dyn_off),
             runs_at_startup: HashSet::new(),
             defer: Default::default(),
+            cjs: Default::default(),
             type_aliases: entry_type_aliases(ast, base_dir, conditions),
         }
     }

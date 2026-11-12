@@ -13,13 +13,14 @@ pub(super) type ClosureFiles = Vec<(PathBuf, Vec<u8>)>;
 
 /// What a whole walk hands back: the files it visited, the arena
 /// ranges its built-in modules parsed into, the names of the
-/// declarations those modules landed, and those `test` and its mock
-/// module landed.
+/// declarations those modules landed, those `test` and its mock module
+/// landed, and what CommonJS asks of the link (`cjs::walk`).
 pub(super) type Walked = (
     ClosureFiles,
     Vec<std::ops::Range<usize>>,
     std::collections::HashSet<String>,
     TestDecls,
+    super::cjs::walk::Walked,
 );
 
 /// The names of the declarations the `test` module and the mock module
@@ -80,11 +81,13 @@ pub(super) fn assemble(
     super::repeat_request::defer_alias_copies(ast, &st.repeat_aliases);
     super::types_lane::inject_type_aliases(ast, &st.type_aliases, &st.landed_by_path);
     super::declaration::land_faces(ast, &st.declared_faces, &st.landed_by_path);
+    let cjs = st.cjs.finish(ast, &st.defer);
     let walked = (
         st.closure_files,
         st.builtin_exprs,
         builtin_decls,
         test_decls,
+        cjs,
     );
     Ok(Some((walked, st.dyn_bodies.wanted())))
 }

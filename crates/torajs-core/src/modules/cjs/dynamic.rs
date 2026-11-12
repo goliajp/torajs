@@ -6,9 +6,10 @@
 //! anywhere in the program makes, and every string literal of the code
 //! holding the call that may name a request ([`super::flow`]) and
 //! resolves, from that code's directory, to a file (the same posture
-//! `import()` of a non-literal takes, see `dyn_import`). A literal whose file does not load (an ES module, a
-//! parse error) is still a request: the require throws the reason when
-//! it names it, and the program builds as it did without it.
+//! `import()` of a non-literal takes, see `dyn_import`). A literal whose file does not load (a
+//! parse error, or an ES module no literal require names, which the
+//! walk never linked) is still a request: the require throws the reason
+//! when it names it, and the program builds as it did without it.
 //!
 //! The call becomes `__cjs_require(<expr>, from)`, which does what
 //! Node's `require` does with its argument before it looks for a file:
@@ -29,10 +30,11 @@ use std::path::Path;
 
 use super::missing::js_string;
 
-/// What a request key answers: module `k`, or the reason its file did
-/// not load.
+/// What a request key answers: module `k`, ES module `e`
+/// ([`super::require_esm`]), or the reason its file did not load.
 pub(super) enum Arm {
     Module(usize),
+    Esm(usize),
     Fails(String),
 }
 
@@ -89,8 +91,12 @@ fn normalize(dir: &str, spec: &str) -> String {
 
 /// The directory table, the built-in names and `__cjs_require`, which
 /// looks a request up in `table`; `dirs[from]` is the directory of the
-/// module `from`.
-pub(super) fn scaffold(table: &[(String, Arm)], dirs: &[std::path::PathBuf]) -> String {
+/// holder `from`, and `esm[e]` the call that answers ES module `e`.
+pub(super) fn scaffold(
+    table: &[(String, Arm)],
+    dirs: &[std::path::PathBuf],
+    esm: &[String],
+) -> String {
     let dirs: Vec<String> = (dirs.iter())
         .map(|d| js_string(&d.to_string_lossy()))
         .collect();
@@ -101,6 +107,7 @@ pub(super) fn scaffold(table: &[(String, Arm)], dirs: &[std::path::PathBuf]) -> 
     for (key, arm) in table {
         let then = match arm {
             Arm::Module(k) => format!("return __cjs{k}_init(__from);"),
+            Arm::Esm(e) => format!("return {};", esm[*e]),
             Arm::Fails(why) => format!("throw new Error({});", js_string(why)),
         };
         arms.push_str(&format!(
