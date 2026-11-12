@@ -176,6 +176,10 @@ fn link_config_for<F: ObjectFormat, I: Complete + Glue>(
         );
         judged_stubs =
             crate::cmd_build_dispatch_stubs::regexp_world_stubs::<F, I>(true, false, true, true);
+        judged_stubs.extend(crate::cmd_build_guarded_stubs::buffer_stubs::<I>(
+            F::SYMBOL_PREFIX,
+            true,
+        ));
     } else if !crate::cmd_build_dispatch_stubs::stub_off() {
         let live = torajs_link::user_dead_strip::live_user_fns(
             &funcs,
@@ -190,12 +194,7 @@ fn link_config_for<F: ObjectFormat, I: Complete + Glue>(
             j.stub_ns_static || crate::cmd_build_dispatch_stubs::stub_ns_forced(),
             j.stub_printers,
         );
-        judged_stubs = crate::cmd_build_dispatch_stubs::regexp_world_stubs::<F, I>(
-            j.stub_regexp_protocol,
-            j.regexp_protocol_answers_zero,
-            j.stub_regexp_algorithms,
-            j.stub_ctor_regexp,
-        );
+        judged_stubs = crate::cmd_build_guarded_stubs::judged::<F, I>(&j);
         crate::cmd_build_dispatch_stubs::append_absent_settle_stub::<F, I>(&mut funcs, ssa_module);
     }
     t.tick("dispatch_stubs");

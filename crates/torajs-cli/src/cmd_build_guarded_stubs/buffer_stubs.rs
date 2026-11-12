@@ -1,0 +1,102 @@
+//! The buffer kernels' guarded stubs: every torajs-buffer entry another
+//! runtime crate calls by name (the any lane's buffer branches, the
+//! meta and define faces, the array iterator, the blob printer, the
+//! value drop), each shadowed while the one allocation entry's text is
+//! dead. A typed array or a DataView needs a buffer first, so with
+//! that entry dead no buffer-family cell exists and none of these is
+//! entered; the dispatch judgment offers the batch only when the
+//! program's own code has no road to a buffer through a stubbed
+//! kernel ([`crate::cmd_build_dispatch_judge_buffer_world`]).
+//!
+//! Not stubbed: the three brand predicates (`ArrayBuffer.isView`, the
+//! kind and Uint8Array tests), which every caller asks of any value
+//! and which answer no for each one outside the world; a rejecting
+//! stub there would throw where the spec answers false.
+
+use torajs_link::format::respell_macho;
+use torajs_link::link_config::{Guard, GuardedStub};
+
+use crate::cmd_build_dispatch_stubs::is_printer_sym;
+use crate::cmd_build_glue::Glue;
+
+/// The one writer of `Tag::ArrayBuffer`.
+const ALLOCATE: &str = "___torajs_arraybuffer_allocate";
+
+/// (kernel, answers an integer): an integer answer lands on the NULL
+/// pad, so the caller reads 0 with the TypeError pending; the others
+/// read `undefined`.
+const BUFFER_STUBS: [(&str, bool); 47] = [
+    ("___torajs_arraybuffer_byte_length", true),
+    ("___torajs_arraybuffer_create", false),
+    ("___torajs_arraybuffer_detached", true),
+    ("___torajs_arraybuffer_drop", false),
+    ("___torajs_arraybuffer_max_byte_length", true),
+    ("___torajs_arraybuffer_print", false),
+    ("___torajs_arraybuffer_resizable", true),
+    ("___torajs_arraybuffer_resize", false),
+    ("___torajs_arraybuffer_slice", false),
+    ("___torajs_arraybuffer_transfer", false),
+    ("___torajs_dataview_buffer", false),
+    ("___torajs_dataview_byte_length", true),
+    ("___torajs_dataview_byte_offset", true),
+    ("___torajs_dataview_create", false),
+    ("___torajs_dataview_drop", false),
+    ("___torajs_dataview_get", false),
+    ("___torajs_dataview_print", false),
+    ("___torajs_dataview_set", false),
+    ("___torajs_typedarray_at", false),
+    ("___torajs_typedarray_buffer", false),
+    ("___torajs_typedarray_byte_length", true),
+    ("___torajs_typedarray_byte_offset", true),
+    ("___torajs_typedarray_bytes_per_element", true),
+    ("___torajs_typedarray_copy_within", false),
+    ("___torajs_typedarray_create", false),
+    ("___torajs_typedarray_create_same_type", false),
+    ("___torajs_typedarray_drop", false),
+    ("___torajs_typedarray_fill", false),
+    ("___torajs_typedarray_includes", false),
+    ("___torajs_typedarray_index_get", false),
+    // answers an f64 in d0, which this pad does not set: like every
+    // stub here it is entered only by a buffer cell, which cannot exist
+    ("___torajs_typedarray_index_of", false),
+    ("___torajs_typedarray_index_set", false),
+    ("___torajs_typedarray_kind", true),
+    // an f64, as `index_of`
+    ("___torajs_typedarray_last_index_of", false),
+    ("___torajs_typedarray_length", true),
+    ("___torajs_typedarray_print", false),
+    ("___torajs_typedarray_reverse", false),
+    ("___torajs_typedarray_set", false),
+    ("___torajs_typedarray_slice", false),
+    ("___torajs_typedarray_subarray", false),
+    ("___torajs_typedarray_to_reversed", false),
+    ("___torajs_typedarray_validate", true),
+    ("___torajs_typedarray_with", false),
+    ("___torajs_uint8array_set_from_base64", false),
+    ("___torajs_uint8array_set_from_hex", false),
+    ("___torajs_uint8array_to_base64", false),
+    ("___torajs_uint8array_to_hex", false),
+];
+
+/// The batch for the format whose C symbols carry `p`. They reuse id
+/// 66, which reads the fallback subject: a subject of their own would
+/// grow the reject pad every program links. With `printers` the
+/// dispatch stubs already define the three print kernels (a family
+/// printer each), so the batch leaves them out.
+pub(crate) fn buffer_stubs<I: Glue>(p: &str, printers: bool) -> Vec<GuardedStub> {
+    let guard = Guard::Symbols(vec![respell_macho(p, ALLOCATE)]);
+    BUFFER_STUBS
+        .iter()
+        .filter(|(sym, _)| !(printers && is_printer_sym(&sym[1..])))
+        .map(|&(sym, int)| {
+            let (bytes, relocs) = crate::cmd_build_dispatch_stubs::reject_stub_in::<I>(p, 66, int);
+            GuardedStub {
+                sym: respell_macho(p, sym),
+                bytes,
+                relocs,
+                frame: I::REJECT_FRAME,
+                guard: guard.clone(),
+            }
+        })
+        .collect()
+}

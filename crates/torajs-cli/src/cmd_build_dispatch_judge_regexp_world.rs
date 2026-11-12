@@ -144,11 +144,11 @@ pub(crate) fn opens_regexp_world(name: &str) -> bool {
     name.starts_with("__torajs_regex_subclass")
 }
 
-/// Whether a call to a callee can hand out the RegExp constructor or
-/// %RegExp.prototype% (and so opens the world): a runtime-keyed view
-/// of the global object always, an entry that mints a builtin ctor /
-/// prototype / method cell from a tag operand when that operand is
-/// RegExp's or not a constant.
+/// Whether a call to a callee can hand out a builtin constructor or
+/// prototype (RegExp's opens its world, a buffer family's the buffer
+/// world): a runtime-keyed view of the global object always, an entry
+/// that mints a builtin ctor / prototype / method cell from a tag
+/// operand when that operand is the builtin's or not a constant.
 #[derive(Clone, Copy)]
 pub(crate) enum CtorHandout {
     Never,
@@ -171,14 +171,13 @@ impl CtorHandout {
         }
     }
 
-    /// Whether the call with `args` hands one out.
-    pub(crate) fn hands_out(self, args: &[Operand]) -> bool {
+    /// Whether the call with `args` hands out a builtin whose tag
+    /// answers `wanted` (a tag that is not a constant may be any).
+    pub(crate) fn hands_out(self, args: &[Operand], wanted: impl Fn(i64) -> bool) -> bool {
         match self {
             Self::Never => false,
             Self::Always => true,
-            Self::TagAt(i) => {
-                !matches!(args.get(i), Some(Operand::ConstI64(t)) if *t != REGEXP_TAG)
-            }
+            Self::TagAt(i) => !matches!(args.get(i), Some(Operand::ConstI64(t)) if !wanted(*t)),
         }
     }
 }

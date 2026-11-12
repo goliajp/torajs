@@ -8,8 +8,12 @@ use torajs_core::ssa::{InstKind, Module, Operand};
 use torajs_link::format::ObjectFormat;
 use torajs_link::link_config::{Guard, GuardedStub};
 
+use crate::cmd_build_dispatch_judge::DispatchJudgment;
 use crate::cmd_build_dispatch_stubs::{reject_stub_body, stub_off};
 use crate::cmd_build_glue::Glue;
+
+mod buffer_stubs;
+pub(crate) use buffer_stubs::buffer_stubs;
 
 /// The policy stubs, the dispatch judgment's `judged` ones, the
 /// url-inspect install stubs and the function-kind stubs, in link
@@ -26,6 +30,21 @@ pub(crate) fn collect<F: ObjectFormat, I: Glue>(
     ));
     if !stub_off() {
         stubs.extend(fn_kind_stubs::<F, I>(ssa_module));
+    }
+    stubs
+}
+
+/// The dispatch judgment's guarded stubs: the RegExp world's seams
+/// and, when the judgment offers them, the buffer kernels'.
+pub(crate) fn judged<F: ObjectFormat, I: Glue>(j: &DispatchJudgment) -> Vec<GuardedStub> {
+    let mut stubs = crate::cmd_build_dispatch_stubs::regexp_world_stubs::<F, I>(
+        j.stub_regexp_protocol,
+        j.regexp_protocol_answers_zero,
+        j.stub_regexp_algorithms,
+        j.stub_ctor_regexp,
+    );
+    if j.offer_buffer_stubs {
+        stubs.extend(buffer_stubs::<I>(F::SYMBOL_PREFIX, j.stub_printers));
     }
     stubs
 }

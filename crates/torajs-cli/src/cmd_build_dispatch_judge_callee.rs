@@ -37,6 +37,9 @@ pub(crate) struct CalleeFacts {
     pub(crate) any_writer: bool,
     pub(crate) typed_arr_print: bool,
     pub(crate) arm_sym: bool,
+    /// A buffer-family entry
+    /// ([`crate::cmd_build_dispatch_judge_buffer_world::names_buffer`]).
+    pub(crate) names_buffer: bool,
 }
 
 impl CalleeFacts {
@@ -65,6 +68,7 @@ impl CalleeFacts {
             any_writer: ANY_WRITERS.iter().any(|p| name.starts_with(p)),
             typed_arr_print: name.starts_with("__torajs_arr_print_") && !printer,
             arm_sym: is_arm_sym(name),
+            names_buffer: crate::cmd_build_dispatch_judge_buffer_world::names_buffer(name),
         }
     }
 }
