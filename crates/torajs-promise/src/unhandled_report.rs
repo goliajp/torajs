@@ -56,43 +56,44 @@ unsafe fn __torajs_unhandled_error_render_slow(p: *const u8) {
 /// Default unhandled-rejection reporter. Writes one line to stderr
 /// and sets the process-global flag.
 ///
-/// The line is `<label>: <detail>`, where the label is the literal
-/// `error` for every reason except an Error instance — there the
-/// Error's own `name` IS the label. That is bun's shape: it reports
-/// `Promise.reject("hi")` as `error: hi` but
-/// `Promise.reject(new TypeError("mine"))` as `TypeError: mine`,
-/// never stacking one label on the other.
+/// The line is `error: unhandled rejection: <detail>`, the twin of
+/// the `error: uncaught ` banner a throw nobody caught gets: the
+/// fixed prefix is how a reader of stderr (the test262 runner among
+/// them) tells a rejection nobody handled from an exception, which
+/// a script's evaluation does not survive. The detail is
+/// `<label>: <message>` for an Error instance, whose own `name` is
+/// the label, and the reason itself otherwise.
 ///
-/// Reason rendering:
-///   - heap Str (real heap pointer, type_tag == 0) → reuse
-///     `__torajs_str_print_err`, prefixed — except the text a native
-///     raise threw in place of an instance
-///     (`STR_FLAG_NATIVE_RAISE`), which already reads `<Name>: msg`.
+/// Reason rendering, after the banner:
+///   - heap Str (real heap pointer, type_tag == 0) → the text, via
+///     `__torajs_str_print_err` (a native raise's text already reads
+///     `<Name>: msg`, `STR_FLAG_NATIVE_RAISE`).
 ///   - Error-derived instance (type_tag == Obj + FLAG_ERROR) →
 ///     `name: message\n` read from the Error layout prefix, with
 ///     `: message` omitted when the message is empty. Verbatim
 ///     twin of `torajs_throw::__torajs_uncaught_exit`'s
 ///     rendering, so tr's two error-report paths agree.
 ///   - other real heap (Closure / RegExp / Date / Symbol / plain
-///     object / etc.) → `error: <object>\n` placeholder.
+///     object / etc.) → `<object>\n` placeholder.
 ///   - NaN-box immediate (a Type::Any reason routed through the
-///     `_heap` alloc path) → `error: <any>\n` placeholder.
-///   - primitive (`value_is_heap == 0`) non-zero → `error: <value>\n`
-///     with the i64 written as decimal via the local int formatter.
-///   - primitive zero → `error: null\n` (bun-parity for the
-///     0-arg `Promise.reject()` sentinel).
+///     `_heap` alloc path) → `<any>\n` placeholder.
+///   - primitive (`value_is_heap == 0`) non-zero → the i64 as decimal
+///     via the local int formatter.
+///   - primitive zero → `null\n` (bun prints `null` for the 0-arg
+///     `Promise.reject()` sentinel).
 ///
 /// v0.5 narrow MVP renderer; A4 lands user-side `process.on(
 /// 'unhandledRejection', cb)` which gets the raw reason in
 /// NaN-box form and lets user code stringify with full
 /// anyvalue dispatch.
 pub(crate) unsafe fn fire_unhandled_reporter(pp: *mut Promise) {
-    const PREFIX: &[u8] = b"error: ";
-    const OBJ_PLACEHOLDER: &[u8] = b"error: <object>\n";
-    const ANY_PLACEHOLDER: &[u8] = b"error: <any>\n";
-    const NULL_PLACEHOLDER: &[u8] = b"error: null\n";
+    const BANNER: &[u8] = b"error: unhandled rejection: ";
+    const OBJ_PLACEHOLDER: &[u8] = b"<object>\n";
+    const ANY_PLACEHOLDER: &[u8] = b"<any>\n";
+    const NULL_PLACEHOLDER: &[u8] = b"null\n";
 
     UNHANDLED_REJECTION_OCCURRED.store(1, Ordering::Relaxed);
+    unsafe { __torajs_syscall_write(2, BANNER.as_ptr(), BANNER.len()) };
 
     let reason = unsafe { (*pp).value };
     let is_heap = unsafe { (*pp).value_is_heap };
@@ -112,11 +113,6 @@ pub(crate) unsafe fn fire_unhandled_reporter(pp: *mut Promise) {
         let header = reason as *const HeapHeader;
         let type_tag = unsafe { (*header).type_tag };
         if type_tag == TAG_STR {
-            // a native raise's `<Name>: <message>` stands for the
-            // instance, whose own name is its label
-            if unsafe { (*header).flags } & torajs_abi::str::STR_FLAG_NATIVE_RAISE == 0 {
-                unsafe { __torajs_syscall_write(2, PREFIX.as_ptr(), PREFIX.len()) };
-            }
             // `str_print_err` already appends a newline.
             unsafe { __torajs_str_print_err(reason as *const u8) };
             return;
@@ -143,15 +139,13 @@ pub(crate) unsafe fn fire_unhandled_reporter(pp: *mut Promise) {
 
     // Primitive non-zero — format reason as a signed decimal.
     unsafe {
-        __torajs_syscall_write(2, PREFIX.as_ptr(), PREFIX.len());
         write_i64_decimal_stderr(reason);
         __torajs_syscall_write(2, b"\n".as_ptr(), 1);
     }
 }
 
-/// Report an Error-derived instance as `name: message\n`, the
-/// Error's own `name` standing in for the `error: ` label every
-/// other reason shape carries.
+/// Report an Error-derived instance as `name: message\n` after the
+/// banner, the Error's own `name` as its label.
 ///
 /// `: message` is omitted when the message is empty, matching the
 /// `Error.prototype.stack` first-line shape (`"Error"`, not
