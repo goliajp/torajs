@@ -3,11 +3,11 @@
 
 use std::process::ExitCode;
 
-use crate::ast_pipeline;
 use crate::util::{base_dir_for, dialect_of, read_source, sloppy_goal_for};
 use torajs_core::ssa::{Module, TargetFacts};
 use torajs_core::{check, lexer, modules, parser, ssa_lower};
 use torajs_link::phase_timer::PhaseTimer;
+use torajs_unit_build as ast_pipeline;
 
 /// What the command line sets for the front half.
 pub(crate) struct Front<'a> {

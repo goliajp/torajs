@@ -8,8 +8,8 @@ use torajs_codegen::isa::{Arm64, Isa};
 use torajs_core::{check, lexer, modules, parser, ssa_lower};
 use torajs_target::{Profile, TargetSpec};
 
-use crate::ast_pipeline;
 use crate::util::{self, base_dir_for, read_source};
+use torajs_unit_build as ast_pipeline;
 
 #[derive(Clone, Copy)]
 pub(crate) enum Stage {

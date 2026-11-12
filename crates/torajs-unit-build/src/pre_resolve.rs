@@ -23,7 +23,7 @@ use torajs_core::ast;
 /// gate used to guarantee before the goal bit moved post-parse).
 /// The delete triage has no resolver-facing face and stays in the
 /// prelude with the other raw-AST gates.
-pub(crate) fn run_pre_resolve_gates(ast: &mut ast::Ast) -> Result<(), u8> {
+pub fn run_pre_resolve_gates(ast: &mut ast::Ast) -> Result<(), u8> {
     // JSX becomes runtime calls ahead of every pass that would have to
     // walk it; a form it cannot lower yet keeps the exit-3 contract
     let source = std::mem::take(&mut ast.source);

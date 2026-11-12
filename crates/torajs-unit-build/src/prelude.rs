@@ -4,7 +4,8 @@
 
 use torajs_core::ast;
 
-pub(crate) fn run_ast_prelude(ast: &mut ast::Ast) -> Result<(), ()> {
+#[allow(clippy::result_unit_err)] // the diagnostic is already printed; callers only branch
+pub fn run_ast_prelude(ast: &mut ast::Ast) -> Result<(), ()> {
     // First: every later pass reads type names through these tables.
     if let Err(msg) = ast::resolve_type_decls(ast) {
         eprintln!("parse error: {msg}");
