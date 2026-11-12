@@ -39,9 +39,9 @@ pub(in crate::modules) struct Walk {
 #[derive(Default)]
 pub(in crate::modules) struct Walked {
     pub(super) libs: Vec<(PathBuf, Sites)>,
-    /// each ES module a literal require names, the binding of its
-    /// deferred namespace and of its namespace object
-    pub(super) esm: Vec<(PathBuf, String, String)>,
+    /// each ES module a literal require names and the binding of its
+    /// status record
+    pub(super) esm: Vec<(PathBuf, String)>,
     /// whether an import names a CommonJS file
     pub(super) imports: bool,
 }
@@ -125,10 +125,8 @@ impl Walk {
         }
         libs.retain(|(_, s)| !s.is_empty());
         let esm = (self.found.esm.into_iter().enumerate())
-            .filter_map(|(e, p)| {
-                let src = defer.src_of(&p)?.to_string();
-                Some((p, super::require_esm::alias(e), src))
-            })
+            .filter(|(_, p)| defer.src_of(p).is_some())
+            .map(|(e, p)| (p, super::require_esm::alias(e)))
             .collect();
         Walked {
             libs,

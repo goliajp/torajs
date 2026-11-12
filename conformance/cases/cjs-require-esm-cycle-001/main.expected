@@ -1,0 +1,5 @@
+c body
+Error ERR_REQUIRE_CYCLE_MODULE true
+Cannot require() ES Module e.mjs in a cycle. (from c.cjs) A cycle involving require(esm) is not allowed to maintain invariants mandated by the ECMAScript specification. Try making at least part of the dependency in the graph lazily loaded.
+e body
+main 1

@@ -211,10 +211,16 @@ fn count_windows(
             .get_mut(first)
             .expect("a section found above")
             .insert(0, up);
-        by_path
-            .get_mut(last)
-            .expect("a section found above")
-            .push(down);
+        let last = by_path.get_mut(last).expect("a section found above");
+        last.push(down);
+        // a root the program evaluates in place (not one an `import()`
+        // candidate holds the body of) records its evaluation
+        // once its section ran (§16.2.1.4.1.2: an evaluated module is
+        // ready, whatever it reaches)
+        let root = p == plan.units[u].path && plan.units[u].waiting.is_none();
+        if root && !dyn_owned.contains_key(&p) {
+            last.push(set_memo(ast, &memo, "state", Expr::Number(2.0)));
+        }
     }
 }
 

@@ -36,6 +36,7 @@ use super::WorkItem;
 use super::dyn_body::{Collect, Deferred, DynBodies};
 use super::resolve_state::ResolveState;
 
+mod foreign;
 mod helper;
 mod land;
 mod plan;

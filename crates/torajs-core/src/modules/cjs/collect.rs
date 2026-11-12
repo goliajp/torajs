@@ -28,9 +28,9 @@ pub(super) struct Graph {
     pub(super) holder: Vec<usize>,
     /// the file of each holder past the entry
     pub(super) holder_files: Vec<PathBuf>,
-    /// each `require` that names an ES module: its arena index and the
-    /// module's index in `esm`
-    pub(super) esm_calls: Vec<(usize, usize)>,
+    /// each `require` that names an ES module: its arena index, the
+    /// module's index in `esm`, and the file of its holder
+    pub(super) esm_calls: Vec<(usize, usize, String)>,
     /// the ES modules a literal require names, as the walk found them
     /// ([`super::require_esm`])
     esm: Vec<PathBuf>,
@@ -102,6 +102,17 @@ impl Graph {
         self.dirs.len() - 1
     }
 
+    /// The file of the holder `from`, as Node names it in an error.
+    fn holder_file(&self, from: usize) -> String {
+        match from.checked_sub(1) {
+            Some(h) => self.holder_files[h].to_string_lossy().into_owned(),
+            None => (self.entry.as_ref()).map_or_else(
+                || "[stdin]".to_string(),
+                |p| p.to_string_lossy().into_owned(),
+            ),
+        }
+    }
+
     /// Queue the `sites` of the holder `from`, whose requests resolve
     /// against `dir`.
     fn add(&mut self, dir: &Path, from: usize, sites: Sites) {
@@ -134,7 +145,7 @@ impl Graph {
                     }
                     None => {
                         let e = self.esm_index(&path)?;
-                        self.esm_calls.push((at, e));
+                        self.esm_calls.push((at, e, self.holder_file(from)));
                         Arm::Esm(e)
                     }
                 };

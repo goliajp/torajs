@@ -4,10 +4,14 @@
 //!
 //! The ES module walk links the module as `import defer * as
 //! __cjs_esm<e> from "<file>"` would (`defer_phase`): its body waits in
-//! a function that runs once, and the require becomes a call of
-//! `__cjs_esm<e>_load`, which reads the deferred namespace's keys (that
-//! evaluates the module, or throws what its evaluation threw) and
-//! answers the module's namespace object. The function is parsed from
+//! a function that runs once, `__cjs_esm<e>` is the module's status
+//! record, and the require becomes a call of `__cjs_esm<e>_load`, which
+//! answers the module's namespace object once it evaluated (evaluating
+//! it first if nothing has yet, or throwing what its evaluation threw).
+//! A module whose evaluation is under way, or one the module graph
+//! evaluates in place and has not reached yet, throws Node's
+//! `ERR_REQUIRE_CYCLE_MODULE` error (`defer_phase::foreign`). The
+//! function is parsed from
 //! source, so the binding it reads is one the program spells: a
 //! CommonJS module's body is a function, and a top-level binding a
 //! function reads becomes a global only when the program spells it
@@ -19,8 +23,8 @@
 //!
 //! Where Node differs: an ES module that some import also reaches
 //! evaluates where the module graph puts it, so a require that runs
-//! before that answers its namespace before its body has run, where
-//! Node evaluates it at the require.
+//! before that throws the cycle error, where Node evaluates it at the
+//! require.
 
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
@@ -97,13 +101,15 @@ impl Discovery {
 }
 
 /// Rewrite each require `calls` names an ES module (its arena index, the
-/// module's index in `esm`) into the call [`calls`] spells.
-pub(super) fn rewrite(ast: &mut Ast, calls: &[(usize, usize)], esm: &[(PathBuf, String, String)]) {
-    for &(at, e) in calls {
-        let callee = ast.add_expr(Expr::Ident(load_fn(&esm[e].1)));
-        ast.exprs[at] = Expr::Call {
+/// module's index in `esm`, the file that holds the require) into a
+/// call of the module's load function.
+pub(super) fn rewrite(ast: &mut Ast, calls: &[(usize, usize, String)], esm: &[(PathBuf, String)]) {
+    for (at, e, from) in calls {
+        let callee = ast.add_expr(Expr::Ident(load_fn(&esm[*e].1)));
+        let from = ast.add_expr(Expr::String(from.as_str().into()));
+        ast.exprs[*at] = Expr::Call {
             callee,
-            args: Vec::new(),
+            args: vec![from],
         };
     }
 }
@@ -112,21 +118,24 @@ fn load_fn(alias: &str) -> String {
     format!("{alias}_load")
 }
 
-/// The call that answers each ES module of `esm` (its file, the binding
-/// of its deferred namespace and of its namespace object).
-pub(super) fn calls(esm: &[(PathBuf, String, String)]) -> Vec<String> {
+/// The call that answers each ES module of `esm` (its file and the
+/// binding of its status record) for a `require(<expr>)` of the holder
+/// `__from` ([`super::dynamic`]).
+pub(super) fn calls(esm: &[(PathBuf, String)]) -> Vec<String> {
     (esm.iter())
-        .map(|(_, alias, _)| format!("{}()", load_fn(alias)))
+        .map(|(_, alias)| format!("{}(__cjs_files[__from])", load_fn(alias)))
         .collect()
 }
 
-/// The load function of each ES module of `esm` (module doc).
-pub(super) fn helpers(esm: &[(PathBuf, String, String)]) -> String {
+/// The load function of each ES module of `esm` (module doc), told the
+/// file of the code that requires it.
+pub(super) fn helpers(esm: &[(PathBuf, String)]) -> String {
     (esm.iter())
-        .map(|(_, alias, ns)| {
+        .map(|(file, alias)| {
             format!(
-                "function {}(): any {{\n  Reflect.ownKeys({alias});\n  return {ns};\n}}\n",
-                load_fn(alias)
+                "function {}(__from: string): any {{\n  return __torajs_require_esm({alias}, {}, __from);\n}}\n",
+                load_fn(alias),
+                super::missing::js_string(&file.to_string_lossy()),
             )
         })
         .collect()
