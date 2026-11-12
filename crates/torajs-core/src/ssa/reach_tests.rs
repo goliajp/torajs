@@ -140,3 +140,16 @@ fn a_vtable_named_from_a_slot_body_is_reached_too() {
     }
     assert!(reachable(&m, &[], &[]).iter().all(|l| *l));
 }
+
+#[test]
+fn a_bound_declaration_reaches_its_body() {
+    let mut m = module(vec![
+        body("main", vec![call(1)]),
+        Function::new("__vd_C__m", Type::Void),
+        body("__cm_C__m", Vec::new()),
+        body("__cm_D__m", Vec::new()),
+    ]);
+    m.vd_binds.push((FuncId(1), FuncId(2)));
+    let live = reachable(&m, &[], &[]);
+    assert_eq!(live, vec![true, false, true, false]);
+}

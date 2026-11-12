@@ -28,6 +28,8 @@ pub(crate) mod by_name;
 mod devirt;
 mod may_throw;
 mod slot_head;
+pub(crate) mod vd;
+pub(crate) mod vd_bind;
 pub(crate) mod widened;
 
 pub(crate) use by_name::{applies as by_name_applies, emit as by_name_emit};
@@ -52,8 +54,12 @@ pub(crate) fn try_lower(
     if let Some(widened::Wide::One(_)) = wide {
         return None;
     }
-    let owners = ctx.ast.method_owners.get(method_name).cloned()?;
-    let method_idx = ctx.ast.method_index.get(method_name).copied()?;
+    let open = args.first().and_then(|a| vd::open_class(ctx, *a));
+    let open = open.as_deref();
+    let owners = ctx.ast.method_owners.get(method_name).cloned();
+    let owners = vd::or_stop(owners, open, method_name, "no owners")?;
+    let method_idx = ctx.ast.method_index.get(method_name).copied();
+    let method_idx = vd::or_stop(method_idx, open, method_name, "no slot")?;
     if args.is_empty() {
         return None;
     }
@@ -89,11 +95,11 @@ pub(crate) fn try_lower(
         ),
         None => {
             let base_bare = format!("__cm_{}__{method_name}", owners[0]);
-            let base_fid = match ctx.fn_table.get(&base_bare) {
-                Some(fid) => *fid,
-                None => *ctx.fn_table.get(&format!("{base_bare}{suffix}"))?,
-            };
-            let sig = *ctx.fn_sig_ids.get(&base_fid)?;
+            let base_fid = (ctx.fn_table.get(&base_bare))
+                .or_else(|| ctx.fn_table.get(&format!("{base_bare}{suffix}")));
+            let base_fid = *vd::or_stop(base_fid, open, method_name, "no base body")?;
+            let sig = ctx.fn_sig_ids.get(&base_fid).copied();
+            let sig = vd::or_stop(sig, open, method_name, "no signature")?;
             (None, Some(sig), ctx.f_ret_type_hint(base_fid))
         }
     };
@@ -114,6 +120,9 @@ pub(crate) fn try_lower(
     let mut arg_toks: Vec<usize> = Vec::new();
     let mut arg_ops: Vec<Operand> = Vec::with_capacity(args.len());
     let rows = wide.and_then(widened::Wide::into_rows);
+    // through an open class, the declaration the module binds at its end
+    let vd = (open.filter(|_| suffix.is_empty() && rows.is_none()))
+        .map(|c| vd::decl(ctx, c, method_name, sig_id.unwrap()));
     let param_sig = rows
         .as_ref()
         .map_or(sig_id, |r| ctx.fn_sig_ids.get(&r.head).copied());
@@ -164,7 +173,7 @@ pub(crate) fn try_lower(
         None => Vec::new(),
     };
     head.insert(&mut arg_ops);
-    let slot = (direct_fid, method_idx, sig_id, ret_ty);
+    let slot = (direct_fid.or(vd), method_idx, sig_id, ret_ty);
     let typed = move |ctx: &mut LowerCtx<'_>, argv| typed_call(ctx, slot, argv);
     let r = match &rows {
         Some(w) => widened::emit(ctx, eid, w, arg_ops, typed),
@@ -173,7 +182,9 @@ pub(crate) fn try_lower(
     // a throwing override reaches the caller's handler: the stub's name
     // is never may-throw (it only forwards), so the check keys on every
     // body the slot can resolve to at or below the static class
-    if rows.is_some_and(|w| w.throws) || slot_may_throw(ctx, args[0], method_name, &suffix, &owners)
+    if vd.is_some()
+        || rows.is_some_and(|w| w.throws)
+        || slot_may_throw(ctx, args[0], method_name, &suffix, &owners)
     {
         ctx.emit_throw_check(None);
     }

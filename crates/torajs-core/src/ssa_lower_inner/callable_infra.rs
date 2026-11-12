@@ -68,6 +68,11 @@ pub(super) fn setup_callable_infra(
         init_a.obj_capture.cycle_unbuffer,
     );
 
+    // the `__vd_` declarations an open class's slot calls name
+    crate::ssa_lower_call_vtable_dispatch::vd_bind::declare(
+        ast, module, fn_table, fn_sigs, fn_sig_ids,
+    );
+
     // Snapshot every callable's return type — used inside lower_fn to type
     // call-site results correctly.
     let signatures: crate::ssa::id_hash::HashMap<FuncId, Type> = module

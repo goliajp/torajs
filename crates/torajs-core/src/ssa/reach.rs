@@ -21,7 +21,8 @@
 //!
 //! Edges: `Call`, `FnAddr` and `BoxedEntryAddr` of a function with a
 //! body; of a declaration, the bodies its symbol spells (with and
-//! without Mach-O's leading underscore); `GlobalRef` of a body's name
+//! without Mach-O's leading underscore) and the body it is bound to
+//! (`Module::vd_binds`); `GlobalRef` of a body's name
 //! or of a `__torajs_fn_<i>` / `__torajs_boxed_<i>` alias, and
 //! `GlobalRef` of a class's or a literal's vtable, which reaches every
 //! slot of it ([`super::reach_tables`]).
@@ -38,6 +39,8 @@ fn successors(module: &Module, names: &Names, i: usize, seen: &[bool], out: &mut
     let f = &module.funcs[i];
     if f.is_declaration() {
         names.resolve_declared(&f.name, out);
+        let bound = module.vd_binds.iter().filter(|(d, _)| d.0 as usize == i);
+        out.extend(bound.map(|(_, b)| b.0 as usize));
         return;
     }
     // every instruction of every reached body is looked at, a large

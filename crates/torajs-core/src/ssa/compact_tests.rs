@@ -299,6 +299,20 @@ fn bodies_stay_in_order_whether_named_or_not() {
 }
 
 #[test]
+fn a_bound_declaration_and_its_body_are_renumbered() {
+    let mut m = module(vec![
+        decl("gone"),
+        decl("__vd_C__m"),
+        body("__cm_C__m", Vec::new()),
+        body("main", vec![call(1)]),
+    ]);
+    m.vd_binds.push((FuncId(1), FuncId(2)));
+    assert_eq!(compact(&mut m, &[]), ["gone"]);
+    assert_eq!(m.vd_binds, [(FuncId(0), FuncId(1))]);
+    assert_eq!(insts(&m, 2), [call(0)]);
+}
+
+#[test]
 fn diagnostics_answer_the_removed_names() {
     let mut m = module(vec![decl("__torajs_gone"), body("main", Vec::new())]);
     set_diag(true);

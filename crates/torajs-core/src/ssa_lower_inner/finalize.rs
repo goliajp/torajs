@@ -71,4 +71,5 @@ pub(super) fn finalize_module(
         class_name_to_tag,
         module,
     );
+    crate::ssa_lower_call_vtable_dispatch::vd_bind::bind(ast, module, fn_table, fn_sig_ids);
 }

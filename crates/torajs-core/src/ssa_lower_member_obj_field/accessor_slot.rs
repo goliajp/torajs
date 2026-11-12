@@ -12,7 +12,7 @@
 //! any-member lane, so a slot found here covers them all.
 
 use crate::ast::{ExprId, PropKey, mangle_key};
-use crate::ssa::{FuncId, Operand, Type, ValueId};
+use crate::ssa::{FuncId, InstKind, Operand, Type, ValueId};
 use crate::ssa_lower::LowerCtx;
 
 /// One face's slot: its index, its method-table name, its owners.
@@ -20,6 +20,9 @@ pub(crate) struct AccessorSlot {
     idx: u32,
     name: String,
     owners: Vec<String>,
+    /// The receiver's static class when it is open and calls its
+    /// `__vd_` declaration instead of reading the slot.
+    open: Option<String>,
 }
 
 /// The receiver's full class key (a generic instantiation keeps its
@@ -60,10 +63,12 @@ pub(crate) fn find(
     if !crate::ssa_lower_call_vtable_dispatch::overridden_below(ctx, static_class, owners) {
         return None;
     }
+    let vd = crate::ssa_lower_call_vtable_dispatch::vd::open(ctx, static_class);
     Some(AccessorSlot {
         idx,
         owners: owners.clone(),
         name,
+        open: vd.then(|| static_class.to_string()),
     })
 }
 
@@ -141,10 +146,19 @@ pub(crate) fn emit_call(
         "an accessor face goes by name only through its own lane"
     );
     let ret_ty: Type = ctx.f_ret_type_hint(fid);
-    let v =
-        crate::ssa_lower_call_vtable_dispatch::emit_vtable_call(ctx, slot.idx, sig, ret_ty, argv);
     let fn_name = ctx.f_name_of(fid);
     let suffix = fn_name.strip_prefix(decl_fn).unwrap_or("");
+    // through an open class, the declaration the module binds at its end
+    if let Some(c) = slot.open.as_deref().filter(|_| suffix.is_empty()) {
+        let d = crate::ssa_lower_call_vtable_dispatch::vd::decl(ctx, c, &slot.name, sig);
+        let v = ctx
+            .f
+            .append_inst(ctx.cur_block, InstKind::Call(d, argv), ret_ty, None);
+        ctx.emit_throw_check(None);
+        return v;
+    }
+    let v =
+        crate::ssa_lower_call_vtable_dispatch::emit_vtable_call(ctx, slot.idx, sig, ret_ty, argv);
     if crate::ssa_lower_call_vtable_dispatch::slot_may_throw(
         ctx,
         recv,

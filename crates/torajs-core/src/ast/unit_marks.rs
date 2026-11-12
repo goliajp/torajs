@@ -34,11 +34,25 @@ pub struct UnitMarks {
     pub exported: HashSet<u32>,
     /// The open classes: those `exported` names and their ancestors.
     pub open: HashSet<String>,
+    /// Whether a slot call through an open class calls its `__vd_`
+    /// declaration (`TORAJS_VD_ALIAS=1`); read once, with `on`.
+    pub vd: bool,
 }
 
 /// Only the literal `1` turns the mode on; a mistyped switch reads as off.
 pub(crate) fn switch() -> bool {
     std::env::var("TORAJS_UNIT_CONSERVATIVE").as_deref() == Ok("1")
+}
+
+/// Whether `TORAJS_VD_ALIAS=1` asks for the `__vd_` calls: only the
+/// literal `1` does, and only under the conservative mode (`on`); asked
+/// for without it, the build stops instead of reading the switch as off.
+pub(crate) fn vd_switch(on: bool) -> Result<bool, String> {
+    let vd = std::env::var("TORAJS_VD_ALIAS").as_deref() == Ok("1");
+    if vd && !on {
+        return Err("TORAJS_VD_ALIAS=1 needs TORAJS_UNIT_CONSERVATIVE=1".to_string());
+    }
+    Ok(vd)
 }
 
 /// The name of the unit module at the built-in virtual path `path`.

@@ -42,10 +42,10 @@
 //! in `fn_table`) so the caller falls through to the next arm.
 
 use crate::ast::{Expr, ExprId};
-use crate::ssa::{Operand, Type};
+use crate::ssa::{InstKind, Operand, Type};
 use crate::ssa_lower::LowerCtx;
-use crate::ssa_lower_call_vtable_dispatch::SlotHead;
 use crate::ssa_lower_call_vtable_dispatch::widened::Wide;
+use crate::ssa_lower_call_vtable_dispatch::{SlotHead, vd};
 
 mod args;
 pub(crate) mod crossing;
@@ -228,10 +228,21 @@ fn lower_member_call(
         Some(_) => widened::clone_own(ctx, own, &typed_tys, &mut argv),
         None => own,
     };
+    // through an open class, the declaration the module binds at its end
+    let sig = ctx.fn_sig_ids.get(&fid).copied();
+    let vd = (slot.is_some() && rows.is_none() && clone.is_none() && !fn_name.contains("$$"))
+        .then_some(sig)
+        .flatten()
+        .filter(|_| vd::open(ctx, &cname))
+        .map(|sig| vd::decl(ctx, &cname, &method_name, sig));
     let typed = move |ctx: &mut LowerCtx<'_>, argv: Vec<Operand>| {
         let ret_ty = ctx.f_ret_type_hint(fid);
-        let (v, may_throw) = match (slot, ctx.fn_sig_ids.get(&fid).copied()) {
-            (Some(idx), Some(sig_id)) => (
+        let (v, may_throw) = match (slot, sig, vd) {
+            (_, _, Some(d)) => {
+                let call = InstKind::Call(d, argv);
+                (ctx.f.append_inst(ctx.cur_block, call, ret_ty, None), true)
+            }
+            (Some(idx), Some(sig_id), None) => (
                 crate::ssa_lower_call_vtable_dispatch::emit_vtable_call(
                     ctx, idx, sig_id, ret_ty, argv,
                 ),

@@ -2,6 +2,7 @@
 
 use crate::ast::ExprId;
 use crate::ssa_lower::LowerCtx;
+use std::collections::HashMap;
 
 /// The receiver's statically-settled slot target, or `None` to keep
 /// the polymorphic vtable path. Settled means: the receiver's static
@@ -65,14 +66,21 @@ pub(super) fn devirt_target(
 /// an override, so the call must read the slot. An open class of the
 /// conservative unit mode answers true whatever the program declares.
 pub(crate) fn overridden_below(ctx: &LowerCtx<'_>, base: &str, owners: &[String]) -> bool {
-    if ctx.ast.units.open.contains(base) {
-        return true;
-    }
+    ctx.ast.units.open.contains(base) || declared_below(&ctx.ast.class_parents, base, owners)
+}
+
+/// True iff some declarer in `owners` is a strict descendant of `base`
+/// in the program as written, open class or not.
+pub(crate) fn declared_below(
+    parents: &HashMap<String, Option<String>>,
+    base: &str,
+    owners: &[String],
+) -> bool {
     owners.iter().any(|c| {
         if c == base {
             return false;
         }
-        let mut cur = ctx.ast.class_parents.get(c).and_then(|p| p.clone());
+        let mut cur = parents.get(c).and_then(|p| p.clone());
         let mut depth = 0u32;
         while let Some(p) = cur {
             if depth > 64 {
@@ -81,7 +89,7 @@ pub(crate) fn overridden_below(ctx: &LowerCtx<'_>, base: &str, owners: &[String]
             if p == base {
                 return true;
             }
-            cur = ctx.ast.class_parents.get(&p).and_then(|q| q.clone());
+            cur = parents.get(&p).and_then(|q| q.clone());
             depth += 1;
         }
         false

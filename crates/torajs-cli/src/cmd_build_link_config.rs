@@ -87,7 +87,7 @@ fn compile_module_funcs<F: ObjectFormat, I: Complete + Glue>(
         funcs[fid.0 as usize].exported = true;
     }
     respell_runtime_literals::<F>(&mut funcs);
-    rewrite_extern_relocs::<F>(&mut funcs, &ssa_module.funcs);
+    rewrite_extern_relocs::<F>(&mut funcs, ssa_module);
     funcs.push(synthesize_obj_drop_sized::<F, I>());
     funcs.push(synthesize_obj_alloc::<F, I>());
     for cf in funcs.iter_mut() {

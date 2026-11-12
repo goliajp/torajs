@@ -230,7 +230,8 @@ pub(crate) fn has_signal(block: &Block) -> bool {
 
 /// The functions a table names, so that the runtime or a pointer call
 /// may reach them: vtable rows, method-table adapters, class drop fns,
-/// async frame descriptor rows.
+/// async frame descriptor rows; and the bodies `__vd_` declarations are
+/// bound to, whose callers name the declaration and read only the flag.
 pub(super) fn table_rows(module: &Module) -> impl Iterator<Item = FuncId> + '_ {
     let rows = (module.vtable_globals.iter()).flat_map(|v| v.fn_ids.iter().flatten().copied());
     let methods = (module.class_layouts.iter())
@@ -240,4 +241,5 @@ pub(super) fn table_rows(module: &Module) -> impl Iterator<Item = FuncId> + '_ {
     rows.chain(methods)
         .chain(module.class_drop_fns.iter().copied())
         .chain(frames)
+        .chain(module.vd_binds.iter().map(|(_, b)| *b))
 }
