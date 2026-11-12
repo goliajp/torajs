@@ -141,15 +141,15 @@ pub(crate) fn run(
     crate::ssa_lower_intrinsics_date::perf::declare(module, fn_table, ast);
     crate::ssa_lower_call_class_synth::fetch::declare_cell(module, fn_table, ast);
     crate::ssa_lower_intrinsics_fs::declare_errno(module, fn_table, ast);
+    crate::ssa_lower_call_class_synth_error::declare_eval_error(module, fn_table, ast);
     // Pass 0.4 — register every Pass-0 intrinsic's signature in
     // `fn_sig_ids`. The call-site coercion arm later (`Expr::Call`
     // lowering, F64↔I64 directions) needs the param type list to
     // decide whether to insert SiToFp / FpToSi at boundary, and it
-    // looks up the sig via `fn_sig_ids`. Without this, intrinsic
-    // calls like `Math.imul(0.1, 7)` skip coercion and pass an
-    // argument whose type does not match the signature. Walks every Func currently in `module.funcs` —
-    // since this runs before the user-decl pass, the only entries
-    // are the Pass-0 intrinsics declared above.
+    // looks up the sig via `fn_sig_ids`. Without this, intrinsic calls like
+    // `Math.imul(0.1, 7)` skip coercion and pass an argument whose type does
+    // not match the signature. Walks every Func currently in `module.funcs`:
+    // this runs before the user-decl pass, so those are the intrinsics above.
     let mut param_tys: Vec<Type> = Vec::new();
     // about a thousand entries, without a rehash at every doubling
     fn_sig_ids.reserve(module.funcs.len());
