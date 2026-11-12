@@ -1,10 +1,9 @@
 // The order of the AES-GCM conversions (WebIDL, Web Crypto §14.3.1 and
-// §18.4): the data is copied before the algorithm is read, so a getter
-// that changes it afterwards changes nothing; a data argument that is no
-// BufferSource rejects before any getter runs; the dictionary's members
-// are read after its name, in the order additionalData, iv, tagLength.
-// bun 1.4.4 encrypts the data as the iv getter left it; the expected
-// output is the specification's.
+// §18.4): the algorithm is normalized before the data is copied, so a
+// getter that changes the data is seen by the operation; a data argument
+// that is no BufferSource rejects before any getter runs; the
+// dictionary's members are read after its name, in the order
+// additionalData, iv, tagLength.
 function hex(buf: ArrayBuffer): string {
   return Array.from(new Uint8Array(buf))
     .map((b: number) => b.toString(16).padStart(2, "0"))

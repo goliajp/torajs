@@ -132,9 +132,9 @@ pub fn build_reachable(archives: &[&[u8]]) -> Result<Vec<u8>, BuildError> {
 
 /// [`build`] over archives already split into members (a container
 /// this crate does not parse, such as the GNU form an ELF target's
-/// archives come in), every member kept. The image carries no symbol
-/// index and no member tables at all: a link reads each member's own
-/// symbol table.
+/// archives come in or the COFF form a PE target's do), every member
+/// kept. The image carries no symbol index and no member tables at
+/// all: a link reads each member's own symbol table.
 pub fn build_from_members(archives: &[Vec<ArMember<'_>>]) -> Result<Vec<u8>, BuildError> {
     let live = archives.iter().map(|ms| vec![true; ms.len()]).collect();
     build_members_with(archives, BTreeMap::new(), live, &mut |_, _| {

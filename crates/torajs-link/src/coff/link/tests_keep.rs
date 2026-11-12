@@ -39,7 +39,7 @@ fn pdata() -> Sec<'static> {
 }
 
 /// A `.lib` of `members`, without linker members.
-fn lib(members: &[&[u8]]) -> Vec<u8> {
+pub(super) fn lib(members: &[&[u8]]) -> Vec<u8> {
     let mut out = b"!<arch>\n".to_vec();
     for (i, m) in members.iter().enumerate() {
         let name = format!("m{i}.obj/");
@@ -106,7 +106,7 @@ fn a_loaded_member_brings_its_non_comdat_sections_and_drops_unreached_comdats() 
     let archive = lib(&[&used, &unused]);
     let out = link_pe(&PeLinkInput {
         objects: vec![("o.obj", &o)],
-        libs: vec![&archive],
+        libs: PeLibs::Archives(vec![&archive]),
         entry: "start",
         crt_start: false,
     })

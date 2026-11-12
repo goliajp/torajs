@@ -67,7 +67,12 @@ pub use str_append::StrAppendLit;
 /// through an SSA declaration. Spelled the way Mach-O spells a C name,
 /// as the SSA spells its own (`torajs_core::ssa::RUNTIME_SYMBOLS`); the
 /// link configuration of another format respells exactly these.
-pub const RUNTIME_SYMBOLS: [&str; 3] = [cell::TLAB_SYM, rc_dec::DROP_SYM, binop::FMOD_SYM];
+pub const RUNTIME_SYMBOLS: [&str; 4] = [
+    cell::TLAB_SYM,
+    rc_dec::DROP_SYM,
+    binop::FMOD_SYM,
+    crate::isa::x86_64::CHKSTK_SYM,
+];
 
 /// Output of `compile_function` — raw aarch64 bytes + per-function
 /// reloc table, ready to hand off to torajs-obj (#7).

@@ -66,6 +66,7 @@
 use std::collections::BTreeSet;
 
 use torajs_codegen::CompiledFunction;
+use torajs_codegen::frame::FrameLayout;
 
 use crate::archives_merge::{ExtraDefined, MergedArchives, compute_required_members_cached};
 use crate::dead_strip_elide_columns::Columns;
@@ -164,16 +165,17 @@ pub struct ElidableSite {
     pub shape: SiteShape,
 }
 
-/// One conditional definition: a leaf fn named `sym` with body
-/// `bytes` (plus `relocs` — a loud-reject stub tail-branches into
-/// the landing pad) that, when applied, shadows the archive's
-/// definition — user-defined names win symbol resolution, so the
-/// member atom loses its in-edges.
+/// One conditional definition: a fn named `sym` with body `bytes`
+/// (plus `relocs` — a loud-reject stub branches into the landing pad)
+/// and the frame `frame` that body opens, that, when applied, shadows
+/// the archive's definition — user-defined names win symbol
+/// resolution, so the member atom loses its in-edges.
 #[derive(Debug, Clone)]
 pub struct GuardedStub {
     pub sym: Spelled,
     pub bytes: Vec<u8>,
     pub relocs: Vec<torajs_codegen::reloc::Reloc>,
+    pub frame: FrameLayout,
     pub guard: Guard,
 }
 
@@ -303,7 +305,6 @@ mod tests {
     use crate::dead_strip_elide_columns::columns_present;
     use crate::dead_strip_elide_work::Working;
     use crate::link_config::LinkConfig;
-    use torajs_codegen::frame::FrameLayout;
     use torajs_codegen::reloc::{CallTarget, Reloc, RelocKind};
 
     fn assume(
@@ -398,6 +399,7 @@ mod tests {
                 sym: "___torajs_hook".into(),
                 bytes: 0xD65F_03C0u32.to_le_bytes().to_vec(),
                 relocs: Vec::new(),
+                frame: FrameLayout::leaf_no_spill(),
                 guard: guard(),
             }],
             image: torajs_rtimage::image::build(&[]).unwrap().into(),

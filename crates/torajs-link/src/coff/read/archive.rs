@@ -47,9 +47,30 @@ impl From<ParseError> for CoffArError {
 pub enum CoffArMember<'a> {
     Object(ArMember<'a>),
     Import {
-        name: MemberName<'a>,
+        member: ArMember<'a>,
         import: ShortImport<'a>,
     },
+}
+
+impl<'a> CoffArMember<'a> {
+    /// Read `member` as an object or, when it starts with the import
+    /// object signatures and version 0, a short import.
+    pub fn classify(member: ArMember<'a>) -> Result<Self, CoffImportError> {
+        let is_import = ImportObjectHeader::has_signature(member.data)
+            && ImportObjectHeader::parse(member.data).is_ok_and(|h| h.version == 0);
+        if !is_import {
+            return Ok(CoffArMember::Object(member));
+        }
+        let import = ShortImport::parse(member.data)?;
+        Ok(CoffArMember::Import { member, import })
+    }
+
+    /// The member's name and bytes, as the archive holds them.
+    pub fn raw(&self) -> ArMember<'a> {
+        match *self {
+            CoffArMember::Object(member) | CoffArMember::Import { member, .. } => member,
+        }
+    }
 }
 
 /// A `.lib`, its members in file order and its symbol index.
@@ -106,27 +127,18 @@ pub fn parse_coff_archive(bytes: &[u8]) -> Result<CoffArchive<'_>, CoffArError> 
             .map(MemberName::new)
             .map_err(|_| CoffArError::NameNotUtf8 { offset: m.offset })?;
         at_offset.insert(m.offset, out.len());
-        out.push(member(name, m.data, m.offset)?);
+        let member = ArMember { name, data: m.data };
+        let member = CoffArMember::classify(member).map_err(|error| CoffArError::Import {
+            offset: m.offset,
+            error,
+        })?;
+        out.push(member);
     }
     let index = linker.index(&at_offset)?;
     Ok(CoffArchive {
         members: out,
         index,
     })
-}
-
-fn member<'a>(
-    name: MemberName<'a>,
-    data: &'a [u8],
-    offset: u32,
-) -> Result<CoffArMember<'a>, CoffArError> {
-    let is_import = ImportObjectHeader::has_signature(data)
-        && ImportObjectHeader::parse(data).is_ok_and(|h| h.version == 0);
-    if !is_import {
-        return Ok(CoffArMember::Object(ArMember { name, data }));
-    }
-    let import = ShortImport::parse(data).map_err(|error| CoffArError::Import { offset, error })?;
-    Ok(CoffArMember::Import { name, import })
 }
 
 impl<'a> LinkerMembers<'a> {

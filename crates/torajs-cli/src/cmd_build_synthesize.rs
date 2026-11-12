@@ -93,11 +93,10 @@ pub(crate) fn entry_site<I: Glue>(p: &str, funcs: &[CompiledFunction]) -> Option
 /// the link the same wrapper without that call.
 pub(crate) fn synthesize_main_argv_wrapper<F: ObjectFormat, I: Glue>() -> CompiledFunction {
     let argv_init = [F::SYMBOL_PREFIX, "__torajs_argv_init"].concat();
-    // the wrapper builds its own frame: `leaf_no_spill` keeps codegen
-    // from wrapping it in another
     hand_written(
         ENTRY_SYM.to_string(),
         I::entry_wrapper(&[argv_init, USER_MAIN_SYM.into()]),
+        I::ENTRY_FRAME,
         false,
     )
 }
@@ -115,6 +114,7 @@ pub(crate) fn synthesize_obj_drop_sized<F: ObjectFormat, I: Glue>() -> CompiledF
     hand_written(
         [F::SYMBOL_PREFIX, "__torajs_obj_drop_sized"].concat(),
         I::tail_jump([F::SYMBOL_PREFIX, "__torajs_free"].concat()),
+        FrameLayout::leaf_no_spill(),
         true,
     )
 }
@@ -129,16 +129,22 @@ pub(crate) fn synthesize_obj_alloc<F: ObjectFormat, I: Glue>() -> CompiledFuncti
     hand_written(
         [F::SYMBOL_PREFIX, "__torajs_obj_alloc"].concat(),
         I::tail_jump([F::SYMBOL_PREFIX, "__torajs_malloc"].concat()),
+        FrameLayout::leaf_no_spill(),
         true,
     )
 }
 
-fn hand_written(name: String, (bytes, relocs): Code, exported: bool) -> CompiledFunction {
+fn hand_written(
+    name: String,
+    (bytes, relocs): Code,
+    frame: FrameLayout,
+    exported: bool,
+) -> CompiledFunction {
     CompiledFunction {
         name,
         bytes,
         relocs,
-        frame: FrameLayout::leaf_no_spill(),
+        frame,
         exported,
     }
 }

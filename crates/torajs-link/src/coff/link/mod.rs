@@ -10,7 +10,8 @@
 //! and of the members the link synthesizes ([`crate::coff::crt`]) only
 //! those a reference reaches are linked.
 //!
-//! Nothing in `tr` calls this module yet, so no `tr` links it.
+//! Only a `tr` carrying a PE target's runtime image calls this module,
+//! so no other `tr` links it.
 
 mod check;
 mod patch;
@@ -22,17 +23,32 @@ mod resolve;
 #[cfg(test)]
 mod tests;
 #[cfg(test)]
+mod tests_config;
+#[cfg(test)]
 mod tests_crt;
+#[cfg(test)]
+mod tests_image;
 #[cfg(test)]
 mod tests_input;
 #[cfg(test)]
 mod tests_keep;
+#[cfg(test)]
+mod tests_program;
+#[cfg(test)]
+mod tests_shim;
+
+use torajs_rtimage::image::ImageError;
 
 use crate::coff::crt;
 use crate::coff::read::archive::CoffArError;
+use crate::coff::read::import::CoffImportError;
 use crate::coff::read::object::CoffMemberError;
 use crate::coff::write::image::write_pe;
 use crate::coff::write::layout::{PeImageError, PeLayout};
+use crate::coff::write::program::write_program_object;
+use crate::format::Pe;
+use crate::isa_relocs::{ForeignReloc, check_relocs};
+use crate::link_config::LinkConfig;
 use crate::member_record::RelocKind;
 use patch::{Addrs, section_bytes};
 use resolve::Loc;
@@ -44,7 +60,7 @@ pub struct PeLinkInput<'a> {
     /// errors.
     pub objects: Vec<(&'a str, &'a [u8])>,
     /// Archives searched in order for what the objects leave undefined.
-    pub libs: Vec<&'a [u8]>,
+    pub libs: PeLibs<'a>,
     /// The symbol the image starts at, or with `crt_start` the
     /// function the start code calls.
     pub entry: &'a str,
@@ -54,12 +70,37 @@ pub struct PeLinkInput<'a> {
     pub crt_start: bool,
 }
 
+/// The archives a link searches, in search order.
+#[derive(Debug, Clone)]
+pub enum PeLibs<'a> {
+    /// `.lib` files as written.
+    Archives(Vec<&'a [u8]>),
+    /// The runtime image of `.lib` files ([`build_pe_image`]): the same
+    /// members in the same order, without the linker members a link
+    /// does not read.
+    ///
+    /// [`build_pe_image`]: crate::coff::read::image::build_pe_image
+    Image(&'a [u8]),
+}
+
 #[derive(Debug)]
 pub enum PeLinkError {
+    /// A user function compiled for an instruction set other than x64.
+    ForeignReloc(ForeignReloc),
     /// Input `input` (objects first, then archives) is no `.lib`.
     Archive {
         input: usize,
         err: CoffArError,
+    },
+    /// The runtime image does not parse.
+    Image(ImageError),
+    /// A member of the runtime image's archive `input` (counted as in
+    /// [`PeLinkError::Archive`]) has the import signatures but does not
+    /// decode as a short import.
+    Import {
+        input: usize,
+        member: String,
+        err: CoffImportError,
     },
     Member {
         input: usize,
@@ -166,4 +207,26 @@ pub fn link_pe(input: &PeLinkInput<'_>) -> Result<PeLinked, PeLinkError> {
         base_relocs,
         entry_va,
     })
+}
+
+/// Link `cfg`'s program, written as one object, against its runtime
+/// image into the bytes of an image entered at the start code, which
+/// calls `cfg.entry` as `main`.
+///
+/// The elide's sites and stubs are not read: every site keeps the call
+/// it was compiled with, to the runtime's own definition. The image
+/// carries no symbol table and no signature, so `strip_member_symbols`
+/// and `codesign_ident` have nothing to act on, and the link takes only
+/// what the start code reaches whether `dead_strip` is set or not.
+#[inline]
+pub fn link_pe_config(cfg: &LinkConfig<Pe>) -> Result<Vec<u8>, PeLinkError> {
+    check_relocs(cfg.isa(), &cfg.funcs).map_err(PeLinkError::ForeignReloc)?;
+    let program = write_program_object(cfg);
+    let input = PeLinkInput {
+        objects: vec![("program", &program)],
+        libs: PeLibs::Image(&cfg.image),
+        entry: &cfg.entry,
+        crt_start: true,
+    };
+    link_pe(&input)?.write().map_err(PeLinkError::Layout)
 }

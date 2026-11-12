@@ -141,7 +141,7 @@ pub(crate) fn append_dispatch_stubs<F: ObjectFormat, I: Glue>(
             name: [F::SYMBOL_PREFIX, name].concat(),
             bytes,
             relocs,
-            frame: FrameLayout::leaf_no_spill(),
+            frame: I::REJECT_FRAME,
             exported: true,
         });
     }
@@ -182,15 +182,21 @@ pub(crate) fn regexp_world_stubs<F: ObjectFormat, I: Glue>(
     .into_iter()
     .filter(|(on, _)| *on)
     .map(|(_, sym)| {
-        let (bytes, relocs) = if protocol_zero && sym == "__torajs_regexp_protocol_call" {
-            (I::ANSWER_ZERO.to_vec(), Vec::new())
+        let (bytes, relocs, frame) = if protocol_zero && sym == "__torajs_regexp_protocol_call" {
+            (
+                I::ANSWER_ZERO.to_vec(),
+                Vec::new(),
+                FrameLayout::leaf_no_spill(),
+            )
         } else {
-            reject_stub_body::<F, I>(9)
+            let (bytes, relocs) = reject_stub_body::<F, I>(9);
+            (bytes, relocs, I::REJECT_FRAME)
         };
         GuardedStub {
             sym: [F::SYMBOL_PREFIX, sym].concat().into(),
             bytes,
             relocs,
+            frame,
             guard: Guard::Symbols(Vec::new()),
         }
     })
@@ -219,7 +225,7 @@ pub(crate) fn append_absent_settle_stub<F: ObjectFormat, I: Glue>(
             name: [F::SYMBOL_PREFIX, "__torajs_obj_absent_settle"].concat(),
             bytes,
             relocs,
-            frame: FrameLayout::leaf_no_spill(),
+            frame: I::REJECT_FRAME,
             exported: true,
         });
     }

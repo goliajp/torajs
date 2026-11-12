@@ -12,9 +12,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `Isa`, `Os`, `Env`, `Format`, `Profile` and `Status`, the dimensions
   of a target.
 - `TargetSpec` and `TABLE`, one row per known triple:
-  `aarch64-apple-darwin` and `aarch64-unknown-linux-musl` implemented;
-  `x86_64-apple-darwin`, `x86_64-unknown-linux-musl`,
-  `x86_64-pc-windows-msvc`, `wasm32-wasip2` and
+  `aarch64-apple-darwin`, `aarch64-unknown-linux-musl`,
+  `x86_64-unknown-linux-musl`, `x86_64-apple-darwin` and
+  `x86_64-pc-windows-msvc` implemented; `wasm32-wasip2` and
   `wasm32-unknown-unknown` planned.
 - `Target`, a row of `TABLE`, with `parse` / `FromStr`, `host`,
   `Display` (the triple) and one accessor per dimension; `implemented`

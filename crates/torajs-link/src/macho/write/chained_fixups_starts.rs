@@ -20,7 +20,7 @@ use super::chained_fixups::{
 /// to and lands directly in the format-6 `target` field. Used for
 /// the `__DATA_CONST` tables' absolute slots (class_layouts / name
 /// tables / baked regex) and member `__DATA,*` rebases.
-pub(crate) type RebaseTarget = (u64, u64);
+pub(crate) type RebaseTarget = crate::program_tables::PointerSlot;
 
 /// Pre-encoded `dyld_chained_starts_in_segment` blob together
 /// with the per-slot 8-byte chain link values the emit pass

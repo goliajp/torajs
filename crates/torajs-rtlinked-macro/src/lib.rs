@@ -34,10 +34,12 @@
 #![feature(proc_macro_tracked_path)]
 
 use std::cell::RefCell;
+use std::fmt::Debug;
 use std::rc::Rc;
 use std::time::SystemTime;
 
 use proc_macro::{Literal, TokenStream, TokenTree, tracked};
+use torajs_link::coff::read::image::build_pe_image;
 use torajs_link::elf::read::image::build_elf_image;
 use torajs_link::format::MachOCpu;
 use torajs_link::rtlinked_build::build_rtlinked_image;
@@ -94,15 +96,19 @@ fn prestripped(paths: &[String], mac: &str) -> Rc<[u8]> {
     })
 }
 
-/// The runtime image of the ELF archives at `paths`: every member,
-/// as the archives hold it.
-fn elf_image(paths: &[String], mac: &str) -> Rc<[u8]> {
+/// The runtime image `build` makes of the ELF or PE archives at
+/// `paths`: every member, as the archives hold it.
+fn member_image<E: Debug>(
+    paths: &[String],
+    mac: &str,
+    build: fn(&[&[u8]]) -> Result<Vec<u8>, E>,
+) -> Rc<[u8]> {
     let archives: Vec<Vec<u8>> = paths
         .iter()
         .map(|p| std::fs::read(p).unwrap_or_else(|e| panic!("{mac}: read {p}: {e}")))
         .collect();
     let borrowed: Vec<&[u8]> = archives.iter().map(Vec::as_slice).collect();
-    build_elf_image(&borrowed)
+    build(&borrowed)
         .unwrap_or_else(|e| panic!("{mac}: {e:?}"))
         .into()
 }
@@ -184,9 +190,10 @@ pub fn runtime_image(input: TokenStream) -> TokenStream {
             check_member_cpus(&image, target);
             image
         }
-        Format::Elf64 => elf_image(&paths, "runtime_image!"),
-        // only implemented targets parse, and none of them uses these
-        Format::Pe | Format::WasmComponent => {
+        Format::Elf64 => member_image(&paths, "runtime_image!", build_elf_image),
+        Format::Pe => member_image(&paths, "runtime_image!", build_pe_image),
+        // only implemented targets parse, and none of them uses this
+        Format::WasmComponent => {
             unreachable!("runtime_image!: no implemented target is {format:?}")
         }
     };

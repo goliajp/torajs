@@ -47,10 +47,10 @@ use crate::reloc::{CallTarget, Reloc, RelocKind};
 use crate::unwind::Step;
 
 /// The stack probe in the Mach-O spelling every extern name of the
-/// emitters takes (`_` + the symbol). Nothing respells it yet: the PE
-/// link, once tr calls it, has to resolve it to the `__chkstk` its CRT
-/// supplies, as the ELF path respells the runtime's literal names.
-pub(super) const CHKSTK_SYM: &str = "___chkstk";
+/// emitters takes (`_` + the symbol). It is one of the codegen's
+/// runtime symbols, so a PE link respells it to the `__chkstk` its CRT
+/// supplies.
+pub(crate) const CHKSTK_SYM: &str = "___chkstk";
 
 /// The smallest move of rsp that takes the probe: one page.
 const PROBE_FROM: u32 = 4096;

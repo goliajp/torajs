@@ -89,6 +89,7 @@ pub(crate) mod member_data_rebase_layout;
 pub mod member_record;
 pub mod os_darwin;
 pub mod phase_timer;
+pub mod program_tables;
 pub mod resolve;
 pub mod rtlinked_build;
 mod rtlinked_build_encode;

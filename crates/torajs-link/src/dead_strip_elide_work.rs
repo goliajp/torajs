@@ -2,7 +2,6 @@
 //! chosen sites patched, columns dropped and stubs appended.
 
 use torajs_codegen::CompiledFunction;
-use torajs_codegen::frame::FrameLayout;
 
 use crate::dead_strip_elide::{ElidableSite, GuardedStub};
 use crate::dead_strip_elide_columns::{Columns, without_columns};
@@ -151,7 +150,7 @@ impl Working {
                     name: stub.sym.to_string(),
                     bytes: stub.bytes.clone(),
                     relocs: stub.relocs.clone(),
-                    frame: FrameLayout::leaf_no_spill(),
+                    frame: stub.frame,
                     exported: true,
                 });
             }

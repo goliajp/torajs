@@ -4,14 +4,14 @@
 use torajs_pe::IMAGE_REL_AMD64_ADDR64;
 
 use super::TEXT;
-use super::obj::{Obj, RDATA, To};
-use crate::coff::link::{PeLinkInput, PeLinked, link_pe};
+use crate::coff::link::{PeLibs, PeLinkInput, PeLinked, link_pe};
+use crate::coff::write::object::{Object, RDATA, Target};
 
 /// `main` and `cb` (each a `ret`, 16 bytes apart) and the list
 /// `.CRT$XLA` null, `.CRT$XLB` `cb`; `xla` defines `__xl_a` on the
 /// null, as `tlssup.obj` does.
 fn program(xla: bool) -> Vec<u8> {
-    let mut o = Obj::default();
+    let mut o = Object::default();
     let mut code = vec![0xcc; 17];
     code[0] = 0xc3;
     code[16] = 0xc3;
@@ -23,7 +23,7 @@ fn program(xla: bool) -> Vec<u8> {
         o.define("__xl_a", a, 0, true, false);
     }
     let b = o.section(".CRT$XLB", RDATA, 8, vec![0; 8]);
-    o.reloc(b, 0, IMAGE_REL_AMD64_ADDR64, To::Name("cb".into()));
+    o.reloc(b, 0, IMAGE_REL_AMD64_ADDR64, Target::Name("cb".into()));
     o.bytes()
 }
 
@@ -38,7 +38,7 @@ fn an_inputs_list_null_does_not_hide_its_callbacks() {
         let obj = program(xla);
         let out = link_pe(&PeLinkInput {
             objects: vec![("t.obj", &obj)],
-            libs: Vec::new(),
+            libs: PeLibs::Archives(Vec::new()),
             entry: "main",
             crt_start: false,
         })

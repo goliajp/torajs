@@ -95,6 +95,7 @@ fn fn_kind_stubs<F: ObjectFormat, I: Glue>(module: &Module) -> Vec<GuardedStub> 
             sym: [F::SYMBOL_PREFIX, sym].concat().into(),
             bytes,
             relocs,
+            frame: I::REJECT_FRAME,
             guard: Guard::Symbols(Vec::new()),
         });
     }

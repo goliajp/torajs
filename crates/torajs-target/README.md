@@ -25,7 +25,7 @@ let t: Target = "aarch64-unknown-linux-musl".parse().unwrap();
 assert_eq!(t.format(), Format::Elf64);
 assert_eq!(t.profile(), Profile::Native);
 assert!(t.profile().available().contains(Capability::Spawn));
-assert!("x86_64-pc-windows-msvc".parse::<Target>().is_err());
+assert!("wasm32-wasip2".parse::<Target>().is_err());
 ```
 
 ## License

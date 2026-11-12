@@ -52,17 +52,8 @@ pub(crate) fn compute_data_region_plan<F: ObjectFormat>(
 ) -> Result<DataRegionPlan, ArchiveLayoutError> {
     // e8 + W-J A3c __DATA_CONST — class_layouts + fn_name_table +
     // class_name_table + baked regex rodata (absolute pointers).
-    let data_const_layout = compute_data_const_layout(
-        &cfg.class_layouts,
-        cfg.force_emit_class_layouts_globals,
-        &cfg.fn_name_globals,
-        cfg.force_emit_fn_name_globals,
-        &cfg.class_names,
-        cfg.force_emit_class_names_globals,
-        &cfg.baked_regex_entries,
-        tp.text_vmsize as u32,
-        F::IMAGE_BASE + tp.text_vmsize,
-    );
+    let data_const_layout =
+        compute_data_const_layout(cfg, tp.text_vmsize as u32, F::IMAGE_BASE + tp.text_vmsize);
     let has_data_const = data_const_layout.has_data_const;
     let data_file_offset = if tp.has_dyld {
         data_const_layout.segment_file_offset + data_const_layout.segment_filesize as u32

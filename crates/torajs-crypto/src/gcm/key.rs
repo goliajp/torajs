@@ -204,6 +204,23 @@ impl Core {
         tag
     }
 
+    /// Clears the stack below the caller's frame that an unscrubbed seal
+    /// or open ran on, if the AArch64 engine did the work: what the
+    /// compiler spilled there of round keys, hash powers, hash states, the
+    /// tag mask and keystream can only be found by clearing the whole
+    /// depth. The caller must hold none of these itself.
+    #[inline(always)]
+    fn scrub_stack(&self) {
+        #[cfg(all(
+            target_arch = "aarch64",
+            target_endian = "little",
+            not(torajs_crypto_portable)
+        ))]
+        if matches!(self.engine, Engine::Arm(_)) {
+            aarch64::Gcm::scrub_stack();
+        }
+    }
+
     fn lengths_ok(iv: &[u8], aad: &[u8], data: &[u8]) -> bool {
         !iv.is_empty()
             && iv.len() as u64 <= MAX_AUX_LEN
@@ -217,6 +234,21 @@ impl Core {
         aad: &[u8],
         in_out: &mut [u8],
     ) -> Result<[u8; TAG_LEN], AeadError> {
+        let tag = self.seal_unscrubbed(iv, aad, in_out);
+        self.scrub_stack();
+        tag
+    }
+
+    /// [`Core::seal`] without the stack clearing. Never inlined, so that
+    /// every secret it holds stays in its own frame or below, where the
+    /// clearing reaches, and none in its caller's.
+    #[inline(never)]
+    pub(super) fn seal_unscrubbed(
+        &self,
+        iv: &[u8],
+        aad: &[u8],
+        in_out: &mut [u8],
+    ) -> Result<[u8; TAG_LEN], AeadError> {
         if !Self::lengths_ok(iv, aad, in_out) {
             return Err(AeadError);
         }
@@ -225,6 +257,21 @@ impl Core {
     }
 
     pub(super) fn open(
+        &self,
+        iv: &[u8],
+        aad: &[u8],
+        in_out: &mut [u8],
+        tag: &[u8],
+    ) -> Result<(), AeadError> {
+        let verdict = self.open_unscrubbed(iv, aad, in_out, tag);
+        self.scrub_stack();
+        verdict
+    }
+
+    /// [`Core::open`] without the stack clearing, never inlined for the
+    /// reason given at [`Core::seal_unscrubbed`].
+    #[inline(never)]
+    pub(super) fn open_unscrubbed(
         &self,
         iv: &[u8],
         aad: &[u8],

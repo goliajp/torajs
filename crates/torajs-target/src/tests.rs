@@ -16,7 +16,7 @@ fn implemented_rows_round_trip_through_parse() {
         assert_eq!(Target::parse(t.triple()), Ok(t));
         n += 1;
     }
-    assert_eq!(n, 4);
+    assert_eq!(n, 5);
 }
 
 #[test]
@@ -157,13 +157,13 @@ fn display_forms() {
     assert_eq!(
         text(&shown(&Implemented)),
         "aarch64-apple-darwin, aarch64-unknown-linux-musl, x86_64-unknown-linux-musl, \
-         x86_64-apple-darwin"
+         x86_64-apple-darwin, x86_64-pc-windows-msvc"
     );
     assert_eq!(
         text(&shown(&TargetError::NotYetSupported("wasm32-wasip2"))),
         "target `wasm32-wasip2` is not yet supported \
          (supported: aarch64-apple-darwin, aarch64-unknown-linux-musl, \
-         x86_64-unknown-linux-musl, x86_64-apple-darwin)"
+         x86_64-unknown-linux-musl, x86_64-apple-darwin, x86_64-pc-windows-msvc)"
     );
 }
 

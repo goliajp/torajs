@@ -21,9 +21,10 @@
 //! program's code would then no longer show every way in.
 
 use torajs_codegen::CompiledFunction;
+use torajs_codegen::frame::FrameLayout;
 use torajs_codegen::reloc::{CallTarget, RelocKind};
 use torajs_link::link_config::{Guard, GuardedStub};
-use torajs_target::{Capability, CapabilitySet};
+use torajs_target::{Capability, CapabilitySet, Format, Target};
 
 use crate::cmd_build_glue::Glue;
 
@@ -101,6 +102,22 @@ pub(crate) fn link_passes_on(deny: CapabilitySet) -> Result<(), String> {
     passes_off(deny, |v| std::env::var_os(v))
 }
 
+/// Why `deny` cannot hold for `target`, if it cannot: a PE link writes
+/// no stub, so a denied kernel would link as it is and the capability
+/// would be granted silently, refused only by that runtime's sockets
+/// failing with `ENOSYS`, not by `NotCapable`.
+pub(crate) fn format_places_stubs(deny: CapabilitySet, target: Target) -> Result<(), String> {
+    if deny.is_empty() || target.format() != Format::Pe {
+        return Ok(());
+    }
+    Err(format!(
+        "`--deny-net` is not available for `{target}`: a PE link places no stub \
+         that refuses the network kernels, so fetch would not reject with \
+         NotCapable (that runtime has no network yet; its socket calls fail \
+         with ENOSYS); build without it"
+    ))
+}
+
 /// Whether some fn in `funcs` names `sym` in a reloc.
 fn named(funcs: &[CompiledFunction], sym: &str) -> bool {
     (funcs.iter().flat_map(|f| &f.relocs)).any(|r| match &r.kind {
@@ -137,6 +154,7 @@ pub(crate) fn deny_stubs<I: Glue>(
                 sym: sym.into(),
                 bytes,
                 relocs,
+                frame: FrameLayout::leaf_no_spill(),
                 guard,
             }
         })
@@ -214,6 +232,18 @@ mod tests {
         assert!(passes_off(CapabilitySet::empty(), env(&off)).is_ok());
     }
 
+    #[test]
+    fn deny_on_a_pe_target_is_an_error() {
+        let pe = Target::parse("x86_64-pc-windows-msvc").unwrap();
+        let e = format_places_stubs(DENY_NET, pe).unwrap_err();
+        assert!(e.contains("x86_64-pc-windows-msvc"), "{e}");
+        assert!(format_places_stubs(CapabilitySet::empty(), pe).is_ok());
+        for triple in ["aarch64-apple-darwin", "x86_64-unknown-linux-musl"] {
+            let t = Target::parse(triple).unwrap();
+            assert!(format_places_stubs(DENY_NET, t).is_ok(), "{triple}");
+        }
+    }
+
     fn caller_of(sym: &str) -> Vec<CompiledFunction> {
         vec![CompiledFunction {
             name: "_main_user".to_string(),
@@ -224,7 +254,7 @@ mod tests {
                     target: CallTarget::Extern(sym.to_string()),
                 },
             }],
-            frame: torajs_codegen::frame::FrameLayout::leaf_no_spill(),
+            frame: FrameLayout::leaf_no_spill(),
             exported: false,
         }]
     }

@@ -6,17 +6,17 @@ use std::collections::HashMap;
 use super::{Placed, Seg, TextPart, align_up, max_align, place_kind, tls_align};
 use crate::elf::link::pool::Pool;
 use crate::elf::link::reach::{Live, SymKey};
-use crate::elf::link::tables::{Tables, lay_tables};
 use crate::format::{Elf64, ObjectFormat};
 use crate::isa_arm64::TEXT_FN_ALIGN;
 use crate::link_config::LinkConfig;
 use crate::member_record::SectionKind;
+use crate::program_tables::{ProgramTables, lay_program_tables};
 
 /// What `.rodata` holds, and where.
 pub(super) struct RoPart<'a> {
     pub(super) vaddr: u64,
     pub(super) len: u64,
-    pub(super) tables: Tables,
+    pub(super) tables: ProgramTables,
     pub(super) tables_off: u64,
     pub(super) got_off: u64,
     pub(super) got: HashMap<(SymKey<'a>, i64), u64>,
@@ -36,7 +36,7 @@ pub(super) fn place_ro<'a>(
     let vaddr = align_up(text.vaddr + text.len, page) + text.len % page;
     let cur = place_kind(pool, live, SectionKind::ReadOnly, Seg::Ro, 0, 1, sections);
     let tables_off = align_up(cur, 16);
-    let tables = lay_tables(cfg, tables_off as u32, vaddr + tables_off);
+    let tables = lay_program_tables(cfg, tables_off as u32, vaddr + tables_off);
     let got_off = align_up(tables_off + u64::from(tables.total), 8);
     let got: HashMap<_, _> = (live.got.iter().enumerate())
         .map(|(i, k)| (*k, i as u64))

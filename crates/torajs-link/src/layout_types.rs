@@ -11,7 +11,6 @@
 use std::collections::BTreeMap;
 
 use crate::archives_merge::{ArchiveLinkError, ArchiveMergeError};
-use crate::fn_name_table_layout::FnNameTableLayout;
 use crate::macho::read::archive::MemberSymtabError;
 use crate::macho::read::member_apply::MemberRelocApplyError;
 use crate::macho::read::member_reloc::MemberRelocError;
@@ -180,22 +179,6 @@ pub struct ArchiveLayout {
     /// are relative (`target - table_base`), so the region needs no
     /// dyld fixup; see `user_vtables_layout`.
     pub user_vtables_layout: UserVtablesLayout,
-    /// Fn-name registry Phase 2 Step 3b.3 — `__torajs_fn_name_table[]` +
-    /// `__torajs_fn_name_table_count` placement inside `__DATA_CONST`,
-    /// after class_layouts. Mirror of
-    /// `data_const_layout.fn_name_table_layout` for the
-    /// `apply_fn_name_table_overrides` / `build_fn_name_table_payload`
-    /// emit path that needs the layout directly. Empty layout
-    /// (`total_size == 0`) when `cfg.fn_name_globals.is_empty()`.
-    pub fn_name_table_layout: FnNameTableLayout,
-    /// W-J Phase A3c — `__torajs_class_name_table[]` +
-    /// `__torajs_n_class_names` placement inside `__DATA_CONST`,
-    /// after `fn_name_table_layout`. Mirror of
-    /// `data_const_layout.class_name_table_layout` for the
-    /// `apply_class_name_table_overrides` /
-    /// `build_class_name_table_payload` emit path. Empty layout
-    /// (`total_size == 0`) when `cfg.class_names.is_empty()`.
-    pub class_name_table_layout: super::class_name_table_layout::ClassNameTableLayout,
     /// SD-4c-prereq+e8 — `__DATA_CONST` segment placement +
     /// `has_data_const` flag. When `has_data_const` is false the
     /// emit pass skips every `__DATA_CONST` emit hook so the binary

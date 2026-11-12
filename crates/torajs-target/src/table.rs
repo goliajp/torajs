@@ -53,7 +53,7 @@ pub const TABLE: &[TargetSpec] = &[
         env: Env::Msvc,
         format: Format::Pe,
         profile: Profile::Native,
-        status: Status::Planned,
+        status: Status::Implemented,
     },
     TargetSpec {
         triple: "wasm32-wasip2",

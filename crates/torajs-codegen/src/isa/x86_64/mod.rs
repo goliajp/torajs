@@ -47,6 +47,7 @@ mod entry_tests;
 #[cfg(test)]
 mod fp_tests;
 mod frame;
+pub(crate) use frame::CHKSTK_SYM;
 #[cfg(test)]
 mod frame_tests;
 mod inst;

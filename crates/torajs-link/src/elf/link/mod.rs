@@ -15,7 +15,6 @@ mod start;
 mod start_x86_64;
 mod syms;
 mod symtab;
-mod tables;
 mod user;
 
 use torajs_elf::{PF_R, PF_W, PF_X};
@@ -24,11 +23,12 @@ use torajs_rtimage::image::{Image, ImageError};
 use crate::elf::read::member_obj::{ElfMachine, ElfMemberError};
 use crate::elf::write::image::{ElfImage, ElfImageError, Segment, TlsTemplate, write_elf};
 use crate::elf::write::symtab::ElfSym;
-use crate::format::Elf64;
+use crate::format::{Elf64, ObjectFormat};
 use crate::isa_arm64::PageOff12Misaligned;
 use crate::isa_relocs::{ForeignReloc, check_relocs};
 use crate::link_config::LinkConfig;
 use crate::member_record::{MemberObject, RelocKind, SectionKind};
+use crate::program_tables::program_table_bytes;
 use crate::resolve::SymLookup;
 use layout::Seg;
 use pool::Pool;
@@ -153,7 +153,17 @@ pub fn link_elf(mut cfg: LinkConfig<Elf64>) -> Result<Vec<u8>, ElfLinkError> {
     }
 
     write_members(&pool, &live, &layout, &syms, [&mut text, &mut ro, &mut rw])?;
-    let tables = tables::table_bytes(cfg, &layout.tables, &layout.fn_vaddrs);
+    // the static executable sits at its link address, so each pointer
+    // slot holds its target's address and nothing tells a loader about it
+    let base = Elf64::IMAGE_BASE;
+    let slots = (layout.tables.pointer_slots(&layout.fn_vaddrs, base))
+        .map(|s| -> Vec<u64> { s.into_iter().map(|(_, off)| base + off).collect() });
+    let tables = program_table_bytes(
+        cfg,
+        &layout.tables,
+        &layout.fn_vaddrs,
+        slots.each_ref().map(Vec::as_slice),
+    );
     ro[layout.tables_off as usize..][..tables.len()].copy_from_slice(&tables);
     for (key, i) in &layout.got {
         let v = syms

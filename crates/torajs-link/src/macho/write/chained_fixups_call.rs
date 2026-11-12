@@ -11,12 +11,8 @@ use super::chained_fixups::{
 use super::chained_fixups_starts::RebaseTarget;
 use super::chained_fixups_starts::round_up_4;
 use super::data_const_layout::DataConstLayout;
-use crate::class_name_table_layout::class_name_table_rebase_targets_from_layouts;
-use crate::fn_name_table_layout::fn_name_table_rebase_targets_from_layouts;
 use crate::format::{MachO, ObjectFormat};
 use crate::layout_types::ArchiveLayout;
-use crate::user_class_layouts_layout::compute_class_layouts_rebase_targets;
-use crate::user_regex_baked_layout::compute_user_regex_baked_rebase_targets;
 
 /// Args bundle for [`compute_chained_fixups_outputs`] — keeps the
 /// archive_link call site to a handful of lines while still
@@ -155,39 +151,19 @@ pub fn recompute_chained_fixups_with_data_rebase(
     // (__DATA_CONST?) + (__DATA?) + __LINKEDIT.
     let segment_count = 3 + u32::from(has_dyld) + u32::from(has_data_const);
     let data_seg_idx: u32 = if has_data_const { 3 } else { 2 };
-    let class_layouts_rebase_targets = compute_class_layouts_rebase_targets(
-        &layout.data_const_layout.class_layouts_layout,
-        &layout.fn_vaddrs,
-        layout.data_const_layout.segment_vmaddr,
-        MachO::IMAGE_BASE,
-    );
-    // Step 3b.4 + W-J A3c — mirror archive_link.rs walk order:
-    // class_layouts + fn_name_table + class_name_table + baked regex.
-    // The recompute path must produce the same combined list so per-
-    // slot link values stay indexed-aligned with text_rebase_link_values
-    // after the data-rebase round-trip.
-    let fn_name_table_rebase_targets = fn_name_table_rebase_targets_from_layouts(
-        &layout.data_const_layout.fn_name_table_layout,
-        &layout.fn_vaddrs,
-        &layout.user_strings_layout,
-        layout.data_const_layout.segment_vmaddr,
-        MachO::IMAGE_BASE,
-    );
-    let class_name_table_rebase_targets = class_name_table_rebase_targets_from_layouts(
-        &layout.data_const_layout.class_name_table_layout,
-        &layout.user_strings_layout,
-        layout.data_const_layout.segment_vmaddr,
-        MachO::IMAGE_BASE,
-    );
-    let baked_regex_rebase_targets = compute_user_regex_baked_rebase_targets(
-        &layout.data_const_layout.baked_regex_layout,
-        layout.data_const_layout.segment_vmaddr,
-        MachO::IMAGE_BASE,
-    );
-    let mut combined_text_rebase = class_layouts_rebase_targets;
-    combined_text_rebase.extend(fn_name_table_rebase_targets);
-    combined_text_rebase.extend(class_name_table_rebase_targets);
-    combined_text_rebase.extend(baked_regex_rebase_targets);
+    // the same walk as `assemble_text_rebase_targets`, so per-slot link
+    // values stay index-aligned with `text_rebase_link_values` after
+    // the data-rebase round-trip
+    let combined_text_rebase = layout
+        .data_const_layout
+        .tables
+        .rebase_targets(
+            &layout.fn_vaddrs,
+            &layout.user_strings_layout,
+            layout.data_const_layout.segment_vmaddr,
+            MachO::IMAGE_BASE,
+        )
+        .concat();
     let tlv_thunk_offsets: Vec<u64> = layout
         .tlv_descriptors
         .iter()

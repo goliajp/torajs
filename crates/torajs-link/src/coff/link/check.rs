@@ -4,6 +4,20 @@
 //! where one of the two is outside a COMDAT, which lld reports as a
 //! duplicate symbol. Members are taken in input order, so the error
 //! reported is the same on every run.
+//!
+//! Two kinds of loss are not errors: a program object's definition
+//! overrides a `.lib` or synthesized member's, even when another of the
+//! member's names loaded it (as on the Mach-O and ELF links), and a
+//! definition in a later archive loses to an earlier archive's (as on
+//! the ELF link; Mach-O keeps the first only for the allocator shim). Both
+//! hold for a COMDAT copy too, since rustc places every function in a
+//! `NODUPLICATES` one. Every runtime archive bundles its own copy of
+//! the standard library, rustc's allocator shim among it, and the
+//! archive that overrides those (the panic runtime: the global
+//! allocator, the panic handler, the personality routine) leads the
+//! search order, so its definitions are the ones every caller reaches.
+//! A later archive's copy still loads whenever the member holding it
+//! defines a name nothing earlier does.
 
 use std::collections::HashSet;
 
@@ -39,6 +53,9 @@ fn check_comdats(pool: &Pool<'_>, loaded: &[u32]) -> Result<(), PeLinkError> {
             let Some(winner) = pool.winner(sym.name).filter(|&w| w != key) else {
                 continue;
             };
+            if excused(pool, key, winner) {
+                continue;
+            }
             let Some(theirs) = winner_section(pool, winner) else {
                 continue;
             };
@@ -62,7 +79,8 @@ fn check_comdats(pool: &Pool<'_>, loaded: &[u32]) -> Result<(), PeLinkError> {
 
 /// Every global a loaded member defines in a section or as an absolute
 /// value that lost to another loaded member's definition, refused
-/// unless both sit in COMDATs (which [`check_comdats`] judged).
+/// unless both sit in COMDATs (which [`check_comdats`] judged) or the
+/// loss is [`excused`].
 fn check_duplicates(
     pool: &Pool<'_>,
     members: &[u32],
@@ -85,6 +103,7 @@ fn check_duplicates(
                 continue;
             };
             if loaded.contains(&winner.member)
+                && !excused(pool, ours, winner)
                 && !(in_comdat(pool, ours) && in_comdat(pool, winner))
             {
                 return Err(PeLinkError::DuplicateSymbol {
@@ -96,6 +115,14 @@ fn check_duplicates(
         }
     }
     Ok(())
+}
+
+/// Whether `ours` losing to `winner` is no error: a member that is
+/// not an object named on the link loses to one that is, or to an
+/// earlier archive's member.
+fn excused(pool: &Pool<'_>, ours: SymRef, winner: SymRef) -> bool {
+    let input = |r: SymRef| pool.members[r.member as usize].input;
+    !pool.is_object(ours.member) && (pool.is_object(winner.member) || input(winner) < input(ours))
 }
 
 /// Whether row `r` is defined in a COMDAT section.
