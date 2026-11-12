@@ -246,7 +246,8 @@ pub(super) fn mint_generator_any_twins(ast: &mut Ast) -> bool {
                 && !name.starts_with(PREFIX)
                 && (ast.recompile_requests.contains(name)
                     || (escaped.contains(name.as_str())
-                        || handed_this.contains(name.as_str()))
+                        || handed_this.contains(name.as_str())
+                            && !name.starts_with(super::stmt::GEN_METHOD_PREFIX))
                         && lossy(params))
                 && !linked.iter().any(|(_, g)| g == name)
                 && !holds_wrapper(ast, body, &by_eid) =>
@@ -329,6 +330,9 @@ fn escaped_names(ast: &Ast) -> HashSet<&str> {
 /// where `this` is `any`; the checker would ask for the generator's
 /// twin there and the whole program would compile a second time.
 /// Minting it now costs one twin the prune drops when nothing reaches it.
+/// A hoisted generator method is left to the request: its forwarder
+/// hands it `this`, and its body may still read its home through the
+/// marker the class desugar rewrites only in the original.
 fn handed_this_names(ast: &Ast) -> HashSet<&str> {
     ast.exprs
         .iter()
