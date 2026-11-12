@@ -6,7 +6,7 @@ use super::state::{Closing, State};
 use crate::cipher_suite::CipherSuite;
 use crate::client::ServerCertVerifier;
 use crate::error::Error;
-use crate::registry::NamedGroup;
+use crate::registry::{NamedGroup, SignatureScheme};
 
 impl<'c, V: ServerCertVerifier> Connection<'c, '_, V> {
     /// Whether the handshake is still going on.
@@ -52,10 +52,12 @@ impl<'c, V: ServerCertVerifier> Connection<'c, '_, V> {
     /// /// One line on what the handshake settled, for a log.
     /// fn summary<V: ServerCertVerifier>(conn: &Connection<'_, '_, V>) -> String {
     ///     let group = conn.key_exchange_group().map(|g| g.to_string());
+    ///     let scheme = conn.peer_signature_scheme().map(|s| s.to_string());
     ///     format!(
-    ///         "group={} retried={} record_limit={:?}",
+    ///         "group={} retried={} signed_with={} record_limit={:?}",
     ///         group.as_deref().unwrap_or("-"),
     ///         conn.hello_retried(),
+    ///         scheme.as_deref().unwrap_or("-"),
     ///         conn.peer_record_size_limit(),
     ///     )
     /// }
@@ -79,6 +81,13 @@ impl<'c, V: ServerCertVerifier> Connection<'c, '_, V> {
     #[must_use]
     pub const fn peer_record_size_limit(&self) -> Option<u16> {
         self.link.peer_record_size_limit
+    }
+
+    /// The signature scheme the server signed its `CertificateVerify`
+    /// with (§4.4.3), once the handshake is complete.
+    #[must_use]
+    pub const fn peer_signature_scheme(&self) -> Option<SignatureScheme> {
+        self.link.peer_signature_scheme
     }
 
     /// The ALPN protocol the server chose, as listed in the

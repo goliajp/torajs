@@ -93,7 +93,12 @@ impl<'a> ServerHelloMessage<'a> {
     /// - [`Error::Downgrade`], then [`Error::ProtocolVersion`]: there is no
     ///   `supported_versions` extension, so the server chose TLS 1.2 or
     ///   earlier; the first when its `Random` carries the downgrade
-    ///   sentinel.
+    ///   sentinel. This function does not know whether a
+    ///   `HelloRetryRequest` came first, so it cannot tell that case
+    ///   apart: there the server changed the version the request selected,
+    ///   which §4.1.4 answers with `illegal_parameter`, and a caller
+    ///   driving the handshake itself reports [`Error::IllegalParameter`]
+    ///   instead, as [`Connection`](super::Connection) does.
     /// - [`Error::IllegalParameter`]: `supported_versions` names a version
     ///   other than TLS 1.3, the compression method is not 0, the cipher
     ///   suite or group is one this crate never offers, an extension

@@ -8,8 +8,8 @@
 mod common;
 
 use common::{Ext, Script, filter_u16_list, hex, hex_array, join, join_typed, split};
-use torajs_crypto::p256;
 use torajs_crypto::sha2::{Sha256, Sha384};
+use torajs_crypto::{p256, p384};
 use torajs_tls::client::{
     ClientConfig, ClientHello, DnsName, HelloRetryRequest, ServerHello, ServerHelloMessage,
 };
@@ -158,7 +158,10 @@ fn rfc8448_server_hello_after_retry() {
     // this client's key is not the trace's, so its secret is not either;
     // it is what the independent script computes
     let shared = hello.agree(&sh).unwrap();
-    assert_eq!(shared.as_bytes(), &hex_array(OUR_SHARED_WITH_TRACE_SERVER));
+    assert_eq!(
+        shared.as_bytes(),
+        hex_array::<32>(OUR_SHARED_WITH_TRACE_SERVER)
+    );
 
     // the trace's own secret, from the trace's client key
     let trace_key = p256::SecretKey::from_bytes(&hex_array(CLIENT_P256_PRIVATE)).unwrap();
@@ -287,10 +290,10 @@ fn a_retry_request_must_answer_this_client_hello() {
 
 #[test]
 fn retry_request_fields_are_checked_when_parsed() {
-    // secp384r1, never offered by this crate
-    let p384 = retry_with(|_, e| e[0].1 = hex("0018"));
+    // secp521r1, never offered by this crate
+    let p521 = retry_with(|_, e| e[0].1 = hex("0019"));
     assert_eq!(
-        ServerHelloMessage::parse(&p384),
+        ServerHelloMessage::parse(&p521),
         Err(Error::IllegalParameter)
     );
     // selected_group with a trailing byte; an empty cookie
@@ -409,4 +412,46 @@ fn the_p256_key_is_drawn_before_and_derived_from_its_seed() {
     let (_, exts) = split(&out[..len]);
     let share = &exts.iter().find(|(t, _)| *t == KEY_SHARE).unwrap().1;
     assert_ne!(share[6..], hex(OUR_P256_PUBLIC));
+}
+
+#[test]
+fn a_retry_to_p384_sends_a_p384_share() {
+    let request = retry_with(|_, e| e[0].1 = hex("0018"));
+    let mut hello = trace_hello();
+    let mut out = [0u8; 512];
+    let len = hello.retry(&parse_retry(&request), &mut out).unwrap();
+    let (_, exts) = split(&out[..len]);
+    let share = &exts.iter().find(|(t, _)| *t == KEY_SHARE).unwrap().1;
+    // one KeyShareEntry: secp384r1 and a 97-byte uncompressed point
+    assert_eq!(share[..6], hex("0065 0018 0061"));
+    assert_eq!(share.len(), 6 + p384::UNCOMPRESSED_LEN);
+    let ours = p384::PublicKey::from_sec1(&share[6..]).unwrap();
+
+    // a ServerHello with a P-384 share: both sides agree on 48 bytes
+    let server = p384::SecretKey::from_bytes(&[0x3c; 48]).unwrap();
+    let mut sh = hex("020000970303");
+    sh.extend_from_slice(&[0x5a; 32]);
+    sh.extend_from_slice(&hex("00 1301 00 006f 0033 0065 0018 0061"));
+    sh.extend_from_slice(&server.public_key().to_sec1_uncompressed());
+    sh.extend_from_slice(&hex("002b 0002 0304"));
+    let shared = hello.agree(&parse_server_hello(&sh)).unwrap();
+    assert_eq!(shared.as_bytes(), server.agree(&ours).as_bytes());
+
+    // the share is derived from the seed: the same request gives it again
+    let mut again = [0u8; 512];
+    let again_len = trace_hello()
+        .retry(&parse_retry(&request), &mut again)
+        .unwrap();
+    assert_eq!(again[..again_len], out[..len]);
+}
+
+#[test]
+fn a_retry_to_a_group_not_offered_is_refused() {
+    let config = trace_config()
+        .with_groups(&[NamedGroup::X25519, NamedGroup::Secp256r1])
+        .unwrap();
+    let mut entropy = Script::new(&[&hex(CLIENT_RANDOM), &hex(CLIENT_X25519_PRIVATE), &P256_SEED]);
+    let mut hello = ClientHello::new(config, &mut entropy).unwrap();
+    let request = retry_with(|_, e| e[0].1 = hex("0018"));
+    retry_refused(&mut hello, &request, Error::IllegalParameter);
 }

@@ -3,7 +3,7 @@
 use super::DnsName;
 use crate::cipher_suite::CipherSuite;
 use crate::error::Error;
-use crate::registry::SignatureScheme;
+use crate::registry::{NamedGroup, SignatureScheme};
 
 /// What a client offers: the server name, ALPN protocols, cipher suites
 /// and signature schemes, and whether to use the middlebox compatibility
@@ -17,9 +17,7 @@ use crate::registry::SignatureScheme;
 /// [`Error::MessageTooLong`] when the extensions outgrow their two-byte
 /// length prefix, and
 /// [`ClientHello::encode_record`](super::ClientHello::encode_record) fail
-/// with it when the message is longer than one record (2^14 bytes). The
-/// groups are always X25519 and P-256 (see
-/// [`NamedGroup::DEFAULT`](crate::NamedGroup::DEFAULT)).
+/// with it when the message is longer than one record (2^14 bytes).
 ///
 /// ```
 /// use torajs_tls::CipherSuite;
@@ -40,6 +38,7 @@ pub struct ClientConfig<'a> {
     server_name: Option<DnsName<'a>>,
     alpn: &'a [&'a [u8]],
     cipher_suites: &'a [CipherSuite],
+    groups: &'a [NamedGroup],
     signature_schemes: &'a [SignatureScheme],
     middlebox_compatibility: bool,
     min_rsa_bits: u16,
@@ -58,7 +57,7 @@ impl Default for ClientConfig<'_> {
 
 impl<'a> ClientConfig<'a> {
     /// No server name, no ALPN, [`CipherSuite::DEFAULT`],
-    /// [`SignatureScheme::DEFAULT`], the middlebox compatibility mode on,
+    /// [`NamedGroup::DEFAULT`], [`SignatureScheme::DEFAULT`], the middlebox compatibility mode on,
     /// and an RSA floor of 1024 bits.
     #[must_use]
     pub const fn new() -> Self {
@@ -66,6 +65,7 @@ impl<'a> ClientConfig<'a> {
             server_name: None,
             alpn: &[],
             cipher_suites: CipherSuite::DEFAULT,
+            groups: NamedGroup::DEFAULT,
             signature_schemes: SignatureScheme::DEFAULT,
             middlebox_compatibility: true,
             min_rsa_bits: DEFAULT_MIN_RSA_BITS,
@@ -121,6 +121,33 @@ impl<'a> ClientConfig<'a> {
             cipher_suites: suites,
             ..self
         })
+    }
+
+    /// Offers `groups` in `supported_groups`, most preferred first. The
+    /// first `ClientHello` carries one key share, in the first group; a
+    /// server that prefers another of the list asks for it with a
+    /// `HelloRetryRequest` (§4.1.4).
+    ///
+    /// ```
+    /// use torajs_tls::NamedGroup;
+    /// use torajs_tls::client::ClientConfig;
+    ///
+    /// // NIST curves only, P-384 first
+    /// let config = ClientConfig::new()
+    ///     .with_groups(&[NamedGroup::Secp384r1, NamedGroup::Secp256r1])?;
+    /// assert_eq!(config.groups()[0], NamedGroup::Secp384r1);
+    /// # Ok::<(), torajs_tls::Error>(())
+    /// ```
+    ///
+    /// # Errors
+    ///
+    /// [`Error::InvalidConfig`] when `groups` is empty or names a group
+    /// twice.
+    pub fn with_groups(self, groups: &'a [NamedGroup]) -> Result<Self, Error> {
+        if !nonempty_and_distinct(groups) {
+            return Err(Error::InvalidConfig);
+        }
+        Ok(ClientConfig { groups, ..self })
     }
 
     /// Offers `schemes` in `signature_algorithms`, most preferred first.
@@ -194,6 +221,13 @@ impl<'a> ClientConfig<'a> {
     #[must_use]
     pub const fn cipher_suites(&self) -> &'a [CipherSuite] {
         self.cipher_suites
+    }
+
+    /// The key exchange groups offered, most preferred first; the first
+    /// has the key share of the first `ClientHello`.
+    #[must_use]
+    pub const fn groups(&self) -> &'a [NamedGroup] {
+        self.groups
     }
 
     /// The signature schemes offered, most preferred first.

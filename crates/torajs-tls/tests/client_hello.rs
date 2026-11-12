@@ -23,11 +23,11 @@ const CLIENT_X25519_PUBLIC: &str =
 /// make, worked out from the trace text by a separate script that shares
 /// no code with the crate or with the rewriting below.
 const TRACE_HELLO_AS_SENT: &str = "\
-    010000950303cb34ecb1e78163ba1c38c6dacb196a6dffa21a8d9912ec18a2ef6283024dece7\
-    000006130113031302010000660000000b0009000006736572766572000a00060004001d0017\
-    003300260024001d002099381de560e4bd43d23d8e435a7dbafeb3c06e51c13cae4d5413691e\
-    529aaf2c002b0003020304000d0012001004030503080408050806040105010601001c000240\
-    01";
+    010000970303cb34ecb1e78163ba1c38c6dacb196a6dffa21a8d9912ec18a2ef6283024dece7\
+    000006130113031302010000680000000b0009000006736572766572000a00080006001d0017\
+    0018003300260024001d002099381de560e4bd43d23d8e435a7dbafeb3c06e51c13cae4d5413\
+    691e529aaf2c002b0003020304000d0012001004030503080408050806040105010601001c00\
+    024001";
 
 /// The P-256 seed drawn after the X25519 key; §3 never uses it.
 const P256_SEED: [u8; 32] = [0x5e; 32];
@@ -92,10 +92,10 @@ fn rfc8448_client_hello() {
     }
     // renegotiation_info, session_ticket, psk_key_exchange_modes
     assert_eq!(dropped_exts, [0xff01, 0x0023, 0x002d]);
-    // secp384r1, secp521r1, ffdhe2048..ffdhe8192
+    // secp521r1, ffdhe2048..ffdhe8192
     assert_eq!(
         dropped_groups,
-        [0x0018, 0x0019, 0x0100, 0x0101, 0x0102, 0x0103, 0x0104]
+        [0x0019, 0x0100, 0x0101, 0x0102, 0x0103, 0x0104]
     );
     // ecdsa_secp521r1_sha512, ecdsa_sha1, rsa_pkcs1_sha1 and the DSA schemes
     assert_eq!(
@@ -287,7 +287,10 @@ fn suites_and_schemes_are_sent_in_the_configured_order() {
     let (head, _) = split(&message);
     assert_eq!(head[2 + 32 + 1..2 + 32 + 1 + 6], hex("0004 1302 1301"));
     assert_eq!(extension(&message, 0x000d), Some(hex("0002 0804")));
-    assert_eq!(extension(&message, 0x000a), Some(hex("0004 001d 0017")));
+    assert_eq!(
+        extension(&message, 0x000a),
+        Some(hex("0006 001d 0017 0018"))
+    );
     assert_eq!(extension(&message, 0x002b), Some(hex("02 0304")));
     // no name, no server_name
     let anonymous = hello_with(ClientConfig::new());
@@ -321,4 +324,30 @@ fn public_types_are_send_and_sync() {
     check::<DnsName<'static>>();
     check::<NamedGroup>();
     check::<SignatureScheme>();
+}
+
+#[test]
+fn the_first_group_has_the_key_share() {
+    let groups = [NamedGroup::Secp384r1, NamedGroup::X25519];
+    let config = ClientConfig::new().with_groups(&groups).unwrap();
+    let message = hello_with(config);
+    assert_eq!(extension(&message, 0x000a), Some(hex("0004 0018 001d")));
+    let share = extension(&message, 0x0033).unwrap();
+    // one KeyShareEntry: secp384r1 and a 97-byte uncompressed point
+    assert_eq!(share[..6], hex("0065 0018 0061"));
+    assert_eq!(share.len(), 6 + 97);
+    assert_eq!(share[6], 4);
+    // the same draws give the same share
+    assert_eq!(hello_with(config), message);
+
+    let p256_first = hello_with(
+        ClientConfig::new()
+            .with_groups(&[NamedGroup::Secp256r1])
+            .unwrap(),
+    );
+    assert_eq!(extension(&p256_first, 0x000a), Some(hex("0002 0017")));
+    assert_eq!(
+        extension(&p256_first, 0x0033).unwrap()[..6],
+        hex("0045 0017 0041")
+    );
 }

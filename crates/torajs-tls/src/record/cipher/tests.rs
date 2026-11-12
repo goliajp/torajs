@@ -110,6 +110,7 @@ fn check_closes(bad: &[u8], want: Error, short: bool) {
     };
     assert_eq!(receiver.open(&mut buf[..len]), Err(want), "{bad:?}");
     assert!(receiver.failed, "{bad:?}");
+    assert_eq!(receiver.sequence_number(), 3, "{bad:?}");
 
     let mut next = [0u8; 64];
     next[HEADER_LEN..HEADER_LEN + 2].copy_from_slice(b"ok");

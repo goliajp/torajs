@@ -129,6 +129,15 @@ alert_descriptions! {
 ///
 /// Only [`AlertDescription::from`] makes one, so it never holds a code
 /// that has a variant of its own.
+///
+/// ```
+/// use torajs_tls::AlertDescription;
+///
+/// let AlertDescription::Unknown(code) = AlertDescription::from(255) else {
+///     unreachable!("255 has no name in RFC 8446");
+/// };
+/// assert_eq!(code.code(), 255);
+/// ```
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct UnknownDescription(u8);
 
@@ -144,6 +153,15 @@ impl UnknownDescription {
 /// [`AlertLevel::Unknown`].
 ///
 /// Only [`AlertLevel::from`] makes one, so it is never 1 or 2.
+///
+/// ```
+/// use torajs_tls::AlertLevel;
+///
+/// let AlertLevel::Unknown(code) = AlertLevel::from(7) else {
+///     unreachable!("7 is neither warning nor fatal");
+/// };
+/// assert_eq!(code.code(), 7);
+/// ```
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct UnknownLevel(u8);
 

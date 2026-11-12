@@ -22,7 +22,7 @@ use torajs_crypto::sha2::Sha384;
 use torajs_tls::client::{ClientConfig, Connection, ServerCheck, ServerFlight, ServerHelloMessage};
 use torajs_tls::key_schedule::Transcript;
 use torajs_tls::record::HEADER_LEN;
-use torajs_tls::{CipherSuite, Error, MIN_BUFFER_LEN, NamedGroup};
+use torajs_tls::{CipherSuite, Error, MIN_BUFFER_LEN, NamedGroup, SignatureScheme};
 use torajs_x509::ServerName;
 
 include!("data/rfc8448_s3.rs");
@@ -49,6 +49,11 @@ fn whole_trace(chunk: usize) {
     assert!(!c.is_handshaking());
     assert_eq!(drain(&mut c), hex(CLIENT_FINISHED_RECORD));
     assert_eq!(c.alpn(), None);
+    // the trace's CertificateVerify is signed with rsa_pss_rsae_sha256
+    assert_eq!(
+        c.peer_signature_scheme(),
+        Some(SignatureScheme::RsaPssRsaeSha256)
+    );
     // the trace's EncryptedExtensions holds record_size_limit 2^14 + 1
     assert_eq!(c.peer_record_size_limit(), Some(0x4001));
     check_exporter(&c);

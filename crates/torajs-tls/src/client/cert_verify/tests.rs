@@ -45,6 +45,7 @@ fn check(cert: &str, scheme: u16, signature: &str) -> Result<(), Error> {
         &key,
         &hash(),
     )
+    .map(|_| ())
 }
 
 const ECDSA_P256: u16 = 0x0403;

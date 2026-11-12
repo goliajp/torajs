@@ -36,7 +36,16 @@ pub(super) fn read<'c, V: ServerCertVerifier>(
     message: &[u8],
 ) -> Result<(), Error> {
     if matches!(state, State::Hello(_)) {
-        return match ServerHelloMessage::parse(message)? {
+        let parsed = ServerHelloMessage::parse(message).map_err(|e| match e {
+            // after a HelloRetryRequest, a ServerHello without TLS 1.3 in
+            // supported_versions changed the version the request selected,
+            // an illegal_parameter (§4.1.4)
+            Error::ProtocolVersion | Error::Downgrade if link.hello_retried => {
+                Error::IllegalParameter
+            }
+            other => other,
+        })?;
+        return match parsed {
             ServerHelloMessage::HelloRetryRequest(request) => {
                 let State::Hello(hello) = state else {
                     return Err(Error::UnexpectedMessage);
@@ -172,6 +181,7 @@ fn read_flight<'c, H: HashAlgorithm, V: ServerCertVerifier>(
 
     link.alpn = done.alpn();
     link.peer_record_size_limit = done.record_size_limit();
+    link.peer_signature_scheme = done.signature_scheme();
     if let Some(limit) = done.record_size_limit() {
         link.max_content = usize::from(limit) - 1;
     }
