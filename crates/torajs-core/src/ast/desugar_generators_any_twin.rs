@@ -224,6 +224,7 @@ pub(super) fn mint_generator_any_twins(ast: &mut Ast) -> bool {
         }
     }
     let escaped = escaped_names(ast);
+    let handed_this = handed_this_names(ast);
     let tables = std::cell::OnceCell::new();
     let lossy = |params: &[Param]| {
         let t = tables.get_or_init(|| crate::check_pipeline::collect_type_alias_tables(ast));
@@ -244,7 +245,9 @@ pub(super) fn mint_generator_any_twins(ast: &mut Ast) -> bool {
             } if type_params.is_empty()
                 && !name.starts_with(PREFIX)
                 && (ast.recompile_requests.contains(name)
-                    || escaped.contains(name.as_str()) && lossy(params))
+                    || (escaped.contains(name.as_str())
+                        || handed_this.contains(name.as_str()))
+                        && lossy(params))
                 && !linked.iter().any(|(_, g)| g == name)
                 && !holds_wrapper(ast, body, &by_eid) =>
             {
@@ -254,6 +257,7 @@ pub(super) fn mint_generator_any_twins(ast: &mut Ast) -> bool {
         })
         .collect();
     drop(escaped);
+    drop(handed_this);
     let minted = !sources.is_empty();
     for i in sources {
         mint_one(ast, i);
@@ -317,6 +321,29 @@ fn escaped_names(ast: &Ast) -> HashSet<&str> {
         }
     }
     out
+}
+
+/// Names directly called with `this` among the arguments. Inside an
+/// instance method that reads its receiver, the call is also in the
+/// method's all-`any` receiver twin (`desugar_classes_generic_twin`),
+/// where `this` is `any`; the checker would ask for the generator's
+/// twin there and the whole program would compile a second time.
+/// Minting it now costs one twin the prune drops when nothing reaches it.
+fn handed_this_names(ast: &Ast) -> HashSet<&str> {
+    ast.exprs
+        .iter()
+        .filter_map(|e| match e {
+            Expr::Call { callee, args } | Expr::OptCall { callee, args }
+                if args.iter().any(|a| matches!(ast.get_expr(*a), Expr::This)) =>
+            {
+                match ast.get_expr(*callee) {
+                    Expr::Ident(n) => Some(n.as_str()),
+                    _ => None,
+                }
+            }
+            _ => None,
+        })
+        .collect()
 }
 
 fn holds_wrapper(
@@ -408,6 +435,19 @@ mod tests {
             Some("any")
         );
         assert_eq!(ann(&ast, "__yieldstar_step_4", "__step_h"), None);
+    }
+
+    #[test]
+    fn a_generator_handed_this_is_named() {
+        use crate::lexer::tokenize;
+        const SRC: &str = "function* it(s: Box) { yield s; }
+function* other(n: number) { yield n; }
+class Box { iter() { return it(this); } count() { return other(1); } }
+";
+        let ast = crate::parser::parse(SRC, &tokenize(SRC).unwrap()).unwrap();
+        let names = handed_this_names(&ast);
+        assert!(names.contains("it"));
+        assert!(!names.contains("other"));
     }
 
     #[test]
