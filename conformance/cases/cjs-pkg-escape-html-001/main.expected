@@ -1,0 +1,16 @@
+"plain text"
+""
+"&lt;script&gt;alert(&quot;x&quot;)&lt;/script&gt;"
+"Tom &amp; Jerry&#39;s"
+"a&lt;b&gt;c&amp;d&quot;e&#39;f"
+"&amp;amp; already"
+"&gt;&gt;&gt;&lt;&lt;&lt;"
+"trailing &amp;"
+"日本語 &lt;タグ&gt;"
+"42"
+"null"
+"undefined"
+"true"
+"&lt;obj&gt;"
+function escapeHtml 1
+5008
