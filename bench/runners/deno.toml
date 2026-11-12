@@ -3,4 +3,4 @@
 name = "deno-v8"
 detect = "deno --version"
 src_filename = "main.ts"
-run = "deno run {src}"
+run = "deno run --allow-net {src}"
