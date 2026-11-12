@@ -21,7 +21,7 @@ pub(super) fn settle_requested_landing(
         return Ok(());
     }
     match landed.get(name).map(String::as_str) {
-        Some(l) if l != surface && seed.hard.contains(surface) => Err(format!(
+        Some(l) if l != surface && seed.is_hard(surface) => Err(format!(
             "import name `{surface}` collides with a same-named export of \
              another module; import it through a namespace (`import * as \
              ns`) instead"

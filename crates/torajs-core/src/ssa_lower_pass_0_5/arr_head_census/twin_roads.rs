@@ -20,6 +20,7 @@
 use std::collections::HashSet;
 
 use crate::ast::desugar_async_sm_walk::{visit_expr_children, visit_stmt_exprs};
+use crate::ast::dynamic_code::names_code_global;
 use crate::ast::{Ast, Expr, ExprId, Stmt};
 use crate::check::Type;
 
@@ -41,9 +42,7 @@ fn rebinds(n: &str) -> bool {
             | "getPrototypeOf"
             | "create"
             | "Reflect"
-            | "eval"
-            | "Function"
-    )
+    ) || names_code_global(n)
 }
 
 /// A set of the program's expressions, one flag per arena slot.

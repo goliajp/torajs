@@ -8,9 +8,11 @@
 //! expression or declaration span slices someone else's characters.
 //! What the helper parse records is therefore dropped or reset to the
 //! `(0, 0)` "no user source" sentinel, and the helper's functions
-//! answer the native form.
+//! answer the native form. A builtin name the helper reads is the
+//! realm's (`Ast::synth_global_refs`), never a program binding of it.
 
-use crate::ast::{Ast, Stmt};
+use crate::ast::{Ast, Expr, ExprId, Stmt};
+use crate::globals_table::is_shadowable_global;
 use crate::lexer::Span;
 
 /// Parse `src` into `ast`'s arena and answer its statements, taken off
@@ -32,6 +34,15 @@ pub(crate) fn parse_synth_source(ast: &mut Ast, src: &str) -> Result<Vec<Stmt>, 
     parsed?;
     for s in &mut stmts {
         crate::modules::splice::clear_injected_spans(s);
+    }
+    // the helper's builtin names are the realm's intrinsics, wherever
+    // it lands and whatever the program binds those names to
+    for i in expr_base..ast.exprs.len() {
+        if let Expr::Ident(n) | Expr::New { class_name: n, .. } = &ast.exprs[i]
+            && is_shadowable_global(n)
+        {
+            ast.synth_global_refs.insert(ExprId(i as u32));
+        }
     }
     Ok(stmts)
 }

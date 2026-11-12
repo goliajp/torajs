@@ -162,7 +162,7 @@ fn classify(
         .map(|(o, b)| (o.map(str::to_string), b.to_string()))
         .partition(|(_, b)| {
             memory.contains_key(b)
-                || seed.hard.contains(b)
+                || seed.is_hard(b)
                 || seed.reserved.contains_key(b)
                 || lib_apart(b)
         });
@@ -197,7 +197,7 @@ fn must_move(
             .and_then(|l| l.get(o))
             .is_some_and(|l| l == b)
     });
-    let held = memory.contains_key(b) || seed.hard.contains(b);
+    let held = memory.contains_key(b) || seed.is_hard(b);
     let reserved_elsewhere = seed
         .reserved
         .get(b)

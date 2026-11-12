@@ -44,11 +44,9 @@ const PROMISE_GLOBALS: [&str; 4] = ["Promise", "queueMicrotask", "fetch", "Bun"]
 /// (`Object.getPrototypeOf`, `Reflect.get`), code built at run time,
 /// the global object read by a computed key, and the disposal
 /// protocol, which combines errors into a `SuppressedError`.
-const REFLECTING_GLOBALS: [&str; 8] = [
+const REFLECTING_GLOBALS: [&str; 6] = [
     "Object",
     "Reflect",
-    "eval",
-    "Function",
     "globalThis",
     "Symbol",
     "DisposableStack",
@@ -194,7 +192,10 @@ fn handler_reachable_unnamed(ast: &Ast) -> bool {
     }
     ast.exprs.iter().enumerate().any(|(i, e)| match e {
         Expr::Ident(n) if n == "process" => !quiet_process.contains(&ExprId(i as u32)),
-        Expr::Ident(n) => REFLECTING_GLOBALS.contains(&n.as_str()),
+        Expr::Ident(n) => {
+            REFLECTING_GLOBALS.contains(&n.as_str())
+                || super::super::dynamic_code::names_code_global(n)
+        }
         Expr::Member { name, .. } | Expr::OptChain { name, .. } => {
             REFLECTING_MEMBERS.contains(&name.as_str())
         }

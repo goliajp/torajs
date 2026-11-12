@@ -21,7 +21,14 @@ use crate::ast::globalthis_member_scope::Census;
 use crate::ast::{Ast, Expr, ExprId, Param, Stmt};
 
 pub(super) fn renamable(ast: &Ast, census: &Census, name: &str) -> bool {
-    if census.pinned.contains(name) || ast.has_with_stmt || in_name_tables(ast, name) {
+    !census.pinned.contains(name) && walk_covers(ast, census, name)
+}
+
+/// Whether the census saw every occurrence of `name` a rename would
+/// have to move: no `with`, no earlier side table holding the
+/// spelling, and every `name` and every arrow reached by the walk.
+pub(super) fn walk_covers(ast: &Ast, census: &Census, name: &str) -> bool {
+    if ast.has_with_stmt || in_name_tables(ast, name) {
         return false;
     }
     let mut arrows = 0usize;
@@ -57,6 +64,13 @@ fn in_name_tables(ast: &Ast, name: &str) -> bool {
         || ast.closure_argv_locals.contains(n)
         || ast.yieldstar_async_vars.contains(n)
         || ast.dup_param_positions.iter().any(|(_, p)| p == n)
+        || ast.strict_eval_fn_names.contains(n)
+        || ast.eval_fn_names.contains_key(n)
+        || ast.eval_annexb_fn_names.contains_key(n)
+        || ast.deferred_vars.contains(n)
+        || ast.deferred_inits.contains_key(n)
+        || ast.unrun_inits.contains(n)
+        || ast.type_only_classes.contains(n)
         || in_map(&ast.closure_self_names)
         || in_map(&ast.closure_dstr_names)
         || in_map(&ast.nested_fn_names)

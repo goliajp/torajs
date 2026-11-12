@@ -76,6 +76,8 @@ mod cmd_test_files;
 mod cmd_watch;
 mod conditions_arg;
 #[cfg(test)]
+mod dynamic_code_ctor_tests;
+#[cfg(test)]
 mod fnexpr_this_escape_tests;
 #[cfg(test)]
 mod fnexpr_this_misrouted_tests;

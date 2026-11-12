@@ -235,11 +235,7 @@ impl<'a> Parser<'a> {
                     .to_string()
                     .into(),
             ));
-            let err = self.ast.add_expr(Expr::New {
-                class_name: "ReferenceError".to_string(),
-                args: vec![msg],
-                type_args: Vec::new(),
-            });
+            let err = self.ast.add_intrinsic_new("ReferenceError", vec![msg]);
             return Stmt::Block(vec![Stmt::Expr(lhs), Stmt::Throw(err), body]);
         }
         let fresh_ref = self.ast.add_expr(Expr::Ident(fresh.to_string()));
@@ -342,7 +338,7 @@ impl<'a> Parser<'a> {
     /// `const` head keeps the name in `var_name`; a `var` head's lives
     /// in `assign_target` (its `var_name` is the minted loop-local).
     pub(super) fn judge_forof_head_binding(
-        &self,
+        &mut self,
         is_var_decl: Option<bool>,
         var_name: &str,
         assign_target: Option<&str>,
@@ -354,6 +350,7 @@ impl<'a> Parser<'a> {
         };
         match bound {
             Some(name) if !name.starts_with("__") => {
+                self.ast.note_bound_name(name);
                 self.reject_if_strict_binding(name, self.strict_here())
             }
             _ => Ok(()),

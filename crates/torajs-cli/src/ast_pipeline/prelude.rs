@@ -64,6 +64,8 @@ pub(crate) fn run_ast_prelude(ast: &mut ast::Ast) -> Result<(), ()> {
     // moves a default (the body's names are final once eval and `with`
     // have been inlined).
     ast::split_param_scope(ast);
+    // before any pass reads a builtin by its spelling (doc on the pass)
+    ast::rename_builtin_shadows(ast);
     // §14.11 — an object literal used as a `with` scope object is
     // dynamic by contract (per-reference HasBinding, body-side
     // `delete`, fall-through misses); widen its declaration to `any`
@@ -145,30 +147,7 @@ pub(crate) fn run_ast_prelude(ast: &mut ast::Ast) -> Result<(), ()> {
     // `process` read as a value: an object over the members the
     // lowering knows, injected only for a program that reads one
     ast::inject_process(ast);
-    // An async function suspends at each await over an SSA frame
-    // (`mark_async_ssa_fns`); an async generator keeps the generator
-    // lowering, which lifts its awaits itself (`desugar_generators_async`).
-    // The async generator driver is an async declaration too, injected
-    // before the marking so it is marked with the rest.
-    // A `function` declared directly in an async body becomes a function
-    // value bound at the body's top — `desugar_async_nested_fns`.
-    // An object literal's `async` / generator method is hoisted to a
-    // top-level `__obj_*_method_N`; its `super` sites are claimed before
-    // the generator lowering below moves its body.
-    if ast
-        .stmts
-        .iter()
-        .any(|s| matches!(s, ast::Stmt::FnDecl { name, .. } if name.starts_with("__obj_")))
-    {
-        ast::desugar_objlit_super_early(ast);
-    }
-    ast::desugar_async_nested_fns(ast);
-    ast::inject_async_generator_driver(ast);
-    // the async functions whose awaits suspend over an SSA frame
-    ast::mark_async_ssa_fns(ast);
-    ast::hoist_gen_fn_exprs(ast);
-    ast::desugar_generators(ast);
-    ast::desugar_async(ast);
+    desugar_async_and_generators(ast);
     // §8.1.1.1 — a closure that may run before the `let` / `const` it
     // reads has been initialised gets the machine bodies' runtime flag,
     // in every ordinary list. After the machines, whose own bodies
@@ -192,4 +171,31 @@ pub(crate) fn run_ast_prelude(ast: &mut ast::Ast) -> Result<(), ()> {
         return Err(());
     }
     Ok(())
+}
+
+/// An async function suspends at each await over an SSA frame
+/// (`mark_async_ssa_fns`); an async generator keeps the generator
+/// lowering, which lifts its awaits itself (`desugar_generators_async`).
+/// The async generator driver is an async declaration too, injected
+/// before the marking so it is marked with the rest.
+/// A `function` declared directly in an async body becomes a function
+/// value bound at the body's top — `desugar_async_nested_fns`.
+/// An object literal's `async` / generator method is hoisted to a
+/// top-level `__obj_*_method_N`; its `super` sites are claimed before
+/// the generator lowering below moves its body.
+fn desugar_async_and_generators(ast: &mut ast::Ast) {
+    if ast
+        .stmts
+        .iter()
+        .any(|s| matches!(s, ast::Stmt::FnDecl { name, .. } if name.starts_with("__obj_")))
+    {
+        ast::desugar_objlit_super_early(ast);
+    }
+    ast::desugar_async_nested_fns(ast);
+    ast::inject_async_generator_driver(ast);
+    // the async functions whose awaits suspend over an SSA frame
+    ast::mark_async_ssa_fns(ast);
+    ast::hoist_gen_fn_exprs(ast);
+    ast::desugar_generators(ast);
+    ast::desugar_async(ast);
 }

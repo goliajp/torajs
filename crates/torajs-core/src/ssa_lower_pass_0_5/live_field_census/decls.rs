@@ -19,7 +19,7 @@ pub(crate) fn program_live(
     ast: &Ast,
     expr_types: &StdMap<ExprId, Type>,
     (widths, retargets): (&WidthTable, &StdMap<ExprId, String>),
-    dead_twins: &ExprMask,
+    (dead_twins, ctor_runs_code): (&ExprMask, bool),
 ) -> Live {
     let twins_open = !ast.cmany_twins.is_empty() && dead_twins.is_empty();
     let census = Census::collect(
@@ -28,7 +28,7 @@ pub(crate) fn program_live(
         (widths, retargets),
         (dead_twins, twins_open),
     );
-    census.solve(!twins_open && !census.road)
+    census.solve(!twins_open && !census.road && !ctor_runs_code)
 }
 
 /// Each expression's checked type, by arena slot.

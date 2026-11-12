@@ -41,15 +41,29 @@
 //! lets a whole-tree pass return at once.
 
 use super::Ast;
-use crate::lexer::{Spanned, Token};
+use crate::lexer::{Spanned, TemplatePart, Token};
 
 pub fn record_source_spellings(ast: &mut Ast, tokens: &[Spanned]) {
-    for t in tokens {
-        if let Token::Ident(n) = &t.token {
-            ast.census.note(n);
-            if n.starts_with("__") && !ast.source_dunder_idents.contains(n) {
-                ast.source_dunder_idents.insert(n.clone());
+    for (i, t) in tokens.iter().enumerate() {
+        match &t.token {
+            Token::Ident(n) => {
+                ast.census.note(n);
+                if n.starts_with("__") && !ast.source_dunder_idents.contains(n) {
+                    ast.source_dunder_idents.insert(n.clone());
+                }
+                if n == "constructor"
+                    && i > 0
+                    && matches!(tokens[i - 1].token, Token::Dot | Token::QuestionDot)
+                {
+                    ast.census.constructor_key = true;
+                }
             }
+            Token::String(s) if *s == "constructor" => ast.census.constructor_key = true,
+            Token::Template { parts } => {
+                let key = |p: &TemplatePart| matches!(p, TemplatePart::Lit { cooked, .. } if *cooked == "constructor");
+                ast.census.constructor_key |= parts.iter().any(key);
+            }
+            _ => {}
         }
     }
 }
@@ -77,6 +91,17 @@ pub(crate) struct ProgramCensus {
     /// program reads or the one the `node:process` module source spells
     /// (`modules::load_builtin::is_process`).
     pub(crate) process: bool,
+    /// Some declaration binds a builtin global's name: set by the
+    /// parser where it reads a binding (`Ast::note_bound_name`); library,
+    /// eval and helper sources parse into the same Ast, so theirs count
+    /// too. False lets `rename_builtin_shadows` skip the program without
+    /// a walk.
+    pub(crate) binds_builtin_name: bool,
+    /// A `constructor` property may be read by a key the program
+    /// spells: a member name after `.` or `?.`, or a string or
+    /// template literal that could be a computed key
+    /// ([`super::dynamic_code::constructor_reaches_code`]).
+    pub(crate) constructor_key: bool,
 }
 
 impl ProgramCensus {
@@ -84,7 +109,9 @@ impl ProgramCensus {
     pub(crate) fn note(&mut self, name: &str) {
         match name {
             "arguments" => self.arguments = true,
-            "eval" | "Function" | "__t262_evalScript" => self.eval = true,
+            n if super::dynamic_code::names_code_global(n) || n == "__t262_evalScript" => {
+                self.eval = true
+            }
             // the two spellings `load_builtin::is_process` answers
             "process" | crate::modules::load_builtin::RESERVED_PROCESS => self.process = true,
             _ => {}

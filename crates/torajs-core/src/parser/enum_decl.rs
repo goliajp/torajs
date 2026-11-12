@@ -144,6 +144,7 @@ impl<'a> Parser<'a> {
         let Token::Ident(name) = self.peek().clone() else {
             unreachable!("try_parse_enum_head saw the name");
         };
+        self.ast.note_bound_name(&name);
         self.pos += 1;
         if !matches!(self.peek(), Token::LBrace) {
             let t = self.peek();

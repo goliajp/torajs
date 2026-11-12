@@ -89,11 +89,7 @@ pub(super) fn push_syntax_error_arm(
     reason: String,
 ) {
     let msg = ast.add_expr(Expr::String(reason.into()));
-    let err = ast.add_expr(Expr::New {
-        class_name: "SyntaxError".to_string(),
-        args: vec![msg],
-        type_args: Vec::new(),
-    });
+    let err = ast.add_intrinsic_new("SyntaxError", vec![msg]);
     body.push(Stmt::If {
         cond,
         then_branch: Box::new(Stmt::Throw(err)),

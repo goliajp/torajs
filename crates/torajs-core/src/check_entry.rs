@@ -97,12 +97,11 @@ pub fn check_with_arity_warn(ast: &Ast) -> Result<(CheckArtifacts, Vec<String>),
             if let Some(line) = refused.census {
                 eprintln!("{line}");
             }
-            return Err(refused.message);
+            return Err(ast.source_names_in(&refused.message));
         }
     };
-    if let Some(line) = census {
-        eprintln!("{line}");
-    }
+    census.iter().for_each(|line| eprintln!("{line}"));
+    let warnings = warnings.iter().map(|w| ast.source_names_in(w)).collect();
     Ok((artifacts, warnings))
 }
 

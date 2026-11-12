@@ -42,11 +42,7 @@ pub(in crate::modules) fn reject_import_binding_writes(
         let msg = ast.add_expr(Expr::String(
             format!("Assignment to import binding '{name}'.").into(),
         ));
-        let exc = ast.add_expr(Expr::New {
-            class_name: "TypeError".to_string(),
-            args: vec![msg],
-            type_args: Vec::new(),
-        });
+        let exc = ast.add_intrinsic_new("TypeError", vec![msg]);
         let arrow = ast.add_expr(Expr::ArrowFn {
             params: Vec::new(),
             return_type: None,

@@ -58,6 +58,7 @@ impl<'a> Parser<'a> {
                 let eid = if let Token::Ident(pname) = self.peek() {
                     // Single-param shorthand: `async x => body`.
                     let pname = pname.clone();
+                    self.ast.note_bound_name(&pname);
                     self.pos += 1; // consume param ident
                     self.pos += 1; // consume `=>` (lookahead-guaranteed)
                     // §15.8.1 — this IS an async body: await is legal.

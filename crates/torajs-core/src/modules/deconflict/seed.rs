@@ -19,7 +19,10 @@ use std::collections::{HashMap, HashSet};
 /// the name hard. A library's own value import bindings are recorded
 /// apart, in `lib_values`, as its walk reaches them.
 pub(in crate::modules) struct SeedNames {
-    pub(in crate::modules) hard: HashSet<String>,
+    hard: HashSet<String>,
+    /// the builtin names the entry imports, which keep their spelling
+    /// ([`SeedNames::is_hard`])
+    builtins_imported: HashSet<String>,
     pub(in crate::modules) reserved: HashMap<String, std::path::PathBuf>,
     /// a spelling a library binds as a value import → the module it
     /// binds it from ([`SeedNames::bind_lib_values`])
@@ -27,6 +30,20 @@ pub(in crate::modules) struct SeedNames {
 }
 
 impl SeedNames {
+    /// Whether a declaration landing under `name` collides with any
+    /// other: the entry's own top-level declarations, a committed
+    /// injection, and every builtin name the entry does not import,
+    /// an injected one (`URL`, `TextEncoder`) too. §9.1.1.5 — a
+    /// library's declarations live in its own module environment, so
+    /// one named like a builtin must not land at the flat top level
+    /// under that name, where the entry's own reads of the builtin
+    /// would reach it.
+    pub(in crate::modules) fn is_hard(&self, name: &str) -> bool {
+        self.hard.contains(name)
+            || (crate::globals_table::is_shadowable_global(name)
+                && !self.builtins_imported.contains(name))
+    }
+
     fn reserve(&mut self, name: String, path: Option<&std::path::Path>) {
         match path {
             Some(p) if !self.hard.contains(&name) => match self.reserved.entry(name.clone()) {
@@ -80,6 +97,7 @@ pub(in crate::modules) fn seed_seen_names(
 ) -> SeedNames {
     let mut seed = SeedNames {
         hard: HashSet::new(),
+        builtins_imported: HashSet::new(),
         reserved: HashMap::new(),
         lib_values: HashMap::new(),
     };
@@ -117,6 +135,11 @@ pub(in crate::modules) fn seed_seen_names(
             }
         }
     }
+    // only a builtin spelling the entry imports keeps it (`is_hard`)
+    seed.builtins_imported = (seed.reserved.keys())
+        .filter(|n| crate::globals_table::is_shadowable_global(n))
+        .cloned()
+        .collect();
     seed
 }
 

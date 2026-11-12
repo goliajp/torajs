@@ -202,11 +202,7 @@ fn miss_throw(ast: &mut Ast) -> Stmt {
         left: head_concat,
         right: msg_tail,
     });
-    let type_error = ast.add_expr(Expr::New {
-        class_name: "TypeError".to_string(),
-        args: vec![msg],
-        type_args: Vec::new(),
-    });
+    let type_error = ast.add_intrinsic_new("TypeError", vec![msg]);
     Stmt::Throw(type_error)
 }
 

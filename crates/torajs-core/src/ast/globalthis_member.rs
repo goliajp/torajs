@@ -41,6 +41,7 @@
 //! (prelude) are already in place, and no later pass consumes a
 //! `globalThis` member shape.
 
+pub(super) mod builtin_shadow;
 mod rename;
 
 use std::collections::{HashMap, HashSet};
@@ -190,7 +191,7 @@ fn binds_anywhere(ast: &Ast, target: &str) -> bool {
 
 /// Any declaration site in `stmts` claiming `target` — a LetDecl /
 /// UsingDecl / FnDecl / ClassDecl name, an fn param, a catch param,
-/// or a for-of loop var. Recursion covers every stmt shape that owns
+/// a for-of loop var or an import binding. Recursion covers every stmt shape that owns
 /// a body.
 fn bound_in(stmts: &[Stmt], target: &str) -> bool {
     let param_hit = |params: &[Param]| params.iter().any(|p| p.name == target);
@@ -254,6 +255,21 @@ fn bound_in(stmts: &[Stmt], target: &str) -> bool {
                     })
             }
             Stmt::Block(inner) | Stmt::Multi(inner) => bound_in(inner, target),
+            Stmt::ImportDecl {
+                default,
+                namespace,
+                named,
+                ..
+            } => {
+                default.as_deref() == Some(target)
+                    || namespace.as_deref() == Some(target)
+                    || named
+                        .iter()
+                        .any(|(n, a)| a.as_deref().unwrap_or(n) == target)
+            }
+            Stmt::ExportDecl {
+                inner: Some(inner), ..
+            } => one(inner),
             _ => false,
         };
         if hit {

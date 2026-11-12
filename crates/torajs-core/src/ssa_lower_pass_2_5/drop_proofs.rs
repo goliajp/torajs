@@ -45,6 +45,7 @@ mod undef;
 
 use std::collections::{BTreeSet, HashMap};
 
+use crate::ast::dynamic_code::names_code_global;
 use crate::ast::{Ast, Expr};
 use crate::ssa::{InstKind, Module, Operand, StructId, Type};
 use crate::ssa_lower::OBJ_CLASS_TAG_OFF;
@@ -57,14 +58,7 @@ use super::cell_slot_flow::{EnvLayouts, is_prefix};
 
 /// Names that reach a class, a prototype or a scope by a road the
 /// SSA does not show.
-const ROADS: &[&str] = &[
-    "eval",
-    "Function",
-    "Reflect",
-    "Proxy",
-    "globalThis",
-    "arguments",
-];
+const ROADS: &[&str] = &["Reflect", "Proxy", "globalThis", "arguments"];
 
 const OBJ_ALLOC: &str = "__torajs_obj_alloc";
 
@@ -79,12 +73,12 @@ pub(crate) fn asleep(
     module: &Module,
     ast: &Ast,
     hooks: &DropHooks,
-    asked: bool,
+    (asked, ctor_runs_code): (bool, bool),
 ) -> Option<Vec<bool>> {
     if hooks.hooks.is_empty() && !asked {
         return None;
     }
-    if let Some(why) = wakes_rows(ast) {
+    if let Some(why) = wakes_rows(ast, ctor_runs_code) {
         if stats() {
             eprintln!("[drop_proof] none: {why}");
         }
@@ -248,12 +242,17 @@ fn verdicts(
 /// A name in the program that reaches a class or a scope as a value:
 /// a road, a class named as a value, a `new` of a computed callee, or
 /// `new.target`.
-fn wakes_rows(ast: &Ast) -> Option<String> {
+fn wakes_rows(ast: &Ast, ctor_runs_code: bool) -> Option<String> {
     if !ast.new_target_fns.is_empty() {
         return Some("`new.target`".into());
     }
+    if ctor_runs_code {
+        return Some("a `constructor` read that may run source text".into());
+    }
     ast.exprs.iter().find_map(|e| match e {
-        Expr::Ident(n) if ROADS.contains(&n.as_str()) => Some(format!("the road `{n}`")),
+        Expr::Ident(n) if ROADS.contains(&n.as_str()) || names_code_global(n) => {
+            Some(format!("the road `{n}`"))
+        }
         Expr::Ident(n) if ast.class_parents.contains_key(n) => {
             Some(format!("the class `{n}` as a value"))
         }

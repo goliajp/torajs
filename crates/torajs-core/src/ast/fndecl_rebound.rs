@@ -42,10 +42,14 @@
 //!
 //! 1. **Hoisting.** The rewrite stays where the declaration was, so the
 //!    name stops being usable before it. A declaration whose name is
-//!    free in anything ahead of it therefore does not route. This is
+//!    free in anything ahead of it, or in a function declared in the
+//!    same list that something ahead of it names, therefore does not
+//!    route. This is
 //!    the boundary `nested_fns_capture` records, taken here as a
 //!    precondition rather than an accepted loss: everything that works
-//!    today keeps working.
+//!    today keeps working. A module's namespace object, built in front
+//!    of the module's statements, is no such reader: the slot moves in
+//!    front of it, as §16.2.1.6.4 initializes functions before both.
 //! 2. **Shape.** A generator, a generic, or a body naming `arguments`
 //!    cannot faithfully become a function expression — those keep the
 //!    declaration form and today's error.
@@ -60,14 +64,17 @@ use super::annexb_block_binding::split_block_binding;
 use super::free_vars::free_vars_of_body;
 use super::{Ast, Expr, Stmt};
 
+mod hoist;
 mod rewrite;
+use hoist::{only_namespaces_read, reaching_names, read_before};
 use rewrite::rewrite_in_place;
 
 /// Names the compiler mints (lifted arrows, class methods, generator
 /// state machines, forwarders, an earlier nested lift) are never a
-/// user's function declaration.
-fn is_synthetic(name: &str) -> bool {
-    name.starts_with("__")
+/// user's function declaration; a library's own declaration landed
+/// under its `__m<k>_` spelling is one.
+fn is_synthetic(ast: &Ast, name: &str) -> bool {
+    !super::source_dunder_idents::is_program_binding(ast, name)
 }
 
 pub fn widen_rebound_fn_decls(ast: &mut Ast) {
@@ -201,7 +208,7 @@ fn route_list(
         .iter()
         .enumerate()
         .filter_map(|(i, s)| match s {
-            Stmt::FnDecl { name, .. } if !is_synthetic(name) => Some(i),
+            Stmt::FnDecl { name, .. } if !is_synthetic(ast, name) => Some(i),
             _ => None,
         })
         .collect();
@@ -230,10 +237,19 @@ fn route_list(
         if !assigned.contains(&name) || var_shared.contains(&name) {
             continue;
         }
-        if read_before(ast, &stmts[..i], &name) || !can_rewrite(ast, &stmts[i]) {
+        let reaching = reaching_names(ast, stmts, &name);
+        let front = match read_before(ast, &stmts[..i], &reaching) {
+            None => None,
+            Some(j) if !in_block && only_namespaces_read(ast, &stmts[j..i], &reaching) => Some(j),
+            Some(_) => continue,
+        };
+        if !can_rewrite(ast, &stmts[i]) {
             continue;
         }
         rewrite_in_place(ast, &mut stmts[i]);
+        if let Some(j) = front {
+            stmts[j..=i].rotate_right(1);
+        }
         // Annex B §B.3.3 — in a block, the slot this pass just made is
         // the BLOCK binding, and a var-scoped one is owed as well. The
         // name an enclosing scope already binds is step 1.a.ii's early
@@ -242,18 +258,6 @@ fn route_list(
             split_block_binding(ast, stmts, i, &name, span, counter);
         }
     }
-}
-
-/// Is `name` free in anything that sits before the declaration? The
-/// rewrite stays in place, so the name stops being usable before it —
-/// a program that reads it earlier keeps the declaration form and
-/// today's answer. Deliberately the coarse question: a preceding
-/// declaration's body only *holds* the name for later, but counting it
-/// costs one un-routed program and never a wrong one.
-fn read_before(ast: &Ast, earlier: &[Stmt], name: &str) -> bool {
-    free_vars_of_body(ast, &[], earlier)
-        .iter()
-        .any(|n| n == name)
 }
 
 /// A function expression has no type parameters, is never a generator,

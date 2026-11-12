@@ -19,6 +19,13 @@
 //! into the unresolvable-Reference lane (`undeclared_reads`: `Any`,
 //! a catchable ReferenceError, `typeof` answering "undefined").
 //!
+//! A free reference in a library naming a builtin global (an `Ident`
+//! or a `New`'s class) that only some other module binds is the
+//! global object's property, not an unresolvable one: it goes in
+//! `Ast::synth_global_refs` instead, so the builtin-shadow rename
+//! leaves it on the builtin when the entry's own binding of that
+//! name moves apart.
+//!
 //! Never marked: a synthesized spelling (`is_synthesized_dunder` —
 //! the resolver's own `__reex_*` / `__nsdefault_*` / mangles) and a
 //! namespace alias (its object literal lands in the exporting
@@ -34,6 +41,7 @@ use super::inject_export::decl_name;
 use super::resolve_state::ResolveState;
 use super::static_resolution::EntrySeed;
 use crate::ast::{Ast, ExprId, Stmt, foreign_ref_sites, is_synthesized_dunder};
+use crate::globals_table::is_shadowable_global;
 use std::collections::{HashMap, HashSet};
 use std::path::Path;
 
@@ -43,22 +51,26 @@ pub(super) fn mark_foreign_reads(ast: &mut Ast, st: &ResolveState, entry_seed: &
     }
     let (all, visible_by_path, entry_visible) = visible_sets(ast, st, entry_seed);
     let mut marks: Vec<ExprId> = Vec::new();
+    let mut global_refs: Vec<ExprId> = Vec::new();
     for (path, stmts) in &st.injections_by_path {
-        let foreign: HashSet<String> = all
+        let (globals, foreign): (HashSet<String>, HashSet<String>) = all
             .difference(&visible_by_path[path.as_path()])
             .cloned()
-            .collect();
-        if foreign.is_empty() {
+            .partition(|n| is_shadowable_global(n));
+        if foreign.is_empty() && globals.is_empty() {
             continue;
         }
         for s in stmts {
-            marks.extend(foreign_ref_sites(ast, s, &foreign));
+            let (f, g) = foreign_ref_sites(ast, s, &foreign, &globals);
+            marks.extend(f);
+            global_refs.extend(g);
         }
     }
+    ast.synth_global_refs.extend(global_refs);
     let foreign: HashSet<String> = all.difference(&entry_visible).cloned().collect();
     if !foreign.is_empty() {
         for s in &ast.stmts {
-            marks.extend(foreign_ref_sites(ast, s, &foreign));
+            marks.extend(foreign_ref_sites(ast, s, &foreign, &HashSet::new()).0);
         }
     }
     ast.module_foreign_reads.extend(marks);

@@ -198,7 +198,9 @@ pub use crate::ssa_lower_boxed_entry::arg_slot_lossy;
 /// What a field of a new instance of a value class holds.
 pub use crate::ssa_lower_pass_0_5::value_class_census::FieldInit as ValueFieldInit;
 /// The classes pass 0.5's value-class census admits, by name, sorted.
-pub use crate::ssa_lower_pass_0_5::{value_class_inits, value_class_names, value_class_verdicts};
+pub use crate::ssa_lower_pass_0_5::{
+    constructor_reaches_code, value_class_inits, value_class_names, value_class_verdicts,
+};
 
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct LocalInfo {

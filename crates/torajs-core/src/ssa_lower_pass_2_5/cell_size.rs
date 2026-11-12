@@ -67,7 +67,7 @@ pub(crate) fn settle(
     let envs = env_layouts(module, captures, &ast.widen_clone_origin);
     let unsettled = settle_alloc_sizes_to_rows(module);
     let watch = super::pin_facts::Watch::of(module, &drop_hooks.class_sids);
-    let asked = watch.is_some();
+    let asked = (watch.is_some(), facts.ctor_runs_code);
     let ((open, widens), flow) = match super::drop_proofs::asleep(module, ast, drop_hooks, asked) {
         Some(asleep) => {
             let b = open_sids_both(module, &envs, &asleep, watch);

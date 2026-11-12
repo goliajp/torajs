@@ -104,15 +104,12 @@ impl<'a> Parser<'a> {
         if matches!(self.peek(), Token::Star) {
             self.pos += 1;
             self.expect_ident_keyword("as")?;
-            let n = match self.pattern_binding_name() {
-                Some(n) => n,
-                None => {
-                    return Err(format!(
-                        "expected namespace ident after `* as`, got {:?} at {}",
-                        self.peek(),
-                        self.at()
-                    ));
-                }
+            let Some(n) = self.pattern_binding_name() else {
+                return Err(format!(
+                    "expected namespace ident after `* as`, got {:?} at {}",
+                    self.peek(),
+                    self.at()
+                ));
             };
             self.pos += 1;
             namespace = Some(n);
@@ -161,6 +158,7 @@ impl<'a> Parser<'a> {
                 } else {
                     None
                 };
+                self.ast.note_bound_name(alias.as_deref().unwrap_or(&orig));
                 if typed { &mut type_named } else { &mut named }.push((orig, alias));
                 self.end_specifier()?;
             }
