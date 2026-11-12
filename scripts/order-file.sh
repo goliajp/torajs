@@ -7,8 +7,12 @@
 # toolchain or profile change renames every function while the code stays the same; the
 # linker silently ignores entries it cannot match.
 #
-#   check    exit 1 when any entry names no __text symbol of MAP: a stale entry is a
-#            hot function the linker silently places among the cold ones
+#   check    report the entries that name no __text symbol of MAP: a stale entry is a
+#            hot function the linker silently places among the cold ones. One line and
+#            exit 0 by default (ld skips an entry it cannot match, so the build is sound
+#            and only that function's placement is lost until the order is regenerated);
+#            ORDER_STRICT=1 lists them and exits 1, as the round close does after
+#            `generate`
 #   refresh  rewrite ORDER in place, order kept: an entry MAP still has is kept as it is;
 #            one whose demangled name a __text symbol of MAP carries gets that symbol's
 #            current name (the first by name when several copies share it); the rest are
@@ -56,6 +60,10 @@ check)
     ' "$order" -)
     [ "$total" -gt 0 ] || { echo "order-file: $order is empty" >&2; exit 1; }
     echo "order-file: $hit of $total entries name a __text symbol of $map"
+    [ "$hit" -eq "$total" ] || [ "${ORDER_STRICT:-0}" = 1 ] || {
+        echo "order-file: $((total - hit)) stale entries (regenerate at the round close)"
+        exit 0
+    }
     [ "$hit" -eq "$total" ] || {
         {
             echo "order-file: $order is stale: $((total - hit)) entries name no function; the first 20:"

@@ -106,8 +106,10 @@ fi
 # tests only; nothing shipped links it, so the production build skips it
 cargo build --workspace --exclude torajs-rtimage-test --release --target "$TARGET" "$@"
 
-# the function order tr was linked with must still name tr's functions,
-# or the hot code is spread over the whole text segment again
+# the function order tr was linked with should still name tr's functions,
+# or the hot code is spread over the whole text segment again; a stale entry
+# is one line here and fails the build only under ORDER_STRICT=1 (the round
+# close, after the order is regenerated)
 bash scripts/order-file.sh check "target/$TARGET/release/tr.map" crates/torajs-cli/tr.order
 
 # bench-harness + conformance runners hardcode `target/release/tr`
