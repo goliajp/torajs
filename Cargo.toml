@@ -78,6 +78,7 @@ members = [
     "crates/torajs-link",
     "crates/torajs-runload",
     "crates/torajs-core",
+    "crates/torajs-unit",
     "crates/torajs-unit-build",
     "crates/torajs-cli",
     "bench/harness",

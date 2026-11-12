@@ -1,0 +1,15 @@
+[package]
+name = "torajs-unit"
+description = "The export data of a precompiled builtin unit: one module's machine code per function plus what a user program's front end and linker need from it (exports, typed signatures, class layouts and method rows, data globals, literal strings, relocations), as a flat byte format with a borrowed reader. Plain data, `no_std` + `alloc`, 0 dependencies."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+authors.workspace = true
+publish = false
+
+[lints]
+workspace = true
+
+[dependencies]
