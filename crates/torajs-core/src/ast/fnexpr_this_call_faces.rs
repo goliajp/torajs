@@ -54,6 +54,14 @@ pub(super) fn collect_call_position_face(
                 collect_face(stmts, exprs, *a, fn_expr_exprs, patches);
             }
         }
+        // a timer's callback runs with the Timeout as `this` (node's
+        // timers; torajs-timer passes it as the any-lane receiver)
+        Expr::Ident(n) if matches!(n.as_str(), "setTimeout" | "setInterval" | "setImmediate") => {
+            if let Some(cb) = args.first() {
+                collect_face(stmts, exprs, *cb, fn_expr_exprs, patches);
+                collect_ident_face(exprs, *cb, ident_cands);
+            }
+        }
         // Rotation 328 — the IIFE arm: the callee IS the marked
         // fn-expr (`(function () { …this… })()` / `}())`). Zero
         // aliases by construction — the closure value exists only
@@ -152,15 +160,7 @@ pub(super) fn collect_call_position_face(
         // kernels read the closure flag and seed argv[0] with the
         // thisArg (or the buffer's undefined padding), so the
         // promoted body's `__this` is exactly §23.1.3's T.
-        //
-        // A syntactically-certain TYPED array receiver (const
-        // ArrayLit init) promotes for the inlined-loop shapes
-        // that thread a thisArg: the trio (`forEach` / `map` /
-        // `filter` — `ssa_lower_call_arr_ho`), the predicate
-        // family (`find*` / `some` / `every` — rotation 261),
-        // and `flatMap` (rotation 286 — its inlined loop now
-        // mirrors the same knife-4 protocol); other receivers
-        // keep today's loud reject.
+        // Typed receivers: `collect_hof_cb_face` (sibling `hof`).
         // Iterator-helper cb over a syntactically-certain
         // generator-object receiver (`let it = g(); it.every(fn)`)
         // — the eager and lazy kernels both read the closure flag
