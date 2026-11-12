@@ -257,7 +257,7 @@ pub(super) fn load_lib_section(
             target_path.display()
         ));
     }
-    let mut lib_section = super::split_decls::split_declarations(ast, lib_section);
+    let mut lib_section = super::split_decls::split_module_declarations(ast, lib_section);
     let faces = super::declaration::faces_for(
         ast,
         &mut lib_section,

@@ -18,7 +18,7 @@
 //! land the way a module's own unexported statements do.
 
 use crate::ast::source_dunder_idents::is_program_binding;
-use crate::ast::{Ast, Stmt};
+use crate::ast::{Ast, Expr, Stmt};
 
 use super::inject_export::{decl_name, declares_written};
 
@@ -42,6 +42,47 @@ pub(super) fn split_declarations(ast: &Ast, section: Vec<Stmt>) -> Vec<Stmt> {
                 push_pieces(ast, pieces, Some(&s), &mut out);
             }
             _ => out.push(s),
+        }
+    }
+    out
+}
+
+/// An imported module's `section` [`split_declarations`], and each
+/// top-level `var` declaration of a name an earlier top-level `var` of
+/// the module declared turned into what it does: an assignment of its
+/// initializer, or nothing (§14.3.2: the binding is the one
+/// VarDeclaredNames already holds). Every lane of the walk then sees
+/// one declaration per `var` name, so a module that only an `import()`
+/// or an `import defer` evaluates still initializes it where its body
+/// runs.
+pub(super) fn split_module_declarations(ast: &mut Ast, section: Vec<Stmt>) -> Vec<Stmt> {
+    let section = split_declarations(ast, section);
+    let mut vars: Vec<String> = Vec::new();
+    let mut out = Vec::with_capacity(section.len());
+    for s in section {
+        let decl = match &s {
+            Stmt::ExportDecl {
+                inner: Some(inner), ..
+            } => inner.as_ref(),
+            other => other,
+        };
+        let Stmt::LetDecl {
+            name,
+            init,
+            is_var: true,
+            ..
+        } = decl
+        else {
+            out.push(s);
+            continue;
+        };
+        if !vars.contains(name) {
+            vars.push(name.clone());
+            out.push(s);
+        } else if !matches!(ast.get_expr(*init), Expr::Uninit) {
+            let (name, value) = (name.clone(), *init);
+            let target = ast.add_expr(Expr::Ident(name));
+            out.push(Stmt::Expr(ast.add_expr(Expr::Assign { target, value })));
         }
     }
     out
@@ -74,5 +115,24 @@ fn push_pieces(ast: &Ast, pieces: Vec<Stmt>, shell: Option<&Stmt>, out: &mut Vec
                 _ => out.push(piece),
             },
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::ast::Stmt;
+
+    #[test]
+    fn a_repeated_var_becomes_its_assignment() {
+        let src = "var a = 1;\nexport var b = 2;\nvar a = 3;\nvar b;\nconsole.log(a);\n";
+        let tokens = crate::lexer::tokenize(src).expect("tokenize");
+        let mut ast = crate::parser::parse(src, &tokens).expect("parse");
+        let stmts = std::mem::take(&mut ast.stmts);
+        let section = super::split_module_declarations(&mut ast, stmts);
+        assert_eq!(section.len(), 4);
+        assert!(matches!(section[2], Stmt::Expr(_)));
+        assert!(crate::modules::dyn_body::splits::splits(
+            &ast, &section, true
+        ));
     }
 }
