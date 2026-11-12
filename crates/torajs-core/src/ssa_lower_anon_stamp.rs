@@ -240,7 +240,7 @@ pub type AnonStampPoolCell = RefCell<AnonStampPool>;
 /// returned `next_tag_start` for Pass 2 fresh sids = `n_named +
 /// n_anon + 1`.
 pub fn build_snapshot_pool(
-    class_name_to_tag: &HashMap<String, u32>,
+    (class_name_to_tag, n_named): (&HashMap<String, u32>, u32),
     aliases: &HashMap<String, Type>,
     struct_layouts: &[Vec<(PropKey, Type)>],
 ) -> AnonStampPoolCell {
@@ -251,7 +251,6 @@ pub fn build_snapshot_pool(
             _ => None,
         })
         .collect();
-    let n_named = crate::ssa_lower_pass_0_5::named_tag_end(class_name_to_tag);
     let snapshot: HashMap<ssa::StructId, u32> = struct_layouts
         .iter()
         .enumerate()

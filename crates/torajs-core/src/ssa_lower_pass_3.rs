@@ -118,7 +118,10 @@ pub(crate) fn run(
         let fid = crate::ssa::FuncId(module.funcs.len() as u32);
         module.call_holds.push((fid, holds));
     }
+    let init = FuncId(module.funcs.len() as u32);
     module.funcs.push(main_fn);
+    module.unit_entries =
+        crate::ssa_lower_synthesize_main::unit_entries::collect(ast, module, init);
     if let Some(wrapper) = wrapper {
         module.funcs.push(wrapper);
     }

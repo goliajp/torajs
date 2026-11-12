@@ -144,12 +144,13 @@ pub(super) fn build_intrinsics_and_boxed_entries(
 /// and breaks the pool's `next_tag_start = n_named + snapshot.len() + 1`
 /// invariant.
 pub(super) fn build_anon_stamp_pool_with_snapshot(
-    class_name_to_tag: &HashMap<String, u32>,
+    (class_name_to_tag, ast): (&HashMap<String, u32>, &Ast),
     aliases: &HashMap<String, crate::ssa::Type>,
     struct_layouts: &[Vec<(PropKey, crate::ssa::Type)>],
 ) -> (crate::ssa_lower_anon_stamp::AnonStampPoolCell, usize) {
+    let n_named = crate::ssa_lower_pass_0_5::named_tag_end(ast, class_name_to_tag);
     let anon_stamp_pool = crate::ssa_lower_anon_stamp::build_snapshot_pool(
-        class_name_to_tag,
+        (class_name_to_tag, n_named),
         aliases,
         struct_layouts,
     );

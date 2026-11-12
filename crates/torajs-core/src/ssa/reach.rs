@@ -11,7 +11,7 @@
 //!
 //! Roots: every function named `main` (the entry wrapper calls the
 //! renamed one), the functions kept for what they call (`kept_fns`),
-//! every slot of the `.then` twin table (the runtime reads it), each async
+//! a unit's entries (`unit_entries`), every slot of the `.then` twin table (the runtime reads it), each async
 //! frame descriptor's resume / drop / trace, each class-method row's
 //! adapter and, where the caller says the row keeps it, its twin (or,
 //! for a caller that judges the rows itself, no row column until it
@@ -97,6 +97,8 @@ fn roots(module: &Module, names: &Names, rows: RowRoots, extern_names: &[&str]) 
     tag(&mut out, &mut ids, Why::Root("main / runtime symbol"));
     ids.extend(module.kept_fns.iter().map(|f| f.0 as usize));
     tag(&mut out, &mut ids, Why::Root("kept_fns"));
+    ids.extend(module.unit_entries.iter().map(|f| f.0 as usize));
+    tag(&mut out, &mut ids, Why::Root("unit_entries"));
     for (v, vt) in module.vtable_globals.iter().enumerate() {
         if super::reach_tables::read_by_runtime(vt) {
             ids.extend(vt.fn_ids.iter().flatten().map(|f| f.0 as usize));

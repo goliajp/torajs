@@ -37,6 +37,8 @@ pub mod entry;
 pub mod front;
 mod pre_resolve;
 mod prelude;
+pub mod refs;
+pub mod unit;
 pub use pre_resolve::run_pre_resolve_gates;
 pub use prelude::run_ast_prelude;
 

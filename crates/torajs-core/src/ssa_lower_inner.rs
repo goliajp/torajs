@@ -188,7 +188,7 @@ fn lower_once(
     );
 
     let (anon_stamp_pool, struct_layouts_pass15_len) =
-        build_anon_stamp_pool_with_snapshot(&class_name_to_tag, &aliases, &struct_layouts);
+        build_anon_stamp_pool_with_snapshot((&class_name_to_tag, ast), &aliases, &struct_layouts);
 
     // S2.36 — intrinsics + boxed-adapter synthesis moved AFTER the
     // stamp-pool build: the adapters' struct-param coercion call

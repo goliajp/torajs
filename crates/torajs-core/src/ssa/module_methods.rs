@@ -35,6 +35,9 @@ pub struct Module {
     /// Functions the link keeps although nothing in the program calls
     /// them: each exists to keep what it calls linked (`llvm.used`).
     pub kept_fns: Vec<FuncId>,
+    /// The functions code outside a unit compiled on its own calls
+    /// directly: its init and its exported faces (empty outside one).
+    pub unit_entries: Vec<FuncId>,
     /// `(declaration, body)`: each call to a `__vd_` declaration is a
     /// call to its body, which the code generator binds in the call's
     /// relocation; a body here is entered from outside the module's
@@ -48,10 +51,8 @@ pub struct Module {
     /// Interned string literals. StringId = index. Backend emits each
     /// as a raw-byte `[N x i8]` global (consumed by `InstKind::StringRef`)
     /// and a Str-shaped global with header / length / encoding flag bit
-    /// (consumed by `InstKind::StaticStrRef`). Each entry carries the
-    /// encoded payload bytes plus the encoding metadata the
-    /// `emit_static_str_global` writer needs to lay out the rodata
-    /// header correctly.
+    /// (consumed by `InstKind::StaticStrRef`), laid out from each
+    /// entry's payload bytes and encoding.
     pub strings: Vec<StringLiteral>,
     /// Interned struct layouts — `Vec<(field_name, field_type)>`. Field
     /// order matters (it's the layout). Two structurally-equal types

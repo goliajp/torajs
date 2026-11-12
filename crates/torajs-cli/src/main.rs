@@ -65,6 +65,7 @@ mod cmd_build_value_escape_tests;
 mod cmd_cache;
 mod cmd_check;
 mod cmd_debug;
+mod cmd_debug_unit;
 mod cmd_doc;
 mod cmd_fmt;
 mod cmd_lint;

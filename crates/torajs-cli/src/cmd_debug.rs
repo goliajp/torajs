@@ -19,6 +19,9 @@ use std::process::ExitCode;
 use crate::util::rand_suffix;
 
 pub(crate) fn run_debug(args: &[String]) -> ExitCode {
+    if args.first().is_some_and(|a| a == "unit") {
+        return crate::cmd_debug_unit::run(&args[1..]);
+    }
     let mut input: Option<&str> = None;
     let mut extra: Vec<&String> = Vec::new();
     let mut after_dashdash = false;

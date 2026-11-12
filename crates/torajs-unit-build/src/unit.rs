@@ -1,0 +1,93 @@
+//! A built-in module compiled on its own, as a unit: its source is a
+//! program that only imports it, the front half lowers that program
+//! with the unit's marks on, and every function with a body is compiled
+//! where it stands. Nothing is pruned for being unreachable (the unit
+//! has no `main`; its entries are `Module::unit_entries`), and nothing
+//! the link of a program adds is added.
+
+use std::process::ExitCode;
+
+use torajs_codegen::CompiledFunction;
+use torajs_codegen::isa::Complete;
+use torajs_core::ast::unit_marks::UnitSpec;
+use torajs_core::ssa::{FuncId, Module, TargetFacts};
+use torajs_link::phase_timer::PhaseTimer;
+use torajs_target::Target;
+
+use crate::front::Front;
+use crate::refs::{Census, census};
+
+/// What a unit is compiled for.
+pub struct UnitTarget<'a> {
+    pub target: Target,
+    pub facts: TargetFacts,
+    /// The runtime image a program built for `target` links against.
+    pub image: &'a [u8],
+}
+
+/// A compiled unit.
+pub struct Unit {
+    /// The module as the code generator read it.
+    pub module: Module,
+    /// Each function with a body, compiled.
+    pub funcs: Vec<(FuncId, CompiledFunction)>,
+    /// What each relocation of `funcs` names.
+    pub refs: Census,
+}
+
+/// Compile the built-in module `name` as a unit whose class tags start
+/// after `tag_base`. A failure has printed its diagnostic.
+pub fn compile_unit<I: Complete>(
+    name: &str,
+    tag_base: u32,
+    at: UnitTarget<'_>,
+) -> Result<Unit, ExitCode> {
+    let spec = UnitSpec {
+        module: name.to_string(),
+        tag_base,
+    };
+    let front = Front {
+        target: Some(at.target.spec()),
+        conditions: at.target.profile().conditions(),
+        jsx: Default::default(),
+        test_patterns: &Default::default(),
+    };
+    let src = format!("import \"node:{name}\";");
+    let input = format!("unit:{name}");
+    let t = PhaseTimer::start(1);
+    let mut module = crate::front::lower(&input, &src, (&front, Some(&spec)), at.facts, (None, t))?;
+    compact(&mut module);
+    let module = torajs_egraph::transform_module(module);
+    let facts = I::module_facts(&module);
+    let mut funcs = Vec::new();
+    for (i, f) in module.funcs.iter().enumerate() {
+        if f.is_declaration() {
+            continue;
+        }
+        let id = FuncId(i as u32);
+        match I::compile_module_function(f, id, &facts) {
+            Ok((cf, _loops)) => funcs.push((id, cf)),
+            Err(e) => {
+                eprintln!("not yet supported: {} {e:?}", f.name);
+                return Err(ExitCode::from(3));
+            }
+        }
+    }
+    let refs = census(&module, &funcs, at.image);
+    Ok(Unit {
+        module,
+        funcs,
+        refs,
+    })
+}
+
+/// Drop the declarations nothing names, keeping those the e-graph and
+/// the code generator look up by name, as `tr build` does before the
+/// e-graph.
+fn compact(module: &mut Module) {
+    let keep: Vec<&str> = (torajs_egraph::func_ids::LOOKED_UP_BY_NAME.iter())
+        .chain(&torajs_codegen::LOOKED_UP_BY_NAME)
+        .copied()
+        .collect();
+    torajs_core::ssa::compact::compact_declarations(module, &keep, drop);
+}

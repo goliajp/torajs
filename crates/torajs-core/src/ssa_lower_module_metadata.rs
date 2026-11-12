@@ -54,7 +54,7 @@ pub(crate) fn populate_class_layouts(
         touches_private: &touches_private_fids,
     };
     // the reserved tags' rows come first: the runtime indexes by `class_tag - 1`
-    for _ in 0..crate::ssa_lower_pass_0_5::tag_base() {
+    for _ in 0..crate::ssa_lower_pass_0_5::tag_base(ast) {
         module.class_layouts.push(ClassLayoutMeta::reserved());
     }
     for (cname, _tag) in &class_names_by_tag {

@@ -116,7 +116,7 @@ pub(crate) fn run(
 ///
 /// Named tags start after [`tag_base`]'s reserved rows.
 fn class_tags(ast: &Ast) -> HashMap<String, u32> {
-    let base = tag_base();
+    let base = tag_base(ast);
     let mut class_names: Vec<&String> = ast.class_parents.keys().collect();
     class_names.sort();
     class_names
@@ -128,10 +128,14 @@ fn class_tags(ast: &Ast) -> HashMap<String, u32> {
 
 /// The tags `[1..=base]` held back below the program's own: a
 /// precompiled builtin unit owns that range, so code compiled before
-/// the program was seen agrees with it on every tag. Read from
-/// `TORAJS_TAG_BASE` until the units supply it; only a decimal count
-/// counts, anything else reads as 0, the layout every build had before.
-pub(crate) fn tag_base() -> u32 {
+/// the program was seen agrees with it on every tag. A unit compiled
+/// on its own carries its base; otherwise it is read from
+/// `TORAJS_TAG_BASE`, where only a decimal count counts and anything
+/// else reads as 0, the layout every build had before.
+pub(crate) fn tag_base(ast: &Ast) -> u32 {
+    if let Some(unit) = &ast.units.unit {
+        return unit.tag_base;
+    }
     std::env::var("TORAJS_TAG_BASE")
         .ok()
         .and_then(|v| v.parse::<u32>().ok())
@@ -140,6 +144,6 @@ pub(crate) fn tag_base() -> u32 {
 
 /// One past the highest named class tag: where the anonymous shapes'
 /// tags begin.
-pub(crate) fn named_tag_end(class_name_to_tag: &HashMap<String, u32>) -> u32 {
-    tag_base() + class_name_to_tag.len() as u32
+pub(crate) fn named_tag_end(ast: &Ast, class_name_to_tag: &HashMap<String, u32>) -> u32 {
+    tag_base(ast) + class_name_to_tag.len() as u32
 }

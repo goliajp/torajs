@@ -4,6 +4,7 @@
 use std::process::ExitCode;
 
 use crate::entry::{base_dir_for, dialect_of, sloppy_goal_for};
+use torajs_core::ast::unit_marks::UnitSpec;
 use torajs_core::ssa::{Module, TargetFacts};
 use torajs_core::{check, lexer, modules, parser, ssa_lower};
 use torajs_link::phase_timer::PhaseTimer;
@@ -32,6 +33,18 @@ pub fn lower_source(
     src: &str,
     front: &Front,
     target: TargetFacts,
+    (deps, t): (Option<&mut Vec<std::path::PathBuf>>, PhaseTimer),
+) -> Result<Module, ExitCode> {
+    lower(input, src, (front, None), target, (deps, t))
+}
+
+/// [`lower_source`] for the program `src` names `input`, compiled as
+/// the unit `unit` when there is one.
+pub(crate) fn lower(
+    input: &str,
+    src: &str,
+    (front, unit): (&Front, Option<&UnitSpec>),
+    target: TargetFacts,
     (mut deps, mut t): (Option<&mut Vec<std::path::PathBuf>>, PhaseTimer),
 ) -> Result<Module, ExitCode> {
     // annexB §B.1.3 — Script-only, and the goal is knowable here (same
@@ -53,7 +66,7 @@ pub fn lower_source(
             input,
             src,
             &tokens,
-            (sloppy_goal, &requests),
+            (sloppy_goal, &requests, unit),
             front,
             deps.as_deref_mut(),
             &mut t,
@@ -109,7 +122,7 @@ fn check_program(
     input: &str,
     src: &str,
     tokens: &[lexer::Spanned],
-    (sloppy_goal, requests): (bool, &std::collections::HashSet<String>),
+    (sloppy_goal, requests, unit): (bool, &std::collections::HashSet<String>, Option<&UnitSpec>),
     front: &Front,
     deps: Option<&mut Vec<std::path::PathBuf>>,
     t: &mut PhaseTimer,
@@ -127,6 +140,8 @@ fn check_program(
     ast.sloppy_script_goal = sloppy_goal;
     ast.jsx_base = front.jsx.clone();
     ast.host_target = front.target;
+    // before the walk, which reads it to mark the unit's exports
+    ast.units.unit = unit.cloned();
     // Goal-triage gates that must beat the resolver's diagnostics —
     // see ast_pipeline.rs.
     crate::run_pre_resolve_gates(&mut ast).map_err(ExitCode::from)?;
