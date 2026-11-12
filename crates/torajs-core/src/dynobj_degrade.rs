@@ -812,4 +812,42 @@ function f() {
         assert!(!got.contains(&a[0]), "unrelated receiver must not mark");
         assert!(got.contains(&b[0]), "the written receiver marks");
     }
+
+    #[test]
+    fn an_import_of_a_spliced_in_export_is_that_binding() {
+        // the shape module splicing leaves: the imported module's
+        // declaration ahead of the importer's import of it
+        let src = r#"
+const o = { a: 1 };
+import { o } from "./lib";
+o.b = 2;
+"#;
+        let decls = decl_inits(src, "o");
+        assert!(collect(src).contains(&decls[0]));
+    }
+
+    #[test]
+    fn a_new_field_written_through_an_alias_marks_the_literal() {
+        let src = r#"
+const a = { x: 1 };
+const b = a;
+b.x = 3;
+const c = { x: 1 };
+const d = c;
+d.y = 2;
+"#;
+        let got = collect(src);
+        assert!(!got.contains(&decl_inits(src, "a")[0]));
+        assert!(got.contains(&decl_inits(src, "c")[0]));
+    }
+
+    #[test]
+    fn an_annotated_alias_stays_opaque() {
+        let src = r#"
+const c = { x: 1 };
+const d: any = c;
+d.y = 2;
+"#;
+        assert!(!collect(src).contains(&decl_inits(src, "c")[0]));
+    }
 }

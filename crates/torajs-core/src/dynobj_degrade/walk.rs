@@ -26,7 +26,13 @@ impl Walker<'_> {
                 ..
             } => {
                 self.walk_expr(*init);
-                self.register_let(name, type_ann.is_none(), *init);
+                if type_ann.is_none()
+                    && let Some(eids) = self.alias_of(*init)
+                {
+                    self.bind_alias(name, eids);
+                } else {
+                    self.register_let(name, type_ann.is_none(), *init);
+                }
             }
             Stmt::If {
                 cond,
@@ -156,15 +162,19 @@ impl Walker<'_> {
                 named,
                 ..
             } => {
+                // a module the program imports is spliced in ahead of
+                // the importer, so a name it binds is already declared
+                // in this scope by the export the import names: the
+                // import is that binding, not a new one over it
                 if let Some(d) = default {
-                    self.shadow(d);
+                    self.shadow_unless_tracked(d);
                 }
                 if let Some(n) = namespace {
                     self.shadow(n);
                 }
                 for (n, alias) in named {
                     let bound = alias.as_ref().unwrap_or(n).clone();
-                    self.shadow(&bound);
+                    self.shadow_unless_tracked(&bound);
                 }
             }
             Stmt::ExportDecl {
@@ -399,5 +409,41 @@ impl Walker<'_> {
         }
         self.scopes = saved;
         self.cur_fn = saved_fn;
+    }
+}
+
+impl Walker<'_> {
+    /// The declarations `init` names when it is a bare read of a
+    /// tracked binding: `const b = a` holds the object `a` holds, so a
+    /// new field written through `b` is one written through `a`. This
+    /// is how an imported module's `export default a` and a second
+    /// importer's default binding reach the literal.
+    fn alias_of(&self, init: ExprId) -> Option<Vec<ExprId>> {
+        let Expr::Ident(src) = self.view.get_expr(init) else {
+            return None;
+        };
+        match self.resolve(src) {
+            super::Resolution::Tracked(eids) => Some(eids),
+            _ => None,
+        }
+    }
+
+    /// Bind `name` to the declarations of the binding it aliases. It
+    /// is not itself a declaration site, so it stays out of the
+    /// name-keyed registry the fallback marks.
+    fn bind_alias(&mut self, name: &str, eids: Vec<ExprId>) {
+        self.scopes
+            .last_mut()
+            .expect("scope stack never empty")
+            .insert(name.to_string(), super::Binding::Tracked(eids));
+    }
+
+    /// An import's local name: the binding the spliced-in export
+    /// already declared when it is a tracked one, else opaque.
+    fn shadow_unless_tracked(&mut self, name: &str) {
+        let scope = self.scopes.last().expect("scope stack never empty");
+        if !matches!(scope.get(name), Some(super::Binding::Tracked(_))) {
+            self.shadow(name);
+        }
     }
 }
