@@ -3,6 +3,14 @@
 //! A plain `fill(0)` on a buffer that is never read again is a dead store
 //! the optimizer may delete. Volatile writes cannot be removed, and the
 //! fence keeps later code from being reordered above them.
+//!
+//! ```
+//! use torajs_crypto::ct::zeroize::zeroize;
+//!
+//! let mut key = [0x42u8; 32];
+//! zeroize(&mut key);
+//! assert_eq!(key, [0; 32]);
+//! ```
 #![allow(unsafe_code)]
 
 use core::sync::atomic::{Ordering, compiler_fence};
@@ -13,6 +21,8 @@ use super::Word;
 ///
 /// The writes are volatile, so they are kept even when `buf` is dropped
 /// right afterwards.
+///
+/// See the [module documentation](crate::ct::zeroize) for an example.
 pub fn zeroize<T: Word>(buf: &mut [T]) {
     for slot in buf.iter_mut() {
         // SAFETY: `slot` is a unique, aligned, initialized reference to a

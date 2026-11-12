@@ -126,3 +126,8 @@ pub mod x25519;
 
 pub use aead::Aead;
 pub use digest::Digest;
+
+// the README's examples compile and run with the crate's doctests
+#[cfg(doctest)]
+#[doc = include_str!("../README.md")]
+struct ReadmeDoctests;

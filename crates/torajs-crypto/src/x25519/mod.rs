@@ -61,6 +61,13 @@ const A24: u32 = 121_665;
 
 /// The peer's public key is a point of low order, so the shared secret
 /// would be all zeros.
+///
+/// ```
+/// use torajs_crypto::x25519::{LowOrderPoint, x25519};
+///
+/// // u = 0 is a point of low order
+/// assert_eq!(x25519(&[1; 32], &[0; 32]), Err(LowOrderPoint));
+/// ```
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct LowOrderPoint;
 
@@ -74,6 +81,8 @@ impl core::error::Error for LowOrderPoint {}
 
 /// An X25519 private key. Wiped on drop; a clone holds its own copy,
 /// wiped when that copy drops.
+///
+/// See the [module documentation](crate::x25519) for an example.
 #[derive(Clone)]
 pub struct SecretKey([u8; KEY_LEN]);
 
@@ -147,6 +156,8 @@ impl From<[u8; KEY_LEN]> for SecretKey {
 
 /// The output of a Diffie-Hellman exchange. Wiped on drop; a clone holds
 /// its own copy, wiped when that copy drops.
+///
+/// See the [module documentation](crate::x25519) for an example.
 #[derive(Clone)]
 pub struct SharedSecret([u8; KEY_LEN]);
 
@@ -187,18 +198,24 @@ impl AsRef<[u8]> for SharedSecret {
 /// ```
 /// use torajs_crypto::x25519::x25519;
 ///
-/// # fn unhex(s: &str) -> [u8; 32] {
-/// #     core::array::from_fn(|i| u8::from_str_radix(&s[2 * i..2 * i + 2], 16).unwrap())
+/// # fn unhex(s: &str) -> Result<[u8; 32], Box<dyn core::error::Error>> {
+/// #     let v = (0..s.len())
+/// #         .step_by(2)
+/// #         .map(|i| u8::from_str_radix(&s[i..i + 2], 16))
+/// #         .collect::<Result<Vec<u8>, _>>()?;
+/// #     Ok(v.as_slice().try_into()?)
 /// # }
+/// # fn main() -> Result<(), Box<dyn core::error::Error>> {
 /// // RFC 7748 §5.2, first test vector
-/// let scalar = unhex("a546e36bf0527c9d3b16154b82465edd62144c0ac1fc5a18506a2244ba449ac4");
-/// let u = unhex("e6db6867583030db3594c1a424b15f7c726624ec26b3353b10a903a6d0ab1c4c");
+/// let scalar = unhex("a546e36bf0527c9d3b16154b82465edd62144c0ac1fc5a18506a2244ba449ac4")?;
+/// let u = unhex("e6db6867583030db3594c1a424b15f7c726624ec26b3353b10a903a6d0ab1c4c")?;
 /// let out = x25519(&scalar, &u)?;
 /// assert_eq!(
 ///     out,
-///     unhex("c3da55379de9c6908e94ea4df28d084f32eccf03491c71f754b4075577a28552"),
+///     unhex("c3da55379de9c6908e94ea4df28d084f32eccf03491c71f754b4075577a28552")?,
 /// );
-/// # Ok::<(), torajs_crypto::x25519::LowOrderPoint>(())
+/// # Ok(())
+/// # }
 /// ```
 pub fn x25519(scalar: &[u8; KEY_LEN], u: &[u8; KEY_LEN]) -> Result<[u8; KEY_LEN], LowOrderPoint> {
     let mut out = ladder(scalar, u);

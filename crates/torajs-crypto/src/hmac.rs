@@ -43,6 +43,8 @@ impl fmt::Display for MacError {
 impl core::error::Error for MacError {}
 
 /// A keyed HMAC computation. The key-derived states are wiped on drop.
+///
+/// See the [module documentation](crate::hmac) for an example.
 #[derive(Clone)]
 pub struct Hmac<D: Digest> {
     inner: D,

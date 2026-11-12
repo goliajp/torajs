@@ -9,6 +9,8 @@ use core::ops::{BitAnd, BitOr, Not};
 /// It is consumed through masks ([`ct_select`], [`cmov`]) rather than
 /// `if`. Converting it to `bool` with [`Choice::reveal`] is the point where
 /// the value stops being secret.
+///
+/// See the [module documentation](crate::ct) for an example.
 #[derive(Clone, Copy)]
 pub struct Choice(u8);
 
@@ -173,6 +175,8 @@ word!(u8, u16, u32, u64);
 
 /// Returns `a` when `choice` is true and `b` otherwise, without branching
 /// on `choice`.
+///
+/// See the [module documentation](crate::ct) for an example.
 #[inline]
 #[must_use]
 pub fn ct_select<T: Word>(choice: Choice, a: T, b: T) -> T {
@@ -185,6 +189,8 @@ pub fn ct_select<T: Word>(choice: Choice, a: T, b: T) -> T {
 /// # Panics
 ///
 /// Panics if the slices differ in length (lengths are public).
+///
+/// See the [module documentation](crate::ct) for an example.
 #[inline]
 pub fn cmov<T: Word>(choice: Choice, dst: &mut [T], src: &[T]) {
     assert_eq!(dst.len(), src.len(), "cmov: length mismatch");
@@ -198,6 +204,8 @@ pub fn cmov<T: Word>(choice: Choice, dst: &mut [T], src: &[T]) {
 /// not on where the contents differ.
 ///
 /// Slices of different lengths compare unequal.
+///
+/// See the [module documentation](crate::ct) for an example.
 #[must_use]
 pub fn ct_eq(a: &[u8], b: &[u8]) -> Choice {
     if a.len() != b.len() {

@@ -79,7 +79,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   and signatures of `p256`, `p384` and `rsa`, and every error type.
   Secret-holding types still implement neither `PartialEq` nor `Hash`.
 - Conversion traits beside the named methods: `From<[u8; 32]>` for
-  `x25519::SecretKey`, `TryFrom<&[u8; 2 * ELEMENT_LEN]>` for the `p256` and
+  `x25519::SecretKey`, `TryFrom<&[u8; ELEMENT_LEN]>` for the `p256` and
+  `p384` `SecretKey`, `TryFrom<&[u8; 2 * ELEMENT_LEN]>` for the `p256` and
   `p384` `Signature`, and `AsRef<[u8]>` for every `SharedSecret`.
 - `Clone` for the secret-holding types that lacked it: the AEAD keys
   `Aes128Gcm`, `Aes192Gcm`, `Aes256Gcm` and `ChaCha20Poly1305`, the

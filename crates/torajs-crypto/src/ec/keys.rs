@@ -69,6 +69,8 @@ macro_rules! curve_keys {
 
         #[doc = concat!("A ", $name, " public key: a point on the curve other than the point at")]
         /// infinity. Public data.
+        ///
+        #[doc = concat!("See the [module documentation](crate::", $module, ") for an example.")]
         #[derive(Clone, Copy, PartialEq, Eq, Hash)]
         pub struct PublicKey {
             // affine coordinates in Montgomery form
@@ -118,6 +120,8 @@ macro_rules! curve_keys {
 
         #[doc = concat!("A ", $name, " private key, a scalar in `[1, n - 1]`. Wiped on drop; a")]
         /// clone holds its own copy, wiped when that copy drops.
+        ///
+        #[doc = concat!("See the [module documentation](crate::", $module, ") for an example.")]
         #[derive(Clone)]
         pub struct SecretKey {
             // little-endian limbs, not in Montgomery form
@@ -229,8 +233,18 @@ macro_rules! curve_keys {
             }
         }
 
+        impl TryFrom<&[u8; ELEMENT_LEN]> for SecretKey {
+            type Error = InvalidSecretKey;
+
+            fn try_from(bytes: &[u8; ELEMENT_LEN]) -> Result<Self, InvalidSecretKey> {
+                Self::from_bytes(bytes)
+            }
+        }
+
         /// The output of a Diffie-Hellman exchange. Wiped on drop; a clone holds
         /// its own copy, wiped when that copy drops.
+        ///
+        #[doc = concat!("See the [module documentation](crate::", $module, ") for an example.")]
         #[derive(Clone)]
         pub struct SharedSecret([u8; ELEMENT_LEN]);
 

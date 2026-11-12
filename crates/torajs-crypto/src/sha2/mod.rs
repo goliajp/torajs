@@ -7,6 +7,17 @@
 //! `aarch64-apple-darwin`), the SHA-256 block function uses the ARMv8
 //! SHA-256 instructions. Everything else uses the portable FIPS round
 //! functions.
+//!
+//! ```
+//! use torajs_crypto::Digest;
+//! use torajs_crypto::sha2::{Sha256, Sha384, sha256, sha384};
+//!
+//! // one call, or a stream of pieces: the same digest
+//! assert_eq!(sha256(b"abc"), Sha256::new().chain(b"ab").chain(b"c").finish());
+//!
+//! // through the trait, generic over the hash
+//! assert_eq!(Sha384::digest(b"abc"), sha384(b"abc"));
+//! ```
 
 #[cfg(all(
     target_arch = "aarch64",
