@@ -9,8 +9,8 @@
 //! missing constructor answers. `onabort` is an event handler (HTML
 //! §8.1.8.1): its listener is added when the handler first becomes
 //! non-null and removed when it becomes null again. The default abort
-//! reason's message is bun's. `AbortSignal.timeout` needs a timer and
-//! is not here.
+//! reason's message is bun's. `$ABORT_TIMEOUT` is where
+//! [`ABORT_TIMEOUT_SRC`] goes when the program spells `timeout`.
 
 pub(super) const ABORT_SRC: &str = r#"
 const __AbortSignalKey: symbol = Symbol("AbortSignal");
@@ -93,7 +93,7 @@ class $S extends $T {
     }
     return s;
   }
-  static #link(s: $S, src: $S): void {
+$ABORT_TIMEOUT  static #link(s: $S, src: $S): void {
     if (s.#sources.indexOf(src) < 0) {
       s.#sources.push(src);
       src.#dependents.push(s);
@@ -154,4 +154,24 @@ class $C {
     Object.defineProperty($C.prototype, Symbol.toStringTag, { value: "AbortController", configurable: true });
   }
 }
+"#;
+
+/// `AbortSignal.timeout` (DOM §3.1.3): it arms an unref'd timer (one
+/// that does not keep the process alive, as in node and bun); its
+/// milliseconds argument converts as WebIDL's `[EnforceRange] unsigned
+/// long long`, with bun's message. Spliced only into a program that
+/// spells `timeout`, so the others link no timer for it.
+pub(super) const ABORT_TIMEOUT_SRC: &str = r#"  static timeout(milliseconds: any): $S {
+    const n: number = +milliseconds;
+    const x: number = Math.trunc(n);
+    if (!Number.isFinite(n) || x < 0 || x > 9007199254740991) {
+      throw new TypeError("Value " + String(n) + " is outside the range [0, 9007199254740991]");
+    }
+    const s = new $S(__AbortSignalKey);
+    const t: any = setTimeout(() => {
+      $S.__signalAbort(s, __DOMException_new("The operation timed out.", "TimeoutError"));
+    }, x);
+    t.unref();
+    return s;
+  }
 "#;

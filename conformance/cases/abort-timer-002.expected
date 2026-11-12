@@ -1,0 +1,11 @@
+throw -1 TypeError Value -1 is outside the range [0, 9007199254740991]
+throw NaN TypeError Value NaN is outside the range [0, 9007199254740991]
+throw Infinity TypeError Value Infinity is outside the range [0, 9007199254740991]
+throw -Infinity TypeError Value -Infinity is outside the range [0, 9007199254740991]
+throw 18446744073709552000 TypeError Value 18446744073709552000 is outside the range [0, 9007199254740991]
+throw 9007199254740992 TypeError Value 9007199254740992 is outside the range [0, 9007199254740991]
+ok 5 false
+ok 1.7 false
+ok null false
+ok true false
+throw x TypeError Value NaN is outside the range [0, 9007199254740991]

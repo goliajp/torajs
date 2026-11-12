@@ -1,0 +1,6 @@
+false undefined
+any TimeoutError
+onabort
+abort true true TimeoutError The operation timed out. 23
+zero true
+later true

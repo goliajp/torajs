@@ -14,7 +14,7 @@
 //! addEventListener's options only accepts `undefined`.
 
 use super::super::{Ast, toplevel_binds};
-use super::abort_src::ABORT_SRC;
+use super::abort_src::{ABORT_SRC, ABORT_TIMEOUT_SRC};
 use super::event_src::{EVENT_SRC, NO_SIGNAL_CHECK, SIGNAL_CHECK, SIGNAL_FOLLOW};
 
 pub(super) const EVENT: &str = "Event";
@@ -47,7 +47,12 @@ pub(super) fn inject(ast: &mut Ast) -> Vec<&'static str> {
         bindings.push(Binding::of(ast, CONTROLLER, "__AbortController"));
         let events = EVENT_SRC.replace("$SIGNAL_CHECK", SIGNAL_CHECK);
         let events = events.replace("$SIGNAL_FOLLOW", SIGNAL_FOLLOW);
-        (events + ABORT_SRC)
+        let timeout = if spells_timeout(ast) {
+            ABORT_TIMEOUT_SRC
+        } else {
+            ""
+        };
+        (events + &ABORT_SRC.replace("$ABORT_TIMEOUT", timeout))
             .replace("$S", bindings[2].class)
             .replace("$C", bindings[3].class)
     } else {
@@ -88,6 +93,17 @@ impl Binding {
     }
 }
 
+/// The program spells `timeout` as a member or a string, the ways a
+/// read of `AbortSignal.timeout` is written.
+fn spells_timeout(ast: &Ast) -> bool {
+    use super::super::Expr;
+    ast.exprs.iter().any(|e| match e {
+        Expr::Member { name, .. } | Expr::OptChain { name, .. } => name == "timeout",
+        Expr::String(s) => s == "timeout",
+        _ => false,
+    })
+}
+
 /// Every name some read resolves past every scope of the program.
 fn free_reads(ast: &Ast) -> Vec<String> {
     super::super::free_vars::free_vars_of_body(ast, &[], &ast.stmts)
@@ -125,6 +141,24 @@ mod tests {
             "function f(Event: number) { return Event; }\nconsole.log(f(1));\n",
         ] {
             assert!(!injected(src).0, "{src}");
+        }
+    }
+
+    #[test]
+    fn the_timeout_comes_only_with_its_name() {
+        let arms_timer = |ast: &Ast| {
+            ast.exprs
+                .iter()
+                .any(|e| matches!(e, crate::ast::Expr::Ident(n) if n == "setTimeout"))
+        };
+        let (_, ast) = injected("const c = new AbortController();\nc.abort();\n");
+        assert!(!arms_timer(&ast));
+        for src in [
+            "const s = AbortSignal.timeout(5);\nconsole.log(s.aborted);\n",
+            "const k = \"timeout\";\nconsole.log((AbortSignal as any)[k]);\n",
+        ] {
+            let (_, ast) = injected(src);
+            assert!(arms_timer(&ast), "{src}");
         }
     }
 
