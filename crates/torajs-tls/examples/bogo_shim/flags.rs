@@ -4,7 +4,7 @@
 //! exit as unimplemented: a flag read and then ignored would let a test
 //! pass without exercising what the flag names.
 
-use torajs_tls::SignatureScheme;
+use torajs_tls::{NamedGroup, SignatureScheme};
 
 /// TLS 1.3 as the runner spells versions.
 pub const TLS13: u16 = 0x0304;
@@ -21,6 +21,9 @@ pub struct Flags {
     pub expect_version: Option<u16>,
     pub expect_cipher: Option<u16>,
     pub verify_prefs: Vec<SignatureScheme>,
+    /// `-curves`, in order: the groups offered, the first with the key
+    /// share.
+    pub groups: Vec<NamedGroup>,
     pub shim_writes_first: bool,
     pub shim_shuts_down: bool,
     pub check_close_notify: bool,
@@ -30,6 +33,17 @@ pub struct Flags {
     pub read_size: usize,
     pub verify_peer: bool,
     pub verify_fail: bool,
+    pub expect_curve_id: Option<u16>,
+    pub expect_peer_signature: Option<u16>,
+    pub expect_cipher_aes: Option<u16>,
+    pub expect_cipher_no_aes: Option<u16>,
+    /// `Some(true)` for `-expect-hrr`, `Some(false)` for `-expect-no-hrr`.
+    pub expect_hrr: Option<bool>,
+    /// The length of keying material to export and send after the
+    /// handshake, with its label and context.
+    pub export_len: usize,
+    pub export_label: Vec<u8>,
+    pub export_context: Vec<u8>,
 }
 
 /// How the command line reads.
@@ -58,7 +72,6 @@ fn parse_inner(args: &[Vec<u8>]) -> Result<Option<Flags>, Parsed> {
         read_size: 512,
         ..Flags::default()
     };
-    let mut curves = Vec::new();
     let mut trust_cert = false;
     let mut args = args.iter();
     while let Some(flag) = args.next() {
@@ -78,6 +91,23 @@ fn parse_inner(args: &[Vec<u8>]) -> Result<Option<Flags>, Parsed> {
             "-expect-alpn" => f.expect_alpn = Some(value()?.to_vec()),
             "-expect-version" => f.expect_version = Some(int(&flag, value()?)?),
             "-expect-cipher" => f.expect_cipher = Some(int(&flag, value()?)?),
+            "-expect-cipher-aes" => f.expect_cipher_aes = Some(int(&flag, value()?)?),
+            "-expect-cipher-no-aes" => f.expect_cipher_no_aes = Some(int(&flag, value()?)?),
+            "-expect-curve-id" => f.expect_curve_id = Some(int(&flag, value()?)?),
+            "-expect-peer-signature-algorithm" => {
+                f.expect_peer_signature = Some(int(&flag, value()?)?);
+            }
+            "-expect-hrr" => f.expect_hrr = Some(true),
+            "-expect-no-hrr" => f.expect_hrr = Some(false),
+            "-export-keying-material" => f.export_len = int(&flag, value()?)?,
+            "-export-label" => f.export_label = value()?.to_vec(),
+            "-export-context" => f.export_context = value()?.to_vec(),
+            // in TLS 1.3 an empty context and no context export the same
+            // keying material (RFC 8446 section 7.5)
+            "-use-export-context" => {}
+            // the connection has no handshake call, so there is no second
+            // one to make
+            "-no-op-extra-handshake" => {}
             "-min-version" => {
                 if int::<u16>(&flag, value()?)? > TLS13 {
                     return Err(unimplemented(&flag));
@@ -94,7 +124,11 @@ fn parse_inner(args: &[Vec<u8>]) -> Result<Option<Flags>, Parsed> {
                     SignatureScheme::from_code(code).ok_or_else(|| unimplemented(&flag))?;
                 f.verify_prefs.push(scheme);
             }
-            "-curves" => curves.push(int::<u16>(&flag, value()?)?),
+            "-curves" => {
+                let code = int(&flag, value()?)?;
+                let group = NamedGroup::from_code(code).ok_or_else(|| unimplemented(&flag))?;
+                f.groups.push(group);
+            }
             // BoringSSL's cipher string configures TLS 1.2 and earlier
             // only; its TLS 1.3 suites are fixed
             "-cipher" => {
@@ -125,6 +159,9 @@ fn parse_inner(args: &[Vec<u8>]) -> Result<Option<Flags>, Parsed> {
             "-read-size" => f.read_size = int(&flag, value()?)?,
             "-verify-peer" => f.verify_peer = true,
             "-verify-fail" => f.verify_fail = true,
+            // BoringSSL's custom verify callback replaces the chain check,
+            // as the shim's verifier always does
+            "-use-custom-verify-callback" => {}
             "-resume-count" => {
                 if int::<u32>(&flag, value()?)? != 0 {
                     return Err(unimplemented(&flag));
@@ -137,10 +174,6 @@ fn parse_inner(args: &[Vec<u8>]) -> Result<Option<Flags>, Parsed> {
     // chaining to it, which a verifier accepting every chain never checks
     if trust_cert && f.verify_peer && !f.verify_fail {
         return Err(unimplemented("-trust-cert"));
-    }
-    // the groups and their order are fixed: X25519, then P-256
-    if !curves.is_empty() && curves != [0x001d, 0x0017] {
-        return Err(unimplemented("-curves"));
     }
     if f.read_size == 0 {
         return Err(Parsed::Malformed("-read-size 0".into()));

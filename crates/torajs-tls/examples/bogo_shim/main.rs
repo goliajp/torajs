@@ -136,6 +136,9 @@ fn run(f: &Flags) -> Result<(), Failure> {
     if !schemes.is_empty() {
         config = config.with_signature_schemes(schemes)?;
     }
+    if !f.groups.is_empty() {
+        config = config.with_groups(&f.groups)?;
+    }
     if let Some(name) = &f.host_name {
         config = config.with_server_name(DnsName::new(name)?);
     }
@@ -155,8 +158,9 @@ fn run(f: &Flags) -> Result<(), Failure> {
     }
 
     let (mut recv, mut send) = (vec![0u8; RECOMMENDED_BUFFER_LEN], vec![0u8; MIN_BUFFER_LEN]);
-    let conn = Connection::new(hello, check, cpu_features(), &mut recv, &mut send)?;
-    let mut link = Link::new(conn, sock, f.async_io);
+    let cpu = cpu_features();
+    let conn = Connection::new(hello, check, cpu, &mut recv, &mut send)?;
+    let mut link = Link::new(conn, sock, f.async_io, cpu);
     let result = drive(&mut link, f);
     if result.is_err() {
         link.flush_after_failure();
@@ -172,6 +176,13 @@ fn drive<V: ServerCertVerifier>(link: &mut Link<'_, '_, V>, f: &Flags) -> Result
     }
     link.flush()?;
     check_expectations(link, f)?;
+
+    if f.export_len > 0 {
+        let mut out = vec![0u8; f.export_len];
+        link.conn
+            .export_keying_material(&f.export_label, &f.export_context, &mut out)?;
+        link.write_all(&out)?;
+    }
 
     if f.shim_writes_first {
         link.write_all(b"hello")?;
@@ -240,6 +251,43 @@ fn check_expectations<V: ServerCertVerifier>(
     {
         return Err(Failure::Shim(format!(
             "cipher {suite:?}, expected {expected:#06x}"
+        )));
+    }
+    let has_aes = link.cpu_has_aes();
+    let expected_cipher = if has_aes {
+        f.expect_cipher_aes
+    } else {
+        f.expect_cipher_no_aes
+    };
+    if let Some(expected) = expected_cipher
+        && suite != Some(expected)
+    {
+        return Err(Failure::Shim(format!(
+            "cipher {suite:?}, expected {expected:#06x} (AES hardware: {has_aes})"
+        )));
+    }
+    let group = link.conn.key_exchange_group().map(|g| g.code());
+    if let Some(expected) = f.expect_curve_id
+        && group != Some(expected)
+    {
+        return Err(Failure::Shim(format!(
+            "group {group:?}, expected {expected:#06x}"
+        )));
+    }
+    let scheme = link.conn.peer_signature_scheme().map(|s| s.code());
+    if let Some(expected) = f.expect_peer_signature
+        && scheme != Some(expected)
+    {
+        return Err(Failure::Shim(format!(
+            "peer signature scheme {scheme:?}, expected {expected:#06x}"
+        )));
+    }
+    if let Some(expected) = f.expect_hrr
+        && link.conn.hello_retried() != expected
+    {
+        return Err(Failure::Shim(format!(
+            "HelloRetryRequest {}, expected {expected}",
+            link.conn.hello_retried()
         )));
     }
     if let Some(expected) = &f.expect_alpn
