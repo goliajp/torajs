@@ -131,15 +131,15 @@ fn find(
     conditions: &[&str],
     require: bool,
 ) -> Result<Option<PathBuf>, String> {
-    match super::load_text::request(source) {
-        Some(inner) => Ok(find_file(base_dir, inner, conditions, true, require)?
-            .map(super::load_text::module_path)),
+    match super::load_text::request_kind(source) {
+        Some((kind, inner)) => Ok(find_file(base_dir, inner, conditions, true, require)?
+            .map(|file| super::load_text::module_path(kind, file))),
         None => find_file(base_dir, source, conditions, false, require),
     }
 }
 
-/// The file `source` names; `text` when it is read as a text module,
-/// which any file can be and a built-in module cannot; `require` when a
+/// The file `source` names; `text` when it is read as a text or bytes
+/// module, which any file can be and a built-in module cannot; `require` when a
 /// literal `require` names it.
 fn find_file(
     base_dir: &Path,

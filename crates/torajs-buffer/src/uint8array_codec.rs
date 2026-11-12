@@ -71,9 +71,7 @@ impl Decoded {
 }
 
 /// The five code points §23.2 calls ASCII whitespace. Anything else
-/// outside the alphabet is an error, which is why nbsp and U+2028 —
-/// whitespace to a human and to `String.prototype.trim` — are not
-/// here.
+/// outside the alphabet is an error, so nbsp and U+2028 are not here.
 fn is_ws(b: u8) -> bool {
     matches!(b, 0x09 | 0x0A | 0x0C | 0x0D | 0x20)
 }
@@ -90,7 +88,9 @@ fn alphabet_index(c: u8, url: bool) -> Option<u8> {
     table.iter().position(|&t| t == c).map(|p| p as u8)
 }
 
-pub(crate) fn encode_base64(src: &[u8], url: bool, omit_padding: bool) -> Vec<u8> {
+/// RFC 4648 base64 of `src` (the URL-safe alphabet when `url`),
+/// padded unless `omit_padding`.
+pub fn encode_base64(src: &[u8], url: bool, omit_padding: bool) -> Vec<u8> {
     let table: &[u8; 64] = if url { URL } else { STD };
     let mut out: Vec<u8> = Vec::with_capacity(src.len().div_ceil(3) * 4);
     let mut i = 0;

@@ -98,20 +98,18 @@ impl<'a> Parser<'a> {
         }
         // §16.2.2 leaves the attribute's MEANING to the host, and `type`
         // selects how the module is read. tr reads a module as source,
-        // under `type: "json"` as a JSON document and under `type:
-        // "text"` as the file's text (import-text); any other type it
-        // cannot honour has to say so — swallowing it would answer that
-        // file read as TypeScript, which is the quiet kind of wrong.
-        // `type: "bytes"` (import-bytes) answers a Uint8Array over an
-        // immutable ArrayBuffer, and tr has no immutable buffer to give.
-        // The keys are checked first, as import() checks them.
-        if let Some((_, value)) = (attributes.iter()).find(|(_, v)| v != "json" && v != "text") {
-            let why = match value.as_str() {
-                "bytes" => " (it needs an immutable ArrayBuffer, which tr does not have yet)",
-                _ => "",
-            };
+        // under `type: "json"` as a JSON document, under `type: "text"`
+        // as the file's text (import-text) and under `type: "bytes"` as
+        // a Uint8Array over an immutable ArrayBuffer of the file's bytes
+        // (import-bytes); any other type it cannot honour has to say so
+        // — swallowing it would answer that file read as TypeScript,
+        // which is the quiet kind of wrong. The keys are checked first,
+        // as import() checks them.
+        if let Some((_, value)) =
+            (attributes.iter()).find(|(_, v)| v != "json" && v != "text" && v != "bytes")
+        {
             return Err(format!(
-                "SyntaxError: module type \"{value}\" is not supported{why} at {}",
+                "SyntaxError: module type \"{value}\" is not supported at {}",
                 self.at()
             ));
         }
@@ -185,12 +183,14 @@ mod tests {
     }
 
     #[test]
-    fn a_text_type_is_kept_and_bytes_names_what_it_lacks() {
-        let src = "import t from \"./a.txt\" with { type: \"text\" };";
-        let tokens = tokenize(src).expect("tokenize");
-        assert!(parse(src, &tokens).is_ok());
-        let e = parse_err("import b from \"./a.png\" with { type: \"bytes\" };");
-        assert!(e.contains("immutable ArrayBuffer"), "{e}");
+    fn text_and_bytes_types_are_kept() {
+        for src in [
+            "import t from \"./a.txt\" with { type: \"text\" };",
+            "import b from \"./a.png\" with { type: \"bytes\" };",
+        ] {
+            let tokens = tokenize(src).expect("tokenize");
+            assert!(parse(src, &tokens).is_ok(), "{src}");
+        }
     }
 
     #[test]
