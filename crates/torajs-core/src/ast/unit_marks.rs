@@ -82,6 +82,32 @@ pub(crate) fn vd_switch(on: bool) -> Result<bool, String> {
     Ok(vd)
 }
 
+/// Whether the top level of `ast` awaits (§16.2.1.5.3): a unit's init
+/// is an ordinary function.
+pub fn top_level_awaits(ast: &Ast) -> bool {
+    super::desugar_async_ssa_gate::body_awaits(ast, &ast.stmts)
+}
+
+/// Whether the parser recorded `member` of the class declaration
+/// `decl_id` as an async method.
+pub fn async_method(ast: &Ast, decl_id: u32, is_static: bool, member: &super::PropKey) -> bool {
+    let key = (decl_id, is_static, super::mangle_key(member).into_owned());
+    ast.async_ssa.async_methods.contains(&key)
+}
+
+/// Whether the name `n` reads as `undefined`: the name itself, or the
+/// per-type sentinel the parser spells an optional parameter's absent
+/// value with.
+pub fn names_undefined(n: &str) -> bool {
+    n == "undefined" || n.starts_with(crate::ast::UNDEF_SLOT_MARKER)
+}
+
+/// The top-level function a generator method `member` of `class` is
+/// hoisted to.
+pub fn generator_method_fn(class: &str, member: &str) -> String {
+    format!("{}{class}__{member}", super::GEN_METHOD_PREFIX)
+}
+
 /// The name of the built-in module at the virtual path `path`.
 fn builtin_module(path: &std::path::Path) -> Option<&str> {
     path.to_str()?

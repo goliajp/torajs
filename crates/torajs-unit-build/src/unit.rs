@@ -15,6 +15,7 @@ use torajs_link::phase_timer::PhaseTimer;
 use torajs_target::Target;
 
 use crate::front::Front;
+use crate::lint::{self, Violation};
 use crate::refs::{Census, census};
 use crate::surface::Surface;
 
@@ -43,7 +44,8 @@ pub struct Unit {
 }
 
 /// Compile the built-in module `name` as a unit whose class tags start
-/// after `tag_base`. A failure has printed its diagnostic.
+/// after `tag_base`. A failure has printed its diagnostic; a breach of
+/// the unit lint outside its known list is one.
 pub fn compile_unit<I: Complete>(
     name: &str,
     tag_base: u32,
@@ -63,10 +65,12 @@ pub fn compile_unit<I: Complete>(
         eprintln!("error: {e}");
         ExitCode::from(1)
     })?;
+    refuse(name, lint::source(&surface))?;
     let src = format!("import \"node:{name}\";");
     let input = format!("unit:{name}");
     let t = PhaseTimer::start(1);
     let mut module = crate::front::lower(&input, &src, (&front, Some(&spec)), at.facts, (None, t))?;
+    refuse(name, lint::module(&surface, &module))?;
     compact(&mut module);
     let module = torajs_egraph::transform_module(module);
     let facts = I::module_facts(&module);
@@ -97,6 +101,26 @@ pub fn compile_unit<I: Complete>(
         loops,
         refs,
     })
+}
+
+/// Print every breach of the unit lint in `module`; `Err` when one is
+/// off the known list.
+fn refuse(module: &str, breaches: Vec<Violation>) -> Result<(), ExitCode> {
+    let mut stop = false;
+    for v in &breaches {
+        let known = lint::is_known(module, v);
+        stop |= !known;
+        let head = if known {
+            "note: known unit lint breach"
+        } else {
+            "error[unit-lint]"
+        };
+        let place = v.at.map_or(String::new(), |p| {
+            format!(" (piece {} line {})", p.piece, p.line)
+        });
+        eprintln!("{head}: node:{module} {:?} `{}`{place}", v.rule, v.name);
+    }
+    if stop { Err(ExitCode::from(1)) } else { Ok(()) }
 }
 
 /// Drop the declarations nothing names, keeping those the e-graph and

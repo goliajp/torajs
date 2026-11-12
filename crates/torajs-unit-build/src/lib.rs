@@ -37,6 +37,7 @@ pub mod emit;
 mod emit_rows;
 pub mod entry;
 pub mod front;
+pub mod lint;
 mod pre_resolve;
 mod prelude;
 pub mod refs;

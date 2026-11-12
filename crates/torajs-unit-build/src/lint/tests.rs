@@ -1,0 +1,95 @@
+use torajs_core::ssa::{DataGlobal, Module, Type};
+
+use super::*;
+
+fn breaches(src: &str) -> Vec<(Rule, String)> {
+    let s = Surface::parse(&[src]).unwrap();
+    source(&s).into_iter().map(|v| (v.rule, v.name)).collect()
+}
+
+fn one(rule: Rule, name: &str) -> Vec<(Rule, String)> {
+    vec![(rule, name.to_string())]
+}
+
+#[test]
+fn a_fully_typed_surface_passes() {
+    let src = "export function f(a: number, b: string = \"x\", c: number = -1, d?: string): number { return a; }\n\
+               export class C {\n  x: number = 0;\n  private y = 1;\n  constructor(n: number) {}\n  \
+               get v(): number { return 1; }\n  set v(n: number) {}\n  private h(z) {}\n}\n\
+               function inner(q) { return q; }\n";
+    assert_eq!(breaches(src), Vec::new());
+}
+
+#[test]
+fn an_exported_function_without_types() {
+    assert_eq!(
+        breaches("export function f(a): number { return 1; }"),
+        one(Rule::Unannotated, "f(a)")
+    );
+    assert_eq!(
+        breaches("export function f(a: number) { return a; }"),
+        one(Rule::Unannotated, "f:return")
+    );
+}
+
+#[test]
+fn a_public_member_without_types() {
+    let src = "export class C {\n  x = 0;\n  m(a: number) { return a; }\n}";
+    assert_eq!(
+        breaches(src),
+        vec![
+            (Rule::Unannotated, "C.m:return".to_string()),
+            (Rule::Unannotated, "C.x".to_string()),
+        ]
+    );
+}
+
+#[test]
+fn a_generator_export() {
+    let src = "export function* g(): Generator<number> { yield 1; }";
+    assert_eq!(breaches(src), one(Rule::Generator, "g"));
+    let src = "export class C {\n  *g(): Generator<number> { yield 1; }\n}";
+    assert_eq!(breaches(src), one(Rule::Generator, "C.g"));
+}
+
+#[test]
+fn an_async_export() {
+    let src = "export async function a(): Promise<number> { return 1; }";
+    assert_eq!(breaches(src), one(Rule::Async, "a"));
+    let src = "export class C {\n  async m(): Promise<number> { return 1; }\n}";
+    assert_eq!(breaches(src), one(Rule::Async, "C.m"));
+}
+
+#[test]
+fn a_top_level_await() {
+    let src = "const p: Promise<number> = Promise.resolve(1);\nawait p;\n";
+    assert_eq!(breaches(src), one(Rule::TopLevelAwait, ""));
+}
+
+#[test]
+fn a_default_that_is_no_literal() {
+    let src = "const D: number = 3;\nexport function f(a: number = D): number { return a; }";
+    assert_eq!(breaches(src), one(Rule::Default, "f(a)"));
+}
+
+#[test]
+fn an_exported_const_without_its_data_global() {
+    let s = Surface::parse(&["export const K: number = 1;\nexport const M: number = 2;"]).unwrap();
+    let mut module = Module::default();
+    module.data_globals.push(DataGlobal {
+        name: "M".into(),
+        ty: Type::F64,
+    });
+    let v = super::module(&s, &module);
+    let names: Vec<(Rule, &str)> = v.iter().map(|v| (v.rule, v.name.as_str())).collect();
+    assert_eq!(names, [(Rule::ConstNotData, "K")]);
+}
+
+#[test]
+fn places_count_lines_within_each_piece() {
+    let s = Surface::parse(&["let a = 1;\n", "\nexport function f(x): void {}\n"]).unwrap();
+    let v = source(&s);
+    assert_eq!(v.len(), 1);
+    let at = v[0].at.unwrap();
+    assert_eq!((at.piece, at.line), (2, 2));
+}
