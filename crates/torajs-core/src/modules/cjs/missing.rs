@@ -22,8 +22,9 @@ use std::path::{Path, PathBuf};
 
 /// The file table, the run tables and `__cjs_missing`, for a program
 /// whose entry is the file `entry`, an absolute path (none for standard
-/// input, which Node names `[stdin]`), and whose CommonJS module `k` is
-/// `paths[k]`.
+/// input, which Node names `[stdin]`), and whose holder `h + 1` (an ES
+/// module with `require` calls or a CommonJS module) is `paths[h]`. An
+/// ES module's run is record 0, the entry's: tr walks no import chain.
 pub(super) fn scaffold(entry: Option<&Path>, paths: &[PathBuf]) -> String {
     let entry = match entry {
         Some(p) => p.to_string_lossy().into_owned(),

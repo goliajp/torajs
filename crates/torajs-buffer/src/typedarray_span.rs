@@ -20,7 +20,7 @@
 
 use torajs_anyvalue::nanbox::{AnyValue, as_void_ptr};
 
-use crate::typedarray::{Kind, is_typedarray, kind_of, resolve};
+use crate::typedarray::{Kind, is_typedarray, kind_of, resolve, views_immutable};
 
 unsafe extern "C" {
     fn __torajs_throw_type_error(msg: *const core::ffi::c_char);
@@ -64,6 +64,23 @@ pub(crate) unsafe fn validate(av: AnyValue) -> Option<Span> {
     }
 }
 
+/// ValidateTypedArray(O, seq-cst, **write**) — the immutable-arraybuffer
+/// proposal's write mode: between the brand check and the extent, a
+/// view over an immutable buffer is a TypeError. Every in-place
+/// mutator (`fill`, `copyWithin`, `reverse`, `sort`, `setFromBase64`,
+/// `setFromHex`) and every TypedArrayCreateFromConstructor that will
+/// be written into enters here.
+///
+/// # Safety
+/// `av` is a live AnyValue.
+pub(crate) unsafe fn validate_write(av: AnyValue) -> Option<Span> {
+    if is_typedarray(av) && unsafe { views_immutable(as_void_ptr(av)) } {
+        unsafe { __torajs_throw_type_error(c"the typed array's buffer is immutable".as_ptr()) };
+        return None;
+    }
+    unsafe { validate(av) }
+}
+
 /// Re-derive the extent after user code has had a chance to run,
 /// with §23.2.3.9-step-10's answer for a view that no longer fits:
 /// a TypeError, not a clamp to nothing.
@@ -101,6 +118,21 @@ pub(crate) unsafe fn revalidate(av: AnyValue) -> Option<Span> {
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn __torajs_typedarray_validate(av: AnyValue) -> i64 {
     match unsafe { validate(av) } {
+        Some(span) => span.len,
+        None => -1,
+    }
+}
+
+/// [`__torajs_typedarray_validate`] in write mode (see
+/// [`validate_write`]) — for `sort`, which writes its ordered List
+/// back into the receiver, and for a species product that the caller
+/// is about to fill.
+///
+/// # Safety
+/// `av` is a live AnyValue.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn __torajs_typedarray_validate_write(av: AnyValue) -> i64 {
+    match unsafe { validate_write(av) } {
         Some(span) => span.len,
         None => -1,
     }

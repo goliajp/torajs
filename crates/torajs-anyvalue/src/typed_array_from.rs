@@ -34,18 +34,22 @@
 use torajs_rc::{HeapHeader, Tag};
 
 use crate::array_from::{MapPair, map_elem, mapping_gate};
-use crate::iter_any_get_method::{GetIterator, generic_iter_step, get_iterator};
+use crate::iter_any_get_method::{GetIterator, get_iterator};
 use crate::method_value::arg_at;
 use crate::nanbox::{AnyValue, VALUE_UNDEFINED, as_void_ptr, is_cell};
 use crate::nanbox_ffi::{__torajs_anyv_rc_dec, __torajs_anyv_rc_inc};
+
+mod drain;
+use drain::{drain_builtin_iterable, drain_user_iterator};
 
 unsafe extern "C" {
     /// torajs-throw — record a pending catchable TypeError.
     fn __torajs_throw_type_error(msg: *const core::ffi::c_char);
     /// torajs-throw — non-zero iff a throw is in flight.
     fn __torajs_throw_check() -> i64;
-    /// torajs-buffer — §23.2.3.18 `get %TypedArray%.prototype.length`.
-    fn __torajs_typedarray_length(recv: AnyValue) -> i64;
+    /// torajs-buffer — ValidateTypedArray in write mode: the length,
+    /// or -1 with a pending TypeError.
+    fn __torajs_typedarray_validate_write(recv: AnyValue) -> i64;
 }
 
 /// The recv-first dispatch arm: argv[0] is the constructor the call
@@ -141,52 +145,6 @@ pub(crate) unsafe fn typed_array_from_this(
     }
 }
 
-/// Step 5.a IteratorToList over a user iterator — every element
-/// owned. `None` = a step threw (the collected prefix is released;
-/// an abrupt IteratorStep propagates without a close).
-unsafe fn drain_user_iterator(it: AnyValue) -> Option<Vec<AnyValue>> {
-    unsafe {
-        let mut values = Vec::new();
-        let mut out: AnyValue = VALUE_UNDEFINED;
-        loop {
-            let live = generic_iter_step(it, &mut out, crate::iter_any_await::AwaitMode::Sync);
-            if __torajs_throw_check() != 0 {
-                release_all(values);
-                return None;
-            }
-            if live == 0 {
-                return Some(values);
-            }
-            values.push(out);
-        }
-    }
-}
-
-/// Step 5.a over a builtin iterable (a string / array / Map / Set /
-/// iterator cell with no user override) — the plain cascade.
-unsafe fn drain_builtin_iterable(source: AnyValue) -> Option<Vec<AnyValue>> {
-    unsafe {
-        let mut values = Vec::new();
-        let mut idx: i64 = 0;
-        let mut iter_slot: AnyValue = VALUE_UNDEFINED;
-        let mut out: AnyValue = VALUE_UNDEFINED;
-        loop {
-            let live =
-                crate::iter_any::__torajs_any_iter_next(source, &mut idx, &mut iter_slot, &mut out);
-            if __torajs_throw_check() != 0 {
-                __torajs_anyv_rc_dec(iter_slot);
-                release_all(values);
-                return None;
-            }
-            if live == 0 {
-                __torajs_anyv_rc_dec(iter_slot);
-                return Some(values);
-            }
-            values.push(out);
-        }
-    }
-}
-
 /// Steps 5.b–5.f — the target sized to the drained list, then one
 /// map / Set per element in order.
 unsafe fn from_list(
@@ -274,7 +232,15 @@ unsafe fn typed_array_create(c: AnyValue, len: i64) -> Option<AnyValue> {
             );
             return None;
         }
-        if __torajs_typedarray_length(product) < len {
+        // ValidateTypedArray(newTypedArray, seq-cst, write) — the
+        // immutable-arraybuffer proposal's write mode, since from / of
+        // store every element into the product.
+        let plen = __torajs_typedarray_validate_write(product);
+        if plen < 0 {
+            __torajs_anyv_rc_dec(product);
+            return None;
+        }
+        if plen < len {
             __torajs_anyv_rc_dec(product);
             __torajs_throw_type_error(
                 c"TypedArray.from: constructed TypedArray is too short".as_ptr(),

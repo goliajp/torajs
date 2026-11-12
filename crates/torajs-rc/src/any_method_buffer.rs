@@ -94,3 +94,11 @@ pub const ANY_METHOD_GET_AB_DETACHED: i64 = 227;
 pub const ANY_METHOD_GET_DV_BUFFER: i64 = 228;
 pub const ANY_METHOD_GET_DV_BYTE_LENGTH: i64 = 229;
 pub const ANY_METHOD_GET_DV_BYTE_OFFSET: i64 = 230;
+/// The immutable-arraybuffer proposal's three `ArrayBuffer.prototype`
+/// members: §25.1.6.9 `transferToImmutable`, §25.1.6.8
+/// `sliceToImmutable`, and the §25.1.6.1 `get immutable` reified
+/// getter (never interned by name, the GET_SIZE posture). 231-232 are
+/// `any_method_iter`'s, so these continue at 233.
+pub const ANY_METHOD_TRANSFER_TO_IMMUTABLE: i64 = 233;
+pub const ANY_METHOD_SLICE_TO_IMMUTABLE: i64 = 234;
+pub const ANY_METHOD_GET_AB_IMMUTABLE: i64 = 235;

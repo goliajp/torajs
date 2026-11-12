@@ -198,6 +198,8 @@ fn buffer_method_id(name: &str) -> i64 {
         "subarray" => ANY_METHOD_SUBARRAY,
         "transfer" => ANY_METHOD_TRANSFER,
         "transferToFixedLength" => ANY_METHOD_TRANSFER_TO_FIXED_LENGTH,
+        "transferToImmutable" => ANY_METHOD_TRANSFER_TO_IMMUTABLE,
+        "sliceToImmutable" => ANY_METHOD_SLICE_TO_IMMUTABLE,
         "toBase64" => ANY_METHOD_TO_BASE64,
         "toHex" => ANY_METHOD_TO_HEX,
         "setFromBase64" => ANY_METHOD_SET_FROM_BASE64,

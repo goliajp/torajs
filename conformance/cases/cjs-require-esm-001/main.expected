@@ -1,0 +1,9 @@
+main start
+dep body
+esm body D
+after require 1 dflt 2
+true default,g,x
+c body
+other body
+c after require V
+c answers V 1

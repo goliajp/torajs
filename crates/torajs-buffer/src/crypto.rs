@@ -15,7 +15,7 @@ use core::ffi::c_char;
 use torajs_anyvalue::nanbox::{AnyValue, as_void_ptr};
 
 use crate::dataview::is_dataview;
-use crate::typedarray::{Kind, is_typedarray, kind_of, resolve};
+use crate::typedarray::{Kind, is_typedarray, kind_of, resolve, views_immutable};
 
 unsafe extern "C" {
     fn __torajs_throw_type_error(msg: *const c_char);
@@ -86,6 +86,18 @@ pub unsafe extern "C" fn __torajs_crypto_random_fill(view: AnyValue) -> i64 {
         let kind = kind_of(ptr);
         if !is_integer_kind(kind) {
             return TYPE_MISMATCH;
+        }
+        // The bytes of an immutable buffer may not be modified by
+        // anything an implementation does (immutable-arraybuffer
+        // proposal, AllocateImmutableArrayBuffer). WebIDL has no
+        // clause for it yet; TypeError is the answer its conversion
+        // gives the other buffer kinds an operation does not accept
+        // (shared, resizable).
+        if views_immutable(ptr) {
+            __torajs_throw_type_error(
+                c"crypto.getRandomValues: the view's buffer is immutable".as_ptr(),
+            );
+            return FILLED;
         }
         if let Some((base, len)) = resolve(ptr) {
             let bytes = len * kind.element_size();

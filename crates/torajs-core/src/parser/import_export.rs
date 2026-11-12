@@ -127,20 +127,13 @@ impl<'a> Parser<'a> {
                 }
                 // §16.2.2 ImportSpecifier — ModuleExportName is an
                 // IdentifierName, so every keyword names one
-                // (`default as x` re-binds the default export).
-                let orig = match self.peek() {
-                    Token::Ident(n) => n.clone(),
-                    t => match Self::keyword_property_name(t) {
-                        Some(kw) => kw.to_string(),
-                        None => {
-                            return Err(format!(
-                                "expected ident in import named clause, got {t:?} at {}",
-                                self.at()
-                            ));
-                        }
-                    },
-                };
-                self.pos += 1;
+                // (`default as x` re-binds the default export), or a
+                // string, which only an `as` binds.
+                let string = matches!(self.peek(), Token::String(_));
+                let (orig, _) = self.expect_module_export_name("`{` of an import")?;
+                if string && !self.at_word("as") {
+                    return Err(format!("a string import name needs `as` at {}", self.at()));
+                }
                 let alias = if self.at_word("as") {
                     self.pos += 1;
                     let a = match self.pattern_binding_name() {

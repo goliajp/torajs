@@ -6,12 +6,13 @@ use super::Unit;
 use super::missing::js_string;
 
 /// Module `k`'s slot, state, init function and the empty wrapper its
-/// body moves into; `path` is the module's file. With `track`, the init
-/// function takes the module whose require calls it, and appends a run
-/// record when the body starts ([`super::missing`]). A body that names
+/// body moves into; `path` is the module's file and `m` its holder
+/// index. With `track`, the init function takes the holder whose
+/// require calls it, and appends a run record when the body starts
+/// ([`super::missing`]). A body that names
 /// `__filename` or `__dirname` is handed the file's absolute path and
 /// its directory as they were when the program was built.
-pub(super) fn scaffold(k: usize, u: &Unit, track: bool, path: &Path) -> String {
+pub(super) fn scaffold(k: usize, u: &Unit, track: bool, (path, m): (&Path, usize)) -> String {
     let module = if u.uses_module {
         format!(
             "{{ get exports(): any {{ return __cjs{k}_exports; }}, \
@@ -27,7 +28,6 @@ pub(super) fn scaffold(k: usize, u: &Unit, track: bool, path: &Path) -> String {
         format!("__cjs{k}_body(__e, {module}{args})")
     };
     let (param, run) = if track {
-        let m = k + 1;
         (
             "__from: number",
             format!(

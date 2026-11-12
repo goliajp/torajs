@@ -17,6 +17,7 @@ use torajs_anyvalue::nanbox::{AnyValue, VALUE_UNDEFINED, as_void_ptr};
 
 use crate::typedarray::{
     ARRAY_LEN_OFF, AUTO_LENGTH, buffer_of, byte_offset_of, is_typedarray, kind_of, resolve,
+    views_immutable,
 };
 use crate::typedarray_elem;
 
@@ -169,32 +170,46 @@ pub unsafe extern "C" fn __torajs_typedarray_index_get(av: AnyValue, index: f64)
     }
 }
 
-/// §10.4.5.5 TypedArraySetElement. The coercion in step 1 runs
-/// whether or not the index is valid, so a `valueOf` fires even for
-/// a write that lands nowhere.
+/// §10.4.5.5 [[Set]] for an integer index, with Receiver = O: answers
+/// 1 when the write is handled and 0 when [[Set]] returns false — a
+/// view over an immutable buffer (immutable-arraybuffer proposal
+/// step 1.b.ii), checked BEFORE the coercion, so no `valueOf` runs.
+/// The caller turns a 0 into strict mode's TypeError.
+///
+/// Otherwise §10.4.5.16 TypedArraySetElement: the coercion runs
+/// whether or not the index is valid, so a `valueOf` fires even for a
+/// write that lands nowhere, and that write still answers 1.
 ///
 /// # Safety
 /// `av` and `value` are live AnyValues.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn __torajs_typedarray_index_set(av: AnyValue, index: f64, value: AnyValue) {
+pub unsafe extern "C" fn __torajs_typedarray_index_set(
+    av: AnyValue,
+    index: f64,
+    value: AnyValue,
+) -> i64 {
     if !is_typedarray(av) {
-        return;
+        return 1;
     }
     unsafe {
         let ptr = as_void_ptr(av);
+        if views_immutable(ptr) {
+            return 0;
+        }
         let kind = kind_of(ptr);
         // Step 1 first, unconditionally — and it can detach or
         // resize the buffer, which is why the extent is asked for
-        // only afterwards.
+        // only afterwards. A throw here is pending, not a refusal.
         let Some(c) = typedarray_elem::coerce(kind, value) else {
-            return;
+            return 1;
         };
         let Some((base, len)) = resolve(ptr) else {
-            return;
+            return 1;
         };
         if let Some(i) = valid_index(index, len) {
             typedarray_elem::store(base, kind, i, c);
         }
+        1
     }
 }
 

@@ -11,6 +11,7 @@ use super::super::graph::ModuleGraph;
 use super::super::namespace_objlit::{namespace_objlit_expr, sorted_exports};
 use super::super::ns_tables::NsTables;
 use super::DeferState;
+use super::foreign;
 use super::helper::parse_helpers;
 use super::plan::Plan;
 
@@ -129,15 +130,24 @@ pub(in crate::modules) fn land_groups(
             let fields = ns.fields_by_path.get(&g.root);
             head.push(walked.unwrap_or_else(|| mint_src(ast, &g.src, fields)));
         }
+        let u = plan.unit_of[&g.root];
         for alias in &g.aliases {
             let init = if fails {
                 ident(ast, "undefined")
+            } else if foreign::is_require(alias) {
+                let eager = plan.units[u].waiting.is_none() && dyn_owner(&g.root).is_none();
+                foreign::require_record(ast, u, &g.src, eager)
+            } else if foreign::is_cjs(&g.root) {
+                foreign::cjs_namespace(ast, u, &g.src, ns.fields_by_path.get(&g.root))
             } else {
-                defer_ns_call(ast, plan.unit_of[&g.root], &g.src)
+                defer_ns_call(ast, u, &g.src)
             };
             head.push(any_const(alias, init));
         }
     }
+    let require = d.aliases().any(|a| foreign::is_require(&a));
+    let cjs = d.groups.iter().any(|g| foreign::is_cjs(&g.root));
+    head.extend(foreign::parse_helpers(ast, require, cjs));
     injections.splice(0..0, head);
 }
 
@@ -166,7 +176,7 @@ pub(super) fn memo_name(u: usize) -> String {
     format!("__defer_memo_{u}")
 }
 
-fn body_name(u: usize) -> String {
+pub(super) fn body_name(u: usize) -> String {
     format!("__defer_body_{u}")
 }
 

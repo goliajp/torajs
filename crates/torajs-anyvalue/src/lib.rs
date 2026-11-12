@@ -1112,6 +1112,8 @@ mod tests {
     }
     #[unsafe(no_mangle)]
     pub unsafe extern "C" fn __torajs_throw_type_error(_msg: *const core::ffi::c_char) {}
+    #[unsafe(no_mangle)]
+    pub unsafe extern "C" fn __torajs_throw_eval_error(_msg: *const core::ffi::c_char) {}
     /// RFC 20260719-ns-static-value-reify — the ns-static dispatch
     /// table references the `__torajs_math_*` kernels by address
     /// (shipped binary resolves libtorajs_num.a); identity/zero
@@ -2102,6 +2104,9 @@ mod tests {
         __torajs_arraybuffer_resize,
         // 刀 8 — §25.1.6.7-8 transfer / transferToFixedLength.
         __torajs_arraybuffer_transfer,
+        // the immutable-arraybuffer proposal's getter and slice.
+        __torajs_arraybuffer_immutable,
+        __torajs_arraybuffer_slice_to_immutable,
         __torajs_arraybuffer_print,
         __torajs_arraybuffer_create,
         __torajs_arraybuffer_is_view,
@@ -2148,6 +2153,7 @@ mod tests {
         __torajs_typedarray_with,
         __torajs_typedarray_set,
         __torajs_typedarray_validate,
+        __torajs_typedarray_validate_write,
         __torajs_typedarray_create_same_type,
         // §23.2.3's four Uint8Array text conversions, plus the brand
         // test the reflection faces ask by cell pointer.

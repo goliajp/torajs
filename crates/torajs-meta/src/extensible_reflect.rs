@@ -42,6 +42,8 @@ unsafe extern "C" {
     fn __torajs_obj_freeze(p: *mut c_void) -> *mut c_void;
     /// torajs-buffer — a typed array's element count (§10.4.5.11).
     fn __torajs_typedarray_length(av: u64) -> i64;
+    /// torajs-buffer — 1 when the view's buffer is immutable.
+    fn __torajs_typedarray_is_immutable(av: u64) -> i64;
     // torajs-anyvalue — the dynobj a cell keeps its own expando
     // properties in (itself for a DynObj; an Arr's side props; the
     // lazy slot of a struct / closure / wrapper / stateful bag), NULL
@@ -237,6 +239,11 @@ unsafe fn typed_array_elements_refuse(obj_any: u64) -> bool {
         return false;
     }
     if unsafe { __torajs_typedarray_length(obj_any) } <= 0 {
+        return false;
+    }
+    // over an immutable buffer each element already is non-writable and
+    // non-configurable (immutable-arraybuffer §10.4.5.1): both levels hold
+    if unsafe { __torajs_typedarray_is_immutable(obj_any) } != 0 {
         return false;
     }
     unsafe {

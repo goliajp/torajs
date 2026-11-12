@@ -311,10 +311,9 @@ pub(super) fn emit_native_error_register(ast: &mut Ast, meta: &ClassMetadata, ou
     // runtime native-error throw (bigint RangeError, readonly-prop /
     // Symbol.for TypeError) builds a real catchable instance instead
     // of the bare-string fallback. ssa_lower intercepts this magic
-    // call → maps name to its fixed slot + FnAddr(__new_<C>). The
-    // arg is a String literal (not an Ident) so the `__class_<C>`
-    // rewrite below leaves it untouched. Only the runtime-throwable
-    // classes are wired.
+    // call → maps name to its fixed slot + FnAddr(__new_<C>). The arg is
+    // a String literal (not an Ident) so the `__class_<C>` rewrite below
+    // leaves it untouched. Only the runtime-throwable classes are wired.
     for cname in &meta.class_names {
         if matches!(
             cname.as_str(),
@@ -323,12 +322,13 @@ pub(super) fn emit_native_error_register(ast: &mut Ast, meta: &ClassMetadata, ou
                 | "RangeError"
                 | "ReferenceError"
                 | "SyntaxError"
-                // §27.2.4.2 — `Promise.any`'s all-rejected answer is
-                // built by the runtime, so its factory has to be
-                // reachable from there like the thrown ones.
+                // §27.2.4.2 — `Promise.any`'s all-rejected answer is built by
+                // the runtime, so its factory has to be reachable from there.
                 | "AggregateError"
                 // §19.2.6 — the URI kernels' malformed-input raise.
                 | "URIError"
+                // §19.2.1.2 — a refusal to compile a source string.
+                | "EvalError"
         ) {
             let name_str = ast.add_expr(Expr::String(cname.clone().into()));
             let callee = ast.add_expr(Expr::Ident("__torajs_register_native_error".to_string()));

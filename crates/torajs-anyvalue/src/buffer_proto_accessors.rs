@@ -1,6 +1,6 @@
 //! §25.1.6 / §25.3.4 — the accessor properties of
 //! `ArrayBuffer.prototype` (`byteLength`, `maxByteLength`, `resizable`,
-//! `detached`) and `DataView.prototype` (`buffer`, `byteLength`,
+//! `detached`, and the immutable-arraybuffer proposal's `immutable`) and `DataView.prototype` (`buffer`, `byteLength`,
 //! `byteOffset`). One table per prototype answers the key probe and
 //! the own-name list; one dispatcher arm runs the getters.
 //!
@@ -23,6 +23,7 @@ unsafe extern "C" {
     fn __torajs_arraybuffer_max_byte_length(av: AnyValue) -> i64;
     fn __torajs_arraybuffer_resizable(av: AnyValue) -> i64;
     fn __torajs_arraybuffer_detached(av: AnyValue) -> i64;
+    fn __torajs_arraybuffer_immutable(av: AnyValue) -> i64;
     fn __torajs_dataview_byte_length(av: AnyValue) -> i64;
     fn __torajs_dataview_byte_offset(av: AnyValue) -> i64;
     fn __torajs_dataview_buffer(av: AnyValue) -> AnyValue;
@@ -34,6 +35,7 @@ pub(crate) const ARRAYBUFFER_ACCESSORS: &[(i64, &str)] = &[
     (buf::ANY_METHOD_GET_AB_MAX_BYTE_LENGTH, "maxByteLength"),
     (torajs_rc::ANY_METHOD_GET_RESIZABLE, "resizable"),
     (buf::ANY_METHOD_GET_AB_DETACHED, "detached"),
+    (buf::ANY_METHOD_GET_AB_IMMUTABLE, "immutable"),
 ];
 
 /// `DataView.prototype`'s accessors as (getter id, name).
@@ -58,6 +60,7 @@ pub(crate) unsafe fn accessor_mid(table: &[(i64, &str)], key: *const c_void) -> 
 /// checks its own `this`)?
 pub(crate) fn owns_getter(mid: i64) -> bool {
     mid == torajs_rc::ANY_METHOD_GET_RESIZABLE
+        || mid == buf::ANY_METHOD_GET_AB_IMMUTABLE
         || (buf::ANY_METHOD_GET_AB_BYTE_LENGTH..=buf::ANY_METHOD_GET_DV_BYTE_OFFSET).contains(&mid)
 }
 
@@ -76,7 +79,8 @@ pub(crate) unsafe fn buffer_accessor_call(recv: AnyValue, mid: i64) -> Option<An
     if !owns_getter(mid) {
         return None;
     }
-    let is_dataview_getter = mid >= buf::ANY_METHOD_GET_DV_BUFFER;
+    let is_dataview_getter =
+        (buf::ANY_METHOD_GET_DV_BUFFER..=buf::ANY_METHOD_GET_DV_BYTE_OFFSET).contains(&mid);
     let brand = if is_dataview_getter {
         Tag::DataView
     } else {
@@ -97,6 +101,7 @@ pub(crate) unsafe fn buffer_accessor_call(recv: AnyValue, mid: i64) -> Option<An
             buf::ANY_METHOD_GET_AB_BYTE_LENGTH => n(__torajs_arraybuffer_byte_length(recv)),
             buf::ANY_METHOD_GET_AB_MAX_BYTE_LENGTH => n(__torajs_arraybuffer_max_byte_length(recv)),
             buf::ANY_METHOD_GET_AB_DETACHED => box_bool(__torajs_arraybuffer_detached(recv) != 0),
+            buf::ANY_METHOD_GET_AB_IMMUTABLE => box_bool(__torajs_arraybuffer_immutable(recv) != 0),
             buf::ANY_METHOD_GET_DV_BUFFER => __torajs_dataview_buffer(recv),
             buf::ANY_METHOD_GET_DV_BYTE_LENGTH => n(__torajs_dataview_byte_length(recv)),
             buf::ANY_METHOD_GET_DV_BYTE_OFFSET => n(__torajs_dataview_byte_offset(recv)),

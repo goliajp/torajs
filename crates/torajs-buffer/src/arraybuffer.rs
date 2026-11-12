@@ -23,6 +23,8 @@ use torajs_anyvalue::__torajs_anyv_box_pointer;
 use torajs_anyvalue::nanbox::{AnyValue, VALUE_UNDEFINED, as_void_ptr, is_cell};
 use torajs_rc::Tag;
 
+pub use crate::arraybuffer_alloc::allocate;
+
 pub(crate) const DATA_OFF: usize = 8;
 pub(crate) const BYTE_LEN_OFF: usize = 16;
 pub(crate) const MAX_BYTE_LEN_OFF: usize = 24;
@@ -31,7 +33,7 @@ pub(crate) const MAX_BYTE_LEN_OFF: usize = 24;
 /// mirror of torajs-anyvalue `member_get_layout` and torajs-dynobj
 /// `layout.rs::ARRAYBUFFER_PROPS_OFF`). `alloc_zeroed` seeds it.
 pub(crate) const PROPS_OFF: usize = 32;
-const CELL_SIZE: usize = 40;
+pub(crate) const CELL_SIZE: usize = 40;
 
 /// `max_byte_len` when the object has no `[[ArrayBufferMaxByteLength]]`.
 pub const NOT_RESIZABLE: i64 = -1;
@@ -101,38 +103,6 @@ pub unsafe fn byte_len(ptr: *mut c_void) -> i64 {
 #[inline]
 pub(crate) unsafe fn max_byte_len(ptr: *mut c_void) -> i64 {
     unsafe { (ptr.cast::<u8>().add(MAX_BYTE_LEN_OFF) as *const i64).read() }
-}
-
-/// §25.1.3.1 AllocateArrayBuffer, minus the prototype plumbing.
-/// `max` is [`NOT_RESIZABLE`] for a fixed-length buffer; otherwise
-/// the whole maximum is reserved now (see the module note).
-///
-/// Answers a raw cell pointer, or null when the reservation fails —
-/// callers turn that into the §25.1.3.1 step 4 RangeError.
-pub fn allocate(len: i64, max: i64) -> *mut c_void {
-    let reserve = if max == NOT_RESIZABLE { len } else { max };
-    // A zero-length buffer is legal and still needs a distinguishable
-    // non-null `data` — null means detached, and a fresh buffer is
-    // not detached. One byte is the cheapest way to keep that
-    // predicate honest.
-    let alloc_bytes = if reserve == 0 { 1 } else { reserve as usize };
-    unsafe {
-        let Ok(data_layout) = core::alloc::Layout::from_size_align(alloc_bytes, 8) else {
-            return core::ptr::null_mut();
-        };
-        let data = std::alloc::alloc_zeroed(data_layout);
-        if data.is_null() {
-            return core::ptr::null_mut();
-        }
-        let layout = core::alloc::Layout::from_size_align(CELL_SIZE, 8).unwrap();
-        let cell = std::alloc::alloc_zeroed(layout);
-        *(cell as *mut u32) = 1;
-        *(cell.add(4) as *mut u16) = Tag::ArrayBuffer as u16;
-        *(cell.add(DATA_OFF) as *mut *mut u8) = data;
-        *(cell.add(BYTE_LEN_OFF) as *mut i64) = len;
-        *(cell.add(MAX_BYTE_LEN_OFF) as *mut i64) = max;
-        cell as *mut c_void
-    }
 }
 
 /// How many bytes `allocate` reserved for a cell — the figure

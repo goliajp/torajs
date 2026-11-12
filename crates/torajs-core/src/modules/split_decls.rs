@@ -17,8 +17,10 @@
 //! destructuring desugar added become plain top-level statements, which
 //! land the way a module's own unexported statements do.
 
+use std::collections::HashSet;
+
 use crate::ast::source_dunder_idents::is_program_binding;
-use crate::ast::{Ast, Stmt};
+use crate::ast::{Ast, Expr, Stmt};
 
 use super::inject_export::{decl_name, declares_written};
 
@@ -45,6 +47,66 @@ pub(super) fn split_declarations(ast: &Ast, section: Vec<Stmt>) -> Vec<Stmt> {
         }
     }
     out
+}
+
+/// An imported module's `section` [`split_declarations`], and each
+/// top-level `var` declaration of a name an earlier top-level `var` of
+/// the module declared turned into what it does: an assignment of its
+/// initializer, or nothing (§14.3.2: the binding is the one
+/// VarDeclaredNames already holds). Every lane of the walk then sees
+/// one declaration per `var` name, so a module that only an `import()`
+/// or an `import defer` evaluates still initializes it where its body
+/// runs. A repeat under `export` still exports the name: it leaves `export {
+/// <name> }` behind as well (§16.2.3 ExportedBindings).
+pub(super) fn split_module_declarations(ast: &mut Ast, section: Vec<Stmt>) -> Vec<Stmt> {
+    let section = split_declarations(ast, section);
+    let mut vars: HashSet<String> = HashSet::new();
+    let mut out = Vec::with_capacity(section.len());
+    for s in section {
+        let (decl, exported) = match &s {
+            Stmt::ExportDecl {
+                inner: Some(inner), ..
+            } => (inner.as_ref(), true),
+            other => (other, false),
+        };
+        let Stmt::LetDecl {
+            name,
+            init,
+            is_var: true,
+            ..
+        } = decl
+        else {
+            out.push(s);
+            continue;
+        };
+        if vars.insert(name.clone()) {
+            out.push(s);
+            continue;
+        }
+        let (name, value) = (name.clone(), *init);
+        if !matches!(ast.get_expr(value), Expr::Uninit) {
+            let target = ast.add_expr(Expr::Ident(name.clone()));
+            out.push(Stmt::Expr(ast.add_expr(Expr::Assign { target, value })));
+        }
+        if exported {
+            out.push(export_local(name));
+        }
+    }
+    out
+}
+
+/// `export { <name> }`.
+fn export_local(name: String) -> Stmt {
+    Stmt::ExportDecl {
+        inner: None,
+        named: vec![(name, None)],
+        default_expr: None,
+        source: None,
+        star: None,
+        type_only: false,
+        type_named: Vec::new(),
+        attributes: Vec::new(),
+    }
 }
 
 /// A `Multi` that declares a name the program wrote. A `using` or
@@ -74,5 +136,48 @@ fn push_pieces(ast: &Ast, pieces: Vec<Stmt>, shell: Option<&Stmt>, out: &mut Vec
                 _ => out.push(piece),
             },
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::ast::Stmt;
+
+    #[test]
+    fn a_repeated_var_becomes_its_assignment() {
+        let src = "var a = 1;\nexport var b = 2;\nvar a = 3;\nvar b;\nconsole.log(a);\n";
+        let tokens = crate::lexer::tokenize(src).expect("tokenize");
+        let mut ast = crate::parser::parse(src, &tokens).expect("parse");
+        let stmts = std::mem::take(&mut ast.stmts);
+        let section = super::split_module_declarations(&mut ast, stmts);
+        assert_eq!(section.len(), 4);
+        assert!(matches!(section[2], Stmt::Expr(_)));
+        assert!(crate::modules::dyn_body::splits::splits(
+            &ast, &section, true
+        ));
+    }
+
+    #[test]
+    fn an_exported_repeat_of_a_var_still_exports_it() {
+        let src = "var a = 1;
+export var a = 2;
+export var b;
+var b = 3;
+";
+        let tokens = crate::lexer::tokenize(src).expect("tokenize");
+        let mut ast = crate::parser::parse(src, &tokens).expect("parse");
+        let stmts = std::mem::take(&mut ast.stmts);
+        let section = super::split_module_declarations(&mut ast, stmts);
+        assert_eq!(section.len(), 5);
+        assert!(matches!(section[1], Stmt::Expr(_)));
+        assert!(matches!(
+            &section[2],
+            Stmt::ExportDecl { inner: None, named, .. } if named == &[("a".to_string(), None)]
+        ));
+        assert!(matches!(
+            section[3],
+            Stmt::ExportDecl { inner: Some(_), .. }
+        ));
+        assert!(matches!(section[4], Stmt::Expr(_)));
     }
 }

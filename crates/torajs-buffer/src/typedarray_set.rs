@@ -23,7 +23,9 @@ use core::ffi::c_char;
 
 use torajs_anyvalue::nanbox::{AnyValue, VALUE_NULL, VALUE_UNDEFINED, as_void_ptr};
 
-use crate::typedarray::{Kind, buffer_of, is_typedarray, kind_of, resolve};
+use crate::typedarray::{
+    Kind, buffer_of, is_typedarray, kind_of, resolve, resolve_for_write, views_immutable,
+};
 use crate::typedarray_elem::{self, Coerced};
 use crate::typedarray_span::to_integer_or_infinity;
 
@@ -55,6 +57,12 @@ pub unsafe extern "C" fn __torajs_typedarray_set(
             __torajs_throw_type_error(c"this is not a typed array".as_ptr());
             return VALUE_UNDEFINED;
         }
+        // The immutable-arraybuffer proposal puts its refusal between
+        // the brand check and the offset coercion.
+        if views_immutable(as_void_ptr(recv)) {
+            __torajs_throw_type_error(c"the typed array's buffer is immutable".as_ptr());
+            return VALUE_UNDEFINED;
+        }
         // Step 3 runs before any extent is looked at, and it is user
         // code.
         let Some(off) = to_integer_or_infinity(offset) else {
@@ -80,7 +88,7 @@ pub unsafe extern "C" fn __torajs_typedarray_set(
 unsafe fn target_span(target: AnyValue) -> Option<(*mut u8, i64, Kind)> {
     unsafe {
         let ptr = as_void_ptr(target);
-        match resolve(ptr) {
+        match resolve_for_write(ptr) {
             Some((base, len)) => Some((base, len, kind_of(ptr))),
             None => {
                 __torajs_throw_type_error(
@@ -232,5 +240,5 @@ unsafe fn set_from_array_like(target: AnyValue, off: f64, source: AnyValue) {
 /// # Safety
 /// `target` is a live TypedArray AnyValue.
 unsafe fn live_span(target: AnyValue) -> Option<(*mut u8, i64)> {
-    unsafe { resolve(as_void_ptr(target)) }
+    unsafe { resolve_for_write(as_void_ptr(target)) }
 }

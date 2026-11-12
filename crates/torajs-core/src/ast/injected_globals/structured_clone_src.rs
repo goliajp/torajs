@@ -251,7 +251,7 @@ function __sc_transfer_list(options: any, memo: Map<any, any>): any[] {
   }
   for (const b of moved) {
     if (!(b instanceof ArrayBuffer)) return __sc_fail();
-    if (memo.has(b) || b.detached) return __sc_fail();
+    if (memo.has(b) || b.detached || b.immutable) return __sc_fail();
     memo.set(b, __sc_new_buffer(b));
   }
   return moved;

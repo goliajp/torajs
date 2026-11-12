@@ -2,8 +2,11 @@
 // `f["constructor"]` read answers the same identity as the dotted one,
 // Function.prototype.toString prints each in the §20.2.3.5 native form
 // under its initial name, and calling or constructing one (dynamic code,
-// §20.2.1.1.1 CreateDynamicFunction) raises the TypeError a call of
-// `Function` through a value raises.
+// §20.2.1.1.1 CreateDynamicFunction) reaches HostEnsureCanCompileStrings
+// (§19.2.1.2), which in a program that carries no compiler refuses the
+// source with the EvalError a call of `Function` through a value raises.
+// bun compiles the source, so the expected output is written from the
+// spec plus that refusal.
 
 function* g() {
   yield 1;
@@ -31,7 +34,7 @@ function probe(label: string, run: () => unknown): void {
     run();
     console.log(label, "returned");
   } catch (e) {
-    console.log(label, e instanceof TypeError);
+    console.log(label, e instanceof EvalError);
   }
 }
 const F: any = Function;

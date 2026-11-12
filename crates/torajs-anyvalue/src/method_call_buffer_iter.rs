@@ -52,7 +52,7 @@ unsafe extern "C" {
     fn __torajs_typedarray_validate(av: AnyValue) -> i64;
     fn __torajs_typedarray_create_same_type(av: AnyValue, len: i64) -> AnyValue;
     fn __torajs_typedarray_index_get(av: AnyValue, index: f64) -> AnyValue;
-    fn __torajs_typedarray_index_set(av: AnyValue, index: f64, value: AnyValue);
+    fn __torajs_typedarray_index_set(av: AnyValue, index: f64, value: AnyValue) -> i64;
 }
 
 /// The callback, resolved once per walk.

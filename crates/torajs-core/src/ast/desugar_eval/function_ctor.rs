@@ -37,18 +37,22 @@ use super::scope::binds_name;
 use super::source::{
     EvalRefusal, EvalStrictness, first_line, parse_eval_source, syntax_error_throw,
 };
+use params::dedupe_sloppy_params;
 use strict::{
     body_lexes_bare_with, body_prologue_strict, strict_early_error, strict_param_name_error,
 };
 use this_scope::{bind_sloppy_this, own_this_slots};
 
+mod params;
+mod runtime;
 mod strict;
 mod this_scope;
 
 /// Rewrite every argument-bearing `Function(...)` / `new Function(...)`
-/// whose arguments are all constant strings. The zero-argument shape is
-/// not handled here — it carries no dynamic text and already desugars
-/// to `() => {}` in `ast_desugar_builtin_new::fn_ctor`.
+/// whose arguments are all constant strings; a call with any other
+/// argument goes to the constructor at run time ([`runtime`]). The
+/// zero-argument shape is not handled here — it carries no dynamic text
+/// and already desugars to `() => {}` in `ast_desugar_builtin_new::fn_ctor`.
 pub(super) fn rewrite_function_ctors(ast: &mut Ast) {
     if binds_name(ast, "Function") {
         return;
@@ -245,33 +249,7 @@ pub(super) fn rewrite_function_ctors(ast: &mut Ast) {
         }
         i += 1;
     }
-}
-
-/// The sloppy half of the duplicate-parameter answer (call-site doc at
-/// the assembly step): rename every occurrence but the last to a fresh
-/// synthetic, only for a plain comma list of simple identifiers.
-fn dedupe_sloppy_params(params: &str) -> String {
-    let segs: Vec<&str> = params.split(',').map(str::trim).collect();
-    if segs.len() < 2 || !segs.iter().all(|s| is_simple_ident(s)) {
-        return params.to_string();
-    }
-    let mut out: Vec<String> = Vec::with_capacity(segs.len());
-    for (i, seg) in segs.iter().enumerate() {
-        if segs[i + 1..].iter().any(|l| l == seg) {
-            out.push(format!("__dupparam_{i}"));
-        } else {
-            out.push((*seg).to_string());
-        }
-    }
-    out.join(",")
-}
-
-fn is_simple_ident(s: &str) -> bool {
-    let mut chars = s.chars();
-    chars
-        .next()
-        .is_some_and(|c| c.is_ascii_alphabetic() || c == '_' || c == '$')
-        && chars.all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '$')
+    runtime::route_runtime_calls(ast);
 }
 
 /// Replace the call site with `(() => { throw ... })()`.

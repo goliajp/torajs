@@ -186,7 +186,7 @@ fn dyn_dispatcher(ast: &mut Ast, injections: &mut Vec<Stmt>, d: DispatchInputs) 
         d.dyn_table,
         d.poisoned,
         &candidate_bodies,
-        &d.ns.dyn_ns_shared,
+        d.ns,
         deps.as_ref(),
         &asyncm.candidates,
     ));

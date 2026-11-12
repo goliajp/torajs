@@ -27,12 +27,16 @@
 //! named TypeError, caught by the conformance gate and the test262
 //! sweep — never a silent wrong answer.
 
-use torajs_core::ssa::{InstKind, Module, Operand};
+use torajs_core::ssa::{InstKind, Module};
 use torajs_rc::any_method_family as fam;
 
+use crate::cmd_build_dispatch_judge_buffer_world::BufferWorld;
 use crate::cmd_build_dispatch_judge_callee::{CalleeMemo, observe_mid, tail_method_slots};
+use crate::cmd_build_dispatch_judge_code_entry::CodeEntry;
+use crate::cmd_build_dispatch_judge_ns_static::judge_ns_static;
 use crate::cmd_build_dispatch_judge_obj_world::COERCION_KEEP;
 use crate::cmd_build_dispatch_judge_regexp_escape::typed_regexp_opens;
+use crate::cmd_build_dispatch_judge_regexp_world::REGEXP_TAG;
 use crate::cmd_build_dispatch_judge_regexp_world::{RegexpWorld, enters_protocol, unplain_mid};
 use crate::cmd_build_dispatch_judge_synth_error::is_synth_error_fn;
 
@@ -232,39 +236,7 @@ pub(crate) struct DispatchJudgment {
     pub regexp_protocol_answers_zero: bool,
     pub stub_regexp_algorithms: bool,
     pub stub_ctor_regexp: bool,
-}
-
-/// A reified namespace static: the constant id resolves the cell
-/// kernel's modelled re-dispatch surface (per-static table).
-fn judge_ns_static(
-    args: &[Operand],
-    diag: bool,
-    keep_bits: &mut u16,
-    print_world: &mut bool,
-    fallback: &mut bool,
-) {
-    match args.first() {
-        Some(Operand::ConstI64(id)) => match torajs_rc::ns_static_judge::ns_static_judge(*id) {
-            torajs_rc::ns_static_judge::NsStaticJudge::Keep(bits) => {
-                if diag && *keep_bits & bits != bits {
-                    eprintln!("[judge] ns-static keep: id {id} -> {bits:#b}");
-                }
-                *keep_bits |= bits;
-            }
-            torajs_rc::ns_static_judge::NsStaticJudge::Print => {
-                *print_world = true;
-            }
-            torajs_rc::ns_static_judge::NsStaticJudge::Fallback => {
-                if diag {
-                    eprintln!("[judge] ns-static fallback: id {id}");
-                }
-                *fallback = true;
-            }
-        },
-        // a non-constant id slot: a lowering changed shape under us —
-        // unknowable, punt.
-        _ => *fallback = true,
-    }
+    pub offer_buffer_stubs: bool,
 }
 
 /// Scan the lowered module's fns the link keeps (`live`, by FuncId)
@@ -286,6 +258,8 @@ pub(crate) fn judge(module: &Module, live: &[bool]) -> DispatchJudgment {
     let mut typed_arr_print = false;
     let mut symbol_gate = false;
     let (mut regexp_world, mut regexp_ctor, mut regexp_typed) = (false, false, false);
+    let mut buffer = BufferWorld::default();
+    let mut code_entry = CodeEntry::default();
     // (`@@match` reached directly, some symbol minted)
     let mut match_symbol = (false, false);
 
@@ -307,13 +281,13 @@ pub(crate) fn judge(module: &Module, live: &[bool]) -> DispatchJudgment {
                     seen_syms.push(name.to_string());
                 }
                 let facts = memo.get(module, *fid);
-                if !synth_error_fn && facts.synth_error {
-                    // constructing a native error from user-visible
-                    // code: its message coercion can reach user
-                    // objects. (Synth-internal edges — the factory
-                    // calling its own ctor — don't count.)
+                // a coercion, or constructing a native error from
+                // user-visible code: its message coercion can reach
+                // user objects. (Synth-internal edges — the factory
+                // calling its own ctor — don't count.)
+                if !synth_error_fn && (facts.synth_error || facts.coercion) {
                     if diag && keep_bits & COERCION_KEEP != COERCION_KEEP {
-                        eprintln!("[judge] error-ctor call keep: {} calls {name}", f.name);
+                        eprintln!("[judge] coercion keep: {} calls {name}", f.name);
                     }
                     keep_bits |= COERCION_KEEP;
                 }
@@ -324,7 +298,9 @@ pub(crate) fn judge(module: &Module, live: &[bool]) -> DispatchJudgment {
                     judge_ns_static(args, diag, &mut keep_bits, &mut print_world, &mut fallback);
                 }
                 symbol_gate |= facts.symbol_gate;
-                regexp_ctor = regexp_ctor || facts.ctor_handout.hands_out(args);
+                regexp_ctor |= facts.ctor_handout.hands_out(args, |t| t == REGEXP_TAG);
+                buffer.observe(facts, args);
+                code_entry.observe(name, facts, args);
                 (facts.match_symbol).observe(facts.ctor_handout, args, &mut match_symbol);
                 regexp_world |= facts.opens_regexp_world;
                 regexp_typed |= facts.mints_regexp;
@@ -334,12 +310,6 @@ pub(crate) fn judge(module: &Module, live: &[bool]) -> DispatchJudgment {
                         eprintln!("[judge] fallback trigger: {name}");
                     }
                     fallback = true;
-                }
-                if !synth_error_fn && facts.coercion {
-                    if diag && keep_bits & COERCION_KEEP != COERCION_KEEP {
-                        eprintln!("[judge] coercion keep: {} calls {name}", f.name);
-                    }
-                    keep_bits |= COERCION_KEEP;
                 }
                 let bits = facts.family_bits;
                 if diag && keep_bits & bits != bits {
@@ -401,6 +371,7 @@ pub(crate) fn judge(module: &Module, live: &[bool]) -> DispatchJudgment {
              printer_ref={printer_ref} print_world={print_world} ns_world={ns_world} \
              regexp_world={regexp_world} regexp_ctor={regexp_ctor}"
         );
+        eprintln!("[judge] code_entry={}", code_entry.report(fallback));
     }
     // a fallback trigger hides protocol ids only behind a key the
     // program spells or cannot pin
@@ -431,5 +402,6 @@ pub(crate) fn judge(module: &Module, live: &[bool]) -> DispatchJudgment {
         regexp_protocol_answers_zero: rx.protocol_answers_zero,
         stub_regexp_algorithms: rx.algorithms,
         stub_ctor_regexp: rx.ctor,
+        offer_buffer_stubs: buffer.offered(),
     }
 }

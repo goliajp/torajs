@@ -33,6 +33,7 @@ unsafe extern "C" {
     fn __torajs_throw_check() -> i64;
     /// §23.2.4.4 at the ABI — the length, or -1 with a pending throw.
     fn __torajs_typedarray_validate(recv: AnyValue) -> i64;
+    fn __torajs_typedarray_validate_write(recv: AnyValue) -> i64;
     fn __torajs_typedarray_index_get(recv: AnyValue, index: f64) -> AnyValue;
     fn __torajs_typedarray_buffer(av: AnyValue) -> AnyValue;
     fn __torajs_typedarray_byte_offset(av: AnyValue) -> i64;
@@ -145,8 +146,15 @@ unsafe fn construct_and_transplant(ctor: AnyValue, d: AnyValue, mid: i64) -> Any
             }
             SpeciesOutcome::Product(p) => p,
         };
-        // §23.2.4.2 TypedArrayCreate steps 2-3.
-        let plen = __torajs_typedarray_validate(product);
+        // §23.2.4.2 TypedArrayCreate steps 2-3. `map` / `filter` /
+        // `slice` write into their product, so they validate it in
+        // the immutable-arraybuffer proposal's write mode; `subarray`
+        // only views the buffer and keeps read mode.
+        let plen = if mid == torajs_rc::ANY_METHOD_SUBARRAY {
+            __torajs_typedarray_validate(product)
+        } else {
+            __torajs_typedarray_validate_write(product)
+        };
         if plen < 0 {
             release_species_product(product);
             release_species_product(d);

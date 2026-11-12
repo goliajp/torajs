@@ -1,0 +1,10 @@
+first.ts body
+a.cjs body
+e.mjs body
+a.cjs after require e.mjs V
+l.ts body
+b.cjs body
+c2.cjs body
+b.cjs after require c2.cjs C
+l.ts after require b.cjs B
+main body 1 A L

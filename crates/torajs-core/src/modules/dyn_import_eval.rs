@@ -49,10 +49,12 @@ use async_eval::AsyncEval;
 /// one (`asyncm`: its body suspends, or a module below it does) runs
 /// as `async_eval` lays out instead. Answers the function's name.
 ///
-/// `shared` names the alias the module's namespace object already
-/// exists under (its static `import * as ns` binding,
-/// `namespace_objlit::shared_object`): §16.2.1.10 GetModuleNamespace
-/// is one object per module, so the function answers that binding.
+/// `answer` is what the function returns: the candidate's namespace
+/// binding, or the alias the module's namespace object already exists
+/// under (its static `import * as ns` binding,
+/// `namespace_objlit::shared_object`), as §16.2.1.10
+/// GetModuleNamespace is one object per module; for a CommonJS file the
+/// object's snapshot field (`cjs::esm_import`).
 ///
 /// `deps` is `None` with the import-time bodies off
 /// (`dyn_body::DynBodies::enabled`): the function is then the one built
@@ -70,7 +72,7 @@ pub(super) fn synth_eval_fn(
     out: &mut Vec<Stmt>,
     ns_name: &str,
     stmts: Vec<Stmt>,
-    shared: Option<&str>,
+    answer: ExprId,
     deps: Option<&[DepCall]>,
     asyncm: Option<&AsyncEval>,
 ) -> String {
@@ -96,8 +98,7 @@ pub(super) fn synth_eval_fn(
             else_branch: None,
         });
     }
-    let ns_read = ast.add_expr(Expr::Ident(shared.unwrap_or(ns_name).to_string()));
-    body.push(Stmt::Return(Some(ns_read)));
+    body.push(Stmt::Return(Some(answer)));
     out.push(eval_fn(eval.clone(), body));
     eval
 }

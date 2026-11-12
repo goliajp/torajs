@@ -131,6 +131,9 @@ pub(crate) fn try_lower_register_native_error(
         // §19.2.6 — the URI kernels' malformed-input raise
         // (torajs-throw SLOT_URI_ERROR).
         "URIError" => 6,
+        // §19.2.1.2 — registered beside the shared table, through its
+        // own kernel (`EVAL_ERROR_REGISTER`)
+        "EvalError" => -1,
         _ => return Some(Operand::ConstI64(0)),
     };
     let factory = format!("__new_{cname}");
@@ -138,17 +141,47 @@ pub(crate) fn try_lower_register_native_error(
         && let Some(sig) = ctx.fn_sig_ids.get(&fid).copied()
     {
         let cur_block = ctx.cur_block;
-        let register_native_error = ctx.intrinsics.register_native_error;
         let fnaddr = ctx
             .f
             .append_inst(cur_block, InstKind::FnAddr(fid), Type::FnSig(sig), None);
-        ctx.f.append_void(
-            cur_block,
+        let call = if slot < 0 {
             InstKind::Call(
-                register_native_error,
+                ctx.fn_table[EVAL_ERROR_REGISTER],
+                vec![Operand::Value(fnaddr)],
+            )
+        } else {
+            InstKind::Call(
+                ctx.intrinsics.register_native_error,
                 vec![Operand::ConstI64(slot), Operand::Value(fnaddr)],
-            ),
-        );
+            )
+        };
+        ctx.f.append_void(cur_block, call);
     }
     Some(Operand::ConstI64(0))
+}
+
+/// torajs-throw — records the program's `__new_EvalError`. EvalError
+/// stays out of the shared native-error table, so a program without
+/// the class neither declares nor links this.
+const EVAL_ERROR_REGISTER: &str = "__torajs_register_eval_error";
+
+/// Declare [`EVAL_ERROR_REGISTER`] for a program that has an
+/// `EvalError` factory to register.
+pub(crate) fn declare_eval_error(
+    module: &mut crate::ssa::Module,
+    fn_table: &mut crate::ssa::FnTable,
+    ast: &crate::ast::Ast,
+) {
+    let has_factory = (ast.stmts.iter())
+        .any(|s| matches!(s, crate::ast::Stmt::FnDecl { name, .. } if name == "__new_EvalError"));
+    if has_factory {
+        let declare = crate::ssa_lower::declare_intrinsic;
+        declare(
+            module,
+            fn_table,
+            EVAL_ERROR_REGISTER,
+            &[Type::Ptr],
+            Type::Void,
+        );
+    }
 }

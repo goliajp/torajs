@@ -35,8 +35,7 @@ pub(crate) const BYTE_LEN_OFF: usize = 24;
 pub(crate) const PROPS_OFF: usize = 32;
 const CELL_SIZE: usize = 40;
 
-/// `byte_len` for a view whose length tracks its buffer
-/// (§25.3.2 step 10.a's `auto`).
+/// `byte_len` of a view whose length tracks its buffer (§25.3.2 `auto`).
 pub(crate) const AUTO_LENGTH: i64 = -1;
 
 unsafe extern "C" {
@@ -139,6 +138,7 @@ unsafe fn mint(buffer: AnyValue, byte_offset: i64, byte_len: i64) -> AnyValue {
         let cell = std::alloc::alloc_zeroed(layout);
         *(cell as *mut u32) = 1;
         *(cell.add(4) as *mut u16) = Tag::DataView as u16;
+        *(cell.add(6) as *mut u16) = crate::typedarray::view_flags_for(buffer);
         *(cell.add(BUFFER_OFF) as *mut u64) = buffer;
         *(cell.add(BYTE_OFFSET_OFF) as *mut i64) = byte_offset;
         *(cell.add(BYTE_LEN_OFF) as *mut i64) = byte_len;

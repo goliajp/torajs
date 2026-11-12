@@ -20,9 +20,10 @@
 use core::ffi::c_void;
 
 use torajs_anyvalue::nanbox::{AnyValue, as_void_ptr, is_cell};
-use torajs_rc::Tag;
+use torajs_rc::{FLAG_VIEW_IMMUTABLE, Tag};
 
 use crate::arraybuffer::{byte_len, data_ptr, is_arraybuffer};
+use crate::arraybuffer_immutable::is_immutable;
 
 pub(crate) const BUFFER_OFF: usize = 8;
 pub(crate) const BYTE_OFFSET_OFF: usize = 16;
@@ -228,6 +229,62 @@ pub unsafe fn resolve(ptr: *mut c_void) -> Option<(*mut u8, i64)> {
     }
 }
 
+/// IsImmutableBuffer(O.[[ViewedArrayBuffer]]) (immutable-arraybuffer
+/// proposal §25.1.3.4), read off the view's own header:
+/// [`FLAG_VIEW_IMMUTABLE`] is the buffer's bit, copied where the view's
+/// buffer slot is written ([`view_flags_for`]). One bit test on the
+/// header the caller loaded for the tag; the buffer cell is not touched.
+///
+/// # Safety
+/// `ptr` is a live TypedArray or DataView cell.
+#[inline]
+pub unsafe fn views_immutable(ptr: *mut c_void) -> bool {
+    unsafe { ptr.cast::<u8>().add(6).cast::<u16>().read() & FLAG_VIEW_IMMUTABLE != 0 }
+}
+
+/// The header flags a fresh view over `buffer` starts with:
+/// [`FLAG_VIEW_IMMUTABLE`] exactly when `buffer` is an immutable
+/// ArrayBuffer.
+///
+/// # Safety
+/// `buffer` is a live AnyValue.
+#[inline]
+pub(crate) unsafe fn view_flags_for(buffer: AnyValue) -> u16 {
+    if is_arraybuffer(buffer) && unsafe { is_immutable(as_void_ptr(buffer)) } {
+        FLAG_VIEW_IMMUTABLE
+    } else {
+        0
+    }
+}
+
+/// [`resolve`] for a caller that is about to STORE through the
+/// answer: an immutable buffer answers `None`, like an out-of-bounds
+/// one, so a write kernel can never reach its bytes. The callers that
+/// have to report the refusal (a TypeError, a `false` from [[Set]])
+/// ask [`views_immutable`] themselves first, at the step the spec
+/// names; this is the store-side guarantee under them.
+///
+/// # Safety
+/// `ptr` is a live TypedArray cell.
+#[inline]
+pub unsafe fn resolve_for_write(ptr: *mut c_void) -> Option<(*mut u8, i64)> {
+    if unsafe { views_immutable(ptr) } {
+        return None;
+    }
+    unsafe { resolve(ptr) }
+}
+
+/// Is `av` a typed array over an immutable buffer? The ABI face for
+/// the [[GetOwnProperty]] / [[DefineOwnProperty]] arms in torajs-meta
+/// and torajs-dynobj; 0 for anything that is not a typed array.
+///
+/// # Safety
+/// `av` is a live AnyValue.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn __torajs_typedarray_is_immutable(av: AnyValue) -> i64 {
+    i64::from(is_typedarray(av) && unsafe { views_immutable(as_void_ptr(av)) })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -253,6 +310,18 @@ mod tests {
         }
         assert_eq!(Kind::from_name("Float64Array"), Some(Kind::Float64));
         assert_eq!(Kind::from_name("nope"), None);
+    }
+
+    #[test]
+    fn a_view_starts_with_its_buffers_immutability() {
+        unsafe {
+            let frozen = crate::arraybuffer_immutable::allocate_immutable(2, [1u8, 2].as_ptr(), 2);
+            let open = crate::arraybuffer::allocate(2, crate::arraybuffer::NOT_RESIZABLE);
+            let boxed = |p| torajs_anyvalue::__torajs_anyv_box_pointer(p);
+            assert_eq!(view_flags_for(boxed(frozen)), FLAG_VIEW_IMMUTABLE);
+            assert_eq!(view_flags_for(boxed(open)), 0);
+            assert_eq!(view_flags_for(torajs_anyvalue::nanbox::VALUE_UNDEFINED), 0);
+        }
     }
 
     #[test]

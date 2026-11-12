@@ -10,6 +10,8 @@
 
 use super::*;
 
+mod eval_error;
+
 /// The most code units a Str holds: torajs-str's `STR_MAX_LEN`,
 /// mirrored like the layout offsets.
 const STR_MAX_LEN: usize = (1 << 31) - 1;

@@ -27,6 +27,44 @@ pub(crate) fn names_code_global(name: &str) -> bool {
     matches!(name, "eval" | "Function")
 }
 
+/// Names whose read may hand the program a value that runs a string as
+/// code (`eval`, `Function`, a function's `constructor`) or the
+/// reflection that reads one by a key it does not spell (`Reflect`,
+/// the descriptor getters).
+const CODE_ROAD_NAMES: [&str; 6] = [
+    "eval",
+    "Function",
+    "constructor",
+    "Reflect",
+    "getOwnPropertyDescriptor",
+    "getOwnPropertyDescriptors",
+];
+
+/// May the program call a value that runs a string as code: eval
+/// through a value, the Function constructor, or a generator / async
+/// function constructor? Those values are reached only by a read: the
+/// global object's `eval` / `Function` (spelled, or a computed key on
+/// it), any function's `constructor` (spelled, destructured, or a
+/// computed key), or a reflection read of either (`Reflect.get`, the
+/// descriptor getters). None of the properties is enumerable, so no
+/// key-less walk (`for in`, `Object.values`, a spread) yields one.
+/// Upper bound: the answer is false only when no such read is written.
+pub(crate) fn may_reach_code_values(ast: &Ast) -> bool {
+    if ast.census.eval || ast.census.constructor_key || ast.has_with_stmt {
+        return true;
+    }
+    let named = |n: &str| CODE_ROAD_NAMES.contains(&n);
+    ast.exprs.iter().any(|e| match e {
+        Expr::Ident(n) | Expr::Member { name: n, .. } | Expr::OptChain { name: n, .. } => named(n),
+        Expr::Index { index, .. } | Expr::OptIndex { index, .. } => match ast.get_expr(*index) {
+            Expr::Number(_) => false,
+            Expr::String(s) => s.as_str().is_none_or(named),
+            _ => true,
+        },
+        _ => false,
+    })
+}
+
 /// Some `constructor` read may hand the program a constructor that
 /// runs a string as code: its receiver may be a function, and what it
 /// reads is used for more than its `name` or `length`, a strict
@@ -137,3 +175,6 @@ fn may_be_function(t: &Type) -> bool {
         _ => true,
     }
 }
+
+#[cfg(test)]
+mod tests;

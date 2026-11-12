@@ -1,0 +1,7 @@
+lib.ts body
+c.cjs body
+main K
+same exports true
+d.cjs body
+picked d
+missing MODULE_NOT_FOUND

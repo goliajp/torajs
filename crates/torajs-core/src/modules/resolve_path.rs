@@ -53,7 +53,7 @@ impl FileSystem for HostFs {
 /// added).
 ///
 /// The file found is the answer even when tr cannot compile it: a
-/// `.cts` found first is an error naming the `.cts`, not a silent
+/// `.txt` found first is an error naming the `.txt`, not a silent
 /// fall-through to a later candidate.
 pub(super) fn resolve_path(
     base_dir: &Path,
@@ -77,7 +77,7 @@ pub(super) fn find_module_file(
     source: &str,
     conditions: &[&str],
 ) -> Result<Option<PathBuf>, String> {
-    let found = find(base_dir, source, conditions, false);
+    let found = find(base_dir, source, conditions);
     if let Ok(Some(file)) = &found {
         super::declaration::asked::note(base_dir, source, file);
     }
@@ -93,7 +93,7 @@ pub fn find_import(
     source: &str,
     conditions: &[&str],
 ) -> Result<Option<PathBuf>, String> {
-    find(base_dir, source, conditions, false)
+    find(base_dir, source, conditions)
 }
 
 /// The file a literal `require` names: a CommonJS file loads, and a
@@ -116,7 +116,7 @@ pub(super) fn resolve_require(
     let conditions: Vec<&str> = (conditions.iter())
         .map(|&c| if c == "import" { "require" } else { c })
         .collect();
-    let Some(found) = find(base_dir, source, &conditions, true)? else {
+    let Some(found) = find(base_dir, source, &conditions)? else {
         return Ok(None);
     };
     if found.to_str().is_some_and(|p| p.starts_with("node:")) {
@@ -125,28 +125,21 @@ pub(super) fn resolve_require(
     Ok(Some(found))
 }
 
-fn find(
-    base_dir: &Path,
-    source: &str,
-    conditions: &[&str],
-    require: bool,
-) -> Result<Option<PathBuf>, String> {
-    match super::load_text::request(source) {
-        Some(inner) => Ok(find_file(base_dir, inner, conditions, true, require)?
-            .map(super::load_text::module_path)),
-        None => find_file(base_dir, source, conditions, false, require),
+fn find(base_dir: &Path, source: &str, conditions: &[&str]) -> Result<Option<PathBuf>, String> {
+    match super::load_text::request_kind(source) {
+        Some((kind, inner)) => Ok(find_file(base_dir, inner, conditions, true)?
+            .map(|file| super::load_text::module_path(kind, file))),
+        None => find_file(base_dir, source, conditions, false),
     }
 }
 
-/// The file `source` names; `text` when it is read as a text module,
-/// which any file can be and a built-in module cannot; `require` when a
-/// literal `require` names it.
+/// The file `source` names; `text` when it is read as a text or bytes
+/// module, which any file can be and a built-in module cannot.
 fn find_file(
     base_dir: &Path,
     source: &str,
     conditions: &[&str],
     text: bool,
-    require: bool,
 ) -> Result<Option<PathBuf>, String> {
     let no_text = || format!("import {source}: a built-in module has no text");
     let builtin_path = |name: &str| match text {
@@ -163,7 +156,7 @@ fn find_file(
     if !matches!(spec, Ok(Specifier::Relative(_) | Specifier::Builtin(_)))
         && let Some(found) = super::tsconfig::mapped(base_dir, source)?
     {
-        return compiled(source, PathBuf::from(&found.file), text, require).map(Some);
+        return compiled(source, PathBuf::from(&found.file), text).map(Some);
     }
     let mut joined: PathBuf = match spec {
         Ok(Specifier::Relative(rel)) => lexical(&base_dir.join(rel)),
@@ -182,9 +175,7 @@ fn find_file(
                 resolver.resolve_package(source, from)
             };
             return match found {
-                Ok(Module::File(file)) => {
-                    compiled(source, PathBuf::from(file), text, require).map(Some)
-                }
+                Ok(Module::File(file)) => compiled(source, PathBuf::from(file), text).map(Some),
                 Ok(Module::Builtin(name)) => builtin_path(&name).map(Some),
                 Ok(other) => Err(format!(
                     "import {source}: resolved to {other:?}, not supported yet"
@@ -203,7 +194,7 @@ fn find_file(
     let Some(found) = resolver.load_path(utf8(&joined, source)?) else {
         return Ok(None);
     };
-    compiled(source, PathBuf::from(found), text, require).map(Some)
+    compiled(source, PathBuf::from(found), text).map(Some)
 }
 
 pub(super) fn utf8<'p>(path: &'p Path, source: &str) -> Result<&'p str, String> {
@@ -219,11 +210,11 @@ fn builtin(source: &str, name: &str) -> Result<PathBuf, String> {
 }
 
 /// The canonical path of a found file tr compiles; a file of another
-/// kind is an error naming it. A CommonJS file loads through `require`
-/// only: an import of one is not supported yet.
-fn compiled(source: &str, found: PathBuf, text: bool, require: bool) -> Result<PathBuf, String> {
+/// kind is an error naming it. A CommonJS file loads through `require`,
+/// or through an import as `cjs::esm_import` reads it.
+fn compiled(source: &str, found: PathBuf, text: bool) -> Result<PathBuf, String> {
     if let Some(ext) = uncompiled_extension(&found).filter(|_| !text)
-        && !(require && matches!(ext, "cjs" | "cts"))
+        && !matches!(ext, "cjs" | "cts")
     {
         return Err(format!(
             "import {source}: {} is a .{ext} file; tr does not load .{ext} modules yet \
@@ -257,7 +248,7 @@ pub(super) fn lexical(path: &Path) -> PathBuf {
 
 /// The extension of a resolved file tr does not compile as an ES
 /// module. Bun loads `.cts` / `.cjs` as CommonJS and `.txt` as data;
-/// tr loads a CommonJS file through `require` only, and no `.txt`. A `.json` file is a JSON module
+/// tr loads a CommonJS file as CommonJS, and no `.txt`. A `.json` file is a JSON module
 /// (`load_json`). A `.tsx` / `.jsx` file
 /// compiles under the TSX dialect, which refuses a JSX element rather
 /// than reading `<a>b</a>/g` as a cast compared with a regex. An

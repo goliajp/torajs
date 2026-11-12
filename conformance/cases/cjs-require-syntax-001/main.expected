@@ -1,0 +1,5 @@
+ex SyntaxError Unexpected token 'export'
+im SyntaxError Cannot use import statement outside a module
+bad SyntaxError
+lib no require
+ok 7

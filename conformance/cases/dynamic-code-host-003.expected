@@ -1,0 +1,9 @@
+AsyncFunction call true x,return x
+AsyncFunction new true
+AsyncFunction abrupt AsyncFunction
+GeneratorFunction call true x,return x
+GeneratorFunction new true
+GeneratorFunction abrupt GeneratorFunction
+AsyncGeneratorFunction call true x,return x
+AsyncGeneratorFunction new true
+AsyncGeneratorFunction abrupt AsyncGeneratorFunction

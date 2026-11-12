@@ -96,12 +96,10 @@ pub fn resolve_imports(
     // walk, which then reaches the same accessor
     import_meta::bind_entry(ast, base_dir, entry);
     let own = cjs::entry::scan(ast);
-    let (mut files, builtin_exprs, builtin_decls, test_decls) =
-        dyn_body::resolve(ast, |ast, off| {
-            walk::walk(ast, base_dir, entry, conditions, off)
-        })?;
+    let walk = |ast: &mut Ast, off| walk::walk(ast, &own.0, base_dir, entry, conditions, off);
+    let (mut files, builtin_exprs, builtin_decls, test_decls, cjs) = dyn_body::resolve(ast, walk)?;
     crate::ast::lower_builtin_wrapper_calls(ast, &builtin_exprs, &builtin_decls, &test_decls);
-    cjs::link(ast, own, base_dir, entry, conditions, &mut files)?;
+    cjs::link(ast, (own, cjs), base_dir, entry, conditions, &mut files)?;
     Ok(files)
 }
 

@@ -1,0 +1,6 @@
+lib body
+main body
+1 1 1 true function
+2 1 1
+10 1 1 undefined default,inc,n
+7 3 42 42 default

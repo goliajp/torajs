@@ -26,6 +26,7 @@ use super::{
 /// through a first-class ctor value is a recorded follow-up).
 mod call_forms;
 mod construct;
+pub(crate) mod dynamic_code;
 mod family;
 
 pub(crate) use construct::ctor_construct;
@@ -138,16 +139,14 @@ pub unsafe fn ctor_date_call_impl() -> u64 {
 }
 
 /// [[Call]] of a builtin-constructor value — `const N = Number; N(42)`,
-/// `Number.call(null, x)`, and calls through a `.bind` mint all land
-/// here (the boxed entry of every interned ctor cell). Families whose
+/// `Number.call(null, x)`, and calls through a `.bind` mint all land here
+/// (the boxed entry of every interned ctor cell). Families whose
 /// ctor-as-function semantics are pure conversions run them: Number =
 /// ToNumber (§21.1.1.1), String = the display coercion (§22.1.1.1 —
-/// symbols stringify here), Boolean = ToBoolean, Object = ToObject
-/// with the fresh-object nullish arm, Array = the §23.1.1.1
-/// length-form, Date = the current-time string (§21.4.2 ignores its
-/// arguments). Everything else keeps the loud catchable TypeError —
-/// including Function (dynamic code has no runtime channel in tr; the
-/// compile-time inline lane owns the constant forms).
+/// symbols stringify here), Boolean = ToBoolean, Object = ToObject with
+/// the fresh-object nullish arm, Array = the §23.1.1.1 length-form, Date =
+/// the current-time string (§21.4.2 ignores its arguments), Function =
+/// [`dynamic_code`]'s refusal. The rest keep the loud catchable TypeError.
 unsafe extern "C" fn ctor_call_entry(env: *mut c_void, argv: *const u64, argc: i64) -> u64 {
     use crate::nanbox::{VALUE_UNDEFINED, box_bool, box_double, box_void_ptr};
     let Some(tag) = ctor_tag_of_cell(env as *const c_void) else {
@@ -231,6 +230,7 @@ unsafe extern "C" fn ctor_call_entry(env: *mut c_void, argv: *const u64, argc: i
             // and no flags answers the argument itself; anything
             // else is what `new RegExp(…)` would build.
             REGEXP_PROTO_FAMILY => call_forms::ctor_regexp_call(argv, argc),
+            13 => dynamic_code::__torajs_dynamic_code(dynamic_code::KIND_FUNCTION, argv, argc),
             _ => {
                 __torajs_throw_type_error(
                     c"this constructor cannot be called as a function through a first-class value"

@@ -1,0 +1,10 @@
+2 3 7 true true
+[ 1, 2, 3, 4 ] {
+  length: 7,
+} [ "length" ]
+2
+4
+6
+8
+3 b function true
+false false

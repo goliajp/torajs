@@ -58,6 +58,22 @@ pub(crate) fn ns_static_value_id(
     }
 }
 
+/// Whether the value `init` yields is a namespace-static cell: the read
+/// itself, or a `?:` both of whose arms are one (`c ? Math.max :
+/// Math.min`). A binding holding such a value calls through the boxed
+/// entry, as one holding the read itself does. A branch that may also
+/// yield a user function keeps its own lane.
+pub(crate) fn init_yields_ns_static(ctx: &LowerCtx, init: ExprId) -> bool {
+    match ctx.ast.get_expr(init) {
+        Expr::Ternary {
+            then_branch,
+            else_branch,
+            ..
+        } => init_yields_ns_static(ctx, *then_branch) && init_yields_ns_static(ctx, *else_branch),
+        _ => ns_static_member_init_id(ctx, init).is_some(),
+    }
+}
+
 /// The `(mid, proto family)` when `init` is a primitive-receiver
 /// builtin method VALUE read (`s.slice` / `n.toString`) — the same
 /// gate the member lowering mints under: the receiver types to a

@@ -248,7 +248,7 @@ pub(crate) fn record_binding_flags(
     // entry the real receiver-less dispatcher (and the dispatcher
     // gives min/max-style variadic spec semantics for free). The id
     // registers once the binding has its slot (`ns_static_alias`).
-    if crate::ssa_lower_stmt_let_decl_method_value::ns_static_member_init_id(ctx, init).is_some() {
+    if crate::ssa_lower_stmt_let_decl_method_value::init_yields_ns_static(ctx, init) {
         ctx.variadic_locals.insert(name.to_string());
     }
     // RFC 20260725-str-method-value-reify — a binding initialized

@@ -36,6 +36,7 @@ use super::WorkItem;
 use super::dyn_body::{Collect, Deferred, DynBodies};
 use super::resolve_state::ResolveState;
 
+mod foreign;
 mod helper;
 mod land;
 mod plan;
@@ -96,6 +97,12 @@ impl DeferState {
     /// its own unit, never from another walk's list.
     pub(super) fn is_waiting(&self, path: &Path) -> bool {
         self.waiting_of.contains_key(path)
+    }
+
+    /// The binding of the ordinary namespace object of `path`, a module
+    /// a deferred request named.
+    pub(super) fn src_of(&self, path: &Path) -> Option<&str> {
+        (self.by_path.get(path)).map(|&k| self.groups[k].src.as_str())
     }
 
     /// Every importer binding of a deferred namespace.

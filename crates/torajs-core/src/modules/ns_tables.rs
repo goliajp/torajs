@@ -53,6 +53,27 @@ pub(super) struct NsTables {
 }
 
 impl NsTables {
+    /// The field of the namespace object `alias` that holds a CommonJS
+    /// file's snapshot (`cjs::esm_import`), when `alias` is the file's:
+    /// what an `import()` of the file answers.
+    pub(super) fn cjs_snapshot_field(&self, alias: &str) -> Option<&str> {
+        let (path, _) = self.alias_by_path.iter().find(|(_, a)| *a == alias)?;
+        if !super::cjs::is_commonjs(path) {
+            return None;
+        }
+        // a CommonJS file's namespace always carries its snapshot field;
+        // answering the bare namespace instead would hand out the internal
+        // `__cjsio*_ns` keys as the import's value
+        let fields = (self.accums.get(alias))
+            .expect("a CommonJS namespace alias has its field list")
+            .fields();
+        let field = (fields.iter())
+            .map(|(face, _)| face.as_str())
+            .find(|face| super::cjs::is_snapshot_field(face))
+            .expect("a CommonJS namespace carries its snapshot field");
+        Some(field)
+    }
+
     /// Settle each namespace object whose module is known: the names
     /// `export *` clauses make ambiguous leave (`star_names`), and the
     /// field list a later request of the module binds becomes the whole

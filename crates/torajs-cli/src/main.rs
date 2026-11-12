@@ -10,11 +10,13 @@ mod closure_narrow_tests;
 mod cmd_build;
 mod cmd_build_deny;
 mod cmd_build_dispatch_judge;
+mod cmd_build_dispatch_judge_buffer_world;
 mod cmd_build_dispatch_judge_callee;
 #[cfg(test)]
 mod cmd_build_dispatch_judge_census;
 #[cfg(test)]
 mod cmd_build_dispatch_judge_census_parse;
+mod cmd_build_dispatch_judge_code_entry;
 mod cmd_build_dispatch_judge_coerce_defs;
 mod cmd_build_dispatch_judge_coerce_hooks;
 #[cfg(test)]
@@ -31,6 +33,7 @@ mod cmd_build_dispatch_judge_ctor_uses;
 mod cmd_build_dispatch_judge_ctor_uses_tests;
 mod cmd_build_dispatch_judge_ctor_walk;
 mod cmd_build_dispatch_judge_match_symbol;
+mod cmd_build_dispatch_judge_ns_static;
 mod cmd_build_dispatch_judge_obj_world;
 mod cmd_build_dispatch_judge_regexp_escape;
 mod cmd_build_dispatch_judge_regexp_unseen;

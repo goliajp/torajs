@@ -47,7 +47,7 @@ use crate::cmd_build_dispatch_judge_ctor_uses::{GOPD, KEYED_READERS, Use, use_li
 
 /// Readers that hand out every own property or answer a constructor
 /// directly — any call may surface a constructor cell.
-const OPEN_READERS: [&str; 3] = [
+pub(crate) const OPEN_READERS: [&str; 3] = [
     "__torajs_anyv_get_property_descriptors",
     // typed `f.constructor` on a closure or on a declared function's
     // bare value answers the builtin constructor cell of its flavor
