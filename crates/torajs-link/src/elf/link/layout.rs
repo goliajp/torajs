@@ -252,3 +252,39 @@ fn place_text(
 fn tls_align(pool: &Pool<'_>, live: &Live<'_>) -> u64 {
     max_align(pool, live, &[SectionKind::TlsData, SectionKind::TlsBss])
 }
+
+/// `TORAJS_ELF_LINK_DIAG=1`: every placed section, user function and
+/// link-defined symbol with its address, to stderr.
+pub(super) fn dump(pool: &Pool<'_>, live: &Live<'_>, layout: &Layout<'_>) {
+    for &(m, o) in &live.sections {
+        let s = pool.section(m, o).expect("live sections exist");
+        eprintln!(
+            "{:#x} {:>8} {:?} {} {}",
+            layout.section_vaddr(m, o).unwrap_or(0),
+            s.size,
+            s.kind,
+            pool.member_name(m),
+            String::from_utf8_lossy(s.name)
+        );
+    }
+    for (name, v) in &layout.syms {
+        eprintln!("{v:#x} sym {name}");
+    }
+    for (i, v) in layout.fn_vaddrs.iter().enumerate() {
+        if *v != 0 {
+            eprintln!("{v:#x} fn #{i}");
+        }
+    }
+    eprintln!(
+        "text {:#x}+{:#x} ro {:#x}+{:#x} rw {:#x}+{:#x}/{:#x} tcb {:#x} tls {:?}",
+        layout.text_vaddr,
+        layout.text_len,
+        layout.ro_vaddr,
+        layout.ro_len,
+        layout.rw_vaddr,
+        layout.rw_file_len,
+        layout.rw_memsz,
+        layout.tcb_vaddr,
+        layout.tls
+    );
+}

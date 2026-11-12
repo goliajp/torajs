@@ -9,6 +9,8 @@
 //! What a closure is and what makes a guard live is the format's: an
 //! [`ElideProbe`] answers both.
 
+use std::collections::BTreeSet;
+
 use torajs_codegen::CompiledFunction;
 use torajs_codegen::frame::FrameLayout;
 
@@ -101,7 +103,7 @@ pub(crate) fn judge(
             // a stub is called either by a live runtime section or by
             // a user fn's own reloc: the closure env-drop legs are
             // called from synthesized user fns
-            let fn_named = crate::dead_strip_elide::user_fn_reloc_names(&work.funcs);
+            let fn_named = user_fn_reloc_names(&work.funcs);
             let stubs = cfg.guarded_stubs.iter();
             let called = |s: &str| probe.runtime_calls(s) || fn_named.contains(s);
             break Vec::from_iter(stubs.map(|s| called(&s.sym)));
@@ -178,4 +180,24 @@ fn print_verdicts(
             eprintln!("{name}-column: guard={guard} -> {verdict}");
         }
     }
+}
+
+/// Every symbol name a non-empty user fn's relocs carry.
+pub(crate) fn user_fn_reloc_names(funcs: &[CompiledFunction]) -> BTreeSet<&str> {
+    use torajs_codegen::reloc::{CallTarget, RelocKind};
+    funcs
+        .iter()
+        .filter(|f| !f.bytes.is_empty())
+        .flat_map(|f| f.relocs.iter())
+        .filter_map(|r| match &r.kind {
+            RelocKind::CallSite {
+                target: CallTarget::Extern(name),
+            } => Some(name.as_str()),
+            RelocKind::CallSite { .. } => None,
+            RelocKind::Page21 { target_sym }
+            | RelocKind::PageOff12 { target_sym }
+            | RelocKind::Pc32 { target_sym }
+            | RelocKind::AbsPtr64 { target_sym } => Some(target_sym.as_str()),
+        })
+        .collect()
 }
