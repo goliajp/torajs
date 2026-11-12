@@ -96,6 +96,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- `gcm` on AArch64: the hardware engine reads the round keys and hash
+  powers from the key instead of copying them to the stack for each call,
+  and `seal` and `open` clear the stack they ran on before they return,
+  so none leaves a round key, hash power, GHASH state, tag mask or
+  keystream block on the stack.
 - `p256`, `p384`: scalar multiplication uses 5-bit signed (Booth) windows
   over a 16-entry table instead of 4-bit unsigned windows, still reading
   every table entry for each window.

@@ -14,8 +14,10 @@ use core::arch::aarch64::*;
 use super::{BLOCK_LEN, MAX_ROUNDS};
 use crate::ct::zeroize::zeroize;
 
-/// Round keys as bytes, in the order the instructions consume them.
+/// Round keys as bytes, in the order the instructions consume them,
+/// 16-byte aligned so that no round-key load splits a cache line.
 #[derive(Clone)]
+#[repr(C, align(16))]
 pub(crate) struct Keys {
     rk: [[u8; BLOCK_LEN]; MAX_ROUNDS + 1],
     rounds: usize,
@@ -38,37 +40,26 @@ impl Keys {
         zeroize(self.rk.as_flattened_mut());
     }
 
-    /// Loads the round keys into vector registers.
+    /// Round key `k` in a vector register, read from the key schedule
+    /// itself rather than from a per-call copy.
     #[inline]
     #[target_feature(enable = "aes")]
-    pub(crate) fn load(&self) -> Loaded {
-        let mut rk = [vdupq_n_u8(0); MAX_ROUNDS + 1];
-        for (r, k) in rk.iter_mut().zip(&self.rk) {
-            // SAFETY: the pointer addresses a whole 16-byte round key.
-            *r = unsafe { vld1q_u8(k.as_ptr()) };
-        }
-        Loaded {
-            rk,
-            rounds: self.rounds,
-        }
+    fn ld(k: &[u8; BLOCK_LEN]) -> uint8x16_t {
+        // SAFETY: the pointer addresses a whole 16-byte round key.
+        unsafe { vld1q_u8(k.as_ptr()) }
     }
-}
 
-/// Round keys held in registers for the length of one operation.
-pub(crate) struct Loaded {
-    rk: [uint8x16_t; MAX_ROUNDS + 1],
-    rounds: usize,
-}
-
-impl Loaded {
     #[inline]
     #[target_feature(enable = "aes")]
     pub(crate) fn encrypt(&self, mut b: uint8x16_t) -> uint8x16_t {
         let last = self.rounds - 1;
-        for &k in &self.rk[..last] {
-            b = vaesmcq_u8(vaeseq_u8(b, k));
+        for k in &self.rk[..last] {
+            b = vaesmcq_u8(vaeseq_u8(b, Self::ld(k)));
         }
-        veorq_u8(vaeseq_u8(b, self.rk[last]), self.rk[self.rounds])
+        veorq_u8(
+            vaeseq_u8(b, Self::ld(&self.rk[last])),
+            Self::ld(&self.rk[self.rounds]),
+        )
     }
 
     /// `N` independent blocks, interleaved so the instruction latencies
@@ -77,13 +68,15 @@ impl Loaded {
     #[target_feature(enable = "aes")]
     pub(crate) fn encrypt_n<const N: usize>(&self, mut b: [uint8x16_t; N]) -> [uint8x16_t; N] {
         let last = self.rounds - 1;
-        for &k in &self.rk[..last] {
+        for k in &self.rk[..last] {
+            let k = Self::ld(k);
             for x in &mut b {
                 *x = vaesmcq_u8(vaeseq_u8(*x, k));
             }
         }
+        let (k, l) = (Self::ld(&self.rk[last]), Self::ld(&self.rk[self.rounds]));
         for x in &mut b {
-            *x = veorq_u8(vaeseq_u8(*x, self.rk[last]), self.rk[self.rounds]);
+            *x = veorq_u8(vaeseq_u8(*x, k), l);
         }
         b
     }

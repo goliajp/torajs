@@ -15,23 +15,36 @@
 #![allow(unsafe_code)]
 
 use core::arch::aarch64::*;
+use core::mem::MaybeUninit;
+use core::ptr;
+use core::sync::atomic::{Ordering, compiler_fence};
 
 use crate::aes::BLOCK_LEN;
-use crate::aes::aarch64::{Keys, Loaded};
+use crate::aes::aarch64::Keys;
 use crate::cpu::{CpuFeatures, Feature};
 use crate::ct::zeroize::zeroize;
 use ghash::{Acc, Powers, fold, natural};
 
 mod ghash;
+#[cfg(test)]
+mod tests;
 
 /// Blocks per GHASH reduction on the main path.
 const WIDE: usize = 8;
 
-/// Keyed GCM state: round keys and `H^1..H^8` in natural order.
+/// Bytes [`Gcm::scrub_stack`] clears below its caller's frame. An
+/// unscrubbed seal or open of the key type, with the `*_hw` frames below
+/// it, reaches about 830 bytes deep when optimized and about 5.5 KiB when
+/// not; the tests check that the cleared depth covers it.
+const SCRUB_DEPTH: usize = if cfg!(debug_assertions) { 8192 } else { 1024 };
+
+/// Keyed GCM state: round keys and `H^1..H^8`, which the hardware
+/// functions read where they are stored rather than from per-call copies.
+/// What the compiler still spills of them [`Gcm::scrub_stack`] clears.
 #[derive(Clone)]
 pub(super) struct Gcm {
     aes: Keys,
-    h: [[u64; 2]; WIDE],
+    h: Powers,
 }
 
 /// Loads 16 bytes from `p`.
@@ -70,28 +83,55 @@ impl Gcm {
         }
         let mut gcm = Gcm {
             aes: Keys::new(&words[..4 * (rounds + 1)], rounds),
-            h: [[0; 2]; WIDE],
+            h: Powers {
+                h: [[0; 2]; WIDE],
+                fold: [[0; 2]; WIDE],
+            },
         };
         // SAFETY: `cpu` vouches for FEAT_AES and FEAT_PMULL (the contract
         // of `CpuFeatures::with`), which is all `init_powers` executes.
         unsafe { gcm.init_powers() };
+        Self::scrub_stack();
         Some(gcm)
     }
 
     pub(super) fn wipe(&mut self) {
         self.aes.wipe();
-        zeroize(self.h.as_flattened_mut());
+        zeroize(self.h.h.as_flattened_mut());
+        zeroize(self.h.fold.as_flattened_mut());
     }
 
+    /// Overwrites the stack the `*_hw` functions below ran on. Called after
+    /// they return, from a frame that encloses theirs: their register
+    /// spills may hold round keys, hash powers and keystream, and only the
+    /// compiler knows where, so the whole depth is cleared. Each `*_hw`
+    /// function is `inline(never)` so that none of that state lands in the
+    /// caller's frame, which this cannot reach; for the same reason the key
+    /// type calls this from a frame above its seal and open.
+    #[inline(never)]
+    pub(super) fn scrub_stack() {
+        let mut stack = MaybeUninit::<[uint8x16_t; SCRUB_DEPTH / BLOCK_LEN]>::uninit();
+        let p = stack.as_mut_ptr().cast::<uint8x16_t>();
+        for i in 0..SCRUB_DEPTH / BLOCK_LEN {
+            // SAFETY: slot `i` lies inside `stack`; volatile, so the stores
+            // to a buffer that is never read are kept.
+            unsafe { ptr::write_volatile(p.add(i), vdupq_n_u8(0)) };
+        }
+        compiler_fence(Ordering::SeqCst);
+    }
+
+    #[inline(never)]
     #[target_feature(enable = "aes")]
     fn init_powers(&mut self) {
-        let k = self.aes.load();
-        let h = natural(k.encrypt(vdupq_n_u8(0)));
+        let h = natural(self.aes.encrypt(vdupq_n_u8(0)));
         let hf = fold(h);
         let mut p = h;
-        for slot in &mut self.h {
-            // SAFETY: the pointer addresses two `u64`s.
-            unsafe { vst1q_u64(slot.as_mut_ptr(), p) };
+        for (slot, f) in self.h.h.iter_mut().zip(&mut self.h.fold) {
+            // SAFETY: each pointer addresses two `u64`s.
+            unsafe {
+                vst1q_u64(slot.as_mut_ptr(), p);
+                vst1q_u64(f.as_mut_ptr(), fold(p));
+            }
             p = Acc::new(p, h, hf).reduce();
         }
     }
@@ -117,12 +157,13 @@ impl Gcm {
         unsafe { self.crypt_hw::<false>(prefix, ctr, y, data) }
     }
 
+    #[inline(never)]
     #[target_feature(enable = "aes")]
     fn encrypt_block_hw(&self, b: [u8; BLOCK_LEN]) -> [u8; BLOCK_LEN] {
         let mut out = [0u8; BLOCK_LEN];
         // SAFETY: both pointers address 16-byte arrays.
         unsafe {
-            let c = self.aes.load().encrypt(ld(b.as_ptr()));
+            let c = self.aes.encrypt(ld(b.as_ptr()));
             vst1q_u8(out.as_mut_ptr(), c);
         }
         out
@@ -148,26 +189,27 @@ impl Gcm {
         p.hash(acc, &x)
     }
 
+    #[inline(never)]
     #[target_feature(enable = "aes")]
     fn ghash_hw(&self, y: &mut [u64; 2], data: &[u8]) {
-        let p = Powers::load(&self.h);
         // SAFETY: `y` is two `u64`s.
         let mut acc = unsafe { vld1q_u64(y.as_ptr()) };
+        let p = &self.h;
         let (wide, rest) = data.as_chunks::<{ WIDE * BLOCK_LEN }>();
         for c in wide {
             // SAFETY: `c` is `16 * WIDE` bytes.
-            acc = unsafe { Self::ghash_blocks::<WIDE>(&p, acc, c.as_ptr()) };
+            acc = unsafe { Self::ghash_blocks::<WIDE>(p, acc, c.as_ptr()) };
         }
         let (quads, rest) = rest.as_chunks::<{ 4 * BLOCK_LEN }>();
         for c in quads {
             // SAFETY: `c` is 64 bytes.
-            acc = unsafe { Self::ghash_blocks::<4>(&p, acc, c.as_ptr()) };
+            acc = unsafe { Self::ghash_blocks::<4>(p, acc, c.as_ptr()) };
         }
         for c in rest.chunks(BLOCK_LEN) {
             let mut block = [0u8; BLOCK_LEN];
             block[..c.len()].copy_from_slice(c);
             // SAFETY: `block` is 16 bytes.
-            acc = unsafe { Self::ghash_blocks::<1>(&p, acc, block.as_ptr()) };
+            acc = unsafe { Self::ghash_blocks::<1>(p, acc, block.as_ptr()) };
         }
         // SAFETY: `y` is two `u64`s.
         unsafe { vst1q_u64(y.as_mut_ptr(), acc) };
@@ -182,7 +224,7 @@ impl Gcm {
     #[inline]
     #[target_feature(enable = "aes")]
     unsafe fn crypt_blocks<const N: usize, const SEAL: bool>(
-        k: &Loaded,
+        k: &Keys,
         p: &Powers,
         base: uint32x4_t,
         ctr: u32,
@@ -210,6 +252,7 @@ impl Gcm {
 
     /// Counter-mode encryption (`SEAL`) or decryption fused with GHASH
     /// over the ciphertext.
+    #[inline(never)]
     #[target_feature(enable = "aes")]
     fn crypt_hw<const SEAL: bool>(
         &self,
@@ -218,22 +261,20 @@ impl Gcm {
         y: &mut [u64; 2],
         data: &mut [u8],
     ) {
-        let k = self.aes.load();
-        let p = Powers::load(&self.h);
         let base = counter_base(prefix);
         // SAFETY: `y` is two `u64`s.
         let mut acc = unsafe { vld1q_u64(y.as_ptr()) };
+        let (k, p) = (&self.aes, &self.h);
         let (wide, rest) = data.as_chunks_mut::<{ WIDE * BLOCK_LEN }>();
         for c in wide {
             // SAFETY: `c` is `16 * WIDE` bytes.
-            acc =
-                unsafe { Self::crypt_blocks::<WIDE, SEAL>(&k, &p, base, ctr, acc, c.as_mut_ptr()) };
+            acc = unsafe { Self::crypt_blocks::<WIDE, SEAL>(k, p, base, ctr, acc, c.as_mut_ptr()) };
             ctr = ctr.wrapping_add(WIDE as u32);
         }
         let (quads, rest) = rest.as_chunks_mut::<{ 4 * BLOCK_LEN }>();
         for c in quads {
             // SAFETY: `c` is 64 bytes.
-            acc = unsafe { Self::crypt_blocks::<4, SEAL>(&k, &p, base, ctr, acc, c.as_mut_ptr()) };
+            acc = unsafe { Self::crypt_blocks::<4, SEAL>(k, p, base, ctr, acc, c.as_mut_ptr()) };
             ctr = ctr.wrapping_add(4);
         }
         for c in rest.chunks_mut(BLOCK_LEN) {
@@ -251,11 +292,11 @@ impl Gcm {
                 }
                 zeroize(&mut ks);
                 // SAFETY: `block` is 16 bytes.
-                acc = unsafe { Self::ghash_blocks::<1>(&p, acc, block.as_ptr()) };
+                acc = unsafe { Self::ghash_blocks::<1>(p, acc, block.as_ptr()) };
             } else {
                 // SAFETY: `block` is 16 bytes.
                 acc = unsafe {
-                    Self::crypt_blocks::<1, SEAL>(&k, &p, base, ctr, acc, block.as_mut_ptr())
+                    Self::crypt_blocks::<1, SEAL>(k, p, base, ctr, acc, block.as_mut_ptr())
                 };
             }
             ctr = ctr.wrapping_add(1);

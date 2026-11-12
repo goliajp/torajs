@@ -6,11 +6,12 @@ use core::arch::aarch64::*;
 
 use super::WIDE;
 
-/// `H^1..H^8` in registers, each with the XOR of its halves in lane 0 for
-/// the Karatsuba middle product.
+/// `H^1..H^8` in natural order, each with the XOR of its halves in both
+/// lanes for the Karatsuba middle product.
+#[derive(Clone)]
 pub(super) struct Powers {
-    h: [uint64x2_t; WIDE],
-    fold: [uint64x2_t; WIDE],
+    pub(super) h: [[u64; 2]; WIDE],
+    pub(super) fold: [[u64; 2]; WIDE],
 }
 
 #[inline]
@@ -88,30 +89,27 @@ impl Acc {
     }
 }
 
-impl Powers {
-    #[inline]
-    #[target_feature(enable = "aes")]
-    pub(super) fn load(h: &[[u64; 2]; WIDE]) -> Powers {
-        let mut p = Powers {
-            h: [vdupq_n_u64(0); WIDE],
-            fold: [vdupq_n_u64(0); WIDE],
-        };
-        for (i, hi) in h.iter().enumerate() {
-            // SAFETY: the pointer addresses two `u64`s.
-            p.h[i] = unsafe { vld1q_u64(hi.as_ptr()) };
-            p.fold[i] = fold(p.h[i]);
-        }
-        p
-    }
+/// Loads a stored power.
+#[inline]
+#[target_feature(enable = "aes")]
+fn ld(p: &[u64; 2]) -> uint64x2_t {
+    // SAFETY: the pointer addresses two `u64`s.
+    unsafe { vld1q_u64(p.as_ptr()) }
+}
 
+impl Powers {
     /// `(y ^ x[0]) * H^N ^ x[1] * H^(N-1) ^ ... ^ x[N-1] * H`, one
     /// reduction.
     #[inline]
     #[target_feature(enable = "aes")]
     pub(super) fn hash<const N: usize>(&self, y: uint64x2_t, x: &[uint64x2_t; N]) -> uint64x2_t {
-        let mut acc = Acc::new(veorq_u64(y, x[0]), self.h[N - 1], self.fold[N - 1]);
+        let mut acc = Acc::new(
+            veorq_u64(y, x[0]),
+            ld(&self.h[N - 1]),
+            ld(&self.fold[N - 1]),
+        );
         for (i, &xi) in x.iter().enumerate().skip(1) {
-            acc.add(xi, self.h[N - 1 - i], self.fold[N - 1 - i]);
+            acc.add(xi, ld(&self.h[N - 1 - i]), ld(&self.fold[N - 1 - i]));
         }
         acc.reduce()
     }
