@@ -11,13 +11,16 @@ use crate::lead::{Pair, Single, lead_decoder};
 
 lead_decoder! {
     /// The decoder's state between chunks: EUC-KR leading.
-    EucKrDecoder, 0x81..=0xFE, single, pair
+    EucKrDecoder, is_lead, single, pair
+}
+
+fn is_lead(b: u8) -> bool {
+    (0x81..=0xFE).contains(&b)
 }
 
 fn single(b: u8) -> Single {
     match b {
         0x00..=0x7F => Single::Char(char::from(b)),
-        0x81..=0xFE => Single::Lead,
         _ => Single::Error,
     }
 }

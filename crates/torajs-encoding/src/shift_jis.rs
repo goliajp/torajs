@@ -7,11 +7,20 @@ use alloc::vec::Vec;
 
 use crate::DecodeError;
 use crate::cjk_index;
-use crate::lead::{Pair, Single, lead_decoder};
+use crate::lead::{NO_COLUMN, Pair, Single, columns, lead_decoder};
 
 lead_decoder! {
     /// The decoder's state between chunks: Shift_JIS leading.
-    ShiftJisDecoder, 0x81..=0x9F | 0xE0..=0xFC, single, pair
+    ShiftJisDecoder, is_lead, single, pair
+}
+
+/// The leading bytes' rows, then the trailing bytes' columns, 188 to a
+/// row.
+static ROWS: [u8; 256] = columns(&[(0x81, 0x9F), (0xE0, 0xFC)]);
+static COLUMNS: [u8; 256] = columns(&[(0x40, 0x7E), (0x80, 0xFC)]);
+
+fn is_lead(b: u8) -> bool {
+    ROWS[usize::from(b)] != NO_COLUMN
 }
 
 fn single(b: u8) -> Single {
@@ -21,25 +30,27 @@ fn single(b: u8) -> Single {
         0xA1..=0xDF => {
             Single::Char(unsafe { char::from_u32_unchecked(0xFF61 - 0xA1 + u32::from(b)) })
         }
-        0x81..=0x9F | 0xE0..=0xFC => Single::Lead,
         _ => Single::Error,
     }
 }
 
 fn pair(leading: u8, b: u8) -> Pair {
-    let offset = if b < 0x7F { 0x40 } else { 0x41 };
-    let leading_offset = if leading < 0xA0 { 0x81 } else { 0xC1 };
-    if !matches!(b, 0x40..=0x7E | 0x80..=0xFC) {
+    let column = COLUMNS[usize::from(b)];
+    if column == NO_COLUMN {
         return None;
     }
-    let pointer = usize::from(leading - leading_offset) * 188 + usize::from(b - offset);
-    // the EUDC rows, as Windows decodes them, to private use
-    if (8836..=10715).contains(&pointer) {
-        // SAFETY: U+E000 to U+E757 are scalar values
-        let c = unsafe { char::from_u32_unchecked(0xE000 - 8836 + pointer as u32) };
-        return Some((c, None));
+    let pointer = usize::from(ROWS[usize::from(leading)]) * 188 + usize::from(column);
+    match cjk_index::jis0208(pointer) {
+        Some(c) => Some((c, None)),
+        // the EUDC rows, which the index leaves empty, as Windows
+        // decodes them: to private use
+        None if (8836..=10715).contains(&pointer) => {
+            // SAFETY: U+E000 to U+E757 are scalar values
+            let c = unsafe { char::from_u32_unchecked(0xE000 - 8836 + pointer as u32) };
+            Some((c, None))
+        }
+        None => None,
     }
-    cjk_index::jis0208(pointer).map(|c| (c, None))
 }
 
 #[cfg(test)]
@@ -65,6 +76,11 @@ mod tests {
             whole(b"\xF0\x40\xF9\xFC", true),
             Ok("\u{E000}\u{E757}".into())
         );
+    }
+
+    #[test]
+    fn the_index_leaves_the_eudc_rows_empty() {
+        assert!((8836..=10715).all(|p| cjk_index::jis0208(p).is_none()));
     }
 
     #[test]

@@ -6,6 +6,7 @@
 use alloc::vec::Vec;
 
 use crate::cjk_index::{self, gb18030};
+use crate::sink::{LONE, Sink};
 use crate::{DecodeError, error, push_char};
 
 /// The decoder's state between chunks: gb18030 first, second and
@@ -59,13 +60,34 @@ impl Gb18030Decoder {
         fatal: bool,
         out: &mut Vec<u8>,
     ) -> Result<(), DecodeError> {
-        out.reserve(input.len() + input.len() / 2);
-        for &b in input {
-            self.byte(b, fatal, out)?;
+        let mut s = Sink::new(out, input.len() + input.len() / 2);
+        let mut i = 0;
+        loop {
+            if *self == Gb18030Decoder::default() {
+                if let Some(&b) = input.get(i)
+                    && b.is_ascii()
+                {
+                    i = s.ascii_from::<LONE>(input, i, b);
+                    continue;
+                }
+                // a two-byte sequence with an entry, in one step
+                if let Some(&[leading @ 0x81..=0xFE, b]) = input.get(i..i + 2)
+                    && let Some(c) = two_byte(leading, b)
+                {
+                    s.char(c);
+                    i += 2;
+                    continue;
+                }
+            }
+            let Some(&b) = input.get(i) else {
+                break;
+            };
+            i += 1;
+            s.with_vec(|out| self.byte(b, fatal, out))?;
         }
         if last && *self != Gb18030Decoder::default() {
             *self = Gb18030Decoder::default();
-            error(out, fatal)?;
+            s.error(fatal)?;
         }
         Ok(())
     }
@@ -115,12 +137,7 @@ impl Gb18030Decoder {
                 return Ok(());
             }
             let leading = core::mem::take(&mut self.first);
-            let offset = if b < 0x7F { 0x40 } else { 0x41 };
-            let pointer = matches!(b, 0x40..=0x7E | 0x80..=0xFE)
-                .then(|| usize::from(leading - 0x81) * 190 + usize::from(b - offset));
-            let code_point =
-                pointer.and_then(|p| cjk_index::bmp(&gb18030::CODE_POINTS, gb18030::FIRST, p));
-            if let Some(c) = code_point {
+            if let Some(c) = two_byte(leading, b) {
                 push_char(out, c);
                 return Ok(());
             }
@@ -138,6 +155,17 @@ impl Gb18030Decoder {
         }
         Ok(())
     }
+}
+
+/// The code point of the two-byte sequence `leading` (0x81 to 0xFE), `b`.
+#[inline(always)]
+fn two_byte(leading: u8, b: u8) -> Option<char> {
+    let offset = if b < 0x7F { 0x40 } else { 0x41 };
+    if !matches!(b, 0x40..=0x7E | 0x80..=0xFE) {
+        return None;
+    }
+    let pointer = usize::from(leading - 0x81) * 190 + usize::from(b - offset);
+    cjk_index::bmp(&gb18030::CODE_POINTS, gb18030::FIRST, pointer)
 }
 
 #[cfg(test)]

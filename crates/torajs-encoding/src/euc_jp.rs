@@ -7,6 +7,7 @@
 use alloc::vec::Vec;
 
 use crate::cjk_index::{self, jis0212};
+use crate::sink::{LONE, Sink};
 use crate::{DecodeError, error, push_char};
 
 /// The decoder's state between chunks: EUC-JP jis0212 and EUC-JP
@@ -51,15 +52,36 @@ impl EucJpDecoder {
         fatal: bool,
         out: &mut Vec<u8>,
     ) -> Result<(), DecodeError> {
-        out.reserve(input.len() + input.len() / 2);
-        for &b in input {
-            self.byte(b, fatal, out)?;
+        let mut s = Sink::new(out, input.len() + input.len() / 2);
+        let mut i = 0;
+        loop {
+            if self.lead == 0 {
+                if let Some(&b) = input.get(i)
+                    && b.is_ascii()
+                {
+                    i = s.ascii_from::<LONE>(input, i, b);
+                    continue;
+                }
+                // a jis0208 pair with an entry, in one step
+                if let Some(&[leading @ 0xA1..=0xFE, b @ 0xA1..=0xFE]) = input.get(i..i + 2)
+                    && let Some(c) = jis0208_pair(leading, b)
+                {
+                    s.char(c);
+                    i += 2;
+                    continue;
+                }
+            }
+            let Some(&b) = input.get(i) else {
+                break;
+            };
+            i += 1;
+            s.with_vec(|out| self.byte(b, fatal, out))?;
         }
         if last && self.lead != 0 {
             // the standard leaves jis0212 as it was; no byte reads it
             // before a leading byte that follows 0x8F sets it again
             *self = EucJpDecoder::default();
-            error(out, fatal)?;
+            s.error(fatal)?;
         }
         Ok(())
     }
@@ -109,6 +131,12 @@ impl EucJpDecoder {
         }
         Ok(())
     }
+}
+
+/// The jis0208 code point of the pair `leading`, `b`, both 0xA1 to 0xFE.
+#[inline(always)]
+fn jis0208_pair(leading: u8, b: u8) -> Option<char> {
+    cjk_index::jis0208(usize::from(leading - 0xA1) * 94 + usize::from(b - 0xA1))
 }
 
 #[cfg(test)]

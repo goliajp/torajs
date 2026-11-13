@@ -6,7 +6,13 @@
 
 use alloc::vec::Vec;
 
-use crate::{DecodeError, error, push_char};
+use crate::DecodeError;
+use crate::sink::Sink;
+
+/// ASCII bytes copied one at a time before a run reads words: in text
+/// past ASCII written with Latin letters, ASCII runs between the other
+/// letters are a few bytes long.
+const SHORT_RUN: usize = 8;
 
 /// A legacy single-byte index: the code points of bytes 0x80 to 0xFF.
 #[derive(Debug)]
@@ -34,11 +40,19 @@ pub fn decode(
     fatal: bool,
     out: &mut Vec<u8>,
 ) -> Result<(), DecodeError> {
-    out.reserve(input.len());
-    for &b in input {
-        match index.code_point(b) {
-            Some(c) => push_char(out, c),
-            None => error(out, fatal)?,
+    let mut s = Sink::new(out, input.len() + input.len() / 2);
+    let mut i = 0;
+    while let Some(&b) = input.get(i) {
+        if b.is_ascii() {
+            i = s.ascii_from::<SHORT_RUN>(input, i, b);
+            continue;
+        }
+        i += 1;
+        // 0 marks no entry, and every entry is past ASCII and in the
+        // BMP but not a surrogate
+        match index.0[usize::from(b & 0x7F)] {
+            0 => s.error(fatal)?,
+            cp => s.past_ascii(u32::from(cp)),
         }
     }
     Ok(())
@@ -47,14 +61,15 @@ pub fn decode(
 /// Decode `input` as x-user-defined: ASCII as itself, each byte 0x80 to
 /// 0xFF as U+F780 to U+F7FF. It never errs.
 pub fn decode_x_user_defined(input: &[u8], out: &mut Vec<u8>) {
-    out.reserve(input.len());
-    for &b in input {
-        let cp = match b {
-            0x00..=0x7F => u32::from(b),
-            _ => 0xF780 + u32::from(b - 0x80),
-        };
-        // SAFETY: U+0000 to U+007F and U+F780 to U+F7FF are scalar values
-        push_char(out, unsafe { char::from_u32_unchecked(cp) });
+    let mut s = Sink::new(out, input.len());
+    let mut i = 0;
+    while let Some(&b) = input.get(i) {
+        if b.is_ascii() {
+            i = s.ascii_from::<SHORT_RUN>(input, i, b);
+            continue;
+        }
+        i += 1;
+        s.past_ascii(0xF780 + u32::from(b - 0x80));
     }
 }
 
@@ -83,6 +98,16 @@ mod tests {
             a.single_byte_index().unwrap(),
             b.single_byte_index().unwrap()
         ));
+    }
+
+    #[test]
+    fn every_entry_is_past_ascii_and_no_surrogate() {
+        for e in Encoding::ALL {
+            if let Some(index) = e.single_byte_index() {
+                let ok = |&cp: &u16| cp == 0 || (cp >= 0x80 && !(0xD800..=0xDFFF).contains(&cp));
+                assert!(index.0.iter().all(ok), "{e:?}");
+            }
+        }
     }
 
     #[test]

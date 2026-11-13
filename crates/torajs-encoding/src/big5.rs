@@ -7,34 +7,44 @@ use alloc::vec::Vec;
 
 use crate::DecodeError;
 use crate::cjk_index;
-use crate::lead::{Pair, Single, lead_decoder};
+use crate::lead::{NO_COLUMN, Pair, Single, columns, lead_decoder};
 
 lead_decoder! {
     /// The decoder's state between chunks: Big5 leading.
-    Big5Decoder, 0x81..=0xFE, single, pair
+    Big5Decoder, is_lead, single, pair
+}
+
+fn is_lead(b: u8) -> bool {
+    (0x81..=0xFE).contains(&b)
 }
 
 fn single(b: u8) -> Single {
     match b {
         0x00..=0x7F => Single::Char(char::from(b)),
-        0x81..=0xFE => Single::Lead,
         _ => Single::Error,
     }
 }
 
+/// The trailing bytes' columns, 157 to a row.
+static COLUMNS: [u8; 256] = columns(&[(0x40, 0x7E), (0xA1, 0xFE)]);
+
 fn pair(leading: u8, b: u8) -> Pair {
-    let offset = if b < 0x7F { 0x40 } else { 0x62 };
-    if !matches!(b, 0x40..=0x7E | 0xA1..=0xFE) {
+    let column = COLUMNS[usize::from(b)];
+    if column == NO_COLUMN {
         return None;
     }
-    let pointer = usize::from(leading - 0x81) * 157 + usize::from(b - offset);
-    // the pointers no single code point stands for
+    let pointer = usize::from(leading - 0x81) * 157 + usize::from(column);
+    if let Some(c) = cjk_index::big5(pointer) {
+        return Some((c, None));
+    }
+    // the pointers no single code point stands for, which the index
+    // leaves empty
     let (c, combining) = match pointer {
         1133 => ('\u{CA}', '\u{304}'),
         1135 => ('\u{CA}', '\u{30C}'),
         1164 => ('\u{EA}', '\u{304}'),
         1166 => ('\u{EA}', '\u{30C}'),
-        _ => return cjk_index::big5(pointer).map(|c| (c, None)),
+        _ => return None,
     };
     Some((c, Some(combining)))
 }
@@ -67,6 +77,15 @@ mod tests {
             Ok("\u{EA}\u{304}\u{EA}\u{30C}".into())
         );
         assert_eq!(whole(b"\x87\x61", true), Ok("\u{21A63}".into()));
+    }
+
+    #[test]
+    fn the_index_leaves_the_pointers_of_two_code_points_empty() {
+        assert!(
+            [1133, 1135, 1164, 1166]
+                .iter()
+                .all(|&p| cjk_index::big5(p).is_none())
+        );
     }
 
     #[test]
