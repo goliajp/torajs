@@ -23,6 +23,7 @@ pub(crate) fn desugar_for_check(ast: &mut Ast) -> Result<(), Vec<String>> {
             .map(|msg| format!("parse error: {msg}"))
             .collect());
     }
+    ast::rewrite_self_reads(ast);
     ast::unwrap_exports(ast);
     ast::desugar_using(ast);
     ast::inject_disposable_stack(ast);
