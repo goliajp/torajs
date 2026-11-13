@@ -63,6 +63,8 @@
 //! disables the pass (A/B pricing); `TORAJS_LINK_ELIDE_DIAG=1`
 //! prints each verdict to stderr.
 
+use std::sync::Arc;
+
 use torajs_codegen::CompiledFunction;
 use torajs_codegen::frame::FrameLayout;
 
@@ -163,18 +165,36 @@ pub struct ElidableSite {
     pub shape: SiteShape,
 }
 
-/// One conditional definition: a fn named `sym` with body `bytes`
-/// (plus `relocs` — a loud-reject stub branches into the landing pad)
-/// and the frame `frame` that body opens, that, when applied, shadows
-/// the archive's definition — user-defined names win symbol
-/// resolution, so the member atom loses its in-edges.
+/// One conditional definition: a fn named `sym` with body `code`,
+/// that, when applied, shadows the archive's definition — user-defined
+/// names win symbol resolution, so the member atom loses its in-edges.
+/// A batch of stubs with one body and one guard shares both, so a stub
+/// the judgment leaves uncalled costs its name and two counts.
 #[derive(Debug, Clone)]
 pub struct GuardedStub {
     pub sym: Spelled,
+    pub code: Arc<StubCode>,
+    pub guard: Arc<Guard>,
+}
+
+/// A stub's body `bytes` (plus `relocs` — a loud-reject stub branches
+/// into the landing pad) and the frame `frame` that body opens.
+#[derive(Debug)]
+pub struct StubCode {
     pub bytes: Vec<u8>,
     pub relocs: Vec<torajs_codegen::reloc::Reloc>,
     pub frame: FrameLayout,
-    pub guard: Guard,
+}
+
+impl GuardedStub {
+    /// A stub with a body and a guard of its own.
+    pub fn new(sym: Spelled, code: StubCode, guard: Guard) -> Self {
+        GuardedStub {
+            sym,
+            code: Arc::new(code),
+            guard: Arc::new(guard),
+        }
+    }
 }
 
 /// Run the fix-point ([`judge`]) over `cfg`'s sites, stubs and
@@ -281,7 +301,7 @@ fn explain_live(reach: &ReachResult<'_>, guard: &Guard) -> String {
 mod tests {
     use super::*;
     use crate::dead_strip_elide_columns::columns_present;
-    use crate::dead_strip_elide_work::Working;
+    use crate::dead_strip_elide_work::{StubShape, Working};
     use crate::link_config::LinkConfig;
     use torajs_codegen::reloc::{CallTarget, Reloc, RelocKind};
 
@@ -292,7 +312,13 @@ mod tests {
         dropped: Columns,
     ) -> Result<Assumed, String> {
         let cfg = &cfg.elide_input(crate::dead_strip_elide_patch::patch_arm64);
-        Working::new(cfg)?.finish(cfg, elided, applied, dropped)
+        Working::new(cfg)?.finish(cfg, elided, &bodies(applied), dropped)
+    }
+
+    /// An applied stub as its code, an unapplied one left out.
+    fn bodies(applied: &[bool]) -> Vec<StubShape> {
+        let shape = |&a: &bool| if a { StubShape::Body } else { StubShape::Off };
+        applied.iter().map(shape).collect()
     }
 
     const NOP: u32 = 0xD503_201F;
@@ -373,13 +399,15 @@ mod tests {
             dead_strip: true,
             strip_member_symbols: false,
             elidable_sites: sites,
-            guarded_stubs: vec![GuardedStub {
-                sym: "___torajs_hook".into(),
-                bytes: 0xD65F_03C0u32.to_le_bytes().to_vec(),
-                relocs: Vec::new(),
-                frame: FrameLayout::leaf_no_spill(),
-                guard: guard(),
-            }],
+            guarded_stubs: vec![GuardedStub::new(
+                "___torajs_hook".into(),
+                StubCode {
+                    bytes: 0xD65F_03C0u32.to_le_bytes().to_vec(),
+                    relocs: Vec::new(),
+                    frame: FrameLayout::leaf_no_spill(),
+                },
+                guard(),
+            )],
             image: torajs_rtimage::image::build(&[]).unwrap().into(),
             strings: Vec::new(),
             data_globals: Vec::new(),
@@ -450,7 +478,7 @@ mod tests {
         let input = cfg.elide_input(crate::dead_strip_elide_patch::patch_arm64);
         let mut work = Working::new(&input).unwrap();
         for (e, a) in [(true, true), (false, false), (true, false), (false, true)] {
-            work.assume(&input, &[e], &[a], Columns::NONE, false)
+            work.assume(&input, &[e], &bodies(&[a]), Columns::NONE, false)
                 .unwrap();
             let fresh = assume(&cfg, &[e], &[a], Columns::NONE).unwrap();
             assert_eq!(format!("{:?}", work.funcs), format!("{:?}", fresh.funcs));

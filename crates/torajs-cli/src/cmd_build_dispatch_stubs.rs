@@ -21,7 +21,7 @@ use torajs_codegen::CompiledFunction;
 use torajs_codegen::frame::FrameLayout;
 use torajs_core::ssa::{InstKind, Module, Operand};
 use torajs_link::format::{ObjectFormat, respell_macho};
-use torajs_link::link_config::{Guard, GuardedStub};
+use torajs_link::link_config::{Guard, GuardedStub, StubCode};
 
 use crate::cmd_build_glue::{Code, Glue};
 
@@ -192,13 +192,13 @@ pub(crate) fn regexp_world_stubs<F: ObjectFormat, I: Glue>(
             let (bytes, relocs) = reject_stub_body::<F, I>(9);
             (bytes, relocs, I::REJECT_FRAME)
         };
-        GuardedStub {
-            sym: [F::SYMBOL_PREFIX, sym].concat().into(),
+        let code = StubCode {
             bytes,
             relocs,
             frame,
-            guard: Guard::Symbols(Vec::new()),
-        }
+        };
+        let sym = [F::SYMBOL_PREFIX, sym].concat().into();
+        GuardedStub::new(sym, code, Guard::Symbols(Vec::new()))
     })
     .collect()
 }
@@ -296,11 +296,11 @@ mod tests {
     #[test]
     fn protocol_stub_answers_zero_only_outside_the_world() {
         let zero = protocol_stub(true);
-        assert_eq!(zero.bytes, torajs_link::isa_arm64::ANSWER_ZERO_STUB);
-        assert!(zero.relocs.is_empty());
+        assert_eq!(zero.code.bytes, torajs_link::isa_arm64::ANSWER_ZERO_STUB);
+        assert!(zero.code.relocs.is_empty());
         let loud = protocol_stub(false);
         assert_eq!(
-            (loud.bytes, loud.relocs.len()),
+            (loud.code.bytes.clone(), loud.code.relocs.len()),
             (reject_stub_body::<MachO, Arm64>(9).0, 1)
         );
     }

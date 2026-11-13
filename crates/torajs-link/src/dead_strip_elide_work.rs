@@ -3,6 +3,8 @@
 
 use torajs_codegen::CompiledFunction;
 
+use torajs_codegen::frame::FrameLayout;
+
 use crate::dead_strip_elide::{ElidableSite, GuardedStub};
 use crate::dead_strip_elide_columns::{Columns, without_columns};
 use crate::dead_strip_elide_patch::{ShapePatcher, site_drops_user_ref, site_fns};
@@ -51,6 +53,18 @@ pub(crate) struct Assumed {
     pub(crate) fn_name_globals: Option<Vec<UserFnNameEntry>>,
 }
 
+/// How one guarded stub enters the user fn list.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum StubShape {
+    /// Not applied: the runtime's definition stands.
+    Off,
+    /// Applied but called by nothing live: an empty user fn, no
+    /// bytes and no symtab row, only the name shadowing the runtime's.
+    Name,
+    /// Applied and called: its code.
+    Body,
+}
+
 /// The column tables a probe assumed (`None` = the caller's).
 type Tables = (
     Option<Vec<UserClassLayoutEntry>>,
@@ -81,13 +95,14 @@ impl Working {
 
     /// `funcs` with the chosen shapes assumed: elided sites patched
     /// (bytes + relocs removed), fns the patched-away fn-address sites
-    /// and the blanked columns orphaned stripped, applied stubs
-    /// appended; answers the tables with the dropped columns blanked.
+    /// and the blanked columns orphaned stripped, the stubs appended
+    /// as `stubs` shapes them, every body before every bare name;
+    /// answers the tables with the dropped columns blanked.
     pub(crate) fn assume(
         &mut self,
         cfg: &ElideInput<'_>,
         elided: &[bool],
-        applied: &[bool],
+        stubs: &[StubShape],
         dropped: Columns,
         diag: bool,
     ) -> Result<Tables, String> {
@@ -144,16 +159,24 @@ impl Working {
             user_dead_strip::drop_stripped_fn_name_rows(&mut rows, funcs);
             fn_name_globals = Some(rows);
         }
-        for (stub, &a) in cfg.guarded_stubs.iter().zip(applied) {
-            if a {
-                funcs.push(CompiledFunction {
-                    name: stub.sym.to_string(),
-                    bytes: stub.bytes.clone(),
-                    relocs: stub.relocs.clone(),
-                    frame: stub.frame,
-                    exported: true,
-                });
-            }
+        let shaped = || cfg.guarded_stubs.iter().zip(stubs);
+        for (stub, _) in shaped().filter(|s| *s.1 == StubShape::Body) {
+            funcs.push(CompiledFunction {
+                name: stub.sym.to_string(),
+                bytes: stub.code.bytes.clone(),
+                relocs: stub.code.relocs.clone(),
+                frame: stub.code.frame,
+                exported: true,
+            });
+        }
+        for (stub, _) in shaped().filter(|s| *s.1 == StubShape::Name) {
+            funcs.push(CompiledFunction {
+                name: stub.sym.to_string(),
+                bytes: Vec::new(),
+                relocs: Vec::new(),
+                frame: FrameLayout::leaf_no_spill(),
+                exported: true,
+            });
         }
         Ok((class_layouts, fn_name_globals))
     }
@@ -164,10 +187,10 @@ impl Working {
         mut self,
         cfg: &ElideInput<'_>,
         elided: &[bool],
-        applied: &[bool],
+        stubs: &[StubShape],
         dropped: Columns,
     ) -> Result<Assumed, String> {
-        let (class_layouts, fn_name_globals) = self.assume(cfg, elided, applied, dropped, false)?;
+        let (class_layouts, fn_name_globals) = self.assume(cfg, elided, stubs, dropped, false)?;
         Ok(Assumed {
             funcs: self.funcs,
             class_layouts,
