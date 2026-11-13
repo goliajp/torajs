@@ -90,6 +90,7 @@ globals! {
     g("structuredClone", WebMin(EVERY), Func, INJ),
     g("Headers", WebMin(EVERY), Ctor, INJ),
     g("Event", WebMin(EVERY), Ctor, INJ),
+    g("CustomEvent", WebMin(EVERY), Ctor, INJ),
     g("EventTarget", WebMin(EVERY), Ctor, INJ),
     g("AbortSignal", WebMin(EVERY), Ctor, INJ),
     g("AbortController", WebMin(EVERY), Ctor, INJ),

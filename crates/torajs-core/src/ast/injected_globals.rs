@@ -2,8 +2,9 @@
 //! injected TypeScript (`crypto`, `DOMException`, `URL`,
 //! `URLSearchParams`, `TextEncoder`, `TextDecoder`, `Headers`, `Response`,
 //! `fetch`, `atob`, `btoa`, `navigator`, `structuredClone`, `Event`,
-//! `EventTarget`, `AbortSignal`, `AbortController`, `Blob`, `File`): the
-//! injection is a top-level binding, not a property of the global object.
+//! `CustomEvent`, `EventTarget`, `AbortSignal`, `AbortController`, `Blob`,
+//! `File`): the injection is a top-level binding, not a property of the
+//! global object.
 //! `crypto.subtle` comes only with a program that also spells `subtle`,
 //! its key operations only with one that also spells `importKey`,
 //! `encrypt` or `decrypt`, and HMAC only with one that then also spells
@@ -89,7 +90,8 @@ pub fn inject_web_globals(ast: &mut Ast) {
             inject_event::EVENT
             | inject_event::TARGET
             | inject_event::SIGNAL
-            | inject_event::CONTROLLER => event = true,
+            | inject_event::CONTROLLER
+            | inject_event::CUSTOM => event = true,
             inject_blob::BLOB | inject_blob::FILE => blob = true,
             _ => {}
         }

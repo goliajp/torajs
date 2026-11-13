@@ -1,12 +1,14 @@
 //! `Event` and `EventTarget` (DOM Standard §2) and `AbortSignal` and
 //! `AbortController` (§3) as injected TypeScript ([`super::event_src`],
-//! [`super::abort_src`]).
+//! [`super::abort_src`]), and `CustomEvent` (§2.4).
 //!
 //! Injected by dependency closure for a program with a free read of
 //! one of the names (or a read of `globalThis.<name>`): the event
 //! classes refer to each other, so either brings both; either abort
 //! class brings both abort classes and the event classes, since an
-//! `AbortSignal` is an `EventTarget` that fires an `Event`. A program
+//! `AbortSignal` is an `EventTarget` that fires an `Event`. `CustomEvent`
+//! brings the event classes it extends, and comes only with a read of
+//! its own name. A program
 //! that declares one of the names keeps its own, and the injected class
 //! takes a hidden binding name. The classes throw their DOMExceptions
 //! through the `DOMException` factory, so injecting them brings
@@ -15,12 +17,13 @@
 
 use super::super::{Ast, toplevel_binds};
 use super::abort_src::{ABORT_SRC, ABORT_TIMEOUT_SRC};
-use super::event_src::{EVENT_SRC, NO_SIGNAL_CHECK, SIGNAL_CHECK, SIGNAL_FOLLOW};
+use super::event_src::{CUSTOM_SRC, EVENT_SRC, NO_SIGNAL_CHECK, SIGNAL_CHECK, SIGNAL_FOLLOW};
 
 pub(super) const EVENT: &str = "Event";
 pub(super) const TARGET: &str = "EventTarget";
 pub(super) const SIGNAL: &str = "AbortSignal";
 pub(super) const CONTROLLER: &str = "AbortController";
+pub(super) const CUSTOM: &str = "CustomEvent";
 
 /// Run only for a program that spells one of the names (the entry scan
 /// of `injected_globals`); answers the names the injected classes are
@@ -36,7 +39,8 @@ pub(super) fn inject(ast: &mut Ast) -> (Vec<&'static str>, Option<&'static str>)
         super::reads_through_global_object(ast, name) || free.iter().any(|n| n == name)
     };
     let abort = read(SIGNAL) || read(CONTROLLER);
-    if !abort && !read(EVENT) && !read(TARGET) {
+    let custom = read(CUSTOM);
+    if !abort && !custom && !read(EVENT) && !read(TARGET) {
         return (Vec::new(), None);
     }
     let mut bindings = vec![
@@ -61,6 +65,11 @@ pub(super) fn inject(ast: &mut Ast) -> (Vec<&'static str>, Option<&'static str>)
             .replace("$SIGNAL_CHECK", NO_SIGNAL_CHECK)
             .replace("$SIGNAL_FOLLOW", "")
     };
+    if custom {
+        let b = Binding::of(ast, CUSTOM, "__CustomEvent");
+        src.push_str(&CUSTOM_SRC.replace("$V", b.class));
+        bindings.push(b);
+    }
     src = src
         .replace("$E", bindings[0].class)
         .replace("$T", bindings[1].class);
@@ -172,6 +181,18 @@ mod tests {
         }
         let (done, ast) = injected("console.log(new Event(\"x\"));\n");
         assert!(done && !toplevel_binds(&ast, "AbortSignal"));
+    }
+
+    #[test]
+    fn custom_event_comes_only_with_its_name() {
+        let (done, ast) = injected("console.log(new CustomEvent(\"x\").detail);\n");
+        assert!(done && toplevel_binds(&ast, "CustomEvent") && toplevel_binds(&ast, "Event"));
+        let (done, ast) = injected("console.log(new Event(\"x\"));\n");
+        assert!(done && !toplevel_binds(&ast, "CustomEvent"));
+        // a program's own class is no read of the global
+        let own = "class CustomEvent {}\nconsole.log(new CustomEvent(), new Event(\"x\"));\n";
+        let (done, ast) = injected(own);
+        assert!(done && !toplevel_binds(&ast, "__CustomEvent"));
     }
 
     #[test]
