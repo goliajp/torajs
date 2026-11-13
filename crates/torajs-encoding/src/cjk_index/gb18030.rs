@@ -3,9 +3,8 @@
 // https://encoding.spec.whatwg.org/index-<name>.txt, then rustfmt; do not
 // edit by hand.
 
-//! index-gb18030.txt: entry `p` of [`CODE_POINTS`] is the low 16 bits
-//! of the code point of pointer [`FIRST`] + `p`, 0 where the index has
-//! no entry.
+//! index-gb18030.txt: entry `p` of [`CODE_POINTS`] is the code point
+//! of pointer [`FIRST`] + `p`, 0 where the index has no entry.
 
 /// The first pointer of the index.
 pub(crate) const FIRST: usize = 0;
