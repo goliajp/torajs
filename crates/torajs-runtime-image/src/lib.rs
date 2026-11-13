@@ -70,7 +70,6 @@ macro_rules! runtime_staticlib_envs {
             "TORAJS_MICROTASK_STATICLIB_PATH",
             "TORAJS_PROMISE_STATICLIB_PATH",
             "TORAJS_REGEX_STATICLIB_PATH",
-            "TORAJS_FETCH_STATICLIB_PATH",
             "TORAJS_DATE_STATICLIB_PATH",
             "TORAJS_CAPTURE_BOX_STATICLIB_PATH",
             "TORAJS_FS_STATICLIB_PATH",
@@ -95,6 +94,7 @@ macro_rules! runtime_staticlib_envs {
             "TORAJS_TEXT_LEGACY_STATICLIB_PATH",
             "TORAJS_BLOB_RT_STATICLIB_PATH",
             "TORAJS_NET_RT_STATICLIB_PATH",
+            "TORAJS_FETCH_STATICLIB_PATH",
             "TORAJS_STR_VIEW_STATICLIB_PATH",
             "TORAJS_TIMER_STATICLIB_PATH",
         )

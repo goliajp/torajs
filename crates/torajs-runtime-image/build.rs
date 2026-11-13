@@ -53,7 +53,6 @@ const STATICLIBS: &[&str] = &[
     "torajs_microtask", // microtask queue
     "torajs_promise", // Promise surface — alloc/pool/drop/state/then/combinator/queueMicrotask
     "torajs_regex", // ECMAScript regex — parser / Thompson NFA / Pike VM + extern API
-    "torajs_fetch", // sync HTTP fetch (libcurl-easy wrapper) — Response heap + drop
     "torajs_date", // Date class — heap layout + ctors / getters / setters / ISO format
     "torajs_capture_box", // refcounted 16B capture box for escape-captured let slots
     "torajs_fs", // synchronous filesystem substrate (readFileSync / writeFileSync / mkdirSync / ...)
@@ -79,6 +78,7 @@ const STATICLIBS: &[&str] = &[
     "torajs_text_legacy", // the decode kernels of a TextDecoder of any encoding but UTF-8; near last, so every member it shares resolves to the archive that owns it
     "torajs_blob_rt", // the print hook of the global Blob / File classes; near last, so every member it shares resolves to the archive that owns it
     "torajs_net_rt", // the `http` module's sockets and poll loop over torajs-http1; near last, so every member it shares resolves to the archive that owns it
+    "torajs_fetch", // fetch: the host's HTTP client, the runtime's own over torajs-net-rt, Response cell + drop; after torajs_net_rt, so every member it shares resolves to the archive that owns it
     "torajs_str_view", // the String kernels' `_v` twins over substring views; near last, so every member it shares resolves to the archive that owns it
     "torajs_timer", // setTimeout / setInterval timers, the host loop's timer source; last, so every member it shares resolves to the archive that owns it
 ];

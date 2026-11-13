@@ -25,6 +25,11 @@ crate-type = ["rlib", "staticlib"]
 torajs-abi = { path = "../torajs-abi" }
 # The host's HTTP client (libcurl on macOS, none on Linux).
 torajs-syscall = { path = "../torajs-syscall" }
+# The runtime's own client: requests encoded by torajs-http1, sent on
+# torajs-net-rt's sockets in the event loop. The members this archive
+# shares resolve to the torajs-net-rt archive listed before it.
+torajs-http1 = { path = "../torajs-http1" }
+torajs-net-rt = { path = "../torajs-net-rt" }
 # Cross-tier extern calls (str / rc / value-drop / promise / throw
 # entry points) resolve at `tr build` link time against the sibling
 # staticlibs, the same pattern as the other runtime crates.

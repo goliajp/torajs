@@ -572,6 +572,8 @@ version = "0.1.0"
 dependencies = [
  "torajs-abi",
  "torajs-bench",
+ "torajs-http1",
+ "torajs-net-rt",
  "torajs-syscall",
 ]
 
