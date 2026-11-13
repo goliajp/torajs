@@ -33,14 +33,31 @@ pub(super) fn binding(member: &str) -> Option<&'static str> {
     (MEMBERS.iter()).find_map(|(m, b)| (*m == member).then_some(*b))
 }
 
+/// The object's methods that answer the object itself (`source`'s
+/// listener methods `return this`), so a member read off their call
+/// is one off the object.
+const ANSWER_SELF: [&str; 8] = [
+    "on",
+    "once",
+    "off",
+    "addListener",
+    "prependListener",
+    "prependOnceListener",
+    "removeListener",
+    "removeAllListeners",
+];
+
 /// Whether the injected object's read `site` may reach one of
 /// [`MEMBERS`]: it is read as a value (an alias, a destructuring, a
-/// computed key, an optional chain), or it is the receiver of one of
-/// them. A receiver of any other member reaches only that member.
+/// computed key, an optional chain), it is the receiver of one of
+/// them, or of a method that answers the object again
+/// (`process.on("exit", f).versions`). A receiver of any other member
+/// reaches only that member.
 pub(super) fn reached(ast: &Ast, shape: &Shape, site: ExprId) -> bool {
     match shape.member_of.get(&site) {
         None => true,
-        Some(m) => matches!(ast.get_expr(*m), Expr::Member { name, .. } if binding(name).is_some()),
+        Some(m) => matches!(ast.get_expr(*m), Expr::Member { name, .. }
+            if binding(name).is_some() || ANSWER_SELF.contains(&name.as_str())),
     }
 }
 
