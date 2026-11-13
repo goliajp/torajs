@@ -36,6 +36,7 @@
 
 mod any_factories;
 mod declared_sigs;
+mod module_scalars;
 
 use std::collections::HashSet;
 
@@ -44,7 +45,7 @@ use any_factories::{always_any_factories, annotate_untyped_any};
 use crate::ast::implicit_generics_infer_call::object_type_seeds::object_type_seeds;
 use crate::ast::{
     Ast, AstExprsView, Param, Stmt, binds_to_params, body_has_value_return, collect_outer_binds,
-    infer_expr_ann_with, infer_return_ann,
+    infer_expr_ann_with, infer_return_ann_seeded,
 };
 use crate::ast_desugar_implicit_generics_closure::{
     desugar_closure_shape_fn, desugar_lifted_closure_fn, preinfer_closure_sigs, receiver_field_rows,
@@ -69,6 +70,7 @@ pub(crate) fn run(ast: &mut Ast) {
     // hands out only one of them.
     let sloppy = ast.program_is_sloppy();
     let type_seeds = object_type_seeds(ast);
+    let module_scalars = module_scalars::module_scalars(ast);
     let Ast {
         stmts,
         exprs,
@@ -237,7 +239,7 @@ pub(crate) fn run(ast: &mut Ast) {
             return_type,
             type_params,
             body,
-            ast_exprs_view,
+            (ast_exprs_view, &module_scalars),
             &mut fn_sigs,
             recompile_requests,
         ) {
@@ -313,7 +315,7 @@ fn desugar_user_fn(
     return_type: &mut Option<String>,
     type_params: &mut Vec<String>,
     body: &[Stmt],
-    ast_exprs_view: AstExprsView,
+    (ast_exprs_view, module_scalars): (AstExprsView, &std::collections::HashMap<String, String>),
     fn_sigs: &mut std::collections::HashMap<String, String>,
     twin_requests: &HashSet<String>,
 ) -> bool {
@@ -366,7 +368,19 @@ fn desugar_user_fn(
             // (SIGTRAP, no output; test262 10.6-10-c-ii-1 hit it).
             // `any` carries both the value and the undefined.
             *return_type = Some("any".to_string());
-        } else if let Some(inferred) = infer_return_ann(ast_exprs_view, body, params, fn_sigs) {
+        } else if let Some(inferred) =
+            // seeded with the module's bindings that hold one scalar
+            // type wherever they are stored into (`module_scalars`):
+            // no parameter or local shares their names, so the seeds
+            // only answer reads of those bindings
+            infer_return_ann_seeded(
+                ast_exprs_view,
+                body,
+                params,
+                module_scalars,
+                fn_sigs,
+            )
+        {
             let twin = crate::ast::desugar_generators_any_twin::twin_ret_ann(
                 twin_requests,
                 name,
