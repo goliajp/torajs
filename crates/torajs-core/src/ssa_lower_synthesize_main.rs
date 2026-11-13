@@ -14,12 +14,14 @@
 use std::collections::HashMap;
 
 use crate::ast::Stmt;
+use crate::ast::unit_marks::UnitSpec;
 use crate::ssa::{self, FuncId, InstKind, Module, Terminator, Type};
 use crate::ssa_lower::LowerCtx;
 use crate::ssa_lower_fn::async_main::{BODY_NAME, ModuleCalls, emit_body_call};
 use main_ctx::{MainEnv, MainTarget};
 
 pub(crate) mod main_ctx;
+pub(crate) mod unit_entries;
 
 pub(crate) fn declare_intrinsic(
     module: &mut Module,
@@ -63,11 +65,8 @@ pub(crate) fn synthesize_main(
     Vec<ssa::StringLiteral>,
     Vec<ssa::CallHold>,
 ) {
-    let (name, ret) = match body {
-        Some(_) => (BODY_NAME, Type::Void),
-        None => ("main", Type::I32),
-    };
-    let mut f = ssa::Function::new(name, ret);
+    let unit = env.ast.units.unit.as_ref();
+    let mut f = top_level_fn(body, unit);
     let entry = f.add_block();
     let mut new_strings: Vec<ssa::StringLiteral> = Vec::new();
     let mut scans = crate::ssa_lower_ctx_state::ModuleScans::of(env.ast, env.expr_types);
@@ -85,8 +84,9 @@ pub(crate) fn synthesize_main(
         let mut ctx = env.ctx(target, &scans);
         lower_top_level(&mut ctx, stmts);
         if ctx.cur_open() {
-            if body.is_some() {
-                // the wrapper drains and exits once the body is done
+            if body.is_some() || unit.is_some() {
+                // the wrapper (the program) drains and exits once the
+                // body (the init) is done
                 crate::ssa_lower_teardown::emit_local_drops(&mut ctx);
                 let cb = ctx.cur_block;
                 ctx.f.set_term(cb, Terminator::Ret(None));
@@ -109,6 +109,21 @@ pub(crate) fn synthesize_main(
     // rewritten, so it keeps every hold
     let holds = if wrapper.is_some() { Vec::new() } else { holds };
     (f, wrapper, new_strings, holds)
+}
+
+/// The function the top level lowers into: the module body when it
+/// awaits, a unit's init, or `main`. The program that links a unit
+/// calls its init, then drains and exits itself.
+fn top_level_fn(body: Option<FuncId>, unit: Option<&UnitSpec>) -> ssa::Function {
+    assert!(
+        unit.is_none() || body.is_none(),
+        "a unit's top level cannot await"
+    );
+    match (body, unit) {
+        (Some(_), _) => ssa::Function::new(BODY_NAME, Type::Void),
+        (None, Some(unit)) => ssa::Function::new(unit.init_name(), Type::Void),
+        (None, None) => ssa::Function::new("main", Type::I32),
+    }
 }
 
 /// The wrapper `main` that calls the module body, then drains and exits.

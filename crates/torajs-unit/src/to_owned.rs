@@ -45,6 +45,8 @@ impl<'a> UnitView<'a> {
             params: self.rows_in(s.params).map(|p| p.ty).collect(),
             ret: s.ret,
             result_repr: s.result_repr,
+            ssa_params: self.rows_in(s.ssa_params).map(|p| p.ty).collect(),
+            ssa_ret: s.ssa_ret,
         }
     }
 
@@ -56,6 +58,9 @@ impl<'a> UnitView<'a> {
             ctor: c.ctor,
             drop: c.drop,
             fields: self.rows_in(c.fields).map(field).collect(),
+            is_named: c.is_named,
+            is_generic: c.is_generic,
+            shown: c.shown,
         }
     }
 
@@ -82,6 +87,7 @@ fn field(f: FieldRow<'_>) -> Field {
         name: f.name.into(),
         offset: f.offset,
         ty: f.ty,
+        type_tag: f.type_tag,
     }
 }
 
@@ -92,6 +98,9 @@ fn method(m: MethodRow<'_>) -> Method {
         func: m.func,
         kind: m.kind,
         is_static: m.is_static,
+        adapter: m.adapter,
+        twin: m.twin,
+        flags: m.flags,
     }
 }
 

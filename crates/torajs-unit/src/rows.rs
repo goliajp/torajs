@@ -3,7 +3,7 @@
 
 use crate::NONE;
 use crate::codes::*;
-use crate::model::{ExportTarget, Frame, Loop, MethodKind};
+use crate::model::{ExportTarget, Frame, Loop, MethodFlags, MethodKind};
 use crate::row::{Bad, Reader, Row, Rows, Sealed};
 use crate::rows_reloc::RelocRow;
 use crate::view::Section;
@@ -78,12 +78,16 @@ pub struct SignatureRow {
     pub params: Rows<TypeListRow>,
     pub ret: u32,
     pub result_repr: u32,
+    pub ssa_params: Rows<TypeListRow>,
+    pub ssa_ret: u32,
 }
 row!(SignatureRow, Signatures, |r| Ok(SignatureRow {
     func: r.index(0, Section::Functions)?,
     params: r.list(1)?,
     ret: r.index(3, Section::Types)?,
     result_repr: r.u(4),
+    ssa_params: r.list(5)?,
+    ssa_ret: r.index(7, Section::Types)?,
 }));
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -94,26 +98,48 @@ pub struct ClassRow<'a> {
     pub ctor: Option<u32>,
     pub drop: Option<u32>,
     pub fields: Rows<FieldRow<'a>>,
+    pub is_named: bool,
+    pub is_generic: bool,
+    pub shown: Option<(u32, u32)>,
 }
-row!(ClassRow<'a>, Classes, |r| Ok(ClassRow {
-    name: r.name(0)?,
-    parent: r.opt_index(2, Section::Classes)?,
-    tag: r.tag(3)?,
-    ctor: r.opt_index(4, Section::Functions)?,
-    drop: r.opt_index(5, Section::Functions)?,
-    fields: r.list(6)?,
-}));
+row!(ClassRow<'a>, Classes, |r| {
+    let name = r.name(0)?;
+    Ok(ClassRow {
+        name,
+        parent: r.opt_index(2, Section::Classes)?,
+        tag: r.tag(3)?,
+        ctor: r.opt_index(4, Section::Functions)?,
+        drop: r.opt_index(5, Section::Functions)?,
+        fields: r.list(6)?,
+        is_named: r.flag(8)?,
+        is_generic: r.flag(9)?,
+        shown: shown(name, r.u(10), r.u(11))?,
+    })
+});
+
+/// A class's shown part `{ off, len }`: absent, or a byte range of its
+/// name that splits no character.
+fn shown(name: &str, off: u32, len: u32) -> Result<Option<(u32, u32)>, Bad> {
+    if off == NONE {
+        return if len == 0 { Ok(None) } else { Err(Bad::Code) };
+    }
+    let end = (off as usize).checked_add(len as usize).ok_or(Bad::Code)?;
+    name.get(off as usize..end).ok_or(Bad::Code)?;
+    Ok(Some((off, len)))
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct FieldRow<'a> {
     pub name: &'a str,
     pub offset: u32,
-    pub ty: u32,
+    pub ty: Option<u32>,
+    pub type_tag: u8,
 }
 row!(FieldRow<'a>, Fields, |r| Ok(FieldRow {
     name: r.name(0)?,
     offset: r.u(2),
-    ty: r.index(3, Section::Types)?,
+    ty: r.opt_index(3, Section::Types)?,
+    type_tag: u8::try_from(r.u(4)).map_err(|_| Bad::Code)?,
 }));
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -123,6 +149,9 @@ pub struct MethodRow<'a> {
     pub func: u32,
     pub kind: MethodKind,
     pub is_static: bool,
+    pub adapter: u32,
+    pub twin: Option<u32>,
+    pub flags: MethodFlags,
 }
 row!(MethodRow<'a>, Methods, |r| Ok(MethodRow {
     class: r.index(0, Section::Classes)?,
@@ -130,6 +159,9 @@ row!(MethodRow<'a>, Methods, |r| Ok(MethodRow {
     func: r.index(3, Section::Functions)?,
     kind: MethodKind::from_code(r.u(4)).ok_or(Bad::Code)?,
     is_static: r.flag(5)?,
+    adapter: r.index(6, Section::Functions)?,
+    twin: r.opt_index(7, Section::Functions)?,
+    flags: MethodFlags::from_code(r.u(8)).ok_or(Bad::Code)?,
 }));
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

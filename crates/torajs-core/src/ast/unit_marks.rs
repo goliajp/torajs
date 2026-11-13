@@ -13,6 +13,8 @@
 use super::{Ast, Expr, Stmt};
 use std::collections::{HashMap, HashSet};
 
+pub mod tags;
+
 /// Each declaration a built-in module landed → that module's name
 /// (`events`, `internal/buffer`).
 pub(crate) type BuiltinDecls = HashMap<String, String>;
@@ -26,17 +28,46 @@ const UNIT_MODULES: [&str; 5] = [
     "http",
 ];
 
+/// The built-in module compiled on its own as a unit: its name
+/// (`events`) and the count of class tags the units before it hold.
+#[derive(Debug, Clone)]
+pub struct UnitSpec {
+    pub module: String,
+    pub tag_base: u32,
+}
+
+impl UnitSpec {
+    /// The prefix of the symbols the unit names for itself:
+    /// `__tb_<module>__`, a `/` in the module's name spelled `_`.
+    pub fn prefix(&self) -> String {
+        format!("__tb_{}__", self.module.replace('/', "_"))
+    }
+
+    /// The name of the function its top level lowers to.
+    pub fn init_name(&self) -> String {
+        format!("{}init", self.prefix())
+    }
+}
+
 #[derive(Debug, Clone, Default)]
 pub struct UnitMarks {
+    /// The unit being compiled, set by the caller before the walk; a
+    /// unit compiles under the conservative mode whatever the switch says.
+    pub unit: Option<UnitSpec>,
     /// Whether the conservative mode is on; read once, before the walk.
     pub on: bool,
     /// The class declarations (`decl_id`) a unit module exports.
     pub exported: HashSet<u32>,
+    /// The functions and classes the unit being compiled exports, by
+    /// their names in its source.
+    pub faces: HashSet<String>,
     /// The open classes: those `exported` names and their ancestors.
     pub open: HashSet<String>,
     /// Whether a slot call through an open class calls its `__vd_`
-    /// declaration (`TORAJS_VD_ALIAS=1`); read once, with `on`.
+    /// declaration (`TORAJS_VD_ALIAS=1`, or a unit); read once, with `on`.
     pub vd: bool,
+    /// The tags a precompiled unit fixed (`TORAJS_UNIT_TAGS`); read once, with `on`.
+    pub tags: Option<std::rc::Rc<tags::UnitTags>>,
 }
 
 /// Only the literal `1` turns the mode on; a mistyped switch reads as off.
@@ -55,30 +86,76 @@ pub(crate) fn vd_switch(on: bool) -> Result<bool, String> {
     Ok(vd)
 }
 
-/// The name of the unit module at the built-in virtual path `path`.
-fn unit_module(path: &std::path::Path) -> Option<&str> {
-    let name = path
-        .to_str()?
-        .strip_prefix(crate::modules::load_builtin::SCHEME)?;
-    UNIT_MODULES.contains(&name).then_some(name)
+/// Whether the top level of `ast` awaits (§16.2.1.5.3): a unit's init
+/// is an ordinary function.
+pub fn top_level_awaits(ast: &Ast) -> bool {
+    super::desugar_async_ssa_gate::body_awaits(ast, &ast.stmts)
 }
 
-/// Record the classes the module at `path` exports, when the mode is on
-/// and the module is a unit module; `section` is its parsed body.
+/// Whether the parser recorded `member` of the class declaration
+/// `decl_id` as an async method.
+pub fn async_method(ast: &Ast, decl_id: u32, is_static: bool, member: &super::PropKey) -> bool {
+    let key = (decl_id, is_static, super::mangle_key(member).into_owned());
+    ast.async_ssa.async_methods.contains(&key)
+}
+
+/// Whether the name `n` reads as `undefined`: the name itself, or the
+/// per-type sentinel the parser spells an optional parameter's absent
+/// value with.
+pub fn names_undefined(n: &str) -> bool {
+    n == "undefined" || n.starts_with(crate::ast::UNDEF_SLOT_MARKER)
+}
+
+/// The top-level function a generator method `member` of `class` is
+/// hoisted to.
+pub fn generator_method_fn(class: &str, member: &str) -> String {
+    format!("{}{class}__{member}", super::GEN_METHOD_PREFIX)
+}
+
+/// The name of the built-in module at the virtual path `path`.
+fn builtin_module(path: &std::path::Path) -> Option<&str> {
+    path.to_str()?
+        .strip_prefix(crate::modules::load_builtin::SCHEME)
+}
+
+/// Record what the built-in module at `path` exports; `section` is its
+/// parsed body. Under the conservative mode, the classes a unit module
+/// exports; for the unit being compiled, its exported functions and
+/// classes by name.
 pub(crate) fn note_exports(ast: &mut Ast, path: &std::path::Path, section: &[Stmt]) {
-    if !ast.units.on || unit_module(path).is_none() {
+    let Some(module) = builtin_module(path) else {
+        return;
+    };
+    let own = (ast.units.unit.as_ref()).is_some_and(|u| u.module == module);
+    let marks = ast.units.on && (UNIT_MODULES.contains(&module) || own);
+    if !own && !marks {
         return;
     }
-    let classes: HashMap<&str, u32> = (section.iter())
+    for (name, class) in exported_decls(ast, section) {
+        if let Some(id) = class.filter(|_| marks) {
+            ast.units.exported.insert(id);
+        }
+        if own {
+            ast.units.faces.insert(name);
+        }
+    }
+}
+
+/// The function and class declarations of `section` its exports name:
+/// each one's name, and a class's `decl_id`.
+fn exported_decls(ast: &Ast, section: &[Stmt]) -> Vec<(String, Option<u32>)> {
+    let decls: HashMap<&str, Option<u32>> = (section.iter())
         .map(|s| match s {
             Stmt::ExportDecl { inner: Some(s), .. } => &**s,
             s => s,
         })
         .filter_map(|s| match s {
-            Stmt::ClassDecl { name, decl_id, .. } => Some((name.as_str(), *decl_id)),
+            Stmt::ClassDecl { name, decl_id, .. } => Some((name.as_str(), Some(*decl_id))),
+            Stmt::FnDecl { name, .. } => Some((name.as_str(), None)),
             _ => None,
         })
         .collect();
+    let mut out = Vec::new();
     for s in section {
         let Stmt::ExportDecl {
             inner,
@@ -90,19 +167,22 @@ pub(crate) fn note_exports(ast: &mut Ast, path: &std::path::Path, section: &[Stm
         else {
             continue;
         };
-        if let Some(Stmt::ClassDecl { decl_id, .. }) = inner.as_deref() {
-            ast.units.exported.insert(*decl_id);
-        }
+        let own = match inner.as_deref() {
+            Some(Stmt::ClassDecl { name, .. } | Stmt::FnDecl { name, .. }) => Some(name.clone()),
+            _ => None,
+        };
         let default = (*default_expr).and_then(|e| match ast.get_expr(e) {
             Expr::Ident(n) => Some(n.clone()),
             _ => None,
         });
         let names = named.iter().map(|(n, _)| n.clone()).chain(default);
-        let ids: Vec<u32> = names
-            .filter_map(|n| classes.get(n.as_str()).copied())
-            .collect();
-        ast.units.exported.extend(ids);
+        for n in own.into_iter().chain(names) {
+            if let Some(&class) = decls.get(n.as_str()) {
+                out.push((n, class));
+            }
+        }
     }
+    out
 }
 
 /// The declarations of `builtin_decls` outside every unit module, when

@@ -1,0 +1,63 @@
+//! The class tags a precompiled unit fixed (`TORAJS_UNIT_TAGS=<unit
+//! file>`). Code compiled into the unit stamps and tests those tags, so
+//! a program compiled against it gives each class the unit names the
+//! unit's tag, and each object layout the unit lists by shape the
+//! unit's tag for that shape; its own classes and layouts take tags
+//! after the unit's range. A tag of the range no layout of the program
+//! takes keeps an empty row.
+
+use std::collections::HashMap;
+use std::rc::Rc;
+
+use torajs_unit::{AnonLayoutRow, ClassRow, UnitView};
+
+#[derive(Debug, Default)]
+pub struct UnitTags {
+    /// The highest tag the unit's range holds; the program's own tags
+    /// start after it.
+    pub last: u32,
+    /// Each class the unit declares → its tag.
+    pub named: HashMap<String, u32>,
+    /// Each anonymous layout's shape text (`ssa::shape_text`) → its tag.
+    pub anon: HashMap<String, u32>,
+}
+
+impl UnitTags {
+    /// The tags of the unit `bytes` hold; `Err` when they do not read
+    /// as a unit.
+    pub fn of(bytes: &[u8]) -> Result<UnitTags, String> {
+        let view = UnitView::parse(bytes).map_err(|e| e.to_string())?;
+        let named = (view.rows::<ClassRow>())
+            .filter(|c| c.is_named)
+            .map(|c| (c.name.to_string(), c.tag))
+            .collect();
+        let anon = (view.rows::<AnonLayoutRow>())
+            .map(|a| (a.shape.to_string(), a.tag))
+            .collect();
+        Ok(UnitTags {
+            last: view.tags().end.saturating_sub(1),
+            named,
+            anon,
+        })
+    }
+}
+
+/// The tags `TORAJS_UNIT_TAGS` names, read once: `None` when it is
+/// unset or empty. It needs the conservative mode and the `__vd_`
+/// calls (`on`, `vd`), the two halves of a program that links a unit;
+/// asked for without them, or naming a file that does not read as a
+/// unit, the build stops.
+pub(crate) fn from_env(on: bool, vd: bool) -> Result<Option<Rc<UnitTags>>, String> {
+    let path = match std::env::var("TORAJS_UNIT_TAGS") {
+        Ok(p) if !p.is_empty() => p,
+        _ => return Ok(None),
+    };
+    if !(on && vd) {
+        return Err(
+            "TORAJS_UNIT_TAGS needs TORAJS_UNIT_CONSERVATIVE=1 and TORAJS_VD_ALIAS=1".to_string(),
+        );
+    }
+    let bytes = std::fs::read(&path).map_err(|e| format!("TORAJS_UNIT_TAGS `{path}`: {e}"))?;
+    let tags = UnitTags::of(&bytes).map_err(|e| format!("TORAJS_UNIT_TAGS `{path}`: {e}"))?;
+    Ok(Some(Rc::new(tags)))
+}

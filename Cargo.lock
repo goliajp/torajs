@@ -507,6 +507,7 @@ dependencies = [
  "torajs-str",
  "torajs-target",
  "torajs-ucd",
+ "torajs-unit",
  "torajs-wtf8",
 ]
 
@@ -997,8 +998,14 @@ version = "0.1.0"
 name = "torajs-unit-build"
 version = "0.1.0"
 dependencies = [
+ "torajs-codegen",
  "torajs-core",
+ "torajs-crypto",
+ "torajs-egraph",
+ "torajs-link",
+ "torajs-rtimage",
  "torajs-target",
+ "torajs-unit",
 ]
 
 [[package]]

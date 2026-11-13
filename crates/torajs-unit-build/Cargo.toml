@@ -13,5 +13,11 @@ publish = false
 workspace = true
 
 [dependencies]
+torajs-codegen = { path = "../torajs-codegen" }
 torajs-core = { path = "../torajs-core" }
+torajs-crypto = { path = "../torajs-crypto" }
+torajs-egraph = { path = "../torajs-egraph" }
+torajs-link = { path = "../torajs-link" }
+torajs-rtimage = { path = "../torajs-rtimage" }
 torajs-target = { path = "../torajs-target" }
+torajs-unit = { path = "../torajs-unit" }

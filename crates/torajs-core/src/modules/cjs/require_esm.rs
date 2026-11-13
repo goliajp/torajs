@@ -85,8 +85,10 @@ impl Discovery {
             {
                 continue;
             }
-            let mut scratch = Ast::default();
-            scratch.sloppy_script_goal = ast.sloppy_script_goal;
+            let mut scratch = Ast {
+                sloppy_script_goal: ast.sloppy_script_goal,
+                ..Ast::default()
+            };
             match load::parse_module(&mut scratch, &path, &mut Vec::new()) {
                 Ok(None) => {
                     let alias = alias(self.esm.len());

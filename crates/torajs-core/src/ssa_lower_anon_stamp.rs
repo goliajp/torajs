@@ -25,6 +25,7 @@ use crate::ast::PropKey;
 use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
 
+use crate::ast::unit_marks::tags::UnitTags;
 use crate::ssa;
 use crate::ssa::Type;
 
@@ -52,6 +53,8 @@ pub struct AnonStampPool {
     /// from both named + snapshot anon tags + class_layouts is grown
     /// without renumbering.
     next_tag: u32,
+    /// The highest tag the snapshot holds, a unit's range included.
+    snapshot_end: u32,
     /// 404-01 / 405-03 — one row PER GENERIC MONO FACTORY:
     /// `(tag, layout sid, base class name)`, keyed for dedup by the
     /// factory's name. The alloc sid is the factory ObjectLit's
@@ -106,6 +109,7 @@ impl AnonStampPool {
             sid_to_tag: snapshot,
             fresh_sids: Vec::new(),
             next_tag: next_tag_start,
+            snapshot_end: next_tag_start - 1,
             generic_rows: Vec::new(),
             generic_by_factory: HashMap::new(),
             kin_lists: Vec::new(),
@@ -211,6 +215,15 @@ impl AnonStampPool {
         tag
     }
 
+    /// The tag the snapshot gave `sid`.
+    pub fn snapshot_tag(&self, sid: ssa::StructId) -> u32 {
+        self.sid_to_tag[&sid]
+    }
+
+    pub fn snapshot_end(&self) -> u32 {
+        self.snapshot_end
+    }
+
     /// Read-only access to the sids that received Pass 2 fresh tags —
     /// `lower_module` walks this to emit matching `ClassLayoutMeta`
     /// rows + grow `module.class_layouts`.
@@ -235,14 +248,14 @@ impl AnonStampPool {
 pub type AnonStampPoolCell = RefCell<AnonStampPool>;
 
 /// Build the Pass 1.5 snapshot pool from `class_name_to_tag` (named
-/// classes hold tags `[1..=n_named]`) + the current `struct_layouts`
-/// vec. Anonymous sids land in `[n_named+1..=n_named+n_anon]`; the
-/// returned `next_tag_start` for Pass 2 fresh sids = `n_named +
-/// n_anon + 1`.
+/// classes hold tags up to `n_named`) + the current struct layouts.
+/// Anonymous sids land in `[n_named+1..]` in sid order; under a unit's
+/// tags a layout whose shape the unit lists takes the unit's tag
+/// instead. Pass 2 fresh sids start after the highest.
 pub fn build_snapshot_pool(
-    class_name_to_tag: &HashMap<String, u32>,
+    (class_name_to_tag, n_named): (&HashMap<String, u32>, u32),
     aliases: &HashMap<String, Type>,
-    struct_layouts: &[Vec<(PropKey, Type)>],
+    (t, unit): (ssa::ShapeTables<'_>, Option<&UnitTags>),
 ) -> AnonStampPoolCell {
     let named_sids: HashSet<ssa::StructId> = class_name_to_tag
         .keys()
@@ -251,23 +264,24 @@ pub fn build_snapshot_pool(
             _ => None,
         })
         .collect();
-    let n_named = crate::ssa_lower_pass_0_5::named_tag_end(class_name_to_tag);
-    let snapshot: HashMap<ssa::StructId, u32> = struct_layouts
-        .iter()
-        .enumerate()
-        .filter_map(|(idx, _)| {
-            let sid = ssa::StructId(idx as u32);
-            if named_sids.contains(&sid) {
-                None
-            } else {
-                Some(sid)
-            }
+    let mut next = n_named;
+    let mut taken = HashSet::new();
+    let snapshot: HashMap<ssa::StructId, u32> = (0..t.structs.len() as u32)
+        .map(ssa::StructId)
+        .filter(|sid| !named_sids.contains(sid))
+        .map(|sid| {
+            let own = unit.and_then(|u| u.anon.get(&ssa::shape_text(t, sid)));
+            let tag = match own.copied().filter(|&tag| taken.insert(tag)) {
+                Some(tag) => tag,
+                None => {
+                    next += 1;
+                    next
+                }
+            };
+            (sid, tag)
         })
-        .enumerate()
-        .map(|(anon_idx, sid)| (sid, n_named + anon_idx as u32 + 1))
         .collect();
-    let next_tag_start = n_named + snapshot.len() as u32 + 1;
-    RefCell::new(AnonStampPool::from_snapshot(snapshot, next_tag_start))
+    RefCell::new(AnonStampPool::from_snapshot(snapshot, next + 1))
 }
 
 #[cfg(test)]
@@ -337,6 +351,32 @@ mod tests {
             (PropKey::from("b"), Type::Str),
         ];
         assert!(pool.foreign_orders(&other).is_empty());
+    }
+
+    #[test]
+    fn a_unit_shape_keeps_the_unit_tag() {
+        let structs = vec![
+            vec![(PropKey::from("x"), Type::I64)],
+            vec![(PropKey::from("y"), Type::Str)],
+        ];
+        let arrs = ssa::ArrLayouts::default();
+        let t = ssa::ShapeTables {
+            structs: &structs,
+            arrs: &arrs,
+            sigs: &[],
+        };
+        let mut unit = UnitTags::default();
+        unit.anon.insert(r#"{"y":Str}"#.to_string(), 2);
+        // the unit's range is [1..=3]; no class is named
+        let pool = build_snapshot_pool((&HashMap::new(), 3), &HashMap::new(), (t, Some(&unit)));
+        let mut pool = pool.into_inner();
+        assert_eq!(pool.snapshot_tag(ssa::StructId(1)), 2);
+        assert_eq!(pool.snapshot_tag(ssa::StructId(0)), 4);
+        assert_eq!(pool.snapshot_end(), 4);
+        assert_eq!(pool.assign_or_get(ssa::StructId(2)), 5);
+        // without the unit, the layouts follow the named range in order
+        let pool = build_snapshot_pool((&HashMap::new(), 3), &HashMap::new(), (t, None));
+        assert_eq!(pool.borrow().snapshot_tag(ssa::StructId(1)), 5);
     }
 
     #[test]

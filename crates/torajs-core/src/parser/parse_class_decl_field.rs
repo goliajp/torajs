@@ -235,6 +235,7 @@ impl<'a> Parser<'a> {
         };
         let ty = inferred.to_string();
         self.expect_asi_end("a class field")?;
+        (self.ast.field_modifiers).mark_unannotated(name, member_name.clone());
         let visibility = explicit_visibility.unwrap_or(ast::Visibility::Public);
         if visibility != ast::Visibility::Public {
             self.ast

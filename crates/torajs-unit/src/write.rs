@@ -85,32 +85,47 @@ impl Out {
         }
         let mut start = 0;
         for s in &u.signatures {
-            for &ty in &s.params {
+            for &ty in s.params.iter().chain(&s.ssa_params) {
                 self.push(Section::TypeLists, &[ty]);
             }
-            let n = u32v(s.params.len());
-            let row = [s.func, start, n, s.ret, s.result_repr];
+            let (n, ssa_n) = (u32v(s.params.len()), u32v(s.ssa_params.len()));
+            let ssa = [start + n, ssa_n, s.ssa_ret];
+            let row = [
+                s.func,
+                start,
+                n,
+                s.ret,
+                s.result_repr,
+                ssa[0],
+                ssa[1],
+                ssa[2],
+            ];
             self.push(Section::Signatures, &row);
-            start += n;
+            start += n + ssa_n;
         }
         let mut start = 0;
         for c in &u.classes {
             let [off, len] = self.name(&c.name);
             let n = u32v(c.fields.len());
             let (parent, ctor, drop) = (opt(c.parent), opt(c.ctor), opt(c.drop));
+            let (named, generic) = (u32::from(c.is_named), u32::from(c.is_generic));
+            let [s_off, s_len] = c.shown.map_or([NONE, 0], |(o, l)| [o, l]);
             let row = [off, len, parent, c.tag, ctor, drop, start, n];
+            let row = [&row[..], &[named, generic, s_off, s_len]].concat();
             self.push(Section::Classes, &row);
             start += n;
         }
         for f in u.classes.iter().flat_map(|c| &c.fields) {
             let [off, len] = self.name(&f.name);
-            self.push(Section::Fields, &[off, len, f.offset, f.ty]);
+            let row = [off, len, f.offset, opt(f.ty), u32::from(f.type_tag)];
+            self.push(Section::Fields, &row);
         }
         for m in &u.methods {
             let [off, len] = self.name(&m.name);
-            let kind = m.kind.code();
-            let row = [m.class, off, len, m.func, kind, u32::from(m.is_static)];
-            self.push(Section::Methods, &row);
+            let (kind, is_static) = (m.kind.code(), u32::from(m.is_static));
+            let row = [m.class, off, len, m.func, kind, is_static];
+            let rest = [m.adapter, opt(m.twin), m.flags.code()];
+            self.push(Section::Methods, &[&row[..], &rest].concat());
         }
     }
 

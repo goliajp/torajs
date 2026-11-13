@@ -18,14 +18,15 @@ pub(super) fn finalize_module(
     fn_table: &crate::ssa::FnTable,
     fn_sig_ids: &crate::ssa::id_hash::HashMap<FuncId, ssa::SigId>,
     boxed_entries: &HashMap<FuncId, (FuncId, ssa::SigId)>,
-    arr_layouts: crate::ssa::ArrLayouts,
-    fn_sigs: ssa::FnSigs,
-    struct_layouts: Vec<Vec<(PropKey, Type)>>,
+    (arr_layouts, fn_sigs, struct_layouts): (
+        ssa::ArrLayouts,
+        ssa::FnSigs,
+        Vec<Vec<(PropKey, Type)>>,
+    ),
     baked_regex_buf: Vec<ssa::BakedRegexEntry>,
     class_name_to_tag: &HashMap<String, u32>,
     (aliases, views): (&HashMap<String, Type>, &GenericViews),
-    anon_stamp_pool: &crate::ssa_lower_anon_stamp::AnonStampPoolCell,
-    struct_layouts_pass15_len: usize,
+    snapshot: (&crate::ssa_lower_anon_stamp::AnonStampPoolCell, usize),
 ) {
     module.arr_layouts = arr_layouts;
     module.signatures = fn_sigs.into_rows();
@@ -56,14 +57,14 @@ pub(super) fn finalize_module(
         class_name_to_tag,
         aliases,
         module,
-        struct_layouts_pass15_len,
+        snapshot,
     );
 
     // W-J Phase A1 follow-up — append `ClassLayoutMeta` rows for
     // each Pass 2 fresh tag recorded in `anon_stamp_pool` (plain
     // anon sids + the 405-03 generic-factory rows, merged by tag).
     crate::ssa_lower_anon_stamp::append_fresh_class_layouts(
-        anon_stamp_pool,
+        snapshot.0,
         &generic_methods,
         class_name_to_tag,
         module,

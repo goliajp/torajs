@@ -19,7 +19,8 @@ impl Gpr {
         Gpr(n)
     }
 
-    pub(crate) const fn number(self) -> u8 {
+    /// The register's physical number.
+    pub const fn number(self) -> u8 {
         self.0
     }
 }

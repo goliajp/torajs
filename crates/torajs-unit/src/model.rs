@@ -88,6 +88,11 @@ pub struct Signature {
     pub ret: u32,
     /// How the frame returns its result, opaque here.
     pub result_repr: u32,
+    /// The parameters' SSA types, as the compiler spells them; indices
+    /// into `types`, one per parameter of the compiled function.
+    pub ssa_params: Vec<u32>,
+    /// The SSA return type's spelling, index into `types`.
+    pub ssa_ret: u32,
 }
 
 /// One class layout.
@@ -104,14 +109,25 @@ pub struct Class {
     pub drop: Option<u32>,
     /// In layout order.
     pub fields: Vec<Field>,
+    /// A declared class; false for an anonymous object layout.
+    pub is_named: bool,
+    /// A generic class's specialization: the row wears the class's
+    /// identity under a tag of its own.
+    pub is_generic: bool,
+    /// The part of `name` the class prints as, `(offset, len)` in
+    /// bytes; `None` prints the whole name.
+    pub shown: Option<(u32, u32)>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Field {
     pub name: String,
     pub offset: u32,
-    /// Index into `types`.
-    pub ty: u32,
+    /// Index into `types`; `None` when the source writes no type for
+    /// it (a class the compiler declares itself).
+    pub ty: Option<u32>,
+    /// The runtime's coarse discriminator of the field's type.
+    pub type_tag: u8,
 }
 
 /// One method row: a class member implemented by a function.
@@ -124,6 +140,25 @@ pub struct Method {
     pub func: u32,
     pub kind: MethodKind,
     pub is_static: bool,
+    /// The boxed adapter a runtime dispatch calls, index into
+    /// `functions`.
+    pub adapter: u32,
+    /// The receiver-polymorphic twin's adapter, index into `functions`.
+    pub twin: Option<u32>,
+    pub flags: MethodFlags,
+}
+
+/// What the runtime reads off a method row besides its functions.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct MethodFlags {
+    /// The body never reads its receiver.
+    pub this_free: bool,
+    /// `adapter` is itself the receiver-polymorphic twin.
+    pub twin_primary: bool,
+    /// The class declares the method rather than inherits it.
+    pub declared_here: bool,
+    /// The body reaches a private element.
+    pub touches_private: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

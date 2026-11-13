@@ -183,6 +183,7 @@ fn each_side_fid(module: &mut Module, f: &mut impl FnMut(&mut FuncId)) {
         funcs: _,
         class_drop_fns: _,
         kept_fns: _,
+        unit_entries: _,
         vd_binds: _,
         call_holds: _,
         strings: _,
@@ -205,6 +206,7 @@ fn each_side_fid(module: &mut Module, f: &mut impl FnMut(&mut FuncId)) {
     } = module;
     module.class_drop_fns.iter_mut().for_each(&mut *f);
     module.kept_fns.iter_mut().for_each(&mut *f);
+    module.unit_entries.iter_mut().for_each(&mut *f);
     module.vd_binds.iter_mut().for_each(|(d, b)| {
         f(d);
         f(b);

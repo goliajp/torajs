@@ -29,7 +29,9 @@ pub enum UnitError {
     /// or 1, or a value its row cannot hold (initialiser longer than
     /// its global, alignment not a power of two, string length that
     /// does not match its bytes, loop or relocation outside its
-    /// function's code or its global's initialiser).
+    /// function's code or its global's initialiser, method flags past
+    /// bit 3, field type tag past 255, shown part outside its class's
+    /// name).
     BadCode {
         section: Section,
         row: u32,

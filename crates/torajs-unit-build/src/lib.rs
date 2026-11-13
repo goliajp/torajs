@@ -33,10 +33,20 @@
 
 use torajs_core::{ast, ast_closure_param_tag, ast_closure_param_tag_ns_values};
 
+pub mod emit;
+mod emit_rows;
+pub mod entry;
+pub mod front;
+pub mod lint;
 mod pre_resolve;
 mod prelude;
+pub mod refs;
+pub mod surface;
+pub mod unit;
+
 pub use pre_resolve::run_pre_resolve_gates;
 pub use prelude::run_ast_prelude;
+pub use torajs_unit;
 
 /// `Err(())` = a gate inside the chain refused the program and has
 /// already printed its diagnostic (same contract as the prelude).
