@@ -41,7 +41,7 @@ pub(crate) use body_passes_fn_name::{
 use callable_infra::setup_callable_infra;
 use declare::declare_intrinsic_batches;
 use finalize::finalize_module;
-use setup::{build_anon_stamp_pool_with_snapshot, build_intrinsics_and_boxed_entries};
+use setup::{build_intrinsics_and_boxed_entries, stamp_pool};
 
 use std::collections::{HashMap, HashSet};
 
@@ -187,8 +187,10 @@ fn lower_once(
         &mut module,
     );
 
-    let (anon_stamp_pool, struct_layouts_pass15_len) =
-        build_anon_stamp_pool_with_snapshot((&class_name_to_tag, ast), &aliases, &struct_layouts);
+    let (anon_stamp_pool, struct_layouts_pass15_len) = stamp_pool(
+        (&class_name_to_tag, ast, &aliases),
+        (&struct_layouts, &arr_layouts, &fn_sigs),
+    );
 
     // S2.36 — intrinsics + boxed-adapter synthesis moved AFTER the
     // stamp-pool build: the adapters' struct-param coercion call
@@ -270,14 +272,11 @@ fn lower_once(
         &fn_table,
         &fn_sig_ids,
         &boxed_entries,
-        arr_layouts,
-        fn_sigs,
-        struct_layouts,
+        (arr_layouts, fn_sigs, struct_layouts),
         baked_regex_buf,
         &class_name_to_tag,
         (&aliases, &facts.generic_views),
-        &anon_stamp_pool,
-        struct_layouts_pass15_len,
+        (&anon_stamp_pool, struct_layouts_pass15_len),
     );
     crate::ssa_lower_promise_thunk::twins::push_then_twins(
         &boxed_entries,

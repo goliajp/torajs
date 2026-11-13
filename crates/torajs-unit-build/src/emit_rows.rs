@@ -1,10 +1,12 @@
 //! The rows of a unit's export data that come from its class layouts
 //! and its exports, and the type spellings they name.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use torajs_core::ast::{PropKey, Stmt};
-use torajs_core::ssa::{ClassLayoutMeta, MethodMetaSpec, Module};
+use torajs_core::ssa::{
+    ClassLayoutMeta, MethodMetaSpec, Module, ShapeTables, StructId, shape_text,
+};
 use torajs_unit as fmt;
 
 use crate::emit::Ids;
@@ -176,13 +178,49 @@ impl<'a> Rows<'a> {
     }
 }
 
-/// The anonymous layouts among `owned`, tags from `base + 1`.
-pub(crate) fn anon(owned: &[ClassLayoutMeta], base: u32) -> Vec<fmt::AnonLayout> {
+/// The anonymous layouts among `owned`, tags from `base + 1`, each by
+/// the text a program compiled against the unit spells the same layout
+/// with (`ssa::shape_text`). A row whose cells list the layout's
+/// fields in another creation order adds that order (`@1,0`); a
+/// generic class's factory row is named by the class (`<G>a,b`). A
+/// shape seen twice keeps its first tag.
+pub(crate) fn anon(m: &Module, owned: &[ClassLayoutMeta], base: u32) -> Vec<fmt::AnonLayout> {
+    let t = ShapeTables {
+        structs: &m.struct_layouts,
+        arrs: &m.arr_layouts,
+        sigs: &m.signatures,
+    };
+    let mut seen = HashSet::new();
     (owned.iter().enumerate())
         .filter(|(_, c)| !c.is_named)
         .map(|(i, c)| fmt::AnonLayout {
-            shape: c.class_name.clone(),
+            shape: shape(t, c),
             tag: base + 1 + i as u32,
         })
+        .filter(|a| seen.insert(a.shape.clone()))
         .collect()
+}
+
+fn shape(t: ShapeTables<'_>, c: &ClassLayoutMeta) -> String {
+    let sid = (c.class_name.strip_prefix("__anon_struct_")).and_then(|n| n.parse::<u32>().ok());
+    let (Some(sid), false) = (sid, c.is_generic) else {
+        let names: Vec<_> = (c.field_metadata.iter()).map(|f| f.name.lossy()).collect();
+        return format!("<{}>{}", c.class_name, names.join(","));
+    };
+    let mut text = shape_text(t, StructId(sid));
+    let layout = &t.structs[sid as usize];
+    let slots: Vec<usize> = (c.field_metadata.iter())
+        .map(|f| {
+            layout
+                .iter()
+                .position(|(n, _)| *n == f.name)
+                .unwrap_or(usize::MAX)
+        })
+        .collect();
+    if slots.iter().enumerate().any(|(i, &s)| i != s) {
+        let order: Vec<String> = slots.iter().map(usize::to_string).collect();
+        text.push('@');
+        text.push_str(&order.join(","));
+    }
+    text
 }

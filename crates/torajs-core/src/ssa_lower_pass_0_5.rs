@@ -114,27 +114,42 @@ pub(crate) fn run(
 /// class". Walk names in lexical order so codegen stays deterministic
 /// across builds (HashMap iteration is unordered).
 ///
-/// Named tags start after [`tag_base`]'s reserved rows.
+/// Named tags start after [`tag_base`]'s reserved rows; under a unit's
+/// tags (`TORAJS_UNIT_TAGS`) a class the unit declares keeps the unit's
+/// tag, and the rest follow in the same order.
 fn class_tags(ast: &Ast) -> HashMap<String, u32> {
     let base = tag_base(ast);
+    let unit = ast.units.tags.as_deref();
     let mut class_names: Vec<&String> = ast.class_parents.keys().collect();
     class_names.sort();
-    class_names
-        .iter()
-        .enumerate()
-        .map(|(i, cname)| ((*cname).clone(), base + (i as u32) + 1))
-        .collect()
+    let mut next = base;
+    let mut tags = HashMap::with_capacity(class_names.len());
+    for cname in class_names {
+        let tag = match unit.and_then(|u| u.named.get(cname)) {
+            Some(&t) => t,
+            None => {
+                next += 1;
+                next
+            }
+        };
+        tags.insert(cname.clone(), tag);
+    }
+    tags
 }
 
 /// The tags `[1..=base]` held back below the program's own: a
 /// precompiled builtin unit owns that range, so code compiled before
 /// the program was seen agrees with it on every tag. A unit compiled
-/// on its own carries its base; otherwise it is read from
+/// on its own carries its base, and a program compiled against a
+/// unit's tags takes the unit's range; otherwise it is read from
 /// `TORAJS_TAG_BASE`, where only a decimal count counts and anything
 /// else reads as 0, the layout every build had before.
 pub(crate) fn tag_base(ast: &Ast) -> u32 {
     if let Some(unit) = &ast.units.unit {
         return unit.tag_base;
+    }
+    if let Some(tags) = &ast.units.tags {
+        return tags.last;
     }
     std::env::var("TORAJS_TAG_BASE")
         .ok()
@@ -142,8 +157,9 @@ pub(crate) fn tag_base(ast: &Ast) -> u32 {
         .unwrap_or(0)
 }
 
-/// One past the highest named class tag: where the anonymous shapes'
-/// tags begin.
+/// The highest named class tag, or [`tag_base`] when it is higher: the
+/// anonymous shapes' tags begin after it.
 pub(crate) fn named_tag_end(ast: &Ast, class_name_to_tag: &HashMap<String, u32>) -> u32 {
-    tag_base(ast) + class_name_to_tag.len() as u32
+    let top = class_name_to_tag.values().copied().max().unwrap_or(0);
+    tag_base(ast).max(top)
 }

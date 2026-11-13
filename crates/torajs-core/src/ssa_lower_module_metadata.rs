@@ -16,6 +16,9 @@ use crate::ssa::{self, ClassLayoutMeta, FieldMetaSpec, Module, Type};
 use crate::ssa_lower::OBJ_HEADER_SIZE;
 use crate::ssa_lower_module_metadata_methods::OwnMethods;
 
+mod anon;
+use anon::register_anonymous_struct_layouts;
+
 /// Returns each GENERIC class's re-targeted method table (base name
 /// → specs) so `append_fresh_class_layouts` can dress the
 /// per-factory rows the pool recorded (405-03).
@@ -26,7 +29,7 @@ pub(crate) fn populate_class_layouts(
     class_name_to_tag: &HashMap<String, u32>,
     aliases: &HashMap<String, Type>,
     module: &mut Module,
-    struct_layouts_pass15_len: usize,
+    snapshot: (&crate::ssa_lower_anon_stamp::AnonStampPoolCell, usize),
 ) -> HashMap<String, Vec<ssa::MethodMetaSpec>> {
     // T-26.C — named-class metadata, walked in `class_name_to_tag`
     // order so the resulting Vec lines up with the runtime's index
@@ -53,11 +56,8 @@ pub(crate) fn populate_class_layouts(
         this_free: &this_free_fids,
         touches_private: &touches_private_fids,
     };
-    // the reserved tags' rows come first: the runtime indexes by `class_tag - 1`
-    for _ in 0..crate::ssa_lower_pass_0_5::tag_base(ast) {
-        module.class_layouts.push(ClassLayoutMeta::reserved());
-    }
-    for (cname, _tag) in &class_names_by_tag {
+    let mut rows: Vec<(u32, ClassLayoutMeta)> = Vec::new();
+    for (cname, tag) in &class_names_by_tag {
         let sid = match module.struct_layouts.iter().enumerate().find_map(|(i, _)| {
             aliases.get(*cname).and_then(|t| match t {
                 Type::Obj(s) if s.0 as usize == i => Some(i),
@@ -76,14 +76,15 @@ pub(crate) fn populate_class_layouts(
             // ever wears this tag) but does carry the method table —
             // the specialization rows below inherit it by clone.
             None => {
-                module.class_layouts.push(generic_class_placeholder_row(
+                let row = generic_class_placeholder_row(
                     ast,
                     fn_table,
                     boxed_entries,
                     &own_methods,
                     &facts,
                     cname,
-                ));
+                );
+                rows.push((*tag, row));
                 continue;
             }
         };
@@ -109,7 +110,7 @@ pub(crate) fn populate_class_layouts(
         // 563-05 — the printed prefix is this name (or its `shown` part),
         // so a class expression's synth must not reach it.
         let display = crate::ast::class_display_name(ast, cname);
-        module.class_layouts.push(ClassLayoutMeta {
+        let row = ClassLayoutMeta {
             class_name: display.to_string(),
             shown: crate::ast::injected_globals::url::shown_range(ast, cname, display),
             child_offsets,
@@ -123,7 +124,8 @@ pub(crate) fn populate_class_layouts(
                 &facts,
                 cname,
             ),
-        });
+        };
+        rows.push((*tag, row));
     }
     // 404-01 / 405-03 — each GENERIC class's re-targeted method
     // table, for the per-factory rows `append_fresh_class_layouts`
@@ -150,12 +152,13 @@ pub(crate) fn populate_class_layouts(
         .collect();
     // W-J Phase A0 — anonymous ObjectLit structs get their own
     // ClassLayoutMeta entries, in [`register_anonymous_struct_layouts`].
-    register_anonymous_struct_layouts(
+    rows.extend(register_anonymous_struct_layouts(
         class_name_to_tag,
         aliases,
         module,
-        struct_layouts_pass15_len,
-    );
+        snapshot,
+    ));
+    anon::place(rows, snapshot.0.borrow().snapshot_end(), module);
     generic_methods
 }
 
@@ -329,81 +332,5 @@ fn generic_class_placeholder_row(
             cname,
             methods,
         ),
-    }
-}
-
-/// W-J Phase A0 (RFC 20260614-w-j-struct-reflect §3) — the anonymous
-/// half of [`populate_class_layouts`], split out for file-size. It
-/// reads none of the named walk's locals: the parameters here are
-/// the whole of what it needs.
-fn register_anonymous_struct_layouts(
-    class_name_to_tag: &HashMap<String, u32>,
-    aliases: &HashMap<String, Type>,
-    module: &mut Module,
-    struct_layouts_pass15_len: usize,
-) {
-    // W-J Phase A0 (RFC 20260614-w-j-struct-reflect §3) — anonymous
-    // ObjectLit struct also registers a ClassLayoutMeta entry so the
-    // downstream reflection substrate (Phase B `gOPD` struct cell arm /
-    // Phase C `Object.keys`/`values`/`entries` / Phase D `inspect.rs`
-    // Tag::Obj walker) can look up field metadata by `class_tag@+8`.
-    //
-    // A0 keeps stamp paths unchanged — `class_tag@+8` continues to be
-    // 0 for ObjectLit, so these new entries are dead from the cycle
-    // collector's perspective; the stamp is wired in Phase A1. The
-    // only observable here is `__torajs_n_class_layouts` count grows
-    // by anonymous-only sid count, validating that the dyld
-    // chain-fixup substrate scales with entry growth.
-    let named_sids: std::collections::HashSet<ssa::StructId> = class_name_to_tag
-        .keys()
-        .filter_map(|cname| match aliases.get(cname) {
-            Some(Type::Obj(sid)) => Some(*sid),
-            _ => None,
-        })
-        .collect();
-    // W-J Phase A1 fix (P1 rc bug 2026-07-23) — only walk struct_layouts
-    // up to the Pass-1.5 snapshot boundary. Every sid appended past
-    // this index is Pass-2 territory: pool-assigned fresh anons get
-    // emitted by `append_fresh_class_layouts` (matching the pool's
-    // `next_tag_start = n_named + snapshot.len() + 1` invariant), and
-    // pool-agnostic Pass-2 sids (e.g. iter_next's IteratorResult with
-    // hardcoded class_tag=0) are never looked up in class_layouts.
-    // Emitting either shape here shifts populate's implicit tag =
-    // index+1, causing pool-vs-populate mismatch — for the crash
-    // trigger `const t = xs.values(); t.next(); const objs = [{id:1}]`,
-    // populate would emit IteratorResult at {id:1}'s pool tag → cycle
-    // walker reads {id:1}'s scalar `1` as a heap child → SIGSEGV.
-    let layouts = module.struct_layouts.clone();
-    for (sid_idx, layout) in layouts.iter().enumerate().take(struct_layouts_pass15_len) {
-        let sid = ssa::StructId(sid_idx as u32);
-        if named_sids.contains(&sid) {
-            continue;
-        }
-        let mut child_offsets: Vec<u32> = Vec::new();
-        let mut field_metadata: Vec<FieldMetaSpec> = Vec::new();
-        for (i, (fname, fty)) in layout.iter().enumerate() {
-            let off = OBJ_HEADER_SIZE as u32 + (i as u32) * 8;
-            if fty.is_refcounted() {
-                child_offsets.push(off);
-            }
-            // W-J Phase A3 — same per-field metadata population as the
-            // named-class branch above. Anonymous structs share the
-            // reflection consumer surface (`{a:1}` as `gOPD` target,
-            // `Object.keys({a:1})` etc.).
-            field_metadata.push(FieldMetaSpec {
-                name: fname.clone(),
-                offset: off,
-                type_tag: ssa::field_type_tag_of(*fty),
-            });
-        }
-        module.class_layouts.push(ClassLayoutMeta {
-            class_name: format!("__anon_struct_{sid_idx}"),
-            shown: None,
-            child_offsets,
-            field_metadata,
-            is_named: false,
-            is_generic: false,
-            methods: Vec::new(),
-        });
     }
 }

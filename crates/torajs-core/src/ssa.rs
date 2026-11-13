@@ -27,6 +27,7 @@ mod op_impls;
 pub mod reach;
 mod reach_names;
 mod reach_tables;
+mod shape_text;
 pub mod suspend;
 mod type_def;
 pub mod vec;
@@ -54,6 +55,7 @@ pub use module_methods::{
     PinWord, StringLiteral, TargetFacts, VtableGlobal,
 };
 pub use op_impls::{BinOp, FPred, IPred, Operand};
+pub use shape_text::{ShapeTables, shape_text};
 pub use suspend::{SuspendFn, SuspendKind, SuspendLane, SuspendRuntime};
 pub use type_def::Type;
 pub use vec::{VecInst, VecOp, VecShape};

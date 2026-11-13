@@ -55,3 +55,6 @@ torajs-resolve = { path = "../torajs-resolve" }
 # Host-side only: the target table and the host profile that decides
 # which host globals a program may name.
 torajs-target = { path = "../torajs-target" }
+# Host-side only: the class tags a precompiled unit fixed, read off its
+# export data when a program is compiled against it.
+torajs-unit = { path = "../torajs-unit" }

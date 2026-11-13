@@ -507,6 +507,7 @@ dependencies = [
  "torajs-str",
  "torajs-target",
  "torajs-ucd",
+ "torajs-unit",
  "torajs-wtf8",
 ]
 

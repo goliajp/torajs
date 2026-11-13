@@ -62,7 +62,7 @@ pub fn emit(unit: &Unit, image: &[u8]) -> Result<fmt::Unit, String> {
         deps: Vec::new(),
         init,
         exports,
-        anon_layouts: anon(owned, base as u32),
+        anon_layouts: anon(m, owned, base as u32),
         types: rows.types,
         signatures: Vec::new(),
         classes,

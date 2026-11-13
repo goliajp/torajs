@@ -6,7 +6,6 @@
 //! `ssa_lower_inner.rs` under the 500-line hard cap after rotation
 //! 197 chunk 2 grew the parent past it. Verbatim moves.
 
-use crate::ast::PropKey;
 use std::collections::HashMap;
 
 use crate::ast::Ast;
@@ -133,7 +132,9 @@ pub(super) fn build_intrinsics_and_boxed_entries(
 ///   - [base+1 .. n_named]                           = named classes
 ///   - [n_named+1 .. n_named+n_anon] (per anon_idx)  = anonymous structs
 ///     Cycle visitor indexes class_layouts via `class_tag - 1`, so the
-///     vec push order must mirror this enumeration.
+///     table is laid out by tag (`ssa_lower_module_metadata::anon::place`).
+///     Under a unit's tags (`TORAJS_UNIT_TAGS`) `base` is the unit's
+///     range, and the classes and shapes it lists keep their tags in it.
 ///
 /// P1 rc bug 2026-07-23 fix — also return the Pass-1.5 snapshot boundary
 /// so populate_class_layouts stays in sync with pool tag assignments.
@@ -143,20 +144,39 @@ pub(super) fn build_intrinsics_and_boxed_entries(
 /// class_layouts). Emitting either shape in populate shifts anon indices
 /// and breaks the pool's `next_tag_start = n_named + snapshot.len() + 1`
 /// invariant.
-pub(super) fn build_anon_stamp_pool_with_snapshot(
-    (class_name_to_tag, ast): (&HashMap<String, u32>, &Ast),
-    aliases: &HashMap<String, crate::ssa::Type>,
-    struct_layouts: &[Vec<(PropKey, crate::ssa::Type)>],
+pub(super) fn stamp_pool(
+    (class_name_to_tag, ast, aliases): ClassInputs<'_>,
+    (structs, arrs, sigs): ShapeInputs<'_>,
 ) -> (crate::ssa_lower_anon_stamp::AnonStampPoolCell, usize) {
+    let sigs = &sigs[..];
+    let t = crate::ssa::ShapeTables {
+        structs,
+        arrs,
+        sigs,
+    };
     let n_named = crate::ssa_lower_pass_0_5::named_tag_end(ast, class_name_to_tag);
     let anon_stamp_pool = crate::ssa_lower_anon_stamp::build_snapshot_pool(
         (class_name_to_tag, n_named),
         aliases,
-        struct_layouts,
+        (t, ast.units.tags.as_deref()),
     );
-    let struct_layouts_pass15_len = struct_layouts.len();
+    let struct_layouts_pass15_len = t.structs.len();
     (anon_stamp_pool, struct_layouts_pass15_len)
 }
+
+/// The class tags, the program and its type aliases.
+type ClassInputs<'a> = (
+    &'a HashMap<String, u32>,
+    &'a Ast,
+    &'a HashMap<String, crate::ssa::Type>,
+);
+
+/// The struct layouts, array element types and signatures interned so far.
+type ShapeInputs<'a> = (
+    &'a [Vec<(crate::ast::PropKey, crate::ssa::Type)>],
+    &'a crate::ssa::ArrLayouts,
+    &'a crate::ssa::FnSigs,
+);
 
 /// The names that denote the structs in `sids`.
 pub(super) fn struct_names(

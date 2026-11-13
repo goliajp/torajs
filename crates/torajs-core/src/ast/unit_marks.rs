@@ -13,6 +13,8 @@
 use super::{Ast, Expr, Stmt};
 use std::collections::{HashMap, HashSet};
 
+pub mod tags;
+
 /// Each declaration a built-in module landed → that module's name
 /// (`events`, `internal/buffer`).
 pub(crate) type BuiltinDecls = HashMap<String, String>;
@@ -64,6 +66,8 @@ pub struct UnitMarks {
     /// Whether a slot call through an open class calls its `__vd_`
     /// declaration (`TORAJS_VD_ALIAS=1`, or a unit); read once, with `on`.
     pub vd: bool,
+    /// The tags a precompiled unit fixed (`TORAJS_UNIT_TAGS`); read once, with `on`.
+    pub tags: Option<std::rc::Rc<tags::UnitTags>>,
 }
 
 /// Only the literal `1` turns the mode on; a mistyped switch reads as off.

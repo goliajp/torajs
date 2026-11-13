@@ -94,6 +94,9 @@ pub fn resolve_imports(
     // a unit's slot calls stay calls to their declarations whatever the
     // switch says: the program linking the unit binds them
     ast.units.vd = crate::ast::unit_marks::vd_switch(ast.units.on)? || ast.units.unit.is_some();
+    if ast.units.unit.is_none() {
+        ast.units.tags = crate::ast::unit_marks::tags::from_env(ast.units.on, ast.units.vd)?;
+    }
     // once, before `dyn_body::resolve` copies the entry for its second
     // walk, which then reaches the same accessor
     import_meta::bind_entry(ast, base_dir, entry);
