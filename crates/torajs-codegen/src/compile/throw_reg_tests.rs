@@ -222,6 +222,21 @@ fn roles_follow_who_can_reach_whom() {
 }
 
 #[test]
+fn a_units_entry_is_entered_as_a_taken_address() {
+    let mut m = module();
+    m.unit_entries = vec![PASSER];
+    let plan = ModuleFacts::of(&m).throw_reg;
+    // code compiled apart calls it and reads only the flag
+    let passer = Role {
+        signals: false,
+        reads: true,
+        guards: true,
+    };
+    assert_eq!(plan.role(PASSER), passer);
+    assert!(plan.role(THROWER).signals);
+}
+
+#[test]
 fn a_reader_probes_x21_and_a_signaller_sets_it_after_the_epilogue() {
     let m = module();
     let w = words(&m, PASSER);

@@ -9,6 +9,13 @@
 //! receiver of that static class reads the slot, and none of the unit
 //! modules' declarations is dropped for being unreferenced. With the
 //! switch off none of the sets below is filled.
+//!
+//! The opaque mode (`TORAJS_UNIT_OPAQUE=1`, on top of the conservative
+//! one) treats each unit module's entries as a unit compiled apart
+//! would: whole-program decisions that read their callers (the throw
+//! register's roles, sibling calls into incoming slots, field pins,
+//! the number lane of a parameter, the closure lane of a fn-typed one)
+//! do not narrow them. A unit always compiles so.
 
 use super::{Ast, Expr, Stmt};
 use std::collections::{HashMap, HashSet};
@@ -58,8 +65,13 @@ pub struct UnitMarks {
     pub on: bool,
     /// The class declarations (`decl_id`) a unit module exports.
     pub exported: HashSet<u32>,
+    /// Whether the entries of the unit modules are opaque to the rest
+    /// of the program (`TORAJS_UNIT_OPAQUE=1`, or a unit); read once,
+    /// with `on`.
+    pub opaque: bool,
     /// The functions and classes the unit being compiled exports, by
-    /// their names in its source.
+    /// their names in its source; under the opaque mode outside a unit,
+    /// those every unit module exports.
     pub faces: HashSet<String>,
     /// The open classes: those `exported` names and their ancestors.
     pub open: HashSet<String>,
@@ -84,6 +96,48 @@ pub(crate) fn vd_switch(on: bool) -> Result<bool, String> {
         return Err("TORAJS_VD_ALIAS=1 needs TORAJS_UNIT_CONSERVATIVE=1".to_string());
     }
     Ok(vd)
+}
+
+/// Whether `TORAJS_UNIT_OPAQUE=1` asks for the opaque mode: only the
+/// literal `1` does, and only under the conservative mode (`on`); asked
+/// for without it, the build stops instead of reading the switch as off.
+pub(crate) fn opaque_switch(on: bool) -> Result<bool, String> {
+    let opaque = std::env::var("TORAJS_UNIT_OPAQUE").as_deref() == Ok("1");
+    if opaque && !on {
+        return Err("TORAJS_UNIT_OPAQUE=1 needs TORAJS_UNIT_CONSERVATIVE=1".to_string());
+    }
+    Ok(opaque)
+}
+
+impl UnitMarks {
+    /// Whether the function `name` is an entry of a unit module code
+    /// outside it may call: an exported function, or a member of an
+    /// open class (twins included); never outside the opaque mode.
+    pub fn is_entry(&self, name: &str) -> bool {
+        self.opaque && (self.faces.contains(name) || self.open.iter().any(|c| is_member(name, c)))
+    }
+}
+
+/// What `name` spells after `prefix` and `class`, when it starts so.
+fn after<'a>(name: &'a str, prefix: &str, class: &str) -> Option<&'a str> {
+    name.strip_prefix(prefix)?.strip_prefix(class)
+}
+
+/// Whether `name` is the constructor of `class`, or a twin of it.
+pub fn is_ctor(name: &str, class: &str) -> bool {
+    ["__new_", "__ctorany_"]
+        .iter()
+        .any(|p| after(name, p, class).is_some_and(|r| r.is_empty() || r.starts_with('$')))
+}
+
+/// Whether `name` is a function the class `class` declares: a method,
+/// generator method or accessor, a static member, the constructor, or a
+/// twin of one.
+pub fn is_member(name: &str, class: &str) -> bool {
+    let member = ["__cm_", "__cm_gen_", "__sm_", "__cmany_", "__smany_"]
+        .iter()
+        .any(|p| after(name, p, class).is_some_and(|r| r.starts_with("__")));
+    member || is_ctor(name, class)
 }
 
 /// Whether the top level of `ast` awaits (§16.2.1.5.3): a unit's init
@@ -120,8 +174,8 @@ fn builtin_module(path: &std::path::Path) -> Option<&str> {
 
 /// Record what the built-in module at `path` exports; `section` is its
 /// parsed body. Under the conservative mode, the classes a unit module
-/// exports; for the unit being compiled, its exported functions and
-/// classes by name.
+/// exports; for the unit being compiled, or for each unit module under
+/// the opaque mode, its exported functions and classes by name.
 pub(crate) fn note_exports(ast: &mut Ast, path: &std::path::Path, section: &[Stmt]) {
     let Some(module) = builtin_module(path) else {
         return;
@@ -131,11 +185,13 @@ pub(crate) fn note_exports(ast: &mut Ast, path: &std::path::Path, section: &[Stm
     if !own && !marks {
         return;
     }
+    // outside a unit, the opaque mode takes every unit module's faces
+    let faces = own || (marks && ast.units.opaque && ast.units.unit.is_none());
     for (name, class) in exported_decls(ast, section) {
         if let Some(id) = class.filter(|_| marks) {
             ast.units.exported.insert(id);
         }
-        if own {
+        if faces {
             ast.units.faces.insert(name);
         }
     }
@@ -238,4 +294,63 @@ pub(super) fn open_slots(
     slots.extend(declared);
     slots.sort();
     slots.dedup();
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{UnitMarks, is_ctor, is_member};
+
+    #[test]
+    fn members_of_a_class_and_not_of_its_namesakes() {
+        for name in [
+            "__cm_EventEmitter__emit",
+            "__cm_gen_EventEmitter__entries",
+            "__sm_EventEmitter__listenerCount",
+            "__cmany_EventEmitter__on",
+            "__new_EventEmitter",
+            "__new_EventEmitter$$anyw",
+            "__ctorany_EventEmitter",
+        ] {
+            assert!(is_member(name, "EventEmitter"), "{name}");
+        }
+        for name in [
+            "__cm_EventEmitterX__emit",
+            "__cm_gen_EventEmitterX__entries",
+            "__new_EventEmitterX",
+            "__cm_Event__emit",
+            "__cm_gen_Event__emit",
+            "EventEmitter",
+        ] {
+            assert!(!is_member(name, "EventEmitter"), "{name}");
+        }
+    }
+
+    #[test]
+    fn a_generator_method_of_a_class_whose_name_starts_gen() {
+        assert!(is_member("__cm_gen_X__m", "gen_X"));
+        assert!(is_member("__cm_gen_X__m", "X"));
+        assert!(!is_member("__cm_gen_X__m", "gen"));
+    }
+
+    #[test]
+    fn constructors_and_their_twins_only() {
+        assert!(is_ctor("__new_Readable", "Readable"));
+        assert!(is_ctor("__new_Readable$$anywv", "Readable"));
+        assert!(is_ctor("__ctorany_Readable", "Readable"));
+        assert!(!is_ctor("__cm_Readable__read", "Readable"));
+        assert!(!is_ctor("__new_ReadableState", "Readable"));
+    }
+
+    #[test]
+    fn entries_only_under_the_opaque_mode() {
+        let mut marks = UnitMarks::default();
+        marks.faces.insert("once".into());
+        marks.open.insert("EventEmitter".into());
+        assert!(!marks.is_entry("once"));
+        marks.opaque = true;
+        assert!(marks.is_entry("once"));
+        assert!(marks.is_entry("__cm_EventEmitter__on"));
+        assert!(!marks.is_entry("onceX"));
+        assert!(!marks.is_entry("__cm_Other__on"));
+    }
 }

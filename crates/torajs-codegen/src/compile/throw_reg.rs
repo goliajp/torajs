@@ -8,7 +8,8 @@
 //!   epilogue; any other return leaves x21 as it found it. Only a
 //!   function nothing but a direct call reaches signals: one whose
 //!   address is taken (a fn value, a closure's boxed entry, a vtable
-//!   or method-table row, a class drop fn) or that is a runtime helper
+//!   or method-table row, a class drop fn, a unit's entry that code
+//!   compiled apart calls) or that is a runtime helper
 //!   written in SSA (`__torajs_*`), or an owned tail copy its adapter
 //!   enters by a sibling call, may be called from the runtime or
 //!   through a pointer, whose callers read only the flag, and `main`
@@ -230,8 +231,9 @@ pub(crate) fn has_signal(block: &Block) -> bool {
 
 /// The functions a table names, so that the runtime or a pointer call
 /// may reach them: vtable rows, method-table adapters, class drop fns,
-/// async frame descriptor rows; and the bodies `__vd_` declarations are
-/// bound to, whose callers name the declaration and read only the flag.
+/// async frame descriptor rows; the bodies `__vd_` declarations are
+/// bound to, whose callers name the declaration and read only the flag;
+/// and a unit's entries, which code compiled apart from it calls.
 pub(super) fn table_rows(module: &Module) -> impl Iterator<Item = FuncId> + '_ {
     let rows = (module.vtable_globals.iter()).flat_map(|v| v.fn_ids.iter().flatten().copied());
     let methods = (module.class_layouts.iter())
@@ -242,4 +244,5 @@ pub(super) fn table_rows(module: &Module) -> impl Iterator<Item = FuncId> + '_ {
         .chain(module.class_drop_fns.iter().copied())
         .chain(frames)
         .chain(module.vd_binds.iter().map(|(_, b)| *b))
+        .chain(module.unit_entries.iter().copied())
 }

@@ -11,8 +11,9 @@
 //! hidden argument count. So a function reuses its slots only when
 //! nothing but the module's direct calls enter it, each passing at
 //! least its parameter count: its address is never taken (a fn value,
-//! a boxed entry, a table row), it is not `main`, a runtime helper
-//! written in SSA, an owned tail copy or a kept function, and it has
+//! a boxed entry, a table row, a unit's entry), it is not `main`, a
+//! runtime helper written in SSA, an owned tail copy or a kept
+//! function, and it has
 //! no hidden argument count.
 //!
 //! Built only for a module where some function takes a stack
@@ -134,6 +135,13 @@ mod tests {
         assert_eq!(of::<X86_64>(&m), [0, 0]);
         let mut m = module(7, call);
         m.kept_fns.push(WIDE);
+        assert_eq!(of::<X86_64>(&m), [0, 0]);
+    }
+
+    #[test]
+    fn a_units_entry_keeps_the_slots() {
+        let mut m = module(7, call);
+        m.unit_entries.push(WIDE);
         assert_eq!(of::<X86_64>(&m), [0, 0]);
     }
 }
