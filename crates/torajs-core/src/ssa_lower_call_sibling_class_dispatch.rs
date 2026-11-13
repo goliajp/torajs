@@ -99,7 +99,10 @@ fn lower_member_call(
     // a receiver asserted out of `any` holds whatever the `any` held,
     // so even a method of one owner goes by name below (`boxed`)
     let asserted = crate::cm_demote::asserts_out_of_any(ctx.ast, ctx.expr_types, *obj);
-    if !(asserted || lane_takes(ctx, name)) || on_process(ctx, *obj) {
+    if !(asserted || lane_takes(ctx, name))
+        || on_process(ctx, *obj)
+        || on_global_stand_in(ctx, *obj)
+    {
         return None;
     }
     let recv_id = *obj;
@@ -273,4 +276,15 @@ fn on_process(ctx: &LowerCtx<'_>, recv: ExprId) -> bool {
         _ => recv,
     };
     matches!(ctx.ast.get_expr(recv), Expr::Ident(n) if crate::modules::load_builtin::is_process(n))
+}
+
+/// Whether `recv` is a global the checker types as a stand-in object
+/// (`performance`, a native `Response` cell): no class instance, and its
+/// methods lower by name without reading it as a value
+/// (`performance.now()` while two classes own `now`).
+fn on_global_stand_in(ctx: &LowerCtx<'_>, recv: ExprId) -> bool {
+    matches!(
+        ctx.expr_types.get(&recv),
+        Some(crate::check::Type::Object(_))
+    )
 }
