@@ -1,13 +1,16 @@
 //! `tr debug unit-diff <unit file> <program.ts>` — compile the program
 //! whole against the unit's tags (`TORAJS_UNIT_TAGS`, under the
-//! conservative mode and the `__vd_` calls) and compare each function
+//! conservative mode, the `__vd_` calls and the unit modules' entries
+//! opaque, `TORAJS_UNIT_OPAQUE`) and compare each function
 //! the two have in common: its machine code, and its relocations with
 //! every target named the same way on both sides (a function by its
-//! name, a string by its bytes, a data global by its name). Slot
+//! name, a string by its bytes, a data global by its name; see `names`
+//! for the names the program spells its own way). Slot
 //! trampolines, dispatchers and the unit's init are left out. Prints
 //! how many were compared and how many agree, and each one that does
 //! not with the first offset where it parts; exits non-zero when one
-//! differs or none was compared.
+//! differs or none was compared. `TORAJS_UNIT_DIFF_DUMP=<dir>` writes
+//! both sides of each one that differs there.
 
 use std::collections::HashMap;
 use std::process::ExitCode;
@@ -21,6 +24,8 @@ use torajs_unit_build::torajs_unit::{
     ClassRow, DataRow, FieldRow, FunctionRow, RelocKind as UnitKind, RelocRow, RelocTargetRef,
     StringRow, UnitView,
 };
+
+mod names;
 
 /// One relocation, its target spelled the same way on both sides.
 type Norm = (u32, &'static str, String);
@@ -48,6 +53,7 @@ pub(crate) fn run(args: &[String]) -> ExitCode {
     unsafe {
         std::env::set_var("TORAJS_UNIT_CONSERVATIVE", "1");
         std::env::set_var("TORAJS_VD_ALIAS", "1");
+        std::env::set_var("TORAJS_UNIT_OPAQUE", "1");
         std::env::set_var("TORAJS_UNIT_TAGS", unit_path);
     }
     let Ok(target) = Target::host() else {
@@ -84,12 +90,13 @@ fn diff<I: Complete>(view: &UnitView, input: &str, target: Target) -> ExitCode {
     };
     let unit = UnitSide::of(view);
     let module_facts = I::module_facts(&m);
-    let (mut compared, mut differ) = (0usize, Vec::new());
+    // each program function the unit may hold, compiled: under its name
+    // as the unit spells it, its code and its relocations
+    let mut ours: Vec<(String, Vec<u8>, Vec<Norm>)> = Vec::new();
     for (i, f) in m.funcs.iter().enumerate() {
-        let Some(&k) = unit.by_name.get(f.name.as_str()) else {
-            continue;
-        };
-        if f.is_declaration() || skipped(&f.name, &unit.init) {
+        let name = names::unmangle(&f.name);
+        let candidate = unit.by_name.contains_key(&name) || name.contains("__closure_");
+        if !candidate || f.is_declaration() || skipped(&name, &unit.init) {
             continue;
         }
         let cf = match I::compile_module_function(f, FuncId(i as u32), &module_facts) {
@@ -99,14 +106,43 @@ fn diff<I: Complete>(view: &UnitView, input: &str, target: Target) -> ExitCode {
                 return ExitCode::from(3);
             }
         };
-        compared += 1;
+        let relocs = cf.relocs.iter().map(|r| program_reloc(&m, r)).collect();
+        ours.push((name, cf.bytes, relocs));
+    }
+    let theirs = |k: usize| -> Vec<Norm> {
         let row = view.row::<FunctionRow>(k);
-        let ours: Vec<Norm> = cf.relocs.iter().map(|r| program_reloc(&m, r)).collect();
-        let theirs: Vec<Norm> = (view.rows_in::<RelocRow>(row.relocs))
+        (view.rows_in::<RelocRow>(row.relocs))
             .map(|r| unit.reloc(view, &r))
+            .collect()
+    };
+    // the pairs a closure's number does not hide, then those it did, to
+    // a fixed point: a closure's own relocations name the next ones
+    let mut closures = names::Closures::default();
+    let pairs = |c: &names::Closures| -> Vec<(usize, usize)> {
+        (ours.iter().enumerate())
+            .filter_map(|(o, f)| Some((o, *unit.by_name.get(&c.unit_name(&f.0)?)?)))
+            .collect()
+    };
+    loop {
+        let mut learned = false;
+        for (o, k) in pairs(&closures) {
+            learned |= closures.learn(&ours[o].2, &theirs(k));
+        }
+        if !learned {
+            break;
+        }
+    }
+    let (mut compared, mut differ) = (0usize, Vec::new());
+    for (o, k) in pairs(&closures) {
+        compared += 1;
+        let (name, bytes, relocs) = &ours[o];
+        let relocs: Vec<Norm> = (relocs.iter())
+            .map(|(at, kind, t)| (*at, *kind, closures.renumber(t)))
             .collect();
-        if let Some(at) = first_difference((&cf.bytes, &ours), (row.code, &theirs)) {
-            differ.push((f.name.to_string(), at));
+        let (code, theirs) = (view.row::<FunctionRow>(k).code, theirs(k));
+        if let Some(at) = first_difference((bytes, &relocs), (code, &theirs)) {
+            dump(name, (bytes, &relocs), (code, &theirs));
+            differ.push((name.clone(), at));
         }
     }
     println!(
@@ -148,7 +184,7 @@ fn tag_rows(view: &UnitView, m: &Module) -> [(usize, usize); 2] {
     for c in view.rows::<ClassRow>() {
         let row = m.class_layouts.get(c.tag as usize - 1);
         let same = row.is_some_and(|r| match c.is_named {
-            true => r.is_named && r.class_name == c.name,
+            true => r.is_named && names::unmangle(&r.class_name) == c.name,
             false => {
                 let ours = r.field_metadata.iter().map(|f| f.name.lossy());
                 let theirs = view.rows_in::<FieldRow>(c.fields).map(|f| f.name);
@@ -191,6 +227,32 @@ fn first_difference(a: (&[u8], &[Norm]), b: (&[u8], &[Norm])) -> Option<usize> {
     }
 }
 
+/// Under `TORAJS_UNIT_DIFF_DUMP=<dir>`, write each side of a function
+/// that differs into `<dir>/<name>.{prog,unit}`: its code as hex words
+/// (what `llvm-mc --disassemble` reads), then its relocations as `#`
+/// comments.
+fn dump(name: &str, prog: (&[u8], &[Norm]), unit: (&[u8], &[Norm])) {
+    let Some(dir) = std::env::var_os("TORAJS_UNIT_DIFF_DUMP") else {
+        return;
+    };
+    for (side, (code, relocs)) in [("prog", prog), ("unit", unit)] {
+        let mut text = String::new();
+        for (i, w) in code.chunks(4).enumerate() {
+            let hex: Vec<String> = w.iter().map(|b| format!("{b:#04x}")).collect();
+            text.push_str(&format!("{} # {:#x}\n", hex.join(" "), i * 4));
+        }
+        let mut relocs = relocs.to_vec();
+        relocs.sort();
+        for (at, kind, target) in relocs {
+            text.push_str(&format!("# reloc {at:#x} {kind} {target}\n"));
+        }
+        let path = std::path::Path::new(&dir).join(format!("{name}.{side}"));
+        if let Err(e) = std::fs::write(&path, text) {
+            eprintln!("error: cannot write `{}`: {e}", path.display());
+        }
+    }
+}
+
 fn program_reloc(m: &Module, r: &Reloc) -> Norm {
     let indexed = |s: &str, p: &str| s.strip_prefix(p).and_then(|n| n.parse::<usize>().ok());
     let name = |n: usize| m.func_name(FuncId(n as u32)).to_string();
@@ -224,7 +286,7 @@ fn program_reloc(m: &Module, r: &Reloc) -> Norm {
         RelocKind::Pc32 { target_sym } => ("pc32", sym(target_sym)),
         RelocKind::AbsPtr64 { target_sym } => ("abs64", sym(target_sym)),
     };
-    (r.byte_offset, kind, target)
+    (r.byte_offset, kind, names::unmangle(&target))
 }
 
 fn string_text(kind: &str, bytes: &[u8], latin1: bool) -> String {

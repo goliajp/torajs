@@ -105,6 +105,7 @@ pub fn resolve_imports(
     let own = cjs::entry::scan(ast);
     let walk = |ast: &mut Ast, off| walk::walk(ast, &own.0, base_dir, entry, conditions, off);
     let (mut files, builtin_exprs, builtin_decls, test_decls, cjs) = dyn_body::resolve(ast, walk)?;
+    crate::ast::unit_marks::tags::name_hidden(&mut ast.units.tags, &builtin_decls);
     crate::ast::lower_builtin_wrapper_calls(ast, &builtin_exprs, &builtin_decls, &test_decls);
     cjs::link(ast, (own, cjs), base_dir, entry, conditions, &mut files)?;
     Ok(files)
