@@ -179,7 +179,7 @@ fn class_names(ast: &Ast, watch: &HashSet<String>) -> HashSet<String> {
 
 /// Some declaration anywhere in the program — statement-level or in
 /// an arrow's parameter list or body — binds `target`.
-fn binds_anywhere(ast: &Ast, target: &str) -> bool {
+pub(crate) fn binds_anywhere(ast: &Ast, target: &str) -> bool {
     bound_in(&ast.stmts, target)
         || ast.exprs.iter().any(|e| match e {
             Expr::ArrowFn { params, body, .. } => {
