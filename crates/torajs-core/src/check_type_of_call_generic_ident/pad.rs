@@ -80,7 +80,7 @@ pub(super) fn try_pad(
         .map(|tp| subst.get(tp).cloned().unwrap())
         .collect();
     let resolved_ret =
-        match super::rederived_ret::rederived_ret(checker, ast, name, type_params, &type_args) {
+        match super::rederived_ret::rederived_ret_of(checker, ast, name, type_params, &type_args) {
             Some((_, ty)) => ty,
             None => substitute_typevars(ret, &subst),
         };

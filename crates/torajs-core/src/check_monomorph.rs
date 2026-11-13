@@ -272,7 +272,8 @@ pub(crate) fn process_one_generic(
             .collect();
         let (new_params, new_return_type, new_body, id_map) =
             clone_spec_body(owned_ast, params, return_type, body, &subst);
-        let rederived = rederived_ret(c, owned_ast, &name, type_params, &type_args);
+        let decl = (&params[..], return_type.as_deref(), &body[..]);
+        let rederived = rederived_ret(c, owned_ast, (&name, decl), type_params, &type_args);
         let new_return_type = (rederived.as_ref().map(|r| r.0.clone())).or(new_return_type);
         // Type-level signature for the checker: substitute the
         // ORIGINAL generic signature's typevars with the inferred

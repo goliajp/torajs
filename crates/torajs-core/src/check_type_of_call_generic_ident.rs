@@ -213,7 +213,7 @@ pub(crate) fn try_match(
             .map(|tp| subst.get(tp).cloned().unwrap())
             .collect();
         let resolved_ret =
-            match rederived_ret::rederived_ret(checker, ast, name, &type_params, &type_args) {
+            match rederived_ret::rederived_ret_of(checker, ast, name, &type_params, &type_args) {
                 Some((_, ty)) => ty,
                 None => substitute_typevars(&ret, &subst),
             };

@@ -19,10 +19,40 @@ use std::collections::HashMap;
 use crate::ast::{Ast, Param, Stmt, infer_return_ann};
 use crate::check::{Checker, Type};
 
-/// The return of `name` instantiated at `type_args`, as the annotation
-/// the specialization declares and the type its callers read, or
-/// `None` when the instantiation keeps the declaration's `any`.
+/// The parameters, the declared return and the body of one function
+/// declaration.
+pub(crate) type FnParts<'a> = (&'a [Param], Option<&'a str>, &'a [Stmt]);
+
+/// The return of `name`, declared `decl`, instantiated at `type_args`,
+/// as the annotation the specialization declares and the type its
+/// callers read, or `None` when the instantiation keeps the
+/// declaration's `any`.
 pub(crate) fn rederived_ret(
+    checker: &Checker,
+    ast: &Ast,
+    (name, decl): (&str, FnParts<'_>),
+    type_params: &[String],
+    type_args: &[Type],
+) -> Option<(String, Type)> {
+    let (params, return_type, body) = decl;
+    if !ast.rederived_ret_fns.contains(name) || return_type != Some("any") {
+        return None;
+    }
+    let ann = rederive(ast, params, body, type_params, type_args)?;
+    let ty = crate::check_type_ann::resolve_type_ann_full(
+        &ann,
+        &checker.aliases,
+        &[],
+        &checker.generic_alias_decls,
+    )?;
+    Some((ann, ty))
+}
+
+/// [`rederived_ret`] for a call site, which names the function only:
+/// its declaration is the last one of that name, as for the
+/// monomorphizer's generics table (a later declaration replaces an
+/// earlier one, §16.1.7).
+pub(crate) fn rederived_ret_of(
     checker: &Checker,
     ast: &Ast,
     name: &str,
@@ -32,24 +62,17 @@ pub(crate) fn rederived_ret(
     if !ast.rederived_ret_fns.contains(name) {
         return None;
     }
-    let (params, body) = ast.stmts.iter().find_map(|s| match s {
+    let decl = ast.stmts.iter().rev().find_map(|s| match s {
         Stmt::FnDecl {
             name: n,
             params,
             return_type,
             body,
             ..
-        } if n == name && return_type.as_deref() == Some("any") => Some((params, body)),
+        } if n == name => Some((&params[..], return_type.as_deref(), &body[..])),
         _ => None,
     })?;
-    let ann = rederive(ast, params, body, type_params, type_args)?;
-    let ty = crate::check_type_ann::resolve_type_ann_full(
-        &ann,
-        &checker.aliases,
-        &[],
-        &checker.generic_alias_decls,
-    )?;
-    Some((ann, ty))
+    rederived_ret(checker, ast, (name, decl), type_params, type_args)
 }
 
 /// The sniff over `body` with each type variable spelled by its argument.
