@@ -17,6 +17,7 @@
 
 use super::super::{Ast, toplevel_binds};
 use super::abort_src::{ABORT_SRC, ABORT_TIMEOUT_SRC};
+use super::event_kinds_src::{ERROR_SRC, REJECTION_SRC};
 use super::event_src::{CUSTOM_SRC, EVENT_SRC, NO_SIGNAL_CHECK, SIGNAL_CHECK, SIGNAL_FOLLOW};
 
 pub(super) const EVENT: &str = "Event";
@@ -24,6 +25,8 @@ pub(super) const TARGET: &str = "EventTarget";
 pub(super) const SIGNAL: &str = "AbortSignal";
 pub(super) const CONTROLLER: &str = "AbortController";
 pub(super) const CUSTOM: &str = "CustomEvent";
+pub(super) const ERROR: &str = "ErrorEvent";
+pub(super) const REJECTION: &str = "PromiseRejectionEvent";
 
 /// Run only for a program that spells one of the names (the entry scan
 /// of `injected_globals`); answers the names the injected classes are
@@ -39,8 +42,18 @@ pub(super) fn inject(ast: &mut Ast) -> (Vec<&'static str>, Option<&'static str>)
         super::reads_through_global_object(ast, name) || free.iter().any(|n| n == name)
     };
     let abort = read(SIGNAL) || read(CONTROLLER);
-    let custom = read(CUSTOM);
-    if !abort && !custom && !read(EVENT) && !read(TARGET) {
+    let kinds = [
+        (read(CUSTOM), CUSTOM, "__CustomEvent", CUSTOM_SRC),
+        (read(ERROR), ERROR, "__ErrorEvent", ERROR_SRC),
+        (
+            read(REJECTION),
+            REJECTION,
+            "__PromiseRejectionEvent",
+            REJECTION_SRC,
+        ),
+    ];
+    let kind_read = kinds.iter().any(|k| k.0);
+    if !abort && !kind_read && !read(EVENT) && !read(TARGET) {
         return (Vec::new(), None);
     }
     let mut bindings = vec![
@@ -65,9 +78,9 @@ pub(super) fn inject(ast: &mut Ast) -> (Vec<&'static str>, Option<&'static str>)
             .replace("$SIGNAL_CHECK", NO_SIGNAL_CHECK)
             .replace("$SIGNAL_FOLLOW", "")
     };
-    if custom {
-        let b = Binding::of(ast, CUSTOM, "__CustomEvent");
-        src.push_str(&CUSTOM_SRC.replace("$V", b.class));
+    for (_, name, hidden, kind_src) in kinds.into_iter().filter(|k| k.0) {
+        let b = Binding::of(ast, name, hidden);
+        src.push_str(&kind_src.replace("$V", b.class));
         bindings.push(b);
     }
     src = src

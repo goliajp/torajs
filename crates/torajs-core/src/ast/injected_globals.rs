@@ -2,9 +2,9 @@
 //! injected TypeScript (`crypto`, `DOMException`, `URL`,
 //! `URLSearchParams`, `TextEncoder`, `TextDecoder`, `Headers`, `Response`,
 //! `fetch`, `atob`, `btoa`, `navigator`, `structuredClone`, `Event`,
-//! `CustomEvent`, `EventTarget`, `AbortSignal`, `AbortController`, `Blob`,
-//! `File`): the injection is a top-level binding, not a property of the
-//! global object.
+//! `CustomEvent`, `ErrorEvent`, `PromiseRejectionEvent`, `EventTarget`,
+//! `AbortSignal`, `AbortController`, `Blob`, `File`): the injection is a
+//! top-level binding, not a property of the global object.
 //! `crypto.subtle` comes only with a program that also spells `subtle`,
 //! its key operations only with one that also spells `importKey`,
 //! `encrypt` or `decrypt`, and HMAC only with one that then also spells
@@ -93,7 +93,9 @@ pub fn inject_web_globals(ast: &mut Ast) {
             | inject_event::TARGET
             | inject_event::SIGNAL
             | inject_event::CONTROLLER
-            | inject_event::CUSTOM => event = true,
+            | inject_event::CUSTOM
+            | inject_event::ERROR
+            | inject_event::REJECTION => event = true,
             inject_blob::BLOB | inject_blob::FILE => blob = true,
             _ => {}
         }
@@ -330,6 +332,7 @@ pub(super) fn splice_in_front(ast: &mut Ast, src: &str) {
 
 mod abort_src;
 mod blob_src;
+mod event_kinds_src;
 mod event_src;
 mod fetch_demand;
 pub(crate) mod fetch_direct;

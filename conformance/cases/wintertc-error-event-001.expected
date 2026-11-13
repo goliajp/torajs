@@ -1,0 +1,5 @@
+error "" "" 0 0 null [object ErrorEvent] true
+m f.js 3 4 true true [object ErrorEvent]
+got dispatched
+function ErrorEvent
+2 4294967295
