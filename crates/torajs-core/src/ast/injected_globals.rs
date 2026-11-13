@@ -220,7 +220,17 @@ pub(super) fn parse_in_front(ast: &mut Ast, src: &str, what: &str) {
         crate::modules::splice::clear_injected_spans(s);
     }
     let injected: Vec<Stmt> = ast.stmts.split_off(offset);
+    record_classes(ast, &injected);
     ast.stmts.splice(0..0, injected);
+}
+
+/// Records the classes an injected source declared.
+fn record_classes(ast: &mut Ast, injected: &[Stmt]) {
+    for s in injected {
+        if let Stmt::ClassDecl { name, .. } = s {
+            ast.injected_source_classes.insert(name.clone());
+        }
+    }
 }
 
 /// The kernel that defines a property on the global object.
@@ -314,6 +324,7 @@ pub(super) fn splice_in_front(ast: &mut Ast, src: &str) {
         crate::modules::splice::clear_injected_spans(s);
     }
     let injected: Vec<Stmt> = ast.stmts.split_off(offset);
+    record_classes(ast, &injected);
     ast.stmts.splice(0..0, injected);
 }
 

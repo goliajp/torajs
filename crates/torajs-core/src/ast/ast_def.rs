@@ -918,6 +918,8 @@ pub struct Ast {
     /// `%Object.prototype%` when there is none; the runtime cannot tell
     /// an injected class from a user one by shape.
     pub intrinsic_classes: std::collections::HashSet<String>,
+    /// Classes a web global's injected source declares (`injected_globals`).
+    pub injected_source_classes: std::collections::HashSet<String>,
     /// K4 of the same RFC — the user's code names a re-parenting write
     /// (`ast::census_program_reparents`); typed class dispatch then
     /// tests the instance's `FLAG_OBJ_USER_PROTO` before going static.
