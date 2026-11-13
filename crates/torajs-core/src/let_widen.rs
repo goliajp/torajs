@@ -56,6 +56,7 @@ mod facts;
 mod family;
 mod objlit;
 mod push;
+mod scalar;
 mod spec;
 mod twin;
 mod walk;
@@ -247,6 +248,7 @@ impl Walker<'_> {
         if let Some(types) = self.types
             && (types.get(&value) == Some(&Type::Any) && types.get(&init) != Some(&Type::Any)
                 || twin_classes_meet(types.get(&init), types.get(&value))
+                || scalar::scalars_meet(types.get(&init), types.get(&value))
                 || objlit::literal_layouts_meet(self.ast, types, init, value))
         {
             self.out.insert(init);

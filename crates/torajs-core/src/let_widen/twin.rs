@@ -24,7 +24,8 @@ use crate::check_assign_target::twin_field::twin_join;
 impl Walker<'_> {
     /// `recv.f = value` / `recv[i] = value` on a binding without an
     /// annotation whose initializer is an object literal or an array,
-    /// or on a field or element read off one: widened when `value` meets the field's or element's class.
+    /// or on a field or element read off one: widened when `value` meets the field's or element's class,
+    /// or is a primitive of another type than it (`super::scalar`).
     pub(super) fn scan_twin_store(&mut self, target: ExprId, value: ExprId) {
         let Some(types) = self.types else { return };
         let (recv, field) = match self.ast.get_expr(target) {
@@ -48,7 +49,10 @@ impl Walker<'_> {
             (Some(Type::Array(el)), None) => Some(&**el),
             _ => None,
         };
-        if slot.is_some_and(|slot| twin_meet(types, self.ast, slot, value)) {
+        if slot.is_some_and(|slot| {
+            twin_meet(types, self.ast, slot, value)
+                || super::scalar::scalars_meet(Some(slot), types.get(&value))
+        }) {
             self.out.insert(init);
         }
     }
