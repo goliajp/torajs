@@ -74,6 +74,10 @@ pub(crate) struct ModuleScans {
     /// member-base position (`ssa_lower_member_fn_intro::restricted`),
     /// filled by the first `caller` / `arguments` access.
     pub(crate) fn_value_escapes: std::cell::OnceCell<std::collections::HashSet<String>>,
+    /// The classes whose instances may answer a `Symbol.toStringTag`,
+    /// filled by the first class instance `.toString()` call.
+    pub(crate) to_string_tag:
+        std::cell::OnceCell<crate::ssa_lower_call_universal_methods::to_string_tag::TagClasses>,
 }
 
 impl ModuleScans {
@@ -106,6 +110,7 @@ impl ModuleScans {
             closure_releases: std::cell::Cell::new(false),
             process_end: None,
             fn_value_escapes: std::cell::OnceCell::new(),
+            to_string_tag: std::cell::OnceCell::new(),
         }
     }
 }

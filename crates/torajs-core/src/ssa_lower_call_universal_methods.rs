@@ -38,6 +38,8 @@ use crate::ast::{Expr, ExprId};
 use crate::ssa::{InstKind, Operand, Type};
 use crate::ssa_lower::LowerCtx;
 
+pub(crate) mod to_string_tag;
+
 /// Try to lower a `<recv>.{valueOf | hasOwnProperty |
 /// propertyIsEnumerable | isPrototypeOf | toString}(...)` call.
 pub(crate) fn try_lower(
@@ -194,7 +196,9 @@ fn try_value_of(
 /// helper, not an injected class method, so `toString` never
 /// enters `method_owners` and pollutes the checker's resolution of
 /// a plain `x.toString()` on a primitive / any / unrelated class);
-/// non-Error Obj folds to `"[object Object]"` per ES §19.1.3.6.
+/// another class instance asks the runtime for Object.prototype.toString's
+/// answer (a `Symbol.toStringTag` getter), and a plain struct folds to
+/// `"[object Object]"` per ES §19.1.3.6.
 /// Primitives park the lowered receiver + fall through to
 /// number_methods so `toFixed / toString(radix)` etc. take over
 /// (chunk 555 single-eval).
@@ -206,8 +210,9 @@ fn try_to_string(
     args: &[ExprId],
 ) -> Option<Operand> {
     if is_obj {
-        if let Some(cname) = crate::ssa_lower_member_obj_field::class_name_of_expr(ctx, recv_id)
-            && ctx.class_is_error_derived(&cname)
+        let class = crate::ssa_lower_member_obj_field::class_name_of_expr(ctx, recv_id);
+        if let Some(cname) = &class
+            && ctx.class_is_error_derived(cname)
         {
             // S304 — lower-and-drop trailing args (toString is 0-arg).
             for &a in args.iter() {
@@ -234,6 +239,30 @@ fn try_to_string(
         for &a in args.iter() {
             let _ = ctx.lower_expr(a);
         }
+        // a class instance, which reaches this arm only without a
+        // `toString` of its own, answers Object.prototype.toString's
+        // `[object <tag>]`: its class, a parent or a subclass may give
+        // `Symbol.toStringTag`, which only the runtime reads. An
+        // instance no tag can reach keeps the literal rather than
+        // linking the runtime's ToString.
+        if let Some(cname) = &class
+            && may_tag(ctx, cname)
+        {
+            let raw =
+                ctx.f
+                    .append_inst(ctx.cur_block, InstKind::PtrToInt(recv_op), Type::I64, None);
+            let v = ctx.f.append_inst(
+                ctx.cur_block,
+                InstKind::Call(
+                    ctx.intrinsics.any_to_str,
+                    vec![Operand::ConstI64(4), Operand::Value(raw)],
+                ),
+                Type::Str,
+                None,
+            );
+            ctx.emit_throw_check(None);
+            return Some(Operand::Value(v));
+        }
         let v = ctx.intern_string_literal("[object Object]");
         return Some(Operand::Value(v));
     }
@@ -243,6 +272,12 @@ fn try_to_string(
     // (`getNum().toString()` evaluated its call twice pre-555).
     ctx.redispatch_lowered = Some((recv_id, recv_op));
     None
+}
+
+fn may_tag(ctx: &LowerCtx<'_>, class: &str) -> bool {
+    let ast = ctx.ast;
+    let tags = (ctx.scans.to_string_tag).get_or_init(|| to_string_tag::TagClasses::of(ast));
+    tags.may_tag(ast, class)
 }
 
 /// RFC 20260716 刀 13 / 刀 20 — typed-Str / -Substr
