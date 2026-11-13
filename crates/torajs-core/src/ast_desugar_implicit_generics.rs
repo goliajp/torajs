@@ -34,9 +34,12 @@
 //! `binds_to_params`, `infer_expr_ann_with`, `body_has_value_return`,
 //! `infer_return_ann`, `AstExprsView`.
 
+mod any_factories;
 mod declared_sigs;
 
 use std::collections::HashSet;
+
+use any_factories::{always_any_factories, annotate_untyped_any};
 
 use crate::ast::implicit_generics_infer_call::object_type_seeds::object_type_seeds;
 use crate::ast::{
@@ -260,30 +263,6 @@ fn unwritten_returns(stmts: &[Stmt]) -> std::collections::HashSet<String> {
             } => Some(name.clone()),
             _ => None,
         })
-        .collect()
-}
-
-/// Annotate every untyped non-rest param `any`.
-fn annotate_untyped_any(params: &mut [Param]) {
-    for p in params.iter_mut() {
-        if p.type_ann.is_none() && !p.is_rest {
-            p.type_ann = Some("any".to_string());
-        }
-    }
-}
-
-/// …and, whatever the program spells, the factories a runtime
-/// consumer constructs through (`factory_always_admitted`).
-fn always_any_factories(ast: &Ast) -> std::collections::HashSet<String> {
-    let heirs = crate::ssa_lower_boxed_entry::promise_heir_classes(ast);
-    ast.stmts
-        .iter()
-        .filter_map(|s| match s {
-            Stmt::FnDecl { name, .. } => name.strip_prefix("__new_"),
-            _ => None,
-        })
-        .filter(|c| crate::ssa_lower_boxed_entry::factory_always_admitted(ast, &heirs, c))
-        .map(|c| format!("__new_{c}"))
         .collect()
 }
 
