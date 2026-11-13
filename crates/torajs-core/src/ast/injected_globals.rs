@@ -7,8 +7,9 @@
 //! top-level binding, not a property of the global object.
 //! `crypto.subtle` comes only with a program that also spells `subtle`,
 //! its key operations only with one that also spells `importKey`,
-//! `encrypt` or `decrypt`, and HMAC only with one that then also spells
-//! `sign` or `verify`.
+//! `encrypt`, `decrypt`, `generateKey`, `exportKey` or `jwk`, and HMAC
+//! only with one that then also spells `sign` or `verify` (or one of the
+//! last three).
 //!
 //! - `globalThis.<name>` becomes the bare name in the G1 desugar
 //!   (`globalthis_member`), so a program that reads the name only
@@ -33,7 +34,7 @@ const GLOBAL: &str = "globalThis";
 pub fn inject_web_globals(ast: &mut Ast) {
     use text_codec::{DECODER, ENCODER};
     let (mut crypto, mut dom, mut url, mut params) = (false, false, false, false);
-    let (mut subtle, mut keys, mut hmac) = (false, false, false);
+    let mut subtle_parts = 0u8;
     let mut params_spelled = false;
     let (mut fetch, mut headers, mut response) = (false, false, false);
     let (mut enc, mut dec) = (false, false);
@@ -45,22 +46,12 @@ pub fn inject_web_globals(ast: &mut Ast) {
     for e in &ast.exprs {
         let n = match e {
             Expr::Ident(n) | Expr::Member { name: n, .. } | Expr::New { class_name: n, .. } => n,
-            // a computed key may read `searchParams` by this string
-            Expr::String(s) if s == url::SEARCH_PARAMS => {
-                params = true;
-                continue;
-            }
-            // and `crypto["subtle"]` by this one
-            Expr::String(s) if s == inject_crypto::SUBTLE => {
-                subtle = true;
-                continue;
-            }
-            Expr::String(s) if inject_crypto::KEY_NAMES.iter().any(|&k| s == k) => {
-                keys = true;
-                continue;
-            }
-            Expr::String(s) if inject_crypto::HMAC_NAMES.iter().any(|&k| s == k) => {
-                hmac = true;
+            // a computed key may read `searchParams` by this string, and
+            // `crypto["subtle"]` (or a key operation, or a format) by the
+            // strings `spelled` knows
+            Expr::String(s) => {
+                params |= s == url::SEARCH_PARAMS;
+                subtle_parts |= inject_crypto::spelled(s.as_bytes());
                 continue;
             }
             _ => continue,
@@ -72,12 +63,8 @@ pub fn inject_web_globals(ast: &mut Ast) {
             url::PARAMS => (params, params_spelled) = (true, true),
             url::HIDDEN_PARAMS => params = true,
             url::SEARCH_PARAMS if matches!(e, Expr::Member { .. }) => params = true,
-            inject_crypto::SUBTLE if matches!(e, Expr::Member { .. }) => subtle = true,
-            n if matches!(e, Expr::Member { .. }) && inject_crypto::KEY_NAMES.contains(&n) => {
-                keys = true
-            }
-            n if matches!(e, Expr::Member { .. }) && inject_crypto::HMAC_NAMES.contains(&n) => {
-                hmac = true
+            n if matches!(e, Expr::Member { .. }) && inject_crypto::spelled(n.as_bytes()) != 0 => {
+                subtle_parts |= inject_crypto::spelled(n.as_bytes())
             }
             n if n == ENCODER.name || n == ENCODER.hidden => enc = true,
             n if n == DECODER.name || n == DECODER.hidden => dec = true,
@@ -108,7 +95,7 @@ pub fn inject_web_globals(ast: &mut Ast) {
     // the calls answer the native response cell, and nothing is injected
     let native = fetch && fetch_native::native(ast, direct.as_ref());
     // the injected crypto object calls the DOMException factory
-    if crypto && inject_crypto::inject(ast, subtle, subtle && keys, subtle && keys && hmac) {
+    if crypto && inject_crypto::inject(ast, subtle_parts) {
         dom = true;
     }
     // both functions throw through the DOMException factory

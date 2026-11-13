@@ -1,0 +1,21 @@
+aes-raw buffer 0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15
+aes-jwk resolved {"alg":"A128GCM","ext":true,"k":"AAECAwQFBgcICQoLDA0ODw","key_ops":["encrypt","decrypt"],"kty":"oct"}
+aes192-jwk resolved {"alg":"A192GCM","ext":true,"k":"AAECAwQFBgcICQoLDA0ODxAREhMUFRYX","key_ops":["wrapKey"],"kty":"oct"}
+aes256-jwk resolved {"alg":"A256GCM","ext":true,"k":"__________________________________________8","key_ops":["encrypt"],"kty":"oct"}
+hmac-raw buffer 1,2,3,4,5
+hmac-jwk resolved {"alg":"HS384","ext":true,"k":"AQIDBAU","key_ops":["sign","verify"],"kty":"oct"}
+hmac256-jwk resolved {"alg":"HS256","ext":true,"k":"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA","key_ops":["sign"],"kty":"oct"}
+hmac512-jwk resolved {"alg":"HS512","ext":true,"k":"-vs","key_ops":["verify"],"kty":"oct"}
+not-extractable-raw true InvalidAccessError
+not-extractable-jwk true InvalidAccessError
+not-extractable-pkcs8 true InvalidAccessError
+spki true NotSupportedError
+pkcs8-hmac true NotSupportedError
+bogus-format true TypeError
+not-a-key true TypeError
+alg,ext,k,key_ops,kty true true
+usages-pushed ["encrypt","decrypt"] 3
+false true
+32 A256GCM 43 ["encrypt","decrypt"] true oct
+4,5,6
+HS512 171 128
