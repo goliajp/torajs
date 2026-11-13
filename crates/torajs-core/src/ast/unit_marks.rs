@@ -35,15 +35,59 @@ const UNIT_MODULES: [&str; 5] = [
     "http",
 ];
 
+/// The name of the unit the injected `Error` hierarchy compiles to: it
+/// has no module source, and its symbols are named `__tb_error__`.
+pub const ERROR_UNIT: &str = "error";
+
+/// What a unit is compiled from.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum UnitSource {
+    /// The source of the built-in module the unit is named after.
+    Module,
+    /// The `Error` hierarchy the class injection synthesizes, every
+    /// class of it, each class's prologue an init of its own.
+    ErrorHierarchy,
+}
+
 /// The built-in module compiled on its own as a unit: its name
-/// (`events`) and the count of class tags the units before it hold.
+/// (`events`), the count of class tags the units before it hold, and
+/// what it is compiled from.
 #[derive(Debug, Clone)]
 pub struct UnitSpec {
     pub module: String,
     pub tag_base: u32,
+    pub source: UnitSource,
 }
 
 impl UnitSpec {
+    /// The unit `name` names: [`ERROR_UNIT`] the injected hierarchy,
+    /// any other name the built-in module of that name.
+    pub fn named(name: &str, tag_base: u32) -> UnitSpec {
+        let source = if name == ERROR_UNIT {
+            UnitSource::ErrorHierarchy
+        } else {
+            UnitSource::Module
+        };
+        UnitSpec {
+            module: name.to_string(),
+            tag_base,
+            source,
+        }
+    }
+
+    /// The function a class's prologue lowers to when the unit splits
+    /// it by class: `__tb_error__init_<class>`.
+    pub fn class_init_name(&self, class: &str) -> String {
+        format!("{}_{class}", self.init_name())
+    }
+
+    /// Whether `name` is the init of one class's prologue: only a unit
+    /// whose source is the injected hierarchy has such inits.
+    pub fn is_class_init(&self, name: &str) -> bool {
+        self.source == UnitSource::ErrorHierarchy
+            && (name.strip_prefix(&self.init_name())).is_some_and(|r| r.starts_with('_'))
+    }
+
     /// The prefix of the symbols the unit names for itself:
     /// `__tb_<module>__`, a `/` in the module's name spelled `_`.
     pub fn prefix(&self) -> String {
@@ -197,6 +241,21 @@ pub(crate) fn note_exports(ast: &mut Ast, path: &std::path::Path, section: &[Stm
     }
 }
 
+/// Record what the unit compiled from the injected hierarchy exports:
+/// every class of `injected`, and the init of each one's prologue.
+pub(crate) fn note_error_hierarchy(ast: &mut Ast, injected: &[Stmt]) {
+    let Some(unit) = ast.units.unit.clone() else {
+        return;
+    };
+    for s in injected {
+        if let Stmt::ClassDecl { name, decl_id, .. } = s {
+            ast.units.exported.insert(*decl_id);
+            ast.units.faces.insert(name.clone());
+            ast.units.faces.insert(unit.class_init_name(name));
+        }
+    }
+}
+
 /// The function and class declarations of `section` its exports name:
 /// each one's name, and a class's `decl_id`.
 fn exported_decls(ast: &Ast, section: &[Stmt]) -> Vec<(String, Option<u32>)> {
@@ -298,7 +357,23 @@ pub(super) fn open_slots(
 
 #[cfg(test)]
 mod tests {
-    use super::{UnitMarks, is_ctor, is_member};
+    use super::{ERROR_UNIT, UnitMarks, UnitSource, UnitSpec, is_ctor, is_member};
+
+    #[test]
+    fn only_the_hierarchy_unit_splits_its_prologue_by_class() {
+        let error = UnitSpec::named(ERROR_UNIT, 0);
+        assert_eq!(error.source, UnitSource::ErrorHierarchy);
+        assert_eq!(
+            error.class_init_name("TypeError"),
+            "__tb_error__init_TypeError"
+        );
+        assert!(error.is_class_init("__tb_error__init_TypeError"));
+        assert!(!error.is_class_init("__tb_error__init"));
+        assert!(!error.is_class_init("__tb_error__initX"));
+        let events = UnitSpec::named("events", 0);
+        assert_eq!(events.source, UnitSource::Module);
+        assert!(!events.is_class_init("__tb_events__init_EventEmitter"));
+    }
 
     #[test]
     fn members_of_a_class_and_not_of_its_namesakes() {

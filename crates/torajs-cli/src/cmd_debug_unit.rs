@@ -1,9 +1,10 @@
-//! `tr debug unit <module> [--tag-base <n>] [--out <file>]` — compile
-//! the built-in module `<module>` on its own as a unit for this machine
-//! and print how many functions it compiled to and what their
-//! relocations name, by kind. With `--out`, write the unit's export
-//! data to `<file>`, read it back, and check its function and
-//! relocation counts against the compile.
+//! `tr debug unit <module> [--tag-base <n>] [--out <file>] [--list]` —
+//! compile the built-in module `<module>` (`error`: the injected `Error`
+//! hierarchy) on its own as a unit for this machine and print how many
+//! functions it compiled to and what their relocations name, by kind.
+//! With `--out`, write the unit's export data to `<file>`, read it back,
+//! and check its function and relocation counts against the compile.
+//! With `--list`, print each function and each named class's tag.
 
 use std::process::ExitCode;
 
@@ -17,6 +18,7 @@ pub(crate) fn run(args: &[String]) -> ExitCode {
     let mut name: Option<&str> = None;
     let mut tag_base = 0u32;
     let mut out: Option<&str> = None;
+    let mut list = false;
     let mut i = 0;
     while i < args.len() {
         match args[i].as_str() {
@@ -40,6 +42,10 @@ pub(crate) fn run(args: &[String]) -> ExitCode {
                     return ExitCode::from(2);
                 }
             },
+            "--list" => {
+                list = true;
+                i += 1;
+            }
             other if !other.starts_with('-') && name.is_none() => {
                 name = Some(other);
                 i += 1;
@@ -51,7 +57,7 @@ pub(crate) fn run(args: &[String]) -> ExitCode {
         }
     }
     let Some(name) = name else {
-        eprintln!("USAGE: tr debug unit <module> [--tag-base <n>] [--out <file>]");
+        eprintln!("USAGE: tr debug unit <module> [--tag-base <n>] [--out <file>] [--list]");
         return ExitCode::from(2);
     };
     let Ok(target) = Target::host() else {
@@ -59,8 +65,8 @@ pub(crate) fn run(args: &[String]) -> ExitCode {
         return ExitCode::from(2);
     };
     match target.isa() {
-        Isa::Aarch64 => report::<Arm64>(name, (tag_base, out), target),
-        Isa::X86_64 => report::<isa::X86_64>(name, (tag_base, out), target),
+        Isa::Aarch64 => report::<Arm64>(name, (tag_base, out, list), target),
+        Isa::X86_64 => report::<isa::X86_64>(name, (tag_base, out, list), target),
         Isa::Wasm32 => {
             eprintln!("error: tr has no code generator for `{target}` yet");
             ExitCode::from(2)
@@ -70,7 +76,7 @@ pub(crate) fn run(args: &[String]) -> ExitCode {
 
 fn report<I: Complete>(
     name: &str,
-    (tag_base, out): (u32, Option<&str>),
+    (tag_base, out, list): (u32, Option<&str>, bool),
     target: Target,
 ) -> ExitCode {
     let Some(image) = crate::runtime_image::for_target(target) else {
@@ -110,12 +116,37 @@ fn report<I: Complete>(
     for n in &names {
         println!("    {n}");
     }
+    if list {
+        print_list(&unit);
+    }
     let code = match out {
         Some(path) => write_out(&unit, image, path),
         None => ExitCode::SUCCESS,
     };
     std::mem::forget(unit); // the process exits next
     code
+}
+
+/// Each function of `unit` (bytes, relocations, `entry` when a program
+/// calls it), then each named class with its tag.
+fn print_list(unit: &Unit) {
+    let m = &unit.module;
+    let entries: Vec<_> = m.unit_entries.iter().map(|f| m.func_name(*f)).collect();
+    for (id, cf) in &unit.funcs {
+        let name = m.func_name(*id);
+        let entry = if entries.contains(&name) {
+            " entry"
+        } else {
+            ""
+        };
+        let (bytes, relocs) = (cf.bytes.len(), cf.relocs.len());
+        println!("  fn {name} {bytes} B {relocs} relocs{entry}");
+    }
+    for (i, c) in m.class_layouts.iter().enumerate() {
+        if c.is_named {
+            println!("  class {} tag {}", c.class_name, i + 1);
+        }
+    }
 }
 
 /// Write `unit`'s export data to `path`, read the file back and check

@@ -57,6 +57,7 @@ mod class_globals;
 mod class_globals_register;
 mod class_globals_shadow;
 mod class_globals_shadow_decls;
+mod class_globals_unit;
 mod class_private_touch;
 pub(crate) mod class_unit;
 mod class_unit_admit;
@@ -347,7 +348,8 @@ pub use arrow_arguments_alias::alias_arrow_arguments;
 pub(crate) use build_factory::build_factory_body;
 pub use builtin_global_assign::demote_assigned_builtin_globals;
 pub use class_globals::{
-    CLASS_PROLOGUE_FN, class_display_name, rewrite_class_expr_self_names, synthesize_class_globals,
+    CLASS_PROLOGUE_FN, class_display_name, is_class_prologue, rewrite_class_expr_self_names,
+    synthesize_class_globals,
 };
 pub(crate) use class_globals_shadow::rewrite_class_expr_self_names_in;
 pub use class_private_touch::collect_private_touch_fns;
@@ -403,8 +405,8 @@ pub(crate) use implicit_generics_infer::{
 pub(crate) use implicit_generics_value_return::body_has_value_return;
 pub use infer_closure_params::infer_anonymous_closure_params;
 pub use inject_array_from_async::inject_array_from_async;
-pub use inject_builtin_classes::inject_builtin_classes;
 pub(crate) use inject_builtin_classes::{class_reaches_error, names_error_class};
+pub use inject_builtin_classes::{error_hierarchy, inject_builtin_classes};
 pub use inject_disposable_stack::inject_disposable_stack;
 pub use inject_promise_finally::inject_promise_finally;
 pub use injected_globals::inject_web_globals;

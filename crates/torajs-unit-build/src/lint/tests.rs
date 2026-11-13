@@ -93,3 +93,18 @@ fn places_count_lines_within_each_piece() {
     let at = v[0].at.unwrap();
     assert_eq!((at.piece, at.line), (2, 2));
 }
+
+#[test]
+fn the_error_hierarchy_surface_exports_each_class_and_its_init() {
+    let unit = torajs_core::ast::unit_marks::UnitSpec::named("error", 0);
+    let s = Surface::of_error_hierarchy(&unit);
+    let names: Vec<&str> = s.names.iter().map(|(n, _)| n.as_str()).collect();
+    assert_eq!(names.len(), 18);
+    for c in ["Error", "TypeError", "AggregateError", "SuppressedError"] {
+        assert!(names.contains(&c), "{c}");
+        let init = format!("__tb_error__init_{c}");
+        assert!(names.contains(&init.as_str()), "{init}");
+    }
+    assert_eq!(s.parent("TypeError"), Some("Error"));
+    assert_eq!(source(&s), Vec::new());
+}
