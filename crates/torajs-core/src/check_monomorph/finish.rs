@@ -97,6 +97,7 @@ pub(crate) fn finish(
                 &owned_ast,
                 &generic_fn_names,
             );
+            super::unreached_closures::skip_unreached(&owned_ast, &mut generic_fn_names);
             return MonoOutput {
                 mono_ast: owned_ast,
                 call_retargets,

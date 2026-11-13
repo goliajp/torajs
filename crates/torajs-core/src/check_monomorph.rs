@@ -40,6 +40,7 @@ pub(crate) mod any_fn_param;
 mod any_ret;
 mod finish;
 mod let_faces;
+mod unreached_closures;
 mod unvisited_shells;
 
 use crate::ast::{Ast, ExprId, Param, Stmt};
