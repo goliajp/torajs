@@ -1,0 +1,3 @@
+a.add(3).done 1
+a.add(4).done 2
+let a;a.add(3).done;a.add(4).done true
