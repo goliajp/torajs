@@ -46,6 +46,7 @@ mod unvisited_shells;
 use crate::ast::{Ast, ExprId, Param, Stmt};
 use crate::check::{Checker, Type, substitute_typevars};
 use crate::check_monomorph_vtable_seed as vtable_seed;
+use crate::check_type_of_call_generic_ident::rederived_ret::rederived_ret;
 use crate::ssa_lower_generics_monomorph::{
     Generics, collect_generics, compute_arg_anns, substitute_in_ann, substitute_in_stmt,
 };
@@ -269,6 +270,8 @@ pub(crate) fn process_one_generic(
             .collect();
         let (new_params, new_return_type, new_body, id_map) =
             clone_spec_body(owned_ast, params, return_type, body, &subst);
+        let rederived = rederived_ret(c, owned_ast, &name, type_params, &type_args);
+        let new_return_type = (rederived.as_ref().map(|r| r.0.clone())).or(new_return_type);
         // Type-level signature for the checker: substitute the
         // ORIGINAL generic signature's typevars with the inferred
         // type args and register under the mono name so
@@ -285,7 +288,8 @@ pub(crate) fn process_one_generic(
                 .iter()
                 .map(|t| substitute_typevars(t, &ty_subst))
                 .collect();
-            let spec_rty = substitute_typevars(&rty, &ty_subst);
+            let spec_rty =
+                (rederived.map(|(_, t)| t)).unwrap_or_else(|| substitute_typevars(&rty, &ty_subst));
             c.globals.insert(
                 mono_name.clone(),
                 Type::Function(spec_ptys, Box::new(spec_rty)),
