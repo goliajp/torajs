@@ -56,8 +56,9 @@ struct Handle {
     closing: bool,
     /// `out` reached [`HIGH_WATER`]: report when it is all written.
     drain: bool,
-    /// A request the runtime sent itself, whose outcome is not an event.
-    client: Option<Client>,
+    /// A request the runtime sent itself: it reads whether or not the
+    /// module waits, and its outcome is not an event.
+    own: bool,
 }
 
 /// What a socket did, in the order the module learns of it.
@@ -95,6 +96,9 @@ pub struct Registry {
     pub ready: VecDeque<Event>,
     /// The body of the event the module took last, until it copies it.
     pub body: Vec<u8>,
+    /// The runtime's own requests still pending, by handle id: empty in
+    /// a program that sends none, which then skips all their work.
+    clients: Vec<(u32, Client)>,
     /// The outcomes of the runtime's own requests, for their sinks.
     done: Completions,
     /// The handles of the wait being armed, with their slots.
@@ -128,7 +132,7 @@ impl Registry {
             out: Vec::new(),
             closing: false,
             drain: false,
-            client: None,
+            own: false,
         });
         id
     }
@@ -276,7 +280,11 @@ impl Registry {
                 self.rested.push(h.id);
             }
         }
-        self.client_limit(if self.rested.is_empty() { -1 } else { STALL_MS })
+        let limit = if self.rested.is_empty() { -1 } else { STALL_MS };
+        if self.clients.is_empty() {
+            return limit;
+        }
+        self.client_limit(limit)
     }
 
     /// Act on what the wait saw, by the slots [`Registry::arm`] took:
@@ -302,7 +310,9 @@ impl Registry {
             }
         }
         self.rested.clear();
-        self.expire();
+        if !self.clients.is_empty() {
+            self.expire();
+        }
         self.reap();
     }
 

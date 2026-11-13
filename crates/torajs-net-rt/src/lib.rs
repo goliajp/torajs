@@ -381,16 +381,16 @@ fn waiting() -> bool {
 /// waiting promise once events are queued (1), else none (0). It queues the promise's reactions and runs
 /// nothing of the program, so it never throws.
 unsafe extern "C" fn net_run_ready() -> i32 {
-    // a request's sink settles a promise and may send the next request;
-    // the registry is not borrowed while it runs
-    if let Some((sink, outcome)) = registry().completed() {
-        sink(outcome);
-        return 1;
-    }
     let reg = registry();
     let waiter = WAITER.load(Ordering::Relaxed);
     if waiter.is_null() || reg.ready.is_empty() {
-        return 0;
+        // a request's sink settles a promise and may send the next
+        // request; the registry is not borrowed while it runs
+        let Some((sink, outcome)) = reg.completed() else {
+            return 0;
+        };
+        sink(outcome);
+        return 1;
     }
     WAITER.store(core::ptr::null_mut(), Ordering::Relaxed);
     let n = reg.ready.len() as f64;

@@ -9,10 +9,10 @@ use torajs_syscall::{HttpError, HttpResponse};
 
 use super::url::Resolved;
 use super::{
-    __torajs_promise_reject_taken, __torajs_promise_resolve, __torajs_str_alloc,
-    __torajs_throw_take, __torajs_throw_take_tag, __torajs_throw_type_error,
+    __torajs_promise_reject_taken, __torajs_promise_resolve, __torajs_str_alloc, __torajs_str_drop,
+    __torajs_throw_check, __torajs_throw_take, __torajs_throw_take_tag, __torajs_throw_type_error,
 };
-use super::{CONNECT_MS, Fetch, MAX_REDIRECTS, Settle, inflight};
+use super::{CONNECT_MS, Fetch, MAX_REDIRECTS, Settle, hop_of, set_hop};
 use crate::{cell, exchange, native};
 
 /// Send this hop of `fetch`.
@@ -30,16 +30,15 @@ pub(super) fn send(fetch: Box<Fetch>, bytes: Vec<u8>) {
     // the sink holds the request: an abort drops it with the sink
     let sink = Box::new(move |o: Outcome| unsafe { arrived(fetch, o) });
     let id = unsafe { torajs_net_rt::request(req, sink) };
-    if let Some(e) = inflight().iter_mut().find(|e| e.0 == key) {
-        e.1 = id;
-    }
+    // the sink never runs inside request(), so the request is in flight
+    set_hop(key, id);
 }
 
 /// Cancel the request `promise` identifies: its socket closes and the
 /// promise stays as it is. False when it settled already.
 pub(crate) fn abort(promise: *mut c_void) -> bool {
     let key = promise as usize;
-    let Some(&(_, id)) = inflight().iter().find(|e| e.0 == key) else {
+    let Some(id) = hop_of(key) else {
         return false;
     };
     // the sink drops the request, which lets go of the promise
@@ -81,12 +80,21 @@ unsafe fn arrived(mut fetch: Box<Fetch>, outcome: Outcome) {
     {
         fetch.method = String::from("GET");
         fetch.body = None;
-        fetch.fields.retain(|f| !f.0.starts_with("content-"));
+        // the request-body-header names
+        const BODY: [&str; 4] = [
+            "content-encoding",
+            "content-language",
+            "content-location",
+            "content-type",
+        ];
+        fetch.fields.retain(|f| !BODY.contains(&f.0.as_str()));
     }
     match fetch.target.resolve(&location) {
         Resolved::Covered(next) => {
-            // step 13: credentials stay with their origin
-            if next.addr != fetch.target.addr || next.port != fetch.target.port {
+            // step 13: credentials stay with their origin, the scheme
+            // (http on both), host and port as the URLs spell them, so
+            // localhost and 127.0.0.1 are two origins
+            if next.authority != fetch.target.authority {
                 fetch.fields.retain(|f| f.0 != "authorization");
             }
             fetch.target = next;
@@ -95,6 +103,11 @@ unsafe fn arrived(mut fetch: Box<Fetch>, outcome: Outcome) {
                 None => unsafe { reject(&fetch, HttpError::Transport, &fetch.target.url()) },
             }
         }
+        // the host's client cannot be cancelled: a request the program
+        // may abort fails rather than block the loop past its abort
+        Resolved::Other(_) if fetch.abortable => unsafe {
+            refuse(&fetch, c"fetch signal is not supported yet")
+        },
         Resolved::Other(url) => unsafe { hand_over(&fetch, url) },
     }
 }
@@ -166,8 +179,14 @@ unsafe fn fulfil(fetch: &Fetch, resp: &HttpResponse) {
     let value = match fetch.settle {
         Settle::Exchange => {
             let out = exchange::encode(resp);
-            // past the longest Str, a RangeError
-            unsafe { __torajs_str_alloc(out.as_ptr(), out.len() as i64) as i64 }
+            let s = unsafe { __torajs_str_alloc(out.as_ptr(), out.len() as i64) };
+            // past the longest Str, a placeholder under a RangeError,
+            // which rejects the fetch instead
+            if unsafe { __torajs_throw_check() } != 0 {
+                unsafe { __torajs_str_drop(s) };
+                return unsafe { reject_taken(fetch) };
+            }
+            s as i64
         }
         Settle::Cell => unsafe { cell::made(resp) as i64 },
     };
@@ -177,8 +196,20 @@ unsafe fn fulfil(fetch: &Fetch, resp: &HttpResponse) {
 /// Reject the request's promise with the TypeError of `err` for `url`.
 unsafe fn reject(fetch: &Fetch, err: HttpError, url: &[u8]) {
     let url = native::c_string(url.to_vec());
+    unsafe { refuse(fetch, &crate::network_error::message(err, &url)) }
+}
+
+/// Reject the request's promise with a TypeError of `msg`.
+unsafe fn refuse(fetch: &Fetch, msg: &CStr) {
     unsafe {
-        __torajs_throw_type_error(crate::network_error::message(err, &url).as_ptr());
+        __torajs_throw_type_error(msg.as_ptr());
+        reject_taken(fetch);
+    }
+}
+
+/// Reject the request's promise with the pending throw.
+unsafe fn reject_taken(fetch: &Fetch) {
+    unsafe {
         let tag = __torajs_throw_take_tag();
         __torajs_promise_reject_taken(fetch.promise, tag, __torajs_throw_take());
     }

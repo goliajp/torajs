@@ -6,7 +6,9 @@
 //! is known in full, at run time. The signal's abort steps (DOM §3.1.2)
 //! abort the request through [`ABORT`] and reject the fetch with the
 //! signal's reason (Fetch §5.1 fetch(), step 11), unless the response
-//! came first.
+//! came first. A request that settles removes its abort step again
+//! (DOM §3.1.2 "remove"), so a signal shared by many requests does not
+//! keep one step per request.
 
 use crate::ssa_lower_call_class_synth::fetch::{ABORT, KERNEL};
 
@@ -36,18 +38,21 @@ pub(super) fn full_fn(name: &str, default: &str, class: &str, then: &str) -> Str
   }}
   const p = {KERNEL}(url, req[1], req[2], req[3], sent + 2);
   return new Promise<Response>((resolve: (r: Response) => void, reject: (e: any) => void): void => {{
-    {class}.__onAbort(signal, (): void => {{
+    const step = (): void => {{
       if ({ABORT}(p) !== 0) {{
         reject(signal.reason);
       }}
-    }});
+    }};
+    {class}.__onAbort(signal, step);
     p.then((raw: string): void => {{
+      {class}.__offAbort(signal, step);
       try {{
         resolve(__fetch_response(String(raw)));
       }} catch (e) {{
         reject(e);
       }}
     }}, (e: any): void => {{
+      {class}.__offAbort(signal, step);
       reject(e);
     }});
   }});

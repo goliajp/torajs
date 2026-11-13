@@ -110,7 +110,7 @@ pub unsafe extern "C" fn __torajs_fetch_response(url: *mut c_void) -> *mut c_voi
         headers: &[],
         body: None,
     };
-    if let Some(p) = unsafe { client::start(&url, req.method, &[], None, Settle::Cell) } {
+    if let Some(p) = unsafe { client::start(&url, req.method, &[], None, Settle::Cell, false) } {
         return p;
     }
     let mut resp = torajs_syscall::HttpResponse::default();

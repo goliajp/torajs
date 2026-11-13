@@ -36,7 +36,7 @@ pub(super) fn linger(fd: i32) {
 pub(super) fn wants(h: &Handle, waiting: bool) -> i16 {
     let want_out = !h.out.is_empty() || matches!(h.kind, Kind::Opened { connecting: true });
     let mut events = if want_out { POLLOUT } else { 0 };
-    let reads = waiting || h.client.is_some();
+    let reads = waiting || h.own;
     if reads && !h.closing && !matches!(h.kind, Kind::Listener { stalled: true }) {
         events |= POLLIN;
     }

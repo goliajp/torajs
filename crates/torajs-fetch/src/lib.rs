@@ -249,6 +249,16 @@ pub unsafe extern "C" fn __torajs_promise_drop(_p: *mut core::ffi::c_void) {
     panic!("torajs-fetch test stub: __torajs_promise_drop");
 }
 
+/// # Safety
+///
+/// cargo test link stub: never called, panics if reached. No
+/// precondition.
+#[cfg(test)]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn __torajs_throw_check() -> i64 {
+    panic!("torajs-fetch test stub: __torajs_throw_check");
+}
+
 /// cargo test link stub for torajs-anyvalue's face slot.
 #[cfg(test)]
 #[unsafe(no_mangle)]

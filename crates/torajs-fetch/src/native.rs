@@ -86,11 +86,21 @@ pub unsafe extern "C" fn __torajs_fetch_sync(
     let block = exchange::bytes_of_latin1(&unsafe { exchange::wtf8(headers) });
     let body =
         (flags & HAS_BODY != 0).then(|| exchange::scalar_values(unsafe { exchange::wtf8(body) }));
-    let own = unsafe { client::start(&url, &method, &block, body.as_deref(), Settle::Exchange) };
+    let abortable = flags & ABORTABLE != 0;
+    let own = unsafe {
+        client::start(
+            &url,
+            &method,
+            &block,
+            body.as_deref(),
+            Settle::Exchange,
+            abortable,
+        )
+    };
     if let Some(p) = own {
         return p;
     }
-    if flags & ABORTABLE != 0 {
+    if abortable {
         return unsafe { refused(c"fetch signal is not supported yet") };
     }
     let lines = exchange::header_lines(&block);

@@ -10,6 +10,10 @@
 //! inside a dispatch; it may start the next request (a redirect). An
 //! aborted request's socket closes at once and its sink is answered to
 //! the caller, never called.
+//!
+//! The pending requests live beside the handles, so a program that
+//! sends none (a server only) reads no clock and walks no list for them
+//! in a wait; its handles carry one flag.
 
 use std::collections::VecDeque;
 
@@ -51,22 +55,17 @@ pub type Outcome = Result<Message, Failure>;
 /// Where a request's outcome goes, once.
 pub type Sink = Box<dyn FnOnce(Outcome)>;
 
-/// A sink handle's request.
+/// A pending request's sink and limits, in monotonic ticks: the whole
+/// request, and the handshake.
 pub(super) struct Client {
-    /// Taken when the outcome is queued.
-    sink: Option<Sink>,
-    /// The limits, in monotonic ticks: the whole request, and the
-    /// handshake.
+    sink: Sink,
     by: u64,
     connect_by: u64,
 }
 
 impl core::fmt::Debug for Client {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-        f.debug_struct("Client")
-            .field("pending", &self.sink.is_some())
-            .field("by", &self.by)
-            .finish()
+        f.debug_struct("Client").field("by", &self.by).finish()
     }
 }
 
@@ -105,33 +104,37 @@ impl Registry {
         let h = &mut self.handles[at];
         h.inbound.expect_response(req.method);
         h.out = req.bytes;
-        h.client = Some(Client {
-            sink: Some(sink),
-            by: req.by,
-            connect_by: req.by.min(handshake),
-        });
+        h.own = true;
+        self.clients.push((
+            id,
+            Client {
+                sink,
+                by: req.by,
+                connect_by: req.by.min(handshake),
+            },
+        ));
         self.flushed(at);
         id
+    }
+
+    /// Take the sink of the pending request on `id`.
+    fn take_client(&mut self, id: u32) -> Option<Sink> {
+        let i = self.clients.iter().position(|c| c.0 == id)?;
+        Some(self.clients.swap_remove(i).1.sink)
     }
 
     /// Cancel the request on `id`: its socket closes at once and its
     /// sink comes back uncalled, also when its outcome is queued
     /// already. `None` when `id` names no pending request.
     pub fn abort(&mut self, id: u32) -> Option<Sink> {
-        let mut sink = None;
-        if let Some(at) = self.at(id)
-            && self.handles[at].client.is_some()
-        {
-            let h = self.handles.remove(at);
-            let _ = close(h.fd);
-            sink = h.client.and_then(|c| c.sink);
+        if let Some(sink) = self.take_client(id) {
+            if let Some(at) = self.at(id) {
+                let _ = close(self.handles.remove(at).fd);
+            }
+            return Some(sink);
         }
-        if sink.is_none()
-            && let Some(i) = self.done.0.iter().position(|c| c.0 == id)
-        {
-            sink = self.done.0.remove(i).map(|c| c.1);
-        }
-        sink
+        let i = self.done.0.iter().position(|c| c.0 == id)?;
+        self.done.0.remove(i).map(|c| c.1)
     }
 
     /// The oldest outcome the wait found, with its sink.
@@ -143,13 +146,14 @@ impl Registry {
     }
 
     /// Hand `event` of the handle at `at` on: to the module's events,
-    /// or, for a sink handle, as its outcome (a response or a failure;
-    /// anything else, and anything after the outcome, is dropped).
+    /// or, for the runtime's own request, as its outcome (a response or
+    /// a failure; anything else, and anything after the outcome, is
+    /// dropped).
     pub(super) fn emit(&mut self, at: usize, event: Event) {
-        let h = &mut self.handles[at];
-        let Some(client) = &mut h.client else {
+        if !self.handles[at].own {
             return self.ready.push_back(event);
-        };
+        }
+        let h = &self.handles[at];
         let outcome = match event {
             Event::Response { msg, .. } => Ok(msg),
             Event::Failed { errno, .. } => Err(match h.kind {
@@ -159,10 +163,12 @@ impl Registry {
             }),
             _ => return,
         };
-        if let Some(sink) = client.sink.take() {
+        let id = h.id;
+        if let Some(sink) = self.take_client(id) {
+            let h = &mut self.handles[at];
             h.closing = true;
             h.out.clear();
-            self.done.0.push_back((h.id, sink, outcome));
+            self.done.0.push_back((id, sink, outcome));
         }
     }
 
@@ -172,11 +178,8 @@ impl Registry {
         let now = monotonic_ticks();
         let hz = monotonic_hz();
         let mut out = limit;
-        for h in &self.handles {
-            let Some(Client { sink: Some(_), .. }) = &h.client else {
-                continue;
-            };
-            let by = client_by(h);
+        for (id, c) in &self.clients {
+            let by = self.client_by(*id, c);
             let ms = by.saturating_sub(now).saturating_mul(1000).div_ceil(hz);
             let ms = ms.min(i32::MAX as u64) as i32;
             if out < 0 || ms < out {
@@ -189,28 +192,28 @@ impl Registry {
     /// Fail every pending request whose limit has passed.
     pub(super) fn expire(&mut self) {
         let now = monotonic_ticks();
-        for at in 0..self.handles.len() {
-            let h = &mut self.handles[at];
-            let pending = matches!(&h.client, Some(Client { sink: Some(_), .. }));
-            if pending && now >= client_by(h) {
-                let sink = h.client.as_mut().and_then(|c| c.sink.take());
+        let mut i = 0;
+        while i < self.clients.len() {
+            let (id, c) = &self.clients[i];
+            if now < self.client_by(*id, c) {
+                i += 1;
+                continue;
+            }
+            let (id, c) = self.clients.swap_remove(i);
+            if let Some(at) = self.at(id) {
+                let h = &mut self.handles[at];
                 h.closing = true;
                 h.out.clear();
-                if let Some(sink) = sink {
-                    let id = h.id;
-                    self.done.0.push_back((id, sink, Err(Failure::Timeout)));
-                }
             }
+            self.done.0.push_back((id, c.sink, Err(Failure::Timeout)));
         }
     }
-}
 
-/// The limit a sink handle waits against now: the handshake's while
-/// it lasts, else the whole request's.
-fn client_by(h: &super::Handle) -> u64 {
-    match (&h.client, &h.kind) {
-        (Some(c), Kind::Opened { connecting: true }) => c.connect_by,
-        (Some(c), _) => c.by,
-        (None, _) => u64::MAX,
+    /// The limit the request on `id` waits against now: the
+    /// handshake's while it lasts, else the whole request's.
+    fn client_by(&self, id: u32, c: &Client) -> u64 {
+        let connecting = (self.at(id))
+            .is_some_and(|at| matches!(self.handles[at].kind, Kind::Opened { connecting: true }));
+        if connecting { c.connect_by } else { c.by }
     }
 }

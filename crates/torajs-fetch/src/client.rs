@@ -8,14 +8,16 @@
 //! body or a POST), follows redirects as fetch does, keeps its limits
 //! (30 s in all, 10 s to connect), answers the same response shapes and
 //! names failures with the same messages. A redirect to a URL it does
-//! not cover is followed by the host's client from there.
+//! not cover is followed by the host's client from there, which blocks
+//! the loop; a request the program may abort is rejected there instead,
+//! with the TypeError such a URL gets from the start.
 //!
 //! Each request holds one reference on the promise the kernel answered,
 //! which identifies it for [`abort`] (the table [`INFLIGHT`]) until it
 //! settles or is aborted.
 
 use core::ffi::{c_char, c_void};
-use core::sync::atomic::{AtomicPtr, Ordering};
+use std::cell::RefCell;
 use std::ffi::CStr;
 
 use torajs_abi::promise::{REPR_HEAP, REPR_STR};
@@ -34,7 +36,9 @@ unsafe extern "C" {
     fn __torajs_promise_reject_taken(p: *mut c_void, tag: i64, value: i64);
     fn __torajs_promise_drop(p: *mut c_void);
     fn __torajs_rc_inc(p: *mut c_void);
+    fn __torajs_str_drop(s: *mut u8);
     fn __torajs_throw_type_error(msg: *const c_char);
+    fn __torajs_throw_check() -> i64;
     fn __torajs_throw_take_tag() -> i64;
     fn __torajs_throw_take() -> i64;
 }
@@ -55,18 +59,23 @@ pub(crate) enum Settle {
     Cell,
 }
 
-/// The requests in flight, each by its promise (the key) and the
-/// handle of its current hop. The runtime is single-threaded.
-static INFLIGHT: AtomicPtr<Vec<(usize, u32)>> = AtomicPtr::new(core::ptr::null_mut());
+thread_local! {
+    /// The requests in flight on this thread, each by its promise (the
+    /// key) and the handle of its current hop.
+    static INFLIGHT: RefCell<Vec<(usize, u32)>> = const { RefCell::new(Vec::new()) };
+}
 
-fn inflight() -> &'static mut Vec<(usize, u32)> {
-    let mut p = INFLIGHT.load(Ordering::Relaxed);
-    if p.is_null() {
-        p = Box::into_raw(Box::default());
-        INFLIGHT.store(p, Ordering::Relaxed);
-    }
-    // SAFETY: made above and never freed; no caller keeps it
-    unsafe { &mut *p }
+/// The handle of the hop the request `key` is on, if it is in flight.
+fn hop_of(key: usize) -> Option<u32> {
+    INFLIGHT.with_borrow(|v| v.iter().find(|e| e.0 == key).map(|e| e.1))
+}
+
+/// Record that the request `key` is on the hop `id`.
+fn set_hop(key: usize, id: u32) {
+    INFLIGHT.with_borrow_mut(|v| match v.iter_mut().find(|e| e.0 == key) {
+        Some(e) => e.1 = id,
+        None => v.push((key, id)),
+    });
 }
 
 /// One request through its hops.
@@ -81,6 +90,9 @@ struct Fetch {
     body: Option<Vec<u8>>,
     redirects: u32,
     by: u64,
+    /// The program may abort it: the host's client, which cannot be
+    /// cancelled, never takes it over.
+    abortable: bool,
 }
 
 impl Drop for Fetch {
@@ -89,7 +101,7 @@ impl Drop for Fetch {
             return;
         }
         let key = self.promise as usize;
-        inflight().retain(|e| e.0 != key);
+        INFLIGHT.with_borrow_mut(|v| v.retain(|e| e.0 != key));
         unsafe { __torajs_promise_drop(self.promise) };
     }
 }
@@ -167,6 +179,7 @@ pub(crate) unsafe fn start(
     block: &[u8],
     body: Option<&[u8]>,
     settle: Settle,
+    abortable: bool,
 ) -> Option<*mut c_void> {
     let target = Target::parse(url.to_bytes())?;
     let mut fetch = Box::new(Fetch {
@@ -178,6 +191,7 @@ pub(crate) unsafe fn start(
         body: body.map(<[u8]>::to_vec),
         redirects: 0,
         by: monotonic_ticks().saturating_add(TOTAL_SECS * monotonic_hz()),
+        abortable,
     });
     let bytes = fetch.bytes()?;
     let repr = match settle {
@@ -188,7 +202,7 @@ pub(crate) unsafe fn start(
     // the caller's reference; the first is the request's
     unsafe { __torajs_rc_inc(promise) };
     fetch.promise = promise;
-    inflight().push((promise as usize, u32::MAX));
+    set_hop(promise as usize, u32::MAX);
     hop::send(fetch, bytes);
     Some(promise)
 }

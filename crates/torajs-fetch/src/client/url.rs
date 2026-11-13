@@ -126,7 +126,10 @@ impl Target {
             out.extend_from_slice(&self.authority);
             let query = self.path.iter().position(|&b| b == b'?');
             let path = &self.path[..query.unwrap_or(self.path.len())];
-            if loc.starts_with(b"?") || loc.is_empty() {
+            if loc.is_empty() {
+                // the base itself (it has no fragment)
+                out.extend_from_slice(&self.path);
+            } else if loc.starts_with(b"?") {
                 out.extend_from_slice(path);
             } else if !loc.starts_with(b"/") {
                 // the reference replaces the last segment
@@ -213,6 +216,7 @@ mod tests {
         assert_eq!(covered("/"), "http://127.0.0.1:9/");
         assert_eq!(covered("c"), "http://127.0.0.1:9/a/c");
         assert_eq!(covered("?r"), "http://127.0.0.1:9/a/b?r");
+        assert_eq!(covered(""), "http://127.0.0.1:9/a/b?q");
         assert_eq!(covered("//localhost:7/x"), "http://localhost:7/x");
         assert_eq!(covered("http://10.0.0.2/"), "http://10.0.0.2/");
         assert_eq!(
