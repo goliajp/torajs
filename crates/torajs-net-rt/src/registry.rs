@@ -10,11 +10,14 @@ use std::collections::VecDeque;
 
 use torajs_http1::{Framing, Version, encode_chunk, encode_last_chunk};
 use torajs_http1::{encode_request_head, encode_response_head};
-use torajs_syscall::net::{self, Connect, Shutdown};
+use torajs_syscall::net::{self, Connect};
 use torajs_syscall::spawn::{EAGAIN, POLLERR, POLLHUP, POLLIN, POLLNVAL, POLLOUT};
 use torajs_syscall::{Errno, close};
 
 use crate::inbound::{End, Inbound, Message, Side};
+
+mod io;
+use io::{flush, linger, resting, wants};
 
 const EINTR: i32 = 4;
 
@@ -26,10 +29,6 @@ pub const HIGH_WATER: usize = 16 * 1024;
 /// rests before it tries again, in milliseconds: retrying at once would
 /// spin, as the pending connection keeps it readable.
 const STALL_MS: i32 = 100;
-
-/// Input read and dropped at most as a connection closes, so that
-/// unread bytes do not turn the close into a reset that loses the reply.
-const LINGER_READ: usize = 64 * 1024;
 
 #[derive(Debug)]
 enum Kind {
@@ -426,61 +425,5 @@ impl Registry {
             }
             !gone
         });
-    }
-}
-
-/// Half-close a connection and read off what has already arrived,
-/// without waiting: closing over unread input sends a reset, which can
-/// destroy the reply before the peer reads it.
-fn linger(fd: i32) {
-    if net::shutdown(fd, Shutdown::Write).is_err() {
-        return;
-    }
-    let mut chunk = [0u8; 4096];
-    let mut taken = 0;
-    while taken < LINGER_READ {
-        match unsafe { torajs_syscall::read(fd, &mut chunk) } {
-            Ok(n) if n > 0 => taken += n,
-            Err(Errno(EINTR)) => {}
-            _ => return,
-        }
-    }
-}
-
-/// The `poll` events a handle waits for: output to write (or a
-/// handshake to end), and input while the module waits and the handle
-/// is neither closing nor a resting listener.
-fn wants(h: &Handle, waiting: bool) -> i16 {
-    let want_out = !h.out.is_empty() || matches!(h.kind, Kind::Opened { connecting: true });
-    let mut events = if want_out { POLLOUT } else { 0 };
-    if waiting && !h.closing && !matches!(h.kind, Kind::Listener { stalled: true }) {
-        events |= POLLIN;
-    }
-    events
-}
-
-/// A resting listener the module waits on: no descriptor, a limit.
-fn resting(h: &Handle, waiting: bool) -> bool {
-    waiting && !h.closing && matches!(h.kind, Kind::Listener { stalled: true })
-}
-
-/// Write as much of the handle's output as the socket takes now. A
-/// failed write drops the rest: the read side reports the failure.
-fn flush(h: &mut Handle) {
-    if matches!(h.kind, Kind::Opened { connecting: true }) {
-        return;
-    }
-    while !h.out.is_empty() {
-        match net::send(h.fd, &h.out) {
-            Ok(n) => {
-                h.out.drain(..n);
-            }
-            Err(Errno(EAGAIN)) => return,
-            Err(Errno(EINTR)) => {}
-            Err(_) => {
-                h.out.clear();
-                return;
-            }
-        }
     }
 }
