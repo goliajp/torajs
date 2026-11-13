@@ -9,6 +9,7 @@ use std::path::PathBuf;
 
 use crate::ast::{Ast, BinOp, Expr, Stmt};
 
+use super::super::dyn_body::DynBodies;
 use super::super::graph::{EvalOrder, ModuleGraph};
 use super::DeferState;
 use super::land::{ident, set_memo};
@@ -20,6 +21,9 @@ pub(in crate::modules) struct Unit {
     pub(super) path: PathBuf,
     /// The waiting module it runs, `None` for a root evaluated at start.
     pub(super) waiting: Option<usize>,
+    /// The module a require may evaluate ahead of its place that it runs
+    /// instead (`Plan::moved`, `adopt`).
+    pub(super) moved: Option<usize>,
     /// The units whose status decides whether this one is ready: the
     /// waiting modules it reaches through any request, itself included.
     pub(super) reach: Vec<usize>,
@@ -37,6 +41,10 @@ pub(in crate::modules) struct Plan {
     pub(in crate::modules) eval: EvalOrder,
     pub(super) units: Vec<Unit>,
     pub(super) unit_of: HashMap<PathBuf, usize>,
+    /// The statements of each module moved out of its place (`adopt`).
+    pub(super) moved: Vec<Vec<Stmt>>,
+    /// The required modules whose graph holds a top-level `await`.
+    pub(super) asynchronous: HashSet<PathBuf>,
 }
 
 impl Plan {
@@ -44,7 +52,7 @@ impl Plan {
         self.unit_of
             .get(path)
             .copied()
-            .filter(|&u| self.units[u].waiting.is_some())
+            .filter(|&u| self.units[u].waiting.is_some() || self.units[u].moved.is_some())
     }
 }
 
@@ -62,6 +70,7 @@ pub(in crate::modules) fn plan(
     graph: &ModuleGraph,
     by_path: &mut HashMap<PathBuf, Vec<Stmt>>,
     entry_path: &Option<PathBuf>,
+    dyn_bodies: &DynBodies,
 ) -> Plan {
     let tla: Vec<bool> = d
         .waiting
@@ -86,16 +95,42 @@ pub(in crate::modules) fn plan(
             .extend(w.body.iter().cloned());
     }
     let eval = graph.order_with(&gathered);
+    let adopted = super::adopt::adopt(
+        ast,
+        d,
+        graph,
+        by_path,
+        entry_path.as_ref(),
+        &early,
+        dyn_bodies,
+    );
     let mut plan = Plan {
         eval,
         units: Vec::new(),
         unit_of: HashMap::new(),
+        moved: Vec::new(),
+        asynchronous: adopted.asynchronous,
     };
     for (k, w) in d.waiting.iter().enumerate() {
         if !early.contains(&k) {
             plan.unit_of.insert(w.path.clone(), plan.units.len());
             plan.units.push(unit(w.path.clone(), Some(k)));
         }
+    }
+    // a moved module's place now runs its function
+    for (path, body) in adopted.bodies {
+        let u = plan.units.len();
+        let call = super::land::eval_call(ast, u, false);
+        by_path
+            .entry(path.clone())
+            .or_default()
+            .push(Stmt::Expr(call));
+        plan.unit_of.insert(path.clone(), u);
+        plan.units.push(Unit {
+            moved: Some(plan.moved.len()),
+            ..unit(path, None)
+        });
+        plan.moved.push(body);
     }
     for g in &d.groups {
         if !plan.unit_of.contains_key(&g.root) {
@@ -113,6 +148,7 @@ fn unit(path: PathBuf, waiting: Option<usize>) -> Unit {
     Unit {
         path,
         waiting,
+        moved: None,
         reach: Vec::new(),
         dyn_reach: Vec::new(),
         blocked: 0,
@@ -161,7 +197,8 @@ fn mark_early(d: &DeferState, graph: &ModuleGraph, m: &PathBuf, early: &mut Hash
 /// Fills the unit's `reach`, and for each module evaluated with the
 /// program that it reaches through any request, counts that module's
 /// evaluation span: one up in front of the first section inside it, one
-/// down after the last (the entry's span is the whole program).
+/// down after the last (the entry's span is the whole program; a moved
+/// unit's spans all start at program start).
 fn count_windows(
     ast: &mut Ast,
     plan: &mut Plan,
@@ -191,6 +228,12 @@ fn count_windows(
     reach.sort_unstable();
     plan.units[u].reach = reach;
     let memo = super::land::memo_name(u);
+    // what a moved unit's evaluation runs; a module it reaches only
+    // through `import defer` is linked, so ready, until its place runs
+    let evaluated = match plan.units[u].moved {
+        Some(_) => evaluation_reach(graph, &plan.units[u].path),
+        None => HashSet::new(),
+    };
     for p in running {
         if entry_path.as_ref() == Some(&p) {
             plan.units[u].blocked += 1;
@@ -205,12 +248,19 @@ fn count_windows(
         let (Some(first), Some(last)) = (first, last) else {
             continue;
         };
-        let up = step(ast, &memo, BinOp::Add);
+        // a module a require evaluates ahead of its place (`adopt`) may
+        // reach one that stays there and has not run yet: that one
+        // counts from program start
+        if plan.units[u].moved.is_some() && evaluated.contains(&p) {
+            plan.units[u].blocked += 1;
+        } else {
+            let up = step(ast, &memo, BinOp::Add);
+            by_path
+                .get_mut(first)
+                .expect("a section found above")
+                .insert(0, up);
+        }
         let down = step(ast, &memo, BinOp::Sub);
-        by_path
-            .get_mut(first)
-            .expect("a section found above")
-            .insert(0, up);
         let last = by_path.get_mut(last).expect("a section found above");
         last.push(down);
         // a root the program evaluates in place (not one an `import()`
@@ -222,6 +272,19 @@ fn count_windows(
             last.push(set_memo(ast, &memo, "state", Expr::Number(2.0)));
         }
     }
+}
+
+/// `root` and every module its evaluation runs (§16.2.1.5.3.1: the
+/// requests that are not deferred).
+fn evaluation_reach(graph: &ModuleGraph, root: &PathBuf) -> HashSet<PathBuf> {
+    let mut seen: HashSet<PathBuf> = HashSet::new();
+    let mut todo = vec![root.clone()];
+    while let Some(p) = todo.pop() {
+        if seen.insert(p.clone()) {
+            todo.extend(graph.eval_requests(&p).iter().cloned());
+        }
+    }
+    seen
 }
 
 /// `<memo>.blocked = <memo>.blocked ± 1;`

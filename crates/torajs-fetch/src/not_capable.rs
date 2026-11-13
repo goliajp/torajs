@@ -1,5 +1,6 @@
-//! The kernel a `--deny-net` build links in place of
-//! `__torajs_fetch_sync` and `__torajs_fetch_response`: the program was built without the `net-out`
+//! The kernels a `--deny-net` build links in place of
+//! `__torajs_fetch_sync`, `__torajs_fetch_response` and
+//! `__torajs_fetch_abort`: the program was built without the `net-out`
 //! capability, so `fetch` sends nothing and its promise rejects with a
 //! `NotCapable` error.
 //!
@@ -76,4 +77,11 @@ pub unsafe extern "C" fn __torajs_fetch_not_capable(
     };
     let heap = torajs_abi::AnySlotTag::Heap as i64;
     unsafe { __torajs_async_rejected(heap, reason as i64) }
+}
+
+/// The abort kernel under `--deny-net`: no request was sent, so none is
+/// aborted.
+#[unsafe(no_mangle)]
+pub extern "C" fn __torajs_fetch_abort_not_capable(_p: *mut c_void) -> f64 {
+    0.0
 }

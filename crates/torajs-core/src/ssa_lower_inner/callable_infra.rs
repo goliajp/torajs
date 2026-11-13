@@ -29,15 +29,20 @@ pub(super) fn setup_callable_infra(
     fn_table: &mut crate::ssa::FnTable,
     fn_sigs: &mut crate::ssa::FnSigs,
     fn_sig_ids: &mut crate::ssa::id_hash::HashMap<FuncId, ssa::SigId>,
-    init_a: &crate::ssa_lower_intrinsics_init_a::InitA,
+    (init_a, weakref_target_dying): (&crate::ssa_lower_intrinsics_init_a::InitA, FuncId),
     num_f64_slots: &crate::num_width::WidthTable,
     aliases: &HashMap<String, Type>,
     struct_layouts: &[Vec<(PropKey, Type)>],
 ) -> CallableInfra {
     // Env-drop fn infrastructure (per-closure pre-allocate + trivial
     // wrapper) — see [`crate::ssa_lower_env_drop_setup`].
-    let env_drop_setup =
-        crate::ssa_lower_env_drop_setup::run(ast, module, fn_table, fn_sigs, fn_sig_ids, init_a);
+    let env_drop_setup = crate::ssa_lower_env_drop_setup::run(
+        ast,
+        module,
+        (fn_table, fn_sigs, fn_sig_ids),
+        init_a,
+        weakref_target_dying,
+    );
 
     // Per-class release fns `__drop_<C>` — pre-registered here, bodies
     // in `body_passes` once every layout is final.

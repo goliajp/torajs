@@ -20,6 +20,12 @@ fn empty_or_repeated_lists_are_refused() {
         ]),
         Err(Error::InvalidConfig)
     );
+    assert_eq!(c.with_groups(&[]), Err(Error::InvalidConfig));
+    assert_eq!(
+        c.with_groups(&[NamedGroup::X25519, NamedGroup::X25519]),
+        Err(Error::InvalidConfig)
+    );
+    assert_eq!(c.groups(), NamedGroup::DEFAULT);
 }
 
 #[test]
@@ -139,12 +145,12 @@ fn code_points_convert_with_try_from() {
     for c in CipherSuite::DEFAULT {
         assert_eq!(CipherSuite::try_from(c.code()), Ok(*c));
     }
-    // ecdsa_sha1, secp384r1, TLS_AES_128_CCM_SHA256
+    // ecdsa_sha1, secp521r1, TLS_AES_128_CCM_SHA256
     assert_eq!(
         SignatureScheme::try_from(0x0203),
         Err(Error::IllegalParameter)
     );
-    assert_eq!(NamedGroup::try_from(0x0018), Err(Error::IllegalParameter));
+    assert_eq!(NamedGroup::try_from(0x0019), Err(Error::IllegalParameter));
     assert_eq!(CipherSuite::try_from(0x1304), Err(Error::IllegalParameter));
 }
 

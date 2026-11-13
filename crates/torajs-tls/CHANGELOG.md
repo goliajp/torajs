@@ -9,6 +9,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `NamedGroup::Secp384r1`: P-384 key exchange, offered after X25519 and
+  P-256 in `NamedGroup::DEFAULT`, so a server that prefers it asks for
+  a share with a `HelloRetryRequest`.
+- `client::ClientConfig::with_groups` and `groups`: the groups offered
+  in `supported_groups`, most preferred first; the first `ClientHello`
+  carries a key share in the first one.
+- `client::Connection::peer_signature_scheme` and
+  `client::Established::signature_scheme`: the scheme of the server's
+  `CertificateVerify`.
 - `TryFrom<u16>` for `CipherSuite`, `NamedGroup` and `SignatureScheme`,
   failing with `Error::IllegalParameter` for a code point the crate does
   not implement.
@@ -66,7 +75,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `legacy_session_id_echo`, `cipher_suite`, `key_share`),
   `HelloRetryRequest` (`legacy_session_id_echo`, `cipher_suite`,
   `selected_group`, `cookie`), `KeyShare` (`group`, `key_exchange`) and
-  `SharedSecret` (`as_bytes`, a `&[u8; 32]`; wiped on drop).
+  `SharedSecret` (`as_bytes`, a `&[u8]` of the group's length; wiped on drop).
 - `key_schedule::Transcript` (`new`, `Default`, `Clone`, `after_retry`,
   `update`, `hash`).
 - `NamedGroup` (non-exhaustive: `Secp256r1`, `X25519`) and
@@ -158,6 +167,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- `client::SharedSecret::as_bytes` (breaking) returns `&[u8]` instead of
+  `&[u8; 32]`: a P-384 secret is 48 bytes. It is still a `const fn`.
+- `client::Connection` answers a `ServerHello` that follows a
+  `HelloRetryRequest` without TLS 1.3 in `supported_versions` with
+  `illegal_parameter` (RFC 8446 §4.1.4: the server changed the version
+  the request selected) instead of `protocol_version`.
+  `ServerHelloMessage::parse` still returns `Error::ProtocolVersion` or
+  `Error::Downgrade` there: it parses one message and does not know
+  whether a `HelloRetryRequest` came first.
+- `record::RecordCipher::open` no longer advances the sequence number
+  when a record authenticates but its decrypted content is refused.
+  Such an error closes the cipher either way, so only
+  `sequence_number` shows the difference.
 - `key_schedule` (breaking): `TrafficSecret` is split into
   `HandshakeTrafficSecret` and `ApplicationTrafficSecret`, and only the
   latter has `next`, so deriving a further generation of a handshake

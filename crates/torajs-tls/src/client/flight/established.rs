@@ -4,6 +4,7 @@ use core::fmt;
 
 use super::Negotiated;
 use crate::key_schedule::{ApplicationTrafficSecret, HashAlgorithm, MasterSecret, Secret};
+use crate::registry::SignatureScheme;
 
 /// The outcome of a handshake, from
 /// [`ServerFlight::finish`](super::ServerFlight::finish): the first
@@ -88,6 +89,12 @@ impl<'c, H: HashAlgorithm> Established<'c, H> {
         self.negotiated.record_size_limit
     }
 
+    /// The signature scheme of the server's `CertificateVerify`.
+    #[must_use]
+    pub const fn signature_scheme(&self) -> Option<SignatureScheme> {
+        self.negotiated.signature_scheme
+    }
+
     /// `client_application_traffic_secret_0`.
     #[must_use]
     pub const fn client_application_traffic_secret(&self) -> &ApplicationTrafficSecret<H> {
@@ -145,6 +152,7 @@ impl<H: HashAlgorithm> fmt::Debug for Established<'_, H> {
         f.debug_struct("Established")
             .field("alpn", &self.negotiated.alpn)
             .field("record_size_limit", &self.negotiated.record_size_limit)
+            .field("signature_scheme", &self.negotiated.signature_scheme)
             .field("len", &self.len)
             .finish_non_exhaustive()
     }

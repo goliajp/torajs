@@ -1,12 +1,11 @@
 //! The client's answers to the server's reply: [`ClientHello::retry`] for
 //! a `HelloRetryRequest` and [`ClientHello::agree`] for a `ServerHello`.
 
-use super::super::key_share::{SharedSecret, agree_p256};
+use super::super::key_share::SharedSecret;
 use super::super::server_hello::{HelloRetryRequest, ServerHello};
 use super::{Changes, ClientHello, Retry};
 use crate::cipher_suite::CipherSuite;
 use crate::error::Error;
-use crate::registry::NamedGroup;
 
 impl ClientHello<'_> {
     /// Answers a `HelloRetryRequest` (§4.1.4): checks it against this
@@ -14,12 +13,13 @@ impl ClientHello<'_> {
     /// message at the start of `out`, returning its length.
     ///
     /// The second message keeps the `Random`, the `legacy_session_id` and
-    /// every offer of the first. Its `key_share` holds one P-256 share
-    /// when the server selected P-256, and it echoes the server's
-    /// `cookie` after `signature_algorithms`. It goes in a record of
-    /// version 0x0303 ([`RecordHeader::new`](crate::record::RecordHeader::new)),
-    /// not 0x0301 (§5.1). A P-256 share takes the key derived from the
-    /// seed drawn by [`new`](Self::new), so no entropy is needed here.
+    /// every offer of the first. Its `key_share` holds one share in the
+    /// group the server selected, when it selected one, and it echoes the
+    /// server's `cookie` after `signature_algorithms`. It goes in a record
+    /// of version 0x0303
+    /// ([`RecordHeader::new`](crate::record::RecordHeader::new)), not
+    /// 0x0301 (§5.1). A P-256 or P-384 share takes the key derived from
+    /// the seed drawn by [`new`](Self::new), so no entropy is needed here.
     ///
     /// The transcript then restarts from the first `ClientHello`:
     /// [`Transcript::after_retry`](crate::key_schedule::Transcript::after_retry)
@@ -99,22 +99,23 @@ impl ClientHello<'_> {
         }
         self.check_echo(request.legacy_session_id_echo())?;
         self.check_offered(request.cipher_suite())?;
-        let (group, p256) = match request.selected_group() {
+        let share = match request.selected_group() {
             None if request.cookie().is_none() => return Err(Error::IllegalParameter),
-            None => (NamedGroup::X25519, None),
-            Some(NamedGroup::Secp256r1) => (NamedGroup::Secp256r1, Some(self.shares.p256_key())),
-            // X25519 already has a share; no other group was offered
+            None => None,
+            Some(group) if group != self.first.group() && self.config.groups().contains(&group) => {
+                Some(self.shares.share(group))
+            }
+            // a group that already has a share, or one not offered
             Some(_) => return Err(Error::IllegalParameter),
         };
         let changes = Changes {
-            p256_public: p256.as_ref().map(|k| k.public_key().to_sec1_uncompressed()),
+            share: share.as_ref(),
             cookie: request.cookie(),
         };
         let len = self.encode_message(Some(&changes), out)?;
         self.retry = Some(Retry {
             cipher_suite: request.cipher_suite(),
-            group,
-            p256,
+            share,
         });
         Ok(len)
     }
@@ -130,8 +131,8 @@ impl ClientHello<'_> {
     /// `HelloRetryRequest`, differs from the one it named; the key share
     /// is not in the group of the client's share; or the server's public
     /// value is malformed: an X25519 value of a length other than 32 or a
-    /// point of low order, a P-256 value that is not an uncompressed
-    /// point on the curve.
+    /// point of low order, a P-256 or P-384 value that is not an
+    /// uncompressed point on the curve.
     ///
     /// ```
     /// use torajs_crypto::rand::{EntropyError, EntropySource};
@@ -173,22 +174,19 @@ impl ClientHello<'_> {
         self.check_echo(server_hello.legacy_session_id_echo())?;
         self.check_offered(server_hello.cipher_suite())?;
         let share = server_hello.key_share();
-        let (group, p256) = match &self.retry {
+        let ours = match &self.retry {
             Some(retry) => {
                 if server_hello.cipher_suite() != retry.cipher_suite {
                     return Err(Error::IllegalParameter);
                 }
-                (retry.group, retry.p256.as_ref())
+                retry.share.as_ref().unwrap_or(&self.first)
             }
-            None => (NamedGroup::X25519, None),
+            None => &self.first,
         };
-        if share.group() != group {
+        if share.group() != ours.group() {
             return Err(Error::IllegalParameter);
         }
-        match p256 {
-            Some(key) => agree_p256(key, share.key_exchange()),
-            None => self.shares.agree_x25519(share.key_exchange()),
-        }
+        self.shares.agree(ours, share.key_exchange())
     }
 
     fn check_echo(&self, echo: &[u8]) -> Result<(), Error> {

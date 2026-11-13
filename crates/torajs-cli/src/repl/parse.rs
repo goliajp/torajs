@@ -32,6 +32,7 @@ pub(super) fn parse_check(src: &str) -> ParseOutcome {
         return ParseOutcome::Error(format!("parse: {e}"));
     }
     ast::split_param_scope(&mut a);
+    ast::rewrite_self_reads(&mut a);
     ast::rename_builtin_shadows(&mut a);
     ast::census_program_reparents(&mut a);
     ast::desugar_using(&mut a);

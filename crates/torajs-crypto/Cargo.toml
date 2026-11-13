@@ -7,6 +7,7 @@ readme = "README.md"
 documentation = "https://docs.rs/torajs-crypto"
 license = "MIT OR Apache-2.0"
 rust-version = "1.88"
+include = ["/src/", "/Cargo.toml", "/README.md", "/CHANGELOG.md", "/LICENSE-*"]
 version.workspace = true
 edition.workspace = true
 repository.workspace = true

@@ -44,7 +44,11 @@ pub(crate) fn synthesize_env_drop(
     let env_pid = f.add_param(Type::Ptr, "env");
     let entry = f.add_block();
     let env_op = Operand::Value(env_pid);
-    let entry = emit_env_drop_prologue(&mut f, entry, env_pid, intrinsics.closure_drop_props_slow);
+    let seams = (
+        intrinsics.closure_drop_props_slow,
+        intrinsics.weakref_target_dying,
+    );
+    let entry = emit_env_drop_prologue(&mut f, entry, env_pid, seams);
     for (i, (cap_ty, is_byref)) in cap_meta.iter().enumerate() {
         let offset = CLOSURE_CAP_BASE_OFF + (i as u64) * 8;
         if *is_byref {
@@ -190,7 +194,13 @@ pub(crate) fn emit_env_free_or_defer(
     f.set_term(free_blk, Terminator::Ret(None));
 }
 
-/// The speculative leg every closure env-drop opens with, behind a
+/// What every closure env-drop opens with. A function is an object,
+/// so a dying closure first tells the weak observers of it (a
+/// FinalizationRegistry target, a WeakMap or WeakRef key), gated on the
+/// live-observer count like an object's release
+/// (`ssa_lower_emit_drop_value::emit_weak_notice_at`); a release that
+/// reached here through the runtime's hit-zero path was told already,
+/// and the second notice finds nobody. Then the speculative leg, behind a
 /// link seam (A5, RFC 20260824-s2-5 刀 4; default in torajs-dispatch,
 /// guard in `cmd_build_elide::SYMBOL_STUBS`): T-27 — release the
 /// props dynobj if non-NULL. The NULL test is inline (measured 5-12%
@@ -203,9 +213,15 @@ pub(crate) fn emit_env_drop_prologue(
     f: &mut ssa::Function,
     entry: ssa::BlockId,
     env: ssa::ValueId,
-    drop_props_slow: ssa::FuncId,
+    (drop_props_slow, weakref_target_dying): (ssa::FuncId, ssa::FuncId),
 ) -> ssa::BlockId {
     let env_op = Operand::Value(env);
+    let entry = crate::ssa_lower_emit_drop_value::emit_weak_notice_at(
+        f,
+        entry,
+        env_op,
+        weakref_target_dying,
+    );
     let props_v = f.append_inst(
         entry,
         InstKind::Load(Type::Ptr, env_op, CLOSURE_PROPS_OFF),

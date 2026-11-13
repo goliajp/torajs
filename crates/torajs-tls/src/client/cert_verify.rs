@@ -62,13 +62,13 @@ const PSS_SHA512: &[u8] = pss!(0x03, 0x40);
 /// never offered), and must fit the key (§4.2.3: an ECDSA scheme names
 /// its curve, an `rsa_pss_rsae_*` scheme takes an `rsaEncryption` key);
 /// otherwise `illegal_parameter`. A signature that does not verify is a
-/// `decrypt_error`.
+/// `decrypt_error`. Gives the scheme of a signature that verifies.
 pub(super) fn verify(
     message: &[u8],
     config: &ClientConfig<'_>,
     key: &PeerKey,
     transcript_hash: &[u8],
-) -> Result<(), Error> {
+) -> Result<SignatureScheme, Error> {
     let body = message_body(message, CERTIFICATE_VERIFY)?;
     let mut r = Reader::new(body);
     let code = r.read_u16()?;
@@ -85,7 +85,8 @@ pub(super) fn verify(
     signed[..PREFIX.len()].copy_from_slice(&PREFIX);
     signed[PREFIX.len()..signed_len].copy_from_slice(transcript_hash);
     torajs_x509::verify_signature(algorithm, key.spki(), &signed[..signed_len], signature)
-        .map_err(|_| Error::BadSignature)
+        .map_err(|_| Error::BadSignature)?;
+    Ok(scheme)
 }
 
 /// The DER `AlgorithmIdentifier` that verifies `scheme` with a key of

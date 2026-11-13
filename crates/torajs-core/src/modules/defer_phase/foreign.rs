@@ -3,16 +3,19 @@
 //! defer` of a CommonJS file.
 //!
 //! A require (`cjs::require_esm`) binds the module's status record
-//! instead, `{ m, ns, run, eager }`: its memo, its namespace object, its
-//! evaluation function, and whether the module graph evaluates it in
-//! place (a unit with no waiting body that no `import()` candidate
-//! holds the body of). `__torajs_require_esm` answers the namespace of
-//! a module that evaluated, and evaluates a waiting one that is ready
-//! first. Any other throws Node's `ERR_REQUIRE_CYCLE_MODULE` error: a
-//! module evaluating (the require runs below it), one with a module it
-//! reaches evaluating, and one the module graph evaluates in place and
-//! has not reached. Node evaluates that last one at the require; tr runs
-//! a module the graph reaches at its own place only.
+//! instead, `{ m, ns, run, eager, tla }`: its memo, its namespace object,
+//! its evaluation function, whether the module graph evaluates it in
+//! place (a unit with no evaluation function of its own that no
+//! `import()` candidate holds the body of), and whether its graph holds
+//! a top-level `await`. `__torajs_require_esm` throws Node's
+//! `ERR_REQUIRE_ASYNC_MODULE` error for the last, evaluated or not;
+//! otherwise it answers the namespace of a module that evaluated, and
+//! evaluates one that has its own function and is ready first, a module
+//! the graph evaluates later included (`adopt`). Any other throws Node's
+//! `ERR_REQUIRE_CYCLE_MODULE` error: a module evaluating (the require
+//! runs below it), one with a module it reaches evaluating, and one the
+//! module graph evaluates in place that `adopt` could not move and the
+//! graph has not reached.
 //!
 //! A CommonJS file's names are the properties its exports hold once its
 //! body ran (`cjs::esm_import`), so its deferred namespace learns them
@@ -34,13 +37,22 @@ pub(super) fn is_require(alias: &str) -> bool {
     alias.starts_with("__cjs_esm")
 }
 
-/// `{ m: <memo>, ns: <src>, run: <body>, eager }` for unit `u`.
-pub(super) fn require_record(ast: &mut Ast, u: usize, src: &str, eager: bool) -> ExprId {
+/// How a require treats the module its status record is for.
+pub(super) struct RequireKind {
+    /// the module graph evaluates it in place
+    pub(super) eager: bool,
+    /// its graph holds a top-level `await`
+    pub(super) tla: bool,
+}
+
+/// `{ m: <memo>, ns: <src>, run: <body>, eager, tla }` for unit `u`.
+pub(super) fn require_record(ast: &mut Ast, u: usize, src: &str, kind: RequireKind) -> ExprId {
     let fields = vec![
         ("m".into(), ident(ast, &memo_name(u))),
         ("ns".into(), ident(ast, src)),
         ("run".into(), ident(ast, &body_name(u))),
-        ("eager".into(), ast.add_expr(Expr::Bool(eager))),
+        ("eager".into(), ast.add_expr(Expr::Bool(kind.eager))),
+        ("tla".into(), ast.add_expr(Expr::Bool(kind.tla))),
     ];
     ast.add_expr(Expr::ObjectLit { fields })
 }
@@ -93,6 +105,15 @@ pub(super) fn parse_helpers(ast: &mut Ast, require: bool, cjs: bool) -> Vec<Stmt
 const REQUIRE_SRC: &str = r#"
 function __torajs_require_esm(__r: any, __p: string, __from: string): any {
   const __m: any = __r.m;
+  if (__r.tla) {
+    const __a: any = new Error(
+      "require() cannot be used on an ESM graph with top-level await. Use import() instead. " +
+        "To see where the top-level await comes from, use --experimental-print-required-tla." +
+        "\nRequired module: " + __p + "\nRequire stack:\n- " + __from,
+    );
+    __a.code = "ERR_REQUIRE_ASYNC_MODULE";
+    throw __a;
+  }
   if (__m.state === 3) {
     throw __m.err;
   }

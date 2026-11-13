@@ -98,6 +98,27 @@ pub use transcript::Transcript;
 /// A hash TLS 1.3 runs its key schedule with: [`Sha256`] or [`Sha384`].
 ///
 /// The trait is sealed; it cannot be implemented outside this crate.
+/// Code that serves both hashes is generic over it:
+///
+/// ```
+/// use torajs_crypto::sha2::{Sha256, Sha384};
+/// use torajs_tls::CipherSuite;
+/// use torajs_tls::key_schedule::{EarlySecret, HashAlgorithm, Suite};
+///
+/// /// The length of the handshake secret's record key under `suite`.
+/// fn key_len<H: HashAlgorithm>(suite: CipherSuite) -> Result<usize, torajs_tls::Error> {
+///     let suite = Suite::<H>::try_from(suite)?;
+///     let hs = EarlySecret::<H>::new().into_handshake_secret(&[7; 32]);
+///     let empty = H::digest(b"");
+///     let key = hs.client_handshake_traffic_secret(&empty).traffic_key(suite);
+///     Ok(key.key().len())
+/// }
+///
+/// assert_eq!(key_len::<Sha256>(CipherSuite::Aes128GcmSha256)?, 16);
+/// assert_eq!(key_len::<Sha384>(CipherSuite::Aes256GcmSha384)?, 32);
+/// assert!(key_len::<Sha384>(CipherSuite::Aes128GcmSha256).is_err());
+/// # Ok::<(), torajs_tls::Error>(())
+/// ```
 pub trait HashAlgorithm: Digest + sealed::Sealed {}
 
 impl HashAlgorithm for Sha256 {}

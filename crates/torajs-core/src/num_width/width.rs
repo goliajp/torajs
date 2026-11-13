@@ -284,6 +284,7 @@ impl<'a> Analysis<'a> {
             Expr::Ident(f) if f == crate::ssa_lower_call_class_synth::os::NUMBER => W::F64,
             Expr::Ident(f) if f == crate::ssa_lower_call_class_synth::procx::NUMBER => W::F64,
             Expr::Ident(f) if crate::ssa_lower_call_class_synth::net::answers_number(f) => W::F64,
+            Expr::Ident(f) if f == crate::ssa_lower_call_class_synth::fetch::ABORT => W::F64,
             Expr::Member { obj, .. } => {
                 if let Expr::Ident(ns) = self.ast.get_expr(*obj)
                     && ns == "Math"

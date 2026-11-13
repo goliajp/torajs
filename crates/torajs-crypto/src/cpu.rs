@@ -25,6 +25,8 @@
 use core::fmt;
 
 /// One hardware capability.
+///
+/// See the [module documentation](crate::cpu) for an example.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 #[non_exhaustive]
 pub enum Feature {
@@ -75,6 +77,8 @@ impl Feature {
 }
 
 /// A set of CPU features the caller vouches for.
+///
+/// See the [module documentation](crate::cpu) for an example.
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Default)]
 pub struct CpuFeatures {
     bits: u32,

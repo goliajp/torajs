@@ -36,6 +36,8 @@ use core::fmt;
 ///
 /// When this is returned the contents of the buffer are unspecified and
 /// must not be used.
+///
+/// See the [module documentation](crate::rand) for an example.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct EntropyError;
 
@@ -48,6 +50,8 @@ impl fmt::Display for EntropyError {
 impl core::error::Error for EntropyError {}
 
 /// A source of cryptographically secure random bytes.
+///
+/// See the [module documentation](crate::rand) for an example.
 pub trait EntropySource {
     /// Fills all of `buf` with random bytes.
     ///

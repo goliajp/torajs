@@ -34,6 +34,13 @@ macro_rules! curve_signature {
         /// The signature was rejected: it is not strict DER or not
         /// `2 * ELEMENT_LEN` bytes, `r` or `s` lies outside `[1, n - 1]`, or it
         /// does not match the public key and digest. The cases share one error.
+        ///
+        /// ```
+        #[doc = concat!("use torajs_crypto::", $module, "::{ELEMENT_LEN, InvalidSignature, Signature};")]
+        ///
+        /// // r = s = 0 is outside [1, n - 1]
+        /// assert_eq!(Signature::from_bytes(&[0; 2 * ELEMENT_LEN]), Err(InvalidSignature));
+        /// ```
         #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
         pub struct InvalidSignature;
 
@@ -47,6 +54,8 @@ macro_rules! curve_signature {
 
         /// An ECDSA signature `(r, s)` with both values in `[1, n - 1]`. Public
         /// data.
+        ///
+        #[doc = concat!("See the [module documentation](crate::", $module, ") for an example.")]
         #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
         pub struct Signature {
             // big-endian

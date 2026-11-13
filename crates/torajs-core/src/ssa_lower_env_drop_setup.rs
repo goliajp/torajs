@@ -35,10 +35,13 @@ pub(crate) struct EnvDropSetup {
 pub(crate) fn run(
     ast: &crate::ast::Ast,
     module: &mut Module,
-    fn_table: &mut crate::ssa::FnTable,
-    fn_sigs: &mut crate::ssa::FnSigs,
-    fn_sig_ids: &mut HashMap<FuncId, ssa::SigId>,
+    (fn_table, fn_sigs, fn_sig_ids): (
+        &mut crate::ssa::FnTable,
+        &mut crate::ssa::FnSigs,
+        &mut HashMap<FuncId, ssa::SigId>,
+    ),
     init_a: &InitA,
+    weakref_target_dying: FuncId,
 ) -> EnvDropSetup {
     let mut env_drop_fids: Vec<(String, FuncId, ssa::SigId)> = Vec::new();
     let mut env_trace_fids: Vec<(String, FuncId)> = Vec::new();
@@ -94,7 +97,10 @@ pub(crate) fn run(
             &mut f,
             entry,
             env_pid,
-            init_a.obj_capture.closure_drop_props_slow,
+            (
+                init_a.obj_capture.closure_drop_props_slow,
+                weakref_target_dying,
+            ),
         );
         crate::ssa_lower_env_drop_and_ret_ty::emit_env_free_or_defer(
             &mut f,

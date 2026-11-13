@@ -152,7 +152,10 @@ pub(crate) fn clone_spec_closures(
         let saved_records =
             builds_closures.then(|| (c.unresolved_captures.clone(), c.closure_captures.clone()));
         let saved_error_count = c.errors.len();
-        c.check_stmt(owned_ast, &clone_decl);
+        // the clone's own types can store an `any` into one of its
+        // `let`s that the lowering then gives an `any` slot, so it is
+        // checked as every other specialization is
+        crate::let_widen::check_spec_stmt(c, owned_ast, &clone_decl);
         c.errors.truncate(saved_error_count);
         if let Some((unresolved, captures)) = saved_records {
             c.unresolved_captures = unresolved;

@@ -2,8 +2,9 @@
 //! injected TypeScript (`crypto`, `DOMException`, `URL`,
 //! `URLSearchParams`, `TextEncoder`, `TextDecoder`, `Headers`, `Response`,
 //! `fetch`, `atob`, `btoa`, `navigator`, `structuredClone`, `Event`,
-//! `EventTarget`, `AbortSignal`, `AbortController`, `Blob`, `File`): the
-//! injection is a top-level binding, not a property of the global object.
+//! `CustomEvent`, `EventTarget`, `AbortSignal`, `AbortController`, `Blob`,
+//! `File`): the injection is a top-level binding, not a property of the
+//! global object.
 //! `crypto.subtle` comes only with a program that also spells `subtle`,
 //! its key operations only with one that also spells `importKey`,
 //! `encrypt` or `decrypt`, and HMAC only with one that then also spells
@@ -38,6 +39,7 @@ pub fn inject_web_globals(ast: &mut Ast) {
     let (mut enc, mut dec) = (false, false);
     let (mut atob, mut btoa, mut navigator) = (false, false, false);
     let (mut sclone, mut event, mut blob) = (false, false, false);
+    let mut perf = false;
     // the program's own expressions come before any injected source's
     let program_exprs = ast.exprs.len();
     for e in &ast.exprs {
@@ -85,11 +87,13 @@ pub fn inject_web_globals(ast: &mut Ast) {
             inject_base64::ATOB => atob = true,
             inject_base64::BTOA => btoa = true,
             inject_navigator::NAME => navigator = true,
+            inject_performance::NAME => perf = true,
             inject_structured_clone::NAME => sclone = true,
             inject_event::EVENT
             | inject_event::TARGET
             | inject_event::SIGNAL
-            | inject_event::CONTROLLER => event = true,
+            | inject_event::CONTROLLER
+            | inject_event::CUSTOM => event = true,
             inject_blob::BLOB | inject_blob::FILE => blob = true,
             _ => {}
         }
@@ -114,9 +118,9 @@ pub fn inject_web_globals(ast: &mut Ast) {
     }
     // the injected event and abort classes build DOMExceptions through
     // the factory
-    let mut platform = Vec::new();
+    let (mut platform, mut signal) = (Vec::new(), None);
     if event {
-        platform = inject_event::inject(ast);
+        (platform, signal) = inject_event::inject(ast);
         dom |= !platform.is_empty();
     }
     let sclone = sclone && inject_structured_clone::read_free(ast);
@@ -144,7 +148,7 @@ pub fn inject_web_globals(ast: &mut Ast) {
         text_codec::inject(ast, &DECODER);
     }
     // an injected fetch answers Response objects, which keep a Headers
-    let for_fetch = fetch && !native && inject_fetch::inject(ast, lean.as_ref(), direct);
+    let for_fetch = fetch && !native && inject_fetch::inject(ast, lean.as_ref(), direct, signal);
     ast.fetch_left_free = fetch && !for_fetch;
     if (response || for_fetch) && response::inject(ast, lean.as_ref(), for_fetch) {
         headers = true;
@@ -154,6 +158,9 @@ pub fn inject_web_globals(ast: &mut Ast) {
     }
     if navigator {
         inject_navigator::inject(ast);
+    }
+    if perf {
+        inject_performance::inject(ast);
     }
 }
 
@@ -327,6 +334,7 @@ mod inject_dom_exception;
 mod inject_event;
 mod inject_fetch;
 mod inject_navigator;
+mod inject_performance;
 mod inject_structured_clone;
 pub(in crate::ast) use inject_fetch::written as fetch_written;
 mod response;

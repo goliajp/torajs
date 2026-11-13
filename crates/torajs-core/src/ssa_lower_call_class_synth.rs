@@ -140,6 +140,7 @@ pub(crate) fn try_lower(
         n @ (crypto::RANDOM_FILL | crypto::RANDOM_UUID) => crypto::try_lower(ctx, n, args),
         n if base64::is_kernel(n) => base64::try_lower(ctx, n, args),
         fetch::KERNEL => fetch::try_lower(ctx, args),
+        fetch::ABORT => fetch::try_lower_abort(ctx, args),
         process_env::ENV_PAIRS => process_env::try_lower(ctx, args),
         n @ (os::TEXT | os::NUMBER) => os::try_lower(ctx, n, args),
         n @ (procx::TEXT | procx::NUMBER) => procx::try_lower(ctx, n, args),

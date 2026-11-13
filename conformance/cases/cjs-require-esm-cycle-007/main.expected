@@ -1,0 +1,8 @@
+e body
+c body
+Error ERR_REQUIRE_ASYNC_MODULE true
+require() cannot be used on an ESM graph with top-level await. Use import() instead. To see where the top-level await comes from, use --experimental-print-required-tla.
+Required module: e.mjs
+Require stack:
+- c.cjs
+main 1

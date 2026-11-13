@@ -70,6 +70,8 @@ globals! {
         Ns,
         OBJ | KNOWN | OPEN | UNCAP | TOM | TOF,
     ),
+    // the global object itself, which a free read reaches as `globalThis`
+    g("self", WebMin(EVERY), Ns, 0),
     g("performance", WebMin(EVERY), Ns, OBJ | UNCAP | TOF),
     g("queueMicrotask", WebMin(EVERY), Func, KNOWN | UNCAP),
     g("setTimeout", WebMin(OS_HOSTS), Func, KNOWN | UNCAP | TOF | STAND),
@@ -88,6 +90,7 @@ globals! {
     g("structuredClone", WebMin(EVERY), Func, INJ),
     g("Headers", WebMin(EVERY), Ctor, INJ),
     g("Event", WebMin(EVERY), Ctor, INJ),
+    g("CustomEvent", WebMin(EVERY), Ctor, INJ),
     g("EventTarget", WebMin(EVERY), Ctor, INJ),
     g("AbortSignal", WebMin(EVERY), Ctor, INJ),
     g("AbortController", WebMin(EVERY), Ctor, INJ),

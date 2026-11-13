@@ -11,9 +11,12 @@
 //!
 //! ## Scope
 //!
-//! - Synchronous (no suspending fetch yet)
-//! - Sent by the host's HTTP client (`torajs_syscall::http_send`):
-//!   libcurl on macOS; Linux provides none
+//! - A URL the runtime's own client covers ([`client`]: http:// to an
+//!   IPv4 literal or localhost, on macOS) goes through torajs-net-rt's
+//!   sockets on the event loop and can be aborted
+//!   (`__torajs_fetch_abort`)
+//! - Every other one is sent synchronously by the host's HTTP client
+//!   (`torajs_syscall::http_send`): libcurl on macOS; Linux provides none
 //! - Follow-redirects on (matches Bun)
 //! - The body is read whole and decoded as UTF-8 with replacement
 //!
@@ -26,6 +29,7 @@
 //! the drop it installs in torajs-value-drop frees it.
 
 mod cell;
+mod client;
 mod exchange;
 mod native;
 mod network_error;
@@ -199,6 +203,60 @@ pub unsafe extern "C" fn __torajs_make_error(_m: *mut core::ffi::c_void) -> *mut
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn __torajs_anyv_box_pointer(_p: *mut core::ffi::c_void) -> u64 {
     panic!("torajs-fetch test stub: __torajs_anyv_box_pointer");
+}
+
+/// # Safety
+///
+/// cargo test link stub: never called, panics if reached. No
+/// precondition.
+#[cfg(test)]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn __torajs_frame_result_alloc(_repr: i64) -> *mut core::ffi::c_void {
+    panic!("torajs-fetch test stub: __torajs_frame_result_alloc");
+}
+
+/// # Safety
+///
+/// cargo test link stub: never called, panics if reached. No
+/// precondition.
+#[cfg(test)]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn __torajs_promise_reject_taken(
+    _p: *mut core::ffi::c_void,
+    _tag: i64,
+    _value: i64,
+) {
+    panic!("torajs-fetch test stub: __torajs_promise_reject_taken");
+}
+
+/// # Safety
+///
+/// cargo test link stub: never called, panics if reached. No
+/// precondition.
+#[cfg(test)]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn __torajs_promise_resolve(_p: *mut core::ffi::c_void, _value: i64) {
+    panic!("torajs-fetch test stub: __torajs_promise_resolve");
+}
+
+/// # Safety
+///
+/// cargo test link stub: never called, panics if reached. No
+/// precondition.
+#[cfg(test)]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn __torajs_promise_drop(_p: *mut core::ffi::c_void) {
+    panic!("torajs-fetch test stub: __torajs_promise_drop");
+}
+
+/// # Safety
+///
+/// cargo test link stub: never called, panics if reached. No
+/// precondition.
+#[cfg(test)]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn __torajs_throw_check() -> i64 {
+    panic!("torajs-fetch test stub: __torajs_throw_check");
 }
 
 /// cargo test link stub for torajs-anyvalue's face slot.

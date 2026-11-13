@@ -17,6 +17,16 @@
 //! - `target === fr`: the registry itself is dying. Enqueueing would
 //!   resurrect a block about to be freed, so the handler only clears
 //!   the field and the registry's drop frees the cell.
+//!
+//! A registry the cycle collector reclaims together with a target it
+//! watches (the target holds the registry, the cleanup callback holds
+//! the target) is queued when the collector tells it of the target,
+//! and then freed by the collector all the same: the queue's
+//! reference does not keep a cell the collector found unreachable.
+//! Its drop takes it off the queue ([`queue_remove`]); nothing can
+//! observe a registry that is gone, so its cleanups never run, which
+//! the processing model allows (§9.10: a registry that is unreachable
+//! need not call back).
 
 use core::ffi::c_void;
 use core::ptr;
@@ -80,6 +90,33 @@ pub(crate) unsafe fn target_died(cell: *mut FrCell, target: *mut c_void) {
 /// `cell` is a live record.
 pub(crate) unsafe fn token_died(cell: *mut FrCell) {
     unsafe { (*cell).token = ptr::null_mut() };
+}
+
+/// Unlink `fr` from the cleanup queue, where only a registry the
+/// cycle collector is freeing can still be when its drop runs.
+///
+/// # Safety
+/// `fr` is a registry with `queued == 1`, so it is on the queue.
+pub(crate) unsafe fn queue_remove(fr: *mut FinReg) {
+    unsafe {
+        let mut prev: *mut FinReg = ptr::null_mut();
+        let mut cur = QUEUE_HEAD.load(Ordering::Relaxed);
+        while cur != fr {
+            prev = cur;
+            cur = (*cur).queue_next;
+        }
+        let next = (*fr).queue_next;
+        if prev.is_null() {
+            QUEUE_HEAD.store(next, Ordering::Relaxed);
+        } else {
+            (*prev).queue_next = next;
+        }
+        if next.is_null() {
+            QUEUE_TAIL.store(prev, Ordering::Relaxed);
+        }
+        (*fr).queue_next = ptr::null_mut();
+        (*fr).queued = 0;
+    }
 }
 
 /// Take the registry at the head of the cleanup queue, transferring
@@ -198,6 +235,29 @@ mod tests {
             assert_eq!(q, fr);
             __torajs_finreg_drop(fr);
             __torajs_finreg_drop(fr);
+        }
+    }
+
+    #[test]
+    fn registry_freed_by_the_collector_leaves_the_queue() {
+        unsafe {
+            let (a, b) = (__torajs_finreg_create(NUM_1), __torajs_finreg_create(NUM_1));
+            let (t1, t2) = (fake_cell(), fake_cell());
+            __torajs_finreg_register(a, t1, NUM_1, ptr::null_mut());
+            __torajs_finreg_register(b, t2, NUM_2, ptr::null_mut());
+            __torajs_weakref_target_dying(t1);
+            __torajs_weakref_target_dying(t2);
+            // the collector frees `a` from under the queue's reference:
+            // it hands the destructor one reference whatever the count
+            (*fr_of(a)).header.refcount = 1;
+            __torajs_finreg_drop(a);
+            assert_eq!(__torajs_finreg_queue_pop(), b);
+            assert!(__torajs_finreg_queue_pop().is_null());
+            let mut v = 0u64;
+            assert_eq!(__torajs_finreg_take_pending(b, &mut v), 1);
+            assert_eq!(v, NUM_2);
+            __torajs_finreg_drop(b);
+            __torajs_finreg_drop(b);
         }
     }
 

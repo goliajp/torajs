@@ -1,6 +1,6 @@
 [package]
 name = "torajs-fetch"
-description = "Synchronous HTTP fetch substrate for the torajs AOT TypeScript runtime: the request entries of the injected fetch and the native Response cell, sent through the host HTTP client."
+description = "HTTP fetch substrate for the torajs AOT TypeScript runtime: the request entries of the injected fetch and the native Response cell, sent on the event loop by its own client or through the host HTTP client."
 keywords = ["torajs", "fetch", "http", "curl", "runtime"]
 categories = ["network-programming", "no-std"]
 readme = "README.md"
@@ -25,6 +25,11 @@ crate-type = ["rlib", "staticlib"]
 torajs-abi = { path = "../torajs-abi" }
 # The host's HTTP client (libcurl on macOS, none on Linux).
 torajs-syscall = { path = "../torajs-syscall" }
+# The runtime's own client: requests encoded by torajs-http1, sent on
+# torajs-net-rt's sockets in the event loop. The members this archive
+# shares resolve to the torajs-net-rt archive listed before it.
+torajs-http1 = { path = "../torajs-http1" }
+torajs-net-rt = { path = "../torajs-net-rt" }
 # Cross-tier extern calls (str / rc / value-drop / promise / throw
 # entry points) resolve at `tr build` link time against the sibling
 # staticlibs, the same pattern as the other runtime crates.

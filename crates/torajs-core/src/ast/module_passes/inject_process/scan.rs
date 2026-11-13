@@ -7,7 +7,7 @@ use crate::modules::load_builtin::is_process;
 
 /// Whether every `process` of the arena is one [`inject`] leaves as it
 /// is, and the `process.argv` reads: the receiver of a member other than `env` / `stdout` / `stderr` /
-/// `stdin` and the object's own (`ext::MEMBERS`), of `process.env.NAME`
+/// `stdin` and the object's own (`ext::MEMBERS`) and `version` / `versions`, of `process.env.NAME`
 /// read, of a `process.stdout.write(s)` / `process.stderr.write(s)` call
 /// or of `process.on("unhandledRejection", f)`; or the operand of `typeof`. One
 /// pass, no allocation: each `process` is counted once, and once more
@@ -45,7 +45,8 @@ pub(super) fn scan_shapes(ast: &Ast) -> (bool, Argv, bool) {
             Expr::Member { obj, name } => {
                 let other = is_p(*obj)
                     && !matches!(name.as_str(), "env" | "stdout" | "stderr" | "stdin")
-                    && !ext::MEMBERS.contains(&name.as_str());
+                    && !ext::MEMBERS.contains(&name.as_str())
+                    && super::versions::binding(name).is_none();
                 if other || on_p(*obj) == Some("env") {
                     known += 1;
                 }

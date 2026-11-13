@@ -153,6 +153,17 @@ impl DynBodies {
             .filter(|(p, _)| !self.side_effect_requested.contains(p))
     }
 
+    /// The statements an `import()` collected of the module at `path`:
+    /// a candidate's under its alias, any other module's under its path.
+    pub(super) fn collected_body(&self, path: &Path, alias: Option<&str>) -> &[Stmt] {
+        if let Some(body) = alias.and_then(|a| self.by_candidate.get(a)) {
+            return body;
+        }
+        (self.by_module.iter())
+            .find(|(p, _)| p == path)
+            .map_or(&[], |(_, body)| body.as_slice())
+    }
+
     /// Per candidate alias, the statements its evaluation function runs.
     /// With the switch on, none for one a side-effect clause requested,
     /// whose walk ran its body in place at program start (§16.2.1.5.3:

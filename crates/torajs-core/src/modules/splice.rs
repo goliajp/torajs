@@ -94,7 +94,14 @@ pub(super) fn assemble_and_splice(
 ) {
     let plan = (!defer.is_empty()).then(|| {
         let entry = &entry_seed.entry_path;
-        super::defer_phase::plan(ast, defer, graph, &mut injections_by_path, entry)
+        super::defer_phase::plan(
+            ast,
+            defer,
+            graph,
+            &mut injections_by_path,
+            entry,
+            dyn_bodies,
+        )
     });
     let order = match &plan {
         Some(p) => p.eval.order.clone(),
@@ -222,7 +229,8 @@ fn import_time_bodies(
     let live: HashSet<String> = dyn_table
         .iter()
         .filter_map(|(_, t)| match t {
-            dyn_import::DynTarget::Namespace { ns, .. } => Some(ns),
+            dyn_import::DynTarget::Namespace { ns, .. }
+            | dyn_import::DynTarget::Synthetic { ns, .. } => Some(ns),
             dyn_import::DynTarget::SyntaxError(_) => None,
         })
         .filter(|ns| poisoned.mints_eval(ns))

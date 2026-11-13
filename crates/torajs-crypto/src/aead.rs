@@ -70,6 +70,8 @@ pub(crate) mod sealed {
 /// An AEAD key: seals and opens messages in place.
 ///
 /// The trait is sealed; only the key types of this crate implement it.
+///
+/// See the [module documentation](crate::aead) for an example.
 pub trait Aead: fmt::Debug + sealed::Sealed {
     /// Encrypts `in_out` in place and returns the tag over `aad` and the
     /// ciphertext.

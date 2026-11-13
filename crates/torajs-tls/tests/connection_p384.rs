@@ -35,7 +35,10 @@ fn cipher(key: &str, iv: &str) -> RecordCipher {
 
 /// A connection whose `ClientHello` has been sent.
 fn start<'b>(r: &'b mut [u8], s: &'b mut [u8]) -> Conn<'b> {
+    // the independent server's trace offers X25519 and P-256 only
     let config = ClientConfig::new()
+        .with_groups(&[NamedGroup::X25519, NamedGroup::Secp256r1])
+        .unwrap()
         .with_server_name(DnsName::new("example.com").unwrap())
         .with_alpn(ALPN)
         .unwrap();
@@ -257,6 +260,23 @@ fn a_second_retry_is_refused() {
     assert_eq!(
         fails(&mut c, &again, Error::UnexpectedMessage),
         plain_record(21, &[2, 10])
+    );
+}
+
+#[test]
+fn a_server_hello_after_a_retry_keeps_tls13() {
+    let (mut r, mut s) = buffers();
+    let mut c = start(&mut r, &mut s);
+    let (retry, _) = hello_records();
+    feed(&mut c, &retry).unwrap();
+    let _ = drain(&mut c);
+    // no supported_versions: the version the request selected changed
+    let mut tls12 = hex("020000280303");
+    tls12.extend_from_slice(&[0x11; 32]);
+    tls12.extend_from_slice(&hex("00 1302 00 0000"));
+    assert_eq!(
+        fails(&mut c, &plain_record(22, &tls12), Error::IllegalParameter),
+        plain_record(21, &[2, 47])
     );
 }
 

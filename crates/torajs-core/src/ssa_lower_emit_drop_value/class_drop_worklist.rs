@@ -33,7 +33,7 @@ pub(crate) struct Worklist {
     sp: Operand,
     pub next: Operand,
     /// the observer count, read once in the prelude
-    pub active: Option<Operand>,
+    pub active: Operand,
 }
 
 /// Whether a release of `sid` itself releases references of `sid`:
@@ -52,7 +52,6 @@ pub(crate) fn alloc(
     sid: u32,
     fid: FuncId,
     p: Operand,
-    is_class: bool,
 ) -> Worklist {
     let stack = f.append_inst(
         prelude,
@@ -64,20 +63,14 @@ pub(crate) fn alloc(
     let next = Operand::Value(f.append_inst(prelude, InstKind::Alloca(Type::Ptr), Type::Ptr, None));
     f.append_void(prelude, InstKind::Store(Operand::ConstI64(0), sp, 0));
     f.append_void(prelude, InstKind::Store(p, next, 0));
-    let active = is_class.then(|| {
-        let ptr = f.append_inst(
-            prelude,
-            InstKind::GlobalRef(ssa::WEAKREF_ACTIVE_SYM.to_string()),
-            Type::Ptr,
-            None,
-        );
-        Operand::Value(f.append_inst(
-            prelude,
-            InstKind::Load(Type::I64, Operand::Value(ptr), 0),
-            Type::I64,
-            None,
-        ))
-    });
+    let ptr = f.append_inst(
+        prelude,
+        InstKind::GlobalRef(ssa::WEAKREF_ACTIVE_SYM.to_string()),
+        Type::Ptr,
+        None,
+    );
+    let load = InstKind::Load(Type::I64, Operand::Value(ptr), 0);
+    let active = Operand::Value(f.append_inst(prelude, load, Type::I64, None));
     Worklist {
         sid,
         fid,

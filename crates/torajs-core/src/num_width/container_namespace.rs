@@ -291,11 +291,16 @@ impl<'a> Analysis<'a> {
     /// it as a double (`ssa_lower_member_regexp_props`), and the local
     /// holding the regex only lent it a `Field` key nothing ever
     /// constrains — so `xs.push(re.lastIndex)` met an I64 `xs`.
+    ///
+    /// `performance.timeOrigin` is a third: the lowering calls a runtime
+    /// function answering a double, and a function returning it, or a
+    /// field holding it, was an I64 slot that dropped the fraction.
     pub(super) fn namespace_number_read(&self, eid: ExprId) -> bool {
         let Expr::Member { obj, name } = self.ast.get_expr(eid) else {
             return false;
         };
-        matches!(self.ast.get_expr(*obj), Expr::Ident(ns) if ns == "Math" || ns == "Number")
+        matches!(self.ast.get_expr(*obj), Expr::Ident(ns) if ns == "Math" || ns == "Number"
+            || (ns == "performance" && name == "timeOrigin"))
             || (name == "lastIndex"
                 && matches!(self.expr_types.get(obj), Some(crate::check::Type::RegExp)))
     }

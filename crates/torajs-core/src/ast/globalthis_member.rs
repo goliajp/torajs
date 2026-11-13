@@ -43,6 +43,7 @@
 
 pub(super) mod builtin_shadow;
 mod rename;
+pub(super) mod self_global;
 
 use std::collections::{HashMap, HashSet};
 
@@ -165,7 +166,7 @@ pub fn desugar_globalthis_members(ast: &mut Ast) {
 /// function body to the top level under its own name, so after it a
 /// bare `X` anywhere may reach the user's class even where the scopes
 /// the census follows say no declaration of `X` is in scope.
-fn class_names(ast: &Ast, watch: &HashSet<String>) -> HashSet<String> {
+pub(super) fn class_names(ast: &Ast, watch: &HashSet<String>) -> HashSet<String> {
     let mut counts = HashMap::new();
     let arrow_bodies = ast.exprs.iter().filter_map(|e| match e {
         Expr::ArrowFn { body, .. } => Some(body),
@@ -179,7 +180,7 @@ fn class_names(ast: &Ast, watch: &HashSet<String>) -> HashSet<String> {
 
 /// Some declaration anywhere in the program — statement-level or in
 /// an arrow's parameter list or body — binds `target`.
-fn binds_anywhere(ast: &Ast, target: &str) -> bool {
+pub(crate) fn binds_anywhere(ast: &Ast, target: &str) -> bool {
     bound_in(&ast.stmts, target)
         || ast.exprs.iter().any(|e| match e {
             Expr::ArrowFn { params, body, .. } => {

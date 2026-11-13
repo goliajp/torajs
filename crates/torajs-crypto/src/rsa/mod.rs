@@ -6,22 +6,22 @@
 //! use torajs_crypto::sha2::{Sha256, sha256};
 //!
 //! # fn main() -> Result<(), Box<dyn core::error::Error>> {
-//! # fn unhex(s: &str) -> Vec<u8> {
+//! # fn unhex(s: &str) -> Result<Vec<u8>, core::num::ParseIntError> {
 //! #     let s: String = s.split_whitespace().collect();
-//! #     (0..s.len()).step_by(2).map(|i| u8::from_str_radix(&s[i..i + 2], 16).unwrap()).collect()
+//! #     (0..s.len()).step_by(2).map(|i| u8::from_str_radix(&s[i..i + 2], 16)).collect()
 //! # }
 //! # let modulus = unhex(
 //! #     "cb840ae404e8519a0c9afb8f70c1e006894b4d9dfdc12b466577eff23729624f
 //! #      bb7455c826eda7b683de87fbe36648ae123fd34bfee024a9311ca2bf11156aa0
 //! #      a9c334e0465d6ab231395e78ef29b8a9b97c71a8abfd0c4b30b2339cb6f6c707
 //! #      768c23c1b74c7ae3a6e1456ef4327258ebde7e36c2bf4a6deceb38cee223ab17",
-//! # );
+//! # )?;
 //! # let signature = unhex(
 //! #     "43ffee0a56e4776feebb999ccfd9a6a2a66069592226a33a786813125ee39f82
 //! #      1e3e8bfae4eca3de99f2ec0972717afb6f9bfc82c6884553b6a82c40949994da
 //! #      c02181431b956604a63771c7e7a378e340f4c11a9942577c043dd75dcfb907f9
 //! #      d252cd279425f85452dcfdb9383097fbe347ddf28ec7dfcdc51d43c2f044e91a",
-//! # );
+//! # )?;
 //! // the modulus and exponent of a certificate or a JWK, big-endian
 //! let key = PublicKey::new(&modulus, &[0x01, 0x00, 0x01])?;
 //! assert_eq!(key.modulus_len(), 128);
@@ -93,6 +93,8 @@ impl core::error::Error for InvalidPublicKey {}
 
 /// The signature does not verify. Malformed signatures (wrong length,
 /// value not below the modulus) and mismatching ones are not told apart.
+///
+/// See the [module documentation](crate::rsa) for an example.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct InvalidSignature;
 
@@ -106,6 +108,8 @@ impl core::error::Error for InvalidSignature {}
 
 /// An RSA public key `(n, e)` with the Montgomery constants of `n`
 /// precomputed. Public data; about 1 KiB, so it is `Clone` but not `Copy`.
+///
+/// See the [module documentation](crate::rsa) for an example.
 #[derive(Clone, PartialEq, Eq, Hash)]
 pub struct PublicKey {
     modulus: Modulus,

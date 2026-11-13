@@ -25,6 +25,8 @@ use crate::hmac::Hmac;
 /// The requested length is not allowed: an output longer than
 /// `255 * OUTPUT_LEN` bytes, or a pseudorandom key whose length is not
 /// `OUTPUT_LEN`.
+///
+/// See the [module documentation](crate::hkdf) for an example.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct InvalidLength;
 
@@ -38,6 +40,8 @@ impl core::error::Error for InvalidLength {}
 
 /// A pseudorandom key (RFC 5869 §2.2 `PRK`), ready for expansion. Wiped on
 /// drop.
+///
+/// See the [module documentation](crate::hkdf) for an example.
 #[derive(Clone)]
 pub struct Hkdf<D: Digest> {
     prk: D::Output,

@@ -4,6 +4,7 @@
 use super::{ClientConfig, MAX_RECORD_SIZE_LIMIT, ext};
 use crate::codec::Reader;
 use crate::error::Error;
+use crate::registry::SignatureScheme;
 
 /// `encrypted_extensions` (§4).
 pub(super) const ENCRYPTED_EXTENSIONS: u8 = 8;
@@ -11,13 +12,16 @@ pub(super) const ENCRYPTED_EXTENSIONS: u8 = 8;
 /// The smallest `record_size_limit` a peer may send (RFC 8449 §4).
 const MIN_RECORD_SIZE_LIMIT: u16 = 64;
 
-/// What the server settled in its `EncryptedExtensions`.
+/// What the server settled in its `EncryptedExtensions`, and the scheme
+/// of its `CertificateVerify`.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub(super) struct Negotiated<'c> {
     /// The ALPN protocol, as listed in the configuration.
     pub(super) alpn: Option<&'c [u8]>,
     /// The server's `record_size_limit`, capped at 2^14 + 1.
     pub(super) record_size_limit: Option<u16>,
+    /// The scheme the server signed its `CertificateVerify` with.
+    pub(super) signature_scheme: Option<SignatureScheme>,
 }
 
 /// Reads an `EncryptedExtensions` message (header included) and checks

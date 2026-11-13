@@ -110,6 +110,12 @@ $ABORT_TIMEOUT  static #link(s: $S, src: $S): void {
       s.#algorithms.push(f);
     }
   }
+  static __offAbort(s: $S, f: () => void): void {
+    const i = s.#algorithms.indexOf(f);
+    if (i >= 0) {
+      s.#algorithms.splice(i, 1);
+    }
+  }
   static __signalAbort(s: $S, reason: any): void {
     if (s.#aborted) {
       return;

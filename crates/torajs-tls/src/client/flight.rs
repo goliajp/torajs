@@ -24,6 +24,27 @@ use crate::registry::NamedGroup;
 pub(super) const FINISHED: u8 = 20;
 
 /// Where a [`ServerFlight`] stands after a message.
+///
+/// ```
+/// use torajs_tls::Error;
+/// use torajs_tls::client::{Progress, ServerCertVerifier, ServerFlight};
+/// use torajs_tls::key_schedule::HashAlgorithm;
+///
+/// /// Reads the server's messages, already opened and split, and writes
+/// /// the client's answer into `out` once the server's `Finished` is in.
+/// fn answer<H: HashAlgorithm, V: ServerCertVerifier>(
+///     flight: &mut ServerFlight<'_, H, V>,
+///     messages: &[&[u8]],
+///     out: &mut [u8],
+/// ) -> Result<Option<usize>, Error> {
+///     for message in messages {
+///         if flight.read(message)? == Progress::Complete {
+///             return Ok(Some(flight.finish(out)?.written_len()));
+///         }
+///     }
+///     Ok(None)
+/// }
+/// ```
 #[must_use]
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Progress {
@@ -279,7 +300,8 @@ impl<'c, H: HashAlgorithm, V: ServerCertVerifier> ServerFlight<'c, H, V> {
             Step::CertificateVerify => {
                 let key = self.peer_key.take().ok_or(Error::UnexpectedMessage)?;
                 let hash = self.transcript.hash();
-                cert_verify::verify(message, &self.config, &key, hash.as_ref())?;
+                let scheme = cert_verify::verify(message, &self.config, &key, hash.as_ref())?;
+                self.negotiated.signature_scheme = Some(scheme);
                 Step::Finished
             }
             Step::Finished => {

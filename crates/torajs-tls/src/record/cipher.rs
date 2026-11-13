@@ -274,12 +274,12 @@ impl RecordCipher {
             Engine::ChaCha20Poly1305(k) => k.open(nonce, head, inner, tag),
         };
         opened.map_err(|_| Error::BadRecordMac)?;
-        self.seq += 1;
         let parsed = parse_inner(inner);
-        if parsed.is_err() {
-            // a refused record hands no plaintext to the caller, as when
-            // authentication fails
-            zeroize(inner);
+        match parsed {
+            Ok(_) => self.seq += 1,
+            // a refused record hands no plaintext to the caller and takes
+            // no sequence number, as when authentication fails
+            Err(_) => zeroize(inner),
         }
         parsed
     }

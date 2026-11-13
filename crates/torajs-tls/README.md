@@ -32,17 +32,18 @@ and the layers it is built from:
   `message_hash` that stands for the first `ClientHello` after a
   `HelloRetryRequest` (§4.4.1).
 - `client`: `ClientConfig` (server name, ALPN protocols, cipher suites,
-  signature schemes, middlebox compatibility mode), `DnsName` (a host
-  name checked for `server_name`) and `ClientHello`, which draws the
-  `Random`, the `legacy_session_id`, an X25519 key share and the seed of
-  a P-256 key from the caller's entropy source and writes the message,
-  or the record that carries it, into the caller's buffer (§4.1.2). It
-  offers TLS 1.3 only, the groups X25519 and P-256 with an X25519 key
-  share, and no pre-shared key. `ServerHelloMessage` parses the server's
+  key exchange groups, signature schemes, middlebox compatibility mode),
+  `DnsName` (a host name checked for `server_name`) and `ClientHello`,
+  which draws the `Random`, the `legacy_session_id`, an X25519 key and
+  the seed of the P-256 and P-384 keys from the caller's entropy source
+  and writes the message, or the record that carries it, into the
+  caller's buffer (§4.1.2). It offers TLS 1.3 only, the configured
+  groups (by default X25519, P-256 and P-384) with a key share in the
+  first, and no pre-shared key. `ServerHelloMessage` parses the server's
   reply, a `ServerHello` or a `HelloRetryRequest` (§4.1.3, §4.1.4);
   `ClientHello::retry` checks a `HelloRetryRequest` and writes the second
   `ClientHello`, and `ClientHello::agree` checks a `ServerHello` and
-  computes the X25519 or P-256 `SharedSecret` the handshake secret is
+  computes the X25519, P-256 or P-384 `SharedSecret` the handshake secret is
   extracted from. The `ClientHello` also offers `record_size_limit`
   (RFC 8449) with 2^14 + 1, so a server may ask for smaller records.
 - `client::ServerFlight`: the rest of the client's handshake. Made from

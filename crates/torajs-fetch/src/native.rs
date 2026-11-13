@@ -10,6 +10,7 @@ use core::ffi::{c_char, c_void};
 use std::ffi::{CStr, CString};
 use torajs_abi::promise::REPR_STR;
 
+use crate::client::{self, Settle};
 use crate::exchange;
 
 unsafe extern "C" {
@@ -40,14 +41,33 @@ pub(crate) unsafe fn rejected(err: torajs_syscall::HttpError, url: &CStr) -> *mu
     }
 }
 
+/// The promise of a TypeError with `msg`.
+unsafe fn refused(msg: &CStr) -> *mut c_void {
+    unsafe {
+        __torajs_throw_type_error(msg.as_ptr());
+        let tag = __torajs_throw_take_tag();
+        __torajs_async_rejected(tag, __torajs_throw_take())
+    }
+}
+
+/// `flags` of [`__torajs_fetch_sync`]: the request has a body.
+pub const HAS_BODY: u32 = 1;
+/// `flags` of [`__torajs_fetch_sync`]: the program may abort the
+/// request (its init has a signal not aborted yet).
+pub const ABORTABLE: u32 = 2;
+
 // ---- Public extern API ----
 
 /// The request the injected `fetch` sends: to `url`, with `method`,
-/// the header lines of `headers`, and `body` when `has_body` is not 0.
-/// Returns the promise of the response string ([`exchange::encode`])
-/// once a response came back; rejected with a TypeError when none did
-/// (DNS, connect, TLS, a host with no HTTP client ...), the way the
-/// Fetch standard's `fetch()` rejects on a network error.
+/// the header lines of `headers`, and `body` when `flags` has
+/// [`HAS_BODY`]. Returns the promise of the response string
+/// ([`exchange::encode`]) once a response came back; rejected with a
+/// TypeError when none did (DNS, connect, TLS, a host with no HTTP
+/// client ...), the way the Fetch standard's `fetch()` rejects on a
+/// network error. A URL the runtime's own client covers answers the
+/// promise pending ([`crate::client`]); one it does not, for a request
+/// with [`ABORTABLE`], is refused with a TypeError, as the host's
+/// client cannot be cancelled.
 ///
 /// # Safety
 ///
@@ -58,14 +78,33 @@ pub unsafe extern "C" fn __torajs_fetch_sync(
     method: *mut c_void,
     headers: *mut c_void,
     body: *mut c_void,
-    has_body: f64,
+    flags: f64,
 ) -> *mut c_void {
+    let flags = flags as u32;
     let url = c_string(unsafe { exchange::wtf8(url) });
     let method = c_string(unsafe { exchange::wtf8(method) });
     let block = exchange::bytes_of_latin1(&unsafe { exchange::wtf8(headers) });
+    let body =
+        (flags & HAS_BODY != 0).then(|| exchange::scalar_values(unsafe { exchange::wtf8(body) }));
+    let abortable = flags & ABORTABLE != 0;
+    let own = unsafe {
+        client::start(
+            &url,
+            &method,
+            &block,
+            body.as_deref(),
+            Settle::Exchange,
+            abortable,
+        )
+    };
+    if let Some(p) = own {
+        return p;
+    }
+    if abortable {
+        return unsafe { refused(c"fetch signal is not supported yet") };
+    }
     let lines = exchange::header_lines(&block);
     let line_refs: Vec<&CStr> = lines.iter().map(CString::as_c_str).collect();
-    let body = (has_body != 0.0).then(|| exchange::scalar_values(unsafe { exchange::wtf8(body) }));
     let req = torajs_syscall::HttpRequest {
         url: &url,
         method: &method,
@@ -80,4 +119,17 @@ pub unsafe extern "C" fn __torajs_fetch_sync(
     // past the longest Str, a RangeError
     let s = unsafe { __torajs_str_alloc(out.as_ptr(), out.len() as i64) };
     unsafe { __torajs_promise_alloc_fulfilled_heap_repr(s as i64, REPR_STR as i64) }
+}
+
+/// Abort the request whose promise `p` the kernel answered: its socket
+/// closes and `p` stays pending, for the injected `fetch` to reject with
+/// the signal's reason. Answers 1, or 0 when `p` names no request in
+/// flight (it settled, or the host's client sent it).
+///
+/// # Safety
+///
+/// `p` is any pointer; it is compared, never read.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn __torajs_fetch_abort(p: *mut c_void) -> f64 {
+    f64::from(u8::from(client::abort(p)))
 }

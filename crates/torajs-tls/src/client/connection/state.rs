@@ -14,7 +14,7 @@ use crate::key_schedule::{
     ApplicationTrafficSecret, HashAlgorithm, Secret, Suite, Transcript, export_keying_material,
 };
 use crate::record::{AeadAlgorithm, MAX_PLAINTEXT_LEN, RecordCipher};
-use crate::registry::NamedGroup;
+use crate::registry::{NamedGroup, SignatureScheme};
 
 /// Where the connection stands. The hash of the key schedule is known
 /// from the `ServerHello` on, so each later stage has a variant per hash.
@@ -161,6 +161,8 @@ pub(super) struct Link<'c, 'b> {
     pub(super) alpn: Option<&'c [u8]>,
     /// The server's `record_size_limit` (RFC 8449), when it sent one.
     pub(super) peer_record_size_limit: Option<u16>,
+    /// The scheme of the server's `CertificateVerify`.
+    pub(super) peer_signature_scheme: Option<SignatureScheme>,
     /// The longest content of a record the client protects: the server's
     /// `record_size_limit` less the content type byte (RFC 8449 §4).
     pub(super) max_content: usize,
@@ -192,6 +194,7 @@ impl<'b> Link<'_, 'b> {
             hello_retried: false,
             alpn: None,
             peer_record_size_limit: None,
+            peer_signature_scheme: None,
             max_content: MAX_PLAINTEXT_LEN,
             key_update: None,
             answer_due: false,

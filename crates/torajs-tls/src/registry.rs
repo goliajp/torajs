@@ -74,12 +74,15 @@ code_points! {
     ///
     /// assert_eq!(NamedGroup::X25519.code(), 0x001d);
     /// assert_eq!(NamedGroup::from_code(0x0017), Some(NamedGroup::Secp256r1));
-    /// assert_eq!(NamedGroup::from_code(0x0018), None); // secp384r1
+    /// assert_eq!(NamedGroup::from_code(0x0018), Some(NamedGroup::Secp384r1));
+    /// assert_eq!(NamedGroup::from_code(0x0019), None); // secp521r1
     /// assert_eq!(NamedGroup::try_from(0x001d), Ok(NamedGroup::X25519));
     /// ```
     pub enum NamedGroup {
         /// `secp256r1` (NIST P-256), 0x0017.
         Secp256r1 = 0x0017, "secp256r1";
+        /// `secp384r1` (NIST P-384), 0x0018.
+        Secp384r1 = 0x0018, "secp384r1";
         /// `x25519`, 0x001d.
         X25519 = 0x001d, "x25519";
     }
@@ -122,9 +125,13 @@ code_points! {
 }
 
 impl NamedGroup {
-    /// The groups a client supports, most preferred first: X25519, then
-    /// P-256.
-    pub const DEFAULT: &'static [NamedGroup] = &[NamedGroup::X25519, NamedGroup::Secp256r1];
+    /// The groups a client offers unless configured otherwise, most
+    /// preferred first: X25519, P-256, then P-384.
+    pub const DEFAULT: &'static [NamedGroup] = &[
+        NamedGroup::X25519,
+        NamedGroup::Secp256r1,
+        NamedGroup::Secp384r1,
+    ];
 }
 
 impl SignatureScheme {

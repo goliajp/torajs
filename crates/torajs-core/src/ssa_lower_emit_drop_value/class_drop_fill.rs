@@ -242,8 +242,7 @@ pub(crate) fn populate_class_drop_bodies(
         let (sid, p) = (d.sid.0, Operand::Value(p));
         let mut stack = Vec::new();
         if worklist::holds_own_sid(&cx, sid) {
-            let is_class = class_sids.contains(&sid);
-            cx.worklist = Some(worklist::alloc(&mut f, prelude, sid, d.fid, p, is_class));
+            cx.worklist = Some(worklist::alloc(&mut f, prelude, sid, d.fid, p));
             cx.hook(sid, Test::UndefRoot, prelude);
             let wl = cx.worklist.as_ref().expect("just set");
             worklist::emit_loop(&mut f, wl, entry, |f, head, c, pop| {

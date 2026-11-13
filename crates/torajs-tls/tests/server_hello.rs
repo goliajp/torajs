@@ -56,7 +56,7 @@ fn rfc8448_server_hello_and_handshake_secrets() {
 
     let hello = trace_hello(false);
     let shared = hello.agree(&sh).unwrap();
-    assert_eq!(shared.as_bytes(), &hex_array(ECDHE_SHARED_SECRET));
+    assert_eq!(shared.as_bytes(), hex_array::<32>(ECDHE_SHARED_SECRET));
     assert_eq!(format!("{shared:?}"), "SharedSecret { .. }");
 
     // the transcript over the trace's own ClientHello, which carries
@@ -249,10 +249,10 @@ fn compression_and_unknown_fields_are_illegal_parameters() {
         Error::IllegalParameter,
         AlertDescription::IllegalParameter,
     );
-    // secp384r1, never offered by this crate
-    let p384 = with_exts(|e| e[0].1[..2].copy_from_slice(&[0x00, 0x18]));
+    // secp521r1, never offered by this crate
+    let p521 = with_exts(|e| e[0].1[..2].copy_from_slice(&[0x00, 0x19]));
     refused(
-        &p384,
+        &p521,
         Error::IllegalParameter,
         AlertDescription::IllegalParameter,
     );

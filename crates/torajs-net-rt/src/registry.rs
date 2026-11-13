@@ -10,11 +10,16 @@ use std::collections::VecDeque;
 
 use torajs_http1::{Framing, Version, encode_chunk, encode_last_chunk};
 use torajs_http1::{encode_request_head, encode_response_head};
-use torajs_syscall::net::{self, Connect, Shutdown};
+use torajs_syscall::net::{self, Connect};
 use torajs_syscall::spawn::{EAGAIN, POLLERR, POLLHUP, POLLIN, POLLNVAL, POLLOUT};
 use torajs_syscall::{Errno, close};
 
 use crate::inbound::{End, Inbound, Message, Side};
+
+pub mod client;
+mod io;
+use client::{Client, Completions};
+use io::{flush, linger, resting, wants};
 
 const EINTR: i32 = 4;
 
@@ -26,10 +31,6 @@ pub const HIGH_WATER: usize = 16 * 1024;
 /// rests before it tries again, in milliseconds: retrying at once would
 /// spin, as the pending connection keeps it readable.
 const STALL_MS: i32 = 100;
-
-/// Input read and dropped at most as a connection closes, so that
-/// unread bytes do not turn the close into a reset that loses the reply.
-const LINGER_READ: usize = 64 * 1024;
 
 #[derive(Debug)]
 enum Kind {
@@ -55,6 +56,9 @@ struct Handle {
     closing: bool,
     /// `out` reached [`HIGH_WATER`]: report when it is all written.
     drain: bool,
+    /// A request the runtime sent itself: it reads whether or not the
+    /// module waits, and its outcome is not an event.
+    own: bool,
 }
 
 /// What a socket did, in the order the module learns of it.
@@ -92,6 +96,11 @@ pub struct Registry {
     pub ready: VecDeque<Event>,
     /// The body of the event the module took last, until it copies it.
     pub body: Vec<u8>,
+    /// The runtime's own requests still pending, by handle id: empty in
+    /// a program that sends none, which then skips all their work.
+    clients: Vec<(u32, Client)>,
+    /// The outcomes of the runtime's own requests, for their sinks.
+    done: Completions,
     /// The handles of the wait being armed, with their slots.
     armed: Vec<(u32, u32)>,
     /// The listeners resting through the wait being armed: they try
@@ -123,6 +132,7 @@ impl Registry {
             out: Vec::new(),
             closing: false,
             drain: false,
+            own: false,
         });
         id
     }
@@ -231,7 +241,8 @@ impl Registry {
             h.drain = true;
         } else if left == 0 && h.drain && !h.closing {
             h.drain = false;
-            self.ready.push_back(Event::Drained { id: h.id });
+            let id = h.id;
+            self.emit(at, Event::Drained { id });
         }
         left
     }
@@ -269,7 +280,11 @@ impl Registry {
                 self.rested.push(h.id);
             }
         }
-        if self.rested.is_empty() { -1 } else { STALL_MS }
+        let limit = if self.rested.is_empty() { -1 } else { STALL_MS };
+        if self.clients.is_empty() {
+            return limit;
+        }
+        self.client_limit(limit)
     }
 
     /// Act on what the wait saw, by the slots [`Registry::arm`] took:
@@ -295,6 +310,9 @@ impl Registry {
             }
         }
         self.rested.clear();
+        if !self.clients.is_empty() {
+            self.expire();
+        }
         self.reap();
     }
 
@@ -368,14 +386,15 @@ impl Registry {
         };
         let answered = !msgs.is_empty();
         for msg in msgs {
-            self.ready.push_back(match from {
+            let event = match from {
                 Some(from) => Event::Request {
                     conn: id,
                     from,
                     msg,
                 },
                 None => Event::Response { conn: id, msg },
-            });
+            };
+            self.emit(at, event);
         }
         match (ended, from) {
             (None, _) => {}
@@ -395,8 +414,8 @@ impl Registry {
             }
             (Some(e), None) => match self.handles[at].inbound.end() {
                 End::Last(msg) => {
-                    self.ready.push_back(Event::Response { conn: id, msg });
                     self.handles[at].closing = true;
+                    self.emit(at, Event::Response { conn: id, msg });
                 }
                 // a peer that ends before any response is a hang-up
                 End::Clean if e == 0 && answered => self.handles[at].closing = true,
@@ -409,7 +428,8 @@ impl Registry {
         let h = &mut self.handles[at];
         h.closing = true;
         h.out.clear();
-        self.ready.push_back(Event::Failed { id: h.id, errno });
+        let id = h.id;
+        self.emit(at, Event::Failed { id, errno });
     }
 
     /// Drop every closing handle whose output is written. A connection
@@ -426,61 +446,5 @@ impl Registry {
             }
             !gone
         });
-    }
-}
-
-/// Half-close a connection and read off what has already arrived,
-/// without waiting: closing over unread input sends a reset, which can
-/// destroy the reply before the peer reads it.
-fn linger(fd: i32) {
-    if net::shutdown(fd, Shutdown::Write).is_err() {
-        return;
-    }
-    let mut chunk = [0u8; 4096];
-    let mut taken = 0;
-    while taken < LINGER_READ {
-        match unsafe { torajs_syscall::read(fd, &mut chunk) } {
-            Ok(n) if n > 0 => taken += n,
-            Err(Errno(EINTR)) => {}
-            _ => return,
-        }
-    }
-}
-
-/// The `poll` events a handle waits for: output to write (or a
-/// handshake to end), and input while the module waits and the handle
-/// is neither closing nor a resting listener.
-fn wants(h: &Handle, waiting: bool) -> i16 {
-    let want_out = !h.out.is_empty() || matches!(h.kind, Kind::Opened { connecting: true });
-    let mut events = if want_out { POLLOUT } else { 0 };
-    if waiting && !h.closing && !matches!(h.kind, Kind::Listener { stalled: true }) {
-        events |= POLLIN;
-    }
-    events
-}
-
-/// A resting listener the module waits on: no descriptor, a limit.
-fn resting(h: &Handle, waiting: bool) -> bool {
-    waiting && !h.closing && matches!(h.kind, Kind::Listener { stalled: true })
-}
-
-/// Write as much of the handle's output as the socket takes now. A
-/// failed write drops the rest: the read side reports the failure.
-fn flush(h: &mut Handle) {
-    if matches!(h.kind, Kind::Opened { connecting: true }) {
-        return;
-    }
-    while !h.out.is_empty() {
-        match net::send(h.fd, &h.out) {
-            Ok(n) => {
-                h.out.drain(..n);
-            }
-            Err(Errno(EAGAIN)) => return,
-            Err(Errno(EINTR)) => {}
-            Err(_) => {
-                h.out.clear();
-                return;
-            }
-        }
     }
 }

@@ -349,6 +349,11 @@ pub unsafe extern "C" fn __torajs_finreg_drop(p: *mut c_void) {
         // scrubbed before the held values go, so a chain released
         // newest first meets each cell at the buffer's tail
         __torajs_cycle_unbuffer(p);
+        // the queue's reference keeps a registry alive except from the
+        // cycle collector, which frees one it found unreachable
+        if (*fr).queued != 0 {
+            crate::finreg_queue::queue_remove(fr);
+        }
         let head = (*fr).pending_head as usize;
         let (nc, np) = ((*fr).cells_len as usize, (*fr).pending_len as usize);
         for i in 0..nc {

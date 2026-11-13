@@ -6,6 +6,7 @@ use std::net::TcpStream;
 
 use torajs_tls::Error;
 use torajs_tls::client::{Connection, ServerCertVerifier};
+use torajs_tls::torajs_crypto::cpu::{CpuFeatures, Feature};
 
 /// Why a shim run failed.
 #[derive(Debug)]
@@ -43,15 +44,28 @@ pub struct Link<'c, 'b, V> {
     /// Moves one byte per socket call, so that every record and message
     /// arrives and leaves in pieces.
     async_io: bool,
+    cpu: CpuFeatures,
 }
 
 impl<'c, 'b, V: ServerCertVerifier> Link<'c, 'b, V> {
-    pub fn new(conn: Connection<'c, 'b, V>, sock: TcpStream, async_io: bool) -> Self {
+    pub fn new(
+        conn: Connection<'c, 'b, V>,
+        sock: TcpStream,
+        async_io: bool,
+        cpu: CpuFeatures,
+    ) -> Self {
         Link {
             conn,
             sock,
             async_io,
+            cpu,
         }
+    }
+
+    /// Whether the record layer runs AES in hardware, which is what
+    /// `-expect-cipher-aes` and `-expect-cipher-no-aes` choose between.
+    pub fn cpu_has_aes(&self) -> bool {
+        self.cpu.has(Feature::Aarch64Aes) || self.cpu.has(Feature::X86Aes)
     }
 
     /// Sends everything the connection has queued.

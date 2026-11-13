@@ -16,6 +16,9 @@
 //! the `$SIGNAL_CHECK` / `$SIGNAL_FOLLOW` hooks: an `AbortSignal` when
 //! the program has that class, otherwise any value but `undefined` is
 //! a TypeError, as no other value converts to an `AbortSignal`.
+//!
+//! [`CUSTOM_SRC`] is `CustomEvent` (§2.4), `$V` the class, declared only
+//! for a program that reads the name.
 
 pub(super) const EVENT_SRC: &str = r#"
 class __EventListener {
@@ -292,4 +295,37 @@ pub(super) const SIGNAL_FOLLOW: &str = r#"    if (signal !== undefined) {
       const self = this;
       $S.__onAbort(signal, () => $T.__remove(self, l));
     }
+"#;
+
+/// `CustomEvent` (DOM Standard §2.4): an `Event` (`$E`) carrying
+/// `detail`. An event is being dispatched exactly while its phase is
+/// not `NONE`, which is when `initCustomEvent` does nothing.
+pub(super) const CUSTOM_SRC: &str = r#"
+class $V extends $E {
+  #detail: any = null;
+  constructor(type: string, init?: { bubbles?: boolean; cancelable?: boolean; composed?: boolean; detail?: any }) {
+    super(
+      type,
+      init === undefined
+        ? undefined
+        : { bubbles: init.bubbles, cancelable: init.cancelable, composed: init.composed },
+    );
+    if (init !== undefined && init.detail !== undefined) {
+      this.#detail = init.detail;
+    }
+  }
+  get detail(): any {
+    return this.#detail;
+  }
+  initCustomEvent(type: string, bubbles: boolean = false, cancelable: boolean = false, detail: any = null): void {
+    if (this.eventPhase !== 0) {
+      return;
+    }
+    this.initEvent(type, bubbles, cancelable);
+    this.#detail = detail;
+  }
+  static {
+    Object.defineProperty($V.prototype, Symbol.toStringTag, { value: "CustomEvent", configurable: true });
+  }
+}
 "#;

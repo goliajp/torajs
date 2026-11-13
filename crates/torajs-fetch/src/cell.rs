@@ -19,6 +19,7 @@ use torajs_abi::response::{
     URL_OFF, USED_OFF,
 };
 
+use crate::client::{self, Settle};
 use crate::{TAG_RESPONSE, exchange, native};
 
 unsafe extern "C" {
@@ -94,7 +95,8 @@ unsafe fn alloc(resp: &torajs_syscall::HttpResponse) -> *mut c_void {
 
 /// The GET a `fetch(url)` the injection left free sends. Returns the
 /// promise of a Response cell once a response came back; rejected with
-/// a TypeError when none did, as `__torajs_fetch_sync`'s is.
+/// a TypeError when none did, as `__torajs_fetch_sync`'s is. A URL the
+/// runtime's own client covers answers the promise pending.
 ///
 /// # Safety
 ///
@@ -108,18 +110,31 @@ pub unsafe extern "C" fn __torajs_fetch_response(url: *mut c_void) -> *mut c_voi
         headers: &[],
         body: None,
     };
+    if let Some(p) = unsafe { client::start(&url, req.method, &[], None, Settle::Cell, false) } {
+        return p;
+    }
     let mut resp = torajs_syscall::HttpResponse::default();
     if let Err(err) = torajs_syscall::http_send(&req, &mut resp) {
         return unsafe { native::rejected(err, &url) };
     }
-    let response = unsafe { alloc(&resp) };
+    let response = unsafe { made(&resp) };
+    // stamped, so a handler that takes `any` knows how to box it
+    unsafe { __torajs_promise_alloc_fulfilled_heap_repr(response as i64, REPR_HEAP as i64) }
+}
+
+/// A fresh cell for `resp`, refcount 1, with the slots that read and
+/// drop one filled.
+///
+/// # Safety
+/// The string and allocator runtimes must be usable.
+pub(crate) unsafe fn made(resp: &torajs_syscall::HttpResponse) -> *mut c_void {
+    let response = unsafe { alloc(resp) };
     // an any slot may hold the cell from here on, and a release drop it
     let face = &FACE as *const ResponseFace as *mut ResponseFace;
     unsafe { __torajs_response_face.store(face, Ordering::Relaxed) };
     let drop: unsafe extern "C" fn(*mut c_void) = drop_cell;
     unsafe { __torajs_response_drop_slot.store(drop as *mut c_void, Ordering::Relaxed) };
-    // stamped, so a handler that takes `any` knows how to box it
-    unsafe { __torajs_promise_alloc_fulfilled_heap_repr(response as i64, REPR_HEAP as i64) }
+    response
 }
 
 /// `response.text()`: the promise of the body, which marks it used; a

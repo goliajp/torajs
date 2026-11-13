@@ -31,15 +31,14 @@
 //! Every descent runs on an explicit [`WorkStack`], not the machine stack.
 
 use core::ffi::c_void;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 
 use crate::buffer;
 use crate::cell_free::free_parked;
 use crate::children::{clear_child_slot, for_each_child};
 use crate::layout::{
-    CLASS_LAYOUT_FLAG_NAMED, COLOR_BLACK, COLOR_GRAY, COLOR_PURPLE, COLOR_WHITE, FLAG_BUFFERED,
-    FLAG_STATIC_LITERAL, HeapHeader, TAG_CLOSURE, color_of, has_walkable_children, is_class_obj,
-    layout_for_class_obj, set_color,
+    COLOR_BLACK, COLOR_GRAY, COLOR_PURPLE, COLOR_WHITE, FLAG_BUFFERED, FLAG_STATIC_LITERAL,
+    HeapHeader, TAG_CLOSURE, color_of, has_walkable_children, set_color,
 };
 use crate::work_stack::WorkStack;
 
@@ -63,11 +62,12 @@ unsafe extern "C" {
     /// children with their type-specific dec paths.
     fn __torajs_value_drop_heap(p: *mut c_void);
 
-    /// torajs-weak — clear WeakRefs pointing at a dying target
-    /// (chunk 620, mirror of `obj_drop_rc`'s named-class hook: a
-    /// cycle-collected obj previously left its WeakRefs dangling —
-    /// deref after the collect returned freed memory).
+    /// torajs-weak — tell the WeakRefs, weak collection entries and
+    /// registry cells observing a dying target that it is gone.
     fn __torajs_weakref_target_dying(target: *mut c_void);
+
+    /// torajs-rc — live weak-observer count, one word across archives.
+    static __torajs_weakref_active: AtomicU64;
 }
 
 /// Tag on a [`collect_white`] entry asking for the cell's closing half
@@ -207,15 +207,11 @@ unsafe fn collect_white_open(p: *mut c_void, st: &mut WorkStack) -> bool {
         set_color(h, COLOR_BLACK);
         (*h).flags &= !FLAG_BUFFERED;
     }
-    if unsafe { is_class_obj(p) } {
-        let lay = unsafe { layout_for_class_obj(p) };
-        // Named-class instances can be WeakRef / WeakMap-key
-        // targets — notify before teardown, exactly like the
-        // normal-drop path (chunk 620; anonymous structs are
-        // never weak targets on either path).
-        if unsafe { (*lay).flags } & CLASS_LAYOUT_FLAG_NAMED != 0 {
-            unsafe { __torajs_weakref_target_dying(p) };
-        }
+    // any swept cell can be a weak target (a class instance, an
+    // object literal, a dynamic object, a closure): notify before
+    // teardown, as the hit-zero path of a normal release does
+    if unsafe { __torajs_weakref_active.load(Ordering::Relaxed) } != 0 {
+        unsafe { __torajs_weakref_target_dying(p) };
     }
     // First sweep: queue WHITE children + zero the slot.
     let base = st.len();

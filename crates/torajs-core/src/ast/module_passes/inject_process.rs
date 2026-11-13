@@ -24,6 +24,10 @@
 //! a write through it must be seen by the name read and the other way
 //! round.
 //!
+//! `process.version` / `process.versions` read two bindings the pass
+//! declares, or the object's members over them (`versions`). A
+//! `globalThis.process` read is a `process` read (`global_this`).
+//!
 //! The members of the object alone (`pid`, `exitCode`, the events, ...)
 //! take every `process` of a program that reaches one (`ext`), but a
 //! `process.nextTick(...)` call, which queues without the object
@@ -41,9 +45,11 @@ use std::collections::HashSet;
 
 mod argv_once;
 mod ext;
+mod global_this;
 mod next_tick;
 mod scan;
 mod source;
+mod versions;
 
 use scan::scan_shapes;
 use source::SRC;
@@ -90,6 +96,7 @@ pub fn inject_process(ast: &mut Ast) {
     if !ast.census.process {
         return;
     }
+    global_this::to_reserved(ast);
     // one arena scan answers the common case: no `process` read as a
     // value, and no `process.argv`
     let (mut known, mut argv, tick) = scan_shapes(ast);
@@ -135,6 +142,8 @@ fn inject(ast: &mut Ast, value_reads: bool) {
     let mut env_names = Vec::new();
     // the receivers of `process.argv`
     let mut argv = Vec::new();
+    // `process.version` / `process.versions`: the access, and the receiver
+    let mut consts = Vec::new();
     for (site, _) in sites {
         if shape.written(site) {
             continue;
@@ -165,6 +174,7 @@ fn inject(ast: &mut Ast, value_reads: bool) {
             "argv" if deleted.contains(&member) => reads.push(Read::Process(site)),
             "argv" => argv.push(site),
             _ if shape.written(member) => {}
+            n if versions::binding(n).is_some() => consts.push((member, site)),
             "env" if read_only && next_name.is_some() && !called => {
                 env_names.push(Read::Env(member, site));
             }
@@ -178,24 +188,42 @@ fn inject(ast: &mut Ast, value_reads: bool) {
     if !value_reads {
         reads.clear();
     }
-    if reads.is_empty() && argv.is_empty() {
+    if reads.is_empty() && argv.is_empty() && consts.is_empty() {
         return;
     }
     let k = free_suffix(ast, ext);
     if reads.is_empty() {
-        let written = argv_to_binding(ast, &shape, &argv, &mangle(ARGV, &k));
-        let decl = if written { "let" } else { "const" };
-        let src = format!("{decl} {ARGV}: string[] = __torajs_process.argv;\n");
-        splice(ast, &mangle(&src, &k));
+        if !argv.is_empty() {
+            let written = argv_to_binding(ast, &shape, &argv, &mangle(ARGV, &k));
+            let decl = if written { "let" } else { "const" };
+            let src = format!("{decl} {ARGV}: string[] = __torajs_process.argv;\n");
+            splice(ast, &mangle(&src, &k));
+        }
+        if !consts.is_empty() {
+            for (member, site) in consts {
+                let Expr::Member { name, .. } = ast.get_expr(member) else {
+                    continue;
+                };
+                let Some(binding) = versions::binding(name) else {
+                    continue;
+                };
+                ast.exprs[member.0 as usize] = Expr::Ident(mangle(binding, &k));
+                ast.tombstone_expr(site);
+            }
+            splice(ast, &mangle(&versions::decls(), &k));
+        }
         annotate_bindings(ast, &k);
         return;
     }
+    reads.extend(consts.into_iter().map(|(_, site)| Read::Process(site)));
     // the object's own `argv` is the one array every read and write reaches
     reads.extend(argv.into_iter().map(Read::Process));
     if (reads.iter()).any(|r| matches!(r, Read::Env(..) | Read::Process(_))) {
         reads.append(&mut env_names);
     }
     let (value, env) = (mangle(VALUE, &k), mangle(ENV, &k));
+    let fields = (reads.iter())
+        .any(|r| matches!(r, Read::Process(site) if versions::reached(ast, &shape, *site)));
     for read in reads {
         match read {
             Read::Process(site) | Read::Stream(site) => {
@@ -207,7 +235,13 @@ fn inject(ast: &mut Ast, value_reads: bool) {
             }
         }
     }
-    splice(ast, &mangle(&ext::source(SRC, ext), &k));
+    let src = ext::source(SRC, ext);
+    let src = if fields {
+        versions::decls() + &versions::with_fields(&src)
+    } else {
+        src.into_owned()
+    };
+    splice(ast, &mangle(&src, &k));
     annotate_bindings(ast, &k);
 }
 
@@ -237,7 +271,7 @@ fn argv_to_binding(ast: &mut Ast, shape: &Shape, sites: &[ExprId], binding: &str
 /// The number the injected names take: none, unless the program spells
 /// one of them, then the first one under which it spells none.
 fn free_suffix(ast: &Ast, ext: bool) -> String {
-    let own = OWN.iter().chain(ext::own(ext));
+    let own = (OWN.iter().chain(ext::own(ext))).chain(versions::OWN.iter());
     let taken = |k: &str| (own.clone()).any(|n| ast.source_dunder_idents.contains(&mangle(n, k)));
     let mut k = String::new();
     let mut i = 0u32;
@@ -613,6 +647,45 @@ mod tests {
             assert!(class, "{src}");
             // the program's own reads, besides the injected source's one env
             assert!(value + env >= 2, "{src}");
+        }
+    }
+
+    #[test]
+    fn the_object_carries_the_versions_where_a_read_may_reach_them() {
+        let versions = |src: &str| {
+            let mut ast = parsed(src);
+            inject_process(&mut ast);
+            assert!(toplevel_binds(&ast, "__Process"), "{src}");
+            toplevel_binds(&ast, "__process_versions")
+        };
+        for src in [
+            "const { versions, version } = process;\n",
+            "const p = process;\nconsole.log(p);\n",
+            "console.log(process.pid, process.versions);\n",
+        ] {
+            assert!(versions(src), "{src}");
+        }
+        // a member of something else spelled the same reaches nothing
+        for src in [
+            "const out = process.stdout;\nconst o = { version: 1 };\nconsole.log(o.version);\n",
+            "console.log(process.pid);\n",
+        ] {
+            assert!(!versions(src), "{src}");
+        }
+        // a literal key is a member read by the time the pass runs, and
+        // so is `globalThis.process`: both read the binding
+        for src in [
+            "console.log(process[\"versions\"]);\n",
+            "console.log(globalThis.process.versions);\n",
+        ] {
+            let mut ast = parsed(src);
+            inject_process(&mut ast);
+            assert!(!toplevel_binds(&ast, "__Process"), "{src}");
+            assert_eq!(
+                argv_binding(&ast, "__process_versions"),
+                Some((false, 1)),
+                "{src}"
+            );
         }
     }
 

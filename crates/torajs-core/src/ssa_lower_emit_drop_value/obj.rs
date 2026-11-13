@@ -91,48 +91,7 @@ pub(super) fn emit_drop_obj(ctx: &mut LowerCtx, val: Operand, sid: crate::ssa::S
         ctx.f.set_term(ctx.cur_block, Terminator::Br(after));
     }
     ctx.cur_block = walk_blk;
-    if is_class_sid {
-        // Rotation 470 — only notify the WeakRef registry while
-        // something is actually observing: read the live-observer
-        // count `torajs-rc` exports (the same gate its own `dec_ref`
-        // applies, 469 A1) instead of paying a cross-archive call per
-        // dying instance in a program that never says `WeakRef`.
-        let active_ptr = ctx.f.append_inst(
-            ctx.cur_block,
-            InstKind::GlobalRef(crate::ssa::WEAKREF_ACTIVE_SYM.to_string()),
-            Type::Ptr,
-            None,
-        );
-        let active = ctx.f.append_inst(
-            ctx.cur_block,
-            InstKind::Load(Type::I64, Operand::Value(active_ptr), 0),
-            Type::I64,
-            None,
-        );
-        let observed = ctx.f.append_inst(
-            ctx.cur_block,
-            InstKind::ICmp(IPred::Ne, Operand::Value(active), Operand::ConstI64(0)),
-            Type::Bool,
-            None,
-        );
-        let notify_blk = ctx.f.add_block();
-        let cont_blk = ctx.f.add_block();
-        ctx.f.set_term(
-            ctx.cur_block,
-            Terminator::CondBr {
-                cond: Operand::Value(observed),
-                then_blk: notify_blk,
-                else_blk: cont_blk,
-            },
-        );
-        ctx.cur_block = notify_blk;
-        ctx.f.append_void(
-            ctx.cur_block,
-            InstKind::Call(ctx.intrinsics.weakref_target_dying, vec![val]),
-        );
-        ctx.f.set_term(ctx.cur_block, Terminator::Br(cont_blk));
-        ctx.cur_block = cont_blk;
-    }
+    emit_weak_notice(ctx, val);
     for (i, (_, fty)) in layout.iter().enumerate() {
         if fty.is_copy() {
             continue;
@@ -185,6 +144,60 @@ pub(super) fn emit_drop_obj(ctx: &mut LowerCtx, val: Operand, sid: crate::ssa::S
     ctx.f.set_term(ctx.cur_block, Terminator::Br(after));
     ctx.cur_block = after;
     ctx.drop_inline_stack.remove(&sid.0);
+}
+
+/// Any object can be a WeakRef / WeakMap / FinalizationRegistry
+/// target, an anonymous literal as much as a class instance. Notify
+/// the registry only while something is observing: read the
+/// live-observer count `torajs-rc` exports (the same gate its own
+/// `dec_ref` applies) instead of paying a cross-archive call per dying
+/// cell in a program that never observes one. Leaves `cur_block` on
+/// the join.
+fn emit_weak_notice(ctx: &mut LowerCtx, val: Operand) {
+    let dying = ctx.intrinsics.weakref_target_dying;
+    ctx.cur_block = emit_weak_notice_at(ctx.f, ctx.cur_block, val, dying);
+}
+
+/// [`emit_weak_notice`] into `blk` of `f`, for a release written
+/// outside a lowering context (a closure's synthesized env drop).
+/// Answers the join.
+pub(crate) fn emit_weak_notice_at(
+    f: &mut crate::ssa::Function,
+    blk: BlockId,
+    val: Operand,
+    dying: FuncId,
+) -> BlockId {
+    let active_ptr = f.append_inst(
+        blk,
+        InstKind::GlobalRef(crate::ssa::WEAKREF_ACTIVE_SYM.to_string()),
+        Type::Ptr,
+        None,
+    );
+    let active = f.append_inst(
+        blk,
+        InstKind::Load(Type::I64, Operand::Value(active_ptr), 0),
+        Type::I64,
+        None,
+    );
+    let observed = f.append_inst(
+        blk,
+        InstKind::ICmp(IPred::Ne, Operand::Value(active), Operand::ConstI64(0)),
+        Type::Bool,
+        None,
+    );
+    let notify_blk = f.add_block();
+    let cont_blk = f.add_block();
+    f.set_term(
+        blk,
+        Terminator::CondBr {
+            cond: Operand::Value(observed),
+            then_blk: notify_blk,
+            else_blk: cont_blk,
+        },
+    );
+    f.append_void(notify_blk, InstKind::Call(dying, vec![val]));
+    f.set_term(notify_blk, Terminator::Br(cont_blk));
+    cont_blk
 }
 
 /// A class's own sid, or one its factory stamps a class tag onto: the

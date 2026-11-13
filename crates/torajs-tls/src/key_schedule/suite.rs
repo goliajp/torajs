@@ -8,6 +8,7 @@ use torajs_crypto::sha2::{Sha256, Sha384};
 
 use super::HashAlgorithm;
 use crate::cipher_suite::{CipherSuite, HashId};
+use crate::error::Error;
 use crate::record::AeadAlgorithm;
 
 /// A cipher suite whose hash is `H`: the value
@@ -28,6 +29,11 @@ use crate::record::AeadAlgorithm;
 /// assert_eq!(suite.cipher_suite(), CipherSuite::ChaCha20Poly1305Sha256);
 /// assert_eq!(Suite::from_cipher_suite(CipherSuite::Aes128GcmSha256), Some(Suite::AES_128_GCM_SHA256));
 /// assert_eq!(Suite::<torajs_crypto::sha2::Sha384>::from_cipher_suite(CipherSuite::Aes128GcmSha256), None);
+///
+/// // the same with TryFrom, for generic code
+/// let suite: Suite<torajs_crypto::sha2::Sha384> = CipherSuite::Aes256GcmSha384.try_into()?;
+/// assert_eq!(suite, Suite::AES_256_GCM_SHA384);
+/// # Ok::<(), torajs_tls::Error>(())
 /// ```
 pub struct Suite<H: HashAlgorithm> {
     suite: CipherSuite,
@@ -83,6 +89,16 @@ impl<H: HashAlgorithm> Suite<H> {
 impl<H: HashAlgorithm> From<Suite<H>> for CipherSuite {
     fn from(suite: Suite<H>) -> CipherSuite {
         suite.suite
+    }
+}
+
+impl<H: HashAlgorithm> TryFrom<CipherSuite> for Suite<H> {
+    type Error = Error;
+
+    /// [`Suite::from_cipher_suite`], failing with [`Error::HashMismatch`]
+    /// when the suite's hash is not `H`.
+    fn try_from(suite: CipherSuite) -> Result<Self, Error> {
+        Suite::from_cipher_suite(suite).ok_or(Error::HashMismatch)
     }
 }
 

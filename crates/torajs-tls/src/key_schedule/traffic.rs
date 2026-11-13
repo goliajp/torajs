@@ -21,6 +21,24 @@ pub struct HandshakeTrafficSecret<H: HashAlgorithm>(Secret<H>);
 
 /// One direction's application traffic secret (§7.1), or a later
 /// generation of it (§7.2).
+///
+/// ```
+/// use torajs_crypto::Digest;
+/// use torajs_crypto::sha2::Sha256;
+/// use torajs_tls::key_schedule::{EarlySecret, Suite};
+///
+/// let master = EarlySecret::<Sha256>::new()
+///     .into_handshake_secret(&[7; 32])
+///     .into_master_secret();
+/// let finished_hash = Sha256::digest(b"ClientHello...server Finished");
+/// let secret = master.client_application_traffic_secret(&finished_hash);
+/// let key = secret.traffic_key(Suite::AES_128_GCM_SHA256);
+///
+/// // after a KeyUpdate, the next generation and its key
+/// let secret = secret.next();
+/// let next_key = secret.traffic_key(Suite::AES_128_GCM_SHA256);
+/// assert_ne!(key.key(), next_key.key());
+/// ```
 pub struct ApplicationTrafficSecret<H: HashAlgorithm>(Secret<H>);
 
 /// The key that makes and checks `Finished.verify_data` (§4.4.4).
