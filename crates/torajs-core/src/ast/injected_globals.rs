@@ -39,6 +39,7 @@ pub fn inject_web_globals(ast: &mut Ast) {
     let (mut enc, mut dec) = (false, false);
     let (mut atob, mut btoa, mut navigator) = (false, false, false);
     let (mut sclone, mut event, mut blob) = (false, false, false);
+    let mut perf = false;
     // the program's own expressions come before any injected source's
     let program_exprs = ast.exprs.len();
     for e in &ast.exprs {
@@ -86,6 +87,7 @@ pub fn inject_web_globals(ast: &mut Ast) {
             inject_base64::ATOB => atob = true,
             inject_base64::BTOA => btoa = true,
             inject_navigator::NAME => navigator = true,
+            inject_performance::NAME => perf = true,
             inject_structured_clone::NAME => sclone = true,
             inject_event::EVENT
             | inject_event::TARGET
@@ -156,6 +158,9 @@ pub fn inject_web_globals(ast: &mut Ast) {
     }
     if navigator {
         inject_navigator::inject(ast);
+    }
+    if perf {
+        inject_performance::inject(ast);
     }
 }
 
@@ -329,6 +334,7 @@ mod inject_dom_exception;
 mod inject_event;
 mod inject_fetch;
 mod inject_navigator;
+mod inject_performance;
 mod inject_structured_clone;
 pub(in crate::ast) use inject_fetch::written as fetch_written;
 mod response;
