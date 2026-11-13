@@ -31,7 +31,7 @@ use crate::cmd_build_glue::Glue;
 /// Each host kernel by the capability it exercises, with the entry
 /// that refuses it. A socket's other kernels act on a handle only
 /// listen and connect hand out, so refusing these two refuses them.
-const KERNELS: [(Capability, &str, &str); 4] = [
+const KERNELS: [(Capability, &str, &str); 5] = [
     (
         Capability::NetOut,
         "__torajs_fetch_sync",
@@ -42,6 +42,12 @@ const KERNELS: [(Capability, &str, &str); 4] = [
         Capability::NetOut,
         "__torajs_fetch_response",
         "__torajs_fetch_not_capable",
+    ),
+    // no request was sent, so none is in flight to abort
+    (
+        Capability::NetOut,
+        "__torajs_fetch_abort",
+        "__torajs_fetch_abort_not_capable",
     ),
     (
         Capability::NetListen,

@@ -11,6 +11,11 @@ use crate::ssa_lower::LowerCtx;
 /// The callee name this file lowers.
 pub(crate) const KERNEL: &str = "__torajs_fetch";
 
+/// `__torajs_fetch_abort(p)`: abort the request whose promise `p`
+/// [`KERNEL`] answered; 1 when one was in flight, else 0. Declared only
+/// for a program whose injected `fetch` takes a signal.
+pub(crate) const ABORT: &str = "__torajs_fetch_abort";
+
 /// The GET of a `fetch(url)` the injection left free, which answers
 /// the promise of a native Response cell
 /// (`ssa_lower_call_bun_runtime::lower_fetch`).
@@ -40,15 +45,38 @@ pub(crate) fn declare_cell(
     }
 }
 
-/// The checker's type of the kernel name.
+/// Declares [`ABORT`]; the caller does so only when the program
+/// names it.
+pub(crate) fn declare_abort(module: &mut crate::ssa::Module, fn_table: &mut crate::ssa::FnTable) {
+    let declare = crate::ssa_lower::declare_intrinsic;
+    declare(module, fn_table, ABORT, &[Type::Promise], Type::F64);
+}
+
+/// The checker's type of the kernel names.
 pub(crate) fn kernel_ty(name: &str) -> Option<crate::check::Type> {
     use crate::check::Type as T;
-    (name == KERNEL).then(|| {
-        T::Function(
+    let response = || T::Promise(Box::new(T::String));
+    match name {
+        KERNEL => Some(T::Function(
             vec![T::String, T::String, T::String, T::String, T::Number],
-            Box::new(T::Promise(Box::new(T::String))),
-        )
-    })
+            Box::new(response()),
+        )),
+        ABORT => Some(T::Function(vec![response()], Box::new(T::Number))),
+        _ => None,
+    }
+}
+
+/// The promise goes in borrowed; the answer is a double.
+pub(crate) fn try_lower_abort(ctx: &mut LowerCtx<'_>, args: &[ExprId]) -> Option<Operand> {
+    let [p] = args else {
+        return None;
+    };
+    let raw = ctx.lower_expr(*p);
+    let f = ctx.fn_table[ABORT];
+    let cur_block = ctx.cur_block;
+    let v = (ctx.f).append_inst(cur_block, InstKind::Call(f, vec![raw]), Type::F64, None);
+    ctx.release_owned_temp(*p, &raw);
+    Some(Operand::Value(v))
 }
 
 /// The four strings go in borrowed and are released after the call,

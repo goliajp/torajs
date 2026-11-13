@@ -10,13 +10,15 @@
 //! supported yet, and so is a `redirect` other than `"follow"`. A
 //! `signal` converts as WebIDL's `AbortSignal?` does; one already
 //! aborted rejects with its reason once the request is built (Fetch
-//! §5.1 fetch(), step 3), and one that is not is refused as not
-//! supported yet, since the kernel's request cannot be cancelled. The
+//! §5.1 fetch(), step 3), and one that is not makes the request
+//! abortable ([`signal`]). The
 //! other `RequestInit` members a server-side fetch has no use for are
 //! not read.
 
 use super::fetch_direct::{ANY, ANY_INPUT, DIRECT};
 use crate::ssa_lower_call_class_synth::fetch::KERNEL;
+
+mod signal;
 
 /// The `signal` conversion when the program has no `AbortSignal`: no
 /// value can be one.
@@ -31,12 +33,13 @@ const SIGNAL_TYPE: &str = r#"    if (signal !== undefined && signal !== null && 
     }
 "#;
 
-/// The built request's signal: aborted rejects with its reason.
+/// The built request's signal: aborted rejects with its reason, else
+/// it is left for the function ([`signal`]).
 const SIGNAL_ABORTED: &str = r#"  if (signal !== undefined && signal !== null) {
     if (signal.aborted) {
       throw signal.reason;
     }
-    throw new TypeError("fetch signal is not supported yet");
+    __fetch_signal = signal;
   }
 "#;
 
@@ -44,7 +47,8 @@ const SIGNAL_ABORTED: &str = r#"  if (signal !== undefined && signal !== null) {
 /// `AbortSignal` class is `signal`, if it has one.
 fn helpers(signal: Option<&str>) -> String {
     match signal {
-        Some(class) => HELPERS
+        Some(class) => [signal::SLOT, HELPERS]
+            .concat()
             .replace("$SIGNAL_TYPE", &SIGNAL_TYPE.replace("$S", class))
             .replace("$SIGNAL_ABORTED", SIGNAL_ABORTED),
         None => HELPERS
@@ -348,7 +352,7 @@ pub(super) fn src(
         }
         Shape::Value => {
             out.push_str(&helpers(signal));
-            full_fn("fetch", " = undefined")
+            full_fn("fetch", " = undefined", signal)
         }
         Shape::Direct {
             any_input,
@@ -363,7 +367,7 @@ pub(super) fn src(
             let full = any || (any_input && !lean);
             if full {
                 out.push_str(&helpers(signal));
-                out.push_str(&full_fn(ANY, ""));
+                out.push_str(&full_fn(ANY, "", signal));
             }
             if any_input && full {
                 out.push_str(&format!(
@@ -423,7 +427,10 @@ fn input_fn(name: &str) -> String {
 
 /// The function `name` that converts any input and any `init`, whose
 /// `init` has the initializer `default`.
-fn full_fn(name: &str, default: &str) -> String {
+fn full_fn(name: &str, default: &str, signal: Option<&str>) -> String {
+    if let Some(class) = signal {
+        return signal::full_fn(name, default, class, then());
+    }
     format!(
         "function {name}(input: any, init: any{default}): Promise<Response> {{
   let req: string[];

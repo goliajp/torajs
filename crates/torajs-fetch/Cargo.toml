@@ -1,6 +1,6 @@
 [package]
 name = "torajs-fetch"
-description = "Synchronous HTTP fetch substrate for the torajs AOT TypeScript runtime: the request entries of the injected fetch and the native Response cell, sent through the host HTTP client."
+description = "HTTP fetch substrate for the torajs AOT TypeScript runtime: the request entries of the injected fetch and the native Response cell, sent on the event loop by its own client or through the host HTTP client."
 keywords = ["torajs", "fetch", "http", "curl", "runtime"]
 categories = ["network-programming", "no-std"]
 readme = "README.md"
