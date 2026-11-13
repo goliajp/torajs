@@ -32,6 +32,7 @@ use crate::ast_desugar_builtin_new::promise::context::executor_helper;
 use executor_cb::seed_executor_params;
 mod method_cb;
 use method_cb::{MethodSite, seed_method_cb_anns};
+mod known_callee;
 mod lit_ann;
 pub(super) use lit_ann::infer_lit_ann;
 
@@ -309,17 +310,6 @@ pub fn infer_anonymous_closure_params(ast: &mut Ast) {
         }
     }
 
+    known_callee::seed_known_callee_params(ast, lazy.sole(ast), &mut seeds.param_only);
     apply_closure_ann_updates(ast, &seeds);
 }
-
-// Promise `.then(cb)` / `.catch(cb)` cb-param inference lives in
-// the sibling [`crate::ast::infer_closure_params_promise`] module
-// (file-size hard limit — the main call-site loop plus the promise
-// helpers didn't fit in one file).
-
-// `mapset_foreach_expected` + `build_ann_table` moved to
-// [`crate::ast::infer_closure_params_helpers`] (rotation-196 sweep);
-// `apply_closure_ann_updates` + `body_returns_value` live in the
-// sibling [`crate::ast::infer_closure_params_apply`] module — the
-// mutation half was extracted so the main call-site walker stays
-// within the file-size hard limit.

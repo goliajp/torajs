@@ -69,6 +69,12 @@ impl<'a> SoleBindings<'a> {
         }
     }
 
+    /// How many declarations of `name` the program has, imports
+    /// included.
+    pub(in crate::ast) fn count(&self, name: &str) -> usize {
+        self.seen.get(name).map_or(0, |(n, _)| *n)
+    }
+
     /// Does the program declare `name` anywhere?
     pub(in crate::ast) fn declared(&self, name: &str) -> bool {
         self.seen.contains_key(name)
