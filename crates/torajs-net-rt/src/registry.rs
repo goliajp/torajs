@@ -16,7 +16,9 @@ use torajs_syscall::{Errno, close};
 
 use crate::inbound::{End, Inbound, Message, Side};
 
+pub mod client;
 mod io;
+use client::{Client, Completions};
 use io::{flush, linger, resting, wants};
 
 const EINTR: i32 = 4;
@@ -54,6 +56,8 @@ struct Handle {
     closing: bool,
     /// `out` reached [`HIGH_WATER`]: report when it is all written.
     drain: bool,
+    /// A request the runtime sent itself, whose outcome is not an event.
+    client: Option<Client>,
 }
 
 /// What a socket did, in the order the module learns of it.
@@ -91,6 +95,8 @@ pub struct Registry {
     pub ready: VecDeque<Event>,
     /// The body of the event the module took last, until it copies it.
     pub body: Vec<u8>,
+    /// The outcomes of the runtime's own requests, for their sinks.
+    done: Completions,
     /// The handles of the wait being armed, with their slots.
     armed: Vec<(u32, u32)>,
     /// The listeners resting through the wait being armed: they try
@@ -122,6 +128,7 @@ impl Registry {
             out: Vec::new(),
             closing: false,
             drain: false,
+            client: None,
         });
         id
     }
@@ -230,7 +237,8 @@ impl Registry {
             h.drain = true;
         } else if left == 0 && h.drain && !h.closing {
             h.drain = false;
-            self.ready.push_back(Event::Drained { id: h.id });
+            let id = h.id;
+            self.emit(at, Event::Drained { id });
         }
         left
     }
@@ -268,7 +276,7 @@ impl Registry {
                 self.rested.push(h.id);
             }
         }
-        if self.rested.is_empty() { -1 } else { STALL_MS }
+        self.client_limit(if self.rested.is_empty() { -1 } else { STALL_MS })
     }
 
     /// Act on what the wait saw, by the slots [`Registry::arm`] took:
@@ -294,6 +302,7 @@ impl Registry {
             }
         }
         self.rested.clear();
+        self.expire();
         self.reap();
     }
 
@@ -367,14 +376,15 @@ impl Registry {
         };
         let answered = !msgs.is_empty();
         for msg in msgs {
-            self.ready.push_back(match from {
+            let event = match from {
                 Some(from) => Event::Request {
                     conn: id,
                     from,
                     msg,
                 },
                 None => Event::Response { conn: id, msg },
-            });
+            };
+            self.emit(at, event);
         }
         match (ended, from) {
             (None, _) => {}
@@ -394,8 +404,8 @@ impl Registry {
             }
             (Some(e), None) => match self.handles[at].inbound.end() {
                 End::Last(msg) => {
-                    self.ready.push_back(Event::Response { conn: id, msg });
                     self.handles[at].closing = true;
+                    self.emit(at, Event::Response { conn: id, msg });
                 }
                 // a peer that ends before any response is a hang-up
                 End::Clean if e == 0 && answered => self.handles[at].closing = true,
@@ -408,7 +418,8 @@ impl Registry {
         let h = &mut self.handles[at];
         h.closing = true;
         h.out.clear();
-        self.ready.push_back(Event::Failed { id: h.id, errno });
+        let id = h.id;
+        self.emit(at, Event::Failed { id, errno });
     }
 
     /// Drop every closing handle whose output is written. A connection

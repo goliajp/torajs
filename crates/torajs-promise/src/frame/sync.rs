@@ -63,3 +63,15 @@ pub(crate) unsafe fn reject_with_taken(result: *mut c_void, tag: i64, value: i64
         __torajs_promise_reject(result, reason as i64);
     }
 }
+
+/// Reject the pending promise `p`, which a host operation answered
+/// earlier, with a throw taken off the throw TLS as its (tag, value)
+/// pair, as [`__torajs_async_rejected`] rejects a fresh one.
+///
+/// # Safety
+/// `p` is a live pending promise; the pair is a taken throw, whose stake goes
+/// to the box.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn __torajs_promise_reject_taken(p: *mut c_void, tag: i64, value: i64) {
+    unsafe { reject_with_taken(p, tag, value) }
+}

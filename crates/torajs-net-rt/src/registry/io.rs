@@ -30,12 +30,14 @@ pub(super) fn linger(fd: i32) {
 }
 
 /// The `poll` events a handle waits for: output to write (or a
-/// handshake to end), and input while the module waits and the handle
-/// is neither closing nor a resting listener.
+/// handshake to end), and input while the module waits (always, for
+/// the runtime's own request) and the handle is neither closing nor a
+/// resting listener.
 pub(super) fn wants(h: &Handle, waiting: bool) -> i16 {
     let want_out = !h.out.is_empty() || matches!(h.kind, Kind::Opened { connecting: true });
     let mut events = if want_out { POLLOUT } else { 0 };
-    if waiting && !h.closing && !matches!(h.kind, Kind::Listener { stalled: true }) {
+    let reads = waiting || h.client.is_some();
+    if reads && !h.closing && !matches!(h.kind, Kind::Listener { stalled: true }) {
         events |= POLLIN;
     }
     events
