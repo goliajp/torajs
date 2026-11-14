@@ -75,6 +75,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   RSASSA-PSS verification (`PublicKey::verify_pss`, RFC 8017 §8.1.2) with
   MGF1 over the message hash and a salt length given by the caller (no
   detection of the salt length).
+- `rsa`: signing. `PrivateKey::new` builds a key from the big-endian
+  `n`, `e`, `p`, `q`, `dP`, `dQ` and `qInv` of an `RSAPrivateKey` and
+  checks them (`p q = n`, CRT exponents below their primes,
+  `qInv q = 1 mod p`, and a trial signature); `InvalidPrivateKey` reports
+  a failed check. `PrivateKey::sign_pss` (RFC 8017 §8.1.1, MGF1 over the
+  message hash, salt length given by the caller and drawn from an
+  `EntropySource`) and `PrivateKey::sign_pkcs1v15` (§8.2.1) write a
+  `modulus_len`-byte signature into a caller buffer and return its
+  length, or a `SignError` (`BufferTooSmall`, `SaltTooLong`, `Entropy`,
+  `Fault`; non-exhaustive). The private-key operation runs in constant
+  time on the CRT components, is blinded, and is checked against the
+  public key before the signature is written. `PrivateKey::public_key`
+  and `PrivateKey::modulus_len`. The key is wiped on drop. An entropy
+  source whose output is rejected 128 times in a row as a blinding factor
+  is reported as `SignError::Entropy` instead of looped on.
 - `Hash` for the public data types that implement `Eq`: the public keys
   and signatures of `p256`, `p384` and `rsa`, and every error type.
   Secret-holding types still implement neither `PartialEq` nor `Hash`.

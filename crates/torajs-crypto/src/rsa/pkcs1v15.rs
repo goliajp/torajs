@@ -30,7 +30,7 @@ pub(super) fn verify<D: Digest>(
 /// `0x00 0x01 PS 0x00 || DigestInfo header || digest`, `PS` all `0xff`.
 /// The smallest modulus, 128 bytes, leaves at least the 8 bytes of `PS`
 /// the RFC requires after the longest `T` (83 bytes, SHA-512).
-fn encode<D: Digest>(digest: &[u8], out: &mut [u8]) {
+pub(super) fn encode<D: Digest>(digest: &[u8], out: &mut [u8]) {
     let (head, hash) = out.split_at_mut(out.len() - digest.len());
     hash.copy_from_slice(digest);
     let (head, t) = head.split_at_mut(head.len() - header_len::<D>());

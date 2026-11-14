@@ -1,5 +1,6 @@
-//! RSA signature verification: RSASSA-PKCS1-v1_5 (RFC 8017 §8.2.2) and
-//! RSASSA-PSS (RFC 8017 §8.1.2) over SHA-256, SHA-384 or SHA-512.
+//! RSA signatures over SHA-256, SHA-384 or SHA-512: RSASSA-PSS (RFC 8017
+//! §8.1) and RSASSA-PKCS1-v1_5 (§8.2), verification with a [`PublicKey`]
+//! and generation with a [`PrivateKey`].
 //!
 //! ```
 //! use torajs_crypto::rsa::{InvalidSignature, PublicKey};
@@ -43,20 +44,32 @@
 //! # }
 //! ```
 //!
-//! Only verification is provided: there is no signing, no encryption and
-//! no key generation. Moduli of 1024 to 4096 bits and odd public exponents
-//! from 3 to 2^64 - 1 are accepted. Every input is public, so the
-//! arithmetic is not constant-time; it runs on the stack, in Montgomery
-//! form, with the constants of the modulus computed once by
-//! [`PublicKey::new`].
+//! Signing takes a [`PrivateKey`]; its documentation has an example.
+//!
+//! There is no encryption and no key generation. Moduli of 1024 to 4096
+//! bits and odd public exponents from 3 to 2^64 - 1 are accepted. All the
+//! arithmetic runs on the stack, in Montgomery form, with the constants of
+//! each modulus computed once when the key is built. Verification handles
+//! public data only and is not constant-time. Signing is: the CRT
+//! exponentiations use fixed 4-bit windows with every table entry read
+//! for each window, the input is blinded with a fresh random factor, and
+//! each signature is checked against the public key before it is
+//! returned, so a fault cannot leak a prime.
 #![forbid(unsafe_code)]
 
 mod pkcs1v15;
+mod private;
 mod pss;
 #[cfg(test)]
 mod pss_tests;
+mod sign;
+#[cfg(test)]
+mod sign_tests;
 #[cfg(test)]
 mod tests;
+
+pub use private::{InvalidPrivateKey, PrivateKey};
+pub use sign::SignError;
 
 use core::cmp::Ordering;
 use core::fmt;
