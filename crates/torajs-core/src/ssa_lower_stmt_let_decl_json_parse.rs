@@ -31,7 +31,9 @@ pub(crate) fn try_lower(
     let Some(declared) = ctx.try_resolve_type_ann(type_ann.map(|s| s.as_str())) else {
         return false;
     };
-    if !ctx.is_json_parse_call(init) {
+    // a scalar binding over the parse holds its value as it is
+    // (`check_stmt_let_decl::any_scalar_slot`)
+    if !ctx.is_json_parse_call(init) || ctx.scans.cross_type_widened.contains(&init) {
         return false;
     }
     let parse = parse_ty(ctx, name, type_ann, declared);
