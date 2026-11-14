@@ -74,7 +74,10 @@ pub fn inject_web_globals(ast: &mut Ast) {
             inject_base64::ATOB => atob = true,
             inject_base64::BTOA => btoa = true,
             inject_navigator::NAME => navigator = true,
-            inject_performance::NAME => perf = true,
+            inject_performance::NAME
+            | inject_performance::timing::ENTRY
+            | inject_performance::timing::MARK
+            | inject_performance::timing::MEASURE => perf = true,
             inject_structured_clone::NAME => sclone = true,
             inject_event::EVENT
             | inject_event::TARGET
@@ -105,6 +108,10 @@ pub fn inject_web_globals(ast: &mut Ast) {
     if btoa && inject_base64::inject(ast, inject_base64::BTOA) {
         dom = true;
     }
+    // User Timing throws through the DOMException factory and clones
+    // a mark's detail through `structuredClone`
+    let timing = perf && inject_performance::inject(ast);
+    dom |= timing;
     // the injected event and abort classes build DOMExceptions through
     // the factory
     let (mut platform, mut signal) = (Vec::new(), None);
@@ -112,7 +119,7 @@ pub fn inject_web_globals(ast: &mut Ast) {
         (platform, signal) = inject_event::inject(ast);
         dom |= !platform.is_empty();
     }
-    let sclone = sclone && inject_structured_clone::read_free(ast);
+    let sclone = (sclone || timing) && inject_structured_clone::read_free(ast);
     let copy = (blob.then(|| inject_blob::inject(ast, sclone)).flatten()).unwrap_or_default();
     // a value it cannot clone is a DataCloneError, an instance of an
     // injected platform class among them
@@ -147,9 +154,6 @@ pub fn inject_web_globals(ast: &mut Ast) {
     }
     if navigator {
         inject_navigator::inject(ast);
-    }
-    if perf {
-        inject_performance::inject(ast);
     }
 }
 
@@ -337,6 +341,7 @@ mod inject_fetch;
 mod inject_navigator;
 mod inject_performance;
 mod inject_structured_clone;
+mod performance_timing_src;
 pub(in crate::ast) use inject_fetch::written as fetch_written;
 mod response;
 mod response_src;

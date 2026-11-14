@@ -1,0 +1,23 @@
+a mark 10 0 {"k":1}
+[object PerformanceMark] true true
+null
+ab measure 10 15 null true
+[object PerformanceMeasure]
+5 7 d
+25 15
+21 4
+o:measure,a:mark,ab:measure,back:measure,b:mark,e:measure
+2 1 0 1
+{"name":"ab","entryType":"measure","startTime":10,"duration":15,"detail":null}
+missing mark SyntaxError
+negative TypeError
+endMark with options TypeError
+all three TypeError
+true number
+0 true
+1 false
+now,b,cloned
+0 plain,o,back,e
+0
+ctor 3 0
+measure ctor TypeError
