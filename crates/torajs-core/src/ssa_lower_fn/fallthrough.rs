@@ -6,7 +6,7 @@ use crate::ssa_lower::LowerCtx;
 /// Close the path that runs off the end of the function: release the
 /// frame's locals, then return.
 pub(super) fn close_open_exit(ctx: &mut LowerCtx<'_>, name: &str) {
-    if name == crate::ast::CLASS_PROLOGUE_FN {
+    if crate::ast::is_class_prologue(ctx.ast, name) {
         hand_class_cells_to_registry(ctx);
     }
     ctx.emit_drops_for_owned_locals();

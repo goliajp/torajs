@@ -35,6 +35,7 @@ mod label;
 mod lead;
 pub mod shift_jis;
 pub mod single_byte;
+mod sink;
 pub mod utf16;
 
 pub use encoding::Encoding;

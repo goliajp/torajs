@@ -7,6 +7,7 @@
 //! `torajs_core::ast::synthesize_class_globals` path.
 
 use super::class_globals_register;
+use super::unit_marks::UnitSource;
 use super::{Ast, Expr, Stmt};
 use std::collections::{HashMap, HashSet};
 
@@ -103,26 +104,28 @@ pub fn synthesize_class_globals(ast: &mut Ast) {
     let outer_bound = outer_bound_classes(ast, &meta);
     super::class_globals_shadow::rewrite_class_value_refs(ast, &meta.class_set, &outer_bound);
 
-    // r505 — the prologue becomes `function __cprologue(): void {…}`
-    // plus one call at the very top of main, so static field inits +
-    // main body all run after it (see `CLASS_PROLOGUE_FN`).
-    let callee = ast.add_expr(Expr::Ident(CLASS_PROLOGUE_FN.to_string()));
-    let call = ast.add_expr(Expr::Call {
-        callee,
-        args: Vec::new(),
-    });
-    let mut combined = vec![
-        Stmt::FnDecl {
-            name: CLASS_PROLOGUE_FN.to_string(),
-            type_params: Vec::new(),
-            params: Vec::new(),
-            return_type: Some("void".to_string()),
-            body: prepended,
-            is_generator: false,
-            span: crate::lexer::Span { start: 0, end: 0 },
-        },
-        Stmt::Expr(call),
-    ];
+    let split = (ast.units.unit.clone()).filter(|u| u.source == UnitSource::ErrorHierarchy);
+    let mut combined = match split {
+        // a unit of the hierarchy: one init per class, the program that
+        // links it calls those it needs
+        Some(unit) => {
+            super::class_globals_unit::class_inits(ast, &unit, &meta.class_names, prepended)
+        }
+        None => {
+            // r505 — the prologue becomes `function __cprologue(): void {…}`
+            // plus one call at the very top of main, so static field inits +
+            // main body all run after it (see `CLASS_PROLOGUE_FN`).
+            let callee = ast.add_expr(Expr::Ident(CLASS_PROLOGUE_FN.to_string()));
+            let call = ast.add_expr(Expr::Call {
+                callee,
+                args: Vec::new(),
+            });
+            vec![
+                prologue_fn(CLASS_PROLOGUE_FN.to_string(), prepended),
+                Stmt::Expr(call),
+            ]
+        }
+    };
     // The outer bindings, after the prologue that fills the cells
     // they read from. Mutable on purpose: that mutability IS the
     // difference between the two bindings, and it is also what the
@@ -147,6 +150,27 @@ pub fn synthesize_class_globals(ast: &mut Ast) {
     }
     combined.extend(std::mem::take(&mut ast.stmts));
     ast.stmts = combined;
+}
+
+/// `function <name>(): void { <body> }`: a class prologue.
+pub(super) fn prologue_fn(name: String, body: Vec<Stmt>) -> Stmt {
+    Stmt::FnDecl {
+        name,
+        type_params: Vec::new(),
+        params: Vec::new(),
+        return_type: Some("void".to_string()),
+        body,
+        is_generator: false,
+        span: crate::lexer::Span { start: 0, end: 0 },
+    }
+}
+
+/// Whether the function `name` holds class prologue statements: the
+/// program's `__cprologue`, or one class's init in a unit of the
+/// injected hierarchy. Its class cells pass to the by-tag registry
+/// when it returns.
+pub fn is_class_prologue(ast: &Ast, name: &str) -> bool {
+    name == CLASS_PROLOGUE_FN || (ast.units.unit.as_ref()).is_some_and(|u| u.is_class_init(name))
 }
 
 /// The class names the program writes in value position.

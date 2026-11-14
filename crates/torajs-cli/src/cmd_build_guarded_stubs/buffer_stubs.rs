@@ -13,8 +13,10 @@
 //! and which answer no for each one outside the world; a rejecting
 //! stub there would throw where the spec answers false.
 
+use std::sync::Arc;
+
 use torajs_link::format::respell_macho;
-use torajs_link::link_config::{Guard, GuardedStub};
+use torajs_link::link_config::{Guard, GuardedStub, StubCode};
 
 use crate::cmd_build_dispatch_stubs::is_printer_sym;
 use crate::cmd_build_glue::Glue;
@@ -86,21 +88,26 @@ const BUFFER_STUBS: [(&str, bool); 51] = [
 /// 66, which reads the fallback subject: a subject of their own would
 /// grow the reject pad every program links. With `printers` the
 /// dispatch stubs already define the three print kernels (a family
-/// printer each), so the batch leaves them out.
+/// printer each), so the batch leaves them out. The batch shares its
+/// guard and its two bodies (an integer answer and the other).
 pub(crate) fn buffer_stubs<I: Glue>(p: &str, printers: bool) -> Vec<GuardedStub> {
-    let guard = Guard::Symbols(vec![respell_macho(p, ALLOCATE)]);
+    let guard = Arc::new(Guard::Symbols(vec![respell_macho(p, ALLOCATE)]));
+    let body = |int: bool| {
+        let (bytes, relocs) = crate::cmd_build_dispatch_stubs::reject_stub_in::<I>(p, 66, int);
+        Arc::new(StubCode {
+            bytes,
+            relocs,
+            frame: I::REJECT_FRAME,
+        })
+    };
+    let bodies = [body(false), body(true)];
     BUFFER_STUBS
         .iter()
         .filter(|(sym, _)| !(printers && is_printer_sym(&sym[1..])))
-        .map(|&(sym, int)| {
-            let (bytes, relocs) = crate::cmd_build_dispatch_stubs::reject_stub_in::<I>(p, 66, int);
-            GuardedStub {
-                sym: respell_macho(p, sym),
-                bytes,
-                relocs,
-                frame: I::REJECT_FRAME,
-                guard: guard.clone(),
-            }
+        .map(|&(sym, int)| GuardedStub {
+            sym: respell_macho(p, sym),
+            code: bodies[usize::from(int)].clone(),
+            guard: guard.clone(),
         })
         .collect()
 }

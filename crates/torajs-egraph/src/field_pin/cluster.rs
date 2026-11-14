@@ -269,6 +269,7 @@ fn reached_from_outside(
         .chain(module.fn_name_globals.iter().map(|e| e.fn_id))
         .chain(module.class_drop_fns.iter().copied())
         .chain(module.vd_binds.iter().map(|(_, b)| *b))
+        .chain(module.unit_entries.iter().copied())
         .chain((module.suspend_fns.iter()).flat_map(|s| [s.wrapper, s.resume, s.drop]))
         .chain(
             (module.class_layouts.iter().flat_map(|c| &c.methods))

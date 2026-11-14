@@ -30,8 +30,16 @@ pub(crate) fn try_lower_proto_link_fresh(
     let proto_link_fresh = ctx.intrinsics.proto_link_fresh;
     ctx.f.append_void(
         cur_block,
-        InstKind::Call(proto_link_fresh, vec![sub_op, super_op]),
+        InstKind::Call(proto_link_fresh, vec![sub_op.clone(), super_op.clone()]),
     );
+    // a cell another class's init minted is read off the registry
+    // (`proto_get`), which hands out a reference of its own
+    for (arg, op) in args.iter().zip([sub_op, super_op]) {
+        let local = matches!(ctx.ast.get_expr(*arg), Expr::Ident(n) if ctx.locals.contains_key(n));
+        if !local {
+            ctx.emit_drop_value(op, crate::ssa::Type::Any);
+        }
+    }
     Some(Operand::ConstI64(0))
 }
 

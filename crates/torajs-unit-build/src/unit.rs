@@ -9,7 +9,7 @@ use std::process::ExitCode;
 
 use torajs_codegen::CompiledFunction;
 use torajs_codegen::isa::Complete;
-use torajs_core::ast::unit_marks::UnitSpec;
+use torajs_core::ast::unit_marks::{UnitSource, UnitSpec};
 use torajs_core::ssa::{FuncId, Module, TargetFacts};
 use torajs_link::phase_timer::PhaseTimer;
 use torajs_target::Target;
@@ -43,30 +43,36 @@ pub struct Unit {
     pub refs: Census,
 }
 
-/// Compile the built-in module `name` as a unit whose class tags start
-/// after `tag_base`. A failure has printed its diagnostic; a breach of
+/// Compile the built-in module `name`, or the injected `Error`
+/// hierarchy when `name` is [`torajs_core::ast::unit_marks::ERROR_UNIT`],
+/// as a unit whose class tags start after `tag_base`. A failure has printed its diagnostic; a breach of
 /// the unit lint outside its known list is one.
 pub fn compile_unit<I: Complete>(
     name: &str,
     tag_base: u32,
     at: UnitTarget<'_>,
 ) -> Result<Unit, ExitCode> {
-    let spec = UnitSpec {
-        module: name.to_string(),
-        tag_base,
-    };
+    let spec = UnitSpec::named(name, tag_base);
     let front = Front {
         target: Some(at.target.spec()),
         conditions: at.target.profile().conditions(),
         jsx: Default::default(),
         test_patterns: &Default::default(),
     };
-    let surface = Surface::of_builtin(name).map_err(|e| {
+    // the injected hierarchy has no source: the program is empty, and
+    // the class injection lands every class of it under the unit's spec
+    let (surface, src) = match spec.source {
+        UnitSource::Module => (
+            Surface::of_builtin(name),
+            format!("import \"node:{name}\";"),
+        ),
+        UnitSource::ErrorHierarchy => (Ok(Surface::of_error_hierarchy(&spec)), String::new()),
+    };
+    let surface = surface.map_err(|e| {
         eprintln!("error: {e}");
         ExitCode::from(1)
     })?;
     refuse(name, lint::source(&surface))?;
-    let src = format!("import \"node:{name}\";");
     let input = format!("unit:{name}");
     let t = PhaseTimer::start(1);
     let mut module = crate::front::lower(&input, &src, (&front, Some(&spec)), at.facts, (None, t))?;

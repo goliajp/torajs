@@ -1,9 +1,10 @@
 //! The multi-byte indexes (§5) the CJK decoders read, one module per
 //! index file, each its own statics.
 //!
-//! A stored entry is the low 16 bits of its code point, 0 where the
-//! index has no entry: every index but Big5 stays in the BMP, and
-//! Big5's entries past it are all in plane 2, which a bitmap marks.
+//! A stored entry is its code point, 0 where the index has no entry:
+//! every index but Big5 stays in the BMP, and Big5's entries past it
+//! are all in plane 2, each stored as a surrogate that indexes a side
+//! table of their low 16 bits.
 
 pub(crate) mod big5;
 pub(crate) mod euc_kr;
@@ -12,26 +13,39 @@ pub(crate) mod jis0208;
 pub(crate) mod jis0212;
 
 /// The index code point (§5) of `pointer` in a BMP index stored from
-/// pointer `first` on.
+/// pointer `first` on. `code_points` is one of the generated index
+/// tables, which hold no surrogate.
+#[inline(always)]
 pub(crate) fn bmp(code_points: &[u16], first: usize, pointer: usize) -> Option<char> {
     match *code_points.get(pointer.checked_sub(first)?)? {
         0 => None,
-        unit => char::from_u32(u32::from(unit)),
+        // SAFETY: the generator admits no surrogate into an index
+        unit => Some(unsafe { char::from_u32_unchecked(u32::from(unit)) }),
     }
 }
 
 /// The index code point of `pointer` in index Big5.
+#[inline(always)]
 pub(crate) fn big5(pointer: usize) -> Option<char> {
     let p = pointer.checked_sub(big5::FIRST)?;
-    let unit = u32::from(*big5::CODE_POINTS.get(p)?);
-    let plane_2 = (big5::PLANE_2[p / 32] >> (p % 32)) & 1;
-    match (unit, plane_2) {
-        (0, 0) => None,
-        _ => char::from_u32((plane_2 << 17) | unit),
-    }
+    let unit = match *big5::CODE_POINTS.get(p)? {
+        0 => return None,
+        unit @ 0xD800..=0xDFFF => plane_2(unit),
+        unit => u32::from(unit),
+    };
+    // SAFETY: a BMP entry is no surrogate (the generator admits none),
+    // and a plane 2 one is U+2xxxx
+    Some(unsafe { char::from_u32_unchecked(unit) })
+}
+
+/// The Big5 plane 2 code point the stored surrogate `unit` stands for.
+#[cold]
+fn plane_2(unit: u16) -> u32 {
+    0x2_0000 | u32::from(big5::PLANE_2[usize::from(unit - 0xD800)])
 }
 
 /// The index code point of `pointer` in index jis0208.
+#[inline(always)]
 pub(crate) fn jis0208(pointer: usize) -> Option<char> {
     bmp(&jis0208::CODE_POINTS, jis0208::FIRST, pointer)
 }
@@ -74,6 +88,33 @@ mod tests {
         assert_eq!(gb(23939), Some('\u{E4C5}'));
         let kr = |p| bmp(&euc_kr::CODE_POINTS, euc_kr::FIRST, p);
         assert_eq!(kr(0), Some('\u{AC02}'));
+    }
+
+    #[test]
+    fn no_entry_is_a_surrogate() {
+        let indexes: [&[u16]; 4] = [
+            &euc_kr::CODE_POINTS,
+            &gb18030::CODE_POINTS,
+            &jis0208::CODE_POINTS,
+            &jis0212::CODE_POINTS,
+        ];
+        for index in indexes {
+            assert!(index.iter().all(|&u| !(0xD800..=0xDFFF).contains(&u)));
+        }
+    }
+
+    #[test]
+    fn big5_surrogates_index_plane_2_in_order() {
+        let marks: alloc::vec::Vec<u16> = (big5::CODE_POINTS.iter().copied())
+            .filter(|u| (0xD800..=0xDFFF).contains(u))
+            .collect();
+        assert_eq!(marks.len(), big5::PLANE_2.len());
+        assert!(
+            marks
+                .iter()
+                .enumerate()
+                .all(|(k, &u)| usize::from(u - 0xD800) == k)
+        );
     }
 
     #[test]

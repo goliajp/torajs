@@ -49,7 +49,7 @@ pub(crate) fn seed_unwritten_fields_undefined(ast: &mut Ast) {
             // reads
             if !ast.class_parents.contains_key(cname)
                 || ast.eval_unit_classes.contains(cname)
-                || crate::ast::is_synthesized_dunder(ast, cname)
+                || !crate::ast::source_dunder_idents::is_program_binding(ast, cname)
                 || ast.injected_error_classes.contains(cname)
             {
                 continue;

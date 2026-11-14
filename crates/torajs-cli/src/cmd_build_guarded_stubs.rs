@@ -6,7 +6,7 @@
 
 use torajs_core::ssa::{InstKind, Module, Operand};
 use torajs_link::format::ObjectFormat;
-use torajs_link::link_config::{Guard, GuardedStub};
+use torajs_link::link_config::{Guard, GuardedStub, StubCode};
 
 use crate::cmd_build_dispatch_judge::DispatchJudgment;
 use crate::cmd_build_dispatch_stubs::{reject_stub_body, stub_off};
@@ -110,13 +110,13 @@ fn fn_kind_stubs<F: ObjectFormat, I: Glue>(module: &Module) -> Vec<GuardedStub> 
             continue;
         }
         let (bytes, relocs) = reject_stub_body::<F, I>(66 + k as u32 / 2);
-        stubs.push(GuardedStub {
-            sym: [F::SYMBOL_PREFIX, sym].concat().into(),
+        let code = StubCode {
             bytes,
             relocs,
             frame: I::REJECT_FRAME,
-            guard: Guard::Symbols(Vec::new()),
-        });
+        };
+        let sym = [F::SYMBOL_PREFIX, sym].concat().into();
+        stubs.push(GuardedStub::new(sym, code, Guard::Symbols(Vec::new())));
     }
     stubs
 }

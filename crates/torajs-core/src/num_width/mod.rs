@@ -72,6 +72,7 @@ mod sentinel_tables;
 mod slot_abi;
 mod slot_key;
 mod slot_keys;
+mod unit_entries;
 mod variadic_short;
 mod walk;
 mod walk_call;
@@ -390,6 +391,7 @@ pub(crate) fn analyze(
     let arith_in_window = magnitude::settle(&mut a);
     analyze_tables::seed_any_and_poison(&mut a);
     variadic_short::seed(&mut a, &mut tables.params);
+    unit_entries::seed(&mut a);
     let canon_out = fixpoint(std::mem::take(&mut a.seeds), &a.edges);
     dump_f64_classes(&a.keys, &canon_out);
 

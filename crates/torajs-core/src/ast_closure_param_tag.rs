@@ -143,6 +143,9 @@ pub fn tag_closure_arg_params(ast: &mut Ast) {
     marked.extend(crate::ast_closure_param_tag_axes::nested_fn_arg_seeds(
         ast, &fn_params,
     ));
+    // code compiled apart from a unit module may hand its entries a closure
+    let entries = fn_params.iter().filter(|(f, _)| ast.units.is_entry(f));
+    marked.extend(entries.flat_map(|(f, ps)| ps.iter().map(|(i, _)| (f.clone(), *i))));
     let mut ret_marked: HashSet<String> = HashSet::new();
     let joins = join_arms::JoinArms::collect(ast, &fn_params);
     loop {

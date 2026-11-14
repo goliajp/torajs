@@ -153,12 +153,15 @@
 //! evidence is reloc reachability; the runtime is never asked to
 //! check at run time.
 
+use std::sync::Arc;
+
 use torajs_codegen::CompiledFunction;
-use torajs_codegen::frame::FrameLayout;
 use torajs_codegen::reloc::{CallTarget, RelocKind};
 use torajs_core::ssa::Module;
 use torajs_link::format::{names_macho, respell_all, respell_macho};
-use torajs_link::link_config::{CallReplacement, ElidableSite, Guard, GuardedStub, SiteShape};
+use torajs_link::link_config::{
+    CallReplacement, ElidableSite, Guard, GuardedStub, SiteShape, StubCode,
+};
 
 use crate::cmd_build_glue::Glue;
 use crate::cmd_build_synthesize::USER_MAIN_SYM;
@@ -279,13 +282,11 @@ fn adapter_mint_sites(p: &str, funcs: &[CompiledFunction]) -> Vec<ElidableSite> 
 /// and the symbol-guarded exotic slow paths.
 pub(crate) fn guarded_stubs<I: Glue>(p: &str) -> Vec<GuardedStub> {
     let weak_hook = "___torajs_weakref_target_dying";
-    let mut out = vec![GuardedStub {
-        sym: respell_macho(p, weak_hook),
-        bytes: I::RETURN.to_vec(),
-        relocs: Vec::new(),
-        frame: FrameLayout::leaf_no_spill(),
-        guard: guard(p, "torajs_weak-", &[weak_hook]),
-    }];
+    let mut out = vec![GuardedStub::new(
+        respell_macho(p, weak_hook),
+        StubCode::leaf(I::RETURN),
+        guard(p, "torajs_weak-", &[weak_hook]),
+    )];
     let forced = std::env::var("TORAJS_LINK_STUB_FORCE").unwrap_or_default();
     // diagnosis: a named stub with no enabler is always taken
     let guard_of = |sym: &str, writers: &[&'static str]| {
@@ -296,20 +297,18 @@ pub(crate) fn guarded_stubs<I: Glue>(p: &str) -> Vec<GuardedStub> {
     out.extend(SYMBOL_STUBS.iter().map(|(sym, writers, fam_id)| {
         let ptr = PTR_RETURNING.contains(sym);
         let (bytes, relocs) = crate::cmd_build_dispatch_stubs::reject_stub_in::<I>(p, *fam_id, ptr);
-        GuardedStub {
-            sym: respell_macho(p, sym),
+        let code = StubCode {
             bytes,
             relocs,
             frame: I::REJECT_FRAME,
-            guard: guard_of(sym, writers),
-        }
+        };
+        GuardedStub::new(respell_macho(p, sym), code, guard_of(sym, writers))
     }));
+    let zero = Arc::new(StubCode::leaf(I::ANSWER_ZERO));
     out.extend(ZERO_STUBS.iter().map(|(sym, entries)| GuardedStub {
         sym: respell_macho(p, sym),
-        bytes: I::ANSWER_ZERO.to_vec(),
-        relocs: Vec::new(),
-        frame: FrameLayout::leaf_no_spill(),
-        guard: guard_of(sym, entries),
+        code: zero.clone(),
+        guard: Arc::new(guard_of(sym, entries)),
     }));
     out
 }
@@ -329,13 +328,14 @@ pub(crate) fn url_inspect_install_stubs<I: Glue>(p: &str, module: &Module) -> Ve
             "___torajs_blob_inspect_install",
         ),
     ];
+    let hook_run = Guard::Symbols(vec![respell_macho(p, "___torajs_struct_inspect_hook_run")]);
     (installs.into_iter().filter(|(declared, _)| *declared))
-        .map(|(_, sym)| GuardedStub {
-            sym: respell_macho(p, sym),
-            bytes: I::RETURN.to_vec(),
-            relocs: Vec::new(),
-            frame: FrameLayout::leaf_no_spill(),
-            guard: Guard::Symbols(vec![respell_macho(p, "___torajs_struct_inspect_hook_run")]),
+        .map(|(_, sym)| {
+            GuardedStub::new(
+                respell_macho(p, sym),
+                StubCode::leaf(I::RETURN),
+                hook_run.clone(),
+            )
         })
         .collect()
 }
@@ -359,6 +359,7 @@ const PTR_RETURNING: [&str; 10] = [
 #[cfg(test)]
 mod tests {
     use super::*;
+    use torajs_codegen::frame::FrameLayout;
     use torajs_codegen::isa::Arm64;
     use torajs_codegen::reloc::Reloc;
 
@@ -535,7 +536,7 @@ mod tests {
         let stubs = guarded_stubs::<Arm64>("");
         assert_eq!(stubs.len(), guarded_stubs::<Arm64>("_").len());
         assert_eq!(stubs[0].sym, "__torajs_weakref_target_dying");
-        let Guard::Member { ignore, .. } = &stubs[0].guard else {
+        let Guard::Member { ignore, .. } = &*stubs[0].guard else {
             panic!("weak hook is member-guarded");
         };
         assert_eq!(ignore, &["__torajs_weakref_target_dying"]);
@@ -543,7 +544,7 @@ mod tests {
         assert_eq!(stubs[1].guard.to_string(), "syms:__torajs_arr_flag_exotic");
         let RelocKind::CallSite {
             target: CallTarget::Extern(pad),
-        } = &stubs[1].relocs[0].kind
+        } = &stubs[1].code.relocs[0].kind
         else {
             panic!("a reject stub branches to its pad");
         };
@@ -554,10 +555,10 @@ mod tests {
     fn weak_hook_stub_ignores_only_itself() {
         let stubs = guarded_stubs::<Arm64>("_");
         assert_eq!(stubs[0].sym, "___torajs_weakref_target_dying");
-        assert_eq!(stubs[0].bytes, RET.to_le_bytes());
-        assert!(stubs[0].relocs.is_empty());
+        assert_eq!(stubs[0].code.bytes, RET.to_le_bytes());
+        assert!(stubs[0].code.relocs.is_empty());
         assert_eq!(stubs[0].guard.to_string(), "member:torajs_weak-");
-        let Guard::Member { ignore, .. } = &stubs[0].guard else {
+        let Guard::Member { ignore, .. } = &*stubs[0].guard else {
             panic!("weak hook is member-guarded");
         };
         assert_eq!(ignore, &["___torajs_weakref_target_dying"]);
@@ -575,7 +576,7 @@ mod tests {
                 "syms:___torajs_proxy_create|___torajs_proxy_revocable"
             );
             assert_eq!(
-                &proxy_seam.bytes[..4],
+                &proxy_seam.code.bytes[..4],
                 &(0xD280_0000u32 | (66 << 5) | 7).to_le_bytes()
             );
         }
@@ -585,10 +586,10 @@ mod tests {
             "___torajs_combinator_result_thenable_slow"
         );
         assert_eq!(
-            result_thenable.bytes,
+            result_thenable.code.bytes,
             torajs_link::isa_arm64::ANSWER_ZERO_STUB
         );
-        assert!(result_thenable.relocs.is_empty());
+        assert!(result_thenable.code.relocs.is_empty());
         assert_eq!(
             result_thenable.guard.to_string(),
             "syms:___torajs_anyv_promise_resolve"
@@ -600,7 +601,7 @@ mod tests {
             "syms:___torajs_obj_flag_exotic_field|___torajs_obj_props_attach"
         );
         assert_eq!(
-            &json_walk.bytes[..4],
+            &json_walk.code.bytes[..4],
             &(0xD280_0000u32 | (65 << 5) | 7).to_le_bytes()
         );
         let reparented = &stubs[20];
@@ -610,7 +611,7 @@ mod tests {
             "syms:___torajs_struct_user_proto_raise"
         );
         assert_eq!(
-            &reparented.bytes[..4],
+            &reparented.code.bytes[..4],
             &(0xD280_0000u32 | (64 << 5) | 7).to_le_bytes()
         );
         let thenable = &stubs[19];
@@ -626,7 +627,7 @@ mod tests {
             "syms:___torajs_register_native_error"
         );
         assert_eq!(
-            &unhandled.bytes[..4],
+            &unhandled.code.bytes[..4],
             &(0xD280_0000u32 | (62 << 5) | 7).to_le_bytes()
         );
         let shift_ro = &stubs[17];
@@ -636,7 +637,7 @@ mod tests {
             "syms:___torajs_arr_flag_length_ro"
         );
         assert_eq!(
-            &shift_ro.bytes[..4],
+            &shift_ro.code.bytes[..4],
             &(0xD280_0000u32 | (61 << 5) | 7).to_le_bytes()
         );
         let last_index = &stubs[16];
@@ -646,7 +647,7 @@ mod tests {
             "syms:___torajs_regex_last_index_store_boxed|___torajs_regex_last_index_define"
         );
         assert_eq!(
-            &last_index.bytes[..4],
+            &last_index.code.bytes[..4],
             &(0xD280_0000u32 | (60 << 5) | 7).to_le_bytes()
         );
         let map_hole = &stubs[14];
@@ -657,7 +658,7 @@ mod tests {
              ___torajs_arr_flag_sparse_tail"
         );
         assert_eq!(
-            &map_hole.bytes[..4],
+            &map_hole.code.bytes[..4],
             &(0xD280_0000u32 | (54 << 5) | 7).to_le_bytes()
         );
         for (i, fam, sym) in [
@@ -673,7 +674,7 @@ mod tests {
                  ___torajs_get_builtin_prototype|___torajs_arr_subclass_alloc"
             );
             assert_eq!(
-                &read.bytes[..4],
+                &read.code.bytes[..4],
                 &(0xD280_0000u32 | (fam << 5) | 7).to_le_bytes()
             );
         }
@@ -684,7 +685,7 @@ mod tests {
             "syms:___torajs_arr_flag_exotic|___torajs_arr_flag_any_holey"
         );
         assert_eq!(
-            &sort.bytes[..4],
+            &sort.code.bytes[..4],
             &(0xD280_0000u32 | (51 << 5) | 7).to_le_bytes()
         );
         let guard = &stubs[9];
@@ -694,7 +695,7 @@ mod tests {
             "syms:___torajs_obj_freeze|___torajs_obj_flag_exotic_field"
         );
         assert_eq!(
-            &guard.bytes[..4],
+            &guard.code.bytes[..4],
             &(0xD280_0000u32 | (50 << 5) | 7).to_le_bytes()
         );
         let read_guard = &stubs[10];
@@ -704,7 +705,7 @@ mod tests {
             "syms:___torajs_obj_flag_exotic_field"
         );
         assert_eq!(
-            &read_guard.bytes[..4],
+            &read_guard.code.bytes[..4],
             &(0xD280_0000u32 | (57 << 5) | 7).to_le_bytes()
         );
         let join = &stubs[1];
@@ -712,12 +713,12 @@ mod tests {
         assert_eq!(join.guard.to_string(), "syms:___torajs_arr_flag_exotic");
         // movz x7, #40 ; b <reject>
         assert_eq!(
-            &join.bytes[..4],
+            &join.code.bytes[..4],
             &(0xD280_0000u32 | (40 << 5) | 7).to_le_bytes()
         );
-        assert_eq!(&join.bytes[4..], &[0x00, 0x00, 0x00, 0x14]);
-        assert_eq!(join.relocs.len(), 1);
-        assert_eq!(join.relocs[0].byte_offset, 4);
+        assert_eq!(&join.code.bytes[4..], &[0x00, 0x00, 0x00, 0x14]);
+        assert_eq!(join.code.relocs.len(), 1);
+        assert_eq!(join.code.relocs[0].byte_offset, 4);
         let species = &stubs[2];
         assert_eq!(species.sym, "___torajs_arr_species_guard_slow");
         assert_eq!(
@@ -726,7 +727,7 @@ mod tests {
              ___torajs_arr_props_attach_index"
         );
         assert_eq!(
-            &species.bytes[..4],
+            &species.code.bytes[..4],
             &(0xD280_0000u32 | (41 << 5) | 7).to_le_bytes()
         );
         assert_eq!(stubs[3].sym, "___torajs_arr_drop_props_slow");
@@ -737,7 +738,7 @@ mod tests {
             "syms:___torajs_arr_subclass_alloc"
         );
         assert_eq!(
-            &stubs[4].bytes[..4],
+            &stubs[4].code.bytes[..4],
             &(0xD280_0000u32 | (43 << 5) | 7).to_le_bytes()
         );
         assert_eq!(stubs[5].sym, "___torajs_closure_drop_props_slow");
@@ -759,15 +760,16 @@ mod tests {
     fn a_stub_that_calls_carries_its_frame_only_under_win64() {
         use torajs_codegen::isa::{X86_64, X86_64Win64};
         let stubs = guarded_stubs::<X86_64Win64>("");
-        assert!(stubs.iter().any(|s| !s.relocs.is_empty()));
+        assert!(stubs.iter().any(|s| !s.code.relocs.is_empty()));
         for s in &stubs {
-            assert_eq!(!s.relocs.is_empty(), !s.frame.is_trivial(), "{}", s.sym);
+            let calls = !s.code.relocs.is_empty();
+            assert_eq!(calls, !s.code.frame.is_trivial(), "{}", s.sym);
         }
         for s in guarded_stubs::<Arm64>("_")
             .iter()
             .chain(&guarded_stubs::<X86_64>(""))
         {
-            assert!(s.frame.is_trivial(), "{}", s.sym);
+            assert!(s.code.frame.is_trivial(), "{}", s.sym);
         }
     }
 }

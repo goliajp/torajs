@@ -35,7 +35,7 @@
 
 use std::collections::{HashMap, HashSet};
 
-use crate::ast::{Ast, CLASS_PROLOGUE_FN, Expr, ExprId, Stmt};
+use crate::ast::{Ast, Expr, ExprId, Stmt, is_class_prologue};
 use crate::check::{Checker, Type};
 use classes::{Bits, Classes};
 use walk::Walk;
@@ -60,7 +60,7 @@ impl InstanceReach {
         let k = Classes::new(c, ast);
         let w = Walk::run(ast, pending);
         let reach = ast.static_reach_now(|i| {
-            w.pos[i] == Pos::Unseen || w.fns[w.owner[i] as usize] == CLASS_PROLOGUE_FN
+            w.pos[i] == Pos::Unseen || is_class_prologue(ast, w.fns[w.owner[i] as usize])
         });
         let mut out = if w.new_target { k.all() } else { k.none() };
         for i in 0..k.names.len() {
@@ -87,7 +87,7 @@ impl InstanceReach {
                 Pos::Bind(b) => Some(w.binds[b as usize].1) == cls,
                 _ => false,
             };
-            if !own && w.fns[w.owner[i] as usize] != CLASS_PROLOGUE_FN {
+            if !own && !is_class_prologue(ast, w.fns[w.owner[i] as usize]) {
                 out.set(j);
             }
         }

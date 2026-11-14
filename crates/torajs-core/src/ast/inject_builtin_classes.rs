@@ -91,6 +91,11 @@ fn user_declares_top_level(ast: &Ast, name: &str) -> bool {
 }
 
 pub fn inject_builtin_classes(ast: &mut Ast) {
+    let unit = ast.units.unit.as_ref().map(|u| u.source);
+    if unit == Some(super::unit_marks::UnitSource::ErrorHierarchy) {
+        inject_whole_hierarchy(ast);
+        return;
+    }
     if user_declares_top_level(ast, "Error") {
         return;
     }
@@ -233,6 +238,36 @@ pub fn inject_builtin_classes(ast: &mut Ast) {
         return;
     }
 
+    let injected = build_hierarchy(ast, &want_sub, &want_data);
+    splice(ast, injected);
+}
+
+/// The unit compiled from the hierarchy (`UnitSource::ErrorHierarchy`)
+/// gets every class of it, whatever its (empty) program names.
+fn inject_whole_hierarchy(ast: &mut Ast) {
+    let injected = build_hierarchy(ast, &ERROR_SUBCLASSES, &DATA_SUBCLASSES);
+    super::unit_marks::note_error_hierarchy(ast, &injected);
+    splice(ast, injected);
+}
+
+/// The whole hierarchy as the unit compiled from it declares it, each
+/// class once, `Error` first; its names are recorded in `ast` as
+/// injected.
+pub fn error_hierarchy(ast: &mut Ast) -> Vec<Stmt> {
+    build_hierarchy(ast, &ERROR_SUBCLASSES, &DATA_SUBCLASSES)
+}
+
+/// Splice `injected` at the front of the program, its classes recorded
+/// as intrinsic.
+fn splice(ast: &mut Ast, injected: Vec<Stmt>) {
+    ast.intrinsic_classes
+        .extend(ast.injected_error_classes.iter().cloned());
+    ast.stmts.splice(0..0, injected);
+}
+
+/// `Error`, then each of `want_sub` and of `want_data`, their names
+/// recorded as injected.
+fn build_hierarchy(ast: &mut Ast, want_sub: &[&str], want_data: &[(&str, &[&str])]) -> Vec<Stmt> {
     // Build Error first, then each wanted subclass, and splice at the
     // front so the parent (`Error`) precedes its children — the
     // field-flattening + declaration-order check in `desugar_classes`
@@ -241,11 +276,11 @@ pub fn inject_builtin_classes(ast: &mut Ast) {
     let mut injected: Vec<Stmt> = Vec::with_capacity(1 + want_sub.len() + want_data.len());
     injected.push(build_error_class(ast));
     ast.injected_error_classes.insert("Error".to_string());
-    for n in &want_sub {
+    for n in want_sub {
         injected.push(build_error_subclass(ast, n));
         ast.injected_error_classes.insert((*n).to_string());
     }
-    for (n, data_params) in &want_data {
+    for (n, data_params) in want_data {
         injected.push(data::build_error_data_subclass(ast, n, data_params));
         // §20.5.8 — SuppressedError's ctor length is 3 despite the
         // all-optional params (RFC 20260809 B6 residual); the
@@ -255,9 +290,7 @@ pub fn inject_builtin_classes(ast: &mut Ast) {
         }
         ast.injected_error_classes.insert((*n).to_string());
     }
-    ast.intrinsic_classes
-        .extend(ast.injected_error_classes.iter().cloned());
-    ast.stmts.splice(0..0, injected);
+    injected
 }
 
 /// The named class is `Error`, a NativeError, or reaches one through

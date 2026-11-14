@@ -23,7 +23,7 @@
 use torajs_codegen::CompiledFunction;
 use torajs_codegen::frame::FrameLayout;
 use torajs_codegen::reloc::{CallTarget, RelocKind};
-use torajs_link::link_config::{Guard, GuardedStub};
+use torajs_link::link_config::{Guard, GuardedStub, StubCode};
 use torajs_target::{Capability, CapabilitySet, Format, Target};
 
 use crate::cmd_build_glue::Glue;
@@ -165,14 +165,12 @@ pub(crate) fn deny_stubs<I: Glue>(
         .filter(|(c, kernel, _)| deny.contains(**c) && named(funcs, kernel))
         .map(|(_, sym, refusal)| {
             let (bytes, relocs) = I::tail_jump([p, refusal].concat());
-            let guard = Guard::Symbols(Vec::new());
-            GuardedStub {
-                sym: sym.into(),
+            let code = StubCode {
                 bytes,
                 relocs,
                 frame: FrameLayout::leaf_no_spill(),
-                guard,
-            }
+            };
+            GuardedStub::new(sym.into(), code, Guard::Symbols(Vec::new()))
         })
         .collect()
 }
@@ -291,17 +289,17 @@ mod tests {
         assert_eq!(stubs.len(), 1);
         let s = &stubs[0];
         assert_eq!(s.sym, "___torajs_fetch_sync");
-        assert_eq!(s.bytes, [0x00, 0x00, 0x00, 0x14]);
-        assert!(matches!(&s.guard, Guard::Symbols(v) if v.is_empty()));
+        assert_eq!(s.code.bytes, [0x00, 0x00, 0x00, 0x14]);
+        assert!(matches!(&*s.guard, Guard::Symbols(v) if v.is_empty()));
         assert!(matches!(
-            &s.relocs[..],
+            &s.code.relocs[..],
             [Reloc { byte_offset: 0, kind: RelocKind::CallSite { target: CallTarget::Extern(t) } }]
                 if t == "___torajs_fetch_not_capable"
         ));
         // x86-64: `jmp rel32`, its field after the opcode holding the -4 addend
         let s = &deny_stubs::<X86_64>("", DENY_NET, &caller_of("__torajs_fetch_sync"))[0];
-        assert_eq!(s.bytes, [0xE9, 0xFC, 0xFF, 0xFF, 0xFF]);
-        assert!(matches!(&s.relocs[..], [Reloc { byte_offset: 1, .. }]));
+        assert_eq!(s.code.bytes, [0xE9, 0xFC, 0xFF, 0xFF, 0xFF]);
+        assert!(matches!(&s.code.relocs[..], [Reloc { byte_offset: 1, .. }]));
     }
 
     #[test]

@@ -9,6 +9,7 @@
 use alloc::vec::Vec;
 
 use crate::cjk_index;
+use crate::sink::{HIGH, Sink, bytes_equal};
 use crate::{DecodeError, error, push_char};
 
 /// ISO-2022-JP decoder state.
@@ -101,12 +102,59 @@ impl Iso2022JpDecoder {
         fatal: bool,
         out: &mut Vec<u8>,
     ) -> Result<(), DecodeError> {
-        out.reserve(input.len() + input.len() / 2);
-        for &b in input {
-            self.item(Some(b), fatal, out)?;
+        let mut s = Sink::new(out, input.len() + input.len() / 2);
+        let mut i = 0;
+        loop {
+            match self.state {
+                // a run of bytes that decode as themselves, in one step
+                State::Ascii => {
+                    let stop = |w| {
+                        (w & HIGH)
+                            | bytes_equal(w, 0x0E)
+                            | bytes_equal(w, 0x0F)
+                            | bytes_equal(w, 0x1B)
+                    };
+                    let end = s.run(input, i, stop);
+                    if end != i {
+                        self.output = false;
+                        i = end;
+                    }
+                }
+                // jis0208 pairs with an entry, a step each
+                State::LeadingByte => {
+                    while let Some(&[leading @ 0x21..=0x7E, b @ 0x21..=0x7E]) = input.get(i..i + 2)
+                        && let Some(c) = jis0208_pair(leading, b)
+                    {
+                        s.char(c);
+                        self.output = false;
+                        i += 2;
+                    }
+                }
+                _ => {}
+            }
+            let Some(&b) = input.get(i) else {
+                break;
+            };
+            // a whole escape sequence, in one step
+            if b == 0x1B
+                && (self.state as u8) <= State::LeadingByte as u8
+                && let Some(&[_, first, second]) = input.get(i..i + 3)
+                && let Some(next) = escape(first, second)
+            {
+                // two escape sequences in a row are an error
+                if core::mem::replace(&mut self.output, true) {
+                    s.error(fatal)?;
+                }
+                self.state = next;
+                self.output_state = next;
+                i += 3;
+                continue;
+            }
+            i += 1;
+            s.with_vec(|out| self.item(Some(b), fatal, out))?;
         }
         // the end of the queue stays in it until the handler finishes
-        while last && !self.item(None, fatal, out)? {}
+        while last && !s.with_vec(|out| self.item(None, fatal, out))? {}
         Ok(())
     }
 
@@ -153,10 +201,9 @@ impl Iso2022JpDecoder {
                     return Ok(false);
                 }
                 self.state = State::LeadingByte;
-                let pair = b.filter(|b| (0x21..=0x7E).contains(b)).and_then(|b| {
-                    let pointer = usize::from(leading - 0x21) * 94 + usize::from(b - 0x21);
-                    cjk_index::jis0208(pointer)
-                });
+                let pair = b
+                    .filter(|b| (0x21..=0x7E).contains(b))
+                    .and_then(|b| jis0208_pair(leading, b));
                 match pair {
                     Some(c) => push_char(out, c),
                     None => error(out, fatal)?,
@@ -177,13 +224,7 @@ impl Iso2022JpDecoder {
             }
             State::Escape => {
                 let leading = core::mem::take(&mut self.lead);
-                let next = match (leading, b) {
-                    (0x28, Some(0x42)) => Some(State::Ascii),
-                    (0x28, Some(0x4A)) => Some(State::Roman),
-                    (0x28, Some(0x49)) => Some(State::Katakana),
-                    (0x24, Some(0x40 | 0x42)) => Some(State::LeadingByte),
-                    _ => None,
-                };
+                let next = b.and_then(|b| escape(leading, b));
                 if let Some(next) = next {
                     self.state = next;
                     self.output_state = next;
@@ -204,6 +245,24 @@ impl Iso2022JpDecoder {
         }
         Ok(false)
     }
+}
+
+/// The state the escape sequence 0x1B, `first`, `second` switches to.
+#[inline(always)]
+fn escape(first: u8, second: u8) -> Option<State> {
+    match (first, second) {
+        (0x28, 0x42) => Some(State::Ascii),
+        (0x28, 0x4A) => Some(State::Roman),
+        (0x28, 0x49) => Some(State::Katakana),
+        (0x24, 0x40 | 0x42) => Some(State::LeadingByte),
+        _ => None,
+    }
+}
+
+/// The jis0208 code point of the pair `leading`, `b`, both 0x21 to 0x7E.
+#[inline(always)]
+fn jis0208_pair(leading: u8, b: u8) -> Option<char> {
+    cjk_index::jis0208(usize::from(leading - 0x21) * 94 + usize::from(b - 0x21))
 }
 
 #[cfg(test)]

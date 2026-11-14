@@ -2,18 +2,32 @@
 //! format-independent entry types it carries.
 
 use torajs_codegen::CompiledFunction;
+use torajs_codegen::frame::FrameLayout;
 
 use crate::format::ObjectFormat;
 use crate::resolve::SymTable;
 use torajs_target::Isa;
 
-pub use crate::dead_strip_elide::{CallReplacement, ElidableSite, Guard, GuardedStub, SiteShape};
+pub use crate::dead_strip_elide::{
+    CallReplacement, ElidableSite, Guard, GuardedStub, SiteShape, StubCode,
+};
 pub use crate::exec_user_entries::{
     UserBakedRegexEntry, UserClassLayoutEntry, UserClassNameEntry, UserDataGlobalEntry,
     UserFieldMetaEntry, UserFnNameEntry, UserMethodMetaEntry, UserStringEntry, UserStringKind,
     UserVtableEntry,
 };
 pub use crate::text_payload::UserLoops;
+
+impl StubCode {
+    /// A leaf body that calls nothing.
+    pub fn leaf(bytes: &[u8]) -> Self {
+        StubCode {
+            bytes: bytes.to_vec(),
+            relocs: Vec::new(),
+            frame: FrameLayout::leaf_no_spill(),
+        }
+    }
+}
 
 /// Configuration for a link, Mach-O (`link_to_exec_with_archives`)
 /// or ELF (`link_elf`) — caller supplies the per-fn

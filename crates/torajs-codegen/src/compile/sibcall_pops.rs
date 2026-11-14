@@ -115,8 +115,8 @@ pub(crate) fn of<I: Isa>(module: &Module, facts: &ModuleFacts) -> Vec<u32> {
 
 /// Per `FuncId`, whether the function keeps the C convention whatever
 /// calls it: it takes no stack slot or more than [`max_slots`], has no
-/// call in tail position, is `main` or a runtime helper, some direct
-/// call passes it fewer than its parameters, or joining would cost it
+/// call in tail position, is `main`, a runtime helper or a unit's entry,
+/// some direct call passes it fewer than its parameters, or joining would cost it
 /// a sibling call into its own incoming slots.
 fn kept_out<I: Isa>(
     module: &Module,
@@ -139,6 +139,10 @@ fn kept_out<I: Isa>(
         {
             out[g.0 as usize] = true;
         }
+    }
+    // code compiled apart from a unit calls its entries by the C convention
+    for g in &module.unit_entries {
+        out[g.0 as usize] = true;
     }
     // a pointer call with no more arguments than either class has
     // registers takes no stack slot

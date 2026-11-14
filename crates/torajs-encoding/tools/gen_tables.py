@@ -83,20 +83,93 @@ lines.append("    }")
 lines.append("}\n")
 labels = sorted((l, e["name"]) for e in encs for l in e["labels"])
 assert all(l == l.lower() and l.isascii() and " " not in l for l, _ in labels)
-lines.append("/// Every label, sorted, separated by single spaces.")
-lines.append("pub(crate) const LABELS: &str = \"\\")
-row = ""
-for l, _ in labels:
-    if len(row) + len(l) + 1 > 90:
-        lines.append(row + "\\")
-        row = ""
-    row += l + " "
-lines.append(row.rstrip() + "\";\n")
-lines.append("/// The encoding of each label of [`LABELS`], in the same order.")
-lines.append(f"pub(crate) const LABEL_ENCODINGS: [Encoding; {len(labels)}] = [")
-for _, n in labels:
-    lines.append(f"    Encoding::{variant(n)},")
-lines.append("];")
+# for_label's table: a perfect hash over the labels. A key is read as
+# three little-endian u64 words of its bytes zero-padded to 24, with bit
+# 5 of every byte set so that ASCII case does not change the hash; the
+# hash is the words times LABEL_HASH, xored together. Its top 7 bits
+# pick a bucket, bits 32..40 xored with the bucket's displacement pick a
+# slot.
+M64 = (1 << 64) - 1
+LONGEST = 20
+assert all(len(l) <= LONGEST for l, _ in labels)
+
+
+def words(l):
+    b = bytes(c | 0x20 for c in l.encode().ljust(24, b"\0"))
+    return [int.from_bytes(b[i:i + 8], "little") for i in (0, 8, 16)]
+
+
+def splitmix(state):
+    state = (state + 0x9E3779B97F4A7C15) & M64
+    z = state
+    z = ((z ^ (z >> 30)) * 0xBF58476D1CE4E5B9) & M64
+    z = ((z ^ (z >> 27)) * 0x94D049BB133111EB) & M64
+    return state, z ^ (z >> 31)
+
+
+def place(keys):
+    rng = 0
+    while True:
+        k = []
+        for _ in range(3):
+            rng, z = splitmix(rng)
+            k.append(z | 1)
+        hs = []
+        for l, _ in keys:
+            w = words(l)
+            hs.append(((w[0] * k[0]) ^ (w[1] * k[1]) ^ (w[2] * k[2])) & M64)
+        buckets = [[] for _ in range(128)]
+        for i, h in enumerate(hs):
+            buckets[h >> 57].append(i)
+        slots = [None] * 256
+        disp = [0] * 128
+        ok = True
+        for b in sorted(range(128), key=lambda b: -len(buckets[b])):
+            members = buckets[b]
+            if not members:
+                continue
+            for d in range(256):
+                want = [((hs[i] >> 32) & 255) ^ d for i in members]
+                if len(set(want)) == len(want) and all(slots[s] is None for s in want):
+                    for i, s in zip(members, want):
+                        slots[s] = i
+                    disp[b] = d
+                    break
+            else:
+                ok = False
+                break
+        if ok:
+            return k, disp, slots
+
+
+hash_k, disp, slots = place(labels)
+blob, slot_rows = "", []
+for s in slots:
+    if s is None:
+        slot_rows.append("(0, u8::MAX, Encoding::Replacement)")
+        continue
+    l, n = labels[s]
+    slot_rows.append(f"({len(blob)}, {len(l)}, Encoding::{variant(n)})")
+    blob += l
+assert len(blob) < 1 << 16
+lines.append("/// The labels' perfect hash multipliers, one per eight bytes of key.")
+lines.append("pub(crate) const LABEL_HASH: [u64; 3] = [" + ", ".join(f"0x{v:016X}" for v in hash_k) + "];\n")
+lines.append("/// Each hash bucket's displacement.")
+lines.append("pub(crate) static LABEL_DISPLACEMENTS: [u8; 128] = [")
+lines += ["    " + " ".join(f"{v}," for v in disp[i:i + 16]) for i in range(0, 128, 16)]
+lines.append("];\n")
+lines.append("/// Each slot's label (its start in [`LABEL_BYTES`] and its length,")
+lines.append("/// `u8::MAX` for an empty slot) and that label's encoding.")
+lines.append("pub(crate) static LABEL_SLOTS: [(u16, u8, Encoding); 256] = [")
+lines += [f"    {r}," for r in slot_rows]
+lines.append("];\n")
+lines.append("/// Every label in slot order, unseparated, then 24 zero bytes so a")
+lines.append("/// 24-byte read from any label's start stays in bounds.")
+lines.append("pub(crate) static LABEL_BYTES: &[u8] = b\"\\")
+blob += "\0" * 24
+for i in range(0, len(blob), 80):
+    lines.append("    " + blob[i:i + 80].replace("\0", "\\0") + "\\")
+lines[-1] = lines[-1][:-1] + "\";"
 open(f"{out}/encoding.rs", "w").write("\n".join(lines) + "\n")
 
 # index.rs
@@ -115,7 +188,8 @@ for n in single:
             continue
         p, cp = ln.split("\t")[:2]
         cp = int(cp, 16)
-        assert 0 < cp <= 0xFFFF
+        # the decoder writes an entry as two or three bytes of UTF-8
+        assert 0x80 <= cp <= 0xFFFF and not 0xD800 <= cp <= 0xDFFF
         vals[int(p)] = cp
     lines.append(f"/// index-{t}.txt")
     lines.append(f"pub static {static_of(t)}: Index = Index([")
@@ -147,20 +221,26 @@ for name in ["gb18030", "big5", "jis0208", "jis0212", "euc-kr"]:
     first, last = rows[0][0], rows[-1][0]
     assert [p for p, _ in rows] == sorted({p for p, _ in rows})
     vals = [0] * (last - first + 1)
-    plane2 = [0] * ((len(vals) + 31) // 32)
+    plane2 = []
     for p, cp in rows:
-        # 0 marks no entry, and U+20000 would read as none in Big5
-        assert cp not in (0, 0x20000)
+        # 0 marks no entry
+        assert cp != 0
+        # the decoders read an entry as a scalar value unchecked, and a
+        # surrogate stored in Big5 stands for a plane 2 entry
+        assert not 0xD800 <= cp <= 0xDFFF
         if cp > 0xFFFF:
             # Big5 alone reaches past the BMP, and only into plane 2
             assert name == "big5" and cp >> 16 == 2
-            plane2[(p - first) // 32] |= 1 << ((p - first) % 32)
-        vals[p - first] = cp & 0xFFFF
-    lines = [HEAD, f"//! index-{name}.txt: entry `p` of [`CODE_POINTS`] is the low 16 bits",
-             "//! of the code point of pointer [`FIRST`] + `p`, 0 where the index has",
-             "//! no entry."]
+            vals[p - first] = 0xD800 + len(plane2)
+            plane2.append(cp & 0xFFFF)
+        else:
+            vals[p - first] = cp
+    assert len(plane2) <= 0x800
+    lines = [HEAD, f"//! index-{name}.txt: entry `p` of [`CODE_POINTS`] is the code point",
+             "//! of pointer [`FIRST`] + `p`, 0 where the index has no entry."]
     if name == "big5":
-        lines.append("//! Bit `p` of [`PLANE_2`] marks an entry in plane 2 (U+2xxxx).")
+        lines.append("//! An entry 0xD800 + `k`, a surrogate, stands for the plane 2 code")
+        lines.append("//! point U+2xxxx whose low 16 bits are entry `k` of [`PLANE_2`].")
     lines.append("")
     lines.append("/// The first pointer of the index.")
     lines.append(f"pub(crate) const FIRST: usize = {first};\n")
@@ -169,9 +249,9 @@ for name in ["gb18030", "big5", "jis0208", "jis0212", "euc-kr"]:
     lines += hex_rows(vals, 4, 12)
     lines.append("];")
     if name == "big5":
-        lines.append("\n/// The entries of [`CODE_POINTS`] in plane 2, one bit each.")
-        lines.append(f"pub(crate) static PLANE_2: [u32; {len(plane2)}] = [")
-        lines += hex_rows(plane2, 8, 8)
+        lines.append("\n/// The low 16 bits of the plane 2 entries, in pointer order.")
+        lines.append(f"pub(crate) static PLANE_2: [u16; {len(plane2)}] = [")
+        lines += hex_rows(plane2, 4, 12)
         lines.append("];")
     if name == "gb18030":
         ranges = read_index("gb18030-ranges")
