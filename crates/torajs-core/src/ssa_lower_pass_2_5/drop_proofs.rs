@@ -42,6 +42,8 @@ mod asleep;
 mod exposed;
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod tests_literal;
 mod undef;
 
 use std::collections::{BTreeSet, HashMap};
