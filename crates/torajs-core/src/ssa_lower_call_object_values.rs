@@ -254,9 +254,15 @@ fn emit_values_unfold(
     filtered: bool,
 ) -> Operand {
     let n = props.len() as i64;
+    // an `any` element layout is the NaN-boxed block its readers expect
+    let alloc = if ctx.arr_layouts[arr_id.0 as usize] == Type::Any {
+        ctx.intrinsics.arr_alloc_any
+    } else {
+        ctx.intrinsics.arr_alloc
+    };
     let arr_ptr = ctx.f.append_inst(
         ctx.cur_block,
-        InstKind::Call(ctx.intrinsics.arr_alloc, vec![Operand::ConstI64(n)]),
+        InstKind::Call(alloc, vec![Operand::ConstI64(n)]),
         Type::Arr(arr_id),
         None,
     );
