@@ -1,0 +1,24 @@
+message 1 true true null 0
+true [object MessageEvent] [object MessageEvent] false
+null 0 true true
+o 7 true null
+ports object TypeError true
+ports number TypeError true
+source object TypeError true
+source null ok
+init number TypeError true
+init null ok
+call TypeError true
+no arguments TypeError true
+1 true true true 0
+w true 42 or id
+1 0 function
+[object MessageChannel] [object MessagePort] [object MessagePort]
+call channel TypeError true
+port constructor TypeError true
+post nothing TypeError true
+transfer number TypeError true
+transfer null ok
+transfer plain object entry DataCloneError false
+duplicate buffer DataCloneError false
+event in message DataCloneError false

@@ -1,0 +1,8 @@
+again DataCloneError
+source port DataCloneError
+detached 0
+b got take 1 false true
+buffer 8 5
+value 1
+p got via
+a.port1 got back through p

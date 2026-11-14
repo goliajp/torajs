@@ -1,0 +1,6 @@
+sync true true true
+microtask
+port2 hello MessageEvent true true
+message true true null 0
+true true true false false
+port1 reply to hello
