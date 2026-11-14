@@ -1,10 +1,4 @@
-//! `Object.values(obj)` namespace static method pulled out of
-//! [`crate::ssa_lower::lower_expr_inner`] `Expr::Call` dispatch as chunk-17
-//! of the `Expr::Call` god-arm decomp (chunks 1-16 = Arr higher-order +
-//! Map dispatch + Set dispatch + Arr.push + Number instance methods +
-//! bare-name globals + Str regex methods + Number namespace + Array.from +
-//! Arr predicate iter + Arr.flatMap + Object.entries + fn-indirect +
-//! Number/String/Boolean coercion + universal methods + closure-local).
+//! `Object.values(obj)`.
 //!
 //! Four receiver type routes (mirror of [`crate::ssa_lower_call_object_entries`]
 //! but emitting `Arr<V>` instead of `Arr<[K, V]>` pairs):
