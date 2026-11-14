@@ -1,0 +1,6 @@
+fulfilled 200
+server sends the rest
+text {"parts":["a","b"]}
+used true
+rejected AbortError
+{"parts":["a","b"]}

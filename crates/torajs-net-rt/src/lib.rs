@@ -58,7 +58,9 @@
 //! The runtime sends requests of its own (`fetch`) through the same
 //! loop with [`request`]: each one's outcome goes to its [`Sink`] from
 //! the ready job instead of becoming an event, the loop counts it as
-//! alive while it is pending, and [`abort`] cancels it.
+//! alive while it is pending, and [`abort`] cancels it. One sent
+//! `head_first` reaches its sink once the head is whole, and its body
+//! goes on to the sink [`attach_body`] gives it.
 //!
 //! Known limits: only IPv4.
 //!
@@ -82,7 +84,9 @@ pub use events::errno_code;
 pub use inbound::{End, Inbound, Message, Side};
 pub use not_capable::__torajs_net_not_capable;
 pub use registry::HIGH_WATER;
-pub use registry::client::{Failure, Outcome, Request, Sink};
+pub use registry::client::{
+    Arrival, BodyOutcome, BodySink, Cancelled, Failure, Outcome, Request, Sink,
+};
 use registry::{HeadError, Registry};
 pub use text::{ipv4, latin1_of_wtf8, pairs, usv};
 
@@ -337,9 +341,16 @@ pub unsafe fn request(req: Request<'_>, sink: Sink) -> u32 {
 }
 
 /// Cancel the request [`request`] answered `id` for: its socket closes
-/// at once and its sink comes back uncalled. `None` once the sink ran.
-pub fn abort(id: u32) -> Option<Sink> {
+/// at once and its sinks come back uncalled. `None` once they ran.
+pub fn abort(id: u32) -> Option<Cancelled> {
     registry().abort(id)
+}
+
+/// Send the body of the request on `id`, whose head reached its sink
+/// as [`Arrival::Head`], to `sink`, from a later ready job; `sink`
+/// comes back when `id` names no such request.
+pub fn attach_body(id: u32, sink: BodySink) -> Option<BodySink> {
+    registry().attach_body(id, sink)
 }
 
 /// The oldest event, or `[]`. A message's body waits for
@@ -386,10 +397,10 @@ unsafe extern "C" fn net_run_ready() -> i32 {
     if waiter.is_null() || reg.ready.is_empty() {
         // a request's sink settles a promise and may send the next
         // request; the registry is not borrowed while it runs
-        let Some((sink, outcome)) = reg.completed() else {
+        let Some(job) = reg.completed() else {
             return 0;
         };
-        sink(outcome);
+        job.run();
         return 1;
     }
     WAITER.store(core::ptr::null_mut(), Ordering::Relaxed);

@@ -13,8 +13,8 @@
 //!
 //! - A URL the runtime's own client covers ([`client`]: http:// to an
 //!   IPv4 literal or localhost, on macOS) goes through torajs-net-rt's
-//!   sockets on the event loop and can be aborted
-//!   (`__torajs_fetch_abort`)
+//!   sockets on the event loop and, sent through
+//!   `__torajs_fetch_abortable`, can be aborted (`__torajs_fetch_abort`)
 //! - Every other one is sent synchronously by the host's HTTP client
 //!   (`torajs_syscall::http_send`): libcurl on macOS; Linux provides none
 //! - Follow-redirects on (matches Bun)

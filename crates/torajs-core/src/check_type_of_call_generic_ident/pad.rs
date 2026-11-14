@@ -75,11 +75,15 @@ pub(super) fn try_pad(
         subst.entry(tp.clone()).or_insert(Type::Any);
     }
     super::clone_face::narrow(name, type_params, &mut subst);
-    let resolved_ret = substitute_typevars(ret, &subst);
     let type_args: Vec<Type> = type_params
         .iter()
         .map(|tp| subst.get(tp).cloned().unwrap())
         .collect();
+    let resolved_ret =
+        match super::rederived_ret::rederived_ret_of(checker, ast, name, type_params, &type_args) {
+            Some((_, ty)) => ty,
+            None => substitute_typevars(ret, &subst),
+        };
     checker
         .generic_call_sites
         .insert(eid, (name.to_string(), type_args));

@@ -1,0 +1,28 @@
+aes-len-100 true OperationError
+aes-len-100-sign true SyntaxError
+aes-no-len true TypeError
+aes-string true TypeError
+aes-len-negative true TypeError
+aes-len-70000 true TypeError
+aes-len-nan true TypeError
+aes-empty true SyntaxError
+aes-empty-bad-len true OperationError
+aes-sign true SyntaxError
+aes-bogus-usage true TypeError
+aes-bogus-before-name true TypeError
+usages-null true TypeError
+usages-string true TypeError
+unknown-name true NotSupportedError
+no-name true TypeError
+alg-null true NotSupportedError
+hmac-len-zero true OperationError
+hmac-len-zero-encrypt true SyntaxError
+hmac-no-hash true TypeError
+hmac-bad-hash true NotSupportedError
+hmac-string true TypeError
+hmac-encrypt true SyntaxError
+hmac-empty true SyntaxError
+hmac-len-negative true TypeError
+hmac-len-100 resolved {"name":"HMAC","hash":{"name":"SHA-256"},"length":100} ["sign"]
+getters resolved {"name":"AES-GCM","length":128} ["encrypt"]
+name,name,length

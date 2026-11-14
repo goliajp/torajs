@@ -1,5 +1,7 @@
 //! `xs.push(v)` / `xs.unshift(v)` with `v: any`, on a binding without
-//! an annotation whose initializer is an array of an object layout.
+//! an annotation whose initializer is an array of an object layout, or
+//! with `v` a primitive of another type than the elements
+//! (`super::scalar`).
 //!
 //! The element type is the compiler's inference from the initializer,
 //! and `v` may hold a value of any kind, which §23.1.3.23 appends as it
@@ -40,11 +42,13 @@ impl Walker<'_> {
         };
         // a generator's iterator meeting its twin's is a value of
         // another kind too (`super::twin`)
-        if matches!(**el, Type::Struct(_) | Type::ClassRef(_))
-            && (args.iter()).any(|a| {
-                types.get(a) == Some(&Type::Any) || super::twin::twin_meet(types, self.ast, el, *a)
-            })
-        {
+        let object_elem = matches!(**el, Type::Struct(_) | Type::ClassRef(_));
+        if (args.iter()).any(|a| {
+            object_elem
+                && (types.get(a) == Some(&Type::Any)
+                    || super::twin::twin_meet(types, self.ast, el, *a))
+                || super::scalar::scalars_meet(Some(el), types.get(a))
+        }) {
             self.out.insert(init);
         }
     }

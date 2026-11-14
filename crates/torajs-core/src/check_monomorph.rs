@@ -40,15 +40,18 @@ pub(crate) mod any_fn_param;
 mod any_ret;
 mod finish;
 mod let_faces;
+mod seed;
 mod unreached_closures;
 mod unvisited_shells;
 
 use crate::ast::{Ast, ExprId, Param, Stmt};
 use crate::check::{Checker, Type, substitute_typevars};
 use crate::check_monomorph_vtable_seed as vtable_seed;
+use crate::check_type_of_call_generic_ident::rederived_ret::rederived_ret;
 use crate::ssa_lower_generics_monomorph::{
-    Generics, collect_generics, compute_arg_anns, substitute_in_ann, substitute_in_stmt,
+    Generics, collect_generics, substitute_in_ann, substitute_in_stmt,
 };
+pub(crate) use seed::{seed_records, spec_params_env};
 
 /// Monomorphization products carried to the lowerer through
 /// `CheckArtifacts`. `mono_ast` is the owned post-restore AST with
@@ -269,6 +272,9 @@ pub(crate) fn process_one_generic(
             .collect();
         let (new_params, new_return_type, new_body, id_map) =
             clone_spec_body(owned_ast, params, return_type, body, &subst);
+        let decl = (&params[..], return_type.as_deref(), &body[..]);
+        let rederived = rederived_ret(c, owned_ast, (&name, decl), type_params, &type_args);
+        let new_return_type = (rederived.as_ref().map(|r| r.0.clone())).or(new_return_type);
         // Type-level signature for the checker: substitute the
         // ORIGINAL generic signature's typevars with the inferred
         // type args and register under the mono name so
@@ -285,7 +291,8 @@ pub(crate) fn process_one_generic(
                 .iter()
                 .map(|t| substitute_typevars(t, &ty_subst))
                 .collect();
-            let spec_rty = substitute_typevars(&rty, &ty_subst);
+            let spec_rty =
+                (rederived.map(|(_, t)| t)).unwrap_or_else(|| substitute_typevars(&rty, &ty_subst));
             c.globals.insert(
                 mono_name.clone(),
                 Type::Function(spec_ptys, Box::new(spec_rty)),
@@ -427,66 +434,4 @@ pub(crate) fn clone_spec_body(
         crate::ssa_lower_generics_tvdefault::rewrite_tvdefault_in_stmt(owned_ast, s, subst);
     }
     (new_params, new_return_type, new_body, id_map)
-}
-
-/// Resolve each recorded generic call to its mono name: derive the
-/// width/closure-shape-aware ann key, reserve the mono name in the
-/// shared cache (queueing the instantiation on first sight — the
-/// early reservation breaks recursion cycles), and retarget the
-/// call's ExprId.
-// the per-pass tables the caller threads through every resolution
-#[allow(clippy::too_many_arguments)]
-pub(crate) fn seed_records(
-    owned_ast: &Ast,
-    records: &[(ExprId, (String, Vec<Type>))],
-    generics: &Generics,
-    param_env: &HashMap<String, String>,
-    checker: &Checker,
-    cache: &mut HashMap<(String, Vec<String>), String>,
-    worklist: &mut VecDeque<WorkItem>,
-    call_retargets: &mut HashMap<ExprId, String>,
-) {
-    for (eid, (name, type_args)) in records {
-        if !generics.contains_key(name) {
-            continue;
-        }
-        let mut arg_anns = compute_arg_anns(owned_ast, *eid, name, type_args, generics, param_env);
-        any_fn_param::mark(&mut arg_anns, owned_ast, *eid, name, generics, checker);
-        let cache_key = (name.clone(), arg_anns);
-        let mono_name = if let Some(n) = cache.get(&cache_key) {
-            n.clone()
-        } else {
-            let suffix: Vec<String> = cache_key
-                .1
-                .iter()
-                .map(|a| crate::ssa_lower_generics_monomorph::name_safe(a))
-                .collect();
-            // an all-`any` dispatcher instance takes the method bodies'
-            // pre-seeded spelling, so the vtable lane finds its slot
-            // signature under the same suffix (`__cm_<Base>__m$$anywv`)
-            let mono_name = if name.starts_with("__dispatch_") && suffix.iter().all(|a| a == "any")
-            {
-                format!("{name}$$anywv")
-            } else {
-                format!("{}$$_{}", name, suffix.join("_"))
-            };
-            cache.insert(cache_key.clone(), mono_name.clone());
-            worklist.push_back((cache_key.0, cache_key.1, type_args.clone()));
-            mono_name
-        };
-        call_retargets.insert(*eid, mono_name);
-    }
-}
-
-/// The (param name → substituted ann) environment of one emitted
-/// specialization — the seed pass hands it to the width/closure-shape
-/// classifiers so param-passthrough args keep their lane.
-pub(crate) fn spec_params_env(spec_decl: &Stmt) -> HashMap<String, String> {
-    let Stmt::FnDecl { params, .. } = spec_decl else {
-        return HashMap::new();
-    };
-    params
-        .iter()
-        .filter_map(|p| p.type_ann.as_ref().map(|a| (p.name.clone(), a.clone())))
-        .collect()
 }

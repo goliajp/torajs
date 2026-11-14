@@ -1,6 +1,7 @@
 //! The kernels a `--deny-net` build links in place of
-//! `__torajs_fetch_sync`, `__torajs_fetch_response` and
-//! `__torajs_fetch_abort`: the program was built without the `net-out`
+//! `__torajs_fetch_sync`, `__torajs_fetch_abortable`,
+//! `__torajs_fetch_response`, `__torajs_fetch_abort` and
+//! `__torajs_fetch_body`: the program was built without the `net-out`
 //! capability, so `fetch` sends nothing and its promise rejects with a
 //! `NotCapable` error.
 //!
@@ -16,6 +17,7 @@ unsafe extern "C" {
     fn __torajs_str_drop(s: *mut u8);
     fn __torajs_make_error(message: *mut c_void) -> *mut c_void;
     fn __torajs_async_rejected(tag: i64, value: i64) -> *mut c_void;
+    fn __torajs_frame_result_alloc(repr: i64) -> *mut c_void;
 }
 
 macro_rules! message {
@@ -84,4 +86,15 @@ pub unsafe extern "C" fn __torajs_fetch_not_capable(
 #[unsafe(no_mangle)]
 pub extern "C" fn __torajs_fetch_abort_not_capable(_p: *mut c_void) -> f64 {
     0.0
+}
+
+/// The body kernel under `--deny-net`: no request was sent, so its
+/// body never comes.
+///
+/// # Safety
+///
+/// The promise runtime must be usable; `_p` is not read.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn __torajs_fetch_body_not_capable(_p: *mut c_void) -> *mut c_void {
+    unsafe { __torajs_frame_result_alloc(torajs_abi::promise::REPR_STR as i64) }
 }

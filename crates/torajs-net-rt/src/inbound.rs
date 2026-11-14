@@ -42,6 +42,9 @@ pub struct Inbound {
     side: Side,
     buf: Vec<u8>,
     stage: Stage,
+    /// [`Inbound::take_head`] answers the head of the message being
+    /// read, once.
+    announce: bool,
 }
 
 /// How the connection's end left the message being read.
@@ -61,7 +64,32 @@ impl Inbound {
             side,
             buf: Vec::new(),
             stage: Stage::Head,
+            announce: false,
         }
+    }
+
+    /// Have [`Inbound::take_head`] answer the head of the next message
+    /// whose body is still to come.
+    pub fn announce_head(&mut self) {
+        self.announce = true;
+    }
+
+    /// The head of the message being read, its body still to come and
+    /// left out, once after [`Inbound::announce_head`].
+    pub fn take_head(&mut self) -> Option<Message> {
+        let Stage::Body(msg, _) = &self.stage else {
+            return None;
+        };
+        if !self.announce {
+            return None;
+        }
+        self.announce = false;
+        Some(Message {
+            start: msg.start.clone(),
+            keep_alive: msg.keep_alive,
+            headers: msg.headers.clone(),
+            body: Vec::new(),
+        })
     }
 
     /// A request was sent on this connection: its response comes next

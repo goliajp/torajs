@@ -12,6 +12,10 @@
 //! digests reaches no AES code. HMAC (its importKey branch, `sign` and
 //! `verify`) comes only with one that also spells `sign` or `verify`:
 //! one that only encrypts gets the AES-GCM source unchanged.
+//! `generateKey`, `exportKey` and the jwk format each come only with a
+//! program that spells that name (they bring the key operations and
+//! HMAC too, as a key of either algorithm may reach them); one that
+//! spells none gets the source above unchanged.
 //!
 //! Gated on the name: only a program with a free read of `crypto` (or
 //! a read of `globalThis.crypto`) gets the object. A read of a binding
@@ -20,7 +24,10 @@
 //! (freestanding) gets nothing either, so a read there stays the
 //! `error[host]` diagnostic the checker gives every host global.
 
+mod export;
+mod generate;
 mod hmac;
+mod jwk;
 mod keys;
 
 use super::super::{Ast, Stmt, toplevel_binds};
@@ -28,12 +35,31 @@ use crate::check_type_of_ident::host_names;
 use keys::{KEY_METHODS, KEY_SRC};
 
 pub(super) const NAME: &str = "crypto";
-pub(super) const SUBTLE: &str = "subtle";
-/// The names that bring the key operations: the way to a key, and the
-/// two operations a program may test for before it has one.
-pub(super) const KEY_NAMES: [&str; 3] = ["importKey", "encrypt", "decrypt"];
-/// The names that bring HMAC, beside those that bring the key operations.
-pub(super) const HMAC_NAMES: [&str; 2] = ["sign", "verify"];
+
+/// The parts of `subtle` a spelled name asks for, as bits of the mask
+/// `inject` takes.
+const SUBTLE: u8 = 1;
+/// The ways to a key, and the two operations a program may test for
+/// before it has one.
+const KEYS: u8 = 2;
+const HMAC: u8 = 4;
+const GENERATE: u8 = 8;
+const JWK: u8 = 16;
+const EXPORT: u8 = 32;
+
+/// The parts `name` asks for when the program spells it as a member
+/// name or a string; 0 for a name that asks for none.
+pub(super) fn spelled(name: &[u8]) -> u8 {
+    match name {
+        b"subtle" => SUBTLE,
+        b"importKey" | b"encrypt" | b"decrypt" => KEYS,
+        b"sign" | b"verify" => HMAC,
+        b"generateKey" => GENERATE,
+        b"jwk" => JWK,
+        b"exportKey" => EXPORT,
+        _ => 0,
+    }
+}
 
 /// §14.3.5 `digest`: the WebIDL conversions of both arguments come
 /// first (`AlgorithmIdentifier` keeps an object and converts anything
@@ -109,25 +135,44 @@ fn read_free(ast: &Ast) -> bool {
     !toplevel_binds(ast, NAME) && super::read_free(ast, NAME)
 }
 
+/// The key class, its functions and the SubtleCrypto key methods for
+/// the parts in `parts` (which ask for the key operations).
+fn key_sources(parts: u8) -> (String, String) {
+    let more = parts & (GENERATE | JWK | EXPORT);
+    if parts & HMAC == 0 && more == 0 {
+        return (KEY_SRC.to_string(), KEY_METHODS.to_string());
+    }
+    let (mut key_src, mut methods) = (hmac::key_src(KEY_SRC), hmac::key_methods(KEY_METHODS));
+    if parts & JWK != 0 {
+        (key_src, methods) = jwk::splice(&key_src, &methods);
+    }
+    if parts & GENERATE != 0 {
+        key_src.push_str(generate::FUNCTIONS);
+        methods.push_str(generate::METHOD);
+    }
+    if parts & EXPORT != 0 {
+        key_src = export::key_src(&key_src);
+        methods.push_str(export::METHOD);
+    }
+    (key_src, methods)
+}
+
 /// Run only for a program that spells `crypto` (the entry scan of
-/// `injected_globals`); answers whether the object was injected.
+/// `injected_globals`), with the parts of `subtle` its other names ask
+/// for (`spelled`); answers whether the object was injected.
 #[inline(never)]
-pub(super) fn inject(ast: &mut Ast, subtle: bool, keys: bool, hmac: bool) -> bool {
+pub(super) fn inject(ast: &mut Ast, parts: u8) -> bool {
     if !host_names::available(NAME, host_names::profile(ast)) || !read_free(ast) {
         return false;
     }
-    let src = if subtle {
+    let src = if parts & SUBTLE != 0 {
         let with_getter = SRC.replacen(
             "class __Crypto {",
             &format!("class __Crypto {{{SUBTLE_GETTER}"),
             1,
         );
-        let subtle_src = if keys {
-            let (key_src, methods) = if hmac {
-                (hmac::key_src(KEY_SRC), hmac::key_methods(KEY_METHODS))
-            } else {
-                (KEY_SRC.to_string(), KEY_METHODS.to_string())
-            };
+        let subtle_src = if parts & (KEYS | GENERATE | JWK | EXPORT) != 0 {
+            let (key_src, methods) = key_sources(parts);
             let with_keys = SUBTLE_SRC.replacen(
                 "class __SubtleCrypto {",
                 &format!("class __SubtleCrypto {{{methods}"),
@@ -181,7 +226,7 @@ mod tests {
         ast.host_target =
             triple.map(|t| torajs_target::TargetSpec::lookup(t).expect("a triple of the table"));
         let before = ast.stmts.len();
-        inject(&mut ast, false, false, false);
+        inject(&mut ast, 0);
         let class = toplevel_binds(&ast, "__Crypto");
         (before, ast.stmts.len(), class)
     }
@@ -254,7 +299,7 @@ mod tests {
         let tokens = lexer::tokenize(src).expect("lexes");
         let mut ast: Ast = parser::parse(src, &tokens).expect("parses");
         let before = ast.stmts.len();
-        inject(&mut ast, true, false, false);
+        inject(&mut ast, super::SUBTLE);
         assert_eq!(ast.stmts.len(), before + 4);
         assert!(toplevel_binds(&ast, "__SubtleCrypto"));
         assert!(!toplevel_binds(&ast, "__CryptoKey"));
@@ -266,7 +311,7 @@ mod tests {
         let tokens = lexer::tokenize(src).expect("lexes");
         let mut ast: Ast = parser::parse(src, &tokens).expect("parses");
         let before = ast.stmts.len();
-        inject(&mut ast, true, true, false);
+        inject(&mut ast, super::SUBTLE | super::KEYS);
         assert_eq!(ast.stmts.len(), before + 8);
         assert!(toplevel_binds(&ast, "__CryptoKey"));
         assert!(toplevel_binds(&ast, "__subtle_aes_gcm"));
@@ -279,10 +324,89 @@ mod tests {
         let tokens = lexer::tokenize(src).expect("lexes");
         let mut ast: Ast = parser::parse(src, &tokens).expect("parses");
         let before = ast.stmts.len();
-        inject(&mut ast, true, true, true);
+        inject(&mut ast, super::SUBTLE | super::KEYS | super::HMAC);
         assert_eq!(ast.stmts.len(), before + 11);
         assert!(toplevel_binds(&ast, "__subtle_aes_gcm"));
         assert!(toplevel_binds(&ast, "__subtle_import_hmac"));
         assert!(toplevel_binds(&ast, "__subtle_hmac"));
+    }
+
+    /// With every part asked for at once, each splice lands exactly once
+    /// (no splice eats another's anchor), and the source still parses.
+    #[test]
+    fn every_splice_lands_once_with_all_parts() {
+        use super::{EXPORT, GENERATE, JWK, SUBTLE, key_sources};
+        let parts = SUBTLE | GENERATE | JWK | EXPORT;
+        let (src, methods) = key_sources(parts);
+        for want in [
+            "  #usages: any;\n  #ops: string[];\n",
+            "  #decrypt: boolean;\n  #sign: boolean;",
+            "__usages: string[], __hash: number) {",
+            "name: \"HMAC\", hash:",
+            "this.#hash = __hash;",
+            "    this.#usages = __usages;\n    this.#ops = __usages.slice();\n",
+            "static __mac(",
+            "static __export(",
+            "  static {\n",
+            "for (const __u of __k.#ops) {",
+            "__bytes = __subtle_jwk_hmac(",
+            "function __subtle_import_hmac(",
+            "function __subtle_jwk_aes(",
+            "function __subtle_generate_hmac(",
+            "function __subtle_b64url_encode(",
+        ] {
+            assert_eq!(src.matches(want).count(), 1, "{want}");
+        }
+        assert!(src.find("static __export(") < src.find("  static {\n"));
+        for want in [
+            "return __subtle_import_hmac(",
+            "__len * 8, __usages, 0))",
+            "__keyData = __subtle_jwk_dict(__keyData);",
+            "__bytes = __subtle_jwk_aes(",
+            "sign(__algorithm",
+            "verify(__algorithm",
+            "generateKey(__algorithm",
+            "exportKey(__format",
+        ] {
+            assert_eq!(methods.matches(want).count(), 1, "{want}");
+        }
+        let program = "console.log(crypto.randomUUID().length);\n";
+        let tokens = lexer::tokenize(program).expect("lexes");
+        let mut ast: Ast = parser::parse(program, &tokens).expect("parses");
+        assert!(inject(&mut ast, parts));
+        for name in [
+            "__CryptoKey",
+            "__SubtleCrypto",
+            "__subtle_jwk_aes",
+            "__subtle_generate_hmac",
+        ] {
+            assert!(toplevel_binds(&ast, name), "{name}");
+        }
+    }
+
+    #[test]
+    fn generate_jwk_and_export_each_add_their_functions_and_hmac() {
+        use super::{EXPORT, GENERATE, JWK, SUBTLE, spelled};
+        assert_eq!(spelled(b"generateKey"), GENERATE);
+        assert_eq!(spelled(b"digest"), 0);
+        for (part, name) in [
+            (GENERATE, "__subtle_generate_hmac"),
+            (JWK, "__subtle_jwk_aes"),
+            (EXPORT, "__subtle_b64url_encode"),
+        ] {
+            let src = "console.log(crypto.randomUUID().length);\n";
+            let tokens = lexer::tokenize(src).expect("lexes");
+            let mut ast: Ast = parser::parse(src, &tokens).expect("parses");
+            inject(&mut ast, SUBTLE | part);
+            assert!(toplevel_binds(&ast, "__CryptoKey"), "{name}");
+            assert!(toplevel_binds(&ast, "__subtle_hmac"), "{name}");
+            for other in [
+                "__subtle_generate_hmac",
+                "__subtle_jwk_aes",
+                "__subtle_b64url_encode",
+            ] {
+                assert_eq!(toplevel_binds(&ast, other), other == name, "{name}");
+            }
+        }
     }
 }

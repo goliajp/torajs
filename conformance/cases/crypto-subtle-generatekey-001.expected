@@ -1,0 +1,18 @@
+true
+aes128 secret true {"name":"AES-GCM","length":128} ["encrypt"] [object CryptoKey]
+aes192 secret false {"name":"AES-GCM","length":192} ["encrypt","decrypt"] [object CryptoKey]
+aes256 secret true {"name":"AES-GCM","length":256} ["encrypt","wrapKey","unwrapKey"] [object CryptoKey]
+aes-length-string secret true {"name":"AES-GCM","length":128} ["encrypt"] [object CryptoKey]
+aes-length-fraction secret true {"name":"AES-GCM","length":256} ["encrypt"] [object CryptoKey]
+true true
+19 true
+1,2,3
+OperationError
+hmac256 secret true {"name":"HMAC","hash":{"name":"SHA-256"},"length":512} ["sign","verify"] [object CryptoKey]
+hmac384 secret false {"name":"HMAC","hash":{"name":"SHA-384"},"length":1024} ["sign","verify"] [object CryptoKey]
+hmac512 secret true {"name":"HMAC","hash":{"name":"SHA-512"},"length":1024} ["sign"] [object CryptoKey]
+hmac-length secret true {"name":"HMAC","hash":{"name":"SHA-256"},"length":128} ["verify"] [object CryptoKey]
+SHA-256 32 true false
+SHA-384 48 true false
+SHA-512 64 true false
+hmac-long true true

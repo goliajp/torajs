@@ -1,0 +1,17 @@
+aes128 secret true {"name":"AES-GCM","length":128} ["encrypt"]
+aes192 secret true {"name":"AES-GCM","length":192} ["encrypt"]
+aes256 secret false {"name":"AES-GCM","length":256} ["decrypt"]
+aes-padded true DataError
+aes-ext-false secret false {"name":"AES-GCM","length":128} ["encrypt"]
+aes-use-enc-wrap secret true {"name":"AES-GCM","length":128} ["wrapKey"]
+16 true 070809
+24 true 070809
+32 true 070809
+HS256 secret true {"name":"HMAC","hash":{"name":"SHA-256"},"length":256} ["sign","verify"]
+HS256 true true
+HS384 secret true {"name":"HMAC","hash":{"name":"SHA-384"},"length":256} ["sign","verify"]
+HS384 true true
+HS512 secret true {"name":"HMAC","hash":{"name":"SHA-512"},"length":256} ["sign","verify"]
+HS512 true true
+hmac-length secret true {"name":"HMAC","hash":{"name":"SHA-256"},"length":256} ["sign"]
+hmac-key-ops secret true {"name":"HMAC","hash":{"name":"SHA-256"},"length":128} ["verify"]

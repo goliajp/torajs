@@ -918,6 +918,8 @@ pub struct Ast {
     /// `%Object.prototype%` when there is none; the runtime cannot tell
     /// an injected class from a user one by shape.
     pub intrinsic_classes: std::collections::HashSet<String>,
+    /// Classes a web global's injected source declares (`injected_globals`).
+    pub injected_source_classes: std::collections::HashSet<String>,
     /// K4 of the same RFC — the user's code names a re-parenting write
     /// (`ast::census_program_reparents`); typed class dispatch then
     /// tests the instance's `FLAG_OBJ_USER_PROTO` before going static.
@@ -1214,6 +1216,9 @@ pub struct Ast {
     /// `arguments_object_headless_argv`) requires every arena
     /// reference to the name be a call callee, so no site is missed.
     pub headless_argv_fns: std::collections::HashSet<String>,
+    /// Auto-generic fns whose return no declaration-time sniff named
+    /// (`check_rederived_ret` names it per instantiation).
+    pub rederived_ret_fns: std::collections::HashSet<String>,
     /// Which array callback loops may see their typed source shrink
     /// while they run (`hof_len_shrink` has the whole question).
     pub hof_len_shrinks: super::HofLenShrinks,

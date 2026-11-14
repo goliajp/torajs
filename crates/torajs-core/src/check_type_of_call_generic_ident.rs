@@ -205,7 +205,6 @@ pub(crate) fn try_match(
         }
         clone_face::narrow(name, &type_params, &mut subst);
         arg::record_objlit_args(checker, ast, &params, args, &subst);
-        let resolved_ret = substitute_typevars(&ret, &subst);
         // Record the substitution for the SSA monomorphizer.
         // Keyed by ExprId of the call so each call site gets
         // its own type-argument set.
@@ -213,6 +212,11 @@ pub(crate) fn try_match(
             .iter()
             .map(|tp| subst.get(tp).cloned().unwrap())
             .collect();
+        let resolved_ret =
+            match rederived_ret::rederived_ret_of(checker, ast, name, &type_params, &type_args) {
+                Some((_, ty)) => ty,
+                None => substitute_typevars(&ret, &subst),
+            };
         checker
             .generic_call_sites
             .insert(eid, (name.clone(), type_args));
@@ -254,3 +258,4 @@ pub(crate) mod context;
 mod defaults;
 mod nested_ref;
 mod pad;
+pub(crate) mod rederived_ret;

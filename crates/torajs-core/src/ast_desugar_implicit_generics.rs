@@ -34,13 +34,18 @@
 //! `binds_to_params`, `infer_expr_ann_with`, `body_has_value_return`,
 //! `infer_return_ann`, `AstExprsView`.
 
+mod any_factories;
 mod declared_sigs;
+mod module_scalars;
 
 use std::collections::HashSet;
 
+use any_factories::{always_any_factories, annotate_untyped_any};
+
+use crate::ast::implicit_generics_infer_call::object_type_seeds::object_type_seeds;
 use crate::ast::{
     Ast, AstExprsView, Param, Stmt, binds_to_params, body_has_value_return, collect_outer_binds,
-    infer_expr_ann_with, infer_return_ann,
+    infer_expr_ann_with, infer_return_ann_seeded,
 };
 use crate::ast_desugar_implicit_generics_closure::{
     desugar_closure_shape_fn, desugar_lifted_closure_fn, preinfer_closure_sigs, receiver_field_rows,
@@ -64,8 +69,8 @@ pub(crate) fn run(ast: &mut Ast) {
     // Read before the borrow split: it is two fields, and the split
     // hands out only one of them.
     let sloppy = ast.program_is_sloppy();
-    let type_seeds =
-        crate::ast::implicit_generics_infer_call::object_type_seeds::object_type_seeds(ast);
+    let type_seeds = object_type_seeds(ast);
+    let module_scalars = module_scalars::module_scalars(ast);
     let Ast {
         stmts,
         exprs,
@@ -86,6 +91,7 @@ pub(crate) fn run(ast: &mut Ast) {
         objlit_computed_keys,
         objlit_computed_accessors,
         recompile_requests,
+        rederived_ret_fns,
         ..
     } = ast;
     let sloppy = sloppy.then_some(&*escaped_use_strict);
@@ -94,8 +100,7 @@ pub(crate) fn run(ast: &mut Ast) {
     let mut fn_sigs = declared_sigs::seed_declared_fn_sigs(stmts);
     let unwritten_rets = unwritten_returns(stmts);
 
-    let mut outer_binds: std::collections::HashMap<String, String> =
-        std::collections::HashMap::new();
+    let mut outer_binds = std::collections::HashMap::new();
     collect_outer_binds(stmts, ast_exprs_view, &fn_sigs, &mut outer_binds);
 
     // Construction-site annotation snapshots (closure_capture_anns) —
@@ -228,16 +233,18 @@ pub(crate) fn run(ast: &mut Ast) {
             continue;
         }
 
-        desugar_user_fn(
+        if desugar_user_fn(
             name,
             params,
             return_type,
             type_params,
             body,
-            ast_exprs_view,
+            (ast_exprs_view, &module_scalars),
             &mut fn_sigs,
             recompile_requests,
-        );
+        ) {
+            rederived_ret_fns.insert(name.clone());
+        }
     }
     crate::ast::desugar_generators_any_twin::apply_twin_ret_requests(
         stmts,
@@ -258,30 +265,6 @@ fn unwritten_returns(stmts: &[Stmt]) -> std::collections::HashSet<String> {
             } => Some(name.clone()),
             _ => None,
         })
-        .collect()
-}
-
-/// Annotate every untyped non-rest param `any`.
-fn annotate_untyped_any(params: &mut [Param]) {
-    for p in params.iter_mut() {
-        if p.type_ann.is_none() && !p.is_rest {
-            p.type_ann = Some("any".to_string());
-        }
-    }
-}
-
-/// …and, whatever the program spells, the factories a runtime
-/// consumer constructs through (`factory_always_admitted`).
-fn always_any_factories(ast: &Ast) -> std::collections::HashSet<String> {
-    let heirs = crate::ssa_lower_boxed_entry::promise_heir_classes(ast);
-    ast.stmts
-        .iter()
-        .filter_map(|s| match s {
-            Stmt::FnDecl { name, .. } => name.strip_prefix("__new_"),
-            _ => None,
-        })
-        .filter(|c| crate::ssa_lower_boxed_entry::factory_always_admitted(ast, &heirs, c))
-        .map(|c| format!("__new_{c}"))
         .collect()
 }
 
@@ -320,7 +303,8 @@ fn backfill_closure_typed_lets(
 /// chain. Skips auto-generic `__T*` rets — meaningless outside this
 /// fn. Runs after the two closure arms in the main loop (`__env` /
 /// `__this` / `__closure_` — the closure arms `continue` before
-/// reaching here).
+/// reaching here). True when the return took `any` only because the
+/// sniff could not name it before the type variables are bound.
 // the five leading arguments are the disjoint field borrows of one
 // `Stmt::Fn` the caller has destructured, so they cannot be bundled
 // without re-borrowing the statement whole
@@ -331,10 +315,10 @@ fn desugar_user_fn(
     return_type: &mut Option<String>,
     type_params: &mut Vec<String>,
     body: &[Stmt],
-    ast_exprs_view: AstExprsView,
+    (ast_exprs_view, module_scalars): (AstExprsView, &std::collections::HashMap<String, String>),
     fn_sigs: &mut std::collections::HashMap<String, String>,
     twin_requests: &HashSet<String>,
-) {
+) -> bool {
     let mut taken: HashSet<String> = type_params.iter().cloned().collect();
 
     let mut next_idx: usize = type_params.len();
@@ -350,6 +334,7 @@ fn desugar_user_fn(
     };
 
     let mut new_type_params: Vec<String> = Vec::new();
+    let mut unnamed = false;
     for (i, p) in params.iter_mut().enumerate() {
         let needs_var = p.type_ann.is_none();
         if !needs_var {
@@ -383,7 +368,19 @@ fn desugar_user_fn(
             // (SIGTRAP, no output; test262 10.6-10-c-ii-1 hit it).
             // `any` carries both the value and the undefined.
             *return_type = Some("any".to_string());
-        } else if let Some(inferred) = infer_return_ann(ast_exprs_view, body, params, fn_sigs) {
+        } else if let Some(inferred) =
+            // seeded with the module's bindings that hold one scalar
+            // type wherever they are stored into (`module_scalars`):
+            // no parameter or local shares their names, so the seeds
+            // only answer reads of those bindings
+            infer_return_ann_seeded(
+                ast_exprs_view,
+                body,
+                params,
+                module_scalars,
+                fn_sigs,
+            )
+        {
             let twin = crate::ast::desugar_generators_any_twin::twin_ret_ann(
                 twin_requests,
                 name,
@@ -396,6 +393,7 @@ fn desugar_user_fn(
             // then expects Void and rejects `return f(...)` chains
             // through untyped fns). Fall back to `any`.
             *return_type = Some("any".to_string());
+            unnamed = true;
         }
     }
 
@@ -409,9 +407,13 @@ fn desugar_user_fn(
         fn_sigs.insert(name.to_string(), rt.clone());
     }
 
+    // an instantiation binds the type variables, and the same sniff
+    // over the bound parameter types may then name the return
+    let rederivable = unnamed && !new_type_params.is_empty();
     if !new_type_params.is_empty() {
         type_params.extend(new_type_params);
     }
+    rederivable
 }
 
 pub(crate) fn is_synth_closure_name(name: &str) -> bool {

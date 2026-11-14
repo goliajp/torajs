@@ -356,6 +356,40 @@ const TAIL_FULL: &str = r#"  clone(): Response {
 }
 "#;
 
+/// `text` of the full class when an abortable `fetch` hands some of
+/// its responses a body still arriving: a promise of its own on it each
+/// call, so that reads (and a clone's reads) are not one object and one
+/// the program leaves unhandled rejects unhandled.
+const TEXT_PENDING: &str = r#"  text(): Promise<string> {
+    if (this.#used) {
+      return Promise.reject(new TypeError("Body already used"));
+    }
+    if (this.#hasBody) {
+      this.#used = true;
+    }
+    if (this.#pending !== null) {
+      const p: Promise<string> = this.#pending;
+      return p.then((t: string): string => t);
+    }
+    return Promise.resolve(this.#body);
+  }
+  #pending: any = null;
+  static __pend(r: Response, body: Promise<string>): void {
+    r.#pending = body;
+  }
+"#;
+
+/// The full class's `clone` as [`TAIL_FULL`] spells it, and with the
+/// body still arriving shared by the clone.
+const CLONE: &str = "    return __Response_from(raw);
+  }
+  json()";
+const CLONE_PENDING: &str = "    const c = __Response_from(raw);
+    c.#pending = this.#pending;
+    return c;
+  }
+  json()";
+
 /// The lean class's close.
 const TAIL_LEAN: &str = r#"  get [Symbol.toStringTag](): string {
     return "Response";
@@ -364,13 +398,25 @@ const TAIL_LEAN: &str = r#"  get [Symbol.toStringTag](): string {
 "#;
 
 /// The helpers and the class; the lean class for a `lean` program.
-pub(super) fn src(lean: Option<&Lean>) -> String {
+/// `pends` when the injected `fetch` is abortable, so that a response
+/// it answers may have a body still arriving (full class only).
+pub(super) fn src(lean: Option<&Lean>, pends: bool) -> String {
+    debug_assert!(!(pends && lean.is_some()));
     let Some(lean) = lean else {
         let mut out = [COMMON, FROM_FULL, CONVERSIONS, HEAD, TAKE_FULL, CTOR_FULL].concat();
-        for (_, member) in MEMBERS {
-            out.push_str(member);
+        for (name, member) in MEMBERS {
+            out.push_str(if pends && name == "text" {
+                TEXT_PENDING
+            } else {
+                member
+            });
         }
-        out.push_str(TAIL_FULL);
+        if pends {
+            debug_assert!(TAIL_FULL.contains(CLONE));
+            out.push_str(&TAIL_FULL.replace(CLONE, CLONE_PENDING));
+        } else {
+            out.push_str(TAIL_FULL);
+        }
         return out;
     };
     let mut out = String::from(COMMON);
@@ -399,4 +445,24 @@ fn without_headers(part: &str, lean: &Lean) -> String {
     let mut out: String = kept.flat_map(|l| [l, "\n"]).collect();
     out = out.replace("headers: Headers, ", "");
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{CLONE, CLONE_PENDING, TEXT_PENDING, src};
+
+    #[test]
+    fn an_abortable_fetch_gets_the_pending_clone_and_text() {
+        let out = src(None, true);
+        assert!(out.contains(CLONE_PENDING));
+        assert!(!out.contains(CLONE));
+        assert!(out.contains(TEXT_PENDING));
+    }
+
+    #[test]
+    fn a_fetch_without_signal_keeps_the_class() {
+        let out = src(None, false);
+        assert!(out.contains(CLONE));
+        assert!(!out.contains("#pending"));
+    }
 }

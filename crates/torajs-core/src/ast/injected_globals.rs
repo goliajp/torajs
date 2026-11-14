@@ -2,13 +2,14 @@
 //! injected TypeScript (`crypto`, `DOMException`, `URL`,
 //! `URLSearchParams`, `TextEncoder`, `TextDecoder`, `Headers`, `Response`,
 //! `fetch`, `atob`, `btoa`, `navigator`, `structuredClone`, `Event`,
-//! `CustomEvent`, `EventTarget`, `AbortSignal`, `AbortController`, `Blob`,
-//! `File`): the injection is a top-level binding, not a property of the
-//! global object.
+//! `CustomEvent`, `ErrorEvent`, `PromiseRejectionEvent`, `EventTarget`,
+//! `AbortSignal`, `AbortController`, `Blob`, `File`): the injection is a
+//! top-level binding, not a property of the global object.
 //! `crypto.subtle` comes only with a program that also spells `subtle`,
 //! its key operations only with one that also spells `importKey`,
-//! `encrypt` or `decrypt`, and HMAC only with one that then also spells
-//! `sign` or `verify`.
+//! `encrypt`, `decrypt`, `generateKey`, `exportKey` or `jwk`, and HMAC
+//! only with one that then also spells `sign` or `verify` (or one of the
+//! last three).
 //!
 //! - `globalThis.<name>` becomes the bare name in the G1 desugar
 //!   (`globalthis_member`), so a program that reads the name only
@@ -33,7 +34,7 @@ const GLOBAL: &str = "globalThis";
 pub fn inject_web_globals(ast: &mut Ast) {
     use text_codec::{DECODER, ENCODER};
     let (mut crypto, mut dom, mut url, mut params) = (false, false, false, false);
-    let (mut subtle, mut keys, mut hmac) = (false, false, false);
+    let mut subtle_parts = 0u8;
     let mut params_spelled = false;
     let (mut fetch, mut headers, mut response) = (false, false, false);
     let (mut enc, mut dec) = (false, false);
@@ -45,22 +46,12 @@ pub fn inject_web_globals(ast: &mut Ast) {
     for e in &ast.exprs {
         let n = match e {
             Expr::Ident(n) | Expr::Member { name: n, .. } | Expr::New { class_name: n, .. } => n,
-            // a computed key may read `searchParams` by this string
-            Expr::String(s) if s == url::SEARCH_PARAMS => {
-                params = true;
-                continue;
-            }
-            // and `crypto["subtle"]` by this one
-            Expr::String(s) if s == inject_crypto::SUBTLE => {
-                subtle = true;
-                continue;
-            }
-            Expr::String(s) if inject_crypto::KEY_NAMES.iter().any(|&k| s == k) => {
-                keys = true;
-                continue;
-            }
-            Expr::String(s) if inject_crypto::HMAC_NAMES.iter().any(|&k| s == k) => {
-                hmac = true;
+            // a computed key may read `searchParams` by this string, and
+            // `crypto["subtle"]` (or a key operation, or a format) by the
+            // strings `spelled` knows
+            Expr::String(s) => {
+                params |= s == url::SEARCH_PARAMS;
+                subtle_parts |= inject_crypto::spelled(s.as_bytes());
                 continue;
             }
             _ => continue,
@@ -72,12 +63,8 @@ pub fn inject_web_globals(ast: &mut Ast) {
             url::PARAMS => (params, params_spelled) = (true, true),
             url::HIDDEN_PARAMS => params = true,
             url::SEARCH_PARAMS if matches!(e, Expr::Member { .. }) => params = true,
-            inject_crypto::SUBTLE if matches!(e, Expr::Member { .. }) => subtle = true,
-            n if matches!(e, Expr::Member { .. }) && inject_crypto::KEY_NAMES.contains(&n) => {
-                keys = true
-            }
-            n if matches!(e, Expr::Member { .. }) && inject_crypto::HMAC_NAMES.contains(&n) => {
-                hmac = true
+            n if matches!(e, Expr::Member { .. }) && inject_crypto::spelled(n.as_bytes()) != 0 => {
+                subtle_parts |= inject_crypto::spelled(n.as_bytes())
             }
             n if n == ENCODER.name || n == ENCODER.hidden => enc = true,
             n if n == DECODER.name || n == DECODER.hidden => dec = true,
@@ -93,7 +80,9 @@ pub fn inject_web_globals(ast: &mut Ast) {
             | inject_event::TARGET
             | inject_event::SIGNAL
             | inject_event::CONTROLLER
-            | inject_event::CUSTOM => event = true,
+            | inject_event::CUSTOM
+            | inject_event::ERROR
+            | inject_event::REJECTION => event = true,
             inject_blob::BLOB | inject_blob::FILE => blob = true,
             _ => {}
         }
@@ -106,7 +95,7 @@ pub fn inject_web_globals(ast: &mut Ast) {
     // the calls answer the native response cell, and nothing is injected
     let native = fetch && fetch_native::native(ast, direct.as_ref());
     // the injected crypto object calls the DOMException factory
-    if crypto && inject_crypto::inject(ast, subtle, subtle && keys, subtle && keys && hmac) {
+    if crypto && inject_crypto::inject(ast, subtle_parts) {
         dom = true;
     }
     // both functions throw through the DOMException factory
@@ -150,7 +139,7 @@ pub fn inject_web_globals(ast: &mut Ast) {
     // an injected fetch answers Response objects, which keep a Headers
     let for_fetch = fetch && !native && inject_fetch::inject(ast, lean.as_ref(), direct, signal);
     ast.fetch_left_free = fetch && !for_fetch;
-    if (response || for_fetch) && response::inject(ast, lean.as_ref(), for_fetch) {
+    if (response || for_fetch) && response::inject(ast, lean.as_ref(), for_fetch, signal) {
         headers = true;
     }
     if headers {
@@ -220,7 +209,17 @@ pub(super) fn parse_in_front(ast: &mut Ast, src: &str, what: &str) {
         crate::modules::splice::clear_injected_spans(s);
     }
     let injected: Vec<Stmt> = ast.stmts.split_off(offset);
+    record_classes(ast, &injected);
     ast.stmts.splice(0..0, injected);
+}
+
+/// Records the classes an injected source declared.
+fn record_classes(ast: &mut Ast, injected: &[Stmt]) {
+    for s in injected {
+        if let Stmt::ClassDecl { name, .. } = s {
+            ast.injected_source_classes.insert(name.clone());
+        }
+    }
 }
 
 /// The kernel that defines a property on the global object.
@@ -314,11 +313,13 @@ pub(super) fn splice_in_front(ast: &mut Ast, src: &str) {
         crate::modules::splice::clear_injected_spans(s);
     }
     let injected: Vec<Stmt> = ast.stmts.split_off(offset);
+    record_classes(ast, &injected);
     ast.stmts.splice(0..0, injected);
 }
 
 mod abort_src;
 mod blob_src;
+mod event_kinds_src;
 mod event_src;
 mod fetch_demand;
 pub(crate) mod fetch_direct;
