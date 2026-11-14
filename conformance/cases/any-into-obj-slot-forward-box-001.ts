@@ -1,6 +1,6 @@
 // a binding a closure declared above it captures is filled into a box
 // the closure already shares; an any value written into that binding
-// is cast against the binding's annotation all the same
+// is held as it is, under the binding's annotation all the same
 type Pt = { x: number; y: number };
 function f(s: string, t: string): string {
   const show = () => xs.length + ":" + xs.map((p) => p.x + p.y).join(",");

@@ -1,10 +1,9 @@
-// An object owning a class's method name is refused wherever the cast
-// reaches a class node, not only at the slot itself: an element of an
-// array field, an optional slot (`W | null`, `W | undefined`, `w?: W`),
-// and a link of a type that contains itself. Each refusal has a
-// counterpart without the name that is copied. bun keeps the object as
-// it is, so the refused lines differ from bun and are checked against
-// the .expected; the copied lines print fields only and match bun.
+// An object owning a class's method name, written through `any`
+// wherever the cast reaches a class node: an element of an array field,
+// an optional slot (`W | null`, `W | undefined`, an object literal's
+// `w?: W`), and a link of a type that contains itself. Each has a
+// counterpart without the name. The object is kept as it is in every
+// case, as bun does, and every line matches bun.
 class W {
   a = 1
   m(): number {

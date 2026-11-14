@@ -263,6 +263,7 @@ pub(crate) mod class_open;
 mod declared_order;
 mod flow;
 mod fn_slot;
+pub(crate) mod hidden_any;
 mod inners;
 mod struct_fields;
 pub(crate) use declared_order::{cast_in_declared_order, in_declared_order, literal_absent_fields};

@@ -15,7 +15,7 @@
 
 use std::collections::HashMap;
 
-use crate::ast::{Ast, ExprId};
+use crate::ast::{Ast, Expr, ExprId};
 use crate::ast_desugar_builtin_new::promise::context::promise_inner;
 use crate::check::Type as T;
 use crate::check_type_of_call_promise_then::{is_reject_mint, typed_lane};
@@ -34,13 +34,26 @@ pub(crate) fn widens(ann: &str, init: ExprId, ast: &Ast, types: &HashMap<ExprId,
 /// a rejected promise fulfils with: the annotation names it truly.
 fn takes_any(ann: &str, init: ExprId, ast: &Ast, types: &HashMap<ExprId, T>) -> bool {
     promise_inner(ann).is_some_and(|i| i != "any")
-        && types.get(&init).is_some_and(untyped)
+        && untyped_init(init, ast, types)
         && !is_reject_mint(ast, init)
 }
 
 /// A promise whose settled value is unknown.
 fn untyped(t: &T) -> bool {
     matches!(t, T::Promise(inner) if **inner == T::Any)
+}
+
+/// Whether `init` hands over a promise whose settled value is unknown:
+/// one typed `Promise<any>`, a value typed `any` (a call answering
+/// `any`, a read of one), or such a value asserted to a promise type,
+/// which converts nothing. The settled value's layout is the writer's,
+/// not the annotation's.
+fn untyped_init(init: ExprId, ast: &Ast, types: &HashMap<ExprId, T>) -> bool {
+    let inner = match ast.get_expr(init) {
+        Expr::As { expr, .. } => *expr,
+        _ => init,
+    };
+    types.get(&init).is_some_and(untyped) || types.get(&inner) == Some(&T::Any)
 }
 
 /// The checker type of a binding annotated `ann` whose initializer is
@@ -50,12 +63,10 @@ fn untyped(t: &T) -> bool {
 /// type.
 pub(crate) fn checker_face(
     ann: &T,
-    init: ExprId,
+    (init, ast): (ExprId, &Ast),
     types: &HashMap<ExprId, T>,
     widened: bool,
 ) -> Option<T> {
-    (widened
-        && matches!(ann, T::Promise(i) if typed_lane(i))
-        && types.get(&init).is_some_and(untyped))
-    .then(|| T::Promise(Box::new(T::Any)))
+    (widened && matches!(ann, T::Promise(i) if typed_lane(i)) && untyped_init(init, ast, types))
+        .then(|| T::Promise(Box::new(T::Any)))
 }

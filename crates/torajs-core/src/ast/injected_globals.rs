@@ -1,10 +1,12 @@
 //! The global object's side of a WinterTC name the program gets as
 //! injected TypeScript (`crypto`, `DOMException`, `URL`,
 //! `URLSearchParams`, `TextEncoder`, `TextDecoder`, `Headers`, `Response`,
-//! `fetch`, `atob`, `btoa`, `navigator`, `structuredClone`, `Event`,
+//! `Request`, `fetch`, `atob`, `btoa`, `navigator`, `structuredClone`, `Event`,
 //! `CustomEvent`, `ErrorEvent`, `PromiseRejectionEvent`, `EventTarget`,
-//! `AbortSignal`, `AbortController`, `Blob`, `File`): the injection is a
-//! top-level binding, not a property of the global object.
+//! `AbortSignal`, `AbortController`, `Blob`, `File`, the WHATWG Streams
+//! classes, `reportError` and the global object's event surface): the
+//! injection is a top-level binding, not a property of the global
+//! object.
 //! `crypto.subtle` comes only with a program that also spells `subtle`,
 //! its key operations only with one that also spells `importKey`,
 //! `encrypt`, `decrypt`, `generateKey`, `exportKey` or `jwk`, and HMAC
@@ -40,7 +42,7 @@ pub fn inject_web_globals(ast: &mut Ast) {
     let (mut enc, mut dec) = (false, false);
     let (mut atob, mut btoa, mut navigator) = (false, false, false);
     let (mut sclone, mut event, mut blob) = (false, false, false);
-    let mut perf = false;
+    let (mut perf, mut form, mut streams, mut request) = (false, false, false, false);
     // the program's own expressions come before any injected source's
     let program_exprs = ast.exprs.len();
     for e in &ast.exprs {
@@ -70,11 +72,15 @@ pub fn inject_web_globals(ast: &mut Ast) {
             n if n == DECODER.name || n == DECODER.hidden => dec = true,
             headers::NAME => headers = true,
             response::NAME => response = true,
+            inject_request::NAME => request = true,
             inject_fetch::NAME if !matches!(e, Expr::New { .. }) => fetch = true,
             inject_base64::ATOB => atob = true,
             inject_base64::BTOA => btoa = true,
             inject_navigator::NAME => navigator = true,
-            inject_performance::NAME => perf = true,
+            inject_performance::NAME
+            | inject_performance::timing::ENTRY
+            | inject_performance::timing::MARK
+            | inject_performance::timing::MEASURE => perf = true,
             inject_structured_clone::NAME => sclone = true,
             inject_event::EVENT
             | inject_event::TARGET
@@ -83,7 +89,10 @@ pub fn inject_web_globals(ast: &mut Ast) {
             | inject_event::CUSTOM
             | inject_event::ERROR
             | inject_event::REJECTION => event = true,
+            n if global_events::NAMES.contains(&n) => event = true,
             inject_blob::BLOB | inject_blob::FILE => blob = true,
+            inject_form_data::NAME => form = true,
+            n if inject_streams::spelled(n) => streams = true,
             _ => {}
         }
     }
@@ -105,14 +114,40 @@ pub fn inject_web_globals(ast: &mut Ast) {
     if btoa && inject_base64::inject(ast, inject_base64::BTOA) {
         dom = true;
     }
+    // User Timing throws through the DOMException factory and clones
+    // a mark's detail through `structuredClone`
+    let timing = perf && inject_performance::inject(ast);
+    dom |= timing;
     // the injected event and abort classes build DOMExceptions through
     // the factory
     let (mut platform, mut signal) = (Vec::new(), None);
-    if event {
-        (platform, signal) = inject_event::inject(ast);
+    // a Request's signal is an AbortSignal
+    let request_signal = request && inject_request::wants_signal(ast);
+    if event || request_signal {
+        (platform, signal) = inject_event::inject(ast, request_signal);
         dom |= !platform.is_empty();
     }
-    let sclone = sclone && inject_structured_clone::read_free(ast);
+    // an entry made from a Blob is a File, which the Blob injection
+    // below brings; a FormData is no value `structuredClone` copies
+    let mut form_class = None;
+    if let Some((class, blobs)) = form.then(|| inject_form_data::inject(ast)).flatten() {
+        platform.push(class);
+        blob |= blobs;
+        form_class = Some(class);
+    }
+    // a Request's body may be a Blob or a URLSearchParams, and it reads Headers
+    let urls = (url || params).then(|| url::plan(ast, params, params_spelled));
+    if let Some((class, blobs)) =
+        (request.then(|| inject_request::inject(ast, signal, form_class, urls.as_ref()))).flatten()
+    {
+        platform.push(class);
+        blob |= blobs;
+        headers = true;
+    }
+    if streams {
+        platform.extend(inject_streams::inject(ast, signal));
+    }
+    let sclone = (sclone || timing) && inject_structured_clone::read_free(ast);
     let copy = (blob.then(|| inject_blob::inject(ast, sclone)).flatten()).unwrap_or_default();
     // a value it cannot clone is a DataCloneError, an instance of an
     // injected platform class among them
@@ -127,8 +162,8 @@ pub fn inject_web_globals(ast: &mut Ast) {
     if dom {
         inject_dom_exception::inject(ast);
     }
-    if url || params {
-        url::inject(ast, params, params_spelled);
+    if let Some(plan) = urls {
+        url::inject(ast, &plan);
     }
     if enc {
         text_codec::inject(ast, &ENCODER);
@@ -147,9 +182,6 @@ pub fn inject_web_globals(ast: &mut Ast) {
     }
     if navigator {
         inject_navigator::inject(ast);
-    }
-    if perf {
-        inject_performance::inject(ast);
     }
 }
 
@@ -326,6 +358,8 @@ pub(crate) mod fetch_direct;
 mod fetch_init;
 mod fetch_native;
 mod fetch_src;
+mod form_data_src;
+mod global_events;
 mod headers;
 mod headers_src;
 mod inject_base64;
@@ -334,12 +368,26 @@ mod inject_crypto;
 mod inject_dom_exception;
 mod inject_event;
 mod inject_fetch;
+mod inject_form_data;
 mod inject_navigator;
 mod inject_performance;
+mod inject_request;
+mod inject_streams;
 mod inject_structured_clone;
+mod performance_timing_src;
 pub(in crate::ast) use inject_fetch::written as fetch_written;
+mod request_body_src;
+mod request_init_src;
+mod request_src;
 mod response;
 mod response_src;
+mod streams_ann;
+mod streams_pipe_src;
+mod streams_queue_src;
+mod streams_readable_api_src;
+mod streams_readable_src;
+mod streams_writable_api_src;
+mod streams_writable_src;
 mod structured_clone_src;
 pub(crate) mod url;
 mod url_hidden;

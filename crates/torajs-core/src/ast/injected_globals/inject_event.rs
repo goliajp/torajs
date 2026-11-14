@@ -13,7 +13,10 @@
 //! takes a hidden binding name. The classes throw their DOMExceptions
 //! through the `DOMException` factory, so injecting them brings
 //! `DOMException` too. Without the abort classes, the `signal` member of
-//! addEventListener's options only accepts `undefined`.
+//! addEventListener's options only accepts `undefined`. A read of a
+//! name of the global object's event surface ([`super::global_events`])
+//! brings the event classes, and the event kinds that surface fires,
+//! with that surface after them.
 
 use super::super::{Ast, toplevel_binds};
 use super::abort_src::{ABORT_SRC, ABORT_TIMEOUT_SRC};
@@ -34,54 +37,54 @@ pub(super) const REJECTION: &str = "PromiseRejectionEvent";
 /// (`Event`, `EventTarget`, and `AbortController` with the abort
 /// classes; an `AbortSignal` is an `EventTarget`), none when nothing
 /// was injected, and the name the `AbortSignal` class is declared as
-/// when the abort classes were.
+/// when the abort classes were. `abort` asks for the abort classes
+/// whatever the program reads (an injected `Request` needs them).
 #[inline(never)]
-pub(super) fn inject(ast: &mut Ast) -> (Vec<&'static str>, Option<&'static str>) {
+pub(super) fn inject(ast: &mut Ast, abort: bool) -> (Vec<&'static str>, Option<&'static str>) {
     let free = free_reads(ast);
     let read = |name: &str| {
         super::reads_through_global_object(ast, name) || free.iter().any(|n| n == name)
     };
-    let abort = read(SIGNAL) || read(CONTROLLER);
+    let abort = abort || read(SIGNAL) || read(CONTROLLER);
+    let global = super::global_events::Wanted::of(ast, read);
+    let fires = |f: fn(&super::global_events::Wanted) -> bool| global.as_ref().is_some_and(f);
     let kinds = [
         (read(CUSTOM), CUSTOM, "__CustomEvent", CUSTOM_SRC),
-        (read(ERROR), ERROR, "__ErrorEvent", ERROR_SRC),
         (
-            read(REJECTION),
+            read(ERROR) || fires(|g| g.error_event()),
+            ERROR,
+            "__ErrorEvent",
+            ERROR_SRC,
+        ),
+        (
+            read(REJECTION) || fires(|g| g.rejection_event()),
             REJECTION,
             "__PromiseRejectionEvent",
             REJECTION_SRC,
         ),
     ];
     let kind_read = kinds.iter().any(|k| k.0);
-    if !abort && !kind_read && !read(EVENT) && !read(TARGET) {
+    if !abort && !kind_read && !read(EVENT) && !read(TARGET) && global.is_none() {
         return (Vec::new(), None);
     }
     let mut bindings = vec![
         Binding::of(ast, EVENT, "__Event"),
         Binding::of(ast, TARGET, "__EventTarget"),
     ];
-    let mut src = if abort {
-        bindings.push(Binding::of(ast, SIGNAL, "__AbortSignal"));
-        bindings.push(Binding::of(ast, CONTROLLER, "__AbortController"));
-        let events = EVENT_SRC.replace("$SIGNAL_CHECK", SIGNAL_CHECK);
-        let events = events.replace("$SIGNAL_FOLLOW", SIGNAL_FOLLOW);
-        let timeout = if spells_timeout(ast) {
-            ABORT_TIMEOUT_SRC
-        } else {
-            ""
-        };
-        (events + &ABORT_SRC.replace("$ABORT_TIMEOUT", timeout))
-            .replace("$S", bindings[2].class)
-            .replace("$C", bindings[3].class)
-    } else {
-        EVENT_SRC
-            .replace("$SIGNAL_CHECK", NO_SIGNAL_CHECK)
-            .replace("$SIGNAL_FOLLOW", "")
-    };
+    let mut src = classes_src(ast, abort, &mut bindings);
+    let (mut err, mut rej) = (None, None);
     for (_, name, hidden, kind_src) in kinds.into_iter().filter(|k| k.0) {
         let b = Binding::of(ast, name, hidden);
         src.push_str(&kind_src.replace("$V", b.class));
+        match name {
+            ERROR => err = Some(b.class),
+            REJECTION => rej = Some(b.class),
+            _ => {}
+        }
         bindings.push(b);
+    }
+    if let Some(g) = &global {
+        src.push_str(&g.source(err, rej));
     }
     src = src
         .replace("$E", bindings[0].class)
@@ -97,6 +100,28 @@ pub(super) fn inject(ast: &mut Ast) -> (Vec<&'static str>, Option<&'static str>)
         roots.push(bindings[3].class);
     }
     (roots, abort.then(|| bindings[2].class))
+}
+
+/// The event classes, with the abort classes when `abort` holds, whose
+/// bindings join `bindings`.
+fn classes_src(ast: &Ast, abort: bool, bindings: &mut Vec<Binding>) -> String {
+    if !abort {
+        return EVENT_SRC
+            .replace("$SIGNAL_CHECK", NO_SIGNAL_CHECK)
+            .replace("$SIGNAL_FOLLOW", "");
+    }
+    bindings.push(Binding::of(ast, SIGNAL, "__AbortSignal"));
+    bindings.push(Binding::of(ast, CONTROLLER, "__AbortController"));
+    let events = EVENT_SRC.replace("$SIGNAL_CHECK", SIGNAL_CHECK);
+    let events = events.replace("$SIGNAL_FOLLOW", SIGNAL_FOLLOW);
+    let timeout = if spells_timeout(ast) {
+        ABORT_TIMEOUT_SRC
+    } else {
+        ""
+    };
+    (events + &ABORT_SRC.replace("$ABORT_TIMEOUT", timeout))
+        .replace("$S", bindings[2].class)
+        .replace("$C", bindings[3].class)
 }
 
 /// The name an injected class is declared as.
@@ -141,7 +166,7 @@ mod tests {
     fn injected(src: &str) -> (bool, Ast) {
         let tokens = lexer::tokenize(src).expect("lexes");
         let mut ast: Ast = parser::parse(src, &tokens).expect("parses");
-        let done = !inject(&mut ast).0.is_empty();
+        let done = !inject(&mut ast, false).0.is_empty();
         (done, ast)
     }
 

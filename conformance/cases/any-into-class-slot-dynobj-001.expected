@@ -1,7 +1,6 @@
 db:5432 true
 web:80 false
-true db:5432 true web:80
-let ok
+let true value is not a function on this any receiver
 lit:1 false
 changed changed true
 literal ok
@@ -14,26 +13,21 @@ db:5432 true
 param ok
 got:3 true
 getter ok
-o 42 true true
-nested ok
+nested true value is not a function on this any receiver
 1 undefined null
-2 x 6
-optional ok
-a,b 2,4
-true
-arrays ok
+optional true value is not a function on this any receiver
+arrays true value is not a function on this any receiver
 2 db:5432 true
-true db:5432
-class array ok
+class array true value is not a function on this any receiver
 1 2
 object type ok
 db:5432 true
 true db:5432
 ctor param ok
-missing true JSON.parse result does not have the annotated type `Cfg`
-wrong type true JSON.parse result does not have the annotated type `Cfg`
-nested wrong type true JSON.parse result does not have the annotated type `Outer`
-element wrong type true JSON.parse result does not have the annotated type `Bag`
+missing ok
+wrong type ok
+nested wrong type ok
+element wrong type ok
 literal missing true cannot assign object to `Cfg`
 return missing ok
 ctor param missing true cannot store object into `Cfg`

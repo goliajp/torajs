@@ -1,8 +1,8 @@
 // An object (a JSON.parse result or an object literal) written through
-// `any` into a slot annotated with an object type is copied into the
-// slot's layout when it has the type's fields. A `number` field takes the
-// fraction the text holds at every kind of write, however the program's
-// own writes to the type look.
+// `any` into a slot annotated with an object type is held as it is, its
+// properties in their own order. A `number` field reads the fraction the
+// text holds at every kind of write, however the program's own writes to
+// the type look.
 
 type T = { x: number; s: string };
 function show(tag: string, f: () => T): void {

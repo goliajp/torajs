@@ -117,6 +117,26 @@ pub enum Error {
     MaximumSignatureChecksExceeded,
     /// Path building used up its budget of steps.
     MaximumPathBuildCallsExceeded,
+    /// A PKCS #8 private key whose algorithm, curve or algorithm
+    /// parameters the crate does not read (see
+    /// [`pkcs8`](crate::pkcs8)).
+    UnsupportedPrivateKeyAlgorithm,
+    /// A PKCS #8 private key, or the key structure inside it, whose
+    /// `version` is not one its specification defines.
+    UnsupportedPrivateKeyVersion,
+    /// An RSA private key with more than two primes (`RSAPrivateKey`
+    /// version 1, RFC 8017 §A.1.2).
+    MultiPrimeRsaPrivateKey,
+    /// An `ECPrivateKey` whose `parameters` name a different curve from
+    /// the PKCS #8 `privateKeyAlgorithm` (RFC 5915 §3).
+    PrivateKeyCurveMismatch,
+    /// A private key value outside what its type allows: an
+    /// elliptic-curve scalar of the wrong length, zero or not below the
+    /// group order, or an RSA component that is zero.
+    InvalidPrivateKey,
+    /// A public key carried next to a private key is not the private
+    /// key's public key.
+    PublicKeyMismatch,
 }
 
 impl fmt::Display for Error {
@@ -160,6 +180,14 @@ impl fmt::Display for Error {
             Error::MaximumPathDepthExceeded => "maximum path depth exceeded",
             Error::MaximumSignatureChecksExceeded => "too many signature checks",
             Error::MaximumPathBuildCallsExceeded => "too many path building steps",
+            Error::UnsupportedPrivateKeyAlgorithm => "unsupported private key algorithm",
+            Error::UnsupportedPrivateKeyVersion => "unsupported private key version",
+            Error::MultiPrimeRsaPrivateKey => "multi-prime RSA private key",
+            Error::PrivateKeyCurveMismatch => {
+                "private key curve differs from the private key algorithm"
+            }
+            Error::InvalidPrivateKey => "invalid private key value",
+            Error::PublicKeyMismatch => "public key does not match the private key",
         })
     }
 }

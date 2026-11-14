@@ -347,6 +347,11 @@ pub(crate) fn pass_2_register_globals_and_check_stmts(c: &mut Checker, ast: &Ast
                 _ => None,
             };
             let literal_init = lit_ty.is_some();
+            // a written annotation resolves as the same annotation on a
+            // local does: a generic class instantiation (`Box<number>`)
+            // names its nominal `ClassRef`, a generic alias its expansion
+            let written =
+                |ann: &str| resolve_type_ann_full(ann, &c.aliases, &[], &c.generic_alias_decls);
             let ann_ty = match (lit_ty.clone(), type_ann) {
                 // Chunk 809 — an explicit annotation wins over the
                 // literal's shape: `let a: any = "s"` registers Any,
@@ -358,12 +363,12 @@ pub(crate) fn pass_2_register_globals_and_check_stmts(c: &mut Checker, ast: &Ast
                 // box whatever its initializer is (`let_widen`), so its
                 // face from a function body is the one its own
                 // declaration takes.
-                (Some(lit), Some(ann)) => resolve_type_ann(ann, &c.aliases)
+                (Some(lit), Some(ann)) => written(ann)
                     .map(|t| {
                         crate::check_stmt_let_decl::any_layout_slot::declared_face(c, ast, *init, t)
                     })
                     .or(Some(lit)),
-                (None, Some(ann)) => resolve_type_ann(ann, &c.aliases).map(|t| {
+                (None, Some(ann)) => written(ann).map(|t| {
                     crate::check_stmt_let_decl::any_layout_slot::declared_face(c, ast, *init, t)
                 }),
                 (None, None) => {

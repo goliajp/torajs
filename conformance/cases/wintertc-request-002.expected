@@ -1,0 +1,22 @@
+GET body TypeError true
+HEAD body TypeError true
+GET null body ok
+text/plain;charset=UTF-8 false
+empty "" false
+héllo true
+again TypeError
+clone used TypeError true
+text/x
+null
+2 104,105
+1,2,3
+2 true false
+PATCH true false {"a":[1,2]}
+from used TypeError true
+from used with body ok
+to GET TypeError true
+42
+false false
+true why true
+bad signal TypeError true
+null signal false true

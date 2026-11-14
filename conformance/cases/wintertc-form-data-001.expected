@@ -1,0 +1,13 @@
+1 1,2 true false null
+a,b 3,x
+a=6&b=x&c=4
+iter a 6
+iter c 4
+each a 6 true
+each c 4 true
+string 42
+[object FormData] true
+one argument TypeError
+file name with a string TypeError
+form argument TypeError
+3

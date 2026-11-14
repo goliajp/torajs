@@ -1,0 +1,44 @@
+https://example.com/b?x=1#h GET follow cors same-origin default
+"about:client" "" ""
+false "" false null half
+false false
+[object Request] [object Request]
+true false
+GET
+POST
+Patch
+DELETE
+OPTIONS
+HEAD
+PUT
+custom
+method CONNECT TypeError true
+method trace TypeError true
+method track TypeError true
+method bad method TypeError true
+method  TypeError true
+method é TypeError true
+relative TypeError true
+credentials in url TypeError true
+not a url TypeError true
+redirect TypeError true
+mode TypeError true
+credentials TypeError true
+cache TypeError true
+referrerPolicy TypeError true
+priority TypeError true
+duplex TypeError true
+navigate TypeError true
+only-if-cached TypeError true
+only-if-cached same-origin ok
+no-cors PUT TypeError true
+window TypeError true
+init number TypeError true
+manual same-origin omit no-store "" no-referrer sha256-x true
+http://b/c
+about:client
+http://b.com/x?y
+1 2 false
+http://a/ 1 true
+patch same-origin omit "about:client" ""
+method,url,headers,destination,referrer,referrerPolicy,mode,credentials,cache,redirect,integrity,keepalive,isReloadNavigation,isHistoryNavigation,signal,duplex,clone,body,bodyUsed,arrayBuffer,blob,bytes,formData,json,text

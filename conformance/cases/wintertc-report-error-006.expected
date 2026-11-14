@@ -1,0 +1,5 @@
+function object null
+function true
+onerror Uncaught TypeError: t
+true true true
+null

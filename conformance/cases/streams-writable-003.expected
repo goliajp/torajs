@@ -1,0 +1,21 @@
+second writer true
+sink type true
+write not callable true
+function [object WritableStream] [object WritableStreamDefaultWriter]
+[object WritableStreamDefaultController] true
+true true
+controller ctor true
+write a
+locked abort true
+locked close true
+write after close true
+close twice true
+closed
+writer closed 0
+locked false
+desiredSize after release true
+closed after release true
+write after release true
+abort closed undefined
+w2 closed
+w2 write true

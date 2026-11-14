@@ -51,7 +51,9 @@ pub(crate) fn struct_elem_array(ann: &T) -> bool {
 pub(crate) fn declared_face(checker: &crate::check::Checker, ast: &Ast, init: ExprId, ann: T) -> T {
     let widened = checker.cross_type_widened.contains(&init);
     super::any_scalar_slot::checker_face(&ann, widened)
-        .or_else(|| super::any_promise_slot::checker_face(&ann, init, &checker.expr_types, widened))
+        .or_else(|| {
+            super::any_promise_slot::checker_face(&ann, (init, ast), &checker.expr_types, widened)
+        })
         .or_else(|| checker_face(&ann, init, ast, &checker.expr_types, widened))
         .unwrap_or(ann)
 }
@@ -77,9 +79,7 @@ fn any_cast(init: ExprId, ast: &Ast, types: &HashMap<ExprId, T>) -> bool {
 
 /// Whether `init` reads a value held as `any` — a binding, a property,
 /// an element, a conditional of them, the settled value an `await`
-/// reads — rather than producing one: a call is left out, since the
-/// typed `JSON.parse` / `Object.fromEntries` lanes decode theirs into
-/// the declared layout.
+/// reads — rather than producing one ([`any_call`] takes a call).
 pub(super) fn any_read(init: ExprId, ast: &Ast, types: &HashMap<ExprId, T>) -> bool {
     types.get(&init) == Some(&T::Any)
         && match ast.get_expr(init) {
@@ -92,11 +92,9 @@ pub(super) fn any_read(init: ExprId, ast: &Ast, types: &HashMap<ExprId, T>) -> b
         }
 }
 
-/// Whether `init` is `v as A[]` with `v: any` and `v` no call whose
-/// typed lane decodes into the asserted layout ([`decoder_call`]).
+/// Whether `init` is `v as A[]` with `v: any`.
 pub(crate) fn any_arr_cast(init: ExprId, ast: &Ast, types: &HashMap<ExprId, T>) -> bool {
-    matches!(ast.get_expr(init), Expr::As { expr, .. }
-        if types.get(expr) == Some(&T::Any) && !decoder_call(ast, *expr))
+    matches!(ast.get_expr(init), Expr::As { expr, .. } if types.get(expr) == Some(&T::Any))
 }
 
 /// The checker type of a binding of struct, function or array type
@@ -181,31 +179,14 @@ fn any_objlit(init: ExprId, ast: &Ast, types: &HashMap<ExprId, T>) -> bool {
     matches!(ast.get_expr(init), Expr::ObjectLit { .. }) && types.get(&init) == Some(&T::Any)
 }
 
-/// Whether `init` is a call answering an `any` value other than the two
-/// whose typed lanes decode into the declared layout ([`decoder_call`]):
-/// a function returning `any` hands its value back as it is.
+/// Whether `init` is a call answering an `any` value: a function
+/// returning `any` hands its value back as it is, and so do
+/// `JSON.parse` and `Object.fromEntries`, whose answer is a fresh plain
+/// object (or whatever the text holds) that no annotation converts — a
+/// class annotation makes no instance of it, an object type neither
+/// drops nor reorders its properties.
 fn any_call(init: ExprId, ast: &Ast, types: &HashMap<ExprId, T>) -> bool {
-    matches!(ast.get_expr(init), Expr::Call { .. })
-        && types.get(&init) == Some(&T::Any)
-        && !decoder_call(ast, init)
-}
-
-/// Whether `e` calls `JSON.parse` or `Object.fromEntries`, whose typed
-/// lanes decode into an object binding's declared layout.
-pub(crate) fn decoder_call(ast: &Ast, e: ExprId) -> bool {
-    let Expr::Call { callee, .. } = ast.get_expr(e) else {
-        return false;
-    };
-    let Expr::Member { obj, name } = ast.get_expr(*callee) else {
-        return false;
-    };
-    matches!(
-        (ast.get_expr(*obj), name.as_str()),
-        (Expr::Ident(ns), "parse") if ns == "JSON"
-    ) || matches!(
-        (ast.get_expr(*obj), name.as_str()),
-        (Expr::Ident(ns), "fromEntries") if ns == "Object"
-    )
+    matches!(ast.get_expr(init), Expr::Call { .. }) && types.get(&init) == Some(&T::Any)
 }
 
 /// The lowering mirror of [`checker_face`], [`cast_face`],

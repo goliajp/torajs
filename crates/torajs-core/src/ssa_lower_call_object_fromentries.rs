@@ -1,8 +1,8 @@
 //! `Object.fromEntries(entries)` with a RUNTIME entries array
-//! (chunk 693, T-09) — the dynamic complement to the two
-//! compile-time lanes (static pairs literal → ObjectLit fold,
-//! chunk 690 `ast::fold_fromentries`; struct-annotated let
-//! fast-path, T-09.c `ssa_lower_stmt_let_decl_fromentries`).
+//! (chunk 693, T-09) — the dynamic complement to the compile-time
+//! lane (static pairs literal → ObjectLit fold, chunk 690
+//! `ast::fold_fromentries`). An annotated binding holds the answer
+//! as it is (`check_stmt_let_decl::any_layout_slot`).
 //!
 //! Both surviving receiver shapes route through one runtime
 //! walker, `__torajs_anyv_from_entries` (torajs-meta), which is

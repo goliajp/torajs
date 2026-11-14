@@ -44,18 +44,6 @@ pub(crate) fn try_sub_siblings(
     if crate::ssa_lower_exec_record::try_lower_let(ctx, name, type_ann, init) {
         return true;
     }
-    // T-19.d — `let X: T = await Bun.file(p).json()`.
-    if crate::ssa_lower_stmt_let_decl_bun_json::try_lower(ctx, name, type_ann, init) {
-        return true;
-    }
-    // T-02 — `let v: T = JSON.parse(text)`.
-    if crate::ssa_lower_stmt_let_decl_json_parse::try_lower(ctx, name, type_ann, init) {
-        return true;
-    }
-    // T-09.c — `let o: Pair = Object.fromEntries(es)`.
-    if crate::ssa_lower_stmt_let_decl_fromentries::try_lower(ctx, name, type_ann, init) {
-        return true;
-    }
     // K.3 / K.4 — top-level data global.
     if crate::ssa_lower_stmt_let_decl_global::try_lower_global_let(ctx, name, type_ann, init) {
         return true;

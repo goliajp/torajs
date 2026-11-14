@@ -18,12 +18,14 @@ use std::rc::Rc;
 
 use crate::check::Type;
 
+mod any_field;
 mod demote;
 mod elem;
 mod note;
 mod sigs;
 mod slot_bodies;
 mod table;
+pub(crate) use any_field::{any_field_stores, note_any_field, note_any_object};
 pub(crate) use demote::{alt_method, held, misses_body, noted, noted_size, stale};
 pub(crate) use elem::{class_pair, written_param};
 pub(crate) use note::{

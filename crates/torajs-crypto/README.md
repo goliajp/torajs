@@ -27,6 +27,10 @@ allocator.
 - RSASSA-PKCS1-v1_5 and RSASSA-PSS signature verification (RFC 8017) with
   SHA-256, SHA-384 or SHA-512 (PSS: MGF1 over the same hash, salt length
   given by the caller), for 1024- to 4096-bit moduli, on the stack
+- RSASSA-PKCS1-v1_5 and RSASSA-PSS signing with a private key in CRT form
+  (`p`, `q`, `dP`, `dQ`, `qInv`): constant-time fixed-window
+  exponentiation, base blinding with caller-supplied randomness, and every
+  signature checked against the public key before it is returned
 - constant-time comparison and selection, and a wiping routine for secrets
 - an `EntropySource` trait for callers to supply randomness
 - a `CpuFeatures` value for callers to supply detected CPU capabilities
@@ -106,8 +110,20 @@ All buffers are provided by the caller. Nothing allocates.
 - Tag verification (`Hmac::verify`, `Hmac::verify_truncated`, AEAD `open`)
   compares in constant time. A failed `open` overwrites the caller's buffer
   with zeros, so unauthenticated plaintext never reaches the caller.
+- RSA signing exponentiates with fixed 4-bit windows, reading every table
+  entry for each window, multiplies the input by `r^e` for a fresh random
+  `r` and the result by `r^-1`, and returns a signature only when it
+  verifies under the public key, so a computation fault cannot reveal a
+  prime factor. The bit lengths of `p` and `q` are treated as public.
+- RSA signing runs on the stack: with a 4096-bit key, measured in a
+  release build on aarch64 Linux, a signature peaks at about 15 KiB and
+  building the key and then signing at about 27 KiB; other targets and
+  debug builds differ. Without a guard page below the stack, as on many
+  `no_std` targets, an overflow silently overwrites the memory below it,
+  so leave the signing thread a clear margin above these figures.
 - Types that hold key material (`Hmac`, `Hkdf`, the AEAD key types, the
-  X25519, P-256 and P-384 `SecretKey` and `SharedSecret`) wipe
+  X25519, P-256 and P-384 `SecretKey` and `SharedSecret`, the RSA
+  `PrivateKey`) wipe
   it on drop with volatile writes, so the wipe is not optimized away.
   Named stack buffers that hold keystream or GHASH state are wiped the same
   way; copies of registers the compiler spills to the stack are not.
@@ -127,12 +143,13 @@ contains no unsafe code.
 
 ## Non-goals
 
-- Protection against power analysis, fault injection, or speculative
-  execution attacks.
+- Protection against power analysis, fault injection (beyond the check of
+  every RSA signature against the public key), or speculative execution
+  attacks.
 - Legacy algorithms (MD5, SHA-1).
 - Runtime CPU feature detection; that belongs to the caller.
-- RSA signing, RSA encryption (OAEP or PKCS#1 v1.5) and RSA key
-  generation; the crate verifies RSA signatures only.
+- RSA encryption and decryption (OAEP or PKCS#1 v1.5), multi-prime RSA
+  keys and RSA key generation.
 
 ## Testing
 
@@ -156,7 +173,15 @@ wrong length or not below the modulus, and RSA-PSS signatures made with
 OpenSSL under 1025- and 1031-bit keys (salts of 0 to 62 bytes, SHA-256,
 SHA-384 and SHA-512), with rejections of a wrong salt length, of an encoded
 message one bit too long and of a masked data block with a bit set above the
-encoded message length. `tests/wycheproof.rs`,
+encoded message length. RSA signing is checked against signatures OpenSSL
+made of "abc" under its own 1024- to 4096-bit keys (PKCS#1 v1.5 and PSS
+with an empty salt byte for byte, PSS with a hash-length salt by verifying
+in both directions, and fixed-salt PSS signatures of this crate that
+OpenSSL verified), and against PKCS#1 v1.5 signatures computed with
+Python's integers under keys whose primes have different limb counts or
+come in either order; tests also cover inconsistent key components, a key
+corrupted after it was built (the fault check refuses to sign), a failing
+entropy source and the salt and buffer limits. `tests/wycheproof.rs`,
 `tests/wycheproof_aead.rs`, `tests/wycheproof_x25519.rs`,
 `tests/wycheproof_ec.rs`, `tests/wycheproof_rsa.rs` and
 `tests/wycheproof_rsa_pss.rs` run the Project Wycheproof HMAC, HKDF,

@@ -111,6 +111,10 @@ pub(super) fn check(
                 checker.url_arg_reads.insert((eid, i, read));
                 continue;
             }
+            use crate::check_assignable::hidden_any;
+            if hidden_any::hides_shown_any(checker, ast, param_ty, (*arg_id, &arg_ty)) {
+                return Err(hidden_any::refusal(&arg_position(checker, ast, *callee, i)));
+            }
             return Err(format!(
                 "argument {i}: expected {param_ty:?}, got {arg_ty:?}"
             ));
@@ -135,6 +139,20 @@ pub(super) fn check(
         crate::check_stmt_let_decl::apply_contextual_array_ann(checker, ast, *arg_id, param_ty);
     }
     Ok(Some(boxed_entry))
+}
+
+/// The slot position argument `i` of a call through `callee` fills: an
+/// element of the receiver for an array's `push` / `unshift`.
+fn arg_position(checker: &Checker, ast: &Ast, callee: ExprId, i: usize) -> String {
+    match ast.get_expr(callee) {
+        crate::ast::Expr::Member { obj, name }
+            if matches!(name.as_str(), "push" | "unshift")
+                && matches!(checker.expr_types.get(obj), Some(Type::Array(_))) =>
+        {
+            "array element".into()
+        }
+        _ => format!("argument {i}"),
+    }
 }
 
 /// Is the argument admitted, and does the call then ride the callee's

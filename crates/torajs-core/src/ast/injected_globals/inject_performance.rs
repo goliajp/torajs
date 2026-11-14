@@ -25,6 +25,8 @@ use super::super::globalthis_member::binds_anywhere;
 use super::super::globalthis_member::self_global::free_reads;
 use super::super::{Ast, Expr, ExprId};
 
+pub(super) mod timing;
+
 pub(super) const NAME: &str = "performance";
 const VALUE: &str = "__performance_value";
 const CLASS: &str = "__Performance";
@@ -44,26 +46,37 @@ class __Performance {
   get [Symbol.toStringTag](): string {
     return "Performance";
   }
-}
+$TIMING}
 const __performance_value: __Performance = new __Performance();
 "#;
 
-/// Run only for a program that spells `performance` (the entry scan of
-/// `injected_globals`).
+/// Run only for a program that spells `performance` or one of the
+/// entry classes (the entry scan of `injected_globals`). Answers whether
+/// the User Timing part was injected, which throws through the
+/// DOMException factory and clones through `structuredClone`.
 #[inline(never)]
-pub(super) fn inject(ast: &mut Ast) {
+pub(super) fn inject(ast: &mut Ast) -> bool {
     if [VALUE, CLASS]
         .iter()
         .any(|n| ast.source_dunder_idents.contains(*n))
     {
-        return;
+        return false;
     }
     let reads = value_reads(ast);
-    if reads.is_empty() {
-        return;
+    let timing = timing::wanted(ast, !reads.is_empty());
+    if reads.is_empty() && timing.is_none() {
+        return false;
     }
     // asked before the rewrite, which drops `globalThis` member reads
-    let src = super::with_global_property_as(ast, SRC, NAME, VALUE);
+    let src = match &timing {
+        Some(t) => t.source(ast, SRC),
+        None => SRC.replace("$TIMING", ""),
+    };
+    let src = if reads.is_empty() {
+        src
+    } else {
+        super::with_global_property_as(ast, &src, NAME, VALUE)
+    };
     for e in reads {
         if let Expr::Member { obj, .. } = *ast.get_expr(e) {
             // the receiver is no longer read; it must not look like a use
@@ -73,6 +86,7 @@ pub(super) fn inject(ast: &mut Ast) {
         ast.exprs[e.0 as usize] = Expr::Ident(VALUE.to_string());
     }
     super::parse_in_front(ast, &src, NAME);
+    timing.is_some()
 }
 
 /// The reads of the global `performance` the runtime calls do not
@@ -167,6 +181,28 @@ mod tests {
             injected("console.log(globalThis.performance.now());\n"),
             (true, 2)
         );
+    }
+
+    /// Whether the program gets the entry class declared as `class`.
+    fn timed_as(src: &str, class: &str) -> bool {
+        let tokens = lexer::tokenize(src).expect("lexes");
+        let mut ast: Ast = parser::parse(src, &tokens).expect("parses");
+        inject(&mut ast);
+        toplevel_binds(&ast, class)
+    }
+
+    fn timed(src: &str) -> bool {
+        timed_as(src, "PerformanceMark")
+    }
+
+    #[test]
+    fn user_timing_comes_with_a_member_or_a_class_name() {
+        assert!(timed("performance.mark(\"a\");\n"));
+        assert!(timed("console.log(new PerformanceMark(\"a\").name);\n"));
+        assert!(!timed("const p = performance;\nconsole.log(p.now());\n"));
+        assert!(!timed("console.log(performance.now());\n"));
+        let own = "class PerformanceMark {}\nperformance.mark(\"a\");\n";
+        assert!(timed_as(own, "__PerformanceMark"));
     }
 
     #[test]

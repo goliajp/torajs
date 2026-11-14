@@ -65,7 +65,7 @@ fn decode<D: Digest>(
 }
 
 /// XORs MGF1(`seed`, `out.len()`) (RFC 8017 §B.2.1) into `out`.
-fn mgf1_xor<D: Digest>(seed: &[u8], out: &mut [u8]) {
+pub(super) fn mgf1_xor<D: Digest>(seed: &[u8], out: &mut [u8]) {
     for (counter, chunk) in (0u32..).zip(out.chunks_mut(D::OUTPUT_LEN)) {
         let mask = D::new().chain(seed).chain(&counter.to_be_bytes()).finish();
         for (o, m) in chunk.iter_mut().zip(mask.as_ref()) {

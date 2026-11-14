@@ -105,6 +105,9 @@ pub(super) struct Scope<'a> {
 
 pub(super) struct Analysis<'a> {
     pub(super) ast: &'a Ast,
+    /// (lifted closure, outer binding) pairs `hidden_any` retypes
+    /// (`Checker::twin_fn_stores`).
+    pub(super) twin_fn_stores: &'a std::collections::HashSet<(String, String)>,
     /// The checker's verdict per expression. Read only where the
     /// width a value arrives with depends on how lowering will
     /// materialize it rather than on where it came from — see the
@@ -274,16 +277,33 @@ pub(super) struct Analysis<'a> {
     pub(super) keys: SlotKeys,
 }
 
-/// Full analysis result — the F64 slot classes plus the container
-/// alias classes that answer elem/field width queries (W4). Call
-/// after monomorphization (the analyzed AST must be the one lowering
-/// walks) with the same retarget map lowering uses.
+/// [`analyze_with`] with no `twin_fn_stores`.
+#[cfg(test)]
 pub(crate) fn analyze(
     ast: &Ast,
     retargets: &std::collections::HashMap<ExprId, String>,
     demoted: &std::collections::HashMap<ExprId, ExprId>,
     expr_types: &std::collections::HashMap<ExprId, crate::check::Type>,
     union_types: &std::collections::HashMap<ExprId, crate::check::Type>,
+) -> WidthTable {
+    let none = std::collections::HashSet::new();
+    analyze_with(ast, retargets, demoted, (expr_types, union_types), &none)
+}
+
+/// Full analysis result — the F64 slot classes plus the container
+/// alias classes that answer elem/field width queries (W4). Call
+/// after monomorphization (the analyzed AST must be the one lowering
+/// walks) with the same retarget map lowering uses, and the checker's
+/// `twin_fn_stores`.
+pub(crate) fn analyze_with(
+    ast: &Ast,
+    retargets: &std::collections::HashMap<ExprId, String>,
+    demoted: &std::collections::HashMap<ExprId, ExprId>,
+    (expr_types, union_types): (
+        &std::collections::HashMap<ExprId, crate::check::Type>,
+        &std::collections::HashMap<ExprId, crate::check::Type>,
+    ),
+    twin_fn_stores: &std::collections::HashSet<(String, String)>,
 ) -> WidthTable {
     let keys = SlotKeys::default();
     let bodies = captures::bodies(ast);
@@ -302,6 +322,7 @@ pub(crate) fn analyze(
 
     let mut a = Analysis {
         ast,
+        twin_fn_stores,
         expr_types,
         union_types,
         retargets,
@@ -579,24 +600,6 @@ mod tests {
         );
         assert!(!s.contains(&param("wrap", "k")));
         assert!(!s.contains(&ret("wrap")));
-    }
-
-    #[test]
-    fn json_parse_seeds_number_faces_f64() {
-        // ②.7 — JSON text is runtime data: every number-domain face
-        // reachable from the parse target seeds F64 (the typed
-        // cursor parser otherwise truncates AND deranges the cursor).
-        let s = slots(
-            "type P = { x: number, tags: string[], inner: Q };\ntype Q = { y: number };\nlet xs: number[] = JSON.parse(\"[1.5]\");\nlet p: P = JSON.parse(\"{}\");\nconsole.log(xs[0], p.x);",
-        );
-        let g = |n: &str| SlotKey::Global(n.into());
-        assert!(s.0.elem_is_f64(&g("xs")));
-        assert!(s.0.field_is_f64(&g("p"), "x"));
-        // nested named-type field face seeds through recursion.
-        let inner = SlotKey::Field(Box::new(g("p")), "inner".into());
-        assert!(s.0.field_is_f64(&inner, "y"));
-        // non-number faces stay out of the width domain.
-        assert!(!s.0.field_is_f64(&g("p"), "tags"));
     }
 
     #[test]

@@ -126,7 +126,12 @@ pub(super) fn mint(
 ) -> bool {
     let mut minted = false;
     for name in names {
-        if !mintable(c, owned_ast, retired, &name) {
+        if !untwinned(c, retired, &name) {
+            continue;
+        }
+        let blockers = typed_outer_writes(c, owned_ast, &name);
+        if !blockers.is_empty() {
+            note_fn_blockers(c, &name, blockers);
             continue;
         }
         let Some(params) = widenable_target(c, owned_ast, &name, recv).map(|t| t.params) else {
@@ -187,11 +192,28 @@ pub(super) fn mint_one(
     c.scopes.pop();
 }
 
-/// May lifted closure `name` take a twin now: checked, not a retired
-/// generic original, without one yet, and writing no outer binding
-/// the twin's values cannot go into.
-pub(super) fn mintable(c: &Checker, ast: &Ast, retired: &HashSet<String>, name: &str) -> bool {
-    untwinned(c, retired, name) && !writes_typed_outer_binding(c, ast, name)
+/// Record the outer bindings `blockers` that keep lifted closure `name`
+/// from its twin when every one of them is fn-typed. The twin would
+/// store its `any` parameters there (`fail = no` in an executor), and a
+/// fn-typed slot cannot hold an `any` value: a bound or builtin
+/// function (a `Promise.withResolvers()` resolver) has only its boxed
+/// entry. Without the twin, the boxed adapter unboxes such an argument
+/// into the closure's fn-typed parameter and a typed call through it
+/// throws. The width analysis retypes a binding the closure stores one
+/// of its own parameters into `any`, and the next round twins it.
+fn note_fn_blockers(c: &mut Checker, name: &str, blockers: Vec<String>) {
+    let fn_typed = |w: &String| {
+        let ty = outer_binding_ty(c, name, w);
+        let ty = match ty {
+            Some(Type::Nullable(inner, _)) => Some(&**inner),
+            t => t,
+        };
+        matches!(ty, Some(Type::Function(..)))
+    };
+    if blockers.iter().all(fn_typed) {
+        let pairs = blockers.into_iter().map(|w| (name.to_string(), w));
+        c.twin_fn_stores.extend(pairs);
+    }
 }
 
 /// Is lifted closure `name` checked, not a retired generic original,
@@ -202,19 +224,15 @@ pub(super) fn untwinned(c: &Checker, retired: &HashSet<String>, name: &str) -> b
         && c.globals.contains_key(name)
 }
 
-/// Does the body of `name` write a binding outside it that cannot take
-/// the twin's values? The twin's `any` values would be stored into a
+/// The bindings outside the body of `name` it writes that cannot take
+/// the twin's values. The twin's `any` values would be stored into a
 /// container-typed slot (`Map<number, string> | undefined`), which
 /// lowering refuses; such a closure keeps the coercion kernel. An `any`
 /// binding takes them as they are, and a number / string / boolean one
 /// takes what its own assignments compute: one that may store an `any`
-/// element as it is was retyped `any` (`num_width::hidden_any`).
-fn writes_typed_outer_binding(c: &Checker, ast: &Ast, name: &str) -> bool {
-    !typed_outer_writes(c, ast, name).is_empty()
-}
-
-/// The bindings outside the body of `name` it writes that cannot take
-/// the twin's values ([`writes_typed_outer_binding`]).
+/// element as it is was retyped `any` (`num_width::hidden_any`), as is
+/// a fn-typed one the closure stores its own parameter into
+/// ([`note_fn_blockers`]).
 pub(super) fn typed_outer_writes(c: &Checker, ast: &Ast, name: &str) -> Vec<String> {
     let takes_twin_values = |w: &String| {
         matches!(
@@ -242,3 +260,7 @@ pub(super) fn outer_binding_ty<'c>(c: &'c Checker, name: &str, w: &str) -> Optio
 fn captured(ty: Type) -> LocalInfo {
     LocalInfo::plain(ty)
 }
+
+#[cfg(test)]
+#[path = "closure_tests.rs"]
+mod tests;

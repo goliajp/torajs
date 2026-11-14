@@ -73,6 +73,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `Error::CriticalSubjectKeyIdentifier` (also from `Cert::parse`, which
   gave `UnsupportedCriticalExtension` for these before),
   `Error::RootMissingBasicConstraints`, `Error::RootNotCa`.
+- `pkcs8`: `OneAsymmetricKey` (`from_der`, `version`, `private_key`,
+  `public_key`), `Version`, `PrivateKey` (non-exhaustive; `P256`, `P384`,
+  `Rsa`, `RsaPss`), `EcPrivateKey` (`scalar`, `public_key`) and
+  `RsaPrivateKey` (`modulus`, `public_exponent`, `private_exponent`,
+  `prime1`, `prime2`, `exponent1`, `exponent2`, `coefficient`):
+  unencrypted PKCS #8 private keys (RFC 5958 §2) for P-256, P-384 and
+  RSA, with the public key, when present, checked against the private
+  key.
+- `Error::UnsupportedPrivateKeyAlgorithm`,
+  `Error::UnsupportedPrivateKeyVersion`, `Error::MultiPrimeRsaPrivateKey`,
+  `Error::PrivateKeyCurveMismatch`, `Error::InvalidPrivateKey`,
+  `Error::PublicKeyMismatch`.
 - `oid`: `SUBJECT_KEY_IDENTIFIER`, `AUTHORITY_KEY_IDENTIFIER`.
 - `Budget` (`new`, `signatures`, `build_chain_calls`,
   `name_constraint_comparisons`, `Default`): limits on the work of one

@@ -58,6 +58,7 @@ pub(crate) mod next_tick;
 pub(crate) mod os;
 pub(crate) mod process_env;
 pub(crate) mod procx;
+pub(crate) mod report;
 pub(crate) mod subtle;
 pub(crate) mod text_codec;
 pub(crate) mod url;
@@ -146,6 +147,7 @@ pub(crate) fn try_lower(
         n @ (os::TEXT | os::NUMBER) => os::try_lower(ctx, n, args),
         n @ (procx::TEXT | procx::NUMBER) => procx::try_lower(ctx, n, args),
         next_tick::KERNEL => next_tick::try_lower(ctx, args),
+        n if report::is_kernel(n) => report::try_lower(ctx, n, args),
         n @ (child_process::RUN | child_process::UTF8) => child_process::try_lower(ctx, n, args),
         util_types::IS_PROMISE => util_types::try_lower(ctx, args),
         n if clone_kernels::bit(n) != 0 => clone_kernels::try_lower(ctx, n, args),

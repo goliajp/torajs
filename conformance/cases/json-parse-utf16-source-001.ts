@@ -36,6 +36,6 @@ try {
   console.log("threw", e instanceof SyntaxError);
 }
 
-// The typed lane drives the same token helpers.
+// An annotated binding parses with the same token helpers.
 const arr: string[] = JSON.parse(JSON.stringify([wide, acute]));
 console.log(arr[0], arr[1], arr.length);

@@ -4,13 +4,20 @@
 //! This is the RSA counterpart of [`Mont`](super::Mont): the modulus size
 //! is only known at run time, so the limbs live in a fixed-capacity array
 //! with a length, on the stack. Multiplication is the same CIOS algorithm
-//! over a slice. Every value handled here is public (RSA public keys and
-//! signatures), so branches on operand values are allowed.
+//! over a slice. The functions of this file other than [`Modulus::mont_mul`]
+//! take public values (RSA public keys and signatures) and may branch on
+//! them; `mont_mul` and the functions of the `secret` module also run on
+//! private keys and never branch on or index by operand values. Lengths
+//! (in limbs) are public everywhere.
 #![forbid(unsafe_code)]
+
+mod inv;
+mod secret;
 
 use core::cmp::Ordering;
 
 use super::limb::{adc, mac, sbb};
+use crate::ct::{Choice, cmov};
 
 /// Capacity in limbs: 4096 bits.
 pub(crate) const MAX_LIMBS: usize = 64;
@@ -25,7 +32,7 @@ pub(crate) struct Nat {
 }
 
 impl Nat {
-    const ZERO: Nat = Nat {
+    pub(crate) const ZERO: Nat = Nat {
         limbs: [0; MAX_LIMBS],
         len: 0,
     };
@@ -103,7 +110,8 @@ impl Nat {
     }
 
     /// Sets `self` to `(hi : t) - m` when that is not negative and to `t`
-    /// otherwise. The caller guarantees `(hi : t) < 2m`.
+    /// otherwise, without branching on the values. The caller guarantees
+    /// `(hi : t) < 2m` and that the limbs of `t` from `m.len` up are zero.
     fn sub_if_not_below(&mut self, t: &[u64; MAX_LIMBS], hi: u64, m: &Nat) {
         let len = m.len;
         let mut s = [0u64; MAX_LIMBS];
@@ -112,7 +120,12 @@ impl Nat {
             (*si, borrow) = sbb(ti, mi, borrow);
         }
         let (_, borrow) = sbb(hi, 0, borrow);
-        self.limbs = if borrow == 0 { s } else { *t };
+        self.limbs = *t;
+        cmov(
+            !Choice::from_bit(borrow as u8),
+            &mut self.limbs[..len],
+            &s[..len],
+        );
         self.len = len;
     }
 }

@@ -1,13 +1,11 @@
 //! Expression-position `JSON.parse(text)` — any-lane kernel dispatch
 //! (RFC 20260808-json-parse-any blade 2).
 //!
-//! The caller-typed lane (`ssa_lower_stmt_let_decl_json_parse.rs`)
-//! claims `let v: T = JSON.parse(s)` at the statement level and stays
-//! the fast path; a call that reaches the Expr::Call dispatch chain
-//! has no caller type, so the whole tree parses at runtime into
-//! NaN-boxed values (`__torajs_json_parse_any`, torajs-anyvalue
-//! `json_any.rs` — ToString(text) + full ECMA-404 grammar +
-//! SyntaxError via pending-throw).
+//! Every call, into an annotated binding or not, parses the whole
+//! tree at runtime into NaN-boxed values (`__torajs_json_parse_any`,
+//! torajs-anyvalue `json_any.rs` — ToString(text) + full ECMA-404
+//! grammar + SyntaxError via pending-throw): an annotation converts
+//! nothing (`check_stmt_let_decl::any_layout_slot`).
 //!
 //! Returns `Some(op)` on the `JSON.parse(x)` / `JSON.parse(x,
 //! reviver)` Member-Ident shapes (blade 3 — a 0-arg call parses

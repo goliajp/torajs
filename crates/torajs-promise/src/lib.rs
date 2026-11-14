@@ -64,6 +64,7 @@ pub mod then_finally_wait;
 mod then_twin;
 pub mod then_two;
 pub mod unhandled;
+pub mod unhandled_event;
 mod unhandled_report;
 
 pub use combinator::{__torajs_promise_any_sync, __torajs_promise_race_sync};
@@ -94,6 +95,10 @@ pub use then_finally::{__torajs_promise_finally, __torajs_promise_finally_closur
 pub use unhandled::{
     __torajs_main_exit_code, __torajs_process_on_unhandled_rejection_register_closure,
     __torajs_process_on_unhandled_rejection_register_simple, __torajs_promise_track_rejection,
+};
+pub use unhandled_event::{
+    __torajs_report_error_mark, __torajs_unhandled_rejection_handled,
+    __torajs_unhandled_rejection_hook_closure, __torajs_unhandled_rejection_hook_simple,
 };
 
 // Cross-tier extern stubs for cargo unit tests — real symbols

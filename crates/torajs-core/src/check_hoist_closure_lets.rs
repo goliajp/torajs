@@ -39,7 +39,7 @@
 
 use std::collections::{HashMap, HashSet};
 
-use crate::ast::{Ast, Expr, Stmt};
+use crate::ast::{Ast, Expr, ExprId, Stmt};
 use crate::check::{Checker, LocalInfo, Type};
 
 /// A binding hoisted ahead of its declaration.
@@ -128,12 +128,7 @@ fn enter_frame(
         // caches into `expr_types`, which the ordinary pass over
         // this statement overwrites with the same answer.
         let ty = match type_ann {
-            Some(ann) => crate::check_type_ann::resolve_type_ann_full(
-                ann,
-                &checker.aliases,
-                &[],
-                &checker.generic_alias_decls,
-            ),
+            Some(ann) => annotated_ty(checker, ast, ann, init),
             None => {
                 // Speculative: the list's own earlier declarations are
                 // not in scope yet, so a closure walked here must be
@@ -179,6 +174,32 @@ fn enter_frame(
             .insert(name.to_string(), Hoisted { ty, depth });
     }
     saved
+}
+
+/// The type a binding annotated `ann` hoists with: the annotation, or
+/// `any` when it holds the `any` value `init` answers, as its own
+/// declaration will (`check_stmt_let_decl::any_layout_slot::holds_any`).
+fn annotated_ty(checker: &mut Checker, ast: &Ast, ann: &str, init: ExprId) -> Option<Type> {
+    let ty = crate::check_type_ann::resolve_type_ann_full(
+        ann,
+        &checker.aliases,
+        &[],
+        &checker.generic_alias_decls,
+    )?;
+    // speculative for the reason the unannotated arm gives
+    checker.speculative_depth += 1;
+    let typed = checker.type_of(ast, init).is_ok();
+    checker.speculative_depth -= 1;
+    let widened = checker.cross_type_widened.contains(&init);
+    let held = typed
+        && crate::check_stmt_let_decl::any_layout_slot::holds_any(
+            &ty,
+            (Some(ann), init),
+            ast,
+            &checker.expr_types,
+            widened,
+        );
+    Some(if held { Type::Any } else { ty })
 }
 
 /// The type of the hoisted binding a capture of `name` resolves to

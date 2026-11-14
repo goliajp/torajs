@@ -1,0 +1,11 @@
+start 1
+queued -1
+locked false
+locked true
+value a
+value 2
+closed
+value 3
+done undefined
+locked false
+read after release true

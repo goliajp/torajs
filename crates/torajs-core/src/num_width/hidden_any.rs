@@ -140,6 +140,9 @@ pub(super) struct Graph<'s> {
     pub(super) frames: Vec<HashMap<String, Node>>,
     /// Each object literal field value, with the field point it sets.
     pub(super) lit_fields: Vec<(Node, ExprId)>,
+    /// The bindings a closure's twin would store an `any` parameter
+    /// into (`fn_stores`).
+    pub(super) fn_stores: Vec<Node>,
 }
 
 /// What the check driver changes for the next round: the initializers
@@ -194,6 +197,7 @@ pub(super) fn collect(
             any_params: &any_params,
             frames: Vec::new(),
             lit_fields: Vec::new(),
+            fn_stores: Vec::new(),
             ret_kinds: Default::default(),
         };
         for b in &bodies {
@@ -253,6 +257,7 @@ impl Graph<'_> {
             let r = Node::Read(k);
             self.edges.entry(Node::Write(k)).or_default().push(r);
         }
+        let fn_store_inits = self.fn_store_inits();
         let kind_seeds = self.kind_seeds();
         self.seeds.extend(kind_seeds);
         let mut tainted: HashSet<Node> = HashSet::default();
@@ -295,11 +300,13 @@ impl Graph<'_> {
                 out.inits.insert(init);
             }
         }
+        out.inits.extend(fn_store_inits);
         out
     }
 }
 
 mod escaped_values;
+mod fn_stores;
 mod resolve;
 mod returns;
 

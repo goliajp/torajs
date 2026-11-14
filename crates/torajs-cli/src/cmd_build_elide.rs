@@ -11,7 +11,7 @@
 //! | call | fed only by | guard member |
 //! |---|---|---|
 //! | `__torajs_host_jobs_run_until_idle` | `__torajs_microtask_enqueue` / `__torajs_host_source_install` | `torajs_microtask-` |
-//! | `__torajs_main_exit_code` (unhandled-rejection sweep) | a promise cell being rejected | symbol `__torajs_promise_track_rejection` |
+//! | `__torajs_main_exit_code` (unhandled-rejection sweep) | a promise cell being rejected, or `reportError` reporting | symbols `__torajs_promise_track_rejection`, `__torajs_report_error_mark` |
 //! | `__torajs_cycle_at_exit_drain` | `__torajs_cycle_buffer` (a cyclic-shape rc_dec) | `torajs_cycle-` |
 //!
 //! The exit-code call's replacement is `mov w0, #0` so the value the
@@ -170,10 +170,10 @@ mod symbol_stubs;
 use symbol_stubs::{SYMBOL_STUBS, ZERO_STUBS};
 
 /// What feeds a drain: a member (by prefix, less its entry points
-/// that cannot feed it) or the one symbol that can, in Mach-O's spelling.
+/// that cannot feed it) or the symbols that can, in Mach-O's spelling.
 enum Feeder {
     Member(&'static str, &'static [&'static str]),
-    Symbol(&'static str),
+    Symbols(&'static [&'static str]),
 }
 
 /// (callee symbol as the reloc names it, its feeder, what replaces
@@ -186,7 +186,10 @@ const SITES: [(&str, Feeder, CallReplacement); 3] = [
     ),
     (
         "___torajs_main_exit_code",
-        Feeder::Symbol("___torajs_promise_track_rejection"),
+        Feeder::Symbols(&[
+            "___torajs_promise_track_rejection",
+            "___torajs_report_error_mark",
+        ]),
         CallReplacement::ZeroResult32,
     ),
     (
@@ -200,7 +203,7 @@ impl Feeder {
     fn guard(&self, p: &str) -> Guard {
         match self {
             Feeder::Member(prefix, ignore) => guard(p, prefix, ignore),
-            Feeder::Symbol(sym) => Guard::Symbols(vec![respell_macho(p, sym)]),
+            Feeder::Symbols(syms) => Guard::Symbols(respell_all(p, syms)),
         }
     }
 }
@@ -423,7 +426,8 @@ mod tests {
                 ),
                 (
                     8,
-                    "syms:___torajs_promise_track_rejection".to_string(),
+                    "syms:___torajs_promise_track_rejection|___torajs_report_error_mark"
+                        .to_string(),
                     CallReplacement::ZeroResult32
                 ),
                 (12, "member:torajs_cycle-".to_string(), CallReplacement::Nop),
@@ -529,7 +533,7 @@ mod tests {
             guards,
             [
                 "member:torajs_microtask-",
-                "syms:__torajs_promise_track_rejection"
+                "syms:__torajs_promise_track_rejection|__torajs_report_error_mark"
             ],
             "a Mach-O spelled call is no ELF drain"
         );

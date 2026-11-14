@@ -194,11 +194,11 @@ fn hand_over(
         .accessor_field_names
         .shadowed
         .cast_leaves_members_out;
-    crate::num_width::analyze(
+    crate::num_width::analyze_with(
         owned_ast,
         call_retargets,
         &c.demoted_cm_rewrites,
-        &c.expr_types,
-        &c.unions.types,
+        (&c.expr_types, &c.unions.types),
+        &c.twin_fn_stores,
     )
 }

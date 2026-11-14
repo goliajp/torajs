@@ -1,12 +1,9 @@
 //! Any-lane `JSON.parse` — parse a complete JSON text into a
 //! NaN-boxed value tree (RFC 20260808-json-parse-any blade 1).
 //!
-//! The caller-typed lane (`ssa_lower_json_parse.rs`) drives a static
-//! per-shape parse and stays the fast path; this kernel serves the
-//! sites with no caller type — an expression-position
-//! `JSON.parse(text).a`, an `any`-annotated target, and (blade 3)
-//! every 2-arg reviver call, whose result shape a reviver can rewrite
-//! arbitrarily.
+//! Every `JSON.parse` call parses here, an annotated binding's too:
+//! the annotation converts nothing, so the binding holds the tree as
+//! it is (`check_stmt_let_decl::any_layout_slot` in torajs-core).
 //!
 //! Value mapping per §25.5.1 / ECMA-404: number → f64 box (JSON has
 //! one number type), string → Str cell, `true`/`false`/`null` →
@@ -29,15 +26,12 @@ use crate::nanbox::{AnyValue, VALUE_FALSE, VALUE_NULL, VALUE_TRUE, VALUE_UNDEFIN
 use crate::nanbox_encode::{__torajs_anyv_box_f64, __torajs_anyv_box_from_pair};
 use torajs_rc::HeapHeader;
 
-mod fits;
-
 /// `nanbox_encode` pair-encoding heap tag (0=Null 1=Bool 2=I64 3=F64
 /// 4=Heap 5=Undef).
 const ANY_HEAP: u64 = torajs_abi::AnySlotTag::Heap as u64;
 
-/// Nesting bound — the typed lane's depth is capped by the static
-/// type it parses into; this lane recurses on runtime data, so a
-/// hostile `[[[[…` must fail loudly instead of blowing the stack.
+/// Nesting bound — this lane recurses on runtime data, so a hostile
+/// `[[[[…` must fail loudly instead of blowing the stack.
 const MAX_DEPTH: u32 = 512;
 
 unsafe extern "C" {

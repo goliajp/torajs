@@ -10,9 +10,8 @@
 //! args MUST be silently ignored. Pre-S309 the fixed
 //! (`Type::Object("Object")`, "fromEntries") method-table sig
 //! rejected `args.len() >= 2` with "expected 1 argument(s),
-//! got M". typecheck-drop args[1..] + ssa_lower mirror
-//! (LetDecl fast-path widens is_fromentries_call gate +
-//! lower-and-drop trailing).
+//! got M". typecheck-drop args[1..]; the lowering evaluates
+//! and drops them too.
 //!
 //! Receiver / m_name / arity matrix:
 //! - `Type::Object("Object")` + m_name == "fromEntries"

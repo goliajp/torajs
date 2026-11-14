@@ -3,9 +3,8 @@
 // silently ignored. Pre-S309 the fixed (Type::Object("Object"),
 // "fromEntries") method-table sig rejected `args.len() >= 2` with
 // "expected 1 argument(s), got M". check.rs S309 narrow widen
-// typecheck-drops args[1..]; ssa_lower mirror widens
-// is_fromentries_call gate + LetDecl fast-path lowers trailing for
-// side-effects then drops. step()-counter verifies bun-parity on
+// typecheck-drops args[1..]; the lowering evaluates the trailing
+// arguments for their side effects and drops them. step()-counter verifies bun-parity on
 // observable evaluation order (trailing args MUST evaluate left-to-
 // right, count == trailing.len()).
 

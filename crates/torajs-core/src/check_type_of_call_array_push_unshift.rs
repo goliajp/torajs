@@ -106,6 +106,11 @@ pub(crate) fn try_match(
                 inner
             )));
         }
+        use crate::check_assignable::hidden_any;
+        if let Some(at) = hidden_any::escape_at(checker, ast, &inner, (*aid, &aty), "array element")
+        {
+            return Some(Err(hidden_any::refusal(at)));
+        }
     }
     Some(Ok(Type::Number))
 }

@@ -59,7 +59,7 @@ impl ShadowedNames {
         let accessor = |n: &str| {
             (settled.get_or_init(|| ast.accessor_field_names.may_settled(ast, expr_types)))(n)
         };
-        let names = writes(
+        let mut names = writes(
             ast,
             expr_types,
             &HashSet::new(),
@@ -67,6 +67,7 @@ impl ShadowedNames {
             program,
             classes,
         );
+        names.take_any_fields(classes.structs);
         ShadowedNames::of_names(&names)
     }
 

@@ -10,6 +10,7 @@
 //! |---|---|
 //! | [`der`] | a strict zero-copy DER reader (X.690 §10) |
 //! | [`oid`] | the object identifiers the crate recognizes |
+//! | [`pkcs8`] | unencrypted P-256, P-384 and RSA private keys in PKCS #8 form (RFC 5958 §2) |
 //! | [`Cert`] | an X.509 v3 certificate parsed in place (RFC 5280 §4.1) |
 //! | [`ext`] | decoders for basic constraints, key usage and extended key usage |
 //! | [`verify_signature`] | ECDSA, RSASSA-PKCS1-v1_5 and RSASSA-PSS verification from a DER `AlgorithmIdentifier` and `SubjectPublicKeyInfo` |
@@ -55,6 +56,7 @@ mod error;
 pub mod ext;
 mod name;
 pub mod oid;
+pub mod pkcs8;
 mod signature;
 mod spki;
 mod time;

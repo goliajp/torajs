@@ -21,8 +21,9 @@
 //! whose answer is a value of any kind just the same, a call answering
 //! `any`, which hands its value back as it is, and a property of a
 //! call's answer (`new C().x`, `make().x`) read as `any`. `JSON.parse`
-//! and `Object.fromEntries` are left out, since their typed lanes
-//! decode into the declared type.
+//! counts as well: its answer is whatever the text holds, so a scalar
+//! annotation over it converts nothing either (a reassignment of such a
+//! binding widens on the same terms, `crate::let_widen`).
 
 use std::collections::HashMap;
 
@@ -37,16 +38,17 @@ pub(crate) fn scalar_ann(ann: &str) -> bool {
 
 /// Whether a binding annotated `ann` holds the `any` value `init` reads.
 pub(crate) fn takes_box(ann: &str, init: ExprId, ast: &Ast, types: &HashMap<ExprId, T>) -> bool {
-    let decoder = |e| super::any_layout_slot::decoder_call(ast, e);
     scalar_ann(ann)
         && (super::any_layout_slot::any_read(init, ast, types)
             || types.get(&init) == Some(&T::Any)
-                && match ast.get_expr(init) {
-                    Expr::As { .. } | Expr::BinOp { .. } | Expr::Unary { .. } => true,
-                    Expr::Call { .. } => !decoder(init),
-                    Expr::Member { obj, .. } => !decoder(*obj),
-                    _ => false,
-                })
+                && matches!(
+                    ast.get_expr(init),
+                    Expr::As { .. }
+                        | Expr::BinOp { .. }
+                        | Expr::Unary { .. }
+                        | Expr::Call { .. }
+                        | Expr::Member { .. }
+                ))
 }
 
 /// The checker type of a binding annotated with the scalar `ann` whose

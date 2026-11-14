@@ -86,8 +86,8 @@ pub(crate) fn try_lower(
             {
                 return Some(op);
             }
-            // <bunfile>.text() / .exists() — syntactic receiver shape.
-            if (m_name == "text" || m_name == "exists") && args.is_empty() {
+            // <bunfile>.text() / .exists() / .json() — syntactic receiver shape.
+            if matches!(m_name.as_str(), "text" | "exists" | "json") && args.is_empty() {
                 return try_lower_bunfile_method(ctx, recv_id, &m_name);
             }
             None
@@ -177,10 +177,12 @@ fn try_lower_response_text(ctx: &mut LowerCtx<'_>, resp_id: ExprId) -> Option<Op
     Some(Operand::Value(p_v))
 }
 
-/// `<bunfile>.text() / .exists()` — receiver expression-tree shape
-/// must be `Bun.file(...)` so we don't intercept user .text()/.exists()
-/// methods on other objects. `.text()` reads via `fs_read_file_sync`,
-/// `.exists()` via `fs_exists_sync` then wraps in a fulfilled Promise.
+/// `<bunfile>.text() / .exists() / .json()` — receiver expression-tree
+/// shape must be `Bun.file(...)` so we don't intercept user methods of
+/// those names on other objects. `.text()` reads via
+/// `fs_read_file_sync`, `.exists()` via `fs_exists_sync`, `.json()`
+/// parses the text read on the any lane, then each wraps its value in
+/// a fulfilled Promise.
 /// MVP "synchronous-then-resolve"; real I/O suspension lands with the
 /// state-machine async/await trunk.
 fn try_lower_bunfile_method(
@@ -224,6 +226,9 @@ fn try_lower_bunfile_method(
         );
         return Some(Operand::Value(p_v));
     }
+    if m_name == "json" {
+        return Some(lower_bunfile_json(ctx, path_op));
+    }
     // m_name == "exists": Bool result → coerce to i64 → primitive Promise.
     let fs_exists_sync = ctx.intrinsics.fs_exists_sync;
     let bool_v = ctx.f.append_inst(
@@ -241,6 +246,31 @@ fn try_lower_bunfile_method(
         None,
     );
     Some(Operand::Value(p_v))
+}
+
+/// `Bun.file(p).json()`: the whole text parses into a value of any
+/// kind, which the promise holds as it is (an annotated binding of the
+/// awaited value converts nothing, `check_stmt_let_decl::any_layout_slot`).
+/// A text that does not parse throws its SyntaxError here, before the
+/// promise exists.
+fn lower_bunfile_json(ctx: &mut LowerCtx<'_>, path_op: Operand) -> Operand {
+    let text = ctx.f.append_inst(
+        ctx.cur_block,
+        InstKind::Call(ctx.intrinsics.fs_read_file_sync, vec![path_op]),
+        Type::Str,
+        None,
+    );
+    let text_any = ctx.box_to_any(Operand::Value(text));
+    let parsed = ctx.f.append_inst(
+        ctx.cur_block,
+        InstKind::Call(ctx.intrinsics.json_parse_any, vec![text_any]),
+        Type::Any,
+        None,
+    );
+    ctx.emit_drop_value(Operand::Value(text), Type::Str);
+    ctx.emit_throw_check(None);
+    let repr = crate::ssa_lower_promise_repr_mark::REPR_ANY;
+    ctx.emit_promise_alloc_fulfilled_repr(Operand::Value(parsed), true, repr)
 }
 
 /// `__torajs_weakref_create(target)` — observation only. The target is

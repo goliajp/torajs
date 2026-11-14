@@ -18,6 +18,7 @@ let or null ok
 let or undefined ok
 3
 let or null copied ok
-optional member true cannot store object into `W | undefined`
+2
+optional member ok
 3
 optional member copied ok

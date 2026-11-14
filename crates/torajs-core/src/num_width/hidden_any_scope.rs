@@ -277,6 +277,7 @@ impl Graph<'_> {
                 Expr::Assign { target, value } => {
                     if let Expr::Ident(n) = a.ast.get_expr(*target) {
                         let dsts = self.resolve(a, n, sc).writes();
+                        self.note_fn_store(a, sc, (n, *value), &dsts);
                         self.flow(a, &dsts, *value, sc);
                     }
                 }

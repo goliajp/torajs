@@ -38,6 +38,7 @@ pub(super) fn struct_fields_fit(
             false => Some(&from_fields[i]).filter(|(k, _)| k == n),
         };
         from.is_some_and(|(_, fn_ty)| {
+            super::class_crossing::note_any_field(t, fn_ty);
             super::class_crossing::within_slot(t, || {
                 is_assignable_to_deep(t, fn_ty, class_structs, aliases, generic_aliases, seen)
                     || crate::check_type_of_call_callback_subtype::member_matches(t, fn_ty)

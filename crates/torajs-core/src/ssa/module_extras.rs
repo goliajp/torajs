@@ -30,11 +30,9 @@ pub struct StringLiteral {
 
 impl StringLiteral {
     /// Latin-1 wrapper for an already-encoded byte buffer where
-    /// every byte is ≤ 0xFF (trivially true for `&[u8]`). Used by
-    /// the obj-field-access fname matching path where the fname
-    /// originates as an ASCII identifier `String` and the
-    /// `StringRef` raw-byte consumer (`__torajs_str_eq_cstr`)
-    /// needs the bytes verbatim.
+    /// every byte is ≤ 0xFF (trivially true for `&[u8]`). Used for
+    /// compiler-built payloads (a cast plan, a class list, a regex
+    /// bitmap) whose runtime reader needs the bytes verbatim.
     pub fn from_latin1_bytes(bytes: Vec<u8>) -> Self {
         let length = bytes.len() as u32;
         Self {

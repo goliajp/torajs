@@ -20,10 +20,10 @@
 //!    caller; borrowed aliases may escape (retain-at-return gives
 //!    the caller its own +1).
 
-use crate::ast::{Ast, ExprId};
+use crate::ast::{Ast, ExprId, Stmt};
 use crate::check::{Checker, DiagPush, Type};
 use crate::check_assign_target::twin_field;
-use crate::check_assignable::is_assignable_to_resolved;
+use crate::check_assignable::{hidden_any, is_assignable_to_resolved};
 use crate::check_stmt_let_decl::held_any::face;
 use crate::check_type_of_call_generic_ident::context::type_of_raw_in;
 
@@ -78,6 +78,12 @@ pub(crate) fn check(checker: &mut Checker, ast: &Ast, maybe_expr: Option<ExprId>
         checker.errors.push_err(format!(
             "return type mismatch: function expects {expected:?}, got {actual:?}"
         ));
+    } else if let Some(eid) = maybe_expr
+        && let Some(at) = hidden_any::escape_at(checker, ast, &expected, (eid, &actual), "return")
+        && ret_written(checker, ast)
+    {
+        checker.errors.push_err(hidden_any::refusal(at));
+        return;
     }
     if let Some(eid) = maybe_expr {
         crate::check::face_slots::record_return(checker, ast, &expected, eid, &actual);
@@ -87,4 +93,16 @@ pub(crate) fn check(checker: &mut Checker, ast: &Ast, maybe_expr: Option<ExprId>
     {
         checker.consume_escape(ast, eid);
     }
+}
+
+/// Did the program write the return type of the function being
+/// checked? An inferred one is no slot the program typed.
+fn ret_written(checker: &Checker, ast: &Ast) -> bool {
+    let Some(owner) = checker.ret_owner.as_deref() else {
+        return false;
+    };
+    ast.stmts.iter().any(|s| {
+        matches!(s, Stmt::FnDecl { name, span, .. }
+            if name == owner && ast.fn_ret_written(name, *span))
+    })
 }

@@ -1,0 +1,7 @@
+relay monitor 2 1/2
+relay error 2 1/2
+relay plain 0 
+a 1 b
+true false
+object function
+1
