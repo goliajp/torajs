@@ -78,7 +78,7 @@ fn link_config_for<F: ObjectFormat, I: Complete + Glue>(
         Runtime::Prelinked => (&[][..], false),
     };
     let mut t = PhaseTimer::start(1);
-    let (mut funcs, user_loops) = compile_module_funcs::<F, I>(ssa_module);
+    let (mut funcs, user_loops, placed) = compile_module_funcs::<F, I>(ssa_module, format.isa());
     t.tick("compile_module_funcs");
     // S2-5 blade 2b: stub the arms of the families the program never enters (dispatch judge);
     // TORAJS_DISPATCH_STUB_ALL / _OFF / _NS, TORAJS_LINK_STUB_FORCE=<sym,…> force (diagnostics).
@@ -107,7 +107,7 @@ fn link_config_for<F: ObjectFormat, I: Complete + Glue>(
             &vtable_globals,
             &class_layouts,
         );
-        let j = crate::cmd_build_dispatch_judge::judge(ssa_module, &live);
+        let j = crate::cmd_build_dispatch_judge::judge(ssa_module, &live, &placed.facts);
         crate::cmd_build_dispatch_stubs::append_dispatch_stubs::<F, I>(
             &mut funcs,
             j.stub_arm_bits,
@@ -115,19 +115,25 @@ fn link_config_for<F: ObjectFormat, I: Complete + Glue>(
             j.stub_printers,
         );
         judged_stubs = crate::cmd_build_guarded_stubs::judged::<F, I>(&j);
-        crate::cmd_build_dispatch_stubs::append_absent_settle_stub::<F, I>(&mut funcs, ssa_module);
+        let unit = &placed.facts;
+        crate::cmd_build_dispatch_stubs::append_absent_settle_stub::<F, I>(
+            &mut funcs, ssa_module, unit,
+        );
     }
     t.tick("dispatch_stubs");
     let mut strings = build_user_strings(ssa_module);
+    strings.extend(placed.strings);
     let class_names = build_class_names(ssa_module, &mut strings);
     strings.extend(build_regex_images(ssa_module));
-    let data_globals = build_data_globals(ssa_module);
-    let fn_name_globals = build_fn_name_globals(ssa_module);
+    let mut data_globals = build_data_globals(ssa_module);
+    data_globals.extend(placed.data_globals);
+    let mut fn_name_globals = build_fn_name_globals(ssa_module);
+    fn_name_globals.extend(placed.fn_names);
     // stubs shadow runtime members, and the prelinked image has none to shadow
     let guarded_stubs = if matches!(runtime, Runtime::Prelinked) {
         Vec::new()
     } else {
-        crate::cmd_build_guarded_stubs::collect::<F, I>(judged_stubs, ssa_module)
+        crate::cmd_build_guarded_stubs::collect::<F, I>(judged_stubs, ssa_module, &placed.facts)
     };
     let mut cfg = LinkConfig {
         format,
@@ -173,6 +179,7 @@ fn link_config_for<F: ObjectFormat, I: Complete + Glue>(
         // `apply_user_string_overrides` registers both flavours
         // downstream. Empty when no top-level fn declarations landed
         // an entry (every decl filtered as mangled / closure-lifted).
+        // A placed unit's name rows join them.
         fn_name_globals,
         // W-J Phase A3c — class-name registry built upstream from
         // `ssa_module.class_layouts`. Empty when no named class

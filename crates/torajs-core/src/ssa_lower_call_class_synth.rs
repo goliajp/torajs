@@ -38,7 +38,7 @@
 //!   resolution avoids per-instance side-table lookups when the
 //!   factory is class-specific anyway. Unknown tag → ANY_UNDEF Any-box.
 
-use crate::ast::{Expr, ExprId};
+use crate::ast::{Expr, ExprId, class_globals_unit::CLASS_WATCH_REGISTERED};
 use crate::ssa::{InstKind, Operand, Type};
 use crate::ssa_lower::LowerCtx;
 use crate::ssa_lower_call_class_synth_error as error;
@@ -84,6 +84,7 @@ pub(crate) fn try_lower(
         "__torajs_proto_link_fresh" => proto::try_lower_proto_link_fresh(ctx, args),
         "__torajs_class_register" => try_lower_class_register(ctx, args),
         "__torajs_error_proto_install" => error::try_lower_error_proto_install(ctx, args),
+        CLASS_WATCH_REGISTERED => crate::ssa_lower_call_reparent_guard::watch_registered(ctx, args),
         "__torajs_error_ctor_init" => error::try_lower_error_ctor_init(ctx, args),
         "__torajs_error_is_error" => error::try_lower_error_is_error(ctx, args),
         "__torajs_is_constructor" => try_lower_is_constructor(ctx, args),

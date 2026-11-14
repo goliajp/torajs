@@ -5,8 +5,9 @@
 //! of each of its functions; one compiled whole in its place holds the
 //! bodies. What the scans of this pass settle in the program's own
 //! functions must not depend on which of the two it is, so while they
-//! run each such body stands aside for a declaration of its name and
-//! return type, and its call holds are all kept.
+//! run each such body stands aside for a declaration of its name,
+//! parameters and return type, as a stub's declaration has them, and
+//! its call holds are all kept.
 
 use crate::ssa::{Function, Module};
 
@@ -22,7 +23,10 @@ pub(crate) fn hide(module: &mut Module) -> Hidden {
         if f.is_declaration() {
             continue;
         }
-        let decl = Function::new(f.name.clone(), f.ret);
+        let mut decl = Function::new(f.name.clone(), f.ret);
+        for (k, p) in f.params.iter().enumerate() {
+            decl.add_param(f.value_type(*p), &format!("p{k}"));
+        }
         out.push((i, std::mem::replace(f, decl)));
     }
     if !out.is_empty() {

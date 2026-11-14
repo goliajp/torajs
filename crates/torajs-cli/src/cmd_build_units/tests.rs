@@ -1,0 +1,184 @@
+use std::collections::HashMap;
+
+use torajs_codegen::reloc::{CallTarget, RelocKind};
+use torajs_core::ssa::{FuncId, Function, Module, Type};
+use torajs_unit_build::torajs_unit as fmt;
+use torajs_unit_build::torajs_unit::{FunctionRow, RelocRow, UnitView};
+
+use super::strings::Strings;
+use super::{check, reached, reloc};
+
+fn unit() -> Vec<u8> {
+    sample().write()
+}
+
+/// `__new_A` calls a private helper and addresses a string and a data
+/// global; `__new_B` takes the helper's boxed entry; the init is empty.
+fn sample() -> fmt::Unit {
+    let r = |offset, kind, target| fmt::Reloc {
+        offset,
+        kind,
+        target,
+    };
+    let f = |symbol: &str, relocs| fmt::Function {
+        symbol: symbol.into(),
+        code: vec![0; 16],
+        frame: fmt::Frame {
+            alloca_bytes: 16,
+            callee_saved_gpr_mask: 0,
+            callee_saved_fpr_mask: 0,
+            fpr_save_bytes: 8,
+            uses_calls: true,
+            zeroed: Some(21),
+            in_slots: 0,
+            pops: 0,
+        },
+        loops: Vec::new(),
+        relocs,
+    };
+    use fmt::RelocKind::*;
+    use fmt::RelocTarget::*;
+    fmt::Unit {
+        name: "error".into(),
+        isa: fmt::Isa::Aarch64,
+        format: fmt::Format::MachO,
+        target_facts: Vec::new(),
+        source_hash: [0; 32],
+        tags: 1..1,
+        deps: Vec::new(),
+        init: 3,
+        exports: Vec::new(),
+        types: Vec::new(),
+        signatures: Vec::new(),
+        classes: Vec::new(),
+        methods: Vec::new(),
+        anon_layouts: Vec::new(),
+        data: vec![fmt::DataGlobal {
+            name: "__tb_error____fncell_naked_x".into(),
+            size: 8,
+            align: 8,
+            init: Vec::new(),
+            ty: None,
+        }],
+        data_relocs: Vec::new(),
+        strings: vec![fmt::LitString {
+            bytes: b"hi".to_vec(),
+            is_latin1: true,
+            length: 2,
+        }],
+        fn_names: Vec::new(),
+        functions: vec![
+            f(
+                "__new_A",
+                vec![
+                    r(0, CallSite, Func(1)),
+                    r(4, Page21, StaticStr(0)),
+                    r(8, PageOff12, Data(0)),
+                ],
+            ),
+            f(
+                "__tb_error__helper",
+                vec![r(0, CallSite, Name("___torajs_x".into()))],
+            ),
+            f("__new_B", vec![r(0, AbsPtr64, BoxedEntry(1))]),
+            f("__tb_error__init", Vec::new()),
+        ],
+        scan_facts: Vec::new(),
+    }
+}
+
+#[test]
+fn a_declared_function_places_what_its_code_reaches() {
+    let bytes = unit();
+    let view = UnitView::parse(&bytes).expect("the sample parses");
+    let declared = |names: &[&'static str]| -> HashMap<&'static str, usize> {
+        names.iter().map(|n| (*n, 0)).collect()
+    };
+    assert_eq!(
+        reached(&view, &declared(&["__new_A"])),
+        [true, true, false, false]
+    );
+    assert_eq!(
+        reached(&view, &declared(&["__new_B"])),
+        [false, true, true, false]
+    );
+    assert_eq!(reached(&view, &declared(&[])), [false; 4]);
+}
+
+#[test]
+fn relocations_read_in_the_program_s_terms() {
+    let bytes = unit();
+    let view = UnitView::parse(&bytes).expect("the sample parses");
+    let mut module = Module::default();
+    module
+        .strings
+        .push(torajs_core::ssa::StringLiteral::encode_from_str("other"));
+    let mut strings = Strings::of(&module);
+    let slots = [Some(7), Some(20), Some(21), None];
+    let mut all = |u: usize| {
+        let row = view.row::<FunctionRow>(u);
+        (view.rows_in::<RelocRow>(row.relocs))
+            .map(|r| format!("{:?}", reloc(&view, &slots, &mut strings, r).kind))
+            .collect::<Vec<_>>()
+    };
+    let sym = |s: &str| s.to_string();
+    let spelled =
+        |kinds: Vec<RelocKind>| kinds.iter().map(|k| format!("{k:?}")).collect::<Vec<_>>();
+    assert_eq!(
+        all(0),
+        spelled(vec![
+            RelocKind::CallSite {
+                target: CallTarget::Func(FuncId(20))
+            },
+            RelocKind::Page21 {
+                target_sym: sym("__torajs_str_lit_1")
+            },
+            RelocKind::PageOff12 {
+                target_sym: sym("__tb_error____fncell_naked_x")
+            },
+        ])
+    );
+    assert_eq!(
+        all(1),
+        spelled(vec![RelocKind::CallSite {
+            target: CallTarget::Extern(sym("___torajs_x"))
+        }])
+    );
+    assert_eq!(
+        all(2),
+        spelled(vec![RelocKind::AbsPtr64 {
+            target_sym: sym("__torajs_boxed_20")
+        }])
+    );
+    // the string the unit added is the program's next, once
+    assert_eq!(strings.added.len(), 1);
+    assert_eq!(strings.added[0].sym, "__torajs_str_lit_1");
+}
+
+/// A filled declaration's parameters are checked against the unit's
+/// signature though nothing in the program calls it.
+#[test]
+fn a_declaration_s_parameters_are_the_unit_s() {
+    let with = |param: Type| {
+        let mut u = sample();
+        u.types = vec![format!("{:?}", Type::I64), format!("{:?}", Type::Void)];
+        u.signatures = vec![fmt::Signature {
+            func: 0,
+            params: Vec::new(),
+            ret: 1,
+            result_repr: 0,
+            ssa_params: vec![0],
+            ssa_ret: 1,
+        }];
+        let bytes = u.write();
+        let mut module = Module::default();
+        let mut f = Function::new("__new_A", Type::Void);
+        f.add_param(param, "x");
+        module.funcs.push(f);
+        let view = UnitView::parse(&bytes).expect("the sample parses");
+        check::signatures(&view, &module, &[Some(0), None, None, None])
+    };
+    assert_eq!(with(Type::I64), Ok(()));
+    let err = with(Type::F64).expect_err("an f64 parameter is not the unit's i64");
+    assert!(err.contains("takes"), "{err}");
+}

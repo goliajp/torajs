@@ -37,7 +37,7 @@ fn read_with(
     );
     f.set_term(b, Terminator::Ret(ret.then_some(Operand::Value(answer))));
     m.add_function(f);
-    ctor_cell_reachable(&m, &vec![true; m.funcs.len()], false)
+    ctor_cell_reachable(&m, &vec![true; m.funcs.len()], &Default::default(), false)
 }
 
 #[test]
@@ -94,7 +94,7 @@ fn pair_read_in(ret: bool, hand_out: bool, stack: bool) -> bool {
     }
     f.set_term(b, Terminator::Ret(ret.then_some(Operand::Value(value))));
     m.add_function(f);
-    ctor_cell_reachable(&m, &vec![true; m.funcs.len()], false)
+    ctor_cell_reachable(&m, &vec![true; m.funcs.len()], &Default::default(), false)
 }
 
 fn pair_read(ret: bool, hand_out: bool) -> bool {

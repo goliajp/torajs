@@ -47,7 +47,7 @@
 //!   anon_layouts  3   shape tag
 //!   data          7   name size align init(bytes) type
 //!   strings       4   bytes is_latin1 length
-//!   fn_names      3   func name
+//!   fn_names      5   func name arity source
 //!   functions    16   symbol code(bytes) frame(8) loops(start count)
 //!                     relocs(start count)
 //!   loops         2   start end
@@ -65,6 +65,15 @@
 //! `shown` is a byte range of its name, `off` = `u32::MAX` and
 //! `len` = 0 when absent; a method's `flags` are bit 0 this-free,
 //! bit 1 twin-primary, bit 2 declared-here, bit 3 touches-private.
+//!
+//! # Changes
+//!
+//! A unit of another version does not parse; each version changes the
+//! public model with the layout, and the model's structs keep every
+//! field public so that a builder outside this crate can fill them in.
+//!
+//! - 4: [`FnName`] and [`FnNameRow`] gain `arity` and `source`; a
+//!   `fn_names` row is 5 words wide.
 
 #![no_std]
 #![forbid(unsafe_code)]
@@ -97,7 +106,7 @@ pub use rows_reloc::{DataRelocRow, RelocRow, RelocTargetRef};
 pub use view::{Section, UnitView};
 
 const MAGIC: &[u8; 8] = b"TRUNIT\0\0";
-const VERSION: u32 = 3;
+const VERSION: u32 = 4;
 /// The `u32` fields between the magic and the source hash.
 const HEADER_WORDS: usize = 15;
 const HEADER_LEN: usize = 8 + 4 * HEADER_WORDS + 32;

@@ -99,7 +99,7 @@ pub fn resolve_imports(
     if ast.units.unit.is_none() {
         ast.units.tags = crate::ast::unit_marks::tags::from_env(ast.units.on, ast.units.vd)?;
         let tags = ast.units.tags.as_deref();
-        ast.units.stub.request = crate::ast::unit_marks::stub::from_env(tags)?;
+        ast.units.stub.read_env(tags)?;
     }
     // once, before `dyn_body::resolve` copies the entry for its second
     // walk, which then reaches the same accessor

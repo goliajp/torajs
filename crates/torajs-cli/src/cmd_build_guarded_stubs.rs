@@ -4,6 +4,7 @@
 //! Moved from `cmd_build_link_config.rs`; the prelinked image has none
 //! to shadow, so only the archive link asks.
 
+use crate::cmd_build_units::PlacedFacts;
 use torajs_core::ssa::{InstKind, Module, Operand};
 use torajs_link::format::ObjectFormat;
 use torajs_link::link_config::{Guard, GuardedStub, StubCode};
@@ -21,6 +22,7 @@ pub(crate) use buffer_stubs::buffer_stubs;
 pub(crate) fn collect<F: ObjectFormat, I: Glue>(
     judged: Vec<GuardedStub>,
     ssa_module: &Module,
+    unit: &[PlacedFacts],
 ) -> Vec<GuardedStub> {
     let mut stubs = crate::cmd_build_elide::guarded_stubs::<I>(F::SYMBOL_PREFIX);
     stubs.extend(judged);
@@ -29,7 +31,7 @@ pub(crate) fn collect<F: ObjectFormat, I: Glue>(
         ssa_module,
     ));
     if !stub_off() {
-        stubs.extend(fn_kind_stubs::<F, I>(ssa_module));
+        stubs.extend(fn_kind_stubs::<F, I>(ssa_module, unit));
     }
     stubs
 }
@@ -70,7 +72,11 @@ const FN_KIND_SEAMS: [&str; 4] = [
 /// stubs (fam 66 / 67), guarded like the RegExp-world ones: applied
 /// only while some live atom imports the seam. The kind's intrinsics
 /// then leave the product with the seam's default body.
-fn fn_kind_stubs<F: ObjectFormat, I: Glue>(module: &Module) -> Vec<GuardedStub> {
+/// A placed unit's functions (`unit`) count as the program's.
+fn fn_kind_stubs<F: ObjectFormat, I: Glue>(
+    module: &Module,
+    unit: &[PlacedFacts],
+) -> Vec<GuardedStub> {
     let closure = torajs_rc::Tag::Closure as i32;
     let gen_bit = i32::from(torajs_rc::flags::FLAG_FN_GENERATOR) << 16;
     let async_bit = i32::from(torajs_rc::flags::FLAG_FN_ASYNC) << 16;
@@ -85,6 +91,15 @@ fn fn_kind_stubs<F: ObjectFormat, I: Glue>(module: &Module) -> Vec<GuardedStub> 
     // per pair (generator, async): some function mints the kind or
     // calls one of its two seams
     let mut kept = [false; 2];
+    let store = |kept: &mut [bool; 2], v: i32| {
+        if v & 0xffff == closure {
+            kept[0] |= v & gen_bit != 0;
+            kept[1] |= v & (gen_bit | async_bit) == async_bit;
+        }
+    };
+    for v in unit.iter().flat_map(|p| &p.facts.header_stores) {
+        store(&mut kept, *v);
+    }
     for i in module
         .funcs
         .iter()
@@ -92,10 +107,7 @@ fn fn_kind_stubs<F: ObjectFormat, I: Glue>(module: &Module) -> Vec<GuardedStub> 
         .flat_map(|b| &b.insts)
     {
         match &i.kind {
-            InstKind::Store(Operand::ConstI32(v), _, 4) if *v & 0xffff == closure => {
-                kept[0] |= *v & gen_bit != 0;
-                kept[1] |= *v & (gen_bit | async_bit) == async_bit;
-            }
+            InstKind::Store(Operand::ConstI32(v), _, 4) => store(&mut kept, *v),
             InstKind::Call(f, _) => {
                 if let Some(k) = seam_of(f.0 as usize) {
                     kept[k / 2] = true;
@@ -103,6 +115,10 @@ fn fn_kind_stubs<F: ObjectFormat, I: Glue>(module: &Module) -> Vec<GuardedStub> 
             }
             _ => {}
         }
+    }
+    let unit_calls = unit.iter().flat_map(|p| &p.facts.calls);
+    for k in unit_calls.filter_map(|c| FN_KIND_SEAMS.iter().position(|s| *s == c.callee)) {
+        kept[k / 2] = true;
     }
     let mut stubs = Vec::new();
     for (k, sym) in FN_KIND_SEAMS.into_iter().enumerate() {
@@ -141,7 +157,12 @@ mod tests {
 
     /// The stubbed seams of `src`, unprefixed, in seam order.
     fn stubbed(src: &str) -> Vec<String> {
-        fn_kind_stubs::<MachO, Arm64>(&lower(src))
+        stubbed_with(src, &[])
+    }
+
+    /// The same, the program linking a unit whose placed code is `unit`.
+    fn stubbed_with(src: &str, unit: &[PlacedFacts]) -> Vec<String> {
+        fn_kind_stubs::<MachO, Arm64>(&lower(src), unit)
             .into_iter()
             .map(|s| s.sym.trim_start_matches('_').to_string())
             .collect()
@@ -174,6 +195,34 @@ mod tests {
     fn an_async_mint_keeps_the_async_pair() {
         let src = "async function f() {}\nconst v: any = f\nconsole.log(typeof v)\n";
         assert_eq!(stubbed(src), seams(&[0, 1]));
+    }
+
+    /// A placed unit function's header store and seam call count as
+    /// the program's own.
+    #[test]
+    fn a_unit_s_mint_or_seam_call_keeps_its_pair() {
+        use torajs_unit_build::link_facts::{Call, FnFacts};
+        let closure = torajs_rc::Tag::Closure as i32;
+        let gen_bit = i32::from(torajs_rc::flags::FLAG_FN_GENERATOR) << 16;
+        let placed = |facts| PlacedFacts {
+            slot: 0,
+            symbol: "__tb_error__f".into(),
+            facts,
+        };
+        let mint = placed(FnFacts {
+            header_stores: vec![closure | gen_bit],
+            ..FnFacts::default()
+        });
+        assert_eq!(stubbed_with("console.log(1)\n", &[mint]), seams(&[2, 3]));
+        let call = placed(FnFacts {
+            calls: vec![Call {
+                callee: FN_KIND_SEAMS[2].to_string(),
+                has_body: false,
+                args: Vec::new(),
+            }],
+            ..FnFacts::default()
+        });
+        assert_eq!(stubbed_with("console.log(1)\n", &[call]), seams(&[0, 1]));
     }
 
     /// A declaration's static `getPrototypeOf` calls the generator

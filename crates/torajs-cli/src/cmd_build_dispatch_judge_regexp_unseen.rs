@@ -34,7 +34,7 @@ use crate::cmd_build_dispatch_judge_ctor_uses::{KEYED_READERS, Use, use_lists};
 
 /// The String.prototype / RegExp.prototype method names whose call
 /// can enter the protocol seam.
-const PROTOCOL_NAMES: [&[u8]; 7] = [
+pub(crate) const PROTOCOL_NAMES: [&[u8]; 7] = [
     b"match",
     b"matchAll",
     b"replace",
@@ -47,7 +47,7 @@ const PROTOCOL_NAMES: [&[u8]; 7] = [
 /// `__torajs_symbol_well_known` indexes of `Symbol.match`,
 /// `.matchAll`, `.replace`, `.search` and `.split` (torajs-core
 /// `WELL_KNOWN_SYMBOL_NAMES`, alphabetical).
-const PROTOCOL_SYMBOL_IDX: [i64; 5] = [6, 7, 8, 9, 11];
+pub(crate) const PROTOCOL_SYMBOL_IDX: [i64; 5] = [6, 7, 8, 9, 11];
 
 /// Symbol producers that never answer a protocol symbol.
 const OTHER_SYMBOLS: [&str; 6] = [
@@ -61,7 +61,7 @@ const OTHER_SYMBOLS: [&str; 6] = [
 
 /// Readers and calls beside [`KEYED_READERS`] whose operand 1 is a
 /// property key.
-const KEYED_CALLS: [&str; 4] = [
+pub(crate) const KEYED_CALLS: [&str; 4] = [
     "__torajs_any_index_method_call",
     "__torajs_builtin_proto_method_value",
     "__torajs_any_member_get_pair",
@@ -72,7 +72,8 @@ const KEYED_CALLS: [&str; 4] = [
 const PROTO_METHOD_VALUE: &str = "__torajs_builtin_proto_method_value";
 
 /// Calls that hand out values under keys the program never names.
-const KEY_WALKERS: [&str; 2] = ["__torajs_anyv_get_property_descriptors", "__torajs_proxy"];
+pub(crate) const KEY_WALKERS: [&str; 2] =
+    ["__torajs_anyv_get_property_descriptors", "__torajs_proxy"];
 
 /// True when some call in `module` can reach a protocol method under
 /// an id the judgment scan does not observe (see the module doc).

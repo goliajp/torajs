@@ -57,7 +57,7 @@ mod class_globals;
 mod class_globals_register;
 mod class_globals_shadow;
 mod class_globals_shadow_decls;
-mod class_globals_unit;
+pub(crate) mod class_globals_unit;
 mod class_private_touch;
 pub(crate) mod class_unit;
 mod class_unit_admit;

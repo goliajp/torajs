@@ -14,6 +14,7 @@ use crate::cmd_build_glue::Glue;
 use crate::cmd_build_synthesize::{
     USER_MAIN_SYM, synthesize_main_argv_wrapper, synthesize_obj_alloc, synthesize_obj_drop_sized,
 };
+use crate::cmd_build_units::Placed;
 
 /// Compile each SSA function to `I`'s machine code + per-fn reloc table.
 ///
@@ -36,7 +37,8 @@ use crate::cmd_build_synthesize::{
 /// distinguishes external declarations from internal definitions.
 pub(super) fn compile_module_funcs<F: ObjectFormat, I: Complete + Glue>(
     ssa_module: &Module,
-) -> (Vec<CompiledFunction>, Arc<UserLoops>) {
+    isa: torajs_target::Isa,
+) -> (Vec<CompiledFunction>, Arc<UserLoops>, Placed) {
     // Indexed by FuncId, like the `funcs` vec below.
     let facts = I::module_facts(ssa_module);
     let mut looped: Vec<(usize, Vec<(u32, u32)>)> = Vec::new();
@@ -72,6 +74,7 @@ pub(super) fn compile_module_funcs<F: ObjectFormat, I: Complete + Glue>(
             }
         })
         .collect::<Vec<_>>();
+    let placed = crate::cmd_build_units::place::<F>(ssa_module, isa, &mut funcs, &mut looped);
     for fid in &ssa_module.kept_fns {
         funcs[fid.0 as usize].exported = true;
     }
@@ -88,5 +91,5 @@ pub(super) fn compile_module_funcs<F: ObjectFormat, I: Complete + Glue>(
     let loops = (looped.into_iter())
         .map(|(i, l)| (funcs[i].name.clone(), l))
         .collect();
-    (funcs, loops)
+    (funcs, loops, placed)
 }

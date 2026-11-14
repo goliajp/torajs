@@ -113,7 +113,7 @@ const UNPLAIN_PREFIXES: [&str; 16] = [
 ];
 
 /// [`UNPLAIN_PREFIXES`] plus the prototype and RegExp-specific ones.
-fn makes_unplain(name: &str) -> bool {
+pub(crate) fn makes_unplain(name: &str) -> bool {
     UNPLAIN_PREFIXES.iter().any(|p| name.starts_with(p))
         || name.starts_with("__torajs_anyv_set_prototype_of")
         || name.starts_with("__torajs_anyv_get_proto_of")
@@ -183,14 +183,14 @@ impl CtorHandout {
 }
 
 /// What the judgment scan saw of the RegExp world.
-pub(crate) struct RegexpWorld {
+pub(crate) struct RegexpWorld<'a> {
     /// Any way into the world.
     pub(crate) world: bool,
     /// A call some [`CtorHandout`] hands one out.
     pub(crate) ctor: bool,
-    /// The judgment's own constructor-read verdict, when it computed
-    /// one (`Some(true)` also for any other ns-world entry).
-    pub(crate) ctor_read: Option<bool>,
+    /// The judgment's constructor-read verdict, worked out on first ask
+    /// (true also for any other ns-world entry).
+    pub(crate) ctor_read: &'a dyn Fn() -> bool,
     /// A way into the protocol seam other than from inside it: a
     /// protocol method id, the string symbol-dispatch gate, or a
     /// fallback trigger that can hide one
@@ -198,7 +198,8 @@ pub(crate) struct RegexpWorld {
     pub(crate) protocol_entry: bool,
     /// No hidden protocol id, no string symbol-dispatch gate (whose
     /// pattern may be any object carrying a RegExp-family method
-    /// cell) and no [`unplain_mid`].
+    /// cell), no [`unplain_mid`] and no call [`makes_unplain`] answers
+    /// for in the code a unit placed.
     pub(crate) plain_candidate: bool,
     /// The program may hold `@@match`
     /// ([`crate::cmd_build_dispatch_judge_match_symbol::MatchSymbolSource`]):
@@ -230,7 +231,7 @@ pub(crate) struct RegexpVerdict {
     pub(crate) ctor: bool,
 }
 
-impl RegexpWorld {
+impl RegexpWorld<'_> {
     pub(crate) fn verdict(&self, module: &Module, live: &[bool], diag: bool) -> RegexpVerdict {
         let (arm_bits, protocol, ctor) = if !self.world {
             (
@@ -251,10 +252,7 @@ impl RegexpWorld {
                 ctor: plain,
             };
         } else {
-            let ctor_read = self.ctor_read.unwrap_or_else(|| {
-                crate::cmd_build_dispatch_judge_ctor_reach::ctor_cell_reachable(module, live, diag)
-            });
-            (0, true, !ctor_read)
+            (0, true, !(self.ctor_read)())
         };
         RegexpVerdict {
             arm_bits,
@@ -276,9 +274,7 @@ impl RegexpWorld {
         if self.ctor || !self.plain_candidate {
             return false;
         }
-        let ctor_read = self.ctor_read.unwrap_or_else(|| {
-            crate::cmd_build_dispatch_judge_ctor_reach::ctor_cell_reachable(module, live, diag)
-        });
+        let ctor_read = (self.ctor_read)();
         let unplain_call = crate::cmd_build_dispatch_judge_callee::live_funcs(module, live)
             .flat_map(|f| &f.blocks)
             .flat_map(|b| &b.insts)

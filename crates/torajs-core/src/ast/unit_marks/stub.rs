@@ -26,6 +26,7 @@
 //! `TORAJS_UNIT_STUB_DIAG=1` prints how each program came out.
 
 use std::rc::Rc;
+use std::sync::Arc;
 
 use super::tags::UnitTags;
 
@@ -36,6 +37,9 @@ pub const ERROR_UNIT_FILE: &str = "error.unit";
 pub struct ErrorStub {
     /// The tags of the hierarchy's unit, when the switch asks for it.
     pub request: Option<Rc<UnitTags>>,
+    /// The unit's bytes, read once with `request`: the link places
+    /// the code of these, whatever the file holds by then.
+    pub bytes: Option<Arc<[u8]>>,
     /// How the injection came out under the switch; `None` with it off.
     pub outcome: Option<Outcome>,
     /// The injected classes whose prologue statements run in an init
@@ -125,12 +129,23 @@ pub fn init_name(class: &str) -> String {
     super::UnitSpec::named(super::ERROR_UNIT, 0).class_init_name(class)
 }
 
-/// The tags of the hierarchy's unit `TORAJS_BUILTIN_UNITS` asks for,
-/// read once: `None` when it is unset or empty. Only `error` names a
-/// unit a program links so far. A unit directory that holds no
-/// readable hierarchy unit, or unit tags (`tags`) of another unit, stop
-/// the build instead of reading the switch as off.
-pub(crate) fn from_env(tags: Option<&UnitTags>) -> Result<Option<Rc<UnitTags>>, String> {
+impl ErrorStub {
+    /// Read the hierarchy's unit `TORAJS_BUILTIN_UNITS` asks for into
+    /// `request` and `bytes`, once; both stay `None` when it is unset
+    /// or empty. Only `error` names a unit a program links so far. A
+    /// unit directory that holds no readable hierarchy unit, or unit
+    /// tags (`tags`) of another unit, stop the build instead of reading
+    /// the switch as off.
+    pub(crate) fn read_env(&mut self, tags: Option<&UnitTags>) -> Result<(), String> {
+        if let Some((unit, bytes)) = from_env(tags)? {
+            self.request = Some(Rc::new(unit));
+            self.bytes = Some(bytes.into());
+        }
+        Ok(())
+    }
+}
+
+fn from_env(tags: Option<&UnitTags>) -> Result<Option<(UnitTags, Vec<u8>)>, String> {
     let units = match std::env::var("TORAJS_BUILTIN_UNITS") {
         Ok(v) if !v.is_empty() => v,
         _ => return Ok(None),
@@ -158,7 +173,7 @@ pub(crate) fn from_env(tags: Option<&UnitTags>) -> Result<Option<Rc<UnitTags>>, 
             "TORAJS_UNIT_TAGS names the unit `{m}`, TORAJS_BUILTIN_UNITS the `error` unit"
         ));
     }
-    Ok(Some(Rc::new(unit)))
+    Ok(Some((unit, bytes)))
 }
 
 #[cfg(test)]

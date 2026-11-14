@@ -81,7 +81,7 @@ impl HookPremise {
 /// the `__proto__` setter as its `set`, and a `super[k](…)` call calls
 /// what it reads, a definer included, before any use of its answer
 /// is seen.
-const LITERAL_KEY_READERS: [&str; 3] = [GOPD, SUPER_PROP_CALL, SUPER_PROP_OPT_CALL];
+pub(crate) const LITERAL_KEY_READERS: [&str; 3] = [GOPD, SUPER_PROP_CALL, SUPER_PROP_OPT_CALL];
 
 /// The boxes of `f`'s string literals, and its any constants: a
 /// number, or a string of at most five bytes held in the box itself,

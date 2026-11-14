@@ -21,6 +21,12 @@ use super::unit_marks::UnitSpec;
 use super::unit_marks::stub::init_name;
 use super::{Ast, Expr, Stmt};
 
+/// The call main makes after the init of class `<C>` of a linked unit,
+/// `CLASS_WATCH_REGISTERED("<C>")`: the program watches the prototype
+/// the init registered when it watches prototypes at all, which the
+/// init, the unit's, cannot know.
+pub const CLASS_WATCH_REGISTERED: &str = "__torajs_class_watch_registered";
+
 /// One init per class of `classes`, from the prologue statements
 /// `prologue`, and the top-level statements of the program about one
 /// of them after its own (`Object.defineProperty(SuppressedError, …)`).
@@ -98,6 +104,11 @@ pub(super) fn linked_inits(ast: &mut Ast, prologue: &mut Vec<Stmt>) -> Vec<Stmt>
             args: Vec::new(),
         });
         out.push(Stmt::Expr(call));
+    }
+    for c in &classes {
+        let callee = ast.add_expr(Expr::Ident(CLASS_WATCH_REGISTERED.to_string()));
+        let args = vec![ast.add_expr(Expr::String(c.clone().into()))];
+        out.push(Stmt::Expr(ast.add_expr(Expr::Call { callee, args })));
     }
     out
 }

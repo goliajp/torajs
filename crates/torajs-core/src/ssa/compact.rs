@@ -185,6 +185,7 @@ fn each_side_fid(module: &mut Module, f: &mut impl FnMut(&mut FuncId)) {
         kept_fns: _,
         unit_entries: _,
         unit_code: _,
+        linked_unit: _,
         vd_binds: _,
         call_holds: _,
         strings: _,

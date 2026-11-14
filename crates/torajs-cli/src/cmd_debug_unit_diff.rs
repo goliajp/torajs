@@ -192,7 +192,13 @@ fn skipped(name: &str, init: &str) -> bool {
 /// (both sides of `--stub` box the same functions, one defined and one declared).
 fn program_reloc(m: &Module, r: &Reloc, boxed: bool) -> Norm {
     let indexed = |s: &str, p: &str| s.strip_prefix(p).and_then(|n| n.parse::<usize>().ok());
-    let name = |n: usize| m.func_name(FuncId(n as u32)).to_string();
+    // a runtime declaration as a link (and a unit) names it; a unit's function as itself
+    let link = Target::host().map_or("", torajs_unit_build::emit_names::symbol_prefix);
+    let name = |n: usize| {
+        let id = FuncId(n as u32);
+        let runtime = m.funcs[n].is_declaration() && !m.unit_code.contains(&id);
+        [if runtime { link } else { "" }, m.func_name(id)].concat()
+    };
     let lit = |n: usize, k: &str| {
         let s = &m.strings[n];
         string_text(k, &s.bytes, s.is_latin1)

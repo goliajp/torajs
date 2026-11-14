@@ -133,6 +133,8 @@ fn fn_name(f: FnNameRow<'_>) -> FnName {
     FnName {
         func: f.func,
         name: f.name.into(),
+        arity: f.arity,
+        source: f.source,
     }
 }
 

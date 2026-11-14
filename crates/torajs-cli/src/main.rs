@@ -40,7 +40,9 @@ mod cmd_build_dispatch_judge_regexp_unseen;
 #[cfg(test)]
 mod cmd_build_dispatch_judge_regexp_unseen_tests;
 mod cmd_build_dispatch_judge_regexp_world;
+mod cmd_build_dispatch_judge_scan;
 mod cmd_build_dispatch_judge_synth_error;
+mod cmd_build_dispatch_judge_unit;
 mod cmd_build_dispatch_stubs;
 mod cmd_build_elide;
 mod cmd_build_elide_class;
@@ -61,6 +63,7 @@ mod cmd_build_twin_rows;
 mod cmd_build_twin_rows_judge;
 #[cfg(test)]
 mod cmd_build_twin_rows_tests;
+mod cmd_build_units;
 mod cmd_build_value_escape;
 mod cmd_build_value_escape_slots;
 #[cfg(test)]

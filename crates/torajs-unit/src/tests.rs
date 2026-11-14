@@ -245,10 +245,14 @@ pub(crate) fn sample() -> Unit {
             FnName {
                 func: 0,
                 name: s("on"),
+                arity: 2,
+                source: Some(1),
             },
             FnName {
                 func: 1,
                 name: s("emit"),
+                arity: 1,
+                source: None,
             },
         ],
         functions,

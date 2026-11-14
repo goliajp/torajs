@@ -25,6 +25,14 @@ pub fn shape_text(t: ShapeTables<'_>, sid: StructId) -> String {
     out
 }
 
+/// The text of the type `ty`, its layouts, arrays and signatures
+/// spelled out as [`shape_text`] spells them.
+pub fn type_text(t: ShapeTables<'_>, ty: Type) -> String {
+    let mut out = String::new();
+    spell(t, ty, &mut Vec::new(), &mut out);
+    out
+}
+
 fn layout(t: ShapeTables<'_>, sid: StructId, open: &mut Vec<StructId>, out: &mut String) {
     if let Some(up) = open.iter().rev().position(|s| *s == sid) {
         let _ = write!(out, "^{up}");

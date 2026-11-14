@@ -30,15 +30,13 @@
 use torajs_core::ssa::{InstKind, Module};
 use torajs_rc::any_method_family as fam;
 
-use crate::cmd_build_dispatch_judge_buffer_world::BufferWorld;
 use crate::cmd_build_dispatch_judge_callee::{CalleeMemo, observe_mid, tail_method_slots};
-use crate::cmd_build_dispatch_judge_code_entry::CodeEntry;
-use crate::cmd_build_dispatch_judge_ns_static::judge_ns_static;
-use crate::cmd_build_dispatch_judge_obj_world::COERCION_KEEP;
 use crate::cmd_build_dispatch_judge_regexp_escape::typed_regexp_opens;
-use crate::cmd_build_dispatch_judge_regexp_world::REGEXP_TAG;
 use crate::cmd_build_dispatch_judge_regexp_world::{RegexpWorld, enters_protocol, unplain_mid};
+use crate::cmd_build_dispatch_judge_scan::Seen;
 use crate::cmd_build_dispatch_judge_synth_error::is_synth_error_fn;
+use crate::cmd_build_dispatch_judge_unit::UnitReads;
+use crate::cmd_build_units::PlacedFacts;
 
 /// Mid-carrying dispatch intrinsics: (symbol, index of the mid in
 /// the call's operand list). Closed set — every ssa_lower site that
@@ -239,35 +237,22 @@ pub(crate) struct DispatchJudgment {
     pub offer_buffer_stubs: bool,
 }
 
-/// Scan the lowered module's fns the link keeps (`live`, by FuncId)
-/// and judge the stub set. Returns the no-stub judgment (bits 0) on
-/// any conservative-fallback trigger.
-pub(crate) fn judge(module: &Module, live: &[bool]) -> DispatchJudgment {
+/// Scan the lowered module's fns the link keeps (`live`, by FuncId),
+/// and the calls of the unit functions placed into the program that
+/// the link keeps (`unit`), and judge the stub set. Returns the
+/// no-stub judgment (bits 0) on any conservative-fallback trigger.
+pub(crate) fn judge(module: &Module, live: &[bool], unit: &[PlacedFacts]) -> DispatchJudgment {
     let diag_env = std::env::var_os("TORAJS_DISPATCH_JUDGE_DIAG");
     let diag = diag_env.as_deref().is_some_and(|v| v != "0");
     // level 2: dump every distinct runtime symbol the module calls.
     let diag_syms = diag_env.as_deref().is_some_and(|v| v == "2");
     let mut seen_syms: Vec<String> = Vec::new();
-    let mut observed: Vec<i64> = Vec::new();
-    let mut keep_bits: u16 = 0;
-    let mut fallback = false;
-    let mut ns_world = false;
-    let mut print_world = false;
-    let mut printer_ref = false;
-    let mut any_writer = false;
-    let mut typed_arr_print = false;
-    let mut symbol_gate = false;
-    let (mut regexp_world, mut regexp_ctor, mut regexp_typed) = (false, false, false);
-    let mut buffer = BufferWorld::default();
-    let mut code_entry = CodeEntry::default();
-    // (`@@match` reached directly, some symbol minted)
-    let mut match_symbol = (false, false);
-
+    let mut seen = Seen::default();
     let mut memo = CalleeMemo::new(module);
     for f in crate::cmd_build_dispatch_judge_callee::live_funcs(module, live) {
-        let synth_error_fn = is_synth_error_fn(&f.name);
+        let caller = (f.name.as_str(), is_synth_error_fn(&f.name));
         for slot in tail_method_slots(f) {
-            observe_mid(slot, &mut observed, &mut fallback);
+            observe_mid(slot, &mut seen.observed, &mut seen.fallback);
         }
         for b in &f.blocks {
             for inst in &b.insts {
@@ -280,59 +265,46 @@ pub(crate) fn judge(module: &Module, live: &[bool]) -> DispatchJudgment {
                     eprintln!("[judge] sym: {} calls {name}", f.name);
                     seen_syms.push(name.to_string());
                 }
-                let facts = memo.get(module, *fid);
-                // a coercion, or constructing a native error from
-                // user-visible code: its message coercion can reach
-                // user objects. (Synth-internal edges — the factory
-                // calling its own ctor — don't count.)
-                if !synth_error_fn && (facts.synth_error || facts.coercion) {
-                    if diag && keep_bits & COERCION_KEEP != COERCION_KEEP {
-                        eprintln!("[judge] coercion keep: {} calls {name}", f.name);
-                    }
-                    keep_bits |= COERCION_KEEP;
-                }
-                if let Some(pos) = facts.mid_slot {
-                    observe_mid(args.get(pos), &mut observed, &mut fallback);
-                }
-                if facts.ns_static_cell {
-                    judge_ns_static(args, diag, &mut keep_bits, &mut print_world, &mut fallback);
-                }
-                symbol_gate |= facts.symbol_gate;
-                regexp_ctor |= facts.ctor_handout.hands_out(args, |t| t == REGEXP_TAG);
-                buffer.observe(facts, args);
-                code_entry.observe(name, facts, args);
-                (facts.match_symbol).observe(facts.ctor_handout, args, &mut match_symbol);
-                regexp_world |= facts.opens_regexp_world;
-                regexp_typed |= facts.mints_regexp;
-                ns_world |= facts.ns_world;
-                if facts.fallback {
-                    if diag {
-                        eprintln!("[judge] fallback trigger: {name}");
-                    }
-                    fallback = true;
-                }
-                let bits = facts.family_bits;
-                if diag && keep_bits & bits != bits {
-                    eprintln!("[judge] prefix keep: {name} -> {bits:#b}");
-                }
-                keep_bits |= bits;
-                print_world |= facts.print_world;
-                any_writer |= facts.any_writer;
-                typed_arr_print |= facts.typed_arr_print;
-                // user code somehow calls an arm seam directly — not
-                // a shape we emit today; refuse to stub it.
-                printer_ref |= facts.arm_sym;
+                seen.call(caller, name, memo.get(module, *fid), args, diag);
             }
         }
     }
+    let unit = UnitReads::of(&mut seen, unit, live, diag);
+    let Seen {
+        mut observed,
+        mut keep_bits,
+        mut fallback,
+        mut ns_world,
+        mut print_world,
+        printer_ref,
+        any_writer,
+        typed_arr_print,
+        symbol_gate,
+        mut regexp_world,
+        regexp_ctor,
+        regexp_typed,
+        buffer,
+        code_entry,
+        match_symbol,
+    } = seen;
 
-    regexp_world = regexp_world || typed_regexp_opens(module, live, regexp_typed, diag);
+    regexp_world = regexp_world
+        || unit.flags.regexp_escapes
+        || typed_regexp_opens(module, live, regexp_typed, diag);
     if !ns_world && !fallback {
-        ns_world =
-            crate::cmd_build_dispatch_judge_ctor_reach::ctor_cell_reachable(module, live, diag);
+        ns_world = crate::cmd_build_dispatch_judge_ctor_reach::ctor_cell_reachable(
+            module, live, &unit, diag,
+        );
     }
     // computed just above unless a fallback trigger skipped it
-    let ctor_read = (ns_world || !fallback).then_some(ns_world);
+    let known = (ns_world || !fallback).then_some(ns_world);
+    let reach = std::cell::OnceCell::new();
+    let ctor_read = || {
+        *reach.get_or_init(|| {
+            let walk = crate::cmd_build_dispatch_judge_ctor_reach::ctor_cell_reachable;
+            known.unwrap_or_else(|| walk(module, live, &unit, diag))
+        })
+    };
     if any_writer && typed_arr_print {
         if diag {
             eprintln!("[judge] props-face keep: any writer + typed array printer");
@@ -377,13 +349,19 @@ pub(crate) fn judge(module: &Module, live: &[bool]) -> DispatchJudgment {
     // program spells or cannot pin
     let unseen = fallback
         && (regexp_world || regexp_ctor)
-        && crate::cmd_build_dispatch_judge_regexp_unseen::unseen_protocol_call(module, live, diag);
+        && (unit.flags.unseen_protocol
+            || crate::cmd_build_dispatch_judge_regexp_unseen::unseen_protocol_call(
+                module, live, diag,
+            ));
     let rx = RegexpWorld {
         world: regexp_world || regexp_ctor,
         ctor: regexp_ctor,
-        ctor_read,
+        ctor_read: &ctor_read,
         protocol_entry: unseen || symbol_gate || observed.iter().any(|&m| enters_protocol(m)),
-        plain_candidate: !unseen && !symbol_gate && !observed.iter().any(|&m| unplain_mid(m)),
+        plain_candidate: !unseen
+            && !symbol_gate
+            && !unit.flags.unplain
+            && !observed.iter().any(|&m| unplain_mid(m)),
         // a minted symbol's `constructor` read is the Symbol ctor
         match_symbol: match_symbol.0 || (match_symbol.1 && (ns_world || fallback)),
     }

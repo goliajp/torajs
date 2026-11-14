@@ -148,7 +148,10 @@ impl Out {
         }
         for f in &u.fn_names {
             let [off, len] = self.name(&f.name);
-            self.push(Section::FnNames, &[f.func, off, len]);
+            self.push(
+                Section::FnNames,
+                &[f.func, off, len, f.arity, opt(f.source)],
+            );
         }
         self.functions(&u.functions);
         for r in &u.data_relocs {
