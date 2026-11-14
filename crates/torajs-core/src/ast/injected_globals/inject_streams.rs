@@ -130,6 +130,13 @@ pub(super) fn inject(ast: &mut Ast, signal: Option<&'static str>) -> Vec<&'stati
         .map(|b| b.class)
         .collect();
     super::streams_ann::fill_defaults(ast, &generic);
+    // lib.dom declares these three generic too; their type argument
+    // names the chunk, which they hold as `any`
+    let plain: Vec<&str> = (classes.iter())
+        .filter(|b| !b.own && [R_READER, R_CTL, W_WRITER].contains(&b.class))
+        .map(|b| b.class)
+        .collect();
+    super::streams_ann::drop_args(ast, &plain);
     classes.iter().map(|b| b.class).collect()
 }
 
