@@ -75,6 +75,8 @@ pub mod frame;
 pub(crate) mod iter_src;
 pub mod layout;
 pub mod layout_bag;
+#[cfg(test)]
+mod layout_table_stub;
 pub mod map;
 pub mod obj_drop;
 pub(crate) mod promise;
@@ -129,5 +131,17 @@ pub static __torajs_weakref_active: std::sync::atomic::AtomicU64 =
 pub unsafe extern "C" fn __torajs_weakref_target_dying(_target: *mut core::ffi::c_void) {
     panic!(
         "torajs-cycle unit-test stub: __torajs_weakref_target_dying should not be called from cargo test paths"
+    );
+}
+
+/// A test that buffers cells reaches the collector, whose deferred
+/// finalization releases strings; no test gets that far.
+/// # Safety
+/// Never called; any call panics.
+#[cfg(test)]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn __torajs_str_drop(_s: *mut core::ffi::c_void) {
+    panic!(
+        "torajs-cycle unit-test stub: __torajs_str_drop should not be called from cargo test paths"
     );
 }

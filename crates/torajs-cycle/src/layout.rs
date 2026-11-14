@@ -193,15 +193,15 @@ pub const CLASS_LAYOUT_FLAG_LEAF: u32 = 4;
 //   - In the production (`tr build`) path the table lives in the
 //     binary's read-only data segment; the cycle collector is the only
 //     reader and the runtime is single-threaded.
-//   - In cargo-test the table is an empty stub (n_children = 0,
-//     child_offsets = null) — no one ever reads past the head field.
+//   - In cargo-test the table is a read-only stub of childless rows
+//     (`layout_table_stub`).
 // Cycle collector code must NEVER mutate through `child_offsets`.
 unsafe impl Sync for ClassLayout {}
 
 // `__torajs_class_layouts` / `__torajs_n_class_layouts` are emitted
 // by torajs-link into every `tr build` user binary.
-// At cargo test time they don't exist — we stub them with empty
-// definitions so the test binary links. Marking the cfg(test) versions
+// At cargo test time they don't exist — `layout_table_stub` defines
+// them so the test binary links. Marking the cfg(test) versions
 // `#[no_mangle]` makes them claim the symbol; at `tr build` link the
 // real emitted ones take over (these compile to nothing for that
 // pathway).
@@ -212,17 +212,7 @@ unsafe extern "C" {
 }
 
 #[cfg(test)]
-#[unsafe(no_mangle)]
-pub static __torajs_n_class_layouts: u32 = 0;
-#[cfg(test)]
-#[unsafe(no_mangle)]
-pub static __torajs_class_layouts: ClassLayout = ClassLayout {
-    n_children: 0,
-    flags: 0,
-    child_offsets: core::ptr::null(),
-    field_metadata_ptr: core::ptr::null(),
-    method_table_ptr: core::ptr::null(),
-};
+pub use crate::layout_table_stub::{__torajs_class_layouts, __torajs_n_class_layouts};
 
 /// # Safety
 /// `h` points at a live `HeapHeader`.
@@ -435,7 +425,7 @@ pub unsafe fn layout_for_class_obj(p: *mut c_void) -> *const ClassLayout {
     // `&raw const` keeps this safe to take across cfg branches; the
     // pointer arithmetic + caller's eventual deref are the unsafe
     // parts (and live in `mark_gray` etc).
-    let table: *const ClassLayout = &raw const __torajs_class_layouts;
+    let table = (&raw const __torajs_class_layouts).cast::<ClassLayout>();
     unsafe { table.add((tag - 1) as usize) }
 }
 

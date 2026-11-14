@@ -31,11 +31,10 @@
 
 use core::ffi::c_void;
 
-use crate::buffer::{__torajs_cycle_buffer, bagless_leaf};
+use crate::buffer::__torajs_cycle_buffer;
 use crate::cell_free::free_class_cell;
 use crate::layout::{
-    COLOR_BLACK, FLAG_BUFFERED, HeapHeader, OBJ_PROPS_OFF, is_class_obj, layout_for_class_obj,
-    set_color,
+    COLOR_BLACK, FLAG_BUFFERED, HeapHeader, OBJ_PROPS_OFF, layout_for_class_obj, set_color,
 };
 
 unsafe extern "C" {
@@ -60,12 +59,9 @@ pub unsafe extern "C" fn __torajs_obj_drop_rc(p: *mut c_void) {
     }
     if unsafe { __torajs_rc_dec(p) } == 0 {
         // Still referenced — a potential cycle root (the typed path
-        // buffers here too). A static literal is never one: the
-        // buffer's walkability test refuses it. A leaf row without a
-        // bag is refused here, before the call.
-        if !unsafe { is_class_obj(p) && bagless_leaf(p) } {
-            unsafe { __torajs_cycle_buffer(p) };
-        }
+        // buffers here too). The buffer's walkability test refuses a
+        // static literal and a leaf row without a bag.
+        unsafe { __torajs_cycle_buffer(p) };
         return;
     }
     // weak observers were already told by dec_ref on the way to zero

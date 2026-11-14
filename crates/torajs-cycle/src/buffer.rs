@@ -21,8 +21,9 @@ use std::sync::atomic::{AtomicPtr, AtomicU32, Ordering};
 
 use crate::layout::{
     CLASS_LAYOUT_FLAG_LEAF, COLOR_PURPLE, FLAG_BUFFERED, HeapHeader, OBJ_PROPS_OFF,
-    has_walkable_children, is_class_obj, layout_for_class_obj, nan_box_is_cell_like, set_color,
+    layout_for_class_obj, nan_box_is_cell_like, set_color,
 };
+use crate::walkable::walkable;
 
 /// Floor of the buffer length at which `cycle_buffer` triggers a
 /// synchronous collect before returning (`runtime_cycle.c`'s fixed
@@ -199,10 +200,8 @@ pub unsafe extern "C" fn __torajs_cycle_buffer(p: *mut c_void) {
     if unsafe { (*h).flags } & FLAG_BUFFERED != 0 {
         return;
     }
-    // a walkable class cell may still close no cycle: its row's and its
-    // bag's to say. Asked after the walkability test, so every other
-    // cell (a frame, a closure) pays nothing for it.
-    if !unsafe { has_walkable_children(p) } || unsafe { is_class_obj(p) && bagless_leaf(p) } {
+    // a class cell may still close no cycle: its row's and its bag's to say
+    if !unsafe { walkable(p, |p| !bagless_leaf(p)) } {
         return;
     }
     unsafe {
@@ -331,5 +330,40 @@ mod tests {
         unsafe { __torajs_cycle_unbuffer(p[2]) };
         assert_eq!(len(), 1);
         assert!(cells.iter().skip(1).all(|h| h.flags & FLAG_BUFFERED == 0));
+    }
+
+    /// A class cell of the stub table's row `tag`, holding `bag`.
+    fn class_cell(tag: u32, bag: *mut c_void) -> Box<[u64; 6]> {
+        let mut c = Box::new([0u64; 6]);
+        c[0] = (crate::layout::TAG_OBJ as u64) << 32 | 2;
+        c[1] = tag as u64;
+        c[OBJ_PROPS_OFF / 8] = bag as u64;
+        c
+    }
+
+    #[test]
+    fn a_bagless_leaf_cell_is_refused_and_every_other_class_cell_buffered() {
+        use crate::layout_table_stub::{LEAF_TAG, OPEN_TAG};
+        let mut bag = [0u64; 4];
+        let bag = bag.as_mut_ptr() as *mut c_void;
+        let mut cells = [
+            class_cell(LEAF_TAG, ptr::null_mut()),
+            class_cell(LEAF_TAG, bag),
+            class_cell(OPEN_TAG, ptr::null_mut()),
+        ];
+        let p: Vec<*mut c_void> = (cells.iter_mut())
+            .map(|c| c.as_mut_ptr() as *mut c_void)
+            .collect();
+        let leaf: Vec<bool> = p.iter().map(|&c| unsafe { bagless_leaf(c) }).collect();
+        assert_eq!(leaf, [true, false, false]);
+        for &c in &p {
+            unsafe { __torajs_cycle_buffer(c) };
+        }
+        let mut seen = Vec::new();
+        for_each(|c| seen.push(c));
+        assert_eq!(seen, [p[1], p[2]]);
+        let flagged = |c: *mut c_void| unsafe { (*(c as *const HeapHeader)).flags } & FLAG_BUFFERED;
+        assert_eq!(flagged(p[0]), 0);
+        assert_ne!(flagged(p[1]), 0);
     }
 }
