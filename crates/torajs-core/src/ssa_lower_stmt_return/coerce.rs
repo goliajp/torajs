@@ -237,6 +237,16 @@ fn arr_into_ret(
     if arr_any_slot_takes_any(ctx, ctx.f.ret, actual) {
         return share_any_into_arr_any_slot(ctx, ctx.f.ret, op, true);
     }
+    // a typed array handed back through an `any[]` return keeps its
+    // raw-slot layout, as at the let-decl's container widen: its elem
+    // kind is marked so the caller's kind-aware readers rebox the slots
+    if let (Type::Arr(want), Type::Arr(got)) = (ctx.f.ret, actual)
+        && ctx.arr_layouts[want.0 as usize] == Type::Any
+        && ctx.arr_layouts[got.0 as usize] != Type::Any
+    {
+        ctx.emit_arr_mark_kind(&op);
+        return op;
+    }
     let (v, converted) =
         crate::ssa_lower_stmt_let_decl::maybe_arr_any_to_typed(ctx, ctx.f.ret, eid, op);
     if converted {
