@@ -3,12 +3,12 @@
 
 use core::ops::Range;
 
-use super::buffers::RecvBuf;
 use super::handshake::{self, key_update_message};
 use super::state::{Closing, Link, State, key_worn_out};
 use crate::alert::{Alert, AlertDescription, AlertLevel};
 use crate::client::ServerCertVerifier;
 use crate::codec::split_handshake_message;
+use crate::conn::RecvBuf;
 use crate::error::Error;
 use crate::record::{ContentType, HEADER_LEN, RecordHeader};
 

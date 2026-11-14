@@ -54,6 +54,7 @@
 
 mod facts;
 mod family;
+mod held_struct;
 mod objlit;
 mod push;
 mod scalar;
@@ -147,6 +148,9 @@ struct Walker<'a> {
     /// The module's top-level bindings, which a named function body
     /// starts from.
     module: HashMap<String, Binding>,
+    /// The program's type tables, built for the first annotated binding
+    /// whose initializer holds `any` in a field (`held_struct`).
+    alias_tables: OnceCell<crate::check_pipeline::TypeAliasTables>,
     /// Lifted bodies being walked from their closure site (a closure
     /// made inside its own body is not re-entered).
     entered: HashSet<&'a str>,
@@ -167,6 +171,13 @@ impl Walker<'_> {
         // promise one over an untyped promise takes its face (`widens`)
         if let (Some(ann), Some(types)) = (ann, self.types)
             && crate::check_stmt_let_decl::any_promise_slot::widens(ann, init, self.ast, types)
+        {
+            self.out.insert(init);
+        }
+        // an object annotation over an object hiding `any` from it holds
+        // the box (`held_struct`)
+        if let (Some(ann), Some(types)) = (ann, self.types)
+            && held_struct::widens(self.ast, &self.alias_tables, (ann, init), types)
         {
             self.out.insert(init);
         }

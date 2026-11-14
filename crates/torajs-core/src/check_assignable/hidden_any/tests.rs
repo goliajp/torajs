@@ -9,14 +9,14 @@ fn check_src(src: &str) -> Result<(), String> {
 const H: &str = "type P = { b: { k: number } };\n\
                  const h: { b: any } = { b: { k: 7 } };\n";
 
+/// The binding holds `h` as a box and reads its members by name
+/// (`let_widen`'s `held_struct`).
 #[test]
-fn annotated_binding_of_another_object_refuses() {
+fn annotated_binding_of_another_object_is_admitted() {
     let src = format!("{H}const q: P = h;\nconsole.log(q.b.k);\n");
-    let err = check_src(&src).expect_err(&src);
-    assert!(
-        err.contains(&super::refusal("binding")),
-        "{src}\nwrong refusal: {err}"
-    );
+    if let Err(e) = check_src(&src) {
+        panic!("{src}\nmust be admitted, got: {e}");
+    }
 }
 
 #[test]
@@ -113,17 +113,46 @@ fn a_field_write_refuses() {
 }
 
 #[test]
-fn each_written_source_refuses() {
-    let at = "binding";
-    refused_at(
-        "const m: any = { k: 9 };\nconst h = { b: m };\nconst q: P = h;\n",
-        at,
-    );
-    refused_at("const h = { b: { k: 1 } as any };\nconst q: P = h;\n", at);
-    refused_at(
-        "const m = { k: 1 } as any;\nlet h = { b: m };\nconst q: P = h;\n",
-        at,
-    );
+fn an_annotated_binding_of_each_written_source_is_admitted() {
+    admitted("const m: any = { k: 9 };\nconst h = { b: m };\nconst q: P = h;\n");
+    admitted("const h = { b: { k: 1 } as any };\nconst q: P = h;\n");
+    admitted("const m = { k: 1 } as any;\nlet h = { b: m };\nlet q: P = h;\n");
+    admitted(&format!(
+        "{E}const q: P = h;\nconsole.log(q.b.k, q === h);\n"
+    ));
+}
+
+#[test]
+fn an_annotated_binding_hiding_any_holds_the_box() {
+    for body in [
+        format!("{E}const q: P = h;\n"),
+        format!("{MKH}const s = mkh();\nconst q: P = s;\n"),
+    ] {
+        let src = format!("{X}{body}console.log(q.b.k);\n");
+        let tokens = crate::lexer::tokenize(&src).expect("lex");
+        let mut ast = crate::parser::parse(&src, &tokens).expect("parse");
+        crate::ast::desugar_classes(&mut ast);
+        crate::ast::lift_arrow_fns(&mut ast);
+        let (_, types) = crate::check::check_with_types(&ast).expect("admitted");
+        let widened = crate::let_widen::collect_cross_type_widen_inits(&ast, Some(&types));
+        let held = (ast.stmts.iter()).any(|s| {
+            matches!(s, crate::ast::Stmt::LetDecl { name, init, .. }
+                if name == "q" && widened.contains(init))
+        });
+        assert!(held, "{src}\n`q` must hold the box");
+    }
+}
+
+#[test]
+fn a_literal_initializer_is_not_held() {
+    let src = format!("{X}const m: any = {{ k: 9 }};\nconst q: P = {{ b: m }};\n");
+    let tokens = crate::lexer::tokenize(&src).expect("lex");
+    let mut ast = crate::parser::parse(&src, &tokens).expect("parse");
+    crate::ast::desugar_classes(&mut ast);
+    crate::ast::lift_arrow_fns(&mut ast);
+    let (_, types) = crate::check::check_with_types(&ast).expect("admitted");
+    let widened = crate::let_widen::collect_cross_type_widen_inits(&ast, Some(&types));
+    assert!(widened.is_empty(), "{src}\nwidened {widened:?}");
 }
 
 #[test]

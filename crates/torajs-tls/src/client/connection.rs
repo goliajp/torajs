@@ -2,7 +2,6 @@
 //! buffers the caller owns.
 
 mod accessors;
-mod buffers;
 mod handshake;
 mod outgoing;
 mod records;
@@ -13,10 +12,10 @@ use core::fmt;
 
 pub use outgoing::KeyUpdateRequest;
 
-use buffers::RecvBuf;
 use state::{Closing, Link, State};
 
 use super::ServerCertVerifier;
+use crate::conn::RecvBuf;
 use crate::error::Error;
 use crate::record::MIN_BUFFER_LEN;
 

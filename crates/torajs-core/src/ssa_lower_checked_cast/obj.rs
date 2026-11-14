@@ -27,7 +27,7 @@
 //! class rooted in an exotic builtin.
 
 use crate::ast::ExprId;
-use crate::check_type_ann::strip_nullish;
+use crate::check_type_ann::{compiler_spelled, strip_nullish};
 use crate::ssa::{InstKind, Operand, StructId, Type};
 use crate::ssa_lower::LowerCtx;
 
@@ -265,7 +265,7 @@ impl LowerCtx<'_> {
             return false;
         };
         let base = strip_nullish(&elem).trim();
-        !(base.starts_with("__") && !base.starts_with("__inlobj(")) && self.casts_into(sid, &elem)
+        !(compiler_spelled(base) && !base.starts_with("__inlobj(")) && self.casts_into(sid, &elem)
     }
 
     /// Whether a slot of layout `sid` annotated `ann` is cast
@@ -275,11 +275,11 @@ impl LowerCtx<'_> {
     }
 }
 
-/// A `__`-named type is one the compiler made (a generator's wrapper),
-/// never the program's own annotation; so is the empty shape inferred
-/// from an object built up from `{}`. A written object type literal is
-/// spelled `__inlobj(fields)`.
+/// A type a desugar pass made (a generator's wrapper,
+/// [`compiler_spelled`]) is never the program's own annotation; neither
+/// is the empty shape inferred from an object built up from `{}`. A
+/// written object type literal is spelled `__inlobj(fields)`.
 fn compiler_made(ann: &str) -> bool {
     let base = strip_nullish(ann).trim();
-    base == "__inlobj()" || (base.starts_with("__") && !base.starts_with("__inlobj("))
+    base == "__inlobj()" || (compiler_spelled(base) && !base.starts_with("__inlobj("))
 }

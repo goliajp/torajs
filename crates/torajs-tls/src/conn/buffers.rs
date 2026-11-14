@@ -1,4 +1,4 @@
-//! The two buffers a [`Connection`](super::Connection) borrows: received
+//! The two buffers a client or a server connection borrows: received
 //! bytes on one side, records to send on the other.
 
 use core::ops::Range;
@@ -15,16 +15,16 @@ use crate::record::{ContentType, HEADER_LEN, RecordCipher, RecordHeader};
 /// `buf[plain]` the content of an application data record not read yet;
 /// `plain` lies between `hs` and `start`, and while it is not empty no
 /// further record is processed.
-pub(super) struct RecvBuf<'b> {
-    pub(super) buf: &'b mut [u8],
-    pub(super) hs: usize,
-    pub(super) start: usize,
-    pub(super) end: usize,
-    pub(super) plain: Range<usize>,
+pub(crate) struct RecvBuf<'b> {
+    pub(crate) buf: &'b mut [u8],
+    pub(crate) hs: usize,
+    pub(crate) start: usize,
+    pub(crate) end: usize,
+    pub(crate) plain: Range<usize>,
 }
 
 impl<'b> RecvBuf<'b> {
-    pub(super) fn new(buf: &'b mut [u8]) -> Self {
+    pub(crate) fn new(buf: &'b mut [u8]) -> Self {
         RecvBuf {
             buf,
             hs: 0,
@@ -36,7 +36,7 @@ impl<'b> RecvBuf<'b> {
 
     /// Moves the unprocessed bytes down to just after the handshake bytes.
     /// Only while no application data waits.
-    pub(super) fn compact(&mut self) {
+    pub(crate) fn compact(&mut self) {
         if self.start > self.hs {
             self.buf.copy_within(self.start..self.end, self.hs);
             self.end -= self.start - self.hs;
@@ -46,7 +46,7 @@ impl<'b> RecvBuf<'b> {
 
     /// Appends the `content` of the record ending at `record_end` to the
     /// handshake bytes and drops the record.
-    pub(super) fn append_handshake(&mut self, content: Range<usize>, record_end: usize) {
+    pub(crate) fn append_handshake(&mut self, content: Range<usize>, record_end: usize) {
         let len = content.len();
         self.buf.copy_within(content, self.hs);
         self.hs += len;
@@ -55,13 +55,13 @@ impl<'b> RecvBuf<'b> {
     }
 
     /// Drops the record ending at `record_end`.
-    pub(super) fn skip_record(&mut self, record_end: usize) {
+    pub(crate) fn skip_record(&mut self, record_end: usize) {
         self.start = record_end;
         self.compact();
     }
 
     /// Drops the first `len` handshake bytes.
-    pub(super) fn consume_handshake(&mut self, len: usize) {
+    pub(crate) fn consume_handshake(&mut self, len: usize) {
         self.buf.copy_within(len..self.end, 0);
         self.hs -= len;
         self.start -= len;
@@ -70,14 +70,14 @@ impl<'b> RecvBuf<'b> {
 }
 
 /// The send buffer: `buf[start..end]` holds records not sent yet.
-pub(super) struct SendBuf<'b> {
+pub(crate) struct SendBuf<'b> {
     buf: &'b mut [u8],
     start: usize,
     end: usize,
 }
 
 impl<'b> SendBuf<'b> {
-    pub(super) fn new(buf: &'b mut [u8]) -> Self {
+    pub(crate) fn new(buf: &'b mut [u8]) -> Self {
         SendBuf {
             buf,
             start: 0,
@@ -86,13 +86,13 @@ impl<'b> SendBuf<'b> {
     }
 
     /// The records not sent yet.
-    pub(super) fn pending(&self) -> &[u8] {
+    pub(crate) fn pending(&self) -> &[u8] {
         &self.buf[self.start..self.end]
     }
 
     /// `len` bytes of the pending records were sent; `len` is at most
     /// their length.
-    pub(super) fn ack(&mut self, len: usize) {
+    pub(crate) fn ack(&mut self, len: usize) {
         self.start += len;
         if self.start == self.end {
             self.start = 0;
@@ -102,7 +102,7 @@ impl<'b> SendBuf<'b> {
 
     /// The free space after the pending records, which are first moved to
     /// the start of the buffer.
-    pub(super) fn room(&mut self) -> &mut [u8] {
+    pub(crate) fn room(&mut self) -> &mut [u8] {
         if self.start > 0 {
             self.buf.copy_within(self.start..self.end, 0);
             self.end -= self.start;
@@ -112,13 +112,13 @@ impl<'b> SendBuf<'b> {
     }
 
     /// `len` bytes written at the start of [`room`](Self::room) are records.
-    pub(super) fn commit(&mut self, len: usize) {
+    pub(crate) fn commit(&mut self, len: usize) {
         self.end += len;
     }
 
     /// Writes one record holding `content`: protected under `tx` when
     /// given, else unprotected. `false` when the record does not fit yet.
-    pub(super) fn put(
+    pub(crate) fn put(
         &mut self,
         tx: Option<&mut RecordCipher>,
         content_type: ContentType,

@@ -31,7 +31,7 @@ pub struct DnsName<'a>(&'a str);
 
 /// Longest name: 253 characters, the 255 bytes of a wire-format name less
 /// its first length byte and the root label.
-const MAX_NAME_LEN: usize = 253;
+pub(crate) const MAX_NAME_LEN: usize = 253;
 
 /// Longest label (RFC 1035 §2.3.4).
 const MAX_LABEL_LEN: usize = 63;

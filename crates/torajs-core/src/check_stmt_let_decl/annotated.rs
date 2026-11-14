@@ -3,7 +3,7 @@
 //! annotation takes, and whether its fn-typed face was recorded.
 
 use super::{any_layout_slot, apply_contextual_array_ann, fn_face_slot, held_any};
-use crate::ast::{Ast, ExprId};
+use crate::ast::{Ast, Expr, ExprId};
 use crate::check::{Checker, DiagPush, Type, face_slots};
 use crate::check_assignable::{hidden_any, is_assignable_to_resolved};
 use crate::check_type_ann::{resolve_type_ann_decl, unknown_type};
@@ -77,9 +77,14 @@ pub(super) fn declared_ty(
         return None;
     }
     // a fresh literal stores its members into the annotation's fields
-    // (`face_slots::record_objlit_stores` below); another object keeps
-    // its own layout under the binding
-    if let Some(at) = hidden_any::escape_at(checker, ast, &ann_ty, (init, &init_ty), "binding") {
+    // (`face_slots::record_objlit_stores` below), where a member may hide
+    // `any`; another object hiding it is held as a box (`let_widen`'s
+    // `held_struct`)
+    let literal = matches!(ast.get_expr(init), Expr::ObjectLit { .. } | Expr::Array(_));
+    if let Some(at) = literal
+        .then(|| hidden_any::escape_at(checker, ast, &ann_ty, (init, &init_ty), "binding"))
+        .flatten()
+    {
         checker.errors.push_err(hidden_any::refusal(at));
         return None;
     }

@@ -1,0 +1,8 @@
+function DataCloneError
+symbol DataCloneError
+port in message DataCloneError
+channel DataCloneError
+true [ 1, 2 ] true true true
+true 0 1 true
+true 8 true bad
+3 3

@@ -232,6 +232,23 @@ impl RecordCipher {
     /// header and the tag are overwritten with zeros, so no plaintext of a
     /// refused record reaches the caller.
     pub fn open(&mut self, record: &mut [u8]) -> Result<Opened, Error> {
+        match self.try_open(record) {
+            Ok(Some(opened)) => Ok(opened),
+            Ok(None) => {
+                self.failed = true;
+                Err(Error::BadRecordMac)
+            }
+            Err(error) => Err(error),
+        }
+    }
+
+    /// [`open`](Self::open), except that a record that fails
+    /// authentication, or whose fragment is shorter than a tag, gives
+    /// `None` and leaves the cipher as it was: open, at the same sequence
+    /// number; the bytes between its header and its tag are then zeros,
+    /// unless the fragment was shorter than a tag. A server skipping 0-RTT records it cannot read opens with
+    /// this (§4.2.10).
+    pub(crate) fn try_open(&mut self, record: &mut [u8]) -> Result<Option<Opened>, Error> {
         if self.failed {
             return Err(Error::BadRecordMac);
         }
@@ -249,39 +266,40 @@ impl RecordCipher {
             return Err(Error::RecordOverflow);
         }
         let mut nonce = self.nonce()?;
-        let opened = self.open_fragment(&nonce, &head, fragment);
+        let inner = self.authenticate(&nonce, &head, fragment);
         zeroize(&mut nonce);
-        if opened.is_err() {
-            self.failed = true;
-        }
-        opened
-    }
-
-    /// Opens a fragment that fits the length limits. Every error it
-    /// returns closes the cipher.
-    fn open_fragment(
-        &mut self,
-        nonce: &[u8; NONCE_LEN],
-        head: &[u8; HEADER_LEN],
-        fragment: &mut [u8],
-    ) -> Result<Opened, Error> {
-        let (inner, tag) = fragment
-            .split_last_chunk_mut::<TAG_LEN>()
-            .ok_or(Error::BadRecordMac)?;
-        let opened = match &self.engine {
-            Engine::Aes128Gcm(k) => k.open(nonce, head, inner, tag),
-            Engine::Aes256Gcm(k) => k.open(nonce, head, inner, tag),
-            Engine::ChaCha20Poly1305(k) => k.open(nonce, head, inner, tag),
+        let Some(inner) = inner else {
+            return Ok(None);
         };
-        opened.map_err(|_| Error::BadRecordMac)?;
         let parsed = parse_inner(inner);
         match parsed {
             Ok(_) => self.seq += 1,
             // a refused record hands no plaintext to the caller and takes
             // no sequence number, as when authentication fails
-            Err(_) => zeroize(inner),
+            Err(_) => {
+                zeroize(inner);
+                self.failed = true;
+            }
         }
-        parsed
+        parsed.map(Some)
+    }
+
+    /// Authenticates and decrypts a fragment that fits the length limits
+    /// in place; the decrypted `TLSInnerPlaintext`, or `None` when the
+    /// fragment is shorter than a tag or fails authentication.
+    fn authenticate<'r>(
+        &self,
+        nonce: &[u8; NONCE_LEN],
+        head: &[u8; HEADER_LEN],
+        fragment: &'r mut [u8],
+    ) -> Option<&'r mut [u8]> {
+        let (inner, tag) = fragment.split_last_chunk_mut::<TAG_LEN>()?;
+        let opened = match &self.engine {
+            Engine::Aes128Gcm(k) => k.open(nonce, head, inner, tag),
+            Engine::Aes256Gcm(k) => k.open(nonce, head, inner, tag),
+            Engine::ChaCha20Poly1305(k) => k.open(nonce, head, inner, tag),
+        };
+        opened.ok().map(|()| inner)
     }
 }
 

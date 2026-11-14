@@ -6,7 +6,9 @@
 //! A `Response` keeps its body as a whole string: `body` (a stream) is
 //! not modelled, and reading it from a response that has a body throws
 //! a `TypeError` saying so, as do `arrayBuffer`, `blob`, `bytes`,
-//! `formData` and `Response.redirect`. A body other than a string, a
+//! `formData` and `Response.redirect`; `arrayBuffer`, `blob` and
+//! `bytes` of a body still arriving read it first, so that an abort
+//! rejects them with the signal's reason. A body other than a string, a
 //! `BufferSource`, a `Blob`, a `FormData` or a stream converts to a
 //! string, as WebIDL's `USVString` member of `BodyInit` converts it;
 //! those named are refused the same way. The headers of a response a
@@ -377,7 +379,41 @@ const TEXT_PENDING: &str = r#"  text(): Promise<string> {
   static __pend(r: Response, body: Promise<string>): void {
     r.#pending = body;
   }
+  // the readers of bytes: a body still arriving is read, so that an
+  // abort rejects with the signal's reason; the bytes are not modelled
+  #unmodelled(name: string): Promise<any> {
+    const e = new TypeError("Response." + name + "() is not supported yet");
+    if (this.#pending === null) {
+      return Promise.reject(e);
+    }
+    if (this.#used) {
+      return Promise.reject(new TypeError("Body already used"));
+    }
+    if (this.#hasBody) {
+      this.#used = true;
+    }
+    const p: Promise<string> = this.#pending;
+    return p.then((t: string): any => {
+      throw e;
+    });
+  }
 "#;
+
+/// The readers of bytes of the full class with [`TEXT_PENDING`].
+const BYTES_PENDING: [(&str, &str); 3] = [
+    (
+        "arrayBuffer",
+        "  arrayBuffer(): Promise<any> {\n    return this.#unmodelled(\"arrayBuffer\");\n  }\n",
+    ),
+    (
+        "blob",
+        "  blob(): Promise<any> {\n    return this.#unmodelled(\"blob\");\n  }\n",
+    ),
+    (
+        "bytes",
+        "  bytes(): Promise<any> {\n    return this.#unmodelled(\"bytes\");\n  }\n",
+    ),
+];
 
 /// The full class's `clone` as [`TAIL_FULL`] spells it, and with the
 /// body still arriving shared by the clone.
@@ -405,10 +441,11 @@ pub(super) fn src(lean: Option<&Lean>, pends: bool) -> String {
     let Some(lean) = lean else {
         let mut out = [COMMON, FROM_FULL, CONVERSIONS, HEAD, TAKE_FULL, CTOR_FULL].concat();
         for (name, member) in MEMBERS {
-            out.push_str(if pends && name == "text" {
-                TEXT_PENDING
-            } else {
-                member
+            let reader = BYTES_PENDING.iter().find(|m| m.0 == name);
+            out.push_str(match (pends, reader) {
+                (true, _) if name == "text" => TEXT_PENDING,
+                (true, Some(m)) => m.1,
+                _ => member,
             });
         }
         if pends {
@@ -449,7 +486,7 @@ fn without_headers(part: &str, lean: &Lean) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::{CLONE, CLONE_PENDING, TEXT_PENDING, src};
+    use super::{BYTES_PENDING, CLONE, CLONE_PENDING, TEXT_PENDING, src};
 
     #[test]
     fn an_abortable_fetch_gets_the_pending_clone_and_text() {
@@ -457,6 +494,11 @@ mod tests {
         assert!(out.contains(CLONE_PENDING));
         assert!(!out.contains(CLONE));
         assert!(out.contains(TEXT_PENDING));
+        for (name, reader) in BYTES_PENDING {
+            assert!(out.contains(reader), "{name}");
+            let plain = format!("  {name}(): Promise<any> {{\n    return Promise.reject");
+            assert!(!out.contains(&plain), "{name}");
+        }
     }
 
     #[test]
@@ -464,5 +506,6 @@ mod tests {
         let out = src(None, false);
         assert!(out.contains(CLONE));
         assert!(!out.contains("#pending"));
+        assert!(!out.contains("#unmodelled"));
     }
 }

@@ -1,0 +1,9 @@
+used while reading true
+arrayBuffer rejected with the reason itself true
+arrayBuffer AbortError true The operation was aborted.
+arrayBuffer used true
+bytes AbortError true The operation was aborted.
+bytes used true
+blob AbortError true The operation was aborted.
+blob used true
+quick true

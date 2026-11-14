@@ -21,7 +21,10 @@
 use super::super::{Ast, toplevel_binds};
 use super::abort_src::{ABORT_SRC, ABORT_TIMEOUT_SRC};
 use super::event_kinds_src::{ERROR_SRC, REJECTION_SRC};
-use super::event_src::{CUSTOM_SRC, EVENT_SRC, NO_SIGNAL_CHECK, SIGNAL_CHECK, SIGNAL_FOLLOW};
+use super::event_src::{
+    CUSTOM_SRC, EVENT_SRC, NO_SIGNAL_CHECK, SIGNAL_CHECK, SIGNAL_FOLLOW, SIGNAL_LISTENING,
+};
+use super::inject_message::Want;
 
 pub(super) const EVENT: &str = "Event";
 pub(super) const TARGET: &str = "EventTarget";
@@ -38,9 +41,15 @@ pub(super) const REJECTION: &str = "PromiseRejectionEvent";
 /// classes; an `AbortSignal` is an `EventTarget`), none when nothing
 /// was injected, and the name the `AbortSignal` class is declared as
 /// when the abort classes were. `abort` asks for the abort classes
-/// whatever the program reads (an injected `Request` needs them).
+/// whatever the program reads (an injected `Request` needs them);
+/// `message` brings the message classes ([`super::inject_message`]),
+/// whose `MessageChannel` joins the answered names.
 #[inline(never)]
-pub(super) fn inject(ast: &mut Ast, abort: bool) -> (Vec<&'static str>, Option<&'static str>) {
+pub(super) fn inject(
+    ast: &mut Ast,
+    abort: bool,
+    message: Option<&Want>,
+) -> (Vec<&'static str>, Option<&'static str>) {
     let free = free_reads(ast);
     let read = |name: &str| {
         super::reads_through_global_object(ast, name) || free.iter().any(|n| n == name)
@@ -64,7 +73,8 @@ pub(super) fn inject(ast: &mut Ast, abort: bool) -> (Vec<&'static str>, Option<&
         ),
     ];
     let kind_read = kinds.iter().any(|k| k.0);
-    if !abort && !kind_read && !read(EVENT) && !read(TARGET) && global.is_none() {
+    let quiet = !abort && !kind_read && message.is_none();
+    if quiet && !read(EVENT) && !read(TARGET) && global.is_none() {
         return (Vec::new(), None);
     }
     let mut bindings = vec![
@@ -83,6 +93,12 @@ pub(super) fn inject(ast: &mut Ast, abort: bool) -> (Vec<&'static str>, Option<&
         }
         bindings.push(b);
     }
+    let mut channel = None;
+    if let Some(m) = message {
+        let (message_src, class) = super::inject_message::source(ast, m, &mut bindings);
+        src.push_str(&message_src);
+        channel = class;
+    }
     if let Some(g) = &global {
         src.push_str(&g.source(err, rej));
     }
@@ -99,6 +115,7 @@ pub(super) fn inject(ast: &mut Ast, abort: bool) -> (Vec<&'static str>, Option<&
     if abort {
         roots.push(bindings[3].class);
     }
+    roots.extend(channel);
     (roots, abort.then(|| bindings[2].class))
 }
 
@@ -108,12 +125,14 @@ fn classes_src(ast: &Ast, abort: bool, bindings: &mut Vec<Binding>) -> String {
     if !abort {
         return EVENT_SRC
             .replace("$SIGNAL_CHECK", NO_SIGNAL_CHECK)
-            .replace("$SIGNAL_FOLLOW", "");
+            .replace("$SIGNAL_FOLLOW", "")
+            .replace("$SIGNAL_LISTENING", "");
     }
     bindings.push(Binding::of(ast, SIGNAL, "__AbortSignal"));
     bindings.push(Binding::of(ast, CONTROLLER, "__AbortController"));
     let events = EVENT_SRC.replace("$SIGNAL_CHECK", SIGNAL_CHECK);
     let events = events.replace("$SIGNAL_FOLLOW", SIGNAL_FOLLOW);
+    let events = events.replace("$SIGNAL_LISTENING", SIGNAL_LISTENING);
     let timeout = if spells_timeout(ast) {
         ABORT_TIMEOUT_SRC
     } else {
@@ -125,14 +144,14 @@ fn classes_src(ast: &Ast, abort: bool, bindings: &mut Vec<Binding>) -> String {
 }
 
 /// The name an injected class is declared as.
-struct Binding {
-    class: &'static str,
+pub(super) struct Binding {
+    pub(super) class: &'static str,
     /// The program declares the name itself.
     own: bool,
 }
 
 impl Binding {
-    fn of(ast: &Ast, name: &'static str, hidden: &'static str) -> Binding {
+    pub(super) fn of(ast: &Ast, name: &'static str, hidden: &'static str) -> Binding {
         let own = toplevel_binds(ast, name) || super::declares_class(ast, name);
         Binding {
             class: if own { hidden } else { name },
@@ -166,7 +185,7 @@ mod tests {
     fn injected(src: &str) -> (bool, Ast) {
         let tokens = lexer::tokenize(src).expect("lexes");
         let mut ast: Ast = parser::parse(src, &tokens).expect("parses");
-        let done = !inject(&mut ast, false).0.is_empty();
+        let done = !inject(&mut ast, false, None).0.is_empty();
         (done, ast)
     }
 

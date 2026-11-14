@@ -271,7 +271,11 @@ function __sc_clone(value: any, options: any, n: number): any {
   }
   return out;
 }
+"#;
 
+/// The function itself, for a program that reads it; an injected
+/// `MessagePort` copies through the walk alone.
+pub(super) const PUBLIC: &str = r#"
 function structuredClone<__ScT, __ScO>(value: __ScT, options: __ScO): __ScT {
   return __sc_clone(value, options, arguments.length) as __ScT;
 }

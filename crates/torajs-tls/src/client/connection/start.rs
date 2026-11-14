@@ -4,11 +4,11 @@
 use torajs_crypto::cpu::CpuFeatures;
 use torajs_crypto::sha2::{Sha256, Sha384};
 
-use super::buffers::{RecvBuf, SendBuf};
 use super::state::{Hello, Link, State};
 use super::{Connection, handshake};
 use crate::client::flight::name_to_verify;
 use crate::client::{ClientHello, ServerCertVerifier, ServerCheck, ServerFlight};
+use crate::conn::{RecvBuf, SendBuf};
 use crate::error::Error;
 use crate::key_schedule::sealed::ByHash;
 use crate::key_schedule::{HashAlgorithm, Transcript};

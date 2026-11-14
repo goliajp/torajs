@@ -1,0 +1,7 @@
+message [ 1, 2 ] x 9 null 0 true
+true [object MessageEvent] false false false
+ports object TypeError true
+source object TypeError true
+empty ports ok
+no arguments TypeError true
+got hi true

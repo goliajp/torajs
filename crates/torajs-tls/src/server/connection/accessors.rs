@@ -1,0 +1,140 @@
+//! What a server [`Connection`] tells about itself: its progress, what
+//! it chose, and keying material exported from it.
+
+use super::Connection;
+use super::state::State;
+use crate::cipher_suite::CipherSuite;
+use crate::conn::Closing;
+use crate::error::Error;
+use crate::registry::{NamedGroup, SignatureScheme};
+
+impl<'c> Connection<'c, '_> {
+    /// Whether the handshake is still going on: until the client's
+    /// `Finished` checked out.
+    #[must_use]
+    pub const fn is_handshaking(&self) -> bool {
+        self.state.is_handshaking()
+    }
+
+    /// Whether the client sent `close_notify`: no more application data
+    /// will come.
+    #[must_use]
+    pub const fn peer_closed(&self) -> bool {
+        self.link.peer_closed
+    }
+
+    /// Whether [`close`](Self::close) was called.
+    #[must_use]
+    pub const fn is_closing(&self) -> bool {
+        !matches!(self.link.closing, Closing::Open)
+    }
+
+    /// The error that ended the connection, if any.
+    #[must_use]
+    pub const fn error(&self) -> Option<Error> {
+        match self.state {
+            State::Failed(error) => Some(error),
+            _ => None,
+        }
+    }
+
+    /// The cipher suite the server chose, once it answered the client.
+    #[must_use]
+    pub const fn cipher_suite(&self) -> Option<CipherSuite> {
+        self.link.suite
+    }
+
+    /// The group of the key exchange, once the server's `ServerHello`
+    /// went out.
+    ///
+    /// ```
+    /// use torajs_tls::server::Connection;
+    ///
+    /// /// One line on what the handshake settled, for a log.
+    /// fn summary(conn: &Connection<'_, '_>) -> String {
+    ///     let group = conn.key_exchange_group().map(|g| g.to_string());
+    ///     let scheme = conn.signature_scheme().map(|s| s.to_string());
+    ///     format!(
+    ///         "sni={} group={} retried={} signed_with={}",
+    ///         conn.server_name().unwrap_or("-"),
+    ///         group.as_deref().unwrap_or("-"),
+    ///         conn.hello_retried(),
+    ///         scheme.as_deref().unwrap_or("-"),
+    ///     )
+    /// }
+    /// ```
+    #[must_use]
+    pub const fn key_exchange_group(&self) -> Option<NamedGroup> {
+        self.link.group
+    }
+
+    /// Whether the server answered the first `ClientHello` with a
+    /// `HelloRetryRequest`.
+    #[must_use]
+    pub const fn hello_retried(&self) -> bool {
+        self.link.hello_retried
+    }
+
+    /// The scheme of the server's `CertificateVerify`, once it went out.
+    #[must_use]
+    pub const fn signature_scheme(&self) -> Option<SignatureScheme> {
+        self.link.signature_scheme
+    }
+
+    /// The ALPN protocol the server chose, as listed in its
+    /// configuration, once its flight went out.
+    #[must_use]
+    pub const fn alpn(&self) -> Option<&'c [u8]> {
+        self.link.alpn
+    }
+
+    /// The host name the client sent in `server_name` (RFC 6066 §3), once
+    /// the server answered it; `None` when it sent none, or a name that
+    /// is not a DNS name.
+    #[must_use]
+    pub fn server_name(&self) -> Option<&str> {
+        let name = &self.link.server_name[..self.link.server_name_len];
+        if name.is_empty() {
+            return None;
+        }
+        core::str::from_utf8(name).ok()
+    }
+
+    /// The client's `record_size_limit` (RFC 8449), when it sent one.
+    #[must_use]
+    pub const fn peer_record_size_limit(&self) -> Option<u16> {
+        self.link.peer_record_size_limit
+    }
+
+    /// Keying material exported from the connection (RFC 8446 §7.5), as
+    /// for the client's
+    /// [`export_keying_material`](crate::client::Connection::export_keying_material).
+    ///
+    /// # Errors
+    ///
+    /// [`Error::InvalidCall`] before the handshake completes or for an
+    /// empty `label`; [`Error::MessageTooLong`] when `label` is longer
+    /// than 249 bytes or `out` longer than 255 times the hash length of
+    /// the cipher suite; the connection's error once it failed.
+    ///
+    /// ```
+    /// use torajs_tls::Error;
+    /// use torajs_tls::server::Connection;
+    ///
+    /// /// The `tls-exporter` channel binding of RFC 9266.
+    /// fn channel_binding(conn: &Connection<'_, '_>) -> Result<[u8; 32], Error> {
+    ///     let mut out = [0u8; 32];
+    ///     conn.export_keying_material(b"EXPORTER-Channel-Binding", &[], &mut out)?;
+    ///     Ok(out)
+    /// }
+    /// ```
+    pub fn export_keying_material(
+        &self,
+        label: &[u8],
+        context: &[u8],
+        out: &mut [u8],
+    ) -> Result<(), Error> {
+        self.check_failed()?;
+        self.state.export(label, context, out)
+    }
+}

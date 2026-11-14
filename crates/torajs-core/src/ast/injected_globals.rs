@@ -1,10 +1,11 @@
 //! The global object's side of a WinterTC name the program gets as
 //! injected TypeScript (`crypto`, `DOMException`, `URL`,
 //! `URLSearchParams`, `TextEncoder`, `TextDecoder`, `Headers`, `Response`,
-//! `Request`, `fetch`, `atob`, `btoa`, `navigator`, `structuredClone`, `Event`,
+//! `Request`, `URLPattern`, `fetch`, `atob`, `btoa`, `navigator`, `structuredClone`, `Event`,
 //! `CustomEvent`, `ErrorEvent`, `PromiseRejectionEvent`, `EventTarget`,
-//! `AbortSignal`, `AbortController`, `Blob`, `File`, the WHATWG Streams
-//! classes, `reportError` and the global object's event surface): the
+//! `AbortSignal`, `AbortController`, `MessageEvent`, `MessagePort`,
+//! `MessageChannel`, `Blob`, `File`, the WHATWG Streams classes,
+//! `reportError` and the global object's event surface): the
 //! injection is a top-level binding, not a property of the global
 //! object.
 //! `crypto.subtle` comes only with a program that also spells `subtle`,
@@ -43,6 +44,8 @@ pub fn inject_web_globals(ast: &mut Ast) {
     let (mut atob, mut btoa, mut navigator) = (false, false, false);
     let (mut sclone, mut event, mut blob) = (false, false, false);
     let (mut perf, mut form, mut streams, mut request) = (false, false, false, false);
+    let mut message = false;
+    let mut pattern = false;
     // the program's own expressions come before any injected source's
     let program_exprs = ast.exprs.len();
     for e in &ast.exprs {
@@ -73,6 +76,7 @@ pub fn inject_web_globals(ast: &mut Ast) {
             headers::NAME => headers = true,
             response::NAME => response = true,
             inject_request::NAME => request = true,
+            inject_url_pattern::NAME => pattern = true,
             inject_fetch::NAME if !matches!(e, Expr::New { .. }) => fetch = true,
             inject_base64::ATOB => atob = true,
             inject_base64::BTOA => btoa = true,
@@ -90,6 +94,9 @@ pub fn inject_web_globals(ast: &mut Ast) {
             | inject_event::ERROR
             | inject_event::REJECTION => event = true,
             n if global_events::NAMES.contains(&n) => event = true,
+            inject_message::CHANNEL | inject_message::PORT | inject_message::EVENT => {
+                message = true
+            }
             inject_blob::BLOB | inject_blob::FILE => blob = true,
             inject_form_data::NAME => form = true,
             n if inject_streams::spelled(n) => streams = true,
@@ -123,8 +130,9 @@ pub fn inject_web_globals(ast: &mut Ast) {
     let (mut platform, mut signal) = (Vec::new(), None);
     // a Request's signal is an AbortSignal
     let request_signal = request && inject_request::wants_signal(ast);
-    if event || request_signal {
-        (platform, signal) = inject_event::inject(ast, request_signal);
+    let message = message.then(|| inject_message::Want::of(ast)).flatten();
+    if event || request_signal || message.is_some() {
+        (platform, signal) = inject_event::inject(ast, request_signal, message.as_ref());
         dom |= !platform.is_empty();
     }
     // an entry made from a Blob is a File, which the Blob injection
@@ -147,7 +155,12 @@ pub fn inject_web_globals(ast: &mut Ast) {
     if streams {
         platform.extend(inject_streams::inject(ast, signal));
     }
-    let sclone = (sclone || timing) && inject_structured_clone::read_free(ast);
+    if let Some(class) = pattern.then(|| inject_url_pattern::inject(ast)).flatten() {
+        platform.push(class);
+    }
+    // a posted message is copied with the walk
+    let walk = message.as_ref().is_some_and(inject_message::Want::ports);
+    let sclone = walk || ((sclone || timing) && inject_structured_clone::read_free(ast));
     let copy = (blob.then(|| inject_blob::inject(ast, sclone)).flatten()).unwrap_or_default();
     // a value it cannot clone is a DataCloneError, an instance of an
     // injected platform class among them
@@ -155,7 +168,7 @@ pub fn inject_web_globals(ast: &mut Ast) {
         if headers && headers::wanted(ast) {
             platform.push(headers::NAME);
         }
-        if inject_structured_clone::inject(ast, program_exprs, &platform, &copy) {
+        if inject_structured_clone::inject(ast, program_exprs, &platform, &copy, walk) {
             dom = true;
         }
     }
@@ -369,11 +382,14 @@ mod inject_dom_exception;
 mod inject_event;
 mod inject_fetch;
 mod inject_form_data;
+mod inject_message;
 mod inject_navigator;
 mod inject_performance;
 mod inject_request;
 mod inject_streams;
 mod inject_structured_clone;
+mod inject_url_pattern;
+mod message_src;
 mod performance_timing_src;
 pub(in crate::ast) use inject_fetch::written as fetch_written;
 mod request_body_src;
@@ -392,6 +408,11 @@ mod structured_clone_src;
 pub(crate) mod url;
 mod url_hidden;
 mod url_init;
+mod url_pattern_canon_src;
+mod url_pattern_class_src;
+mod url_pattern_ctor_src;
+mod url_pattern_parse_src;
+mod url_pattern_tokens_src;
 mod url_src;
 
 #[cfg(test)]
@@ -564,6 +585,7 @@ mod tests {
     fn structured_clone_refuses_only_the_platform_classes_the_program_gets() {
         assert!(clone_adds("").is_empty());
         assert_eq!(clone_adds("new Headers();\n"), ["Headers"]);
+        assert_eq!(clone_adds("new URLPattern();\n"), ["URLPattern"]);
         let abort = "new AbortController();\n";
         assert_eq!(
             clone_adds(abort),

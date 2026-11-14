@@ -9,8 +9,10 @@
 //! written in the body being checked ([`shown`]); one known from types
 //! alone is admitted as before.
 
+use std::collections::HashMap;
+
 use crate::ast::{Ast, Expr, ExprId};
-use crate::check::{Checker, Type};
+use crate::check::{Checker, GenericAliasMap, Type};
 
 /// The grep-able tag every such refusal starts with.
 pub(crate) const TAG: &str = "layout-escape";
@@ -102,16 +104,40 @@ pub(crate) fn strip_optional(t: &Type) -> &Type {
 /// Does the struct `from` fit the struct slot `to` by layout while
 /// holding `any` where `to` types the field, at any depth?
 pub(crate) fn hides_typed_any(checker: &Checker, to: &Type, from: &Type) -> bool {
+    let tables = (
+        &checker.class_structs,
+        &checker.aliases,
+        &checker.generic_alias_decls,
+    );
+    hides_typed_any_in(tables, to, from)
+}
+
+/// The class layouts, the type aliases and the generic declarations a
+/// slot's type resolves through.
+pub(crate) type Tables<'a> = (
+    &'a HashMap<String, Type>,
+    &'a HashMap<String, Type>,
+    &'a GenericAliasMap,
+);
+
+/// [`hides_typed_any`] over the type tables `t`.
+pub(crate) fn hides_typed_any_in(t: Tables<'_>, to: &Type, from: &Type) -> bool {
     let to = strip_optional(to);
     matches!((to, from), (Type::Struct(_), Type::Struct(_)))
-        && super::is_assignable_to_resolved(
-            to,
-            from,
-            &checker.class_structs,
-            &checker.aliases,
-            &checker.generic_alias_decls,
-        )
+        && super::is_assignable_to_resolved(to, from, t.0, t.1, t.2)
         && hides_any(to, from)
+}
+
+/// Whether the struct `from` holds `any` in a field at any depth, which
+/// [`hides_typed_any`] asks of every value it refuses: an object type
+/// without one fits a struct slot only at a layout it can be read at.
+pub(crate) fn holds_any_field(from: &Type) -> bool {
+    match from {
+        Type::Struct(ff) => ff
+            .iter()
+            .any(|(_, t)| *t == Type::Any || holds_any_field(t)),
+        _ => false,
+    }
 }
 
 fn hides_any(to: &Type, from: &Type) -> bool {

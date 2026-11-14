@@ -71,10 +71,13 @@ pub enum Error {
     /// the server's certificate for, or one other than the name sent in
     /// `server_name`.
     InvalidServerName,
-    /// A client configuration that cannot be encoded: an empty list of
-    /// cipher suites or signature schemes, an item listed twice, a bad
+    /// A configuration that cannot be used: an empty list of cipher
+    /// suites, groups or signature schemes, an item listed twice, a bad
     /// ALPN protocol name, or an ALPN list longer than its two-byte length
-    /// prefix holds.
+    /// prefix holds; for a server, also a private key that does not parse
+    /// or is of a kind this crate cannot sign with, or a certificate chain
+    /// that is empty, too long for its `Certificate` message, or whose
+    /// end-entity certificate does not parse or carries another key.
     InvalidConfig,
     /// The caller's entropy source failed.
     EntropyFailed,
@@ -83,8 +86,14 @@ pub enum Error {
     /// `HelloRetryRequest` (§4.1.4), or any message after the handshake
     /// failed.
     UnexpectedMessage,
-    /// A field of a server's message holds a value the protocol forbids
-    /// there (§4.1.3, §4.1.4, §4.2): a `legacy_session_id_echo` other than
+    /// A field of the peer's message holds a value the protocol forbids
+    /// there. In a `ClientHello` (§4.1.2, §4.2): a compression method
+    /// other than null alone, an extension listed twice,
+    /// `pre_shared_key` not last, a key share listed twice or for a group
+    /// not in `supported_groups`, an invalid key share, a
+    /// `record_size_limit` below 64; in a second `ClientHello`, a cipher
+    /// suite or key share other than the `HelloRetryRequest` asked for, or
+    /// `early_data`. In a server's message (§4.1.3, §4.1.4, §4.2): a `legacy_session_id_echo` other than
     /// the one sent, a cipher suite or group that was not offered, a
     /// `HelloRetryRequest` that would not change the `ClientHello`, a
     /// malformed or invalid key share, a non-null compression method, a
@@ -100,12 +109,16 @@ pub enum Error {
     /// (§4.2).
     UnsupportedExtension,
     /// A `ServerHello` without a `key_share`, which a client that offers
-    /// no pre-shared key needs (§4.2.8, §9.2), or a `CertificateRequest`
-    /// without `signature_algorithms` (§4.3.2).
+    /// no pre-shared key needs (§4.2.8, §9.2), a `CertificateRequest`
+    /// without `signature_algorithms` (§4.3.2), or a `ClientHello` without
+    /// `supported_groups`, `key_share` or `signature_algorithms`, which a
+    /// server that authenticates with a certificate and accepts no
+    /// pre-shared key needs (§9.2).
     MissingExtension,
-    /// The server chose TLS 1.2 or earlier: its `ServerHello` has no
-    /// `supported_versions` extension (§4.2.1). This crate speaks only
-    /// TLS 1.3.
+    /// The peer speaks TLS 1.2 or earlier only: a `ServerHello` without
+    /// `supported_versions`, or a `ClientHello` whose `supported_versions`
+    /// is missing or does not list TLS 1.3 (§4.2.1). This crate speaks
+    /// only TLS 1.3.
     ProtocolVersion,
     /// A `ServerHello` for TLS 1.2 or earlier whose `Random` ends with the
     /// downgrade sentinel of §4.1.3: something between client and server
@@ -127,6 +140,18 @@ pub enum Error {
     /// The key schedule's hash is not the hash of the negotiated cipher
     /// suite: the caller made the handshake state for the wrong hash.
     HashMismatch,
+    /// A server has nothing in common with the client's `ClientHello`: no
+    /// cipher suite, no group, or no signature scheme its key can sign
+    /// with (§4.1.1).
+    HandshakeFailure,
+    /// A server offers ALPN protocols, and the client's
+    /// `application_layer_protocol_negotiation` lists none of them (RFC
+    /// 7301 §3.2).
+    NoApplicationProtocol,
+    /// A server's private key could not sign its `CertificateVerify`: the
+    /// RSA signature failed its check against the public key, a sign of a
+    /// hardware or memory fault (§4.4.3).
+    SigningFailed,
     /// The peer sent an error alert (§6.2), which ends the connection, or
     /// a `close_notify` before the handshake completed (§6.1).
     PeerAlert(AlertDescription),
@@ -145,7 +170,7 @@ impl Error {
     ///
     /// Errors caused by the caller ([`Error::MessageTooLong`],
     /// [`Error::BufferTooSmall`], [`Error::HashMismatch`]) map to
-    /// `internal_error`;
+    /// `internal_error`, as does [`Error::SigningFailed`];
     /// [`Error::SequenceExhausted`] maps to `None`, and so do the errors
     /// that come before any message is sent ([`Error::InvalidServerName`],
     /// [`Error::InvalidConfig`], [`Error::EntropyFailed`]), an alert
@@ -191,6 +216,9 @@ impl Error {
             Error::Certificate(e) => certificate_alert(*e),
             Error::UnsupportedCertificate => AlertDescription::UnsupportedCertificate,
             Error::BadSignature => AlertDescription::DecryptError,
+            Error::HandshakeFailure => AlertDescription::HandshakeFailure,
+            Error::NoApplicationProtocol => AlertDescription::NoApplicationProtocol,
+            Error::SigningFailed => AlertDescription::InternalError,
         })
     }
 }
@@ -231,18 +259,21 @@ impl fmt::Display for Error {
             Error::InvalidServerName => {
                 "server name not allowed in server_name, or not the name sent"
             }
-            Error::InvalidConfig => "client configuration cannot be encoded",
+            Error::InvalidConfig => "configuration cannot be used",
             Error::EntropyFailed => "entropy source failed",
             Error::UnexpectedMessage => "handshake message not allowed here",
-            Error::IllegalParameter => "server message field holds a forbidden value",
+            Error::IllegalParameter => "peer message field holds a forbidden value",
             Error::UnsupportedExtension => "server sent an extension that was not offered",
-            Error::MissingExtension => "server message lacks a required extension",
-            Error::ProtocolVersion => "server chose a version before TLS 1.3",
+            Error::MissingExtension => "peer message lacks a required extension",
+            Error::ProtocolVersion => "peer does not speak TLS 1.3",
             Error::Downgrade => "server hello carries the TLS 1.3 downgrade sentinel",
             Error::Certificate(_) => "server certificate refused",
             Error::UnsupportedCertificate => "server certificate cannot authenticate TLS 1.3",
             Error::BadSignature => "certificate verify signature does not verify",
             Error::HashMismatch => "key schedule hash differs from the cipher suite's",
+            Error::HandshakeFailure => "no cipher suite, group or signature scheme in common",
+            Error::NoApplicationProtocol => "no ALPN protocol in common",
+            Error::SigningFailed => "private key failed to sign",
             Error::PeerAlert(_) => "peer sent an alert that ends the connection",
             Error::InvalidCall => "call not allowed in the connection's state",
         })

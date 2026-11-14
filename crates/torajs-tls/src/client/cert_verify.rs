@@ -8,11 +8,11 @@ use crate::key_schedule::MAX_HASH_LEN;
 use crate::registry::SignatureScheme;
 
 /// `certificate_verify` (§4).
-pub(super) const CERTIFICATE_VERIFY: u8 = 15;
+pub(crate) const CERTIFICATE_VERIFY: u8 = 15;
 
 /// What a server's signature covers before the transcript hash (§4.4.3):
 /// 64 spaces, the context string, and a zero byte.
-const PREFIX: [u8; 98] = {
+pub(crate) const PREFIX: [u8; 98] = {
     const CONTEXT: &[u8; 33] = b"TLS 1.3, server CertificateVerify";
     let mut prefix = [b' '; 98];
     let mut i = 0;

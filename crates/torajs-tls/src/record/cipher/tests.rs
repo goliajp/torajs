@@ -159,3 +159,45 @@ fn framing_errors_leave_the_cipher_open() {
     let opened = receiver.open(&mut buf[..len]).unwrap();
     assert_eq!(buf[opened.range()], *b"y");
 }
+
+#[test]
+fn try_open_skips_a_record_under_another_key_and_stays_open() {
+    let (mut sender, mut receiver) = pair_at(5);
+    let cpu = CpuFeatures::portable();
+    let mut stranger = RecordCipher::aes_128_gcm(&[0x17; 16], &IV, cpu);
+    let mut buf = [0u8; 64];
+    buf[HEADER_LEN..HEADER_LEN + 3].copy_from_slice(b"0rt");
+    let len = stranger
+        .seal(ContentType::ApplicationData, &mut buf, 3, 0)
+        .unwrap();
+    assert_eq!(receiver.try_open(&mut buf[..len]), Ok(None));
+    assert_eq!(receiver.sequence_number(), 5);
+    assert!(!receiver.failed);
+    assert_eq!(buf[HEADER_LEN..len - TAG_LEN], [0; 4]);
+    // too short to hold a tag: skipped as well
+    let header = RecordHeader::new(ContentType::ApplicationData, 3).unwrap();
+    let mut short = [0u8; HEADER_LEN + 3];
+    short[..HEADER_LEN].copy_from_slice(&header.encode());
+    assert_eq!(receiver.try_open(&mut short), Ok(None));
+    assert!(!receiver.failed);
+
+    buf[HEADER_LEN..HEADER_LEN + 2].copy_from_slice(b"ok");
+    let len = sender
+        .seal(ContentType::ApplicationData, &mut buf, 2, 0)
+        .unwrap();
+    let opened = receiver.try_open(&mut buf[..len]).unwrap().unwrap();
+    assert_eq!(buf[opened.range()], *b"ok");
+    assert_eq!(receiver.sequence_number(), 6);
+}
+
+#[test]
+fn try_open_closes_on_forbidden_content_as_open_does() {
+    let (mut sender, mut receiver) = pair_at(0);
+    let mut buf = [0u8; 64];
+    let len = seal_raw(&mut sender, &[0, 0], &mut buf);
+    assert_eq!(
+        receiver.try_open(&mut buf[..len]),
+        Err(Error::MissingContentType)
+    );
+    assert!(receiver.failed);
+}

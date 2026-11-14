@@ -10,7 +10,7 @@ use crate::codec::Reader;
 use crate::error::Error;
 
 /// `certificate` (§4).
-pub(super) const CERTIFICATE: u8 = 11;
+pub(crate) const CERTIFICATE: u8 = 11;
 /// `certificate_request` (§4).
 pub(super) const CERTIFICATE_REQUEST: u8 = 13;
 
@@ -250,7 +250,7 @@ pub(super) fn read_request(message: &[u8]) -> Result<(), Error> {
 }
 
 /// The body of a handshake message of type `msg_type`.
-pub(super) fn message_body(message: &[u8], msg_type: u8) -> Result<&[u8], Error> {
+pub(crate) fn message_body(message: &[u8], msg_type: u8) -> Result<&[u8], Error> {
     let mut r = Reader::new(message);
     if r.read_u8()? != msg_type {
         return Err(Error::UnexpectedMessage);

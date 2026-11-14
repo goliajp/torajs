@@ -10,11 +10,11 @@ use torajs_crypto::cpu::CpuFeatures;
 use torajs_crypto::sha2::Sha256;
 use torajs_x509::{Cert, ServerName, UnixTime};
 
-use super::buffers::{RecvBuf, SendBuf};
 use super::state::{CCS_RECORD, Ccs, Link, State, Traffic};
 use super::{Connection, KeyUpdateRequest};
 use crate::alert::AlertDescription;
 use crate::client::ServerCertVerifier;
+use crate::conn::{RecvBuf, SendBuf};
 use crate::error::Error;
 use crate::key_schedule::{ApplicationTrafficSecret, EarlySecret, MasterSecret, Suite};
 use crate::record::{ContentType, MIN_BUFFER_LEN, RecordCipher};

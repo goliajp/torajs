@@ -1,0 +1,132 @@
+//! What a server is made with: `SigningKey` from PKCS #8, the checks of
+//! `ServerConfig`, and the refusals of `Connection::new`.
+
+#[path = "common/server.rs"]
+mod server;
+
+use server::{
+    CA, CPU, Counter, Kind, P256_CERT, P256_KEY, P384_CERT, RSA_CERT, RSA_KEY, chain, key,
+};
+use torajs_crypto::rand::{EntropyError, EntropySource};
+use torajs_tls::server::{Connection, ServerConfig, SigningKey};
+use torajs_tls::{CipherSuite, Error, MIN_BUFFER_LEN, NamedGroup, SignatureScheme};
+
+#[test]
+fn keys_and_their_schemes() {
+    let schemes = |kind| key(kind).schemes().collect::<Vec<_>>();
+    assert_eq!(schemes(Kind::P256), [SignatureScheme::EcdsaSecp256r1Sha256]);
+    assert_eq!(schemes(Kind::P384), [SignatureScheme::EcdsaSecp384r1Sha384]);
+    assert_eq!(
+        schemes(Kind::Rsa),
+        [
+            SignatureScheme::RsaPssRsaeSha256,
+            SignatureScheme::RsaPssRsaeSha384,
+            SignatureScheme::RsaPssRsaeSha512,
+        ]
+    );
+    assert!(format!("{:?}", key(Kind::Rsa)).contains("RSA"));
+    // not DER, a certificate, a key cut short, RSA keys under 2048 bits
+    for der in [
+        &b"\x30\x00"[..],
+        P256_CERT,
+        &P256_KEY[..P256_KEY.len() - 1],
+        &RSA_KEY[..100],
+        include_bytes!("data/server/rsa1024.key.der"),
+        include_bytes!("data/server/rsa2047.key.der"),
+    ] {
+        assert_eq!(
+            SigningKey::from_pkcs8_der(der).err(),
+            Some(Error::InvalidConfig)
+        );
+    }
+}
+
+#[test]
+fn a_configuration_needs_a_chain_that_fits_its_key() {
+    let p256 = key(Kind::P256);
+    assert!(ServerConfig::new(chain(Kind::P256), p256).is_ok());
+    let refused: [&[&[u8]]; 5] = [
+        &[],
+        &[b""],
+        &[b"\x30\x00"],
+        // the end-entity certificate of another key
+        &[RSA_CERT],
+        &[P384_CERT],
+    ];
+    for chain in refused {
+        assert_eq!(
+            ServerConfig::new(chain, p256).err(),
+            Some(Error::InvalidConfig)
+        );
+    }
+    // the root first: its key is not the server's
+    assert_eq!(
+        ServerConfig::new(&[CA, P256_CERT], p256).err(),
+        Some(Error::InvalidConfig)
+    );
+    assert_eq!(
+        ServerConfig::new(&[P256_CERT], key(Kind::Rsa)).err(),
+        Some(Error::InvalidConfig)
+    );
+}
+
+#[test]
+fn lists_must_be_usable() {
+    let config = ServerConfig::new(chain(Kind::P256), key(Kind::P256)).unwrap();
+    assert_eq!(config.with_alpn(&[b""]).err(), Some(Error::InvalidConfig));
+    assert_eq!(
+        config.with_alpn(&[b"h2", b"h2"]).err(),
+        Some(Error::InvalidConfig)
+    );
+    assert_eq!(
+        config.with_alpn(&[&[b'x'; 256]]).err(),
+        Some(Error::InvalidConfig)
+    );
+    assert_eq!(
+        config.with_cipher_suites(&[]).err(),
+        Some(Error::InvalidConfig)
+    );
+    assert_eq!(
+        config
+            .with_cipher_suites(&[CipherSuite::Aes128GcmSha256, CipherSuite::Aes128GcmSha256])
+            .err(),
+        Some(Error::InvalidConfig)
+    );
+    assert_eq!(config.with_groups(&[]).err(), Some(Error::InvalidConfig));
+    let config = config.with_groups(&[NamedGroup::Secp384r1]).unwrap();
+    assert_eq!(config.groups(), [NamedGroup::Secp384r1]);
+    assert_eq!(config.cipher_suites(), CipherSuite::DEFAULT);
+    assert_eq!(config.certificate_chain().len(), 2);
+    assert!(config.alpn().is_empty());
+}
+
+#[test]
+fn server_types_cross_threads() {
+    fn send_sync<T: Send + Sync>() {}
+    send_sync::<SigningKey>();
+    send_sync::<ServerConfig<'static>>();
+    send_sync::<Connection<'static, 'static>>();
+}
+
+struct Broken;
+
+impl EntropySource for Broken {
+    fn fill(&mut self, _: &mut [u8]) -> Result<(), EntropyError> {
+        Err(EntropyError)
+    }
+}
+
+#[test]
+fn connections_need_buffers_and_entropy() {
+    let config = ServerConfig::new(chain(Kind::P256), key(Kind::P256)).unwrap();
+    let (mut big, mut small) = (vec![0; MIN_BUFFER_LEN], vec![0; MIN_BUFFER_LEN - 1]);
+    let err = Connection::new(config, &mut Counter(0), CPU, &mut small, &mut big).err();
+    assert_eq!(err, Some(Error::BufferTooSmall));
+    let (mut a, mut b) = (vec![0; MIN_BUFFER_LEN], vec![0; MIN_BUFFER_LEN]);
+    let err = Connection::new(config, &mut Broken, CPU, &mut a, &mut b).err();
+    assert_eq!(err, Some(Error::EntropyFailed));
+    let conn = Connection::new(config, &mut Counter(0), CPU, &mut a, &mut b).unwrap();
+    assert!(conn.is_handshaking() && conn.send_buf().is_empty());
+    assert_eq!(conn.error(), None);
+    assert!(format!("{conn:?}").contains("Hello"));
+}

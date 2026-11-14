@@ -28,11 +28,21 @@ pub(super) fn read_free(ast: &Ast) -> bool {
 /// of `injected_globals`), whose own expressions are the first
 /// `program_exprs` of the arena; `platform` names the injected classes
 /// whose instances are a DataCloneError, and `copy` is the walk's line
-/// for the injected classes it copies. Answers whether the function was
-/// injected, which then needs the DOMException factory.
+/// for the injected classes it copies; `walk` asks for the walk
+/// whatever the program reads (an injected `MessagePort` copies a
+/// message with it), and the function itself comes only with a read.
+/// Answers whether the walk was injected, which then needs the
+/// DOMException factory.
 #[inline(never)]
-pub(super) fn inject(ast: &mut Ast, program_exprs: usize, platform: &[&str], copy: &str) -> bool {
-    if !read_free(ast) {
+pub(super) fn inject(
+    ast: &mut Ast,
+    program_exprs: usize,
+    platform: &[&str],
+    copy: &str,
+    walk: bool,
+) -> bool {
+    let public = read_free(ast);
+    if !public && !walk {
         return false;
     }
     use super::structured_clone_src as sc;
@@ -45,6 +55,7 @@ pub(super) fn inject(ast: &mut Ast, program_exprs: usize, platform: &[&str], cop
         (sc::SRC.replace("$PLATFORM", &tests))
             .replace("$COPY", copy)
             .as_str(),
+        if public { sc::PUBLIC } else { "" },
         if regexp { sc::REGEXP } else { sc::REGEXP_NONE },
         if string_object {
             sc::STRING_OBJECT
@@ -53,7 +64,11 @@ pub(super) fn inject(ast: &mut Ast, program_exprs: usize, platform: &[&str], cop
         },
     ]
     .concat();
-    let src = super::with_global_property(ast, &src, NAME);
+    let src = if public {
+        super::with_global_property(ast, &src, NAME)
+    } else {
+        src
+    };
     super::parse_in_front(ast, &src, NAME);
     true
 }
@@ -174,7 +189,7 @@ mod tests {
         let tokens = lexer::tokenize(src).expect("lexes");
         let mut ast: Ast = parser::parse(src, &tokens).expect("parses");
         let n = ast.exprs.len();
-        let done = inject(&mut ast, n, &[], "");
+        let done = inject(&mut ast, n, &[], "", false);
         assert_eq!(done, done && toplevel_binds(&ast, NAME));
         done
     }

@@ -1,0 +1,13 @@
+sync
+promise
+queueMicrotask
+message 1
+microtask after 1
+message 2
+microtask after 2
+message 3
+microtask after 3
+timeout 0
+message from timeout
+microtask after from timeout
+timeout after
