@@ -18,7 +18,10 @@
 //!   no row), the cycle buffer refuses a leaf cell with no bag, and
 //!   the cell never has one. Without the seal the cell may have a bag,
 //!   and only a cell with one may be buffered: the bag test's bagless
-//!   side skips the buffer-flag test.
+//!   side skips the buffer-flag test;
+//! - the buffer call a class instance of a leaf layout makes on a
+//!   shared release, under the same two conditions: the buffer refuses
+//!   a cell of a leaf row with no bag, so the call does nothing.
 
 use crate::ssa::{
     BinOp, BlockId, FuncId, Function, IPred, InstKind, Module, Operand, Terminator, Type,
@@ -32,6 +35,8 @@ pub(super) enum Ask {
     Runtime,
     /// The cycle buffer holds it.
     Buffered,
+    /// The cycle buffer takes it (a call, not a test).
+    Taken,
 }
 
 /// One inline test: the function, the block whose branch it feeds, the
@@ -50,6 +55,9 @@ const RUNTIME_LEGS: &[&str] = &[
     "__torajs_weakref_target_dying",
 ];
 
+/// The buffer call a class instance's shared release makes.
+const CYCLE_BUFFER: &str = "__torajs_cycle_buffer";
+
 /// No field of layout `sid` leads to an object: the link marks its row
 /// a leaf.
 pub(super) fn leaf_layout(module: &Module, sid: u32) -> bool {
@@ -62,6 +70,9 @@ pub(crate) fn sites(module: &Module) -> Vec<Site> {
         .filter(|(_, f)| f.blocks.is_empty() && RUNTIME_LEGS.contains(&f.name.as_str()))
         .map(|(i, _)| FuncId(i as u32))
         .collect();
+    let buffer = (module.funcs.iter())
+        .position(|f| f.blocks.is_empty() && f.name == CYCLE_BUFFER)
+        .map(|i| FuncId(i as u32));
     let black = !((torajs_abi::COLOR_MASK as u32) << 16) as i32;
     let mut out = Vec::new();
     for (i, f) in module.funcs.iter().enumerate() {
@@ -77,6 +88,21 @@ pub(crate) fn sites(module: &Module) -> Vec<Site> {
             _ => None,
         };
         for (b, blk) in f.blocks.iter().enumerate() {
+            if let [call] = blk.insts.as_slice()
+                && let InstKind::Call(c, args) = &call.kind
+                && Some(*c) == buffer
+                && let [cell] = args.as_slice()
+                && let Some(sid) = sid_of(cell)
+                && leaf_layout(module, sid)
+            {
+                out.push(Site {
+                    fid,
+                    blk: BlockId(b as u32),
+                    sid,
+                    ask: Ask::Taken,
+                });
+                continue;
+            }
             let Terminator::CondBr {
                 then_blk, else_blk, ..
             } = &blk.term
@@ -116,12 +142,16 @@ pub(crate) fn sites(module: &Module) -> Vec<Site> {
 }
 
 /// Fix the branch of every site `proven` answers for to its untaken
-/// side; answers how many were fixed.
+/// side, and drop the buffer call of every such `Ask::Taken` site;
+/// answers how many were fixed.
 pub(super) fn settle(module: &mut Module, sites: &[Site], proven: impl Fn(&Site) -> bool) -> usize {
     let mut n = 0;
     for s in sites.iter().filter(|s| proven(s)) {
-        let f = &mut module.funcs[s.fid.0 as usize];
-        if let Terminator::CondBr { cond, .. } = &mut f.blocks[s.blk.0 as usize].term {
+        let blk = &mut module.funcs[s.fid.0 as usize].blocks[s.blk.0 as usize];
+        if s.ask == Ask::Taken {
+            blk.insts.clear();
+            n += 1;
+        } else if let Terminator::CondBr { cond, .. } = &mut blk.term {
             *cond = Operand::ConstBool(false);
             n += 1;
         }

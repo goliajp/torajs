@@ -62,11 +62,15 @@ pub(super) fn emit_drop_obj(ctx: &mut LowerCtx, val: Operand, sid: crate::ssa::S
     );
     ctx.cur_block = buffer_blk;
     // A cell whose fields reach no object can only sit on a cycle
-    // through its expando sidecar; with that NULL too it is a leaf
-    // and never a candidate root, so the buffer call is skipped
-    // inline. The runtime probe (`has_walkable_children`) would have
-    // said yes to any struct cell.
-    if layout.iter().all(|(_, fty)| field_reaches_no_object(*fty)) {
+    // through its expando sidecar; with that NULL too it is a leaf and
+    // never a candidate root, so the buffer call is skipped inline. A
+    // class instance with a string field calls the buffer instead,
+    // which refuses a bagless cell of a leaf row itself: one call in
+    // place of the load, the test and the call (`drop_proofs` drops it
+    // where no cell of the sid can get a bag).
+    let leaf = layout.iter().all(|(_, fty)| field_reaches_no_object(*fty));
+    let scalars_only = layout.iter().all(|(_, fty)| fty.is_copy());
+    if leaf && (scalars_only || !is_class_sid(ctx, sid)) {
         let props_val = ctx.f.append_inst(
             ctx.cur_block,
             InstKind::Load(Type::Ptr, val, OBJ_PROPS_OFF),
@@ -190,6 +194,15 @@ pub(crate) fn emit_weak_notice_at(
     f.append_void(notify_blk, InstKind::Call(dying, vec![val]));
     f.set_term(notify_blk, Terminator::Br(cont_blk));
     cont_blk
+}
+
+/// A class's own sid, or one its factory stamps a class tag onto.
+fn is_class_sid(ctx: &LowerCtx, sid: crate::ssa::StructId) -> bool {
+    ctx.ast
+        .class_parents
+        .keys()
+        .any(|cn| matches!(ctx.aliases.get(cn), Some(Type::Obj(s)) if s.0 == sid.0))
+        || ctx.anon_stamp_pool.borrow().is_class_minted(sid)
 }
 
 /// A field of this type holds no reference to anything that can

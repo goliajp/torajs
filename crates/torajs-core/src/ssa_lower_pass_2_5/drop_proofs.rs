@@ -49,6 +49,8 @@ mod stats;
 mod tests;
 #[cfg(test)]
 mod tests_literal;
+#[cfg(test)]
+mod tests_taken;
 mod undef;
 
 use std::collections::{BTreeSet, HashMap};
@@ -107,7 +109,7 @@ pub(crate) fn settle(
         let v = &verdicts[&site.sid].0;
         match site.ask {
             inline::Ask::Runtime => v.seal.sealed,
-            inline::Ask::Buffered => v.seal.sealed && v.leaf_cells,
+            inline::Ask::Buffered | inline::Ask::Taken => v.seal.sealed && v.leaf_cells,
         }
     });
     let r = inline::skip_unbagged(module, sites, |site| {
