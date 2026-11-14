@@ -149,8 +149,8 @@ pub(crate) fn unit_cells_private(module: &Module) -> bool {
         stop("it records no class cell judgment");
     };
     let placed = reached(&view, &declared(module, None));
-    (fact.data.chunks_exact(4))
-        .map(|w| u32::from_le_bytes(w.try_into().expect("four bytes")) as usize)
+    (fact.data.as_chunks::<4>().0.iter())
+        .map(|&w| u32::from_le_bytes(w) as usize)
         .all(|u| !placed.get(u).copied().unwrap_or(true))
 }
 
