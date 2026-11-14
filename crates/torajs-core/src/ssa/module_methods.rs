@@ -38,15 +38,15 @@ pub struct Module {
     /// The functions code outside a unit compiled on its own calls
     /// directly: its init and its exported faces (empty outside one).
     pub unit_entries: Vec<FuncId>,
-    /// `(declaration, body)`: each call to a `__vd_` declaration is a
-    /// call to its body, which the code generator binds in the call's
-    /// relocation; a body here is entered from outside the module's
-    /// direct calls, as a table row is.
+    /// The `Error` unit's functions, as stubs or compiled whole (`unit_marks::stub`).
+    pub unit_code: Vec<FuncId>,
+    /// `(declaration, body)`: each call to a `__vd_` declaration is a call to its body,
+    /// which the code generator binds in the call's relocation; a body here is entered
+    /// from outside the module's direct calls, as a table row is.
     pub vd_binds: Vec<(FuncId, FuncId)>,
-    /// The references calls hold on values read out of a place, as
-    /// lowering left them (`call_hold`). Read and emptied by the pass
-    /// that removes the needless ones before the module leaves
-    /// lowering.
+    /// The references calls hold on values read out of a place, as lowering left them
+    /// (`call_hold`). Read and emptied by the pass that removes the needless ones before
+    /// the module leaves lowering.
     pub call_holds: super::CallHolds,
     /// Interned string literals. StringId = index. Backend emits each
     /// as a raw-byte `[N x i8]` global (consumed by `InstKind::StringRef`)

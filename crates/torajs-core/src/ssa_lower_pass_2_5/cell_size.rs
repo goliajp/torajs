@@ -56,8 +56,22 @@ fn cell_bytes(n_fields: usize) -> usize {
 /// ones it contradicts are the answer. Once none does, the release fns'
 /// tests the module proves are settled (`drop_proofs`), which read the
 /// open sids over the functions that run: those scans are shared with
-/// the ones over every function the frees read.
+/// the ones over every function the frees read. A linked unit's bodies
+/// stand aside meanwhile (`unit_code`).
 pub(crate) fn settle(
+    module: &mut Module,
+    captures: &HashMap<String, Vec<(String, Type, bool)>>,
+    ast: &crate::ast::Ast,
+    facts: &crate::ssa_lower::proofs::ProgramFacts,
+    drop_hooks: &crate::ssa_lower_emit_drop_value::class_drop_fill::DropHooks,
+) -> Vec<crate::ssa::StructId> {
+    let hidden = super::unit_code::hide(module);
+    let out = settle_seen(module, captures, ast, facts, drop_hooks);
+    super::unit_code::restore(module, hidden);
+    out
+}
+
+fn settle_seen(
     module: &mut Module,
     captures: &HashMap<String, Vec<(String, Type, bool)>>,
     ast: &crate::ast::Ast,

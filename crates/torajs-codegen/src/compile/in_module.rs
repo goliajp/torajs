@@ -65,7 +65,8 @@ pub struct ModuleFacts {
     /// — FCVTZS for f64→i64, SCVTF for i64→f64 at the call boundary.
     pub(crate) fn_sigs: ParamTypes,
     /// Per-FuncId return type of a function with a body (None for a
-    /// declaration); a sibling call reads it.
+    /// declaration, and for a linked unit's function compiled in place
+    /// of one, `Module::unit_code`); a sibling call reads it.
     pub(crate) fn_rets: Vec<Option<Type>>,
     /// Per-SigId return type of a fn-pointer signature; a sibling
     /// call through a pointer reads it.
@@ -158,8 +159,11 @@ impl ModuleFacts {
     ) -> ModuleFacts {
         ModuleFacts {
             fn_sigs: ParamTypes::of(module),
-            fn_rets: (module.funcs.iter())
-                .map(|f| (!f.is_declaration()).then_some(f.ret))
+            fn_rets: (module.funcs.iter().enumerate())
+                .map(|(i, f)| {
+                    let unit = module.unit_code.contains(&FuncId(i as u32));
+                    (!f.is_declaration() && !unit).then_some(f.ret)
+                })
                 .collect(),
             sig_rets: module.signatures.iter().map(|(_, ret)| *ret).collect(),
             arith_pair: (module.funcs.iter())

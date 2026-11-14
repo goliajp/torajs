@@ -65,6 +65,8 @@ pub(crate) fn run(
             span,
             ..
         } = &ast.stmts[stmt_idx]
+            // the hierarchy's unit defines what a stub class declares
+            && !ast.units.stub.declares(name)
         {
             let string_id_base = module.strings.len();
             let (f, new_strings, holds) = crate::ssa_lower_fn::lower_fn(

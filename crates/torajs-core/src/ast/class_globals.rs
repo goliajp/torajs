@@ -112,6 +112,7 @@ pub fn synthesize_class_globals(ast: &mut Ast) {
             super::class_globals_unit::class_inits(ast, &unit, &meta.class_names, prepended)
         }
         None => {
+            let inits = super::class_globals_unit::linked_inits(ast, &mut prepended);
             // r505 — the prologue becomes `function __cprologue(): void {…}`
             // plus one call at the very top of main, so static field inits +
             // main body all run after it (see `CLASS_PROLOGUE_FN`).
@@ -120,10 +121,8 @@ pub fn synthesize_class_globals(ast: &mut Ast) {
                 callee,
                 args: Vec::new(),
             });
-            vec![
-                prologue_fn(CLASS_PROLOGUE_FN.to_string(), prepended),
-                Stmt::Expr(call),
-            ]
+            let prologue = prologue_fn(CLASS_PROLOGUE_FN.to_string(), prepended);
+            [vec![prologue], inits, vec![Stmt::Expr(call)]].concat()
         }
     };
     // The outer bindings, after the prologue that fills the cells
@@ -166,11 +165,11 @@ pub(super) fn prologue_fn(name: String, body: Vec<Stmt>) -> Stmt {
 }
 
 /// Whether the function `name` holds class prologue statements: the
-/// program's `__cprologue`, or one class's init in a unit of the
-/// injected hierarchy. Its class cells pass to the by-tag registry
-/// when it returns.
+/// program's `__cprologue`, or one class's init of the injected
+/// hierarchy (`unit_marks::stub::is_class_init`). Its class cells pass
+/// to the by-tag registry when it returns.
 pub fn is_class_prologue(ast: &Ast, name: &str) -> bool {
-    name == CLASS_PROLOGUE_FN || (ast.units.unit.as_ref()).is_some_and(|u| u.is_class_init(name))
+    name == CLASS_PROLOGUE_FN || super::unit_marks::stub::is_class_init(&ast.units, name)
 }
 
 /// The class names the program writes in value position.

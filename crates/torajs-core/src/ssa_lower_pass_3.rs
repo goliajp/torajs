@@ -134,6 +134,10 @@ fn push_top_level(
     module.funcs.push(main_fn);
     module.unit_entries =
         crate::ssa_lower_synthesize_main::unit_entries::collect(ast, module, init);
+    module.unit_code = (module.funcs.iter().enumerate())
+        .filter(|(_, f)| ast.units.stub.is_unit_code(&f.name))
+        .map(|(i, _)| FuncId(i as u32))
+        .collect();
     if let Some(wrapper) = wrapper {
         module.funcs.push(wrapper);
     }

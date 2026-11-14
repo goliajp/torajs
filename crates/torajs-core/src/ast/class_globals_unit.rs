@@ -10,8 +10,15 @@
 //! program calls the inits it needs, a parent's before its child's: a
 //! child's init reads its parent's prototype off the registry the
 //! parent's init filled.
+//!
+//! A program that links the unit through stubs of its classes
+//! (`unit_marks::stub`) gets the other half: its prologue leaves out
+//! the statements about a stub class, and main calls the inits. One
+//! compiled whole against the unit splits its prologue the same way,
+//! with the inits its own.
 
 use super::unit_marks::UnitSpec;
+use super::unit_marks::stub::init_name;
 use super::{Ast, Expr, Stmt};
 
 /// One init per class of `classes`, from the prologue statements
@@ -43,6 +50,56 @@ pub(super) fn class_inits(
     (classes.iter().zip(bodies))
         .map(|(c, body)| super::class_globals::prologue_fn(unit.class_init_name(c), body))
         .collect()
+}
+
+/// Under the stubs of the hierarchy's unit, or compiled whole against
+/// it (`unit_marks::stub`): take the statements about one of its classes
+/// out of `prologue`, and give an init of each class as the unit's,
+/// then a call of each, in the order the classes landed (`Error`, every
+/// other one's parent, first). A stub's init is a declaration the unit
+/// defines. Nothing when the program splits no class so.
+pub(super) fn linked_inits(ast: &mut Ast, prologue: &mut Vec<Stmt>) -> Vec<Stmt> {
+    let classes = ast.units.stub.classes.clone();
+    if classes.is_empty() {
+        return Vec::new();
+    }
+    let (ours, rest) = (std::mem::take(prologue).into_iter())
+        .partition(|s| class_of(ast, s).is_some_and(|c| classes.contains(&c)));
+    *prologue = rest;
+    let moved = std::mem::take(&mut ast.units.stub.moved);
+    let mut bodies: Vec<Vec<Stmt>> = vec![Vec::new(); classes.len()];
+    let at = |ast: &Ast, s: &Stmt| {
+        classes
+            .iter()
+            .position(|c| Some(c) == class_of(ast, s).as_ref())
+    };
+    for s in ours {
+        bodies[at(ast, &s).expect("a statement about one of the classes")].push(s);
+    }
+    let top = std::mem::take(&mut ast.stmts);
+    for s in top {
+        match (&s, at(ast, &s)) {
+            (Stmt::Expr(e), Some(i)) if moved.contains(e) => bodies[i].push(s),
+            _ => ast.stmts.push(s),
+        }
+    }
+    let linked = ast.units.stub.linked();
+    let mut out = Vec::with_capacity(classes.len() * 2);
+    for (c, mut body) in classes.iter().zip(bodies) {
+        if linked {
+            body.clear();
+        }
+        out.push(super::class_globals::prologue_fn(init_name(c), body));
+    }
+    for c in &classes {
+        let callee = ast.add_expr(Expr::Ident(init_name(c)));
+        let call = ast.add_expr(Expr::Call {
+            callee,
+            args: Vec::new(),
+        });
+        out.push(Stmt::Expr(call));
+    }
+    out
 }
 
 /// The class a prologue statement is about: the one whose cell it
