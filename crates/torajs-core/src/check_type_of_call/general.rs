@@ -14,6 +14,7 @@ mod args;
 mod container_admit;
 mod defaulted_param;
 mod own_defaults;
+mod struct_arg_face;
 
 pub(crate) fn general_call(
     checker: &mut Checker,

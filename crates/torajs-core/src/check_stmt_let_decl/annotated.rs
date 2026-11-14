@@ -5,7 +5,7 @@
 use super::{any_layout_slot, apply_contextual_array_ann, fn_face_slot, held_any};
 use crate::ast::{Ast, ExprId};
 use crate::check::{Checker, DiagPush, Type, face_slots};
-use crate::check_assignable::is_assignable_to_resolved;
+use crate::check_assignable::{hidden_any, is_assignable_to_resolved};
 use crate::check_type_ann::{resolve_type_ann_decl, unknown_type};
 
 /// `None` when the annotation is unknown or refuses the initializer;
@@ -73,6 +73,18 @@ pub(super) fn declared_ty(
     if !ordinary && !accessor_layout {
         checker.errors.push_err(format!(
             "type mismatch on `{name}`: declared {ann_ty:?}, init has {init_ty:?}"
+        ));
+        return None;
+    }
+    // a fresh literal stores its members into the annotation's fields
+    // (`face_slots::record_objlit_stores` below); another object keeps
+    // its own layout under the binding
+    if !matches!(ast.get_expr(init), crate::ast::Expr::ObjectLit { .. })
+        && hidden_any::hides_typed_any(checker, &ann_ty, &init_ty)
+    {
+        checker.errors.push_err(format!(
+            "type mismatch on `{name}`: declared {ann_ty:?}, init has {init_ty:?}: {}",
+            hidden_any::WHY
         ));
         return None;
     }

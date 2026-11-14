@@ -150,6 +150,20 @@ pub(super) fn arg_admitted(
     {
         return true;
     }
+    if matches!(as_written.1, Type::Struct(_)) {
+        use super::struct_arg_face::{FaceAdmit, struct_into_struct_param};
+        match struct_into_struct_param(
+            checker,
+            ast,
+            (eid, callee),
+            (i, *arg_id),
+            (param_ty, arg_ty),
+        ) {
+            FaceAdmit::Cloned => return true,
+            FaceAdmit::Refused => return false,
+            FaceAdmit::NotMine => {}
+        }
+    }
     // Chunk 762 — struct-param Nullable-field covariance wedge:
     // `{ inner: { a: 3 } }` / `{ inner: undefined }` into a declared
     // `{ inner?: Inner }` param, riding the same assignability

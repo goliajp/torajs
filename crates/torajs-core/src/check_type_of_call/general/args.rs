@@ -111,6 +111,13 @@ pub(super) fn check(
                 checker.url_arg_reads.insert((eid, i, read));
                 continue;
             }
+            use crate::check_assignable::hidden_any;
+            if hidden_any::hides_typed_any(checker, param_ty, &arg_ty) {
+                return Err(format!(
+                    "argument {i}: expected {param_ty:?}, got {arg_ty:?}: {}",
+                    hidden_any::WHY
+                ));
+            }
             return Err(format!(
                 "argument {i}: expected {param_ty:?}, got {arg_ty:?}"
             ));
