@@ -1,7 +1,7 @@
 // Generator objects are iterable (ES §27.5.1.5 —
 // `%GeneratorPrototype%[@@iterator]` answers `this`). The generator
-// desugar now gives every `__Gen_<name>` class a
-// `[Symbol.iterator](): __Gen_<name> { return this; }` method, so
+// desugar now gives every `__Gen%<name>` class a
+// `[Symbol.iterator](): __Gen%<name> { return this; }` method, so
 // `for (const v of gen())` resolves an iterator through the P5.3
 // Phase B protocol path instead of panicking with "requires a
 // [Symbol.iterator]() method".

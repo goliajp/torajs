@@ -279,7 +279,7 @@ pub(in crate::ast) fn class_exprs(ast: &Ast, s: &Stmt) -> Vec<ExprId> {
     };
     // by the declaration's id alone: the name a key was recorded under is
     // the one the class had when parsed (a class expression's is not its
-    // `__ClassExpr_` name), and every sentinel is minted once
+    // `__ClassExpr%` name), and every sentinel is minted once
     let mut keys: Vec<ExprId> = (ast.class_computed_keys.iter())
         .filter(|((_, sentinel), _)| {
             (ast.class_computed_owner.get(sentinel)).is_some_and(|ids| ids.contains(decl_id))

@@ -15,7 +15,7 @@ use super::super::slot_keys::SlotKeyId;
 /// write refused loudly ("container width analysis missed this
 /// write", 553-04).
 ///
-/// `generator_factory_classes` is the factory-fn → `__Gen_<name>` map
+/// `generator_factory_classes` is the factory-fn → `__Gen%<name>` map
 /// `desugar_generators` leaves behind; the step methods are found the
 /// same way `nominal_unions` finds a class's methods, by prefix over
 /// the analyzed fn names, so both the direct and the any-lane copy

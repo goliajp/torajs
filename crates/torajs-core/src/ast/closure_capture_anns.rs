@@ -38,7 +38,7 @@ pub(crate) type Binds = HashMap<String, String>;
 /// - `closures`: closure fn_name → (capture name → ann at the site).
 /// - `objlits`: method-carrying ObjectLit ExprId → the full binds map
 ///   at its site. `objlit_nominal` types the literal's DATA fields to
-///   mint the `__ObjLit_n` layout; resolving a field-value ident
+///   mint the `__ObjLit%n` layout; resolving a field-value ident
 ///   through the by-name fallback picked the wrong scope's ann just
 ///   like the closure ret sniff did (`{ px: x }` under `x: number`
 ///   laid the slot out as `any` when a later fn spelled `x: any` —

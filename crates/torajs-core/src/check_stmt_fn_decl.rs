@@ -47,7 +47,7 @@ pub(crate) fn check(checker: &mut Checker, ast: &Ast, name: &str, params: &[Para
     checker.toplevel_captures.push(Default::default());
     let saved_class = checker.current_class.take();
     // A class name can itself contain `__`: a class EXPRESSION binds
-    // under a synth name (`__ClassExpr_<id>`), so `__sm___ClassExpr_0
+    // under a synth name (`__ClassExpr%<id>`), so `__sm___ClassExpr%0
     // __bad` split at its FIRST `__` answered the empty string and the
     // body believed it was inside no class at all. Ask the known class
     // names instead, longest first so a class whose name is a prefix of

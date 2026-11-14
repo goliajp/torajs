@@ -5,7 +5,7 @@ use crate::check::{Checker, Type};
 
 /// RFC 20260915 #8 — is `<receiver>.<field>` a machine field that a
 /// `const` / `using` local was lifted into? The receiver is the
-/// machine's own `this` (`ClassRef(__Gen_<name>)`) or a nested
+/// machine's own `this` (`ClassRef(__Gen%<name>)`) or a nested
 /// machine's frame handle typed the same; anything else is not a
 /// lifted slot.
 pub(crate) fn is_const_lifted_field(ast: &Ast, obj_ty: &Type, field: &str) -> bool {

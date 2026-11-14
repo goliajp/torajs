@@ -186,7 +186,7 @@ pub(super) fn walk_container(
     // sequence (no scope), and the capturing lane's α-rename runs
     // over THE LIST THAT HOLDS THE CLASS — left inside the Multi, the
     // rename would miss the sibling statements the parser already
-    // rewrote to the synth name (`new F()` → `new __ClassExpr_<id>()`).
+    // rewrote to the synth name (`new F()` → `new __ClassExpr%<id>()`).
     let mut i = 0;
     while i < stmts.len() {
         let has_class = matches!(&stmts[i], Stmt::Multi(v)

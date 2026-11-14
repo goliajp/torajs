@@ -23,7 +23,7 @@ console.log(c.pair([1, 2]));
 console.log(c.obj({ k: "hi" }));
 console.log(c.plain(21));
 
-// class expression — same shape through the __cm___ClassExpr_0__ path
+// class expression — same shape through the __cm___ClassExpr%0__ path
 const D = class {
   method([x, y]) {
     return x + y;

@@ -57,7 +57,7 @@ pub(crate) fn this_enclosing_classes(
 /// owner) only for a `this` outside every class body. Asking the owner
 /// for a call made inside ANOTHER class read the wrong declaration:
 /// `class Service { s = "hi"; async bump() {} }` beside a moved async
-/// body whose local `s: Service` became a `__Gen_*` field — the owner's
+/// body whose local `s: Service` became a `__Gen%*` field — the owner's
 /// `s: string` said "builtin", the rewrite was skipped, and `this.s.
 /// bump()` reached the lowering as an unsupported member call (643,
 /// `async-method-inferred-return-001`).

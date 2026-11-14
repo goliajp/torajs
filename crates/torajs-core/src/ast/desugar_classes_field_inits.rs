@@ -67,7 +67,7 @@ pub(super) fn compute_class_field_default_inits(
     // Class- or alias-typed fields recursively expand into a nested
     // ObjectLit of zero-initialized children, looked up via
     // `combined_fields_map` (classes) and `type_alias_fields` (aliases).
-    // This is what makes `__Gen_<X>` / `__step_<X>` fields work as
+    // This is what makes `__Gen%<X>` / `__step_<X>` fields work as
     // class fields on outer iterator classes (J.3 / I.2-inside-gen).
     for (_, cname, _tp, _, _, _, _, _, _, _) in class_index {
         let combined = full_fields.get(cname).unwrap().clone();

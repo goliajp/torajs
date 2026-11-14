@@ -55,7 +55,7 @@ pub(crate) fn nominal_alias_names(ast: &Ast) -> HashSet<String> {
             out.insert(name.clone());
         }
     }
-    // A method-bearing object literal's synthetic `__ObjLit_<n>`
+    // A method-bearing object literal's synthetic `__ObjLit%<n>`
     // TypeDecl (ast/objlit_nominal.rs) has a single producer — the
     // literal itself — so the nominal join loses no precision, same
     // rationale as `__step_`. Without the join the TypeDecl parse
@@ -81,7 +81,7 @@ fn ident_tokens(ann: &str) -> Vec<&str> {
             let start = i;
             while i < bytes.len() {
                 let d = bytes[i] as char;
-                if d.is_ascii_alphanumeric() || d == '_' || d == '$' {
+                if d.is_ascii_alphanumeric() || d == '_' || d == '$' || d == '%' {
                     i += 1;
                 } else {
                     break;
@@ -136,7 +136,7 @@ pub(super) fn named_ref(ann: &str) -> Option<(&str, usize)> {
     if !(head.is_ascii_alphabetic() || head == '_' || head == '$') {
         return None;
     }
-    if chars.all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '$') {
+    if chars.all(crate::ast::desugar_names::is_name_char) {
         return Some((t, depth));
     }
     // Generic instantiation spelling `Head<...>` — the full text is
@@ -147,7 +147,7 @@ pub(super) fn named_ref(ann: &str) -> Option<(&str, usize)> {
         && t.ends_with('>')
         && t[..open]
             .chars()
-            .all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '$')
+            .all(crate::ast::desugar_names::is_name_char)
     {
         return Some((t, depth));
     }

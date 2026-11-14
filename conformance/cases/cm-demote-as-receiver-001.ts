@@ -1,5 +1,5 @@
 // cm_demote As-shaped receivers — `(expr as any).next()` while some
-// class (here a generator's __Gen_*) owns a `next` method: the
+// class (here a generator's __Gen%*) owns a `next` method: the
 // speculative name-keyed `__cm_<C>__next(recv)` rewrite must demote
 // back to the runtime any-dispatch instead of rejecting at
 // "expected ClassRef, got Any" (S2.34 admitted Call receivers; the

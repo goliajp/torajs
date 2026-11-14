@@ -61,7 +61,7 @@ fn rewrite_async_decls(ast: &mut Ast, s: &mut Stmt) {
     // every body a ClassDecl carries — the last matters twice: a
     // method body is not a FnDecl until `desugar_classes` runs (after
     // this pass), and `desugar_generators` parks a generator's whole
-    // body, nested declarations included, inside `__Gen_<name>.next`.
+    // body, nested declarations included, inside `__Gen%<name>.next`.
     for c in super::desugar_with::walk::stmt_children(s) {
         rewrite_async_decls(ast, c);
     }

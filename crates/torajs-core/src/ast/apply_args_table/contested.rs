@@ -161,7 +161,10 @@ fn groups(ast: &Ast) -> BTreeMap<(&str, usize), Group<'_>> {
 fn owners(ast: &Ast) -> HashMap<String, (&str, &str)> {
     let mut out: HashMap<String, (&str, &str)> = HashMap::new();
     for (m, classes) in &ast.method_owners {
-        for c in classes.iter().filter(|c| !c.starts_with("__Gen_")) {
+        for c in classes
+            .iter()
+            .filter(|c| !c.starts_with(crate::ast::desugar_names::GEN_CLASS))
+        {
             let e = (out.entry(format!("__cm_{c}__{m}"))).or_insert((c, m));
             if c.len() > e.0.len() {
                 *e = (c, m);
@@ -212,11 +215,11 @@ mod tests {
         let owners = |cs: &[&str]| cs.iter().map(|c| c.to_string()).collect();
         (ast.method_owners).insert("B__m".into(), owners(&["A", "X"]));
         (ast.method_owners).insert("m".into(), owners(&["A__B", "Y"]));
-        (ast.method_owners).insert("next".into(), owners(&["__Gen_0", "Z"]));
+        (ast.method_owners).insert("next".into(), owners(&["__Gen%0", "Z"]));
         let o = super::owners(&ast);
         assert_eq!(o.get("__cm_A__B__m"), Some(&("A__B", "m")));
         assert_eq!(o.get("__cm_X__B__m"), Some(&("X", "B__m")));
-        assert_eq!(o.get("__cm___Gen_0__next"), None);
+        assert_eq!(o.get("__cm___Gen%0__next"), None);
     }
 
     #[test]

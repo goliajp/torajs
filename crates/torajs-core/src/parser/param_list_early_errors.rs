@@ -31,7 +31,7 @@ impl<'a> Parser<'a> {
     /// already judges parameter NAMES for the identical reason.
     ///
     /// P-SURF S2.9 — tr used to refuse `*m(x = 0, x)` by accident. The
-    /// generator desugar turns parameters into fields of the `__Gen_*`
+    /// generator desugar turns parameters into fields of the `__Gen%*`
     /// state-machine class, two same-named parameters became two
     /// same-named fields, and the field-conflict check panicked. That
     /// refusal was right for the wrong reason and said so out loud,
@@ -108,7 +108,7 @@ impl<'a> Parser<'a> {
     ///
     /// P-SURF S2.9, the other half of [`Self::reject_duplicate_params`]
     /// and refused by the same accident until now: the name collided as
-    /// two fields of the generator's `__Gen_*` class, which caught
+    /// two fields of the generator's `__Gen%*` class, which caught
     /// `*foo(a) { let a = 3 }` and missed the plain spelling.
     ///
     /// `destr_lets` carries the bindings a destructuring parameter

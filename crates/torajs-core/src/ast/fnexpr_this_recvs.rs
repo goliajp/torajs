@@ -313,14 +313,14 @@ fn collect_gen_fn_names(stmts: &[Stmt], out: &mut std::collections::HashSet<Stri
         match s {
             // `desugar_generators` has already run: a `function* g`
             // is now a factory FnDecl still named `g` whose declared
-            // return type is the synthesized `__Gen_<name>` class.
+            // return type is the synthesized `__Gen%<name>` class.
             // (`is_generator` is false again by this point, so the
             // return-type spelling is the surviving marker.)
             Stmt::FnDecl {
                 name,
                 return_type: Some(rt),
                 ..
-            } if rt.starts_with("__Gen_") => {
+            } if rt.starts_with(crate::ast::desugar_names::GEN_CLASS) => {
                 out.insert(name.clone());
             }
             _ => {}

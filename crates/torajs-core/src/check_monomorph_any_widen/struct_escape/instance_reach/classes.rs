@@ -167,8 +167,7 @@ impl<'a> Classes<'a> {
             return out.union(&self.all());
         };
         out.set(i);
-        let ident = |ch: char| !(ch.is_alphanumeric() || ch == '_' || ch == '$');
-        for tok in name[base.len()..].split(ident) {
+        for tok in crate::ast::desugar_names::names_in(&name[base.len()..]) {
             if let Some(&j) = self.index.get(tok) {
                 out.set(j);
             }

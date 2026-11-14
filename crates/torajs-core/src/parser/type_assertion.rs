@@ -113,7 +113,7 @@ impl Parser<'_> {
 
 /// Does the annotation spell one of `names` as a whole word?
 fn names_type(ann: &str, names: &[String]) -> bool {
-    ann.split(|c: char| !(c.is_ascii_alphanumeric() || c == '_' || c == '$'))
+    ann.split(|c: char| !crate::ast::desugar_names::is_name_char(c))
         .any(|w| names.iter().any(|n| n == w))
 }
 

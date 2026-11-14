@@ -44,7 +44,7 @@ pub struct GenEnvInfo {
     pub cell_field: String,
     /// The captured names the body reads and writes through the env.
     pub names: Vec<String>,
-    /// The iterator class (`__Gen_<factory>`), filled when the methods
+    /// The iterator class (`__Gen%<factory>`), filled when the methods
     /// register: the `__cmany_` twin's receiver is `any`, and the
     /// lowering finds the field layout by this name.
     pub class: String,

@@ -83,7 +83,7 @@ impl<'a> SoleBindings<'a> {
     /// Does `ann` mention a type parameter outside `own`? Out of scope
     /// for a lifted handler, whichever function declared it.
     pub(in crate::ast) fn names_type_param(&self, ann: &str, own: &[String]) -> bool {
-        ann.split(|c: char| !(c.is_alphanumeric() || c == '_' || c == '$'))
+        ann.split(|c: char| !(c.is_alphanumeric() || c == '_' || c == '$' || c == '%'))
             .any(|w| self.type_params.contains(w) && !own.iter().any(|t| t == w))
     }
 

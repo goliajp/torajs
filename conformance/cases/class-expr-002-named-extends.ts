@@ -1,7 +1,7 @@
 // P8.5 — class expressions with inner names (discarded) and the
 // `extends` clause. Inner names like `Inner` in `class Inner { ... }`
 // are consumed-and-discarded by parse_class_decl_with_abstract's
-// `force_synth` mode; the body still resolves through `__ClassExpr_<id>`
+// `force_synth` mode; the body still resolves through `__ClassExpr%<id>`
 // just like the anonymous form. `extends` uses the regular class
 // machinery because synth classes appear in ast.stmts via parse_program's
 // flush, with the parent class declared in an earlier source stmt.
@@ -12,7 +12,7 @@ class Animal {
 }
 
 // 1) Inner-name class expression (Inner is silently ignored — the
-//    underlying class is __ClassExpr_<id>).
+//    underlying class is __ClassExpr%<id>).
 const F1 = class Inner {
   label(): string { return "labeled" }
 }

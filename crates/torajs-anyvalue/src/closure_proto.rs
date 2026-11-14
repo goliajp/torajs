@@ -239,7 +239,7 @@ unsafe fn own_pair(tag: u64, v: u64) -> u64 {
 }
 
 /// Install a generator factory's `.prototype` face at fncell mint
-/// (G2, rotation 178) — the factory's prototype IS the `__Gen_<name>`
+/// (G2, rotation 178) — the factory's prototype IS the `__Gen%<name>`
 /// class proto (identical to `Object.getPrototypeOf(g())`), so the
 /// mint defines that object into the fresh cell's props dynobj and
 /// every member-get channel answers it from the ordinary props probe

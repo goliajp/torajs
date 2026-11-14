@@ -1,6 +1,6 @@
 // objlit method receiver — this-read + user-param in one body used to
 // lose the receiver push: the literal's layout took the method fn's
-// analyzed ret width (f64) while the `__ObjLit_<n>` TypeDecl parse
+// analyzed ret width (f64) while the `__ObjLit%<n>` TypeDecl parse
 // kept the static `number` width (i64), splitting one logical type
 // into twin sids — `is_objlit_method_slot` missed, no receiver was
 // pushed, and the callee read `k` as `this` (SIGSEGV). Fixed by the

@@ -35,7 +35,7 @@ pub(super) fn self_extends(ast: &crate::ast::Ast, stmt: &Stmt) -> Option<String>
 }
 
 /// Expression-position twin — a named class expression carries a
-/// SYNTH binding name (`__ClassExpr_<id>`) with the user's name
+/// SYNTH binding name (`__ClassExpr%<id>`) with the user's name
 /// parked in `class_expr_display_names`, so the self-reference
 /// compares the heritage against the display name.
 pub(super) fn expr_self_extends(ast: &crate::ast::Ast, stmt: &Stmt) -> Option<String> {

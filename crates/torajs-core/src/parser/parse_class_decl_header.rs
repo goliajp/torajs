@@ -151,7 +151,7 @@ impl<'a> Parser<'a> {
                 let inner = n.clone();
                 self.pos += 1;
                 let id = self.mint_desugar_id();
-                let synth = format!("__ClassExpr_{id}");
+                let synth = crate::ast::desugar_names::class_expr(id);
                 self.ast
                     .class_expr_display_names
                     .insert(synth.clone(), inner);
@@ -189,12 +189,12 @@ impl<'a> Parser<'a> {
             // P8.5 — anonymous class expression (`const F = class { ... }`,
             // `new (class { ... })()`). Mint a unique synth name that
             // `synthesize_class_globals` will expose as
-            // `__class___ClassExpr_<id>`. Source-side anonymous → user
+            // `__class___ClassExpr%<id>`. Source-side anonymous → user
             // code never references this name directly; only the
             // parser-emitted Ident at the original use site does.
             _ if allow_anon => {
                 let id = self.mint_desugar_id();
-                format!("__ClassExpr_{id}")
+                crate::ast::desugar_names::class_expr(id)
             }
             t => {
                 return Err(format!("expected class name, got {t:?} at {}", self.at()));

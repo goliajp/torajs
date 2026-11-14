@@ -109,7 +109,7 @@ pub(super) fn plan(ast: &Ast) -> Vec<IfacePlan> {
             // has no source spelling a program could implement with; a
             // class expression and a web global's injected class do
             if (c.starts_with("__")
-                && !c.starts_with("__ClassExpr_")
+                && !c.starts_with(crate::ast::desugar_names::CLASS_EXPR)
                 && !ast.injected_source_classes.contains(c))
                 || crate::ast::desugar_classes_builtin_heritage::exotic_root_parent(ast, c)
                     .is_some()

@@ -7,7 +7,7 @@
 //!
 //! Pub entry `desugar_generators` (Phase J MVP) walks
 //! `ast.stmts` for every top-level `is_generator: true` FnDecl and
-//! rewrites it into a class `__Gen_<name>` with `__state` +
+//! rewrites it into a class `__Gen%<name>` with `__state` +
 //! `__sent` fields and a `next()` / `return()` / `throw()` method
 //! trio. The body's `yield e` becomes an arm return
 //! `{ value: e, done: false }`; each control-flow join between
@@ -78,12 +78,12 @@ use trio::build_iterator_method_trio;
 /// natural semantics.
 ///
 /// For `function* gen(): T { stmt0; yield e0; stmt1; yield e1; }`:
-///   - emit a class `__Gen_gen` with field `__state: number` (0-init).
+///   - emit a class `__Gen%gen` with field `__state: number` (0-init).
 ///   - emit `next(): { value: T, done: boolean }` whose body is
 ///     `while (true) { if (state==0){...} if (state==1){...} ... return {0, true}; }`.
 ///     Each arm runs its prelude, then either returns `{value:e, done:false}`
 ///     for a yield, or sets `state=N` and `continue;` for a goto.
-///   - emit a factory FnDecl `gen()` returning `__Gen_gen`.
+///   - emit a factory FnDecl `gen()` returning `__Gen%gen`.
 ///
 /// MVP restrictions logged at desugar-time:
 ///   - generator return-type annotation supplies the yield value type.
@@ -184,7 +184,7 @@ fn collect_generator_fn_decls(ast: &Ast) -> Vec<(usize, String)> {
 }
 
 /// Full per-generator desugar: rewrite one `function*` decl at `idx`
-/// into a `__Gen_<name>` class + `__new_<name>` factory, splicing the
+/// into a `__Gen%<name>` class + `__new_<name>` factory, splicing the
 /// new stmts into `appended`. The heavy pipeline stays byte-for-byte
 /// from the pre-chunk-4 driver — this helper just carves the loop
 /// body out so `desugar_generators` reads as a thin orchestrator.
@@ -203,7 +203,7 @@ fn desugar_one_generator(
     // Un-annotated generator params flow through the Any-tier.
     // The __Gen ctor / fields / factory all clone these params;
     // leaving ann=None fails check_fn_type's mandatory-ann rule
-    // on `__cm___Gen_*__ctor` (implicit-generics' `__this` arm
+    // on `__cm___Gen%*__ctor` (implicit-generics' `__this` arm
     // never back-fills method params), and the old field-only
     // `"number"` fallback was wrong for non-number defaults.
     for p in &mut gen_params {
@@ -270,7 +270,7 @@ fn desugar_one_generator(
         gen_ret.unwrap_or_else(|| infer_yields.yield_type(ast, !is_async_gen, shape, fn_sigs));
 
     // Class name + struct return type for next().
-    let class_name = format!("__Gen_{gen_name}");
+    let class_name = crate::ast::desugar_names::gen_class(&gen_name);
     ast.generator_machine_classes.insert(class_name.clone());
     // D4 — an async generator's machine is a SYNC one under `__step*`
     // names (`desugar_generators_async`): the driver does every await,

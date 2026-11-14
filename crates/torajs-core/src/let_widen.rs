@@ -131,7 +131,7 @@ struct Walker<'a> {
     ast: &'a Ast,
     types: Option<&'a HashMap<ExprId, Type>>,
     /// FnDecl names whose declared return type is a synthesized
-    /// `__Gen_*` class — the post-desugar spelling of `function*`.
+    /// `__Gen%*` class — the post-desugar spelling of `function*`.
     /// `let it = g()` initializes a generator OBJECT, and the
     /// iterator-helper self-transform (`it = it.filter(cb)`) then
     /// assigns a helper cell into the same slot; without the widen
@@ -190,12 +190,12 @@ impl Walker<'_> {
             Binding::Opaque
         } else if mutable && ann.is_none() {
             let family = classify(self.ast, init).or_else(|| {
-                // A generator-factory call initializes a `__Gen_*`
+                // A generator-factory call initializes a `__Gen%*`
                 // object — classifiable through the factory table.
                 match self.ast.get_expr(strip_as(self.ast, init)) {
                     Expr::Call { callee, .. } => match self.ast.get_expr(*callee) {
                         Expr::Ident(n) if self.gen_factories().contains(n) => {
-                            Some(Family::New(format!("__Gen_{n}")))
+                            Some(Family::New(crate::ast::desugar_names::gen_class(&n)))
                         }
                         _ => None,
                     },

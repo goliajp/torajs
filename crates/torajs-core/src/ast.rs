@@ -151,6 +151,7 @@ mod desugar_generators_walkers;
 mod desugar_generators_yield_into;
 mod desugar_generators_yieldstar;
 mod desugar_generators_yieldstar_ast;
+pub(crate) mod desugar_names;
 pub(crate) mod desugar_objlit_super;
 mod desugar_reexports;
 mod desugar_using;

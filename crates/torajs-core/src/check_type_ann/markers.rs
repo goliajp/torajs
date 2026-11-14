@@ -246,17 +246,20 @@ pub(super) fn resolve_internal_marker(
 /// Whether the annotation `base` (nullish members already stripped) is
 /// a spelling only the compiler writes: an internal marker form
 /// (`__fn(…)`, `__cls(…)`, `__inlobj(…)`) or a class a desugar pass
-/// declares — a generator's object (`__Gen_`), a class expression's
-/// synthesized name (`__ClassExpr_`), an object literal's nominal class
-/// (`__ObjLit_`), an inline interface witness (`__InlIface`). Any other
-/// `__`-named class is an ordinary one, written by the program or by an
-/// injected global's source, and a binding of it may hold anything.
+/// declares, whose name holds a `%` ([`crate::ast::desugar_names`]).
+/// Both open on a `__` name cut short by a character no identifier
+/// holds. Any other `__`-named class (`__Gen_x` included) is an
+/// ordinary one, written by the program or by an injected global's
+/// source, and a binding of it may hold anything.
 pub(crate) fn compiler_spelled(base: &str) -> bool {
-    const DESUGAR_CLASSES: [&str; 4] = ["__Gen_", "__ClassExpr_", "__ObjLit_", "__InlIface"];
-    let ident = base
-        .chars()
-        .all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '$');
-    base.starts_with("__") && (!ident || DESUGAR_CLASSES.iter().any(|p| base.starts_with(p)))
+    let Some(rest) = base.strip_prefix("__") else {
+        return false;
+    };
+    let word = |c: char| c.is_ascii_alphanumeric() || c == '_' || c == '$';
+    matches!(
+        rest.trim_start_matches(word).chars().next(),
+        Some('%' | '(')
+    )
 }
 
 #[cfg(test)]
@@ -266,11 +269,13 @@ mod compiler_spelled_tests {
     #[test]
     fn desugar_classes_and_markers_are_compiler_spelled() {
         let made = [
-            "__Gen_g",
-            "__ClassExpr_3",
-            "__ObjLit_1",
-            "__InlIface2",
+            "__Gen%g",
+            "__Gen%__genany_g",
+            "__ClassExpr%3",
+            "__ObjLit%1",
+            "__InlIface%2",
             "__fn()->(void)",
+            "__cls(C)",
         ];
         for s in made.into_iter().chain(["__inlobj(a:number)"]) {
             assert!(compiler_spelled(s), "{s}");
@@ -279,7 +284,19 @@ mod compiler_spelled_tests {
 
     #[test]
     fn other_dunder_classes_are_ordinary() {
-        for s in ["__URLPattern_Part", "__Request", "__Part", "Part", "_Part"] {
+        let ordinary = [
+            "__Gen_x",
+            "__ClassExpr_y",
+            "__ObjLit_z",
+            "__InlIface_w",
+            "__URLPattern_Part",
+            "__Request",
+            "__Part",
+            "__Part[]",
+            "Part",
+            "_Part",
+        ];
+        for s in ordinary {
             assert!(!compiler_spelled(s), "{s}");
         }
     }

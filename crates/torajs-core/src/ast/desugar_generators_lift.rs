@@ -226,11 +226,11 @@ fn claim_generators_in(
     });
 }
 
-/// The parser's for-of fast path bakes `__Gen_<name>` /
+/// The parser's for-of fast path bakes `__Gen%<name>` /
 /// `__step_<name>` annotations at PARSE time, spelling the original
 /// generator name — remap them alongside the ident references, or
 /// the hoisted iterator binding points at a class the (post-lift)
-/// desugar never mints ("unknown type `__Gen_inner`").
+/// desugar never mints ("unknown type `__Gen%inner`").
 fn remap_parser_gen_anns(s: &mut Stmt, renames: &HashMap<String, String>) {
     for_each_nested_vec_mut(s, &mut |list| {
         for st in list.iter_mut() {
@@ -242,8 +242,8 @@ fn remap_parser_gen_anns(s: &mut Stmt, renames: &HashMap<String, String>) {
                 continue;
             };
             for (old, new) in renames {
-                if *ann == format!("__Gen_{old}") {
-                    *ann = format!("__Gen_{new}");
+                if *ann == crate::ast::desugar_names::gen_class(&old) {
+                    *ann = crate::ast::desugar_names::gen_class(&new);
                 } else if *ann == format!("__step_{old}") {
                     *ann = format!("__step_{new}");
                 }

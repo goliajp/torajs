@@ -239,7 +239,7 @@ pub(crate) fn is_typevar_ann(s: &str) -> bool {
 /// var anywhere — `__inlobj(many:__T1|few:string)` as much as a bare
 /// `__T1`?
 pub(crate) fn mentions_typevar(ann: &str) -> bool {
-    ann.split(|c: char| !(c.is_ascii_alphanumeric() || c == '_'))
+    ann.split(|c: char| !(c.is_ascii_alphanumeric() || c == '_' || c == '%'))
         .any(is_typevar_ann)
 }
 

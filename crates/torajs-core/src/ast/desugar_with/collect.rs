@@ -16,7 +16,7 @@ use crate::ast::{Ast, BinOp, Expr, ExprId, Param, StaticInit, Stmt};
 /// Both spellings get one — an anonymous `class {}` and a named
 /// `class Inner {}` alike — so this prefix identifies every one of
 /// them.
-const CLASS_EXPR_PREFIX: &str = "__ClassExpr_";
+const CLASS_EXPR_PREFIX: &str = crate::ast::desugar_names::CLASS_EXPR;
 
 /// Entry point: record every free identifier occurrence of one `with`
 /// body, nested function bodies included.
@@ -212,7 +212,7 @@ fn collect_class(
 
 /// Whether this recorded site is a name the USER wrote — compiler
 /// minted spellings (`__supercall__m` for `super.m()`, a lifted class
-/// expression's `__ClassExpr_<n>`) are never names the object can
+/// expression's `__ClassExpr%<n>`) are never names the object can
 /// supply, and are settled by their spelling the same way the rewrite
 /// settles them.
 fn free_user_name(ast: &Ast, eid: ExprId) -> bool {
@@ -353,7 +353,7 @@ fn collect_expr(
             // generic child walk never sees the name and the object
             // could not shadow it. The site is the `New` node itself;
             // the rewrite reads the name back out of it. Synth
-            // spellings (`__ClassExpr_<n>`) are never names the
+            // spellings (`__ClassExpr%<n>`) are never names the
             // object can supply, same rule as everywhere else.
             if !class_name.starts_with("__") && object_may_supply(ast, eid, class_name, scope) {
                 sites.push((eid, Position::NewCtor));

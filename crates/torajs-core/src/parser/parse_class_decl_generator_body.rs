@@ -137,7 +137,7 @@ impl<'a> Parser<'a> {
         // A destructured parameter (`*g({a, b}) {}`) becomes a synthetic
         // `__param_destr_N` param plus a prefix of `let` statements that
         // unpack it. `desugar_generators` peels exactly those into the
-        // `__Gen_*` constructor — ES §9.2 binds parameters eagerly, so a
+        // `__Gen%*` constructor — ES §9.2 binds parameters eagerly, so a
         // throwing destructure fires at the call, not at the first
         // `next()` — and it learns the count from this table. The count is
         // of body statements, so the receiver parameter prepended below
@@ -353,12 +353,12 @@ impl<'a> Parser<'a> {
     /// This has to run in the parser rather than in `desugar_classes`,
     /// which normally owns the rewrite: by the time that pass runs,
     /// `desugar_generators` has already moved the body again — into the
-    /// `__Gen_*` state machine — and it is no longer reachable as a
+    /// `__Gen%*` state machine — and it is no longer reachable as a
     /// method body of any class.
     ///
     /// The receiver is the synthesized parameter rather than `this`, for
     /// the same reason the body's `this` was: `this` inside the state
-    /// machine denotes the `__Gen_*` instance.
+    /// machine denotes the `__Gen%*` instance.
     ///
     /// With no parent the markers are left alone, so the existing "no
     /// parent class" diagnostic still fires.

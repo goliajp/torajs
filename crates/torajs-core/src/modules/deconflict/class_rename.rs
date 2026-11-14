@@ -142,7 +142,7 @@ pub(super) fn rename_class_artifacts(
     // class keeps reflecting its source spelling — the same
     // NamedEvaluation display table an anonymous class expression
     // uses (`class_globals` reads it for the `name` slot). The only
-    // parse-time producers key on `__ClassExpr_<id>` synth names, so
+    // parse-time producers key on `__ClassExpr%<id>` synth names, so
     // a top-level decl never has a prior entry.
     let display = ast
         .class_expr_display_names

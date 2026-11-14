@@ -298,7 +298,7 @@ mod tests {
         let mut out = String::new();
         let mut word = String::new();
         for c in ann.chars().chain(std::iter::once(' ')) {
-            if c.is_ascii_alphanumeric() || c == '_' {
+            if c.is_ascii_alphanumeric() || c == '_' || c == '%' {
                 word.push(c);
                 continue;
             }

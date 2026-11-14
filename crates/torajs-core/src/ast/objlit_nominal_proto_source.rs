@@ -1,7 +1,7 @@
 //! The PROTOTYPE-SOURCE leg of the objlit any-lane family — a literal
 //! the program installs as somebody else's [[Prototype]].
 //!
-//! A nominal method's body takes `__this: __ObjLit_n` and reads the
+//! A nominal method's body takes `__this: __ObjLit%n` and reads the
 //! receiver at struct offsets. That is sound exactly while the only
 //! receiver it can ever see is the literal it was written in. Putting
 //! the literal on a prototype chain breaks that promise in the widest

@@ -98,7 +98,9 @@ pub(in crate::check_monomorph_any_widen) fn run(
 /// nominal layout.
 fn nominal_recv_closures(ast: &Ast) -> HashSet<&str> {
     let nominal = |p: &Param| {
-        p.name == "__this" && (p.type_ann.as_deref()).is_some_and(|a| a.starts_with("__ObjLit_"))
+        p.name == "__this"
+            && (p.type_ann.as_deref())
+                .is_some_and(|a| a.starts_with(crate::ast::desugar_names::OBJLIT_CLASS))
     };
     (ast.stmts.iter())
         .filter_map(|s| match s {

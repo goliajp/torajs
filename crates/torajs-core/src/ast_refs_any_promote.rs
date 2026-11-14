@@ -243,7 +243,7 @@ fn slot_safe(ast: &Ast, e: ExprId, hops: u8) -> bool {
         // `this`-chain read answered I64 box BITS (`{ box: { d: 1 },
         // read() { return this.box.d + 10 } }` through a named fn) —
         // was the desugar phase stamping these bodies nominal
-        // (`__this: __ObjLit_n`, struct-offset reads) while the
+        // (`__this: __ObjLit%n`, struct-offset reads) while the
         // runtime receiver is the promoted dynobj. The (k) leg
         // `objlit::promoted_method_objlits` closes it: `objlit_nominal`
         // now marks exactly these literals anylane, so their

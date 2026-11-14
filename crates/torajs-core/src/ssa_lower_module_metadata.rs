@@ -207,7 +207,7 @@ fn collect_this_free_fids(
     // caller-side injected, which a runtime bare call bypasses —
     // trading the loud TypeError for a silent wrong answer is
     // forbidden). A generator-method forwarder feeds `__this` into
-    // the `__Gen_*` factory, so it stays receiver-bound naturally.
+    // the `__Gen%*` factory, so it stays receiver-bound naturally.
     // Per-param default verdicts, positionally aligned with the
     // FnDecl's params: None = no default, Some(true) = a literal the
     // adapter substitutes itself (S2.39 — Number / Bool, plus the

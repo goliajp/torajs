@@ -6,11 +6,11 @@
 //   - generator parameters are stored as fields on the iterator
 //     instance and accessed via `this.<param>` in the rewritten body.
 // desugar emits:
-//   - `class __Gen_<name>` with `__state: number` + per-param fields,
+//   - `class __Gen%<name>` with `__state: number` + per-param fields,
 //     ctor that stores params, `next(): { value: T, done: boolean }`
 //     that switches on `__state`.
-//   - factory FnDecl `<name>(args): __Gen_<name>` returning
-//     `new __Gen_<name>(args)`.
+//   - factory FnDecl `<name>(args): __Gen%<name>` returning
+//     `new __Gen%<name>(args)`.
 
 function* count3(): number {
   yield 1;

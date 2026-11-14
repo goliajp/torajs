@@ -8,7 +8,7 @@
 //! direction — a plain `var o = { get 0() {…} }` that only becomes a
 //! dynobj two statements later, when `Object.defineProperty(o, …)` /
 //! `delete o.x` / `o[k] = v` converts the runtime cell. The accessor
-//! face was stamped `__this: __ObjLit_n` in the meantime, and
+//! face was stamped `__this: __ObjLit%n` in the meantime, and
 //! `guard_anylane_recv_face` rejected it loudly (24 test262 cases
 //! across 16 directories, rotation 461).
 //!
@@ -36,7 +36,7 @@
 //! The method half was assumed correct with its nominal stamp intact
 //! and is not: a plain `var a = { k: 1, method() { return this } }`
 //! whose binding a later `Object.setPrototypeOf(a, …)` degrades kept
-//! the `__this: __ObjLit_n` stamp while the binding lowered dynobj,
+//! the `__this: __ObjLit%n` stamp while the binding lowered dynobj,
 //! so the receiver arriving at the method was a struct-unbox COPY —
 //! `a.method() === a` answered FALSE with no diagnostic. That is the
 //! same "receiver writes land on a copy / identity-loss" family the

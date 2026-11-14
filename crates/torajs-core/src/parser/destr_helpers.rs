@@ -158,9 +158,9 @@ impl<'a> Parser<'a> {
                     return;
                 }
                 // Blade 4 — an anonymous class expression parses into
-                // an `Ident(__ClassExpr_<id>)` use site; NamedEvaluation
+                // an `Ident(__ClassExpr%<id>)` use site; NamedEvaluation
                 // flows through the class display-name channel instead.
-                Expr::Ident(n) if n.starts_with("__ClassExpr_") => {
+                Expr::Ident(n) if n.starts_with(crate::ast::desugar_names::CLASS_EXPR) => {
                     let n = n.clone();
                     self.ast.name_class_expr(n, binding);
                     return;

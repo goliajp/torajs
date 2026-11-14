@@ -2,7 +2,7 @@
 // receiver (§27.5.1.1 OrdinaryCallBindThis), riding the class
 // generator method's `__genrecv` channel: the parse-time mint turns
 // body `this` into the leading receiver param, the generator desugar
-// turns that param into a `__Gen_*` field, and the wrap forwarder's
+// turns that param into a `__Gen%*` field, and the wrap forwarder's
 // cell carries FLAG_CLOSURE_RECV_FIRST so a method-shaped call seeds
 // the receiver into argv[0]. Pre-fix the body `this` resolved to the
 // state-machine instance ("no member `.length` on ClassRef" — the

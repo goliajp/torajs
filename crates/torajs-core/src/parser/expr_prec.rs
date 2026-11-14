@@ -150,7 +150,7 @@ impl<'a> Parser<'a> {
                 // `x instanceof F` where F binds a class expression
                 // (`const F = class ... {}`) — resolve through the
                 // parse-order alias map to the synth class name
-                // (`__ClassExpr_<id>`), same consumption as `new F()`
+                // (`__ClassExpr%<id>`), same consumption as `new F()`
                 // (primary_new_super) and `F.method()` (parse_postfix).
                 // The lowering's descendant-tag set is keyed on real
                 // class names; the raw binding name would miss and

@@ -46,12 +46,12 @@ pub(super) fn field_ann(ast: &Ast, eid: super::ExprId, ctx: &LiftCtx) -> Option<
 /// `function* __cm_gen_C__m(__genrecv, ..)` plus an ordinary
 /// forwarder method (`parse_class_decl_generator`), so by the time
 /// this pass runs `fn_sigs` already carries that hoisted name and the
-/// `__Gen_*` class this pass is about to mint for it. The receiver's
+/// `__Gen%*` class this pass is about to mint for it. The receiver's
 /// class was the missing half, and knife 3's `new C()` arm now
 /// supplies it: `const b = new Box(); const it = b.each()` had `it`
 /// take the `number` fallback, and the checker — which types the call
 /// correctly — rejected the store outright ("field is Number, value
-/// is ClassRef(`__Gen___cm_gen_Box__each`)").
+/// is ClassRef(`__Gen%__cm_gen_Box__each`)").
 ///
 /// Answered here rather than in the shared sniff for the same reason
 /// `New` is: the shared sniff has no notion of the hoisted spelling,
@@ -278,7 +278,7 @@ fn fn_ann_return(ann: &str) -> Option<&str> {
 /// read it.
 ///
 /// `__cls(`, not `__fn(`: the lifted local becomes a *field* of the
-/// `__Gen_*` class, and a field slot is a mutable position that can
+/// `__Gen%*` class, and a field slot is a mutable position that can
 /// hold a capturing closure — the same retag
 /// `lift_arrow_fns::retag_field_fn_ann` performs for object-literal
 /// fields, for the same reason.

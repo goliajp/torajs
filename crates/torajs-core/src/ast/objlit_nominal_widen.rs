@@ -18,7 +18,7 @@ mod values_read;
 /// this… } }` to the (a)-leg spelling when the program reads `o.m` as
 /// a VALUE rather than calling it.
 ///
-/// A nominal method's body takes `__this: __ObjLit_n` and reads the
+/// A nominal method's body takes `__this: __ObjLit%n` and reads the
 /// receiver at struct offsets, but a detached call has no receiver to
 /// hand it: the callee is an ordinary `Type::Closure` binding, so it
 /// lowers to the env-first `CallIndirect` — which carries no receiver

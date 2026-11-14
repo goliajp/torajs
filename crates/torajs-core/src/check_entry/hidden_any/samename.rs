@@ -283,8 +283,7 @@ fn ann_same(ast: &Ast, t: &Type, a: &str, tree: &HashSet<String>) -> bool {
 
 /// Whether the annotation `a` names a class of `tree` anywhere in it.
 fn ann_mentions(a: &str, tree: &HashSet<String>) -> bool {
-    (a.split(|ch: char| !(ch.is_alphanumeric() || ch == '_' || ch == '$')))
-        .any(|w| tree.contains(w))
+    crate::ast::desugar_names::names_in(a).any(|w| tree.contains(w))
 }
 
 fn base(c: &str) -> &str {
@@ -296,4 +295,18 @@ fn root_of<'a>(ast: &'a Ast, mut c: &'a str) -> &'a str {
         c = p;
     }
     c
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_desugared_class_is_mentioned_whole() {
+        let tree: HashSet<String> = ["__Gen%g".to_string()].into_iter().collect();
+        assert!(ann_mentions("Array<__Gen%g>", &tree));
+        assert!(!ann_mentions("__Gen%gg", &tree));
+        let parts: HashSet<String> = ["g", "__Gen"].map(String::from).into_iter().collect();
+        assert!(!ann_mentions("__Gen%x[]", &parts));
+    }
 }

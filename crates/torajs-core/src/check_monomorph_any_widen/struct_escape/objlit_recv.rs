@@ -180,7 +180,8 @@ fn nominal_members(c: &Checker, ast: &Ast, from: usize) -> Vec<(String, bool, bo
             let (params, body) = decls.get(n)?;
             let nominal = |p: &Param| {
                 p.name == "__this"
-                    && (p.type_ann.as_deref()).is_some_and(|a| a.starts_with("__ObjLit_"))
+                    && (p.type_ann.as_deref())
+                        .is_some_and(|a| a.starts_with(crate::ast::desugar_names::OBJLIT_CLASS))
             };
             (params.iter().any(nominal)
                 && (!args_only

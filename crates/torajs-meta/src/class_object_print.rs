@@ -48,7 +48,7 @@ unsafe extern "C" {
     /// torajs-structmeta — the class-tag → source-text name table
     /// (W-J Phase A3c), the same rodata an instance's printed prefix
     /// reads. Its rows carry `class_display_name`, so an anonymous
-    /// class expression's row is empty, never the `__ClassExpr_<id>`
+    /// class expression's row is empty, never the `__ClassExpr%<id>`
     /// synth. This is the part of the row's name the class prints as.
     fn __torajs_struct_class_shown_name(class_tag: u32) -> crate::struct_print::StrSlice;
     /// torajs-io — per-byte stdout writer.

@@ -53,7 +53,7 @@ pub(crate) fn run(
     class_names.sort();
     let mut shape_names: Vec<&String> = (aliases.keys())
         .filter(|n| !ast.class_parents.contains_key(*n))
-        .filter(|n| (n.chars()).all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '$'))
+        .filter(|n| (n.chars()).all(crate::ast::desugar_names::is_name_char))
         .collect();
     shape_names.sort();
     let mut seen: HashSet<u32> = HashSet::new();

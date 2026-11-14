@@ -4,7 +4,7 @@
 //! The helpers runtime (IterHelper cell, tag 25) dispatches off the
 //! any lane: `const it: any = g(); it.map(f)` already works end to
 //! end. What was missing is the STATIC receiver route — `g()` types
-//! as `ClassRef("__Gen_g")`, `[..].values()` as `ArrIter`, and the
+//! as `ClassRef("__Gen%g")`, `[..].values()` as `ArrIter`, and the
 //! member read hit the terminal "no member" reject before the call
 //! could reach the any-lane dispatcher.
 //!

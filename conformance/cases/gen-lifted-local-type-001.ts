@@ -2,7 +2,7 @@
 // keeps the type its initializer says it has.
 //
 // `desugar_generators` lifts every `let` in a generator body to a
-// field of the synthesized `__Gen_*` class so the binding survives a
+// field of the synthesized `__Gen%*` class so the binding survives a
 // yield boundary. An unannotated one used to be pinned to `number`,
 // which is right for a loop counter and wrong for everything else a
 // body can hold — `const xs = [1, 2]` inside a `function*` did not

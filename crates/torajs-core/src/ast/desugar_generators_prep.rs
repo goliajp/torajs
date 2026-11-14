@@ -117,7 +117,7 @@ pub(super) fn prep_generator_body(
             .filter_map(|p| p.type_ann.clone().map(|a| (p.name.clone(), a)))
             .collect(),
         local_classes,
-        machine_class: format!("__Gen_{gen_name}"),
+        machine_class: crate::ast::desugar_names::gen_class(&gen_name),
         vars: super::desugar_generators_walkers::var_slots(ast, &gen_body),
         arm_locals: Default::default(),
         loop_depth: 0,

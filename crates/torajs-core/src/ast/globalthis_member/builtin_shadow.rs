@@ -236,7 +236,9 @@ impl Ast {
 /// `s` with each occurrence of `word` that no identifier character
 /// touches replaced by `with`.
 fn replace_word(s: &str, word: &str, with: &str) -> String {
-    let ident = |c: Option<char>| c.is_some_and(|c| c.is_alphanumeric() || c == '_' || c == '$');
+    let ident = |c: Option<char>| {
+        c.is_some_and(|c| c.is_alphanumeric() || c == '_' || c == '$' || c == '%')
+    };
     let mut out = String::with_capacity(s.len());
     let mut rest = s;
     while let Some(i) = rest.find(word) {

@@ -1,7 +1,7 @@
 // 553-04 — `for (const v of h(3))` binds `v` to the ELEMENT of the
 // generator object, which the parser's pre-built `src[i]` element read
 // spells as `Elem(Ret(h))`. The value actually delivered is the
-// `value` field of what the desugared `__Gen_h` class answers from
+// `value` field of what the desugared `__Gen%h` class answers from
 // `next()`, and nothing joined the two classes — so a widened step
 // value met a narrow `nums` at `nums.push(v)` and the write refused
 // loudly ("container width analysis missed this write"). Collecting

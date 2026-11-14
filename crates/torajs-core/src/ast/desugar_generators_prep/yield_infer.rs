@@ -76,7 +76,7 @@ impl YieldInfer {
     }
 
     fn names_type_param(&self, ann: &str) -> bool {
-        ann.split(|c: char| !(c.is_ascii_alphanumeric() || c == '_' || c == '$'))
+        ann.split(|c: char| !crate::ast::desugar_names::is_name_char(c))
             .any(|w| self.type_params.contains(w))
     }
 }

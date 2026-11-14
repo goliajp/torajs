@@ -77,7 +77,7 @@ impl<'a> Ctx<'a> {
             Expr::ObjectLit { fields } => {
                 // A method-carrying literal gets a full binds snapshot:
                 // `objlit_nominal` sniffs its data-field anns to mint
-                // the `__ObjLit_n` layout and must resolve field-value
+                // the `__ObjLit%n` layout and must resolve field-value
                 // idents in THIS scope, not the by-name fallback.
                 if fields
                     .iter()

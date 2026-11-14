@@ -98,7 +98,7 @@ impl DocTypes {
         // tsc spells the instance of a class no declaration can name by
         // its shape, which the checker's nominal type does not keep
         (!names_class(&t, &|c| {
-            c.starts_with("__ClassExpr_") || self.nested.contains(c)
+            c.starts_with(crate::ast::desugar_names::CLASS_EXPR) || self.nested.contains(c)
         }))
         .then_some(t)
     }

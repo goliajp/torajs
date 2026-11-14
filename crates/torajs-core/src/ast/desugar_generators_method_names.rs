@@ -1,7 +1,7 @@
 //! A generator body's binding that is spelled like one of the machine's
 //! own methods.
 //!
-//! Params, `var`s and lifted `let`s become fields of the `__Gen_*`
+//! Params, `var`s and lifted `let`s become fields of the `__Gen%*`
 //! machine, and a field is an own property: a param or `var` named
 //! `next` shadows the machine's `next` method for every reader that
 //! looks it up by name. The async-function driver does, so

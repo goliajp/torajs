@@ -1,7 +1,7 @@
 //! J.2.b — two `let`s of the same name in different scopes of one
 //! generator body.
 //!
-//! Every `let` in a generator body lifts to a field of the `__Gen_*`
+//! Every `let` in a generator body lifts to a field of the `__Gen%*`
 //! class, and fields live in one flat namespace, so `try { } catch (e)
 //! { const ee = e; }` written twice mapped both `ee`s onto `this.ee`.
 //! The desugar refused to guess and aborted: "duplicate `let ee`

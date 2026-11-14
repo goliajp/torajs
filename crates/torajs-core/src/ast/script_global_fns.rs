@@ -131,7 +131,7 @@ pub fn synthesize_script_global_fns(ast: &mut Ast) {
     // After the synthesized head — the hoisted `var` prelude (inert
     // `Uninit` inits), the class globals and the `__cprologue()` call
     // that runs their registrations: a generator factory's cell
-    // defines `.prototype` from its `__Gen_<f>` class proto at mint,
+    // defines `.prototype` from its `__Gen%<f>` class proto at mint,
     // and before registration that table slot holds a different
     // object than the instances get (`Object.getPrototypeOf(g()) ===
     // g.prototype` was false). Before the first real statement, so

@@ -3,7 +3,7 @@
 // arm, so a join over pure borrows (chunk 722 keeps those at zero rc
 // traffic) was stored without the consumer +1 and the scope-end drop
 // stole an arm source stake. The destructuring-default desugar mints
-// exactly this shape: `let cls = <in-range> ? src[0] : __ClassExpr_N`
+// exactly this shape: `let cls = <in-range> ? src[0] : __ClassExpr%N`
 // — the class registry stake went through zero at the exit drain.
 let [cls = class {}] = [];
 console.log(cls.name);

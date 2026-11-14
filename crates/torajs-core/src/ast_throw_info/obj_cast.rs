@@ -308,7 +308,7 @@ fn split_type_args(args: &str) -> Vec<&str> {
 pub(crate) fn names_type_param(ann: &str, params: &[String]) -> bool {
     !params.is_empty()
         && ann
-            .split(|c: char| !(c.is_alphanumeric() || c == '_' || c == '$'))
+            .split(|c: char| !(c.is_alphanumeric() || c == '_' || c == '$' || c == '%'))
             .any(|w| params.iter().any(|p| p == w))
 }
 

@@ -1,9 +1,9 @@
-//! The `next()` / `return()` / `throw()` methods of a `__Gen_*` class,
+//! The `next()` / `return()` / `throw()` methods of a `__Gen%*` class,
 //! moved out of `desugar_generators` for file size.
 
 use crate::ast::{Ast, ClassMethod, Stmt};
 
-/// The `next()` / `return()` / `throw()` trio every `__Gen_*` class
+/// The `next()` / `return()` / `throw()` trio every `__Gen%*` class
 /// carries, built together because they share the step-record
 /// annotation and the yield type.
 ///

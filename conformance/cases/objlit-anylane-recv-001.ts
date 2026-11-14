@@ -1,7 +1,7 @@
 // RFC 20260717-objlit-anylane-recv knife 1 — any-lane object-literal
 // recv members. A this-using method/accessor in a dynobj-lane literal
 // promotes to the `__this: any` receiver-first shape (the nominal
-// `__ObjLit_n` stamp reads struct offsets off the dynobj receiver —
+// `__ObjLit%n` stamp reads struct offsets off the dynobj receiver —
 // the pre-fix this-using method SIGSEGV'd); accessor shorthand fields
 // install live AccessorPair entries instead of dead data fields.
 

@@ -7,7 +7,7 @@
 //! 1. `desugar_generators` runs **before** `desugar_classes`, so at
 //!    generator time a class is still a `ClassDecl` and there is no
 //!    `__cm_<C>__<m>` FnDecl yet to mark `is_generator`.
-//! 2. The generator desugar rewrites a `function*` into a `__Gen_<name>`
+//! 2. The generator desugar rewrites a `function*` into a `__Gen%<name>`
 //!    **class** whose fields hold the generator's parameters — that is
 //!    how state survives from one `next()` to the next.
 //! 3. It has no env channel at all: `hoist_gen_fn_exprs` documents that
@@ -17,7 +17,7 @@
 //! (2) and (3) together mean the receiver can only reach the body as a
 //! **parameter**. And because prep reaches its own fields through
 //! `this`, an `Expr::This` left standing until `desugar_classes` would
-//! be read as the `__Gen_*` instance rather than the class instance —
+//! be read as the `__Gen%*` instance rather than the class instance —
 //! the wrong receiver, silently. So the body's `this` is minted as
 //! `Ident("__genrecv")` while parsing it, via
 //! `Parser::in_gen_class_method`.
@@ -26,8 +26,8 @@
 //! loudly: `__this` is load-bearing in the class-method world — it is
 //! the first-parameter name every `__cm_*` method carries. The
 //! generator desugar turns this parameter into a field of the
-//! `__Gen_*` class, so a field named `__this` collides with the
-//! `__this` parameter that `__Gen_*`'s own `next()` receives once
+//! `__Gen%*` class, so a field named `__this` collides with the
+//! `__this` parameter that `__Gen%*`'s own `next()` receives once
 //! `desugar_classes` reaches it: `redeclaration of __this in current
 //! scope`. Same shape as the `__new_` collision in rotation 225 —
 //! borrowing a load-bearing name inherits everything it means. A

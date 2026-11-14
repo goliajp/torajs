@@ -21,7 +21,7 @@ fn fn_has_this_param(ctx: &LowerCtx<'_>, fn_name: &str) -> bool {
 /// Skip `__env`, and for an object-literal method (RFC
 /// 20260714-objlit-accessor blade 1) also the `__this` receiver — the
 /// closure VALUE's type is the user-facing signature. Keeping the
-/// receiver out of every Type is what stops `__ObjLit_n`'s layout from
+/// receiver out of every Type is what stops `__ObjLit%n`'s layout from
 /// referring to itself: a method slot's sig would name the very struct
 /// being interned, and `parse_struct` has no memo-before-fill to break
 /// the cycle. The real `(__env, __this, ...user)` ABI is reassembled at

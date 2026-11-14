@@ -81,7 +81,7 @@ pub(crate) fn respell(
     let mut word_at = None;
     let tail = std::iter::once((spelling.len(), ' '));
     for (i, c) in spelling.char_indices().chain(tail) {
-        if c.is_ascii_alphanumeric() || c == '_' {
+        if c.is_ascii_alphanumeric() || c == '_' || c == '%' {
             word_at.get_or_insert(i);
             continue;
         }

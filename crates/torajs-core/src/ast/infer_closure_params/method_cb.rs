@@ -135,7 +135,7 @@ fn class_method_params(ast: &Ast, ann: &str, method: &str) -> Option<Declared> {
     let ann = ann.trim();
     if !ann
         .chars()
-        .all(|c| c.is_alphanumeric() || c == '_' || c == '$')
+        .all(|c| c.is_alphanumeric() || c == '_' || c == '$' || c == '%')
     {
         return None;
     }

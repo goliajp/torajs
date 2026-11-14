@@ -1,5 +1,5 @@
 // 563-05 — a class EXPRESSION has no name in the source, so the
-// parser mints a `__ClassExpr_<id>` binding for it. That synth was
+// parser mints a `__ClassExpr%<id>` binding for it. That synth was
 // reaching three faces the user reads: `.name`, the class object's
 // printed form, and the printed prefix of an instance. §8.4
 // NamedEvaluation gives the class the name of the binding it is

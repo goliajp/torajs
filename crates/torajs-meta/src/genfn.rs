@@ -223,7 +223,7 @@ pub unsafe extern "C" fn __torajs_genfn_ctor_impl(kind: i64) -> u64 {
     unsafe { cell(kind, 1) }
 }
 
-/// Chain a per-generator `__proto___Gen_<name>` object (passed as
+/// Chain a per-generator `__proto___Gen%<name>` object (passed as
 /// the AnyValue its module-scope binding holds) to the shared
 /// `%GeneratorPrototype%` of `kind`: writes the internal
 /// [`PROTO_SLOT_KEY`] entry the `get_proto_of_any` dynobj arm reads.

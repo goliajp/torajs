@@ -159,28 +159,10 @@ fn bound_type_params(ast: &Ast) -> HashSet<&str> {
     out
 }
 
-/// True when `ann` contains any of `words` as a whole word (word
-/// boundary = non-alphanumeric, non-`_` — the same rule
-/// `substitute_in_ann` scans with).
+/// True when `ann` contains any of `words` as a whole word, read the
+/// way `substitute_in_ann` reads them (`__Gen%T` mentions no `T`).
 pub(super) fn mentions_any_word(ann: &str, words: &[String]) -> bool {
-    let bytes = ann.as_bytes();
-    let mut i = 0usize;
-    while i < bytes.len() {
-        let c = bytes[i];
-        if !(c.is_ascii_alphabetic() || c == b'_') {
-            i += 1;
-            continue;
-        }
-        let start = i;
-        while i < bytes.len() && (bytes[i].is_ascii_alphanumeric() || bytes[i] == b'_') {
-            i += 1;
-        }
-        let word = &ann[start..i];
-        if words.iter().any(|w| w == word) {
-            return true;
-        }
-    }
-    false
+    crate::check_type_ann_substitute::ann_words(ann).any(|(_, w)| words.iter().any(|x| x == w))
 }
 
 /// Where the user-fn hint arm writes: full (params + return) seeds,

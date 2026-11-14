@@ -217,7 +217,7 @@ fn defaulted_args(
 }
 
 /// The class-method entries of `fn_defaults` — a generator machine's
-/// (`__Gen_*`) excluded (RFC 20260915): in the NAME-keyed table its
+/// (`__Gen%*`) excluded (RFC 20260915): in the NAME-keyed table its
 /// `next(__yield_arg)` padded every unresolvable `x.next()` to one
 /// argument (`arguments.length` 1 where none was passed — test262
 /// `AsyncFromSyncIteratorPrototype/next/absent-value-not-passed`); a
@@ -225,9 +225,9 @@ fn defaulted_args(
 fn class_method_defaults(
     fn_defaults: &HashMap<String, Vec<Option<ExprId>>>,
 ) -> impl Iterator<Item = (&String, &Vec<Option<ExprId>>)> {
-    fn_defaults
-        .iter()
-        .filter(|(f, _)| !f.starts_with("__cm___Gen_"))
+    fn_defaults.iter().filter(|(f, _)| {
+        !(f.strip_prefix("__cm_")).is_some_and(|m| m.starts_with(super::desugar_names::GEN_CLASS))
+    })
 }
 
 pub fn apply_default_args(ast: &mut Ast) {
@@ -246,7 +246,7 @@ pub fn apply_default_args(ast: &mut Ast) {
             continue;
         };
         // Use rfind: the class name itself may contain `__` (e.g.
-        // `__Gen_count3`), so the method-name boundary is the LAST `__`.
+        // `__Gen%count3`), so the method-name boundary is the LAST `__`.
         let Some(idx) = rest.rfind("__") else {
             continue;
         };
@@ -329,7 +329,7 @@ pub fn apply_default_args(ast: &mut Ast) {
     let mut class_inits: HashMap<String, String> = HashMap::new();
     // Thin factories first — the walk below asks what a `let`'s
     // initializer constructs, and `const it = g()` can only be
-    // answered once `g` is known to hand back a `__Gen_g`.
+    // answered once `g` is known to hand back a `__Gen%g`.
     let factories = super::apply_args_recv::collect_factory_classes(ast);
     super::apply_args_recv::collect_objlit_recv_fields(
         ast,
@@ -510,7 +510,7 @@ mod tests {
         // would unpad every `it.next()`.
         let ast = ast_of(vec![
             fnd(
-                "__cm___Gen_g__next",
+                "__cm___Gen%g__next",
                 vec![p("__this", false), pd("__yield_arg", Some(ExprId(0)))],
             ),
             fnd("__cm_It__next", vec![p("__this", false)]),
@@ -520,9 +520,9 @@ mod tests {
 
     #[test]
     fn the_method_boundary_is_the_last_double_underscore() {
-        // a class name may itself contain `__` (`__Gen_count3`)
+        // a class name may itself contain `__` (`__Gen%count3`)
         let ast = ast_of(vec![fnd(
-            "__cm___Gen_count3__next",
+            "__cm___Gen%count3__next",
             vec![p("__this", false), p("r", true)],
         )]);
         let names = unservable_method_names(&ast);

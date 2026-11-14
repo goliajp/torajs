@@ -4,7 +4,7 @@
 // its bare `return`, so an annotated one failed check (`Promise(Number)`
 // vs `Number`). A generator body is the same hole through another
 // door: `desugar_generators` puts the whole body, nested declarations
-// included, inside `__Gen_<name>.next`. `typeof` on the un-awaited call
+// included, inside `__Gen%<name>.next`. `typeof` on the un-awaited call
 // result is the discriminator (a leaked bare value answers "number").
 class Host {
   run(): void {

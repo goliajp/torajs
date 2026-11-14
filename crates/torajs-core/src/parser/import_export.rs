@@ -221,7 +221,7 @@ impl<'a> Parser<'a> {
             // class definition is a NamedEvaluation with "default":
             // `(await import(m)).default.name === "default"`. The
             // destructuring-default registry already knows both
-            // spellings (an ArrowFn and a `__ClassExpr_` synth); a
+            // spellings (an ArrowFn and a `__ClassExpr%` synth); a
             // definition with its own name keeps it.
             self.record_dstr_default_name(e, "default");
             self.end_export_default(head)?;

@@ -19,7 +19,7 @@ use crate::ast::{Ast, Expr, ExprId, Param, StaticInit, Stmt};
 
 /// The synth name the parser leaves where a class expression was
 /// written; its declaration sits at the top level.
-const CLASS_EXPR_PREFIX: &str = "__ClassExpr_";
+const CLASS_EXPR_PREFIX: &str = crate::ast::desugar_names::CLASS_EXPR;
 
 pub(super) struct Refs<'a> {
     ast: &'a Ast,

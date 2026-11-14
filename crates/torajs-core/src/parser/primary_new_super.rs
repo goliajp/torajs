@@ -184,9 +184,9 @@ impl<'a> Parser<'a> {
                 self.pos += 1;
                 // P8.5 — narrow alias resolution. If `new F()`
                 // and F is a const-bound class expression,
-                // rewrite to `new __ClassExpr_<id>()` so the
+                // rewrite to `new __ClassExpr%<id>()` so the
                 // static-factory path resolves to the synth
-                // class's `__new___ClassExpr_<id>`. Avoids a
+                // class's `__new___ClassExpr%<id>`. Avoids a
                 // dynamic-ctor-dispatch substrate change.
                 NewHead::Named(self.class_value_aliases.get(&n).cloned().unwrap_or(n))
             }

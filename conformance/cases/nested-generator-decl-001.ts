@@ -1,6 +1,6 @@
 // 393-03 — nested `function*` declarations (block / fn body) lift
 // to the top level before the generator desugar claims its decls;
-// the parser-baked for-of fast-path annotations (`__Gen_<name>`)
+// the parser-baked for-of fast-path annotations (`__Gen%<name>`)
 // remap alongside. Pre-fix every nested generator died loud at
 // check ("yield is only valid inside a `function*` generator body").
 {

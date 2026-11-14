@@ -12,7 +12,11 @@ fn self_named(src: &str) -> Ast {
 fn class_exprs(stmts: &[Stmt], out: &mut Vec<Stmt>) {
     for s in stmts {
         match s {
-            Stmt::ClassDecl { name, .. } if name.starts_with("__ClassExpr_") => out.push(s.clone()),
+            Stmt::ClassDecl { name, .. }
+                if name.starts_with(crate::ast::desugar_names::CLASS_EXPR) =>
+            {
+                out.push(s.clone())
+            }
             Stmt::Multi(b) | Stmt::Block(b) => class_exprs(b, out),
             _ => {}
         }
