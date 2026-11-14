@@ -242,3 +242,45 @@ pub(super) fn resolve_internal_marker(
     }
     None
 }
+
+/// Whether the annotation `base` (nullish members already stripped) is
+/// a spelling only the compiler writes: an internal marker form
+/// (`__fn(…)`, `__cls(…)`, `__inlobj(…)`) or a class a desugar pass
+/// declares — a generator's object (`__Gen_`), a class expression's
+/// synthesized name (`__ClassExpr_`), an object literal's nominal class
+/// (`__ObjLit_`), an inline interface witness (`__InlIface`). Any other
+/// `__`-named class is an ordinary one, written by the program or by an
+/// injected global's source, and a binding of it may hold anything.
+pub(crate) fn compiler_spelled(base: &str) -> bool {
+    const DESUGAR_CLASSES: [&str; 4] = ["__Gen_", "__ClassExpr_", "__ObjLit_", "__InlIface"];
+    let ident = base
+        .chars()
+        .all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '$');
+    base.starts_with("__") && (!ident || DESUGAR_CLASSES.iter().any(|p| base.starts_with(p)))
+}
+
+#[cfg(test)]
+mod compiler_spelled_tests {
+    use super::compiler_spelled;
+
+    #[test]
+    fn desugar_classes_and_markers_are_compiler_spelled() {
+        let made = [
+            "__Gen_g",
+            "__ClassExpr_3",
+            "__ObjLit_1",
+            "__InlIface2",
+            "__fn()->(void)",
+        ];
+        for s in made.into_iter().chain(["__inlobj(a:number)"]) {
+            assert!(compiler_spelled(s), "{s}");
+        }
+    }
+
+    #[test]
+    fn other_dunder_classes_are_ordinary() {
+        for s in ["__URLPattern_Part", "__Request", "__Part", "Part", "_Part"] {
+            assert!(!compiler_spelled(s), "{s}");
+        }
+    }
+}
