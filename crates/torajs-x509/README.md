@@ -36,6 +36,11 @@ The crate contains:
   validation from a server certificate to a set of trust anchors, with
   limits on the work one validation may do; a valid path comes back as a
   `VerifiedPath`.
+- `pkcs8`: a server's private key from its unencrypted PKCS #8 DER
+  encoding (`OneAsymmetricKey`, RFC 5958, which includes the
+  `PrivateKeyInfo` of RFC 5208): P-256 and P-384 keys as their checked
+  scalar and RSA keys (`rsaEncryption` and `id-RSASSA-PSS`) as their
+  components, all borrowed from the input.
 
 ## Usage
 
@@ -385,6 +390,12 @@ Not done by this crate, with what happens instead:
   are refused by design.
 - Matching issuers by authority and subject key identifiers: issuers are
   found by subject name, byte for byte.
+- Encrypted PKCS #8 keys (`EncryptedPrivateKeyInfo`), PEM, Ed25519 and
+  P-521 private keys, multi-prime RSA keys, and checking that an RSA
+  private key is consistent (`n = p q` and so on):
+  `pkcs8::OneAsymmetricKey::from_der` gives `BadDer`,
+  `UnsupportedPrivateKeyAlgorithm` or `MultiPrimeRsaPrivateKey`, or does
+  not look.
 
 ### Known differences from x509-limbo
 
@@ -490,6 +501,19 @@ and give the expected shared secret, every invalid one and every
 BER-encoded one must be refused. The ECDSA P-256 / SHA-256, P-384 /
 SHA-384, RSA PKCS #1 v1.5 and most RSASSA-PSS files are read from the
 `torajs-crypto` crate's test data.
+
+PKCS #8 parsing runs over keys made with OpenSSL (the commands are in
+`tests/data/pkcs8/gen.sh`): P-256, P-384 and RSA-2048 keys from
+`openssl genpkey`, a SEC1 and a PKCS #1 key converted with `openssl pkcs8
+-topk8 -nocrypt`, RSASSA-PSS keys with and without parameters, and an
+Ed25519 key, which must be refused. Each elliptic-curve scalar must give
+the public key OpenSSL wrote next to it. Keys rebuilt in the tests from
+those parts, with one field changed, give each error of the parser:
+lengths, trailing bytes, versions, padded and negative integers, a v1 key
+with a public key, a curve in the `ECPrivateKey` other than the
+algorithm's, scalars of the wrong length, zero or not below the order,
+zero RSA components, multi-prime keys, algorithm parameters, and public
+keys that do not decode or belong to another key.
 
 The test data lives in the source repository and is not part of the
 published package.
