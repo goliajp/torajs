@@ -45,17 +45,17 @@
 //! # Ok::<(), torajs_tls::Error>(())
 //! ```
 
-mod cert_verify;
-mod certificate;
+pub(crate) mod cert_verify;
+pub(crate) mod certificate;
 mod config;
 mod connection;
-mod encrypted_extensions;
-mod flight;
+pub(crate) mod encrypted_extensions;
+pub(crate) mod flight;
 mod hello;
-mod key_share;
+pub(crate) mod key_share;
 mod name;
-mod post_handshake;
-mod server_hello;
+pub(crate) mod post_handshake;
+pub(crate) mod server_hello;
 mod verifier;
 
 pub use certificate::MAX_INTERMEDIATES;
@@ -65,32 +65,36 @@ pub use flight::{Established, Progress, ServerFlight};
 pub use hello::ClientHello;
 pub use key_share::SharedSecret;
 pub use name::DnsName;
+pub(crate) use name::MAX_NAME_LEN;
 pub use server_hello::{HelloRetryRequest, KeyShare, ServerHello, ServerHelloMessage};
 pub use verifier::{ServerCertVerifier, ServerCheck};
 
 /// Length of `Random` and of the compatibility `legacy_session_id`.
-const RANDOM_LEN: usize = 32;
+pub(crate) const RANDOM_LEN: usize = 32;
 
 /// `legacy_version` of the hello messages (§4.1.2, §4.1.3) and of every
 /// record but the one carrying an initial `ClientHello`.
-const TLS12: u16 = 0x0303;
+pub(crate) const TLS12: u16 = 0x0303;
 /// The version in `supported_versions` (§4.2.1).
-const TLS13: u16 = 0x0304;
+pub(crate) const TLS13: u16 = 0x0304;
 
 /// The `record_size_limit` the client sends, and the most it takes from a
 /// server: 2^14 + 1, the longest `TLSInnerPlaintext` of TLS 1.3 (§5.4,
 /// RFC 8449 §4). The client receives records of any size the protocol
 /// allows.
-const MAX_RECORD_SIZE_LIMIT: u16 = (1 << 14) + 1;
+pub(crate) const MAX_RECORD_SIZE_LIMIT: u16 = (1 << 14) + 1;
 
 /// Extension types (§4.2).
-mod ext {
-    pub(super) const SERVER_NAME: u16 = 0;
-    pub(super) const SUPPORTED_GROUPS: u16 = 10;
-    pub(super) const SIGNATURE_ALGORITHMS: u16 = 13;
-    pub(super) const ALPN: u16 = 16;
-    pub(super) const RECORD_SIZE_LIMIT: u16 = 28;
-    pub(super) const SUPPORTED_VERSIONS: u16 = 43;
-    pub(super) const COOKIE: u16 = 44;
-    pub(super) const KEY_SHARE: u16 = 51;
+pub(crate) mod ext {
+    pub(crate) const SERVER_NAME: u16 = 0;
+    pub(crate) const SUPPORTED_GROUPS: u16 = 10;
+    pub(crate) const SIGNATURE_ALGORITHMS: u16 = 13;
+    pub(crate) const ALPN: u16 = 16;
+    pub(crate) const RECORD_SIZE_LIMIT: u16 = 28;
+    pub(crate) const SUPPORTED_VERSIONS: u16 = 43;
+    pub(crate) const COOKIE: u16 = 44;
+    pub(crate) const PRE_SHARED_KEY: u16 = 41;
+    pub(crate) const EARLY_DATA: u16 = 42;
+    pub(crate) const PSK_KEY_EXCHANGE_MODES: u16 = 45;
+    pub(crate) const KEY_SHARE: u16 = 51;
 }

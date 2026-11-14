@@ -7,7 +7,7 @@ use crate::error::Error;
 use crate::registry::SignatureScheme;
 
 /// `encrypted_extensions` (§4).
-pub(super) const ENCRYPTED_EXTENSIONS: u8 = 8;
+pub(crate) const ENCRYPTED_EXTENSIONS: u8 = 8;
 
 /// The smallest `record_size_limit` a peer may send (RFC 8449 §4).
 const MIN_RECORD_SIZE_LIMIT: u16 = 64;

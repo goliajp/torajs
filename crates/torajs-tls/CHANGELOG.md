@@ -7,7 +7,29 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- The `Display` texts of `Error::InvalidConfig`,
+  `Error::IllegalParameter`, `Error::MissingExtension` and
+  `Error::ProtocolVersion` no longer say that the server sent the
+  message, since a server reports them too.
+
 ### Added
+
+- `server`: the server's side of a connection. `server::SigningKey`
+  (`from_pkcs8_der`, `schemes`), `server::ServerConfig` (`new`,
+  `with_alpn`, `with_cipher_suites`, `with_groups` and their getters),
+  `server::Connection` (`new`, `recv_buf`, `recv_ack`, `read_plain`,
+  `read_ack`, `write_plain`, `encrypt_in_place`, `send_buf`,
+  `send_ack`, `key_update`, `close`, `is_handshaking`, `peer_closed`,
+  `is_closing`, `error`, `cipher_suite`, `key_exchange_group`,
+  `hello_retried`, `signature_scheme`, `alpn`, `server_name`,
+  `peer_record_size_limit`, `export_keying_material`),
+  `server::RECOMMENDED_BUFFER_LEN`, and `server::KeyUpdateRequest`, the
+  client's type re-exported.
+- `Error::HandshakeFailure`, `Error::NoApplicationProtocol` and
+  `Error::SigningFailed`, the server's refusals.
+- The `serve` example: an HTTPS server over std sockets.
 
 - `NamedGroup::Secp384r1`: P-384 key exchange, offered after X25519 and
   P-256 in `NamedGroup::DEFAULT`, so a server that prefers it asks for

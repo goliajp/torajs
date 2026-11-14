@@ -21,7 +21,7 @@ use crate::key_schedule::{
 use crate::registry::NamedGroup;
 
 /// `finished` (§4).
-pub(super) const FINISHED: u8 = 20;
+pub(crate) const FINISHED: u8 = 20;
 
 /// Where a [`ServerFlight`] stands after a message.
 ///

@@ -9,7 +9,7 @@ use crate::error::Error;
 /// `new_session_ticket` (§4).
 pub(super) const NEW_SESSION_TICKET: u8 = 4;
 /// `key_update` (§4).
-pub(super) const KEY_UPDATE: u8 = 24;
+pub(crate) const KEY_UPDATE: u8 = 24;
 /// `early_data` (§4.2.10), the one extension a `NewSessionTicket` defines.
 const EARLY_DATA: u16 = 42;
 

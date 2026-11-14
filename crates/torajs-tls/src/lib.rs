@@ -9,7 +9,8 @@
 //! caller passes in.
 //!
 //! This release holds the client's side of a connection,
-//! [`client::Connection`], and the layers it is built from:
+//! [`client::Connection`], the server's side, [`server::Connection`],
+//! and the layers they are built from:
 //!
 //! | item | contents |
 //! |---|---|
@@ -17,6 +18,7 @@
 //! | [`record`] | record headers and length limits (§5.1, §5.2), and [`record::RecordCipher`], which protects and opens records in place under one traffic key (§5.2–§5.4) |
 //! | [`key_schedule`] | the key schedule: early, handshake and master secrets, traffic secrets and their keys and IVs for a [`key_schedule::Suite`] of the same hash, `Finished` keys and the `KeyUpdate` generation step (§4.4.4, §7.1–§7.3), over SHA-256 or SHA-384, and the running [`key_schedule::Transcript`] hash (§4.4.1) |
 //! | [`client`] | what a client offers ([`client::ClientConfig`], [`client::DnsName`]), its [`client::ClientHello`] (§4.1.2), the server's reply ([`client::ServerHelloMessage`]: a [`client::ServerHello`] or a [`client::HelloRetryRequest`], §4.1.3, §4.1.4), the second `ClientHello`, the (EC)DHE [`client::SharedSecret`] in X25519, P-256 or P-384, and [`client::ServerFlight`], which reads and checks the server's encrypted flight (§4.3, §4.4) as a [`client::ServerCheck`] (a [`client::ServerCertVerifier`], a name and a time) says, and writes the client's `Finished`, leaving the client [`client::Established`]; and [`client::Connection`], which drives all of it over two caller buffers (the receive buffer best of [`client::RECOMMENDED_BUFFER_LEN`] bytes) and carries application data, `KeyUpdate` and `close_notify` (§4.6, §5, §6) |
+//! | [`server`] | what a server signs with ([`server::SigningKey`], from PKCS #8) and accepts ([`server::ServerConfig`]), and [`server::Connection`], which reads the `ClientHello`, answers with a `HelloRetryRequest` or the server's flight, checks the client's `Finished` and carries the connection on, over two caller buffers of [`server::RECOMMENDED_BUFFER_LEN`] bytes |
 //! | [`CipherSuite`], [`NamedGroup`], [`SignatureScheme`] | the cipher suites (§B.4), key exchange groups (§4.2.7) and signature schemes (§4.2.3) this crate implements, and their code points |
 //! | [`Alert`], [`AlertDescription`], [`AlertLevel`], [`UnknownDescription`], [`UnknownLevel`] | alert messages (§6) |
 //! | [`Error`] | why an operation failed, and with [`Error::alert`] the alert to send for it |
@@ -56,6 +58,7 @@ mod error;
 pub mod key_schedule;
 pub mod record;
 mod registry;
+pub mod server;
 
 pub use alert::{Alert, AlertDescription, AlertLevel, UnknownDescription, UnknownLevel};
 pub use cipher_suite::CipherSuite;

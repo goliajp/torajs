@@ -76,7 +76,7 @@ pub struct SharedSecret {
 }
 
 impl SharedSecret {
-    fn new(secret: &[u8]) -> Self {
+    pub(crate) fn new(secret: &[u8]) -> Self {
         let mut bytes = [0; MAX_SHARED_LEN];
         bytes[..secret.len()].copy_from_slice(secret);
         SharedSecret {

@@ -9,7 +9,8 @@ exchange and hashes, and `torajs-x509`, which parses certificates,
 verifies signatures and builds certification paths.
 
 This release holds the client's side of a connection, `client::Connection`,
-and the layers it is built from:
+the server's side, `server::Connection`, and the layers they are built
+from:
 
 - `codec`: the presentation language of RFC 8446 §3 on the wire.
   `Reader` reads `uint8`, `uint16`, `uint24`, fixed-length fields and
@@ -80,6 +81,23 @@ and the layers it is built from:
   (§D.4), then carries application data, `KeyUpdate` (`key_update`, and
   answers to the server's) and `close_notify` (`close`), and exports
   keying material (`export_keying_material`, §7.5).
+- `server`: `SigningKey`, the private key of the server's end-entity
+  certificate read from unencrypted PKCS #8 (ECDSA on P-256 or P-384, or
+  RSA of 2048 to 4096 bits, which signs with RSASSA-PSS), `ServerConfig` (the certificate
+  chain, the key, which must be the end-entity certificate's, and the
+  cipher suites, groups and ALPN protocols the server accepts, most
+  preferred first), and `server::Connection`, which works over two
+  caller buffers as the client does. It reads the `ClientHello` and
+  enforces the rules of §4.1.2, §4.2 and §9.2 on it, chooses its most
+  preferred suite, group with a key share and ALPN protocol the client
+  offers and the first scheme of its key the client accepts, asks for
+  a key share with a `HelloRetryRequest` when the client sent none in a
+  group it accepts (§4.1.4), writes the `ServerHello` and the protected
+  `EncryptedExtensions`, `Certificate`, `CertificateVerify` and
+  `Finished` (within the client's `record_size_limit`), checks the
+  client's `Finished`, then carries application data, `KeyUpdate` and
+  `close_notify`. The server's random values come from a seed drawn
+  from the caller's entropy source when the connection is made.
 - `CipherSuite`, `NamedGroup` and `SignatureScheme`: the cipher suites
   (§B.4), key exchange groups (§4.2.7) and signature schemes (§4.2.3)
   this crate implements, and their code points.
@@ -277,6 +295,12 @@ received behind it wait too.
   the error, if any, is written. Application data is decrypted in the
   receive buffer and written in the send buffer, both the caller's:
   wiping what stays there is up to the caller.
+- A server's `SigningKey` wipes its private key on drop. A server
+  connection draws 32 bytes from the caller's entropy source when it is
+  made and expands them with HMAC-SHA-256 in counter mode into its
+  `Random`, its ephemeral key and the randomness of its signature
+  (the RFC 6979 additional data of ECDSA, the salt and blinding of
+  RSASSA-PSS); the expansion key is wiped on drop.
 - Hardware instructions are used only when the `CpuFeatures` value the
   caller passes vouches for them; `CpuFeatures::portable()` forces the
   portable code.
@@ -290,6 +314,16 @@ post-handshake authentication (§4.6.2) is not offered, so a
 `CertificateRequest` after the handshake is refused. Ending a
 connection with `user_canceled` (§6.1) has no API; `close` sends
 `close_notify`. TLS 1.2 and earlier and 0-RTT are not planned.
+
+The server accepts no pre-shared key and sends no session ticket, asks
+for no client certificate, and sends no `status_request` answer. A
+client that offers early data gets a full handshake: the server skips
+its 0-RTT records, those it cannot open under the client's handshake
+key, or every protected record before the second `ClientHello` after a
+`HelloRetryRequest`, up to 16 384 bytes of fragments, beyond which the
+connection fails with `unexpected_message` (§4.2.10, §4.6.1). It holds
+one certificate chain; choosing one by
+`server_name` is the caller's, before the connection is made.
 
 ## License
 
