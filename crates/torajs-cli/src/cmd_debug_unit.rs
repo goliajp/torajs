@@ -217,15 +217,15 @@ fn target_counts(view: &UnitView) -> [usize; 4] {
     out
 }
 
-/// [`target_counts`] as the census kinds predict it; a function-value
-/// cell is a data global when the unit defines one of that name.
+/// [`target_counts`] as the census kinds predict it; the unit defines
+/// a data global for each function-value cell its code addresses.
 fn census_targets(unit: &Unit) -> [usize; 4] {
     let mut out = [0; 4];
     for (class, n) in CLASSES.iter().zip(unit.refs.counts) {
         let i = match class {
             RefClass::Call | RefClass::FnAddr => 0,
             RefClass::Str => 1,
-            RefClass::DataGlobal => 2,
+            RefClass::DataGlobal | RefClass::FnCell => 2,
             _ => 3,
         };
         out[i] += n;

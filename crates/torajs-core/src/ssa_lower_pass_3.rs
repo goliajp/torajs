@@ -53,6 +53,7 @@ pub(crate) fn run(
     boxed_entries: &HashMap<FuncId, (FuncId, ssa::SigId)>,
     scans: &crate::ssa_lower_ctx_state::ModuleScans,
 ) {
+    declare_unit_faces(ast, module, fn_sig_ids, boxed_entries, fn_sigs);
     // No early return on an empty body: the link entry calls
     // `_main_user` unconditionally, so a comment-only / declaration-
     // only program still needs its (empty) main. The old
@@ -121,6 +122,35 @@ pub(crate) fn run(
     push_top_level(ast, module, main_fn, wrapper);
 }
 
+/// Give each declaration a linked unit fills (`unit_marks::stub`) the
+/// parameters of the signature the program calls it by (a boxed
+/// adapter's, its adapter signature), which the link checks the unit's
+/// function against whether or not the program calls it directly.
+fn declare_unit_faces(
+    ast: &Ast,
+    module: &mut Module,
+    fn_sig_ids: &crate::ssa::id_hash::HashMap<FuncId, ssa::SigId>,
+    boxed_entries: &HashMap<FuncId, (FuncId, ssa::SigId)>,
+    fn_sigs: &crate::ssa::FnSigs,
+) {
+    if !ast.units.stub.linked() {
+        return;
+    }
+    let boxed: HashMap<FuncId, ssa::SigId> = boxed_entries.values().copied().collect();
+    for (i, f) in module.funcs.iter_mut().enumerate() {
+        let fid = FuncId(i as u32);
+        if !f.is_declaration() || !f.params.is_empty() || !ast.units.stub.declares(&f.name) {
+            continue;
+        }
+        let Some(sig) = boxed.get(&fid).or_else(|| fn_sig_ids.get(&fid)) else {
+            continue;
+        };
+        for (k, ty) in fn_sigs[sig.0 as usize].0.iter().enumerate() {
+            f.add_param(*ty, &format!("p{k}"));
+        }
+    }
+}
+
 /// Append the function the top level lowered into, then the wrapper
 /// `main` when there is one; under a unit the former is its init, the
 /// first of its entries.
@@ -134,6 +164,12 @@ fn push_top_level(
     module.funcs.push(main_fn);
     module.unit_entries =
         crate::ssa_lower_synthesize_main::unit_entries::collect(ast, module, init);
+    module.unit_code = (module.funcs.iter().enumerate())
+        .filter(|(_, f)| ast.units.stub.is_unit_code(&f.name))
+        .map(|(i, _)| FuncId(i as u32))
+        .collect();
+    let stub = &ast.units.stub;
+    module.linked_unit = stub.bytes.clone().filter(|_| stub.linked());
     if let Some(wrapper) = wrapper {
         module.funcs.push(wrapper);
     }

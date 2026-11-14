@@ -57,7 +57,10 @@ pub(crate) fn rewrite_extern_relocs<F: ObjectFormat>(
 ) {
     bind_vd_calls(compiled, &module.vd_binds);
     let ssa_funcs = &module.funcs;
-    let is_extern: Vec<bool> = ssa_funcs.iter().map(|f| f.is_declaration()).collect();
+    // a declaration a placed unit filled is the program's own now
+    let is_extern: Vec<bool> = (compiled.iter().enumerate())
+        .map(|(i, cf)| ssa_funcs.get(i).is_some_and(|f| f.is_declaration()) && cf.bytes.is_empty())
+        .collect();
     for cf in compiled.iter_mut() {
         for r in cf.relocs.iter_mut() {
             match &mut r.kind {

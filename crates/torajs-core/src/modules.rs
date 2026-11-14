@@ -98,6 +98,8 @@ pub fn resolve_imports(
         crate::ast::unit_marks::opaque_switch(ast.units.on)? || ast.units.unit.is_some();
     if ast.units.unit.is_none() {
         ast.units.tags = crate::ast::unit_marks::tags::from_env(ast.units.on, ast.units.vd)?;
+        let tags = ast.units.tags.as_deref();
+        ast.units.stub.read_env(tags)?;
     }
     // once, before `dyn_body::resolve` copies the entry for its second
     // walk, which then reaches the same accessor

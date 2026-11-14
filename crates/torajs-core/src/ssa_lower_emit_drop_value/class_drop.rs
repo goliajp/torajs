@@ -53,8 +53,8 @@ use crate::ssa_lower_emit_drop_value::class_drop_worklist::{self as worklist, Wo
 pub(crate) struct Cx<'a> {
     pub layouts: &'a [Vec<(PropKey, Type)>],
     pub arr_layouts: &'a crate::ssa::ArrLayouts,
-    /// sids a declared class is aliased to (they buffer as cycle roots;
-    /// anonymous shapes do not)
+    /// sids a declared class is aliased to (their tag set names classes
+    /// of this very layout, so the free is sized by it)
     pub class_sids: &'a HashSet<u32>,
     /// the tags a cell of each sid walks by its compile-time layout
     /// under; an anonymous sid the pool never stamped answers `[0]`
@@ -156,7 +156,6 @@ pub(crate) fn emit_release(
     skip_to: Option<BlockId>,
 ) -> BlockId {
     let layout = &cx.layouts[sid as usize];
-    let is_class = cx.class_sids.contains(&sid);
     let undef_blk = f.add_block();
     let tag_blk = f.add_block();
     let dec_blk = f.add_block();
@@ -167,8 +166,10 @@ pub(crate) fn emit_release(
     let known = emit_tag_in_set(f, tag_blk, val, tags);
     let is_zero = emit_rc_dec(f, dec_blk, val);
     let walk_end = emit_walk(f, cx, walk_blk, val, sid, stack);
-    let buffered = is_class.then(|| emit_is_buffered(f, walk_end, val));
-    let free_blk = if is_class { f.add_block() } else { walk_end };
+    // a class instance and an object literal alike: either can sit on
+    // a cycle, and the collector may hold either as a candidate root
+    let (buffered, word) = emit_is_buffered(f, walk_end, val);
+    let free_blk = f.add_block();
     emit_free(f, cx, free_blk, val, sid);
     let after = f.add_block();
     f.set_term(free_blk, Terminator::Br(after));
@@ -190,14 +191,10 @@ pub(crate) fn emit_release(
         f.append_void(foreign_blk, InstKind::Call(obj_drop_rc, vec![val]));
         f.set_term(foreign_blk, Terminator::Br(skip));
     });
-    let Some((buffered, word)) = buffered else {
-        branch(f, dec_blk, is_zero, walk_blk, skip);
-        return after;
-    };
-    // references remain: a candidate cycle root; a fields-all-scalar
-    // instance can only close a cycle through its expando bag, so it
-    // buffers behind the bag's seam
-    let scalar = layout.iter().all(|(_, fty)| fty.is_copy());
+    // references remain: a candidate cycle root; a cell whose fields
+    // reach no object can only close a cycle through its expando bag,
+    // so it buffers behind the bag's seam
+    let scalar = (layout.iter()).all(|(_, fty)| super::obj::field_reaches_no_object(*fty));
     cx.hook(sid, Test::BufferLeg(skip), dec_blk);
     cx.hook(sid, Test::Buffered, walk_end);
     cx.defer(move |f| {

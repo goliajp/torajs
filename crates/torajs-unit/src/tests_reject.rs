@@ -228,6 +228,14 @@ fn version_3_rows() {
 }
 
 #[test]
+fn a_name_row_source_is_a_string() {
+    let mut unit = sample();
+    unit.fn_names[1].source = Some(2);
+    let (section, row) = (Section::FnNames, 1);
+    assert_eq!(parse_err(&unit), UnitError::BadIndex { section, row });
+}
+
+#[test]
 fn shown_must_lie_inside_the_name() {
     let section = Section::Classes;
     for shown in [(0, 4), (2, 2), (u32::MAX, 0x1_0000)] {

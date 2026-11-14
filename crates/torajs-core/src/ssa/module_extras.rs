@@ -1,11 +1,32 @@
-//! `impl StringLiteral` (build-time Latin-1 / UTF-16 encoding picker),
+//! `StringLiteral` (build-time Latin-1 / UTF-16 encoding picker),
 //! the local-label function names, the then-twin table name and the
 //! `demo_fib40` hand-built fixture. Extracted from `module_methods.rs`
 //! so that no source file passes 500 lines of production code. Pure
 //! mechanical pull, no semantic change.
 
-use super::module_methods::{Module, StringLiteral};
+use super::module_methods::Module;
 use super::{BinOp, FuncId, Function, IPred, InstKind, Operand, Terminator, Type};
+
+/// P11.1-S2-a — interned string literal payload + encoding metadata.
+///
+/// `bytes` is the raw encoded payload (Latin-1: one byte per code
+/// unit; UTF-16: two little-endian bytes per code unit). `length`
+/// is the code unit count per ES `String.length` (Latin-1: =
+/// bytes.len(); UTF-16: = bytes.len() / 2). `is_latin1` discriminates
+/// the encoding so `emit_static_str_global` can set the
+/// `STR_FLAG_IS_LATIN1` bit on the rodata Str's header flags.
+///
+/// Encoding decision is made at parse → SSA lowering time by
+/// scanning the source string's codepoints once
+/// ([`crate::ssa_lower::LowerCtx::intern_string_literal`]): max
+/// codepoint ≤ 0xFF → Latin-1; otherwise UTF-16 with surrogate
+/// pair encoding for codepoints > 0xFFFF.
+#[derive(Debug, Clone)]
+pub struct StringLiteral {
+    pub bytes: Vec<u8>,
+    pub is_latin1: bool,
+    pub length: u32,
+}
 
 impl StringLiteral {
     /// Latin-1 wrapper for an already-encoded byte buffer where

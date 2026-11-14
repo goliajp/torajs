@@ -1,7 +1,7 @@
 //! `Type::Obj(sid)` drop sequence — the inline `if (val != null) {
 //! if (--rc == 0) { walk_fields; free } }` with the V3-05
-//! self-referential guard and the T-26 cycle-collector hooks for
-//! class sids — split out of `ssa_lower_emit_drop_value.rs` in
+//! self-referential guard and the T-26 cycle-collector hooks — split
+//! out of `ssa_lower_emit_drop_value.rs` in
 //! rotation 470 when the four inline gates landed (WeakRef observer
 //! count / expando NULL / FLAG_BUFFERED / leaf-layout buffer skip).
 //! The parent keeps the per-type dispatch and the shared
@@ -17,7 +17,9 @@ use super::nullish_skip_cond;
 /// `Type::Obj(sid)` drop — inline `if (val != null) { if (--rc == 0)
 /// { walk_fields; free } }` with the V3-05 self-referential guard
 /// (recursive same-sid children route through `value_drop_heap`) and
-/// the T-26 cycle-collector hooks for class sids.
+/// the T-26 cycle-collector hooks. A class instance and an object
+/// literal take the same hooks: either can sit on a cycle (through a
+/// field or its expando bag) and either can be a weak target.
 pub(super) fn emit_drop_obj(ctx: &mut LowerCtx, val: Operand, sid: crate::ssa::StructId) {
     // a deferred generic instantiation has no layout to walk yet
     if ctx.drop_inline_stack.contains(&sid.0) || ctx.inst_memo.is_deferred(sid) {
@@ -49,12 +51,7 @@ pub(super) fn emit_drop_obj(ctx: &mut LowerCtx, val: Operand, sid: crate::ssa::S
         Type::Bool,
         None,
     );
-    let is_class_sid = is_class_sid(ctx, sid);
-    let buffer_blk = if is_class_sid {
-        ctx.f.add_block()
-    } else {
-        after
-    };
+    let buffer_blk = ctx.f.add_block();
     ctx.f.set_term(
         ctx.cur_block,
         Terminator::CondBr {
@@ -63,33 +60,30 @@ pub(super) fn emit_drop_obj(ctx: &mut LowerCtx, val: Operand, sid: crate::ssa::S
             else_blk: buffer_blk,
         },
     );
-    if is_class_sid {
-        ctx.cur_block = buffer_blk;
-        // Rotation 470 — an instance whose declared fields are all
-        // scalars can only sit on a cycle through its expando
-        // sidecar; with that NULL too it is a leaf and never a
-        // candidate root, so the buffer call is skipped inline. The
-        // runtime probe (`has_walkable_children`) would have said
-        // yes to any class instance.
-        if layout.iter().all(|(_, fty)| fty.is_copy()) {
-            let props_val = ctx.f.append_inst(
-                ctx.cur_block,
-                InstKind::Load(Type::Ptr, val, OBJ_PROPS_OFF),
-                Type::Ptr,
-                None,
-            );
-            // r502 — a link seam (`__torajs_obj_buffer_slow`, default =
-            // `__torajs_cycle_buffer`) guarded on the bag's one attach
-            // entry: no attach live, no bag, no cycle to buffer.
-            emit_if_nonnull_call_arg(ctx, props_val, ctx.intrinsics.obj_buffer_slow, val);
-        } else {
-            ctx.f.append_void(
-                ctx.cur_block,
-                InstKind::Call(ctx.intrinsics.cycle_buffer, vec![val]),
-            );
-        }
-        ctx.f.set_term(ctx.cur_block, Terminator::Br(after));
+    ctx.cur_block = buffer_blk;
+    // A cell whose fields reach no object can only sit on a cycle
+    // through its expando sidecar; with that NULL too it is a leaf
+    // and never a candidate root, so the buffer call is skipped
+    // inline. The runtime probe (`has_walkable_children`) would have
+    // said yes to any struct cell.
+    if layout.iter().all(|(_, fty)| field_reaches_no_object(*fty)) {
+        let props_val = ctx.f.append_inst(
+            ctx.cur_block,
+            InstKind::Load(Type::Ptr, val, OBJ_PROPS_OFF),
+            Type::Ptr,
+            None,
+        );
+        // r502 — a link seam (`__torajs_obj_buffer_slow`, default =
+        // `__torajs_cycle_buffer`) guarded on the bag's one attach
+        // entry: no attach live, no bag, no cycle to buffer.
+        emit_if_nonnull_call_arg(ctx, props_val, ctx.intrinsics.obj_buffer_slow, val);
+    } else {
+        ctx.f.append_void(
+            ctx.cur_block,
+            InstKind::Call(ctx.intrinsics.cycle_buffer, vec![val]),
+        );
     }
+    ctx.f.set_term(ctx.cur_block, Terminator::Br(after));
     ctx.cur_block = walk_blk;
     emit_weak_notice(ctx, val);
     for (i, (_, fty)) in layout.iter().enumerate() {
@@ -122,9 +116,7 @@ pub(super) fn emit_drop_obj(ctx: &mut LowerCtx, val: Operand, sid: crate::ssa::S
     // drop_slow`, default = the generic value drop of the bag) guarded
     // on the bag's one attach entry.
     emit_if_nonnull_call_arg(ctx, props_val, ctx.intrinsics.obj_props_drop_slow, val);
-    if is_class_sid {
-        emit_defer_free_if_buffered(ctx, val, after);
-    }
+    emit_defer_free_if_buffered(ctx, val, after);
     // The static layout sizes the free only if no wider cell can sit
     // in this slot, which takes the whole module's layouts to say:
     // the sid rides along as a third operand and
@@ -200,21 +192,19 @@ pub(crate) fn emit_weak_notice_at(
     cont_blk
 }
 
-/// A class's own sid, or one its factory stamps a class tag onto: the
-/// runtime buffers both as named instances.
-pub(super) fn is_class_sid(ctx: &LowerCtx, sid: crate::ssa::StructId) -> bool {
-    ctx.ast
-        .class_parents
-        .keys()
-        .any(|cn| matches!(ctx.aliases.get(cn), Some(Type::Obj(s)) if s.0 == sid.0))
-        || ctx.anon_stamp_pool.borrow().is_class_minted(sid)
+/// A field of this type holds no reference to anything that can
+/// lead back to the cell holding it: a scalar, or a string / substring
+/// / bigint cell, which references no object.
+pub(crate) fn field_reaches_no_object(fty: Type) -> bool {
+    fty.is_copy() || matches!(fty, Type::Str | Type::Substr | Type::BigInt)
 }
 
-/// A class instance the cycle collector holds as a candidate root
-/// stays allocated: coloured black with rc 0, the next collect's root
-/// walk frees it, so the buffer entry leaves in O(1) and this path
-/// makes no call. Only `cycle_buffer` sets FLAG_BUFFERED, so an
-/// unbuffered cell pays one load. Leaves `cur_block` on the free leg.
+/// A cell the cycle collector holds as a candidate root (a class
+/// instance or an object literal) stays allocated: coloured black with
+/// rc 0, the next collect's root walk frees it, so the buffer entry
+/// leaves in O(1) and this path makes no call. Only `cycle_buffer` sets
+/// FLAG_BUFFERED, so an unbuffered cell pays one load. Leaves
+/// `cur_block` on the free leg.
 fn emit_defer_free_if_buffered(ctx: &mut LowerCtx, hdr: Operand, after: BlockId) {
     let word = ctx.f.append_inst(
         ctx.cur_block,

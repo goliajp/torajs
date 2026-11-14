@@ -5,7 +5,7 @@
 //! The kernel makes each element's release exactly as the inline
 //! `emit_drop_obj` sequence does (decrement; a dying cell's WeakRef
 //! notice, expando bag, cycle-buffer flag and sized free; a shared
-//! class instance's bag buffered), with the per-slot tests in one
+//! cell's bag buffered), with the per-slot tests in one
 //! compiled loop. The sid rides along as the last operand, as on the
 //! inline `obj_drop_sized`: `cell_size::settle` keeps the sized kernel
 //! or switches to the `*_BY_CELL` twin once every layout is known.
@@ -15,8 +15,6 @@ use crate::ssa_lower::{LowerCtx, OBJ_HEADER_SIZE};
 
 pub(crate) const LEAF_OBJS: &str = "__torajs_arr_drop_leaf_objs";
 pub(crate) const LEAF_OBJS_BY_CELL: &str = "__torajs_arr_drop_leaf_objs_by_cell";
-pub(crate) const LEAF_INSTANCES: &str = "__torajs_arr_drop_leaf_instances";
-pub(crate) const LEAF_INSTANCES_BY_CELL: &str = "__torajs_arr_drop_leaf_instances_by_cell";
 
 /// Emit the whole release of the array `val` (nullish already ruled
 /// out) when its elements are cells of a fields-all-scalar sid;
@@ -39,15 +37,10 @@ pub(super) fn try_emit(ctx: &mut LowerCtx, val: Operand, elem_ty: Type) -> bool 
         return false;
     }
     let size = OBJ_HEADER_SIZE + layout.len() as u64 * 8;
-    let name = if super::obj::is_class_sid(ctx, sid) {
-        LEAF_INSTANCES
-    } else {
-        LEAF_OBJS
-    };
     let fid = *ctx
         .fn_table
-        .get(name)
-        .unwrap_or_else(|| panic!("{name} intrinsic missing"));
+        .get(LEAF_OBJS)
+        .unwrap_or_else(|| panic!("{LEAF_OBJS} intrinsic missing"));
     ctx.f.append_void(
         ctx.cur_block,
         InstKind::Call(

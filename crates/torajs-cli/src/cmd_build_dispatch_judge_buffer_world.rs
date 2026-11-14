@@ -120,7 +120,8 @@ mod tests {
     /// The judgment's verdict on `src`, every function live.
     fn offered(src: &str) -> bool {
         let m = lower(src);
-        crate::cmd_build_dispatch_judge::judge(&m, &vec![true; m.funcs.len()]).offer_buffer_stubs
+        crate::cmd_build_dispatch_judge::judge(&m, &vec![true; m.funcs.len()], &[])
+            .offer_buffer_stubs
     }
 
     #[test]

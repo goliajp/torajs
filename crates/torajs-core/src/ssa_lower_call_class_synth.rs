@@ -38,7 +38,7 @@
 //!   resolution avoids per-instance side-table lookups when the
 //!   factory is class-specific anyway. Unknown tag → ANY_UNDEF Any-box.
 
-use crate::ast::{Expr, ExprId};
+use crate::ast::{Expr, ExprId, class_globals_unit::CLASS_WATCH_REGISTERED};
 use crate::ssa::{InstKind, Operand, Type};
 use crate::ssa_lower::LowerCtx;
 use crate::ssa_lower_call_class_synth_error as error;
@@ -85,6 +85,7 @@ pub(crate) fn try_lower(
         "__torajs_proto_link_fresh" => proto::try_lower_proto_link_fresh(ctx, args),
         "__torajs_class_register" => try_lower_class_register(ctx, args),
         "__torajs_error_proto_install" => error::try_lower_error_proto_install(ctx, args),
+        CLASS_WATCH_REGISTERED => crate::ssa_lower_call_reparent_guard::watch_registered(ctx, args),
         "__torajs_error_ctor_init" => error::try_lower_error_ctor_init(ctx, args),
         "__torajs_error_is_error" => error::try_lower_error_is_error(ctx, args),
         "__torajs_is_constructor" => try_lower_is_constructor(ctx, args),
@@ -198,35 +199,9 @@ pub(crate) fn try_lower(
             Some(Operand::Value(v))
         }
         "__torajs_genfn_chain" => try_lower_genfn_chain(ctx, args),
-        "__torajs_proto_chain_builtin" => try_lower_proto_chain_builtin(ctx, args),
+        "__torajs_proto_chain_builtin" => proto::try_lower_proto_chain_builtin(ctx, args),
         _ => None,
     }
-}
-
-/// RFC 20260730-iterator-global 刀 1 —
-/// `__torajs_proto_chain_builtin(__proto_<cls>, <proto_tag>)`,
-/// emitted by synthesize_class_globals for each stripped-builtin
-/// heir (`class C extends Iterator {}`): chains the class's
-/// prototype object to the builtin prototype singleton of
-/// `proto_tag`. Same borrow shape as the genfn-chain arm above.
-fn try_lower_proto_chain_builtin(ctx: &mut LowerCtx<'_>, args: &[ExprId]) -> Option<Operand> {
-    if args.len() != 2 {
-        return None;
-    }
-    let Expr::Number(tag) = ctx.ast.get_expr(args[1]) else {
-        return None;
-    };
-    let tag = *tag as i64;
-    let proto_op = ctx.lower_expr(args[0]);
-    let cur_block = ctx.cur_block;
-    let chain = ctx.intrinsics.proto_chain_builtin;
-    let v = ctx.f.append_inst(
-        cur_block,
-        InstKind::Call(chain, vec![proto_op, Operand::ConstI64(tag)]),
-        Type::I64,
-        None,
-    );
-    Some(Operand::Value(v))
 }
 
 /// RFC 20260713 blade 5 cut 4 —

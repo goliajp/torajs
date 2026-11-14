@@ -10,7 +10,7 @@
 //! how many were compared and how many agree, and each one that does
 //! not with the first offset where it parts; exits non-zero when one
 //! differs or none was compared. `TORAJS_UNIT_DIFF_DUMP=<dir>` writes
-//! both sides of each one that differs there.
+//! both sides of each one that differs there. `--stub`: see `stub`.
 
 use std::collections::HashMap;
 use std::process::ExitCode;
@@ -21,19 +21,24 @@ use torajs_core::ssa::{FuncId, Module};
 use torajs_target::{Isa, Target};
 use torajs_unit_build::front::Front;
 use torajs_unit_build::torajs_unit::{
-    ClassRow, DataRow, FieldRow, FunctionRow, RelocKind as UnitKind, RelocRow, RelocTargetRef,
-    StringRow, UnitView,
+    DataRow, FunctionRow, RelocKind as UnitKind, RelocRow, RelocTargetRef, StringRow, UnitView,
 };
 
+mod compare;
 mod names;
+mod stub;
+
+use compare::{dump, first_difference, tag_rows};
 
 /// One relocation, its target spelled the same way on both sides.
 type Norm = (u32, &'static str, String);
 
 pub(crate) fn run(args: &[String]) -> ExitCode {
+    if args.first().is_some_and(|a| a.starts_with("--stub")) {
+        return stub::run(args);
+    }
     let [unit_path, input] = args else {
-        eprintln!("USAGE: tr debug unit-diff <unit file> <program.ts>");
-        return ExitCode::from(2);
+        return stub::usage();
     };
     let bytes = match std::fs::read(unit_path) {
         Ok(b) => b,
@@ -106,7 +111,11 @@ fn diff<I: Complete>(view: &UnitView, input: &str, target: Target) -> ExitCode {
                 return ExitCode::from(3);
             }
         };
-        let relocs = cf.relocs.iter().map(|r| program_reloc(&m, r)).collect();
+        let relocs = cf
+            .relocs
+            .iter()
+            .map(|r| program_reloc(&m, r, false))
+            .collect();
         ours.push((name, cf.bytes, relocs));
     }
     let theirs = |k: usize| -> Vec<Norm> {
@@ -175,87 +184,21 @@ fn whole_program(mut m: Module) -> Module {
     m
 }
 
-/// Of the unit's class rows, named and anonymous, how many the program's
-/// row of the same tag matches (a named row by its class, an anonymous
-/// one by its field names in order), and how many there are; prints
-/// each that does not match.
-fn tag_rows(view: &UnitView, m: &Module) -> [(usize, usize); 2] {
-    let mut out = [(0, 0); 2];
-    for c in view.rows::<ClassRow>() {
-        let row = m.class_layouts.get(c.tag as usize - 1);
-        let same = row.is_some_and(|r| match c.is_named {
-            true => r.is_named && names::unmangle(&r.class_name) == c.name,
-            false => {
-                let ours = r.field_metadata.iter().map(|f| f.name.lossy());
-                let theirs = view.rows_in::<FieldRow>(c.fields).map(|f| f.name);
-                !r.is_named && r.field_metadata.len() == c.fields.len() && ours.eq(theirs)
-            }
-        });
-        let k = usize::from(!c.is_named);
-        if !same {
-            let ours = row.map_or("(none)", |r| r.class_name.as_str());
-            println!("  tag {} unit `{}` program `{ours}`", c.tag, c.name);
-        }
-        out[k].0 += usize::from(same);
-        out[k].1 += 1;
-    }
-    out
-}
-
 fn skipped(name: &str, init: &str) -> bool {
     name.starts_with("__vdt_") || name.starts_with("__dispatch_") || name == init || name == "main"
 }
 
-/// The first byte offset where the two functions part: in the code, or
-/// at a relocation that differs.
-fn first_difference(a: (&[u8], &[Norm]), b: (&[u8], &[Norm])) -> Option<usize> {
-    let code = (a.0.iter().zip(b.0).position(|(x, y)| x != y))
-        .or_else(|| (a.0.len() != b.0.len()).then(|| a.0.len().min(b.0.len())));
-    let mut ra = a.1.to_vec();
-    let mut rb = b.1.to_vec();
-    ra.sort();
-    rb.sort();
-    let reloc = (ra.iter().zip(&rb).find(|(x, y)| x != y))
-        .map(|(x, y)| x.0.min(y.0) as usize)
-        .or_else(|| {
-            let longer = if ra.len() > rb.len() { &ra } else { &rb };
-            longer.get(ra.len().min(rb.len())).map(|r| r.0 as usize)
-        });
-    match (code, reloc) {
-        (Some(c), Some(r)) => Some(c.min(r)),
-        (c, r) => c.or(r),
-    }
-}
-
-/// Under `TORAJS_UNIT_DIFF_DUMP=<dir>`, write each side of a function
-/// that differs into `<dir>/<name>.{prog,unit}`: its code as hex words
-/// (what `llvm-mc --disassemble` reads), then its relocations as `#`
-/// comments.
-fn dump(name: &str, prog: (&[u8], &[Norm]), unit: (&[u8], &[Norm])) {
-    let Some(dir) = std::env::var_os("TORAJS_UNIT_DIFF_DUMP") else {
-        return;
-    };
-    for (side, (code, relocs)) in [("prog", prog), ("unit", unit)] {
-        let mut text = String::new();
-        for (i, w) in code.chunks(4).enumerate() {
-            let hex: Vec<String> = w.iter().map(|b| format!("{b:#04x}")).collect();
-            text.push_str(&format!("{} # {:#x}\n", hex.join(" "), i * 4));
-        }
-        let mut relocs = relocs.to_vec();
-        relocs.sort();
-        for (at, kind, target) in relocs {
-            text.push_str(&format!("# reloc {at:#x} {kind} {target}\n"));
-        }
-        let path = std::path::Path::new(&dir).join(format!("{name}.{side}"));
-        if let Err(e) = std::fs::write(&path, text) {
-            eprintln!("error: cannot write `{}`: {e}", path.display());
-        }
-    }
-}
-
-fn program_reloc(m: &Module, r: &Reloc) -> Norm {
+/// `r` with its target named; a declaration's boxed entry by its name, unless `boxed`
+/// (both sides of `--stub` box the same functions, one defined and one declared).
+fn program_reloc(m: &Module, r: &Reloc, boxed: bool) -> Norm {
     let indexed = |s: &str, p: &str| s.strip_prefix(p).and_then(|n| n.parse::<usize>().ok());
-    let name = |n: usize| m.func_name(FuncId(n as u32)).to_string();
+    // a runtime declaration as a link (and a unit) names it; a unit's function as itself
+    let link = Target::host().map_or("", torajs_unit_build::emit_names::symbol_prefix);
+    let name = |n: usize| {
+        let id = FuncId(n as u32);
+        let runtime = m.funcs[n].is_declaration() && !m.unit_code.contains(&id);
+        [if runtime { link } else { "" }, m.func_name(id)].concat()
+    };
     let lit = |n: usize, k: &str| {
         let s = &m.strings[n];
         string_text(k, &s.bytes, s.is_latin1)
@@ -264,7 +207,7 @@ fn program_reloc(m: &Module, r: &Reloc) -> Norm {
         if let Some(n) = indexed(s, "__torajs_fn_") {
             name(n)
         } else if let Some(n) = indexed(s, "__torajs_boxed_") {
-            match m.funcs[n].is_declaration() {
+            match m.funcs[n].is_declaration() && !boxed {
                 true => name(n),
                 false => format!("boxed {}", name(n)),
             }

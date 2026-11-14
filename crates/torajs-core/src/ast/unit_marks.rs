@@ -1,25 +1,24 @@
 //! Where each built-in declaration came from, and the conservative
 //! unit mode (`TORAJS_UNIT_CONSERVATIVE=1`).
 //!
-//! A built-in module compiled apart from the program cannot know which
-//! of its exported classes the program extends. The conservative mode
-//! compiles the whole program as one still, but treats every class a
-//! unit module exports, and each ancestor of one, as open: every method
-//! and accessor face it declares takes a vtable slot, a call through a
-//! receiver of that static class reads the slot, and none of the unit
-//! modules' declarations is dropped for being unreferenced. With the
-//! switch off none of the sets below is filled.
+//! A built-in module compiled apart from the program cannot know which of its exported
+//! classes the program extends. The conservative mode compiles the whole program as one
+//! still, but treats every class a unit module exports, and each ancestor of one, as open:
+//! every method and accessor face it declares takes a vtable slot, a call through a
+//! receiver of that static class reads the slot, and none of the unit modules'
+//! declarations is dropped for being unreferenced. With the switch off none of the sets
+//! below is filled.
 //!
-//! The opaque mode (`TORAJS_UNIT_OPAQUE=1`, on top of the conservative
-//! one) treats each unit module's entries as a unit compiled apart
-//! would: whole-program decisions that read their callers (the throw
-//! register's roles, sibling calls into incoming slots, field pins,
-//! the number lane of a parameter, the closure lane of a fn-typed one)
-//! do not narrow them. A unit always compiles so.
+//! The opaque mode (`TORAJS_UNIT_OPAQUE=1`, on top of the conservative one) treats each
+//! unit module's entries as a unit compiled apart would: whole-program decisions that read
+//! their callers (the throw register's roles, sibling calls into incoming slots, field
+//! pins, the number lane of a parameter, the closure lane of a fn-typed one) do not narrow
+//! them. A unit always compiles so.
 
 use super::{Ast, Expr, Stmt};
 use std::collections::{HashMap, HashSet};
 
+pub mod stub;
 pub mod tags;
 
 /// Each declaration a built-in module landed → that module's name
@@ -109,13 +108,12 @@ pub struct UnitMarks {
     pub on: bool,
     /// The class declarations (`decl_id`) a unit module exports.
     pub exported: HashSet<u32>,
-    /// Whether the entries of the unit modules are opaque to the rest
-    /// of the program (`TORAJS_UNIT_OPAQUE=1`, or a unit); read once,
-    /// with `on`.
+    /// Whether the entries of the unit modules are opaque to the rest of the
+    /// program (`TORAJS_UNIT_OPAQUE=1`, or a unit); read once, with `on`.
     pub opaque: bool,
-    /// The functions and classes the unit being compiled exports, by
-    /// their names in its source; under the opaque mode outside a unit,
-    /// those every unit module exports.
+    /// The functions and classes the unit being compiled exports, by their names
+    /// in its source; under the opaque mode outside a unit, those every unit
+    /// module exports.
     pub faces: HashSet<String>,
     /// The open classes: those `exported` names and their ancestors.
     pub open: HashSet<String>,
@@ -124,6 +122,8 @@ pub struct UnitMarks {
     pub vd: bool,
     /// The tags a precompiled unit fixed (`TORAJS_UNIT_TAGS`); read once, with `on`.
     pub tags: Option<std::rc::Rc<tags::UnitTags>>,
+    /// Linking the injected hierarchy from its unit (`TORAJS_BUILTIN_UNITS=error`).
+    pub stub: stub::ErrorStub,
 }
 
 /// Only the literal `1` turns the mode on; a mistyped switch reads as off.

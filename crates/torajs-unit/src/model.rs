@@ -210,12 +210,16 @@ pub struct LitString {
     pub length: u32,
 }
 
-/// The `.name` a function shows.
+/// The `.name` a function shows, its `.length` and its `toString` text.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct FnName {
     /// Index into `functions`.
     pub func: u32,
     pub name: String,
+    /// ECMA-262 `Function.length`.
+    pub arity: u32,
+    /// Index into `strings`; `None` for a function the compiler writes.
+    pub source: Option<u32>,
 }
 
 /// One compiled function. A unit's functions carry no export flag:
@@ -270,7 +274,8 @@ pub enum RelocKind {
 }
 
 /// What a relocation resolves to: something of the unit's own, by
-/// index, or a symbol outside it, by name.
+/// index, or a symbol outside it, by name as the unit's object format
+/// spells it (`Unit::format`).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum RelocTarget {
     /// Index into `functions`: the function's entry.

@@ -219,10 +219,14 @@ row!(StringRow<'a>, Strings, |r| {
 pub struct FnNameRow<'a> {
     pub func: u32,
     pub name: &'a str,
+    pub arity: u32,
+    pub source: Option<u32>,
 }
 row!(FnNameRow<'a>, FnNames, |r| Ok(FnNameRow {
     func: r.index(0, Section::Functions)?,
     name: r.name(1)?,
+    arity: r.u(3),
+    source: r.opt_index(4, Section::Strings)?,
 }));
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

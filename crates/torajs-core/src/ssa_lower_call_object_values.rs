@@ -1,10 +1,4 @@
-//! `Object.values(obj)` namespace static method pulled out of
-//! [`crate::ssa_lower::lower_expr_inner`] `Expr::Call` dispatch as chunk-17
-//! of the `Expr::Call` god-arm decomp (chunks 1-16 = Arr higher-order +
-//! Map dispatch + Set dispatch + Arr.push + Number instance methods +
-//! bare-name globals + Str regex methods + Number namespace + Array.from +
-//! Arr predicate iter + Arr.flatMap + Object.entries + fn-indirect +
-//! Number/String/Boolean coercion + universal methods + closure-local).
+//! `Object.values(obj)`.
 //!
 //! Four receiver type routes (mirror of [`crate::ssa_lower_call_object_entries`]
 //! but emitting `Arr<V>` instead of `Arr<[K, V]>` pairs):
@@ -304,12 +298,15 @@ fn emit_values_unfold(
         } else {
             None
         };
-        // A getter's result is already owned; the array takes that ref
-        // straight over. A borrowed field slot keeps the pre-blade-6
-        // shape (the array views the struct's stake). The push and the
-        // store take it the same way — neither adds a reference.
-        let (v, _ty, _owned) =
+        // The array owns its slots: its release drops every element. A
+        // getter's result is already owned and goes in as it is; a
+        // borrowed field slot takes a share of its own first. The push
+        // and the store add no reference themselves.
+        let (v, ty, owned) =
             crate::ssa_lower_struct_own_props::emit_prop_value(ctx, arg_op, Some(src), prop);
+        if !owned && ty.is_refcounted() {
+            ctx.emit_rc_inc(v);
+        }
         if let Some(next_blk) = skip_blk {
             let raw = ctx.raw_slot_arg(v);
             ctx.f.append_void(

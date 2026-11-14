@@ -1,0 +1,4 @@
+ba 3 true
+sync end
+microtask
+cleanup any x, any y, link a, link b, peer p, peer q

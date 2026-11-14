@@ -25,8 +25,9 @@ use crate::unit::Unit;
 pub fn emit(unit: &Unit, image: &[u8]) -> Result<fmt::Unit, String> {
     let image = Image::parse(image).expect("the runtime image this tr carries parses");
     let m = &unit.module;
-    let at = Ids::of(unit);
     let names = Names::of(m, &image);
+    let cells = crate::emit_names::fn_cells(unit, &names)?;
+    let at = Ids::of(unit, &cells);
     let mut functions = Vec::with_capacity(unit.funcs.len());
     for ((id, cf), loops) in unit.funcs.iter().zip(&unit.loops) {
         let relocs = (cf.relocs.iter())
@@ -47,11 +48,15 @@ pub fn emit(unit: &Unit, image: &[u8]) -> Result<fmt::Unit, String> {
     let owned: &[ClassLayoutMeta] = m.class_layouts.get(base..).unwrap_or_default();
     let rows_of = |e: String| format!("a class or method row: {e}");
     let (classes, methods) = rows.classes(owned, base as u32).map_err(rows_of)?;
-    let data = (m.data_globals.iter())
-        .map(|g| data_global(&mut rows, &unit.spec.prefix(), &g.name, g.ty))
+    let prefix = unit.spec.prefix();
+    let data = (m.data_globals.iter().map(|g| (g.name.as_str(), g.ty)))
+        .chain(cells.iter().map(|c| (c.as_str(), Type::Ptr)))
+        .map(|(name, ty)| data_global(&mut rows, &prefix, name, ty))
         .collect();
+    let signatures = crate::emit_sigs::signatures(unit, &at.kept, &mut rows)?;
     let exports = (rows.exports(&classes)).map_err(|e| format!("an export row: {e}"))?;
     let init = at.by_name(&unit.spec.init_name())?;
+    let ids: Vec<FuncId> = unit.funcs.iter().map(|(id, _)| *id).collect();
     Ok(fmt::Unit {
         name: unit.spec.module.clone(),
         isa: isa(unit.target),
@@ -64,7 +69,7 @@ pub fn emit(unit: &Unit, image: &[u8]) -> Result<fmt::Unit, String> {
         exports,
         anon_layouts: anon(m, owned, base as u32),
         types: rows.types,
-        signatures: Vec::new(),
+        signatures,
         classes,
         methods,
         data,
@@ -84,11 +89,22 @@ pub fn emit(unit: &Unit, image: &[u8]) -> Result<fmt::Unit, String> {
                 at.index.get(&e.fn_id).map(|&func| fmt::FnName {
                     func,
                     name: e.name.lossy().into_owned(),
+                    arity: e.arity,
+                    source: e.src_sid.map(|s| s.0),
                 })
             })
             .collect(),
         functions,
-        scan_facts: Vec::new(),
+        scan_facts: vec![
+            fmt::ScanFact {
+                name: crate::link_facts::FACT.to_string(),
+                data: crate::link_facts::encode(m, &ids)?,
+            },
+            fmt::ScanFact {
+                name: crate::class_cells::CELLS_ESCAPE.to_string(),
+                data: crate::class_cells::encode(m, &ids),
+            },
+        ],
     })
 }
 
@@ -98,13 +114,20 @@ pub(crate) struct Ids<'a> {
     index: HashMap<FuncId, u32>,
     by_name: HashMap<&'a str, u32>,
     /// The functions that keep their names.
-    kept: Vec<bool>,
+    pub(crate) kept: Vec<bool>,
     prefix: String,
+    /// The object format's symbol prefix: a name outside the unit is
+    /// written as the program's link spells it.
+    link: &'static str,
+    /// Each function-value cell the unit defines, by the name its code
+    /// spells → its data global.
+    cells: HashMap<String, u32>,
 }
 
 impl<'a> Ids<'a> {
-    fn of(unit: &'a Unit) -> Self {
+    fn of(unit: &'a Unit, cells: &[String]) -> Self {
         let m = &unit.module;
+        let base = m.data_globals.len() as u32;
         let index: HashMap<FuncId, u32> = (unit.funcs.iter().enumerate())
             .map(|(k, (id, _))| (*id, k as u32))
             .collect();
@@ -125,6 +148,10 @@ impl<'a> Ids<'a> {
             by_name,
             kept,
             prefix: unit.spec.prefix(),
+            link: crate::emit_names::symbol_prefix(unit.target),
+            cells: (cells.iter().enumerate())
+                .map(|(i, c)| (c.clone(), base + i as u32))
+                .collect(),
         }
     }
 
@@ -179,8 +206,8 @@ impl<'a> Ids<'a> {
             CallTarget::Func(f) if class == RefClass::Call => {
                 fmt::RelocTarget::Func(self.func(*f)?)
             }
-            CallTarget::Func(f) => fmt::RelocTarget::Name(self.module.func_name(*f).to_string()),
-            CallTarget::Extern(name) => fmt::RelocTarget::Name(name.clone()),
+            CallTarget::Func(f) => fmt::RelocTarget::Name(self.declared(*f)),
+            CallTarget::Extern(name) => fmt::RelocTarget::Name(self.respelled(name)),
         })
     }
 
@@ -201,17 +228,29 @@ impl<'a> Ids<'a> {
                 let i = m.data_globals.iter().position(|g| g.name == sym);
                 fmt::RelocTarget::Data(i.expect("the census found it") as u32)
             }
-            RefClass::FnCell => fmt::RelocTarget::Name(format!("{}{sym}", self.prefix)),
+            RefClass::FnCell => fmt::RelocTarget::Data(self.cells[sym]),
             // named by a per-module index the program would reuse for its own
             RefClass::FrameDesc | RefClass::BakedRegex | RefClass::ThenTwins => {
                 return Err(format!("{sym}: a unit cannot carry it yet"));
             }
             // a declaration's `__torajs_fn_<n>` binds by its name
             _ => match indexed("__torajs_fn_").or_else(|| indexed("__torajs_boxed_")) {
-                Some(n) => fmt::RelocTarget::Name(m.func_name(FuncId(n)).to_string()),
-                None => fmt::RelocTarget::Name(sym.to_string()),
+                Some(n) => fmt::RelocTarget::Name(self.declared(FuncId(n))),
+                None => fmt::RelocTarget::Name(self.respelled(sym)),
             },
         })
+    }
+}
+
+impl Ids<'_> {
+    /// The declaration `f` as the program's link names it.
+    fn declared(&self, f: FuncId) -> String {
+        [self.link, self.module.func_name(f)].concat()
+    }
+
+    /// `name` as the program's link spells it.
+    fn respelled(&self, name: &str) -> String {
+        crate::emit_names::respell(self.link, name)
     }
 }
 

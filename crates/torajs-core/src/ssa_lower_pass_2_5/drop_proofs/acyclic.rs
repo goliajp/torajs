@@ -1,4 +1,5 @@
-//! Whether anything can buffer a cell of a class sid as a cycle root.
+//! Whether anything can buffer a cell of a sid (a class's or an
+//! object-literal shape's) as a cycle root.
 //!
 //! A release fn buffers a cell whose count stays above zero as a
 //! candidate root of a dead cycle, and tests every dying cell for
@@ -11,14 +12,20 @@
 //!   array element type and no closure env names it, and a running
 //!   function stores one only into a local slot or an own-sid field;
 //! - an own-sid field is written only while its cell is private: the
-//!   store's base is the function's fresh allocation, or the parameter
-//!   0 every direct call passes such a cell in (a constructor), and the
+//!   store's base is the function's allocation, or the parameter 0
+//!   every direct call passes such a cell in (a constructor), and the
 //!   cell goes nowhere but local slots, loads, stores, compares,
 //!   parameter 0 of such a function, a release, or the return of the
-//!   function that allocated it. The value stored is not a private
-//!   cell, so it was published before the cell it goes into, and every
-//!   edge between cells of the sid runs from a later cell to an earlier
-//!   one: none closes a cycle;
+//!   function that allocated it. A private cell is therefore reached
+//!   only from local slots and other private cells. Either the value
+//!   stored may not be a private cell (a value read from a slot, or
+//!   from an own-sid field of a cell, that may hold one counts as one:
+//!   a fresh cell's field may), so it was published before the cell
+//!   it goes into and reaches no private cell; or the cell written is
+//!   fresh: allocated earlier in the same block, and between there and
+//!   the store used only as the pointer of loads and stores, so nothing
+//!   reaches it yet and the value is not the cell itself. Neither edge
+//!   closes a cycle;
 //! - no running function but a release fn hands a cell of the sid to a
 //!   runtime entry that could keep or buffer it.
 //!
@@ -32,6 +39,8 @@ use crate::ssa_lower::OBJ_HEADER_SIZE;
 
 use super::super::cell_slot_flow::{EnvLayouts, elem_obj};
 use super::undef::Shared;
+
+mod reach;
 
 const OBJ_ALLOC: &str = "__torajs_obj_alloc";
 
@@ -71,6 +80,9 @@ struct Private<'a> {
     ctor: Vec<bool>,
     /// Per function read, the values that are private cells.
     private: Vec<Vec<bool>>,
+    /// Per function read, the values that may be private cells: the
+    /// private ones, and what a slot that may hold one gives back.
+    maybe: Vec<Vec<bool>>,
     /// Per function, the local slots that hold nothing but private cells.
     private_slots: Vec<HashSet<ValueId>>,
 }
@@ -109,6 +121,7 @@ impl<'a> Private<'a> {
             in_scan,
             ctor,
             private: module.funcs.iter().map(|_| Vec::new()).collect(),
+            maybe: module.funcs.iter().map(|_| Vec::new()).collect(),
             private_slots: module.funcs.iter().map(|_| HashSet::default()).collect(),
         }
     }
@@ -120,7 +133,7 @@ impl<'a> Private<'a> {
     fn settle(&mut self) {
         for k in 0..self.scan.len() {
             let i = self.scan[k];
-            (self.private[i], self.private_slots[i]) = self.local(i);
+            self.read(i);
         }
         let module = self.module;
         let mut work = self.scan.clone();
@@ -133,12 +146,20 @@ impl<'a> Private<'a> {
                     let g = g.0 as usize;
                     self.ctor[g] = false;
                     if self.in_scan[g] {
-                        (self.private[g], self.private_slots[g]) = self.local(g);
+                        self.read(g);
                         work.push(g);
                     }
                 }
             }
         }
+    }
+
+    /// The private cells of function `i`, the slots that hold only them,
+    /// and the values that may be private cells.
+    fn read(&mut self, i: usize) {
+        let (private, slots) = self.local(i);
+        self.maybe[i] = self.maybe_private(i, &private);
+        (self.private[i], self.private_slots[i]) = (private, slots);
     }
 
     /// The private cells of function `i`, and the slots that hold only
@@ -199,6 +220,7 @@ impl<'a> Private<'a> {
     fn fn_ok(&self, i: usize) -> bool {
         let f = &self.module.funcs[i];
         let private = &self.private[i];
+        let maybe = &self.maybe[i];
         let holds = |o: &Operand| match o {
             Operand::Value(v) => {
                 elem_obj(self.module, f.value_type(*v)).is_some_and(|s| s.0 == self.sid)
@@ -206,7 +228,9 @@ impl<'a> Private<'a> {
             _ => false,
         };
         let own = |o: &Operand| matches!(o, Operand::Value(b) if f.value_type(*b) == self.own);
-        for inst in f.blocks.iter().flat_map(|b| &b.insts) {
+        let at = (f.blocks.iter().enumerate())
+            .flat_map(|(b, blk)| (blk.insts.iter().enumerate()).map(move |(k, inst)| (b, k, inst)));
+        for (b, k, inst) in at {
             let ok = match &inst.kind {
                 // a bare pointer read out of an own-sid field could be
                 // written through where no store shows the sid
@@ -217,22 +241,23 @@ impl<'a> Private<'a> {
                 | InstKind::Identity(..)
                 | InstKind::RcInc(_) => true,
                 InstKind::Store(v, p, off) if own(p) && self.offs.contains(off) => {
-                    is(private, p) && !is(private, v)
+                    (is(private, p) && !is(maybe, v)) || self.fresh(i, (b, k), p, v)
                 }
-                InstKind::Store(v, p, _) if is(private, v) => {
-                    matches!(p, Operand::Value(s) if self.private_slots[i].contains(s))
+                // a load of the slot then counts as a private cell
+                InstKind::Store(v, p, _) if is(maybe, v) => {
+                    matches!(p, Operand::Value(s) if self.shared.slots(i).get(s).is_some_and(|s| !s.escaped))
                 }
                 InstKind::Store(v, p, _) if holds(v) => {
                     matches!(p, Operand::Value(s) if self.shared.slots(i).get(s).is_some_and(|s| !s.escaped))
                 }
                 InstKind::Store(..) => true,
                 InstKind::StoreDyn(v, p, _) | InstKind::StoreDynScaled8(v, p, _) => {
-                    !own(p) && !holds(v) && !is(private, v)
+                    !own(p) && !holds(v) && !is(maybe, v)
                 }
                 InstKind::Call(g, args) => self.call_ok(i, *g, args, &holds),
                 k => {
                     let mut ok = true;
-                    crate::ssa::visit_value_operands(k, |v| ok &= !private[v.0 as usize]);
+                    crate::ssa::visit_value_operands(k, |v| ok &= !maybe[v.0 as usize]);
                     ok
                 }
             };
@@ -242,7 +267,7 @@ impl<'a> Private<'a> {
         }
         // a constructor's cell is still its caller's to finish
         (f.blocks.iter()).all(|b| match &b.term {
-            Terminator::Ret(Some(o)) => !(self.ctor[i] && is(private, o)),
+            Terminator::Ret(Some(o)) => !(self.ctor[i] && is(maybe, o)),
             _ => true,
         })
     }
@@ -259,7 +284,7 @@ impl<'a> Private<'a> {
         let release = self.module.class_drop_fns.contains(&g);
         let keeps_nothing = runtime && KEEPS_NOTHING.contains(&callee.name.as_str());
         args.iter().enumerate().all(|(k, a)| {
-            if is(&self.private[i], a) {
+            if is(&self.maybe[i], a) {
                 (k == 0 && self.ctor[g.0 as usize]) || release || keeps_nothing
             } else {
                 !holds(a) || !runtime || keeps_nothing

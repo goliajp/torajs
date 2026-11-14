@@ -2,13 +2,14 @@
 //! module settles (`class_drop_fill::DropHooks`).
 //!
 //! The tag test hands a cell of another layout to the runtime's walk
-//! over its own tag's row. A class sid is *closed* when every cell a
-//! slot of it can hold is one its own factory made: no slot of it is
-//! open to a cell of another layout (`cell_slot_flow`), no other layout
-//! extends or repeats its fields (a subclass, a literal of its shape),
-//! and every allocation typed as it is stamped with one of its tags,
-//! none decoded out of bits or named as a global (the undefined
-//! sentinel aside, which its own test still catches).
+//! over its own tag's row. A sid (a class's or an object-literal
+//! shape's) is *closed* when every cell a slot of it can hold is one
+//! its own factory made: no slot of it is open to a cell of another
+//! layout (`cell_slot_flow`), no other layout extends or repeats its
+//! fields (a subclass, a literal of its shape), and every allocation
+//! typed as it is stamped with one of its tags, none decoded out of
+//! bits or named as a global (the undefined sentinel aside, which its
+//! own test still catches).
 //!
 //! A worklist release (a sid whose fields hold the sid) tests every
 //! cell it takes for the undefined sentinel. A closed and sealed sid's
@@ -19,15 +20,18 @@
 //! The props test releases an expando bag, the WeakRef test tells the
 //! registry a target died. Only the runtime gives a cell a bag or a
 //! WeakRef, and only a cell that reached it as a value ([`exposed`]).
-//! A class sid is *sealed* when no slot of it is open to a cell of
-//! another layout (`cell_slot_flow`) and no layout its cells can be
-//! read as (along the prefix paths `cell_slot_flow` records), nor one
-//! whose cells can reach its slots, is exposed.
+//! A sid is *sealed* when no slot of it is open to a cell of another
+//! layout (`cell_slot_flow`) and no layout its cells can be read as
+//! (along the prefix paths `cell_slot_flow` records), nor one whose
+//! cells can reach its slots, is exposed.
 //!
-//! A release fn buffers a class cell whose count stays above zero as
+//! A release fn buffers a cell whose count stays above zero as
 //! a cycle root and tests a dying one for the buffer's flag. A sid
 //! whose cells no cycle can pass through, and that nothing but its
 //! release fn could buffer ([`acyclic`]), needs neither.
+//!
+//! The drop of a sid with no release fn is expanded inline at every
+//! site; its tests are settled from the same verdicts ([`inline`]).
 //!
 //! All of it is read over the functions that run (`asleep`): a class's
 //! method rows are entered only once an instance or the class itself
@@ -39,53 +43,27 @@
 mod acyclic;
 mod asleep;
 mod exposed;
+mod inline;
+mod stats;
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod tests_literal;
 mod undef;
 
 use std::collections::{BTreeSet, HashMap};
 
-use crate::ast::dynamic_code::names_code_global;
-use crate::ast::{Ast, Expr};
 use crate::ssa::{InstKind, Module, Operand, StructId, Type};
 use crate::ssa_lower::OBJ_CLASS_TAG_OFF;
 use crate::ssa_lower_binop_null_undef::UNDEF_CELL_SYM;
 use crate::ssa_lower_emit_drop_value::class_drop_fill::{DropHooks, Test};
 
-pub(crate) use asleep::woken as asleep_woken;
+pub(crate) use asleep::{asleep, woken as asleep_woken};
+pub(crate) use inline::{Site as InlineSite, sites as inline_sites};
 
 use super::cell_slot_flow::{EnvLayouts, is_prefix};
 
-/// Names that reach a class, a prototype or a scope by a road the
-/// SSA does not show.
-const ROADS: &[&str] = &["Reflect", "Proxy", "globalThis", "arguments"];
-
 const OBJ_ALLOC: &str = "__torajs_obj_alloc";
-
-fn stats() -> bool {
-    std::env::var_os("TORAJS_DROP_PROOF_STATS").is_some()
-}
-
-/// The functions only a class method row enters, when some test is
-/// to be settled or some class sid is `asked` about: none when neither,
-/// or when a name wakes the rows (printed under the stats).
-pub(crate) fn asleep(
-    module: &Module,
-    ast: &Ast,
-    hooks: &DropHooks,
-    (asked, ctor_runs_code): (bool, bool),
-) -> Option<Vec<bool>> {
-    if hooks.hooks.is_empty() && !asked {
-        return None;
-    }
-    if let Some(why) = wakes_rows(ast, ctor_runs_code) {
-        if stats() {
-            eprintln!("[drop_proof] none: {why}");
-        }
-        return None;
-    }
-    Some(asleep::row_only(module, &[]))
-}
 
 /// The open sids over the functions that run, their prefix paths, and
 /// the functions ruled out (`cell_slot_flow::open_sids_both`).
@@ -100,12 +78,16 @@ pub(crate) fn settle(
     envs: &EnvLayouts,
     hooks: &DropHooks,
     flow: Flow,
-    asked: &[u32],
+    (asked, sites): (&[u32], &[InlineSite]),
 ) -> Result<HashMap<u32, Seal>, Vec<u32>> {
-    let verdicts = match verdicts(module, envs, hooks, flow, asked, &[]) {
+    let mut asked = asked.to_vec();
+    asked.extend(sites.iter().map(|s| s.sid));
+    asked.sort_unstable();
+    asked.dedup();
+    let verdicts = match verdicts(module, envs, hooks, flow, &asked, &[]) {
         Ok(v) => v,
         Err(exposed) => {
-            if stats() {
+            if stats::on() {
                 let s = exposed[0];
                 eprintln!("[drop_proof] none: an instance of class sid {s} reaches the runtime");
             }
@@ -121,18 +103,19 @@ pub(crate) fn settle(
             Test::Buffered | Test::BufferLeg(_) => v.unbuffered,
         }
     });
-    if stats() {
-        let mut v: Vec<_> = (verdicts.iter())
-            .filter(|(_, (_, hooked))| *hooked)
-            .collect();
-        v.sort_unstable_by_key(|(sid, _)| **sid);
-        for (sid, (v, _)) in v {
-            eprintln!(
-                "[drop_proof] sid {sid}: sealed {} closed {} defined {} unbuffered {}",
-                v.seal.sealed, v.seal.closed, v.defined, v.unbuffered
-            );
+    let m = inline::settle(module, sites, |site| {
+        let v = &verdicts[&site.sid].0;
+        match site.ask {
+            inline::Ask::Runtime => v.seal.sealed,
+            inline::Ask::Buffered => v.seal.sealed && v.leaf_cells,
         }
-        eprintln!("[drop_proof] {n} of {} tests settled", hooks.hooks.len());
+    });
+    let r = inline::skip_unbagged(module, sites, |site| {
+        let v = &verdicts[&site.sid].0;
+        !v.seal.sealed && v.leaf_cells
+    });
+    if stats::on() {
+        stats::print(hooks, &verdicts, sites, (n, m, r));
     }
     Ok(seals_of(verdicts))
 }
@@ -177,6 +160,14 @@ struct Verdict {
     defined: bool,
     /// nothing can buffer one of its cells as a cycle root
     unbuffered: bool,
+    /// hooked, sealed, closed, and no prefix path through it: what
+    /// `defined` and `unbuffered` are asked under
+    quiet: bool,
+    /// every cell a slot of it can hold is one its own layout's factory
+    /// or a wider layout's made, and no field of any of those layouts
+    /// reaches an object: the cell wears a row the link marks as a
+    /// leaf (or no row), which the cycle buffer refuses while bagless
+    leaf_cells: bool,
 }
 
 fn verdicts(
@@ -208,15 +199,24 @@ fn verdicts(
             continue;
         }
         let hooked = sids.contains(&sid);
-        let base = hooks.class_sids.contains(&sid) && !open[sid as usize];
+        let base = !open[sid as usize];
         let sealed = base
             && reach(&widens, sid, false).iter().all(|w| {
                 reach(&widens, *w, true)
                     .iter()
                     .all(|n| !exposed[*n as usize])
             });
-        let tags = hooks.tags.get(&sid).map_or(&[][..], Vec::as_slice);
-        let closed = base && !extended(module, sid) && born_own(module, shared(), sid, tags);
+        let tags_of = |s: u32| hooks.tags.get(&s).map_or(&[][..], Vec::as_slice);
+        let closed =
+            base && !extended(module, sid) && born_own(module, shared(), sid, tags_of(sid));
+        // a cell changes static type only along a recorded prefix path,
+        // so the cells a closed slot holds are of its layout or a wider one
+        let leaf_cells = base
+            && reach(&widens, sid, false).iter().all(|w| {
+                !open[*w as usize]
+                    && inline::leaf_layout(module, *w)
+                    && born_own(module, shared(), *w, tags_of(*w))
+            });
         let unwidened = widens.iter().all(|(w, _)| w.0 != sid);
         let quiet =
             hooked && sealed && closed && unwidened && widens.iter().all(|(_, n)| n.0 != sid);
@@ -233,32 +233,12 @@ fn verdicts(
             seal,
             defined,
             unbuffered,
+            quiet,
+            leaf_cells,
         };
         out.insert(sid, (v, hooked));
     }
     Ok(out)
-}
-
-/// A name in the program that reaches a class or a scope as a value:
-/// a road, a class named as a value, a `new` of a computed callee, or
-/// `new.target`.
-fn wakes_rows(ast: &Ast, ctor_runs_code: bool) -> Option<String> {
-    if !ast.new_target_fns.is_empty() {
-        return Some("`new.target`".into());
-    }
-    if ctor_runs_code {
-        return Some("a `constructor` read that may run source text".into());
-    }
-    ast.exprs.iter().find_map(|e| match e {
-        Expr::Ident(n) if ROADS.contains(&n.as_str()) || names_code_global(n) => {
-            Some(format!("the road `{n}`"))
-        }
-        Expr::Ident(n) if ast.class_parents.contains_key(n) => {
-            Some(format!("the class `{n}` as a value"))
-        }
-        Expr::NewDynamic { .. } => Some("a `new` of a computed callee".into()),
-        _ => None,
-    })
 }
 
 /// `sid` and every sid a prefix path leads to from it (`down`: the

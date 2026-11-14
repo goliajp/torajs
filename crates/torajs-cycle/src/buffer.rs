@@ -20,9 +20,10 @@ use core::ptr;
 use std::sync::atomic::{AtomicPtr, AtomicU32, Ordering};
 
 use crate::layout::{
-    CLASS_LAYOUT_FLAG_NAMED, COLOR_PURPLE, FLAG_BUFFERED, HeapHeader, has_walkable_children,
-    is_class_obj, layout_for_class_obj, nan_box_is_cell_like, set_color,
+    CLASS_LAYOUT_FLAG_LEAF, COLOR_PURPLE, FLAG_BUFFERED, HeapHeader, OBJ_PROPS_OFF,
+    layout_for_class_obj, nan_box_is_cell_like, set_color,
 };
+use crate::walkable::walkable;
 
 /// Floor of the buffer length at which `cycle_buffer` triggers a
 /// synchronous collect before returning (`runtime_cycle.c`'s fixed
@@ -199,7 +200,8 @@ pub unsafe extern "C" fn __torajs_cycle_buffer(p: *mut c_void) {
     if unsafe { (*h).flags } & FLAG_BUFFERED != 0 {
         return;
     }
-    if !unsafe { has_walkable_children(p) } {
+    // a class cell may still close no cycle: its row's and its bag's to say
+    if !unsafe { walkable(p, |p| !bagless_leaf(p)) } {
         return;
     }
     unsafe {
@@ -212,24 +214,19 @@ pub unsafe extern "C" fn __torajs_cycle_buffer(p: *mut c_void) {
     }
 }
 
-/// [`__torajs_cycle_buffer`] for a cell nominated on behalf of a holder
-/// that went away while the cell's own refcount did not move: the
-/// payload of a capture box whose stake dropped but which survives.
-/// An anonymous struct is never a candidate root, the same gate
-/// `__torajs_obj_drop_rc` applies: its typed drop frees it without
-/// the buffer scrub, so a buffered one would leave a dangling entry
-/// for the next collect to read.
+/// A class-layout cell no field of which reaches an object, with no
+/// expando bag: no cycle passes through it. The typed drop of such a
+/// cell leaves out the buffer-flag test when its sid can never get a
+/// bag, so no path may buffer one.
 ///
 /// # Safety
-/// `p` is a live heap cell with a valid `HeapHeader`.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn __torajs_cycle_buffer_payload(p: *mut c_void) {
-    if unsafe { is_class_obj(p) }
-        && unsafe { (*layout_for_class_obj(p)).flags } & CLASS_LAYOUT_FLAG_NAMED == 0
-    {
-        return;
+/// `p` satisfies `is_class_obj(p)`.
+#[inline]
+pub(crate) unsafe fn bagless_leaf(p: *mut c_void) -> bool {
+    unsafe {
+        (*layout_for_class_obj(p)).flags & CLASS_LAYOUT_FLAG_LEAF != 0
+            && (*((p as *const u8).add(OBJ_PROPS_OFF) as *const *mut c_void)).is_null()
     }
-    unsafe { __torajs_cycle_buffer(p) }
 }
 
 /// Scrub `p` from the cycle root buffer before its memory is freed
@@ -333,5 +330,40 @@ mod tests {
         unsafe { __torajs_cycle_unbuffer(p[2]) };
         assert_eq!(len(), 1);
         assert!(cells.iter().skip(1).all(|h| h.flags & FLAG_BUFFERED == 0));
+    }
+
+    /// A class cell of the stub table's row `tag`, holding `bag`.
+    fn class_cell(tag: u32, bag: *mut c_void) -> Box<[u64; 6]> {
+        let mut c = Box::new([0u64; 6]);
+        c[0] = (crate::layout::TAG_OBJ as u64) << 32 | 2;
+        c[1] = tag as u64;
+        c[OBJ_PROPS_OFF / 8] = bag as u64;
+        c
+    }
+
+    #[test]
+    fn a_bagless_leaf_cell_is_refused_and_every_other_class_cell_buffered() {
+        use crate::layout_table_stub::{LEAF_TAG, OPEN_TAG};
+        let mut bag = [0u64; 4];
+        let bag = bag.as_mut_ptr() as *mut c_void;
+        let mut cells = [
+            class_cell(LEAF_TAG, ptr::null_mut()),
+            class_cell(LEAF_TAG, bag),
+            class_cell(OPEN_TAG, ptr::null_mut()),
+        ];
+        let p: Vec<*mut c_void> = (cells.iter_mut())
+            .map(|c| c.as_mut_ptr() as *mut c_void)
+            .collect();
+        let leaf: Vec<bool> = p.iter().map(|&c| unsafe { bagless_leaf(c) }).collect();
+        assert_eq!(leaf, [true, false, false]);
+        for &c in &p {
+            unsafe { __torajs_cycle_buffer(c) };
+        }
+        let mut seen = Vec::new();
+        for_each(|c| seen.push(c));
+        assert_eq!(seen, [p[1], p[2]]);
+        let flagged = |c: *mut c_void| unsafe { (*(c as *const HeapHeader)).flags } & FLAG_BUFFERED;
+        assert_eq!(flagged(p[0]), 0);
+        assert_ne!(flagged(p[1]), 0);
     }
 }

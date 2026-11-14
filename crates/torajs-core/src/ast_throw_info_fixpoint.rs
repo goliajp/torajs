@@ -112,6 +112,9 @@ pub(crate) fn compute_may_throw_fns(
             // own body by name throws what that throws
             // (`ssa_lower_fn::this_guard`)
             direct |= entered.contains(name);
+            // a unit's function may raise whatever its body, which the
+            // program linking the unit does not hold, says
+            direct |= ast.units.stub.is_unit_code(name);
             // Rotation 552 (551-04) — a call through a fn-valued let
             // the fixed point cannot resolve is a call to a statically
             // unknown target: conservative may-throw, the same rule

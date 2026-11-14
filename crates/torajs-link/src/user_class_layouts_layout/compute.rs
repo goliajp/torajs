@@ -3,8 +3,8 @@
 //! table, then count.
 
 use super::types::{
-    COUNT_ALIGN, COUNT_SIZE, ENTRY_FLAG_GENERIC_ROW, ENTRY_FLAG_NAMED_CLASS, INNER_ELEM_ALIGN,
-    INNER_ELEM_SIZE, INNER_FIELD_META_ALIGN, INNER_FIELD_META_ELEM_SIZE,
+    COUNT_ALIGN, COUNT_SIZE, ENTRY_FLAG_GENERIC_ROW, ENTRY_FLAG_LEAF, ENTRY_FLAG_NAMED_CLASS,
+    INNER_ELEM_ALIGN, INNER_ELEM_SIZE, INNER_FIELD_META_ALIGN, INNER_FIELD_META_ELEM_SIZE,
     INNER_FIELD_META_HEADER_SIZE, INNER_METHOD_META_ALIGN, INNER_METHOD_META_ELEM_SIZE,
     INNER_METHOD_META_HEADER_SIZE, OUTER_ENTRY_ALIGN, OUTER_ENTRY_SIZE, UserClassLayoutEntryLayout,
     UserClassLayoutsLayout, UserFieldMetaPlacement, UserMethodMetaPlacement,
@@ -134,6 +134,10 @@ pub fn compute_user_class_layouts_layout(
                 ENTRY_FLAG_GENERIC_ROW
             } else {
                 0
+            } | if reaches_no_object(entry) {
+                ENTRY_FLAG_LEAF
+            } else {
+                0
             },
             inner_vaddr,
             inner_file_offset,
@@ -197,4 +201,14 @@ pub fn build_user_class_layouts_region(
 ) -> UserClassLayoutsLayout {
     let vaddr_base = seg_vmaddr_base + u64::from(file_offset - seg_file_offset_base);
     compute_user_class_layouts_layout(class_layouts, file_offset, vaddr_base, force_emit_globals)
+}
+
+/// Every refcounted field of the row is a string, a substring or a
+/// bigint (`ssa::field_type_tag_of` 4 / 5 / 15): none leads to an
+/// object. A child offset with no field row says nothing, and counts
+/// as one that may.
+fn reaches_no_object(entry: &UserClassLayoutEntry) -> bool {
+    (entry.child_offsets.iter()).all(|off| {
+        (entry.fields.iter()).any(|f| f.offset == *off && matches!(f.type_tag, 4 | 5 | 15))
+    })
 }

@@ -207,18 +207,20 @@ pub(crate) fn regexp_world_stubs<F: ObjectFormat, I: Glue>(
 /// only for a struct cell whose header carries `FLAG_OBJ_ABSENT_FIELD`,
 /// and the one writer of that bit is the store an object literal that
 /// leaves a member out makes into its own header. A program none of
-/// whose functions makes such a store gets the stub, and the settle
-/// world (deletion records, the layout table walk) leaves with it.
+/// whose functions (a placed unit's in `unit` among them) makes such a
+/// store gets the stub, and the settle world (deletion records, the
+/// layout table walk) leaves with it.
 pub(crate) fn append_absent_settle_stub<F: ObjectFormat, I: Glue>(
     funcs: &mut Vec<CompiledFunction>,
     module: &Module,
+    unit: &[crate::cmd_build_units::PlacedFacts],
 ) {
     let bit = i32::from(torajs_rc::flags::FLAG_OBJ_ABSENT_FIELD) << 16;
     let mints = module.funcs.iter().flat_map(|f| &f.blocks).any(|b| {
         b.insts
             .iter()
             .any(|i| matches!(i.kind, InstKind::Store(Operand::ConstI32(v), _, 4) if v & bit != 0))
-    });
+    }) || (unit.iter()).any(|p| p.facts.header_stores.iter().any(|v| v & bit != 0));
     if !mints {
         let (bytes, relocs) = reject_stub_body::<F, I>(58);
         funcs.push(CompiledFunction {

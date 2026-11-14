@@ -14,8 +14,8 @@
 //! out of the cache for the walk and put back around any call out.
 //!
 //! Every element keeps the release the inline sequence gave it: a cell
-//! still shared after the decrement is only decremented (a class
-//! instance carrying an expando bag is offered to the cycle buffer
+//! still shared after the decrement is only decremented (a cell
+//! carrying an expando bag is offered to the cycle buffer
 //! through the bag's seam), and a dying cell tells live WeakRef
 //! observers, releases its bag, stays allocated while the cycle
 //! collector holds it as a candidate root, and is freed otherwise.
@@ -47,7 +47,7 @@ unsafe extern "C" {
     fn __torajs_weakref_target_dying(target: *mut c_void);
     /// Link seam — release the expando bag of a dying struct cell.
     fn __torajs_obj_props_drop_slow(cell: *mut c_void);
-    /// Link seam — buffer a still-shared fields-all-scalar instance
+    /// Link seam — buffer a still-shared fields-all-scalar cell
     /// whose bag could close a cycle.
     fn __torajs_obj_buffer_slow(cell: *mut c_void);
     /// torajs-cycle — free a cell by its own tag or class row.
@@ -124,9 +124,9 @@ impl Sink for CallSink {
 }
 
 /// Release the slots of `p` when this is its last owner, then the
-/// array itself. Every dying cell gets the WeakRef notice; `CLASS` is
-/// true for a class's instances, which also carry the cycle-buffer
-/// flag and the shared-release buffer seam. `size`:
+/// array itself. A class instance and an object literal take the same
+/// steps: either can be a weak target, and either can sit on a cycle
+/// through its expando bag. `size`:
 /// the block size of every cell the slots can hold, `None` to free
 /// each by what it says of itself.
 ///
@@ -135,7 +135,7 @@ impl Sink for CallSink {
 /// cell, or struct cells with no reference fields, of `size` bytes
 /// when it is given.
 #[inline(always)]
-unsafe fn release_leaf_array<const CLASS: bool>(p: *mut c_void, size: Option<usize>) {
+unsafe fn release_leaf_array(p: *mut c_void, size: Option<usize>) {
     let cell = p as *mut u8;
     // only the last owner walks: the arr_drop below is then the
     // hit-zero release of the block
@@ -152,10 +152,8 @@ unsafe fn release_leaf_array<const CLASS: bool>(p: *mut c_void, size: Option<usi
             _ => None,
         };
         match (size, row) {
-            (Some(size), Some(row)) => unsafe {
-                walk::<CLASS, _>(slots, extent, RowSink { size, row })
-            },
-            (size, _) => unsafe { walk::<CLASS, _>(slots, extent, CallSink { size }) },
+            (Some(size), Some(row)) => unsafe { walk(slots, extent, RowSink { size, row }) },
+            (size, _) => unsafe { walk(slots, extent, CallSink { size }) },
         }
     }
     unsafe { __torajs_arr_drop(p) };
@@ -166,7 +164,7 @@ unsafe fn release_leaf_array<const CLASS: bool>(p: *mut c_void, size: Option<usi
 /// # Safety
 /// As [`release_leaf_array`], for the slots it read.
 #[inline(always)]
-unsafe fn walk<const CLASS: bool, S: Sink>(slots: *const *mut u8, extent: usize, mut sink: S) {
+unsafe fn walk<S: Sink>(slots: *const *mut u8, extent: usize, mut sink: S) {
     // read once: releasing cells runs no user code, and only user
     // code registers a weak observer; one that goes away meanwhile
     // costs a notice that finds nobody
@@ -179,13 +177,13 @@ unsafe fn walk<const CLASS: bool, S: Sink>(slots: *const *mut u8, extent: usize,
         if elem.is_null() || is_undef_cell(elem) {
             continue;
         }
-        unsafe { release_leaf::<CLASS, S>(elem, &mut sink, observed) };
+        unsafe { release_leaf(elem, &mut sink, observed) };
     }
     sink.finish();
 }
 
 /// One reference of the struct cell `elem`, in the order the inline
-/// drop makes them: decrement; a shared class instance with a bag is
+/// drop makes them: decrement; a shared cell with a bag is
 /// buffered; a dying one notifies observers, releases its bag, and is
 /// freed unless the cycle collector holds it. `observed`: some weak
 /// observer may be alive.
@@ -193,7 +191,7 @@ unsafe fn walk<const CLASS: bool, S: Sink>(slots: *const *mut u8, extent: usize,
 /// # Safety
 /// `elem` is a live struct cell with no reference fields.
 #[inline(always)]
-unsafe fn release_leaf<const CLASS: bool, S: Sink>(elem: *mut u8, sink: &mut S, observed: bool) {
+unsafe fn release_leaf<S: Sink>(elem: *mut u8, sink: &mut S, observed: bool) {
     let hdr = elem as *mut HeapHeader;
     let rc = unsafe { (*hdr).refcount };
     debug_assert!(rc != 0, "release of a cell at refcount 0");
@@ -201,7 +199,7 @@ unsafe fn release_leaf<const CLASS: bool, S: Sink>(elem: *mut u8, sink: &mut S, 
     let props = elem.wrapping_add(OBJ_PROPS_OFF) as *const *mut c_void;
     let arg = elem as *mut c_void;
     if rc != 1 {
-        if CLASS && !unsafe { *props }.is_null() {
+        if !unsafe { *props }.is_null() {
             unsafe { sink.call_out(|| __torajs_obj_buffer_slow(arg)) };
         }
         return;
@@ -212,7 +210,7 @@ unsafe fn release_leaf<const CLASS: bool, S: Sink>(elem: *mut u8, sink: &mut S, 
     if !unsafe { *props }.is_null() {
         unsafe { sink.call_out(|| __torajs_obj_props_drop_slow(arg)) };
     }
-    if CLASS && unsafe { (*hdr).flags } & FLAG_BUFFERED != 0 {
+    if unsafe { (*hdr).flags } & FLAG_BUFFERED != 0 {
         // a candidate root stays allocated, coloured black at rc 0:
         // the next collect's root walk frees it
         unsafe { (*hdr).flags &= !COLOR_MASK };
@@ -221,40 +219,23 @@ unsafe fn release_leaf<const CLASS: bool, S: Sink>(elem: *mut u8, sink: &mut S, 
     unsafe { sink.free(elem) };
 }
 
-/// Release an array of anonymous struct cells of `size` bytes.
+/// Release an array of struct cells of `size` bytes.
 ///
 /// # Safety
 /// As [`release_leaf_array`].
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn __torajs_arr_drop_leaf_objs(p: *mut c_void, size: usize) {
-    unsafe { release_leaf_array::<false>(p, Some(size)) }
+    unsafe { release_leaf_array(p, Some(size)) }
 }
 
-/// Release an array of anonymous struct cells, each freed by its tag.
+/// Release an array of struct cells, each freed by its tag or class
+/// row.
 ///
 /// # Safety
 /// As [`release_leaf_array`].
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn __torajs_arr_drop_leaf_objs_by_cell(p: *mut c_void) {
-    unsafe { release_leaf_array::<false>(p, None) }
-}
-
-/// Release an array of class instances of `size` bytes.
-///
-/// # Safety
-/// As [`release_leaf_array`].
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn __torajs_arr_drop_leaf_instances(p: *mut c_void, size: usize) {
-    unsafe { release_leaf_array::<true>(p, Some(size)) }
-}
-
-/// Release an array of class instances, each freed by its class row.
-///
-/// # Safety
-/// As [`release_leaf_array`].
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn __torajs_arr_drop_leaf_instances_by_cell(p: *mut c_void) {
-    unsafe { release_leaf_array::<true>(p, None) }
+    unsafe { release_leaf_array(p, None) }
 }
 
 #[cfg(test)]
@@ -292,7 +273,7 @@ mod tests {
         let dying = cell(1);
         let shared = cell(2);
         let a = array(&[dying, core::ptr::null_mut(), shared, undef_cell_ptr()]);
-        unsafe { __torajs_arr_drop_leaf_instances(a, CELL) };
+        unsafe { __torajs_arr_drop_leaf_objs(a, CELL) };
         assert_eq!(unsafe { (*(shared as *const HeapHeader)).refcount }, 1);
         // the allocator row is LIFO: the freed cell comes straight back
         assert_eq!(alloc_sized(CELL), dying);
@@ -313,7 +294,7 @@ mod tests {
         let elem = cell(1);
         unsafe { (*(elem as *mut HeapHeader)).flags = FLAG_BUFFERED | COLOR_MASK };
         let a = array(&[elem]);
-        unsafe { __torajs_arr_drop_leaf_instances(a, CELL) };
+        unsafe { __torajs_arr_drop_leaf_objs(a, CELL) };
         let hdr = unsafe { &*(elem as *const HeapHeader) };
         assert_eq!((hdr.refcount, hdr.flags), (0, FLAG_BUFFERED));
     }

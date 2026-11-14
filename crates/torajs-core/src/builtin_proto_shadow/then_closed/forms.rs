@@ -242,6 +242,8 @@ pub(super) fn helper_defines_nothing(h: &str) -> bool {
             | "class_static_accessor_reify"
             | "class_static_own_move_to_end"
             | "class_unit_wire"
+            // watches a prototype a linked unit's init registered
+            | "class_watch_registered"
             // the request kernel of the injected `fetch`: a promise of
             // the response string
             | "fetch"

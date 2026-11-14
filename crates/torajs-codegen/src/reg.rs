@@ -23,6 +23,12 @@ impl Gpr {
     pub const fn number(self) -> u8 {
         self.0
     }
+
+    /// The register numbered `n`, as [`Gpr::number`] gives it back: a
+    /// frame read back out of a precompiled unit.
+    pub const fn from_number(n: u8) -> Self {
+        Gpr(n)
+    }
 }
 
 /// A register of the target's floating-point / SIMD register file, by

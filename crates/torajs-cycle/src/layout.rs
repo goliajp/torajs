@@ -139,6 +139,8 @@ pub const ARR_KIND_INLINE: u16 = torajs_abi::ARR_KIND_INLINE;
 /// The universal heap header at offset 0 of every refcounted cell.
 pub use torajs_abi::HeapHeader;
 
+pub use crate::walkable::has_walkable_children;
+
 /// Class-layout descriptor. One entry per declared class; indexed by
 /// `class_tag - 1`. `child_offsets` is a C array of `u32` byte
 /// offsets pointing at refcounted-pointer fields within the class
@@ -176,25 +178,30 @@ pub struct ClassLayout {
 }
 
 /// L3b #4 — [`ClassLayout::flags`] bit 0: entry describes a declared
-/// class. The runtime Obj drop buffers only named-class instances as
-/// cycle roots (the lower-emitted anon-struct drop skips the buffer
-/// scrub for speed — a runtime-buffered anon struct would dangle).
+/// class, not an object-literal shape. The cycle collector treats
+/// both alike.
 pub const CLASS_LAYOUT_FLAG_NAMED: u32 = 1;
+
+/// [`ClassLayout::flags`] bit 2: no field of the row reaches an object
+/// (every child is a string, a substring or a bigint). A cell wearing
+/// it sits on a cycle only through its expando bag. Emit-side mirror:
+/// `torajs-link`'s `ENTRY_FLAG_LEAF`.
+pub const CLASS_LAYOUT_FLAG_LEAF: u32 = 4;
 
 // SAFETY: `ClassLayout` carries a raw `*const u32` so the auto-derived
 // `Sync` check fails. Two reasons this is sound for our purposes:
 //   - In the production (`tr build`) path the table lives in the
 //     binary's read-only data segment; the cycle collector is the only
 //     reader and the runtime is single-threaded.
-//   - In cargo-test the table is an empty stub (n_children = 0,
-//     child_offsets = null) — no one ever reads past the head field.
+//   - In cargo-test the table is a read-only stub of childless rows
+//     (`layout_table_stub`).
 // Cycle collector code must NEVER mutate through `child_offsets`.
 unsafe impl Sync for ClassLayout {}
 
 // `__torajs_class_layouts` / `__torajs_n_class_layouts` are emitted
 // by torajs-link into every `tr build` user binary.
-// At cargo test time they don't exist — we stub them with empty
-// definitions so the test binary links. Marking the cfg(test) versions
+// At cargo test time they don't exist — `layout_table_stub` defines
+// them so the test binary links. Marking the cfg(test) versions
 // `#[no_mangle]` makes them claim the symbol; at `tr build` link the
 // real emitted ones take over (these compile to nothing for that
 // pathway).
@@ -205,17 +212,7 @@ unsafe extern "C" {
 }
 
 #[cfg(test)]
-#[unsafe(no_mangle)]
-pub static __torajs_n_class_layouts: u32 = 0;
-#[cfg(test)]
-#[unsafe(no_mangle)]
-pub static __torajs_class_layouts: ClassLayout = ClassLayout {
-    n_children: 0,
-    flags: 0,
-    child_offsets: core::ptr::null(),
-    field_metadata_ptr: core::ptr::null(),
-    method_table_ptr: core::ptr::null(),
-};
+pub use crate::layout_table_stub::{__torajs_class_layouts, __torajs_n_class_layouts};
 
 /// # Safety
 /// `h` points at a live `HeapHeader`.
@@ -416,54 +413,6 @@ pub unsafe fn is_visitable_dynobj(p: *mut c_void) -> bool {
     header.flags & FLAG_STATIC_LITERAL == 0 && header.type_tag == TAG_DYNOBJ
 }
 
-/// True iff any cycle-collector phase can descend into `p`. Today =
-/// declared-class instances + arrays + dynobj dicts + closures +
-/// async frames + primitive wrappers + the [`bag_only_props_off`]
-/// shapes.
-///
-/// The cell-like gate is load-bearing, not defensive: an `any`-typed
-/// class field is a cycle child (`Type::Any` is refcounted, so the
-/// emit side records its offset in `child_offsets`), but the slot
-/// holds a NaN-BOX, not a raw pointer. Every other child consumer
-/// already gates — `rc_inc` / `rc_dec` / `__torajs_value_drop_heap`
-/// all skip non-cell-like bits — and the collector was the one walk
-/// that read the slot raw: `class K { v: any }` with `this.v = 1`
-/// stored `0xFFFE…0001`, which the phases then dereferenced as a
-/// header (wild read) and decremented (wild write). It only ever
-/// fired once a program crossed the 1024-candidate auto-collect
-/// threshold, so it read as a mysterious SIGSEGV at scale.
-///
-/// # Safety
-/// `p` is NULL or a live heap cell with a valid `HeapHeader`.
-#[inline]
-pub unsafe fn has_walkable_children(p: *mut c_void) -> bool {
-    if !nan_box_is_cell_like(p) {
-        return false;
-    }
-    // Every predicate below accepts its own tags only, so the two
-    // env-like shapes are answered off one tag read: a function value
-    // released on every call (`p.then(f)` in a loop) reaches here each
-    // time it is not walkable, and walked the whole chain before.
-    match unsafe { (*(p as *const HeapHeader)).type_tag } {
-        TAG_CLOSURE => unsafe { is_visitable_closure(p) },
-        // a frame's trace reports its result; the module body's waiter has none, walkable too
-        crate::frame::TAG_ASYNC_FRAME => {
-            let trace = unsafe { crate::frame::frame_trace_fn(p) };
-            debug_assert!(trace.is_some(), "an async frame's desc has no trace");
-            trace.is_some()
-        }
-        _ => unsafe {
-            is_class_obj(p)
-                || is_visitable_arr(p)
-                || is_visitable_dynobj(p)
-                || is_visitable_wrapper(p)
-                || crate::layout_bag::is_visitable_bag(p)
-                || crate::proxy::is_visitable_proxy(p)
-                || crate::accessor::is_visitable_accessor(p)
-        },
-    }
-}
-
 /// Get the `ClassLayout` for a class-instance Obj. Caller must have
 /// already verified `is_class_obj(p)` is true.
 ///
@@ -476,7 +425,7 @@ pub unsafe fn layout_for_class_obj(p: *mut c_void) -> *const ClassLayout {
     // `&raw const` keeps this safe to take across cfg branches; the
     // pointer arithmetic + caller's eventual deref are the unsafe
     // parts (and live in `mark_gray` etc).
-    let table: *const ClassLayout = &raw const __torajs_class_layouts;
+    let table = (&raw const __torajs_class_layouts).cast::<ClassLayout>();
     unsafe { table.add((tag - 1) as usize) }
 }
 

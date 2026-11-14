@@ -14,8 +14,14 @@
 //! The fn-name table is no entry: the runtime only looks names up in
 //! it by address.
 
+use crate::ast::dynamic_code::names_code_global;
+use crate::ast::{Ast, Expr};
 use crate::ssa::{FuncId, InstKind, Module};
 use crate::ssa_lower_emit_drop_value::class_drop_fill::DropHooks;
+
+/// Names that reach a class, a prototype or a scope by a road the
+/// SSA does not show.
+const ROADS: &[&str] = &["Reflect", "Proxy", "globalThis", "arguments"];
 
 const ADAPTER_PREFIX: &str = "__boxed_";
 
@@ -92,4 +98,47 @@ pub(crate) fn woken(module: &Module, hooks: &DropHooks, woken: &[bool]) -> Vec<b
         }
     }
     row_only(module, &rows)
+}
+
+/// The functions only a class method row enters, when some test is
+/// to be settled or some class sid is `asked` about: none when neither,
+/// or when a name wakes the rows (printed under the stats).
+pub(crate) fn asleep(
+    module: &Module,
+    ast: &Ast,
+    hooks: &DropHooks,
+    (asked, ctor_runs_code): (bool, bool),
+) -> Option<Vec<bool>> {
+    if hooks.hooks.is_empty() && !asked {
+        return None;
+    }
+    if let Some(why) = wakes_rows(ast, ctor_runs_code) {
+        if super::stats::on() {
+            eprintln!("[drop_proof] none: {why}");
+        }
+        return None;
+    }
+    Some(row_only(module, &[]))
+}
+
+/// A name in the program that reaches a class or a scope as a value:
+/// a road, a class named as a value, a `new` of a computed callee, or
+/// `new.target`.
+fn wakes_rows(ast: &Ast, ctor_runs_code: bool) -> Option<String> {
+    if !ast.new_target_fns.is_empty() {
+        return Some("`new.target`".into());
+    }
+    if ctor_runs_code {
+        return Some("a `constructor` read that may run source text".into());
+    }
+    ast.exprs.iter().find_map(|e| match e {
+        Expr::Ident(n) if ROADS.contains(&n.as_str()) || names_code_global(n) => {
+            Some(format!("the road `{n}`"))
+        }
+        Expr::Ident(n) if ast.class_parents.contains_key(n) => {
+            Some(format!("the class `{n}` as a value"))
+        }
+        Expr::NewDynamic { .. } => Some("a `new` of a computed callee".into()),
+        _ => None,
+    })
 }

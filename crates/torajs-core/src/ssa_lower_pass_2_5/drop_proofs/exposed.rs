@@ -10,6 +10,11 @@
 //! read, written, compared, counted and released stays with typed code.
 //! Each such use is whitelisted below; every other use of an operand
 //! holding cells exposes the layout of what it holds.
+//!
+//! The functions of a unit the program links (`Module::unit_code`) are
+//! the runtime's as much (their bodies stand aside, `unit_code`): a cell
+//! handed to one or returned by one has crossed, and so has every
+//! instance of a class whose constructor is one.
 
 use crate::ssa::{FuncId, Function, InstKind, Module, Operand, StructId, Terminator, Type};
 use crate::ssa_lower::OBJ_HEADER_SIZE;
@@ -35,7 +40,9 @@ const CELL_ENTRIES: &[&str] = &[
 
 /// Runtime entries that take an array of cells and never hand an
 /// element out: allocation, growth, the element-kind mark, the bounds
-/// and null checks, the element push and the releases.
+/// and null checks, the element push and the releases. A length write
+/// coerces only the new length and releases the elements it cuts; the
+/// tail guard of a `pop` reads the array's flags.
 const ARRAY_ENTRIES: &[&str] = &[
     "__torajs_arr_alloc",
     "__torajs_arr_reserve",
@@ -48,6 +55,8 @@ const ARRAY_ENTRIES: &[&str] = &[
     "__torajs_arr_typed_set_grow",
     "__torajs_arr_typed_set_grow_soft",
     "__torajs_arr_set_length_validate",
+    "__torajs_arr_set_length_any",
+    "__torajs_arr_delete_tail_guard",
 ];
 const ARRAY_DROP_PREFIX: &str = "__torajs_arr_drop";
 
@@ -56,6 +65,12 @@ const ARRAY_DROP_PREFIX: &str = "__torajs_arr_drop";
 /// crossed container exposes what its fields and elements hold).
 pub(super) fn exposed_sids(module: &Module, skip: &[bool]) -> Vec<bool> {
     let mut out = vec![false; module.struct_layouts.len()];
+    // a unit's constructor hands its instance to the runtime
+    for f in &module.unit_code {
+        if let Type::Obj(s) = module.funcs[f.0 as usize].ret {
+            out[s.0 as usize] = true;
+        }
+    }
     for (i, f) in module.funcs.iter().enumerate() {
         if skip[i] || f.blocks.is_empty() {
             continue;
@@ -97,7 +112,11 @@ enum Held {
 impl Scan<'_> {
     fn held(&self, o: &Operand) -> Option<Held> {
         let Operand::Value(v) = o else { return None };
-        match self.f.value_type(*v) {
+        self.held_type(self.f.value_type(*v))
+    }
+
+    fn held_type(&self, t: Type) -> Option<Held> {
+        match t {
             Type::Obj(s) => Some(Held::Cell(s)),
             t @ Type::Arr(_) => elem_obj(self.module, t).map(Held::Array),
             _ => None,
@@ -175,7 +194,15 @@ impl Scan<'_> {
                     }
                 }
             }
-            InstKind::Call(fid, args) => self.call(*fid, args, field_ptrs),
+            InstKind::Call(fid, args) => {
+                self.call(*fid, args, field_ptrs);
+                if self.module.unit_code.contains(fid)
+                    && let Some(t) = result
+                {
+                    let h = self.held_type(t);
+                    self.expose(h);
+                }
+            }
             InstKind::CallIndirect(sig, _, args) => {
                 let params = (self.module.signatures.get(sig.0 as usize)).map(|s| s.0.clone());
                 let params = params.unwrap_or_default();

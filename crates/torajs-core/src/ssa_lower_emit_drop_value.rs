@@ -55,7 +55,7 @@ pub(crate) mod class_drop_setup;
 pub(crate) mod class_drop_worklist;
 pub(crate) mod leaf_arr;
 mod obj;
-pub(crate) use obj::emit_weak_notice_at;
+pub(crate) use obj::{emit_weak_notice_at, field_reaches_no_object};
 
 /// RFC 20260710 C2b — nullish skip condition for the inline drop
 /// stations: a refcounted pointer slot legitimately holds NULL (JS

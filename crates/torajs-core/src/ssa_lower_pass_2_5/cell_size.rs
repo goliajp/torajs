@@ -34,9 +34,7 @@ use torajs_abi::tlab::bucket_for;
 use crate::ast::PropKey;
 use crate::ssa::{FuncId, InstKind, Module, Operand, Type, ValueId};
 use crate::ssa_lower::{OBJ_CLASS_TAG_OFF, OBJ_HEADER_SIZE};
-use crate::ssa_lower_emit_drop_value::leaf_arr::{
-    LEAF_INSTANCES, LEAF_INSTANCES_BY_CELL, LEAF_OBJS, LEAF_OBJS_BY_CELL,
-};
+use crate::ssa_lower_emit_drop_value::leaf_arr::{LEAF_OBJS, LEAF_OBJS_BY_CELL};
 use crate::ssa_lower_intrinsics_obj_capture::{OBJ_DROP_SIZED_SYM, OBJ_FREE_CELL_SYM};
 
 use super::cell_release::{Slots, wider_cells};
@@ -56,8 +54,22 @@ fn cell_bytes(n_fields: usize) -> usize {
 /// ones it contradicts are the answer. Once none does, the release fns'
 /// tests the module proves are settled (`drop_proofs`), which read the
 /// open sids over the functions that run: those scans are shared with
-/// the ones over every function the frees read.
+/// the ones over every function the frees read. A linked unit's bodies
+/// stand aside meanwhile (`unit_code`).
 pub(crate) fn settle(
+    module: &mut Module,
+    captures: &HashMap<String, Vec<(String, Type, bool)>>,
+    ast: &crate::ast::Ast,
+    facts: &crate::ssa_lower::proofs::ProgramFacts,
+    drop_hooks: &crate::ssa_lower_emit_drop_value::class_drop_fill::DropHooks,
+) -> Vec<crate::ssa::StructId> {
+    let hidden = super::unit_code::hide(module);
+    let out = settle_seen(module, captures, ast, facts, drop_hooks);
+    super::unit_code::restore(module, hidden);
+    out
+}
+
+fn settle_seen(
     module: &mut Module,
     captures: &HashMap<String, Vec<(String, Type, bool)>>,
     ast: &crate::ast::Ast,
@@ -67,7 +79,8 @@ pub(crate) fn settle(
     let envs = env_layouts(module, captures, &ast.widen_clone_origin);
     let unsettled = settle_alloc_sizes_to_rows(module);
     let watch = super::pin_facts::Watch::of(module, &drop_hooks.class_sids);
-    let asked = (watch.is_some(), facts.ctor_runs_code);
+    let sites = super::drop_proofs::inline_sites(module);
+    let asked = (watch.is_some() || !sites.is_empty(), facts.ctor_runs_code);
     let ((open, widens), flow) = match super::drop_proofs::asleep(module, ast, drop_hooks, asked) {
         Some(asleep) => {
             let b = open_sids_both(module, &envs, &asleep, watch);
@@ -89,7 +102,7 @@ pub(crate) fn settle(
     let asked = pins.as_ref().map_or(Vec::new(), |(w, _)| w.sids());
     let skip = (pins.as_ref()).map(|_| (flow.2.clone(), flow.0.clone(), flow.1.clone()));
     let asleep = flow.2.clone();
-    let seals = super::drop_proofs::settle(module, &envs, drop_hooks, flow, &asked);
+    let seals = super::drop_proofs::settle(module, &envs, drop_hooks, flow, (&asked, &sites));
     // the functions the scans ruled out stay out of the runtime's
     // reach only while no class instance reaches it; the census
     // reads the holds' releases as any other, so they settle first
@@ -136,7 +149,6 @@ fn settle_typed_frees(
     let twins: Vec<(FuncId, FuncId)> = [
         (OBJ_DROP_SIZED_SYM, OBJ_FREE_CELL_SYM),
         (LEAF_OBJS, LEAF_OBJS_BY_CELL),
-        (LEAF_INSTANCES, LEAF_INSTANCES_BY_CELL),
     ]
     .into_iter()
     .filter_map(|(s, b)| Some((find(s)?, find(b)?)))

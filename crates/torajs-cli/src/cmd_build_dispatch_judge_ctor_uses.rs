@@ -52,7 +52,7 @@ pub(crate) const SUPER_PROP_GET: &str = "__torajs_anyv_super_prop_get";
 pub(crate) const SUPER_PROP_CALL: &str = "__torajs_anyv_super_prop_call";
 pub(crate) const SUPER_PROP_OPT_CALL: &str = "__torajs_anyv_super_prop_opt_call";
 
-const CTOR_KEY: &[u8] = b"constructor";
+pub(crate) const CTOR_KEY: &[u8] = b"constructor";
 
 /// A use of a value: an instruction (block, index) or a block's
 /// terminator (index `None`).

@@ -22,6 +22,8 @@ mod build;
 mod cause;
 mod data;
 mod reach;
+mod stub;
+mod top_level;
 
 use super::{Ast, Expr, Stmt};
 pub(crate) use build::names_error_class;
@@ -68,35 +70,14 @@ use reach::instance_shape_observable;
 ///   gate-open sweep) was driven to zero; released in rotation 497.
 const GATE_HELD_OPEN: bool = false;
 
-/// Does the program declare `name` at module top level itself? The
-/// injection has always stepped aside for a user `class Error`, but
-/// it asked only about `ClassDecl` — so a program binding the name
-/// with `function` / `let` / `const` / `var` got the injected class
-/// spliced in AHEAD of its own declaration, and every `new <name>()`
-/// in the file built the intrinsic instead of the thing the program
-/// wrote. Silently, because the two answer to the same name: only an
-/// identity comparison tells them apart, which is precisely what
-/// test262's `harness/assert-throws-custom-typeerror` does.
-///
-/// Module top level is the whole question. A declaration nested in a
-/// function body shadows only inside that body, and the injected
-/// class is still what the outer scope must resolve to.
-fn user_declares_top_level(ast: &Ast, name: &str) -> bool {
-    ast.stmts.iter().any(|s| match s {
-        Stmt::ClassDecl { name: n, .. }
-        | Stmt::FnDecl { name: n, .. }
-        | Stmt::LetDecl { name: n, .. } => n == name,
-        _ => false,
-    })
-}
-
 pub fn inject_builtin_classes(ast: &mut Ast) {
     let unit = ast.units.unit.as_ref().map(|u| u.source);
     if unit == Some(super::unit_marks::UnitSource::ErrorHierarchy) {
         inject_whole_hierarchy(ast);
         return;
     }
-    if user_declares_top_level(ast, "Error") {
+    let stubs = stub::decide(ast);
+    if top_level::declares(ast, "Error") {
         return;
     }
 
@@ -206,7 +187,7 @@ pub fn inject_builtin_classes(ast: &mut Ast) {
         .iter()
         .copied()
         .filter(|n| {
-            let shadowed = user_declares_top_level(ast, n);
+            let shadowed = top_level::declares(ast, n);
             let implied = (*n == "RangeError" && uses_bigint)
                 || (*n == "URIError" && uses_uri_global)
                 || (*n == "EvalError" && reaches_code);
@@ -226,7 +207,7 @@ pub fn inject_builtin_classes(ast: &mut Ast) {
         .iter()
         .copied()
         .filter(|(n, _)| {
-            let shadowed = user_declares_top_level(ast, n);
+            let shadowed = top_level::declares(ast, n);
             let implied = *n == "AggregateError" && uses_promise_any;
             !shadowed && (referenced(n) || implied)
         })
@@ -235,17 +216,16 @@ pub fn inject_builtin_classes(ast: &mut Ast) {
     // Subclasses extend Error, so any wanted subclass implies Error.
     let want_error = referenced("Error") || !want_sub.is_empty() || !want_data.is_empty();
     if !want_error {
-        return;
+        return stub::unused(ast, stubs);
     }
 
-    let injected = build_hierarchy(ast, &want_sub, &want_data);
-    splice(ast, injected);
+    stub::land(ast, &want_sub, &want_data, stubs);
 }
 
 /// The unit compiled from the hierarchy (`UnitSource::ErrorHierarchy`)
 /// gets every class of it, whatever its (empty) program names.
 fn inject_whole_hierarchy(ast: &mut Ast) {
-    let injected = build_hierarchy(ast, &ERROR_SUBCLASSES, &DATA_SUBCLASSES);
+    let injected = build_hierarchy(ast, &ERROR_SUBCLASSES, &DATA_SUBCLASSES, true);
     super::unit_marks::note_error_hierarchy(ast, &injected);
     splice(ast, injected);
 }
@@ -254,7 +234,7 @@ fn inject_whole_hierarchy(ast: &mut Ast) {
 /// class once, `Error` first; its names are recorded in `ast` as
 /// injected.
 pub fn error_hierarchy(ast: &mut Ast) -> Vec<Stmt> {
-    build_hierarchy(ast, &ERROR_SUBCLASSES, &DATA_SUBCLASSES)
+    build_hierarchy(ast, &ERROR_SUBCLASSES, &DATA_SUBCLASSES, true)
 }
 
 /// Splice `injected` at the front of the program, its classes recorded
@@ -266,8 +246,14 @@ fn splice(ast: &mut Ast, injected: Vec<Stmt>) {
 }
 
 /// `Error`, then each of `want_sub` and of `want_data`, their names
-/// recorded as injected.
-fn build_hierarchy(ast: &mut Ast, want_sub: &[&str], want_data: &[(&str, &[&str])]) -> Vec<Stmt> {
+/// recorded as injected; the statements that follow a class's
+/// declaration (SuppressedError's `length`) only with `overrides`.
+fn build_hierarchy(
+    ast: &mut Ast,
+    want_sub: &[&str],
+    want_data: &[(&str, &[&str])],
+    overrides: bool,
+) -> Vec<Stmt> {
     // Build Error first, then each wanted subclass, and splice at the
     // front so the parent (`Error`) precedes its children — the
     // field-flattening + declaration-order check in `desugar_classes`
@@ -285,7 +271,7 @@ fn build_hierarchy(ast: &mut Ast, want_sub: &[&str], want_data: &[(&str, &[&str]
         // §20.5.8 — SuppressedError's ctor length is 3 despite the
         // all-optional params (RFC 20260809 B6 residual); the
         // override statement runs after its class decl.
-        if *n == "SuppressedError" {
+        if *n == "SuppressedError" && overrides {
             injected.push(data::build_length_override(ast, n, 3.0));
         }
         ast.injected_error_classes.insert((*n).to_string());

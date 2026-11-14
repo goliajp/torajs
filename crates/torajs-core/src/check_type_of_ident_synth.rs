@@ -1,7 +1,5 @@
-//! The compiler-synthesized ident family of
-//! [`crate::check_type_of_ident`] — step 4 of that file's resolution
-//! order, in its own sibling so the host's `check` stays under the
-//! function cap.
+//! The compiler-synthesized ident family of [`crate::check_type_of_ident`]: step 4
+//! of its resolution order, a sibling so the host's `check` stays under the cap.
 //!
 //! Every name here is one a desugar or a lowering pass writes, and
 //! its type is the signature the intrinsic it lowers to declares.
@@ -128,7 +126,9 @@ fn dstr_synth_ty(name: &str) -> Option<Type> {
 
 fn error_synth_ty(name: &str) -> Option<Type> {
     Some(match name {
-        "__torajs_error_proto_install" => Type::Function(vec![Type::String], Box::new(Type::Void)),
+        "__torajs_error_proto_install" | crate::ast::class_globals_unit::CLASS_WATCH_REGISTERED => {
+            Type::Function(vec![Type::String], Box::new(Type::Void))
+        }
         "__torajs_error_ctor_init" => {
             Type::Function(vec![Type::Any, Type::Any, Type::Any], Box::new(Type::Void))
         }

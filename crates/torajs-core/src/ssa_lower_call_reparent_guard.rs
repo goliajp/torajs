@@ -51,7 +51,7 @@ mod super_call;
 mod watch;
 pub(crate) use accessor::{accessor_guarded, guarded_getter, guarded_setter};
 use guard::{Guard, split_on_guard};
-pub(crate) use watch::emit_class_watch;
+pub(crate) use watch::{emit_class_watch, watch_registered};
 use watch::{touched_slot, watches_class_protos};
 
 /// Lower call `eid` under the guard when it is a speculative

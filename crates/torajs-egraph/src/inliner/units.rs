@@ -9,14 +9,17 @@ pub(super) fn suspends(func: &Function) -> bool {
 }
 
 /// Why a direct call of `callee_id` stays a call whatever the budget:
-/// there is no body, it parks, or it is a unit kept whole on purpose.
+/// there is no body (or the body is a linked unit's), it parks, or it
+/// is a unit kept whole on purpose.
 pub(super) fn never_inlined(
     module: &Module,
     callee_id: FuncId,
     parks: &[bool],
 ) -> Option<SkipReason> {
     let callee = &module.funcs[callee_id.0 as usize];
-    if callee.is_declaration() {
+    // a unit's function compiled in its place stands for the
+    // declaration a program linking the unit holds
+    if callee.is_declaration() || module.unit_code.contains(&callee_id) {
         Some(SkipReason::CalleeIsDeclaration)
     } else if parks[callee_id.0 as usize] {
         Some(SkipReason::Suspends)
