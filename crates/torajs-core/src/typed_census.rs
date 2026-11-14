@@ -145,9 +145,10 @@ impl Checker {
     /// `torajs-typed-census-any: <start> <end> <expr>` line per expression
     /// in the `any` bucket, in source order, so a drop in the ratio can
     /// be read site by site (`<expr>` is the node's debug form, cut at 80
-    /// characters). Span 0 0 means the node carries no span: desugared
-    /// and injected nodes, but also every identifier and assignment the
-    /// parser adds, so it does not by itself tell injected code apart.
+    /// characters). A node the parser records no span for (identifiers,
+    /// binary operators) reads its nearest enclosing expression's; span
+    /// 0 0 means no ancestor has one either: desugared and injected
+    /// nodes, mostly, though not only those.
     pub(crate) fn typed_census_line(&self, ast: &Ast) -> Option<String> {
         let mode = std::env::var("TORAJS_TYPED_CENSUS").ok()?;
         if mode != "1" && mode != "any" {
@@ -163,6 +164,7 @@ impl Checker {
 
     /// The `any` bucket of [`Self::typed_census`], one line per site.
     fn any_sites(&self, ast: &Ast, skip: &HashSet<ExprId>) -> String {
+        let parents = parents(ast);
         let mut sites: Vec<(u32, u32, String)> = self
             .expr_types
             .iter()
@@ -172,8 +174,7 @@ impl Checker {
                     && !self.unions.types.contains_key(eid)
             })
             .map(|(eid, _)| {
-                let span = ast.expr_spans.get(eid.0 as usize).copied();
-                let (start, end) = span.map_or((0, 0), |s| (s.start, s.end));
+                let (start, end) = enclosing_span(ast, &parents, *eid);
                 let mut kind = format!("{:?}", ast.exprs[eid.0 as usize]);
                 if let Some((cut, _)) = kind.char_indices().nth(80) {
                     kind.truncate(cut);
@@ -189,9 +190,52 @@ impl Checker {
     }
 }
 
+/// Each expression's parent, the first in arena order where a node is
+/// shared.
+fn parents(ast: &Ast) -> Vec<Option<ExprId>> {
+    let mut out = vec![None; ast.exprs.len()];
+    for i in 0..ast.exprs.len() {
+        let parent = ExprId(i as u32);
+        for c in crate::ast::desugar_with::walk::expr_children(ast, parent) {
+            if let Some(slot @ None) = out.get_mut(c.0 as usize) {
+                *slot = Some(parent);
+            }
+        }
+    }
+    out
+}
+
+/// The span of `eid`, or of its nearest enclosing expression that has
+/// one: the parser records none for identifiers and binary operators.
+/// `0 0` when no ancestor has one either.
+fn enclosing_span(ast: &Ast, parents: &[Option<ExprId>], eid: ExprId) -> (u32, u32) {
+    let mut at = Some(eid);
+    while let Some(e) = at {
+        match ast.expr_spans.get(e.0 as usize) {
+            Some(s) if (s.start, s.end) != (0, 0) => return (s.start, s.end),
+            _ => at = parents.get(e.0 as usize).copied().flatten(),
+        }
+    }
+    (0, 0)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn an_identifier_reads_the_span_that_encloses_it() {
+        let src = "let z = 1;\nf(a + b);\n";
+        let tokens = crate::lexer::tokenize(src).expect("lexes");
+        let ast = crate::parser::parse(src, &tokens).expect("parses");
+        let a = (0..ast.exprs.len() as u32)
+            .map(ExprId)
+            .find(|e| matches!(ast.get_expr(*e), crate::ast::Expr::Ident(n) if n == "a"))
+            .expect("the read of a");
+        let (start, end) = enclosing_span(&ast, &parents(&ast), a);
+        let at = src.find("a + b").unwrap() as u32;
+        assert!(start <= at && at < end, "{start}..{end} misses {at}");
+    }
 
     #[test]
     fn empty_corpus_has_no_ratio_rather_than_full_coverage() {
