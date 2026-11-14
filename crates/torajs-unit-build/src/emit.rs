@@ -62,7 +62,7 @@ pub fn emit(unit: &Unit, image: &[u8]) -> Result<fmt::Unit, String> {
         isa: isa(unit.target),
         format: format(unit.target),
         target_facts: format!("{:?}", m.target).into_bytes(),
-        source_hash: torajs_crypto::sha2::sha256(unit.surface.ast.source.as_bytes()),
+        source_hash: unit.source_hash(),
         tags: base as u32 + 1..m.class_layouts.len() as u32 + 1,
         deps: Vec::new(),
         init,

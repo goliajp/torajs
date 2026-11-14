@@ -222,3 +222,18 @@ fn lists_follow_one_another() {
     let (section, row) = (Section::Fields, 2);
     assert_eq!(err, UnitError::BadOrder { section, row });
 }
+
+#[test]
+fn the_header_hash_reads_without_a_parse_and_accepted_skips_the_rows() {
+    let unit = sample();
+    let mut bytes: Vec<u8> = unit.write();
+    assert_eq!(header_source_hash(&bytes), Some(unit.source_hash));
+    assert_eq!(header_source_hash(&bytes[..HEADER_LEN - 1]), None);
+    // a row `parse` refuses: `accepted` reads the header and extents only
+    let at = row_word(&bytes, Section::Classes, 1, 7);
+    add_to_word(&mut bytes, at, -1);
+    assert!(UnitView::parse(&bytes).is_err());
+    let view = UnitView::accepted(&bytes).unwrap();
+    assert_eq!(view.source_hash(), &unit.source_hash);
+    assert!(UnitView::accepted(&bytes[..bytes.len() - 1]).is_err());
+}

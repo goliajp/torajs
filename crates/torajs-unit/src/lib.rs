@@ -103,7 +103,7 @@ pub use rows::{
     MethodRow, ScanFactRow, SignatureRow, StringRow, TypeListRow, TypeRow,
 };
 pub use rows_reloc::{DataRelocRow, RelocRow, RelocTargetRef};
-pub use view::{Section, UnitView};
+pub use view::{Section, UnitView, header_source_hash};
 
 const MAGIC: &[u8; 8] = b"TRUNIT\0\0";
 const VERSION: u32 = 4;

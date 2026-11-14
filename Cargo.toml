@@ -80,6 +80,7 @@ members = [
     "crates/torajs-core",
     "crates/torajs-unit",
     "crates/torajs-unit-build",
+    "crates/torajs-builtin-image",
     "crates/torajs-cli",
     "bench/harness",
     "conformance/runner",

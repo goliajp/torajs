@@ -27,6 +27,16 @@ pub struct UnitTarget<'a> {
     pub image: &'a [u8],
 }
 
+impl UnitTarget<'_> {
+    /// Whether every core a build for `target` runs on has FEAT_JSCVT
+    /// when the build names no core: every Apple arm64 core has, while
+    /// a Linux arm64 build assumes the Armv8.0 baseline. A unit is
+    /// compiled for those cores.
+    pub fn every_core_has_jscvt(target: Target) -> bool {
+        target.isa() == torajs_target::Isa::Aarch64 && target.os() == torajs_target::Os::Darwin
+    }
+}
+
 /// A compiled unit.
 pub struct Unit {
     pub spec: UnitSpec,
@@ -41,6 +51,18 @@ pub struct Unit {
     pub loops: Vec<Vec<(u32, u32)>>,
     /// What each relocation of `funcs` names.
     pub refs: Census,
+}
+
+impl Unit {
+    /// What the unit's header records of its sources: the hash of the
+    /// module's source as written, or for the injected hierarchy, which
+    /// no source writes, of the compiler sources that define it.
+    pub fn source_hash(&self) -> [u8; 32] {
+        match self.spec.source {
+            UnitSource::Module => torajs_crypto::sha2::sha256(self.surface.ast.source.as_bytes()),
+            UnitSource::ErrorHierarchy => torajs_core::ast::unit_marks::stub::ERROR_UNIT_SOURCES,
+        }
+    }
 }
 
 /// Compile the built-in module `name`, or the injected `Error`
@@ -58,6 +80,7 @@ pub fn compile_unit<I: Complete>(
         conditions: at.target.profile().conditions(),
         jsx: Default::default(),
         test_patterns: &Default::default(),
+        error_unit: None,
     };
     // the injected hierarchy has no source: the program is empty, and
     // the class injection lands every class of it under the unit's spec

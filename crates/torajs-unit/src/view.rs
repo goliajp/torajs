@@ -124,10 +124,35 @@ fn section_table(bytes: &[u8]) -> Result<(Table, usize), UnitError> {
     Ok((sections, at))
 }
 
+/// The source hash in the header of the unit `bytes` hold, read
+/// without checking anything else of it; `None` when `bytes` are
+/// shorter than a header.
+pub const fn header_source_hash(bytes: &[u8]) -> Option<[u8; 32]> {
+    if bytes.len() < HEADER_LEN {
+        return None;
+    }
+    let mut hash = [0; 32];
+    let mut i = 0;
+    while i < 32 {
+        hash[i] = bytes[8 + 4 * HEADER_WORDS + i];
+        i += 1;
+    }
+    Some(hash)
+}
+
 impl<'a> UnitView<'a> {
     /// Checks the header, every extent and every row, then hands back
     /// the view.
     pub fn parse(bytes: &'a [u8]) -> Result<UnitView<'a>, UnitError> {
+        let view = UnitView::accepted(bytes)?;
+        view.check_rows()?;
+        Ok(view)
+    }
+
+    /// The view of bytes [`UnitView::parse`] accepted before: the
+    /// header and the extents are checked again, the rows are not.
+    /// Over other bytes an accessor may panic or hand out a wrong row.
+    pub fn accepted(bytes: &'a [u8]) -> Result<UnitView<'a>, UnitError> {
         if bytes.len() < HEADER_LEN {
             return Err(UnitError::Truncated);
         }
@@ -171,7 +196,6 @@ impl<'a> UnitView<'a> {
         if view.tag_start > view.tag_end || view.init as usize >= view.count(Section::Functions) {
             return Err(UnitError::BadHeader);
         }
-        view.check_rows()?;
         Ok(view)
     }
 

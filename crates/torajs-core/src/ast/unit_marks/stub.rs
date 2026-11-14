@@ -1,6 +1,7 @@
 //! Linking the injected `Error` hierarchy from its unit
-//! (`TORAJS_BUILTIN_UNITS=error`, `TORAJS_UNIT_DIR=<dir>` holding the
-//! [`ERROR_UNIT_FILE`] `tr debug unit error --out` wrote).
+//! (`TORAJS_BUILTIN_UNITS=error`): the unit tr carries, compiled with
+//! it, or under `TORAJS_UNIT_DIR=<dir>` the [`ERROR_UNIT_FILE`] in
+//! `<dir>` that `tr debug unit error --out` wrote.
 //!
 //! The class injection still decides which classes the program needs,
 //! but lands each as a stub: the class with its fields and the
@@ -33,8 +34,18 @@ use super::tags::UnitTags;
 /// The file name of the hierarchy's unit in `TORAJS_UNIT_DIR`.
 pub const ERROR_UNIT_FILE: &str = "error.unit";
 
+/// SHA-256 over the sources that define the hierarchy's unit, as this
+/// compiler was built from them (the build script lists them): the
+/// source hash in the header of a unit this compiler emits, and the
+/// one a unit must carry for this compiler to link it.
+pub const ERROR_UNIT_SOURCES: [u8; 32] =
+    include!(concat!(env!("OUT_DIR"), "/error_unit_sources.rs"));
+
 #[derive(Debug, Clone, Default)]
 pub struct ErrorStub {
+    /// The hierarchy's unit tr carries for the target compiled for,
+    /// set by the caller before the walk; `None` when it carries none.
+    pub carried: Option<&'static [u8]>,
     /// The tags of the hierarchy's unit, when the switch asks for it.
     pub request: Option<Rc<UnitTags>>,
     /// The unit's bytes, read once with `request`: the link places
@@ -132,34 +143,55 @@ pub fn init_name(class: &str) -> String {
 impl ErrorStub {
     /// Read the hierarchy's unit `TORAJS_BUILTIN_UNITS` asks for into
     /// `request` and `bytes`, once; both stay `None` when it is unset
-    /// or empty. Only `error` names a unit a program links so far. A
-    /// unit directory that holds no readable hierarchy unit, or unit
-    /// tags (`tags`) of another unit, stop the build instead of reading
-    /// the switch as off.
+    /// or empty. Only `error` names a unit a program links so far. The
+    /// unit is the one in `TORAJS_UNIT_DIR` when that is set, else the
+    /// one tr carries (`carried`). No unit to read, one that does not
+    /// read as the hierarchy's, one compiled from other sources than
+    /// this compiler's ([`ERROR_UNIT_SOURCES`]), or unit tags (`tags`)
+    /// of another unit, stop the build instead of reading the switch
+    /// as off.
     pub(crate) fn read_env(&mut self, tags: Option<&UnitTags>) -> Result<(), String> {
-        if let Some((unit, bytes)) = from_env(tags)? {
-            self.request = Some(Rc::new(unit));
-            self.bytes = Some(bytes.into());
+        let units = match std::env::var("TORAJS_BUILTIN_UNITS") {
+            Ok(v) if !v.is_empty() => v,
+            _ => return Ok(()),
+        };
+        if units != super::ERROR_UNIT {
+            return Err(format!(
+                "TORAJS_BUILTIN_UNITS: `{units}` is not a unit a program links; only `error` is"
+            ));
         }
+        let (unit, bytes) = match std::env::var("TORAJS_UNIT_DIR") {
+            Ok(dir) if !dir.is_empty() => from_dir(&dir)?,
+            _ => from_carried(self.carried)?,
+        };
+        if let Some(t) = tags.filter(|t| t.module != super::ERROR_UNIT) {
+            let m = &t.module;
+            return Err(format!(
+                "TORAJS_UNIT_TAGS names the unit `{m}`, TORAJS_BUILTIN_UNITS the `error` unit"
+            ));
+        }
+        self.request = Some(Rc::new(unit));
+        self.bytes = Some(bytes);
         Ok(())
     }
 }
 
-fn from_env(tags: Option<&UnitTags>) -> Result<Option<(UnitTags, Vec<u8>)>, String> {
-    let units = match std::env::var("TORAJS_BUILTIN_UNITS") {
-        Ok(v) if !v.is_empty() => v,
-        _ => return Ok(None),
+/// The unit tr carries (`carried`), which the compile of tr checked.
+fn from_carried(carried: Option<&'static [u8]>) -> Result<(UnitTags, Arc<[u8]>), String> {
+    let Some(bytes) = carried else {
+        return Err(
+            "TORAJS_BUILTIN_UNITS=error: this tr carries no `error` unit for the target; \
+             TORAJS_UNIT_DIR names a directory that holds one"
+                .to_string(),
+        );
     };
-    if units != super::ERROR_UNIT {
-        return Err(format!(
-            "TORAJS_BUILTIN_UNITS: `{units}` is not a unit a program links; only `error` is"
-        ));
-    }
-    let dir = match std::env::var("TORAJS_UNIT_DIR") {
-        Ok(d) if !d.is_empty() => d,
-        _ => return Err("TORAJS_BUILTIN_UNITS=error needs TORAJS_UNIT_DIR".to_string()),
-    };
-    let path = std::path::Path::new(&dir).join(ERROR_UNIT_FILE);
+    let unit = UnitTags::accepted(bytes).map_err(|e| format!("the carried unit: {e}"))?;
+    Ok((unit, bytes.into()))
+}
+
+/// The hierarchy's unit in the directory `dir`.
+fn from_dir(dir: &str) -> Result<(UnitTags, Arc<[u8]>), String> {
+    let path = std::path::Path::new(dir).join(ERROR_UNIT_FILE);
     let shown = path.display();
     let bytes = std::fs::read(&path).map_err(|e| format!("TORAJS_UNIT_DIR `{shown}`: {e}"))?;
     let unit = UnitTags::of(&bytes).map_err(|e| format!("TORAJS_UNIT_DIR `{shown}`: {e}"))?;
@@ -167,13 +199,12 @@ fn from_env(tags: Option<&UnitTags>) -> Result<Option<(UnitTags, Vec<u8>)>, Stri
         let m = &unit.module;
         return Err(format!("TORAJS_UNIT_DIR `{shown}` holds the unit `{m}`"));
     }
-    if let Some(t) = tags.filter(|t| t.module != super::ERROR_UNIT) {
-        let m = &t.module;
+    if torajs_unit::header_source_hash(&bytes) != Some(ERROR_UNIT_SOURCES) {
         return Err(format!(
-            "TORAJS_UNIT_TAGS names the unit `{m}`, TORAJS_BUILTIN_UNITS the `error` unit"
+            "TORAJS_UNIT_DIR `{shown}` was compiled from other sources of the hierarchy than this tr"
         ));
     }
-    Ok(Some((unit, bytes)))
+    Ok((unit, bytes.into()))
 }
 
 #[cfg(test)]
