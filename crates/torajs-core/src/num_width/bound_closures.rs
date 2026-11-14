@@ -230,17 +230,14 @@ impl Analysis<'_> {
             Some(format!("__cm_{k}__{key}"))
         })
         .find(|f| self.fn_params.contains_key(f))?;
-        let mut out = vec![inherited];
-        for k in parents
-            .keys()
+        let mut below: Vec<String> = (parents.keys())
             .filter(|k| k.as_str() != c && descends(parents, k, c))
-        {
-            let f = format!("__cm_{k}__{key}");
-            if self.fn_params.contains_key(&f) {
-                out.push(f);
-            }
-        }
-        Some(out)
+            .map(|k| format!("__cm_{k}__{key}"))
+            .filter(|f| self.fn_params.contains_key(f))
+            .collect();
+        // by name: the keys these ask for are interned in this order
+        below.sort();
+        Some(std::iter::once(inherited).chain(below).collect())
     }
 
     /// Join the parameter and return slots of the closures one binding

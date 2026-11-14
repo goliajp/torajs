@@ -216,18 +216,18 @@ fn defaulted_args(
     (substituted || padded).then_some(new_args)
 }
 
-/// The class-method entries of `fn_defaults` — a generator machine's
-/// (`__Gen_*`) excluded (RFC 20260915): in the NAME-keyed table its
-/// `next(__yield_arg)` padded every unresolvable `x.next()` to one
-/// argument (`arguments.length` 1 where none was passed — test262
-/// `AsyncFromSyncIteratorPrototype/next/absent-value-not-passed`); a
-/// class-resolved receiver still gets it through `fn_defaults`.
+/// The class-method entries of `fn_defaults` by name, a generator
+/// machine's (`__Gen_*`) excluded: its `next(__yield_arg)` would pad
+/// every unresolvable `x.next()` to one argument. Owners that agree
+/// serve the first one's default nodes, so the order is the name's.
 fn class_method_defaults(
     fn_defaults: &HashMap<String, Vec<Option<ExprId>>>,
-) -> impl Iterator<Item = (&String, &Vec<Option<ExprId>>)> {
-    fn_defaults
-        .iter()
+) -> Vec<(&String, &Vec<Option<ExprId>>)> {
+    let mut rows: Vec<_> = (fn_defaults.iter())
         .filter(|(f, _)| !f.starts_with("__cm___Gen_"))
+        .collect();
+    rows.sort();
+    rows
 }
 
 pub fn apply_default_args(ast: &mut Ast) {

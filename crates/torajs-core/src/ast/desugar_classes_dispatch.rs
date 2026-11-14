@@ -36,7 +36,11 @@ pub(super) fn emit_dispatch_method_stubs(
     // through to the base owner's `__cm_<Base>__<method>`. Single-owner
     // methods stay on the static `__cm_<Owner>__M` path — no dispatcher
     // fn, no extra indirection.
-    for (m_name, owners) in method_owners {
+    // by name: the stubs land in the program in this order
+    let mut names: Vec<&String> = method_owners.keys().collect();
+    names.sort();
+    for m_name in names {
+        let owners = &method_owners[m_name];
         if !chain_methods.contains(m_name) {
             continue;
         }
