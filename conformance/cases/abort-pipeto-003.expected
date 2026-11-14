@@ -1,0 +1,9 @@
+ws3 close
+p3 done
+p3 after abort true false false
+rs1 cancel AbortError
+ws2 abort why
+p1 rejected AbortError false
+p2 rejected why false
+rs2 read kept
+ws1 still writable

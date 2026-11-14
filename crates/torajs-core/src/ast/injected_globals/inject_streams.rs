@@ -24,8 +24,8 @@ use super::streams_pipe_src as pipe;
 use super::streams_queue_src::{BYTE_SRC, COUNT_SRC, QUEUE_SRC};
 use super::streams_readable_api_src::READABLE_SRC;
 use super::streams_readable_src::READABLE_OPS_SRC;
-use super::streams_writable_api_src::WRITABLE_SRC;
-use super::streams_writable_src::WRITABLE_OPS_SRC;
+use super::streams_writable_api_src::{WRITABLE_SRC, WS_SIGNAL_GET_SRC};
+use super::streams_writable_src::{WRITABLE_OPS_SRC, WS_ABORT_SIGNAL_SRC};
 
 const R_STREAM: &str = "ReadableStream";
 const R_READER: &str = "ReadableStreamDefaultReader";
@@ -87,8 +87,15 @@ pub(super) fn inject(ast: &mut Ast, signal: Option<&'static str>) -> Vec<&'stati
     if let Some(s) = w_stream {
         let w = Binding::of(ast, W_WRITER, "__WritableStreamDefaultWriter");
         let c = Binding::of(ast, W_CTL, "__WritableStreamDefaultController");
-        src.push_str(&WRITABLE_OPS_SRC.replace("$WS_ABORT_SIGNAL", ""));
-        let api = (WRITABLE_SRC.replace("$WS_SIGNAL_GET", ""))
+        let (abort, get) = match signal {
+            Some(sig) => (
+                WS_ABORT_SIGNAL_SRC.replace("$S", sig),
+                WS_SIGNAL_GET_SRC.replace("$S", sig),
+            ),
+            None => (String::new(), String::new()),
+        };
+        src.push_str(&WRITABLE_OPS_SRC.replace("$WS_ABORT_SIGNAL", &abort));
+        let api = (WRITABLE_SRC.replace("$WS_SIGNAL_GET", &get))
             .replace("$WSTREAM", s.class)
             .replace("$WWRITER", w.class)
             .replace("$WCTL", c.class);
@@ -223,6 +230,23 @@ mod tests {
             assert!(toplevel_binds(&ast, n), "{n}");
         }
         assert!(!toplevel_binds(&ast, "ReadableStream"));
+    }
+
+    #[test]
+    fn a_pipe_brings_no_abort_class() {
+        let src = "new ReadableStream().pipeTo(new WritableStream());\n";
+        let tokens = lexer::tokenize(src).expect("lexes");
+        let mut ast: Ast = parser::parse(src, &tokens).expect("parses");
+        crate::ast::inject_web_globals(&mut ast);
+        assert!(toplevel_binds(&ast, "ReadableStream"));
+        for n in [
+            "AbortSignal",
+            "AbortController",
+            "EventTarget",
+            "DOMException",
+        ] {
+            assert!(!toplevel_binds(&ast, n), "{n}");
+        }
     }
 
     #[test]

@@ -1,0 +1,7 @@
+piping true true
+signal before false
+sink abort stop
+source cancel stop
+signal after true r2
+signal read late true r3
+rejected stop false false

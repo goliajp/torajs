@@ -129,7 +129,7 @@ pub fn inject_web_globals(ast: &mut Ast) {
         blob |= blobs;
     }
     if streams {
-        platform.extend(inject_streams::inject(ast, None));
+        platform.extend(inject_streams::inject(ast, signal));
     }
     let sclone = (sclone || timing) && inject_structured_clone::read_free(ast);
     let copy = (blob.then(|| inject_blob::inject(ast, sclone)).flatten()).unwrap_or_default();

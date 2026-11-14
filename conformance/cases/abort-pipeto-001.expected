@@ -1,0 +1,6 @@
+write chunk1
+write chunk2
+sink abort AbortError true
+source cancel AbortError true
+rejected AbortError The operation was aborted. true
+false false

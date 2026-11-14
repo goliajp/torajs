@@ -151,3 +151,17 @@ $WS_SIGNAL_GET  error(e?: any): void {
   }
 }
 "#;
+
+/// The controller's `signal`, spliced at `$WS_SIGNAL_GET`.
+pub(super) const WS_SIGNAL_GET_SRC: &str = r#"  get signal(): any {
+    const s = this.#i;
+    if (s.signal === undefined) {
+      const sig = $S.__new();
+      s.signal = sig;
+      if (s.signalAborted) {
+        $S.__signalAbort(sig, s.signalReason);
+      }
+    }
+    return s.signal;
+  }
+"#;

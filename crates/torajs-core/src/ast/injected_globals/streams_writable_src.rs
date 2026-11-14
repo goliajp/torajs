@@ -31,6 +31,8 @@ class __WSStream extends __RSQueue {
   writeRequests: __RSSlot[] = [];
   pub: any = undefined;
   signal: any = undefined;
+  signalAborted: boolean = false;
+  signalReason: any = undefined;
   started: boolean = false;
   hwm: number = 1;
   size: any = undefined;
@@ -360,4 +362,16 @@ function __ws_start(c: __WSStream, start: any): void {
     },
   );
 }
+"#;
+
+/// Signalling the controller's abort signal (`$S` is `AbortSignal`),
+/// spliced at `$WS_ABORT_SIGNAL`. The signal is made when the program
+/// first reads it, so an abort before that is recorded for the getter.
+pub(super) const WS_ABORT_SIGNAL_SRC: &str = r#"  if (!s.signalAborted) {
+    s.signalAborted = true;
+    s.signalReason = reason;
+    if (s.signal !== undefined) {
+      $S.__signalAbort(s.signal, reason);
+    }
+  }
 "#;
