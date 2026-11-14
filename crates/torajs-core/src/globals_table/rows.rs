@@ -106,6 +106,7 @@ globals! {
     g("File", WebMin(EVERY), Ctor, INJ),
     g("Response", WebMin(EVERY), Ctor, INJ),
     g("Request", WebMin(EVERY), Ctor, INJ),
+    g("URLPattern", WebMin(EVERY), Ctor, INJ),
     g("FormData", WebMin(EVERY), Ctor, INJ),
     g("ReadableStream", WebMin(EVERY), Ctor, INJ),
     g("ReadableStreamDefaultReader", WebMin(EVERY), Ctor, INJ),
