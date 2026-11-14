@@ -55,7 +55,7 @@ mod tests;
 /// lanes — reads its slots as 8-byte words, and is a disagreement.
 const ARRAY_ENTRIES: &[&str] = &[
     "__torajs_arr_push",
-    "__torajs_arr_drop_leaf_instances",
+    "__torajs_arr_drop_leaf_objs",
     "__torajs_arr_mark_kind",
 ];
 

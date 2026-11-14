@@ -34,9 +34,7 @@ use torajs_abi::tlab::bucket_for;
 use crate::ast::PropKey;
 use crate::ssa::{FuncId, InstKind, Module, Operand, Type, ValueId};
 use crate::ssa_lower::{OBJ_CLASS_TAG_OFF, OBJ_HEADER_SIZE};
-use crate::ssa_lower_emit_drop_value::leaf_arr::{
-    LEAF_INSTANCES, LEAF_INSTANCES_BY_CELL, LEAF_OBJS, LEAF_OBJS_BY_CELL,
-};
+use crate::ssa_lower_emit_drop_value::leaf_arr::{LEAF_OBJS, LEAF_OBJS_BY_CELL};
 use crate::ssa_lower_intrinsics_obj_capture::{OBJ_DROP_SIZED_SYM, OBJ_FREE_CELL_SYM};
 
 use super::cell_release::{Slots, wider_cells};
@@ -150,7 +148,6 @@ fn settle_typed_frees(
     let twins: Vec<(FuncId, FuncId)> = [
         (OBJ_DROP_SIZED_SYM, OBJ_FREE_CELL_SYM),
         (LEAF_OBJS, LEAF_OBJS_BY_CELL),
-        (LEAF_INSTANCES, LEAF_INSTANCES_BY_CELL),
     ]
     .into_iter()
     .filter_map(|(s, b)| Some((find(s)?, find(b)?)))

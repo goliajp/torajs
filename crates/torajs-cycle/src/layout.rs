@@ -176,9 +176,8 @@ pub struct ClassLayout {
 }
 
 /// L3b #4 — [`ClassLayout::flags`] bit 0: entry describes a declared
-/// class. The runtime Obj drop buffers only named-class instances as
-/// cycle roots (the lower-emitted anon-struct drop skips the buffer
-/// scrub for speed — a runtime-buffered anon struct would dangle).
+/// class, not an object-literal shape. The cycle collector treats
+/// both alike.
 pub const CLASS_LAYOUT_FLAG_NAMED: u32 = 1;
 
 // SAFETY: `ClassLayout` carries a raw `*const u32` so the auto-derived

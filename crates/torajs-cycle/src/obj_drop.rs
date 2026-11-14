@@ -7,12 +7,11 @@
 //! codegen-emitted `__torajs_class_layouts` table instead of the
 //! compile-time struct layout:
 //!
-//! - rc-dec; while other refs remain, a **named-class** instance
-//!   registers as a potential cycle root (`cycle_buffer` — the typed
-//!   path's T-26.C). Anonymous structs are excluded on both paths:
-//!   the typed anon drop skips the buffer scrub for speed, so a
-//!   runtime-buffered anon struct would leave a dangling buffer
-//!   entry when the typed side frees it.
+//! - rc-dec; while other refs remain, the cell registers as a
+//!   potential cycle root (`cycle_buffer` — the typed path's T-26.C),
+//!   a class instance and an object literal alike: either can close
+//!   a cycle through a field or its expando bag, and the typed drop
+//!   of either scrubs the buffer flag before it frees.
 //! - on hit-zero: the rc-dec has already told the cell's weak
 //!   observers (any object can be a target), then every layout
 //!   `child_offsets` slot releases one
@@ -35,8 +34,7 @@ use core::ffi::c_void;
 use crate::buffer::__torajs_cycle_buffer;
 use crate::cell_free::free_class_cell;
 use crate::layout::{
-    CLASS_LAYOUT_FLAG_NAMED, COLOR_BLACK, FLAG_BUFFERED, HeapHeader, OBJ_PROPS_OFF, is_class_obj,
-    layout_for_class_obj, set_color,
+    COLOR_BLACK, FLAG_BUFFERED, HeapHeader, OBJ_PROPS_OFF, layout_for_class_obj, set_color,
 };
 
 unsafe extern "C" {
@@ -60,15 +58,10 @@ pub unsafe extern "C" fn __torajs_obj_drop_rc(p: *mut c_void) {
         return;
     }
     if unsafe { __torajs_rc_dec(p) } == 0 {
-        // Still referenced — named-class instances are potential
-        // cycle roots (typed path buffers here too). A static literal
-        // is never one, and its dec is a no-op. Asked only here, so a
-        // release that frees the block does not pay for the question.
-        let named = unsafe { is_class_obj(p) }
-            && unsafe { (*layout_for_class_obj(p)).flags } & CLASS_LAYOUT_FLAG_NAMED != 0;
-        if named {
-            unsafe { __torajs_cycle_buffer(p) };
-        }
+        // Still referenced — a potential cycle root (the typed path
+        // buffers here too). A static literal is never one: the
+        // buffer's walkability test refuses it.
+        unsafe { __torajs_cycle_buffer(p) };
         return;
     }
     // weak observers were already told by dec_ref on the way to zero

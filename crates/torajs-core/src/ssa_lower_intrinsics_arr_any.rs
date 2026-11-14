@@ -162,8 +162,6 @@ pub(crate) fn declare(module: &mut Module, fn_table: &mut crate::ssa::FnTable) -
     // in `cell_size` (the by-cell twins).
     let _ = decl!("__torajs_arr_drop_leaf_objs", [Ptr, I64], Void);
     let _ = decl!("__torajs_arr_drop_leaf_objs_by_cell", [Ptr], Void);
-    let _ = decl!("__torajs_arr_drop_leaf_instances", [Ptr, I64], Void);
-    let _ = decl!("__torajs_arr_drop_leaf_instances_by_cell", [Ptr], Void);
     // The Number / BigInt / Date `toLocaleString` family's locales /
     // options checks and the malformed-literal-tag RangeError —
     // fn_table-only, resolved by name in `ssa_lower_locale_args`.
