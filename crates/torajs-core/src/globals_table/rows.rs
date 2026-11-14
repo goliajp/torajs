@@ -111,6 +111,15 @@ globals! {
     g("WritableStreamDefaultController", WebMin(EVERY), Ctor, INJ),
     g("CountQueuingStrategy", WebMin(EVERY), Ctor, INJ),
     g("ByteLengthQueuingStrategy", WebMin(EVERY), Ctor, INJ),
+    g("reportError", WebMin(EVERY), Func, INJ),
+    // the event handlers, null until the program sets one; a row without
+    // TOF answers no question by its kind
+    g("onerror", WebMin(EVERY), Ns, INJ),
+    g("onunhandledrejection", WebMin(EVERY), Ns, INJ),
+    g("onrejectionhandled", WebMin(EVERY), Ns, INJ),
+    g("addEventListener", WebMin(EVERY), Func, INJ),
+    g("removeEventListener", WebMin(EVERY), Func, INJ),
+    g("dispatchEvent", WebMin(EVERY), Func, INJ),
     // host
     g("process", Host(OS_HOSTS), Ns, OBJ | KNOWN | UNCAP | TOF),
     g("Bun", Host(OS_HOSTS), Ns, OBJ | KNOWN | UNCAP | TOF),

@@ -1,0 +1,10 @@
+object null
+onerror Uncaught Error: boom "" 0 0 true
+listener error true Uncaught Error: boom true
+flags true true true
+after
+onerror Uncaught second "" 0 0 false
+listener error true Uncaught second false
+flags true true false
+false
+true

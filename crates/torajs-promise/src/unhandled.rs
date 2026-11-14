@@ -256,7 +256,7 @@ const NAN_VALUE_NULL: i64 = torajs_abi::nanbox::VALUE_NULL as i64;
 /// — narrow MVP boxes them as Int32 when non-zero and as
 /// `VALUE_NULL` when zero (the default `Promise.reject()` /
 /// `Promise.all([pending])` sentinel).
-fn box_reason_as_anyvalue(reason: i64, is_heap: u8) -> i64 {
+pub(crate) fn box_reason_as_anyvalue(reason: i64, is_heap: u8) -> i64 {
     if is_heap != 0 {
         return if reason == 0 { NAN_VALUE_NULL } else { reason };
     }
@@ -373,7 +373,10 @@ unsafe fn sweep_unhandled_list() {
         let p = unsafe { *buf.add(i) } as *mut c_void;
         let pp = as_promise(p);
         unsafe {
-            if (*pp).state == STATE_REJECTED && (*pp).has_handler == 0 {
+            if (*pp).state == STATE_REJECTED
+                && (*pp).has_handler == 0
+                && !crate::unhandled_event::dispatch(p)
+            {
                 let kind = UNHANDLED_CB_KIND.load(Ordering::Relaxed);
                 if kind == CB_KIND_NONE {
                     crate::unhandled_report::fire_unhandled_reporter(pp);

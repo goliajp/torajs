@@ -277,4 +277,5 @@ fn host_kernel_ty(name: &str) -> Option<Type> {
         .or_else(|| clone_kernels::kernel_ty(name))
         .or_else(|| net::kernel_ty(name))
         .or_else(|| blob::kernel_ty(name))
+        .or_else(|| crate::ssa_lower_call_class_synth::report::kernel_ty(name))
 }

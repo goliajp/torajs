@@ -4,8 +4,9 @@
 //! `fetch`, `atob`, `btoa`, `navigator`, `structuredClone`, `Event`,
 //! `CustomEvent`, `ErrorEvent`, `PromiseRejectionEvent`, `EventTarget`,
 //! `AbortSignal`, `AbortController`, `Blob`, `File`, the WHATWG Streams
-//! classes): the injection is a
-//! top-level binding, not a property of the global object.
+//! classes, `reportError` and the global object's event surface): the
+//! injection is a top-level binding, not a property of the global
+//! object.
 //! `crypto.subtle` comes only with a program that also spells `subtle`,
 //! its key operations only with one that also spells `importKey`,
 //! `encrypt`, `decrypt`, `generateKey`, `exportKey` or `jwk`, and HMAC
@@ -87,6 +88,7 @@ pub fn inject_web_globals(ast: &mut Ast) {
             | inject_event::CUSTOM
             | inject_event::ERROR
             | inject_event::REJECTION => event = true,
+            n if global_events::NAMES.contains(&n) => event = true,
             inject_blob::BLOB | inject_blob::FILE => blob = true,
             inject_form_data::NAME => form = true,
             n if inject_streams::spelled(n) => streams = true,
@@ -343,6 +345,7 @@ mod fetch_init;
 mod fetch_native;
 mod fetch_src;
 mod form_data_src;
+mod global_events;
 mod headers;
 mod headers_src;
 mod inject_base64;

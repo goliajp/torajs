@@ -120,6 +120,7 @@ fn declare_host_kernels(
             os::TEXT | os::NUMBER => used.os = true,
             procx::TEXT | procx::NUMBER | PROCESS_END => used.procx = true,
             next_tick::KERNEL => used.next_tick = true,
+            n if crate::ssa_lower_call_class_synth::report::is_kernel(n) => used.report = true,
             child_process::RUN | child_process::UTF8 => used.child_process = true,
             util_types::IS_PROMISE => used.util_types = true,
             n if clone_kernels::bit(n) != 0 => used.clone_kernels |= clone_kernels::bit(n),
@@ -158,6 +159,7 @@ struct HostKernels {
     blob: bool,
     procx: bool,
     next_tick: bool,
+    report: bool,
     text_codec: bool,
     btoa: bool,
     atob: bool,
@@ -222,6 +224,9 @@ impl HostKernels {
         }
         if self.next_tick {
             crate::ssa_lower_call_class_synth::next_tick::declare(module, fn_table);
+        }
+        if self.report {
+            crate::ssa_lower_call_class_synth::report::declare(module, fn_table);
         }
         if self.text_codec {
             text_codec::declare(ast, module, fn_table);
