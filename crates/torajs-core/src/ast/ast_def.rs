@@ -354,7 +354,7 @@ pub struct Ast {
     pub any_widen_clones: std::collections::HashSet<String>,
     /// RFC 20260714-dstr-residual blade 4 — NamedEvaluation for
     /// anonymous class expressions: synth class name
-    /// (`__ClassExpr_<id>`) → binding identifier, recorded by the
+    /// (`__ClassExpr%<id>`) → binding identifier, recorded by the
     /// parser at `let D = class {}` bindings and destructuring
     /// defaults. `synthesize_class_globals` uses it as the `.name`
     /// field of the class value global. A named class expression
@@ -370,7 +370,7 @@ pub struct Ast {
     /// spelling → the name the source wrote, for the messages that
     /// quote it (a dead-zone read's ReferenceError).
     pub renamed_binding_display: std::collections::HashMap<String, String>,
-    /// Rotation 373 (L3b 373-05) — synth `__ClassExpr_<id>` decls
+    /// Rotation 373 (L3b 373-05) — synth `__ClassExpr%<id>` decls
     /// whose expression site sat in an enclosing class body's field
     /// initializer or computed key (K6-1 lands one written in a
     /// member body's statement beside its use site instead). Their
@@ -931,7 +931,7 @@ pub struct Ast {
     /// (`ast::AccessorFieldNames`); a typed read of one tests the
     /// instance's `FLAG_OBJ_EXOTIC_FIELD` before loading the slot.
     pub accessor_field_names: AccessorFieldNames,
-    /// RFC 20260714-objlit-accessor blade 1 — `__ObjLit_<n>` (the synth
+    /// RFC 20260714-objlit-accessor blade 1 — `__ObjLit%<n>` (the synth
     /// nominal alias minted for a method-bearing object literal) → its
     /// method field names. `ssa_lower` resolves the alias to a
     /// `StructId` once and turns this into a `(StructId, field)` set, so
@@ -1296,8 +1296,8 @@ pub struct Ast {
     /// Error-derived flag — is taken from the enclosing factory's
     /// name. That reads "which factory am I lowering in", not "which
     /// class is this cell", and the two disagree for exactly these
-    /// literals: `__new___Gen_gen` stamped its own tag on the
-    /// three-field `__Gen_rf` cell it built for `__forof_it_0`, so
+    /// literals: `__new___Gen%gen` stamped its own tag on the
+    /// three-field `__Gen%rf` cell it built for `__forof_it_0`, so
     /// the cycle collector — the only reader of `child_offsets` —
     /// walked a six-field layout off the end of a 56-byte
     /// allocation.
@@ -1331,7 +1331,7 @@ pub struct Ast {
     /// (spec §27.6: calling an async generator returns the generator
     /// object directly; each next()/return()/throw() returns a
     /// Promise). `desugar_generators` consumes this set and registers
-    /// the mangled `__cm___Gen_<name>__{next,return,throw}` methods
+    /// the mangled `__cm___Gen%<name>__{next,return,throw}` methods
     /// into `async_fns`, so the class-method async rewrite
     /// (desugar_classes_emit) gives the step methods their
     /// Promise<__step_*> shape.
@@ -1448,7 +1448,7 @@ pub struct Ast {
     /// (`__genexpr_N`). Written by `hoist_gen_fn_exprs_wrapper`, read
     /// once by `desugar_generators` to fill `gen_env_methods`.
     pub gen_env_captures: std::collections::HashMap<String, GenEnvInfo>,
-    /// The `__cm___Gen_*__{next,return,throw}` methods of those
+    /// The `__cm___Gen%*__{next,return,throw}` methods of those
     /// generators, keyed by method fn name: the checker seeds their
     /// scope and the lowerer their env preamble from the wrapper's
     /// capture layout (`GenEnvInfo::wrapper_fn_name`).
@@ -1485,18 +1485,18 @@ pub struct Ast {
     /// declares (`(...xs: number[]) => R` types `xs` as `number[]`).
     pub implicit_rest_arrows: std::collections::HashSet<ExprId>,
     pub implicit_rest_fns: std::collections::HashSet<String>,
-    /// Generator factory fn name → desugared `__Gen_<name>` class
+    /// Generator factory fn name → desugared `__Gen%<name>` class
     /// name, recorded by `desugar_generators` when it replaces the
     /// `function*` decl with its thin factory (RFC 20260713 blade 5).
     /// Consumers wire the fn-value reflection surface to the class's
     /// existing prototype substrate: `g.prototype` reads the
-    /// tag-registered `__proto___Gen_<name>` (identical to what
+    /// tag-registered `__proto___Gen%<name>` (identical to what
     /// `Object.getPrototypeOf(g())` answers) and `x instanceof g`
     /// dispatches on the class's tag set per §27.5.3 [[HasInstance]].
     pub generator_factory_classes: std::collections::HashMap<String, String>,
     /// Hoisted generator locals whose declared type IS a generator
-    /// class: field name → `__Gen_<name>`. A local living across a
-    /// yield becomes a field of the enclosing `__Gen_*`, so a
+    /// class: field name → `__Gen%<name>`. A local living across a
+    /// yield becomes a field of the enclosing `__Gen%*`, so a
     /// receiver spelled `this.__yieldstar_it_3` is a Member read by
     /// the time later passes see it, and the binding's annotation —
     /// the only place its class was written down — is gone with the
@@ -1505,13 +1505,13 @@ pub struct Ast {
     /// name-keyed method table. Field names are counter-minted and
     /// therefore unique program-wide.
     pub generator_local_classes: std::collections::HashMap<String, String>,
-    /// The `__Gen_<name>` machine classes the generator desugar minted
+    /// The `__Gen%<name>` machine classes the generator desugar minted
     /// (a user class may carry the same spelling; this set may not).
     pub generator_machine_classes: std::collections::HashSet<String>,
     /// Generator decls whose parameter list contained binding patterns:
     /// fn name → count of parser-synthesized destructuring `let`s
     /// prefixed to the body, which desugar_generators moves into the
-    /// `__Gen_<name>` ctor (eager binding at the factory call, §9.2).
+    /// `__Gen%<name>` ctor (eager binding at the factory call, §9.2).
     pub gen_param_destr_prefix: std::collections::HashMap<String, usize>,
     /// The same counts keyed by (name, span start, end): a nested
     /// generator's name is not unique, and a pass renaming one reads it.
