@@ -29,6 +29,7 @@ const CELL_ENTRIES: &[&str] = &[
     "__torajs_obj_drop_sized",
     "__torajs_obj_free_cell",
     "__torajs_obj_drop_rc",
+    "__torajs_value_drop_heap",
     "__torajs_obj_props_drop_slow",
     "__torajs_obj_buffer_slow",
     "__torajs_cycle_buffer",

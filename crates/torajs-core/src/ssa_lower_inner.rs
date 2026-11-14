@@ -286,7 +286,8 @@ fn lower_once(
     if scans.closure_releases.get() {
         crate::ssa_lower_emit_drop_value::closure::settle_releases(&mut module);
     }
-    let disagree = cell_size::settle(&mut module, &closure_captures, ast, &facts, &drop_hooks);
+    let built = (&drop_hooks, &intrinsics, &class_drop_fids);
+    let disagree = cell_size::settle(&mut module, &closure_captures, ast, &facts, built);
     (module, setup::struct_names(&aliases, &disagree))
 }
 

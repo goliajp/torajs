@@ -1,11 +1,8 @@
 //! `Type::Obj(sid)` drop sequence — the inline `if (val != null) {
 //! if (--rc == 0) { walk_fields; free } }` with the V3-05
-//! self-referential guard and the T-26 cycle-collector hooks — split
-//! out of `ssa_lower_emit_drop_value.rs` in
-//! rotation 470 when the four inline gates landed (WeakRef observer
-//! count / expando NULL / FLAG_BUFFERED / leaf-layout buffer skip).
-//! The parent keeps the per-type dispatch and the shared
-//! `nullish_skip_cond`; this child reaches it via `super::`.
+//! self-referential guard and the T-26 cycle-collector hooks, behind
+//! the tag test of `tag_gate`. The parent keeps the per-type dispatch
+//! and the shared `nullish_skip_cond`.
 
 use crate::ssa::{
     BinOp as SsaBinOp, BlockId, FuncId, IPred, InstKind, Operand, Terminator, Type, ValueId,
@@ -35,14 +32,17 @@ pub(super) fn emit_drop_obj(ctx: &mut LowerCtx, val: Operand, sid: crate::ssa::S
     let walk_blk = ctx.f.add_block();
     let after = ctx.f.add_block();
     let skip_check = nullish_skip_cond(ctx, &val);
+    let gate_blk = ctx.f.add_block();
     ctx.f.set_term(
         ctx.cur_block,
         Terminator::CondBr {
             cond: skip_check,
             then_blk: after,
-            else_blk: dec_blk,
+            else_blk: gate_blk,
         },
     );
+    ctx.cur_block = gate_blk;
+    super::tag_gate::emit(ctx, val, dec_blk, after);
     ctx.cur_block = dec_blk;
     let rc_new = ctx.emit_rc_dec_inline(val);
     let is_zero = ctx.f.append_inst(

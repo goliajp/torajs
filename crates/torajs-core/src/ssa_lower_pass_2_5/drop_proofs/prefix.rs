@@ -7,7 +7,11 @@ use super::super::cell_slot_flow::is_prefix;
 
 /// `sid` and every sid a prefix path leads to from it (`down`: the
 /// layouts its cells are read as) or from which one leads to it.
-pub(super) fn reach(widens: &[(StructId, StructId)], sid: u32, down: bool) -> Vec<u32> {
+pub(in crate::ssa_lower_pass_2_5) fn reach(
+    widens: &[(StructId, StructId)],
+    sid: u32,
+    down: bool,
+) -> Vec<u32> {
     let mut seen = vec![sid];
     let mut i = 0;
     while i < seen.len() {

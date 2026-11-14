@@ -65,7 +65,8 @@ pub(crate) use asleep::{asleep, woken as asleep_woken};
 pub(crate) use inline::{Site as InlineSite, sites as inline_sites};
 
 use super::cell_slot_flow::EnvLayouts;
-use prefix::{extended, reach};
+use prefix::extended;
+pub(super) use prefix::reach;
 
 const OBJ_ALLOC: &str = "__torajs_obj_alloc";
 
