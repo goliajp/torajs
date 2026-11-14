@@ -193,9 +193,9 @@ pub(crate) fn emit_weak_notice_at(
 }
 
 /// A field of this type holds no reference to anything that can
-/// lead back to the cell holding it: a scalar, or a string / bigint
-/// cell, which references no object.
-pub(super) fn field_reaches_no_object(fty: Type) -> bool {
+/// lead back to the cell holding it: a scalar, or a string / substring
+/// / bigint cell, which references no object.
+pub(crate) fn field_reaches_no_object(fty: Type) -> bool {
     fty.is_copy() || matches!(fty, Type::Str | Type::Substr | Type::BigInt)
 }
 

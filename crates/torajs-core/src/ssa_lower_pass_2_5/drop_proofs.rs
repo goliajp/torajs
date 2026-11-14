@@ -30,6 +30,9 @@
 //! whose cells no cycle can pass through, and that nothing but its
 //! release fn could buffer ([`acyclic`]), needs neither.
 //!
+//! The drop of a sid with no release fn is expanded inline at every
+//! site; its tests are settled from the same verdicts ([`inline`]).
+//!
 //! All of it is read over the functions that run (`asleep`): a class's
 //! method rows are entered only once an instance or the class itself
 //! became a value, which an exposed class instance, or a name that
@@ -40,6 +43,8 @@
 mod acyclic;
 mod asleep;
 mod exposed;
+mod inline;
+mod stats;
 #[cfg(test)]
 mod tests;
 #[cfg(test)]
@@ -54,14 +59,11 @@ use crate::ssa_lower_binop_null_undef::UNDEF_CELL_SYM;
 use crate::ssa_lower_emit_drop_value::class_drop_fill::{DropHooks, Test};
 
 pub(crate) use asleep::{asleep, woken as asleep_woken};
+pub(crate) use inline::{Site as InlineSite, sites as inline_sites};
 
 use super::cell_slot_flow::{EnvLayouts, is_prefix};
 
 const OBJ_ALLOC: &str = "__torajs_obj_alloc";
-
-fn stats() -> bool {
-    std::env::var_os("TORAJS_DROP_PROOF_STATS").is_some()
-}
 
 /// The open sids over the functions that run, their prefix paths, and
 /// the functions ruled out (`cell_slot_flow::open_sids_both`).
@@ -76,12 +78,16 @@ pub(crate) fn settle(
     envs: &EnvLayouts,
     hooks: &DropHooks,
     flow: Flow,
-    asked: &[u32],
+    (asked, sites): (&[u32], &[InlineSite]),
 ) -> Result<HashMap<u32, Seal>, Vec<u32>> {
-    let verdicts = match verdicts(module, envs, hooks, flow, asked, &[]) {
+    let mut asked = asked.to_vec();
+    asked.extend(sites.iter().map(|s| s.sid));
+    asked.sort_unstable();
+    asked.dedup();
+    let verdicts = match verdicts(module, envs, hooks, flow, &asked, &[]) {
         Ok(v) => v,
         Err(exposed) => {
-            if stats() {
+            if stats::on() {
                 let s = exposed[0];
                 eprintln!("[drop_proof] none: an instance of class sid {s} reaches the runtime");
             }
@@ -97,18 +103,15 @@ pub(crate) fn settle(
             Test::Buffered | Test::BufferLeg(_) => v.unbuffered,
         }
     });
-    if stats() {
-        let mut v: Vec<_> = (verdicts.iter())
-            .filter(|(_, (_, hooked))| *hooked)
-            .collect();
-        v.sort_unstable_by_key(|(sid, _)| **sid);
-        for (sid, (v, _)) in v {
-            eprintln!(
-                "[drop_proof] sid {sid}: sealed {} closed {} defined {} unbuffered {}",
-                v.seal.sealed, v.seal.closed, v.defined, v.unbuffered
-            );
+    let m = inline::settle(module, sites, |site| {
+        let v = &verdicts[&site.sid].0;
+        match site.ask {
+            inline::Ask::Runtime => v.seal.sealed,
+            inline::Ask::Buffered => v.seal.sealed && v.leaf_cells,
         }
-        eprintln!("[drop_proof] {n} of {} tests settled", hooks.hooks.len());
+    });
+    if stats::on() {
+        stats::print(hooks, &verdicts, sites, (n, m));
     }
     Ok(seals_of(verdicts))
 }
@@ -153,6 +156,14 @@ struct Verdict {
     defined: bool,
     /// nothing can buffer one of its cells as a cycle root
     unbuffered: bool,
+    /// hooked, sealed, closed, and no prefix path through it: what
+    /// `defined` and `unbuffered` are asked under
+    quiet: bool,
+    /// every cell a slot of it can hold is one its own layout's factory
+    /// or a wider layout's made, and no field of any of those layouts
+    /// reaches an object: the cell wears a row the link marks as a
+    /// leaf (or no row), which the cycle buffer refuses while bagless
+    leaf_cells: bool,
 }
 
 fn verdicts(
@@ -191,8 +202,17 @@ fn verdicts(
                     .iter()
                     .all(|n| !exposed[*n as usize])
             });
-        let tags = hooks.tags.get(&sid).map_or(&[][..], Vec::as_slice);
-        let closed = base && !extended(module, sid) && born_own(module, shared(), sid, tags);
+        let tags_of = |s: u32| hooks.tags.get(&s).map_or(&[][..], Vec::as_slice);
+        let closed =
+            base && !extended(module, sid) && born_own(module, shared(), sid, tags_of(sid));
+        // a cell changes static type only along a recorded prefix path,
+        // so the cells a closed slot holds are of its layout or a wider one
+        let leaf_cells = base
+            && reach(&widens, sid, false).iter().all(|w| {
+                !open[*w as usize]
+                    && inline::leaf_layout(module, *w)
+                    && born_own(module, shared(), *w, tags_of(*w))
+            });
         let unwidened = widens.iter().all(|(w, _)| w.0 != sid);
         let quiet =
             hooked && sealed && closed && unwidened && widens.iter().all(|(_, n)| n.0 != sid);
@@ -209,6 +229,8 @@ fn verdicts(
             seal,
             defined,
             unbuffered,
+            quiet,
+            leaf_cells,
         };
         out.insert(sid, (v, hooked));
     }

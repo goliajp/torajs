@@ -113,7 +113,7 @@ pub(crate) fn asleep(
         return None;
     }
     if let Some(why) = wakes_rows(ast, ctor_runs_code) {
-        if super::stats() {
+        if super::stats::on() {
             eprintln!("[drop_proof] none: {why}");
         }
         return None;

@@ -34,6 +34,12 @@ pub const ENTRY_FLAG_NAMED_CLASS: u32 = 1;
 /// (`torajs-meta::classmeta::generic_alias`) resolves proto/class
 /// reads through the main tag ONLY for rows carrying this bit.
 pub const ENTRY_FLAG_GENERIC_ROW: u32 = 2;
+/// Outer-entry flags bit 2: no field of the row can reach an object
+/// (every refcounted field is a string, a substring or a bigint), so a
+/// cell wearing the row sits on a cycle only through its expando bag.
+/// The cycle buffer refuses such a cell while it has none. Runtime
+/// mirror: `torajs-cycle::layout::CLASS_LAYOUT_FLAG_LEAF`.
+pub const ENTRY_FLAG_LEAF: u32 = 4;
 /// Outer-table entry alignment.
 pub(super) const OUTER_ENTRY_ALIGN: u32 = 8;
 /// Inner child_offsets array element size — `i32`.

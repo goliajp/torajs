@@ -180,6 +180,12 @@ pub struct ClassLayout {
 /// both alike.
 pub const CLASS_LAYOUT_FLAG_NAMED: u32 = 1;
 
+/// [`ClassLayout::flags`] bit 2: no field of the row reaches an object
+/// (every child is a string, a substring or a bigint). A cell wearing
+/// it sits on a cycle only through its expando bag. Emit-side mirror:
+/// `torajs-link`'s `ENTRY_FLAG_LEAF`.
+pub const CLASS_LAYOUT_FLAG_LEAF: u32 = 4;
+
 // SAFETY: `ClassLayout` carries a raw `*const u32` so the auto-derived
 // `Sync` check fails. Two reasons this is sound for our purposes:
 //   - In the production (`tr build`) path the table lives in the

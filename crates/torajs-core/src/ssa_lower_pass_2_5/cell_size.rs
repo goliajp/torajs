@@ -79,7 +79,8 @@ fn settle_seen(
     let envs = env_layouts(module, captures, &ast.widen_clone_origin);
     let unsettled = settle_alloc_sizes_to_rows(module);
     let watch = super::pin_facts::Watch::of(module, &drop_hooks.class_sids);
-    let asked = (watch.is_some(), facts.ctor_runs_code);
+    let sites = super::drop_proofs::inline_sites(module);
+    let asked = (watch.is_some() || !sites.is_empty(), facts.ctor_runs_code);
     let ((open, widens), flow) = match super::drop_proofs::asleep(module, ast, drop_hooks, asked) {
         Some(asleep) => {
             let b = open_sids_both(module, &envs, &asleep, watch);
@@ -101,7 +102,7 @@ fn settle_seen(
     let asked = pins.as_ref().map_or(Vec::new(), |(w, _)| w.sids());
     let skip = (pins.as_ref()).map(|_| (flow.2.clone(), flow.0.clone(), flow.1.clone()));
     let asleep = flow.2.clone();
-    let seals = super::drop_proofs::settle(module, &envs, drop_hooks, flow, &asked);
+    let seals = super::drop_proofs::settle(module, &envs, drop_hooks, flow, (&asked, &sites));
     // the functions the scans ruled out stay out of the runtime's
     // reach only while no class instance reaches it; the census
     // reads the holds' releases as any other, so they settle first

@@ -1,13 +1,16 @@
 //! Hand-built modules of object literals: when a list built of fresh
-//! literals is acyclic.
+//! literals is acyclic, and which inline drop tests a leaf shape
+//! settles.
 
 use super::acyclic::unbuffered;
+use super::inline::{leaf_layout, sites};
 use super::undef::Shared;
 use crate::ast::PropKey;
 use crate::ssa::{
-    BlockId, FuncId, Function, InstKind, Module, Operand, StructId, Terminator, Type,
+    BinOp, BlockId, FuncId, Function, IPred, InstKind, Module, Operand, StructId, Terminator, Type,
 };
-use crate::ssa_lower::OBJ_HEADER_SIZE;
+use crate::ssa_lower::{OBJ_CLASS_TAG_OFF, OBJ_HEADER_SIZE, OBJ_PROPS_OFF};
+use crate::ssa_lower_emit_drop_value::class_drop_fill::DropHooks;
 
 const ALLOC: FuncId = FuncId(0);
 const READS: FuncId = FuncId(1);
@@ -150,5 +153,135 @@ fn a_private_cell_goes_only_into_a_slot_whose_address_stays_home() {
             f.append_void(b, InstKind::Store(a, s, 0));
         });
         assert_eq!(ok, !escapes, "escapes: {escapes}");
+    }
+}
+
+/// Layout 0 `{n: i64}` (a leaf), layout 1 `{o: 0}`. `main` allocates a
+/// cell of `sid` (stamped with tag `sid + 1` when `stamped`), boxes it
+/// into `any` when `boxed`, and drops it inline: the bag test and its
+/// one-call leg, then the buffer-flag test and its deferral. Settles
+/// the module; answers the bag test's branch and else block, and the
+/// flag test's branch.
+fn leaf_case(sid: u32, stamped: bool, boxed: bool) -> (Operand, BlockId, BlockId, Operand) {
+    let mut m = Module {
+        struct_layouts: vec![
+            vec![(PropKey::from("n"), Type::I64)],
+            vec![(PropKey::from("o"), own())],
+        ],
+        ..Default::default()
+    };
+    for (name, param) in [
+        ("__torajs_obj_alloc", Type::I64),
+        ("__torajs_obj_props_drop_slow", Type::Ptr),
+        ("__torajs_obj_drop_sized", Type::Ptr),
+    ] {
+        let mut f = Function::new(name, Type::Void);
+        f.add_param(param, "p");
+        m.funcs.push(f);
+    }
+    let ty = Type::Obj(StructId(sid));
+    let mut f = Function::new("main", Type::Void);
+    let b = f.add_block();
+    let [leg, test, defer, free, after] = [(); 5].map(|_| f.add_block());
+    let size = vec![Operand::ConstI64(40)];
+    let c = Operand::Value(f.append_inst(b, InstKind::Call(ALLOC, size), ty, None));
+    if stamped {
+        let tag = Operand::ConstI64(sid as i64 + 1);
+        f.append_void(b, InstKind::Store(tag, c, OBJ_CLASS_TAG_OFF));
+    }
+    if boxed {
+        f.append_inst(b, InstKind::BoxAny(4, c), Type::Any, None);
+    }
+    let bag = f.append_inst(
+        b,
+        InstKind::Load(Type::Ptr, c, OBJ_PROPS_OFF),
+        Type::Ptr,
+        None,
+    );
+    let has = InstKind::ICmp(IPred::Ne, Operand::Value(bag), Operand::ConstPtrNull);
+    let cond = Operand::Value(f.append_inst(b, has, Type::Bool, None));
+    let (then_blk, else_blk) = (leg, test);
+    f.set_term(
+        b,
+        Terminator::CondBr {
+            cond,
+            then_blk,
+            else_blk,
+        },
+    );
+    f.append_void(leg, InstKind::Call(FuncId(1), vec![c]));
+    f.set_term(leg, Terminator::Br(test));
+    let word = f.append_inst(test, InstKind::Load(Type::I32, c, 4), Type::I32, None);
+    let (cond, then_blk, else_blk) = (Operand::Value(word), defer, free);
+    f.set_term(
+        test,
+        Terminator::CondBr {
+            cond,
+            then_blk,
+            else_blk,
+        },
+    );
+    let black = Operand::ConstI32(!((torajs_abi::COLOR_MASK as u32) << 16) as i32);
+    let w = f.append_inst(
+        defer,
+        InstKind::BinOp(BinOp::And, Operand::Value(word), black),
+        Type::I32,
+        None,
+    );
+    f.append_void(defer, InstKind::Store(Operand::Value(w), c, 4));
+    f.set_term(defer, Terminator::Br(after));
+    f.append_void(free, InstKind::Call(FuncId(2), vec![c]));
+    f.set_term(free, Terminator::Br(after));
+    f.set_term(after, Terminator::Ret(None));
+    m.funcs.push(f);
+    let found = sites(&m);
+    assert_eq!(found.len(), 2);
+    let hooks = DropHooks {
+        hooks: Vec::new(),
+        tags: (0..2).map(|s| (s, vec![s + 1])).collect(),
+        class_sids: Default::default(),
+        names: Default::default(),
+    };
+    let flow = (vec![false; 2], Vec::new(), vec![false; m.funcs.len()]);
+    let settled = super::settle(&mut m, &Default::default(), &hooks, flow, (&[], &found));
+    assert!(settled.is_ok());
+    let main = &m.funcs[3];
+    let term = |blk: BlockId| match &main.blocks[blk.0 as usize].term {
+        Terminator::CondBr { cond, else_blk, .. } => (*cond, *else_blk),
+        _ => unreachable!(),
+    };
+    let ((bag_cond, bag_else), (flag_cond, _)) = (term(b), term(test));
+    (bag_cond, bag_else, free, flag_cond)
+}
+
+#[test]
+fn only_a_layout_of_scalars_and_strings_is_a_leaf() {
+    let m = Module {
+        struct_layouts: vec![
+            vec![
+                (PropKey::from("n"), Type::I64),
+                (PropKey::from("s"), Type::Str),
+            ],
+            vec![(PropKey::from("o"), own())],
+            vec![(PropKey::from("a"), Type::Any)],
+        ],
+        ..Default::default()
+    };
+    let leaf: Vec<bool> = (0..3).map(|s| leaf_layout(&m, s)).collect();
+    assert_eq!(leaf, [true, false, false]);
+}
+
+#[test]
+fn a_sealed_leaf_shape_settles_both_inline_tests() {
+    let no = Operand::ConstBool(false);
+    // a leaf the factory stamped: neither a bag nor the buffer
+    let (bag, _, _, flag) = leaf_case(0, true, false);
+    assert_eq!((bag, flag), (no, no));
+    // a field that reaches an object, or a cell no tag names: the
+    // buffer-flag test stays
+    for (sid, stamped) in [(1, true), (0, false)] {
+        let (bag, _, _, flag) = leaf_case(sid, stamped, false);
+        assert_eq!(bag, no, "sid {sid} stamped {stamped}");
+        assert_ne!(flag, no, "sid {sid} stamped {stamped}");
     }
 }

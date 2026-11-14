@@ -10,7 +10,7 @@ use crate::resolve::SymTable;
 const LAYOUTS: &str = "___torajs_class_layouts";
 const N_LAYOUTS: &str = "___torajs_n_class_layouts";
 
-fn entry(offsets: &[u32]) -> UserClassLayoutEntry {
+pub(super) fn entry(offsets: &[u32]) -> UserClassLayoutEntry {
     UserClassLayoutEntry {
         child_offsets: offsets.to_vec(),
         fields: Vec::new(),
@@ -20,7 +20,7 @@ fn entry(offsets: &[u32]) -> UserClassLayoutEntry {
     }
 }
 
-fn fmeta(name: &str, offset: u32, type_tag: u8) -> UserFieldMetaEntry {
+pub(super) fn fmeta(name: &str, offset: u32, type_tag: u8) -> UserFieldMetaEntry {
     UserFieldMetaEntry {
         name: name.into(),
         offset,
@@ -265,10 +265,10 @@ fn single_entry_with_fields_payload_emits_in_order() {
     assert_eq!(&payload[33..40], &[0u8; 7]);
     // [40..44] outer entry n_children = 0
     assert_eq!(u32::from_le_bytes(payload[40..44].try_into().unwrap()), 0);
-    // [44..48] outer entry flags = NAMED_CLASS (helper builds named)
+    // [44..48] outer entry flags = NAMED_CLASS (helper builds named) | LEAF
     assert_eq!(
         u32::from_le_bytes(payload[44..48].try_into().unwrap()),
-        ENTRY_FLAG_NAMED_CLASS
+        ENTRY_FLAG_NAMED_CLASS | super::types::ENTRY_FLAG_LEAF
     );
     // [48..56] outer entry child_offsets_ptr = NULL (no child_offsets)
     assert_eq!(u64::from_le_bytes(payload[48..56].try_into().unwrap()), 0);

@@ -20,7 +20,8 @@ use core::ptr;
 use std::sync::atomic::{AtomicPtr, AtomicU32, Ordering};
 
 use crate::layout::{
-    COLOR_PURPLE, FLAG_BUFFERED, HeapHeader, has_walkable_children, nan_box_is_cell_like, set_color,
+    CLASS_LAYOUT_FLAG_LEAF, COLOR_PURPLE, FLAG_BUFFERED, HeapHeader, OBJ_PROPS_OFF,
+    has_walkable_children, is_class_obj, layout_for_class_obj, nan_box_is_cell_like, set_color,
 };
 
 /// Floor of the buffer length at which `cycle_buffer` triggers a
@@ -198,7 +199,10 @@ pub unsafe extern "C" fn __torajs_cycle_buffer(p: *mut c_void) {
     if unsafe { (*h).flags } & FLAG_BUFFERED != 0 {
         return;
     }
-    if !unsafe { has_walkable_children(p) } {
+    // a walkable class cell may still close no cycle: its row's and its
+    // bag's to say. Asked after the walkability test, so every other
+    // cell (a frame, a closure) pays nothing for it.
+    if !unsafe { has_walkable_children(p) } || unsafe { is_class_obj(p) && bagless_leaf(p) } {
         return;
     }
     unsafe {
@@ -208,6 +212,21 @@ pub unsafe extern "C" fn __torajs_cycle_buffer(p: *mut c_void) {
     buffer_push(p);
     if G_BUFFER_LEN.load(Ordering::Relaxed) >= G_THRESHOLD.load(Ordering::Relaxed) {
         unsafe { crate::collect::__torajs_cycle_collect() };
+    }
+}
+
+/// A class-layout cell no field of which reaches an object, with no
+/// expando bag: no cycle passes through it. The typed drop of such a
+/// cell leaves out the buffer-flag test when its sid can never get a
+/// bag, so no path may buffer one.
+///
+/// # Safety
+/// `p` satisfies `is_class_obj(p)`.
+#[inline]
+pub(crate) unsafe fn bagless_leaf(p: *mut c_void) -> bool {
+    unsafe {
+        (*layout_for_class_obj(p)).flags & CLASS_LAYOUT_FLAG_LEAF != 0
+            && (*((p as *const u8).add(OBJ_PROPS_OFF) as *const *mut c_void)).is_null()
     }
 }
 
