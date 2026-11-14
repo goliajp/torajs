@@ -1,5 +1,6 @@
 //! A struct argument hiding `any` under a typed field of the parameter:
-//! taken by a reading declared callee's clone, refused everywhere else.
+//! taken by a reading declared callee's clone, refused everywhere else
+//! while the `any` is written in the calling body.
 
 fn check_src(src: &str) -> Result<(), String> {
     let tokens = crate::lexer::tokenize(src).map_err(|e| format!("lex: {e}"))?;
