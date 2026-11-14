@@ -70,6 +70,12 @@ pub(crate) fn try_lower(
         return Some(op);
     }
     let (recv_eid, name, user_args) = method_call_shape(ctx, eid, callee, args)?;
+    // a list holding a spread has a run-time count: the spread lane
+    // calls by name through the any lane, which finds an own member or
+    // a re-parented chain's member by [[Get]] already
+    if (user_args.iter()).any(|a| matches!(ctx.ast.get_expr(*a), Expr::Spread { .. })) {
+        return None;
+    }
     let shadow = ctx.ast.accessor_field_names.may_own(&name);
     if !ctx.ast.program_reparents && !shadow {
         return None;
