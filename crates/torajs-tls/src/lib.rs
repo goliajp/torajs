@@ -51,6 +51,7 @@ mod alert;
 mod cipher_suite;
 pub mod client;
 pub mod codec;
+mod conn;
 mod error;
 pub mod key_schedule;
 pub mod record;
