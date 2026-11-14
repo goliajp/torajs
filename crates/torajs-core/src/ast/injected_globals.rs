@@ -40,7 +40,7 @@ pub fn inject_web_globals(ast: &mut Ast) {
     let (mut enc, mut dec) = (false, false);
     let (mut atob, mut btoa, mut navigator) = (false, false, false);
     let (mut sclone, mut event, mut blob) = (false, false, false);
-    let mut perf = false;
+    let (mut perf, mut form) = (false, false);
     // the program's own expressions come before any injected source's
     let program_exprs = ast.exprs.len();
     for e in &ast.exprs {
@@ -87,6 +87,7 @@ pub fn inject_web_globals(ast: &mut Ast) {
             | inject_event::ERROR
             | inject_event::REJECTION => event = true,
             inject_blob::BLOB | inject_blob::FILE => blob = true,
+            inject_form_data::NAME => form = true,
             _ => {}
         }
     }
@@ -118,6 +119,12 @@ pub fn inject_web_globals(ast: &mut Ast) {
     if event {
         (platform, signal) = inject_event::inject(ast);
         dom |= !platform.is_empty();
+    }
+    // an entry made from a Blob is a File, which the Blob injection
+    // below brings; a FormData is no value `structuredClone` copies
+    if let Some((class, blobs)) = form.then(|| inject_form_data::inject(ast)).flatten() {
+        platform.push(class);
+        blob |= blobs;
     }
     let sclone = (sclone || timing) && inject_structured_clone::read_free(ast);
     let copy = (blob.then(|| inject_blob::inject(ast, sclone)).flatten()).unwrap_or_default();
@@ -330,6 +337,7 @@ pub(crate) mod fetch_direct;
 mod fetch_init;
 mod fetch_native;
 mod fetch_src;
+mod form_data_src;
 mod headers;
 mod headers_src;
 mod inject_base64;
@@ -338,6 +346,7 @@ mod inject_crypto;
 mod inject_dom_exception;
 mod inject_event;
 mod inject_fetch;
+mod inject_form_data;
 mod inject_navigator;
 mod inject_performance;
 mod inject_structured_clone;

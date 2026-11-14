@@ -1,0 +1,5 @@
+true blob 2 false
+x.txt 2
+true orig.txt
+false renamed.txt
+string blob,named,file,file2,s
