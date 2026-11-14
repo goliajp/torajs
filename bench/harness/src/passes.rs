@@ -9,19 +9,24 @@
 //! the machine moved under a cell (`machine_probe`).
 
 use std::path::Path;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use anyhow::Result;
 
 use crate::bench::{self, CacheRejected, RunOutcome};
 use crate::case::Case;
-use crate::machine_probe::{CELL_REDOS, Probe, REDO_PAUSE, Reading, busy_snapshot, is_clean};
+use crate::machine_probe::{CELL_REDOS, Probe, REDO_PAUSE, busy_snapshot};
 use crate::report::Calibration;
 use crate::runner::Runner;
+use crate::timings::{self, Item};
+use record::{PassRecord, finish};
 
-/// A pass whose calibration readings differ by more than this ran on
-/// a machine that changed under it.
-const CALIBRATION_DRIFT_PCT: f64 = 3.0;
+mod record;
+
+/// One probe read next to a cell.
+fn read(p: &mut Probe) -> Result<crate::machine_probe::Reading> {
+    timings::span(Item::Calibration, || p.read())
+}
 
 /// xorshift64*: enough to derandomise an order, and no dependency.
 struct Shuffle(u64);
@@ -111,7 +116,7 @@ impl Passes<'_> {
         // runners also reuse pass 1's artifact is up to `run_one`.
         let mut compile_cache: Vec<Option<f64>> = vec![None; ncell];
         let mut probe = match &self.calibration_bin {
-            Some(b) => Some(Probe::new(b.clone())?),
+            Some(b) => Some(timings::span(Item::Calibration, || Probe::new(b.clone()))?),
             None => {
                 eprintln!(
                     "→ no calibration binary (c runner or its compiler missing); passes run unprobed"
@@ -124,10 +129,12 @@ impl Passes<'_> {
         let mut brackets: Vec<Vec<(String, f64, f64)>> = Vec::new();
         let mut calibration = Vec::new();
         let mut shuffle = Shuffle(self.seed | 1);
+        let mut wall = vec![Duration::ZERO; ncell];
         for pass in 1..=self.runs {
+            let pass_start = timings::now_s();
             let mut rec = PassRecord::new(pass);
             let mut before = match probe.as_mut() {
-                Some(p) => Some(rec.note(p.read()?)),
+                Some(p) => Some(rec.note(read(p)?)),
                 None => None,
             };
             let mut pass_brackets = Vec::new();
@@ -135,10 +142,13 @@ impl Passes<'_> {
                 let (ci, ri) = (idx / nr, idx % nr);
                 let (c, r) = (&self.cases[ci], &self.runners[ri]);
                 let label = format!("{} × {}", c.name, r.name);
+                timings::mark_first_cell();
+                let cell_start = Instant::now();
+                let hms = timings::clock_hms();
                 if self.runs > 1 {
-                    eprintln!("→ {label} (pass {pass}/{})", self.runs);
+                    eprintln!("{hms} → {label} (pass {pass}/{})", self.runs);
                 } else {
-                    eprintln!("→ {label}");
+                    eprintln!("{hms} → {label}");
                 }
                 let mut tries = 0;
                 let mut rejected = None;
@@ -156,12 +166,13 @@ impl Passes<'_> {
                     let (Some(p), Some(pre)) = (probe.as_mut(), before) else {
                         break outcome;
                     };
-                    let post = rec.note(p.read()?);
+                    let post = rec.note(read(p)?);
                     before = Some(post);
                     if p.is_clean(&pre) && p.is_clean(&post) {
                         pass_brackets.push((label.clone(), pre.ms, post.ms));
                         break outcome;
                     }
+                    let busy_start = Instant::now();
                     busy_snapshot(&label);
                     if tries == CELL_REDOS {
                         // a contaminated pass fails the run whatever the other cells
@@ -187,13 +198,17 @@ impl Passes<'_> {
                         rec.redone.push(label.clone());
                     }
                     std::thread::sleep(REDO_PAUSE);
-                    before = Some(rec.note(p.read_after_pause()?));
+                    timings::add(Item::BusyRedo, busy_start.elapsed(), 1);
+                    let after = timings::span(Item::Calibration, || p.read_after_pause())?;
+                    before = Some(rec.note(after));
                 };
                 if compile_cache[idx].is_none() {
                     compile_cache[idx] = outcome.compile_ms;
                 }
                 acc[idx].push(outcome);
+                wall[idx] += cell_start.elapsed();
             }
+            timings::pass(pass, pass_start, timings::now_s());
             brackets.push(pass_brackets);
             if probe.is_some() {
                 calibration.push(rec);
@@ -204,12 +219,14 @@ impl Passes<'_> {
             None => Vec::new(),
         };
         let mut rows = Vec::with_capacity(ncell);
-        for passes in acc {
-            rows.push(if passes.len() > 1 {
+        for (passes, wall) in acc.into_iter().zip(wall) {
+            let mut row = if passes.len() > 1 {
                 crate::report::aggregate(passes)
             } else {
                 passes.into_iter().next().expect("at least one pass")
-            });
+            };
+            row.wall_ms = Some(wall.as_secs_f64() * 1000.0);
+            rows.push(row);
         }
         Ok((rows, calibration))
     }
@@ -222,79 +239,6 @@ fn keep_rejection(earlier: &mut Option<CacheRejected>, outcome: &mut RunOutcome)
         *earlier = outcome.cache_rejected.take();
     }
     outcome.cache_rejected = earlier.clone();
-}
-
-/// One pass's probe readings as they come.
-struct PassRecord {
-    pass: usize,
-    readings: Vec<Reading>,
-    redone: Vec<String>,
-    dirty: Vec<String>,
-}
-
-impl PassRecord {
-    fn new(pass: usize) -> Self {
-        Self {
-            pass,
-            readings: Vec::new(),
-            redone: Vec::new(),
-            dirty: Vec::new(),
-        }
-    }
-
-    fn note(&mut self, r: Reading) -> Reading {
-        self.readings.push(r);
-        r
-    }
-}
-
-/// Judges every accepted cell's brackets again against the final floor:
-/// a floor that fell after a cell was accepted can turn its probes busy.
-fn finish(
-    recs: Vec<PassRecord>,
-    brackets: &[Vec<(String, f64, f64)>],
-    floor_ms: f64,
-) -> Vec<Calibration> {
-    recs.into_iter()
-        .zip(brackets)
-        .map(|(mut rec, br)| {
-            for (label, pre, post) in br {
-                if !(is_clean(*pre, floor_ms) && is_clean(*post, floor_ms)) {
-                    // no process list exists for these: the probes were clean when read
-                    eprintln!(
-                        "⚠ {label}: probe {pre:.3} / {post:.3} ms is busy against the final floor \
-                         {floor_ms:.3}; pass {} is contaminated",
-                        rec.pass
-                    );
-                    rec.dirty.push(label.clone());
-                }
-            }
-            let first = rec.readings.first().copied();
-            let last = rec.readings.last().copied();
-            let ms: Vec<f64> = rec.readings.iter().map(|r| r.ms).collect();
-            let loads: Vec<f64> = rec.readings.iter().filter_map(|r| r.load1).collect();
-            let start_ms = first.map_or(0.0, |r| r.ms);
-            let end_ms = last.map_or(0.0, |r| r.ms);
-            Calibration {
-                pass: rec.pass,
-                start_ms,
-                end_ms,
-                start_instructions: first.and_then(|r| r.instructions),
-                end_instructions: last.and_then(|r| r.instructions),
-                unstable: ((end_ms - start_ms) / start_ms * 100.0).abs() > CALIBRATION_DRIFT_PCT,
-                floor_ms,
-                probes: ms.len(),
-                probe_max_ms: ms.iter().copied().fold(0.0, f64::max),
-                probes_busy: ms.iter().filter(|m| !is_clean(**m, floor_ms)).count(),
-                load1_start: first.and_then(|r| r.load1),
-                load1_max: loads.iter().copied().reduce(f64::max),
-                load1_end: last.and_then(|r| r.load1),
-                redone_cells: rec.redone,
-                contaminated: !rec.dirty.is_empty(),
-                dirty_cells: rec.dirty,
-            }
-        })
-        .collect()
 }
 
 #[cfg(test)]

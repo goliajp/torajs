@@ -1,12 +1,13 @@
 use anyhow::Result;
 use std::path::Path;
+use std::time::Instant;
 
 use crate::artifact_cache::{Cache, CellKey, Checked, Hit};
 use crate::case::Case;
-use crate::hyperfine::hyperfine_one;
 pub use crate::outcome::{CacheRejected, RunOutcome, Status};
 use crate::runner::{Runner, TemplateContext};
-use exec_compile::{CompileError, exec_capture_status};
+use crate::timings::{self, Item};
+use exec_compile::compile;
 pub use exec_compile::{artifact_only, compile_once};
 pub(crate) use replace::replace_with_copy;
 use replace::{read_with_mode, replace_with_bytes};
@@ -63,10 +64,10 @@ pub fn run_one(
 
     // the version is read again before every cell: a comparator that
     // upgraded during the run builds this cell with the new one
-    let detected = match cache {
+    let detected = timings::span(Item::VersionDetect, || match cache {
         Some(c) => c.detect(runner, workspace),
         None => runner.detect_version(workspace),
-    };
+    });
     let mut outcome = RunOutcome::new(&case.name, &runner.name);
     // every external runner was detected before the run started, so a
     // failure here is a fault of this cell, not a missing comparator;
@@ -117,13 +118,15 @@ pub fn run_one(
         // check in `aggregate` still sees a nondeterministic link.
         let reused = key.is_some() && cached_compile_ms.is_some() && out_path.is_file();
         let hit = match (reused, cache, &key) {
-            (false, Some(c), Some(k)) => c.lookup(k),
+            (false, Some(c), Some(k)) => timings::span(Item::CacheCopy, || c.lookup(k)),
             _ => None,
         };
         let first = cached_compile_ms.is_none();
         outcome.compile_ms = cached_compile_ms;
         if let (Some(hit), Some(c), Some(k)) = (hit, cache, &key)
-            && !take_hit(c, k, hit, &out_path, &mut outcome)?
+            && !timings::span(Item::CacheCopy, || {
+                take_hit(c, k, hit, &out_path, &mut outcome)
+            })?
         {
             return Ok(outcome);
         }
@@ -133,7 +136,9 @@ pub fn run_one(
             }
             // a copy that fails ends this row, not the run
             if build_path != out_path
-                && let Err(e) = replace_with_copy(&build_path, &out_path)
+                && let Err(e) = timings::span(Item::CacheCopy, || {
+                    replace_with_copy(&build_path, &out_path)
+                })
             {
                 outcome.status = Status::Failed;
                 outcome.error = Some(format!("{e:#}"));
@@ -141,22 +146,27 @@ pub fn run_one(
             }
         }
         // Compile produced an artifact at {out}; capture its byte size.
+        let t = Instant::now();
         if let Ok(meta) = std::fs::metadata(&out_path) {
             outcome.artifact_bytes = Some(meta.len());
             outcome.artifact_sha256 = file_sha256_hex(&out_path);
         }
+        let mut analysis = t.elapsed();
         if first
             && !outcome.cached
             && let (Some(c), Some(k), Some(ms)) = (cache, &key, outcome.compile_ms)
         {
             let cell = crate::artifact_cache::cell_name(&case.name, &runner.name);
-            c.store(&cell, k, &out_path, ms)?;
+            timings::span(Item::CacheCopy, || c.store(&cell, k, &out_path, ms))?;
         }
+        let t = Instant::now();
         if first && let Some(shape) = crate::macho::shape_of(&out_path) {
             outcome.artifact_segments = Some(shape.segments);
             outcome.artifact_sections = Some(shape.sections);
             outcome.artifact_symbols = shape.symbols;
         }
+        analysis += t.elapsed();
+        timings::add(Item::ArtifactAnalysis, analysis, 1);
     }
 
     let run_cmd = with_args(&ctx.substitute(&runner.run), &case.args);
@@ -210,69 +220,6 @@ fn take_hit(
         }
     }
     Ok(true)
-}
-
-/// Builds the artifact at `{out}` and, on the first pass, times the
-/// compile. `false` = the row is finished (skipped or failed).
-fn compile(
-    case: &Case,
-    runner: &Runner,
-    compile_cmd: &str,
-    first: bool,
-    outcome: &mut RunOutcome,
-) -> bool {
-    let compile_env: Vec<(String, String)> = Vec::new();
-    match exec_capture_status(compile_cmd, &compile_env) {
-        Ok(()) => {}
-        Err(CompileError::NotYetImplemented(stderr)) => {
-            outcome.status = Status::Skipped;
-            outcome.error = Some(stderr);
-            return false;
-        }
-        Err(CompileError::Real(msg)) => {
-            outcome.status = Status::Failed;
-            outcome.error = Some(format!("compile failed: {msg}"));
-            return false;
-        }
-    }
-    if !first {
-        remove_bun_build_scratch();
-        return true;
-    }
-    match hyperfine_one(
-        compile_cmd,
-        case.compile_warmup,
-        case.compile_runs,
-        &compile_env,
-    ) {
-        Ok(stats) => outcome.compile_ms = Some(stats.median_ms),
-        Err(e) => {
-            outcome.status = Status::Failed;
-            outcome.error = Some(format!("hyperfine compile: {e:#}"));
-            return false;
-        }
-    }
-    if let Some(switch) = &runner.phases_env {
-        outcome.compile_phases_ms = crate::phases::compile_phases(compile_cmd, switch);
-    }
-    remove_bun_build_scratch();
-    true
-}
-
-/// `bun build --compile` leaves `.HEX-NNNN.bun-build` scratch files in
-/// cwd whatever --outfile says, and no env var moves them; across a full
-/// run they pile up by the thousand (one session left 11,724 files /
-/// 688 GB), so they go at the boundary that made them.
-fn remove_bun_build_scratch() {
-    let _ = std::fs::read_dir(".").map(|entries| {
-        for entry in entries.flatten() {
-            let name = entry.file_name();
-            let s = name.to_string_lossy();
-            if s.starts_with('.') && s.ends_with(".bun-build") {
-                let _ = std::fs::remove_file(entry.path());
-            }
-        }
-    });
 }
 
 pub(crate) fn preview(s: &str) -> String {

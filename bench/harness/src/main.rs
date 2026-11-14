@@ -1,5 +1,6 @@
 mod aggregate;
 mod artifact_cache;
+mod artifact_list;
 mod bench;
 mod case;
 mod compare;
@@ -10,6 +11,7 @@ mod macho;
 mod outcome;
 mod passes;
 mod phases;
+mod release_tr;
 mod report;
 mod run_step;
 mod runner;
@@ -20,6 +22,7 @@ mod score;
 #[cfg(test)]
 mod testdir;
 mod threads;
+mod timings;
 mod usage;
 mod version_check;
 mod version_probe;
@@ -71,6 +74,7 @@ const DEFAULT_RUNTIMES: &[&str] = &[
 ];
 
 fn main() -> ExitCode {
+    timings::start();
     let args: Vec<String> = env::args().skip(1).collect();
     let cmd = args.first().map(String::as_str);
     let bench_dir = bench_root();
@@ -142,6 +146,7 @@ fn run_cmd(bench_dir: &Path, args: &[String]) -> Result<bool> {
     let mut all_runtimes = false;
     let mut vs_baseline: Option<String> = None;
     let mut seed: Option<u64> = None;
+    let mut artifact_only = false;
 
     let mut i = 0;
     while i < args.len() {
@@ -152,6 +157,10 @@ fn run_cmd(bench_dir: &Path, args: &[String]) -> Result<bool> {
             }
             "--self" => {
                 self_only = true;
+                i += 1;
+            }
+            "--artifact-only" => {
+                artifact_only = true;
                 i += 1;
             }
             "--all" => {
@@ -274,8 +283,10 @@ fn run_cmd(bench_dir: &Path, args: &[String]) -> Result<bool> {
     // version IS git HEAD, not a downloaded toolchain. Bench numbers that
     // compare against an old node/bun/go/rust are self-deception; verify
     // before any timing.
-    let floors = version_check::load_floors(&bench_dir.join("latest-stable.toml"))?;
-    version_check::verify_versions(&runners, &floors, workspace)?;
+    timings::span(timings::Item::VersionCheck, || {
+        let floors = version_check::load_floors(&bench_dir.join("latest-stable.toml"))?;
+        version_check::verify_versions(&runners, &floors, workspace)
+    })?;
 
     // hardev bench B0 — bench MUST measure the real fat-LTO ship
     // binary. Since hardev devperf #1, the conformance runner builds
@@ -287,7 +298,10 @@ fn run_cmd(bench_dir: &Path, args: &[String]) -> Result<bool> {
     // rule). Force a release build up front — idempotent (cargo
     // no-ops in ~0.05 s when fresh, rebuilds when stale), so bench
     // always times the current ship binary.
-    ensure_release_tr(workspace)?;
+    release_tr::ensure_release_tr(workspace)?;
+    if artifact_only {
+        return artifact_list::print(&cases, &runners, workspace);
+    }
 
     let work_dir = env::temp_dir().join(format!("torajs-bench-{}", std::process::id()));
     std::fs::create_dir_all(&work_dir).context("creating work_dir")?;
@@ -308,54 +322,13 @@ fn run_cmd(bench_dir: &Path, args: &[String]) -> Result<bool> {
     // artifact_sha256 existed have no hash → those cases count as
     // unknown and force the timed run (re-record the baseline to
     // re-enable the fast path).
-    if let Some(base_path) = &vs_baseline {
-        let Some(tr_runner) = runners.iter().find(|r| r.name == "torajs") else {
-            anyhow::bail!(
-                "--vs needs the artifact-producing `torajs` runner in scope \
-                 (drop a conflicting --runtime, or add --self)"
-            );
-        };
-        let base = compare::load_artifacts(base_path)?;
-        let mut identical = 0usize;
-        let mut changed: Vec<String> = Vec::new();
-        let mut unknown: Vec<String> = Vec::new();
-        for c in &cases {
-            let cur = bench::artifact_only(c, tr_runner, &work_dir, workspace)?;
-            let base_hash = base
-                .get(&(c.name.clone(), "torajs".to_string()))
-                .cloned()
-                .flatten();
-            match (cur.artifact_sha256, base_hash) {
-                (Some(ch), Some(bh)) if ch == bh => identical += 1,
-                (Some(_), Some(_)) => changed.push(c.name.clone()),
-                _ => unknown.push(c.name.clone()),
-            }
-        }
-        if changed.is_empty() && unknown.is_empty() && identical > 0 {
-            println!(
-                "hardev B2b artifact-precheck: all {identical} torajs artifact(s) \
-                 content-hash-identical to {base_path}\n  → machine code unchanged → \
-                 0 perf regression by construction → timed runs SKIPPED."
-            );
-            let _ = std::fs::remove_dir_all(&work_dir);
-            return Ok(true);
-        }
-        eprintln!(
-            "→ hardev B2b precheck: {identical} identical, {} changed, {} unknown \
-             → artifact(s) differ/unknown, falling back to FULL timed measurement \
-             (coverage preserved)",
-            changed.len(),
-            unknown.len()
-        );
-        for case in &changed {
-            eprintln!("    changed: {case} (content hash differs)");
-        }
-        for case in &unknown {
-            eprintln!(
-                "    unknown: {case} (no hash in baseline / not in baseline / \
-                 compile skipped or failed)"
-            );
-        }
+    if let Some(base_path) = &vs_baseline
+        && timings::span(timings::Item::VsPrecheck, || {
+            vs_precheck(base_path, &cases, &runners, &work_dir, workspace)
+        })?
+    {
+        let _ = std::fs::remove_dir_all(&work_dir);
+        return Ok(true);
     }
 
     let mut report = report::Report::new(bench_dir, head_sha.as_deref())?;
@@ -369,17 +342,20 @@ fn run_cmd(bench_dir: &Path, args: &[String]) -> Result<bool> {
     report.pass_order_seed = seed;
     eprintln!("→ pass order seed {seed}");
     let calibration_bin = match &c_runner {
-        Some(c) => passes::build_calibration(
-            c,
-            &bench_dir.join("cases/gcd1m/main.c"),
-            &calibration_args,
-            &work_dir,
-        )?,
+        Some(c) => timings::span(timings::Item::Calibration, || {
+            passes::build_calibration(
+                c,
+                &bench_dir.join("cases/gcd1m/main.c"),
+                &calibration_args,
+                &work_dir,
+            )
+        })?,
         None => None,
     };
     let cache = artifact_cache::Cache::new(workspace.join(artifact_cache::DIR));
-    let (checked, mut cache_record) =
-        artifact_cache::prepare(&cache, &cases, &runners, workspace, seed)?;
+    let (checked, mut cache_record) = timings::span(timings::Item::ArtifactCacheCheck, || {
+        artifact_cache::prepare(&cache, &cases, &runners, workspace, seed)
+    })?;
     eprintln!(
         "→ artifact cache {}: evicted {} ({} bytes), {} entries",
         cache.dir().display(),
@@ -423,6 +399,7 @@ fn run_cmd(bench_dir: &Path, args: &[String]) -> Result<bool> {
     }
 
     report.print_table();
+    report.timings = timings::finish();
     if !no_save {
         let path = report.write_json(&bench_dir.join("results"))?;
         eprintln!("results: {}", path.display());
@@ -432,50 +409,61 @@ fn run_cmd(bench_dir: &Path, args: &[String]) -> Result<bool> {
     Ok(all_ok)
 }
 
-/// hardev bench B0 — guarantee `target/release/tr` is the *current*
-/// fat-LTO ship binary before any timing run. Idempotent: cargo
-/// no-ops (~0.05 s) when fresh, rebuilds when stale. Fail-fast on a
-/// build error — a loud build failure beats silently benchmarking a
-/// stale or missing binary (first hard rule: bench must measure the
-/// real ship artifact, full coverage/correctness).
-fn ensure_release_tr(workspace: &Path) -> Result<()> {
-    // polish A4 — invoke scripts/release-build.sh if present so the
-    // benchmarked tr is the polish-A4 build (nightly + build-std +
-    // panic=immediate-abort, -90% user binary size). Falls back to
-    // vanilla `cargo build --release` when the script is absent
-    // (older checkouts / non-mac targets / no nightly toolchain).
-    let release_script = workspace.join("scripts/release-build.sh");
-    let status = if release_script.is_file() {
-        eprintln!(
-            "→ hardev B0: scripts/release-build.sh (polish-A4 release tr — accurate user-binary size)"
+/// hardev bench B2b — `true` when every selected case's torajs artifact
+/// is content-hash-identical to the baseline's, so the timed runs can be
+/// skipped.
+fn vs_precheck(
+    base_path: &str,
+    cases: &[case::Case],
+    runners: &[runner::Runner],
+    work_dir: &Path,
+    workspace: &Path,
+) -> Result<bool> {
+    let Some(tr_runner) = runners.iter().find(|r| r.name == "torajs") else {
+        anyhow::bail!(
+            "--vs needs the artifact-producing `torajs` runner in scope \
+             (drop a conflicting --runtime, or add --self)"
         );
-        std::process::Command::new(&release_script)
-            .arg("-p")
-            .arg("torajs-cli")
-            .current_dir(workspace)
-            .status()
-            .context("spawning scripts/release-build.sh")?
-    } else {
-        eprintln!(
-            "→ hardev B0: cargo build --release -p torajs-cli (vanilla release; no polish-A4 win)"
-        );
-        std::process::Command::new("cargo")
-            .args(["build", "--release", "-p", "torajs-cli"])
-            .current_dir(workspace)
-            .status()
-            .context("spawning `cargo build --release -p torajs-cli`")?
     };
-    if !status.success() {
-        anyhow::bail!(
-            "release build of torajs-cli failed — refusing to benchmark a stale/missing target/release/tr"
+    let base = compare::load_artifacts(base_path)?;
+    let mut identical = 0usize;
+    let mut changed: Vec<String> = Vec::new();
+    let mut unknown: Vec<String> = Vec::new();
+    for c in cases {
+        let cur = bench::artifact_only(c, tr_runner, work_dir, workspace)?;
+        let base_hash = base
+            .get(&(c.name.clone(), "torajs".to_string()))
+            .cloned()
+            .flatten();
+        match (cur.artifact_sha256, base_hash) {
+            (Some(ch), Some(bh)) if ch == bh => identical += 1,
+            (Some(_), Some(_)) => changed.push(c.name.clone()),
+            _ => unknown.push(c.name.clone()),
+        }
+    }
+    if changed.is_empty() && unknown.is_empty() && identical > 0 {
+        println!(
+            "hardev B2b artifact-precheck: all {identical} torajs artifact(s) \
+             content-hash-identical to {base_path}\n  → machine code unchanged → \
+             0 perf regression by construction → timed runs SKIPPED."
+        );
+        return Ok(true);
+    }
+    eprintln!(
+        "→ hardev B2b precheck: {identical} identical, {} changed, {} unknown \
+         → artifact(s) differ/unknown, falling back to FULL timed measurement \
+         (coverage preserved)",
+        changed.len(),
+        unknown.len()
+    );
+    for case in &changed {
+        eprintln!("    changed: {case} (content hash differs)");
+    }
+    for case in &unknown {
+        eprintln!(
+            "    unknown: {case} (no hash in baseline / not in baseline / \
+             compile skipped or failed)"
         );
     }
-    let tr = workspace.join("target/release/tr");
-    if !tr.is_file() {
-        anyhow::bail!(
-            "release build reported success but {} is missing",
-            tr.display()
-        );
-    }
-    Ok(())
+    Ok(false)
 }

@@ -74,6 +74,9 @@ pub struct RunOutcome {
     /// were run again; a row that still failed after the last retry
     /// carries the final error in `error`.
     pub retries: Vec<crate::run_step::Retry>,
+    /// Wall time this row took, summed over every pass, probes and
+    /// redos next to it included; read by no criterion.
+    pub wall_ms: Option<f64>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]

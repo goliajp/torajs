@@ -42,6 +42,9 @@ unsafe extern "C" {
 #[cfg(target_os = "macos")]
 use crate::rusage_darwin as darwin;
 
+mod median;
+use median::{median_f64, median_of, median_u64};
+
 /// One measured run.
 #[derive(Debug, Clone, Default)]
 pub(crate) struct RunSample {
@@ -83,6 +86,9 @@ pub(crate) struct RunStats {
     pub minor_faults: Option<u64>,
     pub major_faults: Option<u64>,
     pub ctx_switches: Option<u64>,
+    /// wall time of the unmeasured runs and of the measured ones
+    pub warmup_spent: std::time::Duration,
+    pub timed_spent: std::time::Duration,
 }
 
 /// Spawn `argv` with `env` overlaid, discard its output, and wait for
@@ -208,39 +214,6 @@ fn run_once(argv: &[String], env: &[(String, String)], timeout: Duration) -> Res
     Ok(sample)
 }
 
-fn median_f64(xs: &mut [f64]) -> f64 {
-    xs.sort_by(|a, b| a.partial_cmp(b).unwrap());
-    let n = xs.len();
-    if n % 2 == 1 {
-        xs[n / 2]
-    } else {
-        (xs[n / 2 - 1] + xs[n / 2]) / 2.0
-    }
-}
-
-fn median_u64(xs: &mut [u64]) -> u64 {
-    xs.sort_unstable();
-    let n = xs.len();
-    if n % 2 == 1 {
-        xs[n / 2]
-    } else {
-        (xs[n / 2 - 1] + xs[n / 2]) / 2
-    }
-}
-
-fn median_of<T: Copy, F: Fn(&RunSample) -> Option<T>>(
-    samples: &[RunSample],
-    get: F,
-    reduce: fn(&mut [T]) -> T,
-) -> Option<T> {
-    let mut xs: Vec<T> = samples.iter().filter_map(&get).collect();
-    if xs.is_empty() {
-        None
-    } else {
-        Some(reduce(&mut xs))
-    }
-}
-
 /// `warmup` unmeasured runs, then `runs` measured ones.
 pub(crate) fn measure_runs(
     cmd: &str,
@@ -252,13 +225,17 @@ pub(crate) fn measure_runs(
     let argv = crate::runner::split_cmd(cmd);
     anyhow::ensure!(!argv.is_empty(), "empty command");
     anyhow::ensure!(runs >= 1, "runs must be at least 1");
+    let t = std::time::Instant::now();
     for _ in 0..warmup {
         run_once(&argv, env, timeout)?;
     }
+    let warmup_spent = t.elapsed();
+    let t = std::time::Instant::now();
     let mut samples = Vec::with_capacity(runs as usize);
     for _ in 0..runs {
         samples.push(run_once(&argv, env, timeout)?);
     }
+    let timed_spent = t.elapsed();
     let mut walls: Vec<f64> = samples.iter().map(|s| s.wall_ms).collect();
     let samples_ms = walls.clone();
     let median_ms = median_f64(&mut walls);
@@ -288,6 +265,8 @@ pub(crate) fn measure_runs(
         minor_faults: median_of(&samples, |s| s.minor_faults, median_u64),
         major_faults: median_of(&samples, |s| s.major_faults, median_u64),
         ctx_switches: median_of(&samples, |s| s.ctx_switches, median_u64),
+        warmup_spent,
+        timed_spent,
     })
 }
 
