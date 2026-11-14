@@ -124,13 +124,19 @@ pub(crate) fn judge(
                 }
             }
         }
-        if flags.iter().any(|on| !**on) {
-            continue;
-        }
+        let flipped = flags.iter().any(|on| !**on);
         // a stub is called either by a live runtime section or by a
         // user fn's own reloc: the closure env-drop legs are called
-        // from synthesized user fns
-        let fn_named = user_fn_reloc_names(&work.funcs);
+        // from synthesized user fns. A world only grows, so a stub a
+        // live section calls in a round whose guards flipped is called
+        // in the last world too, and its code joins the probe that
+        // round runs anyway; the user fns' names are read only once
+        // the guards hold
+        let fn_named = if flipped {
+            BTreeSet::new()
+        } else {
+            user_fn_reloc_names(&work.funcs)
+        };
         let mut widened = false;
         let stubs = cfg.guarded_stubs.iter().zip(&applied).zip(&mut called);
         for ((stub, _), c) in stubs.filter(|s| *s.0.1 && !*s.1) {
@@ -146,7 +152,7 @@ pub(crate) fn judge(
         }
         // a newly called stub's code joins the world only where the
         // probe ran on bare names
-        if !widened || !shadows {
+        if !flipped && (!widened || !shadows) {
             break;
         }
     }
@@ -235,11 +241,13 @@ mod tests {
     /// code.
     type Seen = Vec<(String, bool)>;
 
-    /// A closure in which every guard asked answers `live` and the
-    /// runtime calls the names in `calls` once a probe defines them.
+    /// A closure in which every guard asked answers `live` (the ones
+    /// at `live_at` always live) and the runtime calls the names in
+    /// `calls` once a probe defines them.
     struct Fake {
         shadows: bool,
         live: bool,
+        live_at: &'static [usize],
         calls: &'static [&'static str],
         seen: Vec<Seen>,
         asked: Vec<Vec<usize>>,
@@ -256,7 +264,8 @@ mod tests {
         }
         fn live(&mut self, open: &[usize]) -> Vec<bool> {
             self.asked.push(open.to_vec());
-            vec![self.live; open.len()]
+            let live = |g: &usize| self.live || self.live_at.contains(g);
+            open.iter().map(live).collect()
         }
         fn runtime_calls(&self, sym: &str) -> bool {
             let defined = self.seen.last().expect("a probe ran");
@@ -296,6 +305,16 @@ mod tests {
 
     /// The judgment of `stubs` over a `_main_user` that calls `_puts`.
     fn judge_with(stubs: &[GuardedStub], shadows: bool, live: bool) -> (Option<Judged>, Fake) {
+        judge_at(stubs, shadows, live, &[])
+    }
+
+    /// [`judge_with`], the guards at `live_at` live as well.
+    fn judge_at(
+        stubs: &[GuardedStub],
+        shadows: bool,
+        live: bool,
+        live_at: &'static [usize],
+    ) -> (Option<Judged>, Fake) {
         let main = CompiledFunction {
             name: "_main_user".into(),
             bytes: 0x9400_0000u32.to_le_bytes().to_vec(),
@@ -319,6 +338,7 @@ mod tests {
         let mut probe = Fake {
             shadows,
             live,
+            live_at,
             calls: &["_called"],
             seen: Vec::new(),
             asked: Vec::new(),
@@ -382,6 +402,21 @@ mod tests {
         assert_eq!(seen, [first]);
         assert!(judged.last_is_final, "the seeds did not change");
         let last = [main, named("_called", true), named("_unused", false)];
+        assert_eq!(linked(&judged), last);
+    }
+
+    /// `_called` is found called in the round that un-applies `_gone`,
+    /// so its code joins the probe that round runs anyway.
+    #[test]
+    fn a_stub_called_in_a_round_a_guard_flips_needs_no_extra_probe() {
+        let stubs = [stub("_called", "_pad"), stub("_gone", "_pad")];
+        let (judged, probe) = judge_at(&stubs, true, false, &[1]);
+        let main = named("_main_user", true);
+        let last = vec![main.clone(), named("_called", true)];
+        let first = vec![main, named("_called", false), named("_gone", false)];
+        assert_eq!(probe.seen, [first, last.clone()]);
+        let judged = judged.unwrap();
+        assert!(judged.last_is_final, "the last probe saw what links");
         assert_eq!(linked(&judged), last);
     }
 
