@@ -1,0 +1,400 @@
+0 constructor TypeError
+1 * | * | * | * | * | /foo! | * | * false
+1 true {pathname:"/foo!"}
+  protocol "" 0=""
+  username "" 0=""
+  password "" 0=""
+  hostname "" 0=""
+  port "" 0=""
+  pathname "/foo!" 
+  search "" 0=""
+  hash "" 0=""
+2 * | * | * | * | * | /foo\: | * | * false
+2 true {pathname:"/foo:"}
+  protocol "" 0=""
+  username "" 0=""
+  password "" 0=""
+  hostname "" 0=""
+  port "" 0=""
+  pathname "/foo:" 
+  search "" 0=""
+  hash "" 0=""
+3 * | * | * | * | * | /foo%7B | * | * false
+3 true {pathname:"/foo{"}
+  protocol "" 0=""
+  username "" 0=""
+  password "" 0=""
+  hostname "" 0=""
+  port "" 0=""
+  pathname "/foo%7B" 
+  search "" 0=""
+  hash "" 0=""
+4 * | * | * | * | * | /foo\( | * | * false
+4 true {pathname:"/foo("}
+  protocol "" 0=""
+  username "" 0=""
+  password "" 0=""
+  hostname "" 0=""
+  port "" 0=""
+  pathname "/foo(" 
+  search "" 0=""
+  hash "" 0=""
+5 constructor TypeError
+6 * | * | * | * | * | :name* | * | * false
+6 true {pathname:"foobar"}
+  protocol "" 0=""
+  username "" 0=""
+  password "" 0=""
+  hostname "" 0=""
+  port "" 0=""
+  pathname "foobar" name="foobar"
+  search "" 0=""
+  hash "" 0=""
+7 * | * | * | * | * | :name+ | * | * false
+7 true {pathname:"foobar"}
+  protocol "" 0=""
+  username "" 0=""
+  password "" 0=""
+  hostname "" 0=""
+  port "" 0=""
+  pathname "foobar" name="foobar"
+  search "" 0=""
+  hash "" 0=""
+8 * | * | * | * | * | :name | * | * false
+8 true {pathname:"foobar"}
+  protocol "" 0=""
+  username "" 0=""
+  password "" 0=""
+  hostname "" 0=""
+  port "" 0=""
+  pathname "foobar" name="foobar"
+  search "" 0=""
+  hash "" 0=""
+9 * | * | * | * | * | (foo)(.*) | * | * true
+9 true {pathname:"foobarbaz"}
+  protocol "" 0=""
+  username "" 0=""
+  password "" 0=""
+  hostname "" 0=""
+  port "" 0=""
+  pathname "foobarbaz" 0="foo",1="barbaz"
+  search "" 0=""
+  hash "" 0=""
+10 * | * | * | * | * | {(foo)bar}(.*) | * | * true
+10 true {pathname:"foobarbaz"}
+  protocol "" 0=""
+  username "" 0=""
+  password "" 0=""
+  hostname "" 0=""
+  port "" 0=""
+  pathname "foobarbaz" 0="foo",1="baz"
+  search "" 0=""
+  hash "" 0=""
+11 * | * | * | * | * | (foo)?* | * | * true
+11 true {pathname:"foobarbaz"}
+  protocol "" 0=""
+  username "" 0=""
+  password "" 0=""
+  hostname "" 0=""
+  port "" 0=""
+  pathname "foobarbaz" 0="foo",1="barbaz"
+  search "" 0=""
+  hash "" 0=""
+12 * | * | * | * | * | {:foo}(.*) | * | * false
+12 true {pathname:"foobarbaz"}
+  protocol "" 0=""
+  username "" 0=""
+  password "" 0=""
+  hostname "" 0=""
+  port "" 0=""
+  pathname "foobarbaz" 0="oobarbaz",foo="f"
+  search "" 0=""
+  hash "" 0=""
+13 * | * | * | * | * | {:foo}(barbaz) | * | * true
+13 true {pathname:"foobarbaz"}
+  protocol "" 0=""
+  username "" 0=""
+  password "" 0=""
+  hostname "" 0=""
+  port "" 0=""
+  pathname "foobarbaz" 0="barbaz",foo="foo"
+  search "" 0=""
+  hash "" 0=""
+14 * | * | * | * | * | {:foo}(.*) | * | * false
+14 true {pathname:"foobarbaz"}
+  protocol "" 0=""
+  username "" 0=""
+  password "" 0=""
+  hostname "" 0=""
+  port "" 0=""
+  pathname "foobarbaz" 0="oobarbaz",foo="f"
+  search "" 0=""
+  hash "" 0=""
+15 * | * | * | * | * | :foo{*bar} | * | * false
+15 false null
+16 * | * | * | * | * | :foo{bar*} | * | * false
+16 true {pathname:"foobarbaz"}
+  protocol "" 0=""
+  username "" 0=""
+  password "" 0=""
+  hostname "" 0=""
+  port "" 0=""
+  pathname "foobarbaz" 0="baz",foo="foo"
+  search "" 0=""
+  hash "" 0=""
+17 * | * | * | * | * | :foo:bar(.*) | * | * false
+17 true {pathname:"foobarbaz"}
+  protocol "" 0=""
+  username "" 0=""
+  password "" 0=""
+  hostname "" 0=""
+  port "" 0=""
+  pathname "foobarbaz" foo="f",bar="oobarbaz"
+  search "" 0=""
+  hash "" 0=""
+18 * | * | * | * | * | :foo?* | * | * false
+18 true {pathname:"foobarbaz"}
+  protocol "" 0=""
+  username "" 0=""
+  password "" 0=""
+  hostname "" 0=""
+  port "" 0=""
+  pathname "foobarbaz" 0="oobarbaz",foo="f"
+  search "" 0=""
+  hash "" 0=""
+19 * | * | * | * | * | {:foo\bar} | * | * false
+19 true {pathname:"foobar"}
+  protocol "" 0=""
+  username "" 0=""
+  password "" 0=""
+  hostname "" 0=""
+  port "" 0=""
+  pathname "foobar" foo="foo"
+  search "" 0=""
+  hash "" 0=""
+20 * | * | * | * | * | {:foo.bar} | * | * false
+20 true {pathname:"foo.bar"}
+  protocol "" 0=""
+  username "" 0=""
+  password "" 0=""
+  hostname "" 0=""
+  port "" 0=""
+  pathname "foo.bar" foo="foo"
+  search "" 0=""
+  hash "" 0=""
+21 * | * | * | * | * | {:foo(foo)bar} | * | * true
+21 true {pathname:"foobar"}
+  protocol "" 0=""
+  username "" 0=""
+  password "" 0=""
+  hostname "" 0=""
+  port "" 0=""
+  pathname "foobar" foo="foo"
+  search "" 0=""
+  hash "" 0=""
+22 * | * | * | * | * | {:foo}bar | * | * false
+22 true {pathname:"foobar"}
+  protocol "" 0=""
+  username "" 0=""
+  password "" 0=""
+  hostname "" 0=""
+  port "" 0=""
+  pathname "foobar" foo="foo"
+  search "" 0=""
+  hash "" 0=""
+23 * | * | * | * | * | {:foo}bar | * | * false
+23 true {pathname:"foobar"}
+  protocol "" 0=""
+  username "" 0=""
+  password "" 0=""
+  hostname "" 0=""
+  port "" 0=""
+  pathname "foobar" foo="foo"
+  search "" 0=""
+  hash "" 0=""
+24 * | * | * | * | * | {:foo}(.*) | * | * false
+24 true {pathname:"foobar"}
+  protocol "" 0=""
+  username "" 0=""
+  password "" 0=""
+  hostname "" 0=""
+  port "" 0=""
+  pathname "foobar" 0="oobar",foo="f"
+  search "" 0=""
+  hash "" 0=""
+25 * | * | * | * | * | {:foo}bar | * | * false
+25 true {pathname:"foobar"}
+  protocol "" 0=""
+  username "" 0=""
+  password "" 0=""
+  hostname "" 0=""
+  port "" 0=""
+  pathname "foobar" foo="foo"
+  search "" 0=""
+  hash "" 0=""
+26 * | * | * | * | * | {:foo}bar | * | * false
+26 true {pathname:"foobar"}
+  protocol "" 0=""
+  username "" 0=""
+  password "" 0=""
+  hostname "" 0=""
+  port "" 0=""
+  pathname "foobar" foo="foo"
+  search "" 0=""
+  hash "" 0=""
+27 * | * | * | * | * | *(.*)? | * | * false
+27 true {pathname:"foobar"}
+  protocol "" 0=""
+  username "" 0=""
+  password "" 0=""
+  hostname "" 0=""
+  port "" 0=""
+  pathname "foobar" 0="foobar",1=undefined
+  search "" 0=""
+  hash "" 0=""
+28 * | * | * | * | * | :foo(baz)(.*) | * | * true
+28 true {pathname:"bazbar"}
+  protocol "" 0=""
+  username "" 0=""
+  password "" 0=""
+  hostname "" 0=""
+  port "" 0=""
+  pathname "bazbar" 0="bar",foo="baz"
+  search "" 0=""
+  hash "" 0=""
+29 * | * | * | * | * | :foo(baz)bar | * | * true
+29 true {pathname:"bazbar"}
+  protocol "" 0=""
+  username "" 0=""
+  password "" 0=""
+  hostname "" 0=""
+  port "" 0=""
+  pathname "bazbar" foo="baz"
+  search "" 0=""
+  hash "" 0=""
+30 * | * | * | * | * | */* | * | * false
+30 true {pathname:"foo/bar"}
+  protocol "" 0=""
+  username "" 0=""
+  password "" 0=""
+  hostname "" 0=""
+  port "" 0=""
+  pathname "foo/bar" 0="foo",1="bar"
+  search "" 0=""
+  hash "" 0=""
+31 * | * | * | * | * | */{*} | * | * false
+31 true {pathname:"foo/bar"}
+  protocol "" 0=""
+  username "" 0=""
+  password "" 0=""
+  hostname "" 0=""
+  port "" 0=""
+  pathname "foo/bar" 0="foo",1="bar"
+  search "" 0=""
+  hash "" 0=""
+32 * | * | * | * | * | */{*} | * | * false
+32 true {pathname:"foo/bar"}
+  protocol "" 0=""
+  username "" 0=""
+  password "" 0=""
+  hostname "" 0=""
+  port "" 0=""
+  pathname "foo/bar" 0="foo",1="bar"
+  search "" 0=""
+  hash "" 0=""
+33 * | * | * | * | * | *//* | * | * false
+33 false null
+34 * | * | * | * | * | /:foo. | * | * false
+34 true {pathname:"/bar."}
+  protocol "" 0=""
+  username "" 0=""
+  password "" 0=""
+  hostname "" 0=""
+  port "" 0=""
+  pathname "/bar." foo="bar"
+  search "" 0=""
+  hash "" 0=""
+35 * | * | * | * | * | /:foo.. | * | * false
+35 true {pathname:"/bar.."}
+  protocol "" 0=""
+  username "" 0=""
+  password "" 0=""
+  hostname "" 0=""
+  port "" 0=""
+  pathname "/bar.." foo="bar"
+  search "" 0=""
+  hash "" 0=""
+36 * | * | * | * | * | ./foo | * | * false
+36 true {pathname:"./foo"}
+  protocol "" 0=""
+  username "" 0=""
+  password "" 0=""
+  hostname "" 0=""
+  port "" 0=""
+  pathname "./foo" 
+  search "" 0=""
+  hash "" 0=""
+37 * | * | * | * | * | ../foo | * | * false
+37 true {pathname:"../foo"}
+  protocol "" 0=""
+  username "" 0=""
+  password "" 0=""
+  hostname "" 0=""
+  port "" 0=""
+  pathname "../foo" 
+  search "" 0=""
+  hash "" 0=""
+38 * | * | * | * | * | :foo./ | * | * false
+38 true {pathname:"bar./"}
+  protocol "" 0=""
+  username "" 0=""
+  password "" 0=""
+  hostname "" 0=""
+  port "" 0=""
+  pathname "bar./" foo="bar"
+  search "" 0=""
+  hash "" 0=""
+39 * | * | * | * | * | :foo../ | * | * false
+39 true {pathname:"bar../"}
+  protocol "" 0=""
+  username "" 0=""
+  password "" 0=""
+  hostname "" 0=""
+  port "" 0=""
+  pathname "bar../" foo="bar"
+  search "" 0=""
+  hash "" 0=""
+40 * | * | * | * | * | {/:foo}bar | * | * false
+40 true {pathname:"/bazbar"}
+  protocol "" 0=""
+  username "" 0=""
+  password "" 0=""
+  hostname "" 0=""
+  port "" 0=""
+  pathname "/bazbar" foo="baz"
+  search "" 0=""
+  hash "" 0=""
+41 * | * | * | * | * | /([[a-z]--a]) | * | * true
+41 false null
+42 * | * | * | * | * | /([[a-z]--a]) | * | * true
+42 true {pathname:"/z"}
+  protocol "" 0=""
+  username "" 0=""
+  password "" 0=""
+  hostname "" 0=""
+  port "" 0=""
+  pathname "/z" 0="z"
+  search "" 0=""
+  hash "" 0=""
+43 * | * | * | * | * | /([\d&&[0-1]]) | * | * true
+43 true {pathname:"/0"}
+  protocol "" 0=""
+  username "" 0=""
+  password "" 0=""
+  hostname "" 0=""
+  port "" 0=""
+  pathname "/0" 0="0"
+  search "" 0=""
+  hash "" 0=""
+44 * | * | * | * | * | /([\d&&[0-1]]) | * | * true
+44 false null

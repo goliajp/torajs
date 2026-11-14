@@ -1,0 +1,434 @@
+0 :café | * | * | * | * | * | * | * false
+0 true {protocol:"foo"}
+  protocol "foo" café="foo"
+  username "" 0=""
+  password "" 0=""
+  hostname "" 0=""
+  port "" 0=""
+  pathname "" 0=""
+  search "" 0=""
+  hash "" 0=""
+1 * | :café | * | * | * | * | * | * false
+1 true {username:"foo"}
+  protocol "" 0=""
+  username "foo" café="foo"
+  password "" 0=""
+  hostname "" 0=""
+  port "" 0=""
+  pathname "" 0=""
+  search "" 0=""
+  hash "" 0=""
+2 * | * | :café | * | * | * | * | * false
+2 true {password:"foo"}
+  protocol "" 0=""
+  username "" 0=""
+  password "foo" café="foo"
+  hostname "" 0=""
+  port "" 0=""
+  pathname "" 0=""
+  search "" 0=""
+  hash "" 0=""
+3 * | * | * | :café | * | * | * | * false
+3 true {hostname:"foo"}
+  protocol "" 0=""
+  username "" 0=""
+  password "" 0=""
+  hostname "foo" café="foo"
+  port "" 0=""
+  pathname "" 0=""
+  search "" 0=""
+  hash "" 0=""
+4 * | * | * | * | * | /:café | * | * false
+4 true {pathname:"/foo"}
+  protocol "" 0=""
+  username "" 0=""
+  password "" 0=""
+  hostname "" 0=""
+  port "" 0=""
+  pathname "/foo" café="foo"
+  search "" 0=""
+  hash "" 0=""
+5 * | * | * | * | * | * | :café | * false
+5 true {search:"foo"}
+  protocol "" 0=""
+  username "" 0=""
+  password "" 0=""
+  hostname "" 0=""
+  port "" 0=""
+  pathname "" 0=""
+  search "foo" café="foo"
+  hash "" 0=""
+6 * | * | * | * | * | * | * | :café false
+6 true {hash:"foo"}
+  protocol "" 0=""
+  username "" 0=""
+  password "" 0=""
+  hostname "" 0=""
+  port "" 0=""
+  pathname "" 0=""
+  search "" 0=""
+  hash "foo" café="foo"
+7 :℘ | * | * | * | * | * | * | * false
+7 true {protocol:"foo"}
+  protocol "foo" ℘="foo"
+  username "" 0=""
+  password "" 0=""
+  hostname "" 0=""
+  port "" 0=""
+  pathname "" 0=""
+  search "" 0=""
+  hash "" 0=""
+8 :㐀 | * | * | * | * | * | * | * false
+8 true {protocol:"foo"}
+  protocol "foo" 㐀="foo"
+  username "" 0=""
+  password "" 0=""
+  hostname "" 0=""
+  port "" 0=""
+  pathname "" 0=""
+  search "" 0=""
+  hash "" 0=""
+9 * | * | * | * | * | * | * | * false
+9 false null
+10 * | * | * | * | * | * | * | * false
+10 true {protocol:"cafe"}
+  protocol "cafe" 0="cafe"
+  username "" 0=""
+  password "" 0=""
+  hostname "" 0=""
+  port "" 0=""
+  pathname "" 0=""
+  search "" 0=""
+  hash "" 0=""
+11 foo-bar | * | * | * | * | * | * | * false
+11 true {protocol:"foo-bar"}
+  protocol "foo-bar" 
+  username "" 0=""
+  password "" 0=""
+  hostname "" 0=""
+  port "" 0=""
+  pathname "" 0=""
+  search "" 0=""
+  hash "" 0=""
+12 * | caf%C3%A9 | * | * | * | * | * | * false
+12 true {username:"café"}
+  protocol "" 0=""
+  username "caf%C3%A9" 
+  password "" 0=""
+  hostname "" 0=""
+  port "" 0=""
+  pathname "" 0=""
+  search "" 0=""
+  hash "" 0=""
+13 * | caf%C3%A9 | * | * | * | * | * | * false
+13 true {username:"café"}
+  protocol "" 0=""
+  username "caf%C3%A9" 
+  password "" 0=""
+  hostname "" 0=""
+  port "" 0=""
+  pathname "" 0=""
+  search "" 0=""
+  hash "" 0=""
+14 * | caf3%a9 | * | * | * | * | * | *
+14 false null
+15 * | * | caf%C3%A9 | * | * | * | * | * false
+15 true {password:"café"}
+  protocol "" 0=""
+  username "" 0=""
+  password "caf%C3%A9" 
+  hostname "" 0=""
+  port "" 0=""
+  pathname "" 0=""
+  search "" 0=""
+  hash "" 0=""
+16 * | * | caf3%a9 | * | * | * | * | *
+16 false null
+17 * | * | * | * |  | * | * | * false
+17 true {port:"80",protocol:"http"}
+  protocol "http" 0="http"
+  username "" 0=""
+  password "" 0=""
+  hostname "" 0=""
+  port "" 
+  pathname "" 0=""
+  search "" 0=""
+  hash "" 0=""
+18 http | * | * | * |  | * | * | * false
+18 true {port:"80",protocol:"http"}
+  protocol "http" 
+  username "" 0=""
+  password "" 0=""
+  hostname "" 0=""
+  port "" 
+  pathname "" 0=""
+  search "" 0=""
+  hash "" 0=""
+19 http | * | * | * | 80{20}? | * | * | * false
+19 false null
+20 http | * | * | * | 80 | * | * | * false
+20 false null
+21 constructor TypeError
+22 * | * | * | * | 80 | * | * | * false
+22 false null
+23 http{s}? | * | * | * | 80 | * | * | * false
+23 false null
+24 * | * | * | * | 80 | * | * | * false
+24 true {port:"80"}
+  protocol "" 0=""
+  username "" 0=""
+  password "" 0=""
+  hostname "" 0=""
+  port "80" 
+  pathname "" 0=""
+  search "" 0=""
+  hash "" 0=""
+25 * | * | * | * | 80 | * | * | * false
+25 true {port:"8\t0"}
+  protocol "" 0=""
+  username "" 0=""
+  password "" 0=""
+  hostname "" 0=""
+  port "80" 
+  pathname "" 0=""
+  search "" 0=""
+  hash "" 0=""
+26 * | * | * | * | 80 | * | * | * false
+26 true {port:"80x"}
+  protocol "" 0=""
+  username "" 0=""
+  password "" 0=""
+  hostname "" 0=""
+  port "80" 
+  pathname "" 0=""
+  search "" 0=""
+  hash "" 0=""
+27 * | * | * | * | 80 | * | * | * false
+27 true {port:"80?x"}
+  protocol "" 0=""
+  username "" 0=""
+  password "" 0=""
+  hostname "" 0=""
+  port "80" 
+  pathname "" 0=""
+  search "" 0=""
+  hash "" 0=""
+28 * | * | * | * | 80 | * | * | * false
+28 true {port:"80\\x"}
+  protocol "" 0=""
+  username "" 0=""
+  password "" 0=""
+  hostname "" 0=""
+  port "80" 
+  pathname "" 0=""
+  search "" 0=""
+  hash "" 0=""
+29 * | * | * | * | * | * | * | * false
+29 false null
+30 https | * | * | * | 443* | * | * | * false
+30 true {port:"4430",protocol:"https"}
+  protocol "https" 
+  username "" 0=""
+  password "" 0=""
+  hostname "" 0=""
+  port "4430" 0="0"
+  pathname "" 0=""
+  search "" 0=""
+  hash "" 0=""
+31 https | * | * | * | *443 | * | * | * false
+31 true {port:"1443",protocol:"https"}
+  protocol "https" 
+  username "" 0=""
+  password "" 0=""
+  hostname "" 0=""
+  port "1443" 0="1"
+  pathname "" 0=""
+  search "" 0=""
+  hash "" 0=""
+32 * | * | * | * | * | /foo/bar | * | * false
+32 true {pathname:"/foo/./bar"}
+  protocol "" 0=""
+  username "" 0=""
+  password "" 0=""
+  hostname "" 0=""
+  port "" 0=""
+  pathname "/foo/bar" 
+  search "" 0=""
+  hash "" 0=""
+33 * | * | * | * | * | /foo/baz | * | * false
+33 true {pathname:"/foo/bar/../baz"}
+  protocol "" 0=""
+  username "" 0=""
+  password "" 0=""
+  hostname "" 0=""
+  port "" 0=""
+  pathname "/foo/baz" 
+  search "" 0=""
+  hash "" 0=""
+34 * | * | * | * | * | /caf%C3%A9 | * | * false
+34 true {pathname:"/café"}
+  protocol "" 0=""
+  username "" 0=""
+  password "" 0=""
+  hostname "" 0=""
+  port "" 0=""
+  pathname "/caf%C3%A9" 
+  search "" 0=""
+  hash "" 0=""
+35 * | * | * | * | * | /caf%C3%A9 | * | * false
+35 true {pathname:"/café"}
+  protocol "" 0=""
+  username "" 0=""
+  password "" 0=""
+  hostname "" 0=""
+  port "" 0=""
+  pathname "/caf%C3%A9" 
+  search "" 0=""
+  hash "" 0=""
+36 * | * | * | * | * | /caf3%a9 | * | *
+36 false null
+37 * | * | * | * | * | /foo/bar | * | * false
+37 false null
+38 * | * | * | * | * | /bar | * | * false
+38 true {pathname:"/bar"}
+  protocol "" 0=""
+  username "" 0=""
+  password "" 0=""
+  hostname "" 0=""
+  port "" 0=""
+  pathname "/bar" 
+  search "" 0=""
+  hash "" 0=""
+39 * | * | * | * | * | * | q=caf%C3%A9 | * false
+39 true {search:"q=café"}
+  protocol "" 0=""
+  username "" 0=""
+  password "" 0=""
+  hostname "" 0=""
+  port "" 0=""
+  pathname "" 0=""
+  search "q=caf%C3%A9" 
+  hash "" 0=""
+40 * | * | * | * | * | * | q=caf%C3%A9 | * false
+40 true {search:"q=café"}
+  protocol "" 0=""
+  username "" 0=""
+  password "" 0=""
+  hostname "" 0=""
+  port "" 0=""
+  pathname "" 0=""
+  search "q=caf%C3%A9" 
+  hash "" 0=""
+41 * | * | * | * | * | * | q=caf3%a9 | *
+41 false null
+42 * | * | * | * | * | * | * | caf%C3%A9 false
+42 true {hash:"café"}
+  protocol "" 0=""
+  username "" 0=""
+  password "" 0=""
+  hostname "" 0=""
+  port "" 0=""
+  pathname "" 0=""
+  search "" 0=""
+  hash "caf%C3%A9" 
+43 * | * | * | * | * | * | * | caf%C3%A9 false
+43 true {hash:"café"}
+  protocol "" 0=""
+  username "" 0=""
+  password "" 0=""
+  hostname "" 0=""
+  port "" 0=""
+  pathname "" 0=""
+  search "" 0=""
+  hash "caf%C3%A9" 
+44 * | * | * | * | * | * | * | caf3%a9
+44 false null
+45 constructor TypeError
+46 * | * | * | bad | * | * | * | * false
+46 true {hostname:"bad"}
+  protocol "" 0=""
+  username "" 0=""
+  password "" 0=""
+  hostname "bad" 
+  port "" 0=""
+  pathname "" 0=""
+  search "" 0=""
+  hash "" 0=""
+47 constructor TypeError
+48 * | * | * | bad | * | * | * | * false
+48 true {hostname:"bad"}
+  protocol "" 0=""
+  username "" 0=""
+  password "" 0=""
+  hostname "bad" 
+  port "" 0=""
+  pathname "" 0=""
+  search "" 0=""
+  hash "" 0=""
+49 constructor TypeError
+50 constructor TypeError
+51 constructor TypeError
+52 constructor TypeError
+53 constructor TypeError
+54 * | * | * | bad | * | * | * | * false
+54 false null
+55 * | * | * | badhostname | * | * | * | * false
+55 true {hostname:"badhostname"}
+  protocol "" 0=""
+  username "" 0=""
+  password "" 0=""
+  hostname "badhostname" 
+  port "" 0=""
+  pathname "" 0=""
+  search "" 0=""
+  hash "" 0=""
+56 * | * | * | badhostname | * | * | * | * false
+56 true {hostname:"badhostname"}
+  protocol "" 0=""
+  username "" 0=""
+  password "" 0=""
+  hostname "badhostname" 
+  port "" 0=""
+  pathname "" 0=""
+  search "" 0=""
+  hash "" 0=""
+57 http | * | * | example.com | * | * | * | * false
+57 true "http://example.com/"
+  protocol "http" 
+  username "" 0=""
+  password "" 0=""
+  hostname "example.com" 
+  port "" 0=""
+  pathname "/" 0="/"
+  search "" 0=""
+  hash "" 0=""
+58 http | * | * | example.com | * | * | * | * false
+58 true "http://example.com/"
+  protocol "http" 
+  username "" 0=""
+  password "" 0=""
+  hostname "example.com" 
+  port "" 0=""
+  pathname "/" 0="/"
+  search "" 0=""
+  hash "" 0=""
+59 http | * | * | example.com | * | * | * | * false
+59 true "http://example.com/"
+  protocol "http" 
+  username "" 0=""
+  password "" 0=""
+  hostname "example.com" 
+  port "" 0=""
+  pathname "/" 0="/"
+  search "" 0=""
+  hash "" 0=""
+60 * | * | * | :domain(.*) | * | * | * | * false
+60 true {hostname:"localhost"}
+  protocol "" 0=""
+  username "" 0=""
+  password "" 0=""
+  hostname "localhost" domain="localhost"
+  port "" 0=""
+  pathname "" 0=""
+  search "" 0=""
+  hash "" 0=""

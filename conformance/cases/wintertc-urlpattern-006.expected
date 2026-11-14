@@ -1,0 +1,157 @@
+0 constructor TypeError
+1 constructor TypeError
+2 constructor TypeError
+3 constructor TypeError
+4 constructor TypeError
+5 constructor TypeError
+6 constructor TypeError
+7 * | * | * | * | * | /:℘ | * | * false
+7 true {pathname:"/foo"}
+  protocol "" 0=""
+  username "" 0=""
+  password "" 0=""
+  hostname "" 0=""
+  port "" 0=""
+  pathname "/foo" ℘="foo"
+  search "" 0=""
+  hash "" 0=""
+8 * | * | * | * | * | /:㐀 | * | * false
+8 true {pathname:"/foo"}
+  protocol "" 0=""
+  username "" 0=""
+  password "" 0=""
+  hostname "" 0=""
+  port "" 0=""
+  pathname "/foo" 㐀="foo"
+  search "" 0=""
+  hash "" 0=""
+9 * | * | * | * | * | %EF%BF%BD%20%EF%BF%BD | * | * false
+9 false null
+10 constructor TypeError
+11 * | * | * | * | * | :a󠄀b | * | * false
+11 false null
+12 * | * | * | * | * | test/:a𐑐b | * | * false
+12 true {pathname:"test/foo"}
+  protocol "" 0=""
+  username "" 0=""
+  password "" 0=""
+  hostname "" 0=""
+  port "" 0=""
+  pathname "test/foo" a𐑐b="foo"
+  search "" 0=""
+  hash "" 0=""
+13 constructor TypeError
+14 constructor TypeError
+15 * | * | * | * | * | * | * | * false
+15 true "https://example.com/"
+  protocol "https" 0="https"
+  username "" 0=""
+  password "" 0=""
+  hostname "example.com" 0="example.com"
+  port "" 0=""
+  pathname "/" 0="/"
+  search "" 0=""
+  hash "" 0=""
+16 * | * | * | * | * | * | * | * false
+16 true "https://example.com/"
+  protocol "https" 0="https"
+  username "" 0=""
+  password "" 0=""
+  hostname "example.com" 0="example.com"
+  port "" 0=""
+  pathname "/" 0="/"
+  search "" 0=""
+  hash "" 0=""
+17 * | * | * | * | * | * | * | * false
+17 true {}
+  protocol "" 0=""
+  username "" 0=""
+  password "" 0=""
+  hostname "" 0=""
+  port "" 0=""
+  pathname "" 0=""
+  search "" 0=""
+  hash "" 0=""
+18 * | * | * | * | * | * | * | * false
+18 true {}
+  protocol "" 0=""
+  username "" 0=""
+  password "" 0=""
+  hostname "" 0=""
+  port "" 0=""
+  pathname "" 0=""
+  search "" 0=""
+  hash "" 0=""
+19 * | * | * | * | * | /foo/bar | * | * false
+19 true {pathname:"/FOO/BAR"}
+  protocol "" 0=""
+  username "" 0=""
+  password "" 0=""
+  hostname "" 0=""
+  port "" 0=""
+  pathname "/FOO/BAR" 
+  search "" 0=""
+  hash "" 0=""
+20 * | * | * | * | * | * | * | * false
+20 true {pathname:"/FOO/BAR"}
+  protocol "" 0=""
+  username "" 0=""
+  password "" 0=""
+  hostname "" 0=""
+  port "" 0=""
+  pathname "/FOO/BAR" 0="/FOO/BAR"
+  search "" 0=""
+  hash "" 0=""
+21 https | * | * | example.com | 8080 | /foo | bar | baz false
+21 true {baseURL:"https://example.com:8080",hash:"BAZ",pathname:"/FOO",search:"BAR"}
+  protocol "https" 
+  username "" 0=""
+  password "" 0=""
+  hostname "example.com" 
+  port "8080" 
+  pathname "/FOO" 
+  search "BAR" 
+  hash "BAZ" 
+22 https | * | * | example.com | 8080 | /foo | bar | baz false
+22 true {baseURL:"https://example.com:8080",hash:"BAZ",pathname:"/FOO",search:"BAR"}
+  protocol "https" 
+  username "" 0=""
+  password "" 0=""
+  hostname "example.com" 
+  port "8080" 
+  pathname "/FOO" 
+  search "BAR" 
+  hash "BAZ" 
+23 constructor TypeError
+24 constructor TypeError
+25 constructor TypeError
+26 * | * | * | * | * | /:foo((?<x>a)) | * | * true
+26 true {pathname:"/a"}
+  protocol "" 0=""
+  username "" 0=""
+  password "" 0=""
+  hostname "" 0=""
+  port "" 0=""
+  pathname "/a" foo="a"
+  search "" 0=""
+  hash "" 0=""
+27 * | * | * | * | * | /foo/(bar(?<x>baz)) | * | * true
+27 true {pathname:"/foo/barbaz"}
+  protocol "" 0=""
+  username "" 0=""
+  password "" 0=""
+  hostname "" 0=""
+  port "" 0=""
+  pathname "/foo/barbaz" 0="barbaz"
+  search "" 0=""
+  hash "" 0=""
+28 * | * | * | * | * | /:𠀀 | * | * false
+28 true {pathname:"/foo"}
+  protocol "" 0=""
+  username "" 0=""
+  password "" 0=""
+  hostname "" 0=""
+  port "" 0=""
+  pathname "/foo" 𠀀="foo"
+  search "" 0=""
+  hash "" 0=""
