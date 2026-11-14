@@ -1,11 +1,9 @@
 // An `any` member of an object literal whose declared type is an
-// object layout takes what a `let` of that type takes: an instance of
-// the class keeps its identity, a dynamic object of the layout's fields
-// is copied, and a cell of another layout (an instance of another
-// class, a literal without the fields) is refused with a TypeError,
-// since the member is read and released at its declared layout. bun
-// keeps any of them as it is (`true:false:true true:false:false` on the
-// first line), so this case is checked against its .expected.
+// object layout: an instance of the class keeps its identity, and so
+// does a literal without the fields (the class field then reads it by
+// name, as bun keeps it). An instance of another class is still refused
+// with a TypeError where bun keeps it as it is (`true:false:true` first
+// on the first line), so this case is checked against its .expected.
 class W {
   a: number
   b: number
