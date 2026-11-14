@@ -199,6 +199,12 @@ impl<'a> LowerCtx<'a> {
         // runtime-dispatched iterable through the unified
         // iteration protocol. The result is an owned temp —
         // extend copies + rc_incs the slots, so drop after.
+        // a generator or another iterable object: §13.2.4.1 walks it
+        // through GetIterator, which the any-lane loop runs off a box
+        if matches!(src_ty, Type::Obj(_)) {
+            src_op = self.box_to_any(src_op);
+            src_ty = Type::Any;
+        }
         if matches!(src_ty, Type::Any) {
             let any_src = src_op;
             src_op = crate::ssa_lower_arr_from_any::emit(self, any_src);
