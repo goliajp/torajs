@@ -1,7 +1,8 @@
 //! The tests that make a decode out of `any` exact
 //! ([`Scan::proven_fit`](super::Scan::proven_fit)): a boxed adapter's
 //! layout test, and a split call's class tag test
-//! (`any_split::class_slot`), read back off the SSA.
+//! (`any_split::class_slot`), read back off the SSA; and the runtime
+//! calls whose answer is exact ([`EXACT`]).
 
 use crate::ssa::id_hash::{HashMap, HashSet};
 use crate::ssa::{
@@ -9,11 +10,29 @@ use crate::ssa::{
     ValueId,
 };
 use crate::ssa_lower_call_terminal::any_split::class_slot::{HDR_WORD_MASK, HDR_WORD_OFF};
+use crate::ssa_lower_intrinsics_any_cast::{MEMBERS_CAST, MEMBERS_OWN_CAST, OWN_CAST};
+
+/// The runtime calls whose answer is a cell of the slot's layout or of
+/// one extending it, or null: a typed catch's take of the thrown value,
+/// whose class the catch inference proved or the binding's class tag
+/// test admitted (`ssa_lower_stmt_try::bind`); and the object casts
+/// with no crossing flag, which pass a cell as it is only where
+/// `__torajs_anyv_struct_fits` answers for it and otherwise copy into a
+/// fresh cell of the slot's own layout (`torajs-anyvalue::anyv_cast`).
+pub(super) const EXACT: [&str; 5] = [
+    "__torajs_throw_take",
+    "__torajs_anyv_cast_obj",
+    MEMBERS_CAST,
+    OWN_CAST,
+    MEMBERS_OWN_CAST,
+];
 
 #[derive(Default)]
 pub(super) struct Proven {
     /// The `any` values an adapter's layout test answered for.
     tested: HashSet<ValueId>,
+    /// The answers of the [`EXACT`] calls.
+    answered: HashSet<ValueId>,
     /// Each `PtrToInt` result by the value it took the bits of.
     bits_of: HashMap<ValueId, ValueId>,
     /// The bits behind each bare pointer made of them, each class word
@@ -38,9 +57,14 @@ impl Proven {
         f: &Function,
         result: Option<ValueId>,
         kind: &InstKind,
-        fits: &[FuncId],
+        (fits, exact): (&[FuncId], &[FuncId]),
     ) {
         if let InstKind::Call(fid, args) = kind {
+            if let Some(v) = result
+                && exact.contains(fid)
+            {
+                self.answered.insert(v);
+            }
             if fits.contains(fid)
                 && let Some(Operand::Value(av)) = args.first()
             {
@@ -118,6 +142,11 @@ impl Proven {
                 self.entered_on.insert(*then_blk, *c);
             }
         }
+    }
+
+    /// `v` is the answer of an [`EXACT`] call.
+    pub(super) fn answered(&self, v: ValueId) -> bool {
+        self.answered.contains(&v)
     }
 
     /// `bits` are the bits of an `any` a boxed adapter's layout test

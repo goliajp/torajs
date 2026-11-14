@@ -28,14 +28,13 @@
 //! `Scan::lays`, which records the path (`paths`); one that does not is
 //! a slot left closed while it holds a foreign cell.
 //!
-//! A boxed adapter decodes an `any` argument into a cell or array
-//! slot only on the path where `__torajs_anyv_struct_fits` /
-//! `__torajs_anyv_arr_fits` answered for it (the non-fitting path
-//! goes to the all-`any` twin), and a split call into a class slot
-//! only where the cell's class tag is one of the class's or its
-//! subclasses' (`proven`), so those decodes are exact
-//! (`Scan::proven_fit`, which records the extending layouts the test
-//! admits as paths); every other decode out of `any` opens.
+//! A boxed adapter decodes an `any` into a cell or array slot only
+//! where `__torajs_anyv_struct_fits` / `__torajs_anyv_arr_fits` answered
+//! for it, a split call into a class slot only where the cell's class
+//! tag is the class's or a subclass's (`proven`), and a typed catch's
+//! take and an object cast with no crossing flag answer such cells
+//! (`proven::EXACT`): each is exact, recording the extending layouts as
+//! paths (`Scan::proven_fit`). Every other decode out of `any` opens.
 
 use crate::ssa::id_hash::HashMap;
 use std::cell::RefCell;
@@ -80,7 +79,7 @@ struct Scan<'a> {
     envs: &'a EnvLayouts,
     alloc: Option<usize>,
     box_alloc: Option<usize>,
-    fits: &'a [FuncId],
+    fits: (&'a [FuncId], &'a [FuncId]),
     allocas: HashMap<ValueId, Type>,
     global_refs: HashMap<ValueId, &'a str>,
     /// Each array cell's data pointer, by the array it was read from.
@@ -233,6 +232,7 @@ impl Scan<'_> {
                 let callee = &self.module.funcs[fid.0 as usize];
                 Some(fid.0 as usize) == self.alloc
                     || (!callee.blocks.is_empty() && self.answered_as(sid, callee.ret))
+                    || self.exact_answer(fid, Type::Obj(sid))
             }
             InstKind::Load(_, Operand::Value(p), off) => self.read_as(sid, *p, *off),
             InstKind::LoadDyn(_, Operand::Value(p), _)

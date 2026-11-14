@@ -165,6 +165,7 @@ pub(super) struct Flow<'a> {
     alloc: Option<usize>,
     box_alloc: Option<usize>,
     fits: Vec<FuncId>,
+    exact: Vec<FuncId>,
     open: Vec<bool>,
     paths: RefCell<Paths>,
     pins: Option<Watch>,
@@ -175,10 +176,12 @@ impl<'a> Flow<'a> {
         let globals = (module.data_globals.iter())
             .map(|g| (g.name.as_str(), g.ty))
             .collect();
-        let fits = (module.funcs.iter().enumerate())
-            .filter(|(_, f)| FITS.contains(&f.name.as_str()))
-            .map(|(i, _)| FuncId(i as u32))
-            .collect();
+        let named = |names: &[&str]| {
+            (module.funcs.iter().enumerate())
+                .filter(|(_, f)| names.contains(&f.name.as_str()))
+                .map(|(i, _)| FuncId(i as u32))
+                .collect()
+        };
         Flow {
             module,
             envs,
@@ -186,7 +189,8 @@ impl<'a> Flow<'a> {
             globals,
             alloc: module.funcs.iter().position(|f| f.name == OBJ_ALLOC),
             box_alloc: module.funcs.iter().position(|f| f.name == BOX_ALLOC),
-            fits,
+            fits: named(&FITS),
+            exact: named(&super::proven::EXACT),
             open: vec![false; module.struct_layouts.len()],
             paths: RefCell::new(Paths::default()),
             pins: None,
@@ -219,7 +223,7 @@ impl<'a> Flow<'a> {
                 envs: self.envs,
                 alloc: self.alloc,
                 box_alloc: self.box_alloc,
-                fits: &self.fits,
+                fits: (&self.fits, &self.exact),
                 allocas: HashMap::default(),
                 global_refs: HashMap::default(),
                 data_of: HashMap::default(),
