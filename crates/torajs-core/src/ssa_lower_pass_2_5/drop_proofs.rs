@@ -44,6 +44,7 @@ mod acyclic;
 mod asleep;
 mod exposed;
 mod inline;
+mod prefix;
 mod stats;
 #[cfg(test)]
 mod tests;
@@ -63,7 +64,8 @@ use crate::ssa_lower_emit_drop_value::class_drop_fill::{DropHooks, Test};
 pub(crate) use asleep::{asleep, woken as asleep_woken};
 pub(crate) use inline::{Site as InlineSite, sites as inline_sites};
 
-use super::cell_slot_flow::{EnvLayouts, is_prefix};
+use super::cell_slot_flow::EnvLayouts;
+use prefix::{extended, reach};
 
 const OBJ_ALLOC: &str = "__torajs_obj_alloc";
 
@@ -241,31 +243,6 @@ fn verdicts(
         out.insert(sid, (v, hooked));
     }
     Ok(out)
-}
-
-/// `sid` and every sid a prefix path leads to from it (`down`: the
-/// layouts its cells are read as) or from which one leads to it.
-fn reach(widens: &[(StructId, StructId)], sid: u32, down: bool) -> Vec<u32> {
-    let mut seen = vec![sid];
-    let mut i = 0;
-    while i < seen.len() {
-        let at = seen[i];
-        for (wide, narrow) in widens {
-            let (from, to) = if down { (wide, narrow) } else { (narrow, wide) };
-            if from.0 == at && !seen.contains(&to.0) {
-                seen.push(to.0);
-            }
-        }
-        i += 1;
-    }
-    seen
-}
-
-/// Some other layout extends `sid`'s by field name, or repeats it.
-fn extended(module: &Module, sid: u32) -> bool {
-    let layouts = &module.struct_layouts;
-    let base = &layouts[sid as usize];
-    (layouts.iter().enumerate()).any(|(i, l)| i != sid as usize && is_prefix(base, l))
 }
 
 /// Every cell typed `sid` that a running function makes is an
