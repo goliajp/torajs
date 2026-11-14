@@ -1,0 +1,11 @@
+ws1 write 1
+locked source true false
+locked dest true false
+not a stream true
+bad signal true
+rs4 cancel true
+p1 done false
+ws1 write 2
+p4 rejected true
+ws1 close
+ws1 closed by hand

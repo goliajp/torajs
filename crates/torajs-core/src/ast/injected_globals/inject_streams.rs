@@ -8,6 +8,9 @@
 //! - the writable group: `WritableStream`,
 //!   `WritableStreamDefaultWriter`, `WritableStreamDefaultController`
 //!   ([`super::streams_writable_src`], [`super::streams_writable_api_src`]);
+//! - `pipeTo`, for a program with the readable group that spells it
+//!   ([`super::streams_pipe_src`]); it follows a signal only when the
+//!   program has the abort classes, and never brings them;
 //! - `CountQueuingStrategy` and `ByteLengthQueuingStrategy`, each on
 //!   its own ([`super::streams_queue_src`]).
 //!
@@ -17,6 +20,7 @@
 //! ([`super::streams_ann`]).
 
 use super::super::{Ast, toplevel_binds};
+use super::streams_pipe_src as pipe;
 use super::streams_queue_src::{BYTE_SRC, COUNT_SRC, QUEUE_SRC};
 use super::streams_readable_api_src::READABLE_SRC;
 use super::streams_readable_src::READABLE_OPS_SRC;
@@ -42,11 +46,12 @@ pub(super) fn spelled(n: &str) -> bool {
     )
 }
 
-/// Run only for a program that spells one of the names; answers the
-/// names the injected classes are declared as, for structuredClone's
-/// DataCloneError.
+/// Run only for a program that spells one of the names; `signal` is the
+/// name the injected `AbortSignal` class is declared as, when the
+/// program has one. Answers the names the injected classes are
+/// declared as, for structuredClone's DataCloneError.
 #[inline(never)]
-pub(super) fn inject(ast: &mut Ast) -> Vec<&'static str> {
+pub(super) fn inject(ast: &mut Ast, signal: Option<&'static str>) -> Vec<&'static str> {
     let free = super::super::free_vars::free_vars_of_body(ast, &[], &ast.stmts);
     let read = |name: &str| {
         super::reads_through_global_object(ast, name) || free.iter().any(|n| n == name)
@@ -62,20 +67,24 @@ pub(super) fn inject(ast: &mut Ast) -> Vec<&'static str> {
     if readable || writable {
         src.push_str(QUEUE_SRC);
     }
+    let w_stream = writable.then(|| Binding::of(ast, W_STREAM, "__WritableStream"));
+    let (pipe_method, pipe_ops) = match readable && spells_pipe_to(ast) {
+        true => pipe_src(w_stream.as_ref().map(|b| b.class), signal),
+        false => (String::new(), String::new()),
+    };
     if readable {
         let s = Binding::of(ast, R_STREAM, "__ReadableStream");
         let r = Binding::of(ast, R_READER, "__ReadableStreamDefaultReader");
         let c = Binding::of(ast, R_CTL, "__ReadableStreamDefaultController");
         src.push_str(READABLE_OPS_SRC);
-        let api = (READABLE_SRC.replace("$PIPE", ""))
+        let api = (READABLE_SRC.replace("$PIPE", &pipe_method))
             .replace("$RSTREAM", s.class)
             .replace("$RREADER", r.class)
             .replace("$RCTL", c.class);
         src.push_str(&api);
         classes.extend([s, r, c]);
     }
-    if writable {
-        let s = Binding::of(ast, W_STREAM, "__WritableStream");
+    if let Some(s) = w_stream {
         let w = Binding::of(ast, W_WRITER, "__WritableStreamDefaultWriter");
         let c = Binding::of(ast, W_CTL, "__WritableStreamDefaultController");
         src.push_str(&WRITABLE_OPS_SRC.replace("$WS_ABORT_SIGNAL", ""));
@@ -86,6 +95,7 @@ pub(super) fn inject(ast: &mut Ast) -> Vec<&'static str> {
         src.push_str(&api);
         classes.extend([s, w, c]);
     }
+    src.push_str(&pipe_ops);
     for (on, name, hidden, kind_src, slot) in [
         (count, COUNT, "__CountQueuingStrategy", COUNT_SRC, "$COUNTQ"),
         (
@@ -116,6 +126,41 @@ pub(super) fn inject(ast: &mut Ast) -> Vec<&'static str> {
     classes.iter().map(|b| b.class).collect()
 }
 
+/// The `pipeTo` method for the readable class and the operations it
+/// runs on, given the names the writable and the abort signal classes
+/// are declared as.
+fn pipe_src(w_stream: Option<&str>, signal: Option<&str>) -> (String, String) {
+    let Some(w) = w_stream else {
+        return (pipe::PIPE_NONE_SRC.to_string(), String::new());
+    };
+    let (check, start, off) = match signal {
+        Some(_) => (
+            pipe::PIPE_SIGNAL_CHECK,
+            pipe::PIPE_SIGNAL_START,
+            pipe::PIPE_SIGNAL_OFF,
+        ),
+        None => (pipe::PIPE_NO_SIGNAL_CHECK, "", ""),
+    };
+    let method = (pipe::PIPE_SRC.replace("$PIPE_SIGNAL_CHECK", check)).replace("$WSTREAM", w);
+    let ops =
+        (pipe::PIPE_OPS_SRC.replace("$PIPE_SIGNAL_START", start)).replace("$PIPE_SIGNAL_OFF", off);
+    match signal {
+        Some(s) => (method.replace("$S", s), ops.replace("$S", s)),
+        None => (method, ops),
+    }
+}
+
+/// The program spells `pipeTo` as a member or a string, the ways a read
+/// of the method is written.
+fn spells_pipe_to(ast: &Ast) -> bool {
+    use super::super::Expr;
+    ast.exprs.iter().any(|e| match e {
+        Expr::Member { name, .. } | Expr::OptChain { name, .. } => name == "pipeTo",
+        Expr::String(s) => s == "pipeTo",
+        _ => false,
+    })
+}
+
 /// The name an injected class is declared as.
 struct Binding {
     class: &'static str,
@@ -142,7 +187,7 @@ mod tests {
     fn injected(src: &str) -> (Vec<&'static str>, Ast) {
         let tokens = lexer::tokenize(src).expect("lexes");
         let mut ast: Ast = parser::parse(src, &tokens).expect("parses");
-        let classes = inject(&mut ast);
+        let classes = inject(&mut ast, None);
         (classes, ast)
     }
 

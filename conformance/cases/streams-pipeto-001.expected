@@ -1,0 +1,8 @@
+locked true true
+sink close a,b,c
+resolved undefined false false
+slow write 1
+slow write 2
+slow write 3
+ws2 close
+rs2 done 4

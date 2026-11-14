@@ -1,0 +1,7 @@
+ws1 write x
+ws3 abort true
+p3 rejected true
+ws1 abort true
+p1 rejected true false
+p2 rejected true false
+ws2 still writable

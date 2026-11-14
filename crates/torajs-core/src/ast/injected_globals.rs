@@ -129,7 +129,7 @@ pub fn inject_web_globals(ast: &mut Ast) {
         blob |= blobs;
     }
     if streams {
-        platform.extend(inject_streams::inject(ast));
+        platform.extend(inject_streams::inject(ast, None));
     }
     let sclone = (sclone || timing) && inject_structured_clone::read_free(ast);
     let copy = (blob.then(|| inject_blob::inject(ast, sclone)).flatten()).unwrap_or_default();
@@ -361,6 +361,7 @@ pub(in crate::ast) use inject_fetch::written as fetch_written;
 mod response;
 mod response_src;
 mod streams_ann;
+mod streams_pipe_src;
 mod streams_queue_src;
 mod streams_readable_api_src;
 mod streams_readable_src;
