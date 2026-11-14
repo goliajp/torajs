@@ -2,13 +2,14 @@
 //! module settles (`class_drop_fill::DropHooks`).
 //!
 //! The tag test hands a cell of another layout to the runtime's walk
-//! over its own tag's row. A class sid is *closed* when every cell a
-//! slot of it can hold is one its own factory made: no slot of it is
-//! open to a cell of another layout (`cell_slot_flow`), no other layout
-//! extends or repeats its fields (a subclass, a literal of its shape),
-//! and every allocation typed as it is stamped with one of its tags,
-//! none decoded out of bits or named as a global (the undefined
-//! sentinel aside, which its own test still catches).
+//! over its own tag's row. A sid (a class's or an object-literal
+//! shape's) is *closed* when every cell a slot of it can hold is one
+//! its own factory made: no slot of it is open to a cell of another
+//! layout (`cell_slot_flow`), no other layout extends or repeats its
+//! fields (a subclass, a literal of its shape), and every allocation
+//! typed as it is stamped with one of its tags, none decoded out of
+//! bits or named as a global (the undefined sentinel aside, which its
+//! own test still catches).
 //!
 //! A worklist release (a sid whose fields hold the sid) tests every
 //! cell it takes for the undefined sentinel. A closed and sealed sid's
@@ -19,12 +20,12 @@
 //! The props test releases an expando bag, the WeakRef test tells the
 //! registry a target died. Only the runtime gives a cell a bag or a
 //! WeakRef, and only a cell that reached it as a value ([`exposed`]).
-//! A class sid is *sealed* when no slot of it is open to a cell of
-//! another layout (`cell_slot_flow`) and no layout its cells can be
-//! read as (along the prefix paths `cell_slot_flow` records), nor one
-//! whose cells can reach its slots, is exposed.
+//! A sid is *sealed* when no slot of it is open to a cell of another
+//! layout (`cell_slot_flow`) and no layout its cells can be read as
+//! (along the prefix paths `cell_slot_flow` records), nor one whose
+//! cells can reach its slots, is exposed.
 //!
-//! A release fn buffers a class cell whose count stays above zero as
+//! A release fn buffers a cell whose count stays above zero as
 //! a cycle root and tests a dying one for the buffer's flag. A sid
 //! whose cells no cycle can pass through, and that nothing but its
 //! release fn could buffer ([`acyclic`]), needs neither.
@@ -181,7 +182,7 @@ fn verdicts(
             continue;
         }
         let hooked = sids.contains(&sid);
-        let base = hooks.class_sids.contains(&sid) && !open[sid as usize];
+        let base = !open[sid as usize];
         let sealed = base
             && reach(&widens, sid, false).iter().all(|w| {
                 reach(&widens, *w, true)

@@ -36,7 +36,10 @@ pub(crate) fn class_drop_fid(ctx: &LowerCtx<'_>, sid: StructId) -> Option<FuncId
 }
 
 /// Reserve a `__drop_<C>` FuncId for every class sid whose layout holds
-/// an `Obj` field. A generic class has no alias sid and its
+/// an `Obj` field, then for every object-literal shape a type alias
+/// names that does: its cells sit on cycles as a class instance's do,
+/// and the release fn is where the whole-program proofs settle the
+/// cycle hooks. A generic class has no alias sid and its
 /// specializations are not class names, so neither takes part.
 pub(crate) fn run(
     ast: &Ast,
@@ -48,9 +51,14 @@ pub(crate) fn run(
 ) -> Vec<ClassDropFn> {
     let mut class_names: Vec<&String> = ast.class_parents.keys().collect();
     class_names.sort();
+    let mut shape_names: Vec<&String> = (aliases.keys())
+        .filter(|n| !ast.class_parents.contains_key(*n))
+        .filter(|n| (n.chars()).all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '$'))
+        .collect();
+    shape_names.sort();
     let mut seen: HashSet<u32> = HashSet::new();
     let mut out = Vec::new();
-    for cname in class_names {
+    for cname in class_names.into_iter().chain(shape_names) {
         let Some(Type::Obj(sid)) = aliases.get(cname) else {
             continue;
         };
