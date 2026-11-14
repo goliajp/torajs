@@ -64,10 +64,10 @@ unsafe fn settle_head(fetch: Box<Fetch>, mut msg: Message, status: i64, whole: b
         return;
     }
     if whole {
-        return unsafe { body_arrived(fetch, Ok(body)) };
+        return unsafe { body_arrived(&fetch, Ok(body)) };
     }
     let id = hop_of(fetch.promise as usize).unwrap_or(u32::MAX);
-    let sink = Box::new(move |o: BodyOutcome| unsafe { body_arrived(fetch, o) });
+    let sink = Box::new(move |o: BodyOutcome| unsafe { body_arrived(&fetch, o) });
     // the sink never runs inside attach_body(); one that comes back
     // drops the request
     drop(torajs_net_rt::attach_body(id, sink));
@@ -79,7 +79,7 @@ unsafe fn settle_head(fetch: Box<Fetch>, mut msg: Message, status: i64, whole: b
 ///
 /// # Safety
 /// Runs from the net source's ready job, or from [`settle_head`].
-unsafe fn body_arrived(fetch: Box<Fetch>, outcome: BodyOutcome) {
+unsafe fn body_arrived(fetch: &Fetch, outcome: BodyOutcome) {
     let body = match outcome {
         Ok(bytes) => bytes,
         Err(_) => {

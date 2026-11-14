@@ -30,7 +30,7 @@ pub(crate) fn try_lower_proto_link_fresh(
     let proto_link_fresh = ctx.intrinsics.proto_link_fresh;
     ctx.f.append_void(
         cur_block,
-        InstKind::Call(proto_link_fresh, vec![sub_op.clone(), super_op.clone()]),
+        InstKind::Call(proto_link_fresh, vec![sub_op, super_op]),
     );
     // a cell another class's init minted is read off the registry
     // (`proto_get`), which hands out a reference of its own
