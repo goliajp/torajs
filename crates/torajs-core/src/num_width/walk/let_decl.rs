@@ -27,11 +27,7 @@ impl Analysis<'_> {
             // (escape.rs).
             self.seed_any_face(key, ann, true);
         }
-        // ②.7 — JSON.parse targets: runtime data, every number-domain
-        // face seeds F64 (see json_seed.rs).
-        if self.is_json_parse(init) {
-            self.json_parse_seed(key, type_ann);
-        } else if let Some(ann) = self.asserted_any_ann(init) {
+        if let Some(ann) = self.asserted_any_ann(init) {
             self.any_binding_seed(init, key, &ann);
         } else if let Some(ann) = type_ann
             && self.expr_types.get(&init) == Some(&crate::check::Type::Any)
@@ -49,18 +45,36 @@ impl Analysis<'_> {
 
     /// An `any` value bound to, or assigned into, the binding `key`
     /// annotated `ann`: its number faces are cast as an object read
-    /// off the any side is (`any_object_seed`), and an array face
-    /// escapes the binding's class (W-ESC), since the value is the
-    /// array the any side holds (`const s: string[] = r`, `r` a split
-    /// on an `any` receiver): the binding shares that cell with boxed
-    /// slots, so `s === r` and a write through either is seen through
-    /// the other, where a decode-copy would detach them.
+    /// off the any side is (`any_object_seed`), and an array or object
+    /// face escapes the binding's class (W-ESC), since the value is the
+    /// one the any side holds (`const s: string[] = r`, `r` a split on
+    /// an `any` receiver; `const c: Cfg = JSON.parse(t)`): the binding
+    /// shares that cell with boxed slots, so `s === r` and a write
+    /// through either is seen through the other, and so are the arrays
+    /// an object holds (`c.items.map(cb)` hands `cb` whatever the any
+    /// side left there).
     pub(super) fn any_binding_seed(&mut self, site: ExprId, key: SlotKeyId, ann: &str) {
         self.any_object_seed(site, key, ann);
-        if super::super::alias::named_ref(ann).is_some_and(|(_, depth)| depth > 0)
-            && !self.is_idle(site)
-        {
+        if !self.is_idle(site) {
+            self.escape_cells(key, ann, &mut Vec::new());
+        }
+    }
+
+    /// Escape the slot `key` of type `ann` when it holds an array, and
+    /// every array field below it when it holds an object, at any depth.
+    fn escape_cells(&mut self, key: SlotKeyId, ann: &str, seen: &mut Vec<String>) {
+        let ann = crate::check_type_ann::strip_nullish(ann).trim();
+        if super::super::alias::named_ref(ann).is_some_and(|(_, depth)| depth > 0) {
             self.escape_only_seeds.push(key);
+            return;
+        }
+        if seen.iter().any(|s| s == ann) {
+            return;
+        }
+        seen.push(ann.to_string());
+        for (fname, fann) in self.object_fields(ann) {
+            let fk = self.keys.field(key, &fname);
+            self.escape_cells(fk, &fann, seen);
         }
     }
 }

@@ -1,8 +1,8 @@
-// an `any` value written into an annotated binding is cast to that
-// binding's own annotation: one whose initializer is a JSON.parse call,
-// one an inner block's same-named binding shadowed for a while, one a
-// closure or a generator captures, one a loop makes per iteration, one
-// the body of a top-level loop declares
+// an `any` value written into an annotated binding is held as it is,
+// whatever the binding's own annotation: one whose initializer is a
+// JSON.parse call, one an inner block's same-named binding shadowed for
+// a while, one a closure or a generator captures, one a loop makes per
+// iteration, one the body of a top-level loop declares
 
 type P = { x: number; y: string };
 type H = { b: { items: P[] } };

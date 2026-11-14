@@ -1,15 +1,11 @@
 // `const v: T = JSON.parse(text)` with a user-written T: the text
-// parses first (a SyntaxError when it is not JSON), and only then is
-// the value checked against T, as a cast of the user's own type: a
-// value without T's shape is a TypeError at the declaration. Each
-// probe below reads the value the way that makes bun throw a
-// TypeError too, so the two print the same line; tr throws earlier.
+// parses (a SyntaxError when it is not JSON) and the binding holds the
+// value as it is; the annotation checks nothing at run time. A value
+// without T's shape throws a TypeError only where the program uses it
+// the way the value cannot answer: each probe below reads it so.
 //
-// A class slot: a parsed object with the class's fields becomes an
-// instance of the class (any-into-class-slot-dynobj-001); one without
-// them is the TypeError. bun does not throw at the declaration (the
-// annotation is erased there); the probe calls a method, so bun throws
-// the same TypeError one statement later.
+// A class slot: a parsed object is no instance of the class, so calling
+// one of the class's methods on it is the TypeError.
 class P {
   x: number;
   constructor(x: number) {
@@ -26,8 +22,8 @@ try {
 } catch (e) {
   console.log("class slot", e instanceof TypeError);
 }
-// an array of a class: the empty array fits, an element without the
-// class's fields does not
+// an array of a class: the empty array has no element to call, an
+// element has none of the class's methods
 function classArr(t: string): void {
   try {
     const ps: P[] = JSON.parse(t);
@@ -62,7 +58,7 @@ nested('{"q":{"x":1,"y":"ab"},"tag":"t"}');
 nested('{"tag":"t","q":{"y":"ab","x":1.25}}');
 nested('{"q":{"x":2,"y":"abc","z":true},"tag":"u","more":[1,{"k":null}]}');
 nested(' { "tag" : "w" , "q" : { "y" : "" , "x" : -3e2 } } ');
-// a missing field is a TypeError, caught where it is declared
+// a missing field is a TypeError where the probe reads through it
 nested('{"q":{"x":1},"tag":"t"}');
 nested('{"q":{},"tag":"t"}');
 nested('{"tag":"t"}');
@@ -73,7 +69,7 @@ nested('{"q":3,"tag":"t"}');
 nested('{"q":null,"tag":"t"}');
 nested("[]");
 // text that is not JSON is a SyntaxError, even where a field before
-// the error already failed the type
+// the error does not have the type's shape
 nested('{"q":{"x":1,"y":"a"}');
 nested('{"q":{"x":1,"y":"a"},"tag":');
 nested('{"q":{"x":1},"tag":');
@@ -127,7 +123,7 @@ num("4.5");
 num('"5"');
 num("[4]");
 
-// the error is a real TypeError, delivered before the next statement
+// the error is a real TypeError, thrown where the value is used
 function first(t: string): string {
   const q: Q = JSON.parse(t);
   return q.y.toUpperCase();
@@ -140,7 +136,7 @@ for (const t of ['{"x":1,"y":"ok"}', '{"x":2}', '{"y":"ab","x":3}']) {
   }
 }
 
-// a value built by the any-lane retry is an ordinary value of its type
+// a top-level binding holding a parsed value reads and writes it by name
 const late: N = JSON.parse('{"tag":"z","q":{"y":"yy","x":7}}');
 late.q.x += 1;
 late.tag = late.tag + late.q.y;

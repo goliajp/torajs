@@ -164,6 +164,14 @@ fn non_any_recv_admitted(ctx: &LowerCtx<'_>, callee: ExprId, obj: &ExprId, name:
         ctx.expr_types.get(obj),
         Some(crate::check::Type::Union(_) | crate::check::Type::Array(_))
     ) && crate::ssa_lower_any_call::callee_slot_is_any(ctx, slot_expr);
+    // a property or an element read off such a slot (`c.items.push(v)`,
+    // `n.q.x.toFixed(1)` with `c` / `n` an annotated binding holding a
+    // parsed object): the read answers an any whatever the checker
+    // typed it, so no typed lane holds the receiver it needs
+    let read_off_any_slot = matches!(
+        ctx.ast.get_expr(slot_expr),
+        Expr::Member { .. } | Expr::Index { .. }
+    ) && reads_any_slot(ctx, slot_expr);
     // a type asserted on the read (`(c.m as F)()`, `(c.m as any as F)()`)
     // keeps the Reference (§13.2.10), so the call reads the property off
     // the receiver and calls it with the receiver as `this`; the asserted
@@ -173,6 +181,7 @@ fn non_any_recv_admitted(ctx: &LowerCtx<'_>, callee: ExprId, obj: &ExprId, name:
         || asserted
         || object_in_any_slot
         || union_in_any_slot
+        || read_off_any_slot
         || builtin_mv
         || ns_static_fn
         || builtin_ctor_fn
@@ -182,4 +191,15 @@ fn non_any_recv_admitted(ctx: &LowerCtx<'_>, callee: ExprId, obj: &ExprId, name:
         || detached_method
         || class_method_value
         || any_elem_method
+}
+
+/// Whether `e`, a chain of property and element reads, starts at a
+/// binding whose slot holds an any: each read off it answers one too.
+fn reads_any_slot(ctx: &LowerCtx<'_>, e: ExprId) -> bool {
+    match ctx.ast.get_expr(e) {
+        Expr::Member { obj, .. } | Expr::Index { obj, .. } | Expr::As { expr: obj, .. } => {
+            reads_any_slot(ctx, *obj)
+        }
+        _ => crate::ssa_lower_any_call::callee_slot_is_any(ctx, e),
+    }
 }

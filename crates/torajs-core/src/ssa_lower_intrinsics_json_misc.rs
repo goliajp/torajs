@@ -1,9 +1,9 @@
-//! Pass 0 `declare_intrinsic` group: JSON.stringify/parse runtime +
-//! str_eq_cstr + stderr print + Array immutable ops (flat / concat
+//! Pass 0 `declare_intrinsic` group: JSON.stringify runtime +
+//! stderr print + Array immutable ops (flat / concat
 //! / reverse / fill / copy_within).
 //!
 //! chunk 133 continuation of the Pass 0 multi-sub-sibling split
-//! (chunks 110-132). 28 declarations covering the contiguous source
+//! (chunks 110-132). 20 declarations covering the contiguous source
 //! block from `json_quote_str` through `arr_copy_within`, just
 //! before the throw state runtime.
 //!
@@ -14,19 +14,6 @@
 //!   accumulator API; O(N²) → O(N)). `jsb_new(cap)` / `_push_byte` /
 //!   `_push_str_raw` / `_push_str_quoted` / `_push_i64` / `_push_bool`
 //!   / `_finalize -> Str`. See `crates/torajs-str/src/json_builder.rs`.
-//! - **JSON.parse helpers** (M6.3): cursor (`*i64`) threaded through
-//!   every helper, each advances past the consumed token. On
-//!   syntactic mismatch a `__torajs_throw_set` fires so ssa_lower's
-//!   `throw_check` after the call propagates.
-//!   - `json_eat_char(s, cursor_ptr, expected)`
-//!   - `json_parse_int(s, cursor) -> i64`
-//!   - `json_parse_float(s, cursor) -> f64`
-//!   - `json_parse_bool(s, cursor) -> i64`
-//!   - `json_parse_string(s, cursor) -> Str`
-//!   - `json_arr_step(s, cursor, depth) -> i64`
-//!   - `json_arr_first(s, cursor, depth) -> i64`
-//! - **`str_eq_cstr(s, cstr_ptr, cstr_len) -> i64`** — needle is a
-//!   constant byte buffer (lower wraps as `Ptr + I64`).
 //! - **Array immutable / bulk ops**:
 //!   - `arr_flat(arr) -> Ptr` (depth-1 flatten of typed Array<Array<T>>).
 //!   - `arr_flat_any(arr) -> Ptr` (Array<Any> flatten).
@@ -58,14 +45,6 @@ pub(crate) struct JsonMiscIds {
     pub json_indent: FuncId,
     pub json_colon: FuncId,
     pub json_close_indent: FuncId,
-    pub json_eat_char: FuncId,
-    pub json_parse_int: FuncId,
-    pub json_parse_float: FuncId,
-    pub json_parse_bool: FuncId,
-    pub json_parse_string: FuncId,
-    pub json_arr_step: FuncId,
-    pub json_arr_first: FuncId,
-    pub str_eq_cstr: FuncId,
     pub arr_flat: FuncId,
     pub arr_flat_any: FuncId,
     pub arr_extend_typed_into_any: FuncId,
@@ -83,8 +62,6 @@ pub(crate) struct JsonMiscIds {
 // out by, so the body is data, not branches. Grows one entry per new
 // intrinsic.
 pub(crate) fn declare(module: &mut Module, fn_table: &mut crate::ssa::FnTable) -> JsonMiscIds {
-    let s_pp = &[Type::Str, Type::Ptr][..];
-    let s_pi = &[Type::Str, Type::Ptr, Type::I64][..];
     let ptr1 = &[Type::Ptr][..];
     JsonMiscIds {
         json_quote_str: declare_intrinsic(
@@ -195,56 +172,6 @@ pub(crate) fn declare(module: &mut Module, fn_table: &mut crate::ssa::FnTable) -
             &[Type::Str, Type::Str, Type::I64],
             Type::Str,
         ),
-        json_eat_char: declare_intrinsic(
-            module,
-            fn_table,
-            "__torajs_json_eat_char",
-            s_pi,
-            Type::Void,
-        ),
-        json_parse_int: declare_intrinsic(
-            module,
-            fn_table,
-            "__torajs_json_parse_int",
-            s_pp,
-            Type::I64,
-        ),
-        json_parse_float: declare_intrinsic(
-            module,
-            fn_table,
-            "__torajs_json_parse_float",
-            s_pp,
-            Type::F64,
-        ),
-        json_parse_bool: declare_intrinsic(
-            module,
-            fn_table,
-            "__torajs_json_parse_bool",
-            s_pp,
-            Type::I64,
-        ),
-        json_parse_string: declare_intrinsic(
-            module,
-            fn_table,
-            "__torajs_json_parse_string",
-            s_pp,
-            Type::Str,
-        ),
-        json_arr_step: declare_intrinsic(
-            module,
-            fn_table,
-            "__torajs_json_arr_step",
-            s_pi,
-            Type::I64,
-        ),
-        json_arr_first: declare_intrinsic(
-            module,
-            fn_table,
-            "__torajs_json_arr_first",
-            s_pi,
-            Type::I64,
-        ),
-        str_eq_cstr: declare_intrinsic(module, fn_table, "__torajs_str_eq_cstr", s_pi, Type::I64),
         arr_flat: declare_intrinsic(module, fn_table, "__torajs_arr_flat", ptr1, Type::Ptr),
         arr_flat_any: declare_intrinsic(module, fn_table, "__torajs_arr_flat_any", ptr1, Type::Ptr),
         arr_extend_typed_into_any: declare_intrinsic(

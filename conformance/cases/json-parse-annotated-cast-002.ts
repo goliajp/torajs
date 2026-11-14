@@ -1,9 +1,7 @@
 // `await Bun.file(p).json()` into an annotated binding answers the way
-// `JSON.parse` of the same text does: an object type whose fields come
-// in another order still fits, and a class annotation is a cast of the
-// program's own type, judged by name, which a parsed plain object never
-// passes (bun keeps the plain object here; this line is the project's
-// decision for written class annotations)
+// `JSON.parse` of the same text does: the binding holds the parsed
+// object as it is, whether the annotation is an object type whose
+// fields come in another order or a class the object is no instance of
 import { writeFile, unlink } from "fs/promises";
 
 const path = "/tmp/torajs-json-annotated-cast-002.json";

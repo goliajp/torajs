@@ -1,7 +1,7 @@
 // A class whose number fields the program only ever writes integers
-// into still takes fractions through an any value cast into one of its
-// slots: the cast copies runtime data, so those fields are not narrowed
-// to integers (RFC 20260922 §4.4 item 1).
+// into still reads fractions through an any value written into one of
+// its slots: the slot holds runtime data, so those fields are not
+// narrowed to integers (RFC 20260922 §4.4 item 1).
 class Q {
   v: number;
   constructor(v: number) {

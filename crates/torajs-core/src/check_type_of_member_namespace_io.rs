@@ -88,15 +88,9 @@ pub(crate) fn try_match(obj_ty: &Type, name: &str) -> Option<Result<Type, String
             Type::Function(Vec::new(), Box::new(Type::Promise(Box::new(Type::Boolean))))
         }
         /* T-19.d (v0.5.0) — `Bun.file(p).json()` returns
-         * Promise<Any>. The actual return type comes from
-         * the caller-driven `let X: T = await Bun.file(p)
-         * .json()` shape detection in ssa_lower's LetDecl
-         * arm — JSON.parse drives parsing per the slot's
-         * concrete T (number / string / Struct / Array<T>
-         * / etc.). At the typecheck layer we accept any
-         * slot type as long as the JSON parser knows how
-         * to handle it; concrete validation happens at
-         * lower time. */
+         * Promise<Any>: the promise settles with the parsed
+         * value as it is, whatever a binding's annotation
+         * says. */
         (Type::Object("BunFile"), "json") => {
             Type::Function(Vec::new(), Box::new(Type::Promise(Box::new(Type::Any))))
         }

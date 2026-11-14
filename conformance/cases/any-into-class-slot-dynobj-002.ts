@@ -1,8 +1,8 @@
-// The copy an object cast makes keeps the shape of what it copies: an
-// object reached twice (a cycle, or one value under two names) becomes
-// one copy, and a getter that throws stops the cast with its own
-// exception. The copy is an instance of the slot's class, which bun
-// does not make, so this case is checked against its .expected.
+// An object reached through `any` and bound to a binding annotated
+// with a class keeps its shape: an object reached twice (a cycle, or one
+// value under two names) is still one object, a getter answers through
+// [[Get]] when it is read, and a JSON.parse result is held as it is,
+// with a field of another type and no instance of the class, as in bun.
 
 class Node {
   v: number;

@@ -1,15 +1,16 @@
 // An `any` value that is an object but no class instance (a JSON.parse
 // result, an object literal held as `any`), written into a slot the
-// program annotated with a class or an object type. A JSON.parse result
-// cast into such a slot is checked against the type's fields and copied
-// into a fresh cell of the slot's layout, an instance of the class
-// whose methods run on it; a missing field or a field of another type
-// throws a TypeError. A field written from it, a function returning it
-// and a binding of an `any` object literal hold the object as it is,
-// so the class's methods are not on it, and calling one throws a
-// TypeError (§13.3.6.2 EvaluateCall: the callee is not callable). bun
-// keeps every such object as it is (no methods, no instance), so the
-// lines that differ are checked against the .expected.
+// program annotated with a class or an object type. A binding, a field,
+// a return and an element hold a JSON.parse result as it is: the
+// annotation converts nothing, so the class's methods are not on it,
+// `instanceof` answers false, calling one throws a TypeError (§13.3.6.2
+// EvaluateCall: the callee is not callable), and a missing field or a
+// field of another type is no error, as in bun. An object literal
+// asserted `as any`, a number asserted `as any`, and a class-typed
+// parameter reached through a constructor value are still checked
+// against the type's fields and copied into an instance; bun keeps
+// every such value as it is, so those lines, and the TypeError
+// messages, are checked against the .expected.
 
 class Cfg {
   name: string;
@@ -179,7 +180,8 @@ attempt("ctor param", () => {
   console.log(inst(h.c));
 });
 
-// a missing field or a field of another type throws
+// a missing field or a field of another type: a JSON.parse result is
+// held as it is, the asserted values and the constructor parameter throw
 attempt("missing", () => {
   const c: Cfg = JSON.parse('{"name":"a","port":1}');
 });

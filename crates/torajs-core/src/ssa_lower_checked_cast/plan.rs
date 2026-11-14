@@ -110,9 +110,6 @@ impl PlanTables<'_> {
 pub(crate) struct CastPlan {
     pub(crate) bytes: Vec<u8>,
     pub(crate) vtables: Vec<Option<String>>,
-    /// Some node admits `null` / `undefined` besides its type (a
-    /// `T | null` or optional field the annotation spells).
-    pub(crate) nullish: bool,
     /// Some object node has an optional member (`m?: T`) among its
     /// fields, which only the kernel's `_members` entry casts.
     pub(crate) members: bool,
@@ -142,7 +139,6 @@ fn build(t: &PlanTables<'_>, ty: Type, ann: &str, fits_only: bool) -> Option<Cas
         vtables: Vec::new(),
         lists: Vec::new(),
         open: HashMap::new(),
-        nullish: false,
         members: false,
         proto_keys: false,
         crossed: false,
@@ -158,7 +154,6 @@ fn build(t: &PlanTables<'_>, ty: Type, ann: &str, fits_only: bool) -> Option<Cas
     Some(CastPlan {
         bytes: b.bytes,
         vtables: b.vtables,
-        nullish: b.nullish,
         members: b.members,
         proto_keys: b.proto_keys,
         crossed: b.crossed,
@@ -192,7 +187,6 @@ struct Builder<'t, 'a> {
     lists: Vec<Vec<u32>>,
     /// The OBJ node already written for a layout and its class.
     open: HashMap<(StructId, Option<String>), u32>,
-    nullish: bool,
     members: bool,
     proto_keys: bool,
     crossed: bool,
@@ -204,9 +198,7 @@ impl Builder<'_, '_> {
         let base = ann.map(|a| strip_nullish(a.trim()).trim());
         if opt_node(ty, ann) {
             self.bytes.push(OPT);
-            self.nullish = true;
         }
-        self.nullish |= nullable && ty == Type::Any && matches!(base, Some("number" | "boolean"));
         match ty {
             Type::Any if nullable && base == Some("number") => self.bytes.extend([BOXED, 0]),
             Type::Any if nullable && base == Some("boolean") => self.bytes.extend([BOXED, 1]),

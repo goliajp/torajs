@@ -55,9 +55,8 @@ pub(crate) fn uncast(t: &PlanTables<'_>, sid: StructId, ann: &str) -> Option<Cas
     if exotic.is_none() && ifaces.is_empty() {
         return None;
     }
-    let nullish = opt_node(ty, Some(ann));
     let mut bytes = vec![0; 4];
-    if nullish {
+    if opt_node(ty, Some(ann)) {
         bytes.push(OPT);
     }
     let roots: Vec<&str> = match exotic {
@@ -86,7 +85,6 @@ pub(crate) fn uncast(t: &PlanTables<'_>, sid: StructId, ann: &str) -> Option<Cas
     Some(CastPlan {
         bytes,
         vtables: vec![None],
-        nullish,
         members: false,
         proto_keys: false,
         crossed: false,

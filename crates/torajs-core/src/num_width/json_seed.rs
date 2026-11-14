@@ -1,15 +1,10 @@
-//! ②.7 / W4 follow-up — JSON.parse number-face seeding. JSON text is
-//! runtime data: no static analysis can prove a `number`-faced slot
-//! fed by `JSON.parse` stays integral, and the cursor-driven typed
-//! parser makes a narrow face WORSE than a bit-pun — `parse_int`
-//! consumes `2` of `2.5` and leaves the cursor on `.5`, deranging
-//! every later field. Every number-domain face reachable from the
-//! parse target (scalar slot, array elems, named-type fields,
-//! nested) seeds F64 unconditionally; explicit `: i64` / `: f64`
-//! spellings keep the user's choice (the lowering consumer gates on
-//! the annotation, same discipline as W1). The scalar top-level face
-//! duplicates lowering's T-02 promotion — harmless overlap, one
-//! source of truth here.
+//! Number-face seeding for object-typed slots written an `any`
+//! value. Runtime data (a parsed JSON text, a dynamic object's
+//! properties) proves nothing about integrality, so every
+//! number-domain face reachable from the slot's annotation (array
+//! elements, named-type fields, nested) seeds F64; explicit `: i64` /
+//! `: f64` spellings keep the user's choice (the lowering consumer
+//! gates on the annotation, same discipline as W1).
 
 use super::{Analysis, SlotKeyData, SlotKeyId};
 use crate::ast::PropKey;
@@ -22,31 +17,6 @@ pub(super) fn number_domain(ann: Option<&str>) -> bool {
 }
 
 impl<'a> Analysis<'a> {
-    /// Is this expr the `JSON.parse(text)` call shape? Mirrors
-    /// lowering's `is_json_parse_call`.
-    pub(super) fn is_json_parse(&self, eid: ExprId) -> bool {
-        let Expr::Call { callee, args } = self.ast.get_expr(eid) else {
-            return false;
-        };
-        if args.len() != 1 {
-            return false;
-        }
-        let Expr::Member { obj, name } = self.ast.get_expr(*callee) else {
-            return false;
-        };
-        name == "parse" && matches!(self.ast.get_expr(*obj), Expr::Ident(ns) if ns == "JSON")
-    }
-
-    /// Seed every number-domain face reachable from a JSON.parse
-    /// target slot, walking the annotation spelling.
-    pub(super) fn json_parse_seed(&mut self, key: SlotKeyId, ann: Option<&str>) {
-        if number_domain(ann) {
-            self.add_constraint(key, super::magnitude::f64_flow());
-        }
-        let mut seen: HashSet<String> = HashSet::default();
-        self.seed_number_faces(key, ann, &mut seen);
-    }
-
     /// Seed the number-domain faces below the slot `key` of type
     /// `ann`: array elements, and the fields of an object type at any
     /// depth. A class has one layout, shared by every instance, so its
