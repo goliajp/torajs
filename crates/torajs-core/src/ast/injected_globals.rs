@@ -3,7 +3,8 @@
 //! `URLSearchParams`, `TextEncoder`, `TextDecoder`, `Headers`, `Response`,
 //! `fetch`, `atob`, `btoa`, `navigator`, `structuredClone`, `Event`,
 //! `CustomEvent`, `ErrorEvent`, `PromiseRejectionEvent`, `EventTarget`,
-//! `AbortSignal`, `AbortController`, `Blob`, `File`): the injection is a
+//! `AbortSignal`, `AbortController`, `Blob`, `File`, the WHATWG Streams
+//! classes): the injection is a
 //! top-level binding, not a property of the global object.
 //! `crypto.subtle` comes only with a program that also spells `subtle`,
 //! its key operations only with one that also spells `importKey`,
@@ -40,7 +41,7 @@ pub fn inject_web_globals(ast: &mut Ast) {
     let (mut enc, mut dec) = (false, false);
     let (mut atob, mut btoa, mut navigator) = (false, false, false);
     let (mut sclone, mut event, mut blob) = (false, false, false);
-    let (mut perf, mut form) = (false, false);
+    let (mut perf, mut form, mut streams) = (false, false, false);
     // the program's own expressions come before any injected source's
     let program_exprs = ast.exprs.len();
     for e in &ast.exprs {
@@ -88,6 +89,7 @@ pub fn inject_web_globals(ast: &mut Ast) {
             | inject_event::REJECTION => event = true,
             inject_blob::BLOB | inject_blob::FILE => blob = true,
             inject_form_data::NAME => form = true,
+            n if inject_streams::spelled(n) => streams = true,
             _ => {}
         }
     }
@@ -125,6 +127,9 @@ pub fn inject_web_globals(ast: &mut Ast) {
     if let Some((class, blobs)) = form.then(|| inject_form_data::inject(ast)).flatten() {
         platform.push(class);
         blob |= blobs;
+    }
+    if streams {
+        platform.extend(inject_streams::inject(ast));
     }
     let sclone = (sclone || timing) && inject_structured_clone::read_free(ast);
     let copy = (blob.then(|| inject_blob::inject(ast, sclone)).flatten()).unwrap_or_default();
@@ -349,11 +354,16 @@ mod inject_fetch;
 mod inject_form_data;
 mod inject_navigator;
 mod inject_performance;
+mod inject_streams;
 mod inject_structured_clone;
 mod performance_timing_src;
 pub(in crate::ast) use inject_fetch::written as fetch_written;
 mod response;
 mod response_src;
+mod streams_ann;
+mod streams_queue_src;
+mod streams_readable_api_src;
+mod streams_readable_src;
 mod structured_clone_src;
 pub(crate) mod url;
 mod url_hidden;

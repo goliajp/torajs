@@ -103,6 +103,11 @@ globals! {
     g("File", WebMin(EVERY), Ctor, INJ),
     g("Response", WebMin(EVERY), Ctor, INJ),
     g("FormData", WebMin(EVERY), Ctor, INJ),
+    g("ReadableStream", WebMin(EVERY), Ctor, INJ),
+    g("ReadableStreamDefaultReader", WebMin(EVERY), Ctor, INJ),
+    g("ReadableStreamDefaultController", WebMin(EVERY), Ctor, INJ),
+    g("CountQueuingStrategy", WebMin(EVERY), Ctor, INJ),
+    g("ByteLengthQueuingStrategy", WebMin(EVERY), Ctor, INJ),
     // host
     g("process", Host(OS_HOSTS), Ns, OBJ | KNOWN | UNCAP | TOF),
     g("Bun", Host(OS_HOSTS), Ns, OBJ | KNOWN | UNCAP | TOF),

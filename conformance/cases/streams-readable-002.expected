@@ -1,0 +1,18 @@
+hwm1 pull 1 1
+hwm3 pull 1 3
+size pull 1 4
+hwm3 pull 2 2
+size pull 2 3
+hwm3 pull 3 1
+size pull 3 1
+--- reads
+hwm0 pull 1 0
+hwm0 pull 2 0
+hwm0 pull 3 0
+hwm0 read x,xx
+hwm1 pull 2 1
+hwm1 pull 3 1
+hwm1 read x,xx
+hwm3 read x,xx
+size pull 4 1
+size read x,xx,xxx

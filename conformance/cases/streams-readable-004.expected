@@ -1,0 +1,19 @@
+function [object ReadableStream]
+true
+[object ReadableStreamDefaultReader] true
+[object ReadableStreamDefaultController] true
+controller ctor true
+reader ctor function
+reader ctor locked true
+[object CountQueuingStrategy] 5 1
+[object ByteLengthQueuingStrategy] 16 7
+true
+count no hwm true
+negative hwm true
+NaN hwm true
+pull not callable true
+bad type true
+bad mode true
+negative size enqueue true
+clone DataCloneError
+negative size true

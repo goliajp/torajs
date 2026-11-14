@@ -1,0 +1,171 @@
+//! WHATWG Streams as injected TypeScript, by group, each only for a
+//! program with a free read of one of its names (or a read of
+//! `globalThis.<name>`):
+//!
+//! - the readable group: `ReadableStream`,
+//!   `ReadableStreamDefaultReader`, `ReadableStreamDefaultController`
+//!   ([`super::streams_readable_src`], [`super::streams_readable_api_src`]);
+//! - `CountQueuingStrategy` and `ByteLengthQueuingStrategy`, each on
+//!   its own ([`super::streams_queue_src`]).
+//!
+//! A program that declares one of the names keeps its own, and the
+//! injected class takes a hidden binding name. A bare reference to an
+//! injected generic class takes its default type argument
+//! ([`super::streams_ann`]).
+
+use super::super::{Ast, toplevel_binds};
+use super::streams_queue_src::{BYTE_SRC, COUNT_SRC, QUEUE_SRC};
+use super::streams_readable_api_src::READABLE_SRC;
+use super::streams_readable_src::READABLE_OPS_SRC;
+
+const R_STREAM: &str = "ReadableStream";
+const R_READER: &str = "ReadableStreamDefaultReader";
+const R_CTL: &str = "ReadableStreamDefaultController";
+const COUNT: &str = "CountQueuingStrategy";
+const BYTE: &str = "ByteLengthQueuingStrategy";
+
+/// One of the names this pass injects. The entry scan of
+/// `injected_globals` asks this of every name it sees, which is the
+/// only cost a program without streams pays.
+pub(super) fn spelled(n: &str) -> bool {
+    matches!(n, R_STREAM | R_READER | R_CTL | COUNT | BYTE)
+}
+
+/// Run only for a program that spells one of the names; answers the
+/// names the injected classes are declared as, for structuredClone's
+/// DataCloneError.
+#[inline(never)]
+pub(super) fn inject(ast: &mut Ast) -> Vec<&'static str> {
+    let free = super::super::free_vars::free_vars_of_body(ast, &[], &ast.stmts);
+    let read = |name: &str| {
+        super::reads_through_global_object(ast, name) || free.iter().any(|n| n == name)
+    };
+    let readable = read(R_STREAM) || read(R_READER) || read(R_CTL);
+    let (count, byte) = (read(COUNT), read(BYTE));
+    if !readable && !count && !byte {
+        return Vec::new();
+    }
+    let mut src = String::new();
+    let mut classes = Vec::new();
+    if readable {
+        let s = Binding::of(ast, R_STREAM, "__ReadableStream");
+        let r = Binding::of(ast, R_READER, "__ReadableStreamDefaultReader");
+        let c = Binding::of(ast, R_CTL, "__ReadableStreamDefaultController");
+        src.push_str(QUEUE_SRC);
+        src.push_str(READABLE_OPS_SRC);
+        let api = (READABLE_SRC.replace("$PIPE", ""))
+            .replace("$RSTREAM", s.class)
+            .replace("$RREADER", r.class)
+            .replace("$RCTL", c.class);
+        src.push_str(&api);
+        classes.extend([s, r, c]);
+    }
+    for (on, name, hidden, kind_src, slot) in [
+        (count, COUNT, "__CountQueuingStrategy", COUNT_SRC, "$COUNTQ"),
+        (
+            byte,
+            BYTE,
+            "__ByteLengthQueuingStrategy",
+            BYTE_SRC,
+            "$BYTEQ",
+        ),
+    ] {
+        if on {
+            let b = Binding::of(ast, name, hidden);
+            src.push_str(&kind_src.replace(slot, b.class));
+            classes.push(b);
+        }
+    }
+    for b in &classes {
+        if !b.own {
+            src = super::with_global_property(ast, &src, b.class);
+        }
+    }
+    super::parse_in_front(ast, &src, "Streams");
+    let generic: Vec<&str> = (classes.iter())
+        .filter(|b| !b.own && b.class == R_STREAM)
+        .map(|b| b.class)
+        .collect();
+    super::streams_ann::fill_defaults(ast, &generic);
+    classes.iter().map(|b| b.class).collect()
+}
+
+/// The name an injected class is declared as.
+struct Binding {
+    class: &'static str,
+    /// The program declares the name itself.
+    own: bool,
+}
+
+impl Binding {
+    fn of(ast: &Ast, name: &'static str, hidden: &'static str) -> Binding {
+        let own = toplevel_binds(ast, name) || super::declares_class(ast, name);
+        Binding {
+            class: if own { hidden } else { name },
+            own,
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::inject;
+    use crate::ast::{Ast, toplevel_binds};
+    use crate::{lexer, parser};
+
+    fn injected(src: &str) -> (Vec<&'static str>, Ast) {
+        let tokens = lexer::tokenize(src).expect("lexes");
+        let mut ast: Ast = parser::parse(src, &tokens).expect("parses");
+        let classes = inject(&mut ast);
+        (classes, ast)
+    }
+
+    #[test]
+    fn a_read_of_one_readable_name_brings_the_group() {
+        for src in [
+            "const r = new ReadableStream();\nconsole.log(r.locked);\n",
+            "console.log(typeof ReadableStreamDefaultReader);\n",
+            "console.log(globalThis.ReadableStreamDefaultController);\n",
+        ] {
+            let (classes, ast) = injected(src);
+            assert_eq!(classes.len(), 3, "{src}");
+            for n in [
+                "ReadableStream",
+                "ReadableStreamDefaultReader",
+                "ReadableStreamDefaultController",
+            ] {
+                assert!(toplevel_binds(&ast, n), "{src} {n}");
+            }
+            assert!(!toplevel_binds(&ast, "CountQueuingStrategy"), "{src}");
+        }
+    }
+
+    #[test]
+    fn each_strategy_comes_only_with_its_name() {
+        let (classes, ast) =
+            injected("console.log(new CountQueuingStrategy({ highWaterMark: 1 }));\n");
+        assert_eq!(classes, ["CountQueuingStrategy"]);
+        assert!(!toplevel_binds(&ast, "ReadableStream"));
+        assert!(!toplevel_binds(&ast, "ByteLengthQueuingStrategy"));
+    }
+
+    #[test]
+    fn no_free_read_injects_nothing() {
+        for src in [
+            "console.log(1);\n",
+            "const o = { ReadableStream: 1 };\nconsole.log(o.ReadableStream);\n",
+            "function f(ReadableStream: number) { return ReadableStream; }\nconsole.log(f(1));\n",
+        ] {
+            assert!(injected(src).0.is_empty(), "{src}");
+        }
+    }
+
+    #[test]
+    fn a_declaration_of_one_name_hides_the_injected_class() {
+        let src = "class ReadableStream {}\nconsole.log(new ReadableStream(), typeof ReadableStreamDefaultReader);\n";
+        let (classes, ast) = injected(src);
+        assert!(classes.contains(&"__ReadableStream"));
+        assert!(toplevel_binds(&ast, "__ReadableStream"));
+        assert!(toplevel_binds(&ast, "ReadableStreamDefaultReader"));
+    }
+}
