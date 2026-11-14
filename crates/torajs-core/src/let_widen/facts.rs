@@ -27,6 +27,7 @@ impl<'a> Walker<'a> {
             non_nullish_rebinds: OnceCell::new(),
             lifted: OnceCell::new(),
             closure_bodies: OnceCell::new(),
+            alias_tables: OnceCell::new(),
             module: HashMap::new(),
             entered: HashSet::new(),
             scopes: vec![HashMap::new()],
