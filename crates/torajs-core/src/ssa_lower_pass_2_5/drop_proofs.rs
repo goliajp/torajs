@@ -45,46 +45,19 @@ mod undef;
 
 use std::collections::{BTreeSet, HashMap};
 
-use crate::ast::dynamic_code::names_code_global;
-use crate::ast::{Ast, Expr};
 use crate::ssa::{InstKind, Module, Operand, StructId, Type};
 use crate::ssa_lower::OBJ_CLASS_TAG_OFF;
 use crate::ssa_lower_binop_null_undef::UNDEF_CELL_SYM;
 use crate::ssa_lower_emit_drop_value::class_drop_fill::{DropHooks, Test};
 
-pub(crate) use asleep::woken as asleep_woken;
+pub(crate) use asleep::{asleep, woken as asleep_woken};
 
 use super::cell_slot_flow::{EnvLayouts, is_prefix};
-
-/// Names that reach a class, a prototype or a scope by a road the
-/// SSA does not show.
-const ROADS: &[&str] = &["Reflect", "Proxy", "globalThis", "arguments"];
 
 const OBJ_ALLOC: &str = "__torajs_obj_alloc";
 
 fn stats() -> bool {
     std::env::var_os("TORAJS_DROP_PROOF_STATS").is_some()
-}
-
-/// The functions only a class method row enters, when some test is
-/// to be settled or some class sid is `asked` about: none when neither,
-/// or when a name wakes the rows (printed under the stats).
-pub(crate) fn asleep(
-    module: &Module,
-    ast: &Ast,
-    hooks: &DropHooks,
-    (asked, ctor_runs_code): (bool, bool),
-) -> Option<Vec<bool>> {
-    if hooks.hooks.is_empty() && !asked {
-        return None;
-    }
-    if let Some(why) = wakes_rows(ast, ctor_runs_code) {
-        if stats() {
-            eprintln!("[drop_proof] none: {why}");
-        }
-        return None;
-    }
-    Some(asleep::row_only(module, &[]))
 }
 
 /// The open sids over the functions that run, their prefix paths, and
@@ -237,28 +210,6 @@ fn verdicts(
         out.insert(sid, (v, hooked));
     }
     Ok(out)
-}
-
-/// A name in the program that reaches a class or a scope as a value:
-/// a road, a class named as a value, a `new` of a computed callee, or
-/// `new.target`.
-fn wakes_rows(ast: &Ast, ctor_runs_code: bool) -> Option<String> {
-    if !ast.new_target_fns.is_empty() {
-        return Some("`new.target`".into());
-    }
-    if ctor_runs_code {
-        return Some("a `constructor` read that may run source text".into());
-    }
-    ast.exprs.iter().find_map(|e| match e {
-        Expr::Ident(n) if ROADS.contains(&n.as_str()) || names_code_global(n) => {
-            Some(format!("the road `{n}`"))
-        }
-        Expr::Ident(n) if ast.class_parents.contains_key(n) => {
-            Some(format!("the class `{n}` as a value"))
-        }
-        Expr::NewDynamic { .. } => Some("a `new` of a computed callee".into()),
-        _ => None,
-    })
 }
 
 /// `sid` and every sid a prefix path leads to from it (`down`: the
