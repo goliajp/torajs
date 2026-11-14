@@ -212,7 +212,12 @@ fn leaf_case(sid: u32, stamped: bool, boxed: bool) -> (Operand, BlockId, BlockId
     f.append_void(leg, InstKind::Call(FuncId(1), vec![c]));
     f.set_term(leg, Terminator::Br(test));
     let word = f.append_inst(test, InstKind::Load(Type::I32, c, 4), Type::I32, None);
-    let (cond, then_blk, else_blk) = (Operand::Value(word), defer, free);
+    let flag = Operand::ConstI32(((torajs_abi::FLAG_BUFFERED as u32) << 16) as i32);
+    let bit = InstKind::BinOp(BinOp::And, Operand::Value(word), flag);
+    let bit = Operand::Value(f.append_inst(test, bit, Type::I32, None));
+    let ne = InstKind::ICmp(IPred::Ne, bit, Operand::ConstI32(0));
+    let cond = Operand::Value(f.append_inst(test, ne, Type::Bool, None));
+    let (then_blk, else_blk) = (defer, free);
     f.set_term(
         test,
         Terminator::CondBr {
@@ -284,4 +289,15 @@ fn a_sealed_leaf_shape_settles_both_inline_tests() {
         assert_eq!(bag, no, "sid {sid} stamped {stamped}");
         assert_ne!(flag, no, "sid {sid} stamped {stamped}");
     }
+}
+
+#[test]
+fn an_exposed_leaf_shape_skips_the_flag_test_only_without_a_bag() {
+    let no = Operand::ConstBool(false);
+    let (bag, bag_else, free, flag) = leaf_case(0, true, true);
+    assert!(bag != no && flag != no);
+    assert_eq!(bag_else, free);
+    // a shape that may reach an object keeps the flag test on both sides
+    let (_, bag_else, free, _) = leaf_case(1, true, true);
+    assert_ne!(bag_else, free);
 }

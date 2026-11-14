@@ -16,9 +16,13 @@
 //!   layout or of a wider one no field of which reaches an object.
 //!   Such a cell wears a row the link marks as a leaf (or, unstamped,
 //!   no row), the cycle buffer refuses a leaf cell with no bag, and
-//!   the cell never has one.
+//!   the cell never has one. Without the seal the cell may have a bag,
+//!   and only a cell with one may be buffered: the bag test's bagless
+//!   side skips the buffer-flag test.
 
-use crate::ssa::{BinOp, BlockId, FuncId, InstKind, Module, Operand, Terminator, Type};
+use crate::ssa::{
+    BinOp, BlockId, FuncId, Function, IPred, InstKind, Module, Operand, Terminator, Type,
+};
 use crate::ssa_lower_emit_drop_value::field_reaches_no_object;
 
 /// What an inline test asks of the cell.
@@ -123,4 +127,80 @@ pub(super) fn settle(module: &mut Module, sites: &[Site], proven: impl Fn(&Site)
         }
     }
     n
+}
+
+/// Route the bagless side of a dying cell's bag test straight to the
+/// free, past the buffer-flag test of every `Ask::Buffered` site
+/// `leaf` answers for: every cell a slot of the sid holds wears a leaf
+/// row (or none), the cycle buffer takes such a cell only while it has
+/// a bag, and a live cell never loses its bag, so a dying one with none
+/// was never buffered. Answers how many were routed.
+pub(super) fn skip_unbagged(
+    module: &mut Module,
+    sites: &[Site],
+    leaf: impl Fn(&Site) -> bool,
+) -> usize {
+    let Some(seam) = (module.funcs.iter())
+        .position(|f| f.blocks.is_empty() && f.name == RUNTIME_LEGS[0])
+        .map(|i| FuncId(i as u32))
+    else {
+        return 0;
+    };
+    let mut n = 0;
+    for s in sites.iter().filter(|s| s.ask == Ask::Buffered && leaf(s)) {
+        let f = &mut module.funcs[s.fid.0 as usize];
+        let Terminator::CondBr { else_blk: free, .. } = f.blocks[s.blk.0 as usize].term else {
+            continue;
+        };
+        if !flag_test_only(f, s.blk) {
+            continue;
+        }
+        let bag_test = (0..f.blocks.len()).find(|b| match &f.blocks[*b].term {
+            Terminator::CondBr {
+                then_blk, else_blk, ..
+            } if *else_blk == s.blk => {
+                let leg = &f.blocks[then_blk.0 as usize];
+                leg.term == Terminator::Br(s.blk)
+                    && matches!(leg.insts.as_slice(),
+                        [call] if matches!(&call.kind, InstKind::Call(c, _) if *c == seam))
+            }
+            _ => false,
+        });
+        if let Some(b) = bag_test
+            && let Terminator::CondBr { else_blk, .. } = &mut f.blocks[b].term
+        {
+            *else_blk = free;
+            n += 1;
+        }
+    }
+    n
+}
+
+/// Block `blk` does nothing but test the cell its deferral writes for
+/// the buffer's flag: routing past it skips no other work.
+fn flag_test_only(f: &Function, blk: BlockId) -> bool {
+    let b = &f.blocks[blk.0 as usize];
+    let Terminator::CondBr { cond, then_blk, .. } = &b.term else {
+        return false;
+    };
+    let flag = Operand::ConstI32(((torajs_abi::FLAG_BUFFERED as u32) << 16) as i32);
+    let defer = &f.blocks[then_blk.0 as usize].insts;
+    match (b.insts.as_slice(), defer.as_slice()) {
+        ([word, and, test], [_, store]) => match (&word.kind, &and.kind, &test.kind, &store.kind) {
+            (
+                InstKind::Load(Type::I32, cell, 4),
+                InstKind::BinOp(BinOp::And, Operand::Value(w), m),
+                InstKind::ICmp(IPred::Ne, Operand::Value(a), Operand::ConstI32(0)),
+                InstKind::Store(_, stored, 4),
+            ) => {
+                word.result == Some(*w)
+                    && *m == flag
+                    && and.result == Some(*a)
+                    && test.result.map(Operand::Value) == Some(*cond)
+                    && cell == stored
+            }
+            _ => false,
+        },
+        _ => false,
+    }
 }

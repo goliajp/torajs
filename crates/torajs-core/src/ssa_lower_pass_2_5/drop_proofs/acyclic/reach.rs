@@ -20,9 +20,10 @@ impl Private<'_> {
                     continue;
                 };
                 let yes = match &inst.kind {
-                    InstKind::Load(_, Operand::Value(p), 0) => all
-                        .get(p)
-                        .is_some_and(|s| s.stores.iter().any(|v| is(&maybe, v))),
+                    // a store at any offset of the slot may put the cell there
+                    InstKind::Load(_, Operand::Value(p), _) if all.contains_key(p) => {
+                        all[p].stores.iter().any(|v| is(&maybe, v))
+                    }
                     InstKind::Load(_, b @ Operand::Value(bv), off)
                         if f.value_type(*bv) == self.own && self.offs.contains(off) =>
                     {

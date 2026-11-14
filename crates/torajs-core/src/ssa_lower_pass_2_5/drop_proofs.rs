@@ -110,8 +110,12 @@ pub(crate) fn settle(
             inline::Ask::Buffered => v.seal.sealed && v.leaf_cells,
         }
     });
+    let r = inline::skip_unbagged(module, sites, |site| {
+        let v = &verdicts[&site.sid].0;
+        !v.seal.sealed && v.leaf_cells
+    });
     if stats::on() {
-        stats::print(hooks, &verdicts, sites, (n, m));
+        stats::print(hooks, &verdicts, sites, (n, m, r));
     }
     Ok(seals_of(verdicts))
 }

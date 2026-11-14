@@ -6,12 +6,13 @@
 use super::acyclic::unbuffered;
 use super::asleep::row_only;
 use super::exposed::exposed_sids;
+use super::inline::{Ask, sites, skip_unbagged};
 use super::undef::Shared;
 use super::undef::own_fields_defined;
 use crate::ast::PropKey;
 use crate::ssa::{
-    ArrId, BlockId, ClassLayoutMeta, FuncId, Function, IPred, InstKind, MethodMetaSpec, Module,
-    Operand, StructId, Terminator, Type,
+    ArrId, BinOp, BlockId, ClassLayoutMeta, FuncId, Function, IPred, InstKind, MethodMetaSpec,
+    Module, Operand, StructId, Terminator, Type,
 };
 
 /// Layout 0 `{left: 0}` (a tree), layout 1 `{held: 0}` (a container of
@@ -364,5 +365,113 @@ fn a_cycle_or_a_road_to_the_buffer_keeps_the_buffer() {
     assert!(!acyclic_case(false, false, |f, b, mk| {
         let (_, root) = tree(f, mk);
         f.append_void(b, InstKind::Call(FuncId(1), vec![root]));
+    }));
+}
+
+/// A dying cell's inline tail: the bag test, its one-call leg, the
+/// buffer-flag test and its deferral, the flag test's block holding a
+/// call too when `extra`. Answers the module, the bag test's block and
+/// the free leg.
+fn inline_tail(extra: bool) -> (Module, BlockId, BlockId) {
+    let mut m = module();
+    let mut seam = Function::new("__torajs_obj_props_drop_slow", Type::Void);
+    seam.add_param(Type::Ptr, "p");
+    m.funcs.push(seam);
+    let mut blocks = (BlockId(0), BlockId(0));
+    func(&mut m, "main", Type::Void, |f, b| {
+        let c = cell(f, b, 1);
+        let [leg, test, defer, free, after] = [(); 5].map(|_| f.add_block());
+        let bag = f.append_inst(b, InstKind::Load(Type::Ptr, c, 24), Type::Ptr, None);
+        let has = f.append_inst(
+            b,
+            InstKind::ICmp(IPred::Ne, Operand::Value(bag), Operand::ConstPtrNull),
+            Type::Bool,
+            None,
+        );
+        let cond = Operand::Value(has);
+        f.set_term(
+            b,
+            Terminator::CondBr {
+                cond,
+                then_blk: leg,
+                else_blk: test,
+            },
+        );
+        f.append_void(leg, InstKind::Call(FuncId(2), vec![c]));
+        f.set_term(leg, Terminator::Br(test));
+        if extra {
+            f.append_void(test, InstKind::Call(READS, vec![c]));
+        }
+        let word = f.append_inst(test, InstKind::Load(Type::I32, c, 4), Type::I32, None);
+        let flag = Operand::ConstI32(((torajs_abi::FLAG_BUFFERED as u32) << 16) as i32);
+        let and = InstKind::BinOp(BinOp::And, Operand::Value(word), flag);
+        let bit = f.append_inst(test, and, Type::I32, None);
+        let ne = InstKind::ICmp(IPred::Ne, Operand::Value(bit), Operand::ConstI32(0));
+        let cond = Operand::Value(f.append_inst(test, ne, Type::Bool, None));
+        f.set_term(
+            test,
+            Terminator::CondBr {
+                cond,
+                then_blk: defer,
+                else_blk: free,
+            },
+        );
+        let black = Operand::ConstI32(!((torajs_abi::COLOR_MASK as u32) << 16) as i32);
+        let and = InstKind::BinOp(BinOp::And, Operand::Value(word), black);
+        let w = f.append_inst(defer, and, Type::I32, None);
+        f.append_void(defer, InstKind::Store(Operand::Value(w), c, 4));
+        f.set_term(defer, Terminator::Br(after));
+        f.append_void(free, InstKind::Call(DROP, vec![c]));
+        f.set_term(free, Terminator::Br(after));
+        f.set_term(after, Terminator::Ret(None));
+        blocks = (b, free);
+    });
+    (m, blocks.0, blocks.1)
+}
+
+#[test]
+fn a_bagless_leaf_cell_skips_the_buffer_flag_test() {
+    let else_of =
+        |m: &Module, b: BlockId| match &m.funcs[m.funcs.len() - 1].blocks[b.0 as usize].term {
+            Terminator::CondBr { else_blk, .. } => *else_blk,
+            _ => unreachable!(),
+        };
+    let (mut m, bag_test, free) = inline_tail(false);
+    let found = sites(&m);
+    let asked: Vec<_> = found.iter().map(|s| (s.sid, s.ask)).collect();
+    assert_eq!(asked, [(1, Ask::Runtime), (1, Ask::Buffered)]);
+    let test = else_of(&m, bag_test);
+    // a sid some cell of which may be buffered without a bag keeps the test
+    assert_eq!(skip_unbagged(&mut m, &found, |_| false), 0);
+    assert_eq!(else_of(&m, bag_test), test);
+    assert_eq!(skip_unbagged(&mut m, &found, |_| true), 1);
+    assert_eq!(else_of(&m, bag_test), free);
+}
+
+#[test]
+fn a_flag_test_block_doing_more_keeps_its_road() {
+    let (mut m, bag_test, _) = inline_tail(true);
+    let found = sites(&m);
+    let term = |m: &Module| {
+        m.funcs[m.funcs.len() - 1].blocks[bag_test.0 as usize]
+            .term
+            .clone()
+    };
+    let before = term(&m);
+    assert_eq!(skip_unbagged(&mut m, &found, |_| true), 0);
+    assert_eq!(term(&m), before);
+}
+
+#[test]
+fn a_cell_read_back_from_any_offset_of_a_slot_may_be_private() {
+    // `c.left = c` through a slot written and read at offset 8
+    assert!(!acyclic_case(false, false, |f, b, _| {
+        let own = Type::Obj(StructId(0));
+        let size = vec![Operand::ConstI64(40)];
+        let c = Operand::Value(f.append_inst(b, InstKind::Call(FuncId(0), size), own, None));
+        let slot = Operand::Value(f.append_inst(b, InstKind::Alloca(own), Type::Ptr, None));
+        f.append_void(b, InstKind::Store(c, slot, 8));
+        let l = Operand::Value(f.append_inst(b, InstKind::Load(own, slot, 8), own, None));
+        f.append_void(b, InstKind::Store(l, c, 32));
     }));
 }

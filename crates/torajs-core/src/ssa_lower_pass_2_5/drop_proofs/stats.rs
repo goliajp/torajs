@@ -1,6 +1,6 @@
 //! What `TORAJS_DROP_PROOF_STATS` prints of one settle: the verdict
 //! per hooked sid, whether it is a class or a shape, and every inline
-//! test with how many were settled.
+//! test with how many were settled or routed.
 
 use std::collections::HashMap;
 
@@ -12,12 +12,13 @@ pub(super) fn on() -> bool {
     std::env::var_os("TORAJS_DROP_PROOF_STATS").is_some()
 }
 
-/// `settled`: the release-fn tests and the inline tests fixed.
+/// `settled`: the release-fn tests, the inline tests fixed, and the
+/// buffer-flag tests routed past on the bagless side.
 pub(super) fn print(
     hooks: &DropHooks,
     verdicts: &HashMap<u32, (Verdict, bool)>,
     sites: &[InlineSite],
-    (n, m): (usize, usize),
+    (n, m, r): (usize, usize, usize),
 ) {
     let kind = |sid: &u32| match hooks.class_sids.contains(sid) {
         true => "class",
@@ -48,4 +49,5 @@ pub(super) fn print(
         );
     }
     eprintln!("[drop_proof] {m} of {} inline tests settled", sites.len());
+    eprintln!("[drop_proof] {r} buffer-flag tests skipped on the bagless side");
 }
