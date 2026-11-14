@@ -21,15 +21,14 @@ use torajs_core::ssa::{FuncId, Module};
 use torajs_target::{Isa, Target};
 use torajs_unit_build::front::Front;
 use torajs_unit_build::torajs_unit::{
-    ClassRow, DataRow, FieldRow, FunctionRow, RelocKind as UnitKind, RelocRow, RelocTargetRef,
-    StringRow, UnitView,
+    DataRow, FunctionRow, RelocKind as UnitKind, RelocRow, RelocTargetRef, StringRow, UnitView,
 };
 
 mod compare;
 mod names;
 mod stub;
 
-use compare::{dump, first_difference};
+use compare::{dump, first_difference, tag_rows};
 
 /// One relocation, its target spelled the same way on both sides.
 type Norm = (u32, &'static str, String);
@@ -183,33 +182,6 @@ fn whole_program(mut m: Module) -> Module {
     let mut m = torajs_egraph::transform_module(m);
     crate::cmd_build_prune::prune_after_egraph(&mut m);
     m
-}
-
-/// Of the unit's class rows, named and anonymous, how many the program's
-/// row of the same tag matches (a named row by its class, an anonymous
-/// one by its field names in order), and how many there are; prints
-/// each that does not match.
-fn tag_rows(view: &UnitView, m: &Module) -> [(usize, usize); 2] {
-    let mut out = [(0, 0); 2];
-    for c in view.rows::<ClassRow>() {
-        let row = m.class_layouts.get(c.tag as usize - 1);
-        let same = row.is_some_and(|r| match c.is_named {
-            true => r.is_named && names::unmangle(&r.class_name) == c.name,
-            false => {
-                let ours = r.field_metadata.iter().map(|f| f.name.lossy());
-                let theirs = view.rows_in::<FieldRow>(c.fields).map(|f| f.name);
-                !r.is_named && r.field_metadata.len() == c.fields.len() && ours.eq(theirs)
-            }
-        });
-        let k = usize::from(!c.is_named);
-        if !same {
-            let ours = row.map_or("(none)", |r| r.class_name.as_str());
-            println!("  tag {} unit `{}` program `{ours}`", c.tag, c.name);
-        }
-        out[k].0 += usize::from(same);
-        out[k].1 += 1;
-    }
-    out
 }
 
 fn skipped(name: &str, init: &str) -> bool {

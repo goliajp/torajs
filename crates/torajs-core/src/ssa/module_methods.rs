@@ -1,7 +1,7 @@
 //! `impl Module` (interning + pretty-print roots) and the SSA-side
 //! type / global definitions (`Module` / `StringLiteral` / `DataGlobal`
-//! / `ClassLayoutMeta` / `VtableGlobal` / etc). `impl StringLiteral`
-//! and `demo_fib40` live in the sibling `module_extras.rs`.
+//! / `ClassLayoutMeta` / `VtableGlobal` / etc). `StringLiteral` and
+//! `demo_fib40` live in the sibling `module_extras.rs`.
 //!
 //! Extracted from `ssa.rs` (2026-05-25, god-file decomp batch 16).
 
@@ -21,6 +21,8 @@ mod target;
 pub use baked::{BakedDfa, BakedRegexEntry};
 pub use pin_facts::{PinFact, PinRegs, PinScalar, PinWord};
 pub use target::TargetFacts;
+
+pub use super::module_extras::StringLiteral;
 
 #[derive(Debug, Clone, Default)]
 pub struct Module {
@@ -180,27 +182,6 @@ pub struct FnNameEntry {
 pub struct DataGlobal {
     pub name: String,
     pub ty: Type,
-}
-
-/// P11.1-S2-a — interned string literal payload + encoding metadata.
-///
-/// `bytes` is the raw encoded payload (Latin-1: one byte per code
-/// unit; UTF-16: two little-endian bytes per code unit). `length`
-/// is the code unit count per ES `String.length` (Latin-1: =
-/// bytes.len(); UTF-16: = bytes.len() / 2). `is_latin1` discriminates
-/// the encoding so `emit_static_str_global` can set the
-/// `STR_FLAG_IS_LATIN1` bit on the rodata Str's header flags.
-///
-/// Encoding decision is made at parse → SSA lowering time by
-/// scanning the source string's codepoints once
-/// ([`crate::ssa_lower::LowerCtx::intern_string_literal`]): max
-/// codepoint ≤ 0xFF → Latin-1; otherwise UTF-16 with surrogate
-/// pair encoding for codepoints > 0xFFFF.
-#[derive(Debug, Clone)]
-pub struct StringLiteral {
-    pub bytes: Vec<u8>,
-    pub is_latin1: bool,
-    pub length: u32,
 }
 
 #[derive(Debug, Clone)]

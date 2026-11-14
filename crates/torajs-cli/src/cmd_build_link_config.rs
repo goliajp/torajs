@@ -2,105 +2,25 @@
 //! synthesized ones, stubs the dispatch arms the program never enters,
 //! and materializes the user tables. Shared by `tr build` and `tr run`.
 
-use std::sync::Arc;
-
-use crate::cmd_build_extern_relocs::{respell_runtime_literals, rewrite_extern_relocs};
 use crate::cmd_build_regex_entries::{build_baked_regex_entries, build_regex_images};
 use crate::cmd_build_ssa_string_registries::{
     build_class_layout_entries, build_class_names, build_data_globals, build_fn_name_globals,
     build_user_strings, build_vtable_globals,
 };
-use crate::cmd_build_synthesize::{
-    ENTRY_SYM, USER_MAIN_SYM, synthesize_main_argv_wrapper, synthesize_obj_alloc,
-    synthesize_obj_drop_sized,
-};
-use torajs_codegen::CompiledFunction;
-use torajs_codegen::frame::FrameLayout;
+use crate::cmd_build_synthesize::ENTRY_SYM;
 use torajs_codegen::isa::Complete;
-use torajs_core::ssa::{FuncId, Module, THEN_TWINS_TABLE};
+use torajs_core::ssa::{Module, THEN_TWINS_TABLE};
 use torajs_link::format::ObjectFormat;
-use torajs_link::link_config::{LinkConfig, UserLoops};
+use torajs_link::link_config::LinkConfig;
 use torajs_link::phase_timer::PhaseTimer;
 use torajs_link::resolve::SymTable;
 use torajs_target::CapabilitySet;
 
 use crate::cmd_build_glue::Glue;
 
-/// Compile each SSA function to `I`'s machine code + per-fn reloc table.
-///
-/// The synthesized top-level wrapper ssa_lower emits as "main" needs
-/// to surface as the Apple Silicon `_main` entry — renamed after
-/// compile (to `_main_user`; the `_main` entry sym goes to the
-/// argv-init wrapper synthesized at the tail so `process.argv` /
-/// `Bun.argv` see the kernel-supplied argc/argv before the user body
-/// runs).
-///
-/// SSA's `funcs` includes ~370 extern declarations (runtime
-/// intrinsics with `is_declaration() == true`). Those have no body
-/// and `compile_function` would emit a stub prologue at a zero-byte
-/// vaddr, collapsing every extern call onto the same address. The
-/// orthodox fix is to leave them in the slot space (so caller FuncIds
-/// stay stable) but emit empty bytes AND rewrite any reloc targeting
-/// them from `CallTarget::Func(fid)` to `CallTarget::Extern("_name")`
-/// so the link layer resolves through the archive symbol table
-/// (`___torajs_*` with Apple's `_` prefix). Mirrors how LLVM/clang
-/// distinguishes external declarations from internal definitions.
-fn compile_module_funcs<F: ObjectFormat, I: Complete + Glue>(
-    ssa_module: &Module,
-) -> (Vec<CompiledFunction>, Arc<UserLoops>) {
-    // Indexed by FuncId, like the `funcs` vec below.
-    let facts = I::module_facts(ssa_module);
-    let mut looped: Vec<(usize, Vec<(u32, u32)>)> = Vec::new();
-    let mut funcs: Vec<_> = ssa_module
-        .funcs
-        .iter()
-        .enumerate()
-        .map(|(i, f)| {
-            if f.is_declaration() {
-                // Reserve a fn_vaddrs slot with empty bytes so call-site
-                // reloc rewrites below preserve FuncId indexing.
-                CompiledFunction {
-                    name: f.name.to_string(),
-                    bytes: Vec::new(),
-                    relocs: Vec::new(),
-                    frame: FrameLayout::leaf_no_spill(),
-                    exported: false,
-                }
-            } else {
-                let (cf, loops) = match I::compile_module_function(f, FuncId(i as u32), &facts) {
-                    Ok(compiled) => compiled,
-                    // the exit-3 contract of the front half (cmd_build_lower);
-                    // a target that emits every function has no such arm
-                    Err(e) => {
-                        eprintln!("not yet supported: {} {e:?}", f.name);
-                        std::process::exit(3);
-                    }
-                };
-                if !loops.is_empty() {
-                    looped.push((i, loops));
-                }
-                cf
-            }
-        })
-        .collect::<Vec<_>>();
-    for fid in &ssa_module.kept_fns {
-        funcs[fid.0 as usize].exported = true;
-    }
-    respell_runtime_literals::<F>(&mut funcs);
-    rewrite_extern_relocs::<F>(&mut funcs, ssa_module);
-    funcs.push(synthesize_obj_drop_sized::<F, I>());
-    funcs.push(synthesize_obj_alloc::<F, I>());
-    for cf in funcs.iter_mut() {
-        if cf.name == "main" {
-            cf.name = USER_MAIN_SYM.to_string();
-        }
-    }
-    funcs.push(synthesize_main_argv_wrapper::<F, I>());
-    let loops = (looped.into_iter())
-        .map(|(i, l)| (funcs[i].name.clone(), l))
-        .collect();
-    (funcs, loops)
-}
+mod compile;
+
+use compile::compile_module_funcs;
 
 pub(crate) fn build_link_config<F: ObjectFormat, I: Complete + Glue>(
     format: F,

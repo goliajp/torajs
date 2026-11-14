@@ -1,6 +1,9 @@
 //! Comparing one function's two compilations.
 
-use super::Norm;
+use torajs_core::ssa::Module;
+use torajs_unit_build::torajs_unit::{ClassRow, FieldRow, UnitView};
+
+use super::{Norm, names};
 
 /// The first byte offset where the two functions part: in the code, or
 /// at a relocation that differs.
@@ -47,4 +50,31 @@ pub(super) fn dump(name: &str, prog: (&[u8], &[Norm]), unit: (&[u8], &[Norm])) {
             eprintln!("error: cannot write `{}`: {e}", path.display());
         }
     }
+}
+
+/// Of the unit's class rows, named and anonymous, how many the program's
+/// row of the same tag matches (a named row by its class, an anonymous
+/// one by its field names in order), and how many there are; prints
+/// each that does not match.
+pub(super) fn tag_rows(view: &UnitView, m: &Module) -> [(usize, usize); 2] {
+    let mut out = [(0, 0); 2];
+    for c in view.rows::<ClassRow>() {
+        let row = m.class_layouts.get(c.tag as usize - 1);
+        let same = row.is_some_and(|r| match c.is_named {
+            true => r.is_named && names::unmangle(&r.class_name) == c.name,
+            false => {
+                let ours = r.field_metadata.iter().map(|f| f.name.lossy());
+                let theirs = view.rows_in::<FieldRow>(c.fields).map(|f| f.name);
+                !r.is_named && r.field_metadata.len() == c.fields.len() && ours.eq(theirs)
+            }
+        });
+        let k = usize::from(!c.is_named);
+        if !same {
+            let ours = row.map_or("(none)", |r| r.class_name.as_str());
+            println!("  tag {} unit `{}` program `{ours}`", c.tag, c.name);
+        }
+        out[k].0 += usize::from(same);
+        out[k].1 += 1;
+    }
+    out
 }
