@@ -35,7 +35,8 @@
 //! `fnexpr_recv_locals` name test) keep their single-path emit —
 //! this gate is only for sites where the answer is a runtime fact.
 
-use crate::ssa::{BlockId, IPred, InstKind, Operand, SigId, Terminator, Type, ValueId};
+use crate::ssa::ValueId;
+use crate::ssa::{BinOp, BlockId, Function, IPred, InstKind, Operand, SigId, Terminator, Type};
 use crate::ssa_lower::LowerCtx;
 
 mod hof;
@@ -49,30 +50,18 @@ const FLAGS_SHIFT: u32 = 48;
 /// expects a receiver box ahead of its user params. `cell` must be a
 /// live, non-NULL closure cell operand.
 pub(crate) fn emit_recv_first_test(ctx: &mut LowerCtx<'_>, cell: &Operand) -> Operand {
+    append_recv_first_test(ctx.f, ctx.cur_block, *cell)
+}
+
+/// [`emit_recv_first_test`] appended to `block` of `f`, for a function
+/// synthesized outside a lowering context.
+pub(crate) fn append_recv_first_test(f: &mut Function, block: BlockId, cell: Operand) -> Operand {
     let mask = (torajs_abi::FLAG_CLOSURE_RECV_FIRST as i64) << FLAGS_SHIFT;
-    let hdr = ctx.f.append_inst(
-        ctx.cur_block,
-        InstKind::Load(Type::I64, *cell, 0),
-        Type::I64,
-        None,
-    );
-    let bits = ctx.f.append_inst(
-        ctx.cur_block,
-        InstKind::BinOp(
-            crate::ssa::BinOp::And,
-            Operand::Value(hdr),
-            Operand::ConstI64(mask),
-        ),
-        Type::I64,
-        None,
-    );
-    let recv = ctx.f.append_inst(
-        ctx.cur_block,
-        InstKind::ICmp(IPred::Ne, Operand::Value(bits), Operand::ConstI64(0)),
-        Type::Bool,
-        None,
-    );
-    Operand::Value(recv)
+    let hdr = f.append_inst(block, InstKind::Load(Type::I64, cell, 0), Type::I64, None);
+    let and = InstKind::BinOp(BinOp::And, Operand::Value(hdr), Operand::ConstI64(mask));
+    let bits = f.append_inst(block, and, Type::I64, None);
+    let ne = InstKind::ICmp(IPred::Ne, Operand::Value(bits), Operand::ConstI64(0));
+    Operand::Value(f.append_inst(block, ne, Type::Bool, None))
 }
 
 /// What the recv arm seeds into the promoted callee's `__this` slot.

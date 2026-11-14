@@ -74,13 +74,11 @@ impl<'a> Analysis<'a> {
             } = stmt
                 && name == fname
             {
-                let user: &[crate::ast::Param] =
-                    if params.first().is_some_and(|p| p.name == "__env") {
-                        &params[1..]
-                    } else {
-                        &params[..]
-                    };
-                let p = user.first().is_none_or(|p0| in_number_domain(&p0.type_ann));
+                // the first param a handler position feeds: a lifted
+                // closure's env and a receiver-first body's `this` lead it
+                let mut user = params.iter().skip_while(|p| p.name == "__env");
+                let p0 = user.find(|p| p.name != "__this");
+                let p = p0.is_none_or(|p0| in_number_domain(&p0.type_ann));
                 let r = in_number_domain(return_type);
                 return (p, r);
             }

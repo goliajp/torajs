@@ -60,39 +60,16 @@ pub(super) fn build_thunk(
     } else {
         Operand::Value(v)
     };
-    let raw = if inner_closure {
-        let fnp = f.append_inst(
-            entry,
-            InstKind::Load(Type::Ptr, Operand::Value(inner), CLOSURE_FN_ADDR_OFF),
-            Type::Ptr,
-            None,
-        );
-        // S1 — the inner closure entry takes the hidden argc after
-        // its env; the thunk always delivers exactly one value.
-        let callee_sig =
-            crate::ssa_lower::intern_fn_sig(fn_sigs, vec![Type::Ptr, Type::I64, p_ty], r_ty);
-        f.append_inst(
-            entry,
-            InstKind::CallIndirect(
-                callee_sig,
-                Operand::Value(fnp),
-                vec![Operand::Value(inner), Operand::ConstI64(1), v_in],
-            ),
-            r_ty,
-            None,
-        )
+    let (exit, raw) = if inner_closure {
+        call_inner_closure(&mut f, fn_sigs, entry, inner, v_in, (p_ty, r_ty))
     } else {
         let callee_sig = crate::ssa_lower::intern_fn_sig(fn_sigs, vec![p_ty], r_ty);
-        f.append_inst(
-            entry,
-            InstKind::CallIndirect(callee_sig, Operand::Value(inner), vec![v_in]),
-            r_ty,
-            None,
-        )
+        let call = InstKind::CallIndirect(callee_sig, Operand::Value(inner), vec![v_in]);
+        (entry, f.append_inst(entry, call, r_ty, None))
     };
     let out = if r {
         f.append_inst(
-            entry,
+            exit,
             InstKind::BitCastF64ToI64(Operand::Value(raw)),
             Type::I64,
             None,
@@ -100,9 +77,79 @@ pub(super) fn build_thunk(
     } else {
         raw
     };
-    f.set_term(entry, Terminator::Ret(Some(Operand::Value(out))));
+    f.set_term(exit, Terminator::Ret(Some(Operand::Value(out))));
     module.funcs.push(f);
     (fid, own_sig)
+}
+
+/// The wrapped closure's call, appended at `entry`: the block the
+/// result is read in, and the result. A cell carrying
+/// `FLAG_CLOSURE_RECV_FIRST` (a named function or fn-expr whose body
+/// reads `this`) takes a boxed receiver between the hidden argc and
+/// the value; a reaction job calls its handler with an undefined
+/// `this` (§27.2.2.1), so that arm passes the undefined box, as the
+/// runtime's own reaction call does (torajs-promise `closure_abi`).
+fn call_inner_closure(
+    f: &mut ssa::Function,
+    fn_sigs: &mut crate::ssa::FnSigs,
+    entry: ssa::BlockId,
+    inner: ssa::ValueId,
+    v_in: Operand,
+    (p_ty, r_ty): (Type, Type),
+) -> (ssa::BlockId, ssa::ValueId) {
+    let cell = Operand::Value(inner);
+    let fnp = f.append_inst(
+        entry,
+        InstKind::Load(Type::Ptr, cell, CLOSURE_FN_ADDR_OFF),
+        Type::Ptr,
+        None,
+    );
+    let fnp = Operand::Value(fnp);
+    let out = f.append_inst(entry, InstKind::Alloca(r_ty), Type::Ptr, None);
+    let is_recv = crate::ssa_lower_call_recv_gate::append_recv_first_test(f, entry, cell);
+    let (recv_blk, plain_blk, done) = (f.add_block(), f.add_block(), f.add_block());
+    f.set_term(
+        entry,
+        Terminator::CondBr {
+            cond: is_recv,
+            then_blk: recv_blk,
+            else_blk: plain_blk,
+        },
+    );
+    // S1 — the closure entry takes the hidden argc after its env; the
+    // thunk always delivers exactly one value.
+    let undef = f.append_inst(
+        recv_blk,
+        InstKind::BoxAny(5, Operand::ConstI64(0)),
+        Type::Any,
+        None,
+    );
+    let arms = [
+        (
+            recv_blk,
+            vec![Type::Any, p_ty],
+            vec![Operand::Value(undef), v_in],
+        ),
+        (plain_blk, vec![p_ty], vec![v_in]),
+    ];
+    for (blk, user_tys, user_args) in arms {
+        let tys = [vec![Type::Ptr, Type::I64], user_tys].concat();
+        let sig = crate::ssa_lower::intern_fn_sig(fn_sigs, tys, r_ty);
+        let args = [vec![cell, Operand::ConstI64(1)], user_args].concat();
+        let v = f.append_inst(blk, InstKind::CallIndirect(sig, fnp, args), r_ty, None);
+        f.append_void(
+            blk,
+            InstKind::Store(Operand::Value(v), Operand::Value(out), 0),
+        );
+        f.set_term(blk, Terminator::Br(done));
+    }
+    let v = f.append_inst(
+        done,
+        InstKind::Load(r_ty, Operand::Value(out), 0),
+        r_ty,
+        None,
+    );
+    (done, v)
 }
 
 /// Env-drop for a wrap env: cycle-buffer scrub first (a closure-inner

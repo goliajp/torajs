@@ -1,0 +1,10 @@
+then-only undefined 1.5
+catch undefined 5
+then undefined 1.5
+catch-error undefined boom
+then undefined 2.5
+after-only 3
+after-catch 3.5
+after-then 1.75
+after-error 0.5
+after-via 2.75
