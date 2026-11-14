@@ -44,6 +44,7 @@ impl Checker {
             let_face_anns: HashMap::new(),
             face_mismatch_lets: std::collections::HashSet::new(),
             face_mismatch_params: std::collections::HashSet::new(),
+            twin_fn_stores: std::collections::HashSet::new(),
             face_slots: Default::default(),
             face_slot_reads: Default::default(),
             ret_owner: None,

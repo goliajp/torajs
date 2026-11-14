@@ -314,6 +314,13 @@ pub(crate) struct Checker {
     /// The same for a fn-typed parameter, as (function, parameter):
     /// joins `Ast::argv_boxed_params`.
     pub(crate) face_mismatch_params: std::collections::HashSet<(String, String)>,
+    /// (lifted closure, outer binding): a closure that may be called
+    /// through `any` whose only obstacle to an all-`any` twin is that it
+    /// writes these fn-typed bindings outside its body
+    /// (`check_monomorph_any_widen::struct_escape::closure`). The width
+    /// analysis retypes such a binding `any` where the closure stores
+    /// one of its own parameters into it (`num_width::hidden_any`).
+    pub(crate) twin_fn_stores: std::collections::HashSet<(String, String)>,
     /// The property and return slots a store hands a function value of
     /// another face (`face_slots`), and the function whose returns the
     /// body being checked makes.

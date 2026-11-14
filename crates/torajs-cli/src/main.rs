@@ -6,6 +6,8 @@ mod any_callee_twin_tests;
 mod catch_infer_ir_tests;
 mod check_desugar;
 #[cfg(test)]
+mod closure_fn_param_store_tests;
+#[cfg(test)]
 mod closure_narrow_tests;
 mod cmd_build;
 mod cmd_build_deny;

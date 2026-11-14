@@ -198,3 +198,54 @@ fn a_field_stored_an_escaped_element_is_reported() {
     assert_eq!(zero.len(), 1);
     assert_eq!(h.fields, zero.into_iter().collect());
 }
+
+/// The declarations retyped when every lifted closure of `src` is
+/// recorded as storing into `binding` (`Checker::twin_fn_stores`).
+fn fn_store_retyped(src: &str, binding: &str) -> Vec<String> {
+    let tokens = lexer::tokenize(src).expect("lex");
+    let mut ast = parser::parse(src, &tokens).expect("parse");
+    crate::ast::lift_arrow_fns(&mut ast);
+    let (_, types) = crate::check::check_with_types(&ast).expect("check");
+    let stores: std::collections::HashSet<(String, String)> = (ast.exprs.iter())
+        .filter_map(|e| match e {
+            Expr::Closure { fn_name, .. } => Some((fn_name.clone(), binding.to_string())),
+            _ => None,
+        })
+        .collect();
+    let empty = HashMap::new();
+    let t = super::super::analyze_with(
+        &ast,
+        &empty,
+        &HashMap::new(),
+        (&types, &HashMap::new()),
+        &stores,
+    );
+    let mut all = Vec::new();
+    decls(&ast, &ast.stmts, &mut all);
+    let mut out: Vec<String> = (all.into_iter())
+        .filter(|(_, _, init)| t.hidden_any.inits.contains(init))
+        .map(|(n, ..)| n)
+        .collect();
+    out.sort();
+    out
+}
+
+const FN_OUTER: &str = "function g(e: any): void {}\nlet keep = g;\nlet other = g;\n";
+
+#[test]
+fn a_closure_storing_its_own_parameter_retypes_the_binding() {
+    let src = format!(
+        "{FN_OUTER}const ex = (ok: (t: string) => void, no: (e: any) => void): void => {{ keep = no; other = g; ok(\"y\"); }};\nconst f: any = ex;\nf(g, g);"
+    );
+    assert_eq!(fn_store_retyped(&src, "keep"), ["keep"]);
+    // a stored value that is not the closure's own parameter keeps the type
+    assert!(fn_store_retyped(&src, "other").is_empty());
+}
+
+#[test]
+fn an_inner_binding_spelled_as_the_parameter_is_not_the_parameter() {
+    let src = format!(
+        "{FN_OUTER}const ex = (no: (e: any) => void): void => {{ {{ const no = g; keep = no; }} }};\nconst f: any = ex;\nf(g);"
+    );
+    assert!(fn_store_retyped(&src, "keep").is_empty());
+}
