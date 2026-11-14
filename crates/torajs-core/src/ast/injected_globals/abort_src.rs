@@ -14,6 +14,7 @@
 
 pub(super) const ABORT_SRC: &str = r#"
 const __AbortSignalKey: symbol = Symbol("AbortSignal");
+const __AbortSignal_ran: (() => void)[] = [];
 class $S extends $T {
   #aborted: boolean = false;
   #reason: any = undefined;
@@ -122,6 +123,10 @@ $ABORT_TIMEOUT  static #link(s: $S, src: $S): void {
     }
     s.#aborted = true;
     s.#reason = reason === undefined ? $S.#defaultReason() : reason;
+    if (s.#dependents.length === 0) {
+      $S.#runSteps(s);
+      return;
+    }
     const deps: $S[] = [];
     for (let i = 0; i < s.#dependents.length; i++) {
       const d = s.#dependents[i];
@@ -138,11 +143,15 @@ $ABORT_TIMEOUT  static #link(s: $S, src: $S): void {
   }
   static #runSteps(s: $S): void {
     const algorithms = s.#algorithms;
-    s.#algorithms = [];
+    // an aborted signal takes no step, so all of them share one empty list
+    s.#algorithms = __AbortSignal_ran;
     for (let i = 0; i < algorithms.length; i++) {
       algorithms[i]();
     }
-    s.dispatchEvent($E.__trusted("abort"));
+    // an event no listener sees is not made
+    if ($T.__listening(s)) {
+      s.dispatchEvent($E.__trusted("abort"));
+    }
   }
 }
 class $C {

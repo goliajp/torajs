@@ -21,7 +21,9 @@
 use super::super::{Ast, toplevel_binds};
 use super::abort_src::{ABORT_SRC, ABORT_TIMEOUT_SRC};
 use super::event_kinds_src::{ERROR_SRC, REJECTION_SRC};
-use super::event_src::{CUSTOM_SRC, EVENT_SRC, NO_SIGNAL_CHECK, SIGNAL_CHECK, SIGNAL_FOLLOW};
+use super::event_src::{
+    CUSTOM_SRC, EVENT_SRC, NO_SIGNAL_CHECK, SIGNAL_CHECK, SIGNAL_FOLLOW, SIGNAL_LISTENING,
+};
 use super::inject_message::Want;
 
 pub(super) const EVENT: &str = "Event";
@@ -123,12 +125,14 @@ fn classes_src(ast: &Ast, abort: bool, bindings: &mut Vec<Binding>) -> String {
     if !abort {
         return EVENT_SRC
             .replace("$SIGNAL_CHECK", NO_SIGNAL_CHECK)
-            .replace("$SIGNAL_FOLLOW", "");
+            .replace("$SIGNAL_FOLLOW", "")
+            .replace("$SIGNAL_LISTENING", "");
     }
     bindings.push(Binding::of(ast, SIGNAL, "__AbortSignal"));
     bindings.push(Binding::of(ast, CONTROLLER, "__AbortController"));
     let events = EVENT_SRC.replace("$SIGNAL_CHECK", SIGNAL_CHECK);
     let events = events.replace("$SIGNAL_FOLLOW", SIGNAL_FOLLOW);
+    let events = events.replace("$SIGNAL_LISTENING", SIGNAL_LISTENING);
     let timeout = if spells_timeout(ast) {
         ABORT_TIMEOUT_SRC
     } else {

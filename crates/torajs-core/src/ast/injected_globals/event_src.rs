@@ -13,7 +13,8 @@
 //! An event's state lives in private fields; the IDL attributes are
 //! getters over them, except `isTrusted`, which is [LegacyUnforgeable]
 //! and so the instance's own property (a data property here). The `signal` member of the listener options is
-//! the `$SIGNAL_CHECK` / `$SIGNAL_FOLLOW` hooks: an `AbortSignal` when
+//! the `$SIGNAL_CHECK` / `$SIGNAL_FOLLOW` hooks (`$SIGNAL_LISTENING`
+//! adds what the `AbortSignal` class asks of a target): an `AbortSignal` when
 //! the program has that class, otherwise any value but `undefined` is
 //! a TypeError, as no other value converts to an `AbortSignal`.
 //!
@@ -261,7 +262,7 @@ $SIGNAL_FOLLOW  }
   static {
     Object.defineProperty($T.prototype, Symbol.toStringTag, { value: "EventTarget", configurable: true });
   }
-  static __remove(target: $T, l: __EventListener): void {
+$SIGNAL_LISTENING  static __remove(target: $T, l: __EventListener): void {
     l.removed = true;
     const list = target.#listeners;
     const i = list.indexOf(l);
@@ -295,6 +296,13 @@ pub(super) const SIGNAL_FOLLOW: &str = r#"    if (signal !== undefined) {
       const self = this;
       $S.__onAbort(signal, () => $T.__remove(self, l));
     }
+"#;
+
+/// Whether a target has a listener, for an `AbortSignal` to fire its
+/// `abort` event only when something can see it.
+pub(super) const SIGNAL_LISTENING: &str = r#"  static __listening(target: $T): boolean {
+    return target.#listeners.length > 0;
+  }
 "#;
 
 /// `CustomEvent` (DOM Standard §2.4): an `Event` (`$E`) carrying
