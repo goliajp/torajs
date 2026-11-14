@@ -59,6 +59,9 @@ pub(crate) use url_hidden::{
 };
 use url_hidden::{INTERNAL, INTERNAL_PARAMS};
 
+mod plan;
+pub(super) use plan::{Plan, plan};
+
 pub(crate) use super::url_init::spread_args;
 
 pub(crate) const NAME: &str = "URL";
@@ -74,27 +77,17 @@ const HREF_FN: &str = "__URL_href";
 /// same way.
 const HREF_BOX: &str = "__URLHref_of";
 
-/// Run only for a program that spells `URL`, `URLSearchParams` or
-/// `searchParams` (the entry scan of `injected_globals`); `params` says
-/// it spells either of the last two, `spelled` that it spells
-/// `URLSearchParams`, without which no read of it can be free.
+/// Injects what `plan` decided.
 #[inline(never)]
-pub(super) fn inject(ast: &mut Ast, params: bool, spelled: bool) {
-    let (hidden, hidden_params) = url_hidden::take_aliases(ast);
-    // a class the program declares under the global name itself takes
-    // the injected one's name away, which is then declared as the
-    // internal one
-    let url_name = if unclaimed(ast, NAME) { NAME } else { INTERNAL };
-    let url = hidden || (url_name == NAME && super::read_free(ast, NAME));
-    let params_name = if unclaimed(ast, PARAMS) {
-        PARAMS
-    } else {
-        INTERNAL_PARAMS
-    };
-    let with_params = params
-        && (hidden_params
-            || (params_name == PARAMS && spelled && super::read_free(ast, PARAMS))
-            || (url && reads_search_params(ast)));
+pub(super) fn inject(ast: &mut Ast, plan: &Plan) {
+    let Plan {
+        hidden,
+        hidden_params,
+        url,
+        url_name,
+        with_params,
+        params_name,
+    } = *plan;
     if !url && !with_params {
         return;
     }
@@ -138,11 +131,6 @@ pub(super) fn inject(ast: &mut Ast, params: bool, spelled: bool) {
     }
 }
 
-/// The program has no binding or class of its own named `name`.
-fn unclaimed(ast: &Ast, name: &str) -> bool {
-    !toplevel_binds(ast, name) && !declares_class(ast, name)
-}
-
 /// Some `new URLSearchParams(init)` has an `init` that is not a string
 /// literal, which the helper for an `init` of another form may read, or
 /// the class is read other than by `new` (a subclass's heritage, whose
@@ -156,16 +144,6 @@ fn constructs_from_non_literal(ast: &Ast, name: &str) -> bool {
             (args.first()).is_some_and(|&a| !matches!(ast.get_expr(a), Expr::String(_)))
         }
         Expr::Ident(n) => n == name,
-        _ => false,
-    })
-}
-
-/// Some member named `searchParams` is read by name, or the program
-/// spells the name as a string a computed key may read it by.
-fn reads_search_params(ast: &Ast) -> bool {
-    (ast.exprs.iter()).any(|e| match e {
-        Expr::Member { name, .. } => name == SEARCH_PARAMS,
-        Expr::String(s) => s == SEARCH_PARAMS,
         _ => false,
     })
 }
@@ -339,27 +317,17 @@ pub(crate) fn rewrite_args(
     }
 }
 
-/// Some class declaration anywhere in the program is named `name`: a
-/// nested one is hoisted to the top level later, where it would
-/// collide with the injected class.
-fn declares_class(ast: &Ast, name: &str) -> bool {
-    let mut counts = std::collections::HashMap::new();
-    let arrow_bodies = ast.exprs.iter().filter_map(|e| match e {
-        Expr::ArrowFn { body, .. } => Some(body),
-        _ => None,
-    });
-    for s in ast.stmts.iter().chain(arrow_bodies.flatten()) {
-        super::super::hoist_nested_classes_census::count_class_decl_names(s, &mut counts);
-    }
-    counts.contains_key(name)
-}
-
 #[cfg(test)]
 mod tests {
-    use super::{href_arg, init_slot, inject, is_injected, printed};
+    use super::{href_arg, init_slot, is_injected, printed};
     use crate::ast::{Ast, toplevel_binds};
     use crate::check::Type;
     use crate::{lexer, parser};
+
+    fn inject_all(ast: &mut Ast, params: bool, spelled: bool) {
+        let plan = super::plan(ast, params, spelled);
+        super::inject(ast, &plan);
+    }
 
     /// (statements added, `URL` bound by the injection, `URLSearchParams`
     /// bound by the injection)
@@ -368,7 +336,7 @@ mod tests {
         let before = ast.stmts.len();
         let user = ["URL", "URLSearchParams"].map(|n| toplevel_binds(&ast, n));
         let params = src.contains("URLSearchParams") || src.contains("searchParams");
-        inject(&mut ast, params, src.contains("URLSearchParams"));
+        inject_all(&mut ast, params, src.contains("URLSearchParams"));
         (
             ast.stmts.len() - before,
             toplevel_binds(&ast, "URL") && !user[0],
@@ -423,7 +391,7 @@ mod tests {
     fn only_an_init_other_than_a_string_literal_brings_the_init_helper() {
         let helper = |src: &str| {
             let mut ast = parsed(src);
-            inject(&mut ast, true, true);
+            inject_all(&mut ast, true, true);
             toplevel_binds(&ast, super::url_init::INIT_FN)
         };
         assert!(!helper("console.log(new URLSearchParams(\"a=b\"));\n"));
@@ -441,7 +409,7 @@ mod tests {
     #[test]
     fn a_subclass_hands_its_init_on() {
         let mut ast = parsed("console.log(new URLSearchParams(\"a=b\"));\n");
-        inject(&mut ast, true, true);
+        inject_all(&mut ast, true, true);
         let parents = [
             ("Q", "URLSearchParams"),
             ("Q2", "Q"),
@@ -480,7 +448,7 @@ mod tests {
     #[test]
     fn only_the_injected_classes_are_told_apart() {
         let mut ast = parsed("const u = new URL(\"a:b\");\nconsole.log(u.searchParams);\n");
-        inject(&mut ast, true, true);
+        inject_all(&mut ast, true, true);
         assert!(is_injected(&ast, "URL"));
         assert!(is_injected(&ast, "URLSearchParams"));
         assert!(!is_injected(&ast, "Other"));
@@ -491,11 +459,11 @@ mod tests {
         assert!(printed(&ast, &Type::ClassRef("URL".into())));
         assert!(!printed(&ast, &Type::ClassRef("URLSearchParams".into())));
         let mut own = parsed("class URL { pathname = \"\"; }\nnew URL().pathname = \"x\";\n");
-        inject(&mut own, false, false);
+        inject_all(&mut own, false, false);
         assert!(!is_injected(&own, "URL"));
         // a program that spells the helper's name itself is not told apart
         let mut spelled = parsed("const __URL_href = 1;\nconsole.log(new URL(\"a:b\"));\n");
-        inject(&mut spelled, false, false);
+        inject_all(&mut spelled, false, false);
         assert!(!is_injected(&spelled, "URL"));
     }
 }

@@ -1,7 +1,7 @@
 //! The global object's side of a WinterTC name the program gets as
 //! injected TypeScript (`crypto`, `DOMException`, `URL`,
 //! `URLSearchParams`, `TextEncoder`, `TextDecoder`, `Headers`, `Response`,
-//! `fetch`, `atob`, `btoa`, `navigator`, `structuredClone`, `Event`,
+//! `Request`, `fetch`, `atob`, `btoa`, `navigator`, `structuredClone`, `Event`,
 //! `CustomEvent`, `ErrorEvent`, `PromiseRejectionEvent`, `EventTarget`,
 //! `AbortSignal`, `AbortController`, `Blob`, `File`, the WHATWG Streams
 //! classes, `reportError` and the global object's event surface): the
@@ -42,7 +42,7 @@ pub fn inject_web_globals(ast: &mut Ast) {
     let (mut enc, mut dec) = (false, false);
     let (mut atob, mut btoa, mut navigator) = (false, false, false);
     let (mut sclone, mut event, mut blob) = (false, false, false);
-    let (mut perf, mut form, mut streams) = (false, false, false);
+    let (mut perf, mut form, mut streams, mut request) = (false, false, false, false);
     // the program's own expressions come before any injected source's
     let program_exprs = ast.exprs.len();
     for e in &ast.exprs {
@@ -72,6 +72,7 @@ pub fn inject_web_globals(ast: &mut Ast) {
             n if n == DECODER.name || n == DECODER.hidden => dec = true,
             headers::NAME => headers = true,
             response::NAME => response = true,
+            inject_request::NAME => request = true,
             inject_fetch::NAME if !matches!(e, Expr::New { .. }) => fetch = true,
             inject_base64::ATOB => atob = true,
             inject_base64::BTOA => btoa = true,
@@ -120,15 +121,28 @@ pub fn inject_web_globals(ast: &mut Ast) {
     // the injected event and abort classes build DOMExceptions through
     // the factory
     let (mut platform, mut signal) = (Vec::new(), None);
-    if event {
-        (platform, signal) = inject_event::inject(ast);
+    // a Request's signal is an AbortSignal
+    let request_signal = request && inject_request::wants_signal(ast);
+    if event || request_signal {
+        (platform, signal) = inject_event::inject(ast, request_signal);
         dom |= !platform.is_empty();
     }
     // an entry made from a Blob is a File, which the Blob injection
     // below brings; a FormData is no value `structuredClone` copies
+    let mut form_class = None;
     if let Some((class, blobs)) = form.then(|| inject_form_data::inject(ast)).flatten() {
         platform.push(class);
         blob |= blobs;
+        form_class = Some(class);
+    }
+    // a Request's body may be a Blob or a URLSearchParams, and it reads Headers
+    let urls = (url || params).then(|| url::plan(ast, params, params_spelled));
+    if let Some((class, blobs)) =
+        (request.then(|| inject_request::inject(ast, signal, form_class, urls.as_ref()))).flatten()
+    {
+        platform.push(class);
+        blob |= blobs;
+        headers = true;
     }
     if streams {
         platform.extend(inject_streams::inject(ast, signal));
@@ -148,8 +162,8 @@ pub fn inject_web_globals(ast: &mut Ast) {
     if dom {
         inject_dom_exception::inject(ast);
     }
-    if url || params {
-        url::inject(ast, params, params_spelled);
+    if let Some(plan) = urls {
+        url::inject(ast, &plan);
     }
     if enc {
         text_codec::inject(ast, &ENCODER);
@@ -357,10 +371,14 @@ mod inject_fetch;
 mod inject_form_data;
 mod inject_navigator;
 mod inject_performance;
+mod inject_request;
 mod inject_streams;
 mod inject_structured_clone;
 mod performance_timing_src;
 pub(in crate::ast) use inject_fetch::written as fetch_written;
+mod request_body_src;
+mod request_init_src;
+mod request_src;
 mod response;
 mod response_src;
 mod streams_ann;

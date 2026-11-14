@@ -37,14 +37,15 @@ pub(super) const REJECTION: &str = "PromiseRejectionEvent";
 /// (`Event`, `EventTarget`, and `AbortController` with the abort
 /// classes; an `AbortSignal` is an `EventTarget`), none when nothing
 /// was injected, and the name the `AbortSignal` class is declared as
-/// when the abort classes were.
+/// when the abort classes were. `abort` asks for the abort classes
+/// whatever the program reads (an injected `Request` needs them).
 #[inline(never)]
-pub(super) fn inject(ast: &mut Ast) -> (Vec<&'static str>, Option<&'static str>) {
+pub(super) fn inject(ast: &mut Ast, abort: bool) -> (Vec<&'static str>, Option<&'static str>) {
     let free = free_reads(ast);
     let read = |name: &str| {
         super::reads_through_global_object(ast, name) || free.iter().any(|n| n == name)
     };
-    let abort = read(SIGNAL) || read(CONTROLLER);
+    let abort = abort || read(SIGNAL) || read(CONTROLLER);
     let global = super::global_events::Wanted::of(ast, read);
     let fires = |f: fn(&super::global_events::Wanted) -> bool| global.as_ref().is_some_and(f);
     let kinds = [
@@ -165,7 +166,7 @@ mod tests {
     fn injected(src: &str) -> (bool, Ast) {
         let tokens = lexer::tokenize(src).expect("lexes");
         let mut ast: Ast = parser::parse(src, &tokens).expect("parses");
-        let done = !inject(&mut ast).0.is_empty();
+        let done = !inject(&mut ast, false).0.is_empty();
         (done, ast)
     }
 
