@@ -130,10 +130,10 @@ instanceof_fn_value instanceof_generic_any instanceof_object_any io_putc_out io_
 io_sink_to_stdout is_constructor is_promise is_undef_cell iter_close_abrupt iter_close_value \
 iterator_concat iterator_ctor_throw iterator_from iterator_zip iterator_zip_keyed \
 jsb_begin_field jsb_finalize jsb_new jsb_push_bool jsb_push_byte jsb_push_field_str jsb_push_i64 \
-jsb_push_str_quoted jsb_push_str_raw jsb_stringify_shape json_arr_first json_arr_step \
-json_close_indent json_colon json_eat_char json_indent json_is_raw_json json_obj_sep \
-json_parse_any json_parse_bool json_parse_float json_parse_int json_parse_reviver \
-json_parse_string json_quote_str json_quote_str_top json_raw_json json_value_is \
+jsb_push_str_quoted jsb_push_str_raw jsb_stringify_shape \
+json_close_indent json_colon json_indent json_is_raw_json json_obj_sep \
+json_parse_any json_parse_reviver \
+json_quote_str json_quote_str_top json_raw_json \
 locale_args_check locale_args_check_date main_exit_code map_clear map_clone map_create \
 map_delete map_drop map_entry_get map_entry_get_f64 map_find_str map_get map_get_f64 \
 map_get_or_insert map_get_or_insert_computed map_group_by map_has map_iter_create_entries \
@@ -189,7 +189,7 @@ set_subclass_super set_symmetric_difference set_union split_iter_init split_iter
 str_alloc_capacity str_anchor str_append str_append_lit str_append_substr str_assign_view str_at str_big \
 str_blink str_bold str_char_at str_char_code_at str_code_point_at str_concat str_concat_f64 \
 str_concat_i64 str_concat_lit str_drop str_ends_with str_ends_with_from str_ends_with_from_v str_entries str_eq \
-str_eq_cstr str_escape str_fixed str_fontcolor str_fontsize str_from_char_code \
+str_escape str_fixed str_fontcolor str_fontsize str_from_char_code \
 str_from_char_code_f64 str_from_code_point str_from_code_point_f64 str_group_span str_includes \
 str_includes_from str_includes_from_v str_index_keyed str_index_of str_index_of_from str_index_of_from_v str_index_strs str_index_view \
 str_is_undef str_is_well_formed str_italics str_keys_only str_last_index_of \

@@ -1,12 +1,7 @@
-// Phase M6.3 — JSON.parse, end-to-end. Caller-driven typing:
-// `let v: T = JSON.parse(text)` reads the slot's annotation `T` at
-// lower time and emits per-shape recursive parser calls into the
-// runtime helpers (`__torajs_json_parse_int` / `_float` / `_bool` /
-// `_string` plus `__torajs_json_eat_char` / `_arr_step` /
-// `_arr_first` / `_str_eq_cstr`). Cursor is a single alloca'd i64
-// threaded through all recursion. Syntactic mismatch triggers
-// `__torajs_throw_set` and propagates via the existing throw
-// infrastructure.
+// Phase M6.3 — JSON.parse, end-to-end. `let v: T = JSON.parse(text)`
+// holds the parsed value as it is: the annotation converts nothing,
+// and the whole text parses at runtime. A text that does not parse
+// raises a SyntaxError through the existing throw infrastructure.
 //
 // Coverage exercised here:
 //   - primitives:  number / boolean / string (with escape decode)

@@ -3,7 +3,7 @@
 //! / reverse / fill / copy_within).
 //!
 //! chunk 133 continuation of the Pass 0 multi-sub-sibling split
-//! (chunks 110-132). 20 declarations covering the contiguous source
+//! (chunks 110-132). 23 declarations covering the contiguous source
 //! block from `json_quote_str` through `arr_copy_within`, just
 //! before the throw state runtime.
 //!
