@@ -1,0 +1,20 @@
+start [object WritableStreamDefaultController]
+locked true 2
+after a 1
+after b 0
+after c -1
+sized 2
+sized 0
+write a function
+ready after b -1
+sized write abcd
+sized write ef
+sized ready 4
+write b function
+a done
+write c function
+b done
+sink close
+c done 2
+closed 0
+writer closed

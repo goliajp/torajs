@@ -5,6 +5,9 @@
 //! - the readable group: `ReadableStream`,
 //!   `ReadableStreamDefaultReader`, `ReadableStreamDefaultController`
 //!   ([`super::streams_readable_src`], [`super::streams_readable_api_src`]);
+//! - the writable group: `WritableStream`,
+//!   `WritableStreamDefaultWriter`, `WritableStreamDefaultController`
+//!   ([`super::streams_writable_src`], [`super::streams_writable_api_src`]);
 //! - `CountQueuingStrategy` and `ByteLengthQueuingStrategy`, each on
 //!   its own ([`super::streams_queue_src`]).
 //!
@@ -17,10 +20,15 @@ use super::super::{Ast, toplevel_binds};
 use super::streams_queue_src::{BYTE_SRC, COUNT_SRC, QUEUE_SRC};
 use super::streams_readable_api_src::READABLE_SRC;
 use super::streams_readable_src::READABLE_OPS_SRC;
+use super::streams_writable_api_src::WRITABLE_SRC;
+use super::streams_writable_src::WRITABLE_OPS_SRC;
 
 const R_STREAM: &str = "ReadableStream";
 const R_READER: &str = "ReadableStreamDefaultReader";
 const R_CTL: &str = "ReadableStreamDefaultController";
+const W_STREAM: &str = "WritableStream";
+const W_WRITER: &str = "WritableStreamDefaultWriter";
+const W_CTL: &str = "WritableStreamDefaultController";
 const COUNT: &str = "CountQueuingStrategy";
 const BYTE: &str = "ByteLengthQueuingStrategy";
 
@@ -28,7 +36,10 @@ const BYTE: &str = "ByteLengthQueuingStrategy";
 /// `injected_globals` asks this of every name it sees, which is the
 /// only cost a program without streams pays.
 pub(super) fn spelled(n: &str) -> bool {
-    matches!(n, R_STREAM | R_READER | R_CTL | COUNT | BYTE)
+    matches!(
+        n,
+        R_STREAM | R_READER | R_CTL | W_STREAM | W_WRITER | W_CTL | COUNT | BYTE
+    )
 }
 
 /// Run only for a program that spells one of the names; answers the
@@ -41,17 +52,20 @@ pub(super) fn inject(ast: &mut Ast) -> Vec<&'static str> {
         super::reads_through_global_object(ast, name) || free.iter().any(|n| n == name)
     };
     let readable = read(R_STREAM) || read(R_READER) || read(R_CTL);
+    let writable = read(W_STREAM) || read(W_WRITER) || read(W_CTL);
     let (count, byte) = (read(COUNT), read(BYTE));
-    if !readable && !count && !byte {
+    if !readable && !writable && !count && !byte {
         return Vec::new();
     }
     let mut src = String::new();
     let mut classes = Vec::new();
+    if readable || writable {
+        src.push_str(QUEUE_SRC);
+    }
     if readable {
         let s = Binding::of(ast, R_STREAM, "__ReadableStream");
         let r = Binding::of(ast, R_READER, "__ReadableStreamDefaultReader");
         let c = Binding::of(ast, R_CTL, "__ReadableStreamDefaultController");
-        src.push_str(QUEUE_SRC);
         src.push_str(READABLE_OPS_SRC);
         let api = (READABLE_SRC.replace("$PIPE", ""))
             .replace("$RSTREAM", s.class)
@@ -59,6 +73,18 @@ pub(super) fn inject(ast: &mut Ast) -> Vec<&'static str> {
             .replace("$RCTL", c.class);
         src.push_str(&api);
         classes.extend([s, r, c]);
+    }
+    if writable {
+        let s = Binding::of(ast, W_STREAM, "__WritableStream");
+        let w = Binding::of(ast, W_WRITER, "__WritableStreamDefaultWriter");
+        let c = Binding::of(ast, W_CTL, "__WritableStreamDefaultController");
+        src.push_str(&WRITABLE_OPS_SRC.replace("$WS_ABORT_SIGNAL", ""));
+        let api = (WRITABLE_SRC.replace("$WS_SIGNAL_GET", ""))
+            .replace("$WSTREAM", s.class)
+            .replace("$WWRITER", w.class)
+            .replace("$WCTL", c.class);
+        src.push_str(&api);
+        classes.extend([s, w, c]);
     }
     for (on, name, hidden, kind_src, slot) in [
         (count, COUNT, "__CountQueuingStrategy", COUNT_SRC, "$COUNTQ"),
@@ -83,7 +109,7 @@ pub(super) fn inject(ast: &mut Ast) -> Vec<&'static str> {
     }
     super::parse_in_front(ast, &src, "Streams");
     let generic: Vec<&str> = (classes.iter())
-        .filter(|b| !b.own && b.class == R_STREAM)
+        .filter(|b| !b.own && (b.class == R_STREAM || b.class == W_STREAM))
         .map(|b| b.class)
         .collect();
     super::streams_ann::fill_defaults(ast, &generic);
@@ -138,6 +164,20 @@ mod tests {
             }
             assert!(!toplevel_binds(&ast, "CountQueuingStrategy"), "{src}");
         }
+    }
+
+    #[test]
+    fn a_read_of_one_writable_name_brings_only_that_group() {
+        let (classes, ast) = injected("const w = new WritableStream();\nconsole.log(w.locked);\n");
+        assert_eq!(classes.len(), 3);
+        for n in [
+            "WritableStream",
+            "WritableStreamDefaultWriter",
+            "WritableStreamDefaultController",
+        ] {
+            assert!(toplevel_binds(&ast, n), "{n}");
+        }
+        assert!(!toplevel_binds(&ast, "ReadableStream"));
     }
 
     #[test]

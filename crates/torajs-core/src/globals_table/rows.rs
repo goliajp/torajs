@@ -106,6 +106,9 @@ globals! {
     g("ReadableStream", WebMin(EVERY), Ctor, INJ),
     g("ReadableStreamDefaultReader", WebMin(EVERY), Ctor, INJ),
     g("ReadableStreamDefaultController", WebMin(EVERY), Ctor, INJ),
+    g("WritableStream", WebMin(EVERY), Ctor, INJ),
+    g("WritableStreamDefaultWriter", WebMin(EVERY), Ctor, INJ),
+    g("WritableStreamDefaultController", WebMin(EVERY), Ctor, INJ),
     g("CountQueuingStrategy", WebMin(EVERY), Ctor, INJ),
     g("ByteLengthQueuingStrategy", WebMin(EVERY), Ctor, INJ),
     // host

@@ -1,0 +1,19 @@
+ws1 write 1
+ws1 write 2
+ws1 w1 ok
+ws1 w2 true
+ws1 w3 true
+ws1 close rejected true
+ws1 closed true
+ws1 desiredSize null
+ws1 ready true
+ws1 w4 true
+ws2 write x
+ws2 desiredSize null
+ws2 release
+ws2 sink abort stop
+ws2 write done
+ws2 y stop
+ws2 abort done
+ws2 second abort done
+ws2 closed stop
