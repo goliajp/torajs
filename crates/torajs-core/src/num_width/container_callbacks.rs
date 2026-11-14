@@ -55,7 +55,7 @@ impl Analysis<'_> {
     ) {
         if let Some(pk) = self.cb_param_key(cb_arg, idx, scope) {
             self.c_edges.entry(ek).or_default().push((pk, false));
-            if self.elems_are_objects(src) {
+            if self.elems_are_objects(src) || self.cb_param_is_object(cb_arg, idx) {
                 self.guarded_unions.push((pk, ek));
             }
             self.nested_unions.push((ek, pk));
@@ -65,7 +65,18 @@ impl Analysis<'_> {
     fn elems_are_objects(&self, src: ExprId) -> bool {
         use crate::check::Type;
         matches!(self.expr_types.get(&src),
-            Some(Type::Array(t)) if matches!(**t, Type::Struct(_) | Type::ClassRef(_)))
+            Some(Type::Array(t)) if is_object(t))
+    }
+
+    /// A callback whose `idx`-th parameter is typed an object takes
+    /// the element cell itself whatever the receiver's element type
+    /// says: an `any[]` receiver hands its object elements to the
+    /// typed body once their layout fits. Its fields are read through
+    /// the parameter's layout, so it is the element's class too.
+    fn cb_param_is_object(&self, cb_arg: ExprId, idx: usize) -> bool {
+        use crate::check::Type;
+        matches!(self.expr_types.get(&cb_arg),
+            Some(Type::Function(ps, _)) if ps.get(idx).is_some_and(is_object))
     }
 
     /// The key of a callback's `idx`-th parameter: the named function's
@@ -202,4 +213,9 @@ fn callback_o_param_index(method: &str) -> Option<usize> {
         "reduce" | "reduceRight" => Some(3),
         _ => None,
     }
+}
+
+fn is_object(t: &crate::check::Type) -> bool {
+    use crate::check::Type;
+    matches!(t, Type::Struct(_) | Type::ClassRef(_))
 }
