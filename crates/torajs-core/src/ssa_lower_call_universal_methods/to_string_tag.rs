@@ -58,17 +58,16 @@ impl TagClasses {
             let eid = ExprId(i as u32);
             let up = parent[i];
             match e {
-                Expr::Ident(n) if n == "Symbol" => {
-                    if !plain_symbol_use(ast, eid, up) {
-                        return TagClasses::Any;
-                    }
+                Expr::Ident(n) if n == "Symbol" && !plain_symbol_use(ast, eid, up) => {
+                    return TagClasses::Any;
                 }
-                Expr::Member { name, .. } if is_key_list(name) => {
-                    if up.is_some_and(
-                        |p| matches!(ast.get_expr(p), Expr::Call { callee, .. } if *callee == eid),
-                    ) {
-                        return TagClasses::Any;
-                    }
+                Expr::Member { name, .. }
+                    if is_key_list(name)
+                        && up.is_some_and(|p| {
+                            matches!(ast.get_expr(p), Expr::Call { callee, .. } if *callee == eid)
+                        }) =>
+                {
+                    return TagClasses::Any;
                 }
                 _ => {}
             }

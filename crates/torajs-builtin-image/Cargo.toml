@@ -1,0 +1,26 @@
+[package]
+name = "torajs-builtin-image"
+description = "Compile-time embedding of the builtin units tr carries: `error_unit!` compiles the injected `Error` hierarchy as a unit with the compiler of the same source tree, against the runtime staticlibs named by build-script env vars, and expands to the unit's export data as a byte-string literal, so a program links the hierarchy without compiling it."
+keywords = ["torajs", "aot", "proc-macro"]
+categories = ["compilers"]
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+authors.workspace = true
+publish = false
+
+[lints]
+workspace = true
+
+[lib]
+proc-macro = true
+
+[dependencies]
+torajs-codegen = { path = "../torajs-codegen" }
+torajs-core = { path = "../torajs-core" }
+torajs-link = { path = "../torajs-link" }
+torajs-rtimage = { path = "../torajs-rtimage", features = ["macro-args"] }
+torajs-target = { path = "../torajs-target" }
+torajs-unit-build = { path = "../torajs-unit-build" }

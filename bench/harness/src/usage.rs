@@ -38,6 +38,18 @@ pub fn print_usage() {
     );
     println!("        --no-save                 don't write results/<file>.json");
     println!(
+        "        --artifact-only           compile each selected cell once, untimed, run nothing"
+    );
+    println!(
+        "                                  and print `artifact <case> <runtime> <bytes> <sha256>"
+    );
+    println!(
+        "                                  <status>` per cell (e.g. `--runtime rust --artifact-only`"
+    );
+    println!(
+        "                                  for rust's default-tier artifact bytes); saves nothing"
+    );
+    println!(
         "    comparator artifacts (runners with `cache = true`) are kept in <workspace>/{}",
         crate::artifact_cache::DIR
     );

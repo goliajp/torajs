@@ -1,10 +1,11 @@
-//! `tr debug unit <module> [--tag-base <n>] [--out <file>] [--list]` —
+//! `tr debug unit <module> [--tag-base <n>] [--out <file>] [--list] [--check]` —
 //! compile the built-in module `<module>` (`error`: the injected `Error`
 //! hierarchy) on its own as a unit for this machine and print how many
 //! functions it compiled to and what their relocations name, by kind.
 //! With `--out`, write the unit's export data to `<file>`, read it back,
 //! and check its function and relocation counts against the compile.
 //! With `--list`, print each function and each named class's tag.
+//! With `--check`, compare the unit a build links (`check`) with it.
 
 use std::process::ExitCode;
 
@@ -14,11 +15,13 @@ use torajs_unit_build::refs::{CLASSES, RefClass};
 use torajs_unit_build::torajs_unit::{FunctionRow, RelocRow, RelocTargetRef, Section, UnitView};
 use torajs_unit_build::unit::{Unit, UnitTarget, compile_unit};
 
+mod check;
+
 pub(crate) fn run(args: &[String]) -> ExitCode {
     let mut name: Option<&str> = None;
     let mut tag_base = 0u32;
     let mut out: Option<&str> = None;
-    let mut list = false;
+    let (mut list, mut check) = (false, false);
     let mut i = 0;
     while i < args.len() {
         match args[i].as_str() {
@@ -42,8 +45,9 @@ pub(crate) fn run(args: &[String]) -> ExitCode {
                     return ExitCode::from(2);
                 }
             },
-            "--list" => {
-                list = true;
+            "--list" | "--check" => {
+                list |= args[i] == "--list";
+                check |= args[i] == "--check";
                 i += 1;
             }
             other if !other.starts_with('-') && name.is_none() => {
@@ -57,7 +61,9 @@ pub(crate) fn run(args: &[String]) -> ExitCode {
         }
     }
     let Some(name) = name else {
-        eprintln!("USAGE: tr debug unit <module> [--tag-base <n>] [--out <file>] [--list]");
+        eprintln!(
+            "USAGE: tr debug unit <module> [--tag-base <n>] [--out <file>] [--list] [--check]"
+        );
         return ExitCode::from(2);
     };
     let Ok(target) = Target::host() else {
@@ -65,8 +71,8 @@ pub(crate) fn run(args: &[String]) -> ExitCode {
         return ExitCode::from(2);
     };
     match target.isa() {
-        Isa::Aarch64 => report::<Arm64>(name, (tag_base, out, list), target),
-        Isa::X86_64 => report::<isa::X86_64>(name, (tag_base, out, list), target),
+        Isa::Aarch64 => report::<Arm64>(name, (tag_base, out, list, check), target),
+        Isa::X86_64 => report::<isa::X86_64>(name, (tag_base, out, list, check), target),
         Isa::Wasm32 => {
             eprintln!("error: tr has no code generator for `{target}` yet");
             ExitCode::from(2)
@@ -76,7 +82,7 @@ pub(crate) fn run(args: &[String]) -> ExitCode {
 
 fn report<I: Complete>(
     name: &str,
-    (tag_base, out, list): (u32, Option<&str>, bool),
+    (tag_base, out, list, check): (u32, Option<&str>, bool, bool),
     target: Target,
 ) -> ExitCode {
     let Some(image) = crate::runtime_image::for_target(target) else {
@@ -121,6 +127,7 @@ fn report<I: Complete>(
     }
     let code = match out {
         Some(path) => write_out(&unit, image, path),
+        None if check => check::against_linked(&unit, image),
         None => ExitCode::SUCCESS,
     };
     std::mem::forget(unit); // the process exits next

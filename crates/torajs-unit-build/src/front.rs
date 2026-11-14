@@ -22,6 +22,9 @@ pub struct Front<'a> {
     /// The `tr test` patterns a `test` module bakes in (none outside
     /// `tr test`).
     pub test_patterns: &'a modules::test_patterns::TestPatterns,
+    /// The `Error` hierarchy's unit tr carries for `target`, which a
+    /// program links under `TORAJS_BUILTIN_UNITS=error`.
+    pub error_unit: Option<&'static [u8]>,
 }
 
 /// Lower the entry file `input`, whose text is `src`. `deps`, when
@@ -142,6 +145,7 @@ fn check_program(
     ast.host_target = front.target;
     // before the walk, which reads it to mark the unit's exports
     ast.units.unit = unit.cloned();
+    ast.units.stub.carried = front.error_unit;
     // Goal-triage gates that must beat the resolver's diagnostics —
     // see the crate root.
     crate::run_pre_resolve_gates(&mut ast).map_err(ExitCode::from)?;

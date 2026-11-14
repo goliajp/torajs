@@ -27,7 +27,7 @@ use crate::layout::{
 ///
 /// # Safety
 /// `p` is NULL or a live heap cell with a valid `HeapHeader`.
-#[inline]
+#[inline(never)]
 pub unsafe fn has_walkable_children(p: *mut c_void) -> bool {
     unsafe { walkable(p, |_| true) }
 }
@@ -57,14 +57,25 @@ pub(crate) unsafe fn walkable(p: *mut c_void, class: impl FnOnce(*mut c_void) ->
             trace.is_some()
         }
         _ if unsafe { is_class_obj(p) } => class(p),
-        _ => unsafe {
-            is_visitable_arr(p)
-                || is_visitable_dynobj(p)
-                || is_visitable_wrapper(p)
-                || crate::layout_bag::is_visitable_bag(p)
-                || crate::proxy::is_visitable_proxy(p)
-                || crate::accessor::is_visitable_accessor(p)
-        },
+        _ => unsafe { other_walkable(p) },
+    }
+}
+
+/// [`walkable`] of a cell no earlier arm answered. Out of line: both
+/// copies of `walkable` (the collector's and the buffer's, which
+/// inlines it) share one body for the shapes neither path is hot on.
+///
+/// # Safety
+/// `p` is a live heap cell with a valid `HeapHeader`.
+#[inline(never)]
+unsafe fn other_walkable(p: *mut c_void) -> bool {
+    unsafe {
+        is_visitable_arr(p)
+            || is_visitable_dynobj(p)
+            || is_visitable_wrapper(p)
+            || crate::layout_bag::is_visitable_bag(p)
+            || crate::proxy::is_visitable_proxy(p)
+            || crate::accessor::is_visitable_accessor(p)
     }
 }
 

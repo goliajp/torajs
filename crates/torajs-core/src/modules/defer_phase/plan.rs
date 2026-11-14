@@ -5,7 +5,7 @@
 //! which a unit cannot evaluate synchronously.
 
 use std::collections::{HashMap, HashSet};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use crate::ast::{Ast, BinOp, Expr, Stmt};
 
@@ -276,9 +276,9 @@ fn count_windows(
 
 /// `root` and every module its evaluation runs (§16.2.1.5.3.1: the
 /// requests that are not deferred).
-fn evaluation_reach(graph: &ModuleGraph, root: &PathBuf) -> HashSet<PathBuf> {
+fn evaluation_reach(graph: &ModuleGraph, root: &Path) -> HashSet<PathBuf> {
     let mut seen: HashSet<PathBuf> = HashSet::new();
-    let mut todo = vec![root.clone()];
+    let mut todo = vec![root.to_path_buf()];
     while let Some(p) = todo.pop() {
         if seen.insert(p.clone()) {
             todo.extend(graph.eval_requests(&p).iter().cloned());

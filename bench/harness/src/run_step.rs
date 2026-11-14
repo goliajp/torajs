@@ -18,6 +18,7 @@ use crate::exec::{PER_EXEC_TIMEOUT, spawn_output_bounded};
 use crate::outcome::{RunOutcome, Status};
 use crate::runner::split_cmd;
 use crate::rusage::{RunStats, measure_runs};
+use crate::timings::{self, Item};
 
 /// Retries after the first attempt, so at most three attempts.
 pub(crate) const MAX_RETRIES: u32 = 2;
@@ -134,7 +135,8 @@ fn attempt_once(
     first_pass: bool,
     outcome: &mut RunOutcome,
 ) -> std::result::Result<(), StepError> {
-    let actual = exec_capture(run_cmd).map_err(|e| StepError::caused("run failed", e))?;
+    let actual = timings::span(Item::StdoutCheck, || exec_capture(run_cmd))
+        .map_err(|e| StepError::caused("run failed", e))?;
     let matched = stdout_matches(case, &actual);
     outcome.stdout_match = Some(matched);
     if !matched {
@@ -149,7 +151,9 @@ fn attempt_once(
         });
     }
     if first_pass {
-        outcome.peak_threads = crate::threads::peak_threads(run_cmd, PER_EXEC_TIMEOUT);
+        outcome.peak_threads = timings::span(Item::PeakThreads, || {
+            crate::threads::peak_threads(run_cmd, PER_EXEC_TIMEOUT)
+        });
     }
     let stats = measure_runs(
         run_cmd,
@@ -159,6 +163,8 @@ fn attempt_once(
         PER_EXEC_TIMEOUT,
     )
     .map_err(|e| StepError::caused("timed run", e))?;
+    timings::add(Item::WarmupRuns, stats.warmup_spent, case.run_warmup.into());
+    timings::add(Item::TimedRuns, stats.timed_spent, case.run_runs.into());
     fill(outcome, stats);
     Ok(())
 }

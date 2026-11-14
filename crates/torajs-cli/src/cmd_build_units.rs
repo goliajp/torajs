@@ -76,7 +76,7 @@ pub(crate) fn place<F: torajs_link::format::ObjectFormat>(
     let Some(bytes) = &module.linked_unit else {
         return Placed::default();
     };
-    let view = UnitView::parse(bytes).unwrap_or_else(|e| stop(&format!("{e}")));
+    let view = linked_view(bytes);
     let slots = slots(&view, module, funcs);
     if let Err(e) = check::unit::<F>(&view, module, isa, &slots) {
         stop(&e);
@@ -144,14 +144,20 @@ pub(crate) fn unit_cells_private(module: &Module) -> bool {
     let Some(bytes) = &module.linked_unit else {
         return true;
     };
-    let view = UnitView::parse(bytes).unwrap_or_else(|e| stop(&format!("{e}")));
+    let view = linked_view(bytes);
     let Some(fact) = view.rows::<ScanFactRow>().find(|f| f.name == CELLS_ESCAPE) else {
         stop("it records no class cell judgment");
     };
     let placed = reached(&view, &declared(module, None));
-    (fact.data.chunks_exact(4))
-        .map(|w| u32::from_le_bytes(w.try_into().expect("four bytes")) as usize)
+    (fact.data.as_chunks::<4>().0.iter())
+        .map(|&w| u32::from_le_bytes(w) as usize)
         .all(|u| !placed.get(u).copied().unwrap_or(true))
+}
+
+/// The unit the program links: the front end read it as a unit when
+/// it took the unit's tags, so its rows are not checked again.
+fn linked_view(bytes: &[u8]) -> UnitView<'_> {
+    UnitView::accepted(bytes).unwrap_or_else(|e| stop(&format!("{e}")))
 }
 
 fn stop(why: &str) -> ! {

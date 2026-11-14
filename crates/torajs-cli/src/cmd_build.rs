@@ -148,6 +148,7 @@ pub(crate) fn run(args: &[String]) -> ExitCode {
         conditions: &conditions,
         jsx: crate::jsx_base::jsx_base(crate::jsx_base::Command::Build { production }),
         test_patterns: &test_patterns,
+        error_unit: crate::builtin_units::error_for(target),
     };
     let out = (output, no_strip, image, deny);
     build_for(input, out, &front, (target, cpu))

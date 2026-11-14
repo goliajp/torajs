@@ -31,7 +31,7 @@
 //! evaluated or not.
 
 use std::collections::{HashMap, HashSet};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use crate::ast::{Ast, Stmt};
 
@@ -119,13 +119,13 @@ pub(super) fn adopt(
 /// when `deferred`), but the entry, which no require evaluates.
 fn reach(
     graph: &ModuleGraph,
-    root: &PathBuf,
+    root: &Path,
     entry: Option<&PathBuf>,
     deferred: bool,
 ) -> Vec<PathBuf> {
     let mut seen: HashSet<PathBuf> = HashSet::new();
     let mut out = Vec::new();
-    let mut todo = vec![root.clone()];
+    let mut todo = vec![root.to_path_buf()];
     while let Some(p) = todo.pop() {
         if Some(&p) == entry || !seen.insert(p.clone()) {
             continue;

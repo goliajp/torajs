@@ -29,6 +29,17 @@ impl UnitTags {
     /// as a unit.
     pub fn of(bytes: &[u8]) -> Result<UnitTags, String> {
         let view = UnitView::parse(bytes).map_err(|e| e.to_string())?;
+        Ok(UnitTags::read(&view))
+    }
+
+    /// [`UnitTags::of`] for bytes that read as a unit before
+    /// ([`UnitView::accepted`]).
+    pub fn accepted(bytes: &[u8]) -> Result<UnitTags, String> {
+        let view = UnitView::accepted(bytes).map_err(|e| e.to_string())?;
+        Ok(UnitTags::read(&view))
+    }
+
+    fn read(view: &UnitView) -> UnitTags {
         let named = (view.rows::<ClassRow>())
             .filter(|c| c.is_named)
             .map(|c| (c.name.to_string(), c.tag))
@@ -36,12 +47,12 @@ impl UnitTags {
         let anon = (view.rows::<AnonLayoutRow>())
             .map(|a| (a.shape.to_string(), a.tag))
             .collect();
-        Ok(UnitTags {
+        UnitTags {
             module: view.name().to_string(),
             last: view.tags().end.saturating_sub(1),
             named,
             anon,
-        })
+        }
     }
 }
 

@@ -33,6 +33,8 @@ pub struct Report {
     /// How runner programs were started (`runner::LAUNCH`); absent in
     /// files written while comparators were spawned by bare name.
     pub launch: &'static str,
+    /// Where this run's wall time went; read by no criterion.
+    pub timings: Option<crate::timings::Timings>,
     pub rows: Vec<RunOutcome>,
 }
 
@@ -101,6 +103,7 @@ impl Report {
             toolchain: Toolchain::read(bench_dir.parent().context("bench_dir has no parent")?),
             artifact_cache: None,
             launch: crate::runner::LAUNCH,
+            timings: None,
             rows: Vec::new(),
         })
     }

@@ -7,7 +7,9 @@ use std::path::Path;
 use super::{RunOutcome, Status, file_sha256_hex, out_name, preview};
 use crate::case::Case;
 use crate::exec::{PER_EXEC_TIMEOUT, spawn_output_bounded};
+use crate::hyperfine::hyperfine_one;
 use crate::runner::{Runner, TemplateContext, split_cmd};
+use crate::timings::{self, Item};
 
 /// Runs one compile command once, untimed; `true` when it succeeded.
 pub fn compile_once(cmd: &str) -> bool {
@@ -71,6 +73,75 @@ pub fn artifact_only(
     Ok(outcome)
 }
 
+/// Builds the artifact at `{out}` and, on the first pass, times the
+/// compile. `false` = the row is finished (skipped or failed).
+pub(super) fn compile(
+    case: &Case,
+    runner: &Runner,
+    compile_cmd: &str,
+    first: bool,
+    outcome: &mut RunOutcome,
+) -> bool {
+    let compile_env: Vec<(String, String)> = Vec::new();
+    match timings::span(Item::CompileUntimed, || {
+        exec_capture_status(compile_cmd, &compile_env)
+    }) {
+        Ok(()) => {}
+        Err(CompileError::NotYetImplemented(stderr)) => {
+            outcome.status = Status::Skipped;
+            outcome.error = Some(stderr);
+            return false;
+        }
+        Err(CompileError::Real(msg)) => {
+            outcome.status = Status::Failed;
+            outcome.error = Some(format!("compile failed: {msg}"));
+            return false;
+        }
+    }
+    if !first {
+        remove_bun_build_scratch();
+        return true;
+    }
+    match timings::span(Item::CompileTiming, || {
+        hyperfine_one(
+            compile_cmd,
+            case.compile_warmup,
+            case.compile_runs,
+            &compile_env,
+        )
+    }) {
+        Ok(stats) => outcome.compile_ms = Some(stats.median_ms),
+        Err(e) => {
+            outcome.status = Status::Failed;
+            outcome.error = Some(format!("hyperfine compile: {e:#}"));
+            return false;
+        }
+    }
+    if let Some(switch) = &runner.phases_env {
+        outcome.compile_phases_ms = timings::span(Item::CompilePhases, || {
+            crate::phases::compile_phases(compile_cmd, switch)
+        });
+    }
+    remove_bun_build_scratch();
+    true
+}
+
+/// `bun build --compile` leaves `.HEX-NNNN.bun-build` scratch files in
+/// cwd whatever --outfile says, and no env var moves them; across a full
+/// run they pile up by the thousand (one session left 11,724 files /
+/// 688 GB), so they go at the boundary that made them.
+fn remove_bun_build_scratch() {
+    let _ = std::fs::read_dir(".").map(|entries| {
+        for entry in entries.flatten() {
+            let name = entry.file_name();
+            let s = name.to_string_lossy();
+            if s.starts_with('.') && s.ends_with(".bun-build") {
+                let _ = std::fs::remove_file(entry.path());
+            }
+        }
+    });
+}
+
 /// Compile-step error categorized by exit code.
 ///
 /// Exit code 3 is reserved as "not yet implemented" — the runner exists and
@@ -78,12 +149,12 @@ pub fn artifact_only(
 /// support this shape yet (cf. `tr build` during P3.x ramp). We treat these
 /// as skip, not fail, so the scoreboard doesn't show torajs in red while the
 /// AOT path is being grown feature by feature.
-pub(super) enum CompileError {
+enum CompileError {
     NotYetImplemented(String),
     Real(String),
 }
 
-pub(super) fn exec_capture_status(
+fn exec_capture_status(
     cmd: &str,
     env: &[(String, String)],
 ) -> std::result::Result<(), CompileError> {

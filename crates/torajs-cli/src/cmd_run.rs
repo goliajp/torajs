@@ -141,11 +141,8 @@ pub(crate) fn parse_args(args: &[String]) -> Result<RunArgs<'_>, String> {
 /// A fresh path for a run's binary: unique per run, so a binary never
 /// overwrites one the kernel still holds a signature for.
 pub(crate) fn temp_binary_path() -> PathBuf {
-    std::env::temp_dir().join(format!(
-        "torajs-run-new-{}-{}",
-        std::process::id(),
-        rand_suffix()
-    ))
+    let (pid, rand) = (std::process::id(), rand_suffix());
+    std::env::temp_dir().join(format!("torajs-run-new-{pid}-{rand}"))
 }
 
 /// Compile `path` and write the executable to `target_path`; `deps`
@@ -176,6 +173,7 @@ fn lower_and_optimize(
         conditions: &conditions,
         jsx: crate::jsx_base::jsx_base(crate::jsx_base::Command::Run),
         test_patterns: &Default::default(),
+        error_unit: crate::builtin_units::error_for_host(),
     };
     let darwin = torajs_target::Target::parse("aarch64-apple-darwin").expect("an implemented row");
     let facts = crate::target_cpu::facts(Arm64::FACTS, darwin, None)

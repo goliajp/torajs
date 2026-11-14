@@ -433,6 +433,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "torajs-builtin-image"
+version = "0.1.0"
+dependencies = [
+ "torajs-codegen",
+ "torajs-core",
+ "torajs-link",
+ "torajs-rtimage",
+ "torajs-target",
+ "torajs-unit-build",
+]
+
+[[package]]
 name = "torajs-capture-box"
 version = "0.1.0"
 dependencies = [
@@ -457,6 +469,7 @@ dependencies = [
  "rustyline",
  "serde",
  "serde_json",
+ "torajs-builtin-image",
  "torajs-codegen",
  "torajs-core",
  "torajs-egraph",
@@ -499,6 +512,7 @@ version = "0.1.0"
 dependencies = [
  "torajs-abi",
  "torajs-buffer",
+ "torajs-crypto",
  "torajs-encoding",
  "torajs-fmt",
  "torajs-rc",
