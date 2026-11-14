@@ -99,7 +99,8 @@ fn register_late_homes(c: &mut Checker, ast: &Ast) {
 /// arms, and a typed slot would store the box bits as the value. An
 /// object layout (`{ ...so }`, `{ k: new K() }`) takes its own
 /// layout, spelled the way the lowerer re-interns it; one with
-/// accessor slots has no data layout to name and stays without.
+/// accessor slots has no data layout to name and stays without. A
+/// generic class instance takes its nominal instantiation.
 pub(crate) fn late_home(ast: &Ast, init: ExprId, ty: &Type) -> Option<Type> {
     let mut e = init;
     while let Expr::As { expr, .. } = ast.get_expr(e) {
@@ -117,6 +118,10 @@ pub(crate) fn late_home(ast: &Ast, init: ExprId, ty: &Type) -> Option<Type> {
         Type::Struct(_) if !crate::check_accessor_objlit_slot::layout_carries_accessor(ty) => {
             Some(ty.clone())
         }
+        // a generic class instance (`new Box(3)`, its type arguments
+        // inferred at the call) is spelled by its instantiation key,
+        // which the lowerer parses to the specialization's layout
+        Type::ClassRef(key) if key.contains('<') => Some(ty.clone()),
         _ => None,
     }
 }
