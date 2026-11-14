@@ -1,0 +1,9 @@
+gen g3 4 ex4 true b 6 true
+gen-return r5
+gen-spread s6 ex7 21
+sync-end
+then t7
+then2 u7 ex7 b 6
+then-lit 8 ex8 true true
+then-chain 10 2
+await a9

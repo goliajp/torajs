@@ -1,0 +1,15 @@
+values 5 v1 ex2 b 6 true
+values-loop l2
+values-loop 3
+values-loop a
+values-loop 1
+values-loop l2
+entries 5 a e3 ex4 true 15
+assign p4 5 ex5 true b 21 true
+assign2 p5 6 ex6 true b 28 true
+assign2-extra x50
+spread p6 7 ex7 true b 36 true
+spread-over p70 8 ex8 true b 45 false
+arr-spread s8 s9 ex10 b 6
+values-spread w11 12 true 91
+loop-values 2 20 i2
