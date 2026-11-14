@@ -45,8 +45,11 @@ try {
 }
 const now = performance.mark("now");
 console.log(now.startTime > 0, typeof now.startTime);
+// its time is the clock's: out of the buffer before the sorted reads below
+performance.clearMarks("now");
 const plain = performance.measure("plain");
 console.log(plain.startTime, plain.duration > 0);
+performance.clearMeasures("plain");
 const detail = { n: 1 };
 const cloned = performance.mark("cloned", { startTime: 50, detail });
 detail.n = 2;

@@ -16,8 +16,8 @@ all three TypeError
 true number
 0 true
 1 false
-now,b,cloned
-0 plain,o,back,e
+b,cloned
+0 o,back,e
 0
 ctor 3 0
 measure ctor TypeError
