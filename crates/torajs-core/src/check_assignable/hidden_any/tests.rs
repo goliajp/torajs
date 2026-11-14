@@ -31,3 +31,15 @@ fn any_typed_field_of_the_slot_takes_any() {
         panic!("{src}\nmust be admitted, got: {e}");
     }
 }
+
+#[test]
+fn a_class_typed_field_takes_any() {
+    let src = "class H { n: number; constructor(n: number) { this.n = n; } }\n\
+               const a: any = new H(1);\n\
+               const pack = { h: a };\n\
+               const b: { h: H } = pack;\n\
+               console.log(b.h.n);\n";
+    if let Err(e) = check_src(src) {
+        panic!("{src}\nmust be admitted, got: {e}");
+    }
+}

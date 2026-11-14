@@ -39,6 +39,10 @@ pub(crate) fn hides_typed_any(checker: &Checker, to: &Type, from: &Type) -> bool
 fn hides_any(to: &Type, from: &Type) -> bool {
     match (to, from) {
         (Type::Any, _) => false,
+        // a class slot reads what it is handed by the cell's class tag,
+        // whichever class it was made from (the class crossings), so an
+        // `any` there is no wild read
+        (Type::ClassRef(_), Type::Any) => false,
         (_, Type::Any) => true,
         (Type::Nullable(t, _), f) => hides_any(t, f),
         (Type::Struct(tf), Type::Struct(ff)) => tf.iter().any(|(n, tt)| {
