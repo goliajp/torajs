@@ -80,6 +80,7 @@ pub mod obj_drop;
 pub(crate) mod promise;
 pub mod proxy;
 pub(crate) mod view_buffer;
+mod walkable;
 pub(crate) mod work_stack;
 
 pub use buffer::{__torajs_cycle_buffer, __torajs_cycle_unbuffer};
