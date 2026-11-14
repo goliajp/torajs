@@ -4,7 +4,7 @@
 use core::ffi::c_void;
 use std::ffi::{CStr, CString};
 
-use torajs_net_rt::{Failure, Message, Outcome, Request};
+use torajs_net_rt::{Arrival, Failure, Message, Outcome, Request};
 use torajs_syscall::{HttpError, HttpResponse};
 
 use super::url::Resolved;
@@ -15,8 +15,17 @@ use super::{
 use super::{CONNECT_MS, Fetch, MAX_REDIRECTS, Settle, hop_of, set_hop};
 use crate::{cell, exchange, native};
 
+/// What takes a hop's outcome.
+pub(super) type Then = unsafe fn(Box<Fetch>, Outcome);
+
 /// Send this hop of `fetch`.
 pub(super) fn send(fetch: Box<Fetch>, bytes: Vec<u8>) {
+    send_to(fetch, bytes, arrived);
+}
+
+/// Send this hop of `fetch`, its outcome to `then`; a request the
+/// program may abort asks for its response's head first.
+pub(super) fn send_to(fetch: Box<Fetch>, bytes: Vec<u8>, then: Then) {
     let key = fetch.promise as usize;
     let method = fetch.method.clone();
     let req = Request {
@@ -26,9 +35,10 @@ pub(super) fn send(fetch: Box<Fetch>, bytes: Vec<u8>) {
         bytes,
         by: fetch.by,
         connect_ms: CONNECT_MS,
+        head_first: fetch.abortable(),
     };
     // the sink holds the request: an abort drops it with the sink
-    let sink = Box::new(move |o: Outcome| unsafe { arrived(fetch, o) });
+    let sink = Box::new(move |o: Outcome| unsafe { then(fetch, o) });
     let id = unsafe { torajs_net_rt::request(req, sink) };
     // the sink never runs inside request(), so the request is in flight
     set_hop(key, id);
@@ -41,33 +51,57 @@ pub(crate) fn abort(promise: *mut c_void) -> bool {
     let Some(id) = hop_of(key) else {
         return false;
     };
-    // the sink drops the request, which lets go of the promise
+    // the sinks drop the request, which lets go of the promises
     torajs_net_rt::abort(id).is_some()
 }
 
 /// A hop's outcome: a redirect to follow, the response, or a failure.
+/// The request did not ask for the head first, so the response is
+/// whole.
 ///
 /// # Safety
 /// Runs from the net source's ready job.
-unsafe fn arrived(mut fetch: Box<Fetch>, outcome: Outcome) {
+unsafe fn arrived(fetch: Box<Fetch>, outcome: Outcome) {
     let msg = match outcome {
-        Ok(msg) => msg,
-        Err(f) => {
-            let err = match f {
-                Failure::Connect(_) => HttpError::ConnectFailed,
-                _ => HttpError::Transport,
-            };
-            return unsafe { reject(&fetch, err, &fetch.target.url()) };
-        }
+        Ok(Arrival::Whole(msg) | Arrival::Head(msg)) => msg,
+        Err(f) => return unsafe { failed(&fetch, f) },
     };
     let status = status_of(&msg);
-    let location = (matches!(status, 301 | 302 | 303 | 307 | 308))
-        .then(|| field(&msg, b"location"))
-        .flatten();
-    let Some(location) = location else {
+    let Some(location) = location_of(&msg, status) else {
         let resp = response(&fetch, msg, status);
-        return unsafe { fulfil(&fetch, &resp) };
+        unsafe { fulfil(&fetch, &resp) };
+        return;
     };
+    unsafe { follow(fetch, status, location, send) }
+}
+
+/// Reject the request with the TypeError of the failure `f`.
+pub(super) unsafe fn failed(fetch: &Fetch, f: Failure) {
+    let err = match f {
+        Failure::Connect(_) => HttpError::ConnectFailed,
+        _ => HttpError::Transport,
+    };
+    unsafe { reject(fetch, err, &fetch.target.url()) }
+}
+
+/// Where a response with `status` redirects to, if it does.
+pub(super) fn location_of(msg: &Message, status: i64) -> Option<Vec<u8>> {
+    (matches!(status, 301 | 302 | 303 | 307 | 308))
+        .then(|| field(msg, b"location"))
+        .flatten()
+}
+
+/// Follow the redirect with `status` to `location`, its next hop sent
+/// through `resend`.
+///
+/// # Safety
+/// Runs from the net source's ready job.
+pub(super) unsafe fn follow(
+    mut fetch: Box<Fetch>,
+    status: i64,
+    location: Vec<u8>,
+    resend: fn(Box<Fetch>, Vec<u8>),
+) {
     fetch.redirects += 1;
     if fetch.redirects > MAX_REDIRECTS {
         return unsafe { reject(&fetch, HttpError::Transport, &fetch.target.url()) };
@@ -99,13 +133,13 @@ unsafe fn arrived(mut fetch: Box<Fetch>, outcome: Outcome) {
             }
             fetch.target = next;
             match fetch.bytes() {
-                Some(bytes) => send(fetch, bytes),
+                Some(bytes) => resend(fetch, bytes),
                 None => unsafe { reject(&fetch, HttpError::Transport, &fetch.target.url()) },
             }
         }
         // the host's client cannot be cancelled: a request the program
         // may abort fails rather than block the loop past its abort
-        Resolved::Other(_) if fetch.abortable => unsafe {
+        Resolved::Other(_) if fetch.abortable() => unsafe {
             refuse(&fetch, c"fetch signal is not supported yet")
         },
         Resolved::Other(url) => unsafe { hand_over(&fetch, url) },
@@ -136,14 +170,14 @@ unsafe fn hand_over(fetch: &Fetch, url: Vec<u8>) {
     match torajs_syscall::http_send(&req, &mut resp) {
         Ok(()) => {
             resp.redirects += fetch.redirects;
-            unsafe { fulfil(fetch, &resp) }
+            unsafe { fulfil(fetch, &resp) };
         }
         Err(err) => unsafe { reject(fetch, err, url.as_bytes()) },
     }
 }
 
 /// The status of a response's start line (three digits).
-fn status_of(msg: &Message) -> i64 {
+pub(super) fn status_of(msg: &Message) -> i64 {
     (msg.start[0].iter()).fold(0i64, |n, d| n * 10 + i64::from(d.wrapping_sub(b'0')))
 }
 
@@ -156,7 +190,7 @@ fn field(msg: &Message, name: &[u8]) -> Option<Vec<u8>> {
 
 /// The response as the host's client reports one: each value trimmed
 /// of spaces and tabs.
-fn response(fetch: &Fetch, msg: Message, status: i64) -> HttpResponse {
+pub(super) fn response(fetch: &Fetch, msg: Message, status: i64) -> HttpResponse {
     let trim = |v: Vec<u8>| {
         let ws = |b: &u8| *b == b' ' || *b == b'\t';
         let start = v.iter().position(|b| !ws(b)).unwrap_or(v.len());
@@ -174,23 +208,34 @@ fn response(fetch: &Fetch, msg: Message, status: i64) -> HttpResponse {
     }
 }
 
-/// Fulfil the request's promise with `resp`.
-unsafe fn fulfil(fetch: &Fetch, resp: &HttpResponse) {
+/// Fulfil the request's promise with `resp`; false when it rejected
+/// instead.
+pub(super) unsafe fn fulfil(fetch: &Fetch, resp: &HttpResponse) -> bool {
     let value = match fetch.settle {
         Settle::Exchange => {
             let out = exchange::encode(resp);
-            let s = unsafe { __torajs_str_alloc(out.as_ptr(), out.len() as i64) };
-            // past the longest Str, a placeholder under a RangeError,
-            // which rejects the fetch instead
-            if unsafe { __torajs_throw_check() } != 0 {
-                unsafe { __torajs_str_drop(s) };
-                return unsafe { reject_taken(fetch) };
-            }
+            let Some(s) = (unsafe { str_of(out.as_bytes()) }) else {
+                unsafe { reject_taken(fetch.promise) };
+                return false;
+            };
             s as i64
         }
         Settle::Cell => unsafe { cell::made(resp) as i64 },
     };
     unsafe { __torajs_promise_resolve(fetch.promise, value) };
+    true
+}
+
+/// The Str of the UTF-8 `text`; `None` past the longest Str, with a
+/// RangeError pending.
+pub(super) unsafe fn str_of(text: &[u8]) -> Option<*mut u8> {
+    let s = unsafe { __torajs_str_alloc(text.as_ptr(), text.len() as i64) };
+    // past the longest Str, a placeholder under a RangeError
+    if unsafe { __torajs_throw_check() } != 0 {
+        unsafe { __torajs_str_drop(s) };
+        return None;
+    }
+    Some(s)
 }
 
 /// Reject the request's promise with the TypeError of `err` for `url`.
@@ -203,14 +248,14 @@ unsafe fn reject(fetch: &Fetch, err: HttpError, url: &[u8]) {
 unsafe fn refuse(fetch: &Fetch, msg: &CStr) {
     unsafe {
         __torajs_throw_type_error(msg.as_ptr());
-        reject_taken(fetch);
+        reject_taken(fetch.promise);
     }
 }
 
-/// Reject the request's promise with the pending throw.
-unsafe fn reject_taken(fetch: &Fetch) {
+/// Reject `promise` with the pending throw.
+pub(super) unsafe fn reject_taken(promise: *mut c_void) {
     unsafe {
         let tag = __torajs_throw_take_tag();
-        __torajs_promise_reject_taken(fetch.promise, tag, __torajs_throw_take());
+        __torajs_promise_reject_taken(promise, tag, __torajs_throw_take());
     }
 }

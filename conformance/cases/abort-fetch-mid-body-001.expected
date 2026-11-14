@@ -1,0 +1,5 @@
+fulfilled 200 10 false
+AbortError true The operation was aborted.
+used true
+rejected with the reason itself true
+quick true

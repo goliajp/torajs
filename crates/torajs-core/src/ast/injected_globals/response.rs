@@ -16,18 +16,23 @@ pub(super) const NAME: &str = "Response";
 /// Run only for a program that spells `Response` or gets `fetch` (the
 /// entry scan of `injected_globals`); true when the class was injected,
 /// the lean one ([`super::fetch_demand`]) when `lean`. `for_fetch` when
-/// the injected `fetch` builds its responses through it.
+/// the injected `fetch` builds its responses through it; `signal` names
+/// the program's `AbortSignal` class, with which that `fetch` is
+/// abortable and a response's body may still be arriving
+/// ([`super::response_src::src`]).
 #[inline(never)]
 pub(super) fn inject(
     ast: &mut Ast,
     lean: Option<&super::fetch_demand::Lean>,
     for_fetch: bool,
+    signal: Option<&str>,
 ) -> bool {
     let own = toplevel_binds(ast, NAME) || super::declares_class(ast, NAME);
     if own || !(for_fetch || super::read_free(ast, NAME)) {
         return false;
     }
-    let src = super::with_global_property(ast, &super::response_src::src(lean), NAME);
+    let pends = for_fetch && signal.is_some();
+    let src = super::with_global_property(ast, &super::response_src::src(lean, pends), NAME);
     super::parse_in_front(ast, &src, NAME);
     true
 }
@@ -42,7 +47,7 @@ mod tests {
         let tokens = lexer::tokenize(src).expect("lexes");
         let mut ast: Ast = parser::parse(src, &tokens).expect("parses");
         let user = toplevel_binds(&ast, "Response");
-        let done = inject(&mut ast, None, false);
+        let done = inject(&mut ast, None, false, None);
         assert_eq!(done, !user && toplevel_binds(&ast, "Response"), "{src}");
         done
     }

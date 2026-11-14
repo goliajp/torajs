@@ -130,7 +130,9 @@ fn declare_host_kernels(
             n if url::is_kernel(n) => used.url = true,
             n if used.subtle.mark(n) => {}
             n if net::is_kernel(n) => used.net = true,
-            crate::ssa_lower_call_class_synth::fetch::ABORT => used.fetch_abort = true,
+            crate::ssa_lower_call_class_synth::fetch::ABORTABLE
+            | crate::ssa_lower_call_class_synth::fetch::ABORT
+            | crate::ssa_lower_call_class_synth::fetch::BODY => used.fetch_abort = true,
             blob::INSTALL => used.blob = true,
             _ => {}
         }

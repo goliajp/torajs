@@ -139,7 +139,7 @@ pub fn inject_web_globals(ast: &mut Ast) {
     // an injected fetch answers Response objects, which keep a Headers
     let for_fetch = fetch && !native && inject_fetch::inject(ast, lean.as_ref(), direct, signal);
     ast.fetch_left_free = fetch && !for_fetch;
-    if (response || for_fetch) && response::inject(ast, lean.as_ref(), for_fetch) {
+    if (response || for_fetch) && response::inject(ast, lean.as_ref(), for_fetch, signal) {
         headers = true;
     }
     if headers {

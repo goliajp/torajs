@@ -24,6 +24,7 @@ use torajs_abi::promise::{REPR_HEAP, REPR_STR};
 use torajs_http1::{Framing, Version, encode_request_head};
 use torajs_syscall::{monotonic_hz, monotonic_ticks};
 
+mod head;
 mod hop;
 mod url;
 pub(crate) use hop::abort;
@@ -63,6 +64,28 @@ thread_local! {
     /// The requests in flight on this thread, each by its promise (the
     /// key) and the handle of its current hop.
     static INFLIGHT: RefCell<Vec<(usize, u32)>> = const { RefCell::new(Vec::new()) };
+    /// The body promise of the abortable request started last, by its
+    /// key, one reference for [`body_of`] to hand over.
+    static BODY: RefCell<(usize, usize)> = const { RefCell::new((0, 0)) };
+}
+
+/// The promise of the body of the abortable request `promise`
+/// identifies, which the injected `fetch` takes right after starting
+/// it: it settles once the body is whole, and stays pending when the
+/// request fails or is aborted (the injected `fetch` rejects then). A
+/// fresh pending promise for anything else.
+///
+/// # Safety
+/// The promise runtime must be usable.
+pub(crate) unsafe fn body_of(promise: *mut c_void) -> *mut c_void {
+    let (key, body) = BODY.with_borrow_mut(core::mem::take);
+    if key == promise as usize && body != 0 {
+        return body as *mut c_void;
+    }
+    if body != 0 {
+        unsafe { __torajs_promise_drop(body as *mut c_void) };
+    }
+    unsafe { __torajs_frame_result_alloc(REPR_STR as i64) }
 }
 
 /// The handle of the hop the request `key` is on, if it is in flight.
@@ -90,9 +113,11 @@ struct Fetch {
     body: Option<Vec<u8>>,
     redirects: u32,
     by: u64,
-    /// The program may abort it: the host's client, which cannot be
-    /// cancelled, never takes it over.
-    abortable: bool,
+    /// For a request the program may abort ([`start_abortable`]), the
+    /// promise of the response's body, one reference ours: the response
+    /// settles once its head is whole and this once its body is. Null
+    /// otherwise.
+    body_promise: *mut c_void,
 }
 
 impl Drop for Fetch {
@@ -103,6 +128,9 @@ impl Drop for Fetch {
         let key = self.promise as usize;
         INFLIGHT.with_borrow_mut(|v| v.retain(|e| e.0 != key));
         unsafe { __torajs_promise_drop(self.promise) };
+        if !self.body_promise.is_null() {
+            unsafe { __torajs_promise_drop(self.body_promise) };
+        }
     }
 }
 
@@ -134,6 +162,36 @@ fn fields_of(block: &[u8]) -> Option<Vec<(String, Vec<u8>)>> {
 }
 
 impl Fetch {
+    /// The request to `url`, if the client covers it and HTTP can carry
+    /// it, with its first hop's bytes. No promise yet.
+    fn new(
+        url: &CStr,
+        method: &CStr,
+        block: &[u8],
+        body: Option<&[u8]>,
+        settle: Settle,
+    ) -> Option<(Box<Fetch>, Vec<u8>)> {
+        let fetch = Box::new(Fetch {
+            promise: core::ptr::null_mut(),
+            settle,
+            target: Target::parse(url.to_bytes())?,
+            method: method.to_str().ok()?.to_owned(),
+            fields: fields_of(block)?,
+            body: body.map(<[u8]>::to_vec),
+            redirects: 0,
+            by: monotonic_ticks().saturating_add(TOTAL_SECS * monotonic_hz()),
+            body_promise: core::ptr::null_mut(),
+        });
+        let bytes = fetch.bytes()?;
+        Some((fetch, bytes))
+    }
+
+    /// The program may abort it: the host's client, which cannot be
+    /// cancelled, never takes it over.
+    fn abortable(&self) -> bool {
+        !self.body_promise.is_null()
+    }
+
     /// The request's bytes for this hop, or `None` when HTTP cannot
     /// carry them as they are.
     fn bytes(&self) -> Option<Vec<u8>> {
@@ -179,30 +237,52 @@ pub(crate) unsafe fn start(
     block: &[u8],
     body: Option<&[u8]>,
     settle: Settle,
-    abortable: bool,
 ) -> Option<*mut c_void> {
-    let target = Target::parse(url.to_bytes())?;
-    let mut fetch = Box::new(Fetch {
-        promise: core::ptr::null_mut(),
-        settle,
-        target,
-        method: method.to_str().ok()?.to_owned(),
-        fields: fields_of(block)?,
-        body: body.map(<[u8]>::to_vec),
-        redirects: 0,
-        by: monotonic_ticks().saturating_add(TOTAL_SECS * monotonic_hz()),
-        abortable,
-    });
-    let bytes = fetch.bytes()?;
+    let (mut fetch, bytes) = Fetch::new(url, method, block, body, settle)?;
     let repr = match settle {
         Settle::Exchange => REPR_STR,
         Settle::Cell => REPR_HEAP,
     };
-    let promise = unsafe { __torajs_frame_result_alloc(repr as i64) };
-    // the caller's reference; the first is the request's
+    let promise = unsafe { in_flight(&mut fetch, repr) };
+    hop::send(fetch, bytes);
+    Some(promise)
+}
+
+/// Start the request to `url` the program may abort, if the client
+/// covers it: the pending promise of its response string, which
+/// settles once the response's head is whole, while [`body_of`] hands
+/// over the promise of its body. `None` when the client does not cover
+/// it.
+///
+/// # Safety
+/// The promise, string and microtask runtimes must be usable.
+pub(crate) unsafe fn start_abortable(
+    url: &CStr,
+    method: &CStr,
+    block: &[u8],
+    body: Option<&[u8]>,
+) -> Option<*mut c_void> {
+    let (mut fetch, bytes) = Fetch::new(url, method, block, body, Settle::Exchange)?;
+    let promise = unsafe { in_flight(&mut fetch, REPR_STR) };
+    let body = unsafe { __torajs_frame_result_alloc(REPR_STR as i64) };
+    // the injected fetch's reference, through body_of
+    unsafe { __torajs_rc_inc(body) };
+    fetch.body_promise = body;
+    let old = BODY.with_borrow_mut(|b| core::mem::replace(b, (promise as usize, body as usize)));
+    if old.1 != 0 {
+        unsafe { __torajs_promise_drop(old.1 as *mut c_void) };
+    }
+    head::send(fetch, bytes);
+    Some(promise)
+}
+
+/// The pending promise of `fetch`'s response, in `repr`, which the
+/// request now holds one reference on and the caller another; the
+/// request is in flight from here.
+unsafe fn in_flight(fetch: &mut Fetch, repr: u8) -> *mut c_void {
+    let promise = unsafe { __torajs_frame_result_alloc(i64::from(repr)) };
     unsafe { __torajs_rc_inc(promise) };
     fetch.promise = promise;
     set_hop(promise as usize, u32::MAX);
-    hop::send(fetch, bytes);
-    Some(promise)
+    promise
 }

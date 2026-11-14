@@ -1,0 +1,4 @@
+fulfilled 200 chunked
+rejected AbortError The operation was aborted.
+unread 200 false
+quick true

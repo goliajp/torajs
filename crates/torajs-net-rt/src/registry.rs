@@ -396,6 +396,9 @@ impl Registry {
             };
             self.emit(at, event);
         }
+        if self.handles[at].own {
+            self.headed(at);
+        }
         match (ended, from) {
             (None, _) => {}
             // a request that is not HTTP is answered and the connection ended
