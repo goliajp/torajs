@@ -40,7 +40,9 @@ const CELL_ENTRIES: &[&str] = &[
 
 /// Runtime entries that take an array of cells and never hand an
 /// element out: allocation, growth, the element-kind mark, the bounds
-/// and null checks, the element push and the releases.
+/// and null checks, the element push and the releases. A length write
+/// coerces only the new length and releases the elements it cuts; the
+/// tail guard of a `pop` reads the array's flags.
 const ARRAY_ENTRIES: &[&str] = &[
     "__torajs_arr_alloc",
     "__torajs_arr_reserve",
@@ -53,6 +55,8 @@ const ARRAY_ENTRIES: &[&str] = &[
     "__torajs_arr_typed_set_grow",
     "__torajs_arr_typed_set_grow_soft",
     "__torajs_arr_set_length_validate",
+    "__torajs_arr_set_length_any",
+    "__torajs_arr_delete_tail_guard",
 ];
 const ARRAY_DROP_PREFIX: &str = "__torajs_arr_drop";
 

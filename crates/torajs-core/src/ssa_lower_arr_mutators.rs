@@ -153,12 +153,11 @@ impl<'a> LowerCtx<'a> {
         // A popped / shifted hole is `undefined`, but its slot word is 0
         // (`null`); pointer-shaped elements answer their undefined cell.
         if let Some(cell) = self.str_undef_sentinel_for(elem_ty) {
-            let bits =
-                self.f
-                    .append_inst(self.cur_block, InstKind::PtrToInt(elem), Type::I64, None);
+            // a pointer compare, not the element's bits: a cell taken
+            // apart into bits counts as one handed to the runtime
             let hole = self.f.append_inst(
                 self.cur_block,
-                InstKind::ICmp(IPred::Eq, Operand::Value(bits), Operand::ConstI64(0)),
+                InstKind::ICmp(IPred::Eq, elem, Operand::ConstPtrNull),
                 Type::Bool,
                 None,
             );

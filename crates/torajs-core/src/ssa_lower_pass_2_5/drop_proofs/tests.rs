@@ -10,8 +10,8 @@ use super::undef::Shared;
 use super::undef::own_fields_defined;
 use crate::ast::PropKey;
 use crate::ssa::{
-    BlockId, ClassLayoutMeta, FuncId, Function, IPred, InstKind, MethodMetaSpec, Module, Operand,
-    StructId, Terminator, Type,
+    ArrId, BlockId, ClassLayoutMeta, FuncId, Function, IPred, InstKind, MethodMetaSpec, Module,
+    Operand, StructId, Terminator, Type,
 };
 
 /// Layout 0 `{left: 0}` (a tree), layout 1 `{held: 0}` (a container of
@@ -124,6 +124,26 @@ fn returned_as_another_type_or_passed_to_one_exposes() {
         f.append_void(b, InstKind::Call(FuncId(2), vec![c]));
     });
     assert_eq!(exposed(&m), vec![true, true]);
+}
+
+#[test]
+fn cutting_an_array_of_cells_keeps_its_layout() {
+    for (entry, kept) in [
+        ("__torajs_arr_set_length_any", true),
+        ("__torajs_arr_delete_tail_guard", true),
+        ("__torajs_arr_sort", false),
+    ] {
+        let mut m = module();
+        m.arr_layouts = vec![Type::Obj(StructId(0))].into();
+        let mut e = Function::new(entry, Type::Void);
+        e.add_param(Type::Ptr, "arr");
+        m.funcs.push(e);
+        func(&mut m, "main", Type::Void, |f, b| {
+            let a = f.append_inst(b, InstKind::AllocaBytes(32), Type::Arr(ArrId(0)), None);
+            f.append_void(b, InstKind::Call(FuncId(2), vec![Operand::Value(a)]));
+        });
+        assert_eq!(exposed(&m), vec![!kept, false], "{entry}");
+    }
 }
 
 #[test]
