@@ -31,7 +31,9 @@ pub(super) fn inject(
     if own || !(for_fetch || super::read_free(ast, NAME)) {
         return false;
     }
-    let pends = for_fetch && signal.is_some();
+    // the lean fetch has no abortable path, so its Response has no body
+    // still arriving even when the program has an AbortSignal
+    let pends = for_fetch && signal.is_some() && lean.is_none();
     let src = super::with_global_property(ast, &super::response_src::src(lean, pends), NAME);
     super::parse_in_front(ast, &src, NAME);
     true
