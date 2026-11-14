@@ -241,6 +241,7 @@ pub(crate) fn check_member(
             "type mismatch assigning to `{field}`: field is {field_ty:?}, value is {value_ty:?}"
         ));
     }
+    crate::check_assignable::hidden_any::field_store(checker, ast, &field_ty, (value, &value_ty))?;
     crate::check::face_slots::record_field_assign(
         checker,
         ast,

@@ -28,12 +28,14 @@
 //!
 //! An argument hiding `any` that no clone serves (a method, `new C(h)`,
 //! a function value, a generic, a callee that hands the parameter on)
-//! is refused: the parameter's face would dereference the NaN-boxed
-//! field as a struct pointer.
+//! is refused when the `any` is written in the calling body
+//! (`hidden_any::shown`): the parameter's face would dereference the
+//! NaN-boxed field as a struct pointer. One known from types alone
+//! goes on to the other admit rules.
 
 use crate::ast::{Ast, Expr, ExprId};
 use crate::check::{Checker, Type, WidenTarget};
-use crate::check_assignable::hidden_any::{hides_typed_any, strip_optional};
+use crate::check_assignable::hidden_any::{hides_shown_any, hides_typed_any, strip_optional};
 use crate::check_type_of_call::any_widen::{clonable_callee, record_widen_site};
 
 mod reads;
@@ -85,7 +87,7 @@ pub(super) fn struct_into_struct_param(
         record_widen_site(checker, eid, &name, i, target);
         return FaceAdmit::Cloned;
     }
-    if hidden {
+    if hidden && hides_shown_any(checker, ast, param_ty, (arg_id, arg_ty)) {
         FaceAdmit::Refused
     } else {
         FaceAdmit::NotMine

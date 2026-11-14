@@ -136,6 +136,11 @@ pub(crate) fn check_index(
             "type mismatch on element assignment: array of {elem_ty:?}, value is {value_ty:?}"
         ));
     }
+    use crate::check_assignable::hidden_any;
+    let slot = (value, &value_ty);
+    if let Some(at) = hidden_any::escape_at(checker, ast, &elem_ty, slot, "array element") {
+        return Err(hidden_any::refusal(at));
+    }
     crate::check::face_slots::record_elem_store(checker, &elem_ty, &value_ty);
     // Chunk 567 — element assignment shares the rhs (mirror of the
     // member-store contract above); no consume.

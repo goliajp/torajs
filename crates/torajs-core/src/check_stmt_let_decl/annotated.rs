@@ -79,13 +79,8 @@ pub(super) fn declared_ty(
     // a fresh literal stores its members into the annotation's fields
     // (`face_slots::record_objlit_stores` below); another object keeps
     // its own layout under the binding
-    if !matches!(ast.get_expr(init), crate::ast::Expr::ObjectLit { .. })
-        && hidden_any::hides_typed_any(checker, &ann_ty, &init_ty)
-    {
-        checker.errors.push_err(format!(
-            "type mismatch on `{name}`: declared {ann_ty:?}, init has {init_ty:?}: {}",
-            hidden_any::WHY
-        ));
+    if let Some(at) = hidden_any::escape_at(checker, ast, &ann_ty, (init, &init_ty), "binding") {
+        checker.errors.push_err(hidden_any::refusal(at));
         return None;
     }
     let tys = (&init_ty, &ann_ty);
