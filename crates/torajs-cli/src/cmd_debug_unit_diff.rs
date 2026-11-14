@@ -10,7 +10,7 @@
 //! how many were compared and how many agree, and each one that does
 //! not with the first offset where it parts; exits non-zero when one
 //! differs or none was compared. `TORAJS_UNIT_DIFF_DUMP=<dir>` writes
-//! both sides of each one that differs there.
+//! both sides of each one that differs there. `--stub`: see `stub`.
 
 use std::collections::HashMap;
 use std::process::ExitCode;
@@ -25,15 +25,21 @@ use torajs_unit_build::torajs_unit::{
     StringRow, UnitView,
 };
 
+mod compare;
 mod names;
+mod stub;
+
+use compare::{dump, first_difference};
 
 /// One relocation, its target spelled the same way on both sides.
 type Norm = (u32, &'static str, String);
 
 pub(crate) fn run(args: &[String]) -> ExitCode {
+    if args.first().is_some_and(|a| a.starts_with("--stub")) {
+        return stub::run(args);
+    }
     let [unit_path, input] = args else {
-        eprintln!("USAGE: tr debug unit-diff <unit file> <program.ts>");
-        return ExitCode::from(2);
+        return stub::usage();
     };
     let bytes = match std::fs::read(unit_path) {
         Ok(b) => b,
@@ -106,7 +112,11 @@ fn diff<I: Complete>(view: &UnitView, input: &str, target: Target) -> ExitCode {
                 return ExitCode::from(3);
             }
         };
-        let relocs = cf.relocs.iter().map(|r| program_reloc(&m, r)).collect();
+        let relocs = cf
+            .relocs
+            .iter()
+            .map(|r| program_reloc(&m, r, false))
+            .collect();
         ours.push((name, cf.bytes, relocs));
     }
     let theirs = |k: usize| -> Vec<Norm> {
@@ -206,54 +216,9 @@ fn skipped(name: &str, init: &str) -> bool {
     name.starts_with("__vdt_") || name.starts_with("__dispatch_") || name == init || name == "main"
 }
 
-/// The first byte offset where the two functions part: in the code, or
-/// at a relocation that differs.
-fn first_difference(a: (&[u8], &[Norm]), b: (&[u8], &[Norm])) -> Option<usize> {
-    let code = (a.0.iter().zip(b.0).position(|(x, y)| x != y))
-        .or_else(|| (a.0.len() != b.0.len()).then(|| a.0.len().min(b.0.len())));
-    let mut ra = a.1.to_vec();
-    let mut rb = b.1.to_vec();
-    ra.sort();
-    rb.sort();
-    let reloc = (ra.iter().zip(&rb).find(|(x, y)| x != y))
-        .map(|(x, y)| x.0.min(y.0) as usize)
-        .or_else(|| {
-            let longer = if ra.len() > rb.len() { &ra } else { &rb };
-            longer.get(ra.len().min(rb.len())).map(|r| r.0 as usize)
-        });
-    match (code, reloc) {
-        (Some(c), Some(r)) => Some(c.min(r)),
-        (c, r) => c.or(r),
-    }
-}
-
-/// Under `TORAJS_UNIT_DIFF_DUMP=<dir>`, write each side of a function
-/// that differs into `<dir>/<name>.{prog,unit}`: its code as hex words
-/// (what `llvm-mc --disassemble` reads), then its relocations as `#`
-/// comments.
-fn dump(name: &str, prog: (&[u8], &[Norm]), unit: (&[u8], &[Norm])) {
-    let Some(dir) = std::env::var_os("TORAJS_UNIT_DIFF_DUMP") else {
-        return;
-    };
-    for (side, (code, relocs)) in [("prog", prog), ("unit", unit)] {
-        let mut text = String::new();
-        for (i, w) in code.chunks(4).enumerate() {
-            let hex: Vec<String> = w.iter().map(|b| format!("{b:#04x}")).collect();
-            text.push_str(&format!("{} # {:#x}\n", hex.join(" "), i * 4));
-        }
-        let mut relocs = relocs.to_vec();
-        relocs.sort();
-        for (at, kind, target) in relocs {
-            text.push_str(&format!("# reloc {at:#x} {kind} {target}\n"));
-        }
-        let path = std::path::Path::new(&dir).join(format!("{name}.{side}"));
-        if let Err(e) = std::fs::write(&path, text) {
-            eprintln!("error: cannot write `{}`: {e}", path.display());
-        }
-    }
-}
-
-fn program_reloc(m: &Module, r: &Reloc) -> Norm {
+/// `r` with its target named; a declaration's boxed entry by its name, unless `boxed`
+/// (both sides of `--stub` box the same functions, one defined and one declared).
+fn program_reloc(m: &Module, r: &Reloc, boxed: bool) -> Norm {
     let indexed = |s: &str, p: &str| s.strip_prefix(p).and_then(|n| n.parse::<usize>().ok());
     let name = |n: usize| m.func_name(FuncId(n as u32)).to_string();
     let lit = |n: usize, k: &str| {
@@ -264,7 +229,7 @@ fn program_reloc(m: &Module, r: &Reloc) -> Norm {
         if let Some(n) = indexed(s, "__torajs_fn_") {
             name(n)
         } else if let Some(n) = indexed(s, "__torajs_boxed_") {
-            match m.funcs[n].is_declaration() {
+            match m.funcs[n].is_declaration() && !boxed {
                 true => name(n),
                 false => format!("boxed {}", name(n)),
             }
