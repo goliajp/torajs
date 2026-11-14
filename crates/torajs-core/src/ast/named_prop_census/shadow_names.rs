@@ -72,6 +72,7 @@ impl AccessorFieldNames {
             &ProgramWrites::default(),
             classes,
         );
+        names.take_any_fields(classes.structs);
         ast.accessor_field_names.shadowed.found = ShadowedNames::of_names(&names);
         // a cast reaches no optional member in a program that has none
         if typed_optional || !ast.optional_members.none() {

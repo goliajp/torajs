@@ -240,7 +240,7 @@ fn note_pair(to: &Type, from: &Type, how: How<'_>) {
     }
 }
 
-fn note_crossing(to: &str, sources: impl IntoIterator<Item = String>) {
+pub(super) fn note_crossing(to: &str, sources: impl IntoIterator<Item = String>) {
     NOTES.with(|n| {
         let mut n = n.borrow_mut();
         n.crossings

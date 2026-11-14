@@ -209,3 +209,46 @@ fn classes_that_never_cross_note_nothing() {
     ));
     assert_eq!(c.get("N").map(|s| s.contains("P")), Some(true), "{c:?}");
 }
+
+/// The classes the round notes an `any` value behind.
+fn any_behind(body: &str) -> Vec<String> {
+    let src = format!("{N}const v: any = JSON.parse(\"1\");\n{body}");
+    let c = crossings(&src);
+    let any = |fs: &std::collections::BTreeSet<String>| fs.contains("{any}");
+    (c.iter().filter(|(_, fs)| any(fs)))
+        .map(|(c, _)| c.clone())
+        .collect()
+}
+
+#[test]
+fn an_any_value_in_a_class_typed_field_is_noted_behind_the_class() {
+    let p = "const p = { h: v };\n";
+    assert_eq!(any_behind(&format!("{p}const b: {{ h: N }} = p;\n")), ["N"]);
+    // a nullable class field keeps the layout refusal when the source is
+    // written in the same body
+    let nested = "const b: { o: { h: N | null } } = { o: p };\n";
+    refused(&format!("const v: any = JSON.parse(\"1\");\n{p}{nested}"));
+    assert_eq!(any_behind("const b: { h: N } = v;\n"), ["N"]);
+    let rd = "function rd(o: { h: N }): number { return o.h.x; }\nrd(p);\n";
+    assert_eq!(any_behind(&format!("{p}{rd}")), ["N"]);
+    // a class binding holds an `any` value as it is, read where it is bound
+    assert!(any_behind("const n: N = v;\nconsole.log(n.x);\n").is_empty());
+    assert!(any_behind("const n = new N();\nconsole.log(n.sum());\n").is_empty());
+}
+
+#[test]
+fn an_any_value_reaches_the_class_through_an_alias_or_an_interface() {
+    let p = "const p = { h: v };\n";
+    let behind = |b: &str| any_behind(&format!("{p}{b}"));
+    let r = "type R = { h: N };\n";
+    let i = "interface I { h: N }\n";
+    assert_eq!(behind(&format!("{r}const b: R = p;\n")), ["N"]);
+    assert_eq!(behind(&format!("{r}const b: R = v;\n")), ["N"]);
+    assert_eq!(behind(&format!("{i}const b: I = p;\n")), ["N"]);
+    assert_eq!(behind(&format!("{i}const b: I = v as any;\n")), ["N"]);
+    assert_eq!(
+        behind(&format!("{r}const b: {{ o: R }} = {{ o: p }};\n")),
+        ["N"]
+    );
+    assert_eq!(behind(&format!("{r}const b: {{ o: R }} = v;\n")), ["N"]);
+}

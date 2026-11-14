@@ -1,10 +1,11 @@
 //! What one pass of the shadow census collects, by the kind of the
 //! value each write stores.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 use super::super::accessor_names::Reach;
 use super::super::write_hit::{Hit, Kind};
+use crate::check::Type;
 
 /// The names a pass reaches. `unknown` holds every name written a
 /// value that is no number, which may shadow any slot but a number
@@ -42,6 +43,14 @@ impl Names {
             Hit::All(Kind::Number) => self.all_number = true,
             Hit::All(_) => self.all_unknown = true,
         }
+    }
+
+    /// Count each field of a class the checker noted an `any` value
+    /// behind as written a value of any kind by a store keyed by the
+    /// class; `structs` holds the class structs.
+    pub(super) fn take_any_fields(&mut self, structs: &HashMap<String, Type>) {
+        let stores = crate::check_assignable::class_crossing::any_field_stores(structs);
+        self.classed.extend(stores);
     }
 
     /// Note what the delete that `hit` names reaches.

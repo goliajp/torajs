@@ -1,6 +1,7 @@
 2 20
 let ok
-member true cannot store object into `W`
+2
+member ok
 2
 subclass inherited method ok
 4

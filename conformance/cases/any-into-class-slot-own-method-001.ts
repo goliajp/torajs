@@ -1,11 +1,8 @@
 // An object that is no class instance, written through `any` into a
-// slot of a class, is copied into a fresh instance when it has the
-// class's fields: the instance then answers the class's methods and
-// accessors. An object with a property of its own under one of those
-// names would lose it in the copy and run the class's member instead,
-// so it is refused with a TypeError (bun keeps the object as it is and
-// calls its own method; the lines that differ are checked against the
-// .expected). An object without such a property is still copied.
+// slot of a class (a binding of the class, of a subclass, or an object
+// literal's field typed with the class), is kept as it is: a property
+// of its own under a member's name answers in place of the class's
+// member, as bun does. Every line matches bun.
 class W {
   a = 1
   m(): number {
