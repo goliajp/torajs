@@ -1,5 +1,6 @@
-//! A program whose capture boxes all hold numbers releases them inline,
-//! so its product carries none of the payload release: not the box's
+//! A program whose capture boxes all hold numbers releases them through
+//! the Copy release alone, inline in a loop and by a call elsewhere, so
+//! its product carries none of the payload release: not the box's
 //! out-of-line drop, the universal drop or the cycle collector's buffer.
 
 #![cfg(all(target_arch = "aarch64", target_vendor = "apple"))]
@@ -21,6 +22,7 @@ for (let k = 0; k < rounds; k++) {
   t += c();
 }
 console.log(t);
+console.log(counter(100)());
 ";
 
 const ABSENT: [&str; 5] = [
@@ -50,13 +52,18 @@ fn a_program_with_only_copy_boxes_links_no_payload_release() {
         .unwrap();
     assert!(o.status.success(), "{}", text(&o.stderr));
     let run = Command::new(&bin).arg("4").output().unwrap();
-    assert_eq!(text(&run.stdout), "14\n");
+    assert_eq!(text(&run.stdout), "14\n101\n");
     let nm = Command::new("nm").arg(&bin).output().unwrap();
     assert!(nm.status.success(), "{}", text(&nm.stderr));
     let syms = text(&nm.stdout);
     std::fs::remove_dir_all(&dir).unwrap();
     // the box itself is linked: the measure has something to see
     assert!(syms.contains("___torajs_capture_box_alloc_copy"), "{syms}");
+    // a release outside every loop stays a call to the Copy release
+    assert!(
+        syms.contains("___torajs_capture_box_release_copy"),
+        "{syms}"
+    );
     let linked: Vec<&str> = ABSENT
         .iter()
         .copied()

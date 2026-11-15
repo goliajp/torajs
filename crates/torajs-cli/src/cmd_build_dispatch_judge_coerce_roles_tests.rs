@@ -274,6 +274,7 @@ fn the_capture_box_entries_are_inert() {
         "capture_box_retype",
         "capture_box_inc",
         "capture_box_drop",
+        "capture_box_release_copy",
     ] {
         assert!(listed(INERT_RUNTIME, e), "{e}");
     }

@@ -34,7 +34,8 @@
 //!
 //! A box is a 16-byte block of the sized allocator (`__torajs_malloc`
 //! / `__torajs_free`). Compiled code that knows a box holds a Copy
-//! payload releases it without calling in here: it decrements the
+//! payload releases it through [`__torajs_capture_box_release_copy`],
+//! or, in a loop or a closure env's drop, by itself: it decrements the
 //! count and, on zero, hands the block to the same sized free. Every
 //! release path therefore frees with that size.
 
@@ -206,6 +207,39 @@ pub unsafe extern "C" fn __torajs_capture_box_drop(slot_ptr: *mut c_void) {
         return;
     }
     unsafe { release(header(slot_ptr)) };
+}
+
+/// Release one reference to a box the compiler knows holds a Copy
+/// payload: the count's decrement and, on the last one, the sized free.
+/// Such a box holds no edge and is never offered to the cycle
+/// collector's buffer, so this links none of the payload release.
+///
+/// # Safety
+///
+/// `slot_ptr` is null or a value-word pointer from
+/// [`__torajs_capture_box_alloc_copy`] whose kind no retype changed.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn __torajs_capture_box_release_copy(slot_ptr: *mut c_void) {
+    if slot_ptr.is_null() {
+        return;
+    }
+    unsafe { release_copy(header(slot_ptr)) };
+}
+
+/// # Safety
+///
+/// `h` is the header of a live Copy capture box.
+#[inline(always)]
+unsafe fn release_copy(h: *mut HeapHeader) {
+    unsafe {
+        debug_assert_eq!((*h).flags & (KIND_MASK | FLAG_BUFFERED), FLAG_CAPBOX_COPY);
+        debug_assert_ne!((*h).refcount, 0);
+        let rc = (*h).refcount - 1;
+        (*h).refcount = rc;
+        if rc == 0 {
+            __torajs_free(h as *mut c_void, BOX_SIZE);
+        }
+    }
 }
 
 /// Release one reference to the box whose HEADER is at `base`: the

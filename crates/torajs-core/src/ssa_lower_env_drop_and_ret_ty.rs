@@ -13,7 +13,7 @@ use crate::ast::{Ast, Param, Stmt};
 use crate::ssa::{self, BinOp as SsaBinOp, IPred, InstKind, Operand, Terminator, Type};
 use crate::ssa_lower::{CLOSURE_CAP_BASE_OFF, CLOSURE_DROP_FN_OFF, CLOSURE_PROPS_OFF, Intrinsics};
 use crate::ssa_lower_body_returns_closure::body_returns_closure;
-use crate::ssa_lower_drops::emit_box_release_in_fn;
+use crate::ssa_lower_drops::emit_env_box_release;
 
 /// Build the per-closure env-drop SSA fn:
 ///   - `T-27` — conditional drop of the props dynobj (skips the
@@ -66,7 +66,7 @@ pub(crate) fn synthesize_env_drop(
                 Type::Ptr,
                 None,
             );
-            entry = emit_box_release_in_fn(&mut f, entry, slot_ptr, copy_box, intrinsics);
+            entry = emit_env_box_release(&mut f, entry, slot_ptr, copy_box, intrinsics);
         } else if cap_ty.is_copy() {
             // A never-written Copy capture is held by value: the slot
             // owns nothing to release.

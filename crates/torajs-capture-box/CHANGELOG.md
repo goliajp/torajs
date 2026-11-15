@@ -30,6 +30,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   of a box opened before its binding had a value.
 - `__torajs_capture_box_release(base)`: the universal drop's entry for
   the tag, taking the header address.
+- `__torajs_capture_box_release_copy(slot)`: releases a box the
+  compiler knows holds a Copy payload, the count's decrement and the
+  sized free only, so a program whose boxes all hold Copy payloads
+  links none of the payload release.
 
 ### Removed
 

@@ -10,7 +10,7 @@
 
 mod box_release;
 
-pub(crate) use box_release::{agree_copy_boxes, emit_box_release_in_fn};
+pub(crate) use box_release::{agree_copy_boxes, emit_env_box_release};
 
 use crate::ssa::{InstKind, Operand, Type, ValueId};
 use crate::ssa_lower::{LocalInfo, LowerCtx};

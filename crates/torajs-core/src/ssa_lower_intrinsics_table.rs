@@ -47,6 +47,7 @@ pub(crate) fn build(
         capture_box_retype: init_a.obj_capture.capture_box_retype,
         capture_box_inc: init_a.obj_capture.capture_box_inc,
         capture_box_drop: init_a.obj_capture.capture_box_drop,
+        capture_box_release_copy: init_a.obj_capture.capture_box_release_copy,
         obj_drop_sized: init_a.obj_capture.obj_drop_sized,
         value_drop_heap: init_a.obj_capture.value_drop_heap,
         obj_drop_rc: init_a.obj_capture.obj_drop_rc,

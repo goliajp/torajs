@@ -26,6 +26,7 @@ pub mod concat_licm;
 pub mod concat_num_fuse;
 pub mod const_bool_fold;
 pub mod const_copy_fwd;
+pub mod copy_box_release;
 pub mod cost;
 pub mod ctpop_idiom;
 pub mod ctpop_range_sum;
@@ -110,6 +111,7 @@ use torajs_core::ssa::{Module, ValueId};
 
 use branch_fold::sum_facts::bound_sums;
 
+use crate::copy_box_release::open_loop_releases;
 pub use crate::egraph_pass::EgraphPass;
 use crate::pass_gates::{dump_after, gated_pass, vector_pass};
 
@@ -173,6 +175,8 @@ pub fn transform_module(mut module: Module) -> Module {
     pass_timer::arm();
     pass_gates::arm();
     pipeline_head::inline_and_forward(&mut module);
+    // after the inliner, before the suspend split (`copy_box_release`)
+    gated_pass("COPY_BOX_RELEASE", &mut module, open_loop_releases);
     pass_timer::timed("EGRAPH", || egraph_functions(&mut module));
     dump_after("EGRAPH", &module);
     // async bodies split at their suspension points: after the e-graph

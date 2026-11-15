@@ -2,18 +2,25 @@
 //!
 //! A box whose boxing site knew the payload is a Copy scalar holds no
 //! edge and is never offered to the cycle collector's buffer, so its
-//! release is the count's decrement and, on zero, the sized free of
-//! its block, both inline. Every other box goes to the runtime's
-//! `__torajs_capture_box_drop`, which reads the payload kind from the
-//! header. The choice is made once per box, where it is made
-//! (`LocalInfo::copy_box`, the env's capture metadata), so all the drop
-//! points of one box agree and a program whose boxes all hold Copy
-//! payloads never links the payload release.
+//! release is the count's decrement and, on zero, the sized free of its
+//! block. Lowering emits that as a call to the runtime's
+//! `__torajs_capture_box_release_copy`, which does only this; the
+//! e-graph opens the calls that sit in a loop into the inline sequence
+//! once the control flow has its final shape (`copy_box_release`). A
+//! closure env's drop, reached through the closure header's function
+//! pointer and run once per closure, releases inline from the start.
+//! Every other box goes to the runtime's `__torajs_capture_box_drop`,
+//! which reads the payload kind from the header. The choice is made
+//! once per box, where it is made (`LocalInfo::copy_box`, the env's
+//! capture metadata), so all the drop points of one box agree and a
+//! program whose boxes all hold Copy payloads never links the payload
+//! release.
 
-use crate::ssa::capture_box::on_box;
-use crate::ssa::{BinOp, BlockId, Function, IPred, InstKind, Operand, Terminator, Type, ValueId};
+use std::sync::OnceLock;
+
+use crate::ssa::capture_box::{check_copy_box, release_copy_inline};
+use crate::ssa::{BlockId, Function, InstKind, Operand, Type, ValueId};
 use crate::ssa_lower::{Intrinsics, LowerCtx};
-use crate::ssa_lower_rc_emit::emit_rc_dec_inline_in_fn;
 
 impl LowerCtx<'_> {
     /// Release this frame's reference to the box whose value word is
@@ -26,50 +33,61 @@ impl LowerCtx<'_> {
 
 /// [`LowerCtx::emit_box_release`] for a function built outside a
 /// `LowerCtx`; answers the block the release ends in. `slot` may be
-/// null: the track slot of a loop whose body never ran, an env edge
-/// the collector cut.
-pub(crate) fn emit_box_release_in_fn(
+/// null: the track slot of a loop whose body never ran.
+fn emit_box_release_in_fn(
     f: &mut Function,
     b: BlockId,
     slot: ValueId,
     copy_box: bool,
     intr: &Intrinsics,
 ) -> BlockId {
-    if !copy_box {
-        let drop = InstKind::Call(intr.capture_box_drop, vec![Operand::Value(slot)]);
-        f.append_void(b, drop);
-        return b;
-    }
-    let (held, hdr, join) = on_box(f, b, slot);
-    let held = if cfg!(debug_assertions) || crate::ssa_lower_pass_2_5::value_class_check::strict() {
-        assert_copy_box(f, held, hdr)
+    let entry = if copy_box {
+        intr.capture_box_release_copy
     } else {
-        held
+        intr.capture_box_drop
     };
-    let rc = emit_rc_dec_inline_in_fn(f, held, Operand::Value(hdr));
-    let dead = f.append_inst(
-        held,
-        InstKind::ICmp(IPred::Eq, rc, Operand::ConstI32(0)),
-        Type::Bool,
-        None,
-    );
-    let free = f.add_block();
-    let term = Terminator::CondBr {
-        cond: Operand::Value(dead),
-        then_blk: free,
-        else_blk: join,
+    // a release build of the runtime carries no checks of its own
+    let b = if copy_box && checked() {
+        check_copy_box(f, b, slot)
+    } else {
+        b
     };
-    f.set_term(held, term);
-    let size = Operand::ConstI64(torajs_abi::capture_box::BOX_SIZE as i64);
-    let free_call = InstKind::Call(intr.obj_drop_sized, vec![Operand::Value(hdr), size]);
-    f.append_void(free, free_call);
-    f.set_term(free, Terminator::Br(join));
-    join
+    f.append_void(b, InstKind::Call(entry, vec![Operand::Value(slot)]));
+    b
+}
+
+/// A closure env's release of a capture box; `slot` is null for an
+/// edge the collector cut.
+pub(crate) fn emit_env_box_release(
+    f: &mut Function,
+    b: BlockId,
+    slot: ValueId,
+    copy_box: bool,
+    intr: &Intrinsics,
+) -> BlockId {
+    if !copy_box || env_inline_off() {
+        return emit_box_release_in_fn(f, b, slot, copy_box, intr);
+    }
+    release_copy_inline(f, b, slot, intr.obj_drop_sized, checked())
+}
+
+/// A debug compiler, or the value-class strict switch, traps before a
+/// Copy box's decrement unless the header says a live, unbuffered Copy
+/// capture box.
+fn checked() -> bool {
+    cfg!(debug_assertions) || crate::ssa_lower_pass_2_5::value_class_check::strict()
+}
+
+/// `TORAJS_ENV_BOX_INLINE_OFF=1`: an env's drop calls the runtime's
+/// Copy release instead (bisect gate). Read once per process.
+fn env_inline_off() -> bool {
+    static OFF: OnceLock<bool> = OnceLock::new();
+    *OFF.get_or_init(|| std::env::var("TORAJS_ENV_BOX_INLINE_OFF").as_deref() == Ok("1"))
 }
 
 /// A closure literal lowered twice (a loop's slow copy, a copied
 /// finally body) has one capture list and one env drop: a capture's
-/// box is released inline only where every lowering knew it Copy.
+/// box takes the Copy release only where every lowering knew it Copy.
 pub(crate) fn agree_copy_boxes(
     caps: &mut [(String, Type, bool, bool)],
     prev: Option<&Vec<(String, Type, bool, bool)>>,
@@ -77,46 +95,4 @@ pub(crate) fn agree_copy_boxes(
     for (c, p) in caps.iter_mut().zip(prev.into_iter().flatten()) {
         c.3 &= p.0 == c.0 && p.3;
     }
-}
-
-/// Traps unless `hdr` heads a live Copy capture box that sits in no
-/// root buffer: the inline release skips the kind test, the payload
-/// release and the parking the runtime's release does. Emitted only by
-/// a debug compiler or under the value-class strict switch.
-fn assert_copy_box(f: &mut Function, b: BlockId, hdr: ValueId) -> BlockId {
-    use torajs_abi::{FLAG_BUFFERED, FLAG_CAPBOX_COPY, Tag, capture_box::KIND_MASK};
-    let hdr = Operand::Value(hdr);
-    let mask = 0xFFFF | (((KIND_MASK | FLAG_BUFFERED) as u32) << 16);
-    let want = Tag::CaptureBox as u32 | ((FLAG_CAPBOX_COPY as u32) << 16);
-    let word = f.append_inst(b, InstKind::Load(Type::I32, hdr, 4), Type::I32, None);
-    let bits = InstKind::BinOp(
-        BinOp::And,
-        Operand::Value(word),
-        Operand::ConstI32(mask as i32),
-    );
-    let bits = f.append_inst(b, bits, Type::I32, None);
-    let ok = InstKind::ICmp(
-        IPred::Eq,
-        Operand::Value(bits),
-        Operand::ConstI32(want as i32),
-    );
-    let ok = f.append_inst(b, ok, Type::Bool, None);
-    let b = trap_unless(f, b, ok);
-    let rc = f.append_inst(b, InstKind::Load(Type::I32, hdr, 0), Type::I32, None);
-    let live = InstKind::ICmp(IPred::Ne, Operand::Value(rc), Operand::ConstI32(0));
-    let live = f.append_inst(b, live, Type::Bool, None);
-    trap_unless(f, b, live)
-}
-
-fn trap_unless(f: &mut Function, b: BlockId, ok: ValueId) -> BlockId {
-    let trap = f.add_block();
-    let cont = f.add_block();
-    let term = Terminator::CondBr {
-        cond: Operand::Value(ok),
-        then_blk: cont,
-        else_blk: trap,
-    };
-    f.set_term(b, term);
-    f.set_term(trap, Terminator::Unreachable);
-    cont
 }
