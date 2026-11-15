@@ -10,6 +10,7 @@ mod node_http;
 mod node_http_client;
 mod node_http_outgoing;
 mod node_http_server;
+mod node_http_tables;
 mod node_internal_buffer;
 mod node_os;
 mod node_path;
@@ -57,6 +58,7 @@ pub(in crate::modules) fn ts_source(name: &str) -> Option<&'static [&'static str
         "child_process" => Some(&[node_child_process::SRC]),
         "http" => Some(&[
             node_http::SRC,
+            node_http_tables::SRC,
             node_http_outgoing::OUTGOING_SRC,
             node_http_server::SRC,
             node_http_client::CLIENT_SRC,
