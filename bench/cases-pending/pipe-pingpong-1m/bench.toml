@@ -1,0 +1,4 @@
+# Pending (not registered): one byte over one loopback connection, n
+# round trips, both ends on one event loop; reads syscalls and callback
+# cost per I/O without a network stack or a load generator.
+args = "1000000"

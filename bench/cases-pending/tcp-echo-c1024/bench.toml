@@ -1,0 +1,8 @@
+# Pending (not registered): c loopback connections, each sending
+# `rounds` messages of `size` bytes and waiting for each echo.
+# rust semantics: different — blocking std::net with one thread per
+# connection on each end (2048 threads), where main.ts drives every
+# connection on one event loop.
+# 1024 connections hold over 2048 descriptors: the runner needs a
+# descriptor limit above that (`ulimit -n 4096`; macOS defaults to 256).
+args = "1024 50 64"

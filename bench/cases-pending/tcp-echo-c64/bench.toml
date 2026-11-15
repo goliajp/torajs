@@ -1,0 +1,6 @@
+# Pending (not registered): c loopback connections, each sending
+# `rounds` messages of `size` bytes and waiting for each echo.
+# rust semantics: different — blocking std::net with one thread per
+# connection on each end, where main.ts drives every connection on one
+# event loop.
+args = "64 500 64"
