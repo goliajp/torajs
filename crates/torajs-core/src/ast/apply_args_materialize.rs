@@ -94,7 +94,7 @@ pub use param_scope::split_param_scope;
 pub(crate) use value_entry::{VALUE_ENTRY, value_entry_target};
 
 use conv::{Conv, patch_params};
-pub(crate) use expr_shape::composite;
+pub(crate) use expr_shape::{CalleeReads, LiteralForm, Outer, runs_in_callee};
 use expr_shape::{body_safe_default, closure_params, reads_arguments, refs_prior_param};
 use nullable::{Aliases, Lane};
 
