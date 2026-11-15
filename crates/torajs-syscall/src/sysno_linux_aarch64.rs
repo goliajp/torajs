@@ -48,6 +48,7 @@ pub const SYS_BIND: u32 = 200;
 pub const SYS_LISTEN: u32 = 201;
 pub const SYS_CONNECT: u32 = 203;
 pub const SYS_GETSOCKNAME: u32 = 204;
+pub const SYS_GETPEERNAME: u32 = 205;
 pub const SYS_SENDTO: u32 = 206;
 pub const SYS_SETSOCKOPT: u32 = 208;
 pub const SYS_GETSOCKOPT: u32 = 209;

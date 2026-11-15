@@ -6,6 +6,7 @@ use torajs_syscall::net::{self, Shutdown};
 use torajs_syscall::spawn::{EAGAIN, POLLIN, POLLOUT};
 
 use super::{EINTR, Handle, Kind};
+use crate::stats;
 
 /// Input read and dropped at most as a connection closes, so that
 /// unread bytes do not turn the close into a reset that loses the reply.
@@ -36,7 +37,7 @@ pub(super) fn linger(fd: i32) {
 pub(super) fn wants(h: &Handle, waiting: bool) -> i16 {
     let want_out = !h.out.is_empty() || matches!(h.kind, Kind::Opened { connecting: true });
     let mut events = if want_out { POLLOUT } else { 0 };
-    let reads = waiting || h.own;
+    let reads = (waiting || h.own) && !h.stream.as_ref().is_some_and(|s| s.peer_ended);
     if reads && !h.closing && !matches!(h.kind, Kind::Listener { stalled: true }) {
         events |= POLLIN;
     }
@@ -49,22 +50,29 @@ pub(super) fn resting(h: &Handle, waiting: bool) -> bool {
 }
 
 /// Write as much of the handle's output as the socket takes now. A
-/// failed write drops the rest: the read side reports the failure.
-pub(super) fn flush(h: &mut Handle) {
+/// failed write drops the rest and answers its errno: an HTTP
+/// connection's read side reports the failure, a byte stream's write.
+pub(super) fn flush(h: &mut Handle) -> Result<(), i32> {
     if matches!(h.kind, Kind::Opened { connecting: true }) {
-        return;
+        return Ok(());
     }
     while !h.out.is_empty() {
-        match net::send(h.fd, &h.out) {
+        let sent = net::send(h.fd, &h.out);
+        stats::io(&sent);
+        match sent {
             Ok(n) => {
                 h.out.drain(..n);
+                if let Some(s) = &mut h.stream {
+                    s.taken += n as u64;
+                }
             }
-            Err(Errno(EAGAIN)) => return,
+            Err(Errno(EAGAIN)) => return Ok(()),
             Err(Errno(EINTR)) => {}
-            Err(_) => {
+            Err(Errno(e)) => {
                 h.out.clear();
-                return;
+                return Err(e);
             }
         }
     }
+    Ok(())
 }

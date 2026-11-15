@@ -219,7 +219,7 @@ fn output_past_the_high_water_mark_reports_its_drain() {
     let mut drained = false;
     let response = loop {
         match next_event(&mut reg) {
-            registry::Event::Drained { id } => {
+            registry::Event::Drained { id, .. } => {
                 assert_eq!(id, conn);
                 drained = true;
             }

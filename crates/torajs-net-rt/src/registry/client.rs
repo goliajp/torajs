@@ -234,7 +234,7 @@ impl Registry {
     /// dropped).
     pub(super) fn emit(&mut self, at: usize, event: Event) {
         if !self.handles[at].own {
-            return self.ready.push_back(event);
+            return self.push(at, event);
         }
         let h = &self.handles[at];
         let got = match event {

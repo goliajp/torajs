@@ -131,18 +131,35 @@ pub fn connect_result(fd: i32) -> Result<(), Errno> {
 /// The local port `fd` is bound to.
 #[inline]
 pub fn getsockname_port(fd: i32) -> Result<u16, Errno> {
+    address_v4(fd, Name::Local).map(|(_, port)| port)
+}
+
+/// Which end of a socket [`address_v4`] reads.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Name {
+    /// The address `fd` is bound to (`getsockname`).
+    Local,
+    /// The address of the peer `fd` is connected to (`getpeername`);
+    /// `ENOTCONN` before the handshake ended or once the peer reset it.
+    Peer,
+}
+
+/// The IPv4 address and port of one end of `fd`. Both systems lay the
+/// port (big-endian) at bytes 2..4 and the address at 4..8.
+#[inline]
+pub fn address_v4(fd: i32, end: Name) -> Result<([u8; 4], u16), Errno> {
     let mut sa = [0u8; SOCKADDR_IN_LEN];
     let mut len = SOCKADDR_IN_LEN as u32;
-    let raw = unsafe {
-        syscall3(
-            SYS_GETSOCKNAME,
-            fd as i64,
-            sa.as_mut_ptr() as i64,
-            &mut len as *mut u32 as i64,
-        )
+    let call = match end {
+        Name::Local => SYS_GETSOCKNAME,
+        Name::Peer => SYS_GETPEERNAME,
     };
-    decode(raw)?;
-    Ok(u16::from_be_bytes([sa[2], sa[3]]))
+    let (buf, at) = (sa.as_mut_ptr() as i64, &mut len as *mut u32 as i64);
+    decode(unsafe { syscall3(call, fd as i64, buf, at) })?;
+    Ok((
+        [sa[4], sa[5], sa[6], sa[7]],
+        u16::from_be_bytes([sa[2], sa[3]]),
+    ))
 }
 
 #[inline]

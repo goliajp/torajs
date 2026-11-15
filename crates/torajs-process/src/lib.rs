@@ -39,11 +39,8 @@ const STDERR_FILENO: i32 = 2;
 const PATH_MAX_LEN: usize = 4096;
 
 unsafe extern "C" {
-    // v0.7-A3 Step 14-b — 0-libc buffered stdout writer. Replaces
-    // libc `printf` + `fflush(NULL)` on the process.stdout.write
-    // path. __torajs_io_flush drains torajs-io's process-global
-    // line buffer before write(2)-direct stderr so combined
-    // `2>&1` redirection still preserves caller-order interleaving.
+    // torajs-io's buffered stdout writer and its flush; a write to
+    // stderr flushes first, so `2>&1` keeps the caller's order
     fn __torajs_io_write_stdout(buf: *const u8, len: u64);
     fn __torajs_io_flush();
 }
@@ -106,6 +103,7 @@ unsafe extern "C" {
     fn __torajs_syscall_census_dump();
     fn __torajs_mmalloc_census_dump();
     fn __torajs_cycle_census_dump();
+    fn __torajs_loop_census_dump();
     fn __torajs_census_emit(name: *const u8, len: usize, value: u64);
 }
 
@@ -170,6 +168,7 @@ pub unsafe extern "C" fn __torajs_process_exit(code: i64) -> ! {
         __torajs_syscall_census_dump();
         __torajs_mmalloc_census_dump();
         __torajs_cycle_census_dump();
+        __torajs_loop_census_dump();
         census::__torajs_process_census_dump();
     }
     torajs_syscall::exit(code as i32)
