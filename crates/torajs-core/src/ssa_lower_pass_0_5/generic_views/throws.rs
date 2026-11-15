@@ -73,12 +73,16 @@ impl GenericViews {
         ast: &Ast,
         expr_types: &HashMap<ExprId, Type>,
         widths: &crate::num_width::WidthTable,
-        names: (&crate::ssa_lower_pass_0_5::live_field_census::Live, bool),
+        (names, cross): (
+            (&crate::ssa_lower_pass_0_5::live_field_census::Live, bool),
+            &crate::ssa_lower::proofs::crossed::Cross<'_>,
+        ),
     ) -> crate::ast_throw_info_fixpoint::ThrowFacts {
         let mut entered = self.entered_across(ast);
         if !self.views.is_empty() {
             entered.extend(self.view_sites(ast, expr_types));
         }
-        crate::ast_throw_info::compute_may_throw_fns(ast, expr_types, widths, (names, &entered))
+        let program = (names, entered.as_slice(), cross);
+        crate::ast_throw_info::compute_may_throw_fns(ast, expr_types, widths, program)
     }
 }

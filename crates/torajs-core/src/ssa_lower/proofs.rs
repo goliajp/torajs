@@ -22,7 +22,7 @@
 //!   field's first write finds the factory's nullish default.
 
 pub(crate) mod catch;
-mod crossed;
+pub(crate) mod crossed;
 mod views;
 pub(crate) use views::{row_layout, row_sig};
 
@@ -72,6 +72,9 @@ pub(crate) struct ProgramFacts {
     /// Top-level bindings an assertion out of `any` initializes
     /// (`ssa_lower_toplevel_globals::var_seed::asserted_from_any`).
     pub(crate) asserted_from_any: HashSet<String>,
+    /// The layouts of the spread literals the run-time walk builds
+    /// (`crossed::Cross::open_spreads`), once asked for.
+    pub(crate) open_spreads: std::cell::OnceCell<HashSet<Vec<crate::ast::PropKey>>>,
 }
 
 pub(crate) type ProgramFactsRc = std::rc::Rc<ProgramFacts>;

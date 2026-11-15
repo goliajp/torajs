@@ -569,10 +569,9 @@ pub struct Ast {
     /// `ast_desugar_regex_syntax_error::run`.
     pub regex_parse_errors: std::collections::HashMap<ExprId, String>,
     /// Block / switch-CaseBlock redeclaration early errors (§14.2.1 /
-    /// §14.12.1), filled by `ast_early_redecl::run` on the raw
-    /// post-parse AST. Same pipeline-consumer shape as
-    /// `regex_parse_errors`: the CLI drivers print each entry with
-    /// the `parse error:` prefix and exit 1 before any desugar runs.
+    /// §14.12.1), filled by `ast_early_redecl::run` on the raw post-parse
+    /// AST; like `regex_parse_errors`, the CLI drivers print each with the
+    /// `parse error:` prefix and exit 1 before any desugar runs.
     pub redecl_parse_errors: Vec<String>,
     /// A stable u32 slot in the per-class vtable for every overridden
     /// method name (`desugar_classes_method_owners::vtable_methods`),
@@ -589,8 +588,9 @@ pub struct Ast {
     /// Whether a value of a class type may be an instance of a class
     /// `class_crossings` does not name (`check_assignable::class_open`).
     pub class_open: bool,
-    /// The checker's table of each class's own methods, built on the
-    /// first check of this AST (`check_assignable::class_crossing`).
+    pub struct_crossings: crate::check_assignable::class_crossing::StructCrossings,
+    pub lit_pins: crate::check_assignable::lit_pin::Exempt,
+    /// Each class's own methods, built on first check (`check_assignable::class_crossing`).
     pub class_method_table:
         std::cell::OnceCell<std::rc::Rc<crate::check_assignable::class_crossing::Table>>,
     /// Interface witness slots, after the `method_index` ones (`crate::iface_witness`).

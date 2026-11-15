@@ -10,8 +10,13 @@ ok
 assign ok
 ok
 store ok
-member instance true
-let instance true
-nested instance true
-return instance true
-store instance true
+undefined
+member instance ok
+string
+let instance ok
+undefined
+nested instance ok
+undefined
+return instance ok
+undefined
+store instance ok

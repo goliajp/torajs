@@ -76,17 +76,30 @@ pub(super) fn check(
         }
         held_face::check_arg(checker, ast, (i, *arg_id), param_ty)?;
         crate::check_type_ann::generic_fn::slot::check_arg(checker, ast, *callee, (i, *arg_id))?;
-        let Some(boxed) = arg_route(
-            checker,
+        let route = crate::check_assignable::class_crossing::literal_scope(
             ast,
-            eid,
-            callee,
-            is_class_method,
-            i,
-            param_ty,
-            &arg_ty,
-            arg_id,
-        ) else {
+            crate::check_assignable::lit_pin::call_site(
+                ast,
+                eid,
+                *callee,
+                checker.expr_types.get(callee),
+            ),
+            (*arg_id, &arg_ty),
+            || {
+                arg_route(
+                    checker,
+                    ast,
+                    eid,
+                    callee,
+                    is_class_method,
+                    i,
+                    param_ty,
+                    &arg_ty,
+                    arg_id,
+                )
+            },
+        );
+        let Some(boxed) = route else {
             // §7.2 middle tier — a callback slot handed a value no
             // type of which is callable. The spec has a runtime
             // answer for that (throw, after the arguments evaluate),

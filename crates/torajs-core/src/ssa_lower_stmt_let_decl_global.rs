@@ -273,7 +273,8 @@ fn lower_global_init_val(
         // ObjectLit init (global-lane mirror of the fn-scope hint;
         // see `let_declared_obj_layout` field doc). Consumed by
         // `resolve_objlit_layout` via take-once.
-        ctx.pin_declared(slot_ty, type_ann.map(String::as_str), init);
+        let site = crate::check_assignable::lit_pin::LitSite::LetAnnotated;
+        ctx.pin_declared(site, slot_ty, type_ann.map(String::as_str), init);
         ctx.lower_expr(init)
     }
 }

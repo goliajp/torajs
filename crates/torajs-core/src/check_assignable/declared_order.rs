@@ -57,6 +57,12 @@ pub(crate) fn in_declared_order(
     ty
 }
 
+/// Whether `value` is an object literal of plain `name: value` members,
+/// which every position listed above builds in the slot's own layout.
+pub(crate) fn plain_object_literal(ast: &Ast, value: ExprId) -> bool {
+    matches!(ast.get_expr(value), Expr::ObjectLit { fields } if plain_entries(fields))
+}
+
 /// A cast of `value` to `to`, with an object literal first put in the
 /// declared order: a cell of another value created in another field
 /// order is refused, since a cast moves no slots and the typed reads

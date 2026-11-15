@@ -10,6 +10,7 @@
 //! for number-tagged boxes, which is the only well-typed case).
 
 use crate::ast::ExprId;
+use crate::check_assignable::lit_pin::LitSite;
 use crate::ssa::{InstKind, Operand, Type};
 
 pub(crate) mod asserted;
@@ -42,7 +43,9 @@ impl crate::ssa_lower::LowerCtx<'_> {
         // A literal cast to a named struct type is stored in that
         // type's layout, the same as under an annotation: the cast
         // value is read at the declared offsets.
+        let named = crate::check_assignable::lit_pin::as_named(ty_ann);
         if let crate::ast::Expr::ObjectLit { .. } = self.ast.get_expr(inner)
+            && crate::check_assignable::lit_pin::pins(LitSite::AsCast { named })
             && let Some(Type::Obj(sid)) = self.aliases.get(ty_ann)
         {
             self.pin_declared_obj(*sid, Some(ty_ann));

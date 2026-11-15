@@ -161,7 +161,12 @@ impl<'a> LowerCtx<'a> {
             && self.pins_declared(slot, arg)
         {
             let ann = crate::ssa_lower_object_lit::indirect_param_ann(param);
-            self.pin_declared(slot, ann.as_deref(), arg);
+            self.pin_declared(
+                crate::check_assignable::lit_pin::LitSite::CallArg,
+                slot,
+                ann.as_deref(),
+                arg,
+            );
         }
         let v = self.lower_expr(arg);
         self.let_declared_obj_layout = None;

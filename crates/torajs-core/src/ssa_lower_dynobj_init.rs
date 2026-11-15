@@ -213,6 +213,7 @@ impl<'a> LowerCtx<'a> {
             Expr::ObjectLit { fields } => fields,
             _ => panic!("lower_dynobj_init called on non-ObjectLit"),
         };
+        crate::check_assignable::lit_pin::built(eid, false);
         // Allocate the dynobj + the single relocation slot every
         // per-field set shares (see `emit_dynobj_set`).
         let dynobj = self.f.append_inst(

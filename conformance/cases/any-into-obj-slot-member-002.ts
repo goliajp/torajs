@@ -1,11 +1,10 @@
-// An object literal laid out at a declared type casts an `any` member
+// An object literal laid out at a declared type takes an `any` member
 // into that member's object slot wherever the literal is written: an
 // argument to a parameter of the type, a value assigned to a binding
 // annotated with it (a local, a module global, one a closure
-// captures), a field a constructor initializes. When that cast is the
-// only raise in a function, the caller still checks for it, so the
-// TypeError reaches the handler around the call. bun stores the value
-// as it is (the lines that differ are checked against the .expected).
+// captures), a field a constructor initializes. The slot keeps the
+// value as it is, as bun does, an instance of a class without the
+// member type's fields included.
 class X {
   n = 5
 }

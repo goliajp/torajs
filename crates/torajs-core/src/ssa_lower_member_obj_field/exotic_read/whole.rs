@@ -19,14 +19,20 @@ pub(crate) fn slot_value(
     (offset, field_ty): (u64, Type),
     name: &str,
 ) -> (Operand, Type, bool) {
+    let shadowed = super::super::shadow_read::applies(ctx, obj, name, field_ty)
+        || super::super::shadow_read::mistyped_field(ctx, name, field_ty);
+    // read by name, a shadowed field answers what the instance holds
+    // under the name as it is, as the read at its offset does
+    if shadowed && obj.is_some_and(|o| ctx.ambiguous_recv_field(o, name)) {
+        let v = super::foreign::view_get(ctx, obj_val, name);
+        return (v, Type::Any, true);
+    }
     if let Some(o) = obj
         && let Some((v, owned)) =
             super::foreign::view_read(ctx, o, obj_val, (offset, field_ty), name)
     {
         return (v, field_ty, owned);
     }
-    let shadowed = super::super::shadow_read::applies(ctx, obj, name, field_ty)
-        || super::super::shadow_read::mistyped_field(ctx, name, field_ty);
     if shadowed && receiver_may_be_exotic(ctx, obj) {
         let v = super::super::shadow_read::boxed_load(ctx, None, obj_val, (offset, field_ty), name);
         return (v, Type::Any, true);

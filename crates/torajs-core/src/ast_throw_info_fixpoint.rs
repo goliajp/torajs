@@ -59,9 +59,10 @@ pub(crate) fn compute_may_throw_fns(
     ast: &Ast,
     expr_types: &HashMap<ExprId, crate::check::Type>,
     widths: &crate::num_width::WidthTable,
-    ((live, has_instance_hook), entered): (
+    ((live, has_instance_hook), entered, cross): (
         (&crate::ssa_lower_pass_0_5::live_field_census::Live, bool),
         &[String],
+        &crate::ssa_lower::proofs::crossed::Cross<'_>,
     ),
 ) -> ThrowFacts {
     let mut decls: Vec<DeclThrow> = Vec::new();
@@ -81,7 +82,7 @@ pub(crate) fn compute_may_throw_fns(
         lets: fn_typed_lets(ast, expr_types, &aliases),
         cls_params: crate::ast_throw_info::closure_params(ast),
     };
-    let assigned = (&assigned_set, live, has_instance_hook, &fn_names);
+    let assigned = (&assigned_set, live, has_instance_hook, &fn_names, cross);
     let mut nonint_readers: HashSet<String> = HashSet::new();
     let mut props_run_code = props_run_code_outside_fns(ast, expr_types, widths, assigned);
     for stmt in &ast.stmts {

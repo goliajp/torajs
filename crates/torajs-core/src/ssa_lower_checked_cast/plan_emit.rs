@@ -53,7 +53,13 @@ impl LowerCtx<'_> {
 
     /// The object cast kernel's call casting `op` by the compiled
     /// `plan` into a slot of type `ty`, without the throw check.
-    fn emit_compiled_cast(&mut self, op: Operand, ty: Type, plan: CastPlan, site: &str) -> Operand {
+    pub(super) fn emit_compiled_cast(
+        &mut self,
+        op: Operand,
+        ty: Type,
+        plan: CastPlan,
+        site: &str,
+    ) -> Operand {
         let entries = crate::ssa_lower_intrinsics_any_cast::ObjCastEntries::find(self.fn_table);
         let flags = (plan.members, plan.proto_keys, plan.crossed);
         let kernel = entries.pick(self.intrinsics.anyv_cast_obj, flags);

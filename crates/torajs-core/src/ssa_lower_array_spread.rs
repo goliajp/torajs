@@ -119,7 +119,12 @@ fn lower_spread_elements(
             // a literal spread source is read at the declared element
             // layout like the items around it
             if let Some(((ty, ann), _)) = pins {
-                ctx.pin_declared(*ty, ann.as_deref(), inner);
+                ctx.pin_declared(
+                    crate::check_assignable::lit_pin::LitSite::ArrayElem,
+                    *ty,
+                    ann.as_deref(),
+                    inner,
+                );
             }
             let (op, v_ty, was_any, minted) = lower_spread_source(ctx, inner);
             ctx.let_declared_obj_layout = None;

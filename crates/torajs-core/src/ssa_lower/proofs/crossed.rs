@@ -11,19 +11,79 @@
 //! class some object of unknown layout may stand behind is. A body's
 //! own `this` is an instance of its class or below: every call a
 //! crossing reaches runs the instance's own body.
+//!
+//! The answers live on [`Cross`], which reads a named type's layout
+//! as pass 0.5 resolved it: the may-throw analysis asks the lowering's
+//! own questions before any fn is lowered, so a read it judges not to
+//! go by name is one the lowering reads at its offset.
 
-use crate::ast::{Expr, ExprId, PropKey};
+use std::cell::OnceCell;
+use std::collections::{HashMap, HashSet};
+
+use crate::ast::{Ast, Expr, ExprId, PropKey};
 use crate::ssa::Type;
 use crate::ssa_lower::LowerCtx;
 
 mod open;
+pub(crate) mod shapes;
+
+/// What the crossing questions read: the program, its checked types,
+/// the layouts interned so far, and the spread literals the run-time
+/// walk builds, found once on first need.
+pub(crate) struct Cross<'a> {
+    pub(crate) ast: &'a Ast,
+    pub(crate) expr_types: &'a HashMap<ExprId, crate::check::Type>,
+    pub(crate) aliases: &'a HashMap<String, Type>,
+    pub(crate) struct_layouts: &'a [Vec<(PropKey, Type)>],
+    pub(crate) open: &'a OnceCell<HashSet<Vec<PropKey>>>,
+}
 
 impl LowerCtx<'_> {
-    /// Whether a receiver of the checked type `ty` reads its field
-    /// `name` (any field, for `None`) by name.
+    /// The crossing questions over the layouts interned so far.
+    #[inline]
+    pub(crate) fn cross(&self) -> Cross<'_> {
+        Cross {
+            ast: self.ast,
+            expr_types: self.expr_types,
+            aliases: self.aliases,
+            struct_layouts: &self.struct_layouts[..],
+            open: &self.proofs.facts.open_spreads,
+        }
+    }
+
+    /// [`Cross::crossed_type`].
     #[inline]
     pub(super) fn crossed_type(&self, ty: Option<&crate::check::Type>, name: Option<&str>) -> bool {
-        !self.ast.class_crossings.is_empty() && self.crossed_class(ty, name)
+        !self.ast.no_crossing() && self.cross().crossed_class(ty, name)
+    }
+
+    /// [`Cross::crossed_sid`].
+    pub(crate) fn crossed_sid(&self, sid: crate::ssa::StructId) -> bool {
+        !self.ast.no_crossing() && self.cross().crossed_sid(sid)
+    }
+
+    /// [`Cross::keys_vary_sid`].
+    pub(crate) fn keys_vary_sid(&self, sid: crate::ssa::StructId) -> bool {
+        !self.ast.no_crossing() && self.cross().keys_vary_sid(sid)
+    }
+
+    /// [`Cross::crossed_recv`].
+    #[inline]
+    pub(crate) fn crossed_recv(&self, recv: ExprId, name: Option<&str>) -> bool {
+        !self.ast.no_crossing() && self.cross().crossed_recv(recv, name)
+    }
+
+    /// [`Cross::class_holds_unknown`].
+    pub(crate) fn class_holds_unknown(&self, c: &str) -> bool {
+        self.cross().class_holds_unknown(c)
+    }
+}
+
+impl Cross<'_> {
+    /// Whether a receiver of the checked type `ty` reads its field
+    /// `name` (any field, for `None`) by name.
+    pub(crate) fn crossed_type(&self, ty: Option<&crate::check::Type>, name: Option<&str>) -> bool {
+        !self.ast.no_crossing() && self.crossed_class(ty, name)
     }
 
     /// [`Self::crossed_type`] in a program with some crossing.
@@ -46,7 +106,9 @@ impl LowerCtx<'_> {
             crate::check::Type::Struct(fs) => fs.iter().map(|(k, _)| k).collect(),
             _ => return false,
         };
-        self.object_crossed(&fields, name, Self::crossed_name) || self.open_leads(&fields, name)
+        self.struct_crossed(&fields, name)
+            || self.object_crossed(&fields, name, Self::crossed_name)
+            || self.open_leads(&fields, name)
     }
 
     /// Whether a receiver of an object type laid out as `fields` may
@@ -78,11 +140,13 @@ impl LowerCtx<'_> {
     /// Whether a cell in a slot of the class layout `sid` may be laid
     /// out otherwise than the class: its release then walks the cell's
     /// own layout, found by its tag.
-    pub(crate) fn crossed_sid(&self, sid: crate::ssa::StructId) -> bool {
-        if self.ast.class_crossings.is_empty() {
-            return false;
-        }
+    fn crossed_sid(&self, sid: crate::ssa::StructId) -> bool {
         let mine = |c: &&String| matches!(self.aliases.get(*c), Some(Type::Obj(s)) if *s == sid);
+        // an object type laid out as a class shares its layout, and a
+        // cell in such a slot may be either's
+        if self.struct_crossed_sid(sid) {
+            return true;
+        }
         if (self.ast.class_parents.keys()).any(|c| mine(&c)) {
             return (self.ast.class_parents.keys())
                 .filter(mine)
@@ -98,12 +162,12 @@ impl LowerCtx<'_> {
     /// Whether a cell in a slot of the class layout `sid` may hold own
     /// keys the class does not lay out, or its own in another order:
     /// `Object.keys` and its kin then walk the cell itself.
-    pub(crate) fn keys_vary_sid(&self, sid: crate::ssa::StructId) -> bool {
-        if self.ast.class_crossings.is_empty() {
-            return false;
-        }
+    fn keys_vary_sid(&self, sid: crate::ssa::StructId) -> bool {
         let mine = |c: &&String| matches!(self.aliases.get(*c), Some(Type::Obj(s)) if *s == sid);
         let parents = &self.ast.class_parents;
+        if self.struct_crossed_sid(sid) {
+            return true;
+        }
         if parents.keys().any(|c| mine(&c)) {
             let open = |c: &String| self.layout_of(c).is_some_and(|l| self.open_leads_layout(l));
             return (parents.keys())
@@ -177,9 +241,8 @@ impl LowerCtx<'_> {
 
     /// [`Self::crossed_type`] of the receiver `recv`, its own `this` in
     /// a body excepted.
-    #[inline]
     pub(crate) fn crossed_recv(&self, recv: ExprId, name: Option<&str>) -> bool {
-        if self.ast.class_crossings.is_empty() {
+        if self.ast.no_crossing() {
             return false;
         }
         let this = match self.ast.get_expr(recv) {
@@ -188,6 +251,16 @@ impl LowerCtx<'_> {
             _ => false,
         };
         !this && self.crossed_type(self.expr_types.get(&recv), name)
+    }
+
+    /// Whether an object of no known layout may stand behind the class
+    /// `c`: every receiver of it then reads each member by name.
+    fn class_holds_unknown(&self, c: &str) -> bool {
+        let parents = &self.ast.class_parents;
+        let held =
+            crate::check_assignable::class_crossing::held(parents, &self.ast.class_crossings, c);
+        let object = crate::check_assignable::class_crossing::behind_object;
+        (held.iter()).any(|h| object(h).is_some() && self.held_layout(h).is_none())
     }
 
     /// The layout the objects noted as `source` are laid out with:
@@ -207,7 +280,7 @@ impl LowerCtx<'_> {
     }
 
     /// The layout the class or object type `name` is allocated with.
-    fn layout_of(&self, name: &str) -> Option<&[(PropKey, Type)]> {
+    pub(crate) fn layout_of(&self, name: &str) -> Option<&[(PropKey, Type)]> {
         match self.aliases.get(name)? {
             Type::Obj(sid) => self.struct_layouts.get(sid.0 as usize).map(Vec::as_slice),
             _ => None,

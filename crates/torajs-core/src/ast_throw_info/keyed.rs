@@ -167,12 +167,18 @@ impl Scan<'_> {
         {
             self.direct = true;
         }
+        // a literal key on an object receiver lowers as the member read
+        // it names (`ssa_lower_index::lower`), by name where that does
+        self.direct |= super::struct_read::literal_read_raises(self.cross, obj, index);
         self.nonint_read |= self.read_asks(obj, index);
         self.expr(obj);
         self.expr(index);
     }
 
     pub(super) fn opt_index_read(&mut self, obj: ExprId, index: ExprId) {
+        // the hit path answers the any-lane [[Get]], which a consumer
+        // of the field's type may still cast: kept as the plain read
+        self.direct |= super::struct_read::literal_read_raises(self.cross, obj, index);
         self.nonint_read |= self.read_asks(obj, index);
         self.expr(obj);
         self.expr(index);

@@ -128,7 +128,7 @@ pub(crate) const MEMBERS_OWN_CAST: &str = "__torajs_anyv_cast_obj_members_own";
 /// value admitted into a field (`ssa_lower_assign_member_any::admitted`).
 /// No other program declares them.
 fn declare_crossed(module: &mut Module, fn_table: &mut crate::ssa::FnTable, ast: &crate::ast::Ast) {
-    if ast.class_crossings.is_empty() {
+    if ast.no_crossing() {
         return;
     }
     let params = [Type::Any, Type::I64, Type::Ptr, Type::Str];

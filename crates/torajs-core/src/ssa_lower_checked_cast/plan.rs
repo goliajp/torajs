@@ -126,12 +126,18 @@ pub(crate) struct CastPlan {
 /// admits only a cell of the slot's layout: its object nodes copy
 /// nothing.
 pub(crate) fn compile(t: &PlanTables<'_>, ty: Type, ann: &str) -> CastPlan {
+    compile_ann(t, ty, Some(ann))
+}
+
+/// [`compile`] for a slot no annotation names (`None`): each node is
+/// read off its layout, an object node as no class's.
+pub(crate) fn compile_ann(t: &PlanTables<'_>, ty: Type, ann: Option<&str>) -> CastPlan {
     build(t, ty, ann, false)
         .or_else(|| build(t, ty, ann, true))
         .expect("a plan that copies nothing judges no field")
 }
 
-fn build(t: &PlanTables<'_>, ty: Type, ann: &str, fits_only: bool) -> Option<CastPlan> {
+fn build(t: &PlanTables<'_>, ty: Type, ann: Option<&str>, fits_only: bool) -> Option<CastPlan> {
     let mut b = Builder {
         t,
         fits_only,
@@ -143,7 +149,7 @@ fn build(t: &PlanTables<'_>, ty: Type, ann: &str, fits_only: bool) -> Option<Cas
         proto_keys: false,
         crossed: false,
     };
-    b.node(ty, Some(ann))?;
+    b.node(ty, ann)?;
     let lists_off = b.bytes.len() as u32;
     b.bytes[..4].copy_from_slice(&lists_off.to_le_bytes());
     b.bytes.extend((b.lists.len() as u32).to_le_bytes());
@@ -245,6 +251,9 @@ impl Builder<'_, '_> {
         let mut flags = if class.is_some() { CLASS } else { 0 };
         let kin = class.as_deref().map(|c| class_tags(self.t, c));
         flags |= kin.as_ref().map_or(0, |(_, crossed)| *crossed);
+        if class.is_none() && !self.t.ast.struct_crossings.is_empty() {
+            flags |= class_tags::struct_open(self.t, &layout);
+        }
         self.crossed |= flags & (HELD | OPEN | OPEN_DYN) != 0;
         if self.fits_only {
             flags |= FITS_ONLY;

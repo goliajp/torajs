@@ -211,13 +211,19 @@ fn shallow_inner(to: &Type, from: &Type) -> bool {
         // lets `{v: number, next: null}` (object literal) assign into
         // `{v: number, next: Node | null}` (declared class type), and
         // what makes `b: Node` assign into a Nullable(Node) field.
-        for (i, (n, t)) in to_fields.iter().enumerate() {
-            let (fn_name, fn_ty) = &from_fields[i];
-            if fn_name != n || !(is_assignable_to(t, fn_ty) || member_matches(t, fn_ty)) {
-                return false;
-            }
-        }
-        return true;
+        let pair = (&to_fields[..], &from_fields[..]);
+        return class_crossing::between((to, from), pair, || {
+            to_fields
+                .iter()
+                .zip(from_fields)
+                .all(|((n, t), (fn_name, fn_ty))| {
+                    if fn_name == n {
+                        class_crossing::note_any_field(t, fn_ty);
+                        class_crossing::note_struct_field(pair, n, (t, fn_ty), &Type::clone);
+                    }
+                    fn_name == n && (is_assignable_to(t, fn_ty) || member_matches(t, fn_ty))
+                })
+        });
     }
     // Array<Sub> → Array<Base> covariance: required for heterogeneous
     // arrays like `Animal[] = [new Animal(), new Dog()]`. Same
@@ -265,8 +271,11 @@ mod flow;
 mod fn_slot;
 pub(crate) mod hidden_any;
 mod inners;
+pub(crate) mod lit_pin;
 mod struct_fields;
-pub(crate) use declared_order::{cast_in_declared_order, in_declared_order, literal_absent_fields};
+pub(crate) use declared_order::{
+    cast_in_declared_order, in_declared_order, literal_absent_fields, plain_object_literal,
+};
 pub(crate) use flow::{is_assignable_to, is_assignable_to_deep};
 pub(crate) use fn_slot::fn_slot_admits;
 use inners::{class_union, elements, nullable_inners, objects_fit};

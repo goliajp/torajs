@@ -2,12 +2,9 @@
 // array type is laid out at the declared element type, as an object
 // literal lowered against an object type is: every reader of the array
 // reads its elements at that layout. An `any` member the element type
-// gives an object type is then cast into its slot like the member of
-// any declared literal: an object with the fields crosses as a copy,
-// and a value its readers could not read as that type (an instance of
-// a class without the fields) throws a TypeError. bun stores the
-// value as it is and reads `undefined` from it; those lines differ
-// from bun and are checked against the .expected.
+// gives an object type is then stored in its slot as it is, as bun
+// stores it: the slot's readers read each field by name on it, and an
+// instance of a class without the fields reads `undefined`.
 class X {
   n = 5
 }

@@ -66,15 +66,26 @@ pub(crate) fn check(checker: &mut Checker, ast: &Ast, maybe_expr: Option<ExprId>
     } else {
         false
     };
-    if !nullable_ok
-        && !is_assignable_to_resolved(
+    let fits = || {
+        is_assignable_to_resolved(
             &expected,
             &actual,
             &checker.class_structs,
             &checker.aliases,
             &checker.generic_alias_decls,
         )
-    {
+    };
+    let fits = nullable_ok
+        || match maybe_expr {
+            Some(eid) => crate::check_assignable::class_crossing::literal_scope(
+                ast,
+                crate::check_assignable::lit_pin::LitSite::Return,
+                (eid, &actual),
+                fits,
+            ),
+            None => fits(),
+        };
+    if !fits {
         checker.errors.push_err(format!(
             "return type mismatch: function expects {expected:?}, got {actual:?}"
         ));

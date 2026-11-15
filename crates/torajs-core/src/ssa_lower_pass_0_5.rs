@@ -56,10 +56,27 @@ pub(crate) fn run(
     let live =
         live_field_census::program_live(ast, expr_types, widths, (&dead_twins, ctor_runs_code));
     let generic_views = generic_views::generic_views(ast, expr_types);
+    let layouts = std::mem::take(&mut module.struct_layouts);
+    let mut d = type_decls::TypeDecls::resolve(ast, num_f64_slots, layouts);
+    // the may-throw scan asks which reads go by name over the named
+    // layouts just resolved, as the lowering asks it
+    let open_spreads = std::cell::OnceCell::new();
+    let cross = crate::ssa_lower::proofs::crossed::Cross {
+        ast,
+        expr_types,
+        aliases: &d.aliases,
+        struct_layouts: &d.struct_layouts,
+        open: &open_spreads,
+    };
     let names = (&live, scans.proto_shadow.hook_written("hasInstance"));
-    let throws = generic_views.may_throw_fns(ast, expr_types, num_f64_slots, names);
-    let catch_types =
-        crate::ast_throw_info::catch_types::infer(ast, expr_types, num_f64_slots, &live, &throws);
+    let throws = generic_views.may_throw_fns(ast, expr_types, num_f64_slots, (names, &cross));
+    let catch_types = crate::ast_throw_info::catch_types::infer(
+        ast,
+        expr_types,
+        num_f64_slots,
+        &live,
+        (&throws, &cross),
+    );
     let (may_throw, nonint_reads_run_code) = (throws.may_throw, throws.props_run_code);
     let arr_head_pinned =
         arr_head_census::program_pins_arr_head(ast, expr_types, &dead_twins, ctor_runs_code);
@@ -67,8 +84,6 @@ pub(crate) fn run(
         value_class_census::program_value_classes(ast, expr_types, &dead_twins, arr_head_pinned);
     value_class_names.retain(|(n, _)| !held_as_cells.contains(n));
 
-    let layouts = std::mem::take(&mut module.struct_layouts);
-    let mut d = type_decls::TypeDecls::resolve(ast, num_f64_slots, layouts);
     let value_inits = value_class_census::value_sids(
         &value_class_names,
         &d.aliases,
@@ -99,6 +114,7 @@ pub(crate) fn run(
             asserted_from_any: crate::ssa_lower_toplevel_globals::var_seed::asserted_from_any(
                 ast, expr_types,
             ),
+            open_spreads,
         }),
         generic_struct_decls: d.generic_struct_decls,
         struct_layouts: d.struct_layouts,

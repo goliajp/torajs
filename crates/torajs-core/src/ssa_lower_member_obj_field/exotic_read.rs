@@ -22,6 +22,7 @@ use crate::ssa_lower::{LowerCtx, declare_intrinsic};
 
 mod convert;
 pub(crate) mod foreign;
+mod shape_guard;
 mod whole;
 pub(crate) use whole::{owned_field_or_any, slot_value};
 

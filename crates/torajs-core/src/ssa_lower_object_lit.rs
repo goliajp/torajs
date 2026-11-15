@@ -126,6 +126,9 @@ pub(crate) fn lower(
         declared_hint,
         &undef_lits,
     );
+    // pinned only when the layout taken is the declared one: an
+    // incompatible hint falls back to a layout of the literal's own
+    crate::check_assignable::lit_pin::built(eid, declared_hint == Some(sid));
     let slot = |n: &PropKey| {
         field_tys
             .iter()
