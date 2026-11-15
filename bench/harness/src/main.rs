@@ -6,6 +6,8 @@ mod case;
 mod compare;
 mod exec;
 mod hyperfine;
+#[cfg(target_os = "macos")]
+mod instr_only;
 mod machine_probe;
 mod macho;
 mod outcome;
@@ -84,6 +86,13 @@ fn main() -> ExitCode {
             Ok(()) => ExitCode::SUCCESS,
             Err(e) => fatal(e),
         },
+        Some("run") if args.iter().any(|a| a == "--instr-only") => {
+            match instr_only_cmd(&bench_dir, &args[1..]) {
+                Ok(true) => ExitCode::SUCCESS,
+                Ok(false) => ExitCode::from(1),
+                Err(e) => fatal(e),
+            }
+        }
         Some("run") => match run_cmd(&bench_dir, &args[1..]) {
             Ok(true) => ExitCode::SUCCESS,
             Ok(false) => ExitCode::from(1),
@@ -109,6 +118,16 @@ fn main() -> ExitCode {
             ExitCode::from(2)
         }
     }
+}
+
+#[cfg(target_os = "macos")]
+fn instr_only_cmd(bench_dir: &Path, args: &[String]) -> Result<bool> {
+    instr_only::run(bench_dir, args)
+}
+
+#[cfg(not(target_os = "macos"))]
+fn instr_only_cmd(_: &Path, _: &[String]) -> Result<bool> {
+    anyhow::bail!("--instr-only reads the macOS kernel's instruction account")
 }
 
 fn fatal(e: anyhow::Error) -> ExitCode {
