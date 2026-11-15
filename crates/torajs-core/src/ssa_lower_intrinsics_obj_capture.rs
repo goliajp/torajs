@@ -36,6 +36,10 @@ use crate::ssa_lower::declare_intrinsic;
 /// drop through it where the static layout cannot size the cell.
 pub(crate) const OBJ_FREE_CELL_SYM: &str = "__torajs_obj_free_cell";
 pub(crate) const OBJ_DROP_SIZED_SYM: &str = "__torajs_obj_drop_sized";
+/// The stand-in for the tag test in front of an inline object drop
+/// (`ssa_lower_emit_drop_value::tag_gate`). Never defined: every call
+/// is settled before lowering hands the module on.
+pub(crate) const TAG_GATE_MARK_SYM: &str = "__torajs_tag_gate_mark";
 
 pub(crate) struct ObjCaptureIds {
     pub obj_alloc: FuncId,
@@ -60,6 +64,13 @@ pub(crate) fn declare(module: &mut Module, fn_table: &mut crate::ssa::FnTable) -
         OBJ_FREE_CELL_SYM,
         &[Type::Ptr],
         Type::Void,
+    );
+    declare_intrinsic(
+        module,
+        fn_table,
+        TAG_GATE_MARK_SYM,
+        &[Type::Ptr],
+        Type::Bool,
     );
     ObjCaptureIds {
         obj_alloc: declare_intrinsic(

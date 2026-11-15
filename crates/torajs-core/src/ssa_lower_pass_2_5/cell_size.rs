@@ -56,13 +56,15 @@ fn cell_bytes(n_fields: usize) -> usize {
 /// the ones over every function the frees read. A linked unit's bodies
 /// stand aside meanwhile (`unit_code`). Last, the drops that kept their
 /// tag test go out of line (`tag_gates::outline`, built from `built`).
+/// `marks` counts the stand-in tag tests lowering left, every one of
+/// which is settled here.
 pub(crate) fn settle(
     module: &mut Module,
     captures: &HashMap<String, Vec<(String, Type, bool)>>,
     ast: &crate::ast::Ast,
     facts: &crate::ssa_lower::proofs::ProgramFacts,
     built: Built<'_>,
-    fn_table: &crate::ssa::FnTable,
+    (fn_table, marks): (&crate::ssa::FnTable, usize),
 ) -> Vec<crate::ssa::StructId> {
     let hidden = super::unit_code::hide(module);
     let mut late = Late::new(Frees::of(built.1, fn_table));
@@ -71,7 +73,7 @@ pub(crate) fn settle(
         super::tag_gates::outline::run(module, &late, built);
     }
     super::unit_code::restore(module, hidden);
-    super::tag_gates::settle_unit(module, &built.0.tags, &late.frees);
+    super::tag_gates::settle_unit(module, &built.0.tags, &late, marks);
     out
 }
 
@@ -100,7 +102,8 @@ fn settle_seen(
     late.open = all;
     let (open, holds, frees) = (&late.open, &late.holds, &late.frees);
     let tags = &drop_hooks.tags;
-    late.kept = super::tag_gates::settle(module, frees, |s| holds[s as usize], tags, |_| true);
+    (late.kept, late.found) =
+        super::tag_gates::settle(module, frees, |s| holds[s as usize], tags, |_| true);
     let disagree = settle_typed_frees(module, late, ast, facts);
     if !disagree.is_empty() {
         return disagree;

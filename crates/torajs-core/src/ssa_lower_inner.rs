@@ -100,8 +100,7 @@ fn lower_once(
 ) -> (Module, Vec<String>) {
     // the checker already specialized this AST and built its width table
     let ast: &Ast = &mono.mono_ast;
-    let call_retargets = &mono.call_retargets;
-    let generic_fn_names = &mono.generic_fn_names;
+    let (call_retargets, generic_fn_names) = (&mono.call_retargets, &mono.generic_fn_names);
     let num_f64_slots = &mono.widths;
 
     let mut module = Module {
@@ -287,7 +286,8 @@ fn lower_once(
         crate::ssa_lower_emit_drop_value::closure::settle_releases(&mut module);
     }
     let (built, ft) = ((&drop_hooks, &intrinsics, &class_drop_fids), &fn_table);
-    let disagree = cell_size::settle(&mut module, &closure_captures, ast, &facts, built, ft);
+    let tables = (ft, scans.tag_gates.get());
+    let disagree = cell_size::settle(&mut module, &closure_captures, ast, &facts, built, tables);
     (module, setup::struct_names(&aliases, &disagree))
 }
 

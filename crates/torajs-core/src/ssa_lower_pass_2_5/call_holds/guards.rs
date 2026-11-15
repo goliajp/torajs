@@ -64,7 +64,33 @@ pub(super) fn settle(f: &mut Function, holds: &[CallHold], keep: &[bool]) -> Opt
         dead[join] = true;
         home[join] = at;
     }
+    entered_only_from_dead(f, &mut dead);
     dead.contains(&true).then(|| drop_blocks(f, &dead))
+}
+
+/// Marks dead the blocks every way into which comes from a dead block:
+/// the miss leg tag test settling appended past the end of the
+/// function for a test inside a removed piece lies outside the piece's
+/// range and goes with it, or it would branch into a removed block.
+fn entered_only_from_dead(f: &Function, dead: &mut [bool]) {
+    loop {
+        let (mut entered, mut live_in) = (vec![false; dead.len()], vec![false; dead.len()]);
+        for (b, blk) in f.blocks.iter().enumerate() {
+            for s in successors(&blk.term) {
+                entered[s] = true;
+                live_in[s] |= !dead[b];
+            }
+        }
+        let orphans: Vec<usize> = (1..dead.len())
+            .filter(|&b| !dead[b] && entered[b] && !live_in[b])
+            .collect();
+        if orphans.is_empty() {
+            return;
+        }
+        for b in orphans {
+            dead[b] = true;
+        }
+    }
 }
 
 /// Removes the blocks `dead` marks, which nothing live enters, and

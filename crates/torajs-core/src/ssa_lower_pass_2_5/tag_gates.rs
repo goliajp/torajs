@@ -1,4 +1,4 @@
-//! Settles the tag test in front of every inline object drop
+//! Settles the stand-in tag test in front of every inline object drop
 //! (`ssa_lower_emit_drop_value::tag_gate`) once every layout is known.
 //!
 //! The inline drop walks the fields of the slot's own layout. What a
@@ -18,10 +18,10 @@
 //!   `Object.defineProperty` promoted keeps its address and wears
 //!   another header, with a count where a struct has its class tag).
 //!
-//! Where the slots hold only their own, the test goes and the drop is
-//! what lowering wrote. Elsewhere the test compares the cell's class
-//! tag with the sid's own tags, behind the header's type tag where the
-//! sid is open, and the miss leg releases the cell by its own row
+//! Where the slots hold only their own, the stand-in goes and the drop
+//! is what lowering wrote. Elsewhere it becomes a test of the cell's
+//! class tag against the sid's own tags, behind the header's type tag
+//! where the sid is open, whose miss leg releases the cell by its row
 //! (`__torajs_obj_drop_rc`) or, open, by what its header says. A kept
 //! test outside a loop then leaves its site with the whole drop, for
 //! one release fn per sid (`outline`). The release kernel of an array
@@ -34,11 +34,9 @@ use std::collections::HashMap;
 
 use crate::ast::PropKey;
 use crate::ssa::{
-    BlockId, FuncId, Function, IPred, InstKind, Module, Operand, StructId, Terminator, Type,
+    BlockId, FuncId, Function, InstKind, Module, Operand, StructId, Terminator, Type,
 };
-use crate::ssa_lower::OBJ_CLASS_TAG_OFF;
 use crate::ssa_lower_emit_drop_value::class_drop_cells::emit_tag_in_set;
-use crate::ssa_lower_emit_drop_value::tag_gate::UNSETTLED_TAG;
 
 use super::drop_proofs::reach;
 
@@ -48,7 +46,7 @@ pub(super) mod outline;
 
 use any_cell::{emit_own_struct, harden, retest};
 pub(super) use arrays::settle_arrays;
-use outline::Frees;
+use outline::{Frees, Late};
 
 /// What the slots of a sid can hold.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -90,55 +88,90 @@ pub(super) fn holds(
     out
 }
 
-/// Settle every test in the functions `only` admits by what `holds`
-/// says of its sid. A sid's own tags come from `tags`, an anonymous
-/// sid the pool never stamped wearing 0. Answers the tests that
-/// stayed, each function's in block order.
+/// Settle every stand-in test in the functions `only` admits by what
+/// `holds` says of its sid. A sid's own tags come from `tags`, an
+/// anonymous sid the pool never stamped wearing 0. Answers the tests
+/// that stayed, each function's in block order, and how many there
+/// were in all.
 pub(super) fn settle(
     module: &mut Module,
     frees: &Frees,
     holds: impl Fn(u32) -> Holds,
     tags: &HashMap<u32, Vec<u32>>,
     only: impl Fn(usize) -> bool,
-) -> Vec<Gate> {
-    let (by_header, by_row) = (frees.by_header, frees.by_row);
-    let mut kept = Vec::new();
+) -> (Vec<Gate>, usize) {
+    let (mut kept, mut found) = (Vec::new(), 0);
     for (i, f) in module.funcs.iter_mut().enumerate() {
         if f.blocks.is_empty() || !only(i) {
             continue;
         }
         let mut gone = Vec::new();
-        for g in gates(f, i, by_header) {
+        for mut g in gates(f, i, frees.mark) {
+            found += 1;
             let holds = holds(g.sid);
             if holds == Holds::Own {
                 gone.push(g);
                 continue;
             }
+            // the miss leg releases the cell and rejoins past the drop
+            let release = if holds == Holds::Any {
+                frees.by_header
+            } else {
+                frees.by_row
+            };
+            let heap = f.add_block();
+            f.append_void(heap, InstKind::Call(release, vec![g.cell]));
+            f.set_term(heap, Terminator::Br(g.heap));
+            g.heap = heap;
+            let test = &mut f.blocks[g.blk.0 as usize];
+            test.insts.clear();
+            if let Terminator::CondBr { else_blk, .. } = &mut test.term {
+                *else_blk = heap;
+            }
             let own = tags.get(&g.sid).map_or(&[0][..], Vec::as_slice);
-            f.blocks[g.blk.0 as usize].insts.clear();
             if holds == Holds::Any {
                 retest(f, g.blk, |f| emit_own_struct(f, g.blk, g.cell, own));
             } else {
-                if let InstKind::Call(fid, _) = &mut f.blocks[g.heap.0 as usize].insts[0].kind {
-                    *fid = by_row;
-                }
                 retest(f, g.blk, |f| emit_tag_in_set(f, g.blk, g.cell, own));
             }
             kept.push(g);
         }
         drop_gates(f, &gone);
     }
-    kept
+    (kept, found)
 }
 
 /// A unit's bodies, which no scan read: their slots may hold anything.
-pub(super) fn settle_unit(module: &mut Module, tags: &HashMap<u32, Vec<u32>>, frees: &Frees) {
-    if module.unit_code.is_empty() {
-        return;
+/// That settles the last of the `marks` stand-ins lowering left. One
+/// left in another shape is never defined and would fail the link, so
+/// fewer found than lowered refuses the module.
+pub(super) fn settle_unit(
+    module: &mut Module,
+    tags: &HashMap<u32, Vec<u32>>,
+    late: &Late,
+    marks: usize,
+) {
+    let (frees, mut found) = (&late.frees, late.found);
+    if !module.unit_code.is_empty() {
+        let unit: Vec<usize> = module.unit_code.iter().map(|f| f.0 as usize).collect();
+        found += settle(module, frees, |_| Holds::Any, tags, |i| unit.contains(&i)).1;
+        settle_arrays(module, frees, |_| true, |i| unit.contains(&i));
     }
-    let unit: Vec<usize> = module.unit_code.iter().map(|f| f.0 as usize).collect();
-    settle(module, frees, |_| Holds::Any, tags, |i| unit.contains(&i));
-    settle_arrays(module, frees, |_| true, |i| unit.contains(&i));
+    assert!(
+        found >= marks,
+        "{found} of {marks} stand-in tag tests found"
+    );
+    debug_assert_eq!(marks_left(module, frees.mark), 0);
+}
+
+/// The stand-in tests left anywhere in the module.
+pub(super) fn marks_left(module: &Module, mark: FuncId) -> usize {
+    let insts = (module.funcs.iter())
+        .flat_map(|f| &f.blocks)
+        .flat_map(|b| &b.insts);
+    insts
+        .filter(|i| matches!(&i.kind, InstKind::Call(fid, _) if *fid == mark))
+        .count()
 }
 
 /// Follow the tests that stayed through the blocks `call_holds`
@@ -161,7 +194,8 @@ pub(super) fn renumber(kept: &mut Vec<Gate>, moved: &HashMap<FuncId, Vec<u32>>) 
 }
 
 /// One test: the function and block it sits in, the cell and its
-/// slot's sid, the drop lowering wrote (`dec`) and the miss leg.
+/// slot's sid, the drop lowering wrote (`dec`) and the miss leg (the
+/// block past the drop until the test is settled).
 pub(super) struct Gate {
     func: usize,
     blk: BlockId,
@@ -171,39 +205,35 @@ pub(super) struct Gate {
     heap: BlockId,
 }
 
-/// The unsettled tests of `f`: a block that loads the cell's tag,
-/// compares it with [`UNSETTLED_TAG`] and branches on that, its miss
-/// leg one call of `__torajs_value_drop_heap` on the cell. Nothing
-/// between lowering and here rewrites one, and one that did not match
-/// would stay unsettled, every cell released by the runtime.
-fn gates(f: &Function, func: usize, by_header: FuncId) -> Vec<Gate> {
+/// The stand-in tests of `f`: a block whose one instruction calls
+/// `mark` on the cell and branches on the answer. Nothing between
+/// lowering and here rewrites one; a call of `mark` in any other block
+/// is left for the count the caller holds it to.
+fn gates(f: &Function, func: usize, mark: FuncId) -> Vec<Gate> {
     let mut out = Vec::new();
-    let unsettled = Operand::ConstI32(UNSETTLED_TAG);
     for (b, blk) in f.blocks.iter().enumerate() {
-        let [load, cmp] = blk.insts.as_slice() else {
+        let [call] = blk.insts.as_slice() else {
             continue;
         };
-        let (InstKind::Load(Type::I32, cell, OBJ_CLASS_TAG_OFF), Some(t)) =
-            (&load.kind, load.result)
-        else {
+        let InstKind::Call(fid, args) = &call.kind else {
             continue;
         };
-        if cmp.kind != InstKind::ICmp(IPred::Eq, Operand::Value(t), unsettled) {
+        if *fid != mark {
             continue;
         }
-        let gate = match (&blk.term, cell) {
+        let gate = match (args.as_slice(), &blk.term) {
             (
+                [Operand::Value(v)],
                 Terminator::CondBr {
                     cond: Operand::Value(c),
                     then_blk,
                     else_blk,
                 },
-                Operand::Value(v),
-            ) if cmp.result == Some(*c) => match f.value_type(*v) {
+            ) if call.result == Some(*c) => match f.value_type(*v) {
                 Type::Obj(sid) => Some(Gate {
                     func,
                     blk: BlockId(b as u32),
-                    cell: *cell,
+                    cell: Operand::Value(*v),
                     sid: sid.0,
                     dec: *then_blk,
                     heap: *else_blk,
@@ -212,21 +242,16 @@ fn gates(f: &Function, func: usize, by_header: FuncId) -> Vec<Gate> {
             },
             _ => None,
         };
-        let releases = |g: &Gate| {
-            matches!(f.blocks[g.heap.0 as usize].insts.as_slice(), [call]
-                if matches!(&call.kind, InstKind::Call(fid, args)
-                    if *fid == by_header && args.as_slice() == [*cell]))
-        };
         match gate {
-            Some(g) if releases(&g) => out.push(g),
-            _ => panic!("{}: a tag test left lowering in another shape", f.name),
+            Some(g) => out.push(g),
+            None => panic!("{}: a tag test left lowering in another shape", f.name),
         }
     }
     out
 }
 
 /// Take the tests out: every branch to one goes straight to the drop,
-/// and the test and its miss leg are left empty and unreached.
+/// and the test is left empty and unreached.
 fn drop_gates(f: &mut Function, gone: &[Gate]) {
     if gone.is_empty() {
         return;
@@ -236,7 +261,6 @@ fn drop_gates(f: &mut Function, gone: &[Gate]) {
         to[g.blk.0 as usize] = Some(g.dec);
         f.blocks[g.blk.0 as usize].insts.clear();
         f.blocks[g.blk.0 as usize].term = Terminator::Br(g.dec);
-        f.blocks[g.heap.0 as usize].insts.clear();
     }
     let past = |t: &mut BlockId| {
         if let Some(dec) = to[t.0 as usize] {

@@ -1,9 +1,10 @@
 //! Hand-built layouts and modules: what a slot holds, and what each
-//! verdict leaves of a test.
+//! verdict leaves of a stand-in test.
 
 use super::*;
-use crate::ssa::BinOp;
+use crate::ssa::{BinOp, IPred};
 use crate::ssa_lower_emit_drop_value::leaf_arr::LEAF_OBJS;
+use crate::ssa_lower_intrinsics_obj_capture::TAG_GATE_MARK_SYM as MARK;
 
 fn layout(fields: &[(&str, Type)]) -> Vec<(PropKey, Type)> {
     fields
@@ -61,6 +62,8 @@ const BY_HEADER_FN: FuncId = FuncId(0);
 const BY_ROW_FN: FuncId = FuncId(1);
 const LEAF_FN: FuncId = FuncId(2);
 const HEAP_FN: FuncId = FuncId(3);
+const MARK_FN: FuncId = FuncId(4);
+const MAIN: usize = 5;
 // the sized frees and their twins: no call of them in `module`
 const NONE_FN: FuncId = FuncId(u32::MAX);
 const FREES: Frees = Frees {
@@ -71,9 +74,10 @@ const FREES: Frees = Frees {
     leaf: LEAF_FN,
     leaf_by_cell: NONE_FN,
     arr_heap: HEAP_FN,
+    mark: MARK_FN,
 };
 
-/// Three layouts; `main` drops a cell of each behind an unsettled test
+/// Three layouts; `main` drops a cell of each behind a stand-in test
 /// and releases an array of each through the leaf kernel.
 fn module() -> Module {
     let mut m = Module {
@@ -81,7 +85,7 @@ fn module() -> Module {
         ..Default::default()
     };
     let (by_header, by_row) = ("__torajs_value_drop_heap", "__torajs_obj_drop_rc");
-    for name in [by_header, by_row, LEAF_OBJS, arrays::ARR_DROP_HEAP] {
+    for name in [by_header, by_row, LEAF_OBJS, arrays::ARR_DROP_HEAP, MARK] {
         let mut f = Function::new(name, Type::Void);
         f.add_param(Type::Ptr, "p");
         m.funcs.push(f);
@@ -91,22 +95,18 @@ fn module() -> Module {
     for sid in 0..3u32 {
         let ty = Type::Obj(StructId(sid));
         let cell = Operand::Value(f.append_inst(cur, InstKind::AllocaBytes(40), ty, None));
-        let (gate, dec, heap, after) = (f.add_block(), f.add_block(), f.add_block(), f.add_block());
+        let (gate, dec, after) = (f.add_block(), f.add_block(), f.add_block());
         f.set_term(cur, Terminator::Br(gate));
-        let load = InstKind::Load(Type::I32, cell, OBJ_CLASS_TAG_OFF);
-        let tag = Operand::Value(f.append_inst(gate, load, Type::I32, None));
-        let cmp = InstKind::ICmp(IPred::Eq, tag, Operand::ConstI32(UNSETTLED_TAG));
-        let cond = Operand::Value(f.append_inst(gate, cmp, Type::Bool, None));
+        let mark = InstKind::Call(MARK_FN, vec![cell]);
+        let own = Operand::Value(f.append_inst(gate, mark, Type::Bool, None));
         f.set_term(
             gate,
             Terminator::CondBr {
-                cond,
+                cond: own,
                 then_blk: dec,
-                else_blk: heap,
+                else_blk: after,
             },
         );
-        f.append_void(heap, InstKind::Call(BY_HEADER_FN, vec![cell]));
-        f.set_term(heap, Terminator::Br(after));
         f.set_term(dec, Terminator::Br(after));
         let arr = Operand::Value(f.append_inst(after, InstKind::AllocaBytes(40), Type::Ptr, None));
         let args = vec![arr, Operand::ConstI64(40), Operand::ConstI64(sid as i64)];
@@ -123,37 +123,27 @@ fn by_sid(sid: u32) -> Holds {
 }
 
 fn calls(m: &Module, fid: FuncId) -> usize {
-    let insts = m.funcs[4].blocks.iter().flat_map(|b| &b.insts);
+    let insts = m.funcs[MAIN].blocks.iter().flat_map(|b| &b.insts);
     insts
         .filter(|i| matches!(&i.kind, InstKind::Call(f, _) if *f == fid))
         .count()
 }
 
-/// Compares against [`UNSETTLED_TAG`] left anywhere in the module.
-fn unsettled(m: &Module) -> usize {
-    let insts = m
-        .funcs
-        .iter()
-        .flat_map(|f| &f.blocks)
-        .flat_map(|b| &b.insts);
-    insts
-        .filter(
-            |i| matches!(i.kind, InstKind::ICmp(_, _, Operand::ConstI32(t)) if t == UNSETTLED_TAG),
-        )
-        .count()
-}
-
 #[test]
-fn each_verdict_settles_its_test_and_none_is_left_unsettled() {
+fn each_verdict_settles_its_stand_in_and_none_is_left() {
     let mut m = module();
-    assert_eq!(unsettled(&m), 3);
+    assert_eq!(marks_left(&m, MARK_FN), 3);
+    let blocks = m.funcs[MAIN].blocks.len();
     let tags = HashMap::from([(1, vec![7]), (2, vec![8, 9])]);
-    assert_eq!(settle(&mut m, &FREES, by_sid, &tags, |_| true).len(), 2);
-    assert_eq!(unsettled(&m), 0);
+    let (kept, found) = settle(&mut m, &FREES, by_sid, &tags, |_| true);
+    assert_eq!((kept.len(), found), (2, 3));
+    assert_eq!(marks_left(&m, MARK_FN), 0);
+    // a miss leg for each test that stayed, none for the slot's own
+    assert_eq!(m.funcs[MAIN].blocks.len(), blocks + 2);
     // own: no release but the walk's; wider: by row; any: by header
     assert_eq!(calls(&m, BY_ROW_FN), 1);
     assert_eq!(calls(&m, BY_HEADER_FN), 1);
-    let masks = m.funcs[4].blocks.iter().flat_map(|b| &b.insts);
+    let masks = m.funcs[MAIN].blocks.iter().flat_map(|b| &b.insts);
     let masks = masks.filter(|i| {
         matches!(
             i.kind,
@@ -164,21 +154,52 @@ fn each_verdict_settles_its_test_and_none_is_left_unsettled() {
 }
 
 #[test]
-fn a_function_set_aside_keeps_its_tests_until_it_is_settled() {
+fn the_slots_own_stand_in_leaves_a_branch_straight_to_the_drop() {
     let mut m = module();
-    assert!(settle(&mut m, &FREES, by_sid, &HashMap::new(), |i| i != 4).is_empty());
-    assert_eq!(unsettled(&m), 3);
-    assert_eq!(
-        settle(&mut m, &FREES, |_| Holds::Any, &HashMap::new(), |i| i == 4).len(),
-        3
+    let (kept, found) = settle(&mut m, &FREES, |_| Holds::Own, &HashMap::new(), |_| true);
+    assert_eq!((kept.len(), found), (0, 3));
+    let main = &m.funcs[MAIN];
+    // the entry block went to the first test (1); it now goes to the
+    // drop (2), and the test is left empty
+    assert_eq!(main.blocks[0].term, Terminator::Br(BlockId(2)));
+    assert!(main.blocks[1].insts.is_empty());
+    assert_eq!(m.funcs[MAIN].blocks.len(), 10);
+}
+
+#[test]
+fn a_function_set_aside_keeps_its_stand_ins_until_it_is_settled() {
+    let mut m = module();
+    let (kept, found) = settle(&mut m, &FREES, by_sid, &HashMap::new(), |i| i != MAIN);
+    assert!(kept.is_empty() && found == 0);
+    assert_eq!(marks_left(&m, MARK_FN), 3);
+    let (kept, _) = settle(
+        &mut m,
+        &FREES,
+        |_| Holds::Any,
+        &HashMap::new(),
+        |i| i == MAIN,
     );
-    assert_eq!(unsettled(&m), 0);
+    assert_eq!(kept.len(), 3);
+    assert_eq!(marks_left(&m, MARK_FN), 0);
     assert_eq!(calls(&m, BY_HEADER_FN), 3);
     // one tag each: the class tag and the type tag in one compare
     let zero = Operand::ConstI32(0);
-    let tests = m.funcs[4].blocks.iter().flat_map(|b| &b.insts);
+    let tests = m.funcs[MAIN].blocks.iter().flat_map(|b| &b.insts);
     let tests = tests.filter(|i| matches!(i.kind, InstKind::ICmp(IPred::Eq, _, z) if z == zero));
     assert_eq!(tests.count(), 3);
+}
+
+#[test]
+fn a_stand_in_sharing_its_block_is_not_found() {
+    let mut m = module();
+    let main = &mut m.funcs[MAIN];
+    let gate = BlockId(1);
+    let term = std::mem::replace(&mut main.blocks[1].term, Terminator::Unreachable);
+    main.append_inst(gate, InstKind::AllocaBytes(8), Type::Ptr, None);
+    main.blocks[1].term = term;
+    let (_, found) = settle(&mut m, &FREES, by_sid, &HashMap::new(), |_| true);
+    assert_eq!(found, 2);
+    assert_eq!(marks_left(&m, MARK_FN), 1);
 }
 
 #[test]
@@ -191,21 +212,18 @@ fn an_array_of_cells_that_are_not_the_slots_own_leaves_the_leaf_kernel() {
 
 #[test]
 #[should_panic(expected = "another shape")]
-fn a_test_in_another_shape_is_refused() {
+fn a_stand_in_in_another_shape_is_refused() {
     let mut m = module();
-    let main = &mut m.funcs[4];
-    let heap = (main.blocks.iter())
-        .position(|b| matches!(b.insts.as_slice(), [c] if matches!(c.kind, InstKind::Call(f, _) if f == BY_HEADER_FN)))
-        .expect("a miss leg");
-    main.blocks[heap].insts.clear();
+    let main = &mut m.funcs[MAIN];
+    main.blocks[1].term = Terminator::Br(BlockId(2));
     settle(&mut m, &FREES, by_sid, &HashMap::new(), |_| true);
 }
 
 #[test]
 fn a_kept_test_off_every_cycle_hands_its_cell_to_the_release_fn() {
     let mut m = module();
-    let kept = settle(&mut m, &FREES, by_sid, &HashMap::new(), |_| true);
-    let (wider, main) = (&kept[0], &mut m.funcs[4]);
+    let (kept, _) = settle(&mut m, &FREES, by_sid, &HashMap::new(), |_| true);
+    let (wider, main) = (&kept[0], &mut m.funcs[MAIN]);
     assert!(outline::intact(main, wider) && !outline::on_cycle(main, wider.blk));
     let mut gone = vec![false; main.blocks.len()];
     outline::call_instead(main, wider, HEAP_FN, &mut gone);
@@ -225,11 +243,13 @@ fn a_kept_test_off_every_cycle_hands_its_cell_to_the_release_fn() {
 #[test]
 fn a_test_on_a_cycle_of_blocks_is_told_apart() {
     let mut m = module();
-    let kept = settle(&mut m, &FREES, by_sid, &HashMap::new(), |_| true);
-    let main = &mut m.funcs[4];
-    // the last block loops back to the entry
-    let last = BlockId(main.blocks.len() as u32 - 1);
-    main.set_term(last, Terminator::Br(BlockId(0)));
+    let (kept, _) = settle(&mut m, &FREES, by_sid, &HashMap::new(), |_| true);
+    let main = &mut m.funcs[MAIN];
+    // the block that returns loops back to the entry instead
+    let ret = (main.blocks.iter())
+        .position(|b| matches!(b.term, Terminator::Ret(_)))
+        .expect("main returns");
+    main.set_term(BlockId(ret as u32), Terminator::Br(BlockId(0)));
     assert!(kept.iter().all(|g| outline::on_cycle(main, g.blk)));
 }
 

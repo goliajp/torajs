@@ -23,6 +23,7 @@ use crate::ssa_lower_emit_drop_value::class_drop::{Cx, emit_release};
 use crate::ssa_lower_emit_drop_value::class_drop_fill::{DropHooks, Test, sweep};
 use crate::ssa_lower_emit_drop_value::leaf_arr::{LEAF_OBJS, LEAF_OBJS_BY_CELL};
 use crate::ssa_lower_intrinsics_obj_capture::OBJ_FREE_CELL_SYM;
+use crate::ssa_lower_intrinsics_obj_capture::TAG_GATE_MARK_SYM as MARK;
 
 use super::super::drop_proofs::Seal;
 use super::arrays::ARR_DROP_HEAP;
@@ -49,6 +50,8 @@ pub(in crate::ssa_lower_pass_2_5) struct Frees {
     pub leaf: FuncId,
     pub leaf_by_cell: FuncId,
     pub arr_heap: FuncId,
+    /// the stand-in tag test lowering leaves
+    pub mark: FuncId,
 }
 
 impl Frees {
@@ -63,6 +66,7 @@ impl Frees {
             leaf: by_name(LEAF_OBJS),
             leaf_by_cell: by_name(LEAF_OBJS_BY_CELL),
             arr_heap: by_name(ARR_DROP_HEAP),
+            mark: by_name(MARK),
         }
     }
 }
@@ -79,6 +83,8 @@ pub(in crate::ssa_lower_pass_2_5) struct Late {
     /// they settled anything
     pub seals: Option<HashMap<u32, Seal>>,
     pub frees: Frees,
+    /// how many stand-in tests `super::settle` found
+    pub found: usize,
 }
 
 impl Late {
@@ -90,6 +96,7 @@ impl Late {
             unsettled: HashSet::new(),
             seals: None,
             frees,
+            found: 0,
         }
     }
 }
