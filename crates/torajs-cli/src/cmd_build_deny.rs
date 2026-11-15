@@ -402,7 +402,13 @@ mod tests {
             }
         }
         assert!(files.len() > 100, "found {} sources", files.len());
+        // a crate's own tests may drive the syscall layer directly; what
+        // has to stay out is code that can reach a product
+        let product = |f: &std::path::PathBuf| {
+            !f.components().any(|c| c.as_os_str() == "tests") && !f.ends_with("tests.rs")
+        };
         (files.iter())
+            .filter(|f| product(f))
             .filter(|f| {
                 let text = std::fs::read_to_string(f).unwrap();
                 syms.iter().any(|s| text.contains(s))
