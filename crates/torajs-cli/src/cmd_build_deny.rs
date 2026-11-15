@@ -30,8 +30,9 @@ use crate::cmd_build_glue::Glue;
 
 /// Each host kernel by the capability it exercises, with the entry
 /// that refuses it. A socket's other kernels act on a handle only
-/// listen and connect hand out, so refusing these two refuses them.
-const KERNELS: [(Capability, &str, &str); 7] = [
+/// listen and connect (and their byte-stream twins) hand out, so
+/// refusing these refuses them.
+const KERNELS: [(Capability, &str, &str); 9] = [
     (
         Capability::NetOut,
         "__torajs_fetch_sync",
@@ -67,6 +68,16 @@ const KERNELS: [(Capability, &str, &str); 7] = [
     (
         Capability::NetOut,
         "__torajs_net_connect",
+        "__torajs_net_not_capable",
+    ),
+    (
+        Capability::NetListen,
+        "__torajs_net_stream_listen",
+        "__torajs_net_not_capable",
+    ),
+    (
+        Capability::NetOut,
+        "__torajs_net_stream_connect",
         "__torajs_net_not_capable",
     ),
 ];

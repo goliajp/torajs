@@ -1,0 +1,9 @@
+unconnected address {}
+server address 127.0.0.1 IPv4
+server local 127.0.0.1 IPv4 same port true
+server remote 127.0.0.1 IPv4 port set true
+server remote port is the client's local port true
+client remote while connecting undefined
+client remote 127.0.0.1 IPv4 same port true
+client local 127.0.0.1 IPv4
+client closed, remote still 127.0.0.1

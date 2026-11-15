@@ -1,0 +1,7 @@
+error code: ECONNREFUSED
+syscall: connect
+address: 127.0.0.1
+port matches: true
+message: connect ECONNREFUSED 127.0.0.1:PORT
+errno negative: true
+close, had error: true destroyed: true

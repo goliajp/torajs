@@ -1,0 +1,4 @@
+resumed while paused true
+echoed 4194304 of 4194304, wrong 0
+waited for drain true, drains seen true
+client close false

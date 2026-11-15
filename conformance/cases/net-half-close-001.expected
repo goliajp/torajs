@@ -1,0 +1,4 @@
+client finished writing, writable false
+server saw end after "hello"
+client got "reply to hello" after its own end
+client close false, server closed
