@@ -164,8 +164,9 @@ pub(super) struct Flow<'a> {
     globals: HashMap<&'a str, Type>,
     alloc: Option<usize>,
     box_alloc: Option<usize>,
-    fits: Vec<FuncId>,
-    exact: Vec<FuncId>,
+    /// by function index: an adapter's layout test, an exact answer
+    fits: Vec<bool>,
+    exact: Vec<bool>,
     open: Vec<bool>,
     paths: RefCell<Paths>,
     pins: Option<Watch>,
@@ -176,21 +177,30 @@ impl<'a> Flow<'a> {
         let globals = (module.data_globals.iter())
             .map(|g| (g.name.as_str(), g.ty))
             .collect();
-        let named = |names: &[&str]| {
-            (module.funcs.iter().enumerate())
-                .filter(|(_, f)| names.contains(&f.name.as_str()))
-                .map(|(i, _)| FuncId(i as u32))
-                .collect()
-        };
+        let n = module.funcs.len();
+        let (mut alloc, mut box_alloc) = (None, None);
+        let (mut fits, mut exact) = (vec![false; n], vec![false; n]);
+        for (i, f) in module.funcs.iter().enumerate() {
+            let name = f.name.as_str();
+            if name == OBJ_ALLOC {
+                alloc.get_or_insert(i);
+            } else if name == BOX_ALLOC {
+                box_alloc.get_or_insert(i);
+            } else if FITS.contains(&name) {
+                fits[i] = true;
+            } else if super::proven::EXACT.contains(&name) {
+                exact[i] = true;
+            }
+        }
         Flow {
             module,
             envs,
             holds,
             globals,
-            alloc: module.funcs.iter().position(|f| f.name == OBJ_ALLOC),
-            box_alloc: module.funcs.iter().position(|f| f.name == BOX_ALLOC),
-            fits: named(&FITS),
-            exact: named(&super::proven::EXACT),
+            alloc,
+            box_alloc,
+            fits,
+            exact,
             open: vec![false; module.struct_layouts.len()],
             paths: RefCell::new(Paths::default()),
             pins: None,

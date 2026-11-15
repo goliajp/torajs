@@ -6,8 +6,7 @@
 
 use crate::ssa::id_hash::{HashMap, HashSet};
 use crate::ssa::{
-    BinOp, BlockId, FuncId, Function, IPred, InstKind, Module, Operand, StructId, Terminator, Type,
-    ValueId,
+    BinOp, BlockId, Function, IPred, InstKind, Module, Operand, StructId, Terminator, Type, ValueId,
 };
 use crate::ssa_lower_call_terminal::any_split::class_slot::{HDR_WORD_MASK, HDR_WORD_OFF};
 use crate::ssa_lower_intrinsics_any_cast::{MEMBERS_CAST, MEMBERS_OWN_CAST, OWN_CAST};
@@ -57,15 +56,15 @@ impl Proven {
         f: &Function,
         result: Option<ValueId>,
         kind: &InstKind,
-        (fits, exact): (&[FuncId], &[FuncId]),
+        (fits, exact): (&[bool], &[bool]),
     ) {
         if let InstKind::Call(fid, args) = kind {
             if let Some(v) = result
-                && exact.contains(fid)
+                && exact[fid.0 as usize]
             {
                 self.answered.insert(v);
             }
-            if fits.contains(fid)
+            if fits[fid.0 as usize]
                 && let Some(Operand::Value(av)) = args.first()
             {
                 self.tested.insert(*av);

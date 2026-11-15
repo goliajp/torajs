@@ -134,7 +134,7 @@ impl Scan<'_> {
     /// exact one ([`super::proven::EXACT`]), recording every layout
     /// extending `slot` as a path into it as [`Self::proven_fit`] does.
     pub(super) fn exact_answer(&self, fid: &FuncId, slot: Type) -> bool {
-        let exact = self.fits.1.contains(fid);
+        let exact = self.fits.1[fid.0 as usize];
         if exact {
             self.paths.borrow_mut().entered_blind(self.module, slot);
         }
