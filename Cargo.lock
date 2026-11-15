@@ -622,6 +622,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "torajs-ioq"
+version = "0.1.0"
+dependencies = [
+ "torajs-syscall",
+]
+
+[[package]]
 name = "torajs-link"
 version = "0.1.0"
 dependencies = [
