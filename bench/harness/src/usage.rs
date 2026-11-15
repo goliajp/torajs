@@ -69,6 +69,13 @@ pub fn print_usage() {
     println!(
         "          --out FILE              results file (default results/instr-only/<date>-<host>-<sha>.json)"
     );
+    println!("          --side L=DIR[,tr=PATH]  twice (reference, candidate): run two kept builds");
+    println!("                                  in turns, N+1 times each, the starting side");
+    println!("                                  alternating; first run dropped; every pass saved");
+    println!("                                  with each side's least and median; exit 1 when a");
+    println!("                                  pass failed (failed_candidate / failed_reference)");
+    println!("          --passes N              measured passes per side with --side");
+    println!("          --swap-slots            stage the reference in s1/, the candidate in s0/");
     println!(
         "    comparator artifacts (runners with `cache = true`) are kept in <workspace>/{}",
         crate::artifact_cache::DIR

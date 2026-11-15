@@ -1,16 +1,29 @@
-//! `bench run --instr-only`: the readings that need no quiet machine.
+//! `bench run --instr-only`: instruction counts, not times. They move far
+//! less with machine load than times do, but they do move; see
+//! `alternate` before reading a run taken on a busy machine.
 //!
 //! Per case, `tr build` runs once, the built program once and `tr run`
 //! once, each started with ASLR off and `fixed_entropy.dylib` inserted;
 //! nothing is calibrated, warmed up or timed. A row carries the run's
 //! instruction count, its work (minus the `startup` case's reading of
 //! the same runtime in the same file), the artifact's bytes and digest,
-//! the stdout check and the status. The timed path is not touched.
+//! the stdout check and the status. With `--side` twice it instead runs
+//! two kept builds alternated, many passes each (`alternate`). The timed
+//! path is not touched.
 
+mod alternate;
+mod analysis;
+mod args;
 mod cell;
 mod launcher;
+mod meta;
+mod pair_out;
+mod pair_row;
+#[cfg(test)]
+mod pair_tests;
 mod row;
 mod spawn;
+mod stage;
 #[cfg(test)]
 mod tests;
 
@@ -20,59 +33,10 @@ use std::time::Instant;
 use anyhow::{Context, Result};
 
 use crate::outcome::Status;
+use args::{Args, parse};
 use row::{InstrReport, Row, STARTUP, Wall};
 
 const TR_TEMPLATE: &str = "{workspace}/target/release/tr";
-
-#[derive(Debug, Default, PartialEq)]
-pub(crate) struct Args {
-    pub cases: Vec<String>,
-    pub head_sha: Option<String>,
-    pub tr: Option<PathBuf>,
-    pub artifact_dir: Option<PathBuf>,
-    pub no_build: bool,
-    pub out: Option<PathBuf>,
-    pub no_save: bool,
-    pub repeat: u32,
-}
-
-pub(crate) fn parse(args: &[String]) -> Result<Args> {
-    let mut a = Args {
-        repeat: 1,
-        ..Args::default()
-    };
-    let mut it = args.iter();
-    while let Some(arg) = it.next() {
-        let mut value = |flag: &str| {
-            it.next()
-                .cloned()
-                .with_context(|| format!("{flag} requires a value"))
-        };
-        match arg.as_str() {
-            "--instr-only" => {}
-            "--head-sha" => a.head_sha = Some(value(arg)?),
-            "--tr" => a.tr = Some(value(arg)?.into()),
-            "--artifact-dir" => a.artifact_dir = Some(value(arg)?.into()),
-            "--out" => a.out = Some(value(arg)?.into()),
-            "--repeat" => {
-                a.repeat = value(arg)?
-                    .parse::<u32>()
-                    .ok()
-                    .filter(|&n| n >= 1)
-                    .context("--repeat requires a positive integer")?
-            }
-            "--no-build" => a.no_build = true,
-            "--no-save" => a.no_save = true,
-            s if s.starts_with("--") => anyhow::bail!("unknown flag with --instr-only: {s}"),
-            s => a.cases.push(s.to_string()),
-        }
-    }
-    anyhow::ensure!(
-        !a.no_build || a.artifact_dir.is_some(),
-        "--no-build needs --artifact-dir (where an earlier run kept the artifacts)"
-    );
-    Ok(a)
-}
 
 /// The selected cases, `startup` always among them (every work reading
 /// subtracts it).
@@ -116,6 +80,9 @@ fn template(
 
 pub(crate) fn run(bench_dir: &Path, args: &[String]) -> Result<bool> {
     let a = parse(args)?;
+    if !a.sides.is_empty() {
+        return alternate::run(bench_dir, &a);
+    }
     let workspace = bench_dir.parent().context("bench_dir has no parent")?;
     let cases = select(
         crate::case::discover_all(&bench_dir.join("cases"))?,
@@ -225,7 +192,13 @@ fn finish(report: InstrReport, a: &Args, bench_dir: &Path) -> Result<bool> {
     if !a.no_save {
         let path = match &a.out {
             Some(p) => p.clone(),
-            None => default_out(&report, &bench_dir.join("results/instr-only")),
+            None => default_out(
+                &report.started_at,
+                &report.host,
+                report.git_sha.as_deref(),
+                &bench_dir.join("results/instr-only"),
+                "",
+            ),
         };
         if let Some(dir) = path.parent() {
             std::fs::create_dir_all(dir)?;
@@ -237,15 +210,19 @@ fn finish(report: InstrReport, a: &Args, bench_dir: &Path) -> Result<bool> {
     Ok(ok)
 }
 
-/// `<date>-<host>-<sha7>.json` under `dir`, `-rN` appended when taken.
-fn default_out(r: &InstrReport, dir: &Path) -> PathBuf {
-    let date = r.started_at.split('T').next().unwrap_or("undated");
-    let host = r.host.split('.').next().unwrap_or(&r.host);
-    let sha = r
-        .git_sha
-        .as_deref()
-        .map_or("nogit".into(), |s| s.chars().take(7).collect::<String>());
-    let base = format!("{date}-{host}-{sha}");
+/// `<date>-<host>-<sha7><suffix>.json` under `dir`, `-rN` appended when
+/// taken.
+fn default_out(
+    started_at: &str,
+    host: &str,
+    git_sha: Option<&str>,
+    dir: &Path,
+    suffix: &str,
+) -> PathBuf {
+    let date = started_at.split('T').next().unwrap_or("undated");
+    let host = host.split('.').next().unwrap_or(host);
+    let sha = git_sha.map_or("nogit".into(), |s| s.chars().take(7).collect::<String>());
+    let base = format!("{date}-{host}-{sha}{suffix}");
     let first = dir.join(format!("{base}.json"));
     if !first.exists() {
         return first;

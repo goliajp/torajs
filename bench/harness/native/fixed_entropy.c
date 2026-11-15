@@ -1,8 +1,10 @@
-// fixed_entropy.dylib — inserted (DYLD_INSERT_LIBRARIES) into every process `bench-harness run
-// --instr-only` measures: `tr build`, the built program and `tr run`. Every
-// randomness source the process reaches answers one fixed byte stream, so std's HashMap keys, and
-// with them the order hash tables are walked in, are the same on every run. Prints one line on
-// stderr at load so the caller can tell the library was actually inserted.
+// fixed_entropy.dylib — inserted (DYLD_INSERT_LIBRARIES) by `bench-harness run --instr-only`: in
+// its single-build form into `tr build`, the built program and `tr run`; with `--side` into
+// `tr run` only. The libc and CommonCrypto randomness calls answer one fixed byte stream, so std's
+// HashMap keys in the compiler, and with them the order hash tables are walked in, are the same on
+// every run. The torajs runtime takes its entropy by a raw getentropy syscall, which no
+// interposing reaches: a program's own randomness (Math.random) is not fixed by this library.
+// Prints one line on stderr at load so the caller can tell the library was actually inserted.
 #include <stddef.h>
 #include <stdint.h>
 #include <unistd.h>
