@@ -18,7 +18,7 @@
 
 use core::ffi::c_void;
 
-use torajs_abi::capture_box::{BOX_ALIGN, BOX_SIZE, KIND_MASK, VALUE_OFF};
+use torajs_abi::capture_box::{KIND_MASK, VALUE_OFF};
 use torajs_abi::{FLAG_CAPBOX_ANY, FLAG_CAPBOX_COPY};
 
 use crate::layout::{HeapHeader, nan_box_is_cell_like};
@@ -62,17 +62,6 @@ pub unsafe fn is_visitable_box(p: *mut c_void) -> bool {
 #[inline]
 pub unsafe fn box_slot_clear(p: *mut c_void) {
     unsafe { *value_word(p) = 0 };
-}
-
-/// Free a box whose last reference went while it sat in the root
-/// buffer (its release left it black at rc 0).
-///
-/// # Safety
-/// `p` is such a parked box.
-pub(crate) unsafe fn free_parked_box(p: *mut c_void) {
-    // allocated through the global allocator by torajs-capture-box
-    let layout = unsafe { std::alloc::Layout::from_size_align_unchecked(BOX_SIZE, BOX_ALIGN) };
-    unsafe { std::alloc::dealloc(p as *mut u8, layout) };
 }
 
 #[inline]

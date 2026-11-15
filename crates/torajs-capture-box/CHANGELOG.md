@@ -17,6 +17,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   reading the kind from the header. A release that leaves the count
   positive offers a box that can hold a cell to the cycle collector's
   root buffer; a box that dies while buffered is parked for it.
+- A box is a block of the sized allocator (`__torajs_malloc(16)`,
+  freed with `__torajs_free(p, 16)`) instead of the global allocator,
+  so compiled code can free a box it knows holds a Copy payload
+  without calling in here.
 
 ### Added
 

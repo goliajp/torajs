@@ -12,8 +12,8 @@ reports the actual numbers via criterion.
 ## Path taxonomy
 
 `torajs-capture-box` sits low in the runtime crate stack — below
-`torajs-promise` / `torajs-arr` and only above Rust's `std::alloc` and
-`torajs-abi`. The hot entries are `alloc{,_any,_copy}` / `inc` /
+`torajs-promise` / `torajs-arr` and only above the sized allocator
+(`__torajs_malloc` / `__torajs_free`) and `torajs-abi`. The hot entries are `alloc{,_any,_copy}` / `inc` /
 `drop`; `drop` reads the payload kind from the header's flags and, for
 a box that can hold a cell, calls out to the payload's release and to
 the cycle collector's buffer. The gate measures the Copy box, which
@@ -23,24 +23,22 @@ reaches neither.
 
 | Path | Budget | Observed (dev) | Headroom | Notes |
 | --- | ---: | ---: | ---: | --- |
-| `alloc-inc-drop-cycle-100k` | ≤ 5 ms | ~2 ms | ~2.5× | One captured-let lifetime per iter. `alloc` = `std::alloc::alloc(16, 8)` + 2 stores; `inc` = 1 load + add + store; `drop` = load + dec + store + a flags test + maybe `dealloc`. |
+| `alloc-inc-drop-cycle-100k` | ≤ 5 ms | ~2 ms | ~2.5× | One captured-let lifetime per iter. `alloc` = `__torajs_malloc(16)` + 2 stores; `inc` = 1 load + add + store; `drop` = load + dec + store + a flags test + maybe `__torajs_free(p, 16)`. The gate links a stand-in that forwards to the global allocator. |
 | `alloc-drop-no-inc-100k` | ≤ 5 ms | ~2 ms | ~2.5× | A box nothing else took a reference to: the declaring frame's drop takes the count from 1 to 0 and frees it. |
 
 ## Allocation count
 
 `alloc-inc-drop-cycle` allocates + frees one 16-byte block per
-captured-let lifetime. There is no pooling — each box is a fresh
-`std::alloc::alloc` followed by an `std::alloc::dealloc`. Future
-polish could add a LIFO free list but the workspace's
-current closure-heavy benches haven't profiled this as a bottleneck;
-the alloc itself is ~30 ns on aarch64 macOS, which is already at
-the edge of bench measurement noise.
+captured-let lifetime. Each box is a fresh `__torajs_malloc(16)` followed by a
+`__torajs_free(p, 16)`; the sized allocator's thread-local size-class
+lists do the reuse, and compiled code frees a Copy box through the
+same list without a call.
 
 ## Layout invariant (correctness budget)
 
 The value-slot pointer is `base + 8`. `__torajs_capture_box_inc` /
 `_drop` reach back to `slot - 8` for the header. The 16-byte block
-is allocated 8-byte aligned (via `Layout::from_size_align_unchecked(16, 8)`)
+is allocated by the sized allocator, at least 8-byte aligned,
 so `*mut u64` at `base + 0` and `*mut i64` at `base + 8` are both
 naturally aligned.
 

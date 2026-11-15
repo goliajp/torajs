@@ -62,7 +62,10 @@ pub(super) fn held(
 /// ones. Each pointer is live across the point because that exit uses
 /// it; the split asserts it found a frame word for every one.
 pub(super) fn boxes(ctx: &LowerCtx<'_>) -> Vec<Operand> {
-    ctx.owned_boxes().into_iter().map(Operand::Value).collect()
+    ctx.owned_boxes()
+        .into_iter()
+        .map(|b| Operand::Value(b.0))
+        .collect()
 }
 
 /// What the `finally` bodies around a suspension point keep aside, as

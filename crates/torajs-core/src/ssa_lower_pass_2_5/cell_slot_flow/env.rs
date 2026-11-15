@@ -21,7 +21,7 @@ pub(crate) type EnvLayouts = HashMap<FuncId, Vec<(Type, bool)>>;
 /// with.
 pub(crate) fn env_layouts(
     module: &Module,
-    captures: &HashMap<String, Vec<(String, Type, bool)>>,
+    captures: &HashMap<String, Vec<(String, Type, bool, bool)>>,
     clone_origin: &HashMap<String, String>,
 ) -> EnvLayouts {
     module
@@ -36,7 +36,7 @@ pub(crate) fn env_layouts(
             let caps = captures.get(origin)?;
             Some((
                 FuncId(i as u32),
-                caps.iter().map(|(_, t, b)| (*t, *b)).collect(),
+                caps.iter().map(|(_, t, b, _)| (*t, *b)).collect(),
             ))
         })
         .collect()

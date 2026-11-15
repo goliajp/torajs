@@ -272,6 +272,7 @@ impl<'a> LowerCtx<'a> {
                     // boxed walk releases it (`!borrowed` gate).
                     borrowed: borrows_caller && !boxed_noncopy,
                     boxed: escape_captured,
+                    copy_box: escape_captured && ty.is_copy(),
                     scope_depth: 0,
                 },
             );
@@ -321,7 +322,7 @@ impl<'a> LowerCtx<'a> {
             .widen_clone_origin
             .get(fn_name)
             .map_or(fn_name, String::as_str);
-        let cap_meta: Vec<(String, Type, bool)> = if cap_names.is_empty() {
+        let cap_meta: Vec<(String, Type, bool, bool)> = if cap_names.is_empty() {
             Vec::new()
         } else {
             self.closure_captures
@@ -382,6 +383,7 @@ impl<'a> LowerCtx<'a> {
                     moved: true,
                     borrowed: true,
                     boxed: false,
+                    copy_box: false,
                     scope_depth: 0,
                 },
             );
@@ -405,13 +407,12 @@ impl<'a> LowerCtx<'a> {
     pub(crate) fn bind_env_captures(
         &mut self,
         env: EnvSource,
-        cap_meta: &[(String, Type, bool)],
+        cap_meta: &[(String, Type, bool, bool)],
         variadic_caps: &[String],
         only: Option<&[String]>,
     ) {
-        for (i, (cap_name, cap_ty, is_byref)) in cap_meta.iter().enumerate() {
-            let cap_ty = *cap_ty;
-            let is_byref = *is_byref;
+        for (i, (cap_name, cap_ty, is_byref, copy_box)) in cap_meta.iter().enumerate() {
+            let (cap_ty, is_byref) = (*cap_ty, *is_byref);
             if only.is_some_and(|names| !names.iter().any(|n| n == cap_name)) {
                 continue;
             }
@@ -464,6 +465,7 @@ impl<'a> LowerCtx<'a> {
                     moved: true,
                     borrowed: true,
                     boxed: is_byref,
+                    copy_box: *copy_box,
                     scope_depth: 0,
                 },
             );

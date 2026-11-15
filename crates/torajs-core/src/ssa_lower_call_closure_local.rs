@@ -318,6 +318,7 @@ pub(crate) fn resolve_closure_binding(
         moved: false,
         borrowed: true,
         boxed: false,
+        copy_box: false,
         scope_depth: 0,
     })
 }

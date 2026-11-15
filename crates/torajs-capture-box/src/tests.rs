@@ -16,7 +16,8 @@ fn note(what: &'static str, v: u64) {
 }
 
 // Test-binary stand-ins for the runtime providers (torajs-value-drop,
-// torajs-anyvalue, torajs-cycle), which unit-test binaries don't link.
+// torajs-anyvalue, torajs-cycle, torajs-mmalloc), which unit-test
+// binaries don't link.
 #[unsafe(no_mangle)]
 extern "C" fn __torajs_value_drop_heap(p: *mut c_void) {
     note("heap", p as u64);
@@ -33,6 +34,18 @@ extern "C" fn __torajs_anyv_rc_dec(v: u64) {
 extern "C" fn __torajs_cycle_buffer(p: *mut c_void) {
     note("buffer", p as u64);
     unsafe { (*(p as *mut HeapHeader)).flags |= FLAG_BUFFERED };
+}
+
+/// The sized allocator, over the global one.
+#[unsafe(no_mangle)]
+extern "C" fn __torajs_malloc(size: usize) -> *mut c_void {
+    unsafe { std::alloc::alloc(std::alloc::Layout::from_size_align(size, 8).unwrap()) }.cast()
+}
+
+#[unsafe(no_mangle)]
+extern "C" fn __torajs_free(p: *mut c_void, size: usize) {
+    let layout = std::alloc::Layout::from_size_align(size, 8).unwrap();
+    unsafe { std::alloc::dealloc(p.cast(), layout) };
 }
 
 fn hdr(slot: *mut c_void) -> HeapHeader {
@@ -91,7 +104,7 @@ fn a_surviving_heap_box_offers_itself_not_its_payload() {
     assert_eq!(h.refcount, 0);
     assert_eq!(h.flags & COLOR_MASK, 0);
     assert_ne!(h.flags & FLAG_BUFFERED, 0);
-    unsafe { std::alloc::dealloc(header(slot) as *mut u8, box_layout()) };
+    unsafe { __torajs_free(header(slot) as *mut c_void, BOX_SIZE) };
 }
 
 #[test]

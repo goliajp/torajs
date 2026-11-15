@@ -28,15 +28,15 @@ use crate::ssa_lower_env_trace::synthesize_env_trace;
 
 pub(crate) fn populate_env_drop_bodies(
     env_drop_fids: &[(String, FuncId, ssa::SigId)],
-    closure_captures: &HashMap<String, Vec<(String, Type, bool)>>,
+    closure_captures: &HashMap<String, Vec<(String, Type, bool, bool)>>,
     closure_self_names: &HashMap<String, String>,
     intrinsics: &Intrinsics,
     module: &mut Module,
 ) {
     for (closure_name, drop_fid, _drop_sig) in env_drop_fids {
-        let cap_meta: Vec<(Type, bool)> = closure_captures
+        let cap_meta: Vec<(Type, bool, bool)> = closure_captures
             .get(closure_name)
-            .map(|caps| caps.iter().map(|(_, t, b)| (*t, *b)).collect())
+            .map(|caps| caps.iter().map(|(_, t, b, c)| (*t, *b, *c)).collect())
             .unwrap_or_default();
         let f = synthesize_env_drop(
             &format!("__env_drop_{closure_name}"),
@@ -58,7 +58,7 @@ pub(crate) fn populate_env_drop_bodies(
 /// `lower_inner`'s tail.
 pub(crate) fn populate_env_trace_bodies(
     env_trace_fids: &[(String, FuncId)],
-    closure_captures: &HashMap<String, Vec<(String, Type, bool)>>,
+    closure_captures: &HashMap<String, Vec<(String, Type, bool, bool)>>,
     fn_sigs: &mut crate::ssa::FnSigs,
     module: &mut Module,
 ) {
@@ -70,7 +70,7 @@ pub(crate) fn populate_env_trace_bodies(
     for (closure_name, trace_fid) in env_trace_fids {
         let cap_meta: Vec<(Type, bool)> = closure_captures
             .get(closure_name)
-            .map(|caps| caps.iter().map(|(_, t, b)| (*t, *b)).collect())
+            .map(|caps| caps.iter().map(|(_, t, b, _)| (*t, *b)).collect())
             .unwrap_or_default();
         let f = synthesize_env_trace(&format!("__env_trace_{closure_name}"), &cap_meta, visit_sig);
         module.funcs[trace_fid.0 as usize] = f;

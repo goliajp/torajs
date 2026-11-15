@@ -61,6 +61,8 @@ pub(super) fn open_box(ctx: &mut LowerCtx, name: &str, ty: Type) -> crate::ssa::
             moved: true,
             borrowed: false,
             boxed: true,
+            // the kind is settled later, by the declaration
+            copy_box: false,
             scope_depth: cur_depth,
         },
     );

@@ -52,6 +52,7 @@ pub(crate) fn try_lower_fn_addr_let(ctx: &mut LowerCtx, name: &str, init: ExprId
             moved: false,
             borrowed: false,
             boxed: false,
+            copy_box: false,
             scope_depth: cur_depth,
         },
     );

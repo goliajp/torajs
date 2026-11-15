@@ -24,7 +24,7 @@ pub(crate) struct MainEnv<'a> {
     pub(crate) struct_layouts: &'a mut Vec<Vec<(PropKey, Type)>>,
     pub(crate) inst_memo: &'a mut crate::ssa_lower_parse_type::InstMemo,
     pub(crate) generic_struct_decls: &'a GenericStructDecls,
-    pub(crate) closure_captures: &'a mut HashMap<String, Vec<(String, Type, bool)>>,
+    pub(crate) closure_captures: &'a mut HashMap<String, Vec<(String, Type, bool, bool)>>,
     pub(crate) closure_capture_facts:
         &'a mut HashMap<String, crate::ssa_lower_closure_order::CaptureFacts>,
     pub(crate) call_retargets: &'a CallRetargets,

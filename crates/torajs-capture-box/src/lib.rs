@@ -29,10 +29,18 @@
 //! buffered is left black at rc 0 for the collector's next root walk to
 //! free, the same as a closure env. A Copy payload makes the box a leaf
 //! that is never offered ([`FLAG_CAPBOX_COPY`]).
+//!
+//! ## Allocation
+//!
+//! A box is a 16-byte block of the sized allocator (`__torajs_malloc`
+//! / `__torajs_free`). Compiled code that knows a box holds a Copy
+//! payload releases it without calling in here: it decrements the
+//! count and, on zero, hands the block to the same sized free. Every
+//! release path therefore frees with that size.
 
 use core::ffi::c_void;
 
-use torajs_abi::capture_box::{BOX_ALIGN, BOX_SIZE, KIND_MASK, VALUE_OFF};
+use torajs_abi::capture_box::{BOX_SIZE, KIND_MASK, VALUE_OFF};
 use torajs_abi::{COLOR_MASK, FLAG_BUFFERED, FLAG_CAPBOX_ANY, FLAG_CAPBOX_COPY, HeapHeader, Tag};
 
 unsafe extern "C" {
@@ -46,12 +54,10 @@ unsafe extern "C" {
     /// box having a walkable payload, so a repeat costs one call and a
     /// few loads.
     fn __torajs_cycle_buffer(p: *mut c_void);
-}
-
-fn box_layout() -> std::alloc::Layout {
-    // const inputs satisfy the Layout invariants; the unchecked ctor
-    // keeps the panic formatting path out of the staticlib
-    unsafe { std::alloc::Layout::from_size_align_unchecked(BOX_SIZE, BOX_ALIGN) }
+    /// The sized allocator. Compiled code frees a Copy box itself with
+    /// the sized free of the same size, so every box comes from here.
+    fn __torajs_malloc(size: usize) -> *mut c_void;
+    fn __torajs_free(p: *mut c_void, size: usize);
 }
 
 /// The header of the box whose value word is at `slot`.
@@ -68,7 +74,7 @@ unsafe fn header(slot: *mut c_void) -> *mut HeapHeader {
 
 #[inline(always)]
 fn alloc_kind(init_value: i64, kind: u16) -> *mut c_void {
-    let base = unsafe { std::alloc::alloc(box_layout()) };
+    let base = unsafe { __torajs_malloc(BOX_SIZE) } as *mut u8;
     if base.is_null() {
         return core::ptr::null_mut();
     }
@@ -165,7 +171,7 @@ unsafe fn release(h: *mut HeapHeader) {
             return;
         }
         if flags & FLAG_CAPBOX_COPY != 0 {
-            std::alloc::dealloc(h as *mut u8, box_layout());
+            __torajs_free(h as *mut c_void, BOX_SIZE);
             return;
         }
         let word = (h as *mut u8).add(VALUE_OFF) as *mut u64;
@@ -183,7 +189,7 @@ unsafe fn release(h: *mut HeapHeader) {
             (*h).flags &= !COLOR_MASK;
             return;
         }
-        std::alloc::dealloc(h as *mut u8, box_layout());
+        __torajs_free(h as *mut c_void, BOX_SIZE);
     }
 }
 

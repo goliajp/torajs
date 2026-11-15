@@ -274,6 +274,8 @@ pub(crate) fn bind_scoped_local(
             moved,
             borrowed,
             boxed,
+            // a box bound here is `emit_capture_boxed(ty, ..)`'s
+            copy_box: boxed && ty.is_copy(),
             scope_depth: cur_depth,
         },
     );

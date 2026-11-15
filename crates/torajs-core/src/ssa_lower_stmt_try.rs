@@ -261,6 +261,7 @@ fn lower_catch(
                 moved: false,
                 borrowed: false,
                 boxed: false,
+                copy_box: false,
                 scope_depth: cur_depth,
             },
         );

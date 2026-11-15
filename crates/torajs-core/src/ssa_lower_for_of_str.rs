@@ -69,6 +69,7 @@ pub(crate) fn lower(
                 moved: false,
                 borrowed: false,
                 boxed: false,
+                copy_box: false,
                 scope_depth: cur_depth,
             },
         );
@@ -152,6 +153,7 @@ pub(crate) fn lower(
                 moved: false,
                 borrowed: false,
                 boxed: false,
+                copy_box: false,
                 scope_depth: cur_depth,
             },
         );

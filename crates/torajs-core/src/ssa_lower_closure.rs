@@ -93,14 +93,12 @@ pub(crate) fn lower(ctx: &mut LowerCtx<'_>, fn_name: String, captures: Vec<Strin
             }
         })
         .collect();
-    // The bool is the BYREF flag: the env slot holds a capture-box pointer
-    // (shared live binding) instead of a value snapshot. It is whatever the
-    // binding's own slot is: a captured binding that is written somewhere
-    // (Copy or not, RFC 20260710) was declared as a box; a never-written one
-    // was not, and a snapshot of it is indistinguishable from sharing it.
-    let cap_meta: Vec<(String, Type, bool)> = eff_captures
-        .iter()
-        .map(|(n, t)| (n.clone(), *t, ctx.locals[n].boxed))
+    // Per capture: BYREF, the env slot holds the binding's capture box
+    // (a written captured binding is boxed; a snapshot of an unwritten one
+    // cannot be told from sharing it), and the box's `copy_box`, which the
+    // env drop releases by.
+    let mut cap_meta: Vec<(String, Type, bool, bool)> = (eff_captures.iter())
+        .map(|(n, t)| (n.clone(), *t, ctx.locals[n].boxed, ctx.locals[n].copy_box))
         .collect();
     // A capture declared LATER in this list holds a provisional type
     // right now; note where it landed so the declaration can correct it.
@@ -108,6 +106,7 @@ pub(crate) fn lower(ctx: &mut LowerCtx<'_>, fn_name: String, captures: Vec<Strin
         let site = (fn_name.clone(), i);
         crate::ssa_lower_stmt_let_decl_recursive::note_capture_site(ctx, cap_name, site);
     }
+    crate::ssa_lower_drops::agree_copy_boxes(&mut cap_meta, ctx.closure_captures.get(&fn_name));
     ctx.closure_captures.insert(fn_name.clone(), cap_meta);
     // 556-02 — a variadic binding captured HERE stays one in the body.
     let variadic: Vec<String> = eff_captures
@@ -296,7 +295,7 @@ pub(crate) fn init_env_header(
     // plain malloc so the 0 must be stored explicitly.
     let has_traceable = ctx.closure_captures.get(fn_name).is_some_and(|caps| {
         caps.iter()
-            .any(|(_, t, b)| crate::ssa_lower_env_trace::cap_is_traceable(t, *b))
+            .any(|(_, t, b, _)| crate::ssa_lower_env_trace::cap_is_traceable(t, *b))
     });
     let trace_op = if has_traceable {
         let trace_name = format!("__env_trace_{fn_name}");

@@ -86,7 +86,7 @@ pub(crate) fn run(
     struct_layouts: &mut Vec<Vec<(PropKey, Type)>>,
     inst_memo: &mut crate::ssa_lower_parse_type::InstMemo,
     generic_struct_decls: &GenericStructDecls,
-    closure_captures: &mut HashMap<String, Vec<(String, Type, bool)>>,
+    closure_captures: &mut HashMap<String, Vec<(String, Type, bool, bool)>>,
     closure_capture_facts: &mut HashMap<String, crate::ssa_lower_closure_order::CaptureFacts>,
     call_retargets: &HashMap<ExprId, String>,
     may_throw: &std::collections::HashSet<String>,
@@ -256,7 +256,7 @@ fn is_dead_orphan(
     ast: &Ast,
     name: &str,
     params: &[crate::ast::Param],
-    closure_captures: &HashMap<String, Vec<(String, Type, bool)>>,
+    closure_captures: &HashMap<String, Vec<(String, Type, bool, bool)>>,
     gen_env_wrapper: Option<&str>,
 ) -> bool {
     let layout_of = ast

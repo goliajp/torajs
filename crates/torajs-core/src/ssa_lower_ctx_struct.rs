@@ -254,7 +254,7 @@ pub(crate) struct LowerCtx<'a> {
     /// Construction site (`Expr::Closure`) populates the entry for the
     /// lifted FnDecl name; the lifted body's `lower_fn` reads it to emit
     /// env-load preambles. Outliving any individual lower_fn call.
-    pub(crate) closure_captures: &'a mut HashMap<String, Vec<(String, Type, bool)>>,
+    pub(crate) closure_captures: &'a mut HashMap<String, Vec<(String, Type, bool, bool)>>,
     /// What the constructing frame knew of a lifted fn's captures, by
     /// lifted fn name ([`crate::ssa_lower_closure_order::CaptureFacts`]).
     pub(crate) closure_capture_facts:

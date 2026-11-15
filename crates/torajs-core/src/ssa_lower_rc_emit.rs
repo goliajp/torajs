@@ -12,7 +12,8 @@
 //! - `emit_rc_inc_in(blk, op)` — inc in an explicit block (branch tails)
 //! - `emit_rc_inc_in_fn(f, blk, op, ty)` — the same split for a
 //!   function built outside a `LowerCtx` (the boxed adapters)
-//! - `emit_rc_dec_inline(hdr)` — inline Load-Sub-Store dec, returns new rc
+//! - `emit_rc_dec_inline(hdr)` — inline Load-Sub-Store dec, returns new
+//!   rc; `emit_rc_dec_inline_in_fn` outside a `LowerCtx` (an env drop)
 //! - `emit_drop_value(v, ty)`  — thin proxy into `ssa_lower_emit_drop_value`
 //!
 //! **HARD RULE (§6.2):** all refcount inc/dec emit goes through these
@@ -86,38 +87,17 @@ impl<'a> LowerCtx<'a> {
         }
     }
 
-    /// Emit an inline refcount dec on the heap-header pointer `hdr`.
-    /// Returns the new refcount value (Type::I32) so the caller can
-    /// `ICmp(Eq, _, ConstI32(0))` to dispatch to drop. Mirrors the
-    /// existing Bacon-Rajan inline shape: Load i32 @ offset 0 →
-    /// `Sub 1` → Store back.
-    ///
-    /// Future biased ARC swap-point: this helper expands to an
-    /// owner-thread check + atomic_rmw fetch_sub for shared objects.
-    /// Today equivalent to the raw Load-Sub-Store sequence.
+    /// Emit an inline refcount dec on the heap-header pointer `hdr`
+    /// and answer the new count (I32), for the caller's zero test.
+    /// Future biased ARC swap-point: an owner-thread check plus an
+    /// atomic fetch_sub for shared cells.
     ///
     /// **HARD RULE (§6.2):** all refcount dec emit goes through
     /// this helper or through the typed drop helpers
     /// (`emit_drop_value` / `intrinsics.{str_drop, arr_drop,
     /// substr_drop, value_drop_heap}`).
     pub(crate) fn emit_rc_dec_inline(&mut self, hdr: Operand) -> Operand {
-        let rc_now = self.f.append_inst(
-            self.cur_block,
-            InstKind::Load(Type::I32, hdr, 0),
-            Type::I32,
-            None,
-        );
-        let rc_new = self.f.append_inst(
-            self.cur_block,
-            InstKind::BinOp(SsaBinOp::Sub, Operand::Value(rc_now), Operand::ConstI32(1)),
-            Type::I32,
-            None,
-        );
-        self.f.append_void(
-            self.cur_block,
-            InstKind::Store(Operand::Value(rc_new), hdr, 0),
-        );
-        Operand::Value(rc_new)
+        emit_rc_dec_inline_in_fn(self.f, self.cur_block, hdr)
     }
 
     pub(crate) fn emit_drop_value(&mut self, val: Operand, ty: Type) {
@@ -350,4 +330,15 @@ pub(crate) fn emit_rc_inc_in_fn(f: &mut Function, block: BlockId, op: Operand, t
     } else {
         f.append_void(block, InstKind::RcIncAny(op));
     }
+}
+
+/// [`LowerCtx::emit_rc_dec_inline`] for a function built outside a
+/// `LowerCtx` (a closure env's drop): Load i32 @ 0, `Sub 1`, Store.
+pub(crate) fn emit_rc_dec_inline_in_fn(f: &mut Function, block: BlockId, hdr: Operand) -> Operand {
+    let rc_now = f.append_inst(block, InstKind::Load(Type::I32, hdr, 0), Type::I32, None);
+    let one = Operand::ConstI32(1);
+    let rc_new = InstKind::BinOp(SsaBinOp::Sub, Operand::Value(rc_now), one);
+    let rc_new = f.append_inst(block, rc_new, Type::I32, None);
+    f.append_void(block, InstKind::Store(Operand::Value(rc_new), hdr, 0));
+    Operand::Value(rc_new)
 }

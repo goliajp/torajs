@@ -39,6 +39,8 @@ pub(super) struct PerIterVar {
     /// copy-back costs a reference count pair per iteration, more than
     /// the box reads it saves.
     body_copy: bool,
+    /// Every copy is a Copy box (`LocalInfo::copy_box`).
+    copy_box: bool,
 }
 
 /// The tracking state for each candidate something writes: a binding
@@ -72,6 +74,8 @@ pub(super) fn setup_per_iter_vars(
             outer,
             track,
             body_copy,
+            // `mint_box` boxes by the head binding's type
+            copy_box: outer.ty.is_copy(),
         });
     }
     per_iter
@@ -93,6 +97,7 @@ fn bind_box(ctx: &mut LowerCtx, pv: &PerIterVar, boxed: ValueId) {
             moved: true,
             borrowed: false,
             boxed: true,
+            copy_box: pv.copy_box,
             scope_depth: pv.outer.scope_depth,
         },
     );
@@ -207,11 +212,7 @@ pub(super) fn renew_boxes(ctx: &mut LowerCtx, per_iter: &[PerIterVar]) {
         } else {
             Some(mint_box(ctx, pv, v, false))
         };
-        let drop_fid = ctx.intrinsics.capture_box_drop;
-        ctx.f.append_void(
-            ctx.cur_block,
-            InstKind::Call(drop_fid, vec![Operand::Value(old)]),
-        );
+        ctx.emit_box_release(old, pv.copy_box);
         match boxed {
             Some(b) => bind_box(ctx, pv, b),
             None => {
@@ -233,11 +234,7 @@ pub(super) fn release_boxes(ctx: &mut LowerCtx, per_iter: &[PerIterVar]) {
             Type::Ptr,
             None,
         );
-        let drop_fid = ctx.intrinsics.capture_box_drop;
-        ctx.f.append_void(
-            ctx.cur_block,
-            InstKind::Call(drop_fid, vec![Operand::Value(t)]),
-        );
+        ctx.emit_box_release(t, pv.copy_box);
         ctx.boxed_noncopy_lets.remove(&pv.name);
         let outer = LocalInfo {
             moved: true,
