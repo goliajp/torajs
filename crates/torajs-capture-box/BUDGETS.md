@@ -12,16 +12,19 @@ reports the actual numbers via criterion.
 ## Path taxonomy
 
 `torajs-capture-box` sits low in the runtime crate stack — below
-`torajs-promise` / `torajs-arr` and only above Rust's `std::alloc`. The 3-fn extern surface (`alloc` / `inc` /
-`drop`) is the minimum to support closure-captured `Copy`-typed
-locals; no dispatch / drop callbacks / tag inspection.
+`torajs-promise` / `torajs-arr` and only above Rust's `std::alloc` and
+`torajs-abi`. The hot entries are `alloc{,_any,_copy}` / `inc` /
+`drop`; `drop` reads the payload kind from the header's flags and, for
+a box that can hold a cell, calls out to the payload's release and to
+the cycle collector's buffer. The gate measures the Copy box, which
+reaches neither.
 
 ## Budgets
 
 | Path | Budget | Observed (dev) | Headroom | Notes |
 | --- | ---: | ---: | ---: | --- |
-| `alloc-inc-drop-cycle-100k` | ≤ 5 ms | ~2 ms | ~2.5× | One captured-let lifetime per iter. `alloc` = `std::alloc::alloc(16, 8)` + 2 stores; `inc` = 1 load + add + store; `drop` = 1 load + cmp + dec + store + maybe `dealloc`. |
-| `alloc-drop-no-inc-100k` | ≤ 5 ms | ~2 ms | ~2.5× | Heap-promoted-but-not-captured edge case (rc starts at 0, drop fires the at-zero-observation free arm). |
+| `alloc-inc-drop-cycle-100k` | ≤ 5 ms | ~2 ms | ~2.5× | One captured-let lifetime per iter. `alloc` = `std::alloc::alloc(16, 8)` + 2 stores; `inc` = 1 load + add + store; `drop` = load + dec + store + a flags test + maybe `dealloc`. |
+| `alloc-drop-no-inc-100k` | ≤ 5 ms | ~2 ms | ~2.5× | A box nothing else took a reference to: the declaring frame's drop takes the count from 1 to 0 and frees it. |
 
 ## Allocation count
 
@@ -36,13 +39,13 @@ the edge of bench measurement noise.
 ## Layout invariant (correctness budget)
 
 The value-slot pointer is `base + 8`. `__torajs_capture_box_inc` /
-`_drop` reach back to `slot - 8` for the refcount. The 16-byte block
+`_drop` reach back to `slot - 8` for the header. The 16-byte block
 is allocated 8-byte aligned (via `Layout::from_size_align_unchecked(16, 8)`)
 so `*mut u64` at `base + 0` and `*mut i64` at `base + 8` are both
 naturally aligned.
 
-If a future refactor changes the box layout (e.g. adds a type tag),
-the alignment + pointer-offset invariants must be preserved or the
+If a future refactor changes the box layout, the alignment and
+pointer-offset invariants (`torajs_abi::capture_box`) must hold or the
 SSA-lower codegen patterns (`Load i64 at slot+0` / `Store i64 at
 slot+0`) must change in lockstep. `tests/lifecycle.rs::value_slot_8_aligned`
 catches violations to the alignment half of this.

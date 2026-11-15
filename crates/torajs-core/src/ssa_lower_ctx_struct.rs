@@ -282,7 +282,7 @@ pub(crate) struct LowerCtx<'a> {
     /// RFC 20260710 — non-Copy bindings in the current fn that were
     /// promoted to a capture box (`LocalInfo.slot` is the box value
     /// slot). Drives the byref capture write, the scope-close /
-    /// fn-exit `capture_box_drop_heap` release, and nested-capture
+    /// fn-exit `capture_box_drop` release, and nested-capture
     /// byref propagation. `LocalInfo.borrowed == false` marks the
     /// stake owner (the declaring frame); a closure-body preamble
     /// binding is borrowed (the env owns its stake).

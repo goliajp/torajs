@@ -11,6 +11,16 @@
 //! release once it lands, and is not reported. A value listed twice
 //! is two references, reported twice.
 //!
+//! The capture boxes the body holds come as a list of their own (the
+//! suspension's `boxes`), as the value-word pointers compiled code
+//! keeps. Each is found the same way (mostly as the spilled copy read
+//! in the cut block, `read_from`; as its own slot when the box was made
+//! in that block), and must be: the exit a cancelled frame runs uses
+//! every one, so each crosses the point, and a box the trace missed
+//! would leak with a collected frame. The trace reports such a word as
+//! the box (the pointer less `VALUE_OFF`), skipping a null one: that
+//! is an edge the collector has cut.
+//!
 //! A word is reported only where it is known to hold the value at the
 //! park: a reported word whose value was replaced would have the
 //! collector take one reference too many off whatever it holds now.
@@ -30,14 +40,18 @@ use torajs_core::ssa::{
 use super::cut::Point;
 use super::frame::Layout;
 
-/// Per point, the frame offsets of the words it keeps.
+/// A frame word a point keeps: its offset, and whether it holds a
+/// capture box's value-word pointer rather than a cell.
+pub(super) type Word = (u64, bool);
+
+/// Per point, the frame words it keeps.
 pub(super) fn point_words(
     f: &Function,
     points: &[Point],
     slots: &HashMap<ValueId, ValueId>,
     layout: &Layout,
     cells: &[Vec<(ValueId, u64, Type)>],
-) -> Vec<Vec<u64>> {
+) -> Vec<Vec<Word>> {
     let mut def: HashMap<ValueId, (usize, usize)> = HashMap::default();
     let mut stored: HashMap<ValueId, Vec<(ValueId, usize, usize)>> = HashMap::default();
     for (bi, b) in f.blocks.iter().enumerate() {
@@ -53,7 +67,7 @@ pub(super) fn point_words(
     let (succ, pred) = edges(f);
     let dom = DominatorTree::compute(f);
     let held_at = |p: &Point| match f.blocks[p.cut].insts.last().map(|i| &i.kind) {
-        Some(InstKind::Suspend(_, _, _, held)) => held.clone(),
+        Some(InstKind::Suspend(_, _, _, held, boxes)) => (held, boxes),
         _ => unreachable!("a cut block ends at its suspension"),
     };
     (points.iter().zip(cells))
@@ -72,12 +86,27 @@ pub(super) fn point_words(
                 to_cut: reach(p.cut, &pred),
                 dom: &dom,
             };
-            (held_at(p).iter())
+            let (held, boxes) = held_at(p);
+            let mut words: Vec<Word> = (held.iter())
                 .filter_map(|h| match h {
-                    Operand::Value(v) => find.word(*v),
+                    Operand::Value(v) => find.word(*v).map(|w| (w, false)),
                     _ => None,
                 })
-                .collect()
+                .collect();
+            for b in boxes {
+                let w = match b {
+                    Operand::Value(v) => find.word(*v),
+                    _ => None,
+                };
+                assert!(
+                    w.is_some(),
+                    "internal error: `{}` holds capture box {b:?} at a suspension but keeps \
+                     it in no frame word",
+                    f.name
+                );
+                words.extend(w.map(|w| (w, true)));
+            }
+            words
         })
         .collect()
 }

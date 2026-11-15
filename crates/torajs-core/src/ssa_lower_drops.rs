@@ -26,17 +26,44 @@ impl LowerCtx<'_> {
         info.boxed && !info.ty.is_copy() && info.ty != Type::Substr
     }
 
-    /// RFC 20260710 — the box-release intrinsic matching a promoted
-    /// capture's payload type: plain Copy box / universal heap
-    /// content / NaN-box Any content (C4).
-    pub(crate) fn capture_box_drop_fid(&self, ty: Type) -> crate::ssa::FuncId {
-        if ty.is_copy() {
-            self.intrinsics.capture_box_drop
-        } else if ty == Type::Any {
-            self.intrinsics.capture_box_drop_any
-        } else {
-            self.intrinsics.capture_box_drop_heap
+    /// The capture-box allocator for a payload of static type `ty`,
+    /// which records the payload kind in the box's flags.
+    pub(crate) fn capture_box_alloc_fid(&self, ty: Type) -> crate::ssa::FuncId {
+        let kind = crate::ssa_lower_intrinsics_obj_capture::BoxKind::of(ty);
+        self.intrinsics.capture_box_alloc[kind as usize]
+    }
+
+    /// The capture boxes this frame holds a reference to, in the order
+    /// its exit releases them: the Copy payloads, then the rest, each
+    /// group latest-declared first. One answer for the exit drops below
+    /// and for what a suspended async frame reports (`held`), so the
+    /// boxes a collected frame releases are the ones a cancelled one
+    /// would.
+    ///
+    /// An escape-promoted Copy local holds the frame's stake (alloc =
+    /// rc 1, each capturing env +1), and so does a promoted non-Copy
+    /// one. `!info.borrowed`: a closure-body preamble byref binding
+    /// borrows its box, the env owns that stake. A body that mints a
+    /// nested closure over the same name lands it in this fn's
+    /// `escape_captured_lets` too, and releasing it here would free
+    /// the box under the outer frame and the env.
+    pub(crate) fn owned_boxes(&self) -> Vec<ValueId> {
+        let mut copy: Vec<ValueId> = Vec::new();
+        let mut heap: Vec<ValueId> = Vec::new();
+        for (name, info) in &self.locals {
+            if info.borrowed {
+                continue;
+            }
+            if info.ty.is_copy() && info.boxed && self.escape_captured_lets.contains(name) {
+                copy.push(info.slot);
+            } else if self.boxed_noncopy_lets.contains(name) {
+                heap.push(info.slot);
+            }
         }
+        copy.sort_by_key(|slot| std::cmp::Reverse(slot.0));
+        heap.sort_by_key(|slot| std::cmp::Reverse(slot.0));
+        copy.extend(heap);
+        copy
     }
 
     pub(crate) fn emit_drops_for_owned_locals(&mut self) {
@@ -85,58 +112,10 @@ impl LowerCtx<'_> {
                 self.emit_drop_value(Operand::Value(val), ty);
             }
         }
-        // RFC 20260705 chunk 550 fix-up — escape-promoted Copy locals
-        // live in refcounted capture boxes (outer-stake protocol:
-        // alloc = rc 1, each capturing env +1). Release the frame's
-        // own stake so the box frees once the last capturing env
-        // drops; without the env-temp release of chunk 550 the envs
-        // never dropped and the box leaked instead.
-        //
-        // `!info.borrowed` mirrors the non-Copy arm below: a
-        // closure-body preamble byref binding BORROWS its box (the
-        // env owns that stake). A body that mints a nested closure
-        // over the same name lands it in this fn's
-        // `escape_captured_lets` too, and the missing filter emitted
-        // a spurious release — the box freed while the outer frame
-        // and env still held stakes, so every top-level read after
-        // the call answered freed-memory garbage (rotation 162
-        // capture-box UAF; test262 defineProperty toStringAccessed
-        // appeared pair).
-        let mut boxed: Vec<ValueId> = self
-            .locals
-            .iter()
-            .filter(|(name, info)| {
-                info.ty.is_copy()
-                    && info.boxed
-                    && !info.borrowed
-                    && self.escape_captured_lets.contains(*name)
-            })
-            .map(|(_, info)| info.slot)
-            .collect();
-        boxed.sort_by_key(|slot| std::cmp::Reverse(slot.0));
-        for slot in boxed {
+        for slot in self.owned_boxes() {
             self.f.append_void(
                 self.cur_block,
                 InstKind::Call(self.intrinsics.capture_box_drop, vec![Operand::Value(slot)]),
-            );
-        }
-        // RFC 20260710 — promoted mutable non-Copy captures hold a
-        // box stake too; the heap variant releases the boxed content
-        // on the last drop. Borrowed entries are closure-body
-        // preamble bindings — the env owns their stake, not this
-        // frame.
-        let mut boxed_heap: Vec<(ValueId, Type)> = self
-            .locals
-            .iter()
-            .filter(|(name, info)| !info.borrowed && self.boxed_noncopy_lets.contains(*name))
-            .map(|(_, info)| (info.slot, info.ty))
-            .collect();
-        boxed_heap.sort_by_key(|&(slot, _)| std::cmp::Reverse(slot.0));
-        for (slot, ty) in boxed_heap {
-            let fid = self.capture_box_drop_fid(ty);
-            self.f.append_void(
-                self.cur_block,
-                InstKind::Call(fid, vec![Operand::Value(slot)]),
             );
         }
     }

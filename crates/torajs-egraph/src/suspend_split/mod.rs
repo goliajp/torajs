@@ -72,7 +72,7 @@ pub(crate) fn split_function(
     f: &mut Function,
     s: &SuspendFn,
     rt: &SuspendRuntime,
-) -> (Vec<Vec<u64>>, u64) {
+) -> (Vec<Vec<trace::Word>>, u64) {
     let frame = f.params[0];
     let params_end = FRAME_PARAMS_OFF + 8 * u64::from(s.nparams);
     let points = cut::cut_points(f, frame);

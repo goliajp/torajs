@@ -55,12 +55,14 @@ pub(super) fn yield_one(ctx: &mut LowerCtx<'_>, kept: Option<(Operand, Type)>) {
     }
     let aside = super::held::aside(ctx);
     let held = super::held::held(ctx, kept, &aside);
+    let boxes = super::held::boxes(ctx);
     let cb = ctx.cur_block;
     let kind = InstKind::Suspend(
         SuspendKind::Await,
         SuspendLane::Direct,
         Operand::ConstI64(0),
         held,
+        boxes,
     );
     ctx.f.append_void(cb, kind);
     super::cancel::throw_check(ctx, kept, &aside);

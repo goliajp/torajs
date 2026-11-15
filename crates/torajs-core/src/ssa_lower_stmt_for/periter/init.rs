@@ -64,7 +64,7 @@ pub(in crate::ssa_lower_stmt_for) fn detach_init_boxes(ctx: &mut LowerCtx, in_in
             ctx.cur_block,
             InstKind::Store(Operand::Value(v), Operand::Value(slot), 0),
         );
-        let drop_fid = ctx.capture_box_drop_fid(info.ty);
+        let drop_fid = ctx.intrinsics.capture_box_drop;
         ctx.f.append_void(
             ctx.cur_block,
             InstKind::Call(drop_fid, vec![Operand::Value(info.slot)]),

@@ -8,7 +8,7 @@ use super::*;
 /// suspension holds `s` as the lowering read it, or as the e-graph
 /// forwarded the stored value; `rewritten` stores another value in the
 /// cell between that read and the suspension.
-fn held_local(forwarded: bool, rewritten: bool) -> Vec<Vec<u64>> {
+fn held_local(forwarded: bool, rewritten: bool) -> Vec<Vec<trace::Word>> {
     let (mut f, _, _) = body(Type::Void, &[]);
     let b = f.blocks[0].id;
     let slot = f.append_inst(b, InstKind::Alloca(Type::Str), Type::Ptr, None);
@@ -44,15 +44,16 @@ fn held_local(forwarded: bool, rewritten: bool) -> Vec<Vec<u64>> {
 /// written after the read holds something else and is not reported.
 #[test]
 fn a_held_value_is_found_in_the_frame_word_of_its_cell() {
-    assert_eq!(held_local(false, false), vec![vec![FRAME_PARAMS_OFF]]);
-    assert_eq!(held_local(true, false), vec![vec![FRAME_PARAMS_OFF]]);
-    assert_eq!(held_local(false, true), vec![Vec::<u64>::new()]);
+    let word = vec![vec![(FRAME_PARAMS_OFF, false)]];
+    assert_eq!(held_local(false, false), word);
+    assert_eq!(held_local(true, false), word);
+    assert_eq!(held_local(false, true), vec![Vec::<trace::Word>::new()]);
 }
 
 /// `s` in a cell whose address escapes (so the cell lives in the
 /// frame), read and held at the suspension; `called` makes a call
 /// between the read and the park, which may write through the address.
-fn held_in_moved_cell(called: bool) -> Vec<Vec<u64>> {
+fn held_in_moved_cell(called: bool) -> Vec<Vec<trace::Word>> {
     let (mut f, _, _) = body(Type::Void, &[]);
     let b = f.blocks[0].id;
     let slot = f.append_inst(b, InstKind::Alloca(Type::Str), Type::Ptr, None);
@@ -77,8 +78,9 @@ fn held_in_moved_cell(called: bool) -> Vec<Vec<u64>> {
 /// it: a call may, through the address the cell gave out.
 #[test]
 fn a_frame_cell_written_after_the_read_is_not_reported() {
-    assert_eq!(held_in_moved_cell(false), vec![vec![FRAME_PARAMS_OFF]]);
-    assert_eq!(held_in_moved_cell(true), vec![Vec::<u64>::new()]);
+    let word = vec![vec![(FRAME_PARAMS_OFF, false)]];
+    assert_eq!(held_in_moved_cell(false), word);
+    assert_eq!(held_in_moved_cell(true), vec![Vec::<trace::Word>::new()]);
 }
 
 /// `s` stored into a cell on one arm of a branch only, the cell holding
@@ -120,5 +122,5 @@ fn a_store_on_one_arm_does_not_report_the_cell() {
     );
     f.set_term(join, Terminator::Ret(None));
     let (words, _) = split_function(&mut f, &sfn(0, 7), &RT);
-    assert_eq!(words, vec![Vec::<u64>::new()]);
+    assert_eq!(words, vec![Vec::<trace::Word>::new()]);
 }

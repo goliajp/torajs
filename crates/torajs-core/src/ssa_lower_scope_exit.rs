@@ -130,10 +130,12 @@ impl LowerCtx<'_> {
                 continue;
             }
             if !info.borrowed && self.boxed_noncopy_lets.contains(name) {
-                let fid = self.capture_box_drop_fid(info.ty);
                 self.f.append_void(
                     self.cur_block,
-                    InstKind::Call(fid, vec![Operand::Value(info.slot)]),
+                    InstKind::Call(
+                        self.intrinsics.capture_box_drop,
+                        vec![Operand::Value(info.slot)],
+                    ),
                 );
                 continue;
             }

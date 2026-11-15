@@ -332,15 +332,13 @@ impl Function {
             InstKind::BoxedEntryAddr(fid) => {
                 write!(w, "boxed_entry_addr {}", m.func_name(*fid))?;
             }
-            InstKind::ThrowSignal => {
-                write!(w, "throw_signal")?;
-            }
+            InstKind::ThrowSignal => write!(w, "throw_signal")?,
             InstKind::Pinned(word) => write!(w, "pinned {}", pin_word(*word))?,
             InstKind::PinSet(word, v) => {
                 write!(w, "pin_set {}, ", pin_word(*word))?;
                 self.write_operand(w, v)?;
             }
-            InstKind::Suspend(kind, lane, src, held) => {
+            InstKind::Suspend(kind, lane, src, held, boxes) => {
                 match lane {
                     SuspendLane::Direct => write!(w, "suspend {} direct ", kind.name())?,
                     SuspendLane::Promise(t) => {
@@ -348,9 +346,11 @@ impl Function {
                     }
                 }
                 self.write_operand(w, src)?;
-                if !held.is_empty() {
-                    write!(w, " held")?;
-                    self.write_operand_list(w, held)?;
+                for (word, list) in [(" held", held), (" boxes", boxes)] {
+                    if !list.is_empty() {
+                        write!(w, "{word}")?;
+                        self.write_operand_list(w, list)?;
+                    }
                 }
             }
             InstKind::CallIndirect(sig, ptr, args) => {

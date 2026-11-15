@@ -21,6 +21,7 @@
 
 pub mod arr;
 pub mod arr_kind;
+pub mod capture_box;
 pub mod closure;
 pub mod color;
 pub mod dynobj;
@@ -42,6 +43,7 @@ pub use arr_kind::{
     ARR_ELEM_KIND_MASK, ARR_ELEM_KIND_SHIFT, ARR_KIND_BOOL, ARR_KIND_F64, ARR_KIND_HEAP,
     ARR_KIND_I64, ARR_KIND_INLINE, ARR_KIND_UNSET, SLOT_KIND_NONE, SLOT_LEVEL_BITS, SLOT_TAG_NONE,
 };
+pub use capture_box::{FLAG_CAPBOX_ANY, FLAG_CAPBOX_COPY};
 pub use color::{COLOR_MASK, COLOR_SHIFT, Color};
 pub use flags::*;
 pub use header::{

@@ -60,8 +60,8 @@ pub(super) use paths::elem_obj;
 
 const OBJ_ALLOC: &str = "__torajs_obj_alloc";
 /// A capture box answers the pointer to its value slot; the payload
-/// goes in as the call's argument.
-const BOX_ALLOC: &str = "__torajs_capture_box_alloc";
+/// goes in as the call's argument, whichever kind the entry records.
+use crate::ssa_lower_intrinsics_obj_capture::CAPTURE_BOX_ALLOC_SYMS as BOX_ALLOCS;
 /// The adapter's layout tests; a decode behind one is exact.
 const FITS: [&str; 2] = ["__torajs_anyv_struct_fits", "__torajs_anyv_arr_fits"];
 
@@ -78,7 +78,7 @@ struct Scan<'a> {
     globals: &'a HashMap<&'a str, Type>,
     envs: &'a EnvLayouts,
     alloc: Option<usize>,
-    box_alloc: Option<usize>,
+    box_alloc: [Option<usize>; 3],
     fits: (&'a [bool], &'a [bool]),
     allocas: HashMap<ValueId, Type>,
     global_refs: HashMap<ValueId, &'a str>,
@@ -176,7 +176,7 @@ impl Scan<'_> {
                 }
             }
             InstKind::Call(fid, args) => {
-                if Some(fid.0 as usize) == self.box_alloc
+                if self.box_alloc.contains(&Some(fid.0 as usize))
                     && let (Some(b), [payload]) = (result, args.as_slice())
                     && let Some(&sid) = self.loaded.get(&(b, 0))
                 {

@@ -38,13 +38,41 @@ fn a_capture_box_is_typed_by_the_closures_capture_list() {
     let mut envs = EnvLayouts::new();
     envs.insert(clo_id, vec![(Type::Obj(StructId(2)), true)]);
     assert_eq!(open_sids(&m, &envs).0, vec![false, false, true]);
-    // the declaring side: boxes an `any` payload and stores the
-    // box into the env it builds for the closure
+    assert_eq!(boxing_side(BOX_ALLOCS[0], &envs), vec![false, false, true]);
+    let none = EnvLayouts::new();
+    assert_eq!(boxing_side(BOX_ALLOCS[0], &none), vec![false, false, false]);
+}
+
+/// Every capture-box allocator, whatever payload kind it records, hands
+/// its argument to the box the closure's capture list types.
+#[test]
+fn every_capture_box_allocator_carries_its_payload_into_the_box() {
+    let mut envs = EnvLayouts::new();
+    envs.insert(FuncId(6), vec![(Type::Obj(StructId(2)), true)]);
+    for name in BOX_ALLOCS {
+        assert_eq!(boxing_side(name, &envs), vec![false, false, true], "{name}");
+    }
+}
+
+/// The declaring side: boxes an `any` payload through the allocator
+/// `alloc` and stores the box into the env it builds for the closure
+/// (function 6).
+fn boxing_side(alloc: &str, envs: &EnvLayouts) -> Vec<bool> {
     let mut m = module();
     m.funcs.push(Function::new("__closure_0", Type::Void));
+    let clo_id = FuncId(6);
+    let alloc = match m.funcs.iter().position(|f| f.name.as_str() == alloc) {
+        Some(i) => FuncId(i as u32),
+        None => {
+            let mut decl = Function::new(alloc, Type::Ptr);
+            decl.add_param(Type::I64, "n");
+            m.funcs.push(decl);
+            FuncId(m.funcs.len() as u32 - 1)
+        }
+    };
     body(&mut m, |f, entry| {
         let v = any(f, entry);
-        let bx = f.append_inst(entry, InstKind::Call(FuncId(1), vec![v]), Type::Ptr, None);
+        let bx = f.append_inst(entry, InstKind::Call(alloc, vec![v]), Type::Ptr, None);
         let env = f.append_inst(
             entry,
             InstKind::Call(FuncId(0), vec![Operand::ConstI64(56)]),
@@ -65,6 +93,5 @@ fn a_capture_box_is_typed_by_the_closures_capture_list() {
             ),
         );
     });
-    assert_eq!(open_sids(&m, &envs).0, vec![false, false, true]);
-    assert_eq!(open(&m), vec![false, false, false]);
+    open_sids(&m, envs).0
 }

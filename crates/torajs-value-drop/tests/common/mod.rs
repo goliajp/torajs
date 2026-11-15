@@ -60,6 +60,7 @@ unreachable_stub!(
     __torajs_boolean_wrapper_drop,
     __torajs_symbol_wrapper_drop,
     __torajs_subclass_drop_entry,
+    __torajs_capture_box_release,
 );
 
 /// No weak target dies here.

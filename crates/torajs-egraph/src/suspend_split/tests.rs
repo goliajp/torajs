@@ -5,6 +5,8 @@
 use super::*;
 
 mod held;
+
+mod boxes;
 use torajs_core::ssa::suspend::{FRAME_AWAITING_OFF, FRAME_STATE_OFF};
 use torajs_core::ssa::{
     BinOp, FuncId, IPred, Inst, SuspendKind, SuspendLane, Terminator, Type, visit_value_operands,
@@ -92,6 +94,7 @@ fn a_direct_await_carries_a_computed_value_and_rereads_the_parameter() {
             SuspendLane::Direct,
             Operand::ConstI64(0),
             Vec::new(),
+            Vec::new(),
         ),
     );
     let s = f.append_inst(
@@ -144,6 +147,7 @@ fn a_promise_await_lands_with_the_settled_cell() {
             SuspendLane::Promise(Type::I64),
             Operand::Value(ps[0]),
             Vec::new(),
+            Vec::new(),
         ),
         Type::Promise,
         None,
@@ -180,6 +184,7 @@ fn an_escaping_buffer_moves_into_the_frame() {
             SuspendKind::Await,
             SuspendLane::Direct,
             Operand::ConstI64(0),
+            Vec::new(),
             Vec::new(),
         ),
     );
@@ -235,6 +240,7 @@ fn a_value_read_after_a_loop_with_a_suspension_crosses_once() {
             SuspendLane::Direct,
             Operand::ConstI64(0),
             Vec::new(),
+            Vec::new(),
         ),
     );
     f.set_term(looped, Terminator::Br(head));
@@ -268,6 +274,7 @@ fn a_propagating_return_rejects_the_result() {
             SuspendKind::Await,
             SuspendLane::Direct,
             Operand::ConstI64(0),
+            Vec::new(),
             Vec::new(),
         ),
     );
@@ -314,6 +321,7 @@ fn direct(held: Vec<Operand>) -> InstKind {
         SuspendLane::Direct,
         Operand::ConstI64(0),
         held,
+        Vec::new(),
     )
 }
 
@@ -327,7 +335,11 @@ fn the_trace_visits_the_words_of_the_parked_point() {
     }
     let b = t.add_block();
     t.set_term(b, Terminator::Ret(None));
-    points::add_points(&mut t, &[vec![], vec![64, 72]], RT.visit_sig);
+    points::add_points(
+        &mut t,
+        &[vec![], vec![(64, false), (72, false)]],
+        RT.visit_sig,
+    );
     let idx: Vec<Operand> = (t.blocks.iter().flat_map(|b| &b.insts))
         .filter_map(|i| match &i.kind {
             InstKind::CallIndirect(_, _, a) => Some(a[0]),

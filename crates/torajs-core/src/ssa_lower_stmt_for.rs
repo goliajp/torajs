@@ -94,7 +94,7 @@ pub(crate) fn lower(
         // RFC 20260710 — a promoted mutable non-Copy capture in the
         // for-init releases its box stake at loop close.
         if !info.borrowed && ctx.boxed_noncopy_lets.contains(name) {
-            let fid = ctx.capture_box_drop_fid(info.ty);
+            let fid = ctx.intrinsics.capture_box_drop;
             ctx.f.append_void(
                 ctx.cur_block,
                 InstKind::Call(fid, vec![Operand::Value(info.slot)]),

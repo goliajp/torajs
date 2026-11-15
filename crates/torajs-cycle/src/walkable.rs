@@ -10,7 +10,7 @@ use crate::layout::{
 
 /// True iff any cycle-collector phase can descend into `p`. Today =
 /// declared-class instances + arrays + dynobj dicts + closures +
-/// async frames + primitive wrappers + the
+/// async frames + primitive wrappers + capture boxes + the
 /// [`bag_only_props_off`](crate::layout_bag::bag_only_props_off) shapes.
 ///
 /// The cell-like gate is load-bearing, not defensive: an `any`-typed
@@ -76,6 +76,7 @@ unsafe fn other_walkable(p: *mut c_void) -> bool {
             || crate::layout_bag::is_visitable_bag(p)
             || crate::proxy::is_visitable_proxy(p)
             || crate::accessor::is_visitable_accessor(p)
+            || crate::capture_box::is_visitable_box(p)
     }
 }
 

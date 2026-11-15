@@ -66,11 +66,10 @@ pub(crate) struct Intrinsics {
     /// slot-copy / shared-ownership site for non-Copy heap values.
     pub(crate) rc_inc: FuncId,
     pub(crate) obj_alloc: FuncId,
-    pub(crate) capture_box_alloc: FuncId,
+    pub(crate) capture_box_alloc: [FuncId; 3],
+    pub(crate) capture_box_retype: FuncId,
     pub(crate) capture_box_inc: FuncId,
     pub(crate) capture_box_drop: FuncId,
-    pub(crate) capture_box_drop_heap: FuncId,
-    pub(crate) capture_box_drop_any: FuncId,
     pub(crate) obj_drop_sized: FuncId,
     pub(crate) value_drop_heap: FuncId,
     pub(crate) obj_drop_rc: FuncId,

@@ -1,7 +1,7 @@
 //! Criterion benches for `torajs-capture-box`.
 //!
 //! The hot path: every closure construction over a captured let
-//! triggers `__torajs_capture_box_alloc + N inc`. Bench measures
+//! triggers `__torajs_capture_box_alloc_copy + N inc`. Bench measures
 //! the alloc-inc-drop cycle that represents one "captured-let
 //! lifetime"; in practice torajs's closure heavy benchmarks
 //! (closure-counter / closure-pipeline-1m) execute this thousands
@@ -11,39 +11,39 @@ use core::hint::black_box;
 use torajs_bench::{Bench, bench_group, bench_main};
 
 use torajs_capture_box::{
-    __torajs_capture_box_alloc, __torajs_capture_box_drop, __torajs_capture_box_inc,
+    __torajs_capture_box_alloc_copy, __torajs_capture_box_drop, __torajs_capture_box_inc,
 };
+
+// Stand-ins for the runtime providers the release path calls
+// (torajs-value-drop, torajs-anyvalue, torajs-cycle), which a test
+// binary does not link. A Copy box reaches none of them.
+#[unsafe(no_mangle)]
+extern "C" fn __torajs_value_drop_heap(_p: *mut core::ffi::c_void) {}
+#[unsafe(no_mangle)]
+extern "C" fn __torajs_anyv_rc_dec(_v: u64) {}
+#[unsafe(no_mangle)]
+extern "C" fn __torajs_cycle_buffer(_p: *mut core::ffi::c_void) {}
 
 fn bench_alloc_inc_drop_cycle(c: &mut Bench) {
     c.bench_function("alloc-inc-drop-cycle-100k", |b| {
         b.iter(|| {
             for i in 0..100_000i64 {
-                let slot = __torajs_capture_box_alloc(black_box(i));
+                let slot = __torajs_capture_box_alloc_copy(black_box(i));
                 unsafe { __torajs_capture_box_inc(black_box(slot)) };
                 unsafe { __torajs_capture_box_drop(black_box(slot)) };
-                // rc back to 0 — the box is NOT freed yet (drop only
-                // dec's, doesn't reach the free arm because inc went
-                // to 1 then drop dec'd to 0; the at-zero-observation
-                // arm fires only when drop sees rc=0 without prior
-                // inc). Wait — that means the box leaks. Let me
-                // re-check semantics.
-                //
-                // After inc: rc = 1. After drop: rc -= 1 → 0, falls
-                // into the post-decrement "if *rc == 0" arm, frees.
-                // So the box IS freed at the second drop call. Good.
+                // the second drop releases the declaring frame's stake
+                unsafe { __torajs_capture_box_drop(slot) };
             }
         });
     });
 }
 
 fn bench_alloc_drop_no_inc(c: &mut Bench) {
-    // The "promoted-but-never-captured" edge case — drop on a
-    // never-inc'd box. Each iter alloc + drop; the at-zero-obs
-    // arm fires and frees. Measures the rc=0 fast-free path.
+    // A box no closure captured: the frame's own drop frees it.
     c.bench_function("alloc-drop-no-inc-100k", |b| {
         b.iter(|| {
             for i in 0..100_000i64 {
-                let slot = __torajs_capture_box_alloc(black_box(i));
+                let slot = __torajs_capture_box_alloc_copy(black_box(i));
                 unsafe { __torajs_capture_box_drop(black_box(slot)) };
             }
         });

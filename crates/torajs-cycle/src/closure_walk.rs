@@ -15,9 +15,10 @@ use crate::layout::{CLOSURE_PROPS_OFF, CLOSURE_TRACE_FN_OFF, HeapHeader, nan_box
 /// `bound_trace` (method_bind) both have this shape; the visit
 /// callback receives `(idx, child, slot_addr, ctx)` where `child` is
 /// the RAW slot payload (possibly NaN-box bits) and `slot_addr` is
-/// the address holding it (a capture-box value-slot for boxed
-/// captures — writing 0 there breaks the edge without touching the
-/// box's own lifetime).
+/// the address holding it. A byref capture reports the capture box
+/// itself (its header address) with the env slot as `slot_addr`, so
+/// writing 0 there cuts the env's edge to the box; the box reports its
+/// payload through its own arm (`crate::capture_box`).
 pub(crate) type TraceFn = unsafe extern "C" fn(
     *mut c_void,
     unsafe extern "C" fn(i64, *mut c_void, *mut c_void, *mut c_void),

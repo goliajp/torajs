@@ -1,6 +1,6 @@
 [package]
 name = "torajs-capture-box"
-description = "Refcounted 16-byte capture box for the torajs AOT TypeScript runtime — storage for escape-captured Copy-typed `let` slots promoted to the heap. Layout: rc u64 at +0, i64 value at +8 (the SSA-lower-threaded pointer points at +8 so Load/Store sites stay unchanged). Three extern fns: alloc / inc / drop."
+description = "Refcounted 16-byte capture box for the torajs AOT TypeScript runtime — the heap cell a binding lives in once a closure captures it and something writes it. Layout: the universal 8-byte heap header at +0, the value word at +8 (compiled code holds the +8 pointer, so reads and writes stay one access at offset 0)."
 keywords = ["torajs", "refcount", "closure", "runtime"]
 categories = ["no-std", "memory-management"]
 readme = "README.md"
@@ -22,10 +22,7 @@ workspace = true
 crate-type = ["rlib", "staticlib"]
 
 [dependencies]
-# 0 deps. Pure libc malloc/free via std::alloc; no cross-tier
-# externs (capture box is fully self-contained — distinct layout
-# from torajs-rc's universal heap header, which is why it can't
-# share that crate's drop dispatch).
+torajs-abi = { path = "../torajs-abi" }
 
 [dev-dependencies]
 torajs-bench = { path = "../torajs-bench" }

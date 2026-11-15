@@ -7,6 +7,33 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- The box carries the universal 8-byte heap header (`u32` refcount,
+  `Tag::CaptureBox`, payload kind in the flags) in place of the `u64`
+  refcount; the block is still 16 bytes and the value word still at
+  `base + 8`.
+- `__torajs_capture_box_drop` releases a box of any payload kind,
+  reading the kind from the header. A release that leaves the count
+  positive offers a box that can hold a cell to the cycle collector's
+  root buffer; a box that dies while buffered is parked for it.
+
+### Added
+
+- `__torajs_capture_box_alloc_any` and `__torajs_capture_box_alloc_copy`:
+  allocation entries for a NaN-boxed and a scalar payload.
+- `__torajs_capture_box_retype(slot, kind)`: settles the payload kind
+  of a box opened before its binding had a value.
+- `__torajs_capture_box_release(base)`: the universal drop's entry for
+  the tag, taking the header address.
+
+### Removed
+
+- The two kind-specific drop entries; `__torajs_capture_box_drop`
+  covers every kind.
+- The at-zero free of a box nothing took a reference to: the count
+  starts at 1.
+
 ## [0.1.0] - 2026-05-24
 
 ### Added

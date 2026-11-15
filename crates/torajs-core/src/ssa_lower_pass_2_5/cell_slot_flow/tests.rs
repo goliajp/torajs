@@ -20,7 +20,7 @@ pub(super) fn module() -> Module {
         struct_layouts: vec![layout(&["a"]), layout(&["a", "b"]), layout(&["x", "y"])],
         ..Default::default()
     };
-    for name in [OBJ_ALLOC, BOX_ALLOC] {
+    for name in [OBJ_ALLOC, BOX_ALLOCS[0]] {
         let mut alloc = Function::new(name, Type::Ptr);
         alloc.add_param(Type::I64, "n");
         m.funcs.push(alloc);

@@ -12,7 +12,7 @@
 //! its own exit: it releases the owned operand, the parked temps, the
 //! values the exit protocols keep (a pending return, the throws the
 //! `finally` bodies around it set aside, read into words before the
-//! park) and every owned local, with
+//! park) and every owned local and capture box, with
 //! no handler, no `finally` body and no IteratorClose, then propagates
 //! the cancelling throw that `frame::body` discards.
 //!

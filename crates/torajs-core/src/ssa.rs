@@ -4,13 +4,13 @@
 //
 // - Operands carry constants inline (Operand::ConstI64 etc.), not as SSA values.
 // - Newtype IDs for ValueId/BlockId/FuncId.
-// - The per-function value table holds each ValueId's type and an
-//   optional debug name the pretty printer prefers over the number.
+// - Each ValueId's type and optional debug name sit in the function's value table.
 
 mod arr_layouts;
 pub mod block_freq;
 pub mod branch_prob;
 pub mod call_hold;
+pub mod capture_box;
 pub mod compact;
 pub(crate) mod consts;
 pub mod dominator;
@@ -56,7 +56,7 @@ pub use module_methods::{
 };
 pub use op_impls::{BinOp, FPred, IPred, Operand};
 pub use shape_text::{ShapeTables, shape_text, type_text};
-pub use suspend::{SuspendFn, SuspendKind, SuspendLane, SuspendRuntime};
+pub use suspend::{Boxes, SuspendFn, SuspendKind, SuspendLane, SuspendRuntime};
 pub use type_def::Type;
 pub use vec::{VecInst, VecOp, VecShape};
 pub use visit::{
@@ -357,13 +357,13 @@ pub enum InstKind {
     /// into; the entry writes it back to memory when the cluster
     /// returns. Reads and writes no memory.
     PinSet(PinWord, Operand),
-    /// `%v = suspend <kind> <lane>, %src [held…]` — the function parks
-    /// here and returns to its caller; it is re-entered here, and `%v`
-    /// is the value the suspension produced (see `suspend`). `held`
-    /// are the values the body owns at this point, which the frame's
-    /// trace reports while it waits. The split pass removes every one
-    /// before codegen.
-    Suspend(SuspendKind, SuspendLane, Operand, Vec<Operand>),
+    /// `%v = suspend <kind> <lane>, %src [held…] [boxes…]` — the function
+    /// parks here and is re-entered here; `%v` is the value it produced
+    /// (see `suspend`). `held` are the values the body owns here and
+    /// `boxes` the capture boxes it holds (their value-word pointers);
+    /// the frame's trace reports both while it waits, a box as the box.
+    /// The split pass removes every one before codegen.
+    Suspend(SuspendKind, SuspendLane, Operand, Vec<Operand>, Boxes),
 }
 
 #[derive(Debug, Clone, PartialEq)]

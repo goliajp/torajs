@@ -5,6 +5,7 @@ use std::collections::HashMap;
 
 use crate::ssa::{InstKind, Operand, Type};
 use crate::ssa_lower::{LocalInfo, LowerCtx};
+use crate::ssa_lower_intrinsics_obj_capture::BoxKind;
 
 /// The ordinary bindings whose box is up ahead of their declaration,
 /// keyed by name and the scope depth the box is in, each with the
@@ -31,9 +32,17 @@ pub(crate) fn note_capture_site(ctx: &mut LowerCtx, name: &str, site: (String, u
 /// Give a binding a capture box holding null, register it, and answer
 /// the box's value-slot pointer. Shared by both entry shapes so the
 /// ownership bookkeeping is written once.
+///
+/// The box opens as a Copy box whatever `ty` provisionally says: no
+/// run-time TDZ check stops a closure from writing it before the
+/// declaration runs, and a Copy box never reads its value word as an
+/// edge or a reference, so whatever lands there early is never taken
+/// for a pointer. The declaration settles the kind ([`fill_forward_box`]).
 pub(super) fn open_box(ctx: &mut LowerCtx, name: &str, ty: Type) -> crate::ssa::ValueId {
     let cur_depth = ctx.scope_stack.len() - 1;
-    let slot = ctx.emit_capture_boxed(ty, Operand::ConstPtrNull);
+    let alloc = ctx.intrinsics.capture_box_alloc[BoxKind::Copy as usize];
+    let alloc = InstKind::Call(alloc, vec![Operand::ConstI64(0)]);
+    let slot = ctx.f.append_inst(ctx.cur_block, alloc, Type::Ptr, None);
     ctx.boxed_noncopy_lets.insert(name.to_string());
     if let Some(prev) = ctx.locals.get(name).copied()
         && prev.scope_depth < cur_depth
@@ -89,8 +98,9 @@ pub(crate) fn open_case_block_box(ctx: &mut LowerCtx, name: &str) {
 }
 
 /// Settle a binding whose capture box went up before its declaration:
-/// store the value into the waiting box and replace the provisional
-/// type — on the local, and on every env slot that already took it.
+/// record the payload kind in the box, store the value into it and
+/// replace the provisional type — on the local, and on every env slot
+/// that already took it.
 ///
 /// `open_box` did the registration (shadow save, scope push, the
 /// `boxed_noncopy_lets` mark that makes both the capture write and the
@@ -129,11 +139,14 @@ pub(crate) fn fill_forward_box(
         .get(name)
         .expect("forward capture box registered the binding")
         .slot;
-    let cur_block = ctx.cur_block;
-    ctx.f.append_void(
-        cur_block,
-        InstKind::Store(init_val, Operand::Value(slot), 0),
-    );
+    // the box opened as a Copy box: record the kind of the value now
+    // stored, with no call between the two for a collect to run in
+    let kind = BoxKind::of(ty).flags() as i64;
+    let retype = vec![Operand::Value(slot), Operand::ConstI64(kind)];
+    let retype = InstKind::Call(ctx.intrinsics.capture_box_retype, retype);
+    ctx.f.append_void(ctx.cur_block, retype);
+    let store = InstKind::Store(init_val, Operand::Value(slot), 0);
+    ctx.f.append_void(ctx.cur_block, store);
     for (fn_name, idx) in sites {
         if let Some(caps) = ctx.closure_captures.get_mut(&fn_name) {
             caps[idx].1 = ty;

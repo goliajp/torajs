@@ -73,6 +73,7 @@ per_tag_drop_stub!(
     __torajs_symbol_wrapper_drop,
     // RFC 20260730-exotic-backed-class-instance blade 0
     __torajs_subclass_drop_entry,
+    __torajs_capture_box_release,
 );
 
 // Transitive extern: torajs-rc's `__torajs_rc_dec` notifies the weak

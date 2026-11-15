@@ -8,8 +8,18 @@
 use std::time::{Duration, Instant};
 
 use torajs_capture_box::{
-    __torajs_capture_box_alloc, __torajs_capture_box_drop, __torajs_capture_box_inc,
+    __torajs_capture_box_alloc_copy, __torajs_capture_box_drop, __torajs_capture_box_inc,
 };
+
+// Stand-ins for the runtime providers the release path calls
+// (torajs-value-drop, torajs-anyvalue, torajs-cycle), which a test
+// binary does not link. A Copy box reaches none of them.
+#[unsafe(no_mangle)]
+extern "C" fn __torajs_value_drop_heap(_p: *mut core::ffi::c_void) {}
+#[unsafe(no_mangle)]
+extern "C" fn __torajs_anyv_rc_dec(_v: u64) {}
+#[unsafe(no_mangle)]
+extern "C" fn __torajs_cycle_buffer(_p: *mut core::ffi::c_void) {}
 
 fn time_median<F: FnMut()>(mut op: F, samples: usize) -> Duration {
     let mut times = Vec::with_capacity(samples);
@@ -32,11 +42,12 @@ fn alloc_inc_drop_cycle_100k_under_budget() {
     let median = time_median(
         || {
             for i in 0..100_000i64 {
-                // alloc → rc=0, inc → rc=1, drop → rc=0 → freed.
+                // alloc → rc=1, inc → rc=2, two drops → freed.
                 // One-inc / one-drop pair matches closure-construct +
                 // env-drop lifecycle for a 1-capture closure.
-                let slot = __torajs_capture_box_alloc(i);
+                let slot = __torajs_capture_box_alloc_copy(i);
                 unsafe { __torajs_capture_box_inc(slot) };
+                unsafe { __torajs_capture_box_drop(slot) };
                 unsafe { __torajs_capture_box_drop(slot) };
             }
         },
@@ -54,12 +65,12 @@ fn alloc_drop_no_inc_100k_under_budget() {
     if !torajs_bench::load_gate().should_measure() {
         return;
     }
-    // BUDGETS.md target: 100k cycles ≤ 5 ms (rc=0 fast-free path).
+    // BUDGETS.md target: 100k cycles ≤ 5 ms (alloc + last-stake free).
     // CI budget: 25 ms.
     let median = time_median(
         || {
             for i in 0..100_000i64 {
-                let slot = __torajs_capture_box_alloc(i);
+                let slot = __torajs_capture_box_alloc_copy(i);
                 unsafe { __torajs_capture_box_drop(slot) };
             }
         },

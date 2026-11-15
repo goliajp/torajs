@@ -52,6 +52,7 @@
 //! | `StringWrapper` | `__torajs_string_wrapper_drop`  | torajs-wrapper    |
 //! | `BooleanWrapper`| `__torajs_boolean_wrapper_drop` | torajs-wrapper    |
 //! | `SymbolWrapper` | `__torajs_symbol_wrapper_drop`  | torajs-wrapper    |
+//! | `CaptureBox`    | `__torajs_capture_box_release`  | torajs-capture-box|
 //! | (other)         | `__torajs_rc_dec` + libc `free` | torajs-rc + libc  |
 //!
 //! `Closure` has no fixed extern: each closure env carries the
@@ -133,6 +134,8 @@ unsafe extern "C" {
     fn __torajs_string_wrapper_drop(p: *mut c_void);
     fn __torajs_boolean_wrapper_drop(p: *mut c_void);
     fn __torajs_symbol_wrapper_drop(p: *mut c_void);
+    /// torajs-capture-box — one reference to a box, by its header.
+    fn __torajs_capture_box_release(base: *mut c_void);
 }
 
 /// A primitive wrapper's arm: on the last reference its own drop
@@ -266,6 +269,7 @@ pub unsafe extern "C" fn __torajs_value_drop_heap(child: *mut c_void) {
                 __torajs_cycle_buffer(child);
             }
         },
+        t if t == Tag::CaptureBox as u16 => unsafe { __torajs_capture_box_release(child) },
         t if t == Tag::Obj as u16 => unsafe {
             // Class instance / anonymous struct — rc-aware layout
             // walk in torajs-cycle (reads the codegen-emitted

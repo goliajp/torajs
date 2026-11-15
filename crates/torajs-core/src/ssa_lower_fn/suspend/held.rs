@@ -12,8 +12,8 @@ use crate::ssa_lower_temp_scratch::ThrowTemp;
 /// trace reports them while the function waits there. Left out: a
 /// substring view (no cycle passes through one, and it has no
 /// universal header to read), and whatever the throw path releases by
-/// another protocol than a drop of the value it holds (capture boxes,
-/// class cells, relocation slots).
+/// another protocol than a drop of the value it holds (class cells,
+/// relocation slots, and capture boxes, which [`boxes`] lists apart).
 pub(super) fn held(
     ctx: &mut LowerCtx<'_>,
     kept: Option<(Operand, Type)>,
@@ -53,6 +53,16 @@ pub(super) fn held(
         held.push(op);
     }
     held
+}
+
+/// The capture boxes the body holds a reference to at a suspension
+/// point, as their value-word pointers: the ones a cancelled frame's
+/// exit releases (`emit_drops_for_owned_locals`, through the throw
+/// check after the suspension), so a collected frame releases the same
+/// ones. Each pointer is live across the point because that exit uses
+/// it; the split asserts it found a frame word for every one.
+pub(super) fn boxes(ctx: &LowerCtx<'_>) -> Vec<Operand> {
+    ctx.owned_boxes().into_iter().map(Operand::Value).collect()
 }
 
 /// What the `finally` bodies around a suspension point keep aside, as

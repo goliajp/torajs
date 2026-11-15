@@ -4,8 +4,18 @@
 //! (visibility through the crate's public surface only).
 
 use torajs_capture_box::{
-    __torajs_capture_box_alloc, __torajs_capture_box_drop, __torajs_capture_box_inc,
+    __torajs_capture_box_alloc_copy, __torajs_capture_box_drop, __torajs_capture_box_inc,
 };
+
+// Stand-ins for the runtime providers the release path calls
+// (torajs-value-drop, torajs-anyvalue, torajs-cycle), which a test
+// binary does not link. A Copy box reaches none of them.
+#[unsafe(no_mangle)]
+extern "C" fn __torajs_value_drop_heap(_p: *mut core::ffi::c_void) {}
+#[unsafe(no_mangle)]
+extern "C" fn __torajs_anyv_rc_dec(_v: u64) {}
+#[unsafe(no_mangle)]
+extern "C" fn __torajs_cycle_buffer(_p: *mut core::ffi::c_void) {}
 
 /// `inc` is monotonic — N increments leave the box live for N drops.
 /// The previous (N-1) drops must NOT free the underlying allocation;
@@ -19,7 +29,7 @@ use torajs_capture_box::{
 #[test]
 fn inc_then_drop_balanced_n_pairs() {
     for n in 1..=8 {
-        let slot = __torajs_capture_box_alloc(0x1234_5678);
+        let slot = __torajs_capture_box_alloc_copy(0x1234_5678);
         for _ in 0..n {
             unsafe { __torajs_capture_box_inc(slot) };
         }
@@ -37,9 +47,9 @@ fn inc_then_drop_balanced_n_pairs() {
 /// disturb the others.
 #[test]
 fn multiple_boxes_isolated() {
-    let a = __torajs_capture_box_alloc(11);
-    let b = __torajs_capture_box_alloc(22);
-    let c = __torajs_capture_box_alloc(33);
+    let a = __torajs_capture_box_alloc_copy(11);
+    let b = __torajs_capture_box_alloc_copy(22);
+    let c = __torajs_capture_box_alloc_copy(33);
 
     assert_ne!(a, b);
     assert_ne!(b, c);
@@ -71,7 +81,7 @@ fn value_slot_8_aligned() {
         i64::MAX,
         0x1234_5678_9abc_def0_u64 as i64,
     ] {
-        let slot = __torajs_capture_box_alloc(init);
+        let slot = __torajs_capture_box_alloc_copy(init);
         let addr = slot as usize;
         assert_eq!(addr % 8, 0, "value-slot must be 8-aligned for init={init}");
         let v = unsafe { *(slot as *const i64) };
@@ -95,13 +105,12 @@ fn null_inputs_no_op() {
     }
 }
 
-/// Asymmetric drop without prior inc is the "promoted-but-never-
-/// captured" edge case (see lib.rs doc on rc=0 initial state). The
-/// box must free cleanly here.
+/// A box no closure captured: the declaring frame's stake is the only
+/// one, and its drop frees the box.
 #[test]
 fn drop_without_any_inc_frees_box() {
     for _ in 0..16 {
-        let slot = __torajs_capture_box_alloc(0);
+        let slot = __torajs_capture_box_alloc_copy(0);
         unsafe { __torajs_capture_box_drop(slot) };
     }
     // No assertion past drop — if drop double-freed or leaked, asan

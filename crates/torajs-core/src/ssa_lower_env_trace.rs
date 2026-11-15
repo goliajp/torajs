@@ -16,16 +16,18 @@
 //!   the cell-like gate (same contract as `rc_inc` / `value_drop_
 //!   heap`), the trace body never filters.
 //! - `slot_addr` — the address holding `child`, so collect_white's
-//!   edge-break can zero it in place. For a capture-box slot this is
-//!   the box's value-slot pointer (the env slot itself holds the box,
-//!   an interior edge the collector must not treat as a cell).
+//!   edge-break can zero it in place.
 //!
 //! Which slots trace ([`cap_is_traceable`]):
 //!
-//! - byref Copy box — scalar payload, no heap edge: skip.
-//! - byref non-Copy / Any box (RFC 20260710 promoted) — the box owns
-//!   heap content: trace THROUGH the box (child = box payload,
-//!   slot_addr = box value-slot).
+//! - byref Copy box — scalar payload, no heap edge: skip. The env's
+//!   own drop releases its reference to the box.
+//! - byref non-Copy / Any box — the box is a cell of its own
+//!   (`torajs_abi::capture_box`) that every holder shares: report the
+//!   box (child = the box's header, the slot's value-word pointer
+//!   minus [`ssa::capture_box::VALUE_OFF`], a null slot skipped; slot_addr =
+//!   the env slot, so a clear cuts the env's edge to the box). The
+//!   box reports its payload itself, once, however many envs hold it.
 //! - by-value `Substr` — view cell without a universal header whose
 //!   parent chain is Str-only (leaves): a cycle can never pass
 //!   through it, and the collector could not read its header. Skip.
@@ -67,57 +69,43 @@ pub(crate) fn synthesize_env_trace(
     let env_pid = f.add_param(Type::Ptr, "env");
     let visit_pid = f.add_param(Type::Ptr, "visit");
     let ctx_pid = f.add_param(Type::Ptr, "ctx");
-    let entry = f.add_block();
+    let mut entry = f.add_block();
     let env_op = Operand::Value(env_pid);
     for (i, (cap_ty, is_byref)) in cap_meta.iter().enumerate() {
         if !cap_is_traceable(cap_ty, *is_byref) {
             continue;
         }
         let offset = CLOSURE_CAP_BASE_OFF + (i as u64) * 8;
-        let (child_v, slot_addr_v) = if *is_byref {
-            // The env slot holds the box's value-slot pointer
-            // (= box_base + 8): it doubles as the child slot addr.
-            let box_ptr = f.append_inst(
-                entry,
-                InstKind::Load(Type::Ptr, env_op, offset),
-                Type::Ptr,
-                None,
-            );
-            let child = f.append_inst(
-                entry,
-                InstKind::Load(Type::Ptr, Operand::Value(box_ptr), 0),
-                Type::Ptr,
-                None,
-            );
-            (child, box_ptr)
+        let env_i = f.append_inst(entry, InstKind::PtrToInt(env_op), Type::I64, None);
+        let addr_i = f.append_inst(
+            entry,
+            InstKind::BinOp(
+                BinOp::Add,
+                Operand::Value(env_i),
+                Operand::ConstI64(offset as i64),
+            ),
+            Type::I64,
+            None,
+        );
+        let slot_addr_v = f.append_inst(
+            entry,
+            InstKind::IntToPtr(Operand::Value(addr_i)),
+            Type::Ptr,
+            None,
+        );
+        let raw = f.append_inst(
+            entry,
+            InstKind::Load(Type::Ptr, env_op, offset),
+            Type::Ptr,
+            None,
+        );
+        let (at, child_v, join) = if *is_byref {
+            ssa::capture_box::on_box(&mut f, entry, raw)
         } else {
-            let env_i = f.append_inst(entry, InstKind::PtrToInt(env_op), Type::I64, None);
-            let addr_i = f.append_inst(
-                entry,
-                InstKind::BinOp(
-                    BinOp::Add,
-                    Operand::Value(env_i),
-                    Operand::ConstI64(offset as i64),
-                ),
-                Type::I64,
-                None,
-            );
-            let addr = f.append_inst(
-                entry,
-                InstKind::IntToPtr(Operand::Value(addr_i)),
-                Type::Ptr,
-                None,
-            );
-            let child = f.append_inst(
-                entry,
-                InstKind::Load(Type::Ptr, env_op, offset),
-                Type::Ptr,
-                None,
-            );
-            (child, addr)
+            (entry, raw, entry)
         };
         f.append_void(
-            entry,
+            at,
             InstKind::CallIndirect(
                 visit_sig,
                 Operand::Value(visit_pid),
@@ -129,6 +117,10 @@ pub(crate) fn synthesize_env_trace(
                 ],
             ),
         );
+        if at != join {
+            f.set_term(at, Terminator::Br(join));
+            entry = join;
+        }
     }
     f.set_term(entry, Terminator::Ret(None));
     f

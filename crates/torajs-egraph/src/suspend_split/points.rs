@@ -5,14 +5,16 @@
 //! words) then reads the state and, for each point that keeps any
 //! word, visits those words with index `TRACE_STATE_WORD | word`.
 
+use torajs_core::ssa::capture_box;
 use torajs_core::ssa::suspend::{FRAME_STATE_OFF, TRACE_STATE_WORD};
 use torajs_core::ssa::{BinOp, BlockId, Function, InstKind, Operand, SigId, Terminator, Type};
 
 use super::cut::fresh_block;
+use super::trace::Word;
 
 /// Add the points' words to `trace`, whose entry block reports the
 /// links and the parameter words and returns.
-pub(super) fn add_points(trace: &mut Function, words: &[Vec<u64>], visit_sig: SigId) {
+pub(super) fn add_points(trace: &mut Function, words: &[Vec<Word>], visit_sig: SigId) {
     if words.iter().all(Vec::is_empty) {
         return;
     }
@@ -33,8 +35,9 @@ pub(super) fn add_points(trace: &mut Function, words: &[Vec<u64>], visit_sig: Si
         if offs.is_empty() {
             continue;
         }
-        let b = fresh_block(trace);
-        for &off in offs {
+        let first = fresh_block(trace);
+        let mut b = first;
+        for &(off, is_box) in offs {
             let base = trace.append_inst(
                 b,
                 InstKind::PtrToInt(Operand::Value(frame)),
@@ -51,6 +54,11 @@ pub(super) fn add_points(trace: &mut Function, words: &[Vec<u64>], visit_sig: Si
                 trace.append_inst(b, InstKind::IntToPtr(Operand::Value(sum)), Type::Ptr, None);
             let load = InstKind::Load(Type::Ptr, Operand::Value(frame), off);
             let child = trace.append_inst(b, load, Type::Ptr, None);
+            let (at, child, join) = if is_box {
+                capture_box::on_box(trace, b, child)
+            } else {
+                (b, child, b)
+            };
             let idx = Operand::ConstI64(TRACE_STATE_WORD | (off / 8) as i64);
             let args = vec![
                 idx,
@@ -59,12 +67,16 @@ pub(super) fn add_points(trace: &mut Function, words: &[Vec<u64>], visit_sig: Si
                 Operand::Value(ctx),
             ];
             trace.append_void(
-                b,
+                at,
                 InstKind::CallIndirect(visit_sig, Operand::Value(visit), args),
             );
+            if at != join {
+                trace.blocks[at.0 as usize].term = Terminator::Br(join);
+                b = join;
+            }
         }
         trace.blocks[b.0 as usize].term = Terminator::Br(exit);
-        targets.push((k as i64 + 1, b));
+        targets.push((k as i64 + 1, first));
     }
     let state = Operand::Value(state);
     super::branch::on_state(trace, entry, state, &targets, Some(exit));

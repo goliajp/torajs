@@ -72,11 +72,14 @@ pub fn bag_only_props_off(type_tag: u16) -> Option<usize> {
 /// array-spill fallthrough would read it at the wrong offset and free
 /// it with the wrong shape. An AccessorPair qualifies for the Proxy
 /// reason: two owned closure slots, a sized `__torajs_calloc` block.
+/// A capture box qualifies for it too: one owned payload whose kind
+/// only the box's flags tell, in a block its own crate allocated.
 #[inline]
 pub fn corpse_takes_own_destructor(type_tag: u16) -> bool {
     bag_only_props_off(type_tag).is_some()
         || type_tag == crate::proxy::TAG_PROXY
         || type_tag == crate::accessor::TAG_ACCESSOR_PAIR
+        || type_tag == crate::capture_box::TAG_CAPTURE_BOX
 }
 
 /// The children of a [`bag_only_props_off`] shape whose bag sits at
