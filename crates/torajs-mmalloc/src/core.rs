@@ -344,6 +344,7 @@ pub(crate) mod census {
     pub fn alloc(size: usize) {
         ALLOCS.fetch_add(1, Ordering::Relaxed);
         BYTES.fetch_add(size as u64, Ordering::Relaxed);
+        crate::census_sites::record();
     }
 
     pub fn dump() {
@@ -356,5 +357,6 @@ pub(crate) mod census {
         emit(b"alloc.span_retire", SPAN_RETIRE.load(Ordering::Relaxed));
         emit(b"alloc.medium", MEDIUM.load(Ordering::Relaxed));
         emit(b"alloc.large", LARGE.load(Ordering::Relaxed));
+        crate::census_sites::dump();
     }
 }

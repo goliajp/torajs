@@ -41,6 +41,8 @@
 //! that need C-malloc-compatible behavior sit a thin shim on top.
 
 pub mod arena;
+#[cfg(all(any(target_arch = "aarch64", target_arch = "x86_64"), torajs_census))]
+mod census_sites;
 pub mod core;
 pub mod extern_api;
 pub mod fixed;

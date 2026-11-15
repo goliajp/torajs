@@ -58,6 +58,21 @@ pub fn emit(name: &[u8], value: u64) {
     unsafe { syscall6_raw(SYS_WRITE, 2, buf.as_ptr() as i64, at as i64, 0, 0, 0) };
 }
 
+/// A line the caller formatted, on fd 2 as it is.
+pub fn write_line(line: &[u8]) {
+    unsafe {
+        syscall6_raw(
+            SYS_WRITE,
+            2,
+            line.as_ptr() as i64,
+            line.len() as i64,
+            0,
+            0,
+            0,
+        )
+    };
+}
+
 /// The same line writer for crates that do not depend on this one.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn __torajs_census_emit(name: *const u8, len: usize, value: u64) {
