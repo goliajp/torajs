@@ -197,19 +197,14 @@ fn method_call_shape(
     callee: ExprId,
     args: &[ExprId],
 ) -> Option<(ExprId, String, Vec<ExprId>)> {
-    // a rewrite that stands: the receiver leads its arguments, and the
-    // any lane gets the arguments as written, which the alt keeps. The
-    // rewrite's own are shaped for the class's method (its defaults
-    // filled in, a rest parameter's tail packed into one array), and
-    // the method the any lane reaches by name may be another function
-    // (a replaced `process.nextTick`), or the class's own, which fills
-    // its defaults and packs its rest itself
+    // a demoted rewrite wears its member-call shape again: its first
+    // argument is a user argument, and the receiver is the member's
     if let Some(alt) = ctx.ast.speculative_cm_rewrites.get(&eid)
         && !crate::check_monomorph_clone_tables::restored(ctx.ast, eid, *alt)
     {
         let Expr::Call {
             callee: member,
-            args: written,
+            args: user_args,
         } = ctx.ast.get_expr(*alt)
         else {
             return None;
@@ -217,7 +212,7 @@ fn method_call_shape(
         let Expr::Member { name, .. } = ctx.ast.get_expr(*member) else {
             return None;
         };
-        return Some((*args.first()?, name.clone(), written.clone()));
+        return Some((*args.first()?, name.clone(), user_args.clone()));
     }
     // `this.m()` inside a method: rewritten the same way, recorded
     // apart (no demotion decision exists for it). A method reached

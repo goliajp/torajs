@@ -21,12 +21,9 @@ use crate::ast::{Ast, Expr, ExprId, Stmt};
 /// * the T-28 pad count — the demoted re-check typed the alt node; a
 ///   miss leaves `d.m()` with missing any-params reading garbage
 ///   registers (the struct-method pad miss).
-/// * the default pad — the alt is never padded with the class's
-///   defaults (they are not the callee's once the receiver is no
-///   instance of the class), so the entries the call's own pad left
-///   go: its source argc counted the receiver the `__cm_` form passes
-///   first (`o.m(1)` on `m(a, b = 5)` answered `arguments.length` 2),
-///   and its written-`undefined` slots name positions of that form.
+/// * the default pad's source argc — the call's own entry counted
+///   the receiver the `__cm_` form passes as its first argument, so
+///   `o.m(1)` on `m(a, b = 5)` answered `arguments.length` 2.
 pub(crate) fn carry_demoted(
     c: &mut crate::check::Checker,
     owned_ast: &mut Ast,
@@ -36,8 +33,10 @@ pub(crate) fn carry_demoted(
     if let Some(n) = c.arity_pad_count.get(&alt).copied() {
         c.arity_pad_count.insert(call, n);
     }
-    owned_ast.default_padded_argc.remove(&call);
-    owned_ast.default_undefined_slots.remove(&call);
+    match owned_ast.default_padded_argc.get(&alt).copied() {
+        Some(n) => owned_ast.default_padded_argc.insert(call, n),
+        None => owned_ast.default_padded_argc.remove(&call),
+    };
 }
 
 /// A call's stated type arguments, and a `new`'s defaults, onto its
@@ -73,12 +72,10 @@ pub(crate) fn carry_type_args(
 /// shape already; the ones it kept may still demote in the clone, whose
 /// receiver can type another way (a class parameter widened to `any`).
 pub(crate) fn carry_speculative(owned_ast: &mut Ast, id_map: &[(ExprId, ExprId)]) {
-    let alts: Vec<(ExprId, ExprId, ExprId)> = (id_map.iter())
-        .filter_map(|&(old, new)| {
-            (owned_ast.speculative_cm_rewrites.get(&old)).map(|&a| (old, new, a))
-        })
+    let alts: Vec<(ExprId, ExprId)> = (id_map.iter())
+        .filter_map(|&(old, new)| (owned_ast.speculative_cm_rewrites.get(&old)).map(|&a| (new, a)))
         .collect();
-    for (old, new, alt) in alts {
+    for (new, alt) in alts {
         let Expr::Call { callee, .. } = owned_ast.get_expr(alt) else {
             continue;
         };
@@ -96,7 +93,6 @@ pub(crate) fn carry_speculative(owned_ast: &mut Ast, id_map: &[(ExprId, ExprId)]
             continue;
         };
         let rest = rest.to_vec();
-        let rest = unpadded(owned_ast, old, &rest);
         let member = owned_ast.add_expr(Expr::Member { obj: recv, name });
         owned_ast.set_expr_span(member, member_span);
         let call = owned_ast.add_expr(Expr::Call {
@@ -106,30 +102,6 @@ pub(crate) fn carry_speculative(owned_ast: &mut Ast, id_map: &[(ExprId, ExprId)]
         owned_ast.set_expr_span(call, owned_ast.expr_spans[new.0 as usize]);
         owned_ast.speculative_cm_rewrites.insert(new, call);
     }
-}
-
-/// The clone's user arguments `rest` (the rewrite `old`'s, receiver
-/// apart) with the class's default pad taken off: the alt is never
-/// padded (`apply_default_args`), so the clone's alt must not be
-/// either. The pad's own records on `old` say what it did — the
-/// source-written argc (receiver counted) and the positions where a
-/// written `undefined` took a default, which get an `undefined` back.
-fn unpadded(ast: &mut Ast, old: ExprId, rest: &[ExprId]) -> Vec<ExprId> {
-    let mut out = rest.to_vec();
-    if let Some(&written) = ast.default_padded_argc.get(&old) {
-        out.truncate(written.saturating_sub(1));
-    }
-    let slots = ast.default_undefined_slots.get(&old).cloned();
-    for slot in slots.into_iter().flatten() {
-        let Some(user) = slot.checked_sub(1).filter(|&u| u < out.len()) else {
-            continue;
-        };
-        let span = ast.expr_spans[out[user].0 as usize];
-        let undef = ast.add_expr(Expr::Ident("undefined".into()));
-        ast.set_expr_span(undef, span);
-        out[user] = undef;
-    }
-    out
 }
 
 /// A generic specialization's name suffix and type substitution.
@@ -188,60 +160,4 @@ pub(crate) fn restore_clone(
 pub(crate) fn restored(ast: &Ast, eid: ExprId, alt: ExprId) -> bool {
     matches!((ast.get_expr(eid), ast.get_expr(alt)),
         (Expr::Call { callee: a, .. }, Expr::Call { callee: b, .. }) if a == b)
-}
-
-#[cfg(test)]
-mod tests {
-    use crate::ast::{Ast, Expr, ExprId};
-
-    fn desugared(src: &str) -> Ast {
-        let tokens = crate::lexer::tokenize(src).expect("lex");
-        let mut ast = crate::parser::parse(src, &tokens).expect("parse");
-        crate::ast::desugar_classes(&mut ast);
-        crate::ast::lift_arrow_fns(&mut ast);
-        crate::ast::apply_default_args(&mut ast);
-        ast
-    }
-
-    fn argc(ast: &Ast, call: ExprId) -> usize {
-        match ast.get_expr(call) {
-            Expr::Call { args, .. } => args.len(),
-            other => panic!("not a call: {other:?}"),
-        }
-    }
-
-    const SRC: &str = "class C { set(k: number, v = 5): number { return v; } }\n\
-        const m = new Map<number, any>();\n\
-        m.set(1, undefined);\n";
-
-    #[test]
-    fn the_alt_of_a_by_name_rewrite_keeps_the_written_arguments() {
-        let ast = desugared(SRC);
-        let (&call, &alt) = (ast.speculative_cm_rewrites.iter())
-            .next()
-            .expect("one rewrite");
-        // the rewrite carries the receiver and the class's default in
-        // place of the written `undefined`; the alt carries what was written
-        assert_eq!(argc(&ast, call), 3);
-        assert_eq!(ast.default_undefined_slots.get(&call), Some(&vec![2]));
-        assert_eq!(argc(&ast, alt), 2);
-        let Expr::Call { args, .. } = ast.get_expr(alt) else {
-            unreachable!()
-        };
-        assert!(matches!(ast.get_expr(args[1]), Expr::Ident(n) if n == "undefined"));
-    }
-
-    #[test]
-    fn a_demoted_rewrite_drops_the_class_pad_records() {
-        let ast = desugared(SRC);
-        let (&call, _) = (ast.speculative_cm_rewrites.iter())
-            .next()
-            .expect("one rewrite");
-        let (_, _, _, demoted, _, mono, _) = crate::check::check_with_arity(&ast).expect("checks");
-        assert!(demoted.contains_key(&call), "a Map receiver demotes");
-        let out = &mono.mono_ast;
-        assert_eq!(argc(out, call), 2);
-        assert!(!out.default_undefined_slots.contains_key(&call));
-        assert!(!out.default_padded_argc.contains_key(&call));
-    }
 }
