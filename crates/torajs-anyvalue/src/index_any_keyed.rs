@@ -132,8 +132,9 @@ const ANY_HEAP_TAG: u64 = torajs_abi::AnySlotTag::Heap as u64;
 /// rotation-348 crash family).
 pub(crate) unsafe fn probe_key_cell(recv: AnyValue, key: *const c_void) -> AnyValue {
     unsafe {
-        let tag = crate::member_get::__torajs_any_member_get_tag(recv, key);
-        let value = crate::member_get::__torajs_any_member_get_value(recv, key);
+        // one own-entry lookup answers both channels on a hit
+        let mut value = 0u64;
+        let tag = crate::member_get_dynobj::__torajs_any_member_get_pair(recv, key, &mut value);
         if tag == ANY_ACCESSOR_TAG {
             return crate::struct_probe::__torajs_any_accessor_get(recv, key, value);
         }
