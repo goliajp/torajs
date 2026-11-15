@@ -48,9 +48,7 @@ pub(super) mod outline;
 
 use any_cell::{emit_own_struct, harden, retest};
 pub(super) use arrays::settle_arrays;
-
-const BY_HEADER: &str = "__torajs_value_drop_heap";
-const BY_ROW: &str = "__torajs_obj_drop_rc";
+use outline::Frees;
 
 /// What the slots of a sid can hold.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -98,14 +96,12 @@ pub(super) fn holds(
 /// stayed, each function's in block order.
 pub(super) fn settle(
     module: &mut Module,
+    frees: &Frees,
     holds: impl Fn(u32) -> Holds,
     tags: &HashMap<u32, Vec<u32>>,
     only: impl Fn(usize) -> bool,
 ) -> Vec<Gate> {
-    let find = |name: &str| module.funcs.iter().position(|f| f.name == name);
-    let (Some(by_header), Some(by_row)) = (find(BY_HEADER), find(BY_ROW)) else {
-        return Vec::new();
-    };
+    let (by_header, by_row) = (frees.by_header, frees.by_row);
     let mut kept = Vec::new();
     for (i, f) in module.funcs.iter_mut().enumerate() {
         if f.blocks.is_empty() || !only(i) {
@@ -124,7 +120,7 @@ pub(super) fn settle(
                 retest(f, g.blk, |f| emit_own_struct(f, g.blk, g.cell, own));
             } else {
                 if let InstKind::Call(fid, _) = &mut f.blocks[g.heap.0 as usize].insts[0].kind {
-                    *fid = FuncId(by_row as u32);
+                    *fid = by_row;
                 }
                 retest(f, g.blk, |f| emit_tag_in_set(f, g.blk, g.cell, own));
             }
@@ -136,10 +132,13 @@ pub(super) fn settle(
 }
 
 /// A unit's bodies, which no scan read: their slots may hold anything.
-pub(super) fn settle_unit(module: &mut Module, tags: &HashMap<u32, Vec<u32>>) {
+pub(super) fn settle_unit(module: &mut Module, tags: &HashMap<u32, Vec<u32>>, frees: &Frees) {
+    if module.unit_code.is_empty() {
+        return;
+    }
     let unit: Vec<usize> = module.unit_code.iter().map(|f| f.0 as usize).collect();
-    settle(module, |_| Holds::Any, tags, |i| unit.contains(&i));
-    settle_arrays(module, |_| true, |i| unit.contains(&i));
+    settle(module, frees, |_| Holds::Any, tags, |i| unit.contains(&i));
+    settle_arrays(module, frees, |_| true, |i| unit.contains(&i));
 }
 
 /// Follow the tests that stayed through the blocks `call_holds`
@@ -177,7 +176,7 @@ pub(super) struct Gate {
 /// leg one call of `__torajs_value_drop_heap` on the cell. Nothing
 /// between lowering and here rewrites one, and one that did not match
 /// would stay unsettled, every cell released by the runtime.
-fn gates(f: &Function, func: usize, by_header: usize) -> Vec<Gate> {
+fn gates(f: &Function, func: usize, by_header: FuncId) -> Vec<Gate> {
     let mut out = Vec::new();
     let unsettled = Operand::ConstI32(UNSETTLED_TAG);
     for (b, blk) in f.blocks.iter().enumerate() {
@@ -216,7 +215,7 @@ fn gates(f: &Function, func: usize, by_header: usize) -> Vec<Gate> {
         let releases = |g: &Gate| {
             matches!(f.blocks[g.heap.0 as usize].insts.as_slice(), [call]
                 if matches!(&call.kind, InstKind::Call(fid, args)
-                    if fid.0 as usize == by_header && args.as_slice() == [*cell]))
+                    if *fid == by_header && args.as_slice() == [*cell]))
         };
         match gate {
             Some(g) if releases(&g) => out.push(g),

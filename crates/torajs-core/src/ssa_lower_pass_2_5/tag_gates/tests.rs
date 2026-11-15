@@ -61,6 +61,17 @@ const BY_HEADER_FN: FuncId = FuncId(0);
 const BY_ROW_FN: FuncId = FuncId(1);
 const LEAF_FN: FuncId = FuncId(2);
 const HEAP_FN: FuncId = FuncId(3);
+// the sized frees and their twins: no call of them in `module`
+const NONE_FN: FuncId = FuncId(u32::MAX);
+const FREES: Frees = Frees {
+    by_header: BY_HEADER_FN,
+    by_row: BY_ROW_FN,
+    sized: NONE_FN,
+    by_cell: NONE_FN,
+    leaf: LEAF_FN,
+    leaf_by_cell: NONE_FN,
+    arr_heap: HEAP_FN,
+};
 
 /// Three layouts; `main` drops a cell of each behind an unsettled test
 /// and releases an array of each through the leaf kernel.
@@ -69,7 +80,8 @@ fn module() -> Module {
         struct_layouts: vec![layout(&[("n", Type::I64)]); 3],
         ..Default::default()
     };
-    for name in [BY_HEADER, BY_ROW, LEAF_OBJS, "__torajs_arr_drop_heap"] {
+    let (by_header, by_row) = ("__torajs_value_drop_heap", "__torajs_obj_drop_rc");
+    for name in [by_header, by_row, LEAF_OBJS, arrays::ARR_DROP_HEAP] {
         let mut f = Function::new(name, Type::Void);
         f.add_param(Type::Ptr, "p");
         m.funcs.push(f);
@@ -136,7 +148,7 @@ fn each_verdict_settles_its_test_and_none_is_left_unsettled() {
     let mut m = module();
     assert_eq!(unsettled(&m), 3);
     let tags = HashMap::from([(1, vec![7]), (2, vec![8, 9])]);
-    assert_eq!(settle(&mut m, by_sid, &tags, |_| true).len(), 2);
+    assert_eq!(settle(&mut m, &FREES, by_sid, &tags, |_| true).len(), 2);
     assert_eq!(unsettled(&m), 0);
     // own: no release but the walk's; wider: by row; any: by header
     assert_eq!(calls(&m, BY_ROW_FN), 1);
@@ -154,10 +166,10 @@ fn each_verdict_settles_its_test_and_none_is_left_unsettled() {
 #[test]
 fn a_function_set_aside_keeps_its_tests_until_it_is_settled() {
     let mut m = module();
-    assert!(settle(&mut m, by_sid, &HashMap::new(), |i| i != 4).is_empty());
+    assert!(settle(&mut m, &FREES, by_sid, &HashMap::new(), |i| i != 4).is_empty());
     assert_eq!(unsettled(&m), 3);
     assert_eq!(
-        settle(&mut m, |_| Holds::Any, &HashMap::new(), |i| i == 4).len(),
+        settle(&mut m, &FREES, |_| Holds::Any, &HashMap::new(), |i| i == 4).len(),
         3
     );
     assert_eq!(unsettled(&m), 0);
@@ -172,7 +184,7 @@ fn a_function_set_aside_keeps_its_tests_until_it_is_settled() {
 #[test]
 fn an_array_of_cells_that_are_not_the_slots_own_leaves_the_leaf_kernel() {
     let mut m = module();
-    settle_arrays(&mut m, |s| by_sid(s) != Holds::Own, |_| true);
+    settle_arrays(&mut m, &FREES, |s| by_sid(s) != Holds::Own, |_| true);
     assert_eq!(calls(&m, LEAF_FN), 1);
     assert_eq!(calls(&m, HEAP_FN), 2);
 }
@@ -186,13 +198,13 @@ fn a_test_in_another_shape_is_refused() {
         .position(|b| matches!(b.insts.as_slice(), [c] if matches!(c.kind, InstKind::Call(f, _) if f == BY_HEADER_FN)))
         .expect("a miss leg");
     main.blocks[heap].insts.clear();
-    settle(&mut m, by_sid, &HashMap::new(), |_| true);
+    settle(&mut m, &FREES, by_sid, &HashMap::new(), |_| true);
 }
 
 #[test]
 fn a_kept_test_off_every_cycle_hands_its_cell_to_the_release_fn() {
     let mut m = module();
-    let kept = settle(&mut m, by_sid, &HashMap::new(), |_| true);
+    let kept = settle(&mut m, &FREES, by_sid, &HashMap::new(), |_| true);
     let (wider, main) = (&kept[0], &mut m.funcs[4]);
     assert!(outline::intact(main, wider) && !outline::on_cycle(main, wider.blk));
     let mut gone = vec![false; main.blocks.len()];
@@ -213,7 +225,7 @@ fn a_kept_test_off_every_cycle_hands_its_cell_to_the_release_fn() {
 #[test]
 fn a_test_on_a_cycle_of_blocks_is_told_apart() {
     let mut m = module();
-    let kept = settle(&mut m, by_sid, &HashMap::new(), |_| true);
+    let kept = settle(&mut m, &FREES, by_sid, &HashMap::new(), |_| true);
     let main = &mut m.funcs[4];
     // the last block loops back to the entry
     let last = BlockId(main.blocks.len() as u32 - 1);
