@@ -160,24 +160,22 @@ fn settle_typed_frees(
         // the module lowers again without them
         return disagree;
     }
-    // elements a cell the leaf walk would not release whole can stand
-    // in for go by their own headers; the value-class check above read
-    // the kernel's name, and the element walk reads the same slots
-    let own = super::tag_gates::Holds::Own;
-    if late.holds.iter().any(|h| *h != own) {
-        let foreign = |s: u32| late.holds[s as usize] != own;
-        super::tag_gates::settle_arrays(module, &late.frees, foreign, |_| true);
-    }
-    settle_frees(module, 0, late);
+    settle_frees(module, 0, late, true);
     disagree
 }
 
 /// [`settle_typed_frees`] over the functions from index `from` on.
-pub(super) fn settle_frees(module: &mut Module, from: usize, late: &Late) {
+/// With `arrays`, an array of leaf cells whose element sid holds
+/// cells the leaf walk would not release whole goes to the runtime's
+/// element walk instead (`tag_gates::settle_arrays`): the value-class
+/// check read the kernel's name, and the element walk reads the same
+/// slots.
+pub(super) fn settle_frees(module: &mut Module, from: usize, late: &Late, arrays: bool) {
     // each sized free with its by-cell twin: the single cell's, and
     // the array kernels' that free every element the same way
     let fr = &late.frees;
     let twins = [(fr.sized, fr.by_cell), (fr.leaf, fr.leaf_by_cell)];
+    let own = super::tag_gates::Holds::Own;
     let layouts = &module.struct_layouts;
     let mut admits_wider: HashMap<i64, bool> = HashMap::new();
     for f in &mut module.funcs[from..] {
@@ -185,13 +183,18 @@ pub(super) fn settle_frees(module: &mut Module, from: usize, late: &Late) {
             let InstKind::Call(fid, args) = &mut inst.kind else {
                 continue;
             };
-            let Some(&(_, twin)) = twins.iter().find(|(s, _)| s == fid) else {
+            let Some(&(sized, twin)) = twins.iter().find(|(s, _)| s == fid) else {
                 continue;
             };
             let [_, _, Operand::ConstI64(sid)] = args.as_slice() else {
                 continue;
             };
             let sid = *sid;
+            if arrays && sized == fr.leaf && late.holds[sid as u32 as usize] != own {
+                args.truncate(1);
+                *fid = fr.arr_heap;
+                continue;
+            }
             let wider = *admits_wider
                 .entry(sid)
                 .or_insert_with(|| admits_wider_cell(layouts, sid as usize));

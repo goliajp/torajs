@@ -129,7 +129,7 @@ pub(in crate::ssa_lower_pass_2_5) fn run(module: &mut Module, late: &Late, built
         }
         at += n;
     }
-    super::super::cell_size::settle_frees(module, first, late);
+    super::super::cell_size::settle_frees(module, first, late, false);
 }
 
 fn successors(t: &Terminator) -> [Option<usize>; 2] {
