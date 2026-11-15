@@ -67,6 +67,9 @@ pub(crate) struct ModuleScans {
     /// the module hold a closure release to settle
     /// (`ssa_lower_emit_drop_value::closure::settle_releases`).
     pub(crate) closure_releases: std::cell::Cell<bool>,
+    /// How many stand-in tag tests the bodies left
+    /// (`ssa_lower_emit_drop_value::tag_gate`).
+    pub(crate) tag_gates: std::cell::Cell<usize>,
     /// The injected `process` object's end (`load_builtin::PROCESS_END`),
     /// looked up once by the module body, which alone calls it.
     pub(crate) process_end: Option<crate::ssa::FuncId>,
@@ -108,6 +111,7 @@ impl ModuleScans {
                 })
                 .collect(),
             closure_releases: std::cell::Cell::new(false),
+            tag_gates: std::cell::Cell::new(0),
             process_end: None,
             fn_value_escapes: std::cell::OnceCell::new(),
             to_string_tag: std::cell::OnceCell::new(),

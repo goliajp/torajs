@@ -17,21 +17,61 @@
 use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
 
-use crate::ssa::{BlockId, FuncId, Function, InstKind, Module, Operand, Terminator, Type};
+use crate::ssa::{BlockId, FnTable, FuncId, Function, InstKind, Module, Operand, Terminator, Type};
 use crate::ssa_lower::Intrinsics;
 use crate::ssa_lower_emit_drop_value::class_drop::{Cx, emit_release};
 use crate::ssa_lower_emit_drop_value::class_drop_fill::{DropHooks, Test, sweep};
+use crate::ssa_lower_emit_drop_value::leaf_arr::{LEAF_OBJS, LEAF_OBJS_BY_CELL};
+use crate::ssa_lower_intrinsics_obj_capture::OBJ_FREE_CELL_SYM;
+use crate::ssa_lower_intrinsics_obj_capture::TAG_GATE_MARK_SYM as MARK;
 
 use super::super::drop_proofs::Seal;
-use super::{BY_HEADER, Gate, Holds, harden};
+use super::arrays::ARR_DROP_HEAP;
+use super::{Gate, Holds, harden};
 
 /// What building a release fn reads besides the module: the release
 /// fns' tests and tags, the intrinsics, and the `__drop_<C>` fns
 /// lowering registered, by sid.
 pub(crate) type Built<'a> = (&'a DropHooks, &'a Intrinsics, &'a HashMap<u32, FuncId>);
 
+/// The runtime releases the settling sends a drop to, by id: each is
+/// declared once, ahead of every function a scan reads.
+#[derive(Clone, Copy)]
+pub(in crate::ssa_lower_pass_2_5) struct Frees {
+    /// by what the cell's header says
+    pub by_header: FuncId,
+    /// by the cell's class tag's row
+    pub by_row: FuncId,
+    /// the sized free of one cell, and its by-cell twin
+    pub sized: FuncId,
+    pub by_cell: FuncId,
+    /// the leaf array kernel, its by-cell twin, and the runtime's
+    /// element walk
+    pub leaf: FuncId,
+    pub leaf_by_cell: FuncId,
+    pub arr_heap: FuncId,
+    /// the stand-in tag test lowering leaves
+    pub mark: FuncId,
+}
+
+impl Frees {
+    pub(in crate::ssa_lower_pass_2_5) fn of(intr: &Intrinsics, fn_table: &FnTable) -> Self {
+        let by_name =
+            |name: &str| *(fn_table.get(name)).unwrap_or_else(|| panic!("{name} missing"));
+        Frees {
+            by_header: intr.value_drop_heap,
+            by_row: intr.obj_drop_rc,
+            sized: intr.obj_drop_sized,
+            by_cell: by_name(OBJ_FREE_CELL_SYM),
+            leaf: by_name(LEAF_OBJS),
+            leaf_by_cell: by_name(LEAF_OBJS_BY_CELL),
+            arr_heap: by_name(ARR_DROP_HEAP),
+            mark: by_name(MARK),
+        }
+    }
+}
+
 /// What the pass leaves for this step as it goes.
-#[derive(Default)]
 pub(in crate::ssa_lower_pass_2_5) struct Late {
     /// the tests that stayed (`super::settle`)
     pub kept: Vec<Gate>,
@@ -42,9 +82,29 @@ pub(in crate::ssa_lower_pass_2_5) struct Late {
     /// what the proofs said of each sid they were asked about, when
     /// they settled anything
     pub seals: Option<HashMap<u32, Seal>>,
+    pub frees: Frees,
+    /// how many stand-in tests `super::settle` found
+    pub found: usize,
+}
+
+impl Late {
+    pub(in crate::ssa_lower_pass_2_5) fn new(frees: Frees) -> Self {
+        Late {
+            kept: Vec::new(),
+            holds: Vec::new(),
+            open: Vec::new(),
+            unsettled: HashSet::new(),
+            seals: None,
+            frees,
+            found: 0,
+        }
+    }
 }
 
 pub(in crate::ssa_lower_pass_2_5) fn run(module: &mut Module, late: &Late, built: Built<'_>) {
+    if late.kept.is_empty() {
+        return;
+    }
     let first = module.funcs.len();
     let mut fns: HashMap<u32, FuncId> = HashMap::new();
     let mut at = 0;
@@ -76,7 +136,7 @@ pub(in crate::ssa_lower_pass_2_5) fn run(module: &mut Module, late: &Late, built
         }
         at += n;
     }
-    super::super::cell_size::settle_frees(module, first, late);
+    super::super::cell_size::settle_frees(module, first, late, false);
 }
 
 fn successors(t: &Terminator) -> [Option<usize>; 2] {
@@ -172,8 +232,7 @@ fn release_fn(
         leg(&mut f);
     }
     f.set_term(prelude, Terminator::Br(entry));
-    let by_header = (module.funcs.iter()).position(|g| g.name == BY_HEADER);
-    let by_header = FuncId(by_header.expect("a kept test calls it") as u32);
+    let by_header = late.frees.by_header;
     let sealed =
         |s: u32| (late.seals.as_ref()).is_some_and(|m| m.get(&s).is_some_and(|v| v.sealed));
     for (s, test, blk) in cx.hooks.take() {

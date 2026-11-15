@@ -32,14 +32,12 @@ use std::collections::{HashMap, HashSet};
 use torajs_abi::tlab::bucket_for;
 
 use crate::ast::PropKey;
-use crate::ssa::{FuncId, InstKind, Module, Operand, Type, ValueId};
+use crate::ssa::{InstKind, Module, Operand, Type, ValueId};
 use crate::ssa_lower::{OBJ_CLASS_TAG_OFF, OBJ_HEADER_SIZE};
-use crate::ssa_lower_emit_drop_value::leaf_arr::{LEAF_OBJS, LEAF_OBJS_BY_CELL};
-use crate::ssa_lower_intrinsics_obj_capture::{OBJ_DROP_SIZED_SYM, OBJ_FREE_CELL_SYM};
 
 use super::cell_release::{Slots, wider_cells};
 use super::cell_slot_flow::{env_layouts, is_prefix, open_sids, open_sids_both};
-use super::tag_gates::outline::{Built, Late};
+use super::tag_gates::outline::{Built, Frees, Late};
 
 const OBJ_ALLOC: &str = "__torajs_obj_alloc";
 
@@ -58,21 +56,24 @@ fn cell_bytes(n_fields: usize) -> usize {
 /// the ones over every function the frees read. A linked unit's bodies
 /// stand aside meanwhile (`unit_code`). Last, the drops that kept their
 /// tag test go out of line (`tag_gates::outline`, built from `built`).
+/// `marks` counts the stand-in tag tests lowering left, every one of
+/// which is settled here.
 pub(crate) fn settle(
     module: &mut Module,
     captures: &HashMap<String, Vec<(String, Type, bool)>>,
     ast: &crate::ast::Ast,
     facts: &crate::ssa_lower::proofs::ProgramFacts,
     built: Built<'_>,
+    (fn_table, marks): (&crate::ssa::FnTable, usize),
 ) -> Vec<crate::ssa::StructId> {
     let hidden = super::unit_code::hide(module);
-    let mut late = Late::default();
+    let mut late = Late::new(Frees::of(built.1, fn_table));
     let out = settle_seen(module, captures, ast, facts, built.0, &mut late);
     if out.is_empty() {
         super::tag_gates::outline::run(module, &late, built);
     }
     super::unit_code::restore(module, hidden);
-    super::tag_gates::settle_unit(module, &built.0.tags);
+    super::tag_gates::settle_unit(module, &built.0.tags, &late, marks);
     out
 }
 
@@ -99,8 +100,10 @@ fn settle_seen(
     };
     late.holds = super::tag_gates::holds(&module.struct_layouts, &widens, &all);
     late.open = all;
-    let (open, holds) = (&late.open, &late.holds);
-    late.kept = super::tag_gates::settle(module, |s| holds[s as usize], &drop_hooks.tags, |_| true);
+    let (open, holds, frees) = (&late.open, &late.holds, &late.frees);
+    let tags = &drop_hooks.tags;
+    (late.kept, late.found) =
+        super::tag_gates::settle(module, frees, |s| holds[s as usize], tags, |_| true);
     let disagree = settle_typed_frees(module, late, ast, facts);
     if !disagree.is_empty() {
         return disagree;
@@ -160,30 +163,22 @@ fn settle_typed_frees(
         // the module lowers again without them
         return disagree;
     }
-    // elements a cell the leaf walk would not release whole can stand
-    // in for go by their own headers; the value-class check above read
-    // the kernel's name, and the element walk reads the same slots
-    let own = super::tag_gates::Holds::Own;
-    super::tag_gates::settle_arrays(module, |s| late.holds[s as usize] != own, |_| true);
-    settle_frees(module, 0, late);
+    settle_frees(module, 0, late, true);
     disagree
 }
 
 /// [`settle_typed_frees`] over the functions from index `from` on.
-pub(super) fn settle_frees(module: &mut Module, from: usize, late: &Late) {
-    let find = |name: &str| {
-        let at = module.funcs.iter().position(|f| f.name == name)?;
-        Some(FuncId(at as u32))
-    };
+/// With `arrays`, an array of leaf cells whose element sid holds
+/// cells the leaf walk would not release whole goes to the runtime's
+/// element walk instead (`tag_gates::settle_arrays`): the value-class
+/// check read the kernel's name, and the element walk reads the same
+/// slots.
+pub(super) fn settle_frees(module: &mut Module, from: usize, late: &Late, arrays: bool) {
     // each sized free with its by-cell twin: the single cell's, and
     // the array kernels' that free every element the same way
-    let twins: Vec<(FuncId, FuncId)> = [
-        (OBJ_DROP_SIZED_SYM, OBJ_FREE_CELL_SYM),
-        (LEAF_OBJS, LEAF_OBJS_BY_CELL),
-    ]
-    .into_iter()
-    .filter_map(|(s, b)| Some((find(s)?, find(b)?)))
-    .collect();
+    let fr = &late.frees;
+    let twins = [(fr.sized, fr.by_cell), (fr.leaf, fr.leaf_by_cell)];
+    let own = super::tag_gates::Holds::Own;
     let layouts = &module.struct_layouts;
     let mut admits_wider: HashMap<i64, bool> = HashMap::new();
     for f in &mut module.funcs[from..] {
@@ -191,13 +186,18 @@ pub(super) fn settle_frees(module: &mut Module, from: usize, late: &Late) {
             let InstKind::Call(fid, args) = &mut inst.kind else {
                 continue;
             };
-            let Some(&(_, twin)) = twins.iter().find(|(s, _)| s == fid) else {
+            let Some(&(sized, twin)) = twins.iter().find(|(s, _)| s == fid) else {
                 continue;
             };
             let [_, _, Operand::ConstI64(sid)] = args.as_slice() else {
                 continue;
             };
             let sid = *sid;
+            if arrays && sized == fr.leaf && late.holds[sid as u32 as usize] != own {
+                args.truncate(1);
+                *fid = fr.arr_heap;
+                continue;
+            }
             let wider = *admits_wider
                 .entry(sid)
                 .or_insert_with(|| admits_wider_cell(layouts, sid as usize));

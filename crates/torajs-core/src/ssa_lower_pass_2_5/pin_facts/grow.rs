@@ -46,9 +46,11 @@ const ARR_HEAD_OFF: u64 = ARR_CAP_HEAD_OFF + 4;
 /// release fn's own calls are among them: the expando bag's release,
 /// the weak observers' notice (a finalization callback is queued, not
 /// run), the cycle buffer (whose collection frees only garbage and
-/// marks colours in the header), the untyped release. So are the
+/// marks colours in the header), the untyped release, and the stand-in
+/// tag test that settles into a test in front of one. So are the
 /// pieces of a throw: building its message, boxing it, recording it.
 pub(in crate::ssa_lower_pass_2_5) const READ_ONLY: &[&str] = &[
+    crate::ssa_lower_intrinsics_obj_capture::TAG_GATE_MARK_SYM,
     "__torajs_heap_nullish_check",
     "__torajs_arr_null_check",
     "__torajs_arr_oob_throw",

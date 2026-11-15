@@ -79,7 +79,7 @@ struct Scan<'a> {
     envs: &'a EnvLayouts,
     alloc: Option<usize>,
     box_alloc: Option<usize>,
-    fits: (&'a [FuncId], &'a [FuncId]),
+    fits: (&'a [bool], &'a [bool]),
     allocas: HashMap<ValueId, Type>,
     global_refs: HashMap<ValueId, &'a str>,
     /// Each array cell's data pointer, by the array it was read from.

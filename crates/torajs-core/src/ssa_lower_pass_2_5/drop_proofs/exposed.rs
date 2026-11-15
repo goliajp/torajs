@@ -24,12 +24,14 @@ use super::super::cell_slot_flow::elem_obj;
 /// Runtime entries that take a cell and keep it to themselves: they
 /// release it, buffer it for the cycle collector (which walks it by its
 /// tag's layout row and runs no user code), test it for nullish, or
-/// store it as an element of a typed array.
+/// store it as an element of a typed array. The stand-in tag test
+/// becomes a test whose miss leg is one of the releases.
 const CELL_ENTRIES: &[&str] = &[
     "__torajs_obj_drop_sized",
     "__torajs_obj_free_cell",
     "__torajs_obj_drop_rc",
     "__torajs_value_drop_heap",
+    crate::ssa_lower_intrinsics_obj_capture::TAG_GATE_MARK_SYM,
     "__torajs_obj_props_drop_slow",
     "__torajs_obj_buffer_slow",
     "__torajs_cycle_buffer",
