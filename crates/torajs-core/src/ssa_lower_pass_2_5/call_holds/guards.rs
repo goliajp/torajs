@@ -95,7 +95,7 @@ fn entered_only_from_dead(f: &Function, dead: &mut [bool]) {
 
 /// Removes the blocks `dead` marks, which nothing live enters, and
 /// numbers the rest in their order, answering each block's new number.
-fn drop_blocks(f: &mut Function, dead: &[bool]) -> Vec<u32> {
+pub(in crate::ssa_lower_pass_2_5) fn drop_blocks(f: &mut Function, dead: &[bool]) -> Vec<u32> {
     let mut to = vec![u32::MAX; dead.len()];
     let mut next = 0;
     for (b, d) in dead.iter().enumerate() {

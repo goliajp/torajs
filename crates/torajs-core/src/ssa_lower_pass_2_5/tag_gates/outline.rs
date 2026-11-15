@@ -85,6 +85,8 @@ pub(in crate::ssa_lower_pass_2_5) struct Late {
     pub frees: Frees,
     /// how many stand-in tests `super::settle` found
     pub found: usize,
+    /// the functions left with blocks nothing enters (`super::trim`)
+    pub emptied: Vec<usize>,
 }
 
 impl Late {
@@ -97,13 +99,20 @@ impl Late {
             seals: None,
             frees,
             found: 0,
+            emptied: Vec::new(),
         }
     }
 }
 
-pub(in crate::ssa_lower_pass_2_5) fn run(module: &mut Module, late: &Late, built: Built<'_>) {
+/// Answers the functions an expansion left, its blocks emptied.
+pub(in crate::ssa_lower_pass_2_5) fn run(
+    module: &mut Module,
+    late: &Late,
+    built: Built<'_>,
+) -> Vec<usize> {
+    let mut emptied = Vec::new();
     if late.kept.is_empty() {
-        return;
+        return emptied;
     }
     let first = module.funcs.len();
     let mut fns: HashMap<u32, FuncId> = HashMap::new();
@@ -134,12 +143,16 @@ pub(in crate::ssa_lower_pass_2_5) fn run(module: &mut Module, late: &Late, built
             };
             call_instead(&mut module.funcs[func], g, fid, &mut gone);
         }
+        if gone.contains(&true) {
+            emptied.push(func);
+        }
         at += n;
     }
     super::super::cell_size::settle_frees(module, first, late, false);
+    emptied
 }
 
-fn successors(t: &Terminator) -> [Option<usize>; 2] {
+pub(super) fn successors(t: &Terminator) -> [Option<usize>; 2] {
     match t {
         Terminator::Br(x) => [Some(x.0 as usize), None],
         Terminator::CondBr {
