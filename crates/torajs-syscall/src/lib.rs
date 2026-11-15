@@ -138,6 +138,9 @@ pub use safe::stack_limit;
 
 pub mod spawn;
 
+#[cfg(target_os = "macos")]
+pub mod kq;
+
 #[cfg(not(target_os = "windows"))]
 pub mod net;
 #[cfg(target_os = "windows")]
