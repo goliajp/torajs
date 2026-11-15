@@ -1,17 +1,18 @@
 //! The decoding of an inline object-type annotation (`__inlobj(..)`).
 //! Moved out of [`super`].
 
-use std::collections::HashMap;
+use std::collections::BTreeMap;
 
 /// Chunk 793 — decode an inline object-type annotation
 /// (`__inlobj(f:ann|...)`, optionally in a nullish marker)
-/// into its field→annotation map; `None` for any other ann shape.
+/// into its field→annotation map, in name order (callers walk it and
+/// intern keys as they go); `None` for any other ann shape.
 /// Splits on the checker's own `check_type_ann::split_top_pipe`, so
 /// the two readers of this encoding cannot drift apart. The private
 /// copy this replaced nested parens only, which cut a field spelled
 /// with a multi-argument generic (`{ m: Map<string, number> }` →
 /// `__inlobj(m:Map<string|number>)`) in half.
-pub(crate) fn parse_inlobj_field_anns(ann: &str) -> Option<HashMap<String, String>> {
+pub(crate) fn parse_inlobj_field_anns(ann: &str) -> Option<BTreeMap<String, String>> {
     let fields = inlobj_fields(ann)?;
     Some(fields.into_iter().map(|(k, _, a)| (k, a)).collect())
 }

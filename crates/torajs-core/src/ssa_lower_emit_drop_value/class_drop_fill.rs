@@ -126,7 +126,7 @@ fn test_root(f: &mut ssa::Function, prelude: BlockId) {
 /// reached, the test's compare and the loads, masks and addresses that
 /// fed it. A release fn is not optimized further, so nothing else
 /// would.
-fn sweep(f: &mut ssa::Function) {
+pub(crate) fn sweep(f: &mut ssa::Function) {
     let mut reached = vec![false; f.blocks.len()];
     let mut work = vec![0usize];
     while let Some(b) = work.pop() {

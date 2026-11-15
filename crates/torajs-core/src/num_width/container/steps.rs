@@ -27,12 +27,14 @@ pub(in crate::num_width) fn generator_step_unions(a: &mut Analysis) {
     let mut fn_names: Vec<String> = a.fn_params.keys().cloned().collect();
     fn_names.sort();
     let mut unions: Vec<(SlotKeyId, SlotKeyId)> = Vec::new();
-    let factories: Vec<(String, String)> = a
+    let mut factories: Vec<(String, String)> = a
         .ast
         .generator_factory_classes
         .iter()
         .map(|(f, c)| (f.clone(), c.clone()))
         .collect();
+    // by name: the keys these ask for are interned in this order
+    factories.sort();
     for (factory, class) in factories {
         let fr = a.keys.ret(&factory);
         let elem = a.keys.elem(fr);

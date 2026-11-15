@@ -246,7 +246,10 @@ impl Analysis<'_> {
             return;
         }
         let ast = self.ast;
-        for ((class, prop), _) in ast.accessor_getters.iter().filter(|(_, f)| *f == fname) {
+        let mut rows: Vec<_> = ast.accessor_getters.iter().collect();
+        rows.retain(|(_, f)| *f == fname);
+        rows.sort();
+        for ((class, prop), _) in rows {
             let ret = self.keys.ret(fname);
             self.promise_getter_union(self.keys.class(class), prop.clone(), ret);
         }

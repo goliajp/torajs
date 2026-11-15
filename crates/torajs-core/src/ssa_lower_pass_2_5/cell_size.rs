@@ -39,6 +39,7 @@ use crate::ssa_lower_intrinsics_obj_capture::{OBJ_DROP_SIZED_SYM, OBJ_FREE_CELL_
 
 use super::cell_release::{Slots, wider_cells};
 use super::cell_slot_flow::{env_layouts, is_prefix, open_sids, open_sids_both};
+use super::tag_gates::outline::{Built, Late};
 
 const OBJ_ALLOC: &str = "__torajs_obj_alloc";
 
@@ -55,17 +56,23 @@ fn cell_bytes(n_fields: usize) -> usize {
 /// tests the module proves are settled (`drop_proofs`), which read the
 /// open sids over the functions that run: those scans are shared with
 /// the ones over every function the frees read. A linked unit's bodies
-/// stand aside meanwhile (`unit_code`).
+/// stand aside meanwhile (`unit_code`). Last, the drops that kept their
+/// tag test go out of line (`tag_gates::outline`, built from `built`).
 pub(crate) fn settle(
     module: &mut Module,
     captures: &HashMap<String, Vec<(String, Type, bool)>>,
     ast: &crate::ast::Ast,
     facts: &crate::ssa_lower::proofs::ProgramFacts,
-    drop_hooks: &crate::ssa_lower_emit_drop_value::class_drop_fill::DropHooks,
+    built: Built<'_>,
 ) -> Vec<crate::ssa::StructId> {
     let hidden = super::unit_code::hide(module);
-    let out = settle_seen(module, captures, ast, facts, drop_hooks);
+    let mut late = Late::default();
+    let out = settle_seen(module, captures, ast, facts, built.0, &mut late);
+    if out.is_empty() {
+        super::tag_gates::outline::run(module, &late, built);
+    }
     super::unit_code::restore(module, hidden);
+    super::tag_gates::settle_unit(module, &built.0.tags);
     out
 }
 
@@ -75,13 +82,14 @@ fn settle_seen(
     ast: &crate::ast::Ast,
     facts: &crate::ssa_lower::proofs::ProgramFacts,
     drop_hooks: &crate::ssa_lower_emit_drop_value::class_drop_fill::DropHooks,
+    late: &mut Late,
 ) -> Vec<crate::ssa::StructId> {
     let envs = env_layouts(module, captures, &ast.widen_clone_origin);
-    let unsettled = settle_alloc_sizes_to_rows(module);
+    late.unsettled = settle_alloc_sizes_to_rows(module);
     let watch = super::pin_facts::Watch::of(module, &drop_hooks.class_sids);
     let sites = super::drop_proofs::inline_sites(module);
     let asked = (watch.is_some() || !sites.is_empty(), facts.ctor_runs_code);
-    let ((open, widens), flow) = match super::drop_proofs::asleep(module, ast, drop_hooks, asked) {
+    let ((all, widens), flow) = match super::drop_proofs::asleep(module, ast, drop_hooks, asked) {
         Some(asleep) => {
             let b = open_sids_both(module, &envs, &asleep, watch);
             let flow = Some(((b.open, b.widens, b.skip), b.pins.zip(b.scanned)));
@@ -89,14 +97,19 @@ fn settle_seen(
         }
         None => (open_sids(module, &envs), None),
     };
-    let disagree = settle_typed_frees(module, &unsettled, ast, facts, &open);
+    late.holds = super::tag_gates::holds(&module.struct_layouts, &widens, &all);
+    late.open = all;
+    let (open, holds) = (&late.open, &late.holds);
+    late.kept = super::tag_gates::settle(module, |s| holds[s as usize], &drop_hooks.tags, |_| true);
+    let disagree = settle_typed_frees(module, late, ast, facts);
     if !disagree.is_empty() {
         return disagree;
     }
     let wider = wider_cells(module.struct_layouts.len(), &widens);
-    let slots = Slots::new(&open, &wider);
+    let slots = Slots::new(open, &wider);
     let Some((flow, pins)) = flow else {
-        super::call_holds::settle(module, slots, None);
+        let moved = super::call_holds::settle(module, slots, None);
+        super::tag_gates::renumber(&mut late.kept, &moved);
         return disagree;
     };
     let asked = pins.as_ref().map_or(Vec::new(), |(w, _)| w.sids());
@@ -107,7 +120,9 @@ fn settle_seen(
     // reach only while no class instance reaches it; the census
     // reads the holds' releases as any other, so they settle first
     let asleep = seals.is_ok().then_some(asleep.as_slice());
-    super::call_holds::settle(module, slots, asleep);
+    late.seals = seals.as_ref().ok().cloned();
+    let moved = super::call_holds::settle(module, slots, asleep);
+    super::tag_gates::renumber(&mut late.kept, &moved);
     // the census reads the release fns once their settled tests'
     // dead legs are gone, so it runs after them; the store bases
     // the scan recorded before still hold, since settling only
@@ -135,11 +150,27 @@ fn settle_seen(
 /// by what the cell says of itself instead.
 fn settle_typed_frees(
     module: &mut Module,
-    unsettled: &HashSet<usize>,
+    late: &Late,
     ast: &crate::ast::Ast,
     facts: &crate::ssa_lower::proofs::ProgramFacts,
-    open: &[bool],
 ) -> Vec<crate::ssa::StructId> {
+    let strict = super::value_class_check::strict();
+    let disagree = super::value_class_check::report(module, ast, facts, &late.open, strict);
+    if !disagree.is_empty() {
+        // the module lowers again without them
+        return disagree;
+    }
+    // elements a cell the leaf walk would not release whole can stand
+    // in for go by their own headers; the value-class check above read
+    // the kernel's name, and the element walk reads the same slots
+    let own = super::tag_gates::Holds::Own;
+    super::tag_gates::settle_arrays(module, |s| late.holds[s as usize] != own, |_| true);
+    settle_frees(module, 0, late);
+    disagree
+}
+
+/// [`settle_typed_frees`] over the functions from index `from` on.
+pub(super) fn settle_frees(module: &mut Module, from: usize, late: &Late) {
     let find = |name: &str| {
         let at = module.funcs.iter().position(|f| f.name == name)?;
         Some(FuncId(at as u32))
@@ -153,15 +184,9 @@ fn settle_typed_frees(
     .into_iter()
     .filter_map(|(s, b)| Some((find(s)?, find(b)?)))
     .collect();
-    let strict = super::value_class_check::strict();
-    let disagree = super::value_class_check::report(module, ast, facts, open, strict);
-    if !disagree.is_empty() {
-        // the module lowers again without them
-        return disagree;
-    }
     let layouts = &module.struct_layouts;
     let mut admits_wider: HashMap<i64, bool> = HashMap::new();
-    for f in &mut module.funcs {
+    for f in &mut module.funcs[from..] {
         for inst in f.blocks.iter_mut().flat_map(|b| &mut b.insts) {
             let InstKind::Call(fid, args) = &mut inst.kind else {
                 continue;
@@ -176,7 +201,7 @@ fn settle_typed_frees(
             let wider = *admits_wider
                 .entry(sid)
                 .or_insert_with(|| admits_wider_cell(layouts, sid as usize));
-            if wider || open[sid as usize] || unsettled.contains(&(sid as usize)) {
+            if wider || late.open[sid as usize] || late.unsettled.contains(&(sid as usize)) {
                 args.truncate(1);
                 *fid = twin;
             } else {
@@ -184,7 +209,6 @@ fn settle_typed_frees(
             }
         }
     }
-    disagree
 }
 
 /// True when some layout extends `sid`'s by field-name prefix into

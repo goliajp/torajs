@@ -92,7 +92,8 @@ pub(crate) fn synthesize_promise_thunks(
         twin_run: None,
     };
     // fn name → user param names (mirrors the analysis fn_params with
-    // the lifted-closure `__env` slot stripped) plus the number-domain
+    // the lifted-closure `__env` and receiver slots stripped, the
+    // params `callback_params` names) plus the number-domain
     // gates for the first param / ret faces (same gate as the
     // analysis-side promise_chain_wiring — non-number faces never
     // join the width class, so querying them would be meaningless).
@@ -110,6 +111,9 @@ pub(crate) fn synthesize_promise_thunks(
         {
             let lifted = params.first().is_some_and(|p| p.name == "__env");
             let user = &params[usize::from(lifted)..];
+            // a receiver-first body's `this` is no value the job hands over
+            let recv = user.first().is_some_and(|p| p.name == "__this");
+            let user = &user[usize::from(recv)..];
             let names: Vec<&str> = user.iter().map(|p| p.name.as_str()).collect();
             let p_num = user
                 .first()

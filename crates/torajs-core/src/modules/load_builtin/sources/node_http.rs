@@ -1,7 +1,8 @@
 //! The source of the built-in `http` module, part one: the event loop
-//! over the socket kernels, the coded errors, `IncomingMessage` and the
-//! two tables. Written in TypeScript over `node:events` and
-//! `node:stream` and compiled with the program that imports it;
+//! over the socket kernels, the coded errors and `IncomingMessage`
+//! ([`super::node_http_tables`] holds the two tables). Written in
+//! TypeScript over `node:events` and `node:stream` and compiled with
+//! the program that imports it;
 //! [`super::node_http_outgoing`] holds `OutgoingMessage` and the header
 //! checks, [`super::node_http_server`] `Server` and `ServerResponse`,
 //! [`super::node_http_client`] `ClientRequest`, `request`, `get` and
@@ -244,8 +245,6 @@ export class IncomingMessage extends Readable {
   url: string | undefined = undefined;
   statusCode: number | undefined = undefined;
   statusMessage: string | undefined = undefined;
-  headers: Record<string, any> = {};
-  headersDistinct: Record<string, string[]> = {};
   rawHeaders: string[] = [];
   trailers: Record<string, any> = {};
   rawTrailers: string[] = [];
@@ -253,6 +252,10 @@ export class IncomingMessage extends Readable {
   aborted: boolean = false;
   socket: __Socket | null = null;
   __keepAlive: boolean = false;
+  // `headers` and `headersDistinct` as Node keeps them: built from
+  // rawHeaders on the first read, replaced by an assignment
+  __headers: Record<string, any> | null = null;
+  __headersDistinct: Record<string, string[]> | null = null;
 
   constructor() {
     super();
@@ -260,33 +263,63 @@ export class IncomingMessage extends Readable {
 
   _read(size: number): void {}
 
+  get headers(): Record<string, any> {
+    const got = this.__headers;
+    if (got !== null) return got;
+    const dst: Record<string, any> = {};
+    const raw = this.rawHeaders;
+    for (let i = 0; i + 1 < raw.length; i += 2) {
+      const key = raw[i].toLowerCase();
+      const value = raw[i + 1];
+      const had = dst[key];
+      if (had === undefined) {
+        if (key === "set-cookie") dst[key] = [value];
+        else dst[key] = value;
+      } else if (key === "set-cookie") {
+        had.push(value);
+      } else if (key === "cookie") {
+        dst[key] = had + "; " + value;
+      } else if (__SINGLE.indexOf(key) < 0) {
+        dst[key] = had + ", " + value;
+      }
+    }
+    this.__headers = dst;
+    return dst;
+  }
+
+  set headers(value: Record<string, any>) {
+    this.__headers = value;
+  }
+
+  get headersDistinct(): Record<string, string[]> {
+    const got = this.__headersDistinct;
+    if (got !== null) return got;
+    const dst: Record<string, string[]> = {};
+    const raw = this.rawHeaders;
+    for (let i = 0; i + 1 < raw.length; i += 2) {
+      const key = raw[i].toLowerCase();
+      const seen = dst[key];
+      if (seen === undefined) dst[key] = [raw[i + 1]];
+      else seen.push(raw[i + 1]);
+    }
+    this.__headersDistinct = dst;
+    return dst;
+  }
+
+  set headersDistinct(value: Record<string, string[]>) {
+    this.__headersDistinct = value;
+  }
+
   // a message event's fields from `at` on: version, keep-alive, body
-  // length, then the name and value pairs; the body is the kernels'
-  // until the next event is taken
+  // length, then the name and value pairs, kept raw; the body is the
+  // kernels' until the next event is taken
   __fill(ev: string[], at: number): void {
     this.httpVersion = ev[at];
     this.httpVersionMinor = ev[at] === "1.0" ? 0 : 1;
     this.__keepAlive = ev[at + 1] === "1";
     for (let i = at + 3; i + 1 < ev.length; i += 2) {
-      const name = ev[i];
-      const value = ev[i + 1];
-      this.rawHeaders.push(name);
-      this.rawHeaders.push(value);
-      const key = name.toLowerCase();
-      const seen = this.headersDistinct[key];
-      if (seen === undefined) this.headersDistinct[key] = [value];
-      else seen.push(value);
-      const had = this.headers[key];
-      if (had === undefined) {
-        if (key === "set-cookie") this.headers[key] = [value];
-        else this.headers[key] = value;
-      } else if (key === "set-cookie") {
-        had.push(value);
-      } else if (key === "cookie") {
-        this.headers[key] = had + "; " + value;
-      } else if (__SINGLE.indexOf(key) < 0) {
-        this.headers[key] = had + ", " + value;
-      }
+      this.rawHeaders.push(ev[i]);
+      this.rawHeaders.push(ev[i + 1]);
     }
     const n = Number(ev[at + 2]);
     if (n > 0) {
@@ -309,46 +342,4 @@ function __fillMessage(msg: IncomingMessage, ev: string[], at: number): void {
   msg.__fill(ev, at);
 }
 
-export const METHODS: string[] = [
-  "ACL", "BIND", "CHECKOUT", "CONNECT", "COPY", "DELETE", "GET", "HEAD", "LINK", "LOCK",
-  "M-SEARCH", "MERGE", "MKACTIVITY", "MKCALENDAR", "MKCOL", "MOVE", "NOTIFY", "OPTIONS",
-  "PATCH", "POST", "PROPFIND", "PROPPATCH", "PURGE", "PUT", "QUERY", "REBIND", "REPORT",
-  "SEARCH", "SOURCE", "SUBSCRIBE", "TRACE", "UNBIND", "UNLINK", "UNLOCK", "UNSUBSCRIBE",
-];
-
-export const STATUS_CODES: Record<string, string> = {
-  "100": "Continue", "101": "Switching Protocols", "102": "Processing", "103": "Early Hints",
-  "200": "OK", "201": "Created", "202": "Accepted", "203": "Non-Authoritative Information",
-  "204": "No Content", "205": "Reset Content", "206": "Partial Content", "207": "Multi-Status",
-  "208": "Already Reported", "226": "IM Used", "300": "Multiple Choices",
-  "301": "Moved Permanently", "302": "Found", "303": "See Other", "304": "Not Modified",
-  "305": "Use Proxy", "307": "Temporary Redirect", "308": "Permanent Redirect",
-  "400": "Bad Request", "401": "Unauthorized", "402": "Payment Required", "403": "Forbidden",
-  "404": "Not Found", "405": "Method Not Allowed", "406": "Not Acceptable",
-  "407": "Proxy Authentication Required", "408": "Request Timeout", "409": "Conflict",
-  "410": "Gone", "411": "Length Required", "412": "Precondition Failed",
-  "413": "Payload Too Large", "414": "URI Too Long", "415": "Unsupported Media Type",
-  "416": "Range Not Satisfiable", "417": "Expectation Failed", "418": "I'm a Teapot",
-  "421": "Misdirected Request", "422": "Unprocessable Entity", "423": "Locked",
-  "424": "Failed Dependency", "425": "Too Early", "426": "Upgrade Required",
-  "428": "Precondition Required", "429": "Too Many Requests",
-  "431": "Request Header Fields Too Large", "451": "Unavailable For Legal Reasons",
-  "500": "Internal Server Error", "501": "Not Implemented", "502": "Bad Gateway",
-  "503": "Service Unavailable", "504": "Gateway Timeout", "505": "HTTP Version Not Supported",
-  "506": "Variant Also Negotiates", "507": "Insufficient Storage", "508": "Loop Detected",
-  "509": "Bandwidth Limit Exceeded", "510": "Not Extended",
-  "511": "Network Authentication Required",
-};
-
-export const maxHeaderSize: number = 16384;
-
-// there is no pool of parsers to size; the argument is checked as Node does
-export function setMaxIdleHTTPParsers(max: number): void {
-  if (typeof max !== "number") {
-    throw new __HttpTypeError('The "max" argument must be of type number. Received ' + typeof max, "ERR_INVALID_ARG_TYPE");
-  }
-  if (!Number.isInteger(max) || max < 1) {
-    throw new __HttpRangeError('The value of "max" is out of range. It must be >= 1 && <= 9007199254740991. Received ' + String(max), "ERR_OUT_OF_RANGE");
-  }
-}
 "#;

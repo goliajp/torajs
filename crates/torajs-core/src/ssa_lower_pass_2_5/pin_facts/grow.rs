@@ -61,6 +61,7 @@ pub(in crate::ssa_lower_pass_2_5) const READ_ONLY: &[&str] = &[
     "__torajs_obj_props_drop_slow",
     "__torajs_obj_buffer_slow",
     "__torajs_obj_drop_rc",
+    "__torajs_value_drop_heap",
     "__torajs_cycle_buffer",
     "__torajs_weakref_target_dying",
     "__torajs_i64_to_str",

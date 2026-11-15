@@ -221,3 +221,44 @@ fn a_decode_behind_an_adapters_layout_test_is_exact() {
     build(&mut m, "plain", Type::Arr(a), Some(FuncId(5)));
     assert_eq!(open(&m), vec![false, false, true]);
 }
+
+/// A typed catch's take and an object cast with no crossing flag answer
+/// a cell of the slot's layout or of one extending it: exact, with the
+/// extending layout a path into the slot. The cast reading crossing
+/// flags, or any other runtime answer, opens.
+#[test]
+fn a_typed_catchs_take_and_a_plain_object_cast_are_exact() {
+    let run = |name: &str, ret: Type| {
+        let mut m = module();
+        let callee = FuncId(m.funcs.len() as u32);
+        m.funcs.push(Function::new(name, ret));
+        body(&mut m, |f, entry| {
+            let slot = f.append_inst(
+                entry,
+                InstKind::Alloca(Type::Obj(StructId(0))),
+                Type::Ptr,
+                None,
+            );
+            let v = f.append_inst(entry, InstKind::Call(callee, vec![]), ret, None);
+            f.append_void(
+                entry,
+                InstKind::Store(Operand::Value(v), Operand::Value(slot), 0),
+            );
+        });
+        open_sids(&m, &EnvLayouts::new())
+    };
+    use crate::ssa_lower_intrinsics_any_cast::{MEMBERS_CAST, OPEN_CAST};
+    let obj = Type::Obj(StructId(0));
+    for (name, ret) in [
+        ("__torajs_throw_take", Type::I64),
+        ("__torajs_anyv_cast_obj", obj),
+        (MEMBERS_CAST, obj),
+    ] {
+        let (open, widens) = run(name, ret);
+        assert_eq!(open, vec![false, false, false], "{name}");
+        assert!(widens.contains(&(StructId(1), StructId(0))), "{name}");
+    }
+    for (name, ret) in [(OPEN_CAST, obj), ("__torajs_throw_take_tag", Type::I64)] {
+        assert_eq!(run(name, ret).0, vec![true, false, false], "{name}");
+    }
+}

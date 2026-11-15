@@ -1,0 +1,16 @@
+raw: ["X-Multi=a","X-Multi=b","X-Multi=c","Content-Type=text/plain","Content-Type=text/html","Cookie=a=1; b=2","X-One=1","X-CASE=Upper"]
+distinct first: ["a","b","c"] ["text/plain","text/html"] ["a=1; b=2"]
+multi: a, b, c
+content-type: text/plain
+cookie: a=1; b=2
+one: 1 case: Upper
+keys: ["x-multi","content-type","cookie","x-one","x-case"]
+same object: true true
+mutation kept: kept
+after assign: {"replaced":"yes"}
+distinct after assign: {"replaced":["yes"]}
+raw untouched: 8
+set-cookie: ["s=1","s=2"]
+x-r: p, q
+distinct set-cookie: ["s=1","s=2"]
+distinct x-r: ["p","q"]

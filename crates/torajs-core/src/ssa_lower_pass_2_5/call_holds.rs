@@ -62,11 +62,17 @@ use judge::{Body, Judge};
 /// hold besides their own cells, over every function
 /// (`cell_release::Slots`); `asleep`, when given,
 /// the functions the runtime never enters (`drop_proofs::asleep`, read
-/// while no class instance reaches the runtime).
-pub(crate) fn settle(module: &mut Module, slots: Slots<'_>, asleep: Option<&[bool]>) {
+/// while no class instance reaches the runtime). Answers, for each
+/// function that lost blocks, where each of its blocks went
+/// (`u32::MAX`: gone).
+pub(crate) fn settle(
+    module: &mut Module,
+    slots: Slots<'_>,
+    asleep: Option<&[bool]>,
+) -> HashMap<FuncId, Vec<u32>> {
     let holds = std::mem::take(&mut module.call_holds);
     if holds.is_empty() {
-        return;
+        return HashMap::new();
     }
     let pieces: HashMap<FuncId, Vec<bool>> = (holds.iter())
         .map(|(fid, hs)| {
@@ -101,7 +107,11 @@ pub(crate) fn settle(module: &mut Module, slots: Slots<'_>, asleep: Option<&[boo
         })
         .collect();
     drop(judge);
+    let mut moved = HashMap::new();
     for ((fid, hs), keep) in holds.iter().zip(verdicts) {
-        guards::settle(&mut module.funcs[fid.0 as usize], hs, &keep);
+        if let Some(to) = guards::settle(&mut module.funcs[fid.0 as usize], hs, &keep) {
+            moved.insert(*fid, to);
+        }
     }
+    moved
 }

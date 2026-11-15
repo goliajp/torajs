@@ -4,7 +4,7 @@
 
 use super::paths::elem_obj;
 use super::{Scan, is_prefix};
-use crate::ssa::{Module, Operand, StructId, Type, ValueId};
+use crate::ssa::{FuncId, Module, Operand, StructId, Type, ValueId};
 use crate::ssa_lower::OBJ_HEADER_SIZE;
 
 use super::super::any_holds::Holds;
@@ -63,6 +63,12 @@ impl Scan<'_> {
             Operand::ConstPtrNull | Operand::ConstI64(0) => true,
             Operand::Value(id) => match self.f.value_type(*id) {
                 Type::Obj(t) => self.lays(sid, t),
+                _ if self.proven.answered(*id) => {
+                    self.paths
+                        .borrow_mut()
+                        .entered_blind(self.module, Type::Obj(sid));
+                    true
+                }
                 _ => match self.holds.eval(self.fid, v) {
                     Holds::Cells(ts) => ts.into_iter().all(|t| self.lays(sid, t)),
                     Holds::Unknown => false,
@@ -122,6 +128,17 @@ impl Scan<'_> {
 
     pub(super) fn elem_obj(&self, ty: Type) -> Option<StructId> {
         elem_obj(self.module, ty)
+    }
+
+    /// A call of `fid` answering a value of type `slot` answers an
+    /// exact one ([`super::proven::EXACT`]), recording every layout
+    /// extending `slot` as a path into it as [`Self::proven_fit`] does.
+    pub(super) fn exact_answer(&self, fid: &FuncId, slot: Type) -> bool {
+        let exact = self.fits.1.contains(fid);
+        if exact {
+            self.paths.borrow_mut().entered_blind(self.module, slot);
+        }
+        exact
     }
 
     /// `bits` are the bits of an `any` a test answered for before this

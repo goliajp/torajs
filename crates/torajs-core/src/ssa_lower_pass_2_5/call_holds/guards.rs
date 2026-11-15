@@ -23,7 +23,9 @@ fn pieces(h: &CallHold) -> impl Iterator<Item = &HoldGuard> {
 }
 
 /// Keeps the pieces of the holds `keep` marks and removes the rest.
-pub(super) fn settle(f: &mut Function, holds: &[CallHold], keep: &[bool]) {
+/// Answers where each block went when blocks were removed, `u32::MAX`
+/// for one removed or merged into the block before its guard.
+pub(super) fn settle(f: &mut Function, holds: &[CallHold], keep: &[bool]) -> Option<Vec<u32>> {
     let mut guards: Vec<(HoldGuard, bool)> = (holds.iter().zip(keep))
         .flat_map(|(h, k)| pieces(h).map(move |g| (*g, *k)))
         .collect();
@@ -62,14 +64,12 @@ pub(super) fn settle(f: &mut Function, holds: &[CallHold], keep: &[bool]) {
         dead[join] = true;
         home[join] = at;
     }
-    if dead.contains(&true) {
-        drop_blocks(f, &dead);
-    }
+    dead.contains(&true).then(|| drop_blocks(f, &dead))
 }
 
 /// Removes the blocks `dead` marks, which nothing live enters, and
-/// numbers the rest in their order.
-fn drop_blocks(f: &mut Function, dead: &[bool]) {
+/// numbers the rest in their order, answering each block's new number.
+fn drop_blocks(f: &mut Function, dead: &[bool]) -> Vec<u32> {
     let mut to = vec![u32::MAX; dead.len()];
     let mut next = 0;
     for (b, d) in dead.iter().enumerate() {
@@ -97,4 +97,5 @@ fn drop_blocks(f: &mut Function, dead: &[bool]) {
             Terminator::Ret(_) | Terminator::Unreachable => {}
         }
     }
+    to
 }
