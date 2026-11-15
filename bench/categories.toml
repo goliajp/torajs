@@ -145,7 +145,7 @@ cases = [
 
 [categories.closure]
 weight = 4
-cases = ["closure-counter", "closure-counter-renamed", "closure-pipeline-1m"]
+cases = ["closure-counter", "closure-counter-renamed", "closure-pipeline-1m", "closure-counter-factory"]
 
 [categories.generator]
 weight = 4
