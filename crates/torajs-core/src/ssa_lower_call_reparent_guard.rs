@@ -197,22 +197,19 @@ fn method_call_shape(
     callee: ExprId,
     args: &[ExprId],
 ) -> Option<(ExprId, String, Vec<ExprId>)> {
-    // a demoted rewrite wears its member-call shape again: its first
-    // argument is a user argument, and the receiver is the member's
+    // a rewrite that stands (a demoted one wears its member-call shape
+    // again): the receiver leads its arguments, and the rest are the
+    // user's, padded with the class's defaults the alt never gets
     if let Some(alt) = ctx.ast.speculative_cm_rewrites.get(&eid)
         && !crate::check_monomorph_clone_tables::restored(ctx.ast, eid, *alt)
     {
-        let Expr::Call {
-            callee: member,
-            args: user_args,
-        } = ctx.ast.get_expr(*alt)
-        else {
+        let Expr::Call { callee: member, .. } = ctx.ast.get_expr(*alt) else {
             return None;
         };
         let Expr::Member { name, .. } = ctx.ast.get_expr(*member) else {
             return None;
         };
-        return Some((*args.first()?, name.clone(), user_args.clone()));
+        return Some((*args.first()?, name.clone(), args.get(1..)?.to_vec()));
     }
     // `this.m()` inside a method: rewritten the same way, recorded
     // apart (no demotion decision exists for it). A method reached

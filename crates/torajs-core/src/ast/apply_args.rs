@@ -390,8 +390,15 @@ pub fn apply_default_args(ast: &mut Ast) {
     if fn_defaults.is_empty() && method_defaults.is_empty() {
         return;
     }
+    // the member-call shape a by-name `__cm_` rewrite keeps aside is
+    // only used once the checker finds the receiver is no instance of
+    // that class, and then the class's defaults are not the callee's
+    let alts: HashSet<ExprId> = ast.speculative_cm_rewrites.values().copied().collect();
     let n = ast.exprs.len();
     for i in 0..n {
+        if alts.contains(&ExprId(i as u32)) {
+            continue;
+        }
         if let Expr::Call { callee, args } = &ast.exprs[i] {
             // A call carrying a spread arg has an unknown runtime arg
             // count — padding it would push the spread out of trailing
