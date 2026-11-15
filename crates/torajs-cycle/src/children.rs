@@ -121,73 +121,8 @@ pub(crate) unsafe fn for_each_child(p: *mut c_void, mut f: impl FnMut(u64, *mut 
     } else if let Some(off) =
         crate::layout_bag::bag_only_props_off(unsafe { (*(p as *const HeapHeader)).type_tag })
     {
-        // Date / RegExp / Promise / the buffer family / the three
-        // iterator cells — the lazy expando dict at the shape's own
-        // offset. What is left after the arms below (compiled
-        // program, buffer bytes, a promise's callback records) is
-        // the destructor's, which `defer::finalize_all` runs on the
-        // corpse.
-        let props = unsafe { *((p as *const u8).add(off) as *const *mut c_void) };
-        if !props.is_null() {
-            f(PROPS_SLOT_INDEX, props);
-        }
-        // Map and Set own two more references per entry. Key and
-        // value are separate edges even when they are the same cell.
         let tag = unsafe { (*(p as *const HeapHeader)).type_tag };
-        if tag == crate::layout_bag::TAG_PROMISE {
-            // settled value, reaction env, parked derived cells
-            unsafe { crate::promise::for_each_promise_child(p, &mut f) };
-        }
-        if crate::iter_src::is_iter_helper(tag) {
-            // §27.1.4.x helper — four owned AnyValue slots. A helper
-            // whose callback closes over the helper is a ring, and so
-            // is `it.flatMap(f)` where `f` yields something reaching
-            // back; the immediate filter drops `take`/`drop`'s count.
-            for i in 0..crate::iter_src::HELPER_CHILD_COUNT {
-                let child = unsafe { crate::iter_src::helper_child_at(p, i) };
-                if !child.is_null() {
-                    f(i, child);
-                }
-            }
-        }
-        if crate::iter_src::is_iter_cell(tag) {
-            // A stateful iterator holds a strong reference to what it
-            // walks, so that iteration outlives the caller's binding.
-            // `const it = a.values(); a.push(it)` is a two-cell ring.
-            let src = unsafe { crate::iter_src::iter_src(p) };
-            if !src.is_null() {
-                f(crate::iter_src::ITER_SRC_SLOT, src);
-            }
-        }
-        if crate::view_buffer::is_view_cell(tag) {
-            // A TypedArray or DataView owns the ArrayBuffer it reads
-            // through, and an expando on that buffer naming the view
-            // closes the ring. The buffer's own bytes are not a cell
-            // and stay the destructor's.
-            let buf = unsafe { crate::view_buffer::view_buffer(p) };
-            if !buf.is_null() {
-                f(crate::view_buffer::VIEW_BUFFER_SLOT, buf);
-            }
-        }
-        if tag == crate::finreg::TAG_FINREG {
-            // The cleanup callback and every cell's held value; a
-            // cell's target and token are observed, not owned.
-            for i in 0..unsafe { crate::finreg::finreg_child_count(p) } {
-                let child = unsafe { crate::finreg::finreg_child_at(p, i) };
-                if !child.is_null() {
-                    f(i, child);
-                }
-            }
-        }
-        if matches!(tag, TAG_MAP | TAG_SET) {
-            let n = unsafe { crate::map::map_child_count(p) };
-            for i in 0..n {
-                let child = unsafe { crate::map::map_child_at(p, i) };
-                if !child.is_null() {
-                    f(i, child);
-                }
-            }
-        }
+        unsafe { crate::layout_bag::for_each_bag_child(p, tag, off, &mut f) };
     } else {
         // TAG_ARR — element slots only when the kind guarantees
         // walkable bits (a scalar-kind array reaches here for its

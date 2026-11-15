@@ -44,7 +44,7 @@ use crate::ast::{Expr, ExprId, Stmt};
 use crate::ssa::{InstKind, Operand, Type};
 use crate::ssa_lower::LowerCtx;
 
-mod boxes;
+pub(crate) mod boxes;
 
 use boxes::open_box;
 pub(crate) use boxes::{ForwardBoxes, here, note_capture_site, open_case_block_box};
