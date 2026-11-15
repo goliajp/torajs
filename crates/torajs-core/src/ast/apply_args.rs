@@ -13,7 +13,7 @@
 //! `torajs_core::ast::apply_default_args` (the `pub use` in ast.rs).
 
 use super::{Ast, Expr, ExprId, PropKey, Stmt};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 pub(crate) use super::apply_args_table::{collect_fn_defaults, peel_hidden_params};
 
@@ -233,6 +233,36 @@ fn class_method_defaults(
     rows
 }
 
+/// RFC 20260714-t262-top-clusters 刀 1a — obj-literal method fields
+/// (`{ m(x = 5) {} }` lifts to a Closure-valued field) join the
+/// Member-callee padding table by field name: `o.m()` has no
+/// FnDecl-named call site, and the field-closure dispatch never fires
+/// call-site defaults. Same merge rule as the `__cm_` grouping.
+fn merge_objlit_method_defaults(
+    ast: &Ast,
+    fn_defaults: &HashMap<String, Vec<Option<ExprId>>>,
+    method_defaults: &mut HashMap<String, Vec<Option<ExprId>>>,
+    method_conflict: &mut HashSet<String>,
+) {
+    for e in &ast.exprs {
+        let Expr::ObjectLit { fields } = e else {
+            continue;
+        };
+        for (fname, target) in fields.iter().filter_map(|p| named_method(ast, p)) {
+            let Some(defaults) = fn_defaults.get(&target) else {
+                continue;
+            };
+            merge_method_defaults(
+                ast,
+                fname,
+                defaults.clone(),
+                method_defaults,
+                method_conflict,
+            );
+        }
+    }
+}
+
 pub fn apply_default_args(ast: &mut Ast) {
     let fn_defaults = super::apply_args_table::collect_default_tables(ast);
     // Sibling-shape Member calls (`obj.method(args)`) survive desugar
@@ -268,29 +298,12 @@ pub fn apply_default_args(ast: &mut Ast) {
             &mut method_conflict,
         );
     }
-    // RFC 20260714-t262-top-clusters 刀 1a — obj-literal method
-    // fields (`{ m(x = 5) {} }` lifts to a Closure-valued field)
-    // join the Member-callee padding table by field name: `o.m()`
-    // has no FnDecl-named call site, and the field-closure dispatch
-    // never fires call-site defaults. Same merge rule as the
-    // `__cm_` grouping above.
-    for e in &ast.exprs {
-        let Expr::ObjectLit { fields } = e else {
-            continue;
-        };
-        for (fname, target) in fields.iter().filter_map(|p| named_method(ast, p)) {
-            let Some(defaults) = fn_defaults.get(&target) else {
-                continue;
-            };
-            merge_method_defaults(
-                ast,
-                fname,
-                defaults.clone(),
-                &mut method_defaults,
-                &mut method_conflict,
-            );
-        }
-    }
+    merge_objlit_method_defaults(
+        ast,
+        &fn_defaults,
+        &mut method_defaults,
+        &mut method_conflict,
+    );
 
     // Alias map: `let f = __closure_N` (or `Closure{fn_name:__closure_N}`)
     // means a call to `f(...)` should adopt `__closure_N`'s defaults.
