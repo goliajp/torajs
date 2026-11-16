@@ -28,10 +28,51 @@
 //! whether the getter's body falls through — that is `fns`, which the
 //! fixpoint is still growing — so the candidate list is by name and
 //! the `fns` test is applied at each query.
+//!
+//! A third shape is no candidate at all: an await whose operand is
+//! no promise hands the operand back unchanged, so it answers what
+//! the operand answers, and that is asked of the tables at each query
+//! too (see [`freeze`] for why it is not frozen).
 
 use super::{Analysis, sentinel_tables::SentinelTables};
-use crate::ast::{Expr, ExprId};
+use crate::ast::{Ast, Expr, ExprId};
+use crate::check::Type;
 use crate::ssa::id_hash::{HashMap, HashSet};
+
+/// Whether awaiting a value of type `t` hands the value itself back:
+/// it is no promise and cannot be one, so PromiseResolve wraps it
+/// as it is (§27.7.5.3, §27.2.1.3.2 step 8). An `any` operand, or one
+/// that may or may not be a promise, settles with whatever it holds.
+/// The one classification `awaited_width` and both sentinel
+/// predicates share; they must agree on it.
+pub(super) fn awaits_itself(t: &Type) -> bool {
+    match t {
+        Type::Promise(_) | Type::Any => false,
+        Type::Nullable(inner, _) => !matches!(**inner, Type::Promise(_)),
+        Type::Union(ts) => !ts.iter().any(|t| matches!(t, Type::Promise(_))),
+        _ => true,
+    }
+}
+
+/// The operand of the await `eid` when that await hands its operand
+/// straight back, bits unchanged: whatever the operand may carry,
+/// the await's result may carry too.
+pub(crate) fn awaited_plain_operand(
+    ast: &Ast,
+    expr_types: &std::collections::HashMap<ExprId, Type>,
+    eid: ExprId,
+) -> Option<ExprId> {
+    let Expr::Member { obj, name } = ast.get_expr(eid) else {
+        return None;
+    };
+    if name != "value" || !ast.await_value_reads.contains(&eid) {
+        return None;
+    }
+    expr_types
+        .get(obj)
+        .is_some_and(awaits_itself)
+        .then_some(*obj)
+}
 
 /// Per-expression candidates, independent of how far the sentinel
 /// tables have closed.
@@ -82,7 +123,15 @@ pub(super) fn collect_member_candidates(a: &Analysis<'_>) -> MemberCandidates {
 }
 
 /// The admission rule, against the tables as far as they are known.
-pub(super) fn hands_back_sentinel(t: &SentinelTables, eid: ExprId) -> bool {
+/// An await of an operand that is no promise answers whatever the
+/// operand answers.
+pub(super) fn hands_back_sentinel(a: &Analysis<'_>, t: &SentinelTables, eid: ExprId) -> bool {
+    candidate_hands_back(t, eid)
+        || awaited_plain_operand(a.ast, a.expr_types, eid)
+            .is_some_and(|op| super::sentinel_tables::is_sentinel_source(a, op, t))
+}
+
+fn candidate_hands_back(t: &SentinelTables, eid: ExprId) -> bool {
     t.members.awaited.contains(&eid)
         || t.members
             .getters
@@ -90,8 +139,14 @@ pub(super) fn hands_back_sentinel(t: &SentinelTables, eid: ExprId) -> bool {
             .is_some_and(|fns| fns.iter().any(|f| t.fns.contains(f)))
 }
 
-/// The same rule frozen over every member read, for `width.rs` to
-/// query per expression once the tables have closed.
+/// The candidate rule frozen over every member read, for `width.rs`
+/// to query per expression once the tables have closed.
+///
+/// An await of an operand that is no promise stays out: its width is
+/// already the operand's own (`awaited_width`, asked before this
+/// set), so an operand the tables took is F64 already, and whether
+/// the await answers is a question about its operand that only the
+/// tables' fixpoint can settle, round by round.
 pub(super) fn freeze(t: &SentinelTables) -> HashSet<ExprId> {
     let mut out: HashSet<ExprId> = t.members.awaited.iter().copied().collect();
     out.extend(
@@ -99,7 +154,7 @@ pub(super) fn freeze(t: &SentinelTables) -> HashSet<ExprId> {
             .getters
             .keys()
             .copied()
-            .filter(|eid| hands_back_sentinel(t, *eid)),
+            .filter(|eid| candidate_hands_back(t, *eid)),
     );
     out
 }

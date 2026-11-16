@@ -69,14 +69,12 @@ impl Analysis<'_> {
         };
         match self.expr_types.get(&origin)? {
             Type::Promise(_) => None,
-            Type::Any => Some(super::W::F64),
+            t if super::sentinel_member_reads::awaits_itself(t) => {
+                Some(self.width_of(origin, scope))
+            }
             // a promise or not: the operand's own width says nothing
             // of what it settles with
-            Type::Nullable(t, _) if matches!(**t, Type::Promise(_)) => Some(super::W::F64),
-            Type::Union(ts) if ts.iter().any(|t| matches!(t, Type::Promise(_))) => {
-                Some(super::W::F64)
-            }
-            _ => Some(self.width_of(origin, scope)),
+            _ => Some(super::W::F64),
         }
     }
 
