@@ -133,6 +133,15 @@ impl Analysis<'_> {
                         || crate::check::awaited::promise_or_nullish(t)
                 }) {
                     self.uf.union(&self.keys, pv, self.keys.field(ak, "value"));
+                    // the point then holds what that promise settles
+                    // with: when that is a container, the evidence
+                    // belongs on this point too, or the guarded copy
+                    // edge of a typed binding that awaits it never
+                    // activates and reads the settled object's fields
+                    // at the width of a class no write ever touched
+                    if self.settles_to_container(*a0) {
+                        self.mark_containerish(pv);
+                    }
                 } else {
                     // the point holds a container: evidence on the point
                     // itself, so the copy edge of a binding that awaits
@@ -150,9 +159,40 @@ impl Analysis<'_> {
         {
             let src_elem_pv = self.keys.field(self.keys.elem(ak), "value");
             self.combinator_wiring(name, pv, src_elem_pv);
+            if self.elems_settle_to_container(*a0) {
+                // the point that holds one source's settled container,
+                // as `resolve` marks it above
+                let held = match name {
+                    "all" => self.keys.elem(pv),
+                    "allSettled" => self.keys.field(self.keys.elem(pv), "value"),
+                    _ => pv,
+                };
+                self.mark_containerish(held);
+            }
             if matches!(name, "all" | "allSettled") {
                 self.array_combinators.push((ak, pv));
             }
+        }
+    }
+
+    /// Does the promise `eid` (or nullable promise) settle with an
+    /// object, a class instance or an array: a container whose value
+    /// point needs evidence of its own. A scalar inner is left out,
+    /// since a guarded edge must not glue scalar classes together.
+    fn settles_to_container(&self, eid: ExprId) -> bool {
+        self.expr_types
+            .get(&eid)
+            .is_some_and(|t| holds_container(&crate::check::awaited::settled_type(t.clone())))
+    }
+
+    /// [`Self::settles_to_container`] for the elements of the array a
+    /// combinator reads its source promises from.
+    fn elems_settle_to_container(&self, eid: ExprId) -> bool {
+        match self.expr_types.get(&eid).map(Type::non_nullish) {
+            Some(Type::Array(elem)) => {
+                holds_container(&crate::check::awaited::settled_type((**elem).clone()))
+            }
+            _ => false,
         }
     }
 
@@ -301,4 +341,13 @@ impl Analysis<'_> {
         self.c_edges.entry(a).or_default().push((b, false));
         self.c_edges.entry(b).or_default().push((a, false));
     }
+}
+
+/// Is `t`, nullish members aside, an object, a class instance or an
+/// array?
+fn holds_container(t: &Type) -> bool {
+    matches!(
+        t.non_nullish(),
+        Type::Struct(_) | Type::ClassRef(_) | Type::Array(_)
+    )
 }
