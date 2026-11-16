@@ -5,6 +5,12 @@ use std::cell::RefCell;
 thread_local! {
     /// What the stand-ins below were handed, in order.
     static SEEN: RefCell<Vec<(&'static str, u64)>> = const { RefCell::new(Vec::new()) };
+    /// The blocks the sized free was handed, with their sizes.
+    static FREED: RefCell<Vec<(u64, usize)>> = const { RefCell::new(Vec::new()) };
+}
+
+fn freed() -> Vec<(u64, usize)> {
+    FREED.with(|s| s.borrow_mut().drain(..).collect())
 }
 
 fn seen() -> Vec<(&'static str, u64)> {
@@ -16,7 +22,8 @@ fn note(what: &'static str, v: u64) {
 }
 
 // Test-binary stand-ins for the runtime providers (torajs-value-drop,
-// torajs-anyvalue, torajs-cycle), which unit-test binaries don't link.
+// torajs-anyvalue, torajs-cycle, torajs-mmalloc), which unit-test
+// binaries don't link.
 #[unsafe(no_mangle)]
 extern "C" fn __torajs_value_drop_heap(p: *mut c_void) {
     note("heap", p as u64);
@@ -33,6 +40,19 @@ extern "C" fn __torajs_anyv_rc_dec(v: u64) {
 extern "C" fn __torajs_cycle_buffer(p: *mut c_void) {
     note("buffer", p as u64);
     unsafe { (*(p as *mut HeapHeader)).flags |= FLAG_BUFFERED };
+}
+
+/// The sized allocator, over the global one.
+#[unsafe(no_mangle)]
+extern "C" fn __torajs_malloc(size: usize) -> *mut c_void {
+    unsafe { std::alloc::alloc(std::alloc::Layout::from_size_align(size, 8).unwrap()) }.cast()
+}
+
+#[unsafe(no_mangle)]
+extern "C" fn __torajs_free(p: *mut c_void, size: usize) {
+    FREED.with(|s| s.borrow_mut().push((p as u64, size)));
+    let layout = std::alloc::Layout::from_size_align(size, 8).unwrap();
+    unsafe { std::alloc::dealloc(p.cast(), layout) };
 }
 
 fn hdr(slot: *mut c_void) -> HeapHeader {
@@ -91,7 +111,7 @@ fn a_surviving_heap_box_offers_itself_not_its_payload() {
     assert_eq!(h.refcount, 0);
     assert_eq!(h.flags & COLOR_MASK, 0);
     assert_ne!(h.flags & FLAG_BUFFERED, 0);
-    unsafe { std::alloc::dealloc(header(slot) as *mut u8, box_layout()) };
+    unsafe { __torajs_free(header(slot) as *mut c_void, BOX_SIZE) };
 }
 
 #[test]
@@ -152,4 +172,26 @@ fn the_last_release_of_a_copy_box_frees_it_without_reading_the_payload() {
     let slot = __torajs_capture_box_alloc_copy(0x6000);
     unsafe { __torajs_capture_box_drop(slot) };
     assert_eq!(seen(), []);
+}
+
+#[test]
+fn the_copy_release_counts_down_then_frees_the_block_and_nothing_else() {
+    let slot = __torajs_capture_box_alloc_copy(0x7000);
+    let base = unsafe { header(slot) } as u64;
+    unsafe { __torajs_capture_box_inc(slot) };
+    freed();
+    unsafe { __torajs_capture_box_release_copy(slot) };
+    assert_eq!(hdr(slot).refcount, 1);
+    assert_eq!(unsafe { *(slot as *const i64) }, 0x7000);
+    assert_eq!(freed(), []);
+    unsafe { __torajs_capture_box_release_copy(slot) };
+    assert_eq!(freed(), [(base, BOX_SIZE)]);
+    assert_eq!(seen(), []);
+}
+
+#[test]
+fn the_copy_release_of_null_is_a_no_op() {
+    freed();
+    unsafe { __torajs_capture_box_release_copy(core::ptr::null_mut()) };
+    assert_eq!((seen(), freed()), (vec![], vec![]));
 }

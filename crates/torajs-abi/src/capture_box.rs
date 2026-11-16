@@ -36,9 +36,6 @@ pub const FLAG_CAPBOX_COPY: u16 = 1 << 3;
 /// Bytes in a capture box.
 pub const BOX_SIZE: usize = 16;
 
-/// Alignment of a capture box.
-pub const BOX_ALIGN: usize = 8;
-
 /// Offset of the value word from the header; the pointer compiled code
 /// holds is the box's address plus this.
 pub const VALUE_OFF: usize = HEAP_HEADER_SIZE;

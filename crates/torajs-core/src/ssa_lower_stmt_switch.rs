@@ -70,6 +70,7 @@ pub(crate) fn lower(
                 moved: false,
                 borrowed: false,
                 boxed: false,
+                copy_box: false,
                 scope_depth: ctx.scope_stack.len() - 1,
             },
         );

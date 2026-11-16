@@ -58,6 +58,7 @@ pub(in crate::ssa_lower_pass_2_5) const READ_ONLY: &[&str] = &[
     "__torajs_obj_alloc",
     "__torajs_obj_drop_sized",
     "__torajs_obj_free_cell",
+    "__torajs_capture_box_release_copy",
     "__torajs_drop_release",
     "__torajs_arr_delete_tail_guard",
     "__torajs_obj_props_drop_slow",

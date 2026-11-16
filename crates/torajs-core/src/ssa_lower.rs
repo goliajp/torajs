@@ -238,6 +238,11 @@ pub(crate) struct LocalInfo {
     /// and the program died with EXC_ARM_DA_ALIGN before its first line
     /// (rotation 639, test262 `for-in/for-of scope-body-lex-open`).
     pub(crate) boxed: bool,
+    /// The box (`boxed`) was allocated as a Copy box and keeps that
+    /// kind for life, so every release of it is inline
+    /// (`ssa_lower_drops::box_release`). Decided once, at the boxing
+    /// site; a box opened ahead of its declaration never has it.
+    pub(crate) copy_box: bool,
 }
 
 pub(crate) use crate::ssa_lower_free_helpers::{count_capture_groups, decode_env_ann};

@@ -70,6 +70,7 @@ pub(crate) struct Intrinsics {
     pub(crate) capture_box_retype: FuncId,
     pub(crate) capture_box_inc: FuncId,
     pub(crate) capture_box_drop: FuncId,
+    pub(crate) capture_box_release_copy: FuncId,
     pub(crate) obj_drop_sized: FuncId,
     pub(crate) value_drop_heap: FuncId,
     pub(crate) obj_drop_rc: FuncId,

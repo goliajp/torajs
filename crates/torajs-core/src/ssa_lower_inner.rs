@@ -167,7 +167,7 @@ fn lower_once(
     // instructions for each capture. Construction site always runs
     // before its lifted body in ast.stmts ordering: user FnDecls come
     // first, lifted `__closure_N` decls are appended to the end.
-    let mut closure_captures: HashMap<String, Vec<(String, Type, bool)>> = HashMap::new();
+    let mut closure_captures: HashMap<String, Vec<(String, Type, bool, bool)>> = HashMap::new();
     // What each construction site knew of its captures (see `LowerCtx`).
     let mut closure_capture_facts: HashMap<String, CaptureFacts> = HashMap::new();
 

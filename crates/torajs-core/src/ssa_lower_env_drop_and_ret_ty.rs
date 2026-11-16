@@ -13,13 +13,16 @@ use crate::ast::{Ast, Param, Stmt};
 use crate::ssa::{self, BinOp as SsaBinOp, IPred, InstKind, Operand, Terminator, Type};
 use crate::ssa_lower::{CLOSURE_CAP_BASE_OFF, CLOSURE_DROP_FN_OFF, CLOSURE_PROPS_OFF, Intrinsics};
 use crate::ssa_lower_body_returns_closure::body_returns_closure;
+use crate::ssa_lower_drops::emit_env_box_release;
 
 /// Build the per-closure env-drop SSA fn:
 ///   - `T-27` — conditional drop of the props dynobj (skips the
 ///     cross-TU `value_drop_heap` call when NULL, the common case).
-///   - byref captures live in refcounted capture boxes;
-///     `capture_box_drop` releases one reference, and the last one
-///     releases the payload by the kind the box records.
+///   - byref captures live in refcounted capture boxes; each releases
+///     one reference, inline for a box its boxing site knew holds a
+///     Copy payload (`ssa_lower_drops::box_release`), through
+///     `capture_box_drop` otherwise, whose last one releases the
+///     payload by the kind the box records.
 ///   - RFC 20260705 closure-capture-ownership Phase 1 — non-Copy
 ///     captures are OWNED by the env (`write_captures` moves them in,
 ///     marking the outer binding moved): release each one. `Any`
@@ -36,7 +39,7 @@ use crate::ssa_lower_body_returns_closure::body_returns_closure;
 /// Pass 1.
 pub(crate) fn synthesize_env_drop(
     name: &str,
-    cap_meta: &[(Type, bool)],
+    cap_meta: &[(Type, bool, bool)],
     self_slot: bool,
     intrinsics: &Intrinsics,
 ) -> ssa::Function {
@@ -48,10 +51,10 @@ pub(crate) fn synthesize_env_drop(
         intrinsics.closure_drop_props_slow,
         intrinsics.weakref_target_dying,
     );
-    let entry = emit_env_drop_prologue(&mut f, entry, env_pid, seams);
-    for (i, (cap_ty, is_byref)) in cap_meta.iter().enumerate() {
+    let mut entry = emit_env_drop_prologue(&mut f, entry, env_pid, seams);
+    for (i, &(cap_ty, is_byref, copy_box)) in cap_meta.iter().enumerate() {
         let offset = CLOSURE_CAP_BASE_OFF + (i as u64) * 8;
-        if *is_byref {
+        if is_byref {
             // The env slot holds the capture box's value-word pointer
             // (header + 8). The box's release reads the payload kind
             // from the header's flags and, on the last reference,
@@ -63,11 +66,7 @@ pub(crate) fn synthesize_env_drop(
                 Type::Ptr,
                 None,
             );
-            let drop_fid = intrinsics.capture_box_drop;
-            f.append_void(
-                entry,
-                InstKind::Call(drop_fid, vec![Operand::Value(slot_ptr)]),
-            );
+            entry = emit_env_box_release(&mut f, entry, slot_ptr, copy_box, intrinsics);
         } else if cap_ty.is_copy() {
             // A never-written Copy capture is held by value: the slot
             // owns nothing to release.
@@ -80,7 +79,7 @@ pub(crate) fn synthesize_env_drop(
             let (load_ty, drop_fid) = match cap_ty {
                 Type::Any => (Type::Any, intrinsics.any_box_drop),
                 Type::Substr => (Type::Substr, intrinsics.substr_drop),
-                other => (*other, intrinsics.value_drop_heap),
+                other => (other, intrinsics.value_drop_heap),
             };
             let cap_v = f.append_inst(
                 entry,

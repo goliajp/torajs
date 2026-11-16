@@ -571,7 +571,7 @@ mod tests {
     #[test]
     fn exotic_slow_path_stubs_are_symbol_guarded_loud_rejects() {
         let stubs = guarded_stubs::<Arm64>("_");
-        assert_eq!(stubs.len(), 36);
+        assert_eq!(stubs.len(), 37);
         assert_eq!(stubs[22].sym, "___torajs_dynobj_define_from_desc_forward");
         assert_eq!(stubs[34].sym, "___torajs_proxy_receiver_set_slow");
         for proxy_seam in &stubs[22..35] {
@@ -584,7 +584,17 @@ mod tests {
                 &(0xD280_0000u32 | (66 << 5) | 7).to_le_bytes()
             );
         }
-        let result_thenable = &stubs[35];
+        let held = &stubs[35];
+        assert_eq!(held.sym, "___torajs_capture_box_release_held");
+        assert_eq!(
+            held.guard.to_string(),
+            "syms:___torajs_capture_box_alloc|___torajs_capture_box_alloc_any|___torajs_capture_box_retype"
+        );
+        assert_eq!(
+            &held.code.bytes[..4],
+            &(0xD280_0000u32 | (66 << 5) | 7).to_le_bytes()
+        );
+        let result_thenable = &stubs[36];
         assert_eq!(
             result_thenable.sym,
             "___torajs_combinator_result_thenable_slow"

@@ -83,7 +83,7 @@ pub(crate) unsafe fn free_parked(p: *mut c_void) {
         unsafe { free_sized(p, crate::frame::parked_frame_size(p)) };
     } else if unsafe { (*(p as *const HeapHeader)).type_tag } == crate::capture_box::TAG_CAPTURE_BOX
     {
-        unsafe { crate::capture_box::free_parked_box(p) };
+        unsafe { free_sized(p, torajs_abi::capture_box::BOX_SIZE) };
     } else {
         unsafe { free_class_cell(p) };
     }

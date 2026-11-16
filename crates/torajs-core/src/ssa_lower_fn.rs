@@ -71,7 +71,7 @@ pub(crate) fn lower_fn(
     inst_memo: &mut crate::ssa_lower_parse_type::InstMemo,
     generic_struct_decls: &GenericStructDecls,
     string_id_base: usize,
-    closure_captures: &mut HashMap<String, Vec<(String, Type, bool)>>,
+    closure_captures: &mut HashMap<String, Vec<(String, Type, bool, bool)>>,
     closure_capture_facts: &mut HashMap<String, crate::ssa_lower_closure_order::CaptureFacts>,
     call_retargets: &CallRetargets,
     may_throw_fns: &std::collections::HashSet<String>,

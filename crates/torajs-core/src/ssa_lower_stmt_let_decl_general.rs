@@ -361,6 +361,7 @@ pub(crate) fn bind_let_slot(
             // the init was an alias (the box inc'd its own share).
             borrowed: is_alias_init && !boxed_any && !boxed_noncopy,
             boxed: escape_captured,
+            copy_box: escape_captured && ty.is_copy(),
             scope_depth: cur_depth,
         },
     );

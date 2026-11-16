@@ -234,6 +234,7 @@ pub(crate) fn bind_owned_env(ctx: &mut crate::ssa_lower::LowerCtx<'_>, name: &st
             moved: false,
             borrowed: false,
             boxed: false,
+            copy_box: false,
             scope_depth: 0,
         },
     );

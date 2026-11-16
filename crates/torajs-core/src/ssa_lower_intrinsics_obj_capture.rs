@@ -92,6 +92,7 @@ pub(crate) struct ObjCaptureIds {
     pub capture_box_retype: FuncId,
     pub capture_box_inc: FuncId,
     pub capture_box_drop: FuncId,
+    pub capture_box_release_copy: FuncId,
 }
 
 pub(crate) fn declare(module: &mut Module, fn_table: &mut crate::ssa::FnTable) -> ObjCaptureIds {
@@ -193,6 +194,13 @@ pub(crate) fn declare(module: &mut Module, fn_table: &mut crate::ssa::FnTable) -
             module,
             fn_table,
             "__torajs_capture_box_drop",
+            &[Type::Ptr],
+            Type::Void,
+        ),
+        capture_box_release_copy: declare_intrinsic(
+            module,
+            fn_table,
+            "__torajs_capture_box_release_copy",
             &[Type::Ptr],
             Type::Void,
         ),

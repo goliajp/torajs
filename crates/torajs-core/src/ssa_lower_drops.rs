@@ -8,6 +8,10 @@
 //! sequence, making `tr build` output non-reproducible (the bench
 //! artifact-hash gate then flags spurious diffs on every tr rebuild).
 
+mod box_release;
+
+pub(crate) use box_release::{agree_copy_boxes, emit_env_box_release};
+
 use crate::ssa::{InstKind, Operand, Type, ValueId};
 use crate::ssa_lower::{LocalInfo, LowerCtx};
 
@@ -33,12 +37,12 @@ impl LowerCtx<'_> {
         self.intrinsics.capture_box_alloc[kind as usize]
     }
 
-    /// The capture boxes this frame holds a reference to, in the order
-    /// its exit releases them: the Copy payloads, then the rest, each
-    /// group latest-declared first. One answer for the exit drops below
-    /// and for what a suspended async frame reports (`held`), so the
-    /// boxes a collected frame releases are the ones a cancelled one
-    /// would.
+    /// The capture boxes this frame holds a reference to, each with its
+    /// `LocalInfo::copy_box`, in the order its exit releases them: the
+    /// Copy payloads, then the rest, each group latest-declared first.
+    /// One answer for the exit drops below and for what a suspended
+    /// async frame reports (`held`), so the boxes a collected frame
+    /// releases are the ones a cancelled one would.
     ///
     /// An escape-promoted Copy local holds the frame's stake (alloc =
     /// rc 1, each capturing env +1), and so does a promoted non-Copy
@@ -47,21 +51,21 @@ impl LowerCtx<'_> {
     /// nested closure over the same name lands it in this fn's
     /// `escape_captured_lets` too, and releasing it here would free
     /// the box under the outer frame and the env.
-    pub(crate) fn owned_boxes(&self) -> Vec<ValueId> {
-        let mut copy: Vec<ValueId> = Vec::new();
-        let mut heap: Vec<ValueId> = Vec::new();
+    pub(crate) fn owned_boxes(&self) -> Vec<(ValueId, bool)> {
+        let mut copy: Vec<(ValueId, bool)> = Vec::new();
+        let mut heap: Vec<(ValueId, bool)> = Vec::new();
         for (name, info) in &self.locals {
             if info.borrowed {
                 continue;
             }
             if info.ty.is_copy() && info.boxed && self.escape_captured_lets.contains(name) {
-                copy.push(info.slot);
+                copy.push((info.slot, info.copy_box));
             } else if self.boxed_noncopy_lets.contains(name) {
-                heap.push(info.slot);
+                heap.push((info.slot, info.copy_box));
             }
         }
-        copy.sort_by_key(|slot| std::cmp::Reverse(slot.0));
-        heap.sort_by_key(|slot| std::cmp::Reverse(slot.0));
+        copy.sort_by_key(|b| std::cmp::Reverse(b.0.0));
+        heap.sort_by_key(|b| std::cmp::Reverse(b.0.0));
         copy.extend(heap);
         copy
     }
@@ -112,11 +116,8 @@ impl LowerCtx<'_> {
                 self.emit_drop_value(Operand::Value(val), ty);
             }
         }
-        for slot in self.owned_boxes() {
-            self.f.append_void(
-                self.cur_block,
-                InstKind::Call(self.intrinsics.capture_box_drop, vec![Operand::Value(slot)]),
-            );
+        for (slot, copy_box) in self.owned_boxes() {
+            self.emit_box_release(slot, copy_box);
         }
     }
 

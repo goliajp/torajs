@@ -119,24 +119,12 @@ impl LowerCtx<'_> {
             };
             if info.ty.is_copy() {
                 if info.boxed && self.escape_captured_lets.contains(name) {
-                    self.f.append_void(
-                        self.cur_block,
-                        InstKind::Call(
-                            self.intrinsics.capture_box_drop,
-                            vec![Operand::Value(info.slot)],
-                        ),
-                    );
+                    self.emit_box_release(info.slot, info.copy_box);
                 }
                 continue;
             }
             if !info.borrowed && self.boxed_noncopy_lets.contains(name) {
-                self.f.append_void(
-                    self.cur_block,
-                    InstKind::Call(
-                        self.intrinsics.capture_box_drop,
-                        vec![Operand::Value(info.slot)],
-                    ),
-                );
+                self.emit_box_release(info.slot, info.copy_box);
                 continue;
             }
             if info.moved || self.stack_alloced_locals.contains(name) {

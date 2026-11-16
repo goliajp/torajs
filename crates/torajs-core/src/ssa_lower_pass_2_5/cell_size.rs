@@ -60,7 +60,7 @@ fn cell_bytes(n_fields: usize) -> usize {
 /// which is settled here.
 pub(crate) fn settle(
     module: &mut Module,
-    captures: &HashMap<String, Vec<(String, Type, bool)>>,
+    captures: &HashMap<String, Vec<(String, Type, bool, bool)>>,
     ast: &crate::ast::Ast,
     facts: &crate::ssa_lower::proofs::ProgramFacts,
     built: Built<'_>,
@@ -81,7 +81,7 @@ pub(crate) fn settle(
 
 fn settle_seen(
     module: &mut Module,
-    captures: &HashMap<String, Vec<(String, Type, bool)>>,
+    captures: &HashMap<String, Vec<(String, Type, bool, bool)>>,
     ast: &crate::ast::Ast,
     facts: &crate::ssa_lower::proofs::ProgramFacts,
     drop_hooks: &crate::ssa_lower_emit_drop_value::class_drop_fill::DropHooks,

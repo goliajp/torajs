@@ -17,6 +17,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   reading the kind from the header. A release that leaves the count
   positive offers a box that can hold a cell to the cycle collector's
   root buffer; a box that dies while buffered is parked for it.
+- A box is a block of the sized allocator (`__torajs_malloc(16)`,
+  freed with `__torajs_free(p, 16)`) instead of the global allocator,
+  so compiled code can free a box it knows holds a Copy payload
+  without calling in here.
 
 ### Added
 
@@ -26,6 +30,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   of a box opened before its binding had a value.
 - `__torajs_capture_box_release(base)`: the universal drop's entry for
   the tag, taking the header address.
+- `__torajs_capture_box_release_copy(slot)`: releases a box the
+  compiler knows holds a Copy payload, the count's decrement and the
+  sized free only, so a program whose boxes all hold Copy payloads
+  links none of the payload release.
+- `__torajs_capture_box_release_held_impl(base)`: the release past the
+  Copy test, which the crate reaches through the extern seam
+  `__torajs_capture_box_release_held`. The embedding defines the seam
+  (forwarding to the impl), so a link can replace it in a program none
+  of whose boxes can hold a cell.
 
 ### Removed
 
