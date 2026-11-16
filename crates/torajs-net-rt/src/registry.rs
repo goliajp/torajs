@@ -20,9 +20,10 @@ use crate::stats;
 pub mod client;
 mod io;
 mod read;
+mod slab;
 mod stream;
 use client::{Client, Completions};
-use io::{flush, linger, resting, wants};
+use io::{flush, resting, wants};
 use stream::Stream;
 
 const EINTR: i32 = 4;
@@ -142,27 +143,6 @@ impl Registry {
     pub fn stall(&mut self, id: u32) {
         let at = self.at(id).unwrap();
         self.handles[at].kind = Kind::Listener { stalled: true };
-    }
-
-    fn add(&mut self, fd: i32, kind: Kind, side: Side) -> u32 {
-        let id = self.next_id;
-        self.next_id += 1;
-        self.handles.push(Handle {
-            id,
-            fd,
-            kind,
-            inbound: Inbound::new(side),
-            out: Vec::new(),
-            closing: false,
-            drain: false,
-            own: false,
-            stream: None,
-        });
-        id
-    }
-
-    fn at(&self, id: u32) -> Option<usize> {
-        self.handles.iter().position(|h| h.id == id)
     }
 
     pub fn listen(&mut self, addr: [u8; 4], port: u16, backlog: i32) -> Result<u32, Errno> {
@@ -422,21 +402,5 @@ impl Registry {
         h.out.clear();
         let id = h.id;
         self.emit(at, Event::Failed { id, errno });
-    }
-
-    /// Drop every closing handle whose output is written. A connection
-    /// ends its writing side first, so the peer reads everything
-    /// before the end.
-    fn reap(&mut self) {
-        self.handles.retain(|h| {
-            let gone = h.closing && h.out.is_empty();
-            if gone {
-                if !matches!(h.kind, Kind::Listener { .. }) {
-                    linger(h.fd);
-                }
-                let _ = close(h.fd);
-            }
-            !gone
-        });
     }
 }
