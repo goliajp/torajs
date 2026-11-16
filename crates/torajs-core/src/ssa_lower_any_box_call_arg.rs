@@ -112,19 +112,7 @@ impl<'a> LowerCtx<'a> {
         ) {
             return None;
         }
-        let ty = Type::Arr(*aid);
-        let alloc_fn = if self.arr_layouts[aid.0 as usize] == Type::Any {
-            self.intrinsics.arr_alloc_any
-        } else {
-            self.intrinsics.arr_alloc
-        };
-        let v = self.f.append_inst(
-            self.cur_block,
-            InstKind::Call(alloc_fn, vec![Operand::ConstI64(0)]),
-            ty,
-            None,
-        );
-        Some(Operand::Value(v))
+        Some(crate::ssa_lower_array_alloc::alloc_empty_for(self, *aid))
     }
 
     /// An argument of an indirect call (a closure or function pointer)

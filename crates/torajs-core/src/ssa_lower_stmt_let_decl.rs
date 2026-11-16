@@ -411,23 +411,10 @@ fn lower_let_init_val(ctx: &mut LowerCtx, ty: Type, init: ExprId) -> Operand {
         // same cut).
         && ty != Type::Any
     {
-        if !matches!(ty, Type::Arr(_)) {
+        let Type::Arr(arr_id) = ty else {
             panic!("ssa-lower: empty `[]` literal needs an array type annotation; got {ty:?}");
-        }
-        let alloc_fn = if let Type::Arr(arr_id) = ty
-            && ctx.arr_layouts[arr_id.0 as usize] == Type::Any
-        {
-            ctx.intrinsics.arr_alloc_any
-        } else {
-            ctx.intrinsics.arr_alloc
         };
-        let v = ctx.f.append_inst(
-            ctx.cur_block,
-            InstKind::Call(alloc_fn, vec![Operand::ConstI64(0)]),
-            ty,
-            None,
-        );
-        Operand::Value(v)
+        crate::ssa_lower_array_alloc::alloc_empty_for(ctx, arr_id)
     } else if let Expr::Array(els) = ctx.ast.get_expr(init)
         && let Type::Arr(arr_id) = ty
         && ctx.arr_layouts[arr_id.0 as usize] == Type::Any

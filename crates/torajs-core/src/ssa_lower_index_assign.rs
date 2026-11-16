@@ -215,7 +215,7 @@ impl<'a> LowerCtx<'a> {
         // for ES evaluation order and because the join block returns
         // it (a write_blk-local def would be unreachable on the OOB
         // path).
-        let v = self.lower_expr(value);
+        let v = crate::ssa_lower_array_alloc::lower_into_slot(self, elem_ty, value);
         let v_raw = v;
         self.emit_store_recv_guard(obj, &arr_val, value, &v_raw);
         // An F64 index splits the store in two arms, and the expando

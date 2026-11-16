@@ -87,3 +87,38 @@ pub(crate) fn alloc_heap_arr(
         None,
     )
 }
+
+/// A fresh empty block for a slot of array type `slot`, in that slot's
+/// own representation: an `any`-element layout gets the any-flavored
+/// block, every other layout the typed one. A block whose flavor
+/// disagrees with its slot is misread by every header-driven reader
+/// (drop, print, the cycle walker) once the typed path stores into it.
+pub(crate) fn alloc_empty_for(ctx: &mut LowerCtx<'_>, slot: crate::ssa::ArrId) -> Operand {
+    let alloc = if ctx.arr_layouts[slot.0 as usize] == Type::Any {
+        ctx.intrinsics.arr_alloc_any
+    } else {
+        ctx.intrinsics.arr_alloc
+    };
+    let cur_block = ctx.cur_block;
+    let v = ctx.f.append_inst(
+        cur_block,
+        InstKind::Call(alloc, vec![Operand::ConstI64(0)]),
+        Type::Arr(slot),
+        None,
+    );
+    Operand::Value(v)
+}
+
+/// `eid` lowered into a slot of type `slot`: an empty `[]` into an
+/// array slot is allocated for that slot ([`alloc_empty_for`]), every
+/// other value as it lowers.
+pub(crate) fn lower_into_slot(
+    ctx: &mut LowerCtx<'_>,
+    slot: Type,
+    eid: crate::ast::ExprId,
+) -> Operand {
+    match (slot, ctx.ast.get_expr(eid)) {
+        (Type::Arr(id), crate::ast::Expr::Array(els)) if els.is_empty() => alloc_empty_for(ctx, id),
+        _ => ctx.lower_expr(eid),
+    }
+}

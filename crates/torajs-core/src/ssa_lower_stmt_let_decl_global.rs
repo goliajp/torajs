@@ -236,22 +236,9 @@ fn lower_global_init_val(
 ) -> Operand {
     if let Expr::Array(els) = ctx.ast.get_expr(init)
         && els.is_empty()
-        && matches!(slot_ty, Type::Arr(_))
+        && let Type::Arr(arr_id) = slot_ty
     {
-        let alloc_fn = if let Type::Arr(arr_id) = slot_ty
-            && ctx.arr_layouts[arr_id.0 as usize] == Type::Any
-        {
-            ctx.intrinsics.arr_alloc_any
-        } else {
-            ctx.intrinsics.arr_alloc
-        };
-        let v = ctx.f.append_inst(
-            ctx.cur_block,
-            InstKind::Call(alloc_fn, vec![Operand::ConstI64(0)]),
-            slot_ty,
-            None,
-        );
-        Operand::Value(v)
+        crate::ssa_lower_array_alloc::alloc_empty_for(ctx, arr_id)
     } else if let Expr::Array(els) = ctx.ast.get_expr(init)
         && let Type::Arr(arr_id) = slot_ty
         && ctx.arr_layouts[arr_id.0 as usize] == Type::Any
