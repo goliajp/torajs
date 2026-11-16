@@ -286,3 +286,35 @@ fn ending_a_stream_the_peer_reset_still_finishes() {
         }
     }
 }
+
+#[test]
+fn a_write_taken_at_once_may_follow_a_drain_measured_before_it() {
+    let mut reg = Registry::default();
+    let (listener, client, conn) = pair(&mut reg);
+    let big = vec![b'x'; 8 * 1024 * 1024];
+    assert!(reg.send(client, &big, false, false).unwrap() > 0);
+    // the peer reads until the rest is out; the events stay queued, as
+    // the program has not taken them yet
+    let start = std::time::Instant::now();
+    let drained = |reg: &Registry| {
+        reg.stream_ready.iter().find_map(|e| match e {
+            Event::Drained { id, taken } if *id == client => Some(*taken),
+            _ => None,
+        })
+    };
+    while drained(&reg).is_none() {
+        assert!(start.elapsed().as_secs() < 10, "no drain");
+        assert!(step(&mut reg));
+    }
+    // the socket takes the next write at once, yet the drain still on
+    // its way counts only the bytes written before it
+    assert_eq!(reg.send(client, b"x", false, false), Some(0));
+    let total = big.len() as u64 + 1;
+    let taken = drained(&reg).unwrap();
+    assert_eq!(taken, big.len() as u64);
+    assert!(taken < total);
+    reg.stream_destroy(client);
+    reg.stream_destroy(conn);
+    reg.close(listener);
+    assert!(reg.is_idle());
+}
