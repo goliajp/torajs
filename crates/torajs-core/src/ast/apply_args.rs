@@ -13,7 +13,7 @@
 //! `torajs_core::ast::apply_default_args` (the `pub use` in ast.rs).
 
 use super::{Ast, Expr, ExprId, PropKey, Stmt};
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 
 pub(crate) use super::apply_args_table::{collect_fn_defaults, peel_hidden_params};
 
@@ -147,7 +147,7 @@ fn named_method<'a>(ast: &Ast, (f, e): &'a (PropKey, ExprId)) -> Option<(&'a str
     Some((f.as_str()?, synthetic_fn_ident(ast.get_expr(*e))?))
 }
 
-fn synthetic_fn_ident(e: &Expr) -> Option<String> {
+pub(super) fn synthetic_fn_ident(e: &Expr) -> Option<String> {
     match e {
         Expr::Ident(n) if n.starts_with("__closure_") || n.starts_with("__genexpr_") => {
             Some(n.clone())
@@ -233,34 +233,40 @@ fn class_method_defaults(
     rows
 }
 
-/// RFC 20260714-t262-top-clusters 刀 1a — obj-literal method fields
-/// (`{ m(x = 5) {} }` lifts to a Closure-valued field) join the
-/// Member-callee padding table by field name: `o.m()` has no
+/// Every function the Member-callee padding table merges, in merge
+/// order: each class method `__cm_C__M` under `M`, its leading
+/// `__this` dropped (no Member call site passes it), then each
+/// object-literal method field (`{ m(x = 5) {} }` lifts to a
+/// Closure-valued field) under its field name: `o.m()` has no
 /// FnDecl-named call site, and the field-closure dispatch never fires
-/// call-site defaults. Same merge rule as the `__cm_` grouping.
-fn merge_objlit_method_defaults(
+/// call-site defaults.
+fn method_rows(
     ast: &Ast,
     fn_defaults: &HashMap<String, Vec<Option<ExprId>>>,
-    method_defaults: &mut HashMap<String, Vec<Option<ExprId>>>,
-    method_conflict: &mut HashSet<String>,
-) {
+) -> Vec<super::apply_args_recv::MethodRow> {
+    let mut rows = Vec::new();
+    for (fname, defaults) in class_method_defaults(fn_defaults) {
+        // the class name itself may contain `__` (`__Gen%count3`), so
+        // the method name starts after the last one
+        let Some(rest) = fname.strip_prefix("__cm_") else {
+            continue;
+        };
+        let (Some(idx), Some(user)) = (rest.rfind("__"), defaults.get(1..)) else {
+            continue;
+        };
+        rows.push((rest[idx + 2..].to_string(), fname.clone(), user.to_vec()));
+    }
     for e in &ast.exprs {
         let Expr::ObjectLit { fields } = e else {
             continue;
         };
         for (fname, target) in fields.iter().filter_map(|p| named_method(ast, p)) {
-            let Some(defaults) = fn_defaults.get(&target) else {
-                continue;
-            };
-            merge_method_defaults(
-                ast,
-                fname,
-                defaults.clone(),
-                method_defaults,
-                method_conflict,
-            );
+            if let Some(defaults) = fn_defaults.get(&target) {
+                rows.push((fname.to_string(), target, defaults.clone()));
+            }
         }
     }
+    rows
 }
 
 pub fn apply_default_args(ast: &mut Ast) {
@@ -274,63 +280,13 @@ pub fn apply_default_args(ast: &mut Ast) {
     // without knowing the receiver's static type.
     let mut method_defaults: HashMap<String, Vec<Option<ExprId>>> = HashMap::new();
     let mut method_conflict = unservable_method_names(ast);
-    for (fname, defaults) in class_method_defaults(&fn_defaults) {
-        let Some(rest) = fname.strip_prefix("__cm_") else {
-            continue;
-        };
-        // Use rfind: the class name itself may contain `__` (e.g.
-        // `__Gen%count3`), so the method-name boundary is the LAST `__`.
-        let Some(idx) = rest.rfind("__") else {
-            continue;
-        };
-        let mname = &rest[idx + 2..];
-        // The first param of __cm_C__M is __this (no default). Skip it
-        // when comparing — the Member-call path doesn't pass __this
-        // explicitly.
-        if defaults.is_empty() {
-            continue;
-        }
-        merge_method_defaults(
-            ast,
-            mname,
-            defaults[1..].to_vec(),
-            &mut method_defaults,
-            &mut method_conflict,
-        );
+    let rows = method_rows(ast, &fn_defaults);
+    for (mname, _, d) in &rows {
+        let (table, conflict) = (&mut method_defaults, &mut method_conflict);
+        merge_method_defaults(ast, mname, d.clone(), table, conflict);
     }
-    merge_objlit_method_defaults(
-        ast,
-        &fn_defaults,
-        &mut method_defaults,
-        &mut method_conflict,
-    );
 
-    // Alias map: `let f = __closure_N` (or `Closure{fn_name:__closure_N}`)
-    // means a call to `f(...)` should adopt `__closure_N`'s defaults.
-    // Without this, arrow fns with default params silently lose them at the
-    // call site since the FnDecl is keyed by the synthetic closure name.
-    // Hoisted generator expressions (`__genexpr_N`, RFC 20260713) join
-    // via both binding shapes — `let f = <genexpr>` and the test262
-    // staple `var f; f = function*(...) {...}` (top-level assign).
-    let mut let_alias: HashMap<String, String> = HashMap::new();
-    for s in &ast.stmts {
-        match s {
-            Stmt::LetDecl { name, init, .. } => {
-                if let Some(t) = synthetic_fn_ident(ast.get_expr(*init)) {
-                    let_alias.insert(name.clone(), t);
-                }
-            }
-            Stmt::Expr(eid) => {
-                if let Expr::Assign { target, value } = ast.get_expr(*eid)
-                    && let Expr::Ident(name) = ast.get_expr(*target)
-                    && let Some(t) = synthetic_fn_ident(ast.get_expr(*value))
-                {
-                    let_alias.insert(name.clone(), t);
-                }
-            }
-            _ => {}
-        }
-    }
+    let let_alias = super::apply_args_recv::let_aliases(ast);
 
     // Receiver-precise suppression for the Member arm below: the
     // name-keyed `method_defaults` table pads EVERY `x.m()` site, so
@@ -390,6 +346,9 @@ pub fn apply_default_args(ast: &mut Ast) {
     if fn_defaults.is_empty() && method_defaults.is_empty() {
         return;
     }
+    let alts: HashMap<ExprId, ExprId> = (ast.speculative_cm_rewrites.iter())
+        .map(|(&call, &alt)| (alt, call))
+        .collect();
     let n = ast.exprs.len();
     for i in 0..n {
         if let Expr::Call { callee, args } = &ast.exprs[i] {
@@ -418,7 +377,7 @@ pub fn apply_default_args(ast: &mut Ast) {
                 // for the three sources and why the receiver's own
                 // class outranks the name-keyed table.
                 Expr::Member { obj, name } => {
-                    match super::apply_args_recv::member_call_defaults(
+                    let Some((d, by_name)) = super::apply_args_recv::member_call_defaults(
                         ast,
                         obj,
                         &name,
@@ -427,9 +386,27 @@ pub fn apply_default_args(ast: &mut Ast) {
                         &factories,
                         &fn_defaults,
                         &method_defaults,
-                    ) {
-                        Some(d) => d,
-                        None => continue,
+                    ) else {
+                        continue;
+                    };
+                    // the member-call shape a by-name `__cm_` rewrite
+                    // keeps aside runs once the receiver is no
+                    // instance of the class, like a name-keyed row
+                    let rewrite = alts.get(&ExprId(i as u32)).copied();
+                    if !(by_name || rewrite.is_some()) {
+                        d
+                    } else {
+                        let kept = super::apply_args_recv::callee_fills(ast, d.clone());
+                        #[cfg(debug_assertions)]
+                        super::apply_args_recv::assert_dropped_fill(
+                            ast,
+                            &name,
+                            (&d, kept.as_deref()),
+                            (by_name.then_some(&rows[..]), rewrite),
+                            &fn_defaults,
+                        );
+                        let Some(kept) = kept else { continue };
+                        kept
                     }
                 }
                 _ => continue,
