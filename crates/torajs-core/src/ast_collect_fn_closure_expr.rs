@@ -12,7 +12,7 @@ impl<'a> FnToClosureCollector<'a> {
     /// Generator / async-generator factory fns carry their own
     /// fn-value reflection substrate (RFC 20260713 blade 5:
     /// `generator_factory_classes` wires `.prototype` /
-    /// getPrototypeOf / instanceof to the `__Gen_*` class) —
+    /// getPrototypeOf / instanceof to the `__Gen%*` class) —
     /// wrapping one in a plain `__forward_*` closure severs the
     /// %GeneratorFunction% / %AsyncGeneratorFunction% intrinsic
     /// chain (gate generator-fn-intrinsics-001 caught exactly
@@ -221,7 +221,7 @@ impl<'a> FnToClosureCollector<'a> {
         // their static reflection arms — the base stays raw.
         // Generator factories and async forms stay raw too:
         // their `.prototype` rides dedicated static arms
-        // (`__proto___Gen_<name>` / no own prototype) that
+        // (`__proto___Gen%<name>` / no own prototype) that
         // only fire on a bare Ident base.
         let plain_fn_base = matches!(self.ast.get_expr(obj), Expr::Ident(n)
                 if !self.ast.generator_factory_classes.contains_key(n)

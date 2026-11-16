@@ -2,7 +2,7 @@
 // (ES §15.1.1; the spec scopes it to strict mode and non-simple lists,
 // and TS is always strict). tr used to refuse *one* spelling of this by
 // accident — `*m(x = 0, x)` became two same-named fields of the
-// generator's `__Gen_*` state-machine class and tripped the
+// generator's `__Gen%*` state-machine class and tripped the
 // field-conflict check — while `function f(x = 0, x) {}` was not
 // refused at all.
 //

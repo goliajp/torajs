@@ -16,12 +16,12 @@ pub(super) struct Settle<'a> {
     /// Anylane members promoted to the `__this: any` receiver-first
     /// shape — `(face ExprId, lifted fn name)`.
     pub(super) any_patches: Vec<(ExprId, String)>,
-    /// Nominal members: the `__this: __ObjLit_n` receiver patches.
+    /// Nominal members: the `__this: __ObjLit%n` receiver patches.
     pub(super) patches: Vec<MethodPatch>,
     /// The accessor subset of `patches` whose body never says `this`
     /// — marked receiver-first once the nominal patches land.
     pub(super) recvless_accessors: Vec<String>,
-    /// The synthetic `__ObjLit_n` aliases, `__mth_placeholder` fields
+    /// The synthetic `__ObjLit%n` aliases, `__mth_placeholder` fields
     /// still parked in them.
     pub(super) type_decls: Vec<Stmt>,
     pub(super) fn_sigs: &'a mut HashMap<String, String>,

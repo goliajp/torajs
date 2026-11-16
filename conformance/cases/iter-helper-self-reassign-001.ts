@@ -2,14 +2,14 @@
 // self-transform, reassigned into the binding that held the source.
 //
 // tr types an unannotated `let` from its init, so the slot was the
-// synthesized `__Gen_*` class and the helper cell (an Any) was a
+// synthesized `__Gen%*` class and the helper cell (an Any) was a
 // checker reject: "assignment to `iter` mismatch — slot is Obj but
 // value is Any". The mutable-let widen pass (RFC 20260804) existed
 // for exactly this, but classified neither end: a generator-factory
 // call is a plain `Call(Ident)` (the `__new_` prefix rule misses it —
 // the factory keeps the user's name), and the rhs is a method call on
 // a non-namespace receiver. Both classify now: the init through the
-// factory table (FnDecls whose return type names `__Gen_*`), the rhs
+// factory table (FnDecls whose return type names `__Gen%*`), the rhs
 // as the self-receiver iterator transform, kept narrow to
 // `<name> = <name>.{filter|map|flatMap|take|drop}(...)`.
 

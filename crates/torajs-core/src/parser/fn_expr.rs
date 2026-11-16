@@ -338,7 +338,7 @@ impl<'a> Parser<'a> {
         let stmts = self.prepend_param_lets(destr_lets, stmts);
         // r295 — the body minted the receiver: prepend the
         // `__genrecv: any = undefined` param. The generator desugar
-        // turns it into a `__Gen_*` field like any other param; the
+        // turns it into a `__Gen%*` field like any other param; the
         // wrap forwarder's cell carries FLAG_CLOSURE_RECV_FIRST (the
         // hoist pass registers it) so a method-shaped call seeds the
         // receiver into argv[0], and the `undefined` default covers a

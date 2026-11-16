@@ -17,7 +17,7 @@ impl Parser<'_> {
             let stmt = self.parse_stmt()?;
             self.arm_strict_directive_program(&stmt, &mut in_prologue);
             // P8.5 — flush parser-synthesized class expressions
-            // (`__ClassExpr_<id>` ClassDecls produced by class-in-
+            // (`__ClassExpr%<id>` ClassDecls produced by class-in-
             // expression-position) immediately before the stmt that
             // owns their use site. Preserves: (i) parent-before-child
             // for `class extends Parent` (Parent was pushed in an

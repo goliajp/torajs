@@ -9,7 +9,7 @@ use crate::ast::{Ast, Expr};
 /// literals THIS verdict family will promote to an Any slot, computed
 /// against the pre-`objlit_nominal` snapshot so their this-using
 /// methods take the `__this: any` receiver-first stamp instead of the
-/// nominal `__this: __ObjLit_n` one (whose struct-offset body reads
+/// nominal `__this: __ObjLit%n` one (whose struct-offset body reads
 /// against the promoted dynobj receiver answered raw entry bytes —
 /// the 546-03 box-bits silent-wrong).
 ///

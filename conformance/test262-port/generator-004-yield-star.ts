@@ -2,7 +2,7 @@
 // `yield* gen(args)` (where `gen` is a known function* declaration)
 // into the iterator-protocol drain shape:
 //
-//   { let __it: __Gen_<gen> = gen(args);
+//   { let __it: __Gen%<gen> = gen(args);
 //     while (true) {
 //       let __step: __step_<gen> = __it.next();
 //       if (__step.done) { break; }

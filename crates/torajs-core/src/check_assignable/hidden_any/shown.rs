@@ -161,7 +161,8 @@ impl Frame<'_> {
 
 /// Does the annotation text spell `any` as one of its type names?
 fn names_any(ann: &str) -> bool {
-    (ann.split(|c: char| !(c.is_alphanumeric() || c == '_' || c == '$'))).any(|w| w == "any")
+    (ann.split(|c: char| !(c.is_alphanumeric() || c == '_' || c == '$' || c == '%')))
+        .any(|w| w == "any")
 }
 
 /// Every statement of `stmts` in its own frame, nested ones included;

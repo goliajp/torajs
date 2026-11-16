@@ -2,7 +2,7 @@
 // pushes onto the dynobj lane: Object.defineProperty on it, a member
 // delete, or a computed-key write. Each converts the runtime cell,
 // so the accessor face has to take the any receiver rather than the
-// nominal __ObjLit_n stamp its own site would have earned.
+// nominal __ObjLit%n stamp its own site would have earned.
 
 // defineProperty receiver
 var byDefine = { n: 1, get twice() { return this.n * 2; } };

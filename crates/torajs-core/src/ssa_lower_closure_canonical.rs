@@ -112,7 +112,7 @@ pub(crate) fn canonical_cell(
         );
     }
     // G2 (rotation 178) — a generator factory's `.prototype` IS
-    // its `__Gen_<name>` class proto (what getPrototypeOf(g())
+    // its `__Gen%<name>` class proto (what getPrototypeOf(g())
     // answers); define it into the fresh cell's props so every
     // member-get channel hits the ordinary props probe.
     if let Some(tag) = crate::ast::shell_target(fn_name)

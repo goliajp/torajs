@@ -46,7 +46,7 @@ impl Parser<'_> {
 
     /// ES §8.4 NamedEvaluation — an anonymous class expression takes
     /// the name of the binding it is assigned to. The parser has
-    /// already replaced the expression with its `__ClassExpr_<id>`
+    /// already replaced the expression with its `__ClassExpr%<id>`
     /// synth Ident, so a naming position records the user spelling
     /// against that synth and `class_display_name` reads it back for
     /// `.name`, the class-object print and the instance prefix.
@@ -65,7 +65,7 @@ impl Parser<'_> {
                 _ => return,
             },
         };
-        if !synth.starts_with("__ClassExpr_") {
+        if !synth.starts_with(crate::ast::desugar_names::CLASS_EXPR) {
             return;
         }
         self.ast.name_class_expr(synth, name);

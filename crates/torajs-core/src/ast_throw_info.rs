@@ -67,6 +67,7 @@ mod nullish;
 pub(crate) mod obj_cast;
 mod scan;
 mod shapes;
+mod struct_read;
 
 pub(crate) use crate::ast_throw_info_fixpoint::compute_may_throw_fns;
 pub(crate) use alias_ann::{elem_ann, unalias};
@@ -153,6 +154,7 @@ impl Scan<'_> {
                 // program can install one there (`accessor_field_names`)
                 if matches!(self.expr_types.get(obj), Some(crate::check::Type::Any))
                     || self.receiver_raises(*obj)
+                    || struct_read::struct_read_raises(self.cross, *obj, Some(name))
                     || (ast.accessor_field_names.may(name)
                         && obj_cast::object_ty(self.expr_types.get(obj)))
                 {
@@ -186,12 +188,7 @@ impl Scan<'_> {
                     self.expr(*e);
                 }
             }
-            Expr::ObjectLit { fields } => {
-                for (k, e) in fields {
-                    self.direct |= shapes::spread_runs_getters(ast, self.expr_types, k, *e);
-                    self.expr(*e);
-                }
-            }
+            Expr::ObjectLit { fields } => self.object_lit(fields),
             // ArrowFn / Closure bodies are walked separately (their own
             // FnDecls — lifted by lift_arrow_fns); from this fn's
             // perspective the closure body's calls don't propagate to the
@@ -245,8 +242,9 @@ impl Scan<'_> {
                 self.expr(*right);
             }
             Expr::OptChain { obj, name } => {
-                if ast.accessor_field_names.may(name)
-                    && obj_cast::object_ty(self.expr_types.get(obj))
+                if (ast.accessor_field_names.may(name)
+                    && obj_cast::object_ty(self.expr_types.get(obj)))
+                    || struct_read::struct_read_raises(self.cross, *obj, Some(name))
                 {
                     self.direct = true;
                 }
@@ -294,6 +292,17 @@ impl Scan<'_> {
             | Expr::Null
             | Expr::Uninit
             | Expr::Regex { .. } => {}
+        }
+    }
+
+    fn object_lit(&mut self, fields: &[(crate::ast::PropKey, ExprId)]) {
+        for (k, e) in fields {
+            self.direct |= shapes::spread_runs_getters(self.ast, self.expr_types, k, *e);
+            // a spread copies its source's fields as the source's own reads
+            // would take them
+            let spread = crate::check_type_of_object_lit::spread_omit_set(k).is_some();
+            self.direct |= spread && struct_read::struct_read_raises(self.cross, *e, None);
+            self.expr(*e);
         }
     }
 }

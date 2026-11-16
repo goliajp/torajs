@@ -18,11 +18,11 @@ use std::collections::BTreeSet;
 use crate::ast::{Ast, Expr, PropKey, Stmt};
 
 /// The name of the next declaration made for such a literal: the
-/// first `__InlIface<n>` from `*n` on that `taken` does not hold.
+/// first `__InlIface%<n>` from `*n` on that `taken` does not hold.
 fn decl_name(n: &mut usize, taken: &BTreeSet<&str>) -> String {
     loop {
         *n += 1;
-        let name = format!("__InlIface{n}");
+        let name = format!("{}{n}", crate::ast::desugar_names::INLINE_IFACE);
         if !taken.contains(name.as_str()) {
             return name;
         }

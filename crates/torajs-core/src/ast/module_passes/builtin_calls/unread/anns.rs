@@ -76,7 +76,8 @@ impl AnnRewrite for Collect<'_> {
             self.global.borrow_mut().insert(path[..end].to_string());
         }
         if !self.classes.is_empty() {
-            let words = ann.split(|c: char| !(c.is_alphanumeric() || c == '_' || c == '$'));
+            let words =
+                ann.split(|c: char| !(c.is_alphanumeric() || c == '_' || c == '$' || c == '%'));
             for w in words.filter(|w| self.classes.contains(*w)) {
                 self.named.borrow_mut().push(w.to_string());
             }

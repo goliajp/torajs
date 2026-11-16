@@ -39,39 +39,13 @@ pub(crate) fn name_safe(s: &str) -> String {
 }
 
 /// Replace bare-word occurrences of each `from` token with `to` inside an
-/// annotation string. Word boundary = anything that isn't an alphanumeric
-/// or `_`. Used by `monomorphize_generics` to rewrite a generic FnDecl's
-/// type annotations into a concrete specialization (e.g. `T` → `number`,
-/// `T[]` → `number[]`, `__fn(T)->T` → `__fn(number)->(number)`).
+/// annotation string, words read as `check_type_ann_substitute::ann_words`
+/// reads them (`%` included, so `__Gen%T` keeps its `T`). Used by
+/// `monomorphize_generics` to rewrite a generic FnDecl's type annotations
+/// into a concrete specialization (e.g. `T` → `number`, `T[]` →
+/// `number[]`, `__fn(T)->T` → `__fn(number)->(number)`).
 pub(crate) fn substitute_in_ann(ann: &str, subst: &[(String, String)]) -> String {
-    let mut out = String::with_capacity(ann.len());
-    let bytes = ann.as_bytes();
-    let mut i = 0usize;
-    while i < bytes.len() {
-        let c = bytes[i];
-        let is_word_start = c.is_ascii_alphabetic() || c == b'_';
-        if !is_word_start {
-            out.push(c as char);
-            i += 1;
-            continue;
-        }
-        let start = i;
-        while i < bytes.len() {
-            let cc = bytes[i];
-            if cc.is_ascii_alphanumeric() || cc == b'_' {
-                i += 1;
-            } else {
-                break;
-            }
-        }
-        let word = &ann[start..i];
-        if let Some((_, replacement)) = subst.iter().find(|(from, _)| from == word) {
-            out.push_str(replacement);
-        } else {
-            out.push_str(word);
-        }
-    }
-    out
+    crate::check_type_ann_substitute::ann_substitute(ann, subst)
 }
 
 /// Substitute every type-param name in a `Stmt`'s body recursively.

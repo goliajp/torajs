@@ -288,9 +288,23 @@ impl<'a> Holder<'a> {
     }
 }
 
-/// Some identifier-shaped word of a type spelling is in `names`.
+/// Some identifier-shaped word of a type spelling is in `names`; a
+/// desugared class's `%` sits inside its word (`__ObjLit%1[]`).
 fn words_hit(spelling: &str, names: &HashSet<&str>) -> bool {
-    spelling
-        .split(|ch: char| !(ch.is_alphanumeric() || ch == '_' || ch == '$'))
-        .any(|w| !w.is_empty() && names.contains(w))
+    crate::ast::desugar_names::names_in(spelling).any(|w| !w.is_empty() && names.contains(w))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_desugared_class_spelling_is_hit_whole() {
+        let names: HashSet<&str> = ["__ObjLit%1"].into_iter().collect();
+        assert!(words_hit("__ObjLit%1[][]", &names));
+        assert!(words_hit("Map<string, __ObjLit%1>", &names));
+        assert!(!words_hit("__ObjLit%12[]", &names));
+        let bare: HashSet<&str> = ["__ObjLit"].into_iter().collect();
+        assert!(!words_hit("__ObjLit%1[]", &bare));
+    }
 }

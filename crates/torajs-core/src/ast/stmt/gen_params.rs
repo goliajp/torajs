@@ -11,7 +11,7 @@ pub(crate) const GEN_METHOD_PREFIX: &str = "__cm_gen_";
 /// P-SURF S2.1 — the parameter carrying the receiver into such a hoisted
 /// body. Deliberately not `__this`, which is load-bearing as the first
 /// parameter of every `__cm_*` method: the generator desugar turns this
-/// parameter into a field of the `__Gen_*` state-machine class, and a
+/// parameter into a field of the `__Gen%*` state-machine class, and a
 /// field named `__this` collides with the `__this` that class's own
 /// `next()` receives.
 pub(crate) const GEN_RECV_PARAM: &str = "__genrecv";

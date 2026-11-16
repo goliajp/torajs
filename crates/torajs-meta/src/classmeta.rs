@@ -221,7 +221,7 @@ pub extern "C" fn __torajs_anyv_proto_register(tag: i64, proto_anyv: u64) {
 /// tests) are silently ignored by the helper.
 ///
 /// `is_synth_gen != 0` flags a desugar-synthesized generator class
-/// (`__Gen_<f>`): its `__proto_<C>` IS the generator fn's `.prototype`
+/// (`__Gen%<f>`): its `__proto_<C>` IS the generator fn's `.prototype`
 /// object, which per §27.3.3.2 carries no own `constructor`, and the
 /// class object itself is unreachable from user code — the
 /// first-class MakeConstructor wiring is skipped.

@@ -28,13 +28,10 @@ pub(super) fn objects_fit(
     if anywhere && class_crossing::in_slot() && !class_crossing::reorders_both_ways(to, from) {
         return false;
     }
-    let fits = struct_fields_fit(
-        (to_fields, from_fields, anywhere),
-        class_structs,
-        aliases,
-        generic_aliases,
-        seen,
-    );
+    let fits = class_crossing::between((to, from), (to_fields, from_fields), || {
+        let tables = (class_structs, aliases, generic_aliases);
+        struct_fields_fit((to_fields, from_fields, anywhere), tables, seen)
+    });
     if fits && anywhere {
         class_crossing::note_anywhere(to, from, class_structs);
     }

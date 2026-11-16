@@ -51,12 +51,19 @@ pub(super) fn declared_ty(
     // adopting the annotation instead turns a refusal into a
     // closure pointer printed as a number.
     let ordinary = fn_slot_widened
-        || is_assignable_to_resolved(
-            &ann_ty,
-            &init_ty,
-            &checker.class_structs,
-            &checker.aliases,
-            &checker.generic_alias_decls,
+        || crate::check_assignable::class_crossing::literal_scope(
+            ast,
+            crate::check_assignable::lit_pin::LitSite::LetAnnotated,
+            (init, &init_ty),
+            || {
+                is_assignable_to_resolved(
+                    &ann_ty,
+                    &init_ty,
+                    &checker.class_structs,
+                    &checker.aliases,
+                    &checker.generic_alias_decls,
+                )
+            },
         );
     // Only where the ordinary comparison FAILS, which is what
     // keeps an `any` annotation winning: it admits the literal

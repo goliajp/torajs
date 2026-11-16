@@ -63,6 +63,7 @@ members = [
     "crates/torajs-target",
     "crates/torajs-url",
     "crates/torajs-http1",
+    "crates/torajs-ioq",
     "crates/torajs-url-rt",
     "crates/torajs-text-codec",
     "crates/torajs-subtle",
@@ -170,3 +171,11 @@ lto = false
 codegen-units = 256
 opt-level = 1
 strip = false
+
+# `iter` with the compiler's internal invariant checks on (the
+# `debug_assertions` blocks, which `iter` and `release` compile out);
+# it builds into target/iter-assert and leaves the other profiles'
+# artifacts alone.
+[profile.iter-assert]
+inherits = "iter"
+debug-assertions = true

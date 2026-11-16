@@ -122,7 +122,12 @@ pub(crate) fn emit(
                     && ctx.pins_declared(slot, *a)
                 {
                     let ann = param_ann(ctx, (callee, target), i);
-                    ctx.pin_declared(slot, ann.as_deref(), *a);
+                    ctx.pin_declared(
+                        crate::check_assignable::lit_pin::LitSite::CallArg,
+                        slot,
+                        ann.as_deref(),
+                        *a,
+                    );
                 }
                 let v = ctx.lower_expr(*a);
                 ctx.let_declared_obj_layout = None;

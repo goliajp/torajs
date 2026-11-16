@@ -20,7 +20,7 @@
 //! are NOT layout fields, the struct type never mentions itself.
 //!
 //! We mint the same shape for an object literal: a synthetic nominal
-//! alias `__ObjLit_<n>` plus a `TypeDecl` carrying its data fields. The
+//! alias `__ObjLit%<n>` plus a `TypeDecl` carrying its data fields. The
 //! one thing a class method cannot do and an object-literal method must
 //! is CAPTURE (`function f() { let c = 0; return { bump() { return ++c
 //! } } }`), so the lifted FnDecl keeps its `__env` and takes `__this` as
@@ -163,7 +163,7 @@ pub(crate) fn run(
             // RFC 20260717-objlit-anylane-recv knife 1 — a literal the
             // dynobj lane will consume gets NO nominal identity: its
             // receiver is a dynobj cell at runtime, so a `__this:
-            // __ObjLit_n` body's struct-offset reads are garbage
+            // __ObjLit%n` body's struct-offset reads are garbage
             // (this-using method through any = SIGSEGV probe). Promote
             // this-USING members to the `__this: any` receiver-first
             // shape instead (the fn-expr face mechanics — body reads
@@ -189,7 +189,7 @@ pub(crate) fn run(
             {
                 continue;
             }
-            let objlit_ty = format!("__ObjLit_{next}");
+            let objlit_ty = format!("{}{next}", crate::ast::desugar_names::OBJLIT_CLASS);
             next += 1;
 
             let site_binds = site_binds_for(outer_binds, objlit_site_binds, i as u32);
@@ -199,7 +199,7 @@ pub(crate) fn run(
             // properties, and `this.other()` has to resolve against the
             // receiver's own type. That is safe only because a `__mth(`
             // slot's signature does NOT name the receiver: were it in
-            // there, `__ObjLit_n`'s layout would refer to itself, and
+            // there, `__ObjLit%n`'s layout would refer to itself, and
             // `parse_struct` has no memo-before-fill to break the cycle.
             //
             // A data field the ann sniffer can't type falls back to

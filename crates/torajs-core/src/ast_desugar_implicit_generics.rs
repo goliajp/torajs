@@ -110,7 +110,7 @@ pub(crate) fn run(ast: &mut Ast) {
     // program-wide by-name `outer_binds` only on snapshot misses. Two
     // same-named params in unrelated fns used to race on last-seen
     // insertion order and flip the sniffed ann (`any` / `string`),
-    // drifting the closure ABI / `__ObjLit_n` layout away from the
+    // drifting the closure ABI / `__ObjLit%n` layout away from the
     // real value repr (tasks/2026-07-18 num-width Captured-broadcast
     // poison).
     let site_anns: crate::ast::SiteAnns = crate::ast::collect_closure_capture_anns(

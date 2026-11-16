@@ -10,10 +10,10 @@
 //!    + lifted locals + generator params;
 //! 2. extends the ctor body with `this.<param> = <param>` for every
 //!    generator param;
-//! 3. appends the `class __Gen_<name> { ... }` ClassDecl to the
+//! 3. appends the `class __Gen%<name> { ... }` ClassDecl to the
 //!    module's tail;
 //! 4. replaces the original `function* <name>(...)` slot with a
-//!    thin factory `function <name>(args) { return new __Gen_<name>(args); }`.
+//!    thin factory `function <name>(args) { return new __Gen%<name>(args); }`.
 //!
 //! Per the existing desugar contract, `gen_params` is moved in
 //! (the factory FnDecl ends up owning it); `lifted_locals` is
@@ -83,7 +83,7 @@ pub(super) fn assemble_generator_class_and_factory(
         // The `let`'s annotation is about to be the only record that
         // this field holds a generator object — see
         // `Ast::generator_local_classes`.
-        if lty.starts_with("__Gen_") {
+        if lty.starts_with(crate::ast::desugar_names::GEN_CLASS) {
             ast.generator_local_classes
                 .insert(lname.clone(), lty.clone());
         }
@@ -199,7 +199,7 @@ pub(super) fn assemble_generator_class_and_factory(
 }
 
 /// Replace the user's `function*` declaration with a thin factory
-/// returning `new __Gen_<name>(args)` — the second half of what
+/// returning `new __Gen%<name>(args)` — the second half of what
 /// [`assemble_generator_class_and_factory`] used to do inline, lifted
 /// out at the size cap. The seam is the "and" in that name: above it
 /// the generator CLASS is assembled, here the original declaration is
@@ -212,7 +212,7 @@ fn replace_decl_with_factory(
     class_name: String,
     captures_arguments: bool,
 ) {
-    // that returns `new __Gen_<name>(args)`.
+    // that returns `new __Gen%<name>(args)`.
     let mut factory_args: Vec<ExprId> = gen_params
         .iter()
         .map(|p| ast.add_expr(Expr::Ident(p.name.clone())))

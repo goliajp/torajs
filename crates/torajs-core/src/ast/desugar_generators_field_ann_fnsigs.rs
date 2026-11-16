@@ -21,7 +21,7 @@ use super::{Ast, Expr, Stmt};
 /// declared return type describes what it YIELDS, not what calling it
 /// answers. `function* ag(): any` called as `ag()` answers the
 /// iterator object — which this very pass is about to mint as
-/// `__Gen_ag` — so that is what the map says. Reading the annotation
+/// `__Gen%ag` — so that is what the map says. Reading the annotation
 /// instead pinned `const it = ag()` to the yield type and every
 /// `it.next()` after it failed ("no member `.next` on type Number").
 pub(super) fn collect_declared_fn_return_types(
@@ -34,7 +34,7 @@ pub(super) fn collect_declared_fn_return_types(
                 name,
                 is_generator: true,
                 ..
-            } => Some((name.clone(), format!("__Gen_{name}"))),
+            } => Some((name.clone(), crate::ast::desugar_names::gen_class(&name))),
             // A return naming the function's own type parameter is
             // settled per call, after this pass: written into a field
             // as is, `T` names nothing there ("unknown type `T` for
@@ -92,7 +92,7 @@ pub(super) fn collect_declared_fn_return_types(
 }
 
 fn names_type_param(rt: &str, type_params: &[String]) -> bool {
-    rt.split(|c: char| !(c.is_ascii_alphanumeric() || c == '_' || c == '$'))
+    rt.split(|c: char| !crate::ast::desugar_names::is_name_char(c))
         .any(|w| type_params.iter().any(|t| t == w))
 }
 

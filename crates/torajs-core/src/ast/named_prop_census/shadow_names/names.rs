@@ -47,10 +47,16 @@ impl Names {
 
     /// Count each field of a class the checker noted an `any` value
     /// behind as written a value of any kind by a store keyed by the
-    /// class; `structs` holds the class structs.
+    /// class (`structs` holds the class structs), and each field an
+    /// object type's receivers read by name
+    /// (`class_crossing::struct_shape`) as written a value of any kind:
+    /// the cell such a receiver holds may lack it, or hold it as
+    /// another kind.
     pub(super) fn take_any_fields(&mut self, structs: &HashMap<String, Type>) {
         let stores = crate::check_assignable::class_crossing::any_field_stores(structs);
         self.classed.extend(stores);
+        self.any
+            .extend(crate::check_assignable::class_crossing::struct_any_names());
     }
 
     /// Note what the delete that `hit` names reaches.

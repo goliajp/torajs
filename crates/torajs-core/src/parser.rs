@@ -268,8 +268,8 @@ struct Parser<'a> {
     /// `desugar_generators` runs *before* `desugar_classes` (the pass
     /// that normally performs the `This` → `__this` rewrite), and the
     /// generator desugar rewrites the params it hoists into fields of a
-    /// `__Gen_*` class reached through `this`. An `Expr::This` still
-    /// standing at that point would therefore be read as the `__Gen_*`
+    /// `__Gen%*` class reached through `this`. An `Expr::This` still
+    /// standing at that point would therefore be read as the `__Gen%*`
     /// instance rather than the class instance — silently the wrong
     /// receiver. Minting the parameter reference up front keeps the two
     /// apart.
@@ -434,7 +434,7 @@ struct Parser<'a> {
     /// P8.5 — parser-synthesized ClassDecls produced when a class appears
     /// in expression position (`const F = class { ... }`, `new (class {
     /// ... })()`, etc.). Each entry is anonymous on the source side;
-    /// parser mints `__ClassExpr_<id>` via `mint_desugar_id`. Drained at
+    /// parser mints `__ClassExpr%<id>` via `mint_desugar_id`. Drained at
     /// the end of every `parse_stmt` in `parse_program` and prepended to
     /// that stmt in `ast.stmts`, so declaration order (parent before
     /// child, synth before use) is preserved without re-splicing at AST
@@ -443,10 +443,10 @@ struct Parser<'a> {
     /// P8.5 — narrow-surface alias map: const-bindings whose init is
     /// directly a class expression (`const F = class { ... }`) or
     /// directly another such binding (`const G = F`). Maps the const
-    /// name to the underlying `__ClassExpr_<id>` synth name. Read by
-    /// `parse_new` to rewrite `new F()` → `new __ClassExpr_<id>()`
+    /// name to the underlying `__ClassExpr%<id>` synth name. Read by
+    /// `parse_new` to rewrite `new F()` → `new __ClassExpr%<id>()`
     /// at parse time, dispatching through the static factory
-    /// `__new___ClassExpr_<id>` synthesized by `desugar_classes`.
+    /// `__new___ClassExpr%<id>` synthesized by `desugar_classes`.
     /// Avoids a downstream dynamic-ctor-dispatch substrate (which
     /// would touch typecheck + ssa_lower) at the cost of these
     /// narrow-form limitations: (i) `let` and reassignment shapes

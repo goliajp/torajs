@@ -25,7 +25,12 @@ pub(super) fn lower_regular_field(
         && ctx.pins_declared(slot, eid)
     {
         let ann = owner_ann.and_then(|o| declared::field_ann(ctx, o, name));
-        ctx.pin_declared(slot, ann.as_deref(), eid);
+        ctx.pin_declared(
+            crate::check_assignable::lit_pin::LitSite::ObjectField,
+            slot,
+            ann.as_deref(),
+            eid,
+        );
     }
     let v = ctx.lower_expr(eid);
     ctx.let_declared_obj_layout = None;

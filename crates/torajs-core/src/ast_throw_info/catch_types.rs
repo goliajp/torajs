@@ -83,7 +83,7 @@ pub(crate) fn infer(
     expr_types: &HashMap<ExprId, Type>,
     widths: &crate::num_width::WidthTable,
     live: &crate::ssa_lower_pass_0_5::live_field_census::Live,
-    facts: &ThrowFacts,
+    (facts, cross): (&ThrowFacts, &crate::ssa_lower::proofs::crossed::Cross<'_>),
 ) -> CatchFacts {
     let mut out = CatchFacts::default();
     let found = candidates(ast);
@@ -96,7 +96,7 @@ pub(crate) fn infer(
             continue;
         };
         let hook = facts.has_instance_hook;
-        let names = (&facts.assigned, live, hook, &facts.fn_names);
+        let names = (&facts.assigned, live, hook, &facts.fn_names, cross);
         let mut sc = Scan::new(ast, c.fn_name, c.params, expr_types, widths, names);
         sc.stmts(c.body);
         if sc.direct

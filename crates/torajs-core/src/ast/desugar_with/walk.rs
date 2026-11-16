@@ -70,7 +70,7 @@ pub(crate) fn stmt_children(s: &mut Stmt) -> Vec<&mut Stmt> {
         // ClassDecl until `desugar_classes` runs, late in the
         // pipeline — a pass that stops here never sees a declaration
         // written in a method body, nor the whole generator body that
-        // `desugar_generators` parks inside `__Gen_<name>.next`.
+        // `desugar_generators` parks inside `__Gen%<name>.next`.
         Stmt::ClassDecl {
             ctor,
             methods,

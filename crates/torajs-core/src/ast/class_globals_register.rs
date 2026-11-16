@@ -135,7 +135,7 @@ pub(super) fn emit_class_object_register(
     // at ssa_lower → emits `__torajs_class_get(<tag_const>)`).
     //
     // The third argument flags desugar-synthesized generator classes
-    // (`__Gen_<f>` — their `__proto_<C>` IS the generator fn's
+    // (`__Gen%<f>` — their `__proto_<C>` IS the generator fn's
     // `.prototype` object, which per §27.3.3.2 carries NO own
     // `constructor`, and the class object itself is unreachable from
     // user code): the runtime skips the first-class MakeConstructor

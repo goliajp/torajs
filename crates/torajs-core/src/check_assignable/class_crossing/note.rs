@@ -24,6 +24,7 @@
 use std::cell::Cell;
 use std::collections::HashMap;
 
+use super::report::Noted;
 use super::{NOTES, TABLE, class_leaf, class_of, crossing, mark, put};
 use crate::check::Type;
 use crate::check_assignable::class_open::slot;
@@ -107,6 +108,7 @@ pub(crate) fn union_fits<'t>(
         if !ok {
             refused.0.crossings.extend(after.0.crossings);
             refused.0.missing.extend(after.0.missing);
+            super::report::keep_class_sites(&mut refused.0.sites, after.0.sites);
             refused.1 = refused.1.or(after.1);
         } else if after.0.crossings == before.0.crossings {
             put(after);
@@ -242,11 +244,13 @@ fn note_pair(to: &Type, from: &Type, how: How<'_>) {
 
 pub(super) fn note_crossing(to: &str, sources: impl IntoIterator<Item = String>) {
     NOTES.with(|n| {
-        let mut n = n.borrow_mut();
-        n.crossings
-            .entry(to.to_string())
-            .or_default()
-            .extend(sources);
+        let n = &mut *n.borrow_mut();
+        let into = n.crossings.entry(to.to_string()).or_default();
+        for from in sources {
+            let noted = || Noted::Class(to.to_string(), from.clone());
+            super::report::record(&mut n.sites, noted);
+            into.insert(from);
+        }
     });
 }
 

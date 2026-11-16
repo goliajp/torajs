@@ -53,6 +53,19 @@ fn a_loopback_connection_carries_bytes_both_ways() {
     assert_eq!(send(server, b"pong!").unwrap(), 5);
     assert_eq!(read_some(client), b"pong!");
 
+    // each end names the other: the server's peer is the client's local end
+    let (local, local_port) = address_v4(client, Name::Local).unwrap();
+    assert_eq!(
+        (local, address_v4(client, Name::Peer).unwrap()),
+        (LOOPBACK, (LOOPBACK, port))
+    );
+    assert_eq!(address_v4(server, Name::Peer).unwrap(), (local, local_port));
+    assert_eq!(address_v4(server, Name::Local).unwrap(), (LOOPBACK, port));
+    assert!(
+        address_v4(lfd, Name::Peer).is_err(),
+        "a listener has no peer"
+    );
+
     shutdown(client, Shutdown::Write).unwrap();
     assert_eq!(read_some(server), b"");
 

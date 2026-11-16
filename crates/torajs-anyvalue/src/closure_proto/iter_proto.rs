@@ -7,7 +7,7 @@
 //!
 //! Why real entries rather than the native-tag reify the iterator
 //! CELLS ride (`method_value::symbol_lookup`): a generator instance
-//! is a `__Gen_<name>` struct whose symbol-keyed reads walk its real
+//! is a `__Gen%<name>` struct whose symbol-keyed reads walk its real
 //! prototype chain (instance → class proto → shared gen_proto →
 //! %Iterator.prototype%, `member_get_symbol`'s Obj arm), so the only
 //! place the whole family can inherit these faces from is the

@@ -28,6 +28,9 @@
 
 use crate::ast::{Ast, Expr, ExprId};
 use crate::check::{Checker, Type, is_known_builtin_global};
+use crate::check_assignable::class_crossing;
+use crate::check_assignable::is_assignable_to_resolved;
+use crate::check_assignable::lit_pin::{self, LitSite};
 use crate::check_type_ann::resolve_type_ann_full;
 use crate::check_type_of_call_generic_ident::context::type_of_ann;
 
@@ -325,6 +328,22 @@ pub(crate) fn check_as(
         cast_face::reads_any(checker, ast, &target, (expr, &inner_ty)) || fn_face_unknown;
     // a cast lets an instance of one class stand where another's is read
     crate::check_assignable::class_crossing::note_cast(&target, &inner_ty, &checker.class_structs);
+    // and a value of one object type stand where another's fields are
+    // read: the cast moves no slot, so the fields the two lay out apart
+    // are noted as an assignment of the value would note them
+    if !matches!(target, Type::Any) && !matches!(inner_ty, Type::Any) {
+        let site = LitSite::AsCast {
+            named: lit_pin::as_named(ty_ann),
+        };
+        class_crossing::literal_scope(ast, site, (expr, &inner_ty), || {
+            let (cs, al, gd) = (
+                &checker.class_structs,
+                &checker.aliases,
+                &checker.generic_alias_decls,
+            );
+            is_assignable_to_resolved(&target, &inner_ty, cs, al, gd)
+        });
+    }
     // a literal cast to a struct type is stored in that type's layout
     crate::check_assignable::cast_in_declared_order(checker, ast, &target, expr, inner_ty)?;
     if fn_face_unknown {

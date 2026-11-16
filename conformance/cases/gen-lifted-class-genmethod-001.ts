@@ -4,7 +4,7 @@
 // A generator method parses into two things: a hoisted top-level
 // `function* __cm_gen_C__m(__genrecv, ..)` and an ordinary forwarder
 // method that calls it. The hoisted half is what the generator
-// desugar turns into the `__Gen_*` iterator class, so by the time a
+// desugar turns into the `__Gen%*` iterator class, so by the time a
 // generator body's lets are lifted, the name it answers is already
 // known — what was missing was the receiver's class, and `const b =
 // new Box()` supplies it now.
@@ -12,7 +12,7 @@
 // Without that, `const held = b.each()` fell to the `number` fallback
 // every lifted local without an annotation used to take, and the
 // checker — which types the call correctly — rejected the store:
-// "field is Number, value is ClassRef(__Gen___cm_gen_Box__each)".
+// "field is Number, value is ClassRef(__Gen%__cm_gen_Box__each)".
 // Two locals apart, since the second one has to read a `binds` entry
 // the first one wrote.
 

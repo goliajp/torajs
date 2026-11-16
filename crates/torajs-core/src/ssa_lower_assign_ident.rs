@@ -320,7 +320,12 @@ fn lower_assign_rhs(
     // let-decl chunk 780 hint; consumed take-once).
     if ctx.pins_declared(slot_ty, value) {
         let ann = ctx.binding_ann(name, global);
-        ctx.pin_declared(slot_ty, ann.as_deref(), value);
+        ctx.pin_declared(
+            crate::check_assignable::lit_pin::LitSite::AssignIdent,
+            slot_ty,
+            ann.as_deref(),
+            value,
+        );
     }
     let v = ctx.lower_expr(value);
     if let Some(cell) = ctx.undef_value_cell(value, slot_ty) {

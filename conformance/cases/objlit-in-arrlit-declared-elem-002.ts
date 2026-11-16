@@ -3,10 +3,8 @@
 // the array type is spelled as (a type alias, `readonly`,
 // `ReadonlyArray<T>`) and whatever lane builds the literal (a spread
 // item, a literal spread source, a hole). Each `any` member of an
-// element is then cast into its slot: an object with the fields
-// crosses as a copy, and an instance of a class without them throws a
-// TypeError where bun stores it and reads `undefined` from it; those
-// lines differ from bun and are checked against the .expected. A
+// element is then stored in its slot as it is, as bun stores it: an
+// instance of a class without the fields reads `undefined`. A
 // module-level `let`, an assignment to it, and elements with an
 // optional field present in only some of them are laid out the same
 // way.

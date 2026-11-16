@@ -169,8 +169,8 @@ impl Checker {
         // Call receivers (S2.34): `ref(42).next()` / `new C().m(…).next()`
         // — the receiver is a call RESULT, typed Any whenever the callee
         // is a fn value read off a prototype / accessor. The speculative
-        // `__cm___Gen_*__next(recv)` rewrite was a guaranteed reject
-        // ("expected ClassRef(__Gen_…), got Any"). Probing a Call's
+        // `__cm___Gen%*__next(recv)` rewrite was a guaranteed reject
+        // ("expected ClassRef(__Gen%…), got Any"). Probing a Call's
         // type_of is double-probe-safe: every mutation on the call-check
         // path keys on the ExprId and re-inserts the same value
         // (expr_types / generic_call_instantiations / arity_pad_count /
@@ -179,8 +179,8 @@ impl Checker {
         // As receivers (刀 5b follow-up to S2.34): `(f() as any).next()`
         // — the cast is a pure type override over an expression the
         // Call arm already probes safely; without it the speculative
-        // `__cm___Gen_*__next(recv)` rewrite survived and rejected at
-        // "expected ClassRef(__Gen_…), got Any".
+        // `__cm___Gen%*__next(recv)` rewrite survived and rejected at
+        // "expected ClassRef(__Gen%…), got Any".
         // Runtime-construct receivers (rotation 394): `new K().m()`
         // where `K` holds a value rather than naming a class. The
         // result is `Any` by construction (§7.2.4 IsConstructor is a

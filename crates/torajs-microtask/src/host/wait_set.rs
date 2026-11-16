@@ -5,7 +5,8 @@ use core::ffi::c_void;
 use core::ptr;
 use std::sync::atomic::{AtomicPtr, AtomicUsize, Ordering};
 
-use torajs_syscall::spawn::PollFd;
+use torajs_syscall::Errno;
+use torajs_syscall::spawn::{PollFd, poll_for};
 
 use crate::realloc;
 
@@ -67,12 +68,16 @@ impl WaitSet {
         unsafe { (*self.fds.add(slot)).revents }
     }
 
-    pub(super) fn fds_mut(&mut self) -> &mut [PollFd] {
-        if self.len == 0 {
-            return &mut [];
-        }
-        // SAFETY: the first `len` entries are written
-        unsafe { core::slice::from_raw_parts_mut(self.fds, self.len) }
+    /// Poll the descriptors added, for at most `limit` milliseconds
+    /// (negative: no limit); how many became ready.
+    pub(super) fn wait(&mut self, limit: i32) -> Result<usize, Errno> {
+        let fds: &mut [PollFd] = if self.len == 0 {
+            &mut []
+        } else {
+            // SAFETY: the first `len` entries are written
+            unsafe { core::slice::from_raw_parts_mut(self.fds, self.len) }
+        };
+        super::stats::waited(poll_for(fds, limit))
     }
 }
 

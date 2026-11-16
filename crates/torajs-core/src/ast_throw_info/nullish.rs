@@ -18,12 +18,14 @@ use crate::ssa_lower_nullable_guard::{passed_through, spells_undef_with_generic_
 
 /// The names some assignment anywhere writes, what the census proved
 /// live, whether a value may carry a `Symbol.hasInstance` handler, and
-/// the program's fn-valued names.
+/// the program's fn-valued names, and the lowering's answer to which
+/// receivers read a field by name.
 pub(crate) type ProgramNames<'a> = (
     &'a std::collections::HashSet<String>,
     &'a crate::ssa_lower_pass_0_5::live_field_census::Live,
     bool,
     &'a super::FnNames,
+    &'a crate::ssa_lower::proofs::crossed::Cross<'a>,
 );
 
 /// The nullish values a slot may hold, as a bit set: which of them a

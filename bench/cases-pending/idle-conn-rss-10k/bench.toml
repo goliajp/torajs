@@ -1,0 +1,3 @@
+# Pending (not registered): n idle loopback connections held at once,
+# both ends in one process; the reading is peak RSS.
+args = "10000"

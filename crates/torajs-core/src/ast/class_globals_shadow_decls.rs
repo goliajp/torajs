@@ -136,14 +136,14 @@ pub(super) fn owner_class<'a>(name: &str, classes: &'a HashSet<String>) -> Optio
 }
 
 /// Whether a class declaration's name is the synth a class expression
-/// is lifted under, `__ClassExpr_<id>`, also once a module's
-/// deconflict pass has mangled it to `__m<k>___ClassExpr_<id>`.
+/// is lifted under, `__ClassExpr%<id>`, also once a module's
+/// deconflict pass has mangled it to `__m<k>___ClassExpr%<id>`.
 pub(super) fn is_class_expr_synth(name: &str) -> bool {
     let unmangled = (name.strip_prefix("__m"))
         .and_then(|r| r.split_once('_'))
         .filter(|(k, _)| !k.is_empty() && k.bytes().all(|b| b.is_ascii_digit()))
         .map_or(name, |(_, rest)| rest);
-    unmangled.starts_with("__ClassExpr_")
+    unmangled.starts_with(crate::ast::desugar_names::CLASS_EXPR)
 }
 
 impl Ast {

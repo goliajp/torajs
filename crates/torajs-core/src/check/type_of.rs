@@ -21,7 +21,9 @@ impl Checker {
     /// call reads as the `undefined` every consumer already handles.
     /// A union answers [`Type::lane`], the `Any` its value travels as.
     pub(crate) fn type_of(&mut self, ast: &Ast, eid: ExprId) -> Result<Type, String> {
-        let result = self.type_of_inner(ast, eid);
+        let result = crate::check_assignable::class_crossing::typing(ast, eid, || {
+            self.type_of_inner(ast, eid)
+        });
         result.map(|t| self.record_type(ast, eid, t.operand_view()).lane())
     }
 
@@ -29,7 +31,9 @@ impl Checker {
     /// whether a value fits a declared slot (an annotated binding's
     /// initializer, a `return`): bottom fits every slot.
     pub(crate) fn type_of_raw(&mut self, ast: &Ast, eid: ExprId) -> Result<Type, String> {
-        let result = self.type_of_inner(ast, eid);
+        let result = crate::check_assignable::class_crossing::typing(ast, eid, || {
+            self.type_of_inner(ast, eid)
+        });
         result.map(|t| {
             let never = t == Type::Never;
             let seen = self.record_type(ast, eid, t.operand_view());

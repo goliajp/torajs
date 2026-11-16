@@ -320,7 +320,7 @@ impl<'a> Parser<'a> {
     /// just-parsed `<kw> name = init`. Peek the init expr:
     ///   (i) `const F = class { ... }` → init is the synth Ident
     ///       emitted by parse_primary's Class branch
-    ///       (`__ClassExpr_<id>`). Register F → that name.
+    ///       (`__ClassExpr%<id>`). Register F → that name.
     ///   (ii) `const G = F` where F is already an alias → propagate so
     ///        G also maps to the underlying synth class.
     /// The map is read by parse_new (`new F()` → the synth class's
@@ -334,7 +334,7 @@ impl<'a> Parser<'a> {
     pub(super) fn register_class_value_alias(&mut self, name: &str, init: ExprId) {
         let mut aliased = false;
         if let Expr::Ident(init_name) = self.ast.get_expr(init) {
-            if init_name.starts_with("__ClassExpr_") {
+            if init_name.starts_with(crate::ast::desugar_names::CLASS_EXPR) {
                 self.class_value_aliases
                     .insert(name.to_string(), init_name.clone());
                 // RFC 20260714-dstr-residual blade 4 — ES §8.4

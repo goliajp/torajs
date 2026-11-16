@@ -3,7 +3,7 @@
 // the generator object DIRECTLY (pre-fix desugar_async Promise-wrapped
 // the factory, so ag() was Promise<GenObj> — the exact inversion), and
 // each next()/return()/throw() answers a Promise of the step struct
-// (mangled __cm___Gen_*__ methods registered into async_fns so the
+// (mangled __cm___Gen%*__ methods registered into async_fns so the
 // class-method async rewrite shapes them).
 //
 // Also covered: the exhausted-step value is `undefined` (the any-slot

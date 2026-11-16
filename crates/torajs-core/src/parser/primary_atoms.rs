@@ -153,14 +153,14 @@ impl<'a> Parser<'a> {
     //                                            //   not yet wired)
     //   const F = class extends Parent { ... }   // extends
     //   foo(class { ... })                       // class as argument
-    // Strategy (a): parse as a ClassDecl with an `__ClassExpr_<id>`
+    // Strategy (a): parse as a ClassDecl with an `__ClassExpr%<id>`
     // synth name, buffer it (`buffer_class_expr`) for a splice in
     // front of the statement that uses it, then emit
-    // `Expr::Ident("__ClassExpr_<id>")` at the original use site.
+    // `Expr::Ident("__ClassExpr%<id>")` at the original use site.
     // The existing class machinery (desugar_classes,
     // synthesize_class_globals) lifts this Ident to the value-form
     // class global with zero changes downstream. Spec deviations
-    // documented as L3b: anonymous `.name === "__ClassExpr_<id>"`
+    // documented as L3b: anonymous `.name === "__ClassExpr%<id>"`
     // (should be `""`); named `Inner` self-binding inside body
     // doesn't resolve to the synth name.
     pub(super) fn parse_primary_class_expr(&mut self) -> Result<ExprId, String> {

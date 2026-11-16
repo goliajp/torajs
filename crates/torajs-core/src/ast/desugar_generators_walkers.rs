@@ -45,7 +45,7 @@ pub(crate) struct LiftCtx<'a> {
     /// factory. `any` is the honest slot type — it matches the
     /// `const __cc<N>_C: any` value the ES5 lane itself produces.
     pub(crate) local_classes: std::collections::HashSet<String>,
-    /// The `__Gen_<name>` class the lifted fields land on — the key
+    /// The `__Gen%<name>` class the lifted fields land on — the key
     /// `Ast::const_lifted_fields` records a `const` / `using` lift
     /// under (RFC 20260915 #8).
     pub(crate) machine_class: String,

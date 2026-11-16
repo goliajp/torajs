@@ -245,7 +245,8 @@ impl Graph<'_> {
 /// kind instead of being walked.
 fn traced(f: &str) -> bool {
     const MACHINERY: [&str; 5] = ["__cmany", "__gfor", "__agen", "__torajs_", "__promise"];
-    !(f.contains("__Gen") || MACHINERY.iter().any(|m| f.starts_with(m)))
+    !(f.contains(crate::ast::desugar_names::GEN_CLASS)
+        || MACHINERY.iter().any(|m| f.starts_with(m)))
 }
 
 /// Is `callee` a class's factory (`__new_C`, what `new C()` calls),

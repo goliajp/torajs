@@ -12,8 +12,10 @@ use crate::check_type_ann::{is_nullish_marker, strip_nullish};
 use crate::ssa::{FuncId, InstKind, Module, Operand, StructId, Type};
 use crate::ssa_lower::{LowerCtx, declare_intrinsic};
 use crate::ssa_lower_checked_cast::CastSlot;
+use cells::{any_cell, fn_cell, same_cell};
 use named::named_or;
 
+mod cells;
 mod named;
 
 /// `(any, site) -> f64`: a number, or the slot's undefined sentinel.
@@ -49,6 +51,15 @@ pub(super) enum Conv {
     Str(bool),
     Any,
     Obj(StructId, String),
+    /// A field of an object type read by name through a receiver the
+    /// checker noted (`Ast::struct_crossings`), or one that may hold a
+    /// spread literal copied from such a receiver: cast by its layout.
+    Shape(StructId),
+    /// A field of a class type read by name through such a receiver,
+    /// the class's every receiver reading each member by name: whatever
+    /// cell the object holds crosses as it is (`true` when the
+    /// annotation admits `null` and `undefined`).
+    AnyCell(bool),
     Arr(String),
     /// One heap family whose cells every lane spells alike.
     Cell(torajs_abi::Tag),
@@ -75,7 +86,7 @@ pub(super) fn conversion(
 ) -> Option<(Conv, String)> {
     let ann = obj.and_then(|o| {
         crate::ast_throw_info::obj_cast::instance_field_ann(ctx.ast, ctx.expr_types, o, name)
-            .or_else(|| object_field_class(ctx, o, name))
+            .or_else(|| object_field_class(ctx, o, name).and_then(|(c, n)| (!n).then_some(c)))
     });
     // an annotation the parser respelled (`__cls(..)`) names its type
     // by kind
@@ -88,13 +99,19 @@ pub(super) fn conversion(
     );
     let or_undef = ann.as_deref().is_some_and(is_nullish_marker) || optional_number;
     let shown = shown(base, or_undef, field_ty);
+    let open = match field_ty {
+        Type::Obj(_) => obj.and_then(|o| open_class_field(ctx, o, name, &ann)),
+        _ => None,
+    };
     let conv = match field_ty {
         Type::I64 | Type::F64 => Conv::Number(or_undef),
         Type::Bool => Conv::Bool,
         Type::Str => Conv::Str(or_undef),
         Type::Any => Conv::Any,
         Type::Obj(sid) => match ann {
+            _ if open.is_some() => Conv::AnyCell(open == Some(true)),
             Some(ann) if ctx.casts_obj_slot(&ann) => Conv::Obj(sid, ann),
+            _ if obj.is_some_and(|o| ctx.shape_recv(o, name)) => Conv::Shape(sid),
             _ => Conv::SameCell,
         },
         Type::Arr(_) => match ann {
@@ -134,15 +151,46 @@ fn shown(base: Option<String>, or_undef: bool, field_ty: Type) -> String {
 
 /// The class a receiver of an object type (`{ c: C }`, the type of a
 /// spread's run-time copy) declares its field `name` as, which a value
-/// read by name crosses into as the class's own receivers take it.
-fn object_field_class(ctx: &LowerCtx<'_>, obj: ExprId, name: &str) -> Option<String> {
-    let crate::check::Type::Struct(fields) = ctx.expr_types.get(&obj)? else {
+/// read by name crosses into as the class's own receivers take it, and
+/// whether the field admits `null` or `undefined` (`c?: C`, `C | null`).
+fn object_field_class(ctx: &LowerCtx<'_>, obj: ExprId, name: &str) -> Option<(String, bool)> {
+    use crate::check::Type as T;
+    let T::Struct(fields) = ctx.expr_types.get(&obj)? else {
         return None;
     };
-    match &fields.iter().find(|(k, _)| *k == *name)?.1 {
-        crate::check::Type::ClassRef(c) if ctx.ast.class_parents.contains_key(c) => Some(c.clone()),
+    let (inner, nullish) = match &fields.iter().find(|(k, _)| *k == *name)?.1 {
+        T::Nullable(t, _) => (&**t, true),
+        t => (t, false),
+    };
+    match inner {
+        T::ClassRef(c) if ctx.ast.class_parents.contains_key(c) => Some((c.clone(), nullish)),
         _ => None,
     }
+}
+
+/// Whether the receiver `obj` of an object type reads its field `name`
+/// by name for a note of `Ast::struct_crossings`, and the field is of a
+/// class an object of no known layout may stand behind (written inline,
+/// or through the alias or interface the receiver's annotation `ann`
+/// names it from): a receiver of the class reads each member of
+/// whatever it holds by name. `Some` says whether the field admits
+/// `null` and `undefined`.
+fn open_class_field(
+    ctx: &LowerCtx<'_>,
+    obj: ExprId,
+    name: &str,
+    ann: &Option<String>,
+) -> Option<bool> {
+    if !ctx.struct_recv(obj, name) {
+        return None;
+    }
+    let declared = || {
+        let a = ann.as_deref()?;
+        let base = strip_nullish(a).trim();
+        (ctx.ast.class_parents.contains_key(base)).then(|| (base.to_string(), is_nullish_marker(a)))
+    };
+    let (class, nullish) = object_field_class(ctx, obj, name).or_else(declared)?;
+    ctx.class_holds_unknown(&class).then_some(nullish)
 }
 
 /// `got` (owned) as a value of `field_ty`, owned or Copy; `got`'s
@@ -197,6 +245,10 @@ pub(super) fn convert(
             (ctx.checked_cast_obj(got, *sid, ann, CastSlot::Assign))
                 .expect("conversion() admitted only a slot the cast tests")
         }),
+        Conv::Shape(sid) => named_or(ctx, (got, field_ty), (obj_val, at), name, |ctx| {
+            ctx.checked_cast_shape(got, *sid, &text)
+        }),
+        Conv::AnyCell(nullish) => any_cell(ctx, got, *nullish, site, field_ty),
         Conv::Arr(ann) => named_or(ctx, (got, field_ty), (obj_val, at), name, |ctx| {
             (ctx.checked_cast_obj_arr(got, field_ty, ann, CastSlot::Assign))
                 .expect("conversion() admitted only a slot the cast tests")
@@ -205,6 +257,10 @@ pub(super) fn convert(
             let tag = Operand::ConstI64(*tag as i64);
             let f = ctx.intrinsics.anyv_cast_cell;
             call(ctx, f, vec![got, tag, site], field_ty)
+        }
+        // a function read by name: no slot to compare it with
+        Conv::SameCell if at.is_none() && matches!(field_ty, Type::Closure(_)) => {
+            fn_cell(ctx, got, site, field_ty)
         }
         Conv::SameCell => named_or(ctx, (got, field_ty), (obj_val, at), name, |ctx| {
             same_cell(ctx, (got, field_ty), (obj_val, at), site)
@@ -219,27 +275,8 @@ pub(super) fn convert(
     v
 }
 
-/// `got` crossing as the cell the slot at `at` of `obj_val` already
-/// holds (none when the instance may lay the field out elsewhere).
-fn same_cell(
-    ctx: &mut LowerCtx<'_>,
-    (got, field_ty): (Operand, Type),
-    (obj_val, at): (Operand, Option<u64>),
-    site: Operand,
-) -> Operand {
-    let slot = match at {
-        Some(offset) => {
-            let load = InstKind::Load(Type::Ptr, obj_val, offset);
-            Operand::Value(ctx.f.append_inst(ctx.cur_block, load, Type::Ptr, None))
-        }
-        None => Operand::ConstPtrNull,
-    };
-    let f = ctx.fn_table[SAME_CELL];
-    call(ctx, f, vec![got, slot, site], field_ty)
-}
-
 /// A kernel call answering `ret`, then its throw check.
-fn call(ctx: &mut LowerCtx<'_>, f: FuncId, args: Vec<Operand>, ret: Type) -> Operand {
+pub(super) fn call(ctx: &mut LowerCtx<'_>, f: FuncId, args: Vec<Operand>, ret: Type) -> Operand {
     let v = ctx
         .f
         .append_inst(ctx.cur_block, InstKind::Call(f, args), ret, None);

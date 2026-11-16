@@ -36,6 +36,29 @@ use crate::check_type_of_call_generic_ident::context::type_of_in;
 mod outside;
 use outside::write_outside_lookup;
 
+// the literal's own comparison is scoped so it does not note its own sequence
+fn global_fits(
+    checker: &Checker,
+    ast: &Ast,
+    value: ExprId,
+    (slot, value_ty): (&Type, &Type),
+) -> bool {
+    crate::check_assignable::class_crossing::literal_scope(
+        ast,
+        crate::check_assignable::lit_pin::LitSite::AssignIdent,
+        (value, value_ty),
+        || {
+            is_assignable_to_resolved(
+                slot,
+                value_ty,
+                &checker.class_structs,
+                &checker.aliases,
+                &checker.generic_alias_decls,
+            )
+        },
+    )
+}
+
 pub(crate) fn check(
     checker: &mut Checker,
     ast: &Ast,
@@ -90,13 +113,7 @@ pub(crate) fn check(
         note_view_write(checker, ast, (target, value), (&global_ty, &value_ty))?;
         let held = checker.held_any.scalar_globals.get(&name).cloned();
         check_store(checker, ast, &name, (&global_ty, held), (value, &value_ty))?;
-        if !is_assignable_to_resolved(
-            &global_ty,
-            &value_ty,
-            &checker.class_structs,
-            &checker.aliases,
-            &checker.generic_alias_decls,
-        ) {
+        if !global_fits(checker, ast, value, (&global_ty, &value_ty)) {
             return Err(format!(
                 "type mismatch assigning to global `{name}`: declared {global_ty:?}, value is {value_ty:?}"
             ));
@@ -224,7 +241,12 @@ pub(crate) fn check(
     let decl = (info.ann.as_deref(), info.decl.as_ref());
     let slots = (&target_ty, info.held_decl.clone());
     check_store(checker, ast, &name, slots, (value, &value_ty))?;
-    admit_store(checker, (ast, &name), decl, &target_ty, (&value_ty, value))?;
+    crate::check_assignable::class_crossing::literal_scope(
+        ast,
+        crate::check_assignable::lit_pin::LitSite::AssignIdent,
+        (value, &value_ty),
+        || admit_store(checker, (ast, &name), decl, &target_ty, (&value_ty, value)),
+    )?;
     checker.note_store(&name, value, &value_ty)?;
     // See the global arm above — the literal is typed by the slot.
     crate::check_stmt_let_decl::apply_contextual_array_ann_store(checker, ast, value, &target_ty);

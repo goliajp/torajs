@@ -31,7 +31,7 @@ pub(super) fn entry_own_faces(
             ..
         } => {
             matches!(ast.get_expr(*eid), Expr::ArrowFn { .. })
-                || matches!(ast.get_expr(*eid), Expr::Ident(n) if n.starts_with("__ClassExpr_"))
+                || matches!(ast.get_expr(*eid), Expr::Ident(n) if n.starts_with(crate::ast::desugar_names::CLASS_EXPR))
         }
         _ => false,
     });

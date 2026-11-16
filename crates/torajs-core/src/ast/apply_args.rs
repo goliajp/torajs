@@ -13,7 +13,7 @@
 //! `torajs_core::ast::apply_default_args` (the `pub use` in ast.rs).
 
 use super::{Ast, Expr, ExprId, PropKey, Stmt};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 pub(crate) use super::apply_args_table::{collect_fn_defaults, peel_hidden_params};
 
@@ -217,17 +217,50 @@ fn defaulted_args(
 }
 
 /// The class-method entries of `fn_defaults` by name, a generator
-/// machine's (`__Gen_*`) excluded: its `next(__yield_arg)` would pad
+/// machine's (`__Gen%*`) excluded: its `next(__yield_arg)` would pad
 /// every unresolvable `x.next()` to one argument. Owners that agree
 /// serve the first one's default nodes, so the order is the name's.
 fn class_method_defaults(
     fn_defaults: &HashMap<String, Vec<Option<ExprId>>>,
 ) -> Vec<(&String, &Vec<Option<ExprId>>)> {
     let mut rows: Vec<_> = (fn_defaults.iter())
-        .filter(|(f, _)| !f.starts_with("__cm___Gen_"))
+        .filter(|(f, _)| {
+            !(f.strip_prefix("__cm_"))
+                .is_some_and(|m| m.starts_with(super::desugar_names::GEN_CLASS))
+        })
         .collect();
     rows.sort();
     rows
+}
+
+/// RFC 20260714-t262-top-clusters 刀 1a — obj-literal method fields
+/// (`{ m(x = 5) {} }` lifts to a Closure-valued field) join the
+/// Member-callee padding table by field name: `o.m()` has no
+/// FnDecl-named call site, and the field-closure dispatch never fires
+/// call-site defaults. Same merge rule as the `__cm_` grouping.
+fn merge_objlit_method_defaults(
+    ast: &Ast,
+    fn_defaults: &HashMap<String, Vec<Option<ExprId>>>,
+    method_defaults: &mut HashMap<String, Vec<Option<ExprId>>>,
+    method_conflict: &mut HashSet<String>,
+) {
+    for e in &ast.exprs {
+        let Expr::ObjectLit { fields } = e else {
+            continue;
+        };
+        for (fname, target) in fields.iter().filter_map(|p| named_method(ast, p)) {
+            let Some(defaults) = fn_defaults.get(&target) else {
+                continue;
+            };
+            merge_method_defaults(
+                ast,
+                fname,
+                defaults.clone(),
+                method_defaults,
+                method_conflict,
+            );
+        }
+    }
 }
 
 pub fn apply_default_args(ast: &mut Ast) {
@@ -246,7 +279,7 @@ pub fn apply_default_args(ast: &mut Ast) {
             continue;
         };
         // Use rfind: the class name itself may contain `__` (e.g.
-        // `__Gen_count3`), so the method-name boundary is the LAST `__`.
+        // `__Gen%count3`), so the method-name boundary is the LAST `__`.
         let Some(idx) = rest.rfind("__") else {
             continue;
         };
@@ -265,29 +298,12 @@ pub fn apply_default_args(ast: &mut Ast) {
             &mut method_conflict,
         );
     }
-    // RFC 20260714-t262-top-clusters 刀 1a — obj-literal method
-    // fields (`{ m(x = 5) {} }` lifts to a Closure-valued field)
-    // join the Member-callee padding table by field name: `o.m()`
-    // has no FnDecl-named call site, and the field-closure dispatch
-    // never fires call-site defaults. Same merge rule as the
-    // `__cm_` grouping above.
-    for e in &ast.exprs {
-        let Expr::ObjectLit { fields } = e else {
-            continue;
-        };
-        for (fname, target) in fields.iter().filter_map(|p| named_method(ast, p)) {
-            let Some(defaults) = fn_defaults.get(&target) else {
-                continue;
-            };
-            merge_method_defaults(
-                ast,
-                fname,
-                defaults.clone(),
-                &mut method_defaults,
-                &mut method_conflict,
-            );
-        }
-    }
+    merge_objlit_method_defaults(
+        ast,
+        &fn_defaults,
+        &mut method_defaults,
+        &mut method_conflict,
+    );
 
     // Alias map: `let f = __closure_N` (or `Closure{fn_name:__closure_N}`)
     // means a call to `f(...)` should adopt `__closure_N`'s defaults.
@@ -329,7 +345,7 @@ pub fn apply_default_args(ast: &mut Ast) {
     let mut class_inits: HashMap<String, String> = HashMap::new();
     // Thin factories first — the walk below asks what a `let`'s
     // initializer constructs, and `const it = g()` can only be
-    // answered once `g` is known to hand back a `__Gen_g`.
+    // answered once `g` is known to hand back a `__Gen%g`.
     let factories = super::apply_args_recv::collect_factory_classes(ast);
     super::apply_args_recv::collect_objlit_recv_fields(
         ast,
@@ -510,7 +526,7 @@ mod tests {
         // would unpad every `it.next()`.
         let ast = ast_of(vec![
             fnd(
-                "__cm___Gen_g__next",
+                "__cm___Gen%g__next",
                 vec![p("__this", false), pd("__yield_arg", Some(ExprId(0)))],
             ),
             fnd("__cm_It__next", vec![p("__this", false)]),
@@ -520,9 +536,9 @@ mod tests {
 
     #[test]
     fn the_method_boundary_is_the_last_double_underscore() {
-        // a class name may itself contain `__` (`__Gen_count3`)
+        // a class name may itself contain `__` (`__Gen%count3`)
         let ast = ast_of(vec![fnd(
-            "__cm___Gen_count3__next",
+            "__cm___Gen%count3__next",
             vec![p("__this", false), p("r", true)],
         )]);
         let names = unservable_method_names(&ast);

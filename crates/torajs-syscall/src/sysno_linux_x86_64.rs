@@ -29,6 +29,7 @@ pub const SYS_SHUTDOWN: u32 = 48;
 pub const SYS_BIND: u32 = 49;
 pub const SYS_LISTEN: u32 = 50;
 pub const SYS_GETSOCKNAME: u32 = 51;
+pub const SYS_GETPEERNAME: u32 = 52;
 pub const SYS_SETSOCKOPT: u32 = 54;
 pub const SYS_GETSOCKOPT: u32 = 55;
 pub const SYS_CLONE: u32 = 56;

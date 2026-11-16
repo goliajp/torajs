@@ -4,7 +4,7 @@
 // runs at the factory call, not at the first next()).
 //
 // Pre-fix: un-annotated defaulted params failed check with
-// `parameter _ of function __cm___Gen_*__ctor requires a type
+// `parameter _ of function __cm___Gen%*__ctor requires a type
 // annotation` (implicit-generics' __this arm never back-fills method
 // params); destr-pattern params failed with a struct-vs-Number
 // zero-init mismatch on __this (the synthesized __param_destr_N field

@@ -94,7 +94,7 @@ pub(super) fn collect_headless_argv(
         }
         // A generator's FnDecl is no longer the source body by the
         // time this pass runs — `desugar_generators` (pipeline 215)
-        // replaced it with a FACTORY that mints the `__Gen_*` state
+        // replaced it with a FACTORY that mints the `__Gen%*` state
         // machine, and the `[...arguments]` it synthesizes into that
         // factory is a machine-field seed, not the user's read.
         //

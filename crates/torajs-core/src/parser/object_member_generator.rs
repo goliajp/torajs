@@ -185,7 +185,7 @@ impl<'a> Parser<'a> {
         // A destructured parameter (`*g({a, b}) {}`) becomes a synthetic
         // `__param_destr_N` param plus a prefix of `let` statements that
         // unpack it. `desugar_generators` has to peel exactly those into
-        // the `__Gen_*` constructor — ES §9.2 binds parameters eagerly, so
+        // the `__Gen%*` constructor — ES §9.2 binds parameters eagerly, so
         // a throwing destructure must fire at the call, not at the first
         // `next()` — and it finds out how many via this table. Without the
         // entry the lets stay in the body and `__param_destr_N` resolves

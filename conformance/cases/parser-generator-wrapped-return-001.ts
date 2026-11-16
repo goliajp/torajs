@@ -27,7 +27,7 @@
 // Subset constraint kept (separate issue): only one generator
 // per source file. A pre-existing bug at the iterator-class
 // monomorphization layer makes multiple generators in the
-// same file alias each other's `__Gen_<name>` class —
+// same file alias each other's `__Gen%<name>` class —
 // orthogonal to this wedge and untouched by it.
 
 function* gen(): Generator<number> {

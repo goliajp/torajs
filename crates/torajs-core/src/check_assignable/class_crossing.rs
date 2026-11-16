@@ -22,8 +22,10 @@ mod any_field;
 mod demote;
 mod elem;
 mod note;
+mod report;
 mod sigs;
 mod slot_bodies;
+mod struct_shape;
 mod table;
 pub(crate) use any_field::{any_field_stores, note_any_field, note_any_object};
 pub(crate) use demote::{alt_method, held, misses_body, noted, noted_size, stale};
@@ -32,7 +34,13 @@ pub(crate) use note::{
     behind_object, declared, declared_leaf, in_slot, note, note_anywhere, note_cast, object_leaf,
     quiet, reorders_both_ways, union_fits, within_slot, written_inner,
 };
+#[cfg(any(debug_assertions, test))]
+pub(crate) use report::place;
+pub(crate) use report::typing;
 pub(crate) use slot_bodies::slot_bodies;
+pub(crate) use struct_shape::{
+    Crossed, StructCrossings, apart, between, literal_scope, note_struct_field, struct_any_names,
+};
 pub(crate) use table::install;
 
 /// The members each class declares itself, and the class tree.
@@ -62,6 +70,14 @@ struct Notes {
     /// source lacks, or (`separate`) declares apart from the target's
     /// private or protected one
     missing: BTreeSet<(String, String, String, bool)>,
+    /// field-name sequence → the fields its receivers read by name
+    /// (`struct_shape`)
+    structs: StructCrossings,
+    /// what noted each of the above, kept for `TORAJS_CROSSING_REPORT`
+    sites: report::Sites,
+    /// the object literals whose own sequence went unnoted, as built in
+    /// their slot's layout (`lit_pin`)
+    exempt: crate::check_assignable::lit_pin::Exempt,
 }
 
 thread_local! {
@@ -263,6 +279,14 @@ fn shown(m: &str) -> String {
 pub(crate) fn settle(ast: &mut crate::ast::Ast) {
     ast.class_crossings = NOTES.with(|n| n.borrow().crossings.clone());
     ast.class_open = super::class_open::size().0;
+    ast.struct_crossings = NOTES.with(|n| n.borrow().structs.clone());
+    ast.lit_pins = NOTES.with(|n| n.borrow().exempt.clone());
+    if report::on() {
+        NOTES
+            .with(|n| report::lines(ast, &n.borrow()))
+            .iter()
+            .for_each(|l| eprintln!("{l}"));
+    }
 }
 
 #[cfg(test)]

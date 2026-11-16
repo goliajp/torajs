@@ -9,7 +9,7 @@
 // that class). The forwarder was handed T as well — so it declared
 // itself to return a number while its body returned the generator
 // object: "return type mismatch: function expects Number, got
-// ClassRef(__Gen_...)".
+// ClassRef(__Gen%...)".
 
 class A {
   *sy(): Generator<number> {

@@ -1,0 +1,2 @@
+server (peer ended first): end(hi) finish(destroyed=false) close(false)
+client (ended first): connect end-cb finish(destroyed=false) end close(false)

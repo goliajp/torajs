@@ -15,7 +15,7 @@
 //      synthesized method is not a resolvable receiver either, so
 //      the compiler's own call was left unpadded.
 //   3. a hoisted generator local. A `let` living across a yield
-//      becomes a field of the enclosing `__Gen_*`, and the binding's
+//      becomes a field of the enclosing `__Gen%*`, and the binding's
 //      annotation — the only place its class was written — goes with
 //      the `let`. `yield* g` builds exactly such a local.
 

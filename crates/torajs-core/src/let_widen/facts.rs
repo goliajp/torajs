@@ -111,7 +111,7 @@ fn collect_gen_factories(ast: &Ast) -> HashSet<String> {
                     body,
                     ..
                 } => {
-                    if rt.starts_with("__Gen_") {
+                    if rt.starts_with(crate::ast::desugar_names::GEN_CLASS) {
                         out.insert(name.clone());
                     }
                     walk(body, out);

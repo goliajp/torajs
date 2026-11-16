@@ -182,7 +182,7 @@ pub(crate) fn init_shares_source_stake(
         // it owned it and the scope-end drop stole an arm
         // source's stake — the destructuring-default desugar
         // mints exactly this shape (`let cls = <in-range> ?
-        // src[0] : __ClassExpr_N`), and the class registry's
+        // src[0] : __ClassExpr%N`), and the class registry's
         // stake went through zero at the exit drain (census:
         // dstr-classname-001).
         // a Member / Index-target assignment answers a borrow of the

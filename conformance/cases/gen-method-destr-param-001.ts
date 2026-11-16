@@ -1,7 +1,7 @@
 // P-SURF S2.8 — destructured parameters on a generator method, in both
 // positions S2.1 opened. `*g({a, b}) {}` turns the parameter into a
 // synthetic `__param_destr_N` plus a prefix of unpacking `let`s, and
-// `desugar_generators` has to peel exactly those into the `__Gen_*`
+// `desugar_generators` has to peel exactly those into the `__Gen%*`
 // constructor. It learns how many from `ast.gen_param_destr_prefix`;
 // both new paths now register there, as the decl form already did.
 

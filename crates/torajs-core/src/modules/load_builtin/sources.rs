@@ -12,6 +12,8 @@ mod node_http_outgoing;
 mod node_http_server;
 mod node_http_tables;
 mod node_internal_buffer;
+mod node_net;
+mod node_net_socket;
 mod node_os;
 mod node_path;
 mod node_stream;
@@ -63,6 +65,7 @@ pub(in crate::modules) fn ts_source(name: &str) -> Option<&'static [&'static str
             node_http_server::SRC,
             node_http_client::CLIENT_SRC,
         ]),
+        "net" => Some(&[node_net::SRC, node_net_socket::SRC, node_net::SERVER_SRC]),
         "assert" => Some(&[
             node_assert::SRC,
             node_assert_api::SRC,

@@ -104,7 +104,7 @@ pub(crate) struct AnySubstrateIds {
     pub register_native_error: FuncId,
     pub proto_get: FuncId,
     /// G2 (rotation 178) — generator-factory fncell mint installs
-    /// the `__Gen_<name>` class proto as the cell's `.prototype`.
+    /// the `__Gen%<name>` class proto as the cell's `.prototype`.
     pub closure_install_gen_proto: FuncId,
     /// L3b ④ — boxed builtin-constructor value for the bare
     /// namespace ident read (`Object` as a VALUE).

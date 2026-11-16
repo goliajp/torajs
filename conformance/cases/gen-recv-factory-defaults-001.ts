@@ -10,8 +10,8 @@
 //
 // `new C()` receivers already resolved through their class. Generator
 // objects did not: `desugar_generators` turns `function* g()` into a
-// `__Gen_g` class plus the thin factory
-// `function g(args) { return new __Gen_g(args); }`, and a call of that
+// `__Gen%g` class plus the thin factory
+// `function g(args) { return new __Gen%g(args); }`, and a call of that
 // factory named no class. So a single class declaring `next(step = 5)`
 // took EVERY generator in the program down with it — `it.next()`
 // failed to compile with "expected 1 argument(s), got 0" while the

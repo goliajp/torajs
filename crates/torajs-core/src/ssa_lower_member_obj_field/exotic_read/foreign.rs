@@ -47,7 +47,25 @@ pub(crate) fn member(
     name: &str,
 ) -> Option<(Operand, bool)> {
     let mistyped = crate::ssa_lower_member_obj_field::shadow_read::mistyped;
-    if ctx.crossed_recv(obj, Some(name)) && mistyped(ctx, eid, name, slot.1) {
+    let crossed = ctx.crossed_recv(obj, Some(name));
+    // an optional `number` member a write can shadow reads as the read
+    // at its offset does, the sidecar's value as it is
+    let shadowed = crate::ssa_lower_member_obj_field::shadow_read::applies;
+    let any =
+        crossed && (mistyped(ctx, eid, name, slot.1) || shadowed(ctx, Some(obj), name, slot.1));
+    if crossed
+        && ctx.struct_recv(obj, name)
+        && (any || super::convert::conversion(ctx, Some(obj), name, slot.1).is_some())
+    {
+        return Some(super::shape_guard::guarded(
+            ctx,
+            (obj, obj_val),
+            slot,
+            name,
+            any,
+        ));
+    }
+    if any {
         return Some((view_get(ctx, obj_val, name), true));
     }
     view_read(ctx, obj, obj_val, slot, name)
@@ -103,7 +121,7 @@ pub(crate) fn open_getter(
     sid: crate::ssa::StructId,
     name: &str,
 ) -> Option<Operand> {
-    if ctx.ast.class_crossings.is_empty() {
+    if ctx.ast.no_crossing() {
         return None;
     }
     let slot = format!("__getter_{name}");

@@ -175,10 +175,10 @@ pub(super) fn nominal_unions(a: &mut Analysis) {
 }
 
 /// Objlit-nominal constructor hookup: a method-bearing object literal
-/// IS the single constructor of its synthetic `__ObjLit_<n>` type
+/// IS the single constructor of its synthetic `__ObjLit%<n>` type
 /// (ast/objlit_nominal.rs), so its literal-origin Anon key joins the
 /// Class key exactly the way `__new_C`'s ret joins `Class(C)` above.
-/// The methods' `__this: __ObjLit_<n>` params join through the
+/// The methods' `__this: __ObjLit%<n>` params join through the
 /// annotation hookups (`alias_ann_union`) once the name is in the
 /// nominal set; this glue is the missing constructor edge — without
 /// it the F5 field→fn sig projections live on the Anon key only,

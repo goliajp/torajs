@@ -66,11 +66,18 @@ impl LowerCtx<'_> {
         }
     }
 
-    /// Pin the literal `init`, lowered next into a slot of type `slot`
-    /// the program annotated `ann`, to that type when
-    /// [`Self::pins_declared`] says so (taken once).
-    pub(crate) fn pin_declared(&mut self, slot: Type, ann: Option<&str>, init: ExprId) {
-        if !self.pins_declared(slot, init) {
+    /// Pin the literal `init`, written at `site` and lowered next into a
+    /// slot of type `slot` the program annotated `ann`, to that type
+    /// when the position pins (`lit_pin::pins`, the table the checker
+    /// reads too) and [`Self::pins_declared`] says so (taken once).
+    pub(crate) fn pin_declared(
+        &mut self,
+        site: crate::check_assignable::lit_pin::LitSite,
+        slot: Type,
+        ann: Option<&str>,
+        init: ExprId,
+    ) {
+        if !crate::check_assignable::lit_pin::pins(site) || !self.pins_declared(slot, init) {
             return;
         }
         match slot {

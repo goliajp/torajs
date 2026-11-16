@@ -183,7 +183,7 @@ fn collect_const_decls(
 /// generator factory, since calling an async generator answers the
 /// generator object and only its `next` / `return` / `throw` answer
 /// promises (§27.6). Subtracting is belt-and-braces: `desugar_
-/// generators` later registers the mangled `__cm___Gen_*__next`
+/// generators` later registers the mangled `__cm___Gen%*__next`
 /// step methods into `async_fns`, and those names are reachable as a
 /// member call rather than the bare `Expr::Ident` this consults.
 ///

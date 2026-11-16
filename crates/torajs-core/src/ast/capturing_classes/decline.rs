@@ -285,10 +285,10 @@ pub(crate) fn unclaimed_class_message(ast: &Ast, s: &Stmt) -> String {
         // normal path anyway.
         .or_else(|| decline_reason(ast, s))
         .unwrap_or("the class desugar did not claim it");
-    // A `__ClassExpr_<id>` here is a class EXPRESSION the parser
+    // A `__ClassExpr%<id>` here is a class EXPRESSION the parser
     // spliced next to its use site (393-01) — that spelling means
     // nothing to whoever wrote it, but the binding name might.
-    let shown = if name.starts_with("__ClassExpr_") {
+    let shown = if name.starts_with(crate::ast::desugar_names::CLASS_EXPR) {
         match ast.class_expr_display_names.get(name) {
             Some(d) => format!("the class expression bound to `{d}`"),
             None => "an anonymous class expression".to_string(),

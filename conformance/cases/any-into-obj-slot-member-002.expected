@@ -1,9 +1,15 @@
-arg true cannot store object into `T`
-assign local true cannot store object into `T`
-assign global true cannot store object into `T`
-assign captured true cannot store object into `T`
-nested arg true cannot store object into `T`
-ctor field true cannot store object into `T`
+1
+arg ok
+2
+assign local ok
+3
+assign global ok
+4
+assign captured ok
+5
+nested arg ok
+6
+ctor field ok
 1
 arg fields ok
 3

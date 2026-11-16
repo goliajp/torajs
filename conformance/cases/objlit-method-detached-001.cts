@@ -1,5 +1,5 @@
 // RFC 20260813-detached-objlit-method — an object-literal method read
-// as a VALUE. The nominal shape gives the body a `__this: __ObjLit_n`
+// as a VALUE. The nominal shape gives the body a `__this: __ObjLit%n`
 // param it dereferences at struct offsets, but a call through the
 // detached value lowers to the env-first CallIndirect, which has no
 // receiver slot at all: every line below SIGSEGVed before the widen.

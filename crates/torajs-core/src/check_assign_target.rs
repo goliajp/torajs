@@ -224,7 +224,12 @@ pub(crate) fn check_member(
     // whole job — the lifted field is already `any`, and the lowerer's
     // field-store walk boxes the stepped Array<Any> into it.
     let _ = pick_ary_destr_lane(checker, ast, None, value, &value_ty);
-    let admitted = field_admits(checker, &field_ty, &value_ty);
+    let admitted = crate::check_assignable::class_crossing::literal_scope(
+        ast,
+        crate::check_assignable::lit_pin::LitSite::AssignField,
+        (value, &value_ty),
+        || field_admits(checker, &field_ty, &value_ty),
+    );
     if (!admitted || value_ty == Type::Any)
         && twin_field::asks_twin_field(
             checker,

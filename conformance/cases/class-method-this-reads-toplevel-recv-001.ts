@@ -7,7 +7,7 @@
 // member call on a typed receiver has no lowering lane. `class K {
 // m() { this.x; return g0.get() } }` died in ssa-lower with
 // "unsupported member call shape: get", and so did every generator
-// body doing the same (`__Gen_<f>.next` always reads `this`). A
+// body doing the same (`__Gen%<f>.next` always reads `this`). A
 // this-free method never minted a twin, which is why the plain
 // `function f() { return g0.get() }` shape always worked.
 class Box {

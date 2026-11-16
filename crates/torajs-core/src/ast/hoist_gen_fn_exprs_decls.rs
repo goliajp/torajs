@@ -18,7 +18,7 @@
 //! The binding rises in its list as far as its captures allow (see
 //! [`convert_list`]), so a call above the declaration finds it live.
 //!
-//! The parser's `yield* g()` fast path bakes `__Gen_g` / `__step_g`
+//! The parser's `yield* g()` fast path bakes `__Gen%g` / `__step_g`
 //! annotations at parse time; a converted `g` mints no such class,
 //! so those annotations widen to `any` here — the same remap the
 //! lift does for its mangled names, aimed at the dynamic tier instead.
@@ -278,10 +278,9 @@ pub(super) fn widen_parser_gen_anns(list: &mut [Stmt], converted: &[String]) {
         else {
             return;
         };
-        if converted
-            .iter()
-            .any(|n| *ann == format!("__Gen_{n}") || *ann == format!("__step_{n}"))
-        {
+        if converted.iter().any(|n| {
+            *ann == crate::ast::desugar_names::gen_class(&n) || *ann == format!("__step_{n}")
+        }) {
             *ann = "any".to_string();
         }
     };

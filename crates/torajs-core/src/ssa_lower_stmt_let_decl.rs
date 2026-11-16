@@ -121,7 +121,8 @@ pub(crate) fn lower(
     // ObjectLit init so resolve_objlit_layout doesn't first-match a
     // same-shaped layout registered under a different declared type
     // (see the field doc on `let_declared_obj_layout`).
-    ctx.pin_declared(ty, type_ann.map(String::as_str), init);
+    let site = crate::check_assignable::lit_pin::LitSite::LetAnnotated;
+    ctx.pin_declared(site, ty, type_ann.map(String::as_str), init);
     // A member of an alias class that holds a split product as views
     // (`let last: string[] = []` later rebound to a split product,
     // `let b = a`) declares the view layout outright: the `[]` arm

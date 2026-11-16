@@ -296,7 +296,12 @@ pub(crate) fn lower_pinned(
     let Some((ty, ann)) = elem else {
         return ctx.lower_expr(eid);
     };
-    ctx.pin_declared(*ty, ann.as_deref(), eid);
+    ctx.pin_declared(
+        crate::check_assignable::lit_pin::LitSite::ArrayElem,
+        *ty,
+        ann.as_deref(),
+        eid,
+    );
     let v = ctx.lower_expr(eid);
     ctx.let_declared_obj_layout = None;
     v

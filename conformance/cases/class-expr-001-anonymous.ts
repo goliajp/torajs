@@ -2,11 +2,11 @@
 // Pre-A1, every shape errored at the parser layer
 // (`parse error: expected expression, got Class`). After A1, the
 // expression-position class is buffered as a synthesized ClassDecl
-// (`__ClassExpr_<id>`) and the use site receives an Ident that
+// (`__ClassExpr%<id>`) and the use site receives an Ident that
 // `synthesize_class_globals` exposes through the standard
 // class-as-value substrate. `new F()` rewrites at parse time via the
 // narrow const-binding alias map to dispatch through the static
-// factory `__new___ClassExpr_<id>`.
+// factory `__new___ClassExpr%<id>`.
 //
 // NOTE: each anonymous class uses a distinct method name. Three or
 // more classes sharing the same method name surfaces a pre-existing

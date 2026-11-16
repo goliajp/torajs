@@ -56,6 +56,24 @@ pub(super) fn class_tags(t: &PlanTables<'_>, c: &str) -> (Vec<u32>, u8) {
     (tags, held_flag | open_flag)
 }
 
+/// The flags of an object type's node laid out as `layout` when every
+/// receiver of it reads each field by name (`Ast::struct_crossings`):
+/// it takes the struct cell of another object as it is, as an open
+/// class slot does, and a dynamic object too when every field is
+/// judged by the value. An object field is: such a receiver reads it
+/// by name and casts what it answers into the field's layout
+/// (`exotic_read::convert`'s `Conv::Shape`), so a nested object keeps
+/// its identity at every depth.
+pub(super) fn struct_open(t: &PlanTables<'_>, layout: &[(crate::ast::PropKey, Type)]) -> u8 {
+    let crossings = &t.ast.struct_crossings;
+    let judged = |t: Type| read_tests(t) || matches!(t, Type::Obj(_));
+    match crate::ssa_lower::proofs::crossed::shapes::whole_layout(crossings, layout) {
+        false => 0,
+        true if layout.iter().all(|(_, t)| judged(*t)) => OPEN | OPEN_DYN,
+        true => OPEN,
+    }
+}
+
 /// Whether a by-name read of a field of type `t` judges the value it
 /// answers by the value alone.
 fn read_tests(t: Type) -> bool {

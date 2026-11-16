@@ -31,7 +31,7 @@ pub(super) fn receiver_class(
         },
         Expr::Ident(n) => recv_class.get(n).cloned(),
         // A hoisted generator local, read back as a field of the
-        // enclosing `__Gen_*` — the desugar kept its declared class
+        // enclosing `__Gen%*` — the desugar kept its declared class
         // because the `let` that carried it is gone.
         Expr::Member { name, .. } => ast.generator_local_classes.get(name).cloned(),
         _ => None,
@@ -45,8 +45,8 @@ pub(super) fn receiver_class(
 /// Two sources, because they cover different authors:
 ///
 /// 1. **`ast.generator_factory_classes`.** `desugar_generators` turns
-///    `function* g()` into a `__Gen_g` class plus the thin factory
-///    `function g(args) { return new __Gen_g(args); }`, and records
+///    `function* g()` into a `__Gen%g` class plus the thin factory
+///    `function g(args) { return new __Gen%g(args); }`, and records
 ///    the pairing as it goes. Reading the record rather than
 ///    re-deriving it from the body matters: a generator with a `try`
 ///    region no longer has a single-`return` factory body by the time

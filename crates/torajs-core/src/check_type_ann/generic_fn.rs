@@ -73,7 +73,7 @@ pub(crate) fn at_a_slot_param(name: &str, fields: &[(crate::ast::PropKey, String
 }
 
 fn words(ann: &str) -> impl Iterator<Item = &str> {
-    ann.split(|c: char| !(c.is_ascii_alphanumeric() || c == '_'))
+    ann.split(|c: char| !(c.is_ascii_alphanumeric() || c == '_' || c == '%'))
 }
 
 fn replace(ty: &Type) -> Type {

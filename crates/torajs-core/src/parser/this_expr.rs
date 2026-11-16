@@ -12,7 +12,7 @@ impl Parser<'_> {
         // named here rather than left to
         // `desugar_classes`: that pass runs after
         // `desugar_generators`, which by then has turned `this`
-        // into a reference to the `__Gen_*` state-machine
+        // into a reference to the `__Gen%*` state-machine
         // instance. See `Parser::in_gen_class_method`.
         if self.in_gen_class_method {
             let recv = crate::ast::GEN_RECV_PARAM;

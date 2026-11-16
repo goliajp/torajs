@@ -27,7 +27,7 @@ use crate::ast::Ast;
 pub(crate) fn raw_private_name(name: &str) -> &str {
     let rest = name.strip_prefix("__priv_").unwrap_or(name);
     // The class name may itself contain `__` (a synthetic
-    // `__ClassExpr_0`), so the raw name is what follows the LAST
+    // `__ClassExpr%0`), so the raw name is what follows the LAST
     // separator.
     rest.rfind("__").map_or(rest, |at| &rest[at + 2..])
 }

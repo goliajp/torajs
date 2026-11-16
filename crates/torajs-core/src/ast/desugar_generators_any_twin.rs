@@ -2,7 +2,7 @@
 //! another kind can reach.
 //!
 //! `function* gen(s: string) { yield s.length }` desugars to a factory
-//! `gen(s)` that stores `s` in a `string` field of `__Gen_gen`, and the
+//! `gen(s)` that stores `s` in a `string` field of `__Gen%gen`, and the
 //! machine reads `this.s.length` at that field's layout. Reached
 //! through `any` (`const g: any = gen; g(5)`) or called with an `any`
 //! argument, the call must bind the value as passed (§10.2.1.3) and
@@ -13,7 +13,7 @@
 //! cannot change. So the twin is cut here, from the source generator,
 //! before the machine is built: `function* __genany_<name>` with
 //! every parameter `any` (a rest `any[]`) and the yield type `any`. It
-//! desugars like any generator, into its own `__Gen___genany_<name>`
+//! desugars like any generator, into its own `__Gen%__genany_<name>`
 //! whose param fields are `any`; the typed generator is untouched and
 //! still serves every argument that fits. The widen lanes call the
 //! twin instead of cloning the factory ([`generator_any_twin`]).
@@ -37,6 +37,7 @@
 use super::clone_body::BodyCloner;
 use std::collections::HashSet;
 
+use super::desugar_names::GEN_CLASS;
 use super::{Ast, Expr, ExprId, Param, Stmt};
 use crate::check_monomorph_any_widen::struct_escape::declares_lossy_slot;
 
@@ -60,7 +61,7 @@ pub(crate) fn generator_any_twin(ast: &mut Ast, name: &str) -> Option<String> {
 /// factory, its iterator class's ctor, methods and step type, or the
 /// class's own factory?
 pub(crate) fn is_generator_any_twin_decl(name: &str) -> bool {
-    const GEN: &[u8] = b"_Gen_";
+    const GEN: &[u8] = GEN_CLASS.as_bytes();
     name.starts_with(PREFIX)
         || (name.as_bytes().windows(GEN.len() + PREFIX.len()))
             .any(|w| w.starts_with(GEN) && w.ends_with(PREFIX.as_bytes()))
@@ -88,7 +89,7 @@ pub(crate) fn generator_any_twin_barred(ast: &Ast, name: &str) -> bool {
 /// the twin's iterator class: a local of one generator holding what a
 /// call retargeted to another generator's twin answers
 /// (`const it = g(anyv)`, the delegate of `yield* g(anyv)`). Its
-/// declared class is the original's, `__Gen_<g>`, which the twin's
+/// declared class is the original's, `__Gen%<g>`, which the twin's
 /// instance does not fit; the checker asks, the driver compiles again.
 pub(crate) fn twin_field_request(class: &str, field: &str) -> String {
     format!("{class}.{field}")
@@ -105,8 +106,8 @@ pub(crate) fn either_field_request(class: &str, field: &str) -> String {
 /// The twin's iterator class of the generator whose iterator class is
 /// `class`.
 pub(crate) fn twin_iter_class(class: &str) -> Option<String> {
-    let g = class.strip_prefix("__Gen_")?;
-    (!g.starts_with(PREFIX)).then(|| format!("__Gen_{PREFIX}{g}"))
+    let g = class.strip_prefix(GEN_CLASS)?;
+    (!g.starts_with(PREFIX)).then(|| format!("{GEN_CLASS}{PREFIX}{g}"))
 }
 
 /// Whether iterator classes `a` and `b` are a generator's and its
@@ -418,12 +419,12 @@ mod tests {
 
     #[test]
     fn step_field_follows_its_delegate() {
-        let class = "__Gen_outer";
+        let class = "__Gen%outer";
         let ast = asked(&[twin_field_request(class, "__yieldstar_it_3")]);
         let ann = |ast: &Ast, f: &str, a: &str| twin_field_ann(ast, class, f, a);
         assert_eq!(
-            ann(&ast, "__yieldstar_it_3", "__Gen_h").as_deref(),
-            Some("__Gen___genany_h")
+            ann(&ast, "__yieldstar_it_3", "__Gen%h").as_deref(),
+            Some("__Gen%__genany_h")
         );
         assert_eq!(
             ann(&ast, "__yieldstar_step_3", "__step_h").as_deref(),
@@ -431,7 +432,7 @@ mod tests {
         );
         let ast = asked(&[either_field_request(class, "__yieldstar_it_3")]);
         assert_eq!(
-            ann(&ast, "__yieldstar_it_3", "__Gen_h").as_deref(),
+            ann(&ast, "__yieldstar_it_3", "__Gen%h").as_deref(),
             Some("any")
         );
         assert_eq!(
@@ -457,13 +458,13 @@ class Box { iter() { return it(this); } count() { return other(1); } }
     #[test]
     fn a_retyped_return_stays_as_it_is() {
         let requests: HashSet<String> = [twin_ret_request("mk"), either_ret_request("both")].into();
-        let twin = twin_ret_ann(&requests, "mk", "__Gen_h");
-        assert_eq!(twin.as_deref(), Some("__Gen___genany_h"));
-        assert_eq!(twin_ret_ann(&requests, "mk", "__Gen___genany_h"), None);
+        let twin = twin_ret_ann(&requests, "mk", "__Gen%h");
+        assert_eq!(twin.as_deref(), Some("__Gen%__genany_h"));
+        assert_eq!(twin_ret_ann(&requests, "mk", "__Gen%__genany_h"), None);
         assert_eq!(
             twin_ret_ann(&requests, "both", "any").as_deref(),
             Some("any")
         );
-        assert_eq!(twin_ret_ann(&requests, "other", "__Gen_h"), None);
+        assert_eq!(twin_ret_ann(&requests, "other", "__Gen%h"), None);
     }
 }

@@ -266,7 +266,7 @@ pub(crate) fn grows_from(name: &str, open_idx: usize, prior: &str) -> bool {
 /// Does `term` occur in `ann` as a whole type, not inside a longer
 /// name (`number` in `number[]`, not `T` in `Tree`)?
 fn contains_term(ann: &str, term: &str) -> bool {
-    let ident = |c: char| c.is_alphanumeric() || c == '_' || c == '$';
+    let ident = |c: char| c.is_alphanumeric() || c == '_' || c == '$' || c == '%';
     ann.match_indices(term).any(|(i, _)| {
         let before = ann[..i].chars().next_back();
         let after = ann[i + term.len()..].chars().next();

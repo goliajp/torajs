@@ -228,7 +228,7 @@ pub(crate) fn ann_class<'a>(
         a = unwrap_ann(a, aliases);
     }
     a.chars()
-        .all(|c| c.is_alphanumeric() || c == '_' || c == '$')
+        .all(|c| c.is_alphanumeric() || c == '_' || c == '$' || c == '%')
         .then_some(a)
 }
 

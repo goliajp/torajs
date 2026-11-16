@@ -95,9 +95,6 @@ pub struct AnonStampPool {
     /// storage layout's names in order (see [`Self::note_objlit_orders`]).
     objlit_orders: HashMap<Vec<PropKey>, Vec<Vec<PropKey>>>,
     orders_noted: bool,
-    /// The layouts of the spread literals the run-time walk builds
-    /// (`LowerCtx::open_spreads`), once asked for.
-    pub(crate) open_spreads: Option<std::rc::Rc<HashSet<Vec<PropKey>>>>,
 }
 
 impl AnonStampPool {
@@ -119,7 +116,6 @@ impl AnonStampPool {
             perm_rows: Vec::new(),
             objlit_orders: HashMap::new(),
             orders_noted: false,
-            open_spreads: None,
         }
     }
 

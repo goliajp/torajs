@@ -11,7 +11,7 @@
 // checker rejected the whole program: "closure `__closure_0` references
 // unknown identifier `__this`".
 //
-// The method now rides a synthetic nominal alias (`__ObjLit_<n>`), the
+// The method now rides a synthetic nominal alias (`__ObjLit%<n>`), the
 // same shape a class gets: a TypeDecl the checker's pre-pass resolves
 // into `aliases[..]`, and a `__this` param annotated with that name.
 // Unlike a class method it keeps its `__env`, so it can still capture.

@@ -21,23 +21,44 @@ pub fn fields(event: Event) -> (Vec<Vec<u8>>, Vec<u8>) {
             let body = message_fields(msg, &mut out);
             (out, body)
         }
-        Event::Drained { id } => (vec![b"drained".to_vec(), num(id)], Vec::new()),
+        Event::Drained { id, taken } => (stream_mark(b"drained", id, taken), Vec::new()),
         Event::Closed { conn } => (vec![b"closed".to_vec(), num(conn)], Vec::new()),
-        Event::Failed { id, errno } => {
-            let code: &[u8] = match errno {
-                0 => b"",
-                -1 => b"HPE",
-                e => errno_code(e).as_bytes(),
-            };
-            let out = vec![
-                b"failed".to_vec(),
-                num(id),
-                code.to_vec(),
-                errno.to_string().into_bytes(),
-            ];
+        Event::Connected { id } => (vec![b"connect".to_vec(), num(id)], Vec::new()),
+        Event::Data { id, bytes } => {
+            let n = bytes.len().to_string().into_bytes();
+            (vec![b"data".to_vec(), num(id), n], bytes)
+        }
+        Event::End { id } => (vec![b"end".to_vec(), num(id)], Vec::new()),
+        Event::Finished { id, taken } => (stream_mark(b"finish", id, taken), Vec::new()),
+        Event::Failed { id, errno } => (failed(id, errno), Vec::new()),
+        Event::WriteFailed { id, errno } => {
+            let mut out = failed(id, errno);
+            out.push(b"write".to_vec());
             (out, Vec::new())
         }
     }
+}
+
+/// `[kind, id, taken]`.
+fn stream_mark(kind: &[u8], id: u32, taken: u64) -> Vec<Vec<u8>> {
+    let num = |n: String| n.into_bytes();
+    vec![kind.to_vec(), num(id.to_string()), num(taken.to_string())]
+}
+
+/// `["failed", id, code, errno]`.
+fn failed(id: u32, errno: i32) -> Vec<Vec<u8>> {
+    let code: &[u8] = match errno {
+        0 => b"",
+        -1 => b"HPE",
+        e => errno_code(e).as_bytes(),
+    };
+    let id = id.to_string().into_bytes();
+    vec![
+        b"failed".to_vec(),
+        id,
+        code.to_vec(),
+        errno.to_string().into_bytes(),
+    ]
 }
 
 /// Push a message's start line, keep-alive, body length and fields;

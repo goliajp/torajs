@@ -72,6 +72,18 @@ pub fn getsockname_port(_fd: i32) -> Result<u16, Errno> {
     Err(Errno(ENOSYS))
 }
 
+/// Which end of a socket [`address_v4`] reads.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Name {
+    Local,
+    Peer,
+}
+
+#[inline]
+pub fn address_v4(_fd: i32, _end: Name) -> Result<([u8; 4], u16), Errno> {
+    Err(Errno(ENOSYS))
+}
+
 #[inline]
 pub fn shutdown(_fd: i32, _how: Shutdown) -> Result<(), Errno> {
     Err(Errno(ENOSYS))

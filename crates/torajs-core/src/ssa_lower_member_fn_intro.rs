@@ -73,7 +73,7 @@ pub(crate) fn binding_holds_non_fn(ctx: &LowerCtx<'_>, name: &str) -> bool {
 
 /// RFC 20260713 blade 5 — `g.prototype` on a generator factory fn.
 /// Answers via the runtime tag→proto table (`__torajs_anyv_proto_get`)
-/// keyed by the desugared `__Gen_<name>` class's tag — the same source
+/// keyed by the desugared `__Gen%<name>` class's tag — the same source
 /// `Object.getPrototypeOf(g())` reads, so identity holds for free.
 /// Non-generator fn `.prototype` stays on the fall-through paths
 /// (ordinary-fn prototype minting is a recorded RFC 残面).

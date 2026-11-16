@@ -1,0 +1,3 @@
+listening on a port: true
+server: end after 22 bytes | socket close false | server close
+client: connect | got "alpha beta gamma delta" | end | close false read 22 wrote 22

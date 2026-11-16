@@ -94,10 +94,18 @@ pub const SYS_KILL: u32 = 37;
 pub const SYS_WAIT4: u32 = 7;
 pub const SYS_POLL: u32 = 230;
 
-/// The TCP calls (`<sys/syscall.h>`): `accept` 30, `getsockname` 32,
-/// `socket` 97, `connect` 98, `bind` 104, `setsockopt` 105, `listen`
+/// `kqueue(void) -> int` (SYS_kqueue == 362) and `kevent(int kq,
+/// const struct kevent *changes, int nchanges, struct kevent *events,
+/// int nevents, const struct timespec *timeout) -> int` (SYS_kevent ==
+/// 363). `kevent64` (369) takes a seventh argument and a 48-byte record.
+pub const SYS_KQUEUE: u32 = 362;
+pub const SYS_KEVENT: u32 = 363;
+
+/// The TCP calls (`<sys/syscall.h>`): `accept` 30, `getpeername` 31,
+/// `getsockname` 32, `socket` 97, `connect` 98, `bind` 104, `setsockopt` 105, `listen`
 /// 106, `getsockopt` 118, `shutdown` 134.
 pub const SYS_ACCEPT: u32 = 30;
+pub const SYS_GETPEERNAME: u32 = 31;
 pub const SYS_GETSOCKNAME: u32 = 32;
 pub const SYS_SOCKET: u32 = 97;
 pub const SYS_CONNECT: u32 = 98;

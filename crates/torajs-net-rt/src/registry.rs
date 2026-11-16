@@ -11,15 +11,19 @@ use std::collections::VecDeque;
 use torajs_http1::{Framing, Version, encode_chunk, encode_last_chunk};
 use torajs_http1::{encode_request_head, encode_response_head};
 use torajs_syscall::net::{self, Connect};
-use torajs_syscall::spawn::{EAGAIN, POLLERR, POLLHUP, POLLIN, POLLNVAL, POLLOUT};
+use torajs_syscall::spawn::{POLLERR, POLLHUP, POLLIN, POLLNVAL, POLLOUT};
 use torajs_syscall::{Errno, close};
 
-use crate::inbound::{End, Inbound, Message, Side};
+use crate::inbound::{Inbound, Message, Side};
+use crate::stats;
 
 pub mod client;
 mod io;
+mod read;
+mod stream;
 use client::{Client, Completions};
 use io::{flush, linger, resting, wants};
+use stream::Stream;
 
 const EINTR: i32 = 4;
 
@@ -59,6 +63,8 @@ struct Handle {
     /// A request the runtime sent itself: it reads whether or not the
     /// module waits, and its outcome is not an event.
     own: bool,
+    /// A byte stream: its input is handed on as it arrives.
+    stream: Option<Stream>,
 }
 
 /// What a socket did, in the order the module learns of it.
@@ -70,14 +76,27 @@ pub enum Event {
     Request { conn: u32, from: u32, msg: Message },
     /// A whole response on an opened connection.
     Response { conn: u32, msg: Message },
-    /// Output that reached [`HIGH_WATER`] is all written.
-    Drained { id: u32 },
+    /// Output that reached [`HIGH_WATER`] is all written; `taken`, a
+    /// byte stream's bytes written since it opened (0 for others).
+    Drained { id: u32, taken: u64 },
     /// The peer ended an accepted connection; its handle is gone.
     Closed { conn: u32 },
     /// A socket failed (an opened connection refused, reset, or ended
     /// before its response was whole); its handle is gone. `errno` 0 is
     /// a peer that hung up.
     Failed { id: u32, errno: i32 },
+    /// A byte stream opened by the program is up.
+    Connected { id: u32 },
+    /// Bytes arrived on a byte stream.
+    Data { id: u32, bytes: Vec<u8> },
+    /// The peer ended its side of a byte stream, which still writes.
+    End { id: u32 },
+    /// A byte stream's FIN went: all it was given (`taken` bytes) is
+    /// with the kernel.
+    Finished { id: u32, taken: u64 },
+    /// A write on a byte stream failed (`EPIPE`, `ECONNRESET`); its
+    /// handle is gone.
+    WriteFailed { id: u32, errno: i32 },
 }
 
 /// Why a head was not queued.
@@ -101,6 +120,10 @@ pub struct Registry {
     clients: Vec<(u32, Client)>,
     /// The outcomes of the runtime's own requests, for their sinks.
     done: Completions,
+    /// The byte streams' events, apart from the module's.
+    pub stream_ready: VecDeque<Event>,
+    /// Whether a loop waits on the byte streams' events.
+    pub stream_waiting: bool,
     /// The handles of the wait being armed, with their slots.
     armed: Vec<(u32, u32)>,
     /// The listeners resting through the wait being armed: they try
@@ -133,6 +156,7 @@ impl Registry {
             closing: false,
             drain: false,
             own: false,
+            stream: None,
         });
         id
     }
@@ -155,7 +179,9 @@ impl Registry {
 
     pub fn connect(&mut self, addr: [u8; 4], port: u16) -> Result<u32, Errno> {
         let fd = net::socket_tcp_v4()?;
-        let connecting = match net::connect_nonblock(fd, addr, port) {
+        let started = net::connect_nonblock(fd, addr, port);
+        stats::io(&started);
+        let connecting = match started {
             Ok(Connect::Done) => false,
             Ok(Connect::InProgress) => true,
             Err(e) => {
@@ -228,21 +254,34 @@ impl Registry {
         if last {
             encode_last_chunk(&mut h.out);
         }
-        Some(self.flushed(at))
+        let left = self.flushed(at);
+        // a stream whose write failed is gone
+        let h = &self.handles[at];
+        (!(h.closing && h.stream.is_some())).then_some(left)
     }
 
     /// Write what the socket takes now; mark a drain to report once
     /// the rest reaches [`HIGH_WATER`], and report it when all is out.
     fn flushed(&mut self, at: usize) -> usize {
         let h = &mut self.handles[at];
-        flush(h);
+        if let Err(e) = flush(h)
+            && h.stream.is_some()
+        {
+            self.write_failed(at, e);
+            return 0;
+        }
         let left = h.out.len();
-        if left >= HIGH_WATER {
+        // a stream reports every write the socket did not take at once,
+        // as its callbacks wait for the bytes to reach the kernel
+        if left >= HIGH_WATER || (left > 0 && h.stream.is_some()) {
             h.drain = true;
         } else if left == 0 && h.drain && !h.closing {
             h.drain = false;
-            let id = h.id;
-            self.emit(at, Event::Drained { id });
+            let (id, taken) = (h.id, h.stream.as_ref().map_or(0, |s| s.taken));
+            self.emit(at, Event::Drained { id, taken });
+        }
+        if self.handles[at].stream.is_some() {
+            self.stream_flushed(at);
         }
         left
     }
@@ -259,7 +298,10 @@ impl Registry {
     /// Whether some socket has something to wait for: [`Registry::arm`]
     /// would add at least one descriptor, or answer a limit.
     pub fn has_wants(&self, waiting: bool) -> bool {
-        (self.handles.iter()).any(|h| wants(h, waiting) != 0 || resting(h, waiting))
+        (self.handles.iter()).any(|h| {
+            let waiting = self.waits_on(h, waiting);
+            wants(h, waiting) != 0 || resting(h, waiting)
+        })
     }
 
     /// Hand every socket with something to wait for to `add` (its
@@ -272,6 +314,7 @@ impl Registry {
         self.armed.clear();
         self.rested.clear();
         for h in &self.handles {
+            let waiting = self.waits_on(h, waiting);
             let events = wants(h, waiting);
             if events != 0 {
                 self.armed.push((h.id, add(h.fd, events)));
@@ -327,16 +370,25 @@ impl Registry {
         if revents & (POLLOUT | POLLERR | POLLHUP) != 0
             && let Kind::Opened { connecting: true } = h.kind
         {
-            if let Err(Errno(e)) = net::connect_result(h.fd) {
+            let done = net::connect_result(h.fd);
+            stats::io(&done);
+            if let Err(Errno(e)) = done {
                 return self.fail(at, e);
             }
             h.kind = Kind::Opened { connecting: false };
+            if h.stream.is_some() {
+                self.stream_ready.push_back(Event::Connected { id: h.id });
+            }
         }
+        let h = &self.handles[at];
         let reading = revents & (POLLIN | POLLERR | POLLHUP | POLLNVAL) != 0 && !h.closing;
-        if !h.out.is_empty() {
+        let stream = h.stream.is_some();
+        if !h.out.is_empty() || stream {
             self.flushed(at);
         }
-        if reading {
+        if reading && stream {
+            self.stream_read(at);
+        } else if reading {
             self.read_all(at);
         }
     }
@@ -346,12 +398,13 @@ impl Registry {
     /// or memory, most likely) rests the listener instead of spinning
     /// on it.
     fn accept_all(&mut self, at: usize) {
-        let (fd, from) = (self.handles[at].fd, self.handles[at].id);
+        let fd = self.handles[at].fd;
         loop {
-            match net::accept_nonblock(fd) {
+            let got = net::accept_nonblock(fd);
+            stats::accept(&got);
+            match got {
                 Ok(Some(conn)) => {
-                    let id = self.add(conn, Kind::Accepted { from }, Side::Server);
-                    self.ready.push_back(Event::Accepted { conn: id, from });
+                    self.add_accepted(conn, at);
                 }
                 Ok(None) => return,
                 Err(Errno(EINTR | net::ECONNABORTED | net::EPROTO)) => {}
@@ -363,71 +416,7 @@ impl Registry {
         }
     }
 
-    fn read_all(&mut self, at: usize) {
-        let mut chunk = [0u8; 16 * 1024];
-        let mut msgs = Vec::new();
-        let h = &mut self.handles[at];
-        let ended = loop {
-            match unsafe { torajs_syscall::read(h.fd, &mut chunk) } {
-                Ok(0) => break Some(0),
-                Ok(n) => {
-                    if h.inbound.feed(&chunk[..n], &mut msgs).is_err() {
-                        break Some(-1);
-                    }
-                }
-                Err(Errno(EAGAIN | EINTR)) => break None,
-                Err(Errno(e)) => break Some(e),
-            }
-        };
-        let (id, kind) = (h.id, &h.kind);
-        let from = match *kind {
-            Kind::Accepted { from } => Some(from),
-            _ => None,
-        };
-        let answered = !msgs.is_empty();
-        for msg in msgs {
-            let event = match from {
-                Some(from) => Event::Request {
-                    conn: id,
-                    from,
-                    msg,
-                },
-                None => Event::Response { conn: id, msg },
-            };
-            self.emit(at, event);
-        }
-        if self.handles[at].own {
-            self.headed(at);
-        }
-        match (ended, from) {
-            (None, _) => {}
-            // a request that is not HTTP is answered and the connection ended
-            (Some(-1), Some(_)) => {
-                let h = &mut self.handles[at];
-                h.out
-                    .extend_from_slice(b"HTTP/1.1 400 Bad Request\r\nConnection: close\r\n\r\n");
-                h.closing = true;
-                flush(h);
-                self.ready.push_back(Event::Closed { conn: id });
-            }
-            (Some(_), Some(_)) => {
-                self.handles[at].closing = true;
-                self.handles[at].out.clear();
-                self.ready.push_back(Event::Closed { conn: id });
-            }
-            (Some(e), None) => match self.handles[at].inbound.end() {
-                End::Last(msg) => {
-                    self.handles[at].closing = true;
-                    self.emit(at, Event::Response { conn: id, msg });
-                }
-                // a peer that ends before any response is a hang-up
-                End::Clean if e == 0 && answered => self.handles[at].closing = true,
-                _ => self.fail(at, e),
-            },
-        }
-    }
-
-    fn fail(&mut self, at: usize, errno: i32) {
+    pub(super) fn fail(&mut self, at: usize, errno: i32) {
         let h = &mut self.handles[at];
         h.closing = true;
         h.out.clear();

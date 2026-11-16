@@ -178,7 +178,7 @@ fn matching_paren(s: &str, open: usize) -> usize {
 }
 
 pub(super) fn is_word_byte(c: u8) -> bool {
-    c.is_ascii_alphanumeric() || c == b'_' || c == b'$'
+    c.is_ascii_alphanumeric() || c == b'_' || c == b'$' || c == b'%'
 }
 
 #[cfg(test)]

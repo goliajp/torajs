@@ -1,11 +1,14 @@
-//! The kernel calls behind the built-in `http` module
-//! (`modules::load_builtin::sources::node_http`), all in torajs-net-rt: sockets
+//! The kernel calls behind the built-in `http` and `net` modules
+//! (`modules::load_builtin::sources::node_http`, `node_net`), all in
+//! torajs-net-rt: sockets
 //! by handle id, HTTP heads and bodies written through torajs-http1,
 //! the event loop's wait (`__torajs_net_wait`, a promise the net host
 //! source fulfils) and take (`__torajs_net_next`, one event as strings,
 //! its body copied out by `__torajs_net_body`), bytes written straight
 //! from a `Uint8Array` (`__torajs_net_send_bytes`), and the name of a
-//! socket errno (`__torajs_net_code`). Routed here
+//! socket errno (`__torajs_net_code`); `net`'s byte streams have their
+//! own listen, connect, end, destroy, wait, take and address
+//! (`__torajs_net_stream_*`). Routed here
 //! from the synthesized-name dispatch in `ssa_lower_call_class_synth`.
 //!
 //! Declared only for a program that calls them, as every declaration
@@ -29,6 +32,13 @@ pub(crate) const NEXT: &str = "__torajs_net_next";
 pub(crate) const CODE: &str = "__torajs_net_code";
 pub(crate) const SEND_BYTES: &str = "__torajs_net_send_bytes";
 pub(crate) const BODY: &str = "__torajs_net_body";
+pub(crate) const STREAM_LISTEN: &str = "__torajs_net_stream_listen";
+pub(crate) const STREAM_CONNECT: &str = "__torajs_net_stream_connect";
+pub(crate) const STREAM_END: &str = "__torajs_net_stream_end";
+pub(crate) const STREAM_DESTROY: &str = "__torajs_net_stream_destroy";
+pub(crate) const STREAM_WAIT: &str = "__torajs_net_stream_wait";
+pub(crate) const STREAM_NEXT: &str = "__torajs_net_stream_next";
+pub(crate) const STREAM_ADDRESS: &str = "__torajs_net_stream_address";
 
 /// A parameter: a number, a string or an AnyValue (a `Uint8Array`),
 /// borrowed for the call.
@@ -55,16 +65,17 @@ enum R {
 fn sig(name: &str) -> Option<(&'static [P], R)> {
     use P::{Any, Num, Str};
     Some(match name {
-        LISTEN => (&[Str, Num, Num], R::Num),
-        CONNECT => (&[Str, Num], R::Num),
-        LOCAL_PORT | CLOSE => (&[Num], R::Num),
+        LISTEN | STREAM_LISTEN => (&[Str, Num, Num], R::Num),
+        CONNECT | STREAM_CONNECT => (&[Str, Num], R::Num),
+        LOCAL_PORT | CLOSE | STREAM_END | STREAM_DESTROY => (&[Num], R::Num),
         HEAD => (&[Num, Num, Str, Str, Str, Num], R::Num),
         SEND => (&[Num, Str, Num], R::Num),
         SEND_BYTES => (&[Num, Any, Num], R::Num),
         BODY => (&[Any], R::Num),
-        WAIT => (&[], R::Promise),
-        NEXT => (&[], R::Strings),
+        WAIT | STREAM_WAIT => (&[], R::Promise),
+        NEXT | STREAM_NEXT => (&[], R::Strings),
         CODE => (&[Num], R::Str),
+        STREAM_ADDRESS => (&[Num, Num], R::Str),
         _ => return None,
     })
 }
@@ -104,8 +115,25 @@ pub(crate) fn kernel_ty(name: &str) -> Option<crate::check::Type> {
     Some(T::Function(params, Box::new(ret)))
 }
 
-const ALL: [&str; 11] = [
-    LISTEN, CONNECT, LOCAL_PORT, HEAD, SEND, SEND_BYTES, CLOSE, WAIT, NEXT, BODY, CODE,
+const ALL: [&str; 18] = [
+    LISTEN,
+    CONNECT,
+    LOCAL_PORT,
+    HEAD,
+    SEND,
+    SEND_BYTES,
+    CLOSE,
+    WAIT,
+    NEXT,
+    BODY,
+    CODE,
+    STREAM_LISTEN,
+    STREAM_CONNECT,
+    STREAM_END,
+    STREAM_DESTROY,
+    STREAM_WAIT,
+    STREAM_NEXT,
+    STREAM_ADDRESS,
 ];
 
 fn ssa_param(p: P) -> Type {

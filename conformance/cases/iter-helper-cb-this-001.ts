@@ -10,7 +10,7 @@
 //
 // The receiver test is syntactic — `let it = g()` where `g` is a
 // declared `function*` (by this pass's time, the desugared factory
-// whose return type names the synthesized `__Gen_*` class).
+// whose return type names the synthesized `__Gen%*` class).
 
 function* g() {
   yield 1;

@@ -90,7 +90,7 @@ pub(super) fn boxed_slot(
 
 /// A slot value boxed as an owned `any` (an f64 slot's undefined
 /// sentinel boxes as `undefined`).
-fn box_owned(ctx: &mut LowerCtx<'_>, v: Operand, field_ty: Type) -> Operand {
+pub(super) fn box_owned(ctx: &mut LowerCtx<'_>, v: Operand, field_ty: Type) -> Operand {
     match field_ty {
         Type::F64 => ctx.box_f64_or_undef(v),
         _ if field_ty.is_refcounted() => {

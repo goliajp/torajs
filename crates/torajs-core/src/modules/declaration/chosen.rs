@@ -187,5 +187,6 @@ fn kept_types(files: &[Option<Rc<Read>>]) -> HashSet<String> {
 
 /// Whether the annotation `ann` names one of `names`.
 fn names_any(ann: &str, names: &HashSet<&str>) -> bool {
-    (ann.split(|c: char| !(c.is_alphanumeric() || c == '_' || c == '$'))).any(|w| names.contains(w))
+    (ann.split(|c: char| !(c.is_alphanumeric() || c == '_' || c == '$' || c == '%')))
+        .any(|w| names.contains(w))
 }

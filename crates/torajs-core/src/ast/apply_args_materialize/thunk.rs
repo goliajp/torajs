@@ -129,7 +129,7 @@ fn top_level_declares(ast: &Ast, n: &str) -> bool {
 }
 
 fn names_a_type_param(ann: &str, type_params: &[String]) -> bool {
-    ann.split(|c: char| !(c.is_alphanumeric() || c == '_' || c == '$'))
+    ann.split(|c: char| !(c.is_alphanumeric() || c == '_' || c == '$' || c == '%'))
         .any(|w| type_params.iter().any(|t| t == w))
 }
 

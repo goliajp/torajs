@@ -3,7 +3,7 @@
 //!
 //! Two `yield*` delegation lanes (§27.5.3.2):
 //! - **J.3 typed lane** — `yield* g(args)` where `g` is a known
-//!   `function*` declaration desugars to the `__Gen_<g>` typed
+//!   `function*` declaration desugars to the `__Gen%<g>` typed
 //!   iterator-protocol while-loop (parse-time, fully typed).
 //! - **S2.28 array lane** — `yield* [a, b, ...]` over an array
 //!   literal. An array's default iterator visits index order up to
@@ -288,7 +288,7 @@ impl<'a> Parser<'a> {
                 ));
             }
         };
-        let gen_class = format!("__Gen_{callee_name}");
+        let gen_class = crate::ast::desugar_names::gen_class(&callee_name);
         let step_ty = format!("__step_{callee_name}");
         let id = self.mint_desugar_id();
         let it_name = format!("__yieldstar_it_{id}");

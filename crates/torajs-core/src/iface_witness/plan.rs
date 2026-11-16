@@ -105,12 +105,16 @@ pub(super) fn plan(ast: &Ast) -> Vec<IfacePlan> {
         let mut loose = BTreeMap::new();
         let mut retyped = BTreeMap::new();
         for &c in &classes {
-            // a desugar-made class (generator / async state machines)
-            // has no source spelling a program could implement with; a
-            // class expression and a web global's injected class do
+            // a `__` class the compiler made or injected (a generator's
+            // state machine, `__AwaitMark`, `__Process`, a built-in
+            // module's helper) has no source spelling a program could
+            // implement with; a class expression, a web global's class
+            // and a class the program's own text declares (which keeps
+            // a declaration span) do
             if (c.starts_with("__")
-                && !c.starts_with("__ClassExpr_")
-                && !ast.injected_source_classes.contains(c))
+                && !c.starts_with(crate::ast::desugar_names::CLASS_EXPR)
+                && !ast.injected_source_classes.contains(c)
+                && !ast.class_decl_spans.contains_key(c))
                 || crate::ast::desugar_classes_builtin_heritage::exotic_root_parent(ast, c)
                     .is_some()
             {

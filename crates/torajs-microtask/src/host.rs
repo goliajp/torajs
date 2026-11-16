@@ -27,13 +27,12 @@
 use core::ptr;
 use std::sync::atomic::{AtomicPtr, AtomicU32, Ordering};
 
-use torajs_syscall::spawn::poll_for;
-
 use super::tick::{TICKS, run_ticks};
 use super::{
     __torajs_microtask_run_until_idle, __torajs_uncaught_job_threw, __torajs_uncaught_jobs_install,
 };
 
+mod stats;
 mod wait_set;
 pub use wait_set::{__torajs_wait_set_add, __torajs_wait_set_revents, WaitSet};
 
@@ -113,7 +112,7 @@ unsafe fn wait_once(mask: u32, no_wait: bool) -> bool {
         return false;
     }
     // a zero wait on no descriptor has nothing to learn from the kernel
-    if !(limit == 0 && set.len == 0) && poll_for(set.fds_mut(), limit).is_err() {
+    if !(limit == 0 && set.len == 0) && set.wait(limit).is_err() {
         // the kernel refused the wait (EINVAL past the descriptor
         // limit, ENOMEM): no source can be served
         wait_failed();

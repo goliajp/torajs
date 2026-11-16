@@ -102,7 +102,12 @@ pub(super) fn store_rhs(
         // through the declared layout).
         if ctx.pins_declared(field_ty, value) {
             let ann = ctx.member_field_ann(obj, field);
-            ctx.pin_declared(field_ty, ann.as_deref(), value);
+            ctx.pin_declared(
+                crate::check_assignable::lit_pin::LitSite::AssignField,
+                field_ty,
+                ann.as_deref(),
+                value,
+            );
         }
         let v = ctx.lower_expr(value);
         ctx.let_declared_obj_layout = None;

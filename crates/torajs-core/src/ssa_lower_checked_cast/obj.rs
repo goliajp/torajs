@@ -207,6 +207,20 @@ impl LowerCtx<'_> {
         Some(self.emit_plan_cast(op, Type::Obj(sid), ann, &site))
     }
 
+    /// The checked cast of `op` into the object slot `sid` no
+    /// annotation names: a field of an object type read by name
+    /// (`Ast::struct_crossings`), whose plan is read off the layout.
+    /// The slot takes the struct cell of another object as it is when
+    /// every receiver of it reads each field by name, which keeps its
+    /// identity; else a cell of the layout, or a copy. `site` spells
+    /// the TypeError.
+    pub(crate) fn checked_cast_shape(&mut self, op: Operand, sid: StructId, site: &str) -> Operand {
+        let plan = super::plan::compile_ann(&self.plan_tables(), Type::Obj(sid), None);
+        let v = self.emit_compiled_cast(op, Type::Obj(sid), plan, site);
+        self.emit_throw_check(None);
+        v
+    }
+
     /// Whether [`Self::checked_cast_obj`] casts an `any` value into an
     /// object slot annotated `ann`.
     pub(crate) fn casts_obj_slot(&self, ann: &str) -> bool {

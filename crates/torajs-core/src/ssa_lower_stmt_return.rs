@@ -71,7 +71,13 @@ fn lower_return_value(ctx: &mut LowerCtx, eid: crate::ast::ExprId) -> Operand {
         // a generator's step struct hit the same lane through the
         // desugared `return { value, done }`).
         if ctx.pins_declared(ctx.f.ret, eid) {
-            ctx.pin_declared(ctx.f.ret, ctx.written_ret_ann().as_deref(), eid);
+            let ann = ctx.written_ret_ann();
+            ctx.pin_declared(
+                crate::check_assignable::lit_pin::LitSite::Return,
+                ctx.f.ret,
+                ann.as_deref(),
+                eid,
+            );
         }
         let v = ctx.lower_expr(eid);
         ctx.let_declared_obj_layout = None;

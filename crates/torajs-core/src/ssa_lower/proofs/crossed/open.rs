@@ -10,8 +10,8 @@
 //! writes them by name, as a crossed class's receivers do.
 
 use std::collections::HashSet;
-use std::rc::Rc;
 
+use super::Cross;
 use crate::ast::{Expr, ExprId, PropKey};
 use crate::check::Type as CType;
 use crate::ssa::Type;
@@ -22,14 +22,16 @@ use crate::ssa_lower::LowerCtx;
 type SpreadLit = (Vec<PropKey>, Vec<ExprId>);
 
 impl LowerCtx<'_> {
+    /// [`Cross::open_spread_lit`].
+    pub(crate) fn open_spread_lit(&self, eid: ExprId) -> bool {
+        !self.ast.no_crossing() && self.cross().open_spread_lit(eid)
+    }
+}
+
+impl Cross<'_> {
     /// The field names of the spread literals the run-time walk builds.
-    fn open_spreads(&self) -> Rc<HashSet<Vec<PropKey>>> {
-        if let Some(open) = self.anon_stamp_pool.borrow().open_spreads.clone() {
-            return open;
-        }
-        let open = Rc::new(self.collect_open_spreads());
-        self.anon_stamp_pool.borrow_mut().open_spreads = Some(open.clone());
-        open
+    fn open_spreads(&self) -> &HashSet<Vec<PropKey>> {
+        self.open.get_or_init(|| self.collect_open_spreads())
     }
 
     /// Every spread literal with a source of an object type that may
@@ -37,7 +39,7 @@ impl LowerCtx<'_> {
     /// literal (repeated until nothing new is found).
     fn collect_open_spreads(&self) -> HashSet<Vec<PropKey>> {
         let mut open = HashSet::new();
-        if self.ast.class_crossings.is_empty() {
+        if self.ast.no_crossing() {
             return open;
         }
         let lits: Vec<SpreadLit> = (self.expr_types.iter())
@@ -52,7 +54,8 @@ impl LowerCtx<'_> {
                 let src_open = |s: &ExprId| match self.expr_types.get(s) {
                     Some(CType::Struct(sf)) => {
                         let fields: Vec<&PropKey> = sf.iter().map(|(k, _)| k).collect();
-                        self.object_crossed(&fields, None, Self::held_crossed)
+                        self.struct_crossed(&fields, None)
+                            || self.object_crossed(&fields, None, Self::held_crossed)
                             || leads_any(&fields, &open)
                     }
                     _ => false,
@@ -75,7 +78,7 @@ impl LowerCtx<'_> {
         if name.is_some_and(|n| !fields.iter().any(|k| **k == *n)) {
             return false;
         }
-        leads_any(fields, &self.open_spreads())
+        leads_any(fields, self.open_spreads())
     }
 
     /// [`Self::open_leads`] of the layout `layout`, any field.
@@ -85,10 +88,7 @@ impl LowerCtx<'_> {
     }
 
     /// Whether the object literal `eid` is built by the run-time walk.
-    pub(crate) fn open_spread_lit(&self, eid: ExprId) -> bool {
-        if self.ast.class_crossings.is_empty() {
-            return false;
-        }
+    fn open_spread_lit(&self, eid: ExprId) -> bool {
         let Some(ty) = self.expr_types.get(&eid) else {
             return false;
         };

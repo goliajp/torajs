@@ -74,7 +74,7 @@ fn gen_step_mid(which: usize) -> i64 {
 /// A genuine generator instance RE-DISPATCHES onto its own step
 /// method. That is the whole of the detached face: `GP.next.call(g)`
 /// and `g.next()` are required to be the same call, and the instance
-/// already answers the latter through its `__Gen_<name>` class
+/// already answers the latter through its `__Gen%<name>` class
 /// methods. Resolution finds those first because the class proto
 /// sits BELOW the shared prototype these cells live on — which is
 /// also why re-dispatch cannot reach back into this entry and spin.
@@ -177,7 +177,7 @@ const GEN_CHAIN_MAX_HOPS: usize = 32;
 /// step 3 tests for (resp. `[[GeneratorState]]` for kind 0)?
 ///
 /// tr keeps no internal-slot table, so the structural proxy is the
-/// prototype chain. A `__Gen_<name>` INSTANCE reaches the shared
+/// prototype chain. A `__Gen%<name>` INSTANCE reaches the shared
 /// prototype in two hops (instance → its class proto → the shared
 /// proto); the class proto itself (`g.prototype`) reaches it in one,
 /// and the shared proto in zero. Requiring depth ≥ 2 therefore

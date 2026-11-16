@@ -1,5 +1,5 @@
 // any-typed generator object: `.next()` inside a fn body must route
-// through any dispatch (speculative __cm___Gen_*__next rewrite demotes)
+// through any dispatch (speculative __cm___Gen%*__next rewrite demotes)
 // exactly like the same call at top level.
 function* sg() {
   yield 1;

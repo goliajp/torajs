@@ -1,7 +1,7 @@
 // P-SURF S2.9 — a `let` / `const` at the top level of a function body
 // may not repeat a parameter name (ES §14.2.1). Same accident as the
 // duplicate-parameter half: `*foo(a) { let a = 3 }` was refused because
-// the two names became two fields of the generator's `__Gen_*` class,
+// the two names became two fields of the generator's `__Gen%*` class,
 // while `function f(a) { let a = 3 }` was not refused at all.
 //
 // The refusals live in test262. This pins the legal side, which is

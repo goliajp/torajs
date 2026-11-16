@@ -12,7 +12,7 @@ use std::collections::HashSet;
 /// binds a class's name inside the class scope for both halves of the
 /// grammar, but only the declaration half spells that binding with
 /// the name the source wrote — an expression carries a synth binding
-/// (`__ClassExpr_<id>`) with the user's spelling parked in
+/// (`__ClassExpr%<id>`) with the user's spelling parked in
 /// `class_expr_display_names`, so its body's `C` matches no known
 /// class and reaches the checker as an unknown identifier. Carrying
 /// the pair here is what lets the body see it, under exactly the

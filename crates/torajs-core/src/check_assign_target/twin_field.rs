@@ -5,7 +5,7 @@
 //! g(anyv) }`).
 //!
 //! The desugar typed the slot by the callee's declared iterator class,
-//! `__Gen_<g>`, before any call was checked; the call answers the
+//! `__Gen%<g>`, before any call was checked; the call answers the
 //! twin's own class, which that slot does not hold. The slot is asked
 //! to take the twin's class instead (`ast::twin_field_request`,
 //! `ast::twin_ret_request`), and the driver compiles the program again

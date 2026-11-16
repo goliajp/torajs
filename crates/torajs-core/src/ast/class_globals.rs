@@ -214,7 +214,7 @@ fn class_names_written(ast: &Ast, class_set: &HashSet<String>) -> HashSet<String
 /// nested-class hoist, IS bound — its binding just lives in the
 /// container it was written in rather than here):
 ///
-/// - a class EXPRESSION (`__ClassExpr_<id>`) never had an outer
+/// - a class EXPRESSION (`__ClassExpr%<id>`) never had an outer
 ///   binding to begin with — §15.7.14 gives it only the one inside
 ///   the class scope, which rotation 585 already models;
 /// - the injected Error family and the other builtin globals are
@@ -228,7 +228,7 @@ fn outer_bound_classes(ast: &Ast, meta: &ClassMetadata) -> HashSet<String> {
     meta.class_names
         .iter()
         .filter(|c| written.contains(*c))
-        .filter(|c| !c.starts_with("__ClassExpr_"))
+        .filter(|c| !c.starts_with(crate::ast::desugar_names::CLASS_EXPR))
         .filter(|c| !ast.injected_error_classes.contains(*c))
         .filter(|c| !crate::globals_table::is_known_builtin_global(c))
         .filter(|c| !synthesized.contains(*c))
@@ -325,7 +325,7 @@ fn emit_prototype_and_class_stmts(ast: &mut Ast, meta: &ClassMetadata, out: &mut
         // RFC 20260714-dstr-residual blade 4 — NamedEvaluation: an
         // anonymous class expression bound by a declaration or a
         // destructuring default reflects the binding identifier as
-        // `.name` instead of the `__ClassExpr_<id>` synth name.
+        // `.name` instead of the `__ClassExpr%<id>` synth name.
         let display = (super::injected_globals::url::reflected_name(ast, cname))
             .unwrap_or_else(|| class_display_name(ast, cname))
             .to_string();
@@ -382,7 +382,7 @@ fn emit_chain_and_registration_stmts(ast: &mut Ast, meta: &ClassMetadata, out: &
 }
 
 /// The name a class shows the user — §8.4 NamedEvaluation for a class
-/// EXPRESSION, whose parse-time binding name is a `__ClassExpr_<id>`
+/// EXPRESSION, whose parse-time binding name is a `__ClassExpr%<id>`
 /// synth. A binding position registers the user's spelling
 /// (`const A = class {}` → "A"); with none registered the ES name is
 /// the empty string, never the synth. Anything else answers its own
@@ -397,7 +397,7 @@ pub fn class_display_name<'a>(ast: &'a Ast, cname: &'a str) -> &'a str {
     if let Some(display) = ast.class_expr_display_names.get(cname) {
         return display.as_str();
     }
-    if cname.starts_with("__ClassExpr_") {
+    if cname.starts_with(crate::ast::desugar_names::CLASS_EXPR) {
         return "";
     }
     cname

@@ -184,14 +184,16 @@ pub fn lower_with_arity(_ast: &Ast, artifacts: &CheckArtifacts, target: TargetFa
     ) = artifacts;
     crate::ssa_lower_fn::suspend::assert_every_await_suspends(mono);
     crate::ssa_lower_assign::assert_guarded_writes(&mono.mono_ast);
-    lower_inner(
-        expr_types,
-        arity_pad_count,
-        contextual_any,
-        mono,
-        global_spellings,
-        target,
-    )
+    crate::check_assignable::lit_pin::lowering(&mono.mono_ast, || {
+        lower_inner(
+            expr_types,
+            arity_pad_count,
+            contextual_any,
+            mono,
+            global_spellings,
+            target,
+        )
+    })
 }
 
 pub use crate::ssa_lower_boxed_entry::arg_slot_lossy;
