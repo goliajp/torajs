@@ -1,0 +1,58 @@
+""  |  |  |  | 
+   ""
+"/" / | / |  |  | 
+   "/"
+"//" / | / |  |  | 
+   "/"
+"."  |  | . | . | 
+   "."
+".."  |  | .. | .. | 
+   ".."
+"/.." / | / | .. | .. | 
+   "/.."
+"/../" / | / | .. | .. | 
+   "/.."
+"/home/user/dir/file.txt" / | /home/user/dir | file.txt | file | .txt
+   "/home/user/dir\\file.txt"
+"/home/user/a dir/another File.zip" / | /home/user/a dir | another File.zip | another File | .zip
+   "/home/user/a dir\\another File.zip"
+"/home/user/a dir//another&File." / | /home/user/a dir/ | another&File. | another&File | .
+   "/home/user/a dir/\\another&File."
+"/home/user/a$$$dir//another File.zip" / | /home/user/a$$$dir/ | another File.zip | another File | .zip
+   "/home/user/a$$$dir/\\another File.zip"
+"user/dir/another File.zip"  | user/dir | another File.zip | another File | .zip
+   "user/dir\\another File.zip"
+"file"  |  | file | file | 
+   "file"
+".\\file"  | . | file | file | 
+   ".\\file"
+"./file"  | . | file | file | 
+   ".\\file"
+"C:\\foo" C:\ | C:\ | foo | foo | 
+   "C:\\foo"
+"/.foo" / | / | .foo | .foo | 
+   "/.foo"
+"/.foo.bar" / | / | .foo.bar | .foo | .bar
+   "/.foo.bar"
+"/foo/" / | / | foo | foo | 
+   "/foo"
+"/foo//" / | / | foo | foo | 
+   "/foo"
+"//foo" / | / | foo | foo | 
+   "/foo"
+"//a/b.c" //a/b.c | //a/b.c |  |  | 
+   "//a/b.c"
+"a/b/"  | a | b | b | 
+   "a\\b"
+"/x/y.tar.gz" / | /x | y.tar.gz | y.tar | .gz
+   "/x\\y.tar.gz"
+"..."  |  | ... | .. | .
+   "..."
+/home/user/dir\file.txt
+/file.txt
+/file.txt
+x.png
+a\x.y
+/b
+/r
+""

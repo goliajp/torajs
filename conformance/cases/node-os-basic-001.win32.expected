@@ -1,0 +1,27 @@
+"\r\n" \\.\nul LE
+true
+true
+true
+true
+string true true
+string true
+string true
+true
+true
+string true true
+true
+number true true true true
+number true
+true 3 true
+true true true
+string true number true
+number number number number number
+true
+true true
+true true
+number number false false
+true true
+true true
+1 2 3 9 15 22 undefined
+true
+19 0 -20
