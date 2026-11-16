@@ -21,7 +21,7 @@ pub(super) fn send(fetch: Box<Fetch>, bytes: Vec<u8>) {
 /// Close the connection of `fetch`'s current hop, whose head went on
 /// and whose body nothing will read.
 fn cut(fetch: &Fetch) {
-    let id = hop_of(fetch.promise as usize).unwrap_or(u32::MAX);
+    let id = hop_of(fetch.promise as usize).unwrap_or(0);
     drop(torajs_net_rt::abort(id));
 }
 
@@ -66,7 +66,7 @@ unsafe fn settle_head(fetch: Box<Fetch>, mut msg: Message, status: i64, whole: b
     if whole {
         return unsafe { body_arrived(&fetch, Ok(body)) };
     }
-    let id = hop_of(fetch.promise as usize).unwrap_or(u32::MAX);
+    let id = hop_of(fetch.promise as usize).unwrap_or(0);
     let sink = Box::new(move |o: BodyOutcome| unsafe { body_arrived(&fetch, o) });
     // the sink never runs inside attach_body(); one that comes back
     // drops the request

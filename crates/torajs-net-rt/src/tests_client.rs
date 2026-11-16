@@ -140,7 +140,7 @@ fn a_refused_request_fails_to_connect() {
 
 /// A listener, a head-first GET to it, and the accepted connection the
 /// module serves it on.
-fn served(reg: &mut Registry, got: &Got) -> (u32, u32) {
+fn served(reg: &mut Registry, got: &Got) -> (u64, u64) {
     let listener = reg.listen([127, 0, 0, 1], 0, 4).unwrap();
     let port = reg.local_port(listener).unwrap();
     let mut req = get(port, far());

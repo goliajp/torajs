@@ -25,6 +25,7 @@ use std::collections::VecDeque;
 
 use torajs_syscall::{Errno, close, monotonic_hz, monotonic_ticks};
 
+use super::slab::slot_of;
 use super::{Event, Kind, Registry};
 use crate::inbound::Message;
 
@@ -130,7 +131,7 @@ pub struct Cancelled {
 /// The outcomes the wait found, oldest first, each with its handle's
 /// id.
 #[derive(Default)]
-pub struct Completions(VecDeque<(u32, Done)>);
+pub struct Completions(VecDeque<(u64, Done)>);
 
 impl core::fmt::Debug for Completions {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
@@ -147,18 +148,17 @@ impl Registry {
     /// Open the connection `req` asks for and write its bytes; its
     /// outcome goes to `sink`, also when the connection cannot even
     /// begin. Answers the request's id.
-    pub fn request(&mut self, req: Request<'_>, sink: Sink) -> u32 {
+    pub fn request(&mut self, req: Request<'_>, sink: Sink) -> u64 {
         let id = match self.connect(req.addr, req.port) {
             Ok(id) => id,
             Err(Errno(e)) => {
-                let id = self.next_id;
-                self.next_id += 1;
+                let id = self.socketless_id();
                 let done = Done::Head(sink, Err(Failure::Connect(e)));
                 self.done.0.push_back((id, done));
                 return id;
             }
         };
-        let at = self.handles.len() - 1;
+        let at = slot_of(id);
         let handshake = monotonic_ticks().saturating_add(ticks_of(req.connect_ms));
         let h = &mut self.handles[at];
         h.inbound.expect_response(req.method);
@@ -179,14 +179,14 @@ impl Registry {
         id
     }
 
-    fn client_at(&self, id: u32) -> Option<usize> {
+    fn client_at(&self, id: u64) -> Option<usize> {
         self.clients.iter().position(|c| c.0 == id)
     }
 
     /// Send the body of the request on `id`, whose head went on as
     /// [`Arrival::Head`], to `sink`; `sink` comes back when `id` names
     /// no such request.
-    pub fn attach_body(&mut self, id: u32, sink: BodySink) -> Option<BodySink> {
+    pub fn attach_body(&mut self, id: u64, sink: BodySink) -> Option<BodySink> {
         let Some(i) = self.client_at(id) else {
             return Some(sink);
         };
@@ -206,7 +206,7 @@ impl Registry {
     /// Cancel the request on `id`: its socket closes at once and its
     /// sinks come back uncalled, also those whose outcome is queued
     /// already. `None` when `id` names no pending request.
-    pub fn abort(&mut self, id: u32) -> Option<Cancelled> {
+    pub fn abort(&mut self, id: u64) -> Option<Cancelled> {
         let stage = self
             .client_at(id)
             .map(|i| self.clients.swap_remove(i).1.stage);
@@ -276,7 +276,7 @@ impl Registry {
 
     /// End the request on `id` with `got`, as its outcome or as its
     /// body's. False when it had ended already.
-    fn finish(&mut self, id: u32, got: Result<Message, Failure>) -> bool {
+    fn finish(&mut self, id: u64, got: Result<Message, Failure>) -> bool {
         let Some(i) = self.client_at(id) else {
             return false;
         };
@@ -320,7 +320,7 @@ impl Registry {
     /// Fail every pending request whose limit has passed.
     pub(super) fn expire(&mut self) {
         let now = monotonic_ticks();
-        let passed: Vec<u32> = (self.clients.iter())
+        let passed: Vec<u64> = (self.clients.iter())
             .filter(|(id, c)| self.client_by(*id, c).is_some_and(|by| now >= by))
             .map(|c| c.0)
             .collect();
@@ -337,7 +337,7 @@ impl Registry {
     /// The limit the request on `id` waits against now: the
     /// handshake's while it lasts, else the whole request's; none once
     /// its body ended.
-    fn client_by(&self, id: u32, c: &Client) -> Option<u64> {
+    fn client_by(&self, id: u64, c: &Client) -> Option<u64> {
         if let Stage::Ended(_) = c.stage {
             return None;
         }

@@ -33,7 +33,7 @@ fn next_event(reg: &mut Registry) -> Event {
 }
 
 /// The bytes that reach `id` until `n` have arrived.
-fn read_n(reg: &mut Registry, id: u32, n: usize) -> Vec<u8> {
+fn read_n(reg: &mut Registry, id: u64, n: usize) -> Vec<u8> {
     let mut got = Vec::new();
     while got.len() < n {
         match next_event(reg) {
@@ -47,7 +47,7 @@ fn read_n(reg: &mut Registry, id: u32, n: usize) -> Vec<u8> {
     got
 }
 
-fn pair(reg: &mut Registry) -> (u32, u32, u32) {
+fn pair(reg: &mut Registry) -> (u64, u64, u64) {
     let listener = reg.stream_listen([127, 0, 0, 1], 0, 4).unwrap();
     let port = reg.local_port(listener).unwrap();
     let client = reg.stream_connect([127, 0, 0, 1], port).unwrap();

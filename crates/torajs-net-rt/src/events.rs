@@ -6,7 +6,7 @@ use crate::registry::Event;
 
 /// The fields of `event`, and the body of a message (empty otherwise).
 pub fn fields(event: Event) -> (Vec<Vec<u8>>, Vec<u8>) {
-    let num = |n: u32| n.to_string().into_bytes();
+    let num = |n: u64| n.to_string().into_bytes();
     match event {
         Event::Accepted { conn, from } => {
             (vec![b"accepted".to_vec(), num(conn), num(from)], Vec::new())
@@ -40,13 +40,13 @@ pub fn fields(event: Event) -> (Vec<Vec<u8>>, Vec<u8>) {
 }
 
 /// `[kind, id, taken]`.
-fn stream_mark(kind: &[u8], id: u32, taken: u64) -> Vec<Vec<u8>> {
+fn stream_mark(kind: &[u8], id: u64, taken: u64) -> Vec<Vec<u8>> {
     let num = |n: String| n.into_bytes();
     vec![kind.to_vec(), num(id.to_string()), num(taken.to_string())]
 }
 
 /// `["failed", id, code, errno]`.
-fn failed(id: u32, errno: i32) -> Vec<Vec<u8>> {
+fn failed(id: u64, errno: i32) -> Vec<Vec<u8>> {
     let code: &[u8] = match errno {
         0 => b"",
         -1 => b"HPE",

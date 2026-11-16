@@ -56,7 +56,7 @@ pub unsafe extern "C" fn __torajs_net_stream_listen(
         return NEEDS_LOOKUP;
     };
     match registry().stream_listen(addr, port as u16, backlog as i32) {
-        Ok(id) => f64::from(id),
+        Ok(id) => id as f64,
         Err(e) => errno_answer(e),
     }
 }
@@ -69,14 +69,14 @@ pub unsafe extern "C" fn __torajs_net_stream_connect(host: *const u8, port: f64)
         return NEEDS_LOOKUP;
     };
     match registry().stream_connect(addr, port as u16) {
-        Ok(id) => f64::from(id),
+        Ok(id) => id as f64,
         Err(e) => errno_answer(e),
     }
 }
 
 #[unsafe(no_mangle)]
 pub extern "C" fn __torajs_net_stream_end(id: f64) -> f64 {
-    if registry().stream_end(id as u32) {
+    if registry().stream_end(id as u64) {
         0.0
     } else {
         GONE
@@ -85,7 +85,7 @@ pub extern "C" fn __torajs_net_stream_end(id: f64) -> f64 {
 
 #[unsafe(no_mangle)]
 pub extern "C" fn __torajs_net_stream_destroy(id: f64) -> f64 {
-    registry().stream_destroy(id as u32);
+    registry().stream_destroy(id as u64);
     0.0
 }
 
@@ -97,7 +97,7 @@ pub extern "C" fn __torajs_net_stream_destroy(id: f64) -> f64 {
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn __torajs_net_stream_address(id: f64, peer: f64) -> *mut u8 {
     let end = if peer != 0.0 { Name::Peer } else { Name::Local };
-    let spelled = match registry().address(id as u32, end) {
+    let spelled = match registry().address(id as u64, end) {
         Ok(([a, b, c, d], port)) => format!("{a}.{b}.{c}.{d}:{port}"),
         Err(_) => String::new(),
     };

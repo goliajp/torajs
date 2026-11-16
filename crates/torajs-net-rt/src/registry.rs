@@ -3,8 +3,8 @@
 //! (accept, connect, write and read whatever the wait found ready).
 //! The wait itself is the host loop's one `poll`.
 //!
-//! A handle's id is never reused, so an id the module still holds after
-//! the socket went names nothing rather than another socket.
+//! A handle's id names it alone: once the socket went, an id the module
+//! still holds names nothing rather than another socket (see `slab`).
 
 use std::collections::VecDeque;
 
@@ -24,6 +24,7 @@ mod slab;
 mod stream;
 use client::{Client, Completions};
 use io::{flush, resting, wants};
+use slab::Slab;
 use stream::Stream;
 
 const EINTR: i32 = 4;
@@ -42,7 +43,7 @@ enum Kind {
     /// `stalled` after an accept failed.
     Listener { stalled: bool },
     /// A connection the listener `from` accepted.
-    Accepted { from: u32 },
+    Accepted { from: u64 },
     /// A connection the program opened; `connecting` until the
     /// handshake ends.
     Opened { connecting: bool },
@@ -50,7 +51,7 @@ enum Kind {
 
 #[derive(Debug)]
 struct Handle {
-    id: u32,
+    id: u64,
     fd: i32,
     kind: Kind,
     inbound: Inbound,
@@ -72,32 +73,32 @@ struct Handle {
 #[derive(Debug, PartialEq, Eq)]
 pub enum Event {
     /// The listener `from` accepted a connection.
-    Accepted { conn: u32, from: u32 },
+    Accepted { conn: u64, from: u64 },
     /// A whole request on an accepted connection.
-    Request { conn: u32, from: u32, msg: Message },
+    Request { conn: u64, from: u64, msg: Message },
     /// A whole response on an opened connection.
-    Response { conn: u32, msg: Message },
+    Response { conn: u64, msg: Message },
     /// Output that reached [`HIGH_WATER`] is all written; `taken`, a
     /// byte stream's bytes written since it opened (0 for others).
-    Drained { id: u32, taken: u64 },
+    Drained { id: u64, taken: u64 },
     /// The peer ended an accepted connection; its handle is gone.
-    Closed { conn: u32 },
+    Closed { conn: u64 },
     /// A socket failed (an opened connection refused, reset, or ended
     /// before its response was whole); its handle is gone. `errno` 0 is
     /// a peer that hung up.
-    Failed { id: u32, errno: i32 },
+    Failed { id: u64, errno: i32 },
     /// A byte stream opened by the program is up.
-    Connected { id: u32 },
+    Connected { id: u64 },
     /// Bytes arrived on a byte stream.
-    Data { id: u32, bytes: Vec<u8> },
+    Data { id: u64, bytes: Vec<u8> },
     /// The peer ended its side of a byte stream, which still writes.
-    End { id: u32 },
+    End { id: u64 },
     /// A byte stream's FIN went: all it was given (`taken` bytes) is
     /// with the kernel.
-    Finished { id: u32, taken: u64 },
+    Finished { id: u64, taken: u64 },
     /// A write on a byte stream failed (`EPIPE`, `ECONNRESET`); its
     /// handle is gone.
-    WriteFailed { id: u32, errno: i32 },
+    WriteFailed { id: u64, errno: i32 },
 }
 
 /// Why a head was not queued.
@@ -111,14 +112,16 @@ pub enum HeadError {
 
 #[derive(Debug, Default)]
 pub struct Registry {
-    handles: Vec<Handle>,
-    next_id: u32,
+    handles: Slab,
+    /// The last id given to a request that failed before it had a
+    /// socket.
+    socketless: u64,
     pub ready: VecDeque<Event>,
     /// The body of the event the module took last, until it copies it.
     pub body: Vec<u8>,
     /// The runtime's own requests still pending, by handle id: empty in
     /// a program that sends none, which then skips all their work.
-    clients: Vec<(u32, Client)>,
+    clients: Vec<(u64, Client)>,
     /// The outcomes of the runtime's own requests, for their sinks.
     done: Completions,
     /// The byte streams' events, apart from the module's.
@@ -126,10 +129,10 @@ pub struct Registry {
     /// Whether a loop waits on the byte streams' events.
     pub stream_waiting: bool,
     /// The handles of the wait being armed, with their slots.
-    armed: Vec<(u32, u32)>,
+    armed: Vec<(u64, u32)>,
     /// The listeners resting through the wait being armed: they try
     /// again once it is over, and only they.
-    rested: Vec<u32>,
+    rested: Vec<u64>,
 }
 
 impl Registry {
@@ -140,12 +143,12 @@ impl Registry {
 
     /// Rest a listener as a failed accept would.
     #[cfg(test)]
-    pub fn stall(&mut self, id: u32) {
+    pub fn stall(&mut self, id: u64) {
         let at = self.at(id).unwrap();
         self.handles[at].kind = Kind::Listener { stalled: true };
     }
 
-    pub fn listen(&mut self, addr: [u8; 4], port: u16, backlog: i32) -> Result<u32, Errno> {
+    pub fn listen(&mut self, addr: [u8; 4], port: u16, backlog: i32) -> Result<u64, Errno> {
         let fd = net::socket_tcp_v4()?;
         let bound = net::set_reuseaddr(fd)
             .and_then(|()| net::bind_v4(fd, addr, port))
@@ -157,7 +160,7 @@ impl Registry {
         Ok(self.add(fd, Kind::Listener { stalled: false }, Side::Server))
     }
 
-    pub fn connect(&mut self, addr: [u8; 4], port: u16) -> Result<u32, Errno> {
+    pub fn connect(&mut self, addr: [u8; 4], port: u16) -> Result<u64, Errno> {
         let fd = net::socket_tcp_v4()?;
         let started = net::connect_nonblock(fd, addr, port);
         stats::io(&started);
@@ -172,7 +175,7 @@ impl Registry {
         Ok(self.add(fd, Kind::Opened { connecting }, Side::Client(Vec::new())))
     }
 
-    pub fn local_port(&mut self, id: u32) -> Result<u16, Errno> {
+    pub fn local_port(&mut self, id: u64) -> Result<u16, Errno> {
         let at = self.at(id).ok_or(Errno(9))?;
         net::getsockname_port(self.handles[at].fd)
     }
@@ -182,7 +185,7 @@ impl Registry {
     /// Answers the output the socket has not taken yet.
     pub fn head(
         &mut self,
-        id: u32,
+        id: u64,
         status: u16,
         a: &str,
         b: &str,
@@ -223,7 +226,7 @@ impl Registry {
     /// Append body bytes: as they are, as one chunk, and/or the last
     /// chunk. Answers the output the socket has not taken yet, or
     /// `None` for a handle that is gone.
-    pub fn send(&mut self, id: u32, data: &[u8], chunk: bool, last: bool) -> Option<usize> {
+    pub fn send(&mut self, id: u64, data: &[u8], chunk: bool, last: bool) -> Option<usize> {
         let at = self.at(id)?;
         let h = &mut self.handles[at];
         if chunk {
@@ -268,7 +271,7 @@ impl Registry {
 
     /// The program is done with the handle: it goes once its output is
     /// written.
-    pub fn close(&mut self, id: u32) {
+    pub fn close(&mut self, id: u64) {
         if let Some(at) = self.at(id) {
             self.handles[at].closing = true;
         }
@@ -293,7 +296,7 @@ impl Registry {
     pub fn arm(&mut self, waiting: bool, mut add: impl FnMut(i32, i16) -> u32) -> i32 {
         self.armed.clear();
         self.rested.clear();
-        for h in &self.handles {
+        for h in self.handles.iter() {
             let waiting = self.waits_on(h, waiting);
             let events = wants(h, waiting);
             if events != 0 {
@@ -325,21 +328,20 @@ impl Registry {
         self.armed.clear();
         // a listener that rested through this wait tries again; one
         // that stalled during it rests through the next
-        for h in &mut self.handles {
-            if let Kind::Listener { stalled } = &mut h.kind
-                && self.rested.contains(&h.id)
+        for id in core::mem::take(&mut self.rested) {
+            if let Some(at) = self.at(id)
+                && let Kind::Listener { stalled } = &mut self.handles[at].kind
             {
                 *stalled = false;
             }
         }
-        self.rested.clear();
         if !self.clients.is_empty() {
             self.expire();
         }
         self.reap();
     }
 
-    fn ready_one(&mut self, id: u32, revents: i16) {
+    fn ready_one(&mut self, id: u64, revents: i16) {
         let Some(at) = self.at(id) else {
             return;
         };
