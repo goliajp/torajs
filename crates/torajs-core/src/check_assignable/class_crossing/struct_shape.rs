@@ -24,6 +24,9 @@ use crate::ast::{ExprId, PropKey};
 use crate::check::Type;
 use crate::check_assignable::lit_pin::{self, LitSite};
 
+/// The field lists of the slot's object type and the value's, in that order.
+type FieldPair<'a> = (&'a [(PropKey, Type)], &'a [(PropKey, Type)]);
+
 /// Which fields of the cells noted under a field-name sequence are read
 /// by name.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -99,7 +102,7 @@ pub(crate) fn apart<R>(f: impl FnOnce() -> R) -> R {
 /// and the value's); otherwise it is laid out on its own, and noted.
 pub(crate) fn between<R>(
     (to, from): (&Type, &Type),
-    fields: (&[(PropKey, Type)], &[(PropKey, Type)]),
+    fields: FieldPair<'_>,
     f: impl FnOnce() -> R,
 ) -> R {
     let depth = LITERAL.with(Cell::get);
@@ -123,7 +126,7 @@ pub(crate) fn between<R>(
 /// a slot of type `to`, when one side is `any` and the other is not;
 /// `resolve` reads a named type as its fields.
 pub(crate) fn note_struct_field(
-    (to_fields, from_fields): (&[(PropKey, Type)], &[(PropKey, Type)]),
+    (to_fields, from_fields): FieldPair<'_>,
     name: &PropKey,
     (to, from): (&Type, &Type),
     resolve: &dyn Fn(&Type) -> Type,

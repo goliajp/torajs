@@ -242,8 +242,8 @@ fn remap_parser_gen_anns(s: &mut Stmt, renames: &HashMap<String, String>) {
                 continue;
             };
             for (old, new) in renames {
-                if *ann == crate::ast::desugar_names::gen_class(&old) {
-                    *ann = crate::ast::desugar_names::gen_class(&new);
+                if *ann == crate::ast::desugar_names::gen_class(old) {
+                    *ann = crate::ast::desugar_names::gen_class(new);
                 } else if *ann == format!("__step_{old}") {
                     *ann = format!("__step_{new}");
                 }

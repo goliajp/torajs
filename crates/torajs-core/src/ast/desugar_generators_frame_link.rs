@@ -146,7 +146,7 @@ pub(super) fn link_nested_gen_envs(
             continue;
         }
         let handle = format!("__genouter_{}", weid.0);
-        let frame_ty = crate::ast::desugar_names::gen_class(&gen_name);
+        let frame_ty = crate::ast::desugar_names::gen_class(gen_name);
         insert_factory_param(ast, &inner, &info.cell_field, &handle, &frame_ty);
         // The wrapper's `this` is the container's iterator only while
         // every function between them is an arrow. A function

@@ -195,7 +195,7 @@ impl Walker<'_> {
                 match self.ast.get_expr(strip_as(self.ast, init)) {
                     Expr::Call { callee, .. } => match self.ast.get_expr(*callee) {
                         Expr::Ident(n) if self.gen_factories().contains(n) => {
-                            Some(Family::New(crate::ast::desugar_names::gen_class(&n)))
+                            Some(Family::New(crate::ast::desugar_names::gen_class(n)))
                         }
                         _ => None,
                     },
