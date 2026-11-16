@@ -245,6 +245,20 @@ export const ap2 = async () => Promise.resolve("s");
     assert_eq!(doc_of("awaited", src), want);
 }
 
+/// A nullable promise settles with its inner value or the nullish one,
+/// in one flat union.
+#[test]
+fn doc_flattens_a_returned_nullable_promise() {
+    let src = r#"function mk(c: boolean): Promise<number> | undefined { return c ? Promise.resolve(7) : undefined; }
+function mk2(c: boolean): Promise<string | undefined> | undefined { return c ? Promise.resolve("s") : undefined; }
+export async function an(c: boolean) { return mk(c); }
+export async function an2(c: boolean) { return mk2(c); }
+"#;
+    let want = "main.ts\n\nasync function an(c: boolean): Promise<number | undefined>\n\n\
+                async function an2(c: boolean): Promise<string | undefined>\n";
+    assert_eq!(doc_of("nullable-promise", src), want);
+}
+
 /// A binding declared without an initializer is `any`.
 #[test]
 fn doc_types_an_uninitialized_binding_any() {

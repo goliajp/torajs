@@ -106,6 +106,11 @@ impl Checker {
             // path is the same. We surface the inner type as
             // Promise<T | null> so caller sites stay
             // explicitly-nullable-aware.
+            // a nullable promise is adopted (§27.2.1.3.2), so the
+            // result settles with its inner value or the nullish one
+            Type::Nullable(_, _) if super::awaited::promise_or_nullish(&arg_ty) => {
+                super::awaited::settled_type(arg_ty.clone())
+            }
             Type::Nullable(_, _) => arg_ty.clone(),
             // Bare `null` literal — promote to Type::Nullable
             // of an inferred T. For MVP just use Nullable<String>

@@ -47,6 +47,12 @@ pub(crate) fn check(checker: &mut Checker, ast: &Ast, maybe_expr: Option<ExprId>
             }
         },
     };
+    if let Some(eid) = maybe_expr
+        && let Some(msg) = adopts_pointer_lane(checker, ast, &expected, eid)
+    {
+        checker.errors.push_err(msg);
+        return;
+    }
     let actual = match maybe_expr {
         Some(eid) => {
             crate::check_assignable::in_declared_order(checker, ast, &expected, eid, actual)
@@ -104,6 +110,42 @@ pub(crate) fn check(checker: &mut Checker, ast: &Ast, maybe_expr: Option<ExprId>
     {
         checker.consume_escape(ast, eid);
     }
+}
+
+/// An async return of a nullable promise into a declared inner type
+/// whose value travels as a pointer: the body's return slot holds
+/// that pointer, and nothing converts the promise it would hand back
+/// into it, so it is refused rather than settled with the promise.
+/// An inner on the any lane is adopted when the result settles.
+fn adopts_pointer_lane(
+    checker: &Checker,
+    ast: &Ast,
+    expected: &Type,
+    eid: ExprId,
+) -> Option<String> {
+    if !ast.async_ssa.return_calls.contains(&eid) {
+        return None;
+    }
+    let crate::ast::Expr::Call { args, .. } = ast.get_expr(eid) else {
+        return None;
+    };
+    let arg_ty = checker.expr_types.get(args.first()?)?;
+    if !crate::check::awaited::promise_or_nullish(arg_ty) {
+        return None;
+    }
+    let Type::Promise(inner) = expected else {
+        return None;
+    };
+    let bare = match &**inner {
+        Type::Nullable(v, _) => (**v).clone(),
+        t => t.clone(),
+    };
+    if matches!(bare.lane(), Type::Number | Type::Boolean | Type::Any) {
+        return None;
+    }
+    Some(format!(
+        "not yet supported: an async function declared {expected:?} returning a nullable promise ({arg_ty:?})"
+    ))
 }
 
 /// Did the program write the return type of the function being

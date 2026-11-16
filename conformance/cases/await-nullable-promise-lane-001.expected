@@ -1,0 +1,6 @@
+abc string true abc 3 abc abc abc abc!
+undef undefined
+object 1.5 2.5 1.5 1.5 {"n":1.5}
+5 true
+object 3 2.5 [1,2.5,3] 1,2.5,3
+undef abc undef 1.5 undef

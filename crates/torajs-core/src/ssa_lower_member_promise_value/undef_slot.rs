@@ -20,10 +20,13 @@ pub(crate) fn undef_cell_slot(
     obj: ExprId,
     inner: Option<&Type>,
 ) -> Option<Type> {
-    let Some(check_mod::Type::Promise(t)) = ctx.expr_types.get(&obj) else {
-        return None;
+    // a nullable promise's live value is read through its one promise
+    let t = match ctx.expr_types.get(&obj) {
+        Some(check_mod::Type::Promise(t)) => &**t,
+        Some(t) => check_mod::awaited::sole_promise_inner(t)?,
+        None => return None,
     };
-    if !matches!(**t, check_mod::Type::Nullable(_, _)) {
+    if !matches!(t, check_mod::Type::Nullable(_, _)) {
         return None;
     }
     let ty = *inner?;
