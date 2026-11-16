@@ -20,6 +20,12 @@ use crate::ssa_lower::LowerCtx;
 /// A slot declared with another type keeps the value as lowered: every
 /// reader of that layout loads the slot at its declared type.
 /// The box is a pure encoding; the stake stays where it was.
+///
+/// A value that may be the generic immortal cell is `undefined` spelled
+/// in band, and an `any` slot has no static type left to read the cell
+/// back as `undefined`: boxed as a pointer it reads as an object. Such a
+/// value goes through the any boundary that re-encodes the cell as
+/// ANY_UNDEF (§13.2.5.5 stores the member value as is).
 pub(super) fn box_heap_value(
     ctx: &mut LowerCtx<'_>,
     eid: ExprId,
@@ -34,5 +40,12 @@ pub(super) fn box_heap_value(
         Some(declared) => declared == Type::Any,
         None => matches!(ctx.expr_types.get(&eid), Some(crate::check::Type::Any)),
     };
-    if any_slot { ctx.box_to_any(v) } else { v }
+    if !any_slot {
+        return v;
+    }
+    if crate::ssa_lower_nullable_guard::holds_undef_cell(ctx, eid, ty) {
+        ctx.box_to_any_from_expr(eid, v)
+    } else {
+        ctx.box_to_any(v)
+    }
 }
