@@ -159,15 +159,6 @@ pub(crate) fn finish_pipeline(
     // above, which make those blocks. `TORAJS_FDIV_PAIR_OFF=1` skips.
     pass_gates::vector_pass("FDIV_PAIR", module, |m| fdiv_pair::pair_module(m, facts));
     strip_clone_assumes(module, clones);
-    // A loop filling array slots with its counter, eight slots per step
-    // in front of the scalar loop; after the counters are merged and
-    // the clones' assumes are gone, before int_entry_trim, which keeps
-    // the integer copy it widens. `TORAJS_LOOP_WIDEN_STORE_OFF=1` skips.
-    pass_gates::vector_pass(
-        "LOOP_WIDEN_STORE",
-        module,
-        crate::loop_widen::widen_store_loops,
-    );
     // The int_entry copies no later pass made shorter than their slow
     // loop go back to one copy; after every pass that rewrites a loop
     // body from a fact, before loop_rotate copies blocks of them.

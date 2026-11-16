@@ -10,10 +10,6 @@
 //! block that fails any of them is handed whole to the scalar loop,
 //! which finds the exact element. See `emit` for the block structure
 //! and `shape` for which loops qualify.
-//!
-//! The same is done for a loop that fills array slots with its
-//! counter (`store_shape`, `store_emit`), a separate pass that runs
-//! once the counters are merged.
 
 mod builder;
 mod defs;
@@ -21,14 +17,6 @@ mod emit;
 mod flow;
 mod guard;
 mod shape;
-mod store_emit;
-#[cfg(test)]
-mod store_interp;
-mod store_shape;
-#[cfg(test)]
-mod store_tests;
-#[cfg(test)]
-mod store_tests_forms;
 #[cfg(test)]
 mod tests;
 
@@ -71,42 +59,6 @@ fn reads_i64_elements(func: &Function) -> bool {
         matches!(
             i.kind,
             InstKind::LoadDyn(Type::I64, ..) | InstKind::LoadDynScaled8(Type::I64, ..)
-        )
-    })
-}
-
-#[derive(Debug, Default)]
-pub struct LoopWidenStoreStats {
-    pub loops_widened: u32,
-}
-
-pub fn widen_store_loops(module: &mut Module) -> LoopWidenStoreStats {
-    let mut stats = LoopWidenStoreStats::default();
-    for func in module.funcs.iter_mut() {
-        if !writes_elements(func) {
-            continue;
-        }
-        let dom = DominatorTree::compute(func);
-        let la = LoopAnalysis::compute(func, &dom);
-        let plans: Vec<store_shape::StorePlan> = la
-            .loops()
-            .iter()
-            .filter_map(|lp| store_shape::match_store_loop(func, lp))
-            .collect();
-        for p in &plans {
-            store_emit::widen_store(func, p);
-            stats.loops_widened += 1;
-        }
-    }
-    stats
-}
-
-/// The cheap filter before any loop analysis: an indexed element write.
-fn writes_elements(func: &Function) -> bool {
-    func.blocks.iter().flat_map(|b| &b.insts).any(|i| {
-        matches!(
-            i.kind,
-            InstKind::StoreDyn(..) | InstKind::StoreDynScaled8(..)
         )
     })
 }
