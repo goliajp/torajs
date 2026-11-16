@@ -1,10 +1,12 @@
-// node:os on a POSIX host: values that vary by machine are checked by
-// type and relation only
+// node:os: values that vary by machine are checked by type and relation
+// only
 import * as os from "node:os";
+
+const win = process.platform === "win32";
 
 console.log(JSON.stringify(os.EOL), os.devNull, os.endianness());
 console.log(os.platform() === process.platform);
-console.log(os.type() === "Darwin" || os.type() === "Linux");
+console.log(os.type() === "Darwin" || os.type() === "Linux" || os.type() === "Windows_NT");
 console.log((os.platform() === "darwin") === (os.type() === "Darwin"));
 console.log(os.arch() === "arm64" || os.arch() === "x64");
 console.log(typeof os.release(), os.release().length > 0, /^\d+\.\d+/.test(os.release()));
@@ -13,7 +15,7 @@ console.log(typeof os.machine(), os.machine().length > 0);
 
 const host = os.hostname();
 console.log(typeof host === "string" && host.length > 0);
-console.log(os.homedir() === process.env.HOME);
+console.log(os.homedir() === (win ? process.env.USERPROFILE : process.env.HOME));
 
 const tmp = os.tmpdir();
 console.log(typeof tmp, tmp.length > 0, tmp === "/" || !tmp.endsWith("/"));
@@ -39,11 +41,21 @@ console.log(cpus.length >= os.availableParallelism(), Number.isInteger(os.availa
 
 const u = os.userInfo();
 console.log(typeof u.uid, typeof u.gid, u.uid >= 0, u.gid >= 0);
-console.log(u.username.length > 0, u.username === process.env.USER || process.env.USER === undefined);
-console.log(u.homedir.startsWith("/"), u.shell.startsWith("/"));
+const userEnv = win ? process.env.USERNAME : process.env.USER;
+console.log(u.username.length > 0, u.username === userEnv || userEnv === undefined);
+console.log(
+  win ? /^[A-Za-z]:\\/.test(u.homedir) : u.homedir.startsWith("/"),
+  win ? u.shell === null : u.shell.startsWith("/"),
+);
 
 const sig = os.constants.signals;
 console.log(sig.SIGHUP, sig.SIGINT, sig.SIGQUIT, sig.SIGKILL, sig.SIGTERM, sig.SIGABRT, sig.SIGPIPE);
-console.log(os.platform() === "darwin" ? sig.SIGUSR1 === 30 && sig.SIGCHLD === 20 : sig.SIGUSR1 === 10 && sig.SIGCHLD === 17);
+console.log(
+  win
+    ? sig.SIGUSR1 === undefined && sig.SIGBREAK === 21
+    : os.platform() === "darwin"
+      ? sig.SIGUSR1 === 30 && sig.SIGCHLD === 20
+      : sig.SIGUSR1 === 10 && sig.SIGCHLD === 17,
+);
 const pri = os.constants.priority;
 console.log(pri.PRIORITY_LOW, pri.PRIORITY_NORMAL, pri.PRIORITY_HIGHEST);

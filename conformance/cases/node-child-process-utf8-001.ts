@@ -11,10 +11,44 @@ function points(s: string): string {
   return out.join(" ");
 }
 
-const buf = execFileSync("printf", [bytes]);
+const win = process.platform === "win32";
+
+// the same bytes as the printf format, written by powershell on Windows
+function psWrite(format: string): string[] {
+  const codes: string[] = [];
+  let i = 0;
+  while (i < format.length) {
+    if (format[i] === "\\") {
+      codes.push(String(parseInt(format.substring(i + 1, i + 4), 8)));
+      i += 4;
+    } else {
+      codes.push(String(format.charCodeAt(i)));
+      i += 1;
+    }
+  }
+  return [
+    "-NoProfile",
+    "-Command",
+    "$o=[Console]::OpenStandardOutput();$o.Write([byte[]](" + codes.join(",") + "),0," + codes.length + ")",
+  ];
+}
+
+const buf = win ? execFileSync("powershell", psWrite(bytes)) : execFileSync("printf", [bytes]);
 console.log(buf.length, points(buf.toString()));
 console.log(points(buf.toString("utf8")) === points(buf.toString()));
-const enc = spawnSync("printf", [bytes], { encoding: "utf8" });
+const enc = win
+  ? spawnSync("powershell", psWrite(bytes), { encoding: "utf8" })
+  : spawnSync("printf", [bytes], { encoding: "utf8" });
 console.log(points(enc.stdout as string));
-console.log(points(execFileSync("printf", [bytes], { encoding: "utf-8" })));
-console.log(JSON.stringify(execFileSync("printf", ["\\357\\273\\277"]).toString()));
+console.log(
+  points(
+    win
+      ? execFileSync("powershell", psWrite(bytes), { encoding: "utf-8" })
+      : execFileSync("printf", [bytes], { encoding: "utf-8" }),
+  ),
+);
+console.log(
+  JSON.stringify(
+    (win ? execFileSync("powershell", psWrite("\\357\\273\\277")) : execFileSync("printf", ["\\357\\273\\277"])).toString(),
+  ),
+);
