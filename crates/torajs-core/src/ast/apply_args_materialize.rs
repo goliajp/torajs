@@ -76,6 +76,7 @@ use super::{Ast, Expr, ExprId, Stmt};
 pub(crate) mod body_arguments;
 mod conv;
 mod ctor_relay;
+mod escape;
 mod expr_shape;
 mod fn_value;
 mod guards;
@@ -94,12 +95,15 @@ pub use param_scope::split_param_scope;
 pub(crate) use value_entry::{VALUE_ENTRY, value_entry_target};
 
 use conv::{Conv, patch_params};
+use escape::Escapes;
 pub(crate) use expr_shape::{CalleeReads, LiteralForm, Outer, runs_in_callee};
 use expr_shape::{body_safe_default, closure_params, reads_arguments, refs_prior_param};
 use nullable::{Aliases, Lane};
 
 /// Shared per-param conversion gate: a body-safe default on an
-/// `any` / unannotated param. Literal defaults convert too —
+/// unannotated param or one whose annotation resolves to `any`
+/// (`unknown` and a union riding the any lane too, as the slot the
+/// twin judge reads). Literal defaults convert too —
 /// §10.2.1.4 fires a default on an EXPLICIT `undefined` argument,
 /// which the call-site pad can never see (it only fills MISSING
 /// positions), so the IsUndefined test must live in the callee as a
@@ -116,15 +120,13 @@ use nullable::{Aliases, Lane};
 fn converting_default(
     ast: &Ast,
     p: &super::Param,
-    global_fns: &[String],
+    lane: &Lane,
     prior: &[String],
 ) -> Option<ExprId> {
-    let d = guardable_default(ast, p, global_fns, prior)?;
-    let ann_ok = p.type_ann.as_deref().is_none_or(|a| a.trim() == "any");
-    if !ann_ok {
+    if !lane.any_slot(ast, p) {
         return None;
     }
-    Some(d)
+    guardable_default(ast, p, lane.global_fns(), prior)
 }
 
 /// The channel-independent half of the conversion gate: a body-safe
@@ -199,8 +201,9 @@ pub(crate) fn top_fn_names(ast: &Ast) -> Vec<String> {
 pub fn materialize_expr_defaults(ast: &mut Ast) {
     let global_fns = top_fn_names(ast);
     let aliases = Aliases::default();
-    value_entry::mint_value_entries(ast, &global_fns, &aliases);
-    let mut sites = decl_sites(ast, &global_fns, &aliases);
+    let escapes = Escapes::of(ast);
+    value_entry::mint_value_entries(ast, &global_fns, &aliases, &escapes);
+    let mut sites = decl_sites(ast, &global_fns, &aliases, &escapes);
     ctor_relay::relay_factory_params(ast, &mut sites);
     let arrow_plans: Vec<_> = (0..ast.exprs.len())
         .map(|ei| {
@@ -253,7 +256,7 @@ pub fn materialize_expr_defaults(ast: &mut Ast) {
     }
     // Phase C (424-04) — nested `function` declarations, in the
     // child module (see its doc for why the spine walk exists).
-    nested::materialize_nested(ast, &global_fns, &aliases);
+    nested::materialize_nested(ast, &global_fns, &aliases, &escapes);
     thunk::scope_pads_to_top_level(ast, &global_fns);
 }
 
@@ -267,6 +270,7 @@ fn decl_sites(
     ast: &Ast,
     global_fns: &[String],
     aliases: &Aliases,
+    escapes: &Escapes,
 ) -> Vec<(usize, usize, String, Conv)> {
     let mut sites: Vec<(usize, usize, String, Conv)> = Vec::new();
     for (si, s) in ast.stmts.iter().enumerate() {
@@ -276,7 +280,8 @@ fn decl_sites(
         else {
             continue;
         };
-        let conv = collect_fn_conv(ast, name, params, body, (global_fns, &[]), aliases);
+        let cx = (global_fns, &[][..], escapes);
+        let conv = collect_fn_conv(ast, name, params, body, cx, aliases);
         for (pi, name, kind) in conv {
             sites.push((si, pi, name, kind));
         }
@@ -302,17 +307,26 @@ fn conv_reads_arguments(ast: &Ast, conv: &[(usize, String, Conv)]) -> bool {
 /// behind an `any` slot keeps that value apart from the default. So
 /// does a typed default that reads `arguments`, which names the
 /// callee's own object and no binding at the call site.
+///
+/// An `any` default may also read the names around the function when
+/// the callee is the only one that can evaluate it: a method, which a
+/// call reaches through a receiver no call site resolves, and a plain
+/// function whose value escapes ([`Escapes::fn_value`]). A plain
+/// function called only by name keeps such a default at its call
+/// sites, where the parameter's type follows the value padded in.
 fn collect_fn_conv(
     ast: &Ast,
     fn_name: &str,
     params: &[super::Param],
     body: &[Stmt],
-    (global_fns, scope): (&[String], &[String]),
+    (global_fns, scope, escapes): (&[String], &[String], &Escapes),
     aliases: &Aliases,
 ) -> Vec<(usize, String, Conv)> {
     let reads_values =
         super::arguments_object_walkers::body_has_non_length_arguments_touch(ast, body);
     let lane = Lane::new(body, global_fns, reads_values, aliases);
+    let callee_only = std::cell::OnceCell::new();
+    let callee_only = || *callee_only.get_or_init(|| escapes.callee_only(ast, fn_name, body));
     // a flagged derived constructor declares its this-binding flag
     // ahead of where the guards go, so a default may read it like a
     // prior param
@@ -331,7 +345,17 @@ fn collect_fn_conv(
             prior.push(flag.to_string());
         }
         prior.extend(scope.iter().cloned());
-        if let Some(d) = converting_default(ast, p, global_fns, &prior) {
+        let own_len = prior.len();
+        if let Some(d) = p.default
+            && !is_absent_default(ast, d)
+            && lane.any_slot(ast, p)
+            && callee_only()
+        {
+            prior.extend(lane.outer_reads(ast, d));
+        }
+        let any = converting_default(ast, p, &lane, &prior);
+        prior.truncate(own_len);
+        if let Some(d) = any {
             conv.push((pi, p.name.clone(), Conv::Any(d)));
             moved = true;
         } else if let Some(d) = lane.moved_default(ast, (params, pi), &prior) {

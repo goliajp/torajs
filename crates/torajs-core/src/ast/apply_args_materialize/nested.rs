@@ -14,7 +14,16 @@ use super::*;
 /// The spine walk: `stmts` taken out of `ast` so guard construction
 /// can mint arena exprs against the disjoint `ast` while the walked
 /// FnDecl's params/body are mutated in place.
-pub(super) fn materialize_nested(ast: &mut Ast, global_fns: &[String], aliases: &Aliases) {
+pub(super) fn materialize_nested(
+    ast: &mut Ast,
+    global_fns: &[String],
+    aliases: &Aliases,
+    escapes: &Escapes,
+) {
+    if !ast.stmts.iter().any(nested_default) {
+        return;
+    }
+    escapes.prime(ast);
     let mut stmts = std::mem::take(&mut ast.stmts);
     for s in &mut stmts {
         crate::ast::stmt_nested_lists::for_each_nested_vec_mut(s, &mut |v| {
@@ -26,8 +35,8 @@ pub(super) fn materialize_nested(ast: &mut Ast, global_fns: &[String], aliases: 
                     continue;
                 };
                 let scope = fn_value::captured_scope(ast, params, body, global_fns);
-                let conv =
-                    collect_fn_conv(ast, name, params, &*body, (global_fns, &scope), aliases);
+                let cx = (global_fns, &scope[..], escapes);
+                let conv = collect_fn_conv(ast, name, params, &*body, cx, aliases);
                 if conv.is_empty() {
                     continue;
                 }
@@ -39,4 +48,16 @@ pub(super) fn materialize_nested(ast: &mut Ast, global_fns: &[String], aliases: 
         });
     }
     ast.stmts = stmts;
+}
+
+/// Whether a function declared somewhere inside `s` has a default.
+fn nested_default(s: &Stmt) -> bool {
+    let mut found = false;
+    crate::ast::stmt_nested_lists::for_each_nested_list(s, &mut |l| {
+        found |= l.iter().any(|t| {
+            matches!(t, Stmt::FnDecl { params, .. } if params.iter().any(|p| p.default.is_some()))
+                || nested_default(t)
+        });
+    });
+    found
 }
