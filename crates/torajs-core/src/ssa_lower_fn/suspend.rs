@@ -215,8 +215,10 @@ fn await_cell(
 fn suspend_on(ctx: &mut LowerCtx<'_>, src: Operand, lane: Type) -> Operand {
     let aside = held::aside(ctx);
     let held = held(ctx, None, &aside);
+    let boxes = held::boxes(ctx);
+    let lane = SuspendLane::Promise(lane);
     let cb = ctx.cur_block;
-    let kind = InstKind::Suspend(SuspendKind::Await, SuspendLane::Promise(lane), src, held);
+    let kind = InstKind::Suspend(SuspendKind::Await, lane, src, held, boxes);
     let settled = Operand::Value(ctx.f.append_inst(cb, kind, Type::Promise, None));
     cancel::throw_check(ctx, Some((settled, Type::Promise)), &aside);
     settled
@@ -253,8 +255,9 @@ fn suspend_direct(ctx: &mut LowerCtx<'_>, eid: ExprId, op: Operand, ty: Type) ->
     }
     let aside = held::aside(ctx);
     let held = held(ctx, owned.then_some((op, ty)), &aside);
+    let boxes = held::boxes(ctx);
     let cb = ctx.cur_block;
-    let kind = InstKind::Suspend(SuspendKind::Await, SuspendLane::Direct, op, held);
+    let kind = InstKind::Suspend(SuspendKind::Await, SuspendLane::Direct, op, held, boxes);
     ctx.f.append_void(cb, kind);
     cancel::throw_check(ctx, owned.then_some((op, ty)), &aside);
     if owned {

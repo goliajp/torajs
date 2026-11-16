@@ -10,7 +10,7 @@ use crate::ssa::{FuncId, Module, StructId, Type};
 
 use super::super::any_holds::AnyHolds;
 use super::super::pin_facts::Watch;
-use super::{BOX_ALLOC, EnvLayouts, FITS, OBJ_ALLOC, Paths, Scan};
+use super::{BOX_ALLOCS, EnvLayouts, FITS, OBJ_ALLOC, Paths, Scan};
 
 /// Per sid, whether a slot of that sid can hold a cell of another
 /// layout. A slot of a prefix of an open sid is open too once a cell
@@ -163,7 +163,7 @@ pub(super) struct Flow<'a> {
     holds: &'a AnyHolds<'a>,
     globals: HashMap<&'a str, Type>,
     alloc: Option<usize>,
-    box_alloc: Option<usize>,
+    box_alloc: [Option<usize>; 3],
     /// by function index: an adapter's layout test, an exact answer
     fits: Vec<bool>,
     exact: Vec<bool>,
@@ -178,14 +178,14 @@ impl<'a> Flow<'a> {
             .map(|g| (g.name.as_str(), g.ty))
             .collect();
         let n = module.funcs.len();
-        let (mut alloc, mut box_alloc) = (None, None);
+        let (mut alloc, mut box_alloc) = (None, [None; 3]);
         let (mut fits, mut exact) = (vec![false; n], vec![false; n]);
         for (i, f) in module.funcs.iter().enumerate() {
             let name = f.name.as_str();
             if name == OBJ_ALLOC {
                 alloc.get_or_insert(i);
-            } else if name == BOX_ALLOC {
-                box_alloc.get_or_insert(i);
+            } else if let Some(k) = BOX_ALLOCS.iter().position(|n| *n == name) {
+                box_alloc[k].get_or_insert(i);
             } else if FITS.contains(&name) {
                 fits[i] = true;
             } else if super::proven::EXACT.contains(&name) {

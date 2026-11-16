@@ -262,3 +262,19 @@ fn name_pieces_no_longer_decide() {
         Some(Role::Fresh)
     );
 }
+
+/// The capture-box entries hold no key: an unlisted one would read as a
+/// possible writer and change what the judgment keeps.
+#[test]
+fn the_capture_box_entries_are_inert() {
+    for e in [
+        "capture_box_alloc",
+        "capture_box_alloc_any",
+        "capture_box_alloc_copy",
+        "capture_box_retype",
+        "capture_box_inc",
+        "capture_box_drop",
+    ] {
+        assert!(listed(INERT_RUNTIME, e), "{e}");
+    }
+}

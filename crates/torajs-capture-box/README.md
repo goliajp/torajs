@@ -5,82 +5,60 @@
 [![License](https://img.shields.io/crates/l/torajs-capture-box?style=flat-square)](#license)
 [![Downloads](https://img.shields.io/crates/d/torajs-capture-box?style=flat-square)](https://crates.io/crates/torajs-capture-box)
 
-Refcounted 16-byte heap box for escape-captured `Copy`-typed `let`
-slots — designed for an AOT compiler's closure runtime, where a stack
-local that gets captured by a closure needs to be promoted to the
-heap with shared ownership semantics. 0 Cargo deps. 3 `extern "C"`
-ABI fns: `alloc` / `inc` / `drop`.
-
-Distinct layout from `torajs-rc`'s universal heap header (`refcount
-u32 + type_tag u16 + flags u16 = 8 B`): capture-box uses `refcount
-u64 + i64 value = 16 B` because the box is value-typed and doesn't
-need tag dispatch.
+Refcounted 16-byte heap box for a binding that a closure captures and
+something writes — designed for an AOT compiler's closure runtime,
+where every closure that captures the binding, and the frame that
+declared it, must share one live slot.
 
 ## Layout (16 bytes total)
 
 ```text
-  base + 0  : refcount u64  (rc starts at 0 — see "Why rc=0 initial")
-  base + 8  : i64 value     (Number / Bool widened / pointer cast / ...)
+  base + 0  : universal heap header — refcount u32, type tag u16
+              (CaptureBox), flags u16 (payload kind)
+  base + 8  : the value word
 ```
 
-The `alloc` / `inc` / `drop` API takes pointer-to-`base+8` (the value
-slot). Callers thread that pointer and treat it as `*mut i64` for
-their `Load` / `Store` IR sites; the refcount bookkeeping steps back
-8 bytes inside the helpers. This way, the AOT compiler's existing
-`Load i64 at slot+0` / `Store i64 at slot+0` codegen patterns stay
-unchanged when a `let` is heap-promoted.
+The API takes a pointer to `base + 8` (the value word). Callers treat
+it as `*mut i64` for their loads and stores; the reference counting
+steps back to the header inside the helpers.
+
+The flags say what the value word holds: a heap pointer (no kind
+bit), a NaN-boxed dynamic value (`FLAG_CAPBOX_ANY`) or a plain scalar
+(`FLAG_CAPBOX_COPY`). Each kind has its own allocation entry
+(`alloc`, `alloc_any`, `alloc_copy`); one `drop` releases a reference
+to any of them, and the last reference releases the payload by the
+kind the flags record. A box opened before the binding it holds has a
+value starts as a Copy box, and `retype` sets its kind right before
+the first value is stored. A box whose payload can hold a heap cell
+is a node in the cycle collector's graph: holders report an edge to
+the box, the box one edge to its payload.
 
 ## Quick start
 
-```rust
+```rust,ignore
 use torajs_capture_box::{
-    __torajs_capture_box_alloc, __torajs_capture_box_drop, __torajs_capture_box_inc,
+    __torajs_capture_box_alloc_copy, __torajs_capture_box_drop, __torajs_capture_box_inc,
 };
 
-// Allocate a fresh box holding value 42; refcount starts at 0.
-let slot = __torajs_capture_box_alloc(42);
-assert!(!slot.is_null());
+// A box holding 42; the declaring frame owns the first reference.
+let slot = __torajs_capture_box_alloc_copy(42);
+assert_eq!(unsafe { *(slot as *const i64) }, 42);
 
-// Read/write through the slot pointer — same shape as a stack `let`
-// of `i64`.
-let v = unsafe { *(slot as *const i64) };
-assert_eq!(v, 42);
-
-// Each closure construction that captures this slot does `inc`.
-// Each closure-env drop does `drop`.
 unsafe {
+    // each closure construction that captures the slot takes one more
     __torajs_capture_box_inc(slot);
-    __torajs_capture_box_inc(slot);
-    // rc = 2 now; the box stays alive while either closure holds it.
+    // the closure's env drop, then the frame's scope exit
     __torajs_capture_box_drop(slot);
     __torajs_capture_box_drop(slot);
-    // rc back to 0; the box is freed.
 }
 ```
 
-## Why rc=0 initial state
-
-A `let` that gets heap-promoted (because some path captures it) but
-that the runtime never actually captures still must be freed. The
-ABI for that: the heap-promoted slot's owner-side scope-end emits a
-`__torajs_capture_box_drop` call regardless of whether `inc` ever
-ran. The drop fn checks `rc == 0` and frees on that path, covering
-the "promoted but unused" edge case without leaking.
-
 ## What it does NOT do
 
-- **No multi-threading.** torajs is single-threaded today (matching
-  JS's event-loop model). When threading lands the refcount needs to
-  become atomic; the current `u64` write is plain.
-- **No type erasure across boxes.** The value slot is always `i64`-
-  shaped: caller widens / narrows / casts. If you need
-  `Box<dyn Any>`, this isn't the crate.
-- **No drop callback for non-Copy contents.** A `let` of a
-  refcounted heap pointer (e.g. a string) is captured by raw
-  pointer; the *string's* refcount is bumped by `torajs-rc`, not by
-  this box. The box stores the pointer itself as an `i64`. The
-  promotion is for the *slot* (so all captures share one slot),
-  not for the slot's contents' lifecycle.
+- **No multi-threading.** The refcount is a plain `u32` write, like
+  every other heap header in the runtime today.
+- **No type erasure across boxes.** The value word is always
+  `i64`-shaped: the caller widens, narrows or casts.
 
 ## License
 

@@ -88,7 +88,8 @@ bigint_xor blob_inspect_install bool_to_str boolean_data boolean_wrapper_new \
 boolean_wrapper_subclass_alloc \
 boolean_wrapper_subclass_super btoa btoa_valid \
 builtin_ctor_value builtin_proto_method_value capture_box_alloc \
-capture_box_drop capture_box_drop_any capture_box_drop_heap capture_box_inc class_cell_raw \
+capture_box_alloc_any capture_box_alloc_copy capture_box_drop capture_box_inc \
+capture_box_retype class_cell_raw \
 class_cell_release class_computed_field_register class_mark_call_constructs class_mark_intrinsic \
 class_source_register class_unit_home class_unit_same_at class_watch \
 closure_call_variadic \

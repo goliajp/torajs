@@ -29,10 +29,10 @@
 //! The env holds the box and the box holds the env: a genuine reference
 //! cycle, and precisely the one the collector exists for. A byref
 //! non-Copy slot answers `cap_is_traceable`, so the mint emits a real
-//! `__env_trace_<fn>` and `collect_white` can walk in and break the
-//! edge (RFC 20260717 closure-env-cycle). Refcounting alone will never
-//! reclaim a self-referential closure — that is a property of the
-//! shape, not a gap in this lane.
+//! `__env_trace_<fn>` that reports the box, the box reports the env it
+//! holds, and `collect_white` can walk the ring and break it.
+//! Refcounting alone will never reclaim a self-referential closure —
+//! that is a property of the shape, not a gap in this lane.
 //!
 //! Narrow by construction: only closure initializers, and only when the
 //! binding takes a `Closure` slot. An `any`-annotated binding takes an
@@ -44,7 +44,7 @@ use crate::ast::{Expr, ExprId, Stmt};
 use crate::ssa::{InstKind, Operand, Type};
 use crate::ssa_lower::LowerCtx;
 
-mod boxes;
+pub(crate) mod boxes;
 
 use boxes::open_box;
 pub(crate) use boxes::{ForwardBoxes, here, note_capture_site, open_case_block_box};

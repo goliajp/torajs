@@ -29,6 +29,7 @@
   "closure-counter": {"kind": "suppressed", "why": "noinline + volatile forbid devirtualisation"},
   "closure-counter-renamed": {"kind": "suppressed", "why": "closure-counter with the captured parameter not spelled like the top-level binding; noinline + volatile forbid devirtualisation"},
   "closure-pipeline-1m": {"kind": "suppressed", "why": "volatile forbids devirtualisation"},
+  "closure-counter-factory": {"kind": "suppressed", "why": "noinline make_counter + volatile closure pointer forbid inlining the counter away; the captured binding is a refcounted malloc cell and the env a second malloc, freed each round"},
   "class-method-100k": {"kind": "suppressed", "why": "volatile + asm keep both per-iteration heap objects alive"},
   "class-method-10m": {"kind": "suppressed", "why": "volatile + asm keep both per-iteration heap objects alive"},
   "str-concat-ascii-100k": {"kind": "suppressed", "why": "volatile + asm keep the per-iteration buffer, which clang would fold"},

@@ -327,8 +327,8 @@ pub unsafe extern "C" fn __torajs_cycle_collect() {
         if unsafe { (*h).refcount } == 0 {
             if unsafe { color_of(h) } == COLOR_BLACK {
                 buffer::clear_slot(i);
-                // a class instance or closure env that died while
-                // buffered, each carrying its own size record
+                // a class instance, closure env, async frame or
+                // capture box that died while buffered (`free_parked`)
                 #[cfg(torajs_census)]
                 census::parked(unsafe { (*h).type_tag } == TAG_CLOSURE);
                 unsafe { free_parked(p) };

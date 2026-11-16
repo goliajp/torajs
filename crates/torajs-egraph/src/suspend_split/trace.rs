@@ -11,6 +11,16 @@
 //! release once it lands, and is not reported. A value listed twice
 //! is two references, reported twice.
 //!
+//! The capture boxes the body holds come as a list of their own (the
+//! suspension's `boxes`), as the value-word pointers compiled code
+//! keeps. Each is found the same way (mostly as the spilled copy read
+//! in the cut block, `read_from`; as its own slot when the box was made
+//! in that block), and must be: the exit a cancelled frame runs uses
+//! every one, so each crosses the point, and a box the trace missed
+//! would leak with a collected frame. The trace reports such a word as
+//! the box (the pointer less `VALUE_OFF`), skipping a null one: that
+//! is an edge the collector has cut.
+//!
 //! A word is reported only where it is known to hold the value at the
 //! park: a reported word whose value was replaced would have the
 //! collector take one reference too many off whatever it holds now.
@@ -19,30 +29,29 @@
 //! dominate the park. A slot that lives in the frame may also be
 //! written through its address, so for one of those a use of the
 //! address or a call in between counts as a write.
-//!
-//! The trace (built by the lowering with the links and the parameter
-//! words) then reads the state and, for each point that keeps any
-//! word, visits those words with index `TRACE_STATE_WORD | word`.
 
 use torajs_core::ssa::dominator::DominatorTree;
 use torajs_core::ssa::id_hash::HashMap;
-use torajs_core::ssa::suspend::{FRAME_STATE_OFF, TRACE_STATE_WORD};
 use torajs_core::ssa::{
-    BinOp, BlockId, Function, InstKind, Operand, SigId, Terminator, Type, ValueId, lowers_to_call,
+    BlockId, Function, InstKind, Operand, Terminator, Type, ValueId, lowers_to_call,
     visit_value_operands,
 };
 
-use super::cut::{Point, fresh_block};
+use super::cut::Point;
 use super::frame::Layout;
 
-/// Per point, the frame offsets of the words it keeps.
+/// A frame word a point keeps: its offset, and whether it holds a
+/// capture box's value-word pointer rather than a cell.
+pub(super) type Word = (u64, bool);
+
+/// Per point, the frame words it keeps.
 pub(super) fn point_words(
     f: &Function,
     points: &[Point],
     slots: &HashMap<ValueId, ValueId>,
     layout: &Layout,
     cells: &[Vec<(ValueId, u64, Type)>],
-) -> Vec<Vec<u64>> {
+) -> Vec<Vec<Word>> {
     let mut def: HashMap<ValueId, (usize, usize)> = HashMap::default();
     let mut stored: HashMap<ValueId, Vec<(ValueId, usize, usize)>> = HashMap::default();
     for (bi, b) in f.blocks.iter().enumerate() {
@@ -58,7 +67,7 @@ pub(super) fn point_words(
     let (succ, pred) = edges(f);
     let dom = DominatorTree::compute(f);
     let held_at = |p: &Point| match f.blocks[p.cut].insts.last().map(|i| &i.kind) {
-        Some(InstKind::Suspend(_, _, _, held)) => held.clone(),
+        Some(InstKind::Suspend(_, _, _, held, boxes)) => (held, boxes),
         _ => unreachable!("a cut block ends at its suspension"),
     };
     (points.iter().zip(cells))
@@ -77,12 +86,27 @@ pub(super) fn point_words(
                 to_cut: reach(p.cut, &pred),
                 dom: &dom,
             };
-            (held_at(p).iter())
+            let (held, boxes) = held_at(p);
+            let mut words: Vec<Word> = (held.iter())
                 .filter_map(|h| match h {
-                    Operand::Value(v) => find.word(*v),
+                    Operand::Value(v) => find.word(*v).map(|w| (w, false)),
                     _ => None,
                 })
-                .collect()
+                .collect();
+            for b in boxes {
+                let w = match b {
+                    Operand::Value(v) => find.word(*v),
+                    _ => None,
+                };
+                assert!(
+                    w.is_some(),
+                    "internal error: `{}` holds capture box {b:?} at a suspension but keeps \
+                     it in no frame word",
+                    f.name
+                );
+                words.extend(w.map(|w| (w, true)));
+            }
+            words
         })
         .collect()
 }
@@ -207,64 +231,4 @@ fn reach(start: usize, edges: &[Vec<usize>]) -> Vec<bool> {
         }
     }
     seen
-}
-
-/// Add the points' words to `trace`, whose entry block reports the
-/// links and the parameter words and returns.
-pub(super) fn add_points(trace: &mut Function, words: &[Vec<u64>], visit_sig: SigId) {
-    if words.iter().all(Vec::is_empty) {
-        return;
-    }
-    let [frame, visit, ctx] = trace.params[..] else {
-        unreachable!("a frame trace takes (frame, visit, ctx)")
-    };
-    let entry = BlockId(0);
-    let exit = fresh_block(trace);
-    trace.blocks[exit.0 as usize].term = Terminator::Ret(None);
-    let state = trace.append_inst(
-        entry,
-        InstKind::Load(Type::I64, Operand::Value(frame), FRAME_STATE_OFF),
-        Type::I64,
-        None,
-    );
-    let mut targets: Vec<(i64, BlockId)> = Vec::new();
-    for (k, offs) in words.iter().enumerate() {
-        if offs.is_empty() {
-            continue;
-        }
-        let b = fresh_block(trace);
-        for &off in offs {
-            let base = trace.append_inst(
-                b,
-                InstKind::PtrToInt(Operand::Value(frame)),
-                Type::I64,
-                None,
-            );
-            let sum = InstKind::BinOp(
-                BinOp::Add,
-                Operand::Value(base),
-                Operand::ConstI64(off as i64),
-            );
-            let sum = trace.append_inst(b, sum, Type::I64, None);
-            let addr =
-                trace.append_inst(b, InstKind::IntToPtr(Operand::Value(sum)), Type::Ptr, None);
-            let load = InstKind::Load(Type::Ptr, Operand::Value(frame), off);
-            let child = trace.append_inst(b, load, Type::Ptr, None);
-            let idx = Operand::ConstI64(TRACE_STATE_WORD | (off / 8) as i64);
-            let args = vec![
-                idx,
-                Operand::Value(child),
-                Operand::Value(addr),
-                Operand::Value(ctx),
-            ];
-            trace.append_void(
-                b,
-                InstKind::CallIndirect(visit_sig, Operand::Value(visit), args),
-            );
-        }
-        trace.blocks[b.0 as usize].term = Terminator::Br(exit);
-        targets.push((k as i64 + 1, b));
-    }
-    let state = Operand::Value(state);
-    super::branch::on_state(trace, entry, state, &targets, Some(exit));
 }

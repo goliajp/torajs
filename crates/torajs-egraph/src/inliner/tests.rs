@@ -214,11 +214,11 @@ fn suspending_callee_is_not_inlined() {
             SuspendLane::Direct,
             Operand::ConstI64(0),
             Vec::new(),
+            Vec::new(),
         ),
     ));
-    parks.blocks[0]
-        .insts
-        .push(void_inst(InstKind::Call(FuncId(2), vec![])));
+    let call = void_inst(InstKind::Call(FuncId(2), vec![]));
+    parks.blocks[0].insts.push(call);
     let leaf = alu_body("leaf", 2);
     let main = caller("main", vec![void_inst(InstKind::Call(FuncId(1), vec![]))]);
     let mut m = module_of(vec![main, parks, leaf]);

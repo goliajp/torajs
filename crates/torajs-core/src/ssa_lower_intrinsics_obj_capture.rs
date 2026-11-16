@@ -19,13 +19,13 @@
 //!   before `p`'s memory is freed. Inline drop emits the call only
 //!   when sid is a declared class (anonymous structs never enter the
 //!   buffer).
-//! - `__torajs_capture_box_alloc(size) -> ptr` / `_inc(p)` / `_drop(p)`
-//!   — T-15.g.5 refcounted capture box for escape-captured Copy lets
-//!   (number / boolean). Replaces the previous `obj_alloc(8) + Store
-//!   init_val` pair so the box can be safely shared across multiple
-//!   capturing closures. Layout: 8-byte rc header + 8-byte value; the
-//!   returned pointer points at the VALUE slot so all existing
-//!   Load/Store sites in the body still use offset 0.
+//! - `__torajs_capture_box_alloc{,_any,_copy}(init) -> ptr` / `_inc(p)`
+//!   / `_drop(p)` / `_retype(p, kind)` — the refcounted
+//!   capture box a captured and written binding lives in, shared by
+//!   every capturing closure. Layout: the universal heap header, then
+//!   the value word; the returned pointer points at the value word so
+//!   every Load/Store site in the body uses offset 0. The alloc entry
+//!   names the payload kind the box's flags record.
 
 use crate::ssa::{FuncId, Module, Type};
 use crate::ssa_lower::declare_intrinsic;
@@ -40,6 +40,44 @@ pub(crate) const OBJ_DROP_SIZED_SYM: &str = "__torajs_obj_drop_sized";
 /// (`ssa_lower_emit_drop_value::tag_gate`). Never defined: every call
 /// is settled before lowering hands the module on.
 pub(crate) const TAG_GATE_MARK_SYM: &str = "__torajs_tag_gate_mark";
+/// The capture-box allocators, indexed by [`BoxKind`]: the payload is
+/// a heap pointer, a NaN-boxed `any`, or a Copy scalar.
+pub(crate) const CAPTURE_BOX_ALLOC_SYMS: [&str; 3] = [
+    "__torajs_capture_box_alloc",
+    "__torajs_capture_box_alloc_any",
+    "__torajs_capture_box_alloc_copy",
+];
+
+/// What a capture box's value word holds, as its allocation records it
+/// (`torajs_abi::capture_box`). Indexes `capture_box_alloc`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum BoxKind {
+    Heap = 0,
+    Any = 1,
+    Copy = 2,
+}
+
+impl BoxKind {
+    /// The kind a payload of static type `ty` takes.
+    pub(crate) fn of(ty: Type) -> Self {
+        if ty.is_copy() {
+            BoxKind::Copy
+        } else if ty == Type::Any {
+            BoxKind::Any
+        } else {
+            BoxKind::Heap
+        }
+    }
+
+    /// The header flag bits this kind is recorded as.
+    pub(crate) fn flags(self) -> u16 {
+        match self {
+            BoxKind::Heap => 0,
+            BoxKind::Any => torajs_abi::FLAG_CAPBOX_ANY,
+            BoxKind::Copy => torajs_abi::FLAG_CAPBOX_COPY,
+        }
+    }
+}
 
 pub(crate) struct ObjCaptureIds {
     pub obj_alloc: FuncId,
@@ -50,11 +88,10 @@ pub(crate) struct ObjCaptureIds {
     pub closure_drop_props_slow: FuncId,
     pub obj_props_drop_slow: FuncId,
     pub obj_buffer_slow: FuncId,
-    pub capture_box_alloc: FuncId,
+    pub capture_box_alloc: [FuncId; 3],
+    pub capture_box_retype: FuncId,
     pub capture_box_inc: FuncId,
     pub capture_box_drop: FuncId,
-    pub capture_box_drop_heap: FuncId,
-    pub capture_box_drop_any: FuncId,
 }
 
 pub(crate) fn declare(module: &mut Module, fn_table: &mut crate::ssa::FnTable) -> ObjCaptureIds {
@@ -136,12 +173,14 @@ pub(crate) fn declare(module: &mut Module, fn_table: &mut crate::ssa::FnTable) -
             &[Type::Ptr],
             Type::Void,
         ),
-        capture_box_alloc: declare_intrinsic(
+        capture_box_alloc: CAPTURE_BOX_ALLOC_SYMS
+            .map(|name| declare_intrinsic(module, fn_table, name, &[Type::I64], Type::Ptr)),
+        capture_box_retype: declare_intrinsic(
             module,
             fn_table,
-            "__torajs_capture_box_alloc",
-            &[Type::I64],
-            Type::Ptr,
+            "__torajs_capture_box_retype",
+            &[Type::Ptr, Type::I64],
+            Type::Void,
         ),
         capture_box_inc: declare_intrinsic(
             module,
@@ -154,20 +193,6 @@ pub(crate) fn declare(module: &mut Module, fn_table: &mut crate::ssa::FnTable) -
             module,
             fn_table,
             "__torajs_capture_box_drop",
-            &[Type::Ptr],
-            Type::Void,
-        ),
-        capture_box_drop_heap: declare_intrinsic(
-            module,
-            fn_table,
-            "__torajs_capture_box_drop_heap",
-            &[Type::Ptr],
-            Type::Void,
-        ),
-        capture_box_drop_any: declare_intrinsic(
-            module,
-            fn_table,
-            "__torajs_capture_box_drop_any",
             &[Type::Ptr],
             Type::Void,
         ),

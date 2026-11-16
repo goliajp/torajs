@@ -31,9 +31,9 @@ pub(crate) fn visit_inst_operands(kind: &InstKind, mut f: impl FnMut(ValueId)) {
         InstKind::Ctpop(a) => visit(a),
         InstKind::Cttz(a) => visit(a),
         InstKind::Copy(_, a) => visit(a),
-        InstKind::Suspend(_, _, a, held) => {
+        InstKind::Suspend(_, _, a, held, boxes) => {
             visit(a);
-            for h in held {
+            for h in held.iter().chain(boxes) {
                 visit(h);
             }
         }

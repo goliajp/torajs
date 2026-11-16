@@ -135,7 +135,7 @@ fn each_verdict_settles_its_stand_in_and_none_is_left() {
     assert_eq!(marks_left(&m, MARK_FN), 3);
     let blocks = m.funcs[MAIN].blocks.len();
     let tags = HashMap::from([(1, vec![7]), (2, vec![8, 9])]);
-    let (kept, found) = settle(&mut m, &FREES, by_sid, &tags, |_| true);
+    let (kept, found, _) = settle(&mut m, &FREES, by_sid, &tags, |_| true);
     assert_eq!((kept.len(), found), (2, 3));
     assert_eq!(marks_left(&m, MARK_FN), 0);
     // a miss leg for each test that stayed, none for the slot's own
@@ -156,7 +156,7 @@ fn each_verdict_settles_its_stand_in_and_none_is_left() {
 #[test]
 fn the_slots_own_stand_in_leaves_a_branch_straight_to_the_drop() {
     let mut m = module();
-    let (kept, found) = settle(&mut m, &FREES, |_| Holds::Own, &HashMap::new(), |_| true);
+    let (kept, found, _) = settle(&mut m, &FREES, |_| Holds::Own, &HashMap::new(), |_| true);
     assert_eq!((kept.len(), found), (0, 3));
     let main = &m.funcs[MAIN];
     // the entry block went to the first test (1); it now goes to the
@@ -167,12 +167,27 @@ fn the_slots_own_stand_in_leaves_a_branch_straight_to_the_drop() {
 }
 
 #[test]
+fn the_empty_blocks_tests_left_go_and_the_rest_renumber() {
+    let mut m = module();
+    let (_, _, emptied) = settle(&mut m, &FREES, |_| Holds::Own, &HashMap::new(), |_| true);
+    assert_eq!(emptied, vec![MAIN]);
+    trim(&mut m, &emptied);
+    let main = &m.funcs[MAIN];
+    // the three tests went: entry, then drop and join per cell
+    assert_eq!(main.blocks.len(), 7);
+    assert_eq!(main.blocks[0].term, Terminator::Br(BlockId(1)));
+    assert_eq!(main.blocks[1].term, Terminator::Br(BlockId(2)));
+    let ids: Vec<u32> = main.blocks.iter().map(|b| b.id.0).collect();
+    assert_eq!(ids, (0..7).collect::<Vec<_>>());
+}
+
+#[test]
 fn a_function_set_aside_keeps_its_stand_ins_until_it_is_settled() {
     let mut m = module();
-    let (kept, found) = settle(&mut m, &FREES, by_sid, &HashMap::new(), |i| i != MAIN);
+    let (kept, found, _) = settle(&mut m, &FREES, by_sid, &HashMap::new(), |i| i != MAIN);
     assert!(kept.is_empty() && found == 0);
     assert_eq!(marks_left(&m, MARK_FN), 3);
-    let (kept, _) = settle(
+    let (kept, ..) = settle(
         &mut m,
         &FREES,
         |_| Holds::Any,
@@ -197,7 +212,7 @@ fn a_stand_in_sharing_its_block_is_not_found() {
     let term = std::mem::replace(&mut main.blocks[1].term, Terminator::Unreachable);
     main.append_inst(gate, InstKind::AllocaBytes(8), Type::Ptr, None);
     main.blocks[1].term = term;
-    let (_, found) = settle(&mut m, &FREES, by_sid, &HashMap::new(), |_| true);
+    let (_, found, _) = settle(&mut m, &FREES, by_sid, &HashMap::new(), |_| true);
     assert_eq!(found, 2);
     assert_eq!(marks_left(&m, MARK_FN), 1);
 }
@@ -222,7 +237,7 @@ fn a_stand_in_in_another_shape_is_refused() {
 #[test]
 fn a_kept_test_off_every_cycle_hands_its_cell_to_the_release_fn() {
     let mut m = module();
-    let (kept, _) = settle(&mut m, &FREES, by_sid, &HashMap::new(), |_| true);
+    let (kept, ..) = settle(&mut m, &FREES, by_sid, &HashMap::new(), |_| true);
     let (wider, main) = (&kept[0], &mut m.funcs[MAIN]);
     assert!(outline::intact(main, wider) && !outline::on_cycle(main, wider.blk));
     let mut gone = vec![false; main.blocks.len()];
@@ -243,7 +258,7 @@ fn a_kept_test_off_every_cycle_hands_its_cell_to_the_release_fn() {
 #[test]
 fn a_test_on_a_cycle_of_blocks_is_told_apart() {
     let mut m = module();
-    let (kept, _) = settle(&mut m, &FREES, by_sid, &HashMap::new(), |_| true);
+    let (kept, ..) = settle(&mut m, &FREES, by_sid, &HashMap::new(), |_| true);
     let main = &mut m.funcs[MAIN];
     // the block that returns loops back to the entry instead
     let ret = (main.blocks.iter())

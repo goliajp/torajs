@@ -70,10 +70,12 @@ pub(crate) fn settle(
     let mut late = Late::new(Frees::of(built.1, fn_table));
     let out = settle_seen(module, captures, ast, facts, built.0, &mut late);
     if out.is_empty() {
-        super::tag_gates::outline::run(module, &late, built);
+        let outlined = super::tag_gates::outline::run(module, &late, built);
+        late.emptied.extend(outlined);
     }
     super::unit_code::restore(module, hidden);
     super::tag_gates::settle_unit(module, &built.0.tags, &late, marks);
+    super::tag_gates::trim(module, &late.emptied);
     out
 }
 
@@ -102,7 +104,7 @@ fn settle_seen(
     late.open = all;
     let (open, holds, frees) = (&late.open, &late.holds, &late.frees);
     let tags = &drop_hooks.tags;
-    (late.kept, late.found) =
+    (late.kept, late.found, late.emptied) =
         super::tag_gates::settle(module, frees, |s| holds[s as usize], tags, |_| true);
     let disagree = settle_typed_frees(module, late, ast, facts);
     if !disagree.is_empty() {

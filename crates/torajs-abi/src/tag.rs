@@ -143,6 +143,11 @@ pub enum Tag {
     /// them: drop and the collector treat it as a leaf. Substrate in
     /// torajs-timer.
     Timeout = 33,
+    /// The cell a binding lives in once a closure captures it and
+    /// something writes it: `{ header:8 | value:8 }` (16 B). Compiled
+    /// code holds the pointer to the value word, not to the header
+    /// (layout and payload kinds in [`crate::capture_box`]).
+    CaptureBox = 34,
 }
 
 /// The family word a by-name read of a heap field tests a cell

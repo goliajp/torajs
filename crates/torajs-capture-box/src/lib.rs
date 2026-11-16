@@ -1,307 +1,221 @@
-//! Refcounted heap box for escape-captured `let` slots (3 fns).
+//! Refcounted heap box for a binding a closure captures and something
+//! writes: every closure that captures it, and the frame that declared
+//! it, share the one live binding through the box.
 //!
-//! Standalone Rust crate; distinct from [`torajs-rc`]'s universal
-//! heap header (which is `refcount u32 + type_tag u16 + flags u16`
-//! = 8 B). The capture box uses a wider u64 refcount + i64 value =
-//! 16 B layout because the box is value-typed (no tag dispatch
-//! needed — codegen knows the type at the alloc site).
-//!
-//! ## Layout (16 bytes)
+//! ## Layout (16 bytes, [`torajs_abi::capture_box`])
 //!
 //! ```text
-//!   base+0  : refcount u64 (rc starts at 0; each closure-construction
-//!             that captures inc's, each env_drop dec's)
-//!   base+8  : the actual i64 value (Number / Bool widened / ...)
+//!   base+0  : universal heap header — refcount u32, Tag::CaptureBox,
+//!             payload kind in the flags
+//!   base+8  : the value word
 //! ```
 //!
-//! Crucially, the pointer ssa_lower threads around (`info.slot`)
-//! points at the VALUE slot (= `base + 8`). All `Load` / `Store`
-//! sites in the body remain `slot+0` reads/writes; ARC
-//! bookkeeping steps back 8 bytes inside the helpers. This keeps
-//! the substrate footprint small — no Load/Store offset sweep.
+//! The pointer compiled code threads around (`info.slot`) is the value
+//! word's address (`base + 8`), so every read and write of the binding
+//! is an access at offset 0 and these helpers step back to the header.
 //!
-//! ## Why rc=0 initial state
+//! ## References
 //!
-//! A let that gets heap-promoted but never captured at runtime
-//! (the escape_captured_lets pre-pass collects all captures
-//! statically — but the runtime check is conservative) still
-//! wouldn't leak: the box would never be `inc`'d nor `drop`'d and
-//! would reclaim at process exit. Captured paths `inc` per
-//! construction (rc = N for N closures) and `drop` per env-drop,
-//! with exact free at last-drop. The drop fn includes a defensive
-//! at-zero-observation free for the never-captured edge case.
+//! The count starts at 1, the declaring frame's stake, released by the
+//! frame's scope-exit drop. Each closure construction that captures the
+//! box takes one more, released by the env's drop. A suspended async
+//! frame holds the declaring frame's stake while it waits.
+//!
+//! ## In the cycle collector's graph
+//!
+//! The box is a node: a holder reports an edge to the box, and the box
+//! reports one edge to its payload. A release that leaves the count
+//! positive offers the box as a candidate root; a box that dies while
+//! buffered is left black at rc 0 for the collector's next root walk to
+//! free, the same as a closure env. A Copy payload makes the box a leaf
+//! that is never offered ([`FLAG_CAPBOX_COPY`]).
 
 use core::ffi::c_void;
 
+use torajs_abi::capture_box::{BOX_ALIGN, BOX_SIZE, KIND_MASK, VALUE_OFF};
+use torajs_abi::{COLOR_MASK, FLAG_BUFFERED, FLAG_CAPBOX_ANY, FLAG_CAPBOX_COPY, HeapHeader, Tag};
+
 unsafe extern "C" {
-    /// Cross-tier universal heap drop (tag-dispatched, rc-aware) —
-    /// releases the boxed non-Copy content when the last stake on a
-    /// promoted mutable capture box drops (RFC 20260710).
+    /// Cross-tier universal heap drop (tag-dispatched, rc-aware):
+    /// releases a heap payload.
     fn __torajs_value_drop_heap(p: *mut c_void);
-    /// NaN-box-aware release — cell-shaped AnyValues dec their heap
-    /// cell, immediates are no-ops (RFC 20260710 C4, Any-typed
-    /// promoted captures).
+    /// NaN-box-aware release: a cell-shaped value decs its heap cell,
+    /// an immediate is a no-op.
     fn __torajs_anyv_rc_dec(v: u64);
-    /// Cycle-candidate registration for a box payload. Cheap: gated
-    /// on the header's walkable-children tag and a BUFFERED flag, so a
-    /// repeat or a leaf costs one call and a few loads.
+    /// Cycle-candidate registration. Gated on FLAG_BUFFERED and on the
+    /// box having a walkable payload, so a repeat costs one call and a
+    /// few loads.
     fn __torajs_cycle_buffer(p: *mut c_void);
 }
 
-const BOX_SIZE: usize = 16;
-
 fn box_layout() -> std::alloc::Layout {
-    // 16 bytes, 8-byte aligned (u64 + i64). Const inputs satisfy
-    // Layout invariants; unchecked ctor avoids pulling Rust's panic
-    // formatting path (polish A3).
-    unsafe { std::alloc::Layout::from_size_align_unchecked(BOX_SIZE, 8) }
+    // const inputs satisfy the Layout invariants; the unchecked ctor
+    // keeps the panic formatting path out of the staticlib
+    unsafe { std::alloc::Layout::from_size_align_unchecked(BOX_SIZE, BOX_ALIGN) }
 }
 
-/// Step back from a value-slot pointer (`base + 8`) to the
-/// refcount word (`base + 0`).
+/// The header of the box whose value word is at `slot`.
 ///
 /// # Safety
 ///
-/// `slot_ptr` must have been returned by
-/// [`__torajs_capture_box_alloc`] (or `null`).
-unsafe fn rc_word(slot_ptr: *mut c_void) -> *mut u64 {
-    unsafe { (slot_ptr as *mut u64).offset(-1) }
+/// `slot` is a value-word pointer from one of the alloc entries.
+#[inline(always)]
+unsafe fn header(slot: *mut c_void) -> *mut HeapHeader {
+    let h = unsafe { slot.cast::<u8>().sub(VALUE_OFF) } as *mut HeapHeader;
+    debug_assert_eq!(unsafe { (*h).type_tag }, Tag::CaptureBox as u16);
+    h
 }
 
-/// Allocate a 16-byte capture box, write `init_value` at base+8,
-/// return the value-slot pointer (= base + 8). Refcount starts at
-/// 1 — the promoting function's own stake, released by its fn-exit
-/// drop walk (RFC 20260705 chunk 550 fix-up: the pre-fix rc=0
-/// protocol counted only capturing closures, so an env released
-/// while the outer frame was still live freed the box under the
-/// outer's feet). Each closure-construction site inc's per use.
-#[unsafe(no_mangle)]
-pub extern "C" fn __torajs_capture_box_alloc(init_value: i64) -> *mut c_void {
-    let base = unsafe { std::alloc::alloc(box_layout()) } as *mut u64;
+#[inline(always)]
+fn alloc_kind(init_value: i64, kind: u16) -> *mut c_void {
+    let base = unsafe { std::alloc::alloc(box_layout()) };
     if base.is_null() {
         return core::ptr::null_mut();
     }
     unsafe {
-        *base = 1;
-        *(base.add(1) as *mut i64) = init_value;
+        let mut h = HeapHeader::new(Tag::CaptureBox);
+        h.flags = kind;
+        (base as *mut HeapHeader).write(h);
+        let slot = base.add(VALUE_OFF) as *mut c_void;
+        (slot as *mut i64).write(init_value);
+        debug_assert_eq!((*header(slot)).flags, kind);
+        slot
     }
-    unsafe { base.add(1) as *mut c_void }
 }
 
-/// Inc the refcount of a capture box. `slot_ptr` is the value-slot
-/// pointer (= base + 8).
+/// Allocate a box whose payload is a heap pointer or null, write
+/// `init_value` into its value word, and answer the value word's
+/// address. The count starts at 1, the declaring frame's stake.
+#[unsafe(no_mangle)]
+pub extern "C" fn __torajs_capture_box_alloc(init_value: i64) -> *mut c_void {
+    alloc_kind(init_value, 0)
+}
+
+/// [`__torajs_capture_box_alloc`] for a NaN-boxed `any` payload.
+#[unsafe(no_mangle)]
+pub extern "C" fn __torajs_capture_box_alloc_any(init_value: i64) -> *mut c_void {
+    alloc_kind(init_value, FLAG_CAPBOX_ANY)
+}
+
+/// [`__torajs_capture_box_alloc`] for a payload the boxing site knows
+/// is a Copy scalar: the box stays out of the collector's graph. A box
+/// opened before its binding's declaration has run takes this kind too,
+/// until [`__torajs_capture_box_retype`] settles it.
+#[unsafe(no_mangle)]
+pub extern "C" fn __torajs_capture_box_alloc_copy(init_value: i64) -> *mut c_void {
+    alloc_kind(init_value, FLAG_CAPBOX_COPY)
+}
+
+/// Settle the payload kind of a box opened before its binding's
+/// declaration ran: `kind` is `0` (heap pointer), [`FLAG_CAPBOX_ANY`]
+/// or [`FLAG_CAPBOX_COPY`]. The declaration calls it right before it
+/// stores the first value. Until then the box was a Copy box, so
+/// whatever a closure wrote into it ahead of the declaration (no
+/// run-time TDZ check stops that yet) is overwritten, never released.
 ///
 /// # Safety
 ///
-/// `slot_ptr` is null or a value-slot pointer from
-/// [`__torajs_capture_box_alloc`].
+/// `slot` is a value-word pointer from [`__torajs_capture_box_alloc_copy`].
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn __torajs_capture_box_retype(slot: *mut c_void, kind: i64) {
+    unsafe {
+        let h = header(slot);
+        debug_assert_eq!(kind as u16 & !KIND_MASK, 0);
+        (*h).flags = ((*h).flags & !KIND_MASK) | kind as u16;
+    }
+}
+
+/// Take one more reference to the box at `slot`.
+///
+/// # Safety
+///
+/// `slot` is null or a value-word pointer from one of the alloc entries.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn __torajs_capture_box_inc(slot_ptr: *mut c_void) {
     if slot_ptr.is_null() {
         return;
     }
-    unsafe {
-        let rc = rc_word(slot_ptr);
-        *rc += 1;
-    }
+    unsafe { (*header(slot_ptr)).refcount += 1 };
 }
 
-/// Dec the refcount; free the underlying allocation when it hits
-/// zero. Under the outer-stake protocol (alloc = rc 1) a drop at
-/// rc 0 is unreachable when bookkeeping balances; the defensive
-/// at-zero free is kept as a leak backstop.
+/// Release one reference. On the last one, release the payload by its
+/// kind and free the box, or leave it black at rc 0 for the collector
+/// when it sits in the root buffer. The payload goes first: releasing
+/// it can run a collect, which clears FLAG_BUFFERED on every candidate
+/// it processes, so the bit is read only after. A Copy box is never
+/// offered to the buffer, so its last release frees it at once.
 ///
 /// # Safety
 ///
-/// `slot_ptr` is null or a value-slot pointer from
-/// [`__torajs_capture_box_alloc`].
+/// `h` is the header of a live capture box.
+#[inline(always)]
+unsafe fn release(h: *mut HeapHeader) {
+    unsafe {
+        debug_assert_eq!((*h).type_tag, Tag::CaptureBox as u16);
+        let rc = (*h).refcount - 1;
+        (*h).refcount = rc;
+        // the kind bits are exclusive, so one bit answers each test
+        let flags = (*h).flags;
+        if rc != 0 {
+            // a holder went away while others remain: the box may now
+            // sit on a garbage cycle only through its own edges
+            if flags & FLAG_CAPBOX_COPY == 0 {
+                __torajs_cycle_buffer(h as *mut c_void);
+            }
+            return;
+        }
+        if flags & FLAG_CAPBOX_COPY != 0 {
+            std::alloc::dealloc(h as *mut u8, box_layout());
+            return;
+        }
+        let word = (h as *mut u8).add(VALUE_OFF) as *mut u64;
+        let payload = *word;
+        if payload != 0 {
+            if flags & FLAG_CAPBOX_ANY != 0 {
+                __torajs_anyv_rc_dec(payload);
+            } else {
+                __torajs_value_drop_heap(payload as *mut c_void);
+            }
+        }
+        if (*h).flags & FLAG_BUFFERED != 0 {
+            // parked: the collector's walk must find no edge left
+            *word = 0;
+            (*h).flags &= !COLOR_MASK;
+            return;
+        }
+        std::alloc::dealloc(h as *mut u8, box_layout());
+    }
+}
+
+/// Release one reference to the box whose value word is at `slot_ptr`,
+/// whatever its payload kind: the header's flags tell.
+///
+/// # Safety
+///
+/// `slot_ptr` is null or a value-word pointer from one of the alloc
+/// entries; a non-zero payload is what the box's kind says it is.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn __torajs_capture_box_drop(slot_ptr: *mut c_void) {
     if slot_ptr.is_null() {
         return;
     }
-    unsafe {
-        let rc = rc_word(slot_ptr);
-        if *rc == 0 {
-            // Never inc'd — heap-promoted let that wasn't actually
-            // captured at runtime, or rc bookkeeping bug. Free here
-            // to avoid leaking.
-            std::alloc::dealloc(rc as *mut u8, box_layout());
-            return;
-        }
-        *rc -= 1;
-        if *rc == 0 {
-            std::alloc::dealloc(rc as *mut u8, box_layout());
-        }
-    }
+    unsafe { release(header(slot_ptr)) };
 }
 
-/// [`__torajs_capture_box_drop`] for a box holding a NON-Copy value
-/// (RFC 20260710 — promoted mutable captured binding): when the last
-/// stake drops, release the boxed heap content through the universal
-/// tag-dispatched drop BEFORE freeing the box. A zero payload (never
-/// initialized / nulled slot) skips the content release.
+/// Release one reference to the box whose HEADER is at `base`: the
+/// universal drop's arm for the tag, reached from the collector (a
+/// swept box handed its own destructor, a collected async frame
+/// releasing the box it held), never from compiled code.
 ///
 /// # Safety
 ///
-/// `slot_ptr` is null or a value-slot pointer from
-/// [`__torajs_capture_box_alloc`]; a non-zero payload is a valid
-/// universal-header heap pointer.
+/// `base` is the header address of a live capture box.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn __torajs_capture_box_drop_heap(slot_ptr: *mut c_void) {
-    if slot_ptr.is_null() {
-        return;
-    }
-    unsafe {
-        let rc = rc_word(slot_ptr);
-        if *rc > 1 {
-            *rc -= 1;
-            // The box survives, so its content did not lose a
-            // reference — but a holder of the box went away, and the
-            // box is a TRANSPARENT hop: `__env_trace_*` reports a byref
-            // capture as an edge straight to the payload, with this
-            // slot as the address to break. So the payload stands in
-            // for the box under Bacon-Rajan's "decremented but still
-            // positive" rule, and this is the one place that can say
-            // so — the collector never sees boxes, which carry no
-            // universal header.
-            //
-            // Without it a self-referential closure (`const f = n =>
-            // … f(n - 1) …`) is unreachable garbage no pass can find:
-            // env → box → env, and the env's own refcount is never
-            // decremented by anyone, so nothing ever nominates it.
-            let content = *(slot_ptr as *const i64);
-            if content != 0 {
-                __torajs_cycle_buffer(content as *mut c_void);
-            }
-            return;
-        }
-        // Last stake (rc 1, or the defensive never-inc'd rc 0 edge):
-        // release the content, then the box.
-        let content = *(slot_ptr as *const i64);
-        if content != 0 {
-            __torajs_value_drop_heap(content as *mut c_void);
-        }
-        std::alloc::dealloc(rc as *mut u8, box_layout());
-    }
-}
-
-/// [`__torajs_capture_box_drop_heap`]'s Any-typed sibling (RFC
-/// 20260710 C4): the box payload is a NaN-box AnyValue — the last
-/// stake releases it through the NaN-box-aware dec (cell values dec
-/// their heap cell, immediates are no-ops).
-///
-/// # Safety
-///
-/// `slot_ptr` is null or a value-slot pointer from
-/// [`__torajs_capture_box_alloc`]; the payload carries a valid
-/// AnyValue bit pattern (zero decodes as an immediate — no-op).
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn __torajs_capture_box_drop_any(slot_ptr: *mut c_void) {
-    if slot_ptr.is_null() {
-        return;
-    }
-    unsafe {
-        let rc = rc_word(slot_ptr);
-        if *rc > 1 {
-            *rc -= 1;
-            return;
-        }
-        let content = *(slot_ptr as *const u64);
-        if content != 0 {
-            __torajs_anyv_rc_dec(content);
-        }
-        std::alloc::dealloc(rc as *mut u8, box_layout());
-    }
+pub unsafe extern "C" fn __torajs_capture_box_release(base: *mut c_void) {
+    let h = base as *mut HeapHeader;
+    debug_assert_eq!(unsafe { (*h).type_tag }, Tag::CaptureBox as u16);
+    unsafe { release(h) };
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    /// Test-binary stand-in for the runtime's universal heap drop —
-    /// the real provider lives in the torajs-value-drop staticlib,
-    /// which unit-test binaries don't link (torajs-arr stub
-    /// convention). Records nothing; the drop-heap tests only
-    /// exercise box rc mechanics with a zero payload.
-    #[unsafe(no_mangle)]
-    extern "C" fn __torajs_value_drop_heap(_p: *mut c_void) {}
-
-    /// Same stub convention for the NaN-box-aware dec (real provider
-    /// is the torajs-anyvalue staticlib).
-    #[unsafe(no_mangle)]
-    extern "C" fn __torajs_anyv_rc_dec(_v: u64) {}
-
-    /// Same stub convention for the cycle-candidate registration
-    /// (real provider is the torajs-cycle staticlib). The rc-mechanics
-    /// tests all use a zero payload, which never reaches it.
-    #[unsafe(no_mangle)]
-    extern "C" fn __torajs_cycle_buffer(_p: *mut c_void) {}
-
-    #[test]
-    fn drop_heap_zero_payload_round_trip() {
-        let slot = __torajs_capture_box_alloc(0);
-        assert!(!slot.is_null());
-        unsafe { __torajs_capture_box_inc(slot) };
-        // First drop: rc 2 → 1, box stays live.
-        unsafe { __torajs_capture_box_drop_heap(slot) };
-        let v = unsafe { *(slot as *const i64) };
-        assert_eq!(v, 0);
-        // Last drop: zero payload skips content release, frees box.
-        unsafe { __torajs_capture_box_drop_heap(slot) };
-    }
-
-    #[test]
-    fn alloc_inc_drop_round_trip() {
-        let slot = __torajs_capture_box_alloc(42);
-        assert!(!slot.is_null());
-        // Read the value through the slot pointer (mirrors what
-        // ssa_lower emits: Load i64 at slot+0).
-        let v = unsafe { *(slot as *const i64) };
-        assert_eq!(v, 42);
-        // alloc = 1 (outer stake); inc x 2 (two capturing envs).
-        unsafe {
-            __torajs_capture_box_inc(slot);
-            __torajs_capture_box_inc(slot);
-        }
-        let rc = unsafe { *rc_word(slot) };
-        assert_eq!(rc, 3);
-        // env drops x 2 leave the outer stake alive — the value
-        // stays readable (the chunk-550 regression shape).
-        unsafe {
-            __torajs_capture_box_drop(slot);
-            __torajs_capture_box_drop(slot);
-        }
-        let v = unsafe { *(slot as *const i64) };
-        assert_eq!(v, 42);
-        // outer fn-exit drop → frees.
-        unsafe { __torajs_capture_box_drop(slot) };
-        // Slot is freed; we can't safely dereference. Test passes
-        // if no panic / leak (also asan-friendly).
-    }
-
-    #[test]
-    fn uncaptured_promoted_box_frees_on_outer_drop() {
-        let slot = __torajs_capture_box_alloc(0);
-        assert!(!slot.is_null());
-        unsafe { __torajs_capture_box_drop(slot) };
-    }
-
-    #[test]
-    fn null_inputs_no_op() {
-        unsafe {
-            __torajs_capture_box_inc(core::ptr::null_mut());
-            __torajs_capture_box_drop(core::ptr::null_mut());
-        }
-    }
-
-    #[test]
-    fn value_slot_is_base_plus_8() {
-        let slot = __torajs_capture_box_alloc(0x12_3456_789a);
-        let value_offset = (slot as usize) % 8;
-        assert_eq!(value_offset, 0, "value slot must be 8-aligned");
-        let rc_ptr = unsafe { rc_word(slot) } as usize;
-        assert_eq!((slot as usize) - rc_ptr, 8);
-        unsafe { __torajs_capture_box_drop(slot) };
-    }
-}
+mod tests;

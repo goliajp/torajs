@@ -76,7 +76,7 @@ pub(super) fn park_and_land(
     let fr = Operand::Value(frame);
     for (k, p) in points.iter().enumerate() {
         let susp = f.blocks[p.cut].insts.pop().unwrap();
-        let InstKind::Suspend(_, _, src, _) = susp.kind else {
+        let InstKind::Suspend(_, _, src, ..) = susp.kind else {
             unreachable!("a cut block ends at its suspension")
         };
         for &(cell, off, ty) in &cells[k] {

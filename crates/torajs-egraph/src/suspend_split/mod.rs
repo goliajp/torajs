@@ -26,6 +26,7 @@
 mod branch;
 mod cut;
 mod frame;
+mod points;
 mod rewrite;
 mod spill;
 mod trace;
@@ -54,7 +55,7 @@ pub fn split_module(module: &mut Module) -> SuspendSplitStats {
     for s in module.suspend_fns.clone() {
         let f = &mut module.funcs[s.resume.0 as usize];
         let (words, size) = split_function(f, &s, &rt);
-        trace::add_points(&mut module.funcs[s.trace.0 as usize], &words, rt.visit_sig);
+        points::add_points(&mut module.funcs[s.trace.0 as usize], &words, rt.visit_sig);
         stats.functions += 1;
         stats.points += words.len() as u32;
         stats.frame_words += (size / 8) as u32;
@@ -71,7 +72,7 @@ pub(crate) fn split_function(
     f: &mut Function,
     s: &SuspendFn,
     rt: &SuspendRuntime,
-) -> (Vec<Vec<u64>>, u64) {
+) -> (Vec<Vec<trace::Word>>, u64) {
     let frame = f.params[0];
     let params_end = FRAME_PARAMS_OFF + 8 * u64::from(s.nparams);
     let points = cut::cut_points(f, frame);

@@ -122,9 +122,9 @@ pub(crate) unsafe fn finalize_all() {
             // parent's edges, so that unrestored trial-dec IS the
             // release — drop_fn releasing the slot too would charge
             // the edge twice; collect_white's second-sweep rule in
-            // closure form). Non-walkable captures (Str / boxed
-            // scalars …) were never trial-decremented and stay for
-            // drop_fn. Truthful only in pass A: a freed sibling's
+            // closure form). Non-walkable captures (a Str, a capture
+            // box holding a scalar or an immediate …) were never
+            // trial-decremented and stay for drop_fn. Truthful only in pass A: a freed sibling's
             // header word gets overwritten by the allocator (the
             // exact bug this module exists for).
             //

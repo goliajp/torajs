@@ -207,7 +207,7 @@ pub(super) fn renew_boxes(ctx: &mut LowerCtx, per_iter: &[PerIterVar]) {
         } else {
             Some(mint_box(ctx, pv, v, false))
         };
-        let drop_fid = ctx.capture_box_drop_fid(pv.outer.ty);
+        let drop_fid = ctx.intrinsics.capture_box_drop;
         ctx.f.append_void(
             ctx.cur_block,
             InstKind::Call(drop_fid, vec![Operand::Value(old)]),
@@ -233,7 +233,7 @@ pub(super) fn release_boxes(ctx: &mut LowerCtx, per_iter: &[PerIterVar]) {
             Type::Ptr,
             None,
         );
-        let drop_fid = ctx.capture_box_drop_fid(pv.outer.ty);
+        let drop_fid = ctx.intrinsics.capture_box_drop;
         ctx.f.append_void(
             ctx.cur_block,
             InstKind::Call(drop_fid, vec![Operand::Value(t)]),

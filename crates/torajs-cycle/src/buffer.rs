@@ -183,7 +183,7 @@ pub fn len() -> u32 {
 /// fast-path: if already buffered, return without touching anything.
 ///
 /// Auto-triggers `cycle_collect` when the buffer length crosses
-/// the auto-collect threshold.
+/// the live threshold, never below [`CYCLE_AUTO_COLLECT_THRESHOLD`].
 ///
 /// # Safety
 /// `p` is NULL or a live heap cell with a valid `HeapHeader`.

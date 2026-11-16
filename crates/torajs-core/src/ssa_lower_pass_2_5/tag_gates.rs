@@ -43,10 +43,12 @@ use super::drop_proofs::reach;
 mod any_cell;
 mod arrays;
 pub(super) mod outline;
+mod trim;
 
 use any_cell::{emit_own_struct, harden, retest};
 pub(super) use arrays::settle_arrays;
 use outline::{Frees, Late};
+pub(super) use trim::trim;
 
 /// What the slots of a sid can hold.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -91,16 +93,17 @@ pub(super) fn holds(
 /// Settle every stand-in test in the functions `only` admits by what
 /// `holds` says of its sid. A sid's own tags come from `tags`, an
 /// anonymous sid the pool never stamped wearing 0. Answers the tests
-/// that stayed, each function's in block order, and how many there
-/// were in all.
+/// that stayed, each function's in block order, how many there were
+/// in all, and the functions a test went from, each left with the
+/// empty block it sat in.
 pub(super) fn settle(
     module: &mut Module,
     frees: &Frees,
     holds: impl Fn(u32) -> Holds,
     tags: &HashMap<u32, Vec<u32>>,
     only: impl Fn(usize) -> bool,
-) -> (Vec<Gate>, usize) {
-    let (mut kept, mut found) = (Vec::new(), 0);
+) -> (Vec<Gate>, usize, Vec<usize>) {
+    let (mut kept, mut found, mut emptied) = (Vec::new(), 0, Vec::new());
     for (i, f) in module.funcs.iter_mut().enumerate() {
         if f.blocks.is_empty() || !only(i) {
             continue;
@@ -136,9 +139,12 @@ pub(super) fn settle(
             }
             kept.push(g);
         }
+        if !gone.is_empty() {
+            emptied.push(i);
+        }
         drop_gates(f, &gone);
     }
-    (kept, found)
+    (kept, found, emptied)
 }
 
 /// A unit's bodies, which no scan read: their slots may hold anything.

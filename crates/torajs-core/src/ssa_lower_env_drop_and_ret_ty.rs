@@ -2,8 +2,8 @@
 //! chunk 368.
 //!
 //! - `synthesize_env_drop` — build the per-closure env-drop SSA fn
-//!   (T-27 conditional props-dynobj drop + T-15.g.5 Copy-capture
-//!   capture_box_drop + `obj_drop_sized` on the env block). Wired into
+//!   (T-27 conditional props-dynobj drop + `capture_box_drop` per
+//!   byref capture + `obj_drop_sized` on the env block). Wired into
 //!   pass 2.5 via a pre-registered FuncId.
 //! - `effective_ret_ty` — decide whether a parsed FnSig return-
 //!   type annotation must be upgraded to a Closure to match the fn's
@@ -17,9 +17,9 @@ use crate::ssa_lower_body_returns_closure::body_returns_closure;
 /// Build the per-closure env-drop SSA fn:
 ///   - `T-27` — conditional drop of the props dynobj (skips the
 ///     cross-TU `value_drop_heap` call when NULL, the common case).
-///   - `T-15.g.5` — Copy captures live in refcounted `capture_box`
-///     slots; `capture_box_drop` deallocates when the last capturing
-///     closure releases.
+///   - byref captures live in refcounted capture boxes;
+///     `capture_box_drop` releases one reference, and the last one
+///     releases the payload by the kind the box records.
 ///   - RFC 20260705 closure-capture-ownership Phase 1 — non-Copy
 ///     captures are OWNED by the env (`write_captures` moves them in,
 ///     marking the outer binding moved): release each one. `Any`
@@ -52,26 +52,18 @@ pub(crate) fn synthesize_env_drop(
     for (i, (cap_ty, is_byref)) in cap_meta.iter().enumerate() {
         let offset = CLOSURE_CAP_BASE_OFF + (i as u64) * 8;
         if *is_byref {
-            // T-15.g.5 — the env slot holds a capture-box value-slot
-            // pointer (= alloc_base + 8); the box helper steps back
-            // to dec the rc and frees on the last release. A Copy
-            // box holds a plain value; a promoted non-Copy box (RFC
-            // 20260710) owns its heap content — `capture_box_drop_
-            // heap` releases the content through the universal drop
-            // before freeing the box.
+            // The env slot holds the capture box's value-word pointer
+            // (header + 8). The box's release reads the payload kind
+            // from the header's flags and, on the last reference,
+            // releases the payload by it before freeing the box; a
+            // slot the collector cut holds null, a no-op.
             let slot_ptr = f.append_inst(
                 entry,
                 InstKind::Load(Type::Ptr, env_op, offset),
                 Type::Ptr,
                 None,
             );
-            let drop_fid = if cap_ty.is_copy() {
-                intrinsics.capture_box_drop
-            } else if *cap_ty == Type::Any {
-                intrinsics.capture_box_drop_any
-            } else {
-                intrinsics.capture_box_drop_heap
-            };
+            let drop_fid = intrinsics.capture_box_drop;
             f.append_void(
                 entry,
                 InstKind::Call(drop_fid, vec![Operand::Value(slot_ptr)]),

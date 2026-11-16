@@ -141,6 +141,7 @@ unsafe fn walkable_by_every_predicate(p: *mut c_void) -> bool {
                 || crate::layout_bag::is_visitable_bag(p)
                 || crate::proxy::is_visitable_proxy(p)
                 || crate::accessor::is_visitable_accessor(p)
+                || crate::capture_box::is_visitable_box(p)
         }
 }
 

@@ -5,6 +5,7 @@
 
 use core::ffi::c_void;
 
+use crate::children::PROPS_SLOT_INDEX;
 use crate::layout::{FLAG_STATIC_LITERAL, HeapHeader};
 
 /// Tags whose ONLY walkable child is a lazy expando props-dynobj —
@@ -71,11 +72,94 @@ pub fn bag_only_props_off(type_tag: u16) -> Option<usize> {
 /// array-spill fallthrough would read it at the wrong offset and free
 /// it with the wrong shape. An AccessorPair qualifies for the Proxy
 /// reason: two owned closure slots, a sized `__torajs_calloc` block.
+/// A capture box qualifies for it too: one owned payload whose kind
+/// only the box's flags tell, in a block its own crate allocated.
 #[inline]
 pub fn corpse_takes_own_destructor(type_tag: u16) -> bool {
     bag_only_props_off(type_tag).is_some()
         || type_tag == crate::proxy::TAG_PROXY
         || type_tag == crate::accessor::TAG_ACCESSOR_PAIR
+        || type_tag == crate::capture_box::TAG_CAPTURE_BOX
+}
+
+/// The children of a [`bag_only_props_off`] shape whose bag sits at
+/// `off`: the bag, then whatever slots the shape owns besides
+/// (`crate::children::for_each_child`'s arm for these tags).
+///
+/// # Safety
+/// `p` is a live walkable cell of tag `tag`.
+pub(crate) unsafe fn for_each_bag_child(
+    p: *mut c_void,
+    tag: u16,
+    off: usize,
+    f: &mut dyn FnMut(u64, *mut c_void),
+) {
+    // Date / RegExp / Promise / the buffer family / the three
+    // iterator cells — the lazy expando dict at the shape's own
+    // offset. What is left after the arms below (compiled
+    // program, buffer bytes, a promise's callback records) is
+    // the destructor's, which `defer::finalize_all` runs on the
+    // corpse.
+    let props = unsafe { *((p as *const u8).add(off) as *const *mut c_void) };
+    if !props.is_null() {
+        f(PROPS_SLOT_INDEX, props);
+    }
+    if tag == TAG_PROMISE {
+        // settled value, reaction env, parked derived cells
+        unsafe { crate::promise::for_each_promise_child(p, f) };
+    }
+    if crate::iter_src::is_iter_helper(tag) {
+        // §27.1.4.x helper — four owned AnyValue slots. A helper
+        // whose callback closes over the helper is a ring, and so
+        // is `it.flatMap(f)` where `f` yields something reaching
+        // back; the immediate filter drops `take`/`drop`'s count.
+        for i in 0..crate::iter_src::HELPER_CHILD_COUNT {
+            let child = unsafe { crate::iter_src::helper_child_at(p, i) };
+            if !child.is_null() {
+                f(i, child);
+            }
+        }
+    }
+    if crate::iter_src::is_iter_cell(tag) {
+        // A stateful iterator holds a strong reference to what it
+        // walks, so that iteration outlives the caller's binding.
+        // `const it = a.values(); a.push(it)` is a two-cell ring.
+        let src = unsafe { crate::iter_src::iter_src(p) };
+        if !src.is_null() {
+            f(crate::iter_src::ITER_SRC_SLOT, src);
+        }
+    }
+    if crate::view_buffer::is_view_cell(tag) {
+        // A TypedArray or DataView owns the ArrayBuffer it reads
+        // through, and an expando on that buffer naming the view
+        // closes the ring. The buffer's own bytes are not a cell
+        // and stay the destructor's.
+        let buf = unsafe { crate::view_buffer::view_buffer(p) };
+        if !buf.is_null() {
+            f(crate::view_buffer::VIEW_BUFFER_SLOT, buf);
+        }
+    }
+    if tag == crate::finreg::TAG_FINREG {
+        // The cleanup callback and every cell's held value; a
+        // cell's target and token are observed, not owned.
+        for i in 0..unsafe { crate::finreg::finreg_child_count(p) } {
+            let child = unsafe { crate::finreg::finreg_child_at(p, i) };
+            if !child.is_null() {
+                f(i, child);
+            }
+        }
+    }
+    // Map and Set own two more references per entry. Key and
+    // value are separate edges even when they are the same cell.
+    if matches!(tag, TAG_MAP | TAG_SET) {
+        let n = unsafe { crate::map::map_child_count(p) };
+        for i in 0..n {
+            let child = unsafe { crate::map::map_child_at(p, i) };
+            if !child.is_null() {
+                f(i, child);
+            }
+        }
+    }
 }
 
 /// `torajs_rc::Tag` mirrors for [`bag_only_props_off`]. Values are

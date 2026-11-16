@@ -107,11 +107,12 @@ pub(super) fn canonicalize_operands(kind: &InstKind, egraph: &mut Egraph) -> Ins
         InstKind::PtrToInt(v) => InstKind::PtrToInt(map_operand(v, egraph)),
         InstKind::TruncI64ToBool(v) => InstKind::TruncI64ToBool(map_operand(v, egraph)),
         InstKind::PinSet(w, v) => InstKind::PinSet(*w, map_operand(v, egraph)),
-        InstKind::Suspend(k, lane, v, held) => InstKind::Suspend(
+        InstKind::Suspend(k, lane, v, held, boxes) => InstKind::Suspend(
             *k,
             *lane,
             map_operand(v, egraph),
             held.iter().map(|h| map_operand(h, egraph)).collect(),
+            boxes.iter().map(|b| map_operand(b, egraph)).collect(),
         ),
         // No SSA Value payload — just clone.
         InstKind::Alloca(_)

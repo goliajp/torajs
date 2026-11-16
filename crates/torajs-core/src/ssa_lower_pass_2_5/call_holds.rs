@@ -48,6 +48,8 @@ mod judge;
 mod runtime;
 mod span;
 
+pub(super) use guards::drop_blocks;
+
 use std::cell::RefCell;
 use std::collections::HashMap;
 

@@ -50,6 +50,33 @@ pub fn print_usage() {
         "                                  for rust's default-tier artifact bytes); saves nothing"
     );
     println!(
+        "        --instr-only              per case: tr build once, the program once, tr run once,"
+    );
+    println!("                                  ASLR off, fixed hash keys; no timing. Rows carry");
+    println!(
+        "                                  instructions, work (minus `startup`), artifact bytes,"
+    );
+    println!(
+        "                                  sha256, stdout match; written to results/instr-only/"
+    );
+    println!(
+        "          --tr PATH               measure this tr (default: release-build the workspace's)"
+    );
+    println!("          --artifact-dir DIR      build into DIR and keep the artifacts there");
+    println!(
+        "          --no-build              run the artifacts an earlier run kept in --artifact-dir"
+    );
+    println!(
+        "          --out FILE              results file (default results/instr-only/<date>-<host>-<sha>.json)"
+    );
+    println!("          --side L=DIR[,tr=PATH]  twice (reference, candidate): run two kept builds");
+    println!("                                  in turns, N+1 times each, the starting side");
+    println!("                                  alternating; first run dropped; every pass saved");
+    println!("                                  with each side's least and median; exit 1 when a");
+    println!("                                  pass failed (failed_candidate / failed_reference)");
+    println!("          --passes N              measured passes per side with --side");
+    println!("          --swap-slots            stage the reference in s1/, the candidate in s0/");
+    println!(
         "    comparator artifacts (runners with `cache = true`) are kept in <workspace>/{}",
         crate::artifact_cache::DIR
     );

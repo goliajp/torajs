@@ -38,10 +38,10 @@ const SYNTHETIC_PARAMS: [&str; 6] = [
 ];
 
 impl<'a> LowerCtx<'a> {
-    /// T-15.g.5 escape-captured Copy binding: box the value on the heap
-    /// (16B = rc + value) via `capture_box_alloc`, bit-casting F64 / zero-
-    /// extending Bool into the i64 payload slot. Shared by fn-param
-    /// materialization here and the let-decl general path.
+    /// A captured and written binding: box the value on the heap (16B =
+    /// header + value word) through the allocator for its payload kind,
+    /// bit-casting F64 / zero-extending Bool into the i64 value word.
+    /// Shared by every boxing site.
     pub(crate) fn emit_capture_boxed(&mut self, ty: Type, v: Operand) -> ValueId {
         let init_i64 = if matches!(ty, Type::F64) {
             let b = self.f.append_inst(
@@ -61,7 +61,7 @@ impl<'a> LowerCtx<'a> {
         };
         self.f.append_inst(
             self.cur_block,
-            InstKind::Call(self.intrinsics.capture_box_alloc, vec![init_i64]),
+            InstKind::Call(self.capture_box_alloc_fid(ty), vec![init_i64]),
             Type::Ptr,
             None,
         )

@@ -14,6 +14,10 @@
 
 use super::{FuncId, InstKind, Operand, Type};
 
+/// The value-word pointers of the capture boxes a suspension holds,
+/// the last list of `InstKind::Suspend`.
+pub type Boxes = Vec<Operand>;
+
 /// What the suspension waits for.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum SuspendKind {

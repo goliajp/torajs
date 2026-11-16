@@ -52,6 +52,7 @@
 //! | `StringWrapper` | `__torajs_string_wrapper_drop`  | torajs-wrapper    |
 //! | `BooleanWrapper`| `__torajs_boolean_wrapper_drop` | torajs-wrapper    |
 //! | `SymbolWrapper` | `__torajs_symbol_wrapper_drop`  | torajs-wrapper    |
+//! | `CaptureBox`    | `__torajs_capture_box_release`  | torajs-capture-box|
 //! | (other)         | `__torajs_rc_dec` + libc `free` | torajs-rc + libc  |
 //!
 //! `Closure` has no fixed extern: each closure env carries the
@@ -133,6 +134,25 @@ unsafe extern "C" {
     fn __torajs_string_wrapper_drop(p: *mut c_void);
     fn __torajs_boolean_wrapper_drop(p: *mut c_void);
     fn __torajs_symbol_wrapper_drop(p: *mut c_void);
+    /// torajs-capture-box — one reference to a box, by its header.
+    fn __torajs_capture_box_release(base: *mut c_void);
+}
+
+/// A primitive wrapper's arm: on the last reference its own drop
+/// frees it; one that lost one of several references is a possible
+/// cycle root through its expando props dict.
+///
+/// # Safety
+/// `child` is a live wrapper cell of the kind `drop` frees.
+#[inline(always)]
+unsafe fn release_wrapper(child: *mut c_void, drop: unsafe extern "C" fn(*mut c_void)) {
+    unsafe {
+        if __torajs_rc_dec(child) != 0 {
+            drop(child);
+        } else {
+            __torajs_cycle_buffer(child);
+        }
+    }
 }
 
 /// Universal heap-typed drop dispatch. NULL is a no-op. Reads
@@ -199,45 +219,21 @@ pub unsafe extern "C" fn __torajs_value_drop_heap(child: *mut c_void) {
                 __torajs_bigint_drop(child);
             }
         },
-        // RFC 20260716 刀 1 — primitive-wrapper arms. NumberWrapper /
-        // BooleanWrapper are leaf blocks with no inner refs (rc-dec +
-        // free, same shape as BigInt). StringWrapper carries one +1
-        // reference on a Tag::Str cell; `__torajs_string_wrapper_drop`
-        // routes that inner release through this very dispatcher (so
-        // pool + tag walk stay uniform) before freeing the wrapper
-        // block itself.
+        // The primitive wrappers. NumberWrapper /
+        // BooleanWrapper are leaf blocks; a StringWrapper's or
+        // SymbolWrapper's drop routes its one inner +1 back through
+        // this dispatcher before freeing the block.
         t if t == Tag::NumberWrapper as u16 => unsafe {
-            if __torajs_rc_dec(child) != 0 {
-                __torajs_number_wrapper_drop(child);
-            } else {
-                // RFC 20260717 blade 3 — a wrapper that lost one of
-                // several refs is a possible cycle root through its
-                // expando props dict.
-                __torajs_cycle_buffer(child);
-            }
+            release_wrapper(child, __torajs_number_wrapper_drop)
         },
         t if t == Tag::StringWrapper as u16 => unsafe {
-            if __torajs_rc_dec(child) != 0 {
-                __torajs_string_wrapper_drop(child);
-            } else {
-                __torajs_cycle_buffer(child);
-            }
+            release_wrapper(child, __torajs_string_wrapper_drop)
         },
         t if t == Tag::BooleanWrapper as u16 => unsafe {
-            if __torajs_rc_dec(child) != 0 {
-                __torajs_boolean_wrapper_drop(child);
-            } else {
-                __torajs_cycle_buffer(child);
-            }
+            release_wrapper(child, __torajs_boolean_wrapper_drop)
         },
-        // SymbolWrapper mirrors StringWrapper — one +1 on a
-        // Tag::Symbol cell released through this dispatcher.
         t if t == Tag::SymbolWrapper as u16 => unsafe {
-            if __torajs_rc_dec(child) != 0 {
-                __torajs_symbol_wrapper_drop(child);
-            } else {
-                __torajs_cycle_buffer(child);
-            }
+            release_wrapper(child, __torajs_symbol_wrapper_drop)
         },
         t if t == Tag::WeakRef as u16 => unsafe { __torajs_weakref_drop(child) },
         t if t == Tag::WeakMap as u16 => unsafe { __torajs_weakmap_drop(child) },
@@ -273,6 +269,7 @@ pub unsafe extern "C" fn __torajs_value_drop_heap(child: *mut c_void) {
                 __torajs_cycle_buffer(child);
             }
         },
+        t if t == Tag::CaptureBox as u16 => unsafe { __torajs_capture_box_release(child) },
         t if t == Tag::Obj as u16 => unsafe {
             // Class instance / anonymous struct — rc-aware layout
             // walk in torajs-cycle (reads the codegen-emitted

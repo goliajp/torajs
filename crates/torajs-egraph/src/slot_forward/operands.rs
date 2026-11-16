@@ -88,9 +88,9 @@ pub(crate) fn rewrite_operands(kind: &mut InstKind, replace: &HashMap<ValueId, O
         | InstKind::Cttz(a)
         | InstKind::Copy(_, a)
         | InstKind::PinSet(_, a) => r(a),
-        InstKind::Suspend(_, _, a, held) => {
+        InstKind::Suspend(_, _, a, held, boxes) => {
             r(a);
-            for h in held.iter_mut() {
+            for h in held.iter_mut().chain(boxes.iter_mut()) {
                 r(h);
             }
         }

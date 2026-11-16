@@ -37,6 +37,7 @@ fn tag_discriminants_are_stable() {
         Tag::FinalizationRegistry,
         Tag::AsyncFrame,
         Tag::Timeout,
+        Tag::CaptureBox,
     ];
     for (i, t) in tags.iter().enumerate() {
         assert_eq!(*t as u16, i as u16, "{t:?}");
@@ -96,6 +97,8 @@ fn tag_private_flags_avoid_shared_header_fields() {
         FLAG_ARR_LENGTH_RO,
         FLAG_ARR_SPARSE_TAIL,
         FLAG_ARR_ARGUMENTS,
+        FLAG_CAPBOX_ANY,
+        FLAG_CAPBOX_COPY,
         ARR_ELEM_KIND_MASK,
     ] {
         assert_eq!(f & shared, 0, "flag {f:#06x} overlaps color/buffered");
