@@ -17,7 +17,7 @@ use crate::isa::arm64::enc::{
     cmge_v2d, cmgt_v2d, dup_2d_d, dup_2d_x, dup_d_d1, ext_v16b_8, fadd_v2d, fcmeq_v2d, fcmge_v2d,
     fcmgt_v2d, fcvtzs_v2d, fdiv_v2d, fmov_d_from_x, fmov_x_from_d, fmul_v2d, frintz_v2d, fsub_v2d,
     ins_d1_d0, ins_d1_x, ldr_q_imm12, ldur_q_imm9, mov_d_reg, movi_2d_ones, movi_2d_zero, orr_reg,
-    orr_v16b, scvtf_v2d, str_q_imm12, stur_q_imm9, sub_v2d, umov_x_d,
+    orr_v16b, str_q_imm12, stur_q_imm9, sub_v2d, umov_x_d,
 };
 use crate::reg::{Fpr, Gpr, Reg};
 use crate::regalloc::Assignment;
@@ -140,10 +140,6 @@ pub(super) fn emit_vec(bytes: &mut Vec<u8>, inst: &Inst, vi: &VecInst, alloc: &A
         VecInst::FRintZ(v) => {
             let src = vec_operand(alloc, v);
             write_u32(bytes, frintz_v2d(vec_home(alloc, result), src));
-        }
-        VecInst::SiToFp(v) => {
-            let src = vec_operand(alloc, v);
-            write_u32(bytes, scvtf_v2d(vec_home(alloc, result), src));
         }
         // an f64 lane: lane 0 is the register's own D view, lane 1
         // the scalar dup
@@ -385,43 +381,6 @@ mod tests {
             enc::fmov_d_from_x(fpr(s), gpr(a)),
             enc::ins_d1_x(fpr(s), gpr(b)),
             enc::and_v16b(fpr(k), fpr(m), fpr(s)),
-        ];
-        let got = words(&compile_function::<Arm64>(&f).bytes);
-        let mut at = 0;
-        for w in expect {
-            at += got[at..]
-                .iter()
-                .position(|&g| g == w)
-                .unwrap_or_else(|| panic!("missing {w:#010x} after word {at}"))
-                + 1;
-        }
-    }
-
-    /// An i64 lane pair converted to f64 lanes and stored back: one
-    /// `scvtf.2d` between the Q load and the Q store.
-    #[test]
-    fn an_i64_pair_converts_with_one_scvtf() {
-        const F: Type = Type::Vec(VecShape::F64x2);
-        let mut f = Function::new("cvt", Type::I64);
-        let p = f.add_param(Type::Ptr, "p");
-        let blk = f.add_block();
-        let x = f.append_inst(blk, InstKind::Load(V, val(p), 0), V, None);
-        let y = vec_inst(&mut f, VecInst::SiToFp(val(x)), F);
-        f.blocks[blk.0 as usize].insts.push(Inst {
-            result: None,
-            kind: InstKind::Store(val(y), val(p), 16),
-            origin: None,
-        });
-        f.set_term(blk, Terminator::Ret(Some(Operand::ConstI64(0))));
-        let alloc = allocate_linear_scan::<Arm64>(&f);
-        let gpr = match alloc.of(p) {
-            Reg::Gpr(g) => g,
-            other => panic!("{other:?}"),
-        };
-        let expect = [
-            enc::ldr_q_imm12(vec_home(&alloc, x), gpr, 0),
-            enc::scvtf_v2d(vec_home(&alloc, y), vec_home(&alloc, x)),
-            enc::str_q_imm12(vec_home(&alloc, y), gpr, 16),
         ];
         let got = words(&compile_function::<Arm64>(&f).bytes);
         let mut at = 0;

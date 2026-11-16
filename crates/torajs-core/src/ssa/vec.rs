@@ -116,9 +116,6 @@ pub enum VecInst {
     Lane(u8, Operand),
     /// `%x = vec.reduce.<op> <v>` — folds every lane into one i64.
     Reduce(VecOp, Operand),
-    /// `%v = vec.sitofp <a>` — each i64 lane of an `I64x2` to an f64
-    /// lane of an `F64x2`, rounding like the scalar `SiToFp`.
-    SiToFp(Operand),
 }
 
 impl VecInst {
@@ -129,8 +126,7 @@ impl VecInst {
             | VecInst::FRintZ(a)
             | VecInst::Lane(_, a)
             | VecInst::AnyLane(a)
-            | VecInst::Reduce(_, a)
-            | VecInst::SiToFp(a) => [Some(a), None, None],
+            | VecInst::Reduce(_, a) => [Some(a), None, None],
             VecInst::Pair(_, a, b) | VecInst::BinOp(_, a, b) | VecInst::Ext(a, b) => {
                 [Some(a), Some(b), None]
             }
@@ -145,8 +141,7 @@ impl VecInst {
             | VecInst::FRintZ(a)
             | VecInst::Lane(_, a)
             | VecInst::AnyLane(a)
-            | VecInst::Reduce(_, a)
-            | VecInst::SiToFp(a) => [Some(a), None, None],
+            | VecInst::Reduce(_, a) => [Some(a), None, None],
             VecInst::Pair(_, a, b) | VecInst::BinOp(_, a, b) | VecInst::Ext(a, b) => {
                 [Some(a), Some(b), None]
             }
@@ -166,7 +161,6 @@ impl VecInst {
             VecInst::FRintZ(_) => "vec.frintz".into(),
             VecInst::Lane(k, _) => format!("vec.lane {k}"),
             VecInst::Reduce(op, _) => format!("vec.reduce.{}", op.as_str()),
-            VecInst::SiToFp(_) => "vec.sitofp".into(),
         }
     }
 }
