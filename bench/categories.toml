@@ -75,10 +75,12 @@ cases = [
   "split-only-100k",
   "split-only-1m",
   "split-only-argv-100k",
+  "split-only-argv-1m",
   "rpn-eval-100k",
   "str-replace-100k",
   "str-replace-argv-100k",
   "str-concat-ascii-100k",
+  "str-concat-ascii-10m",
   "str-concat-ascii-escape-100k",
   "str-concat-ascii-escape-10m",
   "str-concat-ascii-vary-10m",
@@ -90,8 +92,10 @@ cases = [
   "str-build-1mb",
 ]
 
-# The -100k cases only observe the match length, and tr answers those
-# without building a match array; the two -1m cases read the captures.
+# The regex-dfa -100k cases only observe the match length and the
+# regex-wireback-minlit cases only null-test the match, and tr answers those
+# without building a match array; the -escape cases read the match itself,
+# and the two -1m cases read the captures.
 [categories.regex]
 weight = 6
 cases = [
@@ -103,9 +107,12 @@ cases = [
   "regex-dfa-uflag-100k",
   "regex-dfa-uflag-cprange-100k",
   "regex-dfa-uflag-wide-100k",
+  "regex-dfa-uflag-wide-escape-100k",
   "regex-dfa-wbound-100k",
   "regex-wireback-minlit-100k",
   "regex-wireback-minlit-10m",
+  "regex-wireback-minlit-escape-10m",
+  "regex-wireback-minlit-store-1m",
   "regex-capture-exec-1m",
   "regex-replace-callback-1m",
 ]

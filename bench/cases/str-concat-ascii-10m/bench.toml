@@ -1,0 +1,7 @@
+# Steady-state twin of str-concat-ascii-100k: the same programs at 100x the
+# iterations. At 1e5 bun's work is mostly its JIT warming up, so the 100k
+# ratio favours tr; this size reads both sides' steady-state cost of the
+# same `prefix + 'x'` loop. Both operands are literals and only each
+# result's length is read (str-concat-ascii-escape-10m and
+# str-concat-ascii-vary-10m keep every result).
+args = "10000000"
