@@ -177,6 +177,15 @@ impl Ast {
         &self.exprs[id.0 as usize]
     }
 
+    /// Whether the array literal `eid` is an empty `[]` or holds one,
+    /// following only array literal elements down.
+    pub(crate) fn holds_empty_arr(&self, eid: ExprId) -> bool {
+        match self.get_expr(eid) {
+            Expr::Array(els) => els.is_empty() || els.iter().any(|e| self.holds_empty_arr(*e)),
+            _ => false,
+        }
+    }
+
     pub fn print(&self) {
         for s in &self.stmts {
             crate::ast_printer::print_stmt(self, s, 0);

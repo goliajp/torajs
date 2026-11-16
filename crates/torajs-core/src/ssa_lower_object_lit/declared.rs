@@ -62,7 +62,7 @@ impl LowerCtx<'_> {
                 while let Type::Arr(id) = elem {
                     elem = self.arr_layouts[id.0 as usize];
                 }
-                matches!(elem, Type::Obj(_)) || holds_empty_arr(self.ast, init)
+                matches!(elem, Type::Obj(_)) || self.ast.holds_empty_arr(init)
             }
             _ => false,
         }
@@ -103,15 +103,6 @@ impl LowerCtx<'_> {
             Some(DeclaredLit::Arr { ty, ann }) => Some((ty, ann)),
             _ => None,
         }
-    }
-}
-
-/// Whether the array literal `eid` is an empty `[]` or holds one,
-/// following only array literal elements down.
-fn holds_empty_arr(ast: &crate::ast::Ast, eid: ExprId) -> bool {
-    match ast.get_expr(eid) {
-        Expr::Array(els) => els.is_empty() || els.iter().any(|e| holds_empty_arr(ast, *e)),
-        _ => false,
     }
 }
 
