@@ -39,6 +39,16 @@ impl SlotHead {
         }
     }
 
+    /// How many hidden slots `row` takes, read off the row alone, so a
+    /// lane can align its arguments to the signature before it lowers
+    /// any of them. Same rule as [`Self::of`], with nothing emitted.
+    pub(crate) fn width_of(ctx: &LowerCtx<'_>, row: &str) -> usize {
+        if !ctx.ast.this_first_argc_fns.contains_key(row) {
+            return 0;
+        }
+        1 + usize::from(ctx.ast.this_first_argv_fns.contains_key(row))
+    }
+
     /// How many signature slots sit between the receiver and the first
     /// user parameter.
     pub(crate) fn width(&self) -> usize {

@@ -1,13 +1,9 @@
-// Round 4 wire-back substrate isolation; the iteration count comes from argv.
-// Trivial pattern `/x/` against trivial haystack `"x"` so the DFA
-// inner-loop cost is minimal (1 byte to a single-state accept),
-// leaving per-iter cost dominated by wire-back:
-// - __torajs_arr_alloc(0) — fresh empty Array per match
-// - str_from_bytes(&s[0..1]) → __torajs_str_alloc_pooled — Str(`"x"`)
-// - __torajs_arr_push — push group 0
-// - attach_exec_props — set .index / .input via dynobj_set x2
-// Wire-back path is `match_op.rs::__torajs_str_match_regex`
-// (non-global branch falls through `attach_exec_props` + `attach_groups`).
+// Trivial pattern `/x/` against the literal haystack `"x"`; the iteration count comes from argv.
+// The result is only null-tested, so tr answers the match with an inline
+// byte search and never builds the match array or writes back its index
+// and input; this case reads the cost of a null-tested match, not of the
+// write-back. regex-wireback-minlit-escape-10m reads m.index, m[0].length
+// and m.input.length, so there the write-back has to happen.
 const re = /x/
 let total = 0
 const n = parseInt(process.argv[2], 10)

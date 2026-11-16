@@ -1,0 +1,11 @@
+# The match object of regex-wireback-minlit-10m escaping for real. The three
+# siblings read the same `'x'.match(/x/)` three ways:
+# - regex-wireback-minlit-10m: only `m !== null`, so no match object has to
+#   exist at all;
+# - the property-read sibling: reads m.index, m[0] and m.input right after
+#   the match, so the object never leaves the loop body;
+# - this case: find() returns the object, the loop stores it into a 1024-slot
+#   table, and sum() reads index, [0] and input from the table later, so the
+#   object has to be built with its properties and outlive the call.
+# The subject comes from argv so the match cannot be folded at compile time.
+args = "1000000 x"

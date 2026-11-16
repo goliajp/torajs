@@ -90,13 +90,17 @@ impl GenSm<'_> {
         // An object literal that spells a struct's fields in another
         // order than the declared yield type is the exception: held under
         // that type, it is stored in the declared layout the step's cast
-        // reads.
+        // reads. So is an array literal holding an empty `[]` under an
+        // array yield type: the empty array has no element to take a
+        // layout from, and held untyped it is an `any` block the step's
+        // typed `value` slot misreads.
         let held_name = format!("{YIELD_OPERAND_LOCAL}{next}");
-        let reordered = spelled_in_other_order(self.ast, &self.yield_ty, val);
+        let held_typed = spelled_in_other_order(self.ast, &self.yield_ty, val)
+            || (is_array_ann(&self.yield_ty) && self.ast.holds_empty_arr(val));
         let hold = Stmt::LetDecl {
             mutable: false,
             name: held_name.clone(),
-            type_ann: reordered.then(|| self.yield_ty.clone()),
+            type_ann: held_typed.then(|| self.yield_ty.clone()),
             init: val,
             is_var: false,
         };
@@ -116,6 +120,15 @@ impl GenSm<'_> {
         });
         vec![hold, set, Stmt::Return(Some(obj))]
     }
+}
+
+/// Is `ty` an array type (`T[]`, `Array<T>`), not a union or an
+/// intersection with one among its members?
+fn is_array_ann(ty: &str) -> bool {
+    let ty = ty.trim();
+    !ty.contains(['|', '&'])
+        && !ty.contains("=>")
+        && (ty.ends_with("[]") || ty.starts_with("Array<"))
 }
 
 /// Does `val`, an object literal or an array of them, spell the fields

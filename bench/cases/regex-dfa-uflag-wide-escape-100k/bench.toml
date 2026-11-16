@@ -1,0 +1,7 @@
+# Escaping counterpart of regex-dfa-uflag-wide-100k: same pattern, haystack
+# shape and count, but the result sums the code units of m[0], so the match
+# string itself must be produced (the sibling only reads m[0].length, which
+# can be answered without building the string). The letter run is taken
+# from argv so it cannot be folded at compile time; the harness splits args
+# on whitespace, so the spaces around it are added in main.ts.
+args = "100000 Grüße日本語42"

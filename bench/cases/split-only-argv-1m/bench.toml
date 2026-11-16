@@ -1,0 +1,6 @@
+# split-only-1m with the input and the separator taken from argv. In
+# split-only-1m the receiver is a source literal, so a compiler may fold the
+# split; this case keeps the same work per iteration and the same iteration
+# count while forcing the split to run on runtime data. The harness splits
+# args on whitespace, so the tokens are joined by `_` here instead of a space.
+args = "1000000 3_4_+_2_*_5_+ _"

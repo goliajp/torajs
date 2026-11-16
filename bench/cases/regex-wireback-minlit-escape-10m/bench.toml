@@ -1,0 +1,6 @@
+# Escaping twin of regex-wireback-minlit-10m. That case only null-tests the
+# match result, so a compiler may answer it with a byte search and never
+# write back the match array, index or input; here all three are read, so
+# the write-back has to happen. Same pattern, same haystack and the same
+# iteration count; the haystack is taken from argv.
+args = "10000000 x"

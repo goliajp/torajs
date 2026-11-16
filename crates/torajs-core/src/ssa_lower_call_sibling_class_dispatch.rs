@@ -188,18 +188,19 @@ fn lower_member_call(
     // undefined below, and a tail that was never reached is empty.
     let tail_from = tail_at.map_or(args.len(), |n| n.min(args.len()));
     let head = &args[..tail_from];
-    let (mut arg_ops, temps) = args::lower(ctx, (recv_id, recv_op), head);
+    // the sig is receiver-first: user args align to params[1..], past the
+    // slot's hidden argc and argv when it carries them
+    let at = 1 + SlotHead::width_of(ctx, &fn_name);
+    let user_tys = param_tys.get(at..).unwrap_or(&[]);
+    let (mut arg_ops, temps) = args::lower(ctx, (recv_id, recv_op), (callee, head), user_tys);
     // S2.42 (rotation 240) — this lane handed every argument verbatim
     // while all its sibling call lanes route through the `arg_conv`
     // contract; an i64 into the callee's Any param arrived as raw
     // bits (two `function*` decls make `next` a sibling-owned name,
     // so `g.next(42)` came through here and the generator's
-    // resumption value read back as a garbage NaN-box). The sig is
-    // receiver-first: user args align to params[1..], past the slot's
-    // hidden argc and argv when it carries them.
+    // resumption value read back as a garbage NaN-box).
     let hidden = SlotHead::of(ctx, eid, &fn_name, (head, &arg_ops), 0);
-    let at = 1 + hidden.width();
-    let user_tys = param_tys.get(at..).unwrap_or(&[]);
+    debug_assert_eq!(at, 1 + hidden.width());
     let mut coerce_owned = own_defaults::convert(ctx, own, user_tys, head, &mut arg_ops);
     if let Some(n) = tail_at {
         // The missing fixed positions sit BETWEEN the given arguments

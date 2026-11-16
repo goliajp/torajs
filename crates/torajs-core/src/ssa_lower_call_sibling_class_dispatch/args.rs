@@ -13,20 +13,23 @@ pub(super) struct Temps {
     owned: Vec<(ExprId, Operand)>,
 }
 
-/// Lower `head` after the receiver `recv`, holding both across the call.
-/// An owned argument temp is the call's to release, and a throw in a
-/// later argument or in the callee drops it on the way out.
+/// Lower `head`, the arguments of `callee`, after the receiver `recv`,
+/// holding both across the call; the `i`-th argument against `tys[i]`,
+/// the parameter it binds. An owned argument temp is the call's to
+/// release, and a throw in a later argument or in the callee drops it
+/// on the way out.
 pub(super) fn lower(
     ctx: &mut LowerCtx<'_>,
     (recv_id, recv_op): (ExprId, Operand),
-    head: &[ExprId],
+    (callee, head): (ExprId, &[ExprId]),
+    tys: &[Type],
 ) -> (Vec<Operand>, Temps) {
     let mut holds = Holds::default();
     holds.take(ctx, recv_id, recv_op);
     let mut toks: Vec<usize> = Vec::new();
     let mut ops: Vec<Operand> = Vec::with_capacity(head.len());
-    for a in head {
-        let v = ctx.lower_expr(*a);
+    for (i, a) in head.iter().enumerate() {
+        let v = ctx.lower_indirect_arg(*a, tys.get(i), (ctx.expr_types.get(&callee), i));
         if let Some((op, ty)) = ctx.throw_temp_of(*a, &v) {
             toks.push(ctx.push_throw_temp(op, ty));
         }

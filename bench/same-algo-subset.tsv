@@ -1,0 +1,108 @@
+# Same-algorithm subset of the bench cases: one line per case,
+# <case> TAB <in|out> TAB <reason>.
+# A case is out when it does not make every runtime do the same work:
+#  - tr hits a dedicated path that skips work the source asks for while only
+#    part of the result escapes (match length, split count, split iterator,
+#    span exec, native sort comparator, population count, fused then);
+#  - the runtime tr is compared with skips the work through a cache or a lazy
+#    representation (split-result cache on literal operands, unflattened rope);
+#  - at the case's size that runtime's time is mostly JIT warm-up;
+#  - that runtime does work the spec does not ask for (stack capture);
+#  - it measures startup.
+# The list is fixed by these rules, never by the readings.
+ackermann	in	the result depends on all the work the source asks for and no runtime skips part of it
+array-any-double-sum-10m	in	steady-state size of array-any-double-sum-1m
+array-any-double-sum-1m	out	at this size bun's time is mostly JIT warm-up, not the loop
+array-any-indexed-100k	out	at this size bun's time is mostly JIT warm-up, not the loop
+array-any-int-sum-10m	in	the result depends on all the work the source asks for and no runtime skips part of it
+array-any-prealloc-sum-10m	in	the result depends on all the work the source asks for and no runtime skips part of it
+array-any-str-to-num-1m	in	the result depends on all the work the source asks for and no runtime skips part of it
+array-copy-1m	in	the result depends on all the work the source asks for and no runtime skips part of it
+array-map-1m	in	the result depends on all the work the source asks for and no runtime skips part of it
+array-sort-100k	out	tr reads the comparator (a, b) => a - b and compares natively without calling it, while the source asks for a comparator call per comparison
+array-sum-1m	in	the result depends on all the work the source asks for and no runtime skips part of it
+array-sum-mixed-1m	in	the result depends on all the work the source asks for and no runtime skips part of it
+async-fn-call-100k	in	the result depends on all the work the source asks for and no runtime skips part of it
+async-suspend-5m	in	the result depends on all the work the source asks for and no runtime skips part of it
+class-method-100k	in	the result depends on all the work the source asks for and no runtime skips part of it
+class-method-10m	in	the result depends on all the work the source asks for and no runtime skips part of it
+closure-counter	in	the result depends on all the work the source asks for and no runtime skips part of it
+closure-counter-factory	in	the result depends on all the work the source asks for and no runtime skips part of it
+closure-counter-renamed	in	the result depends on all the work the source asks for and no runtime skips part of it
+closure-pipeline-1m	in	the result depends on all the work the source asks for and no runtime skips part of it
+collatz	in	the result depends on all the work the source asks for and no runtime skips part of it
+csv-rebuild-100k	out	the row is a source literal, so bun and node answer the split from the engine's split-result cache and never scan; tr in turn runs the split as an iterator without building the parts array
+csv-rebuild-escape-100k	out	tr runs the split as an iterator and never builds the parts array; the parts are only read in order
+csv-trim-100k	out	the row is a source literal, so bun and node answer the split from the engine's split-result cache and never scan; tr in turn runs the split as an iterator without building the parts array
+csv-trim-escape-100k	out	the row is a source literal, so bun and node answer the split from the engine's split-result cache and never scan; tr in turn runs the split as an iterator without building the parts array
+dict-count-optional-read-1m	in	the result depends on all the work the source asks for and no runtime skips part of it
+divisor-sum-200k	in	the result depends on all the work the source asks for and no runtime skips part of it
+echo-server-rps	in	the result depends on all the work the source asks for and no runtime skips part of it
+error-new-catch-100k	out	bun captures a stack trace for every new Error and every throw, work the spec does not ask for and tr does not do
+fib40	in	the result depends on all the work the source asks for and no runtime skips part of it
+fifo-queue-100k	in	the result depends on all the work the source asks for and no runtime skips part of it
+fifo-queue-10m	in	the result depends on all the work the source asks for and no runtime skips part of it
+gcd1m	in	the result depends on all the work the source asks for and no runtime skips part of it
+generator-yield-100k	in	the result depends on all the work the source asks for and no runtime skips part of it
+generator-yield-100m	in	the result depends on all the work the source asks for and no runtime skips part of it
+generic-id-1m	in	the result depends on all the work the source asks for and no runtime skips part of it
+generic-pair-1m	in	the result depends on all the work the source asks for and no runtime skips part of it
+http-json-rps	in	the result depends on all the work the source asks for and no runtime skips part of it
+i64-to-str-100k	in	the result depends on all the work the source asks for and no runtime skips part of it
+i64-to-str-10m	in	the result depends on all the work the source asks for and no runtime skips part of it
+immediate-chain-1m	in	the result depends on all the work the source asks for and no runtime skips part of it
+josephus-100k	in	the result depends on all the work the source asks for and no runtime skips part of it
+json-stringify-100k	in	the result depends on all the work the source asks for and no runtime skips part of it
+mandelbrot	in	the result depends on all the work the source asks for and no runtime skips part of it
+map-str-100k	in	the result depends on all the work the source asks for and no runtime skips part of it
+multibyte-concat-5m	out	only the length is read, so bun keeps the result as an unflattened rope and never copies the code units
+multibyte-concat-flat-5m	in	the last code unit is read, so bun has to flatten the string it builds
+objlit-optional-field-1m	in	the result depends on all the work the source asks for and no runtime skips part of it
+popcount	out	tr folds the bit-counting loop into a single population-count instruction
+prime_count	in	the result depends on all the work the source asks for and no runtime skips part of it
+promise-all-1m	in	tr's synchronous Promise.all kernel is how it implements the general API under two compile-time proofs, not a fast path recognized from the source shape
+promise-await-100k	in	the result depends on all the work the source asks for and no runtime skips part of it
+promise-chain-1m	in	the result depends on all the work the source asks for and no runtime skips part of it
+promise-then-100k	out	tr fuses await p.then(f) and never builds the derived promise
+promise-then-pending-100k	in	the promise is pending at then, so the derived promise is built on every runtime
+promise-then-pending-fn-100k	in	the result depends on all the work the source asks for and no runtime skips part of it
+regex-capture-exec-1m	out	tr answers the exec as spans: the match array and the capture strings are never built and the digits are parsed from the span
+regex-dfa-anchored-100k	out	tr answers m[0].length from its match-length path without building the match array or the m[0] string; only the length escapes
+regex-dfa-dotall-100k	out	tr answers m[0].length from its match-length path without building the match array or the m[0] string; only the length escapes
+regex-dfa-iflag-100k	out	tr answers m[0].length from its match-length path without building the match array or the m[0] string; only the length escapes
+regex-dfa-mflag-100k	out	tr answers m[0].length from its match-length path without building the match array or the m[0] string; only the length escapes
+regex-dfa-safeclass-100k	out	tr answers m[0].length from its match-length path without building the match array or the m[0] string; only the length escapes
+regex-dfa-uflag-100k	out	tr answers m[0].length from its match-length path without building the match array or the m[0] string; only the length escapes
+regex-dfa-uflag-cprange-100k	out	tr answers m[0].length from its match-length path without building the match array or the m[0] string; only the length escapes
+regex-dfa-uflag-wide-100k	out	tr answers m[0].length from its match-length path without building the match array or the m[0] string; only the length escapes
+regex-dfa-uflag-wide-escape-100k	in	the match string escapes through its code units, so the match is built on every runtime
+regex-dfa-wbound-100k	out	tr answers m[0].length from its match-length path without building the match array or the m[0] string; only the length escapes
+regex-replace-callback-1m	in	tr lowers replace with a callback to a dedicated iterator, but every capture and the replaced string escape, so no work is skipped
+regex-wireback-minlit-100k	out	the match is only null-tested, so tr runs an inline byte search and never builds the match array or writes back index and input
+regex-wireback-minlit-10m	out	the match is only null-tested, so tr runs an inline byte search and never builds the match array or writes back index and input
+regex-wireback-minlit-escape-10m	in	m.index, m[0].length and m.input.length escape, so the match array and its properties are built on every runtime
+regex-wireback-minlit-store-1m	in	the match object is returned, stored in a table and read later in another function, so it escapes and is built on every runtime
+rpn-eval-100k	out	the row is a source literal, so bun and node answer the split from the engine's split-result cache and never scan; tr in turn runs the split as an iterator without building the parts array
+smallest-factor-1m	in	the result depends on all the work the source asks for and no runtime skips part of it
+split-materialize-1m	out	tr runs the split as an iterator and never builds the parts array; the parts are only read in order
+split-materialize-escape-1m	in	every part escapes, so the parts array is built on every runtime
+split-materialize-store-1m	in	every part is stored, so the parts array is built on every runtime
+split-only-100k	out	both operands are source literals, so bun and node answer the split from the engine's split-result cache and never scan; tr in turn counts the parts without building the array
+split-only-1m	out	both operands are source literals, so bun and node answer the split from the engine's split-result cache and never scan; tr in turn counts the parts without building the array
+split-only-argv-100k	out	tr hits its split-count path and counts the parts without building the array; only the length escapes
+split-only-argv-1m	out	tr hits its split-count path and counts the parts without building the array; only the length escapes
+stack-pop-1m	in	the result depends on all the work the source asks for and no runtime skips part of it
+startup	out	measures process startup, not an algorithm
+str-build-1mb	in	the result depends on all the work the source asks for and no runtime skips part of it
+str-concat-ascii-100k	out	at this size bun's time is mostly JIT warm-up, not the loop
+str-concat-ascii-10m	out	both operands are source literals and only the length of each result is read; bun retires about 5 instructions per iteration against tr's 21, so it does not build each concat the way the source asks
+str-concat-ascii-escape-100k	out	at this size bun's time is mostly JIT warm-up, not the loop
+str-concat-ascii-escape-10m	in	tr and bun both build the loop-invariant concat once before the loop and every result escapes through the ring
+str-concat-ascii-vary-10m	in	the result depends on all the work the source asks for and no runtime skips part of it
+str-replace-100k	in	the result depends on all the work the source asks for and no runtime skips part of it
+str-replace-argv-100k	in	the result depends on all the work the source asks for and no runtime skips part of it
+throw-catch-100k	out	bun captures a stack trace for every new Error and every throw, work the spec does not ask for and tr does not do
+throw-unwind-depth8-1m	out	bun captures a stack trace for every new Error and every throw, work the spec does not ask for and tr does not do
+timer-clear-100k	in	the result depends on all the work the source asks for and no runtime skips part of it
+timer-many-100k	in	the result depends on all the work the source asks for and no runtime skips part of it
+tokenizer-parser-eval-10k	in	the result depends on all the work the source asks for and no runtime skips part of it
