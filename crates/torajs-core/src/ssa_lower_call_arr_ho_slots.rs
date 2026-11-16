@@ -125,13 +125,7 @@ pub(crate) fn lower_reduce_init(
             .and_then(|p| p.get(usize::from(promoted)).copied())
             == Some(acc)
     {
-        let v = ctx.f.append_inst(
-            ctx.cur_block,
-            InstKind::Call(ctx.intrinsics.arr_alloc, vec![Operand::ConstI64(0)]),
-            acc,
-            None,
-        );
-        return Operand::Value(v);
+        return crate::ssa_lower_array_alloc::alloc_empty_for(ctx, id);
     }
     ctx.lower_expr(init)
 }

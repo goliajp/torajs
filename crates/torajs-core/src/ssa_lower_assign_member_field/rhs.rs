@@ -1,7 +1,7 @@
 //! The rhs of a struct field store.
 
 use crate::ast::{Expr, ExprId};
-use crate::ssa::{InstKind, Operand, StructId, Type};
+use crate::ssa::{Operand, StructId, Type};
 use crate::ssa_lower::LowerCtx;
 
 use super::fit;
@@ -36,23 +36,9 @@ pub(super) fn store_rhs(
         sentinel
     } else if let Expr::Array(els) = ctx.ast.get_expr(value)
         && els.is_empty()
-        && matches!(field_ty, Type::Arr(_))
+        && let Type::Arr(arr_id) = field_ty
     {
-        let alloc_fn = if let Type::Arr(arr_id) = field_ty
-            && ctx.arr_layouts[arr_id.0 as usize] == Type::Any
-        {
-            ctx.intrinsics.arr_alloc_any
-        } else {
-            ctx.intrinsics.arr_alloc
-        };
-        let cur_block = ctx.cur_block;
-        let alloc = ctx.f.append_inst(
-            cur_block,
-            InstKind::Call(alloc_fn, vec![Operand::ConstI64(0)]),
-            field_ty,
-            None,
-        );
-        Operand::Value(alloc)
+        crate::ssa_lower_array_alloc::alloc_empty_for(ctx, arr_id)
     } else if field_ty == Type::Any
         && let Some(w) =
             crate::ssa_lower_dstr_iter::try_lower_field_walk(ctx, value, &obj_val, sid, field)

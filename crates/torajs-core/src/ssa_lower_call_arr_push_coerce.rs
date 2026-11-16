@@ -32,14 +32,10 @@ pub(crate) fn coerce_push_value(
         && ctx.arr_layouts[inner.0 as usize] == Type::Substr
         && matches!(ctx.ast.get_expr(arg_eid), crate::ast::Expr::Array(els) if els.is_empty())
     {
-        let cur_block = ctx.cur_block;
-        let v = ctx.f.append_inst(
-            cur_block,
-            InstKind::Call(ctx.intrinsics.arr_alloc, vec![Operand::ConstI64(0)]),
-            elem_ty,
-            None,
+        return (
+            crate::ssa_lower_array_alloc::alloc_empty_for(ctx, inner),
+            true,
         );
-        return (Operand::Value(v), true);
     }
     let mut val = ctx.lower_expr(arg_eid);
     // Chunk 575 — an array value entering a container slot must be
