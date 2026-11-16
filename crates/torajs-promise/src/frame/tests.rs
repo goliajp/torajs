@@ -408,6 +408,7 @@ fn the_trace_reports_the_result_and_only_an_owned_awaiting() {
     }
 }
 
+mod abandon;
 mod module_await;
 mod records;
 mod returns;

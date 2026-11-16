@@ -12,7 +12,7 @@ use crate::layout::{
     CB_FRAME_TAG, CB_INLINE_TAG, Promise, PromiseCb, RX_CLOSURE, RX_NONE, STATE_PENDING,
     as_promise, frame_cell, inline_cell,
 };
-use crate::reaction::candidate::{cycle_candidate, offer_root};
+use crate::reaction::candidate::{FLAG_LIST_EDGE, cycle_candidate, offer_root};
 use torajs_rc::{FLAG_BUFFERED, rc_dec_cell};
 
 unsafe extern "C" {
@@ -163,6 +163,44 @@ unsafe fn free_cell(pp: *mut Promise, on_dead: impl FnMut(*mut Promise)) {
     }
 }
 
+/// Give up on `p`, a pending promise that will never settle: the
+/// reactions in its list would never run, so they are released now, as
+/// its death would release them, rather than keeping alive what they
+/// capture until then. A reaction that captures `p` itself would
+/// otherwise close a ring that only the cycle collector can take.
+/// `p` stays pending with its count, value, bag and own reaction as
+/// they were; a settled `p` is left alone.
+///
+/// # Safety
+/// `p` is a live Promise cell the caller holds a reference on, and
+/// nothing settles it afterwards: a settlement would run over an empty
+/// list, and a rejection would be reported as unhandled. `p` is one no
+/// program code can reach (fetch's kernel promise is one): an async frame
+/// parked on a reachable `p` would be released early.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn __torajs_promise_abandon(p: *mut c_void) {
+    let pp = as_promise(p);
+    unsafe {
+        if (*pp).state != STATE_PENDING || (*pp).callbacks.is_null() {
+            return;
+        }
+        // the tree derived from `pp` is empty from here; marks on its
+        // ancestors stay, a stale mark costs one look
+        (*pp).header.flags &= !FLAG_LIST_EDGE;
+        let mut dead: *mut Promise = ptr::null_mut();
+        release_reactions(pp, |d| {
+            (*d).rx_next = dead as *mut PromiseCb;
+            dead = d;
+        });
+        while !dead.is_null() {
+            let d = dead;
+            dead = (*d).rx_next as *mut Promise;
+            (*d).rx_next = ptr::null_mut();
+            free_chain(d);
+        }
+    }
+}
+
 /// Release the unfired reactions in `pp`'s list, which will never run,
 /// and empty the list. A derived cell the release leaves unreferenced
 /// goes to `on_dead`.
@@ -174,7 +212,11 @@ unsafe fn release_reactions(pp: *mut Promise, mut on_dead: impl FnMut(*mut Promi
         // here; an inline derived cell has its back-pointer to `pp`
         // cut and the list's stake on it let go; a parked async frame
         // the same, its result left pending for good (`frame.rs`).
+        // The list is taken off `pp` first: a release can drop the
+        // last reference to a closure that holds `pp` alive, offer it
+        // as a cycle root and start a collection that walks its list.
         let mut link = (*pp).callbacks;
+        (*pp).callbacks = ptr::null_mut();
         while !link.is_null() {
             if link as usize & CB_INLINE_TAG != 0 {
                 let derived = inline_cell(link);
@@ -205,7 +247,6 @@ unsafe fn release_reactions(pp: *mut Promise, mut on_dead: impl FnMut(*mut Promi
                 link = next;
             }
         }
-        (*pp).callbacks = ptr::null_mut();
     }
 }
 

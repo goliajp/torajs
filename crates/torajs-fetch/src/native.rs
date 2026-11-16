@@ -163,16 +163,18 @@ pub unsafe extern "C" fn __torajs_fetch_abortable(
 }
 
 /// Abort the request whose promise `p` the kernel answered: its socket
-/// closes and `p` stays pending, for the injected `fetch` to reject with
-/// the signal's reason. Answers 1, or 0 when `p` names no request in
-/// flight (it settled, or the host's client sent it).
+/// closes and `p` stays pending for good, for the injected `fetch` to
+/// reject its own promise with the signal's reason; the reactions
+/// waiting on `p` are released, as none of them will ever run. Answers
+/// 1, or 0 when `p` names no request in flight (it settled, or the
+/// host's client sent it).
 ///
 /// # Safety
 ///
-/// `p` is any pointer; it is compared, never read.
+/// `p` is a live promise the caller holds a reference on.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn __torajs_fetch_abort(p: *mut c_void) -> f64 {
-    f64::from(u8::from(client::abort(p)))
+    f64::from(u8::from(unsafe { client::abort(p) }))
 }
 
 /// The promise of the body of the request whose promise `p`

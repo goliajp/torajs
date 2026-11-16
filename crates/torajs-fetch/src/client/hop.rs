@@ -9,8 +9,9 @@ use torajs_syscall::{HttpError, HttpResponse};
 
 use super::url::Resolved;
 use super::{
-    __torajs_promise_reject_taken, __torajs_promise_resolve, __torajs_str_alloc, __torajs_str_drop,
-    __torajs_throw_check, __torajs_throw_take, __torajs_throw_take_tag, __torajs_throw_type_error,
+    __torajs_promise_abandon, __torajs_promise_reject_taken, __torajs_promise_resolve,
+    __torajs_str_alloc, __torajs_str_drop, __torajs_throw_check, __torajs_throw_take,
+    __torajs_throw_take_tag, __torajs_throw_type_error,
 };
 use super::{CONNECT_MS, Fetch, MAX_REDIRECTS, Settle, hop_of, set_hop};
 use crate::{cell, exchange, native};
@@ -45,14 +46,26 @@ pub(super) fn send_to(fetch: Box<Fetch>, bytes: Vec<u8>, then: Then) {
 }
 
 /// Cancel the request `promise` identifies: its socket closes and the
-/// promise stays as it is. False when it settled already.
-pub(crate) fn abort(promise: *mut c_void) -> bool {
+/// promise stays pending for good, its reactions released, as none of
+/// them will ever run. False when it settled already.
+///
+/// # Safety
+/// `promise` is a live promise the caller holds a reference on.
+pub(crate) unsafe fn abort(promise: *mut c_void) -> bool {
     let key = promise as usize;
     let Some(id) = hop_of(key) else {
         return false;
     };
-    // the sinks drop the request, which lets go of the promises
-    torajs_net_rt::abort(id).is_some()
+    // the sinks drop the request, which lets go of the promises; an
+    // outcome already queued goes with them, so nothing settles
+    // `promise` after this
+    if torajs_net_rt::abort(id).is_none() {
+        return false;
+    }
+    // a settled `promise` (the head is in, the body is cut) is left
+    // alone by the callee
+    unsafe { __torajs_promise_abandon(promise) };
+    true
 }
 
 /// A hop's outcome: a redirect to follow, the response, or a failure.

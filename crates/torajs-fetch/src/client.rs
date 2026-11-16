@@ -36,6 +36,7 @@ unsafe extern "C" {
     fn __torajs_promise_resolve(p: *mut c_void, value: i64);
     fn __torajs_promise_reject_taken(p: *mut c_void, tag: i64, value: i64);
     fn __torajs_promise_drop(p: *mut c_void);
+    fn __torajs_promise_abandon(p: *mut c_void);
     fn __torajs_rc_inc(p: *mut c_void);
     fn __torajs_str_drop(s: *mut u8);
     fn __torajs_throw_type_error(msg: *const c_char);
