@@ -1,5 +1,5 @@
 use super::*;
-use torajs_syscall::spawn::PollFd;
+use crate::test_pump::pump;
 
 fn server_feed(parts: &[&[u8]]) -> Vec<Message> {
     let mut inbound = Inbound::new(Side::Server);
@@ -270,24 +270,10 @@ fn a_refused_connection_fails_with_its_errno() {
     assert!(reg.is_idle());
 }
 
-/// One wait as the host loop makes it: arm, `poll`, dispatch. Answers
-/// whether there was anything to wait on.
+/// One wait with the module's loop waiting. Answers whether there was
+/// anything to wait on.
 fn step(reg: &mut Registry) -> bool {
-    let mut fds: Vec<PollFd> = Vec::new();
-    let _ = reg.arm(true, |fd, events| {
-        fds.push(PollFd {
-            fd,
-            events,
-            revents: 0,
-        });
-        (fds.len() - 1) as u32
-    });
-    if fds.is_empty() {
-        return false;
-    }
-    torajs_syscall::spawn::poll(&mut fds).unwrap();
-    reg.dispatch(|slot| fds[slot as usize].revents);
-    true
+    pump(reg, true, false, -1)
 }
 
 fn armed(reg: &mut Registry, waiting: bool) -> u32 {

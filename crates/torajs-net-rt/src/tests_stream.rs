@@ -1,25 +1,10 @@
 use super::*;
+use crate::test_pump::pump;
 use registry::Event;
-use torajs_syscall::spawn::PollFd;
 
-/// One wait as the host loop makes it, with the stream loop waiting.
+/// One wait with the stream loop waiting.
 fn step(reg: &mut Registry) -> bool {
-    reg.stream_waiting = true;
-    let mut fds: Vec<PollFd> = Vec::new();
-    let _ = reg.arm(false, |fd, events| {
-        fds.push(PollFd {
-            fd,
-            events,
-            revents: 0,
-        });
-        (fds.len() - 1) as u32
-    });
-    if fds.is_empty() {
-        return false;
-    }
-    torajs_syscall::spawn::poll(&mut fds).unwrap();
-    reg.dispatch(|slot| fds[slot as usize].revents);
-    true
+    pump(reg, false, true, -1)
 }
 
 fn next_event(reg: &mut Registry) -> Event {
