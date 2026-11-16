@@ -228,10 +228,9 @@ fn expr_default(ast: &Ast, p: &Param) -> bool {
 /// Whether the body of `fn_name` can run parameter `pi`'s default.
 fn body_runs(ast: &Ast, fn_name: &str, params: &[Param], pi: usize) -> bool {
     let nested = fn_name.starts_with("__nested_") || fn_name.starts_with("__closure_");
-    let prior: Vec<&str> = params[..pi].iter().map(|q| q.name.as_str()).collect();
     params[pi]
         .default
-        .is_some_and(|d| movable(ast, d, nested, &prior))
+        .is_some_and(|d| movable(ast, d, nested, &params[..pi]))
 }
 
 /// Whether `p` carries a default that runs: not an absent one (the
@@ -254,17 +253,19 @@ fn runs_default(ast: &Ast, p: &Param) -> bool {
 /// the parameter list and the body seeing the same globals. A later
 /// parameter's name reads, in the guard, the binding a later guard
 /// declares, which throws as §10.2.11 has it.
-fn movable(ast: &Ast, d: ExprId, nested: bool, prior: &[&str]) -> bool {
-    use crate::ast::apply_args_materialize::composite;
-    use crate::ast::desugar_with::walk::expr_children;
-    let name = |n: &str| !nested || prior.contains(&n) || n == "arguments";
-    match ast.get_expr(d) {
-        Expr::Number(_) | Expr::String(_) | Expr::Bool(_) | Expr::Null => true,
-        Expr::Ident(n) => name(n),
-        Expr::Closure { captures, .. } => captures.iter().all(|n| name(n)),
-        e if composite(e) || matches!(e, Expr::Assign { .. } | Expr::PostIncr { .. }) => {
-            (expr_children(ast, d).into_iter()).all(|c| movable(ast, c, nested, prior))
-        }
-        _ => false,
-    }
+fn movable(ast: &Ast, d: ExprId, nested: bool, prior: &[Param]) -> bool {
+    use crate::ast::apply_args_materialize::{CalleeReads, LiteralForm, Outer, runs_in_callee};
+    let (names, outer): (Vec<String>, _) = if nested {
+        let own = prior.iter().map(|q| q.name.clone());
+        (own.chain(["arguments".to_string()]).collect(), Outer::None)
+    } else {
+        (Vec::new(), Outer::All)
+    };
+    let reads = CalleeReads {
+        names: &names,
+        outer,
+        form: LiteralForm::Closure,
+        own_frame: true,
+    };
+    runs_in_callee(ast, d, &reads)
 }

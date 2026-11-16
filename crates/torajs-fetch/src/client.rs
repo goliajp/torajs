@@ -36,6 +36,7 @@ unsafe extern "C" {
     fn __torajs_promise_resolve(p: *mut c_void, value: i64);
     fn __torajs_promise_reject_taken(p: *mut c_void, tag: i64, value: i64);
     fn __torajs_promise_drop(p: *mut c_void);
+    fn __torajs_promise_abandon(p: *mut c_void);
     fn __torajs_rc_inc(p: *mut c_void);
     fn __torajs_str_drop(s: *mut u8);
     fn __torajs_throw_type_error(msg: *const c_char);
@@ -63,7 +64,7 @@ pub(crate) enum Settle {
 thread_local! {
     /// The requests in flight on this thread, each by its promise (the
     /// key) and the handle of its current hop.
-    static INFLIGHT: RefCell<Vec<(usize, u32)>> = const { RefCell::new(Vec::new()) };
+    static INFLIGHT: RefCell<Vec<(usize, u64)>> = const { RefCell::new(Vec::new()) };
     /// The body promise of the abortable request started last, by its
     /// key, one reference for [`body_of`] to hand over.
     static BODY: RefCell<(usize, usize)> = const { RefCell::new((0, 0)) };
@@ -89,12 +90,12 @@ pub(crate) unsafe fn body_of(promise: *mut c_void) -> *mut c_void {
 }
 
 /// The handle of the hop the request `key` is on, if it is in flight.
-fn hop_of(key: usize) -> Option<u32> {
+fn hop_of(key: usize) -> Option<u64> {
     INFLIGHT.with_borrow(|v| v.iter().find(|e| e.0 == key).map(|e| e.1))
 }
 
 /// Record that the request `key` is on the hop `id`.
-fn set_hop(key: usize, id: u32) {
+fn set_hop(key: usize, id: u64) {
     INFLIGHT.with_borrow_mut(|v| match v.iter_mut().find(|e| e.0 == key) {
         Some(e) => e.1 = id,
         None => v.push((key, id)),
@@ -283,6 +284,6 @@ unsafe fn in_flight(fetch: &mut Fetch, repr: u8) -> *mut c_void {
     let promise = unsafe { __torajs_frame_result_alloc(i64::from(repr)) };
     unsafe { __torajs_rc_inc(promise) };
     fetch.promise = promise;
-    set_hop(promise as usize, u32::MAX);
+    set_hop(promise as usize, 0);
     promise
 }

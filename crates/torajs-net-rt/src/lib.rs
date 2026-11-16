@@ -165,7 +165,7 @@ pub unsafe extern "C" fn __torajs_net_listen(host: *const u8, port: f64, backlog
         return NEEDS_LOOKUP;
     };
     match registry().listen(addr, port as u16, backlog as i32) {
-        Ok(id) => f64::from(id),
+        Ok(id) => id as f64,
         Err(e) => errno_answer(e),
     }
 }
@@ -178,14 +178,14 @@ pub unsafe extern "C" fn __torajs_net_connect(host: *const u8, port: f64) -> f64
         return NEEDS_LOOKUP;
     };
     match registry().connect(addr, port as u16) {
-        Ok(id) => f64::from(id),
+        Ok(id) => id as f64,
         Err(e) => errno_answer(e),
     }
 }
 
 #[unsafe(no_mangle)]
 pub extern "C" fn __torajs_net_local_port(id: f64) -> f64 {
-    match registry().local_port(id as u32) {
+    match registry().local_port(id as u64) {
         Ok(port) => f64::from(port),
         Err(e) => errno_answer(e),
     }
@@ -213,7 +213,7 @@ pub unsafe extern "C" fn __torajs_net_head(
     } else {
         1
     };
-    match registry().head(id as u32, status, a, b, &fields, framing) {
+    match registry().head(id as u64, status, a, b, &fields, framing) {
         Ok(left) => left as f64,
         Err(HeadError::Gone) => GONE,
         Err(HeadError::Refused) => REFUSED,
@@ -221,7 +221,7 @@ pub unsafe extern "C" fn __torajs_net_head(
 }
 
 fn sent(id: f64, bytes: &[u8], flags: u32) -> f64 {
-    let left = registry().send(id as u32, bytes, flags & CHUNK != 0, flags & LAST != 0);
+    let left = registry().send(id as u64, bytes, flags & CHUNK != 0, flags & LAST != 0);
     left.map_or(GONE, |n| n as f64)
 }
 
@@ -247,7 +247,7 @@ pub unsafe extern "C" fn __torajs_net_send_bytes(id: f64, data: AnyValue, flags:
 
 #[unsafe(no_mangle)]
 pub extern "C" fn __torajs_net_close(id: f64) -> f64 {
-    registry().close(id as u32);
+    registry().close(id as u64);
     0.0
 }
 
@@ -257,21 +257,21 @@ pub extern "C" fn __torajs_net_close(id: f64) -> f64 {
 ///
 /// # Safety
 /// The microtask runtime must be usable.
-pub unsafe fn request(req: Request<'_>, sink: Sink) -> u32 {
+pub unsafe fn request(req: Request<'_>, sink: Sink) -> u64 {
     unsafe { install() };
     registry().request(req, sink)
 }
 
 /// Cancel the request [`request`] answered `id` for: its socket closes
 /// at once and its sinks come back uncalled. `None` once they ran.
-pub fn abort(id: u32) -> Option<Cancelled> {
+pub fn abort(id: u64) -> Option<Cancelled> {
     registry().abort(id)
 }
 
 /// Send the body of the request on `id`, whose head reached its sink
 /// as [`Arrival::Head`], to `sink`, from a later ready job; `sink`
 /// comes back when `id` names no such request.
-pub fn attach_body(id: u32, sink: BodySink) -> Option<BodySink> {
+pub fn attach_body(id: u64, sink: BodySink) -> Option<BodySink> {
     registry().attach_body(id, sink)
 }
 

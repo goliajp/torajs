@@ -12,7 +12,7 @@ use crate::layout::{
     CB_FRAME_TAG, CB_INLINE_TAG, Promise, PromiseCb, RX_CLOSURE, RX_NONE, STATE_PENDING,
     as_promise, frame_cell, inline_cell,
 };
-use crate::reaction::candidate::{cycle_candidate, offer_root};
+use crate::reaction::candidate::{FLAG_LIST_EDGE, cycle_candidate, offer_root};
 use torajs_rc::{FLAG_BUFFERED, rc_dec_cell};
 
 unsafe extern "C" {
@@ -121,46 +121,9 @@ unsafe fn released_alive(pp: *mut Promise) {
 /// [`free_chain`] collects such cells on a stack rather than in nested
 /// calls.
 #[inline(always)]
-unsafe fn free_cell(pp: *mut Promise, mut on_dead: impl FnMut(*mut Promise)) {
+unsafe fn free_cell(pp: *mut Promise, on_dead: impl FnMut(*mut Promise)) {
     unsafe {
-        // Unfired reactions in this cell's list: a heap record is
-        // freed, its block released through its `ops` and the block's
-        // stake on its derived promise let go here; an inline
-        // derived cell has its back-pointer to this dying cell cut
-        // and the list's stake on it let go; a parked async frame the
-        // same, its result left pending for good (`frame.rs`).
-        let mut link = (*pp).callbacks;
-        while !link.is_null() {
-            if link as usize & CB_INLINE_TAG != 0 {
-                let derived = inline_cell(link);
-                link = (*derived).rx_next;
-                (*derived).rx_source = ptr::null_mut();
-                if rc_dec_cell(derived as *mut c_void) {
-                    on_dead(derived);
-                } else {
-                    (*derived).rx_next = ptr::null_mut();
-                    released_alive(derived);
-                }
-            } else if link as usize & CB_FRAME_TAG != 0 {
-                let frame = frame_cell(link);
-                link = (*frame).next;
-                crate::frame::source_died(frame);
-            } else {
-                let r = link;
-                let next = (*r).next;
-                let held = ((*(*r).ops).release)((*r).arg) as *mut Promise;
-                if !held.is_null() {
-                    if rc_dec_cell(held as *mut c_void) {
-                        on_dead(held);
-                    } else {
-                        released_alive(held);
-                    }
-                }
-                free(r as *mut c_void, core::mem::size_of::<PromiseCb>());
-                link = next;
-            }
-        }
-        (*pp).callbacks = ptr::null_mut();
+        release_reactions(pp, on_dead);
         // An unfired inline reaction this cell carries: release an
         // owned closure env. Its `rx_source` is a back-pointer, not
         // a stake — a queued reaction, the only kind that holds its
@@ -197,6 +160,93 @@ unsafe fn free_cell(pp: *mut Promise, mut on_dead: impl FnMut(*mut Promise)) {
             __torajs_cycle_unbuffer(pp as *mut c_void);
         }
         promise_release_(pp);
+    }
+}
+
+/// Give up on `p`, a pending promise that will never settle: the
+/// reactions in its list would never run, so they are released now, as
+/// its death would release them, rather than keeping alive what they
+/// capture until then. A reaction that captures `p` itself would
+/// otherwise close a ring that only the cycle collector can take.
+/// `p` stays pending with its count, value, bag and own reaction as
+/// they were; a settled `p` is left alone.
+///
+/// # Safety
+/// `p` is a live Promise cell the caller holds a reference on, and
+/// nothing settles it afterwards: a settlement would run over an empty
+/// list, and a rejection would be reported as unhandled. `p` is one no
+/// program code can reach (fetch's kernel promise is one): an async frame
+/// parked on a reachable `p` would be released early.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn __torajs_promise_abandon(p: *mut c_void) {
+    let pp = as_promise(p);
+    unsafe {
+        if (*pp).state != STATE_PENDING || (*pp).callbacks.is_null() {
+            return;
+        }
+        // the tree derived from `pp` is empty from here; marks on its
+        // ancestors stay, a stale mark costs one look
+        (*pp).header.flags &= !FLAG_LIST_EDGE;
+        let mut dead: *mut Promise = ptr::null_mut();
+        release_reactions(pp, |d| {
+            (*d).rx_next = dead as *mut PromiseCb;
+            dead = d;
+        });
+        while !dead.is_null() {
+            let d = dead;
+            dead = (*d).rx_next as *mut Promise;
+            (*d).rx_next = ptr::null_mut();
+            free_chain(d);
+        }
+    }
+}
+
+/// Release the unfired reactions in `pp`'s list, which will never run,
+/// and empty the list. A derived cell the release leaves unreferenced
+/// goes to `on_dead`.
+#[inline(always)]
+unsafe fn release_reactions(pp: *mut Promise, mut on_dead: impl FnMut(*mut Promise)) {
+    unsafe {
+        // A heap record is freed, its block released through its
+        // `ops` and the block's stake on its derived promise let go
+        // here; an inline derived cell has its back-pointer to `pp`
+        // cut and the list's stake on it let go; a parked async frame
+        // the same, its result left pending for good (`frame.rs`).
+        // The list is taken off `pp` first: a release can drop the
+        // last reference to a closure that holds `pp` alive, offer it
+        // as a cycle root and start a collection that walks its list.
+        let mut link = (*pp).callbacks;
+        (*pp).callbacks = ptr::null_mut();
+        while !link.is_null() {
+            if link as usize & CB_INLINE_TAG != 0 {
+                let derived = inline_cell(link);
+                link = (*derived).rx_next;
+                (*derived).rx_source = ptr::null_mut();
+                if rc_dec_cell(derived as *mut c_void) {
+                    on_dead(derived);
+                } else {
+                    (*derived).rx_next = ptr::null_mut();
+                    released_alive(derived);
+                }
+            } else if link as usize & CB_FRAME_TAG != 0 {
+                let frame = frame_cell(link);
+                link = (*frame).next;
+                crate::frame::source_died(frame);
+            } else {
+                let r = link;
+                let next = (*r).next;
+                let held = ((*(*r).ops).release)((*r).arg) as *mut Promise;
+                if !held.is_null() {
+                    if rc_dec_cell(held as *mut c_void) {
+                        on_dead(held);
+                    } else {
+                        released_alive(held);
+                    }
+                }
+                free(r as *mut c_void, core::mem::size_of::<PromiseCb>());
+                link = next;
+            }
+        }
     }
 }
 

@@ -4,7 +4,7 @@ import { existsSync } from "fs";
 
 console.log(typeof process.pid, process.pid > 0);
 const exe = process.execPath;
-console.log(exe.startsWith("/"), existsSync(exe));
+console.log(exe.startsWith("/") || exe.substring(1, 2) === ":", existsSync(exe));
 console.log(process.execArgv.length);
 console.log(process.exitCode);
 

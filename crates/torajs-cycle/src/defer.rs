@@ -78,6 +78,16 @@ pub(crate) fn defer_push(p: *mut c_void) {
     let buf = D_LIST.load(Ordering::Relaxed);
     unsafe { *buf.add(len as usize) = p };
     D_LEN.store(len + 1, Ordering::Relaxed);
+    #[cfg(torajs_census)]
+    {
+        let tag = unsafe { (*(p as *const HeapHeader)).type_tag };
+        let code = if tag == TAG_CLOSURE {
+            unsafe { *((p as *const u8).add(torajs_abi::closure::FN_ADDR_OFF) as *const u64) }
+        } else {
+            0
+        };
+        crate::collect::census::corpse(tag, code);
+    }
 }
 
 /// Run the deferred Free step over everything `collect_white` swept
@@ -93,6 +103,8 @@ pub(crate) unsafe fn finalize_all() {
     if len == 0 {
         return;
     }
+    #[cfg(torajs_census)]
+    crate::collect::census::corpses_in_collect(u64::from(len));
     let buf = D_LIST.load(Ordering::Relaxed);
     // Pass A — pre-free work while EVERY corpse is still allocated.
     for i in 0..len as usize {

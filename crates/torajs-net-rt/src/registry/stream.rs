@@ -20,6 +20,7 @@ use torajs_syscall::net::{self, Connect, Name, Shutdown};
 use torajs_syscall::spawn::EAGAIN;
 use torajs_syscall::{Errno, close};
 
+use super::slab::slot_of;
 use super::{EINTR, Event, Handle, Kind, Registry};
 use crate::inbound::Side;
 use crate::stats;
@@ -69,23 +70,26 @@ impl Registry {
         }
     }
 
-    fn add_stream(&mut self, fd: i32, kind: Kind) -> u32 {
+    fn add_stream(&mut self, fd: i32, kind: Kind) -> u64 {
         let id = self.add(fd, kind, Side::Server);
-        let at = self.handles.len() - 1;
-        self.handles[at].stream = Some(Stream::default());
+        self.make_stream(slot_of(id));
         id
     }
 
-    /// Listen for byte streams: the connections accepted are streams.
-    pub fn stream_listen(&mut self, addr: [u8; 4], port: u16, backlog: i32) -> Result<u32, Errno> {
-        let id = self.listen(addr, port, backlog)?;
-        let at = self.handles.len() - 1;
+    fn make_stream(&mut self, at: usize) {
         self.handles[at].stream = Some(Stream::default());
+        self.handles.recount(at);
+    }
+
+    /// Listen for byte streams: the connections accepted are streams.
+    pub fn stream_listen(&mut self, addr: [u8; 4], port: u16, backlog: i32) -> Result<u64, Errno> {
+        let id = self.listen(addr, port, backlog)?;
+        self.make_stream(slot_of(id));
         Ok(id)
     }
 
     /// Open a byte stream; `Connected` follows once it is up.
-    pub fn stream_connect(&mut self, addr: [u8; 4], port: u16) -> Result<u32, Errno> {
+    pub fn stream_connect(&mut self, addr: [u8; 4], port: u16) -> Result<u64, Errno> {
         let fd = net::socket_tcp_v4()?;
         let started = net::connect_nonblock(fd, addr, port);
         stats::io(&started);
@@ -106,7 +110,7 @@ impl Registry {
 
     /// An accepted connection of the listener at `at`: a stream when
     /// the listener is one.
-    pub(super) fn add_accepted(&mut self, conn: i32, at: usize) -> u32 {
+    pub(super) fn add_accepted(&mut self, conn: i32, at: usize) -> u64 {
         let from = self.handles[at].id;
         let stream = self.handles[at].stream.is_some();
         let id = if stream {
@@ -120,14 +124,14 @@ impl Registry {
     }
 
     /// The IPv4 address and port of one end of the socket `id`.
-    pub fn address(&self, id: u32, end: Name) -> Result<([u8; 4], u16), Errno> {
+    pub fn address(&self, id: u64, end: Name) -> Result<([u8; 4], u16), Errno> {
         let at = self.at(id).ok_or(Errno(9))?;
         net::address_v4(self.handles[at].fd, end)
     }
 
     /// End the stream's writing side once its output is written.
     /// False for a handle that is gone.
-    pub fn stream_end(&mut self, id: u32) -> bool {
+    pub fn stream_end(&mut self, id: u64) -> bool {
         let Some(at) = self.at(id) else {
             return false;
         };
@@ -141,11 +145,12 @@ impl Registry {
 
     /// Drop the stream now, with whatever output is still queued; it
     /// produces no more events.
-    pub fn stream_destroy(&mut self, id: u32) {
+    pub fn stream_destroy(&mut self, id: u64) {
         if let Some(at) = self.at(id) {
             let h = &mut self.handles[at];
             h.out.clear();
             h.closing = true;
+            self.handles.recount(at);
         }
         self.reap();
     }
@@ -160,12 +165,10 @@ impl Registry {
             return;
         };
         if s.end_asked && !s.shut && h.out.is_empty() && !connecting && !h.closing {
-            let shut = net::shutdown(h.fd, Shutdown::Write);
-            stats::io(&shut);
+            // a failed shutdown (the peer reset first) is not reported:
+            // the end completes and the next read reports the reset
+            stats::io(&net::shutdown(h.fd, Shutdown::Write));
             s.shut = true;
-            if let Err(Errno(e)) = shut {
-                return self.fail(at, e);
-            }
             let (id, taken) = (h.id, s.taken);
             self.stream_ready.push_back(Event::Finished { id, taken });
         }

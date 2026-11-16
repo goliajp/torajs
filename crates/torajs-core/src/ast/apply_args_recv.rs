@@ -93,7 +93,9 @@ pub(super) fn collect_factory_classes(ast: &Ast) -> HashMap<String, String> {
 ///    own method without defaults, or a plain value field, means NO
 ///    padding (honest beats a wrong default).
 /// 3. **The name-keyed table**, for receivers neither of the above
-///    can pin down.
+///    can pin down. The receiver may be no instance of any class
+///    declaring the name, so only what the callee cannot fill itself
+///    is padded ([`callee_fills`]); the flag says this source answered.
 // five independent lookup tables built by the caller pass
 #[allow(clippy::too_many_arguments)]
 pub(super) fn member_call_defaults(
@@ -105,26 +107,152 @@ pub(super) fn member_call_defaults(
     factories: &HashMap<String, String>,
     fn_defaults: &HashMap<String, Vec<Option<ExprId>>>,
     method_defaults: &HashMap<String, Vec<Option<ExprId>>>,
-) -> Option<Vec<Option<ExprId>>> {
+) -> Option<(Vec<Option<ExprId>>, bool)> {
     if let Some(class) = receiver_class(ast, obj, recv_class, factories)
         && let Some(d) = fn_defaults.get(&format!("__cm_{class}__{name}"))
     {
         // `__cm_C__M`'s first param is the `__this` receiver, which no
         // Member call site passes — same slice the name-keyed merge takes.
-        return d.get(1..).map(<[Option<ExprId>]>::to_vec);
+        return d.get(1..).map(|d| (d.to_vec(), false));
     }
     let own = match ast.get_expr(obj) {
         Expr::Ident(recv) => recv_fields.get(recv),
         _ => None,
     };
+    let by_name = || method_defaults.get(name).map(|d| (d.clone(), true));
     match own {
         Some(fields) => match fields.get(name) {
-            Some(Some(fname)) => fn_defaults.get(fname).cloned(),
+            Some(Some(fname)) => fn_defaults.get(fname).map(|d| (d.clone(), false)),
             Some(None) => None,
-            None => method_defaults.get(name).cloned(),
+            None => by_name(),
         },
-        None => method_defaults.get(name).cloned(),
+        None => by_name(),
     }
+}
+
+/// The defaults a call site still pads when it cannot tell which
+/// function it reaches (a name-keyed table row, the member-call shape
+/// a by-name `__cm_` rewrite keeps aside): a literal and the absent
+/// placeholder are left to the callee, whose every entry binds them
+/// itself (the boxed adapter's and the direct call's `DfltLit`, or
+/// nothing to bind), so a receiver of no such class never sees them.
+/// Any other default still pads. `None` when nothing is left to pad.
+pub(super) fn callee_fills(
+    ast: &Ast,
+    defaults: Vec<Option<ExprId>>,
+) -> Option<Vec<Option<ExprId>>> {
+    let mut kept: Vec<Option<ExprId>> = (defaults.into_iter())
+        .map(|d| d.filter(|&d| !callee_binds(ast, d)))
+        .collect();
+    while kept.last().is_some_and(Option::is_none) {
+        kept.pop();
+    }
+    (!kept.is_empty()).then_some(kept)
+}
+
+/// Whether every entry of a function binds default `d` itself.
+fn callee_binds(ast: &Ast, d: ExprId) -> bool {
+    super::apply_args_materialize::is_absent_default(ast, d)
+        || crate::ssa_lower_boxed_entry::DfltLit::of_default(ast, d).is_some()
+}
+
+/// A function the name-keyed table is built from: the method name, the
+/// function, and its defaults as a member call passes them (a class
+/// method's without its receiver).
+pub(super) type MethodRow = (String, String, Vec<Option<ExprId>>);
+
+/// Every function a call may reach binds itself what [`callee_fills`]
+/// took off `row`: at each dropped position its own default is a
+/// literal, the placeholder, or none. A name-keyed row (`rows` given)
+/// may reach every function the table merged under `name`; the
+/// member-call shape a by-name rewrite keeps aside (`rewrite`, the
+/// rewritten call) reaches the `__cm_C__name` that call names, or each
+/// owner behind its `__dispatch_name`.
+#[cfg(debug_assertions)]
+pub(super) fn assert_dropped_fill(
+    ast: &Ast,
+    name: &str,
+    (row, kept): (&[Option<ExprId>], Option<&[Option<ExprId>]>),
+    (rows, rewrite): (Option<&[MethodRow]>, Option<ExprId>),
+    fn_defaults: &HashMap<String, Vec<Option<ExprId>>>,
+) {
+    let dropped: Vec<usize> = (row.iter().enumerate())
+        .filter(|&(i, d)| d.is_some() && kept.and_then(|k| k.get(i)).is_none_or(Option::is_none))
+        .map(|(i, _)| i)
+        .collect();
+    let mut owners: Vec<(String, &[Option<ExprId>])> = (rows.into_iter().flatten())
+        .filter(|(m, _, _)| m == name)
+        .map(|(_, f, d)| (f.clone(), &d[..]))
+        .collect();
+    if let Some(call) = rewrite {
+        let Expr::Call { callee, .. } = ast.get_expr(call) else {
+            panic!("the by-name rewrite {call:?} is no call");
+        };
+        let Expr::Ident(target) = ast.get_expr(*callee) else {
+            panic!("the by-name rewrite {call:?} names no function");
+        };
+        let targets = match target.strip_prefix("__dispatch_") {
+            Some(m) => (ast
+                .method_owners
+                .get(m)
+                .expect("a dispatched method's owners"))
+            .iter()
+            .map(|c| format!("__cm_{c}__{m}"))
+            .collect(),
+            None => {
+                assert!(
+                    target.starts_with("__cm_"),
+                    "the by-name rewrite calls {target}"
+                );
+                vec![target.clone()]
+            }
+        };
+        for t in targets {
+            let d = fn_defaults
+                .get(&t)
+                .map_or(&[][..], |d| d.get(1..).unwrap_or_default());
+            owners.push((t, d));
+        }
+    }
+    for (owner, d) in owners {
+        for &i in &dropped {
+            let own = d.get(i).copied().flatten();
+            assert!(
+                own.is_none_or(|d| callee_binds(ast, d)),
+                "{owner} needs its default {i} from the call site"
+            );
+        }
+    }
+}
+
+/// Alias map: `let f = __closure_N` (or `Closure{fn_name:__closure_N}`)
+/// means a call to `f(...)` should adopt `__closure_N`'s defaults.
+/// Without this, arrow fns with default params silently lose them at the
+/// call site since the FnDecl is keyed by the synthetic closure name.
+/// Hoisted generator expressions (`__genexpr_N`) join
+/// via both binding shapes — `let f = <genexpr>` and the test262
+/// staple `var f; f = function*(...) {...}` (top-level assign).
+pub(super) fn let_aliases(ast: &Ast) -> HashMap<String, String> {
+    let mut let_alias: HashMap<String, String> = HashMap::new();
+    for s in &ast.stmts {
+        match s {
+            Stmt::LetDecl { name, init, .. } => {
+                if let Some(t) = super::apply_args::synthetic_fn_ident(ast.get_expr(*init)) {
+                    let_alias.insert(name.clone(), t);
+                }
+            }
+            Stmt::Expr(eid) => {
+                if let Expr::Assign { target, value } = ast.get_expr(*eid)
+                    && let Expr::Ident(name) = ast.get_expr(*target)
+                    && let Some(t) = super::apply_args::synthetic_fn_ident(ast.get_expr(*value))
+                {
+                    let_alias.insert(name.clone(), t);
+                }
+            }
+            _ => {}
+        }
+    }
+    let_alias
 }
 
 /// Receiver ground truth for the Member-arm padding gate: walk every

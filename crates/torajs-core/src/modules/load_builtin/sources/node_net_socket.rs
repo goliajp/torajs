@@ -28,10 +28,12 @@ export class Socket extends EventEmitter {
   // the kernels closed it while its end was still held (paused)
   __closeHeld: boolean = false;
   __needDrain: boolean = false;
-  // write callbacks whose bytes the socket has not taken yet, each with
+  // write callbacks not called yet, in write order, each with
   // the count of bytes written once its own are
   __pending: ((err?: Error | null) => void)[] = [];
   __pendingAt: number[] = [];
+  // the most bytes known to be with the kernel
+  __inKernel: number = 0;
   __early: any[] = [];
   __encoding: string | null = null;
   __carry: Uint8Array | null = null;
@@ -154,17 +156,17 @@ export class Socket extends EventEmitter {
     } else {
       throw new TypeError("The \"chunk\" argument must be of type string or an instance of Buffer or Uint8Array");
     }
+    // every callback queues so they run in write order (an earlier one
+    // may wait on a drain still on its way); `left` 0 means all bytes so
+    // far are with the kernel, and the tick settles up to this write only
     if (typeof done === "function") {
-      // the callback waits until its bytes are with the kernel, or
-      // for the error of a write that failed (`left` is __GONE)
-      if (left !== 0) {
-        this.__pending.push(done);
-        this.__pendingAt.push(this.bytesWritten);
-      } else {
-        __tick(() => {
-          done(null);
-        });
-      }
+      this.__pending.push(done);
+      this.__pendingAt.push(this.bytesWritten);
+    }
+    if (left === 0) {
+      const at = this.bytesWritten;
+      this.__inKernel = at;
+      if (typeof done === "function") __tick(() => this.__settle(null, at));
     }
     if (left !== __GONE && left >= __HIGH_WATER) {
       this.__needDrain = true;
@@ -176,6 +178,7 @@ export class Socket extends EventEmitter {
   // the socket has taken `taken` bytes, all that was queued when the
   // kernels saw its output empty
   __drained(taken: number): void {
+    if (taken > this.__inKernel) this.__inKernel = taken;
     this.__settle(null, taken);
     if (!this.__needDrain) return;
     this.__needDrain = false;
@@ -185,6 +188,7 @@ export class Socket extends EventEmitter {
   // the FIN went, after everything written: `finish` comes on a tick,
   // after the callbacks of writes the socket took at once
   __finished(taken: number): void {
+    if (taken > this.__inKernel) this.__inKernel = taken;
     __tick(() => {
       if (this.destroyed) return;
       this.__settle(null, taken);
@@ -233,8 +237,13 @@ export class Socket extends EventEmitter {
     this.writable = false;
     if (this.__id >= 0 && __sockets.delete(this.__id)) __torajs_net_stream_destroy(this.__id);
     const e = err === undefined ? null : err;
-    if (this.__pending.length > 0) this.__settle(new __NetError("Cannot call write after a stream was destroyed", "ERR_STREAM_DESTROYED"), 0);
+    // after the caller returns, as Node's: writes already with the
+    // kernel succeeded, the rest fail
     __tick(() => {
+      if (this.__pending.length > 0) {
+        this.__settle(null, this.__inKernel);
+        this.__settle(new __NetError("Cannot call write after a stream was destroyed", "ERR_STREAM_DESTROYED"), 0);
+      }
       this.__closed(e);
     });
     return this;

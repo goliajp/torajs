@@ -41,7 +41,7 @@ pub(super) fn fn_value_conv(
     for (pi, p) in params.iter().enumerate() {
         let mut prior = closure_params(params, pi, later);
         prior.extend(scope.iter().cloned());
-        if let Some(d) = converting_default(ast, p, global_fns, &prior) {
+        if let Some(d) = converting_default(ast, p, &lane, &prior) {
             conv.push((pi, p.name.clone(), Conv::Any(d)));
         } else if let Some(d) = lane.moved_default(ast, (params, pi), &prior) {
             conv.push((pi, p.name.clone(), Conv::Any(d)));

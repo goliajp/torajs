@@ -21,9 +21,11 @@ use crate::ast::{Ast, Expr, ExprId, Stmt};
 /// * the T-28 pad count — the demoted re-check typed the alt node; a
 ///   miss leaves `d.m()` with missing any-params reading garbage
 ///   registers (the struct-method pad miss).
-/// * the default pad's source argc — the call's own entry counted
-///   the receiver the `__cm_` form passes as its first argument, so
-///   `o.m(1)` on `m(a, b = 5)` answered `arguments.length` 2.
+/// * the default pad's records — the call's own entries counted the
+///   receiver the `__cm_` form passes as its first argument (`o.m(1)`
+///   on `m(a, b = 5)` answered `arguments.length` 2) and named its
+///   positions, and the alt pads only the defaults its callee cannot
+///   bind itself (`apply_args_recv::callee_fills`).
 pub(crate) fn carry_demoted(
     c: &mut crate::check::Checker,
     owned_ast: &mut Ast,
@@ -36,6 +38,10 @@ pub(crate) fn carry_demoted(
     match owned_ast.default_padded_argc.get(&alt).copied() {
         Some(n) => owned_ast.default_padded_argc.insert(call, n),
         None => owned_ast.default_padded_argc.remove(&call),
+    };
+    match owned_ast.default_undefined_slots.get(&alt).cloned() {
+        Some(s) => owned_ast.default_undefined_slots.insert(call, s),
+        None => owned_ast.default_undefined_slots.remove(&call),
     };
 }
 
@@ -72,10 +78,12 @@ pub(crate) fn carry_type_args(
 /// shape already; the ones it kept may still demote in the clone, whose
 /// receiver can type another way (a class parameter widened to `any`).
 pub(crate) fn carry_speculative(owned_ast: &mut Ast, id_map: &[(ExprId, ExprId)]) {
-    let alts: Vec<(ExprId, ExprId)> = (id_map.iter())
-        .filter_map(|&(old, new)| (owned_ast.speculative_cm_rewrites.get(&old)).map(|&a| (new, a)))
+    let alts: Vec<(ExprId, ExprId, ExprId)> = (id_map.iter())
+        .filter_map(|&(old, new)| {
+            (owned_ast.speculative_cm_rewrites.get(&old)).map(|&a| (old, new, a))
+        })
         .collect();
-    for (new, alt) in alts {
+    for (old, new, alt) in alts {
         let Expr::Call { callee, .. } = owned_ast.get_expr(alt) else {
             continue;
         };
@@ -93,6 +101,7 @@ pub(crate) fn carry_speculative(owned_ast: &mut Ast, id_map: &[(ExprId, ExprId)]
             continue;
         };
         let rest = rest.to_vec();
+        let rest = alt_args(owned_ast, old, rest);
         let member = owned_ast.add_expr(Expr::Member { obj: recv, name });
         owned_ast.set_expr_span(member, member_span);
         let call = owned_ast.add_expr(Expr::Call {
@@ -102,6 +111,41 @@ pub(crate) fn carry_speculative(owned_ast: &mut Ast, id_map: &[(ExprId, ExprId)]
         owned_ast.set_expr_span(call, owned_ast.expr_spans[new.0 as usize]);
         owned_ast.speculative_cm_rewrites.insert(new, call);
     }
+}
+
+/// The clone's user arguments `rest` (the rewrite `old`'s, receiver
+/// apart) as the alt carries them: of the class's defaults the rewrite
+/// padded, the literal and absent ones come off again, since the alt
+/// leaves those to its callee (`apply_args_recv::callee_fills`). The
+/// rewrite's own pad records say which positions it padded — the
+/// source-written argc (receiver counted) and the positions where a
+/// written `undefined` took a default, which get an `undefined` back.
+fn alt_args(ast: &mut Ast, old: ExprId, mut rest: Vec<ExprId>) -> Vec<ExprId> {
+    use crate::ssa_lower_boxed_entry::DfltLit;
+    let written = (ast.default_padded_argc.get(&old)).map_or(rest.len(), |w| w.saturating_sub(1));
+    let slots = ast
+        .default_undefined_slots
+        .get(&old)
+        .cloned()
+        .unwrap_or_default();
+    let absent =
+        |ast: &Ast, e: ExprId| crate::ast::apply_args_materialize::is_absent_default(ast, e);
+    for (u, arg) in rest.iter_mut().enumerate() {
+        let padded = u >= written || slots.contains(&(u + 1));
+        if padded && !absent(ast, *arg) && DfltLit::of_default(ast, *arg).is_some() {
+            let span = ast.expr_spans[arg.0 as usize];
+            *arg = ast.add_expr(Expr::Ident("undefined".into()));
+            ast.set_expr_span(*arg, span);
+            if u >= written {
+                // a missing argument's hole, as `apply_default_args` mints it
+                ast.arity_hole_args.insert(*arg);
+            }
+        }
+    }
+    while rest.len() > written && rest.last().is_some_and(|&a| absent(ast, a)) {
+        rest.pop();
+    }
+    rest
 }
 
 /// A generic specialization's name suffix and type substitution.

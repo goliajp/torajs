@@ -1,0 +1,29 @@
+true true
+true true
+1
+TypeError ERR_INVALID_FILE_URL_PATH "File URL path must be absolute"
+TypeError ERR_INVALID_FILE_URL_PATH "File URL path must be absolute"
+TypeError ERR_INVALID_FILE_URL_PATH "File URL path must be absolute"
+TypeError ERR_INVALID_FILE_URL_PATH "File URL path must be absolute"
+TypeError ERR_INVALID_FILE_URL_PATH "File URL path must be absolute"
+TypeError ERR_INVALID_FILE_URL_PATH "File URL path must be absolute"
+TypeError ERR_INVALID_FILE_URL_PATH "File URL path must not include encoded \\ or / characters"
+TypeError ERR_INVALID_FILE_URL_PATH "File URL path must not include encoded \\ or / characters"
+TypeError ERR_INVALID_URL_SCHEME "The URL must be of scheme file"
+TypeError ERR_INVALID_URL_SCHEME "The URL must be of scheme file"
+"\\\\host\\a"
+TypeError ERR_INVALID_URL "Invalid URL"
+URIError undefined "URI malformed"
+"file:///C:/a/b%20c/%23%3F%25"
+"file:///C:/a/b/"
+"file:///C:/b/c/d/"
+"file:///C:/a/%E2%82%AC%09%0A%0D/%20%7E"
+"file:///C:/a%22%3C%3E%60%7B%7D%7C%5E%5B%5D'!$&()*+,;=:@"
+"file:///C:/%01%7F%F0%9F%98%80%EF%BF%BD"
+"file:///C:/"
+"file:///x/y"
+false
+false
+false
+true
+C:\tmp\a b\%\€

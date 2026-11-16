@@ -14,7 +14,9 @@
 //! ```
 //!
 //! The defaults that stay on the pad are the typed ones (the guard
-//! lane would widen the slot to `any`), so the fix keeps the pad and
+//! lane would widen the slot to `any`) and the untyped ones of a plain
+//! function only ever called by name, whose slot takes its type from
+//! what the pad passes (`escape`), so the fix keeps the pad and
 //! changes only where its names resolve: the default moves into a
 //! top-level function of its own, and the pad calls that. Its names
 //! now resolve where the declaration was written, and the slot keeps
@@ -31,7 +33,7 @@ use std::collections::HashMap;
 /// that moved into a body is already the `undefined` pad and is not
 /// seen.
 pub(super) fn scope_pads_to_top_level(ast: &mut Ast, global_fns: &[String]) {
-    let mut plan: Vec<(usize, usize, ExprId, String)> = Vec::new();
+    let mut plan: Vec<(usize, usize, ExprId, Option<String>)> = Vec::new();
     for (si, s) in ast.stmts.iter().enumerate() {
         let Stmt::FnDecl {
             params,
@@ -44,14 +46,18 @@ pub(super) fn scope_pads_to_top_level(ast: &mut Ast, global_fns: &[String]) {
         for (pi, p) in params.iter().enumerate() {
             // the function's return type is the slot's own, so the pad
             // stays as typed as the default was; a slot typed by a type
-            // parameter has no spelling outside its function
+            // parameter has no spelling outside its function. An
+            // unannotated slot takes the type the checker infers for
+            // the function's return, as it took the default's own.
+            let ann = p.type_ann.clone();
             if let Some(d) = p.default
-                && let Some(ann) = p.type_ann.as_deref()
-                && !names_a_type_param(ann, type_params)
+                && ann
+                    .as_deref()
+                    .is_none_or(|a| !names_a_type_param(a, type_params))
                 && p.name != "__yield_arg"
                 && reads_definition_scope(ast, d, params, global_fns)
             {
-                plan.push((si, pi, d, ann.to_string()));
+                plan.push((si, pi, d, ann));
             }
         }
     }
@@ -69,7 +75,7 @@ pub(super) fn scope_pads_to_top_level(ast: &mut Ast, global_fns: &[String]) {
                     name: name.clone(),
                     type_params: Vec::new(),
                     params: Vec::new(),
-                    return_type: Some(ann),
+                    return_type: ann,
                     body: vec![Stmt::Return(Some(d))],
                     is_generator: false,
                     span: crate::lexer::Span { start: 0, end: 0 },
@@ -108,7 +114,19 @@ fn reads_definition_scope(ast: &Ast, d: ExprId, params: &[Param], global_fns: &[
             .filter(|n| n.starts_with("__new_") && top_level(n))
             .cloned(),
     );
-    body_safe_default(ast, d, &fns, &[])
+    // a default that is a function literal may close over the names
+    // too: created in the thunk, it captures the top-level bindings
+    // they name, and the slot takes the literal's own function type.
+    // One called on the spot (an IIFE) stays with the call site: its
+    // result would type through the thunk's inferred return instead.
+    let literal = matches!(ast.get_expr(d), Expr::ArrowFn { .. });
+    let reads = CalleeReads {
+        names: if literal { &free } else { &[] },
+        outer: Outer::BareOnly,
+        form: LiteralForm::Arrow { global_fns: &fns },
+        own_frame: false,
+    };
+    runs_in_callee(ast, d, &reads)
         && !free.is_empty()
         && free
             .iter()
