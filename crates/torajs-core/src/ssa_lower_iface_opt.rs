@@ -58,7 +58,12 @@ pub(crate) fn try_lower(
     ctx.cur_block = hit_blk;
     ctx.proofs.enter_cond();
     let mut argv = vec![recv];
-    argv.extend(args.iter().map(|a| ctx.lower_expr(*a)));
+    argv.extend(crate::ssa_lower_iface::lower_face_args(
+        ctx,
+        (&iface, &name),
+        callee,
+        args,
+    ));
     let owned: Vec<(ExprId, Operand)> = args
         .iter()
         .zip(argv[1..].iter())

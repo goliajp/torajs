@@ -177,6 +177,36 @@ pub(crate) fn emit_face_call(
     Some(Operand::Value(r))
 }
 
+/// The parameter types the arguments of a `face` call bind, past the
+/// receiver: the literal thunk's signature, which every row of the slot
+/// shares and [`emit_face_call`] converts against. Empty when the slot
+/// has no such row.
+pub(crate) fn face_arg_tys(ctx: &LowerCtx<'_>, iface: &str, face: &str) -> Vec<Type> {
+    let sig = ctx
+        .fn_table
+        .get(&lit_thunk(iface, face))
+        .and_then(|fid| ctx.fn_sig_ids.get(fid));
+    sig.and_then(|s| ctx.fn_sigs[s.0 as usize].0.get(1..))
+        .map(<[Type]>::to_vec)
+        .unwrap_or_default()
+}
+
+/// Lower `args`, the arguments of `callee` going through `face`, each
+/// against the parameter it binds.
+pub(crate) fn lower_face_args(
+    ctx: &mut LowerCtx<'_>,
+    (iface, face): (&str, &str),
+    callee: ExprId,
+    args: &[ExprId],
+) -> Vec<Operand> {
+    let tys = face_arg_tys(ctx, iface, face);
+    let expr_types = ctx.expr_types;
+    let callee_ty = expr_types.get(&callee);
+    (args.iter().enumerate())
+        .map(|(i, a)| ctx.lower_indirect_arg(*a, tys.get(i), (callee_ty, i)))
+        .collect()
+}
+
 fn face_may_throw(ctx: &LowerCtx<'_>, iface: &str, face: &str) -> bool {
     let slots = &ctx.ast.iface_slots;
     let lit = lit_thunk(iface, face);
@@ -220,7 +250,7 @@ pub(crate) fn try_set(
     let face = set_face(field);
     let base = ctx.ast.method_index.len();
     ctx.ast.iface_slots.slot_of(base, &iface, &face)?;
-    let v = ctx.lower_expr(value);
+    let v = ctx.lower_param_arg(value, face_arg_tys(ctx, &iface, &face).first(), None);
     let transfers = ctx.expr_transfers_ownership(value);
     // SHARE: the face borrows the value; the field store inside the
     // thunk takes the field's own stake
