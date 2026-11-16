@@ -115,6 +115,8 @@ mod target_cpu;
 mod test_pattern_arg;
 mod usage;
 mod util;
+#[cfg(all(test, unix))]
+mod util_write_exec_tests;
 #[cfg(test)]
 mod value_class_census_tests;
 #[cfg(test)]
