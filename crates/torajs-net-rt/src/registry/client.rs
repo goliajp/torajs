@@ -329,6 +329,7 @@ impl Registry {
                 let h = &mut self.handles[at];
                 h.closing = true;
                 h.out.clear();
+                self.handles.recount(at);
             }
             self.finish(id, Err(Failure::Timeout));
         }

@@ -78,6 +78,7 @@ impl Registry {
 
     fn make_stream(&mut self, at: usize) {
         self.handles[at].stream = Some(Stream::default());
+        self.handles.recount(at);
     }
 
     /// Listen for byte streams: the connections accepted are streams.
@@ -149,6 +150,7 @@ impl Registry {
             let h = &mut self.handles[at];
             h.out.clear();
             h.closing = true;
+            self.handles.recount(at);
         }
         self.reap();
     }

@@ -67,6 +67,8 @@ struct Handle {
     own: bool,
     /// A byte stream: its input is handed on as it arrives.
     stream: Option<Stream>,
+    /// What the handle counts toward in the slab, as last counted.
+    counted: u8,
 }
 
 /// What a socket did, in the order the module learns of it.
@@ -251,6 +253,7 @@ impl Registry {
             && h.stream.is_some()
         {
             self.write_failed(at, e);
+            self.handles.recount(at);
             return 0;
         }
         let left = h.out.len();
@@ -266,6 +269,7 @@ impl Registry {
         if self.handles[at].stream.is_some() {
             self.stream_flushed(at);
         }
+        self.handles.recount(at);
         left
     }
 
@@ -274,6 +278,7 @@ impl Registry {
     pub fn close(&mut self, id: u64) {
         if let Some(at) = self.at(id) {
             self.handles[at].closing = true;
+            self.handles.recount(at);
         }
         self.reap();
     }
@@ -281,10 +286,9 @@ impl Registry {
     /// Whether some socket has something to wait for: [`Registry::arm`]
     /// would add at least one descriptor, or answer a limit.
     pub fn has_wants(&self, waiting: bool) -> bool {
-        (self.handles.iter()).any(|h| {
-            let waiting = self.waits_on(h, waiting);
-            wants(h, waiting) != 0 || resting(h, waiting)
-        })
+        let alive = self.handles.alive(waiting, self.stream_waiting);
+        debug_assert_eq!(alive, self.scan_wants(waiting));
+        alive
     }
 
     /// Hand every socket with something to wait for to `add` (its
@@ -296,6 +300,10 @@ impl Registry {
     pub fn arm(&mut self, waiting: bool, mut add: impl FnMut(i32, i16) -> u32) -> i32 {
         self.armed.clear();
         self.rested.clear();
+        #[cfg(test)]
+        for waiting in [false, true] {
+            assert_eq!(self.has_wants(waiting), self.scan_wants(waiting));
+        }
         for h in self.handles.iter() {
             let waiting = self.waits_on(h, waiting);
             let events = wants(h, waiting);
@@ -345,6 +353,11 @@ impl Registry {
         let Some(at) = self.at(id) else {
             return;
         };
+        self.ready_at(at, revents);
+        self.handles.recount(at);
+    }
+
+    fn ready_at(&mut self, at: usize, revents: i16) {
         if matches!(self.handles[at].kind, Kind::Listener { .. }) {
             return self.accept_all(at);
         }
