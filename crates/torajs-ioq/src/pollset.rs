@@ -56,6 +56,21 @@ pub(crate) unsafe fn remove(q: &mut Ioq, rec: *mut Completion) {
     }
 }
 
+/// Nothing to submit: every wait polls the table as it is.
+pub(crate) unsafe fn submit(_q: &mut Ioq) -> Result<(), Errno> {
+    Ok(())
+}
+
+/// Each record that waits for something, with what it waits for.
+pub(crate) fn poll_fds(q: &Ioq, mut f: impl FnMut(i32, i16)) {
+    for &rec in &q.be.recs {
+        let events = interest(rec);
+        if events != 0 {
+            f(unsafe { (*rec).fd }, events);
+        }
+    }
+}
+
 /// What `rec` waits for now, if anything.
 fn interest(rec: *mut Completion) -> i16 {
     let state = unsafe { (*rec).state };
