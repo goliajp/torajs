@@ -108,3 +108,17 @@ pub(crate) fn alloc_empty_for(ctx: &mut LowerCtx<'_>, slot: crate::ssa::ArrId) -
     );
     Operand::Value(v)
 }
+
+/// `eid` lowered into a slot of type `slot`: an empty `[]` into an
+/// array slot is allocated for that slot ([`alloc_empty_for`]), every
+/// other value as it lowers.
+pub(crate) fn lower_into_slot(
+    ctx: &mut LowerCtx<'_>,
+    slot: Type,
+    eid: crate::ast::ExprId,
+) -> Operand {
+    match (slot, ctx.ast.get_expr(eid)) {
+        (Type::Arr(id), crate::ast::Expr::Array(els)) if els.is_empty() => alloc_empty_for(ctx, id),
+        _ => ctx.lower_expr(eid),
+    }
+}

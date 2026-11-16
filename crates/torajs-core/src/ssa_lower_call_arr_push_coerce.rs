@@ -25,17 +25,16 @@ pub(crate) fn coerce_push_value(
     arg_eid: ExprId,
     elem_ty: Type,
 ) -> (Operand, bool) {
-    // `rows.push([])` into a container of split views: the empty block
-    // takes the view layout the container's elements share, where a
-    // bare `[]` would answer an `any` block
+    // `rows.push([])`: the empty block takes the layout the container's
+    // elements share, where a bare `[]` would answer an `any` block the
+    // typed readers of the element misread; it enters the container
+    // marked with its element kind, as any pushed array does
     if let Type::Arr(inner) = elem_ty
-        && ctx.arr_layouts[inner.0 as usize] == Type::Substr
         && matches!(ctx.ast.get_expr(arg_eid), crate::ast::Expr::Array(els) if els.is_empty())
     {
-        return (
-            crate::ssa_lower_array_alloc::alloc_empty_for(ctx, inner),
-            true,
-        );
+        let v = crate::ssa_lower_array_alloc::alloc_empty_for(ctx, inner);
+        ctx.emit_arr_mark_kind(&v);
+        return (v, true);
     }
     let mut val = ctx.lower_expr(arg_eid);
     // Chunk 575 — an array value entering a container slot must be
