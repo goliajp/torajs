@@ -52,7 +52,7 @@
 use crate::ast::{Expr, ExprId};
 use crate::ssa::{InstKind, Operand, Type};
 use crate::ssa_lower::{ARR_LEN_OFF, LowerCtx, intern_arr_layout};
-use crate::ssa_lower_array_alloc::{alloc_heap_arr, alloc_stack_arr};
+use crate::ssa_lower_array_alloc::{alloc_empty_for, alloc_heap_arr, alloc_stack_arr};
 use crate::ssa_lower_intrinsics_str_b::STR_UNDEF_CELL_SYM;
 
 /// A declared type a literal is lowered against, and its annotation.
@@ -62,7 +62,10 @@ pub(crate) fn lower(ctx: &mut LowerCtx<'_>, elements: &[ExprId], eid: ExprId) ->
     // claimed here, so no element's own literal takes it
     let declared = ctx.take_declared_arr();
     if elements.is_empty() {
-        return lower_empty(ctx);
+        return match declared {
+            Some((Type::Arr(slot), _)) => alloc_empty_for(ctx, slot),
+            _ => lower_empty(ctx),
+        };
     }
     let elem = (declared.as_ref()).map(|(ty, ann)| declared_elem(ctx, *ty, ann.as_deref()));
     let element_ids: Vec<ExprId> = elements.to_vec();
@@ -251,7 +254,8 @@ fn probe_anchor_ty(
 
 /// One element of the typed no-spread literal: the value and whether
 /// the slot owes it a share (`inc_after`). An empty nested literal
-/// under an Arr anchor mints its block at the anchor's layout.
+/// under an Arr anchor mints its block at the anchor's layout, in that
+/// layout's own flavor.
 fn lower_no_spread_element(
     ctx: &mut LowerCtx<'_>,
     eid: ExprId,
@@ -261,14 +265,7 @@ fn lower_no_spread_element(
     if matches!(ctx.ast.get_expr(eid), Expr::Array(els) if els.is_empty())
         && let Some(Type::Arr(inner_id)) = anchor_ty
     {
-        let cur_block = ctx.cur_block;
-        let v = ctx.f.append_inst(
-            cur_block,
-            InstKind::Call(ctx.intrinsics.arr_alloc, vec![Operand::ConstI64(0)]),
-            Type::Arr(inner_id),
-            None,
-        );
-        return (Operand::Value(v), false);
+        return (alloc_empty_for(ctx, inner_id), false);
     }
     let v = lower_pinned(ctx, eid, elem);
     let inc = elem_needs_inc(ctx, eid, &v);

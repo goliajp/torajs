@@ -51,7 +51,9 @@ impl LowerCtx<'_> {
     /// Whether [`Self::pin_declared`] pins the literal `init` lowered
     /// into a slot of type `slot`: an object literal into an object
     /// layout, an array literal into an array whose elements are object
-    /// layouts at some depth.
+    /// layouts at some depth, or one that is or holds an empty `[]`
+    /// among its nested array literals, which has no element to take
+    /// a layout from and is allocated in the slot's own.
     pub(crate) fn pins_declared(&self, slot: Type, init: ExprId) -> bool {
         match (slot, self.ast.get_expr(init)) {
             (Type::Obj(_), Expr::ObjectLit { .. }) => true,
@@ -60,7 +62,7 @@ impl LowerCtx<'_> {
                 while let Type::Arr(id) = elem {
                     elem = self.arr_layouts[id.0 as usize];
                 }
-                matches!(elem, Type::Obj(_))
+                matches!(elem, Type::Obj(_)) || holds_empty_arr(self.ast, init)
             }
             _ => false,
         }
@@ -69,7 +71,9 @@ impl LowerCtx<'_> {
     /// Pin the literal `init`, written at `site` and lowered next into a
     /// slot of type `slot` the program annotated `ann`, to that type
     /// when the position pins (`lit_pin::pins`, the table the checker
-    /// reads too) and [`Self::pins_declared`] says so (taken once).
+    /// reads too) and [`Self::pins_declared`] says so (taken once). An
+    /// empty `[]` pins wherever it is written: the table is about the
+    /// field layout of object literals, and an empty array has none.
     pub(crate) fn pin_declared(
         &mut self,
         site: crate::check_assignable::lit_pin::LitSite,
@@ -77,7 +81,10 @@ impl LowerCtx<'_> {
         ann: Option<&str>,
         init: ExprId,
     ) {
-        if !crate::check_assignable::lit_pin::pins(site) || !self.pins_declared(slot, init) {
+        let empty = matches!(self.ast.get_expr(init), Expr::Array(els) if els.is_empty());
+        if !(empty || crate::check_assignable::lit_pin::pins(site))
+            || !self.pins_declared(slot, init)
+        {
             return;
         }
         match slot {
@@ -96,6 +103,15 @@ impl LowerCtx<'_> {
             Some(DeclaredLit::Arr { ty, ann }) => Some((ty, ann)),
             _ => None,
         }
+    }
+}
+
+/// Whether the array literal `eid` is an empty `[]` or holds one,
+/// following only array literal elements down.
+fn holds_empty_arr(ast: &crate::ast::Ast, eid: ExprId) -> bool {
+    match ast.get_expr(eid) {
+        Expr::Array(els) => els.is_empty() || els.iter().any(|e| holds_empty_arr(ast, *e)),
+        _ => false,
     }
 }
 
