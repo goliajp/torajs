@@ -30,3 +30,7 @@ torajs-buffer = { path = "../torajs-buffer" }
 torajs-anyvalue = { path = "../torajs-anyvalue" }
 # The string, array, promise, refcount and microtask kernels resolve at
 # `tr build` link time against their own archives.
+
+[dev-dependencies]
+# the tests' stand-in for the loop's completion queue
+torajs-ioq = { path = "../torajs-ioq" }

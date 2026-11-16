@@ -27,6 +27,8 @@ crate-type = ["rlib", "staticlib"]
 torajs-mmalloc = { path = "../torajs-mmalloc" }
 # the host wait sources' one `poll`
 torajs-syscall = { path = "../torajs-syscall" }
+# the completion queue the sources that wait on descriptors share
+torajs-ioq = { path = "../torajs-ioq" }
 
 [dev-dependencies]
 torajs-bench = { path = "../torajs-bench" }

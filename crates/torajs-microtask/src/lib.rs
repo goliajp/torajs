@@ -290,6 +290,7 @@ mod tests {
     }
 
     mod host;
+    mod io;
     mod tick;
     mod wait;
 

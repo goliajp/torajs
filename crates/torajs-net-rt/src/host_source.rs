@@ -17,6 +17,9 @@ unsafe extern "C" {
     fn __torajs_host_source_install(kind: u32, src: *const HostSource);
     fn __torajs_wait_set_add(set: *mut c_void, fd: i32, events: i16) -> u32;
     fn __torajs_wait_set_revents(set: *const c_void, slot: u32) -> i16;
+    /// torajs-microtask — the process's one completion queue, a
+    /// `torajs_ioq::Ioq`.
+    pub(crate) fn __torajs_loop_io() -> *mut c_void;
 }
 
 #[cfg(test)]
@@ -46,6 +49,15 @@ unsafe extern "C" fn __torajs_wait_set_add(_set: *mut c_void, _fd: i32, _events:
 #[cfg(test)]
 unsafe extern "C" fn __torajs_wait_set_revents(_set: *const c_void, _slot: u32) -> i16 {
     panic!("torajs-net-rt test stub: __torajs_wait_set_revents");
+}
+
+/// Each test thread's own queue, standing for the loop's.
+#[cfg(test)]
+pub(crate) unsafe extern "C" fn __torajs_loop_io() -> *mut c_void {
+    thread_local! {
+        static IO: *mut c_void = Box::into_raw(Box::new(torajs_ioq::Ioq::new())).cast();
+    }
+    IO.with(|q| *q)
 }
 
 /// torajs-microtask's `HostSource` (C layout).
