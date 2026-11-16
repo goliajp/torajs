@@ -45,6 +45,7 @@ pub(super) fn body_safe_default(
         names: prior,
         outer: Outer::BareOnly,
         form: LiteralForm::Arrow { global_fns },
+        own_frame: true,
     };
     runs_in_callee(ast, e, &reads)
 }
@@ -59,6 +60,10 @@ pub(crate) struct CalleeReads<'a> {
     pub(crate) outer: Outer,
     /// How a function literal in the default is spelled at this pass.
     pub(crate) form: LiteralForm<'a>,
+    /// Whether the default runs in the callee's own frame, where
+    /// `new.target` is the callee's (a body guard does, a top-level
+    /// thunk does not).
+    pub(crate) own_frame: bool,
 }
 
 /// The names outside [`CalleeReads::names`] a default may read.
@@ -87,14 +92,17 @@ pub(crate) enum LiteralForm<'a> {
 /// Whether the default `e` can run in the callee's body and read there
 /// what it reads in the parameter list — a recursive WHITELIST over
 /// expression shapes: a literal, an operator, a member read, a call or
-/// construction and an assignment over such parts, and a name and a
-/// function literal as `reads` admits them. Unknown shapes answer
-/// false — keeping the default with the caller is always safe.
+/// construction, a `delete` and an assignment over such parts, a name
+/// and a function literal as `reads` admits them, and `new.target` in
+/// the callee's own frame. Unknown shapes answer false — keeping the
+/// default with the caller is always safe.
 pub(crate) fn runs_in_callee(ast: &Ast, e: ExprId, reads: &CalleeReads) -> bool {
     let named = |n: &str| reads.names.iter().any(|m| m == n);
     let rec = |a| runs_in_callee(ast, a, reads);
     match (ast.get_expr(e), reads.form) {
         (Expr::Number(_) | Expr::String(_) | Expr::Bool(_) | Expr::Null, _) => true,
+        (Expr::NewTarget, _) => reads.own_frame,
+        (Expr::Delete { expr }, _) => rec(*expr),
         (Expr::Ident(n), _) => !matches!(reads.outer, Outer::None) || named(n),
         (Expr::ArrowFn { params, body, .. }, LiteralForm::Arrow { global_fns }) => {
             matches!(reads.outer, Outer::All)
@@ -167,7 +175,11 @@ pub(super) fn reads_arguments(ast: &Ast, d: ExprId) -> bool {
     match ast.get_expr(d) {
         Expr::Ident(n) => n == "arguments",
         other
-            if composite(other) || matches!(other, Expr::Assign { .. } | Expr::PostIncr { .. }) =>
+            if composite(other)
+                || matches!(
+                    other,
+                    Expr::Assign { .. } | Expr::PostIncr { .. } | Expr::Delete { .. }
+                ) =>
         {
             expr_children(ast, d).into_iter().any(rec)
         }
@@ -206,7 +218,11 @@ pub(super) fn refs_prior_param(
             .iter()
             .any(|v| closure_params(params, pi, true).contains(v)),
         other
-            if composite(other) || matches!(other, Expr::Assign { .. } | Expr::PostIncr { .. }) =>
+            if composite(other)
+                || matches!(
+                    other,
+                    Expr::Assign { .. } | Expr::PostIncr { .. } | Expr::Delete { .. }
+                ) =>
         {
             expr_children(ast, d).into_iter().any(rec)
         }

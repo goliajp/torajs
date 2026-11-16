@@ -124,6 +124,7 @@ fn reads_definition_scope(ast: &Ast, d: ExprId, params: &[Param], global_fns: &[
         names: if literal { &free } else { &[] },
         outer: Outer::BareOnly,
         form: LiteralForm::Arrow { global_fns: &fns },
+        own_frame: false,
     };
     runs_in_callee(ast, d, &reads)
         && !free.is_empty()

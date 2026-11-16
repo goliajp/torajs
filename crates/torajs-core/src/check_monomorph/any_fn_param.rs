@@ -265,6 +265,7 @@ fn movable(ast: &Ast, d: ExprId, nested: bool, prior: &[Param]) -> bool {
         names: &names,
         outer,
         form: LiteralForm::Closure,
+        own_frame: true,
     };
     runs_in_callee(ast, d, &reads)
 }
