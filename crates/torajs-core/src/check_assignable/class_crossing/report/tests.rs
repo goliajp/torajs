@@ -96,14 +96,10 @@ fn an_unspanned_site_is_placed_in_the_nearest_spanned_one() {
     ast.source = src.clone();
     let has = |i: &u32| ast.expr_spans[*i as usize].end > ast.expr_spans[*i as usize].start;
     let ids = 0..ast.expr_spans.len() as u32;
-    let near = ids
-        .clone()
-        .filter(has)
-        .last()
-        .expect("a spanned expression");
+    let near = ids.clone().rfind(has).expect("a spanned expression");
     let bare = ids
-        .filter(|i| !has(i))
-        .next()
+        .clone()
+        .find(|i| !has(i))
         .expect("an unspanned expression");
     let text = super::site_text(&ast, Some((bare, Some(near))));
     let want = format!("e#{bare} {{");

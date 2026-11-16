@@ -34,7 +34,7 @@ pub(super) fn collect_declared_fn_return_types(
                 name,
                 is_generator: true,
                 ..
-            } => Some((name.clone(), crate::ast::desugar_names::gen_class(&name))),
+            } => Some((name.clone(), crate::ast::desugar_names::gen_class(name))),
             // A return naming the function's own type parameter is
             // settled per call, after this pass: written into a field
             // as is, `T` names nothing there ("unknown type `T` for

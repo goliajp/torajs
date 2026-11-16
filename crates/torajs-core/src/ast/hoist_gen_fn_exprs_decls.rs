@@ -279,7 +279,7 @@ pub(super) fn widen_parser_gen_anns(list: &mut [Stmt], converted: &[String]) {
             return;
         };
         if converted.iter().any(|n| {
-            *ann == crate::ast::desugar_names::gen_class(&n) || *ann == format!("__step_{n}")
+            *ann == crate::ast::desugar_names::gen_class(n) || *ann == format!("__step_{n}")
         }) {
             *ann = "any".to_string();
         }
