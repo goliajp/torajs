@@ -160,12 +160,10 @@ impl Registry {
             return;
         };
         if s.end_asked && !s.shut && h.out.is_empty() && !connecting && !h.closing {
-            let shut = net::shutdown(h.fd, Shutdown::Write);
-            stats::io(&shut);
+            // a failed shutdown (the peer reset first) is not reported:
+            // the end completes and the next read reports the reset
+            stats::io(&net::shutdown(h.fd, Shutdown::Write));
             s.shut = true;
-            if let Err(Errno(e)) = shut {
-                return self.fail(at, e);
-            }
             let (id, taken) = (h.id, s.taken);
             self.stream_ready.push_back(Event::Finished { id, taken });
         }

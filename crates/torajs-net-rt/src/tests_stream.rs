@@ -214,3 +214,75 @@ fn a_write_the_socket_did_not_take_at_once_reports_its_drain() {
     reg.close(listener);
     assert!(reg.is_idle());
 }
+
+/// Close `fd` with `SO_LINGER` 0: the kernel drops the connection and
+/// answers the peer with a reset instead of a FIN.
+fn close_with_reset(fd: i32) {
+    #[cfg(target_os = "macos")]
+    let (sol_socket, so_linger) = (0xffff, 0x80);
+    #[cfg(target_os = "linux")]
+    let (sol_socket, so_linger) = (1, 13);
+    // struct linger { l_onoff: 1, l_linger: 0 }
+    let linger = [1i32, 0];
+    let set = unsafe {
+        torajs_syscall::syscall6(
+            torajs_syscall::sysno::SYS_SETSOCKOPT,
+            fd as i64,
+            sol_socket,
+            so_linger,
+            linger.as_ptr() as i64,
+            size_of_val(&linger) as i64,
+            0,
+        )
+    };
+    assert_eq!(set, 0);
+    torajs_syscall::close(fd).unwrap();
+}
+
+#[test]
+fn ending_a_stream_the_peer_reset_still_finishes() {
+    use torajs_syscall::net;
+    let mut reg = Registry::default();
+    let lfd = net::socket_tcp_v4().unwrap();
+    net::bind_v4(lfd, [127, 0, 0, 1], 0).unwrap();
+    net::listen(lfd, 1).unwrap();
+    let port = net::getsockname_port(lfd).unwrap();
+    let client = reg.stream_connect([127, 0, 0, 1], port).unwrap();
+    assert!(matches!(next_event(&mut reg), Event::Connected { id } if id == client));
+    let start = std::time::Instant::now();
+    let peer = loop {
+        assert!(start.elapsed().as_secs() < 10, "no connection to accept");
+        if let Some(fd) = net::accept_nonblock(lfd).unwrap() {
+            break fd;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(1));
+    };
+    close_with_reset(peer);
+    torajs_syscall::close(lfd).unwrap();
+    // let the reset arrive before the FIN is asked for, so the
+    // shutdown meets a connection that is already gone
+    std::thread::sleep(std::time::Duration::from_millis(100));
+    assert!(reg.stream_end(client));
+    // the failed shutdown is not reported: the end completes, and the
+    // reset reaches the program through the read that follows
+    assert_eq!(
+        reg.stream_ready.pop_front(),
+        Some(Event::Finished {
+            id: client,
+            taken: 0
+        })
+    );
+    let start = std::time::Instant::now();
+    while !reg.is_idle() {
+        assert!(start.elapsed().as_secs() < 10, "the stream never closed");
+        match reg.stream_ready.pop_front() {
+            Some(Event::Failed { id, errno }) => {
+                assert_eq!(id, client);
+                assert_eq!(errno_code(errno), "ECONNRESET");
+            }
+            Some(Event::End { id } | Event::Closed { conn: id }) => assert_eq!(id, client),
+            Some(event) => panic!("a reset or an end: {event:?}"),
+            None => assert!(step(&mut reg)),
+        }
+    }
+}
