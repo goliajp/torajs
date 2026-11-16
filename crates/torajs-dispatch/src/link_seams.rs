@@ -16,6 +16,8 @@ mod proxy;
 mod arr_nonint;
 // a generator / async function's [[Prototype]] and constructor
 mod fn_kind;
+// the capture box's release past its Copy test
+mod capture_box;
 
 unsafe extern "C" {
     fn __torajs_arr_join_exotic_impl(

@@ -4,7 +4,7 @@
 /// entries whose text liveness un-assumes the stub, landing-pad fam
 /// id). The join seam's enabler is the exotic-flag writer; the
 /// species probe's enablers are the two props-bag creators.
-pub(super) const SYMBOL_STUBS: [(&str, &[&str], u32); 34] = [
+pub(super) const SYMBOL_STUBS: [(&str, &[&str], u32); 35] = [
     (
         "___torajs_arr_join_exotic",
         &["___torajs_arr_flag_exotic"],
@@ -199,6 +199,19 @@ pub(super) const SYMBOL_STUBS: [(&str, &[&str], u32); 34] = [
     ("___torajs_proxy_own_descriptor_slow", &PROXY_MAKERS, 66),
     ("___torajs_proxy_create_data_slow", &PROXY_MAKERS, 66),
     ("___torajs_proxy_receiver_set_slow", &PROXY_MAKERS, 66),
+    // a box's release past its Copy test, the one road to the payload
+    // releases and the collector's buffer: only the heap and `any`
+    // alloc entries and the retype make a box that is not Copy, so a
+    // program whose boxes are all Copy links neither.
+    (
+        "___torajs_capture_box_release_held",
+        &[
+            "___torajs_capture_box_alloc",
+            "___torajs_capture_box_alloc_any",
+            "___torajs_capture_box_retype",
+        ],
+        66,
+    ),
 ];
 
 /// The one writer of the Proxy tag and the entry that wraps it.

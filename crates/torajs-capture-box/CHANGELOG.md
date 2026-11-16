@@ -34,6 +34,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   compiler knows holds a Copy payload, the count's decrement and the
   sized free only, so a program whose boxes all hold Copy payloads
   links none of the payload release.
+- `__torajs_capture_box_release_held_impl(base)`: the release past the
+  Copy test, which the crate reaches through the extern seam
+  `__torajs_capture_box_release_held`. The embedding defines the seam
+  (forwarding to the impl), so a link can replace it in a program none
+  of whose boxes can hold a cell.
 
 ### Removed
 

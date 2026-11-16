@@ -22,6 +22,10 @@ extern "C" fn __torajs_anyv_rc_dec(_v: u64) {}
 #[unsafe(no_mangle)]
 extern "C" fn __torajs_cycle_buffer(_p: *mut core::ffi::c_void) {}
 #[unsafe(no_mangle)]
+unsafe extern "C" fn __torajs_capture_box_release_held(base: *mut core::ffi::c_void) {
+    unsafe { torajs_capture_box::__torajs_capture_box_release_held_impl(base) }
+}
+#[unsafe(no_mangle)]
 extern "C" fn __torajs_malloc(size: usize) -> *mut core::ffi::c_void {
     unsafe { std::alloc::alloc(std::alloc::Layout::from_size_align(size, 8).unwrap()) }.cast()
 }

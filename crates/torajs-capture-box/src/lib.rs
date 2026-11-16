@@ -61,6 +61,21 @@ unsafe extern "C" {
     fn __torajs_free(p: *mut c_void, size: usize);
 }
 
+// The seam in front of [`__torajs_capture_box_release_held_impl`]: its
+// default definition lives in torajs-dispatch, a separate archive
+// member, so the link can shadow it in a program none of whose boxes
+// can hold a cell. Unit-test binaries carry no dispatch member and
+// bridge to the impl.
+#[cfg(not(test))]
+unsafe extern "C" {
+    fn __torajs_capture_box_release_held(base: *mut c_void);
+}
+
+#[cfg(test)]
+unsafe fn __torajs_capture_box_release_held(base: *mut c_void) {
+    unsafe { __torajs_capture_box_release_held_impl(base) }
+}
+
 /// The header of the box whose value word is at `slot`.
 ///
 /// # Safety
@@ -145,12 +160,9 @@ pub unsafe extern "C" fn __torajs_capture_box_inc(slot_ptr: *mut c_void) {
     unsafe { (*header(slot_ptr)).refcount += 1 };
 }
 
-/// Release one reference. On the last one, release the payload by its
-/// kind and free the box, or leave it black at rc 0 for the collector
-/// when it sits in the root buffer. The payload goes first: releasing
-/// it can run a collect, which clears FLAG_BUFFERED on every candidate
-/// it processes, so the bit is read only after. A Copy box is never
-/// offered to the buffer, so its last release frees it at once.
+/// Release one reference. A Copy box is never offered to the buffer,
+/// so its last release frees it at once; any other kind goes on to
+/// [`__torajs_capture_box_release_held_impl`] through its seam.
 ///
 /// # Safety
 ///
@@ -161,18 +173,40 @@ unsafe fn release(h: *mut HeapHeader) {
         debug_assert_eq!((*h).type_tag, Tag::CaptureBox as u16);
         let rc = (*h).refcount - 1;
         (*h).refcount = rc;
-        // the kind bits are exclusive, so one bit answers each test
-        let flags = (*h).flags;
-        if rc != 0 {
-            // a holder went away while others remain: the box may now
-            // sit on a garbage cycle only through its own edges
-            if flags & FLAG_CAPBOX_COPY == 0 {
-                __torajs_cycle_buffer(h as *mut c_void);
+        if (*h).flags & FLAG_CAPBOX_COPY != 0 {
+            if rc == 0 {
+                __torajs_free(h as *mut c_void, BOX_SIZE);
             }
             return;
         }
-        if flags & FLAG_CAPBOX_COPY != 0 {
-            __torajs_free(h as *mut c_void, BOX_SIZE);
+        __torajs_capture_box_release_held(h as *mut c_void);
+    }
+}
+
+/// The rest of a release for a box whose payload can hold a cell, its
+/// count already taken down: offer the box to the collector while
+/// holders remain; on the last one, release the payload by its kind
+/// and free the box, or leave it black at rc 0 for the collector when
+/// it sits in the root buffer. The payload goes first: releasing it can
+/// run a collect, which clears FLAG_BUFFERED on every candidate it
+/// processes, so the bit is read only after. Only this reaches the
+/// payload releases and the collector's buffer.
+///
+/// # Safety
+///
+/// `base` is the header address of a live capture box that is not a
+/// Copy box, its count already decremented.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn __torajs_capture_box_release_held_impl(base: *mut c_void) {
+    let h = base as *mut HeapHeader;
+    unsafe {
+        debug_assert_eq!((*h).type_tag, Tag::CaptureBox as u16);
+        debug_assert_eq!((*h).flags & FLAG_CAPBOX_COPY, 0);
+        let flags = (*h).flags;
+        if (*h).refcount != 0 {
+            // a holder went away while others remain: the box may now
+            // sit on a garbage cycle only through its own edges
+            __torajs_cycle_buffer(base);
             return;
         }
         let word = (h as *mut u8).add(VALUE_OFF) as *mut u64;

@@ -33,6 +33,12 @@ the first value is stored. A box whose payload can hold a heap cell
 is a node in the cycle collector's graph: holders report an edge to
 the box, the box one edge to its payload.
 
+A release of such a box goes on past the Copy test through the extern
+symbol `__torajs_capture_box_release_held`, which the embedding
+defines to forward to `__torajs_capture_box_release_held_impl`. The
+indirection lets a link that knows every box of a program is a Copy
+box leave out the payload releases and the collector.
+
 ## Quick start
 
 ```rust,ignore
