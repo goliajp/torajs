@@ -1,0 +1,6 @@
+server: GET /one
+server: GET /two
+server: GET /three
+client: HTTP/1.1 200 OK "body of /one"
+client: HTTP/1.1 200 OK "body of /two"
+client: HTTP/1.1 200 OK "body of /three"
