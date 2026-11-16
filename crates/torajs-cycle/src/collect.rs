@@ -397,7 +397,7 @@ pub unsafe extern "C" fn __torajs_cycle_at_exit_drain() {
 }
 
 #[cfg(torajs_census)]
-mod census;
+pub(crate) mod census;
 
 #[cfg(test)]
 mod tests {
