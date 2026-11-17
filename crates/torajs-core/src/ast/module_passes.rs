@@ -94,6 +94,7 @@ pub fn rename_user_main(ast: &mut Ast) {
 pub fn unwrap_exports(ast: &mut Ast) {
     let mut new_stmts: Vec<Stmt> = Vec::with_capacity(ast.stmts.len());
     for s in std::mem::take(&mut ast.stmts) {
+        super::regex_reinit::note_entry_export(ast, &s);
         match s {
             Stmt::ExportDecl {
                 inner: Some(boxed), ..

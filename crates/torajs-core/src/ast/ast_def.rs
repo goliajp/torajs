@@ -1585,22 +1585,21 @@ pub struct Ast {
     /// `analyze_scalar_lanes`; the lowering holds the first
     /// match's length instead of building the array.
     pub regex_match_len_callees: std::collections::HashSet<ExprId>,
-    /// The `.exec` member ExprIds — of the declaration and of each
-    /// re-assignment — whose `let m = re.exec(s)` result is only
-    /// null-tested, read as `m.index` / `m.input`, indexed by a
-    /// constant or measured as `m[k].length`, each mapped to the
-    /// group slots the record needs. Populated by
-    /// `analyze_scalar_lanes`; the lowering holds the match as
-    /// spans in a stack record instead of building the array.
+    /// The `.exec` member ExprIds — of the declaration and of each re-assignment — whose
+    /// `let m = re.exec(s)` result is only null-tested, read as `m.index` / `m.input`, indexed
+    /// by a constant or measured as `m[k].length`, each mapped to the group slots the record
+    /// needs. Populated by `analyze_scalar_lanes`; the lowering holds the match as spans in a
+    /// stack record instead of building the array.
     pub regex_exec_record_callees: std::collections::HashMap<ExprId, u32>,
     /// The `.replace` / `.replaceAll` member ExprIds whose walk the
     /// lowering runs in the program's own code, each mapped to the
     /// view twin of its callback. Populated by
     /// `analyze_regex_replace_inline`.
     pub regex_replace_inline_callees: std::collections::HashMap<ExprId, String>,
-    /// Lifted callback name → its view twin: the clone whose string
-    /// parameters are Substr views, called only by that lane.
+    /// Lifted callback name → its view twin (string params as Substr views, that lane only).
     pub regex_replace_view_fns: std::collections::HashMap<String, String>,
+    /// Which top-level regex bindings no `compile` can re-initialise.
+    pub regex_reinit: super::regex_reinit::RegexReinit,
     /// v0.3 #4 DWARF — per-Expr source byte ranges. Indexed by
     /// ExprId.0; `Span { start: 0, end: 0 }` is the sentinel for
     /// "not set" (parser fills these on key Expr-emit sites; fallback

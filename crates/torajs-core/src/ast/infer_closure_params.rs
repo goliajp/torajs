@@ -140,6 +140,10 @@ fn classify_call_args(ast: &Ast, args: &[ExprId]) -> (Vec<(usize, String)>, bool
 pub fn infer_anonymous_closure_params(ast: &mut Ast) {
     use std::collections::HashMap;
 
+    // before the first reader of a bound regex's pattern: the replace
+    // callback seeds below
+    super::regex_reinit::settle(ast);
+
     let (ann_scopes, closure_let_hints) = build_ann_table(ast);
 
     let mut seeds = Seeds::default();

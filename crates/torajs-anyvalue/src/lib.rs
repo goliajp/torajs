@@ -2234,6 +2234,7 @@ mod tests {
         __torajs_arr_throw_reduce_empty,
         __torajs_arr_throw_reduce_right_empty,
         __torajs_arrprops_delete,
+        __torajs_arrprops_get_own,
         __torajs_arrprops_get_tag,
         __torajs_arrprops_get_value,
         __torajs_arrprops_has,

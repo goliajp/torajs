@@ -294,6 +294,7 @@ mod readonly_globals;
 mod regex_bound_name;
 mod regex_exec_record;
 mod regex_match_len_only;
+pub(crate) mod regex_reinit;
 mod regex_replace_inline;
 mod regex_result_props;
 mod reparent_census;
@@ -439,7 +440,7 @@ pub use prop_key::{GenericStructDecls, PropKey, literal_prop_key, number_prop_ke
 pub use prop_key_mangle::{mangle_key, unmangle_key};
 pub use prototype_call::desugar_prototype_call;
 pub use readonly_globals::{resolve_readonly_global_writes, resolve_readonly_ns_prop_writes};
-pub(crate) use regex_bound_name::toplevel_regex_literal;
+pub(crate) use regex_bound_name::{toplevel_regex_init, toplevel_regex_literal};
 pub use regex_replace_inline::analyze_regex_replace_inline;
 pub use regex_result_props::analyze_regex_result_props;
 pub use reparent_census::census_program_reparents;
