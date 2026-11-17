@@ -12,6 +12,16 @@ pub const TLS13: u16 = 0x0304;
 /// What one shim run is asked to do.
 #[derive(Debug, Default)]
 pub struct Flags {
+    /// `-server`: the shim plays the server of the test.
+    pub server: bool,
+    /// The default credential of a server: its PEM certificate chain,
+    /// end-entity certificate first, and its PKCS #8 PEM key.
+    pub cert_file: Option<String>,
+    pub key_file: Option<String>,
+    /// `-select-alpn`: the one protocol a server speaks; also the
+    /// protocol it must have answered.
+    pub select_alpn: Option<Vec<u8>>,
+    pub expect_server_name: Option<String>,
     pub port: u16,
     pub shim_id: u64,
     pub ipv6: bool,
@@ -73,6 +83,9 @@ fn parse_inner(args: &[Vec<u8>]) -> Result<Option<Flags>, Parsed> {
         ..Flags::default()
     };
     let mut trust_cert = false;
+    // the first flag seen that means something on one side only
+    let mut client_only: Option<String> = None;
+    let mut server_only: Option<String> = None;
     let mut args = args.iter();
     while let Some(flag) = args.next() {
         let flag = String::from_utf8_lossy(flag).into_owned();
@@ -82,7 +95,40 @@ fn parse_inner(args: &[Vec<u8>]) -> Result<Option<Flags>, Parsed> {
                 .ok_or_else(|| Parsed::Malformed(format!("{flag} needs a value")))
         };
         match flag.as_str() {
+            "-host-name"
+            | "-advertise-alpn"
+            | "-verify-prefs"
+            | "-trust-cert"
+            | "-verify-peer"
+            | "-verify-fail"
+            | "-use-custom-verify-callback"
+            | "-expect-peer-signature-algorithm" => {
+                client_only.get_or_insert_with(|| flag.clone());
+            }
+            "-cert-file"
+            | "-key-file"
+            | "-select-alpn"
+            | "-decline-alpn"
+            | "-expect-server-name" => {
+                server_only.get_or_insert_with(|| flag.clone());
+            }
+            _ => {}
+        }
+        match flag.as_str() {
             "-is-handshaker-supported" => return Ok(None),
+            "-server" => f.server = true,
+            // the default credential only: a -new-*-credential flag, and
+            // every flag after it, fall through to unimplemented, so a
+            // later -cert-file never replaces this one
+            "-cert-file" => f.cert_file = Some(text(&flag, value()?)?.to_owned()),
+            "-key-file" => f.key_file = Some(text(&flag, value()?)?.to_owned()),
+            "-select-alpn" => f.select_alpn = Some(value()?.to_vec()),
+            // declining is what a server without ALPN protocols does: it
+            // answers none (RFC 7301 section 3.2)
+            "-decline-alpn" => {}
+            "-expect-server-name" => {
+                f.expect_server_name = Some(text(&flag, value()?)?.to_owned());
+            }
             "-port" => f.port = int(&flag, value()?)?,
             "-shim-id" => f.shim_id = int(&flag, value()?)?,
             "-ipv6" => f.ipv6 = true,
@@ -169,6 +215,22 @@ fn parse_inner(args: &[Vec<u8>]) -> Result<Option<Flags>, Parsed> {
             }
             _ => return Err(unimplemented(&flag)),
         }
+    }
+    // a flag that acts on the other side only would be read and then
+    // ignored: a client given a credential, a server given a client's
+    // verification settings
+    if f.server
+        && let Some(flag) = client_only
+    {
+        return Err(unimplemented(&flag));
+    }
+    if !f.server
+        && let Some(flag) = server_only
+    {
+        return Err(unimplemented(&flag));
+    }
+    if f.server && (f.cert_file.is_none() || f.key_file.is_none()) {
+        return Err(unimplemented("-server without -cert-file and -key-file"));
     }
     // a peer verified against the given anchor could be refused for not
     // chaining to it, which a verifier accepting every chain never checks

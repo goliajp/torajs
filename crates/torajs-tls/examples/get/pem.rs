@@ -1,19 +1,29 @@
-//! The first `CERTIFICATE` block of a PEM file (RFC 7468), as DER.
+//! The blocks of one label in a PEM file (RFC 7468), as DER.
 
-/// `bytes` as DER: the first `CERTIFICATE` block when the file is PEM,
-/// the bytes themselves otherwise.
-pub fn certificate_der(bytes: &[u8]) -> Result<Vec<u8>, String> {
-    const BEGIN: &str = "-----BEGIN CERTIFICATE-----";
-    const END: &str = "-----END CERTIFICATE-----";
+/// Every block labelled `label` (`CERTIFICATE`, `PRIVATE KEY`), in file
+/// order, when `bytes` is PEM; the bytes themselves, as one DER value,
+/// when they hold no PEM block at all. A PEM file without a block of
+/// that label gives none.
+pub fn decode(bytes: &[u8], label: &str) -> Result<Vec<Vec<u8>>, String> {
     let Ok(text) = std::str::from_utf8(bytes) else {
-        return Ok(bytes.to_vec());
+        return Ok(vec![bytes.to_vec()]);
     };
-    let Some(start) = text.find(BEGIN) else {
-        return Ok(bytes.to_vec());
-    };
-    let body = &text[start + BEGIN.len()..];
-    let end = body.find(END).ok_or("PEM block without its END line")?;
-    base64_decode(&body[..end])
+    if !text.contains("-----BEGIN ") {
+        return Ok(vec![bytes.to_vec()]);
+    }
+    let begin = format!("-----BEGIN {label}-----");
+    let end = format!("-----END {label}-----");
+    let mut blocks = Vec::new();
+    let mut rest = text;
+    while let Some(start) = rest.find(&begin) {
+        let body = &rest[start + begin.len()..];
+        let stop = body
+            .find(&end)
+            .ok_or_else(|| format!("PEM {label} block without its END line"))?;
+        blocks.push(base64_decode(&body[..stop])?);
+        rest = &body[stop + end.len()..];
+    }
+    Ok(blocks)
 }
 
 /// Standard base64 with padding; whitespace is skipped.

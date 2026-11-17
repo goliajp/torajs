@@ -1,12 +1,12 @@
-//! A [`Connection`] over a blocking TCP socket.
+//! A client or server connection over a blocking TCP socket.
 
 use std::fmt;
 use std::io::{self, Read, Write};
 use std::net::TcpStream;
 
-use torajs_tls::Error;
-use torajs_tls::client::{Connection, ServerCertVerifier};
+use torajs_tls::client::{KeyUpdateRequest, ServerCertVerifier};
 use torajs_tls::torajs_crypto::cpu::{CpuFeatures, Feature};
+use torajs_tls::{CipherSuite, Error, NamedGroup, client, server};
 
 /// Why a shim run failed.
 #[derive(Debug)]
@@ -14,6 +14,8 @@ pub enum Failure {
     Tls(Error),
     Io(io::Error),
     Shim(String),
+    /// The test needs something the shim does not implement.
+    Unimplemented(String),
 }
 
 impl fmt::Display for Failure {
@@ -22,6 +24,7 @@ impl fmt::Display for Failure {
             Failure::Tls(e) => write!(f, "tls error: {e:?}: {e}"),
             Failure::Io(e) => write!(f, "i/o error: {e}"),
             Failure::Shim(s) => write!(f, "shim error: {s}"),
+            Failure::Unimplemented(s) => write!(f, "unimplemented: {s}"),
         }
     }
 }
@@ -38,8 +41,101 @@ impl From<io::Error> for Failure {
     }
 }
 
-pub struct Link<'c, 'b, V> {
-    pub conn: Connection<'c, 'b, V>,
+/// What the shim drives on either side of a connection: the methods the
+/// client and server `Connection` share.
+pub trait Endpoint {
+    fn recv_buf(&mut self) -> &mut [u8];
+    fn recv_ack(&mut self, len: usize) -> Result<(), Error>;
+    fn send_buf(&self) -> &[u8];
+    fn send_ack(&mut self, len: usize) -> Result<(), Error>;
+    fn write_plain(&mut self) -> Result<&mut [u8], Error>;
+    fn encrypt_in_place(&mut self, len: usize) -> Result<(), Error>;
+    fn read_plain(&self) -> &[u8];
+    fn read_ack(&mut self, len: usize) -> Result<(), Error>;
+    fn is_handshaking(&self) -> bool;
+    fn peer_closed(&self) -> bool;
+    fn close(&mut self) -> Result<(), Error>;
+    fn key_update(&mut self, request: KeyUpdateRequest) -> Result<(), Error>;
+    fn export_keying_material(
+        &self,
+        label: &[u8],
+        context: &[u8],
+        out: &mut [u8],
+    ) -> Result<(), Error>;
+    fn cipher_suite(&self) -> Option<CipherSuite>;
+    fn key_exchange_group(&self) -> Option<NamedGroup>;
+    fn hello_retried(&self) -> bool;
+    fn alpn(&self) -> Option<&[u8]>;
+}
+
+macro_rules! endpoint {
+    ([$($generics:tt)*] $conn:ty) => {
+        impl<$($generics)*> Endpoint for $conn {
+            fn recv_buf(&mut self) -> &mut [u8] {
+                <$conn>::recv_buf(self)
+            }
+            fn recv_ack(&mut self, len: usize) -> Result<(), Error> {
+                <$conn>::recv_ack(self, len)
+            }
+            fn send_buf(&self) -> &[u8] {
+                <$conn>::send_buf(self)
+            }
+            fn send_ack(&mut self, len: usize) -> Result<(), Error> {
+                <$conn>::send_ack(self, len)
+            }
+            fn write_plain(&mut self) -> Result<&mut [u8], Error> {
+                <$conn>::write_plain(self)
+            }
+            fn encrypt_in_place(&mut self, len: usize) -> Result<(), Error> {
+                <$conn>::encrypt_in_place(self, len)
+            }
+            fn read_plain(&self) -> &[u8] {
+                <$conn>::read_plain(self)
+            }
+            fn read_ack(&mut self, len: usize) -> Result<(), Error> {
+                <$conn>::read_ack(self, len)
+            }
+            fn is_handshaking(&self) -> bool {
+                <$conn>::is_handshaking(self)
+            }
+            fn peer_closed(&self) -> bool {
+                <$conn>::peer_closed(self)
+            }
+            fn close(&mut self) -> Result<(), Error> {
+                <$conn>::close(self)
+            }
+            fn key_update(&mut self, request: KeyUpdateRequest) -> Result<(), Error> {
+                <$conn>::key_update(self, request)
+            }
+            fn export_keying_material(
+                &self,
+                label: &[u8],
+                context: &[u8],
+                out: &mut [u8],
+            ) -> Result<(), Error> {
+                <$conn>::export_keying_material(self, label, context, out)
+            }
+            fn cipher_suite(&self) -> Option<CipherSuite> {
+                <$conn>::cipher_suite(self)
+            }
+            fn key_exchange_group(&self) -> Option<NamedGroup> {
+                <$conn>::key_exchange_group(self)
+            }
+            fn hello_retried(&self) -> bool {
+                <$conn>::hello_retried(self)
+            }
+            fn alpn(&self) -> Option<&[u8]> {
+                <$conn>::alpn(self)
+            }
+        }
+    };
+}
+
+endpoint!(['c, 'b, V: ServerCertVerifier] client::Connection<'c, 'b, V>);
+endpoint!(['c, 'b] server::Connection<'c, 'b>);
+
+pub struct Link<C> {
+    pub conn: C,
     sock: TcpStream,
     /// Moves one byte per socket call, so that every record and message
     /// arrives and leaves in pieces.
@@ -47,13 +143,8 @@ pub struct Link<'c, 'b, V> {
     cpu: CpuFeatures,
 }
 
-impl<'c, 'b, V: ServerCertVerifier> Link<'c, 'b, V> {
-    pub fn new(
-        conn: Connection<'c, 'b, V>,
-        sock: TcpStream,
-        async_io: bool,
-        cpu: CpuFeatures,
-    ) -> Self {
+impl<C: Endpoint> Link<C> {
+    pub fn new(conn: C, sock: TcpStream, async_io: bool, cpu: CpuFeatures) -> Self {
         Link {
             conn,
             sock,
