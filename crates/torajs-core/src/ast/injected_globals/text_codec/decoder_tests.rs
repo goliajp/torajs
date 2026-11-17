@@ -204,11 +204,41 @@ fn only_a_run_time_label_converts_before_the_options() {
         ("latin1".to_string(), Encoding::Windows1252),
         ("sjis".to_string(), Encoding::ShiftJis),
     ];
-    let (fields, ctor, decode) = literal(&found);
-    let want = old_body(fields, &ctor, &decode);
+    let p = literal(&found);
+    let want = old_body(p.fields, &p.ctor, &p.decode);
     assert_eq!(body(&Labels::Literal(found)), want);
     let rt = body(&Labels::Runtime);
     let head = concat!(ctor_sig!(), "    label = `${label}`;\n", ctor_opts!());
     assert!(rt.contains(head));
     assert!(!want.contains("`${label}`"));
+}
+
+#[test]
+fn the_utf8_class_is_its_parts() {
+    assert_eq!(class_body(&parts(&Labels::Utf8)), UTF8);
+}
+
+#[test]
+fn the_run_time_class_is_unchanged_by_its_parts() {
+    let replacement = Encoding::Replacement as u8;
+    let want = [
+        fields!(),
+        "  #state: any = new Uint8Array(7);\n",
+        ctor_sig!(),
+        "    label = `${label}`;\n",
+        ctor_opts!(),
+        "    const k: number = __torajs_text_label_index(label);\n",
+        &format!("    if (k < 0 || k === {replacement}) {{\n      "),
+        reject!(),
+        "\n    }\n",
+        "    this.#encoding = __torajs_text_encoding_name(label);\n",
+        "    this.#state[6] = k;\n",
+        "  }\n",
+        decode_head!(),
+        "    return __torajs_text_decode_kind(input, this.#state, flags);\n",
+        "  }\n",
+        tail!(),
+    ]
+    .concat();
+    assert_eq!(body(&Labels::Runtime), want);
 }

@@ -92,19 +92,66 @@ macro_rules! tail {
     };
 }
 
+macro_rules! utf8_fields {
+    () => {
+        "  #state: any = new Uint8Array(6);\n"
+    };
+}
+
+macro_rules! utf8_ctor {
+    () => {
+        concat!(
+            "    if (!__torajs_text_label_is_utf8(label)) {\n      ",
+            reject!(),
+            "\n    }\n"
+        )
+    };
+}
+
+macro_rules! utf8_decode {
+    () => {
+        "    return __torajs_text_decode(input, this.#state, flags);\n"
+    };
+}
+
 /// The class body of a program whose decoders are all UTF-8.
 pub(super) const UTF8: &str = concat!(
     fields!(),
-    "  #state: any = new Uint8Array(6);\n",
+    utf8_fields!(),
     ctor_sig!(),
     ctor_opts!(),
-    "    if (!__torajs_text_label_is_utf8(label)) {\n      ",
-    reject!(),
-    "\n    }\n  }\n",
+    utf8_ctor!(),
+    "  }\n",
     decode_head!(),
-    "    return __torajs_text_decode(input, this.#state, flags);\n  }\n",
+    utf8_decode!(),
+    "  }\n",
     tail!(),
 );
+
+/// What of a decoder class follows from its labels: the fields past the
+/// attributes', the label steps before the options are read and after,
+/// and the decode dispatch, which reads only `input`, `flags` and the
+/// instance's `#state` and `#kind`.
+struct Parts {
+    fields: &'static str,
+    pre: &'static str,
+    ctor: Cow<'static, str>,
+    decode: Cow<'static, str>,
+}
+
+/// The parts for `labels`.
+fn parts(labels: &Labels) -> Parts {
+    match labels {
+        Labels::Utf8 => Parts {
+            fields: utf8_fields!(),
+            pre: "",
+            ctor: Cow::Borrowed(utf8_ctor!()),
+            decode: Cow::Borrowed(utf8_decode!()),
+        },
+        Labels::Literal(found) => literal(found),
+        Labels::Runtime => runtime(),
+    }
+}
 
 /// A label read at run time converts to a string once, before the
 /// options are read (WebIDL converts the arguments in order); the
@@ -208,25 +255,28 @@ fn hands_out_class(e: &Expr, sloppy: bool) -> bool {
 
 /// The class body for `labels`.
 pub(super) fn body(labels: &Labels) -> Cow<'static, str> {
-    let (fields, ctor, decode) = match labels {
-        Labels::Utf8 => return Cow::Borrowed(UTF8),
-        Labels::Literal(found) => literal(found),
-        Labels::Runtime => runtime(),
-    };
-    let mut s = String::from(fields!());
-    s.push_str(fields);
-    s.push_str(ctor_sig!());
-    if *labels == Labels::Runtime {
-        s.push_str(LABEL_FIRST);
+    match labels {
+        Labels::Utf8 => Cow::Borrowed(UTF8),
+        _ => Cow::Owned(class_body(&parts(labels))),
     }
-    s.push_str(ctor_opts!());
-    s.push_str(&ctor);
-    s.push_str("  }\n");
-    s.push_str(decode_head!());
-    s.push_str(&decode);
-    s.push_str("  }\n");
-    s.push_str(tail!());
-    Cow::Owned(s)
+}
+
+/// The `TextDecoder` class body around `p`.
+fn class_body(p: &Parts) -> String {
+    [
+        fields!(),
+        p.fields,
+        ctor_sig!(),
+        p.pre,
+        ctor_opts!(),
+        &p.ctor,
+        "  }\n",
+        decode_head!(),
+        &p.decode,
+        "  }\n",
+        tail!(),
+    ]
+    .concat()
 }
 
 /// The name `encoding` answers.
@@ -251,10 +301,9 @@ fn quoted(s: &str) -> String {
     q
 }
 
-/// The fields past the attributes', the constructor's label steps and
-/// the decode dispatch for the literal labels `found`: the decoder keeps
-/// its encoding's ordinal in a field.
-fn literal(found: &[(String, Encoding)]) -> (&'static str, String, String) {
+/// The parts for the literal labels `found`: the decoder keeps its
+/// encoding's ordinal in a field.
+fn literal(found: &[(String, Encoding)]) -> Parts {
     let mut ctor = String::from("    const k: number = ");
     let utf8 = (String::from("utf-8"), Encoding::Utf8);
     for (l, e) in found.iter().chain([&utf8]) {
@@ -284,21 +333,28 @@ fn literal(found: &[(String, Encoding)]) -> (&'static str, String, String) {
     decode.push_str(&format!(
         "    return {DECODE}(input, this.#state, flags);\n"
     ));
-    let fields = "  #state: any = new Uint8Array(6);\n  #kind: number = 0;\n";
-    (fields, ctor, decode)
+    Parts {
+        fields: "  #state: any = new Uint8Array(6);\n  #kind: number = 0;\n",
+        pre: "",
+        ctor: Cow::Owned(ctor),
+        decode: Cow::Owned(decode),
+    }
 }
 
-/// The fields past the attributes', the constructor's label steps and
-/// the decode for a label read at run time: the encoding's ordinal is
+/// The parts for a label read at run time: the encoding's ordinal is
 /// the state array's seventh byte, which the dispatch kernel reads.
-fn runtime() -> (&'static str, String, String) {
+fn runtime() -> Parts {
     let replacement = Encoding::Replacement as u8;
     let ctor = format!(
         "    const k: number = __torajs_text_label_index(label);\n    if (k < 0 || k === {replacement}) {{\n      {}\n    }}\n    this.#encoding = __torajs_text_encoding_name(label);\n    this.#state[6] = k;\n",
         reject!()
     );
-    let decode = "    return __torajs_text_decode_kind(input, this.#state, flags);\n".to_string();
-    ("  #state: any = new Uint8Array(7);\n", ctor, decode)
+    Parts {
+        fields: "  #state: any = new Uint8Array(7);\n",
+        pre: LABEL_FIRST,
+        ctor: Cow::Owned(ctor),
+        decode: Cow::Borrowed("    return __torajs_text_decode_kind(input, this.#state, flags);\n"),
+    }
 }
 
 #[cfg(test)]
