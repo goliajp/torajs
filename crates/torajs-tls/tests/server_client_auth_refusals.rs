@@ -288,6 +288,29 @@ fn certificate_verify_scheme_refused() {
 }
 
 #[test]
+fn pkcs1_only_request_refuses_the_certificate_verify() {
+    // the configuration is accepted, the signature is not (§4.4.3)
+    for scheme in [
+        SignatureScheme::RsaPkcs1Sha256,
+        SignatureScheme::RsaPkcs1Sha384,
+        SignatureScheme::RsaPkcs1Sha512,
+    ] {
+        let v = Counting::new();
+        let check = required(&v)
+            .with_signature_schemes(Box::leak(Box::new([scheme])))
+            .unwrap();
+        let rsa = ClientKey::rsa();
+        let flight = |h: &mut Hand256| {
+            let c = h.add(chain(&[RSA_CERT]));
+            let mut cv = h.certificate_verify(&rsa, CLIENT_CONTEXT);
+            cv[4..6].copy_from_slice(&u16::from(scheme).to_be_bytes());
+            h.record(&[c, cv].concat())
+        };
+        refused(check, flight, Error::IllegalParameter);
+    }
+}
+
+#[test]
 fn certificate_verify_with_the_server_context() {
     let v = Counting::new();
     let flight = |h: &mut Hand256| {

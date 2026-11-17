@@ -176,7 +176,7 @@ impl<'a> ServerConfig<'a> {
     }
 }
 
-fn nonempty_and_distinct<T: PartialEq>(items: &[T]) -> bool {
+pub(super) fn nonempty_and_distinct<T: PartialEq>(items: &[T]) -> bool {
     !items.is_empty()
         && items
             .iter()

@@ -137,13 +137,11 @@ fn client_check_settings() {
             .map(|c| c.min_rsa_bits()),
         invalid
     );
+    // listed for certificates; a CertificateVerify made with it is
+    // refused during the handshake
     let pkcs1 = [SignatureScheme::RsaPkcs1Sha256];
-    assert_eq!(
-        check
-            .with_signature_schemes(&pkcs1)
-            .map(|c| c.min_rsa_bits()),
-        invalid
-    );
+    let set = check.with_signature_schemes(&pkcs1).unwrap();
+    assert_eq!(set.signature_schemes(), pkcs1);
     let schemes = [SignatureScheme::RsaPssRsaeSha256];
     let set = check.with_signature_schemes(&schemes).unwrap();
     assert_eq!(set.signature_schemes(), schemes);

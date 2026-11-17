@@ -171,13 +171,17 @@ impl<'c, V> ClientCheck<'c, V> {
     /// which signatures its chain should carry (§4.2.3); the server does
     /// not hold the chain to it, which is the verifier's to judge.
     ///
+    /// The `rsa_pkcs1_*` schemes may be listed for certificates, but a
+    /// `CertificateVerify` signed with one is refused with
+    /// `illegal_parameter` (§4.4.3), so a list of only those refuses
+    /// every client that sends a certificate.
+    ///
     /// # Errors
     ///
-    /// [`Error::InvalidConfig`] when `schemes` is empty, names a scheme
-    /// twice, or holds none a `CertificateVerify` may use (only
-    /// `rsa_pkcs1_*` schemes).
+    /// [`Error::InvalidConfig`] when `schemes` is empty or names a scheme
+    /// twice.
     pub fn with_signature_schemes(self, schemes: &'c [SignatureScheme]) -> Result<Self, Error> {
-        if !SignatureScheme::usable_list(schemes) {
+        if !super::config::nonempty_and_distinct(schemes) {
             return Err(Error::InvalidConfig);
         }
         Ok(ClientCheck {
