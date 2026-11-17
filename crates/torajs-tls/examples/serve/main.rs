@@ -3,28 +3,47 @@
 //!
 //! ```text
 //! cargo run --release -p torajs-tls --example serve -- \
-//!     <host:port> <key.der> <cert.der>... [--alpn h2,http/1.1] [--groups p256,x25519] [--count n]
+//!     <host:port> <key.der> <cert.der>... [--alpn h2,http/1.1] [--groups p256,x25519]
+//!     [--suites aes128gcm,aes256gcm,chacha20] [--echo] [--count n]
 //! ```
 //!
 //! The key is an unencrypted PKCS #8 key in DER, the certificates DER
 //! with the end-entity certificate first. For each connection the
 //! server completes the handshake, reads the request up to its blank
 //! line (or the client's `close_notify`), answers `200 OK` with a short
-//! body, and sends `close_notify`. It prints one `key: value` line per
-//! fact of each connection: the cipher suite, the group, whether it
-//! asked for a retry, the signature scheme, the server name, the ALPN
-//! protocol, and the request line, or the error. It stops after
-//! `--count` connections (default: never).
+//! body, and sends `close_notify`; for `GET /keyupdate` it first sends a
+//! `KeyUpdate` that asks the client to update too. With `--echo` it
+//! instead sends every record of application data back as it arrives,
+//! until the client's `close_notify`. After its own `close_notify` it
+//! reads on until the client's, so that unread data does not turn the
+//! socket's close into a reset. A read that waits longer than ten
+//! seconds fails the connection.
+//!
+//! It prints one `key: value` line per fact of each connection: the
+//! cipher suite, the group, whether it asked for a retry, the signature
+//! scheme, the server name, the ALPN protocol, and the request line, or
+//! the error. A failed connection does not stop the server. It stops
+//! after `--count` connections (default: never).
+//!
+//! `run-tlsfuzzer.sh` next to this file runs the tlsfuzzer TLS 1.3
+//! scripts against it as `tlsfuzzer.json` configures them.
 
 use std::fs::{self, File};
 use std::io::{self, Read, Write};
 use std::net::{TcpListener, TcpStream};
 use std::process::ExitCode;
+use std::time::Duration;
 
 use torajs_crypto::cpu::CpuFeatures;
 use torajs_crypto::rand::{EntropyError, EntropySource};
-use torajs_tls::server::{Connection, RECOMMENDED_BUFFER_LEN, ServerConfig, SigningKey};
-use torajs_tls::{Error, NamedGroup};
+use torajs_tls::server::{
+    Connection, KeyUpdateRequest, RECOMMENDED_BUFFER_LEN, ServerConfig, SigningKey,
+};
+use torajs_tls::{CipherSuite, Error, NamedGroup};
+
+/// How long one read may wait before the connection is given up, so that
+/// a client that neither sends nor closes holds up no later connection.
+const READ_TIMEOUT: Duration = Duration::from_secs(10);
 
 struct OsEntropy(File);
 
@@ -40,12 +59,15 @@ struct Args {
     certs: Vec<Vec<u8>>,
     alpn: Vec<Vec<u8>>,
     groups: Vec<NamedGroup>,
+    suites: Vec<CipherSuite>,
+    echo: bool,
     count: Option<usize>,
 }
 
 fn parse_args() -> Result<Args, String> {
     let usage = "usage: serve <host:port> <key.der> <cert.der>... \
-                 [--alpn a,b] [--groups x25519,p256,p384] [--count n]";
+                 [--alpn a,b] [--groups x25519,p256,p384] \
+                 [--suites aes128gcm,aes256gcm,chacha20] [--echo] [--count n]";
     let mut args = std::env::args().skip(1);
     let (Some(addr), Some(key)) = (args.next(), args.next()) else {
         return Err(usage.into());
@@ -56,6 +78,8 @@ fn parse_args() -> Result<Args, String> {
         certs: Vec::new(),
         alpn: Vec::new(),
         groups: Vec::new(),
+        suites: Vec::new(),
+        echo: false,
         count: None,
     };
     while let Some(arg) = args.next() {
@@ -74,6 +98,17 @@ fn parse_args() -> Result<Args, String> {
                     });
                 }
             }
+            "--suites" => {
+                for name in args.next().ok_or(usage)?.split(',') {
+                    parsed.suites.push(match name {
+                        "aes128gcm" => CipherSuite::Aes128GcmSha256,
+                        "aes256gcm" => CipherSuite::Aes256GcmSha384,
+                        "chacha20" => CipherSuite::ChaCha20Poly1305Sha256,
+                        _ => return Err(usage.into()),
+                    });
+                }
+            }
+            "--echo" => parsed.echo = true,
             "--count" => {
                 let n = args.next().ok_or(usage)?;
                 parsed.count = Some(n.parse().map_err(|_| usage)?);
@@ -113,6 +148,9 @@ fn run(args: &Args) -> Result<(), String> {
     if !args.groups.is_empty() {
         config = config.with_groups(&args.groups).map_err(tls)?;
     }
+    if !args.suites.is_empty() {
+        config = config.with_cipher_suites(&args.suites).map_err(tls)?;
+    }
     let mut entropy = OsEntropy(File::open("/dev/urandom").map_err(io_err)?);
     let listener = TcpListener::bind(&args.addr).map_err(io_err)?;
     println!("listening: {}", listener.local_addr().map_err(io_err)?);
@@ -121,6 +159,7 @@ fn run(args: &Args) -> Result<(), String> {
         let (sock, peer) = listener.accept().map_err(io_err)?;
         served += 1;
         println!("connection: {served} from {peer}");
+        sock.set_read_timeout(Some(READ_TIMEOUT)).map_err(io_err)?;
         let (mut recv, mut send) = (
             vec![0u8; RECOMMENDED_BUFFER_LEN],
             vec![0u8; RECOMMENDED_BUFFER_LEN],
@@ -134,7 +173,7 @@ fn run(args: &Args) -> Result<(), String> {
         )
         .map_err(tls)?;
         let mut link = Link { conn, sock };
-        match serve(&mut link) {
+        match serve(&mut link, args.echo) {
             Ok(line) => println!("request: {line}"),
             Err(why) => {
                 // the connection has failed already; the alert goes out if
@@ -184,13 +223,25 @@ impl Link<'_, '_> {
     }
 }
 
-fn serve(link: &mut Link<'_, '_>) -> Result<String, String> {
+fn serve(link: &mut Link<'_, '_>, echo: bool) -> Result<String, String> {
     while link.conn.is_handshaking() {
         if !link.exchange()? {
             return Err("end of stream during the handshake".into());
         }
     }
-    let c = &link.conn;
+    show_handshake(&link.conn);
+    let line = if echo {
+        echo_records(link)?
+    } else {
+        answer_request(link)?
+    };
+    link.conn.close().map_err(tls)?;
+    link.flush()?;
+    drain(link)?;
+    Ok(line)
+}
+
+fn show_handshake(c: &Connection<'_, '_>) {
     let show = |v: Option<String>| v.unwrap_or_else(|| "-".into());
     println!(
         "cipher_suite: {}",
@@ -208,7 +259,11 @@ fn serve(link: &mut Link<'_, '_>) -> Result<String, String> {
     println!("server_name: {}", c.server_name().unwrap_or("-"));
     let alpn = c.alpn().map(|p| String::from_utf8_lossy(p).into_owned());
     println!("alpn: {}", show(alpn));
+}
 
+/// Reads the request up to its blank line and answers it; returns the
+/// request line.
+fn answer_request(link: &mut Link<'_, '_>) -> Result<String, String> {
     let mut request = Vec::new();
     while !request.windows(4).any(|w| w == b"\r\n\r\n") && !link.conn.peer_closed() {
         let plain = link.conn.read_plain();
@@ -222,13 +277,42 @@ fn serve(link: &mut Link<'_, '_>) -> Result<String, String> {
     }
     let line = request.split(|&b| b == b'\r').next().unwrap_or_default();
     let line = String::from_utf8_lossy(line).into_owned();
+    if line.starts_with("GET /keyupdate ") {
+        link.conn
+            .key_update(KeyUpdateRequest::Requested)
+            .map_err(tls)?;
+    }
 
     let body = "hello from torajs-tls\n";
     let response = format!(
         "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
         body.len()
     );
-    let mut data = response.as_bytes();
+    send(link, response.as_bytes())?;
+    Ok(line)
+}
+
+/// Sends each record of application data back as it arrives, until the
+/// client's `close_notify`; returns how many bytes went back.
+fn echo_records(link: &mut Link<'_, '_>) -> Result<String, String> {
+    let mut total = 0;
+    let mut record = Vec::new();
+    while !link.conn.peer_closed() {
+        let plain = link.conn.read_plain();
+        if !plain.is_empty() {
+            record.clear();
+            record.extend_from_slice(plain);
+            link.conn.read_ack(record.len()).map_err(tls)?;
+            send(link, &record)?;
+            total += record.len();
+        } else if !link.exchange()? {
+            break;
+        }
+    }
+    Ok(format!("echoed {total} bytes"))
+}
+
+fn send(link: &mut Link<'_, '_>, mut data: &[u8]) -> Result<(), String> {
     while !data.is_empty() {
         let room = link.conn.write_plain().map_err(tls)?;
         let n = room.len().min(data.len());
@@ -237,7 +321,19 @@ fn serve(link: &mut Link<'_, '_>) -> Result<String, String> {
         data = &data[n..];
         link.flush()?;
     }
-    link.conn.close().map_err(tls)?;
-    link.flush()?;
-    Ok(line)
+    Ok(())
+}
+
+/// Reads and drops what the client still sends, up to its
+/// `close_notify` or the end of the stream.
+fn drain(link: &mut Link<'_, '_>) -> Result<(), String> {
+    while !link.conn.peer_closed() {
+        let n = link.conn.read_plain().len();
+        if n > 0 {
+            link.conn.read_ack(n).map_err(tls)?;
+        } else if !link.exchange()? {
+            break;
+        }
+    }
+    Ok(())
 }
