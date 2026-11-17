@@ -45,7 +45,9 @@ use crate::ast::{Expr, ExprId};
 use crate::ssa::{Operand, Type};
 use crate::ssa_lower::LowerCtx;
 use crate::ssa_lower_call_vtable_dispatch::widened::Wide;
-use crate::ssa_lower_call_vtable_dispatch::{SlotHead, by_name_emit, emit_vtable_call, vd};
+use crate::ssa_lower_call_vtable_dispatch::{
+    SlotHead, by_name_emit, cell_guard, emit_vtable_call, vd,
+};
 
 mod args;
 pub(crate) mod crossing;
@@ -229,12 +231,17 @@ fn lower_member_call(
     // through an open class, the declaration the module binds at its end
     let slotted = slot.is_some() && rows.is_none() && clone.is_none();
     let vd = vd::member_decl(ctx, (&cname, &method_name, &fn_name), slotted, fid);
+    let written = (tail_at.is_none())
+        .then(|| crate::ssa_lower_call_vtable_dispatch::written_args(ctx, eid, args, 0))
+        .flatten();
+    let miss = written.map(|n| (method_name.clone(), at..at + n));
     let typed = move |ctx: &mut LowerCtx<'_>, argv: Vec<Operand>| {
         let ret_ty = ctx.f_ret_type_hint(fid);
+        let miss = (miss.as_ref()).map(|(m, r)| cell_guard::Miss::Method(m, r.clone()));
         let (v, may_throw) = match (slot, ctx.fn_sig_ids.get(&fid).copied(), vd) {
-            (_, _, Some(d)) => (vd::call(ctx, d, argv, ret_ty), true),
+            (_, _, Some(d)) => (Operand::Value(vd::call(ctx, d, argv, ret_ty)), true),
             (Some(idx), Some(sig_id), None) => (
-                emit_vtable_call(ctx, idx, sig_id, ret_ty, argv),
+                emit_vtable_call(ctx, (idx, sig_id), ret_ty, argv, miss),
                 // Any body the slot can resolve to at or below the static
                 // class may be the one that throws.
                 owners.iter().any(|o| {
@@ -244,12 +251,15 @@ fn lower_member_call(
                             .contains(&format!("__cm_{o}__{method_name}"))
                 }) || ctx.may_throw_fns.contains(&fn_name),
             ),
-            _ => crossing::call(ctx, crossing, (&fn_name, fid), (argv, own), ret_ty),
+            _ => {
+                let (v, t) = crossing::call(ctx, crossing, (&fn_name, fid), (argv, own), ret_ty);
+                (Operand::Value(v), t)
+            }
         };
         if may_throw {
             ctx.emit_throw_check(None);
         }
-        Operand::Value(v)
+        v
     };
     let v = match (rows, clone) {
         (Some(w), _) => widened::slot_call(ctx, eid, &w, argv, typed),

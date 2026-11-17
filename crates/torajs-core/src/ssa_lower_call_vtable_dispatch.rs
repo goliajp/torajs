@@ -25,6 +25,7 @@ use crate::ssa::{BinOp as SsaBinOp, InstKind, Operand, Type};
 use crate::ssa_lower::{LowerCtx, OBJ_VTABLE_OFF};
 
 pub(crate) mod by_name;
+pub(crate) mod cell_guard;
 mod devirt;
 mod may_throw;
 mod slot_head;
@@ -163,7 +164,9 @@ pub(crate) fn try_lower(
     };
     head.insert(&mut arg_ops);
     let slot = (direct_fid.or(vd), method_idx, sig_id, ret_ty);
-    let typed = move |ctx: &mut LowerCtx<'_>, argv| typed_call(ctx, slot, argv);
+    let written = written_args(ctx, eid, args, 1).map(|n| user_at..user_at + n);
+    let miss = (rows.is_none().then_some(written).flatten()).map(|r| (method_name, r));
+    let typed = move |ctx: &mut LowerCtx<'_>, argv| typed_call(ctx, slot, argv, miss.clone());
     let r = match &rows {
         Some(w) => widened::emit(ctx, eid, w, arg_ops, typed),
         None => typed(ctx, arg_ops),
@@ -201,11 +204,41 @@ fn typed_call(
         Type,
     ),
     argv: Vec<Operand>,
+    miss: Option<(&str, std::ops::Range<usize>)>,
 ) -> Operand {
-    Operand::Value(match fid {
-        Some(fid) => (ctx.f).append_inst(ctx.cur_block, InstKind::Call(fid, argv), ret_ty, None),
-        None => emit_vtable_call(ctx, idx, sig.unwrap(), ret_ty, argv),
-    })
+    match fid {
+        Some(fid) => Operand::Value((ctx.f).append_inst(
+            ctx.cur_block,
+            InstKind::Call(fid, argv),
+            ret_ty,
+            None,
+        )),
+        None => {
+            let miss = miss.map(|(m, r)| cell_guard::Miss::Method(m, r));
+            emit_vtable_call(ctx, (idx, sig.unwrap()), ret_ty, argv, miss)
+        }
+    }
+}
+
+/// How many of `args[from..]` the call `eid` wrote (not the callee's
+/// padded defaults), when the any lane can be handed them one by one:
+/// no spread and no rest tail packed into one array.
+pub(crate) fn written_args(
+    ctx: &LowerCtx<'_>,
+    eid: ExprId,
+    args: &[ExprId],
+    from: usize,
+) -> Option<usize> {
+    let ast = ctx.ast;
+    if ast.rest_packed_sites.contains_key(&eid) {
+        return None;
+    }
+    let n = crate::ast::source_argc(ast, eid, args).min(args.len());
+    let written = args.get(from..n).unwrap_or(&[]);
+    let spread = |e: &ExprId| {
+        matches!(ast.get_expr(*e), Expr::Spread { .. }) || ast.rest_packed_from.contains(e)
+    };
+    (!written.iter().any(spread)).then_some(written.len())
 }
 
 /// The slot call itself: load the receiver's vtable, load the
@@ -213,7 +246,30 @@ fn typed_call(
 /// is the receiver. Shared with the sibling-dispatch lane, whose
 /// Member-shape sites reach the same slot when the static class has
 /// an overriding descendant.
+///
+/// A receiver lowered as `any` is tested first when `miss` says how a
+/// non-cell reads instead ([`cell_guard`]); any other receiver takes
+/// the slot call alone.
 pub(crate) fn emit_vtable_call(
+    ctx: &mut LowerCtx<'_>,
+    (method_idx, sig_id): (u32, crate::ssa::SigId),
+    ret_ty: Type,
+    argv: Vec<Operand>,
+    miss: Option<cell_guard::Miss<'_>>,
+) -> Operand {
+    match miss.filter(|m| cell_guard::applies(ctx, &argv, ret_ty, m)) {
+        Some(m) => {
+            let (recv, ops) = (argv[0], argv.clone());
+            let slot = |ctx: &mut LowerCtx<'_>| {
+                Operand::Value(slot_call(ctx, method_idx, sig_id, ret_ty, argv))
+            };
+            cell_guard::split(ctx, (recv, &ops), ret_ty, &m, slot)
+        }
+        None => Operand::Value(slot_call(ctx, method_idx, sig_id, ret_ty, argv)),
+    }
+}
+
+fn slot_call(
     ctx: &mut LowerCtx<'_>,
     method_idx: u32,
     sig_id: crate::ssa::SigId,
