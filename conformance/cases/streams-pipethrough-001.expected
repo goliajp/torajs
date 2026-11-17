@@ -1,0 +1,9 @@
+true true true
+locked source TypeError
+locked writable TypeError
+bad readable TypeError
+bad writable TypeError
+true
+pair write 1
+pair write 2
+sink close 10,20

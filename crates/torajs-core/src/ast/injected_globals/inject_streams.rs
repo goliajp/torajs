@@ -11,9 +11,10 @@
 //! - the transform group: `TransformStream`,
 //!   `TransformStreamDefaultController` ([`super::streams_transform_src`]),
 //!   which brings the readable and the writable group for its two sides;
-//! - `pipeTo`, for a program with the readable group that spells it
-//!   ([`super::streams_pipe_src`]); it follows a signal only when the
-//!   program has the abort classes, and never brings them;
+//! - `pipeTo` and `pipeThrough`, each for a program with the readable
+//!   group that spells it ([`super::streams_pipe_src`]); they follow a
+//!   signal only when the program has the abort classes, and never
+//!   bring them;
 //! - the abort classes, for a program with the writable group that
 //!   spells `signal` ([`wants_signal`]): the controller's `signal`
 //!   attribute is an `AbortSignal`, and a program that never spells the
@@ -101,9 +102,10 @@ pub(super) fn inject(ast: &mut Ast, signal: Option<&'static str>) -> Vec<&'stati
     }
     let w_stream = writable.then(|| Binding::of(ast, W_STREAM, "__WritableStream"));
     let r_stream = readable.then(|| Binding::of(ast, R_STREAM, "__ReadableStream"));
-    let (pipe_method, pipe_ops) = match readable && spells_pipe_to(ast) {
-        true => pipe_src(w_stream.as_ref().map(|b| b.class), signal),
-        false => (String::new(), String::new()),
+    let pipes = readable.then(|| spells_pipes(ast));
+    let (pipe_method, pipe_ops) = match pipes.filter(|p| p.to || p.through) {
+        Some(p) => pipe_src(w_stream.as_ref().map(|b| b.class), signal, p),
+        None => (String::new(), String::new()),
     };
     let sides = (r_stream.as_ref().map(|b| b.class)).zip(w_stream.as_ref().map(|b| b.class));
     if let Some(s) = r_stream {
@@ -189,12 +191,15 @@ pub(super) fn inject(ast: &mut Ast, signal: Option<&'static str>) -> Vec<&'stati
     classes.iter().map(|b| b.class).collect()
 }
 
-/// The `pipeTo` method for the readable class and the operations it
-/// runs on, given the names the writable and the abort signal classes
-/// are declared as.
-fn pipe_src(w_stream: Option<&str>, signal: Option<&str>) -> (String, String) {
+/// The pipe methods the program spells, for the readable class, and the
+/// operations they run on, given the names the writable and the abort
+/// signal classes are declared as.
+fn pipe_src(w_stream: Option<&str>, signal: Option<&str>, spelled: Pipes) -> (String, String) {
+    let pick = |on: bool, s: &str| if on { s.to_string() } else { String::new() };
     let Some(w) = w_stream else {
-        return (pipe::PIPE_NONE_SRC.to_string(), String::new());
+        let method = pick(spelled.to, pipe::PIPE_NONE_SRC)
+            + &pick(spelled.through, pipe::PIPE_THROUGH_NONE_SRC);
+        return (method, String::new());
     };
     let (check, start, off) = match signal {
         Some(_) => (
@@ -204,7 +209,10 @@ fn pipe_src(w_stream: Option<&str>, signal: Option<&str>) -> (String, String) {
         ),
         None => (pipe::PIPE_NO_SIGNAL_CHECK, "", ""),
     };
-    let method = (pipe::PIPE_SRC.replace("$PIPE_SIGNAL_CHECK", check)).replace("$WSTREAM", w);
+    let method = (pick(spelled.to, pipe::PIPE_SRC)
+        + &pick(spelled.through, pipe::PIPE_THROUGH_SRC))
+        .replace("$PIPE_SIGNAL_CHECK", check)
+        .replace("$WSTREAM", w);
     let ops =
         (pipe::PIPE_OPS_SRC.replace("$PIPE_SIGNAL_START", start)).replace("$PIPE_SIGNAL_OFF", off);
     match signal {
@@ -213,15 +221,36 @@ fn pipe_src(w_stream: Option<&str>, signal: Option<&str>) -> (String, String) {
     }
 }
 
-/// The program spells `pipeTo` as a member or a string, the ways a read
-/// of the method is written.
-fn spells_pipe_to(ast: &Ast) -> bool {
+/// Which of the two pipe methods the program spells.
+#[derive(Clone, Copy)]
+struct Pipes {
+    to: bool,
+    through: bool,
+}
+
+/// The program spells `pipeTo` or `pipeThrough` as a member or a
+/// string, the ways a read of the method is written; one scan answers
+/// both.
+fn spells_pipes(ast: &Ast) -> Pipes {
     use super::super::Expr;
-    ast.exprs.iter().any(|e| match e {
-        Expr::Member { name, .. } | Expr::OptChain { name, .. } => name == "pipeTo",
-        Expr::String(s) => s == "pipeTo",
-        _ => false,
-    })
+    let mut p = Pipes {
+        to: false,
+        through: false,
+    };
+    for e in &ast.exprs {
+        match e {
+            Expr::Member { name, .. } | Expr::OptChain { name, .. } => {
+                p.to |= name == "pipeTo";
+                p.through |= name == "pipeThrough";
+            }
+            Expr::String(s) => {
+                p.to |= s == "pipeTo";
+                p.through |= s == "pipeThrough";
+            }
+            _ => {}
+        }
+    }
+    p
 }
 
 /// The name an injected class is declared as.
@@ -413,6 +442,39 @@ mod tests {
         assert!(news(&ast, "ReadableStream"));
         assert!(toplevel_binds(&ast, "__TransformStream"));
         assert!(toplevel_binds(&ast, "TransformStreamDefaultController"));
+    }
+
+    #[test]
+    fn each_pipe_method_comes_only_with_its_spelling() {
+        let methods = |src: &str| {
+            let tokens = lexer::tokenize(src).expect("lexes");
+            let ast: Ast = parser::parse(src, &tokens).expect("parses");
+            let p = super::spells_pipes(&ast);
+            let (m, _) = super::pipe_src(None, None, p);
+            (m.contains("pipeTo("), m.contains("pipeThrough("))
+        };
+        assert_eq!(methods("new ReadableStream().pipeTo(1);\n"), (true, false));
+        assert_eq!(
+            methods("new ReadableStream().pipeThrough(1);\n"),
+            (false, true)
+        );
+        assert_eq!(
+            methods("new ReadableStream()[\"pipeThrough\"];\n"),
+            (false, true)
+        );
+        // without the writable group the pair's writable is still read
+        let (none, _) = super::pipe_src(
+            None,
+            None,
+            super::Pipes {
+                to: false,
+                through: true,
+            },
+        );
+        assert!(none.contains("transform.writable"));
+        assert!(none.contains("throw new TypeError"));
+        let (classes, _) = injected("console.log(new ReadableStream().pipeThrough({}));\n");
+        assert_eq!(classes.len(), 3);
     }
 
     #[test]

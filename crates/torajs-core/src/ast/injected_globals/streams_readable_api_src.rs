@@ -9,7 +9,7 @@
 //! name a chunk type, and no chunk is stored in a slot of that type.
 //! Byte streams (`type: "bytes"`) and BYOB readers are not supported
 //! yet and throw a TypeError saying so. `$PIPE` is where the `pipeTo`
-//! method goes when the program gets one.
+//! and `pipeThrough` methods go when the program gets them.
 
 pub(super) const READABLE_SRC: &str = r#"
 const __RSKey: symbol = Symbol("ReadableStream");

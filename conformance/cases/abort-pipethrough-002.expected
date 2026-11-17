@@ -1,0 +1,6 @@
+locked true true
+source cancel AbortError
+source2 cancel AbortError
+ts cancel AbortError
+out closed AbortError
+out2 closed AbortError
