@@ -196,12 +196,13 @@ the padding length, as §5.4 allows.
 | rule | RFC | error (alert) |
 |---|---|---|
 | `EncryptedExtensions` with an extension not offered | 8446 §4.2 | `UnsupportedExtension` (`unsupported_extension`) |
-| an extension defined for other messages, or listed twice | 8446 §4.2 | `IllegalParameter` (`illegal_parameter`) |
+| an extension defined for other messages, or listed twice (in `EncryptedExtensions`) | 8446 §4.2 | `IllegalParameter` (`illegal_parameter`) |
 | `server_name` answer that is not empty | 6066 §3 | `DecodeError` (`decode_error`) |
 | ALPN answer not exactly one offered protocol | 7301 §3.1 | `IllegalParameter` (`illegal_parameter`) |
 | `record_size_limit` below 64 (above 2^14 + 1 is taken as 2^14 + 1) | 8449 §4 | `IllegalParameter` (`illegal_parameter`) |
 | non-empty `certificate_request_context` in a `CertificateRequest` during the handshake | 8446 §4.3.2 | `DecodeError` (`decode_error`) |
 | `CertificateRequest` without `signature_algorithms` | 8446 §4.3.2 | `MissingExtension` (`missing_extension`) |
+| `CertificateRequest` extension listed twice | 8446 §4.2, §6.2 | `DecodeError` (`decode_error`) |
 | non-empty `certificate_request_context` in the server's `Certificate` | 8446 §4.4.2 | `IllegalParameter` (`illegal_parameter`) |
 | empty certificate list, or an empty certificate | 8446 §4.4.2, §4.4.2.4 | `DecodeError` (`decode_error`) |
 | extensions in a certificate entry (the client asks for none) | 8446 §4.4.2 | `UnsupportedExtension` (`unsupported_extension`) |

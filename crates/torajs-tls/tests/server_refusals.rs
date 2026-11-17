@@ -79,8 +79,17 @@ fn client_hellos_the_server_refuses() {
             109,
         );
     }
-    // an extension listed twice (§4.2)
-    refused(&changed(|_, e| e.push(e[0].clone())), IllegalParameter, 47);
+    // an extension listed twice (§4.2 names no alert; §6.2 decode_error),
+    // anywhere in the block
+    refused(&changed(|_, e| e.push(e[0].clone())), DecodeError, 50);
+    refused(
+        &changed(|_, e| {
+            let last = e.last().unwrap().clone();
+            e.insert(0, last);
+        }),
+        DecodeError,
+        50,
+    );
     // a key share for a group not in supported_groups (§4.2.8)
     refused(
         &changed(|_, e| set(e, 10, vec![0, 2, 0, 0x17])),

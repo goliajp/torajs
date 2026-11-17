@@ -176,11 +176,9 @@ fn a_certificate_request_is_checked_and_joins_the_transcript() {
     let cases: [(Exts<'_>, Error); 7] = [
         (&[], Error::MissingExtension),
         (&[(47, b"")], Error::MissingExtension),
-        (&[(13, schemes), (13, schemes)], Error::IllegalParameter),
-        (
-            &[(47, b""), (13, schemes), (47, b"")],
-            Error::IllegalParameter,
-        ),
+        // listed twice: decode_error, as the server answers a ClientHello
+        (&[(13, schemes), (13, schemes)], Error::DecodeError),
+        (&[(47, b""), (13, schemes), (47, b"")], Error::DecodeError),
         (&[(13, schemes), (51, b"")], Error::IllegalParameter),
         (&[(13, &[0, 0])], Error::DecodeError),
         (&[(13, &[0, 3, 8, 4, 0])], Error::DecodeError),

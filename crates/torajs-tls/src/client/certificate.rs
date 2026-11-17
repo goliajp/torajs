@@ -61,9 +61,10 @@ pub(super) const EMPTY_CERTIFICATE: [u8; 8] = [CERTIFICATE, 0, 0, 4, 0, 0, 0, 0]
 /// a non-empty one belongs to post-handshake authentication (§4.6.2),
 /// which this release does not handle. `signature_algorithms` must be
 /// present and well formed (`missing_extension`, `decode_error`). An
-/// extension listed twice, or one this crate knows that belongs to other
-/// messages, is an `illegal_parameter` (§4.2); any other is ignored, as
-/// §4.3.2 asks.
+/// extension listed twice is a `decode_error`, as for the server reading
+/// a `ClientHello` (§4.2 names no alert); one this crate knows that
+/// belongs to other messages is an `illegal_parameter` (§4.2); any other
+/// is ignored, as §4.3.2 asks.
 pub(super) fn read_request(message: &[u8]) -> Result<(), Error> {
     let body = message_body(message, CERTIFICATE_REQUEST)?;
     let mut r = Reader::new(body);
@@ -84,7 +85,7 @@ pub(super) fn read_request(message: &[u8]) -> Result<(), Error> {
         if extension_type < 64 {
             let bit = 1u64 << extension_type;
             if seen & bit != 0 {
-                return Err(Error::IllegalParameter);
+                return Err(Error::DecodeError);
             }
             seen |= bit;
         }

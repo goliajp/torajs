@@ -30,8 +30,11 @@ pub(super) struct Extensions<'m> {
 impl<'m> Extensions<'m> {
     /// Reads an extension block.
     ///
-    /// An extension listed twice is an `illegal_parameter` (§4.2), as is
-    /// `pre_shared_key` anywhere but last (§4.2.11); malformed data in an
+    /// An extension listed twice is a `decode_error`: §4.2 forbids it
+    /// without naming an alert, and of the two §6.2 allows for it,
+    /// `decode_error` is the one other implementations send.
+    /// `pre_shared_key` anywhere but
+    /// last is an `illegal_parameter` (§4.2.11); malformed data in an
     /// extension the server reads is a `decode_error`. Extensions this
     /// server does not act on are skipped, as §4.2 asks; of
     /// `pre_shared_key` and `psk_key_exchange_modes` only their presence
@@ -44,7 +47,7 @@ impl<'m> Extensions<'m> {
         let mut r = Reader::new(block);
         while !r.is_empty() {
             if repeat == Some(block.len() - r.remaining()) {
-                return Err(Error::IllegalParameter);
+                return Err(Error::DecodeError);
             }
             let extension_type = r.read_u16()?;
             let data = r.read_u16_prefixed()?;
