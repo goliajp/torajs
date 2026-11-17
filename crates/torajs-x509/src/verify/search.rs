@@ -3,12 +3,29 @@
 
 use super::{MAX_PATH_INTERMEDIATES, VerifiedPath};
 use crate::ext::{BasicConstraints, ExtendedKeyUsage, KeyUsage};
-use crate::{Budget, Cert, Error, NameConstraints, TrustAnchor, UnixTime, verify_signature};
+use crate::{Budget, Cert, Error, NameConstraints, TrustAnchor, UnixTime, oid, verify_signature};
+
+// the extended key usage purpose a path is validated for
+#[derive(Clone, Copy)]
+pub(super) enum Purpose {
+    ServerAuth,
+    ClientAuth,
+}
+
+impl Purpose {
+    fn oid(self) -> &'static [u8] {
+        match self {
+            Purpose::ServerAuth => oid::KP_SERVER_AUTH,
+            Purpose::ClientAuth => oid::KP_CLIENT_AUTH,
+        }
+    }
+}
 
 pub(super) fn build<'a, 'v>(
     anchors: &'v [TrustAnchor<'v>],
     max_depth: usize,
     budget: Budget,
+    purpose: Purpose,
     leaf: &Cert<'a>,
     intermediates: &[&'a [u8]],
     now: UnixTime,
@@ -24,6 +41,7 @@ pub(super) fn build<'a, 'v>(
         intermediates,
         now,
         budget,
+        purpose,
     };
     search.extend(&mut path)
 }
@@ -57,6 +75,7 @@ struct Search<'v, 'i, 'a> {
     intermediates: &'i [&'a [u8]],
     now: UnixTime,
     budget: Budget,
+    purpose: Purpose,
 }
 
 impl<'v, 'a> Search<'v, '_, 'a> {
@@ -126,7 +145,7 @@ impl<'v, 'a> Search<'v, '_, 'a> {
         {
             return Err(Error::IssuerNotCertSigner);
         }
-        check_eku(&issuer)?;
+        check_eku(&issuer, self.purpose)?;
         self.check_signed(&path.top(), issuer.spki())?;
         self.check_name_constraints(issuer.name_constraints(), path)?;
         path.certs[path.len] = Some(issuer);
@@ -190,9 +209,11 @@ pub(super) fn check_time(cert: &Cert<'_>, now: UnixTime) -> Result<(), Error> {
     }
 }
 
-pub(super) fn check_eku(cert: &Cert<'_>) -> Result<(), Error> {
+// anyExtendedKeyUsage does not stand in for the purpose, as in
+// rustls/webpki and BoringSSL
+pub(super) fn check_eku(cert: &Cert<'_>, purpose: Purpose) -> Result<(), Error> {
     match cert.extended_key_usage() {
-        Some(eku) if !ExtendedKeyUsage::from_der(eku)?.server_auth() => {
+        Some(eku) if !ExtendedKeyUsage::from_der(eku)?.contains(purpose.oid()) => {
             Err(Error::RequiredEkuNotFound)
         }
         _ => Ok(()),

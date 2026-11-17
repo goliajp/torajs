@@ -1,4 +1,4 @@
-//! Certification path building and validation for TLS server
+//! Certification path building and validation for TLS server and client
 //! certificates (RFC 5280 §6, RFC 9525).
 
 mod path;
@@ -6,10 +6,10 @@ mod search;
 
 use crate::{Budget, Cert, Error, ServerName, TrustAnchor, UnixTime};
 pub use path::{Intermediates, VerifiedPath};
-use search::{check_eku, check_time};
+use search::{Purpose, check_eku, check_time};
 
-/// Builds and validates certification paths from a server certificate to
-/// one of a set of trust anchors.
+/// Builds and validates certification paths from a server or client
+/// certificate to one of a set of trust anchors.
 ///
 /// ```
 /// use torajs_x509::{Cert, Error, ServerName, TrustAnchor, UnixTime, Verifier};
@@ -145,12 +145,60 @@ impl<'t> Verifier<'t> {
         intermediates: &[&'a [u8]],
         now: UnixTime,
     ) -> Result<VerifiedPath<'a, 't>, Error> {
+        self.verify_for(Purpose::ServerAuth, leaf, intermediates, now)
+    }
+
+    /// Checks that `leaf` chains to a trust anchor for client
+    /// authentication at `now`, and returns the path found. A client
+    /// certificate is not matched against any name.
+    ///
+    /// Paths are built and checked as by [`verify_chain`](Self::verify_chain),
+    /// except that the end-entity certificate and each intermediate must
+    /// list `id-kp-clientAuth`, rather than `id-kp-serverAuth`, if they
+    /// have an extended key usage extension. `anyExtendedKeyUsage` does not
+    /// count, as for server authentication.
+    ///
+    /// # Errors
+    ///
+    /// The errors of [`verify_chain`](Self::verify_chain), with
+    /// [`Error::RequiredEkuNotFound`] for a certificate whose extended key
+    /// usage lacks `id-kp-clientAuth`.
+    ///
+    /// ```
+    /// use torajs_x509::{Cert, Error, TrustAnchor, UnixTime, Verifier};
+    ///
+    /// fn check(roots: &[TrustAnchor<'_>], leaf: &[u8], now: UnixTime) -> Result<(), Error> {
+    ///     let leaf = Cert::parse(leaf)?;
+    ///     Verifier::new(roots).verify_client_cert(&leaf, &[], now)?;
+    ///     Ok(())
+    /// }
+    ///
+    /// let now = UnixTime::from_secs(1_700_000_000);
+    /// assert_eq!(check(&[], &[0x30, 0x00], now), Err(Error::BadDer));
+    /// ```
+    pub fn verify_client_cert<'a>(
+        &self,
+        leaf: &Cert<'a>,
+        intermediates: &[&'a [u8]],
+        now: UnixTime,
+    ) -> Result<VerifiedPath<'a, 't>, Error> {
+        self.verify_for(Purpose::ClientAuth, leaf, intermediates, now)
+    }
+
+    fn verify_for<'a>(
+        &self,
+        purpose: Purpose,
+        leaf: &Cert<'a>,
+        intermediates: &[&'a [u8]],
+        now: UnixTime,
+    ) -> Result<VerifiedPath<'a, 't>, Error> {
         check_time(leaf, now)?;
-        check_eku(leaf)?;
+        check_eku(leaf, purpose)?;
         search::build(
             self.anchors,
             self.max_depth,
             self.budget,
+            purpose,
             leaf,
             intermediates,
             now,

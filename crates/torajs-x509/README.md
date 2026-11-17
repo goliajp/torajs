@@ -216,9 +216,10 @@ one no path can end at, so validation then fails with `UnknownIssuer`.
 
 `Verifier::new(&anchors)` then checks a server certificate with
 `verify_server_cert(&leaf, &intermediates, &name, now)` (see Usage), or
-without the name with `verify_chain`. Both return the `VerifiedPath`
-found: the end entity, the intermediates from its issuer upwards, and the
-trust anchor.
+without the name with `verify_chain`, and a client certificate with
+`verify_client_cert(&leaf, &intermediates, now)`, which matches no name.
+All three return the `VerifiedPath` found: the end entity, the
+intermediates from its issuer upwards, and the trust anchor.
 
 `intermediates` are the DER certificates the peer sent, in any order;
 unused ones are ignored, and a malformed one is a candidate refused with
@@ -240,7 +241,9 @@ except self-issued intermediates (RFC 5280 §6.1.3 (b)), and to both the
 subject and each subject alternative name entry. Extended key usage is
 required to list `id-kp-serverAuth` wherever it is present, the end
 entity and every intermediate alike, as in Go and rustls/webpki; a
-certificate without the extension is not restricted.
+certificate without the extension is not restricted. The table describes
+server certificates; `verify_client_cert` checks the same, with
+`id-kp-clientAuth` in place of `id-kp-serverAuth` and no name.
 
 A CA certificate, or one whose key usage has `keyCertSign`, is accepted
 as the end entity, as BoringSSL (and so bun) and Go accept it;

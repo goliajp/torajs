@@ -9,6 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `Verifier::verify_client_cert` and `oid::KP_CLIENT_AUTH`: path
+  validation for a client certificate, which requires `id-kp-clientAuth`
+  instead of `id-kp-serverAuth` in the extended key usage of the end
+  entity and of each intermediate, and matches no name.
 - `der`: `Reader` over DER input (`new`, `read_all`, `finish`,
   `is_empty`, `remaining`, `peek`, `read_tlv`, `read`, `read_encoded`,
   `read_optional`, `read_nested`, `read_sequence`, `read_set`,
