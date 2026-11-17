@@ -1,0 +1,11 @@
+basic u8[97] | u8[195,169] | u8[240,159,152,128] | done
+split-pair u8[240,159,152,128,120] | done
+lead-at-close u8[97] | u8[239,191,189] | done
+lead-then-bmp u8[239,191,189,98] | done
+lead-lead-trail u8[239,191,189] | u8[240,159,152,128] | done
+lone-trail u8[239,191,189] | done
+empty u8[97] | done
+lead-empty-trail u8[240,159,152,128] | done
+non-string u8[52,50] | u8[110,117,108,108] | u8[117,110,100,101,102,105,110,101,100] | u8[116,114,117,101] | u8[116] | done
+symbol u8[97] | rerr TypeError
+encoding utf-8 true true

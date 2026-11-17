@@ -1,0 +1,83 @@
+//! The TypeScript the program gets for `TextEncoderStream` and
+//! `TextDecoderStream` (WHATWG Encoding, the TextEncoderStream and
+//! TextDecoderStream interfaces). Each sets up a transform stream with
+//! its own transform and flush algorithms, through [`TS_SETUP_SRC`]'s
+//! `__ts_setup` rather than the public `TransformStream` constructor:
+//! setting up reads no transformer object and enqueues without the
+//! controller's public `enqueue`, so a program that changes
+//! `Object.prototype` or the controller's prototype observes neither.
+//! `$RSTREAM` and `$WSTREAM` are the names the readable and writable
+//! classes are declared as.
+
+/// Spliced after the transform group, with `$TCTL` the name its
+/// controller class is declared as. The algorithms have no `this`; a
+/// set-up stream's readable side has the high-water mark 0 and its
+/// writable side 1, both counting each chunk as 1.
+pub(super) const TS_SETUP_SRC: &str = r#"
+function __ts_setup(tf: (chunk: any, s: __TSStream) => void, fl: (s: __TSStream) => void): __TSStream {
+  const s = new __TSStream();
+  const started = new __RSSlot();
+  __ts_init(s, started.promise, 1, undefined, 0, undefined);
+  s.transform = (chunk: any, c: any): any => tf(chunk, s);
+  s.flush = (c: any): any => fl(s);
+  s.pub = new $TCTL(__TSKey, s);
+  __rs_slot_resolve(started, undefined);
+  return s;
+}
+"#;
+
+/// `TextEncoderStream`, declared as `$TES`. A chunk converts to a
+/// string; a lead surrogate at its end waits for the next chunk, which
+/// may start with its trail, and one still waiting at the end encodes
+/// as U+FFFD.
+pub(super) const ENCODER_SRC: &str = r#"
+class $TES {
+  #encoding: string = "utf-8";
+  #lead: number = -1;
+  #t: __TSStream;
+  constructor() {
+    this.#t = __ts_setup(
+      (chunk: any, t: __TSStream): void => {
+        let s: string = `${chunk}`;
+        if (this.#lead >= 0) {
+          s = String.fromCharCode(this.#lead) + s;
+          this.#lead = -1;
+        }
+        if (s.length > 0) {
+          const last: number = s.charCodeAt(s.length - 1);
+          if (last >= 0xd800 && last <= 0xdbff) {
+            this.#lead = last;
+            s = s.slice(0, -1);
+          }
+        }
+        if (s !== "") {
+          __ts_enqueue(t, __torajs_text_encode(s));
+        }
+      },
+      (t: __TSStream): void => {
+        if (this.#lead >= 0) {
+          __ts_enqueue(t, new Uint8Array([0xef, 0xbf, 0xbd]));
+        }
+      },
+    );
+  }
+  get encoding(): string {
+    return this.#encoding;
+  }
+  get readable(): $RSTREAM<any> {
+    return this.#t.readable;
+  }
+  get writable(): $WSTREAM<any> {
+    return this.#t.writable;
+  }
+  static {
+    for (const n of ["encoding", "readable", "writable"]) {
+      Object.defineProperty($TES.prototype, n, { enumerable: true });
+    }
+    Object.defineProperty($TES.prototype, Symbol.toStringTag, {
+      value: "TextEncoderStream",
+      configurable: true,
+    });
+  }
+}
+"#;
