@@ -74,7 +74,7 @@ pub(crate) fn try_match(
         && crate::check_type_of_call_array_push_unshift::admits_any_into(
             checker, ast, elem, *src_id,
         );
-    crate::check::face_slots::record_elem_store(checker, elem, &v_ty);
+    crate::check::face_slots::record_elem_store(checker, ast, elem, (args[0], &v_ty));
     if v_ty != **elem && !matches!(**elem, Type::Any) && !any_into_scalar {
         return Some(Err(format!(
             "Array.fill arg 0 must match elem type {:?}, got {v_ty:?}",

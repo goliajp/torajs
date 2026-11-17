@@ -69,7 +69,7 @@ pub(crate) fn try_match(
             Err(e) => return Some(Err(e)),
         };
         if fn_elem {
-            crate::check::face_slots::record_elem_store(checker, &inner, &aty);
+            crate::check::face_slots::record_elem_store(checker, ast, &inner, (args[0], &aty));
         }
         if aty != Type::Any {
             return None;
@@ -87,7 +87,7 @@ pub(crate) fn try_match(
         if aty == Type::Any && !admits_any_into(checker, ast, &inner, *src_id) {
             return Some(Err(format!("argument {i}: expected {inner:?}, got Any")));
         }
-        crate::check::face_slots::record_elem_store(checker, &inner, &aty);
+        crate::check::face_slots::record_elem_store(checker, ast, &inner, (*aid, &aty));
         let admitted = inner == Type::Any
             || aty == Type::Any
             || crate::check_assignable::class_crossing::literal_scope(

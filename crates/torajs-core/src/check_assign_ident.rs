@@ -118,7 +118,7 @@ pub(crate) fn check(
                 "type mismatch assigning to global `{name}`: declared {global_ty:?}, value is {value_ty:?}"
             ));
         }
-        record_global_store_face(checker, ast, &name, &global_ty, &value_ty);
+        record_global_store_face(checker, ast, &name, &global_ty, (value, &value_ty));
         // An array literal takes the slot's element type (rotation 629
         // — `var x = []; x = [0]` minted a `number[]` for an `any[]`
         // slot and died at lowering), the contextual typing a declared

@@ -34,7 +34,7 @@ pub(super) fn strip_nullable(t: &Type) -> &Type {
 
 /// The census key of a function element type `elem`: the function
 /// type's spelling, so `F[]` and `(F | undefined)[]` share it.
-fn key_of(elem: &Type) -> Option<String> {
+pub(super) fn key_of(elem: &Type) -> Option<String> {
     is_fn_elem(elem).then(|| crate::check::type_to_ann(strip_nullable(elem)))
 }
 
@@ -93,8 +93,22 @@ pub(crate) fn elem_value(checker: &mut Checker, ast: &Ast, e: ExprId) -> Option<
     elem_read(checker, &arr)
 }
 
-/// A store of `value_ty` into an element of an array of `elem_ty`.
-pub(crate) fn record_elem_store(checker: &mut Checker, elem_ty: &Type, value_ty: &Type) {
+/// A store of `value` (typed `value_ty`) into an element of an array
+/// of `elem_ty`, compared by the face the value holds
+/// ([`super::held_face`]).
+pub(crate) fn record_elem_store(
+    checker: &mut Checker,
+    ast: &Ast,
+    elem_ty: &Type,
+    (value, value_ty): (ExprId, &Type),
+) {
+    let value_ty = super::held_face(checker, ast, elem_ty, value, value_ty);
+    enter_store(checker, elem_ty, &value_ty);
+}
+
+/// A store of a value whose face is `value_ty` into an element of an
+/// array of `elem_ty`.
+pub(super) fn enter_store(checker: &mut Checker, elem_ty: &Type, value_ty: &Type) {
     if !super::faces_differ(value_ty, elem_ty) {
         return;
     }
@@ -181,14 +195,12 @@ pub(crate) fn record_arrlit_stores(
             Expr::Spread { expr } => (*expr, true),
             _ => (el, false),
         };
-        let value_ty = match checker.expr_types.get(&src).cloned() {
-            // a census slot's value may be a function of any face
-            Some(_) if !spread && census_value(checker, ast, src) => Type::Any,
-            Some(Type::Array(t)) if spread => *t,
-            Some(t) if !spread || t == Type::Any => t,
-            _ => continue,
-        };
-        record_elem_store(checker, elem, &value_ty);
+        match checker.expr_types.get(&src).cloned() {
+            Some(t) if !spread => record_elem_store(checker, ast, elem, (src, &t)),
+            Some(Type::Array(t)) => enter_store(checker, elem, &t),
+            Some(Type::Any) => enter_store(checker, elem, &Type::Any),
+            _ => {}
+        }
     }
 }
 

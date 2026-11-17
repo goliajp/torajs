@@ -79,7 +79,7 @@ pub(crate) fn try_match(
             }
             continue;
         }
-        crate::check::face_slots::record_elem_store(checker, &inner, &aty);
+        crate::check::face_slots::record_elem_store(checker, ast, &inner, (*aid, &aty));
         if aty != inner && !(any_ok && aty == Type::Any) {
             return Some(Err(format!(
                 "Array.{m_name} item {i}: expected element type {:?}, got {aty:?}",

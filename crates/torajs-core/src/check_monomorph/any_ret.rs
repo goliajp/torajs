@@ -160,24 +160,14 @@ fn hands_on(
         return false;
     }
     let on = |x: ExprId| hands_on(ast, x, lets, calls_lane, depth + 1);
+    if let Some((a, b)) = crate::check::face_slots::arms(ast, e) {
+        return on(a) || b.is_some_and(on);
+    }
     match ast.get_expr(e) {
         Expr::Call { callee, .. } => {
             matches!(ast.get_expr(*callee), Expr::Ident(f) if calls_lane(f))
         }
         Expr::Ident(x) => lets.get(x.as_str()).is_some_and(|&init| on(init)),
-        Expr::As { expr, .. } => on(*expr),
-        Expr::Sequence { right, .. } => on(*right),
-        Expr::Ternary {
-            then_branch,
-            else_branch,
-            ..
-        } => on(*then_branch) || on(*else_branch),
-        Expr::Nullish { lhs: a, rhs: b }
-        | Expr::BinOp {
-            op: crate::ast::BinOp::LAnd | crate::ast::BinOp::LOr,
-            left: a,
-            right: b,
-        } => on(*a) || on(*b),
         _ => false,
     }
 }
