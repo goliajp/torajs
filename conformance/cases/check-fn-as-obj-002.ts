@@ -27,7 +27,7 @@ console.log(f.flag);          // true
 f.x = 99;
 console.log(f.x);             // 99
 
-// Read of unset — fnprops_get_tag returns ANY_UNDEF.
+// Read of unset — the props read answers undefined.
 console.log(typeof f.unset);  // undefined
 
 // Function still callable.

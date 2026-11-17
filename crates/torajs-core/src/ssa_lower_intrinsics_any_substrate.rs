@@ -10,9 +10,8 @@
 //! class registry / `__torajs_anyv_unbox_*` + `_rc_dec` block).
 //!
 //! Subgroups (source order):
-//! - **fn-as-object** (T-27.b): `fnprops_set`, `fnprops_get_tag`,
-//!   `fnprops_get_value` — hashmap keyed by fn pointer; lazy dynobj
-//!   alloc on first prop write.
+//! - **fn-as-object** (T-27.b): `fnprops_set`, `fnprops_get_own` —
+//!   hashmap keyed by fn pointer; lazy dynobj alloc on first prop write.
 //! - **arr-as-object** (T-29): `arrprops_set` / `_get_tag` /
 //!   `_get_value`.
 //! - **Array<Any> drop**: `arr_drop_any`.
@@ -33,8 +32,7 @@ use crate::ssa_lower::declare_intrinsic;
 
 pub(crate) struct AnySubstrateIds {
     pub fnprops_set: FuncId,
-    pub fnprops_get_tag: FuncId,
-    pub fnprops_get_value: FuncId,
+    pub fnprops_get_own: FuncId,
     pub arrprops_set: FuncId,
     pub arrprops_get_tag: FuncId,
     pub arrprops_get_value: FuncId,
@@ -268,8 +266,7 @@ pub(crate) fn declare(module: &mut Module, fn_table: &mut crate::ssa::FnTable) -
     }
     AnySubstrateIds {
         fnprops_set: decl!("__torajs_fnprops_set", [Ptr, Ptr, I64, I64], Void),
-        fnprops_get_tag: decl!("__torajs_fnprops_get_tag", [Ptr, Ptr], I64),
-        fnprops_get_value: decl!("__torajs_fnprops_get_value", [Ptr, Ptr], I64),
+        fnprops_get_own: decl!("__torajs_fnprops_get_own", [Ptr, Ptr, Ptr], I64),
         arrprops_set: decl!("__torajs_arrprops_set", [Ptr, Ptr, I64, I64], Void),
         arr_define: decl!("__torajs_arr_define", [Ptr, Ptr, I64, I64, I64], Void),
         arrprops_get_tag: decl!("__torajs_arrprops_get_tag", [Ptr, Ptr], I64),

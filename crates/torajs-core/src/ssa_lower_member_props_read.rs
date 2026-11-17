@@ -4,19 +4,13 @@
 //! as chunk-65 of the decomp (chunks 1-64 = ... + typed-receiver
 //! Member props cluster).
 //!
-//! Both arms share the same shape:
-//!
-//! 1. Intern the Member name as a `Str` literal.
-//! 2. Call the `<kind>props_get_tag(obj, key)` intrinsic → I64.
-//! 3. Call the `<kind>props_get_value(obj, key)` intrinsic → I64.
-//! 4. `__torajs_any_box(tag, value) -> Any` wraps the (tag, value)
-//!    pair into the unified `Any` representation. NULL or missing
-//!    key folds to `ANY_UNDEF` inside the runtime.
-//!
-//! - **T-27.b** — `Type::FnSig(_)` receiver routes through
-//!   `fnprops_get_tag` / `fnprops_get_value`.
-//! - **T-29** — `Type::Arr(_)` receiver routes through
-//!   `arrprops_get_tag` / `arrprops_get_value`.
+//! - **T-27.b** — `Type::FnSig(_)` receiver: intern the Member name as
+//!   a `Str` literal, call `fnprops_get_own(fn, key, slot)` (the tag
+//!   back, the value in an entry slot), load the slot and wrap the pair
+//!   with `__torajs_any_box`. A function with no bag, or a missing key,
+//!   answers `ANY_UNDEF` inside the runtime.
+//! - **T-29** — `Type::Arr(_)` receiver: one `arr_member_value` call
+//!   that falls through to the Array.prototype face on an own miss.
 //!
 //! Both arms must run AFTER the typed-receiver cluster
 //! ([`crate::ssa_lower_member_typed_props`]) so Arr `.length` /
@@ -27,7 +21,7 @@
 //! `FnSig` or `Arr`).
 
 use crate::ast::ExprId;
-use crate::ssa::{FuncId, InstKind, Operand, Type};
+use crate::ssa::{InstKind, Operand, Type};
 use crate::ssa_lower::LowerCtx;
 
 pub(crate) fn try_lower(
@@ -38,11 +32,8 @@ pub(crate) fn try_lower(
     obj_ty: Type,
     name: &str,
 ) -> Option<Operand> {
-    let (tag_fid, val_fid) = match obj_ty {
-        Type::FnSig(_) => (
-            ctx.intrinsics.fnprops_get_tag,
-            ctx.intrinsics.fnprops_get_value,
-        ),
+    match obj_ty {
+        Type::FnSig(_) => Some(lower_fnprops_read(ctx, obj_val, name)),
         Type::Arr(_) => {
             // A nullable-arr receiver (un-narrowed exec/match miss)
             // reaches the props intrinsics as NULL — guard arms a
@@ -67,32 +58,40 @@ pub(crate) fn try_lower(
                 None,
             );
             ctx.owned_member_reads.insert(eid);
-            return Some(Operand::Value(v));
+            Some(Operand::Value(v))
         }
-        _ => return None,
-    };
-    Some(lower_props_read(ctx, obj_val, name, tag_fid, val_fid))
+        _ => None,
+    }
 }
 
-fn lower_props_read(
-    ctx: &mut LowerCtx<'_>,
-    obj_val: Operand,
-    name: &str,
-    tag_fid: FuncId,
-    val_fid: FuncId,
-) -> Operand {
+/// `f.<name>` off a function's props bag: one call answers the tag and
+/// leaves the value in this function's own entry slot, loaded right
+/// after the call (the runtime writes the slot on every path, a miss
+/// included).
+fn lower_fnprops_read(ctx: &mut LowerCtx<'_>, obj_val: Operand, name: &str) -> Operand {
     let key_str = ctx.intern_string_literal(name);
+    let slot = match ctx.temps.fnprops_slot {
+        Some(slot) => slot,
+        None => {
+            let slot = ctx.alloca_in_entry(Type::I64, Some("__fnprops_value"));
+            ctx.temps.fnprops_slot = Some(slot);
+            slot
+        }
+    };
     let cur_block = ctx.cur_block;
     let tag = ctx.f.append_inst(
         cur_block,
-        InstKind::Call(tag_fid, vec![obj_val, Operand::Value(key_str)]),
+        InstKind::Call(
+            ctx.intrinsics.fnprops_get_own,
+            vec![obj_val, Operand::Value(key_str), Operand::Value(slot)],
+        ),
         Type::I64,
         None,
     );
     let cur_block = ctx.cur_block;
     let value = ctx.f.append_inst(
         cur_block,
-        InstKind::Call(val_fid, vec![obj_val, Operand::Value(key_str)]),
+        InstKind::Load(Type::I64, Operand::Value(slot), 0),
         Type::I64,
         None,
     );
