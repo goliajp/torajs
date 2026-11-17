@@ -229,13 +229,10 @@ impl DocTypes {
                         _ => vec![self.of_expr(ast, r, params)?],
                     },
                 };
-                members.extend(ts.into_iter().map(|t| {
-                    if is_async {
-                        crate::check::awaited::settled_type(t)
-                    } else {
-                        t
-                    }
-                }));
+                members.extend(
+                    ts.into_iter()
+                        .map(|t| if is_async { awaited(t) } else { t }),
+                );
             }
             if returns_nothing(body) {
                 members.push(Type::Undefined);
@@ -299,6 +296,16 @@ fn stops_the_checker(ast: &Ast) -> bool {
         crate::ast_closure_param_tag::push_child_stmts(s, &mut stack);
     }
     false
+}
+
+/// The type an `await` of a value of type `t` gives.
+fn awaited(t: Type) -> Type {
+    match t {
+        Type::Promise(v) => awaited(*v),
+        Type::Union(ms) => Type::union_of(ms.into_iter().map(awaited)),
+        Type::Nullable(v, n) => Type::Nullable(Box::new(awaited(*v)), n),
+        t => t,
+    }
 }
 
 /// `t` without the `any` members a narrowed union carries, at any

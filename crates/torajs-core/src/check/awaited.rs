@@ -22,17 +22,6 @@ impl Checker {
     pub(super) fn awaited(&self, ast: &Ast, operand: Type) -> Type {
         let has_fn = |f: &str| self.globals.contains_key(f);
         match operand {
-            t if promise_or_nullish(&t) => {
-                // a union's value is read on the any lane, so its settled
-                // type must fold there too
-                let union = matches!(t, Type::Union(_));
-                let s = settled_type(t);
-                if may_be_thenable(&s, ast, &has_fn) || (union && s.clone().lane() != Type::Any) {
-                    Type::Any
-                } else {
-                    s
-                }
-            }
             Type::Promise(inner) if may_be_thenable(&inner, ast, &has_fn) => Type::Any,
             Type::Promise(inner) => *inner,
             t if settles_as_itself(&t) => t,
@@ -59,62 +48,6 @@ pub(crate) fn settled_type(t: Type) -> Type {
         Type::Union(ms) => Type::union_of(ms.into_iter().map(settled_type)),
         t => t,
     }
-}
-
-/// Is `t` a nullable promise or a union of promises (nullish members
-/// aside): every member that is not `null` / `undefined` a promise,
-/// and at least one. A promise of `void` answers no: its void lane
-/// does not read an `undefined` the nullish spelling hands it.
-pub(crate) fn promise_or_nullish(t: &Type) -> bool {
-    if !matches!(t, Type::Nullable(..) | Type::Union(_)) {
-        return false;
-    }
-    let mut ms = Vec::new();
-    non_nullish_members(t, &mut ms);
-    !ms.is_empty()
-        && ms
-            .iter()
-            .all(|m| matches!(m, Type::Promise(inner) if !void_inner(inner)))
-}
-
-/// The inner type of the one promise member of a
-/// [`promise_or_nullish`] type, when it has exactly one.
-pub(crate) fn sole_promise_inner(t: &Type) -> Option<&Type> {
-    if !promise_or_nullish(t) {
-        return None;
-    }
-    let mut ms = Vec::new();
-    non_nullish_members(t, &mut ms);
-    match ms.as_slice() {
-        [Type::Promise(inner)] => Some(inner),
-        _ => None,
-    }
-}
-
-/// Does a nullable `t` travel on the any lane (a number, a boolean, a
-/// union)?
-pub(crate) fn nullable_rides_any(t: &Type) -> bool {
-    match t {
-        Type::Nullable(v, _) => nullable_rides_any(v),
-        Type::Literal(l) => !matches!(l, super::Lit::Str(_)),
-        Type::Number | Type::Boolean | Type::Union(_) | Type::Any => true,
-        _ => false,
-    }
-}
-
-fn non_nullish_members<'t>(t: &'t Type, out: &mut Vec<&'t Type>) {
-    match t {
-        Type::Nullable(v, _) => non_nullish_members(v, out),
-        Type::Union(ms) => ms.iter().for_each(|m| non_nullish_members(m, out)),
-        Type::Null | Type::Undefined => {}
-        t => out.push(t),
-    }
-}
-
-fn void_inner(t: &Type) -> bool {
-    let mut ms = Vec::new();
-    non_nullish_members(t, &mut ms);
-    ms.iter().any(|m| matches!(m, Type::Void))
 }
 
 /// The object types an await may answer as themselves: each lowers to

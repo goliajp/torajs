@@ -45,11 +45,7 @@ pub(crate) fn awaited_promise_inner_of<'t>(
     }
     match expr_types.get(obj) {
         Some(crate::check::Type::Promise(inner)) => Some(inner),
-        // a nullable promise whose inner keeps its own lane under the
-        // nullish spelling; one on the any lane reads no value point
-        Some(t) => crate::check::awaited::sole_promise_inner(t)
-            .filter(|i| !crate::check::awaited::nullable_rides_any(i)),
-        None => None,
+        _ => None,
     }
 }
 
@@ -128,12 +124,10 @@ impl Analysis<'_> {
                 // class from the binding that awaited it: the binding
                 // widened on a fractional write and read the untouched
                 // i64 literal back as 1e-323, silently.
-                // a nullable promise passes its live promise's value
-                // through the same way
-                if self.expr_types.get(a0).is_some_and(|t| {
-                    matches!(t, crate::check::Type::Promise(_))
-                        || crate::check::awaited::promise_or_nullish(t)
-                }) {
+                if matches!(
+                    self.expr_types.get(a0),
+                    Some(crate::check::Type::Promise(_))
+                ) {
                     self.uf.union(&self.keys, pv, self.keys.field(ak, "value"));
                     // the point then holds what that promise settles
                     // with: when that is a container, the evidence

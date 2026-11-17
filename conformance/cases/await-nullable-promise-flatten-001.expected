@@ -1,4 +1,0 @@
-resolve undef 7 null number
-then undef 7
-resolve typed undef 7 8
-then typed undef 7

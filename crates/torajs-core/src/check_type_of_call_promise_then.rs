@@ -69,18 +69,6 @@ pub(crate) fn promise_of(ret: &Type) -> Type {
     match ret {
         Type::Promise(inner) => Type::Promise(inner.clone()),
         Type::Never => Type::Promise(Box::new(Type::Undefined)),
-        // a pointer-lane inner keeps the unsettled spelling: the width
-        // analysis does not yet join a handler's returned promise with
-        // the derived one, so reading it on its own lane would read the
-        // raw word of a fractional field
-        other
-            if crate::check::awaited::promise_or_nullish(other)
-                && crate::check::awaited::nullable_rides_any(
-                    &crate::check::awaited::settled_type(other.clone()),
-                ) =>
-        {
-            Type::Promise(Box::new(crate::check::awaited::settled_type(other.clone())))
-        }
         other => Type::Promise(Box::new(other.clone())),
     }
 }

@@ -143,31 +143,11 @@ fn is_primitive(ty: Type) -> bool {
 }
 
 /// The lane an awaited promise's value is read in: the await's own
-/// type when that is `any` (a promise of a thenable) or when the
-/// operand is a nullable promise (whose settled type the checker
-/// flattened), else the promise's inner type at its value point's
-/// width.
+/// type when that is `any` (a promise of a thenable), else the
+/// promise's inner type at its value point's width.
 fn inner_lane(ctx: &mut LowerCtx<'_>, eid: ExprId, obj: ExprId) -> Option<Type> {
     if awaits_any(ctx, eid) {
         return Some(Type::Any);
-    }
-    let nullable_operand =
-        (ctx.expr_types.get(&obj)).is_some_and(crate::check::awaited::promise_or_nullish);
-    let own = (ctx.expr_types.get(&eid)).map(crate::check_type_to_ann::type_to_value_ann);
-    if nullable_operand && let Some(ann) = own {
-        let lane = crate::ssa_lower_parse_type::parse_type(
-            Some(&ann),
-            ctx.aliases,
-            ctx.arr_layouts,
-            ctx.fn_sigs,
-            ctx.generic_struct_decls,
-            ctx.struct_layouts,
-            ctx.inst_memo,
-        );
-        if lane == Type::Any {
-            return Some(Type::Any);
-        }
-        return ctx.widen_promise_inner_ty(Some(lane), obj);
     }
     let inner = pv::recover_inner_ssa_ty(ctx, obj);
     ctx.widen_promise_inner_ty(inner, obj)
