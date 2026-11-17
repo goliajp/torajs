@@ -62,6 +62,15 @@ fn client_hellos_the_server_refuses() {
         ProtocolVersion,
         70,
     );
+    // legacy_version 0x0300 or older (§D.5); 0x0301 and later are left to
+    // supported_versions
+    for version in [[3, 0], [2, 0], [0, 0], [1, 3]] {
+        refused(
+            &changed(|h, _| h[..2].copy_from_slice(&version)),
+            ProtocolVersion,
+            70,
+        );
+    }
     // §9.2: no key_share, supported_groups or signature_algorithms
     for ty in [51, 10, 13] {
         refused(

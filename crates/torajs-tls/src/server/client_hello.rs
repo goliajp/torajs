@@ -12,6 +12,8 @@ use crate::registry::NamedGroup;
 
 /// `client_hello` (§4).
 pub(super) const CLIENT_HELLO: u8 = 1;
+/// SSL 3.0's version number.
+const SSL3: u16 = 0x0300;
 
 /// A `ClientHello`, checked for form and for the rules of §4.1.2, §4.2
 /// and §9.2 that a server enforces, with its fields borrowed from the
@@ -30,8 +32,9 @@ pub(super) struct ClientHello<'m> {
 impl<'m> ClientHello<'m> {
     /// Reads a `ClientHello` (header included).
     ///
-    /// Malformed data is a `decode_error`; a client that does not offer
-    /// TLS 1.3 in `supported_versions` a `protocol_version` (§4.2.1); a
+    /// Malformed data is a `decode_error`; a `legacy_version` of SSL 3.0
+    /// or below (§D.5), or a client that does not offer TLS 1.3 in
+    /// `supported_versions` (§4.2.1), a `protocol_version`; a
     /// compression method other than null alone an `illegal_parameter`
     /// (§4.1.2); the extension rules are those of [`Extensions::read`];
     /// then a missing `supported_groups`, `key_share` or
@@ -45,8 +48,12 @@ impl<'m> ClientHello<'m> {
         r.finish()?;
 
         let mut r = Reader::new(body);
-        // legacy_version: supported_versions decides (§4.2.1)
-        r.read_u16()?;
+        // supported_versions decides (§4.2.1), but a legacy_version of
+        // 0x0300 aborts the handshake with protocol_version (§D.5), and so
+        // does anything older
+        if r.read_u16()? <= SSL3 {
+            return Err(Error::ProtocolVersion);
+        }
         r.read_array::<RANDOM_LEN>()?;
         let session_id = r.read_u8_prefixed()?;
         let cipher_suites = r.read_u16_prefixed()?;
