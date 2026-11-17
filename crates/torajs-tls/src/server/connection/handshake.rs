@@ -5,11 +5,10 @@ use core::mem;
 
 use super::hello;
 use super::state::{AwaitFinished, Link, State, Traffic};
-use crate::client::certificate::message_body;
 use crate::client::flight::FINISHED;
 use crate::client::post_handshake::KEY_UPDATE;
 use crate::codec::Reader;
-use crate::conn::Closing;
+use crate::conn::{Closing, message_body};
 use crate::error::Error;
 use crate::key_schedule::HashAlgorithm;
 

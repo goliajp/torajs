@@ -10,9 +10,11 @@ pub use established::Established;
 pub(super) use server_name::name_to_verify;
 use step::Step;
 
-use super::certificate::{self, Authority, CERTIFICATE_REQUEST, PeerKey};
+use super::certificate::{self, Authority, CERTIFICATE_REQUEST};
 use super::encrypted_extensions::{self, Negotiated};
 use super::{ClientConfig, ClientHello, ServerCertVerifier, ServerCheck, ServerHello, cert_verify};
+use crate::conn::certificate::PeerKey;
+use crate::conn::message_body;
 use crate::error::Error;
 use crate::key_schedule::{
     EarlySecret, HandshakeSecret, HandshakeTrafficSecret, HashAlgorithm, Suite, TrafficKey,
@@ -305,7 +307,7 @@ impl<'c, H: HashAlgorithm, V: ServerCertVerifier> ServerFlight<'c, H, V> {
                 Step::Finished
             }
             Step::Finished => {
-                let verify_data = certificate::message_body(message, FINISHED)?;
+                let verify_data = message_body(message, FINISHED)?;
                 self.server_secret
                     .finished_key()
                     .verify(&self.transcript.hash(), verify_data)?;
