@@ -10,7 +10,7 @@ use crate::conn::message_body;
 use crate::error::Error;
 
 /// `certificate_request` (§4).
-pub(super) const CERTIFICATE_REQUEST: u8 = 13;
+pub(crate) const CERTIFICATE_REQUEST: u8 = 13;
 
 /// What the server's chain is checked with.
 pub(super) struct Authority<'n, V> {

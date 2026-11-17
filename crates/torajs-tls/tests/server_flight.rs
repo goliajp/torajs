@@ -326,7 +326,7 @@ fn certificate_errors_map_to_their_alerts() {
     }
     assert_eq!(
         Error::Certificate(X::UnknownIssuer).to_string(),
-        "server certificate refused"
+        "peer certificate refused"
     );
 }
 

@@ -2,6 +2,7 @@
 
 use super::DnsName;
 use crate::cipher_suite::CipherSuite;
+use crate::conn::certificate::DEFAULT_MIN_RSA_BITS;
 use crate::error::Error;
 use crate::registry::{NamedGroup, SignatureScheme};
 
@@ -43,11 +44,6 @@ pub struct ClientConfig<'a> {
     middlebox_compatibility: bool,
     min_rsa_bits: u16,
 }
-
-/// The default floor of [`ClientConfig::min_rsa_bits`]: the smallest
-/// modulus `torajs-crypto` verifies with, and no stricter than the
-/// clients this crate must interoperate alongside.
-const DEFAULT_MIN_RSA_BITS: u16 = 1024;
 
 impl Default for ClientConfig<'_> {
     fn default() -> Self {

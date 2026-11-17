@@ -10,6 +10,7 @@ use crate::codec::split_handshake_message;
 use crate::conn::{Closing, RecvBuf, key_worn_out};
 use crate::error::Error;
 use crate::record::{ContentType, HEADER_LEN, RecordHeader};
+use crate::server::client_auth::sealed::Hook;
 
 /// Processes the record at the start of the unprocessed bytes. `false`
 /// when there is nothing to process: no whole record yet, application
@@ -18,6 +19,7 @@ pub(super) fn step<'c>(
     state: &mut State,
     link: &mut Link<'c, '_>,
     recv: &mut RecvBuf<'_>,
+    auth: &mut dyn Hook,
 ) -> Result<bool, Error> {
     if link.peer_closed || !recv.plain.is_empty() {
         return Ok(false);
@@ -62,7 +64,7 @@ pub(super) fn step<'c>(
     match content_type {
         ContentType::Handshake => {
             recv.append_handshake(content, record_end);
-            handshake_messages(state, link, recv)?;
+            handshake_messages(state, link, recv, auth)?;
         }
         ContentType::Alert => {
             let alert = Alert::parse(&recv.buf[content])?;
@@ -139,6 +141,7 @@ fn handshake_messages(
     state: &mut State,
     link: &mut Link<'_, '_>,
     recv: &mut RecvBuf<'_>,
+    auth: &mut dyn Hook,
 ) -> Result<(), Error> {
     while let Some((message, _)) = split_handshake_message(&recv.buf[..recv.hs]) {
         let len = message.len();
@@ -146,7 +149,7 @@ fn handshake_messages(
         if len != recv.hs && handshake::ends_record(state, message[0]) {
             return Err(Error::UnexpectedMessage);
         }
-        handshake::read(state, link, message)?;
+        handshake::read(state, link, auth, message)?;
         recv.consume_handshake(len);
     }
     Ok(())

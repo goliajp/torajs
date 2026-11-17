@@ -17,13 +17,6 @@ pub(crate) const CERTIFICATE_VERIFY: u8 = 15;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Signer {
     Server,
-    #[cfg_attr(
-        not(test),
-        expect(
-            dead_code,
-            reason = "read once the server asks for a client certificate"
-        )
-    )]
     Client,
 }
 

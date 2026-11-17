@@ -8,8 +8,9 @@ use crate::client::KeyUpdateRequest;
 use crate::conn::{Closing, key_worn_out};
 use crate::error::Error;
 use crate::record::{ContentType, HEADER_LEN};
+use crate::server::client_auth::ClientAuth;
 
-impl Connection<'_, '_> {
+impl<A: ClientAuth> Connection<'_, '_, A> {
     /// Room for application data to send, in the send buffer: write up to
     /// its length, then call [`encrypt_in_place`](Self::encrypt_in_place)
     /// before any call that may write into the send buffer, each of which

@@ -1,6 +1,7 @@
-//! The server's encrypted flight: `EncryptedExtensions`, `Certificate`,
-//! `CertificateVerify` and `Finished` (§4.3.1, §4.4), written and
-//! protected in the send buffer.
+//! The server's encrypted flight: `EncryptedExtensions`, a
+//! `CertificateRequest` when the server asks for a client certificate,
+//! `Certificate`, `CertificateVerify` and `Finished` (§4.3, §4.4),
+//! written and protected in the send buffer.
 
 use torajs_crypto::aead::TAG_LEN;
 
@@ -11,6 +12,7 @@ use crate::key_schedule::{FinishedKey, HashAlgorithm, Transcript};
 use crate::record::{ContentType, HEADER_LEN, RecordCipher};
 use crate::registry::SignatureScheme;
 use crate::server::ServerConfig;
+use crate::server::client_auth::sealed::Hook;
 use crate::server::messages::{self, Answers};
 use crate::server::rng::Drbg;
 use crate::server::signing_key::MAX_SIGNATURE_LEN;
@@ -44,11 +46,14 @@ pub(super) fn write<H: HashAlgorithm>(
     max_content: usize,
     transcript: &mut Transcript<H>,
     flight: &Flight<'_, '_, H>,
+    auth: &dyn Hook,
     drbg: &mut Drbg,
 ) -> Result<usize, Error> {
     let key = flight.config.key();
     let chain = flight.config.certificate_chain();
+    let request_len = auth.request_len();
     let most = MAX_ENCRYPTED_EXTENSIONS_LEN
+        + request_len
         + messages::certificate_len(chain)
         + (4 + 2 + 2 + key.max_signature_len())
         + (4 + H::OUTPUT_LEN);
@@ -64,6 +69,10 @@ pub(super) fn write<H: HashAlgorithm>(
     };
     messages::encrypted_extensions(&mut w, &flight.answers)?;
     take(&w, transcript);
+    if request_len != 0 {
+        auth.write_request(&mut w)?;
+        take(&w, transcript);
+    }
     messages::certificate(&mut w, chain)?;
     take(&w, transcript);
 

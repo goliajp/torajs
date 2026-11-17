@@ -21,6 +21,12 @@ pub const MAX_INTERMEDIATES: usize = 2 * torajs_x509::MAX_PATH_INTERMEDIATES;
 /// The largest RSA modulus `torajs-crypto` verifies with, in bits.
 const MAX_RSA_BITS: usize = 4096;
 
+/// The default and least floor of the RSA key in the peer's end-entity
+/// certificate, on either side: the smallest modulus `torajs-crypto`
+/// verifies with, and no stricter than the peers this crate must
+/// interoperate with.
+pub(crate) const DEFAULT_MIN_RSA_BITS: u16 = 1024;
+
 /// The longest `SubjectPublicKeyInfo` kept for `CertificateVerify`: an
 /// RSA key of [`MAX_RSA_BITS`] takes 550 bytes with a 3-byte exponent and
 /// 555 with an 8-byte one.

@@ -30,6 +30,12 @@ pub(super) enum State {
     /// expected, under SHA-256 or SHA-384.
     Retried256(Retried<Sha256>),
     Retried384(Retried<Sha384>),
+    /// The server's flight went out with a `CertificateRequest`; the
+    /// client's `Certificate`, and `CertificateVerify` when it sends a
+    /// certificate, are expected before its `Finished`. How far they came
+    /// is the connection's client authentication to tell.
+    ClientAuth256(AwaitFinished<Sha256>),
+    ClientAuth384(AwaitFinished<Sha384>),
     /// The server's flight went out; the client's `Finished` is expected.
     Finished256(AwaitFinished<Sha256>),
     Finished384(AwaitFinished<Sha384>),
@@ -46,6 +52,7 @@ impl State {
         match self {
             State::Hello => "Hello",
             State::Retried256(_) | State::Retried384(_) => "Retried",
+            State::ClientAuth256(_) | State::ClientAuth384(_) => "ClientAuth",
             State::Finished256(_) | State::Finished384(_) => "Finished",
             State::Traffic256(_) | State::Traffic384(_) => "Traffic",
             State::Failed(_) => "Failed",
@@ -62,6 +69,8 @@ impl State {
             State::Hello
                 | State::Retried256(_)
                 | State::Retried384(_)
+                | State::ClientAuth256(_)
+                | State::ClientAuth384(_)
                 | State::Finished256(_)
                 | State::Finished384(_)
         )
@@ -74,6 +83,8 @@ impl State {
             self,
             State::Retried256(_)
                 | State::Retried384(_)
+                | State::ClientAuth256(_)
+                | State::ClientAuth384(_)
                 | State::Finished256(_)
                 | State::Finished384(_)
         )
@@ -121,7 +132,10 @@ impl<H: HashAlgorithm> Retried<H> {
 
 /// What the server keeps until the client's `Finished`: the key that
 /// checks it and the transcript hash it covers (up to the server's
-/// `Finished`), and the application secrets already derived.
+/// `Finished`, or up to the client's `CertificateVerify` or `Certificate`
+/// once client authentication hands it over), and the application
+/// secrets already derived, which depend on the transcript up to the
+/// server's `Finished` only (§7.1).
 pub(super) struct AwaitFinished<H: HashAlgorithm> {
     pub(super) finished_key: FinishedKey<H>,
     pub(super) finished_hash: H::Output,

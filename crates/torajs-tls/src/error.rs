@@ -62,9 +62,9 @@ pub enum Error {
     /// `HkdfLabel` or HKDF allows (§7.5).
     MessageTooLong,
     /// A buffer given by the caller is too small for what has to be
-    /// written into it; for the receive buffer of a
-    /// [`Connection`](crate::client::Connection), too small for a record
-    /// together with the part of a handshake message that came before it.
+    /// written into it; for the receive buffer of a client or server
+    /// connection, too small for a record together with the part of a
+    /// handshake message that came before it.
     BufferTooSmall,
     /// A server name that cannot go in `server_name` (RFC 6066 §3); or,
     /// in a [`ServerCheck`](crate::client::ServerCheck), no name to check
@@ -72,7 +72,8 @@ pub enum Error {
     /// `server_name`.
     InvalidServerName,
     /// A configuration that cannot be used: an empty list of cipher
-    /// suites, groups or signature schemes, an item listed twice, a bad
+    /// suites, groups or signature schemes, an item listed twice, a list
+    /// of signature schemes none of which a `CertificateVerify` may use, a bad
     /// ALPN protocol name, or an ALPN list longer than its two-byte length
     /// prefix holds; for a server, also a private key that does not parse
     /// or is of a kind this crate cannot sign with, or a certificate chain
@@ -103,10 +104,14 @@ pub enum Error {
     /// `record_size_limit` below 64, a non-empty
     /// `certificate_request_context` in the server's `Certificate`, or a
     /// `CertificateVerify` scheme that was not offered, is PKCS #1 v1.5,
-    /// or does not fit the key (§4.3.1, §4.4.2, §4.4.3).
+    /// or does not fit the key (§4.3.1, §4.4.2, §4.4.3). In a client's
+    /// `Certificate` or `CertificateVerify`: a non-empty
+    /// `certificate_request_context`, or a scheme that was not requested,
+    /// is PKCS #1 v1.5, or does not fit the key.
     IllegalParameter,
     /// A server's message carries an extension the client did not offer
-    /// (§4.2).
+    /// (§4.2), or an entry of a client's `Certificate` carries one the
+    /// server did not ask for.
     UnsupportedExtension,
     /// A `ServerHello` without a `key_share`, which a client that offers
     /// no pre-shared key needs (§4.2.8, §9.2), a `CertificateRequest`
@@ -124,25 +129,31 @@ pub enum Error {
     /// downgrade sentinel of §4.1.3: something between client and server
     /// removed TLS 1.3 from the offer.
     Downgrade,
-    /// The server's certificate does not parse, or the
-    /// [`ServerCertVerifier`](crate::client::ServerCertVerifier) refused
-    /// the chain (§4.4.2); the value says why.
+    /// The peer's certificate does not parse, or the certificate verifier
+    /// ([`ServerCertVerifier`](crate::client::ServerCertVerifier) or
+    /// [`ClientCertVerifier`](crate::server::ClientCertVerifier)) refused
+    /// the chain with an X.509 error (§4.4.2); the value says why.
     Certificate(torajs_x509::Error),
     /// The certificate verifier refused the peer's chain for a reason of
     /// its own and named the alert, which this value holds (see
     /// [`Rejection::with_alert`](crate::Rejection::with_alert)).
     CertificateRejected(AlertDescription),
-    /// The server's end-entity certificate cannot authenticate a TLS 1.3
-    /// server here: its key is neither ECDSA on P-256 or P-384 nor RSA,
+    /// The peer's end-entity certificate cannot authenticate it here: its
+    /// key is neither ECDSA on P-256 or P-384 nor RSA,
     /// is an RSA key under the configured floor or over 4096 bits, or
     /// its key usage lacks `digitalSignature`; or the `Certificate`
     /// message holds more certificates than this crate keeps.
     UnsupportedCertificate,
-    /// The server's `CertificateVerify` signature does not verify
+    /// The peer's `CertificateVerify` signature does not verify
     /// (§4.4.3).
     BadSignature,
+    /// The client sent an empty `Certificate` to a server that requires
+    /// one (§4.4.2.4).
+    CertificateRequired,
     /// The key schedule's hash is not the hash of the negotiated cipher
-    /// suite: the caller made the handshake state for the wrong hash.
+    /// suite: the caller made the handshake state for the wrong hash, or
+    /// a server's transcript for client authentication is under another
+    /// hash than its state.
     HashMismatch,
     /// A server has nothing in common with the client's `ClientHello`: no
     /// cipher suite, no group, or no signature scheme its key can sign
@@ -222,6 +233,7 @@ impl Error {
             Error::CertificateRejected(alert) => *alert,
             Error::UnsupportedCertificate => AlertDescription::UnsupportedCertificate,
             Error::BadSignature => AlertDescription::DecryptError,
+            Error::CertificateRequired => AlertDescription::CertificateRequired,
             Error::HandshakeFailure => AlertDescription::HandshakeFailure,
             Error::NoApplicationProtocol => AlertDescription::NoApplicationProtocol,
             Error::SigningFailed => AlertDescription::InternalError,
@@ -269,14 +281,15 @@ impl fmt::Display for Error {
             Error::EntropyFailed => "entropy source failed",
             Error::UnexpectedMessage => "handshake message not allowed here",
             Error::IllegalParameter => "peer message field holds a forbidden value",
-            Error::UnsupportedExtension => "server sent an extension that was not offered",
+            Error::UnsupportedExtension => "peer sent an extension that was not asked for",
             Error::MissingExtension => "peer message lacks a required extension",
             Error::ProtocolVersion => "peer does not speak TLS 1.3",
             Error::Downgrade => "server hello carries the TLS 1.3 downgrade sentinel",
-            Error::Certificate(_) => "server certificate refused",
+            Error::Certificate(_) => "peer certificate refused",
             Error::CertificateRejected(_) => "peer certificate refused by the verifier",
-            Error::UnsupportedCertificate => "server certificate cannot authenticate TLS 1.3",
+            Error::UnsupportedCertificate => "peer certificate cannot authenticate TLS 1.3",
             Error::BadSignature => "certificate verify signature does not verify",
+            Error::CertificateRequired => "peer sent no certificate where one is required",
             Error::HashMismatch => "key schedule hash differs from the cipher suite's",
             Error::HandshakeFailure => "no cipher suite, group or signature scheme in common",
             Error::NoApplicationProtocol => "no ALPN protocol in common",

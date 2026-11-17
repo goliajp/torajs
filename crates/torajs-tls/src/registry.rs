@@ -135,6 +135,28 @@ impl NamedGroup {
 }
 
 impl SignatureScheme {
+    /// Whether a `CertificateVerify` may be signed with the scheme: every
+    /// one but the `rsa_pkcs1_*` schemes, which are for certificates only
+    /// (§4.4.3).
+    pub(crate) const fn signs_certificate_verify(self) -> bool {
+        !matches!(
+            self,
+            SignatureScheme::RsaPkcs1Sha256
+                | SignatureScheme::RsaPkcs1Sha384
+                | SignatureScheme::RsaPkcs1Sha512
+        )
+    }
+
+    /// Whether `schemes` can be offered or requested: not empty, no
+    /// scheme twice, and at least one a `CertificateVerify` may use.
+    pub(crate) fn usable_list(schemes: &[SignatureScheme]) -> bool {
+        schemes.iter().any(|s| s.signs_certificate_verify())
+            && schemes
+                .iter()
+                .enumerate()
+                .all(|(i, s)| !schemes[..i].contains(s))
+    }
+
     /// The schemes a client offers by default, most preferred first:
     /// ECDSA, then RSA-PSS, then PKCS #1 v1.5 for certificates.
     pub const DEFAULT: &'static [SignatureScheme] = &[

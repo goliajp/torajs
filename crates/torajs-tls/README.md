@@ -98,7 +98,14 @@ from:
   `Finished` (within the client's `record_size_limit`), checks the
   client's `Finished`, then carries application data, `KeyUpdate` and
   `close_notify`. The server's random values come from a seed drawn
-  from the caller's entropy source when the connection is made.
+  from the caller's entropy source when the connection is made. Made
+  with `Connection::with_client_check` instead of `Connection::new`, it
+  also sends a `CertificateRequest` and checks the client's
+  `Certificate` and `CertificateVerify` with a `ClientCheck`: a
+  `ClientCertVerifier` (implemented by `torajs_x509::Verifier` for the
+  `id-kp-clientAuth` purpose), the current time, whether a certificate
+  is required or optional, the signature schemes requested and the RSA
+  floor; `peer_signature_scheme` tells whether the client authenticated.
 - `CipherSuite`, `NamedGroup` and `SignatureScheme`: the cipher suites
   (§B.4), key exchange groups (§4.2.7) and signature schemes (§4.2.3)
   this crate implements, and their code points.
@@ -215,6 +222,34 @@ the scheme (ECDSA with SHA-256 or SHA-384; RSASSA-PSS with MGF1 over the
 same hash and a salt as long as the hash), by
 `torajs_x509::verify_signature`.
 
+## Client authentication
+
+A server connection made with `Connection::with_client_check` sends a
+`CertificateRequest` right after `EncryptedExtensions`, with an empty
+`certificate_request_context` and `signature_algorithms` listing the
+`ClientCheck`'s schemes (`SignatureScheme::DEFAULT` unless set), and
+reads the client's `Certificate` and, when the list is not empty, its
+`CertificateVerify` before its `Finished`; the three may share records.
+A client that sends a certificate the check refuses fails the handshake
+whether a certificate is required or optional. A connection made with
+`Connection::new` asks for none, and a client `Certificate` sent to it
+is an `unexpected_message`.
+
+| rule | RFC | error (alert) |
+|---|---|---|
+| a message other than `Certificate` where it is expected, or other than `CertificateVerify` after a non-empty one | 8446 §4.4.2, §4.4.3 | `UnexpectedMessage` (`unexpected_message`) |
+| non-empty `certificate_request_context` | 8446 §4.4.2 | `IllegalParameter` (`illegal_parameter`) |
+| an empty certificate | 8446 §4.4.2 | `DecodeError` (`decode_error`) |
+| extensions in a certificate entry (the server asks for none) | 8446 §4.4.2 | `UnsupportedExtension` (`unsupported_extension`) |
+| an empty certificate list where a certificate is required | 8446 §4.4.2.4 | `CertificateRequired` (`certificate_required`) |
+| end-entity key other than ECDSA P-256 / P-384 or RSA (`rsaEncryption`) of the configured floor to 4096 bits, or key usage without `digitalSignature` (checked before the verifier) | 8446 §4.4.2.2, RFC 5280 §4.2.1.3 | `UnsupportedCertificate` (`unsupported_certificate`) |
+| more than `client::MAX_INTERMEDIATES` (16) certificates after the end-entity one | 8446 §4.4.2 | `UnsupportedCertificate` (`unsupported_certificate`) |
+| certificate that does not parse, or a chain the verifier refuses with an X.509 error | 8446 §4.4.2.4 | `Certificate(_)` (`certificate_expired`, `unknown_ca`, `unsupported_certificate`, `certificate_unknown` or `bad_certificate`) |
+| a chain the verifier refuses with an alert of its own (`Rejection::with_alert`) | 8446 §6.2 | `CertificateRejected(_)` (the alert named) |
+| `CertificateVerify` scheme not requested, PKCS #1 v1.5, or not fitting the key | 8446 §4.2.3, §4.4.3 | `IllegalParameter` (`illegal_parameter`) |
+| `CertificateVerify` signature that does not verify, over "TLS 1.3, client CertificateVerify" | 8446 §4.4.3 | `BadSignature` (`decrypt_error`) |
+| `Finished.verify_data` not over the transcript up to the client's last message before it | 8446 §4.4.4 | `BadFinished` (`decrypt_error`) |
+
 ## Connection
 
 Records the client protects carry no padding, hide the content type
@@ -317,7 +352,8 @@ connection with `user_canceled` (§6.1) has no API; `close` sends
 `close_notify`. TLS 1.2 and earlier and 0-RTT are not planned.
 
 The server accepts no pre-shared key and sends no session ticket, asks
-for no client certificate, and sends no `status_request` answer. A
+for no client certificate after the handshake (§4.6.2), and sends no
+`status_request` answer. A
 client that offers early data gets a full handshake: the server skips
 its 0-RTT records, those it cannot open under the client's handshake
 key, or every protected record before the second `ClientHello` after a
