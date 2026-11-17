@@ -1,0 +1,17 @@
+A caught true
+B caught true
+C caught true
+D caught true
+D struct caught true
+D2 1000
+E caught true
+F any caught true
+F fn caught true
+F bigint caught true
+F obj caught true
+G 1000
+H 1000
+ok [1,2] [
+ 1,
+ 2
+]

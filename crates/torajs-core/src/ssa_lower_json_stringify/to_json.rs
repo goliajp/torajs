@@ -184,11 +184,19 @@ pub(super) fn try_lower_hook(
     // the spec and every engine say `{"p":{}}`. The runtime has the
     // two halves as separate entries now; every other answer type
     // keeps the static unfold, which never ran step 2 to begin with.
+    // the answer is held across every check the walk below emits, so
+    // each throw edge releases it; the normal edge drops it after
+    let tok = (!ret_ty.is_copy()).then(|| ctx.push_throw_temp(got, ret_ty));
     let out = if matches!(ret_ty, Type::Any) {
-        super::emit_any_walk_value(ctx, got, gap, depth)
+        let out = super::emit_any_walk_value(ctx, got, gap, depth);
+        ctx.emit_throw_check(None);
+        out
     } else {
         super::lower_shape(ctx, got, ret_ty, None, gap, depth)
     };
+    if let Some(tok) = tok {
+        ctx.pop_throw_temp(tok);
+    }
     ctx.emit_drop_value(got, ret_ty);
     Some(out)
 }

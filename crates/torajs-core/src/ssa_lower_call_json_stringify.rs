@@ -126,6 +126,9 @@ pub(crate) fn try_lower(
     if gap_may_throw && let Some(g) = gap {
         gap_throw_check(ctx, (args[0], &arg_raw), [&replacer_raw, &space_raw], g);
     }
+    // slots 1 and 2 stay live until their release after the walk, so
+    // every throw edge of the walk releases them as well
+    let extra_parked = park_extra_args(ctx, [&replacer_raw, &space_raw]);
     // A replacer can substitute ANY node's value at run time, so the
     // shape the static unfold monomorphizes against stops being known
     // — the whole walk moves into the kernel, with the value boxed
@@ -148,6 +151,7 @@ pub(crate) fn try_lower(
         }
         ctx.release_read_box(read);
         ctx.emit_throw_check_releasing(args[0], &arg_raw);
+        unpark_extra_args(ctx, extra_parked);
         release_extra_args(ctx, &replacer_raw, &space_raw);
         return Some(Operand::Value(out));
     }
@@ -165,17 +169,25 @@ pub(crate) fn try_lower(
         && let Some(sentinel) = ctx.str_undef_sentinel_for(Type::Str)
     {
         ctx.release_owned_temp(args[0], &arg_op);
+        unpark_extra_args(ctx, extra_parked);
         release_extra_args(ctx, &replacer_raw, &space_raw);
         if let Some(g) = gap {
             ctx.emit_drop_value(g, Type::Str);
         }
         return Some(sentinel);
     }
+    // the gap is held across the walk the same way; the object-space
+    // check above already released it on its own throw edge
+    let gap_parked = gap.map(|g| ctx.push_throw_temp(g, Type::Str));
     let out = nullish::lower_arg(ctx, args[0], arg_op, arg_ty, arg_fe, gap);
+    if let Some(tok) = gap_parked {
+        ctx.pop_throw_temp(tok);
+    }
     if let Some(g) = gap {
         ctx.emit_drop_value(g, Type::Str);
     }
     ctx.release_owned_temp(args[0], &arg_raw);
+    unpark_extra_args(ctx, extra_parked);
     release_extra_args(ctx, &replacer_raw, &space_raw);
     Some(out)
 }
@@ -202,6 +214,22 @@ fn gap_throw_check(
     }
     ctx.emit_throw_check_owned(None, gap, Type::Str);
     for tok in parked.into_iter().rev() {
+        ctx.unpark_owned_temp(tok);
+    }
+}
+
+fn park_extra_args(
+    ctx: &mut LowerCtx<'_>,
+    extra: [&Option<(ExprId, Operand)>; 2],
+) -> [Option<usize>; 2] {
+    extra.map(|e| {
+        e.as_ref()
+            .and_then(|(eid, op)| ctx.park_owned_temp(*eid, op))
+    })
+}
+
+fn unpark_extra_args(ctx: &mut LowerCtx<'_>, parked: [Option<usize>; 2]) {
+    for tok in parked {
         ctx.unpark_owned_temp(tok);
     }
 }

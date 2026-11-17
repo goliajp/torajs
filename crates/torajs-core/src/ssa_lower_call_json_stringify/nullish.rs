@@ -56,6 +56,10 @@ pub(super) fn lower_arg(
         let boxed = ctx.box_to_any_from_expr(arg, arg_op);
         let parked = ctx.park_owned_temp(arg, &arg_op);
         let out = crate::ssa_lower_json_stringify::emit_any_walk(ctx, boxed, gap, 0);
+        // the walk raises a BigInt anywhere in the value (§25.5.2.4
+        // step 10): without this check the catch is unreachable and the
+        // pending throw surfaces at some unrelated later check
+        ctx.emit_throw_check(None);
         ctx.unpark_owned_temp(parked);
         return out;
     }
