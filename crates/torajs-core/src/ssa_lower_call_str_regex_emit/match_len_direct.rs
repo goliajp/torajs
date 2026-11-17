@@ -59,7 +59,9 @@ fn direct_matcher(ctx: &LowerCtx<'_>, re_expr: ExprId) -> Option<(FuncId, u32)> 
     let ast = ctx.ast;
     let (pattern, flags) = match ast.get_expr(re_expr) {
         Expr::Regex { pattern, flags } => (pattern.as_str(), flags.as_str()),
-        Expr::Ident(name) => crate::ast::toplevel_regex_literal(ast, name)?,
+        // the declaration's literal is enough: the call checks at run
+        // time that the object still carries this matcher
+        Expr::Ident(name) => crate::ast::toplevel_regex_init(ast, name)?,
         _ => return None,
     };
     if flags.contains(['g', 'y']) {

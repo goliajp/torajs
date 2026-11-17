@@ -255,6 +255,7 @@ pub(super) fn splice_injections(ast: &mut Ast, injections: Vec<Stmt>) {
     if injections.is_empty() {
         return;
     }
+    crate::ast::regex_reinit::note_lib_decls(ast, &injections);
     let mut new_stmts = injections;
     new_stmts.extend(std::mem::take(&mut ast.stmts));
     ast.stmts = new_stmts;
