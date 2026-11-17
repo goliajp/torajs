@@ -143,9 +143,9 @@ pub(super) fn inject(ast: &mut Ast, signal: Option<&'static str>) -> Vec<&'stati
         }
     }
     super::parse_in_front(ast, &src, "Streams");
-    let generic: Vec<&str> = (classes.iter())
+    let generic: Vec<(&str, usize)> = (classes.iter())
         .filter(|b| !b.own && (b.class == R_STREAM || b.class == W_STREAM))
-        .map(|b| b.class)
+        .map(|b| (b.class, 1))
         .collect();
     super::streams_ann::fill_defaults(ast, &generic);
     // lib.dom declares these three generic too; their type argument
