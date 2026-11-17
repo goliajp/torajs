@@ -1,11 +1,10 @@
 //! ToString for ONE operand of a mixed `+` concat — the arm set the
 //! §13.15.3 dispatch in [`super::add_str`] hands each side to.
-//!
-//! The arm set is also what `ssa_lower_str_html`'s attribute-value
-//! coercion reads — keep the two in sync.
 
 use crate::ssa::{IPred, InstKind, Operand, Terminator, Type};
 use crate::ssa_lower::LowerCtx;
+
+mod ptr_binding;
 
 /// RFC 20260708-typed-arr-oob-read chunk 3 — ToString for a
 /// possibly-sentinel F64: branch on the undefined-NaN sentinel bits
@@ -247,10 +246,10 @@ pub(crate) fn coerce_to_str(ctx: &mut LowerCtx, v: Operand, undefable: bool) -> 
             );
             (Operand::Value(r), true)
         }
+        // a Ptr binding holds null or the undefined cell
+        Type::Ptr if !matches!(v, Operand::ConstPtrNull) => (ptr_binding::to_str(ctx, v), true),
         Type::Ptr => {
-            // V3-18 m1.d — ToString(null) is "null", for the literal
-            // and for a binding of it alike (the guard here used to
-            // admit only `ConstPtrNull`).
+            // V3-18 m1.d — ToString(null) is "null".
             let r = ctx.f.append_inst(
                 ctx.cur_block,
                 InstKind::Call(ctx.intrinsics.null_to_str, vec![]),
