@@ -255,6 +255,87 @@ pub(crate) fn expr_node_children(e: &Expr) -> Vec<ExprId> {
     }
 }
 
+/// [`expr_children`] without building a list: `f` sees the same
+/// children in the same order. The match names every variant, so a new
+/// one has to be placed here and there alike.
+pub(crate) fn for_each_expr_child(ast: &Ast, eid: ExprId, mut f: impl FnMut(ExprId)) {
+    match ast.get_expr(eid) {
+        Expr::BinOp { left, right, .. }
+        | Expr::Sequence { left, right }
+        | Expr::Index {
+            obj: left,
+            index: right,
+        }
+        | Expr::OptIndex {
+            obj: left,
+            index: right,
+        }
+        | Expr::Nullish {
+            lhs: left,
+            rhs: right,
+        }
+        | Expr::InstanceOf {
+            expr: left,
+            rhs: right,
+        }
+        | Expr::Assign {
+            target: left,
+            value: right,
+        } => {
+            f(*left);
+            f(*right);
+        }
+        Expr::Unary { expr, .. }
+        | Expr::As { expr, .. }
+        | Expr::TypeOf { expr }
+        | Expr::Delete { expr }
+        | Expr::Spread { expr }
+        | Expr::Member { obj: expr, .. }
+        | Expr::OptChain { obj: expr, .. }
+        | Expr::PostIncr { target: expr, .. } => f(*expr),
+        Expr::Call { callee, args }
+        | Expr::OptCall { callee, args }
+        | Expr::NewDynamic { callee, args, .. } => {
+            f(*callee);
+            args.iter().copied().for_each(f);
+        }
+        Expr::New { args, .. } | Expr::Super { args, .. } | Expr::Array(args) => {
+            args.iter().copied().for_each(f)
+        }
+        Expr::ObjectLit { fields } => {
+            for (_, v) in fields {
+                if let Some(k) = ast.objlit_computed_keys.get(v) {
+                    f(*k);
+                }
+                f(*v);
+            }
+        }
+        Expr::Ternary {
+            cond,
+            then_branch,
+            else_branch,
+        } => {
+            f(*cond);
+            f(*then_branch);
+            f(*else_branch);
+        }
+        Expr::Ident(_)
+        | Expr::String(_)
+        | Expr::Number(_)
+        | Expr::BigInt { .. }
+        | Expr::Bool(_)
+        | Expr::Uninit
+        | Expr::Regex { .. }
+        | Expr::Null
+        | Expr::ArrowFn { .. }
+        | Expr::Closure { .. }
+        | Expr::This
+        | Expr::NewTarget
+        | Expr::Elision
+        | Expr::Jsx(_) => {}
+    }
+}
+
 /// The `ArrowFn` nodes rooted at this statement's own expressions —
 /// which is where a function EXPRESSION's body lives (the parser gives
 /// `function () { … }` and `() => …` the same node).
@@ -285,5 +366,62 @@ fn collect_arrows(ast: &Ast, eid: ExprId, out: &mut Vec<ExprId>) {
     }
     for c in expr_children(ast, eid) {
         collect_arrows(ast, c, out);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    type Kind = (&'static str, fn(&Expr) -> bool);
+
+    #[test]
+    fn for_each_expr_child_matches_expr_children() {
+        let src = "class A { constructor(x: number) {} }\n\
+            class B extends A { constructor() { super(1 + 2) } }\n\
+            let k = 'b'\n\
+            function f(...a: any[]): any { return a }\n\
+            let o: any = { a: 1, [k]: 2 }\n\
+            let x: any = (1, 2)\n\
+            o[0]; o?.[0]; o ?? 1; o instanceof A; x = 3; -x; (x as number); typeof x\n\
+            delete o.a; f(...[1]); o.a; o?.a; x++; f(1); o?.(1); new A(1); [1, 2]\n\
+            x ? 1 : 2; new o(1); (() => x)()\n";
+        let tokens = crate::lexer::tokenize(src).expect("lex");
+        let ast = crate::parser::parse(src, &tokens).expect("parse");
+        for i in 0..ast.exprs.len() {
+            let id = ExprId(i as u32);
+            let mut seen = Vec::new();
+            for_each_expr_child(&ast, id, |c| seen.push(c));
+            assert_eq!(seen, expr_children(&ast, id), "{:?}", ast.get_expr(id));
+        }
+        let kinds: [Kind; 21] = [
+            ("BinOp", |e| matches!(e, Expr::BinOp { .. })),
+            ("Sequence", |e| matches!(e, Expr::Sequence { .. })),
+            ("Index", |e| matches!(e, Expr::Index { .. })),
+            ("OptIndex", |e| matches!(e, Expr::OptIndex { .. })),
+            ("Nullish", |e| matches!(e, Expr::Nullish { .. })),
+            ("InstanceOf", |e| matches!(e, Expr::InstanceOf { .. })),
+            ("Assign", |e| matches!(e, Expr::Assign { .. })),
+            ("Unary", |e| matches!(e, Expr::Unary { .. })),
+            ("As", |e| matches!(e, Expr::As { .. })),
+            ("TypeOf", |e| matches!(e, Expr::TypeOf { .. })),
+            ("Delete", |e| matches!(e, Expr::Delete { .. })),
+            ("Spread", |e| matches!(e, Expr::Spread { .. })),
+            ("Member", |e| matches!(e, Expr::Member { .. })),
+            ("OptChain", |e| matches!(e, Expr::OptChain { .. })),
+            ("PostIncr", |e| matches!(e, Expr::PostIncr { .. })),
+            ("Call", |e| matches!(e, Expr::Call { .. })),
+            ("OptCall", |e| matches!(e, Expr::OptCall { .. })),
+            ("New", |e| matches!(e, Expr::New { .. })),
+            ("Array", |e| matches!(e, Expr::Array(_))),
+            ("ObjectLit", |e| matches!(e, Expr::ObjectLit { .. })),
+            ("Ternary", |e| matches!(e, Expr::Ternary { .. })),
+        ];
+        let missing: Vec<&str> = (kinds.iter())
+            .filter(|(_, p)| !ast.exprs.iter().any(p))
+            .map(|(n, _)| *n)
+            .collect();
+        assert!(missing.is_empty(), "not parsed: {missing:?}");
+        assert!(!ast.objlit_computed_keys.is_empty());
     }
 }
