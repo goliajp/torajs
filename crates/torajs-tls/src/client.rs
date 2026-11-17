@@ -58,7 +58,7 @@ pub(crate) mod post_handshake;
 pub(crate) mod server_hello;
 mod verifier;
 
-pub use certificate::MAX_INTERMEDIATES;
+pub use crate::conn::certificate::MAX_INTERMEDIATES;
 pub use config::ClientConfig;
 pub use connection::{Connection, KeyUpdateRequest, RECOMMENDED_BUFFER_LEN};
 pub use flight::{Established, Progress, ServerFlight};

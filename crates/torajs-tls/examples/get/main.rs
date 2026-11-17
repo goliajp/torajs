@@ -117,7 +117,10 @@ fn io_err(e: io::Error) -> String {
 
 fn run(args: &Args) -> Result<(), String> {
     let root = fs::read(&args.root).map_err(io_err)?;
-    let root = pem::certificate_der(&root)?;
+    let root = pem::decode(&root, "CERTIFICATE")?
+        .into_iter()
+        .next()
+        .ok_or("no CERTIFICATE block in the root file")?;
     let now = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map_err(|e| e.to_string())?;

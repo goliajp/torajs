@@ -32,12 +32,12 @@ impl LowerCtx<'_> {
         }
         // S135 / S136 — unary on `undefined`. ToNumber(undefined) = NaN
         // per spec §7.1.4 so `+undefined` and `-undefined` both yield
-        // NaN; `~undefined` = ToInt32(NaN) ^ -1 = -1 (§7.1.6). `!`
-        // already works since coerce_to_bool treats the ConstPtrNull
-        // sentinel as falsy → true. Frontend Type::Undefined lowers
-        // to ConstPtrNull (same as null), so expr_types is the source
+        // NaN; `~undefined` = ToInt32(NaN) ^ -1 = -1 (§7.1.6). `!` needs
+        // nothing here: coerce_to_bool answers false for both null and
+        // the undefined cell a pointer slot holds. The operand alone
+        // does not tell undefined from null, so expr_types is the source
         // of truth — without this fast path the Plus/Neg paths would
-        // see ConstPtrNull and emit `ConstI64(0)` like `+null` does.
+        // emit `ConstI64(0)` like `+null` does.
         if matches!(
             self.expr_types.get(&expr),
             Some(crate::check::Type::Undefined)

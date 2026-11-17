@@ -3,10 +3,10 @@
 //! The runner starts the shim with `-port` and `-shim-id` and the flags
 //! of one test. The shim connects to the runner over loopback TCP, sends
 //! its id as a 64-bit little-endian integer, and plays the client of the
-//! test: the handshake, then echoing each piece of application data back
-//! with every bit flipped. It exits 0 on success, 1 on failure with the
-//! reason on stderr, and 89 for a test that needs something it does not
-//! implement. `config.json` beside this file is the runner's
+//! test, or with `-server` its server: the handshake, then echoing each
+//! piece of application data back with every bit flipped. It exits 0 on
+//! success, 1 on failure with the reason on stderr, and 89 for a test
+//! that needs something it does not implement. `config.json` beside this file is the runner's
 //! `-shim-config`.
 //!
 //! ```text
@@ -19,8 +19,10 @@
 
 mod flags;
 mod link;
+#[path = "../get/pem.rs"]
+mod pem;
 
-use std::fs::File;
+use std::fs::{self, File};
 use std::io::{Read, Write};
 use std::net::{Ipv4Addr, Ipv6Addr, TcpStream};
 use std::os::unix::ffi::OsStringExt;
@@ -28,13 +30,14 @@ use std::process::ExitCode;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use flags::{Flags, Parsed, TLS13};
-use link::{Failure, Link};
+use link::{Endpoint, Failure, Link};
 use torajs_crypto::cpu::{CpuFeatures, Feature};
 use torajs_crypto::rand::{EntropyError, EntropySource};
 use torajs_tls::client::{
-    ClientConfig, ClientHello, Connection, DnsName, KeyUpdateRequest, RECOMMENDED_BUFFER_LEN,
-    ServerCertVerifier, ServerCheck,
+    self, ClientConfig, ClientHello, DnsName, KeyUpdateRequest, ServerCertVerifier, ServerCheck,
 };
+use torajs_tls::server::{self, ServerConfig, SigningKey};
+use torajs_tls::torajs_x509::pkcs8::OneAsymmetricKey;
 use torajs_tls::torajs_x509::{self, Cert, ServerName, UnixTime};
 use torajs_tls::{MIN_BUFFER_LEN, SignatureScheme};
 
@@ -57,6 +60,10 @@ fn main() -> ExitCode {
         }
         Parsed::Run(flags) => match run(&flags) {
             Ok(()) => ExitCode::SUCCESS,
+            Err(failure @ Failure::Unimplemented(_)) => {
+                eprintln!("{failure}");
+                ExitCode::from(UNIMPLEMENTED)
+            }
             Err(failure) => {
                 eprintln!("{failure}");
                 ExitCode::FAILURE
@@ -122,6 +129,14 @@ fn cpu_features() -> CpuFeatures {
 }
 
 fn run(f: &Flags) -> Result<(), Failure> {
+    // the credential is read before connecting, so that a key the shim
+    // cannot sign with ends the test as unimplemented, not as a dropped
+    // connection
+    let credential = if f.server {
+        Some(Credential::load(f)?)
+    } else {
+        None
+    };
     let mut sock = if f.ipv6 {
         TcpStream::connect((Ipv6Addr::LOCALHOST, f.port))?
     } else {
@@ -129,7 +144,13 @@ fn run(f: &Flags) -> Result<(), Failure> {
     };
     sock.set_nodelay(true)?;
     sock.write_all(&f.shim_id.to_le_bytes())?;
+    match &credential {
+        Some(credential) => run_server(f, sock, credential),
+        None => run_client(f, sock),
+    }
+}
 
+fn run_client(f: &Flags, sock: TcpStream) -> Result<(), Failure> {
     let alpn: Vec<&[u8]> = f.alpn.iter().map(Vec::as_slice).collect();
     let schemes: &[SignatureScheme] = &f.verify_prefs;
     let mut config = ClientConfig::new().with_alpn(&alpn)?;
@@ -157,18 +178,85 @@ fn run(f: &Flags) -> Result<(), Failure> {
         check = check.with_server_name(loopback);
     }
 
-    let (mut recv, mut send) = (vec![0u8; RECOMMENDED_BUFFER_LEN], vec![0u8; MIN_BUFFER_LEN]);
+    let (mut recv, mut send) = (
+        vec![0u8; client::RECOMMENDED_BUFFER_LEN],
+        vec![0u8; MIN_BUFFER_LEN],
+    );
     let cpu = cpu_features();
-    let conn = Connection::new(hello, check, cpu, &mut recv, &mut send)?;
+    let conn = client::Connection::new(hello, check, cpu, &mut recv, &mut send)?;
     let mut link = Link::new(conn, sock, f.async_io, cpu);
-    let result = drive(&mut link, f);
+    let result = drive(&mut link, f, check_client);
     if result.is_err() {
         link.flush_after_failure();
     }
     result
 }
 
-fn drive<V: ServerCertVerifier>(link: &mut Link<'_, '_, V>, f: &Flags) -> Result<(), Failure> {
+/// The server's default credential, from `-cert-file` and `-key-file`.
+struct Credential {
+    chain: Vec<Vec<u8>>,
+    key: SigningKey,
+}
+
+impl Credential {
+    fn load(f: &Flags) -> Result<Self, Failure> {
+        let (Some(cert_file), Some(key_file)) = (&f.cert_file, &f.key_file) else {
+            return Err(Failure::Shim(
+                "a server needs -cert-file and -key-file".into(),
+            ));
+        };
+        let chain = pem::decode(&fs::read(cert_file)?, "CERTIFICATE").map_err(Failure::Shim)?;
+        if chain.is_empty() {
+            return Err(Failure::Shim(format!(
+                "no CERTIFICATE block in {cert_file}"
+            )));
+        }
+        let keys = pem::decode(&fs::read(key_file)?, "PRIVATE KEY").map_err(Failure::Shim)?;
+        let [der] = keys.as_slice() else {
+            return Err(Failure::Shim(format!(
+                "{} PRIVATE KEY blocks in {key_file}",
+                keys.len()
+            )));
+        };
+        // the runner writes every key as PKCS #8; one SigningKey refuses
+        // is of a kind or size this crate does not sign with
+        let key = SigningKey::from_pkcs8_der(der).map_err(|_| {
+            Failure::Unimplemented(match OneAsymmetricKey::from_der(der) {
+                Ok(_) => "server key of a kind or size SigningKey refuses".into(),
+                Err(e) => format!("server key: {e:?}"),
+            })
+        })?;
+        Ok(Credential { chain, key })
+    }
+}
+
+fn run_server(f: &Flags, sock: TcpStream, credential: &Credential) -> Result<(), Failure> {
+    let chain: Vec<&[u8]> = credential.chain.iter().map(Vec::as_slice).collect();
+    let alpn: Vec<&[u8]> = f.select_alpn.iter().map(Vec::as_slice).collect();
+    let mut config = ServerConfig::new(&chain, &credential.key)?.with_alpn(&alpn)?;
+    if !f.groups.is_empty() {
+        config = config.with_groups(&f.groups)?;
+    }
+    let mut entropy = OsEntropy(File::open("/dev/urandom")?);
+    let (mut recv, mut send) = (
+        vec![0u8; server::RECOMMENDED_BUFFER_LEN],
+        vec![0u8; server::RECOMMENDED_BUFFER_LEN],
+    );
+    let cpu = cpu_features();
+    let conn = server::Connection::new(config, &mut entropy, cpu, &mut recv, &mut send)?;
+    let mut link = Link::new(conn, sock, f.async_io, cpu);
+    let result = drive(&mut link, f, check_server);
+    if result.is_err() {
+        link.flush_after_failure();
+    }
+    result
+}
+
+fn drive<C: Endpoint>(
+    link: &mut Link<C>,
+    f: &Flags,
+    check_side: fn(&C, &Flags) -> Result<(), Failure>,
+) -> Result<(), Failure> {
     while link.conn.is_handshaking() {
         if !link.exchange()? {
             return Err(Failure::Shim("end of stream during the handshake".into()));
@@ -176,6 +264,7 @@ fn drive<V: ServerCertVerifier>(link: &mut Link<'_, '_, V>, f: &Flags) -> Result
     }
     link.flush()?;
     check_expectations(link, f)?;
+    check_side(&link.conn, f)?;
 
     if f.export_len > 0 {
         let mut out = vec![0u8; f.export_len];
@@ -213,7 +302,7 @@ fn drive<V: ServerCertVerifier>(link: &mut Link<'_, '_, V>, f: &Flags) -> Result
 
 /// Reads application data, at most `-read-size` bytes at a time, and
 /// writes each piece back with its bits flipped, until the peer closes.
-fn echo<V: ServerCertVerifier>(link: &mut Link<'_, '_, V>, f: &Flags) -> Result<(), Failure> {
+fn echo<C: Endpoint>(link: &mut Link<C>, f: &Flags) -> Result<(), Failure> {
     loop {
         if f.key_update_before_read {
             link.conn.key_update(KeyUpdateRequest::NotRequested)?;
@@ -234,10 +323,7 @@ fn echo<V: ServerCertVerifier>(link: &mut Link<'_, '_, V>, f: &Flags) -> Result<
     }
 }
 
-fn check_expectations<V: ServerCertVerifier>(
-    link: &Link<'_, '_, V>,
-    f: &Flags,
-) -> Result<(), Failure> {
+fn check_expectations<C: Endpoint>(link: &Link<C>, f: &Flags) -> Result<(), Failure> {
     if let Some(version) = f.expect_version
         && version != TLS13
     {
@@ -274,14 +360,6 @@ fn check_expectations<V: ServerCertVerifier>(
             "group {group:?}, expected {expected:#06x}"
         )));
     }
-    let scheme = link.conn.peer_signature_scheme().map(|s| s.code());
-    if let Some(expected) = f.expect_peer_signature
-        && scheme != Some(expected)
-    {
-        return Err(Failure::Shim(format!(
-            "peer signature scheme {scheme:?}, expected {expected:#06x}"
-        )));
-    }
     if let Some(expected) = f.expect_hrr
         && link.conn.hello_retried() != expected
     {
@@ -296,6 +374,42 @@ fn check_expectations<V: ServerCertVerifier>(
         return Err(Failure::Shim(format!(
             "ALPN {:?}, expected {expected:?}",
             link.conn.alpn()
+        )));
+    }
+    Ok(())
+}
+
+fn check_client<V: ServerCertVerifier>(
+    conn: &client::Connection<'_, '_, V>,
+    f: &Flags,
+) -> Result<(), Failure> {
+    let scheme = conn.peer_signature_scheme().map(|s| s.code());
+    if let Some(expected) = f.expect_peer_signature
+        && scheme != Some(expected)
+    {
+        return Err(Failure::Shim(format!(
+            "peer signature scheme {scheme:?}, expected {expected:#06x}"
+        )));
+    }
+    Ok(())
+}
+
+fn check_server(conn: &server::Connection<'_, '_>, f: &Flags) -> Result<(), Failure> {
+    // as BoringSSL's shim does, a server always checks that it answered
+    // the protocol -select-alpn names, and none without it
+    if conn.alpn() != f.select_alpn.as_deref() {
+        return Err(Failure::Shim(format!(
+            "ALPN {:?}, expected {:?}",
+            conn.alpn(),
+            f.select_alpn
+        )));
+    }
+    if let Some(expected) = &f.expect_server_name
+        && conn.server_name() != Some(expected.as_str())
+    {
+        return Err(Failure::Shim(format!(
+            "server name {:?}, expected {expected:?}",
+            conn.server_name()
         )));
     }
     Ok(())

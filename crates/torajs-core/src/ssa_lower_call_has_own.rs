@@ -87,7 +87,10 @@ pub(crate) fn try_lower(
     let (obj_op, obj_ty) = if typed {
         (obj_op, obj_ty)
     } else {
-        (ctx.box_to_any(obj_op), Type::Any)
+        (
+            crate::ssa_lower_nullable_guard::box_keyed_recv(ctx, args[0], obj_op),
+            Type::Any,
+        )
     };
     // chunk D-1 (RFC 20260711) — Any receiver: runtime own-property
     // probe through `any_prop_has` (B3 substrate). Static key names

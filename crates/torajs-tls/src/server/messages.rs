@@ -3,13 +3,13 @@
 //! (§4.4.2), `CertificateVerify` (§4.4.3) and `Finished` (§4.4.4).
 
 use crate::cipher_suite::CipherSuite;
-use crate::client::cert_verify::CERTIFICATE_VERIFY;
-use crate::client::certificate::CERTIFICATE;
 use crate::client::encrypted_extensions::ENCRYPTED_EXTENSIONS;
 use crate::client::flight::FINISHED;
 use crate::client::server_hello::{HRR_RANDOM, SERVER_HELLO};
 use crate::client::{MAX_RECORD_SIZE_LIMIT, RANDOM_LEN, TLS12, TLS13, ext};
 use crate::codec::Writer;
+use crate::conn::cert_verify::CERTIFICATE_VERIFY;
+use crate::conn::certificate::CERTIFICATE;
 use crate::error::Error;
 use crate::registry::{NamedGroup, SignatureScheme};
 

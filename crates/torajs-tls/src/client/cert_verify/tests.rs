@@ -4,9 +4,10 @@ use std::vec::Vec;
 
 use torajs_x509::Cert;
 
-use super::super::certificate::{PeerKey, end_entity_key};
-use super::{CERTIFICATE_VERIFY, PREFIX, verify};
+use super::verify;
 use crate::client::ClientConfig;
+use crate::conn::cert_verify::{CERTIFICATE_VERIFY, Signer};
+use crate::conn::certificate::{PeerKey, end_entity_key};
 use crate::error::Error;
 use crate::registry::SignatureScheme;
 
@@ -57,9 +58,18 @@ const PKCS1_256: u16 = 0x0401;
 
 #[test]
 fn the_prefix_is_64_spaces_the_context_and_a_zero() {
-    assert_eq!(PREFIX[..64], [b' '; 64]);
-    assert_eq!(&PREFIX[64..97], b"TLS 1.3, server CertificateVerify");
-    assert_eq!(PREFIX[97], 0);
+    assert_eq!(Signer::Server.prefix()[..64], [b' '; 64]);
+    assert_eq!(
+        &Signer::Server.prefix()[64..97],
+        b"TLS 1.3, server CertificateVerify"
+    );
+    assert_eq!(Signer::Server.prefix()[97], 0);
+    assert_eq!(Signer::Client.prefix()[..64], [b' '; 64]);
+    assert_eq!(
+        &Signer::Client.prefix()[64..97],
+        b"TLS 1.3, client CertificateVerify"
+    );
+    assert_eq!(Signer::Client.prefix()[97], 0);
 }
 
 #[test]

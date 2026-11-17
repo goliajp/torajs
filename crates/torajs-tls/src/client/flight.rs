@@ -10,9 +10,11 @@ pub use established::Established;
 pub(super) use server_name::name_to_verify;
 use step::Step;
 
-use super::certificate::{self, Authority, CERTIFICATE_REQUEST, PeerKey};
+use super::certificate::{self, Authority, CERTIFICATE_REQUEST};
 use super::encrypted_extensions::{self, Negotiated};
 use super::{ClientConfig, ClientHello, ServerCertVerifier, ServerCheck, ServerHello, cert_verify};
+use crate::conn::certificate::PeerKey;
+use crate::conn::message_body;
 use crate::error::Error;
 use crate::key_schedule::{
     EarlySecret, HandshakeSecret, HandshakeTrafficSecret, HashAlgorithm, Suite, TrafficKey,
@@ -269,7 +271,8 @@ impl<'c, H: HashAlgorithm, V: ServerCertVerifier> ServerFlight<'c, H, V> {
     ///   scheme not offered, a PKCS #1 v1.5 scheme, or one that does not
     ///   fit the key; [`Error::BadSignature`] when the signature does not
     ///   verify.
-    /// - `Finished` (§4.4.4): [`Error::BadFinished`].
+    /// - `Finished` (§4.4.4): [`Error::DecodeError`] for a `verify_data`
+    ///   that is not `Hash.length` bytes, else [`Error::BadFinished`].
     pub fn read(&mut self, message: &[u8]) -> Result<Progress, Error> {
         let step = core::mem::replace(&mut self.step, Step::Failed);
         let next = self.advance(step, message)?;
@@ -305,7 +308,7 @@ impl<'c, H: HashAlgorithm, V: ServerCertVerifier> ServerFlight<'c, H, V> {
                 Step::Finished
             }
             Step::Finished => {
-                let verify_data = certificate::message_body(message, FINISHED)?;
+                let verify_data = message_body(message, FINISHED)?;
                 self.server_secret
                     .finished_key()
                     .verify(&self.transcript.hash(), verify_data)?;

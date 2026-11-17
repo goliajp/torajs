@@ -62,6 +62,15 @@ fn client_hellos_the_server_refuses() {
         ProtocolVersion,
         70,
     );
+    // legacy_version 0x0300 or older (§D.5); 0x0301 and later are left to
+    // supported_versions
+    for version in [[3, 0], [2, 0], [0, 0], [1, 3]] {
+        refused(
+            &changed(|h, _| h[..2].copy_from_slice(&version)),
+            ProtocolVersion,
+            70,
+        );
+    }
     // §9.2: no key_share, supported_groups or signature_algorithms
     for ty in [51, 10, 13] {
         refused(
@@ -121,6 +130,13 @@ fn client_hellos_the_server_refuses() {
     // malformed: an extension whose list runs past its end
     refused(
         &changed(|_, e| set(e, 13, vec![0, 3, 4, 3])),
+        DecodeError,
+        50,
+    );
+    // an empty key_exchange, out of the range <1..2^16-1> (§4.2.8): a
+    // message that cannot be parsed is a decode_error (§6)
+    refused(
+        &changed(|_, e| set(e, 51, vec![0, 4, 0, 0x1d, 0, 0])),
         DecodeError,
         50,
     );
@@ -188,6 +204,41 @@ fn a_wrong_client_finished_is_a_decrypt_error() {
         .record_cipher(CPU);
     let answer = open_all(&mut rx, &drain_server(&mut srv));
     assert_eq!(answer, [(ContentType::Alert, vec![2, 51])]);
+}
+
+#[test]
+fn a_client_finished_of_the_wrong_length_is_a_decode_error() {
+    let config = client_config()
+        .with_cipher_suites(&[CipherSuite::Aes128GcmSha256])
+        .unwrap();
+    for len in [0usize, 31, 33, 48] {
+        let (hello, sent) = hello(config);
+        let (mut r, mut s) = (
+            vec![0; RECOMMENDED_BUFFER_LEN],
+            vec![0; RECOMMENDED_BUFFER_LEN],
+        );
+        let mut srv = new_server(server_config(Kind::P256), &mut r, &mut s);
+        feed_server(&mut srv, &plain_record(HS, &sent)).unwrap();
+        let out = drain_server(&mut srv);
+        let (mut flight, _) = read_flight(&hello, &sent, &out);
+        let mut tx = flight.client_traffic_key().record_cipher(CPU);
+        let done = flight.finish(&mut [0u8; 128]).unwrap();
+
+        let mut wrong = vec![20, 0, 0, len as u8];
+        wrong.resize(4 + len, 0);
+        let record = seal(&mut tx, ContentType::Handshake, &wrong);
+        assert_eq!(
+            feed_server(&mut srv, &record),
+            Err(Error::DecodeError),
+            "{len}"
+        );
+        let mut rx = done
+            .server_application_traffic_secret()
+            .traffic_key(Suite::AES_128_GCM_SHA256)
+            .record_cipher(CPU);
+        let answer = open_all(&mut rx, &drain_server(&mut srv));
+        assert_eq!(answer, [(ContentType::Alert, vec![2, 50])], "{len}");
+    }
 }
 
 #[test]
@@ -340,4 +391,42 @@ fn a_server_name_is_kept_without_its_trailing_dot() {
         feed_server(&mut srv, &record).unwrap();
         assert_eq!(srv.server_name(), kept, "{sent}");
     }
+}
+
+/// Feeds a `ClientHello` with `padding` bytes of padding, in records of
+/// 2^14 bytes and each record as far as the receive buffer of `recv_len`
+/// bytes takes it, and returns the result with what the server sent.
+fn feed_long_hello(recv_len: usize, padding: usize) -> (Result<(), Error>, Vec<u8>) {
+    let (_, message) = hello(client_config());
+    let (head, mut exts) = split(&message);
+    exts.insert(0, (21, vec![0; padding]));
+    let message = join(&head, &exts);
+    let mut bytes = Vec::new();
+    for chunk in message.chunks(1 << 14) {
+        bytes.extend(plain_record(HS, chunk));
+    }
+    let (mut r, mut s) = (vec![0; recv_len], vec![0; RECOMMENDED_BUFFER_LEN]);
+    let mut srv = new_server(server_config(Kind::P256), &mut r, &mut s);
+    let mut rest = &bytes[..];
+    let mut result = Ok(());
+    while !rest.is_empty() && result.is_ok() {
+        let n = srv.recv_buf().len().min(rest.len());
+        assert!(n > 0, "the server takes no more bytes");
+        result = feed_server(&mut srv, &rest[..n]);
+        rest = &rest[n..];
+    }
+    (result, drain_server(&mut srv))
+}
+
+#[test]
+fn a_long_client_hello_needs_a_longer_receive_buffer() {
+    // about 60 000 bytes, as large as the ClientHellos of test clients
+    // with thousands of extensions or groups: past the recommended
+    // receive buffer, within four times it
+    let (result, out) = feed_long_hello(RECOMMENDED_BUFFER_LEN, 60_000);
+    assert_eq!(result, Err(Error::BufferTooSmall));
+    assert_eq!(out, alert(80));
+    let (result, out) = feed_long_hello(4 * RECOMMENDED_BUFFER_LEN, 60_000);
+    assert_eq!(result, Ok(()));
+    assert_eq!(out[0], HS, "a ServerHello first");
 }

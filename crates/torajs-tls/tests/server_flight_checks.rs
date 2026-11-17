@@ -362,12 +362,13 @@ fn the_server_finished_is_checked() {
     let mut bad = finished.clone();
     bad[4] ^= 1;
     refused(&mut flight, &bad, Error::BadFinished);
-    // verify_data one byte short, or one too long
+    // verify_data one byte short, or one too long: a message of the wrong
+    // length (§6)
     let short = message(20, &finished[4..35]);
     let long = message(20, &[&finished[4..], &[0]].concat());
     for m in [short, long] {
         let mut flight = flight_after(trace_config(), AcceptAll, 3);
-        refused(&mut flight, &m, Error::BadFinished);
+        refused(&mut flight, &m, Error::DecodeError);
     }
     assert_eq!(
         Error::BadFinished.alert(),

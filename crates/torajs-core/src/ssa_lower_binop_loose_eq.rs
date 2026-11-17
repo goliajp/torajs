@@ -303,8 +303,7 @@ fn try_lower_any_ladder(
     Some(Operand::Value(v))
 }
 
-/// Coerce a concrete-typed operand into a borrow-shaped AnyValue
-/// for the loose-eq ladder; an Any operand passes through.
+/// A concrete operand as a borrowed AnyValue for the ladder; Any passes.
 fn ensure_anyv(ctx: &mut LowerCtx<'_>, v: Operand, ty: Type) -> Operand {
     if matches!(ty, Type::Any) {
         return v;
@@ -323,13 +322,14 @@ fn ensure_anyv(ctx: &mut LowerCtx<'_>, v: Operand, ty: Type) -> Operand {
     if matches!(ty, Type::FnSig(_)) {
         return crate::ssa_lower_call_fn_cell::box_fn_value(ctx, None, v);
     }
-    // A typed Arr crossing into the anyv ladder must be
-    // self-describing — without the kind mark the helper's
-    // ToPrimitive join reads elements under the UNSET contract
-    // (undefined) and `[1] == 1` answers false. No-op for
-    // non-Arr types and Arr<Any>.
+    // a typed Arr is kind-marked or ToPrimitive reads it as unset (`[1] ==
+    // 1`); a Ptr value may be the undefined cell, decoded, not boxed
     ctx.emit_arr_mark_kind(&v);
-    let (tag, value) = ctx.pack_any_slot_value(&v, ty, false);
+    let (tag, value) = if matches!(ty, Type::Ptr) && !matches!(v, Operand::ConstPtrNull) {
+        ctx.heap_slot_tag_value(v)
+    } else {
+        ctx.pack_any_slot_value(&v, ty, false)
+    };
     let cur_block = ctx.cur_block;
     let b = ctx.f.append_inst(
         cur_block,

@@ -4,10 +4,10 @@
 
 use torajs_crypto::aead::TAG_LEN;
 
-use crate::client::cert_verify::PREFIX;
 use crate::codec::Writer;
+use crate::conn::cert_verify::{SignedContent, Signer};
 use crate::error::Error;
-use crate::key_schedule::{FinishedKey, HashAlgorithm, MAX_HASH_LEN, Transcript};
+use crate::key_schedule::{FinishedKey, HashAlgorithm, Transcript};
 use crate::record::{ContentType, HEADER_LEN, RecordCipher};
 use crate::registry::SignatureScheme;
 use crate::server::ServerConfig;
@@ -67,13 +67,9 @@ pub(super) fn write<H: HashAlgorithm>(
     messages::certificate(&mut w, chain)?;
     take(&w, transcript);
 
-    let mut signed = [0u8; PREFIX.len() + MAX_HASH_LEN];
-    let hash = transcript.hash();
-    let signed_len = PREFIX.len() + H::OUTPUT_LEN;
-    signed[..PREFIX.len()].copy_from_slice(&PREFIX);
-    signed[PREFIX.len()..signed_len].copy_from_slice(hash.as_ref());
+    let signed = SignedContent::new(Signer::Server, transcript.hash().as_ref());
     let mut signature = [0u8; MAX_SIGNATURE_LEN];
-    let sig_len = key.sign(flight.scheme, &signed[..signed_len], drbg, &mut signature)?;
+    let sig_len = key.sign(flight.scheme, signed.as_bytes(), drbg, &mut signature)?;
     messages::certificate_verify(&mut w, flight.scheme, &signature[..sig_len])?;
     take(&w, transcript);
 

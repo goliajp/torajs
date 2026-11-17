@@ -154,7 +154,7 @@ fn a_wrong_verify_data_is_refused() {
     for len in [0, 31, 33] {
         let mut odd = good.to_vec();
         odd.resize(len, 0);
-        assert_eq!(key.verify(&hash, &odd), Err(Error::BadFinished), "{len}");
+        assert_eq!(key.verify(&hash, &odd), Err(Error::DecodeError), "{len}");
     }
     assert_eq!(key.verify(&hash, &good), Ok(()));
     assert_eq!(

@@ -1,11 +1,17 @@
 //! What the client and the server connection share: the two buffers
 //! they borrow, the dummy `change_cipher_spec` record, the closing state
-//! of the sending side, and when a record key is worn out.
+//! of the sending side, when a record key is worn out, and how the
+//! peer's `Certificate` and `CertificateVerify` are read and what a
+//! `CertificateVerify` signature covers.
 
 mod buffers;
+pub(crate) mod cert_verify;
+pub(crate) mod certificate;
 
 pub(crate) use buffers::{RecvBuf, SendBuf};
 
+use crate::codec::Reader;
+use crate::error::Error;
 use crate::record::{AeadAlgorithm, RecordCipher};
 
 /// The endpoint's own `close_notify` (§6.1).
@@ -32,4 +38,15 @@ pub(crate) fn key_worn_out(cipher: &RecordCipher, aead: AeadAlgorithm) -> bool {
         AeadAlgorithm::ChaCha20Poly1305 => u64::MAX,
     };
     cipher.sequence_number() >= limit - 1
+}
+
+/// The body of a handshake message of type `msg_type`.
+pub(crate) fn message_body(message: &[u8], msg_type: u8) -> Result<&[u8], Error> {
+    let mut r = Reader::new(message);
+    if r.read_u8()? != msg_type {
+        return Err(Error::UnexpectedMessage);
+    }
+    let body = r.read_u24_prefixed()?;
+    r.finish()?;
+    Ok(body)
 }
