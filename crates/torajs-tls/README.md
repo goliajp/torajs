@@ -94,7 +94,9 @@ from:
   offers and the first scheme of its key the client accepts, asks for
   a key share with a `HelloRetryRequest` when the client sent none in a
   group it accepts (§4.1.4), writes the `ServerHello` and the protected
-  `EncryptedExtensions`, `Certificate`, `CertificateVerify` and
+  `EncryptedExtensions` (with `supported_groups` listing all its groups
+  when the group agreed on is not its first, §4.2.7), `Certificate`,
+  `CertificateVerify` and
   `Finished` (within the client's `record_size_limit`), checks the
   client's `Finished`, then carries application data, `KeyUpdate` and
   `close_notify`. The server's random values come from a seed drawn

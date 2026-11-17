@@ -251,6 +251,7 @@ fn respond<'c, H: HashAlgorithm>(
             server_name: hello.server_name().is_some(),
             alpn: choice.alpn,
             record_size_limit: hello.record_size_limit().is_some(),
+            groups: Some(link.config.groups()).filter(|g| g.first() != Some(&group)),
         },
         finished_key: server_hs.finished_key(),
     };
