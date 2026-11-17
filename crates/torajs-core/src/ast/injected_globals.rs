@@ -214,6 +214,15 @@ pub(super) fn read_free(ast: &Ast, name: &str) -> bool {
         || (super::free_vars::free_vars_of_body(ast, &[], &ast.stmts).iter()).any(|n| n == name)
 }
 
+/// Some member read or string of the program is `name`.
+pub(super) fn spells_name(ast: &Ast, name: &str) -> bool {
+    ast.exprs.iter().any(|e| match e {
+        Expr::Member { name: n, .. } => n == name,
+        Expr::String(s) => s == name,
+        _ => false,
+    })
+}
+
 /// Some class declaration anywhere in the program is named `name`: a
 /// nested one is hoisted to the top level later, where it would
 /// collide with an injected class of that name.

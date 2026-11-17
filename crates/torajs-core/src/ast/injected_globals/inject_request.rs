@@ -14,7 +14,7 @@
 //! any other program the class has no `signal` attribute, and only
 //! `undefined` or `null` converts as the `init`'s.
 
-use super::super::{Ast, Expr, toplevel_binds};
+use super::super::{Ast, toplevel_binds};
 use super::request_src::{Has, src};
 use super::url::Plan;
 
@@ -27,21 +27,12 @@ const BLOB: &str = "blob";
 /// The class is wanted and the program spells `signal`, so it needs the
 /// abort classes before this injection runs.
 pub(super) fn wants_signal(ast: &Ast) -> bool {
-    spells(ast, SIGNAL) && wanted(ast)
+    super::spells_name(ast, SIGNAL) && wanted(ast)
 }
 
 fn wanted(ast: &Ast) -> bool {
     let own = toplevel_binds(ast, NAME) || super::declares_class(ast, NAME);
     !own && super::read_free(ast, NAME)
-}
-
-/// Some member read or string of the program is `name`.
-fn spells(ast: &Ast, name: &str) -> bool {
-    ast.exprs.iter().any(|e| match e {
-        Expr::Member { name: n, .. } => n == name,
-        Expr::String(s) => s == name,
-        _ => false,
-    })
 }
 
 /// Run only for a program that spells `Request` (the entry scan of
@@ -62,7 +53,9 @@ pub(super) fn inject(
     }
     let own = |n: &str| toplevel_binds(ast, n) || super::declares_class(ast, n);
     let read = |n: &str| !own(n) && super::read_free(ast, n);
-    let blob = !own("Blob") && !own("File") && (read("Blob") || read("File") || spells(ast, BLOB));
+    let blob = !own("Blob")
+        && !own("File")
+        && (read("Blob") || read("File") || super::spells_name(ast, BLOB));
     let has = Has {
         signal,
         blob,
