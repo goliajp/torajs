@@ -129,9 +129,8 @@ pub(crate) fn parse_type(
         return Type::Ptr;
     }
     if s == "undefined" {
-        // The `undefined` type — undefined values lower to
-        // `Operand::ConstPtrNull` (Type::Ptr), so an `undefined`-typed
-        // slot is the same null-shaped pointer (mirror of `null`).
+        // The `undefined` type — a pointer slot like `null`'s; it holds
+        // null or the generic undefined cell, and readers tell them apart.
         return Type::Ptr;
     }
     // `T[]` array suffix — recurse on the element type, intern,

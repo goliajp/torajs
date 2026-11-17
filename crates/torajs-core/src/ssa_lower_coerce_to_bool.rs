@@ -80,8 +80,10 @@ impl LowerCtx<'_> {
                 );
                 Operand::Value(r)
             }
-            Type::Ptr => {
-                // null literal or any raw pointer — null = false.
+            // the null literal; a Ptr value falls to the heap arm below,
+            // since the slot of a `null` / `undefined`-typed value spells
+            // undefined with the generic cell
+            Type::Ptr if matches!(op, Operand::ConstPtrNull) => {
                 self.cmp(IPred::Ne, op, Operand::ConstPtrNull)
             }
             Type::BigInt => self.bigint_to_bool(op),
@@ -103,11 +105,11 @@ impl LowerCtx<'_> {
                 Operand::Value(v)
             }
             // Heap-typed values (Obj / Arr / Closure / Symbol /
-            // RegExp / Date / BigInt / FnSig / ...) lower to a single
+            // RegExp / Date / BigInt / FnSig / Ptr ...) lower to a single
             // pointer at codegen, so ToBoolean per spec §7.1.2 is a
             // nullish check: NULL (JS null) and the slot type's
             // immortal undefined sentinel (the generic Tag::Undefined
-            // cell for Obj / Arr / Closure / FnSig) are the two falsy
+            // cell for Obj / Arr / Closure / FnSig / Ptr) are the two falsy
             // pointers;
             // everything else is a live object → true. Two inline
             // cmps + and, zero calls. Slot types with no sentinel

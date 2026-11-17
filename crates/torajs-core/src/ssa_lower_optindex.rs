@@ -167,6 +167,31 @@ pub(crate) fn emit_nullish_cond(
             Type::Bool,
             None,
         );
+        if matches!(obj_ty, Type::Ptr | Type::FnSig(_)) && !matches!(obj_op, Operand::ConstPtrNull)
+        {
+            // these slots spell undefined with the generic cell too; the
+            // compare is inline because neither carries a reference
+            let cell = ctx
+                .str_undef_sentinel_for(*obj_ty)
+                .expect("a Ptr / FnSig slot spells undefined with the generic cell");
+            let is_undef = ctx.f.append_inst(
+                ctx.cur_block,
+                InstKind::ICmp(IPred::Eq, *obj_op, cell),
+                Type::Bool,
+                None,
+            );
+            let nullish = ctx.f.append_inst(
+                ctx.cur_block,
+                InstKind::BinOp(
+                    SsaBinOp::Or,
+                    Operand::Value(is_null),
+                    Operand::Value(is_undef),
+                ),
+                Type::Bool,
+                None,
+            );
+            return Operand::Value(nullish);
+        }
         if !obj_ty.is_refcounted() || matches!(obj_ty, Type::Substr) {
             return Operand::Value(is_null);
         }
