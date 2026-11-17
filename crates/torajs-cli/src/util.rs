@@ -71,23 +71,41 @@ pub(crate) fn read_source(arg: &str) -> Result<String, String> {
     }
 }
 
-/// Write `bytes` as an executable at `path`, replacing whatever is there
-/// by rename: a copy of the old file the kernel is still running keeps
-/// its own inode, and the new file's first exec carries no signature
-/// cached for the old bytes. Symlinks are followed, so the link stays
-/// and its final target is replaced. A target that exists but is not a
-/// regular file (`/dev/null`, a fifo) is written in place and keeps its
-/// mode. When the directory refuses a new file, the target is rewritten
-/// in place, which is only safe while no one is running it.
+/// Write `bytes` as an executable at `path`. A target that does not
+/// exist yet is created directly: a new inode carries no code signature
+/// the kernel cached for older bytes, so no rename is needed. That path
+/// is not an atomic publish: while it is written, or if the build is
+/// killed, the target holds a partial file without the exec mode, which
+/// the next write replaces as an existing file. An existing regular file
+/// is replaced by `replace_by_rename`. Symlinks are followed, so the
+/// link stays and its final target is written. A target that exists but
+/// is not a regular file (`/dev/null`, a fifo) is written in place and
+/// keeps its mode.
 pub(crate) fn write_executable(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
     use std::io::ErrorKind;
     let target = resolve_symlinks(path)?;
     match std::fs::symlink_metadata(&target) {
         Ok(m) if !m.file_type().is_file() => return std::fs::write(&target, bytes),
         Ok(_) => {}
-        Err(e) if e.kind() == ErrorKind::NotFound => {}
+        // a file created between the lstat and the exclusive create takes
+        // the rename way without another lstat, as if it had been there
+        Err(e) if e.kind() == ErrorKind::NotFound => match create_executable(&target, bytes) {
+            Err(e) if e.kind() == ErrorKind::AlreadyExists => {}
+            r => return r,
+        },
         Err(e) => return Err(e),
     }
+    replace_by_rename(&target, bytes)
+}
+
+/// Replace the file at `target` by writing a new file next to it and
+/// renaming it over: a copy of the old file the kernel is still running
+/// keeps its own inode, and the new file's first exec carries no
+/// signature cached for the old bytes. When the directory refuses a new
+/// file, the target is rewritten in place, which is only safe while no
+/// one is running it.
+pub(crate) fn replace_by_rename(target: &Path, bytes: &[u8]) -> std::io::Result<()> {
+    use std::io::ErrorKind;
     let name = target
         .file_name()
         .ok_or_else(|| std::io::Error::new(ErrorKind::InvalidInput, "no file name"))?;
@@ -102,11 +120,11 @@ pub(crate) fn write_executable(path: &Path, bytes: &[u8]) -> std::io::Result<()>
                 ErrorKind::PermissionDenied | ErrorKind::ReadOnlyFilesystem
             ) =>
         {
-            return write_in_place(&target, bytes);
+            return write_in_place(target, bytes);
         }
         Err(e) => return Err(e),
     }
-    std::fs::rename(&tmp, &target).inspect_err(|_| {
+    std::fs::rename(&tmp, target).inspect_err(|_| {
         let _ = std::fs::remove_file(&tmp);
     })
 }

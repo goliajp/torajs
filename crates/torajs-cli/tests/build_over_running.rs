@@ -81,3 +81,24 @@ fn a_build_over_a_running_product_neither_kills_the_new_nor_the_old() {
     }
     std::fs::remove_dir_all(&dir).unwrap();
 }
+
+#[test]
+fn a_build_over_a_product_that_just_ran_is_not_killed() {
+    let dir = std::env::temp_dir().join(format!("tr-build-over-ran-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let src = dir.join("p.ts");
+    let bin = dir.join("p");
+    for round in 0..ROUNDS {
+        build(&src, &bin, round);
+        let o = Command::new(&bin).output().unwrap();
+        assert_eq!(
+            (o.status.code(), o.status.signal()),
+            (Some(0), None),
+            "round {round}: {}",
+            text(&o.stderr)
+        );
+        assert_eq!(text(&o.stdout), format!("v{round}\n"));
+    }
+    std::fs::remove_dir_all(&dir).unwrap();
+}

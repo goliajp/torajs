@@ -1,7 +1,7 @@
 //! `write_executable`: what replaces the target, what is written in
 //! place, and what is left behind on failure.
 
-use crate::util::write_executable;
+use crate::util::{create_executable, replace_by_rename, write_executable};
 use std::fs;
 use std::os::unix::fs::{FileTypeExt, MetadataExt, PermissionsExt, symlink};
 use std::path::{Path, PathBuf};
@@ -201,5 +201,56 @@ fn a_directory_target_fails_and_leaves_nothing() {
 fn a_missing_parent_directory_fails() {
     let dir = scratch("no-parent");
     assert!(write_executable(&dir.join("none/a"), b"new").is_err());
+    fs::remove_dir_all(&dir).unwrap();
+}
+
+#[test]
+fn an_exclusive_create_refuses_an_existing_file() {
+    let dir = scratch("excl-file");
+    let out = dir.join("a");
+    fs::write(&out, b"old").unwrap();
+    let r = create_executable(&out, b"new");
+    assert_eq!(r.unwrap_err().kind(), std::io::ErrorKind::AlreadyExists);
+    assert_eq!(fs::read(&out).unwrap(), b"old");
+    fs::remove_dir_all(&dir).unwrap();
+}
+
+#[test]
+fn an_exclusive_create_refuses_a_dangling_symlink() {
+    let dir = scratch("excl-dangling");
+    let link = dir.join("link");
+    symlink("real", &link).unwrap();
+    let r = create_executable(&link, b"new");
+    assert_eq!(r.unwrap_err().kind(), std::io::ErrorKind::AlreadyExists);
+    assert!(fs::symlink_metadata(dir.join("real")).is_err());
+    fs::remove_dir_all(&dir).unwrap();
+}
+
+// the way an exclusive create that lost the race continues
+#[test]
+fn the_rename_fallback_replaces_a_file_that_appeared() {
+    let dir = scratch("rename-fallback");
+    let out = dir.join("a");
+    fs::write(&out, b"raced").unwrap();
+    let before = fs::metadata(&out).unwrap().ino();
+    replace_by_rename(&out, b"new").unwrap();
+    assert_eq!(fs::read(&out).unwrap(), b"new");
+    assert_eq!(mode(&out), 0o755);
+    assert_ne!(fs::metadata(&out).unwrap().ino(), before);
+    assert!(leftovers(&dir).is_empty());
+    fs::remove_dir_all(&dir).unwrap();
+}
+
+#[test]
+fn a_symlink_to_an_existing_file_is_replaced_by_rename() {
+    let dir = scratch("link-existing");
+    let real = dir.join("real");
+    fs::write(&real, b"old").unwrap();
+    let before = fs::metadata(&real).unwrap().ino();
+    symlink(&real, dir.join("link")).unwrap();
+    write_executable(&dir.join("link"), b"new").unwrap();
+    assert_eq!(fs::read(&real).unwrap(), b"new");
+    assert_ne!(fs::metadata(&real).unwrap().ino(), before);
+    assert!(leftovers(&dir).is_empty());
     fs::remove_dir_all(&dir).unwrap();
 }
