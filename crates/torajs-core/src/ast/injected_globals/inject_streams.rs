@@ -11,6 +11,10 @@
 //! - `pipeTo`, for a program with the readable group that spells it
 //!   ([`super::streams_pipe_src`]); it follows a signal only when the
 //!   program has the abort classes, and never brings them;
+//! - the abort classes, for a program with the writable group that
+//!   spells `signal` ([`wants_signal`]): the controller's `signal`
+//!   attribute is an `AbortSignal`, and a program that never spells the
+//!   name gets a controller without it;
 //! - `CountQueuingStrategy` and `ByteLengthQueuingStrategy`, each on
 //!   its own ([`super::streams_queue_src`]).
 //!
@@ -44,6 +48,20 @@ pub(super) fn spelled(n: &str) -> bool {
         n,
         R_STREAM | R_READER | R_CTL | W_STREAM | W_WRITER | W_CTL | COUNT | BYTE
     )
+}
+
+/// The writable group is read and the program spells `signal`, so the
+/// controller's `signal` needs the abort classes before this injection
+/// runs. The spelling is checked first: it is one arena scan, where the
+/// free reads walk the whole program.
+pub(super) fn wants_signal(ast: &Ast) -> bool {
+    if !super::spells_name(ast, "signal") {
+        return false;
+    }
+    let free = super::super::free_vars::free_vars_of_body(ast, &[], &ast.stmts);
+    [W_STREAM, W_WRITER, W_CTL]
+        .iter()
+        .any(|name| super::reads_through_global_object(ast, name) || free.iter().any(|n| n == name))
 }
 
 /// Run only for a program that spells one of the names; `signal` is the
@@ -253,6 +271,37 @@ mod tests {
             "DOMException",
         ] {
             assert!(!toplevel_binds(&ast, n), "{n}");
+        }
+    }
+
+    fn wants_signal(src: &str) -> bool {
+        let tokens = lexer::tokenize(src).expect("lexes");
+        let ast: Ast = parser::parse(src, &tokens).expect("parses");
+        super::wants_signal(&ast)
+    }
+
+    #[test]
+    fn a_writable_program_that_spells_signal_wants_the_abort_classes() {
+        for src in [
+            "new WritableStream({ start(c: any) { console.log(c.signal); } });\n",
+            "new WritableStream({ start(c: any) { console.log(c?.signal); } });\n",
+            "new WritableStream({ start({ signal }: any) { console.log(signal); } });\n",
+            "new WritableStream({ start(c: any) { console.log(\"signal\" in c); } });\n",
+            "console.log(globalThis.WritableStreamDefaultController, \"signal\");\n",
+        ] {
+            assert!(wants_signal(src), "{src}");
+        }
+    }
+
+    #[test]
+    fn signal_alone_or_the_writable_group_alone_wants_nothing() {
+        for src in [
+            "new WritableStream({ start(c: any) { console.log(c.desiredSize); } });\n",
+            "const o = { signal: 1 };\nconsole.log(o.signal);\n",
+            "new ReadableStream().pipeTo(new WritableStream());\n",
+            "class WritableStream {}\nconsole.log(new WritableStream(), \"signal\");\n",
+        ] {
+            assert!(!wants_signal(src), "{src}");
         }
     }
 
