@@ -27,7 +27,7 @@ use torajs_core::ssa::{
 };
 
 use super::defs::DefSites;
-use super::flow::{live_in, successors};
+use super::flow::{any_live_in, successors};
 use super::guard::{Test, bounds_sum, bounds_sum_above, passes_exact_range};
 use crate::load_licm::ARR_DATA_PTR_OFF;
 
@@ -176,12 +176,11 @@ pub(super) fn match_loop(func: &Function, lp: &NaturalLoop, defs: &DefSites) -> 
     // the scalar loop restarts from H after a block; nothing it left
     // in a body value may be read past H's exit
     let exit = else_blk;
-    let mut carried: Vec<ValueId> = w.in_loop.iter().copied().collect();
+    let mut carried: Vec<ValueId> = (w.in_loop.iter().copied())
+        .filter(|&v| v != acc && v != w.counter)
+        .collect();
     carried.sort_by_key(|v| v.0);
-    if carried
-        .iter()
-        .any(|&v| v != acc && v != w.counter && live_in(func, exit, v))
-    {
+    if any_live_in(func, exit, &carried) {
         return None;
     }
     let entries = (0..func.blocks.len() as u32)

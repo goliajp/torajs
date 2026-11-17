@@ -168,6 +168,16 @@ pub(crate) fn finish_pipeline(
             crate::int_entry::trim::trim_copies(m, versioned)
         });
     }
+    // A loop filling array slots with its counter, eight slots per step
+    // in front of the scalar loop; after the counters are merged and
+    // after int_entry_trim, so a fill loop it put back to one copy, with
+    // the integer test in front of the f64 one, is widened as that one
+    // loop. `TORAJS_LOOP_WIDEN_STORE_OFF=1` skips.
+    pass_gates::vector_pass(
+        "LOOP_WIDEN_STORE",
+        module,
+        crate::loop_widen::widen_store_loops,
+    );
     // Loop rotation — copy each top-tested loop's exit test into its
     // latch so the loop runs one conditional branch per iteration.
     // Before block_layout, which lays out the rotated body.
