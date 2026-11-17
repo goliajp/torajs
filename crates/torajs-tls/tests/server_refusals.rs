@@ -191,6 +191,41 @@ fn a_wrong_client_finished_is_a_decrypt_error() {
 }
 
 #[test]
+fn a_client_finished_of_the_wrong_length_is_a_decode_error() {
+    let config = client_config()
+        .with_cipher_suites(&[CipherSuite::Aes128GcmSha256])
+        .unwrap();
+    for len in [0usize, 31, 33, 48] {
+        let (hello, sent) = hello(config);
+        let (mut r, mut s) = (
+            vec![0; RECOMMENDED_BUFFER_LEN],
+            vec![0; RECOMMENDED_BUFFER_LEN],
+        );
+        let mut srv = new_server(server_config(Kind::P256), &mut r, &mut s);
+        feed_server(&mut srv, &plain_record(HS, &sent)).unwrap();
+        let out = drain_server(&mut srv);
+        let (mut flight, _) = read_flight(&hello, &sent, &out);
+        let mut tx = flight.client_traffic_key().record_cipher(CPU);
+        let done = flight.finish(&mut [0u8; 128]).unwrap();
+
+        let mut wrong = vec![20, 0, 0, len as u8];
+        wrong.resize(4 + len, 0);
+        let record = seal(&mut tx, ContentType::Handshake, &wrong);
+        assert_eq!(
+            feed_server(&mut srv, &record),
+            Err(Error::DecodeError),
+            "{len}"
+        );
+        let mut rx = done
+            .server_application_traffic_secret()
+            .traffic_key(Suite::AES_128_GCM_SHA256)
+            .record_cipher(CPU);
+        let answer = open_all(&mut rx, &drain_server(&mut srv));
+        assert_eq!(answer, [(ContentType::Alert, vec![2, 50])], "{len}");
+    }
+}
+
+#[test]
 fn records_stay_within_the_clients_record_size_limit() {
     let (hello, original) = hello(client_config());
     let (head, mut exts) = split(&original);

@@ -142,9 +142,13 @@ impl<H: HashAlgorithm> FinishedKey<H> {
     ///
     /// # Errors
     ///
-    /// [`Error::BadFinished`] when `verify_data` is not the expected
-    /// value, including when its length is not `Hash.length`.
+    /// [`Error::DecodeError`] when `verify_data` is not `Hash.length`
+    /// bytes long, a message of the wrong length (§6);
+    /// [`Error::BadFinished`] when it is not the expected value.
     pub fn verify(&self, transcript_hash: &H::Output, verify_data: &[u8]) -> Result<(), Error> {
+        if verify_data.len() != transcript_hash.as_ref().len() {
+            return Err(Error::DecodeError);
+        }
         Hmac::<H>::new(self.as_bytes())
             .chain(transcript_hash.as_ref())
             .verify(verify_data)
