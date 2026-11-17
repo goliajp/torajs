@@ -186,6 +186,34 @@ fn fails(c: &mut Conn<'_>, bytes: &[u8], error: Error) -> Vec<u8> {
 }
 
 #[test]
+fn at_most_32_dummy_change_cipher_specs_are_dropped() {
+    // 31 before the retry and its own: the handshake completes
+    let (mut r, mut s) = buffers();
+    let mut c = start(&mut r, &mut s);
+    for _ in 0..31 {
+        feed(&mut c, &CCS).unwrap();
+    }
+    let (retry, server_hello) = hello_records();
+    feed(&mut c, &retry).unwrap();
+    let _ = drain(&mut c);
+    feed(&mut c, &server_hello).unwrap();
+    feed(
+        &mut c,
+        &flight_records(&mut cipher(SERVER_HS_KEY, SERVER_HS_IV)),
+    )
+    .unwrap();
+    assert!(!c.is_handshaking());
+    // the 33rd is refused
+    let (mut r, mut s) = buffers();
+    let mut c = start(&mut r, &mut s);
+    for _ in 0..32 {
+        feed(&mut c, &CCS).unwrap();
+    }
+    let sent = fails(&mut c, &CCS, Error::UnexpectedMessage);
+    assert_eq!(sent, plain_record(21, &[2, 10]));
+}
+
+#[test]
 fn before_the_server_hello() {
     let unexpected = |error: Error| plain_record(21, &[2, u8::from(error.alert().unwrap())]);
     let retry = hex(HELLO_RETRY_REQUEST);

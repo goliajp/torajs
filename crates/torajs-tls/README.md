@@ -268,6 +268,7 @@ received behind it wait too.
 |---|---|---|
 | a dummy `change_cipher_spec` other than the byte 1 | 8446 §5 | `BadChangeCipherSpec` (`unexpected_message`) |
 | a `change_cipher_spec` after the server's `Finished` | 8446 §5 | `UnexpectedContentType` (`unexpected_message`) |
+| a 33rd dummy `change_cipher_spec` during the handshake (a resource bound, not an RFC 8446 rule) | — | `UnexpectedMessage` (`unexpected_message`) |
 | an unprotected record once keys are in place | 8446 §5.2 | `UnexpectedContentType` (`unexpected_message`) |
 | application data before the server's `Finished` | 8446 §2 | `UnexpectedMessage` (`unexpected_message`) |
 | another record, a `change_cipher_spec` included, between the parts of a handshake message | 8446 §5.1 | `UnexpectedMessage` (`unexpected_message`) |

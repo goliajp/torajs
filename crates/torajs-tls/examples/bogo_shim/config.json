@@ -89,7 +89,6 @@
     "SendEmptyRecords-Async": "BoringSSL's limit on consecutive empty records is its own denial-of-service policy, not an RFC 8446 rule",
     "SendUserCanceledAlerts-TooMany-TLS13": "BoringSSL's limit on consecutive warning alerts is its own denial-of-service policy, not an RFC 8446 rule",
     "TooManyKeyUpdates": "BoringSSL's limit on consecutive KeyUpdates is its own denial-of-service policy, not an RFC 8446 rule",
-    "TooManyChangeCipherSpec-Client-TLS13": "BoringSSL's limit on dummy change_cipher_spec records is its own denial-of-service policy, not an RFC 8446 rule",
     "SendWarningAlerts-TLS13": "BoringSSL answers a warning-level alert in TLS 1.3 with decode_error; RFC 8446 section 6 lets the level be ignored and treats the alert as an error, which ends the connection without an answer (section 6.2)",
     "SendBogusAlertType": "BoringSSL answers an alert level of 0x42 with illegal_parameter; RFC 8446 section 6 lets the level be ignored and treats the alert as an error, which ends the connection without an answer (section 6.2)",
     "CheckRecordVersion-TLS13": "RFC 8446 section 5.1: legacy_record_version MUST be ignored for all purposes; BoringSSL refuses a record version other than 0x0303",

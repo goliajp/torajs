@@ -55,7 +55,9 @@ pub const RECOMMENDED_BUFFER_LEN: usize = 2 * MIN_BUFFER_LEN;
 /// Along the way the connection sends the dummy `change_cipher_spec` of
 /// the middlebox compatibility mode right before its second flight, or
 /// before the alert of a failure if that is protected and comes first
-/// (§D.4), and drops the server's; drops `NewSessionTicket`s after
+/// (§D.4), and drops the server's, 32 at most: the 33rd is an
+/// `unexpected_message`, a bound on the work a peer can make the client
+/// do, as BoringSSL sets; drops `NewSessionTicket`s after
 /// checking their form, since it resumes no session (§4.6.1); answers a `KeyUpdate` that
 /// asks for one before its next application data, once for however many
 /// requests came in the meantime (§4.6.3); refuses a `CertificateRequest` after the
