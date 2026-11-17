@@ -92,7 +92,12 @@ pub(crate) fn run(args: &[String]) -> ExitCode {
     }
     let mut totals = Totals::default();
     for (i, file) in files.iter().enumerate() {
-        let out = run_file(&tr, file, &dir.join(format!("t{i}")), (only, &forward));
+        let env: &[(&str, &str)] = if only {
+            &[("TORAJS_TEST_CONTEXT", "child"), ("TORAJS_TEST_ONLY", "1")]
+        } else {
+            &[("TORAJS_TEST_CONTEXT", "child")]
+        };
+        let out = run_file(&tr, file, &dir.join(format!("t{i}")), &forward, env);
         print!("{}", totals.add(file, out));
     }
     let _ = std::fs::remove_dir_all(&dir);
@@ -106,22 +111,28 @@ pub(crate) fn run(args: &[String]) -> ExitCode {
 
 /// What one file's run printed, whether it exited with status 0 and how
 /// long it took.
-struct FileRun {
-    stdout: String,
-    ok: bool,
+pub(crate) struct FileRun {
+    pub(crate) stdout: String,
+    pub(crate) ok: bool,
     ms: f64,
 }
 
-/// `only` is `--test-only`; `patterns`, the pattern flags for the
-/// build.
-fn run_file(tr: &Path, file: &Path, bin: &Path, (only, patterns): (bool, &[&str])) -> FileRun {
+/// Builds `file` to `bin` with the flags `build` and runs it with `env`
+/// added to its environment.
+pub(crate) fn run_file(
+    tr: &Path,
+    file: &Path,
+    bin: &Path,
+    build: &[&str],
+    env: &[(&str, &str)],
+) -> FileRun {
     let start = Instant::now();
     let built = Command::new(tr)
         .arg("build")
         .arg(file)
         .arg("-o")
         .arg(bin)
-        .args(patterns)
+        .args(build)
         .stdout(Stdio::null())
         .status();
     if !built.is_ok_and(|s| s.success()) {
@@ -132,10 +143,7 @@ fn run_file(tr: &Path, file: &Path, bin: &Path, (only, patterns): (bool, &[&str]
         };
     }
     let mut child = Command::new(bin);
-    child.env("TORAJS_TEST_CONTEXT", "child");
-    if only {
-        child.env("TORAJS_TEST_ONLY", "1");
-    }
+    child.envs(env.iter().copied());
     let ran = child.stdin(Stdio::null()).stderr(Stdio::inherit()).output();
     let _ = std::fs::remove_file(bin);
     let (stdout, ok) = match ran {
@@ -233,7 +241,7 @@ fn split(stdout: &str) -> (&str, Option<[u64; 7]>, Vec<String>) {
 }
 
 /// `file` as Node names a test file: relative to the current directory.
-fn file_name(file: &Path) -> String {
+pub(crate) fn file_name(file: &Path) -> String {
     let cwd = std::env::current_dir().unwrap_or_default();
     let file = file.strip_prefix(&cwd).unwrap_or(file);
     let p: PathBuf = (file.components())

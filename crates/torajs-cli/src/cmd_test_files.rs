@@ -1,5 +1,6 @@
-//! The files `tr test` runs: Node's default test patterns, searched
-//! under each directory it is given (the current one when none is).
+//! The files `tr test` runs, Node's default test patterns, and the
+//! files `tr bench` runs, vitest's bench pattern, searched under each
+//! directory given (the current one when none is).
 
 use std::path::{Path, PathBuf};
 
@@ -27,12 +28,28 @@ fn is_test_file(rel: &str) -> bool {
         || dirs.split('/').any(|d| d == "test")
 }
 
-/// The test files under each of `paths`, a file named directly being
+/// Whether `rel` matches `**/*.bench.EXT` or `**/*.benchmark.EXT`.
+fn is_bench_file(rel: &str) -> bool {
+    let Some((stem, ext)) = rel.rsplit_once('.') else {
+        return false;
+    };
+    EXTENSIONS.contains(&ext) && (stem.ends_with(".bench") || stem.ends_with(".benchmark"))
+}
+
+pub(crate) fn test_files(paths: &[String]) -> Result<Vec<PathBuf>, String> {
+    files(paths, is_test_file)
+}
+
+pub(crate) fn bench_files(paths: &[String]) -> Result<Vec<PathBuf>, String> {
+    files(paths, is_bench_file)
+}
+
+/// The files under each of `paths` that `pick` takes, a file named directly being
 /// one itself, as paths relative to the current directory when they
 /// were given that way; each directory's files sort by their bytes, as
 /// Node's do. Directories starting with `.` and `node_modules` are not
 /// searched.
-pub(crate) fn test_files(paths: &[String]) -> Result<Vec<PathBuf>, String> {
+fn files(paths: &[String], pick: fn(&str) -> bool) -> Result<Vec<PathBuf>, String> {
     let roots: Vec<PathBuf> = if paths.is_empty() {
         vec![PathBuf::new()]
     } else {
@@ -50,14 +67,19 @@ pub(crate) fn test_files(paths: &[String]) -> Result<Vec<PathBuf>, String> {
             continue;
         }
         let mut found = Vec::new();
-        walk(dir, "", &mut found).map_err(|e| format!("{}: {e}", dir.display()))?;
+        walk(dir, "", &mut found, pick).map_err(|e| format!("{}: {e}", dir.display()))?;
         found.sort();
         out.extend(found.into_iter().map(|rel| root.join(rel)));
     }
     Ok(out)
 }
 
-fn walk(dir: &Path, rel: &str, found: &mut Vec<String>) -> std::io::Result<()> {
+fn walk(
+    dir: &Path,
+    rel: &str,
+    found: &mut Vec<String>,
+    pick: fn(&str) -> bool,
+) -> std::io::Result<()> {
     for entry in std::fs::read_dir(dir)? {
         let entry = entry?;
         let Ok(name) = entry.file_name().into_string() else {
@@ -72,9 +94,9 @@ fn walk(dir: &Path, rel: &str, found: &mut Vec<String>) -> std::io::Result<()> {
         let is_dir = kind.is_dir() || (kind.is_symlink() && entry.path().is_dir());
         if is_dir {
             if !name.starts_with('.') && name != "node_modules" {
-                walk(&entry.path(), &sub, found)?;
+                walk(&entry.path(), &sub, found, pick)?;
             }
-        } else if is_test_file(&sub) {
+        } else if pick(&sub) {
             found.push(sub);
         }
     }
@@ -83,7 +105,17 @@ fn walk(dir: &Path, rel: &str, found: &mut Vec<String>) -> std::io::Result<()> {
 
 #[cfg(test)]
 mod tests {
-    use super::is_test_file;
+    use super::{is_bench_file, is_test_file};
+
+    #[test]
+    fn vitest_s_bench_pattern() {
+        for yes in ["a.bench.ts", "src/a.benchmark.mjs", "b.bench.cts"] {
+            assert!(is_bench_file(yes), "{yes}");
+        }
+        for no in ["a.ts", "a.bench.tsx", "bench.ts", "a.bench", "abench.ts"] {
+            assert!(!is_bench_file(no), "{no}");
+        }
+    }
 
     #[test]
     fn node_s_default_patterns() {
