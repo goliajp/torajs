@@ -125,6 +125,10 @@ pub enum Error {
     /// is missing or does not list TLS 1.3 (§4.2.1). This crate speaks
     /// only TLS 1.3.
     ProtocolVersion,
+    /// A `ClientHello` that does not offer TLS 1.3 yet carries
+    /// `TLS_FALLBACK_SCSV`: the client retried with a lower version than
+    /// it supports, while the server supports a higher one (RFC 7507 §3).
+    InappropriateFallback,
     /// A `ServerHello` for TLS 1.2 or earlier whose `Random` ends with the
     /// downgrade sentinel of §4.1.3: something between client and server
     /// removed TLS 1.3 from the offer.
@@ -229,6 +233,7 @@ impl Error {
             Error::UnsupportedExtension => AlertDescription::UnsupportedExtension,
             Error::MissingExtension => AlertDescription::MissingExtension,
             Error::ProtocolVersion => AlertDescription::ProtocolVersion,
+            Error::InappropriateFallback => AlertDescription::InappropriateFallback,
             Error::Certificate(e) => certificate_alert(*e),
             Error::CertificateRejected(alert) => *alert,
             Error::UnsupportedCertificate => AlertDescription::UnsupportedCertificate,
@@ -284,6 +289,7 @@ impl fmt::Display for Error {
             Error::UnsupportedExtension => "peer sent an extension that was not asked for",
             Error::MissingExtension => "peer message lacks a required extension",
             Error::ProtocolVersion => "peer does not speak TLS 1.3",
+            Error::InappropriateFallback => "client fell back to an older version than it supports",
             Error::Downgrade => "server hello carries the TLS 1.3 downgrade sentinel",
             Error::Certificate(_) => "peer certificate refused",
             Error::CertificateRejected(_) => "peer certificate refused by the verifier",

@@ -19,7 +19,7 @@ use stepped::{HS, alert, hello, new_server, read_flight, split_flight};
 use torajs_tls::client::ServerHelloMessage;
 use torajs_tls::record::ContentType;
 use torajs_tls::server::RECOMMENDED_BUFFER_LEN;
-use torajs_tls::{Error, NamedGroup};
+use torajs_tls::{CipherSuite, Error, NamedGroup};
 
 /// Feeds `records` to a fresh P-256 server and checks that it fails with
 /// `error` and answers with the alert `code` in the clear.
@@ -44,6 +44,70 @@ fn changed(change: impl FnOnce(&mut Vec<u8>, &mut Vec<Ext>)) -> Vec<u8> {
 
 fn set(exts: &mut [Ext], ty: u16, data: Vec<u8>) {
     exts.iter_mut().find(|(t, _)| *t == ty).unwrap().1 = data;
+}
+
+/// The part of a `ClientHello` before its extensions with
+/// `TLS_FALLBACK_SCSV` added to its cipher suites.
+fn with_fallback_scsv(head: &mut Vec<u8>) {
+    let at = 2 + 32 + 1 + usize::from(head[34]);
+    let len = u16::from_be_bytes([head[at], head[at + 1]]) + 2;
+    head[at..at + 2].copy_from_slice(&len.to_be_bytes());
+    head.splice(at + 2..at + 2, [0x56, 0x00]);
+}
+
+#[test]
+fn a_fallback_below_tls13_is_an_inappropriate_fallback() {
+    // TLS 1.2 at most, with the fallback SCSV (RFC 7507 §3)
+    refused(
+        &changed(|h, e| {
+            with_fallback_scsv(h);
+            set(e, 43, vec![2, 3, 3]);
+        }),
+        Error::InappropriateFallback,
+        86,
+    );
+    refused(
+        &changed(|h, e| {
+            with_fallback_scsv(h);
+            e.retain(|(t, _)| *t != 43);
+        }),
+        Error::InappropriateFallback,
+        86,
+    );
+    // without it, protocol_version as before
+    refused(
+        &changed(|_, e| set(e, 43, vec![2, 3, 3])),
+        Error::ProtocolVersion,
+        70,
+    );
+    // a client that offers TLS 1.3 did not fall back below it: the
+    // handshake completes
+    let config = client_config()
+        .with_cipher_suites(&[CipherSuite::Aes128GcmSha256])
+        .unwrap();
+    let (hello, message) = hello(config);
+    let (mut head, exts) = split(&message);
+    with_fallback_scsv(&mut head);
+    let sent = join(&head, &exts);
+    let (mut r, mut s) = (
+        vec![0; RECOMMENDED_BUFFER_LEN],
+        vec![0; RECOMMENDED_BUFFER_LEN],
+    );
+    let mut srv = new_server(server_config(Kind::P256), &mut r, &mut s);
+    feed_server(&mut srv, &plain_record(HS, &sent)).unwrap();
+    let out = drain_server(&mut srv);
+    let (mut flight, _) = read_flight(&hello, &sent, &out);
+    let mut tx = flight.client_traffic_key().record_cipher(CPU);
+    let mut finished = vec![0u8; 128];
+    let done = flight.finish(&mut finished).unwrap();
+    let record = seal(
+        &mut tx,
+        ContentType::Handshake,
+        &finished[..done.written_len()],
+    );
+    feed_server(&mut srv, &record).unwrap();
+    assert!(!srv.is_handshaking());
+    assert_eq!(srv.error(), None);
 }
 
 #[test]

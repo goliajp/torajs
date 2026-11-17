@@ -647,6 +647,9 @@
     ],
     ":TOO_MANY_EMPTY_FRAGMENTS:": [
       "UnexpectedMessage"
+    ],
+    ":INAPPROPRIATE_FALLBACK:": [
+      "InappropriateFallback"
     ]
   }
 }
