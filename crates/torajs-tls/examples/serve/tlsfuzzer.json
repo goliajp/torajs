@@ -134,13 +134,27 @@
         "name": "test-tls13-multiple-ccs-messages.py"
       },
       {
-        "name": "test-tls13-no-unknown-groups.py"
+        "name": "test-tls13-no-unknown-groups.py",
+        "arguments": [
+          "--groups",
+          "x25519,secp256r1,secp384r1"
+        ],
+        "comment": "the server's groups, most preferred first: the script expects a retry to name the first one"
       },
       {
         "name": "test-tls13-nociphers.py"
       },
       {
-        "name": "test-tls13-obsolete-curves.py"
+        "name": "test-tls13-obsolete-curves.py",
+        "arguments": [
+          "-n",
+          "0",
+          "-e",
+          "secp521r1 in supported_groups and key_share",
+          "-e",
+          "x448 in supported_groups and key_share"
+        ],
+        "comment": "excluded subtests: secp521r1 and X448 are not implemented"
       },
       {
         "name": "test-tls13-pkcs-signature.py"
