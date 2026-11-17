@@ -3,7 +3,8 @@
 //! `child_process`, `http`, `assert`, `assert/strict`, `util`,
 //! `util/types`, `test` and `url` are written in full as TypeScript, as
 //! are the `internal/` modules they share, which only another built-in
-//! module can import. For `fs`, `fs/promises` and `process` the source
+//! module can import, and so is tr's own `tr:bench`, which loads as
+//! `tr/bench`. For `fs`, `fs/promises` and `process` the source
 //! is synthesized here, one `export function` per function export whose
 //! body forwards to the runtime namespace, one `export const` per value
 //! export that reads the namespace's member, plus the default export:
@@ -202,8 +203,19 @@ fn implemented(name: &str) -> bool {
 /// one a program can name; only [`internal_module_path`] reaches it.
 pub(super) fn builtin_module_path(name: &str) -> Option<PathBuf> {
     let name = canonical(name);
-    (implemented(name) && !name.starts_with(INTERNAL))
+    (implemented(name) && !name.starts_with(INTERNAL) && !name.starts_with(TR))
         .then(|| PathBuf::from(format!("{SCHEME}{name}")))
+}
+
+/// The prefix tr's own modules load under: no Node built-in starts
+/// with it, so a program reaches them only through [`tr_module_path`].
+const TR: &str = "tr/";
+
+/// The virtual path of tr's own module that `source` names
+/// (`tr:bench`), when tr has it.
+pub(super) fn tr_module_path(source: &str) -> Option<PathBuf> {
+    let name = format!("{TR}{}", source.strip_prefix("tr:")?);
+    ts_source(&name).map(|_| PathBuf::from(format!("{SCHEME}{name}")))
 }
 
 /// The prefix of the modules only a built-in module may import: no
@@ -369,6 +381,16 @@ mod tests {
         assert_eq!(builtin_module_path("internal/util/fn_kind"), None);
         assert_eq!(builtin_module_path("internal/buffer"), None);
         assert_eq!(builtin_module_path("internal/test_runner/reporter"), None);
+        assert_eq!(builtin_module_path("tr/bench"), None);
+    }
+
+    #[test]
+    fn tr_s_own_module_is_named_only_with_its_scheme() {
+        let bench = Some(PathBuf::from("node:tr/bench"));
+        assert_eq!(tr_module_path("tr:bench"), bench);
+        assert_eq!(tr_module_path("tr:nope"), None);
+        assert_eq!(tr_module_path("tr/bench"), None);
+        assert_eq!(tr_module_path("node:tr/bench"), None);
     }
 
     #[test]

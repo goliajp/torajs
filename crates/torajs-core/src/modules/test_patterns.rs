@@ -28,11 +28,18 @@ pub enum PatternKind {
 pub struct TestPatterns {
     name: Vec<String>,
     skip: Vec<String>,
+    // `tr bench`'s build: `tr:bench` runs its benchmarks
+    bench: bool,
 }
 
 impl TestPatterns {
     pub fn is_empty(&self) -> bool {
-        self.name.is_empty() && self.skip.is_empty()
+        self.name.is_empty() && self.skip.is_empty() && !self.bench
+    }
+
+    /// Makes the build `tr bench`'s: `tr:bench` reads as its runner.
+    pub fn set_bench(&mut self) {
+        self.bench = true;
     }
 
     /// Adds `arg`, read as Node reads the flag's value: `/pattern/flags`
@@ -76,11 +83,15 @@ pub fn with_test_patterns<R>(patterns: &TestPatterns, f: impl FnOnce() -> R) -> 
 const LEFT_OUT: &str = "function __left_out(parent: __TestNode, t: __TestNode): boolean {";
 
 /// The source `src` of the built-in module `name`, with the current
-/// patterns baked in when it is `test` and there are some.
+/// patterns baked in when it is `test` and there are some; `tr/bench`
+/// as its runner in a bench build.
 pub(super) fn with_patterns(name: &str, src: String) -> String {
     CURRENT.with(|c| {
         let p = c.borrow();
-        if name != "test" || p.is_empty() {
+        if name == "tr/bench" && p.bench {
+            return super::load_builtin::sources::tr_bench::bench_build(src);
+        }
+        if name != "test" || (p.name.is_empty() && p.skip.is_empty()) {
             return src;
         }
         let mut filter = format!(

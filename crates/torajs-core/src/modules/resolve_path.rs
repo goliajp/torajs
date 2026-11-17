@@ -146,7 +146,9 @@ fn find_file(
         true => Err(no_text()),
         false => builtin(source, name),
     };
-    if let Some(path) = super::load_builtin::internal_module_path(base_dir, source) {
+    if let Some(path) = (super::load_builtin::internal_module_path(base_dir, source))
+        .or_else(|| super::load_builtin::tr_module_path(source))
+    {
         return if text { Err(no_text()) } else { Ok(Some(path)) };
     }
     let resolver = Resolver::new(&HostFs, conditions);
