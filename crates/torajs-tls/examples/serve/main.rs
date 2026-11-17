@@ -45,6 +45,12 @@ use torajs_tls::{CipherSuite, Error, NamedGroup};
 /// a client that neither sends nor closes holds up no later connection.
 const READ_TIMEOUT: Duration = Duration::from_secs(10);
 
+/// The receive buffer: four times the recommended size. Test clients
+/// such as tlsfuzzer send `ClientHello`s of 60 000 bytes and more
+/// (hundreds of groups, thousands of extensions), past what the
+/// recommended size holds.
+const RECV_BUFFER_LEN: usize = 4 * RECOMMENDED_BUFFER_LEN;
+
 struct OsEntropy(File);
 
 impl EntropySource for OsEntropy {
@@ -161,7 +167,7 @@ fn run(args: &Args) -> Result<(), String> {
         println!("connection: {served} from {peer}");
         sock.set_read_timeout(Some(READ_TIMEOUT)).map_err(io_err)?;
         let (mut recv, mut send) = (
-            vec![0u8; RECOMMENDED_BUFFER_LEN],
+            vec![0u8; RECV_BUFFER_LEN],
             vec![0u8; RECOMMENDED_BUFFER_LEN],
         );
         let conn = Connection::new(

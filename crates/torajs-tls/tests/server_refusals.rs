@@ -385,3 +385,41 @@ fn a_server_name_is_kept_without_its_trailing_dot() {
         assert_eq!(srv.server_name(), kept, "{sent}");
     }
 }
+
+/// Feeds a `ClientHello` with `padding` bytes of padding, in records of
+/// 2^14 bytes and each record as far as the receive buffer of `recv_len`
+/// bytes takes it, and returns the result with what the server sent.
+fn feed_long_hello(recv_len: usize, padding: usize) -> (Result<(), Error>, Vec<u8>) {
+    let (_, message) = hello(client_config());
+    let (head, mut exts) = split(&message);
+    exts.insert(0, (21, vec![0; padding]));
+    let message = join(&head, &exts);
+    let mut bytes = Vec::new();
+    for chunk in message.chunks(1 << 14) {
+        bytes.extend(plain_record(HS, chunk));
+    }
+    let (mut r, mut s) = (vec![0; recv_len], vec![0; RECOMMENDED_BUFFER_LEN]);
+    let mut srv = new_server(server_config(Kind::P256), &mut r, &mut s);
+    let mut rest = &bytes[..];
+    let mut result = Ok(());
+    while !rest.is_empty() && result.is_ok() {
+        let n = srv.recv_buf().len().min(rest.len());
+        assert!(n > 0, "the server takes no more bytes");
+        result = feed_server(&mut srv, &rest[..n]);
+        rest = &rest[n..];
+    }
+    (result, drain_server(&mut srv))
+}
+
+#[test]
+fn a_long_client_hello_needs_a_longer_receive_buffer() {
+    // about 60 000 bytes, as large as the ClientHellos of test clients
+    // with thousands of extensions or groups: past the recommended
+    // receive buffer, within four times it
+    let (result, out) = feed_long_hello(RECOMMENDED_BUFFER_LEN, 60_000);
+    assert_eq!(result, Err(Error::BufferTooSmall));
+    assert_eq!(out, alert(80));
+    let (result, out) = feed_long_hello(4 * RECOMMENDED_BUFFER_LEN, 60_000);
+    assert_eq!(result, Ok(()));
+    assert_eq!(out[0], HS, "a ServerHello first");
+}
