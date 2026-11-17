@@ -50,7 +50,8 @@ from:
 - `client::ServerFlight`: the rest of the client's handshake. Made from
   the `ClientHello`, the `ServerHello`, the transcript so far and a
   `client::ServerCheck`: a `ServerCertVerifier` (implemented by
-  `torajs_x509::Verifier`), the current time and, when no `server_name`
+  `torajs_x509::Verifier`; a refusal is a `Rejection`, made from an
+  X.509 error or naming an alert of the verifier's own), the current time and, when no `server_name`
   is sent, the name to check the certificate for (normally the server's
   IP address; with a `server_name` sent, the certificate is checked for
   that name, and a name given as well must be the same). It gives the handshake traffic

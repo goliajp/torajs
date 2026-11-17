@@ -128,6 +128,10 @@ pub enum Error {
     /// [`ServerCertVerifier`](crate::client::ServerCertVerifier) refused
     /// the chain (§4.4.2); the value says why.
     Certificate(torajs_x509::Error),
+    /// The certificate verifier refused the peer's chain for a reason of
+    /// its own and named the alert, which this value holds (see
+    /// [`Rejection::with_alert`](crate::Rejection::with_alert)).
+    CertificateRejected(AlertDescription),
     /// The server's end-entity certificate cannot authenticate a TLS 1.3
     /// server here: its key is neither ECDSA on P-256 or P-384 nor RSA,
     /// is an RSA key under the configured floor or over 4096 bits, or
@@ -182,7 +186,8 @@ impl Error {
     /// [`Error::EmptyFragment`], the caller broke the rule, and the alert
     /// names the rule.
     ///
-    /// For [`Error::Certificate`]: `certificate_expired` for a
+    /// [`Error::CertificateRejected`] maps to the alert it holds. For
+    /// [`Error::Certificate`]: `certificate_expired` for a
     /// certificate outside its validity period, `unknown_ca` when no path
     /// leads to a trust anchor, `unsupported_certificate` for an
     /// algorithm, key, version, critical extension or key purpose the
@@ -214,6 +219,7 @@ impl Error {
             Error::MissingExtension => AlertDescription::MissingExtension,
             Error::ProtocolVersion => AlertDescription::ProtocolVersion,
             Error::Certificate(e) => certificate_alert(*e),
+            Error::CertificateRejected(alert) => *alert,
             Error::UnsupportedCertificate => AlertDescription::UnsupportedCertificate,
             Error::BadSignature => AlertDescription::DecryptError,
             Error::HandshakeFailure => AlertDescription::HandshakeFailure,
@@ -223,7 +229,7 @@ impl Error {
     }
 }
 
-const fn certificate_alert(error: torajs_x509::Error) -> AlertDescription {
+pub(crate) const fn certificate_alert(error: torajs_x509::Error) -> AlertDescription {
     use torajs_x509::Error as X;
     match error {
         X::CertExpired | X::CertNotValidYet => AlertDescription::CertificateExpired,
@@ -268,6 +274,7 @@ impl fmt::Display for Error {
             Error::ProtocolVersion => "peer does not speak TLS 1.3",
             Error::Downgrade => "server hello carries the TLS 1.3 downgrade sentinel",
             Error::Certificate(_) => "server certificate refused",
+            Error::CertificateRejected(_) => "peer certificate refused by the verifier",
             Error::UnsupportedCertificate => "server certificate cannot authenticate TLS 1.3",
             Error::BadSignature => "certificate verify signature does not verify",
             Error::HashMismatch => "key schedule hash differs from the cipher suite's",

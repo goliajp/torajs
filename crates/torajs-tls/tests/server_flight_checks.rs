@@ -10,7 +10,7 @@ use flight::{
     trace_config, trace_flight,
 };
 use torajs_tls::client::{ClientConfig, Progress, ServerCertVerifier, ServerFlight};
-use torajs_tls::{AlertDescription, Error, SignatureScheme};
+use torajs_tls::{AlertDescription, Error, Rejection, SignatureScheme};
 
 /// Extensions as (type, data) pairs.
 type Exts<'a> = &'a [(u16, &'a [u8])];
@@ -310,11 +310,21 @@ fn the_end_entity_must_parse_suit_tls_and_satisfy_the_verifier() {
     ] {
         certificate_refused(
             trace_config(),
-            Refuse(error),
+            Refuse(error.into()),
             &ok,
             Error::Certificate(error),
         );
     }
+}
+
+#[test]
+fn verifier_names_the_alert() {
+    let ok = certificate(b"", &[(&trace_cert(), b"")]);
+    let denied = Rejection::with_alert(AlertDescription::AccessDenied).unwrap();
+    let error = Error::CertificateRejected(AlertDescription::AccessDenied);
+    certificate_refused(trace_config(), Refuse(denied), &ok, error);
+    assert_eq!(error.alert(), Some(AlertDescription::AccessDenied));
+    assert_eq!(Error::from(denied), error);
 }
 
 #[test]

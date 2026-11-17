@@ -125,13 +125,13 @@ impl ServerCertVerifier for AcceptAll {
         _: &[&'a [u8]],
         _: &ServerName<'_>,
         _: UnixTime,
-    ) -> Result<(), torajs_x509::Error> {
+    ) -> Result<(), torajs_tls::Rejection> {
         Ok(())
     }
 }
 
-/// Refuses every chain with one error.
-pub struct Refuse(pub torajs_x509::Error);
+/// Refuses every chain with one rejection.
+pub struct Refuse(pub torajs_tls::Rejection);
 
 impl ServerCertVerifier for Refuse {
     fn verify_server_cert<'a>(
@@ -140,7 +140,7 @@ impl ServerCertVerifier for Refuse {
         _: &[&'a [u8]],
         _: &ServerName<'_>,
         _: UnixTime,
-    ) -> Result<(), torajs_x509::Error> {
+    ) -> Result<(), torajs_tls::Rejection> {
         Err(self.0)
     }
 }

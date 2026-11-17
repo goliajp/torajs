@@ -39,14 +39,14 @@ impl ServerCertVerifier for TrustTrace {
         intermediates: &[&'a [u8]],
         server_name: &ServerName<'_>,
         now: UnixTime,
-    ) -> Result<(), torajs_x509::Error> {
+    ) -> Result<(), torajs_tls::Rejection> {
         let name = format!("{server_name:?}");
         let call = (name, now.as_secs(), intermediates.len());
         self.calls.borrow_mut().push(call);
         if end_entity.tbs() == Cert::parse(&self.der)?.tbs() {
             Ok(())
         } else {
-            Err(torajs_x509::Error::UnknownIssuer)
+            Err(torajs_x509::Error::UnknownIssuer.into())
         }
     }
 }

@@ -9,6 +9,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- `client::ServerCertVerifier::verify_server_cert` (breaking) returns
+  `Result<(), Rejection>` instead of `Result<(), torajs_x509::Error>`,
+  so that a verifier can refuse a chain for a reason of its own and name
+  the alert. An X.509 error converts with `?` or `From` and is reported
+  as before: `Error::Certificate` with the same alert.
 - The `Display` texts of `Error::InvalidConfig`,
   `Error::IllegalParameter`, `Error::MissingExtension` and
   `Error::ProtocolVersion` no longer say that the server sent the
@@ -16,6 +21,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `Rejection` (`with_alert`, `alert`, `certificate_error`, `From`
+  conversions from `torajs_x509::Error` and into `Error`): why a
+  certificate verifier refuses the peer's chain.
+- `Error::CertificateRejected`: a verifier refused the chain and named
+  the alert, which the connection sends.
 - `server`: the server's side of a connection. `server::SigningKey`
   (`from_pkcs8_der`, `schemes`), `server::ServerConfig` (`new`,
   `with_alpn`, `with_cipher_suites`, `with_groups` and their getters),

@@ -86,9 +86,9 @@ impl ServerCertVerifier for ShimVerifier {
         _intermediates: &[&'a [u8]],
         _server_name: &ServerName<'_>,
         _now: UnixTime,
-    ) -> Result<(), torajs_x509::Error> {
+    ) -> Result<(), torajs_tls::Rejection> {
         if self.refuse {
-            Err(torajs_x509::Error::UnknownIssuer)
+            Err(torajs_x509::Error::UnknownIssuer.into())
         } else {
             Ok(())
         }

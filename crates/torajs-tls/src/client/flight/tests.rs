@@ -36,7 +36,7 @@ impl ServerCertVerifier for AcceptAll {
         _: &[&'a [u8]],
         _: &ServerName<'_>,
         _: UnixTime,
-    ) -> Result<(), torajs_x509::Error> {
+    ) -> Result<(), crate::Rejection> {
         Ok(())
     }
 }

@@ -97,7 +97,7 @@ impl ServerCertVerifier for TraceChain<'_> {
         intermediates: &[&'a [u8]],
         server_name: &ServerName<'_>,
         now: UnixTime,
-    ) -> Result<(), torajs_x509::Error> {
+    ) -> Result<(), torajs_tls::Rejection> {
         let result = self
             .verifier
             .verify_server_cert(end_entity, intermediates, server_name, now);
@@ -112,7 +112,7 @@ impl ServerCertVerifier for TraceChain<'_> {
                 Ok(())
             }
             Ok(_) => panic!("a chain of the trace certificate is valid for {server_name:?}"),
-            Err(e) => Err(e),
+            Err(e) => Err(e.into()),
         }
     }
 }

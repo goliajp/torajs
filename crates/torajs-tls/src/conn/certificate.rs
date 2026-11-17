@@ -8,6 +8,7 @@ use torajs_x509::{Cert, oid};
 use super::message_body;
 use crate::codec::Reader;
 use crate::error::Error;
+use crate::rejection::Rejection;
 
 /// `certificate` (§4).
 pub(crate) const CERTIFICATE: u8 = 11;
@@ -61,7 +62,7 @@ pub(crate) fn read<'m>(
     message: &'m [u8],
     request_context: &[u8],
     min_rsa_bits: u16,
-    verify_chain: impl FnOnce(&Cert<'m>, &[&'m [u8]]) -> Result<(), torajs_x509::Error>,
+    verify_chain: impl FnOnce(&Cert<'m>, &[&'m [u8]]) -> Result<(), Rejection>,
 ) -> Result<Option<PeerKey>, Error> {
     let mut entries = [&[][..]; 1 + MAX_INTERMEDIATES];
     let count = read_entries(message, request_context, &mut entries)?;
@@ -70,7 +71,7 @@ pub(crate) fn read<'m>(
     };
     let leaf = Cert::parse(end_entity).map_err(Error::Certificate)?;
     let key = end_entity_key(&leaf, min_rsa_bits)?;
-    verify_chain(&leaf, intermediates).map_err(Error::Certificate)?;
+    verify_chain(&leaf, intermediates).map_err(Error::from)?;
     Ok(Some(key))
 }
 
