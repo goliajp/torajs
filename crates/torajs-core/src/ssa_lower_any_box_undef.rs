@@ -65,6 +65,36 @@ impl<'a> LowerCtx<'a> {
         Operand::Value(b)
     }
 
+    /// The `(tag, value)` of a `Type::Ptr` value that is null or the
+    /// generic undefined cell: ANY_UNDEF at the cell, ANY_NULL
+    /// otherwise, with a zero payload either way so no consumer of the
+    /// pair reads the cell as a heap value. Zero branches:
+    /// `tag = 5 * (val == cell)`.
+    pub(crate) fn ptr_null_or_undef_pair(&mut self, val: Operand) -> (Operand, Operand) {
+        let cell = self
+            .str_undef_sentinel_for(Type::Ptr)
+            .expect("a Ptr slot spells undefined with the generic cell");
+        let is_undef = self.f.append_inst(
+            self.cur_block,
+            InstKind::ICmp(IPred::Eq, val, cell),
+            Type::Bool,
+            None,
+        );
+        let ext = self.f.append_inst(
+            self.cur_block,
+            InstKind::ZExtBoolToI64(Operand::Value(is_undef)),
+            Type::I64,
+            None,
+        );
+        let tag = self.f.append_inst(
+            self.cur_block,
+            InstKind::BinOp(SsaBinOp::Mul, Operand::ConstI64(5), Operand::Value(ext)),
+            Type::I64,
+            None,
+        );
+        (Operand::Value(tag), Operand::ConstI64(0))
+    }
+
     /// Whether `eid` is `undefined` whatever its lowered operand: by the
     /// checker's type (`Void` included: a call that produces no value
     /// produces `undefined`), or by the spelling of an expression the

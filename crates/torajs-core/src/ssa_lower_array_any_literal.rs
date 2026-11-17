@@ -450,19 +450,14 @@ impl<'a> LowerCtx<'a> {
                 (Operand::ConstI64(4), val)
             }
             Type::Ptr => {
-                // Ptr that's null (Type::Null lowers to ConstPtrNull
-                // → Type::Ptr). Tag as ANY_NULL with value 0.
-                // S127-1: `undefined` literal also lowers to
-                // ConstPtrNull (Type::Ptr). Recover the original AST
-                // shape OR the checker's Undefined typing (chunk 807
-                // — the checker probe alone regressed: expr_types
-                // only holds walked expressions, so a bare
-                // `undefined` ident in an un-walked position
-                // collapsed to `[null]` and .indexOf(undefined)
-                // mis-fired; the AST probe alone missed derived
-                // shapes like a void-call element). Same root as
-                // W-D narrow trunk's box_to_any ConstPtrNull arm
-                // (S126-1/-3).
+                // The `undefined` literal lowers to ConstPtrNull like
+                // `null`. Recover it from the AST shape OR the checker's
+                // Undefined typing: expr_types only holds walked
+                // expressions (a bare `undefined` in an un-walked
+                // position), and the AST probe alone misses derived
+                // shapes like a void-call element.
+                // A Ptr value (a `null | undefined` slot) may hold the
+                // undefined cell; only the null literal is known null.
                 let is_undef = matches!(
                     eid.map(|e| self.ast.get_expr(e)),
                     Some(Expr::Ident(n)) if n == "undefined"
@@ -470,10 +465,10 @@ impl<'a> LowerCtx<'a> {
                     eid.and_then(|e| self.expr_types.get(&e)),
                     Some(crate::check::Type::Undefined)
                 );
-                if is_undef {
-                    (Operand::ConstI64(5), Operand::ConstI64(0))
-                } else {
-                    (Operand::ConstI64(0), Operand::ConstI64(0))
+                match val {
+                    _ if is_undef => (Operand::ConstI64(5), Operand::ConstI64(0)),
+                    Operand::ConstPtrNull => (Operand::ConstI64(0), Operand::ConstI64(0)),
+                    _ => self.ptr_null_or_undef_pair(val),
                 }
             }
             // a bare function enters as its fn object

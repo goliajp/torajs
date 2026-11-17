@@ -41,9 +41,43 @@ pub(crate) fn box_keyed_recv(
     let ty = ctx.operand_ty(&val);
     if holds_undef_cell(ctx, obj, ty) {
         ctx.box_to_any_from_expr(obj, val)
+    } else if let Some(b) = box_nullish_ptr(ctx, obj, val) {
+        b
     } else {
         ctx.box_to_any(val)
     }
+}
+
+/// A pointer value the checker typed `undefined` or `null`, boxed with
+/// the cell decoded at run time: the slot holds null or the undefined
+/// cell, and boxed as a plain pointer the cell reads as an object. The
+/// static type only decides that the compare is emitted, never the
+/// answer, because a parameter specialized on its argument may since
+/// have been assigned an object.
+fn box_nullish_ptr(
+    ctx: &mut LowerCtx<'_>,
+    eid: ExprId,
+    val: crate::ssa::Operand,
+) -> Option<crate::ssa::Operand> {
+    use crate::ssa::{InstKind, Operand, Type};
+    let nullish_ty = matches!(
+        ctx.expr_types.get(&eid),
+        Some(crate::check::Type::Undefined | crate::check::Type::Null)
+    );
+    if !nullish_ty
+        || !matches!(ctx.operand_ty(&val), Type::Ptr)
+        || matches!(val, Operand::ConstPtrNull)
+    {
+        return None;
+    }
+    let (tag, v) = ctx.heap_slot_tag_value(val);
+    let b = ctx.f.append_inst(
+        ctx.cur_block,
+        InstKind::Call(ctx.intrinsics.any_box, vec![tag, v]),
+        Type::Any,
+        None,
+    );
+    Some(Operand::Value(b))
 }
 
 /// [`holds_undef_cell`] only because the live-field census did not
@@ -86,6 +120,9 @@ pub(crate) fn to_object_arg(
     let ty = ctx.operand_ty(&op);
     if holds_undef_cell(ctx, eid, ty) {
         return (ctx.box_to_any_from_expr(eid, op), crate::ssa::Type::Any);
+    }
+    if let Some(b) = box_nullish_ptr(ctx, eid, op) {
+        return (b, crate::ssa::Type::Any);
     }
     (op, ty)
 }
