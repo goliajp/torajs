@@ -24,7 +24,7 @@
 //!   section the resolver spliced in.
 
 use super::{Ast, Expr, ExprId, Stmt, stmts_flat};
-use std::collections::{HashMap, HashSet};
+use std::collections::HashSet;
 
 /// The module-level facts the judgment reads, recorded before the
 /// export wrappers come off, and the judgment itself.
@@ -131,19 +131,21 @@ pub(crate) fn note_entry_export(ast: &mut Ast, s: &Stmt) {
 }
 
 fn judge(ast: &Ast) -> HashSet<String> {
-    let candidates: HashSet<&str> = super::toplevel_stmts_flat(ast)
-        .into_iter()
-        .filter_map(|s| match s {
-            Stmt::LetDecl {
-                name,
-                init,
-                mutable: false,
-                is_var: false,
-                ..
-            } if matches!(ast.get_expr(*init), Expr::Regex { .. }) => Some(name.as_str()),
-            _ => None,
-        })
-        .collect();
+    let mut candidates: Vec<&str> = Vec::new();
+    for s in super::toplevel_stmts_flat(ast) {
+        if let Stmt::LetDecl {
+            name,
+            init,
+            mutable: false,
+            is_var: false,
+            ..
+        } = s
+            && matches!(ast.get_expr(*init), Expr::Regex { .. })
+            && !candidates.contains(&name.as_str())
+        {
+            candidates.push(name.as_str());
+        }
+    }
     // only the replace lane reads the answer
     let replace_called = ast.exprs.iter().any(
         |e| matches!(e, Expr::Member { name, .. } if name == "replace" || name == "replaceAll"),
@@ -151,130 +153,205 @@ fn judge(ast: &Ast) -> HashSet<String> {
     if candidates.is_empty() || !replace_called {
         return HashSet::new();
     }
-    let facts = Facts::scan(ast);
-    if facts.compile_spelled {
+    let Some(unsafe_names) = Scan::run(ast, &candidates) else {
         return HashSet::new();
-    }
-    let mut safe_refs: HashMap<ExprId, u32> = HashMap::new();
-    let mut unsafe_names: HashSet<&str> = HashSet::new();
-    for (i, e) in ast.exprs.iter().enumerate() {
-        let parent = ExprId(i as u32);
-        for (child, safe) in classify_children(ast, &facts, parent, e) {
-            let Expr::Ident(n) = ast.get_expr(child) else {
-                continue;
-            };
-            if !candidates.contains(n.as_str()) {
-                continue;
-            }
-            if safe {
-                *safe_refs.entry(child).or_default() += 1;
-            } else {
-                unsafe_names.insert(n.as_str());
-            }
-        }
-    }
-    // a read no expression holds in a safe slot — a statement's own
-    // expression, a side table's — is unsafe
-    for (i, e) in ast.exprs.iter().enumerate() {
-        if let Expr::Ident(n) = e
-            && candidates.contains(n.as_str())
-            && !safe_refs.contains_key(&ExprId(i as u32))
-        {
-            unsafe_names.insert(n.as_str());
-        }
-    }
+    };
     candidates
         .into_iter()
-        .filter(|n| {
-            !unsafe_names.contains(n)
-                && !ast.regex_reinit.lib_decls.contains(*n)
+        .zip(unsafe_names)
+        .filter(|(n, bad)| {
+            !bad && !ast.regex_reinit.lib_decls.contains(*n)
                 && !ast.regex_reinit.entry_exports.contains(*n)
         })
-        .map(String::from)
+        .map(|(n, _)| String::from(n))
         .collect()
 }
 
-/// The program-wide facts one pass over the arena gathers.
-#[derive(Default)]
-struct Facts<'a> {
+/// Per-expression flags, indexed by `ExprId`.
+const WRITTEN: u8 = 1;
+const DELETED: u8 = 2;
+const CALLEE: u8 = 4;
+/// a read of a candidate some expression holds in a safe slot
+const SAFE_HELD: u8 = 8;
+
+/// One pass over the arena: the program-wide facts and every slot that
+/// holds a read of a candidate. A slot whose verdict needs a fact the
+/// rest of the arena may still supply is kept for after the pass.
+struct Scan<'a> {
+    ast: &'a Ast,
+    candidates: &'a [&'a str],
+    flags: Vec<u8>,
     compile_spelled: bool,
-    /// `ARG_METHODS` names the program declares as a property or method
-    claimed: HashSet<&'a str>,
-    /// member nodes written by an assignment or an update
-    written: HashSet<ExprId>,
-    deleted: HashSet<ExprId>,
-    callees: HashSet<ExprId>,
+    /// bit `i` set: the program declares `ARG_METHODS[i]` itself
+    claimed: u8,
+    /// per candidate
+    unsafe_names: Vec<bool>,
+    /// every read of a candidate: (the read, its candidate)
+    reads: Vec<(ExprId, usize)>,
+    /// `<read>.<name>`: (the member, the read, its candidate, name)
+    members: Vec<(ExprId, ExprId, usize, &'a str)>,
+    /// first argument of an `ARG_METHODS` call: (the read, its
+    /// candidate, the method's index)
+    first_args: Vec<(ExprId, usize, usize)>,
 }
 
-impl<'a> Facts<'a> {
-    fn scan(ast: &'a Ast) -> Self {
-        let mut f = Facts::default();
-        for e in &ast.exprs {
-            match e {
-                Expr::Ident(n) if n == "compile" => f.compile_spelled = true,
-                Expr::String(s) if s.as_bytes() == b"compile" => f.compile_spelled = true,
-                Expr::Member { name, .. } | Expr::OptChain { name, .. } if name == "compile" => {
-                    f.compile_spelled = true;
+impl<'a> Scan<'a> {
+    /// The candidates that some read leaves unsafe, `None` when the
+    /// program spells `compile`.
+    fn run(ast: &'a Ast, candidates: &'a [&'a str]) -> Option<Vec<bool>> {
+        let mut s = Scan {
+            ast,
+            candidates,
+            flags: vec![0; ast.exprs.len()],
+            compile_spelled: false,
+            claimed: 0,
+            unsafe_names: vec![false; candidates.len()],
+            reads: Vec::new(),
+            members: Vec::new(),
+            first_args: Vec::new(),
+        };
+        for (i, e) in ast.exprs.iter().enumerate() {
+            let id = ExprId(i as u32);
+            s.fact(e);
+            s.classify(id, e);
+        }
+        if s.compile_spelled {
+            return None;
+        }
+        s.claim_toplevel();
+        for &(member, read, c, name) in &s.members {
+            if member_safe(s.flags[member.0 as usize], name) {
+                s.flags[read.0 as usize] |= SAFE_HELD;
+            } else {
+                s.unsafe_names[c] = true;
+            }
+        }
+        for &(read, c, m) in &s.first_args {
+            if s.claimed & (1 << m) == 0 {
+                s.flags[read.0 as usize] |= SAFE_HELD;
+            } else {
+                s.unsafe_names[c] = true;
+            }
+        }
+        // a read no expression holds in a safe slot — a statement's own
+        // expression, a side table's — is unsafe
+        for &(read, c) in &s.reads {
+            if s.flags[read.0 as usize] & SAFE_HELD == 0 {
+                s.unsafe_names[c] = true;
+            }
+        }
+        Some(s.unsafe_names)
+    }
+
+    fn fact(&mut self, e: &'a Expr) {
+        match e {
+            Expr::Ident(n) if n == "compile" => self.compile_spelled = true,
+            Expr::String(s) if s.as_bytes() == b"compile" => self.compile_spelled = true,
+            Expr::Member { name, .. } | Expr::OptChain { name, .. } if name == "compile" => {
+                self.compile_spelled = true;
+            }
+            Expr::ObjectLit { fields } => {
+                for (k, _) in fields {
+                    self.claim(k.as_wtf8().as_bytes());
                 }
-                Expr::ObjectLit { fields } => {
-                    for (k, _) in fields {
-                        f.claim(k.as_wtf8().as_bytes());
-                    }
-                }
-                Expr::Assign { target, .. } => {
-                    f.written.insert(*target);
-                    f.claim_member(ast, *target);
-                }
-                Expr::PostIncr { target, .. } => {
-                    f.written.insert(*target);
-                }
-                Expr::Delete { expr } => {
-                    f.deleted.insert(*expr);
-                }
-                Expr::Call { callee, args } => {
-                    f.callees.insert(*callee);
-                    if let Expr::Member { name, .. } = ast.get_expr(*callee)
-                        && name == "defineProperty"
-                    {
-                        for a in args {
-                            if let Expr::String(s) = ast.get_expr(*a) {
-                                f.claim(s.as_bytes());
-                            }
+            }
+            Expr::Assign { target, .. } => {
+                self.flags[target.0 as usize] |= WRITTEN;
+                self.claim_member(*target);
+            }
+            Expr::PostIncr { target, .. } => self.flags[target.0 as usize] |= WRITTEN,
+            Expr::Delete { expr } => self.flags[expr.0 as usize] |= DELETED,
+            Expr::Call { callee, args } => {
+                self.flags[callee.0 as usize] |= CALLEE;
+                if let Expr::Member { name, .. } = self.ast.get_expr(*callee)
+                    && name == "defineProperty"
+                {
+                    for a in args {
+                        if let Expr::String(s) = self.ast.get_expr(*a) {
+                            self.claim(s.as_bytes());
                         }
                     }
                 }
-                _ => {}
+            }
+            _ => {}
+        }
+    }
+
+    /// Record each slot of `e` that holds a read of a candidate, and
+    /// `e` itself when it is one.
+    fn classify(&mut self, id: ExprId, e: &'a Expr) {
+        let (ast, cands) = (self.ast, self.candidates);
+        match e {
+            Expr::Ident(_) => {
+                if let Some(c) = candidate(ast, cands, id) {
+                    self.reads.push((id, c));
+                }
+            }
+            Expr::Member { obj, name } => {
+                if let Some(c) = candidate(ast, cands, *obj) {
+                    self.members.push((id, *obj, c, name.as_str()));
+                }
+            }
+            Expr::Call { callee, args } => {
+                if let Some(c) = candidate(ast, cands, *callee) {
+                    self.unsafe_names[c] = true;
+                }
+                let method = match ast.get_expr(*callee) {
+                    Expr::Member { name, .. } => {
+                        ARG_METHODS.iter().position(|m| *m == name.as_str())
+                    }
+                    _ => None,
+                };
+                for (i, a) in args.iter().enumerate() {
+                    let Some(c) = candidate(ast, cands, *a) else {
+                        continue;
+                    };
+                    match method {
+                        Some(m) if i == 0 => self.first_args.push((*a, c, m)),
+                        _ => self.unsafe_names[c] = true,
+                    }
+                }
+            }
+            _ => {
+                let unsafe_names = &mut self.unsafe_names;
+                super::desugar_with::walk::for_each_expr_child(ast, id, |ch| {
+                    if let Some(c) = candidate(ast, cands, ch) {
+                        unsafe_names[c] = true;
+                    }
+                });
             }
         }
-        for s in super::toplevel_stmts_flat(ast) {
+    }
+
+    fn claim_toplevel(&mut self) {
+        for s in super::toplevel_stmts_flat(self.ast) {
             match s {
-                Stmt::FnDecl { name, .. } => f.claim_class_method(name),
+                Stmt::FnDecl { name, .. } => self.claim_class_method(name),
                 Stmt::ClassDecl {
                     methods,
                     static_methods,
                     ..
                 } => {
                     for m in methods.iter().chain(static_methods) {
-                        f.claim(m.name.as_wtf8().as_bytes());
+                        self.claim(m.name.as_wtf8().as_bytes());
                     }
                 }
                 _ => {}
             }
         }
-        f
     }
 
     fn claim(&mut self, key: &[u8]) {
-        if let Some(m) = ARG_METHODS.iter().find(|m| m.as_bytes() == key) {
-            self.claimed.insert(*m);
+        if let Some(i) = ARG_METHODS.iter().position(|m| m.as_bytes() == key) {
+            self.claimed |= 1 << i;
         }
     }
 
-    fn claim_member(&mut self, ast: &Ast, target: ExprId) {
-        match ast.get_expr(target) {
+    fn claim_member(&mut self, target: ExprId) {
+        match self.ast.get_expr(target) {
             Expr::Member { name, .. } => self.claim(name.as_bytes()),
             Expr::Index { index, .. } => {
-                if let Expr::String(s) = ast.get_expr(*index) {
+                if let Expr::String(s) = self.ast.get_expr(*index) {
                     self.claim(s.as_bytes());
                 }
             }
@@ -292,51 +369,99 @@ impl<'a> Facts<'a> {
             .strip_suffix("_get")
             .or_else(|| fn_name.strip_suffix("_set"))
             .unwrap_or(fn_name);
-        for m in ARG_METHODS {
+        for (i, m) in ARG_METHODS.iter().enumerate() {
             if base.ends_with(&format!("__{m}")) {
-                self.claimed.insert(m);
+                self.claimed |= 1 << i;
             }
         }
     }
 }
 
-/// Each child of `parent` that a read of a candidate can be, with
-/// whether that slot is safe.
-fn classify_children(ast: &Ast, f: &Facts<'_>, parent: ExprId, e: &Expr) -> Vec<(ExprId, bool)> {
-    match e {
-        Expr::Member { obj, name } => vec![(*obj, member_safe(f, parent, name))],
-        Expr::Call { callee, args } => {
-            let arg_method = match ast.get_expr(*callee) {
-                Expr::Member { name, .. } => ARG_METHODS
-                    .iter()
-                    .any(|m| *m == name.as_str() && !f.claimed.contains(*m)),
-                _ => false,
-            };
-            let mut v = vec![(*callee, false)];
-            v.extend(
-                args.iter()
-                    .enumerate()
-                    .map(|(i, a)| (*a, i == 0 && arg_method)),
-            );
-            v
-        }
-        _ => super::desugar_with::walk::expr_children(ast, parent)
-            .into_iter()
-            .map(|c| (c, false))
-            .collect(),
+/// Which candidate `id` reads, if it is a bare name of one.
+fn candidate(ast: &Ast, candidates: &[&str], id: ExprId) -> Option<usize> {
+    match ast.get_expr(id) {
+        Expr::Ident(n) => candidates.iter().position(|c| *c == n.as_str()),
+        _ => None,
     }
 }
 
-/// Whether `<candidate>.<name>` at `member` leaves the object as it is.
-fn member_safe(f: &Facts<'_>, member: ExprId, name: &str) -> bool {
-    if f.deleted.contains(&member) {
+/// Whether `<candidate>.<name>` at a member with `flags` leaves the
+/// object as it is.
+fn member_safe(flags: u8, name: &str) -> bool {
+    if flags & DELETED != 0 {
         return false;
     }
     if name == "lastIndex" {
         return true;
     }
-    if f.written.contains(&member) {
+    if flags & WRITTEN != 0 {
         return false;
     }
-    FLAG_PROPS.contains(&name) || RECV_METHODS.contains(&name) && f.callees.contains(&member)
+    FLAG_PROPS.contains(&name) || RECV_METHODS.contains(&name) && flags & CALLEE != 0
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn parse(src: &str) -> Ast {
+        let tokens = crate::lexer::tokenize(src).expect("lex");
+        crate::parser::parse(src, &tokens).expect("parse")
+    }
+
+    fn kept(ast: &Ast) -> Vec<String> {
+        let mut k: Vec<String> = judge(ast).into_iter().collect();
+        k.sort();
+        k
+    }
+
+    const BASE: &str = "const re = /a(b)/g\nconst q = /c/\nlet s = 'abc'\n\
+        let r = s.replace(re, 'x')\nlet t = re.test(s)\nre.lastIndex = 0\n";
+
+    #[test]
+    fn safe_reads_keep_the_literal() {
+        assert_eq!(kept(&parse(BASE)), ["q", "re"]);
+    }
+
+    #[test]
+    fn any_unsafe_read_drops_the_name() {
+        for tail in [
+            "let u = [re]",
+            "let u = re?.source",
+            "let u = s.indexOf(re)",
+            "let u = s.replace(s, re)",
+            "let u = re.exec",
+            "delete re.lastIndex",
+            "re.source = 'x'",
+        ] {
+            assert_eq!(kept(&parse(&format!("{BASE}{tail}\n"))), ["q"], "{tail}");
+        }
+    }
+
+    #[test]
+    fn compile_or_an_own_method_drops_every_name() {
+        assert!(kept(&parse(&format!("{BASE}let c = 'compile'\n"))).is_empty());
+        let own = format!("{BASE}let o = {{ replace: 1 }}\n");
+        assert_eq!(kept(&parse(&own)), ["q"]);
+    }
+
+    #[test]
+    fn a_read_shared_with_an_unsafe_slot_is_unsafe() {
+        let mut ast = parse(&format!("{BASE}let u = [0]\n"));
+        let read = (ast.exprs.iter())
+            .find_map(|e| match e {
+                Expr::Call { args, .. } if args.len() == 2 => Some(args[0]),
+                _ => None,
+            })
+            .expect("replace call");
+        assert!(matches!(ast.get_expr(read), Expr::Ident(n) if n == "re"));
+        let arr = (ast.exprs.iter_mut())
+            .find_map(|e| match e {
+                Expr::Array(items) => Some(items),
+                _ => None,
+            })
+            .expect("array");
+        arr[0] = read;
+        assert_eq!(kept(&ast), ["q"]);
+    }
 }
