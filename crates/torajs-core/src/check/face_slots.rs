@@ -18,16 +18,21 @@ use std::collections::{HashMap, HashSet};
 use crate::ast::{Ast, Expr, ExprId};
 use crate::check::{Checker, Type};
 
+mod arms;
 mod elems;
 mod fields;
+mod made;
 mod reach;
+pub(crate) use arms::arms;
 pub(crate) use elems::{
     elem_hit, elem_read, elem_source, elem_value, fn_arrays, is_fn_elem, record_array_flow,
     record_arrlit_census, record_elem_store,
 };
 pub(crate) use fields::{
-    field_read, owner_key, record_field_assign, record_objlit_census, record_objlit_stores,
+    field_of_read, field_read, is_fn_field, owner_key, record_field_assign, record_objlit_census,
+    record_objlit_stores,
 };
+pub(crate) use made::record_made_array;
 
 /// What the reads of one run asked the census for and did not find: a
 /// field by its name alone (whatever the receiver), a function by its
@@ -240,10 +245,12 @@ pub(crate) fn record_return(
 }
 
 /// The face to compare a function slot typed `slot_ty` against when it
-/// is handed `value` (typed `value_ty`): a value read out of a census
-/// slot (`hs[0]` of an element census array, a binding or parameter
-/// whose calls ride the boxed entry) may be a function of any face,
-/// whatever its type spells, so it counts as `any`.
+/// is handed `value` (typed `value_ty`), the one question every store
+/// into a function slot asks: a value read out of a census slot (`hs[0]`
+/// of an element census array, a binding or parameter whose calls ride
+/// the boxed entry) may be a function of any face, whatever its type
+/// spells, so it counts as `any`; an immutable binding that took its
+/// value's face hands on that face.
 pub(crate) fn held_face(
     checker: &mut Checker,
     ast: &Ast,
@@ -251,9 +258,14 @@ pub(crate) fn held_face(
     value: ExprId,
     value_ty: &Type,
 ) -> Type {
-    let held = is_fn_elem(slot_ty)
-        && crate::check_stmt_let_decl::fn_face_slot::census_value(checker, ast, value);
-    if held { Type::Any } else { value_ty.clone() }
+    if !is_fn_elem(slot_ty) {
+        return value_ty.clone();
+    }
+    if crate::check_stmt_let_decl::fn_face_slot::census_value(checker, ast, value) {
+        return Type::Any;
+    }
+    crate::check_type_of_call::fn_face::held_face(checker, ast, value)
+        .unwrap_or_else(|| value_ty.clone())
 }
 
 fn record_ret(checker: &mut Checker, owner: String) {
@@ -281,14 +293,11 @@ pub(crate) fn ret_slot_let(
             record_ret(checker, name.to_string());
             false
         }
-        // a method's too (`const r = k.get()`), behind `!` as well
-        _ if ret_value(checker, ast, init) => {
-            checker.face_mismatch_lets.insert(init);
-            true
-        }
-        // so does one initialized by an element of the element census
-        _ if matches!(elems::strip_nullable(init_ty), Type::Function(..))
-            && elem_value(checker, ast, init).is_some() =>
+        // so does one initialized by an element or a field of the
+        // census, a method's answer too (`const r = k.get()`), behind
+        // `!`, `as` or any other arm
+        _ if is_fn_elem(init_ty)
+            && crate::check_stmt_let_decl::fn_face_slot::census_read(checker, ast, init) =>
         {
             checker.face_mismatch_lets.insert(init);
             true

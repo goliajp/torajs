@@ -27,6 +27,7 @@ use std::collections::HashMap;
 
 pub(crate) mod alias_hazard;
 pub(crate) mod call_hold;
+mod face_check;
 pub(crate) mod inline_elem;
 pub(crate) mod inline_push;
 pub(crate) mod prereserve_state;
@@ -184,7 +185,7 @@ pub fn lower_with_arity(_ast: &Ast, artifacts: &CheckArtifacts, target: TargetFa
     ) = artifacts;
     crate::ssa_lower_fn::suspend::assert_every_await_suspends(mono);
     crate::ssa_lower_assign::assert_guarded_writes(&mono.mono_ast);
-    crate::check_assignable::lit_pin::lowering(&mono.mono_ast, || {
+    let mut module = crate::check_assignable::lit_pin::lowering(&mono.mono_ast, || {
         lower_inner(
             expr_types,
             arity_pad_count,
@@ -193,7 +194,9 @@ pub fn lower_with_arity(_ast: &Ast, artifacts: &CheckArtifacts, target: TargetFa
             global_spellings,
             target,
         )
-    })
+    });
+    face_check::instrument(&mut module);
+    module
 }
 
 pub use crate::ssa_lower_boxed_entry::arg_slot_lossy;

@@ -18,15 +18,69 @@ pub(crate) fn field_read(
     name: &str,
 ) -> Option<String> {
     let recv = checker.expr_types.get(&obj)?;
-    let census = &checker.face_slots;
+    let (hit, miss) = field_hit_of(&checker.face_slots, ast, recv, name);
+    if miss {
+        remember(&mut checker.face_slot_reads.fields, name);
+    }
+    hit
+}
+
+/// [`field_read`] off the receiver's type `recv`.
+pub(crate) fn field_of_read(
+    checker: &mut Checker,
+    ast: &Ast,
+    recv: &Type,
+    name: &str,
+) -> Option<String> {
+    let (hit, miss) = field_hit_of(&checker.face_slots, ast, recv, name);
+    if miss {
+        remember(&mut checker.face_slot_reads.fields, name);
+    }
+    hit
+}
+
+/// Does a receiver typed `recv` declare `name` a field of a function
+/// type (`f: F`, `f?: F`), the only kind of slot the field census keys?
+/// A class answers by the nearest class up its chain that declares the
+/// name; a method or a getter is no such field.
+pub(crate) fn is_fn_field(checker: &Checker, ast: &Ast, recv: &Type, name: &str) -> bool {
+    let declared = |shape: &Type| match shape {
+        Type::Struct(fs) => fs
+            .iter()
+            .find(|(n, _)| n == name)
+            .map(|(_, t)| elems::is_fn_elem(t)),
+        _ => None,
+    };
+    match recv {
+        Type::Struct(_) => declared(recv).unwrap_or(false),
+        Type::ClassRef(c) => {
+            let mut up = Some(c);
+            while let Some(c) = up {
+                if let Some(is_fn) = checker.class_structs.get(c).and_then(declared) {
+                    return is_fn;
+                }
+                up = ast.class_parents.get(c).and_then(Option::as_ref);
+            }
+            false
+        }
+        _ => false,
+    }
+}
+
+/// The census owner of a receiver typed `recv` whose field `name` holds
+/// such a value, and whether a miss is to be remembered.
+fn field_hit_of(
+    census: &crate::ast::face_slots::FaceSlots,
+    ast: &Ast,
+    recv: &Type,
+    name: &str,
+) -> (Option<String>, bool) {
     let hit = (census.fields.iter().any(|(_, n)| n == name))
         .then(|| owner_key(ast, recv))
         .flatten()
         .filter(|owner| census.field_hit(&ast.class_parents, owner, name));
-    if hit.is_none() && matches!(recv, Type::ClassRef(_) | Type::Struct(_)) {
-        remember(&mut checker.face_slot_reads.fields, name);
-    }
-    hit
+    let miss = hit.is_none() && matches!(recv, Type::ClassRef(_) | Type::Struct(_));
+    (hit, miss)
 }
 
 /// The census owner of a receiver typed `ty`: a class instance's class,

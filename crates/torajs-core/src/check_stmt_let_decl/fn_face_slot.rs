@@ -197,32 +197,41 @@ pub(crate) fn record_census_store(
 }
 
 /// Is `e` a read of a binding or parameter in the census, of an
-/// element of the element census (`FaceSlots::elems`), or a call of a
-/// function of the return census, whose calls ride the boxed entry? A slot it is handed to may then hold a
-/// function of another face than both annotations spell (`const k: T =
-/// h`, `run2(g)`), so it joins the census too.
+/// element of the element census (`FaceSlots::elems`), of a field of
+/// the field census, or a call of a function of the return census,
+/// whose calls ride the boxed entry? So is an `any` value given a
+/// function type (`a as F`). A slot it is handed to may then hold a
+/// function of another face than both annotations spell (`const k: T
+/// = h`, `run2(g)`), so it joins the census too. Each arm a value may
+/// be handed on through (`face_slots::arms`) is asked, so every miss
+/// is remembered.
 pub(crate) fn census_value(checker: &mut Checker, ast: &Ast, e: ExprId) -> bool {
+    census_value_in(checker, ast, e, true)
+}
+
+/// [`census_value`] without its bindings and method values: an element,
+/// a field or a call's answer read out of the census, behind any arm.
+pub(crate) fn census_read(checker: &mut Checker, ast: &Ast, e: ExprId) -> bool {
+    census_value_in(checker, ast, e, false)
+}
+
+fn census_value_in(checker: &mut Checker, ast: &Ast, e: ExprId, bindings: bool) -> bool {
+    if let Some((a, b)) = face_slots::arms(ast, e) {
+        let any = matches!(ast.get_expr(e), Expr::As { .. })
+            && checker.expr_types.get(&a) == Some(&Type::Any);
+        let hit = census_value_in(checker, ast, a, bindings);
+        return any | hit | b.is_some_and(|b| census_value_in(checker, ast, b, bindings));
+    }
     let n = match ast.get_expr(e) {
-        Expr::Ident(n) => n,
-        // either arm of a choice may be the value (each is asked, so
-        // every miss is remembered)
-        &Expr::Ternary {
-            then_branch,
-            else_branch,
-            ..
-        } => {
-            return census_value(checker, ast, then_branch)
-                | census_value(checker, ast, else_branch);
-        }
-        &Expr::Nullish { lhs, rhs } => {
-            return census_value(checker, ast, lhs) | census_value(checker, ast, rhs);
-        }
-        // an element of an array of the element census, or what a
-        // function of the return census hands back
+        Expr::Ident(n) if bindings => n,
+        // an element of an array of the element census, a field of the
+        // field census, or what a function of the return census hands
+        // back
         _ => {
             return face_slots::elem_value(checker, ast, e).is_some()
                 || face_slots::ret_value(checker, ast, e)
-                || is_method_value(&checker.expr_types, ast, e);
+                || field_value(checker, ast, e)
+                || (bindings && is_method_value(&checker.expr_types, ast, e));
         }
     };
     let Some(info) = checker.lookup(n) else {
@@ -236,15 +245,32 @@ pub(crate) fn census_value(checker: &mut Checker, ast: &Ast, e: ExprId) -> bool 
         }
 }
 
+/// Is `e` a read of a field of the field census (`mk().f`, `o.f`)? Only
+/// a field its receiver declares a function type is asked: a method
+/// value (`c.m`) is no field slot, and asking for it would remember a
+/// read no store can answer.
+fn field_value(checker: &mut Checker, ast: &Ast, e: ExprId) -> bool {
+    let Expr::Member { obj, name } = ast.get_expr(e) else {
+        return false;
+    };
+    checker
+        .expr_types
+        .get(obj)
+        .is_some_and(|recv| face_slots::is_fn_field(checker, ast, recv, name))
+        && face_slots::field_read(checker, ast, *obj, name).is_some()
+}
+
 /// [`record_store_face`] for a store a function body makes into a
-/// top-level binding, which it reaches as a module global.
+/// top-level binding, which it reaches as a module global: `value`
+/// read out of a census slot may be a function of any face.
 pub(crate) fn record_global_store_face(
     checker: &mut Checker,
     ast: &Ast,
     name: &str,
     global_ty: &Type,
-    value_ty: &Type,
+    (value, value_ty): (ExprId, &Type),
 ) {
+    let value_ty = &face_slots::held_face(checker, ast, global_ty, value, value_ty);
     let fns = matches!(
         (global_ty, value_ty),
         (Type::Function(..), Type::Function(..) | Type::Any)

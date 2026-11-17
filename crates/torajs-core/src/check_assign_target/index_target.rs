@@ -141,7 +141,7 @@ pub(crate) fn check_index(
     if let Some(at) = hidden_any::escape_at(checker, ast, &elem_ty, slot, "array element") {
         return Err(hidden_any::refusal(at));
     }
-    crate::check::face_slots::record_elem_store(checker, &elem_ty, &value_ty);
+    crate::check::face_slots::record_elem_store(checker, ast, &elem_ty, (value, &value_ty));
     // Chunk 567 — element assignment shares the rhs (mirror of the
     // member-store contract above); no consume.
     Ok(elem_ty)

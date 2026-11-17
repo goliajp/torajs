@@ -81,7 +81,7 @@ pub(crate) fn try_match(
         Err(e) => return Some(Err(e)),
     };
     if fn_elem {
-        crate::check::face_slots::record_elem_store(checker, &inner, &aty1);
+        crate::check::face_slots::record_elem_store(checker, ast, &inner, (args[1], &aty1));
     }
     let fn_admits =
         fn_elem && (aty1 == Type::Any || crate::check_assignable::is_assignable_to(&inner, &aty1));

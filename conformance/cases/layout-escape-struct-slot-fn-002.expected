@@ -1,0 +1,5 @@
+true forty-two
+true forty-two string
+true true forty-two forty-two string
+false false boolean
+true true false false boolean

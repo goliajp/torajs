@@ -215,6 +215,19 @@ pub(super) fn apply(func: &mut Function, t: &ExitTest) -> BlockId {
     entry
 }
 
+/// The integer bound `nb` of `sitofp i < n`, computed at the end of
+/// `at`: `i < nb` holds only where the f64 test does.
+pub(crate) fn lt_bound(func: &mut Function, at: BlockId, n: ValueId) -> Operand {
+    let s = Site {
+        block: at,
+        source: n,
+        round: Round::Ceil,
+        pred: IPred::Slt,
+        own_image: true,
+    };
+    rounded_bound(func, at, &s)
+}
+
 /// The integer bound of one test, branch-free: `n` truncated and
 /// moved to its ceiling or floor (and by one for `<=` / `>=`) when it
 /// lies inside the window, where its rounding does too and the

@@ -73,7 +73,7 @@ pub(super) fn widen(func: &mut Function, p: &Plan) {
     commit(&mut e, p, &state, head);
 }
 
-fn retarget(term: &mut Terminator, from: BlockId, to: BlockId) {
+pub(super) fn retarget(term: &mut Terminator, from: BlockId, to: BlockId) {
     match term {
         Terminator::Br(t) if *t == from => *t = to,
         Terminator::CondBr {
@@ -85,7 +85,9 @@ fn retarget(term: &mut Terminator, from: BlockId, to: BlockId) {
                 }
             }
         }
-        _ => {}
+        // a new kind of jump has to be taught here, or an entry it
+        // leaves untouched would skip the widened path
+        Terminator::Br(_) | Terminator::Ret(_) | Terminator::Unreachable => {}
     }
 }
 

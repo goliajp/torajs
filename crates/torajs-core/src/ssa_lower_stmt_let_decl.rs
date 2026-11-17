@@ -133,6 +133,16 @@ pub(crate) fn lower(
         ty = crate::ssa_lower_stmt_let_decl_view::view_slot_ty(ctx, ty);
     }
     let init_val = lower_let_init_val(ctx, ty, init);
+    // A function slot holds the value in the repr it was lowered to. A
+    // cell kept in a bare-code-address slot is called by jumping into
+    // its header, whatever init shape produced it (`k as F`, `(0, k)`,
+    // `(x = k)`). Nothing above read the slot's fn repr: the init
+    // lowers the same into either.
+    if let Type::FnSig(sig) = ty
+        && matches!(ctx.operand_ty(&init_val), Type::Closure(_))
+    {
+        ty = Type::Closure(sig);
+    }
     ctx.let_stack_alloc_hint = None;
     ctx.let_declared_obj_layout = None;
     // Chunk 637 — the alias classification above ran BEFORE the init

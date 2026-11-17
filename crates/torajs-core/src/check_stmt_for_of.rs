@@ -63,6 +63,18 @@ fn fn_ret_ty(checker: &Checker, fn_name: &str) -> Option<Type> {
 /// Any binding rather than raising an error, since ssa_lower owns the
 /// real diagnostic for a malformed iterable.
 fn class_iter_elem_ty(checker: &Checker, ast: &Ast, src: &Type) -> Option<Type> {
+    let Type::Struct(fields) = class_iter_step_ty(checker, ast, src)? else {
+        return None;
+    };
+    fields
+        .iter()
+        .find(|(n, _)| n == "value")
+        .map(|(_, t)| t.clone())
+}
+
+/// The step result (`{ value, done }`) the iterator of a class-typed
+/// source answers.
+fn class_iter_step_ty(checker: &Checker, ast: &Ast, src: &Type) -> Option<Type> {
     let src_class = class_name_of(ast, src)?;
     let iter_ty = fn_ret_ty(
         checker,
@@ -71,19 +83,12 @@ fn class_iter_elem_ty(checker: &Checker, ast: &Ast, src: &Type) -> Option<Type> 
     let iter_class = class_name_of(ast, &iter_ty)?;
     // The step result (`{ value, done }`) is a structural shape, so it
     // is unwrapped — only the class hops above stay nominal.
-    let step_ty = crate::check::resolve_class_ref(
+    Some(crate::check::resolve_class_ref(
         &fn_ret_ty(checker, &format!("__cm_{iter_class}__next"))?,
         &checker.class_structs,
         &checker.aliases,
         &checker.generic_alias_decls,
-    );
-    let Type::Struct(fields) = step_ty else {
-        return None;
-    };
-    fields
-        .iter()
-        .find(|(n, _)| n == "value")
-        .map(|(_, t)| t.clone())
+    ))
 }
 
 // mirrors the fields of the desugared for-of statement
@@ -154,9 +159,20 @@ pub(crate) fn check(
     // to refuse them. Ownership of a written variable is the
     // lowering's business (`ssa_lower_for_of_written`).
     // the head of a walk over an array of the element census holds
-    // what the elements hold: its calls ride the boxed entry
-    let face_elem = matches!(&src_kind, Some(t @ Type::Array(_))
-        if crate::check::face_slots::elem_read(checker, t).is_some());
+    // what the elements hold, and the head of a walk over an iterator
+    // what its step's `value` field of the field census holds: its
+    // calls ride the boxed entry
+    let face_elem = match &src_kind {
+        Some(t @ Type::Array(_)) => crate::check::face_slots::elem_read(checker, t).is_some(),
+        Some(t @ (Type::Struct(_) | Type::ClassRef(_)))
+            if crate::check::face_slots::is_fn_elem(&var_ty) =>
+        {
+            class_iter_step_ty(checker, ast, t).is_some_and(|step| {
+                crate::check::face_slots::field_of_read(checker, ast, &step, "value").is_some()
+            })
+        }
+        _ => false,
+    };
     if face_elem {
         crate::check::face_slots::record_let_store(checker, elem_expr);
     }
