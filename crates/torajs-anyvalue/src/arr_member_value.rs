@@ -28,10 +28,9 @@ const ARRAY_PROTO_TAG: i64 = 2;
 
 unsafe extern "C" {
     /// torajs-arr props side table (link-time resolution, mirrors the
-    /// wrapper-expando extern convention).
-    fn __torajs_arrprops_has(arr: *mut c_void, key: *const c_void) -> i32;
-    fn __torajs_arrprops_get_tag(arr: *mut c_void, key: *const c_void) -> u64;
-    fn __torajs_arrprops_get_value(arr: *mut c_void, key: *const c_void) -> u64;
+    /// wrapper-expando extern convention): the own `(tag, value)` pair
+    /// from one probe, `u64::MAX` on a miss.
+    fn __torajs_arrprops_get_own(arr: *mut c_void, key: *const c_void, value_out: *mut u64) -> u64;
     /// torajs-arr — the chain of an array a program re-parented.
     fn __torajs_arr_user_proto_key_get(
         arr: *const c_void,
@@ -52,11 +51,14 @@ pub unsafe extern "C" fn __torajs_arr_member_value(
     arr: *mut c_void,
     key: *const c_void,
 ) -> AnyValue {
-    if !key.is_null() && unsafe { __torajs_arrprops_has(arr, key) } != 0 {
-        let tag = unsafe { __torajs_arrprops_get_tag(arr, key) } as i64;
-        let value = unsafe { __torajs_arrprops_get_value(arr, key) } as i64;
-        crate::payload_rc_inc(tag, value);
-        return unsafe { crate::nanbox_encode::__torajs_anyv_box_from_pair(tag, value) };
+    if !key.is_null() {
+        let mut value = 0u64;
+        let tag = unsafe { __torajs_arrprops_get_own(arr, key, &mut value) };
+        if tag != u64::MAX {
+            let (tag, value) = (tag as i64, value as i64);
+            crate::payload_rc_inc(tag, value);
+            return unsafe { crate::nanbox_encode::__torajs_anyv_box_from_pair(tag, value) };
+        }
     }
     let mut linked = 0u64;
     if !key.is_null() && unsafe { __torajs_arr_user_proto_key_get(arr, key, &mut linked) } {

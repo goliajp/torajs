@@ -66,6 +66,14 @@ unsafe extern "C" {
     /// Cross-tier — read the value (or 0 on miss).
     fn __torajs_dynobj_get_value(dynobj: *mut c_void, key: *const c_void) -> u64;
 
+    /// Cross-tier — the own entry's `(tag, value)` pair from one probe;
+    /// a miss answers `u64::MAX` and leaves `value_out` untouched.
+    fn __torajs_dynobj_get_own(
+        dynobj: *const c_void,
+        key: *const c_void,
+        value_out: *mut u64,
+    ) -> u64;
+
     /// Cross-tier — universal heap value dropper. Used to release the
     /// dynobj on drop_entry.
     fn __torajs_value_drop_heap(p: *mut c_void);
@@ -302,6 +310,31 @@ pub unsafe extern "C" fn __torajs_arrprops_get_value(
             return 0;
         }
         __torajs_dynobj_get_value(dynobj, key)
+    }
+}
+
+/// `arr.key`'s own `(tag, value)` pair from one probe of the props
+/// dynobj: the tag is returned and the value written to `value_out`,
+/// the same answers `__torajs_arrprops_get_tag` and
+/// `__torajs_arrprops_get_value` give. An entry storing undefined (or
+/// a hole) is a hit `(5, 0)`; an absent key, or an array whose props
+/// slot is NULL, answers `u64::MAX` and leaves `value_out` untouched.
+///
+/// # Safety
+/// `arr_ptr` is a live array heap block; `key` is a live Str or
+/// Symbol cell; `value_out` is writable.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn __torajs_arrprops_get_own(
+    arr_ptr: *mut c_void,
+    key: *const c_void,
+    value_out: *mut u64,
+) -> u64 {
+    unsafe {
+        let dynobj = *props_slot_ptr(arr_ptr);
+        if dynobj.is_null() {
+            return u64::MAX;
+        }
+        __torajs_dynobj_get_own(dynobj, key, value_out)
     }
 }
 
