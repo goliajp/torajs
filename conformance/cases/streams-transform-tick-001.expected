@@ -1,0 +1,16 @@
+W.read a @1
+W.write @3
+C.rclosed @2
+C.close @3
+X.wclosed x @2
+X.cancel @3
+A.rclosed y @2
+A.abort @3
+P.read a @2
+P.write a @5
+P.read b @5
+P.write b @7
+P.read c @7
+P.write c @9
+P.read d @9
+P.write d @11

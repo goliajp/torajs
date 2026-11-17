@@ -1,0 +1,5 @@
+read a @1
+read b @1
+transform x @2
+read x @3
+write x @6

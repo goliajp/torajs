@@ -1,0 +1,11 @@
+w.hwm w.size r.hwm r.size t.cancel t.flush t.readableType t.start t.transform t.writableType
+RangeError
+RangeError
+TypeError
+TypeError
+RangeError
+RangeError
+RangeError
+RangeError
+TypeError
+DataCloneError

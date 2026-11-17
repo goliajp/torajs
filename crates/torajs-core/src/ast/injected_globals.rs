@@ -413,6 +413,7 @@ mod streams_pipe_src;
 mod streams_queue_src;
 mod streams_readable_api_src;
 mod streams_readable_src;
+mod streams_transform_src;
 mod streams_writable_api_src;
 mod streams_writable_src;
 mod structured_clone_src;

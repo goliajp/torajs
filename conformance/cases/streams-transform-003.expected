@@ -1,0 +1,11 @@
+a r1 1
+a w1 ok
+a r2 err bad 2
+a w2 bad 2
+a closed err bad 2
+b enqueue after terminate TypeError
+b r1 t false
+b r2 undefined true
+b w closed err TypeError
+c r boom
+c w boom

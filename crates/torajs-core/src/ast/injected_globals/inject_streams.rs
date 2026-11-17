@@ -8,6 +8,9 @@
 //! - the writable group: `WritableStream`,
 //!   `WritableStreamDefaultWriter`, `WritableStreamDefaultController`
 //!   ([`super::streams_writable_src`], [`super::streams_writable_api_src`]);
+//! - the transform group: `TransformStream`,
+//!   `TransformStreamDefaultController` ([`super::streams_transform_src`]),
+//!   which brings the readable and the writable group for its two sides;
 //! - `pipeTo`, for a program with the readable group that spells it
 //!   ([`super::streams_pipe_src`]); it follows a signal only when the
 //!   program has the abort classes, and never brings them;
@@ -28,6 +31,7 @@ use super::streams_pipe_src as pipe;
 use super::streams_queue_src::{BYTE_SRC, COUNT_SRC, QUEUE_SRC};
 use super::streams_readable_api_src::READABLE_SRC;
 use super::streams_readable_src::READABLE_OPS_SRC;
+use super::streams_transform_src as ts;
 use super::streams_writable_api_src::{WRITABLE_SRC, WS_SIGNAL_GET_SRC};
 use super::streams_writable_src::{WRITABLE_OPS_SRC, WS_ABORT_SIGNAL_SRC};
 
@@ -37,6 +41,8 @@ const R_CTL: &str = "ReadableStreamDefaultController";
 const W_STREAM: &str = "WritableStream";
 const W_WRITER: &str = "WritableStreamDefaultWriter";
 const W_CTL: &str = "WritableStreamDefaultController";
+const T_STREAM: &str = "TransformStream";
+const T_CTL: &str = "TransformStreamDefaultController";
 const COUNT: &str = "CountQueuingStrategy";
 const BYTE: &str = "ByteLengthQueuingStrategy";
 
@@ -46,7 +52,7 @@ const BYTE: &str = "ByteLengthQueuingStrategy";
 pub(super) fn spelled(n: &str) -> bool {
     matches!(
         n,
-        R_STREAM | R_READER | R_CTL | W_STREAM | W_WRITER | W_CTL | COUNT | BYTE
+        R_STREAM | R_READER | R_CTL | W_STREAM | W_WRITER | W_CTL | T_STREAM | T_CTL | COUNT | BYTE
     )
 }
 
@@ -74,24 +80,33 @@ pub(super) fn inject(ast: &mut Ast, signal: Option<&'static str>) -> Vec<&'stati
     let read = |name: &str| {
         super::reads_through_global_object(ast, name) || free.iter().any(|n| n == name)
     };
-    let readable = read(R_STREAM) || read(R_READER) || read(R_CTL);
-    let writable = read(W_STREAM) || read(W_WRITER) || read(W_CTL);
+    // a transform stream's two sides are a readable and a writable stream
+    let transform = read(T_STREAM) || read(T_CTL);
+    let readable = transform || read(R_STREAM) || read(R_READER) || read(R_CTL);
+    let writable = transform || read(W_STREAM) || read(W_WRITER) || read(W_CTL);
     let (count, byte) = (read(COUNT), read(BYTE));
     if !readable && !writable && !count && !byte {
         return Vec::new();
     }
     let mut src = String::new();
     let mut classes = Vec::new();
+    let direct = |s: &'static str| if transform { s } else { "" };
+    if transform {
+        src.push_str(ts::TS_DIRECT_DECL);
+    }
     if readable || writable {
-        src.push_str(QUEUE_SRC);
+        let queue = (QUEUE_SRC.replace("$TS_DIRECT1", direct(ts::TS_DIRECT1_SRC)))
+            .replace("$TS_DIRECT0", direct(ts::TS_DIRECT0_SRC));
+        src.push_str(&queue);
     }
     let w_stream = writable.then(|| Binding::of(ast, W_STREAM, "__WritableStream"));
+    let r_stream = readable.then(|| Binding::of(ast, R_STREAM, "__ReadableStream"));
     let (pipe_method, pipe_ops) = match readable && spells_pipe_to(ast) {
         true => pipe_src(w_stream.as_ref().map(|b| b.class), signal),
         false => (String::new(), String::new()),
     };
-    if readable {
-        let s = Binding::of(ast, R_STREAM, "__ReadableStream");
+    let sides = (r_stream.as_ref().map(|b| b.class)).zip(w_stream.as_ref().map(|b| b.class));
+    if let Some(s) = r_stream {
         let r = Binding::of(ast, R_READER, "__ReadableStreamDefaultReader");
         let c = Binding::of(ast, R_CTL, "__ReadableStreamDefaultController");
         src.push_str(READABLE_OPS_SRC);
@@ -112,13 +127,25 @@ pub(super) fn inject(ast: &mut Ast, signal: Option<&'static str>) -> Vec<&'stati
             ),
             None => (String::new(), String::new()),
         };
-        src.push_str(&WRITABLE_OPS_SRC.replace("$WS_ABORT_SIGNAL", &abort));
+        let ops = (WRITABLE_OPS_SRC.replace("$WS_ABORT_SIGNAL", &abort))
+            .replace("$TS_DIRECT_W", direct(ts::TS_DIRECT_W_SRC));
+        src.push_str(&ops);
         let api = (WRITABLE_SRC.replace("$WS_SIGNAL_GET", &get))
             .replace("$WSTREAM", s.class)
             .replace("$WWRITER", w.class)
             .replace("$WCTL", c.class);
         src.push_str(&api);
         classes.extend([s, w, c]);
+    }
+    if let Some((rs, ws)) = sides.filter(|_| transform) {
+        let t = Binding::of(ast, T_STREAM, "__TransformStream");
+        let c = Binding::of(ast, T_CTL, "__TransformStreamDefaultController");
+        let api = (ts::TRANSFORM_SRC.replace("$TSTREAM", t.class))
+            .replace("$TCTL", c.class)
+            .replace("$RSTREAM", rs)
+            .replace("$WSTREAM", ws);
+        src.push_str(&api);
+        classes.extend([t, c]);
     }
     src.push_str(&pipe_ops);
     for (on, name, hidden, kind_src, slot) in [
@@ -144,14 +171,18 @@ pub(super) fn inject(ast: &mut Ast, signal: Option<&'static str>) -> Vec<&'stati
     }
     super::parse_in_front(ast, &src, "Streams");
     let generic: Vec<(&str, usize)> = (classes.iter())
-        .filter(|b| !b.own && (b.class == R_STREAM || b.class == W_STREAM))
-        .map(|b| (b.class, 1))
+        .filter(|b| !b.own)
+        .filter_map(|b| match b.class {
+            R_STREAM | W_STREAM => Some((b.class, 1)),
+            T_STREAM => Some((b.class, 2)),
+            _ => None,
+        })
         .collect();
     super::streams_ann::fill_defaults(ast, &generic);
-    // lib.dom declares these three generic too; their type argument
+    // lib.dom declares these four generic too; their type argument
     // names the chunk, which they hold as `any`
     let plain: Vec<&str> = (classes.iter())
-        .filter(|b| !b.own && [R_READER, R_CTL, W_WRITER].contains(&b.class))
+        .filter(|b| !b.own && [R_READER, R_CTL, W_WRITER, T_CTL].contains(&b.class))
         .map(|b| b.class)
         .collect();
     super::streams_ann::drop_args(ast, &plain);
@@ -323,6 +354,65 @@ mod tests {
         ] {
             assert!(injected(src).0.is_empty(), "{src}");
         }
+    }
+
+    fn news(ast: &Ast, class: &str) -> bool {
+        (ast.exprs.iter())
+            .any(|e| matches!(e, crate::ast::Expr::New { class_name, .. } if class_name == class))
+    }
+
+    fn reads_direct(ast: &Ast) -> bool {
+        (ast.exprs.iter()).any(|e| matches!(e, crate::ast::Expr::Ident(n) if n == "__TS_DIRECT"))
+    }
+
+    #[test]
+    fn a_read_of_one_transform_name_brings_both_sides() {
+        for src in [
+            "console.log(new TransformStream().readable);\n",
+            "console.log(typeof TransformStreamDefaultController);\n",
+        ] {
+            let (classes, ast) = injected(src);
+            assert_eq!(classes.len(), 8, "{src}");
+            for n in [
+                "ReadableStream",
+                "WritableStream",
+                "TransformStream",
+                "TransformStreamDefaultController",
+            ] {
+                assert!(toplevel_binds(&ast, n), "{src} {n}");
+            }
+            assert!(toplevel_binds(&ast, "__TS_DIRECT"), "{src}");
+            for n in ["AbortSignal", "CountQueuingStrategy"] {
+                assert!(!toplevel_binds(&ast, n), "{src} {n}");
+            }
+        }
+    }
+
+    #[test]
+    fn a_stream_program_without_the_transform_group_has_no_direct_calls() {
+        for src in [
+            "new ReadableStream().pipeTo(new WritableStream());\n",
+            "console.log(new WritableStream(), new ReadableStream());\n",
+            "const o = { TransformStream: 1 };\nconsole.log(o.TransformStream, new ReadableStream());\n",
+        ] {
+            let (classes, ast) = injected(src);
+            assert!(!classes.is_empty(), "{src}");
+            assert!(!toplevel_binds(&ast, "TransformStream"), "{src}");
+            assert!(!toplevel_binds(&ast, "__TS_DIRECT"), "{src}");
+            assert!(!reads_direct(&ast), "{src}");
+        }
+    }
+
+    #[test]
+    fn the_transform_group_builds_its_sides_by_their_binding_names() {
+        let src = "class WritableStream {}\nclass TransformStream {}\nconsole.log(new WritableStream(), typeof TransformStreamDefaultController);\n";
+        let (classes, ast) = injected(src);
+        assert!(classes.contains(&"__WritableStream"));
+        assert!(classes.contains(&"__TransformStream"));
+        assert!(news(&ast, "__WritableStream"));
+        assert!(news(&ast, "ReadableStream"));
+        assert!(toplevel_binds(&ast, "__TransformStream"));
+        assert!(toplevel_binds(&ast, "TransformStreamDefaultController"));
     }
 
     #[test]

@@ -7,7 +7,9 @@
 //! `Promise.resolve(x)`, which answers x itself when x is a promise and
 //! so settles two microtask turns earlier. "Set [[PromiseIsHandled]]"
 //! is a no-op rejection reaction, which settles nothing the program can
-//! observe.
+//! observe. `$TS_DIRECT1` and `$TS_DIRECT0` are where a transform
+//! stream's side calls its algorithm without the wrapping promise, when
+//! the program has the transform group.
 
 pub(super) const QUEUE_SRC: &str = r#"
 function __rs_resolved(x: any): Promise<any> {
@@ -27,7 +29,7 @@ function __rs_call(f: any, self: any, arg: any): Promise<any> {
   if (f === undefined) {
     return __rs_resolved(undefined);
   }
-  try {
+$TS_DIRECT1  try {
     return __rs_resolved(Reflect.apply(f, self, [arg]));
   } catch (e) {
     return Promise.reject(e);
@@ -37,7 +39,7 @@ function __rs_call0(f: any, self: any): Promise<any> {
   if (f === undefined) {
     return __rs_resolved(undefined);
   }
-  try {
+$TS_DIRECT0  try {
     return __rs_resolved(Reflect.apply(f, self, []));
   } catch (e) {
     return Promise.reject(e);

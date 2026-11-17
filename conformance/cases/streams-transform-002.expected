@@ -1,0 +1,12 @@
+w desired 2
+w desired after 0
+transform 1 1
+write1 done
+w desired later 1
+read 2
+transform 2 1
+read 3
+read 4
+read 6
+write2 done
+w desired end 2

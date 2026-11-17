@@ -1,0 +1,10 @@
+function 0 [object TransformStream]
+true true true
+start 0 [object TransformStreamDefaultController]
+identity x false
+read false A
+read false B
+flush
+read false !
+read true undefined
+closed w

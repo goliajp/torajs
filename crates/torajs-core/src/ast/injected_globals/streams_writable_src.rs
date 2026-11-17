@@ -6,7 +6,9 @@
 //! spec keeps in a slot is a [`__RSSlot`], which knows whether it is
 //! still pending. `$WS_ABORT_SIGNAL` is where signalling the
 //! controller's abort signal goes when the program has the abort
-//! classes.
+//! classes, and `$TS_DIRECT_W` where a transform stream's writable side
+//! calls its write algorithm without the wrapping promise, when the
+//! program has the transform group.
 
 pub(super) const WRITABLE_OPS_SRC: &str = r#"
 const __ws_close_sentinel: symbol = Symbol("close");
@@ -249,7 +251,7 @@ function __ws_process_write(c: __WSStream, chunk: any): void {
   let p: Promise<any>;
   if (c.write === undefined) {
     p = __rs_resolved(undefined);
-  } else {
+$TS_DIRECT_W  } else {
     try {
       p = __rs_resolved(Reflect.apply(c.write, c.sink, [chunk, c.pub]));
     } catch (e) {
