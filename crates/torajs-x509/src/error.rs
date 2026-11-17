@@ -176,7 +176,7 @@ impl fmt::Display for Error {
             Error::IssuerNotCertSigner => "issuer key usage does not allow certificate signing",
             Error::RootMissingBasicConstraints => "trusted root has no basic constraints extension",
             Error::RootNotCa => "trusted root is not a CA certificate",
-            Error::RequiredEkuNotFound => "extended key usage does not allow server authentication",
+            Error::RequiredEkuNotFound => "extended key usage does not allow the required purpose",
             Error::PathLenConstraintViolated => "path length constraint violated",
             Error::MaximumPathDepthExceeded => "maximum path depth exceeded",
             Error::MaximumSignatureChecksExceeded => "too many signature checks",
