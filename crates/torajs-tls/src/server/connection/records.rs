@@ -4,7 +4,7 @@
 use core::ops::Range;
 
 use super::handshake;
-use super::state::{Link, State};
+use super::state::{Link, MAX_CCS_RECEIVED, State};
 use crate::alert::{Alert, AlertDescription, AlertLevel};
 use crate::codec::split_handshake_message;
 use crate::conn::{Closing, RecvBuf, key_worn_out};
@@ -48,6 +48,10 @@ pub(super) fn step<'c>(
         if recv.buf[record_end - 1] != 1 {
             return Err(Error::BadChangeCipherSpec);
         }
+        if link.ccs_received == MAX_CCS_RECEIVED {
+            return Err(Error::UnexpectedMessage);
+        }
+        link.ccs_received += 1;
         recv.skip_record(record_end);
         return Ok(true);
     }

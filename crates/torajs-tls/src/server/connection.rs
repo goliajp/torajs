@@ -66,7 +66,8 @@ pub const RECOMMENDED_BUFFER_LEN: usize = 2 * MIN_BUFFER_LEN;
 /// compatibility mode goes out right after the server's first handshake
 /// message, whether or not the client's `legacy_session_id` is empty
 /// (§D.4); the client's are dropped from its first `ClientHello` up to
-/// its `Finished` (§5). The server accepts no 0-RTT data: when the client
+/// its `Finished` (§5), 32 at most: the 33rd is an `unexpected_message`,
+/// a bound on the work a peer can make the server do, as BoringSSL sets. The server accepts no 0-RTT data: when the client
 /// offers it, its 0-RTT records are skipped, up to 16 384 bytes of
 /// fragments (§4.2.10). The server's whole first flight is written at once,
 /// in records no longer than the client's `record_size_limit` allows

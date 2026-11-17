@@ -359,7 +359,10 @@ client that offers early data gets a full handshake: the server skips
 its 0-RTT records, those it cannot open under the client's handshake
 key, or every protected record before the second `ClientHello` after a
 `HelloRetryRequest`, up to 16 384 bytes of fragments, beyond which the
-connection fails with `unexpected_message` (§4.2.10, §4.6.1). It holds
+connection fails with `unexpected_message` (§4.2.10, §4.6.1). It drops
+up to 32 dummy `change_cipher_spec` records during the handshake; the
+33rd fails the connection with `unexpected_message`, a resource bound
+rather than an RFC 8446 rule. It holds
 one certificate chain; choosing one by
 `server_name` is the caller's, before the connection is made.
 

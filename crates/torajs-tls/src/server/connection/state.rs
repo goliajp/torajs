@@ -170,6 +170,13 @@ impl<H: HashAlgorithm> Traffic<H> {
 /// record, as BoringSSL takes.
 pub(super) const MAX_EARLY_DATA_SKIPPED: usize = 1 << 14;
 
+/// How many dummy `change_cipher_spec` records the server drops during
+/// the handshake; the next is an `unexpected_message`. A resource bound,
+/// not an RFC 8446 rule (§5 only says to drop them): a client sends one,
+/// so this stops a peer from keeping the handshake open on records that
+/// cost it nothing. BoringSSL takes the same number.
+pub(super) const MAX_CCS_RECEIVED: u8 = 32;
+
 /// Everything beside the state: the configuration and the generator,
 /// the send buffer, the record keys of both directions, and what was
 /// settled or is still to be sent.
@@ -186,6 +193,9 @@ pub(super) struct Link<'c, 'b> {
     /// The dummy `change_cipher_spec` of the middlebox compatibility mode
     /// went out (§D.4).
     pub(super) ccs_sent: bool,
+    /// How many dummy `change_cipher_spec` records came in, at most
+    /// [`MAX_CCS_RECEIVED`].
+    pub(super) ccs_received: u8,
     pub(super) suite: Option<CipherSuite>,
     pub(super) group: Option<NamedGroup>,
     pub(super) hello_retried: bool,
@@ -228,6 +238,7 @@ impl<'c, 'b> Link<'c, 'b> {
             skip_early: None,
             cpu,
             ccs_sent: false,
+            ccs_received: 0,
             suite: None,
             group: None,
             hello_retried: false,

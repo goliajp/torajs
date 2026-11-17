@@ -216,6 +216,50 @@ fn a_wrong_client_finished_is_a_decrypt_error() {
 }
 
 #[test]
+fn at_most_32_dummy_change_cipher_specs_are_dropped() {
+    let config = client_config()
+        .with_cipher_suites(&[CipherSuite::Aes128GcmSha256])
+        .unwrap();
+    for count in [32, 33] {
+        let (hello, sent) = hello(config);
+        let (mut r, mut s) = (
+            vec![0; RECOMMENDED_BUFFER_LEN],
+            vec![0; RECOMMENDED_BUFFER_LEN],
+        );
+        let mut srv = new_server(server_config(Kind::P256), &mut r, &mut s);
+        let dummy_ccs = [20, 3, 3, 0, 1, 1];
+        feed_server(&mut srv, &plain_record(HS, &sent)).unwrap();
+        let out = drain_server(&mut srv);
+        let (mut flight, _) = read_flight(&hello, &sent, &out);
+        let mut tx = flight.client_traffic_key().record_cipher(CPU);
+        let mut finished = vec![0u8; 128];
+        let done = flight.finish(&mut finished).unwrap();
+        for _ in 1..count {
+            feed_server(&mut srv, &dummy_ccs).unwrap();
+        }
+        let last = feed_server(&mut srv, &dummy_ccs);
+        if count == 32 {
+            last.unwrap();
+            let record = seal(
+                &mut tx,
+                ContentType::Handshake,
+                &finished[..done.written_len()],
+            );
+            feed_server(&mut srv, &record).unwrap();
+            assert!(!srv.is_handshaking());
+            continue;
+        }
+        assert_eq!(last, Err(Error::UnexpectedMessage));
+        let mut rx = done
+            .server_application_traffic_secret()
+            .traffic_key(Suite::AES_128_GCM_SHA256)
+            .record_cipher(CPU);
+        let answer = open_all(&mut rx, &drain_server(&mut srv));
+        assert_eq!(answer, [(ContentType::Alert, vec![2, 10])]);
+    }
+}
+
+#[test]
 fn a_client_finished_of_the_wrong_length_is_a_decode_error() {
     let config = client_config()
         .with_cipher_suites(&[CipherSuite::Aes128GcmSha256])
