@@ -35,6 +35,12 @@ pub(crate) fn retain_borrowed_answer(
     src_eid: ExprId,
     v: &Operand,
 ) -> Option<Operand> {
+    // A regex literal answers a borrow of the object its function
+    // holds and releases at every exit; the caller gets its own +1.
+    if ctx.is_held_regex_lit(src_eid) {
+        ctx.emit_rc_inc(*v);
+        return Some(*v);
+    }
     // A read its lowering already answered OWNED carries its stake and
     // aliases nothing: no retain, and no consume walk either. A keyed
     // read through an `any` key is one (`const k: any = …; return

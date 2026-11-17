@@ -222,6 +222,7 @@ impl<'a> LowerCtx<'a> {
             // targets don't mint (their lanes aren't a uniform slot
             // borrow) and stay borrows.
             Expr::Assign { .. } => self.owned_member_reads.contains(&eid),
+            Expr::Regex { .. } => !self.is_held_regex_lit(eid),
             _ => false,
         }
     }

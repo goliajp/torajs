@@ -24,6 +24,8 @@ pub(crate) use assigned::{collect_assigned_names_scoped, expr_assigned_names};
 pub(crate) struct ClosureScan {
     pub(crate) captures: HashSet<String>,
     pub(crate) fn_names: Vec<String>,
+    /// The regex literals the body evaluates in its own frame.
+    pub(crate) regexes: Vec<ExprId>,
 }
 
 pub(crate) fn collect_closure_captures_in_stmt(ast: &Ast, s: &Stmt, out: &mut ClosureScan) {
@@ -260,12 +262,12 @@ fn collect_closure_captures_in_expr(ast: &Ast, eid: ExprId, out: &mut ClosureSca
         | Expr::Number(_)
         | Expr::Bool(_)
         | Expr::BigInt { .. }
-        | Expr::Regex { .. }
         | Expr::Null
         | Expr::This
         | Expr::NewTarget
         | Expr::Elision
         | Expr::Uninit
         | Expr::ArrowFn { .. } => {}
+        Expr::Regex { .. } => out.regexes.push(eid),
     }
 }

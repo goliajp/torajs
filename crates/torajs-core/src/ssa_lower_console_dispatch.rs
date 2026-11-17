@@ -196,6 +196,14 @@ impl<'a> LowerCtx<'a> {
 /// expando lanes) answer owned, so the predicate runs AFTER the
 /// lowering that records them.
 pub(crate) fn console_arg_is_borrow(ctx: &LowerCtx<'_>, arg_id: ExprId) -> bool {
+    // a cast that minted its value (`x as string` over an `any`)
+    // records itself owned; every other cast or comma hands its inner
+    // value through unchanged, so `log(s as any)` borrows `s` exactly
+    // as `log(s)` does
+    if ctx.owned_member_reads.contains(&arg_id) {
+        return false;
+    }
+    let arg_id = crate::ssa_lower_return_borrow::peel_passthrough(ctx.ast, arg_id);
     match ctx.ast.get_expr(arg_id) {
         Expr::Ident(_) | Expr::This => true,
         Expr::Member { .. } | Expr::OptChain { .. } | Expr::OptIndex { .. } => {
@@ -219,6 +227,6 @@ pub(crate) fn console_arg_is_borrow(ctx: &LowerCtx<'_>, arg_id: ExprId) -> bool 
             op: AstBinOp::LAnd | AstBinOp::LOr,
             ..
         } => !ctx.expr_owned_shape(arg_id),
-        _ => false,
+        _ => ctx.is_held_regex_lit(arg_id),
     }
 }

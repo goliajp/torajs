@@ -33,7 +33,10 @@
 //!      RegExp LICM).
 //!   2. **Entry-block hoist** — switch `cur_block` to `BlockId(0)`
 //!      before emitting the `regex_compile*` call so the value
-//!      dominates every later use, then restore.
+//!      dominates every later use, then restore. Outside `main` the
+//!      frame holds the object's one stake: the value is stored in a
+//!      hidden root-scope local every fn exit releases, and every
+//!      occurrence of the literal is a borrow of it.
 //!   3. **Build-time compile** — the literal is compiled and baked
 //!      into the binary by
 //!      [`crate::ssa_lower_regex_bake::bake_literal`] (image, plus the
@@ -107,9 +110,65 @@ pub(crate) fn lower_new_target(ctx: &mut LowerCtx<'_>) -> Operand {
     Operand::Value(v)
 }
 
+/// One `(pattern, flags)` literal of the fn being lowered: the hidden
+/// local holding the frame's stake (none in `main`, whose objects
+/// live to process exit) and the entry-block value once constructed.
+#[derive(Clone, Copy, Default)]
+pub(crate) struct RegexLit {
+    slot: Option<ssa::ValueId>,
+    value: Option<ssa::ValueId>,
+}
+
+/// Register the frame-stake local of every literal the body evaluates
+/// before any statement lowers, so an exit lowered ahead of the
+/// literal's first occurrence still releases the object the entry
+/// block constructs.
+pub(crate) fn prime_regex_stakes(ctx: &mut LowerCtx<'_>, regexes: &[crate::ast::ExprId]) {
+    if ctx.is_main_fn {
+        return;
+    }
+    for &eid in regexes {
+        let crate::ast::Expr::Regex { pattern, flags } = ctx.ast.get_expr(eid) else {
+            continue;
+        };
+        let key = (pattern.clone(), flags.clone());
+        if !ctx.regex_lit_cache.contains_key(&key) {
+            let slot = stake_slot(ctx);
+            ctx.regex_lit_cache.insert(
+                key,
+                RegexLit {
+                    slot: Some(slot),
+                    value: None,
+                },
+            );
+        }
+    }
+}
+
+/// A NULL-initialised entry slot, registered as an owned root-scope
+/// local under a name no source binding can spell.
+fn stake_slot(ctx: &mut LowerCtx<'_>) -> ssa::ValueId {
+    let name = format!("%regex{}", ctx.regex_lit_cache.len());
+    let slot = ctx.binding_slot_alloca(Type::RegExp, &name);
+    ctx.locals.insert(
+        name,
+        crate::ssa_lower::LocalInfo {
+            slot,
+            ty: Type::RegExp,
+            moved: false,
+            borrowed: false,
+            scope_depth: 0,
+            boxed: false,
+            copy_box: false,
+        },
+    );
+    slot
+}
+
 pub(crate) fn lower_regex(ctx: &mut LowerCtx<'_>, pattern: &str, flags: &str) -> Operand {
     let key = (pattern.to_string(), flags.to_string());
-    if let Some(&cached) = ctx.regex_lit_cache.get(&key) {
+    let lit = ctx.regex_lit_cache.get(&key).copied().unwrap_or_default();
+    if let Some(cached) = lit.value {
         return Operand::Value(cached);
     }
     let saved_block = ctx.cur_block;
@@ -126,8 +185,26 @@ pub(crate) fn lower_regex(ctx: &mut LowerCtx<'_>, pattern: &str, flags: &str) ->
     };
     let (narrow, wide) = (matcher(false), matcher(true));
     let v = emit_baked_compile(ctx, idx, has_dfa, narrow, wide, pat_v);
+    // a literal the prime walk did not see (a default argument
+    // expanded at this call site) registers here; exits lowered
+    // before this point do not release it
+    let slot = lit
+        .slot
+        .or_else(|| (!ctx.is_main_fn).then(|| stake_slot(ctx)));
+    if let Some(slot) = slot {
+        ctx.f.append_void(
+            ssa::BlockId(0),
+            InstKind::Store(Operand::Value(v), Operand::Value(slot), 0),
+        );
+    }
     ctx.cur_block = saved_block;
-    ctx.regex_lit_cache.insert(key, v);
+    ctx.regex_lit_cache.insert(
+        key,
+        RegexLit {
+            slot,
+            value: Some(v),
+        },
+    );
     Operand::Value(v)
 }
 
