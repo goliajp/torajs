@@ -98,19 +98,7 @@ pub(crate) fn lower_any_slot(ctx: &mut LowerCtx<'_>, aid: ExprId) -> (Operand, b
     // array answering as `c.valueOf()` is what named it). The
     // shared answer peels casts, and it asks AFTER the lower so
     // the owned-member-read records exist.
-    //
-    // A regex literal is the one shape where this site differs:
-    // `lower_expr` hands back the fn-scope LICM-cached RegExp
-    // (hoisted compile, shared by every occurrence of the same
-    // `(pattern, flags)` pair), so the box must take its own
-    // reference or the post-call dec frees the cached cell out
-    // from under the second occurrence. `new RegExp(...)` stays
-    // a per-call fresh temp (Expr::New — not matched here).
-    let is_borrow = !ctx.expr_is_fresh_owned(aid)
-        || matches!(
-            ctx.ast.get_expr(ctx.peel_as_wrappers(aid)),
-            Expr::Regex { .. }
-        );
+    let is_borrow = !ctx.expr_is_fresh_owned(aid);
     if raw_ty == Type::Any {
         // An operand that is already an Any rides verbatim — the
         // runtime borrows argv, so nothing is boxed here. It can

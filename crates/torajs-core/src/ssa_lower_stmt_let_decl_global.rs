@@ -141,7 +141,7 @@ pub(crate) fn lower_global_init(
             let is_borrow = matches!(
                 ctx.ast.get_expr(init),
                 Expr::Ident(_) | Expr::Member { .. } | Expr::Index { .. }
-            );
+            ) || ctx.is_held_regex_lit(init);
             (ctx.box_owned_from_expr(init, init_val, is_borrow), true)
         } else {
             (init_val, converted)

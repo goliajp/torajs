@@ -143,6 +143,7 @@ impl<'a> LowerCtx<'a> {
                 self.ast, s, &mut scan,
             );
         }
+        crate::ssa_lower_lit::prime_regex_stakes(self, &scan.regexes);
         self.escape_captured_lets.extend(scan.captures);
         // Scoped to this body + the closures it constructs — a
         // same-named assignment in an unrelated scope must not

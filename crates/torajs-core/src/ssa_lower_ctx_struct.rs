@@ -302,21 +302,13 @@ pub(crate) struct LowerCtx<'a> {
     /// Push-loop pre-reserve state — see
     /// [`crate::ssa_lower_arr_prereserve::PreReserve`].
     pub(crate) prereserve: crate::ssa_lower_arr_prereserve::PreReserve,
-    /// V0.2 perf — fn-scope const RegExp LICM cache. Keyed by
-    /// `(pattern, flags)` literal pair; populated lazily at the
-    /// first `Expr::Regex { pattern, flags }` site within the fn.
-    /// The first occurrence hoists `__torajs_regex_compile(pat,
-    /// flags)` to the entry block (BlockId(0)); subsequent
-    /// occurrences with identical key reuse the SSA `ValueId`.
-    /// Mirrors V8/JSC hoist of regex literals out of hot loops —
-    /// `str-replace-100k` bench: -25.6% wall (hoisting alone
-    /// saves ~400 ns/iter of regex parse+compile+heap alloc).
-    /// Spec edge: ES §22.2.4.1 says `/x/g` evaluates fresh per
-    /// occurrence (lastIndex state), but `String.prototype.{replace,
-    /// match}` reset lastIndex internally — fn-scope sharing is
-    /// unobservable on the common surface. test262 regressions
-    /// are caught by the conformance gate.
-    pub(crate) regex_lit_cache: std::collections::HashMap<(String, String), ssa::ValueId>,
+    /// Fn-scope RegExp literal cache keyed by `(pattern, flags)`: the
+    /// first occurrence hoists the construction to the entry block
+    /// and later ones reuse its value; outside `main` the entry also
+    /// names the hidden local holding the frame's stake
+    /// ([`crate::ssa_lower_lit::lower_regex`]).
+    pub(crate) regex_lit_cache:
+        std::collections::HashMap<(String, String), crate::ssa_lower_lit::RegexLit>,
     /// The module-wide scans (dynobj-degraded and cross-type widened
     /// inits, builtin prototype patches) every body reads.
     pub(crate) scans: &'a crate::ssa_lower_ctx_state::ModuleScans,

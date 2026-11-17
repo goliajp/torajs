@@ -1,7 +1,7 @@
 //! The patched block of a `Promise.resolve` / `Promise.reject` call:
 //! the any-lane method call against the boxed ctor cell.
 
-use crate::ast::{Expr, ExprId};
+use crate::ast::ExprId;
 use crate::ssa::{BlockId, InstKind, Operand, Type};
 use crate::ssa_lower::LowerCtx;
 
@@ -46,11 +46,7 @@ pub(super) fn lower_patched_call(
             // Same question the Any arm above already asks the
             // shared way — and the shared answer reads through the
             // casts a roster of AST shapes cannot (rotation 572).
-            let is_borrow = !ctx.expr_is_fresh_owned(aid)
-                || matches!(
-                    ctx.ast.get_expr(ctx.peel_as_wrappers(aid)),
-                    Expr::Regex { .. }
-                );
+            let is_borrow = !ctx.expr_is_fresh_owned(aid);
             let boxed = ctx.box_owned_from_expr(aid, *op, is_borrow);
             drops.push(boxed);
             boxed

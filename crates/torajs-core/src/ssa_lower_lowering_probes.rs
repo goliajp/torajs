@@ -145,6 +145,9 @@ impl<'a> LowerCtx<'a> {
         if crate::ssa_lower_call_template_object::is_template_object_call(self.ast, eid) {
             return false;
         }
+        if let Some(owner) = self.regex_lit_owner(eid) {
+            return owner != crate::ssa_lower_regex_lit_owner::RegexLitOwner::FnHeldSingleton;
+        }
         !matches!(
             self.ast.get_expr(eid),
             Expr::Ident(_) | Expr::This | Expr::String(_)

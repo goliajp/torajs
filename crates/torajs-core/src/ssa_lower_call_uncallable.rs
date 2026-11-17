@@ -11,7 +11,7 @@
 //! `Type::is_uncallable_value` predicate as the checker — single
 //! source, no drift.
 
-use crate::ast::{Expr, ExprId};
+use crate::ast::ExprId;
 use crate::ssa::{InstKind, Operand, Type as SsaType};
 use crate::ssa_lower::LowerCtx;
 use crate::ssa_lower_any_method_call::pack_any_argv;
@@ -33,13 +33,8 @@ pub(crate) fn try_lower(
     // fn-scope LICM-cached regex literal) don't own their value —
     // the box takes its own reference, exactly the argv discipline
     // in `pack_any_argv`, and asked the same way: the shared answer
-    // reads through casts, which a roster of AST shapes cannot
-    // (rotation 572). Regex stays this family's one difference.
-    let is_borrow = !ctx.expr_is_fresh_owned(callee)
-        || matches!(
-            ctx.ast.get_expr(ctx.peel_as_wrappers(callee)),
-            Expr::Regex { .. }
-        );
+    // reads through casts, which a roster of AST shapes cannot.
+    let is_borrow = !ctx.expr_is_fresh_owned(callee);
     let recv = ctx.box_owned_from_expr(callee, raw, is_borrow);
     // Rotation 550 — the box is ours; park it across the arguments'
     // lowers so their throw paths release it.
