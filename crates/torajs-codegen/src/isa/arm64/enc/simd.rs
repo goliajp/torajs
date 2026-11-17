@@ -63,6 +63,12 @@ pub fn fcvtzs_v2d(rd: Fpr, rn: Fpr) -> u32 {
     0x4EE1_B800 | (rn.idx() << 5) | rd.idx()
 }
 
+/// SCVTF Vd.2D, Vn.2D — each signed i64 lane to f64, rounding by
+/// FPCR (vector, integer source, Q=1, sz=1). Base = 0x4E61_D800.
+pub fn scvtf_v2d(rd: Fpr, rn: Fpr) -> u32 {
+    0x4E61_D800 | (rn.idx() << 5) | rd.idx()
+}
+
 /// FRINTZ Vd.2D, Vn.2D — each f64 lane rounded toward zero, kept as
 /// f64. ARM ARM C7.2.150 (Q=1, sz=1). Base = 0x4EE1_9800.
 pub fn frintz_v2d(rd: Fpr, rn: Fpr) -> u32 {
@@ -201,6 +207,8 @@ mod tests {
     //   fdiv v1.2d, v2.2d, v3.2d  6e63fc41
     //   fadd v1.2d, v2.2d, v3.2d  4e63d441
     //   fcvtzs v1.2d, v2.2d     4ee1b841
+    //   scvtf v0.2d, v0.2d      4e61d800
+    //   scvtf v1.2d, v1.2d      4e61d821
     //   dup  v1.2d, v2.d[0]     4e080441
     //   mov  v5.d[1], v6.d[0]   6e1804c5
     //   frintz v1.2d, v2.2d     4ee19841
@@ -230,6 +238,8 @@ mod tests {
         assert_eq!(fdiv_v2d(Fpr::V1, Fpr::V2, Fpr::V3), 0x6E63_FC41);
         assert_eq!(fadd_v2d(Fpr::V1, Fpr::V2, Fpr::V3), 0x4E63_D441);
         assert_eq!(fcvtzs_v2d(Fpr::V1, Fpr::V2), 0x4EE1_B841);
+        assert_eq!(scvtf_v2d(Fpr::V0, Fpr::V0), 0x4E61_D800);
+        assert_eq!(scvtf_v2d(Fpr::V1, Fpr::V1), 0x4E61_D821);
         assert_eq!(dup_2d_d(Fpr::V1, Fpr::V2), 0x4E08_0441);
         assert_eq!(ins_d1_d0(Fpr::V5, Fpr::V6), 0x6E18_04C5);
     }
