@@ -161,3 +161,54 @@ fn each_body_names_only_its_kernels() {
 fn literals_are_quoted() {
     assert_eq!(quoted("\t a\"\\\n\x0C\r"), r#""\t a\"\\\n\f\r""#);
 }
+
+/// The constructor head every class had before a run-time label was
+/// converted ahead of the options.
+const OLD_CTOR_HEAD: &str = r#"  constructor(label: string = "utf-8", options?: any) {
+    if (options != null && typeof options !== "object" && typeof options !== "function") {
+      throw new TypeError("The \"options\" argument must be of type object.");
+    }
+    this.#fatal = options != null && options.fatal ? true : false;
+    this.#ignoreBOM = options != null && options.ignoreBOM ? true : false;
+"#;
+
+/// A class body assembled around [`OLD_CTOR_HEAD`].
+fn old_body(fields: &str, ctor: &str, decode: &str) -> String {
+    [
+        fields!(),
+        fields,
+        OLD_CTOR_HEAD,
+        ctor,
+        "  }\n",
+        decode_head!(),
+        decode,
+        "  }\n",
+        tail!(),
+    ]
+    .concat()
+}
+
+#[test]
+fn only_a_run_time_label_converts_before_the_options() {
+    let utf8 = old_body(
+        "  #state: any = new Uint8Array(6);\n",
+        concat!(
+            "    if (!__torajs_text_label_is_utf8(label)) {\n      ",
+            reject!(),
+            "\n    }\n"
+        ),
+        "    return __torajs_text_decode(input, this.#state, flags);\n",
+    );
+    assert_eq!(body(&Labels::Utf8), utf8);
+    let found = vec![
+        ("latin1".to_string(), Encoding::Windows1252),
+        ("sjis".to_string(), Encoding::ShiftJis),
+    ];
+    let (fields, ctor, decode) = literal(&found);
+    let want = old_body(fields, &ctor, &decode);
+    assert_eq!(body(&Labels::Literal(found)), want);
+    let rt = body(&Labels::Runtime);
+    let head = concat!(ctor_sig!(), "    label = `${label}`;\n", ctor_opts!());
+    assert!(rt.contains(head));
+    assert!(!want.contains("`${label}`"));
+}

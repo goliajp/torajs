@@ -35,10 +35,16 @@ macro_rules! fields {
     };
 }
 
-macro_rules! ctor_head {
+macro_rules! ctor_sig {
     () => {
         r#"  constructor(label: string = "utf-8", options?: any) {
-    if (options != null && typeof options !== "object" && typeof options !== "function") {
+"#
+    };
+}
+
+macro_rules! ctor_opts {
+    () => {
+        r#"    if (options != null && typeof options !== "object" && typeof options !== "function") {
       throw new TypeError("The \"options\" argument must be of type object.");
     }
     this.#fatal = options != null && options.fatal ? true : false;
@@ -90,7 +96,8 @@ macro_rules! tail {
 pub(super) const UTF8: &str = concat!(
     fields!(),
     "  #state: any = new Uint8Array(6);\n",
-    ctor_head!(),
+    ctor_sig!(),
+    ctor_opts!(),
     "    if (!__torajs_text_label_is_utf8(label)) {\n      ",
     reject!(),
     "\n    }\n  }\n",
@@ -98,6 +105,12 @@ pub(super) const UTF8: &str = concat!(
     "    return __torajs_text_decode(input, this.#state, flags);\n  }\n",
     tail!(),
 );
+
+/// A label read at run time converts to a string once, before the
+/// options are read (WebIDL converts the arguments in order); the
+/// template literal is ToString, so a Symbol label is a TypeError. A
+/// literal or omitted label is a string already.
+const LABEL_FIRST: &str = "    label = `${label}`;\n";
 
 /// The constructor of a `TextDecoder` accepts the encoding.
 fn accepted(e: Encoding) -> bool {
@@ -202,7 +215,11 @@ pub(super) fn body(labels: &Labels) -> Cow<'static, str> {
     };
     let mut s = String::from(fields!());
     s.push_str(fields);
-    s.push_str(ctor_head!());
+    s.push_str(ctor_sig!());
+    if *labels == Labels::Runtime {
+        s.push_str(LABEL_FIRST);
+    }
+    s.push_str(ctor_opts!());
     s.push_str(&ctor);
     s.push_str("  }\n");
     s.push_str(decode_head!());
