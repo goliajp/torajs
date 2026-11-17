@@ -133,6 +133,13 @@ fn client_hellos_the_server_refuses() {
         DecodeError,
         50,
     );
+    // an empty key_exchange, out of the range <1..2^16-1> (§4.2.8): a
+    // message that cannot be parsed is a decode_error (§6)
+    refused(
+        &changed(|_, e| set(e, 51, vec![0, 4, 0, 0x1d, 0, 0])),
+        DecodeError,
+        50,
+    );
     // a suite list of an odd length
     refused(
         &changed(|h, _| {

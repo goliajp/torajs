@@ -60,9 +60,13 @@
           "-e",
           "too small x448 key share",
           "-e",
-          "x448 key share of \"1\""
+          "x448 key share of \"1\"",
+          "-x",
+          "empty x25519 key share",
+          "-X",
+          "received \"decode_error\""
         ],
-        "comment": "excluded subtests: X448 is not implemented"
+        "comment": "excluded subtests: X448 is not implemented; expected failure: an empty key_exchange is out of the range <1..2^16-1> of RFC 8446 section 4.2.8, a message that cannot be parsed, which section 6 answers with decode_error; the script expects illegal_parameter"
       },
       {
         "name": "test-tls13-ecdhe-curves.py",
