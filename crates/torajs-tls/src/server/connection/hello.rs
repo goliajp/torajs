@@ -152,7 +152,7 @@ fn retry<H: HashAlgorithm>(
     let mut len = plain_record(room, &mut transcript, |w| {
         messages::server_hello(w, &request)
     })?;
-    len += compat_ccs(&mut link.ccs_sent, hello, &mut room[len..])?;
+    len += compat_ccs(&mut link.ccs_sent, &mut room[len..])?;
     link.send.commit(len);
     link.hello_retried = true;
     link.suite = Some(suite.cipher_suite());
@@ -237,7 +237,7 @@ fn respond<'c, H: HashAlgorithm>(
     let mut len = plain_record(room, &mut transcript, |w| {
         messages::server_hello(w, &server_hello)
     })?;
-    len += compat_ccs(&mut link.ccs_sent, hello, &mut room[len..])?;
+    len += compat_ccs(&mut link.ccs_sent, &mut room[len..])?;
 
     let handshake = EarlySecret::<H>::new().into_handshake_secret(shared.as_bytes());
     let hello_hash = transcript.hash();
@@ -326,10 +326,12 @@ fn plain_record<H: HashAlgorithm>(
 }
 
 /// Writes the dummy `change_cipher_spec` right after the server's first
-/// handshake message when the client asked for the middlebox
-/// compatibility mode with a non-empty `legacy_session_id` (§D.4).
-fn compat_ccs(sent: &mut bool, hello: &ClientHello<'_>, room: &mut [u8]) -> Result<usize, Error> {
-    if *sent || hello.session_id.is_empty() {
+/// handshake message, whatever the client's `legacy_session_id`: §D.4
+/// lets either side send it during the handshake, and §5 has the client
+/// drop it, so it costs six bytes and keeps middleboxes that expect it
+/// from cutting the connection.
+fn compat_ccs(sent: &mut bool, room: &mut [u8]) -> Result<usize, Error> {
+    if *sent {
         return Ok(0);
     }
     room.get_mut(..CCS_RECORD.len())

@@ -62,11 +62,11 @@ pub const RECOMMENDED_BUFFER_LEN: usize = 2 * MIN_BUFFER_LEN;
 /// its most preferred group in which the client sent a key share (else
 /// it asks for one with a `HelloRetryRequest`), the first scheme of its
 /// key the client accepts, and its most preferred ALPN protocol the
-/// client lists. When the client's `legacy_session_id` is not empty, the
-/// dummy `change_cipher_spec` of the middlebox compatibility mode goes
-/// out right after the server's first handshake message (§D.4); the
-/// client's are dropped from its first `ClientHello` up to its
-/// `Finished` (§5). The server accepts no 0-RTT data: when the client
+/// client lists. The dummy `change_cipher_spec` of the middlebox
+/// compatibility mode goes out right after the server's first handshake
+/// message, whether or not the client's `legacy_session_id` is empty
+/// (§D.4); the client's are dropped from its first `ClientHello` up to
+/// its `Finished` (§5). The server accepts no 0-RTT data: when the client
 /// offers it, its 0-RTT records are skipped, up to 16 384 bytes of
 /// fragments (§4.2.10). The server's whole first flight is written at once,
 /// in records no longer than the client's `record_size_limit` allows
