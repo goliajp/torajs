@@ -279,6 +279,30 @@ fn class_body(p: &Parts) -> String {
     .concat()
 }
 
+/// A `TextDecoderStream` class body for `labels`, from its opening brace
+/// through its constructor's label and option steps, with `fields` past
+/// the decoder's; it ends declaring `dec`, the decode dispatch as a
+/// function of `input` and `flags`, for the constructor to go on with.
+pub(super) fn stream_head(labels: &Labels, fields: &str) -> String {
+    let p = parts(labels);
+    [
+        fields!(),
+        p.fields,
+        fields,
+        ctor_sig!(),
+        p.pre,
+        ctor_opts!(),
+        &p.ctor,
+        "    const dec = (input: any, n: number): string => {\n",
+        // the closure's parameter can lower as a dynamic value, which a
+        // kernel's number argument does not take without a conversion
+        "    const flags: number = +n;\n",
+        &p.decode,
+        "    };\n",
+    ]
+    .concat()
+}
+
 /// The name `encoding` answers.
 fn lower_name(e: Encoding) -> String {
     e.name().to_ascii_lowercase()

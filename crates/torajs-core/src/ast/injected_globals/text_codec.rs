@@ -73,6 +73,13 @@ pub(super) const DECODER: Iface = Iface {
     body: decoder::UTF8,
 };
 
+/// The `TextDecoderStream` class body up to its constructor's decode
+/// dispatch `dec`, by the labels the program constructs it with
+/// ([`decoder::stream_head`]), followed by `tail`.
+pub(super) fn decoder_stream_body(ast: &Ast, name: &str, fields: &str, tail: &str) -> String {
+    decoder::stream_head(&decoder::labels(ast, name, false), fields) + tail
+}
+
 /// Run only for a program that spells the class's name or its hidden
 /// binding (the entry scan of `injected_globals`).
 #[inline(never)]

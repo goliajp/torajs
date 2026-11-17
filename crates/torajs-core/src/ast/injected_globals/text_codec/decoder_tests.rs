@@ -214,6 +214,36 @@ fn only_a_run_time_label_converts_before_the_options() {
 }
 
 #[test]
+fn a_stream_head_is_the_decoder_head_with_its_dispatch_as_dec() {
+    let found = vec![("sjis".to_string(), Encoding::ShiftJis)];
+    for labels in [Labels::Utf8, Labels::Literal(found), Labels::Runtime] {
+        let head = stream_head(&labels, "  #t: any;\n");
+        let p = parts(&labels);
+        let want = [
+            fields!(),
+            p.fields,
+            "  #t: any;\n",
+            ctor_sig!(),
+            p.pre,
+            ctor_opts!(),
+            &p.ctor,
+        ]
+        .concat();
+        assert!(head.starts_with(&want), "{labels:?}");
+        let dec = [
+            "    const dec = (input: any, n: number): string => {\n",
+            "    const flags: number = +n;\n",
+            &p.decode,
+            "    };\n",
+        ]
+        .concat();
+        assert_eq!(&head[want.len()..], dec, "{labels:?}");
+        // the dispatch reads nothing of the `decode` method's head
+        assert!(!head.contains("stream"), "{labels:?}");
+    }
+}
+
+#[test]
 fn the_utf8_class_is_its_parts() {
     assert_eq!(class_body(&parts(&Labels::Utf8)), UTF8);
 }

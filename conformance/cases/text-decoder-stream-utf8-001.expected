@@ -1,0 +1,5 @@
+whole utf-8 false false "héllo 😀 w€rld" | done
+threes utf-8 false false "hé" | "llo" | " " | "😀 " | "w" | "€rl" | "d" | done
+bom utf-8 false false "a" | done
+bom-kept utf-8 false true "﻿a" | done
+fatal utf-8 true false "a" | rerr TypeError

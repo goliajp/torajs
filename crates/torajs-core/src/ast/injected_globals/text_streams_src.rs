@@ -81,3 +81,58 @@ class $TES {
   }
 }
 "#;
+
+/// The fields a `TextDecoderStream` keeps past a decoder's.
+pub(super) const DECODER_FIELDS: &str = "  #t: __TSStream;\n";
+
+/// The rest of `TextDecoderStream`, declared as `$TDS`, after its
+/// constructor's label and option steps and its decode dispatch `dec`
+/// (the decoder's, `text_codec::decoder_stream_body`). Each instance has
+/// its own decoder state; a chunk decodes in streaming mode, and the
+/// flush decodes what is left without it.
+pub(super) const DECODER_TAIL_SRC: &str = r#"    const f: number = (this.#fatal ? 1 : 0) + (this.#ignoreBOM ? 2 : 0);
+    this.#t = __ts_setup(
+      (chunk: any, t: __TSStream): void => {
+        // the kernel reads undefined as no input, which is no BufferSource here
+        if (chunk === undefined) {
+          throw new TypeError("The chunk is not an ArrayBuffer or an ArrayBufferView");
+        }
+        const s: string = dec(chunk, f + 4);
+        if (s !== "") {
+          __ts_enqueue(t, s);
+        }
+      },
+      (t: __TSStream): void => {
+        const s: string = dec(undefined, f);
+        if (s !== "") {
+          __ts_enqueue(t, s);
+        }
+      },
+    );
+  }
+  get encoding(): string {
+    return this.#encoding;
+  }
+  get fatal(): boolean {
+    return this.#fatal;
+  }
+  get ignoreBOM(): boolean {
+    return this.#ignoreBOM;
+  }
+  get readable(): $RSTREAM<any> {
+    return this.#t.readable;
+  }
+  get writable(): $WSTREAM<any> {
+    return this.#t.writable;
+  }
+  static {
+    for (const n of ["encoding", "fatal", "ignoreBOM", "readable", "writable"]) {
+      Object.defineProperty($TDS.prototype, n, { enumerable: true });
+    }
+    Object.defineProperty($TDS.prototype, Symbol.toStringTag, {
+      value: "TextDecoderStream",
+      configurable: true,
+    });
+  }
+}
+"#;

@@ -1,0 +1,5 @@
+utf16le utf-16le "h" | "i" | "😀" | done
+utf16le-odd utf-16le "h" | "�" | done
+utf16le-bom utf-16le "a" | done
+sjis shift_jis "あ" | "いA" | done
+sjis-fatal shift_jis "A" | rerr TypeError

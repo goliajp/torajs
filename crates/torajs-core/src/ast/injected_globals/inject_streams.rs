@@ -100,8 +100,8 @@ pub(super) fn inject(ast: &mut Ast, signal: Option<&'static str>) -> Vec<&'stati
     };
     // a transform stream's two sides are a readable and a writable
     // stream, and a text stream is a transform stream set up
-    let enc = read(T_ENC);
-    let transform = read(T_STREAM) || read(T_CTL) || enc;
+    let (enc, dec) = (read(T_ENC), read(T_DEC));
+    let transform = read(T_STREAM) || read(T_CTL) || enc || dec;
     let readable = transform || read(R_STREAM) || read(R_READER) || read(R_CTL);
     let writable = transform || read(W_STREAM) || read(W_WRITER) || read(W_CTL);
     let (count, byte) = (read(COUNT), read(BYTE));
@@ -166,18 +166,10 @@ pub(super) fn inject(ast: &mut Ast, signal: Option<&'static str>) -> Vec<&'stati
             .replace("$RSTREAM", rs)
             .replace("$WSTREAM", ws);
         src.push_str(&api);
-        let enc = enc.then(|| Binding::of(ast, T_ENC, "__TextEncoderStream"));
-        if enc.is_some() {
-            src.push_str(&text::TS_SETUP_SRC.replace("$TCTL", c.class));
-        }
-        if let Some(e) = &enc {
-            let s = (text::ENCODER_SRC.replace("$TES", e.class))
-                .replace("$RSTREAM", rs)
-                .replace("$WSTREAM", ws);
-            src.push_str(&s);
-        }
+        let (text, text_classes) = text_streams(ast, (enc, dec), c.class, rs, ws);
+        src.push_str(&text);
         classes.extend([t, c]);
-        classes.extend(enc);
+        classes.extend(text_classes);
     }
     src.push_str(&pipe_ops);
     for (on, name, hidden, kind_src, slot) in [
@@ -219,6 +211,35 @@ pub(super) fn inject(ast: &mut Ast, signal: Option<&'static str>) -> Vec<&'stati
         .collect();
     super::streams_ann::drop_args(ast, &plain);
     classes.iter().map(|b| b.class).collect()
+}
+
+/// The text stream classes the program reads (`TextEncoderStream`,
+/// `TextDecoderStream`), set up over the transform group whose
+/// controller class is declared as `ctl` and whose sides as `rs` and
+/// `ws`, with their bindings.
+fn text_streams(
+    ast: &Ast,
+    (enc, dec): (bool, bool),
+    ctl: &str,
+    rs: &str,
+    ws: &str,
+) -> (String, Vec<Binding>) {
+    let enc = enc.then(|| Binding::of(ast, T_ENC, "__TextEncoderStream"));
+    let dec = dec.then(|| Binding::of(ast, T_DEC, "__TextDecoderStream"));
+    let mut src = String::new();
+    if enc.is_some() || dec.is_some() {
+        src.push_str(&text::TS_SETUP_SRC.replace("$TCTL", ctl));
+    }
+    if let Some(e) = &enc {
+        src.push_str(&text::ENCODER_SRC.replace("$TES", e.class));
+    }
+    if let Some(d) = &dec {
+        let tail = text::DECODER_TAIL_SRC.replace("$TDS", d.class);
+        let body = super::text_codec::decoder_stream_body(ast, T_DEC, text::DECODER_FIELDS, &tail);
+        src.push_str(&format!("\nclass {} {body}\n", d.class));
+    }
+    let src = (src.replace("$RSTREAM", rs)).replace("$WSTREAM", ws);
+    (src, enc.into_iter().chain(dec).collect())
 }
 
 /// The pipe methods the program spells, for the readable class, and the
@@ -532,6 +553,25 @@ mod tests {
         for n in ["TextDecoderStream", "AbortSignal", "CountQueuingStrategy"] {
             assert!(!toplevel_binds(&ast, n), "{n}");
         }
+    }
+
+    #[test]
+    fn a_text_decoder_stream_brings_only_itself_besides_the_group() {
+        let (classes, ast) = injected("console.log(typeof TextDecoderStream);\n");
+        assert_eq!(classes.len(), 9);
+        for n in ["TransformStream", "TextDecoderStream", "__ts_setup"] {
+            assert!(toplevel_binds(&ast, n), "{n}");
+        }
+        for n in ["TextEncoderStream", "TextDecoder", "AbortSignal"] {
+            assert!(!toplevel_binds(&ast, n), "{n}");
+        }
+        // declared beside a program's own class of the name
+        let src = "class TextDecoderStream {}\nconsole.log(globalThis.TextDecoderStream, new TextEncoderStream());\n";
+        let (classes, ast) = injected(src);
+        assert!(classes.contains(&"__TextDecoderStream"));
+        assert!(classes.contains(&"TextEncoderStream"));
+        assert!(toplevel_binds(&ast, "__TextDecoderStream"));
+        assert_eq!(news_count(&ast, "$TCTL"), 0);
     }
 
     #[test]
