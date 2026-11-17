@@ -4,29 +4,15 @@
 use std::cell::RefCell;
 use std::rc::Rc;
 
-use torajs_syscall::spawn::PollFd;
 use torajs_syscall::{monotonic_hz, monotonic_ticks};
 
 use crate::registry::client::{Arrival, BodyOutcome, Failure, Outcome, Request};
 use crate::registry::{Event, Registry};
+use crate::test_pump::pump;
 
-/// One wait as the host loop makes it, the module waiting or not.
+/// One wait, the module waiting or not.
 fn step(reg: &mut Registry, waiting: bool) -> bool {
-    let mut fds: Vec<PollFd> = Vec::new();
-    let limit = reg.arm(waiting, |fd, events| {
-        fds.push(PollFd {
-            fd,
-            events,
-            revents: 0,
-        });
-        (fds.len() - 1) as u32
-    });
-    if fds.is_empty() && limit < 0 {
-        return false;
-    }
-    torajs_syscall::spawn::poll_for(&mut fds, limit).unwrap();
-    reg.dispatch(|slot| fds[slot as usize].revents);
-    true
+    pump(reg, waiting, false, -1)
 }
 
 fn far() -> u64 {
@@ -251,26 +237,19 @@ fn a_body_that_ends_with_its_head_waits_for_its_sink() {
     let id = reg.request(req, sink(&got));
     // send the request, never reading while the answer is not all there
     while req_in.try_recv().is_err() {
-        let mut fds: Vec<PollFd> = Vec::new();
-        reg.arm(false, |fd, events| {
-            fds.push(PollFd {
-                fd,
-                events,
-                revents: 0,
-            });
-            (fds.len() - 1) as u32
-        });
-        torajs_syscall::spawn::poll_for(&mut fds, 10).unwrap();
-        reg.dispatch(|slot| fds[slot as usize].revents);
+        pump(&mut reg, false, false, 10);
     }
     go.send(()).unwrap();
     let _stream = peer.join().unwrap();
-    // the head, the body and the end come in one read
+    // the head, the body and the end may come in one read or several
     complete(&mut reg, false);
     let Some(Ok(Arrival::Head(msg))) = got.borrow_mut().take() else {
         panic!("the head alone");
     };
     assert!(msg.body.is_empty());
+    while reg.has_wants(false) {
+        assert!(step(&mut reg, false));
+    }
     assert!(!reg.has_wants(false), "an ended body waits on nothing");
     let body: GotBody = Rc::default();
     assert!(reg.attach_body(id, body_sink(&body)).is_none());

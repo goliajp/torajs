@@ -17,7 +17,7 @@
 //! | [`ServerName`], [`DnsName`] | the name a client expects, and [`Cert::verify_is_valid_for_name`] to match it (RFC 9525 §6) |
 //! | [`NameConstraints`] | the name constraints extension and its check over a certificate's names (RFC 5280 §4.2.1.10) |
 //! | [`TrustAnchor`] | a trusted subject name, public key and optional name constraints (RFC 5280 §6.1.1 (d)) |
-//! | [`Verifier`] | certification path building and validation for TLS server certificates, with work limits set by a [`Budget`]; a valid path comes back as a [`VerifiedPath`] |
+//! | [`Verifier`] | certification path building and validation for TLS server and client certificates, with work limits set by a [`Budget`]; a valid path comes back as a [`VerifiedPath`] |
 //! | [`UnixTime`] | seconds since the Unix epoch, parsed from `UTCTime` and `GeneralizedTime` as RFC 5280 §4.1.2.5 profiles them |
 //! | [`Error`] | why an input was rejected |
 //!

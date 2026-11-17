@@ -36,6 +36,20 @@ impl Checker {
     }
 }
 
+/// The type a value of type `t` settles with (§27.2.1.3.2: a promise
+/// adopts the promise it is resolved with, so one level is all a
+/// settled value shows). Nullish members settle as themselves.
+pub(crate) fn settled_type(t: Type) -> Type {
+    match t {
+        Type::Promise(v) => settled_type(*v),
+        Type::Nullable(v, n) => {
+            Type::union_of(std::iter::once(settled_type(*v)).chain(n.types().iter().cloned()))
+        }
+        Type::Union(ms) => Type::union_of(ms.into_iter().map(settled_type)),
+        t => t,
+    }
+}
+
 /// The object types an await may answer as themselves: each lowers to
 /// a value whose header tells a promise cell apart, or to a function.
 pub(crate) fn settles_as_object(ty: &Type) -> bool {

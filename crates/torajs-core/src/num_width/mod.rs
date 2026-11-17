@@ -67,7 +67,7 @@ mod pipeline;
 mod promise_entry;
 mod promise_taint;
 mod sentinel_hof;
-mod sentinel_member_reads;
+pub(crate) mod sentinel_member_reads;
 mod sentinel_tables;
 mod slot_abi;
 mod slot_key;

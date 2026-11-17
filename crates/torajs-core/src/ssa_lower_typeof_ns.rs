@@ -94,6 +94,11 @@ pub(crate) fn try_member_typeof(ctx: &LowerCtx<'_>, expr: ExprId) -> Option<&'st
     // name's answer. Guessing "function" for the rest made `typeof
     // globalThis.B` answer function for any name (rotation 635).
     if ns == "globalThis" {
+        // a program binding of `globalThis` is an ordinary object whose
+        // member answers for itself
+        if crate::ssa_lower_typeof::program_binds(ctx, ns) {
+            return None;
+        }
         return crate::globals_table::builtin_global_typeof(member_name);
     }
     if let Some(s) = classify_ns_member(ns, member_name) {

@@ -103,7 +103,20 @@ pub(crate) fn is_undef_f64_source(ctx: &LowerCtx<'_>, eid: ExprId) -> bool {
         // one bits compare; blanket-true for every `number` field
         // would instead arm the ToNumber step on arithmetic that can
         // never see a sentinel.
-        Expr::Member { name, .. } => field_may_hold(ctx, name),
+        //
+        // An await whose operand is no promise hands the operand
+        // straight back (§27.7.5.3 over PromiseResolve of a
+        // non-thenable), bits unchanged, so it answers whatever the
+        // operand answers.
+        Expr::Member { name, .. } => {
+            field_may_hold(ctx, name)
+                || crate::num_width::sentinel_member_reads::awaited_plain_operand(
+                    ctx.ast,
+                    ctx.expr_types,
+                    eid,
+                )
+                .is_some_and(|op| is_undef_f64_source(ctx, op))
+        }
         // The value-transparent wrappers — the same set the 11-A1
         // escape visitor names in `collect_value_flow_idents`. What
         // comes out is what went in, so the question passes straight

@@ -105,7 +105,8 @@ pub enum Error {
     /// `cA` set.
     RootNotCa,
     /// A certificate in the path has an extended key usage extension
-    /// without `id-kp-serverAuth`.
+    /// without the purpose validated for: `id-kp-serverAuth` for a server
+    /// certificate, `id-kp-clientAuth` for a client certificate.
     RequiredEkuNotFound,
     /// More intermediate certificates follow a CA certificate in the path
     /// than its `pathLenConstraint` allows (RFC 5280 §4.2.1.9).

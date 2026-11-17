@@ -50,14 +50,20 @@ pub(crate) fn take_test_pattern<'a>(
     })
 }
 
-/// For `tr build`, which takes the flags from `tr test` (they are not
-/// in its help): whether `args[*i]` was one, and `Err` with the exit
-/// code once it printed why its pattern was refused.
+/// For `tr build`, which takes the flags from `tr test`, and `--bench`
+/// from `tr bench` (they are not in its help): whether `args[*i]` was
+/// one, and `Err` with the exit code once it printed why its pattern
+/// was refused.
 pub(crate) fn take_for_build(
     args: &[String],
     i: &mut usize,
     into: &mut TestPatterns,
 ) -> Result<bool, ExitCode> {
+    if args.get(*i).is_some_and(|a| a == "--bench") {
+        into.set_bench();
+        *i += 1;
+        return Ok(true);
+    }
     match take_test_pattern(args, i, into) {
         None => Ok(false),
         Some(Ok(_)) => Ok(true),

@@ -14,6 +14,7 @@ use crate::ast::ExprId;
 use crate::iface_witness::{get_face, lit_thunk, set_face};
 use crate::ssa::{InstKind, Operand, StructId, Type};
 use crate::ssa_lower::LowerCtx;
+use crate::ssa_lower_call_vtable_dispatch::cell_guard;
 
 mod reflect;
 pub(crate) use reflect::{lower_reflect_arg, refuse_reflection, refuse_spread};
@@ -167,14 +168,25 @@ pub(crate) fn emit_face_call(
         &args[..n],
         &mut argv[1..=n],
     );
-    let r = crate::ssa_lower_call_vtable_dispatch::emit_vtable_call(ctx, slot, sig, ret_ty, argv);
+    let written = match eid {
+        Some(e) => crate::ssa_lower_call_vtable_dispatch::written_args(ctx, e, args, 0),
+        None => Some(args.len()),
+    };
+    let miss = written.map(|w| cell_guard::Miss::Method(face, 1..1 + w.min(n)));
+    let r = crate::ssa_lower_call_vtable_dispatch::emit_vtable_call(
+        ctx,
+        (slot, sig),
+        ret_ty,
+        argv,
+        miss,
+    );
     if face_may_throw(ctx, iface, face) {
         ctx.emit_throw_check(None);
     }
     for (op, ty) in coerced {
         ctx.emit_drop_value(op, ty);
     }
-    Some(Operand::Value(r))
+    Some(r)
 }
 
 /// The parameter types the arguments of a `face` call bind, past the

@@ -128,11 +128,13 @@ pub fn inject_web_globals(ast: &mut Ast) {
     // the injected event and abort classes build DOMExceptions through
     // the factory
     let (mut platform, mut signal) = (Vec::new(), None);
-    // a Request's signal is an AbortSignal
-    let request_signal = request && inject_request::wants_signal(ast);
+    // a Request's signal is an AbortSignal, and so is a writable
+    // stream controller's
+    let abort = (request && inject_request::wants_signal(ast))
+        || (streams && inject_streams::wants_signal(ast));
     let message = message.then(|| inject_message::Want::of(ast)).flatten();
-    if event || request_signal || message.is_some() {
-        (platform, signal) = inject_event::inject(ast, request_signal, message.as_ref());
+    if event || abort || message.is_some() {
+        (platform, signal) = inject_event::inject(ast, abort, message.as_ref());
         dom |= !platform.is_empty();
     }
     // an entry made from a Blob is a File, which the Blob injection
@@ -212,6 +214,15 @@ pub(super) fn reads_through_global_object(ast: &Ast, name: &str) -> bool {
 pub(super) fn read_free(ast: &Ast, name: &str) -> bool {
     reads_through_global_object(ast, name)
         || (super::free_vars::free_vars_of_body(ast, &[], &ast.stmts).iter()).any(|n| n == name)
+}
+
+/// Some member read or string of the program is `name`.
+pub(super) fn spells_name(ast: &Ast, name: &str) -> bool {
+    ast.exprs.iter().any(|e| match e {
+        Expr::Member { name: n, .. } | Expr::OptChain { name: n, .. } => n == name,
+        Expr::String(s) => s == name,
+        _ => false,
+    })
 }
 
 /// Some class declaration anywhere in the program is named `name`: a
@@ -402,6 +413,7 @@ mod streams_pipe_src;
 mod streams_queue_src;
 mod streams_readable_api_src;
 mod streams_readable_src;
+mod streams_transform_src;
 mod streams_writable_api_src;
 mod streams_writable_src;
 mod structured_clone_src;

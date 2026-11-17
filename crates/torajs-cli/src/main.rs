@@ -1,6 +1,8 @@
 #[cfg(test)]
 mod accessor_override_check_tests;
 #[cfg(test)]
+mod any_block_receiving_ir_tests;
+#[cfg(test)]
 mod any_callee_twin_tests;
 mod builtin_units;
 #[cfg(test)]
@@ -10,6 +12,7 @@ mod check_desugar;
 mod closure_fn_param_store_tests;
 #[cfg(test)]
 mod closure_narrow_tests;
+mod cmd_bench;
 mod cmd_build;
 mod cmd_build_deny;
 mod cmd_build_dispatch_judge;
@@ -115,6 +118,8 @@ mod target_cpu;
 mod test_pattern_arg;
 mod usage;
 mod util;
+#[cfg(all(test, unix))]
+mod util_write_exec_tests;
 #[cfg(test)]
 mod value_class_census_tests;
 #[cfg(test)]
@@ -188,6 +193,7 @@ fn main() -> ExitCode {
         // one run of `tr watch`: build, report the imported files, exec
         Some("__watch-child") => cmd_watch::child(&args[1..]),
         Some("test") => cmd_test::run(&args[1..]),
+        Some("bench") => cmd_bench::run(&args[1..]),
         // one document's diagnostics for `tr lsp`, made apart from the server
         Some(lsp::isolate::COMMAND) => lsp::isolate::serve(&args[1..]),
         Some("lsp") => match lsp::run() {

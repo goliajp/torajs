@@ -251,25 +251,9 @@ fn build<F: ObjectFormat, I: isa::Complete + Glue>(
     };
     t.tick("link_to_exec_with_archives");
 
-    if let Err(e) = std::fs::write(output, &bytes) {
+    if let Err(e) = crate::util::write_executable(std::path::Path::new(output), &bytes) {
         eprintln!("write error: {e}");
         return ExitCode::from(1);
-    }
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        let mut perms = match std::fs::metadata(output) {
-            Ok(m) => m.permissions(),
-            Err(e) => {
-                eprintln!("stat error: {e}");
-                return ExitCode::from(1);
-            }
-        };
-        perms.set_mode(0o755);
-        if let Err(e) = std::fs::set_permissions(output, perms) {
-            eprintln!("chmod error: {e}");
-            return ExitCode::from(1);
-        }
     }
 
     std::mem::forget((ssa_module, bytes)); // the process exits next

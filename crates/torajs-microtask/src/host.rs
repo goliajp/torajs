@@ -32,8 +32,10 @@ use super::{
     __torajs_microtask_run_until_idle, __torajs_uncaught_job_threw, __torajs_uncaught_jobs_install,
 };
 
+mod io;
 mod stats;
 mod wait_set;
+pub use io::{__torajs_loop_io, __torajs_loop_io_turn, IoTurn};
 pub use wait_set::{__torajs_wait_set_add, __torajs_wait_set_revents, WaitSet};
 
 /// The fixed kind slots, run in this order.

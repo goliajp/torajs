@@ -12,8 +12,9 @@
 //! any-member lane, so a slot found here covers them all.
 
 use crate::ast::{ExprId, PropKey, mangle_key};
-use crate::ssa::{FuncId, Operand, Type, ValueId};
+use crate::ssa::{FuncId, Operand, Type};
 use crate::ssa_lower::LowerCtx;
+use crate::ssa_lower_call_vtable_dispatch::cell_guard::Miss;
 use crate::ssa_lower_call_vtable_dispatch::vd;
 
 /// One face's slot: its index, its method-table name, its owners.
@@ -136,7 +137,7 @@ pub(crate) fn emit_call(
     fid: FuncId,
     decl_fn: &str,
     argv: Vec<Operand>,
-) -> ValueId {
+) -> Operand {
     let sig = ctx.fn_sig_ids[&fid];
     // through a view that may hold rows answering other types the
     // typed call fits none of them; that stops the build
@@ -154,10 +155,16 @@ pub(crate) fn emit_call(
     if let Some(d) = open.and_then(|c| vd::decl(ctx, c, &slot.name, sig)) {
         let v = vd::call(ctx, d, argv, ret_ty);
         ctx.emit_throw_check(None);
-        return v;
+        return Operand::Value(v);
     }
-    let v =
-        crate::ssa_lower_call_vtable_dispatch::emit_vtable_call(ctx, slot.idx, sig, ret_ty, argv);
+    let miss = face_miss(&slot.name);
+    let v = crate::ssa_lower_call_vtable_dispatch::emit_vtable_call(
+        ctx,
+        (slot.idx, sig),
+        ret_ty,
+        argv,
+        miss,
+    );
     if crate::ssa_lower_call_vtable_dispatch::slot_may_throw(
         ctx,
         recv,
@@ -168,4 +175,14 @@ pub(crate) fn emit_call(
         ctx.emit_throw_check(None);
     }
     v
+}
+
+/// How a face call whose receiver is no cell writes the key instead:
+/// the any lane's [[Set]] of it, when the key is one the any lane looks
+/// up as written. A read has no such answer: the [[Get]] off a number
+/// is `undefined`, which the getter's typed answer cannot hold.
+fn face_miss(face: &str) -> Option<Miss<'_>> {
+    let key = face.strip_suffix("_set")?;
+    let lookup = crate::ssa_lower_call_vtable_dispatch::by_name::dispatchable(key);
+    lookup.then_some(Miss::Set(key))
 }

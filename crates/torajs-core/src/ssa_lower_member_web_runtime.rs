@@ -108,6 +108,9 @@ fn try_response_attr(
         return None;
     }
     let resp_op = ctx.lower_expr(obj);
+    if ctx.operand_ty(&resp_op) != Type::Response {
+        return Some(read_by_name(ctx, (eid, obj), resp_op, name));
+    }
     let cur_block = ctx.cur_block;
     let v = (ctx.f).append_inst(cur_block, InstKind::Load(ty, resp_op, off as u64), ty, None);
     // the cell's last reference may go with the receiver temp: a string
@@ -121,6 +124,33 @@ fn try_response_attr(
         ctx.emit_drop_value(resp_op, Type::Response);
     }
     Some(Operand::Value(v))
+}
+
+/// A receiver the checker types `Response` that is not lowered as the
+/// native cell: a value cast to it (`x as Response`) or read out of an
+/// `any` slot, which may hold anything. It has no cell layout to load
+/// from, so the attribute is read by name through the any lane, as an
+/// ordinary [[Get]] (`undefined` off a number, a TypeError off `null`).
+/// The answer stays `any`: a `boolean` attribute read off a non-cell is
+/// `undefined`, which no typed boolean holds, and each consumer crosses
+/// an `any` by its own rule. `op` is `obj` lowered once.
+fn read_by_name(
+    ctx: &mut LowerCtx<'_>,
+    (eid, obj): (ExprId, ExprId),
+    op: Operand,
+    name: &str,
+) -> Operand {
+    let ty = ctx.operand_ty(&op);
+    let boxed = match ty {
+        Type::Any => op,
+        _ => ctx.box_to_any(op),
+    };
+    let owned = owned_receiver(ctx, obj, &op);
+    let v = crate::ssa_lower_any_member::lower_any_member_read(ctx, eid, boxed, name);
+    if owned {
+        ctx.emit_drop_value(op, ty);
+    }
+    v
 }
 
 /// The Response receiver `obj` lowered to `op` is a temp its reader

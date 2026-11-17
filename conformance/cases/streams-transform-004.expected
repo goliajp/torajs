@@ -1,0 +1,10 @@
+a cancel stop 1
+a cancel done
+b cancel gone
+a w closed stop
+b r closed gone
+b abort done
+c r flush failed
+c close flush failed
+d close ok
+d cancel ok 0

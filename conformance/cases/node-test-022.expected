@@ -1,0 +1,13 @@
+after true
+afterEach true
+before true
+beforeEach true
+default true
+describe true
+it true
+mock true
+suite true
+test true
+bench false
+expect false
+vi false

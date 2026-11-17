@@ -54,14 +54,18 @@ pub(super) fn fit_slot_values(
         // ownership story is a separate face.
         if *slot_ty == Type::Any {
             let src_ty = ctx.operand_ty(&field_vals[i]);
+            let veid = fields
+                .iter()
+                .rev()
+                .find(|(n, _)| n == fname)
+                .map(|(_, veid)| *veid);
+            // a local holding `undefined` or `null` loads as a plain
+            // pointer, which is the null word whichever it holds
             let boxable = matches!(src_ty, Type::I64 | Type::I32 | Type::F64 | Type::Bool)
-                || (src_ty == Type::Ptr && matches!(field_vals[i], Operand::ConstPtrNull));
+                || (src_ty == Type::Ptr
+                    && (matches!(field_vals[i], Operand::ConstPtrNull)
+                        || veid.is_some_and(|e| ctx.nullish_value(e).is_some())));
             if boxable {
-                let veid = fields
-                    .iter()
-                    .rev()
-                    .find(|(n, _)| n == fname)
-                    .map(|(_, veid)| *veid);
                 field_vals[i] = match veid {
                     Some(e) => ctx.box_to_any_from_expr(e, field_vals[i]),
                     None if absent.iter().any(|(_, n)| n == fname) => super::absent::any_undef(ctx),

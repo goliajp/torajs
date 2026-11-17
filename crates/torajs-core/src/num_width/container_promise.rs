@@ -12,6 +12,8 @@ use crate::ast::{Ast, Expr, ExprId, PropKey};
 use crate::check::Type;
 use std::collections::HashMap;
 
+mod chain;
+
 /// `await p` parses to `p.value`, so this answers the inner type of
 /// the promise being awaited (`None` for any other expression).
 ///
@@ -65,14 +67,12 @@ impl Analysis<'_> {
         };
         match self.expr_types.get(&origin)? {
             Type::Promise(_) => None,
-            Type::Any => Some(super::W::F64),
+            t if super::sentinel_member_reads::awaits_itself(t) => {
+                Some(self.width_of(origin, scope))
+            }
             // a promise or not: the operand's own width says nothing
             // of what it settles with
-            Type::Nullable(t, _) if matches!(**t, Type::Promise(_)) => Some(super::W::F64),
-            Type::Union(ts) if ts.iter().any(|t| matches!(t, Type::Promise(_))) => {
-                Some(super::W::F64)
-            }
-            _ => Some(self.width_of(origin, scope)),
+            _ => Some(super::W::F64),
         }
     }
 
@@ -129,6 +129,15 @@ impl Analysis<'_> {
                     Some(crate::check::Type::Promise(_))
                 ) {
                     self.uf.union(&self.keys, pv, self.keys.field(ak, "value"));
+                    // the point then holds what that promise settles
+                    // with: when that is a container, the evidence
+                    // belongs on this point too, or the guarded copy
+                    // edge of a typed binding that awaits it never
+                    // activates and reads the settled object's fields
+                    // at the width of a class no write ever touched
+                    if self.settles_to_container(*a0) {
+                        self.mark_containerish(pv);
+                    }
                 } else {
                     // the point holds a container: evidence on the point
                     // itself, so the copy edge of a binding that awaits
@@ -146,9 +155,40 @@ impl Analysis<'_> {
         {
             let src_elem_pv = self.keys.field(self.keys.elem(ak), "value");
             self.combinator_wiring(name, pv, src_elem_pv);
+            if self.elems_settle_to_container(*a0) {
+                // the point that holds one source's settled container,
+                // as `resolve` marks it above
+                let held = match name {
+                    "all" => self.keys.elem(pv),
+                    "allSettled" => self.keys.field(self.keys.elem(pv), "value"),
+                    _ => pv,
+                };
+                self.mark_containerish(held);
+            }
             if matches!(name, "all" | "allSettled") {
                 self.array_combinators.push((ak, pv));
             }
+        }
+    }
+
+    /// Does the promise `eid` (or nullable promise) settle with an
+    /// object, a class instance or an array: a container whose value
+    /// point needs evidence of its own. A scalar inner is left out,
+    /// since a guarded edge must not glue scalar classes together.
+    fn settles_to_container(&self, eid: ExprId) -> bool {
+        self.expr_types
+            .get(&eid)
+            .is_some_and(|t| holds_container(&crate::check::awaited::settled_type(t.clone())))
+    }
+
+    /// [`Self::settles_to_container`] for the elements of the array a
+    /// combinator reads its source promises from.
+    fn elems_settle_to_container(&self, eid: ExprId) -> bool {
+        match self.expr_types.get(&eid).map(Type::non_nullish) {
+            Some(Type::Array(elem)) => {
+                holds_container(&crate::check::awaited::settled_type((**elem).clone()))
+            }
+            _ => false,
         }
     }
 
@@ -171,70 +211,6 @@ impl Analysis<'_> {
             self.uf.union(&self.keys, self.keys.elem(pv), src_elem_pv);
         } else {
             self.uf.union(&self.keys, pv, src_elem_pv);
-        }
-    }
-
-    /// ②.6b — value-point wiring for a promise chain call. The value
-    /// slot is raw 8 bytes the runtime moves blindly (settled-state
-    /// passthrough, cb invocation, resolve(result, cb_ret)), so every
-    /// party touching one slot unions into one ABI class: source and
-    /// result `value` points plus each handler's user param / ret.
-    ///
-    /// Each cb face unions ONLY when its annotation is number-domain
-    /// (`: number` or unannotated) — promise slots carry any type,
-    /// and gluing a `(s: string) => number` param into the numeric
-    /// class poisons it (a T→U chain even closes a growth cycle
-    /// through the passthrough union: Ret(tagN) ≡ Param(tagN) seeded
-    /// the whole chain F64 — the async-025 regression). The width
-    /// table only ever answers number-faced queries, so non-number
-    /// faces simply stay out.
-    pub(super) fn promise_chain_wiring(
-        &mut self,
-        eid: ExprId,
-        recv: SlotKeyId,
-        name: &str,
-        args: &[ExprId],
-        scope: &Scope,
-    ) {
-        let anon = self.keys.anon(eid.0);
-        self.mark_containerish(anon);
-        let src_pv = self.keys.field(recv, "value");
-        let res_pv = self.keys.field(anon, "value");
-        self.uf.union(&self.keys, res_pv, src_pv);
-        if name != "finally" {
-            // `.then(onOk, onErr)` — both handlers read the same
-            // source slot and resolve the same result.
-            for a in args.iter().take(2) {
-                if let Some(cb) = self.callee_fn_name(*a) {
-                    let (p_num, r_num) = self.fn_number_faces(&cb);
-                    if p_num && let Some(p0) = self.callback_params(&cb).first() {
-                        self.uf.union(&self.keys, src_pv, self.keys.param(&cb, p0));
-                        if let Some(Type::Function(ps, _)) = self.expr_types.get(a)
-                            && ps.first() == Some(&Type::Number)
-                        {
-                            self.promise_reads
-                                .faces
-                                .insert(self.keys.field(recv, "value"));
-                        }
-                    }
-                    if r_num {
-                        self.uf.union(&self.keys, res_pv, self.keys.ret(&cb));
-                    }
-                } else if let Some(pk) = self.callback_projection(*a, "__p0", scope) {
-                    // a handler read out of a slot: only the any lane
-                    // converts the value through its boxed entry; a
-                    // typed lane hands raw bits through a bitcast
-                    // thunk and an inline await reads the slot raw, so
-                    // each face widens with its value point both ways.
-                    // Edges rather than a union: the slot's projection
-                    // class may hold handlers whose faces are not
-                    // numbers, which must not join the value class.
-                    self.both_ways(src_pv, pk);
-                    if let Some(rk) = self.callback_projection(*a, "__ret", scope) {
-                        self.both_ways(res_pv, rk);
-                    }
-                }
-            }
         }
     }
 
@@ -297,4 +273,13 @@ impl Analysis<'_> {
         self.c_edges.entry(a).or_default().push((b, false));
         self.c_edges.entry(b).or_default().push((a, false));
     }
+}
+
+/// Is `t`, nullish members aside, an object, a class instance or an
+/// array?
+fn holds_container(t: &Type) -> bool {
+    matches!(
+        t.non_nullish(),
+        Type::Struct(_) | Type::ClassRef(_) | Type::Array(_)
+    )
 }

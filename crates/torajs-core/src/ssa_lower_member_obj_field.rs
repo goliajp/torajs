@@ -212,8 +212,7 @@ fn try_accessor_getter(
     }
     let call = move |ctx: &mut LowerCtx<'_>| {
         if let Some(slot) = &slot {
-            let v = accessor_slot::emit_call(ctx, slot, obj, fid, &hit.fn_name, args);
-            return Operand::Value(v);
+            return accessor_slot::emit_call(ctx, slot, obj, fid, &hit.fn_name, args);
         }
         let cur_block = ctx.cur_block;
         let v = ctx

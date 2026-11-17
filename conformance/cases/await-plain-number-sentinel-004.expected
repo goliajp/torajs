@@ -1,0 +1,13 @@
+forawait undefined undefined
+forawait 1.5 number
+map undefined
+push undefined 1
+ret undefined
+valuefield 2.5 1.5 undefined
+str undefined undefined true
+bool undefined undefined true
+obj undefined undefined true
+strparam undefined undefined
+strmethod undefined undefined true
+strmethod s1 string false
+objmethod undefined true undefined

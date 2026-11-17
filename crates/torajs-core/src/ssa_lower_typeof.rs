@@ -121,13 +121,18 @@ fn try_ident_global_typeof(ctx: &LowerCtx<'_>, expr: ExprId) -> Option<&'static 
     // `eval` — `var parseInt = 3` reads the same way — so the test is
     // the general one, the same three scopes the sibling
     // `try_undeclared_ident_typeof` consults for the opposite question.
-    if ctx.locals.contains_key(name)
-        || ctx.globals.contains_key(name)
-        || ctx.fn_table.contains_key(name)
-    {
+    if program_binds(ctx, name) {
         return None;
     }
     crate::globals_table::builtin_global_typeof(name)
+}
+
+/// Some scope of the program binds `name`, so a read of it is not the
+/// builtin global the table answers for.
+pub(crate) fn program_binds(ctx: &LowerCtx<'_>, name: &str) -> bool {
+    ctx.locals.contains_key(name)
+        || ctx.globals.contains_key(name)
+        || ctx.fn_table.contains_key(name)
 }
 
 /// §13.5.1.1 — `typeof` on a name that resolves to no binding.

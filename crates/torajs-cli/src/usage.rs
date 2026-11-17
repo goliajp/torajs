@@ -67,6 +67,13 @@ pub(crate) fn print_usage() {
         "                         --test-name-pattern <re>: run only the tests it matches (repeatable)"
     );
     println!("                         --test-skip-pattern <re>: leave out the tests it matches");
+    println!(
+        "    bench [path]...      build and run each bench file (`bench` from tr:bench, as vitest's)"
+    );
+    println!(
+        "                         and print each benchmark's figures; *.bench.ts, *.benchmark.ts, ..."
+    );
+    println!("                         each sample includes one clock read: compare within tr");
     println!("    doc [--json | --lint] [<file|dir>]...");
     println!("                         print the documentation of a module's exports");
     println!(

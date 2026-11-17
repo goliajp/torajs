@@ -1,0 +1,6 @@
+param undefined undefined
+param 1.5 number
+passthrough undefined 2.5
+closure undefined undefined
+method undefined undefined
+this undefined undefined

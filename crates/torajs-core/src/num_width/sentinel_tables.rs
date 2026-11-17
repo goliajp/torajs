@@ -220,7 +220,7 @@ pub(super) fn is_sentinel_source(
         // since the lowering-side accessor arm landed.
         Expr::Member { name, .. } => {
             t.fields.contains(Wtf8::new(name))
-                || super::sentinel_member_reads::hands_back_sentinel(t, eid)
+                || super::sentinel_member_reads::hands_back_sentinel(a, t, eid)
         }
         // A binding reads back what its declaration or some
         // assignment put in it, and a PARAMETER reads back what some

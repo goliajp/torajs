@@ -14,6 +14,7 @@ use crate::check_assignable::lit_pin::LitSite;
 use crate::ssa::{InstKind, Operand, Type};
 
 pub(crate) mod asserted;
+pub(crate) mod nullish;
 
 impl crate::ssa_lower::LowerCtx<'_> {
     pub(crate) fn lower_as_cast(&mut self, eid: ExprId, inner: ExprId, ty_ann: &str) -> Operand {
@@ -53,6 +54,11 @@ impl crate::ssa_lower::LowerCtx<'_> {
         let inner_op = self.lower_expr(inner);
         self.let_declared_obj_layout = None;
         let inner_ty = self.operand_ty(&inner_op);
+        if ty_ann != "any"
+            && let Some(v) = self.nullish_cast(eid, inner, ty_ann, inner_op)
+        {
+            return v;
+        }
         if ty_ann == "any" {
             let is_primitive = matches!(inner_ty, Type::I64 | Type::I32 | Type::F64 | Type::Bool);
             if is_primitive {

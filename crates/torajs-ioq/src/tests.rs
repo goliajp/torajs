@@ -13,6 +13,7 @@ use torajs_syscall::spawn::{EAGAIN, POLLIN, POLLOUT, PollFd, pipe, poll, set_non
 
 mod other;
 mod recv;
+mod submit;
 
 const KQ: bool = cfg!(all(target_os = "macos", not(torajs_ioq_poll)));
 const LOOPBACK: [u8; 4] = [127, 0, 0, 1];

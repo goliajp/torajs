@@ -297,19 +297,10 @@ fn try_async_tail_undefined(ctx: &mut LowerCtx<'_>, name: &str) -> Option<Operan
             crate::ssa_lower_undef_f64_source::F64_UNDEF_SENTINEL_BITS,
         )));
     }
-    let ty = ctx.try_resolve_type_ann(Some(ann))?;
-    // A fn annotation parses as `FnSig` — a bare function ADDRESS,
-    // which is Copy — but the marker only ever stands in a slot that
-    // something is stored INTO (a class field, a promise's value, a
-    // generator's yield), and a stored function is a `Closure`:
-    // refcounted, env-first. Both spell `undefined` with the generic
-    // cell, but the value is typed as the slot actually is;
-    // `parse_arr_suffix` normalizes the same way for an element slot.
-    let ty = match ty {
-        Type::FnSig(sig) => Type::Closure(sig),
-        t => t,
-    };
-    Some(ctx.str_undef_sentinel_for(ty).unwrap_or(match ty {
+    // the marker only ever stands in a slot something is stored into
+    // (a class field, a promise's value, a generator's yield)
+    let (ty, cell) = ctx.stored_undef_cell(ann)?;
+    Some(cell.unwrap_or(match ty {
         Type::F64 => Operand::ConstF64(0.0),
         Type::I64 => Operand::ConstI64(0),
         _ => Operand::ConstPtrNull,

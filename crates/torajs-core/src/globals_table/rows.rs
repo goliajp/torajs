@@ -73,7 +73,7 @@ globals! {
     // the global object itself, which a free read reaches as `globalThis`
     g("self", WebMin(EVERY), Ns, 0),
     g("performance", WebMin(EVERY), Ns, OBJ | UNCAP | TOF),
-    g("queueMicrotask", WebMin(EVERY), Func, KNOWN | UNCAP),
+    g("queueMicrotask", WebMin(EVERY), Func, KNOWN | UNCAP | TOF),
     g("setTimeout", WebMin(OS_HOSTS), Func, KNOWN | UNCAP | TOF | STAND),
     g("setInterval", WebMin(OS_HOSTS), Func, KNOWN | UNCAP | TOF | STAND),
     g("clearTimeout", WebMin(OS_HOSTS), Func, KNOWN | UNCAP | TOF | STAND),
@@ -114,6 +114,8 @@ globals! {
     g("WritableStream", WebMin(EVERY), Ctor, INJ),
     g("WritableStreamDefaultWriter", WebMin(EVERY), Ctor, INJ),
     g("WritableStreamDefaultController", WebMin(EVERY), Ctor, INJ),
+    g("TransformStream", WebMin(EVERY), Ctor, INJ),
+    g("TransformStreamDefaultController", WebMin(EVERY), Ctor, INJ),
     g("CountQueuingStrategy", WebMin(EVERY), Ctor, INJ),
     g("ByteLengthQueuingStrategy", WebMin(EVERY), Ctor, INJ),
     g("reportError", WebMin(EVERY), Func, INJ),

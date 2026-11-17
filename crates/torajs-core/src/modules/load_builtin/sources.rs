@@ -40,6 +40,7 @@ mod node_util_inspect_layout;
 mod node_util_inspect_raw;
 mod node_util_parse_args;
 mod node_util_types;
+pub(in crate::modules) mod tr_bench;
 
 /// A built-in module written in full as TypeScript source, as the
 /// pieces it concatenates.
@@ -90,6 +91,7 @@ pub(in crate::modules) fn ts_source(name: &str) -> Option<&'static [&'static str
         "url" => Some(&[node_url::SRC, node_url_legacy::SRC, node_url::DEFAULT_SRC]),
         "internal/test_runner/reporter" => Some(&[node_test_report::REPORT_SRC]),
         "internal/test_runner/mock" => Some(&[node_test_mock::MOCK_SRC]),
+        "tr/bench" => Some(&[tr_bench::STUB, tr_bench::SRC]),
         _ => None,
     }
 }

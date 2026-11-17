@@ -674,6 +674,7 @@ name = "torajs-microtask"
 version = "0.1.0"
 dependencies = [
  "torajs-bench",
+ "torajs-ioq",
  "torajs-mmalloc",
  "torajs-syscall",
 ]
@@ -701,6 +702,7 @@ dependencies = [
  "torajs-anyvalue",
  "torajs-buffer",
  "torajs-http1",
+ "torajs-ioq",
  "torajs-syscall",
 ]
 

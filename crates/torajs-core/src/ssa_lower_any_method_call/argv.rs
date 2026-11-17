@@ -4,6 +4,7 @@ use crate::ast::{Expr, ExprId};
 use crate::ssa::{InstKind, Operand, Type};
 use crate::ssa_lower::LowerCtx;
 use crate::ssa_lower_any_argv::AnyArgv;
+use torajs_rc::any_method_id;
 
 /// Box the call arguments into a stack argv per the chunk-496
 /// three-shape ledger (see module doc) — shared by the method-call
@@ -59,6 +60,59 @@ pub(crate) fn pack_any_argv_padded(
         packed.push_slot(ctx, if we_boxed { Some(slot_val) } else { None });
     }
     packed
+}
+
+/// `recv.name(args…)` through the any lane over operands already
+/// lowered and converted, `recv` an `any` the caller keeps. Each
+/// argument is boxed as it is, borrowed: the box takes no reference,
+/// except a substring view's copy, which is released after the call
+/// as the argv of [`pack_any_argv`] is. Answers the owned result, its
+/// throw checked.
+pub(crate) fn call_operands_by_name(
+    ctx: &mut LowerCtx<'_>,
+    recv: Operand,
+    name: &str,
+    args: &[Operand],
+) -> crate::ssa::ValueId {
+    let argv = ctx.f.append_inst(
+        crate::ssa::BlockId(0),
+        InstKind::AllocaBytes((args.len().max(1) * 8) as u64),
+        Type::Ptr,
+        Some("__amc_argv"),
+    );
+    let mut boxes = Vec::with_capacity(args.len());
+    for (i, op) in args.iter().enumerate() {
+        let slot = match ctx.operand_ty(op) {
+            Type::Any => *op,
+            _ => {
+                let b = ctx.box_op_for_read(*op);
+                let slot = b.op;
+                boxes.push(b);
+                slot
+            }
+        };
+        let store = InstKind::Store(slot, Operand::Value(argv), (i * 8) as u64);
+        ctx.f.append_void(ctx.cur_block, store);
+    }
+    let name_str = ctx.intern_string_literal(name);
+    let call = InstKind::Call(
+        ctx.intrinsics.any_method_call,
+        vec![
+            recv,
+            Operand::ConstI64(any_method_id(name)),
+            Operand::Value(name_str),
+            Operand::ConstI64(0),
+            Operand::ConstPtrNull,
+            Operand::Value(argv),
+            Operand::ConstI64(args.len() as i64),
+        ],
+    );
+    let v = ctx.f.append_inst(ctx.cur_block, call, Type::Any, None);
+    for b in boxes.into_iter().rev() {
+        ctx.release_read_box(b);
+    }
+    ctx.emit_throw_check_owned(None, Operand::Value(v), Type::Any);
+    v
 }
 
 /// One argument's argv slot value, and whether the box is ours to

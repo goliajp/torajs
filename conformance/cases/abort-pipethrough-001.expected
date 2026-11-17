@@ -1,0 +1,6 @@
+bad signal TypeError
+read c1 false
+read c2 false
+ts cancel AbortError
+source cancel AbortError
+read err AbortError

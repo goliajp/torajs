@@ -315,6 +315,8 @@ pub unsafe extern "C" fn __torajs_net_code(errno: f64) -> *mut u8 {
 }
 
 #[cfg(test)]
+mod test_pump;
+#[cfg(test)]
 mod tests;
 #[cfg(test)]
 mod tests_client;

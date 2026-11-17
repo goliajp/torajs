@@ -243,15 +243,21 @@ impl Ioq {
     /// change left in the table would otherwise register this record on
     /// whatever socket reuses the descriptor number.
     ///
+    /// Answers whether `rec` may be freed now. Both backends here are
+    /// done with a record once it is out of the queue and always answer
+    /// true; a backend whose kernel still holds an operation on the
+    /// record (a completion port reports a cancelled read later) would
+    /// answer false, and the owner keeps the record until it is told.
+    ///
     /// # Safety
     ///
     /// `rec` is valid; not called from inside a completion callback; the
     /// descriptor is closed before the next turn (the kqueue backend
     /// leaves a submitted registration to that close).
-    pub unsafe fn close(&mut self, rec: *mut Completion) {
+    pub unsafe fn close(&mut self, rec: *mut Completion) -> bool {
         let state = unsafe { (*rec).state };
         if state & st::LIVE == 0 {
-            return;
+            return true;
         }
         unsafe { backend::remove(self, rec) };
         if state & st::PENDING != 0 {
@@ -265,6 +271,34 @@ impl Ioq {
             (*rec).next = null_mut();
         }
         self.live -= 1;
+        true
+    }
+
+    /// Hand the registrations made since the last turn to the kernel
+    /// without waiting or running anything, so that a wait on
+    /// [`Ioq::poll_fds`] sees their readiness. A registration the
+    /// kernel refuses reports from the next turn. Nothing to hand over
+    /// costs no call; the poll backend has nothing to hand over.
+    pub fn submit(&mut self) -> Result<(), Errno> {
+        unsafe { backend::submit(self) }
+    }
+
+    /// The descriptors to wait on, with their `poll` events, for a loop
+    /// that waits with `poll` and turns this queue when one is ready:
+    /// the kqueue descriptor (none before the first registration), or
+    /// under the poll backend each record that waits. Valid after
+    /// [`Ioq::submit`], and only while [`Ioq::has_backlog`] is false — a
+    /// record on the continuation list has nothing to wait for.
+    pub fn poll_fds(&self, f: impl FnMut(i32, i16)) {
+        backend::poll_fds(self, f);
+    }
+
+    /// Records wait to run in the next turn without any new readiness:
+    /// reads left over from the read budget, or registrations that
+    /// failed. A loop must not block while this holds.
+    #[inline]
+    pub fn has_backlog(&self) -> bool {
+        !self.pending.is_null()
     }
 
     /// Enter the kernel once — submitting the changes made since the

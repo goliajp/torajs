@@ -14,6 +14,7 @@ use torajs_syscall::kq::{
     EV_ADD, EV_CLEAR, EV_EOF, EV_ERROR, EV_ONESHOT, EV_RECEIPT, EVFILT_READ, EVFILT_WRITE, Kevent,
     kevent, kqueue,
 };
+use torajs_syscall::spawn::POLLIN;
 
 use crate::{AVAIL_UNKNOWN, Completion, Ioq, NO_CHANGE, ops, st};
 
@@ -102,7 +103,25 @@ pub(crate) unsafe fn remove(q: &mut Ioq, rec: *mut Completion) {
     be.nchanges = last;
 }
 
-/// Submit a full table without waiting or taking events: with
+/// Hand the change table to the kernel now; an empty table costs no
+/// call.
+pub(crate) unsafe fn submit(q: &mut Ioq) -> Result<(), Errno> {
+    if q.be.nchanges == 0 {
+        return Ok(());
+    }
+    unsafe { flush(q) }
+}
+
+/// The kqueue descriptor polls readable while it holds an event, so it
+/// is the one descriptor to wait on; none before the first
+/// registration.
+pub(crate) fn poll_fds(q: &Ioq, mut f: impl FnMut(i32, i16)) {
+    if q.be.kq >= 0 {
+        f(q.be.kq, POLLIN);
+    }
+}
+
+/// Submit the change table without waiting or taking events: with
 /// `EV_RECEIPT` the call answers each change and nothing else. A
 /// refused change reports from the next turn.
 unsafe fn flush(q: &mut Ioq) -> Result<(), Errno> {

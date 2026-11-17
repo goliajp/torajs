@@ -220,27 +220,9 @@ fn link_binary(
         }
     };
 
-    if let Err(e) = std::fs::write(target_path, &bytes) {
+    if let Err(e) = crate::util::create_executable(target_path, &bytes) {
         eprintln!("write error: {e}");
         return Err(ExitCode::from(1));
-    }
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        let mut perms = match std::fs::metadata(target_path) {
-            Ok(m) => m.permissions(),
-            Err(e) => {
-                eprintln!("stat error: {e}");
-                let _ = std::fs::remove_file(target_path);
-                return Err(ExitCode::from(1));
-            }
-        };
-        perms.set_mode(0o755);
-        if let Err(e) = std::fs::set_permissions(target_path, perms) {
-            eprintln!("chmod error: {e}");
-            let _ = std::fs::remove_file(target_path);
-            return Err(ExitCode::from(1));
-        }
     }
     Ok(())
 }
