@@ -1,0 +1,9 @@
+arrow arrow 2 30 pq 2
+arrow-this arrow-this ctx2 30 pq 2
+unknown unknown 2 30 pq 2
+unknown-this unknown 2 30 pq 2
+argv argv 2 30 pq 2
+argv-this argv-this ctx2 30 pq 2
+fnparam fnparam 2 30 pq 2
+fnparam-this fnparam-this ctx2 30 pq 2
+total 6 3

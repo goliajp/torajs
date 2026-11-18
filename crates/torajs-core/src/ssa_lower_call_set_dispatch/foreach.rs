@@ -116,9 +116,6 @@ pub(super) fn emit_set_for_each(
         boxed_fn,
     };
     crate::ssa_lower_call_map_foreach::emit_walk_call(ctx, args[0], &walk, [a0, a1, recv_op]);
-    // §24.2.3.6 step 8.a.iii ReturnIfAbrupt — a throwing callback
-    // ends the walk (previously the loop swallowed it).
-    ctx.emit_throw_check(known_fid);
     ctx.f.set_term(ctx.cur_block, Terminator::Br(header_blk));
 
     ctx.cur_block = after_blk;
