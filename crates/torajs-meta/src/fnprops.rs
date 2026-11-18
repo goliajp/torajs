@@ -43,8 +43,7 @@ unsafe extern "C" {
     fn __torajs_closure_props_attach(cell: *mut u8, props: *mut c_void);
     fn __torajs_dynobj_alloc() -> *mut c_void;
     fn __torajs_dynobj_set(dst: *mut *mut c_void, key: *const u8, tag: u64, value: u64);
-    fn __torajs_dynobj_get_tag(dynobj: *const c_void, key: *const u8) -> u64;
-    fn __torajs_dynobj_get_value(dynobj: *const c_void, key: *const u8) -> u64;
+    fn __torajs_dynobj_get_own(dynobj: *const c_void, key: *const u8, value_out: *mut u64) -> u64;
 }
 
 const ANY_UNDEF_TAG: u64 = torajs_abi::AnySlotTag::Undef as u64;
@@ -278,36 +277,33 @@ pub unsafe extern "C" fn __torajs_fnprops_cell(fn_ptr: *mut c_void) -> *mut c_vo
     unsafe { (*n).cell as *mut c_void }
 }
 
-/// `fn.x` — return the slot's tag, or `ANY_UNDEF` if no fnprops
-/// entry / no key.
+/// `fn.x` — the own entry's whole `(tag, value)` pair from one bag
+/// lookup and one probe: the tag is returned and the value written to
+/// `value_out`. A function with no bag, or a bag without the key,
+/// answers `(ANY_UNDEF, 0)`; an entry storing undefined is a hit with
+/// the same pair; an accessor entry answers the accessor sentinel and
+/// its pair.
 ///
 /// # Safety
 /// `fn_ptr` is only hashed, never dereferenced. `key` is a live Str
 /// cell. A cell previously bound through [`__torajs_fnprops_bind_cell`]
-/// is still live.
+/// is still live. `value_out` is writable.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn __torajs_fnprops_get_tag(fn_ptr: *mut c_void, key: *const c_void) -> u64 {
+pub unsafe extern "C" fn __torajs_fnprops_get_own(
+    fn_ptr: *mut c_void,
+    key: *const c_void,
+    value_out: *mut u64,
+) -> u64 {
+    // a miss leaves the slot at 0
+    unsafe { value_out.write(0) };
     let dynobj = lookup_bag(fn_ptr);
     if dynobj.is_null() {
         return ANY_UNDEF_TAG;
     }
-    unsafe { __torajs_dynobj_get_tag(dynobj, key as *const u8) }
-}
-
-/// `fn.x` — return the slot's value half (i64 bits / heap ptr).
-///
-/// # Safety
-/// As [`__torajs_fnprops_get_tag`].
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn __torajs_fnprops_get_value(
-    fn_ptr: *mut c_void,
-    key: *const c_void,
-) -> u64 {
-    let dynobj = lookup_bag(fn_ptr);
-    if dynobj.is_null() {
-        return 0;
+    match unsafe { __torajs_dynobj_get_own(dynobj, key as *const u8, value_out) } {
+        u64::MAX => ANY_UNDEF_TAG,
+        tag => tag,
     }
-    unsafe { __torajs_dynobj_get_value(dynobj, key as *const u8) }
 }
 
 #[cfg(test)]
@@ -331,19 +327,18 @@ mod tests {
     }
 
     #[test]
-    fn table_lookup_empty_returns_undef_tag() {
-        // ANY_UNDEF_TAG (5) is the unregistered-fn fallback.
-        let result = unsafe {
-            __torajs_fnprops_get_tag(0x1234 as *mut c_void, c"missing".as_ptr() as *const c_void)
+    fn unregistered_fn_reads_undef_and_zero() {
+        // a function with no bag answers (ANY_UNDEF, 0) without
+        // reaching the dynobj layer, and overwrites a stale slot
+        let mut value = 0xdead_beef_u64;
+        let tag = unsafe {
+            __torajs_fnprops_get_own(
+                0x1234 as *mut c_void,
+                c"missing".as_ptr() as *const c_void,
+                &mut value,
+            )
         };
-        assert_eq!(result, ANY_UNDEF_TAG);
-    }
-
-    #[test]
-    fn table_lookup_empty_returns_zero_value() {
-        let result = unsafe {
-            __torajs_fnprops_get_value(0x5678 as *mut c_void, c"x".as_ptr() as *const c_void)
-        };
-        assert_eq!(result, 0);
+        assert_eq!(tag, ANY_UNDEF_TAG);
+        assert_eq!(value, 0);
     }
 }

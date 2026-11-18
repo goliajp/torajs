@@ -88,10 +88,7 @@ pub use classmeta::{
     __torajs_anyv_proto_register,
 };
 pub use error_to_string::__torajs_error_to_string;
-pub use fnprops::{
-    __torajs_fnprops_bind_cell, __torajs_fnprops_get_tag, __torajs_fnprops_get_value,
-    __torajs_fnprops_set,
-};
+pub use fnprops::{__torajs_fnprops_bind_cell, __torajs_fnprops_get_own, __torajs_fnprops_set};
 pub use reflect_get_property_descriptor::__torajs_anyv_get_property_descriptor;
 pub use reflect_proto::{__torajs_anyv_get_proto_of_any, __torajs_anyv_proto_member_get};
 pub use throw_readonly::__torajs_throw_readonly_assign;
@@ -293,6 +290,19 @@ pub unsafe extern "C" fn __torajs_dynobj_get_value(
     _key: *const u8,
 ) -> u64 {
     panic!("torajs-meta test stub: __torajs_dynobj_get_value should not be called from cargo test");
+}
+
+/// # Safety
+/// Never reached: a link-time stand-in for the cargo test binary that
+/// panics on call.
+#[cfg(test)]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn __torajs_dynobj_get_own(
+    _dynobj: *const core::ffi::c_void,
+    _key: *const u8,
+    _value_out: *mut u64,
+) -> u64 {
+    panic!("torajs-meta test stub: __torajs_dynobj_get_own should not be called from cargo test");
 }
 
 /// # Safety

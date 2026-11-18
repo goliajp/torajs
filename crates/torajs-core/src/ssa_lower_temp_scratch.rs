@@ -43,6 +43,10 @@ pub(crate) struct TempScratch {
     /// One slot per function: a slot per read keeps one more stack
     /// address live across the body for each read site.
     pub(crate) get_pair_slot: Option<ValueId>,
+    /// The entry slot of this function's `__torajs_fnprops_get_own`
+    /// reads, kept apart from `get_pair_slot`: the dispatch judge reads
+    /// that slot's loads as `get_pair` answers.
+    pub(crate) fnprops_slot: Option<ValueId>,
     /// The references this function's calls hold on values read out
     /// of a place (`ssa_lower::call_hold`), each piece behind its own
     /// guard, for the module-wide pass to keep or remove.

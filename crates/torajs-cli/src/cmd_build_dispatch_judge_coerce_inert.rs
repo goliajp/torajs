@@ -116,7 +116,7 @@ dynobj_get_tag dynobj_get_value dynobj_has error_ctor_init error_is_error error_
 error_message_present error_name_get error_name_present error_proto_install error_to_string \
 error_tostring_dispatch f64_to_str fetch_abort fetch_abortable fetch_body fetch_response fetch_sync finreg_new finreg_subclass_alloc \
 finreg_subclass_super fn_computed_name_define fn_name_str fn_print_outer fn_source_str \
-fnprops_bind_cell fnprops_cell fnprops_ctor_value fnprops_get_tag fnprops_get_value \
+fnprops_bind_cell fnprops_cell fnprops_ctor_value fnprops_get_own \
 fnsig_to_primitive_str \
 fnsig_to_str \
 frame_await_direct frame_await_promise frame_cancelled frame_release_links frame_result_alloc \

@@ -179,7 +179,9 @@ pub(crate) unsafe fn mint_ctor(name: &[u8], proto: *mut c_void) -> *mut c_void {
 /// the constructors are immortal.
 ///
 /// # Safety
-/// As [`crate::fnprops::__torajs_fnprops_get_tag`].
+/// `fn_ptr` is only hashed, never dereferenced. `key` is a live Str
+/// cell. A cell previously bound through
+/// [`crate::fnprops::__torajs_fnprops_bind_cell`] is still live.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn __torajs_fnprops_ctor_value(
     fn_ptr: *mut c_void,
