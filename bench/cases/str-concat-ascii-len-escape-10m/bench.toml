@@ -1,0 +1,6 @@
+# Escaping twin of str-concat-ascii-10m: the same `+ 'x'` read through
+# `.length`, with the left operand alternating between two argv strings and
+# every result kept in a ring, so no runtime can fold the concat or skip
+# building it. Read together with str-concat-ascii-10m, whose operands are
+# both literals.
+args = "10000000 ab cde"
