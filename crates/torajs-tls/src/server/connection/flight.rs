@@ -11,7 +11,7 @@ use crate::error::Error;
 use crate::key_schedule::{FinishedKey, HashAlgorithm, Transcript};
 use crate::record::{ContentType, HEADER_LEN, RecordCipher};
 use crate::registry::SignatureScheme;
-use crate::server::ServerConfig;
+use crate::server::Credential;
 use crate::server::client_auth::sealed::Hook;
 use crate::server::messages::{self, Answers};
 use crate::server::rng::Drbg;
@@ -24,7 +24,7 @@ const MAX_ENCRYPTED_EXTENSIONS_LEN: usize = 4 + 2 + 4 + (4 + 2 + 1 + 255) + (4 +
 
 /// What the flight carries.
 pub(super) struct Flight<'a, 'c, H: HashAlgorithm> {
-    pub(super) config: &'a ServerConfig<'c>,
+    pub(super) credential: &'a Credential<'c>,
     pub(super) scheme: SignatureScheme,
     pub(super) answers: Answers<'c>,
     /// The server's `Finished` key.
@@ -49,8 +49,8 @@ pub(super) fn write<H: HashAlgorithm>(
     auth: &dyn Hook,
     drbg: &mut Drbg,
 ) -> Result<usize, Error> {
-    let key = flight.config.key();
-    let chain = flight.config.certificate_chain();
+    let key = flight.credential.key();
+    let chain = flight.credential.chain();
     let request_len = auth.request_len();
     let most = MAX_ENCRYPTED_EXTENSIONS_LEN
         + request_len

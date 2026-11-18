@@ -59,6 +59,20 @@ impl Names {
             .extend(crate::check_assignable::class_crossing::struct_any_names());
     }
 
+    /// The names a store of the pass reached, whatever the value: by
+    /// name, or by a typed store into an instance of a class. Taken
+    /// before [`Names::take_any_fields`] joins names no store wrote.
+    pub(super) fn stored(&self) -> HashSet<String> {
+        let by_name = [&self.any, &self.number, &self.string, &self.boolean];
+        let classed = self.classed.iter().map(|(_, n)| n);
+        by_name
+            .into_iter()
+            .flatten()
+            .chain(classed)
+            .cloned()
+            .collect()
+    }
+
     /// Note what the delete that `hit` names reaches.
     pub(super) fn delete(&mut self, hit: &Hit) {
         match hit {

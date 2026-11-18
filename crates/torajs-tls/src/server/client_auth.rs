@@ -133,6 +133,7 @@ pub struct ClientCheck<'c, V> {
     now: UnixTime,
     required: bool,
     signature_schemes: &'c [SignatureScheme],
+    authorities: &'c [&'c [u8]],
     min_rsa_bits: u16,
 }
 
@@ -160,6 +161,7 @@ impl<'c, V> ClientCheck<'c, V> {
             now,
             required,
             signature_schemes: SignatureScheme::DEFAULT,
+            authorities: &[],
             min_rsa_bits: DEFAULT_MIN_RSA_BITS,
         }
     }
@@ -179,13 +181,35 @@ impl<'c, V> ClientCheck<'c, V> {
     /// # Errors
     ///
     /// [`Error::InvalidConfig`] when `schemes` is empty or names a scheme
-    /// twice.
+    /// twice, or when the `CertificateRequest`'s extensions would not fit
+    /// in 65535 bytes with the [`certificate_authorities`](Self::certificate_authorities).
     pub fn with_signature_schemes(self, schemes: &'c [SignatureScheme]) -> Result<Self, Error> {
-        if !super::config::nonempty_and_distinct(schemes) {
+        if !super::config::nonempty_and_distinct(schemes)
+            || !request_fits(schemes, self.authorities)
+        {
             return Err(Error::InvalidConfig);
         }
         Ok(ClientCheck {
             signature_schemes: schemes,
+            ..self
+        })
+    }
+
+    /// The certificate authorities named in the `CertificateRequest`'s
+    /// `certificate_authorities` (§4.2.4), to help the client pick a
+    /// certificate: each the DER encoding of an X.501 `Name`, sent as
+    /// given, unchecked. An empty list, the default, sends no extension.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::InvalidConfig`] when a name is empty, or when the
+    /// `CertificateRequest`'s extensions would not fit in 65535 bytes.
+    pub fn with_certificate_authorities(self, names: &'c [&'c [u8]]) -> Result<Self, Error> {
+        if !request_fits(self.signature_schemes, names) {
+            return Err(Error::InvalidConfig);
+        }
+        Ok(ClientCheck {
+            authorities: names,
             ..self
         })
     }
@@ -234,12 +258,25 @@ impl<'c, V> ClientCheck<'c, V> {
         self.signature_schemes
     }
 
+    /// The certificate authorities named in the `CertificateRequest`.
+    #[must_use]
+    pub const fn certificate_authorities(&self) -> &'c [&'c [u8]] {
+        self.authorities
+    }
+
     /// The smallest RSA key accepted in the client's end-entity
     /// certificate, in bits.
     #[must_use]
     pub const fn min_rsa_bits(&self) -> u16 {
         self.min_rsa_bits
     }
+}
+
+/// Whether no name is empty (§4.2.4) and the `CertificateRequest`'s
+/// extensions fit their two-byte length (each name's then fits too).
+fn request_fits(schemes: &[SignatureScheme], authorities: &[&[u8]]) -> bool {
+    !authorities.iter().any(|name| name.is_empty())
+        && super::messages::certificate_request_extensions_len(schemes, authorities) <= 0xffff
 }
 
 /// The server asks for no client certificate: what

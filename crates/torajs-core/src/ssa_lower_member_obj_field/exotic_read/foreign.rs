@@ -51,8 +51,8 @@ pub(crate) fn member(
     // an optional `number` member a write can shadow reads as the read
     // at its offset does, the sidecar's value as it is
     let shadowed = crate::ssa_lower_member_obj_field::shadow_read::applies;
-    let any =
-        crossed && (mistyped(ctx, eid, name, slot.1) || shadowed(ctx, Some(obj), name, slot.1));
+    let any = crossed
+        && (mistyped(ctx, (eid, obj), name, slot.1) || shadowed(ctx, Some(obj), name, slot.1));
     if crossed
         && ctx.struct_recv(obj, name)
         && (any || super::convert::conversion(ctx, Some(obj), name, slot.1).is_some())

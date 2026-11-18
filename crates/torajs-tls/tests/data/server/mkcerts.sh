@@ -30,3 +30,20 @@ done
 openssl verify -CAfile ca.pem p256.pem p384.pem rsa2048.pem
 ls -la ./*.der
 openssl x509 -in p256.pem -noout -dates
+# a leaf without a key usage extension, under a root of its own so that
+# the certificates above stay as they are
+openssl genpkey -algorithm EC -pkeyopt ec_paramgen_curve:P-256 -out noku-ca.key 2>/dev/null
+openssl req -x509 -new -key noku-ca.key -sha256 -days 7300 -subj "/CN=torajs-tls test root of a leaf without key usage" \
+  -addext "basicConstraints=critical,CA:TRUE" -addext "keyUsage=critical,keyCertSign,cRLSign" -out noku-ca.pem
+cat > noku.ext <<EOF
+basicConstraints=critical,CA:FALSE
+extendedKeyUsage=serverAuth
+subjectAltName=DNS:example.com
+EOF
+openssl genpkey -algorithm EC -pkeyopt ec_paramgen_curve:P-256 -out noku.key 2>/dev/null
+openssl req -new -key noku.key -subj "/CN=example.com" -out noku.csr
+openssl x509 -req -in noku.csr -CA noku-ca.pem -CAkey noku-ca.key -set_serial 0x$(openssl rand -hex 8) -sha256 -days 7000 -extfile noku.ext -out noku.pem 2>/dev/null
+openssl x509 -in noku.pem -outform DER -out noku.crt.der
+openssl pkcs8 -topk8 -nocrypt -in noku.key -outform DER -out noku.key.der
+openssl x509 -in noku-ca.pem -outform DER -out noku-ca.crt.der
+openssl verify -CAfile noku-ca.pem noku.pem

@@ -98,11 +98,14 @@ pub(super) fn encrypted_extensions(w: &mut Writer<'_>, answers: &Answers<'_>) ->
 }
 
 /// Writes a `CertificateRequest` during the handshake: an empty
-/// `certificate_request_context` (§4.3.2) and `signature_algorithms`
-/// alone, listing `schemes`.
+/// `certificate_request_context` (§4.3.2), `signature_algorithms`
+/// listing `schemes`, then `certificate_authorities` (§4.2.4) naming
+/// `authorities` when there are any; the extension cannot carry an empty
+/// list, so none is sent for one.
 pub(super) fn certificate_request(
     w: &mut Writer<'_>,
     schemes: &[SignatureScheme],
+    authorities: &[&[u8]],
 ) -> Result<(), Error> {
     w.put_u8(CERTIFICATE_REQUEST)?;
     w.put_u24_prefixed(|w| {
@@ -110,16 +113,51 @@ pub(super) fn certificate_request(
         w.put_u16_prefixed(|w| {
             extension(w, ext::SIGNATURE_ALGORITHMS, |w| {
                 w.put_u16_prefixed(|w| schemes.iter().try_for_each(|s| w.put_u16(s.code())))
+            })?;
+            if authorities.is_empty() {
+                return Ok(());
+            }
+            extension(w, ext::CERTIFICATE_AUTHORITIES, |w| {
+                w.put_u16_prefixed(|w| {
+                    authorities
+                        .iter()
+                        .try_for_each(|name| w.put_u16_prefixed(|w| w.put_bytes(name)))
+                })
             })
         })
     })
 }
 
+/// The length of the extension block of the `CertificateRequest`
+/// [`certificate_request`] writes: `signature_algorithms`, a list of
+/// two-byte code points, and `certificate_authorities` when
+/// `authorities` is not empty. Saturates rather than wraps, so a caller
+/// comparing it with a bound never sees a small number for a huge list.
+pub(super) const fn certificate_request_extensions_len(
+    schemes: &[SignatureScheme],
+    authorities: &[&[u8]],
+) -> usize {
+    let mut len = (4 + 2usize).saturating_add(2usize.saturating_mul(schemes.len()));
+    if authorities.is_empty() {
+        return len;
+    }
+    len = len.saturating_add(4 + 2);
+    let mut i = 0;
+    while i < authorities.len() {
+        len = len.saturating_add(2).saturating_add(authorities[i].len());
+        i += 1;
+    }
+    len
+}
+
 /// The length of the `CertificateRequest` [`certificate_request`]
-/// writes: the header, the empty context, the extension block and one
-/// extension of a list of two-byte code points.
-pub(super) const fn certificate_request_len(schemes: &[SignatureScheme]) -> usize {
-    4 + 1 + 2 + 4 + 2 + 2 * schemes.len()
+/// writes: the header, the empty context, the extension block's length
+/// and the block.
+pub(super) const fn certificate_request_len(
+    schemes: &[SignatureScheme],
+    authorities: &[&[u8]],
+) -> usize {
+    4 + 1 + 2 + certificate_request_extensions_len(schemes, authorities)
 }
 
 /// Writes a `Certificate` with an empty `certificate_request_context`
@@ -168,4 +206,46 @@ fn extension(
 ) -> Result<(), Error> {
     w.put_u16(extension_type)?;
     w.put_u16_prefixed(data)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const SCHEMES: &[SignatureScheme] = &[
+        SignatureScheme::EcdsaSecp256r1Sha256,
+        SignatureScheme::RsaPssRsaeSha256,
+    ];
+
+    fn assert_request(authorities: &[&[u8]], expected: &[u8]) {
+        let mut buf = [0u8; 64];
+        let mut w = Writer::new(&mut buf);
+        certificate_request(&mut w, SCHEMES, authorities).unwrap();
+        assert_eq!(w.written(), expected);
+        assert_eq!(
+            expected.len(),
+            certificate_request_len(SCHEMES, authorities)
+        );
+    }
+
+    #[test]
+    fn no_authorities_writes_signature_algorithms_alone() {
+        assert_request(
+            &[],
+            &[
+                13, 0, 0, 13, 0, 0, 10, 0, 13, 0, 6, 0, 4, 0x04, 0x03, 0x08, 0x04,
+            ],
+        );
+    }
+
+    #[test]
+    fn authorities_follow_signature_algorithms() {
+        assert_request(
+            &[&[0x30, 0x00], &[0x30, 0x01, 0x05]],
+            &[
+                13, 0, 0, 28, 0, 0, 25, 0, 13, 0, 6, 0, 4, 0x04, 0x03, 0x08, 0x04, 0, 47, 0, 11, 0,
+                9, 0, 2, 0x30, 0x00, 0, 3, 0x30, 0x01, 0x05,
+            ],
+        );
+    }
 }

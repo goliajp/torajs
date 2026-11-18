@@ -85,6 +85,7 @@ pub(crate) fn resolve_objlit_layout(
                             || undef_into_f64(i, rt, lt)
                             || (narrow && *lt == Type::F64 && *rt == Type::I64)
                             || (narrow && closure_into_closure(rt, lt))
+                            || (narrow && closure_into_any(rt, lt))
                             || (*lt == Type::I64 && *rt == Type::F64)
                             // RFC 20260710 C4 — a declared-Any slot
                             // (`__undef(number|boolean)` optional
@@ -119,6 +120,7 @@ pub(crate) fn resolve_objlit_layout(
                             || (*rt == Type::Any
                                 && matches!(*lt, Type::I64 | Type::I32 | Type::F64 | Type::Bool))
                             || closure_into_closure(rt, lt)
+                            || closure_into_any(rt, lt)
                             || (*lt == Type::Any
                                 && matches!(
                                     *rt,
@@ -163,6 +165,7 @@ pub(crate) fn resolve_objlit_layout(
                                 && matches!(*lt, Type::I64 | Type::I32 | Type::F64 | Type::Bool))
                             || (null_lits[i] && (*rt == Type::Any || rt.is_pointer_shaped()))
                             || closure_into_closure(rt, lt)
+                            || closure_into_any(rt, lt)
                             || undef_into_f64(i, rt, lt))
                 })
     };
@@ -232,4 +235,57 @@ fn canonicalize(
 /// layout of another.
 fn closure_into_closure(rt: &Type, lt: &Type) -> bool {
     matches!((rt, lt), (Type::Closure(_), Type::Closure(_)))
+}
+
+/// HINT-ONLY: a closure value meets a declared `any` slot (a function
+/// member the program also stores a value of any kind into). A closure
+/// is a heap cell, its pointer its own box, so the slot takes it as it
+/// is. Rejected, the literal minted a layout of its own and every other
+/// member that needed bringing into its declared slot (an `any` value
+/// into a `number` slot) kept the literal's representation while every
+/// reader read the declared layout. Without a hint a literal never
+/// adopts a layout whose slot is `any` for its closure.
+fn closure_into_any(rt: &Type, lt: &Type) -> bool {
+    *rt == Type::Any && matches!(lt, Type::Closure(_))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::ssa::SigId;
+
+    fn resolve(
+        layouts: &mut Vec<Vec<(PropKey, Type)>>,
+        lit: &[(PropKey, Type)],
+        hint: Option<StructId>,
+    ) -> StructId {
+        let mut f = Function::new("t", Type::Void);
+        let b = f.add_block();
+        let mut tys = lit.to_vec();
+        let mut vals = vec![Operand::ConstI64(0); lit.len()];
+        let undef = vec![false; lit.len()];
+        resolve_objlit_layout(layouts, &mut f, b, &mut tys, &mut vals, hint, &undef)
+    }
+
+    #[test]
+    fn a_closure_into_a_declared_any_slot_takes_the_hint() {
+        let g = || PropKey::from("g");
+        let n = || PropKey::from("n");
+        let mut layouts = vec![vec![(g(), Type::Any), (n(), Type::F64)]];
+        // beside an `any` value headed for the number slot
+        let lit = [(g(), Type::Closure(SigId(3))), (n(), Type::Any)];
+        assert_eq!(resolve(&mut layouts, &lit, Some(StructId(0))), StructId(0));
+        // beside a number literal of the other width
+        let lit = [(g(), Type::Closure(SigId(3))), (n(), Type::I64)];
+        assert_eq!(resolve(&mut layouts, &lit, Some(StructId(0))), StructId(0));
+        assert_eq!(layouts.len(), 1);
+    }
+
+    #[test]
+    fn without_a_hint_a_closure_never_adopts_an_any_slot() {
+        let g = PropKey::from("g");
+        let mut layouts = vec![vec![(g.clone(), Type::Any)]];
+        let lit = [(g, Type::Closure(SigId(3)))];
+        assert_eq!(resolve(&mut layouts, &lit, None), StructId(1));
+    }
 }

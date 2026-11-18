@@ -1,30 +1,23 @@
 //! [`ServerConfig`], what a server authenticates with and accepts.
 
 use core::fmt;
+use core::iter;
 
-use torajs_x509::Cert;
-
-use super::SigningKey;
+use super::{Credential, SigningKey};
 use crate::cipher_suite::CipherSuite;
 use crate::error::Error;
-use crate::registry::{NamedGroup, SignatureScheme};
+use crate::registry::NamedGroup;
 
-/// Longest `certificate_list` of a `Certificate` message: its three-byte
-/// length prefix (§4.4.2).
-const MAX_CERTIFICATE_LIST: usize = (1 << 24) - 1;
-
-/// What a server offers: its certificate chain and the key of its
-/// end-entity certificate, the cipher suites and groups it accepts and
-/// the schemes it signs with in the order it prefers them, and the ALPN
-/// protocols it speaks (RFC 7301).
+/// What a server offers: the credentials it authenticates with (a
+/// certificate chain, the key of its end-entity certificate and the
+/// schemes that key signs with), the cipher suites and groups it accepts,
+/// and the ALPN protocols it speaks (RFC 7301).
 ///
-/// The default suites are [`CipherSuite::DEFAULT`], the default groups
-/// [`NamedGroup::DEFAULT`] and the default signing schemes
-/// [`SignatureScheme::DEFAULT`]; no ALPN protocol is configured, so the
-/// server answers none. The signature scheme is the first of the signing
-/// schemes that the key signs with and the client lists.
+/// The default suites are [`CipherSuite::DEFAULT`] and the default groups
+/// [`NamedGroup::DEFAULT`]; no ALPN protocol is configured, so the server
+/// answers none.
 ///
-/// `Debug` prints the key's kind only.
+/// `Debug` prints each credential's chain length, key kind and schemes.
 ///
 /// ```
 /// use torajs_tls::server::{ServerConfig, SigningKey};
@@ -40,62 +33,89 @@ const MAX_CERTIFICATE_LIST: usize = (1 << 24) - 1;
 /// ```
 #[derive(Clone, Copy)]
 pub struct ServerConfig<'a> {
-    certificate_chain: &'a [&'a [u8]],
-    key: &'a SigningKey,
+    first: Credential<'a>,
+    rest: &'a [Credential<'a>],
     alpn: &'a [&'a [u8]],
     cipher_suites: &'a [CipherSuite],
     groups: &'a [NamedGroup],
-    signing_schemes: &'a [SignatureScheme],
 }
 
 impl fmt::Debug for ServerConfig<'_> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        struct Credentials<'r, 'a>(&'r ServerConfig<'a>);
+        impl fmt::Debug for Credentials<'_, '_> {
+            fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+                f.debug_list().entries(self.0.credentials()).finish()
+            }
+        }
         f.debug_struct("ServerConfig")
-            .field("certificates", &self.certificate_chain.len())
-            .field("key", self.key)
+            .field("credentials", &Credentials(self))
             .field("alpn", &self.alpn)
             .field("cipher_suites", &self.cipher_suites)
             .field("groups", &self.groups)
-            .field("signing_schemes", &self.signing_schemes)
             .finish()
     }
 }
 
 impl<'a> ServerConfig<'a> {
-    /// A configuration that sends `certificate_chain`, DER certificates
-    /// with the end-entity certificate first, and signs with `key`.
+    /// A configuration with one credential, which sends
+    /// `certificate_chain`, DER certificates with the end-entity
+    /// certificate first, and signs with `key`: the same as
+    /// [`from_credentials`](Self::from_credentials) with
+    /// [`Credential::new`]`(certificate_chain, key)` alone.
     ///
     /// # Errors
     ///
-    /// [`Error::InvalidConfig`] when the chain is empty, holds an empty
-    /// certificate or is longer than a `Certificate` message holds, or
-    /// when its end-entity certificate does not parse or carries another
-    /// key than `key`.
+    /// [`Error::InvalidConfig`] when [`Credential::new`] refuses the chain
+    /// and key.
     pub fn new(certificate_chain: &'a [&'a [u8]], key: &'a SigningKey) -> Result<Self, Error> {
-        let leaf = certificate_chain.first().ok_or(Error::InvalidConfig)?;
-        let mut total = 0usize;
-        for cert in certificate_chain {
-            if cert.is_empty() {
-                return Err(Error::InvalidConfig);
-            }
-            // cert_data<1..2^24-1> and an empty extensions<0..2^16-1>
-            total = total.saturating_add(3 + cert.len() + 2);
-        }
-        if total > MAX_CERTIFICATE_LIST {
-            return Err(Error::InvalidConfig);
-        }
-        let leaf = Cert::parse(leaf).map_err(|_| Error::InvalidConfig)?;
-        if !key.matches(leaf.spki()) {
-            return Err(Error::InvalidConfig);
-        }
-        Ok(ServerConfig {
-            certificate_chain,
-            key,
+        Ok(Self::with_first(
+            Credential::new(certificate_chain, key)?,
+            &[],
+        ))
+    }
+
+    /// A configuration with several credentials, the most preferred
+    /// first. In this release the server authenticates with the first of
+    /// them that has a signing scheme the client lists in
+    /// `signature_algorithms`, and refuses a client for which none has
+    /// one with `handshake_failure` (§4.1.1); other parts of the
+    /// `ClientHello`, such as `server_name`, may take part in the choice
+    /// in later releases. [`Connection::credential_index`] tells which
+    /// credential was chosen.
+    ///
+    /// The same credential may be listed twice; the second is then never
+    /// chosen.
+    ///
+    /// [`Connection::credential_index`]: super::Connection::credential_index
+    ///
+    /// ```
+    /// use torajs_tls::Error;
+    /// use torajs_tls::server::{Credential, ServerConfig};
+    ///
+    /// /// An ECDSA credential for the clients that take it, and an RSA one
+    /// /// for the others.
+    /// fn dual<'a>(both: &'a [Credential<'a>; 2]) -> Result<ServerConfig<'a>, Error> {
+    ///     ServerConfig::from_credentials(both)?.with_alpn(&[b"h2"])
+    /// }
+    /// ```
+    ///
+    /// # Errors
+    ///
+    /// [`Error::InvalidConfig`] for an empty list.
+    pub fn from_credentials(credentials: &'a [Credential<'a>]) -> Result<Self, Error> {
+        let (first, rest) = credentials.split_first().ok_or(Error::InvalidConfig)?;
+        Ok(Self::with_first(*first, rest))
+    }
+
+    const fn with_first(first: Credential<'a>, rest: &'a [Credential<'a>]) -> Self {
+        ServerConfig {
+            first,
+            rest,
             alpn: &[],
             cipher_suites: CipherSuite::DEFAULT,
             groups: NamedGroup::DEFAULT,
-            signing_schemes: SignatureScheme::DEFAULT,
-        })
+        }
     }
 
     /// The ALPN protocols the server speaks, most preferred first. A
@@ -150,55 +170,9 @@ impl<'a> ServerConfig<'a> {
         Ok(ServerConfig { groups, ..self })
     }
 
-    /// The schemes the server signs its `CertificateVerify` with, most
-    /// preferred first. The server takes the first of them that its key
-    /// signs with ([`SigningKey::schemes`]) and the client lists in
-    /// `signature_algorithms`.
-    ///
-    /// A scheme the key does not sign with may be listed, so that one list
-    /// serves RSA and ECDSA keys alike; the `rsa_pkcs1_*` schemes may be
-    /// listed too, but never sign a `CertificateVerify` (§4.4.3). A list
-    /// that names no scheme of the key refuses every client with
-    /// `handshake_failure` (§4.1.1).
-    ///
-    /// ```
-    /// use torajs_tls::server::ServerConfig;
-    /// use torajs_tls::{Error, SignatureScheme};
-    ///
-    /// /// An RSA deployment that signs with SHA-384 when the client
-    /// /// accepts it, and with SHA-256 otherwise.
-    /// fn sha384_first(config: ServerConfig<'_>) -> Result<ServerConfig<'_>, Error> {
-    ///     config.with_signing_schemes(&[
-    ///         SignatureScheme::RsaPssRsaeSha384,
-    ///         SignatureScheme::RsaPssRsaeSha256,
-    ///     ])
-    /// }
-    /// ```
-    ///
-    /// # Errors
-    ///
-    /// [`Error::InvalidConfig`] for an empty list or a scheme listed
-    /// twice.
-    pub fn with_signing_schemes(self, schemes: &'a [SignatureScheme]) -> Result<Self, Error> {
-        if !nonempty_and_distinct(schemes) {
-            return Err(Error::InvalidConfig);
-        }
-        Ok(ServerConfig {
-            signing_schemes: schemes,
-            ..self
-        })
-    }
-
-    /// The certificate chain, end-entity certificate first.
-    #[must_use]
-    pub const fn certificate_chain(&self) -> &'a [&'a [u8]] {
-        self.certificate_chain
-    }
-
-    /// The key of the end-entity certificate.
-    #[must_use]
-    pub const fn key(&self) -> &'a SigningKey {
-        self.key
+    /// The credentials, in the order they were given.
+    pub fn credentials(&self) -> impl Iterator<Item = &Credential<'a>> + '_ {
+        iter::once(&self.first).chain(self.rest)
     }
 
     /// The ALPN protocols, most preferred first.
@@ -217,12 +191,6 @@ impl<'a> ServerConfig<'a> {
     #[must_use]
     pub const fn groups(&self) -> &'a [NamedGroup] {
         self.groups
-    }
-
-    /// The schemes the server signs with, most preferred first.
-    #[must_use]
-    pub const fn signing_schemes(&self) -> &'a [SignatureScheme] {
-        self.signing_schemes
     }
 }
 

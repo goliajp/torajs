@@ -237,7 +237,7 @@ fn lower_member_on(
     if matches!(ctx.expr_types.get(&obj), Some(crate::check::Type::Any))
         || ctx.ambiguous_recv_field(obj, &field)
         || shadow_read::applies(ctx, Some(obj), &field, field_ty)
-        || shadow_read::mistyped(ctx, target, &field, field_ty)
+        || shadow_read::mistyped(ctx, (target, obj), &field, field_ty)
     {
         return boxed_member_step(ctx, eid, target, obj_val, &field, step);
     }

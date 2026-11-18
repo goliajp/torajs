@@ -5,15 +5,15 @@
 //! `Finished` (§4.1–§4.4), and carries the connection on after the
 //! handshake (§4.6, §5, §6).
 //!
-//! A [`ServerConfig`] holds the certificate chain, the [`SigningKey`]
-//! for its end-entity certificate, and what the server accepts; a
-//! [`Connection`] draws the random values for one connection from the
-//! caller's [`EntropySource`](torajs_crypto::rand::EntropySource) when
-//! it is made, and works over two buffers the caller owns, as the client
-//! does.
+//! A [`ServerConfig`] holds one [`Credential`] or more (a certificate
+//! chain and the [`SigningKey`] for its end-entity certificate), and
+//! what the server accepts; a [`Connection`] draws the random values for
+//! one connection from the caller's
+//! [`EntropySource`](torajs_crypto::rand::EntropySource) when it is made,
+//! and works over two buffers the caller owns, as the client does.
 //!
 //! ```text
-//! ClientHello ─▶ suite, group, scheme, ALPN chosen
+//! ClientHello ─▶ suite, group, credential and scheme, ALPN chosen
 //!   ├─ no key share in a usable group ─▶ HelloRetryRequest ─▶ ClientHello again
 //!   └─ ServerHello, EncryptedExtensions, [CertificateRequest], Certificate,
 //!      CertificateVerify, Finished
@@ -43,6 +43,7 @@ pub(crate) mod client_auth;
 mod client_hello;
 mod config;
 mod connection;
+mod credential;
 mod key_exchange;
 mod messages;
 mod negotiate;
@@ -53,4 +54,9 @@ pub use crate::client::KeyUpdateRequest;
 pub use client_auth::{ClientAuth, ClientCertVerifier, ClientCheck, NoClientAuth};
 pub use config::ServerConfig;
 pub use connection::{Connection, RECOMMENDED_BUFFER_LEN};
+pub use credential::Credential;
 pub use signing_key::SigningKey;
+
+/// How many code points of the client's `signature_algorithms`
+/// [`Connection::peer_signature_algorithms`] keeps.
+pub const MAX_PEER_SIGNATURE_ALGORITHMS: usize = 64;

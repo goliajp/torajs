@@ -296,14 +296,17 @@ impl<H: HashAlgorithm> Hand<H> {
             feed(s, &record).unwrap();
             out = drain(s);
         }
-        Hand::read_flight(&hello, transcript, &out)
+        Hand::read_flight(&hello, transcript, &out).expect("the server's whole flight")
     }
 
-    fn read_flight(
+    /// Reads `out`, the server's answer to `hello` in whole records, after
+    /// `transcript`; `None` while `out` does not yet hold the server's
+    /// `Finished`.
+    pub fn read_flight(
         hello: &ClientHello<'static>,
         mut transcript: Transcript<H>,
         out: &[u8],
-    ) -> Self {
+    ) -> Option<Self> {
         let (server_hello, protected) = split_flight(out);
         let ServerHelloMessage::ServerHello(sh) = ServerHelloMessage::parse(&server_hello).unwrap()
         else {
@@ -336,12 +339,13 @@ impl<H: HashAlgorithm> Hand<H> {
             server_messages.push(m.to_vec());
             rest = after;
         }
-        assert!(rest.is_empty());
-        assert_eq!(progress, Progress::Complete);
+        if !rest.is_empty() || progress != Progress::Complete {
+            return None;
+        }
         let master = hs.into_master_secret();
         let server_app = master.server_application_traffic_secret(&transcript.hash());
         let client_app = master.client_application_traffic_secret(&transcript.hash());
-        Hand {
+        Some(Hand {
             app_tx: client_app.traffic_key(suite).record_cipher(CPU),
             secrets: (
                 client_hs.as_bytes().to_vec(),
@@ -352,7 +356,7 @@ impl<H: HashAlgorithm> Hand<H> {
             rx: server_app.traffic_key(suite).record_cipher(CPU),
             finished_key: client_hs.finished_key(),
             server_messages,
-        }
+        })
     }
 
     /// Adds `message` to the transcript and returns it.

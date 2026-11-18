@@ -94,6 +94,31 @@ fn request_follows_encrypted_extensions() {
 }
 
 #[test]
+fn request_names_certificate_authorities() {
+    const NAMES: &[&[u8]] = &[&[0x30, 0x00], &[0x30, 0x01, 0x05]];
+    let v = Counting::new();
+    let check = required(&v)
+        .with_signature_schemes(&[SignatureScheme::EcdsaSecp256r1Sha256])
+        .unwrap()
+        .with_certificate_authorities(NAMES)
+        .unwrap();
+    let (mut r, mut s) = bufs();
+    let mut srv = authed(server_config(Kind::P256), check, &mut r, &mut s);
+    let (hello, sent) = client_hello(client_config());
+    // the crate's client ignores the names; the handshake completing shows
+    // both sides hashed the same request
+    let mut hand = Hand256::start(&mut srv, hello, &sent);
+    let request = [
+        13, 0, 0, 26, 0, 0, 23, 0, 13, 0, 4, 0, 2, 4, 3, 0, 47, 0, 11, 0, 9, 0, 2, 0x30, 0, 0, 3,
+        0x30, 1, 5,
+    ];
+    assert_eq!(hand.server_messages[1], request);
+    let flight = hand.second_flight(&[P256_CERT], Some(&ClientKey::p256()));
+    feed(&mut srv, &flight).unwrap();
+    complete(&srv, Some(SignatureScheme::EcdsaSecp256r1Sha256));
+}
+
+#[test]
 fn flight_with_request_needs_room() {
     // a second certificate whose length is chosen so that the flight
     // without a request just fits the send buffer
@@ -287,6 +312,8 @@ fn after_hello_retry_request() {
     let (hello, sent) = client_hello(config);
     let mut hand = Hand256::start(&mut srv, hello, &sent);
     assert!(srv.hello_retried());
+    let offered: Vec<u16> = SignatureScheme::DEFAULT.iter().map(|s| s.code()).collect();
+    assert_eq!(srv.peer_signature_algorithms(), offered);
     let flight = hand.second_flight(&[P256_CERT], Some(&ClientKey::p256()));
     feed(&mut srv, &flight).unwrap();
     complete(&srv, Some(SignatureScheme::EcdsaSecp256r1Sha256));

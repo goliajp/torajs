@@ -17,6 +17,8 @@ use crate::key_schedule::{
 };
 use crate::record::{MAX_PLAINTEXT_LEN, RecordCipher};
 use crate::registry::{NamedGroup, SignatureScheme};
+use crate::server::MAX_PEER_SIGNATURE_ALGORITHMS;
+use crate::server::client_hello::ClientHello;
 
 /// Where the connection stands. The hash of the key schedule is known
 /// once the suite is chosen, so each later stage has a variant per hash.
@@ -199,10 +201,15 @@ pub(super) struct Link<'c, 'b> {
     pub(super) suite: Option<CipherSuite>,
     pub(super) group: Option<NamedGroup>,
     pub(super) hello_retried: bool,
+    /// The index of the credential the server authenticated with.
+    pub(super) credential: Option<usize>,
     pub(super) signature_scheme: Option<SignatureScheme>,
     pub(super) alpn: Option<&'c [u8]>,
     pub(super) server_name: [u8; MAX_NAME_LEN],
     pub(super) server_name_len: usize,
+    /// The first code points of the client's `signature_algorithms`.
+    pub(super) peer_sigalgs: [u16; MAX_PEER_SIGNATURE_ALGORITHMS],
+    pub(super) peer_sigalgs_len: usize,
     /// The client's `record_size_limit` (RFC 8449), when it sent one.
     pub(super) peer_record_size_limit: Option<u16>,
     /// The longest content of a record the server protects.
@@ -238,10 +245,13 @@ impl<'c, 'b> Link<'c, 'b> {
             suite: None,
             group: None,
             hello_retried: false,
+            credential: None,
             signature_scheme: None,
             alpn: None,
             server_name: [0; MAX_NAME_LEN],
             server_name_len: 0,
+            peer_sigalgs: [0; MAX_PEER_SIGNATURE_ALGORITHMS],
+            peer_sigalgs_len: 0,
             peer_record_size_limit: None,
             max_content: MAX_PLAINTEXT_LEN,
             key_update: KeyUpdates::new(),
@@ -250,5 +260,12 @@ impl<'c, 'b> Link<'c, 'b> {
             alert_due: None,
             offer: None,
         }
+    }
+
+    /// Keeps the client's `record_size_limit` and the first code points
+    /// of its `signature_algorithms`, for the accessors.
+    pub(super) fn keep_client_lists(&mut self, hello: &ClientHello<'_>) {
+        self.peer_record_size_limit = hello.record_size_limit();
+        self.peer_sigalgs_len = hello.copy_signature_algorithms(&mut self.peer_sigalgs);
     }
 }

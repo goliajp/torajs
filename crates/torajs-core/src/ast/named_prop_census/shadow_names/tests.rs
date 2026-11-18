@@ -337,3 +337,38 @@ fn a_string_or_a_boolean_written_through_the_any_lane_fits_its_own_slot() {
     // a `+` of no string operand may be either
     assert!(names.may_mistype("u", SlotKind::String) && names.may_mistype("u", SlotKind::Number));
 }
+
+#[test]
+fn a_heap_member_written_through_an_any_holder_mistypes() {
+    let src = "let make = () => ({ events: {}, n: 1, get(k) { return this.events[k] } });
+let o = make(); o.events = {}; o.n = 2; console.log(o.get('a'));";
+    let tokens = crate::lexer::tokenize(src).expect("tokenize");
+    let ast = crate::parser::parse(src, &tokens).expect("parse");
+    let names = ShadowedNames::of(&ast, &ident_types(&ast, "o", Type::Any));
+    // a heap slot takes no written value, whatever its kind
+    assert!(names.may_mistype("events", SlotKind::Heap));
+    assert!(names.may_mistype("n", SlotKind::Heap));
+    assert!(!names.may_mistype("n", SlotKind::Number));
+    assert!(!names.may_mistype("get", SlotKind::Heap));
+}
+
+#[test]
+fn a_name_only_a_crossing_reads_leaves_a_heap_slot_alone() {
+    let mut names = super::names::Names::default();
+    names.any.insert("f".to_string());
+    names.number.insert("n".to_string());
+    names.classed.insert(("C".to_string(), "c".to_string()));
+    let stored = names.stored();
+    // what `take_any_fields` adds: a name a crossing reads by name
+    names.any.insert("b".to_string());
+    let names = ShadowedNames::of_names(&names, &stored);
+    assert!(names.may_mistype("b", SlotKind::Other));
+    assert!(!names.may_mistype("b", SlotKind::Heap));
+    for stored in ["f", "n", "c"] {
+        assert!(names.may_mistype(stored, SlotKind::Heap));
+    }
+    let arr = || Type::Array(Box::new(Type::Number));
+    let recv = Type::Struct(vec![("b".into(), arr()), ("f".into(), arr())].into());
+    assert!(!names.heap_member_mistypes(&recv, "b"));
+    assert!(names.heap_member_mistypes(&recv, "f"));
+}

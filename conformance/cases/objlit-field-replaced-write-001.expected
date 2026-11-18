@@ -1,0 +1,7 @@
+write by key {"x":0,"q":3}
+write by name 8
+the stored value took both {"x":8,"q":3}
+array length 3
+array first 7
+array of strings s
+nested {"x":{"deep":true}}

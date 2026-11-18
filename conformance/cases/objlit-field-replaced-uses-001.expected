@@ -1,0 +1,12 @@
+=== true
+typeof object
+truthy yes
+in true
+keys x,y
+for-in x,y
+spread {"x":4,"y":6,"z":0}
+destructure {"x":4,"y":6}
+argument {"x":4,"y":6}
+optional 4
+values [{"x":4,"y":6},null,null,null,null,null,null,null,null,null,null,null]
+whole object {"f":{"x":4,"y":6}}

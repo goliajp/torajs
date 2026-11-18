@@ -32,7 +32,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use flags::{Flags, Parsed, TLS13};
 use link::{Endpoint, Failure, Link};
-use server::{Credential, run_server};
+use server::{Loaded, run_server};
 use torajs_crypto::cpu::{CpuFeatures, Feature};
 use torajs_crypto::rand::{EntropyError, EntropySource};
 use torajs_tls::client::{
@@ -150,11 +150,11 @@ fn cpu_features() -> CpuFeatures {
 }
 
 fn run(f: &Flags) -> Result<(), Failure> {
-    // the credential is read before connecting, so that a key the shim
+    // the credentials are read before connecting, so that a key the shim
     // cannot sign with ends the test as unimplemented, not as a dropped
     // connection
-    let credential = if f.server {
-        Some(Credential::load(f)?)
+    let credentials = if f.server {
+        Some(Loaded::load_all(f)?)
     } else {
         None
     };
@@ -165,8 +165,8 @@ fn run(f: &Flags) -> Result<(), Failure> {
     };
     sock.set_nodelay(true)?;
     sock.write_all(&f.shim_id.to_le_bytes())?;
-    match &credential {
-        Some(credential) => run_server(f, sock, credential),
+    match &credentials {
+        Some(loaded) => run_server(f, sock, loaded),
         None => run_client(f, sock),
     }
 }

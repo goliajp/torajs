@@ -3,7 +3,9 @@
 //! row keeps its name and sample count and spells the rest as `*`, and
 //! so does a summary's ratio; the benchmarks compared are far enough
 //! apart that which one is fastest does not vary. Each benchmark runs a
-//! fixed number of calls (`time: 0`, `warmupTime: 0`).
+//! fixed number of calls (`time: 0`, `warmupTime: 0`). Whether a mean
+//! falls under ten clock ticks depends on how fast and how loaded the
+//! machine is, so that warning's lines are left out before comparing.
 
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -22,11 +24,14 @@ fn project(tag: &str, files: &[(&str, String)]) -> PathBuf {
 }
 
 /// A row of eleven columns as its name, nine `*` and its last column;
-/// a summary line's ratio as `*`.
+/// a summary line's ratio as `*`; a mean-under-ten-ticks warning left out.
 fn without_figures(out: &str) -> String {
     let mut s = String::new();
     for line in out.split_inclusive('\n') {
         let body = line.trim_end_matches('\n');
+        if is_tick_warning(body) {
+            continue;
+        }
         let indent = body.len() - body.trim_start().len();
         let (head, rest) = body.split_at(indent);
         let (mark, rest) = match rest.strip_prefix("\u{b7} ") {
@@ -50,6 +55,13 @@ fn without_figures(out: &str) -> String {
         }
     }
     s
+}
+
+/// `   ! <name>: mean is under ten clock ticks`, exactly.
+fn is_tick_warning(line: &str) -> bool {
+    line.strip_prefix("   ! ")
+        .and_then(|r| r.strip_suffix(": mean is under ten clock ticks"))
+        .is_some_and(|name| !name.is_empty())
 }
 
 fn tr_bench(dir: &Path, args: &[&str]) -> (String, String, Option<i32>) {
@@ -90,23 +102,19 @@ fn a_directory_s_bench_files_run_in_order_and_sum_up() {
  \u{2713} a.bench.ts > group > inner
      name * * * * * * * * * samples
    \u{b7} deep * * * * * * * * * 5
-   ! deep: mean is under ten clock ticks
 
  \u{2713} a.bench.ts > group
      name * * * * * * * * * samples
    \u{b7} empty * * * * * * * * * 5
    \u{b7} loop * * * * * * * * * 3
-   ! empty: mean is under ten clock ticks
 
  \u{2713} a.bench.ts
      name * * * * * * * * * samples
    \u{b7} top * * * * * * * * * 5
-   ! top: mean is under ten clock ticks
 
  \u{2713} sub/b.benchmark.ts > second
      name * * * * * * * * * samples
    \u{b7} marked * * * * * * * * * 5
-   ! marked: mean is under ten clock ticks
 
  BENCH  Summary
 

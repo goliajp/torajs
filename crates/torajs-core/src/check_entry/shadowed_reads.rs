@@ -11,15 +11,18 @@
 
 use std::collections::{HashMap, HashSet};
 
+use crate::ast::ExprId;
 use crate::ast::named_prop_census::shadow_names::classed::HeldMemo;
 use crate::ast::named_prop_census::shadow_names::{ShadowedNames, SlotKind};
+use crate::check::Type;
 
-const KINDS: [SlotKind; 5] = [
+const KINDS: [SlotKind; 6] = [
     SlotKind::Number,
     SlotKind::String,
     SlotKind::Boolean,
     SlotKind::Other,
     SlotKind::Accessor,
+    SlotKind::Heap,
 ];
 
 #[derive(Default)]
@@ -28,11 +31,14 @@ pub(crate) struct ShadowedReads {
     pub(crate) names: ShadowedNames,
     /// The members a read asked about, by the kind of their slot
     /// (`KINDS` order, which is the enum's).
-    asked: [HashSet<String>; 5],
+    asked: [HashSet<String>; 6],
     /// The reads through a class type the set left typed as declared:
     /// (class, member, slot).
     narrowed: HashSet<(String, String, SlotKind)>,
     held: HeldMemo,
+    /// The member reads this run typed `any`, by the type the member
+    /// was declared with.
+    retyped: HashMap<ExprId, Type>,
 }
 
 impl ShadowedReads {
@@ -55,6 +61,28 @@ impl ShadowedReads {
             asked.insert(name.to_string());
         }
         self.names.may_mistype(name, slot)
+    }
+
+    /// Whether the read of the member `name` of a receiver typed `recv`
+    /// types `any` for a value a store left in its heap slot's sidecar
+    /// (`ShadowedNames::heap_member_mistypes`), noting that it asked.
+    pub(crate) fn retypes_heap(&mut self, recv: &Type, name: &str) -> bool {
+        if !SlotKind::objlit_heap_member(recv, name) {
+            return false;
+        }
+        self.retypes(name, SlotKind::Heap) && self.names.heap_member_mistypes(recv, name)
+    }
+
+    /// Note that the member read `eid` of a member declared `ty` typed
+    /// `any`.
+    pub(crate) fn note_retyped(&mut self, eid: ExprId, ty: &Type) {
+        self.retyped.insert(eid, ty.clone());
+    }
+
+    /// The type the member read `eid` was declared with, when it typed
+    /// `any` for an any-lane store's value.
+    pub(crate) fn retyped(&self, eid: ExprId) -> Option<&Type> {
+        self.retyped.get(&eid)
     }
 
     /// [`ShadowedReads::retypes`] for a read through a value of the
@@ -161,5 +189,28 @@ mod tests {
             ..Default::default()
         };
         assert!(r.would_retype(&all, &p));
+    }
+
+    #[test]
+    fn a_heap_read_retypes_on_a_store_only() {
+        let heap =
+            |n: &str| Type::Struct(vec![(n.into(), Type::Array(Box::new(Type::Number)))].into());
+        // a name a crossing reads by name joins `unknown`, not `stored`
+        let mut r = ShadowedReads::seeded(names(&["a"], &[]));
+        let p = HashMap::new();
+        assert!(!r.retypes_heap(&heap("a"), "a"));
+        assert!(!r.would_retype(&names(&["a"], &[]), &p));
+        let stored = ShadowedNames {
+            stored: ["a".to_string()].into(),
+            ..Default::default()
+        };
+        assert!(r.would_retype(&stored, &p));
+        // a member of no object literal type asks nothing
+        assert!(!r.retypes_heap(&Type::Number, "b"));
+        let stored_b = ShadowedNames {
+            stored: ["b".to_string()].into(),
+            ..Default::default()
+        };
+        assert!(!r.would_retype(&stored_b, &p));
     }
 }

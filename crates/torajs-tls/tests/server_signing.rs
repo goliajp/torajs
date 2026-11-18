@@ -1,14 +1,14 @@
 //! The scheme a server signs its `CertificateVerify` with: by default
 //! the first of the key's schemes the client lists, whatever the
-//! client's order; with `with_signing_schemes`, the first of the
-//! server's list that the key signs with and the client lists, before
+//! client's order; with the credential's `with_signing_schemes`, the
+//! first of its list that the key signs with and the client lists, before
 //! and after a `HelloRetryRequest`; and `handshake_failure` when there is
 //! none (§4.1.1, §4.4.3).
 
 #[path = "common/server.rs"]
 mod server;
 
-use server::{Buffers, Kind, client_config, pump, server_config};
+use server::{Buffers, Kind, client_config, credential, credentials_config, pump};
 use torajs_tls::{AlertDescription, Error, NamedGroup, SignatureScheme};
 
 const PSS: [SignatureScheme; 3] = [
@@ -32,10 +32,7 @@ fn agreed(
         .unwrap()
         .with_groups(X25519)
         .unwrap();
-    let mut server = server_config(kind);
-    if let Some(schemes) = signing {
-        server = server.with_signing_schemes(schemes).unwrap();
-    }
+    let server = credentials_config(&[credential(kind, signing)]);
     let (mut c, mut s) = b.connect(client, server);
     let result = pump(&mut c, &mut s);
     if result.is_err() {
@@ -92,11 +89,8 @@ fn the_signing_schemes_decide_in_their_order() {
 fn the_signing_schemes_hold_after_a_hello_retry() {
     // the first ClientHello carries a P-256 share, which the server does
     // not accept
-    let server = server_config(Kind::Rsa)
-        .with_groups(X25519)
-        .unwrap()
-        .with_signing_schemes(&[SignatureScheme::RsaPssRsaeSha512])
-        .unwrap();
+    let rsa = credential(Kind::Rsa, Some(&[SignatureScheme::RsaPssRsaeSha512]));
+    let server = credentials_config(&[rsa]).with_groups(X25519).unwrap();
     let client = client_config()
         .with_groups(&[NamedGroup::Secp256r1, NamedGroup::X25519])
         .unwrap();

@@ -92,6 +92,7 @@ pub(crate) mod ext {
     pub(crate) const ALPN: u16 = 16;
     pub(crate) const RECORD_SIZE_LIMIT: u16 = 28;
     pub(crate) const SUPPORTED_VERSIONS: u16 = 43;
+    pub(crate) const CERTIFICATE_AUTHORITIES: u16 = 47;
     pub(crate) const COOKIE: u16 = 44;
     pub(crate) const PRE_SHARED_KEY: u16 = 41;
     pub(crate) const EARLY_DATA: u16 = 42;

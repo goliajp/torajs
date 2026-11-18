@@ -34,6 +34,11 @@ pub struct ShadowedNames {
     pub classed: classed::Classed,
     /// What may stand behind a class type, as the checker noted it.
     pub(crate) admitted: classed::Admitted,
+    /// Named by a store of a value of any kind: the names above before
+    /// the structural crossings' names join `unknown`
+    /// (`Names::take_any_fields`). Only these can find a value waiting
+    /// in a [`SlotKind::Heap`] slot's sidecar.
+    pub stored: HashSet<String>,
 }
 
 impl ShadowedNames {
@@ -67,18 +72,14 @@ impl ShadowedNames {
             program,
             classes,
         );
+        let stored = names.stored();
         names.take_any_fields(classes.structs);
-        ShadowedNames::of_names(&names)
+        ShadowedNames::of_names(&names, &stored)
     }
 
-    /// The user-named members a pass reached, by the kind of the value.
-    pub(super) fn of_names(names: &Names) -> Self {
-        // a member the compiler mints never mistypes (`may_mistype`)
-        let user = |ns: &HashSet<String>| {
-            (ns.iter().filter(|n| !n.starts_with("__")))
-                .cloned()
-                .collect()
-        };
+    /// The user-named members a pass reached, by the kind of the value;
+    /// `stored` holds the names its stores reached (`Names::stored`).
+    pub(super) fn of_names(names: &Names, stored: &HashSet<String>) -> Self {
         let (classed, admitted) = classed::of(&names.classed);
         ShadowedNames {
             unknown: user(&names.any),
@@ -89,6 +90,7 @@ impl ShadowedNames {
             deleted_all: names.all_deleted,
             classed,
             admitted,
+            stored: user(stored),
         }
     }
 
@@ -101,6 +103,7 @@ impl ShadowedNames {
             && (!self.deleted_all || other.deleted_all)
             && self.classed.is_subset(&other.classed)
             && self.admitted.is_subset(&other.admitted)
+            && self.stored.is_subset(&other.stored)
     }
 
     pub fn extend(&mut self, other: ShadowedNames) {
@@ -112,6 +115,7 @@ impl ShadowedNames {
         self.deleted_all |= other.deleted_all;
         self.classed.extend(other.classed);
         self.admitted.extend(other.admitted);
+        self.stored.extend(other.stored);
     }
 
     /// Whether the member `name`, whose slot is a `slot` one, may hold a
@@ -121,6 +125,14 @@ impl ShadowedNames {
     /// their type and their guard.
     pub fn may_mistype(&self, name: &str, slot: SlotKind) -> bool {
         self.mistypes(name, slot, &|_| true)
+    }
+
+    /// Whether the read of the member `name` of a receiver typed `recv`
+    /// answers a value a store left in a [`SlotKind::Heap`] slot's
+    /// sidecar, so the read is `any`. The checker and the lowering both
+    /// ask this, of the same receiver expression's type.
+    pub fn heap_member_mistypes(&self, recv: &Type, name: &str) -> bool {
+        SlotKind::objlit_heap_member(recv, name) && self.may_mistype(name, SlotKind::Heap)
     }
 
     /// [`ShadowedNames::may_mistype`], counting the stores keyed by a
@@ -134,6 +146,9 @@ impl ShadowedNames {
         if slot == SlotKind::Accessor {
             return !name.starts_with("__") && (self.deleted_all || self.deleted.contains(name));
         }
+        if slot == SlotKind::Heap {
+            return !name.starts_with("__") && self.stored.contains(name);
+        }
         let other = |kind, names: &HashSet<String>| slot != kind && names.contains(name);
         !name.starts_with("__")
             && (self.unknown.contains(name)
@@ -142,4 +157,12 @@ impl ShadowedNames {
                 || other(SlotKind::Boolean, &self.boolean)
                 || self.classed.of_name(name).any(meets))
     }
+}
+
+/// The names of `ns` the program spells: a member the compiler mints
+/// never mistypes (`ShadowedNames::may_mistype`).
+fn user(ns: &HashSet<String>) -> HashSet<String> {
+    (ns.iter().filter(|n| !n.starts_with("__")))
+        .cloned()
+        .collect()
 }
