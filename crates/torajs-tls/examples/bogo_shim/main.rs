@@ -202,7 +202,10 @@ fn run_client(f: &Flags, sock: TcpStream) -> Result<(), Failure> {
         vec![0u8; MIN_BUFFER_LEN],
     );
     let cpu = cpu_features();
-    let conn = client::Connection::new(hello, check, cpu, &mut recv, &mut send)?;
+    let mut conn = client::Connection::new(hello, check, cpu, &mut recv, &mut send)?;
+    if let Some(len) = f.max_send_fragment {
+        conn.set_max_send_fragment(len)?;
+    }
     let mut link = Link::new(conn, sock, f.async_io, cpu);
     let result = drive(&mut link, f, check_client);
     if result.is_err() {

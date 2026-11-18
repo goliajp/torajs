@@ -9,9 +9,9 @@ use torajs_crypto::sha2::{Sha256, Sha384};
 use super::flight::{self, Flight};
 use super::state::{AwaitFinished, Link, MAX_EARLY_DATA_SKIPPED, Retried, State, Traffic};
 use crate::cipher_suite::{CipherSuite, HashId};
-use crate::client::{MAX_RECORD_SIZE_LIMIT, RANDOM_LEN};
+use crate::client::RANDOM_LEN;
 use crate::codec::Writer;
-use crate::conn::CCS_RECORD;
+use crate::conn::{self, CCS_RECORD};
 use crate::error::Error;
 use crate::key_schedule::{EarlySecret, HashAlgorithm, Suite, Transcript};
 use crate::record::{ContentType, HEADER_LEN, MAX_PLAINTEXT_LEN, RecordHeader};
@@ -229,10 +229,7 @@ fn respond<'c, H: HashAlgorithm>(
     let mut random = [0u8; 32];
     link.drbg.fill_bytes(&mut random);
     let (public, shared) = key_exchange::agree(group, peer, &mut link.drbg)?;
-    if let Some(limit) = hello.record_size_limit() {
-        // the longest TLSInnerPlaintext the client takes, less the type
-        link.max_content = usize::from(limit.min(MAX_RECORD_SIZE_LIMIT)) - 1;
-    }
+    link.max_content = conn::max_content(link.max_send, hello.record_size_limit());
     let server_hello = Hello {
         random: Some(&random),
         session_id: hello.session_id,

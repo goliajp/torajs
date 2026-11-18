@@ -49,6 +49,8 @@ pub struct Flags {
     pub key_update: bool,
     pub key_update_before_read: bool,
     pub read_size: usize,
+    /// `-max-send-fragment`: the cap on the content of the records sent.
+    pub max_send_fragment: Option<usize>,
     /// `-verify-peer`: ask the peer for a certificate; a server lets a
     /// client send none.
     pub verify_peer: bool,
@@ -232,6 +234,7 @@ fn parse_inner(args: &[Vec<u8>]) -> Result<Option<Flags>, Parsed> {
             "-key-update" => f.key_update = true,
             "-key-update-before-read" => f.key_update_before_read = true,
             "-read-size" => f.read_size = int(&flag, value()?)?,
+            "-max-send-fragment" => f.max_send_fragment = Some(int(&flag, value()?)?),
             "-verify-peer" => f.verify_peer = true,
             "-require-any-client-certificate" => f.require_client_cert = true,
             "-verify-fail" => f.verify_fail = true,

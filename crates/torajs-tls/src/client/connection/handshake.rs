@@ -13,6 +13,7 @@ use crate::client::{
     HelloRetryRequest, Progress, ServerCertVerifier, ServerCheck, ServerFlight, ServerHello,
     ServerHelloMessage,
 };
+use crate::conn;
 use crate::error::Error;
 use crate::key_schedule::HashAlgorithm;
 use crate::record::{ContentType, HEADER_LEN, MAX_PLAINTEXT_LEN, RecordHeader};
@@ -198,9 +199,7 @@ fn read_flight<'c, H: HashAlgorithm, V: ServerCertVerifier>(
     link.alpn = done.alpn();
     link.peer_record_size_limit = done.record_size_limit();
     link.peer_signature_scheme = done.signature_scheme();
-    if let Some(limit) = done.record_size_limit() {
-        link.max_content = usize::from(limit) - 1;
-    }
+    link.max_content = conn::max_content(link.max_send, done.record_size_limit());
     let suite = flight.suite();
     let (client, server, exporter) = done.into_connection_secrets();
     link.rx = Some(server.traffic_key(suite).record_cipher(link.cpu));

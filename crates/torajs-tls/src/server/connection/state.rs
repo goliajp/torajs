@@ -9,7 +9,7 @@ use super::super::rng::Drbg;
 use crate::alert::AlertDescription;
 use crate::cipher_suite::CipherSuite;
 use crate::client::{MAX_NAME_LEN, RANDOM_LEN};
-use crate::conn::{Closing, KeyUpdates, SendBuf};
+use crate::conn::{Closing, DEFAULT_SEND_FRAGMENT, KeyUpdates, SendBuf};
 use crate::error::Error;
 use crate::key_schedule::{
     ApplicationTrafficSecret, FinishedKey, HashAlgorithm, Secret, Suite, Transcript,
@@ -212,7 +212,10 @@ pub(super) struct Link<'c, 'b> {
     pub(super) peer_sigalgs_len: usize,
     /// The client's `record_size_limit` (RFC 8449), when it sent one.
     pub(super) peer_record_size_limit: Option<u16>,
-    /// The longest content of a record the server protects.
+    /// The cap the caller set on the content of the server's records.
+    pub(super) max_send: u16,
+    /// The longest content of a record the server protects: the cap, and
+    /// the client's `record_size_limit` once the server answered it.
     pub(super) max_content: usize,
     /// The server's `KeyUpdate` waiting for room, and whether it asked
     /// the client for one.
@@ -253,6 +256,7 @@ impl<'c, 'b> Link<'c, 'b> {
             peer_sigalgs: [0; MAX_PEER_SIGNATURE_ALGORITHMS],
             peer_sigalgs_len: 0,
             peer_record_size_limit: None,
+            max_send: DEFAULT_SEND_FRAGMENT,
             max_content: MAX_PLAINTEXT_LEN,
             key_update: KeyUpdates::new(),
             peer_closed: false,

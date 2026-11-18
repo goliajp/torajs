@@ -10,7 +10,7 @@ pub(super) use crate::conn::{CCS_RECORD, Closing, key_worn_out};
 use crate::alert::AlertDescription;
 use crate::cipher_suite::CipherSuite;
 use crate::client::{ClientHello, ServerFlight};
-use crate::conn::{KeyUpdates, SendBuf};
+use crate::conn::{DEFAULT_SEND_FRAGMENT, KeyUpdates, SendBuf};
 use crate::error::Error;
 use crate::key_schedule::{
     ApplicationTrafficSecret, HashAlgorithm, Secret, Suite, Transcript, export_keying_material,
@@ -162,8 +162,11 @@ pub(super) struct Link<'c, 'b> {
     pub(super) peer_record_size_limit: Option<u16>,
     /// The scheme of the server's `CertificateVerify`.
     pub(super) peer_signature_scheme: Option<SignatureScheme>,
-    /// The longest content of a record the client protects: the server's
-    /// `record_size_limit` less the content type byte (RFC 8449 §4).
+    /// The cap the caller set on the content of the client's records.
+    pub(super) max_send: u16,
+    /// The longest content of a record the client protects: the cap, and
+    /// the server's `record_size_limit` less the content type byte
+    /// (RFC 8449 §4) once its `EncryptedExtensions` came.
     pub(super) max_content: usize,
     /// The client's `KeyUpdate` waiting for room, and whether it asked
     /// the server for one.
@@ -191,6 +194,7 @@ impl<'b> Link<'_, 'b> {
             alpn: None,
             peer_record_size_limit: None,
             peer_signature_scheme: None,
+            max_send: DEFAULT_SEND_FRAGMENT,
             max_content: MAX_PLAINTEXT_LEN,
             key_update: KeyUpdates::new(),
             peer_closed: false,

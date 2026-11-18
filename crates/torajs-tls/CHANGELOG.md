@@ -42,6 +42,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `client::Connection::set_max_send_fragment` and
+  `server::Connection::set_max_send_fragment`: a cap, from 512 to 16384
+  bytes, on the content of every record the connection protects from
+  the call on, handshake records and application data alike, as
+  OpenSSL's `SSL_set_max_send_fragment` and Node's `setMaxSendFragment`
+  set; the peer's `record_size_limit` lowers it further. A value outside
+  that range is refused with `Error::InvalidConfig`. Without a call the
+  cap is 16384 and the bytes sent are as before.
 - `server::Connection::peer_signature_algorithms` and
   `server::MAX_PEER_SIGNATURE_ALGORITHMS`: the code points of the
   client's `signature_algorithms`, in its order and including ones that

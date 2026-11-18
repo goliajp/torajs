@@ -89,7 +89,10 @@ pub fn run_server(f: &Flags, sock: TcpStream, loaded: &[Loaded]) -> Result<(), F
     );
     let cpu = cpu_features();
     if !f.client_auth() {
-        let conn = server::Connection::new(config, &mut entropy, cpu, &mut recv, &mut send)?;
+        let mut conn = server::Connection::new(config, &mut entropy, cpu, &mut recv, &mut send)?;
+        if let Some(len) = f.max_send_fragment {
+            conn.set_max_send_fragment(len)?;
+        }
         return serve(Link::new(conn, sock, f.async_io, cpu), f, None);
     }
     let names: Vec<&[u8]> = f.client_ca_list.iter().map(Vec::as_slice).collect();
@@ -111,7 +114,7 @@ pub fn run_server(f: &Flags, sock: TcpStream, loaded: &[Loaded]) -> Result<(), F
         check.with_signature_schemes(&f.verify_prefs)?
     };
     let check = check.with_certificate_authorities(&names)?;
-    let conn = server::Connection::with_client_check(
+    let mut conn = server::Connection::with_client_check(
         config,
         check,
         &mut entropy,
@@ -119,6 +122,9 @@ pub fn run_server(f: &Flags, sock: TcpStream, loaded: &[Loaded]) -> Result<(), F
         &mut recv,
         &mut send,
     )?;
+    if let Some(len) = f.max_send_fragment {
+        conn.set_max_send_fragment(len)?;
+    }
     serve(Link::new(conn, sock, f.async_io, cpu), f, Some(&verifier))
 }
 
