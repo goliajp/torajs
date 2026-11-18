@@ -85,6 +85,28 @@ impl ShadowedReads {
         self.retyped.get(&eid)
     }
 
+    /// The member reads this run typed `any` for a store into a heap
+    /// member: (read, receiver, member), in arena order.
+    pub(crate) fn heap_reads(
+        &self,
+        ast: &crate::ast::Ast,
+        expr_types: &HashMap<ExprId, Type>,
+    ) -> Vec<(ExprId, ExprId, String)> {
+        let mut out: Vec<(ExprId, ExprId, String)> = (self.retyped.keys())
+            .filter_map(|eid| match ast.get_expr(*eid) {
+                crate::ast::Expr::Member { obj, name }
+                    if (expr_types.get(obj))
+                        .is_some_and(|t| SlotKind::objlit_heap_member(t, name)) =>
+                {
+                    Some((*eid, *obj, name.clone()))
+                }
+                _ => None,
+            })
+            .collect();
+        out.sort_by_key(|(e, _, _)| e.0);
+        out
+    }
+
     /// [`ShadowedReads::retypes`] for a read through a value of the
     /// class type `class` (`shadow_names::classed::key`).
     pub(crate) fn retypes_in(

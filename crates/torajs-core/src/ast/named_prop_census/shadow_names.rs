@@ -36,11 +36,13 @@ use crate::ssa_lower_pass_0_5::arr_head_census::TwinBodies;
 use names::Names;
 pub use shadowed::ShadowedNames;
 pub use slot_kind::SlotKind;
+pub use store_sites::StoreSite;
 
 pub(crate) mod classed;
 mod names;
 mod shadowed;
 mod slot_kind;
+pub(crate) mod store_sites;
 
 impl AccessorFieldNames {
     /// Record which declared fields the program's writes can shadow.
@@ -64,14 +66,21 @@ impl AccessorFieldNames {
             return;
         }
         let fields = &ast.accessor_field_names;
+        // the stores' receivers matter only to a heap member read the
+        // checker retyped, which needs some name stored
+        let program = ProgramWrites {
+            keep_sites: !mistyped.stored.is_empty(),
+            ..Default::default()
+        };
         let mut names = writes(
             ast,
             expr_types,
             &optional_number,
             &|n| fields.may(n),
-            &ProgramWrites::default(),
+            &program,
             classes,
         );
+        ast.accessor_field_names.shadowed.store_sites = std::mem::take(&mut names.sites);
         let stored = names.stored();
         names.take_any_fields(classes.structs);
         ast.accessor_field_names.shadowed.found = ShadowedNames::of_names(&names, &stored);
@@ -138,6 +147,9 @@ fn cast_reach(
 pub(crate) struct ProgramWrites<'a> {
     writes: OnceCell<Vec<ExprId>>,
     twins: OnceCell<TwinBodies<'a>>,
+    /// Whether the census lists each store it counts
+    /// (`store_sites::of`).
+    keep_sites: bool,
 }
 
 /// Every write of the program, by the names it reaches. A
@@ -219,6 +231,9 @@ fn writes<'a>(
             .filter(|k| asked_by[*k].iter().any(|n| added.contains(&n)))
             .collect();
         if redo.is_empty() {
+            if program.keep_sites {
+                names.sites = store_sites::of(ast, expr_types, &hits, sites);
+            }
             return names;
         }
         unknown.extend(added.into_iter().cloned());

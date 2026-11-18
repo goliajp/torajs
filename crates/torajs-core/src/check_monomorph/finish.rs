@@ -192,6 +192,10 @@ fn hand_over(
         c.class_shapes(),
         &c.shadowed_reads.names,
     );
+    if !c.shadowed_reads.names.stored.is_empty() {
+        let reads = c.shadowed_reads.heap_reads(owned_ast, &c.expr_types);
+        owned_ast.accessor_field_names.shadowed.heap_reads = reads;
+    }
     owned_ast.mints_absent_set |= owned_ast
         .accessor_field_names
         .shadowed

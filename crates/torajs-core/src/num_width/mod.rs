@@ -26,6 +26,7 @@
 //! creates the very FnDecls the fixpoint walks).
 
 mod alias;
+mod alias_keys;
 mod analyze_tables;
 mod any_arr_writes;
 mod block_binds;
@@ -273,6 +274,10 @@ pub(super) struct Analysis<'a> {
     /// Can the program replace array iteration? Asked by the first
     /// `for await` over an array, kept for the rest (`walk.rs`).
     array_iteration_shadowed: std::cell::OnceCell<bool>,
+    /// The expressions whose keys the walk records (`alias_keys`), and
+    /// the keys it gave them.
+    pub(super) alias_care: HashSet<ExprId>,
+    pub(super) alias_keys: HashMap<ExprId, SlotKeyId>,
     /// The compilation's slot keys; every id above indexes it.
     pub(super) keys: SlotKeys,
 }
@@ -371,6 +376,8 @@ pub(crate) fn analyze_with(
         fn_flows: Vec::new(),
         idle: std::cell::OnceCell::new(),
         array_iteration_shadowed: std::cell::OnceCell::new(),
+        alias_care: alias_keys::care(ast),
+        alias_keys: HashMap::default(),
         keys,
     };
 

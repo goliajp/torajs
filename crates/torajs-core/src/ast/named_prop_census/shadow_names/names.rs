@@ -25,6 +25,8 @@ pub(super) struct Names {
     /// (class, name): written a value of any kind by a typed store into
     /// an instance of the class (`super::classed`).
     pub(super) classed: HashSet<(String, String)>,
+    /// Each store counted, when the census keeps them.
+    pub(super) sites: Vec<super::StoreSite>,
 }
 
 impl Names {

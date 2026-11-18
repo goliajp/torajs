@@ -57,6 +57,7 @@ impl<'a> Analysis<'a> {
     pub(super) fn container_key_of(&mut self, eid: ExprId, scope: &Scope) -> Option<SlotKeyId> {
         let k = self.container_key_shape(eid, scope)?;
         self.note_untracked_value(eid, k, scope);
+        self.note_alias_key(eid, k);
         Some(k)
     }
 

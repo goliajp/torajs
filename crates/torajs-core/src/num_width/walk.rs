@@ -189,6 +189,9 @@ impl<'a> Analysis<'a> {
     /// edges at every nesting depth. Clones the node up front — the
     /// `&mut self` recursion can't hold a borrow into `self.ast`.
     pub(super) fn walk_expr(&mut self, eid: ExprId, scope: &Scope) {
+        if !self.alias_care.is_empty() {
+            self.walk_alias_key(eid, scope);
+        }
         let e = self.ast.get_expr(eid).clone();
         match &e {
             Expr::Assign { target, value } => {
