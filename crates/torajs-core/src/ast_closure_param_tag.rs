@@ -52,15 +52,14 @@ mod children;
 pub(crate) mod defaults;
 pub(crate) mod fn_repr;
 mod join_arms;
+mod marking;
 mod nested_ret;
 mod shape;
 pub(crate) mod slot_bind;
 pub(crate) mod slot_walk;
 
-use crate::ast::{Ast, Expr, ExprId, Param, Stmt};
-use crate::ast_closure_param_tag_member::CallSites;
+use crate::ast::{Ast, Expr, ExprId, Stmt};
 pub(crate) use children::push_child_stmts;
-use defaults::mark_closure_defaults;
 pub(crate) use shape::is_closure_shaped;
 use shape::is_closure_valued;
 use std::collections::{HashMap, HashSet};
@@ -81,201 +80,53 @@ pub(crate) fn is_fnsig_ann(ann: &Option<String>) -> bool {
 
 pub fn tag_closure_arg_params(ast: &mut Ast) {
     fn_repr::shadow(ast);
-    // ── Snapshot FnDecls with at least one __fn(-annotated param.
-    // fn name → [(param idx, param name)] of fn-typed params.
-    let mut fn_params: HashMap<String, Vec<(usize, String)>> = HashMap::new();
-    // Signatures of plain (non-closure-shaped, non-forwarder) decls
-    // for forwarder synthesis.
-    let mut fn_sigs: HashMap<String, (Vec<Param>, Option<String>, crate::lexer::Span)> =
-        HashMap::new();
-    let mut existing_forwarders: HashSet<String> = HashSet::new();
-    crate::ast_closure_param_tag_collect::collect_fn_decls(
-        &ast.stmts,
-        &mut fn_params,
-        &mut fn_sigs,
-        &mut existing_forwarders,
-    );
-    // bug-553 — FnDecls with an `__fn(`-annotated return type or none:
-    // their return-site ExprIds, for the return-lane marking round
-    // below (the unannotated ones read by `is_closure_valued`).
-    let mut fn_returns: HashMap<String, Vec<ExprId>> = HashMap::new();
-    let mut unannotated: HashSet<String> = HashSet::new();
-    crate::ast_closure_param_tag_collect::collect_fn_returns(
-        &ast.stmts,
-        &mut fn_returns,
-        &mut unannotated,
-    );
-    // r549 — `const t = <arrow>` is called as `t(...)`: mirror the
-    // lifted decl's fn-typed params / returns under the ident so the
-    // by-callee-name rounds below see those calls (see the collect
-    // sibling's `closure_let_aliases`).
-    let closure_aliases = crate::ast_closure_param_tag_collect::closure_let_aliases(ast);
-    crate::ast_closure_param_tag_collect::mirror_closure_aliases(
-        &closure_aliases,
-        &mut fn_params,
-        &mut fn_returns,
-        &mut unannotated,
-    );
-    if fn_params.is_empty() && fn_returns.is_empty() {
+    let mut d = marking::Decls::collect(ast);
+    if d.fn_params.is_empty() && d.fn_returns.is_empty() {
         return;
     }
-    let nested_rets = nested_ret::NestedRets::collect(ast, &fn_returns);
-
-    // ── Program-wide binding snapshots (see the collect sibling's
-    // per-fn docs): closure-holding lets, and named-fn alias lets
-    // whose init wraps once a marked param receives them.
-    let mut closure_idents = crate::ast_closure_param_tag_collect::closure_holding_lets(ast);
-    let mut prov = fn_repr::why::Prov::default();
-    prov.names("closure-lets", &closure_idents);
-    let relayed = crate::ast::escaping_fn_aliases(ast, &|g| fn_sigs.contains_key(g));
-    closure_idents.extend(relayed.into_iter().map(|(_, local, _)| local));
-    prov.names("relayed", &closure_idents);
-    let fn_alias_lets = crate::ast_closure_param_tag_collect::fn_alias_lets(ast, &fn_sigs);
-    let bound = crate::ast_closure_param_tag::slot_bind::slot_bound_reads(ast);
-    let mut alias_wraps: HashSet<String> = HashSet::new();
-
-    // ── Mark fn-typed params that receive a closure-shaped argument
-    // and `__fn(`-annotated returns that yield one. Fixpoint: a marked
-    // param's name itself becomes closure-holding (it may be forwarded
-    // verbatim into another fn's fn-typed param or returned), and a
-    // ret-marked fn's call results are closure-shaped in turn.
-    // the usage-axis seeds (see the collect sibling's doc), and the
-    // calls the rounds below read with the function each sits in
-    let sites = CallSites::collect(ast, &fn_params, &closure_aliases);
-    let mut marked =
-        crate::ast_closure_param_tag_collect::usage_seed_marks(ast, &fn_params, &closure_aliases);
-    prov.marks("usage", &marked);
-    marked.extend(sites.escaped_marks(&fn_params));
-    prov.marks("escaped", &marked);
-    marked.extend(crate::ast_closure_param_tag_axes::nested_fn_arg_seeds(
-        ast, &fn_params,
-    ));
-    prov.marks("nested", &marked);
-    // code compiled apart from a unit module may hand its entries a closure
-    let entries = fn_params.iter().filter(|(f, _)| ast.units.is_entry(f));
-    marked.extend(entries.flat_map(|(f, ps)| ps.iter().map(|(i, _)| (f.clone(), *i))));
-    prov.marks("entry", &marked);
-    let mut ret_marked: HashSet<String> = HashSet::new();
-    let joins = join_arms::JoinArms::collect(ast, &fn_params);
-    loop {
-        let mut changed = false;
-        for e in &ast.exprs {
-            let Expr::Call { callee, args } = e else {
-                continue;
-            };
-            let Expr::Ident(fname) = ast.get_expr(*callee) else {
-                continue;
-            };
-            let Some(fps) = fn_params.get(fname) else {
-                continue;
-            };
-            for (idx, _) in fps {
-                let Some(arg) = args.get(*idx) else {
-                    continue;
-                };
-                if is_closure_shaped(ast, *arg, &closure_idents, &bound, &ret_marked)
-                    && marked.insert((fname.clone(), *idx))
-                {
-                    changed = true;
-                }
-                // Named-fn alias into an already-marked slot — see
-                // `fn_alias_lets` above.
-                if marked.contains(&(fname.clone(), *idx))
-                    && let Expr::Ident(x) = ast.get_expr(*arg)
-                    && fn_alias_lets.contains_key(x)
-                    && alias_wraps.insert(x.clone())
-                {
-                    closure_idents.insert(x.clone());
-                    changed = true;
-                }
-            }
-        }
-        prov.note("arg-shaped", &marked, &ret_marked, &closure_idents);
-        for (fname, idx) in &marked {
-            if let Some(fps) = fn_params.get(fname)
-                && let Some((_, pname)) = fps.iter().find(|(i, _)| i == idx)
-                && closure_idents.insert(pname.clone())
-            {
-                changed = true;
-            }
-        }
-        prov.note("param-name", &marked, &ret_marked, &closure_idents);
-        changed |= mark_closure_returns(
-            ast,
-            &fn_returns,
-            &unannotated,
-            (&closure_idents, &bound),
-            &mut ret_marked,
-        );
-        prov.note("ret", &marked, &ret_marked, &closure_idents);
-        changed |= mark_closure_lets(ast, &ret_marked, &mut closure_idents);
-        prov.note("lets", &marked, &ret_marked, &closure_idents);
-        changed |= nested_rets.round(&mut ret_marked);
-        prov.note("nested-ret", &marked, &ret_marked, &closure_idents);
-        // member calls, and the backward round: what reaches a marked
-        // slot from the calling frame carries the closure shape too
-        // (see the member sibling), as does a parameter a choice joins
-        // with a cell (see the join_arms sibling)
-        let shaped = |e| is_closure_shaped(ast, e, &closure_idents, &bound, &ret_marked);
-        let (ms, rs) = sites.round(ast, &fn_params, &fn_returns, &marked, &shaped);
-        let js = joins.marks(&shaped);
-        for m in ms.into_iter().chain(js) {
-            changed |= marked.insert(m);
-        }
-        for r in rs {
-            changed |= ret_marked.insert(r);
-        }
-        prov.note("member-join", &marked, &ret_marked, &closure_idents);
-        let held = (&closure_idents, &bound);
-        if mark_closure_defaults(ast, &fn_params, held, &ret_marked, &mut marked) {
-            changed = true;
-        }
-        prov.note("default", &marked, &ret_marked, &closure_idents);
-        if !changed {
-            break;
-        }
-    }
-    if marked.is_empty() && ret_marked.is_empty() {
+    let nested_rets = nested_ret::NestedRets::collect(ast, &d.fn_returns);
+    let mut m = marking::Marks::seed(ast, &d);
+    m.fixpoint(ast, &d, &nested_rets);
+    if m.marked.is_empty() && m.ret_marked.is_empty() {
         return;
     }
 
     // ── Retag the marked params' / returns' annotations in place
     // (alias marks folded back onto their lifted decls first).
     crate::ast_closure_param_tag_collect::fold_closure_alias_marks(
-        &closure_aliases,
-        &mut marked,
-        &mut ret_marked,
+        &d.closure_aliases,
+        &mut m.marked,
+        &mut m.ret_marked,
     );
-    prov.note("alias-fold", &marked, &ret_marked, &closure_idents);
-    crate::ast_closure_param_tag_retag::retag_fn_decls(&mut ast.stmts, &marked);
-    crate::ast_closure_param_tag_retag::retag_fn_return_types(&mut ast.stmts, &ret_marked);
-    nested_rets.align(ast, &ret_marked);
+    m.note("alias-fold");
+    crate::ast_closure_param_tag_retag::retag_fn_decls(&mut ast.stmts, &m.marked);
+    crate::ast_closure_param_tag_retag::retag_fn_return_types(&mut ast.stmts, &m.ret_marked);
+    nested_rets.align(ast, &m.ret_marked);
 
     // Alias-let init sites the fixpoint elected for the wrap — their
     // rewrite rides the same forwarder machinery as direct named-fn
     // argument sites.
-    let alias_init_sites: Vec<(ExprId, String)> = alias_wraps
-        .iter()
-        .filter_map(|x| fn_alias_lets.get(x).cloned())
+    let alias_init_sites: Vec<(ExprId, String)> = (m.alias_wraps.iter())
+        .filter_map(|x| m.fn_alias_lets.get(x).cloned())
         .collect();
     crate::ast_closure_param_tag_wrap::wrap_named_fn_values(
         ast,
-        &fn_params,
-        &fn_returns,
-        &fn_sigs,
-        &marked,
-        &ret_marked,
-        (&closure_idents, &bound),
+        &d.fn_params,
+        &d.fn_returns,
+        &d.fn_sigs,
+        &m.marked,
+        &m.ret_marked,
+        (&m.closure_idents, &m.bound),
         &alias_init_sites,
-        &mut existing_forwarders,
+        &mut d.existing_forwarders,
     );
     crate::ast_closure_param_tag_axes::wrap_ns_static_values(
         ast,
-        &fn_params,
-        &fn_returns,
-        &marked,
-        &ret_marked,
-        &mut existing_forwarders,
+        &d.fn_params,
+        &d.fn_returns,
+        &m.marked,
+        &m.ret_marked,
+        &mut d.existing_forwarders,
     );
 }
 
