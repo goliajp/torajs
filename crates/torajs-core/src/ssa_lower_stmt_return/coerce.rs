@@ -34,8 +34,9 @@ pub(super) fn coerce_to_ret(
     // `u() === undefined` false. Only the written-nullable return
     // takes it: a bare `string` return folds its call sites' typeof to
     // the literal, so putting the sentinel there would make one
-    // binding read two ways (the `7a6947f11` shape, still open for the
-    // bare face).
+    // binding read two ways. A bare return that may hand back a value
+    // of another kind is retyped `any` by the checker instead
+    // (`check_entry::hidden_any`), and boxes it above.
     if ctx.ret_ann_nullable()
         && let Some(eid) = maybe
         && matches!(
@@ -48,23 +49,6 @@ pub(super) fn coerce_to_ret(
     }
     if let Some(v) = cast_into_ret(ctx, op, maybe) {
         return v;
-    }
-    if actual == Type::Any && !ctx.ast.contextual_ret_fns.contains(ctx.f.name.as_str()) {
-        // RFC 20260922 S0 — a return type the program wrote casts; a
-        // contextual seed keeps the spec's own coercion below.
-        use crate::ssa_lower_checked_cast::{Admits, CastScope, CastSlot};
-        let ret = ctx.f.ret;
-        let admits = if ctx.ret_ann_nullable() {
-            Admits::OrUndefined
-        } else {
-            Admits::Exact
-        };
-        if let Some(v) = ctx.checked_cast(op, ret, CastSlot::Return, CastScope::Annotated, admits) {
-            if ret == Type::Str {
-                ctx.emit_drop_value(op, Type::Any);
-            }
-            return v;
-        }
     }
     // a return is no ToNumber site: an `undefined` the any carries
     // leaves in the F64 slot's own spelling of it, not as NaN
@@ -140,6 +124,14 @@ pub(super) fn coerce_to_ret(
         // deref'd as a Str pointer by the caller — heap results
         // only survived because a cell box IS the raw pointer).
         // The Any box's own stake settles via the box drop.
+        //
+        // The checker keeps the declared return for an `any` value
+        // only where the value's kind is the declared one (the return
+        // trace of `num_width::hidden_any`), where a callback's
+        // context seeded the return (§7.1.17 is the spec's own step
+        // there), or where the function flows into a slot that reads
+        // that return; a return that may hand back another kind is
+        // retyped `any` and never reaches here.
         //
         // A declared `string | undefined` return is not a ToString
         // site for its own member: running §7.1.17 there spelled
