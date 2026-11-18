@@ -4,7 +4,10 @@
 //! exit as unimplemented: a flag read and then ignored would let a test
 //! pass without exercising what the flag names.
 
+mod value;
+
 use torajs_tls::{NamedGroup, SignatureScheme};
+use value::{alpn_list, int, text};
 
 /// TLS 1.3 as the runner spells versions.
 pub const TLS13: u16 = 0x0304;
@@ -245,30 +248,4 @@ fn parse_inner(args: &[Vec<u8>]) -> Result<Option<Flags>, Parsed> {
 
 fn unimplemented(flag: &str) -> Parsed {
     Parsed::Unimplemented(flag.to_owned())
-}
-
-fn text<'v>(flag: &str, value: &'v [u8]) -> Result<&'v str, Parsed> {
-    core::str::from_utf8(value).map_err(|_| Parsed::Malformed(format!("{flag}: not UTF-8")))
-}
-
-fn int<T: core::str::FromStr>(flag: &str, value: &[u8]) -> Result<T, Parsed> {
-    let value = text(flag, value)?;
-    value
-        .parse()
-        .map_err(|_| Parsed::Malformed(format!("{flag} {value}")))
-}
-
-/// `-advertise-alpn` is the wire form: each name behind its length byte.
-fn alpn_list(wire: &[u8]) -> Result<Vec<Vec<u8>>, Parsed> {
-    let mut rest = wire;
-    let mut list = Vec::new();
-    while let Some((&len, tail)) = rest.split_first() {
-        let len = usize::from(len);
-        if tail.len() < len {
-            return Err(Parsed::Malformed(format!("-advertise-alpn {wire:?}")));
-        }
-        list.push(tail[..len].to_vec());
-        rest = &tail[len..];
-    }
-    Ok(list)
 }

@@ -21,8 +21,9 @@ mod flags;
 mod link;
 #[path = "../get/pem.rs"]
 mod pem;
+mod server;
 
-use std::fs::{self, File};
+use std::fs::File;
 use std::io::{Read, Write};
 use std::net::{Ipv4Addr, Ipv6Addr, TcpStream};
 use std::os::unix::ffi::OsStringExt;
@@ -31,13 +32,12 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use flags::{Flags, Parsed, TLS13};
 use link::{Endpoint, Failure, Link};
+use server::{Credential, run_server};
 use torajs_crypto::cpu::{CpuFeatures, Feature};
 use torajs_crypto::rand::{EntropyError, EntropySource};
 use torajs_tls::client::{
     self, ClientConfig, ClientHello, DnsName, KeyUpdateRequest, ServerCertVerifier, ServerCheck,
 };
-use torajs_tls::server::{self, ServerConfig, SigningKey};
-use torajs_tls::torajs_x509::pkcs8::OneAsymmetricKey;
 use torajs_tls::torajs_x509::{self, Cert, ServerName, UnixTime};
 use torajs_tls::{MIN_BUFFER_LEN, SignatureScheme};
 
@@ -192,66 +192,6 @@ fn run_client(f: &Flags, sock: TcpStream) -> Result<(), Failure> {
     result
 }
 
-/// The server's default credential, from `-cert-file` and `-key-file`.
-struct Credential {
-    chain: Vec<Vec<u8>>,
-    key: SigningKey,
-}
-
-impl Credential {
-    fn load(f: &Flags) -> Result<Self, Failure> {
-        let (Some(cert_file), Some(key_file)) = (&f.cert_file, &f.key_file) else {
-            return Err(Failure::Shim(
-                "a server needs -cert-file and -key-file".into(),
-            ));
-        };
-        let chain = pem::decode(&fs::read(cert_file)?, "CERTIFICATE").map_err(Failure::Shim)?;
-        if chain.is_empty() {
-            return Err(Failure::Shim(format!(
-                "no CERTIFICATE block in {cert_file}"
-            )));
-        }
-        let keys = pem::decode(&fs::read(key_file)?, "PRIVATE KEY").map_err(Failure::Shim)?;
-        let [der] = keys.as_slice() else {
-            return Err(Failure::Shim(format!(
-                "{} PRIVATE KEY blocks in {key_file}",
-                keys.len()
-            )));
-        };
-        // the runner writes every key as PKCS #8; one SigningKey refuses
-        // is of a kind or size this crate does not sign with
-        let key = SigningKey::from_pkcs8_der(der).map_err(|_| {
-            Failure::Unimplemented(match OneAsymmetricKey::from_der(der) {
-                Ok(_) => "server key of a kind or size SigningKey refuses".into(),
-                Err(e) => format!("server key: {e:?}"),
-            })
-        })?;
-        Ok(Credential { chain, key })
-    }
-}
-
-fn run_server(f: &Flags, sock: TcpStream, credential: &Credential) -> Result<(), Failure> {
-    let chain: Vec<&[u8]> = credential.chain.iter().map(Vec::as_slice).collect();
-    let alpn: Vec<&[u8]> = f.select_alpn.iter().map(Vec::as_slice).collect();
-    let mut config = ServerConfig::new(&chain, &credential.key)?.with_alpn(&alpn)?;
-    if !f.groups.is_empty() {
-        config = config.with_groups(&f.groups)?;
-    }
-    let mut entropy = OsEntropy(File::open("/dev/urandom")?);
-    let (mut recv, mut send) = (
-        vec![0u8; server::RECOMMENDED_BUFFER_LEN],
-        vec![0u8; server::RECOMMENDED_BUFFER_LEN],
-    );
-    let cpu = cpu_features();
-    let conn = server::Connection::new(config, &mut entropy, cpu, &mut recv, &mut send)?;
-    let mut link = Link::new(conn, sock, f.async_io, cpu);
-    let result = drive(&mut link, f, check_server);
-    if result.is_err() {
-        link.flush_after_failure();
-    }
-    result
-}
-
 fn drive<C: Endpoint>(
     link: &mut Link<C>,
     f: &Flags,
@@ -389,27 +329,6 @@ fn check_client<V: ServerCertVerifier>(
     {
         return Err(Failure::Shim(format!(
             "peer signature scheme {scheme:?}, expected {expected:#06x}"
-        )));
-    }
-    Ok(())
-}
-
-fn check_server(conn: &server::Connection<'_, '_>, f: &Flags) -> Result<(), Failure> {
-    // as BoringSSL's shim does, a server always checks that it answered
-    // the protocol -select-alpn names, and none without it
-    if conn.alpn() != f.select_alpn.as_deref() {
-        return Err(Failure::Shim(format!(
-            "ALPN {:?}, expected {:?}",
-            conn.alpn(),
-            f.select_alpn
-        )));
-    }
-    if let Some(expected) = &f.expect_server_name
-        && conn.server_name() != Some(expected.as_str())
-    {
-        return Err(Failure::Shim(format!(
-            "server name {:?}, expected {expected:?}",
-            conn.server_name()
         )));
     }
     Ok(())
