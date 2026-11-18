@@ -1741,6 +1741,10 @@
       "127.0.0.1:4433",
       "torajs/p256.key.der",
       "torajs/p256.crt.der",
+      "torajs/ca.crt.der",
+      "--credential",
+      "torajs/p384.key.der",
+      "torajs/p384.crt.der",
       "torajs/ca.crt.der"
     ],
     "server_hostname": "localhost",
@@ -1760,14 +1764,10 @@
           "Test with ecdsa_brainpoolP384r1tls13_sha384",
           "-e",
           "Test with ecdsa_brainpoolP512r1tls13_sha512",
-          "-x",
-          "Test with ecdsa_secp384r1_sha384",
-          "-X",
-          "handshake_failure",
           "-e",
           "Test with ecdsa_secp521r1_sha512"
         ],
-        "comment": "the brainpool curves are not implemented; the server holds only a P-256 certificate, so a client that accepts only secp384r1 signatures must be refused; secp521r1 and ECDSA P-521 are not implemented"
+        "comment": "the brainpool curves are not implemented; the server also holds a P-384 certificate, for a client that accepts only secp384r1 signatures; secp521r1 and ECDSA P-521 are not implemented"
       }
     ]
   },
@@ -1778,6 +1778,10 @@
       "127.0.0.1:4433",
       "torajs/p384.key.der",
       "torajs/p384.crt.der",
+      "torajs/ca.crt.der",
+      "--credential",
+      "torajs/p256.key.der",
+      "torajs/p256.crt.der",
       "torajs/ca.crt.der"
     ],
     "server_hostname": "localhost",
@@ -1794,14 +1798,10 @@
           "Test with ecdsa_brainpoolP384r1tls13_sha384",
           "-e",
           "Test with ecdsa_brainpoolP512r1tls13_sha512",
-          "-x",
-          "Test with ecdsa_secp256r1_sha256",
-          "-X",
-          "handshake_failure",
           "-e",
           "Test with ecdsa_secp521r1_sha512"
         ],
-        "comment": "the brainpool curves are not implemented; the server holds only a P-384 certificate, so a client that accepts only secp256r1 signatures must be refused; secp521r1 and ECDSA P-521 are not implemented"
+        "comment": "the brainpool curves are not implemented; the server also holds a P-256 certificate, for a client that accepts only secp256r1 signatures; secp521r1 and ECDSA P-521 are not implemented"
       }
     ]
   },

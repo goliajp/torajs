@@ -1,37 +1,41 @@
-//! Serves HTTPS over TLS 1.3 with one certificate chain, one connection
-//! at a time.
+//! Serves HTTPS over TLS 1.3 with one certificate chain or more, one
+//! connection at a time.
 //!
 //! ```text
 //! cargo run --release -p torajs-tls --example serve -- \
-//!     <host:port> <key.der> <cert.der>... [--alpn h2,http/1.1] [--groups p256,x25519]
+//!     <host:port> <key.der> <cert.der>... [--credential <key.der> <cert.der>...]...
+//!     [--alpn h2,http/1.1] [--groups p256,x25519]
 //!     [--suites aes128gcm,aes256gcm,chacha20] [--echo] [--count n]
 //!     [--client-ca <ca.der> [--client-auth request|require]]
 //! ```
 //!
 //! The key is an unencrypted PKCS #8 key in DER, the certificates DER
-//! with the end-entity certificate first. With `--client-ca` the server
-//! asks each client for a certificate and checks it against that trust
-//! anchor at the system clock's time: `require` (the default) refuses a
-//! client that sends none, `request` lets it go on unauthenticated. For
-//! each connection the
-//! server completes the handshake, reads the request up to its blank
-//! line (or the client's `close_notify`), answers `200 OK` with a short
-//! body, and sends `close_notify`; for `GET /keyupdate` it first sends a
-//! `KeyUpdate` that asks the client to update too. With `--echo` it
-//! instead sends every record of application data back as it arrives,
-//! until the client's `close_notify`. After its own `close_notify` it
-//! reads on until the client's, so that unread data does not turn the
-//! socket's close into a reset; after the alert of a failed connection
-//! it likewise reads and drops what the client sends until it closes. A
+//! with the end-entity certificate first. Each `--credential` starts
+//! another key, and the certificates after it are its chain; for each
+//! client the server takes the first credential, in the order given,
+//! that signs with a scheme the client accepts. With `--client-ca` the
+//! server asks each client for a certificate and checks it against that
+//! trust anchor at the system clock's time: `require` (the default)
+//! refuses a client that sends none, `request` lets it go on
+//! unauthenticated. For each connection the server completes the
+//! handshake, reads the request up to its blank line (or the client's
+//! `close_notify`), answers `200 OK` with a short body, and sends
+//! `close_notify`; for `GET /keyupdate` it first sends a `KeyUpdate`
+//! that asks the client to update too. With `--echo` it instead sends
+//! every record of application data back as it arrives, until the
+//! client's `close_notify`. After its own `close_notify` it reads on
+//! until the client's, so that unread data does not turn the socket's
+//! close into a reset; after the alert of a failed connection it
+//! likewise reads and drops what the client sends until it closes. A
 //! read that waits longer than ten seconds fails the connection.
 //!
 //! It prints one `key: value` line per fact of each connection: the
-//! cipher suite, the group, whether it asked for a retry, the signature
-//! scheme, the server name, the ALPN protocol, the scheme the client's
-//! `CertificateVerify` used (`-` for no client certificate), and the
-//! request line, or
-//! the error. A failed connection does not stop the server. It stops
-//! after `--count` connections (default: never).
+//! cipher suite, the group, whether it asked for a retry, the credential
+//! (`0` for the first), the signature scheme, the server name, the ALPN
+//! protocol, the scheme the client's `CertificateVerify` used (`-` for
+//! no client certificate), and the request line, or the error. A failed
+//! connection does not stop the server. It stops after `--count`
+//! connections (default: never).
 //!
 //! `run-tlsfuzzer.sh` next to this file runs the tlsfuzzer TLS 1.3
 //! scripts against it as `tlsfuzzer.json` configures them.
@@ -49,8 +53,8 @@ use torajs_crypto::cpu::CpuFeatures;
 use torajs_crypto::rand::{EntropyError, EntropySource};
 use torajs_tls::Error;
 use torajs_tls::server::{
-    ClientAuth, ClientCheck, Connection, KeyUpdateRequest, RECOMMENDED_BUFFER_LEN, ServerConfig,
-    SigningKey,
+    ClientAuth, ClientCheck, Connection, Credential, KeyUpdateRequest, RECOMMENDED_BUFFER_LEN,
+    ServerConfig,
 };
 use torajs_tls::torajs_x509::{TrustAnchor, UnixTime, Verifier};
 
@@ -94,10 +98,16 @@ fn io_err(e: io::Error) -> String {
 }
 
 fn run(args: &Args) -> Result<(), String> {
-    let key = SigningKey::from_pkcs8_der(&args.key).map_err(tls)?;
-    let chain: Vec<&[u8]> = args.certs.iter().map(Vec::as_slice).collect();
+    let keys = args.keys()?;
+    let chains = args.chains();
+    let credentials = chains
+        .iter()
+        .zip(&keys)
+        .map(|(chain, key)| Credential::new(chain, key))
+        .collect::<Result<Vec<_>, _>>()
+        .map_err(tls)?;
     let alpn: Vec<&[u8]> = args.alpn.iter().map(Vec::as_slice).collect();
-    let mut config = ServerConfig::new(&chain, &key)
+    let mut config = ServerConfig::from_credentials(&credentials)
         .map_err(tls)?
         .with_alpn(&alpn)
         .map_err(tls)?;
@@ -212,6 +222,10 @@ fn show_handshake<A: ClientAuth>(c: &Connection<'_, '_, A>) {
         show(c.key_exchange_group().map(|g| g.to_string()))
     );
     println!("hello_retry: {}", c.hello_retried());
+    println!(
+        "credential: {}",
+        show(c.credential_index().map(|i| i.to_string()))
+    );
     println!(
         "signature_scheme: {}",
         show(c.signature_scheme().map(|s| s.to_string()))

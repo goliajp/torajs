@@ -2,14 +2,15 @@
 
 use std::fs;
 
+use torajs_tls::server::SigningKey;
 use torajs_tls::{CipherSuite, NamedGroup};
 
-use super::io_err;
+use super::{io_err, tls};
 
 pub(crate) struct Args {
     pub(crate) addr: String,
-    pub(crate) key: Vec<u8>,
-    pub(crate) certs: Vec<Vec<u8>>,
+    /// The credentials in the order the server tries them.
+    pub(crate) credentials: Vec<CredentialFiles>,
     pub(crate) alpn: Vec<Vec<u8>>,
     pub(crate) groups: Vec<NamedGroup>,
     pub(crate) suites: Vec<CipherSuite>,
@@ -18,6 +19,40 @@ pub(crate) struct Args {
     /// The trust anchor for client certificates, with `--client-ca`.
     pub(crate) client_ca: Option<Vec<u8>>,
     pub(crate) client_auth: ClientMode,
+}
+
+impl Args {
+    /// The key of each credential, in order.
+    pub(crate) fn keys(&self) -> Result<Vec<SigningKey>, String> {
+        self.credentials
+            .iter()
+            .map(|c| SigningKey::from_pkcs8_der(&c.key).map_err(tls))
+            .collect()
+    }
+
+    /// The chain of each credential, in order.
+    pub(crate) fn chains(&self) -> Vec<Vec<&[u8]>> {
+        self.credentials
+            .iter()
+            .map(|c| c.certs.iter().map(Vec::as_slice).collect())
+            .collect()
+    }
+}
+
+/// The files of one credential: the key and the chain, end-entity
+/// certificate first.
+pub(crate) struct CredentialFiles {
+    pub(crate) key: Vec<u8>,
+    pub(crate) certs: Vec<Vec<u8>>,
+}
+
+impl CredentialFiles {
+    fn read(key: &str) -> Result<Self, String> {
+        Ok(CredentialFiles {
+            key: fs::read(key).map_err(io_err)?,
+            certs: Vec::new(),
+        })
+    }
 }
 
 /// Whether a client must authenticate, when `--client-ca` is given.
@@ -29,17 +64,17 @@ pub(crate) enum ClientMode {
 
 pub(crate) fn parse_args() -> Result<Args, String> {
     let usage = "usage: serve <host:port> <key.der> <cert.der>... \
-                 [--alpn a,b] [--groups x25519,p256,p384] \
+                 [--credential <key.der> <cert.der>...]... [--alpn a,b] [--groups x25519,p256,p384] \
                  [--suites aes128gcm,aes256gcm,chacha20] [--echo] [--count n] \
                  [--client-ca ca.der [--client-auth request|require]]";
     let mut args = std::env::args().skip(1);
     let (Some(addr), Some(key)) = (args.next(), args.next()) else {
         return Err(usage.into());
     };
+    let mut current = CredentialFiles::read(&key)?;
     let mut parsed = Args {
         addr,
-        key: fs::read(&key).map_err(io_err)?,
-        certs: Vec::new(),
+        credentials: Vec::new(),
         alpn: Vec::new(),
         groups: Vec::new(),
         suites: Vec::new(),
@@ -75,6 +110,12 @@ pub(crate) fn parse_args() -> Result<Args, String> {
                     });
                 }
             }
+            "--credential" => {
+                let next = CredentialFiles::read(&args.next().ok_or(usage)?)?;
+                parsed
+                    .credentials
+                    .push(std::mem::replace(&mut current, next));
+            }
             "--echo" => parsed.echo = true,
             "--count" => {
                 let n = args.next().ok_or(usage)?;
@@ -91,9 +132,10 @@ pub(crate) fn parse_args() -> Result<Args, String> {
                     _ => return Err(usage.into()),
                 });
             }
-            path => parsed.certs.push(fs::read(path).map_err(io_err)?),
+            path => current.certs.push(fs::read(path).map_err(io_err)?),
         }
     }
+    parsed.credentials.push(current);
     if let Some(mode) = client_auth {
         if parsed.client_ca.is_none() {
             return Err(usage.into());
