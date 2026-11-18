@@ -513,7 +513,8 @@
     "PAKE-Extension-Duplicate": "the PAKE extension (an Internet-Draft; the runner's codepoint is not assigned by IANA) not implemented; RFC 8446 section 4.1.2 has the server ignore an extension it does not recognize, so the malformed extension is not refused",
     "TLS-ECH-Server-ECHInner-NotEmpty": "Encrypted Client Hello (encrypted_client_hello, the runner's codepoint 0xfe0d) not implemented; RFC 8446 section 4.1.2 has the server ignore an extension it does not recognize, so the malformed extension is not refused",
     "TrailingMessageData-TLS13-ServerFinished-TLS": "RFC 8446 section 6.2: decode_error covers an incorrect message length; section 4.4.4: decrypt_error is for verify_data that does not match. A Finished with trailing data has the wrong length, so it is refused with decode_error; BoringSSL answers decrypt_error",
-    "TrailingMessageData-TLS13-ClientFinished-TLS": "RFC 8446 section 6.2: decode_error covers an incorrect message length; section 4.4.4: decrypt_error is for verify_data that does not match. A Finished with trailing data has the wrong length, so it is refused with decode_error; BoringSSL answers decrypt_error"
+    "TrailingMessageData-TLS13-ClientFinished-TLS": "RFC 8446 section 6.2: decode_error covers an incorrect message length; section 4.4.4: decrypt_error is for verify_data that does not match. A Finished with trailing data has the wrong length, so it is refused with decode_error; BoringSSL answers decrypt_error",
+    "KeyUpdate-Requested": "RFC 8446 section 4.6.3 lets a peer that receives several update_requested messages answer each of them or, while it is silent, answer once. This crate answers each request as soon as it is read, and when the send buffer is full the requests share one pending answer. The runner sends five requests and reads one answer, while tlsfuzzer by default expects one answer per request"
   },
   "ErrorMap": {
     ":DIGEST_CHECK_FAILED:": [
