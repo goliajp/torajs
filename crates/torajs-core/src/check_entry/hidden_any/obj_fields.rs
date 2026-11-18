@@ -12,6 +12,7 @@
 //! store to the declared type, and the field's slot holds the value of
 //! any kind as it is.
 
+use std::cell::OnceCell;
 use std::collections::{HashMap, HashSet};
 
 use super::inlobj_fields;
@@ -29,8 +30,8 @@ pub(super) type Owners = Option<HashSet<String>>;
 
 /// The fields of a program's classes and declared object types declared
 /// with an object type (`super::retypable::object_ann`) or a function
-/// type, and every `o.f = v` of the program that names one of them:
-/// what every check round asks again with its own types. Bindings
+/// type, and every `o.f = v` or `o["f"] = v` of the program that names
+/// one of them: what every check round asks again with its own types. Bindings
 /// resolve by name, and every annotation a name is written with counts,
 /// so a same-named binding elsewhere can widen a field too, which costs
 /// the typed lane, never an answer. The specializations the mono pass
@@ -40,10 +41,23 @@ pub(super) type Owners = Option<HashSet<String>>;
 pub(super) struct FieldStores {
     objects: ObjectTypes,
     held: HashSet<Field>,
-    /// `(o, v, f)` of each `o.f = v` with `f` among the held fields' names
-    stores: Vec<(ExprId, ExprId, PropKey)>,
-    /// the annotations of the annotated bindings, by name
-    anns: HashMap<String, Vec<String>>,
+    /// each store naming one of the held fields
+    stores: Vec<Store>,
+    /// the annotations of the annotated bindings, by name, read off the
+    /// program the first time a store's receiver is not a class
+    /// instance; the program is always the one the stores were read `of`
+    anns: OnceCell<HashMap<String, Vec<String>>>,
+}
+
+/// `o.f = v`, or `o["f"] = v` with a literal key that is not an
+/// identifier (an identifier-shaped one parses as a member).
+struct Store {
+    obj: ExprId,
+    value: ExprId,
+    name: PropKey,
+    /// written as a literal-key index: a store to the field only when the
+    /// receiver is typed an object, as lowering decides it
+    keyed: bool,
 }
 
 impl FieldStores {
@@ -65,24 +79,38 @@ impl FieldStores {
         let mut names: HashSet<&PropKey> = held.iter().map(|(_, k)| k).collect();
         names.extend(&lits);
         let mut stores = Vec::new();
-        for e in &ast.exprs {
-            if let Expr::Assign { target, value } = e
-                && let Expr::Member { obj, name } = ast.get_expr(*target)
-                && names.contains(&PropKey::from(name))
-            {
-                stores.push((*obj, *value, PropKey::from(name)));
+        // a program declaring no held field has no store to name one
+        let exprs = if names.is_empty() {
+            &[][..]
+        } else {
+            &ast.exprs[..]
+        };
+        for e in exprs {
+            let Expr::Assign { target, value } = e else {
+                continue;
+            };
+            let (obj, name, keyed) = match ast.get_expr(*target) {
+                Expr::Member { obj, name } => (*obj, PropKey::from(name), false),
+                Expr::Index { obj, index } => match crate::ast::literal_prop_key(ast, *index) {
+                    Some(key) if key.as_str().is_some() => (*obj, key, true),
+                    _ => continue,
+                },
+                _ => continue,
+            };
+            if names.contains(&name) {
+                stores.push(Store {
+                    obj,
+                    value: *value,
+                    name,
+                    keyed,
+                });
             }
         }
-        let anns = if stores.is_empty() {
-            HashMap::new()
-        } else {
-            binding_anns(ast)
-        };
         FieldStores {
             objects,
             held,
             stores,
-            anns,
+            anns: OnceCell::new(),
         }
     }
 
@@ -101,13 +129,18 @@ impl FieldStores {
         types: &HashMap<ExprId, Type>,
     ) -> HashMap<PropKey, Owners> {
         let mut names: HashMap<PropKey, Owners> = HashMap::new();
-        for (obj, value, name) in &self.stores {
-            if types.get(value) != Some(&Type::Any) {
+        for store in &self.stores {
+            let (obj, name) = (store.obj, &store.name);
+            if types.get(&store.value) != Some(&Type::Any) {
                 continue;
             }
-            let owners: Vec<String> = match class_of(types, *obj) {
+            if store.keyed && !matches!(types.get(&obj), Some(Type::Struct(_) | Type::ClassRef(_)))
+            {
+                continue;
+            }
+            let owners: Vec<String> = match class_of(types, obj) {
                 Some(c) => vec![c],
-                None => self.owner_anns(ast, types, *obj),
+                None => self.owner_anns(ast, types, obj),
             };
             let owners: Vec<String> = (owners.into_iter())
                 .filter(|o| self.holds(o, name))
@@ -130,10 +163,11 @@ impl FieldStores {
     /// every annotation of a binding's name, or the field's annotation
     /// of a member read off a receiver whose type is one written.
     fn owner_anns(&self, ast: &Ast, types: &HashMap<ExprId, Type>, obj: ExprId) -> Vec<String> {
+        let bindings = self.anns.get_or_init(|| binding_anns(ast));
         let anns: Vec<String> = match ast.get_expr(obj) {
-            Expr::Ident(n) => self.anns.get(n).cloned().unwrap_or_default(),
+            Expr::Ident(n) => bindings.get(n).cloned().unwrap_or_default(),
             Expr::Member { .. } => {
-                let binding = |n: &str| match self.anns.get(n).map(Vec::as_slice) {
+                let binding = |n: &str| match bindings.get(n).map(Vec::as_slice) {
                     Some([a]) => Some(a.clone()),
                     _ => None,
                 };
