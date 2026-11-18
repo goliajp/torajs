@@ -308,7 +308,9 @@ fn after_hello_retry_request() {
         .unwrap();
     let v = Counting::new();
     let (mut r, mut s) = bufs();
+    let mut store = [0u16; 64];
     let mut srv = authed(server, required(&v), &mut r, &mut s);
+    srv.keep_peer_signature_algorithms(&mut store).unwrap();
     let (hello, sent) = client_hello(config);
     let mut hand = Hand256::start(&mut srv, hello, &sent);
     assert!(srv.hello_retried());

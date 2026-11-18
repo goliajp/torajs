@@ -95,12 +95,11 @@ pub fn run_server(f: &Flags, sock: TcpStream, loaded: &[Loaded]) -> Result<(), F
         vec![0u8; server::RECOMMENDED_BUFFER_LEN],
         vec![0u8; server::RECOMMENDED_BUFFER_LEN],
     );
+    let mut sigalgs = [0u16; 64];
     let cpu = cpu_features();
     if !f.client_auth() {
         let mut conn = server::Connection::new(config, &mut entropy, cpu, &mut recv, &mut send)?;
-        if let Some(len) = f.max_send_fragment {
-            conn.set_max_send_fragment(len)?;
-        }
+        set_up(&mut conn, f, &mut sigalgs)?;
         return serve(Link::new(conn, sock, f.async_io, cpu), f, None);
     }
     let names: Vec<&[u8]> = f.client_ca_list.iter().map(Vec::as_slice).collect();
@@ -130,10 +129,24 @@ pub fn run_server(f: &Flags, sock: TcpStream, loaded: &[Loaded]) -> Result<(), F
         &mut recv,
         &mut send,
     )?;
+    set_up(&mut conn, f, &mut sigalgs)?;
+    serve(Link::new(conn, sock, f.async_io, cpu), f, Some(&verifier))
+}
+
+/// Applies the flags that act on the connection rather than on its
+/// configuration.
+fn set_up<'b, A: ClientAuth>(
+    conn: &mut server::Connection<'_, 'b, A>,
+    f: &Flags,
+    sigalgs: &'b mut [u16],
+) -> Result<(), Failure> {
     if let Some(len) = f.max_send_fragment {
         conn.set_max_send_fragment(len)?;
     }
-    serve(Link::new(conn, sock, f.async_io, cpu), f, Some(&verifier))
+    if !f.expect_peer_verify_prefs.is_empty() {
+        conn.keep_peer_signature_algorithms(sigalgs)?;
+    }
+    Ok(())
 }
 
 fn serve<A: ClientAuth>(
