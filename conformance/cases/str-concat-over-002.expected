@@ -1,0 +1,9 @@
+3028
+ring [  Hello42 word  ab] [  Hello42 word  cde] [  Hello42 word  ab] [  Hello42 word  cde] [  Hello42 word  ab] [  Hello42 word  cde] [  Hello42 word  ab] [  Hello42 word  cde]
+after [cde  Hello42 word  ] [ab  Hello42 word  ]
+3228
+held [cdecde] [cdeab] [cdecde] [cdeab]
+kept [abcde] [abab] [abcde] [abab]
+3280
+pair [xyyxyyxyxyyxy] [yxyxyyxyxyyxyyxyxyyxy]
+3337 cdeabcdeabcdeabr 16
