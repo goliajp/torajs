@@ -9,7 +9,9 @@
 //! initializer and every value stored to it,
 //! the written return of the function or method it calls, the
 //! annotation of the field it reads, the type an `as` gives it, each
-//! through a type alias. A union of builtin types, named by the members
+//! through a type alias. A value read through `as any`, `as unknown`
+//! or `as object` may hold a member of any kind, whatever the checker
+//! types it. A union of builtin types, named by the members
 //! the checker keeps for the value where it is read (a guard narrows
 //! them) or else by its annotation, keeps the members its library
 //! declares. A receiver whose annotation names something else
@@ -141,9 +143,11 @@ impl Graph<'_> {
                     _ => None,
                 }
             }
-            Expr::As { ty_ann, expr } if open_ann(ty_ann) => {
-                return self.receiver_at((a, sc), *expr, depth + 1, seen);
-            }
+            // a value read through `as any`: the read runs on whatever
+            // the value holds at run time, which a write the checker does
+            // not follow may have left of another layout than its type
+            // declares
+            Expr::As { ty_ann, .. } if open_ann(ty_ann) => return Receiver::Unknown,
             Expr::As { ty_ann, .. } => Some(ty_ann.as_str()),
             _ => None,
         };

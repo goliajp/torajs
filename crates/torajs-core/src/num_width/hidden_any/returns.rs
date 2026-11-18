@@ -221,7 +221,15 @@ impl Graph<'_> {
                 op: UnaryOp::Plus, ..
             } => differs(Kind::Number),
             // the other operators answer a number, or a bigint when an
-            // operand of any kind may be one
+            // operand of any kind may be one; with a number on either
+            // side they answer a number or throw (§13.15.3)
+            Expr::BinOp { left, right, .. }
+                if [left, right]
+                    .iter()
+                    .any(|x| a.expr_types.get(x) == Some(&Type::Number)) =>
+            {
+                differs(Kind::Number)
+            }
             Expr::BinOp { left, right, .. } => {
                 differs(Kind::Number)
                     | (declared.is_some()
