@@ -99,6 +99,9 @@ pub(crate) fn finish(
             );
             super::unreached_closures::skip_unreached(&owned_ast, &mut generic_fn_names);
             let specs = std::mem::take(&mut c.spec_graph).settle(&call_retargets);
+            if crate::num_width::alias_view::on() {
+                super::alias_report::print(&owned_ast, &specs);
+            }
             return MonoOutput {
                 mono_ast: owned_ast,
                 call_retargets,

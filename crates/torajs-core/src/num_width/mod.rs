@@ -27,6 +27,7 @@
 
 mod alias;
 mod alias_keys;
+pub(crate) mod alias_view;
 mod analyze_tables;
 mod any_arr_writes;
 mod block_binds;
@@ -274,10 +275,9 @@ pub(super) struct Analysis<'a> {
     /// Can the program replace array iteration? Asked by the first
     /// `for await` over an array, kept for the rest (`walk.rs`).
     array_iteration_shadowed: std::cell::OnceCell<bool>,
-    /// The expressions whose keys the walk records (`alias_keys`), and
-    /// the keys it gave them.
-    pub(super) alias_care: HashSet<ExprId>,
-    pub(super) alias_keys: HashMap<ExprId, SlotKeyId>,
+    /// The keys the walk gave the heap member stores' and retyped
+    /// reads' receivers (`alias_keys`).
+    pub(super) alias: alias_keys::AliasNotes,
     /// The compilation's slot keys; every id above indexes it.
     pub(super) keys: SlotKeys,
 }
@@ -376,8 +376,7 @@ pub(crate) fn analyze_with(
         fn_flows: Vec::new(),
         idle: std::cell::OnceCell::new(),
         array_iteration_shadowed: std::cell::OnceCell::new(),
-        alias_care: alias_keys::care(ast),
-        alias_keys: HashMap::default(),
+        alias: alias_keys::AliasNotes::of(ast),
         keys,
     };
 
@@ -415,6 +414,7 @@ pub(crate) fn analyze_with(
     alias_fallthrough_closures(ast, &mut fallthrough_fns);
 
     let mut promise_taint = pipeline::join_classes(&mut a);
+    alias_view::build(&mut a);
     cycle::seed_growth_cycles(&a.edges, &mut a.seeds);
     let arith_in_window = magnitude::settle(&mut a);
     analyze_tables::seed_any_and_poison(&mut a);

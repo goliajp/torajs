@@ -28,8 +28,6 @@ pub enum Chan {
 
 /// One member a store reaches: the store, the expression it writes
 /// through (none when it names no receiver), the member.
-// only the receiver is read until the alias-class report reads the rest
-#[allow(dead_code)]
 #[derive(Debug, Clone)]
 pub struct StoreSite {
     pub site: ExprId,

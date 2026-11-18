@@ -127,4 +127,9 @@ impl SpecSpans {
     pub(crate) fn needed(&self, name: &str) -> bool {
         self.needed.contains(name)
     }
+
+    /// The clone that owns expression `e`.
+    pub(crate) fn owner(&self, e: ExprId) -> Option<&Span> {
+        owner(&self.spans, e.0)
+    }
 }

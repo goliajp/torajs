@@ -31,6 +31,7 @@ impl Analysis<'_> {
             let ps = self.fn_params.get(&f)?.clone();
             Some((f, ps))
         });
+        let mut resolved = true;
         if let Some((fname, pnames)) = direct.or_else(iife) {
             for (i, arg) in args.iter().enumerate() {
                 if let Some(pname) = pnames.get(i) {
@@ -95,7 +96,10 @@ impl Analysis<'_> {
                 Some(pos) => self.flow_into_projections(ck, &pos, scope),
                 None => self.record_unlisted_args(ck, 0),
             }
+        } else {
+            resolved = false;
         }
+        self.note_call_escapes((eid, callee), args, resolved, scope);
         self.member_call_effects(eid, callee, args, scope);
         // a called member is not a value read of the method
         match self.ast.get_expr(callee) {

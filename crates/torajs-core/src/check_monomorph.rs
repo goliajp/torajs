@@ -36,6 +36,7 @@
 
 use std::collections::{HashMap, HashSet, VecDeque};
 
+mod alias_report;
 pub(crate) mod any_fn_param;
 mod any_ret;
 mod finish;
