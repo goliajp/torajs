@@ -36,12 +36,14 @@ issue() {
 openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 -out int.key 2>/dev/null
 issue int int.key int.ext ca.pem ca.key
 openssl genpkey -algorithm EC -pkeyopt ec_paramgen_curve:P-256 -out p256.key 2>/dev/null
+openssl genpkey -algorithm EC -pkeyopt ec_paramgen_curve:P-384 -out p384.key 2>/dev/null
 openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 -out rsa2048.key 2>/dev/null
 openssl genpkey -algorithm EC -pkeyopt ec_paramgen_curve:P-521 -out p521.key 2>/dev/null
 openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:1024 -out rsa1024.key 2>/dev/null
 openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:8192 -out rsa8192.key 2>/dev/null
 openssl genpkey -algorithm RSA-PSS -pkeyopt rsa_keygen_bits:2048 -out pss.key 2>/dev/null
 issue p256 p256.key client.ext ca.pem ca.key
+issue p384 p384.key client.ext ca.pem ca.key
 issue rsa2048 rsa2048.key client.ext ca.pem ca.key
 issue server-eku p256.key server.ext ca.pem ca.key
 issue p521 p521.key client.ext ca.pem ca.key
@@ -51,10 +53,10 @@ issue pss pss.key client.ext ca.pem ca.key
 issue keyenc p256.key keyenc.ext ca.pem ca.key
 issue via-int p256.key client.ext int.pem int.key
 openssl x509 -in ca.pem -outform DER -out ca.crt.der
-for k in p256 rsa2048; do
+for k in p256 p384 rsa2048; do
   openssl pkcs8 -topk8 -nocrypt -in $k.key -outform DER -out $k.key.der
 done
-openssl verify -CAfile ca.pem p256.pem rsa2048.pem server-eku.pem p521.pem rsa1024.pem rsa8192.pem pss.pem keyenc.pem
+openssl verify -CAfile ca.pem p256.pem p384.pem rsa2048.pem server-eku.pem p521.pem rsa1024.pem rsa8192.pem pss.pem keyenc.pem
 openssl verify -CAfile ca.pem -untrusted int.pem via-int.pem
 rm -f ./*.csr ./*.ext ./*.pem ./*.key ./*.srl
 ls -la ./*.der
