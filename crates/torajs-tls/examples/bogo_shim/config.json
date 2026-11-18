@@ -97,7 +97,6 @@
     "Ed25519DefaultDisable-NoAccept": "the server's Ed25519 certificate is refused with unsupported_certificate when it arrives; BoringSSL reads on and refuses the CertificateVerify scheme with illegal_parameter",
     "GarbageCertificate-Client-TLS13": "a certificate that does not parse is a bad_certificate (RFC 8446 section 6.2); BoringSSL sends decode_error",
     "UnencryptedEncryptedExtensions": "an unprotected handshake record after the ServerHello is an unexpected_message (RFC 8446 section 5); BoringSSL tries to decrypt it and sends bad_record_mac",
-    "CertificateVerificationFail-Client-TLS13-TLS-Sync*": "the shim's verifier refuses the chain with torajs_x509::Error::UnknownIssuer, which this crate answers with unknown_ca (RFC 8446 section 6.2); the runner expects handshake_failure, the alert BoringSSL sends when its X.509 verify callback refuses, and the verifier has no error without a cause. The -CustomCallback and -Async variants accept unknown_ca and run",
     "TLS13-InvalidCompressionMethod": "a legacy_compression_method other than 0 is answered with illegal_parameter, the alert RFC 8446 section 4.1.2 names for the same field of a ClientHello; BoringSSL sends decode_error",
     "UnexpectedUnencryptedExtension-Client-TLS13": "ALPN in a ServerHello is a known extension in a message it is not defined for, an illegal_parameter (RFC 8446 section 4.2); BoringSSL sends unsupported_extension",
     "KeyUpdate-InvalidRequestMode": "RFC 8446 section 4.6.3: a request_update other than 0 or 1 MUST be answered with illegal_parameter; BoringSSL sends decode_error",
@@ -608,7 +607,6 @@
       "IllegalParameter"
     ],
     ":CERTIFICATE_VERIFY_FAILED:": [
-      "Certificate(UnknownIssuer)",
       "CertificateRejected(HandshakeFailure)",
       "CertificateRejected(CertificateUnknown)"
     ],

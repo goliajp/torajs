@@ -38,7 +38,7 @@ use torajs_crypto::rand::{EntropyError, EntropySource};
 use torajs_tls::client::{
     self, ClientConfig, ClientHello, DnsName, KeyUpdateRequest, ServerCertVerifier, ServerCheck,
 };
-use torajs_tls::torajs_x509::{self, Cert, ServerName, UnixTime};
+use torajs_tls::torajs_x509::{Cert, ServerName, UnixTime};
 use torajs_tls::{AlertDescription, MIN_BUFFER_LEN, SignatureScheme};
 
 const UNIMPLEMENTED: u8 = 89;
@@ -72,11 +72,12 @@ fn main() -> ExitCode {
     }
 }
 
-/// Accepts every chain, or refuses every chain with `-verify-fail`, as
-/// BoringSSL's test callback does; a refusal ends the handshake only
-/// with `-verify-peer`.
+/// Accepts every chain, or refuses every chain with `-verify-fail` and
+/// the alert of [`refusal`], as BoringSSL's test callbacks do; a refusal
+/// ends the handshake only with `-verify-peer`.
 struct ShimVerifier {
     refuse: bool,
+    custom: bool,
 }
 
 impl ServerCertVerifier for ShimVerifier {
@@ -88,7 +89,7 @@ impl ServerCertVerifier for ShimVerifier {
         _now: UnixTime,
     ) -> Result<(), torajs_tls::Rejection> {
         if self.refuse {
-            Err(torajs_x509::Error::UnknownIssuer.into())
+            Err(refusal(self.custom))
         } else {
             Ok(())
         }
@@ -188,6 +189,7 @@ fn run_client(f: &Flags, sock: TcpStream) -> Result<(), Failure> {
 
     let verifier = ShimVerifier {
         refuse: f.verify_fail && f.verify_peer,
+        custom: f.custom_verify,
     };
     let mut check = ServerCheck::new(verifier, now()?);
     if f.host_name.is_none() {
