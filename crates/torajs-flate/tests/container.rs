@@ -5,8 +5,9 @@
 mod common;
 
 use common::{Decoder, fixture, inflate_all, inflate_chunked, original};
+use torajs_flate::Status;
 use torajs_flate::cpu::CpuFeatures;
-use torajs_flate::inflate::{InflateError, Status};
+use torajs_flate::inflate::InflateError;
 use torajs_flate::{Flush, Format};
 
 const CPUS: [CpuFeatures; 2] = [CpuFeatures::portable(), CpuFeatures::compile_time()];

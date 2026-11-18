@@ -9,8 +9,8 @@
 //!
 //! ```
 //! use torajs_flate::cpu::CpuFeatures;
-//! use torajs_flate::inflate::{Inflate, Status};
-//! use torajs_flate::{Flush, Format};
+//! use torajs_flate::inflate::Inflate;
+//! use torajs_flate::{Flush, Format, Status};
 //!
 //! // a stored block holding "abc" (RFC 1951 §3.2.4)
 //! let input = [0x01, 0x03, 0x00, 0xfc, 0xff, b'a', b'b', b'c'];
@@ -41,7 +41,7 @@ mod state;
 use core::fmt;
 
 use crate::cpu::CpuFeatures;
-use crate::{Flush, Format};
+use crate::{Flush, Format, LayoutError, Progress, Status};
 use huffman::{DIST_ENOUGH, LITLEN_ENOUGH, PRECODE_ENOUGH};
 
 pub(crate) const WINDOW: usize = 1 << 15;
@@ -98,30 +98,6 @@ const _: () = {
     assert!(size_of::<Inflate>() == Inflate::SIZE);
     assert!(align_of::<Inflate>() <= 8);
 };
-
-/// How far a call got.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-#[must_use]
-#[non_exhaustive]
-pub struct Progress {
-    /// Input bytes consumed. Unconsumed input must be passed again.
-    pub consumed: usize,
-    /// Output bytes written at the start of the output buffer.
-    pub produced: usize,
-    /// Why the call returned.
-    pub status: Status,
-}
-
-/// Why a call to [`Inflate::inflate`] returned.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub enum Status {
-    /// All input was consumed and the stream has not ended.
-    NeedInput,
-    /// The output buffer is full and more output may follow.
-    NeedOutput,
-    /// The end of the stream was reached.
-    Done,
-}
 
 /// A malformed or truncated stream.
 ///
@@ -222,19 +198,6 @@ impl fmt::Display for InflateError {
 }
 
 impl core::error::Error for InflateError {}
-
-/// Memory handed to [`Inflate::from_bytes_mut`] is shorter than
-/// [`Inflate::SIZE`] or not 8-byte aligned.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub struct LayoutError;
-
-impl fmt::Display for LayoutError {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str("buffer too short or misaligned for a decoder state")
-    }
-}
-
-impl core::error::Error for LayoutError {}
 
 fn fits(bytes: &[u8]) -> bool {
     bytes.len() >= Inflate::SIZE && bytes.as_ptr().cast::<Inflate>().is_aligned()

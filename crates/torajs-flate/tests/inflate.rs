@@ -7,8 +7,9 @@ mod common;
 
 use common::{BitWriter, Decoder, fixture, flush_if, inflate_all, original};
 use torajs_flate::cpu::CpuFeatures;
-use torajs_flate::inflate::{Inflate, InflateError, LayoutError, Status};
+use torajs_flate::inflate::{Inflate, InflateError};
 use torajs_flate::{Flush, Format};
+use torajs_flate::{LayoutError, Status};
 
 fn raw(data: &[u8]) -> Result<Vec<u8>, InflateError> {
     inflate_all(Format::Raw, data)
@@ -367,7 +368,7 @@ fn public_types_are_send_and_sync() {
     check::<Inflate>();
     check::<InflateError>();
     check::<LayoutError>();
-    check::<torajs_flate::inflate::Progress>();
+    check::<torajs_flate::Progress>();
     check::<torajs_flate::crc32::Crc32>();
     check::<torajs_flate::adler32::Adler32>();
     check::<CpuFeatures>();

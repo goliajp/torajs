@@ -1,11 +1,13 @@
-//! Shared helpers: a decoder in zeroed memory, a chunked driver, the
-//! generators of the fixture originals, and a bit writer for hand-built
-//! streams.
+//! Shared helpers: a decoder and an encoder in zeroed memory, chunked
+//! drivers, the generators of the fixture originals, and a bit writer
+//! for hand-built streams.
 
 #![allow(dead_code, unsafe_code)]
 
+use torajs_flate::Status;
 use torajs_flate::cpu::CpuFeatures;
-use torajs_flate::inflate::{Inflate, InflateError, Status};
+use torajs_flate::deflate::{Deflate, Level};
+use torajs_flate::inflate::{Inflate, InflateError};
 use torajs_flate::{Flush, Format};
 
 /// `Flush::Finish` for the last chunk of a stream, `Flush::More` before it.
@@ -179,4 +181,72 @@ impl BitWriter {
     pub fn finish(&self) -> Vec<u8> {
         self.bytes.clone()
     }
+}
+
+/// An encoder state in its own zeroed, 8-byte aligned allocation.
+pub struct Encoder {
+    mem: Box<[u64]>,
+}
+
+impl Encoder {
+    pub fn new(format: Format, level: Level, cpu: CpuFeatures) -> Self {
+        let mut e = Encoder {
+            mem: vec![0u64; Deflate::SIZE.div_ceil(8)].into_boxed_slice(),
+        };
+        // SAFETY: the allocation is zeroed, aligned to 8 and SIZE long.
+        unsafe { Deflate::from_zeroed(e.bytes()) }.reset(format, level, cpu);
+        e
+    }
+
+    pub fn bytes(&mut self) -> &mut [u8] {
+        let len = self.mem.len() * 8;
+        // SAFETY: a u64 slice viewed as bytes of the same length.
+        unsafe { core::slice::from_raw_parts_mut(self.mem.as_mut_ptr().cast::<u8>(), len) }
+    }
+
+    pub fn state(&mut self) -> &mut Deflate {
+        // SAFETY: the bytes were only written through the state handed out
+        // by `from_zeroed` or an earlier `from_bytes_mut`.
+        unsafe { Deflate::from_bytes_mut(self.bytes()) }.expect("aligned and long enough")
+    }
+}
+
+/// Encodes `data` feeding `in_chunk` bytes and offering `out_chunk`
+/// bytes of output per call, finishing with the last chunk.
+pub fn deflate_chunked(
+    format: Format,
+    level: Level,
+    data: &[u8],
+    in_chunk: usize,
+    out_chunk: usize,
+) -> Vec<u8> {
+    let mut e = Encoder::new(format, level, CpuFeatures::compile_time());
+    let mut out = Vec::new();
+    let mut buf = vec![0u8; out_chunk];
+    let mut pos = 0;
+    let mut calls = 0usize;
+    loop {
+        let end = (pos + in_chunk).min(data.len());
+        let p = e
+            .state()
+            .deflate(&data[pos..end], &mut buf, flush_if(end == data.len()))
+            .expect("encoding never fails on a reset state");
+        out.extend_from_slice(&buf[..p.produced]);
+        pos += p.consumed;
+        calls += 1;
+        assert!(calls < 50_000_000, "no progress");
+        match p.status {
+            Status::Done => {
+                assert_eq!(pos, data.len());
+                return out;
+            }
+            Status::NeedInput => assert_eq!(pos, end, "NeedInput with input left"),
+            Status::NeedOutput => assert_eq!(p.produced, out_chunk),
+        }
+    }
+}
+
+/// Encodes a whole input in one call per 64 KiB of output.
+pub fn deflate_all(format: Format, level: Level, data: &[u8]) -> Vec<u8> {
+    deflate_chunked(format, level, data, data.len(), 1 << 16)
 }
