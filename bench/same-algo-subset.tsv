@@ -98,6 +98,7 @@ str-concat-ascii-100k	out	at this size bun's time is mostly JIT warm-up, not the
 str-concat-ascii-10m	out	both operands are source literals and only the length of each result is read: tr and bun both fold the length to a constant and build no concat
 str-concat-ascii-escape-100k	out	at this size bun's time is mostly JIT warm-up, not the loop
 str-concat-ascii-escape-10m	in	tr and bun both build the loop-invariant concat once before the loop and every result escapes through the ring
+str-concat-ascii-len-argv-10m	out	only the length of each result is read, so a runtime may sum the two lengths without building the concat
 str-concat-ascii-len-escape-10m	in	every result escapes through the ring and its left operand comes from argv, so every runtime builds each concat
 str-concat-ascii-vary-10m	in	the result depends on all the work the source asks for and no runtime skips part of it
 str-replace-100k	in	the result depends on all the work the source asks for and no runtime skips part of it
