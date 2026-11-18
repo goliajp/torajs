@@ -86,6 +86,7 @@ pub(crate) fn run(
         let Some(cap_tys) = c.closure_captures.get(&fn_name).cloned() else {
             continue;
         };
+        let first_expr = owned_ast.exprs.len();
         let (mut new_params, new_return_type, mut new_body, _) =
             crate::check_monomorph::clone_spec_body(owned_ast, &params, &return_type, &body, &[]);
         let Some(local) = new_body.iter().position(|s| {
@@ -154,7 +155,10 @@ pub(crate) fn run(
         }
         c.generic_call_sites.extend(inner_sites);
         c.arity_pad_count.extend(inner_pads);
+        let source = crate::check_monomorph::spans::Source::CtorFace;
+        (c.spec_graph).span(&face, source, first_expr, owned_ast.exprs.len());
         if checked.is_err() || c.errors.len() > saved_errors {
+            c.spec_graph.drop_last();
             // The original body passed; a clone that does not is a
             // face this step cannot mint soundly — keep the call channel.
             c.errors.truncate(saved_errors);

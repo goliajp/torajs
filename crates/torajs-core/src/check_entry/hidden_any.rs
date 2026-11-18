@@ -104,7 +104,8 @@ fn settle_with(
         let cur = round.as_ref().unwrap_or(first);
         let hidden = &cur.0.5.widths.hidden_any;
         let before = rets.len();
-        let (found, objects_grew) = objects.extend(ast, cur, &mut fields);
+        let writes = any_writes(ast, &cur.0.1);
+        let (found, objects_grew) = objects.extend(ast, cur, &writes, &mut fields);
         if !found.is_empty() {
             let (ok, _) = retypable.get_or_insert_with(|| retypable_returns(ast, allow));
             rets.extend(found.into_iter().filter(|f| ok.contains(f)));
@@ -116,7 +117,7 @@ fn settle_with(
             | elem_widen::extend(ast, &cur.0.1, &mut elems, stores)
             | extend_own(ast, &mut inits, &hidden.inits)
             | extend_own(ast, &mut fields, &scalar_values(&cur.0.1, &hidden.fields))
-            | extend_own(ast, &mut fields, &objects_given_any(ast, &cur.0.1));
+            | extend_own(ast, &mut fields, &objects_given_any(ast, &cur.0.1, &writes));
         if !(extend_own(ast, &mut args, &hidden.args) || grew) {
             return Ok((round, needs(ast, retypable.as_ref(), &rets)));
         }
@@ -188,7 +189,11 @@ fn scalar_values<S: std::hash::BuildHasher>(
 /// run time (only an annotation the program wrote does): it holds the value of any kind. Bindings
 /// resolve by name, so a same-named binding elsewhere can widen a field
 /// too, which costs the typed lane, never an answer.
-fn objects_given_any(ast: &Ast, types: &HashMap<ExprId, Type>) -> HashSet<ExprId> {
+fn objects_given_any(
+    ast: &Ast,
+    types: &HashMap<ExprId, Type>,
+    writes: &[ExprId],
+) -> HashSet<ExprId> {
     let mut lits: HashMap<String, Vec<ExprId>> = HashMap::new();
     crate::ast::walk_stmts(&ast.stmts, &mut |s| {
         if let Stmt::LetDecl {
@@ -203,13 +208,11 @@ fn objects_given_any(ast: &Ast, types: &HashMap<ExprId, Type>) -> HashSet<ExprId
         }
     });
     let mut out = HashSet::new();
-    for e in &ast.exprs {
-        let Expr::Assign { target, value } = e else {
+    for e in writes {
+        let Expr::Assign { target, .. } = ast.get_expr(*e) else {
             continue;
         };
-        let (Expr::Member { obj, name: f }, Some(Type::Any)) =
-            (ast.get_expr(*target), types.get(value))
-        else {
+        let Expr::Member { obj, name: f } = ast.get_expr(*target) else {
             continue;
         };
         let Expr::Ident(n) = ast.get_expr(*obj) else {
@@ -229,6 +232,17 @@ fn objects_given_any(ast: &Ast, types: &HashMap<ExprId, Type>) -> HashSet<ExprId
         }
     }
     out
+}
+
+/// The assignments of the program that `types` types handing a value
+/// of any kind.
+fn any_writes(ast: &Ast, types: &HashMap<ExprId, Type>) -> Vec<ExprId> {
+    (ast.exprs.iter().enumerate())
+        .filter(|(_, e)| {
+            matches!(e, Expr::Assign { value, .. } if types.get(value) == Some(&Type::Any))
+        })
+        .map(|(i, _)| ExprId(i as u32))
+        .collect()
 }
 
 /// Spell `<value> as any` for each object literal field value in

@@ -1,0 +1,9 @@
+type parameter 5 string
+value parameter 6 string
+nested 7 string
+closure 8 string
+inferred 9 string
+class 10 string
+literal key 11 string
+never called 12
+typed 13

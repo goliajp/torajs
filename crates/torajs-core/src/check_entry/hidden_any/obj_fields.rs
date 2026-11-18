@@ -20,6 +20,8 @@ use super::retypable::ObjectTypes;
 use crate::ast::{Ast, Expr, ExprId, PropKey, Stmt};
 use crate::ast_throw_info::{class_of, unalias, written_ann};
 use crate::check::Type;
+use crate::check_monomorph::MonoOutput;
+use crate::check_monomorph::spans::{Source, Span};
 
 /// A field: its class and its name.
 type Field = (String, PropKey);
@@ -30,19 +32,24 @@ pub(super) type Owners = Option<HashSet<String>>;
 
 /// The fields of a program's classes and declared object types declared
 /// with an object type (`super::retypable::object_ann`) or a function
-/// type, and every `o.f = v` or `o["f"] = v` of the program that names
-/// one of them: what every check round asks again with its own types. Bindings
-/// resolve by name, and every annotation a name is written with counts,
-/// so a same-named binding elsewhere can widen a field too, which costs
-/// the typed lane, never an answer. The specializations the mono pass
-/// clones are not read: a class factory's all-`any` twin is minted
-/// ahead of any call that needs it, and a store of one of its
-/// parameters would widen the field for every instance.
+/// type, and the names a store can widen one through: what every check
+/// round asks again of the stores of a value of any kind (`o.f = v` or
+/// `o["f"] = v`) with its own types. Bindings resolve by name,
+/// and every annotation a name is written with counts, so a same-named
+/// binding elsewhere can widen a field too, which costs the typed lane,
+/// never an answer. A generic body is checked only in its
+/// specializations, so the stores of the specializations a call of the
+/// program reaches are read off each round's mono program; the all-`any`
+/// instances minted ahead of any call are read only when one reaches
+/// them, or a store of a type parameter would widen the field in a
+/// program that never stores a value of any kind.
 pub(super) struct FieldStores {
     objects: ObjectTypes,
     held: HashSet<Field>,
-    /// each store naming one of the held fields
-    stores: Vec<Store>,
+    /// the names of the held fields and of the held members of every
+    /// object type literal an annotation of the program spells: a store
+    /// naming none of them widens nothing through a written annotation
+    names: HashSet<PropKey>,
     /// the annotations of the annotated bindings, by name, read off the
     /// program the first time a store's receiver is not a class
     /// instance; the program is always the one the stores were read `of`
@@ -60,6 +67,29 @@ struct Store {
     keyed: bool,
 }
 
+impl Store {
+    /// The store `e` is, when it writes a field by name.
+    fn of(ast: &Ast, e: ExprId) -> Option<Store> {
+        let Expr::Assign { target, value } = ast.get_expr(e) else {
+            return None;
+        };
+        let (obj, name, keyed) = match ast.get_expr(*target) {
+            Expr::Member { obj, name } => (*obj, PropKey::from(name), false),
+            Expr::Index { obj, index } => match crate::ast::literal_prop_key(ast, *index) {
+                Some(key) if key.as_str().is_some() => (*obj, key, true),
+                _ => return None,
+            },
+            _ => return None,
+        };
+        Some(Store {
+            obj,
+            value: *value,
+            name,
+            keyed,
+        })
+    }
+}
+
 impl FieldStores {
     pub(super) fn of(ast: &Ast) -> Self {
         let objects = ObjectTypes::of(ast);
@@ -74,97 +104,123 @@ impl FieldStores {
                 }
             }
         }
-        // a member of an object type literal is a field of a type with no name
-        let lits = inlobj_held_names(ast, &objects);
-        let mut names: HashSet<&PropKey> = held.iter().map(|(_, k)| k).collect();
-        names.extend(&lits);
-        let mut stores = Vec::new();
-        // a program declaring no held field has no store to name one
-        let exprs = if names.is_empty() {
-            &[][..]
-        } else {
-            &ast.exprs[..]
-        };
-        for e in exprs {
-            let Expr::Assign { target, value } = e else {
-                continue;
-            };
-            let (obj, name, keyed) = match ast.get_expr(*target) {
-                Expr::Member { obj, name } => (*obj, PropKey::from(name), false),
-                Expr::Index { obj, index } => match crate::ast::literal_prop_key(ast, *index) {
-                    Some(key) if key.as_str().is_some() => (*obj, key, true),
-                    _ => continue,
-                },
-                _ => continue,
-            };
-            if names.contains(&name) {
-                stores.push(Store {
-                    obj,
-                    value: *value,
-                    name,
-                    keyed,
-                });
+        let mut names: HashSet<PropKey> = held.iter().map(|(_, k)| k.clone()).collect();
+        // a member of an object type literal is a field of a type with no
+        // name; an alias's target and a declared type's field are what a
+        // receiver's annotation is followed to
+        crate::ast::walk_stmts(&ast.stmts, &mut |s| match s {
+            Stmt::LetDecl {
+                type_ann: Some(a), ..
+            } => inlobj_fields::held_names(&objects, a, &mut names),
+            Stmt::FnDecl { params, .. } => {
+                for a in params.iter().filter_map(|p| p.type_ann.as_deref()) {
+                    inlobj_fields::held_names(&objects, a, &mut names);
+                }
             }
-        }
+            Stmt::TypeDecl { fields, .. } => {
+                for (_, a) in fields {
+                    inlobj_fields::held_names(&objects, a, &mut names);
+                }
+            }
+            _ => {}
+        });
         FieldStores {
             objects,
             held,
-            stores,
+            names,
             anns: OnceCell::new(),
         }
     }
 
-    /// The names of the held fields some store hands a value `types`
-    /// types `any`, `o` an instance of the class or a binding annotated
-    /// with the type. A field widened is widened under its name in every
-    /// held type and object type literal ([`retype`]): a
-    /// subclass shares its parent's slots, and an object of one type
-    /// is handed as it is to a slot of another type its shape fits (a
-    /// class instance to a parameter of a declared object type, an
-    /// interface to its parent's), so a reader through any of them
-    /// reads the slot the store wrote.
+    /// The names of the fields some store hands a value `types` types
+    /// `any`, of the stores `writes` lists (every store of the program
+    /// handed a value `types` types `any`): a held field of the class `o` is an instance of, a member
+    /// of `o`'s object type declared with an object or a function type,
+    /// or a held field of the type a binding `o` is annotated with. The
+    /// stores read are those of the specializations
+    /// `mono` holds that a call of the program reaches. A field widened
+    /// is widened under its name in every held type and object type
+    /// literal ([`retype`]): a subclass shares its parent's slots, and
+    /// an object of one type is handed as it is to a slot of another type
+    /// its shape fits (a class instance to a parameter of a declared
+    /// object type, an interface to its parent's), so a reader through
+    /// any of them reads the slot the store wrote.
     pub(super) fn found(
         &self,
         ast: &Ast,
         types: &HashMap<ExprId, Type>,
+        mono: &MonoOutput,
+        writes: &[ExprId],
     ) -> HashMap<PropKey, Owners> {
         let mut names: HashMap<PropKey, Owners> = HashMap::new();
-        for store in &self.stores {
-            let (obj, name) = (store.obj, &store.name);
-            if types.get(&store.value) != Some(&Type::Any) {
-                continue;
+        for e in writes {
+            if let Some(store) = Store::of(ast, *e) {
+                self.take(ast, (ast, types), &store, &mut names);
             }
-            if store.keyed && !matches!(types.get(&obj), Some(Type::Struct(_) | Type::ClassRef(_)))
-            {
-                continue;
-            }
-            let owners: Vec<String> = match class_of(types, obj) {
-                Some(c) => vec![c],
-                None => self.owner_anns(ast, types, obj),
-            };
-            let owners: Vec<String> = (owners.into_iter())
-                .filter(|o| self.holds(o, name))
-                .collect();
-            if !owners.is_empty() {
-                let classes = (owners.iter()).all(|o| ast.class_parents.contains_key(o));
-                let at = names
-                    .entry(name.clone())
-                    .or_insert_with(|| Some(HashSet::new()));
-                match at {
-                    Some(cs) if classes => cs.extend(owners),
-                    _ => *at = None,
-                }
+        }
+        let at = &mono.mono_ast;
+        let reached = |s: &Span| s.source == Source::Generic && mono.specs.needed(&s.name);
+        for e in mono.specs.exprs(reached) {
+            if let Some(store) = Store::of(at, e) {
+                self.take(ast, (at, types), &store, &mut names);
             }
         }
         names
     }
 
-    /// The types the receiver `obj` is written with, aliases followed:
-    /// every annotation of a binding's name, or the field's annotation
-    /// of a member read off a receiver whose type is one written.
-    fn owner_anns(&self, ast: &Ast, types: &HashMap<ExprId, Type>, obj: ExprId) -> Vec<String> {
+    /// Add the name `store` writes to `names` when it hands a value of
+    /// any kind to a field it holds; `at` is the program the store is in.
+    fn take(
+        &self,
+        ast: &Ast,
+        (at, types): (&Ast, &HashMap<ExprId, Type>),
+        store: &Store,
+        names: &mut HashMap<PropKey, Owners>,
+    ) {
+        let (obj, name) = (store.obj, &store.name);
+        if types.get(&store.value) != Some(&Type::Any) {
+            return;
+        }
+        if store.keyed && !matches!(types.get(&obj), Some(Type::Struct(_) | Type::ClassRef(_))) {
+            return;
+        }
+        let owners: Vec<String> = match class_of(types, obj) {
+            Some(c) => vec![declared_class(&c).to_string()],
+            None if member_held(types.get(&obj), name) => {
+                names.insert(name.clone(), None);
+                return;
+            }
+            None if !self.names.contains(name) => return,
+            None => self.owner_anns(ast, at, types, obj),
+        };
+        let owners: Vec<String> = (owners.into_iter())
+            .filter(|o| self.holds(o, name))
+            .collect();
+        if !owners.is_empty() {
+            let classes = (owners.iter()).all(|o| ast.class_parents.contains_key(o));
+            let at = names
+                .entry(name.clone())
+                .or_insert_with(|| Some(HashSet::new()));
+            match at {
+                Some(cs) if classes => cs.extend(owners),
+                _ => *at = None,
+            }
+        }
+    }
+
+    /// The types the receiver `obj` of a store in `at` is written with,
+    /// aliases followed: every annotation of a binding's name, or the
+    /// field's annotation of a member read off a receiver whose type is
+    /// one written.
+    fn owner_anns(
+        &self,
+        ast: &Ast,
+        at: &Ast,
+        types: &HashMap<ExprId, Type>,
+        obj: ExprId,
+    ) -> Vec<String> {
         let bindings = self.anns.get_or_init(|| binding_anns(ast));
-        let anns: Vec<String> = match ast.get_expr(obj) {
+        let anns: Vec<String> = match at.get_expr(obj) {
             Expr::Ident(n) => bindings.get(n).cloned().unwrap_or_default(),
             Expr::Member { .. } => {
                 let binding = |n: &str| match bindings.get(n).map(Vec::as_slice) {
@@ -172,9 +228,7 @@ impl FieldStores {
                     _ => None,
                 };
                 let class = |e: ExprId| class_of(types, e);
-                written_ann(ast, obj, &binding, &class)
-                    .into_iter()
-                    .collect()
+                written_ann(at, obj, &binding, &class).into_iter().collect()
             }
             _ => Vec::new(),
         };
@@ -213,22 +267,31 @@ fn binding_anns(ast: &Ast) -> HashMap<String, Vec<String>> {
     out
 }
 
-/// The names of the held members of the object type literals the
-/// program's bindings are annotated with.
-fn inlobj_held_names(ast: &Ast, objects: &ObjectTypes) -> HashSet<PropKey> {
-    let mut out = HashSet::new();
-    crate::ast::walk_stmts(&ast.stmts, &mut |s| match s {
-        Stmt::LetDecl {
-            type_ann: Some(a), ..
-        } => inlobj_fields::held_names(objects, a, &mut out),
-        Stmt::FnDecl { params, .. } => {
-            for a in params.iter().filter_map(|p| p.type_ann.as_deref()) {
-                inlobj_fields::held_names(objects, a, &mut out);
+/// The class a receiver's type names, without its type arguments or a
+/// specialization's suffix.
+fn declared_class(c: &str) -> &str {
+    let c = c.split('<').next().unwrap_or(c);
+    c.split("$$").next().unwrap_or(c)
+}
+
+/// Whether the receiver type `t` is an object type whose member `name`
+/// is declared with an object or a function type.
+fn member_held(t: Option<&Type>, name: &PropKey) -> bool {
+    let t = match t {
+        Some(Type::Nullable(t, _)) => &**t,
+        Some(t) => t,
+        None => return false,
+    };
+    let Type::Struct(fs) = t else {
+        return false;
+    };
+    (fs.iter()).any(|(k, t)| {
+        k == name
+            && match t {
+                Type::Nullable(t, _) => is_held(t),
+                t => is_held(t),
             }
-        }
-        _ => {}
-    });
-    out
+    })
 }
 
 impl FieldStores {

@@ -42,14 +42,16 @@ impl ObjectAsks {
     }
 
     /// Take a round's answers (its types, its crossings, and the
-    /// functions the width pass finds returning a value of any kind):
-    /// the functions found returning one, and whether an ask grew.
+    /// functions the width pass finds returning a value of any kind,
+    /// and the stores `writes` it hands a value of any kind): the
+    /// functions found returning one, and whether an ask grew.
     /// Object literal values that a widened field name holds go to
     /// `fields`.
     pub(super) fn extend(
         &mut self,
         ast: &Ast,
         round: &Round,
+        writes: &[ExprId],
         fields: &mut HashSet<ExprId>,
     ) -> (Vec<String>, bool) {
         let (types, mono) = (&round.0.1, &round.0.5);
@@ -64,7 +66,10 @@ impl ObjectAsks {
         }
         let names: HashSet<PropKey> = self.obj_fields.keys().cloned().collect();
         let mut lits = obj_fields::lit_values(ast, types, &names);
-        let fields_grew = extend_fields(&mut self.obj_fields, self.field_stores.found(ast, types));
+        let fields_grew = extend_fields(
+            &mut self.obj_fields,
+            self.field_stores.found(ast, types, mono, writes),
+        );
         let kept_shrank = self.settle_kept(ast, types, &mono.mono_ast);
         if !lits.is_empty() {
             let layouts = samename::layout_values(ast, &self.kept);

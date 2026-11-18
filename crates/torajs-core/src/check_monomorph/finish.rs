@@ -98,11 +98,13 @@ pub(crate) fn finish(
                 &generic_fn_names,
             );
             super::unreached_closures::skip_unreached(&owned_ast, &mut generic_fn_names);
+            let specs = std::mem::take(&mut c.spec_graph).settle(&call_retargets);
             return MonoOutput {
                 mono_ast: owned_ast,
                 call_retargets,
                 generic_fn_names,
                 widths,
+                specs,
             };
         }
         mono_decls = hold_apart(&mut owned_ast, appended, mono_decls);

@@ -461,6 +461,9 @@ pub(crate) struct Checker {
     /// 551-03 — any-widened clone of a lifted body → its original
     /// (`Ast::widen_clone_origin` doc); parked by `check_monomorph`.
     pub(crate) widen_clone_origin: HashMap<String, String>,
+    /// The clones the mono pass appends and the specializations it
+    /// reaches (`check_monomorph::spans`).
+    pub(crate) spec_graph: crate::check_monomorph::spans::SpecGraph,
     /// 551-03 — per body frame being checked, the captures that ARE
     /// the top-level binding of their name (`check_closure` pushes;
     /// named-fn / legacy-arrow bodies push an empty set). Read by

@@ -73,6 +73,7 @@ impl Checker {
             spec_throws: std::collections::HashMap::new(),
             unresolved_captures: HashMap::new(),
             widen_clone_origin: HashMap::new(),
+            spec_graph: Default::default(),
             toplevel_captures: Vec::new(),
             narrows: Default::default(),
         }
