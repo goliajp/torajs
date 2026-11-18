@@ -7,11 +7,10 @@
 
 use super::bits::{Bits, decode, mask};
 use super::huffman;
-use super::{Inflate, InflateError, Status, WINDOW, dynamic, fast};
-use crate::Format;
+use super::{Inflate, InflateError, Status, WINDOW, container, dynamic, fast};
 
 pub(super) const UNSET: u8 = 0;
-const BLOCK: u8 = 1;
+pub(super) const BLOCK: u8 = 1;
 const STORED_LEN: u8 = 2;
 const STORED_COPY: u8 = 3;
 const DYN_HEADER: u8 = 4;
@@ -23,12 +22,6 @@ const MATCH: u8 = 9;
 const BLOCKS_DONE: u8 = 10;
 pub(super) const DONE: u8 = 11;
 
-pub(super) fn first_stage(format: Format) -> u8 {
-    match format {
-        Format::Raw => BLOCK,
-    }
-}
-
 pub(super) fn stage_name(stage: u8) -> &'static str {
     match stage {
         UNSET => "unset",
@@ -36,15 +29,19 @@ pub(super) fn stage_name(stage: u8) -> &'static str {
         STORED_LEN | STORED_COPY => "stored-block",
         DYN_HEADER | DYN_PRECODE | DYN_LENS => "dynamic-header",
         CODES | DIST | MATCH => "compressed-block",
-        BLOCKS_DONE => "trailer",
+        BLOCKS_DONE => "end-of-blocks",
         DONE => "done",
+        s if container::is_header(s) => "header",
+        s if container::is_trailer(s) => "trailer",
         _ => "invalid",
     }
 }
 
 pub(super) fn format_name(format: u8) -> &'static str {
     match format {
-        0 => "raw",
+        container::RAW => "raw",
+        container::ZLIB => "zlib",
+        container::GZIP => "gzip",
         _ => "invalid",
     }
 }
@@ -105,7 +102,11 @@ pub(super) fn run(
         cnt,
     };
     let mut op = 0;
-    let r = step(st, &mut b, out, &mut op, finish);
+    let mut summed = 0;
+    let r = step(st, &mut b, out, &mut op, &mut summed, finish);
+    if let Some(rest) = out.get(summed..op) {
+        container::sum(st, rest);
+    }
     st.bitbuf = b.buf;
     st.bitcnt = b.cnt;
     (b.pos, op, r)
@@ -124,6 +125,7 @@ fn step(
     b: &mut Bits<'_>,
     out: &mut [u8],
     op: &mut usize,
+    summed: &mut usize,
     finish: bool,
 ) -> Result<Status, InflateError> {
     loop {
@@ -244,8 +246,36 @@ fn step(
                 }
                 st.stage = CODES;
             }
-            BLOCKS_DONE => st.stage = DONE,
-            DONE => return Ok(Status::Done),
+            BLOCKS_DONE => {
+                if let Some(o) = out.get(..*op) {
+                    container::sum(st, o);
+                }
+                *summed = *op;
+                b.consume(b.cnt & 7);
+                st.stage = if st.format == container::RAW {
+                    DONE
+                } else {
+                    container::TRAILER
+                };
+            }
+            DONE => {
+                // the stream has ended: any input left over, or whole
+                // bytes already pulled into the bit buffer, follow it
+                if b.pos < b.input.len() || b.cnt >= 8 {
+                    return Err(InflateError::TrailingData);
+                }
+                return Ok(Status::Done);
+            }
+            s if container::is_header(s) => {
+                if !container::header(st, b)? {
+                    return starved(finish);
+                }
+            }
+            s if container::is_trailer(s) => {
+                if !container::trailer(st, b)? {
+                    return starved(finish);
+                }
+            }
             _ => return Err(InflateError::NotReset),
         }
     }

@@ -110,6 +110,16 @@ impl CpuFeatures {
     pub(crate) const fn to_bits(self) -> u32 {
         self.bits
     }
+
+    pub(crate) const fn from_bits(bits: u32) -> Self {
+        let mut known = 0;
+        let mut i = 0;
+        while i < ALL.len() {
+            known |= ALL[i].bit();
+            i += 1;
+        }
+        CpuFeatures { bits: bits & known }
+    }
 }
 
 impl fmt::Debug for CpuFeatures {
@@ -135,6 +145,7 @@ mod tests {
         assert!(s.has(Feature::Aarch64Crc32));
         assert_eq!(s.without(Feature::Aarch64Crc32), p);
         assert_eq!(std::format!("{s:?}"), "{Aarch64Crc32}");
+        assert_eq!(CpuFeatures::from_bits(s.to_bits() | 0x8000_0000), s);
     }
 
     #[test]

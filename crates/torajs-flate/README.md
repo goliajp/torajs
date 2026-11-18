@@ -5,6 +5,10 @@ no allocator.
 
 - a streaming DEFLATE decoder (RFC 1951): stored, fixed and dynamic
   blocks, input and output split at any byte, its own 32 KiB window
+- the zlib (RFC 1950) and gzip (RFC 1952) framings: header checks
+  (compression method 8 only, every gzip header flag), the Adler-32 or
+  CRC-32 and length trailer, and an error for any data after the end of
+  the stream, including a second gzip member
 - CRC-32 as used by gzip: slicing-by-8 tables computed at compile time,
   and the AArch64 CRC32 instructions when the caller vouches for them
 - Adler-32 (RFC 1950)
@@ -67,7 +71,8 @@ assert_eq!(adler32(b"Wikipedia"), 0x11E6_0398);
 
 - allocation: buffers and the decoder state come from the caller
 - Brotli
-- preset dictionaries
+- preset dictionaries (a zlib header that asks for one is an error)
+- multi-member gzip files
 
 ## License
 

@@ -10,7 +10,7 @@
 //!
 //! | module | contents |
 //! |---|---|
-//! | [`inflate`] | [`Inflate`](inflate::Inflate), a streaming DEFLATE (RFC 1951) decoder |
+//! | [`inflate`] | [`Inflate`](inflate::Inflate), a streaming decoder of raw DEFLATE (RFC 1951), zlib (RFC 1950) and gzip (RFC 1952) streams |
 //! | [`crc32`] | CRC-32 as used by gzip, portable and on the AArch64 CRC32 instructions |
 //! | [`adler32`] | Adler-32 (RFC 1950) |
 //! | [`cpu`] | [`CpuFeatures`](cpu::CpuFeatures), the hardware capabilities a caller vouches for |
@@ -78,6 +78,12 @@ pub mod inflate;
 pub enum Format {
     /// Bare DEFLATE blocks (RFC 1951), no header or checksum.
     Raw,
+    /// The zlib format (RFC 1950): a two-byte header and an Adler-32
+    /// trailer. Preset dictionaries are rejected.
+    Zlib,
+    /// A single gzip member (RFC 1952): a header with optional fields and
+    /// a CRC-32 and length trailer.
+    Gzip,
 }
 
 /// Whether more input follows the input passed to a call.

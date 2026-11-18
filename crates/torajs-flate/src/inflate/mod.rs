@@ -32,6 +32,7 @@
 //! ```
 
 mod bits;
+mod container;
 mod dynamic;
 mod fast;
 mod huffman;
@@ -149,10 +150,26 @@ pub enum InflateError {
     DistanceTooFar,
     /// The input ended before the stream did.
     UnexpectedEnd,
+    /// A zlib header with a compression method other than 8, a window
+    /// over 32 KiB or a bad check value, or a gzip header with a wrong
+    /// magic number, method or reserved flag.
+    InvalidHeader,
+    /// A zlib header that asks for a preset dictionary.
+    PresetDictionary,
+    /// A gzip header whose CRC-16 (`FHCRC`) does not match.
+    HeaderChecksumMismatch,
+    /// The Adler-32 (zlib) or CRC-32 (gzip) of the output does not match
+    /// the trailer.
+    ChecksumMismatch,
+    /// The gzip trailer's length (`ISIZE`) does not match the output.
+    LengthMismatch,
+    /// Input follows the end of the stream: data after the last raw
+    /// block, the zlib checksum or the gzip member.
+    TrailingData,
 }
 
 impl InflateError {
-    const ALL: [InflateError; 8] = [
+    const ALL: [InflateError; 14] = [
         InflateError::NotReset,
         InflateError::InvalidBlockType,
         InflateError::StoredLengthMismatch,
@@ -161,6 +178,12 @@ impl InflateError {
         InflateError::InvalidSymbol,
         InflateError::DistanceTooFar,
         InflateError::UnexpectedEnd,
+        InflateError::InvalidHeader,
+        InflateError::PresetDictionary,
+        InflateError::HeaderChecksumMismatch,
+        InflateError::ChecksumMismatch,
+        InflateError::LengthMismatch,
+        InflateError::TrailingData,
     ];
 
     fn code(self) -> u8 {
@@ -188,6 +211,12 @@ impl fmt::Display for InflateError {
             InflateError::InvalidSymbol => "invalid length or distance symbol",
             InflateError::DistanceTooFar => "match distance too far back",
             InflateError::UnexpectedEnd => "compressed stream ended early",
+            InflateError::InvalidHeader => "invalid zlib or gzip header",
+            InflateError::PresetDictionary => "preset dictionaries are not supported",
+            InflateError::HeaderChecksumMismatch => "gzip header checksum mismatch",
+            InflateError::ChecksumMismatch => "checksum mismatch",
+            InflateError::LengthMismatch => "gzip length mismatch",
+            InflateError::TrailingData => "data after the end of the compressed stream",
         })
     }
 }
@@ -262,7 +291,7 @@ impl Inflate {
 
     /// Starts a new stream in `format`, from any state, including one
     /// that returned an error. `cpu` selects hardware paths for the
-    /// checksums.
+    /// checksums (the gzip CRC-32).
     pub fn reset(&mut self, format: Format, cpu: CpuFeatures) {
         self.bitbuf = 0;
         self.bitcnt = 0;
@@ -274,16 +303,16 @@ impl Inflate {
         self.nlen = 0;
         self.ndist = 0;
         self.nprecode = 0;
-        self.check = 0;
+        self.check = container::initial_check(format);
         self.total = 0;
         self.cpu = cpu.to_bits();
-        self.format = format as u8;
+        self.format = container::format_code(format);
         self.last = 0;
         self.error = 0;
         self.litlen_bits = 0;
         self.dist_bits = 0;
         self.precode_bits = 0;
-        self.stage = state::first_stage(format);
+        self.stage = container::first_stage(format);
     }
 
     /// Decodes from `input` into `output`.
@@ -296,8 +325,10 @@ impl Inflate {
     ///
     /// # Errors
     ///
-    /// [`InflateError`] for a malformed stream, or with
-    /// [`Flush::Finish`], a truncated one. The error sticks: later calls
+    /// [`InflateError`] for a malformed stream, a checksum or length that
+    /// does not match, input after the end of the stream (including any
+    /// call with input once the stream has ended), or with
+    /// [`Flush::Finish`], a truncated stream. The error sticks: later calls
     /// return it again until [`reset`](Inflate::reset).
     pub fn inflate(
         &mut self,
