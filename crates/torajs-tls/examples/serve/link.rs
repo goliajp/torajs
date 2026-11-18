@@ -4,17 +4,17 @@
 use std::io::{Read, Write};
 use std::net::{Shutdown, TcpStream};
 
-use torajs_tls::server::Connection;
+use torajs_tls::server::{ClientAuth, Connection};
 
 use super::{io_err, tls};
 
 /// The connection and its socket.
-pub(crate) struct Link<'c, 'b> {
-    pub(crate) conn: Connection<'c, 'b>,
+pub(crate) struct Link<'c, 'b, A: ClientAuth> {
+    pub(crate) conn: Connection<'c, 'b, A>,
     pub(crate) sock: TcpStream,
 }
 
-impl Link<'_, '_> {
+impl<A: ClientAuth> Link<'_, '_, A> {
     pub(crate) fn flush(&mut self) -> Result<(), String> {
         while !self.conn.send_buf().is_empty() {
             let n = self.sock.write(self.conn.send_buf()).map_err(io_err)?;
@@ -55,7 +55,10 @@ pub(crate) fn linger(sock: &mut TcpStream) {
     while matches!(sock.read(&mut sink), Ok(n) if n > 0) {}
 }
 
-pub(crate) fn send(link: &mut Link<'_, '_>, mut data: &[u8]) -> Result<(), String> {
+pub(crate) fn send<A: ClientAuth>(
+    link: &mut Link<'_, '_, A>,
+    mut data: &[u8],
+) -> Result<(), String> {
     while !data.is_empty() {
         let room = link.conn.write_plain().map_err(tls)?;
         let n = room.len().min(data.len());
@@ -69,7 +72,7 @@ pub(crate) fn send(link: &mut Link<'_, '_>, mut data: &[u8]) -> Result<(), Strin
 
 /// Reads and drops what the client still sends, up to its
 /// `close_notify` or the end of the stream.
-pub(crate) fn drain(link: &mut Link<'_, '_>) -> Result<(), String> {
+pub(crate) fn drain<A: ClientAuth>(link: &mut Link<'_, '_, A>) -> Result<(), String> {
     while !link.conn.peer_closed() {
         let n = link.conn.read_plain().len();
         if n > 0 {

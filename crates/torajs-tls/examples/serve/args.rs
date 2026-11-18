@@ -15,12 +15,23 @@ pub(crate) struct Args {
     pub(crate) suites: Vec<CipherSuite>,
     pub(crate) echo: bool,
     pub(crate) count: Option<usize>,
+    /// The trust anchor for client certificates, with `--client-ca`.
+    pub(crate) client_ca: Option<Vec<u8>>,
+    pub(crate) client_auth: ClientMode,
+}
+
+/// Whether a client must authenticate, when `--client-ca` is given.
+#[derive(Clone, Copy)]
+pub(crate) enum ClientMode {
+    Request,
+    Require,
 }
 
 pub(crate) fn parse_args() -> Result<Args, String> {
     let usage = "usage: serve <host:port> <key.der> <cert.der>... \
                  [--alpn a,b] [--groups x25519,p256,p384] \
-                 [--suites aes128gcm,aes256gcm,chacha20] [--echo] [--count n]";
+                 [--suites aes128gcm,aes256gcm,chacha20] [--echo] [--count n] \
+                 [--client-ca ca.der [--client-auth request|require]]";
     let mut args = std::env::args().skip(1);
     let (Some(addr), Some(key)) = (args.next(), args.next()) else {
         return Err(usage.into());
@@ -34,7 +45,10 @@ pub(crate) fn parse_args() -> Result<Args, String> {
         suites: Vec::new(),
         echo: false,
         count: None,
+        client_ca: None,
+        client_auth: ClientMode::Require,
     };
+    let mut client_auth = None;
     while let Some(arg) = args.next() {
         match arg.as_str() {
             "--alpn" => {
@@ -66,8 +80,25 @@ pub(crate) fn parse_args() -> Result<Args, String> {
                 let n = args.next().ok_or(usage)?;
                 parsed.count = Some(n.parse().map_err(|_| usage)?);
             }
+            "--client-ca" => {
+                let path = args.next().ok_or(usage)?;
+                parsed.client_ca = Some(fs::read(path).map_err(io_err)?);
+            }
+            "--client-auth" => {
+                client_auth = Some(match args.next().ok_or(usage)?.as_str() {
+                    "request" => ClientMode::Request,
+                    "require" => ClientMode::Require,
+                    _ => return Err(usage.into()),
+                });
+            }
             path => parsed.certs.push(fs::read(path).map_err(io_err)?),
         }
+    }
+    if let Some(mode) = client_auth {
+        if parsed.client_ca.is_none() {
+            return Err(usage.into());
+        }
+        parsed.client_auth = mode;
     }
     Ok(parsed)
 }

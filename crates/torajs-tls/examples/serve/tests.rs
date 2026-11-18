@@ -33,7 +33,7 @@ fn exchange(bytes: &[u8]) -> (Vec<u8>, Result<String, String>) {
         let chain = [CERT];
         let config = ServerConfig::new(&chain, &key).unwrap();
         let (sock, _) = listener.accept().unwrap();
-        connection(config, &mut Counter(0), sock, false).unwrap()
+        connection(config, None, &mut Counter(0), sock, false).unwrap()
     });
     let mut sock = TcpStream::connect(addr).unwrap();
     sock.write_all(bytes).unwrap();
