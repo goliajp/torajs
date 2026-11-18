@@ -1,5 +1,7 @@
 //! What a server [`Connection`] tells about itself: its progress, what
-//! it chose, and keying material exported from it.
+//! it chose, keying material exported from it, and its `Debug`.
+
+use core::fmt;
 
 use super::Connection;
 use super::state::State;
@@ -148,5 +150,19 @@ impl<'c, A: ClientAuth> Connection<'c, '_, A> {
     ) -> Result<(), Error> {
         self.check_failed()?;
         self.state.export(label, context, out)
+    }
+}
+
+impl<A: ClientAuth> fmt::Debug for Connection<'_, '_, A> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Connection")
+            .field("state", &self.state.name())
+            .field("client_auth", &(self.auth.request_len() != 0))
+            .field("cipher_suite", &self.link.suite)
+            .field("peer_closed", &self.link.peer_closed)
+            .field("closing", &self.link.closing)
+            .field("unread", &self.recv.plain.len())
+            .field("unsent", &self.link.send.pending().len())
+            .finish_non_exhaustive()
     }
 }

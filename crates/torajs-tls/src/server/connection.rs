@@ -9,8 +9,6 @@ mod outgoing;
 mod records;
 mod state;
 
-use core::fmt;
-
 use torajs_crypto::cpu::CpuFeatures;
 use torajs_crypto::rand::EntropySource;
 
@@ -332,19 +330,5 @@ impl<'c, 'b, A: ClientAuth> Connection<'c, 'b, A> {
         // the alert for a failure has nothing more to fail
         let _ = records::flush(&mut self.state, &mut self.link);
         error
-    }
-}
-
-impl<A: ClientAuth> fmt::Debug for Connection<'_, '_, A> {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.debug_struct("Connection")
-            .field("state", &self.state.name())
-            .field("client_auth", &(self.auth.request_len() != 0))
-            .field("cipher_suite", &self.link.suite)
-            .field("peer_closed", &self.link.peer_closed)
-            .field("closing", &self.link.closing)
-            .field("unread", &self.recv.plain.len())
-            .field("unsent", &self.link.send.pending().len())
-            .finish_non_exhaustive()
     }
 }
