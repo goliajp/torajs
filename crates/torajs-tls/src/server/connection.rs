@@ -326,7 +326,7 @@ impl<'c, 'b, A: ClientAuth> Connection<'c, 'b, A> {
         self.auth.failed();
         self.recv.plain = 0..0;
         self.link.rx = None;
-        self.link.key_update = None;
+        self.link.key_update.due = None;
         self.link.alert_due = error.alert();
         // the alert for a failure has nothing more to fail
         let _ = records::flush(&mut self.state, &mut self.link);

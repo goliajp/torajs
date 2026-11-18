@@ -181,11 +181,10 @@ fn request_update_if_worn(state: &State, link: &mut Link<'_, '_>) {
     };
     if state.is_traffic()
         && link.closing == Closing::Open
-        && !link.rx_update_requested
+        && !link.key_update.rx_requested
         && key_worn_out(rx, suite.aead())
     {
-        link.key_update = Some(true);
-        link.rx_update_requested = true;
+        link.key_update.ask(true);
     }
 }
 
@@ -212,17 +211,12 @@ pub(super) fn flush(state: &mut State, link: &mut Link<'_, '_>) -> Result<(), Er
     if !state.is_traffic() {
         return Ok(());
     }
-    if let Some(request) = link.key_update {
-        let message = handshake::key_update_message(request);
-        if !link
-            .send
-            .put(link.tx.as_mut(), ContentType::Handshake, &message)?
-        {
-            return Ok(());
-        }
-        link.key_update = None;
-        link.answer_due = false;
-        link.tx = state.next_key(false, link.cpu);
+    let cpu = link.cpu;
+    if !link
+        .key_update
+        .write(&mut link.send, &mut link.tx, || state.next_key(false, cpu))?
+    {
+        return Ok(());
     }
     if link.closing == Closing::Due {
         let alert = Alert::new(AlertLevel::Warning, AlertDescription::CloseNotify).encode();

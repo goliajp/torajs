@@ -99,8 +99,9 @@ fn finished<H: HashAlgorithm>(
 
 /// A message after the handshake (§4.6): only a `KeyUpdate` may come,
 /// since the server does not ask for a certificate after the handshake
-/// (§4.6.2). It switches
-/// the client's key at once and, when asked, queues the server's own.
+/// (§4.6.2). It switches the client's key at once and, when asked,
+/// writes the server's own and switches that too, or leaves it waiting
+/// for room in the send buffer.
 fn after_handshake(
     state: &mut State,
     link: &mut Link<'_, '_>,
@@ -124,20 +125,13 @@ fn after_handshake(
             .next_key(true, link.cpu)
             .ok_or(Error::UnexpectedMessage)?,
     );
-    link.rx_update_requested = false;
-    // as on the client: a KeyUpdate of the server's not sent yet no
-    // longer asks for another, and an answer waits for the server's next
-    // application data, so that requests received meanwhile get one
-    // answer (§4.6.3); after close_notify nothing more is sent
-    if let Some(request) = link.key_update.as_mut() {
-        *request = false;
-    } else if requested && link.closing == Closing::Open {
-        link.answer_due = true;
-    }
+    // the answer goes out now rather than with the server's next
+    // application data, since a client may wait for it before writing
+    // more (§4.6.3); after close_notify nothing more is sent
+    link.key_update
+        .received(requested, link.closing == Closing::Open);
+    let cpu = link.cpu;
+    link.key_update
+        .write(&mut link.send, &mut link.tx, || state.next_key(false, cpu))?;
     Ok(())
-}
-
-/// A `KeyUpdate` message; `request` asks the peer for one in return.
-pub(super) const fn key_update_message(request: bool) -> [u8; 5] {
-    [KEY_UPDATE, 0, 0, 1, request as u8]
 }

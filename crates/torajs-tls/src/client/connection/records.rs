@@ -3,7 +3,7 @@
 
 use core::ops::Range;
 
-use super::handshake::{self, key_update_message};
+use super::handshake;
 use super::state::{Closing, Link, MAX_CCS_RECEIVED, State, key_worn_out};
 use crate::alert::{Alert, AlertDescription, AlertLevel};
 use crate::client::ServerCertVerifier;
@@ -166,11 +166,10 @@ fn request_update_if_worn<V>(state: &State<'_, V>, link: &mut Link<'_, '_>) {
     };
     if state.is_traffic()
         && link.closing == Closing::Open
-        && !link.rx_update_requested
+        && !link.key_update.rx_requested
         && key_worn_out(rx, suite.aead())
     {
-        link.key_update = Some(true);
-        link.rx_update_requested = true;
+        link.key_update.ask(true);
     }
 }
 
@@ -203,17 +202,12 @@ pub(super) fn flush<V>(state: &mut State<'_, V>, link: &mut Link<'_, '_>) -> Res
     if !state.is_traffic() {
         return Ok(());
     }
-    if let Some(request) = link.key_update {
-        let message = key_update_message(request);
-        if !link
-            .send
-            .put(link.tx.as_mut(), ContentType::Handshake, &message)?
-        {
-            return Ok(());
-        }
-        link.key_update = None;
-        link.answer_due = false;
-        link.tx = state.next_client_key(link.cpu);
+    let cpu = link.cpu;
+    if !link
+        .key_update
+        .write(&mut link.send, &mut link.tx, || state.next_client_key(cpu))?
+    {
+        return Ok(());
     }
     if link.closing == Closing::Due {
         let alert = Alert::new(AlertLevel::Warning, AlertDescription::CloseNotify).encode();

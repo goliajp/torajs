@@ -48,8 +48,11 @@ impl<V: ServerCertVerifier> Connection<'_, '_, V> {
     /// or a record the client owes the server waits for room.
     ///
     /// Before handing out room under a key that nears its limit (§5.5),
-    /// or when the server asked for a `KeyUpdate` (§4.6.3), the client
-    /// sends one and switches to the next key.
+    /// the client sends a `KeyUpdate` and switches to the next key. The
+    /// one answering a server's request (§4.6.3) does not wait for this:
+    /// it is written as the request is read, by
+    /// [`recv_ack`](Self::recv_ack) or [`read_ack`](Self::read_ack), and
+    /// only waits for room in the send buffer.
     ///
     /// # Errors
     ///
@@ -85,11 +88,11 @@ impl<V: ServerCertVerifier> Connection<'_, '_, V> {
             (&self.link.tx, self.link.suite),
             (Some(tx), Some(suite)) if key_worn_out(tx, suite.aead())
         );
-        if worn || self.link.answer_due {
-            self.link.key_update.get_or_insert(false);
+        if worn {
+            self.link.key_update.due.get_or_insert(false);
         }
         self.flush()?;
-        let max = if self.link.key_update.is_some() {
+        let max = if self.link.key_update.due.is_some() {
             0
         } else {
             let room = self.link.send.room().len();
@@ -211,10 +214,9 @@ impl<V: ServerCertVerifier> Connection<'_, '_, V> {
     pub fn key_update(&mut self, request: KeyUpdateRequest) -> Result<(), Error> {
         self.check_writable()?;
         self.link.offer = None;
-        let request_peer = request == KeyUpdateRequest::Requested;
-        let request = self.link.key_update.unwrap_or(false) || request_peer;
-        self.link.key_update = Some(request);
-        self.link.rx_update_requested |= request_peer;
+        self.link
+            .key_update
+            .ask(request == KeyUpdateRequest::Requested);
         self.flush()
     }
 

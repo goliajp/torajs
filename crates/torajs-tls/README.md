@@ -284,9 +284,11 @@ received behind it wait too.
 - A `NewSessionTicket` is checked for form and dropped: this client
   resumes no session. Unknown ticket extensions are ignored (§4.6.1).
 - A `KeyUpdate` from the server switches the key it is read under at
-  once. When it asks for one in return, the client sends its own before
-  its next application data, one for any number of requests, and then
-  switches its key; after `close` it sends none. A `KeyUpdate` of the
+  once. When it asks for one in return, the client writes its own into
+  `send_buf` as soon as it reads the request, without waiting for
+  application data to send, and then switches its key; requests that
+  come while that answer still waits for room in the send buffer share
+  it, and after `close` it sends none. A `KeyUpdate` of the
   client's not sent yet when the server's arrives asks for nothing, the
   server's key being new already. `key_update` sends one
   on the caller's request, asking for one in return when given

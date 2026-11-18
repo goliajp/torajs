@@ -9,7 +9,7 @@ use super::super::rng::Drbg;
 use crate::alert::AlertDescription;
 use crate::cipher_suite::CipherSuite;
 use crate::client::{MAX_NAME_LEN, RANDOM_LEN};
-use crate::conn::{Closing, SendBuf};
+use crate::conn::{Closing, KeyUpdates, SendBuf};
 use crate::error::Error;
 use crate::key_schedule::{
     ApplicationTrafficSecret, FinishedKey, HashAlgorithm, Secret, Suite, Transcript,
@@ -207,13 +207,9 @@ pub(super) struct Link<'c, 'b> {
     pub(super) peer_record_size_limit: Option<u16>,
     /// The longest content of a record the server protects.
     pub(super) max_content: usize,
-    /// A `KeyUpdate` to send; `true` when it asks the client for one.
-    pub(super) key_update: Option<bool>,
-    /// The client asked for a `KeyUpdate`, owed before the server's next
-    /// application data (§4.6.3).
-    pub(super) answer_due: bool,
-    /// The server asked the client to update the key it sends under.
-    pub(super) rx_update_requested: bool,
+    /// The server's `KeyUpdate` waiting for room, and whether it asked
+    /// the client for one.
+    pub(super) key_update: KeyUpdates,
     pub(super) peer_closed: bool,
     pub(super) closing: Closing,
     /// The alert for the error that failed the connection, not sent yet.
@@ -248,9 +244,7 @@ impl<'c, 'b> Link<'c, 'b> {
             server_name_len: 0,
             peer_record_size_limit: None,
             max_content: MAX_PLAINTEXT_LEN,
-            key_update: None,
-            answer_due: false,
-            rx_update_requested: false,
+            key_update: KeyUpdates::new(),
             peer_closed: false,
             closing: Closing::Open,
             alert_due: None,
