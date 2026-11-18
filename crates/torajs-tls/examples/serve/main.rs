@@ -16,8 +16,9 @@
 //! instead sends every record of application data back as it arrives,
 //! until the client's `close_notify`. After its own `close_notify` it
 //! reads on until the client's, so that unread data does not turn the
-//! socket's close into a reset. A read that waits longer than ten
-//! seconds fails the connection.
+//! socket's close into a reset; after the alert of a failed connection
+//! it likewise reads and drops what the client sends until it closes. A
+//! read that waits longer than ten seconds fails the connection.
 //!
 //! It prints one `key: value` line per fact of each connection: the
 //! cipher suite, the group, whether it asked for a retry, the signature
@@ -30,7 +31,7 @@
 
 use std::fs::{self, File};
 use std::io::{self, Read, Write};
-use std::net::{TcpListener, TcpStream};
+use std::net::{Shutdown, TcpListener, TcpStream};
 use std::process::ExitCode;
 use std::time::Duration;
 
@@ -184,13 +185,26 @@ fn run(args: &Args) -> Result<(), String> {
             Err(why) => {
                 // the connection has failed already; the alert goes out if
                 // it can
-                let _ = link.flush();
+                if link.flush().is_ok() && link.conn.error().is_some() {
+                    linger(&mut link.sock);
+                }
                 println!("error: {why}");
             }
         }
         io::stdout().flush().map_err(io_err)?;
     }
     Ok(())
+}
+
+/// After the alert of a failed connection: closes the writing side and
+/// drops what the client still sends until it closes, so that unread
+/// data does not turn the close into a reset that meets a client still
+/// writing, as one sending a long message does, before it reads the
+/// alert.
+fn linger(sock: &mut TcpStream) {
+    let _ = sock.shutdown(Shutdown::Write);
+    let mut sink = [0u8; 1 << 14];
+    while matches!(sock.read(&mut sink), Ok(n) if n > 0) {}
 }
 
 /// The connection and its socket.
