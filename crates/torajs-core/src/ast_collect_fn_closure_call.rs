@@ -265,6 +265,7 @@ impl<'a> FnToClosureCollector<'a> {
         // forwarding call is the mono site for the generic. Typed,
         // unpromoted named fns keep their raw FnSig fast paths.
         if matches!(self.ast.get_expr(*callee), Expr::Member { .. }) {
+            self.axes.now = "hidden-this";
             for &arg in args {
                 if (self.is_this_promoted_ident(arg) || self.is_no_original_fn_ident(arg))
                     && !self.is_generator_family_ident(arg)
@@ -272,6 +273,7 @@ impl<'a> FnToClosureCollector<'a> {
                     self.try_mark(arg);
                 }
             }
+            self.axes.now = "";
         }
         self.mark_any_recv_member_args(callee, args);
         // Chunk 617 — replace-cb argument site (see module
@@ -424,6 +426,7 @@ impl<'a> FnToClosureCollector<'a> {
     /// direct dispatch.
     fn mark_rewrite_minted_member_args(&mut self, callee: &ExprId, args: &[ExprId]) {
         if matches!(self.ast.get_expr(*callee), Expr::Member { .. }) {
+            self.axes.now = "minted-member";
             for &arg in args {
                 if let Expr::Ident(n) = self.ast.get_expr(arg)
                     && (n.starts_with("__sm_") || n.starts_with("__cm_"))
@@ -431,6 +434,7 @@ impl<'a> FnToClosureCollector<'a> {
                     self.try_mark(arg);
                 }
             }
+            self.axes.now = "";
         }
     }
 }

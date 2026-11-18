@@ -78,6 +78,7 @@ regex-dfa-uflag-wide-100k	out	tr answers m[0].length from its match-length path 
 regex-dfa-uflag-wide-escape-100k	in	the match string escapes through its code units, so the match is built on every runtime
 regex-dfa-wbound-100k	out	tr answers m[0].length from its match-length path without building the match array or the m[0] string; only the length escapes
 regex-replace-callback-1m	in	tr lowers replace with a callback to a dedicated iterator, but every capture and the replaced string escape, so no work is skipped
+regex-replace-template-groups-1m	in	tr expands the $2:$1 template inside its replace kernel, every capture and the replaced string escape, so no work is skipped
 regex-wireback-minlit-100k	out	the match is only null-tested, so tr runs an inline byte search and never builds the match array or writes back index and input
 regex-wireback-minlit-10m	out	the match is only null-tested, so tr runs an inline byte search and never builds the match array or writes back index and input
 regex-wireback-minlit-escape-10m	in	m.index, m[0].length and m.input.length escape, so the match array and its properties are built on every runtime
@@ -100,6 +101,7 @@ str-concat-ascii-escape-100k	out	at this size bun's time is mostly JIT warm-up, 
 str-concat-ascii-escape-10m	in	tr and bun both build the loop-invariant concat once before the loop and every result escapes through the ring
 str-concat-ascii-len-argv-10m	out	only the length of each result is read, so a runtime may sum the two lengths without building the concat
 str-concat-ascii-len-escape-10m	in	every result escapes through the ring and its left operand comes from argv, so every runtime builds each concat
+str-concat-ascii-lastchar-escape-10m	in	every result is read through its last character, so each concat has to be flattened on every runtime
 str-concat-ascii-vary-10m	in	the result depends on all the work the source asks for and no runtime skips part of it
 str-replace-100k	in	the result depends on all the work the source asks for and no runtime skips part of it
 str-replace-argv-100k	in	the result depends on all the work the source asks for and no runtime skips part of it

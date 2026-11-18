@@ -46,13 +46,55 @@ impl FnToClosureCollector<'_> {
         // (gen-proto install at mint + FLAG_FN_GENERATOR), so the
         // any-method lane can box them (`GeneratorPrototype.next
         // .call(g)` — the this-val-not-generator family).
-        for &arg in args {
-            if raw_chain_site && self.raw_reaction_handler(arg) {
+        let bare = self.bare_method_args(*obj, name, args);
+        self.axes.now = "any-recv";
+        for (i, &arg) in args.iter().enumerate() {
+            if bare.get(i).copied().unwrap_or(false)
+                && (!matches!(name.as_str(), "then" | "catch") || self.raw_reaction_handler(arg))
+            {
+                if crate::ast_closure_param_tag::fn_repr::on() {
+                    crate::ast_closure_param_tag::fn_repr::emit(&["m3keep", name]);
+                }
+                self.target_fn_args(&[arg]);
+            } else if raw_chain_site && self.raw_reaction_handler(arg) {
                 self.target_fn_args(&[arg]);
             } else {
                 self.try_mark(arg);
             }
         }
+        self.axes.now = "";
+    }
+
+    /// Per argument, whether it reaches a class method's parameter that
+    /// takes a bare code address: the call lowers by the receiver's
+    /// class, which converts a function argument on each edge, so a
+    /// cell written in here would reach that parameter unconverted. An
+    /// `any`-bound receiver keeps the any-method lane, and arguments
+    /// from the first spread on have no fixed position.
+    fn bare_method_args(&self, recv: ExprId, name: &str, args: &[ExprId]) -> Vec<bool> {
+        let any_ident = matches!(self.ast.get_expr(recv), Expr::Ident(n)
+            if self.any_bindings.contains(n) || self.any_param_frames.iter().any(|f| f.contains(n)));
+        if any_ident {
+            return Vec::new();
+        }
+        let m3 = crate::ast_closure_param_tag::fn_repr::m3::holders;
+        let holders = m3(self.ast, name, &|c| self.fn_sigs.contains_key(c));
+        let fixed =
+            (args.iter()).take_while(|a| !matches!(self.ast.get_expr(**a), Expr::Spread { .. }));
+        (0..fixed.count())
+            .map(|i| holders.iter().any(|c| self.takes_bare(c, i)))
+            .collect()
+    }
+
+    /// Whether the `i`-th written argument of method `c` lands in a
+    /// parameter spelled as a bare code address.
+    fn takes_bare(&self, c: &str, i: usize) -> bool {
+        use crate::ast_closure_param_tag::fn_repr::{ann_repr, m3::user_param};
+        let Some((params, _, _)) = self.fn_sigs.get(c) else {
+            return false;
+        };
+        user_param(params, i)
+            .is_some_and(|j| ann_repr(params[j].type_ann.as_deref()) == Some(false))
     }
 
     /// A typed ident receiver keeps its function arguments raw, but a

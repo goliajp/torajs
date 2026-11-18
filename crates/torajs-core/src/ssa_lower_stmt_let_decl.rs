@@ -133,6 +133,7 @@ pub(crate) fn lower(
         ty = crate::ssa_lower_stmt_let_decl_view::view_slot_ty(ctx, ty);
     }
     let init_val = lower_let_init_val(ctx, ty, init);
+    crate::ast_closure_param_tag::fn_repr::today::let_slot(ctx, name, init, ty, &init_val);
     // A function slot holds the value in the repr it was lowered to. A
     // cell kept in a bare-code-address slot is called by jumping into
     // its header, whatever init shape produced it (`k as F`, `(0, k)`,

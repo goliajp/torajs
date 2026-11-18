@@ -42,6 +42,56 @@ pub(crate) unsafe fn write_low_bytes(dst: *mut u8, bits: u64, n: usize) {
     }
 }
 
+/// Longest side [`land_short`] takes, in bytes.
+pub(crate) const LAND_MAX: usize = 16;
+
+/// Write a side of `n <= LAND_MAX` bytes at `src` and a literal of
+/// `lit` bytes held in `bits` into a fresh cell's payload at `dst`, the
+/// literal first when `lit_first`, with one 16-byte copy and one 8-byte
+/// store ending where each piece ends.
+///
+/// Both reach back before the piece they land: the copy reads the 16
+/// bytes that end at `src + n` and writes them to end at the piece's
+/// end, the store writes the literal into the top bytes of a word. A
+/// Str payload is always preceded by its own 16-byte header, so the
+/// read stays inside the side's cell (a view's or part's parent cell):
+/// it never touches a byte past the cell's payload, but it does read
+/// the header, refcount word included — harmless while one thread owns
+/// the cell, a racing read once cells are shared across threads. The
+/// stores land in the cell's header and payload; the caller writes the
+/// header afterwards. Order matters: the literal's word overlaps the
+/// side when the literal comes last, and the side's copy overlaps the
+/// literal when it comes first, so the later store is the one whose
+/// bytes are kept.
+///
+/// # Safety
+///
+/// `src` points `STR_DATA_OFF` or more into a live Str-layout cell and
+/// is readable for `n` bytes; `dst` is the payload of a block whose
+/// header the caller rewrites afterwards and which holds `n + lit`
+/// payload bytes; `1 <= lit <= 8`.
+#[inline(always)]
+pub(crate) unsafe fn land_short(
+    dst: *mut u8,
+    src: *const u8,
+    n: usize,
+    bits: u64,
+    lit: usize,
+    lit_first: bool,
+) {
+    unsafe {
+        let side = (src.add(n).sub(16) as *const u128).read_unaligned();
+        let word = bits << (64 - 8 * lit as u32);
+        if lit_first {
+            (dst.add(lit + n).sub(16) as *mut u128).write_unaligned(side);
+            (dst.add(lit).sub(8) as *mut u64).write_unaligned(word);
+        } else {
+            (dst.add(n + lit).sub(8) as *mut u64).write_unaligned(word);
+            (dst.add(n).sub(16) as *mut u128).write_unaligned(side);
+        }
+    }
+}
+
 /// Store `n` Latin-1 code units held in `bits` at `dst` as UTF-16 LE.
 ///
 /// # Safety

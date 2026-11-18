@@ -29,20 +29,23 @@
 //! array an array literal spreads ([`spread_reads`]).
 
 use std::borrow::Cow;
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 
 use super::{Stores, Widen, flow, is_scalar};
 use crate::ast::{Ast, Expr, ExprId};
 use crate::check::Type;
 use calls::{Item, Items, Store, Uses};
+pub(in crate::check_entry) use laid::Laid;
+use sources::{sourced, spread_reads};
 
 /// The arrays an element store hands a value their lane has no word
-/// for: (the read of the array, its element type, how far it widens).
+/// for: (the read of the array, its element type, how far it widens,
+/// whether the element was declared nullable).
 fn wants(
     ast: &Ast,
     types: &HashMap<ExprId, Type>,
     uses: &mut Uses<'_>,
-) -> Vec<(ExprId, Type, Widen)> {
+) -> Vec<(ExprId, Type, Widen, bool)> {
     let mut out = Vec::new();
     for e in &ast.exprs {
         let store = match e {
@@ -71,7 +74,7 @@ fn wants(
             t => (t.clone(), false),
         };
         if matches!(el, Type::Null | Type::Undefined) {
-            out.extend(nullish_alone(ast, types, values).map(|(el, w)| (obj, el, w)));
+            out.extend(nullish_alone(ast, types, values).map(|(el, w)| (obj, el, w, false)));
             continue;
         }
         let scalar = is_scalar(&el);
@@ -89,7 +92,7 @@ fn wants(
             })
             .max();
         if let Some(w) = w {
-            out.push((obj, el, w));
+            out.push((obj, el, w, nullable));
         }
     }
     out
@@ -159,12 +162,15 @@ fn stored_type<'t>(ast: &Ast, types: &'t HashMap<ExprId, Type>, v: Item) -> Opti
 /// Widen every binding holding an array an element store hands a
 /// value its lane has no word for ([`wants`]), when each of them may
 /// take the wider annotation and gets its array from an array literal
-/// or another of them; true when one was new or widened further.
+/// or another of them; true when one was new or widened further. With
+/// the round `laid` out, a widening that changes nothing the next
+/// round would check ([`laid::settled`]) is taken but not counted.
 pub(super) fn extend(
     ast: &Ast,
     types: &HashMap<ExprId, Type>,
     asks: &mut HashMap<ExprId, String>,
     stores: &Stores,
+    laid: Option<Laid<'_>>,
 ) -> bool {
     let mut uses = Uses::new(ast);
     let wants = wants(ast, types, &mut uses);
@@ -175,7 +181,8 @@ pub(super) fn extend(
     let uses = uses.into_map();
     let edges = flow::alias_edges(ast, &decls, &uses);
     let mut grew = false;
-    for (read, el, w) in wants {
+    for (read, el, w, nullable) in wants {
+        let string = el == Type::String;
         let ann = match w {
             Widen::Any => "any[]".to_string(),
             Widen::Nullish => crate::check_type_to_ann::type_to_value_ann(&Type::Array(Box::new(
@@ -197,106 +204,20 @@ pub(super) fn extend(
             continue;
         }
         stores.widen(&held);
+        let settled = w == Widen::Any
+            && string
+            && !nullable
+            && laid.is_some_and(|l| laid::settled(ast, &uses, &held, l));
         for d in held {
-            grew |= flow::ask(asks, d, ann.clone());
+            grew |= flow::ask(asks, d, ann.clone()) && !settled;
         }
     }
     grew
 }
 
-/// Whether every array the declarations `held` (by initializer) hold
-/// comes from an array literal or from one of them: each initializer,
-/// and each value a store by name hands one.
-fn sourced(ast: &Ast, uses: &HashMap<ExprId, HashSet<ExprId>>, held: &HashSet<ExprId>) -> bool {
-    let within = |v: &ExprId| match ast.get_expr(*v) {
-        Expr::Array(_) => true,
-        Expr::Ident(_) => uses.get(v).is_some_and(|d| d.is_subset(held)),
-        _ => false,
-    };
-    if !held.iter().all(within) {
-        return false;
-    }
-    ast.exprs.iter().all(|e| match e {
-        Expr::Assign { target, value } => {
-            let reaches = uses.get(target).is_some_and(|d| !d.is_disjoint(held));
-            !reaches || within(value)
-        }
-        _ => true,
-    })
-}
-
-/// Whether an array literal spreads the array one of `held` holds, or
-/// an array the check types from it (`[...a]`, `[...a.slice()]`, a
-/// spread of `const e = a.map(g)`). The literal is built in the lane
-/// its own type names, and one typed by an annotation checks each
-/// element against it, so spreading the widened array into it would
-/// throw where the language copies the elements as they are.
-fn spread_reads(
-    ast: &Ast,
-    uses: &HashMap<ExprId, HashSet<ExprId>>,
-    held: &HashSet<ExprId>,
-) -> bool {
-    let from = derived(ast, uses, held);
-    ast.exprs.iter().any(|e| {
-        match e {
-        Expr::Array(elems) => elems.iter().any(|x| {
-            matches!(ast.get_expr(*x), Expr::Spread { expr } if reads_from(ast, uses, &from, *expr))
-        }),
-        _ => false,
-    }
-    })
-}
-
-/// `held`, and every declaration whose array the check types from one
-/// of them: an initializer or a store by name that [`reads_from`] it.
-fn derived(
-    ast: &Ast,
-    uses: &HashMap<ExprId, HashSet<ExprId>>,
-    held: &HashSet<ExprId>,
-) -> HashSet<ExprId> {
-    let decls = flow::decls(ast);
-    let mut from = held.clone();
-    loop {
-        let mut next: HashSet<ExprId> = (decls.keys())
-            .filter(|d| !from.contains(*d) && reads_from(ast, uses, &from, **d))
-            .copied()
-            .collect();
-        for e in &ast.exprs {
-            if let Expr::Assign { target, value } = e
-                && reads_from(ast, uses, &from, *value)
-                && let Some(ds) = uses.get(target)
-            {
-                next.extend(ds.difference(&from));
-            }
-        }
-        if next.is_empty() {
-            return from;
-        }
-        from.extend(next);
-    }
-}
-
-/// Whether `e` reads the array one of `from` holds by name, or calls a
-/// method on such a read (`a.slice()`, `a.map(g)`, `a.concat()`), whose
-/// result the check types from that array.
-fn reads_from(
-    ast: &Ast,
-    uses: &HashMap<ExprId, HashSet<ExprId>>,
-    from: &HashSet<ExprId>,
-    e: ExprId,
-) -> bool {
-    match ast.get_expr(e) {
-        Expr::Ident(_) => uses.get(&e).is_some_and(|d| !d.is_disjoint(from)),
-        Expr::Call { callee, .. } => match ast.get_expr(*callee) {
-            Expr::Member { obj, .. } => reads_from(ast, uses, from, *obj),
-            _ => false,
-        },
-        Expr::As { expr, .. } => reads_from(ast, uses, from, *expr),
-        _ => false,
-    }
-}
-
 mod calls;
+mod laid;
+mod sources;
 
 #[cfg(test)]
 mod tests;

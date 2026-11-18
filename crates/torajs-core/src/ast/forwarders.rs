@@ -62,6 +62,7 @@ pub(crate) fn push_gen_argv_spread(ast: &mut Ast, arg_eids: &mut Vec<ExprId>) {
 /// Runs after `lift_arrow_fns` so capturing arrows are already
 /// `Expr::Closure` and we can detect mixed shapes.
 pub fn synthesize_forwarders(ast: &mut Ast) {
+    crate::ast_closure_param_tag::fn_repr::why::step(ast, "tag");
     use std::collections::{HashMap, HashSet};
 
     // Snapshot all FnDecls' (params, return type) for forwarder body

@@ -55,6 +55,7 @@ use super::{Ast, Expr, ExprId, Param, Stmt};
 use std::collections::{HashMap, HashSet};
 
 pub fn wrap_escaping_fn_ident_bindings(ast: &mut Ast) {
+    crate::ast_closure_param_tag::fn_repr::why::step(ast, "collector");
     let (fn_sigs, existing_forwarders, _fn_type_params) = snapshot_fn_sigs(ast);
     if fn_sigs.is_empty() {
         return;

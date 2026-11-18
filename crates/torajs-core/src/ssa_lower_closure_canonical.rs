@@ -173,6 +173,7 @@ fn named_fn_shell(
     }
     let fwd = format!("__forward_{name}");
     let fid = ctx.fn_table.get(&fwd).copied()?;
+    crate::ast_closure_param_tag::fn_repr::today::conv(ctx, "K1", Some(eid));
     Some((fwd, fid))
 }
 

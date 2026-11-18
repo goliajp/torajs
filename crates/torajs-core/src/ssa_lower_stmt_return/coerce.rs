@@ -13,6 +13,7 @@ pub(super) fn coerce_to_ret(
     maybe: Option<crate::ast::ExprId>,
 ) -> Operand {
     let actual = ctx.operand_ty(&op);
+    crate::ast_closure_param_tag::fn_repr::today::bad_edge(ctx, "ret", maybe, ctx.f.ret, actual);
     if ctx.f.ret == Type::Any && actual != Type::Any {
         // Chunk 806 — the expr-aware variant tags an Undefined-
         // typed source ANY_UNDEF; the plain box encoded its

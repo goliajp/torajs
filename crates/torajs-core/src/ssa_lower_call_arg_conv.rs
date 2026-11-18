@@ -138,6 +138,7 @@ pub(crate) fn emit_arg_conv(
         return sentinel;
     }
     let actual = ctx.operand_ty(&op);
+    crate::ast_closure_param_tag::fn_repr::today::bad_edge(ctx, "arg", Some(arg), expected, actual);
     // A split product meeting an owned-string parameter (rotation 469,
     // plan-state 469-01): the callee decodes owned cells, so a fresh
     // product is materialized in place and a borrowed one is copied

@@ -60,6 +60,7 @@ pub(super) fn retag(ast: &mut Ast, expr_types: &HashMap<ExprId, Type>) {
         }
         lane.extend(joins);
     }
+    crate::ast_closure_param_tag::fn_repr::today::any_ret(&lane, &params);
     raw::hand_back_cells(ast, &lane);
     crate::ast_closure_param_tag_retag::retag_fn_return_types(&mut ast.stmts, &lane);
     fn_ret_param::retag_params(ast, &params);

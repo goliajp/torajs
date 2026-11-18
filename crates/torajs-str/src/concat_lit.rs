@@ -30,7 +30,10 @@ use crate::block::StrBlock;
 use crate::concat_num::stack_cell;
 use crate::copy::copy_short;
 use crate::join::{Side, write_side};
-use crate::layout::{STR_DATA_OFF, STR_FLAG_IS_ASCII, STR_FLAG_IS_LATIN1, STR_POOL_PAYLOAD};
+use crate::layout::{
+    STR_DATA_OFF, STR_FLAG_IS_ASCII, STR_FLAG_IS_LATIN1, STR_POOL_PAYLOAD, pool_class_of,
+};
+use crate::lit_meta::{LAND_MAX, land_short};
 pub use crate::lit_meta::{LIT_META_LEN_MASK, LIT_META_LEN_SHIFT};
 pub(crate) use crate::lit_meta::{lit_flags, lit_len, write_low_bytes, write_widened};
 use crate::max_len::{raise_too_long, str_len_of};
@@ -67,19 +70,23 @@ pub(crate) unsafe fn join_lit(
         // the width bit is the same on both sides; the ASCII mark
         // needs both
         let flags = side.flags & lit_flags & (STR_FLAG_IS_LATIN1 | STR_FLAG_IS_ASCII);
-        if let Some(block) = StrBlock::pop_pooled(side.len + n, side_bytes + lit_bytes, flags) {
+        if let Some(class) = pool_class_of(side_bytes + lit_bytes)
+            && let Some(p) = crate::pool::pop(class)
+        {
             let (side_bytes, lit_bytes) = (side_bytes as usize, lit_bytes as usize);
             unsafe {
-                let dst = block.0.as_ptr().add(STR_DATA_OFF);
-                if lit_first {
+                let dst = p.as_ptr().add(STR_DATA_OFF);
+                if side_bytes <= LAND_MAX {
+                    land_short(dst, side.ptr, side_bytes, bits, lit_bytes, lit_first);
+                } else if lit_first {
                     write_low_bytes(dst, bits, lit_bytes);
                     copy_short(dst.add(lit_bytes), side.ptr, side_bytes);
                 } else {
                     copy_short(dst, side.ptr, side_bytes);
                     write_low_bytes(dst.add(side_bytes), bits, lit_bytes);
                 }
+                return StrBlock::head_pooled(p, class, side.len + n, flags).into_raw();
             }
-            return block.into_raw();
         }
     }
     if !fits_with_lit(side, meta) {
@@ -397,6 +404,120 @@ mod tests {
                 }
             }
         });
+    }
+
+    /// A Str-layout cell that is not a heap block: a static header and
+    /// exactly `payload`, nothing after it but the guard bytes.
+    #[repr(C, align(8))]
+    struct StaticCell([u8; 48]);
+
+    fn static_cell(payload: &[u8], is_latin1: bool, length: u32) -> StaticCell {
+        let mut cell = StaticCell([0xCC; 48]);
+        let flags = FLAG_STATIC_LITERAL | if is_latin1 { STR_FLAG_IS_LATIN1 } else { 0 };
+        cell.0[..8].copy_from_slice(&(1u64 | (flags as u64) << 48).to_le_bytes());
+        cell.0[8..16].copy_from_slice(&(length as u64).to_le_bytes());
+        cell.0[16..16 + payload.len()].copy_from_slice(payload);
+        cell
+    }
+
+    /// Put a block of `payload_bytes`'s class filled with 0xEE on top of
+    /// its pool, so the next pooled result of that class lands in it.
+    fn prime_pool(payload_bytes: usize) -> *mut u8 {
+        let class = crate::layout::pool_class_of(payload_bytes as u32).unwrap();
+        let full = crate::layout::STR_POOL_PAYLOADS[class] as usize;
+        let p = latin1(&vec![0xEE; full]);
+        unsafe { __torajs_str_free(p) };
+        p
+    }
+
+    /// The bytes of a pooled block from just past `used` payload bytes
+    /// to its class end.
+    fn slack(p: *const u8, used: usize) -> Vec<u8> {
+        let class = crate::layout::pool_class_of(used as u32).unwrap();
+        let end = crate::layout::STR_POOL_PAYLOADS[class] as usize;
+        unsafe { core::slice::from_raw_parts(p.add(STR_DATA_OFF + used), end - used) }.to_vec()
+    }
+
+    #[test]
+    fn every_short_side_and_literal_lands_within_its_bytes_both_ways() {
+        let text: Vec<u8> = (0..16u8).map(|i| b'a' + i).collect();
+        let lits = b"12345678";
+        for n in 0..=16 {
+            for k in 1..=8 {
+                let (bits, meta) = lit1(&lits[..k]);
+                let side = latin1(&text[..n]);
+                let cell = static_cell(&text[..n], true, n as u32);
+                let cell_ptr = cell.0.as_ptr();
+                for (lit_first, a) in [(false, side as *const u8), (true, side), (false, cell_ptr)]
+                {
+                    let primed = prime_pool(n + k);
+                    let r = unsafe {
+                        if lit_first {
+                            __torajs_str_prepend_lit(a, bits, meta)
+                        } else {
+                            __torajs_str_concat_lit(a, bits, meta)
+                        }
+                    };
+                    assert_eq!(r, primed, "n = {n}, k = {k}: the primed block");
+                    let mut want = text[..n].to_vec();
+                    if lit_first {
+                        want.splice(0..0, lits[..k].iter().copied());
+                    } else {
+                        want.extend_from_slice(&lits[..k]);
+                    }
+                    assert_eq!(read(r), (want, true, (n + k) as u32), "n = {n}, k = {k}");
+                    assert!(
+                        slack(r, n + k).iter().all(|b| *b == 0xEE),
+                        "n = {n}, k = {k}"
+                    );
+                    assert_eq!(unsafe { (*(r as *const HeapHeader)).refcount }, 1);
+                    unsafe { __torajs_str_free(r) };
+                }
+                assert_eq!(cell.0[16 + n..], vec![0xCC; 32 - n][..], "n = {n}");
+                unsafe { __torajs_str_free(side) };
+            }
+        }
+    }
+
+    #[test]
+    fn a_utf16_side_lands_by_its_bytes() {
+        let units: Vec<u16> = (0..8u16).map(|i| 0x4E00 + i).collect();
+        let lit = [0x7C_u16, 0x7D];
+        for n in 0..=8 {
+            for k in 1..=2 {
+                let (bits, meta) = lit2(&lit[..k]);
+                let side = utf16(&units[..n]);
+                let primed = prime_pool(2 * (n + k));
+                let r = unsafe { __torajs_str_concat_lit(side, bits, meta) };
+                assert_eq!(r, primed);
+                let mut want = Vec::new();
+                for u in units[..n].iter().chain(&lit[..k]) {
+                    want.extend_from_slice(&u.to_le_bytes());
+                }
+                assert_eq!(read(r), (want, false, (n + k) as u32), "n = {n}, k = {k}");
+                assert!(slack(r, 2 * (n + k)).iter().all(|b| *b == 0xEE));
+                unsafe { __torajs_str_free(r) };
+                unsafe { __torajs_str_free(side) };
+            }
+        }
+    }
+
+    #[test]
+    fn a_view_at_the_end_of_its_parent_reads_inside_it() {
+        let parent = latin1(b"0123456789");
+        let (bits, meta) = lit1(b"!");
+        for len in 0..=10u64 {
+            let v = view(parent, 10 - len, len);
+            let primed = prime_pool(len as usize + 1);
+            let r = unsafe { __torajs_substr_concat_lit(v.as_ptr() as *const u8, bits, meta) };
+            assert_eq!(r, primed);
+            let mut want = b"0123456789"[10 - len as usize..].to_vec();
+            want.push(b'!');
+            assert_eq!(read(r), (want, true, len as u32 + 1), "len = {len}");
+            unsafe { __torajs_str_free(r) };
+        }
+        assert_eq!(read(parent).0, b"0123456789");
+        unsafe { __torajs_str_free(parent) };
     }
 
     #[test]

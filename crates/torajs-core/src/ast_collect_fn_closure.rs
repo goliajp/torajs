@@ -115,6 +115,8 @@ pub(crate) struct FnToClosureCollector<'a> {
     pub(crate) ident_census: &'a crate::ast_collect_fn_closure_init::IdentCensus,
     pub(crate) targets: HashSet<String>,
     pub(crate) rewrites: Vec<(ExprId, String)>,
+    /// the axis that marked each rewrite, for the function-repr stats
+    pub(crate) axes: Axes,
     /// Per-fn shadow stack (rotation 128) — names bound as a param or
     /// body local of the fn currently being walked. `try_mark` refuses
     /// a shadowed name: a local `const f: string` inside an unrelated
@@ -447,4 +449,12 @@ pub(crate) fn is_fn_like_field_ann(fann: &str) -> bool {
         .and_then(|r| r.strip_suffix(')'))
         .unwrap_or(fann);
     is_fn_like_ann(inner)
+}
+
+/// The collector axis now marking, and the axis each rewrite was marked
+/// by (kept only while the function-repr stats run).
+#[derive(Default)]
+pub(crate) struct Axes {
+    pub(crate) now: &'static str,
+    pub(crate) marked: Vec<(ExprId, &'static str)>,
 }

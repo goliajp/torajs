@@ -192,6 +192,7 @@ impl<'a> Analysis<'a> {
         let user_params = self.closure_arg_params(&fname, eid);
         self.fn_flows
             .push((key, fname.clone(), user_params.clone()));
+        self.fn_flow_stat(key, &fname);
         self.mark_containerish(key);
         let rk = self.keys.field(key, "__ret");
         self.mark_containerish(rk);
@@ -201,6 +202,20 @@ impl<'a> Analysis<'a> {
             self.mark_containerish(pk);
             self.uf.union(&self.keys, pk, self.keys.param(&fname, p));
         }
+    }
+
+    /// One `wflow` record per function value this analysis flows: the
+    /// parameter it lands in when the key is one, else the key spelled.
+    fn fn_flow_stat(&self, key: SlotKeyId, fname: &str) {
+        if !crate::ast_closure_param_tag::fn_repr::on() {
+            return;
+        }
+        let at = self.keys.param_names(key).and_then(|(f, p)| {
+            let i = self.fn_params.get(&f)?.iter().position(|q| *q == p)?;
+            Some(format!("param\t{f}\t{i}"))
+        });
+        let at = at.unwrap_or_else(|| format!("other\t{}\t-", self.keys.debug(key)));
+        eprintln!("fnrepr\twflow\t{at}\t{fname}");
     }
 
     /// A callback argument that names no function but reads a slot

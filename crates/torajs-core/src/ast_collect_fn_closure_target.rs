@@ -260,6 +260,14 @@ impl FnToClosureCollector<'_> {
         };
         self.targets.insert(name.clone());
         self.rewrites.push((eid, name));
+        if crate::ast_closure_param_tag::fn_repr::on() {
+            let axis = if self.axes.now.is_empty() {
+                "other"
+            } else {
+                self.axes.now
+            };
+            self.axes.marked.push((eid, axis));
+        }
         true
     }
 }

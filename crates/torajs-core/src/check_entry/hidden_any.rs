@@ -102,7 +102,7 @@ fn settle_with(
     let mut objects = object_asks::ObjectAsks::of(ast);
     loop {
         let cur = round.as_ref().unwrap_or(first);
-        let hidden = &cur.0.5.widths.hidden_any;
+        let (hidden, laid) = (&cur.0.5.widths.hidden_any, Some(elem_widen::Laid::of(cur)));
         let before = rets.len();
         let writes = any_writes(ast, &cur.0.1);
         let (found, objects_grew) = objects.extend(ast, cur, &writes, &mut fields);
@@ -114,7 +114,7 @@ fn settle_with(
             | objects_grew
             | promise_rets::extend(ast, &cur.0.1, &mut promise_rets)
             | executor_any::extend(ast, &cur.0.1, &mut executors)
-            | elem_widen::extend(ast, &cur.0.1, &mut elems, stores)
+            | elem_widen::extend(ast, &cur.0.1, &mut elems, stores, laid)
             | extend_own(ast, &mut inits, &hidden.inits)
             | extend_own(ast, &mut fields, &scalar_values(&cur.0.1, &hidden.fields))
             | extend_own(ast, &mut fields, &objects_given_any(ast, &cur.0.1, &writes));

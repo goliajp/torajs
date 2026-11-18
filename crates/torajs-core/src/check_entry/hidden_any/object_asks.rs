@@ -22,8 +22,16 @@ pub(super) struct ObjectAsks {
     /// field names whose held fields are respelled `any`, with the
     /// receivers' classes they are stored through
     obj_fields: HashMap<PropKey, obj_fields::Owners>,
-    /// methods found returning an `any` value
+    /// methods found returning an `any` value, by declaration (a
+    /// specialization the mono pass made counts as the method it clones)
     method_found: HashSet<String>,
+    /// the names those methods were found under, specializations apart
+    found_names: HashSet<String>,
+    /// every declaration a retype has handed `any` returns so far
+    applied: method_rets::Family,
+    /// the family [`Self::extend`] read off its round, for the retype
+    /// of that same round
+    pending: Option<method_rets::Family>,
     /// the classes each widened field name leaves as they are
     /// (`super::samename`), as of the last round
     kept: HashMap<PropKey, HashSet<String>>,
@@ -37,6 +45,9 @@ impl ObjectAsks {
             methods: OnceCell::new(),
             obj_fields: HashMap::new(),
             method_found: HashSet::new(),
+            found_names: HashSet::new(),
+            applied: method_rets::Family::default(),
+            pending: None,
             kept: HashMap::new(),
         }
     }
@@ -58,12 +69,24 @@ impl ObjectAsks {
         let rets = &mono.widths.hidden_any.rets;
         let obj = self.obj_rets.found(types);
         let found: Vec<String> = rets.iter().chain(&obj).cloned().collect();
-        let before = self.method_found.len();
+        let (before, names_before) = (self.method_found.len(), self.found_names.len());
+        self.pending = None;
         if !found.is_empty() {
             let methods = self.methods(ast);
             let held: Vec<String> = found.iter().filter(|f| methods.holds(f)).cloned().collect();
-            self.method_found.extend(held);
+            (self.method_found).extend(held.iter().map(|f| method_rets::generic_of(f).to_string()));
+            self.found_names.extend(held);
         }
+        // a specialization of a method already found asks for another
+        // round only when the family it is retyped with has a declaration
+        // no retype has handed `any` returns yet
+        let methods_grew = self.method_found.len() > before
+            || (self.found_names.len() > names_before && {
+                let fam = self.family(ast, (types, &mono.mono_ast));
+                let new = !within(&fam, &self.applied);
+                self.pending = Some(fam);
+                new
+            });
         let names: HashSet<PropKey> = self.obj_fields.keys().cloned().collect();
         let mut lits = obj_fields::lit_values(ast, types, &names);
         let fields_grew = extend_fields(
@@ -75,29 +98,39 @@ impl ObjectAsks {
             let layouts = samename::layout_values(ast, &self.kept);
             lits.retain(|v| !layouts.contains(v));
         }
-        let grew = (self.method_found.len() > before)
-            | fields_grew
-            | kept_shrank
-            | extend_own(ast, fields, &lits);
+        let grew = methods_grew | fields_grew | kept_shrank | extend_own(ast, fields, &lits);
         (found, grew)
     }
 
     /// Retype `r` for the asks taken so far, `types` and the
     /// specialized program `mono` being the last round's.
     pub(super) fn retype(
-        &self,
+        &mut self,
         ast: &Ast,
         r: &mut Ast,
         (types, mono): (&HashMap<ExprId, Type>, &Ast),
     ) {
         if !self.method_found.is_empty() {
-            let methods = self.methods(ast);
-            let mut fam = methods.family(ast, (types, mono), self.method_found.iter());
-            let lits = method_lits::closures(ast, types, methods.sources(), &fam);
-            fam.fns.extend(lits);
+            let fam = (self.pending.take()).unwrap_or_else(|| self.family(ast, (types, mono)));
             method_rets::retype(r, &fam);
+            absorb(&mut self.applied, fam);
         }
         (self.field_stores).retype(r, &self.obj_fields, &self.kept);
+    }
+
+    /// The declarations the methods found so far share their return
+    /// slot with under a round's `types` and its program `mono`, with
+    /// the closures of the literals filling their interfaces.
+    fn family(
+        &self,
+        ast: &Ast,
+        (types, mono): (&HashMap<ExprId, Type>, &Ast),
+    ) -> method_rets::Family {
+        let methods = self.methods(ast);
+        let mut fam = methods.family(ast, (types, mono), self.method_found.iter());
+        let lits = method_lits::closures(ast, types, methods.sources(), &fam);
+        fam.fns.extend(lits);
+        fam
     }
 
     fn methods(&self, ast: &Ast) -> &method_rets::MethodRets {
@@ -158,4 +191,18 @@ fn extend_fields(
         }
     }
     grew
+}
+
+/// Whether every declaration of `fam` is one of `of`'s.
+fn within(fam: &method_rets::Family, of: &method_rets::Family) -> bool {
+    fam.fns.is_subset(&of.fns)
+        && fam.getters.is_subset(&of.getters)
+        && fam.members.is_subset(&of.members)
+}
+
+/// Add the declarations of `fam` to `to`.
+fn absorb(to: &mut method_rets::Family, fam: method_rets::Family) {
+    to.fns.extend(fam.fns);
+    to.getters.extend(fam.getters);
+    to.members.extend(fam.members);
 }

@@ -129,6 +129,8 @@ pub(crate) fn static_fn_value_cell(
         return None;
     }
     let ((_, last), rest) = leaves.split_last()?;
+    let kind = if rest.is_empty() { "K1" } else { "K2" };
+    crate::ast_closure_param_tag::fn_repr::today::conv(ctx, kind, Some(arg));
     if rest.is_empty() {
         return Some(crate::ssa_lower_closure::lower(
             ctx,
