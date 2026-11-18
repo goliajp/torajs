@@ -96,6 +96,7 @@ pub mod srem_counter;
 pub mod srem_fquot;
 pub mod srem_parity;
 pub mod str_append;
+mod str_facts;
 pub mod str_len_fold;
 mod strip_assumes;
 pub mod suspend_split;

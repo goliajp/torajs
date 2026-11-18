@@ -29,6 +29,7 @@
 mod tests;
 
 use crate::id_hash::{HashMap, HashSet};
+use crate::str_facts::{StrFacts, literal_lens};
 
 use torajs_core::ssa::{
     BinOp, FuncId, Function, IPred, InstKind, Module, Operand, Terminator, Type, ValueId,
@@ -39,8 +40,6 @@ use crate::branch_fold::sweep_unreachable_blocks;
 
 /// Offset of the u32 length in a Str header.
 const STR_LEN_OFF: u64 = 8;
-/// How many copies and concats deep a length is followed.
-const MAX_DEPTH: u32 = 8;
 
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
 pub struct StrLenFoldStats {
@@ -53,7 +52,7 @@ pub struct StrLenFoldStats {
 pub fn fold_checks(module: &mut Module) -> StrLenFoldStats {
     let mut stats = StrLenFoldStats::default();
     let concat = crate::func_ids::find(module, "__torajs_str_concat");
-    let lens: Vec<u32> = module.strings.iter().map(|s| s.length).collect();
+    let lens = literal_lens(&module.strings);
     for func in module.funcs.iter_mut() {
         if !func.is_declaration() {
             fold_fn(func, &lens, concat, &mut stats);
@@ -62,32 +61,11 @@ pub fn fold_checks(module: &mut Module) -> StrLenFoldStats {
     stats
 }
 
-struct Defs<'a> {
-    /// Per value id, its def when it has exactly one.
-    single: Vec<Option<&'a InstKind>>,
-    lens: &'a [u32],
-    concat: Option<FuncId>,
-}
+struct Defs<'a>(StrFacts<'a>);
 
 impl<'a> Defs<'a> {
     fn def(&self, v: ValueId) -> Option<&'a InstKind> {
-        self.single.get(v.0 as usize).copied().flatten()
-    }
-
-    /// The fewest code units the Str value `v` can hold.
-    fn min_len(&self, v: ValueId, depth: u32) -> u32 {
-        if depth > MAX_DEPTH {
-            return 0;
-        }
-        match self.def(v) {
-            Some(InstKind::StaticStrRef(id)) => self.lens.get(id.0 as usize).copied().unwrap_or(0),
-            Some(InstKind::Copy(Type::Str, Operand::Value(x))) => self.min_len(*x, depth + 1),
-            Some(InstKind::Call(f, args)) if Some(*f) == self.concat => match args.first() {
-                Some(Operand::Value(a)) => self.min_len(*a, depth + 1),
-                _ => 0,
-            },
-            _ => 0,
-        }
+        self.0.def(v)
     }
 
     /// The fewest code units a `zext_i32 (load i32, %s +8)` reads.
@@ -97,7 +75,7 @@ impl<'a> Defs<'a> {
             return 0;
         };
         match self.def(*l) {
-            Some(InstKind::Load(Type::I32, Operand::Value(s), STR_LEN_OFF)) => self.min_len(*s, 0),
+            Some(InstKind::Load(Type::I32, Operand::Value(s), STR_LEN_OFF)) => self.0.min_len(*s),
             _ => 0,
         }
     }
@@ -170,25 +148,14 @@ fn fold_fn(func: &mut Function, lens: &[u32], concat: Option<FuncId>, stats: &mu
     let mut decided: HashMap<ValueId, bool> = HashMap::default();
     let mut feeds: Vec<ValueId> = Vec::new();
     {
-        // a def count per value: 0 none, 1 single, 2 more
-        let mut count: Vec<u8> = vec![0; func.values.len()];
-        let mut single: Vec<Option<&InstKind>> = vec![None; func.values.len()];
-        let mut compares: Vec<(ValueId, &InstKind)> = Vec::new();
-        for inst in func.blocks.iter().flat_map(|b| &b.insts) {
-            if let Some(r) = inst.result {
-                let i = r.0 as usize;
-                count[i] = count[i].saturating_add(1);
-                single[i] = (count[i] == 1).then_some(&inst.kind);
-                if matches!(inst.kind, InstKind::ICmp(IPred::Ult | IPred::Uge, ..)) {
-                    compares.push((r, &inst.kind));
-                }
-            }
-        }
-        let defs = Defs {
-            single,
-            lens,
-            concat,
-        };
+        let compares: Vec<(ValueId, &InstKind)> = func
+            .blocks
+            .iter()
+            .flat_map(|b| &b.insts)
+            .filter(|inst| matches!(inst.kind, InstKind::ICmp(IPred::Ult | IPred::Uge, ..)))
+            .filter_map(|inst| Some((inst.result?, &inst.kind)))
+            .collect();
+        let defs = Defs(StrFacts::of(func, lens, concat));
         for (v, kind) in compares {
             if defs.def(v).is_none() {
                 continue;
