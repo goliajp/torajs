@@ -42,6 +42,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `server::ClientCheck::with_certificate_authorities` and
+  `certificate_authorities`: the DER-encoded names a server's
+  `CertificateRequest` lists in `certificate_authorities` (RFC 8446
+  §4.2.4), sent as given; none by default, which sends no extension and
+  leaves the request's bytes as before. A name that is empty, or names
+  that with the signature schemes would not fit the request's 65535-byte
+  extension block, are refused with `Error::InvalidConfig`, which
+  `with_signature_schemes` now also returns for schemes that no longer
+  fit beside the names.
 - `server::Credential` (`new`, `with_signing_schemes`, `chain`, `key`,
   `signing_schemes`): a certificate chain, the key of its end-entity
   certificate and the schemes the server signs its `CertificateVerify`

@@ -273,3 +273,53 @@ fn connections_need_buffers_and_entropy() {
     assert_eq!(conn.error(), None);
     assert!(format!("{conn:?}").contains("Hello"));
 }
+
+#[test]
+fn client_check_certificate_authorities() {
+    let now = UnixTime::from_secs(1_800_000_000);
+    let one = [SignatureScheme::RsaPssRsaeSha256];
+    let check = ClientCheck::required(Verifier::new(&[]), now)
+        .with_signature_schemes(&one)
+        .unwrap();
+    assert!(check.certificate_authorities().is_empty());
+    let names: [&[u8]; 2] = [&[0x30, 0x00], &[0x30, 0x01, 0x05]];
+    let set = check.with_certificate_authorities(&names).unwrap();
+    assert_eq!(set.certificate_authorities(), names);
+    assert!(set.with_certificate_authorities(&[]).is_ok());
+    let invalid = Err(Error::InvalidConfig);
+    let empty_name: [&[u8]; 2] = [&[0x30, 0x00], &[]];
+    assert_eq!(
+        check
+            .with_certificate_authorities(&empty_name)
+            .map(|c| c.min_rsa_bits()),
+        invalid
+    );
+    // signature_algorithms with one scheme takes 8 bytes of the
+    // extension block, certificate_authorities 6 and 2 per name
+    let longest = vec![0x30; 0xffff - 8 - 6 - 2];
+    let fits = [&longest[..]];
+    let set = check.with_certificate_authorities(&fits).unwrap();
+    let too_long = vec![0x30; longest.len() + 1];
+    assert_eq!(
+        check
+            .with_certificate_authorities(&[&too_long[..]])
+            .map(|c| c.min_rsa_bits()),
+        invalid
+    );
+    // a second scheme no longer fits beside the names, in either order
+    let two = [
+        SignatureScheme::RsaPssRsaeSha256,
+        SignatureScheme::EcdsaSecp256r1Sha256,
+    ];
+    assert_eq!(
+        set.with_signature_schemes(&two).map(|c| c.min_rsa_bits()),
+        invalid
+    );
+    let wider = check.with_signature_schemes(&two).unwrap();
+    assert_eq!(
+        wider
+            .with_certificate_authorities(&fits)
+            .map(|c| c.min_rsa_bits()),
+        invalid
+    );
+}

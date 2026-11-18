@@ -163,11 +163,11 @@ impl<V> fmt::Debug for Checked<'_, V> {
 
 impl<V: ClientCertVerifier> Hook for Checked<'_, V> {
     fn request_len(&self) -> usize {
-        messages::certificate_request_len(self.check.signature_schemes)
+        messages::certificate_request_len(self.check.signature_schemes, self.check.authorities)
     }
 
     fn write_request(&self, w: &mut Writer<'_>) -> Result<(), Error> {
-        messages::certificate_request(w, self.check.signature_schemes)
+        messages::certificate_request(w, self.check.signature_schemes, self.check.authorities)
     }
 
     fn begin(&mut self, transcript: Running) {
