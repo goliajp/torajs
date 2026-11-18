@@ -292,6 +292,7 @@ mod prop_key_mangle;
 mod prototype_call;
 mod readonly_globals;
 mod regex_bound_name;
+pub(crate) mod regex_compile_reach;
 mod regex_exec_record;
 mod regex_match_len_only;
 pub(crate) mod regex_reinit;

@@ -75,8 +75,15 @@ pub(crate) fn settle(ast: &mut Ast) {
     if ast.regex_reinit.kept.is_some() {
         return;
     }
-    let kept = judge(ast);
-    ast.regex_reinit.kept = Some(kept);
+    // only the replace lane reads the answer
+    let replace_called = ast.exprs.iter().any(
+        |e| matches!(e, Expr::Member { name, .. } if name == "replace" || name == "replaceAll"),
+    );
+    ast.regex_reinit.kept = Some(if replace_called {
+        judge(ast)
+    } else {
+        Default::default()
+    });
 }
 
 /// Record the top-level names of the lib sections about to be spliced
@@ -130,7 +137,8 @@ pub(crate) fn note_entry_export(ast: &mut Ast, s: &Stmt) {
     }
 }
 
-fn judge(ast: &Ast) -> HashSet<String> {
+/// The judgment on the arena as it stands, kept by no one.
+pub(crate) fn judge(ast: &Ast) -> HashSet<String> {
     let mut candidates: Vec<&str> = Vec::new();
     for s in super::toplevel_stmts_flat(ast) {
         if let Stmt::LetDecl {
@@ -146,11 +154,7 @@ fn judge(ast: &Ast) -> HashSet<String> {
             candidates.push(name.as_str());
         }
     }
-    // only the replace lane reads the answer
-    let replace_called = ast.exprs.iter().any(
-        |e| matches!(e, Expr::Member { name, .. } if name == "replace" || name == "replaceAll"),
-    );
-    if candidates.is_empty() || !replace_called {
+    if candidates.is_empty() {
         return HashSet::new();
     }
     let Some(unsafe_names) = Scan::run(ast, &candidates) else {
@@ -245,11 +249,7 @@ impl<'a> Scan<'a> {
 
     fn fact(&mut self, e: &'a Expr) {
         match e {
-            Expr::Ident(n) if n == "compile" => self.compile_spelled = true,
-            Expr::String(s) if s.as_bytes() == b"compile" => self.compile_spelled = true,
-            Expr::Member { name, .. } | Expr::OptChain { name, .. } if name == "compile" => {
-                self.compile_spelled = true;
-            }
+            e if super::regex_compile_reach::spells_compile(e) => self.compile_spelled = true,
             Expr::ObjectLit { fields } => {
                 for (k, _) in fields {
                     self.claim(k.as_wtf8().as_bytes());

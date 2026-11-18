@@ -1,5 +1,6 @@
-//! The exec-record lane: a `re.exec(s)` result held as spans in a
-//! stack record instead of a match array.
+//! The exec-record lane: a `re.exec(s)` result, or a non-global
+//! `s.match(re)` one, held as spans in a stack record instead of a
+//! match array.
 //!
 //! The census (`ast::regex_exec_record`) lists the `let m = re.exec(s)`
 //! declarations whose binding is only null-tested, read as `m.index`
@@ -36,20 +37,48 @@ pub(crate) struct ExecRecord {
     pub(crate) subject_slot: ValueId,
 }
 
-/// `(callee, receiver, argument)` of `recv.exec(arg)`.
-fn exec_shape(ctx: &LowerCtx<'_>, e: ExprId) -> Option<(ExprId, ExprId, ExprId)> {
+/// A call that fills a record: `re.exec(subject)` or
+/// `subject.match(re)`.
+#[derive(Clone, Copy)]
+struct RecordCall {
+    callee: ExprId,
+    re: ExprId,
+    subject: ExprId,
+    is_match: bool,
+}
+
+fn record_call(ctx: &LowerCtx<'_>, e: ExprId) -> Option<RecordCall> {
     let Expr::Call { callee, args } = ctx.ast.get_expr(e) else {
         return None;
     };
     let Expr::Member { obj, name } = ctx.ast.get_expr(*callee) else {
         return None;
     };
-    match args.as_slice() {
-        [arg] if name == "exec" && !matches!(ctx.ast.get_expr(*arg), Expr::Spread { .. }) => {
-            Some((*callee, *obj, *arg))
-        }
-        _ => None,
+    let [arg] = args.as_slice() else {
+        return None;
+    };
+    if matches!(ctx.ast.get_expr(*arg), Expr::Spread { .. }) {
+        return None;
     }
+    let (re, subject, is_match) = match name.as_str() {
+        "exec" => (*obj, *arg, false),
+        "match" => (*arg, *obj, true),
+        _ => return None,
+    };
+    Some(RecordCall {
+        callee: *callee,
+        re,
+        subject,
+        is_match,
+    })
+}
+
+/// The types the checker's `init_is_record` asked for, read back.
+fn types_hold(ctx: &LowerCtx<'_>, c: RecordCall) -> bool {
+    use crate::check::Type as T;
+    let ty = |e: ExprId| ctx.expr_types.get(&e);
+    ty(c.re) == Some(&T::RegExp)
+        && (!c.is_match || (ty(c.callee) != Some(&T::Any) && ty(c.subject) == Some(&T::String)))
 }
 
 /// The record behind `e` when it names a binding held as one.
@@ -76,8 +105,9 @@ fn record_index(ctx: &LowerCtx<'_>, e: ExprId) -> Option<(ExecRecord, ExprId, u3
     Some((rec, *obj, *n as u32))
 }
 
-/// `let m = re.exec(s)` the census listed, on a RegExp receiver: bind
-/// `m` to the hit flag of an exec written into a fresh record.
+/// `let m = re.exec(s)` / `let m = s.match(re)` the census listed, on
+/// the types the checker took it on: bind `m` to the hit flag of an
+/// exec written into a fresh record.
 pub(crate) fn try_lower_let(
     ctx: &mut LowerCtx<'_>,
     name: &str,
@@ -87,13 +117,13 @@ pub(crate) fn try_lower_let(
     if type_ann.is_some() {
         return false;
     }
-    let Some((callee, obj, arg)) = exec_shape(ctx, init) else {
+    let Some(call) = record_call(ctx, init) else {
         return false;
     };
-    let Some(&n_slots) = ctx.ast.regex_exec_record_callees.get(&callee) else {
+    let Some(&n_slots) = ctx.ast.regex_exec_record_callees.get(&call.callee) else {
         return false;
     };
-    if ctx.expr_types.get(&obj) != Some(&crate::check::Type::RegExp) {
+    if !types_hold(ctx, call) {
         return false;
     }
     let cur_depth = ctx.scope_stack.len() - 1;
@@ -120,7 +150,7 @@ pub(crate) fn try_lower_let(
         n_slots,
         subject_slot,
     };
-    let hit = emit_exec(ctx, rec, obj, arg);
+    let hit = emit_exec(ctx, rec, call);
     crate::ssa_lower_stmt_let_decl_general::bind_let_slot(
         ctx,
         name,
@@ -139,29 +169,42 @@ pub(crate) fn try_lower_let(
     true
 }
 
-/// `m = re.exec(t)` over a record binding: refill the record and the
-/// hit flag. The assignment's value is the flag.
+/// `m = re.exec(t)` / `m = t.match(re)` over a record binding: refill
+/// the record and the hit flag. The assignment's value is the flag.
 pub(crate) fn try_assign(ctx: &mut LowerCtx<'_>, name: &str, value: ExprId) -> Option<Operand> {
     let slot = ctx.locals.get(name)?.slot;
     let rec = *ctx.exec_records.get(&slot)?;
-    let (_, obj, arg) = exec_shape(ctx, value)?;
-    let hit = emit_exec(ctx, rec, obj, arg);
+    let call = record_call(ctx, value)?;
+    let hit = emit_exec(ctx, rec, call);
     ctx.f
         .append_void(ctx.cur_block, InstKind::Store(hit, Operand::Value(slot), 0));
     Some(hit)
 }
 
-/// Run `obj.exec(arg)` into `rec` and answer the hit flag. The record
-/// takes its own share of the subject, releasing the previous one.
-fn emit_exec(ctx: &mut LowerCtx<'_>, rec: ExecRecord, obj: ExprId, arg: ExprId) -> Operand {
-    let recv = ctx.lower_expr(obj);
-    assert_eq!(
-        ctx.operand_ty(&recv),
-        Type::RegExp,
-        "exec record receiver lowered to a non-RegExp operand"
-    );
-    crate::ssa_lower_nullable_guard::emit_undefable_heap_guard(ctx, obj, &recv);
-    let (s, s_owned) = crate::ssa_lower_call_regex_methods::lower_haystack(ctx, arg);
+/// Run the exec `call` makes into `rec` and answer the hit flag. The
+/// record takes its own share of the subject, releasing the previous
+/// one. A `match` evaluates its receiver, the subject, before its
+/// argument; its regex is a literal or a top-level binding of one
+/// (`ast::regex_exec_record`), read as a borrow like any other.
+fn emit_exec(ctx: &mut LowerCtx<'_>, rec: ExecRecord, call: RecordCall) -> Operand {
+    let lower_re = |ctx: &mut LowerCtx<'_>| {
+        let re = ctx.lower_expr(call.re);
+        assert_eq!(
+            ctx.operand_ty(&re),
+            Type::RegExp,
+            "exec record regex lowered to a non-RegExp operand"
+        );
+        re
+    };
+    let lower_subject = crate::ssa_lower_call_regex_methods::lower_haystack;
+    let (recv, (s, s_owned)) = if call.is_match {
+        let subject = lower_subject(ctx, call.subject);
+        (lower_re(ctx), subject)
+    } else {
+        let recv = lower_re(ctx);
+        crate::ssa_lower_nullable_guard::emit_undefable_heap_guard(ctx, call.re, &recv);
+        (recv, lower_subject(ctx, call.subject))
+    };
     let hit = ctx.f.append_inst(
         ctx.cur_block,
         InstKind::Call(
