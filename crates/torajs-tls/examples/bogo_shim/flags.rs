@@ -4,10 +4,12 @@
 //! exit as unimplemented: a flag read and then ignored would let a test
 //! pass without exercising what the flag names.
 
+mod credential;
 mod value;
 
+pub use credential::X509;
 use torajs_tls::{NamedGroup, SignatureScheme};
-use value::{alpn_list, int, signing_prefs, text};
+use value::{alpn_list, int, text};
 
 /// TLS 1.3 as the runner spells versions.
 pub const TLS13: u16 = 0x0304;
@@ -17,10 +19,11 @@ pub const TLS13: u16 = 0x0304;
 pub struct Flags {
     /// `-server`: the shim plays the server of the test.
     pub server: bool,
-    /// The default credential of a server: its PEM certificate chain,
-    /// end-entity certificate first, and its PKCS #8 PEM key.
-    pub cert_file: Option<String>,
-    pub key_file: Option<String>,
+    /// The default credential of a server, and those added after it.
+    pub credential: X509,
+    pub credentials: Vec<X509>,
+    /// The credential the server must choose; -1 is the default one.
+    pub expect_selected_credential: Option<i64>,
     /// `-select-alpn`: the one protocol a server speaks; also the
     /// protocol it must have answered.
     pub select_alpn: Option<Vec<u8>>,
@@ -34,8 +37,6 @@ pub struct Flags {
     pub expect_version: Option<u16>,
     pub expect_cipher: Option<u16>,
     pub verify_prefs: Vec<SignatureScheme>,
-    /// `-signing-prefs`, in order: the schemes a server signs with.
-    pub signing_prefs: Vec<SignatureScheme>,
     /// `-curves`, in order: the groups offered, the first with the key
     /// share.
     pub groups: Vec<NamedGroup>,
@@ -106,7 +107,6 @@ fn parse_inner(args: &[Vec<u8>]) -> Result<Option<Flags>, Parsed> {
         ..Flags::default()
     };
     let mut trust_cert = false;
-    let mut signing_codes = Vec::new();
     // the first flag seen that means something on one side only
     let mut client_only: Option<String> = None;
     let mut server_only: Option<String> = None;
@@ -131,7 +131,9 @@ fn parse_inner(args: &[Vec<u8>]) -> Result<Option<Flags>, Parsed> {
             | "-use-client-ca-list"
             | "-expect-peer-cert-file"
             | "-server-preference"
-            | "-signing-prefs" => {
+            | "-signing-prefs"
+            | "-new-x509-credential"
+            | "-expect-selected-credential" => {
                 server_only.get_or_insert_with(|| flag.clone());
             }
             _ => {}
@@ -139,11 +141,13 @@ fn parse_inner(args: &[Vec<u8>]) -> Result<Option<Flags>, Parsed> {
         match flag.as_str() {
             "-is-handshaker-supported" => return Ok(None),
             "-server" => f.server = true,
-            // the default credential only: a -new-*-credential flag, and
-            // every flag after it, fall through to unimplemented, so a
-            // later -cert-file never replaces this one
-            "-cert-file" => f.cert_file = Some(text(&flag, value()?)?.to_owned()),
-            "-key-file" => f.key_file = Some(text(&flag, value()?)?.to_owned()),
+            "-cert-file" | "-key-file" | "-signing-prefs" => {
+                credential::set(&mut f, &flag, value()?)?;
+            }
+            "-new-x509-credential" => f.credentials.push(X509::default()),
+            "-expect-selected-credential" => {
+                f.expect_selected_credential = Some(int(&flag, value()?)?);
+            }
             "-select-alpn" => f.select_alpn = Some(value()?.to_vec()),
             // declining is what a server without ALPN protocols does: it
             // answers none (RFC 7301 section 3.2)
@@ -192,7 +196,6 @@ fn parse_inner(args: &[Vec<u8>]) -> Result<Option<Flags>, Parsed> {
                     SignatureScheme::from_code(code).ok_or_else(|| unimplemented(&flag))?;
                 f.verify_prefs.push(scheme);
             }
-            "-signing-prefs" => signing_codes.push(int(&flag, value()?)?),
             "-curves" => {
                 let code = int(&flag, value()?)?;
                 let group = NamedGroup::from_code(code).ok_or_else(|| unimplemented(&flag))?;
@@ -268,10 +271,7 @@ fn parse_inner(args: &[Vec<u8>]) -> Result<Option<Flags>, Parsed> {
     {
         return Err(unimplemented(&flag));
     }
-    f.signing_prefs = signing_prefs(&signing_codes)?;
-    if f.server && (f.cert_file.is_none() || f.key_file.is_none()) {
-        return Err(unimplemented("-server without -cert-file and -key-file"));
-    }
+    credential::finish(&mut f)?;
     // a peer verified against the given anchor could be refused for not
     // chaining to it, which a verifier accepting every chain never checks
     // a server reads the anchor and drops it: BoringSSL's test callbacks

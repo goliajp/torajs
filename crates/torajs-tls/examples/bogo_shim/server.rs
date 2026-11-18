@@ -1,30 +1,36 @@
-//! The server side of the shim: its credential, its connection and the
+//! The server side of the shim: its credentials, its connection and the
 //! checks it makes once the handshake is done.
 
 use std::cell::RefCell;
 use std::fs::{self, File};
 use std::net::TcpStream;
 
-use torajs_tls::Rejection;
 use torajs_tls::server::{
     self, ClientAuth, ClientCertVerifier, ClientCheck, Credential, ServerConfig, SigningKey,
 };
 use torajs_tls::torajs_x509::pkcs8::OneAsymmetricKey;
 use torajs_tls::torajs_x509::{Cert, UnixTime};
+use torajs_tls::{Rejection, SignatureScheme};
 
-use crate::flags::Flags;
+use crate::flags::{Flags, X509};
 use crate::link::{Failure, Link};
 use crate::{OsEntropy, cpu_features, drive, now, pem, refusal};
 
-/// The server's default credential, from `-cert-file` and `-key-file`.
+/// One credential of the server, read from its files.
 pub struct Loaded {
     chain: Vec<Vec<u8>>,
     key: SigningKey,
+    signing_prefs: Vec<SignatureScheme>,
 }
 
 impl Loaded {
-    pub fn load(f: &Flags) -> Result<Self, Failure> {
-        let (Some(cert_file), Some(key_file)) = (&f.cert_file, &f.key_file) else {
+    /// Every credential of the server, in the order it prefers them.
+    pub fn load_all(f: &Flags) -> Result<Vec<Self>, Failure> {
+        f.server_credentials().map(Loaded::load).collect()
+    }
+
+    fn load(c: &X509) -> Result<Self, Failure> {
+        let (Some(cert_file), Some(key_file)) = (&c.cert_file, &c.key_file) else {
             return Err(Failure::Shim(
                 "a server needs -cert-file and -key-file".into(),
             ));
@@ -50,18 +56,28 @@ impl Loaded {
                 Err(e) => format!("server key: {e:?}"),
             })
         })?;
-        Ok(Loaded { chain, key })
+        Ok(Loaded {
+            chain,
+            key,
+            signing_prefs: c.signing_prefs.clone(),
+        })
     }
 }
 
-pub fn run_server(f: &Flags, sock: TcpStream, loaded: &Loaded) -> Result<(), Failure> {
-    let chain: Vec<&[u8]> = loaded.chain.iter().map(Vec::as_slice).collect();
-    let alpn: Vec<&[u8]> = f.select_alpn.iter().map(Vec::as_slice).collect();
-    let mut credential = Credential::new(&chain, &loaded.key)?;
-    if !f.signing_prefs.is_empty() {
-        credential = credential.with_signing_schemes(&f.signing_prefs)?;
+pub fn run_server(f: &Flags, sock: TcpStream, loaded: &[Loaded]) -> Result<(), Failure> {
+    let chains: Vec<Vec<&[u8]>> = loaded
+        .iter()
+        .map(|l| l.chain.iter().map(Vec::as_slice).collect())
+        .collect();
+    let mut credentials = Vec::with_capacity(loaded.len());
+    for (l, chain) in loaded.iter().zip(&chains) {
+        let mut credential = Credential::new(chain, &l.key)?;
+        if !l.signing_prefs.is_empty() {
+            credential = credential.with_signing_schemes(&l.signing_prefs)?;
+        }
+        credentials.push(credential);
     }
-    let credentials = [credential];
+    let alpn: Vec<&[u8]> = f.select_alpn.iter().map(Vec::as_slice).collect();
     let mut config = ServerConfig::from_credentials(&credentials)?.with_alpn(&alpn)?;
     if !f.groups.is_empty() {
         config = config.with_groups(&f.groups)?;
@@ -147,6 +163,14 @@ fn check_server<A: ClientAuth>(
     f: &Flags,
     verifier: Option<&ShimClientVerifier>,
 ) -> Result<(), Failure> {
+    if let Some(expected) = f.expect_selected_credential {
+        let chosen = conn.credential_index().map(|i| f.credential_number(i));
+        if chosen != Some(expected) {
+            return Err(Failure::Shim(format!(
+                "credential {chosen:?} was chosen, expected {expected}"
+            )));
+        }
+    }
     let scheme = conn.peer_signature_scheme();
     if f.require_client_cert && scheme.is_none() {
         return Err(Failure::Shim("no client certificate".into()));
