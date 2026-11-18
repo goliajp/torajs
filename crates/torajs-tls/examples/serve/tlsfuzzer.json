@@ -1708,18 +1708,6 @@
       {
         "name": "test-tls13-minerva.py",
         "comment": "a timing side-channel statistic over many thousands of handshakes, too long for one run"
-      },
-      {
-        "name": "test-tls13-certificate-request.py",
-        "comment": "client certificate authentication is not configured in the example yet"
-      },
-      {
-        "name": "test-tls13-certificate-verify.py",
-        "comment": "client certificate authentication is not configured in the example yet"
-      },
-      {
-        "name": "test-tls13-ecdsa-in-certificate-verify.py",
-        "comment": "client certificate authentication is not configured in the example yet"
       }
     ]
   },
@@ -1814,6 +1802,110 @@
           "Test with ecdsa_secp521r1_sha512"
         ],
         "comment": "the brainpool curves are not implemented; the server holds only a P-384 certificate, so a client that accepts only secp256r1 signatures must be refused; secp521r1 and ECDSA P-521 are not implemented"
+      }
+    ]
+  },
+  {
+    "group": "client-rsa2048",
+    "server_command": [
+      "{command}",
+      "127.0.0.1:4433",
+      "torajs/rsa2048.key.der",
+      "torajs/rsa2048.crt.der",
+      "torajs/ca.crt.der",
+      "--client-ca",
+      "torajs/client-ca.crt.der",
+      "--client-auth",
+      "request"
+    ],
+    "server_hostname": "localhost",
+    "server_port": 4433,
+    "tests": [
+      {
+        "name": "test-tls13-certificate-request.py",
+        "arguments": [
+          "-k",
+          "torajs/client-rsa2048.key.pem",
+          "-c",
+          "torajs/client-rsa2048.crt.pem",
+          "-s",
+          "ecdsa_secp256r1_sha256 ecdsa_secp384r1_sha384 rsa_pss_rsae_sha256 rsa_pss_rsae_sha384 rsa_pss_rsae_sha512 rsa_pkcs1_sha256 rsa_pkcs1_sha384 rsa_pkcs1_sha512"
+        ]
+      },
+      {
+        "name": "test-tls13-certificate-verify.py",
+        "arguments": [
+          "-n",
+          "0",
+          "-k",
+          "torajs/client-rsa2048.key.pem",
+          "-c",
+          "torajs/client-rsa2048.crt.pem",
+          "-s",
+          "ecdsa_secp256r1_sha256 ecdsa_secp384r1_sha384 rsa_pss_rsae_sha256 rsa_pss_rsae_sha384 rsa_pss_rsae_sha512 rsa_pkcs1_sha256 rsa_pkcs1_sha384 rsa_pkcs1_sha512"
+        ]
+      }
+    ]
+  },
+  {
+    "group": "client-p256",
+    "server_command": [
+      "{command}",
+      "127.0.0.1:4433",
+      "torajs/rsa2048.key.der",
+      "torajs/rsa2048.crt.der",
+      "torajs/ca.crt.der",
+      "--client-ca",
+      "torajs/client-ca.crt.der",
+      "--client-auth",
+      "request"
+    ],
+    "server_hostname": "localhost",
+    "server_port": 4433,
+    "tests": [
+      {
+        "name": "test-tls13-ecdsa-in-certificate-verify.py",
+        "arguments": [
+          "-n",
+          "0",
+          "-k",
+          "torajs/client-p256.key.pem",
+          "-c",
+          "torajs/client-p256.crt.pem",
+          "-s",
+          "ecdsa_secp256r1_sha256 ecdsa_secp384r1_sha384 rsa_pss_rsae_sha256 rsa_pss_rsae_sha384 rsa_pss_rsae_sha512 rsa_pkcs1_sha256 rsa_pkcs1_sha384 rsa_pkcs1_sha512"
+        ]
+      }
+    ]
+  },
+  {
+    "group": "client-p384",
+    "server_command": [
+      "{command}",
+      "127.0.0.1:4433",
+      "torajs/rsa2048.key.der",
+      "torajs/rsa2048.crt.der",
+      "torajs/ca.crt.der",
+      "--client-ca",
+      "torajs/client-ca.crt.der",
+      "--client-auth",
+      "request"
+    ],
+    "server_hostname": "localhost",
+    "server_port": 4433,
+    "tests": [
+      {
+        "name": "test-tls13-ecdsa-in-certificate-verify.py",
+        "arguments": [
+          "-n",
+          "0",
+          "-k",
+          "torajs/client-p384.key.pem",
+          "-c",
+          "torajs/client-p384.crt.pem",
+          "-s",
+          "ecdsa_secp256r1_sha256 ecdsa_secp384r1_sha384 rsa_pss_rsae_sha256 rsa_pss_rsae_sha384 rsa_pss_rsae_sha512 rsa_pkcs1_sha256 rsa_pkcs1_sha384 rsa_pkcs1_sha512"
+        ]
       }
     ]
   }
