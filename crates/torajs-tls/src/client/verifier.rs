@@ -2,22 +2,28 @@
 //! that a client is built with, and [`ServerCheck`], that check together
 //! with the name and time it is made for.
 
-use torajs_x509::{Cert, Error, ServerName, UnixTime, Verifier};
+use torajs_x509::{Cert, ServerName, UnixTime, Verifier};
+
+use crate::rejection::Rejection;
 
 /// Decides whether the server's certificate chain identifies the server.
 ///
 /// The handshake parses the end-entity certificate, then hands it, the
 /// other certificates in the order the server sent them, the name the
 /// client expects and the current time to this check (§4.4.2). An
-/// [`Err`] ends the handshake with the alert
-/// [`Error::alert`](crate::Error::alert) gives for
-/// [`Error::Certificate`](crate::Error::Certificate).
+/// [`Err`] ends the handshake: a [`Rejection`] made from an X.509 error
+/// with [`Error::Certificate`](crate::Error::Certificate) and the alert
+/// [`Error::alert`](crate::Error::alert) gives for it, one made with
+/// [`Rejection::with_alert`] with
+/// [`Error::CertificateRejected`](crate::Error::CertificateRejected) and
+/// the alert it names.
 ///
 /// [`torajs_x509::Verifier`] implements it with path building to a set
 /// of trust anchors; a caller may supply its own check instead, such as
 /// pinning one certificate.
 ///
 /// ```
+/// use torajs_tls::Rejection;
 /// use torajs_tls::client::ServerCertVerifier;
 /// use torajs_x509::{Cert, Error, ServerName, UnixTime};
 ///
@@ -31,11 +37,11 @@ use torajs_x509::{Cert, Error, ServerName, UnixTime, Verifier};
 ///         _intermediates: &[&'a [u8]],
 ///         _server_name: &ServerName<'_>,
 ///         _now: UnixTime,
-///     ) -> Result<(), Error> {
+///     ) -> Result<(), Rejection> {
 ///         if end_entity.tbs() == Cert::parse(self.0)?.tbs() {
 ///             Ok(())
 ///         } else {
-///             Err(Error::UnknownIssuer)
+///             Err(Error::UnknownIssuer.into())
 ///         }
 ///     }
 /// }
@@ -51,8 +57,9 @@ use torajs_x509::{Cert, Error, ServerName, UnixTime, Verifier};
 /// ```
 /// use core::cell::{Cell, Ref, RefCell};
 ///
+/// use torajs_tls::Rejection;
 /// use torajs_tls::client::ServerCertVerifier;
-/// use torajs_x509::{Cert, Error, ServerName, UnixTime};
+/// use torajs_x509::{Cert, ServerName, UnixTime};
 ///
 /// /// Runs `inner`, then keeps the end-entity certificate it accepted.
 /// struct KeepLeaf<V> {
@@ -68,7 +75,7 @@ use torajs_x509::{Cert, Error, ServerName, UnixTime, Verifier};
 ///         intermediates: &[&'a [u8]],
 ///         server_name: &ServerName<'_>,
 ///         now: UnixTime,
-///     ) -> Result<(), Error> {
+///     ) -> Result<(), Rejection> {
 ///         self.inner
 ///             .verify_server_cert(end_entity, intermediates, server_name, now)?;
 ///         let der = end_entity.der();
@@ -102,7 +109,7 @@ pub trait ServerCertVerifier {
         intermediates: &[&'a [u8]],
         server_name: &ServerName<'_>,
         now: UnixTime,
-    ) -> Result<(), Error>;
+    ) -> Result<(), Rejection>;
 }
 
 impl ServerCertVerifier for Verifier<'_> {
@@ -112,8 +119,9 @@ impl ServerCertVerifier for Verifier<'_> {
         intermediates: &[&'a [u8]],
         server_name: &ServerName<'_>,
         now: UnixTime,
-    ) -> Result<(), Error> {
-        Verifier::verify_server_cert(self, end_entity, intermediates, server_name, now).map(|_| ())
+    ) -> Result<(), Rejection> {
+        Verifier::verify_server_cert(self, end_entity, intermediates, server_name, now)?;
+        Ok(())
     }
 }
 
@@ -124,7 +132,7 @@ impl<V: ServerCertVerifier + ?Sized> ServerCertVerifier for &V {
         intermediates: &[&'a [u8]],
         server_name: &ServerName<'_>,
         now: UnixTime,
-    ) -> Result<(), Error> {
+    ) -> Result<(), Rejection> {
         (**self).verify_server_cert(end_entity, intermediates, server_name, now)
     }
 }

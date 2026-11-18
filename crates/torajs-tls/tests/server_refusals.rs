@@ -1,9 +1,8 @@
 //! The server `Connection` driven message by message: a client built from
 //! this crate's `ClientHello` and `ServerFlight`, whose messages a test
-//! can change before they go out. Every refusal of a `ClientHello`, of
-//! a second `ClientHello` and of a client `Finished` ends in the alert
-//! RFC 8446 names; a client's `record_size_limit` bounds every record the
-//! server protects.
+//! can change before they go out. Every refusal of a `ClientHello` and of
+//! a second `ClientHello` ends in the alert RFC 8446 names; a client's
+//! `record_size_limit` bounds every record the server protects.
 
 mod common;
 #[path = "common/conn.rs"]
@@ -14,11 +13,10 @@ mod server;
 mod stepped;
 
 use common::{Ext, join, split};
-use conn::{open_all, plain_record, seal};
+use conn::{plain_record, seal};
 use server::{CPU, Kind, client_config, drain_server, feed_server, server_config};
 use stepped::{HS, alert, hello, new_server, read_flight, split_flight};
 use torajs_tls::client::ServerHelloMessage;
-use torajs_tls::key_schedule::Suite;
 use torajs_tls::record::ContentType;
 use torajs_tls::server::RECOMMENDED_BUFFER_LEN;
 use torajs_tls::{CipherSuite, Error, NamedGroup};
@@ -46,6 +44,70 @@ fn changed(change: impl FnOnce(&mut Vec<u8>, &mut Vec<Ext>)) -> Vec<u8> {
 
 fn set(exts: &mut [Ext], ty: u16, data: Vec<u8>) {
     exts.iter_mut().find(|(t, _)| *t == ty).unwrap().1 = data;
+}
+
+/// The part of a `ClientHello` before its extensions with
+/// `TLS_FALLBACK_SCSV` added to its cipher suites.
+fn with_fallback_scsv(head: &mut Vec<u8>) {
+    let at = 2 + 32 + 1 + usize::from(head[34]);
+    let len = u16::from_be_bytes([head[at], head[at + 1]]) + 2;
+    head[at..at + 2].copy_from_slice(&len.to_be_bytes());
+    head.splice(at + 2..at + 2, [0x56, 0x00]);
+}
+
+#[test]
+fn a_fallback_below_tls13_is_an_inappropriate_fallback() {
+    // TLS 1.2 at most, with the fallback SCSV (RFC 7507 §3)
+    refused(
+        &changed(|h, e| {
+            with_fallback_scsv(h);
+            set(e, 43, vec![2, 3, 3]);
+        }),
+        Error::InappropriateFallback,
+        86,
+    );
+    refused(
+        &changed(|h, e| {
+            with_fallback_scsv(h);
+            e.retain(|(t, _)| *t != 43);
+        }),
+        Error::InappropriateFallback,
+        86,
+    );
+    // without it, protocol_version as before
+    refused(
+        &changed(|_, e| set(e, 43, vec![2, 3, 3])),
+        Error::ProtocolVersion,
+        70,
+    );
+    // a client that offers TLS 1.3 did not fall back below it: the
+    // handshake completes
+    let config = client_config()
+        .with_cipher_suites(&[CipherSuite::Aes128GcmSha256])
+        .unwrap();
+    let (hello, message) = hello(config);
+    let (mut head, exts) = split(&message);
+    with_fallback_scsv(&mut head);
+    let sent = join(&head, &exts);
+    let (mut r, mut s) = (
+        vec![0; RECOMMENDED_BUFFER_LEN],
+        vec![0; RECOMMENDED_BUFFER_LEN],
+    );
+    let mut srv = new_server(server_config(Kind::P256), &mut r, &mut s);
+    feed_server(&mut srv, &plain_record(HS, &sent)).unwrap();
+    let out = drain_server(&mut srv);
+    let (mut flight, _) = read_flight(&hello, &sent, &out);
+    let mut tx = flight.client_traffic_key().record_cipher(CPU);
+    let mut finished = vec![0u8; 128];
+    let done = flight.finish(&mut finished).unwrap();
+    let record = seal(
+        &mut tx,
+        ContentType::Handshake,
+        &finished[..done.written_len()],
+    );
+    feed_server(&mut srv, &record).unwrap();
+    assert!(!srv.is_handshaking());
+    assert_eq!(srv.error(), None);
 }
 
 #[test]
@@ -79,8 +141,17 @@ fn client_hellos_the_server_refuses() {
             109,
         );
     }
-    // an extension listed twice (§4.2)
-    refused(&changed(|_, e| e.push(e[0].clone())), IllegalParameter, 47);
+    // an extension listed twice (§4.2 names no alert; §6.2 decode_error),
+    // anywhere in the block
+    refused(&changed(|_, e| e.push(e[0].clone())), DecodeError, 50);
+    refused(
+        &changed(|_, e| {
+            let last = e.last().unwrap().clone();
+            e.insert(0, last);
+        }),
+        DecodeError,
+        50,
+    );
     // a key share for a group not in supported_groups (§4.2.8)
     refused(
         &changed(|_, e| set(e, 10, vec![0, 2, 0, 0x17])),
@@ -172,73 +243,6 @@ fn records_the_server_refuses_before_a_client_hello() {
     let refusal = Err(Error::PeerAlert(torajs_tls::AlertDescription::DecodeError));
     assert_eq!(feed_server(&mut srv, &alert(50)), refusal);
     assert!(srv.send_buf().is_empty());
-}
-
-#[test]
-fn a_wrong_client_finished_is_a_decrypt_error() {
-    let config = client_config()
-        .with_cipher_suites(&[CipherSuite::Aes128GcmSha256])
-        .unwrap();
-    let (hello, sent) = hello(config);
-    let (mut r, mut s) = (
-        vec![0; RECOMMENDED_BUFFER_LEN],
-        vec![0; RECOMMENDED_BUFFER_LEN],
-    );
-    let mut srv = new_server(server_config(Kind::P256), &mut r, &mut s);
-    feed_server(&mut srv, &plain_record(HS, &sent)).unwrap();
-    let out = drain_server(&mut srv);
-    let (mut flight, _) = read_flight(&hello, &sent, &out);
-    let mut tx = flight.client_traffic_key().record_cipher(CPU);
-    let done = flight.finish(&mut [0u8; 128]).unwrap();
-
-    let mut wrong = vec![20, 0, 0, 32];
-    wrong.extend([0u8; 32]);
-    let record = seal(&mut tx, ContentType::Handshake, &wrong);
-    let dummy_ccs = [20, 3, 3, 0, 1, 1];
-    feed_server(&mut srv, &dummy_ccs).unwrap();
-    assert_eq!(feed_server(&mut srv, &record), Err(Error::BadFinished));
-    let suite = Suite::AES_128_GCM_SHA256;
-    let mut rx = done
-        .server_application_traffic_secret()
-        .traffic_key(suite)
-        .record_cipher(CPU);
-    let answer = open_all(&mut rx, &drain_server(&mut srv));
-    assert_eq!(answer, [(ContentType::Alert, vec![2, 51])]);
-}
-
-#[test]
-fn a_client_finished_of_the_wrong_length_is_a_decode_error() {
-    let config = client_config()
-        .with_cipher_suites(&[CipherSuite::Aes128GcmSha256])
-        .unwrap();
-    for len in [0usize, 31, 33, 48] {
-        let (hello, sent) = hello(config);
-        let (mut r, mut s) = (
-            vec![0; RECOMMENDED_BUFFER_LEN],
-            vec![0; RECOMMENDED_BUFFER_LEN],
-        );
-        let mut srv = new_server(server_config(Kind::P256), &mut r, &mut s);
-        feed_server(&mut srv, &plain_record(HS, &sent)).unwrap();
-        let out = drain_server(&mut srv);
-        let (mut flight, _) = read_flight(&hello, &sent, &out);
-        let mut tx = flight.client_traffic_key().record_cipher(CPU);
-        let done = flight.finish(&mut [0u8; 128]).unwrap();
-
-        let mut wrong = vec![20, 0, 0, len as u8];
-        wrong.resize(4 + len, 0);
-        let record = seal(&mut tx, ContentType::Handshake, &wrong);
-        assert_eq!(
-            feed_server(&mut srv, &record),
-            Err(Error::DecodeError),
-            "{len}"
-        );
-        let mut rx = done
-            .server_application_traffic_secret()
-            .traffic_key(Suite::AES_128_GCM_SHA256)
-            .record_cipher(CPU);
-        let answer = open_all(&mut rx, &drain_server(&mut srv));
-        assert_eq!(answer, [(ContentType::Alert, vec![2, 50])], "{len}");
-    }
 }
 
 #[test]

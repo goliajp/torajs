@@ -1,0 +1,6 @@
+label / fatal / ignoreBOM utf-8 true false
+symbol TypeError
+utf-16le ab
+eight RangeError
+utf-8
+label / fatal RangeError

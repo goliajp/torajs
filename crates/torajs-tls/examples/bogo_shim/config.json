@@ -89,7 +89,6 @@
     "SendEmptyRecords-Async": "BoringSSL's limit on consecutive empty records is its own denial-of-service policy, not an RFC 8446 rule",
     "SendUserCanceledAlerts-TooMany-TLS13": "BoringSSL's limit on consecutive warning alerts is its own denial-of-service policy, not an RFC 8446 rule",
     "TooManyKeyUpdates": "BoringSSL's limit on consecutive KeyUpdates is its own denial-of-service policy, not an RFC 8446 rule",
-    "TooManyChangeCipherSpec-Client-TLS13": "BoringSSL's limit on dummy change_cipher_spec records is its own denial-of-service policy, not an RFC 8446 rule",
     "SendWarningAlerts-TLS13": "BoringSSL answers a warning-level alert in TLS 1.3 with decode_error; RFC 8446 section 6 lets the level be ignored and treats the alert as an error, which ends the connection without an answer (section 6.2)",
     "SendBogusAlertType": "BoringSSL answers an alert level of 0x42 with illegal_parameter; RFC 8446 section 6 lets the level be ignored and treats the alert as an error, which ends the connection without an answer (section 6.2)",
     "CheckRecordVersion-TLS13": "RFC 8446 section 5.1: legacy_record_version MUST be ignored for all purposes; BoringSSL refuses a record version other than 0x0303",
@@ -473,7 +472,49 @@
     "WrongMessageType-CertificateStatus-TLS": "the runner's server speaks TLS 1.2 or earlier: this crate speaks TLS 1.3 only",
     "Client-VerifyDefault-ECDSA_P521_SHA512-TLS13": "the server certificate's key (ECDSA P-521, Ed25519) fits no scheme the client verifies with, so it is refused with unsupported_certificate when it arrives (RFC 8446 section 6.2); BoringSSL reads on and refuses the CertificateVerify scheme with illegal_parameter",
     "Client-VerifyDefault-Ed25519-TLS13": "the server certificate's key (ECDSA P-521, Ed25519) fits no scheme the client verifies with, so it is refused with unsupported_certificate when it arrives (RFC 8446 section 6.2); BoringSSL reads on and refuses the CertificateVerify scheme with illegal_parameter",
-    "DisableEverything": "the shim is barred from TLS 1.3: this crate speaks TLS 1.3 only"
+    "DisableEverything": "the shim is barred from TLS 1.3: this crate speaks TLS 1.3 only",
+    "Basic-Server-RSA-TLS-*": "TLS 1.2 not implemented (TLS 1.3 only, RFC 8446 section 4.2.1)",
+    "Basic-Server-ECDHE-RSA-TLS-*": "TLS 1.2 not implemented (TLS 1.3 only, RFC 8446 section 4.2.1)",
+    "Basic-Server-ECDHE-ECDSA-TLS-*": "TLS 1.2 not implemented (TLS 1.3 only, RFC 8446 section 4.2.1)",
+    "CipherNegotiation-*": "TLS 1.2 not implemented (TLS 1.3 only, RFC 8446 section 4.2.1)",
+    "BadRSAClientKeyExchange-*": "TLS 1.2 not implemented (TLS 1.3 only, RFC 8446 section 4.2.1)",
+    "SessionTicketsDisabled-Server-TLS-*": "TLS 1.2 not implemented (TLS 1.3 only, RFC 8446 section 4.2.1)",
+    "Shutdown-Shim-Renegotiate-Server-Forbidden-TLS-*": "TLS 1.2 not implemented (TLS 1.3 only, RFC 8446 section 4.2.1)",
+    "Renegotiate-Server-*": "TLS 1.2 not implemented (TLS 1.3 only, RFC 8446 section 4.2.1)",
+    "EarlyChangeCipherSpec-server-*": "TLS 1.2 not implemented (TLS 1.3 only, RFC 8446 section 4.2.1)",
+    "FragmentAcrossChangeCipherSpec-Server*": "TLS 1.2 not implemented (TLS 1.3 only, RFC 8446 section 4.2.1)",
+    "SkipChangeCipherSpec-Server": "TLS 1.2 not implemented (TLS 1.3 only, RFC 8446 section 4.2.1)",
+    "ServerCipherFilter-*": "TLS 1.2 not implemented (TLS 1.3 only, RFC 8446 section 4.2.1)",
+    "ServerAuth-SHA1-Fallback-*": "TLS 1.2 not implemented (TLS 1.3 only, RFC 8446 section 4.2.1)",
+    "ServerAuth-SignatureType": "TLS 1.2 not implemented (TLS 1.3 only, RFC 8446 section 4.2.1)",
+    "PointFormat-Server-*": "TLS 1.2 not implemented (TLS 1.3 only, RFC 8446 section 4.2.1)",
+    "V2ClientHello-*": "TLS 1.2 not implemented (TLS 1.3 only, RFC 8446 section 4.2.1)",
+    "NoCommonCurves": "TLS 1.2 not implemented (TLS 1.3 only, RFC 8446 section 4.2.1)",
+    "NoSupportedCurves": "TLS 1.2 not implemented (TLS 1.3 only, RFC 8446 section 4.2.1)",
+    "UnknownCipher": "TLS 1.2 not implemented (TLS 1.3 only, RFC 8446 section 4.2.1)",
+    "UnknownCurve": "TLS 1.2 not implemented (TLS 1.3 only, RFC 8446 section 4.2.1)",
+    "BadFinished-Server": "TLS 1.2 not implemented (TLS 1.3 only, RFC 8446 section 4.2.1)",
+    "ExpectOmitExtensions": "TLS 1.2 not implemented (TLS 1.3 only, RFC 8446 section 4.2.1)",
+    "TrailingMessageData-ClientFinished-TLS": "TLS 1.2 not implemented (TLS 1.3 only, RFC 8446 section 4.2.1)",
+    "TrailingMessageData-ClientKeyExchange-TLS": "TLS 1.2 not implemented (TLS 1.3 only, RFC 8446 section 4.2.1)",
+    "WrongMessageType-ClientFinished-TLS": "TLS 1.2 not implemented (TLS 1.3 only, RFC 8446 section 4.2.1)",
+    "WrongMessageType-ClientKeyExchange-TLS": "TLS 1.2 not implemented (TLS 1.3 only, RFC 8446 section 4.2.1)",
+    "ClientHelloVersionTooHigh": "TLS 1.2 not implemented (TLS 1.3 only, RFC 8446 section 4.2.1)",
+    "ConflictingVersionNegotiation*": "TLS 1.2 not implemented (TLS 1.3 only, RFC 8446 section 4.2.1)",
+    "MajorVersionTolerance": "TLS 1.2 not implemented (TLS 1.3 only, RFC 8446 section 4.2.1)",
+    "MinorVersionTolerance": "TLS 1.2 not implemented (TLS 1.3 only, RFC 8446 section 4.2.1)",
+    "GarbageInitialRecordVersion-TLS13": "RFC 8446 section 5.1: legacy_record_version MUST be ignored for all purposes, so a garbage version in the first record is not refused; BoringSSL refuses it",
+    "SendHelloRetryRequest-2-TLS13": "RFC 8446 sections 4.1.1 and 4.2.7: the server chooses the group on its own; it takes the client's key share in a group it accepts and lists its preferred groups in supported_groups instead of asking for its first group with a HelloRetryRequest",
+    "TLS13-CipherPreference-Server-ChaCha20-AES": "RFC 8446 section 4.1.1: the server selects the cipher suite; it follows its own order, not the client's preference for ChaCha20-Poly1305",
+    "SkipEarlyData-SecondClientHelloEarlyData-TLS13": "RFC 8446 section 4.1.2 forbids early_data in the second ClientHello; the server refuses it with illegal_parameter (section 6.2) before reading any 0-RTT record, where BoringSSL fails later with bad_record_mac",
+    "DuplicateCertCompressionExt-TLS13": "certificate compression (compress_certificate, RFC 8879) not implemented; RFC 8446 section 4.1.2 has the server ignore an extension it does not recognize, so the malformed extension is not refused",
+    "ServerCertificateType-Server-RejectsDefaultOnly-TLS13": "raw public keys (server_certificate_type, RFC 7250) not implemented; RFC 8446 section 4.1.2 has the server ignore an extension it does not recognize, so the malformed extension is not refused",
+    "TrustAnchors-EmptyID-ClientHello": "trust anchor identifiers (an Internet-Draft; the runner's codepoint is not assigned by IANA) not implemented; RFC 8446 section 4.1.2 has the server ignore an extension it does not recognize, so the malformed extension is not refused",
+    "PAKE-Extension-Duplicate": "the PAKE extension (an Internet-Draft; the runner's codepoint is not assigned by IANA) not implemented; RFC 8446 section 4.1.2 has the server ignore an extension it does not recognize, so the malformed extension is not refused",
+    "TLS-ECH-Server-ECHInner-NotEmpty": "Encrypted Client Hello (encrypted_client_hello, the runner's codepoint 0xfe0d) not implemented; RFC 8446 section 4.1.2 has the server ignore an extension it does not recognize, so the malformed extension is not refused",
+    "TrailingMessageData-TLS13-ServerFinished-TLS": "RFC 8446 section 6.2: decode_error covers an incorrect message length; section 4.4.4: decrypt_error is for verify_data that does not match. A Finished with trailing data has the wrong length, so it is refused with decode_error; BoringSSL answers decrypt_error",
+    "TrailingMessageData-TLS13-ClientFinished-TLS": "RFC 8446 section 6.2: decode_error covers an incorrect message length; section 4.4.4: decrypt_error is for verify_data that does not match. A Finished with trailing data has the wrong length, so it is refused with decode_error; BoringSSL answers decrypt_error",
+    "KeyUpdate-Requested": "RFC 8446 section 4.6.3 lets a peer that receives several update_requested messages answer each of them or, while it is silent, answer once. This crate answers each request as soon as it is read, and when the send buffer is full the requests share one pending answer. The runner sends five requests and reads one answer, while tlsfuzzer by default expects one answer per request"
   },
   "ErrorMap": {
     ":DIGEST_CHECK_FAILED:": [
@@ -567,6 +608,49 @@
     ],
     ":CERTIFICATE_VERIFY_FAILED:": [
       "Certificate(UnknownIssuer)"
+    ],
+    ":BAD_ALERT:": [
+      "DecodeError"
+    ],
+    ":DUPLICATE_KEY_SHARE:": [
+      "IllegalParameter"
+    ],
+    ":INVALID_COMPRESSION_LIST:": [
+      "IllegalParameter"
+    ],
+    ":WRONG_VERSION_NUMBER:": [
+      "UnexpectedContentType"
+    ],
+    ":HTTPS_PROXY_REQUEST:": [
+      "UnexpectedContentType"
+    ],
+    ":HTTP_REQUEST:": [
+      "UnexpectedContentType"
+    ],
+    ":NO_SHARED_GROUP:": [
+      "MissingExtension"
+    ],
+    ":UNSUPPORTED_PROTOCOL:": [
+      "ProtocolVersion"
+    ],
+    ":NO_COMMON_SIGNATURE_ALGORITHMS:": [
+      "HandshakeFailure",
+      "MissingExtension"
+    ],
+    ":CLIENTHELLO_PARSE_FAILED:": [
+      "DecodeError"
+    ],
+    ":SSLV3_ALERT_HANDSHAKE_FAILURE:": [
+      "PeerAlert(HandshakeFailure)"
+    ],
+    ":TOO_MUCH_SKIPPED_EARLY_DATA:": [
+      "UnexpectedMessage"
+    ],
+    ":TOO_MANY_EMPTY_FRAGMENTS:": [
+      "UnexpectedMessage"
+    ],
+    ":INAPPROPRIATE_FALLBACK:": [
+      "InappropriateFallback"
     ]
   }
 }

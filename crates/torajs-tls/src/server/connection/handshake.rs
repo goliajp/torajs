@@ -1,5 +1,6 @@
 //! Handshake messages, in whatever state they arrive: the client's
-//! hellos, its `Finished`, and its messages after the handshake.
+//! hellos, its `Certificate` and `CertificateVerify` when the server
+//! asked for them, its `Finished`, and its messages after the handshake.
 
 use core::mem;
 
@@ -11,6 +12,7 @@ use crate::codec::Reader;
 use crate::conn::{Closing, message_body};
 use crate::error::Error;
 use crate::key_schedule::HashAlgorithm;
+use crate::server::client_auth::sealed::{Hash, Hook};
 
 /// Whether a message of `msg_type` must end its record, which the
 /// caller checks before the message takes effect: a key change follows
@@ -18,6 +20,9 @@ use crate::key_schedule::HashAlgorithm;
 pub(super) const fn ends_record(state: &State, msg_type: u8) -> bool {
     match state {
         State::Hello | State::Retried256(_) | State::Retried384(_) => true,
+        // no key changes after the client's Certificate or
+        // CertificateVerify, so its Finished may share their record
+        State::ClientAuth256(_) | State::ClientAuth384(_) => false,
         State::Finished256(_) | State::Finished384(_) => msg_type == FINISHED,
         State::Traffic256(_) | State::Traffic384(_) => msg_type == KEY_UPDATE,
         State::Failed(_) => false,
@@ -28,11 +33,34 @@ pub(super) const fn ends_record(state: &State, msg_type: u8) -> bool {
 pub(super) fn read(
     state: &mut State,
     link: &mut Link<'_, '_>,
+    auth: &mut dyn Hook,
     message: &[u8],
 ) -> Result<(), Error> {
     match state {
         State::Hello | State::Retried256(_) | State::Retried384(_) => {
-            hello::client_hello(state, link, message)
+            hello::client_hello(state, link, auth, message)
+        }
+        State::ClientAuth256(_) | State::ClientAuth384(_) => {
+            let Some(hash) = auth.read(message)? else {
+                return Ok(());
+            };
+            // the transcript client authentication keeps is under the
+            // suite's hash, as the state is
+            *state = match (
+                mem::replace(state, State::Failed(Error::HashMismatch)),
+                hash,
+            ) {
+                (State::ClientAuth256(mut f), Hash::Sha256(h)) => {
+                    f.finished_hash = h;
+                    State::Finished256(f)
+                }
+                (State::ClientAuth384(mut f), Hash::Sha384(h)) => {
+                    f.finished_hash = h;
+                    State::Finished384(f)
+                }
+                _ => return Err(Error::HashMismatch),
+            };
+            Ok(())
         }
         State::Finished256(_) | State::Finished384(_) => {
             *state = match mem::replace(state, State::Failed(Error::UnexpectedMessage)) {
@@ -40,6 +68,7 @@ pub(super) fn read(
                 State::Finished384(f) => State::Traffic384(finished(f, link, message)?),
                 _ => return Err(Error::UnexpectedMessage),
             };
+            auth.finished();
             Ok(())
         }
         State::Traffic256(_) | State::Traffic384(_) => after_handshake(state, link, message),
@@ -68,9 +97,11 @@ fn finished<H: HashAlgorithm>(
     Ok(traffic)
 }
 
-/// A message after the handshake (§4.6): only a `KeyUpdate` may come
-/// from a client this server did not ask to authenticate. It switches
-/// the client's key at once and, when asked, queues the server's own.
+/// A message after the handshake (§4.6): only a `KeyUpdate` may come,
+/// since the server does not ask for a certificate after the handshake
+/// (§4.6.2). It switches the client's key at once and, when asked,
+/// writes the server's own and switches that too, or leaves it waiting
+/// for room in the send buffer.
 fn after_handshake(
     state: &mut State,
     link: &mut Link<'_, '_>,
@@ -94,20 +125,13 @@ fn after_handshake(
             .next_key(true, link.cpu)
             .ok_or(Error::UnexpectedMessage)?,
     );
-    link.rx_update_requested = false;
-    // as on the client: a KeyUpdate of the server's not sent yet no
-    // longer asks for another, and an answer waits for the server's next
-    // application data, so that requests received meanwhile get one
-    // answer (§4.6.3); after close_notify nothing more is sent
-    if let Some(request) = link.key_update.as_mut() {
-        *request = false;
-    } else if requested && link.closing == Closing::Open {
-        link.answer_due = true;
-    }
+    // the answer goes out now rather than with the server's next
+    // application data, since a client may wait for it before writing
+    // more (§4.6.3); after close_notify nothing more is sent
+    link.key_update
+        .received(requested, link.closing == Closing::Open);
+    let cpu = link.cpu;
+    link.key_update
+        .write(&mut link.send, &mut link.tx, || state.next_key(false, cpu))?;
     Ok(())
-}
-
-/// A `KeyUpdate` message; `request` asks the peer for one in return.
-pub(super) const fn key_update_message(request: bool) -> [u8; 5] {
-    [KEY_UPDATE, 0, 0, 1, request as u8]
 }

@@ -9,6 +9,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- The `Display` texts of `Error::Certificate`,
+  `Error::UnsupportedCertificate` and `Error::UnsupportedExtension` say
+  "peer" instead of "server", since a server reports them for a client.
+- `client::ServerCertVerifier::verify_server_cert` (breaking) returns
+  `Result<(), Rejection>` instead of `Result<(), torajs_x509::Error>`,
+  so that a verifier can refuse a chain for a reason of its own and name
+  the alert. An X.509 error converts with `?` or `From` and is reported
+  as before: `Error::Certificate` with the same alert.
 - The `Display` texts of `Error::InvalidConfig`,
   `Error::IllegalParameter`, `Error::MissingExtension` and
   `Error::ProtocolVersion` no longer say that the server sent the
@@ -16,6 +24,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `Rejection` (`with_alert`, `alert`, `certificate_error`, `From`
+  conversions from `torajs_x509::Error` and into `Error`): why a
+  certificate verifier refuses the peer's chain.
+- `Error::CertificateRejected`: a verifier refused the chain and named
+  the alert, which the connection sends.
+- Client certificate authentication on the server.
+  `server::Connection::with_client_check` makes a connection that sends
+  a `CertificateRequest` and checks the client's `Certificate` and
+  `CertificateVerify` with a `server::ClientCheck` (`required`,
+  `optional`, `with_signature_schemes`, `with_min_rsa_bits` and their
+  getters) and a `server::ClientCertVerifier`, implemented by
+  `torajs_x509::Verifier`; `server::Connection::peer_signature_scheme`
+  tells whether the client authenticated. `server::Connection` takes a
+  type parameter `A: server::ClientAuth` (sealed) that defaults to
+  `server::NoClientAuth`, which `Connection::new` makes, so existing
+  code is unchanged. `Error::CertificateRequired` for a client that
+  sends no certificate where one is required.
 - `server`: the server's side of a connection. `server::SigningKey`
   (`from_pkcs8_der`, `schemes`), `server::ServerConfig` (`new`,
   `with_alpn`, `with_cipher_suites`, `with_groups` and their getters),

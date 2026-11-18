@@ -116,6 +116,8 @@ globals! {
     g("WritableStreamDefaultController", WebMin(EVERY), Ctor, INJ),
     g("TransformStream", WebMin(EVERY), Ctor, INJ),
     g("TransformStreamDefaultController", WebMin(EVERY), Ctor, INJ),
+    g("TextEncoderStream", WebMin(EVERY), Ctor, INJ),
+    g("TextDecoderStream", WebMin(EVERY), Ctor, INJ),
     g("CountQueuingStrategy", WebMin(EVERY), Ctor, INJ),
     g("ByteLengthQueuingStrategy", WebMin(EVERY), Ctor, INJ),
     g("reportError", WebMin(EVERY), Func, INJ),

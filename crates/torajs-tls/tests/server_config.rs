@@ -8,8 +8,9 @@ use server::{
     CA, CPU, Counter, Kind, P256_CERT, P256_KEY, P384_CERT, RSA_CERT, RSA_KEY, chain, key,
 };
 use torajs_crypto::rand::{EntropyError, EntropySource};
-use torajs_tls::server::{Connection, ServerConfig, SigningKey};
-use torajs_tls::{CipherSuite, Error, MIN_BUFFER_LEN, NamedGroup, SignatureScheme};
+use torajs_tls::server::{ClientCheck, Connection, NoClientAuth, ServerConfig, SigningKey};
+use torajs_tls::{CipherSuite, Error, MIN_BUFFER_LEN, NamedGroup, Rejection, SignatureScheme};
+use torajs_x509::{UnixTime, Verifier};
 
 #[test]
 fn keys_and_their_schemes() {
@@ -106,6 +107,46 @@ fn server_types_cross_threads() {
     send_sync::<SigningKey>();
     send_sync::<ServerConfig<'static>>();
     send_sync::<Connection<'static, 'static>>();
+    send_sync::<Connection<'static, 'static, ClientCheck<'static, Verifier<'static>>>>();
+    send_sync::<ClientCheck<'static, Verifier<'static>>>();
+    send_sync::<NoClientAuth>();
+    send_sync::<Rejection>();
+}
+
+#[test]
+fn client_check_settings() {
+    let now = UnixTime::from_secs(1_800_000_000);
+    let check = ClientCheck::required(Verifier::new(&[]), now);
+    assert!(check.is_required());
+    assert!(!ClientCheck::optional(Verifier::new(&[]), now).is_required());
+    assert_eq!(check.now(), now);
+    assert_eq!(check.signature_schemes(), SignatureScheme::DEFAULT);
+    assert_eq!(check.min_rsa_bits(), 1024);
+    let invalid = Err(Error::InvalidConfig);
+    assert_eq!(
+        check.with_signature_schemes(&[]).map(|c| c.min_rsa_bits()),
+        invalid
+    );
+    let twice = [
+        SignatureScheme::EcdsaSecp256r1Sha256,
+        SignatureScheme::EcdsaSecp256r1Sha256,
+    ];
+    assert_eq!(
+        check
+            .with_signature_schemes(&twice)
+            .map(|c| c.min_rsa_bits()),
+        invalid
+    );
+    // listed for certificates; a CertificateVerify made with it is
+    // refused during the handshake
+    let pkcs1 = [SignatureScheme::RsaPkcs1Sha256];
+    let set = check.with_signature_schemes(&pkcs1).unwrap();
+    assert_eq!(set.signature_schemes(), pkcs1);
+    let schemes = [SignatureScheme::RsaPssRsaeSha256];
+    let set = check.with_signature_schemes(&schemes).unwrap();
+    assert_eq!(set.signature_schemes(), schemes);
+    assert_eq!(check.with_min_rsa_bits(512).min_rsa_bits(), 1024);
+    assert_eq!(check.with_min_rsa_bits(3072).min_rsa_bits(), 3072);
 }
 
 struct Broken;

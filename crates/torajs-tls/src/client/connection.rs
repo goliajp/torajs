@@ -55,10 +55,13 @@ pub const RECOMMENDED_BUFFER_LEN: usize = 2 * MIN_BUFFER_LEN;
 /// Along the way the connection sends the dummy `change_cipher_spec` of
 /// the middlebox compatibility mode right before its second flight, or
 /// before the alert of a failure if that is protected and comes first
-/// (§D.4), and drops the server's; drops `NewSessionTicket`s after
+/// (§D.4), and drops the server's, 32 at most: the 33rd is an
+/// `unexpected_message`, a bound on the work a peer can make the client
+/// do, as BoringSSL sets; drops `NewSessionTicket`s after
 /// checking their form, since it resumes no session (§4.6.1); answers a `KeyUpdate` that
-/// asks for one before its next application data, once for however many
-/// requests came in the meantime (§4.6.3); refuses a `CertificateRequest` after the
+/// asks for one as soon as it reads it, the answer then waiting in
+/// [`send_buf`](Self::send_buf), one answer for all the requests that
+/// come while an answer still waits for room (§4.6.3); refuses a `CertificateRequest` after the
 /// handshake, having not offered `post_handshake_auth` (§4.6.2); and
 /// replaces its own key before the record limit of §5.5.
 ///
@@ -247,7 +250,7 @@ impl<'c, 'b, V: ServerCertVerifier> Connection<'c, 'b, V> {
         self.state = State::Failed(error);
         self.recv.plain = 0..0;
         self.link.rx = None;
-        self.link.key_update = None;
+        self.link.key_update.due = None;
         self.link.alert_due = error.alert();
         // the alert for a failure has nothing more to fail
         let _ = records::flush(&mut self.state, &mut self.link);

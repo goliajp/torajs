@@ -152,24 +152,24 @@ fn a_whole_connection_against_an_independent_server() {
     assert_eq!(read_all(&mut c), b"hello");
 
     // the server updates its key and asks for the client's, which goes
-    // out before the client's next application data (§4.6.3)
+    // out as soon as the client reads the request (§4.6.3)
     feed(&mut c, &seal(&mut server_tx, HS, &[24, 0, 0, 1, 1])).unwrap();
-    assert!(c.send_buf().is_empty());
+    let update = drain(&mut c);
+    // a KeyUpdate record: header, message, content type, tag
+    assert_eq!(update.len(), 5 + 5 + 1 + 16);
+    assert_eq!(
+        open_all(&mut server_rx, &update),
+        [(HS, vec![24, 0, 0, 1, 0])]
+    );
     let mut server_tx = cipher(SERVER_AP_1_KEY, SERVER_AP_1_IV);
     feed(&mut c, &seal(&mut server_tx, APP, b"again")).unwrap();
     assert_eq!(read_all(&mut c), b"again");
     write(&mut c, b"bye");
     c.close().unwrap();
-    let out = drain(&mut c);
-    // a KeyUpdate record: header, message, content type, tag
-    let (update, rest) = out.split_at(5 + 5 + 1 + 16);
-    assert_eq!(
-        open_all(&mut server_rx, update),
-        [(HS, vec![24, 0, 0, 1, 0])]
-    );
+    let rest = drain(&mut c);
     let mut server_rx = cipher(CLIENT_AP_1_KEY, CLIENT_AP_1_IV);
     let alert = (ContentType::Alert, vec![1, 0]);
-    let last = open_all(&mut server_rx, rest);
+    let last = open_all(&mut server_rx, &rest);
     assert_eq!(last, [(APP, b"bye".to_vec()), alert.clone()]);
     feed(&mut c, &seal(&mut server_tx, ContentType::Alert, &alert.1)).unwrap();
     assert!(c.peer_closed());
@@ -183,6 +183,34 @@ fn fails(c: &mut Conn<'_>, bytes: &[u8], error: Error) -> Vec<u8> {
     assert_eq!(c.error(), Some(error));
     assert_eq!(c.recv_ack(0), Err(error));
     drain(c)
+}
+
+#[test]
+fn at_most_32_dummy_change_cipher_specs_are_dropped() {
+    // 31 before the retry and its own: the handshake completes
+    let (mut r, mut s) = buffers();
+    let mut c = start(&mut r, &mut s);
+    for _ in 0..31 {
+        feed(&mut c, &CCS).unwrap();
+    }
+    let (retry, server_hello) = hello_records();
+    feed(&mut c, &retry).unwrap();
+    let _ = drain(&mut c);
+    feed(&mut c, &server_hello).unwrap();
+    feed(
+        &mut c,
+        &flight_records(&mut cipher(SERVER_HS_KEY, SERVER_HS_IV)),
+    )
+    .unwrap();
+    assert!(!c.is_handshaking());
+    // the 33rd is refused
+    let (mut r, mut s) = buffers();
+    let mut c = start(&mut r, &mut s);
+    for _ in 0..32 {
+        feed(&mut c, &CCS).unwrap();
+    }
+    let sent = fails(&mut c, &CCS, Error::UnexpectedMessage);
+    assert_eq!(sent, plain_record(21, &[2, 10]));
 }
 
 #[test]

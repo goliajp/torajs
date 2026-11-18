@@ -125,13 +125,28 @@
         "name": "test-tls13-keyupdate-from-server.py"
       },
       {
-        "name": "test-tls13-large-number-of-extensions.py"
+        "name": "test-tls13-large-number-of-extensions.py",
+        "arguments": [
+          "--supgroup"
+        ],
+        "comment": "--supgroup, the script's own option: the client offers only secp256r1 and the server prefers X25519, so EncryptedExtensions carries supported_groups as RFC 8446 section 4.2.7 says it SHOULD"
       },
       {
         "name": "test-tls13-legacy-version.py"
       },
       {
-        "name": "test-tls13-multiple-ccs-messages.py"
+        "name": "test-tls13-multiple-ccs-messages.py",
+        "arguments": [
+          "-n",
+          "0",
+          "-e",
+          "second CCS before client finished",
+          "-e",
+          "multiple CCS Messages in one TCP packet",
+          "-e",
+          "CH and multiple CCS Messages in one TCP packet"
+        ],
+        "comment": "excluded subtests: RFC 8446 section 5 says a change_cipher_spec received during the handshake MUST simply be dropped, and appendix D.4 lets the client send it, so the server drops a second one (up to 32, a resource bound) where the script expects unexpected_message"
       },
       {
         "name": "test-tls13-no-unknown-groups.py",
@@ -152,9 +167,12 @@
           "-e",
           "secp521r1 in supported_groups and key_share",
           "-e",
-          "x448 in supported_groups and key_share"
+          "x448 in supported_groups and key_share",
+          "--relaxed",
+          "-a",
+          "handshake_failure"
         ],
-        "comment": "excluded subtests: secp521r1 and X448 are not implemented"
+        "comment": "excluded subtests: secp521r1 and X448 are not implemented; --relaxed and -a handshake_failure, the script's own options: RFC 8446 sections 4.2.7 and B.3.1.4 forbid offering or negotiating the obsolete groups but do not require refusing a ClientHello that lists them, so the server ignores them, goes on with a group it accepts and answers handshake_failure when there is none"
       },
       {
         "name": "test-tls13-pkcs-signature.py"
@@ -185,7 +203,78 @@
         "comment": "excluded subtests: FFDHE groups are not implemented; secp521r1 and ECDSA P-521 are not implemented; X448 is not implemented"
       },
       {
-        "name": "test-tls13-shuffled-extentions.py"
+        "name": "test-tls13-shuffled-extentions.py",
+        "arguments": [
+          "-x",
+          "HRR reversed order of known extensions",
+          "-X",
+          "Handshake(server_hello)",
+          "-x",
+          "HRR reversed order of unassigned extensions, ext_ids in range from 52 to 4148",
+          "-X",
+          "Handshake(server_hello)",
+          "-x",
+          "HRR reversed order of unassigned extensions, ext_ids in range from 4149 to 8244",
+          "-X",
+          "Handshake(server_hello)",
+          "-x",
+          "HRR reversed order of unassigned extensions, ext_ids in range from 8245 to 12340",
+          "-X",
+          "Handshake(server_hello)",
+          "-x",
+          "HRR reversed order of unassigned extensions, ext_ids in range from 12341 to 16436",
+          "-X",
+          "Handshake(server_hello)",
+          "-x",
+          "HRR reversed order of unassigned extensions, ext_ids in range from 16437 to 20532",
+          "-X",
+          "Handshake(server_hello)",
+          "-x",
+          "HRR reversed order of unassigned extensions, ext_ids in range from 20533 to 24628",
+          "-X",
+          "Handshake(server_hello)",
+          "-x",
+          "HRR reversed order of unassigned extensions, ext_ids in range from 24629 to 28724",
+          "-X",
+          "Handshake(server_hello)",
+          "-x",
+          "HRR reversed order of unassigned extensions, ext_ids in range from 28725 to 32820",
+          "-X",
+          "Handshake(server_hello)",
+          "-x",
+          "HRR reversed order of unassigned extensions, ext_ids in range from 32821 to 36916",
+          "-X",
+          "Handshake(server_hello)",
+          "-x",
+          "HRR reversed order of unassigned extensions, ext_ids in range from 36917 to 41012",
+          "-X",
+          "Handshake(server_hello)",
+          "-x",
+          "HRR reversed order of unassigned extensions, ext_ids in range from 41013 to 45108",
+          "-X",
+          "Handshake(server_hello)",
+          "-x",
+          "HRR reversed order of unassigned extensions, ext_ids in range from 45109 to 49204",
+          "-X",
+          "Handshake(server_hello)",
+          "-x",
+          "HRR reversed order of unassigned extensions, ext_ids in range from 49205 to 53300",
+          "-X",
+          "Handshake(server_hello)",
+          "-x",
+          "HRR reversed order of unassigned extensions, ext_ids in range from 53301 to 57396",
+          "-X",
+          "Handshake(server_hello)",
+          "-x",
+          "HRR reversed order of unassigned extensions, ext_ids in range from 57397 to 61492",
+          "-X",
+          "Handshake(server_hello)",
+          "-x",
+          "HRR reversed order of unassigned extensions, ext_ids in range from 61493 to 65278",
+          "-X",
+          "Handshake(server_hello)"
+        ],
+        "comment": "expected failures: RFC 8446 section 4.1.2 binds the client to repeat its ClientHello after a HelloRetryRequest, section 4.4.1 allows a stateless HelloRetryRequest and section 4.2 lets extensions appear in any order, so the server does not compare the second ClientHello's extension order with the first and goes on with the handshake where the script expects illegal_parameter"
       },
       {
         "name": "test-tls13-signature-algorithms.py"
@@ -971,7 +1060,14 @@
         "comment": "excluded subtests: the AES-CCM cipher suites are not implemented"
       },
       {
-        "name": "test-tls13-unencrypted-alert.py"
+        "name": "test-tls13-unencrypted-alert.py",
+        "arguments": [
+          "-x",
+          "unencrypted Alert",
+          "-X",
+          "Alert(fatal, unexpected_message)"
+        ],
+        "comment": "expected failure: RFC 8446 section 5.2 says protected records always carry the outer type application_data (23), and section 5 says an unexpected record type MUST be answered with unexpected_message, so a plaintext alert once the handshake keys are in use is refused with unexpected_message"
       },
       {
         "name": "test-tls13-unrecognised-groups.py",

@@ -14,6 +14,8 @@ use crate::registry::NamedGroup;
 pub(super) const CLIENT_HELLO: u8 = 1;
 /// SSL 3.0's version number.
 const SSL3: u16 = 0x0300;
+/// `TLS_FALLBACK_SCSV` (RFC 7507 §2).
+const TLS_FALLBACK_SCSV: u16 = 0x5600;
 
 /// A `ClientHello`, checked for form and for the rules of §4.1.2, §4.2
 /// and §9.2 that a server enforces, with its fields borrowed from the
@@ -34,8 +36,9 @@ impl<'m> ClientHello<'m> {
     ///
     /// Malformed data is a `decode_error`; a `legacy_version` of SSL 3.0
     /// or below (§D.5), or a client that does not offer TLS 1.3 in
-    /// `supported_versions` (§4.2.1), a `protocol_version`; a
-    /// compression method other than null alone an `illegal_parameter`
+    /// `supported_versions` (§4.2.1), a `protocol_version`, or an
+    /// `inappropriate_fallback` when it also signals `TLS_FALLBACK_SCSV`
+    /// (RFC 7507 §3); a compression method other than null alone an `illegal_parameter`
     /// (§4.1.2); the extension rules are those of [`Extensions::read`];
     /// then a missing `supported_groups`, `key_share` or
     /// `signature_algorithms` is a `missing_extension` (§9.2).
@@ -75,8 +78,16 @@ impl<'m> ClientHello<'m> {
         }
 
         let exts = Extensions::read(block)?;
-        if !list_has(exts.versions.ok_or(Error::ProtocolVersion)?, TLS13) {
-            return Err(Error::ProtocolVersion);
+        if !exts.versions.is_some_and(|list| list_has(list, TLS13)) {
+            // a client that does not offer TLS 1.3, the highest version
+            // this server supports, offers a lower one: with the fallback
+            // SCSV it retried below its best on purpose, which RFC 7507 §3
+            // answers with inappropriate_fallback
+            return Err(if list_has(cipher_suites, TLS_FALLBACK_SCSV) {
+                Error::InappropriateFallback
+            } else {
+                Error::ProtocolVersion
+            });
         }
         if compression != [0] {
             return Err(Error::IllegalParameter);

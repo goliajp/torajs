@@ -198,7 +198,8 @@ fn read_flight<'c, H: HashAlgorithm, V: ServerCertVerifier>(
 }
 
 /// A message after the handshake (§4.6). A `KeyUpdate` switches the
-/// server's key at once and, when asked, queues the client's own.
+/// server's key at once and, when asked, writes the client's own and
+/// switches that too, or leaves it waiting for room in the send buffer.
 fn after_handshake<V>(
     state: &mut State<'_, V>,
     link: &mut Link<'_, '_>,
@@ -211,24 +212,16 @@ fn after_handshake<V>(
                 .next_server_key(link.cpu)
                 .ok_or(Error::UnexpectedMessage)?;
             link.rx = Some(rx);
-            link.rx_update_requested = false;
-            // the server's key is new, so a KeyUpdate of the client's not
-            // sent yet must not ask for another; it answers any number of
-            // requests. Otherwise the answer waits for the client's next
-            // application data, so that requests received while the
-            // client is silent get one answer (§4.6.3). After
-            // close_notify the client sends nothing more.
-            if let Some(request) = link.key_update.as_mut() {
-                *request = false;
-            } else if requested && link.closing == Closing::Open {
-                link.answer_due = true;
-            }
+            // the answer goes out now rather than with the client's next
+            // application data, since a server may wait for it before
+            // writing more (§4.6.3); after close_notify the client sends
+            // nothing more
+            link.key_update
+                .received(requested, link.closing == Closing::Open);
+            let cpu = link.cpu;
+            link.key_update
+                .write(&mut link.send, &mut link.tx, || state.next_client_key(cpu))?;
             Ok(())
         }
     }
-}
-
-/// A `KeyUpdate` message; `request` asks the peer for one in return.
-pub(super) const fn key_update_message(request: bool) -> [u8; 5] {
-    [KEY_UPDATE, 0, 0, 1, request as u8]
 }

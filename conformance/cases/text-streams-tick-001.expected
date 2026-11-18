@@ -1,0 +1,15 @@
+e-read 2@4
+e-w1@7
+e-w2@9
+e-read 3@9
+e-read done@10
+e-close@11
+e-closed@11
+d-read0 a@4
+d-w1@7
+d-read €@7
+d-w2@9
+d-w3@11
+d-read �@11
+d-read done@12
+d-close@13

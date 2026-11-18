@@ -10,7 +10,7 @@ pub(super) use crate::conn::{CCS_RECORD, Closing, key_worn_out};
 use crate::alert::AlertDescription;
 use crate::cipher_suite::CipherSuite;
 use crate::client::{ClientHello, ServerFlight};
-use crate::conn::SendBuf;
+use crate::conn::{KeyUpdates, SendBuf};
 use crate::error::Error;
 use crate::key_schedule::{
     ApplicationTrafficSecret, HashAlgorithm, Secret, Suite, Transcript, export_keying_material,
@@ -126,6 +126,13 @@ impl<H: HashAlgorithm> Traffic<H> {
     }
 }
 
+/// How many dummy `change_cipher_spec` records the client drops during
+/// the handshake; the next is an `unexpected_message`. A resource bound,
+/// not an RFC 8446 rule (§5 only says to drop them): a server sends one,
+/// so this stops a peer from keeping the handshake open on records that
+/// cost it nothing. BoringSSL takes the same number.
+pub(super) const MAX_CCS_RECEIVED: u8 = 32;
+
 /// The dummy `change_cipher_spec` of the middlebox compatibility mode
 /// (§D.4).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -144,6 +151,9 @@ pub(super) struct Link<'c, 'b> {
     pub(super) tx: Option<RecordCipher>,
     pub(super) cpu: CpuFeatures,
     pub(super) ccs: Ccs,
+    /// How many dummy `change_cipher_spec` records came in, at most
+    /// [`MAX_CCS_RECEIVED`].
+    pub(super) ccs_received: u8,
     pub(super) suite: Option<CipherSuite>,
     pub(super) group: Option<NamedGroup>,
     pub(super) hello_retried: bool,
@@ -155,13 +165,9 @@ pub(super) struct Link<'c, 'b> {
     /// The longest content of a record the client protects: the server's
     /// `record_size_limit` less the content type byte (RFC 8449 §4).
     pub(super) max_content: usize,
-    /// A `KeyUpdate` to send; `true` when it asks the server for one.
-    pub(super) key_update: Option<bool>,
-    /// The server asked for a `KeyUpdate`, which the client owes before
-    /// its next application data (§4.6.3).
-    pub(super) answer_due: bool,
-    /// The client asked the server to update the key it sends under.
-    pub(super) rx_update_requested: bool,
+    /// The client's `KeyUpdate` waiting for room, and whether it asked
+    /// the server for one.
+    pub(super) key_update: KeyUpdates,
     pub(super) peer_closed: bool,
     pub(super) closing: Closing,
     /// The alert for the error that failed the connection, not sent yet.
@@ -178,6 +184,7 @@ impl<'b> Link<'_, 'b> {
             tx: None,
             cpu,
             ccs: if compatibility { Ccs::Due } else { Ccs::Done },
+            ccs_received: 0,
             suite: None,
             group: None,
             hello_retried: false,
@@ -185,9 +192,7 @@ impl<'b> Link<'_, 'b> {
             peer_record_size_limit: None,
             peer_signature_scheme: None,
             max_content: MAX_PLAINTEXT_LEN,
-            key_update: None,
-            answer_due: false,
-            rx_update_requested: false,
+            key_update: KeyUpdates::new(),
             peer_closed: false,
             closing: Closing::Open,
             alert_due: None,

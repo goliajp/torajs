@@ -1,0 +1,31 @@
+basic s[61 e9] | done
+split-3 s[20ac] | done
+split-4 s[d83d de00] | done
+bom-split s[61] | done
+bom-keep s[feff 61] | done
+bom-late s[61] | s[feff] | done
+bom-only-first s[feff 62] | done
+flush-incomplete s[61] | s[fffd] | done
+flush-incomplete-fatal s[61] | rerr TypeError
+invalid s[61 fffd 62] | done
+invalid-fatal s[61] | rerr TypeError
+not-buffer-string rerr TypeError
+not-buffer-undefined rerr TypeError
+not-buffer-null rerr TypeError
+not-buffer-array rerr TypeError
+arraybuffer-dataview-u16 s[68 69] | s[69] | s[6b 6a] | done
+empty-chunks s[61] | done
+utf16le-split s[61] | s[62] | done
+utf16le-odd-flush s[61] | s[fffd] | done
+utf16le-pair-split s[d83d de00] | done
+sjis-split s[3042] | done
+label "UTF8" utf-8 false false
+label " utf-16le " utf-16le false false
+label "latin1" windows-1252 false false
+label "sjis" shift_jis false false
+label "replacement" RangeError
+label "bogus" RangeError
+label "" RangeError
+options 5 TypeError
+flags true true true
+order label / fatal / ignoreBOM

@@ -1,0 +1,13 @@
+function function
+encoding,readable,writable / encoding,fatal,ignoreBOM,readable,writable
+[object TextEncoderStream] [object TextDecoderStream]
+0 0 TextEncoderStream
+brand TypeError
+brand TypeError
+call TypeError
+call TypeError
+clone DataCloneError
+clone DataCloneError
+same true true
+locked true false
+enc 1 | enc 3 | dec 1 | dec 1

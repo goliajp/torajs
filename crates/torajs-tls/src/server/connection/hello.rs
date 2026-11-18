@@ -16,6 +16,7 @@ use crate::error::Error;
 use crate::key_schedule::{EarlySecret, HashAlgorithm, Suite, Transcript};
 use crate::record::{ContentType, HEADER_LEN, MAX_PLAINTEXT_LEN, RecordHeader};
 use crate::registry::{NamedGroup, SignatureScheme};
+use crate::server::client_auth::sealed::{Hook, Running};
 use crate::server::client_hello::ClientHello;
 use crate::server::key_exchange;
 use crate::server::messages::{self, Answers, Hello};
@@ -32,6 +33,7 @@ struct Choice<'c> {
 pub(super) fn client_hello(
     state: &mut State,
     link: &mut Link<'_, '_>,
+    auth: &mut dyn Hook,
     message: &[u8],
 ) -> Result<(), Error> {
     let hello = ClientHello::parse(message)?;
@@ -40,12 +42,47 @@ pub(super) fn client_hello(
         link.skip_early = Some(MAX_EARLY_DATA_SKIPPED);
     }
     *state = match mem::replace(state, State::Failed(Error::UnexpectedMessage)) {
-        State::Hello => first(link, &hello, message)?,
-        State::Retried256(r) => State::Finished256(second(r, link, &hello, message)?),
-        State::Retried384(r) => State::Finished384(second(r, link, &hello, message)?),
+        State::Hello => first(link, auth, &hello, message)?,
+        State::Retried256(r) => {
+            let answered = second(r, link, auth, &hello, message)?;
+            await256(auth, answered)
+        }
+        State::Retried384(r) => {
+            let answered = second(r, link, auth, &hello, message)?;
+            await384(auth, answered)
+        }
         _ => return Err(Error::UnexpectedMessage),
     };
     Ok(())
+}
+
+/// The server's flight went out: what it keeps until the client's
+/// `Finished`, and the transcript after the flight when it asked for a
+/// client certificate.
+type Answered<H> = (AwaitFinished<H>, Option<Transcript<H>>);
+
+/// The state after the server's flight under SHA-256: waiting for the
+/// client's certificate when one was asked for, which then takes the
+/// transcript, else for its `Finished`.
+fn await256(auth: &mut dyn Hook, (awaited, transcript): Answered<Sha256>) -> State {
+    match transcript {
+        Some(t) => {
+            auth.begin(Running::Sha256(t));
+            State::ClientAuth256(awaited)
+        }
+        None => State::Finished256(awaited),
+    }
+}
+
+/// As [`await256`], under SHA-384.
+fn await384(auth: &mut dyn Hook, (awaited, transcript): Answered<Sha384>) -> State {
+    match transcript {
+        Some(t) => {
+            auth.begin(Running::Sha384(t));
+            State::ClientAuth384(awaited)
+        }
+        None => State::Finished384(awaited),
+    }
 }
 
 fn choose<'c>(link: &Link<'c, '_>, hello: &ClientHello<'_>) -> Result<Choice<'c>, Error> {
@@ -57,7 +94,12 @@ fn choose<'c>(link: &Link<'c, '_>, hello: &ClientHello<'_>) -> Result<Choice<'c>
 
 /// The first `ClientHello`: the server's flight when the client sent a
 /// usable key share, else a `HelloRetryRequest`.
-fn first(link: &mut Link<'_, '_>, hello: &ClientHello<'_>, message: &[u8]) -> Result<State, Error> {
+fn first(
+    link: &mut Link<'_, '_>,
+    auth: &mut dyn Hook,
+    hello: &ClientHello<'_>,
+    message: &[u8],
+) -> Result<State, Error> {
     let suite = negotiate::suite(&link.config, hello)?;
     let choice = choose(link, hello)?;
     let key = negotiate::key(&link.config, hello)?;
@@ -66,17 +108,15 @@ fn first(link: &mut Link<'_, '_>, hello: &ClientHello<'_>, message: &[u8]) -> Re
             let mut transcript = Transcript::<Sha256>::new();
             transcript.update(message);
             let suite = suite_of(suite)?;
-            State::Finished256(respond(
-                link, transcript, suite, hello, &choice, group, peer,
-            )?)
+            let answered = respond(link, auth, transcript, suite, hello, &choice, group, peer)?;
+            await256(auth, answered)
         }
         (KeyChoice::Share(group, peer), HashId::Sha384) => {
             let mut transcript = Transcript::<Sha384>::new();
             transcript.update(message);
             let suite = suite_of(suite)?;
-            State::Finished384(respond(
-                link, transcript, suite, hello, &choice, group, peer,
-            )?)
+            let answered = respond(link, auth, transcript, suite, hello, &choice, group, peer)?;
+            await384(auth, answered)
         }
         (KeyChoice::Retry(group), HashId::Sha256) => {
             State::Retried256(retry(link, suite_of(suite)?, group, hello, message)?)
@@ -112,7 +152,7 @@ fn retry<H: HashAlgorithm>(
     let mut len = plain_record(room, &mut transcript, |w| {
         messages::server_hello(w, &request)
     })?;
-    len += compat_ccs(&mut link.ccs_sent, hello, &mut room[len..])?;
+    len += compat_ccs(&mut link.ccs_sent, &mut room[len..])?;
     link.send.commit(len);
     link.hello_retried = true;
     link.suite = Some(suite.cipher_suite());
@@ -135,9 +175,10 @@ fn retry<H: HashAlgorithm>(
 fn second<H: HashAlgorithm>(
     retried: Retried<H>,
     link: &mut Link<'_, '_>,
+    auth: &dyn Hook,
     hello: &ClientHello<'_>,
     message: &[u8],
-) -> Result<AwaitFinished<H>, Error> {
+) -> Result<Answered<H>, Error> {
     if hello.session_id != retried.session_id() {
         return Err(Error::IllegalParameter);
     }
@@ -157,22 +198,26 @@ fn second<H: HashAlgorithm>(
     let choice = choose(link, hello)?;
     link.skip_early = None;
     transcript.update(message);
-    respond(link, transcript, suite, hello, &choice, group, peer)
+    respond(link, auth, transcript, suite, hello, &choice, group, peer)
 }
 
 /// Writes the `ServerHello` in a record of its own, the dummy
 /// `change_cipher_spec` when due, and the server's flight under its
-/// handshake traffic key; installs the server's application traffic key
-/// and the client's handshake traffic key.
+/// handshake traffic key, with a `CertificateRequest` when `auth` asks
+/// for one; installs the server's application traffic key and the
+/// client's handshake traffic key.
+// the parts of one answer, each from a different step of the handshake
+#[allow(clippy::too_many_arguments)]
 fn respond<'c, H: HashAlgorithm>(
     link: &mut Link<'c, '_>,
+    auth: &dyn Hook,
     mut transcript: Transcript<H>,
     suite: Suite<H>,
     hello: &ClientHello<'_>,
     choice: &Choice<'c>,
     group: NamedGroup,
     peer: &[u8],
-) -> Result<AwaitFinished<H>, Error> {
+) -> Result<Answered<H>, Error> {
     let mut random = [0u8; 32];
     link.drbg.fill_bytes(&mut random);
     let (public, shared) = key_exchange::agree(group, peer, &mut link.drbg)?;
@@ -192,7 +237,7 @@ fn respond<'c, H: HashAlgorithm>(
     let mut len = plain_record(room, &mut transcript, |w| {
         messages::server_hello(w, &server_hello)
     })?;
-    len += compat_ccs(&mut link.ccs_sent, hello, &mut room[len..])?;
+    len += compat_ccs(&mut link.ccs_sent, &mut room[len..])?;
 
     let handshake = EarlySecret::<H>::new().into_handshake_secret(shared.as_bytes());
     let hello_hash = transcript.hash();
@@ -206,6 +251,7 @@ fn respond<'c, H: HashAlgorithm>(
             server_name: hello.server_name().is_some(),
             alpn: choice.alpn,
             record_size_limit: hello.record_size_limit().is_some(),
+            groups: Some(link.config.groups()).filter(|g| g.first() != Some(&group)),
         },
         finished_key: server_hs.finished_key(),
     };
@@ -215,6 +261,7 @@ fn respond<'c, H: HashAlgorithm>(
         link.max_content,
         &mut transcript,
         &flight,
+        auth,
         &mut link.drbg,
     )?;
 
@@ -230,11 +277,12 @@ fn respond<'c, H: HashAlgorithm>(
     link.tx = Some(traffic.server.traffic_key(suite).record_cipher(link.cpu));
     link.rx = Some(client_hs.traffic_key(suite).record_cipher(link.cpu));
     settle(link, hello, choice, suite.cipher_suite(), group);
-    Ok(AwaitFinished {
+    let awaited = AwaitFinished {
         finished_key: client_hs.finished_key(),
         finished_hash,
         traffic,
-    })
+    };
+    Ok((awaited, (auth.request_len() != 0).then_some(transcript)))
 }
 
 /// Keeps what the handshake settled, for the accessors.
@@ -279,10 +327,12 @@ fn plain_record<H: HashAlgorithm>(
 }
 
 /// Writes the dummy `change_cipher_spec` right after the server's first
-/// handshake message when the client asked for the middlebox
-/// compatibility mode with a non-empty `legacy_session_id` (§D.4).
-fn compat_ccs(sent: &mut bool, hello: &ClientHello<'_>, room: &mut [u8]) -> Result<usize, Error> {
-    if *sent || hello.session_id.is_empty() {
+/// handshake message, whatever the client's `legacy_session_id`: §D.4
+/// lets either side send it during the handshake, and §5 has the client
+/// drop it, so it costs six bytes and keeps middleboxes that expect it
+/// from cutting the connection.
+fn compat_ccs(sent: &mut bool, room: &mut [u8]) -> Result<usize, Error> {
+    if *sent {
         return Ok(0);
     }
     room.get_mut(..CCS_RECORD.len())

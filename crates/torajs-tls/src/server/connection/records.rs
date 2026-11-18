@@ -4,12 +4,13 @@
 use core::ops::Range;
 
 use super::handshake;
-use super::state::{Link, State};
+use super::state::{Link, MAX_CCS_RECEIVED, State};
 use crate::alert::{Alert, AlertDescription, AlertLevel};
 use crate::codec::split_handshake_message;
 use crate::conn::{Closing, RecvBuf, key_worn_out};
 use crate::error::Error;
 use crate::record::{ContentType, HEADER_LEN, RecordHeader};
+use crate::server::client_auth::sealed::Hook;
 
 /// Processes the record at the start of the unprocessed bytes. `false`
 /// when there is nothing to process: no whole record yet, application
@@ -18,6 +19,7 @@ pub(super) fn step<'c>(
     state: &mut State,
     link: &mut Link<'c, '_>,
     recv: &mut RecvBuf<'_>,
+    auth: &mut dyn Hook,
 ) -> Result<bool, Error> {
     if link.peer_closed || !recv.plain.is_empty() {
         return Ok(false);
@@ -46,6 +48,10 @@ pub(super) fn step<'c>(
         if recv.buf[record_end - 1] != 1 {
             return Err(Error::BadChangeCipherSpec);
         }
+        if link.ccs_received == MAX_CCS_RECEIVED {
+            return Err(Error::UnexpectedMessage);
+        }
+        link.ccs_received += 1;
         recv.skip_record(record_end);
         return Ok(true);
     }
@@ -62,7 +68,7 @@ pub(super) fn step<'c>(
     match content_type {
         ContentType::Handshake => {
             recv.append_handshake(content, record_end);
-            handshake_messages(state, link, recv)?;
+            handshake_messages(state, link, recv, auth)?;
         }
         ContentType::Alert => {
             let alert = Alert::parse(&recv.buf[content])?;
@@ -139,6 +145,7 @@ fn handshake_messages(
     state: &mut State,
     link: &mut Link<'_, '_>,
     recv: &mut RecvBuf<'_>,
+    auth: &mut dyn Hook,
 ) -> Result<(), Error> {
     while let Some((message, _)) = split_handshake_message(&recv.buf[..recv.hs]) {
         let len = message.len();
@@ -146,7 +153,7 @@ fn handshake_messages(
         if len != recv.hs && handshake::ends_record(state, message[0]) {
             return Err(Error::UnexpectedMessage);
         }
-        handshake::read(state, link, message)?;
+        handshake::read(state, link, auth, message)?;
         recv.consume_handshake(len);
     }
     Ok(())
@@ -174,11 +181,10 @@ fn request_update_if_worn(state: &State, link: &mut Link<'_, '_>) {
     };
     if state.is_traffic()
         && link.closing == Closing::Open
-        && !link.rx_update_requested
+        && !link.key_update.rx_requested
         && key_worn_out(rx, suite.aead())
     {
-        link.key_update = Some(true);
-        link.rx_update_requested = true;
+        link.key_update.ask(true);
     }
 }
 
@@ -205,17 +211,12 @@ pub(super) fn flush(state: &mut State, link: &mut Link<'_, '_>) -> Result<(), Er
     if !state.is_traffic() {
         return Ok(());
     }
-    if let Some(request) = link.key_update {
-        let message = handshake::key_update_message(request);
-        if !link
-            .send
-            .put(link.tx.as_mut(), ContentType::Handshake, &message)?
-        {
-            return Ok(());
-        }
-        link.key_update = None;
-        link.answer_due = false;
-        link.tx = state.next_key(false, link.cpu);
+    let cpu = link.cpu;
+    if !link
+        .key_update
+        .write(&mut link.send, &mut link.tx, || state.next_key(false, cpu))?
+    {
+        return Ok(());
     }
     if link.closing == Closing::Due {
         let alert = Alert::new(AlertLevel::Warning, AlertDescription::CloseNotify).encode();

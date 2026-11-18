@@ -7,8 +7,10 @@ use crate::cipher_suite::CipherSuite;
 use crate::conn::Closing;
 use crate::error::Error;
 use crate::registry::{NamedGroup, SignatureScheme};
+use crate::server::client_auth::ClientAuth;
+use crate::server::client_auth::sealed::Hook;
 
-impl<'c> Connection<'c, '_> {
+impl<'c, A: ClientAuth> Connection<'c, '_, A> {
     /// Whether the handshake is still going on: until the client's
     /// `Finished` checked out.
     #[must_use]
@@ -79,6 +81,16 @@ impl<'c> Connection<'c, '_> {
     #[must_use]
     pub const fn signature_scheme(&self) -> Option<SignatureScheme> {
         self.link.signature_scheme
+    }
+
+    /// The scheme of the client's `CertificateVerify`, once the
+    /// handshake is complete: `Some` exactly when the client
+    /// authenticated with a certificate the verifier accepted, which
+    /// only a connection made with
+    /// [`with_client_check`](Connection::with_client_check) asks for.
+    #[must_use]
+    pub fn peer_signature_scheme(&self) -> Option<SignatureScheme> {
+        self.auth.peer_scheme()
     }
 
     /// The ALPN protocol the server chose, as listed in its

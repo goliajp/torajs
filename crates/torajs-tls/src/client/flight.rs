@@ -253,10 +253,10 @@ impl<'c, H: HashAlgorithm, V: ServerCertVerifier> ServerFlight<'c, H, V> {
     /// - `CertificateRequest` (§4.3.2): [`Error::DecodeError`] for
     ///   malformed data or a `certificate_request_context` that is not
     ///   empty, which the handshake does not allow (post-handshake
-    ///   authentication, §4.6.2, is not handled by this release);
-    ///   [`Error::MissingExtension`] without `signature_algorithms`;
-    ///   [`Error::IllegalParameter`] for an extension defined for other
-    ///   messages or listed twice.
+    ///   authentication, §4.6.2, is not handled by this release),
+    ///   or an extension listed twice; [`Error::MissingExtension`]
+    ///   without `signature_algorithms`; [`Error::IllegalParameter`] for
+    ///   an extension defined for other messages.
     /// - `Certificate` (§4.4.2): [`Error::DecodeError`] for an empty list
     ///   or certificate; [`Error::IllegalParameter`] for a non-empty
     ///   `certificate_request_context`; [`Error::UnsupportedExtension`]

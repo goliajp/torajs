@@ -10,8 +10,11 @@ mod conn;
 #[path = "common/server.rs"]
 mod server;
 
-use conn::{read_all, write};
-use server::{Buffers, Kind, client_config, pump, server_config, server_read, server_write};
+use conn::{drain, feed, read_all, write};
+use server::{
+    Buffers, Kind, client_config, drain_server, feed_server, pump, server_config, server_read,
+    server_write,
+};
 use torajs_tls::client::KeyUpdateRequest;
 use torajs_tls::{AlertDescription, CipherSuite, Error, NamedGroup, SignatureScheme};
 
@@ -312,4 +315,48 @@ fn a_tampered_client_record_is_refused_with_bad_record_mac() {
         Err(("client", Error::PeerAlert(AlertDescription::BadRecordMac)))
     );
     assert!(s.read_plain().is_empty() && s.recv_buf().is_empty());
+}
+
+/// The length of the record at the start of `bytes`, header included.
+fn record_len(bytes: &[u8]) -> usize {
+    5 + usize::from(u16::from_be_bytes([bytes[3], bytes[4]]))
+}
+
+#[test]
+fn the_dummy_change_cipher_spec_follows_the_first_server_message() {
+    const CCS: [u8; 6] = [20, 3, 3, 0, 1, 1];
+    // with and without a legacy_session_id (§D.4), with and without a
+    // HelloRetryRequest; the client drops it either way (§5)
+    for compat in [true, false] {
+        for retry in [false, true] {
+            let mut b = Buffers::new();
+            let client = client_config()
+                .with_groups(&[NamedGroup::X25519, NamedGroup::Secp256r1])
+                .unwrap()
+                .with_middlebox_compatibility(compat);
+            let mut server = server_config(Kind::P256);
+            if retry {
+                server = server.with_groups(&[NamedGroup::Secp256r1]).unwrap();
+            }
+            let (mut c, mut s) = b.connect(client, server);
+            feed_server(&mut s, &drain(&mut c)).unwrap();
+            let out = drain_server(&mut s);
+            let first = record_len(&out);
+            assert_eq!(out[0], 22, "{compat} {retry}");
+            assert_eq!(out[first..first + 6], CCS, "{compat} {retry}");
+            feed(&mut c, &out).unwrap();
+            if retry {
+                // only once: the ServerHello is followed by the protected
+                // records
+                feed_server(&mut s, &drain(&mut c)).unwrap();
+                let out = drain_server(&mut s);
+                let first = record_len(&out);
+                assert_eq!((out[0], out[first]), (22, 23), "{compat}");
+                feed(&mut c, &out).unwrap();
+            }
+            pump(&mut c, &mut s).unwrap();
+            assert!(!c.is_handshaking() && !s.is_handshaking());
+            assert_eq!(c.hello_retried(), retry);
+        }
+    }
 }

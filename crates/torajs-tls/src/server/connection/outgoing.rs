@@ -8,8 +8,9 @@ use crate::client::KeyUpdateRequest;
 use crate::conn::{Closing, key_worn_out};
 use crate::error::Error;
 use crate::record::{ContentType, HEADER_LEN};
+use crate::server::client_auth::ClientAuth;
 
-impl Connection<'_, '_> {
+impl<A: ClientAuth> Connection<'_, '_, A> {
     /// Room for application data to send, in the send buffer: write up to
     /// its length, then call [`encrypt_in_place`](Self::encrypt_in_place)
     /// before any call that may write into the send buffer, each of which
@@ -20,8 +21,11 @@ impl Connection<'_, '_> {
     /// waits for room.
     ///
     /// Before handing out room under a key that nears its limit (§5.5),
-    /// or when the client asked for a `KeyUpdate` (§4.6.3), the server
-    /// sends one and switches to the next key.
+    /// the server sends a `KeyUpdate` and switches to the next key. The
+    /// one answering a client's request (§4.6.3) does not wait for this:
+    /// it is written as the request is read, by
+    /// [`recv_ack`](Self::recv_ack) or [`read_ack`](Self::read_ack), and
+    /// only waits for room in the send buffer.
     ///
     /// # Errors
     ///
@@ -55,11 +59,11 @@ impl Connection<'_, '_> {
             (&self.link.tx, self.link.suite),
             (Some(tx), Some(suite)) if key_worn_out(tx, suite.aead())
         );
-        if worn || self.link.answer_due {
-            self.link.key_update.get_or_insert(false);
+        if worn {
+            self.link.key_update.due.get_or_insert(false);
         }
         self.flush()?;
-        let max = if self.link.key_update.is_some() {
+        let max = if self.link.key_update.due.is_some() {
             0
         } else {
             let room = self.link.send.room().len();
@@ -165,10 +169,9 @@ impl Connection<'_, '_> {
     pub fn key_update(&mut self, request: KeyUpdateRequest) -> Result<(), Error> {
         self.check_writable()?;
         self.link.offer = None;
-        let request_peer = request == KeyUpdateRequest::Requested;
-        let request = self.link.key_update.unwrap_or(false) || request_peer;
-        self.link.key_update = Some(request);
-        self.link.rx_update_requested |= request_peer;
+        self.link
+            .key_update
+            .ask(request == KeyUpdateRequest::Requested);
         self.flush()
     }
 

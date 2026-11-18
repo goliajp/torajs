@@ -10,7 +10,7 @@ use flight::{
     trace_config, trace_flight,
 };
 use torajs_tls::client::{ClientConfig, Progress, ServerCertVerifier, ServerFlight};
-use torajs_tls::{AlertDescription, Error, SignatureScheme};
+use torajs_tls::{AlertDescription, Error, Rejection, SignatureScheme};
 
 /// Extensions as (type, data) pairs.
 type Exts<'a> = &'a [(u16, &'a [u8])];
@@ -176,11 +176,9 @@ fn a_certificate_request_is_checked_and_joins_the_transcript() {
     let cases: [(Exts<'_>, Error); 7] = [
         (&[], Error::MissingExtension),
         (&[(47, b"")], Error::MissingExtension),
-        (&[(13, schemes), (13, schemes)], Error::IllegalParameter),
-        (
-            &[(47, b""), (13, schemes), (47, b"")],
-            Error::IllegalParameter,
-        ),
+        // listed twice: decode_error, as the server answers a ClientHello
+        (&[(13, schemes), (13, schemes)], Error::DecodeError),
+        (&[(47, b""), (13, schemes), (47, b"")], Error::DecodeError),
         (&[(13, schemes), (51, b"")], Error::IllegalParameter),
         (&[(13, &[0, 0])], Error::DecodeError),
         (&[(13, &[0, 3, 8, 4, 0])], Error::DecodeError),
@@ -310,11 +308,21 @@ fn the_end_entity_must_parse_suit_tls_and_satisfy_the_verifier() {
     ] {
         certificate_refused(
             trace_config(),
-            Refuse(error),
+            Refuse(error.into()),
             &ok,
             Error::Certificate(error),
         );
     }
+}
+
+#[test]
+fn verifier_names_the_alert() {
+    let ok = certificate(b"", &[(&trace_cert(), b"")]);
+    let denied = Rejection::with_alert(AlertDescription::AccessDenied).unwrap();
+    let error = Error::CertificateRejected(AlertDescription::AccessDenied);
+    certificate_refused(trace_config(), Refuse(denied), &ok, error);
+    assert_eq!(error.alert(), Some(AlertDescription::AccessDenied));
+    assert_eq!(Error::from(denied), error);
 }
 
 #[test]

@@ -417,6 +417,7 @@ mod streams_transform_src;
 mod streams_writable_api_src;
 mod streams_writable_src;
 mod structured_clone_src;
+mod text_streams_src;
 pub(crate) mod url;
 mod url_hidden;
 mod url_init;

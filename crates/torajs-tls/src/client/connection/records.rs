@@ -3,8 +3,8 @@
 
 use core::ops::Range;
 
-use super::handshake::{self, key_update_message};
-use super::state::{Closing, Link, State, key_worn_out};
+use super::handshake;
+use super::state::{Closing, Link, MAX_CCS_RECEIVED, State, key_worn_out};
 use crate::alert::{Alert, AlertDescription, AlertLevel};
 use crate::client::ServerCertVerifier;
 use crate::codec::split_handshake_message;
@@ -39,7 +39,7 @@ pub(super) fn step<'c, V: ServerCertVerifier>(
         if recv.hs != 0 {
             return Err(Error::UnexpectedMessage);
         }
-        change_cipher_spec(state, &header, recv.buf[record_end - 1])?;
+        change_cipher_spec(state, link, &header, recv.buf[record_end - 1])?;
         recv.skip_record(record_end);
         return Ok(true);
     }
@@ -119,9 +119,10 @@ fn handshake_messages<'c, V: ServerCertVerifier>(
 }
 
 /// A dummy `change_cipher_spec` is dropped from the first `ClientHello`
-/// up to the server's `Finished`; any other is refused (§5).
+/// up to the server's `Finished`, 32 at most; any other is refused (§5).
 fn change_cipher_spec<V>(
     state: &State<'_, V>,
+    link: &mut Link<'_, '_>,
     header: &RecordHeader,
     byte: u8,
 ) -> Result<(), Error> {
@@ -132,6 +133,10 @@ fn change_cipher_spec<V>(
     if byte != 1 {
         return Err(Error::BadChangeCipherSpec);
     }
+    if link.ccs_received == MAX_CCS_RECEIVED {
+        return Err(Error::UnexpectedMessage);
+    }
+    link.ccs_received += 1;
     Ok(())
 }
 
@@ -161,11 +166,10 @@ fn request_update_if_worn<V>(state: &State<'_, V>, link: &mut Link<'_, '_>) {
     };
     if state.is_traffic()
         && link.closing == Closing::Open
-        && !link.rx_update_requested
+        && !link.key_update.rx_requested
         && key_worn_out(rx, suite.aead())
     {
-        link.key_update = Some(true);
-        link.rx_update_requested = true;
+        link.key_update.ask(true);
     }
 }
 
@@ -198,17 +202,12 @@ pub(super) fn flush<V>(state: &mut State<'_, V>, link: &mut Link<'_, '_>) -> Res
     if !state.is_traffic() {
         return Ok(());
     }
-    if let Some(request) = link.key_update {
-        let message = key_update_message(request);
-        if !link
-            .send
-            .put(link.tx.as_mut(), ContentType::Handshake, &message)?
-        {
-            return Ok(());
-        }
-        link.key_update = None;
-        link.answer_due = false;
-        link.tx = state.next_client_key(link.cpu);
+    let cpu = link.cpu;
+    if !link
+        .key_update
+        .write(&mut link.send, &mut link.tx, || state.next_client_key(cpu))?
+    {
+        return Ok(());
     }
     if link.closing == Closing::Due {
         let alert = Alert::new(AlertLevel::Warning, AlertDescription::CloseNotify).encode();

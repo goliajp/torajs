@@ -1,14 +1,16 @@
 //! What the client and the server connection share: the two buffers
 //! they borrow, the dummy `change_cipher_spec` record, the closing state
-//! of the sending side, when a record key is worn out, and how the
-//! peer's `Certificate` and `CertificateVerify` are read and what a
-//! `CertificateVerify` signature covers.
+//! of the sending side, its own `KeyUpdate`, when a record key is worn
+//! out, and how the peer's `Certificate` and `CertificateVerify` are
+//! read and what a `CertificateVerify` signature covers.
 
 mod buffers;
 pub(crate) mod cert_verify;
 pub(crate) mod certificate;
+mod key_update;
 
 pub(crate) use buffers::{RecvBuf, SendBuf};
+pub(crate) use key_update::KeyUpdates;
 
 use crate::codec::Reader;
 use crate::error::Error;

@@ -9,7 +9,7 @@ use super::super::rng::Drbg;
 use crate::alert::AlertDescription;
 use crate::cipher_suite::CipherSuite;
 use crate::client::{MAX_NAME_LEN, RANDOM_LEN};
-use crate::conn::{Closing, SendBuf};
+use crate::conn::{Closing, KeyUpdates, SendBuf};
 use crate::error::Error;
 use crate::key_schedule::{
     ApplicationTrafficSecret, FinishedKey, HashAlgorithm, Secret, Suite, Transcript,
@@ -30,6 +30,12 @@ pub(super) enum State {
     /// expected, under SHA-256 or SHA-384.
     Retried256(Retried<Sha256>),
     Retried384(Retried<Sha384>),
+    /// The server's flight went out with a `CertificateRequest`; the
+    /// client's `Certificate`, and `CertificateVerify` when it sends a
+    /// certificate, are expected before its `Finished`. How far they came
+    /// is the connection's client authentication to tell.
+    ClientAuth256(AwaitFinished<Sha256>),
+    ClientAuth384(AwaitFinished<Sha384>),
     /// The server's flight went out; the client's `Finished` is expected.
     Finished256(AwaitFinished<Sha256>),
     Finished384(AwaitFinished<Sha384>),
@@ -46,6 +52,7 @@ impl State {
         match self {
             State::Hello => "Hello",
             State::Retried256(_) | State::Retried384(_) => "Retried",
+            State::ClientAuth256(_) | State::ClientAuth384(_) => "ClientAuth",
             State::Finished256(_) | State::Finished384(_) => "Finished",
             State::Traffic256(_) | State::Traffic384(_) => "Traffic",
             State::Failed(_) => "Failed",
@@ -62,6 +69,8 @@ impl State {
             State::Hello
                 | State::Retried256(_)
                 | State::Retried384(_)
+                | State::ClientAuth256(_)
+                | State::ClientAuth384(_)
                 | State::Finished256(_)
                 | State::Finished384(_)
         )
@@ -74,6 +83,8 @@ impl State {
             self,
             State::Retried256(_)
                 | State::Retried384(_)
+                | State::ClientAuth256(_)
+                | State::ClientAuth384(_)
                 | State::Finished256(_)
                 | State::Finished384(_)
         )
@@ -121,7 +132,10 @@ impl<H: HashAlgorithm> Retried<H> {
 
 /// What the server keeps until the client's `Finished`: the key that
 /// checks it and the transcript hash it covers (up to the server's
-/// `Finished`), and the application secrets already derived.
+/// `Finished`, or up to the client's `CertificateVerify` or `Certificate`
+/// once client authentication hands it over), and the application
+/// secrets already derived, which depend on the transcript up to the
+/// server's `Finished` only (§7.1).
 pub(super) struct AwaitFinished<H: HashAlgorithm> {
     pub(super) finished_key: FinishedKey<H>,
     pub(super) finished_hash: H::Output,
@@ -156,6 +170,13 @@ impl<H: HashAlgorithm> Traffic<H> {
 /// record, as BoringSSL takes.
 pub(super) const MAX_EARLY_DATA_SKIPPED: usize = 1 << 14;
 
+/// How many dummy `change_cipher_spec` records the server drops during
+/// the handshake; the next is an `unexpected_message`. A resource bound,
+/// not an RFC 8446 rule (§5 only says to drop them): a client sends one,
+/// so this stops a peer from keeping the handshake open on records that
+/// cost it nothing. BoringSSL takes the same number.
+pub(super) const MAX_CCS_RECEIVED: u8 = 32;
+
 /// Everything beside the state: the configuration and the generator,
 /// the send buffer, the record keys of both directions, and what was
 /// settled or is still to be sent.
@@ -172,6 +193,9 @@ pub(super) struct Link<'c, 'b> {
     /// The dummy `change_cipher_spec` of the middlebox compatibility mode
     /// went out (§D.4).
     pub(super) ccs_sent: bool,
+    /// How many dummy `change_cipher_spec` records came in, at most
+    /// [`MAX_CCS_RECEIVED`].
+    pub(super) ccs_received: u8,
     pub(super) suite: Option<CipherSuite>,
     pub(super) group: Option<NamedGroup>,
     pub(super) hello_retried: bool,
@@ -183,13 +207,9 @@ pub(super) struct Link<'c, 'b> {
     pub(super) peer_record_size_limit: Option<u16>,
     /// The longest content of a record the server protects.
     pub(super) max_content: usize,
-    /// A `KeyUpdate` to send; `true` when it asks the client for one.
-    pub(super) key_update: Option<bool>,
-    /// The client asked for a `KeyUpdate`, owed before the server's next
-    /// application data (§4.6.3).
-    pub(super) answer_due: bool,
-    /// The server asked the client to update the key it sends under.
-    pub(super) rx_update_requested: bool,
+    /// The server's `KeyUpdate` waiting for room, and whether it asked
+    /// the client for one.
+    pub(super) key_update: KeyUpdates,
     pub(super) peer_closed: bool,
     pub(super) closing: Closing,
     /// The alert for the error that failed the connection, not sent yet.
@@ -214,6 +234,7 @@ impl<'c, 'b> Link<'c, 'b> {
             skip_early: None,
             cpu,
             ccs_sent: false,
+            ccs_received: 0,
             suite: None,
             group: None,
             hello_retried: false,
@@ -223,9 +244,7 @@ impl<'c, 'b> Link<'c, 'b> {
             server_name_len: 0,
             peer_record_size_limit: None,
             max_content: MAX_PLAINTEXT_LEN,
-            key_update: None,
-            answer_due: false,
-            rx_update_requested: false,
+            key_update: KeyUpdates::new(),
             peer_closed: false,
             closing: Closing::Open,
             alert_due: None,
