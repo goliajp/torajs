@@ -104,34 +104,44 @@ fn run(args: &Args) -> Result<(), String> {
         let (sock, peer) = listener.accept().map_err(io_err)?;
         served += 1;
         println!("connection: {served} from {peer}");
-        sock.set_read_timeout(Some(READ_TIMEOUT)).map_err(io_err)?;
-        let (mut recv, mut send) = (
-            vec![0u8; RECV_BUFFER_LEN],
-            vec![0u8; RECOMMENDED_BUFFER_LEN],
-        );
-        let conn = Connection::new(
-            config,
-            &mut entropy,
-            CpuFeatures::compile_time(),
-            &mut recv,
-            &mut send,
-        )
-        .map_err(tls)?;
-        let mut link = Link { conn, sock };
-        match serve(&mut link, args.echo) {
+        match connection(config, &mut entropy, sock, args.echo)? {
             Ok(line) => println!("request: {line}"),
-            Err(why) => {
-                // the connection has failed already; the alert goes out if
-                // it can
-                if link.flush().is_ok() && link.conn.error().is_some() {
-                    linger(&mut link.sock);
-                }
-                println!("error: {why}");
-            }
+            Err(why) => println!("error: {why}"),
         }
         io::stdout().flush().map_err(io_err)?;
     }
     Ok(())
+}
+
+/// Serves one connection on `sock`: the request line, or why the
+/// connection failed, after its alert went out if it could. The outer
+/// error stops the server.
+fn connection(
+    config: ServerConfig<'_>,
+    entropy: &mut impl EntropySource,
+    sock: TcpStream,
+    echo: bool,
+) -> Result<Result<String, String>, String> {
+    sock.set_read_timeout(Some(READ_TIMEOUT)).map_err(io_err)?;
+    let (mut recv, mut send) = (
+        vec![0u8; RECV_BUFFER_LEN],
+        vec![0u8; RECOMMENDED_BUFFER_LEN],
+    );
+    let conn = Connection::new(
+        config,
+        entropy,
+        CpuFeatures::compile_time(),
+        &mut recv,
+        &mut send,
+    )
+    .map_err(tls)?;
+    let mut link = Link { conn, sock };
+    let served = serve(&mut link, echo);
+    // the connection has failed already; the alert goes out if it can
+    if served.is_err() && link.flush().is_ok() && link.conn.error().is_some() {
+        linger(&mut link.sock);
+    }
+    Ok(served)
 }
 
 /// After the alert of a failed connection: closes the writing side and
@@ -295,3 +305,7 @@ fn drain(link: &mut Link<'_, '_>) -> Result<(), String> {
     }
     Ok(())
 }
+
+#[cfg(test)]
+#[path = "tests.rs"]
+mod tests;
