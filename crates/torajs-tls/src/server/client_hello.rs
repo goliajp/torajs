@@ -124,6 +124,19 @@ impl<'m> ClientHello<'m> {
         list_has(self.signature_algorithms, code)
     }
 
+    /// Copies the first code points of `signature_algorithms`, in the
+    /// client's order, into `out`, and returns how many: a longer list is
+    /// cut short, which leaves the choice of a scheme, made from the whole
+    /// list by [`accepts_scheme`](Self::accepts_scheme), unaffected.
+    pub(super) fn copy_signature_algorithms(&self, out: &mut [u16]) -> usize {
+        let pairs = self.signature_algorithms.as_chunks::<2>().0;
+        let n = pairs.len().min(out.len());
+        for (slot, &pair) in out.iter_mut().zip(&pairs[..n]) {
+            *slot = u16::from_be_bytes(pair);
+        }
+        n
+    }
+
     /// The client's key share for `group`, if it sent one.
     pub(super) fn key_share(&self, group: NamedGroup) -> Option<&'m [u8]> {
         let mut r = Reader::new(self.key_shares);

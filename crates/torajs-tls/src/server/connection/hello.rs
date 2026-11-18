@@ -305,7 +305,7 @@ fn settle<'c>(
     link.group = Some(group);
     link.credential = Some(choice.index);
     link.signature_scheme = Some(choice.scheme);
-    link.peer_record_size_limit = hello.record_size_limit();
+    link.keep_client_lists(hello);
     if let Some(name) = hello.server_name() {
         // a DnsName is at most MAX_NAME_LEN bytes, the array's length
         link.server_name[..name.len()].copy_from_slice(name.as_bytes());

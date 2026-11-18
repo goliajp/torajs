@@ -42,6 +42,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `server::Connection::peer_signature_algorithms` and
+  `server::MAX_PEER_SIGNATURE_ALGORITHMS`: the code points of the
+  client's `signature_algorithms`, in its order and including ones that
+  have no `SignatureScheme`, once the server answered the `ClientHello`.
+  The first 64 are kept, so every server connection holds them; a
+  longer list is cut short there, while the scheme is still chosen from
+  the whole list.
 - `server::ClientCheck::with_certificate_authorities` and
   `certificate_authorities`: the DER-encoded names a server's
   `CertificateRequest` lists in `certificate_authorities` (RFC 8446

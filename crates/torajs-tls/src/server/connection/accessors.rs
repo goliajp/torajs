@@ -101,6 +101,8 @@ impl<'c, A: ClientAuth> Connection<'c, '_, A> {
     /// authenticated with a certificate the verifier accepted, which
     /// only a connection made with
     /// [`with_client_check`](Connection::with_client_check) asks for.
+    /// The schemes the client offered are
+    /// [`peer_signature_algorithms`](Self::peer_signature_algorithms).
     #[must_use]
     pub fn peer_signature_scheme(&self) -> Option<SignatureScheme> {
         self.auth.peer_scheme()
@@ -123,6 +125,20 @@ impl<'c, A: ClientAuth> Connection<'c, '_, A> {
             return None;
         }
         core::str::from_utf8(name).ok()
+    }
+
+    /// The code points of the client's `signature_algorithms` (§4.2.3),
+    /// in the order it sent them, once the server answered its
+    /// `ClientHello`; empty before. Code points this crate has no
+    /// [`SignatureScheme`] for are included. At most
+    /// [`MAX_PEER_SIGNATURE_ALGORITHMS`](crate::server::MAX_PEER_SIGNATURE_ALGORITHMS)
+    /// are kept, the first ones: a list
+    /// of exactly that length may have been longer. Not to be confused
+    /// with [`peer_signature_scheme`](Self::peer_signature_scheme), the
+    /// one scheme of the client's `CertificateVerify`.
+    #[must_use]
+    pub fn peer_signature_algorithms(&self) -> &[u16] {
+        &self.link.peer_sigalgs[..self.link.peer_sigalgs_len]
     }
 
     /// The client's `record_size_limit` (RFC 8449), when it sent one.

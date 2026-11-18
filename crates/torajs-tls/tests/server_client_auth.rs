@@ -312,6 +312,8 @@ fn after_hello_retry_request() {
     let (hello, sent) = client_hello(config);
     let mut hand = Hand256::start(&mut srv, hello, &sent);
     assert!(srv.hello_retried());
+    let offered: Vec<u16> = SignatureScheme::DEFAULT.iter().map(|s| s.code()).collect();
+    assert_eq!(srv.peer_signature_algorithms(), offered);
     let flight = hand.second_flight(&[P256_CERT], Some(&ClientKey::p256()));
     feed(&mut srv, &flight).unwrap();
     complete(&srv, Some(SignatureScheme::EcdsaSecp256r1Sha256));
