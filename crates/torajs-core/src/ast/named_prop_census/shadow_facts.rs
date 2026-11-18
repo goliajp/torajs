@@ -69,6 +69,12 @@ impl AccessorFieldNames {
         self.shadowed.mistyped.may_mistype(name, slot)
     }
 
+    /// Whether the checker typed the read of the heap member `name` of a
+    /// receiver typed `recv` `any` (`ShadowedNames::heap_member_mistypes`).
+    pub fn heap_member_mistyped(&self, recv: &crate::check::Type, name: &str) -> bool {
+        self.shadowed.mistyped.heap_member_mistypes(recv, name)
+    }
+
     /// Whether a write of the program can leave the declared field
     /// `name` holding a value its slot cannot spell; `f64_slot` says
     /// the slot holds every number, which a `number` write then fits.

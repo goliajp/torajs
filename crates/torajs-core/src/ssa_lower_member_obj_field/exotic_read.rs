@@ -137,7 +137,7 @@ pub(crate) fn guarded_load(
     slot: (u64, Type),
     name: &str,
 ) -> Option<Operand> {
-    if super::shadow_read::mistyped(ctx, eid, name, slot.1) {
+    if super::shadow_read::mistyped(ctx, (eid, obj), name, slot.1) {
         let v = match receiver_may_be_exotic(ctx, Some(obj)) {
             true => super::shadow_read::boxed_load(ctx, Some(eid), obj_val, slot, name),
             false => super::shadow_read::boxed_slot(ctx, obj_val, slot),

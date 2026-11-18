@@ -49,7 +49,7 @@ pub(super) fn hit(
             matches!(expr_types.get(&v), None | Some(Type::Any))
                 && !value_fits(ast, expr_types, v, slot)
         }
-        Some(SlotKind::Other | SlotKind::Accessor) => false,
+        Some(SlotKind::Other | SlotKind::Accessor | SlotKind::Heap) => false,
     };
     if !reaches {
         return Hit::None;

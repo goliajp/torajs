@@ -1,0 +1,13 @@
+same key 2
+same name 2
+other key 1
+other name 7
+other whole {"a":1,"x":7}
+empty key undefined
+empty name undefined
+parsed key [1,2]
+parsed name 3
+untouched name 1
+untouched whole {"x":1}
+replaced 5
+written back 1 true

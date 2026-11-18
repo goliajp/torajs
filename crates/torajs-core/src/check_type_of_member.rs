@@ -29,6 +29,7 @@ use crate::check::{Checker, Type, resolve_class_ref};
 use crate::check_type_of_member_accessor::enforce_visibility;
 use crate::check_type_of_member_nullable_recv as nullable_recv;
 
+mod declared_face;
 mod family;
 mod value_face;
 pub(crate) use family::{member_is_modeled, member_resolves, try_family_dispatch};
@@ -78,6 +79,7 @@ pub(crate) fn check(
             read,
             lenient_missing,
         )?;
+        declared_face::check(checker, ast, obj, name, lenient_missing)?;
     }
     checker.check_union_member(ast, *obj, name)?;
     if let Some(t) = checker.union_field_type(ast, *obj, name) {
@@ -133,6 +135,7 @@ pub(crate) fn check(
         // field, then calls `.next()` on it). Structural consumers
         // resolve on their own.
         if mistyped_read(checker, (ast, &obj_ty), fields, name, ty) {
+            checker.shadowed_reads.note_retyped(eid, ty);
             return Ok(Type::Any);
         }
         return Ok(ty.clone());
@@ -226,11 +229,13 @@ pub(crate) fn check(
 /// (checked), an inferred one holds it as it is. An `any` member needs
 /// nothing; an optional `number` member keeps its own lane, the f64
 /// slot's sentinel read boxed (`shadow_read`). A `bigint` member is a
-/// primitive too and is retyped the same way. A member of a heap type
-/// keeps the read's checked conversion: its typed lane (a closure's
-/// calling face, a layout) has no any-lane spelling to fall back on. A
-/// receiver of a class type meets only the stores keyed by a class whose
-/// instances it may hold (`shadow_names::classed`).
+/// primitive too and is retyped the same way, and so is an object,
+/// array or function member of an object literal's type that a store of
+/// the program names (`ShadowedNames::heap_member_mistypes`): its slot
+/// keeps the cell it was built with while the store's value waits in the
+/// sidecar. Any other member of a heap type keeps the read's checked
+/// conversion. A receiver of a class type meets only the stores keyed by
+/// a class whose instances it may hold (`shadow_names::classed`).
 fn mistyped_read(
     checker: &mut Checker,
     (ast, recv): (&Ast, &Type),
@@ -244,11 +249,15 @@ fn mistyped_read(
             Type::Number | Type::String | Type::Boolean | Type::BigInt | Type::Literal(_)
         )
     };
+    use crate::ast::named_prop_census::shadow_names::SlotKind;
+    if SlotKind::objlit_heap_member(recv, name) {
+        return checker.shadowed_reads.retypes_heap(recv, name);
+    }
     let scalar = scalar(ty) || matches!(ty, Type::Nullable(t, _) if scalar(t));
     if !scalar {
         return false;
     }
-    let slot = crate::ast::named_prop_census::shadow_names::SlotKind::of_member(ty);
+    let slot = SlotKind::of_member(ty);
     let optional_number = matches!(ty, Type::Nullable(n, _) if **n == Type::Number)
         && fields.optional().iter().any(|k| *k == *name);
     if optional_number {

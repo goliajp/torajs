@@ -16,6 +16,12 @@ pub enum SlotKind {
     /// whatever a [[Set]] wrote. Only a delete can leave its read
     /// answering something else.
     Accessor,
+    /// An object, array or closure slot of an object literal's member
+    /// (`SlotKind::objlit_heap_member`): it keeps the cell it was built
+    /// with, and every value a store writes waits in the sidecar. Only a
+    /// store that names the member can leave a value there; a name a
+    /// structural crossing reads by name alone holds no stored value.
+    Heap,
 }
 
 impl SlotKind {
@@ -31,6 +37,24 @@ impl SlotKind {
             Type::Boolean | Type::Literal(Lit::Bool(_)) => SlotKind::Boolean,
             _ => SlotKind::Other,
         }
+    }
+
+    /// Whether the member `name` of a receiver typed `recv` is an
+    /// object, array or function member of an object literal's type,
+    /// whose slot is a [`SlotKind::Heap`] one. A class instance's member
+    /// keeps its read, and so does a member typed by a class, whose type
+    /// the declared field still names unresolved.
+    pub fn objlit_heap_member(recv: &Type, name: &str) -> bool {
+        let mut recv = recv;
+        while let Type::Nullable(inner, _) = recv {
+            recv = inner;
+        }
+        let Type::Struct(fields) = recv else {
+            return false;
+        };
+        fields.iter().any(|(k, t)| {
+            k == name && matches!(t, Type::Struct(_) | Type::Array(_) | Type::Function(..))
+        })
     }
 
     /// The kind of a layout slot of the lowering's type `t`.

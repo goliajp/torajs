@@ -72,8 +72,9 @@ impl AccessorFieldNames {
             &ProgramWrites::default(),
             classes,
         );
+        let stored = names.stored();
         names.take_any_fields(classes.structs);
-        ast.accessor_field_names.shadowed.found = ShadowedNames::of_names(&names);
+        ast.accessor_field_names.shadowed.found = ShadowedNames::of_names(&names, &stored);
         // a cast reaches no optional member in a program that has none
         if typed_optional || !ast.optional_members.none() {
             let resolve = (classes.aliases, classes.generic_aliases);

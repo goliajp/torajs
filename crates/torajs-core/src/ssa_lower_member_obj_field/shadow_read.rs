@@ -36,18 +36,34 @@ pub(crate) fn applies(ctx: &LowerCtx<'_>, obj: Option<ExprId>, name: &str, slot_
         )
 }
 
-/// Whether the member read `eid` of the field `name`, whose slot is
-/// `slot_ty`, is one the checker typed `any` because an any-lane write
-/// of the program can leave the field holding a value of another type
+/// Whether the member read `eid` of the field `name` of the receiver
+/// `obj`, whose slot is `slot_ty`, is one the checker typed `any`
+/// because an any-lane write of the program can leave the field
+/// holding a value of another type
 /// (`check_type_of_member::mistyped_read`): the read answers the
 /// sidecar's value as it is, and its consumers take the any lane. The
 /// checker's verdict decides, so a scalar slot whose name a write of
 /// either kind reaches follows it; boxing the slot is right whatever
 /// the slot holds.
-pub(crate) fn mistyped(ctx: &LowerCtx<'_>, eid: ExprId, name: &str, slot_ty: Type) -> bool {
+pub(crate) fn mistyped(
+    ctx: &LowerCtx<'_>,
+    (eid, obj): (ExprId, ExprId),
+    name: &str,
+    slot_ty: Type,
+) -> bool {
+    let fields = &ctx.ast.accessor_field_names;
     matches!(ctx.expr_types.get(&eid), Some(crate::check::Type::Any))
-        && scalar_slot(slot_ty)
-        && (ctx.ast.accessor_field_names).mistyped_read(name, SlotKind::Other)
+        && ((scalar_slot(slot_ty) && fields.mistyped_read(name, SlotKind::Other))
+            || heap_member(ctx, obj, name, slot_ty))
+}
+
+/// An object, array or closure slot of an object literal's member whose
+/// read the checker typed `any`, asked of the receiver `recv`'s checked
+/// type as the checker asks it (`ShadowedNames::heap_member_mistypes`).
+fn heap_member(ctx: &LowerCtx<'_>, recv: ExprId, name: &str, slot_ty: Type) -> bool {
+    matches!(slot_ty, Type::Obj(_) | Type::Arr(_) | Type::Closure(_))
+        && (ctx.expr_types.get(&recv))
+            .is_some_and(|t| ctx.ast.accessor_field_names.heap_member_mistyped(t, name))
 }
 
 /// A slot of a member the checker can retype: a number, a string, a
