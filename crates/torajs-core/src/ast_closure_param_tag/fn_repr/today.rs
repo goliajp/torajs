@@ -35,6 +35,7 @@ pub(crate) fn sigs(
     if !on() {
         return;
     }
+    super::why::step(ast, "lower");
     for s in crate::ast::toplevel_stmts_flat(ast) {
         let Stmt::FnDecl { name, params, .. } = s else {
             continue;
@@ -49,11 +50,17 @@ pub(crate) fn sigs(
         let ret = fn_table.get(name).map(|f| module.funcs[f.0 as usize].ret);
         if let Some(r) = ret.and_then(repr) {
             emit(&["today", "ret", name, "-", "-", r]);
+            if r == "C" {
+                super::why::lowered("ret-ty", "ret", name, "-", "-");
+            }
         }
     }
     for (name, ty) in globals {
         if let Some(r) = repr(*ty) {
             emit(&["today", "global", "-", name, "-", r]);
+            if r == "C" {
+                super::why::lowered("global-slot", "let", "-", name, "-");
+            }
         }
     }
 }
@@ -67,12 +74,21 @@ pub(crate) fn let_slot(ctx: &LowerCtx, name: &str, init: ExprId, ty: Type, val: 
     }
     let val_ty = ctx.operand_ty(val);
     bad_edge(ctx, "let", Some(init), ty, val_ty);
+    let (at, step) = (init.0.to_string(), ["let-ty", "let-override"]);
+    let step = match (ty, val_ty) {
+        (Type::FnSig(_), Type::Closure(_)) => step[1],
+        (Type::Closure(_), _) => step[0],
+        _ => "",
+    };
     let ty = match (ty, val_ty) {
         (Type::FnSig(sig), Type::Closure(_)) => Type::Closure(sig),
         _ => ty,
     };
     if let Some(r) = repr(ty) {
-        emit(&["today", "let", &ctx.f.name, name, &init.0.to_string(), r]);
+        emit(&["today", "let", &ctx.f.name, name, &at, r]);
+    }
+    if !step.is_empty() {
+        super::why::lowered(step, "let", &ctx.f.name, name, &at);
     }
 }
 
@@ -82,7 +98,11 @@ pub(crate) fn bound_let(ctx: &LowerCtx, name: &str, init: ExprId) {
     if on()
         && let Some(r) = ctx.locals.get(name).and_then(|l| repr(l.ty))
     {
-        emit(&["today", "let", &ctx.f.name, name, &init.0.to_string(), r]);
+        let at = init.0.to_string();
+        emit(&["today", "let", &ctx.f.name, name, &at, r]);
+        if r == "C" {
+            super::why::lowered("let-lane", "let", &ctx.f.name, name, &at);
+        }
     }
 }
 
@@ -96,7 +116,30 @@ pub(crate) fn conv(ctx: &LowerCtx, kind: &str, origin: Option<ExprId>) {
 /// A closure cell meeting a bare-address slot (`kind` arg / let / ret).
 pub(crate) fn bad_edge(ctx: &LowerCtx, kind: &str, origin: Option<ExprId>, slot: Type, val: Type) {
     if on() && matches!(slot, Type::FnSig(_)) && matches!(val, Type::Closure(_)) {
-        emit(&["bad", kind, &ctx.f.name, &at(ctx.ast, origin)]);
+        let leaves = origin.map_or_else(Vec::new, |e| {
+            crate::ast_closure_param_tag_member::passthrough_leaves(ctx.ast, e)
+        });
+        let ids: Vec<String> = leaves.iter().map(|e| e.0.to_string()).collect();
+        let ids = if ids.is_empty() {
+            "-".to_string()
+        } else {
+            ids.join(",")
+        };
+        emit(&["bad", kind, &ctx.f.name, &at(ctx.ast, origin), &ids]);
+    }
+}
+
+/// Each named function the collector rewrote into its shell's cell, with
+/// the axis that chose it (`let-init` for the let-initializer pass, which
+/// keeps no axis of its own).
+pub(crate) fn cwrap(rewrites: &[(ExprId, String)], axes: &[(ExprId, &'static str)]) {
+    if !on() {
+        return;
+    }
+    let axes: HashMap<ExprId, &str> = axes.iter().copied().collect();
+    for (e, target) in rewrites {
+        let axis = axes.get(e).copied().unwrap_or("let-init");
+        emit(&["cwrap", axis, &e.0.to_string(), target]);
     }
 }
 

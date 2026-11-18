@@ -9,9 +9,11 @@ use crate::ast::{Ast, BinOp, Expr, ExprId};
 pub(super) enum Val {
     /// a closure literal: a cell of the lifted function named
     Closure(String),
-    /// a closure cell of no particular function (`null`, `undefined`,
-    /// an element read)
+    /// a closure cell of no particular function (an element read)
     Cell,
+    /// `null` or `undefined`: both slot reprs spell them alike, so they
+    /// neither seed a slot nor join one
+    Nil,
     /// a function declaration read as a value
     Named(String),
     /// whatever the slot holds
@@ -84,12 +86,12 @@ pub(super) fn call_or_apply<'a>(
 pub(super) fn value(ast: &Ast, res: &Resolved, g: &mut Graph, leaf: ExprId) -> Val {
     match ast.get_expr(leaf) {
         Expr::Closure { fn_name, .. } => Val::Closure(fn_name.clone()),
-        Expr::Null => Val::Cell,
+        Expr::Null => Val::Nil,
         Expr::Ident(n) => match res.targets.get(&leaf) {
             Some(Target::Fn(f)) => Val::Named(f.clone()),
             Some(Target::Slot(s)) => Val::InSlot(g.slot(s)),
             Some(Target::Other) => Val::Unknown,
-            None if n == "undefined" => Val::Cell,
+            None if n == "undefined" => Val::Nil,
             None => Val::Unknown,
         },
         Expr::Index { .. } | Expr::OptIndex { .. } => Val::Cell,

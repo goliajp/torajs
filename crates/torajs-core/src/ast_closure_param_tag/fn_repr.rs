@@ -22,6 +22,7 @@ mod report;
 mod scopes;
 pub(crate) mod today;
 mod value;
+pub(crate) mod why;
 
 use crate::ast::Ast;
 use std::sync::OnceLock;
@@ -38,6 +39,7 @@ pub(crate) fn shadow(ast: &Ast) {
     if !on() {
         return;
     }
+    why::step(ast, "start");
     let resolved = scopes::resolve(ast);
     let solved = flow::solve(ast, &resolved);
     report::print(ast, solved);
@@ -114,6 +116,15 @@ mod tests {
             "{PRE}function run(f: F): number {{ return f(1); }}\n\
              function other(t: number) {{ const inc = (x: number) => x * t; return inc(1); }}\n\
              run(inc);\n"
+        );
+        assert_eq!(param_answer(&src, "run", 0), 'F');
+    }
+
+    #[test]
+    fn null_and_undefined_leave_a_param_bare() {
+        let src = format!(
+            "{PRE}function run(f: F | null): number {{ return f ? f(1) : 0; }}\n\
+             run(null);\nrun(undefined);\nrun(inc);\n"
         );
         assert_eq!(param_answer(&src, "run", 0), 'F');
     }

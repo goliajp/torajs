@@ -11,6 +11,10 @@ use crate::ast_closure_param_tag::push_child_stmts;
 use crate::lexer::Span;
 use std::collections::{BTreeSet, HashMap, HashSet};
 
+mod member;
+mod own;
+use own::own_exprs;
+
 /// A declared function, as its callers see it.
 pub(super) struct Decl<'a> {
     pub(super) params: &'a [Param],
@@ -241,8 +245,11 @@ impl<'a> Flow<'a, '_> {
     fn flow(&mut self, e: ExprId, dest: u32) {
         let mut ls = Vec::new();
         leaves(self.ast, e, &mut ls);
+        let mut nil_only = !ls.is_empty();
         for l in ls {
-            match value(self.ast, self.res, &mut self.g, l) {
+            let v = value(self.ast, self.res, &mut self.g, l);
+            nil_only &= matches!(v, Val::Nil);
+            match v {
                 Val::Closure(c) => {
                     let facts = self.g.facts(dest);
                     (facts.cell, facts.fnish) = (true, true);
@@ -264,9 +271,16 @@ impl<'a> Flow<'a, '_> {
                     Some(a) if super::ann_repr(Some(a)).is_none() => {}
                     _ => self.g.union(dest, s),
                 },
-                Val::Unknown => self.g.facts(dest).unknown = true,
-                Val::NotFn => {}
+                Val::Unknown => {
+                    self.g.facts(dest).unknown = true;
+                    self.unknown_stat(l, dest);
+                }
+                Val::Nil | Val::NotFn => {}
             }
+        }
+        // a let holding only `null` / `undefined` is a cell slot today
+        if nil_only && matches!(self.g.keys[dest as usize], Some(Slot::Let { .. })) {
+            self.g.facts(dest).sinks.insert("nil-only-let");
         }
     }
 
@@ -423,13 +437,25 @@ impl<'a> Flow<'a, '_> {
 
     fn call(&mut self, callee: ExprId, args: &[ExprId]) {
         if let Some(g) = named_fn(self.ast, self.res, callee) {
+            let env = self.decls.get(g).map(|d| d.env());
+            let label = if g.starts_with("__cm_") {
+                "M1"
+            } else {
+                "direct"
+            };
             for (i, a) in args.iter().enumerate() {
                 let dest = match self.ast.get_expr(*a) {
                     Expr::Spread { .. } => Dest::Sink("extern-arg"),
                     _ => self.param_dest(g, i),
                 };
+                if let (Dest::Slot(_), Some(env)) = (dest, env) {
+                    self.edge_stat(*a, g, i + env, label);
+                }
                 self.flow_to(*a, dest);
             }
+            return;
+        }
+        if self.member_call(callee, args) {
             return;
         }
         if let Some((g, true)) = call_or_apply(self.ast, self.res, callee) {
@@ -463,35 +489,5 @@ impl<'a> Flow<'a, '_> {
                 _ => self.sink(*a, "extern-arg"),
             }
         }
-    }
-}
-
-/// The expressions a statement evaluates itself, not through a nested
-/// statement.
-fn own_exprs(s: &Stmt) -> Vec<ExprId> {
-    match s {
-        Stmt::Expr(e) | Stmt::Throw(e) | Stmt::Yield(e) | Stmt::Return(Some(e)) => vec![*e],
-        Stmt::LetDecl { init, .. } | Stmt::UsingDecl { init, .. } => vec![*init],
-        Stmt::YieldInto { value, .. } => vec![*value],
-        Stmt::If { cond, .. } | Stmt::While { cond, .. } | Stmt::DoWhile { cond, .. } => {
-            vec![*cond]
-        }
-        Stmt::Switch {
-            scrutinee, cases, ..
-        } => std::iter::once(*scrutinee)
-            .chain(cases.iter().map(|c| c.value))
-            .collect(),
-        Stmt::For { cond, step, .. } => cond.iter().chain(step.iter()).copied().collect(),
-        Stmt::ForOfSplitIter { parent, sep, .. } => vec![*parent, *sep],
-        Stmt::ForOf {
-            elem_expr,
-            forin_obj,
-            ..
-        } => std::iter::once(*elem_expr).chain(*forin_obj).collect(),
-        Stmt::ExportDecl {
-            default_expr: Some(e),
-            ..
-        } => vec![*e],
-        _ => Vec::new(),
     }
 }

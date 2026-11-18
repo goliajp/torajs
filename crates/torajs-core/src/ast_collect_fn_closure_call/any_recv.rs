@@ -46,6 +46,7 @@ impl FnToClosureCollector<'_> {
         // (gen-proto install at mint + FLAG_FN_GENERATOR), so the
         // any-method lane can box them (`GeneratorPrototype.next
         // .call(g)` — the this-val-not-generator family).
+        self.axes.now = "any-recv";
         for &arg in args {
             if raw_chain_site && self.raw_reaction_handler(arg) {
                 self.target_fn_args(&[arg]);
@@ -53,6 +54,7 @@ impl FnToClosureCollector<'_> {
                 self.try_mark(arg);
             }
         }
+        self.axes.now = "";
     }
 
     /// A typed ident receiver keeps its function arguments raw, but a

@@ -125,8 +125,11 @@ pub fn tag_closure_arg_params(ast: &mut Ast) {
     // per-fn docs): closure-holding lets, and named-fn alias lets
     // whose init wraps once a marked param receives them.
     let mut closure_idents = crate::ast_closure_param_tag_collect::closure_holding_lets(ast);
+    let mut prov = fn_repr::why::Prov::default();
+    prov.names("closure-lets", &closure_idents);
     let relayed = crate::ast::escaping_fn_aliases(ast, &|g| fn_sigs.contains_key(g));
     closure_idents.extend(relayed.into_iter().map(|(_, local, _)| local));
+    prov.names("relayed", &closure_idents);
     let fn_alias_lets = crate::ast_closure_param_tag_collect::fn_alias_lets(ast, &fn_sigs);
     let bound = crate::ast_closure_param_tag::slot_bind::slot_bound_reads(ast);
     let mut alias_wraps: HashSet<String> = HashSet::new();
@@ -141,13 +144,17 @@ pub fn tag_closure_arg_params(ast: &mut Ast) {
     let sites = CallSites::collect(ast, &fn_params, &closure_aliases);
     let mut marked =
         crate::ast_closure_param_tag_collect::usage_seed_marks(ast, &fn_params, &closure_aliases);
+    prov.marks("usage", &marked);
     marked.extend(sites.escaped_marks(&fn_params));
+    prov.marks("escaped", &marked);
     marked.extend(crate::ast_closure_param_tag_axes::nested_fn_arg_seeds(
         ast, &fn_params,
     ));
+    prov.marks("nested", &marked);
     // code compiled apart from a unit module may hand its entries a closure
     let entries = fn_params.iter().filter(|(f, _)| ast.units.is_entry(f));
     marked.extend(entries.flat_map(|(f, ps)| ps.iter().map(|(i, _)| (f.clone(), *i))));
+    prov.marks("entry", &marked);
     let mut ret_marked: HashSet<String> = HashSet::new();
     let joins = join_arms::JoinArms::collect(ast, &fn_params);
     loop {
@@ -183,6 +190,7 @@ pub fn tag_closure_arg_params(ast: &mut Ast) {
                 }
             }
         }
+        prov.note("arg-shaped", &marked, &ret_marked, &closure_idents);
         for (fname, idx) in &marked {
             if let Some(fps) = fn_params.get(fname)
                 && let Some((_, pname)) = fps.iter().find(|(i, _)| i == idx)
@@ -191,6 +199,7 @@ pub fn tag_closure_arg_params(ast: &mut Ast) {
                 changed = true;
             }
         }
+        prov.note("param-name", &marked, &ret_marked, &closure_idents);
         changed |= mark_closure_returns(
             ast,
             &fn_returns,
@@ -198,8 +207,11 @@ pub fn tag_closure_arg_params(ast: &mut Ast) {
             (&closure_idents, &bound),
             &mut ret_marked,
         );
+        prov.note("ret", &marked, &ret_marked, &closure_idents);
         changed |= mark_closure_lets(ast, &ret_marked, &mut closure_idents);
+        prov.note("lets", &marked, &ret_marked, &closure_idents);
         changed |= nested_rets.round(&mut ret_marked);
+        prov.note("nested-ret", &marked, &ret_marked, &closure_idents);
         // member calls, and the backward round: what reaches a marked
         // slot from the calling frame carries the closure shape too
         // (see the member sibling), as does a parameter a choice joins
@@ -213,10 +225,12 @@ pub fn tag_closure_arg_params(ast: &mut Ast) {
         for r in rs {
             changed |= ret_marked.insert(r);
         }
+        prov.note("member-join", &marked, &ret_marked, &closure_idents);
         let held = (&closure_idents, &bound);
         if mark_closure_defaults(ast, &fn_params, held, &ret_marked, &mut marked) {
             changed = true;
         }
+        prov.note("default", &marked, &ret_marked, &closure_idents);
         if !changed {
             break;
         }
@@ -232,6 +246,7 @@ pub fn tag_closure_arg_params(ast: &mut Ast) {
         &mut marked,
         &mut ret_marked,
     );
+    prov.note("alias-fold", &marked, &ret_marked, &closure_idents);
     crate::ast_closure_param_tag_retag::retag_fn_decls(&mut ast.stmts, &marked);
     crate::ast_closure_param_tag_retag::retag_fn_return_types(&mut ast.stmts, &ret_marked);
     nested_rets.align(ast, &ret_marked);

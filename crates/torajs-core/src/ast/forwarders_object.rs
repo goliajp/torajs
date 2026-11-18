@@ -190,6 +190,11 @@ fn union_aliases(
 }
 
 pub fn synthesize_fn_to_closure_forwarders(ast: &mut Ast) {
+    crate::ast_closure_param_tag::fn_repr::why::step(ast, "forwarders");
+    wrap_fn_values(ast);
+}
+
+fn wrap_fn_values(ast: &mut Ast) {
     let (mut fn_sigs, existing_forwarders, fn_type_params) = snapshot_fn_sigs(ast);
     let block_scoped = super::namedfn_rebound_scope::refuse_rebound_names(ast, &mut fn_sigs);
     // 424-04 — census the fn-typed bindings whose store faces
@@ -295,6 +300,7 @@ pub fn synthesize_fn_to_closure_forwarders(ast: &mut Ast) {
         ident_census: &ident_census,
         targets: super::forwarders_let_init_axis::choice_alias_targets(ast, &fn_sigs),
         rewrites: Vec::new(),
+        axes: Default::default(),
         shadowed: Vec::new(),
         any_param_frames: Vec::new(),
         cls_param_frames: Vec::new(),
@@ -353,6 +359,7 @@ pub fn synthesize_fn_to_closure_forwarders(ast: &mut Ast) {
         collector.try_mark(eid);
     }
     let (mut targets, mut rewrites) = (collector.targets, collector.rewrites);
+    let marked = collector.axes.marked;
 
     let mut variadic_bindings: Vec<String> = Vec::new();
     super::forwarders_let_init_axis::collect_let_init_axis_rewrites(
@@ -368,6 +375,7 @@ pub fn synthesize_fn_to_closure_forwarders(ast: &mut Ast) {
     super::variadic_closure_bindings::record(ast);
 
     rewrites.retain(|(eid, _)| !block_scoped.contains(eid));
+    crate::ast_closure_param_tag::fn_repr::today::cwrap(&rewrites, &marked);
     if rewrites.is_empty() && targets.is_empty() {
         return;
     }

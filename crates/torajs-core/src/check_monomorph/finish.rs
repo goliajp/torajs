@@ -155,7 +155,9 @@ fn hand_over(
     );
     // over every body, specializations and clones included: their
     // checks record faces of their own
+    crate::ast_closure_param_tag::fn_repr::why::step(owned_ast, "desugar-check");
     super::let_faces::apply(c, owned_ast);
+    crate::ast_closure_param_tag::fn_repr::why::step(owned_ast, "face");
     crate::check_type_of_post_incr::hand_over_params(c, owned_ast);
     owned_ast
         .iter_destr_srcs
@@ -177,6 +179,7 @@ fn hand_over(
     owned_ast.widen_clone_origin.extend(origins);
     crate::check_monomorph_closures::prune_unresolved_captures(c, owned_ast);
     super::any_ret::retag(owned_ast, &c.expr_types);
+    crate::ast_closure_param_tag::fn_repr::why::step(owned_ast, "anyret");
     if let Err(e) = crate::iface_witness::settle(owned_ast) {
         crate::check::DiagPush::push_err(&mut c.errors, e);
     }
