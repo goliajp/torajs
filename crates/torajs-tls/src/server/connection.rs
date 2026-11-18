@@ -9,8 +9,6 @@ mod outgoing;
 mod records;
 mod state;
 
-use core::fmt;
-
 use torajs_crypto::cpu::CpuFeatures;
 use torajs_crypto::rand::EntropySource;
 
@@ -29,11 +27,15 @@ use state::{Link, State};
 /// The receive buffer holds the part of a handshake message received so
 /// far and, behind it, one whole record, so `n` bytes take a
 /// `ClientHello`, or a client's `Certificate`, of up to
-/// `n - MIN_BUFFER_LEN + 1` bytes. The send buffer holds the server's
-/// whole first flight at once: the `ServerHello` and the protected
-/// `EncryptedExtensions`, `CertificateRequest` when the server asks for
-/// a client certificate, `Certificate`, `CertificateVerify` and
-/// `Finished`, here for a certificate chain of up to about 32 000 bytes.
+/// `n - MIN_BUFFER_LEN + 1` bytes. A message the buffer cannot take ends
+/// the handshake with [`Error::HandshakeMessageTooLarge`]: as soon as its
+/// header comes when it is longer than `n` less one record's overhead,
+/// else when it does not fit with the record that brings its rest. The
+/// send buffer holds the server's whole first flight at once: the
+/// `ServerHello` and the protected `EncryptedExtensions`,
+/// `CertificateRequest` when the server asks for a client certificate,
+/// `Certificate`, `CertificateVerify` and `Finished`, here for a
+/// certificate chain of up to about 32 000 bytes.
 pub const RECOMMENDED_BUFFER_LEN: usize = 2 * MIN_BUFFER_LEN;
 
 /// A server connection: the client's `ClientHello`, the server's answer
@@ -60,9 +62,10 @@ pub const RECOMMENDED_BUFFER_LEN: usize = 2 * MIN_BUFFER_LEN;
 ///
 /// The server chooses its most preferred cipher suite the client offers,
 /// its most preferred group in which the client sent a key share (else
-/// it asks for one with a `HelloRetryRequest`), the first scheme of its
-/// key the client accepts, and its most preferred ALPN protocol the
-/// client lists. When the group agreed on is not its first, its
+/// it asks for one with a `HelloRetryRequest`), its most preferred
+/// signing scheme that its key signs with and the client accepts, and its
+/// most preferred ALPN protocol the client lists. When the group agreed
+/// on is not its first, its
 /// `EncryptedExtensions` lists all its groups in `supported_groups`
 /// (§4.2.7). The dummy `change_cipher_spec` of the middlebox
 /// compatibility mode goes out right after the server's first handshake
@@ -331,19 +334,5 @@ impl<'c, 'b, A: ClientAuth> Connection<'c, 'b, A> {
         // the alert for a failure has nothing more to fail
         let _ = records::flush(&mut self.state, &mut self.link);
         error
-    }
-}
-
-impl<A: ClientAuth> fmt::Debug for Connection<'_, '_, A> {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.debug_struct("Connection")
-            .field("state", &self.state.name())
-            .field("client_auth", &(self.auth.request_len() != 0))
-            .field("cipher_suite", &self.link.suite)
-            .field("peer_closed", &self.link.peer_closed)
-            .field("closing", &self.link.closing)
-            .field("unread", &self.recv.plain.len())
-            .field("unsent", &self.link.send.pending().len())
-            .finish_non_exhaustive()
     }
 }

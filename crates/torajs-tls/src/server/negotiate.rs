@@ -31,15 +31,17 @@ pub(super) fn suite(
         .ok_or(Error::HandshakeFailure)
 }
 
-/// The first scheme of the key that the client accepts.
+/// The server's most preferred signing scheme that its key signs with
+/// and the client accepts.
 pub(super) fn scheme(
     config: &ServerConfig<'_>,
     hello: &ClientHello<'_>,
 ) -> Result<SignatureScheme, Error> {
     config
-        .key()
-        .schemes()
-        .find(|s| hello.accepts_scheme(s.code()))
+        .signing_schemes()
+        .iter()
+        .copied()
+        .find(|&s| config.key().schemes().any(|k| k == s) && hello.accepts_scheme(s.code()))
         .ok_or(Error::HandshakeFailure)
 }
 

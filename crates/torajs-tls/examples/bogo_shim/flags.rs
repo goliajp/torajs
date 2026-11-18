@@ -4,7 +4,10 @@
 //! exit as unimplemented: a flag read and then ignored would let a test
 //! pass without exercising what the flag names.
 
+mod value;
+
 use torajs_tls::{NamedGroup, SignatureScheme};
+use value::{alpn_list, int, signing_prefs, text};
 
 /// TLS 1.3 as the runner spells versions.
 pub const TLS13: u16 = 0x0304;
@@ -31,6 +34,8 @@ pub struct Flags {
     pub expect_version: Option<u16>,
     pub expect_cipher: Option<u16>,
     pub verify_prefs: Vec<SignatureScheme>,
+    /// `-signing-prefs`, in order: the schemes a server signs with.
+    pub signing_prefs: Vec<SignatureScheme>,
     /// `-curves`, in order: the groups offered, the first with the key
     /// share.
     pub groups: Vec<NamedGroup>,
@@ -41,8 +46,19 @@ pub struct Flags {
     pub key_update: bool,
     pub key_update_before_read: bool,
     pub read_size: usize,
+    /// `-verify-peer`: ask the peer for a certificate; a server lets a
+    /// client send none.
     pub verify_peer: bool,
+    /// `-require-any-client-certificate`: a server refuses a client that
+    /// sends no certificate.
+    pub require_client_cert: bool,
     pub verify_fail: bool,
+    /// `-use-custom-verify-callback`: BoringSSL's callback that replaces
+    /// the chain check, which refuses with another alert.
+    pub custom_verify: bool,
+    /// `-expect-peer-cert-file`: the PEM chain a server must have
+    /// received, end entity first.
+    pub expect_peer_cert_file: Option<String>,
     pub expect_curve_id: Option<u16>,
     pub expect_peer_signature: Option<u16>,
     pub expect_cipher_aes: Option<u16>,
@@ -54,6 +70,13 @@ pub struct Flags {
     pub export_len: usize,
     pub export_label: Vec<u8>,
     pub export_context: Vec<u8>,
+}
+
+impl Flags {
+    /// Whether a server asks the client for a certificate.
+    pub fn client_auth(&self) -> bool {
+        self.verify_peer || self.require_client_cert
+    }
 }
 
 /// How the command line reads.
@@ -83,6 +106,7 @@ fn parse_inner(args: &[Vec<u8>]) -> Result<Option<Flags>, Parsed> {
         ..Flags::default()
     };
     let mut trust_cert = false;
+    let mut signing_codes = Vec::new();
     // the first flag seen that means something on one side only
     let mut client_only: Option<String> = None;
     let mut server_only: Option<String> = None;
@@ -95,21 +119,19 @@ fn parse_inner(args: &[Vec<u8>]) -> Result<Option<Flags>, Parsed> {
                 .ok_or_else(|| Parsed::Malformed(format!("{flag} needs a value")))
         };
         match flag.as_str() {
-            "-host-name"
-            | "-advertise-alpn"
-            | "-verify-prefs"
-            | "-trust-cert"
-            | "-verify-peer"
-            | "-verify-fail"
-            | "-use-custom-verify-callback"
-            | "-expect-peer-signature-algorithm" => {
+            "-host-name" | "-advertise-alpn" => {
                 client_only.get_or_insert_with(|| flag.clone());
             }
             "-cert-file"
             | "-key-file"
             | "-select-alpn"
             | "-decline-alpn"
-            | "-expect-server-name" => {
+            | "-expect-server-name"
+            | "-require-any-client-certificate"
+            | "-use-client-ca-list"
+            | "-expect-peer-cert-file"
+            | "-server-preference"
+            | "-signing-prefs" => {
                 server_only.get_or_insert_with(|| flag.clone());
             }
             _ => {}
@@ -170,6 +192,7 @@ fn parse_inner(args: &[Vec<u8>]) -> Result<Option<Flags>, Parsed> {
                     SignatureScheme::from_code(code).ok_or_else(|| unimplemented(&flag))?;
                 f.verify_prefs.push(scheme);
             }
+            "-signing-prefs" => signing_codes.push(int(&flag, value()?)?),
             "-curves" => {
                 let code = int(&flag, value()?)?;
                 let group = NamedGroup::from_code(code).ok_or_else(|| unimplemented(&flag))?;
@@ -204,10 +227,26 @@ fn parse_inner(args: &[Vec<u8>]) -> Result<Option<Flags>, Parsed> {
             "-key-update-before-read" => f.key_update_before_read = true,
             "-read-size" => f.read_size = int(&flag, value()?)?,
             "-verify-peer" => f.verify_peer = true,
+            "-require-any-client-certificate" => f.require_client_cert = true,
             "-verify-fail" => f.verify_fail = true,
             // BoringSSL's custom verify callback replaces the chain check,
-            // as the shim's verifier always does
-            "-use-custom-verify-callback" => {}
+            // as the shim's verifier always does; it refuses with another
+            // alert
+            "-use-custom-verify-callback" => f.custom_verify = true,
+            // with no list, or an empty one, BoringSSL sends no
+            // certificate_authorities, and this server never sends it
+            "-use-client-ca-list" => {
+                if !matches!(value()?, b"<NULL>" | b"<EMPTY>") {
+                    return Err(unimplemented(&flag));
+                }
+            }
+            "-expect-peer-cert-file" => {
+                f.expect_peer_cert_file = Some(text(&flag, value()?)?.to_owned());
+            }
+            // the server already picks its cipher suite and ALPN protocol
+            // in its own order, and its group in its own order among those
+            // the client sent a key share for
+            "-server-preference" => {}
             "-resume-count" => {
                 if int::<u32>(&flag, value()?)? != 0 {
                     return Err(unimplemented(&flag));
@@ -229,13 +268,21 @@ fn parse_inner(args: &[Vec<u8>]) -> Result<Option<Flags>, Parsed> {
     {
         return Err(unimplemented(&flag));
     }
+    f.signing_prefs = signing_prefs(&signing_codes)?;
     if f.server && (f.cert_file.is_none() || f.key_file.is_none()) {
         return Err(unimplemented("-server without -cert-file and -key-file"));
     }
     // a peer verified against the given anchor could be refused for not
     // chaining to it, which a verifier accepting every chain never checks
-    if trust_cert && f.verify_peer && !f.verify_fail {
+    // a server reads the anchor and drops it: BoringSSL's test callbacks
+    // replace the chain check there and never consult it
+    if !f.server && trust_cert && f.verify_peer && !f.verify_fail {
         return Err(unimplemented("-trust-cert"));
+    }
+    // a server that asks for no certificate has no CertificateRequest to
+    // list the schemes in
+    if f.server && !f.client_auth() && !f.verify_prefs.is_empty() {
+        return Err(unimplemented("-verify-prefs"));
     }
     if f.read_size == 0 {
         return Err(Parsed::Malformed("-read-size 0".into()));
@@ -247,28 +294,6 @@ fn unimplemented(flag: &str) -> Parsed {
     Parsed::Unimplemented(flag.to_owned())
 }
 
-fn text<'v>(flag: &str, value: &'v [u8]) -> Result<&'v str, Parsed> {
-    core::str::from_utf8(value).map_err(|_| Parsed::Malformed(format!("{flag}: not UTF-8")))
-}
-
-fn int<T: core::str::FromStr>(flag: &str, value: &[u8]) -> Result<T, Parsed> {
-    let value = text(flag, value)?;
-    value
-        .parse()
-        .map_err(|_| Parsed::Malformed(format!("{flag} {value}")))
-}
-
-/// `-advertise-alpn` is the wire form: each name behind its length byte.
-fn alpn_list(wire: &[u8]) -> Result<Vec<Vec<u8>>, Parsed> {
-    let mut rest = wire;
-    let mut list = Vec::new();
-    while let Some((&len, tail)) = rest.split_first() {
-        let len = usize::from(len);
-        if tail.len() < len {
-            return Err(Parsed::Malformed(format!("-advertise-alpn {wire:?}")));
-        }
-        list.push(tail[..len].to_vec());
-        rest = &tail[len..];
-    }
-    Ok(list)
-}
+#[cfg(test)]
+#[path = "flags_tests.rs"]
+mod tests;

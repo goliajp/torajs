@@ -53,17 +53,7 @@ fn without_figures(out: &str) -> String {
 }
 
 fn tr_bench(dir: &Path, args: &[&str]) -> (String, String, Option<i32>) {
-    let o = Command::new(env!("CARGO_BIN_EXE_tr"))
-        .arg("bench")
-        .args(args)
-        .current_dir(dir)
-        .output()
-        .unwrap();
-    (
-        String::from_utf8_lossy(&o.stdout).into_owned(),
-        String::from_utf8_lossy(&o.stderr).into_owned(),
-        o.status.code(),
-    )
+    tr(dir, &[&["bench"][..], args].concat())
 }
 
 const RUN: &str = "\n RUN  each sample includes one clock read; compare with tr's own readings\n";
@@ -247,5 +237,118 @@ fn no_bench_file_is_an_error() {
         (out.as_str(), err.as_str(), code),
         ("", "error: no bench files found\n", Some(1))
     );
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+fn tr(dir: &Path, args: &[&str]) -> (String, String, Option<i32>) {
+    let o = Command::new(env!("CARGO_BIN_EXE_tr"))
+        .args(args)
+        .current_dir(dir)
+        .output()
+        .unwrap();
+    (
+        String::from_utf8_lossy(&o.stdout).into_owned(),
+        String::from_utf8_lossy(&o.stderr).into_owned(),
+        o.status.code(),
+    )
+}
+
+/// A bench file importing from `module`, through a namespace too.
+fn vitest_file(module: &str) -> String {
+    format!(
+        "import {{ bench, describe }} from \"{module}\";\n\
+         import * as v from \"{module}\";\n{OPTS}\
+         console.log(typeof v.bench, typeof v.describe);\n\
+         describe(\"group\", () => {{\n  bench(\"loop\", {LOOP}, o);\n}});\n"
+    )
+}
+
+// a bench file written for vitest runs as the same file importing
+// tr:bench does, whether or not vitest is installed
+#[test]
+fn a_vitest_import_reads_as_tr_bench() {
+    let want = project("vitest-want", &[("a.bench.ts", vitest_file("tr:bench"))]);
+    let (want_out, want_err, want_code) = tr_bench(&want, &[]);
+    assert_eq!((want_err.as_str(), want_code), ("", Some(0)), "{want_out}");
+    assert!(want_out.contains("function function\n"), "{want_out}");
+    let dir = project("vitest", &[("a.bench.ts", vitest_file("vitest"))]);
+    let (out, err, code) = tr_bench(&dir, &[]);
+    assert_eq!(without_figures(&out), without_figures(&want_out));
+    assert_eq!((err.as_str(), code), ("", Some(0)));
+    // an installed vitest, which tr cannot compile, is not read
+    let pkg = dir.join("node_modules/vitest");
+    std::fs::create_dir_all(&pkg).unwrap();
+    std::fs::write(
+        pkg.join("package.json"),
+        "{ \"name\": \"vitest\", \"type\": \"module\", \"main\": \"index.js\" }",
+    )
+    .unwrap();
+    std::fs::write(pkg.join("index.js"), "export const = ;\n").unwrap();
+    let (out, err, code) = tr_bench(&dir, &[]);
+    assert_eq!(without_figures(&out), without_figures(&want_out));
+    assert_eq!((err.as_str(), code), ("", Some(0)));
+    std::fs::remove_dir_all(&want).unwrap();
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+const MISSING: &str = "from \"vitest\": tr bench reads \"vitest\" as tr:bench, \
+                       which exports bench and describe";
+
+// a name tr:bench does not export, asked of vitest by the bench file or
+// a module it imports, fails the build naming both
+#[test]
+fn a_vitest_name_tr_bench_lacks_fails_the_build() {
+    let cases = [
+        (
+            "vitest-expect",
+            "import { bench, expect } from \"vitest\";\nbench(\"x\", () => {});\n",
+            "import { expect } ",
+        ),
+        (
+            "vitest-default",
+            "import v from \"vitest\";\nconsole.log(v);\n",
+            "import { default } ",
+        ),
+        (
+            "vitest-nested",
+            "import { h } from \"./helper.ts\";\nconsole.log(h);\n",
+            "import { expect, it } ",
+        ),
+    ];
+    let helper = "import { expect, it, bench } from \"vitest\";\nexport const h = 1;\n";
+    for (tag, src, head) in cases {
+        let dir = project(
+            tag,
+            &[
+                ("a.bench.ts", src.to_string()),
+                ("helper.ts", helper.into()),
+            ],
+        );
+        let (out, err, code) = tr_bench(&dir, &[]);
+        assert!(
+            err.contains(&format!("{head}{MISSING}")),
+            "{tag}: {out}{err}"
+        );
+        assert_eq!(code, Some(1), "{tag}: {out}{err}");
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+}
+
+// outside tr bench, vitest resolves as any package does
+#[test]
+fn vitest_is_not_read_as_tr_bench_elsewhere() {
+    let src = vitest_file("vitest");
+    let dir = project(
+        "vitest-elsewhere",
+        &[("a.bench.ts", src.clone()), ("a.test.ts", src)],
+    );
+    for args in [&["run", "a.bench.ts"][..], &["test", "a.test.ts"]] {
+        let (out, err, code) = tr(&dir, args);
+        assert!(
+            err.contains("import path not found: vitest"),
+            "{args:?}: {out}{err}"
+        );
+        assert_eq!(code, Some(1), "{args:?}: {out}{err}");
+    }
     std::fs::remove_dir_all(&dir).unwrap();
 }

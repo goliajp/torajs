@@ -427,9 +427,11 @@ fn a_long_client_hello_needs_a_longer_receive_buffer() {
     // about 60 000 bytes, as large as the ClientHellos of test clients
     // with thousands of extensions or groups: past the recommended
     // receive buffer, within four times it
+    // refused at its first record, as soon as its header shows a length
+    // past the buffer
     let (result, out) = feed_long_hello(RECOMMENDED_BUFFER_LEN, 60_000);
-    assert_eq!(result, Err(Error::BufferTooSmall));
-    assert_eq!(out, alert(80));
+    assert_eq!(result, Err(Error::HandshakeMessageTooLarge));
+    assert_eq!(out, alert(47));
     let (result, out) = feed_long_hello(4 * RECOMMENDED_BUFFER_LEN, 60_000);
     assert_eq!(result, Ok(()));
     assert_eq!(out[0], HS, "a ServerHello first");

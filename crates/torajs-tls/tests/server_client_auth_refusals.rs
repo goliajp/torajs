@@ -175,22 +175,29 @@ fn too_many_intermediates() {
 }
 
 #[test]
-fn certificate_longer_than_the_buffer() {
-    // a receive buffer of MIN_BUFFER_LEN takes a Certificate of one byte
+fn certificate_that_does_not_fit_with_the_record_after_it() {
+    // a receive buffer of MIN_BUFFER_LEN takes a Certificate of up to
+    // MIN_BUFFER_LEN - 22 bytes, the rest coming in a record of its own;
+    // here the record that brings the rest holds a Finished too
     let v = Counting::new();
     let (mut r, mut s) = (vec![0; MIN_BUFFER_LEN], vec![0; RECOMMENDED_BUFFER_LEN]);
     let mut srv = authed(server_config(Kind::P256), required(&v), &mut r, &mut s);
     let (hello, sent) = client_hello(client_config());
     let mut hand = Hand256::start(&mut srv, hello, &sent);
-    let big = vec![0x30; 20_000];
-    let cert = chain(&[&big[..]]);
-    let (a, b) = cert.split_at(16_000);
+    let len = MIN_BUFFER_LEN - 22 - 4;
+    let mut cert = vec![11, (len >> 16) as u8, (len >> 8) as u8, len as u8];
+    cert.resize(4 + len, 0);
+    let (a, b) = cert.split_at(400);
     feed(&mut srv, &hand.record(a)).unwrap();
-    let second = hand.record(b);
-    assert_eq!(feed(&mut srv, &second), Err(Error::BufferTooSmall));
+    let rest = [b, &hand.finished()].concat();
+    let second = hand.record(&rest);
+    assert_eq!(
+        feed(&mut srv, &second),
+        Err(Error::HandshakeMessageTooLarge)
+    );
     assert_eq!(
         hand.open(&drain(&mut srv)),
-        [(ContentType::Alert, vec![2, 80])]
+        [(ContentType::Alert, vec![2, 47])]
     );
 }
 

@@ -595,6 +595,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "torajs-flate"
+version = "0.1.0"
+
+[[package]]
 name = "torajs-fmt"
 version = "0.1.0"
 

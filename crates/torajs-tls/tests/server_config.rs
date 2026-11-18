@@ -94,6 +94,23 @@ fn lists_must_be_usable() {
         Some(Error::InvalidConfig)
     );
     assert_eq!(config.with_groups(&[]).err(), Some(Error::InvalidConfig));
+    assert_eq!(config.signing_schemes(), SignatureScheme::DEFAULT);
+    assert_eq!(
+        config.with_signing_schemes(&[]).err(),
+        Some(Error::InvalidConfig)
+    );
+    let pss = SignatureScheme::RsaPssRsaeSha384;
+    let twice = [pss, pss];
+    assert_eq!(
+        config.with_signing_schemes(&twice).err(),
+        Some(Error::InvalidConfig)
+    );
+    // schemes the P-256 key does not sign with are taken: the list may
+    // serve keys of every kind
+    let once = [pss];
+    let config = config.with_signing_schemes(&once).unwrap();
+    assert_eq!(config.signing_schemes(), once);
+    assert!(format!("{config:?}").contains("RsaPssRsaeSha384"));
     let config = config.with_groups(&[NamedGroup::Secp384r1]).unwrap();
     assert_eq!(config.groups(), [NamedGroup::Secp384r1]);
     assert_eq!(config.cipher_suites(), CipherSuite::DEFAULT);

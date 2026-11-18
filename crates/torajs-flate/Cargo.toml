@@ -1,0 +1,25 @@
+[package]
+name = "torajs-flate"
+description = "Dependency-free no_std DEFLATE compression and decompression (RFC 1951, with zlib and gzip framing) and CRC-32 and Adler-32 checksums. Streams over caller-supplied buffers, never allocates, answers malformed input with an error instead of a panic; an AArch64 CRC32 path is chosen through a caller-supplied CPU-feature value."
+keywords = ["deflate", "inflate", "gzip", "zlib", "no-std"]
+categories = ["compression", "no-std", "no-std::no-alloc"]
+readme = "README.md"
+documentation = "https://docs.rs/torajs-flate"
+license = "MIT OR Apache-2.0"
+rust-version = "1.88"
+include = ["/src/", "/Cargo.toml", "/README.md", "/CHANGELOG.md", "/LICENSE-*"]
+version.workspace = true
+edition.workspace = true
+repository.workspace = true
+homepage.workspace = true
+authors.workspace = true
+
+[dependencies]
+
+[lints.rust]
+warnings = "deny"
+missing_docs = "deny"
+missing_debug_implementations = "deny"
+
+[lints.clippy]
+all = { level = "deny", priority = -1 }

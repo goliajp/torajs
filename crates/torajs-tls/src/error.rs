@@ -1,6 +1,6 @@
 //! The error type shared by every module of the crate.
 
-use core::fmt;
+mod display;
 
 use crate::alert::AlertDescription;
 
@@ -59,12 +59,14 @@ pub enum Error {
     SequenceExhausted,
     /// A message or field to send is longer than its length prefix or the
     /// record layer allows; also an exporter label or output longer than
-    /// `HkdfLabel` or HKDF allows (§7.5).
+    /// `HkdfLabel` or HKDF allows (§7.5). A received handshake message
+    /// too long for the receive buffer is
+    /// [`Error::HandshakeMessageTooLarge`].
     MessageTooLong,
     /// A buffer given by the caller is too small for what has to be
     /// written into it; for the receive buffer of a client or server
-    /// connection, too small for a record together with the part of a
-    /// handshake message that came before it.
+    /// connection, too small for a record after the first one to three
+    /// bytes of a handshake message, whose length is not known yet.
     BufferTooSmall,
     /// A server name that cannot go in `server_name` (RFC 6066 §3); or,
     /// in a [`ServerCheck`](crate::client::ServerCheck), no name to check
@@ -109,6 +111,16 @@ pub enum Error {
     /// `certificate_request_context`, or a scheme that was not requested,
     /// is PKCS #1 v1.5, or does not fit the key.
     IllegalParameter,
+    /// A handshake message received from the peer is longer than the
+    /// receive buffer of the connection takes: longer than the buffer
+    /// less one record's overhead, refused as soon as its header comes,
+    /// or too long to fit together with the record that brings the rest
+    /// of it, as the peer divided it into records. RFC 8446 names no
+    /// alert for this; the message is well formed, and the alert is
+    /// `illegal_parameter`, as for other values the receiver will not
+    /// take. Distinct from [`Error::MessageTooLong`], which is about
+    /// what this side sends.
+    HandshakeMessageTooLarge,
     /// A server's message carries an extension the client did not offer
     /// (§4.2), or an entry of a client's `Certificate` carries one the
     /// server did not ask for.
@@ -190,6 +202,8 @@ impl Error {
     /// Errors caused by the caller ([`Error::MessageTooLong`],
     /// [`Error::BufferTooSmall`], [`Error::HashMismatch`]) map to
     /// `internal_error`, as does [`Error::SigningFailed`];
+    /// [`Error::HandshakeMessageTooLarge`], caused by the length of the
+    /// peer's message, maps to `illegal_parameter`;
     /// [`Error::SequenceExhausted`] maps to `None`, and so do the errors
     /// that come before any message is sent ([`Error::InvalidServerName`],
     /// [`Error::InvalidConfig`], [`Error::EntropyFailed`]), an alert
@@ -229,7 +243,9 @@ impl Error {
                 AlertDescription::InternalError
             }
             Error::UnexpectedMessage => AlertDescription::UnexpectedMessage,
-            Error::IllegalParameter | Error::Downgrade => AlertDescription::IllegalParameter,
+            Error::IllegalParameter | Error::Downgrade | Error::HandshakeMessageTooLarge => {
+                AlertDescription::IllegalParameter
+            }
             Error::UnsupportedExtension => AlertDescription::UnsupportedExtension,
             Error::MissingExtension => AlertDescription::MissingExtension,
             Error::ProtocolVersion => AlertDescription::ProtocolVersion,
@@ -262,55 +278,5 @@ pub(crate) const fn certificate_alert(error: torajs_x509::Error) -> AlertDescrip
         | X::MaximumPathBuildCallsExceeded
         | X::MaximumNameConstraintComparisonsExceeded => AlertDescription::CertificateUnknown,
         _ => AlertDescription::BadCertificate,
-    }
-}
-
-impl fmt::Display for Error {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str(match self {
-            Error::DecodeError => "malformed or truncated message",
-            Error::UnexpectedContentType => "record content type unknown or not allowed here",
-            Error::RecordOverflow => "record longer than the protocol allows",
-            Error::BadRecordMac => "record failed authentication",
-            Error::MissingContentType => "decrypted record has no content type",
-            Error::EmptyFragment => "empty non-application-data record",
-            Error::BadChangeCipherSpec => "change_cipher_spec record other than the single byte 1",
-            Error::BadFinished => "finished verify_data does not match",
-            Error::SequenceExhausted => "record sequence number exhausted",
-            Error::MessageTooLong => "message too long for its length field",
-            Error::BufferTooSmall => "buffer too small",
-            Error::InvalidServerName => {
-                "server name not allowed in server_name, or not the name sent"
-            }
-            Error::InvalidConfig => "configuration cannot be used",
-            Error::EntropyFailed => "entropy source failed",
-            Error::UnexpectedMessage => "handshake message not allowed here",
-            Error::IllegalParameter => "peer message field holds a forbidden value",
-            Error::UnsupportedExtension => "peer sent an extension that was not asked for",
-            Error::MissingExtension => "peer message lacks a required extension",
-            Error::ProtocolVersion => "peer does not speak TLS 1.3",
-            Error::InappropriateFallback => "client fell back to an older version than it supports",
-            Error::Downgrade => "server hello carries the TLS 1.3 downgrade sentinel",
-            Error::Certificate(_) => "peer certificate refused",
-            Error::CertificateRejected(_) => "peer certificate refused by the verifier",
-            Error::UnsupportedCertificate => "peer certificate cannot authenticate TLS 1.3",
-            Error::BadSignature => "certificate verify signature does not verify",
-            Error::CertificateRequired => "peer sent no certificate where one is required",
-            Error::HashMismatch => "key schedule hash differs from the cipher suite's",
-            Error::HandshakeFailure => "no cipher suite, group or signature scheme in common",
-            Error::NoApplicationProtocol => "no ALPN protocol in common",
-            Error::SigningFailed => "private key failed to sign",
-            Error::PeerAlert(_) => "peer sent an alert that ends the connection",
-            Error::InvalidCall => "call not allowed in the connection's state",
-        })
-    }
-}
-
-impl core::error::Error for Error {
-    fn source(&self) -> Option<&(dyn core::error::Error + 'static)> {
-        match self {
-            Error::Certificate(e) => Some(e),
-            _ => None,
-        }
     }
 }

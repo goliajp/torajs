@@ -25,10 +25,11 @@ use crate::record::MIN_BUFFER_LEN;
 /// The receive buffer holds the part of a handshake message received so
 /// far and, behind it, one whole record, so `n` bytes take any message
 /// of up to `n - MIN_BUFFER_LEN + 1` bytes: here 16 646, enough for the
-/// server's `Certificate` with a usual chain. With `MIN_BUFFER_LEN`
-/// alone, a message that spans records may end the handshake with
-/// [`Error::BufferTooSmall`]. The send buffer needs no more than
-/// `MIN_BUFFER_LEN`.
+/// server's `Certificate` with a usual chain. A message the buffer cannot
+/// take ends the handshake with [`Error::HandshakeMessageTooLarge`]: as
+/// soon as its header comes when it is longer than `n` less one record's
+/// overhead, else when it does not fit with the record that brings its
+/// rest. The send buffer needs no more than `MIN_BUFFER_LEN`.
 pub const RECOMMENDED_BUFFER_LEN: usize = 2 * MIN_BUFFER_LEN;
 
 /// A client connection: the handshake from its `ClientHello` to its
@@ -49,8 +50,9 @@ pub const RECOMMENDED_BUFFER_LEN: usize = 2 * MIN_BUFFER_LEN;
 /// no longer than the server's `record_size_limit` allows (RFC 8449).
 /// Each buffer must hold at least [`MIN_BUFFER_LEN`] bytes, and the
 /// receive buffer should hold [`RECOMMENDED_BUFFER_LEN`]; a server
-/// handshake message longer than the receive buffer less one record
-/// ends the connection with [`Error::BufferTooSmall`].
+/// handshake message longer than the receive buffer less one record, or
+/// that does not fit with the record that brings its rest, ends the
+/// connection with [`Error::HandshakeMessageTooLarge`].
 ///
 /// Along the way the connection sends the dummy `change_cipher_spec` of
 /// the middlebox compatibility mode right before its second flight, or

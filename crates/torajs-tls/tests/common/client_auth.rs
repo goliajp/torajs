@@ -262,6 +262,8 @@ pub struct Hand<H: HashAlgorithm> {
     pub rx: RecordCipher,
     /// The client's application traffic key.
     pub app_tx: RecordCipher,
+    /// The client's handshake and application traffic secrets.
+    pub secrets: (Vec<u8>, Vec<u8>),
     pub finished_key: FinishedKey<H>,
     /// The server's flight, message by message.
     pub server_messages: Vec<Vec<u8>>,
@@ -341,6 +343,10 @@ impl<H: HashAlgorithm> Hand<H> {
         let client_app = master.client_application_traffic_secret(&transcript.hash());
         Hand {
             app_tx: client_app.traffic_key(suite).record_cipher(CPU),
+            secrets: (
+                client_hs.as_bytes().to_vec(),
+                client_app.as_bytes().to_vec(),
+            ),
             transcript,
             tx: client_hs.traffic_key(suite).record_cipher(CPU),
             rx: server_app.traffic_key(suite).record_cipher(CPU),

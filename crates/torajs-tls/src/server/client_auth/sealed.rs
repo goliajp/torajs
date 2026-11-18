@@ -9,19 +9,19 @@
 //! connection with a [`ClientCheck`] never instantiates [`Checked`], so
 //! that code is not in it.
 
-use core::fmt;
+mod transcript;
 
-use torajs_crypto::Digest;
-use torajs_crypto::sha2::{Sha256, Sha384};
+use core::fmt;
 
 use super::{ClientCertVerifier, ClientCheck, NoClientAuth};
 use crate::codec::Writer;
-use crate::conn::cert_verify::{self, Signer};
-use crate::conn::certificate::{self, PeerKey};
+use crate::conn::cert_verify::{self, CERTIFICATE_VERIFY, Signer};
+use crate::conn::certificate::{self, CERTIFICATE, PeerKey};
 use crate::error::Error;
-use crate::key_schedule::Transcript;
 use crate::registry::SignatureScheme;
 use crate::server::messages;
+
+pub use transcript::{Hash, Running};
 
 /// Makes what a connection keeps for client authentication.
 pub trait Sealed {
@@ -71,6 +71,10 @@ pub trait Hook {
     /// with the transcript hash it covers.
     fn read(&mut self, message: &[u8]) -> Result<Option<Hash>, Error>;
 
+    /// Whether a message of `msg_type` is the one expected next, before
+    /// the client's `Finished`.
+    fn takes(&self, msg_type: u8) -> bool;
+
     /// The client's `Finished` checked out.
     fn finished(&mut self);
 
@@ -80,65 +84,6 @@ pub trait Hook {
     /// The scheme of the client's `CertificateVerify`, once its
     /// `Finished` checked out.
     fn peer_scheme(&self) -> Option<SignatureScheme>;
-}
-
-/// The running transcript, under the hash of the negotiated suite.
-pub enum Running {
-    /// Under SHA-256.
-    Sha256(Transcript<Sha256>),
-    /// Under SHA-384.
-    Sha384(Transcript<Sha384>),
-}
-
-impl Running {
-    fn update(&mut self, message: &[u8]) {
-        match self {
-            Running::Sha256(t) => t.update(message),
-            Running::Sha384(t) => t.update(message),
-        }
-    }
-
-    fn hash(&self) -> Hash {
-        match self {
-            Running::Sha256(t) => Hash::Sha256(t.hash()),
-            Running::Sha384(t) => Hash::Sha384(t.hash()),
-        }
-    }
-}
-
-impl fmt::Debug for Running {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str(match self {
-            Running::Sha256(_) => "Running::Sha256",
-            Running::Sha384(_) => "Running::Sha384",
-        })
-    }
-}
-
-/// A transcript hash, under the hash of the negotiated suite.
-pub enum Hash {
-    /// A SHA-256 hash.
-    Sha256(<Sha256 as Digest>::Output),
-    /// A SHA-384 hash.
-    Sha384(<Sha384 as Digest>::Output),
-}
-
-impl Hash {
-    fn as_bytes(&self) -> &[u8] {
-        match self {
-            Hash::Sha256(h) => h,
-            Hash::Sha384(h) => h,
-        }
-    }
-}
-
-impl fmt::Debug for Hash {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str(match self {
-            Hash::Sha256(_) => "Hash::Sha256",
-            Hash::Sha384(_) => "Hash::Sha384",
-        })
-    }
 }
 
 impl Hook for NoClientAuth {
@@ -154,6 +99,10 @@ impl Hook for NoClientAuth {
 
     fn read(&mut self, _: &[u8]) -> Result<Option<Hash>, Error> {
         Err(Error::UnexpectedMessage)
+    }
+
+    fn takes(&self, _: u8) -> bool {
+        false
     }
 
     fn finished(&mut self) {}
@@ -262,6 +211,14 @@ impl<V: ClientCertVerifier> Hook for Checked<'_, V> {
             }
             // the connection hands no message over in these stages
             Stage::AwaitFinished(_) | Stage::Done(_) => Err(Error::UnexpectedMessage),
+        }
+    }
+
+    fn takes(&self, msg_type: u8) -> bool {
+        match self.stage {
+            Stage::AwaitCert => msg_type == CERTIFICATE,
+            Stage::AwaitVerify(_) => msg_type == CERTIFICATE_VERIFY,
+            Stage::AwaitFinished(_) | Stage::Done(_) => false,
         }
     }
 

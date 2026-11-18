@@ -9,6 +9,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- A client or server connection refuses a handshake message as soon as
+  its header comes when the handshake does not take its type at that
+  point, with `Error::UnexpectedMessage` (`unexpected_message`), rather
+  than once the message is whole or the receive buffer is full.
+- A received handshake message too long for the receive buffer ends the
+  connection with `Error::HandshakeMessageTooLarge`
+  (`illegal_parameter`) instead of `Error::BufferTooSmall`
+  (`internal_error`): as soon as its header comes when it is longer
+  than the buffer less one record's overhead, else when it does not fit
+  with the record that brings its rest. `Error::BufferTooSmall` remains
+  for a receive buffer too small for a record after the first bytes of
+  a message header.
 - The `Display` texts of `Error::Certificate`,
   `Error::UnsupportedCertificate` and `Error::UnsupportedExtension` say
   "peer" instead of "server", since a server reports them for a client.
@@ -24,6 +36,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `server::ServerConfig::with_signing_schemes` and `signing_schemes`:
+  the schemes the server signs its `CertificateVerify` with, most
+  preferred first, `SignatureScheme::DEFAULT` unless set. The server
+  takes the first of them that its key signs with and the client
+  lists; with the default list it chooses as before.
+- `Error::HandshakeMessageTooLarge`: a handshake message from the peer
+  longer than the receive buffer takes.
 - `Rejection` (`with_alert`, `alert`, `certificate_error`, `From`
   conversions from `torajs_x509::Error` and into `Error`): why a
   certificate verifier refuses the peer's chain.
@@ -53,7 +72,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `server::RECOMMENDED_BUFFER_LEN`, and `server::KeyUpdateRequest`, the
   client's type re-exported.
 - `Error::HandshakeFailure`, `Error::NoApplicationProtocol` and
-  `Error::SigningFailed`, the server's refusals.
+  `Error::SigningFailed`, the server's refusals, and
+  `Error::InappropriateFallback`: a `ClientHello` that does not offer
+  TLS 1.3 and carries `TLS_FALLBACK_SCSV` (RFC 7507 §3).
 - The `serve` example: an HTTPS server over std sockets.
 
 - `NamedGroup::Secp384r1`: P-384 key exchange, offered after X25519 and

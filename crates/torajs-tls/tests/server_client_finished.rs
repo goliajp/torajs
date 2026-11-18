@@ -129,3 +129,44 @@ fn a_client_finished_of_the_wrong_length_is_a_decode_error() {
         assert_eq!(answer, [(ContentType::Alert, vec![2, 50])], "{len}");
     }
 }
+
+#[test]
+fn a_client_finished_longer_than_any_hash_is_refused_at_its_first_record() {
+    let config = client_config()
+        .with_cipher_suites(&[CipherSuite::Aes128GcmSha256])
+        .unwrap();
+    // 48 is the SHA-384 length, the most a Finished may hold; 2^24 - 1 is
+    // the most its length field says, far past the receive buffer
+    for len in [48usize, 49, 0x30000, (1 << 24) - 1] {
+        let (hello, sent) = hello(config);
+        let (mut r, mut s) = (
+            vec![0; RECOMMENDED_BUFFER_LEN],
+            vec![0; RECOMMENDED_BUFFER_LEN],
+        );
+        let mut srv = new_server(server_config(Kind::P256), &mut r, &mut s);
+        feed_server(&mut srv, &plain_record(HS, &sent)).unwrap();
+        let out = drain_server(&mut srv);
+        let (mut flight, _) = read_flight(&hello, &sent, &out);
+        let mut tx = flight.client_traffic_key().record_cipher(CPU);
+        let done = flight.finish(&mut [0u8; 128]).unwrap();
+
+        // the header and the first part of the body, the rest not sent
+        let mut first = vec![20, (len >> 16) as u8, (len >> 8) as u8, len as u8];
+        first.resize(4 + len.min(16), 0);
+        let record = seal(&mut tx, ContentType::Handshake, &first);
+        let fed = feed_server(&mut srv, &record);
+        if len == 48 {
+            fed.unwrap();
+            assert!(drain_server(&mut srv).is_empty());
+            assert!(srv.is_handshaking());
+            continue;
+        }
+        assert_eq!(fed, Err(Error::DecodeError), "{len}");
+        let mut rx = done
+            .server_application_traffic_secret()
+            .traffic_key(Suite::AES_128_GCM_SHA256)
+            .record_cipher(CPU);
+        let answer = open_all(&mut rx, &drain_server(&mut srv));
+        assert_eq!(answer, [(ContentType::Alert, vec![2, 50])], "{len}");
+    }
+}

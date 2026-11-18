@@ -1,0 +1,190 @@
+//! The server side of the shim: its credential, its connection and the
+//! checks it makes once the handshake is done.
+
+use std::cell::RefCell;
+use std::fs::{self, File};
+use std::net::TcpStream;
+
+use torajs_tls::Rejection;
+use torajs_tls::server::{
+    self, ClientAuth, ClientCertVerifier, ClientCheck, ServerConfig, SigningKey,
+};
+use torajs_tls::torajs_x509::pkcs8::OneAsymmetricKey;
+use torajs_tls::torajs_x509::{Cert, UnixTime};
+
+use crate::flags::Flags;
+use crate::link::{Failure, Link};
+use crate::{OsEntropy, cpu_features, drive, now, pem, refusal};
+
+/// The server's default credential, from `-cert-file` and `-key-file`.
+pub struct Credential {
+    chain: Vec<Vec<u8>>,
+    key: SigningKey,
+}
+
+impl Credential {
+    pub fn load(f: &Flags) -> Result<Self, Failure> {
+        let (Some(cert_file), Some(key_file)) = (&f.cert_file, &f.key_file) else {
+            return Err(Failure::Shim(
+                "a server needs -cert-file and -key-file".into(),
+            ));
+        };
+        let chain = pem::decode(&fs::read(cert_file)?, "CERTIFICATE").map_err(Failure::Shim)?;
+        if chain.is_empty() {
+            return Err(Failure::Shim(format!(
+                "no CERTIFICATE block in {cert_file}"
+            )));
+        }
+        let keys = pem::decode(&fs::read(key_file)?, "PRIVATE KEY").map_err(Failure::Shim)?;
+        let [der] = keys.as_slice() else {
+            return Err(Failure::Shim(format!(
+                "{} PRIVATE KEY blocks in {key_file}",
+                keys.len()
+            )));
+        };
+        // the runner writes every key as PKCS #8; one SigningKey refuses
+        // is of a kind or size this crate does not sign with
+        let key = SigningKey::from_pkcs8_der(der).map_err(|_| {
+            Failure::Unimplemented(match OneAsymmetricKey::from_der(der) {
+                Ok(_) => "server key of a kind or size SigningKey refuses".into(),
+                Err(e) => format!("server key: {e:?}"),
+            })
+        })?;
+        Ok(Credential { chain, key })
+    }
+}
+
+pub fn run_server(f: &Flags, sock: TcpStream, credential: &Credential) -> Result<(), Failure> {
+    let chain: Vec<&[u8]> = credential.chain.iter().map(Vec::as_slice).collect();
+    let alpn: Vec<&[u8]> = f.select_alpn.iter().map(Vec::as_slice).collect();
+    let mut config = ServerConfig::new(&chain, &credential.key)?.with_alpn(&alpn)?;
+    if !f.groups.is_empty() {
+        config = config.with_groups(&f.groups)?;
+    }
+    if !f.signing_prefs.is_empty() {
+        config = config.with_signing_schemes(&f.signing_prefs)?;
+    }
+    let mut entropy = OsEntropy(File::open("/dev/urandom")?);
+    let (mut recv, mut send) = (
+        vec![0u8; server::RECOMMENDED_BUFFER_LEN],
+        vec![0u8; server::RECOMMENDED_BUFFER_LEN],
+    );
+    let cpu = cpu_features();
+    if !f.client_auth() {
+        let conn = server::Connection::new(config, &mut entropy, cpu, &mut recv, &mut send)?;
+        return serve(Link::new(conn, sock, f.async_io, cpu), f, None);
+    }
+    let verifier = ShimClientVerifier {
+        refuse: f.verify_fail,
+        custom: f.custom_verify,
+        chain: RefCell::new(Vec::new()),
+    };
+    // -verify-peer wins over -require-any-client-certificate, as in
+    // BoringSSL; the check after the handshake still wants a certificate
+    let check = if f.verify_peer {
+        ClientCheck::optional(&verifier, now()?)
+    } else {
+        ClientCheck::required(&verifier, now()?)
+    };
+    let check = if f.verify_prefs.is_empty() {
+        check
+    } else {
+        check.with_signature_schemes(&f.verify_prefs)?
+    };
+    let conn = server::Connection::with_client_check(
+        config,
+        check,
+        &mut entropy,
+        cpu,
+        &mut recv,
+        &mut send,
+    )?;
+    serve(Link::new(conn, sock, f.async_io, cpu), f, Some(&verifier))
+}
+
+fn serve<A: ClientAuth>(
+    mut link: Link<server::Connection<'_, '_, A>>,
+    f: &Flags,
+    verifier: Option<&ShimClientVerifier>,
+) -> Result<(), Failure> {
+    let result = drive(&mut link, f, |conn, f| check_server(conn, f, verifier));
+    if result.is_err() {
+        link.flush_after_failure();
+    }
+    result
+}
+
+/// Accepts every client chain and keeps a copy of it, or refuses every
+/// chain with `-verify-fail`, as BoringSSL's test callbacks do.
+struct ShimClientVerifier {
+    refuse: bool,
+    custom: bool,
+    /// The chain accepted, end entity first.
+    chain: RefCell<Vec<Vec<u8>>>,
+}
+
+impl ClientCertVerifier for ShimClientVerifier {
+    fn verify_client_cert<'a>(
+        &self,
+        end_entity: &Cert<'a>,
+        intermediates: &[&'a [u8]],
+        _now: UnixTime,
+    ) -> Result<(), Rejection> {
+        if self.refuse {
+            return Err(refusal(self.custom));
+        }
+        let mut chain = self.chain.borrow_mut();
+        chain.push(end_entity.der().to_vec());
+        chain.extend(intermediates.iter().map(|c| c.to_vec()));
+        Ok(())
+    }
+}
+
+fn check_server<A: ClientAuth>(
+    conn: &server::Connection<'_, '_, A>,
+    f: &Flags,
+    verifier: Option<&ShimClientVerifier>,
+) -> Result<(), Failure> {
+    let scheme = conn.peer_signature_scheme();
+    if f.require_client_cert && scheme.is_none() {
+        return Err(Failure::Shim("no client certificate".into()));
+    }
+    if let Some(expected) = f.expect_peer_signature
+        && scheme.map(|s| s.code()) != Some(expected)
+    {
+        return Err(Failure::Shim(format!(
+            "peer signature scheme {scheme:?}, expected {expected:#06x}"
+        )));
+    }
+    if let Some(file) = &f.expect_peer_cert_file {
+        let expected = pem::decode(&fs::read(file)?, "CERTIFICATE").map_err(Failure::Shim)?;
+        let received = verifier
+            .map(|v| v.chain.borrow().clone())
+            .unwrap_or_default();
+        if received != expected {
+            return Err(Failure::Shim(format!(
+                "received a chain of {} certificates, not the {} of {file}",
+                received.len(),
+                expected.len()
+            )));
+        }
+    }
+    // as BoringSSL's shim does, a server always checks that it answered
+    // the protocol -select-alpn names, and none without it
+    if conn.alpn() != f.select_alpn.as_deref() {
+        return Err(Failure::Shim(format!(
+            "ALPN {:?}, expected {:?}",
+            conn.alpn(),
+            f.select_alpn
+        )));
+    }
+    if let Some(expected) = &f.expect_server_name
+        && conn.server_name() != Some(expected.as_str())
+    {
+        return Err(Failure::Shim(format!(
+            "server name {:?}, expected {expected:?}",
+            conn.server_name()
+        )));
+    }
+    Ok(())
+}

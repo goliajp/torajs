@@ -16,8 +16,9 @@
 //! instead sends every record of application data back as it arrives,
 //! until the client's `close_notify`. After its own `close_notify` it
 //! reads on until the client's, so that unread data does not turn the
-//! socket's close into a reset. A read that waits longer than ten
-//! seconds fails the connection.
+//! socket's close into a reset; after the alert of a failed connection
+//! it likewise reads and drops what the client sends until it closes. A
+//! read that waits longer than ten seconds fails the connection.
 //!
 //! It prints one `key: value` line per fact of each connection: the
 //! cipher suite, the group, whether it asked for a retry, the signature
@@ -28,18 +29,22 @@
 //! `run-tlsfuzzer.sh` next to this file runs the tlsfuzzer TLS 1.3
 //! scripts against it as `tlsfuzzer.json` configures them.
 
-use std::fs::{self, File};
+mod args;
+
+use std::fs::File;
 use std::io::{self, Read, Write};
-use std::net::{TcpListener, TcpStream};
+use std::net::{Shutdown, TcpListener, TcpStream};
 use std::process::ExitCode;
 use std::time::Duration;
 
 use torajs_crypto::cpu::CpuFeatures;
 use torajs_crypto::rand::{EntropyError, EntropySource};
+use torajs_tls::Error;
 use torajs_tls::server::{
     Connection, KeyUpdateRequest, RECOMMENDED_BUFFER_LEN, ServerConfig, SigningKey,
 };
-use torajs_tls::{CipherSuite, Error, NamedGroup};
+
+use args::{Args, parse_args};
 
 /// How long one read may wait before the connection is given up, so that
 /// a client that neither sends nor closes holds up no later connection.
@@ -57,72 +62,6 @@ impl EntropySource for OsEntropy {
     fn fill(&mut self, buf: &mut [u8]) -> Result<(), EntropyError> {
         self.0.read_exact(buf).map_err(|_| EntropyError)
     }
-}
-
-struct Args {
-    addr: String,
-    key: Vec<u8>,
-    certs: Vec<Vec<u8>>,
-    alpn: Vec<Vec<u8>>,
-    groups: Vec<NamedGroup>,
-    suites: Vec<CipherSuite>,
-    echo: bool,
-    count: Option<usize>,
-}
-
-fn parse_args() -> Result<Args, String> {
-    let usage = "usage: serve <host:port> <key.der> <cert.der>... \
-                 [--alpn a,b] [--groups x25519,p256,p384] \
-                 [--suites aes128gcm,aes256gcm,chacha20] [--echo] [--count n]";
-    let mut args = std::env::args().skip(1);
-    let (Some(addr), Some(key)) = (args.next(), args.next()) else {
-        return Err(usage.into());
-    };
-    let mut parsed = Args {
-        addr,
-        key: fs::read(&key).map_err(io_err)?,
-        certs: Vec::new(),
-        alpn: Vec::new(),
-        groups: Vec::new(),
-        suites: Vec::new(),
-        echo: false,
-        count: None,
-    };
-    while let Some(arg) = args.next() {
-        match arg.as_str() {
-            "--alpn" => {
-                let list = args.next().ok_or(usage)?;
-                parsed.alpn = list.split(',').map(|p| p.as_bytes().to_vec()).collect();
-            }
-            "--groups" => {
-                for name in args.next().ok_or(usage)?.split(',') {
-                    parsed.groups.push(match name {
-                        "x25519" => NamedGroup::X25519,
-                        "p256" => NamedGroup::Secp256r1,
-                        "p384" => NamedGroup::Secp384r1,
-                        _ => return Err(usage.into()),
-                    });
-                }
-            }
-            "--suites" => {
-                for name in args.next().ok_or(usage)?.split(',') {
-                    parsed.suites.push(match name {
-                        "aes128gcm" => CipherSuite::Aes128GcmSha256,
-                        "aes256gcm" => CipherSuite::Aes256GcmSha384,
-                        "chacha20" => CipherSuite::ChaCha20Poly1305Sha256,
-                        _ => return Err(usage.into()),
-                    });
-                }
-            }
-            "--echo" => parsed.echo = true,
-            "--count" => {
-                let n = args.next().ok_or(usage)?;
-                parsed.count = Some(n.parse().map_err(|_| usage)?);
-            }
-            path => parsed.certs.push(fs::read(path).map_err(io_err)?),
-        }
-    }
-    Ok(parsed)
 }
 
 fn main() -> ExitCode {
@@ -165,32 +104,55 @@ fn run(args: &Args) -> Result<(), String> {
         let (sock, peer) = listener.accept().map_err(io_err)?;
         served += 1;
         println!("connection: {served} from {peer}");
-        sock.set_read_timeout(Some(READ_TIMEOUT)).map_err(io_err)?;
-        let (mut recv, mut send) = (
-            vec![0u8; RECV_BUFFER_LEN],
-            vec![0u8; RECOMMENDED_BUFFER_LEN],
-        );
-        let conn = Connection::new(
-            config,
-            &mut entropy,
-            CpuFeatures::compile_time(),
-            &mut recv,
-            &mut send,
-        )
-        .map_err(tls)?;
-        let mut link = Link { conn, sock };
-        match serve(&mut link, args.echo) {
+        match connection(config, &mut entropy, sock, args.echo)? {
             Ok(line) => println!("request: {line}"),
-            Err(why) => {
-                // the connection has failed already; the alert goes out if
-                // it can
-                let _ = link.flush();
-                println!("error: {why}");
-            }
+            Err(why) => println!("error: {why}"),
         }
         io::stdout().flush().map_err(io_err)?;
     }
     Ok(())
+}
+
+/// Serves one connection on `sock`: the request line, or why the
+/// connection failed, after its alert went out if it could. The outer
+/// error stops the server.
+fn connection(
+    config: ServerConfig<'_>,
+    entropy: &mut impl EntropySource,
+    sock: TcpStream,
+    echo: bool,
+) -> Result<Result<String, String>, String> {
+    sock.set_read_timeout(Some(READ_TIMEOUT)).map_err(io_err)?;
+    let (mut recv, mut send) = (
+        vec![0u8; RECV_BUFFER_LEN],
+        vec![0u8; RECOMMENDED_BUFFER_LEN],
+    );
+    let conn = Connection::new(
+        config,
+        entropy,
+        CpuFeatures::compile_time(),
+        &mut recv,
+        &mut send,
+    )
+    .map_err(tls)?;
+    let mut link = Link { conn, sock };
+    let served = serve(&mut link, echo);
+    // the connection has failed already; the alert goes out if it can
+    if served.is_err() && link.flush().is_ok() && link.conn.error().is_some() {
+        linger(&mut link.sock);
+    }
+    Ok(served)
+}
+
+/// After the alert of a failed connection: closes the writing side and
+/// drops what the client still sends until it closes, so that unread
+/// data does not turn the close into a reset that meets a client still
+/// writing, as one sending a long message does, before it reads the
+/// alert.
+fn linger(sock: &mut TcpStream) {
+    let _ = sock.shutdown(Shutdown::Write);
+    let mut sink = [0u8; 1 << 14];
+    while matches!(sock.read(&mut sink), Ok(n) if n > 0) {}
 }
 
 /// The connection and its socket.
@@ -343,3 +305,7 @@ fn drain(link: &mut Link<'_, '_>) -> Result<(), String> {
     }
     Ok(())
 }
+
+#[cfg(test)]
+#[path = "tests.rs"]
+mod tests;

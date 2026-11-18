@@ -49,6 +49,7 @@ members = [
     "crates/torajs-abort",
     "crates/torajs-fnname",
     "crates/torajs-crypto",
+    "crates/torajs-flate",
     "crates/torajs-x509",
     "crates/torajs-tls",
     "crates/torajs-trust-roots",
