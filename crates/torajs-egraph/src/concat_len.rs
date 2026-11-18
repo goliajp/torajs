@@ -35,6 +35,14 @@
 //! head cannot measure by loading. Lengths are each at most `MAX`, so
 //! the i64 sum cannot wrap.
 //!
+//! What a side's definition states trims the diamond (`str_facts`): a
+//! literal is never NULL and its length is in the module, so its null
+//! test and its load go, and its `static_str_ref` moves onto the slow
+//! arm when the concat was its only reader. With both sides literals
+//! and the sum within the bound there is no diamond at all: the length
+//! is a constant, written straight into its readers, where the
+//! interval analysis sees `total + 17`.
+//!
 //! Runs before int_entry and the interval analysis, so the loop is
 //! versioned and its ranges read with the sum already in place (the
 //! diamond's bound constant then leaves the loop with the others), and
@@ -42,13 +50,17 @@
 //! the concat for an append. `TORAJS_CONCAT_LEN_OFF=1` skips,
 //! `TORAJS_CONCAT_LEN_STATS=1` counts.
 
+mod constant;
 mod diamond;
 #[cfg(test)]
 mod tests;
 
+use diamond::Side;
+
 use crate::float_demote::push_value;
 use crate::id_hash::{HashMap, HashSet};
 use crate::str_append::kernels::{Kernels, Kind};
+use crate::str_facts::{StrFact, StrFacts, literal_lens};
 
 use torajs_core::ssa::{
     BlockId, Function, Inst, InstKind, Module, Operand, Terminator, Type, ValueId,
@@ -67,6 +79,8 @@ const SUBSTR_LEN_OFF: u64 = 8;
 pub struct ConcatLenStats {
     /// Concats replaced by the sum of their operands' lengths.
     pub folded: u32,
+    /// Of those, the ones whose sum is a constant.
+    pub constant: u32,
 }
 
 pub fn fold_concat_lens(module: &mut Module) -> ConcatLenStats {
@@ -74,6 +88,8 @@ pub fn fold_concat_lens(module: &mut Module) -> ConcatLenStats {
     let Some(kernels) = Kernels::find(module) else {
         return stats;
     };
+    let strings = &module.strings;
+    let mut lens: Option<Vec<u32>> = None;
     for func in module.funcs.iter_mut() {
         if func.is_declaration() {
             continue;
@@ -82,6 +98,7 @@ pub fn fold_concat_lens(module: &mut Module) -> ConcatLenStats {
         if candidates.is_empty() {
             continue;
         }
+        let lens = lens.get_or_insert_with(|| literal_lens(strings));
         let mut seen: HashSet<ValueId> = HashSet::default();
         let mut index = Index::of(func);
         for r in candidates {
@@ -93,7 +110,7 @@ pub fn fold_concat_lens(module: &mut Module) -> ConcatLenStats {
                 continue;
             };
             seen.extend(group.members.iter().copied());
-            stats.folded += fold_group(func, &kernels, &group);
+            fold_group(func, &kernels, lens, &group, &mut stats);
             index = Index::of(func);
         }
     }
@@ -238,16 +255,25 @@ fn widened_only(func: &Function, index: &Index, l: ValueId) -> bool {
 
 /// Every member's length as a fresh i64 cell: the drops go, each load
 /// and each widening of one becomes a copy of the cell, copies
-/// between members copy the cells, and each concat def becomes the
-/// diamond.
-fn fold_group(func: &mut Function, kernels: &Kernels, group: &Group) -> u32 {
+/// between members copy the cells, and each concat def becomes a
+/// constant when the literals state both lengths, else the diamond.
+fn fold_group(
+    func: &mut Function,
+    kernels: &Kernels,
+    lens: &[u32],
+    group: &Group,
+    stats: &mut ConcatLenStats,
+) {
+    let facts = operand_facts(func, kernels, lens, group);
     let n: HashMap<ValueId, ValueId> = group
         .members
         .iter()
         .map(|&m| (m, push_value(&mut func.values, Type::I64)))
         .collect();
+    let mut cells: Vec<ValueId> = n.values().copied().collect();
     for &l in group.lens.keys() {
         func.values[l.0 as usize].ty = Type::I64;
+        cells.push(l);
     }
     for block in func.blocks.iter_mut() {
         block.insts.retain(
@@ -260,8 +286,11 @@ fn fold_group(func: &mut Function, kernels: &Kernels, group: &Group) -> u32 {
                 {
                     inst.kind = InstKind::Copy(Type::I64, Operand::Value(n[&group.lens[&l]]));
                 }
-                (_, InstKind::ZExtI32ToI64(Operand::Value(l))) if group.lens.contains_key(l) => {
+                (Some(z), InstKind::ZExtI32ToI64(Operand::Value(l)))
+                    if group.lens.contains_key(l) =>
+                {
                     inst.kind = InstKind::Copy(Type::I64, Operand::Value(*l));
+                    cells.push(z);
                 }
                 (Some(m), InstKind::Copy(Type::Str, Operand::Value(u)))
                     if n.contains_key(&m) && n.contains_key(u) =>
@@ -273,11 +302,19 @@ fn fold_group(func: &mut Function, kernels: &Kernels, group: &Group) -> u32 {
             }
         }
     }
-    let mut folded = 0;
+    let side = |(op, kind): (Operand, Kind)| Side {
+        op,
+        kind,
+        fact: match (op, kind) {
+            (Operand::Value(x), Kind::Str) => facts.get(&x).copied().unwrap_or_default(),
+            _ => StrFact::default(),
+        },
+    };
+    let mut arms = 0;
     // each split appends its slow arm after every earlier one, so the
     // scan stops short of the arms it made
     let mut bi = 0;
-    while bi + folded < func.blocks.len() {
+    while bi + arms < func.blocks.len() {
         let site = func.blocks[bi]
             .insts
             .iter()
@@ -286,13 +323,57 @@ fn fold_group(func: &mut Function, kernels: &Kernels, group: &Group) -> u32 {
                 let r = inst.result.filter(|r| n.contains_key(r))?;
                 concat_of(inst, kernels).map(|(left, right)| (at, n[&r], left, right))
             });
-        match site {
-            Some((at, cell, left, right)) => {
-                diamond::fold_site(func, kernels, BlockId(bi as u32), at, cell, left, right);
-                folded += 1;
+        let Some((at, cell, left, right)) = site else {
+            bi += 1;
+            continue;
+        };
+        stats.folded += 1;
+        let (left, right) = (side(left), side(right));
+        match constant_sum(left.fact, right.fact) {
+            Some(sum) => {
+                let inst = &mut func.blocks[bi].insts[at];
+                inst.result = Some(cell);
+                inst.kind = InstKind::Copy(Type::I64, Operand::ConstI64(sum));
+                stats.constant += 1;
             }
-            None => bi += 1,
+            None => {
+                diamond::fold_site(func, kernels, BlockId(bi as u32), at, cell, left, right);
+                arms += 1;
+            }
         }
     }
-    folded as u32
+    constant::forward_constants(func, &cells);
+}
+
+/// The two lengths' sum, when both are known and within the bound
+/// (summed in i64, where two u32 lengths cannot wrap).
+fn constant_sum(left: StrFact, right: StrFact) -> Option<i64> {
+    let sum = i64::from(left.len?) + i64::from(right.len?);
+    (sum <= STR_MAX_LEN).then_some(sum)
+}
+
+/// What each Str operand of the group's concats is, read before the
+/// rewrite moves anything.
+fn operand_facts(
+    func: &Function,
+    kernels: &Kernels,
+    lens: &[u32],
+    group: &Group,
+) -> HashMap<ValueId, StrFact> {
+    let table = StrFacts::of(func, lens, None);
+    let mut facts = HashMap::default();
+    for inst in func.blocks.iter().flat_map(|b| &b.insts) {
+        if !inst.result.is_some_and(|r| group.members.contains(&r)) {
+            continue;
+        }
+        let Some((left, right)) = concat_of(inst, kernels) else {
+            continue;
+        };
+        for (op, kind) in [left, right] {
+            if let (Operand::Value(x), Kind::Str) = (op, kind) {
+                facts.insert(x, table.fact(&op));
+            }
+        }
+    }
+    facts
 }

@@ -3,12 +3,22 @@
 use crate::cfg_edit::{emit, new_block, renumber};
 use crate::float_demote::split_block_at;
 use crate::str_append::kernels::{Kernels, Kind};
+use crate::str_facts::StrFact;
 
 use torajs_core::ssa::{
     BinOp, BlockId, Function, IPred, Inst, InstKind, Operand, Terminator, Type, ValueId,
+    visit_terminator_values, visit_value_operands,
 };
 
 use super::{STR_LEN_OFF, STR_MAX_LEN, SUBSTR_LEN_OFF};
+
+/// One operand of the concat and what its definition states.
+#[derive(Clone, Copy)]
+pub(super) struct Side {
+    pub op: Operand,
+    pub kind: Kind,
+    pub fact: StrFact,
+}
 
 /// head:    null tests on the Str operands → slow | measure
 /// measure: lengths, sum, bound test → slow | fast
@@ -16,17 +26,19 @@ use super::{STR_LEN_OFF, STR_MAX_LEN, SUBSTR_LEN_OFF};
 /// slow:    the concat, `n` = the length of its answer, its drop → join
 /// join:    the rest of the block
 ///
-/// With no Str operand there is nothing to null-test and the lengths
-/// are read in the head itself.
+/// A side known non-NULL is not tested and a side of known length is
+/// not loaded; with nothing to null-test the lengths are read in the
+/// head itself.
 pub(super) fn fold_site(
     func: &mut Function,
     kernels: &Kernels,
     head: BlockId,
     at: usize,
     n: ValueId,
-    left: (Operand, Kind),
-    right: (Operand, Kind),
+    left: Side,
+    right: Side,
 ) {
+    let literals = slow_only_literals(func, head, at, [left, right]);
     let fast = new_block(func);
     let join = split_block_at(func, head, &[at])[0];
     let slow = new_block(func);
@@ -34,8 +46,23 @@ pub(super) fn fold_site(
     let concat = func.blocks[join.0 as usize].insts.remove(0);
     let origin = concat.origin;
     let r = concat.result.expect("a concat defines its result");
-    func.blocks[slow.0 as usize].insts.push(concat);
-    let answer = length(func, slow, (Operand::Value(r), Kind::Str));
+    let head_insts = &mut func.blocks[head.0 as usize].insts;
+    let mut moved: Vec<Inst> = Vec::new();
+    for i in literals.into_iter().rev() {
+        moved.insert(0, head_insts.remove(i));
+    }
+    let slow_block = &mut func.blocks[slow.0 as usize];
+    slow_block.insts.extend(moved);
+    slow_block.insts.push(concat);
+    let answer = length(
+        func,
+        slow,
+        Side {
+            op: Operand::Value(r),
+            kind: Kind::Str,
+            fact: StrFact::default(),
+        },
+    );
     let slow_block = &mut func.blocks[slow.0 as usize];
     slow_block.insts.push(Inst {
         result: None,
@@ -51,8 +78,8 @@ pub(super) fn fold_site(
 
     let nulls: Vec<Operand> = [left, right]
         .into_iter()
-        .filter(|&(_, kind)| kind == Kind::Str)
-        .map(|(op, _)| {
+        .filter(|side| side.kind == Kind::Str && !side.fact.non_null)
+        .map(|Side { op, .. }| {
             emit(
                 func,
                 head,
@@ -124,8 +151,45 @@ fn any_of(func: &mut Function, block: BlockId, tests: Vec<Operand>) -> Option<Op
     }))
 }
 
-/// The operand's length as an i64, read in `block`.
-fn length(func: &mut Function, block: BlockId, (op, kind): (Operand, Kind)) -> Operand {
+/// The positions in `head`, before the concat at `at`, of the
+/// `static_str_ref`s of known-length sides that nothing but the concat
+/// reads: once the lengths are constants only the slow arm needs them.
+fn slow_only_literals(func: &Function, head: BlockId, at: usize, sides: [Side; 2]) -> Vec<usize> {
+    let mut found: Vec<usize> = Vec::new();
+    for side in sides {
+        let Operand::Value(x) = side.op else { continue };
+        if side.fact.len.is_none() || reads_of(func, x) != 1 {
+            continue;
+        }
+        let insts = &func.blocks[head.0 as usize].insts[..at];
+        if let Some(i) = insts.iter().position(|inst| {
+            inst.result == Some(x) && matches!(inst.kind, InstKind::StaticStrRef(_))
+        }) && !found.contains(&i)
+        {
+            found.push(i);
+        }
+    }
+    found.sort_unstable();
+    found
+}
+
+/// How many operands, instructions' and terminators', read `x`.
+fn reads_of(func: &Function, x: ValueId) -> u32 {
+    let mut n = 0;
+    for block in &func.blocks {
+        for inst in &block.insts {
+            visit_value_operands(&inst.kind, |v| n += u32::from(v == x));
+        }
+        visit_terminator_values(&block.term, |v| n += u32::from(v == x));
+    }
+    n
+}
+
+/// The operand's length as an i64, read in `block` unless known.
+fn length(func: &mut Function, block: BlockId, Side { op, kind, fact }: Side) -> Operand {
+    if let Some(len) = fact.len {
+        return Operand::ConstI64(i64::from(len));
+    }
     match kind {
         Kind::Str => {
             let l = emit(

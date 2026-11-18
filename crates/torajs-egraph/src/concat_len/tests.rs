@@ -3,7 +3,7 @@ use crate::str_append::test_support::{
     BODY, STR_CONCAT, STR_DROP, SUBSTR_CONCAT_SUBSTR_STR, SUBSTR_CONCAT_SUBSTR_SUBSTR, call,
     concat, drop_of, module_with_blocks, v,
 };
-use torajs_core::ssa::{FuncId, IPred};
+use torajs_core::ssa::{BinOp, FuncId, IPred, StringId, StringLiteral};
 
 fn inst(result: u32, kind: InstKind) -> Inst {
     Inst {
@@ -246,4 +246,174 @@ fn a_concat_read_in_any_other_way_is_left_alone() {
         Terminator::Ret(Some(v(12))),
     );
     assert_eq!(fold_concat_lens(&mut m).folded, 0);
+}
+
+fn lit(result: u32, id: u32) -> Inst {
+    inst(result, InstKind::StaticStrRef(StringId(id)))
+}
+
+fn with_strings(mut m: Module, strings: &[&str]) -> Module {
+    m.strings = strings
+        .iter()
+        .map(|s| StringLiteral::encode_from_str(s))
+        .collect();
+    m
+}
+
+fn null_tests(func: &Function) -> Vec<Operand> {
+    func.blocks
+        .iter()
+        .flat_map(|b| &b.insts)
+        .filter_map(|i| match i.kind {
+            InstKind::ICmp(IPred::Eq, op, Operand::ConstPtrNull) => Some(op),
+            _ => None,
+        })
+        .collect()
+}
+
+#[test]
+fn two_literals_measure_as_a_constant_their_readers_read() {
+    let m = module_with_blocks(
+        vec![vec![
+            lit(1, 0),
+            lit(2, 1),
+            concat(10, 1, 2),
+            len_load(11, 10),
+            zext(12, 11),
+            inst(13, InstKind::SiToFp(v(12))),
+            drop_of(10),
+        ]],
+        Terminator::Ret(Some(v(13))),
+    );
+    let mut m = with_strings(m, &["  Hello42 word  ", "x"]);
+    let stats = fold_concat_lens(&mut m);
+    assert_eq!((stats.folded, stats.constant), (1, 1));
+    let f = &m.funcs[BODY];
+    assert_eq!(f.blocks.len(), 1, "no diamond");
+    assert!(calls_in(f, 0).is_empty(), "neither the concat nor its drop");
+    assert!(
+        f.blocks[0]
+            .insts
+            .iter()
+            .all(|i| i.result.is_none_or(|r| r.0 < 10)),
+        "the length, its widening and the f64 of it are constants: {:?}",
+        f.blocks[0].insts
+    );
+    assert_eq!(
+        f.blocks[0].term,
+        Terminator::Ret(Some(Operand::ConstF64(17.0)))
+    );
+}
+
+#[test]
+fn a_literal_side_is_neither_tested_nor_loaded_and_its_ref_goes_to_the_slow_arm() {
+    let m = module_with_blocks(
+        vec![vec![
+            lit(2, 0),
+            concat(10, 1, 2),
+            len_load(11, 10),
+            zext(12, 11),
+            drop_of(10),
+        ]],
+        Terminator::Ret(Some(v(12))),
+    );
+    let mut m = with_strings(m, &["x"]);
+    let stats = fold_concat_lens(&mut m);
+    assert_eq!((stats.folded, stats.constant), (1, 0));
+    let f = &m.funcs[BODY];
+    assert_eq!(null_tests(f), vec![v(1)], "only the unknown side");
+    let loads: Vec<&InstKind> = f.blocks[..4]
+        .iter()
+        .flat_map(|b| &b.insts)
+        .map(|i| &i.kind)
+        .filter(|k| matches!(k, InstKind::Load(..)))
+        .collect();
+    assert_eq!(loads, vec![&InstKind::Load(Type::I32, v(1), STR_LEN_OFF)]);
+    assert!(
+        f.blocks[1]
+            .insts
+            .iter()
+            .any(|i| matches!(i.kind, InstKind::BinOp(BinOp::Add, _, Operand::ConstI64(1))))
+    );
+    // the literal is read only where the kernel runs
+    let slow = &f.blocks[4].insts;
+    assert_eq!(slow[0].kind, InstKind::StaticStrRef(StringId(0)));
+    assert_eq!(calls_in(f, 4), vec![STR_CONCAT, STR_DROP]);
+    assert!(
+        f.blocks[..4]
+            .iter()
+            .flat_map(|b| &b.insts)
+            .all(|i| !matches!(i.kind, InstKind::StaticStrRef(_)))
+    );
+}
+
+#[test]
+fn a_cell_a_literal_sets_on_only_one_path_is_not_a_literal() {
+    let m = module_with_blocks(
+        vec![
+            vec![lit(1, 0)],
+            vec![copy_str(1, 3)],
+            vec![
+                lit(2, 1),
+                concat(10, 1, 2),
+                len_load(11, 10),
+                zext(12, 11),
+                drop_of(10),
+            ],
+        ],
+        Terminator::Ret(Some(v(12))),
+    );
+    let mut m = with_strings(m, &["ab", "x"]);
+    let stats = fold_concat_lens(&mut m);
+    assert_eq!((stats.folded, stats.constant), (1, 0));
+    assert_eq!(null_tests(&m.funcs[BODY]), vec![v(1)]);
+}
+
+#[test]
+fn literals_past_the_longest_string_keep_the_kernel() {
+    let mut m = module_with_blocks(
+        vec![vec![
+            lit(1, 0),
+            lit(2, 0),
+            concat(10, 1, 2),
+            len_load(11, 10),
+            zext(12, 11),
+            drop_of(10),
+        ]],
+        Terminator::Ret(Some(v(12))),
+    );
+    m.strings = vec![StringLiteral {
+        bytes: Vec::new(),
+        is_latin1: true,
+        length: u32::MAX,
+    }];
+    let stats = fold_concat_lens(&mut m);
+    assert_eq!((stats.folded, stats.constant), (1, 0));
+    let f = &m.funcs[BODY];
+    assert!(null_tests(f).is_empty());
+    assert_eq!(blocks_calling(f, STR_CONCAT).len(), 1);
+}
+
+#[test]
+fn a_view_joined_with_a_literal_loads_only_the_view() {
+    let m = module_with_blocks(
+        vec![vec![
+            lit(2, 0),
+            call(SUBSTR_CONCAT_SUBSTR_STR, 10, &[1, 2]),
+            len_load(11, 10),
+            zext(12, 11),
+            drop_of(10),
+        ]],
+        Terminator::Ret(Some(v(12))),
+    );
+    let mut m = with_strings(m, &["x"]);
+    assert_eq!(fold_concat_lens(&mut m).folded, 1);
+    let f = &m.funcs[BODY];
+    assert!(null_tests(f).is_empty());
+    // the head reads the view's length itself: head · fast · join · slow
+    assert_eq!(f.blocks.len(), 4);
+    assert!(matches!(
+        f.blocks[0].insts[0].kind,
+        InstKind::Load(Type::I64, _, SUBSTR_LEN_OFF)
+    ));
 }

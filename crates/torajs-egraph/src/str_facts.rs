@@ -2,8 +2,10 @@
 //!
 //! A value with exactly one def is followed back through `copy str`
 //! (and, for a lower bound, a concat's left operand) to a
-//! `static_str_ref`, whose cell holds `module.strings[id].length` code
-//! units. A value with more than one def says nothing, even when every
+//! `static_str_ref`: a literal cell is never NULL and holds
+//! `module.strings[id].length` code units, the same count the runtime
+//! header stores (a UTF-16 literal counts each half of a surrogate
+//! pair). A value with more than one def says nothing, even when every
 //! def is a literal: a phi-destructed cell is also set on the paths
 //! that leave it undefined or NULL.
 
@@ -11,6 +13,13 @@ use torajs_core::ssa::{FuncId, Function, InstKind, Operand, StringLiteral, Type,
 
 /// How many copies and concats deep a value is followed.
 const MAX_DEPTH: u32 = 8;
+
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct StrFact {
+    pub non_null: bool,
+    /// The exact length in code units.
+    pub len: Option<u32>,
+}
 
 /// The literal lengths of a module, read by id.
 pub(crate) fn literal_lens(strings: &[StringLiteral]) -> Vec<u32> {
@@ -48,6 +57,31 @@ impl<'a> StrFacts<'a> {
 
     pub fn def(&self, v: ValueId) -> Option<&'a InstKind> {
         self.single.get(v.0 as usize).copied().flatten()
+    }
+
+    fn literal(&self, v: ValueId, depth: u32) -> Option<u32> {
+        if depth > MAX_DEPTH {
+            return None;
+        }
+        match self.def(v)? {
+            InstKind::StaticStrRef(id) => self.lens.get(id.0 as usize).copied(),
+            InstKind::Copy(Type::Str, Operand::Value(x)) => self.literal(*x, depth + 1),
+            _ => None,
+        }
+    }
+
+    /// What the Str operand `op` is known to be.
+    pub fn fact(&self, op: &Operand) -> StrFact {
+        let Operand::Value(v) = op else {
+            return StrFact::default();
+        };
+        match self.literal(*v, 0) {
+            Some(len) => StrFact {
+                non_null: true,
+                len: Some(len),
+            },
+            None => StrFact::default(),
+        }
     }
 
     /// The fewest code units the Str value `v` can hold: a literal's
