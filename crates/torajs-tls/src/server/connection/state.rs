@@ -199,6 +199,8 @@ pub(super) struct Link<'c, 'b> {
     pub(super) suite: Option<CipherSuite>,
     pub(super) group: Option<NamedGroup>,
     pub(super) hello_retried: bool,
+    /// The index of the credential the server authenticated with.
+    pub(super) credential: Option<usize>,
     pub(super) signature_scheme: Option<SignatureScheme>,
     pub(super) alpn: Option<&'c [u8]>,
     pub(super) server_name: [u8; MAX_NAME_LEN],
@@ -238,6 +240,7 @@ impl<'c, 'b> Link<'c, 'b> {
             suite: None,
             group: None,
             hello_retried: false,
+            credential: None,
             signature_scheme: None,
             alpn: None,
             server_name: [0; MAX_NAME_LEN],

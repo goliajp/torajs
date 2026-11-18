@@ -32,7 +32,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use flags::{Flags, Parsed, TLS13};
 use link::{Endpoint, Failure, Link};
-use server::{Credential, run_server};
+use server::{Loaded, run_server};
 use torajs_crypto::cpu::{CpuFeatures, Feature};
 use torajs_crypto::rand::{EntropyError, EntropySource};
 use torajs_tls::client::{
@@ -154,7 +154,7 @@ fn run(f: &Flags) -> Result<(), Failure> {
     // cannot sign with ends the test as unimplemented, not as a dropped
     // connection
     let credential = if f.server {
-        Some(Credential::load(f)?)
+        Some(Loaded::load(f)?)
     } else {
         None
     };

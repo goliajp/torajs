@@ -1,9 +1,9 @@
 //! What a server chooses from a `ClientHello`: the cipher suite, the
-//! group of the key exchange, the signature scheme and the ALPN protocol
-//! (§4.1.1, RFC 7301 §3.2).
+//! group of the key exchange, the credential and its signature scheme,
+//! and the ALPN protocol (§4.1.1, RFC 7301 §3.2).
 
-use super::ServerConfig;
 use super::client_hello::ClientHello;
+use super::{Credential, ServerConfig};
 use crate::cipher_suite::CipherSuite;
 use crate::error::Error;
 use crate::registry::{NamedGroup, SignatureScheme};
@@ -31,17 +31,21 @@ pub(super) fn suite(
         .ok_or(Error::HandshakeFailure)
 }
 
-/// The server's most preferred signing scheme that its key signs with
-/// and the client accepts.
-pub(super) fn scheme(
-    config: &ServerConfig<'_>,
+/// The server's first credential that has a signing scheme its key signs
+/// with and the client accepts, by its index, with the credential's most
+/// preferred such scheme (§4.4.2.2). The ECDSA schemes name their curve
+/// (§4.2.3), so `supported_groups` takes no part.
+pub(super) fn credential<'c>(
+    config: &ServerConfig<'c>,
     hello: &ClientHello<'_>,
-) -> Result<SignatureScheme, Error> {
+) -> Result<(usize, Credential<'c>, SignatureScheme), Error> {
     config
-        .signing_schemes()
-        .iter()
-        .copied()
-        .find(|&s| config.key().schemes().any(|k| k == s) && hello.accepts_scheme(s.code()))
+        .credentials()
+        .enumerate()
+        .find_map(|(i, c)| {
+            c.scheme(|s| hello.accepts_scheme(s.code()))
+                .map(|s| (i, *c, s))
+        })
         .ok_or(Error::HandshakeFailure)
 }
 

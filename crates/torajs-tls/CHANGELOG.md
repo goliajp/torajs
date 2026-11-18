@@ -9,6 +9,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- `server::ServerConfig::certificate_chain` and `key` (breaking) are
+  replaced by `credentials`, which lists each chain and key as a
+  `server::Credential`. `ServerConfig::new` refuses with
+  `Error::InvalidConfig` an end-entity certificate whose key usage
+  extension does not allow `digitalSignature`, which a
+  `CertificateVerify` needs.
 - A client or server connection refuses a handshake message as soon as
   its header comes when the handshake does not take its type at that
   point, with `Error::UnexpectedMessage` (`unexpected_message`), rather
@@ -36,11 +42,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- `server::ServerConfig::with_signing_schemes` and `signing_schemes`:
-  the schemes the server signs its `CertificateVerify` with, most
-  preferred first, `SignatureScheme::DEFAULT` unless set. The server
-  takes the first of them that its key signs with and the client
-  lists; with the default list it chooses as before.
+- `server::Credential` (`new`, `with_signing_schemes`, `chain`, `key`,
+  `signing_schemes`): a certificate chain, the key of its end-entity
+  certificate and the schemes the server signs its `CertificateVerify`
+  with, most preferred first, `SignatureScheme::DEFAULT` unless set.
+  `server::ServerConfig::from_credentials` makes a configuration of
+  several credentials, and `credentials` lists them; the server
+  authenticates with the first credential that has a scheme its key
+  signs with and the client lists, signs with the first such scheme of
+  that credential, and refuses the client with `handshake_failure` when
+  none has one. `server::Connection::credential_index` tells which
+  credential was chosen. A configuration made with `ServerConfig::new`
+  holds one credential and chooses as before.
 - `Error::HandshakeMessageTooLarge`: a handshake message from the peer
   longer than the receive buffer takes.
 - `Rejection` (`with_alert`, `alert`, `certificate_error`, `From`

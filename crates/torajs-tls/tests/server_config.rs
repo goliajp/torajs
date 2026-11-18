@@ -1,5 +1,5 @@
 //! What a server is made with: `SigningKey` from PKCS #8, the checks of
-//! `ServerConfig`, and the refusals of `Connection::new`.
+//! `Credential` and `ServerConfig`, and the refusals of `Connection::new`.
 
 #[path = "common/server.rs"]
 mod server;
@@ -8,7 +8,9 @@ use server::{
     CA, CPU, Counter, Kind, P256_CERT, P256_KEY, P384_CERT, RSA_CERT, RSA_KEY, chain, key,
 };
 use torajs_crypto::rand::{EntropyError, EntropySource};
-use torajs_tls::server::{ClientCheck, Connection, NoClientAuth, ServerConfig, SigningKey};
+use torajs_tls::server::{
+    ClientCheck, Connection, Credential, NoClientAuth, ServerConfig, SigningKey,
+};
 use torajs_tls::{CipherSuite, Error, MIN_BUFFER_LEN, NamedGroup, Rejection, SignatureScheme};
 use torajs_x509::{UnixTime, Verifier};
 
@@ -43,8 +45,9 @@ fn keys_and_their_schemes() {
 }
 
 #[test]
-fn a_configuration_needs_a_chain_that_fits_its_key() {
+fn a_credential_needs_a_chain_that_fits_its_key() {
     let p256 = key(Kind::P256);
+    assert!(Credential::new(chain(Kind::P256), p256).is_ok());
     assert!(ServerConfig::new(chain(Kind::P256), p256).is_ok());
     let refused: [&[&[u8]]; 5] = [
         &[],
@@ -56,19 +59,60 @@ fn a_configuration_needs_a_chain_that_fits_its_key() {
     ];
     for chain in refused {
         assert_eq!(
+            Credential::new(chain, p256).err(),
+            Some(Error::InvalidConfig)
+        );
+        assert_eq!(
             ServerConfig::new(chain, p256).err(),
             Some(Error::InvalidConfig)
         );
     }
     // the root first: its key is not the server's
     assert_eq!(
-        ServerConfig::new(&[CA, P256_CERT], p256).err(),
+        Credential::new(&[CA, P256_CERT], p256).err(),
         Some(Error::InvalidConfig)
     );
     assert_eq!(
-        ServerConfig::new(&[P256_CERT], key(Kind::Rsa)).err(),
+        Credential::new(&[P256_CERT], key(Kind::Rsa)).err(),
         Some(Error::InvalidConfig)
     );
+}
+
+#[test]
+fn a_credential_needs_a_key_usage_that_signs() {
+    // the same certificate with its key usage turned from digitalSignature
+    // to keyAgreement; the signature no longer matches, which a credential
+    // does not check
+    let ds = [0x03, 0x02, 0x07, 0x80];
+    let at = P256_CERT.windows(4).position(|w| w == ds).unwrap();
+    let mut cert = P256_CERT.to_vec();
+    cert[at..at + 4].copy_from_slice(&[0x03, 0x02, 0x03, 0x08]);
+    let chain: &[&[u8]] = &[&cert];
+    assert_eq!(
+        Credential::new(chain, key(Kind::P256)).err(),
+        Some(Error::InvalidConfig)
+    );
+}
+
+#[test]
+fn a_configuration_needs_a_credential() {
+    assert_eq!(
+        ServerConfig::from_credentials(&[]).err(),
+        Some(Error::InvalidConfig)
+    );
+    let rsa = Credential::new(chain(Kind::Rsa), key(Kind::Rsa)).unwrap();
+    let p256 = Credential::new(chain(Kind::P256), key(Kind::P256)).unwrap();
+    let both = [p256, rsa];
+    let config = ServerConfig::from_credentials(&both).unwrap();
+    let chains: Vec<usize> = config.credentials().map(|c| c.chain().len()).collect();
+    assert_eq!(chains, [2, 1]);
+    let debug = format!("{config:?}");
+    assert!(debug.contains("P-256") && debug.contains("RSA"));
+    // the same credential twice is taken
+    let twice = [rsa, rsa];
+    assert!(ServerConfig::from_credentials(&twice).is_ok());
+    let one = ServerConfig::new(chain(Kind::Rsa), key(Kind::Rsa)).unwrap();
+    assert_eq!(one.credentials().count(), 1);
 }
 
 #[test]
@@ -94,34 +138,37 @@ fn lists_must_be_usable() {
         Some(Error::InvalidConfig)
     );
     assert_eq!(config.with_groups(&[]).err(), Some(Error::InvalidConfig));
-    assert_eq!(config.signing_schemes(), SignatureScheme::DEFAULT);
+    let config = config.with_groups(&[NamedGroup::Secp384r1]).unwrap();
+    assert_eq!(config.groups(), [NamedGroup::Secp384r1]);
+    assert_eq!(config.cipher_suites(), CipherSuite::DEFAULT);
+    assert!(config.alpn().is_empty());
+
+    let credential = Credential::new(chain(Kind::P256), key(Kind::P256)).unwrap();
+    assert_eq!(credential.signing_schemes(), SignatureScheme::DEFAULT);
+    assert_eq!(credential.chain().len(), 2);
     assert_eq!(
-        config.with_signing_schemes(&[]).err(),
+        credential.with_signing_schemes(&[]).err(),
         Some(Error::InvalidConfig)
     );
     let pss = SignatureScheme::RsaPssRsaeSha384;
     let twice = [pss, pss];
     assert_eq!(
-        config.with_signing_schemes(&twice).err(),
+        credential.with_signing_schemes(&twice).err(),
         Some(Error::InvalidConfig)
     );
     // schemes the P-256 key does not sign with are taken: the list may
     // serve keys of every kind
     let once = [pss];
-    let config = config.with_signing_schemes(&once).unwrap();
-    assert_eq!(config.signing_schemes(), once);
-    assert!(format!("{config:?}").contains("RsaPssRsaeSha384"));
-    let config = config.with_groups(&[NamedGroup::Secp384r1]).unwrap();
-    assert_eq!(config.groups(), [NamedGroup::Secp384r1]);
-    assert_eq!(config.cipher_suites(), CipherSuite::DEFAULT);
-    assert_eq!(config.certificate_chain().len(), 2);
-    assert!(config.alpn().is_empty());
+    let credential = credential.with_signing_schemes(&once).unwrap();
+    assert_eq!(credential.signing_schemes(), once);
+    assert!(format!("{credential:?}").contains("RsaPssRsaeSha384"));
 }
 
 #[test]
 fn server_types_cross_threads() {
     fn send_sync<T: Send + Sync>() {}
     send_sync::<SigningKey>();
+    send_sync::<Credential<'static>>();
     send_sync::<ServerConfig<'static>>();
     send_sync::<Connection<'static, 'static>>();
     send_sync::<Connection<'static, 'static, ClientCheck<'static, Verifier<'static>>>>();

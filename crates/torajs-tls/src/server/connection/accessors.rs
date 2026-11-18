@@ -85,6 +85,17 @@ impl<'c, A: ClientAuth> Connection<'c, '_, A> {
         self.link.signature_scheme
     }
 
+    /// Which credential the server authenticated with, once its flight
+    /// went out: its index in the list given to
+    /// [`ServerConfig::from_credentials`](crate::server::ServerConfig::from_credentials),
+    /// `0` for a configuration made with
+    /// [`ServerConfig::new`](crate::server::ServerConfig::new). `None`
+    /// before, and when no credential had a scheme the client takes.
+    #[must_use]
+    pub const fn credential_index(&self) -> Option<usize> {
+        self.link.credential
+    }
+
     /// The scheme of the client's `CertificateVerify`, once the
     /// handshake is complete: `Some` exactly when the client
     /// authenticated with a certificate the verifier accepted, which

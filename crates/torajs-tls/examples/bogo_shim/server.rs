@@ -7,7 +7,7 @@ use std::net::TcpStream;
 
 use torajs_tls::Rejection;
 use torajs_tls::server::{
-    self, ClientAuth, ClientCertVerifier, ClientCheck, ServerConfig, SigningKey,
+    self, ClientAuth, ClientCertVerifier, ClientCheck, Credential, ServerConfig, SigningKey,
 };
 use torajs_tls::torajs_x509::pkcs8::OneAsymmetricKey;
 use torajs_tls::torajs_x509::{Cert, UnixTime};
@@ -17,12 +17,12 @@ use crate::link::{Failure, Link};
 use crate::{OsEntropy, cpu_features, drive, now, pem, refusal};
 
 /// The server's default credential, from `-cert-file` and `-key-file`.
-pub struct Credential {
+pub struct Loaded {
     chain: Vec<Vec<u8>>,
     key: SigningKey,
 }
 
-impl Credential {
+impl Loaded {
     pub fn load(f: &Flags) -> Result<Self, Failure> {
         let (Some(cert_file), Some(key_file)) = (&f.cert_file, &f.key_file) else {
             return Err(Failure::Shim(
@@ -50,19 +50,21 @@ impl Credential {
                 Err(e) => format!("server key: {e:?}"),
             })
         })?;
-        Ok(Credential { chain, key })
+        Ok(Loaded { chain, key })
     }
 }
 
-pub fn run_server(f: &Flags, sock: TcpStream, credential: &Credential) -> Result<(), Failure> {
-    let chain: Vec<&[u8]> = credential.chain.iter().map(Vec::as_slice).collect();
+pub fn run_server(f: &Flags, sock: TcpStream, loaded: &Loaded) -> Result<(), Failure> {
+    let chain: Vec<&[u8]> = loaded.chain.iter().map(Vec::as_slice).collect();
     let alpn: Vec<&[u8]> = f.select_alpn.iter().map(Vec::as_slice).collect();
-    let mut config = ServerConfig::new(&chain, &credential.key)?.with_alpn(&alpn)?;
+    let mut credential = Credential::new(&chain, &loaded.key)?;
+    if !f.signing_prefs.is_empty() {
+        credential = credential.with_signing_schemes(&f.signing_prefs)?;
+    }
+    let credentials = [credential];
+    let mut config = ServerConfig::from_credentials(&credentials)?.with_alpn(&alpn)?;
     if !f.groups.is_empty() {
         config = config.with_groups(&f.groups)?;
-    }
-    if !f.signing_prefs.is_empty() {
-        config = config.with_signing_schemes(&f.signing_prefs)?;
     }
     let mut entropy = OsEntropy(File::open("/dev/urandom")?);
     let (mut recv, mut send) = (

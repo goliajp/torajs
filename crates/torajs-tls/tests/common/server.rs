@@ -7,8 +7,8 @@ use std::sync::LazyLock;
 use torajs_crypto::cpu::CpuFeatures;
 use torajs_crypto::rand::{EntropyError, EntropySource};
 use torajs_tls::client::{self, ClientConfig, ClientHello, DnsName, ServerCheck};
-use torajs_tls::server::{self, RECOMMENDED_BUFFER_LEN, ServerConfig, SigningKey};
-use torajs_tls::{Error, MIN_BUFFER_LEN};
+use torajs_tls::server::{self, Credential, RECOMMENDED_BUFFER_LEN, ServerConfig, SigningKey};
+use torajs_tls::{Error, MIN_BUFFER_LEN, SignatureScheme};
 use torajs_x509::{TrustAnchor, UnixTime, Verifier};
 
 pub const CPU: CpuFeatures = CpuFeatures::compile_time();
@@ -58,6 +58,20 @@ pub fn key(kind: Kind) -> &'static SigningKey {
 
 pub fn server_config(kind: Kind) -> ServerConfig<'static> {
     ServerConfig::new(chain(kind), key(kind)).unwrap()
+}
+
+/// The credential of a key of `kind`, signing with `schemes` when given.
+pub fn credential(kind: Kind, schemes: Option<&'static [SignatureScheme]>) -> Credential<'static> {
+    let c = Credential::new(chain(kind), key(kind)).unwrap();
+    match schemes {
+        Some(s) => c.with_signing_schemes(s).unwrap(),
+        None => c,
+    }
+}
+
+/// A configuration of `credentials`, kept for the rest of the test run.
+pub fn credentials_config(credentials: &[Credential<'static>]) -> ServerConfig<'static> {
+    ServerConfig::from_credentials(Vec::leak(credentials.to_vec())).unwrap()
 }
 
 pub fn client_config() -> ClientConfig<'static> {

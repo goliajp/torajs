@@ -16,6 +16,7 @@ use crate::error::Error;
 use crate::key_schedule::{EarlySecret, HashAlgorithm, Suite, Transcript};
 use crate::record::{ContentType, HEADER_LEN, MAX_PLAINTEXT_LEN, RecordHeader};
 use crate::registry::{NamedGroup, SignatureScheme};
+use crate::server::Credential;
 use crate::server::client_auth::sealed::{Hook, Running};
 use crate::server::client_hello::ClientHello;
 use crate::server::key_exchange;
@@ -24,6 +25,10 @@ use crate::server::negotiate::{self, KeyChoice};
 
 /// What the server settled from a `ClientHello`, besides the key share.
 struct Choice<'c> {
+    /// The credential the server authenticates with, and its index in
+    /// the configuration.
+    credential: Credential<'c>,
+    index: usize,
     scheme: SignatureScheme,
     alpn: Option<&'c [u8]>,
 }
@@ -86,8 +91,11 @@ fn await384(auth: &mut dyn Hook, (awaited, transcript): Answered<Sha384>) -> Sta
 }
 
 fn choose<'c>(link: &Link<'c, '_>, hello: &ClientHello<'_>) -> Result<Choice<'c>, Error> {
+    let (index, credential, scheme) = negotiate::credential(&link.config, hello)?;
     Ok(Choice {
-        scheme: negotiate::scheme(&link.config, hello)?,
+        credential,
+        index,
+        scheme,
         alpn: negotiate::alpn(&link.config, hello)?,
     })
 }
@@ -245,7 +253,7 @@ fn respond<'c, H: HashAlgorithm>(
     let server_hs = handshake.server_handshake_traffic_secret(&hello_hash);
     let mut tx = server_hs.traffic_key(suite).record_cipher(link.cpu);
     let flight = Flight {
-        config: &link.config,
+        credential: &choice.credential,
         scheme: choice.scheme,
         answers: Answers {
             server_name: hello.server_name().is_some(),
@@ -295,6 +303,7 @@ fn settle<'c>(
 ) {
     link.suite = Some(suite);
     link.group = Some(group);
+    link.credential = Some(choice.index);
     link.signature_scheme = Some(choice.scheme);
     link.peer_record_size_limit = hello.record_size_limit();
     if let Some(name) = hello.server_name() {
