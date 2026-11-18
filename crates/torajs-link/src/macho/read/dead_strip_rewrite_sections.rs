@@ -46,18 +46,21 @@ impl Pass {
 
     /// [`Pass::remap`] of the section-relative offset `o`, also
     /// section-relative. Tries the run at `hint` first (sites in a row
-    /// mostly fall in one run) and leaves the run found there.
+    /// mostly fall in one run), then the one below it (a table's relocs
+    /// run by falling address), and leaves the run found there.
     pub(crate) fn remap_rel(&self, o: u64, hint: &mut usize) -> Option<u64> {
-        let i = match self.runs.get(*hint) {
-            Some(r)
-                if r.old_start <= o && self.runs.get(*hint + 1).is_none_or(|n| n.old_start > o) =>
-            {
-                *hint
-            }
-            _ => self
-                .runs
+        let holds = |i: usize| {
+            self.runs.get(i).is_some_and(|r| r.old_start <= o)
+                && self.runs.get(i + 1).is_none_or(|n| n.old_start > o)
+        };
+        let i = if holds(*hint) {
+            *hint
+        } else if *hint > 0 && holds(*hint - 1) {
+            *hint - 1
+        } else {
+            self.runs
                 .partition_point(|r| r.old_start <= o)
-                .checked_sub(1)?,
+                .checked_sub(1)?
         };
         *hint = i;
         let r = &self.runs[i];
@@ -536,5 +539,80 @@ mod tests {
         eprintln!("checked {checked}, several sections {multi}, file order differs {reordered}");
         assert!(checked > 1000, "{checked} rewrites");
         assert!(multi > 100, "{multi} rewrites of several sections");
+    }
+
+    /// `remap_rel` under any hint answers what the lookup without one
+    /// does and leaves the run it found, whether the hint's run, the
+    /// run below it or a search finds it.
+    #[test]
+    fn remap_rel_matches_the_plain_lookup() {
+        // live [0x10, 0x20), [0x30, 0x38), [0x40, 0x50); dead between
+        let runs = vec![
+            Run {
+                old_start: 0x10,
+                len: 0x10,
+                new_start: 0,
+            },
+            Run {
+                old_start: 0x30,
+                len: 8,
+                new_start: 0x10,
+            },
+            Run {
+                old_start: 0x40,
+                len: 0x10,
+                new_start: 0x18,
+            },
+        ];
+        let pass = Pass {
+            ord: 1,
+            addr: 0,
+            old_size: 0x60,
+            shift: 0x28,
+            file_off: 0,
+            in_off: 0,
+            runs,
+        };
+        let run_of = |o: u64| {
+            pass.runs
+                .partition_point(|r| r.old_start <= o)
+                .checked_sub(1)
+        };
+        let plain = |o: u64| {
+            let r = &pass.runs[run_of(o)?];
+            (o < r.old_start + r.len).then(|| r.new_start + (o - r.old_start))
+        };
+        let (mut at_hint, mut below, mut searched) = (0, 0, 0);
+        for o in 0..0x60u64 {
+            for h in 0..4usize {
+                let mut hint = h;
+                assert_eq!(pass.remap_rel(o, &mut hint), plain(o), "o {o:#x} hint {h}");
+                match run_of(o) {
+                    Some(w) => {
+                        assert_eq!(hint, w, "o {o:#x} hint {h}");
+                        if w == h {
+                            at_hint += 1;
+                        } else if w + 1 == h {
+                            below += 1;
+                        } else {
+                            searched += 1;
+                        }
+                    }
+                    None => {
+                        assert_eq!(hint, h);
+                        searched += 1;
+                    }
+                }
+            }
+        }
+        assert!(
+            at_hint > 0 && below > 0 && searched > 0,
+            "{at_hint} {below} {searched}"
+        );
+        // a falling walk, the order a reloc table is in, carries one hint
+        let mut hint = 0;
+        for o in (0..0x60u64).rev() {
+            assert_eq!(pass.remap_rel(o, &mut hint), plain(o), "falling {o:#x}");
+        }
     }
 }
