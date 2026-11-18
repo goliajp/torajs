@@ -1,0 +1,8 @@
+untouched 4 1 plain:m
+function replaced 42
+optional call 11
+.call 101
+member's method 2
+method replaced donor m:m
+not a function THROW true
+member lacks the method THROW true
