@@ -106,6 +106,7 @@ pub(crate) fn new_cell(
         src_bytes,
         capture_names: c.capture_names,
         n_named_captures: c.n_named_captures,
+        generation: 0,
         last_index: 0.0,
         last_index_boxed: 0,
         // V0.2 P14-S8 — lazy-init Pike VM workspace cache.
@@ -115,6 +116,7 @@ pub(crate) fn new_cell(
         matcher_latin1: matchers.latin1,
         matcher_utf16: matchers.utf16,
         matcher_stride,
+        walkers: 0,
         dfa_runtime,
     });
     Box::into_raw(re) as *mut c_void
@@ -352,18 +354,39 @@ pub unsafe extern "C" fn __torajs_regex_compile_inplace(
             super::lifecycle::__torajs_regex_drop(fresh as *mut c_void);
             return core::ptr::null_mut();
         }
-        // Swap the compiled body under the receiver's header: the
-        // whole-struct swap moves every field (program, source,
-        // capture tables, the zeroed lastIndex pair, the empty
-        // caches), then the header swap hands the receiver back its
-        // own refcount + subclass flag. The old body — old boxed
-        // lastIndex stake included — rides out on the fresh cell's
-        // rc=1 header through the ordinary drop.
-        let old = re_ptr as *mut RegExp;
-        core::ptr::swap(old, fresh);
-        core::ptr::swap(&raw mut (*old).header, &raw mut (*fresh).header);
-        super::lifecycle::__torajs_regex_drop(fresh as *mut c_void);
+        install_body(re_ptr as *mut RegExp, fresh);
         __torajs_rc_inc(re_ptr);
         re_ptr
+    }
+}
+
+/// Swap the compiled body `fresh` into the cell `old` under its own
+/// header: the whole-struct swap moves every field (program, source,
+/// capture tables, the zeroed lastIndex pair, the empty caches), then
+/// the header swap hands the receiver back its own refcount + subclass
+/// flag, and the cell keeps its walk registry. The old body — old boxed
+/// lastIndex stake included — rides out on the fresh cell's rc=1 header
+/// through the ordinary drop, unless a guarded walk registered on the
+/// cell may still search with it: then it is parked until the last
+/// such walk leaves.
+///
+/// # Safety
+///
+/// `old` is a live `*RegExp`, `fresh` a just-compiled one this call
+/// takes.
+pub(super) unsafe fn install_body(old: *mut RegExp, fresh: *mut RegExp) {
+    unsafe {
+        let generation = (*old).generation;
+        let walkers = (*old).walkers;
+        core::ptr::swap(old, fresh);
+        core::ptr::swap(&raw mut (*old).header, &raw mut (*fresh).header);
+        (*old).generation = generation.wrapping_add(1);
+        (*old).walkers = walkers;
+        (*fresh).walkers = 0;
+        if walkers > 0 {
+            super::walk_pin::park(old, generation, fresh);
+        } else {
+            super::lifecycle::__torajs_regex_drop(fresh as *mut c_void);
+        }
     }
 }

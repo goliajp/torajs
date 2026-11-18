@@ -19,7 +19,10 @@
 //! A `with` body has been desugared to spelled member reads by now, so
 //! a `compile` reached through one is spelled.
 
-use super::{Ast, Expr};
+use std::collections::HashMap;
+
+use super::{Ast, Expr, ExprId};
+use crate::check::Type;
 
 /// `e` spells `compile`.
 pub(crate) fn spells_compile(e: &Expr) -> bool {
@@ -38,6 +41,24 @@ const BY_KEY: [&str; 3] = [
 ];
 
 pub(crate) fn compile_reachable(ast: &Ast) -> bool {
+    reachable(ast, |_, index| !spelled_key(ast.get_expr(index)))
+}
+
+/// [`compile_reachable`] once the checker has typed the program: a
+/// computed key counts only when its receiver may be a RegExp and the
+/// key may be something other than a number, since `compile` is
+/// reached only as a property of a RegExp (or of an object a RegExp
+/// inherits from) under a string key. An untyped operand counts.
+pub(crate) fn compile_reachable_typed(ast: &Ast, types: &HashMap<ExprId, Type>) -> bool {
+    use crate::builtin_proto_shadow::typed_exec::{is_numeric, may_hold_regexp};
+    reachable(ast, |obj, index| {
+        !spelled_key(ast.get_expr(index))
+            && types.get(&obj).is_none_or(|t| may_hold_regexp(ast, t))
+            && types.get(&index).is_none_or(|t| !is_numeric(t))
+    })
+}
+
+fn reachable(ast: &Ast, by_key: impl Fn(ExprId, ExprId) -> bool) -> bool {
     ast.exprs.iter().any(|e| {
         spells_compile(e)
             || match e {
@@ -45,9 +66,7 @@ pub(crate) fn compile_reachable(ast: &Ast) -> bool {
                     BY_KEY.contains(&n.as_str())
                 }
                 Expr::String(s) => holds_compile(s.as_bytes()),
-                Expr::Index { index, .. } | Expr::OptIndex { index, .. } => {
-                    !spelled_key(ast.get_expr(*index))
-                }
+                Expr::Index { obj, index } | Expr::OptIndex { obj, index } => by_key(*obj, *index),
                 _ => false,
             }
     })

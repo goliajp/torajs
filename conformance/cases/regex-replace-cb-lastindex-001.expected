@@ -1,0 +1,11 @@
+[ab][ab]-[ab][ab] 4 0
+[ab][ab]-[ab][ab] 4 0
+[ab][ab]-[ab][ab] 4 0
+[ab][ab]-[ab][ab] 4 0
+[ab][ab]-abab 2 0 | ab[ab4]-abab 1 0
+[ab3]ab-abab 1 7
+[ab][ab]-[ab][ab] 1000000 0,1000000,1000000,1000000
+[ab][ab]-[ab][ab] 2/4,-1/0,2/4,-1/0 | {cd}{cd}-{cd}{cd} 2 true2,true5,false0,true2
+[ab][ab]-[ab][ab] 0 | <d><d>-<d><d> 5
+a|b|c 3 | ab@0,ab@2,ab@5,ab@7 0
+.a.b.c. 4 0

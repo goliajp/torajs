@@ -17,7 +17,11 @@
 //!   `_next(iter, out, n_slots) -> hit` / `_close(iter)` — the
 //!   replace-callback walk driven one match at a time; `init` may
 //!   record the frozen-lastIndex TypeError, so it is followed by a
-//!   throw check.
+//!   throw check. The `_walk` triple is the same walk guarded per a
+//!   mode word (`init_walk(iter, re, subject, mode)`), and
+//!   `str_replace_regex_fn_walk` / `str_replace_all_regex_fn_walk` the
+//!   kernel lane's guarded entries, the unguarded ones' arguments plus
+//!   the mode.
 //! - `str_append_substr(a, view) -> Str` — `a ++ view` consuming `a`,
 //!   the walk's output builder; `str_alloc_capacity(cap) -> Str` is
 //!   the empty cell it starts from.
@@ -36,6 +40,11 @@ pub(crate) struct ExecRecordIds {
     pub regex_replace_iter_init: FuncId,
     pub regex_replace_iter_next: FuncId,
     pub regex_replace_iter_close: FuncId,
+    pub regex_replace_iter_init_walk: FuncId,
+    pub regex_replace_iter_next_walk: FuncId,
+    pub regex_replace_iter_close_walk: FuncId,
+    pub str_replace_regex_fn_walk: FuncId,
+    pub str_replace_all_regex_fn_walk: FuncId,
     pub str_append_substr: FuncId,
     pub str_alloc_capacity: FuncId,
     pub str_assign_view: FuncId,
@@ -58,6 +67,27 @@ pub(crate) fn declare(module: &mut Module, fn_table: &mut crate::ssa::FnTable) -
         ),
         regex_replace_iter_next: decl!("__torajs_regex_replace_iter_next", [Ptr, Ptr, I64], I64),
         regex_replace_iter_close: decl!("__torajs_regex_replace_iter_close", [Ptr], Void),
+        regex_replace_iter_init_walk: decl!(
+            "__torajs_regex_replace_iter_init_walk",
+            [Ptr, RegExp, Str, I64],
+            Void
+        ),
+        regex_replace_iter_next_walk: decl!(
+            "__torajs_regex_replace_iter_next_walk",
+            [Ptr, Ptr, I64],
+            I64
+        ),
+        regex_replace_iter_close_walk: decl!("__torajs_regex_replace_iter_close_walk", [Ptr], Void),
+        str_replace_regex_fn_walk: decl!(
+            "__torajs_str_replace_regex_fn_walk",
+            [Str, RegExp, Ptr, I64, I64, I64],
+            Str
+        ),
+        str_replace_all_regex_fn_walk: decl!(
+            "__torajs_str_replace_all_regex_fn_walk",
+            [Str, RegExp, Ptr, I64, I64, I64],
+            Str
+        ),
         str_append_substr: decl!("__torajs_str_append_substr", [Str, Ptr], Str),
         str_alloc_capacity: decl!("__torajs_str_alloc_capacity", [I64], Str),
         str_assign_view: decl!("__torajs_str_assign_view", [Str, Ptr], Str),

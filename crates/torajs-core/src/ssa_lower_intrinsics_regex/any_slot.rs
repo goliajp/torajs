@@ -39,6 +39,7 @@ pub(super) fn replace_any_pattern_fn(module: &mut Module, fn_table: &mut FnTable
             Type::I64,
             Type::I64,
             Type::I64,
+            Type::I64,
         ],
         Type::Str,
     )

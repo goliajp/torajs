@@ -45,6 +45,18 @@ pub unsafe extern "C" fn __torajs_regex_drop(re_ptr: *mut c_void) {
         unsafe { __torajs_cycle_buffer(re_ptr) };
         return;
     }
+    unsafe { free_last_ref(re_ptr) };
+}
+
+/// Release a cell whose last reference just went: its own heap stakes,
+/// then the cell itself.
+///
+/// # Safety
+///
+/// `re_ptr` is a `*RegExp` whose refcount reached zero.
+// inlined so `__torajs_regex_drop` keeps the code it had as one body
+#[inline(always)]
+pub(super) unsafe fn free_last_ref(re_ptr: *mut c_void) {
     // Last ref — release a boxed-form lastIndex's heap stake (any-
     // lane stores keep the assigned value verbatim, one owned rc for
     // a cell), then reclaim the Box and let Rust recursively Drop

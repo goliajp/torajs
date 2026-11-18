@@ -5,6 +5,7 @@
 //! family; every body is exactly the parent's pre-split text.
 
 mod match_len_direct;
+pub(crate) mod replace_hold;
 pub(crate) mod replace_inline;
 
 use crate::ast::{Expr, ExprId};
@@ -251,6 +252,14 @@ pub(crate) fn callback_stays_typed(params: &[Type], ret: Type, caps: Option<Stat
             .is_some_and(|(declared, _)| declared <= caps.map_or(0, |c| c.set))
 }
 
+/// The receiver expression of the method call at `callee`.
+pub(crate) fn recv_expr(ctx: &LowerCtx<'_>, callee: ExprId) -> Option<ExprId> {
+    match ctx.ast.get_expr(callee) {
+        Expr::Member { obj, .. } | Expr::OptChain { obj, .. } => Some(*obj),
+        _ => None,
+    }
+}
+
 pub(crate) fn emit_replace(
     ctx: &mut LowerCtx<'_>,
     recv_op: Operand,
@@ -311,12 +320,17 @@ pub(crate) fn emit_replace(
             let Some((_, has_off_input)) = typed_callback_shape(&params, n_caps_actual) else {
                 unreachable!("a callback the typed ABI cannot serve was boxed above");
             };
-            let fid = if m_name == "replace" {
-                ctx.intrinsics.regex_replace_fn
-            } else {
-                ctx.intrinsics.regex_replace_all_fn
+            let hold_subject =
+                recv_expr(ctx, callee).is_none_or(|e| replace_hold::callback_may_release(ctx, e));
+            let mode = replace_hold::walk_mode(ctx, args[0], hold_subject);
+            let ids = &ctx.intrinsics.exec_record;
+            let fid = match (m_name == "replace", mode != 0) {
+                (true, false) => ctx.intrinsics.regex_replace_fn,
+                (false, false) => ctx.intrinsics.regex_replace_all_fn,
+                (true, true) => ids.str_replace_regex_fn_walk,
+                (false, true) => ids.str_replace_all_regex_fn_walk,
             };
-            (fid, Some((n_caps_actual, has_off_input)))
+            (fid, Some((n_caps_actual, has_off_input, mode)))
         }
         // §22.1.3.19 step 5 is IsCallable, asked at RUN time, and an
         // `any` replacement is the one shape this lane cannot answer
@@ -336,9 +350,12 @@ pub(crate) fn emit_replace(
     if any_repl {
         call_args.push(Operand::ConstI64((method == "replaceAll") as i64));
     }
-    if let Some((n_caps, has_off_input)) = opt_extras {
+    if let Some((n_caps, has_off_input, mode)) = opt_extras {
         call_args.push(Operand::ConstI64(n_caps as i64));
         call_args.push(Operand::ConstI64(has_off_input as i64));
+        if mode != 0 {
+            call_args.push(Operand::ConstI64(mode));
+        }
     }
     let v = ctx.f.append_inst(
         ctx.cur_block,

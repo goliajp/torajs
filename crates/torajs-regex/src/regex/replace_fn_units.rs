@@ -9,6 +9,7 @@ use core::ffi::c_void;
 
 use super::exec_find::{run_matcher, search_start};
 use super::str_helpers::subject::{Subject, UnitsView, str_units_view};
+use super::walk_pin::Guard;
 use super::{__torajs_str_drop, MatcherFn, RegExp, STR_HDR_SIZE, str_from_bytes, str_units};
 use crate::flags::unicode_mode;
 use crate::onepass::ir::{is_high_surrogate, is_low_surrogate};
@@ -60,18 +61,22 @@ impl UnitsWalk<'_> {
     ///
     /// `view` is the payload of the live `str_ptr`, `matcher` was
     /// synthesized for its encoding, and `re_cell` is the live cell
-    /// of `re`.
+    /// of `re`. The matcher and the row width it writes are taken
+    /// from `re` once; `guard` answers the body the flags are read
+    /// from after a callback swapped the cell's.
     pub(super) unsafe fn run(
         &self,
-        mut invoke: impl FnMut(*mut c_void, &[i64], &Subject, i64) -> Result<*mut c_void, ()>,
+        guard: &mut impl Guard,
+        mut invoke: impl FnMut(&RegExp, *mut c_void, &[i64], &Subject, i64) -> Result<*mut c_void, ()>,
     ) -> *mut c_void {
         let view = &self.view;
         let len = view.len() as i64;
         let subject = Subject::units(self.str_ptr, view.len());
-        let stride = self.re.matcher_stride as usize;
+        let mut re = self.re;
+        let stride = re.matcher_stride as usize;
         let mut out = UnitBuf::for_subject(view);
         let mut pos = if self.sticky_once {
-            search_start(view, self.re.flags, self.re.last_index_i64())
+            search_start(view, re.flags, re.last_index_i64())
         } else {
             0
         };
@@ -89,8 +94,11 @@ impl UnitsWalk<'_> {
             }
             out.push(view, copied, m.start as usize);
             let match_str = unsafe { subject.span(m.start, m.end) } as *mut c_void;
-            let ret = invoke(match_str, m.saves(), &subject, m.start);
+            let ret = invoke(re, match_str, m.saves(), &subject, m.start);
             unsafe { __torajs_str_drop(match_str) };
+            if let Some(b) = unsafe { guard.settle() } {
+                re = unsafe { &*b };
+            }
             let Ok(ret_str) = ret else {
                 // pending throw inside the callback: the caller's
                 // throw check discards this placeholder
@@ -104,7 +112,7 @@ impl UnitsWalk<'_> {
             }
             copied = m.end as usize;
             pos = if m.end == m.start {
-                m.end + advance_empty(view, self.re.flags, m.end)
+                m.end + advance_empty(view, re.flags, m.end)
             } else {
                 m.end
             };

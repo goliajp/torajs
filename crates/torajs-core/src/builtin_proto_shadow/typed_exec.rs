@@ -95,7 +95,7 @@ fn regexp_heir(ast: &Ast, name: &str) -> bool {
 /// of a class with RegExp on its heritage chain. A struct type names
 /// no class, so it counts when some class of the program extends
 /// RegExp.
-fn may_hold_regexp(ast: &Ast, t: &Type) -> bool {
+pub(crate) fn may_hold_regexp(ast: &Ast, t: &Type) -> bool {
     match t {
         Type::Number
         | Type::String
@@ -126,7 +126,7 @@ fn may_hold_regexp(ast: &Ast, t: &Type) -> bool {
     }
 }
 
-fn is_numeric(t: &Type) -> bool {
+pub(crate) fn is_numeric(t: &Type) -> bool {
     match t {
         Type::Number => true,
         Type::Literal(crate::check::Lit::Num(_)) => true,

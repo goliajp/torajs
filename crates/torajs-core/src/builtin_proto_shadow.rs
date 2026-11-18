@@ -67,7 +67,7 @@ mod hooks;
 mod promise_pinned;
 mod scan;
 mod then_closed;
-mod typed_exec;
+pub(crate) mod typed_exec;
 
 pub(crate) use hooks::{arr_to_string_shadowed, writes_global_object_property};
 pub(crate) use scan::collect_shadowed_builtin_methods;

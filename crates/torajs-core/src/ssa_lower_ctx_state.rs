@@ -81,6 +81,10 @@ pub(crate) struct ModuleScans {
     /// filled by the first class instance `.toString()` call.
     pub(crate) to_string_tag:
         std::cell::OnceCell<crate::ssa_lower_call_universal_methods::to_string_tag::TagClasses>,
+    /// Whether a replace callback may reach `compile`, read with the
+    /// types (`ast::regex_compile_reach::compile_reachable_typed`),
+    /// filled by the first replace with a callback.
+    pub(crate) replace_compile_reach: std::cell::OnceCell<bool>,
 }
 
 impl ModuleScans {
@@ -115,6 +119,7 @@ impl ModuleScans {
             process_end: None,
             fn_value_escapes: std::cell::OnceCell::new(),
             to_string_tag: std::cell::OnceCell::new(),
+            replace_compile_reach: std::cell::OnceCell::new(),
         }
     }
 }

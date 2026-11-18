@@ -5,22 +5,31 @@
 //! test binary linking clean. Same pattern as torajs-promise /
 //! torajs-cycle / torajs-weak / torajs-collections test stubs.
 
+/// The header's refcount, counted the way torajs-rc does: answers 1
+/// when the count reaches zero.
+///
 /// # Safety
-/// Never reached: a link-time stand-in for the cargo test binary that
-/// panics on call.
+/// `p` points at a live heap header.
 #[cfg(test)]
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn __torajs_rc_dec(_p: *mut core::ffi::c_void) -> i32 {
-    panic!("torajs-regex test stub: __torajs_rc_dec should not be called from cargo test");
+pub unsafe extern "C" fn __torajs_rc_dec(p: *mut core::ffi::c_void) -> i32 {
+    let rc = p as *mut u32;
+    unsafe {
+        assert!(
+            *rc != 0,
+            "torajs-regex test stub: rc_dec on a released cell"
+        );
+        *rc -= 1;
+        i32::from(*rc == 0)
+    }
 }
 
 /// # Safety
-/// Never reached: a link-time stand-in for the cargo test binary that
-/// panics on call.
+/// `p` points at a live heap header.
 #[cfg(test)]
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn __torajs_rc_inc(_p: *mut core::ffi::c_void) {
-    panic!("torajs-regex test stub: __torajs_rc_inc should not be called from cargo test");
+pub unsafe extern "C" fn __torajs_rc_inc(p: *mut core::ffi::c_void) {
+    unsafe { *(p as *mut u32) += 1 };
 }
 
 /// # Safety
@@ -32,23 +41,21 @@ pub unsafe extern "C" fn __torajs_str_slice(_s: *const u8, _start: i64, _end: i6
     panic!("torajs-regex test stub: __torajs_str_slice should not be called from cargo test");
 }
 
+/// No cycle collector in the test binary: buffering is a no-op.
+///
 /// # Safety
-/// Never reached: a link-time stand-in for the cargo test binary that
-/// panics on call.
+/// Any pointer.
 #[cfg(test)]
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn __torajs_cycle_buffer(_p: *mut core::ffi::c_void) {
-    panic!("torajs-regex test stub: __torajs_cycle_buffer should not be called from cargo test");
-}
+pub unsafe extern "C" fn __torajs_cycle_buffer(_p: *mut core::ffi::c_void) {}
 
+/// No cycle collector in the test binary: buffering is a no-op.
+///
 /// # Safety
-/// Never reached: a link-time stand-in for the cargo test binary that
-/// panics on call.
+/// Any pointer.
 #[cfg(test)]
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn __torajs_cycle_unbuffer(_p: *mut core::ffi::c_void) {
-    panic!("torajs-regex test stub: __torajs_cycle_unbuffer should not be called from cargo test");
-}
+pub unsafe extern "C" fn __torajs_cycle_unbuffer(_p: *mut core::ffi::c_void) {}
 
 /// # Safety
 /// Never reached: a link-time stand-in for the cargo test binary that

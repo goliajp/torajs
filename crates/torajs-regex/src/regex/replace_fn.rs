@@ -20,6 +20,7 @@ use core::ffi::c_void;
 use super::replace_fn_typed::typed_invoke;
 use super::replace_fn_walk::replace_fn_inner;
 use super::str_helpers::subject::Subject;
+use super::walk_pin::{GUARD_ALL, Guard, Unguarded, WalkGuard};
 use super::{
     __torajs_str_drop, __torajs_throw_type_error, RegExp, as_regex, str_from_bytes, str_units,
 };
@@ -171,7 +172,8 @@ unsafe fn spec_argc(re_ptr: *const c_void, n_caps: i64) -> i64 {
 /// # Safety
 ///
 /// `re_ptr` is null or a live `*RegExp`; `closure_env` is null or
-/// a live closure heap block (env+8 holds the cb fn pointer).
+/// a live closure heap block (env+8 holds the cb fn pointer). The
+/// caller proved the walk needs no guard ([`super::walk_pin`]).
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn __torajs_str_replace_regex_fn(
     str_ptr: *const c_void,
@@ -179,6 +181,51 @@ pub unsafe extern "C" fn __torajs_str_replace_regex_fn(
     closure_env: *mut c_void,
     n_caps: i64,
     has_off_input: i64,
+) -> *mut c_void {
+    unsafe {
+        replace_typed(str_ptr, re_ptr, closure_env, n_caps, has_off_input, || {
+            Unguarded
+        })
+    }
+}
+
+/// [`__torajs_str_replace_regex_fn`] whose walk holds and registers
+/// what `mode` asks ([`super::walk_pin`]'s `HOLD_RE` / `HOLD_STR` /
+/// `WALK`).
+///
+/// # Safety
+///
+/// Same constraints as [`__torajs_str_replace_regex_fn`], without
+/// the proof.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn __torajs_str_replace_regex_fn_walk(
+    str_ptr: *const c_void,
+    re_ptr: *const c_void,
+    closure_env: *mut c_void,
+    n_caps: i64,
+    has_off_input: i64,
+    mode: i64,
+) -> *mut c_void {
+    unsafe {
+        replace_typed(str_ptr, re_ptr, closure_env, n_caps, has_off_input, || {
+            WalkGuard::new(re_ptr as *mut RegExp, str_ptr, mode)
+        })
+    }
+}
+
+/// The typed `replace` walk under the guard `new_guard` makes.
+///
+/// # Safety
+///
+/// See [`__torajs_str_replace_regex_fn_walk`].
+#[inline(always)]
+unsafe fn replace_typed<G: Guard>(
+    str_ptr: *const c_void,
+    re_ptr: *const c_void,
+    closure_env: *mut c_void,
+    n_caps: i64,
+    has_off_input: i64,
+    new_guard: impl FnOnce() -> G,
 ) -> *mut c_void {
     if closure_env.is_null() {
         let s = unsafe { str_units(str_ptr) };
@@ -191,19 +238,25 @@ pub unsafe extern "C" fn __torajs_str_replace_regex_fn(
     };
     let argc = unsafe { spec_argc(re_ptr, n_caps) };
     unsafe {
-        replace_fn_inner(str_ptr, re_ptr, global, |m, saves, subject, off| {
-            typed_invoke(
-                closure_env,
-                n_caps,
-                has_off_input != 0,
-                argc,
-                str_ptr,
-                m,
-                saves,
-                subject,
-                off,
-            )
-        })
+        replace_fn_inner(
+            str_ptr,
+            re_ptr,
+            global,
+            new_guard,
+            |_, m, saves, subject, off| {
+                typed_invoke(
+                    closure_env,
+                    n_caps,
+                    has_off_input != 0,
+                    argc,
+                    str_ptr,
+                    m,
+                    saves,
+                    subject,
+                    off,
+                )
+            },
+        )
     }
 }
 
@@ -218,6 +271,49 @@ pub unsafe extern "C" fn __torajs_str_replace_all_regex_fn(
     closure_env: *mut c_void,
     n_caps: i64,
     has_off_input: i64,
+) -> *mut c_void {
+    unsafe {
+        replace_all_typed(str_ptr, re_ptr, closure_env, n_caps, has_off_input, || {
+            Unguarded
+        })
+    }
+}
+
+/// [`__torajs_str_replace_all_regex_fn`] under `mode`, as
+/// [`__torajs_str_replace_regex_fn_walk`].
+///
+/// # Safety
+///
+/// See [`__torajs_str_replace_regex_fn_walk`].
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn __torajs_str_replace_all_regex_fn_walk(
+    str_ptr: *const c_void,
+    re_ptr: *const c_void,
+    closure_env: *mut c_void,
+    n_caps: i64,
+    has_off_input: i64,
+    mode: i64,
+) -> *mut c_void {
+    unsafe {
+        replace_all_typed(str_ptr, re_ptr, closure_env, n_caps, has_off_input, || {
+            WalkGuard::new(re_ptr as *mut RegExp, str_ptr, mode)
+        })
+    }
+}
+
+/// The typed `replaceAll` walk under the guard `new_guard` makes.
+///
+/// # Safety
+///
+/// See [`__torajs_str_replace_regex_fn_walk`].
+#[inline(always)]
+unsafe fn replace_all_typed<G: Guard>(
+    str_ptr: *const c_void,
+    re_ptr: *const c_void,
+    closure_env: *mut c_void,
+    n_caps: i64,
+    has_off_input: i64,
+    new_guard: impl FnOnce() -> G,
 ) -> *mut c_void {
     unsafe {
         // §22.1.5 — replaceAll throws a TypeError on a non-global RegExp
@@ -242,7 +338,8 @@ pub unsafe extern "C" fn __torajs_str_replace_all_regex_fn(
             str_ptr,
             re_ptr,
             /* global */ true,
-            |m, saves, subject, off| {
+            new_guard,
+            |_, m, saves, subject, off| {
                 typed_invoke(
                     closure_env,
                     n_caps,
@@ -266,6 +363,11 @@ pub unsafe extern "C" fn __torajs_str_replace_all_regex_fn(
 /// capture count deciding the argv shape. `all` picks the replaceAll
 /// step-2.b non-global rejection; plain replace still walks every
 /// match when the pattern carries `g` (§22.2.6.11 step 10).
+///
+/// Its callers dispatch at run time and cannot tell where the regex
+/// and the subject came from, so the walk holds both and registers
+/// ([`GUARD_ALL`]); the capture count and group names a match is
+/// handed with come from the body the walk searches with.
 ///
 /// # Safety
 ///
@@ -296,8 +398,15 @@ pub unsafe extern "C" fn __torajs_str_replace_regex_fn_boxed(
             return str_from_bytes(&s) as *mut c_void;
         }
         let global = all != 0 || re.flags & RE_FLAG_G != 0;
-        replace_fn_inner(str_ptr, re_ptr, global, |m, saves, subject, off| {
-            boxed_invoke(closure, re, m, saves, subject, off, str_ptr)
-        })
+        let guard = || WalkGuard::new(re_ptr as *mut RegExp, str_ptr, GUARD_ALL);
+        replace_fn_inner(
+            str_ptr,
+            re_ptr,
+            global,
+            guard,
+            |body, m, saves, subject, off| {
+                boxed_invoke(closure, body, m, saves, subject, off, str_ptr)
+            },
+        )
     }
 }

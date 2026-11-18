@@ -31,6 +31,8 @@ use crate::parser::{RE_FLAG_G, RE_FLAG_Y};
 use crate::regex::offset_map::utf16_units_to_byte;
 use crate::vm::{MatchResult, match_anchor, save_slot, search_from_with_ws};
 
+pub mod walk;
+
 /// Bytes the caller reserves for a [`ReplaceIter`]; the lowering
 /// allocates this many on its stack.
 pub const REPLACE_ITER_SIZE: usize = 96;
@@ -606,5 +608,164 @@ mod tests {
         let s = Cell::utf16(&[0xD834, 0xDD1E, 0x62]);
         let mut it = Iter::open(&re, &s);
         assert_eq!(it.all(1), vec![vec![(0, 0)], vec![(2, 2)], vec![(3, 3)]]);
+    }
+
+    use super::walk::{
+        __torajs_regex_replace_iter_close_walk, __torajs_regex_replace_iter_init_walk,
+        __torajs_regex_replace_iter_next_walk, WalkIter,
+    };
+    use crate::regex::walk_pin::{HOLD_RE, WALK, parked_from};
+
+    /// A guarded iterator under `mode`.
+    struct WIter(MaybeUninit<WalkIter>);
+
+    impl WIter {
+        fn open(re: &Re, s: &Cell, mode: i64) -> WIter {
+            let mut it = WIter(MaybeUninit::uninit());
+            unsafe {
+                __torajs_regex_replace_iter_init_walk(it.0.as_mut_ptr(), re.0, s.ptr(), mode)
+            };
+            it
+        }
+
+        fn next(&mut self, n_slots: usize) -> Option<Vec<(i64, i64)>> {
+            let mut out = vec![0i64; 2 * n_slots];
+            let hit = unsafe {
+                __torajs_regex_replace_iter_next_walk(
+                    self.0.as_mut_ptr(),
+                    out.as_mut_ptr(),
+                    n_slots as i64,
+                )
+            };
+            (hit == 1).then(|| out.chunks(2).map(|c| (c[0], c[1])).collect())
+        }
+
+        fn all(&mut self, n_slots: usize) -> Vec<Vec<(i64, i64)>> {
+            let mut v = Vec::new();
+            while let Some(m) = self.next(n_slots) {
+                v.push(m);
+            }
+            v
+        }
+    }
+
+    impl Drop for WIter {
+        fn drop(&mut self) {
+            unsafe { __torajs_regex_replace_iter_close_walk(self.0.as_mut_ptr()) };
+        }
+    }
+
+    /// Swap `pat` / `flags` into `re`'s cell the way `compile` does.
+    fn recompile(re: &Re, pat: &[u8], flags: &[u8]) {
+        let fresh = super::super::compile::compile_bytes(pat.to_vec(), flags.to_vec());
+        unsafe { super::super::compile::install_body(re.0 as *mut RegExp, fresh as *mut RegExp) };
+    }
+
+    /// The registry sits in the cell's two alignment holes: the cell is
+    /// no larger for it.
+    #[test]
+    fn the_walk_registry_takes_no_room() {
+        use core::mem::{offset_of, size_of};
+        assert_eq!(
+            offset_of!(RegExp, generation) + 4,
+            offset_of!(RegExp, last_index)
+        );
+        assert_eq!(
+            offset_of!(RegExp, walkers) + 4,
+            offset_of!(RegExp, dfa_runtime)
+        );
+        assert_eq!(size_of::<RegExp>(), 664);
+    }
+
+    /// A `compile` between two matches swaps the cell's body; a walk
+    /// registered on the cell keeps searching with the body it began
+    /// with, and closing it releases that body and its reference.
+    #[test]
+    fn a_compile_between_matches_changes_no_match() {
+        let mut re = Re::new(b"a(b)", b"g");
+        let s = Cell::latin1(b"abab-ab");
+        let mut it = WIter::open(&re, &s, HOLD_RE | WALK);
+        assert_eq!(re.cell().header.refcount, 2, "the walk holds the regex");
+        assert_eq!(re.cell().walkers, 1);
+        assert_eq!(it.next(2), Some(vec![(0, 2), (1, 2)]));
+        recompile(&re, b"(x)(y)(z)?", b"y");
+        // allocations shaped like the released body would be, to reuse
+        // its memory had the walk let it go
+        let filler: Vec<Re> = (0..8).map(|_| Re::new(b"a(b)", b"g")).collect();
+        assert_eq!(re.cell().generation, 1);
+        assert_eq!(
+            parked_from(re.0 as *mut RegExp),
+            1,
+            "the old body is parked"
+        );
+        assert_eq!(it.all(2), vec![vec![(2, 4), (3, 4)], vec![(5, 7), (6, 7)]]);
+        drop(it);
+        drop(filler);
+        assert_eq!(
+            parked_from(re.0 as *mut RegExp),
+            0,
+            "the parked body is released"
+        );
+        let cell = re.cell();
+        assert_eq!(cell.walkers, 0);
+        assert_eq!(cell.header.refcount, 1, "the walk released its reference");
+        assert_eq!(cell.src_bytes, b"(x)(y)(z)?");
+        assert_eq!(cell.n_captures, 3);
+    }
+
+    /// Holding the regex alone takes and returns one reference and
+    /// registers nothing.
+    #[test]
+    fn a_hold_alone_registers_nothing() {
+        let mut re = Re::new(b"a", b"g");
+        let s = Cell::latin1(b"aa");
+        let mut it = WIter::open(&re, &s, HOLD_RE);
+        assert_eq!(re.cell().header.refcount, 2);
+        assert_eq!(re.cell().walkers, 0);
+        assert_eq!(it.all(1), vec![vec![(0, 1)], vec![(1, 2)]]);
+        drop(it);
+        assert_eq!(re.cell().header.refcount, 1);
+    }
+
+    /// Without a walk on the cell, `compile` releases the old body at
+    /// once.
+    #[test]
+    fn a_compile_outside_a_walk_parks_nothing() {
+        let mut re = Re::new(b"a(b)", b"g");
+        recompile(&re, b"b", b"g");
+        assert_eq!(parked_from(re.0 as *mut RegExp), 0);
+        let cell = re.cell();
+        assert_eq!(cell.generation, 1);
+        assert_eq!(cell.header.refcount, 1);
+        assert_eq!(cell.src_bytes, b"b");
+    }
+
+    /// A walk that begins inside another walk's callback, after that
+    /// callback compiled the regex, searches with the new body; the
+    /// outer one keeps its own, and both bodies stay parked until the
+    /// outer one leaves.
+    #[test]
+    fn nested_walks_each_keep_the_body_they_began_with() {
+        let mut re = Re::new(b"a", b"g");
+        let s = Cell::latin1(b"ab-ab");
+        let mut outer = WIter::open(&re, &s, WALK);
+        assert_eq!(outer.next(1), Some(vec![(0, 1)]));
+        recompile(&re, b"b", b"g");
+        let mut inner = WIter::open(&re, &s, WALK);
+        assert_eq!(inner.next(1), Some(vec![(1, 2)]));
+        recompile(&re, b"-", b"g");
+        assert_eq!(inner.all(1), vec![vec![(4, 5)]]);
+        drop(inner);
+        assert_eq!(
+            parked_from(re.0 as *mut RegExp),
+            2,
+            "the outer walk still runs"
+        );
+        assert_eq!(outer.all(1), vec![vec![(3, 4)]]);
+        drop(outer);
+        assert_eq!(parked_from(re.0 as *mut RegExp), 0);
+        assert_eq!(re.cell().walkers, 0);
+        assert_eq!(re.cell().header.refcount, 1);
+        assert_eq!(re.cell().src_bytes, b"-");
     }
 }
