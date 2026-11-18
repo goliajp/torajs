@@ -117,6 +117,7 @@ cases = [
   "regex-wireback-minlit-store-1m",
   "regex-capture-exec-1m",
   "regex-replace-callback-1m",
+  "regex-replace-template-groups-1m",
 ]
 
 [categories.multibyte_string]
