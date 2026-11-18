@@ -33,7 +33,8 @@ The crate contains:
 - `NameConstraints`: the name constraints extension and its check over
   the names of a certificate.
 - `TrustAnchor`, `Verifier` and `Budget`: certification path building and
-  validation from a server certificate to a set of trust anchors, with
+  validation from a server certificate (`id-kp-serverAuth`) or a client
+  certificate (`id-kp-clientAuth`) to a set of trust anchors, with
   limits on the work one validation may do; a valid path comes back as a
   `VerifiedPath`.
 - `pkcs8`: a server's private key from its unencrypted PKCS #8 DER
@@ -467,6 +468,13 @@ entity, and the error a malformed intermediate gives. Loading roots with
 `from_root_cert_der` is tested on each refusal over assembled
 certificates, at the `notAfter` boundary, and on the roots of the six
 x509-limbo cases above, each with its expected error.
+
+The purpose a path is validated for runs over a second OpenSSL-made set
+(the commands are in `tests/data/certs/purpose/gen.sh`): leaves and
+intermediates that share their subject and key and differ only in
+extended key usage (none, `clientAuth`, `serverAuth`, both for leaves,
+and `anyExtendedKeyUsage`), validated as server and as client
+certificates, with the end entity and the intermediate varied in turn.
 
 It also runs over the x509-limbo corpus
 (https://github.com/C2SP/x509-limbo, Apache-2.0). The 183 server cases

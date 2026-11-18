@@ -89,7 +89,9 @@ from:
   cipher suites, groups and ALPN protocols the server accepts, most
   preferred first), and `server::Connection`, which works over two
   caller buffers as the client does. It reads the `ClientHello` and
-  enforces the rules of §4.1.2, §4.2 and §9.2 on it, chooses its most
+  enforces the rules of §4.1.2, §4.2 and §9.2 on it (one that does not
+  offer TLS 1.3 is a `protocol_version`, or an `inappropriate_fallback`
+  when it carries `TLS_FALLBACK_SCSV`, RFC 7507 §3), chooses its most
   preferred suite, group with a key share and ALPN protocol the client
   offers and the first scheme of its key the client accepts, asks for
   a key share with a `HelloRetryRequest` when the client sent none in a
@@ -157,6 +159,55 @@ fn main() -> Result<(), Error> {
 
 A buffer of `MIN_BUFFER_LEN` (5 + 2^14 + 256) bytes holds any record a
 conforming peer may send.
+
+A server that lets in only clients with a certificate from its own
+roots makes its connection with `with_client_check`; moving the bytes is
+the caller's, here through two closures:
+
+```rust
+use torajs_crypto::cpu::CpuFeatures;
+use torajs_crypto::rand::EntropySource;
+use torajs_tls::server::{ClientCheck, Connection, RECOMMENDED_BUFFER_LEN, ServerConfig, SigningKey};
+use torajs_tls::torajs_x509::{TrustAnchor, UnixTime, Verifier};
+use torajs_tls::{Error, SignatureScheme};
+
+/// Runs the handshake of a server that requires a client certificate
+/// chaining to one of `client_roots`, and returns the scheme the client
+/// signed its `CertificateVerify` with, or `None` when the client went
+/// away first. `send` takes bytes for the client; `receive` writes bytes
+/// from it into its argument and returns how many.
+fn handshake(
+    chain: &[&[u8]],
+    key: &SigningKey,
+    client_roots: &[TrustAnchor<'_>],
+    now: UnixTime,
+    os: &mut impl EntropySource,
+    mut send: impl FnMut(&[u8]),
+    mut receive: impl FnMut(&mut [u8]) -> usize,
+) -> Result<Option<SignatureScheme>, Error> {
+    let config = ServerConfig::new(chain, key)?;
+    let check = ClientCheck::required(Verifier::new(client_roots), now);
+    let mut recv = [0u8; RECOMMENDED_BUFFER_LEN];
+    let mut out = [0u8; RECOMMENDED_BUFFER_LEN];
+    let cpu = CpuFeatures::compile_time();
+    let mut conn = Connection::with_client_check(config, check, os, cpu, &mut recv, &mut out)?;
+    while conn.is_handshaking() {
+        let pending = conn.send_buf().len();
+        send(conn.send_buf());
+        conn.send_ack(pending)?;
+        let n = receive(conn.recv_buf());
+        if n == 0 {
+            return Ok(None);
+        }
+        if let Err(e) = conn.recv_ack(n) {
+            // the alert for the error waits in send_buf
+            send(conn.send_buf());
+            return Err(e);
+        }
+    }
+    Ok(conn.peer_signature_scheme())
+}
+```
 
 ## Record layer
 

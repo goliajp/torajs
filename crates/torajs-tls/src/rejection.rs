@@ -22,10 +22,11 @@ use crate::error::{Error, certificate_alert};
 /// assert_eq!(expired.alert(), AlertDescription::CertificateExpired);
 /// assert_eq!(expired.certificate_error(), Some(Error::CertExpired));
 ///
-/// let denied = Rejection::with_alert(AlertDescription::AccessDenied).unwrap();
+/// let denied = Rejection::with_alert(AlertDescription::AccessDenied).ok_or("not an error")?;
 /// assert_eq!(denied.alert(), AlertDescription::AccessDenied);
 /// assert_eq!(denied.certificate_error(), None);
 /// assert!(Rejection::with_alert(AlertDescription::CloseNotify).is_none());
+/// # Ok::<(), &str>(())
 /// ```
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct Rejection(Reason);

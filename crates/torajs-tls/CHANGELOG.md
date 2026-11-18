@@ -53,7 +53,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `server::RECOMMENDED_BUFFER_LEN`, and `server::KeyUpdateRequest`, the
   client's type re-exported.
 - `Error::HandshakeFailure`, `Error::NoApplicationProtocol` and
-  `Error::SigningFailed`, the server's refusals.
+  `Error::SigningFailed`, the server's refusals, and
+  `Error::InappropriateFallback`: a `ClientHello` that does not offer
+  TLS 1.3 and carries `TLS_FALLBACK_SCSV` (RFC 7507 §3).
 - The `serve` example: an HTTPS server over std sockets.
 
 - `NamedGroup::Secp384r1`: P-384 key exchange, offered after X25519 and
