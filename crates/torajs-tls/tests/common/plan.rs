@@ -1,10 +1,10 @@
-// the server's encrypted flight as the fuzz driver protects it, and what
-// a client may or must make of a stream built from it; a test crate takes
+// an encrypted flight as the fuzz driver protects it (the server's of the
+// trace, or a client's second flight), and what its peer may or must make
+// of a stream built from it; a test crate takes
 // it with `#[path = "common/plan.rs"] mod plan;` after `common`, `conn`,
 // `flight`, `mutate` and `sealer`
 #![allow(dead_code)]
 
-use crate::common::hex;
 use crate::conn::plain_record;
 use crate::flight::server_messages;
 use crate::mutate::{Rng, mutate};
@@ -73,34 +73,37 @@ pub fn is_dummy_ccs(record: &[u8]) -> bool {
     record.len() == 6 && record[0] == 20 && record[3..] == [0, 1, 1]
 }
 
-/// The server's messages, mutated when `mutating`; with `cert`, the
-/// mutation lands on the `Certificate` half of the time.
-fn messages(rng: &mut Rng, mutating: bool, cert: bool) -> Vec<u8> {
-    let original = hex(SERVER_HS_PAYLOAD);
-    let mut messages: Vec<Vec<u8>> = server_messages().to_vec();
+/// `originals` concatenated, mutated when `mutating`; with `focus`, the
+/// mutation lands on that message half of the time.
+fn messages(rng: &mut Rng, originals: &[Vec<u8>], mutating: bool, focus: Option<usize>) -> Vec<u8> {
+    let original = originals.concat();
+    let mut messages: Vec<Vec<u8>> = originals.to_vec();
     if !mutating {
         return original;
     }
+    let count = messages.len();
     match rng.below(5) {
         0 => {
-            messages.remove(rng.below(4));
+            messages.remove(rng.below(count));
         }
         1 => {
-            let at = rng.below(4);
-            messages.insert(rng.below(5), messages[at].clone());
+            let at = rng.below(count);
+            messages.insert(rng.below(count + 1), messages[at].clone());
         }
-        2 => messages.swap(rng.below(4), rng.below(4)),
+        2 => messages.swap(rng.below(count), rng.below(count)),
         3 => {
             let n = rng.below(40);
             let body = rng.bytes(n);
             let mut m = vec![rng.byte(), 0, 0, body.len() as u8];
             m.extend(body);
-            messages.insert(rng.below(5), m);
+            messages.insert(rng.below(count + 1), m);
         }
         _ => {}
     }
-    let at = if cert && messages.len() > 1 && rng.chance(1, 2) {
-        1
+    let at = if let Some(i) = focus.filter(|&i| messages.len() > i)
+        && rng.chance(1, 2)
+    {
+        i
     } else {
         rng.below(messages.len())
     };
@@ -116,12 +119,29 @@ fn messages(rng: &mut Rng, mutating: bool, cert: bool) -> Vec<u8> {
 }
 
 /// The server's flight, mutated when `mutating`, cut into protected
-/// records with random inner types and padding.
+/// records with random inner types and padding; with `cert`, the
+/// mutation lands on the `Certificate` half of the time.
 pub fn flight(rng: &mut Rng, mutating: bool, cert: bool) -> Flight {
-    let original = hex(SERVER_HS_PAYLOAD);
-    let hs = messages(rng, mutating, cert);
+    let sealer = Sealer::new(SERVER_HS_KEY, SERVER_HS_IV);
+    let focus = cert.then_some(1);
+    flight_of(rng, &server_messages(), sealer, mutating, focus)
+}
+
+/// The flight of `originals`, handshake messages in order, mutated when
+/// `mutating`, cut into records protected by `sealer` with random inner
+/// types and padding; with `focus`, the mutation lands on that message
+/// half of the time.
+pub fn flight_of(
+    rng: &mut Rng,
+    originals: &[Vec<u8>],
+    mut sealer: Sealer,
+    mutating: bool,
+    focus: Option<usize>,
+) -> Flight {
+    let original = originals.concat();
+    let hs = messages(rng, originals, mutating, focus);
     let mut bounds = vec![0];
-    for m in server_messages() {
+    for m in originals {
         bounds.push(bounds.last().unwrap() + m.len());
     }
     let mut ok = hs.get(..original.len()) == Some(&original[..]);
@@ -130,7 +150,6 @@ pub fn flight(rng: &mut Rng, mutating: bool, cert: bool) -> Flight {
         finished: None,
         need: 0,
     };
-    let mut sealer = Sealer::new(SERVER_HS_KEY, SERVER_HS_IV);
     let (mut offset, mut rest) = (0, &hs[..]);
     while !rest.is_empty() {
         let n = match rng.below(3) {

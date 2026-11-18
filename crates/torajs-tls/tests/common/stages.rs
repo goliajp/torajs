@@ -29,6 +29,9 @@ pub enum Demand {
     Finish,
     /// The application data handed out had to be all that was sent.
     AllData,
+    /// The handshake had to fail: a server that requires a certificate
+    /// got an empty one.
+    Refuse,
 }
 
 fn hello_retry_record() -> Vec<u8> {

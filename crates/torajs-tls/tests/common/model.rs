@@ -1,5 +1,5 @@
-// what the server sends after its Finished in the fuzz driver, and what a
-// client must make of it; a test crate takes it with
+// what one side sends after its Finished in the fuzz driver, and what the
+// other must make of it; a test crate takes it with
 // `#[path = "common/model.rs"] mod model;` after `mutate` and `plan`
 #![allow(dead_code)]
 
@@ -36,7 +36,9 @@ pub fn post_handshake_record(rng: &mut Rng, nst: &[u8]) -> Vec<u8> {
 /// What the client must make of the records the server protects after
 /// its `Finished`, taken one at a time.
 pub struct Expect {
-    nst: Vec<u8>,
+    /// The ticket the server sends; `None` in a server's view of the
+    /// client, which sends no ticket (§4.6.1).
+    nst: Option<Vec<u8>>,
     /// The application data the client may hand out, in order.
     pub data: Vec<u8>,
     /// Whether the client must take every record so far as this model
@@ -52,8 +54,18 @@ pub struct Expect {
 
 impl Expect {
     pub fn new(nst: &[u8]) -> Self {
+        Expect::with_ticket(Some(nst))
+    }
+
+    /// What a server must make of the records the client protects after
+    /// its `Finished`, where a ticket is an unexpected message.
+    pub fn of_client() -> Self {
+        Expect::with_ticket(None)
+    }
+
+    fn with_ticket(nst: Option<&[u8]>) -> Self {
         Expect {
-            nst: nst.to_vec(),
+            nst: nst.map(<[u8]>::to_vec),
             data: Vec::new(),
             certain: true,
             open: true,
@@ -102,8 +114,10 @@ impl Expect {
             let message: Vec<u8> = self.hs.drain(..len).collect();
             match message[0] {
                 // a ticket the client may take or refuse
-                4 if message != self.nst => self.certain = false,
-                4 => {}
+                4 if self.nst.as_ref().is_some_and(|nst| message != *nst) => {
+                    self.certain = false;
+                }
+                4 if self.nst.is_some() => {}
                 // KeyUpdate ends its record (§5.1), and asks for an
                 // update or not (§4.6.3)
                 24 if len == 5 && message[4] <= 1 && self.hs.is_empty() => update = true,

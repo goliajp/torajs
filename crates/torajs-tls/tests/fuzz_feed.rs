@@ -28,17 +28,30 @@
 //!   changed protected record. When every record arrives as sent and
 //!   none leaves the outcome open, it is all of that data.
 //!
+//! The server side mirrors the three stages with the records of one
+//! client, recorded against a server that asks for a certificate: its
+//! `ClientHello`, its second flight with a certificate (`Certificate`,
+//! `CertificateVerify`, `Finished`) or with an empty `Certificate`, and
+//! its records after the handshake, handed to a server `Connection` in
+//! the required or the optional mode. `plain` uses a server seeded apart
+//! from the recording, so no handshake may complete; `flight` and
+//! `traffic` one seeded the same, so the recorded keys are the server's.
+//! A server that requires a certificate must complete only with the
+//! flight that carries one, and must fail on the flight without one.
+//!
 //! Every case checks that nothing panics, that a failed connection keeps
 //! its error and refuses everything after, and the oracles above.
 //!
 //! `cargo test --release -p torajs-tls --test fuzz_feed -- --nocapture`
-//! runs a short fixed-seed pass; `TORAJS_TLS_FUZZ_SECS=<n>` runs for `n`
-//! seconds, `TORAJS_TLS_FUZZ_SEED=<u64>` changes the seed, and
-//! `TORAJS_TLS_FUZZ_CASE=<u64>` replays one case without catching its
-//! panic.
+//! runs a short fixed-seed pass of each side; `TORAJS_TLS_FUZZ_SECS=<n>`
+//! runs each for `n` seconds, `TORAJS_TLS_FUZZ_SEED=<u64>` changes the
+//! seed, and `TORAJS_TLS_FUZZ_CASE=<u64>` replays one case of the side a
+//! test filter picks without catching its panic.
 
 #![allow(dead_code)]
 
+#[path = "common/client_auth.rs"]
+mod client_auth;
 mod common;
 #[path = "common/conn.rs"]
 mod conn;
@@ -54,13 +67,19 @@ mod mutate;
 mod plan;
 #[path = "common/sealer.rs"]
 mod sealer;
+#[path = "common/server.rs"]
+mod server;
+#[path = "common/server_stages.rs"]
+mod server_stages;
 #[path = "common/stages.rs"]
 mod stages;
+#[path = "common/stepped.rs"]
+mod stepped;
 
 use std::cell::Cell;
 use std::collections::BTreeMap;
 use std::panic::{self, AssertUnwindSafe};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use common::hex;
@@ -83,12 +102,24 @@ fn case_seed(seed: u64, i: u64) -> u64 {
     r.next_u64()
 }
 
-fn run_case(case: u64) -> (&'static str, Outcome, Demand) {
+type Case = fn(u64) -> (&'static str, Outcome, Demand);
+
+fn client_case(case: u64) -> (&'static str, Outcome, Demand) {
     let mut rng = Rng::new(case);
     let (stage, (out, demand)) = match rng.below(3) {
         0 => ("plain", plain_stage(&mut rng)),
         1 => ("flight", flight_stage(&mut rng)),
         _ => ("traffic", traffic_stage(&mut rng)),
+    };
+    (stage, out, demand)
+}
+
+fn server_case(case: u64) -> (&'static str, Outcome, Demand) {
+    let mut rng = Rng::new(case);
+    let (stage, (out, demand)) = match rng.below(3) {
+        0 => ("server plain", server_stages::plain_stage(&mut rng)),
+        1 => ("server flight", server_stages::flight_stage(&mut rng)),
+        _ => ("server traffic", server_stages::traffic_stage(&mut rng)),
     };
     (stage, out, demand)
 }
@@ -119,6 +150,10 @@ fn sealer_derives_the_trace_keys() {
 thread_local! {
     static CURRENT: Cell<u64> = const { Cell::new(0) };
 }
+
+/// The panic hook is the process's: tests that run in one process take
+/// turns at replacing it.
+static HOOK: Mutex<()> = Mutex::new(());
 
 type Hook = Box<dyn Fn(&panic::PanicHookInfo<'_>) + Sync + Send + 'static>;
 
@@ -151,7 +186,7 @@ impl Tally {
 
 /// Runs cases from `seed` until `budget` runs out, or `DEFAULT_CASES`
 /// without one; stops early after 20 crashes.
-fn run(seed: u64, budget: Option<Duration>, start: Instant) -> Tally {
+fn run(case_fn: Case, seed: u64, budget: Option<Duration>, start: Instant) -> Tally {
     let mut t = Tally::default();
     loop {
         match budget {
@@ -162,7 +197,7 @@ fn run(seed: u64, budget: Option<Duration>, start: Instant) -> Tally {
         let case = case_seed(seed, t.cases);
         CURRENT.with(|c| c.set(case));
         t.cases += 1;
-        match panic::catch_unwind(AssertUnwindSafe(|| run_case(case))) {
+        match panic::catch_unwind(AssertUnwindSafe(|| case_fn(case))) {
             Ok((stage, out, demand)) => t.add(stage, &out, demand),
             Err(_) => t.crashes.push(case),
         }
@@ -175,13 +210,64 @@ fn run(seed: u64, budget: Option<Duration>, start: Instant) -> Tally {
 
 #[test]
 fn feed_survives_mutated_records() {
+    fuzz("fuzz_feed", client_case);
+}
+
+#[test]
+fn server_feed_survives_mutated_records() {
+    fuzz("fuzz_feed server", server_case);
+}
+
+/// The recording the server side builds on: the flight with a
+/// certificate completes a fresh server in either mode, the flight
+/// without one only in the optional mode.
+#[test]
+fn server_script_completes() {
+    let sc = &*server_stages::SCRIPT;
+    for (required, with_cert) in [(true, true), (false, true), (false, false), (true, false)] {
+        let originals = if with_cert {
+            &sc.with_cert
+        } else {
+            &sc.without_cert
+        };
+        let mut sealer = sealer::Sealer::from_secret(&sc.hs_secret);
+        let flight = sealer.seal(&[originals.concat(), vec![22]].concat());
+        let check = if required {
+            torajs_tls::server::ClientCheck::required(server_stages::AcceptAny, server::NOW)
+        } else {
+            torajs_tls::server::ClientCheck::optional(server_stages::AcceptAny, server::NOW)
+        };
+        let (mut r, mut s) = (vec![0; 1 << 15], vec![0; 1 << 15]);
+        let mut c = torajs_tls::server::Connection::with_client_check(
+            server::server_config(server::Kind::P256),
+            check,
+            &mut server::Counter(2),
+            server::CPU,
+            &mut r,
+            &mut s,
+        )
+        .unwrap();
+        let hello = conn::plain_record(22, &sc.hello);
+        let result = client_auth::feed(&mut c, &[hello, flight].concat());
+        if with_cert || !required {
+            assert_eq!(result, Ok(()));
+            assert!(!c.is_handshaking());
+        } else {
+            assert!(result.is_err());
+        }
+    }
+}
+
+fn fuzz(name: &str, case_fn: Case) {
     if let Some(case) = env_u64("TORAJS_TLS_FUZZ_CASE") {
-        let (stage, out, demand) = run_case(case);
+        let (stage, out, demand) = case_fn(case);
         println!("case {case:#x}: {stage} {demand:?} {out:?}");
         return;
     }
     let seed = env_u64("TORAJS_TLS_FUZZ_SEED").unwrap_or(DEFAULT_SEED);
     let budget = env_u64("TORAJS_TLS_FUZZ_SECS").map(Duration::from_secs);
+    // a test that panicked while holding it left the hook as it was
+    let _turn = HOOK.lock().unwrap_or_else(|e| e.into_inner());
     let previous: Arc<Hook> = Arc::new(panic::take_hook());
     let chained = Arc::clone(&previous);
     panic::set_hook(Box::new(move |info| {
@@ -189,7 +275,7 @@ fn feed_survives_mutated_records() {
         chained(info);
     }));
     let start = Instant::now();
-    let t = run(seed, budget, start);
+    let t = run(case_fn, seed, budget, start);
     // dropping this run's hook drops its share of the previous one
     drop(panic::take_hook());
     match Arc::try_unwrap(previous) {
@@ -197,7 +283,7 @@ fn feed_survives_mutated_records() {
         Err(_) => unreachable!("the panic hook is still shared"),
     }
     println!(
-        "fuzz_feed seed={seed:#x} cases={} recv_ack_calls={} handshakes_done={} crashes={} \
+        "{name} seed={seed:#x} cases={} recv_ack_calls={} handshakes_done={} crashes={} \
          elapsed={:.1}s",
         t.cases,
         t.acks,

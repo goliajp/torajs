@@ -1,13 +1,97 @@
-// hands a byte stream to a Connection in random pieces, with random calls
-// from the application side, and checks the connection's invariants on the
-// way; a test crate takes it with `#[path = "common/drive.rs"] mod drive;`
-// after the `mutate` module
+// hands a byte stream to a client or server Connection in random pieces,
+// with random calls from the application side, and checks the
+// connection's invariants on the way; a test crate takes it with
+// `#[path = "common/drive.rs"] mod drive;` after the `mutate` module
 #![allow(dead_code)]
 
 use torajs_tls::Error;
-use torajs_tls::client::{Connection, KeyUpdateRequest, ServerCertVerifier};
+use torajs_tls::client::{self, KeyUpdateRequest, ServerCertVerifier};
+use torajs_tls::server::{self, ClientAuth};
 
 use crate::mutate::{Rng, chunks};
+
+/// The calls the driver makes, which a client and a server `Connection`
+/// share.
+pub trait Conn {
+    fn error(&self) -> Option<Error>;
+    fn is_handshaking(&self) -> bool;
+    fn peer_closed(&self) -> bool;
+    fn recv_buf(&mut self) -> &mut [u8];
+    fn recv_ack(&mut self, len: usize) -> Result<(), Error>;
+    fn read_plain(&self) -> &[u8];
+    fn read_ack(&mut self, len: usize) -> Result<(), Error>;
+    fn send_buf(&self) -> &[u8];
+    fn send_ack(&mut self, len: usize) -> Result<(), Error>;
+    fn write_plain(&mut self) -> Result<&mut [u8], Error>;
+    fn encrypt_in_place(&mut self, len: usize) -> Result<(), Error>;
+    fn key_update(&mut self, request: KeyUpdateRequest) -> Result<(), Error>;
+    fn close(&mut self) -> Result<(), Error>;
+    fn export_keying_material(
+        &self,
+        label: &[u8],
+        context: &[u8],
+        out: &mut [u8],
+    ) -> Result<(), Error>;
+}
+
+// each method calls the inherent one of the same name, which method
+// resolution prefers over the trait's
+macro_rules! conn {
+    ($ty:ty, $($bound:tt)*) => {
+        impl<$($bound)*> Conn for $ty {
+            fn error(&self) -> Option<Error> {
+                self.error()
+            }
+            fn is_handshaking(&self) -> bool {
+                self.is_handshaking()
+            }
+            fn peer_closed(&self) -> bool {
+                self.peer_closed()
+            }
+            fn recv_buf(&mut self) -> &mut [u8] {
+                self.recv_buf()
+            }
+            fn recv_ack(&mut self, len: usize) -> Result<(), Error> {
+                self.recv_ack(len)
+            }
+            fn read_plain(&self) -> &[u8] {
+                self.read_plain()
+            }
+            fn read_ack(&mut self, len: usize) -> Result<(), Error> {
+                self.read_ack(len)
+            }
+            fn send_buf(&self) -> &[u8] {
+                self.send_buf()
+            }
+            fn send_ack(&mut self, len: usize) -> Result<(), Error> {
+                self.send_ack(len)
+            }
+            fn write_plain(&mut self) -> Result<&mut [u8], Error> {
+                self.write_plain()
+            }
+            fn encrypt_in_place(&mut self, len: usize) -> Result<(), Error> {
+                self.encrypt_in_place(len)
+            }
+            fn key_update(&mut self, request: KeyUpdateRequest) -> Result<(), Error> {
+                self.key_update(request)
+            }
+            fn close(&mut self) -> Result<(), Error> {
+                self.close()
+            }
+            fn export_keying_material(
+                &self,
+                label: &[u8],
+                context: &[u8],
+                out: &mut [u8],
+            ) -> Result<(), Error> {
+                self.export_keying_material(label, context, out)
+            }
+        }
+    };
+}
+
+conn!(client::Connection<'_, '_, V>, V: ServerCertVerifier);
+conn!(server::Connection<'_, '_, A>, A: ClientAuth);
 
 /// How a run over one stream ended.
 #[derive(Debug)]
@@ -21,11 +105,7 @@ pub struct Outcome {
     pub acks: u64,
 }
 
-pub fn drive<V: ServerCertVerifier>(
-    c: &mut Connection<'_, '_, V>,
-    stream: &[u8],
-    rng: &mut Rng,
-) -> Outcome {
+pub fn drive<C: Conn>(c: &mut C, stream: &[u8], rng: &mut Rng) -> Outcome {
     let mut out = Outcome {
         error: None,
         handshake_done: false,
@@ -94,7 +174,7 @@ pub fn drive<V: ServerCertVerifier>(
     out
 }
 
-fn drain_send<V: ServerCertVerifier>(c: &mut Connection<'_, '_, V>) {
+fn drain_send<C: Conn>(c: &mut C) {
     while !c.send_buf().is_empty() {
         let n = c.send_buf().len();
         // an error here ends the connection; the caller sees it in error()
@@ -104,11 +184,7 @@ fn drain_send<V: ServerCertVerifier>(c: &mut Connection<'_, '_, V>) {
     }
 }
 
-fn read_some<V: ServerCertVerifier>(
-    c: &mut Connection<'_, '_, V>,
-    rng: &mut Rng,
-    sink: &mut Vec<u8>,
-) {
+fn read_some<C: Conn>(c: &mut C, rng: &mut Rng, sink: &mut Vec<u8>) {
     let len = c.read_plain().len();
     if len == 0 || rng.chance(1, 4) {
         return;
@@ -129,7 +205,7 @@ fn read_some<V: ServerCertVerifier>(
 /// Application calls after the handshake: writes, key updates, closure.
 /// `InvalidCall` must leave the connection as it was; any other error
 /// must be the one the connection keeps.
-fn app_calls<V: ServerCertVerifier>(c: &mut Connection<'_, '_, V>, rng: &mut Rng) {
+fn app_calls<C: Conn>(c: &mut C, rng: &mut Rng) {
     let result = match rng.below(40) {
         0..=3 => match c.write_plain() {
             Ok(room) if !room.is_empty() => {
@@ -157,7 +233,7 @@ fn app_calls<V: ServerCertVerifier>(c: &mut Connection<'_, '_, V>, rng: &mut Rng
 
 /// Once failed, the connection holds the error, takes and hands out
 /// nothing, and refuses every operation with that error.
-pub fn check_failed<V: ServerCertVerifier>(c: &mut Connection<'_, '_, V>, error: Error) {
+pub fn check_failed<C: Conn>(c: &mut C, error: Error) {
     assert_ne!(error, Error::InvalidCall);
     assert_eq!(c.error(), Some(error));
     assert!(c.recv_buf().is_empty());
