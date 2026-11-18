@@ -8,7 +8,7 @@ use super::state::{Closing, Link, MAX_CCS_RECEIVED, State, key_worn_out};
 use crate::alert::{Alert, AlertDescription, AlertLevel};
 use crate::client::ServerCertVerifier;
 use crate::codec::split_handshake_message;
-use crate::conn::RecvBuf;
+use crate::conn::{RecvBuf, check_partial_message};
 use crate::error::Error;
 use crate::record::{ContentType, HEADER_LEN, RecordHeader};
 
@@ -100,7 +100,8 @@ fn open(
     }
 }
 
-/// Reads every whole handshake message received so far.
+/// Reads every whole handshake message received so far, then checks the
+/// length of the one still incomplete.
 fn handshake_messages<'c, V: ServerCertVerifier>(
     state: &mut State<'c, V>,
     link: &mut Link<'c, '_>,
@@ -115,7 +116,7 @@ fn handshake_messages<'c, V: ServerCertVerifier>(
         handshake::read(state, link, message)?;
         recv.consume_handshake(len);
     }
-    Ok(())
+    check_partial_message(&recv.buf[..recv.hs])
 }
 
 /// A dummy `change_cipher_spec` is dropped from the first `ClientHello`

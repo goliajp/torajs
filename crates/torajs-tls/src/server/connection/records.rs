@@ -7,7 +7,7 @@ use super::handshake;
 use super::state::{Link, MAX_CCS_RECEIVED, State};
 use crate::alert::{Alert, AlertDescription, AlertLevel};
 use crate::codec::split_handshake_message;
-use crate::conn::{Closing, RecvBuf, key_worn_out};
+use crate::conn::{Closing, RecvBuf, check_partial_message, key_worn_out};
 use crate::error::Error;
 use crate::record::{ContentType, HEADER_LEN, RecordHeader};
 use crate::server::client_auth::sealed::Hook;
@@ -140,7 +140,8 @@ fn open(
     )))
 }
 
-/// Reads every whole handshake message received so far.
+/// Reads every whole handshake message received so far, then checks the
+/// length of the one still incomplete.
 fn handshake_messages(
     state: &mut State,
     link: &mut Link<'_, '_>,
@@ -156,7 +157,7 @@ fn handshake_messages(
         handshake::read(state, link, auth, message)?;
         recv.consume_handshake(len);
     }
-    Ok(())
+    check_partial_message(&recv.buf[..recv.hs])
 }
 
 /// `close_notify` once the handshake is complete ends the reading side;

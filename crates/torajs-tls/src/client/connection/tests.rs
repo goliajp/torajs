@@ -333,6 +333,26 @@ fn messages_after_the_handshake_are_checked() {
 }
 
 #[test]
+fn a_message_longer_than_its_type_allows_is_refused_before_the_rest() {
+    // a KeyUpdate of two bytes, and a NewSessionTicket one byte past
+    // 131 337, every vector at its ceiling, each with its header only
+    let mut peer = Peer::new();
+    fails(&peer.seal(HS, &[24, 0, 0, 2]), Error::DecodeError);
+    let mut peer = Peer::new();
+    fails(
+        &peer.seal(HS, &[4, 0x02, 0x01, 0x0a, 0]),
+        Error::DecodeError,
+    );
+    // at the ceiling the rest is waited for
+    let (mut r, mut s) = buffers();
+    let mut c = connected(&mut r, &mut s);
+    let mut peer = Peer::new();
+    feed(&mut c, &peer.seal(HS, &[4, 0x02, 0x01, 0x09, 0])).unwrap();
+    assert_eq!(c.error(), None);
+    assert!(drain(&mut c).is_empty());
+}
+
+#[test]
 fn records_out_of_place_are_refused() {
     // application data between the parts of a handshake message
     let mut peer = Peer::new();

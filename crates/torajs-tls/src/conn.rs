@@ -1,8 +1,9 @@
 //! What the client and the server connection share: the two buffers
 //! they borrow, the dummy `change_cipher_spec` record, the closing state
 //! of the sending side, its own `KeyUpdate`, when a record key is worn
-//! out, and how the peer's `Certificate` and `CertificateVerify` are
-//! read and what a `CertificateVerify` signature covers.
+//! out, how long a handshake message may be, and how the peer's
+//! `Certificate` and `CertificateVerify` are read and what a
+//! `CertificateVerify` signature covers.
 
 mod buffers;
 pub(crate) mod cert_verify;
@@ -51,4 +52,55 @@ pub(crate) fn message_body(message: &[u8], msg_type: u8) -> Result<&[u8], Error>
     let body = r.read_u24_prefixed()?;
     r.finish()?;
     Ok(body)
+}
+
+/// The longest body RFC 8446 §4 lets a handshake message of `msg_type`
+/// have, every vector at its ceiling; `None` for `certificate`, whose
+/// syntax allows more than the 2^24 - 1 of the length field, and for a
+/// type TLS 1.3 does not define, which is refused once whole.
+const fn max_body_len(msg_type: u8) -> Option<usize> {
+    Some(match msg_type {
+        // client_hello: legacy_version, random, legacy_session_id<0..32>,
+        // cipher_suites<2..2^16-2>, legacy_compression_methods<1..2^8-1>,
+        // extensions<8..2^16-1> (§4.1.2)
+        1 => 2 + 32 + (1 + 32) + (2 + 0xfffe) + (1 + 0xff) + (2 + 0xffff),
+        // server_hello: legacy_version, random, legacy_session_id_echo<0..32>,
+        // cipher_suite, legacy_compression_method, extensions<6..2^16-1>
+        // (§4.1.3)
+        2 => 2 + 32 + (1 + 32) + 2 + 1 + (2 + 0xffff),
+        // new_session_ticket: ticket_lifetime, ticket_age_add,
+        // ticket_nonce<0..255>, ticket<1..2^16-1>, extensions<0..2^16-2>
+        // (§4.6.1)
+        4 => 4 + 4 + (1 + 0xff) + (2 + 0xffff) + (2 + 0xfffe),
+        // end_of_early_data: empty (§4.5)
+        5 => 0,
+        // encrypted_extensions: extensions<0..2^16-1> (§4.3.1)
+        8 => 2 + 0xffff,
+        // certificate_request: certificate_request_context<0..2^8-1>,
+        // extensions<2..2^16-1> (§4.3.2)
+        13 => (1 + 0xff) + (2 + 0xffff),
+        // certificate_verify: algorithm, signature<0..2^16-1> (§4.4.3)
+        15 => 2 + (2 + 0xffff),
+        // finished: verify_data[Hash.length] (§4.4.4), 48 bytes for
+        // SHA-384, the longest hash of a TLS 1.3 cipher suite
+        20 => 48,
+        // key_update: request_update (§4.6.3)
+        24 => 1,
+        _ => return None,
+    })
+}
+
+/// Refuses the incomplete handshake message at the start of `pending`
+/// as soon as its header shows a length longer than its type allows:
+/// the message cannot be parsed, a `decode_error` (§6), and waiting for
+/// the rest would only fill the receive buffer, up to 2^24 bytes.
+pub(crate) fn check_partial_message(pending: &[u8]) -> Result<(), Error> {
+    let &[msg_type, a, b, c, ..] = pending else {
+        return Ok(());
+    };
+    let len = (usize::from(a) << 16) | (usize::from(b) << 8) | usize::from(c);
+    match max_body_len(msg_type) {
+        Some(max) if len > max => Err(Error::DecodeError),
+        _ => Ok(()),
+    }
 }
