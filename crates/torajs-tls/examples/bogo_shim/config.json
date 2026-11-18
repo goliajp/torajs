@@ -549,9 +549,19 @@
     "TLS-ECH-Server-ECHInner-NotEmpty": "Encrypted Client Hello (encrypted_client_hello, the runner's codepoint 0xfe0d) not implemented; RFC 8446 section 4.1.2 has the server ignore an extension it does not recognize, so the malformed extension is not refused",
     "TrailingMessageData-TLS13-ServerFinished-TLS": "RFC 8446 section 6.2: decode_error covers an incorrect message length; section 4.4.4: decrypt_error is for verify_data that does not match. A Finished with trailing data has the wrong length, so it is refused with decode_error; BoringSSL answers decrypt_error",
     "TrailingMessageData-TLS13-ClientFinished-TLS": "RFC 8446 section 6.2: decode_error covers an incorrect message length; section 4.4.4: decrypt_error is for verify_data that does not match. A Finished with trailing data has the wrong length, so it is refused with decode_error; BoringSSL answers decrypt_error",
-    "KeyUpdate-Requested": "RFC 8446 section 4.6.3 lets a peer that receives several update_requested messages answer each of them or, while it is silent, answer once. This crate answers each request as soon as it is read, and when the send buffer is full the requests share one pending answer. The runner sends five requests and reads one answer, while tlsfuzzer by default expects one answer per request"
+    "KeyUpdate-Requested": "RFC 8446 section 4.6.3 lets a peer that receives several update_requested messages answer each of them or, while it is silent, answer once. This crate answers each request as soon as it is read, and when the send buffer is full the requests share one pending answer. The runner sends five requests and reads one answer, while tlsfuzzer by default expects one answer per request",
+    "RSA-PSS-Large": "the server refuses an RSA key shorter than 2048 bits when it is configured (SigningKey::from_pkcs8_der), so a 1024-bit key whose modulus cannot hold a PSS-SHA512 signature never reaches a handshake; rustls refuses such keys too",
+    "DelegatedCredentials-*": "delegated credentials (RFC 9345) not implemented; bun exposes no configuration for them",
+    "CertificateSelection-Server-CertificateType-Default-MatchesDelegatedCredentialOverRawPublicKey-MatchFirst-TLS-TLS13": "delegated credentials (RFC 9345) not implemented; bun exposes no configuration for them",
+    "CertificateSelection-Server-CertificateType-MatchesRawPublicKeyOverDelegatedCredential-MatchNone-TLS-TLS13": "delegated credentials (RFC 9345) not implemented; bun exposes no configuration for them",
+    "CertificateSelection-Server-CertificateType-MatchesRawPublicKeyOverDelegatedCredential-MatchSecond-TLS-TLS13": "delegated credentials (RFC 9345) not implemented; bun exposes no configuration for them",
+    "CertificateSelection-Server-CertificateType-Unknown-DelegatedCredential-MatchNone-TLS-TLS13": "delegated credentials (RFC 9345) not implemented; bun exposes no configuration for them",
+    "TLS-HintMismatch-*": "handshake hints and split handshakes (-on-shim / -on-handshaker, SSL_request_handshake_hints) are a BoringSSL feature; this crate has no handshaker"
   },
   "ErrorMap": {
+    ":NO_APPLICATION_PROTOCOL:": [
+      "NoApplicationProtocol"
+    ],
     ":DIGEST_CHECK_FAILED:": [
       "BadFinished"
     ],

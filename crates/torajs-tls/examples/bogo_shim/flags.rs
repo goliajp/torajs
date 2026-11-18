@@ -27,6 +27,9 @@ pub struct Flags {
     /// `-select-alpn`: the one protocol a server speaks; also the
     /// protocol it must have answered.
     pub select_alpn: Option<Vec<u8>>,
+    /// `-reject-alpn`: the server refuses every protocol the client
+    /// lists.
+    pub reject_alpn: bool,
     pub expect_server_name: Option<String>,
     pub port: u16,
     pub shim_id: u64,
@@ -49,6 +52,8 @@ pub struct Flags {
     pub key_update: bool,
     pub key_update_before_read: bool,
     pub read_size: usize,
+    /// `-max-send-fragment`: the cap on the content of the records sent.
+    pub max_send_fragment: Option<usize>,
     /// `-verify-peer`: ask the peer for a certificate; a server lets a
     /// client send none.
     pub verify_peer: bool,
@@ -127,6 +132,7 @@ fn parse_inner(args: &[Vec<u8>]) -> Result<Option<Flags>, Parsed> {
             "-cert-file"
             | "-key-file"
             | "-select-alpn"
+            | "-reject-alpn"
             | "-decline-alpn"
             | "-expect-server-name"
             | "-require-any-client-certificate"
@@ -152,6 +158,7 @@ fn parse_inner(args: &[Vec<u8>]) -> Result<Option<Flags>, Parsed> {
                 f.expect_selected_credential = Some(int(&flag, value()?)?);
             }
             "-select-alpn" => f.select_alpn = Some(value()?.to_vec()),
+            "-reject-alpn" => f.reject_alpn = true,
             // declining is what a server without ALPN protocols does: it
             // answers none (RFC 7301 section 3.2)
             "-decline-alpn" => {}
@@ -232,6 +239,7 @@ fn parse_inner(args: &[Vec<u8>]) -> Result<Option<Flags>, Parsed> {
             "-key-update" => f.key_update = true,
             "-key-update-before-read" => f.key_update_before_read = true,
             "-read-size" => f.read_size = int(&flag, value()?)?,
+            "-max-send-fragment" => f.max_send_fragment = Some(int(&flag, value()?)?),
             "-verify-peer" => f.verify_peer = true,
             "-require-any-client-certificate" => f.require_client_cert = true,
             "-verify-fail" => f.verify_fail = true,
@@ -268,6 +276,9 @@ fn parse_inner(args: &[Vec<u8>]) -> Result<Option<Flags>, Parsed> {
         && let Some(flag) = server_only
     {
         return Err(unimplemented(&flag));
+    }
+    if f.reject_alpn && f.select_alpn.is_some() {
+        return Err(unimplemented("-reject-alpn"));
     }
     credential::finish(&mut f)?;
     // a peer verified against the given anchor could be refused for not

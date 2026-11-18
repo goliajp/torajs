@@ -130,12 +130,14 @@ impl<'c, A: ClientAuth> Connection<'c, '_, A> {
     /// The code points of the client's `signature_algorithms` (§4.2.3),
     /// in the order it sent them, once the server answered its
     /// `ClientHello`; empty before. Code points this crate has no
-    /// [`SignatureScheme`] for are included. At most
-    /// [`MAX_PEER_SIGNATURE_ALGORITHMS`](crate::server::MAX_PEER_SIGNATURE_ALGORITHMS)
-    /// are kept, the first ones: a list
-    /// of exactly that length may have been longer. Not to be confused
-    /// with [`peer_signature_scheme`](Self::peer_signature_scheme), the
-    /// one scheme of the client's `CertificateVerify`.
+    /// [`SignatureScheme`] for are included. They are kept only in the
+    /// store given to
+    /// [`keep_peer_signature_algorithms`](Self::keep_peer_signature_algorithms),
+    /// the first ones, as many as it holds: a list of exactly that length
+    /// may have been longer. Without a store the list is always empty.
+    /// Not to be confused with
+    /// [`peer_signature_scheme`](Self::peer_signature_scheme), the one
+    /// scheme of the client's `CertificateVerify`.
     #[must_use]
     pub fn peer_signature_algorithms(&self) -> &[u16] {
         &self.link.peer_sigalgs[..self.link.peer_sigalgs_len]
@@ -177,6 +179,40 @@ impl<'c, A: ClientAuth> Connection<'c, '_, A> {
     ) -> Result<(), Error> {
         self.check_failed()?;
         self.state.export(label, context, out)
+    }
+}
+
+impl<'b, A: ClientAuth> Connection<'_, 'b, A> {
+    /// Keeps the first code points of the client's
+    /// `signature_algorithms` in `store`, as many as it holds, for
+    /// [`peer_signature_algorithms`](Self::peer_signature_algorithms):
+    /// the `ClientHello` is gone from the receive buffer by the time the
+    /// list is asked for, so a connection keeps it only where its caller
+    /// asks, and one that never asks pays nothing for it. The scheme of
+    /// the server's signature is chosen from the whole list whatever
+    /// `store` holds.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::InvalidConfig`] once the handshake has moved past waiting
+    /// for the first `ClientHello`, or the connection failed, which keeps
+    /// the store given before, if any.
+    ///
+    /// ```
+    /// use torajs_tls::Error;
+    /// use torajs_tls::server::Connection;
+    ///
+    /// /// Makes `conn` keep up to 64 code points in `store`.
+    /// fn keep<'b>(conn: &mut Connection<'_, 'b>, store: &'b mut [u16; 64]) -> Result<(), Error> {
+    ///     conn.keep_peer_signature_algorithms(store)
+    /// }
+    /// ```
+    pub fn keep_peer_signature_algorithms(&mut self, store: &'b mut [u16]) -> Result<(), Error> {
+        if !matches!(self.state, State::Hello) {
+            return Err(Error::InvalidConfig);
+        }
+        self.link.peer_sigalgs = store;
+        Ok(())
     }
 }
 

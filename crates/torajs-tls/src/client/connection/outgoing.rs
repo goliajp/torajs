@@ -6,6 +6,7 @@ use torajs_crypto::aead::TAG_LEN;
 use super::Connection;
 use super::state::{Closing, key_worn_out};
 use crate::client::ServerCertVerifier;
+use crate::conn;
 use crate::error::Error;
 use crate::record::{ContentType, HEADER_LEN};
 
@@ -147,6 +148,39 @@ impl<V: ServerCertVerifier> Connection<'_, '_, V> {
             }
             Err(error) => Err(self.fail(error)),
         }
+    }
+
+    /// Caps the content of every record the client protects from now on,
+    /// handshake records and application data alike, at `len` bytes, as
+    /// OpenSSL's `SSL_set_max_send_fragment` and Node's
+    /// `tlsSocket.setMaxSendFragment` do. The server's `record_size_limit`
+    /// (RFC 8449) lowers it further, whether it comes before or after the
+    /// call. The unprotected `ClientHello`, and a second one after a
+    /// `HelloRetryRequest`, go out as one record each whatever the cap.
+    /// Without a call the cap is 2^14, the most a record holds (§5.1). Any
+    /// room [`write_plain`](Self::write_plain) offered is withdrawn.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::InvalidConfig`] when `len` is below 512 or above 16 384,
+    /// which leaves the cap as it was.
+    ///
+    /// ```
+    /// use torajs_tls::Error;
+    /// use torajs_tls::client::{Connection, ServerCertVerifier};
+    ///
+    /// /// Keeps every record short enough for a link with a small MTU.
+    /// fn short_records<V: ServerCertVerifier>(conn: &mut Connection<'_, '_, V>) -> Result<(), Error> {
+    ///     assert_eq!(conn.set_max_send_fragment(256), Err(Error::InvalidConfig));
+    ///     conn.set_max_send_fragment(1024)
+    /// }
+    /// ```
+    pub fn set_max_send_fragment(&mut self, len: usize) -> Result<(), Error> {
+        self.link.max_send = conn::send_fragment(len)?;
+        self.link.max_content =
+            conn::max_content(self.link.max_send, self.link.peer_record_size_limit);
+        self.link.offer = None;
+        Ok(())
     }
 
     /// The records waiting to be sent to the network.

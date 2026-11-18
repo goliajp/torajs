@@ -9,6 +9,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- `server::Connection::peer_signature_algorithms` (breaking) returns an
+  empty list unless `keep_peer_signature_algorithms` gave the
+  connection a store, and `server::MAX_PEER_SIGNATURE_ALGORITHMS` is
+  removed: a server connection no longer holds a fixed array of 64 code
+  points whether or not it asks for them.
 - `server::ServerConfig::certificate_chain` and `key` (breaking) are
   replaced by `credentials`, which lists each chain and key as a
   `server::Credential`. `ServerConfig::new` refuses with
@@ -42,13 +47,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `client::Connection::set_max_send_fragment` and
+  `server::Connection::set_max_send_fragment`: a cap, from 512 to 16384
+  bytes, on the content of every record the connection protects from
+  the call on, handshake records and application data alike, as
+  OpenSSL's `SSL_set_max_send_fragment` and Node's `setMaxSendFragment`
+  set; the peer's `record_size_limit` lowers it further. A value outside
+  that range is refused with `Error::InvalidConfig`. Without a call the
+  cap is 16384 and the bytes sent are as before.
 - `server::Connection::peer_signature_algorithms` and
-  `server::MAX_PEER_SIGNATURE_ALGORITHMS`: the code points of the
-  client's `signature_algorithms`, in its order and including ones that
-  have no `SignatureScheme`, once the server answered the `ClientHello`.
-  The first 64 are kept, so every server connection holds them; a
-  longer list is cut short there, while the scheme is still chosen from
-  the whole list.
+  `keep_peer_signature_algorithms`: the code points of the client's
+  `signature_algorithms`, in its order and including ones that have no
+  `SignatureScheme`, once the server answered the `ClientHello`, kept in
+  a store the caller gives before the handshake; as many as the store
+  holds are kept, while the scheme is still chosen from the whole list.
 - `server::ClientCheck::with_certificate_authorities` and
   `certificate_authorities`: the DER-encoded names a server's
   `CertificateRequest` lists in `certificate_authorities` (RFC 8446

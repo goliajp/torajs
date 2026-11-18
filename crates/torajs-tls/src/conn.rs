@@ -1,7 +1,8 @@
 //! What the client and the server connection share: the two buffers
 //! they borrow, the dummy `change_cipher_spec` record, the closing state
 //! of the sending side, its own `KeyUpdate`, when a record key is worn
-//! out, how long a handshake message may be, and how the peer's
+//! out, how long the content of a sent record may be, how long a
+//! handshake message may be, and how the peer's
 //! `Certificate` and `CertificateVerify` are read and what a
 //! `CertificateVerify` signature covers.
 
@@ -15,9 +16,39 @@ pub(crate) use key_update::KeyUpdates;
 
 use torajs_crypto::aead::TAG_LEN;
 
+use crate::client::MAX_RECORD_SIZE_LIMIT;
 use crate::codec::Reader;
 use crate::error::Error;
-use crate::record::{AeadAlgorithm, HEADER_LEN, RecordCipher};
+use crate::record::{AeadAlgorithm, HEADER_LEN, MAX_PLAINTEXT_LEN, RecordCipher};
+
+/// The least content a caller may cap its records at: the smallest
+/// `max_fragment_length` of RFC 6066 §4, and the least OpenSSL's
+/// `SSL_set_max_send_fragment` takes.
+pub(crate) const MIN_SEND_FRAGMENT: usize = 512;
+
+/// The cap of a connection whose caller set none: the most a record
+/// holds (§5.1).
+pub(crate) const DEFAULT_SEND_FRAGMENT: u16 = 1 << 14;
+
+/// The cap a caller set on the content of the records it sends, checked
+/// to lie in [`MIN_SEND_FRAGMENT`], 2^14.
+pub(crate) fn send_fragment(len: usize) -> Result<u16, Error> {
+    if (MIN_SEND_FRAGMENT..=MAX_PLAINTEXT_LEN).contains(&len) {
+        u16::try_from(len).map_err(|_| Error::InvalidConfig)
+    } else {
+        Err(Error::InvalidConfig)
+    }
+}
+
+/// The longest content of a record the endpoint protects: its own cap,
+/// and the peer's `record_size_limit`, at most 2^14 + 1, less the
+/// content type byte (RFC 8449 §4), whichever is less.
+pub(crate) fn max_content(own: u16, peer_limit: Option<u16>) -> usize {
+    let peer = peer_limit.map_or(MAX_PLAINTEXT_LEN, |limit| {
+        usize::from(limit.min(MAX_RECORD_SIZE_LIMIT)) - 1
+    });
+    peer.min(usize::from(own))
+}
 
 /// The endpoint's own `close_notify` (§6.1).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

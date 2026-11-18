@@ -268,3 +268,20 @@ fn other_credentials_and_flags_are_unimplemented() {
         "-new-x509-credential"
     );
 }
+
+#[test]
+fn max_send_fragment_is_read_on_either_side() {
+    let f = flags(server(&["-max-send-fragment", "512"]));
+    assert_eq!(f.max_send_fragment, Some(512));
+    let f = flags(run(&["-max-send-fragment", "1024"]));
+    assert_eq!(f.max_send_fragment, Some(1024));
+    assert_eq!(flags(server(&[])).max_send_fragment, None);
+}
+
+#[test]
+fn reject_alpn_is_a_server_flag_without_select_alpn() {
+    assert!(flags(server(&["-reject-alpn"])).reject_alpn);
+    assert_eq!(unimplemented(run(&["-reject-alpn"])), "-reject-alpn");
+    let both = server(&["-reject-alpn", "-select-alpn", "foo"]);
+    assert_eq!(unimplemented(both), "-reject-alpn");
+}

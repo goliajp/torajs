@@ -56,7 +56,3 @@ pub use config::ServerConfig;
 pub use connection::{Connection, RECOMMENDED_BUFFER_LEN};
 pub use credential::Credential;
 pub use signing_key::SigningKey;
-
-/// How many code points of the client's `signature_algorithms`
-/// [`Connection::peer_signature_algorithms`] keeps.
-pub const MAX_PEER_SIGNATURE_ALGORITHMS: usize = 64;
