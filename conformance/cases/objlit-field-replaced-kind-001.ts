@@ -4,6 +4,10 @@
 // still reads as numbers, so it throws a TypeError rather than leave the
 // typed holder reading a string as a number. bun has no typed holders
 // and pushes the string; this case is checked against its .expected.
+// Known deviation: `b` itself never receives an `any` value; it reads
+// through the any lane only because it shares the member name `items`.
+// The push is a static type error on `number[]`, which should be refused
+// at compile time; the TypeError pinned below is not specified behaviour.
 const make = () => ({ items: [0] });
 const loose: any = make();
 loose.items = ["z"];
