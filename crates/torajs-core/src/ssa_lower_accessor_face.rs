@@ -176,6 +176,7 @@ pub(crate) fn lower_accessor_face(ctx: &mut LowerCtx, eid: ExprId, is_get: bool)
 /// (`bf094d85`) is unchanged.
 fn canonical_named_fn_cell(ctx: &mut LowerCtx, fid: crate::ssa::FuncId, name: &str) -> Operand {
     let sig = *ctx.fn_sig_ids.get(&fid).expect("named fn has a signature");
+    crate::ast_closure_param_tag::fn_repr::today::conv(ctx, "K1acc", ctx.f.current_origin);
     let closure_ty = Type::Closure(sig);
     let gref = ctx.f.append_inst(
         ctx.cur_block,

@@ -41,6 +41,7 @@ pub(crate) fn dynamic_fn_value_cell_borrowed(
         panic!("ssa-lower: dynamic_fn_value_cell expects a bare function value");
     };
     let ty = ty.unwrap_or(Type::Closure(sig));
+    crate::ast_closure_param_tag::fn_repr::today::conv(ctx, "K3", ctx.f.current_origin);
     let slot = ctx.alloca_in_entry(ty, Some("__dyn_fncell"));
     let join_blk = ctx.f.add_block();
     absent_into(ctx, ty, op, slot, join_blk);

@@ -50,6 +50,7 @@
 
 mod children;
 pub(crate) mod defaults;
+pub(crate) mod fn_repr;
 mod join_arms;
 mod nested_ret;
 mod shape;
@@ -79,6 +80,7 @@ pub(crate) fn is_fnsig_ann(ann: &Option<String>) -> bool {
 }
 
 pub fn tag_closure_arg_params(ast: &mut Ast) {
+    fn_repr::shadow(ast);
     // ── Snapshot FnDecls with at least one __fn(-annotated param.
     // fn name → [(param idx, param name)] of fn-typed params.
     let mut fn_params: HashMap<String, Vec<(usize, String)>> = HashMap::new();

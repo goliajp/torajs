@@ -350,6 +350,7 @@ fn register_toplevel_globals(
             ty: *ty,
         })
         .collect();
+    crate::ast_closure_param_tag::fn_repr::today::sigs(ast, module, fn_table, &globals);
     push_fncell_slots(ast, &mut data_globals_out);
     data_globals_out.sort_by(|a, b| a.name.cmp(&b.name));
     module.data_globals = data_globals_out;

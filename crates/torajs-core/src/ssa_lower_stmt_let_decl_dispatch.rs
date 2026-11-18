@@ -26,6 +26,20 @@ pub(crate) fn try_sub_siblings(
     init: ExprId,
     mutable: bool,
 ) -> bool {
+    let claimed = lanes(ctx, name, type_ann, init, mutable);
+    if claimed {
+        crate::ast_closure_param_tag::fn_repr::today::bound_let(ctx, name, init);
+    }
+    claimed
+}
+
+fn lanes(
+    ctx: &mut LowerCtx,
+    name: &str,
+    type_ann: Option<&String>,
+    init: ExprId,
+    mutable: bool,
+) -> bool {
     // ahead of the capture box below: the box takes undefined from here
     if ctx.ast.type_only_inits.contains(&init) {
         crate::ssa_lower_stmt_let_decl_type_only::declare(ctx, name, type_ann, init, mutable);
