@@ -195,6 +195,30 @@ pub unsafe extern "C" fn __torajs_dispatch_stub_reject_ptr(
     core::ptr::null_mut()
 }
 
+/// The landing pad for a stubbed seam whose caller has no throw check to run, so a pending
+/// TypeError would be read past or caught by user code: it writes one line naming `fam_id` to
+/// stderr and aborts the process. Same stub shape and arguments as the pads above.
+///
+/// # Safety
+/// C-ABI entry; no pointer params are dereferenced.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn __torajs_dispatch_stub_reject_trap(
+    _a0: u64,
+    _a1: u64,
+    _a2: u64,
+    _a3: u64,
+    _a4: u64,
+    _a5: u64,
+    _a6: u64,
+    fam_id: u64,
+) -> ! {
+    let mut line = *b"stubbed seam reached (link judgment bug), fam 00";
+    let n = line.len();
+    line[n - 2] = b'0' + (fam_id / 10 % 10) as u8;
+    line[n - 1] = b'0' + (fam_id % 10) as u8;
+    torajs_abort::abort_with(&line)
+}
+
 /// Record the named TypeError for `fam_id` (the stub's eighth argument, see above): 0..14 = the arm
 /// roster order, 16..40 = printer kernels, 40..=58 and 60..=67 = link-judged seams, 59 = a class
 /// method row's dropped twin column. The name makes a wrong judgment attributable from the line.

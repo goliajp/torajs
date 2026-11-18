@@ -299,7 +299,11 @@ pub(crate) fn guarded_stubs<I: Glue>(p: &str) -> Vec<GuardedStub> {
     };
     out.extend(SYMBOL_STUBS.iter().map(|(sym, writers, fam_id)| {
         let ptr = PTR_RETURNING.contains(sym);
-        let (bytes, relocs) = crate::cmd_build_dispatch_stubs::reject_stub_in::<I>(p, *fam_id, ptr);
+        let (bytes, relocs) = if TRAPPING.contains(sym) {
+            crate::cmd_build_dispatch_stubs::trap_stub_in::<I>(p, *fam_id)
+        } else {
+            crate::cmd_build_dispatch_stubs::reject_stub_in::<I>(p, *fam_id, ptr)
+        };
         let code = StubCode {
             bytes,
             relocs,
@@ -357,6 +361,15 @@ const PTR_RETURNING: [&str; 10] = [
     "___torajs_proxy_delete_slow",
     "___torajs_proxy_create_data_slow",
     "___torajs_proxy_receiver_set_slow",
+];
+
+/// The symbol-guarded seams whose caller runs no throw check after the
+/// call, so a pending TypeError would be read past or caught by user
+/// code: their stubs land on the trap pad, which writes one line and
+/// aborts.
+const TRAPPING: [&str; 2] = [
+    "___torajs_regex_walk_parked",
+    "___torajs_regex_walk_release_parked",
 ];
 
 #[cfg(test)]
@@ -571,7 +584,7 @@ mod tests {
     #[test]
     fn exotic_slow_path_stubs_are_symbol_guarded_loud_rejects() {
         let stubs = guarded_stubs::<Arm64>("_");
-        assert_eq!(stubs.len(), 37);
+        assert_eq!(stubs.len(), 39);
         assert_eq!(stubs[22].sym, "___torajs_dynobj_define_from_desc_forward");
         assert_eq!(stubs[34].sym, "___torajs_proxy_receiver_set_slow");
         for proxy_seam in &stubs[22..35] {
@@ -594,7 +607,7 @@ mod tests {
             &held.code.bytes[..4],
             &(0xD280_0000u32 | (66 << 5) | 7).to_le_bytes()
         );
-        let result_thenable = &stubs[36];
+        let result_thenable = &stubs[38];
         assert_eq!(
             result_thenable.sym,
             "___torajs_combinator_result_thenable_slow"
@@ -765,6 +778,32 @@ mod tests {
             stubs[6].guard.to_string(),
             "syms:___torajs_register_native_error"
         );
+    }
+
+    #[test]
+    fn replace_walk_seam_stubs_land_on_the_trap_pad() {
+        let stubs = guarded_stubs::<Arm64>("_");
+        for (walk_seam, sym) in stubs[36..38].iter().zip([
+            "___torajs_regex_walk_parked",
+            "___torajs_regex_walk_release_parked",
+        ]) {
+            assert_eq!(walk_seam.sym, sym);
+            assert_eq!(
+                walk_seam.guard.to_string(),
+                "syms:___torajs_regex_compile_inplace"
+            );
+            assert_eq!(
+                &walk_seam.code.bytes[..4],
+                &(0xD280_0000u32 | (68 << 5) | 7).to_le_bytes()
+            );
+            let RelocKind::CallSite {
+                target: CallTarget::Extern(pad),
+            } = &walk_seam.code.relocs[0].kind
+            else {
+                panic!("a reject stub branches to its pad");
+            };
+            assert_eq!(pad, "___torajs_dispatch_stub_reject_trap");
+        }
     }
 
     /// A stub that calls opens a frame under Microsoft x64, whose unwind

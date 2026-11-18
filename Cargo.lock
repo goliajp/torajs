@@ -552,6 +552,7 @@ dependencies = [
 name = "torajs-dispatch"
 version = "0.1.0"
 dependencies = [
+ "torajs-abort",
  "torajs-anyvalue",
 ]
 

@@ -4,7 +4,7 @@
 /// entries whose text liveness un-assumes the stub, landing-pad fam
 /// id). The join seam's enabler is the exotic-flag writer; the
 /// species probe's enablers are the two props-bag creators.
-pub(super) const SYMBOL_STUBS: [(&str, &[&str], u32); 35] = [
+pub(super) const SYMBOL_STUBS: [(&str, &[&str], u32); 37] = [
     (
         "___torajs_arr_join_exotic",
         &["___torajs_arr_flag_exotic"],
@@ -211,6 +211,22 @@ pub(super) const SYMBOL_STUBS: [(&str, &[&str], u32); 35] = [
             "___torajs_capture_box_retype",
         ],
         66,
+    ),
+    // a guarded replace walk's two roads past a `compile`: the lookup
+    // of the body it began with, taken only once the cell's generation
+    // moved, and the release of parked bodies, taken only while one is
+    // parked. Only the in-place compile moves a generation or parks a
+    // body. Neither caller checks for a pending throw, so both land on
+    // the trap pad; id 68 is named only in its line.
+    (
+        "___torajs_regex_walk_parked",
+        &["___torajs_regex_compile_inplace"],
+        68,
+    ),
+    (
+        "___torajs_regex_walk_release_parked",
+        &["___torajs_regex_compile_inplace"],
+        68,
     ),
 ];
 

@@ -161,12 +161,52 @@ pub(crate) fn parked_from(cell: *mut RegExp) -> usize {
     n
 }
 
-/// Release every body parked from `cell`.
+// The two roads that only a `compile` opens — finding the body a walk
+// began with after the cell's generation moved, and releasing the
+// bodies parked from a cell — go through seams whose default
+// definitions live in torajs-dispatch, a separate archive member, so
+// the link can shadow both in a program that cannot reach `compile`:
+// there the generation never moves and nothing is ever parked.
+// Unit-test binaries carry no dispatch member and bridge to the impls.
+#[cfg(not(test))]
+unsafe extern "C" {
+    fn __torajs_regex_walk_parked(cell: *mut c_void, generation: u32) -> *mut c_void;
+    fn __torajs_regex_walk_release_parked(cell: *mut c_void);
+}
+
+#[cfg(test)]
+unsafe fn __torajs_regex_walk_parked(cell: *mut c_void, generation: u32) -> *mut c_void {
+    unsafe { __torajs_regex_walk_parked_impl(cell, generation) }
+}
+
+#[cfg(test)]
+unsafe fn __torajs_regex_walk_release_parked(cell: *mut c_void) {
+    unsafe { __torajs_regex_walk_release_parked_impl(cell) }
+}
+
+/// The body parked from `cell` at generation `generation`, behind its
+/// seam.
+///
+/// # Safety
+///
+/// A `compile` moved `cell` past `generation` while a walk that began
+/// there was registered.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn __torajs_regex_walk_parked_impl(
+    cell: *mut c_void,
+    generation: u32,
+) -> *mut c_void {
+    parked(cell as *mut RegExp, generation) as *mut c_void
+}
+
+/// Release every body parked from `cell`, behind its seam.
 ///
 /// # Safety
 ///
 /// No walk is registered on `cell`.
-unsafe fn release_parked(cell: *mut RegExp) {
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn __torajs_regex_walk_release_parked_impl(cell: *mut c_void) {
+    let cell = cell as *mut RegExp;
     find(|e| {
         if e.cell.load(Ordering::Acquire) == cell {
             let b = e.body.swap(null_mut(), Ordering::AcqRel);
@@ -211,7 +251,7 @@ pub(crate) unsafe fn moved_body(cell: *mut RegExp, gen0: u32) -> Option<*mut Reg
     if unsafe { (*cell).generation } == gen0 {
         return None;
     }
-    Some(parked(cell, gen0))
+    Some(unsafe { __torajs_regex_walk_parked(cell as *mut c_void, gen0) } as *mut RegExp)
 }
 
 /// End a walk [`enter`] began; the cell's last registered walk releases
@@ -225,7 +265,7 @@ pub(crate) unsafe fn leave(cell: *mut RegExp, mode: i64) {
         if mode & WALK != 0 {
             (*cell).walkers -= 1;
             if (*cell).walkers == 0 && LIVE.load(Ordering::Relaxed) != 0 {
-                release_parked(cell);
+                __torajs_regex_walk_release_parked(cell as *mut c_void);
             }
         }
         // the reference `enter` took and this one cancel out, so the

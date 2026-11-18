@@ -26,3 +26,4 @@ crate-type = ["rlib", "staticlib"]
 
 [dependencies]
 torajs-anyvalue = { path = "../torajs-anyvalue" }
+torajs-abort = { path = "../torajs-abort" }
