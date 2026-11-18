@@ -30,10 +30,11 @@
 //! scripts against it as `tlsfuzzer.json` configures them.
 
 mod args;
+mod link;
 
 use std::fs::File;
 use std::io::{self, Read, Write};
-use std::net::{Shutdown, TcpListener, TcpStream};
+use std::net::{TcpListener, TcpStream};
 use std::process::ExitCode;
 use std::time::Duration;
 
@@ -45,6 +46,7 @@ use torajs_tls::server::{
 };
 
 use args::{Args, parse_args};
+use link::{Link, drain, linger, send};
 
 /// How long one read may wait before the connection is given up, so that
 /// a client that neither sends nor closes holds up no later connection.
@@ -144,53 +146,6 @@ fn connection(
     Ok(served)
 }
 
-/// After the alert of a failed connection: closes the writing side and
-/// drops what the client still sends until it closes, so that unread
-/// data does not turn the close into a reset that meets a client still
-/// writing, as one sending a long message does, before it reads the
-/// alert.
-fn linger(sock: &mut TcpStream) {
-    let _ = sock.shutdown(Shutdown::Write);
-    let mut sink = [0u8; 1 << 14];
-    while matches!(sock.read(&mut sink), Ok(n) if n > 0) {}
-}
-
-/// The connection and its socket.
-struct Link<'c, 'b> {
-    conn: Connection<'c, 'b>,
-    sock: TcpStream,
-}
-
-impl Link<'_, '_> {
-    fn flush(&mut self) -> Result<(), String> {
-        while !self.conn.send_buf().is_empty() {
-            let n = self.sock.write(self.conn.send_buf()).map_err(io_err)?;
-            if n == 0 {
-                return Err("socket write returned 0".into());
-            }
-            self.conn.send_ack(n).map_err(tls)?;
-        }
-        Ok(())
-    }
-
-    /// Sends what is queued, then receives once; `false` on end of
-    /// stream.
-    fn exchange(&mut self) -> Result<bool, String> {
-        self.flush()?;
-        let room = self.conn.recv_buf();
-        if room.is_empty() {
-            return Err("no room to receive".into());
-        }
-        let n = self.sock.read(room).map_err(io_err)?;
-        if n == 0 {
-            return Ok(false);
-        }
-        self.conn.recv_ack(n).map_err(tls)?;
-        self.flush()?;
-        Ok(true)
-    }
-}
-
 fn serve(link: &mut Link<'_, '_>, echo: bool) -> Result<String, String> {
     while link.conn.is_handshaking() {
         if !link.exchange()? {
@@ -278,32 +233,6 @@ fn echo_records(link: &mut Link<'_, '_>) -> Result<String, String> {
         }
     }
     Ok(format!("echoed {total} bytes"))
-}
-
-fn send(link: &mut Link<'_, '_>, mut data: &[u8]) -> Result<(), String> {
-    while !data.is_empty() {
-        let room = link.conn.write_plain().map_err(tls)?;
-        let n = room.len().min(data.len());
-        room[..n].copy_from_slice(&data[..n]);
-        link.conn.encrypt_in_place(n).map_err(tls)?;
-        data = &data[n..];
-        link.flush()?;
-    }
-    Ok(())
-}
-
-/// Reads and drops what the client still sends, up to its
-/// `close_notify` or the end of the stream.
-fn drain(link: &mut Link<'_, '_>) -> Result<(), String> {
-    while !link.conn.peer_closed() {
-        let n = link.conn.read_plain().len();
-        if n > 0 {
-            link.conn.read_ack(n).map_err(tls)?;
-        } else if !link.exchange()? {
-            break;
-        }
-    }
-    Ok(())
 }
 
 #[cfg(test)]
