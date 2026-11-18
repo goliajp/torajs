@@ -1,7 +1,7 @@
 //! The diamond one measured concat becomes.
 
 use crate::cfg_edit::{emit, new_block, renumber};
-use crate::float_demote::split_block_at;
+use crate::float_demote::{push_value, split_block_at};
 use crate::str_append::kernels::{Kernels, Kind};
 use crate::str_facts::StrFact;
 
@@ -28,17 +28,21 @@ pub(super) struct Side {
 ///
 /// A side known non-NULL is not tested and a side of known length is
 /// not loaded; with nothing to null-test the lengths are read in the
-/// head itself.
+/// head itself. With `pre`, the loop's single way in, the tests are
+/// made there instead (`invariant`) and the head branches on their
+/// flag. Answers how many blocks it appended past the last one it
+/// left to scan.
 pub(super) fn fold_site(
     func: &mut Function,
     kernels: &Kernels,
     head: BlockId,
     at: usize,
     n: ValueId,
-    left: Side,
-    right: Side,
-) {
-    let literals = slow_only_literals(func, head, at, [left, right]);
+    sides: [Side; 2],
+    pre: Option<BlockId>,
+) -> usize {
+    let [left, right] = sides;
+    let literals = slow_only_literals(func, head, at, sides);
     let fast = new_block(func);
     let join = split_block_at(func, head, &[at])[0];
     let slow = new_block(func);
@@ -76,7 +80,10 @@ pub(super) fn fold_site(
     });
     slow_block.term = Terminator::Br(join);
 
-    let nulls: Vec<Operand> = [left, right]
+    if let Some(pre) = pre {
+        return tests_before_loop(func, head, pre, n, sides, [fast, join, slow]);
+    }
+    let nulls: Vec<Operand> = sides
         .into_iter()
         .filter(|side| side.kind == Kind::Str && !side.fact.non_null)
         .map(|Side { op, .. }| {
@@ -132,6 +139,113 @@ pub(super) fn fold_site(
     }
     tail[appended - 1..].rotate_left(1);
     renumber(func);
+    1
+}
+
+/// The head branches on a flag `pre` sets once: NULL on either tested
+/// side, or the sum past the bound. `fast` · `join` follow the head,
+/// the slow arm and the blocks the tests need go last.
+fn tests_before_loop(
+    func: &mut Function,
+    head: BlockId,
+    pre: BlockId,
+    n: ValueId,
+    sides: [Side; 2],
+    [fast, join, slow]: [BlockId; 3],
+) -> usize {
+    let flag = push_value(&mut func.values, Type::Bool);
+    let sum = push_value(&mut func.values, Type::I64);
+    func.blocks[head.0 as usize].term = Terminator::CondBr {
+        cond: Operand::Value(flag),
+        then_blk: slow,
+        else_blk: fast,
+    };
+    let fast_block = &mut func.blocks[fast.0 as usize];
+    fast_block
+        .insts
+        .push(set(n, Type::I64, Operand::Value(sum)));
+    fast_block.term = Terminator::Br(join);
+    let tail = &mut func.blocks[head.0 as usize + 1..];
+    tail.rotate_right(3);
+    tail[2..].rotate_left(1);
+    let pre = BlockId(
+        func.blocks
+            .iter()
+            .position(|b| b.id == pre)
+            .expect("the preheader is a block") as u32,
+    );
+    renumber(func);
+
+    let nulls: Vec<Operand> = sides
+        .into_iter()
+        .filter(|side| side.kind == Kind::Str && !side.fact.non_null)
+        .map(|Side { op, .. }| {
+            emit(
+                func,
+                pre,
+                Type::Bool,
+                InstKind::ICmp(IPred::Eq, op, Operand::ConstPtrNull),
+            )
+        })
+        .collect();
+    let Some(null) = any_of(func, pre, nulls) else {
+        measure_into(func, pre, sides, flag, sum);
+        return 1;
+    };
+    let on_null = new_block(func);
+    let measure = new_block(func);
+    let enter = new_block(func);
+    let into_loop = std::mem::replace(
+        &mut func.blocks[pre.0 as usize].term,
+        Terminator::CondBr {
+            cond: null,
+            then_blk: on_null,
+            else_blk: measure,
+        },
+    );
+    let null_block = &mut func.blocks[on_null.0 as usize];
+    null_block
+        .insts
+        .push(set(flag, Type::Bool, Operand::ConstBool(true)));
+    null_block
+        .insts
+        .push(set(sum, Type::I64, Operand::ConstI64(0)));
+    null_block.term = Terminator::Br(enter);
+    measure_into(func, measure, sides, flag, sum);
+    func.blocks[measure.0 as usize].term = Terminator::Br(enter);
+    func.blocks[enter.0 as usize].term = into_loop;
+    4
+}
+
+/// The lengths, their sum and the bound test, read in `block` and
+/// left in `flag` and `sum`.
+fn measure_into(
+    func: &mut Function,
+    block: BlockId,
+    [l, r]: [Side; 2],
+    flag: ValueId,
+    sum: ValueId,
+) {
+    let la = length(func, block, l);
+    let lb = length(func, block, r);
+    let total = emit(func, block, Type::I64, InstKind::BinOp(BinOp::Add, la, lb));
+    let over = emit(
+        func,
+        block,
+        Type::Bool,
+        InstKind::ICmp(IPred::Sgt, total, Operand::ConstI64(STR_MAX_LEN)),
+    );
+    let insts = &mut func.blocks[block.0 as usize].insts;
+    insts.push(set(flag, Type::Bool, over));
+    insts.push(set(sum, Type::I64, total));
+}
+
+fn set(cell: ValueId, ty: Type, from: Operand) -> Inst {
+    Inst {
+        result: Some(cell),
+        kind: InstKind::Copy(ty, from),
+        origin: None,
+    }
 }
 
 /// `tests` ORed into one flag, read in `block`; `None` for no tests.

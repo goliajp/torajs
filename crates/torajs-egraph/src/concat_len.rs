@@ -41,7 +41,9 @@
 //! arm when the concat was its only reader. With both sides literals
 //! and the sum within the bound there is no diamond at all: the length
 //! is a constant, written straight into its readers, where the
-//! interval analysis sees `total + 17`.
+//! interval analysis sees `total + 17`. With operands the loop around
+//! the concat never changes, the tests run once before it
+//! (`invariant`).
 //!
 //! Runs before int_entry and the interval analysis, so the loop is
 //! versioned and its ranges read with the sum already in place (the
@@ -52,6 +54,7 @@
 
 mod constant;
 mod diamond;
+mod invariant;
 #[cfg(test)]
 mod tests;
 
@@ -81,6 +84,8 @@ pub struct ConcatLenStats {
     pub folded: u32,
     /// Of those, the ones whose sum is a constant.
     pub constant: u32,
+    /// Of the rest, the ones whose tests run once before their loop.
+    pub invariant: u32,
 }
 
 pub fn fold_concat_lens(module: &mut Module) -> ConcatLenStats {
@@ -337,8 +342,13 @@ fn fold_group(
                 stats.constant += 1;
             }
             None => {
-                diamond::fold_site(func, kernels, BlockId(bi as u32), at, cell, left, right);
-                arms += 1;
+                let head = BlockId(bi as u32);
+                // a preheader made here lands with the arms, past the scan
+                let pre = invariant::preheader(func, kernels, head, [left, right]);
+                stats.invariant += u32::from(pre.is_some());
+                arms += usize::from(pre.is_some_and(|(_, made)| made));
+                let pre = pre.map(|(p, _)| p);
+                arms += diamond::fold_site(func, kernels, head, at, cell, [left, right], pre);
             }
         }
     }

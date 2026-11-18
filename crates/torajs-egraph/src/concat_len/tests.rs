@@ -417,3 +417,72 @@ fn a_view_joined_with_a_literal_loads_only_the_view() {
         InstKind::Load(Type::I64, _, SUBSTR_LEN_OFF)
     ));
 }
+
+/// bb0 defines %1 and enters the loop bb1, which measures `%1 + 'x'`
+/// and goes round on %20; `extra` lands in the loop after the drop.
+fn loop_over(extra: Vec<Inst>) -> Module {
+    let mut body = vec![
+        lit(2, 0),
+        concat(10, 1, 2),
+        len_load(11, 10),
+        zext(12, 11),
+        drop_of(10),
+    ];
+    body.extend(extra);
+    let mut m = module_with_blocks(
+        vec![vec![copy_str(1, 3)], body, vec![]],
+        Terminator::Ret(None),
+    );
+    m.funcs[BODY].blocks[1].term = Terminator::CondBr {
+        cond: v(20),
+        then_blk: BlockId(1),
+        else_blk: BlockId(2),
+    };
+    with_strings(m, &["x"])
+}
+
+#[test]
+fn an_operand_the_loop_only_reads_is_tested_once_before_it() {
+    let mut m = loop_over(vec![]);
+    let stats = fold_concat_lens(&mut m);
+    assert_eq!((stats.folded, stats.invariant), (1, 1));
+    let f = &m.funcs[BODY];
+    // the null test moved to the way in, which branches to the two
+    // blocks setting the flag
+    assert_eq!(null_tests(f), vec![v(1)]);
+    assert!(
+        f.blocks[0]
+            .insts
+            .iter()
+            .any(|i| matches!(i.kind, InstKind::ICmp(IPred::Eq, _, Operand::ConstPtrNull)))
+    );
+    let Terminator::CondBr { cond, .. } = f.blocks[1].term else {
+        panic!("the loop head tests the flag");
+    };
+    assert!(
+        f.blocks[1]
+            .insts
+            .iter()
+            .all(|i| !matches!(i.kind, InstKind::Load(..) | InstKind::ICmp(..))),
+        "nothing is measured in the loop: {:?}",
+        f.blocks[1].insts
+    );
+    let Operand::Value(flag) = cond else {
+        panic!("a flag cell")
+    };
+    let sets = f
+        .blocks
+        .iter()
+        .flat_map(|b| &b.insts)
+        .filter(|i| i.result == Some(flag))
+        .count();
+    assert_eq!(sets, 2, "set on the NULL path and after measuring");
+    assert_eq!(blocks_calling(f, STR_CONCAT).len(), 1);
+}
+
+#[test]
+fn an_operand_the_loop_releases_is_tested_in_the_loop() {
+    let mut m = loop_over(vec![drop_of(1)]);
+    let stats = fold_concat_lens(&mut m);
+    assert_eq!((stats.folded, stats.invariant), (1, 0));
+}
