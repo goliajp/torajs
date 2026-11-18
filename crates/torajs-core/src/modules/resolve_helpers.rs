@@ -10,61 +10,12 @@ use std::path::Path;
 use super::static_resolution::RequestLedger;
 use super::{NamedImport, WorkItem, resolve_path};
 
+mod ns_accum;
 mod queue;
 mod star_reexport;
+pub(super) use ns_accum::NsAccum;
 pub(super) use queue::{queue_bare_request, queue_nested_import};
 pub(super) use star_reexport::queue_star_reexport;
-
-/// Field accumulator for one namespace alias (`import * as ns from …`).
-///
-/// Fields accumulate per ALIAS, not per module: a lib's
-/// `export * from "m"` re-exports m's names into the SAME namespace
-/// object, and m is a separate BFS work item popped later. Claiming is
-/// first-writer-wins, and BFS order puts the module closest to the
-/// importer first — which is §16.2.3's rule that a module's own export
-/// shadows one reached through a star.
-pub(super) struct NsAccum {
-    alias: String,
-    /// (importer-visible field spelling, injected local binding) —
-    /// the two differ when the deconflict pass mangled a colliding
-    /// decl (423-01): the FIELD keeps the export name, the value
-    /// Ident references the mangled top-level binding.
-    order: Vec<(String, String)>,
-    seen: HashSet<String>,
-}
-
-impl NsAccum {
-    pub(super) fn new(alias: String) -> Self {
-        Self {
-            alias,
-            order: Vec::new(),
-            seen: HashSet::new(),
-        }
-    }
-
-    /// The importer-visible binding this object will be assigned to.
-    pub(super) fn alias(&self) -> &str {
-        &self.alias
-    }
-
-    pub(super) fn fields(&self) -> &[(String, String)] {
-        &self.order
-    }
-
-    /// Claim the FIELD spelling `name` for this namespace, backed by
-    /// the top-level binding `local`. `false` = another module
-    /// already contributed the field, so this occurrence is shadowed
-    /// and its declaration must NOT inject — a second top-level decl
-    /// of the same name is a redeclaration, not an override.
-    pub(super) fn claim(&mut self, name: &str, local: &str) -> bool {
-        if self.seen.insert(name.to_string()) {
-            self.order.push((name.to_string(), local.to_string()));
-            true
-        } else {
-            false
-        }
-    }
-}
 
 /// Filter one worklist request against the per-path injected-name
 /// state. The same path may legitimately appear multiple times in
