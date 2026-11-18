@@ -84,10 +84,39 @@ fn verify_prefs_outside_the_registry_stay_unimplemented() {
 }
 
 #[test]
-fn named_client_ca_list_is_unimplemented() {
-    let parsed = server(&["-verify-peer", "-use-client-ca-list", "3000"]);
+fn client_ca_list_reads_hex_names() {
+    let f = flags(server(&[
+        "-verify-peer",
+        "-use-client-ca-list",
+        "3000,30010a",
+    ]));
+    assert_eq!(f.client_ca_list, [vec![0x30, 0x00], vec![0x30, 0x01, 0x0a]]);
+    for none in ["<NULL>", "<EMPTY>"] {
+        let f = flags(server(&["-verify-peer", "-use-client-ca-list", none]));
+        assert!(f.client_ca_list.is_empty());
+    }
+    for bad in ["300", "30zz", "+f", "3000,", ""] {
+        let parsed = server(&["-verify-peer", "-use-client-ca-list", bad]);
+        assert!(matches!(parsed, Parsed::Malformed(_)), "{bad}: {parsed:?}");
+    }
+    // without a CertificateRequest the names would go nowhere
+    let parsed = server(&["-use-client-ca-list", "3000"]);
     assert_eq!(unimplemented(parsed), "-use-client-ca-list");
-    flags(server(&["-verify-peer", "-use-client-ca-list", "<NULL>"]));
+}
+
+#[test]
+fn expect_peer_verify_pref_is_a_repeated_decimal_server_flag() {
+    let f = flags(server(&[
+        "-expect-peer-verify-pref",
+        "2052",
+        "-expect-peer-verify-pref",
+        "2055",
+    ]));
+    assert_eq!(f.expect_peer_verify_prefs, [0x0804, 0x0807]);
+    let parsed = server(&["-expect-peer-verify-pref", "0x0804"]);
+    assert!(matches!(parsed, Parsed::Malformed(_)), "{parsed:?}");
+    let parsed = run(&["-expect-peer-verify-pref", "2052"]);
+    assert_eq!(unimplemented(parsed), "-expect-peer-verify-pref");
 }
 
 #[test]

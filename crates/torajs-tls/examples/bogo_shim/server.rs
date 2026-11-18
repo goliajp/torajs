@@ -92,6 +92,7 @@ pub fn run_server(f: &Flags, sock: TcpStream, loaded: &[Loaded]) -> Result<(), F
         let conn = server::Connection::new(config, &mut entropy, cpu, &mut recv, &mut send)?;
         return serve(Link::new(conn, sock, f.async_io, cpu), f, None);
     }
+    let names: Vec<&[u8]> = f.client_ca_list.iter().map(Vec::as_slice).collect();
     let verifier = ShimClientVerifier {
         refuse: f.verify_fail,
         custom: f.custom_verify,
@@ -109,6 +110,7 @@ pub fn run_server(f: &Flags, sock: TcpStream, loaded: &[Loaded]) -> Result<(), F
     } else {
         check.with_signature_schemes(&f.verify_prefs)?
     };
+    let check = check.with_certificate_authorities(&names)?;
     let conn = server::Connection::with_client_check(
         config,
         check,
@@ -194,6 +196,16 @@ fn check_server<A: ClientAuth>(
                 expected.len()
             )));
         }
+    }
+    // BoringSSL compares the whole list, in order
+    if !f.expect_peer_verify_prefs.is_empty()
+        && conn.peer_signature_algorithms() != f.expect_peer_verify_prefs
+    {
+        return Err(Failure::Shim(format!(
+            "peer verify prefs {:04x?}, expected {:04x?}",
+            conn.peer_signature_algorithms(),
+            f.expect_peer_verify_prefs
+        )));
     }
     // as BoringSSL's shim does, a server always checks that it answered
     // the protocol -select-alpn names, and none without it

@@ -9,7 +9,7 @@ mod value;
 
 pub use credential::X509;
 use torajs_tls::{NamedGroup, SignatureScheme};
-use value::{alpn_list, int, text};
+use value::{alpn_list, ca_list, int, text};
 
 /// TLS 1.3 as the runner spells versions.
 pub const TLS13: u16 = 0x0304;
@@ -37,6 +37,8 @@ pub struct Flags {
     pub expect_version: Option<u16>,
     pub expect_cipher: Option<u16>,
     pub verify_prefs: Vec<SignatureScheme>,
+    pub client_ca_list: Vec<Vec<u8>>,
+    pub expect_peer_verify_prefs: Vec<u16>,
     /// `-curves`, in order: the groups offered, the first with the key
     /// share.
     pub groups: Vec<NamedGroup>,
@@ -129,6 +131,7 @@ fn parse_inner(args: &[Vec<u8>]) -> Result<Option<Flags>, Parsed> {
             | "-expect-server-name"
             | "-require-any-client-certificate"
             | "-use-client-ca-list"
+            | "-expect-peer-verify-pref"
             | "-expect-peer-cert-file"
             | "-server-preference"
             | "-signing-prefs"
@@ -236,13 +239,8 @@ fn parse_inner(args: &[Vec<u8>]) -> Result<Option<Flags>, Parsed> {
             // as the shim's verifier always does; it refuses with another
             // alert
             "-use-custom-verify-callback" => f.custom_verify = true,
-            // with no list, or an empty one, BoringSSL sends no
-            // certificate_authorities, and this server never sends it
-            "-use-client-ca-list" => {
-                if !matches!(value()?, b"<NULL>" | b"<EMPTY>") {
-                    return Err(unimplemented(&flag));
-                }
-            }
+            "-use-client-ca-list" => f.client_ca_list = ca_list(value()?)?,
+            "-expect-peer-verify-pref" => f.expect_peer_verify_prefs.push(int(&flag, value()?)?),
             "-expect-peer-cert-file" => {
                 f.expect_peer_cert_file = Some(text(&flag, value()?)?.to_owned());
             }
@@ -280,9 +278,12 @@ fn parse_inner(args: &[Vec<u8>]) -> Result<Option<Flags>, Parsed> {
         return Err(unimplemented("-trust-cert"));
     }
     // a server that asks for no certificate has no CertificateRequest to
-    // list the schemes in
+    // list the schemes or the names in
     if f.server && !f.client_auth() && !f.verify_prefs.is_empty() {
         return Err(unimplemented("-verify-prefs"));
+    }
+    if f.server && !f.client_auth() && !f.client_ca_list.is_empty() {
+        return Err(unimplemented("-use-client-ca-list"));
     }
     if f.read_size == 0 {
         return Err(Parsed::Malformed("-read-size 0".into()));
