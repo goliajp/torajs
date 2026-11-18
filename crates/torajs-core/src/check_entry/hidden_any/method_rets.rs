@@ -190,7 +190,7 @@ fn tree_ifaces<'a>(
 
 /// The declaration a specialization `f` the mono pass made is a clone
 /// of (`__cm_Box__get$$_number`), or `f` itself.
-fn generic_of(f: &str) -> &str {
+pub(super) fn generic_of(f: &str) -> &str {
     f.split("$$").next().unwrap_or(f)
 }
 
