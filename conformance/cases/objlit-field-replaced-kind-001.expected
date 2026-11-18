@@ -1,0 +1,4 @@
+3 4
+THROW true push through an any array receiver would change the array's element kind
+3 6
+[0.5,1] ["z"]
