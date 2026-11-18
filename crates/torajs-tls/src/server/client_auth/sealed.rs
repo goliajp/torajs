@@ -15,8 +15,8 @@ use core::fmt;
 
 use super::{ClientCertVerifier, ClientCheck, NoClientAuth};
 use crate::codec::Writer;
-use crate::conn::cert_verify::{self, Signer};
-use crate::conn::certificate::{self, PeerKey};
+use crate::conn::cert_verify::{self, CERTIFICATE_VERIFY, Signer};
+use crate::conn::certificate::{self, CERTIFICATE, PeerKey};
 use crate::error::Error;
 use crate::registry::SignatureScheme;
 use crate::server::messages;
@@ -71,6 +71,10 @@ pub trait Hook {
     /// with the transcript hash it covers.
     fn read(&mut self, message: &[u8]) -> Result<Option<Hash>, Error>;
 
+    /// Whether a message of `msg_type` is the one expected next, before
+    /// the client's `Finished`.
+    fn takes(&self, msg_type: u8) -> bool;
+
     /// The client's `Finished` checked out.
     fn finished(&mut self);
 
@@ -95,6 +99,10 @@ impl Hook for NoClientAuth {
 
     fn read(&mut self, _: &[u8]) -> Result<Option<Hash>, Error> {
         Err(Error::UnexpectedMessage)
+    }
+
+    fn takes(&self, _: u8) -> bool {
+        false
     }
 
     fn finished(&mut self) {}
@@ -203,6 +211,14 @@ impl<V: ClientCertVerifier> Hook for Checked<'_, V> {
             }
             // the connection hands no message over in these stages
             Stage::AwaitFinished(_) | Stage::Done(_) => Err(Error::UnexpectedMessage),
+        }
+    }
+
+    fn takes(&self, msg_type: u8) -> bool {
+        match self.stage {
+            Stage::AwaitCert => msg_type == CERTIFICATE,
+            Stage::AwaitVerify(_) => msg_type == CERTIFICATE_VERIFY,
+            Stage::AwaitFinished(_) | Stage::Done(_) => false,
         }
     }
 

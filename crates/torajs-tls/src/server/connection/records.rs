@@ -7,7 +7,7 @@ use super::handshake;
 use super::state::{Link, MAX_CCS_RECEIVED, State};
 use crate::alert::{Alert, AlertDescription, AlertLevel};
 use crate::codec::split_handshake_message;
-use crate::conn::{Closing, RecvBuf, check_partial_message, key_worn_out};
+use crate::conn::{Closing, RecvBuf, check_partial_message, key_worn_out, message_room, no_room};
 use crate::error::Error;
 use crate::record::{ContentType, HEADER_LEN, RecordHeader};
 use crate::server::client_auth::sealed::Hook;
@@ -30,7 +30,9 @@ pub(super) fn step<'c>(
     let header = RecordHeader::parse(head)?;
     let record_end = recv.start + header.record_len();
     if record_end > recv.buf.len() {
-        return Err(Error::BufferTooSmall);
+        // the part of a handshake message before the record leaves it
+        // no room, MIN_BUFFER_LEN holding any record alone
+        return Err(no_room(recv.hs));
     }
     if record_end > recv.end {
         return Ok(false);
@@ -141,7 +143,7 @@ fn open(
 }
 
 /// Reads every whole handshake message received so far, then checks the
-/// length of the one still incomplete.
+/// type and the length of the one still incomplete.
 fn handshake_messages(
     state: &mut State,
     link: &mut Link<'_, '_>,
@@ -157,7 +159,12 @@ fn handshake_messages(
         handshake::read(state, link, auth, message)?;
         recv.consume_handshake(len);
     }
-    check_partial_message(&recv.buf[..recv.hs])
+    let room = message_room(recv.buf.len(), link.rx.is_some());
+    check_partial_message(
+        &recv.buf[..recv.hs],
+        |msg_type| handshake::takes(state, auth, msg_type),
+        room,
+    )
 }
 
 /// `close_notify` once the handshake is complete ends the reading side;

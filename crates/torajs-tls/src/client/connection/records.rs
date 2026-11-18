@@ -8,7 +8,7 @@ use super::state::{Closing, Link, MAX_CCS_RECEIVED, State, key_worn_out};
 use crate::alert::{Alert, AlertDescription, AlertLevel};
 use crate::client::ServerCertVerifier;
 use crate::codec::split_handshake_message;
-use crate::conn::{RecvBuf, check_partial_message};
+use crate::conn::{RecvBuf, check_partial_message, message_room, no_room};
 use crate::error::Error;
 use crate::record::{ContentType, HEADER_LEN, RecordHeader};
 
@@ -29,7 +29,9 @@ pub(super) fn step<'c, V: ServerCertVerifier>(
     let header = RecordHeader::parse(head)?;
     let record_end = recv.start + header.record_len();
     if record_end > recv.buf.len() {
-        return Err(Error::BufferTooSmall);
+        // the part of a handshake message before the record leaves it
+        // no room, MIN_BUFFER_LEN holding any record alone
+        return Err(no_room(recv.hs));
     }
     if record_end > recv.end {
         return Ok(false);
@@ -101,7 +103,7 @@ fn open(
 }
 
 /// Reads every whole handshake message received so far, then checks the
-/// length of the one still incomplete.
+/// type and the length of the one still incomplete.
 fn handshake_messages<'c, V: ServerCertVerifier>(
     state: &mut State<'c, V>,
     link: &mut Link<'c, '_>,
@@ -116,7 +118,12 @@ fn handshake_messages<'c, V: ServerCertVerifier>(
         handshake::read(state, link, message)?;
         recv.consume_handshake(len);
     }
-    check_partial_message(&recv.buf[..recv.hs])
+    let room = message_room(recv.buf.len(), link.rx.is_some());
+    check_partial_message(
+        &recv.buf[..recv.hs],
+        |msg_type| handshake::takes(state, msg_type),
+        room,
+    )
 }
 
 /// A dummy `change_cipher_spec` is dropped from the first `ClientHello`

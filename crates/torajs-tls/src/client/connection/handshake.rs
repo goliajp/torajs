@@ -7,7 +7,8 @@ use core::mem;
 use super::state::{Closing, Hello, Link, State, Traffic};
 use crate::cipher_suite::HashId;
 use crate::client::flight::FINISHED;
-use crate::client::post_handshake::{self, KEY_UPDATE, PostHandshake};
+use crate::client::post_handshake::{self, KEY_UPDATE, NEW_SESSION_TICKET, PostHandshake};
+use crate::client::server_hello::SERVER_HELLO;
 use crate::client::{
     HelloRetryRequest, Progress, ServerCertVerifier, ServerCheck, ServerFlight, ServerHello,
     ServerHelloMessage,
@@ -26,6 +27,21 @@ pub(super) const fn ends_record<V>(state: &State<'_, V>, msg_type: u8) -> bool {
         State::Flight256(_) | State::Flight384(_) => msg_type == FINISHED,
         State::Traffic256(_) | State::Traffic384(_) => msg_type == KEY_UPDATE,
         State::Failed(_) => false,
+    }
+}
+
+/// Whether the handshake takes a message of `msg_type` in `state`,
+/// which the caller checks as soon as the message's header comes (§4).
+/// A failed connection answers any message with its error.
+pub(super) fn takes<V: ServerCertVerifier>(state: &State<'_, V>, msg_type: u8) -> bool {
+    match state {
+        State::Hello(_) => msg_type == SERVER_HELLO,
+        State::Flight256(flight) => flight.takes(msg_type),
+        State::Flight384(flight) => flight.takes(msg_type),
+        State::Traffic256(_) | State::Traffic384(_) => {
+            msg_type == NEW_SESSION_TICKET || msg_type == KEY_UPDATE
+        }
+        State::Failed(_) => true,
     }
 }
 

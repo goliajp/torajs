@@ -25,6 +25,9 @@ impl fmt::Display for Error {
             Error::EntropyFailed => "entropy source failed",
             Error::UnexpectedMessage => "handshake message not allowed here",
             Error::IllegalParameter => "peer message field holds a forbidden value",
+            Error::HandshakeMessageTooLarge => {
+                "peer handshake message too long for the receive buffer"
+            }
             Error::UnsupportedExtension => "peer sent an extension that was not asked for",
             Error::MissingExtension => "peer message lacks a required extension",
             Error::ProtocolVersion => "peer does not speak TLS 1.3",

@@ -27,11 +27,15 @@ use state::{Link, State};
 /// The receive buffer holds the part of a handshake message received so
 /// far and, behind it, one whole record, so `n` bytes take a
 /// `ClientHello`, or a client's `Certificate`, of up to
-/// `n - MIN_BUFFER_LEN + 1` bytes. The send buffer holds the server's
-/// whole first flight at once: the `ServerHello` and the protected
-/// `EncryptedExtensions`, `CertificateRequest` when the server asks for
-/// a client certificate, `Certificate`, `CertificateVerify` and
-/// `Finished`, here for a certificate chain of up to about 32 000 bytes.
+/// `n - MIN_BUFFER_LEN + 1` bytes. A message the buffer cannot take ends
+/// the handshake with [`Error::HandshakeMessageTooLarge`]: as soon as its
+/// header comes when it is longer than `n` less one record's overhead,
+/// else when it does not fit with the record that brings its rest. The
+/// send buffer holds the server's whole first flight at once: the
+/// `ServerHello` and the protected `EncryptedExtensions`,
+/// `CertificateRequest` when the server asks for a client certificate,
+/// `Certificate`, `CertificateVerify` and `Finished`, here for a
+/// certificate chain of up to about 32 000 bytes.
 pub const RECOMMENDED_BUFFER_LEN: usize = 2 * MIN_BUFFER_LEN;
 
 /// A server connection: the client's `ClientHello`, the server's answer

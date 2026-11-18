@@ -13,6 +13,7 @@ use crate::conn::{Closing, message_body};
 use crate::error::Error;
 use crate::key_schedule::HashAlgorithm;
 use crate::server::client_auth::sealed::{Hash, Hook};
+use crate::server::client_hello::CLIENT_HELLO;
 
 /// Whether a message of `msg_type` must end its record, which the
 /// caller checks before the message takes effect: a key change follows
@@ -26,6 +27,19 @@ pub(super) const fn ends_record(state: &State, msg_type: u8) -> bool {
         State::Finished256(_) | State::Finished384(_) => msg_type == FINISHED,
         State::Traffic256(_) | State::Traffic384(_) => msg_type == KEY_UPDATE,
         State::Failed(_) => false,
+    }
+}
+
+/// Whether the handshake takes a message of `msg_type` in `state`,
+/// which the caller checks as soon as the message's header comes (§4).
+/// A failed connection answers any message with its error.
+pub(super) fn takes(state: &State, auth: &dyn Hook, msg_type: u8) -> bool {
+    match state {
+        State::Hello | State::Retried256(_) | State::Retried384(_) => msg_type == CLIENT_HELLO,
+        State::ClientAuth256(_) | State::ClientAuth384(_) => auth.takes(msg_type),
+        State::Finished256(_) | State::Finished384(_) => msg_type == FINISHED,
+        State::Traffic256(_) | State::Traffic384(_) => msg_type == KEY_UPDATE,
+        State::Failed(_) => true,
     }
 }
 

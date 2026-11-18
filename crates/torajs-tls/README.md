@@ -312,8 +312,12 @@ Records the client protects carry no padding, hide the content type
 inside (§5.2, §5.4) and hold no more content than the server's
 `record_size_limit` allows (RFC 8449 §4). A handshake message may span
 records, and several may share one; a server handshake message longer
-than the receive buffer less one record ends the connection with
-`BufferTooSmall`. A receive buffer of `RECOMMENDED_BUFFER_LEN` (twice
+than the receive buffer less one record, or that does not fit together
+with the record that brings its rest, ends the connection with
+`HandshakeMessageTooLarge` (`illegal_parameter`), the first as soon as
+its header comes. A handshake message of a type the handshake does not
+take at that point is refused as soon as its header comes, with
+`UnexpectedMessage`. A receive buffer of `RECOMMENDED_BUFFER_LEN` (twice
 `MIN_BUFFER_LEN`) takes any message of up to 16 646 bytes. While application data waits to be read, the records
 received behind it wait too.
 

@@ -1,10 +1,14 @@
-//! The message a [`ServerFlight`] expects next, and the flight's `Debug`,
-//! which prints that message, the suite and the server name, never a
-//! secret.
+//! The message a [`ServerFlight`] expects next, which message types it
+//! takes there, and the flight's `Debug`, which prints that message, the
+//! suite and the server name, never a secret.
 
 use core::fmt;
 
-use super::ServerFlight;
+use super::{FINISHED, ServerFlight};
+use crate::client::certificate::CERTIFICATE_REQUEST;
+use crate::client::encrypted_extensions::ENCRYPTED_EXTENSIONS;
+use crate::conn::cert_verify::CERTIFICATE_VERIFY;
+use crate::conn::certificate::CERTIFICATE;
 use crate::key_schedule::HashAlgorithm;
 
 /// The message a [`ServerFlight`] expects next.
@@ -19,6 +23,22 @@ pub(super) enum Step {
     Answered,
     /// A message was refused; the handshake is over.
     Failed,
+}
+
+impl<H: HashAlgorithm, V> ServerFlight<'_, H, V> {
+    /// Whether a message of `msg_type` may come next.
+    pub(crate) fn takes(&self, msg_type: u8) -> bool {
+        match self.step {
+            Step::EncryptedExtensions => msg_type == ENCRYPTED_EXTENSIONS,
+            Step::CertificateOrRequest => {
+                msg_type == CERTIFICATE_REQUEST || msg_type == CERTIFICATE
+            }
+            Step::Certificate => msg_type == CERTIFICATE,
+            Step::CertificateVerify => msg_type == CERTIFICATE_VERIFY,
+            Step::Finished => msg_type == FINISHED,
+            Step::Complete | Step::Answered | Step::Failed => false,
+        }
+    }
 }
 
 impl<H: HashAlgorithm, V> fmt::Debug for ServerFlight<'_, H, V> {

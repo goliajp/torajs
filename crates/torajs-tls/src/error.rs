@@ -59,12 +59,14 @@ pub enum Error {
     SequenceExhausted,
     /// A message or field to send is longer than its length prefix or the
     /// record layer allows; also an exporter label or output longer than
-    /// `HkdfLabel` or HKDF allows (§7.5).
+    /// `HkdfLabel` or HKDF allows (§7.5). A received handshake message
+    /// too long for the receive buffer is
+    /// [`Error::HandshakeMessageTooLarge`].
     MessageTooLong,
     /// A buffer given by the caller is too small for what has to be
     /// written into it; for the receive buffer of a client or server
-    /// connection, too small for a record together with the part of a
-    /// handshake message that came before it.
+    /// connection, too small for a record after the first one to three
+    /// bytes of a handshake message, whose length is not known yet.
     BufferTooSmall,
     /// A server name that cannot go in `server_name` (RFC 6066 §3); or,
     /// in a [`ServerCheck`](crate::client::ServerCheck), no name to check
@@ -109,6 +111,16 @@ pub enum Error {
     /// `certificate_request_context`, or a scheme that was not requested,
     /// is PKCS #1 v1.5, or does not fit the key.
     IllegalParameter,
+    /// A handshake message received from the peer is longer than the
+    /// receive buffer of the connection takes: longer than the buffer
+    /// less one record's overhead, refused as soon as its header comes,
+    /// or too long to fit together with the record that brings the rest
+    /// of it, as the peer divided it into records. RFC 8446 names no
+    /// alert for this; the message is well formed, and the alert is
+    /// `illegal_parameter`, as for other values the receiver will not
+    /// take. Distinct from [`Error::MessageTooLong`], which is about
+    /// what this side sends.
+    HandshakeMessageTooLarge,
     /// A server's message carries an extension the client did not offer
     /// (§4.2), or an entry of a client's `Certificate` carries one the
     /// server did not ask for.
@@ -190,6 +202,8 @@ impl Error {
     /// Errors caused by the caller ([`Error::MessageTooLong`],
     /// [`Error::BufferTooSmall`], [`Error::HashMismatch`]) map to
     /// `internal_error`, as does [`Error::SigningFailed`];
+    /// [`Error::HandshakeMessageTooLarge`], caused by the length of the
+    /// peer's message, maps to `illegal_parameter`;
     /// [`Error::SequenceExhausted`] maps to `None`, and so do the errors
     /// that come before any message is sent ([`Error::InvalidServerName`],
     /// [`Error::InvalidConfig`], [`Error::EntropyFailed`]), an alert
@@ -229,7 +243,9 @@ impl Error {
                 AlertDescription::InternalError
             }
             Error::UnexpectedMessage => AlertDescription::UnexpectedMessage,
-            Error::IllegalParameter | Error::Downgrade => AlertDescription::IllegalParameter,
+            Error::IllegalParameter | Error::Downgrade | Error::HandshakeMessageTooLarge => {
+                AlertDescription::IllegalParameter
+            }
             Error::UnsupportedExtension => AlertDescription::UnsupportedExtension,
             Error::MissingExtension => AlertDescription::MissingExtension,
             Error::ProtocolVersion => AlertDescription::ProtocolVersion,

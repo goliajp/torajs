@@ -343,8 +343,10 @@ fn a_message_longer_than_its_type_allows_is_refused_before_the_rest() {
         &peer.seal(HS, &[4, 0x02, 0x01, 0x0a, 0]),
         Error::DecodeError,
     );
-    // at the ceiling the rest is waited for
+    // at the ceiling the rest is waited for, by a receive buffer that
+    // holds it with the record that brings its last part
     let (mut r, mut s) = buffers();
+    r.resize(4 + 0x02_0109 + 22, 0);
     let mut c = connected(&mut r, &mut s);
     let mut peer = Peer::new();
     feed(&mut c, &peer.seal(HS, &[4, 0x02, 0x01, 0x09, 0])).unwrap();
@@ -435,3 +437,4 @@ fn a_failed_connection_keeps_its_error() {
 }
 
 mod key_update;
+mod partial;

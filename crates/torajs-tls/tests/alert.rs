@@ -147,6 +147,7 @@ fn each_error_names_its_alert_and_reason() {
         (Error::SequenceExhausted, None),
         (Error::MessageTooLong, Some(80)),
         (Error::BufferTooSmall, Some(80)),
+        (Error::HandshakeMessageTooLarge, Some(47)),
         (Error::InvalidServerName, None),
         (Error::InvalidConfig, None),
         (Error::EntropyFailed, None),
