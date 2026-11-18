@@ -2,6 +2,10 @@
 # iterations. At 1e5 bun's work is mostly its JIT warming up, so the 100k
 # ratio favours tr; this size reads both sides' steady-state cost of the
 # same `prefix + 'x'` loop. Both operands are literals and only each
-# result's length is read (str-concat-ascii-escape-10m and
-# str-concat-ascii-vary-10m keep every result).
+# result's length is read, so the length is known at compile time: tr
+# folds it to the constant 17 and builds no string, and bun's optimizing
+# tier does the same (the loop adds a constant 17). Read it together with
+# its twins that build every concat: str-concat-ascii-len-escape-10m (the
+# same `+ 'x'` and `.length`, operand from argv, results kept),
+# str-concat-ascii-escape-10m and str-concat-ascii-vary-10m.
 args = "10000000"

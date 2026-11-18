@@ -3,11 +3,10 @@ use crate::id_hash::HashMap;
 use torajs_core::ssa::{FuncId, Module, ValueId};
 
 use crate::{
-    block_layout, concat_len, concat_licm, concat_num_fuse, const_copy_fwd, dead_reads, fdiv_pair,
-    field_pin, gated_pass, guard_cmp_sink, interval, iv_merge, loop_rotate, loop_unswitch,
-    map_find_cse, offset_base, pass_gates, pass_timer, rc_borrow, rc_dec_immediate, rc_peephole,
-    scaled_addr, select_form, select_table, srem_fquot, str_append, strip_assumes, unroll_jam,
-    unroll_pair,
+    block_layout, concat_licm, concat_num_fuse, const_copy_fwd, dead_reads, fdiv_pair, field_pin,
+    gated_pass, guard_cmp_sink, interval, iv_merge, loop_rotate, loop_unswitch, map_find_cse,
+    offset_base, pass_gates, pass_timer, rc_borrow, rc_dec_immediate, rc_peephole, scaled_addr,
+    select_form, select_table, srem_fquot, str_append, strip_assumes, unroll_jam, unroll_pair,
 };
 
 mod global_ref_share;
@@ -47,12 +46,6 @@ pub(crate) fn form_selects_and_fuse(module: &mut Module, names: Option<&[String]
     if std::env::var("TORAJS_SSA_DUMP").as_deref() == Ok("1") {
         module.print();
     }
-    // Concat length folding — a concat whose result is only measured
-    // and dropped becomes the sum of its operands' lengths, the kernel
-    // kept on a cold arm for the RangeError past the length bound.
-    // Before the two rewrites below, which would claim the pair as an
-    // append. `TORAJS_CONCAT_LEN_OFF=1` skips (bisect gate).
-    gated_pass("CONCAT_LEN", module, concat_len::fold_concat_lens);
     // Number-to-string concat fusion — a strict `to_str` + `concat`
     // (right operand) + `drop` triple becomes one `concat_num` call
     // that formats the digits straight into the result allocation
