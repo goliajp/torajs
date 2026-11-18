@@ -211,6 +211,11 @@ impl AnonStampPool {
         tag
     }
 
+    /// The plain anon tag `sid` already has, minting none.
+    pub fn tag_of(&self, sid: ssa::StructId) -> Option<u32> {
+        self.sid_to_tag.get(&sid).copied()
+    }
+
     /// The tag the snapshot gave `sid`.
     pub fn snapshot_tag(&self, sid: ssa::StructId) -> u32 {
         self.sid_to_tag[&sid]

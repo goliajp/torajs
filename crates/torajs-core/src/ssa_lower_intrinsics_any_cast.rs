@@ -124,8 +124,9 @@ pub(crate) const MEMBERS_OWN_CAST: &str = "__torajs_anyv_cast_obj_members_own";
 /// The kernels of a program whose checker admitted an instance of one
 /// class into another (`Ast::class_crossings`): the object cast of a
 /// plan with a class node carrying a crossing flag
-/// (`ssa_lower_checked_cast::plan::class_tags`), and the write of a heap
-/// value admitted into a field (`ssa_lower_assign_member_any::admitted`).
+/// (`ssa_lower_checked_cast::plan::class_tags`), the write of a heap
+/// value admitted into a field, and the write of an `any` value into an
+/// `any[]` slot (`ssa_lower_assign_member_any::admitted`).
 /// No other program declares them.
 fn declare_crossed(module: &mut Module, fn_table: &mut crate::ssa::FnTable, ast: &crate::ast::Ast) {
     if ast.no_crossing() {
@@ -135,6 +136,15 @@ fn declare_crossed(module: &mut Module, fn_table: &mut crate::ssa::FnTable, ast:
     declare_intrinsic(module, fn_table, OPEN_CAST, &params, Type::Ptr);
     let params = [Type::Ptr, Type::Ptr, Type::I64, Type::I64, Type::I64];
     declare_intrinsic(module, fn_table, ADMITTED_SET, &params, Type::Void);
+    let params = [
+        Type::Ptr,
+        Type::Ptr,
+        Type::I64,
+        Type::I64,
+        Type::I64,
+        Type::I64,
+    ];
+    declare_intrinsic(module, fn_table, ARR_SLOT_SET, &params, Type::Void);
 }
 
 /// The private write of a heap value of the field's own type through
@@ -155,6 +165,7 @@ fn declare_priv_admitted(
 pub(crate) const OPEN_CAST: &str = "__torajs_anyv_cast_obj_open";
 pub(crate) const ADMITTED_SET: &str = "__torajs_any_member_set_admitted";
 pub(crate) const PRIV_ADMITTED_SET: &str = "__torajs_any_member_set_priv_admitted";
+pub(crate) const ARR_SLOT_SET: &str = "__torajs_any_member_set_arr";
 
 /// The object cast entries a compiled plan may need beyond the plain
 /// one, as declared in the program.

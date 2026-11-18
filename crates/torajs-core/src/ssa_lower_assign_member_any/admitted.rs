@@ -8,21 +8,26 @@
 //! shadow, which only by-name readers see.
 
 use crate::ast::ExprId;
-use crate::ssa::{Operand, Type};
+use crate::ssa::{InstKind, Operand, StructId, Type};
 use crate::ssa_lower::LowerCtx;
 
-/// `obj.field = value` with `obj` (the expression `obj_expr`) lowered
-/// to `obj_val`.
+/// `obj.field = value` with `obj` (the expression `obj_expr`, of the
+/// layout `sid`) lowered to `obj_val`.
 pub(crate) fn lower_crossed_assign(
     ctx: &mut LowerCtx<'_>,
     (eid, obj_expr): (ExprId, ExprId),
-    obj_val: Operand,
+    (obj_val, sid): (Operand, StructId),
     field: &str,
     value: ExprId,
 ) -> Operand {
     let boxed = ctx.box_to_any(obj_val);
     let v_raw = ctx.lower_expr(value);
     let v_ty = ctx.operand_ty(&v_raw);
+    if v_ty == Type::Any
+        && let Some(class_tag) = any_arr_slot_tag(ctx, sid, field)
+    {
+        return lower_any_into_arr_slot(ctx, (eid, value), boxed, field, v_raw, class_tag);
+    }
     let heap = v_ty.is_refcounted() && !matches!(v_ty, Type::Str | Type::Substr | Type::Any);
     if !heap || !ctx.crossed_recv(obj_expr, Some(field)) {
         let v = (value, v_raw);
@@ -41,6 +46,68 @@ pub(crate) fn lower_crossed_assign(
     emit_admitted_set(ctx, boxed, key_str, tag_op, val_op);
     if !transfers {
         ctx.emit_owned_result_inc(v_raw, v_ty);
+    }
+    ctx.owned_member_reads.insert(eid);
+    v_raw
+}
+
+/// The class tag an instance of the layout `sid` wears when its field
+/// `field` is an `any[]` slot a plain data write may reach, so that an
+/// array written there by name can go into the slot: the slot's
+/// readers take an array of any element kind, while the plain lane
+/// keeps every heap value in the declared-field shadow, which only
+/// by-name readers see. `None` when the program declares no such write
+/// or the layout has no tag yet (one minted here would be worn by no
+/// cell).
+fn any_arr_slot_tag(ctx: &LowerCtx<'_>, sid: StructId, field: &str) -> Option<u32> {
+    let entry = ctx
+        .fn_table
+        .contains_key(crate::ssa_lower_intrinsics_any_cast::ARR_SLOT_SET);
+    // the plain kernel's hinted names and the private write channel
+    // stay on their own kernels
+    let plain = field != "length"
+        && torajs_rc::any_regexp_prop_id(field).is_none()
+        && !field.starts_with("__priv_");
+    let any_arr = (ctx.struct_layouts.get(sid.0 as usize)?.iter()).any(|(n, t)| {
+        n == field && matches!(t, Type::Arr(id) if ctx.arr_layouts[id.0 as usize] == Type::Any)
+    });
+    (entry && plain && any_arr)
+        .then(|| crate::ssa_lower_checked_cast::plan::known_sid_tag(&ctx.plan_tables(), sid))
+        .flatten()
+}
+
+/// `obj.field = v` for the `any` value `v` (lowered to `v_raw`) into
+/// the `any[]` slot of instances wearing `class_tag`: the entry puts an
+/// array into the slot of such an instance and gives anything else, or
+/// any other receiver, the plain [[Set]]. Ownership is the plain any
+/// lane's: the payload's +1 goes to whichever write runs.
+fn lower_any_into_arr_slot(
+    ctx: &mut LowerCtx<'_>,
+    (eid, value): (ExprId, ExprId),
+    boxed: Operand,
+    field: &str,
+    v_raw: Operand,
+    class_tag: u32,
+) -> Operand {
+    let transfers = ctx.expr_transfers_ownership(value);
+    let unbox = |ctx: &mut LowerCtx<'_>, f| {
+        let call = InstKind::Call(f, vec![v_raw]);
+        Operand::Value(ctx.f.append_inst(ctx.cur_block, call, Type::I64, None))
+    };
+    let tag = unbox(ctx, ctx.intrinsics.any_unbox_tag);
+    let val = unbox(ctx, ctx.intrinsics.any_unbox_value_owned);
+    let key = ctx.intern_string_literal(field);
+    let entry = ctx.fn_table[crate::ssa_lower_intrinsics_any_cast::ARR_SLOT_SET];
+    let strict = i64::from(!crate::ssa_lower_set_flavor::cur_fn_is_sloppy(ctx));
+    let tail = vec![
+        tag,
+        val,
+        Operand::ConstI64(strict),
+        Operand::ConstI64(i64::from(class_tag)),
+    ];
+    super::member_set::emit_any_member_set_with(ctx, entry, (boxed, &None, false), key, tail);
+    if !transfers {
+        ctx.emit_owned_result_inc(v_raw, Type::Any);
     }
     ctx.owned_member_reads.insert(eid);
     v_raw

@@ -29,7 +29,7 @@ mod fields;
 mod proto_keys;
 pub(super) mod uncast;
 
-pub(crate) use cell_tags::{cell_tag, sid_tag};
+pub(crate) use cell_tags::{cell_tag, known_sid_tag, sid_tag};
 pub(crate) use proto_keys::ProtoKeyCache;
 
 const ANY: u8 = 0;

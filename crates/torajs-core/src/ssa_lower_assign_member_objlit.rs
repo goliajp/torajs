@@ -43,7 +43,13 @@ pub(crate) fn try_lower(
     if let Some(obj) = recv
         && ctx.crossed_recv(obj, Some(&slot))
     {
-        return Some(lower_crossed_assign(ctx, (eid, obj), obj_val, field, value));
+        return Some(lower_crossed_assign(
+            ctx,
+            (eid, obj),
+            (obj_val, sid),
+            field,
+            value,
+        ));
     }
     let offset = crate::ssa_lower::OBJ_HEADER_SIZE + idx as u64 * 8;
     // §13.15.2 step 1.e / §6.2.5.6 — the right-hand side is evaluated
