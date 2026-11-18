@@ -6,7 +6,8 @@
 //! Measurement only: nothing here writes the AST or the SSA. It runs
 //! when `TORAJS_FNREPR_STATS` is set and prints tab-separated `fnrepr`
 //! lines on stderr; with the variable unset every entry point returns
-//! after one cached flag read.
+//! after one cached flag read. The m3 sibling is the exception: the
+//! closure collector reads which methods a member call reaches from it.
 //!
 //! Identity is per declaration, never per name: a let is (function,
 //! name, initializer), a parameter (function, index), a return the
@@ -18,6 +19,7 @@
 mod escape;
 mod flow;
 mod graph;
+pub(crate) mod m3;
 mod report;
 mod scopes;
 pub(crate) mod today;

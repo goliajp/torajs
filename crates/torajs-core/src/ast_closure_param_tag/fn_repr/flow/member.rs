@@ -1,9 +1,9 @@
-//! Member calls that reach class methods. `x.m(…)` where `m` is declared
-//! by classes outside one override chain stays a member call until
-//! lowering picks the receiver's class, so each argument flows into the
-//! matching parameter of every class that declares `m`.
+//! Member calls that reach class methods (see the m3 sibling of the
+//! solver): each argument flows into the matching parameter of every
+//! class that declares the method.
 
 use super::super::graph::Slot;
+use super::super::m3::{holders, user_param};
 use super::super::value::{Val, leaves, value};
 use super::Flow;
 use crate::ast::{Expr, ExprId};
@@ -15,19 +15,7 @@ impl Flow<'_, '_> {
         let Expr::Member { name, .. } = self.ast.get_expr(callee) else {
             return false;
         };
-        let Some(owners) = self.ast.method_owners.get(name) else {
-            return false;
-        };
-        let parents = &self.ast.class_parents;
-        let chain = (owners[1..].iter())
-            .all(|sub| crate::ast::method_owner_is_in_chain(parents, &owners[0], sub));
-        if chain || self.ast.accessor_slots.contains(name) {
-            return false;
-        }
-        let callees: Vec<String> = (owners.iter())
-            .map(|o| format!("__cm_{o}__{name}"))
-            .filter(|c| self.decls.contains_key(c.as_str()))
-            .collect();
+        let callees = holders(self.ast, name, &|c| self.decls.contains_key(c));
         if callees.is_empty() {
             return false;
         }
@@ -48,17 +36,8 @@ impl Flow<'_, '_> {
         true
     }
 
-    /// The index of the `i`-th parameter a caller writes, past the
-    /// receiver and the hidden argument slots.
     fn user_param(&self, f: &str, i: usize) -> Option<usize> {
-        let d = self.decls.get(f)?;
-        let hidden = (d.params.iter())
-            .take_while(|p| {
-                p.name == "__env" || p.name == "__this" || p.name.starts_with("__torajs_")
-            })
-            .count();
-        let j = i + hidden;
-        d.params.get(j).filter(|p| !p.is_rest).map(|_| j)
+        user_param(self.decls.get(f)?.params, i)
     }
 
     /// One `unknown` record per leaf of unknown shape reaching a slot:
