@@ -7,20 +7,22 @@ use torajs_x509::Cert;
 use super::SigningKey;
 use crate::cipher_suite::CipherSuite;
 use crate::error::Error;
-use crate::registry::NamedGroup;
+use crate::registry::{NamedGroup, SignatureScheme};
 
 /// Longest `certificate_list` of a `Certificate` message: its three-byte
 /// length prefix (§4.4.2).
 const MAX_CERTIFICATE_LIST: usize = (1 << 24) - 1;
 
 /// What a server offers: its certificate chain and the key of its
-/// end-entity certificate, the cipher suites and groups it accepts in the
-/// order it prefers them, and the ALPN protocols it speaks (RFC 7301).
+/// end-entity certificate, the cipher suites and groups it accepts and
+/// the schemes it signs with in the order it prefers them, and the ALPN
+/// protocols it speaks (RFC 7301).
 ///
-/// The default suites are [`CipherSuite::DEFAULT`] and the default
-/// groups [`NamedGroup::DEFAULT`]; no ALPN protocol is configured, so the
-/// server answers none. The signature scheme is the first of
-/// [`SigningKey::schemes`] that the client lists.
+/// The default suites are [`CipherSuite::DEFAULT`], the default groups
+/// [`NamedGroup::DEFAULT`] and the default signing schemes
+/// [`SignatureScheme::DEFAULT`]; no ALPN protocol is configured, so the
+/// server answers none. The signature scheme is the first of the signing
+/// schemes that the key signs with and the client lists.
 ///
 /// `Debug` prints the key's kind only.
 ///
@@ -43,6 +45,7 @@ pub struct ServerConfig<'a> {
     alpn: &'a [&'a [u8]],
     cipher_suites: &'a [CipherSuite],
     groups: &'a [NamedGroup],
+    signing_schemes: &'a [SignatureScheme],
 }
 
 impl fmt::Debug for ServerConfig<'_> {
@@ -53,6 +56,7 @@ impl fmt::Debug for ServerConfig<'_> {
             .field("alpn", &self.alpn)
             .field("cipher_suites", &self.cipher_suites)
             .field("groups", &self.groups)
+            .field("signing_schemes", &self.signing_schemes)
             .finish()
     }
 }
@@ -90,6 +94,7 @@ impl<'a> ServerConfig<'a> {
             alpn: &[],
             cipher_suites: CipherSuite::DEFAULT,
             groups: NamedGroup::DEFAULT,
+            signing_schemes: SignatureScheme::DEFAULT,
         })
     }
 
@@ -145,6 +150,45 @@ impl<'a> ServerConfig<'a> {
         Ok(ServerConfig { groups, ..self })
     }
 
+    /// The schemes the server signs its `CertificateVerify` with, most
+    /// preferred first. The server takes the first of them that its key
+    /// signs with ([`SigningKey::schemes`]) and the client lists in
+    /// `signature_algorithms`.
+    ///
+    /// A scheme the key does not sign with may be listed, so that one list
+    /// serves RSA and ECDSA keys alike; the `rsa_pkcs1_*` schemes may be
+    /// listed too, but never sign a `CertificateVerify` (§4.4.3). A list
+    /// that names no scheme of the key refuses every client with
+    /// `handshake_failure` (§4.1.1).
+    ///
+    /// ```
+    /// use torajs_tls::server::ServerConfig;
+    /// use torajs_tls::{Error, SignatureScheme};
+    ///
+    /// /// An RSA deployment that signs with SHA-384 when the client
+    /// /// accepts it, and with SHA-256 otherwise.
+    /// fn sha384_first(config: ServerConfig<'_>) -> Result<ServerConfig<'_>, Error> {
+    ///     config.with_signing_schemes(&[
+    ///         SignatureScheme::RsaPssRsaeSha384,
+    ///         SignatureScheme::RsaPssRsaeSha256,
+    ///     ])
+    /// }
+    /// ```
+    ///
+    /// # Errors
+    ///
+    /// [`Error::InvalidConfig`] for an empty list or a scheme listed
+    /// twice.
+    pub fn with_signing_schemes(self, schemes: &'a [SignatureScheme]) -> Result<Self, Error> {
+        if !nonempty_and_distinct(schemes) {
+            return Err(Error::InvalidConfig);
+        }
+        Ok(ServerConfig {
+            signing_schemes: schemes,
+            ..self
+        })
+    }
+
     /// The certificate chain, end-entity certificate first.
     #[must_use]
     pub const fn certificate_chain(&self) -> &'a [&'a [u8]] {
@@ -173,6 +217,12 @@ impl<'a> ServerConfig<'a> {
     #[must_use]
     pub const fn groups(&self) -> &'a [NamedGroup] {
         self.groups
+    }
+
+    /// The schemes the server signs with, most preferred first.
+    #[must_use]
+    pub const fn signing_schemes(&self) -> &'a [SignatureScheme] {
+        self.signing_schemes
     }
 }
 

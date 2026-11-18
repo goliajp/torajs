@@ -135,8 +135,11 @@ impl NamedGroup {
 }
 
 impl SignatureScheme {
-    /// The schemes a client offers by default, most preferred first:
-    /// ECDSA, then RSA-PSS, then PKCS #1 v1.5 for certificates.
+    /// The default scheme list, most preferred first: ECDSA, then
+    /// RSA-PSS, then PKCS #1 v1.5 for certificates. A client offers it,
+    /// a server requests it of a client certificate, and a server signs
+    /// with the first of it that its key signs with and the client
+    /// accepts.
     pub const DEFAULT: &'static [SignatureScheme] = &[
         SignatureScheme::EcdsaSecp256r1Sha256,
         SignatureScheme::EcdsaSecp384r1Sha384,

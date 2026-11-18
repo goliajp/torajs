@@ -60,9 +60,10 @@ pub const RECOMMENDED_BUFFER_LEN: usize = 2 * MIN_BUFFER_LEN;
 ///
 /// The server chooses its most preferred cipher suite the client offers,
 /// its most preferred group in which the client sent a key share (else
-/// it asks for one with a `HelloRetryRequest`), the first scheme of its
-/// key the client accepts, and its most preferred ALPN protocol the
-/// client lists. When the group agreed on is not its first, its
+/// it asks for one with a `HelloRetryRequest`), its most preferred
+/// signing scheme that its key signs with and the client accepts, and its
+/// most preferred ALPN protocol the client lists. When the group agreed
+/// on is not its first, its
 /// `EncryptedExtensions` lists all its groups in `supported_groups`
 /// (§4.2.7). The dummy `change_cipher_spec` of the middlebox
 /// compatibility mode goes out right after the server's first handshake

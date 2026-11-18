@@ -24,6 +24,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `server::ServerConfig::with_signing_schemes` and `signing_schemes`:
+  the schemes the server signs its `CertificateVerify` with, most
+  preferred first, `SignatureScheme::DEFAULT` unless set. The server
+  takes the first of them that its key signs with and the client
+  lists; with the default list it chooses as before.
 - `Rejection` (`with_alert`, `alert`, `certificate_error`, `From`
   conversions from `torajs_x509::Error` and into `Error`): why a
   certificate verifier refuses the peer's chain.

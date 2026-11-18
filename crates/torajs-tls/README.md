@@ -85,15 +85,17 @@ from:
 - `server`: `SigningKey`, the private key of the server's end-entity
   certificate read from unencrypted PKCS #8 (ECDSA on P-256 or P-384, or
   RSA of 2048 to 4096 bits, which signs with RSASSA-PSS), `ServerConfig` (the certificate
-  chain, the key, which must be the end-entity certificate's, and the
-  cipher suites, groups and ALPN protocols the server accepts, most
-  preferred first), and `server::Connection`, which works over two
-  caller buffers as the client does. It reads the `ClientHello` and
-  enforces the rules of §4.1.2, §4.2 and §9.2 on it (one that does not
-  offer TLS 1.3 is a `protocol_version`, or an `inappropriate_fallback`
-  when it carries `TLS_FALLBACK_SCSV`, RFC 7507 §3), chooses its most
-  preferred suite, group with a key share and ALPN protocol the client
-  offers and the first scheme of its key the client accepts, asks for
+  chain, the key, which must be the end-entity certificate's, the
+  cipher suites, groups and ALPN protocols the server accepts and the
+  schemes it signs with, most preferred first), and
+  `server::Connection`, which works over two caller buffers as the
+  client does. It reads the `ClientHello` and enforces the rules of
+  §4.1.2, §4.2 and §9.2 on it (one that does not offer TLS 1.3 is a
+  `protocol_version`, or an `inappropriate_fallback` when it carries
+  `TLS_FALLBACK_SCSV`, RFC 7507 §3), chooses its most preferred suite,
+  group with a key share and ALPN protocol the client offers and its
+  most preferred signing scheme its key signs with and the client
+  accepts, asks for
   a key share with a `HelloRetryRequest` when the client sent none in a
   group it accepts (§4.1.4), writes the `ServerHello` and the protected
   `EncryptedExtensions` (with `supported_groups` listing all its groups
