@@ -2,12 +2,16 @@
 
 use std::fmt;
 use std::io::{self, Read, Write};
-use std::net::TcpStream;
+use std::net::{Shutdown, TcpStream};
+use std::time::Duration;
 
 use torajs_tls::client::{KeyUpdateRequest, ServerCertVerifier};
 use torajs_tls::server::ClientAuth;
 use torajs_tls::torajs_crypto::cpu::{CpuFeatures, Feature};
 use torajs_tls::{CipherSuite, Error, NamedGroup, client, server};
+
+/// How long a failed run waits for the peer to close.
+const LINGER: Duration = Duration::from_secs(10);
 
 /// Why a shim run failed.
 #[derive(Debug)]
@@ -214,9 +218,16 @@ impl<C: Endpoint> Link<C> {
     }
 
     /// Sends what the connection queued after a failure, such as its
-    /// alert, as far as the socket takes it.
+    /// alert, as far as the socket takes it; then closes the writing
+    /// side and drops what the peer still sends until it closes, so that
+    /// unread data does not turn the close into a reset that meets a
+    /// peer still writing its flight before it reads the alert.
     pub fn flush_after_failure(&mut self) {
         // the run has failed already; a second error adds nothing
         let _ = self.flush();
+        let _ = self.sock.shutdown(Shutdown::Write);
+        let _ = self.sock.set_read_timeout(Some(LINGER));
+        let mut sink = [0u8; 1 << 14];
+        while matches!(self.sock.read(&mut sink), Ok(n) if n > 0) {}
     }
 }
