@@ -586,4 +586,23 @@ mod tests {
         assert!(t.slot_is_f64(&SlotKey::Local("f".into(), "n".into())));
         assert!(!t.slot_is_f64(&SlotKey::Param("f".into(), "x".into())));
     }
+
+    #[test]
+    fn a_function_into_unrelated_class_methods_widens_their_param_type() {
+        // `half` reaches only P.each, yet both methods share the name, so
+        // the analysis hands it to both; each param's call must read the
+        // f64 result
+        let t = table_classes(
+            "function inc(x: number): number { return x + 1; }\n\
+             function half(x: number): number { return x / 2; }\n\
+             class P { each(cb: (x: number) => number): number { return cb(1); } }\n\
+             class Q { each(cb: (x: number) => number): number { return cb(2) + 10; } }\n\
+             function run(q: Q, p: P): void { console.log(q.each(inc), p.each(half)); }\n\
+             run(new Q(), new P());",
+        );
+        for c in ["__cm_P__each", "__cm_Q__each"] {
+            let cb = SlotKey::Param(c.into(), "cb".into());
+            assert!(t.field_is_f64(&cb, "__ret"), "{c}");
+        }
+    }
 }

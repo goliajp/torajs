@@ -218,6 +218,7 @@ impl<'a> Analysis<'a> {
                         let w = self.flow(*a, scope);
                         self.add_container_constraint(pk, w);
                         self.alias_guarded(pk, *a, scope);
+                        self.fn_value_flow(pk, *a, scope);
                     }
                 }
             }
