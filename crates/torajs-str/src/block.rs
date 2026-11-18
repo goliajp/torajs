@@ -174,15 +174,33 @@ impl StrBlock {
     pub(crate) fn pop_pooled(length: u32, payload_bytes: u32, flags: u16) -> Option<Self> {
         let class = pool_class_of(payload_bytes)?;
         let p = pool::pop(class)?;
-        // SAFETY: a popped block is exclusively ours until we return.
-        // The length store is eight bytes wide: it writes the class
-        // tag into the capacity slot beside it.
+        // SAFETY: a popped block is exclusively ours until we return
+        Some(unsafe { Self::head_pooled(p, class, length, flags) })
+    }
+
+    /// The header half of [`Self::pop_pooled`], for a caller that pops
+    /// the block itself (`pool::pop(class)`) because its payload stores
+    /// reach into the header and have to land first.
+    ///
+    /// # Safety
+    ///
+    /// `p` was popped from the pool for `class` and is not yet handed
+    /// out.
+    #[inline(always)]
+    pub(crate) unsafe fn head_pooled(
+        p: NonNull<u8>,
+        class: usize,
+        length: u32,
+        flags: u16,
+    ) -> Self {
+        // the length store is eight bytes wide: it writes the class tag
+        // into the capacity slot beside it
         unsafe {
             (p.as_ptr() as *mut u64).write(packed_header_init(false) | (flags as u64) << 48);
             (p.as_ptr().add(STR_LEN_OFF) as *mut u64)
                 .write(length as u64 | (pool::class_tag(class) as u64) << 32);
         }
-        Some(Self(p))
+        Self(p)
     }
 
     /// Allocate a fresh Str block holding `length` code units but
