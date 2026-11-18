@@ -39,6 +39,7 @@
   "str-concat-ascii-escape-10m": {"kind": "different", "why": "the concat is loop-invariant: tr and bun build it once before the loop and store the same string every iteration; main.c mallocs a fresh string every iteration (str-concat-ascii-vary-10m is the case where every runtime must build it)"},
   "str-concat-ascii-len-argv-10m": {"kind": "suppressed", "why": "volatile + asm keep the per-iteration buffer, which clang would fold"},
   "str-concat-ascii-len-escape-10m": {"kind": "same", "why": "each result is a fresh malloc buffer of exactly the combined length, its length summed, stored into an 8-slot ring that frees the slot it replaces"},
+  "str-concat-ascii-lastchar-escape-10m": {"kind": "same", "why": "each result is a fresh malloc buffer of exactly the combined length, its last byte summed, stored into an 8-slot ring that frees the slot it replaces"},
   "str-concat-ascii-vary-10m": {"kind": "same", "why": "each result is a fresh malloc buffer of exactly the combined length, stored into an 8-slot ring that frees the slot it replaces, and read back by index"},
   "i64-to-str-100k": {"kind": "suppressed", "why": "volatile + asm keep each formatted buffer"},
   "i64-to-str-10m": {"kind": "suppressed", "why": "volatile + asm keep each formatted buffer"},

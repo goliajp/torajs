@@ -85,6 +85,7 @@ cases = [
   "str-concat-ascii-escape-10m",
   "str-concat-ascii-len-argv-10m",
   "str-concat-ascii-len-escape-10m",
+  "str-concat-ascii-lastchar-escape-10m",
   "str-concat-ascii-vary-10m",
   "i64-to-str-100k",
   "i64-to-str-10m",
