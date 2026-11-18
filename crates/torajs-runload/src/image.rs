@@ -70,7 +70,7 @@ fn executable_file_off(bytes: &[u8]) -> Result<i64, LoadError> {
 }
 
 /// `vmsize` of the `__TEXT` segment in the mach header at `header`.
-unsafe fn main_text_vmsize(header: *const u8) -> u64 {
+pub(crate) unsafe fn main_text_vmsize(header: *const u8) -> u64 {
     // SAFETY: the header and the load commands after it lie in the executable's mapped
     // `__TEXT`; dyld walked the same `ncmds` commands, each `cmdsize` long, to
     // load this process, so every read below stays inside them

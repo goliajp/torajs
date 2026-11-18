@@ -33,6 +33,8 @@
 use crate::ssa::{FuncId, Module, Type};
 use crate::ssa_lower::declare_intrinsic;
 
+mod any_slot;
+
 pub(crate) struct RegexIds {
     /// ES2025 §22.2.5.1 RegExp.escape — strict-String any shell.
     pub regexp_escape_any: FuncId,
@@ -121,8 +123,8 @@ pub(crate) struct RegexIds {
 // sub-structs would change the `intrinsics.<field>` consumer surface
 // across every regex read site, and a `decl!` macro would trade the
 // line count for macro hygiene at ≤ 3 lines saved per entry. Crossed
-// 200 in rotation 418, when the `any`-slot pattern family added three
-// entries.
+// 200 when the `any`-slot pattern family added three entries; those
+// three are declared in `any_slot`, in place.
 pub(crate) fn declare(module: &mut Module, fn_table: &mut crate::ssa::FnTable) -> RegexIds {
     RegexIds {
         regexp_escape_any: declare_intrinsic(
@@ -174,34 +176,9 @@ pub(crate) fn declare(module: &mut Module, fn_table: &mut crate::ssa::FnTable) -
             &[Type::Any, Type::RegExp],
             Type::Void,
         ),
-        str_replace_any_pattern: declare_intrinsic(
-            module,
-            fn_table,
-            "__torajs_str_replace_any_pattern",
-            &[Type::Str, Type::Any, Type::Str, Type::I64],
-            Type::Str,
-        ),
-        str_replace_any_repl: declare_intrinsic(
-            module,
-            fn_table,
-            "__torajs_str_replace_any_repl",
-            &[Type::Str, Type::Str, Type::Any, Type::I64],
-            Type::Str,
-        ),
-        str_replace_any_pattern_fn: declare_intrinsic(
-            module,
-            fn_table,
-            "__torajs_str_replace_any_pattern_fn",
-            &[
-                Type::Str,
-                Type::Any,
-                Type::Ptr,
-                Type::I64,
-                Type::I64,
-                Type::I64,
-            ],
-            Type::Str,
-        ),
+        str_replace_any_pattern: any_slot::replace_any_pattern(module, fn_table),
+        str_replace_any_repl: any_slot::replace_any_repl(module, fn_table),
+        str_replace_any_pattern_fn: any_slot::replace_any_pattern_fn(module, fn_table),
         regex_compile_baked: declare_intrinsic(
             module,
             fn_table,

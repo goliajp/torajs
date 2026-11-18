@@ -18,6 +18,8 @@ mod arr_nonint;
 mod fn_kind;
 // the capture box's release past its Copy test
 mod capture_box;
+// a guarded replace walk's roads past a `compile`
+mod regex_walk;
 
 unsafe extern "C" {
     fn __torajs_arr_join_exotic_impl(

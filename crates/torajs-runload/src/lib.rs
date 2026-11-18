@@ -118,3 +118,17 @@ pub fn image_export(
     let off = off.ok_or(LoadError::MissingExport(name))?;
     Ok(at.image_at + u64::from(off))
 }
+
+#[cfg(feature = "trap-note")]
+mod trap_note;
+
+/// Record where `tr run` reserved the program window (`program_at` up
+/// to the image) and the image (`image_len` bytes from `image_at`), for
+/// the SIGTRAP / SIGILL handler the `trap-note` feature installs;
+/// without that feature this does nothing.
+pub fn note_placement(program_at: u64, image_at: u64, image_len: u64) {
+    #[cfg(feature = "trap-note")]
+    trap_note::note_placement(program_at, image_at, image_len);
+    #[cfg(not(feature = "trap-note"))]
+    let _ = (program_at, image_at, image_len);
+}

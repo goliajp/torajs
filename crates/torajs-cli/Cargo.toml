@@ -16,6 +16,12 @@ publish = false
 [lints]
 workspace = true
 
+# tr writes one stderr line naming what the interrupted pc holds before
+# a SIGTRAP or SIGILL ends it (torajs-runload's handler); the tests in
+# tests/trap_note.rs need it on
+[features]
+trap-note = ["torajs-runload/trap-note"]
+
 [[bin]]
 name = "tr"
 path = "src/main.rs"

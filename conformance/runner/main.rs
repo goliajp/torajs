@@ -258,6 +258,10 @@ fn build_tr_once(manifest: &Path, repo_root: &Path) -> PathBuf {
             // (lto=off, cgu=256, opt=1) — negligible vs the cost
             // of silently shipping a stale staticlib.
             "--workspace",
+            // a case that ends tr by SIGTRAP or SIGILL leaves a line
+            // naming the trapping instruction in its stderr
+            "--features",
+            "torajs-cli/trap-note",
             "--message-format=json",
         ])
         .current_dir(repo_root)

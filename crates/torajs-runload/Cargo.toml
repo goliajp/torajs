@@ -13,6 +13,11 @@ authors.workspace = true
 [lints]
 workspace = true
 
+[features]
+# a SIGTRAP or SIGILL that ends the process first writes one stderr
+# line naming what the interrupted pc holds
+trap-note = []
+
 [dependencies]
 torajs-link = { path = "../torajs-link" }
 torajs-macho = { path = "../torajs-macho" }

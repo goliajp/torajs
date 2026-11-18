@@ -1,0 +1,7 @@
+xx<ab>xx<ab>xx<ab>xx<ab> 240 40 (a)\1|b(?=x) 8
+xx<ab>xx<ab>xx<ab>xx<ab> 120 20
+<abb><abb>-<abb><abb> 4 (a)(b)(c)?
+éx<abb>éx<abb>éx<abb>éx<abb>éx<abb>éx<abb> 6 é
+<ab>-<ab>-aa-<ab>-<ab> 4 (a)\1|ab
+stop 0 (a)\1 2 --
+[6{"w":"a"}]-[6{"w":"a"}] 2

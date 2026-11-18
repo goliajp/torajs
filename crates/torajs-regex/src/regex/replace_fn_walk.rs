@@ -14,6 +14,7 @@ use core::ffi::c_void;
 use super::exec_find::{matcher_for, run_matcher};
 use super::replace_fn_units::UnitsWalk;
 use super::str_helpers::subject::{Subject, UnitsView, str_units_view};
+use super::walk_pin::Guard;
 use super::{
     __torajs_str_drop, RegExp, abort_unsupported, as_regex_mut, byte_to_utf16_units, haystack,
     str_from_bytes, str_from_bytes_ascii, str_slice_ascii_view, str_units, utf16_units_to_byte,
@@ -23,8 +24,9 @@ use crate::vm::{match_anchor, search_from_with_ws};
 
 /// Shared match walk — find/anchor per the pattern's flags, hand
 /// each match to `invoke`, splice its returned Str over the matched
-/// span. `invoke` receives `(match_str, saves, subject, offset_cu)`
-/// borrowed (the walk drops `match_str` after the call) and answers
+/// span. `invoke` receives `(body, match_str, saves, subject,
+/// offset_cu)` borrowed (the walk drops `match_str` after the call),
+/// `body` being the regex body the match came from, and answers
 /// the freshly-owned replacement Str; `Err(())` means the callback
 /// raised a pending throw — the walk aborts and hands back a
 /// placeholder copy the caller's throw check discards. The two
@@ -38,11 +40,20 @@ use crate::vm::{match_anchor, search_from_with_ws};
 /// with a matcher for its encoding is walked as its own code units
 /// ([`UnitsWalk`]); the rest are transcoded once for the engine and
 /// built back the same way.
-pub(super) unsafe fn replace_fn_inner(
+///
+/// `new_guard` is called once the walk is about to run user code: it
+/// takes whatever the caller asked to hold for the walk, and after each
+/// callback answers the body to search on with when a `compile` in the
+/// callback swapped the cell's ([`super::walk_pin`]). [`Unguarded`]
+/// adds nothing to the walk.
+///
+/// [`Unguarded`]: super::walk_pin::Unguarded
+pub(super) unsafe fn replace_fn_inner<G: Guard>(
     str_ptr: *const c_void,
     re_ptr: *const c_void,
     global: bool,
-    mut invoke: impl FnMut(*mut c_void, &[i64], &Subject, i64) -> Result<*mut c_void, ()>,
+    new_guard: impl FnOnce() -> G,
+    mut invoke: impl FnMut(&RegExp, *mut c_void, &[i64], &Subject, i64) -> Result<*mut c_void, ()>,
 ) -> *mut c_void {
     if re_ptr.is_null() {
         let s = unsafe { str_units(str_ptr) };
@@ -70,7 +81,8 @@ pub(super) unsafe fn replace_fn_inner(
         return unsafe { str_from_bytes(&s) as *mut c_void };
     }
     let re_cell = re_ptr as *mut RegExp;
-    let re: &RegExp = re;
+    let mut re: &RegExp = re;
+    let mut guard = new_guard();
     // an ASCII subject is matched in place; any other goes through the
     // literal's matcher over its own code units, or transcodes once
     let s_owned: Vec<u8>;
@@ -88,7 +100,7 @@ pub(super) unsafe fn replace_fn_inner(
                     global,
                     sticky_once,
                 };
-                return unsafe { walk.run(invoke) };
+                return unsafe { walk.run(&mut guard, invoke) };
             }
             s_owned = unsafe { haystack(re, str_ptr) };
             (&s_owned, false)
@@ -101,7 +113,7 @@ pub(super) unsafe fn replace_fn_inner(
     // Phase C-3 — baked DFA view bound once. See match_all.rs.
     // Round 3 Phase B sub-batch 7.2 — AOT then runtime-baked fallback.
     let dfa_view = re.baked_dfa_view();
-    let dfa_ref = dfa_view.as_ref().or(re.dfa_runtime.as_ref());
+    let mut dfa_ref = dfa_view.as_ref().or(re.dfa_runtime.as_ref());
     let mut out: Vec<u8> = Vec::with_capacity(s.len() + 16);
     let mut pos: i64 = if sticky_once {
         utf16_units_to_byte(s, re.last_index_i64(), is_ascii)
@@ -137,6 +149,7 @@ pub(super) unsafe fn replace_fn_inner(
             unsafe { str_from_bytes(matched) }
         };
         let ret = invoke(
+            re,
             match_str as *mut c_void,
             m.saves(),
             &subject,
@@ -145,6 +158,12 @@ pub(super) unsafe fn replace_fn_inner(
             subject.units_at(m.start),
         );
         unsafe { __torajs_str_drop(match_str as *mut c_void) };
+        // `matcher` and the row width read below are the walk's first
+        // body's; the program, the runtime DFA and the flags follow it
+        if let Some(b) = unsafe { guard.settle() } {
+            re = unsafe { &*b };
+            dfa_ref = dfa_view.as_ref().or(re.dfa_runtime.as_ref());
+        }
         let ret_str = match ret {
             Ok(p) => p,
             Err(()) => {

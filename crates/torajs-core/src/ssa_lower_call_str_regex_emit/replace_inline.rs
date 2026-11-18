@@ -39,6 +39,8 @@ use crate::ssa_lower_intrinsics_substr::SUBSTR_UNDEF_CELL_SYM;
 
 /// `REPLACE_ITER_SIZE` of `torajs-regex/src/regex/replace_iter.rs`.
 const REPLACE_ITER_SIZE: u64 = 96;
+/// `REPLACE_ITER_WALK_SIZE` of `torajs-regex/src/regex/replace_iter/walk.rs`.
+const REPLACE_ITER_WALK_SIZE: u64 = 112;
 /// The packed header of a stack view, the word the split loop writes;
 /// the drop of such a view is a no-op.
 const HDR_STACK_VIEW: i64 = torajs_abi::str::STACK_VIEW_HEADER as i64;
@@ -110,6 +112,8 @@ pub(crate) fn try_lower(
         // and step 14.k.iv's groups object when the pattern names one
         argc: (n_caps + 3 + usize::from(caps.named)) as i64,
         cb: args[1],
+        // the loop holds the subject itself
+        mode: super::replace_hold::walk_mode(ctx, args[0], false),
     };
     Some(emit_walk(ctx, &plan, recv_op, re_op, env))
 }
@@ -121,6 +125,9 @@ struct Plan {
     has_off_input: bool,
     argc: i64,
     cb: ExprId,
+    /// The guarded entries' mode word, 0 for the unguarded ones
+    /// (`replace_hold`).
+    mode: i64,
 }
 
 fn alloca_bytes(ctx: &mut LowerCtx<'_>, n: u64, name: &str) -> ValueId {
@@ -238,9 +245,23 @@ fn emit_walk(
     env: &Operand,
 ) -> Operand {
     let subject = *recv_op;
-    let init = ctx.intrinsics.exec_record.regex_replace_iter_init;
-    let next = ctx.intrinsics.exec_record.regex_replace_iter_next;
-    let close = ctx.intrinsics.exec_record.regex_replace_iter_close;
+    let ids = &ctx.intrinsics.exec_record;
+    let guarded = plan.mode != 0;
+    let (init, next, close, iter_size) = if guarded {
+        let w = (
+            ids.regex_replace_iter_init_walk,
+            ids.regex_replace_iter_next_walk,
+        );
+        (
+            w.0,
+            w.1,
+            ids.regex_replace_iter_close_walk,
+            REPLACE_ITER_WALK_SIZE,
+        )
+    } else {
+        let p = (ids.regex_replace_iter_init, ids.regex_replace_iter_next);
+        (p.0, p.1, ids.regex_replace_iter_close, REPLACE_ITER_SIZE)
+    };
     let append_substr = ctx.intrinsics.exec_record.str_append_substr;
     let append = ctx.intrinsics.str_append;
     // the loop's own share of the subject: every view borrows it, and
@@ -248,7 +269,7 @@ fn emit_walk(
     ctx.emit_rc_inc(subject);
     let subject_tok = ctx.push_throw_temp(subject, Type::Str);
     let env_tok = ctx.park_owned_temp(plan.cb, env);
-    let iter = alloca_bytes(ctx, REPLACE_ITER_SIZE, "__replace_iter");
+    let iter = alloca_bytes(ctx, iter_size, "__replace_iter");
     let spans = alloca_bytes(ctx, 16 * plan.n_slots as u64, "__replace_spans");
     let gap = alloca_bytes(ctx, 32, "__replace_gap");
     let views: Vec<ValueId> = (0..plan.n_slots)
@@ -263,10 +284,15 @@ fn emit_walk(
     let out_slot = ctx.alloca(Type::Str, Some("__replace_out"));
     let tail_slot = ctx.alloca(Type::I64, Some("__replace_tail"));
 
-    ctx.f.append_void(
-        ctx.cur_block,
-        InstKind::Call(init, vec![Operand::Value(iter), *re_op, subject]),
-    );
+    let mut init_args = vec![Operand::Value(iter), *re_op, subject];
+    if guarded {
+        init_args.push(Operand::ConstI64(plan.mode));
+    }
+    ctx.f
+        .append_void(ctx.cur_block, InstKind::Call(init, init_args));
+    // a guarded `init` entered the walk, which only `close` leaves, on
+    // every way out including the throw check right below
+    let early_close = guarded.then(|| ctx.push_throw_close(close, iter));
     // a frozen lastIndex under `g` / `y` is a recorded TypeError
     ctx.emit_throw_check(None);
     let slen = crate::ssa_lower_str::load_str_or_substr_length(ctx, subject, Type::Str);
@@ -295,7 +321,7 @@ fn emit_walk(
     let out_tok = ctx
         .push_throw_typed_slot(out_slot, Type::Str)
         .expect("a Str slot parks");
-    let close_tok = ctx.push_throw_close(close, iter);
+    let close_tok = early_close.unwrap_or_else(|| ctx.push_throw_close(close, iter));
     ctx.f.append_void(
         ctx.cur_block,
         InstKind::Store(Operand::ConstI64(0), Operand::Value(tail_slot), 0),

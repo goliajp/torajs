@@ -54,6 +54,7 @@ pub mod static_keys;
 pub mod str_helpers;
 pub mod subclass;
 pub mod test_find;
+pub(crate) mod walk_pin;
 
 use core::ffi::c_void;
 
@@ -150,6 +151,11 @@ pub struct RegExp {
     /// Count of non-empty `capture_names` entries. Drives whether
     /// `attach_groups` runs at all (skip the dynobj alloc when 0).
     pub n_named_captures: i32,
+    /// Bumped by every `compile` of this cell; a guarded replace walk
+    /// compares it after each callback ([`walk_pin`]). State of the
+    /// cell, not of the body: `compile` keeps it in place. Fills the
+    /// alignment hole before `last_index`.
+    pub generation: u32,
     /// `RegExp.prototype.lastIndex` per ES spec §22.2.6.9. Mutated
     /// by exec / test / match / replace under sticky / global. Init
     /// 0 in `compile`. An f64 because lastIndex is an ordinary data
@@ -222,6 +228,11 @@ pub struct RegExp {
     pub matcher_utf16: Option<MatcherFn>,
     /// row width the matchers write: highest save slot + 1, at least 2
     pub matcher_stride: u32,
+    /// Guarded replace walks registered on this cell ([`walk_pin`]);
+    /// while one is, `compile` parks the body it swaps out instead of
+    /// releasing it. State of the cell like [`Self::generation`]; fills the
+    /// alignment hole before `dfa_runtime`.
+    pub walkers: u32,
     /// V0.2 P14 chunk 7.7 v2 step 12 C2 Round 3 Phase B sub-batch 7.2
     /// (2026-06-25) — runtime-baked DFA cache. The `__torajs_regex_compile`
     /// constructor eager-builds `build_dfa(&prog, flag_bits)` once when the

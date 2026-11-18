@@ -259,6 +259,15 @@ pub(crate) fn reject_stub_in<I: Glue>(p: &str, fam_id: u32, ptr: bool) -> Code {
     I::reject_stub(fam_id, &respell_macho(p, pad))
 }
 
+/// [`reject_stub_body`] landing on the trap pad, which writes one line
+/// and aborts: for a seam whose caller runs no throw check after it.
+pub(crate) fn trap_stub_in<I: Glue>(p: &str, fam_id: u32) -> Code {
+    I::reject_stub(
+        fam_id,
+        &respell_macho(p, "___torajs_dispatch_stub_reject_trap"),
+    )
+}
+
 /// The stubbed entries above that answer a pointer.
 const PTR_RETURNING: [&str; 2] = [NS_STATIC_SEAM, "__torajs_date_to_iso_string"];
 

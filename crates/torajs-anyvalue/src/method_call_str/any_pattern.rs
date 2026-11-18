@@ -55,7 +55,8 @@ unsafe extern "C" {
     ) -> *mut c_void;
     /// torajs-regex — the callback replacer over a RegExp pattern
     /// (`n_caps` capture Strs built per match; `has_off_input` adds
-    /// the `(position, string)` tail).
+    /// the `(position, string)` tail), for a walk with nothing to
+    /// guard.
     fn __torajs_str_replace_regex_fn(
         s: *const c_void,
         re: *const c_void,
@@ -70,6 +71,25 @@ unsafe extern "C" {
         closure: *mut c_void,
         n_caps: i64,
         has_off_input: i64,
+    ) -> *mut c_void;
+    /// torajs-regex — [`__torajs_str_replace_regex_fn`] with its walk
+    /// guarded per `mode`.
+    fn __torajs_str_replace_regex_fn_walk(
+        s: *const c_void,
+        re: *const c_void,
+        closure: *mut c_void,
+        n_caps: i64,
+        has_off_input: i64,
+        mode: i64,
+    ) -> *mut c_void;
+    /// torajs-regex — the replaceAll twin.
+    fn __torajs_str_replace_all_regex_fn_walk(
+        s: *const c_void,
+        re: *const c_void,
+        closure: *mut c_void,
+        n_caps: i64,
+        has_off_input: i64,
+        mode: i64,
     ) -> *mut c_void;
     /// torajs-str — the callback replacer over a literal needle,
     /// which has no captures and so rides the boxed entry.
@@ -148,6 +168,10 @@ pub unsafe extern "C" fn __torajs_regexp_drop_if_coerced(av: AnyValue, re: *mut 
 /// boxed entry (§22.1.3.18 step 10's `«matched, position, string»`)
 /// exactly as the typed literal lane already does.
 ///
+/// `mode` is the regex walk's guard, judged by the caller on where the
+/// receiver and the pattern came from exactly as for a typed RegExp
+/// pattern; 0 takes the unguarded walk.
+///
 /// # Safety
 /// `s` is a live Str cell; `pat_av` carries a valid AnyValue bit
 /// pattern; `closure` is a live closure heap block.
@@ -159,6 +183,7 @@ pub unsafe extern "C" fn __torajs_str_replace_any_pattern_fn(
     n_caps: i64,
     has_off_input: i64,
     all: i64,
+    mode: i64,
 ) -> *mut c_void {
     unsafe {
         if let Some(re) = regexp_cell(pat_av) {
@@ -169,10 +194,24 @@ pub unsafe extern "C" fn __torajs_str_replace_any_pattern_fn(
                 );
                 return core::ptr::null_mut();
             }
-            return if all != 0 {
-                __torajs_str_replace_all_regex_fn(s, re, closure, n_caps, has_off_input)
-            } else {
-                __torajs_str_replace_regex_fn(s, re, closure, n_caps, has_off_input)
+            return match (all != 0, mode != 0) {
+                (false, false) => {
+                    __torajs_str_replace_regex_fn(s, re, closure, n_caps, has_off_input)
+                }
+                (true, false) => {
+                    __torajs_str_replace_all_regex_fn(s, re, closure, n_caps, has_off_input)
+                }
+                (false, true) => {
+                    __torajs_str_replace_regex_fn_walk(s, re, closure, n_caps, has_off_input, mode)
+                }
+                (true, true) => __torajs_str_replace_all_regex_fn_walk(
+                    s,
+                    re,
+                    closure,
+                    n_caps,
+                    has_off_input,
+                    mode,
+                ),
             };
         }
         let needle = __torajs_anyv_to_str(pat_av) as *const c_void;

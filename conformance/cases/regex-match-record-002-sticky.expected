@@ -1,0 +1,21 @@
+1 0 a 1 2
+2 2 b 1 4
+3 0 a 1 2
+4 2 b 1 4
+5 4 c 1 6
+miss 0
+end 0
+1 0 a 1 2
+miss 0
+2 0 a 1 2
+3 0 a 1 2
+miss 0
+4 0 a 1 2
+end 2
+miss 0
+miss 0
+miss 0
+miss 0
+miss 0
+miss 0
+end 0

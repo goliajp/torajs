@@ -1,5 +1,6 @@
-//! The exec-record lane: a `re.exec(s)` result held as spans in a
-//! stack record instead of a match array.
+//! The exec-record lane: a `re.exec(s)` result, or a non-global
+//! `s.match(re)` one, held as spans in a stack record instead of a
+//! match array.
 //!
 //! The census (`ast::regex_exec_record`) lists the `let m = re.exec(s)`
 //! declarations whose binding is only null-tested, read as `m.index`
@@ -21,9 +22,11 @@
 //! the kernels the array lane's guards call, so the messages match.
 
 use crate::ast::{Expr, ExprId};
-use crate::ssa::{BlockId, FuncId, IPred, InstKind, Operand, Terminator, Type, ValueId};
+use crate::ssa::{BlockId, InstKind, Operand, Type, ValueId};
 use crate::ssa_lower::LowerCtx;
-use crate::ssa_lower_intrinsics_str_b::STR_UNDEF_CELL_SYM;
+
+mod read;
+pub(crate) use read::{try_index, try_member, try_parse_int};
 
 /// One binding's record: the span buffer, its size in group slots, and
 /// the slot of the hidden local holding the subject.
@@ -34,20 +37,48 @@ pub(crate) struct ExecRecord {
     pub(crate) subject_slot: ValueId,
 }
 
-/// `(callee, receiver, argument)` of `recv.exec(arg)`.
-fn exec_shape(ctx: &LowerCtx<'_>, e: ExprId) -> Option<(ExprId, ExprId, ExprId)> {
+/// A call that fills a record: `re.exec(subject)` or
+/// `subject.match(re)`.
+#[derive(Clone, Copy)]
+struct RecordCall {
+    callee: ExprId,
+    re: ExprId,
+    subject: ExprId,
+    is_match: bool,
+}
+
+fn record_call(ctx: &LowerCtx<'_>, e: ExprId) -> Option<RecordCall> {
     let Expr::Call { callee, args } = ctx.ast.get_expr(e) else {
         return None;
     };
     let Expr::Member { obj, name } = ctx.ast.get_expr(*callee) else {
         return None;
     };
-    match args.as_slice() {
-        [arg] if name == "exec" && !matches!(ctx.ast.get_expr(*arg), Expr::Spread { .. }) => {
-            Some((*callee, *obj, *arg))
-        }
-        _ => None,
+    let [arg] = args.as_slice() else {
+        return None;
+    };
+    if matches!(ctx.ast.get_expr(*arg), Expr::Spread { .. }) {
+        return None;
     }
+    let (re, subject, is_match) = match name.as_str() {
+        "exec" => (*obj, *arg, false),
+        "match" => (*arg, *obj, true),
+        _ => return None,
+    };
+    Some(RecordCall {
+        callee: *callee,
+        re,
+        subject,
+        is_match,
+    })
+}
+
+/// The types the checker's `init_is_record` asked for, read back.
+fn types_hold(ctx: &LowerCtx<'_>, c: RecordCall) -> bool {
+    use crate::check::Type as T;
+    let ty = |e: ExprId| ctx.expr_types.get(&e);
+    ty(c.re) == Some(&T::RegExp)
+        && (!c.is_match || (ty(c.callee) != Some(&T::Any) && ty(c.subject) == Some(&T::String)))
 }
 
 /// The record behind `e` when it names a binding held as one.
@@ -74,8 +105,9 @@ fn record_index(ctx: &LowerCtx<'_>, e: ExprId) -> Option<(ExecRecord, ExprId, u3
     Some((rec, *obj, *n as u32))
 }
 
-/// `let m = re.exec(s)` the census listed, on a RegExp receiver: bind
-/// `m` to the hit flag of an exec written into a fresh record.
+/// `let m = re.exec(s)` / `let m = s.match(re)` the census listed, on
+/// the types the checker took it on: bind `m` to the hit flag of an
+/// exec written into a fresh record.
 pub(crate) fn try_lower_let(
     ctx: &mut LowerCtx<'_>,
     name: &str,
@@ -85,13 +117,13 @@ pub(crate) fn try_lower_let(
     if type_ann.is_some() {
         return false;
     }
-    let Some((callee, obj, arg)) = exec_shape(ctx, init) else {
+    let Some(call) = record_call(ctx, init) else {
         return false;
     };
-    let Some(&n_slots) = ctx.ast.regex_exec_record_callees.get(&callee) else {
+    let Some(&n_slots) = ctx.ast.regex_exec_record_callees.get(&call.callee) else {
         return false;
     };
-    if ctx.expr_types.get(&obj) != Some(&crate::check::Type::RegExp) {
+    if !types_hold(ctx, call) {
         return false;
     }
     let cur_depth = ctx.scope_stack.len() - 1;
@@ -118,7 +150,7 @@ pub(crate) fn try_lower_let(
         n_slots,
         subject_slot,
     };
-    let hit = emit_exec(ctx, rec, obj, arg);
+    let hit = emit_exec(ctx, rec, call);
     crate::ssa_lower_stmt_let_decl_general::bind_let_slot(
         ctx,
         name,
@@ -137,29 +169,42 @@ pub(crate) fn try_lower_let(
     true
 }
 
-/// `m = re.exec(t)` over a record binding: refill the record and the
-/// hit flag. The assignment's value is the flag.
+/// `m = re.exec(t)` / `m = t.match(re)` over a record binding: refill
+/// the record and the hit flag. The assignment's value is the flag.
 pub(crate) fn try_assign(ctx: &mut LowerCtx<'_>, name: &str, value: ExprId) -> Option<Operand> {
     let slot = ctx.locals.get(name)?.slot;
     let rec = *ctx.exec_records.get(&slot)?;
-    let (_, obj, arg) = exec_shape(ctx, value)?;
-    let hit = emit_exec(ctx, rec, obj, arg);
+    let call = record_call(ctx, value)?;
+    let hit = emit_exec(ctx, rec, call);
     ctx.f
         .append_void(ctx.cur_block, InstKind::Store(hit, Operand::Value(slot), 0));
     Some(hit)
 }
 
-/// Run `obj.exec(arg)` into `rec` and answer the hit flag. The record
-/// takes its own share of the subject, releasing the previous one.
-fn emit_exec(ctx: &mut LowerCtx<'_>, rec: ExecRecord, obj: ExprId, arg: ExprId) -> Operand {
-    let recv = ctx.lower_expr(obj);
-    assert_eq!(
-        ctx.operand_ty(&recv),
-        Type::RegExp,
-        "exec record receiver lowered to a non-RegExp operand"
-    );
-    crate::ssa_lower_nullable_guard::emit_undefable_heap_guard(ctx, obj, &recv);
-    let (s, s_owned) = crate::ssa_lower_call_regex_methods::lower_haystack(ctx, arg);
+/// Run the exec `call` makes into `rec` and answer the hit flag. The
+/// record takes its own share of the subject, releasing the previous
+/// one. A `match` evaluates its receiver, the subject, before its
+/// argument; its regex is a literal or a top-level binding of one
+/// (`ast::regex_exec_record`), read as a borrow like any other.
+fn emit_exec(ctx: &mut LowerCtx<'_>, rec: ExecRecord, call: RecordCall) -> Operand {
+    let lower_re = |ctx: &mut LowerCtx<'_>| {
+        let re = ctx.lower_expr(call.re);
+        assert_eq!(
+            ctx.operand_ty(&re),
+            Type::RegExp,
+            "exec record regex lowered to a non-RegExp operand"
+        );
+        re
+    };
+    let lower_subject = crate::ssa_lower_call_regex_methods::lower_haystack;
+    let (recv, (s, s_owned)) = if call.is_match {
+        let subject = lower_subject(ctx, call.subject);
+        (lower_re(ctx), subject)
+    } else {
+        let recv = lower_re(ctx);
+        crate::ssa_lower_nullable_guard::emit_undefable_heap_guard(ctx, call.re, &recv);
+        (recv, lower_subject(ctx, call.subject))
+    };
     let hit = ctx.f.append_inst(
         ctx.cur_block,
         InstKind::Call(
@@ -193,183 +238,4 @@ fn emit_exec(ctx: &mut LowerCtx<'_>, rec: ExecRecord, obj: ExprId, arg: ExprId) 
     );
     ctx.emit_drop_value(Operand::Value(old), Type::Str);
     Operand::Value(hit)
-}
-
-/// `m.index` / `m.input` over a record binding, and `m[k].length`.
-pub(crate) fn try_member(
-    ctx: &mut LowerCtx<'_>,
-    eid: ExprId,
-    obj: ExprId,
-    name: &str,
-) -> Option<Operand> {
-    if name == "length"
-        && let Some((rec, m, k)) = record_index(ctx, obj)
-    {
-        emit_hit_guard(ctx, m);
-        let (start, end) = load_span(ctx, rec, k);
-        // `undefined.length` for a group that did not participate
-        let missing = ctx.cmp(IPred::Slt, start, Operand::ConstI64(0));
-        let fid = ctx.intrinsics.str_null_check;
-        emit_cold_throw(ctx, missing, fid, |ctx| {
-            let cell = ctx.f.append_inst(
-                ctx.cur_block,
-                InstKind::GlobalRef(STR_UNDEF_CELL_SYM.to_string()),
-                Type::Str,
-                None,
-            );
-            Operand::Value(cell)
-        });
-        let len = ctx.f.append_inst(
-            ctx.cur_block,
-            InstKind::BinOp(crate::ssa::BinOp::Sub, end, start),
-            Type::I64,
-            None,
-        );
-        return Some(Operand::Value(len));
-    }
-    let rec = record_of(ctx, obj)?;
-    match name {
-        "index" => {
-            emit_hit_guard(ctx, obj);
-            let v = ctx.f.append_inst(
-                ctx.cur_block,
-                InstKind::Load(Type::I64, Operand::Value(rec.buf), 0),
-                Type::I64,
-                None,
-            );
-            Some(Operand::Value(v))
-        }
-        "input" => {
-            emit_hit_guard(ctx, obj);
-            let s = load_subject(ctx, rec);
-            ctx.emit_rc_inc(s);
-            ctx.owned_member_reads.insert(eid);
-            Some(s)
-        }
-        _ => None,
-    }
-}
-
-/// `m[k]` over a record binding, read as a value: a fresh string of
-/// the group, or the Str `undefined` where it did not participate —
-/// the same two values the array's element held.
-pub(crate) fn try_index(ctx: &mut LowerCtx<'_>, eid: ExprId) -> Option<Operand> {
-    let (rec, m, k) = record_index(ctx, eid)?;
-    emit_hit_guard(ctx, m);
-    let (start, end) = load_span(ctx, rec, k);
-    let subject = load_subject(ctx, rec);
-    let v = ctx.f.append_inst(
-        ctx.cur_block,
-        InstKind::Call(
-            ctx.intrinsics.exec_record.str_group_span,
-            vec![subject, start, end],
-        ),
-        Type::Str,
-        None,
-    );
-    ctx.owned_member_reads.insert(eid);
-    Some(Operand::Value(v))
-}
-
-/// `parseInt(m[k], radix)` over a record binding, from `lower_parse_int`
-/// — which both spellings of the callee share, and which only gets the
-/// call once the name is known to still mean the builtin (a module
-/// writing the global never reaches it). The group is parsed in place
-/// from the subject's span:
-/// no Str is cut for it and none is dropped after. Order is the array
-/// lane's: the read and its miss guard, the radix, the extra
-/// arguments. A group that did not participate is the value
-/// `undefined`, so the kernel parses the string `"undefined"` under
-/// the radix given — NaN below radix 31, a number from there on.
-pub(crate) fn try_parse_int(ctx: &mut LowerCtx<'_>, args: &[ExprId]) -> Option<Operand> {
-    let (rec, m, k) = record_index(ctx, args[0])?;
-    emit_hit_guard(ctx, m);
-    let (start, end) = load_span(ctx, rec, k);
-    let subject = load_subject(ctx, rec);
-    let radix_undef = args.len() >= 2
-        && matches!(
-            ctx.expr_types.get(&args[1]),
-            Some(crate::check::Type::Undefined)
-        );
-    let r = if args.len() >= 2 && !radix_undef {
-        let raw_r = ctx.lower_expr(args[1]);
-        crate::ssa_lower_parse_int_radix::to_int32(ctx, args[1], raw_r)
-    } else {
-        Operand::ConstI64(0)
-    };
-    for &a in args.iter().skip(2) {
-        let _ = ctx.lower_expr(a);
-    }
-    let v = ctx.f.append_inst(
-        ctx.cur_block,
-        InstKind::Call(
-            ctx.intrinsics.exec_record.num_parse_int_span,
-            vec![subject, start, end, r],
-        ),
-        Type::F64,
-        None,
-    );
-    Some(Operand::Value(v))
-}
-
-fn load_span(ctx: &mut LowerCtx<'_>, rec: ExecRecord, k: u32) -> (Operand, Operand) {
-    let at = |ctx: &mut LowerCtx<'_>, off: u64| {
-        let v = ctx.f.append_inst(
-            ctx.cur_block,
-            InstKind::Load(Type::I64, Operand::Value(rec.buf), off),
-            Type::I64,
-            None,
-        );
-        Operand::Value(v)
-    };
-    let base = 16 * u64::from(k);
-    (at(ctx, base), at(ctx, base + 8))
-}
-
-fn load_subject(ctx: &mut LowerCtx<'_>, rec: ExecRecord) -> Operand {
-    let v = ctx.f.append_inst(
-        ctx.cur_block,
-        InstKind::Load(Type::Str, Operand::Value(rec.subject_slot), 0),
-        Type::Str,
-        None,
-    );
-    Operand::Value(v)
-}
-
-/// The array lane's null guard for a read through `m`: a miss raises
-/// the TypeError `null[0]` does, whatever the checker narrowed.
-fn emit_hit_guard(ctx: &mut LowerCtx<'_>, m: ExprId) {
-    let hit = ctx.lower_expr(m);
-    let miss = ctx.cmp(IPred::Eq, hit, Operand::ConstI64(0));
-    let fid = ctx.intrinsics.arr_null_check;
-    emit_cold_throw(ctx, miss, fid, |_| Operand::ConstPtrNull);
-}
-
-/// When `cond`, call the guard kernel `fid` on `arg` — which records
-/// the throw — and propagate it; the hot path branches around.
-fn emit_cold_throw(
-    ctx: &mut LowerCtx<'_>,
-    cond: Operand,
-    fid: FuncId,
-    arg: impl FnOnce(&mut LowerCtx<'_>) -> Operand,
-) {
-    let cold = ctx.f.add_block();
-    let cont = ctx.f.add_block();
-    let cur = ctx.cur_block;
-    ctx.f.set_term(
-        cur,
-        Terminator::CondBr {
-            cond,
-            then_blk: cold,
-            else_blk: cont,
-        },
-    );
-    ctx.cur_block = cold;
-    let arg = arg(ctx);
-    ctx.f
-        .append_void(ctx.cur_block, InstKind::Call(fid, vec![arg]));
-    ctx.emit_throw_check(None);
-    let end = ctx.cur_block;
-    ctx.f.set_term(end, Terminator::Br(cont));
-    ctx.cur_block = cont;
 }

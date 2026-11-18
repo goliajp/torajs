@@ -129,9 +129,6 @@ pub(crate) fn emit_map_for_each(
         boxed_fn,
     };
     emit_walk_call(ctx, args[0], &walk, [v_arg, Operand::Value(k_box), recv_op]);
-    // §24.1.3.9 / §24.2.3.6 step 8.a.iii ReturnIfAbrupt — a throwing
-    // callback ends the walk (previously the loop swallowed it).
-    ctx.emit_throw_check(known_fid);
     ctx.f.set_term(ctx.cur_block, Terminator::Br(header_blk));
 
     ctx.cur_block = after_blk;
@@ -154,7 +151,12 @@ pub(crate) struct WalkCall {
 }
 
 /// One visit's call of a Map / Set walk's callback `cb` with `spec`, the
-/// (value, key, receiver) list.
+/// (value, key, receiver) list, followed by its throw check.
+///
+/// §24.1.3.5 step 5.d / §24.2.3.6 step 8.a.iii ReturnIfAbrupt: a throwing
+/// callback ends the walk. The check comes before the discarded result is
+/// released: a callback that threw returned a sentinel the caller does not
+/// own, so only the normal path releases it.
 pub(crate) fn emit_walk_call(ctx: &mut LowerCtx<'_>, cb: ExprId, w: &WalkCall, spec: [Operand; 3]) {
     let sig_skip = usize::from(w.this_arg.is_some());
     let mut cb_args = spec.to_vec();
@@ -175,6 +177,7 @@ pub(crate) fn emit_walk_call(ctx: &mut LowerCtx<'_>, cb: ExprId, w: &WalkCall, s
         let r = crate::ssa_lower_call_arr_ho_loop::emit_argv_face_call(
             ctx, &w.fn_val, w.fn_ty, cb_args, sig_skip, 3,
         );
+        ctx.emit_throw_check(w.known_fid);
         crate::ssa_lower_call_arr_ho_loop::release_discarded(ctx, r);
         return;
     }
@@ -196,6 +199,7 @@ pub(crate) fn emit_walk_call(ctx: &mut LowerCtx<'_>, cb: ExprId, w: &WalkCall, s
         Some(fid) => ctx.call_fn_value_devirt(fid, fn_val, fn_ty, cb_args, sig_skip, 3),
         None => call_hof_cb(ctx, fn_val, fn_ty, cb_args, w.this_arg.as_ref(), 3),
     };
+    ctx.emit_throw_check(w.known_fid);
     crate::ssa_lower_call_arr_ho_loop::release_discarded(ctx, r);
 }
 

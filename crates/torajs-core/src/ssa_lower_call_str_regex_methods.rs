@@ -32,11 +32,13 @@ use crate::ssa_lower_call_str_regex_emit::{
 /// else is a literal search over `ToString(searchValue)`.
 ///
 /// `functional` picks the callback twin, whose extra operands are the
-/// callback's own declared capture count and the `(position, string)`
+/// callback's own declared capture count, the `(position, string)`
 /// tail flag — always 0 here, since the gate admits only all-`string`
-/// signatures (see the caller).
+/// signatures (see the caller) — and the walk mode a RegExp pattern
+/// takes, judged on `recv` and the pattern as the typed lane judges.
 fn emit_replace_any_slot(
     ctx: &mut LowerCtx<'_>,
+    recv: ExprId,
     recv_op: Operand,
     args: &[ExprId],
     name: &str,
@@ -56,6 +58,9 @@ fn emit_replace_any_slot(
             Type::Closure(sig_id) => ctx.fn_sigs[sig_id.0 as usize].0.len().saturating_sub(1),
             _ => 0,
         };
+        use crate::ssa_lower_call_str_regex_emit::replace_hold;
+        let hold_subject = replace_hold::callback_may_release(ctx, recv);
+        let mode = replace_hold::walk_mode(ctx, args[0], hold_subject);
         (
             ctx.intrinsics.str_replace_any_pattern_fn,
             vec![
@@ -65,6 +70,7 @@ fn emit_replace_any_slot(
                 Operand::ConstI64(n_caps as i64),
                 Operand::ConstI64(0),
                 all,
+                Operand::ConstI64(mode),
             ],
         )
     } else {
@@ -436,7 +442,7 @@ pub(crate) fn try_lower(
         let result = if replace_any_dyn_lane {
             emit_replace_any_dyn(ctx, recv_op, args, &name)
         } else {
-            emit_replace_any_slot(ctx, recv_op, args, &name, replace_any_fn_lane)
+            emit_replace_any_slot(ctx, obj, recv_op, args, &name, replace_any_fn_lane)
         };
         if recv_is_view {
             ctx.emit_drop_value(recv_op, Type::Str);
