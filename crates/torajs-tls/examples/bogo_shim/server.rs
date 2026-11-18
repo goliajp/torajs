@@ -77,7 +77,15 @@ pub fn run_server(f: &Flags, sock: TcpStream, loaded: &[Loaded]) -> Result<(), F
         }
         credentials.push(credential);
     }
-    let alpn: Vec<&[u8]> = f.select_alpn.iter().map(Vec::as_slice).collect();
+    // a server that refuses every protocol fails the handshake with
+    // no_application_protocol, the property -reject-alpn tests; the crate
+    // has one path to that alert, no protocol in common, which a name no
+    // client lists takes
+    let alpn: Vec<&[u8]> = if f.reject_alpn {
+        vec![&[0u8][..]]
+    } else {
+        f.select_alpn.iter().map(Vec::as_slice).collect()
+    };
     let mut config = ServerConfig::from_credentials(&credentials)?.with_alpn(&alpn)?;
     if !f.groups.is_empty() {
         config = config.with_groups(&f.groups)?;

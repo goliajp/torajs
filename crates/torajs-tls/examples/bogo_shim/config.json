@@ -559,6 +559,9 @@
     "TLS-HintMismatch-*": "handshake hints and split handshakes (-on-shim / -on-handshaker, SSL_request_handshake_hints) are a BoringSSL feature; this crate has no handshaker"
   },
   "ErrorMap": {
+    ":NO_APPLICATION_PROTOCOL:": [
+      "NoApplicationProtocol"
+    ],
     ":DIGEST_CHECK_FAILED:": [
       "BadFinished"
     ],
