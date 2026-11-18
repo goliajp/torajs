@@ -105,14 +105,18 @@ pub(super) fn roots(ast: &Ast, fns: &HashSet<String>) -> Vec<String> {
 /// declared return (an array, a field, a builtin's callback), whose
 /// callers read that return; retyping it would take the function out
 /// of the slot. A closure that initializes a binding with no annotation
-/// is called by name when every read of that binding is a call.
+/// is called by name when every read of that binding is a call, and
+/// one that is itself the callee of a call (`((): string => v)()`)
+/// flows nowhere else. A closure of the same function that is neither
+/// counts as a value.
 fn called_by_name_only(ast: &Ast, slot_values: &HashSet<ExprId>) -> HashSet<String> {
-    let mut callees: HashSet<ExprId> = slot_values.clone();
+    let mut direct: HashSet<ExprId> = HashSet::new();
     for e in &ast.exprs {
         if let Expr::Call { callee, .. } = e {
-            callees.insert(*callee);
+            direct.insert(*callee);
         }
     }
+    let callees: HashSet<ExprId> = slot_values.union(&direct).copied().collect();
     // closure → the bindings it initializes
     let mut bound: HashMap<ExprId, String> = HashMap::new();
     crate::ast::walk_stmts(&ast.stmts, &mut |s| {
@@ -140,6 +144,9 @@ fn called_by_name_only(ast: &Ast, slot_values: &HashSet<ExprId>) -> HashSet<Stri
             }
             Expr::Closure { fn_name, .. } => match bound.get(&eid) {
                 Some(b) => names.entry(fn_name).or_default().push(b),
+                None if direct.contains(&eid) => {
+                    called.insert(fn_name.as_str());
+                }
                 None => {
                     values.insert(fn_name.as_str());
                 }
