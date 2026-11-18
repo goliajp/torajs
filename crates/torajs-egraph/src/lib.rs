@@ -186,6 +186,13 @@ pub fn transform_module(mut module: Module) -> Module {
     // Part of the lowering, so no off switch.
     pass_timer::timed("SUSPEND_SPLIT", || suspend_split::split_module(&mut module));
     pipeline_scalar::promote_and_expand(&mut module);
+    // A concat whose result is only measured and dropped becomes the
+    // sum of its operands' lengths, the kernel kept on a cold arm for
+    // the RangeError past the length bound. Before int_entry and the
+    // interval analysis, which then see the sum, and before
+    // concat_num_fuse and str_append, which would claim the pair as an
+    // append. `TORAJS_CONCAT_LEN_OFF=1` skips.
+    gated_pass("CONCAT_LEN", &mut module, concat_len::fold_concat_lens);
     // `TORAJS_FN_INT_CLONE_OFF=1` skips (bisect gate).
     let clones = gated_pass("FN_INT_CLONE", &mut module, fn_int_clone::clone_functions)
         .map_or_else(Vec::new, |s| s.clones);

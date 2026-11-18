@@ -16,9 +16,8 @@
 //! whose readers all widen it, a `str_drop`, or a `copy` into another
 //! such cell, and every def of it is a concat or a `copy` from one:
 //! the group closed under those copies is rewritten together, each
-//! copy of a cell becoming a copy of its length. That is the shape
-//! the loop versions leave — an integer loop's overflow bail hands
-//! its concat to the float loop's cell, which drops it. The drops may
+//! copy of a cell becoming a copy of its length (`let s = a + b;
+//! if (c) s = d + e; s.length` makes one). The drops may
 //! sit anywhere after the concat (a loop drops at its latch, one per
 //! exit); the slow arm drops right after the kernel instead, which
 //! nothing can tell apart since nothing reads the cell. Each length
@@ -36,7 +35,10 @@
 //! head cannot measure by loading. Lengths are each at most `MAX`, so
 //! the i64 sum cannot wrap.
 //!
-//! Before concat_num_fuse and str_append, which would otherwise claim
+//! Runs before int_entry and the interval analysis, so the loop is
+//! versioned and its ranges read with the sum already in place (the
+//! diamond's bound constant then leaves the loop with the others), and
+//! before concat_num_fuse and str_append, which would otherwise claim
 //! the concat for an append. `TORAJS_CONCAT_LEN_OFF=1` skips,
 //! `TORAJS_CONCAT_LEN_STATS=1` counts.
 
