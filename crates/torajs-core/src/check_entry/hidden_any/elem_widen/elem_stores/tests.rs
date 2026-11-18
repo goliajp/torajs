@@ -16,7 +16,7 @@ fn asked(src: &str) -> HashMap<String, String> {
     let ast = parse(src);
     let (types, _) = crate::check_entry::collect_types_and_errors(&ast);
     let mut asks = HashMap::new();
-    super::extend(&ast, &types, &mut asks, &super::Stores::on());
+    super::extend(&ast, &types, &mut asks, &super::Stores::on(), None);
     (ast.stmts.iter())
         .filter_map(|s| match s {
             Stmt::LetDecl { name, init, .. } => Some((name.clone(), asks.get(init)?.clone())),

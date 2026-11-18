@@ -35,15 +35,17 @@ use super::{Stores, Widen, flow, is_scalar};
 use crate::ast::{Ast, Expr, ExprId};
 use crate::check::Type;
 use calls::{Item, Items, Store, Uses};
+pub(in crate::check_entry) use laid::Laid;
 use sources::{sourced, spread_reads};
 
 /// The arrays an element store hands a value their lane has no word
-/// for: (the read of the array, its element type, how far it widens).
+/// for: (the read of the array, its element type, how far it widens,
+/// whether the element was declared nullable).
 fn wants(
     ast: &Ast,
     types: &HashMap<ExprId, Type>,
     uses: &mut Uses<'_>,
-) -> Vec<(ExprId, Type, Widen)> {
+) -> Vec<(ExprId, Type, Widen, bool)> {
     let mut out = Vec::new();
     for e in &ast.exprs {
         let store = match e {
@@ -72,7 +74,7 @@ fn wants(
             t => (t.clone(), false),
         };
         if matches!(el, Type::Null | Type::Undefined) {
-            out.extend(nullish_alone(ast, types, values).map(|(el, w)| (obj, el, w)));
+            out.extend(nullish_alone(ast, types, values).map(|(el, w)| (obj, el, w, false)));
             continue;
         }
         let scalar = is_scalar(&el);
@@ -90,7 +92,7 @@ fn wants(
             })
             .max();
         if let Some(w) = w {
-            out.push((obj, el, w));
+            out.push((obj, el, w, nullable));
         }
     }
     out
@@ -160,12 +162,15 @@ fn stored_type<'t>(ast: &Ast, types: &'t HashMap<ExprId, Type>, v: Item) -> Opti
 /// Widen every binding holding an array an element store hands a
 /// value its lane has no word for ([`wants`]), when each of them may
 /// take the wider annotation and gets its array from an array literal
-/// or another of them; true when one was new or widened further.
+/// or another of them; true when one was new or widened further. With
+/// the round `laid` out, a widening that changes nothing the next
+/// round would check ([`laid::settled`]) is taken but not counted.
 pub(super) fn extend(
     ast: &Ast,
     types: &HashMap<ExprId, Type>,
     asks: &mut HashMap<ExprId, String>,
     stores: &Stores,
+    laid: Option<Laid<'_>>,
 ) -> bool {
     let mut uses = Uses::new(ast);
     let wants = wants(ast, types, &mut uses);
@@ -176,7 +181,8 @@ pub(super) fn extend(
     let uses = uses.into_map();
     let edges = flow::alias_edges(ast, &decls, &uses);
     let mut grew = false;
-    for (read, el, w) in wants {
+    for (read, el, w, nullable) in wants {
+        let string = el == Type::String;
         let ann = match w {
             Widen::Any => "any[]".to_string(),
             Widen::Nullish => crate::check_type_to_ann::type_to_value_ann(&Type::Array(Box::new(
@@ -198,14 +204,19 @@ pub(super) fn extend(
             continue;
         }
         stores.widen(&held);
+        let settled = w == Widen::Any
+            && string
+            && !nullable
+            && laid.is_some_and(|l| laid::settled(ast, &uses, &held, l));
         for d in held {
-            grew |= flow::ask(asks, d, ann.clone());
+            grew |= flow::ask(asks, d, ann.clone()) && !settled;
         }
     }
     grew
 }
 
 mod calls;
+mod laid;
 mod sources;
 
 #[cfg(test)]

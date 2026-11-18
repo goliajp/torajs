@@ -32,6 +32,7 @@ use crate::ast::{Ast, Expr, ExprId, Stmt};
 use crate::check_entry::{Refused, Round, check_round, collect_types_and_errors};
 
 mod elem_stores;
+pub(super) use elem_stores::Laid;
 mod flow;
 mod scope;
 use crate::check::{Nullish, Type};
@@ -101,12 +102,15 @@ enum Widen {
 /// Add to `asked` the initializer of every binding that a store hands
 /// an array literal whose elements do not all fit its element type,
 /// with the annotation it takes; true when one was new or widened
-/// further. `types` are the types of the round.
+/// further. `types` are the types of the round, and `laid` its width
+/// table and program when the round checked (an element store's
+/// widening that changes nothing then asks for no round, [`elem_stores`]).
 pub(super) fn extend(
     ast: &Ast,
     types: &HashMap<ExprId, Type>,
     asked: &mut HashMap<ExprId, String>,
     stores: &Stores,
+    laid: Option<Laid<'_>>,
 ) -> bool {
     let mut grew = false;
     for (init, stored) in scope::stores(ast) {
@@ -143,7 +147,7 @@ pub(super) fn extend(
         };
         grew |= flow::ask(asked, init, ann);
     }
-    grew |= elem_stores::extend(ast, types, asked, stores);
+    grew |= elem_stores::extend(ast, types, asked, stores, laid);
     grew | flow::follow(ast, asked)
 }
 
@@ -155,7 +159,7 @@ fn extend_refused(
     asked: &mut HashMap<ExprId, String>,
     stores: &Stores,
 ) -> bool {
-    let literals = extend(ast, types, asked, stores);
+    let literals = extend(ast, types, asked, stores, None);
     let refused = flow::refused(ast, types, asked);
     literals | refused | flow::follow(ast, asked)
 }
