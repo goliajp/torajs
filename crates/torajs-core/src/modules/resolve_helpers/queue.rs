@@ -20,6 +20,7 @@ pub(in crate::modules) fn queue_nested_import(
     deferred: bool,
     conditions: &[&str],
 ) -> Result<(), String> {
+    crate::modules::bench_alias::bench_alias_names(source, &named, default.is_some())?;
     let path = resolve_path(dir, source, conditions)?;
     work.push_back(WorkItem {
         deferred,

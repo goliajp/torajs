@@ -128,6 +128,7 @@ pub(super) fn queue_reexport(
     ledger: &mut RequestLedger<'_>,
     conditions: &[&str],
 ) -> Result<(), String> {
+    super::bench_alias::bench_alias_names(lib_source, lib_named, false)?;
     let path = resolve_path(target_dir, lib_source, conditions)?;
     if lib_named.is_empty() {
         // `export {} from "m"` — nothing to forward, but m is still a
@@ -260,6 +261,7 @@ pub(super) fn queue_side_effect_reexport(
     ledger: &mut RequestLedger<'_>,
     conditions: &[&str],
 ) -> Result<(), String> {
+    super::bench_alias::bench_alias_names(lib_source, lib_named, false)?;
     let path = resolve_path(target_dir, lib_source, conditions)?;
     work.push_back(WorkItem::side_effect(path.clone()));
     queue_indirect_export_checks(work, &path, lib_named, &HashSet::new(), ledger);

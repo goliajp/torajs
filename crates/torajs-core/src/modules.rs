@@ -122,6 +122,7 @@ pub fn builtin_source_pieces(name: &str) -> Option<&'static [&'static str]> {
 
 mod ambient_class;
 mod assemble;
+mod bench_alias;
 mod cjs;
 pub(crate) mod dead_lib_exprs;
 mod declaration;

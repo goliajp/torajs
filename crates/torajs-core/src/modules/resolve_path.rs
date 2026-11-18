@@ -148,6 +148,7 @@ fn find_file(
     };
     if let Some(path) = (super::load_builtin::internal_module_path(base_dir, source))
         .or_else(|| super::load_builtin::tr_module_path(source))
+        .or_else(|| super::bench_alias::bench_alias_path(source))
     {
         return if text { Err(no_text()) } else { Ok(Some(path)) };
     }

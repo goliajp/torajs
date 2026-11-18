@@ -79,6 +79,11 @@ pub fn with_test_patterns<R>(patterns: &TestPatterns, f: impl FnOnce() -> R) -> 
     f()
 }
 
+/// Whether the build resolving now on this thread is `tr bench`'s.
+pub(super) fn bench_build() -> bool {
+    CURRENT.with(|c| c.borrow().bench)
+}
+
 /// The header of `__left_out` in the `test` module's source.
 const LEFT_OUT: &str = "function __left_out(parent: __TestNode, t: __TestNode): boolean {";
 
