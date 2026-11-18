@@ -44,8 +44,19 @@ pub struct Flags {
     pub key_update: bool,
     pub key_update_before_read: bool,
     pub read_size: usize,
+    /// `-verify-peer`: ask the peer for a certificate; a server lets a
+    /// client send none.
     pub verify_peer: bool,
+    /// `-require-any-client-certificate`: a server refuses a client that
+    /// sends no certificate.
+    pub require_client_cert: bool,
     pub verify_fail: bool,
+    /// `-use-custom-verify-callback`: BoringSSL's callback that replaces
+    /// the chain check, which refuses with another alert.
+    pub custom_verify: bool,
+    /// `-expect-peer-cert-file`: the PEM chain a server must have
+    /// received, end entity first.
+    pub expect_peer_cert_file: Option<String>,
     pub expect_curve_id: Option<u16>,
     pub expect_peer_signature: Option<u16>,
     pub expect_cipher_aes: Option<u16>,
@@ -57,6 +68,13 @@ pub struct Flags {
     pub export_len: usize,
     pub export_label: Vec<u8>,
     pub export_context: Vec<u8>,
+}
+
+impl Flags {
+    /// Whether a server asks the client for a certificate.
+    pub fn client_auth(&self) -> bool {
+        self.verify_peer || self.require_client_cert
+    }
 }
 
 /// How the command line reads.
@@ -98,21 +116,18 @@ fn parse_inner(args: &[Vec<u8>]) -> Result<Option<Flags>, Parsed> {
                 .ok_or_else(|| Parsed::Malformed(format!("{flag} needs a value")))
         };
         match flag.as_str() {
-            "-host-name"
-            | "-advertise-alpn"
-            | "-verify-prefs"
-            | "-trust-cert"
-            | "-verify-peer"
-            | "-verify-fail"
-            | "-use-custom-verify-callback"
-            | "-expect-peer-signature-algorithm" => {
+            "-host-name" | "-advertise-alpn" => {
                 client_only.get_or_insert_with(|| flag.clone());
             }
             "-cert-file"
             | "-key-file"
             | "-select-alpn"
             | "-decline-alpn"
-            | "-expect-server-name" => {
+            | "-expect-server-name"
+            | "-require-any-client-certificate"
+            | "-use-client-ca-list"
+            | "-expect-peer-cert-file"
+            | "-server-preference" => {
                 server_only.get_or_insert_with(|| flag.clone());
             }
             _ => {}
@@ -207,10 +222,26 @@ fn parse_inner(args: &[Vec<u8>]) -> Result<Option<Flags>, Parsed> {
             "-key-update-before-read" => f.key_update_before_read = true,
             "-read-size" => f.read_size = int(&flag, value()?)?,
             "-verify-peer" => f.verify_peer = true,
+            "-require-any-client-certificate" => f.require_client_cert = true,
             "-verify-fail" => f.verify_fail = true,
             // BoringSSL's custom verify callback replaces the chain check,
-            // as the shim's verifier always does
-            "-use-custom-verify-callback" => {}
+            // as the shim's verifier always does; it refuses with another
+            // alert
+            "-use-custom-verify-callback" => f.custom_verify = true,
+            // with no list, or an empty one, BoringSSL sends no
+            // certificate_authorities, and this server never sends it
+            "-use-client-ca-list" => {
+                if !matches!(value()?, b"<NULL>" | b"<EMPTY>") {
+                    return Err(unimplemented(&flag));
+                }
+            }
+            "-expect-peer-cert-file" => {
+                f.expect_peer_cert_file = Some(text(&flag, value()?)?.to_owned());
+            }
+            // the server already picks its cipher suite and ALPN protocol
+            // in its own order, and its group in its own order among those
+            // the client sent a key share for
+            "-server-preference" => {}
             "-resume-count" => {
                 if int::<u32>(&flag, value()?)? != 0 {
                     return Err(unimplemented(&flag));
@@ -237,8 +268,15 @@ fn parse_inner(args: &[Vec<u8>]) -> Result<Option<Flags>, Parsed> {
     }
     // a peer verified against the given anchor could be refused for not
     // chaining to it, which a verifier accepting every chain never checks
-    if trust_cert && f.verify_peer && !f.verify_fail {
+    // a server reads the anchor and drops it: BoringSSL's test callbacks
+    // replace the chain check there and never consult it
+    if !f.server && trust_cert && f.verify_peer && !f.verify_fail {
         return Err(unimplemented("-trust-cert"));
+    }
+    // a server that asks for no certificate has no CertificateRequest to
+    // list the schemes in
+    if f.server && !f.client_auth() && !f.verify_prefs.is_empty() {
+        return Err(unimplemented("-verify-prefs"));
     }
     if f.read_size == 0 {
         return Err(Parsed::Malformed("-read-size 0".into()));
@@ -249,3 +287,7 @@ fn parse_inner(args: &[Vec<u8>]) -> Result<Option<Flags>, Parsed> {
 fn unimplemented(flag: &str) -> Parsed {
     Parsed::Unimplemented(flag.to_owned())
 }
+
+#[cfg(test)]
+#[path = "flags_tests.rs"]
+mod tests;

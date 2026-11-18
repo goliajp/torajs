@@ -540,7 +540,8 @@
       "IllegalParameter"
     ],
     ":PEER_DID_NOT_RETURN_A_CERTIFICATE:": [
-      "DecodeError"
+      "DecodeError",
+      "CertificateRequired"
     ],
     ":PARSE_TLSEXT:": [
       "DecodeError"
@@ -607,7 +608,9 @@
       "IllegalParameter"
     ],
     ":CERTIFICATE_VERIFY_FAILED:": [
-      "Certificate(UnknownIssuer)"
+      "Certificate(UnknownIssuer)",
+      "CertificateRejected(HandshakeFailure)",
+      "CertificateRejected(CertificateUnknown)"
     ],
     ":BAD_ALERT:": [
       "DecodeError"

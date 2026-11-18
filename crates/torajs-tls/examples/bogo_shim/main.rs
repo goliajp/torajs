@@ -39,7 +39,7 @@ use torajs_tls::client::{
     self, ClientConfig, ClientHello, DnsName, KeyUpdateRequest, ServerCertVerifier, ServerCheck,
 };
 use torajs_tls::torajs_x509::{self, Cert, ServerName, UnixTime};
-use torajs_tls::{MIN_BUFFER_LEN, SignatureScheme};
+use torajs_tls::{AlertDescription, MIN_BUFFER_LEN, SignatureScheme};
 
 const UNIMPLEMENTED: u8 = 89;
 
@@ -93,6 +93,26 @@ impl ServerCertVerifier for ShimVerifier {
             Ok(())
         }
     }
+}
+
+/// The refusal of BoringSSL's test callbacks under `-verify-fail`: its
+/// X.509 callback sets `X509_V_ERR_APPLICATION_VERIFICATION`, which it
+/// answers with `handshake_failure`; its custom callback returns
+/// `ssl_verify_invalid`, answered with `certificate_unknown`.
+fn refusal(custom: bool) -> torajs_tls::Rejection {
+    let alert = if custom {
+        AlertDescription::CertificateUnknown
+    } else {
+        AlertDescription::HandshakeFailure
+    };
+    torajs_tls::Rejection::with_alert(alert).expect("an error alert")
+}
+
+fn now() -> Result<UnixTime, Failure> {
+    let since = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_err(|e| Failure::Shim(e.to_string()))?;
+    Ok(UnixTime::from_secs(since.as_secs()))
 }
 
 struct OsEntropy(File);
@@ -166,13 +186,10 @@ fn run_client(f: &Flags, sock: TcpStream) -> Result<(), Failure> {
     let mut entropy = OsEntropy(File::open("/dev/urandom")?);
     let hello = ClientHello::new(config, &mut entropy)?;
 
-    let now = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map_err(|e| Failure::Shim(e.to_string()))?;
     let verifier = ShimVerifier {
         refuse: f.verify_fail && f.verify_peer,
     };
-    let mut check = ServerCheck::new(verifier, UnixTime::from_secs(now.as_secs()));
+    let mut check = ServerCheck::new(verifier, now()?);
     if f.host_name.is_none() {
         let loopback = ServerName::try_from("127.0.0.1").map_err(torajs_tls::Error::Certificate)?;
         check = check.with_server_name(loopback);
@@ -195,7 +212,7 @@ fn run_client(f: &Flags, sock: TcpStream) -> Result<(), Failure> {
 fn drive<C: Endpoint>(
     link: &mut Link<C>,
     f: &Flags,
-    check_side: fn(&C, &Flags) -> Result<(), Failure>,
+    check_side: impl Fn(&C, &Flags) -> Result<(), Failure>,
 ) -> Result<(), Failure> {
     while link.conn.is_handshaking() {
         if !link.exchange()? {

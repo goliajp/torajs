@@ -5,6 +5,7 @@ use std::io::{self, Read, Write};
 use std::net::TcpStream;
 
 use torajs_tls::client::{KeyUpdateRequest, ServerCertVerifier};
+use torajs_tls::server::ClientAuth;
 use torajs_tls::torajs_crypto::cpu::{CpuFeatures, Feature};
 use torajs_tls::{CipherSuite, Error, NamedGroup, client, server};
 
@@ -132,7 +133,7 @@ macro_rules! endpoint {
 }
 
 endpoint!(['c, 'b, V: ServerCertVerifier] client::Connection<'c, 'b, V>);
-endpoint!(['c, 'b] server::Connection<'c, 'b>);
+endpoint!(['c, 'b, A: ClientAuth] server::Connection<'c, 'b, A>);
 
 pub struct Link<C> {
     pub conn: C,
