@@ -7,7 +7,7 @@
 mod value;
 
 use torajs_tls::{NamedGroup, SignatureScheme};
-use value::{alpn_list, int, text};
+use value::{alpn_list, int, signing_prefs, text};
 
 /// TLS 1.3 as the runner spells versions.
 pub const TLS13: u16 = 0x0304;
@@ -34,6 +34,8 @@ pub struct Flags {
     pub expect_version: Option<u16>,
     pub expect_cipher: Option<u16>,
     pub verify_prefs: Vec<SignatureScheme>,
+    /// `-signing-prefs`, in order: the schemes a server signs with.
+    pub signing_prefs: Vec<SignatureScheme>,
     /// `-curves`, in order: the groups offered, the first with the key
     /// share.
     pub groups: Vec<NamedGroup>,
@@ -104,6 +106,7 @@ fn parse_inner(args: &[Vec<u8>]) -> Result<Option<Flags>, Parsed> {
         ..Flags::default()
     };
     let mut trust_cert = false;
+    let mut signing_codes = Vec::new();
     // the first flag seen that means something on one side only
     let mut client_only: Option<String> = None;
     let mut server_only: Option<String> = None;
@@ -127,7 +130,8 @@ fn parse_inner(args: &[Vec<u8>]) -> Result<Option<Flags>, Parsed> {
             | "-require-any-client-certificate"
             | "-use-client-ca-list"
             | "-expect-peer-cert-file"
-            | "-server-preference" => {
+            | "-server-preference"
+            | "-signing-prefs" => {
                 server_only.get_or_insert_with(|| flag.clone());
             }
             _ => {}
@@ -188,6 +192,7 @@ fn parse_inner(args: &[Vec<u8>]) -> Result<Option<Flags>, Parsed> {
                     SignatureScheme::from_code(code).ok_or_else(|| unimplemented(&flag))?;
                 f.verify_prefs.push(scheme);
             }
+            "-signing-prefs" => signing_codes.push(int(&flag, value()?)?),
             "-curves" => {
                 let code = int(&flag, value()?)?;
                 let group = NamedGroup::from_code(code).ok_or_else(|| unimplemented(&flag))?;
@@ -263,6 +268,7 @@ fn parse_inner(args: &[Vec<u8>]) -> Result<Option<Flags>, Parsed> {
     {
         return Err(unimplemented(&flag));
     }
+    f.signing_prefs = signing_prefs(&signing_codes)?;
     if f.server && (f.cert_file.is_none() || f.key_file.is_none()) {
         return Err(unimplemented("-server without -cert-file and -key-file"));
     }

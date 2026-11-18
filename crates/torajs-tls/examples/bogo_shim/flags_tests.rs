@@ -121,3 +121,44 @@ fn client_only_flags_on_a_server_are_unimplemented() {
         "-host-name"
     );
 }
+
+#[test]
+fn signing_prefs_keep_their_order() {
+    let f = flags(server(&[
+        "-signing-prefs",
+        "2054",
+        "-signing-prefs",
+        "1027",
+    ]));
+    assert_eq!(
+        f.signing_prefs,
+        [
+            SignatureScheme::RsaPssRsaeSha512,
+            SignatureScheme::EcdsaSecp256r1Sha256
+        ]
+    );
+    assert!(flags(server(&[])).signing_prefs.is_empty());
+}
+
+#[test]
+fn signing_prefs_drop_code_points_the_crate_lacks() {
+    // a scheme of the runner's own and rsa_pkcs1_sha256
+    let f = flags(server(&[
+        "-signing-prefs",
+        "65281",
+        "-signing-prefs",
+        "1025",
+    ]));
+    assert_eq!(f.signing_prefs, [SignatureScheme::RsaPkcs1Sha256]);
+}
+
+#[test]
+fn signing_prefs_left_empty_are_unimplemented() {
+    // Ed25519, then ecdsa_sha1
+    let parsed = server(&["-signing-prefs", "2055", "-signing-prefs", "515"]);
+    assert_eq!(unimplemented(parsed), "-signing-prefs 2055 515");
+    assert_eq!(
+        unimplemented(run(&["-signing-prefs", "2052"])),
+        "-signing-prefs"
+    );
+}

@@ -1,5 +1,7 @@
 //! How the values of flags read.
 
+use torajs_tls::SignatureScheme;
+
 use super::Parsed;
 
 pub fn text<'v>(flag: &str, value: &'v [u8]) -> Result<&'v str, Parsed> {
@@ -26,4 +28,26 @@ pub fn alpn_list(wire: &[u8]) -> Result<Vec<Vec<u8>>, Parsed> {
         rest = &tail[len..];
     }
     Ok(list)
+}
+
+/// `-signing-prefs`, in order, without the code points this crate has no
+/// value for. Dropping one changes no handshake: every kind of key
+/// `SigningKey` reads signs a `CertificateVerify` only with schemes that
+/// have a value, so a dropped scheme could never be chosen. A kind of key
+/// added later needs values for its schemes first, or dropping them would
+/// make the server choose another. A list left with none is
+/// unimplemented, as the configuration takes no empty list.
+pub fn signing_prefs(codes: &[u16]) -> Result<Vec<SignatureScheme>, Parsed> {
+    let prefs: Vec<_> = codes
+        .iter()
+        .filter_map(|&c| SignatureScheme::from_code(c))
+        .collect();
+    if prefs.is_empty() && !codes.is_empty() {
+        let codes: Vec<String> = codes.iter().map(u16::to_string).collect();
+        return Err(Parsed::Unimplemented(format!(
+            "-signing-prefs {}",
+            codes.join(" ")
+        )));
+    }
+    Ok(prefs)
 }

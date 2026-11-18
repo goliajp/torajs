@@ -61,6 +61,9 @@ pub fn run_server(f: &Flags, sock: TcpStream, credential: &Credential) -> Result
     if !f.groups.is_empty() {
         config = config.with_groups(&f.groups)?;
     }
+    if !f.signing_prefs.is_empty() {
+        config = config.with_signing_schemes(&f.signing_prefs)?;
+    }
     let mut entropy = OsEntropy(File::open("/dev/urandom")?);
     let (mut recv, mut send) = (
         vec![0u8; server::RECOMMENDED_BUFFER_LEN],
