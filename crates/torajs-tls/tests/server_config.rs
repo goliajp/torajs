@@ -5,14 +5,16 @@
 mod server;
 
 use server::{
-    CA, CPU, Counter, Kind, P256_CERT, P256_KEY, P384_CERT, RSA_CERT, RSA_KEY, chain, key,
+    Buffers, CA, CPU, Counter, Kind, NOW, P256_CERT, P256_KEY, P384_CERT, RSA_CERT, RSA_KEY, chain,
+    client_config, key, pump,
 };
 use torajs_crypto::rand::{EntropyError, EntropySource};
+use torajs_tls::client::{self, ClientHello, ServerCheck};
 use torajs_tls::server::{
     ClientCheck, Connection, Credential, NoClientAuth, ServerConfig, SigningKey,
 };
 use torajs_tls::{CipherSuite, Error, MIN_BUFFER_LEN, NamedGroup, Rejection, SignatureScheme};
-use torajs_x509::{UnixTime, Verifier};
+use torajs_x509::{Cert, TrustAnchor, UnixTime, Verifier};
 
 #[test]
 fn keys_and_their_schemes() {
@@ -91,6 +93,42 @@ fn a_credential_needs_a_key_usage_that_signs() {
     assert_eq!(
         Credential::new(chain, key(Kind::P256)).err(),
         Some(Error::InvalidConfig)
+    );
+}
+
+#[test]
+fn a_leaf_without_key_usage_signs() {
+    // no key usage extension puts no limit on the key (RFC 5280 §4.2.1.3),
+    // so a CertificateVerify may be made with it
+    const LEAF: &[u8] = include_bytes!("data/server/noku.crt.der");
+    const ROOT: &[u8] = include_bytes!("data/server/noku-ca.crt.der");
+    let key = SigningKey::from_pkcs8_der(include_bytes!("data/server/noku.key.der")).unwrap();
+    let signing: &'static SigningKey = Box::leak(Box::new(key));
+    assert_eq!(Cert::parse(LEAF).unwrap().key_usage(), None);
+    let chain: &'static [&'static [u8]] = &[LEAF];
+    assert!(Credential::new(chain, signing).is_ok());
+    let config = ServerConfig::new(chain, signing).unwrap();
+
+    let anchors = Vec::leak(vec![TrustAnchor::from_cert_der(ROOT).unwrap()]);
+    let hello = ClientHello::new(client_config(), &mut Counter(1)).unwrap();
+    let check = ServerCheck::new(Verifier::new(anchors), NOW);
+    let mut b = Buffers::new();
+    let mut c =
+        client::Connection::new(hello, check, CPU, &mut b.client_recv, &mut b.client_send).unwrap();
+    let mut s = Connection::new(
+        config,
+        &mut Counter(2),
+        CPU,
+        &mut b.server_recv,
+        &mut b.server_send,
+    )
+    .unwrap();
+    pump(&mut c, &mut s).unwrap();
+    assert!(!c.is_handshaking() && !s.is_handshaking());
+    assert_eq!(s.credential_index(), Some(0));
+    assert_eq!(
+        c.peer_signature_scheme(),
+        Some(SignatureScheme::EcdsaSecp256r1Sha256)
     );
 }
 
