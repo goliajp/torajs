@@ -39,8 +39,11 @@ mod fmt_stmt;
 mod fmt_stmt_decls;
 mod fmt_stmt_sigs;
 mod name_guard;
+mod reread_guard;
 
-use crate::ast::{Ast, Stmt};
+use std::collections::HashSet;
+
+use crate::ast::{Ast, ExprId, Stmt};
 use crate::lexer;
 use crate::parser;
 
@@ -190,6 +193,8 @@ struct Formatter<'a> {
     /// the first annotation that cannot be written back: where, and
     /// what carries it
     refused: Option<(u32, String)>,
+    /// every expression node written so far
+    written: HashSet<ExprId>,
 }
 
 impl<'a> Formatter<'a> {
@@ -201,6 +206,7 @@ impl<'a> Formatter<'a> {
             indent: 0,
             pos: 0,
             refused: None,
+            written: HashSet::new(),
         }
     }
 
