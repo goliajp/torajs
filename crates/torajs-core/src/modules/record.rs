@@ -174,6 +174,66 @@ pub(super) fn note(
     }
 }
 
+/// What the link loaded for CommonJS: each module's file, and each
+/// `require` call as its arena index, the file of the code holding it
+/// (`None` for the entry) and the file it loads.
+pub(super) type Required = (Vec<PathBuf>, Vec<(usize, Option<PathBuf>, Option<PathBuf>)>);
+
+/// The records of the CommonJS modules the link loaded, and the
+/// `require` calls as requests of the module holding them; `required`
+/// is read only when the table is built.
+pub(super) fn note_cjs(ast: &mut Ast, required: impl FnOnce() -> Required) {
+    let Some(t) = ast.modules.as_mut() else {
+        return;
+    };
+    let (modules, calls) = required();
+    for path in modules {
+        if !t.records.iter().any(|r| r.path == path) {
+            let form = ModuleForm::Cjs;
+            t.records.push(ModuleRecord {
+                path,
+                form,
+                ..ModuleRecord::default()
+            });
+        }
+    }
+    for (at, holder, to) in calls {
+        // the section standing for a CommonJS file an ES module imports
+        // requires the file itself: the import is the request
+        if holder.is_some() && holder == to {
+            continue;
+        }
+        let k = match holder {
+            None => Some(0),
+            Some(h) => t.records.iter().position(|r| r.path == h),
+        };
+        let Some(r) = k.map(|k| &mut t.records[k]) else {
+            continue;
+        };
+        let specifier = match &ast.exprs[at] {
+            crate::ast::Expr::Call { args, .. } => {
+                match args.first().map(|a| &ast.exprs[a.0 as usize]) {
+                    Some(crate::ast::Expr::String(s)) => s.as_str().map(str::to_string),
+                    _ => None,
+                }
+            }
+            _ => None,
+        };
+        let q = Request {
+            specifier,
+            kind: RequestKind::Require,
+            phase: Phase::Evaluation,
+            attributes: Vec::new(),
+            resolved: to,
+            target: None,
+        };
+        if !r.requested.contains(&q) {
+            r.requested.push(q);
+        }
+    }
+    order(t);
+}
+
 /// Once a walk is over: the walk's evaluation order and components
 /// kept for [`ModuleTable::reconcile`], and the table ordered.
 pub(super) fn settle(ast: &mut Ast, graph: &ModuleGraph) {

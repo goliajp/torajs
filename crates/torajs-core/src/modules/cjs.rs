@@ -226,6 +226,7 @@ fn link_modules(
     let at = (base_dir, entry_path.as_deref());
     let found = (esm, walked.failed);
     let g = collect::collect(ast, (sites, walked.libs), found, at, conditions, files)?;
+    super::record::note_cjs(ast, || required(&g, &walked.esm));
     let track = (g.calls.iter()).any(|(_, _, t)| !matches!(t, Target::Module(_)));
     let dynamic = (g.calls.iter()).any(|(_, _, t)| matches!(t, Target::Dynamic));
     require_esm::rewrite(ast, &g.esm_calls, &walked.esm);
@@ -247,6 +248,20 @@ fn link_modules(
         src.push_str(esm_import::HELPERS);
     }
     declare(ast, g.units, &src)
+}
+
+/// The modules `g` loaded and its `require` calls, the ES modules a
+/// require names among them (`esm`), as the module records read them.
+fn required(g: &collect::Graph, esm: &[(PathBuf, String)]) -> super::record::Required {
+    let holder = |h: usize| h.checked_sub(1).map(|h| g.holder_files[h].clone());
+    let to = |t: &Target| match t {
+        Target::Module(k) => Some(g.paths[*k].clone()),
+        Target::Missing(_) | Target::Dynamic => None,
+    };
+    let calls = (g.calls.iter()).map(|(at, from, t)| (*at, holder(*from), to(t)));
+    let esm_calls = (g.esm_calls.iter())
+        .map(|(at, e, from)| (*at, Some(PathBuf::from(from)), Some(esm[*e].0.clone())));
+    (g.paths.clone(), calls.chain(esm_calls).collect())
 }
 
 /// Rewrite each require call into its module's init call,

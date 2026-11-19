@@ -240,3 +240,42 @@ fn reconcile_compares_the_modules_both_orders_hold() {
     assert_eq!(r.only_table, [PathBuf::from("b")]);
     assert_eq!(r.only_walk, [PathBuf::from("t")]);
 }
+
+#[test]
+fn commonjs_modules_and_their_require_edges() {
+    let main = "import lib from \"./lib.cjs\";\nimport { pick } from \"./esm.ts\";\n\
+                const b = require(\"./b.cjs\");\nconsole.log(lib, b, pick(\"./b.cjs\"));\n";
+    let esm = "export function pick(p: string) {\n  return require(p);\n}\n";
+    let files = [
+        (
+            "lib.cjs",
+            "\"use strict\";\nmodule.exports = require(\"./b.cjs\");\n",
+        ),
+        (
+            "b.cjs",
+            "\"use strict\";\nexports.n = require(\"./gone.cjs\");\n",
+        ),
+        ("esm.ts", esm),
+    ];
+    let (t, dir) = table("cjs", main, &files);
+    for name in ["lib.cjs", "b.cjs"] {
+        assert_eq!(record(&t, &dir, name).form, ModuleForm::Cjs, "{name}");
+    }
+    let requires = |name: &str| -> Vec<(Option<String>, Option<u32>)> {
+        let r = record(&t, &dir, name);
+        (r.requested.iter())
+            .filter(|q| q.kind == RequestKind::Require)
+            .map(|q| (q.specifier.clone(), q.target))
+            .collect()
+    };
+    let b = Some(index(&t, &dir, "b.cjs"));
+    // the import of lib.cjs is its request, not the section standing for it
+    let lib = Some(index(&t, &dir, "lib.cjs"));
+    assert_eq!(t.records[0].requested[0].target, lib);
+    assert_eq!(requires("main.ts"), [(Some("./b.cjs".to_string()), b)]);
+    assert_eq!(requires("lib.cjs"), [(Some("./b.cjs".to_string()), b)]);
+    assert_eq!(requires("b.cjs"), [(Some("./gone.cjs".to_string()), None)]);
+    assert_eq!(requires("esm.ts"), [(None, None)]);
+    let r = t.reconcile();
+    assert!(r.order_agrees && r.only_walk.is_empty(), "{r:?}");
+}
