@@ -77,13 +77,16 @@ pub(crate) unsafe fn grow_data_buffer(arr: *mut u8, new_cap: u64) {
 /// `1 in x` after `x.length = 2` is false and element reads continue to
 /// the prototype digit keys). An Any cell's holes are slot holes: the
 /// new words are fresh, or released by the shrink that left them, so
-/// the hole word goes over them unread and `fill` is not used.
+/// the hole word goes over them unread and `fill` is not used. A
+/// sparse tail has slots only below its extent, so the holes start
+/// there, and the grown cell is dense.
 pub(crate) unsafe fn grow_slots_as_holes(arr: *mut u8, old: u64, new_n: u64, fill: u64) {
     unsafe {
+        let live = crate::layout::arr_live_extent(arr).min(old);
         let head = *(arr.add(ARR_HEAD_OFF) as *const u32) as usize;
         if head > 0 {
             let raw = arr_data(arr);
-            core::ptr::copy(raw.add(head * 8), raw, old as usize * 8);
+            core::ptr::copy(raw.add(head * 8), raw, live as usize * 8);
             *(arr.add(ARR_HEAD_OFF) as *mut u32) = 0;
         }
         let cap = *(arr.add(ARR_CAP_OFF) as *const u32) as u64;
@@ -92,7 +95,8 @@ pub(crate) unsafe fn grow_slots_as_holes(arr: *mut u8, old: u64, new_n: u64, fil
         }
         *(arr.add(ARR_LEN_OFF) as *mut u64) = new_n;
         if (*(arr as *const torajs_rc::HeapHeader)).flags & torajs_rc::FLAG_ARR_ANY != 0 {
-            crate::any_hole::write_slot_holes_raw(arr, old, new_n);
+            crate::any_hole::write_slot_holes_raw(arr, live, new_n);
+            (*(arr as *mut torajs_rc::HeapHeader)).flags &= !torajs_rc::FLAG_ARR_SPARSE_TAIL;
             return;
         }
         let slots = arr_data(arr);
@@ -260,4 +264,33 @@ pub unsafe extern "C" fn __torajs_arr_reserve(arr: *mut u8, new_cap: i64) -> *mu
     }
     unsafe { grow_data_buffer(arr, new_cap as u64) };
     arr
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::transform::{arr_alloc_with, arr_len, data_ptr_raw};
+
+    #[test]
+    fn sparse_tail_regrow_holes_from_the_extent() {
+        unsafe {
+            let arr = arr_alloc_with(2, 2);
+            let h = arr as *mut torajs_rc::HeapHeader;
+            (*h).flags |= torajs_rc::FLAG_ARR_ANY | torajs_rc::FLAG_ARR_SPARSE_TAIL;
+            (data_ptr_raw(arr, 0) as *mut u64).write(7);
+            (data_ptr_raw(arr, 1) as *mut u64).write(8);
+            // a sparse tail shortened past its extent: len 100 over 2 slots
+            *(arr.add(ARR_LEN_OFF) as *mut u64) = 100;
+            grow_slots_as_holes(arr, 100, 200, 0);
+            assert_eq!(arr_len(arr), 200);
+            assert_eq!((*h).flags & torajs_rc::FLAG_ARR_SPARSE_TAIL, 0);
+            assert_ne!((*h).flags & torajs_rc::FLAG_ARR_ANY_HOLEY, 0);
+            assert!(*(arr.add(ARR_CAP_OFF) as *const u32) >= 200);
+            assert_eq!((data_ptr_raw(arr, 0) as *const u64).read(), 7);
+            assert_eq!((data_ptr_raw(arr, 1) as *const u64).read(), 8);
+            for i in 2..200 {
+                assert_eq!((data_ptr_raw(arr, i) as *const u64).read(), 0, "slot {i}");
+            }
+        }
+    }
 }

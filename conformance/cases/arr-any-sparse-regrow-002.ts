@@ -1,0 +1,21 @@
+// the same sequence with heap elements, then writes and a second shrink walk over the range
+const b: any[] = ["a", { k: 1 }, [3]];
+b.length = 4000000000;
+b.length = 40;
+b.length = 64;
+b[45] = "x";
+console.log(b.length, 3 in b, 39 in b, 44 in b, 45 in b, 46 in b, b[45], b[10]);
+console.log(Object.keys(b).join(), b.hasOwnProperty(20));
+let k = "";
+for (const i in b) k += i + ";";
+console.log(k);
+b.length = 3;
+console.log(b.length, JSON.stringify(b));
+b.length = 6;
+console.log(b.length, 3 in b, 5 in b, JSON.stringify(b));
+const d: any[] = [];
+d.length = 4294967295;
+d.length = 10;
+d.length = 20;
+d.push("t");
+console.log(d.length, 0 in d, 19 in d, 20 in d, d[20], Object.keys(d).join());
