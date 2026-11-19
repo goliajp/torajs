@@ -23,13 +23,13 @@ use std::hash::Hash;
 
 use torajs_core::ssa::{FuncId, Function, InstKind, Module, Operand, Terminator, Type, ValueId};
 
-use crate::cmd_build_value_escape_slots::{int_views, slot_types, slot_value};
+use crate::back::value_escape_slots::{int_views, slot_types, slot_value};
 
 /// The first escape found for each tracked key in `funcs`, as a
 /// readable reason. `key_of` picks the tracked types (and keys them);
 /// `sink` names the callees (by id and name) a tracked value may be
 /// handed to.
-pub(crate) fn escapes<'m, K: Copy + Eq + Hash>(
+pub fn escapes<'m, K: Copy + Eq + Hash>(
     module: &'m Module,
     funcs: impl IntoIterator<Item = &'m Function>,
     key_of: impl Fn(Type) -> Option<K>,

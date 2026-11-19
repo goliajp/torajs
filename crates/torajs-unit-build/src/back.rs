@@ -6,7 +6,16 @@ mod extern_relocs;
 pub mod glue;
 mod glue_win64;
 mod glue_x86;
+mod reach_why;
 pub mod regex_entries;
 pub mod reject_stub;
 pub mod synthesize;
+pub mod twin_rows;
+mod twin_rows_judge;
+#[cfg(test)]
+mod twin_rows_tests;
 pub mod units;
+pub mod value_escape;
+mod value_escape_slots;
+#[cfg(test)]
+mod value_escape_tests;

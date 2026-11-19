@@ -9,7 +9,7 @@ use torajs_core::ssa::{
     Operand, StructId, Terminator, Type, ValueId,
 };
 
-use crate::cmd_build_twin_rows::twin_rows_kept;
+use crate::back::twin_rows::twin_rows_kept;
 
 const P: StructId = StructId(0);
 const Q: StructId = StructId(1);
@@ -161,7 +161,7 @@ fn self_boxing_twin(main_boxes: bool) -> (Module, usize) {
 
 #[test]
 fn a_twin_boxing_its_own_receiver_keeps_no_row_by_itself() {
-    use crate::cmd_build_twin_rows::rows_reached;
+    use crate::back::twin_rows::rows_reached;
     let (m, twin) = self_boxing_twin(false);
     let (kept, live) = rows_reached(&m, &[]);
     assert_eq!(kept, vec![false]);
@@ -178,7 +178,7 @@ fn a_twin_boxing_its_own_receiver_keeps_no_row_by_itself() {
 /// instances leave, and a re-bound method face reaches its twin.
 #[test]
 fn a_row_without_field_metadata_keeps_its_twin() {
-    use crate::cmd_build_twin_rows::rows_reached;
+    use crate::back::twin_rows::rows_reached;
     let (mut m, twin) = self_boxing_twin(false);
     m.class_layouts[0].field_metadata.clear();
     let (kept, live) = rows_reached(&m, &[]);
@@ -191,7 +191,7 @@ fn a_row_without_field_metadata_keeps_its_twin() {
 /// appends nothing.
 #[test]
 fn a_dropped_twin_column_points_at_the_reject_stub() {
-    use crate::cmd_build_twin_rows::replacements;
+    use crate::back::twin_rows::replacements;
     use torajs_codegen::isa::Arm64;
     use torajs_link::format::MachO;
     let mut funcs = Vec::new();
@@ -205,6 +205,6 @@ fn a_dropped_twin_column_points_at_the_reject_stub() {
     assert_eq!(funcs.len(), 1);
     assert_eq!(
         funcs[0].bytes,
-        torajs_unit_build::back::reject_stub::reject_stub_body::<MachO, Arm64>(59).0
+        crate::back::reject_stub::reject_stub_body::<MachO, Arm64>(59).0
     );
 }

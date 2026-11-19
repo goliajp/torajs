@@ -1,5 +1,5 @@
 //! The slot and integer-view tables the escape walk
-//! ([`crate::cmd_build_value_escape`]) reads per function.
+//! ([`crate::back::value_escape`]) reads per function.
 
 use std::collections::HashMap;
 
@@ -45,6 +45,7 @@ pub(crate) fn int_views<K>(
 }
 
 /// The value an operand names; a constant maps to an id no value has.
+#[inline]
 pub(crate) fn slot_value(op: &Operand) -> ValueId {
     match op {
         Operand::Value(v) => *v,

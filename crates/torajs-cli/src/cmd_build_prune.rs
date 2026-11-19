@@ -69,13 +69,13 @@ fn off(var: &str) -> bool {
 
 /// The class-method rows are judged the way the link judges them, over
 /// the bodies the program reaches with the dropped rows' columns left
-/// unrooted ([`crate::cmd_build_twin_rows::rows_reached`]), and every
+/// unrooted ([`torajs_unit_build::back::twin_rows::rows_reached`]), and every
 /// other body goes. The link then judges the smaller module and keeps
 /// no row dropped here: removing bodies only removes the escapes and
 /// the roads to a prototype that keep one.
 fn prune(module: &mut Module, at: &str) {
     let (_, live) =
-        crate::cmd_build_twin_rows::rows_reached(module, &torajs_codegen::RUNTIME_SYMBOLS);
+        torajs_unit_build::back::twin_rows::rows_reached(module, &torajs_codegen::RUNTIME_SYMBOLS);
     let removed = torajs_core::ssa::reach::remove_unreached(module, &live);
     diag(module, &removed, at);
 }

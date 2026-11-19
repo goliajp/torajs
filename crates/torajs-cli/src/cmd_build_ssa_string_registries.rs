@@ -142,12 +142,13 @@ pub(crate) fn build_data_globals(ssa_module: &Module) -> Vec<UserDataGlobalEntry
 /// + dyld rebase via the e7b chained-fixups TextRebaseScope.
 ///
 /// A row whose columns the judgment drops points them at a reject stub
-/// appended to `funcs` ([`crate::cmd_build_twin_rows`]).
+/// appended to `funcs` ([`torajs_unit_build::back::twin_rows`]).
 pub(crate) fn build_class_layout_entries<F: ObjectFormat, I: Glue>(
     ssa_module: &Module,
     funcs: &mut Vec<CompiledFunction>,
 ) -> Vec<UserClassLayoutEntry> {
-    let (adapters, twins) = crate::cmd_build_twin_rows::row_replacements::<F, I>(ssa_module, funcs);
+    let (adapters, twins) =
+        torajs_unit_build::back::twin_rows::row_replacements::<F, I>(ssa_module, funcs);
     ssa_module
         .class_layouts
         .iter()

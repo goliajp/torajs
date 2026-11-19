@@ -57,16 +57,7 @@ mod cmd_build_help;
 mod cmd_build_link_config;
 mod cmd_build_lower;
 mod cmd_build_prune;
-mod cmd_build_reach_why;
 mod cmd_build_ssa_string_registries;
-mod cmd_build_twin_rows;
-mod cmd_build_twin_rows_judge;
-#[cfg(test)]
-mod cmd_build_twin_rows_tests;
-mod cmd_build_value_escape;
-mod cmd_build_value_escape_slots;
-#[cfg(test)]
-mod cmd_build_value_escape_tests;
 mod cmd_cache;
 mod cmd_check;
 mod cmd_debug;

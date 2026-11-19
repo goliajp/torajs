@@ -12,9 +12,9 @@
 //! through it, through `Object.getPrototypeOf` / `constructor` / an
 //! inherited member read) or the class or prototype cell itself. So a
 //! class none of whose instances can leave the typed lanes
-//! ([`crate::cmd_build_value_escape`]), in a program whose class cells
+//! ([`crate::back::value_escape`]), in a program whose class cells
 //! stay inside their prologue and whose code takes none of the other
-//! roads to a prototype ([`crate::cmd_build_twin_rows_judge`]), never has a column
+//! roads to a prototype ([`crate::back::twin_rows_judge`]), never has a column
 //! read: its rows point at a loud-reject stub instead
 //! ([`row_replacements`]), and the adapter and twin bodies nothing
 //! else calls are neither compiled nor linked. Their any-lane member
@@ -30,9 +30,9 @@
 use torajs_codegen::CompiledFunction;
 use torajs_core::ssa::{ClassLayoutMeta, Module, reach};
 use torajs_link::format::ObjectFormat;
-use torajs_unit_build::back::glue::Glue;
 
-use crate::cmd_build_twin_rows_judge::Judgment;
+use crate::back::glue::Glue;
+use crate::back::twin_rows_judge::Judgment;
 
 /// The reject pad's fam id for a dropped twin column: the TypeError
 /// names a "class method twin".
@@ -50,7 +50,7 @@ const TWIN_REJECT_SYM: &str = "__torajs.twin_stripped";
 /// the named TypeError, where a 0 would run the mono body over the
 /// foreign receiver's layout. The stub is appended to `funcs` once,
 /// when some row needs it.
-pub(crate) fn row_replacements<F: ObjectFormat, I: Glue>(
+pub fn row_replacements<F: ObjectFormat, I: Glue>(
     module: &Module,
     funcs: &mut Vec<CompiledFunction>,
 ) -> (Vec<Option<u32>>, Vec<Option<u32>>) {
@@ -77,8 +77,7 @@ pub(crate) fn replacements<F: ObjectFormat, I: Glue>(
         return vec![None; kept.len()];
     }
     let stub = funcs.len() as u32;
-    let (bytes, relocs) =
-        torajs_unit_build::back::reject_stub::reject_stub_body::<F, I>(TWIN_REJECT_FAM);
+    let (bytes, relocs) = crate::back::reject_stub::reject_stub_body::<F, I>(TWIN_REJECT_FAM);
     funcs.push(CompiledFunction {
         name: TWIN_REJECT_SYM.into(),
         bytes,
@@ -116,7 +115,7 @@ pub(crate) fn twin_rows_kept(module: &Module) -> Vec<bool> {
 /// and repeats until no further row is kept. A program fact that
 /// keeps every row then roots every column. Judging a module already
 /// pruned to these bodies answers the same rows.
-pub(crate) fn rows_reached(module: &Module, extern_names: &[&str]) -> (Vec<bool>, Vec<bool>) {
+pub fn rows_reached(module: &Module, extern_names: &[&str]) -> (Vec<bool>, Vec<bool>) {
     let n = module.class_layouts.len();
     if !module.class_layouts.iter().any(|cl| !cl.methods.is_empty()) {
         let all = reach::RowRoots::Adapters(&[]);
@@ -159,7 +158,7 @@ pub(crate) fn rows_reached(module: &Module, extern_names: &[&str]) -> (Vec<bool>
             walk.keep_row(row);
         }
     }
-    crate::cmd_build_reach_why::print(module, &walk);
+    crate::back::reach_why::print(module, &walk);
     (kept, walk.live())
 }
 
