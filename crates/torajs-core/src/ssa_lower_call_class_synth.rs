@@ -53,6 +53,7 @@ mod class_ref;
 pub(crate) mod clone_kernels;
 pub(crate) mod crypto;
 pub(crate) mod fetch;
+pub(crate) mod import_meta;
 pub(crate) mod net;
 pub(crate) mod next_tick;
 pub(crate) mod os;
@@ -200,6 +201,7 @@ pub(crate) fn try_lower(
         }
         "__torajs_genfn_chain" => try_lower_genfn_chain(ctx, args),
         "__torajs_proto_chain_builtin" => proto::try_lower_proto_chain_builtin(ctx, args),
+        import_meta::URL => import_meta::try_lower(ctx, args),
         _ => None,
     }
 }

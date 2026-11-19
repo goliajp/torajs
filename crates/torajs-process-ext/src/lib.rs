@@ -1,12 +1,15 @@
 //! The two kernels behind the `process` members that ask the host
 //! something: one answers text (`execPath`), the other a number (`pid`,
 //! the outcome of `kill`). The injected `process` object names each
-//! question by its index below.
+//! question by its index below. Beside them, the kernel behind
+//! `import.meta.url`.
 //!
 //! An archive member of its own: every program links the
 //! torajs-process member for its argv entry, so code living there
 //! costs every build, and these kernels are reached only from a
 //! program that reads one of those members.
+
+mod import_meta;
 
 use torajs_process::os_str::alloc_str;
 

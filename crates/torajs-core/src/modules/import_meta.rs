@@ -11,7 +11,8 @@
 //! `main` (whether the module is the program's entry), `dir` /
 //! `dirname`, `file`, and `filename` / `path`. Each is an own data
 //! property of an object whose [[Prototype]] is null, as for any
-//! object HostFinalizeImportMeta leaves alone.
+//! object HostFinalizeImportMeta leaves alone. `url` is the path's
+//! `file:` URL, which the runtime encodes.
 
 use std::hash::{Hash, Hasher};
 use std::ops::Range;
@@ -90,37 +91,18 @@ fn accessor_source(name: &str, module: &Path, main: bool) -> String {
     let dir = dir.as_deref().unwrap_or("");
     let file = module.file_name().map(|f| f.to_string_lossy());
     let file = file.as_deref().unwrap_or("");
-    let (url, path, dir, file) = (
-        js_string(&file_url(&path)),
-        js_string(&path),
-        js_string(dir),
-        js_string(file),
-    );
+    let (path, dir, file) = (js_string(&path), js_string(dir), js_string(file));
+    let url_of = crate::ssa_lower_call_class_synth::import_meta::URL;
     format!(
         "var {name}_object: any;\n\
          function {name}(): any {{\n\
          if ({name}_object === undefined) {{\n\
-         {name}_object = {{ __proto__: null, url: {url}, main: {main}, dir: {dir}, \
+         {name}_object = {{ __proto__: null, url: {url_of}({path}), main: {main}, dir: {dir}, \
          dirname: {dir}, file: {file}, filename: {path}, path: {path} }};\n\
          }}\n\
          return {name}_object;\n\
          }}\n"
     )
-}
-
-/// The `file:` URL of an absolute path, as Node's `pathToFileURL`
-/// writes it: the path percent-encoded with the URL path set, plus `%`
-/// and `\`.
-fn file_url(path: &str) -> String {
-    let mut url = String::from("file://");
-    for b in path.bytes() {
-        if b <= 0x20 || b >= 0x7f || b"\"#%<>?\\`{}".contains(&b) {
-            url.push_str(&format!("%{b:02X}"));
-        } else {
-            url.push(b as char);
-        }
-    }
-    url
 }
 
 /// `s` as a double-quoted JavaScript string literal.
@@ -143,13 +125,6 @@ fn js_string(s: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn a_file_url_encodes_the_url_path_set() {
-        assert_eq!(file_url("/a b/c#%.ts"), "file:///a%20b/c%23%25.ts");
-        assert_eq!(file_url("/é"), "file:///%C3%A9");
-        assert_eq!(file_url("/[x]^|"), "file:///[x]^|");
-    }
 
     #[test]
     fn a_string_literal_escapes_what_a_literal_cannot_hold() {
