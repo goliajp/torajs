@@ -47,6 +47,7 @@ mod ported_includes;
 mod strict_shell;
 mod summary_json;
 mod verdict;
+mod verdict_internal;
 
 use std::io::Write;
 use std::path::{Path, PathBuf};
@@ -915,15 +916,7 @@ fn main() {
                     let p = &cases[idx];
                     let outcome = run_case(p, harness, tr_bin, slot, dump_src);
                     if want_verdicts {
-                        let label = match &outcome {
-                            Outcome::Pass => "pass".to_string(),
-                            Outcome::PassNoOracle => "pass-no-oracle".to_string(),
-                            Outcome::PassNegative => "pass-negative".to_string(),
-                            Outcome::Incompatible { kind, .. } => format!("incompatible:{kind}"),
-                            Outcome::Bug { kind, .. } => format!("bug:{kind}"),
-                            Outcome::HarnessError { .. } => "harness-error".to_string(),
-                        };
-                        verdicts.lock().unwrap().push((p.clone(), label));
+                        verdicts.lock().unwrap().push((p.clone(), outcome.label()));
                     }
                     match outcome {
                         Outcome::Pass => {
@@ -1011,6 +1004,7 @@ fn main() {
         }
     }
     let bugs = bugs.into_inner().unwrap();
+    let internal_error = verdict_internal::count_internal_errors(&bugs);
     let harness_err = harness_err.into_inner().unwrap();
     let elapsed = start.elapsed().as_secs_f64();
 
@@ -1039,6 +1033,7 @@ fn main() {
     println!("pass-no-oracle: {pass_no_oracle}  (bun failed; assert harness self-validated)");
     println!("pass-negative : {pass_negative}  (expected error, matching phase)");
     println!("bug           : {}", bugs.len());
+    println!("internal-error: {internal_error}  (bugs that are compiler internal errors)");
     println!("incompatible  : {incompat_total}  (subset-boundary rejects, attributable kinds)");
     println!("bun-fail      : {bun_fail}  (diagnostic: oracle failed but case still judged)");
     println!("harness-error : {}  (runner-side issue)", harness_err.len());
@@ -1127,6 +1122,7 @@ fn main() {
             pass_no_oracle,
             pass_negative,
             bug: bugs.len(),
+            internal_error,
             incompatible: incompat_total,
             bun_fail,
             harness_error: harness_err.len(),

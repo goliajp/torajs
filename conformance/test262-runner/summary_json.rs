@@ -22,6 +22,8 @@ pub struct Summary<'a> {
     pub pass_no_oracle: usize,
     pub pass_negative: usize,
     pub bug: usize,
+    /// the bugs that are compiler internal errors
+    pub internal_error: usize,
     pub incompatible: usize,
     pub bun_fail: usize,
     pub harness_error: usize,
@@ -49,6 +51,7 @@ pub fn write_summary_json(out: &Path, summary: &Summary) -> std::io::Result<()> 
         pass_no_oracle,
         pass_negative,
         bug,
+        internal_error,
         incompatible,
         bun_fail,
         harness_error,
@@ -64,7 +67,7 @@ pub fn write_summary_json(out: &Path, summary: &Summary) -> std::io::Result<()> 
     // `bunSkip` keeps its key for dashboard compatibility but now
     // counts bun failures that were still judged (no case is skipped).
     let body = format!(
-        "{{\n  \"ranAt\": \"{ra}\",\n  \"headSha\": \"{hs}\",\n  \"elapsedSec\": {es:.2},\n  \"workers\": {w},\n  \"limit\": {lj},\n  \"totalCases\": {tc},\n  \"ran\": {ran},\n  \"pass\": {pass},\n  \"passNoOracle\": {pno},\n  \"passNegative\": {png},\n  \"passTotal\": {ptot},\n  \"bug\": {bug},\n  \"incompatible\": {inc},\n  \"bunSkip\": {bs},\n  \"harnessError\": {he},\n  \"inScope\": {is_},\n  \"trAccepted\": {ta},\n  \"passRateInScope\": {pris:.2},\n  \"passRateTrAccepted\": {prta:.2}\n}}\n",
+        "{{\n  \"ranAt\": \"{ra}\",\n  \"headSha\": \"{hs}\",\n  \"elapsedSec\": {es:.2},\n  \"workers\": {w},\n  \"limit\": {lj},\n  \"totalCases\": {tc},\n  \"ran\": {ran},\n  \"pass\": {pass},\n  \"passNoOracle\": {pno},\n  \"passNegative\": {png},\n  \"passTotal\": {ptot},\n  \"bug\": {bug},\n  \"internalError\": {ie},\n  \"incompatible\": {inc},\n  \"bunSkip\": {bs},\n  \"harnessError\": {he},\n  \"inScope\": {is_},\n  \"trAccepted\": {ta},\n  \"passRateInScope\": {pris:.2},\n  \"passRateTrAccepted\": {prta:.2}\n}}\n",
         ra = esc(ran_at),
         hs = esc(head_sha),
         es = elapsed_sec,
@@ -77,6 +80,7 @@ pub fn write_summary_json(out: &Path, summary: &Summary) -> std::io::Result<()> 
         png = pass_negative,
         ptot = pass + pass_no_oracle + pass_negative,
         bug = bug,
+        ie = internal_error,
         inc = incompatible,
         bs = bun_fail,
         he = harness_error,
@@ -159,4 +163,40 @@ pub fn now_rfc3339() -> String {
         mm = mm,
         ss = ss,
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Summary, write_summary_json};
+
+    #[test]
+    fn the_internal_error_count_sits_beside_the_bug_count() {
+        let summary = Summary {
+            ran_at: "2026-01-01T00:00:00Z",
+            head_sha: "abc",
+            elapsed_sec: 1.0,
+            workers: 1,
+            limit: None,
+            total_cases: 10,
+            ran: 10,
+            pass: 5,
+            pass_no_oracle: 0,
+            pass_negative: 0,
+            bug: 3,
+            internal_error: 2,
+            incompatible: 2,
+            bun_fail: 0,
+            harness_error: 0,
+            in_scope: 10,
+            tr_accepted: 8,
+            pass_rate_in_scope: 50.0,
+            pass_rate_tr_accepted: 62.5,
+        };
+        let path =
+            std::env::temp_dir().join(format!("torajs-t262-sum-{}.json", std::process::id()));
+        write_summary_json(&path, &summary).unwrap();
+        let text = std::fs::read_to_string(&path).unwrap();
+        std::fs::remove_file(&path).unwrap();
+        assert!(text.contains("\"bug\": 3,\n  \"internalError\": 2,\n  \"incompatible\": 2,"));
+    }
 }

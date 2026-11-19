@@ -22,19 +22,9 @@
 //!   through the same subset-boundary table with a `no-oracle:`
 //!   kind prefix so the breakdown stays attributable.
 
-/// Per-case verdict. `Pass` = oracle-matched; `PassNoOracle` /
-/// `PassNegative` = self-validated (see module doc).
-#[derive(Debug, Clone)]
-pub enum Outcome {
-    Pass,
-    PassNoOracle,
-    PassNegative,
-    Bug { kind: String, msg: String },
-    Incompatible { kind: String, msg: String },
-    HarnessError { msg: String },
-}
-
 pub use crate::bounded_wait::run_tr;
+pub use crate::verdict_internal::Outcome;
+use crate::verdict_internal::internal_error_bug;
 
 /// Subset-boundary stderr prefixes — tr deliberately rejecting
 /// out-of-subset syntax / surface.
@@ -120,6 +110,9 @@ pub fn judge_negative(phase: &str, expected_type: &str, out: &std::process::Outp
             kind: format!("negative-{}", end_kind(&out.status)),
             msg: format!("expected {phase}-phase {expected_type}, tr ended by a signal"),
         };
+    }
+    if let Some(bug) = internal_error_bug(out, "negative-") {
+        return bug;
     }
     let first_line = first_stderr_line(out);
     let compile_kind = incompat_kind(&first_line);
@@ -242,6 +235,9 @@ pub fn judge_no_oracle(out: &std::process::Output, is_async: bool) -> Outcome {
     if out.status.success() || (!is_async && only_unhandled_rejections(out)) {
         return Outcome::PassNoOracle;
     }
+    if let Some(bug) = internal_error_bug(out, "no-oracle:") {
+        return bug;
+    }
     let first_line = first_stderr_line(out);
     if let Some(kind) = incompat_kind(&first_line) {
         return Outcome::Incompatible {
@@ -279,6 +275,9 @@ pub fn judge_no_oracle(out: &std::process::Output, is_async: bool) -> Outcome {
 pub fn judge_oracle(out: &std::process::Output, bun_stdout: &[u8], is_async: bool) -> Outcome {
     if out.status.success() && out.stdout == bun_stdout {
         return Outcome::Pass;
+    }
+    if let Some(bug) = internal_error_bug(out, "") {
+        return bug;
     }
     let first_line = first_stderr_line(out);
     if let Some(kind) = incompat_kind(&first_line) {
