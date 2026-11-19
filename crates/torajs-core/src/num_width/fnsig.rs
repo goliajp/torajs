@@ -89,7 +89,7 @@ pub(crate) fn split_fn_type(canon: &str) -> Option<(Vec<&str>, &str)> {
     }
     let close = close?;
     let params_str = &rest[..close];
-    let ret = crate::type_ann_fnsig::ret_of_tail(&rest[close + 1..])?;
+    let ret = crate::ast::type_ann::fnsig::ret_of_tail(&rest[close + 1..])?;
     let params: Vec<&str> = crate::check_type_ann::split_top_pipe(params_str)
         .into_iter()
         .map(str::trim)

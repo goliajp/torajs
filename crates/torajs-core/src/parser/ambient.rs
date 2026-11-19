@@ -84,5 +84,5 @@ fn fn_face(params: &[Param], ret: Option<&str>) -> String {
             }
         })
         .collect();
-    crate::type_ann_fnsig::fn_type_ann("__fn", &params.join("|"), ret.unwrap_or("any"))
+    crate::ast::type_ann::fnsig::fn_type_ann("__fn", &params.join("|"), ret.unwrap_or("any"))
 }

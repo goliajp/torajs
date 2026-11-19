@@ -35,12 +35,12 @@ fn a_declaration_file_declares_without_bodies() {
                declare let u;\n";
     let stmts = parse(src, parser::Dialect::Dts).unwrap();
     let decls: Vec<_> = stmts.iter().map(ambient).collect();
-    let f = crate::type_ann_fnsig::fn_type_ann(
+    let f = crate::ast::type_ann::fnsig::fn_type_ann(
         "__fn",
         "number|__undef(string)|__rest(boolean[])",
         "string",
     );
-    let g = crate::type_ann_fnsig::fn_type_ann("__fn", "any", "any");
+    let g = crate::ast::type_ann::fnsig::fn_type_ann("__fn", "any", "any");
     assert_eq!(
         decls,
         [
@@ -67,7 +67,7 @@ fn typescript_still_reads_a_signature_as_an_overload() {
 }
 
 fn fn_ann(params: &str, ret: &str) -> String {
-    crate::type_ann_fnsig::fn_type_ann("__fn", params, ret)
+    crate::ast::type_ann::fnsig::fn_type_ann("__fn", params, ret)
 }
 
 #[test]

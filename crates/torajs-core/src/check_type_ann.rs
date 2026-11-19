@@ -258,7 +258,7 @@ fn resolve_type_ann_inner(
         // a generic function type's parameter, unless a declaration of
         // the program's own claims the spelling
         other => aliases.get(other).cloned().or_else(|| {
-            crate::type_ann_fnsig::is_generic_fn_type_param(other)
+            crate::ast::type_ann::fnsig::is_generic_fn_type_param(other)
                 .then(|| Type::TypeVar(other.to_string()))
         }),
     }

@@ -377,7 +377,8 @@ pub(super) fn apply_patches(
                 .filter(|q| q.name != "__env" && q.name != "__this")
                 .map(|q| q.type_ann.clone().unwrap_or_else(|| "any".to_string()))
                 .collect();
-            let ann = crate::type_ann_fnsig::fn_type_ann("__mth", &param_anns.join("|"), &ret);
+            let ann =
+                crate::ast::type_ann::fnsig::fn_type_ann("__mth", &param_anns.join("|"), &ret);
             fn_sigs.insert(p.fn_name.clone(), ann.clone());
             mth_ann = Some(ann);
             // The receiver is this body's first declared param, which

@@ -52,7 +52,7 @@ pub(crate) fn try_parse_fn_type(
     let close = close_idx.unwrap_or_else(|| panic!("ssa-lower: malformed fn-type `{s}`"));
     let params_str = &rest[..close];
     let after = &rest[close + 1..];
-    let ret_str = crate::type_ann_fnsig::ret_of_tail(after)
+    let ret_str = crate::ast::type_ann::fnsig::ret_of_tail(after)
         .unwrap_or_else(|| panic!("ssa-lower: malformed fn-type ret `{s}`"));
 
     // Split params at depth-0 `|` on the checker's own splitter, so

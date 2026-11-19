@@ -124,7 +124,7 @@ pub(super) fn resolve_fn_cls(
     let close = find_close_paren(rest)?;
     let params_str = &rest[..close];
     let after = &rest[close + 1..];
-    let ret_str = crate::type_ann_fnsig::ret_of_tail(after)?;
+    let ret_str = crate::ast::type_ann::fnsig::ret_of_tail(after)?;
     let params = split_top_pipe(params_str);
     let mut param_tys = Vec::with_capacity(params.len());
     for p in params {

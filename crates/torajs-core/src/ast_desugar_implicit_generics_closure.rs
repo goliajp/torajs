@@ -281,7 +281,7 @@ pub(crate) fn preinfer_closure_sigs(
         if argv_fns.contains(name) {
             fn_sigs.insert(
                 name.clone(),
-                crate::type_ann_fnsig::fn_type_ann("__fn", "__rest(any[])", &ret),
+                crate::ast::type_ann::fnsig::fn_type_ann("__fn", "__rest(any[])", &ret),
             );
             continue;
         }
@@ -299,7 +299,7 @@ pub(crate) fn preinfer_closure_sigs(
         if complete {
             fn_sigs.insert(
                 name.clone(),
-                crate::type_ann_fnsig::fn_type_ann("__fn", &param_anns.join("|"), &ret),
+                crate::ast::type_ann::fnsig::fn_type_ann("__fn", &param_anns.join("|"), &ret),
             );
         }
     }

@@ -1,8 +1,8 @@
 //! Fn-type annotations taken apart and put back together, one return
 //! level at a time.
 
+use crate::ast::type_ann::fnsig::{close_paren, fn_type_ann, ret_of_tail};
 use crate::check_type_ann::Nullish;
-use crate::type_ann_fnsig::{close_paren, fn_type_ann, ret_of_tail};
 
 /// A fn-type annotation taken apart: `(nullish, marker, params, ret)`.
 /// Only the two plain-call markers answer; `__mth(` and the rest keep

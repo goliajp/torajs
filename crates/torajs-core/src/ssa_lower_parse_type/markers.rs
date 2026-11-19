@@ -92,7 +92,7 @@ pub(super) fn parse_cls(
     let close = close_idx.unwrap_or_else(|| panic!("ssa-lower: malformed cls-type `{s}`"));
     let params_str = &rest[..close];
     let after = &rest[close + 1..];
-    let ret_str = crate::type_ann_fnsig::ret_of_tail(after)
+    let ret_str = crate::ast::type_ann::fnsig::ret_of_tail(after)
         .unwrap_or_else(|| panic!("ssa-lower: malformed cls-type ret `{s}`"));
     // RFC 20260708-variadic — a `__rest(E[])` segment (rest-tail
     // fn type) gets no static param slot: the fixed prefix is the

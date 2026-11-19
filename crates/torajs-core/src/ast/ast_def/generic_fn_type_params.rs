@@ -12,7 +12,7 @@ use std::cell::RefCell;
 use std::collections::HashSet;
 
 use crate::ast::Ast;
-use crate::type_ann_fnsig::{GENERIC_FN_TYPE_PARAM, is_generic_fn_type_param};
+use crate::ast::type_ann::fnsig::{GENERIC_FN_TYPE_PARAM, is_generic_fn_type_param};
 
 /// One minted type parameter of a generic function type.
 #[derive(Debug, Clone)]

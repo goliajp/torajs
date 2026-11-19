@@ -8,8 +8,8 @@
 //! ([`erase`]); the open form, which keeps them, is for the checks that
 //! hold a function against the signature ([`slot`]).
 
+use crate::ast::type_ann::fnsig::is_generic_fn_type_param;
 use crate::check::Type;
-use crate::type_ann_fnsig::is_generic_fn_type_param;
 
 pub(crate) mod slot;
 

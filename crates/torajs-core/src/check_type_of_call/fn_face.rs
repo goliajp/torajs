@@ -354,7 +354,7 @@ pub(crate) fn face_ann(pann: &str, aps: &[Type], aret: &Type, fps: &[Type], fret
     if !changed {
         return Face::Same;
     }
-    Face::Spelled(crate::type_ann_fnsig::fn_type_ann(
+    Face::Spelled(crate::ast::type_ann::fnsig::fn_type_ann(
         marker,
         &out.join("|"),
         &ret,

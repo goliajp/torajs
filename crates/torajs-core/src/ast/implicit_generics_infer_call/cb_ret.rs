@@ -80,7 +80,7 @@ pub(super) fn reduce_result_ann(
 /// `__fn(P|..)->(R)` → `P`, the first parameter's annotation.
 fn first_param_ann(ann: &str) -> Option<String> {
     let rest = ann.strip_prefix("__fn(")?;
-    let close = crate::type_ann_fnsig::close_paren(rest)?;
+    let close = crate::ast::type_ann::fnsig::close_paren(rest)?;
     let params = &rest[..close];
     let mut depth = 0i32;
     let mut end = params.len();
@@ -139,8 +139,8 @@ fn fn_ann_ret(ann: &str) -> Option<String> {
 
 fn fn_ann_ret_raw(ann: &str) -> Option<&str> {
     let rest = ann.strip_prefix("__fn(")?;
-    let close = crate::type_ann_fnsig::close_paren(rest)?;
-    crate::type_ann_fnsig::ret_of_tail(&rest[close + 1..])
+    let close = crate::ast::type_ann::fnsig::close_paren(rest)?;
+    crate::ast::type_ann::fnsig::ret_of_tail(&rest[close + 1..])
 }
 
 fn simple_ann(ret: &str) -> Option<String> {

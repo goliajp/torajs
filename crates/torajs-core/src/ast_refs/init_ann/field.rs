@@ -132,7 +132,7 @@ fn mth_field_ann(ast: &Ast, fn_name: &str) -> Option<String> {
                 return None;
             }
             let ret = return_type.clone().unwrap_or_else(|| "void".to_string());
-            Some(crate::type_ann_fnsig::fn_type_ann(
+            Some(crate::ast::type_ann::fnsig::fn_type_ann(
                 "__mth",
                 &anns.join("|"),
                 &ret,

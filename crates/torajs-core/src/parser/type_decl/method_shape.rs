@@ -55,7 +55,7 @@ impl<'a> Parser<'a> {
             }
             _ => "void".to_string(),
         };
-        Ok(crate::type_ann_fnsig::fn_type_ann(
+        Ok(crate::ast::type_ann::fnsig::fn_type_ann(
             "__fn",
             &param_anns.join("|"),
             &ret_ann,
