@@ -19,6 +19,7 @@ mod method_shape;
 mod type_params;
 
 use super::*;
+use crate::ast::type_ann::alias::alias_fields;
 
 impl<'a> Parser<'a> {
     /// V3-18 wedge — `interface X { ... }` parsing. Per TS spec
@@ -141,7 +142,7 @@ impl<'a> Parser<'a> {
             return Ok(Stmt::TypeDecl {
                 name,
                 type_params,
-                fields: vec![(PropKey::from("__alias__"), ann)],
+                fields: alias_fields(ann),
             });
         }
         match self.peek() {

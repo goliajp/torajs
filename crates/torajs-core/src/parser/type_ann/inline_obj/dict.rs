@@ -5,6 +5,7 @@
 
 use super::*;
 use crate::ast::DictSite;
+use crate::ast::type_ann::alias::alias_fields;
 use crate::ast::type_ann::marker;
 
 impl Parser<'_> {
@@ -35,7 +36,7 @@ impl Parser<'_> {
         Ok(Stmt::TypeDecl {
             name,
             type_params,
-            fields: vec![(crate::ast::PropKey::from("__alias__"), ann)],
+            fields: alias_fields(ann),
         })
     }
 

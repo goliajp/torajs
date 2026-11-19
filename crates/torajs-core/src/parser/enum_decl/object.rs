@@ -5,6 +5,7 @@
 
 use super::super::*;
 use super::const_eval::{EnumConst, EnumValue, is_array_index, member_const};
+use crate::ast::type_ann::alias::alias_fields;
 use crate::ast::{PropKey, number_prop_key};
 use torajs_wtf8::Wtf8Buf;
 
@@ -116,7 +117,7 @@ impl Parser<'_> {
         let decl = Stmt::TypeDecl {
             name: alias.clone(),
             type_params: Vec::new(),
-            fields: vec![(PropKey::from("__alias__"), enum_type(members).to_string())],
+            fields: alias_fields(enum_type(members).to_string()),
         };
         // An exported enum exports its type too: a named import of
         // the value injects the alias only through an export face.
