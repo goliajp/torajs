@@ -17,6 +17,7 @@ array-any-indexed-100k	out	at this size bun's time is mostly JIT warm-up, not th
 array-any-int-sum-10m	in	the result depends on all the work the source asks for and no runtime skips part of it
 array-any-prealloc-sum-10m	in	the result depends on all the work the source asks for and no runtime skips part of it
 array-any-str-to-num-1m	in	the result depends on all the work the source asks for and no runtime skips part of it
+array-any-sum-holes-10m	in	the result depends on all the work the source asks for and no runtime skips part of it
 array-copy-1m	in	the result depends on all the work the source asks for and no runtime skips part of it
 array-map-1m	in	the result depends on all the work the source asks for and no runtime skips part of it
 array-sort-100k	out	tr reads the comparator (a, b) => a - b and compares natively without calling it, while the source asks for a comparator call per comparison

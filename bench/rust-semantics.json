@@ -57,6 +57,7 @@
   "array-any-int-sum-10m": {"kind": "different", "why": "Vec<i64> has no per-element type tag; main.ts reads an any[] and dispatches on both operands' tags"},
   "array-any-prealloc-sum-10m": {"kind": "different", "why": "Vec<f64> has no per-element type tag; main.ts reads an any[] and dispatches on both operands' tags"},
   "array-any-str-to-num-1m": {"kind": "different", "why": "Vec<String> has no per-element type tag, and str::parse::<f64> accepts a narrower grammar than ToNumber (no whitespace trim, no 0x / 0b / 0o prefix); same strings, one conversion per iteration"},
+  "array-any-sum-holes-10m": {"kind": "different", "why": "Vec<Elem> tags each element (int / null / undefined / hole) but the i64 accumulator has no tag; main.ts dispatches on both operands' tags and converts null with ToNumber"},
   "array-sort-100k": {"kind": "same", "note": "tr reads the comparator body (a, b) => a - b and compares the slots natively without calling it; bun calls the comparator on every comparison, so the ratio against bun favours tr"},
   "i64-to-str-100k": {"kind": "same", "lead": "each formatted Str is popped from tr's 32-slot small-string pool and pushed back on drop; rustc's String is a libmalloc malloc and free per number"},
   "i64-to-str-10m": {"kind": "same", "lead": "each formatted Str is popped from tr's 32-slot small-string pool and pushed back on drop; rustc's String is a libmalloc malloc and free per number"},
