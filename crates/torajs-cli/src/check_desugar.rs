@@ -41,6 +41,7 @@ pub(crate) fn desugar_for_check(ast: &mut Ast) -> Result<(), Vec<String>> {
     }
     ast::rewrite_self_reads(ast);
     ast::unwrap_exports(ast);
+    ast::raise_dead_class_heritage(ast);
     ast::desugar_using(ast);
     ast::inject_disposable_stack(ast);
     ast::inject_array_from_async(ast);

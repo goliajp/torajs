@@ -131,6 +131,9 @@ pub fn run_ast_prelude(ast: &mut ast::Ast) -> Result<(), ()> {
     // names), before the checker.
     ast::synthesize_sloppy_implicit_globals(ast);
     ast::unwrap_exports(ast);
+    // While every statement list is still the one in the source: the
+    // async, generator and `using` rewrites below reshape them.
+    ast::raise_dead_class_heritage(ast);
     ast::rename_user_main(ast);
     ast::census_program_reparents(ast);
     ast::desugar_using(ast);

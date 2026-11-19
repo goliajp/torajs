@@ -58,6 +58,7 @@ mod class_globals_register;
 mod class_globals_shadow;
 mod class_globals_shadow_decls;
 pub(crate) mod class_globals_unit;
+pub(crate) mod class_heritage_tdz;
 mod class_private_touch;
 pub(crate) mod class_unit;
 mod class_unit_admit;
@@ -355,6 +356,7 @@ pub use class_globals::{
     synthesize_class_globals,
 };
 pub(crate) use class_globals_shadow::rewrite_class_expr_self_names_in;
+pub use class_heritage_tdz::raise_dead_class_heritage;
 pub use class_private_touch::collect_private_touch_fns;
 pub(crate) use clone_body_tables::carry_pairs;
 pub(crate) use closure_capture_anns::{SiteAnns, collect_closure_capture_anns};

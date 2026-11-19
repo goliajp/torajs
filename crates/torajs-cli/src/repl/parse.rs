@@ -35,6 +35,7 @@ pub(super) fn parse_check(src: &str) -> ParseOutcome {
     ast::rewrite_self_reads(&mut a);
     ast::rename_builtin_shadows(&mut a);
     ast::census_program_reparents(&mut a);
+    ast::raise_dead_class_heritage(&mut a);
     ast::desugar_using(&mut a);
     ast::inject_disposable_stack(&mut a);
     ast::inject_array_from_async(&mut a);

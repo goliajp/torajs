@@ -186,9 +186,9 @@ fn a_file_the_check_aborts_on_leaves_the_server_up() {
     std::fs::remove_dir_all(&dir).unwrap();
 }
 
-/// A field on a subclass of `Map`, and a class whose parent is
-/// declared after it, which the class desugar refuses: one error each,
-/// no abort.
+/// A field on a subclass of `Map`, which the class desugar refuses: one
+/// error, no abort. A class whose parent is declared after it throws
+/// where it is written, so its file checks clean.
 #[test]
 fn a_file_the_desugar_refuses_gets_its_refusal() {
     let dir = project(
@@ -202,13 +202,13 @@ fn a_file_the_desugar_refuses_gets_its_refusal() {
         ],
     );
     let mut s = Session::start();
-    for f in ["map.ts", "later.ts"] {
-        let diags = s.open(&dir.join(f)).expect("server gone");
-        assert_eq!(diags.len(), 1, "{f}: {diags:?}");
-        let (severity, _, message) = &diags[0];
-        assert_eq!(*severity, 1, "{f}: {diags:?}");
-        assert!(message.starts_with("not yet supported: "), "{f}: {message}");
-    }
+    let diags = s.open(&dir.join("map.ts")).expect("server gone");
+    assert_eq!(diags.len(), 1, "{diags:?}");
+    let (severity, _, message) = &diags[0];
+    assert_eq!(*severity, 1, "{diags:?}");
+    assert!(message.starts_with("not yet supported: "), "{message}");
+    let later = s.open(&dir.join("later.ts")).expect("server gone");
+    assert_eq!(later, vec![]);
     assert_eq!(s.finish(), Some(0));
     std::fs::remove_dir_all(&dir).unwrap();
 }
