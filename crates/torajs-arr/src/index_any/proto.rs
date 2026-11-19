@@ -58,12 +58,16 @@ pub unsafe extern "C" fn __torajs_arr_proto_index_get(recv: *const c_void, idx: 
                     if !pair.is_null() {
                         return crate::define_accessor::read_via_getter(pair, recv);
                     }
-                    if crate::define::__torajs_arr_index_flags(ap as *const c_void, idx as u64)
-                        & crate::define::F_HOLE
-                        != 0
-                    {
-                        return __torajs_object_proto_index_get(recv, idx);
-                    }
+                }
+                // a hole of the prototype array, shadow or slot, continues
+                // to Object.prototype with the original receiver; reading it
+                // through the prototype array would hand its own getters the
+                // prototype as `this`
+                if crate::define::__torajs_arr_index_flags(ap as *const c_void, idx as u64)
+                    & crate::define::F_HOLE
+                    != 0
+                {
+                    return __torajs_object_proto_index_get(recv, idx);
                 }
                 return __torajs_arr_index_get(ap as *const c_void, idx);
             }

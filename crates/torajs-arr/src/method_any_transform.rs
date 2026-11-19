@@ -470,7 +470,6 @@ pub unsafe extern "C" fn __torajs_arr_any_splice(
                 .unwrap();
             }
         }
-        crate::transform_splice::splice_finish_len(arr, len as u64, new_len as u64);
         crate::define_hole::splice_remap_holes(
             arr as *mut core::ffi::c_void,
             actual_start,
@@ -478,6 +477,7 @@ pub unsafe extern "C" fn __torajs_arr_any_splice(
             item_count,
             len,
         );
+        crate::transform_splice::splice_finish_len(arr, len as u64, new_len as u64);
         removed
     }
 }

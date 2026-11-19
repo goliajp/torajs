@@ -67,7 +67,6 @@ pub unsafe extern "C" fn __torajs_arr_splice(
         }
     }
     unsafe {
-        splice_finish_len(arr, len as u64, (len - actual_delete) as u64);
         crate::define_hole::splice_remap_holes(
             arr as *mut core::ffi::c_void,
             actual_start,
@@ -75,6 +74,7 @@ pub unsafe extern "C" fn __torajs_arr_splice(
             0,
             len,
         );
+        splice_finish_len(arr, len as u64, (len - actual_delete) as u64);
     }
     removed
 }
@@ -298,7 +298,6 @@ pub unsafe extern "C" fn __torajs_arr_splice_items(
             *slot = *items.add(k as usize);
         }
     }
-    unsafe { splice_finish_len(arr, len as u64, new_len as u64) };
     unsafe {
         crate::define_hole::splice_remap_holes(
             arr as *mut core::ffi::c_void,
@@ -308,6 +307,7 @@ pub unsafe extern "C" fn __torajs_arr_splice_items(
             len,
         );
     }
+    unsafe { splice_finish_len(arr, len as u64, new_len as u64) };
     removed
 }
 
