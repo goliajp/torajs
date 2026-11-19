@@ -56,6 +56,8 @@ pub(crate) struct ReachCache<'a> {
     /// Where each row of the image's symbol index is defined in its
     /// owner, filled as the closures reach it (`dead_strip_reach_walk`).
     pub(crate) sym_loc: Vec<u64>,
+    /// The names the last failed member closure could not resolve.
+    pub(crate) unresolved: Vec<String>,
 }
 
 impl<'a> ReachCache<'a> {

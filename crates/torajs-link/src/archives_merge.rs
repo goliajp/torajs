@@ -256,9 +256,12 @@ pub(crate) fn compute_required_members_cached<'a>(
         ..
     } = foreign;
     if !unresolved.is_empty() {
-        return Err(ArchiveLinkError::UnresolvedExterns {
-            names: unresolved.into_iter().collect(),
-        });
+        let names: Vec<String> = unresolved.into_iter().collect();
+        // the passes that run a closure inside the link report its
+        // failure in their own error shapes; the link reads the names
+        // back from here
+        cache.unresolved.clone_from(&names);
+        return Err(ArchiveLinkError::UnresolvedExterns { names });
     }
 
     if std::env::var_os("TORAJS_LINK_CLOSURE_DIAG").is_some() {

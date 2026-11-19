@@ -21,8 +21,9 @@ use crate::phase_timer::PhaseTimer;
 /// unchanged pipeline, plus the defined externs it dropped (for
 /// `LC_SYMTAB`) and the rewritten member bodies, which the caller
 /// swaps into `merged` — the returned config's `archives` stay the
-/// unstripped inputs. `None` = link the caller's config as is.
-fn dead_strip_prepass<'a, F: ObjectFormat>(
+/// unstripped inputs. `None` = link the caller's config as is. It only
+/// reads `cfg`, so a failure leaves the config as the caller built it.
+pub(crate) fn dead_strip_prepass<'a, F: ObjectFormat>(
     cfg: &LinkConfig<F>,
     merged: &MergedArchives<'a>,
     cache: &mut ReachCache<'a>,
@@ -52,17 +53,19 @@ pub(crate) struct Stripped<'c, F: ObjectFormat> {
     pub(crate) required: Option<RequiredMembers>,
 }
 
-/// Run the dead-strip pre-pass over `cfg`, install its cuts in
-/// `merged`, and narrow the forced tables to what the cut archives
-/// still read; the parts taken out of an owned config go to `retired`.
+/// Rewrite `cfg` with what [`dead_strip_prepass`] answered, install
+/// its cuts in `merged`, and narrow the forced tables to what the cut
+/// archives still read; the parts taken out of an owned config go to
+/// `retired`.
 pub(crate) fn strip_inputs<'a, 'c, F: ObjectFormat>(
     cfg: Cow<'c, LinkConfig<F>>,
+    prepass: Option<StripOutput>,
     merged: &MergedArchives<'a>,
     cache: &mut ReachCache<'a>,
     retired: &mut Retired,
     t: &mut PhaseTimer,
 ) -> Result<Stripped<'c, F>, ArchiveLayoutError> {
-    let Some(out) = dead_strip_prepass(&cfg, merged, cache)? else {
+    let Some(out) = prepass else {
         t.tick("dead_strip_prepass");
         let dead_rows = DeadRows::new();
         return Ok(Stripped {
