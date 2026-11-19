@@ -50,7 +50,7 @@ const COERCING_SINKS: [&str; 4] = [
 /// Calls that may take the `"constructor"` literal (at the given
 /// operand) without reading a property with it: a drop, the `in`
 /// operator's key, and the writes that store a program value under it.
-const KEY_SINKS: [(&str, usize); 8] = [
+pub(crate) const KEY_SINKS: [(&str, usize); 8] = [
     ("__torajs_str_drop", 0),
     ("__torajs_in_op_any_str", 1),
     ("__torajs_any_member_set", 1),
@@ -69,6 +69,9 @@ pub(crate) struct Walk<'a> {
     /// Whether the program cannot install a ToPrimitive hook, asked
     /// only at a [`COERCING_SINKS`] use.
     pub(crate) hooks_fixed: &'a dyn Fn() -> bool,
+    /// Whether a fixed-key read off an answer, keyed by these bytes,
+    /// keeps the answer from what the caller guards against.
+    pub(crate) benign_key: fn(&[u8]) -> bool,
 }
 
 impl Walk<'_> {
@@ -194,7 +197,7 @@ impl Walk<'_> {
                 _ => None,
             };
             return match key.map(|s| &self.module.strings[s.0 as usize]) {
-                Some(k) if !names_static(&k.bytes) => Ok(false),
+                Some(k) if (self.benign_key)(&k.bytes) => Ok(false),
                 _ => Err(format!("{name} with a static or runtime key")),
             };
         }
@@ -204,7 +207,7 @@ impl Walk<'_> {
 
 /// True when some namespace owns a static named `key` (a read of it
 /// off a ctor cell would mint that static's cell).
-fn names_static(key: &[u8]) -> bool {
+pub(crate) fn names_static(key: &[u8]) -> bool {
     (0..)
         .map_while(torajs_rc::ns_static_meta)
         .any(|r| r.name.as_bytes() == key)

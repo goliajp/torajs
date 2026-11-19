@@ -1,0 +1,3 @@
+split ["a","b"]
+leaked function true
+object EvalError: code generation from strings is not available

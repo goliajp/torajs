@@ -169,7 +169,7 @@ pub(crate) fn ctor_cell_reachable(
 /// The values `f` loads from the pair read's value slot; None unless
 /// the slot is one stack slot (an `alloca`, defined once) whose every
 /// other use is a pair read's slot operand.
-fn slot_loads(
+pub(crate) fn slot_loads(
     module: &Module,
     f: &Function,
     uses: &HashMap<ValueId, Vec<Use>>,
@@ -203,7 +203,7 @@ fn slot_loads(
 
 /// True for a symbol: a symbol key is its own property key, never the
 /// string `"constructor"`.
-fn symbol(f: &Function, op: &Operand) -> bool {
+pub(crate) fn symbol(f: &Function, op: &Operand) -> bool {
     matches!(op, Operand::Value(v) if f.value_type(*v) == Type::Symbol)
 }
 
@@ -213,7 +213,7 @@ fn symbol(f: &Function, op: &Operand) -> bool {
 /// (`box_any` tags other than 4, the heap pointer), the boxes of
 /// symbols, and the any constants (a number, or a string of at most
 /// five bytes held in the box itself).
-fn fixed_keys(module: &Module, f: &Function) -> HashSet<ValueId> {
+pub(crate) fn fixed_keys(module: &Module, f: &Function) -> HashSet<ValueId> {
     let insts = || f.blocks.iter().flat_map(|b| &b.insts);
     let lits: HashSet<ValueId> = (insts())
         .filter(|i| matches!(i.kind, InstKind::StaticStrRef(_) | InstKind::StringRef(_)))

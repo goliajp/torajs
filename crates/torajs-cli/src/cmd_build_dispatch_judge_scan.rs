@@ -8,7 +8,6 @@ use torajs_core::ssa::Operand;
 
 use crate::cmd_build_dispatch_judge_buffer_world::BufferWorld;
 use crate::cmd_build_dispatch_judge_callee::{CalleeFacts, observe_mid};
-use crate::cmd_build_dispatch_judge_code_entry::CodeEntry;
 use crate::cmd_build_dispatch_judge_ns_static::judge_ns_static;
 use crate::cmd_build_dispatch_judge_obj_world::COERCION_KEEP;
 use crate::cmd_build_dispatch_judge_regexp_world::REGEXP_TAG;
@@ -28,7 +27,6 @@ pub(crate) struct Seen {
     pub(crate) regexp_ctor: bool,
     pub(crate) regexp_typed: bool,
     pub(crate) buffer: BufferWorld,
-    pub(crate) code_entry: CodeEntry,
     /// (`@@match` reached directly, some symbol minted)
     pub(crate) match_symbol: (bool, bool),
 }
@@ -69,7 +67,6 @@ impl Seen {
         self.symbol_gate |= facts.symbol_gate;
         self.regexp_ctor |= facts.ctor_handout.hands_out(args, |t| t == REGEXP_TAG);
         self.buffer.observe(facts, args);
-        self.code_entry.observe(name, facts, args);
         (facts.match_symbol).observe(facts.ctor_handout, args, &mut self.match_symbol);
         self.regexp_world |= facts.opens_regexp_world;
         self.regexp_typed |= facts.mints_regexp;
