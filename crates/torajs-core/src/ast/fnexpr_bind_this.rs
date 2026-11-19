@@ -38,6 +38,7 @@
 //! binding resolves through its init to that FnDecl's signature.
 
 use super::{Ast, Expr, Param, Stmt};
+use crate::ast::type_ann::kw;
 
 mod local;
 mod normalize;
@@ -314,7 +315,7 @@ pub fn promote_bind_receiver_this(ast: &mut Ast) {
             0,
             Param {
                 name: "__this".into(),
-                type_ann: Some("any".into()),
+                type_ann: Some(kw::any()),
                 default: None,
                 is_rest: false,
             },

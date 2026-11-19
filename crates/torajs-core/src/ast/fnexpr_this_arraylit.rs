@@ -8,6 +8,7 @@
 
 use super::fnexpr_this_names::peel_as;
 use super::{Expr, ExprId, Stmt};
+use crate::ast::type_ann::kw;
 
 /// 397-01 — an element of an array literal that initializes an
 /// exactly-`any` binding: `const arr: any = [g]`.
@@ -32,7 +33,7 @@ pub(super) fn any_arraylit_elem_idents(
     fn walk(stmts: &[Stmt], exprs: &[Expr], out: &mut std::collections::HashSet<ExprId>) {
         for s in stmts {
             if let Stmt::LetDecl { type_ann, init, .. } = s
-                && type_ann.as_deref() == Some("any")
+                && type_ann.as_deref().is_some_and(kw::is_any)
             {
                 let init = peel_as(exprs, *init);
                 if let Expr::Array(elems) = &exprs[init.0 as usize] {

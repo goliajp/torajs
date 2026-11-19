@@ -4,6 +4,7 @@
 
 use super::super::fnexpr_this_names::ident_uses;
 use super::super::{Expr, ExprId, Stmt};
+use crate::ast::type_ann::fnsig::{has_rest, is_bare_fn, is_cls};
 use std::collections::{HashMap, HashSet};
 
 /// The fn-typed param slots of one census pass: the whole-arena use
@@ -44,8 +45,8 @@ impl<'a> FnSlots<'a> {
     /// census reads names, not scopes, so a same-named binding
     /// elsewhere can only under-admit.
     pub(super) fn admits(&mut self, param: &'a str, ann: &str, arg: ExprId) -> bool {
-        if !(ann.starts_with("__fn(") || ann.starts_with("__cls("))
-            || ann.contains("__rest(")
+        if !(is_bare_fn(ann) || is_cls(ann))
+            || has_rest(ann)
             || !self.fixed_arity.admits(self.exprs, self.fn_expr_exprs, arg)
         {
             return false;

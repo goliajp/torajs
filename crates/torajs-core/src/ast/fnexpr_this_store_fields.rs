@@ -9,6 +9,10 @@
 
 use super::{Expr, Stmt};
 use crate::ast::PropKey;
+use crate::ast::type_ann::{
+    fnsig::{is_bare_fn, is_cls},
+    kw,
+};
 
 /// The verdict for one `this.<key> =` store key, over the whole
 /// program.
@@ -113,10 +117,9 @@ pub(super) fn this_store_keys(stmts: &[Stmt], exprs: &[Expr]) -> ThisStoreKeys {
             // argc-carrying repr (`__clsargc`) stay out — their calls
             // dispatch through the boxed variadic adapter, a path
             // this bar has not audited.
-            let fn_shaped =
-                (fty.starts_with("__fn(") || fty.starts_with("__cls(")) && !fty.contains("__rest");
+            let fn_shaped = (is_bare_fn(fty) || is_cls(fty)) && !fty.contains("__rest");
             nominal.insert(fname.clone());
-            if fty == "any" || fn_shaped {
+            if kw::is_any(fty) || fn_shaped {
                 admitted.insert(fname.clone());
             } else {
                 other_typed.insert(fname.clone());

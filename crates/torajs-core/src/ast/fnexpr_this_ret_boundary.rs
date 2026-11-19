@@ -10,6 +10,7 @@
 //! first; this is that move.
 
 use super::{Expr, ExprId, Stmt};
+use crate::ast::type_ann::kw;
 
 /// `return <bare name>` out of a function whose return type is
 /// inferred or spelled exactly `any`.
@@ -75,7 +76,7 @@ pub(super) fn any_boundary_return_idents(
                 } => walk(
                     body,
                     exprs,
-                    return_type.as_deref().is_none_or(|a| a == "any"),
+                    return_type.as_deref().is_none_or(kw::is_any),
                     out,
                 ),
                 _ => super::stmt_nested_lists::for_each_nested_list(s, &mut |inner| {
@@ -102,7 +103,7 @@ pub(super) fn collect_any_ann_decl_names(
 ) {
     for s in stmts {
         if let Stmt::LetDecl { name, type_ann, .. } = s
-            && type_ann.as_deref() == Some("any")
+            && type_ann.as_deref().is_some_and(kw::is_any)
         {
             out.insert(name.clone());
         }

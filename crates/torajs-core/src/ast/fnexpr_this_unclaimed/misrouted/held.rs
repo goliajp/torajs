@@ -2,6 +2,7 @@
 //! expression: the names [`super::misroutes`] and [`super::escape`]
 //! follow a value through.
 
+use crate::ast::type_ann::marker;
 use std::collections::{HashMap, HashSet};
 
 use super::{Held, outer_of};
@@ -47,7 +48,7 @@ pub(super) fn held_of<'a>(
         .first()
         .filter(|p| p.name == "__env")
         .and_then(|p| p.type_ann.as_deref())
-        .and_then(|a| a.strip_prefix("__env(")?.strip_suffix(')'));
+        .and_then(marker::env_caps);
     if let (Some(caps), Some(&(mint, minter)), true) = (caps, mints.get(name), depth < 64) {
         let mut outer = held_of(ast, fns, mints, assigned, minter, depth + 1);
         // a binding the minter declares in one of several sibling

@@ -27,6 +27,7 @@
 
 use super::Stmt;
 use super::desugar_with::walk::stmt_children_ref;
+use crate::ast::type_ann::kw;
 use std::collections::{HashMap, HashSet};
 
 /// Parameter names that are `any` everywhere they are declared and
@@ -50,7 +51,7 @@ fn walk(stmts: &[Stmt], all_any: &mut HashMap<String, bool>, refused: &mut HashS
             } => {
                 refused.insert(name.clone());
                 for p in params {
-                    let is_any = p.type_ann.as_deref() == Some("any") && !p.is_rest;
+                    let is_any = p.type_ann.as_deref().is_some_and(kw::is_any) && !p.is_rest;
                     all_any
                         .entry(p.name.clone())
                         .and_modify(|ok| *ok &= is_any)

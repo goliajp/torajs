@@ -46,6 +46,11 @@ pub(crate) fn env(caps: &[String]) -> String {
     format!("__env({})", caps.join("|"))
 }
 
+/// The capture list of `__env(a|b)`, still joined by `|`; no trimming.
+pub(crate) fn env_caps(a: &str) -> Option<&str> {
+    a.strip_prefix("__env(")?.strip_suffix(')')
+}
+
 const NONNULL: &str = "__nonnull__";
 
 /// The type a non-null assertion `e!` carries as its `as` target: not a
@@ -85,6 +90,10 @@ mod tests {
         assert_eq!(folded_inner("__folded(number)"), Some("number"));
         assert_eq!(folded_inner("__folded(a)|b)"), Some("a)|b"));
         assert_eq!(folded_inner("number"), None);
+        assert_eq!(env_caps("__env(a|__this)"), Some("a|__this"));
+        assert_eq!(env_caps("__env()"), Some(""));
+        assert_eq!(env_caps(" __env()"), None);
+        assert_eq!(env_caps("__env(a"), None);
     }
 
     #[test]

@@ -9,6 +9,7 @@
 use super::sloppy_this_prologue::insert_sloppy_this_prologue;
 use super::{Expr, ExprId, Param, Stmt};
 use crate::ast::PropKey;
+use crate::ast::type_ann::{kw, marker};
 
 /// A closure to patch: the lifted FnDecl gains a `__this: any` param.
 pub(super) struct FacePatch {
@@ -169,20 +170,20 @@ pub(crate) fn promote_recv_any(
             if let Some(env) = params.first_mut()
                 && env.name == "__env"
             {
-                env.type_ann = Some(format!("__env({})", caps.join("|")));
+                env.type_ann = Some(marker::env(&caps));
             }
             if let Some(t) = params.iter_mut().find(|q| q.name == "__this") {
                 // Knife 6 — a method-shorthand face arrives with a
                 // nominal-typed `__this` (objlit_nominal's receiver);
                 // the accessor invoke hands a NaN-box, so the param
                 // re-anns to `any` (typeof / member reads go dynamic).
-                t.type_ann = Some("any".to_string());
+                t.type_ann = Some(kw::any());
             } else {
                 params.insert(
                     recv_param_at(params),
                     Param {
                         name: "__this".to_string(),
-                        type_ann: Some("any".to_string()),
+                        type_ann: Some(kw::any()),
                         default: None,
                         is_rest: false,
                     },
@@ -421,7 +422,7 @@ pub(super) fn store_target_admits(
 /// for, or it still sees none.
 pub(super) fn peel_any_cast(exprs: &[Expr], mut e: ExprId) -> ExprId {
     while let Expr::As { expr, ty_ann } = &exprs[e.0 as usize] {
-        if ty_ann != "any" {
+        if !kw::is_any(ty_ann) {
             break;
         }
         e = *expr;

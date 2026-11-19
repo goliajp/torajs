@@ -3,6 +3,7 @@
 
 use crate::ast::fnexpr_this_names::peel_as;
 use crate::ast::fnexpr_this_recvs::{collect_any_binding_names, collect_arraylit_binding_names};
+use crate::ast::type_ann::kw;
 use crate::ast::{Expr, ExprId, Stmt};
 
 /// The `<name> as any` callback slot of an array HOF call whose
@@ -68,7 +69,7 @@ pub(super) fn hof_any_cb_arg_idents(
         let Expr::As { expr, ty_ann } = &exprs[args[0].0 as usize] else {
             continue;
         };
-        if ty_ann != "any" {
+        if !kw::is_any(ty_ann) {
             continue;
         }
         let inner = peel_as(exprs, *expr);

@@ -7,6 +7,7 @@
 
 use super::fnexpr_this_faces::peel_any_cast;
 use super::{Expr, ExprId, Stmt};
+use crate::ast::type_ann::{array::suffix_array_elem, kw};
 
 /// Runtime-props receiver bindings for the B2 store-receiver bar
 /// (RFC 20260808-construct-channel, species key 2) — a name admits
@@ -98,7 +99,7 @@ fn collect_props_receiver_inner(
                 ..
             } => {
                 let props_shape = match type_ann.as_deref() {
-                    Some(a) => a == "any" || a.ends_with("[]"),
+                    Some(a) => kw::is_any(a) || suffix_array_elem(a).is_some(),
                     None => match &exprs[init.0 as usize] {
                         Expr::Array(_) => true,
                         Expr::ObjectLit { fields } => fields.is_empty(),
@@ -115,7 +116,7 @@ fn collect_props_receiver_inner(
                         Expr::Call { callee, .. } => match &exprs[callee.0 as usize] {
                             Expr::Ident(f) => fn_rets
                                 .get(f)
-                                .is_some_and(|a| a == "any" || a.ends_with("[]")),
+                                .is_some_and(|a| kw::is_any(a) || suffix_array_elem(a).is_some()),
                             _ => false,
                         },
                         _ => false,
@@ -146,7 +147,7 @@ fn collect_props_receiver_inner(
                     let props_shape = p
                         .type_ann
                         .as_deref()
-                        .is_some_and(|a| a == "any" || a.ends_with("[]"));
+                        .is_some_and(|a| kw::is_any(a) || suffix_array_elem(a).is_some());
                     if props_shape {
                         names.insert(p.name.clone());
                     } else {

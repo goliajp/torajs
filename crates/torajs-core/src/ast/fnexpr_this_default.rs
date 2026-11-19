@@ -92,6 +92,7 @@
 use super::fnexpr_this_default_slots::{HANDLER_METHODS, no_receiver_slots};
 use super::fnexpr_this_default_writes::SingleWrite;
 use super::{Ast, Expr, ExprId, Stmt};
+use crate::ast::type_ann::{kw, marker};
 use crate::ast_desugar_builtin_new::promise::context::executor_helper;
 
 /// The bindings whose value satisfies `pred` and whose name the
@@ -290,14 +291,14 @@ pub fn bind_fnexpr_this_default(ast: &mut Ast) {
             if let Some(env) = params.first_mut()
                 && env.name == "__env"
             {
-                env.type_ann = Some(format!("__env({})", caps.join("|")));
+                env.type_ann = Some(marker::env(&caps));
             }
             body.insert(
                 0,
                 Stmt::LetDecl {
                     mutable: false,
                     name: "__this".into(),
-                    type_ann: Some("any".into()),
+                    type_ann: Some(kw::any()),
                     init,
                     is_var: false,
                 },
