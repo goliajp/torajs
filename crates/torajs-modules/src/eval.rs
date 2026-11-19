@@ -15,6 +15,7 @@
 //! edges, which costs O(units + edges) per module whose completion
 //! releases its importers.
 
+mod asynchronous;
 mod graph;
 mod inner;
 mod state;

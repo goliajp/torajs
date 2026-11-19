@@ -7,6 +7,10 @@ dependencies and no allocator.
   depth-first post-order of their imports, a strongly connected
   component finishes as one, and an error thrown while a component is
   evaluating is recorded on every member as the same value
+- top-level await: a module with it is started asynchronously, its
+  importers wait, and when it completes the importers that are ready run
+  in the order the specification fixes; a rejection reaches every
+  waiting importer once
 - repeated `Evaluate()` calls return the promise of the component's
   cycle root and run nothing again
 
@@ -53,7 +57,9 @@ assert_eq!(host.0, [1, 0]);
 
 | item | specification |
 |---|---|
-| `Machine::evaluate` | Evaluate (§16.2.1.6.1.3), InnerModuleEvaluation |
+| `Machine::evaluate` | Evaluate (§16.2.1.6.1.3), InnerModuleEvaluation, ExecuteAsyncModule |
+| `Machine::async_fulfilled` | AsyncModuleExecutionFulfilled, GatherAvailableAncestors |
+| `Machine::async_rejected` | AsyncModuleExecutionRejected |
 
 Indices and slice lengths that do not fit the graph are answered with
 an `EvalError`, never a panic.

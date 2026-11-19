@@ -46,6 +46,8 @@ pub struct UnitState<E> {
     // next request to visit while evaluating; afterwards, the last async
     // parent registration consumed while propagating a rejection
     pub(crate) cursor: u32,
+    // membership in a list one call is building; false between calls
+    pub(crate) queued: bool,
 }
 
 impl<E> UnitState<E> {
@@ -65,6 +67,7 @@ impl<E> UnitState<E> {
             pending_async_deps: 0,
             has_top_capability: false,
             cursor: 0,
+            queued: false,
         }
     }
 

@@ -16,3 +16,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `eval`: `Machine::evaluate`, Evaluate and InnerModuleEvaluation without
   recursion, over a caller-supplied `Host`; `EvalError` for input that
   does not fit the graph.
+- `eval`: `Machine::async_fulfilled` and `Machine::async_rejected`, the
+  completion of a module with top-level await: ready importers run in
+  [[AsyncEvaluationOrder]], a rejection reaches each waiting importer
+  once. Async parent registrations are kept in one word per edge.
