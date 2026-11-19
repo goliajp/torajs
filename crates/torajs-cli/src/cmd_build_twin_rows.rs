@@ -30,8 +30,8 @@
 use torajs_codegen::CompiledFunction;
 use torajs_core::ssa::{ClassLayoutMeta, Module, reach};
 use torajs_link::format::ObjectFormat;
+use torajs_unit_build::back::glue::Glue;
 
-use crate::cmd_build_glue::Glue;
 use crate::cmd_build_twin_rows_judge::Judgment;
 
 /// The reject pad's fam id for a dropped twin column: the TypeError

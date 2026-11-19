@@ -8,13 +8,13 @@
 
 use std::process::ExitCode;
 
-use crate::cmd_build_glue::Glue;
 use crate::cmd_build_link_config::build_link_config;
 use torajs_codegen::isa::{self, Arm64, X86_64Win64};
 use torajs_core::modules::test_patterns::TestPatterns;
 use torajs_link::format::{Elf64, ElfMachine, MachO, MachOCpu, ObjectFormat, Pe};
 use torajs_link::phase_timer::PhaseTimer;
 use torajs_target::{CapabilitySet, Format, Isa, Target, TargetError};
+use torajs_unit_build::back::glue::Glue;
 
 use crate::cmd_build_lower::{Front, lower_to_ssa};
 

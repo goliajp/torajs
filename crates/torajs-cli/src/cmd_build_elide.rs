@@ -162,9 +162,8 @@ use torajs_link::format::{names_macho, respell_all, respell_macho};
 use torajs_link::link_config::{
     CallReplacement, ElidableSite, Guard, GuardedStub, SiteShape, StubCode,
 };
-
-use crate::cmd_build_glue::Glue;
-use crate::cmd_build_synthesize::USER_MAIN_SYM;
+use torajs_unit_build::back::glue::Glue;
+use torajs_unit_build::back::synthesize::USER_MAIN_SYM;
 
 mod symbol_stubs;
 use symbol_stubs::{SYMBOL_STUBS, ZERO_STUBS};

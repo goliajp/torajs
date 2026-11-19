@@ -22,8 +22,7 @@ use torajs_codegen::frame::FrameLayout;
 use torajs_core::ssa::{InstKind, Module, Operand};
 use torajs_link::format::{ObjectFormat, respell_macho};
 use torajs_link::link_config::{Guard, GuardedStub, StubCode};
-
-use crate::cmd_build_glue::{Code, Glue};
+use torajs_unit_build::back::glue::{Code, Glue};
 
 /// C names of the fifteen family arm seams (see
 /// `torajs-anyvalue/src/dispatch_seam.rs`); every name here is one,

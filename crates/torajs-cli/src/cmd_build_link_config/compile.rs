@@ -8,12 +8,12 @@ use torajs_codegen::isa::Complete;
 use torajs_core::ssa::{FuncId, Module};
 use torajs_link::format::ObjectFormat;
 use torajs_link::link_config::UserLoops;
-
-use crate::cmd_build_extern_relocs::{respell_runtime_literals, rewrite_extern_relocs};
-use crate::cmd_build_glue::Glue;
-use crate::cmd_build_synthesize::{
+use torajs_unit_build::back::extern_relocs::{respell_runtime_literals, rewrite_extern_relocs};
+use torajs_unit_build::back::glue::Glue;
+use torajs_unit_build::back::synthesize::{
     USER_MAIN_SYM, synthesize_main_argv_wrapper, synthesize_obj_alloc, synthesize_obj_drop_sized,
 };
+
 use crate::cmd_build_units::Placed;
 
 /// Compile each SSA function to `I`'s machine code + per-fn reloc table.

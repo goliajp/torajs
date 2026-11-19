@@ -24,8 +24,7 @@ use torajs_link::link_config::{
     UserClassLayoutEntry, UserClassNameEntry, UserDataGlobalEntry, UserFnNameEntry,
     UserStringEntry, UserStringKind, UserVtableEntry,
 };
-
-use crate::cmd_build_glue::Glue;
+use torajs_unit_build::back::glue::Glue;
 
 /// One entry per literal. The Str cell (`__torajs_str_lit_<i>`) is
 /// header + payload; the raw-byte readers' `__torajs_str_dyn_<i>` is

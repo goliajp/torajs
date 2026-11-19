@@ -46,8 +46,6 @@ torajs-link = { path = "../torajs-link" }
 torajs-target = { path = "../torajs-target" }
 # reads a package's package.json `exports` for `tr doc <dir>`
 torajs-resolve = { path = "../torajs-resolve" }
-# encodes the x86-64 entry, tail jumps and stubs tr build writes by hand
-torajs-x86 = { path = "../torajs-x86" }
 # links the runtime once, at tr's own compile time, into the
 # fixed-layout image `tr run` maps (rtlinked.rs)
 torajs-rtlinked-macro = { path = "../torajs-rtlinked-macro" }

@@ -1,6 +1,4 @@
-//! Extract of `rewrite_extern_relocs` + `parse_fn_addr_sym` from
-//! [`crate::cmd_build`] (file-size-debt trim). Rewrites `Func(fid)`
-//! call-site relocs whose target is an SSA extern declaration into
+//! Rewrites `Func(fid)` call-site relocs whose target is an SSA extern declaration into
 //! `Extern("_<name>")` so the link layer resolves them through the
 //! archive symbol table (`___torajs_*` Apple form) instead of a
 //! stale fn_vaddrs slot. Page21 / PageOff12 / Pc32 / AbsPtr64 relocs whose
@@ -14,7 +12,7 @@ use torajs_link::format::{MachO, ObjectFormat};
 /// the code generator names by a constant of its own: those come in
 /// Mach-O's spelling (`torajs_core::ssa::RUNTIME_SYMBOLS`,
 /// `torajs_codegen::RUNTIME_SYMBOLS`). Nothing to do for Mach-O.
-pub(crate) fn respell_runtime_literals<F: ObjectFormat>(
+pub fn respell_runtime_literals<F: ObjectFormat>(
     compiled: &mut [torajs_codegen::CompiledFunction],
 ) {
     if F::SYMBOL_PREFIX == MachO::SYMBOL_PREFIX {
@@ -51,7 +49,7 @@ pub(crate) fn respell_runtime_literals<F: ObjectFormat>(
 /// treatment — FnAddr of an extern becomes an external sym ref. A call
 /// to a bound `__vd_` declaration is first pointed at its body
 /// ([`bind_vd_calls`]).
-pub(crate) fn rewrite_extern_relocs<F: ObjectFormat>(
+pub fn rewrite_extern_relocs<F: ObjectFormat>(
     compiled: &mut [torajs_codegen::CompiledFunction],
     module: &torajs_core::ssa::Module,
 ) {
@@ -116,6 +114,7 @@ fn bind_vd_calls(
 /// Parse `"__torajs_fn_<n>"` → `<n>` (the original FuncId index), or
 /// `None` for any other sym name. Matches the codegen FnAddr convention
 /// in `crates/torajs-codegen/src/compile/refs.rs:106`.
+#[inline]
 fn parse_fn_addr_sym(sym: &str) -> Option<usize> {
     sym.strip_prefix("__torajs_fn_")
         .and_then(|tail| tail.parse().ok())
