@@ -66,12 +66,13 @@ pub(crate) const READERS_MORE: [&str; 2] =
     ["__torajs_any_member_get_pair", "__torajs_in_op_any_str"];
 
 /// Keyed writes: (entry, key operand, value operand when one `any`).
-pub(crate) const KEYED_WRITERS: [(&str, usize, Option<usize>); 28] = [
+pub(crate) const KEYED_WRITERS: [(&str, usize, Option<usize>); 29] = [
     ("__torajs_any_index_method_call", 1, None),
     ("__torajs_any_index_set_keyed", 1, None),
     ("__torajs_any_index_set_keyed_soft", 1, None),
     ("__torajs_any_member_set", 1, None),
     ("__torajs_any_member_set_admitted", 1, None),
+    ("__torajs_any_member_set_arr", 1, None),
     ("__torajs_any_member_set_priv", 1, None),
     ("__torajs_any_member_set_priv_admitted", 1, None),
     ("__torajs_any_member_set_soft", 1, None),

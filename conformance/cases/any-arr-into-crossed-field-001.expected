@@ -1,0 +1,9 @@
+A 2|a|string
+S 5.5|2|a
+M 2|a|string
+MS zz|2|a
+Q 2|3|number
+QS zz|2|3
+ID true
+T 2|5|number
+TS zz|2|5

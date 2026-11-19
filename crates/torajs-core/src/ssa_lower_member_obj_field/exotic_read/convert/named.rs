@@ -65,11 +65,13 @@ pub(super) fn named_or(
 /// The family word the by-name read of a field of type `ty` tests a
 /// value against (`named_cell.rs` spells it): the heap tag every cell of
 /// the type wears, with an array's element kind or the tag of a class
-/// laid out as an object's layout; `None` for an `any[]` field, whose
-/// cast keeps the array as it is.
+/// laid out as an object's layout. An `any[]` field asks for no kind:
+/// its readers take an array of any element kind, as the typed lane's
+/// stores into such a slot already hand them.
 fn family(ctx: &LowerCtx<'_>, ty: Type) -> Option<u64> {
     use torajs_rc::{FAMILY_CLASS_SHIFT, FAMILY_KIND_SHIFT, Tag};
     Some(match ty {
+        Type::Arr(id) if ctx.arr_layouts[id.0 as usize] == Type::Any => Tag::Arr as u64,
         Type::Arr(id) => {
             let elem = ctx.arr_layouts[id.0 as usize];
             let kind = crate::ssa_lower_stmt_let_decl_convert::arr_elem_kind_const(&elem)?;

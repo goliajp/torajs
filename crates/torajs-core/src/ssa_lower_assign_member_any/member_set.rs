@@ -80,17 +80,26 @@ pub(crate) fn emit_any_member_set_dyn(
     obj_ident: &Option<String>,
     recv_owned: bool,
 ) {
+    let tail = vec![tag_op, val_op, Operand::ConstI64(hint)];
+    let recv = (obj_val, obj_ident, recv_owned);
+    emit_any_member_set_with(ctx, kernel, recv, key_str, tail);
+}
+
+/// [`emit_any_member_set_dyn`] with the operands after the receiver
+/// slot and the key spelled out (`tail`), for a kernel taking more.
+pub(crate) fn emit_any_member_set_with(
+    ctx: &mut LowerCtx<'_>,
+    kernel: crate::ssa::FuncId,
+    (obj_val, obj_ident, recv_owned): (Operand, &Option<String>, bool),
+    key_str: crate::ssa::ValueId,
+    tail: Vec<Operand>,
+) {
     let slot = ctx.alloca(Type::Any, Some("__any_recv_slot"));
     let cur_block = ctx.cur_block;
     ctx.f
         .append_void(cur_block, InstKind::Store(obj_val, Operand::Value(slot), 0));
-    let args = vec![
-        Operand::Value(slot),
-        Operand::Value(key_str),
-        tag_op,
-        val_op,
-        Operand::ConstI64(hint),
-    ];
+    let mut args = vec![Operand::Value(slot), Operand::Value(key_str)];
+    args.extend(tail);
     // The ordinary kernel has a sloppy-goal twin; the private-brand
     // one does not (a brand miss is a TypeError in every goal).
     if kernel == ctx.intrinsics.any_member_set {

@@ -264,7 +264,7 @@ fn lower_obj_assign(
         {
             return lower_private_method_write_throw(ctx, value);
         }
-        return lower_crossed_assign(ctx, (eid, obj), obj_val, field, value);
+        return lower_crossed_assign(ctx, (eid, obj), (obj_val, sid), field, value);
     }
     crate::ssa_lower_assign_member_field::lower_struct_field_store(
         ctx,

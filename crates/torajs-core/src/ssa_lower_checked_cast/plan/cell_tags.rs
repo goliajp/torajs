@@ -14,6 +14,16 @@ pub(crate) fn sid_tag(t: &PlanTables<'_>, sid: StructId) -> u32 {
         .unwrap_or_else(|| t.anon_stamp_pool.borrow_mut().assign_or_get(sid))
 }
 
+/// [`sid_tag`] where `sid` already has one, minting none: a tag minted
+/// for a test would be worn by no cell.
+pub(crate) fn known_sid_tag(t: &PlanTables<'_>, sid: StructId) -> Option<u32> {
+    (t.class_name_to_tag.iter())
+        .filter(|(name, _)| t.aliases.get(*name) == Some(&Type::Obj(sid)))
+        .map(|(_, &tag)| tag)
+        .min()
+        .or_else(|| t.anon_stamp_pool.borrow().tag_of(sid))
+}
+
 /// The heap tag every value of the single-family heap type `ty` wears.
 pub(crate) fn cell_tag(ty: Type) -> Option<torajs_abi::Tag> {
     use torajs_abi::Tag;

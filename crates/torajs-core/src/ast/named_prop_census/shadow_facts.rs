@@ -39,6 +39,13 @@ pub struct ShadowFacts {
     /// would answer otherwise under it asks for another round
     /// (`check_entry::check_round`).
     pub(crate) found: super::shadow_names::ShadowedNames,
+    /// Each store the census counted, with the expression it writes
+    /// through; listed only when the checker's reads asked about a
+    /// stored name (`super::shadow_names::store_sites`).
+    pub(crate) store_sites: Vec<super::shadow_names::StoreSite>,
+    /// The heap member reads the checker typed `any` for a stored value:
+    /// (read, receiver, member).
+    pub(crate) heap_reads: Vec<(ExprId, ExprId, String)>,
 }
 
 impl Reach {

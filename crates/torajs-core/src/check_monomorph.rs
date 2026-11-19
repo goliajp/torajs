@@ -36,11 +36,13 @@
 
 use std::collections::{HashMap, HashSet, VecDeque};
 
+mod alias_report;
 pub(crate) mod any_fn_param;
 mod any_ret;
 mod finish;
 mod let_faces;
 mod seed;
+pub(crate) mod spans;
 mod unreached_closures;
 mod unvisited_shells;
 
@@ -67,6 +69,8 @@ pub struct MonoOutput {
     pub generic_fn_names: HashSet<String>,
     /// The num-width table over `mono_ast` (`check_monomorph::finish`).
     pub(crate) widths: crate::num_width::WidthTable,
+    /// The clones `mono_ast` holds and the specializations it reaches.
+    pub(crate) specs: spans::SpecSpans,
 }
 
 /// Worklist item: mono cache key (name + lowered arg anns) plus the
@@ -156,7 +160,8 @@ pub(crate) fn monomorphize_and_check(c: &mut Checker, ast: &Ast) -> MonoOutput {
         worklist.push_back((name, arg_anns, type_args));
     }
 
-    vtable_seed::seed_plain_heirs(c, &owned_ast, &generics, &mut cache, &mut worklist);
+    let plain = vtable_seed::seed_plain_heirs(c, &owned_ast, &generics, &mut cache, &mut worklist);
+    c.spec_graph.roots(plain);
     unvisited_shells::check_unvisited_generic_shells(c, &owned_ast, &generics);
     // Seed from the checker's top-level records. Sorted by ExprId so
     // the worklist (and thus mono-decl emission) is deterministic —
@@ -231,6 +236,7 @@ pub(crate) fn process_one_generic(
             return;
         };
         let mono_name = cache[&(name.clone(), arg_anns.clone())].clone();
+        let first_expr = owned_ast.exprs.len();
         owned_ast.mirror_ret_written(&name, &mono_name);
         // RFC 20260810-indirect-argc-abi H1 — a head-less T-31 body's
         // specialization keeps the hidden-argc ABI: mirror the clone
@@ -381,9 +387,11 @@ pub(crate) fn process_one_generic(
         // closure bodies that read their `closure_captures` entries
         // (mono_decls append behind everything).
         generic_fn_names.extend(closure_rename.keys().cloned());
+        let (spec_name, end) = (format!("{name}{spec_suffix}"), owned_ast.exprs.len());
+        (c.spec_graph).span(&spec_name, spans::Source::Generic, first_expr, end);
         mono_decls.push(spec_decl);
         // vtable completeness (see the sibling module doc)
-        vtable_seed::seed_class_chain_methods(
+        let methods = vtable_seed::seed_class_chain_methods(
             c,
             owned_ast,
             generics,
@@ -394,6 +402,7 @@ pub(crate) fn process_one_generic(
             &arg_anns,
             &type_args,
         );
+        (c.spec_graph).edges(&spec_name, methods);
     }
 }
 

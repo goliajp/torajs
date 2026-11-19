@@ -24,7 +24,8 @@ pub(super) fn members(ann: &str) -> Option<Vec<(&str, &str)>> {
 }
 
 /// Add to `out` the names of the held members of every object type
-/// literal in `ann`, nested ones included.
+/// literal in `ann`, nested ones included, each as the key it names and
+/// as it is spelled.
 pub(super) fn held_names(objects: &ObjectTypes, ann: &str, out: &mut HashSet<PropKey>) {
     let mut rest = ann;
     while let Some(at) = rest.find("__inlobj(") {
@@ -36,6 +37,7 @@ pub(super) fn held_names(objects: &ObjectTypes, ann: &str, out: &mut HashSet<Pro
             if let Some((k, a)) = p.split_once(':') {
                 if objects.held(a) {
                     out.insert(member_key(k));
+                    out.insert(PropKey::from(k));
                 }
                 held_names(objects, a, out);
             }

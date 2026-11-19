@@ -244,6 +244,7 @@ fn emit_widened_spec(
     // `visible[i]` (the fn type in `globals` was built without them,
     // so the type-side rewrite below stays at `i`).
     let lifted = params.first().is_some_and(|p| p.name == "__env");
+    let first_expr = owned_ast.exprs.len();
     let no_subst: Vec<(String, String)> = Vec::new();
     let (mut new_params, new_return_type, mut new_body, id_map) =
         clone_spec_body(owned_ast, &params, &return_type, &body, &no_subst);
@@ -327,6 +328,8 @@ fn emit_widened_spec(
     );
     c.generic_call_sites.extend(inner_sites);
     c.arity_pad_count.extend(inner_pads);
+    let source = crate::check_monomorph::spans::Source::Widen;
+    (c.spec_graph).span(mono_name, source, first_expr, owned_ast.exprs.len());
     if !lifted {
         mono_decls.push(spec_decl);
     }

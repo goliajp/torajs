@@ -30,7 +30,7 @@ pub(super) mod steps;
 /// past its end is its own root). Walk-time access goes through the
 /// mutating path-compressing `find`; frozen post-analysis queries
 /// walk the parent chain without mutation.
-#[derive(Default)]
+#[derive(Default, Clone)]
 pub(crate) struct UnionFind {
     parent: Vec<u32>,
 }
@@ -272,7 +272,7 @@ pub(super) fn activate_guarded(a: &mut Analysis) {
     }
 }
 
-fn collect_subkeys(keys: &SlotKeys, k: SlotKeyId, out: &mut HashSet<SlotKeyId>) {
+pub(super) fn collect_subkeys(keys: &SlotKeys, k: SlotKeyId, out: &mut HashSet<SlotKeyId>) {
     let mut k = k;
     while out.insert(k) {
         match keys.data(k) {

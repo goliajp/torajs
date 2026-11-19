@@ -25,6 +25,8 @@ type Cache = HashMap<(String, Vec<String>), String>;
 /// specializations riding a `__new_<C>` factory instantiation.
 /// Method-level EXTRA type params can't ride the class-only suffix,
 /// so those stay out (their slot resolves bare or misses honestly).
+/// Answers the instances of every method the factory instance's rows
+/// dispatch to, queued now or before.
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn seed_class_chain_methods(
     checker: &Checker,
@@ -36,18 +38,19 @@ pub(crate) fn seed_class_chain_methods(
     spec_suffix: &str,
     arg_anns: &[String],
     type_args: &[Type],
-) {
+) -> Vec<String> {
     let mono_name = format!("{factory_name}{spec_suffix}");
     crate::ast::vtable_slot::instance::record(owned_ast, factory_name, &mono_name, arg_anns);
+    let mut reached = Vec::new();
     let Some(cname) = factory_name.strip_prefix("__new_") else {
-        return;
+        return reached;
     };
     let owned_ast = &*owned_ast;
     let Some((tps, ..)) = generics.get(factory_name) else {
-        return;
+        return reached;
     };
     if !owned_ast.class_parents.contains_key(cname) {
-        return;
+        return reached;
     }
     let mut m_names: Vec<&String> = owned_ast.method_index.keys().collect();
     m_names.sort();
@@ -60,9 +63,11 @@ pub(crate) fn seed_class_chain_methods(
             continue;
         }
         let key = (cm.clone(), arg_anns.to_vec());
-        if cache.contains_key(&key) {
+        if let Some(n) = cache.get(&key) {
+            reached.push(n.clone());
             continue;
         }
+        reached.push(format!("{cm}{spec_suffix}"));
         cache.insert(key, format!("{cm}{spec_suffix}"));
         worklist.push_back((cm, arg_anns.to_vec(), type_args.to_vec()));
     }
@@ -72,24 +77,26 @@ pub(crate) fn seed_class_chain_methods(
         generics,
     };
     seed.inherited(
-        cache,
-        worklist,
+        (cache, worklist),
         cname,
         &arg_anns[..tps.len().min(arg_anns.len())],
+        &mut reached,
     );
+    reached
 }
 
 /// Queue the instances every NON-generic class inherits slots from
 /// (`class A extends Box<number>` → `Box<number>`'s chain methods):
 /// its vtable row has no suffix of its own, and no factory
-/// instantiation ever names the ancestor's instance for it.
+/// instantiation ever names the ancestor's instance for it. Answers
+/// those instances, queued now or before.
 pub(crate) fn seed_plain_heirs(
     checker: &Checker,
     owned_ast: &Ast,
     generics: &Generics,
     cache: &mut Cache,
     worklist: &mut VecDeque<WorkItem>,
-) {
+) -> Vec<String> {
     let mut classes: Vec<&String> = owned_ast
         .class_parents
         .keys()
@@ -106,9 +113,11 @@ pub(crate) fn seed_plain_heirs(
         ast: owned_ast,
         generics,
     };
+    let mut reached = Vec::new();
     for c in classes {
-        seed.inherited(cache, worklist, c, &[]);
+        seed.inherited((cache, worklist), c, &[], &mut reached);
     }
+    reached
 }
 
 /// What seeding an inherited instance reads.
@@ -126,10 +135,10 @@ impl Seed<'_> {
     /// overridden there and no row of this chain inherits it.
     fn inherited(
         &self,
-        cache: &mut Cache,
-        worklist: &mut VecDeque<WorkItem>,
+        (cache, worklist): (&mut Cache, &mut VecDeque<WorkItem>),
         cname: &str,
         anns: &[String],
+        reached: &mut Vec<String>,
     ) {
         let ast = self.ast;
         let canon = |a: &str| self.canon(a);
@@ -142,7 +151,7 @@ impl Seed<'_> {
             };
             anns = parent_anns(ast, &canon, &cur, &p, &anns);
             if !anns.is_empty() {
-                self.methods_of(cache, worklist, &p, &anns, &below);
+                self.methods_of((cache, worklist), &p, (&anns, &below), reached);
             }
             below.push(p.clone());
             cur = p;
@@ -155,11 +164,10 @@ impl Seed<'_> {
     /// then inherits nothing for a slot is refused at vtable layout.
     fn methods_of(
         &self,
-        cache: &mut Cache,
-        worklist: &mut VecDeque<WorkItem>,
+        (cache, worklist): (&mut Cache, &mut VecDeque<WorkItem>),
         cname: &str,
-        anns: &[String],
-        below: &[String],
+        (anns, below): (&[String], &[String]),
+        reached: &mut Vec<String>,
     ) {
         let Some(type_args) = anns
             .iter()
@@ -181,10 +189,16 @@ impl Seed<'_> {
                 continue;
             };
             let key = (cm.clone(), anns.to_vec());
-            if cm_tps.len() != anns.len() || cache.contains_key(&key) {
+            if cm_tps.len() != anns.len() {
                 continue;
             }
-            cache.insert(key, format!("{cm}$$_{}", suffix.join("_")));
+            if let Some(n) = cache.get(&key) {
+                reached.push(n.clone());
+                continue;
+            }
+            let spec = format!("{cm}$$_{}", suffix.join("_"));
+            reached.push(spec.clone());
+            cache.insert(key, spec);
             worklist.push_back((cm, anns.to_vec(), type_args.clone()));
         }
     }

@@ -98,11 +98,16 @@ pub(crate) fn finish(
                 &generic_fn_names,
             );
             super::unreached_closures::skip_unreached(&owned_ast, &mut generic_fn_names);
+            let specs = std::mem::take(&mut c.spec_graph).settle(&call_retargets);
+            if crate::num_width::alias_view::on() {
+                super::alias_report::print(&owned_ast, &specs);
+            }
             return MonoOutput {
                 mono_ast: owned_ast,
                 call_retargets,
                 generic_fn_names,
                 widths,
+                specs,
             };
         }
         mono_decls = hold_apart(&mut owned_ast, appended, mono_decls);
@@ -193,6 +198,10 @@ fn hand_over(
         c.class_shapes(),
         &c.shadowed_reads.names,
     );
+    if !c.shadowed_reads.names.stored.is_empty() {
+        let reads = c.shadowed_reads.heap_reads(owned_ast, &c.expr_types);
+        owned_ast.accessor_field_names.shadowed.heap_reads = reads;
+    }
     owned_ast.mints_absent_set |= owned_ast
         .accessor_field_names
         .shadowed

@@ -1,0 +1,10 @@
+return 5 string 2
+element 5 string 3
+nested 5 string 4
+literal key 5 string 5
+destructuring 5 string 6
+function 9
+function number 7
+method 5 string
+absent undefined true
+typed 3 9
