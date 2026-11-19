@@ -67,7 +67,6 @@ pub unsafe extern "C" fn __torajs_arr_splice(
         }
     }
     unsafe {
-        splice_finish_len(arr, len as u64, (len - actual_delete) as u64);
         crate::define_hole::splice_remap_holes(
             arr as *mut core::ffi::c_void,
             actual_start,
@@ -75,6 +74,7 @@ pub unsafe extern "C" fn __torajs_arr_splice(
             0,
             len,
         );
+        splice_finish_len(arr, len as u64, (len - actual_delete) as u64);
     }
     removed
 }
@@ -91,7 +91,7 @@ unsafe fn removed_slice(arr: *mut u8, start: i64, n: i64) -> *mut u8 {
             let from = data_ptr(arr).add(start as usize * 8);
             core::ptr::copy_nonoverlapping(from, data_ptr_raw(removed, 0), n as usize * 8);
             if crate::layout::needs_index_mop(arr) {
-                crate::define_hole::copy_hole_marks(arr, start as u64, removed, 0, n as u64);
+                crate::define_hole::copy_hole_marks(arr, start as u64, removed, 0, n as u64, true);
             }
         }
     }
@@ -119,7 +119,8 @@ pub(crate) unsafe fn splice_frozen_reject(arr: *mut u8) -> Option<*mut u8> {
 /// (spec order — the trailing deletes have already landed), so the
 /// range `[new_len, old_len)` becomes holes over the stale
 /// moved-left duplicates (overwrite only, their references
-/// transferred left) and `len` keeps its old value. Net-GROWTH
+/// transferred left: slot holes on an Any cell, marked holes on a
+/// typed one) and `len` keeps its old value. Net-GROWTH
 /// callers guard at entry instead: §10.4.2.1 step 2.c rejects the
 /// first element write past the old length before any mutation.
 pub(crate) unsafe fn splice_finish_len(arr: *mut u8, old_len: u64, new_len: u64) {
@@ -136,11 +137,12 @@ pub(crate) unsafe fn splice_finish_len(arr: *mut u8, old_len: u64, new_len: u64)
             return;
         }
         debug_assert!(new_len <= old_len, "growth callers guard at entry");
-        let is_any =
-            ((arr as *const u8).add(6) as *const u16).read() & torajs_rc::FLAG_ARR_ANY != 0;
-        let fill: u64 = if is_any { 0x0A } else { 0 };
+        if ((arr as *const u8).add(6) as *const u16).read() & torajs_rc::FLAG_ARR_ANY != 0 {
+            crate::any_hole::write_slot_holes_raw(arr, new_len, old_len);
+            return;
+        }
         for k in new_len..old_len {
-            *(data_ptr(arr).add(k as usize * 8) as *mut u64) = fill;
+            *(data_ptr(arr).add(k as usize * 8) as *mut u64) = 0;
         }
         crate::define_hole::mark_hole_range(arr as *mut core::ffi::c_void, new_len, old_len);
     }
@@ -298,7 +300,6 @@ pub unsafe extern "C" fn __torajs_arr_splice_items(
             *slot = *items.add(k as usize);
         }
     }
-    unsafe { splice_finish_len(arr, len as u64, new_len as u64) };
     unsafe {
         crate::define_hole::splice_remap_holes(
             arr as *mut core::ffi::c_void,
@@ -308,6 +309,7 @@ pub unsafe extern "C" fn __torajs_arr_splice_items(
             len,
         );
     }
+    unsafe { splice_finish_len(arr, len as u64, new_len as u64) };
     removed
 }
 

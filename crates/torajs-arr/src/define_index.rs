@@ -293,7 +293,7 @@ unsafe fn define_fresh_index(
         cursor += 1;
     }
     if idx > len {
-        unsafe { crate::define_hole::mark_hole_range(arr, len, idx) };
+        unsafe { crate::any_hole::mark_gap_holes(arr, len, idx) };
     }
     let (init_tag, init_value) = if has_value {
         (tag, value)

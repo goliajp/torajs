@@ -16,6 +16,10 @@
 //! same spine, so the over-removal posture is unchanged.
 
 use super::{Expr, Stmt};
+use crate::ast::type_ann::{
+    array::{generic_args, suffix_array_elem},
+    kw,
+};
 
 /// Binding names that are `: any` at EVERY declaration in the
 /// program (top-level walk; a same-name non-any declaration anywhere
@@ -79,7 +83,7 @@ fn collect_binding_names_inner(
                     )
                     || type_ann.is_none()
                         && matches!(&exprs[init.0 as usize], Expr::NewDynamic { .. });
-                if type_ann.as_deref() == Some("any") || dynobj_certain {
+                if type_ann.as_deref().is_some_and(kw::is_any) || dynobj_certain {
                     any_names.insert(name.clone());
                 } else {
                     other_names.insert(name.clone());
@@ -88,7 +92,7 @@ fn collect_binding_names_inner(
             Stmt::FnDecl { params, .. } => {
                 for p in params {
                     let implicit_any = p.type_ann.is_none() && p.default.is_none() && !p.is_rest;
-                    if p.type_ann.as_deref() == Some("any") || implicit_any {
+                    if p.type_ann.as_deref().is_some_and(kw::is_any) || implicit_any {
                         any_names.insert(p.name.clone());
                     } else {
                         other_names.insert(p.name.clone());
@@ -171,7 +175,9 @@ fn collect_arraylit_names_inner(
                 init,
                 ..
             } if matches!(&exprs[init.0 as usize], Expr::Array(_))
-                && type_ann.as_deref().is_none_or(|a| a.ends_with("[]")) =>
+                && type_ann
+                    .as_deref()
+                    .is_none_or(|a| suffix_array_elem(a).is_some()) =>
             {
                 // A second declaration of the name — whatever its
                 // shape — drops it: certainty is one binding, once.
@@ -218,7 +224,7 @@ pub(super) fn collect_any_arraylit_inits(
                 type_ann,
                 init,
                 ..
-            } if type_ann.as_deref() == Some("any")
+            } if type_ann.as_deref().is_some_and(kw::is_any)
                 && any_recvs.contains(name)
                 && matches!(&exprs[init.0 as usize], Expr::Array(_)) =>
             {
@@ -250,8 +256,8 @@ pub(super) fn collect_mapset_binding_names(
 
 fn is_mapset_ann(ann: &str) -> bool {
     matches!(ann, "Map" | "Set")
-        || ann.strip_prefix("Map<").is_some_and(|r| r.ends_with('>'))
-        || ann.strip_prefix("Set<").is_some_and(|r| r.ends_with('>'))
+        || generic_args(ann, "Map").is_some()
+        || generic_args(ann, "Set").is_some()
 }
 
 fn collect_mapset_names_inner(
@@ -442,7 +448,7 @@ fn collect_strwrapper_names_inner(
         {
             if is_string_mint(exprs, super::fnexpr_this_names::peel_as(exprs, *init)) {
                 decl_mint.insert(name.clone());
-            } else if type_ann.as_deref() == Some("any")
+            } else if type_ann.as_deref().is_some_and(kw::is_any)
                 && matches!(&exprs[init.0 as usize], Expr::Uninit)
             {
                 neutral.insert(name.clone());

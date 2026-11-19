@@ -7,6 +7,7 @@
 //! `fnexpr_this_routed.rs` under the 500-line file rule.
 
 use super::{Expr, ExprId, Stmt};
+use crate::ast::type_ann::kw;
 
 mod fn_slot;
 use fn_slot::{FnSig, collect_fn_decl_params};
@@ -79,7 +80,7 @@ pub(super) fn any_param_arg_idents(
             // same slot. The GENERIC half stays a bare-Ident test —
             // its proof is about what monomorphization may bind the
             // slot to, and that argument has not been made for a join.
-            if p.type_ann.as_deref() == Some("any") {
+            if p.type_ann.as_deref().is_some_and(kw::is_any) {
                 super::fnexpr_this_names::slot_value_idents(exprs, *a, &mut out);
             } else if matches!(&exprs[a.0 as usize], Expr::Ident(_))
                 && p.type_ann.as_deref().is_some_and(|ann| {
@@ -148,7 +149,7 @@ pub(super) fn collect_any_param_literal_faces(
             if let Some(p) = params.get(i)
                 && !p.is_rest
                 && p.type_ann.as_deref().is_some_and(|ann| {
-                    ann == "any"
+                    kw::is_any(ann)
                         || (type_params.iter().any(|t| t == ann)
                             && safe_generics.contains(p.name.as_str()))
                         || fn_slots.admits(&p.name, ann, *a)
@@ -222,14 +223,16 @@ pub(super) fn any_param_assign_value_idents(
             match s {
                 Stmt::FnDecl { params, .. } => {
                     for p in params {
-                        if !p.is_rest && p.type_ann.as_deref() == Some("any") {
+                        if !p.is_rest && p.type_ann.as_deref().is_some_and(kw::is_any) {
                             any_params.insert(p.name.as_str());
                         } else {
                             conflicting.insert(p.name.as_str());
                         }
                     }
                 }
-                Stmt::LetDecl { name, type_ann, .. } if type_ann.as_deref() != Some("any") => {
+                Stmt::LetDecl { name, type_ann, .. }
+                    if !type_ann.as_deref().is_some_and(kw::is_any) =>
+                {
                     conflicting.insert(name.as_str());
                 }
                 _ => {}
@@ -340,7 +343,7 @@ fn safe_generic_param_names<'a>(
                     params.get(*j).is_some_and(|p| {
                         !p.is_rest
                             && p.type_ann.as_deref().is_some_and(|a| {
-                                a == "any"
+                                kw::is_any(a)
                                     || (tps.iter().any(|t| t == a)
                                         && safe.contains(p.name.as_str()))
                             })
@@ -373,7 +376,7 @@ fn collect_any_letdecl_inits(stmts: &[Stmt], out: &mut std::collections::HashSet
     for s in stmts {
         match s {
             Stmt::LetDecl { type_ann, init, .. } => {
-                if type_ann.as_deref() == Some("any") {
+                if type_ann.as_deref().is_some_and(kw::is_any) {
                     out.insert(*init);
                 }
             }

@@ -5,6 +5,7 @@ use std::collections::HashMap;
 
 use super::project_fn_type_ann;
 use crate::ast::Ast;
+use crate::ast::type_ann::{array::generic_args, kw};
 
 /// Callback param/return annotations for `forEach` on a `Map<K|V>` /
 /// `Set<T>` receiver ann (the flat generic spelling). None for any
@@ -17,24 +18,24 @@ pub(in crate::ast) fn mapset_foreach_expected(
     if method != "forEach" {
         return None;
     }
-    if let Some(inner) = ann.strip_prefix("Map<").and_then(|r| r.strip_suffix('>')) {
+    if let Some(inner) = generic_args(ann, "Map") {
         let parts = crate::ast::type_ann::scan::split_top_pipe(inner);
         let [k, v] = parts.as_slice() else {
             return None;
         };
         return Some((
             vec![v.to_string(), k.to_string(), ann.to_string()],
-            "void".into(),
+            kw::void(),
         ));
     }
-    if let Some(inner) = ann.strip_prefix("Set<").and_then(|r| r.strip_suffix('>')) {
+    if let Some(inner) = generic_args(ann, "Set") {
         let parts = crate::ast::type_ann::scan::split_top_pipe(inner);
         let [t] = parts.as_slice() else {
             return None;
         };
         return Some((
             vec![t.to_string(), t.to_string(), ann.to_string()],
-            "void".into(),
+            kw::void(),
         ));
     }
     None
@@ -58,12 +59,12 @@ pub(in crate::ast) fn apply_mapset_stored_arm(
     // value leaves more top-level parts than arguments and no way to
     // tell which belong to the key: such a receiver seeds nothing, as
     // `mapset_foreach_expected` answers nothing for it.
-    let (prefix, arity) = match method {
-        "set" => ("Map<", 2),
-        "add" => ("Set<", 1),
+    let (head, arity) = match method {
+        "set" => ("Map", 2),
+        "add" => ("Set", 1),
         _ => return false,
     };
-    let Some(inner) = ann.strip_prefix(prefix).and_then(|r| r.strip_suffix('>')) else {
+    let Some(inner) = generic_args(ann, head) else {
         return false;
     };
     let anns = crate::ast::type_ann::scan::split_top_pipe(inner);

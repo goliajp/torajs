@@ -7,6 +7,7 @@
 use std::collections::HashMap;
 
 use super::infer_closure_params::{Anns, infer_lit_ann};
+use super::type_ann::kw;
 use super::{Ast, Expr, ExprId};
 
 /// Array HOF param-only arms — `.map(cb)` / `.flatMap(cb)` /
@@ -99,11 +100,7 @@ pub(super) fn apply_hof_param_only_arm(
 /// marks the block's elem kind, `a[i]` reboxes per the record). A
 /// `{elem}[]` view would raw-LoadDyn f64 over i64 slots.
 fn hof_pos_anns(elem_ann: &str, p: usize) -> Vec<String> {
-    let mut v = vec![
-        elem_ann.to_string(),
-        "number".to_string(),
-        "any[]".to_string(),
-    ];
+    let mut v = vec![elem_ann.to_string(), kw::number(), kw::any_array()];
     v.truncate(p);
     v
 }

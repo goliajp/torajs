@@ -196,7 +196,7 @@ pub unsafe extern "C" fn __torajs_arr_slice_keep_holes(
         if crate::layout::needs_index_mop(arr) {
             let len = *(arr.add(ARR_LEN_OFF) as *const u64);
             let (lo, hi) = clamp_range(len as i64, start, end);
-            crate::define_hole::copy_hole_marks(arr, lo as u64, p, 0, (hi - lo) as u64);
+            crate::define_hole::copy_hole_marks(arr, lo as u64, p, 0, (hi - lo) as u64, false);
         }
         p
     }

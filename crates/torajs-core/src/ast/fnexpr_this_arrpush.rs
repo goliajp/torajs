@@ -12,6 +12,7 @@
 
 use super::fnexpr_this_names::peel_as;
 use super::{Expr, ExprId, Stmt};
+use crate::ast::type_ann::{array::array_elem_spelled, kw};
 
 /// The element-store methods whose EVERY argument is an element
 /// value. `splice` is deliberately absent: its first two arguments
@@ -43,7 +44,11 @@ fn any_elem_arr_names(stmts: &[Stmt]) -> std::collections::HashSet<String> {
     ) {
         for s in stmts {
             if let Stmt::LetDecl { name, type_ann, .. } = s {
-                if matches!(type_ann.as_deref(), Some("any[]") | Some("Array<any>")) {
+                if type_ann
+                    .as_deref()
+                    .and_then(array_elem_spelled)
+                    .is_some_and(kw::is_any)
+                {
                     ok.insert(name.clone());
                 } else {
                     other.insert(name.clone());

@@ -19,6 +19,7 @@
 
 use super::fnexpr_this_faces::{FacePatch, collect_face};
 use super::{Expr, ExprId, Stmt};
+use crate::ast::type_ann::kw;
 
 /// 399-01 — a top-level FnDecl with NO return annotation whose every
 /// value-return is a marked fn-expr still carrying `__this` gets its
@@ -74,7 +75,7 @@ pub(super) fn seed_bare_member_return_ann(
                     if captures.iter().any(|c| c == "__this"))
         });
         if all_marked_this {
-            *return_type = Some("any".to_string());
+            *return_type = Some(kw::any());
         }
     }
 }
@@ -149,7 +150,7 @@ pub(super) fn collect_fn_return_faces(
         else {
             continue;
         };
-        if name.ends_with("__ctor") || return_type.as_deref() != Some("any") {
+        if name.ends_with("__ctor") || !return_type.as_deref().is_some_and(kw::is_any) {
             continue;
         }
         collect_return_faces_in(body, stmts, exprs, fn_expr_exprs, patches);

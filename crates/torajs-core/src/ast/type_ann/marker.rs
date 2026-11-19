@@ -8,6 +8,22 @@ pub(crate) fn rest(inner: &str) -> String {
     format!("__rest({inner})")
 }
 
+/// The inner text of `__rest(inner)`; no trimming.
+pub(crate) fn rest_inner(a: &str) -> Option<&str> {
+    a.strip_prefix("__rest(")?.strip_suffix(')')
+}
+
+/// `__folded(inner)`: a callback return the spec converts to `inner`
+/// rather than requires.
+pub(crate) fn folded(inner: &str) -> String {
+    format!("__folded({inner})")
+}
+
+/// The inner text of `__folded(inner)`; no trimming.
+pub(crate) fn folded_inner(a: &str) -> Option<&str> {
+    a.strip_prefix("__folded(")?.strip_suffix(')')
+}
+
 /// `__inlobj(f|g)`: an object type literal, its members already
 /// spelled `name:type`.
 pub(crate) fn inlobj(fields: &[String]) -> String {
@@ -22,6 +38,17 @@ pub(crate) fn dict(key: &str, value: &str) -> String {
 /// `__typeof(path)`: a type query over the entity name `path`.
 pub(crate) fn type_query(path: &str) -> String {
     format!("{TYPE_QUERY}{path})")
+}
+
+/// `__env(a|b)`: a lifted body's env parameter, listing the captured
+/// names.
+pub(crate) fn env(caps: &[String]) -> String {
+    format!("__env({})", caps.join("|"))
+}
+
+/// The capture list of `__env(a|b)`, still joined by `|`; no trimming.
+pub(crate) fn env_caps(a: &str) -> Option<&str> {
+    a.strip_prefix("__env(")?.strip_suffix(')')
 }
 
 const NONNULL: &str = "__nonnull__";
@@ -48,6 +75,25 @@ mod tests {
         assert_eq!(inlobj(&[]), "__inlobj()");
         assert_eq!(dict("string", "number"), "__dict(string|number)");
         assert_eq!(type_query("a.b"), "__typeof(a.b)");
+        assert_eq!(env(&[]), "__env()");
+        let caps = ["a".to_string(), "__this".to_string()];
+        assert_eq!(env(&caps), "__env(a|__this)");
+    }
+
+    #[test]
+    fn inner_readers_take_the_spelling_as_is() {
+        assert_eq!(rest_inner("__rest(number[])"), Some("number[]"));
+        assert_eq!(rest_inner(&rest("T")), Some("T"));
+        assert_eq!(rest_inner(" __rest(T)"), None);
+        assert_eq!(rest_inner("__rest(T"), None);
+        assert_eq!(folded("number"), "__folded(number)");
+        assert_eq!(folded_inner("__folded(number)"), Some("number"));
+        assert_eq!(folded_inner("__folded(a)|b)"), Some("a)|b"));
+        assert_eq!(folded_inner("number"), None);
+        assert_eq!(env_caps("__env(a|__this)"), Some("a|__this"));
+        assert_eq!(env_caps("__env()"), Some(""));
+        assert_eq!(env_caps(" __env()"), None);
+        assert_eq!(env_caps("__env(a"), None);
     }
 
     #[test]

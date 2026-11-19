@@ -27,6 +27,7 @@ mod value;
 pub(crate) mod why;
 
 use crate::ast::Ast;
+use crate::ast::type_ann::fnsig::{has_rest, is_bare_fn, is_cls};
 use std::sync::OnceLock;
 
 /// Whether `TORAJS_FNREPR_STATS` is set; read once per process.
@@ -63,11 +64,11 @@ pub(crate) fn emit(fields: &[&str]) {
 pub(crate) fn ann_repr(ann: Option<&str>) -> Option<bool> {
     let t = ann?.trim_start();
     let t = crate::check_type_ann::nullish_marker(t).map_or(t, |(_, r)| r);
-    if crate::ast::is_fn_arr_ann(t) || t.contains("__rest(") {
+    if crate::ast::is_fn_arr_ann(t) || has_rest(t) {
         None
-    } else if t.starts_with("__cls(") {
+    } else if is_cls(t) {
         Some(true)
-    } else if t.starts_with("__fn(") || crate::ast_collect_fn_closure_init::is_fn_slot_ann(t) {
+    } else if is_bare_fn(t) || crate::ast_collect_fn_closure_init::is_fn_slot_ann(t) {
         Some(false)
     } else {
         None

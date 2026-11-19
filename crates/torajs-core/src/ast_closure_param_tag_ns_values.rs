@@ -23,6 +23,7 @@
 
 use std::collections::HashSet;
 
+use crate::ast::type_ann::{kw, marker};
 use crate::ast::{Ast, Expr, ExprId, Param, Stmt};
 use crate::check::Type;
 
@@ -90,12 +91,7 @@ pub fn wrap_ns_static_value_sites(ast: &mut Ast) {
         // `Math.max(9, 0, [9, 4])`, NaN) — the table's `length` is
         // the spec length and cannot tell the two apart.
         let param_anns: Vec<String> = (0..arity)
-            .map(|i| {
-                own_anns
-                    .get(i)
-                    .cloned()
-                    .unwrap_or_else(|| "any".to_string())
-            })
+            .map(|i| own_anns.get(i).cloned().unwrap_or_else(kw::any))
             .collect();
         let variadic =
             ns == "console" || (ns == "Math" && matches!(m.as_str(), "max" | "min" | "hypot"));
@@ -159,7 +155,7 @@ fn synth_shell(
     let mut params: Vec<Param> = Vec::with_capacity(param_anns.len() + 1);
     params.push(Param {
         name: "__env".into(),
-        type_ann: Some("__env()".to_string()),
+        type_ann: Some(marker::env(&[])),
         default: None,
         is_rest: false,
     });

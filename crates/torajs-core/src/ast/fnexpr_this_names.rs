@@ -13,6 +13,7 @@
 //! (rotation 399), the rest do not yet.
 
 use super::{Expr, Stmt};
+use crate::ast::type_ann::kw;
 
 /// Is this the name of a receiver-polymorphic clone?
 ///
@@ -72,7 +73,7 @@ pub(super) fn collect_this_fnexpr_decl_names(
                 && matches!(&exprs[init.0 as usize], Expr::Closure { captures, .. }
                     if captures.iter().any(|c| c == "__this"))
             {
-                if matches!(type_ann.as_deref(), None | Some("any")) {
+                if type_ann.as_deref().is_none_or(kw::is_any) {
                     out.push(name.clone());
                 } else {
                     annotated_out.push(name.clone());

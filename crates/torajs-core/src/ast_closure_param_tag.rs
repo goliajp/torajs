@@ -58,6 +58,7 @@ mod shape;
 pub(crate) mod slot_bind;
 pub(crate) mod slot_walk;
 
+use crate::ast::type_ann::fnsig::is_bare_fn;
 use crate::ast::{Ast, Expr, ExprId, Stmt};
 pub(crate) use children::push_child_stmts;
 pub(crate) use shape::is_closure_shaped;
@@ -74,7 +75,7 @@ use std::collections::{HashMap, HashSet};
 pub(crate) fn is_fnsig_ann(ann: &Option<String>) -> bool {
     matches!(ann, Some(s) if {
         let t = s.trim_start();
-        crate::check_type_ann::nullish_marker(t).map(|(_, r)| r).unwrap_or(t).starts_with("__fn(")
+        is_bare_fn(crate::check_type_ann::nullish_marker(t).map(|(_, r)| r).unwrap_or(t))
     })
 }
 

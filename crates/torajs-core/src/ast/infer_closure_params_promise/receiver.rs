@@ -5,6 +5,7 @@
 use super::super::desugar_with::walk::stmt_children_ref;
 use super::super::infer_closure_params::{AnnScopes, SoleBindings};
 use super::super::{Ast, ExprId, Stmt};
+use crate::ast::type_ann::kw;
 use crate::ast_desugar_builtin_new::promise::context::{promise_inner, settled};
 use crate::check_type_of_call_promise_then::is_reject_mint;
 use std::cell::Cell;
@@ -47,7 +48,7 @@ impl<'a> PromiseTables<'a> {
         let d = self.bindings.sole(name)?;
         let inner = promise_inner(d.ann?)?;
         if d.init.is_some_and(|e| self.settles_any(ast, e)) {
-            return Some("any".to_string());
+            return Some(kw::any());
         }
         self.seedable(ast, &inner).then_some(inner)
     }
@@ -65,7 +66,7 @@ impl<'a> PromiseTables<'a> {
             return false;
         }
         self.depth.set(d + 1);
-        let any = super::resolve_promise_inner_ann(ast, e, self).is_some_and(|i| i == "any");
+        let any = super::resolve_promise_inner_ann(ast, e, self).is_some_and(|i| kw::is_any(&i));
         self.depth.set(d);
         any
     }
@@ -88,13 +89,13 @@ impl<'a> PromiseTables<'a> {
         // a `T`, so any other may settle a value of any kind
         if ast.async_fns.contains(f) {
             if !ast.async_proved_returns.contains_key(f) {
-                return Some("any".to_string());
+                return Some(kw::any());
             }
         } else if (returns(body).into_iter())
             .filter(|e| !ast.synth_promise_static_calls.contains(e))
             .any(|e| self.settles_any(ast, e))
         {
-            return Some("any".to_string());
+            return Some(kw::any());
         }
         self.seedable(ast, &inner).then_some(inner)
     }

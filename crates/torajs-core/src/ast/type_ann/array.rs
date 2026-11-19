@@ -7,6 +7,11 @@ pub(crate) fn suffix_array(mut elem: String) -> String {
     elem
 }
 
+/// The element of `T[]`; `Array<T>` does not answer.
+pub(crate) fn suffix_array_elem(a: &str) -> Option<&str> {
+    a.strip_suffix("[]")
+}
+
 /// The element of `T[]` or `Array<T>`, read off the spelling alone: no
 /// trimming and no bracket-depth check, so `Array<A>|Array<B>` answers
 /// `A>|Array<B`.
@@ -20,6 +25,12 @@ pub(crate) fn generic(name: &str, args: &[String]) -> String {
     format!("{name}<{}>", args.join("|"))
 }
 
+/// The argument text of `head<...>`, read off the spelling alone: no
+/// trimming and no bracket-depth check.
+pub(crate) fn generic_args<'a>(a: &'a str, head: &str) -> Option<&'a str> {
+    a.strip_prefix(head)?.strip_prefix('<')?.strip_suffix('>')
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -28,6 +39,14 @@ mod tests {
     fn suffix_appends() {
         assert_eq!(suffix_array("number".to_string()), "number[]");
         assert_eq!(suffix_array("T[]".to_string()), "T[][]");
+    }
+
+    #[test]
+    fn suffix_elem_reads_the_suffix_only() {
+        assert_eq!(suffix_array_elem("number[]"), Some("number"));
+        assert_eq!(suffix_array_elem("T[][]"), Some("T[]"));
+        assert_eq!(suffix_array_elem("Array<number>"), None);
+        assert_eq!(suffix_array_elem("number[] "), None);
     }
 
     #[test]
@@ -42,6 +61,23 @@ mod tests {
         assert_eq!(array_elem_spelled(" Array<number>"), None);
         assert_eq!(array_elem_spelled("Array<number"), None);
         assert_eq!(array_elem_spelled("number"), None);
+    }
+
+    #[test]
+    fn generic_args_read_naively() {
+        assert_eq!(
+            generic_args("Map<string|number>", "Map"),
+            Some("string|number")
+        );
+        assert_eq!(
+            generic_args("Array<A>|Array<B>", "Array"),
+            Some("A>|Array<B")
+        );
+        assert_eq!(generic_args("Set<>", "Set"), Some(""));
+        assert_eq!(generic_args("Set <number>", "Set"), None);
+        assert_eq!(generic_args(" Set<number>", "Set"), None);
+        assert_eq!(generic_args("Set<number", "Set"), None);
+        assert_eq!(generic_args("Settle<number>", "Set"), None);
     }
 
     #[test]

@@ -1,6 +1,8 @@
 //! Contextual annotations for a `<string>.replace(re, cb)` callback.
 
+use crate::ast::type_ann::kw;
 use crate::ast::{Ast, Expr, ExprId};
+use crate::check_type_ann::{Nullish, spell_nullish};
 use crate::ssa_lower_free_helpers::count_capture_groups;
 
 /// Annotations for a `<string>.replace(re, cb)` callback's user params,
@@ -19,22 +21,22 @@ use crate::ssa_lower_free_helpers::count_capture_groups;
 /// Both spellings are the same SSA slot (a nullable string is a Str
 /// with the undefined sentinel), so the callback ABI is unchanged.
 fn replace_cb_param_anns(p: usize, n_caps: Option<usize>) -> Vec<String> {
-    let capture = || "__undef(string)".to_string();
+    let capture = || spell_nullish(Nullish::Undefined, kw::STRING);
     if let Some(c) = n_caps {
         if p == c + 1 {
-            let mut v = vec!["string".to_string()];
+            let mut v = vec![kw::string()];
             v.extend(std::iter::repeat_n(capture(), c));
             return v;
         }
         if p == c + 3 {
-            let mut v = vec!["string".to_string()];
+            let mut v = vec![kw::string()];
             v.extend(std::iter::repeat_n(capture(), c));
-            v.push("number".to_string());
-            v.push("string".to_string());
+            v.push(kw::number());
+            v.push(kw::string());
             return v;
         }
     }
-    vec!["string".to_string()]
+    vec![kw::string()]
 }
 
 /// `<string>.replace(re, cb)` / `replaceAll(re, cb)` — the replacer
@@ -69,6 +71,9 @@ pub(super) fn seed_replace_cb_anns(
         // return follows the capture spelling; both are the same Str
         // slot and the lane's `ret == Str` check still holds.
         let param_anns = replace_cb_param_anns(p, n_caps);
-        updates.insert(fn_name.clone(), (param_anns, "__undef(string)".into()));
+        updates.insert(
+            fn_name.clone(),
+            (param_anns, spell_nullish(Nullish::Undefined, kw::STRING)),
+        );
     }
 }

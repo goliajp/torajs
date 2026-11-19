@@ -26,6 +26,7 @@
 
 use super::fnexpr_this_names::{peel_as, slot_value_idents};
 use super::{Expr, ExprId, Stmt};
+use crate::ast::type_ann::{array::generic_args, kw};
 
 /// `(method name, index of the VALUE argument)`.
 const VALUE_STORES: &[(&str, usize)] = &[("set", 1), ("add", 0)];
@@ -71,12 +72,10 @@ fn split_top_level(args: &str) -> Vec<&str> {
 /// census in this family holds.
 fn ann_value_is_any(ann: &str) -> bool {
     let ann = ann.trim();
-    for (head, arity) in [("Map<", 2usize), ("Set<", 1)] {
-        if let Some(rest) = ann.strip_prefix(head)
-            && let Some(inner) = rest.strip_suffix('>')
-        {
+    for (head, arity) in [("Map", 2usize), ("Set", 1)] {
+        if let Some(inner) = generic_args(ann, head) {
             let parts = split_top_level(inner);
-            return parts.len() == arity && parts[arity - 1] == "any";
+            return parts.len() == arity && kw::is_any(parts[arity - 1]);
         }
     }
     false
@@ -86,7 +85,7 @@ fn ann_value_is_any(ann: &str) -> bool {
 /// arguments (`new Map<string, any>()`).
 fn type_args_value_is_any(class_name: &str, type_args: &[String]) -> bool {
     match (class_name, type_args.len()) {
-        ("Map", 2) | ("Set", 1) => type_args[type_args.len() - 1].trim() == "any",
+        ("Map", 2) | ("Set", 1) => kw::is_any(type_args[type_args.len() - 1].trim()),
         _ => false,
     }
 }

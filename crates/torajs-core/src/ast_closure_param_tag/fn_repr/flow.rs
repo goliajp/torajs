@@ -45,7 +45,7 @@ enum Dest {
 }
 
 fn is_any_ann(a: &str) -> bool {
-    matches!(a.trim(), "any" | "unknown")
+    crate::ast::type_ann::kw::is_any_or_unknown(a.trim())
 }
 
 pub(super) fn solve<'a>(ast: &'a Ast, res: &Resolved) -> Solved<'a> {

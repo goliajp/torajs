@@ -114,16 +114,30 @@ pub(crate) unsafe fn mark_hole_range(arr: *mut c_void, from: u64, to: u64) {
 /// concat) move slot words in bulk, and a typed slot's word does not say
 /// absent; the shadow does. Callers screen on `needs_index_mop(src)`.
 ///
+/// An Any product's hole is a slot hole; `dst_owns` says whether the
+/// copied words' references moved into `dst` (see `copied_slot_hole`).
+///
 /// Recorded boundary: a hole a prototype digit key fills is present to
 /// HasProperty, and the spec copies that key's value; this marks it a
 /// hole (the same boundary as the typed callback-method copy).
-pub(crate) unsafe fn copy_hole_marks(src: *const u8, from: u64, dst: *mut u8, at: u64, n: u64) {
+pub(crate) unsafe fn copy_hole_marks(
+    src: *const u8,
+    from: u64,
+    dst: *mut u8,
+    at: u64,
+    n: u64,
+    dst_owns: bool,
+) {
+    let any_dst =
+        unsafe { crate::define::header_flags(dst as *mut c_void) } & torajs_rc::FLAG_ARR_ANY != 0;
     for k in 0..n {
         let hole = unsafe {
             crate::define_index_flags::__torajs_arr_index_flags(src as *const c_void, from + k)
         } & F_HOLE
             != 0;
-        if hole {
+        if hole && any_dst {
+            unsafe { crate::any_hole::copied_slot_hole(dst, at + k, dst_owns) };
+        } else if hole {
             unsafe { mark_hole_range(dst as *mut c_void, at + k, at + k + 1) };
         }
     }
@@ -247,17 +261,26 @@ pub(crate) unsafe fn move_holes(
     }
 }
 
-/// The holes of `arr[from .. old_len)`, each shadow entry dropped so
+/// The shadow holes of `arr[from .. old_len)`, each entry dropped so
 /// the caller can re-mark it where its move put the slot. Dropping
 /// (not reviving to default attributes) leaves no entry at an index
 /// the move carried past the new length — a revived one printed as a
 /// `"3": undefined` expando after `splice(1, 2)`. Shadow entries only
 /// exist below the materialized extent, which a sparse tail bounds by
 /// the capacity.
+///
+/// Only shadow entries are taken: an Any cell's slot hole is its slot
+/// word `0`, which the move already carried. The callers run after the
+/// move, so asking the slot words here would read where the holes went
+/// and re-mark them a second time over present elements.
 pub(crate) unsafe fn take_holes(arr: *mut c_void, from: u64, old_len: u64) -> Vec<u64> {
     let mut holes = Vec::new();
     let flags = unsafe { crate::define::header_flags(arr) };
     if flags & FLAG_ARR_EXOTIC_INDEX == 0 {
+        return holes;
+    }
+    let props = unsafe { *props_slot(arr) };
+    if props.is_null() {
         return holes;
     }
     let mut bound = old_len;
@@ -265,14 +288,14 @@ pub(crate) unsafe fn take_holes(arr: *mut c_void, from: u64, old_len: u64) -> Ve
         let cap = unsafe { *(arr.cast::<u8>().add(crate::layout::ARR_CAP_OFF) as *const u32) };
         bound = bound.min(cap as u64);
     }
-    let props = unsafe { *props_slot(arr) };
     for idx in from..bound {
         let key = unsafe { crate::define::mint_index_key(idx) };
-        if unsafe { index_flags_with_key(arr, key as *const c_void, idx) } & F_HOLE != 0 {
+        let k = key as *const c_void;
+        if unsafe { __torajs_dynobj_has(props, k) } != 0
+            && unsafe { __torajs_dynobj_entry_is_hole(props, k) } != 0
+        {
             holes.push(idx);
-            if !props.is_null() {
-                unsafe { __torajs_dynobj_delete(props, key as *const c_void) };
-            }
+            unsafe { __torajs_dynobj_delete(props, k) };
         }
         unsafe { __torajs_str_drop(key as *mut c_void) };
     }
@@ -309,6 +332,10 @@ pub unsafe extern "C" fn __torajs_arr_delete_index(
     }
     if cur_flags & F_CONFIGURABLE == 0 {
         return 0;
+    }
+    if unsafe { crate::define::header_flags(arr) } & torajs_rc::FLAG_ARR_ANY != 0 {
+        unsafe { crate::any_hole::delete_to_slot_hole(arr, key, idx) };
+        return 1;
     }
     // Drop the element's value (kind-aware store of undefined keeps
     // the dense model; reads through the hole answer undefined

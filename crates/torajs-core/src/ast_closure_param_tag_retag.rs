@@ -14,13 +14,7 @@ use std::collections::HashSet;
 /// the payload is what carries the repr tag, and the wrapper has to
 /// survive the rewrite rather than be replaced by it.
 pub(crate) fn retag_to_cls(ann: &mut String) {
-    if let Some(rest) = ann.strip_prefix("__fn(") {
-        *ann = format!("__cls({rest}");
-    } else if let Some((n, rest)) = crate::check_type_ann::nullish_marker(ann)
-        && let Some(rest) = rest.strip_prefix("__fn(")
-    {
-        *ann = format!("{}__cls({rest}", n.marker());
-    }
+    *ann = crate::check_type_ann::retag_opening(ann, "__fn(", "__cls(");
 }
 
 /// Apply the retag on every ret-marked FnDecl's return type.

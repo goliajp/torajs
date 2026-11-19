@@ -30,6 +30,7 @@
 
 use super::desugar_with::walk::{expr_children, stmt_children_ref, stmt_exprs};
 use super::{Ast, Expr, ExprId, Stmt};
+use crate::ast::type_ann::marker;
 
 mod misrouted;
 
@@ -114,7 +115,5 @@ pub(super) fn stmt_declares_this(s: &Stmt) -> bool {
 /// `bind_fnexpr_this_default` and the lift keep in the env param's
 /// annotation.
 pub(super) fn env_ann_has_this(ann: &str) -> bool {
-    ann.strip_prefix("__env(")
-        .and_then(|rest| rest.strip_suffix(')'))
-        .is_some_and(|caps| caps.split('|').any(|c| c == "__this"))
+    marker::env_caps(ann).is_some_and(|caps| caps.split('|').any(|c| c == "__this"))
 }

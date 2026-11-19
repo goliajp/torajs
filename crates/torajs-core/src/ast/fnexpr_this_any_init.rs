@@ -28,6 +28,7 @@
 
 use super::fnexpr_this_names::slot_value_idents;
 use super::{Expr, ExprId, Stmt};
+use crate::ast::type_ann::kw;
 
 /// The bare-Ident initializer of every binding annotated exactly
 /// `any` (the `as` suffix peeled — a cast changes the static type of
@@ -47,7 +48,7 @@ pub(super) fn any_ann_init_idents(
 fn walk(stmts: &[Stmt], exprs: &[Expr], out: &mut std::collections::HashSet<ExprId>) {
     for s in stmts {
         if let Stmt::LetDecl { type_ann, init, .. } = s
-            && type_ann.as_deref() == Some("any")
+            && type_ann.as_deref().is_some_and(kw::is_any)
         {
             slot_value_idents(exprs, *init, out);
         }

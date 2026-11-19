@@ -303,12 +303,12 @@ unsafe fn set_length_any_impl(arr: *mut u8, tag: i64, value: i64, throw_on_refus
         unsafe { *len_ptr = new_n };
         return 1;
     }
-    // Grow — every kind grows now (RFC 20260721 刀 5 G3): NaN-box
-    // slots fill with the undefined immediate (0x0A), raw-kind slots
-    // with 0; either way each new index is marked a HOLE, so the
-    // fill value is never an own property answer.
+    // Grow — every kind grows: an Any cell's new indexes become slot
+    // holes, a typed cell's slots fill with the kind's hole word and
+    // each new index is marked a HOLE, so the fill value is never an
+    // own property answer.
     let fill = if is_any {
-        0x0A
+        0
     } else {
         crate::grow_store::typed_hole_raw(header.arr_elem_kind())
     };

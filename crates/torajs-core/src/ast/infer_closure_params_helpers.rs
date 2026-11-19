@@ -21,6 +21,7 @@ use super::infer_closure_params::{AnnScopes, Collisions, module_and_scopes};
 use super::infer_closure_params_apply::body_returns_value;
 use super::infer_return_ann;
 use crate::ast::infer_closure_lets::{collect_let_anns, hints};
+use crate::ast::type_ann::{kw, marker};
 use crate::ast::{Ast, ExprId, Stmt};
 use crate::num_width::{fn_type_canon, split_fn_type};
 
@@ -364,11 +365,7 @@ pub(super) fn hof_expected_anns(name: &str, elem_ann: &str) -> Option<(Vec<Strin
     // [`hof_pos_anns`] above for why.
     let pos3 = |ret: &str| {
         Some((
-            vec![
-                elem_ann.to_string(),
-                "number".to_string(),
-                "any[]".to_string(),
-            ],
+            vec![elem_ann.to_string(), kw::number(), kw::any_array()],
             ret.to_string(),
         ))
     };
@@ -388,14 +385,14 @@ pub(super) fn hof_expected_anns(name: &str, elem_ann: &str) -> Option<(Vec<Strin
         // the argument check.
         "sort" | "toSorted" => Some((
             vec![elem_ann.to_string(), elem_ann.to_string()],
-            "__folded(number)".into(),
+            marker::folded(kw::NUMBER),
         )),
         "map" => unreachable!("map handled by param-only arm above"),
-        "filter" => pos3("boolean"),
-        "forEach" => pos3("void"),
-        "find" | "findLast" => pos3("boolean"),
-        "findIndex" | "findLastIndex" => pos3("boolean"),
-        "some" | "every" => pos3("boolean"),
+        "filter" => pos3(kw::BOOLEAN),
+        "forEach" => pos3(kw::VOID),
+        "find" | "findLast" => pos3(kw::BOOLEAN),
+        "findIndex" | "findLastIndex" => pos3(kw::BOOLEAN),
+        "some" | "every" => pos3(kw::BOOLEAN),
         "flatMap" => unreachable!("flatMap handled by param-only arm above"),
         "reduce" | "reduceRight" => {
             unreachable!("reduce/reduceRight handled by param-only arm above")

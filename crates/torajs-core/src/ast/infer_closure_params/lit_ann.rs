@@ -3,6 +3,7 @@
 use std::collections::HashSet;
 
 use super::super::ns_alias::walk_stmts;
+use super::super::type_ann::{array::suffix_array, kw};
 use super::super::{Ast, BinOp, Expr, ExprId, Stmt};
 use super::Anns;
 
@@ -19,9 +20,9 @@ use super::Anns;
  * an explicit annotation upstream). */
 pub(in crate::ast) fn infer_lit_ann(ast: &Ast, eid: ExprId) -> Option<String> {
     match ast.get_expr(eid) {
-        Expr::Number(_) => Some("number".into()),
-        Expr::String(_) => Some("string".into()),
-        Expr::Bool(_) => Some("boolean".into()),
+        Expr::Number(_) => Some(kw::number()),
+        Expr::String(_) => Some(kw::string()),
+        Expr::Bool(_) => Some(kw::boolean()),
         Expr::Array(els) if !els.is_empty() => {
             /* Recurse on EVERY element — the `T[]` claim is only
              * sound for a homogeneous literal (the header comment
@@ -38,7 +39,7 @@ pub(in crate::ast) fn infer_lit_ann(ast: &Ast, eid: ExprId) -> Option<String> {
                     return None;
                 }
             }
-            Some(format!("{first}[]"))
+            Some(suffix_array(first))
         }
         _ => None,
     }
@@ -68,7 +69,7 @@ fn lit_ann_in(ast: &Ast, eid: ExprId, anns: Anns<'_>, nested: bool) -> Option<St
             return None;
         }
     }
-    Some(format!("{first}[]"))
+    Some(suffix_array(first))
 }
 
 /// The primitive type one element of [`array_lit_ann_at`]'s literal has.
@@ -86,7 +87,7 @@ fn elem_ann_at(ast: &Ast, eid: ExprId, anns: Anns<'_>, nested: bool) -> Option<S
     match ast.get_expr(eid) {
         Expr::Ident(n) => anns
             .get(n)
-            .filter(|a| matches!(a.as_str(), "number" | "string" | "boolean"))
+            .filter(|a| matches!(a.as_str(), kw::NUMBER | kw::STRING | kw::BOOLEAN))
             .filter(|_| !nested || !anns.may_hold_box(ast, n))
             .cloned(),
         Expr::BinOp { op, left, right } => {
@@ -95,9 +96,9 @@ fn elem_ann_at(ast: &Ast, eid: ExprId, anns: Anns<'_>, nested: bool) -> Option<S
                 elem_ann_at(ast, *right, anns, nested)?,
             );
             match op {
-                BinOp::Add if l == r && l != "boolean" => Some(l),
+                BinOp::Add if l == r && l != kw::BOOLEAN => Some(l),
                 BinOp::Sub | BinOp::Mul | BinOp::Div | BinOp::Mod | BinOp::Pow
-                    if l == "number" && r == "number" =>
+                    if l == kw::NUMBER && r == kw::NUMBER =>
                 {
                     Some(l)
                 }

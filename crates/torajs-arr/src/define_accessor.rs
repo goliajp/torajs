@@ -137,7 +137,7 @@ pub(crate) unsafe fn define_index_accessor(
         // `hasOwnProperty` and, once a hole gate consults it, through
         // every callback method on every array that inherits from it.
         if idx > len {
-            unsafe { crate::define_hole::mark_hole_range(arr, len, idx) };
+            unsafe { crate::any_hole::mark_gap_holes(arr, len, idx) };
         }
         return unsafe {
             define_shadow_accessor(arr, key, tag, value, flags_byte, throw_on_refusal)

@@ -53,6 +53,7 @@ mod spell;
 use std::collections::{HashMap, HashSet};
 
 use super::push_child_stmts;
+use crate::ast::type_ann::{fnsig::fn_type_ann, kw};
 use crate::ast::{Ast, Expr, ExprId, Stmt};
 use ann::{align_ret, depth, nested, split};
 use flow::{Flow, body_consts, read_only_at};
@@ -215,7 +216,9 @@ impl NestedRets {
                     Some(lr) => align_ret(now, lr),
                     // unannotated yet, its return inferred later from
                     // the returns: a ret-marked one answers a closure
-                    None if ret_marked.contains(l) => align_ret(now, "__cls()->(any)"),
+                    None if ret_marked.contains(l) => {
+                        align_ret(now, &fn_type_ann("__cls", "", kw::ANY))
+                    }
                     None => now.clone(),
                 });
                 let Some(next) = each.next() else { continue };
