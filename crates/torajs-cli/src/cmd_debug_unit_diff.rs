@@ -17,6 +17,7 @@ use std::process::ExitCode;
 
 use torajs_codegen::isa::{self, Arm64, Complete};
 use torajs_codegen::reloc::{CallTarget, Reloc, RelocKind};
+use torajs_core::modules::symbol::ModuleKey;
 use torajs_core::ssa::{FuncId, Module};
 use torajs_target::{Isa, Target};
 use torajs_unit_build::front::Front;
@@ -241,32 +242,32 @@ fn string_text(kind: &str, bytes: &[u8], latin1: bool) -> String {
 /// The unit's functions by the names a program's functions go by.
 struct UnitSide {
     by_name: HashMap<String, usize>,
-    prefix: String,
+    key: ModuleKey,
     init: String,
 }
 
 impl UnitSide {
     fn of(view: &UnitView) -> Self {
-        let prefix = format!("__tb_{}__", view.name().replace('/', "_"));
+        let key = ModuleKey::of(view.name());
         let by_name = (view.rows::<FunctionRow>().enumerate())
-            .map(|(k, f)| (Self::bare(&prefix, f.symbol).to_string(), k))
+            .map(|(k, f)| (Self::bare(&key, f.symbol).to_string(), k))
             .collect();
-        let init = format!("{prefix}init");
         UnitSide {
-            init: Self::bare(&prefix, &init).to_string(),
+            init: key.member("init"),
             by_name,
-            prefix,
+            key,
         }
     }
 
-    fn bare<'a>(prefix: &str, s: &'a str) -> &'a str {
-        s.strip_prefix(prefix).unwrap_or(s)
+    /// `s` without the unit's local head; a member keeps its name.
+    fn bare<'a>(key: &ModuleKey, s: &'a str) -> &'a str {
+        key.local_of(s).unwrap_or(s)
     }
 
     fn reloc(&self, view: &UnitView, r: &RelocRow) -> Norm {
         let func = |i: u32| {
             let f = view.row::<FunctionRow>(i as usize);
-            Self::bare(&self.prefix, f.symbol).to_string()
+            Self::bare(&self.key, f.symbol).to_string()
         };
         let lit = |i: u32, k: &str| {
             let s = view.row::<StringRow>(i as usize);
@@ -279,9 +280,9 @@ impl UnitSide {
             RelocTargetRef::DynStr(i) => lit(i, "dstr"),
             RelocTargetRef::Data(i) => {
                 let d = view.row::<DataRow>(i as usize);
-                Self::bare(&self.prefix, d.name).to_string()
+                Self::bare(&self.key, d.name).to_string()
             }
-            RelocTargetRef::Name(n) => Self::bare(&self.prefix, n).to_string(),
+            RelocTargetRef::Name(n) => Self::bare(&self.key, n).to_string(),
         };
         let kind = match r.kind {
             UnitKind::CallSite => "call",

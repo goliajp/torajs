@@ -8,7 +8,7 @@
 //! parameters of its constructor and static method, and no bodies. The
 //! functions a stub class declares lower to declarations the unit
 //! defines, each class takes the unit's tag, and main calls the unit's
-//! init of each class (`__tb_error__init_<C>`), `Error`'s first, in
+//! init of each class (its key's `init.<C>` member), `Error`'s first, in
 //! place of the program's own prologue statements about it. The
 //! classes are the unit's entries, so the rest of the program compiles
 //! as it does against the whole hierarchy under the opaque mode.
@@ -140,6 +140,14 @@ pub fn init_name(class: &str) -> String {
     super::UnitSpec::named(super::ERROR_UNIT, 0).class_init_name(class)
 }
 
+/// Whether the function `name` is one class's init of the hierarchy's
+/// unit; a name not spelled as a module member is ruled out before any
+/// key is computed.
+pub fn is_error_class_init(name: &str) -> bool {
+    name.starts_with(crate::modules::symbol::MEMBER_HEAD)
+        && super::UnitSpec::named(super::ERROR_UNIT, 0).is_class_init(name)
+}
+
 impl ErrorStub {
     /// Read the hierarchy's unit `TORAJS_BUILTIN_UNITS` asks for into
     /// `request` and `bytes`, once; both stay `None` when it is unset
@@ -209,7 +217,7 @@ fn from_dir(dir: &str) -> Result<(UnitTags, Arc<[u8]>), String> {
 
 #[cfg(test)]
 mod tests {
-    use super::{ErrorStub, init_name};
+    use super::{ErrorStub, init_name, is_error_class_init};
 
     #[test]
     fn a_stub_class_declares_its_members_and_its_init_only() {
@@ -217,27 +225,37 @@ mod tests {
         stub.add_class("Error");
         stub.add_class("TypeError");
         assert!(!stub.declares("__new_TypeError"));
-        assert!(stub.is_init("__tb_error__init_TypeError"));
+        assert!(stub.is_init(&init_name("TypeError")));
         stub.outcome = Some(super::Outcome::Stub);
         for name in [
             "__new_TypeError",
             "__cm_TypeError__ctor",
             "__sm_Error__isError",
             "__new_Error$$anyw",
-            "__tb_error__init_Error",
-            "__tb_error__init_TypeError",
+            init_name("Error").as_str(),
+            init_name("TypeError").as_str(),
         ] {
             assert!(stub.declares(name), "{name}");
         }
+        let unit_init = crate::ast::unit_marks::UnitSpec::named("error", 0).init_name();
         for name in [
             "__new_RangeError",
-            "__tb_error__init_RangeError",
-            "__tb_error__init",
+            init_name("RangeError").as_str(),
+            unit_init.as_str(),
             "__new_ErrorX",
             "main",
         ] {
             assert!(!stub.declares(name), "{name}");
         }
-        assert_eq!(init_name("URIError"), "__tb_error__init_URIError");
+        assert_eq!(
+            init_name("URIError"),
+            "__tmr.error.76d2739757769147.init.URIError"
+        );
+        assert!(is_error_class_init(&init_name("URIError")));
+        assert!(!is_error_class_init(&unit_init));
+        assert!(!is_error_class_init(
+            "__tm.error.76d2739757769147.init.URIError"
+        ));
+        assert!(!is_error_class_init("__cm_URIError__ctor"));
     }
 }

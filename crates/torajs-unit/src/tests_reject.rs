@@ -17,12 +17,14 @@ fn bad_magic() {
 
 #[test]
 fn bad_version() {
-    let mut bytes = sample().write();
-    bytes[8..12].copy_from_slice(&7u32.to_le_bytes());
-    assert_eq!(
-        UnitView::parse(&bytes).unwrap_err(),
-        UnitError::BadVersion(7)
-    );
+    for v in [4u32, 7] {
+        let mut bytes = sample().write();
+        bytes[8..12].copy_from_slice(&v.to_le_bytes());
+        assert_eq!(
+            UnitView::parse(&bytes).unwrap_err(),
+            UnitError::BadVersion(v)
+        );
+    }
 }
 
 #[test]

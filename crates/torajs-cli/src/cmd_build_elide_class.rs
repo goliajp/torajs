@@ -74,7 +74,7 @@
 use torajs_codegen::CompiledFunction;
 use torajs_codegen::reloc::{CallTarget, RelocKind};
 use torajs_core::ast::CLASS_PROLOGUE_FN;
-use torajs_core::ast::unit_marks::{ERROR_UNIT, UnitSpec};
+use torajs_core::ast::unit_marks::stub::is_error_class_init;
 use torajs_core::ssa::Module;
 use torajs_link::format::{names_macho, respell_all};
 use torajs_link::link_config::{CallReplacement, ElidableSite, Guard, SiteShape};
@@ -111,7 +111,6 @@ pub(crate) fn class_register_sites(
         return Vec::new();
     }
     let guard = Guard::Symbols(respell_all(p, &REGISTRY_READERS));
-    let error = UnitSpec::named(ERROR_UNIT, 0);
     funcs
         .iter()
         .filter(|f| !f.bytes.is_empty())
@@ -123,7 +122,7 @@ pub(crate) fn class_register_sites(
                 let is_prologue = match target {
                     CallTarget::Extern(name) => names_macho(p, name, &PROLOGUE_SYMS),
                     CallTarget::Func(fid) => funcs.get(fid.0 as usize).is_some_and(|callee| {
-                        callee.name == CLASS_PROLOGUE_FN || error.is_class_init(&callee.name)
+                        callee.name == CLASS_PROLOGUE_FN || is_error_class_init(&callee.name)
                     }),
                 };
                 is_prologue.then(|| ElidableSite {

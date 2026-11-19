@@ -102,7 +102,7 @@ fn the_error_hierarchy_surface_exports_each_class_and_its_init() {
     assert_eq!(names.len(), 18);
     for c in ["Error", "TypeError", "AggregateError", "SuppressedError"] {
         assert!(names.contains(&c), "{c}");
-        let init = format!("__tb_error__init_{c}");
+        let init = format!("__tmr.error.76d2739757769147.init.{c}");
         assert!(names.contains(&init.as_str()), "{init}");
     }
     assert_eq!(s.parent("TypeError"), Some("Error"));

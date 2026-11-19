@@ -23,7 +23,7 @@ use std::collections::HashMap;
 use std::process::ExitCode;
 
 use torajs_codegen::isa::{self, Arm64, Complete};
-use torajs_core::ast::unit_marks::stub::{ERROR_UNIT_FILE, init_name};
+use torajs_core::ast::unit_marks::stub::{ERROR_UNIT_FILE, is_error_class_init};
 use torajs_core::ssa::{FuncId, Module};
 use torajs_target::{Isa, Target};
 use torajs_unit_build::front::Front;
@@ -135,8 +135,7 @@ fn diff<I: Complete>(
         Err(code) => return code,
     };
     // a stub program calls each class's init the unit defines
-    let prefix = init_name("");
-    let linked = (stub.funcs.iter()).any(|f| f.is_declaration() && f.name.starts_with(&prefix));
+    let linked = (stub.funcs.iter()).any(|f| f.is_declaration() && is_error_class_init(&f.name));
     let (Some(ours), Some(theirs)) = (compiled::<I>(&stub), compiled::<I>(&whole)) else {
         return ExitCode::from(3);
     };
@@ -171,7 +170,7 @@ fn diff<I: Complete>(
     }
     let mut parted = !differ.is_empty() || !only.is_empty();
     if !prod {
-        let (n, inits) = against_unit(view, &theirs, &prefix);
+        let (n, inits) = against_unit(view, &theirs);
         println!(
             "  inits against the unit: compared {n}, same {}, differ {}",
             n - inits.len(),
@@ -193,18 +192,18 @@ fn diff<I: Complete>(
     }
 }
 
-/// Each class's init the whole program defines (`whole`, its names
-/// starting `prefix`) against the unit's function of that name: how
+/// Each class's init of the hierarchy the whole program defines
+/// (`whole`) against the unit's function of that name: how
 /// many were compared, and each that differs with where it parts; one
 /// the unit does not hold differs at 0.
-fn against_unit(view: &UnitView, whole: &Compiled, prefix: &str) -> (usize, Vec<(String, usize)>) {
+fn against_unit(view: &UnitView, whole: &Compiled) -> (usize, Vec<(String, usize)>) {
     let unit = UnitSide::of(view);
-    let mut names: Vec<&String> = (whole.keys()).filter(|n| n.starts_with(prefix)).collect();
+    let mut names: Vec<&String> = (whole.keys()).filter(|n| is_error_class_init(n)).collect();
     names.sort();
     let mut differ = Vec::new();
     for name in &names {
         let (bytes, relocs) = &whole[*name];
-        let Some(&k) = unit.by_name.get(UnitSide::bare(&unit.prefix, name)) else {
+        let Some(&k) = unit.by_name.get(UnitSide::bare(&unit.key, name)) else {
             differ.push((format!("{name} (not in the unit)"), 0));
             continue;
         };

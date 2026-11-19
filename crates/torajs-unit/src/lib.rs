@@ -106,7 +106,7 @@ pub use rows_reloc::{DataRelocRow, RelocRow, RelocTargetRef};
 pub use view::{Section, UnitView, header_source_hash};
 
 const MAGIC: &[u8; 8] = b"TRUNIT\0\0";
-const VERSION: u32 = 4;
+const VERSION: u32 = 5;
 /// The `u32` fields between the magic and the source hash.
 const HEADER_WORDS: usize = 15;
 const HEADER_LEN: usize = 8 + 4 * HEADER_WORDS + 32;

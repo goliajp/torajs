@@ -40,7 +40,7 @@ fn functions() -> Vec<Function> {
     };
     vec![
         f(
-            "__tb_events__EventEmitter_on",
+            "__tm.events.d9d0ff16ca5c9215.EventEmitter_on",
             (0..32).collect(),
             frame(32, Some(21)),
             vec![Loop { start: 4, end: 24 }, Loop { start: 8, end: 16 }],
@@ -58,7 +58,7 @@ fn functions() -> Vec<Function> {
             ],
         ),
         f(
-            "__tb_events__emit",
+            "__tm.events.d9d0ff16ca5c9215.emit",
             vec![0xd6; 12],
             frame(0, None),
             vec![],
@@ -68,7 +68,7 @@ fn functions() -> Vec<Function> {
             ],
         ),
         f(
-            "__tb_events__init",
+            "__tmr.events.d9d0ff16ca5c9215.init",
             vec![1, 2, 3, 4],
             frame(16, None),
             vec![],
@@ -201,14 +201,14 @@ pub(crate) fn sample() -> Unit {
         ],
         data: vec![
             DataGlobal {
-                name: s("__tb_events__default_max"),
+                name: s("__tm.events.d9d0ff16ca5c9215.default_max"),
                 size: 8,
                 align: 8,
                 init: vec![10],
                 ty: Some(0),
             },
             DataGlobal {
-                name: s("__tb_events__errorMonitor"),
+                name: s("__tm.events.d9d0ff16ca5c9215.errorMonitor"),
                 size: 24,
                 align: 8,
                 init: vec![0; 16],
