@@ -43,6 +43,7 @@ pub(crate) fn coerce_push_value(
     ctx.emit_arr_mark_kind(&val);
     val = ctx.coerce_bool_to_i64(val);
     if let Some(cast) = ctx.cast_pushed_obj(elem_ty, val, arg_eid) {
+        crate::boundary_census::note_ty("K10", ctx.f.name.as_str(), Some(arg_eid), elem_ty);
         return (cast, true);
     }
     let mut val_owned_from_substr = false;
@@ -53,6 +54,12 @@ pub(crate) fn coerce_push_value(
         crate::ssa_lower_checked_cast::CastScope::Inferred,
         Admits::Exact,
     );
+    if cast.is_none()
+        && ctx.operand_ty(&val) == Type::Any
+        && matches!(elem_ty, Type::F64 | Type::I64 | Type::Bool | Type::Str)
+    {
+        crate::boundary_census::note_ty("C7", ctx.f.name.as_str(), Some(arg_eid), elem_ty);
+    }
     val = match (elem_ty, ctx.operand_ty(&val)) {
         _ if cast.is_some() => {
             if ctx.expr_transfers_ownership(arg_eid) {

@@ -182,6 +182,12 @@ pub(super) fn unbox_args(
                 None,
             ));
         }
+        if matches!(
+            pty,
+            Type::F64 | Type::I64 | Type::I32 | Type::Bool | Type::Str
+        ) {
+            note_scalar_slot(f, *pty, coerce.twin_reroute.is_some());
+        }
         let arg = match pty {
             Type::Any => av,
             // A parameter is a slot, not a ToNumber operand: an
@@ -257,6 +263,7 @@ pub(super) fn unbox_args(
             // the S2.36 coercion kernel
             Type::Obj(_) => match &coerce.casts[first + i] {
                 Some(cast) => {
+                    crate::boundary_census::note_ty("K6", f.name.as_str(), None, *pty);
                     super::build_cast::emit_param_cast(f, entry, cast, coerce, intr, av, obj_temps)
                 }
                 None => coerce_struct_arg(f, entry, coerce, intr, (first + i, *pty), av, obj_temps),
@@ -282,6 +289,17 @@ pub(super) fn unbox_args(
             }
         };
         args.push(arg);
+    }
+}
+
+/// Note for the boundary census the conversion of a scalar slot, and
+/// whether the adapter can hand a non-fitting call to an all-`any` twin
+/// before it.
+fn note_scalar_slot(f: &ssa::Function, pty: Type, twin: bool) {
+    if crate::boundary_census::on() {
+        let twin = if twin { "twin" } else { "no-twin" };
+        let kind = format!("{}/{twin}", crate::boundary_census::kind(pty));
+        crate::boundary_census::note("C4", f.name.as_str(), None, &kind);
     }
 }
 

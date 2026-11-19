@@ -129,6 +129,7 @@ impl LowerCtx<'_> {
     /// the gate covers `scope` and `target` is a scalar slot; `None`
     /// leaves the boundary's own conversion in charge. A string result
     /// is owned, exactly as the ToString it replaces.
+    #[track_caller]
     pub(crate) fn checked_cast(
         &mut self,
         op: Operand,
@@ -178,10 +179,12 @@ impl LowerCtx<'_> {
     /// (`check::face_slots`). A return and a slot that admits
     /// `undefined` are not checked. Always `None`: the boundary stores
     /// the value as it did.
+    #[track_caller]
     fn check_fn_slot(&mut self, op: Operand, slot: CastSlot, admits: Admits) -> Option<Operand> {
         if matches!(slot, CastSlot::Return) || admits == Admits::OrUndefined {
             return None;
         }
+        crate::boundary_census::note("K4", self.f.name.as_str(), None, "function");
         let site = site_line(slot, "function");
         let site = Operand::Value(self.intern_string_literal(site.as_str()));
         let f = self.fn_table[crate::ssa_lower_intrinsics_any_cast::CHECK_FN];

@@ -146,6 +146,7 @@ pub(super) fn cast_member(
     };
     ctx.unpark_owned_temp(token);
     if cast.is_some() {
+        crate::boundary_census::note_ty("K8", ctx.f.name.as_str(), Some(eid), slot);
         ctx.release_owned_temp(eid, &v);
     }
     cast

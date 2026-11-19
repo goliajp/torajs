@@ -124,6 +124,9 @@ impl<'a> LowerCtx<'a> {
                 Some(exp) => crate::ssa_lower_call_arg_conv::arg_conv(exp, actual),
                 None => ArgConv::None,
             };
+            if let Some(exp) = expected {
+                crate::ssa_lower_call_arg_conv::note_any_conv(self, conv, None, exp);
+            }
             match conv {
                 ArgConv::None => out.push(a),
                 ArgConv::FnSigToClosure => {

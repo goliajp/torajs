@@ -46,11 +46,21 @@ pub(crate) fn declare(module: &mut Module, fn_table: &mut crate::ssa::FnTable) {
 /// program parked in the sidecar.
 pub(crate) fn applies(ctx: &LowerCtx<'_>, obj: Option<ExprId>, name: &str, slot_ty: Type) -> bool {
     let names = &ctx.ast.accessor_field_names;
-    (names.may(name)
+    let accessor = names.may(name);
+    let applies = (accessor
         || names.may_shadow_in(name, slot_ty == Type::F64, || {
             obj.and_then(|o| receiver_class(ctx, o))
         }))
-        && receiver_may_be_exotic(ctx, obj)
+        && receiver_may_be_exotic(ctx, obj);
+    if applies && accessor && crate::boundary_census::on() {
+        let key = if names.reaches_every_name() {
+            "dynamic-key"
+        } else {
+            "literal-key"
+        };
+        crate::boundary_census::note("AF", ctx.f.name.as_str(), obj, key);
+    }
+    applies
 }
 
 /// The class the receiver `obj` keys a class-keyed store's reach by

@@ -54,9 +54,11 @@ pub(super) fn coerce_to_ret(
     // a return is no ToNumber site: an `undefined` the any carries
     // leaves in the F64 slot's own spelling of it, not as NaN
     if actual == Type::Any && ctx.f.ret == Type::F64 {
+        note_ret(ctx, maybe);
         return crate::ssa_lower_anyv_number::to_f64_slot(ctx, op);
     }
     if actual == Type::Any && ctx.f.ret == Type::I64 {
+        note_ret(ctx, maybe);
         return ctx.coerce_any_to_number(op, ctx.f.ret);
     }
     if crate::ssa_lower_call_arg_conv::heap_into_primitive(ctx.f.ret, actual) {
@@ -80,6 +82,7 @@ pub(super) fn coerce_to_ret(
         return cell;
     }
     if actual == Type::Any && matches!(ctx.f.ret, Type::Closure(_)) {
+        note_ret(ctx, maybe);
         // 403-03 — an Any box crossing a fn-typed return boundary
         // (`effective_ret_ty`'s any-binding upgrade). The kernel
         // passes a Closure cell through with the box's stake riding
@@ -101,6 +104,7 @@ pub(super) fn coerce_to_ret(
         return crate::ssa_lower_assign_slot_fit::any_into_pointer_slot(ctx, ctx.f.ret, op);
     }
     if actual == Type::Any && ctx.f.ret == Type::Bool {
+        note_ret(ctx, maybe);
         // Cluster-`values` follow-up (rotation 253) — a promoted bool
         // read (`return flags[1]` off a boolean[] global: the index
         // lane boxes Bool elements so OOB can spell undefined) used
@@ -119,6 +123,7 @@ pub(super) fn coerce_to_ret(
         return Operand::Value(v);
     }
     if actual == Type::Any && ctx.f.ret == Type::Str {
+        note_ret(ctx, maybe);
         // RC-4 — Any-typed value returned where the declared
         // return is Str: `anyv_to_str` materializes (fresh
         // owned; a short-str immediate box would otherwise be
@@ -209,10 +214,31 @@ fn cast_into_ret(
         && let Some(ann) = ctx.written_ret_ann()
         && let Some(v) = ctx.cast_asserted_any(eid, ctx.f.ret, op, Some(&ann))
     {
+        crate::boundary_census::note_ty("K14", ctx.f.name.as_str(), maybe, ctx.f.ret);
         ctx.emit_drop_value(op, Type::Any);
         return Some(v);
     }
-    ctx.cast_returned_obj(op)
+    let v = ctx.cast_returned_obj(op);
+    if v.is_some() {
+        crate::boundary_census::note_ty("K12", ctx.f.name.as_str(), maybe, ctx.f.ret);
+    }
+    v
+}
+
+/// Note for the boundary census a returned `any` value converted into
+/// the declared return type, and whether the checker typed the returned
+/// expression `any` (`src-any`) or knew its kind (`src-typed`): the
+/// latter only changes the value's representation.
+fn note_ret(ctx: &LowerCtx<'_>, maybe: Option<crate::ast::ExprId>) {
+    if crate::boundary_census::on() {
+        let src = match maybe.and_then(|e| ctx.expr_types.get(&e)) {
+            Some(crate::check::Type::Any) => "src-any",
+            Some(_) => "src-typed",
+            None => "src-unknown",
+        };
+        let kind = format!("{}/{src}", crate::boundary_census::kind(ctx.f.ret));
+        crate::boundary_census::note("C6", ctx.f.name.as_str(), maybe, &kind);
+    }
 }
 
 /// The decode-copy of an `Array<Any>` into the typed return, or the
@@ -254,6 +280,7 @@ fn arr_into_ret(
 /// type's undefined cell, which the caller's reads test for.
 fn any_box_into_layout(ctx: &mut LowerCtx<'_>, op: Operand, actual: Type) -> Operand {
     if actual == Type::Any && matches!(ctx.f.ret, Type::Obj(_) | Type::Arr(_)) {
+        note_ret(ctx, None);
         crate::ssa_lower_assign_slot_fit::any_into_pointer_slot(ctx, ctx.f.ret, op)
     } else {
         op

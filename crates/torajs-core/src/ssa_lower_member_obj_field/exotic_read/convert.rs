@@ -209,6 +209,7 @@ pub(super) fn convert(
         return got;
     }
     let at: Option<u64> = at.into();
+    crate::boundary_census::note_ty("K9", ctx.f.name.as_str(), None, field_ty);
     let tok = ctx.push_throw_temp(got, Type::Any);
     let text = format!("cannot read {{}} through the field `{name}: {shown}`");
     let site = Operand::Value(ctx.intern_string_literal(text.as_str()));

@@ -51,6 +51,7 @@ impl crate::ssa_lower::LowerCtx<'_> {
             }
             _ => return None,
         };
+        crate::boundary_census::note_ty("K14", self.f.name.as_str(), Some(init), ty);
         Some(v)
     }
 

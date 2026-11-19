@@ -33,6 +33,7 @@ pub mod ast_throw_info;
 pub(crate) mod ast_throw_info_binop;
 pub(crate) mod ast_throw_info_call;
 pub(crate) mod ast_throw_info_fixpoint;
+pub(crate) mod boundary_census;
 pub(crate) mod builtin_proto_shadow;
 pub mod check;
 pub(crate) mod check_accessor_objlit_slot;

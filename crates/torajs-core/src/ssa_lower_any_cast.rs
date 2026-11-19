@@ -141,6 +141,9 @@ impl crate::ssa_lower::LowerCtx<'_> {
             ) {
                 return v;
             }
+            if matches!(ty_ann, "number" | "string" | "boolean" | "bigint") {
+                crate::boundary_census::note("C9", self.f.name.as_str(), Some(eid), ty_ann);
+            }
             match ty_ann {
                 // a nullable number asserted `number` keeps an
                 // `undefined` it holds, in the F64 slot's own spelling

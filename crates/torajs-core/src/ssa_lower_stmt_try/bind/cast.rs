@@ -63,6 +63,7 @@ fn take_fn(ctx: &mut LowerCtx, p: &str, boxed: Operand) -> Operand {
 /// The TypeError of a function slot for a boxed value that is no
 /// function object, routed like any throw out of the catch.
 pub(super) fn check_fn(ctx: &mut LowerCtx, boxed: Operand) {
+    crate::boundary_census::note("K4", ctx.f.name.as_str(), None, "function");
     let parked = ctx.push_throw_temp(boxed, Type::Any);
     let site = crate::ssa_lower_checked_cast::site_line(CastSlot::Assign, "function");
     let site = Operand::Value(ctx.intern_string_literal(site.as_str()));
@@ -103,6 +104,9 @@ fn cast(ctx: &mut LowerCtx, boxed: Operand, e_ty: Type, ann: &str) -> Option<Ope
     // the pending slot like any kernel
     if cast.is_some() && !matches!(e_ty, Type::Obj(_)) && !ctx.casts_obj_arr_slot(e_ty, ann) {
         ctx.emit_throw_check(None);
+    }
+    if cast.is_some() {
+        crate::boundary_census::note_ty("K3", ctx.f.name.as_str(), None, e_ty);
     }
     cast
 }

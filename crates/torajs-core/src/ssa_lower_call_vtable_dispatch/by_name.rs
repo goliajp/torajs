@@ -258,6 +258,7 @@ pub(crate) fn answer(ctx: &mut LowerCtx<'_>, v: ValueId, ret_ty: Type) -> Operan
         Type::Str => (ctx.intrinsics.anyv_cast_str, Type::Str, "string"),
         _ => return crate::ssa_lower_call_closure_local::coerce_any_result(ctx, v, ret_ty),
     };
+    crate::boundary_census::note_ty("K13", ctx.f.name.as_str(), None, ret_ty);
     let got = Operand::Value(v);
     let tok = ctx.push_throw_temp(got, Type::Any);
     let line = crate::ssa_lower_checked_cast::site_line(CastSlot::Return, shown);

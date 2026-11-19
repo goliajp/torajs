@@ -33,10 +33,13 @@ pub(crate) fn coerce_for_global(
     ) {
         cast
     } else if matches!(slot_ty, Type::I64 | Type::F64) && v_ty == Type::Any {
+        crate::boundary_census::note_ty("C2", ctx.f.name.as_str(), Some(value), slot_ty);
         ctx.coerce_any_to_number(v, slot_ty)
     } else if slot_ty == Type::Bool && v_ty == Type::Any {
+        crate::boundary_census::note_ty("C2", ctx.f.name.as_str(), Some(value), slot_ty);
         ctx.coerce_to_bool(v)
     } else if slot_ty == Type::Str && v_ty == Type::Any {
+        crate::boundary_census::note_ty("C2", ctx.f.name.as_str(), Some(value), slot_ty);
         ctx.coerce_to_str(v, Type::Any)
     } else if slot_ty == Type::Str && v_ty == Type::Substr {
         let cur_block = ctx.cur_block;
@@ -51,6 +54,7 @@ pub(crate) fn coerce_for_global(
         }
         Operand::Value(owned)
     } else if let Some(cast) = ctx.cast_assigned_obj(name, true, slot_ty, v) {
+        crate::boundary_census::note_ty("K2", ctx.f.name.as_str(), Some(value), slot_ty);
         cast
     } else {
         v
