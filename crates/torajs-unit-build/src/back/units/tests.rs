@@ -54,7 +54,7 @@ fn sample() -> fmt::Unit {
         methods: Vec::new(),
         anon_layouts: Vec::new(),
         data: vec![fmt::DataGlobal {
-            name: "__tb_error____fncell_naked_x".into(),
+            name: "__tm.error.76d2739757769147.__fncell_naked_x".into(),
             size: 8,
             align: 8,
             init: Vec::new(),
@@ -77,11 +77,11 @@ fn sample() -> fmt::Unit {
                 ],
             ),
             f(
-                "__tb_error__helper",
+                "__tm.error.76d2739757769147.helper",
                 vec![r(0, CallSite, Name("___torajs_x".into()))],
             ),
             f("__new_B", vec![r(0, AbsPtr64, BoxedEntry(1))]),
-            f("__tb_error__init", Vec::new()),
+            f("__tmr.error.76d2739757769147.init", Vec::new()),
         ],
         scan_facts: Vec::new(),
     }
@@ -134,7 +134,7 @@ fn relocations_read_in_the_program_s_terms() {
                 target_sym: sym("__torajs_str_lit_1")
             },
             RelocKind::PageOff12 {
-                target_sym: sym("__tb_error____fncell_naked_x")
+                target_sym: sym("__tm.error.76d2739757769147.__fncell_naked_x")
             },
         ])
     );

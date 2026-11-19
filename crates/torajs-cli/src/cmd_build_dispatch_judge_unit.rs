@@ -292,7 +292,7 @@ mod tests {
         let slot = m.funcs.len();
         let placed = PlacedFacts {
             slot,
-            symbol: "__tb_error__f".into(),
+            symbol: "__tm.error.76d2739757769147.f".into(),
             facts: FnFacts {
                 calls: vec![Call {
                     callee: callee.into(),

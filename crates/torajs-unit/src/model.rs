@@ -26,7 +26,7 @@ pub enum Format {
 /// One precompiled module.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Unit {
-    /// The module name, `events` for `node:events`.
+    /// The module's identity string, `builtin:events` for `node:events`.
     pub name: String,
     pub isa: Isa,
     pub format: Format,

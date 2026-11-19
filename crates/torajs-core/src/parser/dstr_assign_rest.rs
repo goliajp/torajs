@@ -7,6 +7,7 @@
 //! suspend".
 
 use super::*;
+use crate::ast::type_ann::kw;
 
 impl<'a> Parser<'a> {
     /// 刀 D — does this pattern take the deferred-rest shape? Every
@@ -79,7 +80,7 @@ impl<'a> Parser<'a> {
         out.push(Stmt::LetDecl {
             mutable: false,
             name: rest_name.clone(),
-            type_ann: Some("any".into()),
+            type_ann: Some(kw::any()),
             init: take,
             is_var: false,
         });
@@ -208,7 +209,7 @@ impl<'a> Parser<'a> {
             Stmt::LetDecl {
                 mutable: true,
                 name: it_name.clone(),
-                type_ann: Some("any".into()),
+                type_ann: Some(kw::any()),
                 init: undef,
                 is_var: false,
             },
@@ -217,7 +218,7 @@ impl<'a> Parser<'a> {
         out.push(Stmt::LetDecl {
             mutable: true,
             name: threw_name.clone(),
-            type_ann: Some("boolean".into()),
+            type_ann: Some(kw::boolean()),
             init: f,
             is_var: false,
         });
@@ -225,7 +226,7 @@ impl<'a> Parser<'a> {
         out.push(Stmt::LetDecl {
             mutable: true,
             name: err_name.clone(),
-            type_ann: Some("any".into()),
+            type_ann: Some(kw::any()),
             init: undef2,
             is_var: false,
         });
@@ -269,7 +270,7 @@ impl<'a> Parser<'a> {
             body: elems,
             had_catch: true,
             catch_param: Some(e_param),
-            catch_type: Some("any".into()),
+            catch_type: Some(kw::any()),
             catch_body: vec![Stmt::Expr(set_threw), Stmt::Expr(set_err)],
             finally_body: Some(finally),
         });

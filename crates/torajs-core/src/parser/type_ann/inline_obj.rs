@@ -11,6 +11,7 @@
 //! dictionary ([`Parser::record_dict_ann`]).
 
 use super::*;
+use crate::ast::type_ann::{array, marker};
 
 mod dict;
 
@@ -51,7 +52,7 @@ impl Parser<'_> {
             None => {
                 let fields: Vec<String> =
                     fields.iter().map(|(n, t, ..)| format!("{n}:{t}")).collect();
-                format!("__inlobj({})", fields.join("|"))
+                marker::inlobj(&fields)
             }
         };
         // V3-18 wedge — `{ ... } | null` shape. Mirror the
@@ -65,7 +66,7 @@ impl Parser<'_> {
             )
         {
             self.pos += 2;
-            name.push_str("[]");
+            name = array::suffix_array(name);
         }
         self.consume_union_suffix(name)
     }

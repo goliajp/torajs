@@ -22,6 +22,7 @@
 
 use super::destr_shape::{AryElem, FieldKey, ObjBinding, ObjField, PatShape, RestShape};
 use super::*;
+use crate::ast::type_ann::kw;
 use torajs_wtf8::Wtf8;
 
 impl Parser<'_> {
@@ -421,7 +422,7 @@ impl Parser<'_> {
         out.push(Stmt::LetDecl {
             mutable: true,
             name: dv.clone(),
-            type_ann: Some("any".into()),
+            type_ann: Some(kw::any()),
             init: plain_load,
             is_var: false,
         });

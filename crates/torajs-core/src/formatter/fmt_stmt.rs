@@ -54,7 +54,7 @@ impl<'a> Formatter<'a> {
                 self.write(var);
                 if let Some(ann) = type_ann {
                     self.write(": ");
-                    self.write(ann);
+                    self.write_ann(ann, || format!("type of variable `{var}`"));
                 }
                 self.write(" = yield ");
                 self.fmt_expr(*value);
@@ -131,7 +131,7 @@ impl<'a> Formatter<'a> {
                 self.write(var_name);
                 if let Some(ann) = var_type_ann {
                     self.write(": ");
-                    self.write(ann);
+                    self.write_ann(ann, || format!("type of loop variable `{var_name}`"));
                 }
                 self.write(" of ");
                 self.write(src_ident);
@@ -166,15 +166,19 @@ impl<'a> Formatter<'a> {
                 return_type,
                 body,
                 is_generator,
-                span: _,
-            } => self.fmt_fn_decl(
-                name,
-                type_params,
-                params,
-                return_type.as_deref(),
-                body,
-                *is_generator,
-            ),
+                span,
+            } => {
+                let outer = std::mem::replace(&mut self.pos, span.start);
+                self.fmt_fn_decl(
+                    name,
+                    type_params,
+                    params,
+                    return_type.as_deref(),
+                    body,
+                    *is_generator,
+                );
+                self.pos = outer;
+            }
             Stmt::TypeDecl {
                 name,
                 type_params,
@@ -260,7 +264,7 @@ impl<'a> Formatter<'a> {
         self.write(name);
         if let Some(t) = type_ann {
             self.write(": ");
-            self.write(t);
+            self.write_ann(t, || format!("type of variable `{name}`"));
         }
         self.write(" = ");
         self.fmt_expr(init);
@@ -288,7 +292,7 @@ impl<'a> Formatter<'a> {
         self.write(name);
         if let Some(ann) = type_ann {
             self.write(": ");
-            self.write(ann);
+            self.write_ann(ann, || format!("type of variable `{name}`"));
         }
         if !matches!(self.ast.get_expr(init), Expr::Uninit) {
             self.write(" = ");
@@ -337,7 +341,7 @@ impl<'a> Formatter<'a> {
                 self.write(p);
                 if let Some(ty) = catch_type {
                     self.write(": ");
-                    self.write(ty);
+                    self.write_ann(ty, || format!("type of catch parameter `{p}`"));
                 }
                 self.write(")");
             }

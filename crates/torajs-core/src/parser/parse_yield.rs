@@ -19,6 +19,7 @@
 //! iterator surface the any lane does not carry yet (L3b).
 
 use super::*;
+use crate::ast::type_ann::kw;
 
 impl<'a> Parser<'a> {
     /// `yield e ;` / `yield ;` / `yield * gen(args) ;` /
@@ -140,7 +141,7 @@ impl<'a> Parser<'a> {
         stmts.push(Stmt::LetDecl {
             mutable: false,
             name: src_name.clone(),
-            type_ann: Some("any[]".into()),
+            type_ann: Some(kw::any_array()),
             init: src,
             is_var: false,
         });
@@ -148,7 +149,7 @@ impl<'a> Parser<'a> {
         stmts.push(Stmt::LetDecl {
             mutable: true,
             name: i_name.clone(),
-            type_ann: Some("number".into()),
+            type_ann: Some(kw::number()),
             init: zero,
             is_var: false,
         });
@@ -216,7 +217,7 @@ impl<'a> Parser<'a> {
         self.yield_hoist_buf.push(Stmt::LetDecl {
             mutable: true,
             name: done_var.clone(),
-            type_ann: Some("any".into()),
+            type_ann: Some(kw::any()),
             init: undef,
             is_var: false,
         });
@@ -229,7 +230,7 @@ impl<'a> Parser<'a> {
         self.ast
             .yieldstar_done_targets
             .insert(v_name.clone(), done_var.clone());
-        let forof = self.emit_forof_default(v_name, Some("any".into()), src, body, is_async, None);
+        let forof = self.emit_forof_default(v_name, Some(kw::any()), src, body, is_async, None);
         self.yield_hoist_buf.push(forof);
         self.ast.add_expr(Expr::Ident(done_var))
     }
@@ -250,7 +251,7 @@ impl<'a> Parser<'a> {
         if is_async {
             self.ast.yieldstar_async_vars.insert(v_name.clone());
         }
-        self.emit_forof_default(v_name, Some("any".into()), src, body, is_async, None)
+        self.emit_forof_default(v_name, Some(kw::any()), src, body, is_async, None)
     }
 
     /// J.3 — `yield * gen(args);` delegates to an inner generator.

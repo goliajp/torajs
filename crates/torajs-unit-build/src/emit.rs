@@ -3,10 +3,10 @@
 //! relocations, its strings, data globals, class, field and method
 //! rows, its exports, its init and its tags.
 //!
-//! The unit's private functions and data globals are named under its
-//! prefix (`__tb_<module>__`), so no program symbol can take one; its
-//! entries (`Module::unit_entries`) and their boxed adapters keep the
-//! names a program's declarations of them spell.
+//! The unit's private functions and data globals are its module key's
+//! local names (`__tm.<stem>.<hex>.<name>`), which no program symbol
+//! takes; its entries (`Module::unit_entries`) and their boxed adapters
+//! keep the names a program's declarations of them spell.
 
 use std::collections::HashMap;
 
@@ -48,17 +48,17 @@ pub fn emit(unit: &Unit, image: &[u8]) -> Result<fmt::Unit, String> {
     let owned: &[ClassLayoutMeta] = m.class_layouts.get(base..).unwrap_or_default();
     let rows_of = |e: String| format!("a class or method row: {e}");
     let (classes, methods) = rows.classes(owned, base as u32).map_err(rows_of)?;
-    let prefix = unit.spec.prefix();
+    let key = &unit.spec.key;
     let data = (m.data_globals.iter().map(|g| (g.name.as_str(), g.ty)))
         .chain(cells.iter().map(|c| (c.as_str(), Type::Ptr)))
-        .map(|(name, ty)| data_global(&mut rows, &prefix, name, ty))
+        .map(|(name, ty)| data_global(&mut rows, key.local(name), ty))
         .collect();
     let signatures = crate::emit_sigs::signatures(unit, &at.kept, &mut rows)?;
     let exports = (rows.exports(&classes)).map_err(|e| format!("an export row: {e}"))?;
     let init = at.by_name(&unit.spec.init_name())?;
     let ids: Vec<FuncId> = unit.funcs.iter().map(|(id, _)| *id).collect();
     Ok(fmt::Unit {
-        name: unit.spec.module.clone(),
+        name: unit.spec.identity(),
         isa: isa(unit.target),
         format: format(unit.target),
         target_facts: format!("{:?}", m.target).into_bytes(),
@@ -115,7 +115,7 @@ pub(crate) struct Ids<'a> {
     by_name: HashMap<&'a str, u32>,
     /// The functions that keep their names.
     pub(crate) kept: Vec<bool>,
-    prefix: String,
+    key: torajs_core::modules::symbol::ModuleKey,
     /// The object format's symbol prefix: a name outside the unit is
     /// written as the program's link spells it.
     link: &'static str,
@@ -147,7 +147,7 @@ impl<'a> Ids<'a> {
             index,
             by_name,
             kept,
-            prefix: unit.spec.prefix(),
+            key: unit.spec.key.clone(),
             link: crate::emit_names::symbol_prefix(unit.target),
             cells: (cells.iter().enumerate())
                 .map(|(i, c)| (c.clone(), base + i as u32))
@@ -160,7 +160,7 @@ impl<'a> Ids<'a> {
         if self.kept[self.index[&id] as usize] {
             name.to_string()
         } else {
-            format!("{}{name}", self.prefix)
+            self.key.local(name)
         }
     }
 
@@ -254,14 +254,14 @@ impl Ids<'_> {
     }
 }
 
-fn data_global(rows: &mut Rows, prefix: &str, name: &str, ty: Type) -> fmt::DataGlobal {
+fn data_global(rows: &mut Rows, name: String, ty: Type) -> fmt::DataGlobal {
     let (size, align) = match ty {
         Type::Void => panic!("a data global of type void"),
         Type::I32 => (4, 4),
         _ => (8, 8),
     };
     fmt::DataGlobal {
-        name: format!("{prefix}{name}"),
+        name,
         size,
         align,
         init: Vec::new(),

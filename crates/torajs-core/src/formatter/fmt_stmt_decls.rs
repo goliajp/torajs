@@ -32,7 +32,7 @@ impl<'a> Formatter<'a> {
         self.fmt_params(params);
         if let Some(ret) = return_type {
             self.write(": ");
-            self.write(ret);
+            self.write_ann(ret, || format!("return type of `{name}`"));
         }
         self.write(" {");
         self.newline();
@@ -59,14 +59,22 @@ impl<'a> Formatter<'a> {
         self.write("type ");
         self.write(name);
         self.fmt_type_params(type_params);
+        if let [(key, ann)] = fields
+            && *key == "__alias__"
+        {
+            self.write(" = ");
+            self.write_ann(ann, || format!("target of type alias `{name}`"));
+            return;
+        }
         self.write(" = { ");
         for (i, (fn_, fty)) in fields.iter().enumerate() {
             if i > 0 {
                 self.write(", ");
             }
-            self.write(&fn_.to_string_lossy_owned());
+            let field = fn_.to_string_lossy_owned();
+            self.write(&field);
             self.write(": ");
-            self.write(fty);
+            self.write_ann(fty, || format!("type of field `{field}` of `{name}`"));
         }
         self.write(" }");
     }
@@ -100,9 +108,10 @@ impl<'a> Formatter<'a> {
         self.indent += 1;
         for (fn_, ann) in fields {
             self.write_indent();
-            self.write(&fn_.to_string_lossy_owned());
+            let field = fn_.to_string_lossy_owned();
+            self.write(&field);
             self.write(": ");
-            self.write(ann);
+            self.write_ann(ann, || format!("type of field `{field}` of `{name}`"));
             self.newline();
         }
         for si in static_init {
@@ -110,9 +119,12 @@ impl<'a> Formatter<'a> {
             match si {
                 StaticInit::Field(sf) => {
                     self.write("static ");
-                    self.write(&sf.name.to_string_lossy_owned());
+                    let field = sf.name.to_string_lossy_owned();
+                    self.write(&field);
                     self.write(": ");
-                    self.write(&sf.type_ann);
+                    self.write_ann(&sf.type_ann, || {
+                        format!("type of static field `{field}` of `{name}`")
+                    });
                     self.write(" = ");
                     self.fmt_expr(sf.init);
                     self.newline();

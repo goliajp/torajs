@@ -38,6 +38,7 @@
 //!   construction.
 
 use super::*;
+use crate::ast::type_ann::kw;
 
 impl<'a> Parser<'a> {
     /// `yield [operand]` in expression position. Caller
@@ -83,7 +84,7 @@ impl<'a> Parser<'a> {
             var: var.clone(),
             // The temp binds the RESUMPTION value (whatever the
             // driver passes to next()), not the operand — always any.
-            type_ann: Some("any".into()),
+            type_ann: Some(kw::any()),
             value,
         });
         Ok(self.ast.add_expr(Expr::Ident(var)))
@@ -167,7 +168,7 @@ impl<'a> Parser<'a> {
         let flag_decl = Stmt::LetDecl {
             mutable: true,
             name: flag.clone(),
-            type_ann: Some("boolean".into()),
+            type_ann: Some(kw::boolean()),
             init: tru,
             is_var: false,
         };

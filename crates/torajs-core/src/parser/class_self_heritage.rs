@@ -15,6 +15,7 @@
 //! the class definition would have been evaluated.
 
 use super::Parser;
+use crate::ast::type_ann::kw;
 use std::collections::HashSet;
 
 use crate::ast::desugar_with::walk::expr_children;
@@ -166,7 +167,7 @@ impl Parser<'_> {
         });
         let arrow = self.ast.add_expr(Expr::ArrowFn {
             params: vec![],
-            return_type: Some("any".to_string()),
+            return_type: Some(kw::any()),
             body: vec![Stmt::Throw(err)],
         });
         self.ast.add_expr(Expr::Call {
@@ -183,7 +184,7 @@ impl Parser<'_> {
         let err = self.tdz_reference_error(name);
         let arrow = self.ast.add_expr(Expr::ArrowFn {
             params: vec![],
-            return_type: Some("any".to_string()),
+            return_type: Some(kw::any()),
             body: vec![Stmt::Throw(err)],
         });
         self.ast.add_expr(Expr::Call {

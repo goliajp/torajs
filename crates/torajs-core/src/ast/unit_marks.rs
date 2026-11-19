@@ -16,8 +16,10 @@
 //! them. A unit always compiles so.
 
 use super::{Ast, Expr, Stmt};
+use crate::modules::symbol;
 use std::collections::{HashMap, HashSet};
 
+mod names;
 pub mod stub;
 pub mod tags;
 
@@ -35,7 +37,7 @@ const UNIT_MODULES: [&str; 5] = [
 ];
 
 /// The name of the unit the injected `Error` hierarchy compiles to: it
-/// has no module source, and its symbols are named `__tb_error__`.
+/// has no module source, and its symbols are keyed `builtin:error`.
 pub const ERROR_UNIT: &str = "error";
 
 /// What a unit is compiled from.
@@ -49,13 +51,14 @@ pub enum UnitSource {
 }
 
 /// The built-in module compiled on its own as a unit: its name
-/// (`events`), the count of class tags the units before it hold, and
-/// what it is compiled from.
+/// (`events`), the count of class tags the units before it hold, what
+/// it is compiled from, and the key its symbols are named under.
 #[derive(Debug, Clone)]
 pub struct UnitSpec {
     pub module: String,
     pub tag_base: u32,
     pub source: UnitSource,
+    pub key: symbol::ModuleKey,
 }
 
 impl UnitSpec {
@@ -71,31 +74,13 @@ impl UnitSpec {
             module: name.to_string(),
             tag_base,
             source,
+            key: symbol::ModuleKey::of(&symbol::builtin_identity(name)),
         }
     }
 
-    /// The function a class's prologue lowers to when the unit splits
-    /// it by class: `__tb_error__init_<class>`.
-    pub fn class_init_name(&self, class: &str) -> String {
-        format!("{}_{class}", self.init_name())
-    }
-
-    /// Whether `name` is the init of one class's prologue: only a unit
-    /// whose source is the injected hierarchy has such inits.
-    pub fn is_class_init(&self, name: &str) -> bool {
-        self.source == UnitSource::ErrorHierarchy
-            && (name.strip_prefix(&self.init_name())).is_some_and(|r| r.starts_with('_'))
-    }
-
-    /// The prefix of the symbols the unit names for itself:
-    /// `__tb_<module>__`, a `/` in the module's name spelled `_`.
-    pub fn prefix(&self) -> String {
-        format!("__tb_{}__", self.module.replace('/', "_"))
-    }
-
-    /// The name of the function its top level lowers to.
-    pub fn init_name(&self) -> String {
-        format!("{}init", self.prefix())
+    /// The module's identity string (`builtin:events`).
+    pub fn identity(&self) -> String {
+        symbol::builtin_identity(&self.module)
     }
 }
 
@@ -363,16 +348,29 @@ mod tests {
     fn only_the_hierarchy_unit_splits_its_prologue_by_class() {
         let error = UnitSpec::named(ERROR_UNIT, 0);
         assert_eq!(error.source, UnitSource::ErrorHierarchy);
+        assert_eq!(error.identity(), "builtin:error");
+        let init = "__tmr.error.76d2739757769147.init";
+        assert_eq!(error.init_name(), init);
         assert_eq!(
             error.class_init_name("TypeError"),
-            "__tb_error__init_TypeError"
+            format!("{init}.TypeError")
         );
-        assert!(error.is_class_init("__tb_error__init_TypeError"));
-        assert!(!error.is_class_init("__tb_error__init"));
-        assert!(!error.is_class_init("__tb_error__initX"));
+        assert!(error.is_class_init(&format!("{init}.TypeError")));
+        for no in [init.to_string(), format!("{init}X"), format!("{init}.")] {
+            assert!(!error.is_class_init(&no), "{no}");
+        }
         let events = UnitSpec::named("events", 0);
         assert_eq!(events.source, UnitSource::Module);
-        assert!(!events.is_class_init("__tb_events__init_EventEmitter"));
+        assert!(!events.is_class_init(&events.class_init_name("EventEmitter")));
+        assert!(!error.is_class_init(&events.key.member("init.X")));
+    }
+
+    #[test]
+    fn the_unit_modules_take_keys_apart() {
+        let mut keys = crate::modules::symbol::Keys::default();
+        for name in super::UNIT_MODULES.iter().chain([&ERROR_UNIT]) {
+            keys.claim(&UnitSpec::named(name, 0).identity()).unwrap();
+        }
     }
 
     #[test]

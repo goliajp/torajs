@@ -16,6 +16,7 @@
 
 use super::*;
 use crate::ast::desugar_with::walk::{expr_children, stmt_children_ref, stmt_exprs};
+use crate::ast::type_ann::kw;
 
 impl Parser<'_> {
     /// The parameter list of a function expression, and whether it
@@ -69,7 +70,7 @@ impl Parser<'_> {
             self.ast.expr_spans[this.0 as usize] = span;
             self.ast.exprs[e.0 as usize] = Expr::As {
                 expr: this,
-                ty_ann: "any".into(),
+                ty_ann: kw::any(),
             };
         }
     }

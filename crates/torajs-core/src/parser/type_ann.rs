@@ -15,6 +15,7 @@
 //! unchanged.
 
 use super::*;
+use crate::ast::type_ann::{array, kw};
 
 mod fn_this_param;
 mod inline_obj;
@@ -124,9 +125,9 @@ impl<'a> Parser<'a> {
             }
             let elem = match elems.first() {
                 Some(first) if elems.iter().all(|e| e == first) => first.clone(),
-                _ => "any".to_string(),
+                _ => kw::any(),
             };
-            let mut name = format!("{elem}[]");
+            let mut name = array::suffix_array(elem);
             // Mirror the inline-obj tail: `[T, U][]` / `| null`.
             while matches!(self.peek(), Token::LBracket)
                 && matches!(
@@ -135,7 +136,7 @@ impl<'a> Parser<'a> {
                 )
             {
                 self.pos += 2;
-                name.push_str("[]");
+                name = array::suffix_array(name);
             }
             return self.consume_union_suffix(name);
         }
@@ -149,7 +150,7 @@ impl<'a> Parser<'a> {
             // the unary operator path, but it's also the canonical
             // return type for void-returning fns: `: void`. Accept
             // it here so type annotations still resolve.
-            Token::Void => "void".to_string(),
+            Token::Void => kw::void(),
             // V3-18 wedge — `this` as a type annotation (TS
             // polymorphic-this, spec §3.6.3). Standard in fluent
             // builder APIs:
@@ -161,7 +162,7 @@ impl<'a> Parser<'a> {
             // the placeholder leaks through to typecheck and fails
             // there — TS only allows `this` types inside class
             // bodies anyway, so this matches the spec.
-            Token::This => "this".to_string(),
+            Token::This => kw::this(),
             // `null` as a type annotation — TS's null type, whose only
             // value is `null`. It lexes as a keyword, not an Ident, so
             // it never reached the arm above, while `undefined` (an
@@ -170,7 +171,7 @@ impl<'a> Parser<'a> {
             // answers `Type::Null` for it and `ssa_lower_parse_type`
             // answers the null-shaped pointer. Only the parser could
             // not say the word.
-            Token::Null => "null".to_string(),
+            Token::Null => kw::null(),
             t => {
                 return Err(format!("expected type name, got {t:?} at {}", self.at()));
             }
@@ -189,7 +190,7 @@ impl<'a> Parser<'a> {
             let args = self.parse_type_args_list()?;
             name = match self.record_dict_ann(&name, &args, args_pos) {
                 Some(dict) => dict,
-                None => format!("{name}<{}>", args.join("|")),
+                None => array::generic(&name, &args),
             };
         }
         self.read_type_postfix(name)
@@ -286,7 +287,7 @@ impl<'a> Parser<'a> {
                     ));
                 }
             }
-            name.push_str("[]");
+            name = array::suffix_array(name);
         }
         name = self.consume_union_suffix(name)?;
         Ok(name)

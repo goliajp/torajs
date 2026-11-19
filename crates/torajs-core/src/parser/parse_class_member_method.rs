@@ -17,6 +17,7 @@
 //! (since `name` is `&str` here), `ctor = Some(...)` → `*ctor = Some(...)`.
 
 use super::*;
+use crate::ast::type_ann::kw;
 
 impl<'a> Parser<'a> {
     /// §15.4.1 MethodDefinition early errors — a getter has no
@@ -311,7 +312,7 @@ impl<'a> Parser<'a> {
         let mut promoted_fields: Vec<(PropKey, String)> = Vec::new();
         for (idx, vis, rd) in promoted_props {
             let p = &params[*idx];
-            let ty_ann = p.type_ann.clone().unwrap_or_else(|| "any".into());
+            let ty_ann = p.type_ann.clone().unwrap_or_else(kw::any);
             promoted_fields.push((PropKey::from(&p.name), ty_ann));
             if *vis != ast::Visibility::Public {
                 self.ast

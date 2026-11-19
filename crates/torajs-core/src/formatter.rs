@@ -31,6 +31,7 @@
 //! with a `not yet supported: fmt(<variant>)` message — same shape
 //! as ssa_lower's panic-hook contract.
 
+mod ann_guard;
 mod fmt_expr;
 mod fmt_jsx;
 mod fmt_module_decl;
@@ -49,6 +50,14 @@ pub enum FormatError {
     /// Source contains line or block comments. `format()` refuses to
     /// strip them; comment-aware reformatter is roadmap T-Nfollowup.
     CommentsPresent,
+    /// A type annotation the formatter cannot yet write back as
+    /// TypeScript; the file is refused rather than printed wrong.
+    /// `line` / `col` locate the statement or function holding it.
+    Unrenderable {
+        line: u32,
+        col: u32,
+        what: String,
+    },
 }
 
 impl std::fmt::Display for FormatError {
@@ -63,6 +72,11 @@ impl std::fmt::Display for FormatError {
                  silently. (Run `tr fmt --strip-comments` once that \
                  flag lands, or pre-strip with another tool.)"
             ),
+            FormatError::Unrenderable { line, col, what } => write!(
+                f,
+                "tr fmt: {line}:{col}: cannot write the {what} back as \
+                 TypeScript yet; the file is left unchanged"
+            ),
         }
     }
 }
@@ -74,12 +88,21 @@ pub fn format(source: &str) -> Result<String, FormatError> {
         return Err(FormatError::CommentsPresent);
     }
     let tokens = lexer::tokenize(source).map_err(FormatError::Lex)?;
-    let ast = parser::parse(source, &tokens).map_err(FormatError::Parse)?;
-    let mut f = Formatter::new(&ast);
-    for stmt in &ast.stmts {
+    let (ast, doc) = parser::parse_program_doc(source, &tokens, false, parser::Dialect::Ts)
+        .map_err(FormatError::Parse)?;
+    let mut f = Formatter::new(&ast, source);
+    for (i, stmt) in ast.stmts.iter().enumerate() {
+        // a statement the parser synthesized has no row; it keeps the
+        // previous statement's position
+        if let Some(g) = doc.stmt_gaps.iter().find(|g| g.stmt == i) {
+            f.pos = g.start;
+        }
         f.fmt_top_stmt(stmt);
     }
-    Ok(f.into_output())
+    match f.refusal() {
+        Some(e) => Err(e),
+        None => Ok(f.into_output()),
+    }
 }
 
 /// Detect whether source contains TS comments (`//` line or `/* */`
@@ -154,16 +177,26 @@ fn has_comments_in_code(src: &str) -> bool {
 
 struct Formatter<'a> {
     ast: &'a Ast,
+    source: &'a str,
     out: String,
     indent: usize,
+    /// source offset of the innermost function declaration or
+    /// top-level statement being written
+    pos: u32,
+    /// the first annotation that cannot be written back: where, and
+    /// what carries it
+    refused: Option<(u32, String)>,
 }
 
 impl<'a> Formatter<'a> {
-    fn new(ast: &'a Ast) -> Self {
+    fn new(ast: &'a Ast, source: &'a str) -> Self {
         Self {
             ast,
+            source,
             out: String::with_capacity(1024),
             indent: 0,
+            pos: 0,
+            refused: None,
         }
     }
 
@@ -249,6 +282,89 @@ mod tests {
         let one = fmt(src);
         let two = fmt(&one);
         assert_eq!(one, two, "fmt is not idempotent");
+    }
+
+    #[test]
+    fn type_alias_prints_its_target() {
+        let cases = [
+            ("type ID = number;\n", "type ID = number\n"),
+            ("type List<T> = T[];\n", "type List<T> = T[]\n"),
+            ("type Box<T> = { v: T };\n", "type Box<T> = { v: T }\n"),
+            (
+                "type P = { x: number, y: string };\n",
+                "type P = { x: number, y: string }\n",
+            ),
+        ];
+        for (src, want) in cases {
+            let out = fmt(src);
+            assert_eq!(out, want, "{src}");
+            assert_eq!(fmt(&out), out, "fmt is not idempotent: {src}");
+        }
+    }
+
+    /// `src` is refused: the position and carrier the error names, with
+    /// no parser marker in the message.
+    fn refused(src: &str) -> (u32, String) {
+        match format(src) {
+            Err(e @ FormatError::Unrenderable { line, .. }) => {
+                let msg = e.to_string();
+                assert!(!msg.contains("__"), "{msg}");
+                (line, msg)
+            }
+            other => panic!("{src}: expected a refusal, got {other:?}"),
+        }
+    }
+
+    #[test]
+    fn annotations_that_cannot_be_written_back_refuse_the_file() {
+        let cases = [
+            (
+                "let a: i64 = 1\nlet x: number | string = 1\n",
+                2,
+                "variable `x`",
+            ),
+            (
+                "function f(): string | null {\n  return null\n}\n",
+                1,
+                "`f`",
+            ),
+            (
+                "let a: i64 = 1\ntype P = { y?: number }\n",
+                2,
+                "field `y` of `P`",
+            ),
+            ("type U = number | string\n", 1, "type alias `U`"),
+            ("let d: { [k: string]: number } = {}\n", 1, "variable `d`"),
+            ("class C {\n  f: () => void\n}\n", 1, "field `f` of `C`"),
+            (
+                "let a: i64 = 1\nfunction g(cb: (x: number) => void) {\n}\n",
+                2,
+                "parameter `cb`",
+            ),
+            (
+                "let v: any = 1\nconst w = v as { a: number }\n",
+                2,
+                "an `as` expression",
+            ),
+        ];
+        for (src, line, what) in cases {
+            let (got, msg) = refused(src);
+            assert_eq!(got, line, "{src}: {msg}");
+            assert!(msg.contains(what), "{src}: {msg}");
+        }
+    }
+
+    #[test]
+    fn non_null_assertion_prints_as_postfix() {
+        let cases = [
+            ("let a: i64 = 1\nlet b = a!\n", "let b = a!\n"),
+            ("let a: i64 = 1\nlet c = (a + a)!\n", "let c = (a + a)!\n"),
+        ];
+        for (src, want) in cases {
+            let out = fmt(src);
+            assert!(out.ends_with(want), "{src}: {out}");
+            assert_eq!(fmt(&out), out, "fmt is not idempotent: {src}");
+        }
     }
 
     #[test]

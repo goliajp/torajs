@@ -16,6 +16,8 @@
 //! `pub(super)` per the sibling-impl pack pattern. Body unchanged.
 
 use super::*;
+use crate::ast::type_ann::generator::unwrap_generator_return_ann;
+use crate::ast::type_ann::kw;
 
 mod ret_ann_head;
 mod self_name;
@@ -350,7 +352,7 @@ impl<'a> Parser<'a> {
                 0,
                 crate::ast::Param {
                     name: crate::ast::GEN_RECV_PARAM.into(),
-                    type_ann: Some("any".into()),
+                    type_ann: Some(kw::any()),
                     default: Some(undef),
                     is_rest: false,
                 },

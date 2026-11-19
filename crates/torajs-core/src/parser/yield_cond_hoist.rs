@@ -24,6 +24,7 @@
 //! refused rather than reordered.
 
 use super::*;
+use crate::ast::type_ann::kw;
 
 /// Which short-circuit operator reaches its right-hand side.
 #[derive(Clone, Copy)]
@@ -163,7 +164,7 @@ impl<'a> Parser<'a> {
             name: temp.clone(),
             // The branches may answer different types, and the
             // yield's resumption value is always any.
-            type_ann: Some("any".into()),
+            type_ann: Some(kw::any()),
             init,
             is_var: false,
         });

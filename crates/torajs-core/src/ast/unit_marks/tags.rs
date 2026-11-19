@@ -29,17 +29,20 @@ impl UnitTags {
     /// as a unit.
     pub fn of(bytes: &[u8]) -> Result<UnitTags, String> {
         let view = UnitView::parse(bytes).map_err(|e| e.to_string())?;
-        Ok(UnitTags::read(&view))
+        UnitTags::read(&view)
     }
 
     /// [`UnitTags::of`] for bytes that read as a unit before
     /// ([`UnitView::accepted`]).
     pub fn accepted(bytes: &[u8]) -> Result<UnitTags, String> {
         let view = UnitView::accepted(bytes).map_err(|e| e.to_string())?;
-        Ok(UnitTags::read(&view))
+        UnitTags::read(&view)
     }
 
-    fn read(view: &UnitView) -> UnitTags {
+    fn read(view: &UnitView) -> Result<UnitTags, String> {
+        let name = view.name();
+        let module = crate::modules::symbol::builtin_name(name)
+            .ok_or_else(|| format!("unit name {name} is not a builtin: identity"))?;
         let named = (view.rows::<ClassRow>())
             .filter(|c| c.is_named)
             .map(|c| (c.name.to_string(), c.tag))
@@ -47,12 +50,12 @@ impl UnitTags {
         let anon = (view.rows::<AnonLayoutRow>())
             .map(|a| (a.shape.to_string(), a.tag))
             .collect();
-        UnitTags {
-            module: view.name().to_string(),
+        Ok(UnitTags {
+            module: module.to_string(),
             last: view.tags().end.saturating_sub(1),
             named,
             anon,
-        }
+        })
     }
 }
 
@@ -122,5 +125,57 @@ mod tests {
         let named = &tags.unwrap().named;
         assert_eq!(named.get("__m3___CodedError"), Some(&8));
         assert_eq!(named.len(), 2);
+    }
+
+    fn unit_named(name: &str) -> Vec<u8> {
+        use torajs_unit as fmt;
+        let frame = fmt::Frame {
+            alloca_bytes: 0,
+            callee_saved_gpr_mask: 0,
+            callee_saved_fpr_mask: 0,
+            fpr_save_bytes: 0,
+            uses_calls: false,
+            zeroed: None,
+            in_slots: 0,
+            pops: 0,
+        };
+        let init = fmt::Function {
+            symbol: "init".into(),
+            code: vec![0; 4],
+            frame,
+            loops: Vec::new(),
+            relocs: Vec::new(),
+        };
+        let unit = fmt::Unit {
+            name: name.into(),
+            isa: fmt::Isa::Aarch64,
+            format: fmt::Format::MachO,
+            target_facts: Vec::new(),
+            source_hash: [0; 32],
+            tags: 1..1,
+            deps: Vec::new(),
+            init: 0,
+            exports: Vec::new(),
+            types: Vec::new(),
+            signatures: Vec::new(),
+            classes: Vec::new(),
+            methods: Vec::new(),
+            anon_layouts: Vec::new(),
+            data: Vec::new(),
+            data_relocs: Vec::new(),
+            strings: Vec::new(),
+            fn_names: Vec::new(),
+            functions: vec![init],
+            scan_facts: Vec::new(),
+        };
+        unit.write()
+    }
+
+    #[test]
+    fn a_unit_is_named_by_its_builtin_identity() {
+        let tags = UnitTags::of(&unit_named("builtin:error")).unwrap();
+        assert_eq!(tags.module, "error");
+        let err = UnitTags::of(&unit_named("error")).unwrap_err();
+        assert!(err.contains("not a builtin: identity"), "{err}");
     }
 }

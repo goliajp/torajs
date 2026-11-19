@@ -5,6 +5,7 @@
 //! returns `boolean`, an assertion returns nothing.
 
 use super::*;
+use crate::ast::type_ann::kw;
 
 impl Parser<'_> {
     /// The predicate at the cursor, consumed, as the return type it
@@ -21,13 +22,13 @@ impl Parser<'_> {
                     return Some(Err(e));
                 }
             }
-            return Some(Ok("void".to_string()));
+            return Some(Ok(kw::void()));
         }
         if matches!(self.peek(), Token::Ident(_) | Token::This)
             && matches!(next, Some(Token::Ident(s)) if s == "is")
         {
             self.pos += 2;
-            return Some(self.parse_type_ann().map(|_| "boolean".to_string()));
+            return Some(self.parse_type_ann().map(|_| kw::boolean()));
         }
         None
     }

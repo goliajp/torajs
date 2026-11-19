@@ -32,6 +32,7 @@
 
 use super::*;
 use crate::ast::PropKey;
+use crate::ast::type_ann::kw;
 
 impl<'a> Parser<'a> {
     /// Statement finisher: a statement-position `Expr::Assign` whose
@@ -180,7 +181,7 @@ impl<'a> Parser<'a> {
                 out.push(Stmt::LetDecl {
                     mutable: false,
                     name: raw_name.clone(),
-                    type_ann: Some("any".into()),
+                    type_ann: Some(kw::any()),
                     init: value,
                     is_var: false,
                 });
@@ -217,7 +218,7 @@ impl<'a> Parser<'a> {
         out.push(Stmt::LetDecl {
             mutable: false,
             name: src_name.clone(),
-            type_ann: (rest_susp || stepwise).then(|| "any".into()),
+            type_ann: (rest_susp || stepwise).then(kw::any),
             init: src_init,
             is_var: false,
         });

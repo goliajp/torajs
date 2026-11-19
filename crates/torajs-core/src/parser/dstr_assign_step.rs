@@ -23,6 +23,7 @@
 //! park (§7.4.8) and closes nothing.
 
 use super::*;
+use crate::ast::type_ann::kw;
 
 impl<'a> Parser<'a> {
     /// Does this assignment pattern need the stepping shape? Only a
@@ -171,7 +172,7 @@ impl<'a> Parser<'a> {
         out.push(Stmt::LetDecl {
             mutable: false,
             name: name.clone(),
-            type_ann: Some("any".into()),
+            type_ann: Some(kw::any()),
             init: step,
             is_var: false,
         });

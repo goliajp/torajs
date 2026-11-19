@@ -7,6 +7,7 @@
 //! dispatches per token; fat arms live in per-arm helpers below.
 
 use super::*;
+use crate::ast::type_ann::marker;
 
 impl<'a> Parser<'a> {
     pub(super) fn parse_postfix(&mut self) -> Result<ExprId, String> {
@@ -185,7 +186,7 @@ impl<'a> Parser<'a> {
                         start_pos,
                         Expr::As {
                             expr: node,
-                            ty_ann: "__nonnull__".into(),
+                            ty_ann: marker::nonnull(),
                         },
                     );
                 }

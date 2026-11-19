@@ -207,7 +207,7 @@ mod tests {
         let gen_bit = i32::from(torajs_rc::flags::FLAG_FN_GENERATOR) << 16;
         let placed = |facts| PlacedFacts {
             slot: 0,
-            symbol: "__tb_error__f".into(),
+            symbol: "__tm.error.76d2739757769147.f".into(),
             facts,
         };
         let mint = placed(FnFacts {

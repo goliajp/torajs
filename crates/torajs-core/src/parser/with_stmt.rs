@@ -27,6 +27,7 @@
 //! prelude.
 
 use super::*;
+use crate::ast::type_ann::kw;
 
 impl Parser<'_> {
     /// `with` is a ReservedWord in the grammar but reaches the parser
@@ -85,7 +86,7 @@ impl Parser<'_> {
             Stmt::LetDecl {
                 mutable: false,
                 name,
-                type_ann: Some("any".to_string()),
+                type_ann: Some(kw::any()),
                 init,
                 is_var: false,
             },

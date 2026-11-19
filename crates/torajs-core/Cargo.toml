@@ -62,3 +62,6 @@ torajs-target = { path = "../torajs-target" }
 # Host-side only: the class tags a precompiled unit fixed, read off its
 # export data when a program is compiled against it.
 torajs-unit = { path = "../torajs-unit" }
+# Host-side only: SHA-256 of a module's identity, the hash in its
+# symbol names.
+torajs-crypto = { path = "../torajs-crypto" }

@@ -16,6 +16,7 @@
 
 use super::destr_shape::PatShape;
 use super::*;
+use crate::ast::type_ann::kw;
 
 impl<'a> Parser<'a> {
     pub(super) fn parse_return(&mut self) -> Result<Stmt, String> {
@@ -171,7 +172,7 @@ impl<'a> Parser<'a> {
                 // Destructure forces `: any` catch type so the
                 // synthesized reads route through the Any-tier.
                 if destr_pattern.is_some() {
-                    catch_type = Some("any".to_string());
+                    catch_type = Some(kw::any());
                 }
             }
             catch_body = self.parse_block_stmts("catch")?;

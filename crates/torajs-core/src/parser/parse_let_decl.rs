@@ -8,6 +8,7 @@
 mod class_names;
 
 use super::*;
+use crate::ast::type_ann::kw;
 
 impl<'a> Parser<'a> {
     /// `let` / `var` / `const` declaration statement (multi-decl,
@@ -143,7 +144,7 @@ impl<'a> Parser<'a> {
                     || matches!(self.peek(), Token::RBrace | Token::Eof));
             if matches!(self.peek(), Token::Semi | Token::Comma) || asi_terminates {
                 if self.dialect == Dialect::Dts {
-                    let type_ann = Some(type_ann.unwrap_or_else(|| "any".into()));
+                    let type_ann = Some(type_ann.unwrap_or_else(kw::any));
                     decls.push(Stmt::AmbientDecl { name, type_ann });
                     if self.next_declarator()? {
                         continue;
