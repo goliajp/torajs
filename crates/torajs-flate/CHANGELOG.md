@@ -21,12 +21,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   method, reserved flags, `FEXTRA` / `FNAME` / `FCOMMENT` skipped,
   `FHCRC` checked) and the CRC-32 and `ISIZE` trailer.
 - `deflate`: `Deflate`, a streaming DEFLATE encoder of the same three
-  formats, with `Level` (0 to 9, zlib's level table) and `DeflateError`.
-  Matches are found on hash chains, greedily at levels 1 to 3 and with
-  lazy evaluation at 4 to 9; each block is written as the shortest of
-  stored, fixed-Huffman and dynamic-Huffman with code lengths limited to
-  15 bits. The state has the same memory contract as `Inflate`
-  (`Deflate::SIZE`, `from_zeroed`, `from_bytes_mut`, sticky errors).
+  formats, with `Level` (0 to 9) and `DeflateError`. Matches are found
+  on hash chains: greedily at levels 1 to 3 and with lazy evaluation at
+  7 to 9 (zlib's parameters), and at 4 to 6 on a four-byte hash with one
+  search past each match (zlib-ng's medium walk); each block is written
+  as the shortest of stored, fixed-Huffman and dynamic-Huffman with code
+  lengths limited to 15 bits. The state has the same memory contract as
+  `Inflate` (`Deflate::SIZE`, `from_zeroed`, `from_bytes_mut`, sticky
+  errors).
 - `Flush`: `Flush::More` or `Flush::Finish`, whether input follows a
   call's input.
 - `Progress`, `Status` and `LayoutError`, shared by both directions.
