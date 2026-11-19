@@ -17,6 +17,9 @@ pub(crate) enum Stage {
     Parse,
     Check,
     Ssa,
+    /// `tr check --print-modules`: the module records, once imports
+    /// are resolved
+    Modules,
 }
 
 /// The stage commands other than `tr check` take no flags and resolve
@@ -132,9 +135,24 @@ fn pipeline(run: &Run, requests: &std::collections::HashSet<String>) -> ExitCode
     // K.2 — resolve cross-file imports BEFORE the desugar pipeline so
     // imported decls go through the same downstream passes (class
     // desugar, arrow lift, etc.) as same-file decls.
+    if matches!(stage, Stage::Modules) {
+        ast.modules = Some(Default::default());
+    }
     if let Err(e) = modules::resolve_imports(&mut ast, base_dir, entry, conditions) {
         eprintln!("import error: {e}");
         return ExitCode::from(1);
+    }
+    if let (Stage::Modules, Some(t)) = (stage, &ast.modules) {
+        return match crate::cmd_check::print_modules::render(t, base_dir) {
+            Ok(s) => {
+                print!("{s}");
+                ExitCode::SUCCESS
+            }
+            Err(e) => {
+                eprintln!("import error: {e}");
+                ExitCode::from(1)
+            }
+        };
     }
     // Raw-AST early-error gates + the pre-chain passes — see
     // ast_pipeline.rs.

@@ -9,6 +9,8 @@ use torajs_target::{Profile, TABLE, TargetSpec};
 
 use crate::stage_pipeline::{Stage, run_pipeline_with};
 
+pub(crate) mod print_modules;
+
 pub(crate) fn run(args: &[String]) -> ExitCode {
     if matches!(
         args.first().map(String::as_str),
@@ -27,14 +29,23 @@ pub(crate) fn run(args: &[String]) -> ExitCode {
     // every host tr runs on is a native one, implemented or not
     let profile = parsed.target.map_or(Profile::Native, |t| t.profile);
     let conditions = crate::conditions_arg::with_defaults(profile, &parsed.conditions);
-    run_pipeline_with(Some(parsed.input), Stage::Check, parsed.target, &conditions)
+    let stage = if parsed.print_modules {
+        Stage::Modules
+    } else {
+        Stage::Check
+    };
+    run_pipeline_with(Some(parsed.input), stage, parsed.target, &conditions)
 }
 
 fn print_help() {
     println!("tr check — type-check, exit nonzero on error");
     println!();
-    println!("USAGE: tr check [--target <triple>] [--conditions <name>]... <input.ts>");
+    println!(
+        "USAGE: tr check [--target <triple>] [--conditions <name>]... [--print-modules] <input.ts>"
+    );
     println!();
+    println!("  --print-modules  print the program's module records and stop: the");
+    println!("               imports are resolved, nothing is type-checked");
     println!("  --target     check as a program for this triple (default: native);");
     println!("               any triple `tr --print-targets` lists, planned ones too");
     println!("  --conditions a package exports / imports condition to match besides");
@@ -51,12 +62,14 @@ struct Check<'a> {
     target: Option<&'static TargetSpec>,
     conditions: Vec<String>,
     input: &'a str,
+    print_modules: bool,
 }
 
 fn parse(args: &[String]) -> Result<Check<'_>, String> {
     let mut input: Option<&str> = None;
     let mut target: Option<&str> = None;
     let mut conditions = Vec::new();
+    let mut print_modules = false;
     let mut i = 0;
     while i < args.len() {
         if let Some(name) = crate::conditions_arg::take_condition(args, &mut i) {
@@ -69,6 +82,7 @@ fn parse(args: &[String]) -> Result<Check<'_>, String> {
                 let triple = args.get(i).ok_or("`--target` requires a triple")?;
                 target = Some(triple.as_str());
             }
+            "--print-modules" => print_modules = true,
             other if (other == "-" || !other.starts_with('-')) && input.is_none() => {
                 input = Some(other);
             }
@@ -89,6 +103,7 @@ fn parse(args: &[String]) -> Result<Check<'_>, String> {
         target,
         conditions,
         input,
+        print_modules,
     })
 }
 
@@ -124,6 +139,9 @@ mod tests {
         let c = parse(&a).unwrap();
         assert_eq!(c.input, "-");
         assert_eq!(c.conditions, ["browser", "dev"]);
+        assert!(!c.print_modules);
+        let a = args(&["--print-modules", "x.ts"]);
+        assert!(parse(&a).unwrap().print_modules);
     }
 
     #[test]
