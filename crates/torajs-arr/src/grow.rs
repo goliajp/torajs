@@ -73,9 +73,11 @@ pub(crate) unsafe fn grow_data_buffer(arr: *mut u8, new_cap: u64) {
 
 /// Shared §10.4.2.5 length-grow tail — compact the deque head, grow
 /// the buffer, fill `[old, new_n)` with `fill`, write `len`, and mark
-/// every new index a HOLE (RFC 20260721 刀 5 G3: a grown slot is NOT
-/// an own property — `1 in x` after `x.length = 2` is false and
-/// element reads continue to the prototype digit keys).
+/// every new index a HOLE (a grown slot is NOT an own property —
+/// `1 in x` after `x.length = 2` is false and element reads continue to
+/// the prototype digit keys). An Any cell's holes are slot holes: the
+/// new words are fresh, or released by the shrink that left them, so
+/// the hole word goes over them unread and `fill` is not used.
 pub(crate) unsafe fn grow_slots_as_holes(arr: *mut u8, old: u64, new_n: u64, fill: u64) {
     unsafe {
         let head = *(arr.add(ARR_HEAD_OFF) as *const u32) as usize;
@@ -88,11 +90,15 @@ pub(crate) unsafe fn grow_slots_as_holes(arr: *mut u8, old: u64, new_n: u64, fil
         if cap < new_n {
             grow_data_buffer(arr, new_n);
         }
+        *(arr.add(ARR_LEN_OFF) as *mut u64) = new_n;
+        if (*(arr as *const torajs_rc::HeapHeader)).flags & torajs_rc::FLAG_ARR_ANY != 0 {
+            crate::any_hole::write_slot_holes_raw(arr, old, new_n);
+            return;
+        }
         let slots = arr_data(arr);
         for i in old..new_n {
             *(slots.add(i as usize * 8) as *mut u64) = fill;
         }
-        *(arr.add(ARR_LEN_OFF) as *mut u64) = new_n;
         crate::define_hole::mark_hole_range(arr as *mut c_void, old, new_n);
     }
 }

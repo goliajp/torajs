@@ -167,7 +167,7 @@ pub unsafe extern "C" fn __torajs_arr_any_to_typed(arr: *mut u8, kind: i64) -> *
         unsafe { *(arr_data(dst).add((k as usize) * 8) as *mut u64) = raw };
     }
     if may_hole {
-        unsafe { crate::define_hole::copy_hole_marks(arr, 0, dst, 0, len) };
+        unsafe { crate::define_hole::copy_hole_marks(arr, 0, dst, 0, len, false) };
     }
     dst
 }

@@ -114,16 +114,30 @@ pub(crate) unsafe fn mark_hole_range(arr: *mut c_void, from: u64, to: u64) {
 /// concat) move slot words in bulk, and a typed slot's word does not say
 /// absent; the shadow does. Callers screen on `needs_index_mop(src)`.
 ///
+/// An Any product's hole is a slot hole; `dst_owns` says whether the
+/// copied words' references moved into `dst` (see `copied_slot_hole`).
+///
 /// Recorded boundary: a hole a prototype digit key fills is present to
 /// HasProperty, and the spec copies that key's value; this marks it a
 /// hole (the same boundary as the typed callback-method copy).
-pub(crate) unsafe fn copy_hole_marks(src: *const u8, from: u64, dst: *mut u8, at: u64, n: u64) {
+pub(crate) unsafe fn copy_hole_marks(
+    src: *const u8,
+    from: u64,
+    dst: *mut u8,
+    at: u64,
+    n: u64,
+    dst_owns: bool,
+) {
+    let any_dst =
+        unsafe { crate::define::header_flags(dst as *mut c_void) } & torajs_rc::FLAG_ARR_ANY != 0;
     for k in 0..n {
         let hole = unsafe {
             crate::define_index_flags::__torajs_arr_index_flags(src as *const c_void, from + k)
         } & F_HOLE
             != 0;
-        if hole {
+        if hole && any_dst {
+            unsafe { crate::any_hole::copied_slot_hole(dst, at + k, dst_owns) };
+        } else if hole {
             unsafe { mark_hole_range(dst as *mut c_void, at + k, at + k + 1) };
         }
     }

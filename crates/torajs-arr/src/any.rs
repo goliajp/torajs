@@ -349,14 +349,8 @@ pub unsafe extern "C" fn __torajs_arr_set_any_grow(
                     return arr;
                 }
                 grow_data_buffer(arr, i + 1);
-                let undef = __torajs_anyv_box_from_pair(ANY_UNDEF as i64, 0);
-                for k in extent..i {
-                    *slot_anyvalue_ptr(arr, k) = undef;
-                }
+                crate::any_hole::write_slot_holes_raw(arr, extent, i);
                 *slot_anyvalue_ptr(arr, i) = __torajs_anyv_box_from_pair(tag as i64, value as i64);
-                if i > extent {
-                    crate::define_hole::mark_hole_range(arr as *mut c_void, extent, i);
-                }
                 // cap == extent again; the crossover back to a fully
                 // dense cell clears the flag (an append past `len`
                 // also extends it, §10.4.2.1 OrdinarySet).
@@ -407,19 +401,15 @@ pub unsafe extern "C" fn __torajs_arr_set_any_grow(
         if i >= cap {
             grow_data_buffer(arr, grown_cap(cap).max(i + 1));
         }
-        let undef = __torajs_anyv_box_from_pair(5, 0); // ANY_UNDEF
-        for k in len..i {
-            *slot_anyvalue_ptr(arr, k) = undef;
+        // a past-the-end write's GAP indices `[len, i)` are slot holes,
+        // not own undefineds (§10.4.2.1); the words past `len` are dead.
+        // The plain append (`i == len`, the hot array-build shape) has
+        // no gap and never pays the call.
+        if i > len {
+            crate::any_hole::write_slot_holes_raw(arr, len, i);
         }
         *slot_anyvalue_ptr(arr, i) = __torajs_anyv_box_from_pair(tag as i64, value as i64);
         *(arr.add(ARR_LEN_OFF) as *mut u64) = i + 1;
-        // 刀 5 G3 — a past-the-end write's GAP indices `[len, i)` are
-        // holes, not own undefineds (§10.4.2.1). The plain append
-        // (`i == len`, the hot array-build shape) has no gap and
-        // never pays the call.
-        if i > len {
-            crate::define_hole::mark_hole_range(arr as *mut c_void, len, i);
-        }
         arr
     }
 }

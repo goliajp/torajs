@@ -86,7 +86,7 @@ pub unsafe extern "C" fn __torajs_arr_extend_keep_holes(dst: *mut u8, src: *cons
         extend_slots(dst, src);
         if crate::layout::needs_index_mop(src) {
             let n = *(src.add(ARR_LEN_OFF) as *const u64);
-            crate::define_hole::copy_hole_marks(src, 0, dst, at, n);
+            crate::define_hole::copy_hole_marks(src, 0, dst, at, n, false);
         }
     }
 }
