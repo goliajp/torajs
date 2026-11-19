@@ -20,3 +20,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   completion of a module with top-level await: ready importers run in
   [[AsyncEvaluationOrder]], a rejection reaches each waiting importer
   once. Async parent registrations are kept in one word per edge.
+- `eval`: `Machine::evaluate_sync` and `SyncError`, the import-defer
+  proposal's EvaluateModuleSync with ReadyForSyncExecution.
+- `eval`: deferred requests take part in evaluation as the import-defer
+  proposal specifies: the importer's evaluation list holds, in place of
+  the deferred module, the modules GatherAsynchronousTransitiveDependencies
+  finds when the importer is entered, and leaves out modules already in
+  it. `Graph::marks_len` gives the size of `marks`, which now also holds
+  those modules and their registrations.

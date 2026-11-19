@@ -1,5 +1,6 @@
 //! Evaluation of a linked module graph (ECMA-262 §16.2.1.6.1.3,
-//! Evaluate of Cyclic Module Records, and its subroutines).
+//! Evaluate of Cyclic Module Records, and its subroutines), and the
+//! import-defer proposal's synchronous evaluation of a deferred module.
 //!
 //! A [`Machine`] borrows the caller's per-module [`UnitState`]s and work
 //! areas and runs the specification's algorithms over a [`Graph`]. The
@@ -8,20 +9,30 @@
 //! promises are calls into a [`Host`].
 //!
 //! The specification's [[AsyncParentModules]] lists are not stored as
-//! lists: each edge has one word in the caller's `marks` slice that
-//! records whether, and in which order, the edge's importer was
-//! registered as an async parent of the edge's target (or of the
-//! target's cycle root). Finding a module's async parents scans the
-//! edges, which costs O(units + edges) per module whose completion
-//! releases its importers.
+//! lists: each entry of an importer's evaluation list has one word in
+//! the caller's `marks` slice that records whether, and in which order,
+//! the importer was registered as an async parent of that module (or of
+//! its cycle root). Finding a module's async parents scans those words,
+//! which costs O(units + [`Graph::marks_len`]) per module whose
+//! completion releases its importers.
+//!
+//! An evaluation list leaves out modules already in it, as the
+//! import-defer proposal specifies; checking a request against the
+//! earlier ones costs O(requests) per request. Gathering the
+//! asynchronous dependencies of a deferred request walks the graph from
+//! its target, O(units + edges) per deferred request.
 
 mod asynchronous;
+mod gather;
 mod graph;
 mod inner;
+mod slots;
 mod state;
+mod sync;
 
 pub use graph::{Edge, Graph, MAX_EDGES, MAX_UNITS, Unit};
 pub use state::{AsyncOrder, Status, UnitState};
+pub use sync::SyncError;
 
 use core::fmt;
 
@@ -99,8 +110,8 @@ impl core::error::Error for EvalError {}
 ///   [`UnitState::linked`]
 /// - `stack`, `queue`: work areas of at least one word per module; their
 ///   contents do not matter between calls
-/// - `marks`: one word per edge, all zero before the first evaluation and
-///   kept between calls
+/// - `marks`: at least [`Graph::marks_len`] words, all zero before the
+///   first evaluation and kept between calls
 ///
 /// All persistent state lives in `states` and `marks`, so a `Machine` can
 /// be dropped and made again over the same slices between calls.
@@ -113,8 +124,9 @@ pub struct Machine<'a, E> {
     // IncrementModuleAsyncEvaluationCount
     async_counter: u32,
     // order of async parent registrations, so a rejection visits parents
-    // in the order they were appended
-    registrations: u32,
+    // in the order they were appended; counted from `marks` on the first
+    // evaluation, which knows the graph
+    registrations: Option<u32>,
 }
 
 impl<'a, E: Clone> Machine<'a, E> {
@@ -135,14 +147,13 @@ impl<'a, E: Clone> Machine<'a, E> {
             })
             .max()
             .unwrap_or(0);
-        let registrations = marks.iter().map(|m| m >> 1).max().unwrap_or(0);
         Self {
             states,
             stack,
             queue,
             marks,
             async_counter,
-            registrations,
+            registrations: None,
         }
     }
 
@@ -189,6 +200,12 @@ impl<'a, E: Clone> Machine<'a, E> {
         if self.states[m as usize].has_top_capability {
             return Ok(m);
         }
+        if self.registrations.is_none() {
+            let last = slots::Slots::new(*graph, self.marks)
+                .map(|(_, slot, _)| self.marks[slot] >> 1)
+                .max();
+            self.registrations = Some(last.unwrap_or(0));
+        }
         self.states[m as usize].has_top_capability = true;
         let mut scc = 0;
         match self.inner_evaluation(graph, host, m, &mut scc) {
@@ -214,7 +231,7 @@ impl<'a, E: Clone> Machine<'a, E> {
         if self.states.len() != n {
             return Err(EvalError::StateCount);
         }
-        if self.stack.len() < n || self.queue.len() < n || self.marks.len() < graph.edges().len() {
+        if self.stack.len() < n || self.queue.len() < n || self.marks.len() < graph.marks_len() {
             return Err(EvalError::Workspace);
         }
         Ok(())

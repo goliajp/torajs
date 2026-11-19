@@ -46,6 +46,11 @@ pub struct UnitState<E> {
     // next request to visit while evaluating; afterwards, the last async
     // parent registration consumed while propagating a rejection
     pub(crate) cursor: u32,
+    // position within the module list of the deferred edge at `cursor`
+    pub(crate) item: u32,
+    // rank among all deferred edges of this module's first deferred edge,
+    // set when the module is entered
+    pub(crate) defer_rank: u32,
     // membership in a list one call is building; false between calls
     pub(crate) queued: bool,
 }
@@ -67,6 +72,8 @@ impl<E> UnitState<E> {
             pending_async_deps: 0,
             has_top_capability: false,
             cursor: 0,
+            item: 0,
+            defer_rank: 0,
             queued: false,
         }
     }

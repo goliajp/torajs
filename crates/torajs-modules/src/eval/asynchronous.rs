@@ -2,6 +2,7 @@
 //! GatherAvailableAncestors and AsyncModuleExecutionRejected (ECMA-262
 //! §16.2.1.6.1.3.3–16.2.1.6.1.3.5), without recursion.
 
+use super::slots::{Slots, registered_target};
 use super::{AsyncOrder, EvalError, Graph, Host, Machine, Status};
 
 impl<E: Clone> Machine<'_, E> {
@@ -120,26 +121,24 @@ impl<E: Clone> Machine<'_, E> {
         let mut next = 0usize;
         let mut cur = unit;
         loop {
-            for src in 0..graph.len() as u32 {
-                for e in graph.edge_range(src) {
-                    let mark = self.marks[e as usize];
-                    if mark == 0 || self.registered_target(graph, e, mark) != cur {
-                        continue;
-                    }
-                    let a = &self.states[src as usize];
-                    let root = a.scc_root(src);
-                    if a.queued || self.states[root as usize].error.is_some() {
-                        continue;
-                    }
-                    let a = &mut self.states[src as usize];
-                    debug_assert_eq!(a.status, Status::EvaluatingAsync);
-                    debug_assert!(a.pending_async_deps > 0);
-                    a.pending_async_deps -= 1;
-                    if a.pending_async_deps == 0 {
-                        a.queued = true;
-                        self.queue[len] = src;
-                        len += 1;
-                    }
+            for (src, slot, t) in Slots::new(*graph, self.marks) {
+                let mark = self.marks[slot];
+                if mark == 0 || registered_target(self.states, t, mark) != cur {
+                    continue;
+                }
+                let a = &self.states[src as usize];
+                let root = a.scc_root(src);
+                if a.queued || self.states[root as usize].error.is_some() {
+                    continue;
+                }
+                let a = &mut self.states[src as usize];
+                debug_assert_eq!(a.status, Status::EvaluatingAsync);
+                debug_assert!(a.pending_async_deps > 0);
+                a.pending_async_deps -= 1;
+                if a.pending_async_deps == 0 {
+                    a.queued = true;
+                    self.queue[len] = src;
+                    len += 1;
                 }
             }
             loop {
@@ -177,19 +176,17 @@ impl<E: Clone> Machine<'_, E> {
             let top = self.stack[depth - 1];
             let after = self.states[top as usize].cursor;
             let mut best: Option<(u32, u32)> = None;
-            for src in 0..graph.len() as u32 {
-                for e in graph.edge_range(src) {
-                    let mark = self.marks[e as usize];
-                    let seq = mark >> 1;
-                    if mark == 0
-                        || seq <= after
-                        || best.is_some_and(|(s, _)| s < seq)
-                        || self.registered_target(graph, e, mark) != top
-                    {
-                        continue;
-                    }
-                    best = Some((seq, src));
+            for (src, slot, t) in Slots::new(*graph, self.marks) {
+                let mark = self.marks[slot];
+                let seq = mark >> 1;
+                if mark == 0
+                    || seq <= after
+                    || best.is_some_and(|(s, _)| s < seq)
+                    || registered_target(self.states, t, mark) != top
+                {
+                    continue;
                 }
+                best = Some((seq, src));
             }
             let Some((seq, parent)) = best else {
                 depth -= 1;
@@ -216,16 +213,6 @@ impl<E: Clone> Machine<'_, E> {
         s.cursor = 0;
         if s.has_top_capability {
             host.settle(m, Err(error.clone()));
-        }
-    }
-
-    // the module an edge's registration made an async parent of
-    fn registered_target(&self, graph: &Graph<'_>, edge: u32, mark: u32) -> u32 {
-        let t = graph.edge(edge).target;
-        if mark & 1 == 1 {
-            self.states[t as usize].scc_root(t)
-        } else {
-            t
         }
     }
 }

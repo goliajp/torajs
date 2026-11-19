@@ -5,10 +5,12 @@ use super::EvalError;
 /// The most modules a [`Graph`] may hold.
 pub const MAX_UNITS: usize = (u32::MAX - 1) as usize;
 
-/// The most edges a [`Graph`] may hold.
+/// The most edges a [`Graph`] may hold, and the most words its
+/// [`Graph::marks_len`] may come to.
 ///
-/// An edge's registration as an async parent is stored with one bit of
-/// tag next to a sequence number, so edge numbers keep the top bit free.
+/// An async parent registration is stored with one bit of tag next to a
+/// sequence number, and there is at most one registration per word of
+/// `marks`, so the count keeps the top bit free.
 pub const MAX_EDGES: usize = (u32::MAX >> 1) as usize;
 
 /// One module of a [`Graph`].
@@ -33,9 +35,12 @@ pub struct Edge {
     /// Whether the request is in the defer phase (`import defer`).
     ///
     /// Linking follows deferred edges; evaluation does not enter their
-    /// target. The asynchronous transitive dependencies that the
-    /// import-defer proposal evaluates eagerly in place of a deferred
-    /// module are expected as ordinary edges from the same importer.
+    /// target. In its place the importer evaluates the target's
+    /// asynchronous transitive dependencies, as the import-defer proposal
+    /// specifies: GatherAsynchronousTransitiveDependencies runs when the
+    /// importer is entered, over the module states at that moment, and
+    /// the modules it finds take the deferred request's position in the
+    /// importer's evaluation list.
     pub deferred: bool,
 }
 
@@ -56,6 +61,8 @@ pub struct Edge {
 pub struct Graph<'a> {
     units: &'a [Unit],
     edges: &'a [Edge],
+    tla_units: u32,
+    deferred_edges: u32,
 }
 
 impl<'a> Graph<'a> {
@@ -63,7 +70,8 @@ impl<'a> Graph<'a> {
     ///
     /// # Errors
     ///
-    /// [`EvalError::GraphTooLarge`] past [`MAX_UNITS`] or [`MAX_EDGES`],
+    /// [`EvalError::GraphTooLarge`] past [`MAX_UNITS`] or [`MAX_EDGES`]
+    /// (counting [`Graph::marks_len`] against the latter),
     /// [`EvalError::EdgeRange`] when a unit's edges overlap another's,
     /// are out of order or end past the edge slice, and
     /// [`EvalError::UnitOutOfRange`] when an edge names a missing module.
@@ -89,7 +97,31 @@ impl<'a> Graph<'a> {
         if edges.iter().any(|e| e.target as usize >= n) {
             return Err(EvalError::UnitOutOfRange);
         }
-        Ok(Self { units, edges })
+        let tla_units = units.iter().filter(|u| u.has_tla).count();
+        let deferred_edges = edges.iter().filter(|e| e.deferred).count();
+        let marks_len = tla_units
+            .checked_mul(2)
+            .and_then(|w| w.checked_mul(deferred_edges))
+            .and_then(|w| w.checked_add(edges.len()))
+            .ok_or(EvalError::GraphTooLarge)?;
+        if marks_len > MAX_EDGES {
+            return Err(EvalError::GraphTooLarge);
+        }
+        Ok(Self {
+            units,
+            edges,
+            tla_units: tla_units as u32,
+            deferred_edges: deferred_edges as u32,
+        })
+    }
+
+    /// How many words the `marks` slice of a
+    /// [`Machine`](super::Machine) needs: one per edge, and for each
+    /// deferred edge two per module with top-level await, which hold the
+    /// modules GatherAsynchronousTransitiveDependencies found for that
+    /// request and the importer's registration on each.
+    pub fn marks_len(&self) -> usize {
+        self.edges.len() + 2 * self.tla_units as usize * self.deferred_edges as usize
     }
 
     /// The modules.
@@ -110,6 +142,26 @@ impl<'a> Graph<'a> {
     /// Whether the graph has no modules.
     pub fn is_empty(&self) -> bool {
         self.units.is_empty()
+    }
+
+    pub(crate) fn tla_units(&self) -> u32 {
+        self.tla_units
+    }
+
+    /// Where the words of the deferred edge with `rank` deferred edges
+    /// before it start in `marks`: `tla_units` module slots, each the
+    /// module index plus one with zero ending the list, then as many
+    /// registration words.
+    pub(crate) fn region(&self, rank: u32) -> usize {
+        self.edges.len() + 2 * self.tla_units as usize * rank as usize
+    }
+
+    /// The number of deferred edges before edge `edge`.
+    pub(crate) fn deferred_before(&self, edge: u32) -> u32 {
+        self.edges[..edge as usize]
+            .iter()
+            .filter(|e| e.deferred)
+            .count() as u32
     }
 
     pub(crate) fn unit(&self, i: u32) -> Unit {

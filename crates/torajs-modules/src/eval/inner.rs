@@ -3,8 +3,9 @@
 //! The specification's `stack` of modules still evaluating lives in the
 //! machine's `stack` work area; the recursion itself is replaced by a
 //! stack of modules being traversed in the `queue` work area, with each
-//! module's next request kept in its state. A module is on either stack
-//! at most once, so one word per module is enough for each.
+//! module's position in its evaluation list kept in its state. A module
+//! is on either stack at most once, so one word per module is enough for
+//! each.
 
 use super::{AsyncOrder, Graph, Host, Machine, Status};
 
@@ -38,7 +39,7 @@ impl<E: Clone> Machine<'_, E> {
     ) -> Outcome<E> {
         let mut index = 0u32;
         *scc = 0;
-        match self.visit(root, &mut index, scc) {
+        match self.visit(graph, root, &mut index, scc, 1) {
             Visit::Entered => {}
             Visit::Done => return Outcome::Normal,
             Visit::Thrown(e) => return Outcome::Thrown(e),
@@ -47,21 +48,14 @@ impl<E: Clone> Machine<'_, E> {
         let mut depth = 1usize;
         while depth > 0 {
             let m = self.queue[depth - 1];
-            let range = graph.edge_range(m);
-            let next = range.start + self.states[m as usize].cursor;
-            if next < range.end {
-                self.states[m as usize].cursor += 1;
-                let edge = graph.edge(next);
-                if edge.deferred {
-                    continue;
-                }
-                match self.visit(edge.target, &mut index, scc) {
+            if let Some((slot, req)) = self.next_item(graph, m) {
+                match self.visit(graph, req, &mut index, scc, depth + 1) {
                     Visit::Entered => {
-                        self.queue[depth] = edge.target;
+                        self.queue[depth] = req;
                         depth += 1;
                     }
                     Visit::Done => {
-                        if let Err(e) = self.after_request(m, next, edge.target) {
+                        if let Err(e) = self.after_request(m, slot, req) {
                             return Outcome::Thrown(e);
                         }
                     }
@@ -74,9 +68,8 @@ impl<E: Clone> Machine<'_, E> {
                 depth -= 1;
                 if depth > 0 {
                     let parent = self.queue[depth - 1];
-                    let edge =
-                        graph.edge_range(parent).start + self.states[parent as usize].cursor - 1;
-                    if let Err(e) = self.after_request(parent, edge, m) {
+                    let slot = self.current_slot(graph, parent);
+                    if let Err(e) = self.after_request(parent, slot, m) {
                         return Outcome::Thrown(e);
                     }
                 }
@@ -85,8 +78,16 @@ impl<E: Clone> Machine<'_, E> {
         Outcome::Normal
     }
 
-    /// Steps 2–10: the entry into InnerModuleEvaluation(`m`).
-    fn visit(&mut self, m: u32, index: &mut u32, scc: &mut usize) -> Visit<E> {
+    /// Steps 2–12: the entry into InnerModuleEvaluation(`m`), up to
+    /// building its evaluation list; `queue[dfs_from..]` is free.
+    fn visit(
+        &mut self,
+        graph: &Graph<'_>,
+        m: u32,
+        index: &mut u32,
+        scc: &mut usize,
+        dfs_from: usize,
+    ) -> Visit<E> {
         let s = &mut self.states[m as usize];
         match s.status {
             Status::EvaluatingAsync | Status::Evaluated => match &s.error {
@@ -100,17 +101,19 @@ impl<E: Clone> Machine<'_, E> {
                 s.dfs_ancestor_index = *index;
                 s.pending_async_deps = 0;
                 s.cursor = 0;
+                s.item = 0;
                 *index += 1;
                 self.stack[*scc] = m;
                 *scc += 1;
+                self.gather_lists(graph, m, *scc, dfs_from);
                 Visit::Entered
             }
         }
     }
 
-    /// Step 11.c, after InnerModuleEvaluation(`req`) returned normally
-    /// for the request on `edge` of module `m`.
-    fn after_request(&mut self, m: u32, edge: u32, req: u32) -> Result<(), E> {
+    /// After InnerModuleEvaluation(`req`) returned normally for the entry
+    /// of `m`'s evaluation list whose registration word is `slot`.
+    fn after_request(&mut self, m: u32, slot: usize, req: u32) -> Result<(), E> {
         let rs = &self.states[req as usize];
         let (target, via_root) = if rs.status == Status::Evaluating {
             let a = rs.dfs_ancestor_index;
@@ -127,8 +130,9 @@ impl<E: Clone> Machine<'_, E> {
         if let AsyncOrder::Order(_) = self.states[target as usize].async_order {
             self.states[m as usize].pending_async_deps += 1;
             // append m to target.[[AsyncParentModules]]
-            self.registrations += 1;
-            self.marks[edge as usize] = (self.registrations << 1) | u32::from(via_root);
+            let seq = self.registrations.unwrap_or(0) + 1;
+            self.registrations = Some(seq);
+            self.marks[slot] = (seq << 1) | u32::from(via_root);
         }
         Ok(())
     }

@@ -11,6 +11,11 @@ dependencies and no allocator.
   importers wait, and when it completes the importers that are ready run
   in the order the specification fixes; a rejection reaches every
   waiting importer once
+- deferred imports (the import-defer proposal): evaluation does not
+  enter a deferred module but evaluates, in its place, the asynchronous
+  dependencies that GatherAsynchronousTransitiveDependencies finds when
+  the importer is entered; `evaluate_sync` evaluates a deferred module on
+  first access when ReadyForSyncExecution holds
 - repeated `Evaluate()` calls return the promise of the component's
   cycle root and run nothing again
 
@@ -60,6 +65,7 @@ assert_eq!(host.0, [1, 0]);
 | `Machine::evaluate` | Evaluate (§16.2.1.6.1.3), InnerModuleEvaluation, ExecuteAsyncModule |
 | `Machine::async_fulfilled` | AsyncModuleExecutionFulfilled, GatherAvailableAncestors |
 | `Machine::async_rejected` | AsyncModuleExecutionRejected |
+| `Machine::evaluate_sync` | EvaluateModuleSync, ReadyForSyncExecution (import-defer proposal) |
 
 Indices and slice lengths that do not fit the graph are answered with
 an `EvalError`, never a panic.

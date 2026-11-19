@@ -107,7 +107,7 @@ impl Store {
             states: (0..n).map(|_| init()).collect(),
             stack: vec![0; n],
             queue: vec![0; n],
-            marks: vec![0; f.edges.len()],
+            marks: vec![0; f.graph().marks_len()],
         }
     }
 
