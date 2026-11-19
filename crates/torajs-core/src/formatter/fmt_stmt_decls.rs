@@ -59,6 +59,13 @@ impl<'a> Formatter<'a> {
         self.write("type ");
         self.write(name);
         self.fmt_type_params(type_params);
+        if let [(key, ann)] = fields
+            && *key == "__alias__"
+        {
+            self.write(" = ");
+            self.write(ann);
+            return;
+        }
         self.write(" = { ");
         for (i, (fn_, fty)) in fields.iter().enumerate() {
             if i > 0 {

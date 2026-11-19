@@ -252,6 +252,24 @@ mod tests {
     }
 
     #[test]
+    fn type_alias_prints_its_target() {
+        let cases = [
+            ("type ID = number;\n", "type ID = number\n"),
+            ("type List<T> = T[];\n", "type List<T> = T[]\n"),
+            ("type Box<T> = { v: T };\n", "type Box<T> = { v: T }\n"),
+            (
+                "type P = { x: number, y: string };\n",
+                "type P = { x: number, y: string }\n",
+            ),
+        ];
+        for (src, want) in cases {
+            let out = fmt(src);
+            assert_eq!(out, want, "{src}");
+            assert_eq!(fmt(&out), out, "fmt is not idempotent: {src}");
+        }
+    }
+
+    #[test]
     fn refuses_to_strip_comments() {
         let src = "// hello\nlet x: i64 = 1\n";
         assert!(matches!(format(src), Err(FormatError::CommentsPresent)));
