@@ -2,6 +2,7 @@
 //! of the type-declaration cluster.
 
 use super::super::*;
+use crate::ast::type_ann::kw;
 
 impl<'a> Parser<'a> {
     /// V3-18 wedge — method-shape field (`m(p: T): R`) in
@@ -53,7 +54,7 @@ impl<'a> Parser<'a> {
                 self.pos += 1;
                 self.parse_type_ann()?
             }
-            _ => "void".to_string(),
+            _ => kw::void(),
         };
         Ok(crate::ast::type_ann::fnsig::fn_type_ann(
             "__fn",

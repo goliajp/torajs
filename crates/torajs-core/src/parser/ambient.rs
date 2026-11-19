@@ -4,6 +4,7 @@
 //! [`Stmt::AmbientDecl`] holding its declared type.
 
 use super::*;
+use crate::ast::type_ann::{kw, marker};
 
 impl Parser<'_> {
     /// `declare <declaration>` in a declaration file: the declaration,
@@ -76,13 +77,13 @@ fn fn_face(params: &[Param], ret: Option<&str>) -> String {
     let params: Vec<String> = params
         .iter()
         .map(|p| {
-            let ty = p.type_ann.as_deref().unwrap_or("any");
+            let ty = p.type_ann.as_deref().unwrap_or(kw::ANY);
             if p.is_rest {
-                format!("__rest({ty})")
+                marker::rest(ty)
             } else {
                 ty.to_string()
             }
         })
         .collect();
-    crate::ast::type_ann::fnsig::fn_type_ann("__fn", &params.join("|"), ret.unwrap_or("any"))
+    crate::ast::type_ann::fnsig::fn_type_ann("__fn", &params.join("|"), ret.unwrap_or(kw::ANY))
 }

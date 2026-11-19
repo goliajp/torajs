@@ -7,7 +7,7 @@
 //! own annotation before anything else reads a type.
 
 use super::*;
-use crate::ast::scoped_type_decls::type_query::TYPE_QUERY;
+use crate::ast::type_ann::marker;
 
 impl Parser<'_> {
     /// Enters on `typeof`; consumes the entity name and its postfix and
@@ -20,7 +20,7 @@ impl Parser<'_> {
             path.push('.');
             path.push_str(&self.type_query_word()?);
         }
-        self.read_type_postfix(format!("{TYPE_QUERY}{path})"))
+        self.read_type_postfix(marker::type_query(&path))
     }
 
     fn type_query_word(&mut self) -> Result<String, String> {

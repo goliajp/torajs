@@ -1,0 +1,40 @@
+//! The marker spellings `__name(...)` the parser writes for shapes that
+//! have no flat type-name form.
+
+use crate::ast::scoped_type_decls::type_query::TYPE_QUERY;
+
+/// `__rest(inner)`: a rest parameter's slot in a function type.
+pub(crate) fn rest(inner: &str) -> String {
+    format!("__rest({inner})")
+}
+
+/// `__inlobj(f|g)`: an object type literal, its members already
+/// spelled `name:type`.
+pub(crate) fn inlobj(fields: &[String]) -> String {
+    format!("__inlobj({})", fields.join("|"))
+}
+
+/// `__dict(key|value)`: a dictionary type.
+pub(crate) fn dict(key: &str, value: &str) -> String {
+    format!("__dict({key}|{value})")
+}
+
+/// `__typeof(path)`: a type query over the entity name `path`.
+pub(crate) fn type_query(path: &str) -> String {
+    format!("{TYPE_QUERY}{path})")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn markers_spell_their_payload() {
+        assert_eq!(rest("number[]"), "__rest(number[])");
+        let fields = ["x:number".to_string(), "y:string".to_string()];
+        assert_eq!(inlobj(&fields), "__inlobj(x:number|y:string)");
+        assert_eq!(inlobj(&[]), "__inlobj()");
+        assert_eq!(dict("string", "number"), "__dict(string|number)");
+        assert_eq!(type_query("a.b"), "__typeof(a.b)");
+    }
+}

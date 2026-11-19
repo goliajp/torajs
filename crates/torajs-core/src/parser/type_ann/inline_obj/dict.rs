@@ -5,6 +5,7 @@
 
 use super::*;
 use crate::ast::DictSite;
+use crate::ast::type_ann::marker;
 
 impl Parser<'_> {
     /// The rest of `interface Name { .. }` whose body declares an index
@@ -69,7 +70,7 @@ impl Parser<'_> {
         mut members: Vec<ObjTypeMember>,
         record: bool,
     ) -> String {
-        let ann = format!("__dict({}|{})", sig.key, sig.value);
+        let ann = marker::dict(&sig.key, &sig.value);
         for m in &mut members {
             let spelled = m.0.trim_end_matches('?');
             let key = crate::check_type_ann::read_member(spelled).expect("a spelled member name");

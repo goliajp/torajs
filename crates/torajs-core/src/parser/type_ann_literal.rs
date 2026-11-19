@@ -11,6 +11,7 @@
 
 use super::*;
 use crate::ast::PropKey;
+use crate::ast::type_ann::kw;
 use crate::check::Lit;
 
 impl Parser<'_> {
@@ -45,9 +46,9 @@ impl Parser<'_> {
         }
         Some(
             match lit {
-                Lit::Str(_) => "string",
-                Lit::Num(_) => "number",
-                Lit::Bool(_) => "boolean",
+                Lit::Str(_) => kw::STRING,
+                Lit::Num(_) => kw::NUMBER,
+                Lit::Bool(_) => kw::BOOLEAN,
             }
             .to_string(),
         )

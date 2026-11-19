@@ -11,6 +11,7 @@
 //! the size limit, so growing it in place was not available.
 
 use super::Parser;
+use crate::ast::type_ann::{array, kw, marker};
 use crate::lexer::Token;
 
 impl Parser<'_> {
@@ -26,7 +27,7 @@ impl Parser<'_> {
             self.pos += 1;
             self.parse_type_ann()?
         } else {
-            "void".to_string()
+            kw::void()
         };
         Ok(crate::ast::type_ann::fnsig::fn_type_ann(
             "__fn",
@@ -192,13 +193,13 @@ impl Parser<'_> {
                         self.pos += 2;
                     }
                     let pty = self.parse_type_ann()?;
-                    if !(pty.ends_with("[]") || (pty.starts_with("Array<") && pty.ends_with('>'))) {
+                    if array::array_elem_spelled(&pty).is_none() {
                         return Err(format!(
                             "rest param type must be an array type, got `{pty}` at {}",
                             self.at()
                         ));
                     }
-                    params.push(format!("__rest({pty})"));
+                    params.push(marker::rest(&pty));
                     match self.peek() {
                         Token::RParen => break,
                         t => {
