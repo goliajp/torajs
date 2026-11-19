@@ -205,6 +205,6 @@ fn a_dropped_twin_column_points_at_the_reject_stub() {
     assert_eq!(funcs.len(), 1);
     assert_eq!(
         funcs[0].bytes,
-        crate::cmd_build_dispatch_stubs::reject_stub_body::<MachO, Arm64>(59).0
+        torajs_unit_build::back::reject_stub::reject_stub_body::<MachO, Arm64>(59).0
     );
 }

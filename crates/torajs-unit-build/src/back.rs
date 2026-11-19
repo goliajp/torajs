@@ -7,5 +7,6 @@ pub mod glue;
 mod glue_win64;
 mod glue_x86;
 pub mod regex_entries;
+pub mod reject_stub;
 pub mod synthesize;
 pub mod units;

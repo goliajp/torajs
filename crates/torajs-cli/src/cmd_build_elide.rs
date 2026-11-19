@@ -299,9 +299,9 @@ pub(crate) fn guarded_stubs<I: Glue>(p: &str) -> Vec<GuardedStub> {
     out.extend(SYMBOL_STUBS.iter().map(|(sym, writers, fam_id)| {
         let ptr = PTR_RETURNING.contains(sym);
         let (bytes, relocs) = if TRAPPING.contains(sym) {
-            crate::cmd_build_dispatch_stubs::trap_stub_in::<I>(p, *fam_id)
+            torajs_unit_build::back::reject_stub::trap_stub_in::<I>(p, *fam_id)
         } else {
-            crate::cmd_build_dispatch_stubs::reject_stub_in::<I>(p, *fam_id, ptr)
+            torajs_unit_build::back::reject_stub::reject_stub_in::<I>(p, *fam_id, ptr)
         };
         let code = StubCode {
             bytes,

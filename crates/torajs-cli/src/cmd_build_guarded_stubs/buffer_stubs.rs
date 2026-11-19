@@ -93,7 +93,7 @@ const BUFFER_STUBS: [(&str, bool); 51] = [
 pub(crate) fn buffer_stubs<I: Glue>(p: &str, printers: bool) -> Vec<GuardedStub> {
     let guard = Arc::new(Guard::Symbols(vec![respell_macho(p, ALLOCATE)]));
     let body = |int: bool| {
-        let (bytes, relocs) = crate::cmd_build_dispatch_stubs::reject_stub_in::<I>(p, 66, int);
+        let (bytes, relocs) = torajs_unit_build::back::reject_stub::reject_stub_in::<I>(p, 66, int);
         Arc::new(StubCode {
             bytes,
             relocs,

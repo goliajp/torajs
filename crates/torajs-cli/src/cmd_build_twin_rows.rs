@@ -78,7 +78,7 @@ pub(crate) fn replacements<F: ObjectFormat, I: Glue>(
     }
     let stub = funcs.len() as u32;
     let (bytes, relocs) =
-        crate::cmd_build_dispatch_stubs::reject_stub_body::<F, I>(TWIN_REJECT_FAM);
+        torajs_unit_build::back::reject_stub::reject_stub_body::<F, I>(TWIN_REJECT_FAM);
     funcs.push(CompiledFunction {
         name: TWIN_REJECT_SYM.into(),
         bytes,

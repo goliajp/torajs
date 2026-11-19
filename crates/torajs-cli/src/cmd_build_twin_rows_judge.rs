@@ -134,7 +134,7 @@ impl<'m> Judgment<'m> {
             (None, true) if !self.escaped.is_empty() => {
                 Some("a class hierarchy with an escaping instance")
             }
-            _ if !crate::cmd_build_elide_class::class_cells_stay_private(module) => {
+            _ if !torajs_unit_build::class_cells::class_cells_stay_private(module) => {
                 Some("a class cell leaves its prologue")
             }
             _ => None,
