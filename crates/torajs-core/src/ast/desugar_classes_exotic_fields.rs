@@ -13,14 +13,15 @@
 //! So the field initializers the parser spliced into the constructor
 //! become `__torajs_field_define(this, key, init)` statements, a field
 //! declared without an initializer is defined `undefined` at its place
-//! in declaration order (`declare` fields define nothing), and the
-//! fields leave the class layout. Their annotations stay in
+//! in declaration order (`declare` fields define nothing), a private
+//! field is added to the private store for objects the class did not
+//! lay out (§7.3.32), and the fields leave the class layout. Their annotations stay in
 //! `Ast::exotic_fields`, which the checker types member reads by and the
 //! member lowering reads and writes them by name through.
 
 use super::desugar_classes_super::ClassIndexEntry;
 use super::hoist_gen_fn_exprs_self_write::is_field_init;
-use super::private_brand::PUBLIC_FIELD_DEFINE;
+use super::private_brand::{FIELD_DEFINE, PUBLIC_FIELD_DEFINE};
 use crate::ast::{Ast, ClassCtor, Expr, ExprId, PropKey, Stmt};
 use std::collections::HashMap;
 use std::ops::Range;
@@ -117,14 +118,6 @@ pub(super) fn define_exotic_fields(ast: &mut Ast, class_index: &mut [ClassIndexE
     };
     for (_, cname, _, _, fields, _, ctor, .., decl_id) in class_index.iter_mut() {
         if !on_chain(ast, cname) || (fields.is_empty() && !has_computed(ast, cname)) {
-            continue;
-        }
-        if fields.iter().any(|(f, _)| f.starts_with("__priv_")) {
-            ast.class_errors.push(format!(
-                "not yet supported: `{cname}` — private fields on an exotic builtin subclass"
-            ));
-            // the refusal stops the class desugar; nothing reads them
-            fields.clear();
             continue;
         }
         let c = ctor.get_or_insert_with(|| ClassCtor {
@@ -263,6 +256,7 @@ fn define_in(
         record_root(ast, e);
         ranked.push((i, rank));
     }
+    settle_add_markers(ast, (declared, run.clone()), c, (&mut ranked, &mut named));
     for (k, (f, _)) in declared.iter().enumerate() {
         if named.contains(f) || ast.field_modifiers.is_declared(decl_id, f) {
             continue;
@@ -291,6 +285,37 @@ fn define_in(
         }
     }
     named
+}
+
+/// The parser's "private field added here" markers among the
+/// initializers (`__torajs_priv_field_add`): a field the initializers
+/// already define has nothing left to add, and one declared without an
+/// initializer is defined `undefined` right there (§7.3.34: in
+/// declaration order, so an earlier `#d in this` answers false).
+fn settle_add_markers(
+    ast: &mut Ast,
+    (declared, run): (&[(PropKey, String)], Range<usize>),
+    c: &ClassCtor,
+    (ranked, named): (&mut Vec<(usize, usize)>, &mut Vec<PropKey>),
+) {
+    for i in run {
+        let Stmt::Expr(e) = &c.body[i] else { continue };
+        let e = *e;
+        let Some(name) = super::private_brand::field_add_name(ast, e) else {
+            continue;
+        };
+        let k = PropKey::from(name.as_str());
+        if named.contains(&k) {
+            ast.exprs[e.0 as usize] = Expr::Ident("undefined".into());
+            continue;
+        }
+        let key = ast.add_expr(Expr::String(name.as_str().into()));
+        let undef = ast.add_expr(Expr::Ident("undefined".into()));
+        ast.exprs[e.0 as usize] = define_call(ast, key, undef);
+        ranked.push((i, rank_of(declared, &k)));
+        named.push(k);
+    }
+    ranked.sort_unstable();
 }
 
 /// Field `k`'s place in declaration order (fields not declared by name
@@ -325,9 +350,18 @@ fn computed_entry<'a>(
     })
 }
 
-/// `__torajs_field_define(this, key, value)`.
+/// `__torajs_field_define(this, key, value)`, or for a private field
+/// `__torajs_priv_field_define(this, "__priv_C__x", value)`: PrivateFieldAdd
+/// into the store for objects the class did not lay out, which every
+/// private read, write and `#x in o` consults.
 fn define_call(ast: &mut Ast, key: ExprId, value: ExprId) -> Expr {
-    let callee = ast.add_expr(Expr::Ident(PUBLIC_FIELD_DEFINE.into()));
+    let private = matches!(ast.get_expr(key), Expr::String(w) if w.starts_with("__priv_"));
+    let name = if private {
+        FIELD_DEFINE
+    } else {
+        PUBLIC_FIELD_DEFINE
+    };
+    let callee = ast.add_expr(Expr::Ident(name.into()));
     let this = ast.add_expr(Expr::This);
     Expr::Call {
         callee,
@@ -345,7 +379,8 @@ fn record_root(ast: &mut Ast, e: ExprId) {
 /// The annotation of the field `name` that `cname` or an ancestor on its
 /// exotic chain declares.
 pub(crate) fn field_ann<'a>(ast: &'a Ast, cname: &str, name: &str) -> Option<&'a str> {
-    if ast.exotic_fields.is_empty() {
+    // a private field lives in the private store and reads through it
+    if ast.exotic_fields.is_empty() || name.starts_with("__priv_") {
         return None;
     }
     let mut cur = cname;

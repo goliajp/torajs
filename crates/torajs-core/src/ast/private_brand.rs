@@ -66,7 +66,7 @@ pub(crate) fn is_field_add(ast: &Ast, eid: ExprId) -> bool {
     field_add_name(ast, eid).is_some()
 }
 
-fn field_add_name(ast: &Ast, eid: ExprId) -> Option<String> {
+pub(crate) fn field_add_name(ast: &Ast, eid: ExprId) -> Option<String> {
     let Expr::Call { callee, args } = ast.get_expr(eid) else {
         return None;
     };
