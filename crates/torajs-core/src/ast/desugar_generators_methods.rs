@@ -274,7 +274,7 @@ pub(super) fn sent_slot_ann(yield_ty: &str) -> String {
 /// completion value was `T`'s zero: `yield*` answered `0`.
 pub(super) fn completion_undefined(yield_ty: &str) -> Expr {
     let inner = crate::check_type_ann::strip_nullish(yield_ty);
-    if crate::ssa_lower_parse_type::slot_is_any(inner) {
+    if crate::ast::type_ann::absent::slot_is_any(inner) {
         return Expr::Ident("undefined".into());
     }
     Expr::Ident(format!("{}{inner}", crate::ast::UNDEF_SLOT_MARKER))
@@ -293,8 +293,8 @@ pub(super) fn completion_undefined(yield_ty: &str) -> Expr {
 /// the any lane too, to stay uniform).
 pub(super) fn yield_arg_undefined(yield_ty: &str) -> Expr {
     let inner = crate::check_type_ann::strip_nullish(yield_ty);
-    if crate::ssa_lower_parse_type::nullable_inner_boxes(inner)
-        || crate::ssa_lower_parse_type::slot_is_any(inner)
+    if crate::ast::type_ann::absent::nullable_inner_boxes(inner)
+        || crate::ast::type_ann::absent::slot_is_any(inner)
     {
         return Expr::Ident("undefined".into());
     }

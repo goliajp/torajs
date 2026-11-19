@@ -104,7 +104,7 @@ mod parse_let_decl;
 mod parse_postfix;
 mod single_stmt_judge;
 pub(crate) mod tagged_template;
-pub(crate) use self::{tagged_template::TEMPLATE_OBJECT_CALLEE, type_ann::union_combine};
+pub(crate) use self::tagged_template::TEMPLATE_OBJECT_CALLEE;
 mod await_ident;
 mod dstr_assign_slot;
 mod if_block;

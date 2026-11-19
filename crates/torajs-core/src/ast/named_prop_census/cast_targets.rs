@@ -378,7 +378,7 @@ impl<'a> Census<'a> {
             self.optional |= self.ast.optional_members.declared(name, &k);
             let plain_optional = self.ast.optional_members.plain_at(name, &k);
             if plain_optional
-                && crate::ssa_lower_parse_type::is_optional_number_ann(&ann)
+                && crate::ast::type_ann::absent::is_optional_number_ann(&ann)
                 && self.optional_number.contains(&k)
                 && let Some(k) = k.as_wtf8().as_str()
             {

@@ -58,7 +58,7 @@ pub(crate) fn try_parse_fn_type(
     // Split params at depth-0 `|` on the checker's own splitter, so
     // the two sides of this encoding cannot disagree about what nests.
     let mut params: Vec<Type> = Vec::new();
-    for seg in crate::check_type_ann::split_top_pipe(params_str) {
+    for seg in crate::ast::type_ann::scan::split_top_pipe(params_str) {
         params.push(parse_type(
             Some(seg),
             aliases,

@@ -18,7 +18,7 @@ pub(in crate::ast) fn mapset_foreach_expected(
         return None;
     }
     if let Some(inner) = ann.strip_prefix("Map<").and_then(|r| r.strip_suffix('>')) {
-        let parts = crate::check_type_ann::split_top_pipe(inner);
+        let parts = crate::ast::type_ann::scan::split_top_pipe(inner);
         let [k, v] = parts.as_slice() else {
             return None;
         };
@@ -28,7 +28,7 @@ pub(in crate::ast) fn mapset_foreach_expected(
         ));
     }
     if let Some(inner) = ann.strip_prefix("Set<").and_then(|r| r.strip_suffix('>')) {
-        let parts = crate::check_type_ann::split_top_pipe(inner);
+        let parts = crate::ast::type_ann::scan::split_top_pipe(inner);
         let [t] = parts.as_slice() else {
             return None;
         };
@@ -66,7 +66,7 @@ pub(in crate::ast) fn apply_mapset_stored_arm(
     let Some(inner) = ann.strip_prefix(prefix).and_then(|r| r.strip_suffix('>')) else {
         return false;
     };
-    let anns = crate::check_type_ann::split_top_pipe(inner);
+    let anns = crate::ast::type_ann::scan::split_top_pipe(inner);
     if anns.len() != arity {
         return false;
     }

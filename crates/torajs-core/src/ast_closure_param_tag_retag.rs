@@ -9,7 +9,7 @@ use std::collections::HashSet;
 /// `__fn(` → `__cls(` on one annotation, reaching through a
 /// nullish wrapper when there is one. `T | null` for a
 /// pointer-shaped T IS that T once lowered — only `number` and
-/// `boolean` box (`ssa_lower_parse_type::nullable_inner_boxes`),
+/// `boolean` box (`ast::type_ann::absent::nullable_inner_boxes`),
 /// everything else keeps its own repr with null as the in-band 0 — so
 /// the payload is what carries the repr tag, and the wrapper has to
 /// survive the rewrite rather than be replaced by it.

@@ -112,12 +112,12 @@ pub(crate) fn canonical_unions(ann: &str) -> String {
     let close = matching_paren(ann, open);
     let inner = &ann[open..close];
     let combined = if marker == UNION {
-        let members: Vec<String> = crate::check_type_ann::split_top_pipe(inner)
+        let members: Vec<String> = crate::ast::type_ann::scan::split_top_pipe(inner)
             .into_iter()
             .map(canonical_unions)
             .collect();
         let parts: Vec<&str> = members.iter().map(String::as_str).collect();
-        crate::parser::union_combine(&parts)
+        crate::ast::type_ann::union::union_combine(&parts)
     } else {
         let n = NULLISH
             .into_iter()
@@ -126,7 +126,7 @@ pub(crate) fn canonical_unions(ann: &str) -> String {
         let inner = canonical_unions(inner);
         let mut parts = vec![inner.as_str()];
         parts.extend_from_slice(n.members());
-        crate::parser::union_combine(&parts)
+        crate::ast::type_ann::union::union_combine(&parts)
     };
     let rest = canonical_unions(&ann[(close + 1).min(ann.len())..]);
     format!("{}{combined}{rest}", &ann[..p])
@@ -144,7 +144,7 @@ fn closure_inlobj_fields(ann: &str) -> String {
     };
     let open = p + INLOBJ.len();
     let close = matching_paren(ann, open);
-    let fields: Vec<String> = crate::check_type_ann::split_top_pipe(&ann[open..close])
+    let fields: Vec<String> = crate::ast::type_ann::scan::split_top_pipe(&ann[open..close])
         .into_iter()
         .map(|field| match field.split_once(':') {
             Some((name, ty)) => {

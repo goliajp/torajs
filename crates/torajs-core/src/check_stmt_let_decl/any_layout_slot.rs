@@ -150,7 +150,7 @@ pub(crate) fn holds_any(
 /// class too, and its members are read by name. A class a desugar pass
 /// declares (a generator's own object) is the exception: its binding
 /// only ever holds an instance of it
-/// ([`crate::check_type_ann::compiler_spelled`]).
+/// ([`crate::ast::type_ann::scan::compiler_spelled`]).
 fn held_read(
     ann: Option<&str>,
     init: ExprId,
@@ -159,7 +159,7 @@ fn held_read(
 ) -> bool {
     let Some(ann) = ann else { return false };
     let base = crate::check_type_ann::strip_nullish(ann).trim();
-    let compiler_made = crate::check_type_ann::compiler_spelled(base)
+    let compiler_made = crate::ast::type_ann::scan::compiler_spelled(base)
         && !base.starts_with("__inlobj(")
         && !crate::ast::is_fn_like_ann(base);
     !compiler_made

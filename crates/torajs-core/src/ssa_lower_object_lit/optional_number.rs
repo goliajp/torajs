@@ -38,7 +38,7 @@ pub(crate) fn optional_number_member(
         }),
         // a class instance: the declaration's annotation
         None => crate::ast_throw_info::class_field_ann(ctx.ast, ctx.expr_types, obj, field)
-            .map(|a| crate::ssa_lower_parse_type::is_optional_number_ann(&a)),
+            .map(|a| crate::ast::type_ann::absent::is_optional_number_ann(&a)),
     }
 }
 

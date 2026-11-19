@@ -18,7 +18,7 @@ use std::collections::HashMap;
 
 use super::super::{Ast, PropKey};
 use super::AccessorHit;
-use crate::check_type_ann::split_top_pipe;
+use crate::ast::type_ann::scan::split_top_pipe;
 use crate::check_type_ann_substitute::ann_substitute;
 
 type Subst = Vec<(String, String)>;

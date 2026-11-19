@@ -103,7 +103,7 @@ impl<'a> InstanceRoots<'a> {
     pub(crate) fn view(&self, name: &str) -> Option<Instance> {
         let (c, args) = name.strip_suffix('>')?.split_once('<')?;
         let tps = self.ast.class_type_params.get(c)?;
-        let args = crate::check_type_ann::split_top_pipe(args);
+        let args = crate::ast::type_ann::scan::split_top_pipe(args);
         if self.ast.mono_type_args.is_empty() || tps.is_empty() || tps.len() != args.len() {
             return None;
         }

@@ -11,10 +11,10 @@
 use crate::ast::{Ast, NameRead, Param, Stmt};
 use std::collections::HashMap;
 
+use crate::ast::type_ann::absent::nullable_inner_boxes;
 use crate::check::{Checker, GenericAliasMap, Type};
 use crate::check_type_ann::{resolve_type_ann_full, str_or_arr_ann, struct_shaped_ann};
 use crate::check_type_to_ann::type_to_ann;
-use crate::ssa_lower_parse_type::nullable_inner_boxes;
 
 /// A target the lane can twin.
 pub(in crate::check_monomorph_any_widen) struct Twinnable {

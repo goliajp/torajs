@@ -63,9 +63,9 @@ pub(crate) fn fn_type_canon(ann: &str) -> Option<String> {
 /// ret spelling: `__fn(P1|P2)->(R)` → (["P1","P2"], "R"). Returns None
 /// on malformed spellings (the consumer keeps parse widths).
 ///
-/// The param split runs on the shared `check_type_ann::split_top_pipe`
+/// The param split runs on the shared `ast::type_ann::scan::split_top_pipe`
 /// so a multi-argument generic param (`__fn(Map<string|number>)->(void)`)
-/// nests instead of splitting — see that function's r381 note. The
+/// nests instead of splitting — see that function's angle-nesting note. The
 /// close-paren scan below stays paren-only on purpose: it is looking
 /// for the `)` that closes `__fn(`, and no generic argument can hide
 /// one from it.
@@ -90,7 +90,7 @@ pub(crate) fn split_fn_type(canon: &str) -> Option<(Vec<&str>, &str)> {
     let close = close?;
     let params_str = &rest[..close];
     let ret = crate::ast::type_ann::fnsig::ret_of_tail(&rest[close + 1..])?;
-    let params: Vec<&str> = crate::check_type_ann::split_top_pipe(params_str)
+    let params: Vec<&str> = crate::ast::type_ann::scan::split_top_pipe(params_str)
         .into_iter()
         .map(str::trim)
         .collect();

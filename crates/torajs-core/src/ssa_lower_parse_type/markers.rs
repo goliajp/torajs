@@ -25,11 +25,11 @@ pub(super) fn parse_struct(
 ) -> Type {
     let mut fields: Vec<(PropKey, Type)> = Vec::new();
     // One splitter for this encoding, shared with the checker
-    // (`check_type_ann::split_top_pipe`). The hand-rolled copies this
+    // (`ast::type_ann::scan::split_top_pipe`). The hand-rolled copies this
     // family used to keep drifted apart twice: chunk 794 taught one of
     // them that the `>` of a return arrow is not a generic closer, and
     // r381 found two more still nesting parens only.
-    for part in crate::check_type_ann::split_top_pipe(inner) {
+    for part in crate::ast::type_ann::scan::split_top_pipe(inner) {
         let (n, t) = part.split_once(':').unwrap_or((part, ""));
         // `a?` is the plain optional member; `a??` spells `null` /
         // `undefined` in its own type (`parser::type_ann::inline_obj`)
@@ -100,7 +100,7 @@ pub(super) fn parse_cls(
     // boxed dual entry (`closure_call_variadic`) which never reads
     // the static params.
     let mut params: Vec<Type> = Vec::new();
-    for seg in crate::check_type_ann::split_top_pipe(params_str) {
+    for seg in crate::ast::type_ann::scan::split_top_pipe(params_str) {
         if !seg.starts_with("__rest(") {
             params.push(parse_type(
                 Some(seg),
