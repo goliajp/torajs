@@ -7,6 +7,11 @@ pub(crate) fn suffix_array(mut elem: String) -> String {
     elem
 }
 
+/// The element of `T[]`; `Array<T>` does not answer.
+pub(crate) fn suffix_array_elem(a: &str) -> Option<&str> {
+    a.strip_suffix("[]")
+}
+
 /// The element of `T[]` or `Array<T>`, read off the spelling alone: no
 /// trimming and no bracket-depth check, so `Array<A>|Array<B>` answers
 /// `A>|Array<B`.
@@ -28,6 +33,14 @@ mod tests {
     fn suffix_appends() {
         assert_eq!(suffix_array("number".to_string()), "number[]");
         assert_eq!(suffix_array("T[]".to_string()), "T[][]");
+    }
+
+    #[test]
+    fn suffix_elem_reads_the_suffix_only() {
+        assert_eq!(suffix_array_elem("number[]"), Some("number"));
+        assert_eq!(suffix_array_elem("T[][]"), Some("T[]"));
+        assert_eq!(suffix_array_elem("Array<number>"), None);
+        assert_eq!(suffix_array_elem("number[] "), None);
     }
 
     #[test]

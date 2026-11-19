@@ -37,6 +37,28 @@ pub(crate) fn is_generic_fn_type_param(ann: &str) -> bool {
         .is_some_and(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()))
 }
 
+/// Does `a` open with the bare-pointer fn marker `__fn(`? A nullish
+/// wrapper is not looked through.
+pub(crate) fn is_bare_fn(a: &str) -> bool {
+    a.starts_with("__fn(")
+}
+
+/// Does `a` open with the closure-cell fn marker `__cls(`? Unlike
+/// `is_cls_ann`, a nullish wrapper is not looked through.
+pub(crate) fn is_cls(a: &str) -> bool {
+    a.starts_with("__cls(")
+}
+
+/// Does a rest slot `__rest(` appear anywhere in `a`, at any depth?
+pub(crate) fn has_rest(a: &str) -> bool {
+    a.contains("__rest(")
+}
+
+/// The text past an opening `__fn(` or `__cls(` marker.
+pub(crate) fn call_params(a: &str) -> Option<&str> {
+    a.strip_prefix("__fn(").or_else(|| a.strip_prefix("__cls("))
+}
+
 /// Mint `<marker>(<params>)->(<ret>)`. `marker` is `__fn` / `__cls` /
 /// `__mth` — the repr tag; `params` is the already-joined `|`-separated
 /// parameter list.
@@ -90,6 +112,23 @@ pub(crate) fn ret_of_tail(after_params: &str) -> Option<&str> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn markers_read_the_opening_only() {
+        assert!(is_bare_fn("__fn()->(void)"));
+        assert!(!is_bare_fn(" __fn()->(void)"));
+        assert!(!is_bare_fn("__null(__fn()->(void))"));
+        assert!(!is_bare_fn("__cls()->(void)"));
+        assert!(is_cls("__cls(number)->(any)"));
+        assert!(!is_cls("__null(__cls()->(any))"));
+        assert!(!is_cls("__fn()->(any)"));
+        assert!(has_rest("__fn(__rest(number[]))->(void)"));
+        assert!(!has_rest("__fn(number)->(void)"));
+        assert_eq!(call_params("__fn(a|b)->(c)"), Some("a|b)->(c)"));
+        assert_eq!(call_params("__cls()->(c)"), Some(")->(c)"));
+        assert_eq!(call_params("__mth()->(c)"), None);
+        assert_eq!(call_params(" __fn()->(c)"), None);
+    }
 
     #[test]
     fn mints_bracketed_return() {

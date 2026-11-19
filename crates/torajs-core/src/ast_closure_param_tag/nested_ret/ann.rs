@@ -1,7 +1,7 @@
 //! Fn-type annotations taken apart and put back together, one return
 //! level at a time.
 
-use crate::ast::type_ann::fnsig::{close_paren, fn_type_ann, ret_of_tail};
+use crate::ast::type_ann::fnsig::{close_paren, fn_type_ann, is_bare_fn, is_cls, ret_of_tail};
 use crate::check_type_ann::Nullish;
 
 /// A fn-type annotation taken apart: `(nullish, marker, params, ret)`.
@@ -12,9 +12,13 @@ pub(super) fn split(ann: &str) -> Option<(Option<Nullish>, &str, &str, &str)> {
         Some((n, rest)) => (Some(n), rest.strip_suffix(')')?),
         None => (None, ann),
     };
-    let marker = ["__fn", "__cls"]
-        .into_iter()
-        .find(|m| inner.starts_with(m) && inner[m.len()..].starts_with('('))?;
+    let marker = if is_bare_fn(inner) {
+        "__fn"
+    } else if is_cls(inner) {
+        "__cls"
+    } else {
+        return None;
+    };
     let after = &inner[marker.len() + 1..];
     let cp = close_paren(after)?;
     let ret = ret_of_tail(&after[cp + 1..])?;

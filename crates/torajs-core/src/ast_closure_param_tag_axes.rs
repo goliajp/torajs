@@ -17,6 +17,7 @@
 //! its direct-dispatch ABI; correctness is preserved by the forwarder
 //! wrap at its call sites.
 
+use crate::ast::type_ann::{fnsig, marker};
 use crate::ast::{Ast, Expr, ExprId, Param, Stmt};
 use std::collections::{HashMap, HashSet};
 
@@ -129,7 +130,7 @@ pub(crate) fn wrap_ns_static_values(
             let mut fwd_params: Vec<Param> = Vec::with_capacity(param_anns.len() + 1);
             fwd_params.push(Param {
                 name: "__env".into(),
-                type_ann: Some("__env()".to_string()),
+                type_ann: Some(marker::env(&[])),
                 default: None,
                 is_rest: false,
             });
@@ -221,9 +222,7 @@ fn fn_return_ann_of(ast: &Ast, fname: &str) -> Option<String> {
 /// `ssa_lower_parse_fn_type::try_parse_fn_type`'s depth-aware walk.
 pub(crate) fn split_sig_ann(ann: &str) -> Option<(Vec<String>, String)> {
     let rest = ann.trim_start();
-    let rest = rest
-        .strip_prefix("__fn(")
-        .or_else(|| rest.strip_prefix("__cls("))?;
+    let rest = fnsig::call_params(rest)?;
     let bytes = rest.as_bytes();
     let mut depth: i32 = 1;
     let mut close = None;
@@ -402,5 +401,5 @@ pub(crate) fn param_callee_calls(ast: &Ast) -> Vec<(String, ExprId, Vec<String>)
 }
 
 fn is_fn_typed_seg(seg: &str) -> bool {
-    crate::ast_closure_param_tag::is_fnsig_ann(&Some(seg.to_string())) || seg.starts_with("__cls(")
+    crate::ast_closure_param_tag::is_fnsig_ann(&Some(seg.to_string())) || fnsig::is_cls(seg)
 }

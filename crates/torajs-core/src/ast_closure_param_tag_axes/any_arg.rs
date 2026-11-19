@@ -12,6 +12,7 @@
 //! stays refused. A primitive position never reaches the twin.
 
 use super::{is_fn_typed_seg, param_callee_calls};
+use crate::ast::type_ann::{array::suffix_array_elem, kw};
 use crate::ast::{Ast, Expr, ExprId, Stmt};
 use std::collections::{HashMap, HashSet};
 
@@ -35,7 +36,7 @@ pub(crate) fn any_obj_arg_seeds(
         let anys = any_bindings(ast, &d);
         let any_arg = |a: ExprId| match ast.get_expr(a) {
             Expr::Ident(n) => anys.contains(n),
-            Expr::As { ty_ann, .. } => ty_ann.trim() == "any",
+            Expr::As { ty_ann, .. } => kw::is_any(ty_ann.trim()),
             _ => false,
         };
         if segs
@@ -51,7 +52,7 @@ pub(crate) fn any_obj_arg_seeds(
 
 /// The parameters and body-level locals of `fname` annotated `any`.
 fn any_bindings(ast: &Ast, fname: &str) -> HashSet<String> {
-    let is_any = |a: &Option<String>| a.as_deref().map(str::trim) == Some("any");
+    let is_any = |a: &Option<String>| a.as_deref().map(str::trim).is_some_and(kw::is_any);
     let mut out = HashSet::new();
     let mut stack: Vec<&Stmt> = ast.stmts.iter().collect();
     while let Some(s) = stack.pop() {
@@ -96,8 +97,15 @@ fn object_seg(seg: &str) -> bool {
         .unwrap_or(s);
     !(matches!(
         s,
-        "number" | "string" | "boolean" | "bigint" | "symbol" | "any" | "unknown" | "void"
-    ) || s.ends_with("[]")
+        kw::NUMBER
+            | kw::STRING
+            | kw::BOOLEAN
+            | kw::BIGINT
+            | kw::SYMBOL
+            | kw::ANY
+            | kw::UNKNOWN
+            | kw::VOID
+    ) || suffix_array_elem(s).is_some()
         || s.starts_with('"')
         || is_fn_typed_seg(s))
 }

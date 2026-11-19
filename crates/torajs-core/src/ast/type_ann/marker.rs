@@ -24,6 +24,12 @@ pub(crate) fn type_query(path: &str) -> String {
     format!("{TYPE_QUERY}{path})")
 }
 
+/// `__env(a|b)`: a lifted body's env parameter, listing the captured
+/// names.
+pub(crate) fn env(caps: &[String]) -> String {
+    format!("__env({})", caps.join("|"))
+}
+
 const NONNULL: &str = "__nonnull__";
 
 /// The type a non-null assertion `e!` carries as its `as` target: not a
@@ -48,6 +54,9 @@ mod tests {
         assert_eq!(inlobj(&[]), "__inlobj()");
         assert_eq!(dict("string", "number"), "__dict(string|number)");
         assert_eq!(type_query("a.b"), "__typeof(a.b)");
+        assert_eq!(env(&[]), "__env()");
+        let caps = ["a".to_string(), "__this".to_string()];
+        assert_eq!(env(&caps), "__env(a|__this)");
     }
 
     #[test]

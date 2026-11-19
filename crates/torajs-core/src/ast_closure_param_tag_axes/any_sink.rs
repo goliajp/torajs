@@ -19,7 +19,9 @@ use crate::ast_closure_param_tag_member::passthrough_leaves;
 use std::collections::{HashMap, HashSet};
 
 fn is_any_ann(a: &Option<String>) -> bool {
-    matches!(a.as_deref().map(str::trim), Some("any" | "unknown"))
+    a.as_deref()
+        .map(str::trim)
+        .is_some_and(crate::ast::type_ann::kw::is_any_or_unknown)
 }
 
 /// For every top-level function, which of its parameters are annotated
