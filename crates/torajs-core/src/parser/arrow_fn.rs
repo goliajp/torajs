@@ -6,6 +6,7 @@
 //! handshake, same shape as `parse_fn_expr`'s.
 
 use super::*;
+use crate::ast::type_ann::kw;
 
 impl<'a> Parser<'a> {
     pub(super) fn parse_arrow_fn(&mut self) -> Result<ExprId, String> {
@@ -179,7 +180,7 @@ impl<'a> Parser<'a> {
                     } else if is_rest {
                         // Untyped rest param is implicitly `any[]`.
                         implicit_rest = true;
-                        Some("any[]".into())
+                        Some(kw::any_array())
                     } else {
                         None
                     };
@@ -204,7 +205,7 @@ impl<'a> Parser<'a> {
                     // catch-destr precedent: reads route the Any tier
                     // and per-field defaults gate correctly.
                     let type_ann = if type_ann.is_none() && default.is_some() {
-                        Some("any".to_string())
+                        Some(kw::any())
                     } else {
                         type_ann
                     };
@@ -267,7 +268,7 @@ impl<'a> Parser<'a> {
                 // destr-default force-`any` precedent above).
                 let type_ann = if is_rest && type_ann.is_none() {
                     implicit_rest = true;
-                    Some("any[]".to_string())
+                    Some(kw::any_array())
                 } else {
                     type_ann
                 };

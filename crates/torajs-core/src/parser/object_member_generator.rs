@@ -34,6 +34,7 @@
 use super::Parser;
 use super::type_ann_helpers::unwrap_generator_return_ann;
 use crate::ast::PropKey;
+use crate::ast::type_ann::kw;
 use crate::ast::{Expr, ExprId, Param, Stmt};
 use crate::lexer::Token;
 
@@ -213,7 +214,7 @@ impl<'a> Parser<'a> {
         if body_uses_arguments {
             params.push(Param {
                 name: crate::ast::GEN_ARGV_PARAM.into(),
-                type_ann: Some("any".into()),
+                type_ann: Some(kw::any()),
                 default: None,
                 is_rest: false,
             });

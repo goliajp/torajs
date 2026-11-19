@@ -5,6 +5,7 @@
 //! turn into", and what is left answers the other two. Verbatim move.
 
 use super::*;
+use crate::ast::type_ann::kw;
 
 use super::parse_class_member_field::FieldMarker;
 
@@ -217,9 +218,9 @@ impl<'a> Parser<'a> {
         self.static_this_class = saved_static_this;
         let init = init?;
         let inferred = match self.ast.get_expr(init) {
-            Expr::Number(_) => "number",
-            Expr::String(_) => "string",
-            Expr::Bool(_) => "boolean",
+            Expr::Number(_) => kw::NUMBER,
+            Expr::String(_) => kw::STRING,
+            Expr::Bool(_) => kw::BOOLEAN,
             // Anything else takes the `any` slot rather than rejecting
             // the program. Real inference needs the initializer's TYPE,
             // which only the checker has — the parser can read shape and
@@ -231,7 +232,7 @@ impl<'a> Parser<'a> {
             // properly belongs in the checker and is registered; doing
             // it here would mean re-implementing type inference on
             // syntax.
-            _ => "any",
+            _ => kw::ANY,
         };
         let ty = inferred.to_string();
         self.expect_asi_end("a class field")?;

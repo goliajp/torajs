@@ -14,6 +14,7 @@
 //! the helpers' Ok(...) tails.
 
 use super::*;
+use crate::ast::type_ann::kw;
 
 impl<'a> Parser<'a> {
     pub(super) fn parse_fn(&mut self, is_async: bool) -> Result<Stmt, String> {
@@ -97,7 +98,7 @@ impl<'a> Parser<'a> {
             // yield* delegation's intermediate vars flow through the
             // Any-tier. `ast::desugar_generators` mirrors the same
             // fallback (panic-on-None there now defaults to `"any"`).
-            let raw_ann = return_type.clone().unwrap_or_else(|| "any".into());
+            let raw_ann = return_type.clone().unwrap_or_else(kw::any);
             // V3-18 wedge — unwrap the standard wrapper-form return
             // type annotations users write for generators per TS spec
             // §3.6.4 (IterableIterator / Generator / Iterator). The
@@ -275,7 +276,7 @@ impl<'a> Parser<'a> {
                         Some(self.parse_type_ann()?)
                     } else if is_rest {
                         // Untyped rest param is implicitly `any[]`.
-                        Some("any[]".into())
+                        Some(kw::any_array())
                     } else {
                         None
                     };
@@ -297,7 +298,7 @@ impl<'a> Parser<'a> {
                     // catch-destr precedent: reads route the Any tier
                     // and per-field defaults gate correctly.
                     let type_ann = if type_ann.is_none() && default.is_some() {
-                        Some("any".to_string())
+                        Some(kw::any())
                     } else {
                         type_ann
                     };
@@ -376,7 +377,7 @@ impl<'a> Parser<'a> {
                     // Untyped rest param is implicitly `any[]` (TS
                     // §implicit-any); synthesizing here lets every
                     // downstream face see the user-written-`any[]` shape.
-                    Some("any[]".into())
+                    Some(kw::any_array())
                 } else {
                     None
                 };

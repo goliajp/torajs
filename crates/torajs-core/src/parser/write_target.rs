@@ -29,6 +29,7 @@
 //! of any other property, an element, or a parameter of another type.
 
 use super::*;
+use crate::ast::type_ann::marker;
 
 #[cfg(test)]
 mod tests;
@@ -64,7 +65,7 @@ impl Parser<'_> {
     fn peel_asserted_target(&self, target: ExprId) -> (ExprId, Option<String>) {
         let (mut inner, mut view) = (target, None);
         while let Expr::As { expr, ty_ann } = self.ast.get_expr(inner) {
-            if view.is_none() && ty_ann != "__nonnull__" {
+            if view.is_none() && !marker::is_nonnull(ty_ann) {
                 view = Some(ty_ann.trim().to_string());
             }
             inner = *expr;

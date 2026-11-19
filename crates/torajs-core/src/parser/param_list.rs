@@ -19,6 +19,7 @@
 //! `param_list_early_errors` sibling.
 
 use super::*;
+use crate::ast::type_ann::kw;
 
 /// `(params, [(param index, visibility, is_readonly)], destr lets)`,
 /// see [`Parser::parse_ctor_param_list`].
@@ -77,7 +78,7 @@ impl<'a> Parser<'a> {
                         self.pos += 1;
                         Some(self.parse_type_ann()?)
                     } else if is_rest {
-                        Some("any[]".into()) // implicit, as for a named rest
+                        Some(kw::any_array()) // implicit, as for a named rest
                     } else {
                         None
                     };
@@ -149,7 +150,7 @@ impl<'a> Parser<'a> {
                     Some(crate::check_type_ann::optional_ann(ann, optional))
                 } else if is_rest {
                     // Untyped rest param is implicitly `any[]` — see parse_fn.
-                    Some("any[]".into())
+                    Some(kw::any_array())
                 } else {
                     None
                 };
@@ -271,7 +272,7 @@ impl<'a> Parser<'a> {
                         Some(self.parse_type_ann()?)
                     } else if is_rest {
                         // Untyped rest param is implicitly `any[]`.
-                        Some("any[]".into())
+                        Some(kw::any_array())
                     } else {
                         None
                     };
@@ -293,7 +294,7 @@ impl<'a> Parser<'a> {
                     // catch-destr precedent: reads route the Any tier
                     // and per-field defaults gate correctly.
                     let type_ann = if type_ann.is_none() && default.is_some() {
-                        Some("any".to_string())
+                        Some(kw::any())
                     } else {
                         type_ann
                     };
@@ -368,7 +369,7 @@ impl<'a> Parser<'a> {
                     Some(crate::check_type_ann::optional_ann(ann, optional))
                 } else if is_rest {
                     // Untyped rest param is implicitly `any[]` — see parse_fn.
-                    Some("any[]".into())
+                    Some(kw::any_array())
                 } else {
                     None
                 };
@@ -441,11 +442,11 @@ impl<'a> Parser<'a> {
             }
             let Some(d) = p.default else { continue };
             let ann = match self.ast.get_expr(d) {
-                Expr::Number(_) => "number",
-                Expr::String(_) => "string",
-                Expr::Bool(_) => "boolean",
+                Expr::Number(_) => kw::NUMBER,
+                Expr::String(_) => kw::STRING,
+                Expr::Bool(_) => kw::BOOLEAN,
                 Expr::Null => continue,
-                _ => "any",
+                _ => kw::ANY,
             };
             p.type_ann = Some(ann.to_string());
         }

@@ -8,6 +8,7 @@
 
 use super::Parser;
 use crate::ast::desugar_objlit_super::{GEN_HOME_MARKER, GEN_HOME_PARAM, gen_method_super};
+use crate::ast::type_ann::kw;
 use crate::ast::{
     ClassMethod, Expr, GEN_ARGV_PARAM, GEN_METHOD_PREFIX, GEN_RECV_PARAM, Param, PropKey, Stmt,
     Visibility,
@@ -214,7 +215,7 @@ impl<'a> Parser<'a> {
         let mut synth_params = vec![Param {
             name: GEN_RECV_PARAM.into(),
             type_ann: Some(if is_static || !body_reads_recv {
-                "any".into()
+                kw::any()
             } else {
                 class_name.to_string()
             }),
@@ -226,14 +227,14 @@ impl<'a> Parser<'a> {
         if takes_home {
             synth_params.push(Param {
                 name: GEN_HOME_PARAM.into(),
-                type_ann: Some("any".into()),
+                type_ann: Some(kw::any()),
                 default: None,
                 is_rest: false,
             });
         }
         // the forwarder hands a rest over as the array it collected
         synth_params.extend(params.iter().map(|p| Param {
-            type_ann: (p.type_ann.clone()).or_else(|| p.is_rest.then(|| "any[]".into())),
+            type_ann: (p.type_ann.clone()).or_else(|| p.is_rest.then(kw::any_array)),
             is_rest: false,
             ..p.clone()
         }));
@@ -243,7 +244,7 @@ impl<'a> Parser<'a> {
         if body_uses_arguments {
             synth_params.push(Param {
                 name: GEN_ARGV_PARAM.into(),
-                type_ann: Some("any".into()),
+                type_ann: Some(kw::any()),
                 default: None,
                 is_rest: false,
             });

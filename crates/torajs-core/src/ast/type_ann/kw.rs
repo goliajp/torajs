@@ -2,6 +2,7 @@
 //! other spellings that are a single word.
 
 pub(crate) const ANY: &str = "any";
+pub(crate) const ANY_ARRAY: &str = "any[]";
 pub(crate) const VOID: &str = "void";
 pub(crate) const NUMBER: &str = "number";
 pub(crate) const STRING: &str = "string";
@@ -13,8 +14,16 @@ pub(crate) fn any() -> String {
     ANY.to_string()
 }
 
+pub(crate) fn any_array() -> String {
+    ANY_ARRAY.to_string()
+}
+
 pub(crate) fn void() -> String {
     VOID.to_string()
+}
+
+pub(crate) fn number() -> String {
+    NUMBER.to_string()
 }
 
 pub(crate) fn boolean() -> String {

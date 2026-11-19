@@ -14,6 +14,7 @@
 //! in this arm).
 
 use super::*;
+use crate::ast::type_ann::kw;
 
 /// The one token that may sit between a class field's name and its
 /// shape token, and what it means.
@@ -237,11 +238,11 @@ impl<'a> Parser<'a> {
         if is_static {
             static_init.push(StaticInit::Field(ast::StaticField {
                 name: member_name,
-                type_ann: "any".into(),
+                type_ann: kw::any(),
                 init: undef,
             }));
         } else {
-            fields.push((member_name.clone(), "any".into()));
+            fields.push((member_name.clone(), kw::any()));
             field_inits.push((member_name, undef));
         }
         Ok(())

@@ -11,6 +11,7 @@
 //! (the value lands in an `any`-keyed slot either way).
 
 use super::*;
+use crate::ast::type_ann::kw;
 
 impl<'a> Parser<'a> {
     /// Parse the `[: T]? [= init]? ;?` tail of a computed field whose
@@ -97,7 +98,7 @@ impl<'a> Parser<'a> {
             .expect("caller checked the sentinel prefix");
         let this_any = self.ast.add_expr(Expr::As {
             expr: this_ref,
-            ty_ann: "any".into(),
+            ty_ann: kw::any(),
         });
         let key_ref = self
             .ast

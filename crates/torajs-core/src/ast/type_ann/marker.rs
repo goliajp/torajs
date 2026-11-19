@@ -24,6 +24,18 @@ pub(crate) fn type_query(path: &str) -> String {
     format!("{TYPE_QUERY}{path})")
 }
 
+const NONNULL: &str = "__nonnull__";
+
+/// The type a non-null assertion `e!` carries as its `as` target: not a
+/// type, an instruction to drop `null | undefined` from the operand's.
+pub(crate) fn nonnull() -> String {
+    NONNULL.to_string()
+}
+
+pub(crate) fn is_nonnull(a: &str) -> bool {
+    a == NONNULL
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -36,5 +48,13 @@ mod tests {
         assert_eq!(inlobj(&[]), "__inlobj()");
         assert_eq!(dict("string", "number"), "__dict(string|number)");
         assert_eq!(type_query("a.b"), "__typeof(a.b)");
+    }
+
+    #[test]
+    fn nonnull_round_trips_exactly() {
+        assert!(is_nonnull(&nonnull()));
+        assert!(!is_nonnull(" __nonnull__"));
+        assert!(!is_nonnull("__nonnull__ "));
+        assert!(!is_nonnull("any"));
     }
 }

@@ -6,6 +6,7 @@
 use super::super::*;
 use super::const_eval::{EnumConst, EnumValue, is_array_index, member_const};
 use crate::ast::type_ann::alias::alias_fields;
+use crate::ast::type_ann::kw;
 use crate::ast::{PropKey, number_prop_key};
 use torajs_wtf8::Wtf8Buf;
 
@@ -175,10 +176,10 @@ fn enum_type(members: &[(PropKey, EnumValue)]) -> &'static str {
         .filter(|(_, v)| matches!(v, EnumValue::Const(EnumConst::Str(_))))
         .count();
     if strings == 0 {
-        "number"
+        kw::NUMBER
     } else if strings == members.len() {
-        "string"
+        kw::STRING
     } else {
-        "any"
+        kw::ANY
     }
 }
