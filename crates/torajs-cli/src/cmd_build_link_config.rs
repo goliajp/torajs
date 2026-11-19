@@ -13,13 +13,10 @@ use torajs_link::link_config::LinkConfig;
 use torajs_link::phase_timer::PhaseTimer;
 use torajs_link::resolve::SymTable;
 use torajs_target::CapabilitySet;
+use torajs_unit_build::back::compile::compile_module_funcs;
 use torajs_unit_build::back::glue::Glue;
 use torajs_unit_build::back::regex_entries::{build_baked_regex_entries, build_regex_images};
 use torajs_unit_build::back::synthesize::ENTRY_SYM;
-
-mod compile;
-
-use compile::compile_module_funcs;
 
 pub(crate) fn build_link_config<F: ObjectFormat, I: Complete + Glue>(
     format: F,

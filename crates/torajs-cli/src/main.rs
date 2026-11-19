@@ -63,7 +63,6 @@ mod cmd_build_twin_rows;
 mod cmd_build_twin_rows_judge;
 #[cfg(test)]
 mod cmd_build_twin_rows_tests;
-mod cmd_build_units;
 mod cmd_build_value_escape;
 mod cmd_build_value_escape_slots;
 #[cfg(test)]

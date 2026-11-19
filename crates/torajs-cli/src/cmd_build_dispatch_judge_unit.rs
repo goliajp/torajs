@@ -18,6 +18,7 @@
 use std::cell::OnceCell;
 
 use torajs_core::ssa::{Operand, ValueId};
+use torajs_unit_build::back::units::PlacedFacts;
 use torajs_unit_build::link_facts::Arg;
 
 use crate::cmd_build_dispatch_judge_callee::CalleeFacts;
@@ -31,7 +32,6 @@ use crate::cmd_build_dispatch_judge_regexp_unseen::{
 use crate::cmd_build_dispatch_judge_regexp_world::{makes_unplain, mints_regexp};
 use crate::cmd_build_dispatch_judge_scan::Seen;
 use crate::cmd_build_dispatch_judge_synth_error::is_synth_error_fn;
-use crate::cmd_build_units::PlacedFacts;
 
 /// The walks' answers over the placed functions the link keeps; each
 /// true keeps what the walk guards.
@@ -176,7 +176,7 @@ mod tests {
     use torajs_core::{check, lexer, parser, ssa_lower};
     use torajs_unit_build::link_facts::{Arg, Call, FnFacts};
 
-    use crate::cmd_build_units::PlacedFacts;
+    use torajs_unit_build::back::units::PlacedFacts;
 
     fn lower(src: &str) -> Module {
         let tokens = lexer::tokenize(src).expect("fixture lexes");

@@ -90,7 +90,7 @@ pub fn entry_site<I: Glue>(p: &str, funcs: &[CompiledFunction]) -> Option<Elidab
 /// `__torajs_argv_init` before invoking the user main body, which
 /// takes no arguments ([`Glue::entry_wrapper`]); [`entry_site`] offers
 /// the link the same wrapper without that call.
-pub fn synthesize_main_argv_wrapper<F: ObjectFormat, I: Glue>() -> CompiledFunction {
+pub(crate) fn synthesize_main_argv_wrapper<F: ObjectFormat, I: Glue>() -> CompiledFunction {
     let argv_init = [F::SYMBOL_PREFIX, "__torajs_argv_init"].concat();
     hand_written(
         ENTRY_SYM.to_string(),
@@ -109,7 +109,7 @@ pub fn synthesize_main_argv_wrapper<F: ObjectFormat, I: Glue>() -> CompiledFunct
 ///
 /// A tail jump to `___torajs_free`: ptr and size are already its
 /// arguments.
-pub fn synthesize_obj_drop_sized<F: ObjectFormat, I: Glue>() -> CompiledFunction {
+pub(crate) fn synthesize_obj_drop_sized<F: ObjectFormat, I: Glue>() -> CompiledFunction {
     hand_written(
         [F::SYMBOL_PREFIX, "__torajs_obj_drop_sized"].concat(),
         I::tail_jump([F::SYMBOL_PREFIX, "__torajs_free"].concat()),
@@ -124,7 +124,7 @@ pub fn synthesize_obj_drop_sized<F: ObjectFormat, I: Glue>() -> CompiledFunction
 ///
 /// A tail jump to `___torajs_malloc`: size is already its argument,
 /// and its answer flows straight back to the caller.
-pub fn synthesize_obj_alloc<F: ObjectFormat, I: Glue>() -> CompiledFunction {
+pub(crate) fn synthesize_obj_alloc<F: ObjectFormat, I: Glue>() -> CompiledFunction {
     hand_written(
         [F::SYMBOL_PREFIX, "__torajs_obj_alloc"].concat(),
         I::tail_jump([F::SYMBOL_PREFIX, "__torajs_malloc"].concat()),

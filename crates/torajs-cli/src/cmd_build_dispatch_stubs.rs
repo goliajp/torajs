@@ -212,7 +212,7 @@ pub(crate) fn regexp_world_stubs<F: ObjectFormat, I: Glue>(
 pub(crate) fn append_absent_settle_stub<F: ObjectFormat, I: Glue>(
     funcs: &mut Vec<CompiledFunction>,
     module: &Module,
-    unit: &[crate::cmd_build_units::PlacedFacts],
+    unit: &[torajs_unit_build::back::units::PlacedFacts],
 ) {
     let bit = i32::from(torajs_rc::flags::FLAG_OBJ_ABSENT_FIELD) << 16;
     let mints = module.funcs.iter().flat_map(|f| &f.blocks).any(|b| {

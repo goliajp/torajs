@@ -1,4 +1,4 @@
-//! Compiling a program's SSA functions for the link (`super`).
+//! Compiling a program's SSA functions for the link.
 
 use std::sync::Arc;
 
@@ -8,13 +8,13 @@ use torajs_codegen::isa::Complete;
 use torajs_core::ssa::{FuncId, Module};
 use torajs_link::format::ObjectFormat;
 use torajs_link::link_config::UserLoops;
-use torajs_unit_build::back::extern_relocs::{respell_runtime_literals, rewrite_extern_relocs};
-use torajs_unit_build::back::glue::Glue;
-use torajs_unit_build::back::synthesize::{
+
+use super::extern_relocs::{respell_runtime_literals, rewrite_extern_relocs};
+use super::glue::Glue;
+use super::synthesize::{
     USER_MAIN_SYM, synthesize_main_argv_wrapper, synthesize_obj_alloc, synthesize_obj_drop_sized,
 };
-
-use crate::cmd_build_units::Placed;
+use super::units::Placed;
 
 /// Compile each SSA function to `I`'s machine code + per-fn reloc table.
 ///
@@ -35,7 +35,7 @@ use crate::cmd_build_units::Placed;
 /// so the link layer resolves through the archive symbol table
 /// (`___torajs_*` with Apple's `_` prefix). Mirrors how LLVM/clang
 /// distinguishes external declarations from internal definitions.
-pub(super) fn compile_module_funcs<F: ObjectFormat, I: Complete + Glue>(
+pub fn compile_module_funcs<F: ObjectFormat, I: Complete + Glue>(
     ssa_module: &Module,
     isa: torajs_target::Isa,
 ) -> (Vec<CompiledFunction>, Arc<UserLoops>, Placed) {
@@ -60,7 +60,7 @@ pub(super) fn compile_module_funcs<F: ObjectFormat, I: Complete + Glue>(
             } else {
                 let (cf, loops) = match I::compile_module_function(f, FuncId(i as u32), &facts) {
                     Ok(compiled) => compiled,
-                    // the exit-3 contract of the front half (cmd_build_lower);
+                    // the exit-3 contract of the front half (`crate::front`);
                     // a target that emits every function has no such arm
                     Err(e) => {
                         eprintln!("not yet supported: {} {e:?}", f.name);
@@ -74,7 +74,7 @@ pub(super) fn compile_module_funcs<F: ObjectFormat, I: Complete + Glue>(
             }
         })
         .collect::<Vec<_>>();
-    let placed = crate::cmd_build_units::place::<F>(ssa_module, isa, &mut funcs, &mut looped);
+    let placed = super::units::place::<F>(ssa_module, isa, &mut funcs, &mut looped);
     for fid in &ssa_module.kept_fns {
         funcs[fid.0 as usize].exported = true;
     }

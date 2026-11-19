@@ -31,12 +31,13 @@ use torajs_codegen::frame::FrameLayout;
 use torajs_codegen::reloc::{CallTarget, Reloc, RelocKind};
 use torajs_core::ssa::{Module, StringLiteral};
 use torajs_link::link_config::{UserDataGlobalEntry, UserFnNameEntry, UserStringEntry};
-use torajs_unit_build::class_cells::CELLS_ESCAPE;
-use torajs_unit_build::link_facts::{self, FnFacts};
-use torajs_unit_build::torajs_unit as fmt;
-use torajs_unit_build::torajs_unit::{
+use torajs_unit as fmt;
+use torajs_unit::{
     DataRow, FnNameRow, FunctionRow, RelocRow, RelocTargetRef, ScanFactRow, StringRow, UnitView,
 };
+
+use crate::class_cells::CELLS_ESCAPE;
+use crate::link_facts::{self, FnFacts};
 
 mod check;
 mod strings;
@@ -47,7 +48,7 @@ use strings::Strings;
 
 /// What placing a unit adds to the program's tables besides functions.
 #[derive(Default)]
-pub(crate) struct Placed {
+pub struct Placed {
     pub strings: Vec<UserStringEntry>,
     pub data_globals: Vec<UserDataGlobalEntry>,
     pub fn_names: Vec<UserFnNameEntry>,
@@ -57,7 +58,7 @@ pub(crate) struct Placed {
 }
 
 /// The judgment facts of one placed function of the unit.
-pub(crate) struct PlacedFacts {
+pub struct PlacedFacts {
     pub slot: usize,
     pub symbol: String,
     pub facts: FnFacts,
@@ -140,7 +141,7 @@ pub(crate) fn place<F: torajs_link::format::ObjectFormat>(
 /// the unit `module` links that the program places (the unit's
 /// [`CELLS_ESCAPE`] fact);
 /// true without a unit.
-pub(crate) fn unit_cells_private(module: &Module) -> bool {
+pub fn unit_cells_private(module: &Module) -> bool {
     let Some(bytes) = &module.linked_unit else {
         return true;
     };

@@ -12,7 +12,7 @@ use torajs_link::format::{MachO, ObjectFormat};
 /// the code generator names by a constant of its own: those come in
 /// Mach-O's spelling (`torajs_core::ssa::RUNTIME_SYMBOLS`,
 /// `torajs_codegen::RUNTIME_SYMBOLS`). Nothing to do for Mach-O.
-pub fn respell_runtime_literals<F: ObjectFormat>(
+pub(crate) fn respell_runtime_literals<F: ObjectFormat>(
     compiled: &mut [torajs_codegen::CompiledFunction],
 ) {
     if F::SYMBOL_PREFIX == MachO::SYMBOL_PREFIX {
@@ -49,7 +49,7 @@ pub fn respell_runtime_literals<F: ObjectFormat>(
 /// treatment — FnAddr of an extern becomes an external sym ref. A call
 /// to a bound `__vd_` declaration is first pointed at its body
 /// ([`bind_vd_calls`]).
-pub fn rewrite_extern_relocs<F: ObjectFormat>(
+pub(crate) fn rewrite_extern_relocs<F: ObjectFormat>(
     compiled: &mut [torajs_codegen::CompiledFunction],
     module: &torajs_core::ssa::Module,
 ) {

@@ -10,11 +10,10 @@ use std::collections::HashMap;
 
 use torajs_core::ssa::{FuncId, InstKind, Module, Operand, ShapeTables, Type, type_text};
 use torajs_link::format::{Elf64, MachO, ObjectFormat, Pe};
-use torajs_unit_build::emit_sigs::ssa_face;
-use torajs_unit_build::torajs_unit as fmt;
-use torajs_unit_build::torajs_unit::{
-    ClassRow, FieldRow, FunctionRow, SignatureRow, TypeListRow, TypeRow, UnitView,
-};
+use torajs_unit as fmt;
+use torajs_unit::{ClassRow, FieldRow, FunctionRow, SignatureRow, TypeListRow, TypeRow, UnitView};
+
+use crate::emit_sigs::ssa_face;
 
 /// Check `view` against `module`, linked for `F` and `isa`; `slots`
 /// says where each of the unit's functions lands.
