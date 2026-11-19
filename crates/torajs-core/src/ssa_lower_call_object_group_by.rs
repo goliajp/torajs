@@ -64,7 +64,9 @@ pub(crate) fn try_lower(
             );
             Operand::Value(as_any)
         }
-        other => panic!("ssa-lower: unsupported items shape for Object.groupBy: {other:?}"),
+        _ => {
+            crate::unsupported::unsupported("Object.groupBy over a non-array iterable".to_string())
+        }
     };
     // cb — box to Any. A borrow-shape callee needs +1 (the caller
     // still holds the binding); an owned temp transfers. Same

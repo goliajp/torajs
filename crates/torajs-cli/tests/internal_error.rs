@@ -32,3 +32,46 @@ fn a_panic_is_an_internal_error_with_its_location() {
         "{first}"
     );
 }
+
+/// `tr run` and `tr build` over `src` both end with exit 3 and the
+/// first stderr line `not yet supported: <feature>`.
+fn not_supported_yet(tag: &str, src: &str, feature: &str) {
+    let dir = std::env::temp_dir().join(format!("tr-nys-{tag}-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let file = dir.join("main.ts");
+    std::fs::write(&file, src).unwrap();
+    let bin = dir.join("out");
+    let runs: [Vec<&str>; 2] = [
+        vec!["run", file.to_str().unwrap()],
+        vec!["build", file.to_str().unwrap(), "-o", bin.to_str().unwrap()],
+    ];
+    for args in runs {
+        let out = tr(&args);
+        let first = first_line(&out);
+        assert_eq!(out.status.code(), Some(3), "{tag} {args:?}: {first}");
+        assert_eq!(
+            first,
+            format!("not yet supported: {feature}"),
+            "{tag} {args:?}"
+        );
+    }
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+#[test]
+fn object_group_by_over_a_string_is_not_supported_yet() {
+    let src = "console.log(Object.groupBy(\"abc\", (c) => c));\n";
+    not_supported_yet("ogb", src, "Object.groupBy over a non-array iterable");
+}
+
+#[test]
+fn map_group_by_over_a_string_is_not_supported_yet() {
+    let src = "console.log(Map.groupBy(\"abc\", (c) => c));\n";
+    not_supported_yet("mgb", src, "Map.groupBy over a non-array iterable");
+}
+
+#[test]
+fn the_proxy_constructor_read_as_a_value_is_not_supported_yet() {
+    let src = "console.log(typeof Proxy.revocable);\n";
+    not_supported_yet("proxy", src, "the Proxy constructor read as a value");
+}
