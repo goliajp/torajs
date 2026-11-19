@@ -27,6 +27,9 @@ pub(crate) struct Case {
 /// declare a non-zero exit status, e.g. `// exit-code: 1`.
 const EXIT_MARKER: &str = "exit-code:";
 
+/// The status tr exits with when the compiler panics.
+const INTERNAL_ERROR_EXIT: i32 = 70;
+
 /// The marker a case writes in the same block when it ends on purpose
 /// with a status bun does not, followed by the spec clause it rests on,
 /// e.g. `// bun-differs: ECMA-262 §16.1.7 early errors`.
@@ -144,10 +147,14 @@ fn file_name(p: &Path, part: fn(&Path) -> Option<&std::ffi::OsStr>) -> String {
 /// when it declares none. Only the block of `//` lines the file starts
 /// with is read, so a program that merely prints the marker does not
 /// declare anything; a marker that does not parse is an error rather
-/// than a silent 0.
+/// than a silent 0. 70 is the status tr ends with on an internal
+/// error, so a case declaring it would pass on a compiler panic.
 fn declared_exit(text: &str) -> Result<i32, String> {
     if let Some(rest) = leading_marker(text, EXIT_MARKER) {
         return match rest.trim().parse::<i32>() {
+            Ok(INTERNAL_ERROR_EXIT) => Err(format!(
+                "`{EXIT_MARKER}` {INTERNAL_ERROR_EXIT} is tr's internal error exit; a case cannot expect it"
+            )),
             Ok(code) if (0..=255).contains(&code) => Ok(code),
             _ => Err(format!(
                 "`{EXIT_MARKER}` expects 0..=255, got `{}`",
@@ -249,6 +256,13 @@ mod tests {
     fn rejects_a_marker_that_does_not_parse() {
         assert!(declared_exit("// exit-code: one\n").is_err());
         assert!(declared_exit("// exit-code: 256\n").is_err());
+    }
+
+    #[test]
+    fn refuses_a_case_that_expects_the_internal_error_exit() {
+        let err = declared_exit("// a case\n// exit-code: 70\nthrow 1;\n").unwrap_err();
+        assert!(err.contains("internal error"), "{err}");
+        assert_eq!(declared_exit("// exit-code: 71\n"), Ok(71));
     }
 
     #[test]
