@@ -133,7 +133,7 @@ pub(super) fn synthesize_derived_default_ctors(
                         let arg = if subst.is_empty() {
                             raw
                         } else {
-                            crate::check_type_ann_substitute::ann_substitute(&raw, &subst)
+                            crate::ast::type_ann::subst::ann_substitute(&raw, &subst)
                         };
                         (tp.clone(), arg)
                     })
@@ -145,9 +145,8 @@ pub(super) fn synthesize_derived_default_ctors(
                 if !subst.is_empty() {
                     for p in &mut ps {
                         if let Some(ann) = &p.type_ann {
-                            p.type_ann = Some(crate::check_type_ann_substitute::ann_substitute(
-                                ann, &subst,
-                            ));
+                            p.type_ann =
+                                Some(crate::ast::type_ann::subst::ann_substitute(ann, &subst));
                         }
                     }
                 }

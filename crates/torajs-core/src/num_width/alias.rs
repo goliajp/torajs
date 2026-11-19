@@ -268,7 +268,7 @@ impl<'a> Analysis<'a> {
             .collect();
         open.push(key.clone());
         for (fname, fann) in &fields {
-            let substituted = crate::ssa_lower::substitute_in_ann(fann, &subst);
+            let substituted = crate::ast::type_ann::subst::substitute_in_ann(fann, &subst);
             let fk = self.keys.field(self.keys.class(key), fname);
             self.alias_ann_union_in(fk, &substituted, open);
         }

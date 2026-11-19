@@ -22,7 +22,7 @@ use super::super::scalar_alias_spell::{finish_spelling, inline_ann, type_word_sp
 use super::super::{Ast, Expr, ExprId, NewDefaults, Stmt, TypeParamDecl};
 use super::Env;
 use crate::ast::type_ann::scan::split_top_pipe;
-use crate::check_type_ann_substitute::ann_substitute;
+use crate::ast::type_ann::subst::ann_substitute;
 
 /// A default naming its own declaration (a TypeScript error) would
 /// expand forever; past this depth a reference is left as written.

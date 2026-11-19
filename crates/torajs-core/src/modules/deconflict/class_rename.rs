@@ -189,9 +189,7 @@ impl AnnRewrite for ClassRename<'_> {
 
     fn rewrite(&self, ann: &str) -> Option<String> {
         let subst = [(self.old.to_string(), self.new.to_string())];
-        Some(crate::ssa_lower_generics_monomorph::substitute_in_ann(
-            ann, &subst,
-        ))
+        Some(crate::ast::type_ann::subst::substitute_in_ann(ann, &subst))
     }
 }
 

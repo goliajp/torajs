@@ -17,8 +17,8 @@ use super::infer_closure_params::infer_lit_ann;
 use super::infer_closure_params_helpers::seed_container_arg_hints;
 use super::scalar_alias_spell::type_words;
 use super::{Ast, Expr, ExprId, Stmt};
+use crate::ast::type_ann::subst::substitute_in_ann;
 use crate::num_width::{fn_type_canon, split_fn_type};
-use crate::ssa_lower_generics_monomorph::substitute_in_ann;
 
 /// A param whose annotation is exactly one bare typevar name and
 /// whose arg is a literal shape pins that typevar to the literal's
@@ -162,7 +162,7 @@ fn bound_type_params(ast: &Ast) -> HashSet<&str> {
 /// True when `ann` contains any of `words` as a whole word, read the
 /// way `substitute_in_ann` reads them (`__Gen%T` mentions no `T`).
 pub(super) fn mentions_any_word(ann: &str, words: &[String]) -> bool {
-    crate::check_type_ann_substitute::ann_words(ann).any(|(_, w)| words.iter().any(|x| x == w))
+    crate::ast::type_ann::subst::ann_words(ann).any(|(_, w)| words.iter().any(|x| x == w))
 }
 
 /// Where the user-fn hint arm writes: full (params + return) seeds,

@@ -1,9 +1,7 @@
 //! Word-boundary substitution on a type-annotation string —
 //! `ann_substitute` helper used by `resolve_type_ann_full` to plug
-//! concrete type-arg strings into a generic alias body. Extracted
-//! from `check_type_ann.rs` to keep that file under the 500-prod-LOC
-//! file-size hard limit (`rules/common/file-size.md`). Pure
-//! mechanical pull, no semantic change.
+//! concrete type-arg strings into a generic alias body, and the
+//! lowering's `substitute_in_ann` that forwards to it.
 
 use crate::ast::desugar_names::is_name_char;
 
@@ -44,6 +42,16 @@ pub(crate) fn ann_substitute(ann: &str, subst: &[(String, String)]) -> String {
         }
     }
     out
+}
+
+/// Replace bare-word occurrences of each `from` token with `to` inside an
+/// annotation string, words read as `ann_words` reads them (`%`
+/// included, so `__Gen%T` keeps its `T`). Used by
+/// `monomorphize_generics` to rewrite a generic FnDecl's type annotations
+/// into a concrete specialization (e.g. `T` → `number`, `T[]` →
+/// `number[]`, `__fn(T)->T` → `__fn(number)->(number)`).
+pub(crate) fn substitute_in_ann(ann: &str, subst: &[(String, String)]) -> String {
+    ann_substitute(ann, subst)
 }
 
 #[cfg(test)]

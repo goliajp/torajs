@@ -51,9 +51,7 @@ pub(crate) fn substitute_typevars(ty: &Type, subst: &HashMap<String, Type>) -> T
                 .iter()
                 .map(|(k, v)| (k.clone(), crate::check_type_to_ann::type_to_ann(v)))
                 .collect();
-            Type::ClassRef(crate::ssa_lower_generics_monomorph::substitute_in_ann(
-                name, &pairs,
-            ))
+            Type::ClassRef(crate::ast::type_ann::subst::substitute_in_ann(name, &pairs))
         }
         other => other.clone(),
     }

@@ -4,7 +4,7 @@
 use std::collections::HashMap;
 
 use crate::ast::ExprId;
-use crate::check_type_ann_substitute::ann_substitute;
+use crate::ast::type_ann::subst::ann_substitute;
 
 /// One entry of a type-parameter list. `constraint` and `default` are
 /// annotation strings in the parser's encoding; the modifiers are kept

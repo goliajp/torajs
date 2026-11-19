@@ -46,13 +46,12 @@ pub(crate) mod spans;
 mod unreached_closures;
 mod unvisited_shells;
 
+use crate::ast::type_ann::subst::substitute_in_ann;
 use crate::ast::{Ast, ExprId, Param, Stmt};
 use crate::check::{Checker, Type, substitute_typevars};
 use crate::check_monomorph_vtable_seed as vtable_seed;
 use crate::check_type_of_call_generic_ident::rederived_ret::rederived_ret;
-use crate::ssa_lower_generics_monomorph::{
-    Generics, collect_generics, substitute_in_ann, substitute_in_stmt,
-};
+use crate::ssa_lower_generics_monomorph::{Generics, collect_generics, substitute_in_stmt};
 pub(crate) use seed::{seed_records, spec_params_env};
 
 /// Monomorphization products carried to the lowerer through

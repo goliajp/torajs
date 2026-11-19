@@ -24,9 +24,10 @@
 
 use std::collections::{HashMap, VecDeque};
 
+use crate::ast::type_ann::subst::substitute_in_ann;
 use crate::ast::{Ast, Expr, ExprId, Stmt};
 use crate::check::Checker;
-use crate::ssa_lower_generics_monomorph::{substitute_in_ann, substitute_in_stmt};
+use crate::ssa_lower_generics_monomorph::substitute_in_stmt;
 
 mod prune;
 pub(crate) use prune::prune_unresolved_captures;

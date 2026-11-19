@@ -10,8 +10,8 @@
 use crate::ast::PropKey;
 use std::collections::{HashMap, HashSet};
 
+use crate::ast::type_ann::subst::ann_substitute;
 use crate::check::{GenericAliasMap, Type};
-use crate::check_type_ann_substitute::ann_substitute;
 
 use super::resolve_type_ann_inner;
 use crate::ast::type_ann::scan::split_top_pipe;

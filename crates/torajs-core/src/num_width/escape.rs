@@ -232,7 +232,12 @@ impl<'a> Analysis<'a> {
         Some(
             fields
                 .iter()
-                .map(|(f, a)| (f.clone(), crate::ssa_lower::substitute_in_ann(a, &subst)))
+                .map(|(f, a)| {
+                    (
+                        f.clone(),
+                        crate::ast::type_ann::subst::substitute_in_ann(a, &subst),
+                    )
+                })
                 .collect(),
         )
     }

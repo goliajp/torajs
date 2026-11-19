@@ -120,7 +120,7 @@ fn compute_full_fields(
                         combined.extend(pfields.iter().map(|(n, t)| {
                             (
                                 n.clone(),
-                                crate::check_type_ann_substitute::ann_substitute(t, &subst),
+                                crate::ast::type_ann::subst::ann_substitute(t, &subst),
                             )
                         }));
                     }
