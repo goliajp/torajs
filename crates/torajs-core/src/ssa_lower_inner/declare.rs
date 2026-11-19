@@ -73,8 +73,9 @@ pub(super) fn declare_intrinsic_batches(
 /// The kernels behind `crypto`, `process.env`, the host-asking
 /// `process` members, the built-in `os`, `child_process` and
 /// `util/types` modules, the text codec classes, `atob` / `btoa`, the
-/// timer globals and `crypto.subtle`, each declared only where the program names one of its
-/// callees: a declaration takes a module function index that later
+/// timer globals, `crypto.subtle` and the compression stream classes,
+/// each declared only where the program names one of its callees: a
+/// declaration takes a module function index that later
 /// symbol names spell. One walk over the expressions answers them all,
 /// and whether the program calls a String method that can take a
 /// substring view argument (the answer); the declaration order is fixed
@@ -130,6 +131,7 @@ fn declare_host_kernels(
             base64::ATOB_VALID | base64::ATOB => used.atob = true,
             n if url::is_kernel(n) => used.url = true,
             n if used.subtle.mark(n) => {}
+            n if used.flate.mark(n) => {}
             n if net::is_kernel(n) => used.net = true,
             crate::ssa_lower_call_class_synth::fetch::ABORTABLE
             | crate::ssa_lower_call_class_synth::fetch::ABORT
@@ -171,6 +173,7 @@ struct HostKernels {
     global_this: bool,
     subtle: crate::ssa_lower_call_class_synth::subtle::Groups,
     import_meta: bool,
+    flate: crate::ssa_lower_call_class_synth::flate::Groups,
     // not a group: a call of a String method that can take a substring
     // view argument, whose `_v` twins the caller declares
     twins: bool,
@@ -185,7 +188,7 @@ impl HostKernels {
         fn_table: &mut crate::ssa::FnTable,
     ) {
         use crate::ssa_lower_call_class_synth::{
-            base64, blob, child_process, clone_kernels, crypto, net, os, process_env, procx,
+            base64, blob, child_process, clone_kernels, crypto, flate, net, os, process_env, procx,
             subtle, text_codec, url, util_types,
         };
         if self.crypto {
@@ -252,5 +255,6 @@ impl HostKernels {
         if self.import_meta {
             crate::ssa_lower_call_class_synth::import_meta::declare(module, fn_table);
         }
+        flate::declare(module, fn_table, self.flate);
     }
 }

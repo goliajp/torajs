@@ -598,6 +598,15 @@ name = "torajs-flate"
 version = "0.1.0"
 
 [[package]]
+name = "torajs-flate-rt"
+version = "0.1.0"
+dependencies = [
+ "torajs-anyvalue",
+ "torajs-buffer",
+ "torajs-flate",
+]
+
+[[package]]
 name = "torajs-fmt"
 version = "0.1.0"
 

@@ -132,6 +132,11 @@ pub(super) fn synthetic_kernel_raises(name: &str, args: &[ExprId]) -> bool {
     if crate::ssa_lower_call_class_synth::subtle::raises(name) {
         return true;
     }
+    // the compression stream kernels record a TypeError for a chunk that
+    // is no BufferSource and for malformed compressed data
+    if crate::ssa_lower_call_class_synth::flate::raises(name) {
+        return true;
+    }
     // The parser's synthetic relational calls
     // throw: `in` records a §13.10.1 step-5 TypeError on a
     // non-Object rhs, and the `#x in o` brand check does the

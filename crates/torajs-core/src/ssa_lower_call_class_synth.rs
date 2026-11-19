@@ -53,6 +53,7 @@ mod class_ref;
 pub(crate) mod clone_kernels;
 pub(crate) mod crypto;
 pub(crate) mod fetch;
+pub(crate) mod flate;
 pub(crate) mod import_meta;
 pub(crate) mod net;
 pub(crate) mod next_tick;
@@ -160,6 +161,7 @@ pub(crate) fn try_lower(
         n if net::is_kernel(n) => net::try_lower(ctx, n, args),
         n if text_codec::is_kernel(n) => text_codec::try_lower(ctx, n, args),
         n if subtle::is_kernel(n) => subtle::try_lower(ctx, n, args),
+        n if flate::is_kernel(n) => flate::try_lower(ctx, n, args),
         // RFC 20260820-ctor-return-override — the §10.2.2 step 13
         // family lives in the `_ctorret` sibling.
         n if n.starts_with("__torajs_ctor_ret_") || n == crate::ast::new_target_param::REGISTER => {

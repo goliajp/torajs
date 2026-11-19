@@ -69,6 +69,7 @@ members = [
     "crates/torajs-url-rt",
     "crates/torajs-text-codec",
     "crates/torajs-subtle",
+    "crates/torajs-flate-rt",
     "crates/torajs-text-legacy",
     "crates/torajs-blob-rt",
     "crates/torajs-net-rt",
