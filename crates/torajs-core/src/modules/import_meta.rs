@@ -36,6 +36,7 @@ pub(crate) fn spelled_since(ast: &Ast, from: usize) -> bool {
 
 /// [`bind`] for the program's entry, before anything else joins its
 /// arena; a program read from stdin is the module [`symbol::STDIN`].
+/// Each walk's keys start with the entry's ([`entry_keys`]).
 pub(super) fn bind_entry(
     ast: &mut Ast,
     base_dir: &Path,
@@ -43,9 +44,36 @@ pub(super) fn bind_entry(
 ) -> Result<(), String> {
     let module = || entry_module(base_dir, entry);
     let mut stmts = std::mem::take(&mut ast.stmts);
-    let bound = bind(ast, 0..ast.exprs.len(), &mut stmts, module, true);
+    let mut first = symbol::Keys::default();
+    let bound = bind(
+        ast,
+        0..ast.exprs.len(),
+        &mut stmts,
+        module,
+        &mut first,
+        true,
+    );
     ast.stmts = stmts;
     bound
+}
+
+/// The accessor keys a walk starts from: the entry's taken first when
+/// the program spells `import.meta` ([`bind_entry`] already bound it).
+/// Two modules on one key would declare two accessors of one name in
+/// the flattened program, the later silently replacing the earlier, so
+/// [`bind`] refuses the second; one module loaded again (another
+/// request shape, another walk) keeps its key.
+pub(super) fn entry_keys(
+    ast: &Ast,
+    base_dir: &Path,
+    entry: Option<&Path>,
+) -> Result<symbol::Keys, String> {
+    let mut keys = symbol::Keys::default();
+    if ast.import_meta_present {
+        let (_, identity) = entry_module(base_dir, entry)?;
+        keys.claim(&identity)?;
+    }
+    Ok(keys)
 }
 
 /// The entry's path and identity. A program read from stdin has no
@@ -81,9 +109,8 @@ pub(super) fn identity(module: &Path, base_dir: &Path) -> Result<String, String>
 }
 
 /// The accessor's name and the name of the binding that holds its
-/// object, both keyed on the module's identity.
-fn accessor_names(identity: &str) -> (String, String) {
-    let key = symbol::ModuleKey::of(identity);
+/// object, both from the module's key.
+fn accessor_names(key: &symbol::ModuleKey) -> (String, String) {
     (key.ident(ACCESSOR), key.ident(OBJECT))
 }
 
@@ -93,13 +120,15 @@ const OBJECT: &str = "import_meta_object";
 
 /// Give the module whose path and identity `module()` answers, whose
 /// expressions are `exprs` and whose statements are `stmts`, its own
-/// `import.meta`, when it spells one. `main` holds for the program's
-/// entry.
+/// `import.meta`, when it spells one; refused when another module in
+/// `keys` already holds the module's key. `main` holds for the
+/// program's entry.
 pub(super) fn bind(
     ast: &mut Ast,
     exprs: Range<usize>,
     stmts: &mut Vec<Stmt>,
     module: impl FnOnce() -> Result<(PathBuf, String), String>,
+    keys: &mut symbol::Keys,
     main: bool,
 ) -> Result<(), String> {
     if !ast.import_meta_present {
@@ -114,7 +143,10 @@ pub(super) fn bind(
     // one name per module file: every walk of the module reaches the
     // same accessor
     let (module, identity) = module()?;
-    let (name, object) = accessor_names(&identity);
+    let key = keys
+        .claim(&identity)
+        .map_err(|e| format!("import.meta: {e}"))?;
+    let (name, object) = accessor_names(&key);
     for i in sites {
         ast.exprs[i] = Expr::Ident(name.clone());
     }
@@ -211,7 +243,14 @@ mod tests {
         let got = bound_name(|ast| {
             let mut stmts = Vec::new();
             let module = || Ok((lib.clone(), identity(&lib, base)?));
-            bind(ast, 0..1, &mut stmts, module, false)
+            bind(
+                ast,
+                0..1,
+                &mut stmts,
+                module,
+                &mut Default::default(),
+                false,
+            )
         });
         let id = symbol::file_identity(&lib, base).unwrap();
         assert_eq!(got, shared_name(&id));
@@ -231,7 +270,10 @@ mod tests {
         )
         .unwrap();
         assert_eq!(a, b);
-        assert_eq!(accessor_names(&a), accessor_names(&b));
+        assert_eq!(
+            accessor_names(&symbol::ModuleKey::of(&a)),
+            accessor_names(&symbol::ModuleKey::of(&b))
+        );
     }
 
     #[test]
@@ -244,12 +286,47 @@ mod tests {
         assert_eq!(id("node:fs"), symbol::builtin_identity("fs"));
         assert_eq!(entry_module(base, None).unwrap().1, symbol::STDIN);
         assert_eq!(
-            accessor_names("./main.ts"),
+            accessor_names(&symbol::ModuleKey::of("./main.ts")),
             (
                 "__tmi$main$c27f06f4fc12880b$import_meta".to_string(),
                 "__tmi$main$c27f06f4fc12880b$import_meta_object".to_string()
             )
         );
+    }
+
+    #[test]
+    fn a_walk_s_keys_admit_the_entry_again() {
+        let mut ast = Ast::default();
+        let base = Path::new(BASE);
+        let entry = base.join("main.ts");
+        assert_eq!(
+            entry_keys(&ast, base, Some(&entry))
+                .unwrap()
+                .claim("./b.ts"),
+            Ok(symbol::ModuleKey::of("./b.ts"))
+        );
+        ast.import_meta_present = true;
+        let mut keys = entry_keys(&ast, base, Some(&entry)).unwrap();
+        assert!(keys.claim("./main.ts").is_ok());
+        assert!(keys.claim("./lib/a.ts").is_ok());
+    }
+
+    #[test]
+    fn a_taken_key_refuses_a_second_module_at_bind() {
+        let base = Path::new(BASE);
+        let mut keys = symbol::Keys::default();
+        let mut run = |path: &str, identity: &str| {
+            let mut ast = Ast {
+                import_meta_present: true,
+                ..Ast::default()
+            };
+            ast.exprs.push(Expr::Ident(IMPORT_META.to_string()));
+            let module = || Ok((base.join(path), identity.to_string()));
+            bind(&mut ast, 0..1, &mut Vec::new(), module, &mut keys, false)
+        };
+        assert_eq!(run("a.ts", "./a.ts"), Ok(()));
+        assert_eq!(run("a.ts", "./a.ts"), Ok(()));
+        assert_eq!(run("b.ts", "./b.ts"), Ok(()));
     }
 
     #[cfg(unix)]

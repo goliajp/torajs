@@ -132,6 +132,7 @@ impl ResolveState {
             &mut self.closure_paths,
             &mut self.closure_files,
             &mut self.declared_faces,
+            &mut self.meta_keys,
         )?;
         if super::load_builtin::is_builtin(path) {
             self.builtin_exprs.push(loaded.1..ast.exprs.len());
@@ -145,7 +146,10 @@ impl ResolveState {
 /// recording it for the compile-closure cache key; answers the
 /// drained lib section, the arena offset its expressions start at,
 /// and the directory its own imports resolve against. `declaration` is
-/// the module's declaration file.
+/// the module's declaration file; `meta_keys` the `import.meta`
+/// accessor keys the walk has handed out.
+// the module's own fields plus the resolver tables it adds to
+#[allow(clippy::too_many_arguments)]
 pub(super) fn load_lib_section(
     ast: &mut Ast,
     target_path: &Path,
@@ -154,6 +158,7 @@ pub(super) fn load_lib_section(
     closure_paths: &mut HashSet<PathBuf>,
     closure_files: &mut Vec<(PathBuf, Vec<u8>)>,
     declared_faces: &mut HashMap<PathBuf, super::declaration::Faces>,
+    meta_keys: &mut super::symbol::Keys,
 ) -> Result<(Vec<Stmt>, usize, PathBuf, deconflict::LibTableDelta), String> {
     if let Some(loaded) =
         super::load_text::load_text_section(ast, target_path, closure_paths, closure_files)
@@ -231,6 +236,7 @@ pub(super) fn load_lib_section(
             let id = super::import_meta::identity(target_path, base_dir)?;
             Ok((target_path.to_path_buf(), id))
         },
+        meta_keys,
         false,
     )
     .map_err(|e| format!("import {}: {e}", target_path.display()))?;

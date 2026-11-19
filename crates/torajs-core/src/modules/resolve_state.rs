@@ -109,6 +109,9 @@ pub(super) struct ResolveState {
     pub(super) undeclared: HashSet<PathBuf>,
     /// The module last walked, the entry at first.
     pub(super) walked: super::work_item::Requester,
+    /// The `import.meta` accessor keys this walk handed out, the
+    /// entry's first (`import_meta::entry_keys`).
+    pub(super) meta_keys: super::symbol::Keys,
 }
 
 impl ResolveState {
@@ -168,6 +171,7 @@ impl ResolveState {
             defer: Default::default(),
             cjs: Default::default(),
             type_aliases: entry_type_aliases(ast, base_dir, conditions),
+            meta_keys: Default::default(),
         }
     }
 }

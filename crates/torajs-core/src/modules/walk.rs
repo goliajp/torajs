@@ -23,6 +23,7 @@ pub(super) fn walk(
 ) -> Result<Option<(assemble::Walked, bool)>, String> {
     tsconfig::reset();
     let mut st = resolve_state::ResolveState::new(ast, base_dir, entry, conditions, dyn_off);
+    st.meta_keys = super::import_meta::entry_keys(ast, base_dir, entry)?;
     (st.cjs).begin(ast, sites, base_dir, (entry, conditions), &mut st.work);
     let (entry_seed, dyn_table) = seed_requests(
         ast,
