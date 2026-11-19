@@ -88,35 +88,11 @@ pub(crate) fn lower(
         crate::entry::print_warning(w, input);
     }
 
-    // ssa_lower panics on unsupported AST shapes; surface them as the
-    // exit-3 "not yet supported" contract the bench harness keys on.
-    // The workspace release profile is `panic = "abort"`, so the
-    // catch_unwind below never sees the payload there — the hook is
-    // the only place the message can surface, and exiting from it
-    // (instead of falling through to abort) preserves both the
-    // message and the exit code. Pre-fix the hook was empty: every
-    // lower reject was a silent SIGABRT with zero output, and the
-    // harness misclassified skips as real failures.
-    let prev_hook = std::panic::take_hook();
-    std::panic::set_hook(Box::new(|info| {
-        let msg = if let Some(s) = info.payload().downcast_ref::<&str>() {
-            (*s).to_string()
-        } else if let Some(s) = info.payload().downcast_ref::<String>() {
-            s.clone()
-        } else {
-            "ssa_lower panicked".to_string()
-        };
-        eprintln!("not yet supported: {msg}");
-        std::process::exit(3);
-    }));
-    let lower_result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-        ssa_lower::lower_with_arity(&ast, &artifacts, target)
-    }));
-    std::panic::set_hook(prev_hook);
+    // a panic below is reported and exits from the process-wide hook
+    // (`panic_report`), here as anywhere else in the compiler
+    let module = ssa_lower::lower_with_arity(&ast, &artifacts, target);
     t.tick("ssa_lower");
-    // Unreachable under panic=abort (the hook exits first) and a pure
-    // backstop under panic=unwind — the hook already printed.
-    lower_result.map_err(|_| ExitCode::from(3))
+    Ok(module)
 }
 
 /// Parse, desugar and check `src`, the desugar seeded with the

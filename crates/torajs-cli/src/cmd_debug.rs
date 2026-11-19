@@ -25,6 +25,11 @@ pub(crate) fn run_debug(args: &[String]) -> ExitCode {
     if args.first().is_some_and(|a| a == "unit-diff") {
         return crate::cmd_debug_unit_diff::run(&args[1..]);
     }
+    // a fixed panic outside any compile stage: the known-positive
+    // probe for how tr reports an internal error
+    if args.first().is_some_and(|a| a == "internal-error") {
+        panic!("tr debug internal-error: deliberate panic");
+    }
     let mut input: Option<&str> = None;
     let mut extra: Vec<&String> = Vec::new();
     let mut after_dashdash = false;

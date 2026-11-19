@@ -727,3 +727,4 @@ pub(crate) mod ssa_lower_undef_f64_source;
 pub mod ssa_lower_while_push_fast;
 pub(crate) mod typed_census;
 pub(crate) mod undef_f64_fields;
+pub mod unsupported;
