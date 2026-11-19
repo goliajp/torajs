@@ -96,7 +96,7 @@ fn asserted_kind(ast: &Ast, types: &HashMap<ExprId, Type>, e: ExprId) -> Option<
     if !matches!(types.get(expr), Some(Type::Any)) {
         return None;
     }
-    let t = crate::check_type_ann::strip_nullish(ty_ann).trim();
+    let t = crate::ast::type_ann::nullish::strip_nullish(ty_ann).trim();
     Some(match t {
         "any" | "unknown" | "__nonnull__" | "const" => return None,
         "number" | "string" | "boolean" | "bigint" => "scalar",

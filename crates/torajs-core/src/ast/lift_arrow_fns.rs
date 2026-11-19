@@ -22,7 +22,7 @@
 //!     multiple ast.rs passes.
 
 use super::{Ast, Expr, Param, Stmt};
-use crate::check_type_ann::{nullish_marker, spell_nullish, strip_nullish};
+use crate::ast::type_ann::nullish::{nullish_marker, spell_nullish, strip_nullish};
 
 mod field_defaults;
 pub(crate) use field_defaults::{default_init_for_field, default_init_for_type};
@@ -268,7 +268,7 @@ pub(crate) fn is_fn_like_ann(s: &str) -> bool {
 /// `__inlobj(` (`implicit_generics_infer`). Each of the three was a
 /// separate SIGBUS before it was routed here.
 pub(crate) fn retag_field_fn_ann(ann: &str) -> String {
-    crate::check_type_ann::retag_opening(ann, "__fn(", "__cls(")
+    crate::ast::type_ann::nullish::retag_opening(ann, "__fn(", "__cls(")
 }
 
 /// Chunk 733 — fn-typed ARRAY annotation detector (`((n)=>n)[]` /

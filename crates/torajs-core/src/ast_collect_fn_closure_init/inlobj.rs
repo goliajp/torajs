@@ -23,7 +23,7 @@ pub(crate) fn parse_inlobj_field_anns(ann: &str) -> Option<BTreeMap<String, Stri
 /// (`check_type_ann::spell_member`).
 pub(crate) fn inlobj_fields(ann: &str) -> Option<Vec<(String, bool, String)>> {
     let t = ann.trim();
-    let t = crate::check_type_ann::nullish_marker(t)
+    let t = crate::ast::type_ann::nullish::nullish_marker(t)
         .map(|(_, r)| r)
         .and_then(|r| r.strip_suffix(')'))
         .unwrap_or(t);

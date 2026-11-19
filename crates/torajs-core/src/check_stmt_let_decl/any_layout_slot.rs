@@ -158,7 +158,7 @@ fn held_read(
     widened: bool,
 ) -> bool {
     let Some(ann) = ann else { return false };
-    let base = crate::check_type_ann::strip_nullish(ann).trim();
+    let base = crate::ast::type_ann::nullish::strip_nullish(ann).trim();
     let compiler_made = crate::ast::type_ann::scan::compiler_spelled(base)
         && !base.starts_with("__inlobj(")
         && !crate::ast::is_fn_like_ann(base);

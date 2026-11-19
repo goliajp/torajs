@@ -232,7 +232,7 @@ impl<'a> Parser<'a> {
         // the method's fn type
         if optional && matches!(self.peek(), Token::LParen | Token::Lt) {
             let ann = self.with_fn_type_params(Self::parse_method_shape_ann)?;
-            let ann = crate::check_type_ann::optional_ann(ann, true);
+            let ann = crate::ast::type_ann::nullish::optional_ann(ann, true);
             return Ok((name, ann));
         }
         match self.peek() {
@@ -246,11 +246,11 @@ impl<'a> Parser<'a> {
             }
         }
         let ty_raw = self.parse_type_ann()?;
-        if optional && !crate::check_type_ann::is_nullish_marker(&ty_raw) {
+        if optional && !crate::ast::type_ann::nullish::is_nullish_marker(&ty_raw) {
             let at = (owner.to_string(), name.clone());
             self.ast.optional_members.plain.insert(at);
         }
-        let ty = crate::check_type_ann::optional_ann(ty_raw, optional);
+        let ty = crate::ast::type_ann::nullish::optional_ann(ty_raw, optional);
         Ok((name, ty))
     }
 }

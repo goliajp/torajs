@@ -9,8 +9,9 @@
 //! so callers using `crate::check::type_to_ann` (the canonical
 //! import path) continue to work without churn.
 
+use crate::ast::type_ann::nullish::spell_nullish;
 use crate::check::Type;
-use crate::check_type_ann::{spell_member, spell_nullish};
+use crate::check_type_ann::spell_member;
 
 /// `<marker>(P1|...)->(R)` — the fn-type ann shape. `marker` picks the
 /// repr `parse_type` interns: `__fn` = `Type::FnSig` (bare ptr, direct

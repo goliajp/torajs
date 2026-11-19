@@ -11,18 +11,14 @@ pub(crate) mod generic_fn;
 pub(crate) use generic_fn::resolve_type_ann_open;
 mod literal;
 mod markers;
-mod nullish_marker;
 pub(crate) use dict::{ann_text, check_dict_sites, unknown_type};
 pub(crate) use generic::{expand_instantiation_full, grows_from};
 pub(crate) use literal::{
     literal_marker, member_row, precise_decl_fields, read_member, spell_member, widen_literal_types,
 };
-pub(crate) use nullish_marker::{
-    Nullish, add_nullish, contains_nullish_marker, is_nullish_marker, nullish_inner, nullish_key,
-    nullish_marker, optional_ann, retag_opening, spell_nullish, strip_nullish,
-};
 use std::collections::HashMap;
 
+use crate::ast::type_ann::nullish::{nullish_inner, nullish_marker};
 use crate::check::{GenericAliasMap, Type};
 
 /// The type an annotation denotes, as the value travels: a union

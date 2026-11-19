@@ -164,7 +164,7 @@ fn thunk_plan(target: &FnFace, formal_ps: &[String], formal_ret: &str) -> bool {
         if let Some(f) = formal_ps.get(i) {
             a == f || a == "any"
         } else {
-            a == "any" || crate::check_type_ann::is_nullish_marker(a)
+            a == "any" || crate::ast::type_ann::nullish::is_nullish_marker(a)
         }
     });
     let ret_safe = formal_ret == "void"

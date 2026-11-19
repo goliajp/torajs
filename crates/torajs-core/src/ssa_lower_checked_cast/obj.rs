@@ -27,8 +27,8 @@
 //! class rooted in an exotic builtin.
 
 use crate::ast::ExprId;
+use crate::ast::type_ann::nullish::strip_nullish;
 use crate::ast::type_ann::scan::compiler_spelled;
-use crate::check_type_ann::strip_nullish;
 use crate::ssa::{InstKind, Operand, StructId, Type};
 use crate::ssa_lower::LowerCtx;
 

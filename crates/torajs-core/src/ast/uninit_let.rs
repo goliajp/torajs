@@ -82,7 +82,7 @@ pub fn desugar_uninit_let(ast: &mut Ast) {
 pub(crate) fn no_init_type_ann(t: &str) -> String {
     match t {
         "any" | "undefined" | "null" => t.to_string(),
-        _ => crate::check_type_ann::add_nullish(t, crate::check_type_ann::Nullish::Undefined),
+        _ => crate::ast::type_ann::nullish::add_nullish(t, crate::check::Nullish::Undefined),
     }
 }
 

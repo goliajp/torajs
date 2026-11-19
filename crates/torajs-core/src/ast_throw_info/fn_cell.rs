@@ -45,7 +45,7 @@ fn closure_ann(ann: Option<&str>) -> bool {
     let Some(t) = ann.map(str::trim_start) else {
         return false;
     };
-    let t = crate::check_type_ann::nullish_marker(t)
+    let t = crate::ast::type_ann::nullish::nullish_marker(t)
         .map(|(_, r)| r)
         .unwrap_or(t);
     t.starts_with("__cls(")

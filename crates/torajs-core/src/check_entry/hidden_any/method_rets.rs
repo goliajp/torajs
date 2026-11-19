@@ -263,10 +263,10 @@ pub(super) fn retype(r: &mut Ast, fam: &Family) {
 /// becomes `__fn(P)->(any)` (`__cls(` keeps its spelling), under any
 /// nullish marker around it.
 pub(super) fn returning_any(ann: &str) -> Option<String> {
-    if let Some((n, inner)) = crate::check_type_ann::nullish_marker(ann)
+    if let Some((n, inner)) = crate::ast::type_ann::nullish::nullish_marker(ann)
         .and_then(|(n, r)| Some((n, r.strip_suffix(')')?)))
     {
-        return returning_any(inner).map(|a| crate::check_type_ann::spell_nullish(n, &a));
+        return returning_any(inner).map(|a| crate::ast::type_ann::nullish::spell_nullish(n, &a));
     }
     let head = ["__fn(", "__cls("]
         .into_iter()

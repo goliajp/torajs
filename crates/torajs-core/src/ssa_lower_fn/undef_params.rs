@@ -77,6 +77,6 @@ pub(crate) fn param_reads_undef(
     param: &str,
     type_ann: Option<&str>,
 ) -> bool {
-    type_ann.is_some_and(crate::check_type_ann::is_nullish_marker)
+    type_ann.is_some_and(crate::ast::type_ann::nullish::is_nullish_marker)
         || widths.param_takes_undef_sentinel(fn_name, param)
 }

@@ -122,7 +122,7 @@ impl LowerCtx<'_> {
     /// Whether this function's return annotation admits `undefined`
     /// (`string | undefined`).
     pub(crate) fn ret_ann_nullable(&self) -> bool {
-        (self.ret_ann.as_deref()).is_some_and(crate::check_type_ann::is_nullish_marker)
+        (self.ret_ann.as_deref()).is_some_and(crate::ast::type_ann::nullish::is_nullish_marker)
     }
 
     /// The checked cast of `op` (an `any` operand) into `target`, when

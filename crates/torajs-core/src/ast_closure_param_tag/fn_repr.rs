@@ -63,7 +63,7 @@ pub(crate) fn emit(fields: &[&str]) {
 /// with a nullish wrapper looked through; `None` for anything else.
 pub(crate) fn ann_repr(ann: Option<&str>) -> Option<bool> {
     let t = ann?.trim_start();
-    let t = crate::check_type_ann::nullish_marker(t).map_or(t, |(_, r)| r);
+    let t = crate::ast::type_ann::nullish::nullish_marker(t).map_or(t, |(_, r)| r);
     if crate::ast::is_fn_arr_ann(t) || has_rest(t) {
         None
     } else if is_cls(t) {

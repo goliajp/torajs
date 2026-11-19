@@ -36,7 +36,8 @@ impl crate::ssa_lower::LowerCtx<'_> {
             return None;
         }
         let ann = ty_ann.clone();
-        let admitting = crate::check_type_ann::add_nullish(&ann, crate::check::Nullish::Both);
+        let admitting =
+            crate::ast::type_ann::nullish::add_nullish(&ann, crate::check::Nullish::Both);
         use crate::ssa_lower_checked_cast::CastSlot;
         let v = match ty {
             Type::Obj(sid) if self.casts_obj_slot(&ann) => {

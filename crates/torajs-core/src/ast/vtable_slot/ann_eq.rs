@@ -11,9 +11,9 @@
 use std::cell::OnceCell;
 
 use crate::ast::Ast;
+use crate::ast::type_ann::nullish::nullish_marker;
 use crate::check::{Nullish, Type};
 use crate::check_pipeline::{TypeAliasTables, collect_type_alias_tables};
-use crate::check_type_ann::nullish_marker;
 
 pub(crate) struct AnnEq<'a> {
     ast: &'a Ast,

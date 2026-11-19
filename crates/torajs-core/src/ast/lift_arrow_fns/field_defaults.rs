@@ -115,7 +115,7 @@ pub(crate) fn default_init_for_field(
 /// A nullish field's seed: `null`, or `undefined` for one that admits no
 /// null (`f?: T`, `__undef(T)`).
 fn nullish_seed(ann: &str) -> Expr {
-    match crate::check_type_ann::nullish_marker(ann) {
+    match crate::ast::type_ann::nullish::nullish_marker(ann) {
         Some((n, _)) if !n.has_null() => Expr::Ident("undefined".into()),
         _ => Expr::Null,
     }
@@ -142,7 +142,7 @@ pub(crate) fn default_init_for_type(ann: &str) -> Expr {
         // T[] / a nullish T — typed zero / null (M5.2 inheritance follow-up).
         _ if ann.ends_with("[]") => Expr::Array(Vec::new()),
         // V3-05 — a nullish field's seed (`nullish_seed`).
-        _ if crate::check_type_ann::nullish_inner(ann).is_some() => nullish_seed(ann),
+        _ if crate::ast::type_ann::nullish::nullish_inner(ann).is_some() => nullish_seed(ann),
         // class W { m: Map<K,V>; } default → `new Map()` so SSA-lower intercepts
         // to __torajs_map_create; same for Set/WeakMap/WeakSet (bare or generic).
         _ if ann == "Map" || ann.starts_with("Map<") => ctor("Map"),

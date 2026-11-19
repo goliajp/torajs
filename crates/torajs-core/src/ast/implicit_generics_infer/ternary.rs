@@ -35,7 +35,7 @@ pub(super) fn ternary_ann(
             (else_b, &mut b)
         };
         let reads = matches!(exprs.get(branch.0 as usize), Some(Expr::Ident(n)) if *n == name);
-        if let Some(inner) = crate::check_type_ann::nullish_marker(ann)
+        if let Some(inner) = crate::ast::type_ann::nullish::nullish_marker(ann)
             .map(|(_, r)| r)
             .and_then(|r| r.strip_suffix(')'))
             .filter(|_| reads)
@@ -46,17 +46,18 @@ pub(super) fn ternary_ann(
     // a choice between two function values holds a closure cell on
     // either side, which the bare-function spelling `__fn(` would
     // misname; the sniff has no closure spelling for it
-    let bare_fn = crate::check_type_ann::nullish_marker(&a)
+    let bare_fn = crate::ast::type_ann::nullish::nullish_marker(&a)
         .map(|(_, r)| r)
         .unwrap_or(&a)
         .starts_with("__fn(");
     // the members a nullish marker admits do not set the two sides apart
     if a == b && !bare_fn {
         Some(a)
-    } else if crate::check_type_ann::nullish_key(&a) == crate::check_type_ann::nullish_key(&b)
+    } else if crate::ast::type_ann::nullish::nullish_key(&a)
+        == crate::ast::type_ann::nullish::nullish_key(&b)
         && !bare_fn
     {
-        Some(crate::check_type_ann::nullish_key(&a))
+        Some(crate::ast::type_ann::nullish::nullish_key(&a))
     } else {
         Some("any".into())
     }

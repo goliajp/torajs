@@ -2,7 +2,7 @@
 //! `T | undefined` and `T | null | undefined` with, and their readers
 //! and writers.
 
-pub(crate) use crate::check::Nullish;
+use crate::check::Nullish;
 
 /// Which nullish members `ann` admits and the text after the marker's
 /// opening parenthesis (closing parenthesis included), when `ann`

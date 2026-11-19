@@ -249,7 +249,7 @@ fn plan_root(
 /// an optional `x?: T` is spelled `__undef(T)`, and which nullish
 /// member a carrier admits does not set its type apart.
 fn same_ann(a: &Param, b: &Param) -> bool {
-    let key = |t: &str| crate::check_type_ann::nullish_key(&carrier_ann(t));
+    let key = |t: &str| crate::ast::type_ann::nullish::nullish_key(&carrier_ann(t));
     a.type_ann.as_deref().map(key) == b.type_ann.as_deref().map(key)
 }
 
@@ -257,7 +257,7 @@ fn same_ann(a: &Param, b: &Param) -> bool {
 fn carrier_ann(t: &str) -> String {
     match t.trim() {
         "any" => "any".to_string(),
-        t => crate::check_type_ann::add_nullish(t, crate::check_type_ann::Nullish::Undefined),
+        t => crate::ast::type_ann::nullish::add_nullish(t, crate::check::Nullish::Undefined),
     }
 }
 

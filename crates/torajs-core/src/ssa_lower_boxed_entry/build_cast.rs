@@ -42,7 +42,7 @@ pub(super) fn param_casts(
             else {
                 return None;
             };
-            let base = crate::check_type_ann::strip_nullish(ann.trim()).trim();
+            let base = crate::ast::type_ann::nullish::strip_nullish(ann.trim()).trim();
             if !tables.slot_class(base, sid) || !tables.casts_into(sid, ann) {
                 return None;
             }

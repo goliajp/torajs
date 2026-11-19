@@ -16,7 +16,7 @@ use std::collections::HashMap;
 use std::rc::Rc;
 
 use crate::ast::Ast;
-use crate::check_type_ann::strip_nullish;
+use crate::ast::type_ann::nullish::strip_nullish;
 use crate::ssa::{StructId, Type};
 use crate::ssa_lower_anon_stamp::AnonStampPoolCell;
 use anns::{field_anns, nullable, opt_node};

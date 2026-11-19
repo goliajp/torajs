@@ -352,7 +352,7 @@ fn retag_ret(ann: &mut String) {
     let tail = format!("->({ret})");
     let Some(head) = ann
         .strip_suffix(')')
-        .filter(|a| crate::check_type_ann::is_nullish_marker(a))
+        .filter(|a| crate::ast::type_ann::nullish::is_nullish_marker(a))
         .unwrap_or(ann)
         .strip_suffix(tail.as_str())
         .map(str::to_string)
@@ -361,7 +361,7 @@ fn retag_ret(ann: &mut String) {
     };
     let mut new_ret = ret;
     crate::ast_closure_param_tag_retag::retag_to_cls(&mut new_ret);
-    let close = if crate::check_type_ann::is_nullish_marker(ann) {
+    let close = if crate::ast::type_ann::nullish::is_nullish_marker(ann) {
         ")"
     } else {
         ""

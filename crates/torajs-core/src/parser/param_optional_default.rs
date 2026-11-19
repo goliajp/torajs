@@ -45,7 +45,7 @@ pub(crate) fn implicit_optional_default(ast: &mut Ast, type_ann: Option<&str>) -
     let Some(ann) = type_ann else {
         return ast.add_expr(Expr::Ident("undefined".into()));
     };
-    let inner = crate::check_type_ann::nullish_marker(ann)
+    let inner = crate::ast::type_ann::nullish::nullish_marker(ann)
         .map(|(_, r)| r)
         .and_then(|s| s.strip_suffix(')'))
         .unwrap_or(ann);

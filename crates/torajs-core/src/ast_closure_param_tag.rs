@@ -75,7 +75,7 @@ use std::collections::{HashMap, HashSet};
 pub(crate) fn is_fnsig_ann(ann: &Option<String>) -> bool {
     matches!(ann, Some(s) if {
         let t = s.trim_start();
-        is_bare_fn(crate::check_type_ann::nullish_marker(t).map(|(_, r)| r).unwrap_or(t))
+        is_bare_fn(crate::ast::type_ann::nullish::nullish_marker(t).map(|(_, r)| r).unwrap_or(t))
     })
 }
 

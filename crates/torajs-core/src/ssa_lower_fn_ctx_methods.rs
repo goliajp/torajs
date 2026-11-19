@@ -168,7 +168,7 @@ impl<'a> LowerCtx<'a> {
             .filter(|p| {
                 p.type_ann
                     .as_deref()
-                    .is_some_and(crate::check_type_ann::is_nullish_marker)
+                    .is_some_and(crate::ast::type_ann::nullish::is_nullish_marker)
             })
             .map(|p| p.name.as_str())
             .collect();

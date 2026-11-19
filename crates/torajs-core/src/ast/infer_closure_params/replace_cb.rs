@@ -1,8 +1,9 @@
 //! Contextual annotations for a `<string>.replace(re, cb)` callback.
 
 use crate::ast::type_ann::kw;
+use crate::ast::type_ann::nullish::spell_nullish;
 use crate::ast::{Ast, Expr, ExprId};
-use crate::check_type_ann::{Nullish, spell_nullish};
+use crate::check::Nullish;
 use crate::ssa_lower_free_helpers::count_capture_groups;
 
 /// Annotations for a `<string>.replace(re, cb)` callback's user params,

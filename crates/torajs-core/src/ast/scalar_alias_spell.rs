@@ -13,7 +13,7 @@
 //! annotations compare as strings downstream, so a union a replacement
 //! landed in is rebuilt the way the parser builds one.
 
-use crate::check_type_ann::Nullish;
+use crate::check::Nullish;
 use std::collections::HashMap;
 
 use super::scoped_type_decls::type_query::TYPE_QUERY;
@@ -48,7 +48,7 @@ pub(super) fn inline_ann_with(
 /// A rewritten annotation in the parser's canonical spelling: unions
 /// rebuilt, function-typed object fields closure-shaped.
 pub(super) fn finish_spelling(mut o: String) -> String {
-    if o.contains(UNION) || crate::check_type_ann::contains_nullish_marker(&o) {
+    if o.contains(UNION) || crate::ast::type_ann::nullish::contains_nullish_marker(&o) {
         o = canonical_unions(&o);
     }
     if o.contains(INLOBJ) {

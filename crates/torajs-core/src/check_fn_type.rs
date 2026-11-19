@@ -164,7 +164,7 @@ fn declared_members(p: &Param, checker: &Checker) -> Option<Nullish> {
     match resolved {
         Some(Type::Nullable(_, n)) => Some(n),
         Some(_) => None,
-        None => crate::check_type_ann::nullish_marker(ann).map(|(n, _)| n),
+        None => crate::ast::type_ann::nullish::nullish_marker(ann).map(|(n, _)| n),
     }
 }
 

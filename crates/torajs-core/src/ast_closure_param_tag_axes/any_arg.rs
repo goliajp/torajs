@@ -91,7 +91,7 @@ fn any_bindings(ast: &Ast, fname: &str) -> HashSet<String> {
 /// dispatch.
 fn object_seg(seg: &str) -> bool {
     let s = seg.trim();
-    let s = crate::check_type_ann::nullish_marker(s)
+    let s = crate::ast::type_ann::nullish::nullish_marker(s)
         .map(|(_, r)| r)
         .and_then(|r| r.strip_suffix(')'))
         .unwrap_or(s);

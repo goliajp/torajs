@@ -46,7 +46,7 @@ use crate::ast::{Expr, ExprId, Stmt};
 /// signature and the caller read the ret off the wrong register lane.
 pub(crate) fn fn_type_canon(ann: &str) -> Option<String> {
     let mut t = ann.trim();
-    while let Some(inner) = crate::check_type_ann::nullish_marker(t)
+    while let Some(inner) = crate::ast::type_ann::nullish::nullish_marker(t)
         .map(|(_, r)| r)
         .and_then(|r| r.strip_suffix(')'))
     {

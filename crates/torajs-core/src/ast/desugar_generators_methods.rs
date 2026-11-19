@@ -255,7 +255,7 @@ pub(super) fn sent_slot_ann(yield_ty: &str) -> String {
     if matches!(yield_ty, "any" | "void" | "undefined") {
         return yield_ty.to_string();
     }
-    crate::check_type_ann::optional_ann(yield_ty.to_string(), true)
+    crate::ast::type_ann::nullish::optional_ann(yield_ty.to_string(), true)
 }
 
 /// RFC 20260805, the body → caller half: the completion value of an
@@ -273,7 +273,7 @@ pub(super) fn sent_slot_ann(yield_ty: &str) -> String {
 /// (`is_undef_f64_source`, `undef_f64_fields`). Before this the
 /// completion value was `T`'s zero: `yield*` answered `0`.
 pub(super) fn completion_undefined(yield_ty: &str) -> Expr {
-    let inner = crate::check_type_ann::strip_nullish(yield_ty);
+    let inner = crate::ast::type_ann::nullish::strip_nullish(yield_ty);
     if crate::ast::type_ann::absent::slot_is_any(inner) {
         return Expr::Ident("undefined".into());
     }
@@ -292,7 +292,7 @@ pub(super) fn completion_undefined(yield_ty: &str) -> Expr {
 /// alone). Before this the default was the yield type's ZERO (`0` for
 /// the any lane too, to stay uniform).
 pub(super) fn yield_arg_undefined(yield_ty: &str) -> Expr {
-    let inner = crate::check_type_ann::strip_nullish(yield_ty);
+    let inner = crate::ast::type_ann::nullish::strip_nullish(yield_ty);
     if crate::ast::type_ann::absent::nullable_inner_boxes(inner)
         || crate::ast::type_ann::absent::slot_is_any(inner)
     {

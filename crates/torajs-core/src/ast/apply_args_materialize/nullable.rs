@@ -29,7 +29,7 @@ impl Aliases {
     /// Whether a parameter annotation admits a nullish member, written
     /// as one or through an alias.
     fn nullable(&self, ast: &Ast, ann: &str) -> bool {
-        if crate::check_type_ann::is_nullish_marker(ann) {
+        if crate::ast::type_ann::nullish::is_nullish_marker(ann) {
             return true;
         }
         if matches!(ann, "number" | "string" | "boolean" | "bigint" | "any") {

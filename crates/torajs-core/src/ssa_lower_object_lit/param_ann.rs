@@ -11,8 +11,8 @@
 //! spells as an object type literal (`__inlobj(..)`) with its members'
 //! nullish and optional marks, a class as its name.
 
+use crate::ast::type_ann::nullish::spell_nullish;
 use crate::check::Type;
-use crate::check_type_ann::spell_nullish;
 
 /// The `i`-th parameter of `callee`, the checked type of the function
 /// value a call goes through (a nullish one's, for an optional call).

@@ -28,7 +28,9 @@ pub(super) fn slot(e_ty: Type, ann: &str) -> Option<Nullish> {
     match (e_ty, ann) {
         (_, "null") => Some(Nullish::Null),
         (_, "undefined") => Some(Nullish::Undefined),
-        (Type::Closure(_), a) if crate::check_type_ann::is_nullish_marker(a) => Some(Nullish::Fn),
+        (Type::Closure(_), a) if crate::ast::type_ann::nullish::is_nullish_marker(a) => {
+            Some(Nullish::Fn)
+        }
         _ => None,
     }
 }
