@@ -25,8 +25,7 @@ use torajs_codegen::frame::FrameLayout;
 use torajs_codegen::reloc::{CallTarget, RelocKind};
 use torajs_link::link_config::{Guard, GuardedStub, StubCode};
 use torajs_target::{Capability, CapabilitySet, Format, Target};
-
-use crate::cmd_build_glue::Glue;
+use torajs_unit_build::back::glue::Glue;
 
 /// Each host kernel by the capability it exercises, with the entry
 /// that refuses it. A socket's other kernels act on a handle only

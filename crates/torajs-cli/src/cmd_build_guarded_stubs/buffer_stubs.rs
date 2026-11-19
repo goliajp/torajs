@@ -17,9 +17,9 @@ use std::sync::Arc;
 
 use torajs_link::format::respell_macho;
 use torajs_link::link_config::{Guard, GuardedStub, StubCode};
+use torajs_unit_build::back::glue::Glue;
 
 use crate::cmd_build_dispatch_stubs::is_printer_sym;
-use crate::cmd_build_glue::Glue;
 
 /// The one writer of `Tag::ArrayBuffer`.
 const ALLOCATE: &str = "___torajs_arraybuffer_allocate";

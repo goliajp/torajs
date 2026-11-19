@@ -140,10 +140,10 @@ pub(crate) fn class_register_sites(
 }
 
 /// Do every class's cells stay inside their prologue, in every fn, a linked unit's too
-/// ([`crate::cmd_build_units::unit_cells_private`])?
+/// ([`torajs_unit_build::back::units::unit_cells_private`])?
 pub(crate) fn class_cells_stay_private(module: &Module) -> bool {
     let diag = std::env::var_os("TORAJS_CLASS_ELIDE_DIAG").is_some();
-    let unit = crate::cmd_build_units::unit_cells_private(module);
+    let unit = torajs_unit_build::back::units::unit_cells_private(module);
     unit && module.funcs.iter().all(|f| match first_escape(module, f) {
         None => true,
         Some(why) => {

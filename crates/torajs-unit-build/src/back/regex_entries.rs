@@ -8,7 +8,7 @@ use torajs_link::link_config::{UserStringEntry, UserStringKind};
 /// link layer's `UserBakedRegexEntry` schema (empty Vec = link layer
 /// skips emit). An entry keeps its literal's index, which names its
 /// `___torajs_baked_regex_<index>` meta symbol.
-pub(crate) fn build_baked_regex_entries(
+pub fn build_baked_regex_entries(
     ssa_module: &Module,
 ) -> Vec<torajs_link::link_config::UserBakedRegexEntry> {
     ssa_module
@@ -33,9 +33,7 @@ pub(crate) fn build_baked_regex_entries(
 /// Every baked regex literal's compiled image, as a raw-byte literal at
 /// `__torajs_regex_image_<index>` (8-aligned, which the image's
 /// in-place property tables rely on).
-pub(crate) fn build_regex_images(
-    ssa_module: &Module,
-) -> impl Iterator<Item = UserStringEntry> + '_ {
+pub fn build_regex_images(ssa_module: &Module) -> impl Iterator<Item = UserStringEntry> + '_ {
     ssa_module
         .baked_regex_entries
         .iter()

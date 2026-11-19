@@ -21,3 +21,5 @@ torajs-link = { path = "../torajs-link" }
 torajs-rtimage = { path = "../torajs-rtimage" }
 torajs-target = { path = "../torajs-target" }
 torajs-unit = { path = "../torajs-unit" }
+# encodes the x86-64 entry, tail jumps and stubs tr build writes by hand
+torajs-x86 = { path = "../torajs-x86" }

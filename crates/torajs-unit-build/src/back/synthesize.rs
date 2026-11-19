@@ -1,7 +1,6 @@
 //! Hand-rolled entry-point + intrinsic stubs emitted by `tr build`
 //! directly as machine code, for intrinsics that have no SSA-level
-//! body. Kept apart from `cmd_build.rs` so that file stays under 500
-//! lines.
+//! body.
 //!
 //! Three intrinsics live here:
 //!
@@ -17,9 +16,9 @@
 //! The bytes are the target instruction set's ([`Glue`]).
 //!
 //! The two entry symbol names (`_main` / `_main_user`) also live here
-//! since they identify the entry pair this module emits. `cmd_build`
-//! re-imports them via `pub(crate)` for `LinkConfig.entry` and the
-//! user-main rename pass.
+//! since they identify the entry pair this module emits; the link
+//! config reads them for `LinkConfig.entry` and the user-main rename
+//! pass.
 
 use torajs_codegen::CompiledFunction;
 use torajs_codegen::frame::FrameLayout;
@@ -27,19 +26,19 @@ use torajs_codegen::reloc::{CallTarget, RelocKind};
 use torajs_link::format::{ObjectFormat, names_macho, respell_all};
 use torajs_link::link_config::{ElidableSite, Guard, SiteShape};
 
-use crate::cmd_build_glue::{Code, Glue};
+use super::glue::{Code, Glue};
 
 /// Mach-O `MH_EXECUTE` entry-point symbol. ld64 / dyld both look up
 /// `_main` (with the Apple Silicon underscore prefix); ssa_lower
 /// emits the synthesized top-level wrapper as `"main"` so we rename
 /// after compile to land at the right name in `LinkConfig.entry`.
-pub(crate) const ENTRY_SYM: &str = "_main";
+pub const ENTRY_SYM: &str = "_main";
 
 /// Renamed user-main sym — the `__torajs_main_entry` wrapper below
 /// occupies the real `_main` symbol so it can run argv-init before
 /// jumping to the user main body: a `__torajs_argv_init(argc,
 /// argv, envp)` call ahead of the user `main`'s entry block.
-pub(crate) const USER_MAIN_SYM: &str = "_main_user";
+pub const USER_MAIN_SYM: &str = "_main_user";
 
 /// The readers of what `__torajs_argv_init` captures, in Mach-O's
 /// spelling: `process.argv`, `process.env.NAME`, the runtime's own
@@ -61,7 +60,7 @@ const CAPTURE_READERS: [&str; 4] = [
 /// that never reads its environment runs no instruction for it.
 /// `None` when a user fn calls a reader itself: the capture stays,
 /// and the judgment needs no round to find that out.
-pub(crate) fn entry_site<I: Glue>(p: &str, funcs: &[CompiledFunction]) -> Option<ElidableSite> {
+pub fn entry_site<I: Glue>(p: &str, funcs: &[CompiledFunction]) -> Option<ElidableSite> {
     let mut readers = CAPTURE_READERS.to_vec();
     if cfg!(torajs_census) {
         // the census dump may be inlined into the exit every program ends in

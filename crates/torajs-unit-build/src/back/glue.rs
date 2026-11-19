@@ -2,8 +2,8 @@
 //! SSA, per instruction set: the program entry around the user main,
 //! the tail jumps of the object allocator hooks, and the stubs that
 //! stand in for a judged-away runtime entry. Each one's callers
-//! (`cmd_build_synthesize`, `cmd_build_dispatch_stubs`,
-//! `cmd_build_elide`) choose what it calls and under which name; the
+//! ([`super::synthesize`], and the dispatch and elision stubs of
+//! `tr build`) choose what it calls and under which name; the
 //! instruction set chooses only the bytes and where their relocations
 //! sit.
 
@@ -16,10 +16,10 @@ use torajs_codegen::reg::Gpr;
 use torajs_codegen::reloc::{CallTarget, Reloc, RelocKind};
 
 /// A body and the relocations in it.
-pub(crate) type Code = (Vec<u8>, Vec<Reloc>);
+pub type Code = (Vec<u8>, Vec<Reloc>);
 
 /// The hand-written code of one instruction set.
-pub(crate) trait Glue {
+pub trait Glue {
     /// The program entry: a frame around one call to each of `callees`
     /// in turn. The first finds the entry's own integer arguments
     /// (argc, argv, envp) unchanged, and the entry answers what the last

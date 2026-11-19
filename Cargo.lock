@@ -482,7 +482,6 @@ dependencies = [
  "torajs-runtime-image",
  "torajs-target",
  "torajs-unit-build",
- "torajs-x86",
 ]
 
 [[package]]
@@ -1035,6 +1034,7 @@ dependencies = [
  "torajs-rtimage",
  "torajs-target",
  "torajs-unit",
+ "torajs-x86",
 ]
 
 [[package]]

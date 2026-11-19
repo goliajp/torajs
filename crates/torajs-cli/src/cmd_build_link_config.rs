@@ -2,12 +2,10 @@
 //! synthesized ones, stubs the dispatch arms the program never enters,
 //! and materializes the user tables. Shared by `tr build` and `tr run`.
 
-use crate::cmd_build_regex_entries::{build_baked_regex_entries, build_regex_images};
 use crate::cmd_build_ssa_string_registries::{
     build_class_layout_entries, build_class_names, build_data_globals, build_fn_name_globals,
     build_user_strings, build_vtable_globals,
 };
-use crate::cmd_build_synthesize::ENTRY_SYM;
 use torajs_codegen::isa::Complete;
 use torajs_core::ssa::{Module, THEN_TWINS_TABLE};
 use torajs_link::format::ObjectFormat;
@@ -15,12 +13,10 @@ use torajs_link::link_config::LinkConfig;
 use torajs_link::phase_timer::PhaseTimer;
 use torajs_link::resolve::SymTable;
 use torajs_target::CapabilitySet;
-
-use crate::cmd_build_glue::Glue;
-
-mod compile;
-
-use compile::compile_module_funcs;
+use torajs_unit_build::back::compile::compile_module_funcs;
+use torajs_unit_build::back::glue::Glue;
+use torajs_unit_build::back::regex_entries::{build_baked_regex_entries, build_regex_images};
+use torajs_unit_build::back::synthesize::ENTRY_SYM;
 
 pub(crate) fn build_link_config<F: ObjectFormat, I: Complete + Glue>(
     format: F,
@@ -224,7 +220,7 @@ fn link_config_for<F: ObjectFormat, I: Complete + Glue>(
             ssa_module,
         ));
     cfg.elidable_sites
-        .extend(crate::cmd_build_synthesize::entry_site::<I>(
+        .extend(torajs_unit_build::back::synthesize::entry_site::<I>(
             F::SYMBOL_PREFIX,
             &cfg.funcs,
         ));

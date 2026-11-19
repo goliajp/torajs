@@ -29,6 +29,7 @@
 
 use torajs_core::ssa::{InstKind, Module};
 use torajs_rc::any_method_family as fam;
+use torajs_unit_build::back::units::PlacedFacts;
 
 use crate::cmd_build_dispatch_judge_callee::{CalleeMemo, observe_mid, tail_method_slots};
 use crate::cmd_build_dispatch_judge_regexp_escape::typed_regexp_opens;
@@ -36,7 +37,6 @@ use crate::cmd_build_dispatch_judge_regexp_world::{RegexpWorld, enters_protocol,
 use crate::cmd_build_dispatch_judge_scan::Seen;
 use crate::cmd_build_dispatch_judge_synth_error::is_synth_error_fn;
 use crate::cmd_build_dispatch_judge_unit::UnitReads;
-use crate::cmd_build_units::PlacedFacts;
 
 /// Mid-carrying dispatch intrinsics: (symbol, index of the mid in
 /// the call's operand list). Closed set — every ssa_lower site that

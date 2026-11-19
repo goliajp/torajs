@@ -2,8 +2,8 @@ use std::collections::HashMap;
 
 use torajs_codegen::reloc::{CallTarget, RelocKind};
 use torajs_core::ssa::{FuncId, Function, Module, Type};
-use torajs_unit_build::torajs_unit as fmt;
-use torajs_unit_build::torajs_unit::{FunctionRow, RelocRow, UnitView};
+use torajs_unit as fmt;
+use torajs_unit::{FunctionRow, RelocRow, UnitView};
 
 use super::strings::Strings;
 use super::{check, reached, reloc};

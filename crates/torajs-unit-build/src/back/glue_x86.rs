@@ -10,7 +10,7 @@ use torajs_x86::{
     Insn, Mem, add_ri, call_rel32, jmp_rel32, mov_mi32, mov_rr, pop_r, push_r, ret, sub_ri,
 };
 
-use crate::cmd_build_glue::{Code, Glue, call_to};
+use super::glue::{Code, Glue, call_to};
 
 pub(crate) fn put(bytes: &mut Vec<u8>, insn: Insn) {
     bytes.extend_from_slice(insn.as_bytes());

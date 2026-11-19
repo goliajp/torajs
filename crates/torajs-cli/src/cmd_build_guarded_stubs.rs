@@ -4,14 +4,14 @@
 //! Moved from `cmd_build_link_config.rs`; the prelinked image has none
 //! to shadow, so only the archive link asks.
 
-use crate::cmd_build_units::PlacedFacts;
 use torajs_core::ssa::{InstKind, Module, Operand};
 use torajs_link::format::ObjectFormat;
 use torajs_link::link_config::{Guard, GuardedStub, StubCode};
+use torajs_unit_build::back::glue::Glue;
+use torajs_unit_build::back::units::PlacedFacts;
 
 use crate::cmd_build_dispatch_judge::DispatchJudgment;
 use crate::cmd_build_dispatch_stubs::{reject_stub_body, stub_off};
-use crate::cmd_build_glue::Glue;
 
 mod buffer_stubs;
 pub(crate) use buffer_stubs::buffer_stubs;

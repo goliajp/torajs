@@ -6,7 +6,7 @@ use std::collections::HashMap;
 
 use torajs_core::ssa::{Module, StringLiteral};
 use torajs_link::link_config::{UserStringEntry, UserStringKind};
-use torajs_unit_build::torajs_unit::{StringRow, UnitView};
+use torajs_unit::{StringRow, UnitView};
 
 /// The program's strings by their bytes, and those the unit adds.
 pub(super) struct Strings {

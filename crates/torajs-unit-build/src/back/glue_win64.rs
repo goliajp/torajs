@@ -19,8 +19,8 @@ use torajs_x86::{
     sub_ri,
 };
 
-use crate::cmd_build_glue::{Code, Glue};
-use crate::cmd_build_glue_x86::{put, put_to};
+use super::glue::{Code, Glue};
+use super::glue_x86::{put, put_to};
 
 /// The home area a caller reserves below the stack arguments.
 const HOME: u32 = 32;
