@@ -3,7 +3,10 @@
 State machines for ECMAScript module graphs, for `no_std` Rust with no
 dependencies and no allocator.
 
-- Evaluate of Cyclic Module Records (ECMA-262): modules run in
+- Link of Cyclic Module Records (ECMA-262): unlinked modules link a
+  strongly connected component at a time, and a failed link unlinks the
+  modules that were still linking so it can be retried
+- Evaluate of Cyclic Module Records: modules run in
   depth-first post-order of their imports, a strongly connected
   component finishes as one, and an error thrown while a component is
   evaluating is recorded on every member as the same value
@@ -62,6 +65,7 @@ assert_eq!(host.0, [1, 0]);
 
 | item | specification |
 |---|---|
+| `Machine::link` | Link (§16.2.1.6.1.2), InnerModuleLinking |
 | `Machine::evaluate` | Evaluate (§16.2.1.6.1.3), InnerModuleEvaluation, ExecuteAsyncModule |
 | `Machine::async_fulfilled` | AsyncModuleExecutionFulfilled, GatherAvailableAncestors |
 | `Machine::async_rejected` | AsyncModuleExecutionRejected |

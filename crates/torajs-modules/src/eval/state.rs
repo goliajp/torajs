@@ -4,6 +4,10 @@
 #[non_exhaustive]
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Status {
+    /// Loaded and not linked, or a link attempt failed.
+    Unlinked,
+    /// Being traversed by a link.
+    Linking,
     /// Linked and not evaluated yet.
     Linked,
     /// Being traversed by an evaluation.
@@ -61,6 +65,11 @@ impl<E> UnitState<E> {
         Self::with_status(Status::Linked)
     }
 
+    /// The state of a module that has been loaded and not linked.
+    pub const fn unlinked() -> Self {
+        Self::with_status(Status::Unlinked)
+    }
+
     pub(crate) const fn with_status(status: Status) -> Self {
         Self {
             status,
@@ -89,12 +98,13 @@ impl<E> UnitState<E> {
         self.error.as_ref()
     }
 
-    /// [[DFSAncestorIndex]], once an evaluation has visited the module.
+    /// [[DFSAncestorIndex]], once an evaluation has visited the module,
+    /// or while a link is traversing it.
     ///
     /// After the evaluation that visited it, this is the depth-first
     /// index of the module's [[CycleRoot]].
     pub fn dfs_ancestor_index(&self) -> Option<u32> {
-        if self.visited() {
+        if self.visited() || self.status == Status::Linking {
             Some(self.dfs_ancestor_index)
         } else {
             None

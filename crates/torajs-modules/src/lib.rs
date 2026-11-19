@@ -2,22 +2,24 @@
 //! `no_std` targets.
 //!
 //! The crate implements the algorithms that ECMA-262 gives Cyclic Module
-//! Records: evaluating a linked module graph in depth-first post-order,
+//! Records: linking a module graph one strongly connected component at a
+//! time, and evaluating a linked module graph in depth-first post-order,
 //! with strongly connected components evaluated and failed as one, and
 //! with modules that use top-level await executed asynchronously and
 //! their importers resumed in the order the specification fixes.
 //!
 //! The crate has no dependencies and never allocates. The module graph,
 //! every module's state and the work areas are slices the caller
-//! provides, and the effects of evaluation (running a module body,
-//! settling the promise that `Evaluate()` returns) are calls into a
-//! caller-supplied [`Host`](eval::Host).
+//! provides, and the effects of linking and evaluation (initializing a
+//! module's environment, running a module body, settling the promise that
+//! `Evaluate()` returns) are calls into a caller-supplied
+//! [`Linker`](eval::Linker) and [`Host`](eval::Host).
 //!
 //! # Modules
 //!
 //! | module | contents |
 //! |---|---|
-//! | [`eval`] | [`Graph`](eval::Graph), [`UnitState`](eval::UnitState) and [`Machine`](eval::Machine), whose methods run Evaluate and its subroutines |
+//! | [`eval`] | [`Graph`](eval::Graph), [`UnitState`](eval::UnitState) and [`Machine`](eval::Machine), whose methods run Link, Evaluate and their subroutines |
 //!
 //! # Example
 //!

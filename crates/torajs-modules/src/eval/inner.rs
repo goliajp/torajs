@@ -7,13 +7,15 @@
 //! is on either stack at most once, so one word per module is enough for
 //! each.
 
-use super::{AsyncOrder, Graph, Host, Machine, Status};
+use super::{AsyncOrder, EvalError, Graph, Host, Machine, Status};
 
 /// How a traversal ended.
 pub(super) enum Outcome<E> {
     Normal,
     /// The abrupt completion of InnerModuleEvaluation.
     Thrown(E),
+    /// A module reached by the traversal is not linked.
+    Invalid(EvalError),
 }
 
 /// What visiting a module did.
@@ -24,6 +26,8 @@ enum Visit<E> {
     Done,
     /// Step 2: the module recorded an error earlier.
     Thrown(E),
+    /// Step 4 does not hold.
+    Invalid(EvalError),
 }
 
 impl<E: Clone> Machine<'_, E> {
@@ -43,6 +47,7 @@ impl<E: Clone> Machine<'_, E> {
             Visit::Entered => {}
             Visit::Done => return Outcome::Normal,
             Visit::Thrown(e) => return Outcome::Thrown(e),
+            Visit::Invalid(err) => return Outcome::Invalid(err),
         }
         self.queue[0] = root;
         let mut depth = 1usize;
@@ -60,6 +65,7 @@ impl<E: Clone> Machine<'_, E> {
                         }
                     }
                     Visit::Thrown(e) => return Outcome::Thrown(e),
+                    Visit::Invalid(err) => return Outcome::Invalid(err),
                 }
             } else {
                 if let Err(e) = self.finish(graph, host, m, scc) {
@@ -95,6 +101,7 @@ impl<E: Clone> Machine<'_, E> {
                 Some(e) => Visit::Thrown(e.clone()),
             },
             Status::Evaluating => Visit::Done,
+            Status::Unlinked | Status::Linking => Visit::Invalid(EvalError::NotLinked),
             Status::Linked => {
                 s.status = Status::Evaluating;
                 s.dfs_index = *index;

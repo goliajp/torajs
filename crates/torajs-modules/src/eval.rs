@@ -1,6 +1,7 @@
 //! Evaluation of a linked module graph (ECMA-262 §16.2.1.6.1.3,
 //! Evaluate of Cyclic Module Records, and its subroutines), and the
-//! import-defer proposal's synchronous evaluation of a deferred module.
+//! import-defer proposal's synchronous evaluation of a deferred module;
+//! also Link (§16.2.1.6.1.2), which shares the module states.
 //!
 //! A [`Machine`] borrows the caller's per-module [`UnitState`]s and work
 //! areas and runs the specification's algorithms over a [`Graph`]. The
@@ -26,11 +27,13 @@ mod asynchronous;
 mod gather;
 mod graph;
 mod inner;
+mod link;
 mod slots;
 mod state;
 mod sync;
 
 pub use graph::{Edge, Graph, MAX_EDGES, MAX_UNITS, Unit};
+pub use link::{LinkError, Linker};
 pub use state::{AsyncOrder, Status, UnitState};
 pub use sync::SyncError;
 
@@ -181,8 +184,10 @@ impl<'a, E: Clone> Machine<'a, E> {
     /// # Errors
     ///
     /// [`EvalError`] for indices or slice lengths that do not fit
-    /// `graph`, and [`EvalError::UnexpectedState`] when the state of
-    /// `unit` says it is being traversed.
+    /// `graph`, [`EvalError::NotLinked`] for an unlinked module, and
+    /// [`EvalError::UnexpectedState`] when the state of `unit` says it is
+    /// being traversed. When a dependency turns out to be unlinked
+    /// partway, the modules visited so far are left as they are.
     pub fn evaluate<H: Host<Error = E>>(
         &mut self,
         graph: &Graph<'_>,
@@ -196,6 +201,7 @@ impl<'a, E: Clone> Machine<'a, E> {
             Status::Linked => {}
             Status::EvaluatingAsync | Status::Evaluated => m = s.scc_root(m),
             Status::Evaluating => return Err(EvalError::UnexpectedState),
+            Status::Unlinked | Status::Linking => return Err(EvalError::NotLinked),
         }
         if self.states[m as usize].has_top_capability {
             return Ok(m);
@@ -214,6 +220,7 @@ impl<'a, E: Clone> Machine<'a, E> {
                     host.settle(m, Ok(()));
                 }
             }
+            inner::Outcome::Invalid(err) => return Err(err),
             inner::Outcome::Thrown(e) => {
                 for &r in &self.stack[..scc] {
                     let rs = &mut self.states[r as usize];

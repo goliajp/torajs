@@ -28,3 +28,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   finds when the importer is entered, and leaves out modules already in
   it. `Graph::marks_len` gives the size of `marks`, which now also holds
   those modules and their registrations.
+- `eval`: `Machine::link`, `Linker` and `LinkError`, Link and
+  InnerModuleLinking without recursion; `Status::Unlinked`,
+  `Status::Linking` and `UnitState::unlinked`.
