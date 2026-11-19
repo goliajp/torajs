@@ -80,6 +80,26 @@ fn chunking_does_not_change_the_output() {
 }
 
 #[test]
+fn chunking_across_window_slides_does_not_change_the_output() {
+    let data = [
+        text(150_000, 31),
+        lcg(10_000, 32),
+        vec![9; 40_000],
+        text(100_000, 31),
+    ]
+    .concat();
+    for l in 4..=6 {
+        let level = Level::new(l).unwrap();
+        let whole = deflate_all(Format::Gzip, level, &data);
+        assert_eq!(decode(Format::Gzip, &whole), data, "{level:?}");
+        for (inc, outc) in [(1000, 4096), (65_537, 300), (263, 263)] {
+            let z = deflate_chunked(Format::Gzip, level, &data, inc, outc);
+            assert_eq!(z, whole, "{level:?} in {inc} out {outc}");
+        }
+    }
+}
+
+#[test]
 fn large_input_round_trips_at_the_default_level() {
     let data = [text(1 << 20, 21), lcg(1 << 18, 22), text(1 << 19, 23)].concat();
     for format in FORMATS {

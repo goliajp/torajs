@@ -69,6 +69,12 @@ pub struct Args {
     /// can sit many commits behind the source actually under test.
     /// Callers that know the real sha pass it here.
     pub head_sha: Option<String>,
+    /// `--code-entry PATH`: judge each case for the run-time source
+    /// entry instead of running it (`code_entry`).
+    pub code_entry: Option<String>,
+    /// `--shard I/N`: only the cases whose index in the sorted list is
+    /// `I-1` modulo `N`.
+    pub shard: Option<(usize, usize)>,
 }
 
 pub fn parse_args() -> Args {
@@ -83,6 +89,8 @@ pub fn parse_args() -> Args {
     let mut no_cache = false;
     let mut dump_src: Option<String> = None;
     let mut head_sha: Option<String> = None;
+    let mut code_entry: Option<String> = None;
+    let mut shard: Option<(usize, usize)> = None;
     let mut iter = std::env::args().skip(1);
     while let Some(a) = iter.next() {
         match a.as_str() {
@@ -105,6 +113,18 @@ pub fn parse_args() -> Args {
             "--no-cache" => no_cache = true,
             "--dump-src" => dump_src = iter.next(),
             "--head-sha" => head_sha = iter.next(),
+            "--code-entry" => code_entry = iter.next(),
+            "--shard" => {
+                shard = iter.next().and_then(|v| {
+                    let (i, n) = v.split_once('/')?;
+                    let (i, n) = (i.parse().ok()?, n.parse().ok()?);
+                    (1..=n).contains(&i).then_some((i, n))
+                });
+                if shard.is_none() {
+                    eprintln!("error: --shard takes I/N with 1 <= I <= N");
+                    std::process::exit(2);
+                }
+            }
             "-h" | "--help" => {
                 let default_w = default_workers();
                 eprintln!(
@@ -120,7 +140,9 @@ pub fn parse_args() -> Args {
                      --dump-verdicts PATH  write `<case>\\t<outcome>` per case; diff two runs to attribute a sweep delta\n  \
                      --no-cache      bypass the bun oracle cache for this run\n  \
                      --dump-src DIR  also write each assembled source (harness + transformed case) into DIR\n  \
-                     --head-sha SHA  stamp SHA as the summary's headSha (the runner's own git lookup describes the directory it runs in, not the source tr was built from)"
+                     --head-sha SHA  stamp SHA as the summary's headSha (the runner's own git lookup describes the directory it runs in, not the source tr was built from)\n  \
+                     --code-entry PATH  judge each case for the run-time source entry with `tr build` (no run, no bun) and write one line per case to PATH\n  \
+                     --shard I/N     only the cases whose index in the sorted list is I-1 modulo N"
                 );
                 std::process::exit(0);
             }
@@ -142,5 +164,7 @@ pub fn parse_args() -> Args {
         no_cache,
         dump_src,
         head_sha,
+        code_entry,
+        shard,
     }
 }

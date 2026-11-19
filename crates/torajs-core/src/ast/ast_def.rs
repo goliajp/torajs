@@ -451,6 +451,10 @@ pub struct Ast {
     /// strip, which also rewrites `super(...)` to the builtin's ctor
     /// semantics.
     pub exotic_parent: std::collections::HashMap<String, String>,
+    /// The declared instance fields of a class on an exotic chain, in
+    /// declaration order, with their annotations. They are own
+    /// properties defined on the builtin cell, not layout slots.
+    pub exotic_fields: std::collections::HashMap<String, Vec<(PropKey, String)>>,
     /// Classes whose stripped builtin parent contributes only a
     /// prototype-chain link (ordinary instances): class name →
     /// builtin-proto tag to chain `__proto_<C>` to at module init
@@ -573,6 +577,10 @@ pub struct Ast {
     /// AST; like `regex_parse_errors`, the CLI drivers print each with the
     /// `parse error:` prefix and exit 1 before any desugar runs.
     pub redecl_parse_errors: Vec<String>,
+    /// Programs the class desugar refuses, each message already worded
+    /// with its prefix (`type error: …` / `not yet supported: …`); the
+    /// drivers print them and stop right after `desugar_classes`.
+    pub class_errors: Vec<String>,
     /// A stable u32 slot in the per-class vtable for every overridden
     /// method name (`desugar_classes_method_owners::vtable_methods`),
     /// sorted by name so codegen is reproducible; the lowering loads
@@ -1464,6 +1472,11 @@ pub struct Ast {
     /// capture channel works unchanged (unlike the hoist path, which
     /// is capture-free by construction).
     pub async_fn_value_exprs: std::collections::HashSet<ExprId>,
+    /// Slots an `eval` call wrote its single-expression text's value
+    /// into (`desugar_eval`). The slot is the eval call, which is not an
+    /// anonymous function definition, so no binding names a function
+    /// sitting in it (§8.4.5, §19.2.1).
+    pub eval_result_exprs: std::collections::HashSet<ExprId>,
     /// Lifted-closure names minted from a PLAIN `function` expression
     /// (RFC 20260721-builtin-method-reflection 刀 4+9) — recorded by
     /// `lift_arrow_fns` off `fn_expr_exprs` minus the async set. The

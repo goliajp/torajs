@@ -135,6 +135,7 @@ fn declare_host_kernels(
             | crate::ssa_lower_call_class_synth::fetch::ABORT
             | crate::ssa_lower_call_class_synth::fetch::BODY => used.fetch_abort = true,
             blob::INSTALL => used.blob = true,
+            crate::ssa_lower_call_class_synth::import_meta::URL => used.import_meta = true,
             _ => {}
         }
     }
@@ -169,6 +170,7 @@ struct HostKernels {
     timer_spelled: bool,
     global_this: bool,
     subtle: crate::ssa_lower_call_class_synth::subtle::Groups,
+    import_meta: bool,
     // not a group: a call of a String method that can take a substring
     // view argument, whose `_v` twins the caller declares
     twins: bool,
@@ -247,5 +249,8 @@ impl HostKernels {
             crate::ssa_lower_call_timers::declare_on_global(module, fn_table);
         }
         subtle::declare(module, fn_table, self.subtle);
+        if self.import_meta {
+            crate::ssa_lower_call_class_synth::import_meta::declare(module, fn_table);
+        }
     }
 }

@@ -34,6 +34,11 @@ pub(super) fn lower_regular_field(
     }
     let v = ctx.lower_expr(eid);
     ctx.let_declared_obj_layout = None;
+    if let Some(slot @ (Type::F64 | Type::I64 | Type::Str | Type::Bool)) = declared_field_ty
+        && ctx.operand_ty(&v) == Type::Any
+    {
+        crate::boundary_census::note_ty("C8", ctx.f.name.as_str(), Some(eid), slot);
+    }
     let cast = match (declared_field_ty, owner_ann) {
         (Some(slot), Some(owner)) => declared::cast_member(ctx, (eid, v), slot, (owner, name)),
         _ => None,

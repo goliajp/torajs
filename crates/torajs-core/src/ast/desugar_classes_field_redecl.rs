@@ -58,12 +58,13 @@ pub(super) fn redeclared(parent: &str, own: &str) -> Redecl {
     Redecl::KeepsSlot
 }
 
-const PRIMITIVES: [&str; 6] = ["number", "string", "boolean", "bigint", "null", "undefined"];
+pub(super) const PRIMITIVES: [&str; 6] =
+    ["number", "string", "boolean", "bigint", "null", "undefined"];
 
 /// The members of a union type annotation, split at its top level; the
 /// annotation pass's own spellings (`__union(a|b)`, `__null(t)`,
 /// `__undef(t)`, `__nullish(t)`) are unions too.
-fn members(t: &str) -> Vec<&str> {
+pub(super) fn members(t: &str) -> Vec<&str> {
     let t = t.trim();
     if let Some(u) = wrapped(t, "__union(") {
         return members(u).into_iter().flat_map(members).collect();
@@ -264,24 +265,54 @@ mod tests {
         assert!(unsupported("Point", "Point3"));
     }
 
-    fn desugar(src: &str) {
+    /// The class desugar's refusals of `src`.
+    fn desugar(src: &str) -> Vec<String> {
         let tokens = crate::lexer::tokenize(src).expect("tokenize");
         let mut ast = crate::parser::parse(src, &tokens).expect("parse");
         crate::ast::desugar_classes(&mut ast);
+        ast.class_errors
     }
 
-    #[test]
-    #[should_panic(expected = "TS2416")]
-    fn a_bare_redeclaration_of_another_primitive_is_refused() {
-        desugar("class P { x: number = 1; }\nclass Q extends P { x: string; }\nnew Q();\n");
-    }
-
-    #[test]
-    #[should_panic(expected = "TS2416")]
-    fn a_wider_redeclaration_is_refused() {
-        desugar(
-            "class P { x: number = 1; }\nclass Q extends P { x: number | string; }\nnew Q();\n",
+    fn refused_with(src: &str, start: &str, has: &str) {
+        let errors = desugar(src);
+        assert_eq!(errors.len(), 1, "{errors:?}");
+        assert!(
+            errors[0].starts_with(start) && errors[0].contains(has),
+            "{errors:?}"
         );
+    }
+
+    #[test]
+    fn a_bare_redeclaration_of_another_primitive_is_refused() {
+        let src = "class P { x: number = 1; }\nclass Q extends P { x: string; }\nnew Q();\n";
+        refused_with(src, "type error: ", "TS2416");
+    }
+
+    #[test]
+    fn a_wider_redeclaration_is_refused() {
+        let src =
+            "class P { x: number = 1; }\nclass Q extends P { x: number | string; }\nnew Q();\n";
+        refused_with(src, "type error: ", "TS2416");
+    }
+
+    #[test]
+    fn an_unknown_or_primitive_widening_of_a_class_union_is_ts2416() {
+        let unknown = "class P { x: number = 1; }\nclass Q extends P { x: unknown = 1; }\n";
+        refused_with(unknown, "type error: ", "TS2416");
+        let wider = "class C { }\nclass P { x: C | null = null; }\n\
+                     class Q extends P { x: C | null | string = \"s\"; }\n";
+        refused_with(wider, "type error: ", "TS2416");
+    }
+
+    #[test]
+    fn a_redeclaration_as_any_is_not_supported_yet() {
+        let src = "class P { x: number = 1; }\nclass Q extends P { x: any = \"s\"; }\n";
+        refused_with(src, "not yet supported: ", "`x: number` as `any`");
+    }
+
+    #[test]
+    fn a_field_declared_twice_is_ts2300() {
+        refused_with("class P { x = 1; x = 2; }\n", "type error: ", "TS2300");
     }
 
     #[test]

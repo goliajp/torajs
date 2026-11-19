@@ -10,8 +10,9 @@ no dependencies and no allocator.
   CRC-32 and length trailer, and an error for any data after the end of
   the stream, including a second gzip member
 - a streaming DEFLATE encoder for the same three formats at levels 0 to
-  9 (zlib's level table): hash-chain match finding, lazy evaluation from
-  level 4, and each block written as the shortest of stored, fixed and
+  9: hash-chain match finding, greedy at levels 1 to 3, one search past
+  each match on a four-byte hash at 4 to 6, lazy evaluation at 7 to 9
+  (zlib's parameters outside 4 to 6), and each block written as the shortest of stored, fixed and
   dynamic Huffman
 - CRC-32 as used by gzip: slicing-by-8 tables computed at compile time,
   and the AArch64 CRC32 instructions when the caller vouches for them

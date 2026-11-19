@@ -20,22 +20,79 @@
 //!     (it keeps the parent's slot, `desugar_classes_field_redecl`); a
 //!     wider or unknown type is still refused.
 //!
-//! Both validations panic on violation (preserving pre-extract
-//! behavior). The flattening is pure data computation; the one write,
-//! the plain optional marks of inherited fields, follows it.
+//! A violation of either goes to `ast.class_errors`. The flattening is
+//! pure data computation; the one write, the plain optional marks of
+//! inherited fields, follows it.
 
 use super::desugar_classes_field_redecl::{Redecl, declared_views};
 use super::desugar_classes_super::ClassIndexEntry;
 use crate::ast::{Ast, PropKey};
 use std::collections::{HashMap, HashSet};
 
+/// Whether every class's parent is a class the static lane can lay
+/// out first: a statement-position class's parent is declared before
+/// it in `class_index`; an expression-position class
+/// (`ast.class_expr_deferred`) evaluates when its enclosing body runs,
+/// so its parent may sit anywhere in the index, but the chain from it
+/// must end. Every pass that walks a parent chain after this one relies
+/// on it, and most of them do not guard against a cycle, so it runs
+/// before all of them. A violation goes to `ast.class_errors`.
+pub(super) fn heritage_order_holds(ast: &mut Ast, class_index: &[ClassIndexEntry]) -> bool {
+    let parent_of: HashMap<&str, Option<&str>> = class_index
+        .iter()
+        .map(|e| (e.1.as_str(), e.3.as_deref()))
+        .collect();
+    let mut declared_so_far: HashSet<&str> = HashSet::new();
+    let mut refused: Option<(&str, &str)> = None;
+    for (_, cname, _tp, parent, _, _, _, _, _, _) in class_index {
+        if let Some(p) = parent.as_deref() {
+            let ok = match ast.class_expr_deferred.contains(cname) {
+                false => declared_so_far.contains(p),
+                true => chain_ends(&parent_of, cname),
+            };
+            if !ok {
+                refused = Some((cname.as_str(), p));
+                break;
+            }
+        }
+        declared_so_far.insert(cname.as_str());
+    }
+    let Some((cname, p)) = refused else {
+        return true;
+    };
+    let msg = format!(
+        "not yet supported: `{cname} extends {p}` — parent class `{p}` must be declared \
+         before `{cname}` in the same scope (and must exist as a class, not a type alias)"
+    );
+    ast.class_errors.push(msg);
+    false
+}
+
+/// Whether the parent chain from `start` reaches a class without a
+/// parent within as many steps as there are classes.
+fn chain_ends(parent_of: &HashMap<&str, Option<&str>>, start: &str) -> bool {
+    let mut cur = start;
+    for _ in 0..=parent_of.len() {
+        match parent_of.get(cur) {
+            Some(Some(p)) => cur = *p,
+            Some(None) => return true,
+            None => return false,
+        }
+    }
+    false
+}
+
 /// [`compute_full_fields`], with the plain optional mark of every
 /// inherited field made the parent's ([`inherit_plain_optional`]).
+/// Assumes [`heritage_order_holds`]; a refused field declaration goes to
+/// `ast.class_errors`.
 pub(super) fn full_fields(
     ast: &mut Ast,
     class_index: &[ClassIndexEntry],
 ) -> HashMap<String, Vec<(PropKey, String)>> {
-    let full_fields = compute_full_fields(ast, class_index);
+    let mut errors = Vec::new();
+    let full_fields = compute_full_fields(ast, class_index, &mut errors);
+    ast.class_errors.extend(errors);
     inherit_plain_optional(ast, &full_fields);
     full_fields
 }
@@ -43,24 +100,8 @@ pub(super) fn full_fields(
 fn compute_full_fields(
     ast: &Ast,
     class_index: &[ClassIndexEntry],
+    errors: &mut Vec<String>,
 ) -> HashMap<String, Vec<(PropKey, String)>> {
-    // Detect missing-parent and cycle errors for statement-position
-    // classes — no forward references to classes later in source
-    // order (see module doc for the deferred exemption).
-    let mut declared_so_far: HashSet<String> = HashSet::new();
-    for (_, cname, _tp, parent, _, _, _, _, _, _) in class_index {
-        if let Some(p) = parent
-            && !ast.class_expr_deferred.contains(cname)
-            && !declared_so_far.contains(p)
-        {
-            panic!(
-                "M5.2: `{cname} extends {p}` — parent class `{p}` must be declared \
-                 before `{cname}` (and must exist as a class, not a type alias)"
-            );
-        }
-        declared_so_far.insert(cname.clone());
-    }
-
     // Compute the flattened (full) field list for each class along the
     // inheritance chain: parent's fields followed by self's. This is the
     // layout that `type C = { ... }` will declare and the factory will
@@ -137,33 +178,29 @@ fn compute_full_fields(
                     // (`desugar_classes_field_redecl`)
                     if at < inherited {
                         let pt = &combined[at].1;
-                        match super::desugar_classes_field_redecl::redeclared(pt, ft) {
+                        let is_class = |m: &str| tp_by_class.contains_key(m);
+                        let msg = match super::desugar_classes_field_redecl::redeclared(pt, ft) {
                             Redecl::KeepsSlot => continue,
-                            Redecl::NotAssignable => panic!(
-                                "type error: property `{}` of type `{ft}` in `{cname}` is not \
-                                 assignable to the same property of type `{pt}` in its base \
-                                 class (TS2416)",
+                            Redecl::NotAssignable => not_assignable(cname, fn_, ft, pt),
+                            Redecl::Unsupported if certainly_not_assignable(pt, ft, is_class) => {
+                                not_assignable(cname, fn_, ft, pt)
+                            }
+                            Redecl::Unsupported => format!(
+                                "not yet supported: subclass `{cname}` redeclares parent field \
+                                 `{}: {pt}` as `{ft}`",
                                 fn_.lossy()
                             ),
-                            Redecl::Unsupported => {}
-                        }
-                        panic!(
-                            "M5.2: subclass `{cname}` redeclares parent field `{}: {}` as \
-                             `{ft}` — not yet supported",
-                            fn_.lossy(),
-                            combined[at].1
-                        );
+                        };
+                        errors.push(msg);
+                        continue;
                     }
                     // Not an inheritance problem at all: the class declares
-                    // `fn_` twice. Reachable from source a user did write —
-                    // `*g(x = 0, x)` gives the generator's state-machine
-                    // class two fields named `x` — so saying "parent field"
-                    // here sent the reader looking up a hierarchy that has
-                    // nothing to do with it, naming a class they never wrote.
-                    panic!(
-                        "M5.2: class `{cname}` declares field `{}` twice — not yet supported",
+                    // `fn_` twice (TS2300), so the message names no parent.
+                    errors.push(format!(
+                        "type error: duplicate identifier `{}` in class `{cname}` (TS2300)",
                         fn_.lossy()
-                    );
+                    ));
+                    continue;
                 }
                 combined.push((fn_.clone(), ft.clone()));
             }
@@ -173,13 +210,34 @@ fn compute_full_fields(
             let (_, cname, _tp, parent, _, _, _, _, _, _) = next[0];
             let p = parent.as_deref().unwrap_or("<none>");
             panic!(
-                "M5.2: `{cname} extends {p}` — parent class `{p}` must be declared \
-                 before `{cname}` (and must exist as a class, not a type alias)"
+                "internal: `{cname} extends {p}` has no flattened parent although the \
+                 heritage order was checked"
             );
         }
         pending = next;
     }
     full_fields
+}
+
+fn not_assignable(cname: &str, field: &PropKey, own: &str, parent: &str) -> String {
+    format!(
+        "type error: property `{}` of type `{own}` in `{cname}` is not assignable to the \
+         same property of type `{parent}` in its base class (TS2416)",
+        field.lossy()
+    )
+}
+
+/// Whether a redeclaration the slot cannot hold is one TS refuses for
+/// certain (TS2416): each member of the parent's union is a primitive or
+/// a class, and every member of `own` outside it is `unknown` or a
+/// primitive. A wider type TS accepts (`any`, an object type) is not.
+fn certainly_not_assignable(parent: &str, own: &str, is_class: impl Fn(&str) -> bool) -> bool {
+    use super::desugar_classes_field_redecl::{PRIMITIVES, members};
+    let (pm, om) = (members(parent), members(own));
+    let mut extra = om.iter().filter(|m| !pm.contains(*m)).peekable();
+    extra.peek().is_some()
+        && pm.iter().all(|m| PRIMITIVES.contains(m) || is_class(m))
+        && extra.all(|m| *m == "unknown" || PRIMITIVES.contains(m))
 }
 
 /// Give each field a class inherits the plain optional mark its parent

@@ -136,7 +136,41 @@ pub(in crate::ast) fn ctor_field_inits(ast: &Ast, body: &[Stmt]) -> Range<usize>
     let start = body
         .iter()
         .position(|s| matches!(s, Stmt::Expr(e) if matches!(ast.get_expr(*e), Expr::Super { .. })))
-        .map_or(head, |i| i + 1);
+        .map_or_else(|| defines_start(ast, body).unwrap_or(head), |i| i + 1);
+    field_init_run(ast, body, start)
+}
+
+/// Where the initializers of an exotic builtin subclass start: its
+/// `super(...)` became the builtin's own construct call, so the run is
+/// found by its first recorded field definition (with the class
+/// declarations in front of it). No other class has one.
+fn defines_start(ast: &Ast, body: &[Stmt]) -> Option<usize> {
+    if ast.exotic_fields.is_empty() {
+        return None;
+    }
+    let at = body.iter().position(|s| is_field_define(ast, s))?;
+    let classes = body[..at]
+        .iter()
+        .rev()
+        .take_while(|s| matches!(s, Stmt::ClassDecl { .. }))
+        .count();
+    Some(at - classes)
+}
+
+/// A recorded `__torajs_field_define` / `__torajs_priv_field_define`
+/// statement of an exotic subclass's initializers.
+fn is_field_define(ast: &Ast, s: &Stmt) -> bool {
+    use crate::ast::private_brand::{FIELD_DEFINE, PUBLIC_FIELD_DEFINE};
+    let Stmt::Expr(e) = s else { return false };
+    let Expr::Call { callee, .. } = ast.get_expr(*e) else {
+        return false;
+    };
+    matches!(ast.get_expr(*callee), Expr::Ident(n) if n == PUBLIC_FIELD_DEFINE || n == FIELD_DEFINE)
+        && is_field_init(ast, s)
+}
+
+/// The run of field initializer statements starting at `start`.
+fn field_init_run(ast: &Ast, body: &[Stmt], start: usize) -> Range<usize> {
     let mut end = start;
     while end < body.len() {
         // the class expressions an initializer contains are declared
@@ -155,7 +189,7 @@ pub(in crate::ast) fn ctor_field_inits(ast: &Ast, body: &[Stmt]) -> Range<usize>
 
 /// `this.<f> = init` with `init` a recorded field initializer root, or
 /// a recorded private field install marker.
-fn is_field_init(ast: &Ast, s: &Stmt) -> bool {
+pub(in crate::ast) fn is_field_init(ast: &Ast, s: &Stmt) -> bool {
     let Stmt::Expr(e) = s else {
         return false;
     };

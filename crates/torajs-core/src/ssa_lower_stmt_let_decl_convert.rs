@@ -79,6 +79,9 @@ pub(crate) fn maybe_any_to_typed_scalar(
         _ => Admits::Exact,
     };
     let cast = ctx.checked_cast(init_val, ty, CastSlot::Assign, CastScope::Annotated, admits);
+    if cast.is_none() && matches!(ty, Type::I64 | Type::F64 | Type::Str | Type::Bool) {
+        crate::boundary_census::note_ty("C1", ctx.f.name.as_str(), Some(init), ty);
+    }
     let decoded = match ty {
         _ if cast.is_some() => cast.expect("guard just tested it"),
         Type::I64 | Type::F64 => ctx.coerce_any_to_number(init_val, ty),
@@ -111,7 +114,10 @@ pub(crate) fn maybe_any_to_typed_scalar(
         Type::Obj(sid) => {
             let ann = type_ann.expect("an unannotated binding returned above");
             match ctx.checked_cast_obj(init_val, sid, ann, CastSlot::Assign) {
-                Some(v) => v,
+                Some(v) => {
+                    crate::boundary_census::note_ty("K1", ctx.f.name.as_str(), Some(init), ty);
+                    v
+                }
                 None => return (init_val, false),
             }
         }
@@ -120,7 +126,10 @@ pub(crate) fn maybe_any_to_typed_scalar(
         Type::Arr(_) => {
             let ann = type_ann.expect("an unannotated binding returned above");
             match ctx.checked_cast_obj_arr(init_val, ty, ann, CastSlot::Assign) {
-                Some(v) => v,
+                Some(v) => {
+                    crate::boundary_census::note_ty("K1", ctx.f.name.as_str(), Some(init), ty);
+                    v
+                }
                 None => return (init_val, false),
             }
         }
@@ -150,6 +159,7 @@ pub(crate) fn maybe_any_to_typed_scalar(
 /// catchable TypeError). Answers `(value, converted)`; on a `false` flag
 /// the init value is bound as it is, and the caller shares or takes it as
 /// for any other init. Typed→typed decls pay no call.
+#[track_caller]
 pub(crate) fn maybe_arr_any_to_typed(
     ctx: &mut LowerCtx,
     ty: Type,
@@ -193,6 +203,7 @@ pub(crate) fn maybe_arr_any_to_typed(
         .fn_table
         .get("__torajs_arr_any_to_typed")
         .expect("__torajs_arr_any_to_typed intrinsic missing");
+    crate::boundary_census::note("K15", ctx.f.name.as_str(), Some(init), "array");
     let v = ctx.f.append_inst(
         ctx.cur_block,
         InstKind::Call(fid, vec![init_val, Operand::ConstI64(kind)]),
@@ -216,6 +227,7 @@ pub(crate) fn maybe_arr_any_to_typed(
 /// annotation or return type: the same decode-copy through
 /// `__torajs_arr_from_any_typed`. Taking the box's bits as the typed
 /// block read every slot as a NaN-box (0.5 printed 1.4375).
+#[track_caller]
 fn any_box_to_typed_arr(
     ctx: &mut LowerCtx,
     ty: Type,
@@ -230,6 +242,7 @@ fn any_box_to_typed_arr(
         .fn_table
         .get("__torajs_arr_from_any_typed")
         .expect("__torajs_arr_from_any_typed intrinsic missing");
+    crate::boundary_census::note("K15", ctx.f.name.as_str(), Some(init), "array-from-any");
     let v = ctx.f.append_inst(
         ctx.cur_block,
         InstKind::Call(fid, vec![init_val, Operand::ConstI64(kind)]),

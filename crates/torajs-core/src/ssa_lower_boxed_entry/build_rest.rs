@@ -42,6 +42,7 @@ pub(super) fn emit_rest_slot(
     // caller's check point.
     let arr = match rest_kind {
         Some(kind) => {
+            crate::boundary_census::note("K15", f.name.as_str(), None, "array");
             let typed = f.append_inst(
                 entry,
                 InstKind::Call(

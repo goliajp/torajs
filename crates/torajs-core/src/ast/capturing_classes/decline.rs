@@ -316,3 +316,29 @@ pub(crate) fn unclaimed_class_message(ast: &Ast, s: &Stmt) -> String {
 /// single spelling so `unclaimed_class_message` can recognise it.
 pub(crate) const EXPR_HERITAGE_REASON: &str =
     "its `extends` clause is an expression, not a bare class name";
+
+/// Refuse every class the desugar left a `ClassDecl`: the checker has
+/// no rule for one, and each is a class the hoist turned down for a
+/// reason in `ast.unclaimed_class_reasons`. Only a program with such a
+/// reason has one, so the walk runs only then.
+pub(crate) fn refuse_unclaimed(ast: &mut Ast) {
+    if ast.unclaimed_class_reasons.is_empty() {
+        return;
+    }
+    let mut left: Vec<Stmt> = Vec::new();
+    let mut keep = |s: &Stmt| {
+        if matches!(s, Stmt::ClassDecl { .. }) {
+            left.push(s.clone());
+        }
+    };
+    super::super::ns_alias::walk_stmts(&ast.stmts, &mut keep);
+    for e in &ast.exprs {
+        if let super::super::Expr::ArrowFn { body, .. } = e {
+            super::super::ns_alias::walk_stmts(body, &mut keep);
+        }
+    }
+    for s in &left {
+        let msg = format!("not yet supported: {}", unclaimed_class_message(ast, s));
+        ast.class_errors.push(msg);
+    }
+}

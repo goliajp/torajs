@@ -25,6 +25,7 @@ pub(super) fn fit_to_field(
     (obj, field): (ExprId, &str),
 ) -> (Operand, bool) {
     if let Some(cast) = ctx.cast_stored_obj(field_ty, v, value, obj, field) {
+        crate::boundary_census::note_ty("K7", ctx.f.name.as_str(), Some(value), field_ty);
         return (cast, true);
     }
     // W4 — align the stored value with the field width (mirrors the
@@ -104,8 +105,14 @@ pub(super) fn fit_to_field(
         // The number fits answer `false` because their results are
         // Copy; the string fit MINTS, and that is the whole reason
         // this function reports it.
-        (Type::F64 | Type::I64, Type::Any) => (ctx.coerce_any_to_number(v, field_ty), false),
-        (Type::Str, Type::Any) => (ctx.coerce_to_str(v, Type::Any), true),
+        (Type::F64 | Type::I64, Type::Any) => {
+            crate::boundary_census::note_ty("C5", ctx.f.name.as_str(), Some(value), field_ty);
+            (ctx.coerce_any_to_number(v, field_ty), false)
+        }
+        (Type::Str, Type::Any) => {
+            crate::boundary_census::note_ty("C5", ctx.f.name.as_str(), Some(value), field_ty);
+            (ctx.coerce_to_str(v, Type::Any), true)
+        }
         _ if crate::ssa_lower_assign_slot_fit::any_into_heap_slot(field_ty, v_ty) => (
             crate::ssa_lower_assign_slot_fit::any_into_pointer_slot(ctx, field_ty, v),
             false,

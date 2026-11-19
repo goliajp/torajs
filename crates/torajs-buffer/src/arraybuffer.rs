@@ -375,9 +375,7 @@ pub unsafe extern "C" fn __torajs_arraybuffer_is_view(av: AnyValue) -> i64 {
 pub unsafe fn buffer_source<'a>(v: AnyValue) -> Option<&'a [u8]> {
     use crate::typedarray::{is_typedarray, kind_of};
     let span = unsafe {
-        if v == VALUE_UNDEFINED {
-            None
-        } else if is_typedarray(v) {
+        if is_typedarray(v) {
             let p = as_void_ptr(v);
             crate::typedarray::resolve(p).map(|(base, len)| (base, len * kind_of(p).element_size()))
         } else if crate::dataview::is_dataview(v) {
@@ -412,5 +410,20 @@ pub unsafe fn mint(bytes: &[u8]) -> AnyValue {
         }
         core::ptr::copy_nonoverlapping(bytes.as_ptr(), data_ptr(cell), bytes.len());
         __torajs_anyv_box_pointer(cell)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::buffer_source;
+    use torajs_anyvalue::nanbox::{VALUE_FALSE, VALUE_NULL, VALUE_TRUE, VALUE_UNDEFINED};
+
+    /// `undefined` is no BufferSource: a caller whose argument is
+    /// optional maps it to no bytes itself.
+    #[test]
+    fn a_primitive_is_no_buffer_source() {
+        for v in [VALUE_UNDEFINED, VALUE_NULL, VALUE_TRUE, VALUE_FALSE] {
+            assert!(unsafe { buffer_source(v) }.is_none());
+        }
     }
 }

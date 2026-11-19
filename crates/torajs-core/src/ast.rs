@@ -58,6 +58,7 @@ mod class_globals_register;
 mod class_globals_shadow;
 mod class_globals_shadow_decls;
 pub(crate) mod class_globals_unit;
+pub(crate) mod class_heritage_tdz;
 mod class_private_touch;
 pub(crate) mod class_unit;
 mod class_unit_admit;
@@ -95,6 +96,7 @@ mod desugar_classes_default_ctor;
 mod desugar_classes_dispatch;
 mod desugar_classes_elements;
 mod desugar_classes_emit;
+pub(crate) mod desugar_classes_exotic_fields;
 mod desugar_classes_factory_params;
 mod desugar_classes_field_inits;
 mod desugar_classes_field_redecl;
@@ -356,6 +358,7 @@ pub use class_globals::{
     synthesize_class_globals,
 };
 pub(crate) use class_globals_shadow::rewrite_class_expr_self_names_in;
+pub use class_heritage_tdz::raise_dead_class_heritage;
 pub use class_private_touch::collect_private_touch_fns;
 pub(crate) use clone_body_tables::carry_pairs;
 pub(crate) use closure_capture_anns::{SiteAnns, collect_closure_capture_anns};

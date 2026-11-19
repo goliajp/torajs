@@ -37,6 +37,8 @@ mod args;
 mod bounded_wait;
 mod bugdump;
 mod cache;
+mod cases;
+mod code_entry;
 mod fixtures;
 mod frontmatter;
 mod harness_shake;
@@ -64,41 +66,6 @@ const TEST262_ROOT: &str = "vendor/test262";
 const TORAJS_HARNESS: &str = "conformance/test262-harness.ts";
 
 use crate::verdict::Outcome;
-
-fn collect_cases(root: &Path, filter: Option<&str>) -> Vec<PathBuf> {
-    let mut out: Vec<PathBuf> = Vec::new();
-    let mut stack: Vec<PathBuf> = vec![root.to_path_buf()];
-    while let Some(dir) = stack.pop() {
-        let entries = match std::fs::read_dir(&dir) {
-            Ok(e) => e,
-            Err(_) => continue,
-        };
-        for e in entries.flatten() {
-            let p = e.path();
-            if p.is_dir() {
-                stack.push(p);
-                continue;
-            }
-            if p.extension().is_none_or(|x| x != "js") {
-                continue;
-            }
-            // A file whose name contains `_FIXTURE` is a module fixture
-            // imported by a case, never a standalone test.
-            let stem = p.file_name().and_then(|s| s.to_str()).unwrap_or_default();
-            if stem.contains("_FIXTURE") {
-                continue;
-            }
-            if let Some(f) = filter
-                && !p.to_string_lossy().contains(f)
-            {
-                continue;
-            }
-            out.push(p);
-        }
-    }
-    out.sort();
-    out
-}
 
 fn read_harness() -> Result<String, String> {
     let path = Path::new(TORAJS_HARNESS);
@@ -542,7 +509,8 @@ fn run_case(
         })
         .collect();
     unported.dedup();
-    if !unported.is_empty() {
+    let skip = !unported.is_empty();
+    if skip && !code_entry::active() {
         return Outcome::Incompatible {
             kind: "harness-includes".to_string(),
             msg: format!("needs {}", unported.join(", ")),
@@ -656,6 +624,9 @@ fn run_case(
         return Outcome::HarnessError {
             msg: format!("write tmp: {e}"),
         };
+    }
+    if let Some(judged) = code_entry::intercept(path, tr_bin, &tmp_path, skip) {
+        return judged;
     }
 
     // Negative case — the frontmatter is the oracle; bun isn't
@@ -780,6 +751,9 @@ fn run_raw_case(
             msg: format!("write tmp: {e}"),
         };
     }
+    if let Some(judged) = code_entry::intercept(path, tr_bin, &tmp_path, false) {
+        return judged;
+    }
 
     if let Some(phase) = fm.negative_phase.as_deref() {
         let expected_type = fm.negative_type.as_deref().unwrap_or("?").to_string();
@@ -863,13 +837,13 @@ fn main() {
     cache::prune_tr_cache(&tr_bin, 5120);
 
     let test_dir = root.join("test");
-    let cases = collect_cases(&test_dir, args.filter.as_deref());
+    let cases = cases::collect(&test_dir, args.filter.as_deref());
     let total = cases.len();
     let to_run = match args.limit {
         Some(n) => n.min(total),
         None => total,
     };
-    let cases: Vec<PathBuf> = cases.into_iter().take(to_run).collect();
+    let cases = code_entry::select(cases, to_run, args.shard, args.code_entry.as_deref());
 
     println!(
         "torajs-test262 — {to_run} cases (of {total} total under test/), {} workers",
@@ -1009,6 +983,9 @@ fn main() {
             });
         }
     });
+    if code_entry::report(cases.len()) {
+        return;
+    }
 
     let pass = pass.load(Ordering::Relaxed);
     let pass_no_oracle = pass_no_oracle.load(Ordering::Relaxed);

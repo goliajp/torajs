@@ -48,6 +48,7 @@ pub(crate) fn cast_reduce_product(
         _ => None,
     };
     let Some(v) = cast else { return out };
+    crate::boundary_census::note_ty("K11", ctx.f.name.as_str(), Some(eid), slot);
     ctx.emit_drop_value(out, Type::Any);
     v
 }

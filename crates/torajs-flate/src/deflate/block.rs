@@ -83,19 +83,20 @@ struct Writer<'a> {
 }
 
 impl Writer<'_> {
-    /// Appends the low `n` bits of `bits` (at most 16, no higher bits set).
+    /// Appends the low `n` bits of `bits` (at most 32, no higher bits set).
     #[inline(always)]
     fn put(&mut self, bits: u32, n: u32) {
         self.bitbuf |= u64::from(bits) << self.bitcnt;
         self.bitcnt += n;
-        if self.bitcnt >= 32 {
-            if let Some(d) = self.buf.get_mut(self.pos..self.pos + 4) {
-                d.copy_from_slice(&(self.bitbuf as u32).to_le_bytes());
-            }
-            self.pos += 4;
-            self.bitbuf >>= 32;
-            self.bitcnt -= 32;
+        // the low word is stored every time and kept once it is complete:
+        // no branch on the bit count, which follows the data
+        if let Some(d) = self.buf.get_mut(self.pos..self.pos + 4) {
+            d.copy_from_slice(&(self.bitbuf as u32).to_le_bytes());
         }
+        let full = self.bitcnt & 32;
+        self.pos += (full / 8) as usize;
+        self.bitbuf >>= full;
+        self.bitcnt -= full;
     }
 
     /// Writes out every complete byte; fewer than 8 bits stay.
@@ -401,21 +402,29 @@ fn compressed(w: &mut Writer<'_>, syms: Syms<'_>, data: Option<&[u8]>, last: boo
 }
 
 fn symbols(w: &mut Writer<'_>, syms: Syms<'_>, lit: Code<'_>, dist: Code<'_>) {
+    // each match length's code and extra bits as one write
+    let mut lens = [(0u32, 0u32); 256];
+    for (lc, slot) in lens.iter_mut().enumerate() {
+        let c = usize::from(LEN_CODE[lc]);
+        let sym = EOB + 1 + c;
+        let l = u32::from(lit.lens.get(sym).copied().unwrap_or(0));
+        let code = u32::from(lit.codes.get(sym).copied().unwrap_or(0));
+        let extra = (lc - (usize::from(LEN_BASE[c % 29]) - 3)) as u32;
+        *slot = (code | extra << l, l + u32::from(LEN_EXTRA[c % 29]));
+    }
     for (&d, &lc) in syms.dist.iter().zip(syms.lc) {
         if d == 0 {
             lit.put(w, usize::from(lc));
             continue;
         }
-        let lc = usize::from(lc);
-        let c = usize::from(LEN_CODE[lc]);
-        lit.put(w, EOB + 1 + c);
-        let base = usize::from(LEN_BASE[c % 29]) - 3;
-        w.put(lc.wrapping_sub(base) as u32, u32::from(LEN_EXTRA[c % 29]));
+        let (bits, n) = lens[usize::from(lc)];
+        w.put(bits, n);
         let d0 = usize::from(d).wrapping_sub(1);
         let dc = dist_code(d0);
-        dist.put(w, dc);
-        let base = usize::from(DIST_BASE[dc]) - 1;
-        w.put(d0.wrapping_sub(base) as u32, u32::from(DIST_EXTRA[dc]));
+        let l = u32::from(dist.lens.get(dc).copied().unwrap_or(0));
+        let code = u32::from(dist.codes.get(dc).copied().unwrap_or(0));
+        let extra = d0.wrapping_sub(usize::from(DIST_BASE[dc]) - 1) as u32;
+        w.put(code | extra << l, l + u32::from(DIST_EXTRA[dc]));
     }
     lit.put(w, EOB);
 }

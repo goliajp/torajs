@@ -239,6 +239,12 @@ fn method_call_shape(
 /// scalar is read out and the box released, a string is materialized
 /// (the box released), a heap reference keeps the box's share.
 fn fit_any_result(ctx: &mut LowerCtx<'_>, v: Operand, ty: Type) -> Operand {
+    if matches!(
+        ty,
+        Type::F64 | Type::I64 | Type::I32 | Type::Bool | Type::Str
+    ) {
+        crate::boundary_census::note_ty("C6", ctx.f.name.as_str(), None, ty);
+    }
     match ty {
         Type::Any => v,
         Type::Void => {

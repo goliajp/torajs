@@ -119,6 +119,7 @@ pub(crate) fn heap_into_primitive(expected: Type, actual: Type) -> bool {
 /// holding only operands (the fn-value lane) match on [`arg_conv`]
 /// directly instead; their boxing also has to settle refcounts, which
 /// is a fact about that lane rather than about the conversion.
+#[track_caller]
 pub(crate) fn emit_arg_conv(
     ctx: &mut LowerCtx<'_>,
     expected: Type,
@@ -198,7 +199,9 @@ pub(crate) fn emit_arg_conv(
         }
         return v;
     }
-    match arg_conv(expected, actual) {
+    let conv = arg_conv(expected, actual);
+    note_any_conv(ctx, conv, Some(arg), expected);
+    match conv {
         ArgConv::None => op,
         ArgConv::ToF64 => ctx.coerce_to_f64(op),
         ArgConv::ToI64 => ctx.coerce_to_i64(op),
@@ -240,6 +243,25 @@ pub(crate) fn emit_arg_conv(
         ArgConv::AnyToPtr => {
             crate::ssa_lower_assign_slot_fit::any_into_pointer_slot(ctx, expected, op)
         }
+    }
+}
+
+/// Note an any-to-scalar conversion of an argument for the boundary
+/// census: an inline construction's field values are element writes,
+/// every other caller passes a parameter.
+#[track_caller]
+pub(crate) fn note_any_conv(ctx: &LowerCtx<'_>, conv: ArgConv, arg: Option<ExprId>, ty: Type) {
+    use ArgConv::{AnyToBigInt, AnyToBool, AnyToNumber, AnyToStr};
+    if crate::boundary_census::on()
+        && matches!(conv, AnyToNumber(_) | AnyToBool | AnyToStr | AnyToBigInt)
+    {
+        let file = std::panic::Location::caller().file();
+        let row = if file.ends_with("inline_push.rs") {
+            "C7"
+        } else {
+            "C3"
+        };
+        crate::boundary_census::note_ty(row, ctx.f.name.as_str(), arg, ty);
     }
 }
 

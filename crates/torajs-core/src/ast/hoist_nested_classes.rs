@@ -96,8 +96,20 @@ pub(super) fn hoist_nested_classes(ast: &mut Ast) {
             if ast
                 .parent_ident_name(*parent)
                 .is_some_and(|p| ast.es5_value_parents.contains(p)));
-        if value_parent {
-            rewrite_capturing(ast, &mut stmts, idx, &mut counter, &mut names);
+        if !value_parent {
+            continue;
+        }
+        let n = counter;
+        let old = match &stmts[idx] {
+            Stmt::ClassDecl { name, .. } => name.clone(),
+            _ => unreachable!("matched a ClassDecl above"),
+        };
+        // the claimed class is a run-time value now, so a later
+        // top-level class extending it (its heritage renamed to the
+        // binding the lane minted) takes the same lane
+        if rewrite_capturing(ast, &mut stmts, idx, &mut counter, &mut names) {
+            let minted = crate::ast::capturing_classes::minted_binding(n, &old);
+            ast.es5_value_parents.insert(minted);
         }
     }
     for s in &mut stmts {

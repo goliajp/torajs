@@ -59,12 +59,7 @@ pub unsafe extern "C" fn __torajs_subtle_digest_alg(name: *const c_void) -> i64 
 /// `data` is a live AnyValue (borrowed).
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn __torajs_subtle_digest(alg: f64, data: AnyValue) -> AnyValue {
-    let bytes = if data == VALUE_UNDEFINED {
-        None
-    } else {
-        unsafe { buffer_source(data) }
-    };
-    let Some(bytes) = bytes else {
+    let Some(bytes) = (unsafe { buffer_source(data) }) else {
         unsafe {
             __torajs_throw_type_error(
                 c"The data argument must be an ArrayBuffer or an ArrayBufferView".as_ptr(),

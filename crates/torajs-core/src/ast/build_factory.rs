@@ -27,14 +27,15 @@ pub(crate) fn build_factory_body(
         // zero-arg magic call is resolved by the lowerer from the
         // enclosing `__new_<C>` fn name (same channel
         // write_class_tag uses); `super(...)` in the ctor applies
-        // the builtin's semantics afterwards.
+        // the builtin's semantics afterwards. The class's declared
+        // fields are defined on the cell after `super(...)`
+        // (`desugar_classes_exotic_fields`) and left the layout, so a
+        // field reaching here was never moved out of it.
         if !field_inits.is_empty() {
-            // Same loud bucket as the strip's direct-class check —
-            // exotic cells have no fixed field region.
-            panic!(
-                "M5.N: `{cname}` — declared fields on an exotic builtin \
-                 subclass chain are not yet supported"
-            );
+            ast.class_errors.push(format!(
+                "not yet supported: `{cname}` — declared fields on an exotic builtin \
+                 subclass chain"
+            ));
         }
         let magic = super::desugar_classes_builtin_heritage::exotic_alloc_self_magic(&root);
         let callee = ast.add_expr(Expr::Ident(magic.to_string()));

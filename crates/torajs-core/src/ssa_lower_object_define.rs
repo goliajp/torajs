@@ -21,7 +21,10 @@
 //!   member access), so a runtime `props` variable can't be walked —
 //!   that shape falls through to the prior no-op.
 
+mod field_define;
 mod literal;
+
+pub(crate) use field_define::try_lower_field_define;
 
 use crate::ast::{Expr, ExprId};
 use crate::ssa::{InstKind, Operand, Type};

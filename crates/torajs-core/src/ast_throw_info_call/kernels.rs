@@ -159,7 +159,9 @@ pub(super) fn synthetic_kernel_raises(name: &str, args: &[ExprId]) -> bool {
     // that share their lowering. A static method whose only raise was
     // `super[k]()` on a missing key was judged never-throwing, and the
     // TypeError escaped the `try` around `B.m(k)`.
-    if crate::ssa_lower_call_super_prop::is_kernel(name) {
+    if crate::ssa_lower_call_super_prop::is_kernel(name)
+        || name == crate::ast::private_brand::PUBLIC_FIELD_DEFINE
+    {
         return true;
     }
     // `super.m()` resolved on a builtin prototype: the re-dispatch

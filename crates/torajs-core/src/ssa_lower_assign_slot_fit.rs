@@ -262,10 +262,13 @@ pub(super) fn coerce_for_local(
     ) {
         cast
     } else if matches!(snap_ty, Type::I64 | Type::F64) && v_ty == Type::Any {
+        crate::boundary_census::note_ty("C2", ctx.f.name.as_str(), Some(value), snap_ty);
         ctx.coerce_any_to_number(v, snap_ty)
     } else if snap_ty == Type::Bool && v_ty == Type::Any {
+        crate::boundary_census::note_ty("C2", ctx.f.name.as_str(), Some(value), snap_ty);
         ctx.coerce_to_bool(v)
     } else if snap_ty == Type::Str && v_ty == Type::Any {
+        crate::boundary_census::note_ty("C2", ctx.f.name.as_str(), Some(value), snap_ty);
         ctx.coerce_to_str(v, Type::Any)
     } else if snap_ty == Type::Str && v_ty == Type::Substr {
         // Chunk 561 — a Substr view assigned into an owned-Str slot
@@ -285,6 +288,7 @@ pub(super) fn coerce_for_local(
         }
         Operand::Value(owned)
     } else if let Some(cast) = ctx.cast_assigned_obj(name, false, snap_ty, v) {
+        crate::boundary_census::note_ty("K2", ctx.f.name.as_str(), Some(value), snap_ty);
         cast
     } else {
         v

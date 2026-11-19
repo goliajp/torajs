@@ -207,6 +207,7 @@ fn cast_if_passed(
         _ => ctx.checked_cast_obj_arr(Operand::Value(slot), pty, ann, CastSlot::Pass),
     }
     .expect("the slot was asked whether it casts");
+    crate::boundary_census::note_ty("K5", ctx.f.name.as_str(), None, pty);
     let b = ctx.cur_block;
     ctx.f
         .append_void(b, InstKind::Store(v, Operand::Value(res), 0));
@@ -311,6 +312,7 @@ fn collect_rest(
         .fn_table
         .get("__torajs_arr_any_to_typed")
         .expect("__torajs_arr_any_to_typed intrinsic missing");
+    crate::boundary_census::note("K15", ctx.f.name.as_str(), None, "array/spread-rest");
     let typed = Operand::Value(ctx.f.append_inst(
         b,
         InstKind::Call(fid, vec![arr, Operand::ConstI64(kind)]),

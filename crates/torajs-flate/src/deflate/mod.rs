@@ -5,8 +5,9 @@
 //! zeroed bytes, [`Deflate::from_bytes_mut`] borrows it again later.
 //! Input may be split anywhere; the encoder copies it into its own
 //! 64 KiB window, so the caller may reuse the input buffer between calls.
-//! Matches are found on hash chains with lazy evaluation at levels 4 to
-//! 9 (the level table is zlib's), and each block is written as whichever
+//! Matches are found on hash chains: greedily at levels 1 to 3, with one
+//! look-ahead search per match at levels 4 to 6, and with lazy evaluation
+//! at levels 7 to 9; each block is written as whichever
 //! of stored, fixed-Huffman or dynamic-Huffman is shortest.
 //!
 //! ```
@@ -33,6 +34,7 @@
 mod block;
 mod huffman_build;
 mod lz77;
+mod medium;
 mod state;
 
 use core::fmt;
@@ -68,6 +70,7 @@ const GZIP: u8 = 2;
 const STORED: u8 = 0;
 const FAST: u8 = 1;
 const SLOW: u8 = 2;
+const MEDIUM: u8 = 3;
 
 /// The encoder state.
 ///
@@ -130,8 +133,12 @@ const _: () = {
 /// A compression level from 0 (stored blocks only) to 9 (smallest
 /// output, slowest).
 ///
-/// The levels search for matches with zlib's parameters for the same
-/// level; the output is valid DEFLATE but not byte-identical to zlib's.
+/// Levels 1 to 3 and 7 to 9 search for matches with zlib's parameters
+/// for the same level. Levels 4 to 6 do not follow zlib: they hash four
+/// bytes instead of three, drop three-byte matches, and search once past
+/// each match instead of evaluating every position lazily, trading a
+/// little output size for speed. The output is valid DEFLATE but not
+/// byte-identical to zlib's.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct Level(u8);
 
@@ -210,15 +217,19 @@ fn fits(bytes: &[u8]) -> bool {
     bytes.len() >= Deflate::SIZE && bytes.as_ptr().cast::<Deflate>().is_aligned()
 }
 
-// zlib's configuration table: good, lazy, nice, chain, strategy
+// good, lazy, nice, chain, strategy: zlib's table, except levels 4 to 6,
+// which walk the input as zlib-ng's medium strategy does; levels 4 and 5
+// take zlib-ng's parameters, level 6 cuts its chain to a quarter once any
+// match is found and stops at 32-byte matches, for zlib-ng's level-6 size
+// within one percent at a lower cost
 const LEVELS: [(u16, u16, u16, u16, u8); 10] = [
     (0, 0, 0, 0, STORED),
     (4, 4, 8, 4, FAST),
     (4, 5, 16, 8, FAST),
     (4, 6, 32, 32, FAST),
-    (4, 4, 16, 16, SLOW),
-    (8, 16, 32, 32, SLOW),
-    (8, 16, 128, 128, SLOW),
+    (4, 12, 32, 24, MEDIUM),
+    (8, 16, 32, 32, MEDIUM),
+    (4, 16, 32, 128, MEDIUM),
     (8, 32, 128, 256, SLOW),
     (32, 128, 258, 1024, SLOW),
     (32, 258, 258, 4096, SLOW),

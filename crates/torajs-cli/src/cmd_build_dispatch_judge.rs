@@ -284,7 +284,6 @@ pub(crate) fn judge(module: &Module, live: &[bool], unit: &[PlacedFacts]) -> Dis
         regexp_ctor,
         regexp_typed,
         buffer,
-        code_entry,
         match_symbol,
     } = seen;
 
@@ -343,7 +342,11 @@ pub(crate) fn judge(module: &Module, live: &[bool], unit: &[PlacedFacts]) -> Dis
              printer_ref={printer_ref} print_world={print_world} ns_world={ns_world} \
              regexp_world={regexp_world} regexp_ctor={regexp_ctor}"
         );
-        eprintln!("[judge] code_entry={}", code_entry.report(fallback));
+        let entry = crate::cmd_build_dispatch_judge_code_roads::collect(module, live, &unit);
+        eprintln!("[judge] {}", entry.report());
+        if diag_env.as_deref().is_some_and(|v| v == "code-entry") {
+            crate::cmd_build_dispatch_judge_code_entry::print_and_exit(&entry.verdict());
+        }
     }
     // a fallback trigger hides protocol ids only behind a key the
     // program spells or cannot pin

@@ -6,9 +6,25 @@
 use torajs_core::ast::{self, Ast};
 use torajs_core::ast_closure_param_tag;
 
+/// The variable that makes the check abort on a file whose text holds
+/// its value. The language server and `tr doc` run the check in a child
+/// process so that an abort in it leaves them up; this is how that path
+/// is exercised without a file the compiler really aborts on.
+const ABORT_ON: &str = "TORAJS_CHECK_ABORT_ON";
+
+fn abort_on_request(ast: &Ast) {
+    if let Ok(needle) = std::env::var(ABORT_ON)
+        && !needle.is_empty()
+        && ast.source.contains(&needle)
+    {
+        panic!("check aborted on request ({ABORT_ON})");
+    }
+}
+
 /// Desugars `ast` for the checker. `Err` holds the early errors that
 /// stop it, each worded as a diagnostic.
 pub(crate) fn desugar_for_check(ast: &mut Ast) -> Result<(), Vec<String>> {
+    abort_on_request(ast);
     if let Err(e) = ast::resolve_type_decls(ast) {
         return Err(vec![format!("parse error: {e}")]);
     }
@@ -25,6 +41,7 @@ pub(crate) fn desugar_for_check(ast: &mut Ast) -> Result<(), Vec<String>> {
     }
     ast::rewrite_self_reads(ast);
     ast::unwrap_exports(ast);
+    ast::raise_dead_class_heritage(ast);
     ast::desugar_using(ast);
     ast::inject_disposable_stack(ast);
     ast::inject_array_from_async(ast);
@@ -51,6 +68,9 @@ pub(crate) fn desugar_for_check(ast: &mut Ast) -> Result<(), Vec<String>> {
     ast::inject_builtin_classes(ast);
     ast::rewrite_class_expr_self_names(ast);
     ast::desugar_classes(ast);
+    if !ast.class_errors.is_empty() {
+        return Err(ast.class_errors.clone());
+    }
     ast::collect_private_touch_fns(ast);
     // §8.6.2 default-param TDZ — after desugar_classes, before materialize.
     ast::desugar_dflt_param_tdz(ast);

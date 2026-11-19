@@ -79,7 +79,7 @@ pub(crate) use binding_names::{is_es5_class_binding, is_es5_inner_class_binding}
 use computed_keys::{key_binding, sentinel_index};
 pub(super) use computed_keys::{keys_of, own_computed_members};
 use decline::decline_reason;
-pub(crate) use decline::{EXPR_HERITAGE_REASON, unclaimed_class_message};
+pub(crate) use decline::{EXPR_HERITAGE_REASON, refuse_unclaimed, unclaimed_class_message};
 use install::{define_member, descriptor_fields};
 pub(super) use this_sites::{expr_says_this, this_sites};
 
@@ -93,6 +93,12 @@ pub(super) use this_sites::{expr_says_this, this_sites};
 /// program: two functions each declaring `class K` would mint two
 /// `let K` and take each other down. A minted name is unique by
 /// construction, so the question never arises.
+/// The binding the lane gives the class `old` it claims with counter
+/// value `n`: what every reference to the class is renamed to.
+pub(crate) fn minted_binding(n: u32, old: &str) -> String {
+    format!("__cc{n}_{old}")
+}
+
 pub(super) fn try_rewrite_capturing_class(
     ast: &mut Ast,
     stmts: &mut [Stmt],
@@ -114,7 +120,7 @@ pub(super) fn try_rewrite_capturing_class(
     let old = name.clone();
     let n = *counter;
     *counter += 1;
-    let new = format!("__cc{n}_{old}");
+    let new = minted_binding(n, &old);
     debug_assert!(is_es5_class_binding(&new));
     // §14.2.3 gives a class declaration TWO bindings: an immutable
     // one in the class's own scope, which the body reads, and a

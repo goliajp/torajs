@@ -135,6 +135,10 @@ mod tests {
     fn desugar(src: &str) {
         let mut ast = parse_src(src).expect("parse");
         crate::ast::desugar_classes(&mut ast);
+        // a refusal fails the test as the panics around it do
+        if let Some(e) = ast.class_errors.first() {
+            panic!("{e}");
+        }
     }
 
     const BASE: &str = "class B { x: number | string = 5; y: number = 1; }\n";

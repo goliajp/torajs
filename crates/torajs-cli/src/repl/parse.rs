@@ -35,6 +35,7 @@ pub(super) fn parse_check(src: &str) -> ParseOutcome {
     ast::rewrite_self_reads(&mut a);
     ast::rename_builtin_shadows(&mut a);
     ast::census_program_reparents(&mut a);
+    ast::raise_dead_class_heritage(&mut a);
     ast::desugar_using(&mut a);
     ast::inject_disposable_stack(&mut a);
     ast::inject_array_from_async(&mut a);
@@ -44,6 +45,9 @@ pub(super) fn parse_check(src: &str) -> ParseOutcome {
     ast::inject_builtin_classes(&mut a);
     ast::rewrite_class_expr_self_names(&mut a);
     ast::desugar_classes(&mut a);
+    if let Some(msg) = a.class_errors.first() {
+        return ParseOutcome::Error(msg.clone());
+    }
     ast::collect_private_touch_fns(&mut a);
     ast::materialize_expr_defaults(&mut a);
     ast::bind_this_param(&mut a);

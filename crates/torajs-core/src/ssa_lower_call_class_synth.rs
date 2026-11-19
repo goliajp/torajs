@@ -53,6 +53,7 @@ mod class_ref;
 pub(crate) mod clone_kernels;
 pub(crate) mod crypto;
 pub(crate) mod fetch;
+pub(crate) mod import_meta;
 pub(crate) mod net;
 pub(crate) mod next_tick;
 pub(crate) mod os;
@@ -132,6 +133,9 @@ pub(crate) fn try_lower(
             crate::ssa_lower_call_class_synth_dstr::try_lower_step_one(ctx, args)
         }
         "__torajs_register_native_error" => error::try_lower_register_native_error(ctx, args),
+        crate::ast::private_brand::PUBLIC_FIELD_DEFINE => {
+            crate::ssa_lower_object_define::try_lower_field_define(ctx, args)
+        }
         // the any-world operand family `ssa_lower_call_super_prop` lowers
         n if crate::ssa_lower_call_super_prop::is_kernel(n) => {
             crate::ssa_lower_call_super_prop::try_lower(ctx, n, args)
@@ -200,6 +204,7 @@ pub(crate) fn try_lower(
         }
         "__torajs_genfn_chain" => try_lower_genfn_chain(ctx, args),
         "__torajs_proto_chain_builtin" => proto::try_lower_proto_chain_builtin(ctx, args),
+        import_meta::URL => import_meta::try_lower(ctx, args),
         _ => None,
     }
 }

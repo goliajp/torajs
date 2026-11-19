@@ -35,7 +35,8 @@ use super::super::{Ast, Expr, ExprId, Stmt};
 use super::recognize::const_string;
 use super::scope::binds_name;
 use super::source::{
-    EvalRefusal, EvalStrictness, first_line, parse_eval_source, syntax_error_throw,
+    EvalRefusal, EvalStrictness, blank_appended_exprs, first_line, parse_eval_source,
+    syntax_error_throw,
 };
 use params::dedupe_sloppy_params;
 use strict::{
@@ -53,6 +54,28 @@ mod this_scope;
 /// argument goes to the constructor at run time ([`runtime`]). The
 /// zero-argument shape is not handled here — it carries no dynamic text
 /// and already desugars to `() => {}` in `ast_desugar_builtin_new::fn_ctor`.
+/// The early errors a strict body raises before its text is parsed.
+///
+/// §15.2.1 — a bare `with` in a strict body is a SyntaxError whether
+/// tr's parser happens to read it (as a call to an unknown `with`
+/// ident) or not, so the check runs BEFORE the parse attempt and
+/// applies to both outcomes. Same posture for a strict-reserved
+/// parameter name: the parser refuses such a BINDING outright, so a
+/// body whose prologue is strict never reaches `strict_early_error`
+/// with `function anonymous(eval)` — the assembly fails to parse and
+/// lands in the honest-reject arm, which answers the runtime "not a
+/// constructor" rather than the creation-time SyntaxError §20.2.1.1
+/// step 22 asks for.
+fn pre_parse_error(strict_body: bool, body: &str, params: &str) -> Option<String> {
+    if !strict_body {
+        return None;
+    }
+    if body_lexes_bare_with(body) {
+        return Some("dynamic function: `with` in strict mode".into());
+    }
+    strict_param_name_error(params)
+}
+
 pub(super) fn rewrite_function_ctors(ast: &mut Ast) {
     if binds_name(ast, "Function") {
         return;
@@ -73,24 +96,7 @@ pub(super) fn rewrite_function_ctors(ast: &mut Ast) {
         let params = texts[..texts.len() - 1].join(",");
         let body = texts[texts.len() - 1].clone();
         let strict_body = body_prologue_strict(&body);
-        // §15.2.1 — a bare `with` in a strict body is a SyntaxError
-        // whether tr's parser happens to read it (as a call to an
-        // unknown `with` ident) or not, so the check runs BEFORE the
-        // parse attempt and applies to both outcomes.
-        if strict_body && body_lexes_bare_with(&body) {
-            let throw = syntax_error_throw("dynamic function: `with` in strict mode".into(), ast);
-            wrap_throw_iife(i, throw, ast);
-            i += 1;
-            continue;
-        }
-        // Same before-the-parse posture, and for the same reason: the
-        // parser refuses a strict-reserved BINDING outright, so a body
-        // whose prologue is strict never reaches `strict_early_error`
-        // with `function anonymous(eval)` — the assembly fails to parse
-        // and lands in the honest-reject arm, which answers the runtime
-        // "not a constructor" rather than the creation-time SyntaxError
-        // §20.2.1.1 step 22 asks for.
-        if strict_body && let Some(msg) = strict_param_name_error(&params) {
+        if let Some(msg) = pre_parse_error(strict_body, &body, &params) {
             let throw = syntax_error_throw(msg, ast);
             wrap_throw_iife(i, throw, ast);
             i += 1;
@@ -153,6 +159,7 @@ pub(super) fn rewrite_function_ctors(ast: &mut Ast) {
                     None
                 };
                 if let Some(msg) = early {
+                    blank_appended_exprs(ast, arena_before);
                     let throw = syntax_error_throw(msg, ast);
                     wrap_throw_iife(i, throw, ast);
                     i += 1;
@@ -220,6 +227,9 @@ pub(super) fn rewrite_function_ctors(ast: &mut Ast) {
                     ast.stmts.push(decl);
                     ast.exprs[i] = Expr::Ident(name);
                     synth += 1;
+                } else {
+                    // the call stays a runtime `Function(...)` call
+                    blank_appended_exprs(ast, arena_before);
                 }
             }
             // A definite early error resolved post-parse — a

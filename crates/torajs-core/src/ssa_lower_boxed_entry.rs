@@ -154,6 +154,7 @@ pub(crate) fn synthesize_boxed_entries(
         if twin_reroute.is_none() && t.user_tys.iter().any(|ty| matches!(ty, Type::FnSig(_))) {
             continue;
         }
+        note_scalar_entry(&t.name, &t.user_tys, twin_reroute.is_some());
         if twin_reroute.is_some() && receiver_reroutes(&t, &slots) {
             rerouted.insert(t.fid);
         }
@@ -193,6 +194,25 @@ pub(crate) fn synthesize_boxed_entries(
         entries.insert(t.fid, pair);
     }
     (entries, rerouted)
+}
+
+/// Note for the boundary census an adapter with a scalar slot, and
+/// whether a non-fitting call reaches an all-`any` twin.
+fn note_scalar_entry(name: &str, user_tys: &[Type], twin: bool) {
+    let scalar = |t: &Type| {
+        matches!(
+            t,
+            Type::F64 | Type::I64 | Type::I32 | Type::Bool | Type::Str
+        )
+    };
+    if crate::boundary_census::on() && user_tys.iter().any(scalar) {
+        let kind = if twin {
+            "scalar-slot/twin"
+        } else {
+            "scalar-slot/no-twin"
+        };
+        crate::boundary_census::note("BE", name, None, kind);
+    }
 }
 
 mod admit;

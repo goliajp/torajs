@@ -13,7 +13,9 @@
 //! wherever a walk over the unit's SSA would have had to follow a
 //! value: an argument the facts do not pin is a run-time key, a spelled
 //! key is used as one, and a RegExp the unit's code mints or takes
-//! escapes.
+//! escapes. The run-time source entry's roads
+//! ([`crate::cmd_build_dispatch_judge_code_entry`]) are read off each
+//! call the same way ([`unit_call`]).
 
 use std::cell::OnceCell;
 
@@ -21,7 +23,13 @@ use torajs_core::ssa::{Operand, ValueId};
 use torajs_unit_build::back::units::PlacedFacts;
 use torajs_unit_build::link_facts::Arg;
 
+use crate::cmd_build_dispatch_judge::MID_CARRIERS;
 use crate::cmd_build_dispatch_judge_callee::CalleeFacts;
+use crate::cmd_build_dispatch_judge_code_entry::{
+    ALL_DESCRIPTORS_STATIC, ATTR_DEFINE, BULK_DEFINE, CODE_GLOBALS, DESC_DEFINES, FP_SOURCES,
+    HANDOUTS, INDEX_CALL, KEYED_STATICS, Kind, NAMED_CALLS, READS, REFLECT_NS, Roads, SPECIES_IDX,
+    SYMBOL_WALKS, TAGGED_HANDOUTS, WELL_KNOWN, function_tag,
+};
 use crate::cmd_build_dispatch_judge_coerce_hooks::{DEFINER_KEYS, HOOK_KEYS, LITERAL_KEY_READERS};
 use crate::cmd_build_dispatch_judge_coerce_roles::{Role, listed_role};
 use crate::cmd_build_dispatch_judge_ctor_reach::{CLASS_REGISTER, GET_PAIR, OPEN_READERS};
@@ -32,6 +40,8 @@ use crate::cmd_build_dispatch_judge_regexp_unseen::{
 use crate::cmd_build_dispatch_judge_regexp_world::{makes_unplain, mints_regexp};
 use crate::cmd_build_dispatch_judge_scan::Seen;
 use crate::cmd_build_dispatch_judge_synth_error::is_synth_error_fn;
+
+pub(crate) const NS_STATIC_CELL: &str = "__torajs_ns_static_cell";
 
 /// The walks' answers over the placed functions the link keeps; each
 /// true keeps what the walk guards.
@@ -105,6 +115,11 @@ impl<'a> UnitReads<'a> {
         }
     }
 
+    /// The placed functions the link keeps.
+    pub(crate) fn placed(&self) -> &[&'a PlacedFacts] {
+        &self.placed
+    }
+
     /// Whether a placed function can install a ToPrimitive hook
     /// ([`crate::cmd_build_dispatch_judge_coerce_hooks`]): a call whose
     /// key the facts do not pin as a literal, or a spelled hook or
@@ -168,6 +183,83 @@ fn installs(name: &str, args: &[Arg], has_body: bool) -> bool {
         Role::Keyed { key, .. } => !lit(key),
         Role::Installer => true,
     }
+}
+
+/// A reified namespace static (F9): a non-constant id is unknowable, a
+/// keyed reader is called with arguments the scan does not follow.
+pub(crate) fn ns_static(fname: &str, id: Option<i64>, roads: &mut Roads) {
+    let Some(id) = id else {
+        roads.hit(Kind::Unknown, format!("ns-static:{fname}"));
+        return;
+    };
+    let Some(row) = torajs_rc::ns_static_meta(id) else {
+        return;
+    };
+    let road = format!("ns-static:{}.{}", row.ns, row.name);
+    if (row.ns, row.name) == ALL_DESCRIPTORS_STATIC {
+        roads.hit(Kind::Yes, road.clone());
+        roads.breaks(|| road);
+    } else if KEYED_STATICS.contains(&(row.ns, row.name)) {
+        roads.hit(Kind::RuntimeKey, format!("key:{fname}:{road}"));
+        roads.breaks(|| road);
+    }
+}
+
+/// The roads of one call of a placed unit function, read off its facts:
+/// an argument they do not pin is no constant and no fixed key, and a
+/// read's answer, which they do not follow, escapes.
+pub(crate) fn unit_call(symbol: &str, name: &str, args: &[Arg], roads: &mut Roads) {
+    let road = format!("unit:{symbol}:{name}");
+    let int = |i: usize| args.get(i).and_then(Arg::int).map(Operand::ConstI64);
+    let lit = |i: usize| matches!(args.get(i), Some(Arg::Lit(_)));
+    let mut kind = None;
+    if HANDOUTS.contains(&name)
+        || TAGGED_HANDOUTS
+            .iter()
+            .any(|(n, at)| *n == name && function_tag(int(*at).as_ref()))
+        || (name == "__torajs_global_ident_get"
+            && matches!(args.first(), Some(Arg::Lit(k)) if CODE_GLOBALS.contains(&&k[..])))
+        || SYMBOL_WALKS.contains(&name)
+        || (name == WELL_KNOWN && function_species(int(0)))
+    {
+        kind = Some(Kind::Yes);
+    }
+    if FP_SOURCES
+        .iter()
+        .any(|(n, at)| *n == name && at.is_none_or(|i| function_tag(int(i).as_ref())))
+    {
+        roads.hit(Kind::Fp, road.clone());
+    }
+    if (MID_CARRIERS.iter()).any(|(n, mid)| *n == name && int(*mid).is_none())
+        || (name == NS_STATIC_CELL && int(0).is_none())
+    {
+        roads.hit(Kind::Unknown, road.clone());
+    }
+    if name == NS_STATIC_CELL
+        && let Some(Operand::ConstI64(id)) = int(0)
+    {
+        ns_static(symbol, Some(id), roads);
+    }
+    let runtime_key = (NAMED_CALLS.iter())
+        .any(|&(n, mid, at)| n == name && int(mid) == Some(Operand::ConstI64(0)) && !lit(at))
+        || (name == INDEX_CALL.0 && !lit(INDEX_CALL.1))
+        || DESC_DEFINES.iter().any(|&(n, at)| n == name && !lit(at))
+        || (name == ATTR_DEFINE.0 && !lit(ATTR_DEFINE.1))
+        || name == BULK_DEFINE
+        || name == REFLECT_NS
+        || READS.iter().any(|&(n, at)| n == name && !lit(at));
+    if runtime_key && kind.is_none() {
+        kind = Some(Kind::RuntimeKey);
+    }
+    if let Some(kind) = kind {
+        roads.hit(kind, road.clone());
+        roads.breaks(|| road);
+    }
+}
+
+/// Whether a well-known index may be `@@species`.
+fn function_species(idx: Option<Operand>) -> bool {
+    !matches!(idx, Some(Operand::ConstI64(i)) if i != SPECIES_IDX)
 }
 
 #[cfg(test)]

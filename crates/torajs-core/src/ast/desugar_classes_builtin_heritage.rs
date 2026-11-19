@@ -171,17 +171,16 @@ pub(super) fn strip_builtin_heritage(ast: &mut Ast, class_index: &mut [ClassInde
             continue;
         }
         if exotic {
-            if !fields.is_empty() {
-                // Exotic cells have no fixed field region — declared
-                // fields go dict-mode through the expando face, a
-                // later blade. Loud until then (same bucket as M5.2).
-                panic!(
-                    "M5.N: `{cname} extends {p}` — declared fields on an exotic builtin \
-                     subclass are not yet supported"
-                );
-            }
             ast.exotic_parent.insert(cname.clone(), p.clone());
         }
+        // A ctor the parser made only to hold the field initializers
+        // gives way to the forwarding one below; they follow it.
+        let inits = if exotic {
+            super::desugar_classes_exotic_fields::take_synth_inits(ast, cname, ctor)
+        } else {
+            None
+        };
+        let forwarded = ctor.is_none();
         if let Some(tag) = builtin_proto_heir_tag(p) {
             ast.builtin_proto_heirs.insert(cname.clone(), tag);
         }
@@ -252,6 +251,11 @@ pub(super) fn strip_builtin_heritage(ast: &mut Ast, class_index: &mut [ClassInde
             )
         {
             *ctor = Some(synthesize_exotic_rest_ctor(ast, p));
+        }
+        if exotic {
+            let has_fields = !fields.is_empty();
+            let inits = (forwarded, inits);
+            super::desugar_classes_exotic_fields::place_inits(ast, cname, has_fields, inits, ctor);
         }
         if let Some(c) = ctor.as_mut() {
             let mut sites: Vec<(ExprId, Vec<ExprId>)> = Vec::new();

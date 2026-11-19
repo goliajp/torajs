@@ -35,6 +35,7 @@ impl LowerCtx<'_> {
         transfers: bool,
     ) -> (Operand, bool) {
         if let Some(cast) = self.cast_elem_stored_obj(elem_ty, v, value, recv) {
+            crate::boundary_census::note_ty("K10", self.f.name.as_str(), Some(value), elem_ty);
             return (cast, true);
         }
         if let Some(cast) = self.checked_cast(
@@ -67,6 +68,7 @@ impl LowerCtx<'_> {
                  container width analysis missed this write"
             ),
             (Type::I64 | Type::F64, Type::Any) => {
+                crate::boundary_census::note_ty("C7", self.f.name.as_str(), Some(value), elem_ty);
                 // ToNumber only READS the box, and the decoded slot is
                 // Copy, so the source's own stake needs settling here.
                 let n = self.coerce_any_to_number(v, elem_ty);
@@ -74,6 +76,7 @@ impl LowerCtx<'_> {
                 (n, true)
             }
             (Type::Str, Type::Any) => {
+                crate::boundary_census::note_ty("C7", self.f.name.as_str(), Some(value), elem_ty);
                 // ToString mints a fresh owned Str — the slot takes
                 // exactly that reference, so this is a transfer.
                 let s = self.coerce_to_str(v, Type::Any);

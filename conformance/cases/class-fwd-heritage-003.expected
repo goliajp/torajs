@@ -1,0 +1,6 @@
+f ReferenceError
+block ReferenceError
+static ReferenceError
+arrow ReferenceError
+method ReferenceError
+done function

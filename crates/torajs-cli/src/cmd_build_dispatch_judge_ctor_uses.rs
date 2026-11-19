@@ -20,7 +20,7 @@ use torajs_core::ssa::{
     Function, InstKind, Module, StringId, ValueId, visit_terminator_values, visit_value_operands,
 };
 
-use crate::cmd_build_dispatch_judge_ctor_walk::Walk;
+use crate::cmd_build_dispatch_judge_ctor_walk::{Walk, names_static};
 
 pub(crate) const GOPD: &str = "__torajs_anyv_get_property_descriptor";
 
@@ -90,6 +90,7 @@ pub(crate) fn ctor_read_escape(
         lits,
         uses: use_lists(f),
         hooks_fixed,
+        benign_key: |k| !names_static(k),
     };
     let mut answers = HashSet::new();
     for k in keys {
@@ -119,12 +120,13 @@ pub(crate) fn runtime_key_escape(
         lits: literals(f),
         uses: use_lists(f),
         hooks_fixed,
+        benign_key: |k| !names_static(k),
     };
     walk.follow(answers).err()
 }
 
 /// The string literal each value of `f` holds, by value.
-fn literals(f: &Function) -> HashMap<ValueId, StringId> {
+pub(crate) fn literals(f: &Function) -> HashMap<ValueId, StringId> {
     let mut lits = HashMap::new();
     for inst in f.blocks.iter().flat_map(|b| &b.insts) {
         if let (InstKind::StaticStrRef(s) | InstKind::StringRef(s), Some(r)) =

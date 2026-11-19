@@ -332,6 +332,9 @@ pub(crate) fn coerce_any_result(
     result: crate::ssa::ValueId,
     ret_ty: Type,
 ) -> Operand {
+    if matches!(ret_ty, Type::F64 | Type::I64 | Type::I32 | Type::Bool) {
+        crate::boundary_census::note_ty("C6", ctx.f.name.as_str(), None, ret_ty);
+    }
     match ret_ty {
         // A discarded void result and a true Any consumer both take
         // the box as-is (undefined box for void bodies).

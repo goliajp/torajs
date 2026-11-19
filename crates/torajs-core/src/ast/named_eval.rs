@@ -204,5 +204,10 @@ pub(crate) fn collect_named_eval_positions(ast: &Ast) -> HashMap<ExprId, String>
     for (init, name) in &ast.field_init_names {
         map.insert(unwrap_as(ast, *init), name.clone());
     }
+    // a function an eval call evaluated to keeps the name its own
+    // definition gave it, whatever position the call sits in
+    for id in &ast.eval_result_exprs {
+        map.remove(id);
+    }
     map
 }

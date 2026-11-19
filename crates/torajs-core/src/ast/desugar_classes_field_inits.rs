@@ -46,7 +46,18 @@ pub(super) fn compute_class_field_default_inits(
             type_alias_fields.insert(name.clone(), fields.clone());
         }
     }
-    let combined_fields_map = full_fields.clone();
+    // A generator's state-machine class has no layout here, so a field
+    // of that type seeds as its annotation's undefined at any depth
+    // instead of a fabricated default instance. A generator that
+    // delegates to itself through the typed `yield*` expansion holds a
+    // field of its own class, and a fabricated instance of it would
+    // need another one inside, without end. The field is written
+    // before the state machine ever reads it.
+    let combined_fields_map: HashMap<String, Vec<(PropKey, String)>> = full_fields
+        .iter()
+        .filter(|(name, _)| !name.starts_with(super::desugar_names::GEN_CLASS))
+        .map(|(name, fields)| (name.clone(), fields.clone()))
+        .collect();
 
     let mut class_field_inits: HashMap<String, Vec<(PropKey, ExprId)>> = HashMap::new();
     let mut class_field_preludes: HashMap<String, Vec<Stmt>> = HashMap::new();
@@ -67,8 +78,8 @@ pub(super) fn compute_class_field_default_inits(
     // Class- or alias-typed fields recursively expand into a nested
     // ObjectLit of zero-initialized children, looked up via
     // `combined_fields_map` (classes) and `type_alias_fields` (aliases).
-    // This is what makes `__Gen%<X>` / `__step_<X>` fields work as
-    // class fields on outer iterator classes (J.3 / I.2-inside-gen).
+    // This is what makes `__step_<X>` fields work as class fields on
+    // outer iterator classes.
     for (_, cname, _tp, _, _, _, _, _, _, _) in class_index {
         let combined = full_fields.get(cname).unwrap().clone();
         let mut init_pairs: Vec<(PropKey, ExprId)> = Vec::with_capacity(combined.len());

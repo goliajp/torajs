@@ -246,8 +246,7 @@ pub fn desugar_eval(ast: &mut Ast) {
 /// The replacement writes over the Call node in place rather than
 /// re-pointing the parent at a new id, so every existing reference to
 /// this ExprId keeps working without a remap. The parsed expression's
-/// own node stays in the arena unreferenced, which costs a slot and
-/// nothing else.
+/// own slot is blanked and its marks move with the node.
 fn rewrite_value_position_evals(ast: &mut Ast) {
     // Snapshot which slots sit under a function body BEFORE any parse
     // appends to the arena. Appended slots (eval sources) read `false`
@@ -285,12 +284,13 @@ fn rewrite_value_position_evals(ast: &mut Ast) {
                     fv.is_empty() || (at_toplevel && fv.iter().all(|n| !nested_lexical.contains(n)))
                 };
                 if closed && let Some(e) = ast.exprs.get(inner.0 as usize).cloned() {
+                    // The node moves from `inner` to the call's slot and
+                    // its marks go with it; `inner` itself is left empty,
+                    // so nothing finds the node twice.
+                    super::clone_body_tables::move_marks(ast, inner, eid);
                     ast.exprs[i] = e;
-                    // the copy is the async function value the parse
-                    // registered under `inner`
-                    if ast.async_fn_value_exprs.contains(&inner) {
-                        ast.async_fn_value_exprs.insert(eid);
-                    }
+                    ast.exprs[inner.0 as usize] = Expr::Bool(false);
+                    ast.eval_result_exprs.insert(eid);
                     // Do not advance: the expression just written
                     // in may itself be an `eval("…")` that came out
                     // of a nested literal, and it now occupies this
@@ -336,6 +336,9 @@ fn rewrite_value_position_evals(ast: &mut Ast) {
                             .iter()
                             .all(|n| !name_mentioned(ast, n, arena_before, eid))
                 };
+            // Not folded: this parse was only asked whether the call
+            // collapses, and the statement walks parse the text again.
+            source::blank_appended_exprs(ast, arena_before);
             if tail_dead || tail_empty || tail_dead_sloppy {
                 ast.exprs[i] = if prologue {
                     Expr::String("use strict".to_string().into())

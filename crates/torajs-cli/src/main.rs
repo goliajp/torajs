@@ -23,6 +23,9 @@ mod cmd_build_dispatch_judge_census;
 #[cfg(test)]
 mod cmd_build_dispatch_judge_census_parse;
 mod cmd_build_dispatch_judge_code_entry;
+#[cfg(test)]
+mod cmd_build_dispatch_judge_code_entry_tests;
+mod cmd_build_dispatch_judge_code_roads;
 mod cmd_build_dispatch_judge_coerce_defs;
 mod cmd_build_dispatch_judge_coerce_hooks;
 #[cfg(test)]

@@ -9,7 +9,8 @@ use super::super::{Ast, Expr, Stmt};
 use super::recognize::{has_use_strict_prologue, literal_eval_call};
 use super::scope::{self, seal_var_scope};
 use super::source::{
-    CallForm, EvalStrictness, eval_strictness, first_line, parse_eval_source, syntax_error_throw,
+    CallForm, EvalStrictness, blank_appended_exprs, eval_strictness, first_line, parse_eval_source,
+    syntax_error_throw,
 };
 
 pub(super) fn rewrite_list(
@@ -57,6 +58,7 @@ fn rewrite_stmt(s: &mut Stmt, ast: &mut Ast, in_fn: bool, home: bool, strict: &[
         if let Some((src, form)) = literal_eval_call(*eid, ast) {
             let inline_here = form == CallForm::Direct || !in_fn;
             let sw = eval_strictness(form, eid.0 as usize, strict);
+            let exprs_before = ast.exprs.len();
             match parse_eval_source(&src, ast, form == CallForm::Direct && home, sw) {
                 Ok(mut inlined) if inline_here => {
                     // An eval inside the inlined text is an eval like
@@ -122,7 +124,8 @@ fn rewrite_stmt(s: &mut Stmt, ast: &mut Ast, in_fn: bool, home: bool, strict: &[
                     };
                     return;
                 }
-                Ok(_) => {}
+                // left as written; the completion pass parses it again
+                Ok(_) => blank_appended_exprs(ast, exprs_before),
                 Err(_) => {
                     // The text does not parse. §19.2.1.1 step 12 wants
                     // a SyntaxError at evaluation time — see
@@ -149,7 +152,12 @@ fn rewrite_stmt(s: &mut Stmt, ast: &mut Ast, in_fn: bool, home: bool, strict: &[
                 && let Some((src, form)) = literal_eval_call(value, ast)
             {
                 let sw = eval_strictness(form, value.0 as usize, strict);
-                if parse_eval_source(&src, ast, form == CallForm::Direct && home, sw).is_err() {
+                let exprs_before = ast.exprs.len();
+                let parsed = parse_eval_source(&src, ast, form == CallForm::Direct && home, sw);
+                // parsed only to ask whether it parses
+                if parsed.is_ok() {
+                    blank_appended_exprs(ast, exprs_before);
+                } else {
                     // Same orphan story as the inline above.
                     ast.exprs[value.0 as usize] = Expr::Ident("undefined".to_string());
                     *s = syntax_error_throw(format!("eval: {}", first_line(&src)), ast);

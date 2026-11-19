@@ -184,6 +184,7 @@ pub fn lower_with_arity(_ast: &Ast, artifacts: &CheckArtifacts, target: TargetFa
     ) = artifacts;
     crate::ssa_lower_fn::suspend::assert_every_await_suspends(mono);
     crate::ssa_lower_assign::assert_guarded_writes(&mono.mono_ast);
+    crate::boundary_census::begin();
     let mut module = crate::check_assignable::lit_pin::lowering(&mono.mono_ast, || {
         lower_inner(
             expr_types,
@@ -195,6 +196,7 @@ pub fn lower_with_arity(_ast: &Ast, artifacts: &CheckArtifacts, target: TargetFa
         )
     });
     face_check::instrument(&mut module);
+    crate::boundary_census::finish(&mono.mono_ast, expr_types);
     module
 }
 

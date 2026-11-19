@@ -65,6 +65,11 @@ impl AccessorFieldNames {
         }
     }
 
+    /// Whether any name can, not only names spelled as literal keys.
+    pub fn reaches_every_name(&self) -> bool {
+        !self.key_reads.is_empty() || matches!(self.reach, Reach::All)
+    }
+
     /// Whether some declared field can.
     pub fn reaches_any(&self) -> bool {
         !self.key_reads.is_empty() || !matches!(self.reach, Reach::None)

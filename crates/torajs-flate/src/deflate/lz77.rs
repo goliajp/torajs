@@ -1,5 +1,6 @@
 //! Match finding: hash chains over the window, and the three ways of
-//! walking the input (stored, greedy, lazy) that zlib's levels select.
+//! walking the input (stored, greedy, lazy) that zlib's levels select;
+//! levels 4 to 6 walk it in `medium`.
 //!
 //! Every function here returns at a point where the encoder can stop
 //! and resume on the next call: either a block was written to pending
@@ -8,8 +9,8 @@
 #![forbid(unsafe_code)]
 
 use super::{
-    Deflate, FAST, HASH_SIZE, MAX_DIST, MAX_MATCH, MIN_LOOKAHEAD, MIN_MATCH, STORED, SYMS, WMASK,
-    WSIZE, block,
+    Deflate, FAST, HASH_SIZE, MAX_DIST, MAX_MATCH, MEDIUM, MIN_LOOKAHEAD, MIN_MATCH, STORED, SYMS,
+    WMASK, WSIZE, block,
 };
 
 // a 3-byte match farther back than this costs more than its literals
@@ -21,6 +22,7 @@ pub(super) fn compress(st: &mut Deflate) -> bool {
     match st.strategy {
         STORED => stored(st),
         FAST => fast(st),
+        MEDIUM => super::medium::medium(st),
         _ => slow(st),
     }
 }
@@ -47,7 +49,7 @@ fn insert(st: &mut Deflate, pos: usize) -> usize {
 
 /// The length of the common prefix of `a` and `b`.
 #[inline(always)]
-fn common(a: &[u8], b: &[u8]) -> usize {
+pub(super) fn common(a: &[u8], b: &[u8]) -> usize {
     let (ca, ra) = a.as_chunks::<8>();
     let (cb, _) = b.as_chunks::<8>();
     let mut n = 0;
@@ -113,7 +115,7 @@ fn reachable(st: &Deflate, head: usize) -> bool {
     head != 0 && head < s && s - head <= MAX_DIST
 }
 
-fn tally_lit(st: &mut Deflate, lit: u8) -> bool {
+pub(super) fn tally_lit(st: &mut Deflate, lit: u8) -> bool {
     let i = st.sym_count as usize % SYMS;
     st.sym_dist[i] = 0;
     st.sym_lc[i] = lit;
@@ -121,7 +123,7 @@ fn tally_lit(st: &mut Deflate, lit: u8) -> bool {
     st.sym_count as usize == SYMS
 }
 
-fn tally_match(st: &mut Deflate, dist: usize, len: usize) -> bool {
+pub(super) fn tally_match(st: &mut Deflate, dist: usize, len: usize) -> bool {
     let i = st.sym_count as usize % SYMS;
     st.sym_dist[i] = dist as u16;
     st.sym_lc[i] = (len - MIN_MATCH) as u8;
@@ -148,7 +150,7 @@ fn starved(st: &mut Deflate) -> bool {
     (st.lookahead as usize) < MIN_LOOKAHEAD && st.finishing == 0
 }
 
-fn window_byte(st: &Deflate, pos: usize) -> u8 {
+pub(super) fn window_byte(st: &Deflate, pos: usize) -> u8 {
     st.window[pos & (2 * WSIZE - 1)]
 }
 
@@ -221,7 +223,7 @@ fn fast(st: &mut Deflate) -> bool {
     }
 }
 
-/// Levels 4 to 9: a match is only taken if the match at the next
+/// Levels 7 to 9: a match is only taken if the match at the next
 /// position is not longer; searching stops early once a match reaches
 /// `lazy`.
 fn slow(st: &mut Deflate) -> bool {

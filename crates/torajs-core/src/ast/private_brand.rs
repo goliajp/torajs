@@ -43,6 +43,9 @@ pub(crate) const FIELD_ADD: &str = "__torajs_priv_field_add";
 /// runtime-value lane's PrivateFieldAdd
 /// (`capturing_classes/private_fields.rs`).
 pub(crate) const FIELD_DEFINE: &str = "__torajs_priv_field_define";
+/// `__torajs_field_define(this, key, init)` — DefineField of a public
+/// field onto an exotic builtin cell (§7.3.33).
+pub(crate) const PUBLIC_FIELD_DEFINE: &str = "__torajs_field_define";
 /// The parser's synthetic for `#x in o` (`parser/private_in.rs`).
 pub(crate) const PRIV_IN_OP: &str = "__torajs_priv_in_op";
 
@@ -63,7 +66,7 @@ pub(crate) fn is_field_add(ast: &Ast, eid: ExprId) -> bool {
     field_add_name(ast, eid).is_some()
 }
 
-fn field_add_name(ast: &Ast, eid: ExprId) -> Option<String> {
+pub(crate) fn field_add_name(ast: &Ast, eid: ExprId) -> Option<String> {
     let Expr::Call { callee, args } = ast.get_expr(eid) else {
         return None;
     };
