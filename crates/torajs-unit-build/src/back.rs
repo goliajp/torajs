@@ -6,6 +6,7 @@ mod extern_relocs;
 pub mod glue;
 mod glue_win64;
 mod glue_x86;
+pub mod link_config;
 pub mod prune;
 mod reach_why;
 pub mod regex_entries;
