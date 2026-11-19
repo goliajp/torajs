@@ -32,8 +32,8 @@
 //! arm mints, so everything downstream sees one shape, not two.
 
 use super::Parser;
-use super::type_ann_helpers::unwrap_generator_return_ann;
 use crate::ast::PropKey;
+use crate::ast::type_ann::generator::unwrap_generator_return_ann;
 use crate::ast::type_ann::kw;
 use crate::ast::{Expr, ExprId, Param, Stmt};
 use crate::lexer::Token;

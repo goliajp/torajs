@@ -4,6 +4,7 @@ pub(crate) mod absent;
 pub(crate) mod alias;
 pub(crate) mod array;
 pub(crate) mod fnsig;
+pub(crate) mod generator;
 pub(crate) mod kw;
 pub(crate) mod marker;
 pub(crate) mod scan;

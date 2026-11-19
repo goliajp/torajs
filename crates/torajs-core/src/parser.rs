@@ -137,7 +137,7 @@ mod write_target;
 mod yield_cond_hoist;
 mod yield_expr_hoist;
 mod yield_hoist_events;
-use type_ann_helpers::{is_identifier_name, unwrap_generator_return_ann};
+use type_ann_helpers::is_identifier_name;
 
 struct Parser<'a> {
     /// Source bytes as originally read — kept alongside `tokens` so

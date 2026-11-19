@@ -14,6 +14,7 @@
 //! the helpers' Ok(...) tails.
 
 use super::*;
+use crate::ast::type_ann::generator::unwrap_generator_return_ann;
 use crate::ast::type_ann::kw;
 
 impl<'a> Parser<'a> {

@@ -16,6 +16,7 @@
 //! `pub(super)` per the sibling-impl pack pattern. Body unchanged.
 
 use super::*;
+use crate::ast::type_ann::generator::unwrap_generator_return_ann;
 use crate::ast::type_ann::kw;
 
 mod ret_ann_head;

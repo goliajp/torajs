@@ -8,6 +8,7 @@
 
 use super::Parser;
 use crate::ast::desugar_objlit_super::{GEN_HOME_MARKER, GEN_HOME_PARAM, gen_method_super};
+use crate::ast::type_ann::generator::unwrap_generator_return_ann;
 use crate::ast::type_ann::kw;
 use crate::ast::{
     ClassMethod, Expr, GEN_ARGV_PARAM, GEN_METHOD_PREFIX, GEN_RECV_PARAM, Param, PropKey, Stmt,
@@ -65,7 +66,7 @@ impl<'a> Parser<'a> {
         let return_type = if matches!(self.peek(), Token::Colon) {
             self.pos += 1;
             let ann = self.parse_type_ann()?;
-            Some(super::type_ann_helpers::unwrap_generator_return_ann(&ann))
+            Some(unwrap_generator_return_ann(&ann))
         } else {
             None
         };
