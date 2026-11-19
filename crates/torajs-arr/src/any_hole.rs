@@ -11,6 +11,8 @@ use crate::layout::{ARR_CAP_OFF, arr_data};
 
 unsafe extern "C" {
     fn __torajs_value_drop_heap(p: *mut c_void);
+    fn __torajs_dynobj_has(dynobj: *const c_void, key: *const c_void) -> i32;
+    fn __torajs_dynobj_delete(dynobj: *mut c_void, key: *const c_void) -> i32;
 }
 
 /// Write the hole word over `arr[from .. to)` and raise HOLEY. The words
@@ -66,5 +68,27 @@ pub(crate) unsafe fn copied_slot_hole(dst: *mut u8, idx: u64, dst_owns: bool) {
             __torajs_value_drop_heap(*(arr_data(dst).add(idx as usize * 8) as *const *mut c_void));
         }
         write_slot_holes_raw(dst, idx, idx + 1);
+    }
+}
+
+/// §10.4.2 [[Delete]] of a present, configurable index of an Any cell:
+/// the index's shadow entry (an accessor pair, non-default attributes)
+/// goes, the slot's word is released (a plain value, or the product an
+/// accessor read cached there) and the slot becomes a hole.
+///
+/// # Safety
+/// `arr` is a live `FLAG_ARR_ANY` cell, `idx` a materialized index below
+/// its length, `key` that index's canonical key.
+pub(crate) unsafe fn delete_to_slot_hole(arr: *mut c_void, key: *mut c_void, idx: u64) {
+    unsafe {
+        if crate::define::header_flags(arr) & torajs_rc::FLAG_ARR_EXOTIC_INDEX != 0 {
+            let props = *crate::define::props_slot(arr);
+            if !props.is_null() && __torajs_dynobj_has(props, key) != 0 {
+                __torajs_dynobj_delete(props, key);
+            }
+        }
+        let slot = arr_data(arr.cast()).add(idx as usize * 8) as *mut *mut c_void;
+        __torajs_value_drop_heap(*slot);
+        write_slot_holes_raw(arr.cast(), idx, idx + 1);
     }
 }

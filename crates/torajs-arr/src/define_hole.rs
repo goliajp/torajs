@@ -333,6 +333,10 @@ pub unsafe extern "C" fn __torajs_arr_delete_index(
     if cur_flags & F_CONFIGURABLE == 0 {
         return 0;
     }
+    if unsafe { crate::define::header_flags(arr) } & torajs_rc::FLAG_ARR_ANY != 0 {
+        unsafe { crate::any_hole::delete_to_slot_hole(arr, key, idx) };
+        return 1;
+    }
     // Drop the element's value (kind-aware store of undefined keeps
     // the dense model; reads through the hole answer undefined
     // regardless).
