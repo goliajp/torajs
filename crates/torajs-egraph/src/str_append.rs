@@ -51,7 +51,9 @@
 //! `chain` flattens a chain whose result is only appended onto
 //! another cell and dropped, so the intermediate cell is never built,
 //! and `literal` then hands every short static operand to its kernel
-//! by value. Last, `reserve` seeds a loop accumulator that starts as
+//! by value. `over` hands a concat whose result goes straight into a
+//! string array slot the store as well, so the slot's old cell can take
+//! the result. Last, `reserve` seeds a loop accumulator that starts as
 //! `''` and stays in its frame with an empty cell that has room.
 //!
 //! Runs late, after the inliner and the egraph loop, so the pairs
@@ -63,6 +65,7 @@
 mod chain;
 pub(crate) mod kernels;
 pub(crate) mod literal;
+mod over;
 mod reserve;
 #[cfg(test)]
 pub(crate) mod test_support;
@@ -94,6 +97,8 @@ pub struct StrAppendStats {
     pub by_value: u32,
     /// Loop accumulators seeded with a reserved cell instead of `''`.
     pub reserved: u32,
+    /// Concats that took the string array store right behind them.
+    pub over: u32,
 }
 
 /// Rewrite every `concat` + `drop-left` pair in the module, flatten
@@ -125,6 +130,7 @@ pub fn rewrite_str_appends(module: &mut Module) -> StrAppendStats {
         }
         stats.by_value += forms.apply(func, &kernels, &statics);
     }
+    stats.over = over::fuse_slot_stores(module);
     stats.reserved = reserve::reserve_accumulators(module);
     stats
 }

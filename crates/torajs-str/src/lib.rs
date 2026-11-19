@@ -123,6 +123,7 @@ pub mod code_point;
 pub mod concat;
 pub mod concat_lit;
 pub mod concat_num;
+pub mod concat_over;
 pub(crate) mod copy;
 pub mod eq;
 pub mod escape;
