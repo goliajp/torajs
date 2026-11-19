@@ -103,7 +103,7 @@ pub fn resolve_imports(
     }
     // once, before `dyn_body::resolve` copies the entry for its second
     // walk, which then reaches the same accessor
-    import_meta::bind_entry(ast, base_dir, entry);
+    import_meta::bind_entry(ast, base_dir, entry)?;
     let own = cjs::entry::scan(ast);
     let walk = |ast: &mut Ast, off| walk::walk(ast, &own.0, base_dir, entry, conditions, off);
     let (mut files, builtin_exprs, builtin_decls, test_decls, cjs) = dyn_body::resolve(ast, walk)?;

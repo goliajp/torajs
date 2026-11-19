@@ -227,9 +227,13 @@ pub(super) fn load_lib_section(
         ast,
         exprs,
         &mut lib_section,
-        || target_path.to_path_buf(),
+        || {
+            let id = super::import_meta::identity(target_path, base_dir)?;
+            Ok((target_path.to_path_buf(), id))
+        },
         false,
-    );
+    )
+    .map_err(|e| format!("import {}: {e}", target_path.display()))?;
     // a class expression's own name, out of reach of the census renames
     ast::rewrite_class_expr_self_names_in(ast, &lib_section);
     // §16.2.1.5 CreateImportBinding — the library's writes to its own
