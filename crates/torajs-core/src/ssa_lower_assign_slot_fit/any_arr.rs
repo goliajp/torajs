@@ -50,12 +50,14 @@ pub(crate) fn arr_any_slot_takes_any(ctx: &LowerCtx<'_>, slot_ty: Type, v_ty: Ty
         && v_ty == Type::Any
 }
 
+#[track_caller]
 pub(crate) fn share_any_into_arr_any_slot(
     ctx: &mut LowerCtx<'_>,
     slot_ty: Type,
     v: Operand,
     owned: bool,
 ) -> Operand {
+    crate::boundary_census::note("K15", ctx.f.name.as_str(), None, "array-any-slot");
     let fid = *ctx
         .fn_table
         .get("__torajs_arr_cell_or_nullish_from_any")
