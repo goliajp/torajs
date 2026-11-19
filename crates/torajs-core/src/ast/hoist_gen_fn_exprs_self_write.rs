@@ -28,7 +28,7 @@ use super::{Ast, Expr, Stmt, UnaryOp};
 mod scope_sites;
 
 use scope_sites::{Site, collect_expr, collect_expr_fns_only, collect_stmt, collect_stmt_fns_only};
-pub(super) use scope_sites::{ctor_field_inits, list_declares};
+pub(super) use scope_sites::{ctor_field_inits, is_field_init, list_declares};
 
 /// Rewrite every write to `sn` inside `body`; answers how many.
 pub(crate) fn rewrite_self_name_writes(

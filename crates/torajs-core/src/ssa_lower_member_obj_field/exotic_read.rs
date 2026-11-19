@@ -350,3 +350,30 @@ fn boxed_read(
     ctx.cur_block = done;
     done
 }
+
+/// A declared field of a class on an exotic chain read by name (`got`,
+/// the owned `any` answer of the [[Get]]) through a receiver of the
+/// class: the checker typed the read by the field's annotation, so the
+/// answer crosses into that type as a checked cast. `None` when the read
+/// stays `any`.
+pub(crate) fn exotic_field(
+    ctx: &mut LowerCtx<'_>,
+    (eid, obj): (ExprId, ExprId),
+    obj_val: Operand,
+    got: Operand,
+    name: &str,
+) -> Option<Operand> {
+    let cname = super::class_name_of_expr(ctx, obj)?;
+    crate::ast::desugar_classes_exotic_fields::field_ann(ctx.ast, &cname, name)?;
+    let (conv, ty, shown) = match ctx.expr_types.get(&eid)? {
+        crate::check::Type::Number => (convert::Conv::Number(false), Type::F64, "number"),
+        crate::check::Type::String => (convert::Conv::Str(false), Type::Str, "string"),
+        crate::check::Type::Boolean => (convert::Conv::Bool, Type::Bool, "boolean"),
+        _ => return None,
+    };
+    let v = convert::convert(ctx, &conv, got, ty, (obj_val, None::<u64>), (name, shown));
+    if !ty.is_refcounted() {
+        ctx.owned_member_reads.remove(&eid);
+    }
+    Some(v)
+}

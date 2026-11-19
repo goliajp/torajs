@@ -96,6 +96,7 @@ mod desugar_classes_default_ctor;
 mod desugar_classes_dispatch;
 mod desugar_classes_elements;
 mod desugar_classes_emit;
+pub(crate) mod desugar_classes_exotic_fields;
 mod desugar_classes_factory_params;
 mod desugar_classes_field_inits;
 mod desugar_classes_field_redecl;

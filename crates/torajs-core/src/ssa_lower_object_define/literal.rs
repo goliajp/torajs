@@ -412,7 +412,7 @@ fn emit_define_arr_prop(
 /// Dynobj-backed Any obj (or a typed Closure cell — the kernel's
 /// closure arm targets its expando) — route through dynobj_define so
 /// spec §10.1.6.3 validates the transitions.
-fn emit_define_dynobj(
+pub(super) fn emit_define_dynobj(
     ctx: &mut LowerCtx,
     obj_op: Operand,
     obj_ty: &Type,

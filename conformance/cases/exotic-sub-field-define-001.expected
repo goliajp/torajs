@@ -1,0 +1,6 @@
+5 size 1
+array length throw TypeError
+array index ok 1 z 0,tag
+string length throw TypeError
+u8 index ok 7 0,1,2,3
+u8 out of range throw TypeError

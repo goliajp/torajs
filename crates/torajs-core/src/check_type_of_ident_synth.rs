@@ -17,7 +17,7 @@ use crate::ast::class_unit::{
     UNIT_HOME, UNIT_STATIC_ACCESSOR_REIFY, UNIT_STATIC_FIELD_DEFINE, UNIT_STATIC_METHOD_REIFY,
     UNIT_WIRE,
 };
-use crate::ast::private_brand::FIELD_DEFINE;
+use crate::ast::private_brand::{FIELD_DEFINE, PUBLIC_FIELD_DEFINE};
 use crate::check::Type;
 
 /// RFC 20260730 blade 1 — exotic-subclass factory internals: the
@@ -209,6 +209,12 @@ pub(crate) fn try_type(name: &str) -> Option<Result<Type, String>> {
         )),
         // a Super Reference's read (base, key, receiver), a private field's
         // define, a call on a callee's receiver: every slot any-world
+        // a public field's definition on an exotic builtin cell:
+        // `(this, key, initializer)`
+        PUBLIC_FIELD_DEFINE => Ok(Type::Function(
+            vec![Type::Any, Type::Any, Type::Any],
+            Box::new(Type::Void),
+        )),
         "__torajs_super_prop_get" | FIELD_DEFINE | "__torajs_call_with_this" => Ok(Type::Function(
             vec![Type::Any, Type::Any, Type::Any],
             Box::new(Type::Any),

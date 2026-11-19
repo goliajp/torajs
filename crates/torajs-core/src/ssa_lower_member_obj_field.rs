@@ -255,7 +255,8 @@ fn lower_struct_field(
         // an expando / prototype write may have landed the name at
         // runtime, and a true miss answers ANY_UNDEF.
         let boxed_recv = ctx.box_to_any(obj_val);
-        return crate::ssa_lower_any_member::lower_any_member_read(ctx, eid, boxed_recv, name);
+        let got = crate::ssa_lower_any_member::lower_any_member_read(ctx, eid, boxed_recv, name);
+        return exotic_read::exotic_field(ctx, (eid, obj), obj_val, got, name).unwrap_or(got);
     };
     let offset = OBJ_HEADER_SIZE + idx as u64 * 8;
     let slot = (offset, field_ty);

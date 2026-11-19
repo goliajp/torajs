@@ -140,6 +140,9 @@ pub(crate) fn check(
         }
         return Ok(ty.clone());
     }
+    if let Some(t) = exotic_field_type(checker, ast, &obj_ty, name) {
+        return Ok(t);
+    }
     // Accessor reads (objlit `__getter_` slot + class
     // `accessor_getters` probe) — see the sibling's doc.
     if let Some(r) = crate::check_type_of_member_accessor::try_accessor_read(
@@ -267,4 +270,23 @@ fn mistyped_read(
         Some(c) => (checker.shadowed_reads).retypes_in((name, slot), c, &ast.class_parents),
         None => checker.shadowed_reads.retypes(name, slot),
     }
+}
+
+/// A declared field of a class on an exotic chain is an own property of
+/// the builtin cell, not a layout slot (`Ast::exotic_fields`): a read
+/// through a receiver of the class takes its annotated primitive type,
+/// which the lowering casts the property's value into; any other type
+/// leaves the read `any`.
+fn exotic_field_type(checker: &Checker, ast: &Ast, obj_ty: &Type, name: &str) -> Option<Type> {
+    let Type::ClassRef(c) = obj_ty else {
+        return None;
+    };
+    let ann = crate::ast::desugar_classes_exotic_fields::field_ann(ast, c, name)?;
+    let t = crate::check_type_ann::resolve_type_ann_field(
+        ann,
+        &checker.aliases,
+        &[],
+        &checker.generic_alias_decls,
+    )?;
+    matches!(t, Type::Number | Type::String | Type::Boolean).then_some(t)
 }

@@ -451,6 +451,10 @@ pub struct Ast {
     /// strip, which also rewrites `super(...)` to the builtin's ctor
     /// semantics.
     pub exotic_parent: std::collections::HashMap<String, String>,
+    /// The declared instance fields of a class on an exotic chain, in
+    /// declaration order, with their annotations. They are own
+    /// properties defined on the builtin cell, not layout slots.
+    pub exotic_fields: std::collections::HashMap<String, Vec<(PropKey, String)>>,
     /// Classes whose stripped builtin parent contributes only a
     /// prototype-chain link (ordinary instances): class name →
     /// builtin-proto tag to chain `__proto_<C>` to at module init

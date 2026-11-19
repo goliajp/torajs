@@ -53,15 +53,16 @@ fn a_class_the_desugar_refuses_is_documented() {
         "abort-map",
         &[(
             "main.ts",
-            "export class Reg extends Map<string, number> {\n  count = 0;\n}\n\
+            "export class Reg extends Map<string, number> {\n  count = 0;\n  \
+             constructor(n: number) {\n    if (n) { super(); } else { super(); }\n  }\n}\n\
              export const k = 1;\nexport const a = [1, 2];\n",
         )],
         "main.ts",
     );
     assert_eq!(
         map,
-        "main.ts\n\nclass Reg extends Map<string, number>\n  count\n\n\
-         const k: 1\n\nconst a\n"
+        "main.ts\n\nclass Reg extends Map<string, number>\n  count\n  \
+         constructor(n: number)\n\nconst k: 1\n\nconst a\n"
     );
     let later = doc_of(
         "abort-later",
@@ -111,7 +112,8 @@ fn a_refused_module_behind_export_star_leaves_the_others_typed() {
             ),
             (
                 "inner.ts",
-                "export class Reg extends Map<string, number> {\n  count = 0;\n}\n\
+                "export class Reg extends Map<string, number> {\n  count = 0;\n  \
+             constructor(n: number) {\n    if (n) { super(); } else { super(); }\n  }\n}\n\
                  export const j = [1];\n",
             ),
         ],

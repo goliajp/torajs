@@ -133,6 +133,9 @@ pub(crate) fn try_lower(
             crate::ssa_lower_call_class_synth_dstr::try_lower_step_one(ctx, args)
         }
         "__torajs_register_native_error" => error::try_lower_register_native_error(ctx, args),
+        crate::ast::private_brand::PUBLIC_FIELD_DEFINE => {
+            crate::ssa_lower_object_define::try_lower_field_define(ctx, args)
+        }
         // the any-world operand family `ssa_lower_call_super_prop` lowers
         n if crate::ssa_lower_call_super_prop::is_kernel(n) => {
             crate::ssa_lower_call_super_prop::try_lower(ctx, n, args)

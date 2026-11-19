@@ -260,6 +260,11 @@ fn settle_class_index(
         return None;
     }
     super::desugar_classes_default_ctor::synthesize_derived_default_ctors(ast, &mut class_index);
+    // fields of a class on an exotic chain become own-property
+    // definitions on the builtin cell; must run after the default-ctor
+    // synthesis (a descendant's `super(…)` is in place) and before
+    // anything reads the layout or the initializer run's bounds
+    super::desugar_classes_exotic_fields::define_exotic_fields(ast, &mut class_index);
     // super-less derived user ctors get the no-super ReferenceError
     // raiser appended (§9.2.2 this-TDZ); must run after the default-ctor synthesis
     // (those carry a super() and are skipped) and before the freeze.

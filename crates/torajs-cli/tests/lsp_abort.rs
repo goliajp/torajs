@@ -196,7 +196,8 @@ fn a_file_the_desugar_refuses_gets_its_refusal() {
         &[
             (
                 "map.ts",
-                "export class Reg extends Map<string, number> { count = 0; }\n",
+                "export class Reg extends Map<string, number> { count = 0; \
+                 constructor(n: number) { if (n) { super(); } else { super(); } } }\n",
             ),
             ("later.ts", "export class D extends B {}  class B {}\n"),
         ],
