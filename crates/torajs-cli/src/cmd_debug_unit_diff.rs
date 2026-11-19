@@ -179,9 +179,9 @@ fn diff<I: Complete>(view: &UnitView, input: &str, target: Target) -> ExitCode {
 
 /// The module as `tr build` hands it to the code generator.
 fn whole_program(mut m: Module) -> Module {
-    crate::cmd_build_prune::prune_unreachable(&mut m);
+    torajs_unit_build::back::prune::prune_unreachable(&mut m);
     let mut m = torajs_egraph::transform_module(m);
-    crate::cmd_build_prune::prune_after_egraph(&mut m);
+    torajs_unit_build::back::prune::prune_after_egraph(&mut m);
     m
 }
 

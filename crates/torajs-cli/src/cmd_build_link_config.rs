@@ -2,10 +2,6 @@
 //! synthesized ones, stubs the dispatch arms the program never enters,
 //! and materializes the user tables. Shared by `tr build` and `tr run`.
 
-use crate::cmd_build_ssa_string_registries::{
-    build_class_layout_entries, build_class_names, build_data_globals, build_fn_name_globals,
-    build_user_strings, build_vtable_globals,
-};
 use torajs_codegen::isa::Complete;
 use torajs_core::ssa::{Module, THEN_TWINS_TABLE};
 use torajs_link::format::ObjectFormat;
@@ -17,6 +13,10 @@ use torajs_unit_build::back::compile::compile_module_funcs;
 use torajs_unit_build::back::glue::Glue;
 use torajs_unit_build::back::regex_entries::{build_baked_regex_entries, build_regex_images};
 use torajs_unit_build::back::synthesize::ENTRY_SYM;
+use torajs_unit_build::back::tables::{
+    build_class_layout_entries, build_class_names, build_data_globals, build_fn_name_globals,
+    build_user_strings, build_vtable_globals,
+};
 
 pub(crate) fn build_link_config<F: ObjectFormat, I: Complete + Glue>(
     format: F,

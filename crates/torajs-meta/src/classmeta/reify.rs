@@ -221,7 +221,7 @@ unsafe fn define_row(
             let cell = if unit != 0 {
                 // The unit face takes the whole flags word: bit 3
                 // (K2b — the body reaches a private element, baked by
-                // `cmd_build_ssa_string_registries`) rides with bit 0
+                // `torajs_unit_build::back::tables`) rides with bit 0
                 // into the call-boundary guard. Read inline the way
                 // bit 2 is, a few lines up.
                 __torajs_class_method_cell_new_unit(

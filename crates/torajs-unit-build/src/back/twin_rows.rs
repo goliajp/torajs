@@ -50,7 +50,7 @@ const TWIN_REJECT_SYM: &str = "__torajs.twin_stripped";
 /// the named TypeError, where a 0 would run the mono body over the
 /// foreign receiver's layout. The stub is appended to `funcs` once,
 /// when some row needs it.
-pub fn row_replacements<F: ObjectFormat, I: Glue>(
+pub(crate) fn row_replacements<F: ObjectFormat, I: Glue>(
     module: &Module,
     funcs: &mut Vec<CompiledFunction>,
 ) -> (Vec<Option<u32>>, Vec<Option<u32>>) {
@@ -115,7 +115,7 @@ pub(crate) fn twin_rows_kept(module: &Module) -> Vec<bool> {
 /// and repeats until no further row is kept. A program fact that
 /// keeps every row then roots every column. Judging a module already
 /// pruned to these bodies answers the same rows.
-pub fn rows_reached(module: &Module, extern_names: &[&str]) -> (Vec<bool>, Vec<bool>) {
+pub(crate) fn rows_reached(module: &Module, extern_names: &[&str]) -> (Vec<bool>, Vec<bool>) {
     let n = module.class_layouts.len();
     if !module.class_layouts.iter().any(|cl| !cl.methods.is_empty()) {
         let all = reach::RowRoots::Adapters(&[]);

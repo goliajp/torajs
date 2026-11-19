@@ -1,7 +1,5 @@
 //! SSA → link-layer registry bridges built once per `tr build` /
-//! `tr run`. Carved out of `cmd_build.rs::build_link_config` in
-//! W-J Phase A3c chunk 2 to keep `cmd_build.rs` below its file-size
-//! debt ceiling after the class-name registry intern step landed.
+//! `tr run`.
 //!
 //! - `build_user_strings`: `ssa::Module.strings` → one StaticStr
 //!   (`__torajs_str_lit_<i>`) entry per literal, carrying
@@ -24,7 +22,8 @@ use torajs_link::link_config::{
     UserClassLayoutEntry, UserClassNameEntry, UserDataGlobalEntry, UserFnNameEntry,
     UserStringEntry, UserStringKind, UserVtableEntry,
 };
-use torajs_unit_build::back::glue::Glue;
+
+use super::glue::Glue;
 
 /// One entry per literal. The Str cell (`__torajs_str_lit_<i>`) is
 /// header + payload; the raw-byte readers' `__torajs_str_dyn_<i>` is
@@ -117,7 +116,7 @@ pub fn build_fn_name_globals(ssa_module: &Module) -> Vec<UserFnNameEntry> {
 
 /// One `UserDataGlobalEntry` per SSA data global (sym + slot size /
 /// alignment from the SSA type).
-pub(crate) fn build_data_globals(ssa_module: &Module) -> Vec<UserDataGlobalEntry> {
+pub fn build_data_globals(ssa_module: &Module) -> Vec<UserDataGlobalEntry> {
     ssa_module
         .data_globals
         .iter()
@@ -142,13 +141,12 @@ pub(crate) fn build_data_globals(ssa_module: &Module) -> Vec<UserDataGlobalEntry
 /// + dyld rebase via the e7b chained-fixups TextRebaseScope.
 ///
 /// A row whose columns the judgment drops points them at a reject stub
-/// appended to `funcs` ([`torajs_unit_build::back::twin_rows`]).
-pub(crate) fn build_class_layout_entries<F: ObjectFormat, I: Glue>(
+/// appended to `funcs` ([`super::twin_rows`]).
+pub fn build_class_layout_entries<F: ObjectFormat, I: Glue>(
     ssa_module: &Module,
     funcs: &mut Vec<CompiledFunction>,
 ) -> Vec<UserClassLayoutEntry> {
-    let (adapters, twins) =
-        torajs_unit_build::back::twin_rows::row_replacements::<F, I>(ssa_module, funcs);
+    let (adapters, twins) = super::twin_rows::row_replacements::<F, I>(ssa_module, funcs);
     ssa_module
         .class_layouts
         .iter()
@@ -207,7 +205,7 @@ pub(crate) fn build_class_layout_entries<F: ObjectFormat, I: Glue>(
 /// `.then` / `.catch` handler twin table, under `then_twins`, the
 /// format's name of the runtime static it stands in for
 /// (`torajs-promise` `then_twin`).
-pub(crate) fn build_vtable_globals(ssa_module: &Module, then_twins: &str) -> Vec<UserVtableEntry> {
+pub fn build_vtable_globals(ssa_module: &Module, then_twins: &str) -> Vec<UserVtableEntry> {
     let fn_sym = |fid: FuncId| format!("__torajs_fn_{}", fid.0);
     let vtables = ssa_module.vtable_globals.iter().map(|vt| UserVtableEntry {
         sym: if vt.class_name == THEN_TWINS_TABLE {
