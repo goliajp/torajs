@@ -144,5 +144,99 @@ fn the_form_of_json_and_built_in_modules() {
     assert_eq!(fs.map(|r| r.form), Some(ModuleForm::Builtin));
     let j = &t.records[0].requested[0];
     assert_eq!(j.attributes, [("type".to_string(), "json".to_string())]);
-    let _ = index(&t, &dir, "d.json");
+    // the resolver names each module by the path the walk loads it under
+    assert_eq!(j.target, Some(index(&t, &dir, "d.json")));
+    assert!(t.records[0].requested[1].target.is_some());
+}
+
+#[test]
+fn a_text_module_is_its_own_record() {
+    let main = "import s from \"./a.txt\" with { type: \"text\" };\nconsole.log(s);\n";
+    let (t, _) = table("text", main, &[("a.txt", "hi")]);
+    let q = &t.records[0].requested[0];
+    assert_eq!(q.specifier.as_deref(), Some("./a.txt"));
+    let k = q.target.expect("the text module has a record") as usize;
+    assert_eq!(t.records[k].form, ModuleForm::Text);
+}
+
+/// The records' paths in post-order.
+fn post_order<'a>(t: &'a ModuleTable, dir: &Path) -> Vec<&'a Path> {
+    let mut by: Vec<&ModuleRecord> = t.records.iter().collect();
+    by.sort_by_key(|r| r.post_order);
+    (by.into_iter())
+        .map(|r| r.path.strip_prefix(dir).unwrap_or(&r.path))
+        .collect()
+}
+
+#[test]
+fn the_post_order_and_components_agree_with_the_walk() {
+    let main = "import \"./a.ts\";\nimport \"./x.ts\";\nconsole.log(\"main\");\n";
+    let files = [
+        ("a.ts", "import \"./b.ts\";\nconsole.log(\"a\");\n"),
+        ("b.ts", "import \"./c.ts\";\nconsole.log(\"b\");\n"),
+        ("c.ts", "console.log(\"c\");\n"),
+        ("x.ts", "import \"./y.ts\";\nconsole.log(\"x\");\n"),
+        ("y.ts", "import \"./x.ts\";\nconsole.log(\"y\");\n"),
+    ];
+    let (t, dir) = table("order", main, &files);
+    let order: Vec<&str> = (post_order(&t, &dir).iter())
+        .map(|p| p.to_str().unwrap())
+        .collect();
+    assert_eq!(order, ["c.ts", "b.ts", "a.ts", "y.ts", "x.ts", "main.ts"]);
+    let scc = |n: &str| record(&t, &dir, n).scc;
+    assert_eq!(scc("x.ts"), scc("y.ts"));
+    assert_eq!(scc("x.ts"), index(&t, &dir, "x.ts"));
+    assert_ne!(scc("a.ts"), scc("b.ts"));
+    let r = t.reconcile();
+    assert!(r.order_agrees && r.scc_agrees == Some(true), "{r:?}");
+    assert!(r.only_table.is_empty() && r.only_walk.is_empty(), "{r:?}");
+}
+
+#[test]
+fn a_deferred_import_is_no_evaluation_edge() {
+    let main = "import defer * as d from \"./d.ts\";\nimport \"./e.ts\";\nconsole.log(d.v);\n";
+    let files = [
+        ("d.ts", "export const v = 1;\n"),
+        ("e.ts", "console.log(\"e\");\n"),
+    ];
+    let (t, dir) = table("defer", main, &files);
+    // the components the walk works out with the deferred modules'
+    // dependencies are not compared
+    assert_eq!(t.reconcile().scc_agrees, None);
+    assert!(record(&t, &dir, "e.ts").post_order < record(&t, &dir, "main.ts").post_order);
+    assert!(record(&t, &dir, "d.ts").post_order > record(&t, &dir, "main.ts").post_order);
+}
+
+/// A table of the modules `names` in post-order, with the walk's order.
+fn ordered(names: &[&str], walk: &[&str]) -> ModuleTable {
+    let entry = std::iter::once("main");
+    let records = (entry.chain(names.iter().copied()).enumerate())
+        .map(|(k, n)| ModuleRecord {
+            path: PathBuf::from(n),
+            post_order: if k == 0 {
+                names.len() as u32
+            } else {
+                k as u32 - 1
+            },
+            scc: k as u32,
+            ..ModuleRecord::default()
+        })
+        .collect();
+    ModuleTable {
+        records,
+        walk_order: walk.iter().map(PathBuf::from).collect(),
+        walk_scc: None,
+    }
+}
+
+#[test]
+fn reconcile_compares_the_modules_both_orders_hold() {
+    let r = ordered(&["a", "b"], &["a", "b"]).reconcile();
+    assert!(r.order_agrees && r.only_table.is_empty() && r.only_walk.is_empty());
+    let r = ordered(&["a", "b"], &["b", "a"]).reconcile();
+    assert!(!r.order_agrees);
+    let r = ordered(&["a", "b", "c"], &["a", "t", "c"]).reconcile();
+    assert!(r.order_agrees);
+    assert_eq!(r.only_table, [PathBuf::from("b")]);
+    assert_eq!(r.only_walk, [PathBuf::from("t")]);
 }

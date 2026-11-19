@@ -7,8 +7,8 @@ use std::path::Path;
 
 use super::work_item::WorkItem;
 use super::{
-    LibRequest, assemble, cjs, deconflict, defer_phase, dyn_body, inject_export, repeat_request,
-    resolve_state, seed_requests, tsconfig, types_lane, walk_lib_stmt,
+    LibRequest, assemble, cjs, deconflict, defer_phase, dyn_body, inject_export, record,
+    repeat_request, resolve_state, seed_requests, tsconfig, types_lane, walk_lib_stmt,
 };
 
 /// One whole resolution, `dyn_off` as `dyn_body::resolve` passes it;
@@ -195,5 +195,6 @@ pub(super) fn walk(
             ns_star_feed,
         );
     }
+    record::settle(ast, &st.graph);
     assemble::assemble(ast, st, &entry_seed, &dyn_table)
 }
