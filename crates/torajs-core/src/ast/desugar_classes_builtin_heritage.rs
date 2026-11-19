@@ -172,13 +172,12 @@ pub(super) fn strip_builtin_heritage(ast: &mut Ast, class_index: &mut [ClassInde
         }
         if exotic {
             if !fields.is_empty() {
-                // Exotic cells have no fixed field region — declared
-                // fields go dict-mode through the expando face, a
-                // later blade. Loud until then (same bucket as M5.2).
-                panic!(
-                    "M5.N: `{cname} extends {p}` — declared fields on an exotic builtin \
-                     subclass are not yet supported"
-                );
+                // Exotic cells have no fixed field region, so declared
+                // fields need their own definition on the cell.
+                ast.class_errors.push(format!(
+                    "not yet supported: `{cname} extends {p}` — declared fields on an exotic \
+                     builtin subclass"
+                ));
             }
             ast.exotic_parent.insert(cname.clone(), p.clone());
         }

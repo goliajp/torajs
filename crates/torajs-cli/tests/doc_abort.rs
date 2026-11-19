@@ -74,6 +74,30 @@ fn a_class_the_desugar_refuses_is_documented() {
     assert_eq!(later, "main.ts\n\nclass D extends B\n\nconst k: 1\n");
 }
 
+/// A file whose check aborts is documented without the checker's
+/// types, and `tr doc` itself ends cleanly.
+#[test]
+fn a_file_the_check_aborts_on_is_documented() {
+    let mark = "abort-the-check-here";
+    let dir = project(
+        "abort-child",
+        &[(
+            "main.ts",
+            format!("// {mark}\nexport const k = 1;\nexport const a = [1, 2];\n").as_str(),
+        )],
+    );
+    let out = std::process::Command::new(env!("CARGO_BIN_EXE_tr"))
+        .args(["doc", "main.ts"])
+        .env("TORAJS_CHECK_ABORT_ON", mark)
+        .current_dir(&dir)
+        .output()
+        .unwrap();
+    std::fs::remove_dir_all(&dir).unwrap();
+    let text = String::from_utf8(out.stdout).unwrap();
+    assert_eq!(out.status.code(), Some(0), "{text}");
+    assert_eq!(text, "main.ts\n\nconst k: 1\n\nconst a\n");
+}
+
 /// A module `export *` reads is inferred on its own: one the desugar
 /// refuses leaves the others their types.
 #[test]

@@ -79,7 +79,7 @@ pub(crate) use binding_names::{is_es5_class_binding, is_es5_inner_class_binding}
 use computed_keys::{key_binding, sentinel_index};
 pub(super) use computed_keys::{keys_of, own_computed_members};
 use decline::decline_reason;
-pub(crate) use decline::{EXPR_HERITAGE_REASON, unclaimed_class_message};
+pub(crate) use decline::{EXPR_HERITAGE_REASON, refuse_unclaimed, unclaimed_class_message};
 use install::{define_member, descriptor_fields};
 pub(super) use this_sites::{expr_says_this, this_sites};
 

@@ -573,6 +573,10 @@ pub struct Ast {
     /// AST; like `regex_parse_errors`, the CLI drivers print each with the
     /// `parse error:` prefix and exit 1 before any desugar runs.
     pub redecl_parse_errors: Vec<String>,
+    /// Programs the class desugar refuses, each message already worded
+    /// with its prefix (`type error: …` / `not yet supported: …`); the
+    /// drivers print them and stop right after `desugar_classes`.
+    pub class_errors: Vec<String>,
     /// A stable u32 slot in the per-class vtable for every overridden
     /// method name (`desugar_classes_method_owners::vtable_methods`),
     /// sorted by name so codegen is reproducible; the lowering loads

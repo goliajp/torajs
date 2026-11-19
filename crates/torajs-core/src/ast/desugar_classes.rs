@@ -88,37 +88,9 @@ fn desugar_class_decls(ast: &mut Ast) {
     // uninitialized slots when the user-visible call comes first
     // in source order.
 
-    // NO empty-index early return: for years every program carried at
-    // least the injected Error hierarchy, so a zero-class AST never
-    // reached this line and a `class_index.is_empty()` bail looked
-    // free. The pipeline has since grown sub-passes that rewrite
-    // NON-class code too (pass2 walks the whole expr arena; the
-    // fnexpr-this promotion downstream depends on those rewrites),
-    // and the first genuinely class-free programs (RFC
-    // 20260825-injection-reachability skip shape) lost them — every
-    // this-reading fn died with "bare `this` reached check.rs". Each
-    // sub-pass already no-ops its class-keyed half on an empty index.
-    super::desugar_classes_elements::dedupe_class_elements(ast);
-    let mut class_index = super::desugar_classes_index::snapshot_class_index(ast);
-    // M5.N — a builtin parent (`extends Object`) strips to base-class
-    // shape before any pass keyed on `parent` runs (see the sibling's
-    // module doc for the two seams it handles).
-    super::desugar_classes_builtin_heritage::strip_builtin_heritage(ast, &mut class_index);
-    super::desugar_classes_default_ctor::synthesize_derived_default_ctors(ast, &mut class_index);
-    // 刀 3 (RFC 20260718-error-message-own-prop) — super-less derived
-    // USER ctors get the no-super ReferenceError raiser appended
-    // (§9.2.2 this-TDZ); must run after the default-ctor synthesis
-    // (those carry a super() and are skipped) and before the freeze.
-    super::desugar_classes_super::append_no_super_throw(ast, &mut class_index);
-    let this_tdz = super::desugar_classes_this_tdz::plan(ast, &mut class_index);
-    // RFC 20260820-ctor-return-override 刀 1 — name the chains whose
-    // ctor ABI has to answer a value (§10.2.2 step 13). Reads the
-    // index after the default-ctor synthesis so a ctor-less derived
-    // class is already carrying its `super(…)` body, and before the
-    // freeze so the later passes all see the same set.
-    super::desugar_classes_ctor_return::collect(ast, &class_index);
-    super::desugar_classes_field_redecl::define_bare_redeclared(ast, &mut class_index);
-    let class_index = class_index;
+    let Some((class_index, this_tdz)) = settle_class_index(ast) else {
+        return;
+    };
 
     // M-OO.6 — abstract-class collection + validation extracted to
     // `desugar_classes_abstract.rs` sub-sibling (chunk 178, 2026-06-28).
@@ -148,6 +120,9 @@ fn desugar_class_decls(ast: &mut Ast) {
     // 2026-06-28). Pure data computation over `class_index`; panics on
     // forward-reference parent / subclass field collision.
     let full_fields = super::desugar_classes_fields::full_fields(ast, &class_index);
+    if !ast.class_errors.is_empty() {
+        return;
+    }
 
     // the method-owner table and which names go through `__dispatch_`;
     // an open class's methods all do
@@ -229,6 +204,9 @@ fn desugar_class_decls(ast: &mut Ast) {
         &mut accessor_setter_records,
     );
 
+    if !ast.class_errors.is_empty() {
+        return;
+    }
     ast.stmts.extend(appended);
 
     // RFC 20260718-accessor-reify 刀 3 — static-accessor rewrites run
@@ -240,6 +218,9 @@ fn desugar_class_decls(ast: &mut Ast) {
     super::desugar_classes_static_route::route_static_calls(ast, &inherited_static_owners);
     rewrite_static_member_accesses(ast, &static_member_rewrites, &class_index);
     reject_abstract_new(ast, &abstract_classes);
+    if !ast.class_errors.is_empty() {
+        return;
+    }
     super::desugar_classes_method_owners::finalize_side_tables(
         ast,
         method_owners,
@@ -248,6 +229,49 @@ fn desugar_class_decls(ast: &mut Ast) {
     );
     seed_factory_fields(ast);
     super::injected_globals::url::spread_args(ast);
+    super::capturing_classes::refuse_unclaimed(ast);
+}
+
+/// Snapshots the class index and settles it: builtin parents stripped,
+/// the parent order checked, derived and super-less ctors completed.
+/// `None` when the program is refused; the reason is in `class_errors`.
+fn settle_class_index(
+    ast: &mut Ast,
+) -> Option<(
+    Vec<super::desugar_classes_super::ClassIndexEntry>,
+    Vec<super::desugar_classes_this_tdz::FlaggedCtor>,
+)> {
+    // No empty-index early return: some sub-passes rewrite non-class
+    // code too (pass2 walks the whole expr arena and the fnexpr-this
+    // promotion downstream depends on it), so a class-free program
+    // still runs them. Each sub-pass no-ops its class-keyed half on an
+    // empty index.
+    super::desugar_classes_elements::dedupe_class_elements(ast);
+    let mut class_index = super::desugar_classes_index::snapshot_class_index(ast);
+    // a builtin parent (`extends Object`) strips to base-class
+    // shape before any pass keyed on `parent` runs (see the sibling's
+    // module doc for the two seams it handles).
+    super::desugar_classes_builtin_heritage::strip_builtin_heritage(ast, &mut class_index);
+    // Every pass below that walks a parent chain assumes the order this
+    // checks; a program it refuses stops here, before any rewrite.
+    if !super::desugar_classes_fields::heritage_order_holds(ast, &class_index)
+        || !ast.class_errors.is_empty()
+    {
+        return None;
+    }
+    super::desugar_classes_default_ctor::synthesize_derived_default_ctors(ast, &mut class_index);
+    // super-less derived user ctors get the no-super ReferenceError
+    // raiser appended (§9.2.2 this-TDZ); must run after the default-ctor synthesis
+    // (those carry a super() and are skipped) and before the freeze.
+    super::desugar_classes_super::append_no_super_throw(ast, &mut class_index);
+    let this_tdz = super::desugar_classes_this_tdz::plan(ast, &mut class_index);
+    // name the chains whose ctor ABI has to answer a value (§10.2.2
+    // step 13). Reads the index after the default-ctor synthesis so a ctor-less derived
+    // class is already carrying its `super(…)` body, and before the
+    // freeze so the later passes all see the same set.
+    super::desugar_classes_ctor_return::collect(ast, &class_index);
+    super::desugar_classes_field_redecl::define_bare_redeclared(ast, &mut class_index);
+    Some((class_index, this_tdz))
 }
 
 fn seed_factory_fields(ast: &mut Ast) {
@@ -414,17 +438,19 @@ fn rewrite_static_member_accesses(
 /// (abstract metadata is local to this pass; the SSA layer never sees
 /// it). Walking ast.exprs catches every construction site regardless
 /// of where in the tree it lives.
-fn reject_abstract_new(ast: &Ast, abstract_classes: &std::collections::HashSet<String>) {
+fn reject_abstract_new(ast: &mut Ast, abstract_classes: &std::collections::HashSet<String>) {
     if abstract_classes.is_empty() {
         return;
     }
-    for expr in &ast.exprs {
-        if let Expr::New { class_name, .. } = expr
-            && abstract_classes.contains(class_name)
-        {
-            panic!(
-                "M-OO.6: cannot instantiate abstract class `{class_name}` — use a concrete subclass"
-            );
+    let refused = ast.exprs.iter().find_map(|expr| match expr {
+        Expr::New { class_name, .. } if abstract_classes.contains(class_name) => {
+            Some(class_name.clone())
         }
+        _ => None,
+    });
+    if let Some(class_name) = refused {
+        ast.class_errors.push(format!(
+            "type error: cannot create an instance of abstract class `{class_name}` (TS2511)"
+        ));
     }
 }

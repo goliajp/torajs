@@ -16,15 +16,14 @@
 //!     (walks each concrete class's inheritance chain root → leaf,
 //!     accumulating unimplemented abstract names).
 //!
-//! Both validations panic on violation (preserving pre-extract
-//! behavior). Body verbatim.
+//! A violation of either goes to `ast.class_errors`.
 
 use super::desugar_classes_super::ClassIndexEntry;
 use super::*;
 use std::collections::{HashMap, HashSet};
 
 pub(super) fn collect_abstract_classes(
-    ast: &Ast,
+    ast: &mut Ast,
     class_index: &[ClassIndexEntry],
 ) -> HashSet<String> {
     // M-OO.6 — collect abstract-class names + per-class abstract-method
@@ -33,6 +32,7 @@ pub(super) fn collect_abstract_classes(
     // (HashSet / HashMap) instead of inflating class_index's tuple.
     let mut abstract_classes: HashSet<String> = HashSet::new();
     let mut abstract_methods: HashMap<String, Vec<PropKey>> = HashMap::new();
+    let mut errors: Vec<String> = Vec::new();
     for s in ast.stmts.iter() {
         if let Stmt::ClassDecl {
             name,
@@ -57,7 +57,9 @@ pub(super) fn collect_abstract_classes(
             // a desugar-time double-check catches programmatically-built
             // classes from upstream desugars.)
             if !is_abstract && methods.iter().any(|m| m.is_abstract) {
-                panic!("M-OO.6: concrete class `{name}` cannot declare abstract methods");
+                errors.push(format!(
+                    "type error: concrete class `{name}` cannot declare abstract methods (TS1244)"
+                ));
             }
         }
     }
@@ -107,8 +109,14 @@ pub(super) fn collect_abstract_classes(
         if !unimplemented.is_empty() {
             let mut names: Vec<&PropKey> = unimplemented.iter().collect();
             names.sort();
-            panic!("M-OO.6: concrete class `{cname}` must override abstract method(s): {names:?}");
+            let names: Vec<String> = names.iter().map(|n| format!("`{}`", n.lossy())).collect();
+            let names = names.join(", ");
+            errors.push(format!(
+                "type error: non-abstract class `{cname}` does not implement inherited abstract \
+                 member(s) {names} (TS2515)"
+            ));
         }
     }
+    ast.class_errors.extend(errors);
     abstract_classes
 }

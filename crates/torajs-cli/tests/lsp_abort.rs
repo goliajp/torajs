@@ -17,7 +17,18 @@ struct Session {
 
 impl Session {
     fn start() -> Session {
-        let mut child = Command::new(env!("CARGO_BIN_EXE_tr"))
+        Session::start_with(Command::new(env!("CARGO_BIN_EXE_tr")))
+    }
+
+    /// A server whose check aborts on every file holding `ABORT_MARK`.
+    fn start_aborting() -> Session {
+        let mut cmd = Command::new(env!("CARGO_BIN_EXE_tr"));
+        cmd.env("TORAJS_CHECK_ABORT_ON", ABORT_MARK);
+        Session::start_with(cmd)
+    }
+
+    fn start_with(mut cmd: Command) -> Session {
+        let mut child = cmd
             .arg("lsp")
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
@@ -143,32 +154,61 @@ fn assert_unfinished(diags: &[(u64, u64, String)]) {
     );
 }
 
-/// A field on a subclass of `Map`, and a class whose parent is
-/// declared after it, which the class desugar does not take.
+/// The text that makes a server started with
+/// [`Session::start_aborting`] abort its check.
+const ABORT_MARK: &str = "abort-the-check-here";
+
+/// Files whose check aborts: the server stays up, each gets one
+/// warning, and the file after them its diagnostics.
 #[test]
-fn a_file_the_desugar_refuses_leaves_the_server_up() {
+fn a_file_the_check_aborts_on_leaves_the_server_up() {
+    let marked = format!("// {ABORT_MARK}\nconst x: number = 1;\n");
     let dir = project(
         "abort",
+        &[
+            ("one.ts", marked.as_str()),
+            ("two.ts", marked.as_str()),
+            ("err.ts", MISMATCH),
+        ],
+    );
+    let mut s = Session::start_aborting();
+    let one = s
+        .open(&dir.join("one.ts"))
+        .expect("server gone after one.ts");
+    assert_unfinished(&one);
+    let two = s
+        .open(&dir.join("two.ts"))
+        .expect("server gone after two.ts");
+    assert_unfinished(&two);
+    let err = s.open(&dir.join("err.ts")).expect("server gone");
+    assert_eq!(err, vec![(1, 0, MISMATCH_MSG.to_string())]);
+    assert_eq!(s.finish(), Some(0));
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+/// A field on a subclass of `Map`, and a class whose parent is
+/// declared after it, which the class desugar refuses: one error each,
+/// no abort.
+#[test]
+fn a_file_the_desugar_refuses_gets_its_refusal() {
+    let dir = project(
+        "refused",
         &[
             (
                 "map.ts",
                 "export class Reg extends Map<string, number> { count = 0; }\n",
             ),
             ("later.ts", "export class D extends B {}  class B {}\n"),
-            ("err.ts", MISMATCH),
         ],
     );
     let mut s = Session::start();
-    let map = s
-        .open(&dir.join("map.ts"))
-        .expect("server gone after map.ts");
-    assert_unfinished(&map);
-    let later = s
-        .open(&dir.join("later.ts"))
-        .expect("server gone after later.ts");
-    assert_unfinished(&later);
-    let err = s.open(&dir.join("err.ts")).expect("server gone");
-    assert_eq!(err, vec![(1, 0, MISMATCH_MSG.to_string())]);
+    for f in ["map.ts", "later.ts"] {
+        let diags = s.open(&dir.join(f)).expect("server gone");
+        assert_eq!(diags.len(), 1, "{f}: {diags:?}");
+        let (severity, _, message) = &diags[0];
+        assert_eq!(*severity, 1, "{f}: {diags:?}");
+        assert!(message.starts_with("not yet supported: "), "{f}: {message}");
+    }
     assert_eq!(s.finish(), Some(0));
     std::fs::remove_dir_all(&dir).unwrap();
 }
