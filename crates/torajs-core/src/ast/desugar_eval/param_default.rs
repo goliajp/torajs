@@ -38,7 +38,10 @@
 use super::super::{Ast, Expr, ExprId, Param, Stmt};
 use super::completion;
 use super::recognize::literal_eval_call;
-use super::source::{CallForm, eval_strictness, first_line, parse_eval_source, syntax_error_throw};
+use super::source::{
+    CallForm, blank_appended_exprs, eval_strictness, first_line, parse_eval_source,
+    syntax_error_throw,
+};
 use super::walk;
 
 /// Rewrite every direct literal eval in non-arrow default-parameter
@@ -61,11 +64,15 @@ pub(super) fn rewrite_param_default_arguments_evals(ast: &mut Ast) {
         // A source that fails to parse is not this pass's problem —
         // the completion pass already turns it into the same throw.
         let strict = eval_strictness(CallForm::Direct, i, &caller_strict);
+        let exprs_before = ast.exprs.len();
         let Ok(body) = parse_eval_source(&src, ast, false, strict) else {
             i += 1;
             continue;
         };
-        if declares_var_arguments(&body) {
+        // parsed only for its declarations; the statements are not kept
+        let declares = declares_var_arguments(&body);
+        blank_appended_exprs(ast, exprs_before);
+        if declares {
             let throw = syntax_error_throw(format!("eval: {}", first_line(&src)), ast);
             completion::wrap_iife(i, vec![throw], ast);
         }

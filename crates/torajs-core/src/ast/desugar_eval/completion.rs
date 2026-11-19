@@ -23,7 +23,8 @@ use super::recognize::has_use_strict_prologue;
 use super::recognize::literal_eval_call;
 use super::rewrite_list;
 use super::source::{
-    CallForm, EvalStrictness, eval_strictness, first_line, parse_eval_source, syntax_error_throw,
+    CallForm, EvalStrictness, blank_appended_exprs, eval_strictness, first_line, parse_eval_source,
+    syntax_error_throw,
 };
 use super::walk;
 
@@ -66,6 +67,7 @@ pub(super) fn rewrite_completion_value_evals(ast: &mut Ast) {
         // SyntaxError throw and none of it runs.
         let super_ok = form == CallForm::Direct && class_owned.get(i).copied().unwrap_or(false);
         let strict = eval_strictness(form, i, &caller_strict);
+        let exprs_before = ast.exprs.len();
         match parse_eval_source(&src, ast, super_ok, strict) {
             Err(_) => {
                 let throw = syntax_error_throw(format!("eval: {}", first_line(&src)), ast);
@@ -119,7 +121,8 @@ pub(super) fn rewrite_completion_value_evals(ast: &mut Ast) {
                 }
                 wrap_iife(i, body, ast);
             }
-            Ok(_) => {}
+            // left as written: the text stays a runtime eval call
+            Ok(_) => blank_appended_exprs(ast, exprs_before),
         }
         i += 1;
     }

@@ -44,7 +44,10 @@ use super::super::{Ast, BinOp, Expr, ExprId, Param, Stmt};
 use super::completion;
 use super::param_default::{declares_var_arguments, mark_defaults};
 use super::recognize::literal_eval_call;
-use super::source::{CallForm, eval_strictness, first_line, parse_eval_source, syntax_error_throw};
+use super::source::{
+    CallForm, blank_appended_exprs, eval_strictness, first_line, parse_eval_source,
+    syntax_error_throw,
+};
 use super::walk;
 use std::collections::HashMap;
 
@@ -74,12 +77,16 @@ pub(super) fn rewrite_arrow_param_default_arguments_evals(ast: &mut Ast) {
         // an earlier draft pre-parsed every literal eval).
         let mut owned = vec![false; ast.exprs.len()];
         mark_defaults(ast, &params_c, &mut owned);
+        let parsed_from = ast.exprs.len();
         let decl_evals = collect_declaring_evals(ast, &owned);
         let owned_evals: Vec<usize> = decl_evals.keys().copied().collect();
         if owned_evals.is_empty() {
             continue;
         }
+        // Every branch but the legal lane drops the parsed statements:
+        // the call stays an eval that a later pass parses again.
         if params_c.iter().any(|p| p.name == "arguments") {
+            blank_appended_exprs(ast, parsed_from);
             // The declaration collides with the parameter binding —
             // EvalDeclarationInstantiation refuses it at call time.
             for slot in owned_evals {
@@ -94,12 +101,14 @@ pub(super) fn rewrite_arrow_param_default_arguments_evals(ast: &mut Ast) {
             .iter()
             .any(|p| p.is_rest || p.name.starts_with("__param_destr_"))
         {
+            blank_appended_exprs(ast, parsed_from);
             continue;
         }
         let pure = owned_evals
             .iter()
             .all(|s| decl_evals[s].1.iter().all(is_var_arguments_decl));
         if !pure {
+            blank_appended_exprs(ast, parsed_from);
             continue;
         }
         rewrite_legal_arrow(ast, ai, params_c, body_c, &owned_evals, &decl_evals);
@@ -121,10 +130,13 @@ fn collect_declaring_evals(ast: &mut Ast, owned: &[bool]) -> HashMap<usize, (Str
         let eid = ExprId(i as u32);
         if let Some((src, CallForm::Direct)) = literal_eval_call(eid, ast) {
             let strict = eval_strictness(CallForm::Direct, i, &caller_strict);
-            if let Ok(stmts) = parse_eval_source(&src, ast, false, strict)
-                && declares_var_arguments(&stmts)
-            {
-                found.insert(i, (src, stmts));
+            let exprs_before = ast.exprs.len();
+            match parse_eval_source(&src, ast, false, strict) {
+                Ok(stmts) if declares_var_arguments(&stmts) => {
+                    found.insert(i, (src, stmts));
+                }
+                Ok(_) => blank_appended_exprs(ast, exprs_before),
+                Err(_) => {}
             }
         }
     }

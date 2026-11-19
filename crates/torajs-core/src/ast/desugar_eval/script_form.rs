@@ -40,7 +40,9 @@ use super::super::readonly_globals::READONLY_GLOBALS;
 use super::super::var_hoist::ScriptGlobalVar;
 use super::super::{Ast, Expr, Stmt};
 use super::recognize::{has_use_strict_prologue, literal_eval_call};
-use super::source::{CallForm, EvalStrictness, parse_eval_source, syntax_error_throw};
+use super::source::{
+    CallForm, EvalStrictness, blank_appended_exprs, parse_eval_source, syntax_error_throw,
+};
 
 /// The two name sets §16.1.7 keeps apart: LexicallyDeclaredNames and
 /// VarDeclaredNames (the latter including function declarations).
@@ -222,7 +224,7 @@ fn visit(s: &mut Stmt, ast: &mut Ast, reg: &mut Names, in_fn: bool, sink: &mut V
         // nothing global to collide with. A Script's are global
         // whatever its strictness.
         if form != CallForm::Script && has_use_strict_prologue(&parsed, ast) {
-            neutralize(ast, exprs_before);
+            blank_appended_exprs(ast, exprs_before);
             return;
         }
         let names = Names::of(&parsed);
@@ -239,16 +241,16 @@ fn visit(s: &mut Stmt, ast: &mut Ast, reg: &mut Names, in_fn: bool, sink: &mut V
         // Only the synthesizing branch below keeps the statements;
         // every other one parsed for the names alone, and drops them —
         // their expressions must not stay in the arena for the
-        // arena-walking passes to find (`source::neutralize`).
+        // arena-walking passes to find (`source::blank_appended_exprs`).
         if let Some(clash) = reg.collision_for(form, &names) {
-            neutralize(ast, exprs_before);
+            blank_appended_exprs(ast, exprs_before);
             ast.exprs[eid.0 as usize] = Expr::Ident("undefined".to_string());
             *s = syntax_error_throw(
                 format!("Identifier '{clash}' has already been declared"),
                 ast,
             );
         } else if !in_fn {
-            neutralize(ast, exprs_before);
+            blank_appended_exprs(ast, exprs_before);
             // Knife 4-3: a function the text declares (and the program
             // does not) binds its property where the text ran, deletable
             // for an eval (§19.2.1.3), not for a Script (§16.1.7).
@@ -281,7 +283,7 @@ fn visit(s: &mut Stmt, ast: &mut Ast, reg: &mut Names, in_fn: bool, sink: &mut V
             // function) whose every declaration re-declares an existing
             // global `var`: §16.1.7 CanDeclareGlobalVar says do nothing,
             // so the call completes with `undefined` and nothing else.
-            neutralize(ast, exprs_before);
+            blank_appended_exprs(ast, exprs_before);
             ast.exprs[eid.0 as usize] = Expr::Ident("undefined".to_string());
         } else if form == CallForm::Script {
             // A Script inside a function that declares something new:
@@ -292,7 +294,7 @@ fn visit(s: &mut Stmt, ast: &mut Ast, reg: &mut Names, in_fn: bool, sink: &mut V
             *s = super::script_fn_position::synthesize(parsed, script_names, eid, ast, sink);
         } else {
             // An indirect eval inside a function: left as written.
-            neutralize(ast, exprs_before);
+            blank_appended_exprs(ast, exprs_before);
         }
         return;
     }
@@ -345,14 +347,6 @@ fn global_var_code(form: CallForm, in_fn: bool, ast: &Ast) -> bool {
     match form {
         CallForm::Script | CallForm::Indirect => true,
         CallForm::Direct => !in_fn && ast.program_is_sloppy(),
-    }
-}
-
-/// Blank the expressions a names-only parse appended (`source::
-/// neutralize`, which stays private to its module).
-fn neutralize(ast: &mut Ast, exprs_before: usize) {
-    for e in ast.exprs[exprs_before..].iter_mut() {
-        *e = Expr::Bool(false);
     }
 }
 

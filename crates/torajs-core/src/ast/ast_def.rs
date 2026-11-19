@@ -1468,6 +1468,11 @@ pub struct Ast {
     /// capture channel works unchanged (unlike the hoist path, which
     /// is capture-free by construction).
     pub async_fn_value_exprs: std::collections::HashSet<ExprId>,
+    /// Slots an `eval` call wrote its single-expression text's value
+    /// into (`desugar_eval`). The slot is the eval call, which is not an
+    /// anonymous function definition, so no binding names a function
+    /// sitting in it (§8.4.5, §19.2.1).
+    pub eval_result_exprs: std::collections::HashSet<ExprId>,
     /// Lifted-closure names minted from a PLAIN `function` expression
     /// (RFC 20260721-builtin-method-reflection 刀 4+9) — recorded by
     /// `lift_arrow_fns` off `fn_expr_exprs` minus the async set. The

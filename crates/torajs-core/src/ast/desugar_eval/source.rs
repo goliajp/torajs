@@ -133,6 +133,8 @@ pub(super) fn blank_appended_exprs(ast: &mut Ast, exprs_before: usize) {
     for e in ast.exprs[exprs_before..].iter_mut() {
         *e = Expr::Bool(false);
     }
+    // a mark left on a blanked slot still says what the parse made of it
+    crate::ast::clone_body_tables::drop_marks_from(ast, exprs_before);
 }
 
 pub(super) fn parse_eval_source(
@@ -146,8 +148,16 @@ pub(super) fn parse_eval_source(
     let strict_spans_before = ast.strict_code_spans.len();
     let module_await_before = ast.module_await_positions.len();
     let is_strict = strict == EvalStrictness::Strict;
-    let stmts = parse_once(src, ast, super_ok, is_strict)
-        .and_then(reject_module_decls)
+    // A failed attempt leaves what it parsed before it failed in the
+    // arena; it is thrown away like any refused segment.
+    let attempt = |src: &str, ast: &mut Ast| {
+        let parsed = parse_once(src, ast, super_ok, is_strict).and_then(reject_module_decls);
+        if parsed.is_none() {
+            blank_appended_exprs(ast, exprs_before);
+        }
+        parsed
+    };
+    let stmts = attempt(src, ast)
         .or_else(|| {
             // §12.9.1 rule 2 — automatic semicolon insertion at end of
             // input: when the token stream ends where the grammar still
@@ -159,7 +169,7 @@ pub(super) fn parse_eval_source(
             // — it cannot make an invalid source valid, because a
             // semicolon only ever terminates a final statement.
             let with_semi = format!("{src};");
-            parse_once(&with_semi, ast, super_ok, is_strict).and_then(reject_module_decls)
+            attempt(&with_semi, ast)
         })
         .ok_or(EvalRefusal::NoParse)?;
     // The parser does not judge redeclarations; for the program the
@@ -249,41 +259,7 @@ pub(super) fn parse_eval_source(
     if octal_condemned {
         return Err(neutralize(ast, exprs_before, EvalRefusal::EarlyError));
     }
-    // §13.5.1.1 sites — `delete <bare name>` — carry their name for
-    // the sloppy fold and must be neutralized on refusal (the goal
-    // triage walks the WHOLE arena, orphans included).
-    let del_sites: Vec<(usize, String)> = ast.exprs[exprs_before..]
-        .iter()
-        .enumerate()
-        .filter_map(|(off, e)| match e {
-            Expr::Delete { expr } => match ast.get_expr(*expr) {
-                Expr::Ident(n) => Some((exprs_before + off, n.clone())),
-                _ => None,
-            },
-            _ => None,
-        })
-        .collect();
-    // Assignment / update sites targeting `eval` or `arguments` —
-    // §15.2.1's AssignmentTargetType early errors. Pre-increment
-    // desugars to the Assign shape at parse time, so the two variants
-    // cover every spelling. In sloppy code the forms are LEGAL and
-    // are left alone (their runtime semantics are a separate,
-    // unresolved surface); orphaned copies bother no later pass — the
-    // checker walks the statement tree, not the arena.
-    let ea_sites: Vec<usize> = ast.exprs[exprs_before..]
-        .iter()
-        .enumerate()
-        .filter_map(|(off, e)| {
-            let target = match e {
-                Expr::Assign { target, .. } | Expr::PostIncr { target, .. } => target,
-                _ => return None,
-            };
-            match ast.get_expr(*target) {
-                Expr::Ident(n) if n == "eval" || n == "arguments" => Some(exprs_before + off),
-                _ => None,
-            }
-        })
-        .collect();
+    let (del_sites, ea_sites) = early_error_sites(ast, exprs_before);
     if del_sites.is_empty() && ea_sites.is_empty() {
         return Ok(stmts);
     }
@@ -460,4 +436,46 @@ pub(super) fn syntax_error_throw(msg: String, ast: &mut Ast) -> Stmt {
     let msg_id = ast.add_expr(Expr::String(msg.into()));
     let exc = ast.add_intrinsic_new("SyntaxError", vec![msg_id]);
     Stmt::Throw(exc)
+}
+
+/// The sites of this parse that §13.5.1.1 and §15.2.1 may condemn:
+/// `delete <bare name>` with its name, and assignment / update targets
+/// spelled `eval` or `arguments`.
+fn early_error_sites(ast: &Ast, exprs_before: usize) -> (Vec<(usize, String)>, Vec<usize>) {
+    // §13.5.1.1 sites — `delete <bare name>` — carry their name for
+    // the sloppy fold and must be neutralized on refusal (the goal
+    // triage walks the WHOLE arena, orphans included).
+    let del_sites: Vec<(usize, String)> = ast.exprs[exprs_before..]
+        .iter()
+        .enumerate()
+        .filter_map(|(off, e)| match e {
+            Expr::Delete { expr } => match ast.get_expr(*expr) {
+                Expr::Ident(n) => Some((exprs_before + off, n.clone())),
+                _ => None,
+            },
+            _ => None,
+        })
+        .collect();
+    // Assignment / update sites targeting `eval` or `arguments` —
+    // §15.2.1's AssignmentTargetType early errors. Pre-increment
+    // desugars to the Assign shape at parse time, so the two variants
+    // cover every spelling. In sloppy code the forms are LEGAL and
+    // are left alone (their runtime semantics are a separate,
+    // unresolved surface); orphaned copies bother no later pass — the
+    // checker walks the statement tree, not the arena.
+    let ea_sites: Vec<usize> = ast.exprs[exprs_before..]
+        .iter()
+        .enumerate()
+        .filter_map(|(off, e)| {
+            let target = match e {
+                Expr::Assign { target, .. } | Expr::PostIncr { target, .. } => target,
+                _ => return None,
+            };
+            match ast.get_expr(*target) {
+                Expr::Ident(n) if n == "eval" || n == "arguments" => Some(exprs_before + off),
+                _ => None,
+            }
+        })
+        .collect();
+    (del_sites, ea_sites)
 }
