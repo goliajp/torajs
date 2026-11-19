@@ -1,23 +1,45 @@
-//! `tr fmt` over a file holding a type annotation it cannot write back:
-//! the file is left as it was and the command fails, naming where.
+//! `tr fmt` over a file holding something it cannot write back (a type
+//! annotation, a statement the parser rewrote): the file is left as it
+//! was and the command fails, naming where.
 
-use std::process::Command;
+use std::process::{Command, Output};
 
-#[test]
-fn an_annotation_it_cannot_write_back_leaves_the_file_unchanged() {
-    let dir = std::env::temp_dir().join(format!("tr-fmt-refuse-{}", std::process::id()));
+/// `tr fmt --write` over `src`: the command's output and the file's
+/// text afterwards.
+fn fmt_write(tag: &str, src: &str) -> (Output, String) {
+    let dir = std::env::temp_dir().join(format!("tr-fmt-refuse-{tag}-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     let file = dir.join("main.ts");
-    let src = "let a: i64 = 1\nlet x: number | string = a\n";
     std::fs::write(&file, src).unwrap();
     let out = Command::new(env!("CARGO_BIN_EXE_tr"))
         .args(["fmt", "--write"])
         .arg(&file)
         .output()
         .unwrap();
-    let stderr = String::from_utf8(out.stderr).unwrap();
     let after = std::fs::read_to_string(&file).unwrap();
     std::fs::remove_dir_all(&dir).unwrap();
+    (out, after)
+}
+
+#[test]
+fn a_rewritten_statement_leaves_the_file_unchanged() {
+    let src = "let a = 1\nclass C {\n  #x = a\n}\n";
+    let (out, after) = fmt_write("rewritten", src);
+    let stderr = String::from_utf8(out.stderr).unwrap();
+    assert_eq!(out.status.code(), Some(1), "{stderr}");
+    assert_eq!(after, src);
+    assert!(
+        stderr.contains("2:1") && stderr.contains("rewritten statement"),
+        "{stderr}"
+    );
+    assert!(!stderr.contains("__"), "{stderr}");
+}
+
+#[test]
+fn an_annotation_it_cannot_write_back_leaves_the_file_unchanged() {
+    let src = "let a: i64 = 1\nlet x: number | string = a\n";
+    let (out, after) = fmt_write("ann", src);
+    let stderr = String::from_utf8(out.stderr).unwrap();
     assert_eq!(out.status.code(), Some(1), "{stderr}");
     assert_eq!(after, src);
     assert!(
