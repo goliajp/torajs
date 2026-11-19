@@ -344,6 +344,9 @@ pub(crate) fn judge(module: &Module, live: &[bool], unit: &[PlacedFacts]) -> Dis
         );
         let entry = crate::cmd_build_dispatch_judge_code_roads::collect(module, live, &unit);
         eprintln!("[judge] {}", entry.report());
+        if diag_env.as_deref().is_some_and(|v| v == "code-entry") {
+            crate::cmd_build_dispatch_judge_code_entry::print_and_exit(&entry.verdict());
+        }
     }
     // a fallback trigger hides protocol ids only behind a key the
     // program spells or cannot pin

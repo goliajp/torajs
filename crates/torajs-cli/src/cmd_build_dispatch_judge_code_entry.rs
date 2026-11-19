@@ -301,6 +301,19 @@ impl Roads {
     }
 }
 
+/// The judge-only exit (`TORAJS_DISPATCH_JUDGE_DIAG=code-entry`): one
+/// line `code_entry\t<class>\t<road>\t<fp>` on stdout, then exit 0
+/// before anything is linked or written.
+pub(crate) fn print_and_exit(v: &Verdict) -> ! {
+    println!(
+        "code_entry\t{}\t{}\t{}",
+        v.class.label(),
+        v.via,
+        u8::from(v.fp)
+    );
+    std::process::exit(0)
+}
+
 /// Whether a builtin tag operand may name Function.
 pub(crate) fn function_tag(op: Option<&Operand>) -> bool {
     !matches!(op, Some(Operand::ConstI64(t)) if *t != FUNCTION_TAG)
