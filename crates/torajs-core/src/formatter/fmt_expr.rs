@@ -6,6 +6,7 @@
 //! Extracted from `formatter.rs` (2026-05-25, god-file decomp batch 17).
 
 use crate::ast::PropKey;
+use crate::ast::type_ann::marker;
 use crate::ast::{BinOp, Expr, ExprId, Stmt, UnaryOp};
 
 use super::Formatter;
@@ -105,7 +106,7 @@ impl<'a> Formatter<'a> {
                 self.fmt_params(params);
                 if let Some(ret) = return_type {
                     self.write(": ");
-                    self.write(ret);
+                    self.write_ann(ret, || "return type of an arrow function".to_string());
                 }
                 self.write(" => ");
                 // The concise-body shape is `[Stmt::Return]`, but a
@@ -193,10 +194,11 @@ impl<'a> Formatter<'a> {
                     self.write(op);
                 }
             }
+            Expr::As { expr, ty_ann } if marker::is_nonnull(ty_ann) => self.fmt_nonnull(*expr),
             Expr::As { expr, ty_ann } => {
                 self.fmt_expr(*expr);
                 self.write(" as ");
-                self.write(ty_ann);
+                self.write_ann(ty_ann, || "type in an `as` expression".to_string());
             }
             Expr::Sequence { left, right } => {
                 self.write("(");
@@ -273,6 +275,20 @@ impl<'a> Formatter<'a> {
             self.write(c);
         }
         self.write("]*/");
+    }
+
+    // `x!` is kept as an `as` to a marker; an operand that binds looser
+    // than postfix needs its parentheses back
+    fn fmt_nonnull(&mut self, expr: ExprId) {
+        let bare = matches!(
+            self.ast.get_expr(expr),
+            Expr::Ident(_) | Expr::Member { .. } | Expr::Index { .. } | Expr::Call { .. }
+        );
+        if !bare {
+            self.write("(");
+        }
+        self.fmt_expr(expr);
+        self.write(if bare { "!" } else { ")!" });
     }
 
     fn fmt_unary(&mut self, op: &UnaryOp, expr: ExprId) {

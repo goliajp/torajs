@@ -23,11 +23,12 @@ impl<'a> Formatter<'a> {
         if m.is_abstract {
             self.write("abstract ");
         }
-        self.write(&m.name.to_string_lossy_owned());
+        let name = m.name.to_string_lossy_owned();
+        self.write(&name);
         self.fmt_params(&m.params);
         if let Some(ret) = &m.return_type {
             self.write(": ");
-            self.write(ret);
+            self.write_ann(ret, || format!("return type of method `{name}`"));
         }
         if m.is_abstract {
             // No body for abstract methods — written as `abstract m(): T`
@@ -63,7 +64,7 @@ impl<'a> Formatter<'a> {
             self.write(&p.name);
             if let Some(ann) = &p.type_ann {
                 self.write(": ");
-                self.write(ann);
+                self.write_ann(ann, || format!("type of parameter `{}`", p.name));
             }
             if let Some(deid) = p.default {
                 self.write(" = ");
