@@ -139,7 +139,7 @@ fn rewrite_tvdefault_in_expr(ast: &mut Ast, eid: ExprId, subst: &[(String, Strin
     if let Expr::Ident(name) = ast.get_expr(eid)
         && let Some(ann) = name.strip_prefix(crate::ast::UNDEF_SLOT_MARKER)
     {
-        let concrete = crate::ssa_lower_generics_monomorph::substitute_in_ann(ann, subst);
+        let concrete = crate::ast::type_ann::subst::substitute_in_ann(ann, subst);
         if concrete != ann {
             let marker = format!("{}{concrete}", crate::ast::UNDEF_SLOT_MARKER);
             ast.exprs[eid.0 as usize] = Expr::Ident(marker);

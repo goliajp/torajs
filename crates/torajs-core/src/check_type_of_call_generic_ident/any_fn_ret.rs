@@ -56,7 +56,7 @@ pub(super) fn call_ret_face(
         } else {
             p.type_ann
                 .as_deref()
-                .map(|a| crate::ssa_lower_generics_monomorph::substitute_in_ann(a, &pairs))
+                .map(|a| crate::ast::type_ann::subst::substitute_in_ann(a, &pairs))
         };
     }
     let kept = crate::ast::infer_return_ann(&ast.exprs, body, &params, &HashMap::new())

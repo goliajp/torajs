@@ -47,7 +47,7 @@ fn each_inlined_generic_function_type_binds_its_own_parameters() {
     let ann = &anns.iter().find(|(b, _)| b == "h").unwrap().1;
     let names: Vec<&str> = ann
         .split(|c: char| !(c.is_ascii_alphanumeric() || c == '_'))
-        .filter(|w| crate::type_ann_fnsig::is_generic_fn_type_param(w))
+        .filter(|w| crate::ast::type_ann::fnsig::is_generic_fn_type_param(w))
         .collect();
     assert_eq!(names.len(), 4, "{ann}");
     assert_eq!(names[0], names[1], "{ann}");

@@ -17,7 +17,6 @@ pub(crate) use generic::{expand_instantiation_full, grows_from};
 pub(crate) use literal::{
     literal_marker, member_row, precise_decl_fields, read_member, spell_member, widen_literal_types,
 };
-pub(crate) use markers::{compiler_spelled, split_top_pipe};
 pub(crate) use nullish_marker::{
     Nullish, add_nullish, contains_nullish_marker, is_nullish_marker, nullish_inner, nullish_key,
     nullish_marker, optional_ann, retag_opening, spell_nullish, strip_nullish,
@@ -258,7 +257,7 @@ fn resolve_type_ann_inner(
         // a generic function type's parameter, unless a declaration of
         // the program's own claims the spelling
         other => aliases.get(other).cloned().or_else(|| {
-            crate::type_ann_fnsig::is_generic_fn_type_param(other)
+            crate::ast::type_ann::fnsig::is_generic_fn_type_param(other)
                 .then(|| Type::TypeVar(other.to_string()))
         }),
     }

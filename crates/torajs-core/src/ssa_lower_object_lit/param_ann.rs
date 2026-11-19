@@ -74,7 +74,9 @@ fn spell_field(ty: &Type) -> Option<String> {
 fn spell_fn(marker: &str, args: &[Type], ret: &Type) -> Option<String> {
     let parts: Option<Vec<String>> = args.iter().map(spell).collect();
     let (parts, ret) = (parts?.join("|"), spell(ret)?);
-    Some(crate::type_ann_fnsig::fn_type_ann(marker, &parts, &ret))
+    Some(crate::ast::type_ann::fnsig::fn_type_ann(
+        marker, &parts, &ret,
+    ))
 }
 
 /// Whether [`crate::check::type_to_ann`] spells `ty` without meeting

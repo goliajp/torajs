@@ -5,16 +5,16 @@
 //! in a hard None) merge into one fn — the caller's single `<...>`
 //! guard reaches this in the same order, so fall-through semantics
 //! are unchanged. The two inline depth-aware `|` splitters collapse
-//! into `markers::split_top_pipe`.
+//! into `ast::type_ann::scan::split_top_pipe`.
 
 use crate::ast::PropKey;
 use std::collections::{HashMap, HashSet};
 
+use crate::ast::type_ann::subst::ann_substitute;
 use crate::check::{GenericAliasMap, Type};
-use crate::check_type_ann_substitute::ann_substitute;
 
-use super::markers::split_top_pipe;
 use super::resolve_type_ann_inner;
+use crate::ast::type_ann::scan::split_top_pipe;
 
 pub(super) fn resolve_generic(
     name: &str,

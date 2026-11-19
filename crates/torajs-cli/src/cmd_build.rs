@@ -230,13 +230,13 @@ fn build<F: ObjectFormat, I: isa::Complete + Glue>(
         Err(code) => return code,
     };
     t.tick("lower_to_ssa");
-    crate::cmd_build_prune::prune_unreachable(&mut ssa_module);
+    torajs_unit_build::back::prune::prune_unreachable(&mut ssa_module);
     t.tick("pre_egraph_prune");
 
     // Phase 0 step 8b — egraph mid-end pass. Honors TORAJS_EGRAPH_OFF=1.
     let mut ssa_module = torajs_egraph::transform_module(ssa_module);
     t.tick("egraph");
-    crate::cmd_build_prune::prune_after_egraph(&mut ssa_module);
+    torajs_unit_build::back::prune::prune_after_egraph(&mut ssa_module);
     t.tick("post_egraph_prune");
 
     let cfg = build_link_config::<F, I>(format, &ssa_module, image, true, !no_strip, deny);

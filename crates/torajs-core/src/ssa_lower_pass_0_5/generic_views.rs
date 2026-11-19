@@ -181,7 +181,7 @@ pub(crate) fn generic_views(ast: &Ast, expr_types: &HashMap<ExprId, Type>) -> Ge
     }
     for n in &refs {
         if let Some((c, args)) = n.strip_suffix('>').and_then(|n| n.split_once('<')) {
-            add(c, &crate::check_type_ann::split_top_pipe(args));
+            add(c, &crate::ast::type_ann::scan::split_top_pipe(args));
         }
     }
     let mixed = |n: &str| {

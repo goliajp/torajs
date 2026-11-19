@@ -80,7 +80,7 @@ impl<'a> FnToClosureCollector<'a> {
                 .map(|(n, a)| {
                     (
                         n.clone(),
-                        crate::check_type_ann_substitute::ann_substitute(a, &subst),
+                        crate::ast::type_ann::subst::ann_substitute(a, &subst),
                     )
                 })
                 .collect(),

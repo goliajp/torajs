@@ -71,7 +71,7 @@ pub(super) fn parse_keyword(s: &str, aliases: &HashMap<String, Type>) -> Type {
             Some(ty) => *ty,
             // a generic function type's parameter: the slot holds one
             // function serving every instantiation
-            None if crate::type_ann_fnsig::is_generic_fn_type_param(other) => Type::Any,
+            None if crate::ast::type_ann::fnsig::is_generic_fn_type_param(other) => Type::Any,
             None => panic!("ssa-lower: unsupported type annotation `{other}`"),
         },
     }

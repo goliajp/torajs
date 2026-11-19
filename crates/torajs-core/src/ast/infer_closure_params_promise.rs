@@ -188,7 +188,7 @@ fn join_legs(a: &str, b: &str) -> Option<String> {
     };
     Some(match (value(a), value(b)) {
         (Some(a), Some(b)) if a == b => a,
-        (Some(a), Some(b)) => crate::parser::union_combine(&[&a, &b]),
+        (Some(a), Some(b)) => crate::ast::type_ann::union::union_combine(&[&a, &b]),
         (Some(v), None) | (None, Some(v)) => v,
         (None, None) => "undefined".to_string(),
     })

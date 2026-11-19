@@ -13,7 +13,7 @@
 use super::super::ann_rewrite::{self, AnnRewrite};
 use super::super::scalar_alias_spell::type_word_spans;
 use super::super::{Ast, Expr};
-use crate::check_type_ann::split_top_pipe;
+use crate::ast::type_ann::scan::split_top_pipe;
 
 /// Each name with the number of type parameters its class declares,
 /// every one defaulting to `any`.

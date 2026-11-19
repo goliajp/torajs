@@ -232,7 +232,12 @@ impl<'a> Analysis<'a> {
         Some(
             fields
                 .iter()
-                .map(|(f, a)| (f.clone(), crate::ssa_lower::substitute_in_ann(a, &subst)))
+                .map(|(f, a)| {
+                    (
+                        f.clone(),
+                        crate::ast::type_ann::subst::substitute_in_ann(a, &subst),
+                    )
+                })
                 .collect(),
         )
     }
@@ -285,7 +290,7 @@ fn holds_undefined_number(ann: &str) -> bool {
 /// nullish marker.
 fn union_members(ann: &str) -> Option<Vec<&str>> {
     let inner = union_inner(crate::check_type_ann::strip_nullish(ann.trim()))?;
-    Some(crate::check_type_ann::split_top_pipe(inner))
+    Some(crate::ast::type_ann::scan::split_top_pipe(inner))
 }
 
 /// How many `[]` an array of a union element (`__union(A|B)[]`,
@@ -363,7 +368,7 @@ fn map_value_escapes(ann: &str) -> bool {
     let Some(args) = t.strip_prefix("Map<").and_then(|r| r.strip_suffix('>')) else {
         return false;
     };
-    match crate::check_type_ann::split_top_pipe(args).as_slice() {
+    match crate::ast::type_ann::scan::split_top_pipe(args).as_slice() {
         [_, v] => v.trim() != "number",
         _ => true,
     }

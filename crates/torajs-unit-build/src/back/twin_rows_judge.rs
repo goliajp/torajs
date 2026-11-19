@@ -1,5 +1,5 @@
 //! The escape half of the class-method row judgment
-//! ([`crate::cmd_build_twin_rows`]): the struct types the reached
+//! ([`crate::back::twin_rows`]): the struct types the reached
 //! bodies let escape, the rows an escaping type may view, and the
 //! program facts that keep every row.
 
@@ -76,7 +76,7 @@ impl<'m> Judgment<'m> {
 
     pub(crate) fn scan(&mut self, funcs: impl Iterator<Item = &'m Function>) {
         let module = self.module;
-        let escaped = crate::cmd_build_value_escape::escapes(
+        let escaped = crate::back::value_escape::escapes(
             module,
             funcs,
             |t| match t {
@@ -134,7 +134,7 @@ impl<'m> Judgment<'m> {
             (None, true) if !self.escaped.is_empty() => {
                 Some("a class hierarchy with an escaping instance")
             }
-            _ if !crate::cmd_build_elide_class::class_cells_stay_private(module) => {
+            _ if !crate::class_cells::class_cells_stay_private(module) => {
                 Some("a class cell leaves its prologue")
             }
             _ => None,

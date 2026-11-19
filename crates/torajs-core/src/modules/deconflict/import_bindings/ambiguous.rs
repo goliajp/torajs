@@ -3,8 +3,8 @@
 use std::cell::RefCell;
 
 use crate::ast::ann_rewrite::{AnnRewrite, rewrite_anns};
+use crate::ast::type_ann::subst::substitute_in_ann;
 use crate::ast::{Ast, Stmt};
-use crate::ssa_lower_generics_monomorph::substitute_in_ann;
 
 use super::super::class_rename::type_param_shadows;
 

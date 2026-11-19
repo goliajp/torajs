@@ -7,7 +7,7 @@ use std::collections::BTreeMap;
 /// (`__inlobj(f:ann|...)`, optionally in a nullish marker)
 /// into its field→annotation map, in name order (callers walk it and
 /// intern keys as they go); `None` for any other ann shape.
-/// Splits on the checker's own `check_type_ann::split_top_pipe`, so
+/// Splits on the shared `ast::type_ann::scan::split_top_pipe`, so
 /// the two readers of this encoding cannot drift apart. The private
 /// copy this replaced nested parens only, which cut a field spelled
 /// with a multi-argument generic (`{ m: Map<string, number> }` →
@@ -32,7 +32,7 @@ pub(crate) fn inlobj_fields(ann: &str) -> Option<Vec<(String, bool, String)>> {
     if body.trim().is_empty() {
         return Some(out);
     }
-    for seg in crate::check_type_ann::split_top_pipe(body) {
+    for seg in crate::ast::type_ann::scan::split_top_pipe(body) {
         let colon = seg.find(':')?;
         let name = seg[..colon].trim();
         out.push((

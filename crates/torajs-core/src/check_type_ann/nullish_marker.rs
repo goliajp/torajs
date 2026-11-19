@@ -69,7 +69,7 @@ pub(crate) fn optional_ann(ann: String, optional: bool) -> String {
 /// the end of `ann`.
 pub(crate) fn nullish_inner(ann: &str) -> Option<&str> {
     let (_, rest) = nullish_marker(ann)?;
-    let close = super::markers::find_close_paren(rest)?;
+    let close = crate::ast::type_ann::scan::find_close_paren(rest)?;
     (close + 1 == rest.len()).then(|| &rest[..close])
 }
 

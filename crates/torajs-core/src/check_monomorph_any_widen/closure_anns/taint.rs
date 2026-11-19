@@ -139,7 +139,7 @@ fn sig_of(cl: &Built<'_>, params: &[usize], ret: bool) -> String {
             }
         })
         .collect();
-    crate::type_ann_fnsig::fn_type_ann("__fn", &anns.join("|"), rty)
+    crate::ast::type_ann::fnsig::fn_type_ann("__fn", &anns.join("|"), rty)
 }
 
 /// The declaration's parameter positions in the order its signature

@@ -271,7 +271,7 @@ pub(crate) fn instance_fields(ast: &Ast, name: &str) -> Option<Vec<(crate::ast::
             let subst: Vec<(String, String)> = (params.iter().cloned())
                 .zip(args.iter().map(|a| a.trim().to_string()))
                 .collect();
-            let spell = |a: &str| crate::ssa_lower_generics_monomorph::substitute_in_ann(a, &subst);
+            let spell = |a: &str| crate::ast::type_ann::subst::substitute_in_ann(a, &subst);
             return Some(
                 (fields.iter())
                     .map(|(k, a)| (k.clone(), spell(a)))

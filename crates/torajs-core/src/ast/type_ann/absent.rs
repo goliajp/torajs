@@ -1,5 +1,5 @@
 //! The answers to "what spells the absent value in this slot" that
-//! positions outside [`super::parse_type`] ask from the annotation
+//! positions outside [`crate::ssa_lower_parse_type::parse_type`] ask from the annotation
 //! alone: the parser's implicit optional-parameter default and the
 //! generator desugar's completion value.
 
@@ -11,7 +11,7 @@
 /// tax instead (RFC 20260710-optional-undefined-repr C4). A
 /// pointer-shaped T genuinely has the bit pattern to spare and stays
 /// raw. This answers from the spelling alone; an alias RESOLVING to a
-/// scalar is boxed by [`super::parse_type`] once it has resolved it.
+/// scalar is boxed by [`crate::ssa_lower_parse_type::parse_type`] once it has resolved it.
 ///
 /// Every position that has to spell "the absent value" for such a slot
 /// asks HERE rather than restating the list — the parser's implicit

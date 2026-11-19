@@ -332,6 +332,7 @@ mod tdz_reads;
 mod this_param;
 mod toplevel_this;
 mod trim_length_only;
+pub(crate) mod type_ann;
 mod uncallable_builtins;
 pub(crate) mod uninit_let;
 pub mod unit_marks;

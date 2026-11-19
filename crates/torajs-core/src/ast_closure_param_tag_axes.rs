@@ -242,7 +242,7 @@ pub(crate) fn split_sig_ann(ann: &str) -> Option<(Vec<String>, String)> {
     }
     let close = close?;
     let params_str = &rest[..close];
-    let ret = crate::type_ann_fnsig::ret_of_tail(&rest[close + 1..])?.to_string();
+    let ret = crate::ast::type_ann::fnsig::ret_of_tail(&rest[close + 1..])?.to_string();
     let mut params: Vec<String> = Vec::new();
     if !params_str.is_empty() {
         let mut d: i32 = 0;

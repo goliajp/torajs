@@ -7,11 +7,8 @@
 //!   - `collect_generics` / `Generics` — index of generic FnDecls.
 //!   - `compute_arg_anns` — width/closure-shape-aware ann key per
 //!     call site.
-//!   - `substitute_in_ann` — bare-word type-param substitution inside
-//!     annotation strings. Also used by:
-//!       * `num_width::alias` for width-aware alias resolution
-//!       * `ssa_lower_parse_type` for FnAnn subst
-//!   - `substitute_in_stmt` — recursive ann substitution over a body.
+//!   - `substitute_in_stmt` — recursive ann substitution over a body,
+//!     word by word through `ast::type_ann::subst::substitute_in_ann`.
 //!   - `name_safe` — mono-name encoding of an ann string.
 //!
 //! Sibling `ssa_lower_generics_tvdefault.rs` still rewrites the
@@ -21,6 +18,7 @@
 
 use std::collections::HashMap;
 
+use crate::ast::type_ann::subst::substitute_in_ann;
 use crate::ast::{Ast, Param, Stmt};
 use crate::check::{self as check_mod, type_to_ann};
 
@@ -36,16 +34,6 @@ pub(crate) fn name_safe(s: &str) -> String {
             _ => '_',
         })
         .collect()
-}
-
-/// Replace bare-word occurrences of each `from` token with `to` inside an
-/// annotation string, words read as `check_type_ann_substitute::ann_words`
-/// reads them (`%` included, so `__Gen%T` keeps its `T`). Used by
-/// `monomorphize_generics` to rewrite a generic FnDecl's type annotations
-/// into a concrete specialization (e.g. `T` → `number`, `T[]` →
-/// `number[]`, `__fn(T)->T` → `__fn(number)->(number)`).
-pub(crate) fn substitute_in_ann(ann: &str, subst: &[(String, String)]) -> String {
-    crate::check_type_ann_substitute::ann_substitute(ann, subst)
 }
 
 /// Substitute every type-param name in a `Stmt`'s body recursively.

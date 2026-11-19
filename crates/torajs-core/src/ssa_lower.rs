@@ -40,7 +40,6 @@ use crate::ssa::{InstKind, Module, Operand, TargetFacts, Type, ValueId};
 pub(crate) use crate::ssa_lower_ctx_struct::LowerCtx;
 pub(crate) use crate::ssa_lower_deep_clone::deep_clone_stmt;
 pub(crate) use crate::ssa_lower_env_drop_and_ret_ty::{effective_ret_ty, synthesize_env_drop};
-pub(crate) use crate::ssa_lower_generics_monomorph::substitute_in_ann;
 use crate::ssa_lower_inner::lower_inner;
 pub(crate) use crate::ssa_lower_intrinsics::Intrinsics;
 pub(crate) use crate::ssa_lower_synthesize_main::{declare_intrinsic, synthesize_main};

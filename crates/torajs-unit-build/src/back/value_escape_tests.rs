@@ -6,7 +6,7 @@ use torajs_core::ssa::{
     Type, ValueId,
 };
 
-use crate::cmd_build_value_escape::escapes;
+use crate::back::value_escape::escapes;
 
 struct Fixture {
     m: Module,

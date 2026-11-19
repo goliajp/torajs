@@ -46,7 +46,7 @@ pub(super) fn seed_declared_fn_sigs(stmts: &[Stmt]) -> std::collections::HashMap
                 if complete {
                     fn_sigs.insert(
                         name.clone(),
-                        crate::type_ann_fnsig::fn_type_ann("__fn", &param_anns.join("|"), rt),
+                        crate::ast::type_ann::fnsig::fn_type_ann("__fn", &param_anns.join("|"), rt),
                     );
                 }
                 continue;

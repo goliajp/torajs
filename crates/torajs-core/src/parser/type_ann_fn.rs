@@ -28,7 +28,7 @@ impl Parser<'_> {
         } else {
             "void".to_string()
         };
-        Ok(crate::type_ann_fnsig::fn_type_ann(
+        Ok(crate::ast::type_ann::fnsig::fn_type_ann(
             "__fn",
             &params.join("|"),
             &ret,
@@ -56,7 +56,7 @@ impl Parser<'_> {
             }
             p.pos += 1;
             let ret = p.parse_type_ann()?;
-            Ok(crate::type_ann_fnsig::fn_type_ann(
+            Ok(crate::ast::type_ann::fnsig::fn_type_ann(
                 "__fn",
                 &params.join("|"),
                 &ret,
@@ -155,7 +155,7 @@ impl Parser<'_> {
             }
         }
         let ret = self.parse_type_ann()?;
-        Ok(crate::type_ann_fnsig::fn_type_ann(
+        Ok(crate::ast::type_ann::fnsig::fn_type_ann(
             "__fn",
             &params.join("|"),
             &ret,
@@ -276,7 +276,7 @@ impl Parser<'_> {
 #[cfg(test)]
 mod tests {
     use crate::ast::Stmt;
-    use crate::type_ann_fnsig::is_generic_fn_type_param;
+    use crate::ast::type_ann::fnsig::is_generic_fn_type_param;
 
     /// The annotation each `let` of `src` declares, in order, with each
     /// distinct `__gT<n>` respelled `$1`, `$2`, ... by first appearance.

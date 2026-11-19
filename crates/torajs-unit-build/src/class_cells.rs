@@ -69,7 +69,7 @@ fn callee_name<'m>(module: &'m Module, kind: &InstKind) -> Option<&'m str> {
 /// load came from, a value stored into a tainted slot). Answers the
 /// first use a private cell must not have, `None` when there is
 /// none.
-pub fn first_escape(module: &Module, f: &Function) -> Option<String> {
+pub(crate) fn first_escape(module: &Module, f: &Function) -> Option<String> {
     let defs: HashMap<ValueId, &InstKind> = f
         .blocks
         .iter()
@@ -189,4 +189,20 @@ pub fn first_escape(module: &Module, f: &Function) -> Option<String> {
             return None;
         }
     }
+}
+
+/// Do every class's cells stay inside their prologue, in every fn, a linked unit's too
+/// ([`crate::back::units::unit_cells_private`])?
+pub fn class_cells_stay_private(module: &Module) -> bool {
+    let diag = std::env::var_os("TORAJS_CLASS_ELIDE_DIAG").is_some();
+    let unit = crate::back::units::unit_cells_private(module);
+    unit && module.funcs.iter().all(|f| match first_escape(module, f) {
+        None => true,
+        Some(why) => {
+            if diag {
+                eprintln!("[class-elide] escape in {}: {why}", f.name);
+            }
+            false
+        }
+    })
 }

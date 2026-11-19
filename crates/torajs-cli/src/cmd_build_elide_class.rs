@@ -78,7 +78,7 @@ use torajs_core::ast::unit_marks::{ERROR_UNIT, UnitSpec};
 use torajs_core::ssa::Module;
 use torajs_link::format::{names_macho, respell_all};
 use torajs_link::link_config::{CallReplacement, ElidableSite, Guard, SiteShape};
-use torajs_unit_build::class_cells::first_escape;
+use torajs_unit_build::class_cells::class_cells_stay_private;
 
 /// The prologue kernels whose every effect the guard's readers (or a
 /// cell read the taint walk would have caught) observe, as a Mach-O
@@ -137,22 +137,6 @@ pub(crate) fn class_register_sites(
             })
         })
         .collect()
-}
-
-/// Do every class's cells stay inside their prologue, in every fn, a linked unit's too
-/// ([`torajs_unit_build::back::units::unit_cells_private`])?
-pub(crate) fn class_cells_stay_private(module: &Module) -> bool {
-    let diag = std::env::var_os("TORAJS_CLASS_ELIDE_DIAG").is_some();
-    let unit = torajs_unit_build::back::units::unit_cells_private(module);
-    unit && module.funcs.iter().all(|f| match first_escape(module, f) {
-        None => true,
-        Some(why) => {
-            if diag {
-                eprintln!("[class-elide] escape in {}: {why}", f.name);
-            }
-            false
-        }
-    })
 }
 
 #[cfg(test)]

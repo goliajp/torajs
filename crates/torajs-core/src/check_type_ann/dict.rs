@@ -16,8 +16,8 @@ use crate::ast::{Ast, DictSite};
 use crate::check::{Checker, DiagPush, GenericAliasMap, Type};
 use crate::check_assignable::is_assignable_to;
 
-use super::markers::split_top_pipe;
 use super::{resolve_type_ann_decl, resolve_type_ann_inner};
+use crate::ast::type_ann::scan::split_top_pipe;
 
 /// `inner` is the text between `__dict(` and its closing `)`. `None`
 /// when the key or the value does not resolve.

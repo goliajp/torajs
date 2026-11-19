@@ -156,9 +156,6 @@ fn refuse(module: &str, breaches: Vec<Violation>) -> Result<(), ExitCode> {
 /// the code generator look up by name, as `tr build` does before the
 /// e-graph.
 fn compact(module: &mut Module) {
-    let keep: Vec<&str> = (torajs_egraph::func_ids::LOOKED_UP_BY_NAME.iter())
-        .chain(&torajs_codegen::LOOKED_UP_BY_NAME)
-        .copied()
-        .collect();
+    let keep = crate::back::prune::looked_up_by_name();
     torajs_core::ssa::compact::compact_declarations(module, &keep, drop);
 }

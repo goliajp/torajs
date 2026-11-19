@@ -18,7 +18,7 @@ use crate::check_type_ann::{spell_member, spell_nullish};
 /// `Type::Closure` (env-first) for struct-field slots.
 fn fn_ann(marker: &str, args: &[Type], ret: &Type) -> String {
     let parts: Vec<String> = args.iter().map(type_to_ann).collect();
-    crate::type_ann_fnsig::fn_type_ann(marker, &parts.join("|"), &type_to_ann(ret))
+    crate::ast::type_ann::fnsig::fn_type_ann(marker, &parts.join("|"), &type_to_ann(ret))
 }
 
 /// `parse_type` consumes. Used to translate inferred generic type args

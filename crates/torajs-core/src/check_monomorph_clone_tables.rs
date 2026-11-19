@@ -59,7 +59,7 @@ pub(crate) fn carry_type_args(
         let spelled = (owned_ast.call_type_args.get(&old)).map(|spellings| match news {
             Some(n) => n.specialize_args(spellings, subst),
             None => (spellings.iter())
-                .map(|a| crate::ssa_lower::substitute_in_ann(a, subst))
+                .map(|a| crate::ast::type_ann::subst::substitute_in_ann(a, subst))
                 .collect(),
         });
         let news = news.map(|n| n.specialize(subst));

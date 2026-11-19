@@ -4,15 +4,14 @@
 //! aliases like `type Rec<T> = { next: Rec<T> | null }` close their
 //! back-edge on the reserved nominal sid.
 
+use crate::ast::type_ann::absent::{is_optional_number_ann, nullable_inner_boxes};
 use crate::ast::{GenericStructDecls, PropKey};
 use std::collections::HashMap;
 
-mod absent;
 mod generic;
 mod inst_memo;
 mod keyword;
 mod markers;
-pub(crate) use absent::{is_optional_number_ann, nullable_inner_boxes, slot_is_any};
 pub(crate) use inst_memo::{InstMemo, fill_named};
 use keyword::parse_keyword;
 

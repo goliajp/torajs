@@ -9,7 +9,7 @@
 //! field, an array element, a closure env, a Map entry, a suspended
 //! frame), or a runtime kernel outside the RegExp family that takes
 //! one — all of them uses of a `Type::RegExp` value the escape walk
-//! ([`crate::cmd_build_value_escape`]) reports. The typed kernels that
+//! ([`torajs_unit_build::back::value_escape`]) reports. The typed kernels that
 //! do take one return strings, numbers, booleans and exec / match
 //! arrays of strings, never the RegExp itself: a RegExp they are
 //! handed stays theirs.
@@ -32,7 +32,7 @@ pub(crate) fn typed_regexp_opens(module: &Module, live: &[bool], mints: bool, di
     if !mints {
         return false;
     }
-    let first = crate::cmd_build_value_escape::escapes(
+    let first = torajs_unit_build::back::value_escape::escapes(
         module,
         crate::cmd_build_dispatch_judge_callee::live_funcs(module, live),
         |t| (t == Type::RegExp).then_some(()),

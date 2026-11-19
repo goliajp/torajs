@@ -255,13 +255,13 @@ fn erase_generic_typevars(
         .into_iter()
         .map(|mut p| {
             if let Some(a) = &mut p.type_ann {
-                *a = crate::ssa_lower_generics_monomorph::substitute_in_ann(a, &subst);
+                *a = crate::ast::type_ann::subst::substitute_in_ann(a, &subst);
             }
             p
         })
         .collect();
     let return_type =
-        return_type.map(|rt| crate::ssa_lower_generics_monomorph::substitute_in_ann(&rt, &subst));
+        return_type.map(|rt| crate::ast::type_ann::subst::substitute_in_ann(&rt, &subst));
     (params, return_type)
 }
 

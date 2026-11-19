@@ -1,0 +1,7 @@
+# array-any-int-sum-10m with null, undefined and holes among the
+# integers: the pool is sized with `arr.length = pool` and filled by
+# index, skipping every 13th slot (a hole, `i in arr` is false), with
+# null every 5th and undefined every 11th. The loop reads each element,
+# skips undefined (holes read as undefined) and adds the rest, so null
+# goes through `total + null`. Same arguments as the int cell.
+args = "10000000 100"

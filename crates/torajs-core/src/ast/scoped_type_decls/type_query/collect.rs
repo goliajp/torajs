@@ -257,6 +257,6 @@ impl<'a> Sig<'a> {
                 a => a,
             })
             .collect();
-        crate::type_ann_fnsig::fn_type_ann("__fn", &ps.join("|"), &ret)
+        crate::ast::type_ann::fnsig::fn_type_ann("__fn", &ps.join("|"), &ret)
     }
 }

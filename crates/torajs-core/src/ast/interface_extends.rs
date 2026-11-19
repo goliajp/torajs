@@ -128,7 +128,7 @@ fn resolve(
             let pann = if subst.is_empty() {
                 pann
             } else {
-                crate::check_type_ann_substitute::ann_substitute(&pann, &subst)
+                crate::ast::type_ann::subst::ann_substitute(&pann, &subst)
             };
             match out.iter_mut().find(|(k2, _)| *k2 == pk) {
                 Some(slot) => slot.1 = pann,

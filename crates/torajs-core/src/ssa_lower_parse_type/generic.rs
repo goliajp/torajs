@@ -7,9 +7,9 @@
 use crate::ast::{GenericStructDecls, PropKey};
 use std::collections::HashMap;
 
-use crate::check_type_ann::split_top_pipe;
+use crate::ast::type_ann::scan::split_top_pipe;
+use crate::ast::type_ann::subst::substitute_in_ann;
 use crate::ssa::Type;
-use crate::ssa_lower::substitute_in_ann;
 
 use super::{parse_struct_field_type, parse_type};
 

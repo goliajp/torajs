@@ -228,7 +228,7 @@ fn fn_ann_return(ann: &str) -> Option<&str> {
             ')' => {
                 depth -= 1;
                 if depth == 0 {
-                    return crate::type_ann_fnsig::ret_of_tail(&rest[i + 1..]);
+                    return crate::ast::type_ann::fnsig::ret_of_tail(&rest[i + 1..]);
                 }
             }
             _ => {}
@@ -466,7 +466,7 @@ fn direct_field_ann(ast: &Ast, init: super::ExprId, ctx: &LiftCtx) -> Option<Str
             }
         }
     };
-    Some(crate::type_ann_fnsig::fn_type_ann(
+    Some(crate::ast::type_ann::fnsig::fn_type_ann(
         "__cls",
         &param_anns.join("|"),
         &ret,

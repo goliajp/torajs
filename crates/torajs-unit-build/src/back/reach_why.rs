@@ -1,5 +1,5 @@
 //! Why the reach walk keeps a body: a diagnosis of the walk
-//! [`crate::cmd_build_twin_rows::rows_reached`] ends with.
+//! [`crate::back::twin_rows::rows_reached`] ends with.
 //!
 //! `TORAJS_REACH_WHY=<substr>[,<substr>...]` prints, for every reached
 //! body whose name contains one of the substrings, the first chain of

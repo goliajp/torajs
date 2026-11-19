@@ -50,7 +50,7 @@ pub fn lifted_closure_fn_canon(ast: &Ast, fn_name: &str) -> Option<String> {
                 Some(rt) => rt.clone(),
                 None => "void".to_string(),
             };
-            Some(crate::type_ann_fnsig::fn_type_ann(
+            Some(crate::ast::type_ann::fnsig::fn_type_ann(
                 "__fn",
                 &anns.join("|"),
                 &ret,

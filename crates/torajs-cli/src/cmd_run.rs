@@ -181,13 +181,13 @@ fn lower_and_optimize(
     let mut t = PhaseTimer::start(0);
     let mut ssa_module = lower_to_ssa(path, &front, facts, deps)?;
     t.tick("lower_to_ssa");
-    crate::cmd_build_prune::prune_unreachable(&mut ssa_module);
+    torajs_unit_build::back::prune::prune_unreachable(&mut ssa_module);
     t.tick("pre_egraph_prune");
 
     // Phase 0 step 8b — egraph mid-end pass. Honors TORAJS_EGRAPH_OFF=1.
     let mut ssa_module = torajs_egraph::transform_module(ssa_module);
     t.tick("egraph");
-    crate::cmd_build_prune::prune_after_egraph(&mut ssa_module);
+    torajs_unit_build::back::prune::prune_after_egraph(&mut ssa_module);
     t.tick("post_egraph_prune");
     Ok(ssa_module)
 }
