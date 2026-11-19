@@ -47,6 +47,7 @@ mod ported_includes;
 mod strict_shell;
 mod summary_json;
 mod verdict;
+mod verdict_diff;
 mod verdict_internal;
 
 use std::io::Write;
@@ -797,6 +798,9 @@ fn run_raw_case(
 
 fn main() {
     let args = parse_args();
+    if let Some((old, new)) = &args.diff_verdicts {
+        std::process::exit(verdict_diff::run(old, new, args.sites.as_deref()));
+    }
 
     cache::init_and_report(args.no_cache);
 
@@ -990,18 +994,7 @@ fn main() {
     let incompat_total: usize = incompat.values().sum();
     let verdicts = verdicts.into_inner().unwrap();
     if let Some(path) = &args.dump_verdicts {
-        let mut lines: Vec<String> = verdicts
-            .iter()
-            .map(|(p, label)| {
-                let rel = p.strip_prefix(root).unwrap_or(p);
-                format!("{}\t{label}", rel.display())
-            })
-            .collect();
-        lines.sort();
-        match std::fs::write(path, lines.join("\n") + "\n") {
-            Ok(()) => println!("\nverdicts: {path} ({} cases)", lines.len()),
-            Err(e) => eprintln!("error writing verdicts to {path}: {e}"),
-        }
+        verdict_diff::write(path, root, &verdicts);
     }
     let bugs = bugs.into_inner().unwrap();
     let internal_error = verdict_internal::count_internal_errors(&bugs);
