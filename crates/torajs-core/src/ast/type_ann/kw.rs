@@ -12,6 +12,8 @@ pub(crate) const THIS: &str = "this";
 pub(crate) const UNKNOWN: &str = "unknown";
 pub(crate) const BIGINT: &str = "bigint";
 pub(crate) const SYMBOL: &str = "symbol";
+pub(crate) const NEVER: &str = "never";
+pub(crate) const UNDEFINED: &str = "undefined";
 
 /// Exactly `any`: no trimming.
 pub(crate) fn is_any(a: &str) -> bool {
@@ -39,8 +41,20 @@ pub(crate) fn number() -> String {
     NUMBER.to_string()
 }
 
+pub(crate) fn string() -> String {
+    STRING.to_string()
+}
+
 pub(crate) fn boolean() -> String {
     BOOLEAN.to_string()
+}
+
+pub(crate) fn never() -> String {
+    NEVER.to_string()
+}
+
+pub(crate) fn undefined() -> String {
+    UNDEFINED.to_string()
 }
 
 pub(crate) fn null() -> String {

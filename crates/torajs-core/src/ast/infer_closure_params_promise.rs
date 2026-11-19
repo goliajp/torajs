@@ -27,6 +27,7 @@ pub(super) use receiver::PromiseTables;
 
 use super::infer_closure_params::{Anns, infer_lit_ann};
 use super::{Ast, Expr, ExprId, Stmt, infer_return_ann};
+use crate::ast::type_ann::{array::generic_args, kw};
 use crate::{check_type_ann::is_nullish_marker, check_type_of_call_promise_then::is_reject_mint};
 use std::collections::HashMap;
 
@@ -70,7 +71,7 @@ pub(super) fn resolve_promise_inner_ann(
                 ("then", [on_ok, on_err, ..]) => join_legs(&ok_leg(*on_ok)?, &err_leg(*on_err)?),
                 ("catch", [on_err, ..]) => {
                     let pass = if is_reject_mint(ast, *obj) {
-                        "never".to_string()
+                        kw::never()
                     } else {
                         src()?
                     };
@@ -130,8 +131,8 @@ fn handler_ret_ann(
         Expr::Ident(n) if n == "undefined" => return pass_through(leg, src),
         // a binding of the name shadows the top-level function
         Expr::Ident(n) if !t.scopes.at(ast, call).contains_key(n) => {
-            if typed_lane_handler(ast, n) && src().is_some_and(|s| s == "any") {
-                return Some("any".to_string());
+            if typed_lane_handler(ast, n) && src().is_some_and(|s| kw::is_any(&s)) {
+                return Some(kw::any());
             }
             return fn_ret_anns.get(n)?.clone();
         }
@@ -144,7 +145,7 @@ fn handler_ret_ann(
     // return says; either leg, as the checker reads both
     let src = if typed_lane_handler(ast, &fn_name) {
         match src() {
-            Some(s) if s == "any" => return Some(s),
+            Some(s) if kw::is_any(&s) => return Some(s),
             s => Lazy::Ready(s),
         }
     } else {
@@ -155,7 +156,7 @@ fn handler_ret_ann(
     }
     let seed = match leg {
         Leg::Fulfil => src.get()?,
-        Leg::Reject => "any".to_string(),
+        Leg::Reject => kw::any(),
     };
     sniff_body_with_param_seed(ast, &fn_name, &seed)
 }
@@ -163,7 +164,7 @@ fn handler_ret_ann(
 fn pass_through(leg: Leg, src: impl FnOnce() -> Option<String>) -> Option<String> {
     match leg {
         Leg::Fulfil => src(),
-        Leg::Reject => Some("never".to_string()),
+        Leg::Reject => Some(kw::never()),
     }
 }
 
@@ -176,21 +177,19 @@ fn pass_through(leg: Leg, src: impl FnOnce() -> Option<String>) -> Option<String
 fn join_legs(a: &str, b: &str) -> Option<String> {
     let value = |t: &str| -> Option<String> {
         match t {
-            "never" => None,
-            "void" => Some("undefined".to_string()),
-            t => Some(
-                match t.strip_prefix("Promise<").and_then(|r| r.strip_suffix('>')) {
-                    Some(inner) => inner.to_string(),
-                    None => t.to_string(),
-                },
-            ),
+            kw::NEVER => None,
+            kw::VOID => Some(kw::undefined()),
+            t => Some(match generic_args(t, "Promise") {
+                Some(inner) => inner.to_string(),
+                None => t.to_string(),
+            }),
         }
     };
     Some(match (value(a), value(b)) {
         (Some(a), Some(b)) if a == b => a,
         (Some(a), Some(b)) => crate::ast::type_ann::union::union_combine(&[&a, &b]),
         (Some(v), None) | (None, Some(v)) => v,
-        (None, None) => "undefined".to_string(),
+        (None, None) => kw::undefined(),
     })
 }
 
@@ -286,7 +285,7 @@ pub(super) fn seed_then_catch_params(
     // a union of two handlers' returns is no declaration a narrow could
     // have refined, so it seeds as written
     let seed = if is_nullish_marker(&inner_ann) && !settles_from_two_legs(ast, obj) {
-        "any".to_string()
+        kw::any()
     } else {
         inner_ann
     };
@@ -294,13 +293,13 @@ pub(super) fn seed_then_catch_params(
         let p = fn_user_param_count.get(fn_name).copied().unwrap_or(1);
         if p >= 1 {
             let s = if reason_position(method, *arg_idx) {
-                "any".to_string()
+                kw::any()
             } else {
                 seed.clone()
             };
             // a reaction job passes the handler one argument
             // (§27.2.2.1 step 1.e); the rest are undefined
-            let mut anns = vec!["any".to_string(); p];
+            let mut anns = vec![kw::any(); p];
             anns[0] = s;
             param_only_updates.insert(fn_name.clone(), anns);
         }

@@ -18,6 +18,7 @@ use super::infer_closure_params_helpers::{
 };
 use super::infer_closure_params_hof::apply_hof_param_only_arm;
 use super::infer_closure_typevars::apply_user_fn_callee_hint;
+use super::type_ann::{array::suffix_array_elem, kw};
 use super::{Ast, Expr, ExprId};
 
 mod replace_cb;
@@ -237,7 +238,7 @@ pub fn infer_anonymous_closure_params(ast: &mut Ast) {
             seed_method_cb_anns(ast, &site, None, lazy.sole(ast), seeds.hint_sinks());
             continue;
         };
-        if ann == "string" && matches!(name.as_str(), "replace" | "replaceAll") {
+        if ann == kw::STRING && matches!(name.as_str(), "replace" | "replaceAll") {
             seed_replace_cb_anns(
                 ast,
                 &args,
@@ -284,7 +285,7 @@ pub fn infer_anonymous_closure_params(ast: &mut Ast) {
         // element type, and an element stored from a function value of
         // another face (`any` return) is not reabstracted on the way
         // in, so the typed call would read it wrong.
-        let Some(elem_ann) = ann.strip_suffix("[]") else {
+        let Some(elem_ann) = suffix_array_elem(&ann) else {
             seed_method_cb_anns(ast, &site, Some(&ann), lazy.sole(ast), seeds.hint_sinks());
             continue;
         };

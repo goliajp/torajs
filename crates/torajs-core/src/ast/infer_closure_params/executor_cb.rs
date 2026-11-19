@@ -19,6 +19,7 @@
 
 use super::super::{Ast, ExprId};
 use super::SoleBindings;
+use crate::ast::type_ann::kw;
 use crate::ast_desugar_builtin_new::promise::context as promise_context;
 use std::collections::HashMap;
 
@@ -54,9 +55,9 @@ fn executor_param_anns(inner: Option<&str>, user_params: usize) -> Vec<String> {
             // `(value: T | Promise<T> | { then: any }) => void`
             format!("__fn(__union({t}|Promise<{t}>|__inlobj(then:any)))->(void)")
         }
-        _ => "any".to_string(),
+        _ => kw::any(),
     };
-    let mut anns = vec!["any".to_string(); user_params];
+    let mut anns = vec![kw::any(); user_params];
     anns[0] = resolve;
     anns
 }
@@ -64,7 +65,7 @@ fn executor_param_anns(inner: Option<&str>, user_params: usize) -> Vec<String> {
 /// Can `t` stand as one member of a union without parentheses, and does
 /// it say more than "anything"?
 fn writable_in_union(t: &str) -> bool {
-    !matches!(t, "any" | "unknown" | "void" | "undefined")
+    !matches!(t, kw::ANY | kw::UNKNOWN | kw::VOID | kw::UNDEFINED)
         && !t.contains("__")
         && t.chars().all(|c| {
             c.is_alphanumeric() || matches!(c, '_' | '$' | ' ' | '<' | '>' | ',' | '[' | ']' | '|')

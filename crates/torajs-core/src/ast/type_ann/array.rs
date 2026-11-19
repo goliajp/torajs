@@ -25,6 +25,12 @@ pub(crate) fn generic(name: &str, args: &[String]) -> String {
     format!("{name}<{}>", args.join("|"))
 }
 
+/// The argument text of `head<...>`, read off the spelling alone: no
+/// trimming and no bracket-depth check.
+pub(crate) fn generic_args<'a>(a: &'a str, head: &str) -> Option<&'a str> {
+    a.strip_prefix(head)?.strip_prefix('<')?.strip_suffix('>')
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -55,6 +61,23 @@ mod tests {
         assert_eq!(array_elem_spelled(" Array<number>"), None);
         assert_eq!(array_elem_spelled("Array<number"), None);
         assert_eq!(array_elem_spelled("number"), None);
+    }
+
+    #[test]
+    fn generic_args_read_naively() {
+        assert_eq!(
+            generic_args("Map<string|number>", "Map"),
+            Some("string|number")
+        );
+        assert_eq!(
+            generic_args("Array<A>|Array<B>", "Array"),
+            Some("A>|Array<B")
+        );
+        assert_eq!(generic_args("Set<>", "Set"), Some(""));
+        assert_eq!(generic_args("Set <number>", "Set"), None);
+        assert_eq!(generic_args(" Set<number>", "Set"), None);
+        assert_eq!(generic_args("Set<number", "Set"), None);
+        assert_eq!(generic_args("Settle<number>", "Set"), None);
     }
 
     #[test]

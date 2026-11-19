@@ -8,6 +8,22 @@ pub(crate) fn rest(inner: &str) -> String {
     format!("__rest({inner})")
 }
 
+/// The inner text of `__rest(inner)`; no trimming.
+pub(crate) fn rest_inner(a: &str) -> Option<&str> {
+    a.strip_prefix("__rest(")?.strip_suffix(')')
+}
+
+/// `__folded(inner)`: a callback return the spec converts to `inner`
+/// rather than requires.
+pub(crate) fn folded(inner: &str) -> String {
+    format!("__folded({inner})")
+}
+
+/// The inner text of `__folded(inner)`; no trimming.
+pub(crate) fn folded_inner(a: &str) -> Option<&str> {
+    a.strip_prefix("__folded(")?.strip_suffix(')')
+}
+
 /// `__inlobj(f|g)`: an object type literal, its members already
 /// spelled `name:type`.
 pub(crate) fn inlobj(fields: &[String]) -> String {
@@ -57,6 +73,18 @@ mod tests {
         assert_eq!(env(&[]), "__env()");
         let caps = ["a".to_string(), "__this".to_string()];
         assert_eq!(env(&caps), "__env(a|__this)");
+    }
+
+    #[test]
+    fn inner_readers_take_the_spelling_as_is() {
+        assert_eq!(rest_inner("__rest(number[])"), Some("number[]"));
+        assert_eq!(rest_inner(&rest("T")), Some("T"));
+        assert_eq!(rest_inner(" __rest(T)"), None);
+        assert_eq!(rest_inner("__rest(T"), None);
+        assert_eq!(folded("number"), "__folded(number)");
+        assert_eq!(folded_inner("__folded(number)"), Some("number"));
+        assert_eq!(folded_inner("__folded(a)|b)"), Some("a)|b"));
+        assert_eq!(folded_inner("number"), None);
     }
 
     #[test]

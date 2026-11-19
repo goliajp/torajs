@@ -17,6 +17,7 @@ use super::infer_closure_params::infer_lit_ann;
 use super::infer_closure_params_helpers::seed_container_arg_hints;
 use super::scalar_alias_spell::type_words;
 use super::{Ast, Expr, ExprId, Stmt};
+use crate::ast::type_ann::kw;
 use crate::ast::type_ann::subst::substitute_in_ann;
 use crate::num_width::{fn_type_canon, split_fn_type};
 
@@ -119,13 +120,13 @@ fn unnarrowable(ann: &str) -> bool {
         && words.all(|w| {
             matches!(
                 w,
-                "number"
+                kw::NUMBER
                     | "i64"
                     | "f64"
-                    | "string"
-                    | "boolean"
-                    | "bigint"
-                    | "symbol"
+                    | kw::STRING
+                    | kw::BOOLEAN
+                    | kw::BIGINT
+                    | kw::SYMBOL
                     | "Array"
                     | "ReadonlyArray"
                     | "Map"

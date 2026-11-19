@@ -15,6 +15,7 @@
 //!   promise-inner guess that only fits the param position.
 
 use super::infer_closure_typevars::UserFnHintSinks;
+use super::type_ann::{array::array_elem_spelled, kw, marker};
 use super::{Ast, Param, Stmt, infer_return_ann};
 use std::collections::HashMap;
 
@@ -81,7 +82,7 @@ pub(super) fn apply_closure_ann_updates(ast: &mut Ast, seeds: &Seeds) {
                     new_param_anns,
                     rest_open,
                 ));
-                if return_type.is_none() && new_ret_ann == "void" && body_returns_value(body) {
+                if return_type.is_none() && new_ret_ann == kw::VOID && body_returns_value(body) {
                     void_slot.insert(name.clone());
                 }
                 // S2 (RFC 20260810-indirect-argc-abi) — a "void"
@@ -92,7 +93,7 @@ pub(super) fn apply_closure_ann_updates(ast: &mut Ast, seeds: &Seeds) {
                 // unseeded, the body infers its natural ret and the
                 // call-site subtype admit (callback_subtype's Void
                 // formal arm) accepts the pairing.
-                if return_type.is_none() && body_returns_value(body) && new_ret_ann != "void" {
+                if return_type.is_none() && body_returns_value(body) && new_ret_ann != kw::VOID {
                     // rotation 285 — the predicate-family "boolean"
                     // seed is a FALLBACK, not a pin: ES ToBoolean
                     // folds any predicate ret, and the hetero-ret
@@ -112,13 +113,10 @@ pub(super) fn apply_closure_ann_updates(ast: &mut Ast, seeds: &Seeds) {
                     // look. `any` passes the strict loop's callback-
                     // subtype widening and the predicate arms
                     // truth-test the box.
-                    let ann = if new_ret_ann == "boolean" {
+                    let ann = if new_ret_ann == kw::BOOLEAN {
                         infer_return_ann(exprs, body, params, &std::collections::HashMap::new())
-                            .unwrap_or_else(|| "any".to_string())
-                    } else if let Some(folded) = new_ret_ann
-                        .strip_prefix("__folded(")
-                        .and_then(|r| r.strip_suffix(')'))
-                    {
+                            .unwrap_or_else(kw::any)
+                    } else if let Some(folded) = marker::folded_inner(new_ret_ann) {
                         // A seed the SPEC converts rather than
                         // requires — sort's comparator result goes
                         // through ToNumber (§23.1.3.30). Pin it only
@@ -141,7 +139,7 @@ pub(super) fn apply_closure_ann_updates(ast: &mut Ast, seeds: &Seeds) {
                             &std::collections::HashMap::new(),
                         ) {
                             Some(a) if a == folded => a,
-                            _ => "any".to_string(),
+                            _ => kw::any(),
                         }
                     } else {
                         new_ret_ann.clone()
@@ -174,9 +172,9 @@ pub(super) fn apply_closure_ann_updates(ast: &mut Ast, seeds: &Seeds) {
                 && let Some(p) = params.get_mut(user_start + slot)
                 && p.type_ann
                     .as_deref()
-                    .is_some_and(|t| t == format!("{elem}[]") || t == format!("Array<{elem}>"))
+                    .is_some_and(|t| array_elem_spelled(t) == Some(elem.as_str()))
             {
-                p.type_ann = Some("any[]".to_string());
+                p.type_ann = Some(kw::any_array());
             }
         }
     }
@@ -198,11 +196,7 @@ pub(super) fn apply_closure_ann_updates(ast: &mut Ast, seeds: &Seeds) {
 /// Answers the positions it filled.
 fn seed_user_params(params: &mut [Param], anns: &[String], rest_open: bool) -> Vec<usize> {
     let mut filled = Vec::new();
-    let rest_arr = |a: &str| {
-        a.strip_prefix("__rest(")
-            .and_then(|r| r.strip_suffix(')'))
-            .map(str::to_string)
-    };
+    let rest_arr = |a: &str| marker::rest_inner(a).map(str::to_string);
     // a trailing rest in the target covers every position from its own
     let tail = anns
         .last()

@@ -26,6 +26,7 @@ use std::collections::{HashMap, HashSet};
 
 use super::super::{Ast, Expr, ExprId, Stmt, infer_expr_ann_with};
 use super::SoleBindings;
+use crate::ast::type_ann::kw;
 
 /// Seed `param_only` with the call-site types of every arrow a module
 /// `const` holds and only ever calls.
@@ -166,7 +167,10 @@ fn agreed_ann(ast: &Ast, sites: &[&[ExprId]], i: usize) -> Option<String> {
     let mut agreed: Option<String> = None;
     for args in sites {
         let ann = infer_expr_ann_with(&ast.exprs, *args.get(i)?, &[], &none, &none)?;
-        if !matches!(ann.as_str(), "number" | "string" | "boolean" | "bigint") {
+        if !matches!(
+            ann.as_str(),
+            kw::NUMBER | kw::STRING | kw::BOOLEAN | kw::BIGINT
+        ) {
             return None;
         }
         match &agreed {

@@ -8,6 +8,7 @@
 pub(super) mod hints;
 
 use super::infer_closure_params::Collisions;
+use super::type_ann::{array, kw};
 use super::{Ast, Expr, ExprId, PropKey, Stmt};
 
 /// The annotation a literal / declared-return call / `new Map<K, V>()`
@@ -18,9 +19,9 @@ pub(super) fn let_init_ann(
     declared_rets: &std::collections::HashMap<String, String>,
 ) -> Option<String> {
     match ast.get_expr(eid) {
-        Expr::Number(_) => Some("number".into()),
-        Expr::String(_) => Some("string".into()),
-        Expr::Bool(_) => Some("boolean".into()),
+        Expr::Number(_) => Some(kw::number()),
+        Expr::String(_) => Some(kw::string()),
+        Expr::Bool(_) => Some(kw::boolean()),
         // every element has to name the same type: the first alone
         // reads a tuple such as `["hour", 1n]` as `string[]`
         Expr::Array(els) if !els.is_empty() => {
@@ -28,7 +29,7 @@ pub(super) fn let_init_ann(
             els[1..]
                 .iter()
                 .all(|e| let_init_ann(ast, *e, declared_rets).as_deref() == Some(first.as_str()))
-                .then(|| format!("{first}[]"))
+                .then(|| array::suffix_array(first))
         }
         // a call to a function that declares what it returns,
         // including the factory a `new C()` has become by now, so
@@ -49,7 +50,7 @@ pub(super) fn let_init_ann(
             type_args,
             ..
         } if matches!(class_name.as_str(), "Map" | "Set") && !type_args.is_empty() => {
-            Some(format!("{class_name}<{}>", type_args.join("|")))
+            Some(array::generic(class_name, type_args))
         }
         _ => None,
     }
@@ -247,10 +248,10 @@ pub(super) fn seed_container_field_hints(
 /// stored into called them with the declared element types.
 pub(super) fn array_elem_ann(ann: &str) -> Option<&str> {
     let ann = ann.trim();
-    let elem = match ann.strip_suffix("[]") {
+    let elem = match array::suffix_array_elem(ann) {
         Some(e) => e.trim(),
         None => {
-            let inner = ann.strip_prefix("Array<")?.strip_suffix('>')?;
+            let inner = array::generic_args(ann, "Array")?;
             // `Array<A> | Array<B>` also opens and closes like one; the
             // `>` of a fn-type's `->` is not a bracket
             let bytes = inner.as_bytes();
