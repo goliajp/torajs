@@ -1,0 +1,25 @@
+[package]
+name = "torajs-modules"
+description = "Dependency-free no_std state machines for linking and evaluating ECMAScript module graphs (ECMA-262 Cyclic Module Records: Link, Evaluate with top-level await, and the import-defer proposal's synchronous evaluation). The graph and all state live in caller-supplied slices, nothing is allocated, and module execution is a caller-supplied callback."
+keywords = ["ecmascript", "javascript", "modules", "top-level-await", "no-std"]
+categories = ["no-std", "no-std::no-alloc"]
+readme = "README.md"
+documentation = "https://docs.rs/torajs-modules"
+license = "MIT OR Apache-2.0"
+rust-version = "1.88"
+include = ["/src/", "/Cargo.toml", "/README.md", "/CHANGELOG.md", "/LICENSE-*"]
+version.workspace = true
+edition.workspace = true
+repository.workspace = true
+homepage.workspace = true
+authors.workspace = true
+
+[dependencies]
+
+[lints.rust]
+warnings = "deny"
+missing_docs = "deny"
+missing_debug_implementations = "deny"
+
+[lints.clippy]
+all = { level = "deny", priority = -1 }

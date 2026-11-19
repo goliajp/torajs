@@ -50,6 +50,7 @@ members = [
     "crates/torajs-fnname",
     "crates/torajs-crypto",
     "crates/torajs-flate",
+    "crates/torajs-modules",
     "crates/torajs-x509",
     "crates/torajs-tls",
     "crates/torajs-trust-roots",
