@@ -5,9 +5,8 @@
 
 use core::ffi::{c_char, c_void};
 
-use torajs_anyvalue::nanbox::{AnyValue, as_void_ptr};
-// the decoders of other encodings (torajs-text-legacy) read their input through it too
-pub use torajs_buffer::arraybuffer::buffer_source;
+use torajs_anyvalue::nanbox::{AnyValue, VALUE_UNDEFINED, as_void_ptr};
+use torajs_buffer::arraybuffer::buffer_source;
 use torajs_buffer::typedarray::{Kind, is_typedarray, kind_of, resolve, views_immutable};
 use torajs_rc::str_wtf8::StrWtf8;
 
@@ -90,6 +89,30 @@ pub const FATAL: u32 = 1;
 pub const IGNORE_BOM: u32 = 2;
 pub const STREAM: u32 = 4;
 
+/// The bytes `decode(input)` reads: none for an `undefined` input (the
+/// argument is optional, Encoding §7.2), else a BufferSource's, or
+/// `None` with a pending TypeError for any other value. The decoders of
+/// the other encodings (torajs-text-legacy) read their input through it
+/// too.
+///
+/// # Safety
+/// As [`buffer_source`].
+#[inline]
+pub unsafe fn decode_input<'a>(input: AnyValue) -> Option<&'a [u8]> {
+    if input == VALUE_UNDEFINED {
+        return Some(&[]);
+    }
+    let bytes = unsafe { buffer_source(input) };
+    if bytes.is_none() {
+        unsafe {
+            __torajs_throw_type_error(
+                c"TextDecoder.decode expects an ArrayBuffer or TypedArray".as_ptr(),
+            )
+        };
+    }
+    bytes
+}
+
 /// `TextDecoder.prototype.decode(input, options)`: an owned Str, or
 /// null with a pending TypeError when `input` is no BufferSource or a
 /// fatal decoder meets an ill-formed sequence. `state` is the decoder's
@@ -105,10 +128,7 @@ pub unsafe extern "C" fn __torajs_text_decode(
     flags: f64,
 ) -> *mut u8 {
     unsafe {
-        let Some(bytes) = buffer_source(input) else {
-            __torajs_throw_type_error(
-                c"TextDecoder.decode expects an ArrayBuffer or TypedArray".as_ptr(),
-            );
+        let Some(bytes) = decode_input(input) else {
             return core::ptr::null_mut();
         };
         // SAFETY: the decoder's private array is never detached
@@ -140,5 +160,16 @@ pub unsafe extern "C" fn __torajs_text_decode(
                 core::ptr::null_mut()
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{VALUE_UNDEFINED, decode_input};
+
+    /// `decode()` and `decode(undefined)` read no bytes; neither throws.
+    #[test]
+    fn an_undefined_input_is_empty() {
+        assert_eq!(unsafe { decode_input(VALUE_UNDEFINED) }, Some(&[][..]));
     }
 }

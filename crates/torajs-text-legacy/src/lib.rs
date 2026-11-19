@@ -20,7 +20,7 @@ use torajs_encoding::{DecodeError, Encoding, Family, index, single_byte};
 use torajs_rc::str_wtf8::StrWtf8;
 
 use torajs_text_codec::ffi::{
-    BOM_SEEN, DO_NOT_FLUSH, FATAL, IGNORE_BOM, PENDING_LEN, STREAM, buffer_source,
+    BOM_SEEN, DO_NOT_FLUSH, FATAL, IGNORE_BOM, PENDING_LEN, STREAM, decode_input,
 };
 
 pub mod cjk;
@@ -64,10 +64,7 @@ unsafe fn decode_framed(
     run: Run<'_>,
 ) -> *mut u8 {
     unsafe {
-        let Some(bytes) = buffer_source(input) else {
-            __torajs_throw_type_error(
-                c"TextDecoder.decode expects an ArrayBuffer or TypedArray".as_ptr(),
-            );
+        let Some(bytes) = decode_input(input) else {
             return core::ptr::null_mut();
         };
         let cells = state_cells(state);
