@@ -90,6 +90,7 @@ pub fn resolve_imports(
     // on the module it names, and a text request names its text
     // module, not the file's source module
     load_text::mark(&mut ast.stmts);
+    record::note_entry(ast, base_dir, entry, conditions);
     ast.units.on = ast.units.unit.is_some() || crate::ast::unit_marks::switch();
     // a unit's slot calls stay calls to their declarations whatever the
     // switch says: the program linking the unit binds them
@@ -148,6 +149,7 @@ mod load_text;
 mod module_scope;
 mod namespace_objlit;
 mod ns_tables;
+pub mod record;
 mod repeat_request;
 mod resolve_helpers;
 mod resolve_path;

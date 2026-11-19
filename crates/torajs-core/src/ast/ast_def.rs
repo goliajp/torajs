@@ -1769,4 +1769,7 @@ pub struct Ast {
     /// Every index signature and `Record<K, V>` the parser read, for
     /// the checker's diagnostics on its key and named members.
     pub dict_sites: Vec<DictSite>,
+    /// The module records, filled by `modules::resolve_imports` only
+    /// when this is `Some` on entry to it.
+    pub modules: Option<crate::modules::record::ModuleTable>,
 }

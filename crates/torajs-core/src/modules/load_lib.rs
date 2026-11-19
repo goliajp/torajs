@@ -103,6 +103,8 @@ impl ResolveState {
         conditions: &[&str],
     ) -> Result<(Vec<Stmt>, usize, PathBuf, deconflict::LibTableDelta), String> {
         let loaded = self.load_section(ast, target_path, base_dir)?;
+        let module = (&loaded.0[..], loaded.1..ast.exprs.len());
+        super::record::note(ast, target_path, module, &loaded.2, conditions);
         (self.ns.exports).note(target_path, &loaded.0, &loaded.2, conditions);
         super::load_json::json_requests::check(&loaded.0, &loaded.2, conditions)?;
         Ok(loaded)
