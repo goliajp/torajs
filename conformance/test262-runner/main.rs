@@ -47,6 +47,8 @@ mod ported_includes;
 mod strict_shell;
 mod summary_json;
 mod verdict;
+mod verdict_diff;
+mod verdict_internal;
 
 use std::io::Write;
 use std::path::{Path, PathBuf};
@@ -796,6 +798,9 @@ fn run_raw_case(
 
 fn main() {
     let args = parse_args();
+    if let Some((old, new)) = &args.diff_verdicts {
+        std::process::exit(verdict_diff::run(old, new, args.sites.as_deref()));
+    }
 
     cache::init_and_report(args.no_cache);
 
@@ -915,15 +920,7 @@ fn main() {
                     let p = &cases[idx];
                     let outcome = run_case(p, harness, tr_bin, slot, dump_src);
                     if want_verdicts {
-                        let label = match &outcome {
-                            Outcome::Pass => "pass".to_string(),
-                            Outcome::PassNoOracle => "pass-no-oracle".to_string(),
-                            Outcome::PassNegative => "pass-negative".to_string(),
-                            Outcome::Incompatible { kind, .. } => format!("incompatible:{kind}"),
-                            Outcome::Bug { kind, .. } => format!("bug:{kind}"),
-                            Outcome::HarnessError { .. } => "harness-error".to_string(),
-                        };
-                        verdicts.lock().unwrap().push((p.clone(), label));
+                        verdicts.lock().unwrap().push((p.clone(), outcome.label()));
                     }
                     match outcome {
                         Outcome::Pass => {
@@ -997,20 +994,10 @@ fn main() {
     let incompat_total: usize = incompat.values().sum();
     let verdicts = verdicts.into_inner().unwrap();
     if let Some(path) = &args.dump_verdicts {
-        let mut lines: Vec<String> = verdicts
-            .iter()
-            .map(|(p, label)| {
-                let rel = p.strip_prefix(root).unwrap_or(p);
-                format!("{}\t{label}", rel.display())
-            })
-            .collect();
-        lines.sort();
-        match std::fs::write(path, lines.join("\n") + "\n") {
-            Ok(()) => println!("\nverdicts: {path} ({} cases)", lines.len()),
-            Err(e) => eprintln!("error writing verdicts to {path}: {e}"),
-        }
+        verdict_diff::write(path, root, &verdicts);
     }
     let bugs = bugs.into_inner().unwrap();
+    let internal_error = verdict_internal::count_internal_errors(&bugs);
     let harness_err = harness_err.into_inner().unwrap();
     let elapsed = start.elapsed().as_secs_f64();
 
@@ -1039,6 +1026,7 @@ fn main() {
     println!("pass-no-oracle: {pass_no_oracle}  (bun failed; assert harness self-validated)");
     println!("pass-negative : {pass_negative}  (expected error, matching phase)");
     println!("bug           : {}", bugs.len());
+    println!("internal-error: {internal_error}  (bugs that are compiler internal errors)");
     println!("incompatible  : {incompat_total}  (subset-boundary rejects, attributable kinds)");
     println!("bun-fail      : {bun_fail}  (diagnostic: oracle failed but case still judged)");
     println!("harness-error : {}  (runner-side issue)", harness_err.len());
@@ -1127,6 +1115,7 @@ fn main() {
             pass_no_oracle,
             pass_negative,
             bug: bugs.len(),
+            internal_error,
             incompatible: incompat_total,
             bun_fail,
             harness_error: harness_err.len(),

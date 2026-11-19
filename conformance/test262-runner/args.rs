@@ -75,6 +75,12 @@ pub struct Args {
     /// `--shard I/N`: only the cases whose index in the sorted list is
     /// `I-1` modulo `N`.
     pub shard: Option<(usize, usize)>,
+    /// `--diff-verdicts OLD NEW`: diff two `--dump-verdicts` files
+    /// instead of running anything (`verdict_diff`).
+    pub diff_verdicts: Option<(String, String)>,
+    /// `--sites PATH`: the new run's `--bugs-ndjson`, for the diff's
+    /// per-case panic site.
+    pub sites: Option<String>,
 }
 
 pub fn parse_args() -> Args {
@@ -91,6 +97,8 @@ pub fn parse_args() -> Args {
     let mut head_sha: Option<String> = None;
     let mut code_entry: Option<String> = None;
     let mut shard: Option<(usize, usize)> = None;
+    let mut diff_verdicts: Option<(String, String)> = None;
+    let mut sites: Option<String> = None;
     let mut iter = std::env::args().skip(1);
     while let Some(a) = iter.next() {
         match a.as_str() {
@@ -114,6 +122,14 @@ pub fn parse_args() -> Args {
             "--dump-src" => dump_src = iter.next(),
             "--head-sha" => head_sha = iter.next(),
             "--code-entry" => code_entry = iter.next(),
+            "--diff-verdicts" => {
+                diff_verdicts = iter.next().zip(iter.next());
+                if diff_verdicts.is_none() {
+                    eprintln!("error: --diff-verdicts takes OLD NEW");
+                    std::process::exit(2);
+                }
+            }
+            "--sites" => sites = iter.next(),
             "--shard" => {
                 shard = iter.next().and_then(|v| {
                     let (i, n) = v.split_once('/')?;
@@ -142,7 +158,9 @@ pub fn parse_args() -> Args {
                      --dump-src DIR  also write each assembled source (harness + transformed case) into DIR\n  \
                      --head-sha SHA  stamp SHA as the summary's headSha (the runner's own git lookup describes the directory it runs in, not the source tr was built from)\n  \
                      --code-entry PATH  judge each case for the run-time source entry with `tr build` (no run, no bun) and write one line per case to PATH\n  \
-                     --shard I/N     only the cases whose index in the sorted list is I-1 modulo N"
+                     --shard I/N     only the cases whose index in the sorted list is I-1 modulo N\n  \
+                     --diff-verdicts OLD NEW  run nothing; print the cases that moved between two --dump-verdicts files (exit 1 if one left a pass bucket or became an internal error)\n  \
+                     --sites PATH    with --diff-verdicts: the new run's --bugs-ndjson, for each case's panic site"
                 );
                 std::process::exit(0);
             }
@@ -166,5 +184,7 @@ pub fn parse_args() -> Args {
         head_sha,
         code_entry,
         shard,
+        diff_verdicts,
+        sites,
     }
 }

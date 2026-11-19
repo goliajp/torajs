@@ -14,6 +14,12 @@
 //! a fixed role (its init, a class's init, an accessor) are
 //! `__tmr.<stem>.<hex>.<role>`. The stem is only for people reading a
 //! symbol table; the hash is what keeps two modules apart.
+//!
+//! A role name that the compiler spells in synthesized source, where it
+//! must lex as one JavaScript identifier, takes the identifier form
+//! `__tmi$<stem>$<hex>$<role>` instead: `$` separates the parts since a
+//! stem never holds one, and no part is empty, so the form never holds
+//! the `$$` that marks a monomorphized name.
 
 use std::path::{Component, Path};
 
@@ -21,6 +27,8 @@ use std::path::{Component, Path};
 pub const LOCAL_HEAD: &str = "__tm.";
 /// Head of a symbol a module exposes in a fixed role.
 pub const MEMBER_HEAD: &str = "__tmr.";
+/// Head of a role name in the identifier form.
+pub const IDENT_HEAD: &str = "__tmi$";
 /// Identity of the module read from stdin.
 pub const STDIN: &str = "[stdin]";
 
@@ -126,18 +134,29 @@ impl ModuleKey {
         format!("{MEMBER_HEAD}{}.{}.{role}", self.stem, self.hex())
     }
 
+    /// `__tmi$<stem>$<hex>$<role>`: the role name as one JavaScript
+    /// identifier. `role` is non-empty and `[A-Za-z0-9_]` only.
+    pub fn ident(&self, role: &str) -> String {
+        format!("{IDENT_HEAD}{}${}${role}", self.stem, self.hex())
+    }
+
     /// The local name when `symbol` is one of this key's `__tm` names.
     pub fn local_of<'a>(&self, symbol: &'a str) -> Option<&'a str> {
-        self.rest(symbol.strip_prefix(LOCAL_HEAD)?)
+        self.rest(symbol.strip_prefix(LOCAL_HEAD)?, '.')
     }
 
     /// The role when `symbol` is one of this key's `__tmr` names.
     pub fn member_of<'a>(&self, symbol: &'a str) -> Option<&'a str> {
-        self.rest(symbol.strip_prefix(MEMBER_HEAD)?)
+        self.rest(symbol.strip_prefix(MEMBER_HEAD)?, '.')
     }
 
-    fn rest<'a>(&self, s: &'a str) -> Option<&'a str> {
-        let s = s.strip_prefix(self.stem.as_str())?.strip_prefix('.')?;
+    /// The role when `symbol` is one of this key's identifier-form names.
+    pub fn ident_of<'a>(&self, symbol: &'a str) -> Option<&'a str> {
+        self.rest(symbol.strip_prefix(IDENT_HEAD)?, '$')
+    }
+
+    fn rest<'a>(&self, s: &'a str, sep: char) -> Option<&'a str> {
+        let s = s.strip_prefix(self.stem.as_str())?.strip_prefix(sep)?;
         let digits = s.as_bytes().get(..16)?;
         let same = self.hash.iter().enumerate().all(|(i, b)| {
             digits[2 * i] == HEX[usize::from(b >> 4)]
@@ -146,7 +165,7 @@ impl ModuleKey {
         if !same {
             return None;
         }
-        let rest = s[16..].strip_prefix('.')?;
+        let rest = s[16..].strip_prefix(sep)?;
         (!rest.is_empty()).then_some(rest)
     }
 }
@@ -180,28 +199,38 @@ fn stem(identity: &str) -> String {
 /// A module symbol split into its parts.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Parsed<'a> {
-    /// `__tmr.` rather than `__tm.`
+    /// a role name (`__tmr.` or `__tmi$`) rather than a local one
     pub member: bool,
+    /// the identifier form `__tmi$`; `member` holds too
+    pub ident: bool,
     /// non-empty, `[A-Za-z0-9_]` only
     pub stem: &'a str,
     /// exactly 16 lowercase hex digits
     pub hex: &'a str,
-    /// the local name or role, non-empty; may itself hold `.`
+    /// the local name or role, non-empty; may itself hold `.`, except
+    /// in the identifier form, where it is `[A-Za-z0-9_]` only
     pub rest: &'a str,
 }
 
-/// Splits a module symbol; `None` for any other name.
+/// Splits a module symbol, in any of its three forms; `None` for any
+/// other name.
 pub fn parse(symbol: &str) -> Option<Parsed<'_>> {
-    let (member, s) = match symbol.strip_prefix(MEMBER_HEAD) {
-        Some(s) => (true, s),
-        None => (false, symbol.strip_prefix(LOCAL_HEAD)?),
+    let (member, ident, sep, s) = if let Some(s) = symbol.strip_prefix(MEMBER_HEAD) {
+        (true, false, '.', s)
+    } else if let Some(s) = symbol.strip_prefix(IDENT_HEAD) {
+        (true, true, '$', s)
+    } else {
+        (false, false, '.', symbol.strip_prefix(LOCAL_HEAD)?)
     };
-    let (stem, s) = s.split_once('.')?;
-    let (hex, rest) = s.split_once('.')?;
-    let stem_ok = !stem.is_empty() && stem.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_');
+    let (stem, s) = s.split_once(sep)?;
+    let (hex, rest) = s.split_once(sep)?;
+    let word = |b: u8| b.is_ascii_alphanumeric() || b == b'_';
+    let stem_ok = !stem.is_empty() && stem.bytes().all(word);
     let hex_ok = hex.len() == 16 && hex.bytes().all(|b| HEX.contains(&b));
-    (stem_ok && hex_ok && !rest.is_empty()).then_some(Parsed {
+    let rest_ok = !rest.is_empty() && (!ident || rest.bytes().all(word));
+    (stem_ok && hex_ok && rest_ok).then_some(Parsed {
         member,
+        ident,
         stem,
         hex,
         rest,

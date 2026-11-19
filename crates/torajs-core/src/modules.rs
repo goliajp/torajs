@@ -90,6 +90,7 @@ pub fn resolve_imports(
     // on the module it names, and a text request names its text
     // module, not the file's source module
     load_text::mark(&mut ast.stmts);
+    record::note_entry(ast, base_dir, entry, conditions);
     ast.units.on = ast.units.unit.is_some() || crate::ast::unit_marks::switch();
     // a unit's slot calls stay calls to their declarations whatever the
     // switch says: the program linking the unit binds them
@@ -103,7 +104,7 @@ pub fn resolve_imports(
     }
     // once, before `dyn_body::resolve` copies the entry for its second
     // walk, which then reaches the same accessor
-    import_meta::bind_entry(ast, base_dir, entry);
+    import_meta::bind_entry(ast, base_dir, entry)?;
     let own = cjs::entry::scan(ast);
     let walk = |ast: &mut Ast, off| walk::walk(ast, &own.0, base_dir, entry, conditions, off);
     let (mut files, builtin_exprs, builtin_decls, test_decls, cjs) = dyn_body::resolve(ast, walk)?;
@@ -148,6 +149,7 @@ mod load_text;
 mod module_scope;
 mod namespace_objlit;
 mod ns_tables;
+pub mod record;
 mod repeat_request;
 mod resolve_helpers;
 mod resolve_path;

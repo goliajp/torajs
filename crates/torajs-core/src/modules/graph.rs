@@ -149,6 +149,12 @@ impl ModuleGraph {
         walk.out
     }
 
+    /// Whether some request is an `import defer`: [`Self::order_with`]
+    /// then needs the deferred modules' asynchronous dependencies.
+    pub(super) fn defers(&self) -> bool {
+        !self.steps.is_empty() || self.root_steps.iter().any(|(_, d)| *d)
+    }
+
     /// What `path` requests, deferred requests included.
     pub(super) fn requests(&self, path: &PathBuf) -> &[PathBuf] {
         self.edges.get(path).map_or(&[], Vec::as_slice)
