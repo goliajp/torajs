@@ -266,22 +266,31 @@ export class IncomingMessage extends Readable {
   get headers(): Record<string, any> {
     const got = this.__headers;
     if (got !== null) return got;
-    const dst: Record<string, any> = {};
+    // merged in a Map: a header may be named after an Object.prototype
+    // member, which a plain object would report as already present
+    const acc = new Map<string, any>();
     const raw = this.rawHeaders;
     for (let i = 0; i + 1 < raw.length; i += 2) {
       const key = raw[i].toLowerCase();
       const value = raw[i + 1];
-      const had = dst[key];
+      const had = acc.get(key);
       if (had === undefined) {
-        if (key === "set-cookie") dst[key] = [value];
-        else dst[key] = value;
+        if (key === "set-cookie") acc.set(key, [value]);
+        else acc.set(key, value);
       } else if (key === "set-cookie") {
         had.push(value);
       } else if (key === "cookie") {
-        dst[key] = had + "; " + value;
+        acc.set(key, had + "; " + value);
       } else if (__SINGLE.indexOf(key) < 0) {
-        dst[key] = had + ", " + value;
+        acc.set(key, had + ", " + value);
       }
+    }
+    // defined, not assigned, so a name like `__proto__` never reaches a
+    // setter; Node drops `__proto__` from this object
+    const dst: Record<string, any> = {};
+    for (const [k, v] of acc) {
+      if (k === "__proto__") continue;
+      Object.defineProperty(dst, k, { value: v, writable: true, enumerable: true, configurable: true });
     }
     this.__headers = dst;
     return dst;
@@ -294,13 +303,18 @@ export class IncomingMessage extends Readable {
   get headersDistinct(): Record<string, string[]> {
     const got = this.__headersDistinct;
     if (got !== null) return got;
-    const dst: Record<string, string[]> = {};
+    const acc = new Map<string, string[]>();
     const raw = this.rawHeaders;
     for (let i = 0; i + 1 < raw.length; i += 2) {
       const key = raw[i].toLowerCase();
-      const seen = dst[key];
-      if (seen === undefined) dst[key] = [raw[i + 1]];
+      const seen = acc.get(key);
+      if (seen === undefined) acc.set(key, [raw[i + 1]]);
       else seen.push(raw[i + 1]);
+    }
+    // a null-prototype object as in Node, where `__proto__` is an own key
+    const dst: Record<string, string[]> = Object.create(null);
+    for (const [k, v] of acc) {
+      Object.defineProperty(dst, k, { value: v, writable: true, enumerable: true, configurable: true });
     }
     this.__headersDistinct = dst;
     return dst;
