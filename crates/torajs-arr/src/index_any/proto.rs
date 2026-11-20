@@ -45,11 +45,6 @@ pub unsafe extern "C" fn __torajs_arr_proto_index_get(recv: *const c_void, idx: 
                 return crate::user_proto::linked_index_get(recv, idx, bag);
             }
         }
-        // a negative index spells a key such as "-1", which the flag
-        // does not watch
-        if idx >= 0 && torajs_rc::builtin_proto::proto_index_keys::proto_index_keys_absent() {
-            return undef();
-        }
         let ap = __torajs_get_builtin_prototype(2);
         if !ap.is_null() && !core::ptr::eq(ap as *const c_void, recv) && idx >= 0 {
             let len = *((ap as *const u8).add(ARR_LEN_OFF) as *const u64);
@@ -79,19 +74,4 @@ pub unsafe extern "C" fn __torajs_arr_proto_index_get(recv: *const c_void, idx: 
         }
         __torajs_object_proto_index_get(recv, idx)
     }
-}
-
-/// Whether a hole of `arr` reads `undefined` without the walk above:
-/// `arr` is no subclass instance (whose own chain the walk does not see
-/// either) and the builtin chain holds no index property. The leaf an
-/// `any[]` element read's hole arm calls; it reads the flags and three
-/// runtime words, writes nothing and runs no user code.
-///
-/// # Safety
-/// `arr` is a live `Tag::Arr` heap pointer.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn __torajs_arr_hole_is_undefined(arr: *const c_void) -> i64 {
-    let flags = unsafe { (*(arr as *const HeapHeader)).flags };
-    let subclassed = flags & torajs_rc::FLAG_SUBCLASSED != 0;
-    i64::from(!subclassed && torajs_rc::builtin_proto::proto_index_keys::proto_index_keys_absent())
 }

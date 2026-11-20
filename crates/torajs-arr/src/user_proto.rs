@@ -150,9 +150,6 @@ pub unsafe extern "C" fn __torajs_arr_user_proto_bag(arr: *mut c_void) -> *mut c
     // the legs back into every reader
     let legs = core::hint::black_box(core::ptr::from_ref(&LINKED_LEGS).cast_mut());
     LEGS.store(legs, Ordering::Relaxed);
-    // a hole read past this array may no longer answer undefined off
-    // the builtin chain alone
-    torajs_rc::builtin_proto::proto_index_keys::raise_proto_index_keys();
     unsafe { *crate::exotic_seam::__torajs_arr_props_attach(arr) }
 }
 

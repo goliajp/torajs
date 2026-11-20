@@ -198,7 +198,6 @@ unsafe fn note_singleton_write(obj: *const c_void, key: *const c_void) {
         return;
     }
     TOUCHED.fetch_or(1 << tag, Ordering::AcqRel);
-    unsafe { super::proto_index_keys::note_index_key(key) };
     // only a Str cell owning a Latin-1 payload can spell a method name;
     // a Symbol keeps a pointer where a Str keeps its length
     if key.is_null() {
