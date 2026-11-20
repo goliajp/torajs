@@ -85,11 +85,6 @@ fn declare_host_kernels(
     module: &mut Module,
     fn_table: &mut crate::ssa::FnTable,
 ) -> bool {
-    use crate::modules::load_builtin::PROCESS_END;
-    use crate::ssa_lower_call_class_synth::{
-        base64, blob, child_process, clone_kernels, crypto, net, next_tick, os, process_env, procx,
-        text_codec, url, util_types,
-    };
     use crate::ssa_lower_str_str_intrinsic::view_args::intrinsics::is_twin_method;
     let mut used = HostKernels::default();
     for e in &ast.exprs {
@@ -115,33 +110,7 @@ fn declare_host_kernels(
             used.global_this |= n == "globalThis";
             continue;
         }
-        match n.as_str() {
-            crypto::RANDOM_FILL | crypto::RANDOM_UUID => used.crypto = true,
-            process_env::ENV_PAIRS => used.env = true,
-            os::TEXT | os::NUMBER => used.os = true,
-            procx::TEXT | procx::NUMBER | PROCESS_END => used.procx = true,
-            next_tick::KERNEL => used.next_tick = true,
-            n if crate::ssa_lower_call_class_synth::report::is_kernel(n) => used.report = true,
-            child_process::RUN | child_process::UTF8 => used.child_process = true,
-            util_types::IS_PROMISE => used.util_types = true,
-            n if clone_kernels::bit(n) != 0 => used.clone_kernels |= clone_kernels::bit(n),
-            url::INSPECT => used.url_printed = true,
-            n if text_codec::is_kernel(n) => used.text_codec = true,
-            base64::BTOA_VALID | base64::BTOA => used.btoa = true,
-            base64::ATOB_VALID | base64::ATOB => used.atob = true,
-            n if url::is_kernel(n) => used.url = true,
-            n if used.subtle.mark(n) => {}
-            n if used.flate.mark(n) => {}
-            n if net::is_kernel(n) => used.net = true,
-            crate::ssa_lower_call_class_synth::fetch::ABORTABLE
-            | crate::ssa_lower_call_class_synth::fetch::ABORT
-            | crate::ssa_lower_call_class_synth::fetch::BODY => used.fetch_abort = true,
-            blob::INSTALL => used.blob = true,
-            crate::ssa_lower_call_class_synth::import_meta::URL => used.import_meta = true,
-            crate::ssa_lower_call_class_synth::import_meta::PATH
-            | crate::ssa_lower_call_class_synth::import_meta::DIR => used.import_meta_beside = true,
-            _ => {}
-        }
+        used.mark(n);
     }
     let twins = used.twins;
     used.declare(ast, module, fn_table);
@@ -183,7 +152,45 @@ struct HostKernels {
 }
 
 impl HostKernels {
-    /// Declare the named groups, in the fixed order.
+    /// Note the group of `n`, an identifier in the runtime's reserved
+    /// spelling, when it names a host kernel.
+    fn mark(&mut self, n: &str) {
+        use crate::modules::load_builtin::PROCESS_END;
+        use crate::ssa_lower_call_class_synth::{
+            base64, blob, child_process, clone_kernels, crypto, net, next_tick, os, process_env,
+            procx, text_codec, url, util_types,
+        };
+        match n {
+            crypto::RANDOM_FILL | crypto::RANDOM_UUID => self.crypto = true,
+            process_env::ENV_PAIRS => self.env = true,
+            os::TEXT | os::NUMBER => self.os = true,
+            procx::TEXT | procx::NUMBER | PROCESS_END => self.procx = true,
+            next_tick::KERNEL => self.next_tick = true,
+            n if crate::ssa_lower_call_class_synth::report::is_kernel(n) => self.report = true,
+            child_process::RUN | child_process::UTF8 => self.child_process = true,
+            util_types::IS_PROMISE => self.util_types = true,
+            n if clone_kernels::bit(n) != 0 => self.clone_kernels |= clone_kernels::bit(n),
+            url::INSPECT => self.url_printed = true,
+            n if text_codec::is_kernel(n) => self.text_codec = true,
+            base64::BTOA_VALID | base64::BTOA => self.btoa = true,
+            base64::ATOB_VALID | base64::ATOB => self.atob = true,
+            n if url::is_kernel(n) => self.url = true,
+            n if self.subtle.mark(n) => {}
+            n if self.flate.mark(n) => {}
+            n if net::is_kernel(n) => self.net = true,
+            crate::ssa_lower_call_class_synth::fetch::ABORTABLE
+            | crate::ssa_lower_call_class_synth::fetch::ABORT
+            | crate::ssa_lower_call_class_synth::fetch::BODY => self.fetch_abort = true,
+            blob::INSTALL => self.blob = true,
+            crate::ssa_lower_call_class_synth::import_meta::URL => self.import_meta = true,
+            crate::ssa_lower_call_class_synth::import_meta::PATH
+            | crate::ssa_lower_call_class_synth::import_meta::DIR => self.import_meta_beside = true,
+            _ => {}
+        }
+    }
+
+    /// Declare the named groups, in the fixed order: the first half
+    /// here, the rest in [`Self::declare_late`].
     fn declare(
         self,
         ast: &crate::ast::Ast,
@@ -191,8 +198,7 @@ impl HostKernels {
         fn_table: &mut crate::ssa::FnTable,
     ) {
         use crate::ssa_lower_call_class_synth::{
-            base64, blob, child_process, clone_kernels, crypto, flate, net, os, process_env, procx,
-            subtle, text_codec, url, util_types,
+            child_process, clone_kernels, crypto, net, os, process_env, url, util_types,
         };
         if self.crypto {
             crypto::declare(module, fn_table);
@@ -224,6 +230,17 @@ impl HostKernels {
         if self.fetch_abort {
             crate::ssa_lower_call_class_synth::fetch::declare_abort(module, fn_table);
         }
+        self.declare_late(ast, module, fn_table);
+    }
+
+    /// The second half of [`Self::declare`], in the same fixed order.
+    fn declare_late(
+        self,
+        ast: &crate::ast::Ast,
+        module: &mut Module,
+        fn_table: &mut crate::ssa::FnTable,
+    ) {
+        use crate::ssa_lower_call_class_synth::{base64, blob, flate, procx, subtle, text_codec};
         if self.blob {
             blob::declare(module, fn_table);
         }
