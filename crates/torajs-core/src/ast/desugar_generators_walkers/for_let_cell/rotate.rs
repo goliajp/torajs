@@ -16,6 +16,7 @@
 
 use super::Cell;
 use super::scan::{arrows_in, collect_deep};
+use crate::ast::type_ann::kw;
 use crate::ast::{Ast, Expr, ExprId, Stmt, UnaryOp};
 
 /// Rotate the loop at `s` when its test or step makes a closure reading
@@ -76,7 +77,7 @@ fn later_passes(ast: &mut Ast, then: Stmt, cell: &mut Cell) -> (Stmt, Vec<Stmt>)
     let decl = Stmt::LetDecl {
         mutable: true,
         name: go.clone(),
-        type_ann: Some("boolean".into()),
+        type_ann: Some(kw::boolean()),
         init: no,
         is_var: false,
     };

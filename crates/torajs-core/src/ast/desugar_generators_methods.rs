@@ -7,6 +7,7 @@
 //! protocol surface).
 
 use super::{Ast, ClassMethod, Expr, ExprId, Param, Stmt, Visibility};
+use crate::ast::type_ann::kw;
 
 const RET_VAL_PARAM: &str = "__ret_val";
 const THROW_ERR_PARAM: &str = "__err";
@@ -179,7 +180,7 @@ pub(super) fn build_throw_method(
 ) -> ClassMethod {
     let err_param = Param {
         name: THROW_ERR_PARAM.into(),
-        type_ann: Some("any".into()),
+        type_ann: Some(kw::any()),
         default: None,
         is_rest: false,
     };
@@ -252,7 +253,7 @@ pub(super) fn build_throw_method(
 /// the channel was `T` end to end and a bare `next()` sent `T`'s
 /// zero: `const a = yield 1` read `0`.
 pub(super) fn sent_slot_ann(yield_ty: &str) -> String {
-    if matches!(yield_ty, "any" | "void" | "undefined") {
+    if matches!(yield_ty, kw::ANY | kw::VOID | kw::UNDEFINED) {
         return yield_ty.to_string();
     }
     crate::ast::type_ann::nullish::optional_ann(yield_ty.to_string(), true)

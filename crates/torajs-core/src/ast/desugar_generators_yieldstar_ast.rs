@@ -4,6 +4,7 @@
 //! stays under the 500-line limit.
 
 use super::{Ast, BinOp, Expr, ExprId, Stmt};
+use crate::ast::type_ann::kw;
 
 /// `name = value;`
 pub(super) fn assign_stmt(ast: &mut Ast, name: &str, value: ExprId) -> Stmt {
@@ -36,7 +37,7 @@ pub(super) fn let_any(name: &str, init: ExprId) -> Stmt {
     Stmt::LetDecl {
         mutable: false,
         name: name.to_string(),
-        type_ann: Some("any".into()),
+        type_ann: Some(kw::any()),
         init,
         is_var: false,
     }

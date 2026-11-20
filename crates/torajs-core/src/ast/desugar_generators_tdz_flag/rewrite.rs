@@ -3,6 +3,7 @@
 
 use crate::ast::clone_body::BodyCloner;
 use crate::ast::dflt_param_tdz::tdz_throw_iife;
+use crate::ast::type_ann::kw;
 use crate::ast::{Ast, Expr, ExprId};
 
 /// One occurrence of the binding's name inside code that may run
@@ -56,7 +57,7 @@ fn guard(ast: &mut Ast, name: &str, flag: &str, before: Option<ExprId>) -> ExprI
 /// completes abruptly, so it is typed `never` and the arm adds nothing
 /// to the type of the conditional it ends.
 fn dead_arm(ast: &mut Ast, name: &str, before: Option<ExprId>) -> ExprId {
-    let raise = tdz_throw_iife(ast, name, None, "never");
+    let raise = tdz_throw_iife(ast, name, None, kw::NEVER);
     let raise = ast.add_expr(raise);
     match before {
         Some(left) => ast.add_expr(Expr::Sequence { left, right: raise }),

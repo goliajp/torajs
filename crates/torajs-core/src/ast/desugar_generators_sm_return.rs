@@ -7,6 +7,7 @@
 
 use super::desugar_generators_sm::GenSm;
 use super::{Expr, ExprId, Stmt};
+use crate::ast::type_ann::kw;
 
 impl GenSm<'_> {
     /// S2.30 — build the `{ value: v, done: true }` step object a user
@@ -27,10 +28,10 @@ impl GenSm<'_> {
                 self.ast.add_expr(e)
             }
         };
-        let val_for_step = if self.yield_ty == "any" {
+        let val_for_step = if kw::is_any(&self.yield_ty) {
             self.ast.add_expr(Expr::As {
                 expr: val,
-                ty_ann: "any".into(),
+                ty_ann: kw::any(),
             })
         } else {
             val

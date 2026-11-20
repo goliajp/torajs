@@ -54,6 +54,7 @@
 //! zone read sharing a closure with an unrelated inner binding of the
 //! same name stays as it is today.
 
+use crate::ast::type_ann::kw;
 use std::collections::HashSet;
 
 use super::desugar_with::walk::{expr_children, stmt_children_ref, stmt_exprs};
@@ -156,18 +157,18 @@ fn rewrite_decided_expr(ast: &mut Ast, eid: ExprId, marks: &HashSet<ExprId>) {
     match shape {
         Decided::Read => {
             let name = ident_name(ast, eid);
-            let call = tdz_throw_iife(ast, &name, None, "any");
+            let call = tdz_throw_iife(ast, &name, None, kw::ANY);
             ast.exprs[eid.0 as usize] = call;
         }
         Decided::Write { target, value } => {
             rewrite_decided_expr(ast, value, marks);
             let name = ident_name(ast, target);
-            let call = tdz_throw_iife(ast, &name, Some(value), "any");
+            let call = tdz_throw_iife(ast, &name, Some(value), kw::ANY);
             ast.exprs[eid.0 as usize] = call;
         }
         Decided::Incr { target } => {
             let name = ident_name(ast, target);
-            let call = tdz_throw_iife(ast, &name, None, "any");
+            let call = tdz_throw_iife(ast, &name, None, kw::ANY);
             ast.exprs[eid.0 as usize] = call;
         }
         Decided::Arrow(body) => {

@@ -29,6 +29,7 @@
 //! keeps compiling against a generator that yields numbers.
 
 use crate::ast::desugar_with::walk;
+use crate::ast::type_ann::kw;
 use crate::ast::{Ast, Expr, Param, Stmt};
 use std::collections::{HashMap, HashSet};
 
@@ -71,8 +72,8 @@ impl YieldInfer {
         (self.on && sync)
             .then(|| infer_yield_ann(ast, body, params, lifted_locals, fn_sigs))
             .flatten()
-            .filter(|a| !self.names_type_param(a) && a != "boolean")
-            .unwrap_or_else(|| "any".into())
+            .filter(|a| !self.names_type_param(a) && a != kw::BOOLEAN)
+            .unwrap_or_else(kw::any)
     }
 
     fn names_type_param(&self, ann: &str) -> bool {
@@ -149,7 +150,7 @@ fn infer_yield_ann(
             Some(_) => return None,
         }
     }
-    acc.filter(|a| a != "any" && !crate::ast::implicit_generics_infer::mentions_typevar(a))
+    acc.filter(|a| !kw::is_any(a) && !crate::ast::implicit_generics_infer::mentions_typevar(a))
 }
 
 /// Every `yield` operand and valued `return` operand of the body,

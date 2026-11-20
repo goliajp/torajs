@@ -1,5 +1,6 @@
 //! Reading a generator's completion value back out of an `any` slot.
 
+use crate::ast::type_ann::kw;
 use crate::ast::{Ast, BinOp, Expr, ExprId, Stmt};
 
 /// `this.<slot>` — an `any` field that holds a completion value
@@ -28,7 +29,7 @@ pub(crate) fn typed_returns(
             name: slot.to_string(),
         })
     };
-    if ty == "any" {
+    if kw::is_any(ty) {
         let expr = read(ast);
         let val = ast.add_expr(Expr::As {
             expr,

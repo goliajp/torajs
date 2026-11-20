@@ -6,6 +6,7 @@
 use super::desugar_generators_sm::GenSm;
 use super::{Ast, Expr, ExprId, Stmt};
 use crate::ast::PropKey;
+use crate::ast::type_ann::{array, kw};
 
 /// Prefix of the per-yield local that holds the evaluated operand
 /// across the resume-label store (`emit_yield_return`); the suffix is
@@ -105,8 +106,8 @@ impl GenSm<'_> {
             is_var: false,
         };
         let held = self.ast.add_expr(Expr::Ident(held_name));
-        let step_ann = if self.yield_ty == "any" {
-            "any".to_string()
+        let step_ann = if kw::is_any(&self.yield_ty) {
+            kw::any()
         } else {
             self.yield_ty.clone()
         };
@@ -128,7 +129,7 @@ fn is_array_ann(ty: &str) -> bool {
     let ty = ty.trim();
     !ty.contains(['|', '&'])
         && !ty.contains("=>")
-        && (ty.ends_with("[]") || ty.starts_with("Array<"))
+        && (array::suffix_array_elem(ty).is_some() || ty.starts_with("Array<"))
 }
 
 /// Does `val`, an object literal or an array of them, spell the fields
@@ -148,7 +149,7 @@ fn spelled_in_other_order(ast: &Ast, ty: &str, val: ExprId) -> bool {
     if let Some(inner) = ty.strip_prefix('(').and_then(|t| t.strip_suffix(')')) {
         return spelled_in_other_order(ast, inner, val);
     }
-    if let Some(elem) = ty.strip_suffix("[]") {
+    if let Some(elem) = array::suffix_array_elem(ty) {
         return match ast.get_expr(val) {
             Expr::Array(els) => els.iter().any(|e| spelled_in_other_order(ast, elem, *e)),
             _ => false,

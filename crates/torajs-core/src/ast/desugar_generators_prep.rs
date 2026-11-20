@@ -31,6 +31,7 @@ pub(super) use yield_infer::YieldInfer;
 use super::desugar_generators_walkers::LiftCtx;
 use super::desugar_generators_walkers::lift_lets_in_list;
 use super::{Ast, Expr, Param, Stmt, expand_yield_into_in_stmt};
+use crate::ast::type_ann::kw;
 
 pub(super) fn prep_generator_body(
     ast: &mut Ast,
@@ -73,7 +74,7 @@ pub(super) fn prep_generator_body(
             super::desugar_generators_async::YS_RESUME_FIELD,
             super::desugar_generators_async::YS_THROWN_FIELD,
         ] {
-            lifted_locals.push((f.into(), "any".into()));
+            lifted_locals.push((f.into(), kw::any()));
         }
     }
     // D0 — the lift asks each initializer what the local is (see
@@ -98,7 +99,7 @@ pub(super) fn prep_generator_body(
     // spells the class as a string, not an Ident — the lane's
     // same-list rename owns it, untouched here.
     for c in class_order {
-        lifted_locals.push((c, "any".into()));
+        lifted_locals.push((c, kw::any()));
     }
     let mut lift_ctx = LiftCtx {
         params: gen_params,

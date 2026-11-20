@@ -16,6 +16,7 @@ use super::desugar_generators_sm::{GenSm, RESUME_LOCAL};
 use super::desugar_generators_sm_finally::stmts_block_finally_region;
 use super::desugar_generators_sm_rewrite::stmt_contains_yield;
 use super::{Ast, BinOp, Expr, ExprId, Stmt};
+use crate::ast::type_ann::kw;
 
 /// One try/catch exception region. A throw escaping user code while
 /// `__gen_st ∈ [start, end]` stores the exception into `this.<slot>`
@@ -145,7 +146,7 @@ impl GenSm<'_> {
         // C rewrite to the slot before lowering.
         self.cur_state = catch_entry;
         let slot = format!("__caught{catch_entry}");
-        self.hoisted.push((slot.clone(), "any".into()));
+        self.hoisted.push((slot.clone(), kw::any()));
         if let Some(pname) = &catch_param {
             super::desugar_generators_rewrite::rewrite_ident_to_this_slot(
                 self.ast,
@@ -196,7 +197,7 @@ fn emit_flag_seed_pair(ast: &mut Ast, local: &str, field: &str) -> [Stmt; 2] {
     let seed = Stmt::LetDecl {
         mutable: true,
         name: local.into(),
-        type_ann: Some("boolean".into()),
+        type_ann: Some(kw::boolean()),
         init: flag_read,
         is_var: false,
     };

@@ -79,6 +79,7 @@
 //! machine.
 
 use super::{Ast, ClassMethod, Expr, ExprId, Param, Stmt, Visibility};
+use crate::ast::type_ann::kw;
 
 pub(super) const AWAIT_MARK_CLASS: &str = "__AwaitMark";
 pub(super) const MACHINE_NEXT: &str = "__step";
@@ -316,9 +317,9 @@ pub(super) fn shape_machine(
     trio.0.name = MACHINE_NEXT.into();
     trio.1.name = MACHINE_RETURN.into();
     trio.2.name = MACHINE_THROW.into();
-    lifted_locals.push((QUEUE_FIELD.into(), "any".into()));
-    lifted_locals.push((BUSY_FIELD.into(), "any".into()));
-    lifted_locals.push((YS_RESUME_FIELD.into(), "any".into()));
+    lifted_locals.push((QUEUE_FIELD.into(), kw::any()));
+    lifted_locals.push((BUSY_FIELD.into(), kw::any()));
+    lifted_locals.push((YS_RESUME_FIELD.into(), kw::any()));
     let mut ms = forwarders(ast);
     ms.push(step_ctor(ast, MACHINE_YIELDED, step_ann, yield_ty, false));
     ms.push(step_ctor(ast, MACHINE_RETURNED, step_ann, yield_ty, true));
@@ -363,7 +364,7 @@ fn step_ctor(ast: &mut Ast, name: &str, step_ann: &str, yield_ty: &str, done: bo
         type_params: Vec::new(),
         params: vec![Param {
             name: "__v".into(),
-            type_ann: Some("any".into()),
+            type_ann: Some(kw::any()),
             default: None,
             is_rest: false,
         }],
@@ -401,7 +402,7 @@ pub(super) fn forwarders(ast: &mut Ast) -> Vec<ClassMethod> {
                 type_params: Vec::new(),
                 params: vec![Param {
                     name: "__v".into(),
-                    type_ann: Some("any".into()),
+                    type_ann: Some(kw::any()),
                     default: Some(undef),
                     is_rest: false,
                 }],

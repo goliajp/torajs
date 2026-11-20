@@ -35,6 +35,7 @@
 //! still happens, keeping the tick count the spec's Await gives.
 
 use super::{Ast, BinOp, Expr, ExprId, Stmt};
+use crate::ast::type_ann::kw;
 
 /// Which suspend spelling the enclosing machine reads.
 #[derive(Clone, Copy)]
@@ -110,11 +111,11 @@ pub(super) fn wrap_with_close(
     let catch_name = format!("__gfc_{n}");
 
     let f = ast.add_expr(Expr::Bool(false));
-    head.push(let_any(&live, "boolean", f));
+    head.push(let_any(&live, kw::BOOLEAN, f));
     let f = ast.add_expr(Expr::Bool(false));
-    head.push(let_any(&threw, "boolean", f));
+    head.push(let_any(&threw, kw::BOOLEAN, f));
     let u = ident(ast, "undefined");
-    head.push(let_any(&err, "any", u));
+    head.push(let_any(&err, kw::ANY, u));
 
     // catch: __gfthrew = true; __gferr = __gfc;
     let set_threw = assign_bool(ast, &threw, true);
@@ -132,7 +133,7 @@ pub(super) fn wrap_with_close(
         let th = ident(ast, &threw);
         let cp_name = format!("__gfcp_{n}");
         let cp_init = call(ast, "__gfor_close_async", vec![it, am, th]);
-        let cp_decl = let_any(&cp_name, "any", cp_init);
+        let cp_decl = let_any(&cp_name, kw::ANY, cp_init);
         let cp_ref = ident(ast, &cp_name);
         let null = ast.add_expr(Expr::Null);
         let has_close = ast.add_expr(Expr::BinOp {
@@ -147,7 +148,7 @@ pub(super) fn wrap_with_close(
             body: vec![Stmt::Yield(op)],
             had_catch: true,
             catch_param: Some(format!("__gfce_{n}")),
-            catch_type: Some("any".into()),
+            catch_type: Some(kw::any()),
             catch_body: Vec::new(),
             finally_body: None,
         };
@@ -157,7 +158,7 @@ pub(super) fn wrap_with_close(
         let op = suspend_operand(ast, cp_ref, suspend);
         let awaited = Stmt::YieldInto {
             var: cr_name.clone(),
-            type_ann: Some("any".into()),
+            type_ann: Some(kw::any()),
             value: op,
         };
         let cr_ref = ident(ast, &cr_name);
@@ -199,7 +200,7 @@ pub(super) fn wrap_with_close(
         body: vec![while_loop],
         had_catch: true,
         catch_param: Some(catch_name),
-        catch_type: Some("any".into()),
+        catch_type: Some(kw::any()),
         catch_body: vec![set_threw, store],
         finally_body: Some(vec![if_live, rethrow]),
     });

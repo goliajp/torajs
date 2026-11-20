@@ -21,6 +21,7 @@
 //! cross-cutting checks.
 
 use super::{Ast, ClassCtor, ClassMethod, Expr, ExprId, Param, PropKey, Stmt, Visibility};
+use crate::ast::type_ann::kw;
 
 #[allow(clippy::too_many_arguments)]
 pub(super) fn assemble_generator_class_and_factory(
@@ -60,15 +61,15 @@ pub(super) fn assemble_generator_class_and_factory(
     let mut class_fields: Vec<(PropKey, String)> = vec![
         (
             PropKey::from(format!("__gen_nominal_{gen_name}")),
-            "number".into(),
+            kw::number(),
         ),
-        ("__state".into(), "number".into()),
+        ("__state".into(), kw::number()),
         (
             "__sent".into(),
             if reads_sent {
                 crate::ast::desugar_generators_methods::sent_slot_ann(sent_ty)
             } else {
-                "number".into()
+                kw::number()
             },
         ),
     ];
@@ -99,7 +100,7 @@ pub(super) fn assemble_generator_class_and_factory(
             continue;
         }
         let pname = p.name.clone();
-        let pty = p.type_ann.clone().unwrap_or_else(|| "any".into());
+        let pty = p.type_ann.clone().unwrap_or_else(kw::any);
         class_fields.push((PropKey::from(&pname), pty));
         // this.<param> = <param>
         let this_id = ast.add_expr(Expr::This);
@@ -119,7 +120,7 @@ pub(super) fn assemble_generator_class_and_factory(
     // against the ctor params verbatim, then each leaf binding is
     // stored into its class field for the state machine to read.
     for leaf in destr_leaf_fields {
-        class_fields.push((PropKey::from(leaf), "any".into()));
+        class_fields.push((PropKey::from(leaf), kw::any()));
     }
     ctor_body_with_params.extend(ctor_destr_lets);
     for leaf in destr_leaf_fields {
@@ -148,10 +149,10 @@ pub(super) fn assemble_generator_class_and_factory(
         })
         .collect();
     if captures_arguments {
-        class_fields.push(("arguments".into(), "any".into()));
+        class_fields.push(("arguments".into(), kw::any()));
         ctor_params.push(Param {
             name: "arguments".into(),
-            type_ann: Some("any".into()),
+            type_ann: Some(kw::any()),
             default: None,
             is_rest: false,
         });

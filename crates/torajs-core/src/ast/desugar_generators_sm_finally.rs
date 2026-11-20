@@ -11,6 +11,7 @@ use super::desugar_generators_sm::{DISPATCH_LABEL, GenSm, RESUME_LOCAL};
 use super::desugar_generators_sm_rewrite::stmt_contains_yield;
 use super::desugar_generators_sm_try::TryRegion;
 use super::{Expr, ExprId, Stmt};
+use crate::ast::type_ann::kw;
 
 /// D3a — one enclosing try/finally frame. A `return v` under it
 /// stores v into `this.<slot>` and gotos F's return copy; the copy's
@@ -211,7 +212,7 @@ impl GenSm<'_> {
 
         self.cur_state = fin_exc_entry;
         let slot = format!("__caught{fin_exc_entry}");
-        self.hoisted.push((slot.clone(), "any".into()));
+        self.hoisted.push((slot.clone(), kw::any()));
         self.lower_seq(f.clone());
         let this_id = self.ast.add_expr(Expr::This);
         let slot_read = self.ast.add_expr(Expr::Member {
@@ -230,14 +231,14 @@ impl GenSm<'_> {
         let mut ret = None;
         if !frame.gotos.is_empty() || body_has_yield {
             let fin_ret_entry = self.alloc_state();
-            self.hoisted.push((frame.slot.clone(), "any".into()));
+            self.hoisted.push((frame.slot.clone(), kw::any()));
             self.cur_state = fin_ret_entry;
             self.lower_seq(f);
             let this_id = self.ast.add_expr(Expr::This);
             // Typed lane unboxes the any slot back to the step's value
             // type (the any lane's As-wrap is make_done_step's, on the
             // plain read); re-LOWER the return so outer frames chain.
-            if self.yield_ty == "any" {
+            if kw::is_any(&self.yield_ty) {
                 let ret_val = self.ast.add_expr(Expr::Member {
                     obj: this_id,
                     name: frame.slot.clone(),

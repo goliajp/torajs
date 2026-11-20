@@ -11,6 +11,7 @@
 use super::desugar_generators_forof::Cx;
 use super::desugar_generators_forof_close::Suspend;
 use super::{Ast, Expr, Stmt};
+use crate::ast::type_ann::kw;
 
 /// The loop's step: `let __gfstep_N: any = <next call>` — awaited through
 /// the machine's own suspend for a `for await`, a plain call for a sync
@@ -48,7 +49,7 @@ pub(super) fn build_step_decl(
         };
         Stmt::YieldInto {
             var: step_name.to_string(),
-            type_ann: Some("any".into()),
+            type_ann: Some(kw::any()),
             value: operand,
         }
     } else {
@@ -64,7 +65,7 @@ pub(super) fn build_step_decl(
         Stmt::LetDecl {
             mutable: false,
             name: step_name.to_string(),
-            type_ann: Some("any".into()),
+            type_ann: Some(kw::any()),
             init: next_call,
             is_var: false,
         }
@@ -82,7 +83,7 @@ pub(super) fn symbol_index_expr(
     let src_ref = ast.add_expr(Expr::Ident(src_ident.to_string()));
     let src_any = ast.add_expr(Expr::As {
         expr: src_ref,
-        ty_ann: "any".into(),
+        ty_ann: kw::any(),
     });
     let sym = ast.add_expr(Expr::Ident("Symbol".into()));
     let sym_key = ast.add_expr(Expr::Member {

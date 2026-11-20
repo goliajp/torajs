@@ -25,6 +25,7 @@
 
 use super::LiftCtx;
 use crate::ast::free_vars::free_vars_of_body;
+use crate::ast::type_ann::kw;
 use crate::ast::{Ast, Expr, Stmt};
 use std::collections::HashMap;
 
@@ -111,7 +112,7 @@ pub(super) fn lift_var(
         let t = if ctx.vars.get(&name).is_some_and(|&typed| typed) {
             super::local_ann::local_ann(ast, &name, type_ann.as_ref(), init, ctx)
         } else {
-            "any".to_string()
+            kw::any()
         };
         ctx.binds.insert(name.clone(), t.clone());
         lifted.push((name.clone(), t));
