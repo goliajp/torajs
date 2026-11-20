@@ -8,6 +8,7 @@
 //! room left for another signature and doc.
 
 use super::*;
+use crate::ast::type_ann::kw;
 
 /// ES §15.7.10 — a ctor-less derived class carries the implicit
 /// default ctor `constructor(...args) { super(...args) }`. The static
@@ -129,7 +130,7 @@ pub(super) fn synthesize_derived_default_ctors(
                         let raw = written
                             .and_then(|a| a.get(i))
                             .cloned()
-                            .unwrap_or_else(|| "any".to_string());
+                            .unwrap_or_else(kw::any);
                         let arg = if subst.is_empty() {
                             raw
                         } else {

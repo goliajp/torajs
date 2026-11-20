@@ -13,6 +13,7 @@
 //! the call already names.
 
 use crate::ast::desugar_with::walk::stmt_children_ref;
+use crate::ast::type_ann::{array, kw};
 use crate::ast::{Ast, Expr, ExprId, Stmt};
 use std::collections::HashMap;
 
@@ -26,7 +27,7 @@ pub(crate) const EXECUTOR_HELPER: &str = "__promise_from_executor";
 /// object or array element type does not (its handler reads the
 /// widths its own annotation names, not the ones the value was built
 /// with).
-const SETTLED: [&str; 3] = ["number", "string", "boolean"];
+const SETTLED: [&str; 3] = [kw::NUMBER, kw::STRING, kw::BOOLEAN];
 
 /// `t` when a helper returning `Promise<t>` can be made for it.
 pub(crate) fn settled(t: &str) -> Option<&'static str> {
@@ -55,7 +56,7 @@ pub(crate) fn executor_helper(name: &str) -> Option<Option<&'static str>> {
 /// union of promises, a subclass, or anything else whose settled value
 /// the spelling does not name.
 pub(crate) fn promise_inner(ann: &str) -> Option<String> {
-    let inner = ann.trim().strip_prefix("Promise<")?.strip_suffix('>')?;
+    let inner = array::generic_args(ann.trim(), "Promise")?;
     // the `>` stripped must close the `Promise<` itself:
     // `Promise<A> | Promise<B>` ends in `>` too
     let mut depth = 0i32;

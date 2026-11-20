@@ -29,6 +29,7 @@
 //!   `target-domain var = current var` inserted before the jump.
 
 use super::super::{Ast, Expr, ExprId, Stmt};
+use crate::ast::type_ann::kw;
 
 pub(super) struct Ctx {
     counter: u32,
@@ -348,7 +349,7 @@ fn let_undef(name: &str, ast: &mut Ast) -> Stmt {
     Stmt::LetDecl {
         mutable: true,
         name: name.to_string(),
-        type_ann: Some("any".to_string()),
+        type_ann: Some(kw::any()),
         init: undef,
         is_var: false,
     }

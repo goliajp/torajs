@@ -47,6 +47,7 @@
 //! survives anywhere in the tree.
 
 mod helpers;
+use crate::ast::type_ann::kw;
 use helpers::inject_helpers;
 
 use super::{Ast, Expr, ExprId, Stmt};
@@ -177,7 +178,7 @@ fn wrap_with_env(mut tail: Vec<Stmt>, ast: &mut Ast, n: &mut u32) -> Stmt {
     let env_decl = Stmt::LetDecl {
         mutable: false,
         name: env_name.clone(),
-        type_ann: Some("any".into()),
+        type_ann: Some(kw::any()),
         init: env_init,
         is_var: false,
     };

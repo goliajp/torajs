@@ -20,6 +20,7 @@
 //!
 use super::desugar_generators_forof::{Cx, build_manual_protocol, rewrite_in_stmt};
 use super::{Ast, Expr, Stmt};
+use crate::ast::type_ann::kw;
 
 pub(super) fn rewrite(ast: &mut Ast, s: &mut Stmt, cx: &mut Cx) {
     let Stmt::ForOfSplitIter { body, .. } = s else {
@@ -47,7 +48,7 @@ pub(super) fn rewrite(ast: &mut Ast, s: &mut Stmt, cx: &mut Cx) {
     let decl = Stmt::LetDecl {
         mutable: false,
         name: src.clone(),
-        type_ann: Some("any".into()),
+        type_ann: Some(kw::any()),
         init,
         is_var: false,
     };

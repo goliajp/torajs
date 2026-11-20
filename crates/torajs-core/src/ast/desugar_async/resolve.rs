@@ -4,6 +4,7 @@
 
 use super::super::{Ast, Expr, ExprId, default_init_for_type};
 use super::UNDEF_SLOT_MARKER;
+use crate::ast::type_ann::kw;
 
 /// The value an async body's implicit tail completion settles with.
 ///
@@ -18,13 +19,13 @@ use super::UNDEF_SLOT_MARKER;
 /// function's fall-through path emits).
 pub(super) fn fallthrough_undefined_for(inner_ty: &str) -> Expr {
     match inner_ty {
-        "any" | "void" | "undefined" => default_init_for_type(inner_ty),
+        kw::ANY | kw::VOID | kw::UNDEFINED => default_init_for_type(inner_ty),
         // `number` spells undefined as an F64 sentinel, so it needs the
         // wide slot to carry it. Writing the sentinel as a literal is
         // what earns that: num_width reads a non-integral literal as
         // evidence the slot is F64 and widens the promise's value field
         // to match, which a marker ident would not do.
-        "number" => Expr::Number(f64::from_bits(
+        kw::NUMBER => Expr::Number(f64::from_bits(
             crate::ssa_lower_undef_f64_source::F64_UNDEF_SENTINEL_BITS,
         )),
         _ => Expr::Ident(format!("{UNDEF_SLOT_MARKER}{inner_ty}")),
@@ -47,10 +48,10 @@ pub(super) fn fallthrough_undefined_for(inner_ty: &str) -> Expr {
 /// that fell off its end used to hand back the first while its awaiter read
 /// the second, answering `[unknown-any-tag]`.
 pub(super) fn build_async_resolve(ast: &mut Ast, raw_value: ExprId, inner_ty: &str) -> ExprId {
-    let value = if inner_ty == "any" {
+    let value = if kw::is_any(inner_ty) {
         ast.add_expr(Expr::As {
             expr: raw_value,
-            ty_ann: "any".into(),
+            ty_ann: kw::any(),
         })
     } else {
         raw_value

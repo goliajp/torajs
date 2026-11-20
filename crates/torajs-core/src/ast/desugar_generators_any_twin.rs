@@ -35,6 +35,7 @@
 //! which edits the nested factory and its record by name.
 
 use super::clone_body::BodyCloner;
+use crate::ast::type_ann::kw;
 use std::collections::HashSet;
 
 use super::desugar_names::GEN_CLASS;
@@ -148,7 +149,7 @@ pub(crate) fn twin_ret_ann(
     ann: &str,
 ) -> Option<String> {
     if requests.contains(&either_ret_request(name)) {
-        return Some("any".into());
+        return Some(kw::any());
     }
     if !requests.contains(&twin_ret_request(name)) {
         return None;
@@ -195,7 +196,7 @@ pub(super) fn twin_field_ann(ast: &Ast, class: &str, field: &str, ann: &str) -> 
     let delegate = (field.strip_prefix("__yieldstar_step_")).map(|n| format!("__yieldstar_it_{n}"));
     let slot = delegate.as_deref().unwrap_or(field);
     if (ast.recompile_requests).contains(&either_field_request(class, slot)) {
-        return Some("any".into());
+        return Some(kw::any());
     }
     let key = twin_field_request(class, slot);
     if !ast.recompile_requests.contains(&key) {
@@ -378,7 +379,7 @@ fn mint_one(ast: &mut Ast, idx: usize) {
         .iter()
         .map(|p| Param {
             name: p.name.clone(),
-            type_ann: Some(if p.is_rest { "any[]" } else { "any" }.to_string()),
+            type_ann: Some(if p.is_rest { kw::ANY_ARRAY } else { kw::ANY }.to_string()),
             default: p.default.map(|d| cloner.clone_expr(d)),
             is_rest: p.is_rest,
         })
@@ -399,7 +400,7 @@ fn mint_one(ast: &mut Ast, idx: usize) {
         type_params: Vec::new(),
         params: twin_params,
         // the twin serves values of any kind, so its yields are `any`
-        return_type: Some("any".into()),
+        return_type: Some(kw::any()),
         body: cloned_body,
         is_generator: true,
         span,

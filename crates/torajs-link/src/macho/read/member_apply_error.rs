@@ -80,13 +80,20 @@ pub enum MemberRelocApplyError {
     /// value vec for the same section — programming bug in the
     /// archive_emit wire (cursor walks the two in lockstep).
     SlotCountMismatch { relocs: usize, link_values: usize },
-    /// BRANCH26 displacement doesn't fit in a 26-bit signed range
-    /// (= 33-bit absolute range). Silent corruption would be worse
-    /// than this loud failure.
+    /// A pc-relative displacement its field cannot hold: an arm64
+    /// BRANCH26 one that is not a multiple of 4 or lies outside
+    /// `± 128 MiB`, an x86-64 one outside the signed 32-bit range.
     BranchDisplacementOverflow {
         site_vaddr: u64,
         target_vaddr: u64,
         displacement: i64,
+    },
+    /// An ADRP reloc whose target page lies outside `± 4 GiB` of the
+    /// site's page.
+    Page21Overflow {
+        site_vaddr: u64,
+        target_vaddr: u64,
+        r_address: u32,
     },
     /// A PAGEOFF12 reloc on a scaled load / store whose target is not
     /// aligned to the access size: the encoding would silently reach

@@ -8,6 +8,7 @@
 //! it extends.
 
 use super::{Ast, BinOp, Expr, Stmt};
+use crate::ast::type_ann::kw;
 
 /// Build the next()'s state-machine body: lower `gen_body` through
 /// GenSm into `arms`, then assemble `[while(true) { if(state==0){arm0}
@@ -102,11 +103,11 @@ pub(super) fn build_state_machine_next_body(
     let has_finally_ret = regions.iter().any(|r| r.ret.is_some());
     let mut inject_prologue: Vec<Stmt> = Vec::new();
     let loop_body = if has_regions {
-        hoisted.push(("__inject".into(), "boolean".into()));
-        hoisted.push(("__thrown".into(), "any".into()));
+        hoisted.push(("__inject".into(), kw::boolean()));
+        hoisted.push(("__thrown".into(), kw::any()));
         if has_finally_ret {
-            hoisted.push(("__ret_pending".into(), "boolean".into()));
-            hoisted.push(("__ret_inj".into(), "any".into()));
+            hoisted.push(("__ret_pending".into(), kw::boolean()));
+            hoisted.push(("__ret_inj".into(), kw::any()));
         }
         inject_prologue =
             super::desugar_generators_sm_try::emit_inject_prologue(ast, has_finally_ret);
@@ -144,7 +145,7 @@ pub(super) fn build_state_machine_next_body(
     let seed_local = Stmt::LetDecl {
         mutable: true,
         name: super::desugar_generators_sm::RESUME_LOCAL.into(),
-        type_ann: Some("number".into()),
+        type_ann: Some(kw::number()),
         init: state_read,
         is_var: false,
     };

@@ -13,6 +13,7 @@ use super::{Cx, lift_root, rewrite_list, rewrite_stmt, with_prefix};
 use crate::ast::desugar_async_sm_lift::{LiftLog, can_lift, lift_ordered};
 use crate::ast::nested_fns_idents::{rewrite_idents_in_expr, rewrite_idents_in_stmt};
 use crate::ast::tdz_reads;
+use crate::ast::type_ann::kw;
 use std::collections::{HashMap, HashSet};
 
 /// `if (!cond) break;`, its awaits rewritten.
@@ -38,7 +39,7 @@ fn first_pass(ast: &mut Ast, tag: &str, later: Stmt) -> (Stmt, Stmt) {
     let decl = Stmt::LetDecl {
         mutable: true,
         name: flag.clone(),
-        type_ann: Some("boolean".into()),
+        type_ann: Some(kw::boolean()),
         init: on,
         is_var: false,
     };
@@ -386,7 +387,7 @@ pub(super) fn rewrite_switch(ast: &mut Ast, s: &mut Stmt, cx: &Cx, log: &mut Lif
         Stmt::LetDecl {
             mutable: true,
             name: k.clone(),
-            type_ann: Some("number".into()),
+            type_ann: Some(kw::number()),
             init: none,
             is_var: false,
         },

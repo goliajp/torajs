@@ -4,6 +4,7 @@
 
 pub(crate) mod context;
 
+use crate::ast::type_ann::kw;
 use crate::ast::{Ast, Expr, ExprId};
 use context::{EXECUTOR_HELPER, executor_contexts, helper_name, settled};
 use std::collections::BTreeSet;
@@ -127,7 +128,7 @@ fn synthesize_settled_twin(ast: &mut Ast, settles: &str) {
         type_params: Vec::new(),
         params: vec![Param {
             name: "__ex".into(),
-            type_ann: Some("any".into()),
+            type_ann: Some(kw::any()),
             default: None,
             is_rest: false,
         }],
@@ -177,7 +178,7 @@ fn synthesize_promise_executor_helper(ast: &mut Ast, settles: Option<&str>) {
     let let_pr = Stmt::LetDecl {
         mutable: false,
         name: "__pr".into(),
-        type_ann: Some("any".into()),
+        type_ann: Some(kw::any()),
         init: wr_call,
         is_var: false,
     };
@@ -231,11 +232,11 @@ fn synthesize_promise_executor_helper(ast: &mut Ast, settles: Option<&str>) {
         type_params: Vec::new(),
         params: vec![Param {
             name: "__ex".into(),
-            type_ann: Some("any".into()),
+            type_ann: Some(kw::any()),
             default: None,
             is_rest: false,
         }],
-        return_type: Some(settles.map_or("any".into(), |t| format!("Promise<{t}>"))),
+        return_type: Some(settles.map_or(kw::any(), |t| format!("Promise<{t}>"))),
         body: vec![guard, let_pr, try_stmt, Stmt::Return(Some(promise_field))],
         is_generator: false,
         span: crate::lexer::Span { start: 0, end: 0 },

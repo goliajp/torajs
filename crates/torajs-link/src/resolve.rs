@@ -83,9 +83,10 @@ pub struct ResolvedFunction {
 /// - `CallSite::Extern` / `Page21` / `PageOff12` / `Pc32` / `AbsPtr64`
 ///   target_sym not in `sym_table` and not a defined function name
 ///   (unresolved external — the linker can't fabricate addresses).
-/// - BRANCH26 displacement overflow (silent corruption would be
-///   strictly worse than a loud panic; surfaces an over-sized
-///   `__TEXT` segment as a build-time error).
+/// - A BRANCH26 displacement (addend included) outside `± 128 MiB`,
+///   or a PAGE21 target page outside `± 4 GiB` (silent corruption
+///   would be strictly worse than a loud panic; surfaces an
+///   over-sized `__TEXT` segment as a build-time error).
 /// - PAGEOFF12 on a scaled load / store whose target is not aligned to
 ///   the access size (the immediate would reach the word below it).
 /// - A `Pc32`, an x86-64 relocation. Every link entry rejects one up

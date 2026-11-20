@@ -2,6 +2,7 @@
 //! annotation, read off the initializer.
 
 use crate::ast::desugar_generators_walkers::LiftCtx;
+use crate::ast::type_ann::kw;
 use crate::ast::{Ast, Expr, ExprId, Stmt};
 
 pub(super) fn local_ann(
@@ -20,7 +21,7 @@ pub(super) fn local_ann(
         if matches!(ast.get_expr(init), Expr::Ident(nm)
             if nm == "arguments" || nm == crate::ast::GEN_ARGV_PARAM)
         {
-            "any".into()
+            kw::any()
         } else if crate::ast::free_vars::free_vars_of_body(
             ast,
             &[],
@@ -34,14 +35,14 @@ pub(super) fn local_ann(
             // (`__yx_*`, always any) rides the any lane; the
             // "number" fallback would pin the lifted field's
             // type against whatever next() actually sends.
-            "any".into()
+            kw::any()
         } else if matches!(ast.get_expr(init), Expr::Uninit) {
             // 422-01 — `let v;` (no init, no ann): the binding
             // starts undefined and takes whatever a later
             // assignment sends (`v = yield ...` most often).
             // Pinning number cannot even hold the initial
             // undefined; the field is an any slot by shape.
-            "any".into()
+            kw::any()
         } else if name.starts_with("__forof_src_")
             || name.starts_with("__forof_destr_")
             || name.starts_with("__ary_src_")
@@ -58,7 +59,7 @@ pub(super) fn local_ann(
             // plus the plain-generator `for (const [a] of
             // [[7]])` shape). `__forof_i_N` stays on the
             // number fallback — it really is the counter.
-            "any".into()
+            kw::any()
         } else {
             // D0 (RFC 20260805-async-fn-state-machine) — ask
             // the initializer. `number` was right for the loop
@@ -84,9 +85,9 @@ pub(super) fn local_ann(
                     // refused field. Only the parser's for-of
                     // counter temp is known to be a number.
                     if name.starts_with("__forof_i_") {
-                        "number".into()
+                        kw::number()
                     } else {
-                        "any".into()
+                        kw::any()
                     }
                 },
             )

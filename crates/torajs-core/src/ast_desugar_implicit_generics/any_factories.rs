@@ -1,13 +1,14 @@
 //! The class factories whose untyped parameters take `any` instead of a
 //! type variable.
 
+use crate::ast::type_ann::kw;
 use crate::ast::{Ast, Param, Stmt};
 
 /// Annotate every untyped non-rest param `any`.
 pub(super) fn annotate_untyped_any(params: &mut [Param]) {
     for p in params.iter_mut() {
         if p.type_ann.is_none() && !p.is_rest {
-            p.type_ann = Some("any".to_string());
+            p.type_ann = Some(kw::any());
         }
     }
 }

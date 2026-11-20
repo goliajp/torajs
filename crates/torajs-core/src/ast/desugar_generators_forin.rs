@@ -28,6 +28,7 @@
 //! already inside `body` (the parser's write-back).
 
 use super::{Ast, BinOp, Expr, ExprId, Stmt, UnaryOp};
+use crate::ast::type_ann::kw;
 
 /// The counted walk for one for-in whose body suspends. `src` is the
 /// hoisted key snapshot, `obj` the loop's read of the once-evaluated
@@ -46,7 +47,7 @@ pub(super) fn build_forin_walk(
     let decl = Stmt::LetDecl {
         mutable: true,
         name: cursor.clone(),
-        type_ann: Some("number".into()),
+        type_ann: Some(kw::number()),
         init: zero,
         is_var: false,
     };
@@ -67,7 +68,7 @@ pub(super) fn build_forin_walk(
     let bind = Stmt::LetDecl {
         mutable: true,
         name: var_name.clone(),
-        type_ann: Some("string".into()),
+        type_ann: Some(kw::string()),
         init: key,
         is_var: false,
     };

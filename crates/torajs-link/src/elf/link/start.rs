@@ -45,8 +45,9 @@ use torajs_codegen::isa::arm64::enc::{
 use torajs_codegen::reg::Gpr;
 use torajs_syscall::sysno_linux_aarch64::SYS_EXIT_GROUP;
 
-use super::start_x86_64;
+use super::{ElfLinkError, start_x86_64};
 use crate::elf::read::member_obj::ElfMachine;
+use crate::isa_arm64::patch_branch26;
 
 /// The link-defined word `_start` stores the auxiliary vector's address
 /// in, by its C name.
@@ -69,10 +70,10 @@ pub fn start_size(machine: ElfMachine) -> u64 {
 }
 
 /// `machine`'s `_start` at `at.start`.
-pub fn start_bytes(machine: ElfMachine, at: StartAt) -> Vec<u8> {
+pub fn start_bytes(machine: ElfMachine, at: StartAt) -> Result<Vec<u8>, ElfLinkError> {
     match machine {
         ElfMachine::Aarch64 => start_arm64(at),
-        ElfMachine::X86_64 => start_x86_64::start_bytes(at),
+        ElfMachine::X86_64 => Ok(start_x86_64::start_bytes(at)),
     }
 }
 
@@ -100,9 +101,16 @@ fn mov48(rd: Gpr, a: u64) -> [u32; 3] {
     ]
 }
 
-/// The AArch64 instructions of `_start` at `at.start`.
-fn start_arm64(at: StartAt) -> Vec<u8> {
+/// The AArch64 instructions of `_start` at `at.start`; an entry out of
+/// the `bl`'s reach is an error.
+fn start_arm64(at: StartAt) -> Result<Vec<u8>, ElfLinkError> {
     let bl_at = at.start + 31 * 4;
+    let bl = patch_branch26(bl_imm26(0), at.entry.wrapping_sub(bl_at) as i64).map_err(|_| {
+        ElfLinkError::BranchOutOfRange {
+            site: bl_at,
+            target: at.entry,
+        }
+    })?;
     let mut words = vec![
         ldr_x_imm12(Gpr::X19, Gpr::SP, 0),
         add_imm(Gpr::X20, Gpr::SP, 8),
@@ -129,13 +137,13 @@ fn start_arm64(at: StartAt) -> Vec<u8> {
         mov_x_reg(Gpr::X0, Gpr::X19),
         mov_x_reg(Gpr::X1, Gpr::X20),
         mov_x_reg(Gpr::X2, Gpr::X21),
-        bl_imm26((at.entry as i64 - bl_at as i64) as i32),
+        bl,
         movz_imm(Gpr::X8, SYS_EXIT_GROUP as u16, 0),
         SVC_0,
     ]);
     let out: Vec<u8> = words.iter().flat_map(|w| w.to_le_bytes()).collect();
     debug_assert_eq!(out.len() as u64, START_SIZE);
-    out
+    Ok(out)
 }
 
 #[cfg(test)]
@@ -150,7 +158,8 @@ mod tests {
             tcb: 0x41_0010,
             auxv: 0x41_0800,
             ctors: (0x40_8000, 0x40_8010),
-        });
+        })
+        .unwrap();
         assert_eq!(b.len() as u64, START_SIZE);
         let word =
             |i: usize| u32::from_le_bytes([b[i * 4], b[i * 4 + 1], b[i * 4 + 2], b[i * 4 + 3]]);
@@ -167,5 +176,26 @@ mod tests {
         assert_eq!(word(31), 0x9400_0000 | 0x361);
         assert_eq!(word(32), 0xD280_0BC8); // movz x8, #94
         assert_eq!(word(33), SVC_0);
+    }
+
+    /// An entry a word past the `bl`'s `± 128 MiB` is refused, the
+    /// last word inside it is taken.
+    #[test]
+    fn an_entry_out_of_the_bl_reach_is_refused() {
+        let start = 0x40_0200;
+        let bl_at = start + 31 * 4;
+        let at = |entry| StartAt {
+            start,
+            entry,
+            tcb: 0x41_0010,
+            auxv: 0x41_0800,
+            ctors: (0x40_8000, 0x40_8010),
+        };
+        assert!(start_arm64(at(bl_at + (1 << 27) - 4)).is_ok());
+        assert!(matches!(
+            start_arm64(at(bl_at + (1 << 27))),
+            Err(ElfLinkError::BranchOutOfRange { site, target })
+                if site == bl_at && target == bl_at + (1 << 27)
+        ));
     }
 }

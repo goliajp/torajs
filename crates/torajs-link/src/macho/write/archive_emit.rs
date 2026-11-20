@@ -617,8 +617,8 @@ mod tests {
         let mut sym_table = SymTable::new();
         // _main lands at MachO::IMAGE_BASE + text_file_offset (the
         // layout ignores sym_table, so probe it first). Point
-        // `_malloc` at the same fn's epilogue so patch_branch26's
-        // debug-assert is happy; the runtime never executes this
+        // `_malloc` at the same fn's epilogue so the BL reaches it;
+        // the runtime never executes this
         // binary in this test.
         let probe_cfg = LinkConfig {
             format: crate::format::MachO::ARM64,

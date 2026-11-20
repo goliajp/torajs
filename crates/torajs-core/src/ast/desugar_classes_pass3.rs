@@ -29,6 +29,7 @@ use super::desugar_classes_emit::{emit_class_instance_methods, emit_class_static
 use super::desugar_classes_factory_params::factory_params;
 use super::desugar_classes_super::ClassIndexEntry;
 use super::*;
+use crate::ast::type_ann::kw;
 use std::collections::HashMap;
 
 /// Constructor → `__cm_<C>__ctor(__this: C, __new_target: any,
@@ -75,7 +76,7 @@ fn emit_ctor_fn(
     });
     params.push(Param {
         name: "__new_target".into(),
-        type_ann: Some("any".into()),
+        type_ann: Some(kw::any()),
         default: None,
         is_rest: false,
     });
@@ -87,7 +88,7 @@ fn emit_ctor_fn(
     let return_type = if ast.ctor_return_override.contains(cname) {
         super::desugar_classes_ctor_return::reshape_ctor(ast, &mut params, &mut ctor_body)
     } else {
-        "void".to_string()
+        kw::void()
     };
     appended.push(Stmt::FnDecl {
         name: format!("__cm_{cname}__ctor"),
@@ -165,7 +166,7 @@ pub(super) fn rewrite_classdecls_pass3(
         // typed tier against it.
         let this_ann =
             if super::desugar_classes_builtin_heritage::exotic_root_parent(ast, cname).is_some() {
-                "any".to_string()
+                kw::any()
             } else if type_params.is_empty() {
                 cname.clone()
             } else {
@@ -182,7 +183,7 @@ pub(super) fn rewrite_classdecls_pass3(
                 0,
                 Param {
                     name: super::class_unit::UNIT_PARAM.into(),
-                    type_ann: Some("any".into()),
+                    type_ann: Some(kw::any()),
                     default: None,
                     is_rest: false,
                 },
@@ -243,7 +244,7 @@ pub(super) fn rewrite_classdecls_pass3(
             cname,
             ctor.is_some(),
         ) {
-            "any".to_string()
+            kw::any()
         } else {
             this_ann.clone()
         };
@@ -448,7 +449,7 @@ fn emit_computed_member_reifies(
             patch.push(Stmt::LetDecl {
                 mutable: true,
                 name: format!("__ccmk_{cname}_{n}"),
-                type_ann: Some("any".into()),
+                type_ann: Some(kw::any()),
                 init: key_any,
                 is_var: false,
             });

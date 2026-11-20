@@ -26,6 +26,7 @@
 //! annotates is left out too: an annotated scalar slot may hold a value
 //! of any kind (`let_widen`'s `Annotated`).
 
+use crate::ast::type_ann::kw;
 use std::collections::{HashMap, HashSet};
 
 use crate::ast::desugar_with::walk::expr_children;
@@ -59,7 +60,7 @@ pub(super) fn module_scalars(ast: &Ast) -> HashMap<String, String> {
         }
     }
     binds.retain(|name, ann| {
-        !patterned.contains(name) && !(stepped.contains(name.as_str()) && ann != "number")
+        !patterned.contains(name) && !(stepped.contains(name.as_str()) && ann != kw::NUMBER)
     });
     let no_sigs = HashMap::new();
     loop {
@@ -116,8 +117,11 @@ fn candidates(ast: &Ast) -> HashMap<String, String> {
         .filter(|(name, (count, _))| *count == 1 && !elsewhere.contains(*name))
         .filter_map(|(name, (_, init))| {
             let ann = infer_expr_ann_with(&ast.exprs, init, &[], &HashMap::new(), &no_sigs)?;
-            matches!(ann.as_str(), "number" | "string" | "boolean" | "bigint")
-                .then(|| (name.to_string(), ann))
+            matches!(
+                ann.as_str(),
+                kw::NUMBER | kw::STRING | kw::BOOLEAN | kw::BIGINT
+            )
+            .then(|| (name.to_string(), ann))
         })
         .collect()
 }

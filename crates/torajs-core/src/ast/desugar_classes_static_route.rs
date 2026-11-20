@@ -12,6 +12,7 @@
 
 use super::desugar_classes_statics::InheritedStaticOwners;
 use super::{Ast, Expr, ExprId, PropKey};
+use crate::ast::type_ann::{kw, marker};
 
 /// Every static-call receiver route, in the order they must run.
 pub(super) fn route_static_calls(ast: &mut Ast, inherited_static_owners: &InheritedStaticOwners) {
@@ -188,7 +189,7 @@ fn route_cast_static_calls(ast: &mut Ast, inherited_static_owners: &InheritedSta
         let Expr::As { expr, ty_ann } = &ast.exprs[callee.0 as usize] else {
             continue;
         };
-        if ty_ann != "any" && ty_ann != "__nonnull__" {
+        if !kw::is_any(ty_ann) && !marker::is_nonnull(ty_ann) {
             continue;
         }
         let Expr::Member { obj, name } = &ast.exprs[expr.0 as usize] else {

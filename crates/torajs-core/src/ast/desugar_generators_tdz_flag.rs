@@ -4,6 +4,7 @@
 //! gets a lifted initialised-flag, and every such read or write goes
 //! through it.
 
+use crate::ast::type_ann::kw;
 use std::collections::HashSet;
 
 use super::desugar_with::walk::{expr_children, stmt_children_ref, stmt_exprs};
@@ -79,7 +80,7 @@ fn flag_list(
             Stmt::LetDecl {
                 mutable: true,
                 name: flag.clone(),
-                type_ann: Some("boolean".into()),
+                type_ann: Some(kw::boolean()),
                 init,
                 is_var: false,
             },

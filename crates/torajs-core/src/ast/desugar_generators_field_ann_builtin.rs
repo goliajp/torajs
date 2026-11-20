@@ -15,6 +15,7 @@
 
 use super::Ast;
 use super::desugar_generators_walkers::LiftCtx;
+use crate::ast::type_ann::kw;
 
 /// What a call to a global constructor answers, by spec: §22.1.1
 /// `String(x)`, §20.3.1 `Boolean(x)`, §20.4.1 `Symbol(x)`. Only
@@ -30,9 +31,9 @@ use super::desugar_generators_walkers::LiftCtx;
 /// seen, not before.
 pub(super) fn global_ctor_ann(name: &str) -> Option<String> {
     match name {
-        "String" => Some("string".into()),
-        "Boolean" => Some("boolean".into()),
-        "Symbol" => Some("symbol".into()),
+        "String" => Some(kw::string()),
+        "Boolean" => Some(kw::boolean()),
+        "Symbol" => Some(kw::SYMBOL.into()),
         _ => None,
     }
 }
@@ -63,10 +64,10 @@ pub(super) fn object_static_ann(name: &str) -> Option<String> {
             | "fromEntries"
             | "freeze"
             | "defineProperty"
-            | "defineProperties" => "any",
+            | "defineProperties" => kw::ANY,
             "keys" | "getOwnPropertyNames" => "string[]",
-            "values" => "any[]",
-            "is" | "isFrozen" | "hasOwn" => "boolean",
+            "values" => kw::ANY_ARRAY,
+            "is" | "isFrozen" | "hasOwn" => kw::BOOLEAN,
             _ => return None,
         }
         .into(),

@@ -28,6 +28,7 @@
 
 use super::desugar_classes_super::ClassIndexEntry;
 use super::*;
+use crate::ast::type_ann::kw;
 use std::collections::HashMap;
 
 pub(super) mod reached;
@@ -381,7 +382,7 @@ pub(super) fn emit_static_inits(
                 let params = if unit {
                     vec![Param {
                         name: super::class_unit::UNIT_PARAM.to_string(),
-                        type_ann: Some("any".to_string()),
+                        type_ann: Some(kw::any()),
                         default: None,
                         is_rest: false,
                     }]
@@ -392,7 +393,7 @@ pub(super) fn emit_static_inits(
                     name: fn_name.clone(),
                     type_params: type_params.to_vec(),
                     params,
-                    return_type: Some("void".into()),
+                    return_type: Some(kw::void()),
                     body: stmts.clone(),
                     is_generator: false,
                     span: crate::lexer::Span { start: 0, end: 0 },
@@ -476,7 +477,7 @@ pub(super) fn emit_computed_static_stores_at(
         let cls_ref = ast.add_expr(Expr::Ident(cname.to_string()));
         let cls_any = ast.add_expr(Expr::As {
             expr: cls_ref,
-            ty_ann: "any".into(),
+            ty_ann: kw::any(),
         });
         let key_ref = ast.add_expr(Expr::Ident(format!("__ccmk_{cname}_{n}")));
         let lhs = ast.add_expr(Expr::Index {

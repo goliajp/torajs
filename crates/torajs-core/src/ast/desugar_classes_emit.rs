@@ -18,6 +18,7 @@ use super::{
     AccessorKind, Ast, BinOp, ClassMethod, Expr, ExprId, Param, PropKey, Stmt, UnaryOp, mangle_key,
     rewrite_this_in_ann,
 };
+use crate::ast::type_ann::kw;
 use crate::check_pipeline::TypeAliasTables;
 
 /// P8.2 — getter return-type inference for `get prop() { return this.x }`
@@ -59,9 +60,9 @@ fn infer_expr_ty_in_getter(
 ) -> Option<String> {
     let e = exprs.get(eid.0 as usize)?;
     match e {
-        Expr::Number(_) => Some("number".into()),
-        Expr::String(_) => Some("string".into()),
-        Expr::Bool(_) => Some("boolean".into()),
+        Expr::Number(_) => Some(kw::number()),
+        Expr::String(_) => Some(kw::string()),
+        Expr::Bool(_) => Some(kw::boolean()),
         Expr::Member { obj, name } => {
             // A checked private access reads the same field.
             let obj = &crate::ast::private_brand::checked_receiver(exprs, *obj).unwrap_or(*obj);
@@ -90,7 +91,7 @@ fn infer_expr_ty_in_getter(
             | BinOp::Eq
             | BinOp::Neq
             | BinOp::LooseEq
-            | BinOp::LooseNeq => Some("boolean".into()),
+            | BinOp::LooseNeq => Some(kw::boolean()),
             // Logical &&/|| → tora's typechecker takes the left-operand
             // type for short-circuit result; matches §13.13 semantics
             // for the common `x && y` / `x || fallback` shape.
@@ -106,22 +107,22 @@ fn infer_expr_ty_in_getter(
             | BinOp::BitXor
             | BinOp::Shl
             | BinOp::Shr
-            | BinOp::UShr => Some("number".into()),
+            | BinOp::UShr => Some(kw::number()),
             // `+` is overloaded — string if either operand is string,
             // else number. Both must resolve for us to commit.
             BinOp::Add => {
                 let l = infer_expr_ty_in_getter(*left, fields, exprs)?;
                 let r = infer_expr_ty_in_getter(*right, fields, exprs)?;
-                if l == "string" || r == "string" {
-                    Some("string".into())
+                if l == kw::STRING || r == kw::STRING {
+                    Some(kw::string())
                 } else {
-                    Some("number".into())
+                    Some(kw::number())
                 }
             }
         },
         Expr::Unary { op, .. } => match op {
-            UnaryOp::Neg | UnaryOp::BitNot | UnaryOp::Plus => Some("number".into()),
-            UnaryOp::Not => Some("boolean".into()),
+            UnaryOp::Neg | UnaryOp::BitNot | UnaryOp::Plus => Some(kw::number()),
+            UnaryOp::Not => Some(kw::boolean()),
         },
         _ => None,
     }
@@ -152,7 +153,7 @@ fn maybe_rewrite_async_method_body(
     if !ast.async_fns.contains(&mangled) {
         return None;
     }
-    let declared_ty = method.return_type.clone().unwrap_or_else(|| "any".into());
+    let declared_ty = method.return_type.clone().unwrap_or_else(kw::any);
     let (new_body, promise_ty) =
         super::desugar_async::build_async_body(ast, method.body.clone(), &declared_ty);
     Some((new_body, Some(promise_ty)))
@@ -233,7 +234,7 @@ pub(in crate::ast) fn emit_class_instance_methods(
         if m.accessor_kind == Some(AccessorKind::Setter) {
             for p in params.iter_mut().skip(1) {
                 if p.type_ann.is_none() {
-                    p.type_ann = Some("any".to_string());
+                    p.type_ann = Some(kw::any());
                 }
             }
         }
@@ -360,7 +361,7 @@ pub(in crate::ast) fn emit_class_static_methods(
         let mut params = sm.params.clone();
         for p in params.iter_mut() {
             if p.type_ann.is_none() {
-                p.type_ann = Some("any".to_string());
+                p.type_ann = Some(kw::any());
             }
         }
         // K4-1 (RFC 20260917-class-eval-unit) — a unit class's static
@@ -377,7 +378,7 @@ pub(in crate::ast) fn emit_class_static_methods(
                 0,
                 Param {
                     name: super::class_unit::UNIT_PARAM.to_string(),
-                    type_ann: Some("any".to_string()),
+                    type_ann: Some(kw::any()),
                     default: None,
                     is_rest: false,
                 },

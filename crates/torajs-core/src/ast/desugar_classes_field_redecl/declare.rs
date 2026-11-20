@@ -9,6 +9,7 @@
 use super::{inherited_names, members};
 use crate::ast::desugar_classes_super::ClassIndexEntry;
 use crate::ast::type_ann::absent::{nullable_inner_boxes, slot_is_any};
+use crate::ast::type_ann::kw;
 use crate::ast::type_ann::nullish::nullish_marker;
 use crate::ast::{Ast, PropKey};
 use std::collections::{HashMap, HashSet};
@@ -59,13 +60,13 @@ fn declared_view(
 ) -> Option<&'static str> {
     let (pt, ot) = (parent_ann.trim(), own_ann.trim());
     let set = |t| members(t).into_iter().collect::<HashSet<_>>();
-    if pt == "any" || set(pt) == set(ot) {
+    if kw::is_any(pt) || set(pt) == set(ot) {
         return None;
     }
     let nullable = nullish_marker(pt).and_then(|(_, r)| r.strip_suffix(')'));
     let boxed = slot_is_any(pt)
         || nullable.is_some_and(|t| nullable_inner_boxes(t) && !plain_optional(ast, parent, field));
-    boxed.then_some("any")
+    boxed.then_some(kw::ANY)
 }
 
 /// The flattened fields of the class `entry` declares, each field it

@@ -151,17 +151,14 @@ fn patch_word(
 ) -> Result<u32, ElfLinkError> {
     let rel = (v as i64).wrapping_sub(p as i64);
     Ok(match kind {
-        RelocKind::Branch26 => {
-            let d = checked(rel, -(1 << 27), 1 << 27, kind, p)
-                .ok()
-                .filter(|d| d % 4 == 0)
-                .ok_or(ElfLinkError::BranchOutOfRange { site: p, target: v })?;
-            patch_branch26(insn, d as i32)
-        }
-        RelocKind::PageHi21 | RelocKind::GotPageHi21 => {
-            let d = checked(page(v) - page(p), -(1 << 32), 1 << 32, kind, p)?;
-            patch_page21(insn, d)
-        }
+        RelocKind::Branch26 => patch_branch26(insn, rel)
+            .map_err(|_| ElfLinkError::BranchOutOfRange { site: p, target: v })?,
+        RelocKind::PageHi21 | RelocKind::GotPageHi21 => patch_page21(insn, page(v) - page(p))
+            .map_err(|e| ElfLinkError::RelocOverflow {
+                site: p,
+                kind,
+                value: e.page_displacement,
+            })?,
         RelocKind::PageLo12 | RelocKind::GotPageLo12 => {
             patch_pageoff12(insn, (v & 0xfff) as u32).map_err(ElfLinkError::Misaligned)?
         }
@@ -317,6 +314,17 @@ mod tests {
             Err(ElfLinkError::BranchOutOfRange { .. })
         ));
         assert!(one(RelocKind::Branch26, base, far(-(1 << 27)), None).is_ok());
+        for d in [-(1 << 27) - 4, 2, 1 << 31] {
+            assert!(matches!(
+                one(RelocKind::Branch26, base, far(d), None),
+                Err(ElfLinkError::BranchOutOfRange { .. })
+            ));
+        }
+        assert!(one(RelocKind::PageHi21, base, far((1 << 32) - 0x1000), None).is_ok());
+        assert!(matches!(
+            one(RelocKind::PageHi21, base, far(-(1 << 32) - 0x1000), None),
+            Err(ElfLinkError::RelocOverflow { .. })
+        ));
         assert!(one(RelocKind::Abs32, base, u32::MAX as u64, None).is_ok());
         assert!(matches!(
             one(RelocKind::Abs32, base, 1 << 32, None),

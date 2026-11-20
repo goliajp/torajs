@@ -5,6 +5,7 @@
 //! the synthesized ctor body looks like").
 
 use super::*;
+use crate::ast::type_ann::kw;
 
 /// The rest-param derived default ctor for a ctor-less exotic
 /// subclass whose builtin parent is NOT argument-count agnostic:
@@ -113,7 +114,7 @@ pub(super) fn synthesize_exotic_rest_ctor(ast: &mut Ast, parent: &str) -> crate:
     crate::ast::ClassCtor {
         params: vec![crate::ast::Param {
             name: "__superargs".to_string(),
-            type_ann: Some("any[]".to_string()),
+            type_ann: Some(kw::any_array()),
             default: None,
             is_rest: true,
         }],
@@ -142,7 +143,7 @@ pub(super) fn synthesize_typedarray_forward_ctor(ast: &mut Ast) -> crate::ast::C
             .iter()
             .map(|n| crate::ast::Param {
                 name: n.to_string(),
-                type_ann: Some("any".to_string()),
+                type_ann: Some(kw::any()),
                 default: None,
                 is_rest: false,
             })

@@ -22,6 +22,7 @@
 use super::desugar_classes_super::ClassIndexEntry;
 use super::hoist_gen_fn_exprs_self_write::is_field_init;
 use super::private_brand::{FIELD_DEFINE, PUBLIC_FIELD_DEFINE};
+use crate::ast::type_ann::kw;
 use crate::ast::{Ast, ClassCtor, Expr, ExprId, PropKey, Stmt};
 use std::collections::HashMap;
 use std::ops::Range;
@@ -142,7 +143,7 @@ pub(super) fn define_exotic_fields(ast: &mut Ast, class_index: &mut [ClassIndexE
                 let ann = if initialized.contains(&k) {
                     ann
                 } else {
-                    "any".into()
+                    kw::any()
                 };
                 (k, ann)
             })

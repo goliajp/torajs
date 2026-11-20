@@ -13,6 +13,7 @@ mod declare;
 pub(super) use declare::declared_views;
 
 use super::desugar_classes_super::ClassIndexEntry;
+use crate::ast::type_ann::kw;
 use crate::ast::{Ast, Expr, PropKey, Stmt};
 use std::collections::{HashMap, HashSet};
 
@@ -45,7 +46,7 @@ pub(super) enum Redecl {
 /// a write the checker sees.
 pub(super) fn redeclared(parent: &str, own: &str) -> Redecl {
     let (parent, own) = (parent.trim(), own.trim());
-    if parent == own || parent == "any" {
+    if parent == own || kw::is_any(parent) {
         return Redecl::KeepsSlot;
     }
     let (pm, om) = (members(parent), members(own));
@@ -58,8 +59,14 @@ pub(super) fn redeclared(parent: &str, own: &str) -> Redecl {
     Redecl::KeepsSlot
 }
 
-pub(super) const PRIMITIVES: [&str; 6] =
-    ["number", "string", "boolean", "bigint", "null", "undefined"];
+pub(super) const PRIMITIVES: [&str; 6] = [
+    kw::NUMBER,
+    kw::STRING,
+    kw::BOOLEAN,
+    kw::BIGINT,
+    kw::NULL,
+    kw::UNDEFINED,
+];
 
 /// The members of a union type annotation, split at its top level; the
 /// annotation pass's own spellings (`__union(a|b)`, `__null(t)`,
@@ -73,7 +80,7 @@ pub(super) fn members(t: &str) -> Vec<&str> {
         && let Some(n) = wrapped(t, m.marker())
     {
         let mut out = members(n);
-        out.push("undefined");
+        out.push(kw::UNDEFINED);
         return out;
     }
     let mut out = Vec::new();
@@ -219,7 +226,7 @@ fn define_undefined(ast: &mut Ast, name: &str) -> Stmt {
     let this = ast.add_expr(Expr::This);
     let obj = ast.add_expr(Expr::As {
         expr: this,
-        ty_ann: "any".to_string(),
+        ty_ann: kw::any(),
     });
     let target = ast.add_expr(Expr::Member {
         obj,

@@ -28,6 +28,7 @@ mod trio;
 
 use super::desugar_generators_prep::YieldInfer;
 use super::{Ast, ClassCtor, Expr, Param, Stmt, default_init_for_type};
+use crate::ast::type_ann::kw;
 use trio::build_iterator_method_trio;
 
 /// M5.1 — desugar `class C { ... }` into `type C = {...}` + a series of
@@ -149,7 +150,7 @@ pub fn desugar_generators(ast: &mut Ast) {
         // a generic generator's yields name its type parameters, which
         // the iterator class does not declare
         if !type_params.is_empty() {
-            return_type.get_or_insert_with(|| "any".into());
+            return_type.get_or_insert_with(kw::any);
         }
         desugar_one_generator(
             ast,
@@ -208,13 +209,13 @@ fn desugar_one_generator(
     // `"number"` fallback was wrong for non-number defaults.
     for p in &mut gen_params {
         if p.type_ann.is_none() {
-            p.type_ann = Some("any".into());
+            p.type_ann = Some(kw::any());
         }
     }
     // The resume channel (`next(v)`, `__sent`) is the declared yield
     // type's; an unannotated generator's is `any`, and its yield type
     // is inferred from the prepared body below (`infer_yield_ann`).
-    let sent_ty = gen_ret.clone().unwrap_or_else(|| "any".into());
+    let sent_ty = gen_ret.clone().unwrap_or_else(kw::any);
 
     // Param-destructuring prefix: the parser recorded how many
     // synthesized `let leaf = __param_destr_N.<field>` stmts it put
@@ -247,7 +248,7 @@ fn desugar_one_generator(
     for leaf in &destr_leaf_fields {
         rewrite_params.push(Param {
             name: leaf.clone(),
-            type_ann: Some("any".into()),
+            type_ann: Some(kw::any()),
             default: None,
             is_rest: false,
         });
@@ -284,7 +285,7 @@ fn desugar_one_generator(
         type_params: Vec::new(),
         fields: vec![
             ("value".into(), yield_ty.clone()),
-            ("done".into(), "boolean".into()),
+            ("done".into(), kw::boolean()),
         ],
     });
 
@@ -308,7 +309,7 @@ fn desugar_one_generator(
     lifted_locals.extend(gen_hoisted);
 
     // Build the generator class with __state field + ctor + next().
-    let zero_init = default_init_for_type("number");
+    let zero_init = default_init_for_type(kw::NUMBER);
     let zero_init_id = ast.add_expr(zero_init);
     let ctor = ClassCtor {
         params: gen_params.clone(),
@@ -421,7 +422,7 @@ fn push_arguments_capture(
     if captures {
         rewrite_params.push(Param {
             name: "arguments".into(),
-            type_ann: Some("any".into()),
+            type_ann: Some(kw::any()),
             default: None,
             is_rest: false,
         });

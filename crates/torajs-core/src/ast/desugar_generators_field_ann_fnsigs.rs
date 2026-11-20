@@ -6,6 +6,7 @@
 //! give" rather than "what is this initializer".
 
 use super::{Ast, Expr, Stmt};
+use crate::ast::type_ann::kw;
 
 /// Every top-level function's *declared* return type, keyed by name —
 /// the `fn_sigs` map D0's let-lift consults when a generator local is
@@ -44,7 +45,7 @@ pub(super) fn collect_declared_fn_return_types(
                 type_params,
                 return_type: Some(rt),
                 ..
-            } if names_type_param(rt, type_params) => Some((name.clone(), "any".to_string())),
+            } if names_type_param(rt, type_params) => Some((name.clone(), kw::any())),
             Stmt::FnDecl {
                 name,
                 return_type: Some(rt),
@@ -57,7 +58,7 @@ pub(super) fn collect_declared_fn_return_types(
             // the `number` fallback and would not compile ("field is
             // Number, value is Undefined").
             Stmt::FnDecl { name, body, .. } if !super::body_has_value_return(body) => {
-                Some((name.clone(), "any".to_string()))
+                Some((name.clone(), kw::any()))
             }
             // An UNANNOTATED function with a value return: JS's
             // untyped slot is `any` — the same answer `undefined` /
@@ -68,7 +69,7 @@ pub(super) fn collect_declared_fn_return_types(
             // (the t262 forbidden-ext `inner()` shape) had its result
             // stored through a number slot and surfaced as a raw
             // pointer error.
-            Stmt::FnDecl { name, .. } => Some((name.clone(), "any".to_string())),
+            Stmt::FnDecl { name, .. } => Some((name.clone(), kw::any())),
             // 551-02 — a top-level `const s = (n): T => …` binding is
             // called exactly like a declared fn, and its arrow's
             // DECLARED return type answers the same question (this
@@ -83,7 +84,7 @@ pub(super) fn collect_declared_fn_return_types(
                     return_type: Some(rt),
                     ..
                 } => Some((name.clone(), normalize_void(rt))),
-                Expr::ArrowFn { .. } => Some((name.clone(), "any".to_string())),
+                Expr::ArrowFn { .. } => Some((name.clone(), kw::any())),
                 _ => None,
             },
             _ => None,
@@ -102,9 +103,5 @@ fn names_type_param(rt: &str, type_params: &[String]) -> bool {
 /// holds and a `void` slot cannot. Left as written, `const b =
 /// voidCall()` yielded `null`.
 fn normalize_void(rt: &str) -> String {
-    if rt == "void" {
-        "any".into()
-    } else {
-        rt.into()
-    }
+    if rt == kw::VOID { kw::any() } else { rt.into() }
 }

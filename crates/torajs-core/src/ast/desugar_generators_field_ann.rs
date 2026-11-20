@@ -14,6 +14,8 @@ use super::desugar_generators_field_ann_builtin::{
 use super::desugar_generators_walkers::LiftCtx;
 use super::{Ast, BinOp, Expr, Stmt};
 use crate::ast::PropKey;
+use crate::ast::type_ann::{array, fnsig, kw, marker, nullish::spell_nullish};
+use crate::check::Nullish;
 
 /// This file's answer for `eid`, or the shared sniff's.
 ///
@@ -90,8 +92,11 @@ fn call_result_ann(
             // read as a RegExp.
             if recv == "RegExp" {
                 return match name.as_str() {
-                    "exec" => Some("__null(string[])".into()),
-                    "test" => Some("boolean".into()),
+                    "exec" => Some(spell_nullish(
+                        Nullish::Null,
+                        &array::suffix_array(kw::string()),
+                    )),
+                    "test" => Some(kw::boolean()),
                     _ => None,
                 };
             }
@@ -142,14 +147,14 @@ fn array_ann(ast: &Ast, elems: &[super::ExprId], ctx: &LiftCtx) -> Option<String
     // — the dstr-assign src temp of `[x = yield] = []`). The empty
     // array's honest answer is `any[]`.
     if elems.is_empty() {
-        return Some("any[]".into());
+        return Some(kw::any_array());
     }
     let first = field_ann(ast, *elems.first()?, ctx)?;
     let uniform = elems
         .iter()
         .skip(1)
         .all(|e| field_ann(ast, *e, ctx).as_deref() == Some(first.as_str()));
-    Some(format!("{}[]", if uniform { first } else { "any".into() }))
+    Some(array::suffix_array(if uniform { first } else { kw::any() }))
 }
 
 /// An object literal's `__inlobj(` annotation, read through
@@ -179,7 +184,7 @@ fn objlit_ann(ast: &Ast, fields: &[(PropKey, super::ExprId)], ctx: &LiftCtx) -> 
                     && !ast.objlit_shorthand_proto_exprs.contains(eid))
         })
     {
-        return Some("any".into());
+        return Some(kw::any());
     }
     // A spread member is a sentinel one step over (`__spread__` /
     // `__spread_omit__:a,b` where the name goes, the source as its
@@ -195,7 +200,7 @@ fn objlit_ann(ast: &Ast, fields: &[(PropKey, super::ExprId)], ctx: &LiftCtx) -> 
         n.as_str()
             .is_some_and(|k| k == "__spread__" || k.starts_with("__spread_omit__:"))
     }) {
-        return Some("any".into());
+        return Some(kw::any());
     }
     let parts: Vec<String> = fields
         .iter()
@@ -209,7 +214,7 @@ fn objlit_ann(ast: &Ast, fields: &[(PropKey, super::ExprId)], ctx: &LiftCtx) -> 
             })
         })
         .collect::<Option<Vec<_>>>()?;
-    Some(format!("__inlobj({})", parts.join("|")))
+    Some(marker::inlobj(&parts))
 }
 
 /// The `R` of a `__cls(P|..)->(R)` / `__fn(P|..)->(R)` annotation.
@@ -218,9 +223,7 @@ fn objlit_ann(ast: &Ast, fields: &[(PropKey, super::ExprId)], ctx: &LiftCtx) -> 
 /// `__cls(__fn(number)->(number))->any` closes its own paren before the
 /// one that matters.
 fn fn_ann_return(ann: &str) -> Option<&str> {
-    let rest = ann
-        .strip_prefix("__cls(")
-        .or_else(|| ann.strip_prefix("__fn("))?;
+    let rest = fnsig::call_params(ann)?;
     let mut depth = 1usize;
     for (i, c) in rest.char_indices() {
         match c {
@@ -322,7 +325,7 @@ fn direct_field_ann(ast: &Ast, init: super::ExprId, ctx: &LiftCtx) -> Option<Str
         // slot type (it matches the `const __cc<N>_C: any` value the
         // ES5 lane itself produces).
         Expr::New { class_name, .. } if ctx.local_classes.contains(class_name) => {
-            return Some("any".into());
+            return Some(kw::any());
         }
         // `new Promise(executor)` is a `Promise<any>`: the bare class
         // name is not a type the field checker resolves (`unknown type
@@ -339,10 +342,10 @@ fn direct_field_ann(ast: &Ast, init: super::ExprId, ctx: &LiftCtx) -> Option<Str
         // channel (`route_non_class_new`), and the name is no type:
         // annotating the field `C` was an `unknown type` at check.
         Expr::New { class_name, .. } if new_target_is_value(ast, class_name, ctx) => {
-            return Some("any".into());
+            return Some(kw::any());
         }
         Expr::New { class_name, .. } => return Some(class_name.clone()),
-        Expr::Ident(n) if n == "undefined" => return Some("any".into()),
+        Expr::Ident(n) if n == "undefined" => return Some(kw::any()),
         // `x as T` says what the local IS; nothing else here could
         // read through the cast, so `const a = (Promise as any).all`
         // fell to the `number` fallback and the first `a.call(…)`
@@ -353,10 +356,10 @@ fn direct_field_ann(ast: &Ast, init: super::ExprId, ctx: &LiftCtx) -> Option<Str
         // untyped slot is `any`, and `number` made the difference
         // observable — a local holding `null` did not compile at all
         // ("field is Number, value is Null").
-        Expr::Null => return Some("any".into()),
+        Expr::Null => return Some(kw::any()),
         // A bigint literal is its own type, like the regex literal
         // below; nothing else answered for it.
-        Expr::BigInt { .. } => return Some("bigint".into()),
+        Expr::BigInt { .. } => return Some(kw::BIGINT.into()),
         Expr::Call { callee, args } => return call_result_ann(ast, *callee, args, ctx),
         Expr::Array(elems) => return array_ann(ast, elems, ctx),
         // `+` is the third place the two halves had to meet. The
@@ -376,8 +379,8 @@ fn direct_field_ann(ast: &Ast, init: super::ExprId, ctx: &LiftCtx) -> Option<Str
         } => {
             let (l, r) = (field_ann(ast, *left, ctx)?, field_ann(ast, *right, ctx)?);
             return match (l.as_str(), r.as_str()) {
-                ("string", _) | (_, "string") => Some("string".into()),
-                ("number", "number") => Some("number".into()),
+                (kw::STRING, _) | (_, kw::STRING) => Some(kw::string()),
+                (kw::NUMBER, kw::NUMBER) => Some(kw::number()),
                 _ => None,
             };
         }
@@ -408,7 +411,7 @@ fn direct_field_ann(ast: &Ast, init: super::ExprId, ctx: &LiftCtx) -> Option<Str
         // which is also why it does NOT try to answer for a typed
         // receiver whose member type it would have to go and look up.
         Expr::Index { obj, .. } | Expr::Member { obj, .. } => {
-            return (field_ann(ast, *obj, ctx)? == "any").then(|| "any".into());
+            return kw::is_any(&field_ann(ast, *obj, ctx)?).then(kw::any);
         }
         _ => return None,
     };
@@ -420,11 +423,7 @@ fn direct_field_ann(ast: &Ast, init: super::ExprId, ctx: &LiftCtx) -> Option<Str
         // `const f = function (...args: any[]) {}` in a machine body
         // typed the field `Function([Array(Any)])` against a closure of
         // `Function([Rest(Any)])` and the assignment failed check.
-        param_anns.push(if p.is_rest {
-            format!("__rest({ann})")
-        } else {
-            ann
-        });
+        param_anns.push(if p.is_rest { marker::rest(&ann) } else { ann });
     }
     // An ASYNC function value the state-machine pass did not move (no
     // await in it) is rewritten by `desugar_async` AFTER this pass —
@@ -435,17 +434,15 @@ fn direct_field_ann(ast: &Ast, init: super::ExprId, ctx: &LiftCtx) -> Option<Str
     // async function's machine: "field is Function([], Number), value
     // is Function([], Promise(Any))").
     let ret = if ast.async_fn_value_exprs.contains(&init) {
-        let declared = return_type.clone().unwrap_or_else(|| "any".into());
-        let inner = declared
-            .strip_prefix("Promise<")
-            .and_then(|r| r.strip_suffix('>'))
+        let declared = return_type.clone().unwrap_or_else(kw::any);
+        let inner = array::generic_args(&declared, "Promise")
             .map(str::to_string)
             .unwrap_or(declared);
         format!("Promise<{inner}>")
     } else {
         match return_type {
             Some(rt) => rt.clone(),
-            None if !super::body_has_value_return(body) => "void".into(),
+            None if !super::body_has_value_return(body) => kw::void(),
             // Seeded, not bare: an arrow in a generator body routinely
             // reads the generator's params and the locals lifted before
             // it (`const f = (n: number) => n + base`), and the bare
@@ -462,7 +459,7 @@ fn direct_field_ann(ast: &Ast, init: super::ExprId, ctx: &LiftCtx) -> Option<Str
             // later `add(3)` said "not callable: type Number".
             None => {
                 super::infer_return_ann_seeded(&ast.exprs, body, params, &ctx.binds, ctx.fn_sigs)
-                    .unwrap_or_else(|| "any".into())
+                    .unwrap_or_else(kw::any)
             }
         }
     };

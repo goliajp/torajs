@@ -83,6 +83,7 @@ use super::desugar_generators_yieldstar_ast::{
     type_error,
 };
 use super::{Ast, BinOp, Expr, ExprId, Stmt};
+use crate::ast::type_ann::kw;
 pub(super) use helpers::inject_yieldstar_helpers;
 
 /// The delegation protocol for the for-of (`is_async`: for-await) loop
@@ -156,7 +157,7 @@ pub(super) fn build_delegation_protocol(
     out.push(Stmt::LetDecl {
         mutable: true,
         name: recv.clone(),
-        type_ann: Some("any".into()),
+        type_ann: Some(kw::any()),
         init: undef1,
         is_var: false,
     });
@@ -164,7 +165,7 @@ pub(super) fn build_delegation_protocol(
     out.push(Stmt::LetDecl {
         mutable: true,
         name: kind.clone(),
-        type_ann: Some("number".into()),
+        type_ann: Some(kw::number()),
         init: zero,
         is_var: false,
     });
@@ -246,7 +247,7 @@ fn delegation_loop_body(ast: &mut Ast, names: &Names) -> Vec<Stmt> {
         let mark = delegate_call(ast, it, callee, recv, kind, am);
         body.push(Stmt::YieldInto {
             var: step.clone(),
-            type_ann: Some("any".into()),
+            type_ann: Some(kw::any()),
             value: mark,
         });
         // if (!(step is object)) throw new TypeError(...)
@@ -342,7 +343,7 @@ fn delegation_loop_body(ast: &mut Ast, names: &Names) -> Vec<Stmt> {
         body: resumed,
         had_catch: true,
         catch_param: Some(err.clone()),
-        catch_type: Some("any".into()),
+        catch_type: Some(kw::any()),
         catch_body: vec![off, set_kind, set_recv],
         finally_body: None,
     });
@@ -368,7 +369,7 @@ fn close_then_type_error(ast: &mut Ast, it: &str, n: usize) -> Vec<Stmt> {
         cond: has_ret,
         then_branch: Box::new(Stmt::Block(vec![Stmt::YieldInto {
             var: awaited,
-            type_ann: Some("any".into()),
+            type_ann: Some(kw::any()),
             value: mark,
         }])),
         else_branch: None,

@@ -26,6 +26,7 @@
 
 use super::desugar_classes_field_redecl::{Redecl, declared_views};
 use super::desugar_classes_super::ClassIndexEntry;
+use crate::ast::type_ann::kw;
 use crate::ast::{Ast, PropKey};
 use std::collections::{HashMap, HashSet};
 
@@ -154,7 +155,7 @@ fn compute_full_fields(
                                 let arg = written
                                     .and_then(|a| a.get(i))
                                     .cloned()
-                                    .unwrap_or_else(|| "any".to_string());
+                                    .unwrap_or_else(kw::any);
                                 (tp.clone(), arg)
                             })
                             .collect();
@@ -237,7 +238,7 @@ fn certainly_not_assignable(parent: &str, own: &str, is_class: impl Fn(&str) -> 
     let mut extra = om.iter().filter(|m| !pm.contains(*m)).peekable();
     extra.peek().is_some()
         && pm.iter().all(|m| PRIMITIVES.contains(m) || is_class(m))
-        && extra.all(|m| *m == "unknown" || PRIMITIVES.contains(m))
+        && extra.all(|m| *m == kw::UNKNOWN || PRIMITIVES.contains(m))
 }
 
 /// Give each field a class inherits the plain optional mark its parent

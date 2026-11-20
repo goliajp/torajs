@@ -58,6 +58,7 @@ use super::desugar_generators_forof_label::{is_loop_tail, label_loop_tail, unlab
 use super::desugar_generators_forof_step::{build_step_decl, symbol_index_expr};
 use super::desugar_generators_sm_rewrite::stmt_contains_yield;
 use super::{Ast, Expr, Stmt};
+use crate::ast::type_ann::{array, kw};
 
 /// One body's rewrite: the loop counter and which suspend spelling
 /// the machine reads for a `for await` step.
@@ -121,7 +122,7 @@ fn rewrite_in_seq(ast: &mut Ast, stmts: &mut [Stmt], cx: &mut Cx) {
                 && *name == src
                 && type_ann.is_none()
             {
-                *type_ann = Some("any".into());
+                *type_ann = Some(kw::any());
             }
         }
         // A for-in's hoisted key snapshot is a `string[]` (the
@@ -141,7 +142,7 @@ fn rewrite_in_seq(ast: &mut Ast, stmts: &mut [Stmt], cx: &mut Cx) {
                 && *name == src
                 && type_ann.is_none()
             {
-                *type_ann = Some("string[]".into());
+                *type_ann = Some(array::suffix_array(kw::string()));
             }
         }
         rewrite_in_stmt(ast, &mut stmts[i], cx);
@@ -298,7 +299,7 @@ pub(super) fn build_manual_protocol(
         pre_decls.push(Stmt::LetDecl {
             mutable: false,
             name: am_name.clone(),
-            type_ann: Some("any".into()),
+            type_ann: Some(kw::any()),
             init: am_probe,
             is_var: false,
         });
@@ -317,7 +318,7 @@ pub(super) fn build_manual_protocol(
         let src_ref = ast.add_expr(Expr::Ident(src_ident.clone()));
         let src_any = ast.add_expr(Expr::As {
             expr: src_ref,
-            ty_ann: "any".into(),
+            ty_ann: kw::any(),
         });
         let async_call = ast.add_expr(Expr::Call {
             callee: am_call,
@@ -343,7 +344,7 @@ pub(super) fn build_manual_protocol(
     let it_decl = Stmt::LetDecl {
         mutable: false,
         name: it_name.clone(),
-        type_ann: Some("any".into()),
+        type_ann: Some(kw::any()),
         init: iter_call,
         is_var: false,
     };
@@ -383,7 +384,7 @@ pub(super) fn build_manual_protocol(
     let var_decl = Stmt::LetDecl {
         mutable: true,
         name: var_name,
-        type_ann: Some("any".into()),
+        type_ann: Some(kw::any()),
         init: var_init,
         is_var: false,
     };
