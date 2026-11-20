@@ -1,4 +1,26 @@
 use std::collections::HashMap;
+use std::hash::{BuildHasherDefault, Hasher};
+
+// 64-bit FNV-1a, the hash tr's dictionary and the C version use
+struct Fnv1a(u64);
+
+impl Default for Fnv1a {
+    fn default() -> Self {
+        Fnv1a(0xcbf2_9ce4_8422_2325)
+    }
+}
+
+impl Hasher for Fnv1a {
+    fn finish(&self) -> u64 {
+        self.0
+    }
+
+    fn write(&mut self, bytes: &[u8]) {
+        for &b in bytes {
+            self.0 = (self.0 ^ b as u64).wrapping_mul(0x0000_0100_0000_01b3);
+        }
+    }
+}
 
 struct Rec {
     key: String,
@@ -18,7 +40,7 @@ fn main() {
         }
     }
     // the keys borrow the records' strings: a lookup allocates nothing
-    let mut counts: HashMap<&str, i64> = HashMap::new();
+    let mut counts: HashMap<&str, i64, BuildHasherDefault<Fnv1a>> = HashMap::default();
     let mut total: i64 = 0;
     for i in 0..n {
         let r = &recs[(i & 63) as usize];
