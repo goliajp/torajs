@@ -194,10 +194,11 @@ pub(crate) fn param_arg_targets(
 /// Whether an annotation is the closure repr of a fn type, optional
 /// or not (`__cls(...)`, `__undef(__cls(...))`).
 pub(crate) fn is_cls_ann(a: &str) -> bool {
-    crate::ast::type_ann::nullish::nullish_marker(a)
-        .map(|(_, r)| r)
-        .unwrap_or(a)
-        .starts_with("__cls(")
+    crate::ast::type_ann::fnsig::is_cls(
+        crate::ast::type_ann::nullish::nullish_marker(a)
+            .map(|(_, r)| r)
+            .unwrap_or(a),
+    )
 }
 
 /// The return annotation of a fn-typed parameter annotation, when it

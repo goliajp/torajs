@@ -9,6 +9,7 @@
 
 use super::BinOp;
 use super::implicit_generics_infer::{is_typevar_ann, unnameable_arith_operand};
+use crate::ast::type_ann::kw;
 
 /// `l` / `r` are the operands' own inferred annotations, resolved by
 /// the caller (they are only consulted by the arms that read them).
@@ -25,7 +26,7 @@ pub(crate) fn binop_ann(
         | BinOp::Eq
         | BinOp::Neq
         | BinOp::LooseEq
-        | BinOp::LooseNeq => Some("boolean".into()),
+        | BinOp::LooseNeq => Some(kw::boolean()),
         // §13.13 — `a && b` IS one of its two operands, never a
         // boolean: `a` when `a` is falsy, `b` otherwise. Claiming
         // `boolean` here put that annotation on the enclosing
@@ -63,7 +64,7 @@ pub(crate) fn binop_ann(
         | BinOp::Shl
         | BinOp::Shr
         | BinOp::UShr => match (l(), r()) {
-            (Some(l), Some(r)) if l == "bigint" || r == "bigint" => (l == r).then_some(l),
+            (Some(l), Some(r)) if l == kw::BIGINT || r == kw::BIGINT => (l == r).then_some(l),
             // An `any` or type-var operand CAN be a BigInt at run
             // time, and then the answer is a BigInt. `+` already
             // declines that pair (its arm reads its operands);
@@ -78,17 +79,17 @@ pub(crate) fn binop_ann(
             // be a BigInt as much as an `any` one; beside a number, a
             // string or a boolean it answers a Number or throws, since
             // a BigInt does not mix (§13.15.3)
-            (Some(k), None) | (None, Some(k)) if never_bigint(&k) => Some("number".into()),
+            (Some(k), None) | (None, Some(k)) if never_bigint(&k) => Some(kw::number()),
             (None, _) | (_, None) => None,
-            _ => Some("number".into()),
+            _ => Some(kw::number()),
         },
         // `+`: string-propagates / num+num=num / TypeVar+num=`any` (else Void).
         BinOp::Add => {
             let (l, r) = (l()?, r()?);
             match (l.as_str(), r.as_str()) {
-                ("string", _) | (_, "string") => Some("string".into()),
-                ("number", "number") => Some("number".into()),
-                (a, "number") | ("number", a) if is_typevar_ann(a) => Some("any".into()),
+                (kw::STRING, _) | (_, kw::STRING) => Some(kw::string()),
+                (kw::NUMBER, kw::NUMBER) => Some(kw::number()),
+                (a, kw::NUMBER) | (kw::NUMBER, a) if is_typevar_ann(a) => Some(kw::any()),
                 _ => None,
             }
         }
@@ -97,5 +98,5 @@ pub(crate) fn binop_ann(
 
 /// A value whose numeric conversion is never a BigInt.
 fn never_bigint(ann: &str) -> bool {
-    matches!(ann, "number" | "string" | "boolean")
+    matches!(ann, kw::NUMBER | kw::STRING | kw::BOOLEAN)
 }

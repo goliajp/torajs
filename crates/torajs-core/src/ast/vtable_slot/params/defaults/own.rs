@@ -50,6 +50,7 @@ use super::super::super::super::apply_args_materialize as materialize;
 use super::super::super::super::{Ast, Expr, ExprId, GEN_METHOD_PREFIX, Param, Stmt};
 use super::super::split_rest;
 use crate::ast::arguments_object_walkers::body_has_any_arguments_touch;
+use crate::ast::type_ann::kw;
 use bind::{Binds, build_row};
 use pad::{arrival, stubs_by_method};
 
@@ -256,7 +257,7 @@ fn same_ann(a: &Param, b: &Param) -> bool {
 /// The carrier's spelling: an optional parameter of the declared type.
 fn carrier_ann(t: &str) -> String {
     match t.trim() {
-        "any" => "any".to_string(),
+        kw::ANY => kw::any(),
         t => crate::ast::type_ann::nullish::add_nullish(t, crate::check::Nullish::Undefined),
     }
 }

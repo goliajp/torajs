@@ -23,6 +23,7 @@
 //! recorded. Callers gate on `is_var: false` and the named-fn-refs
 //! set themselves; this fn judges the init SHAPE only.
 
+use crate::ast::type_ann::fnsig;
 use crate::ast::{Ast, Expr, ExprId};
 use crate::ast_refs::lifted_closure_fn_canon;
 
@@ -253,7 +254,7 @@ fn slot_safe(ast: &Ast, e: ExprId, hops: u8) -> bool {
         // `__inlobj` + `__mth` arm carries them. Variadic sigs stay
         // out — their boxed-dual routing is a fn-local table.
         Expr::Closure { fn_name, .. } => {
-            lifted_closure_fn_canon(ast, fn_name).is_some_and(|c| !c.contains("__rest("))
+            lifted_closure_fn_canon(ast, fn_name).is_some_and(|c| !fnsig::has_rest(&c))
         }
         // Rotation 592 — a member that NAMES a lifted-closure
         // binding (`{ f: k }`, `[k]`) holds the same value the
@@ -268,7 +269,7 @@ fn slot_safe(ast: &Ast, e: ExprId, hops: u8) -> bool {
         // (a primitive alias) still admits through the fall-back —
         // this arm only widens.
         Expr::Ident(_) => {
-            crate::ast_refs::closure_alias_fn_canon(ast, e).is_some_and(|c| !c.contains("__rest("))
+            crate::ast_refs::closure_alias_fn_canon(ast, e).is_some_and(|c| !fnsig::has_rest(&c))
                 || crate::ast_refs::infer_toplevel_slot_shape(ast, e).is_some()
                 || names_heap_literal(ast, e, hops)
         }

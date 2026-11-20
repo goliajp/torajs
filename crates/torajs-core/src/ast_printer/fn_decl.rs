@@ -1,6 +1,7 @@
 //! The `Stmt::FnDecl` arm of [`super::print_stmt`].
 
 use super::{fmt_params, fmt_type_params, print_stmt};
+use crate::ast::type_ann::kw;
 use crate::ast::{Ast, Param, Stmt};
 
 /// `Stmt::FnDecl` arm — header line (name + type params + params +
@@ -17,7 +18,7 @@ pub(super) fn print_fn_decl(
     body: &[Stmt],
     indent: usize,
 ) {
-    let ret = return_type.clone().unwrap_or_else(|| "void".into());
+    let ret = return_type.clone().unwrap_or_else(kw::void);
     println!(
         "{pad}FnDecl {name}{}({}): {ret}",
         fmt_type_params(type_params),

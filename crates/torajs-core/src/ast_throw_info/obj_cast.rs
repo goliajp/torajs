@@ -6,6 +6,7 @@
 //! from the source, erring towards "may raise".
 
 use super::alias_ann::elem_ann;
+use crate::ast::type_ann::marker;
 use crate::ast::type_ann::nullish::strip_nullish;
 use crate::ast::{Ast, Expr, ExprId, Stmt};
 use crate::check::Type;
@@ -30,7 +31,7 @@ pub(crate) fn object_ann(ast: &Ast, ann: &str) -> bool {
 pub(crate) fn cast_binding_ann(ast: &Ast, ann: &str) -> bool {
     let base = strip_nullish(ann).trim();
     object_ann(ast, base)
-        || (base.starts_with("__inlobj(") && base != "__inlobj()")
+        || (marker::is_inlobj(base) && !marker::is_empty_inlobj(base))
         || elem_ann(ast, base).is_some()
 }
 
@@ -173,7 +174,7 @@ pub(crate) fn returns_any_into_obj(
 ) -> bool {
     let written_shape = |r: &str| {
         let base = strip_nullish(r).trim();
-        base.starts_with("__inlobj(") && base != "__inlobj()" && ast.fn_ret_written(name, span)
+        marker::is_inlobj(base) && !marker::is_empty_inlobj(base) && ast.fn_ret_written(name, span)
     };
     let arr = ret.is_some_and(|r| elem_ann(ast, r).is_some());
     if !arr

@@ -15,8 +15,8 @@
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode, Stdio};
 
-use crate::cmd_build_link_config::build_link_config;
 use crate::cmd_build_lower::{Front, lower_to_ssa};
+use crate::cmd_build_world::World;
 use crate::runtime_image::TORAJS_RUNTIME_IMAGE;
 use crate::util::rand_suffix;
 use torajs_codegen::isa::{Arm64, Isa};
@@ -203,13 +203,16 @@ fn link_binary(
     // stripped, so a run copies, relocates and signs only what the
     // program reaches; runtime member symbols are not written (crash
     // triage builds with `tr build --no-strip`)
-    let cfg = build_link_config::<MachO, Arm64>(
+    let world = World::Archives {
+        image: TORAJS_RUNTIME_IMAGE,
+        dead_strip: true,
+        deny,
+    };
+    let cfg = torajs_unit_build::back::link_config::link_config::<MachO, Arm64, _>(
         MachO::ARM64,
         ssa_module,
-        TORAJS_RUNTIME_IMAGE,
+        &world,
         true,
-        true,
-        deny,
     );
 
     let bytes = match MachO::link_for_exit(cfg) {

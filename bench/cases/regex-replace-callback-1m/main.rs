@@ -43,7 +43,7 @@ fn find(s: &[u8], from: usize) -> Option<Match> {
 }
 
 fn replacer(k: &str, v: &str) -> String {
-    let mut r = String::new();
+    let mut r = String::with_capacity(v.len() + 1 + k.len());
     r.push_str(v);
     r.push(':');
     r.push_str(k);
@@ -91,12 +91,12 @@ fn main() {
     let mut total: i64 = 0;
     for i in 0..n {
         let line = &lines[i & 1023];
-        let mut out = String::new();
+        // the captures borrow the line; only the replacer's result is a new
+        // string, as with a closure handed to a regex library's replace_all
+        let mut out = String::with_capacity(line.len());
         let mut last = 0;
         while let Some(m) = find(line.as_bytes(), last) {
-            let key = String::from(&line[m.index..m.key_end]);
-            let value = String::from(&line[m.key_end + 1..m.end]);
-            let rep = replacer(&key, &value);
+            let rep = replacer(&line[m.index..m.key_end], &line[m.key_end + 1..m.end]);
             out.push_str(&line[last..m.index]);
             out.push_str(&rep);
             last = m.end;

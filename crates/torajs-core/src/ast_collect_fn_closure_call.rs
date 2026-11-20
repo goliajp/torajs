@@ -4,6 +4,7 @@
 //! 500-line hard limit (the other expr arms + walk_expr stay there;
 //! `ast_collect_fn_closure.rs`'s module doc lists every axis).
 
+use crate::ast::type_ann::{fnsig, kw, marker};
 use crate::ast::{Expr, ExprId, is_fn_like_ann};
 use crate::ast_collect_fn_closure::FnToClosureCollector;
 use std::collections::HashSet;
@@ -42,7 +43,7 @@ impl<'a> FnToClosureCollector<'a> {
         for (i, &arg) in args.iter().enumerate() {
             let unannotated = anns
                 .get(i)
-                .is_none_or(|a| a.is_none() || a.as_deref() == Some("any"));
+                .is_none_or(|a| a.is_none() || a.as_deref().is_some_and(kw::is_any));
             if unannotated {
                 self.try_mark(arg);
             }
@@ -74,9 +75,9 @@ impl<'a> FnToClosureCollector<'a> {
                     // and can't take a raw FnSig.
                     None => true,
                     Some(a) => {
-                        a.trim() == "any"
+                        kw::is_any(a.trim())
                             || union_slot(self.union_aliases, a)
-                            || (is_fn_like_ann(a) && a.contains("__rest("))
+                            || (is_fn_like_ann(a) && fnsig::has_rest(a))
                             // Generic-param axis: a param annotated
                             // with one of the callee's own TypeVars
                             // (`sameValue<T>(actual: T, expected: T)`)
@@ -446,5 +447,5 @@ impl<'a> FnToClosureCollector<'a> {
 pub(crate) fn union_slot(union_aliases: &HashSet<String>, ann: &str) -> bool {
     let ann = ann.trim();
     let head = ann.split_once('<').map_or(ann, |(h, _)| h);
-    ann.starts_with("__union(") || (!union_aliases.is_empty() && union_aliases.contains(head))
+    marker::is_union(ann) || (!union_aliases.is_empty() && union_aliases.contains(head))
 }

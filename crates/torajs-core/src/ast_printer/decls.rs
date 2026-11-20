@@ -3,6 +3,7 @@
 //! members) took it past the 500-line file limit (rotation 562).
 
 use super::{fmt_params, print_stmt};
+use crate::ast::type_ann::kw;
 use crate::ast::{Ast, PropKey};
 
 /// `name: ann, …` for a declared field list (keys print lossily —
@@ -42,7 +43,7 @@ pub(super) fn print_class_decl(
         }
     }
     for m in methods {
-        let ret = m.return_type.clone().unwrap_or_else(|| "void".into());
+        let ret = m.return_type.clone().unwrap_or_else(kw::void);
         println!(
             "{pad}  method {}({}): {ret}",
             m.name.lossy(),

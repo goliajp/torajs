@@ -11,6 +11,7 @@
 //! (`any`), as one between different types does.
 
 use super::AstExprsView;
+use crate::ast::type_ann::{fnsig, kw};
 use crate::ast::{BinOp, Expr, ExprId};
 
 /// The annotation of the conditional `eid`; `recur` names an operand.
@@ -46,10 +47,11 @@ pub(super) fn ternary_ann(
     // a choice between two function values holds a closure cell on
     // either side, which the bare-function spelling `__fn(` would
     // misname; the sniff has no closure spelling for it
-    let bare_fn = crate::ast::type_ann::nullish::nullish_marker(&a)
-        .map(|(_, r)| r)
-        .unwrap_or(&a)
-        .starts_with("__fn(");
+    let bare_fn = fnsig::is_bare_fn(
+        crate::ast::type_ann::nullish::nullish_marker(&a)
+            .map(|(_, r)| r)
+            .unwrap_or(&a),
+    );
     // the members a nullish marker admits do not set the two sides apart
     if a == b && !bare_fn {
         Some(a)
@@ -59,7 +61,7 @@ pub(super) fn ternary_ann(
     {
         Some(crate::ast::type_ann::nullish::nullish_key(&a))
     } else {
-        Some("any".into())
+        Some(kw::any())
     }
 }
 

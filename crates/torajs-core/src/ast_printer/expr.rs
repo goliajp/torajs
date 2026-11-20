@@ -3,6 +3,7 @@
 //! 500-line file limit. Mutually recursive with `print_stmt`;
 //! the shared `fmt_params` helper lives in the parent module.
 
+use crate::ast::type_ann::kw;
 use crate::ast::{Ast, Expr, ExprId};
 
 use super::{fmt_params, print_stmt};
@@ -81,7 +82,7 @@ pub(crate) fn print_expr(ast: &Ast, id: ExprId, indent: usize) {
             return_type,
             body,
         } => {
-            let ret = return_type.clone().unwrap_or_else(|| "void".into());
+            let ret = return_type.clone().unwrap_or_else(kw::void);
             println!("{pad}ArrowFn ({}) -> {ret}", fmt_params(params));
             for s in body {
                 print_stmt(ast, s, indent + 1);

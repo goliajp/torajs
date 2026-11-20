@@ -176,15 +176,41 @@ fn find(s: &str) -> Option<(usize, usize)> {
     None
 }
 
+// decimal digits written right to left into a stack buffer
+fn push_int(out: &mut String, v: i64) {
+    let mut buf = [0u8; 20];
+    let mut pos = buf.len();
+    let mut u = v.unsigned_abs();
+    loop {
+        pos -= 1;
+        buf[pos] = b'0' + (u % 10) as u8;
+        u /= 10;
+        if u == 0 {
+            break;
+        }
+    }
+    if v < 0 {
+        out.push('-');
+    }
+    for &d in &buf[pos..] {
+        out.push(d as char);
+    }
+}
+
 fn main() {
     let mut args = std::env::args().skip(1);
     let mut total: i64 = 0;
     let n: i64 = args.next().unwrap().parse().unwrap();
     let word = args.next().unwrap();
     for i in 0..n {
-        let s = format!("  {} слово  {}", word, i);
+        let mut s = String::with_capacity(word.len() + 32);
+        s.push_str("  ");
+        s.push_str(&word);
+        s.push_str(" слово  ");
+        push_int(&mut s, i);
         if let Some((a, b)) = find(&s) {
-            let m0 = s[a..b].to_string();
+            // the match borrows the haystack instead of copying it
+            let m0 = &s[a..b];
             // a JS string is a sequence of UTF-16 code units
             total += m0.encode_utf16().map(i64::from).sum::<i64>();
         }

@@ -4,6 +4,7 @@
 use super::super::super::super::super::apply_args_materialize as materialize;
 use super::super::super::super::super::{Ast, Expr, ExprId, Param, Stmt};
 use super::{RowEdit, RowMoves, carrier_ann};
+use crate::ast::type_ann::kw;
 use crate::parser::param_optional_default::implicit_optional_default;
 
 /// What one row's moved parameter binds at the head of its body.
@@ -39,10 +40,8 @@ pub(super) fn build_row(ast: &mut Ast, moves: RowMoves) -> RowEdit {
     let mut twin: Vec<Stmt> = Vec::new();
     let mut held = Vec::new();
     for (pi, mut p, binds) in moves {
-        let ann = p.type_ann.clone().filter(|t| t.trim() != "any");
-        let spelled = ann
-            .as_deref()
-            .map_or_else(|| "any".to_string(), carrier_ann);
+        let ann = p.type_ann.clone().filter(|t| !kw::is_any(t.trim()));
+        let spelled = ann.as_deref().map_or_else(kw::any, carrier_ann);
         // a required parameter stays one: it counts toward the
         // method's `length` (the parameters before the first default
         // or rest)
@@ -69,7 +68,7 @@ pub(super) fn build_row(ast: &mut Ast, moves: RowMoves) -> RowEdit {
                 let read = ast.add_expr(Expr::Ident(p.name.clone()));
                 *init = ast.add_expr(Expr::As {
                     expr: read,
-                    ty_ann: "any".to_string(),
+                    ty_ann: kw::any(),
                 });
                 held.push(p.name.clone());
             }

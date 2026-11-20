@@ -8,13 +8,14 @@
 
 use std::process::ExitCode;
 
-use crate::cmd_build_link_config::build_link_config;
+use crate::cmd_build_world::World;
 use torajs_codegen::isa::{self, Arm64, X86_64Win64};
 use torajs_core::modules::test_patterns::TestPatterns;
 use torajs_link::format::{Elf64, ElfMachine, MachO, MachOCpu, ObjectFormat, Pe};
 use torajs_link::phase_timer::PhaseTimer;
 use torajs_target::{CapabilitySet, Format, Isa, Target, TargetError};
 use torajs_unit_build::back::glue::Glue;
+use torajs_unit_build::back::link_config::link_config;
 
 use crate::cmd_build_lower::{Front, lower_to_ssa};
 
@@ -239,7 +240,12 @@ fn build<F: ObjectFormat, I: isa::Complete + Glue>(
     torajs_unit_build::back::prune::prune_after_egraph(&mut ssa_module);
     t.tick("post_egraph_prune");
 
-    let cfg = build_link_config::<F, I>(format, &ssa_module, image, true, !no_strip, deny);
+    let world = World::Archives {
+        image,
+        dead_strip: true,
+        deny,
+    };
+    let cfg = link_config::<F, I, _>(format, &ssa_module, &world, !no_strip);
     t.tick("build_link_config");
 
     let bytes = match F::link_for_exit(cfg) {

@@ -19,6 +19,7 @@
 mod casts;
 
 use super::nullish::{ANY, Form, UNDEF, diverges};
+use crate::ast::type_ann::kw;
 use crate::ast::{Ast, Expr, ExprId, Param, Stmt};
 use crate::num_width::WidthTable;
 use std::collections::{HashMap, HashSet};
@@ -86,7 +87,7 @@ impl<'a> Scan<'a> {
             if ann.is_some_and(crate::ast::type_ann::nullish::is_nullish_marker) {
                 nullish.insert(p.name.clone(), ANY);
             } else if widths.param_takes_undef_sentinel(name, &p.name)
-                || (view_twin && ann == Some("string"))
+                || (view_twin && ann == Some(kw::STRING))
             {
                 nullish.insert(p.name.clone(), UNDEF);
             }
@@ -187,7 +188,7 @@ impl<'a> Scan<'a> {
         if type_ann.is_some_and(crate::ast::type_ann::nullish::is_nullish_marker) {
             f |= ANY;
         }
-        if type_ann == Some("string")
+        if type_ann == Some(kw::STRING)
             && matches!(self.expr_types.get(&init), Some(crate::check::Type::Any))
         {
             f |= ANY;

@@ -1,6 +1,7 @@
 //! The class spelling an un-annotated `new` init registers under: the
 //! user class's own name, or the builtin collection's.
 
+use crate::ast::type_ann::{array, kw};
 use crate::ast::{Ast, Expr, ExprId, Stmt};
 
 /// The class spelling of an un-annotated `new C(...)` init — the
@@ -79,7 +80,7 @@ pub fn collection_new_ann(ast: &Ast, init: ExprId) -> Option<String> {
     // A proxy impersonates its target, so the checker types `new
     // Proxy(…)` `any` and there is no `Proxy` instance type to spell.
     if class_name == "Proxy" {
-        return Some("any".to_string());
+        return Some(kw::any());
     }
     // Each typed array (the §23.2 constructors plus Float16Array)
     // spells its own type, like the collections and buffers do: the
@@ -102,6 +103,6 @@ pub fn collection_new_ann(ast: &Ast, init: ExprId) -> Option<String> {
     Some(if type_args.is_empty() {
         class_name.clone()
     } else {
-        format!("{class_name}<{}>", type_args.join("|"))
+        array::generic(class_name, type_args)
     })
 }

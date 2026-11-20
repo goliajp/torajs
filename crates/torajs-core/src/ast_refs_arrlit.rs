@@ -9,6 +9,7 @@
 //! slots cannot drift — and the interned Arr layout unifies with an
 //! equivalent written annotation.
 
+use crate::ast::type_ann::{array, kw};
 use crate::ast::{Ast, Expr, ExprId};
 
 /// `None` — keeping the binding main-local — for any non-literal
@@ -31,7 +32,7 @@ pub(crate) fn arrlit_literal_elem_ann(ast: &Ast, init: ExprId) -> Option<String>
         return None;
     };
     if elems.is_empty() {
-        return Some("any[]".to_string());
+        return Some(kw::any_array());
     }
     if let Some(ann) = arrlit_elem_ann_nonempty(ast, init) {
         return Some(ann);
@@ -55,7 +56,7 @@ pub(crate) fn arrlit_literal_elem_ann(ast: &Ast, init: ExprId) -> Option<String>
         matches!(ast.get_expr(*e), Expr::Elision)
             || crate::ast_refs_any_promote::any_slot_safe_value(ast, *e)
     }) {
-        return Some("any[]".to_string());
+        return Some(kw::any_array());
     }
     None
 }
@@ -76,11 +77,11 @@ fn arrlit_elem_ann_nonempty(ast: &Ast, init: ExprId) -> Option<String> {
             Expr::Number(n) => if n.fract() != 0.0 || n.abs() >= 9.223372036854776e18 {
                 "f64"
             } else {
-                "number"
+                kw::NUMBER
             }
             .to_string(),
-            Expr::String(_) => "string".to_string(),
-            Expr::Bool(_) => "boolean".to_string(),
+            Expr::String(_) => kw::string(),
+            Expr::Bool(_) => kw::boolean(),
             Expr::Array(_) => arrlit_elem_ann_nonempty(ast, *e)?,
             _ => return None,
         };
@@ -90,7 +91,7 @@ fn arrlit_elem_ann_nonempty(ast: &Ast, init: ExprId) -> Option<String> {
             Some(prev) => unify_number_width(&prev, &ann)?,
         });
     }
-    Some(format!("{}[]", elem_ann?))
+    Some(array::suffix_array(elem_ann?))
 }
 
 /// `number`/`f64` unify to the wide spelling when their nesting

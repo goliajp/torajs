@@ -8,6 +8,7 @@ mod cb_ret;
 pub(crate) mod object_type_seeds;
 
 use super::{AstExprsView, Expr, ExprId, Param, infer_expr_ann_with};
+use crate::ast::type_ann::{array, kw, marker};
 use object_type_seeds::object_type_key;
 
 /// Type of `callee(args)` — see [`infer_expr_ann_with`].
@@ -30,31 +31,31 @@ pub(super) fn infer_call_ann(
         // (the mono body then hands unboxed garbage back
         // through an any ret).
         if n == "__torajs_in_op" || n == "__torajs_priv_in_op" {
-            return Some("boolean".to_string());
+            return Some(kw::boolean());
         }
         return fn_sigs.get(n).cloned();
     }
     if let Expr::Member { obj, name } = c {
         let r = recur(*obj)?;
-        let elem = r.strip_suffix("[]");
+        let elem = array::suffix_array_elem(&r);
         let ret: &str = match (r.as_str(), elem, name.as_str()) {
             (
-                "string",
+                kw::STRING,
                 _,
                 "toUpperCase" | "toLowerCase" | "trim" | "trimStart" | "trimEnd" | "slice"
                 | "substring" | "repeat" | "concat" | "replace" | "replaceAll" | "padStart"
                 | "padEnd" | "at" | "charAt",
-            ) => "string",
-            ("string", _, "startsWith" | "endsWith" | "includes") => "boolean",
-            ("string", _, "indexOf" | "lastIndexOf" | "charCodeAt") => "number",
+            ) => kw::STRING,
+            (kw::STRING, _, "startsWith" | "endsWith" | "includes") => kw::BOOLEAN,
+            (kw::STRING, _, "indexOf" | "lastIndexOf" | "charCodeAt") => kw::NUMBER,
             // RFC 20260705 chunk 557 — conversion methods on known
             // primitive/array receivers (`j.toString()` inside a
             // string-concat chain bailed the whole sniff → Void).
             // Receivers whose ann we can't resolve still bail —
             // user classes may override toString with another shape.
-            ("number" | "boolean" | "string", _, "toString" | "toLocaleString") => "string",
-            ("number", _, "toFixed" | "toPrecision" | "toExponential") => "string",
-            (_, Some(_), "toString" | "toLocaleString") => "string",
+            (kw::NUMBER | kw::BOOLEAN | kw::STRING, _, "toString" | "toLocaleString") => kw::STRING,
+            (kw::NUMBER, _, "toFixed" | "toPrecision" | "toExponential") => kw::STRING,
+            (_, Some(_), "toString" | "toLocaleString") => kw::STRING,
             (_, Some(e), "pop" | "shift" | "at" | "find" | "findLast") => e,
             // 403-01 — a map/flatMap result element is the
             // CALLBACK's return (doc on the sibling); an
@@ -69,9 +70,9 @@ pub(super) fn infer_call_ann(
             (_, Some(_), "slice" | "reverse" | "sort" | "concat" | "fill" | "filter" | "flat") => {
                 &r
             }
-            (_, Some(_), "every" | "some" | "includes") => "boolean",
-            (_, Some(_), "indexOf" | "lastIndexOf" | "findIndex" | "findLastIndex") => "number",
-            (_, Some(_), "join") => "string",
+            (_, Some(_), "every" | "some" | "includes") => kw::BOOLEAN,
+            (_, Some(_), "indexOf" | "lastIndexOf" | "findIndex" | "findLastIndex") => kw::NUMBER,
+            (_, Some(_), "join") => kw::STRING,
             // `reduce` / `reduceRight` answer the accumulator: with a
             // seed that is the third overload's `U` (sibling doc),
             // without one the element type `T`.
@@ -104,17 +105,17 @@ pub(super) fn field_ann(
     field: &str,
     binds: &std::collections::HashMap<String, String>,
 ) -> Option<String> {
-    let row = if recv.starts_with("__inlobj(") {
+    let row = if marker::is_inlobj(recv) {
         recv
     } else {
         binds.get(&object_type_key(recv))?
     };
     let ann = crate::ast_collect_fn_closure_init::parse_inlobj_field_anns(row)?.remove(field)?;
-    let value = |t: &str| matches!(t, "number" | "string" | "boolean" | "bigint");
-    let elem = ann.strip_suffix("[]");
+    let value = |t: &str| matches!(t, kw::NUMBER | kw::STRING | kw::BOOLEAN | kw::BIGINT);
+    let elem = array::suffix_array_elem(&ann);
     (value(&ann)
         || elem.is_some_and(value)
-        || ann.starts_with("__inlobj(")
+        || marker::is_inlobj(&ann)
         || binds.contains_key(&object_type_key(&ann)))
     .then_some(ann)
 }

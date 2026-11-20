@@ -1,8 +1,8 @@
 //! The guarded stubs a program linked against the runtime archive
 //! carries: each shadows a runtime member while its guard says the
 //! program cannot reach it (`torajs_link::link_config::GuardedStub`).
-//! Moved from `cmd_build_link_config.rs`; the prelinked image has none
-//! to shadow, so only the archive link asks.
+//! The prelinked image has none to shadow, so only the archive link
+//! asks.
 
 use torajs_core::ssa::{InstKind, Module, Operand};
 use torajs_link::format::ObjectFormat;

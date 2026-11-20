@@ -1,6 +1,7 @@
 //! Answering the queries in one annotation from the bindings in view.
 
 use super::{TYPE_QUERY, Value, Values};
+use crate::ast::type_ann::kw;
 
 const INSTANCE_TYPE: &str = "InstanceType<";
 
@@ -25,7 +26,7 @@ impl Values {
         self.rewrite_within(ann, depth, MAX_ANSWER, ok)
             .unwrap_or_else(|| {
                 *ok = false;
-                "any".to_string()
+                kw::any()
             })
     }
 
@@ -51,14 +52,14 @@ impl Values {
             }
             out.push_str(head);
             match v {
-                Some(Value::Class) => out.push_str("any"),
+                Some(Value::Class) => out.push_str(kw::ANY),
                 Some(Value::Ann(a)) if depth < 8 => {
                     let left = room.checked_sub(out.len())?;
                     out.push_str(&self.rewrite_within(a, depth + 1, left, ok)?);
                 }
                 _ => {
                     *ok = false;
-                    out.push_str("any");
+                    out.push_str(kw::ANY);
                 }
             }
             rest = tail;

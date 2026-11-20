@@ -48,3 +48,42 @@ fn an_annotation_it_cannot_write_back_leaves_the_file_unchanged() {
     );
     assert!(!stderr.contains("__"), "{stderr}");
 }
+
+#[test]
+fn an_async_function_leaves_the_file_unchanged() {
+    let src = "let a = 1\nasync function f() {\n  return a\n}\nf()\n";
+    let (out, after) = fmt_write("async", src);
+    let stderr = String::from_utf8(out.stderr).unwrap();
+    assert_eq!(out.status.code(), Some(1), "{stderr}");
+    assert_eq!(after, src);
+    assert!(
+        stderr.contains("2:1") && stderr.contains("rewritten statement"),
+        "{stderr}"
+    );
+}
+
+#[test]
+fn a_template_with_a_substitution_leaves_the_file_unchanged() {
+    let src = "let i = 1\nlet s = String(i)\nconsole.log(`a${i}b`, s)\n";
+    let (out, after) = fmt_write("template", src);
+    let stderr = String::from_utf8(out.stderr).unwrap();
+    assert_eq!(out.status.code(), Some(1), "{stderr}");
+    assert_eq!(after, src);
+    assert!(
+        stderr.contains("3:1") && stderr.contains("rewritten statement"),
+        "{stderr}"
+    );
+}
+
+#[test]
+fn a_logical_assignment_is_written_with_its_parentheses() {
+    let src = "let x: any = null\nx ??= 1\nlet o: any = { y: null }\no.y ??= 2\n\
+               let z: any = 0\nz ||= 1\nz &&= 2\n";
+    let (out, after) = fmt_write("logical", src);
+    assert_eq!(out.status.code(), Some(0), "{out:?}");
+    assert_eq!(
+        after,
+        "let x: any = null\nx ?? (x = 1)\nlet o: any = { y: null }\no.y ?? (o.y = 2)\n\
+         let z: any = 0\nz || (z = 1)\nz && (z = 2)\n"
+    );
+}

@@ -49,9 +49,20 @@ pub(crate) fn is_cls(a: &str) -> bool {
     a.starts_with("__cls(")
 }
 
+/// Does `a` open with the method fn marker `__mth(`? A nullish wrapper
+/// is not looked through.
+pub(crate) fn is_mth(a: &str) -> bool {
+    a.starts_with("__mth(")
+}
+
 /// Does a rest slot `__rest(` appear anywhere in `a`, at any depth?
 pub(crate) fn has_rest(a: &str) -> bool {
     a.contains("__rest(")
+}
+
+/// The text past an opening `__fn(` marker; `__cls(` does not answer.
+pub(crate) fn bare_fn_params(a: &str) -> Option<&str> {
+    a.strip_prefix("__fn(")
 }
 
 /// The text past an opening `__fn(` or `__cls(` marker.
@@ -122,12 +133,18 @@ mod tests {
         assert!(is_cls("__cls(number)->(any)"));
         assert!(!is_cls("__null(__cls()->(any))"));
         assert!(!is_cls("__fn()->(any)"));
+        assert!(is_mth("__mth(number)->(any)"));
+        assert!(!is_mth(" __mth()->(any)"));
+        assert!(!is_mth("__fn()->(any)"));
         assert!(has_rest("__fn(__rest(number[]))->(void)"));
         assert!(!has_rest("__fn(number)->(void)"));
         assert_eq!(call_params("__fn(a|b)->(c)"), Some("a|b)->(c)"));
         assert_eq!(call_params("__cls()->(c)"), Some(")->(c)"));
         assert_eq!(call_params("__mth()->(c)"), None);
         assert_eq!(call_params(" __fn()->(c)"), None);
+        assert_eq!(bare_fn_params("__fn(a|b)->(c)"), Some("a|b)->(c)"));
+        assert_eq!(bare_fn_params("__cls()->(c)"), None);
+        assert_eq!(bare_fn_params(" __fn()->(c)"), None);
     }
 
     #[test]

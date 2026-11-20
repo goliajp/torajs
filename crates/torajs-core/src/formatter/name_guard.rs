@@ -39,7 +39,7 @@ impl<'a> SourceNames<'a> {
 /// Every identifier and keyword among `toks`, template substitutions
 /// included: an identifier by its name with escapes resolved, a
 /// keyword as `text` spells it.
-fn token_words<'t>(text: &'t str, toks: &'t [Spanned], f: &mut impl FnMut(&'t str)) {
+pub(super) fn token_words<'t>(text: &'t str, toks: &'t [Spanned], f: &mut impl FnMut(&'t str)) {
     for t in toks {
         match &t.token {
             Token::Ident(n)

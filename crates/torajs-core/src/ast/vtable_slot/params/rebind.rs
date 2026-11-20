@@ -32,6 +32,7 @@
 
 use super::super::super::{Ast, Expr, Param, Stmt};
 use super::SlotShape;
+use crate::ast::type_ann::kw;
 
 /// One declaration's parameters rewritten to the joined shape, and
 /// the names the tail begins in front of.
@@ -62,7 +63,7 @@ pub(super) fn rebuild(have: &[Param], shape: &SlotShape) -> Option<RowShape> {
             }
             None => out.push(Param {
                 name: format!("__slotpad{i}"),
-                type_ann: Some("any".to_string()),
+                type_ann: Some(kw::any()),
                 default: None,
                 is_rest: false,
             }),
@@ -118,7 +119,7 @@ pub(super) fn rebind_stmts(ast: &mut Ast, names: &[String]) -> Vec<Stmt> {
             Stmt::LetDecl {
                 mutable: true,
                 name: name.clone(),
-                type_ann: Some("any".to_string()),
+                type_ann: Some(kw::any()),
                 init,
                 is_var: false,
             }

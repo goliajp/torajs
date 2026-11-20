@@ -17,6 +17,7 @@
 
 use std::collections::HashSet;
 
+use crate::ast::type_ann::{array, fnsig, kw};
 use crate::ast::{Stmt, is_fn_like_ann};
 
 /// Collect every `let`/`const`/`var` binding name carrying an `any`
@@ -30,7 +31,7 @@ pub(crate) fn collect_any_bindings(stmts: &[Stmt], out: &mut HashSet<String>) {
     // left `var x; x = foo;` panicking at box_to_any while
     // `var x = foo` (knife 3) and `let x: any; x = foo` both worked.
     walk_bindings(stmts, &mut |name, ann, _, is_var| {
-        if is_var || ann.is_some_and(|a| a.trim() == "any") {
+        if is_var || ann.is_some_and(|a| kw::is_any(a.trim())) {
             out.insert(name.to_string());
         }
     });
@@ -72,14 +73,12 @@ pub(crate) fn collect_fn_arr_bindings(stmts: &[Stmt], out: &mut HashSet<String>)
 /// answered for `any` instead of for a function type.
 fn is_any_arr_ann(s: &str) -> bool {
     let t = s.trim();
-    if let Some(rest) = t.strip_suffix("[]") {
-        return rest.trim() == "any";
+    if let Some(rest) = array::suffix_array_elem(t) {
+        return kw::is_any(rest.trim());
     }
-    for head in ["Array<", "ReadonlyArray<", "Iterable<"] {
-        if let Some(rest) = t.strip_prefix(head)
-            && t.ends_with('>')
-        {
-            return rest[..rest.len() - 1].trim() == "any";
+    for head in ["Array", "ReadonlyArray", "Iterable"] {
+        if let Some(inner) = array::generic_args(t, head) {
+            return kw::is_any(inner.trim());
         }
     }
     false
@@ -91,7 +90,7 @@ fn is_any_arr_ann(s: &str) -> bool {
 /// `cb = top_fn` assign escaped the wrap). Variadic anns keep their
 /// boxed-dual route.
 pub(crate) fn collect_fn_ann_bindings(stmts: &[Stmt], out: &mut HashSet<String>) {
-    collect_bindings_matching(stmts, &|a| is_fn_like_ann(a) && !a.contains("__rest("), out);
+    collect_bindings_matching(stmts, &|a| is_fn_like_ann(a) && !fnsig::has_rest(a), out);
 }
 
 /// RFC 20260729-fn-value-any V1b — UN-annotated binding names whose

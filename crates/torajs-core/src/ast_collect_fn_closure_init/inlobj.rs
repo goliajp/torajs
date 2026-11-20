@@ -27,7 +27,7 @@ pub(crate) fn inlobj_fields(ann: &str) -> Option<Vec<(String, bool, String)>> {
         .map(|(_, r)| r)
         .and_then(|r| r.strip_suffix(')'))
         .unwrap_or(t);
-    let body = t.strip_prefix("__inlobj(")?.strip_suffix(')')?;
+    let body = crate::ast::type_ann::marker::inlobj_body(t)?;
     let mut out = Vec::new();
     if body.trim().is_empty() {
         return Some(out);

@@ -17,8 +17,9 @@ use torajs_link::rtlinked_format::RtLinkedImage;
 use torajs_link::rtlinked_program::link_program_for_image;
 use torajs_runload::{bind_tlv, bind_user_tables, enter, image, image_export, program};
 use torajs_target::CapabilitySet;
+use torajs_unit_build::back::link_config::link_config;
 
-use crate::cmd_build_link_config::build_prelinked_link_config;
+use crate::cmd_build_world::World;
 use crate::rtlinked::RTLINKED_IMAGE;
 
 /// The runtime's process exit: flush, then the exit system call.
@@ -40,7 +41,8 @@ pub(crate) fn run(module: &Module, deny: CapabilitySet, script: &str, args: &[St
     };
     t.tick("inproc_reserve");
     torajs_runload::note_placement(at.program_at, at.image_at, u64::from(img.header.vm_size));
-    let cfg = build_prelinked_link_config::<MachO, Arm64>(MachO::ARM64, module, deny);
+    let world = World::Prelinked { deny };
+    let cfg = link_config::<MachO, Arm64, _>(MachO::ARM64, module, &world, true);
     t.tick("build_link_config");
     let prog = match link_program_for_image(cfg, &img, at.image_at, at.program_at) {
         Ok(p) => p,

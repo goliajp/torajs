@@ -30,6 +30,28 @@ pub(crate) fn inlobj(fields: &[String]) -> String {
     format!("__inlobj({})", fields.join("|"))
 }
 
+/// Does `a` open with the object type literal marker `__inlobj(`? A
+/// nullish wrapper is not looked through.
+pub(crate) fn is_inlobj(a: &str) -> bool {
+    a.starts_with("__inlobj(")
+}
+
+/// Is `a` exactly the memberless object type literal `__inlobj()`?
+pub(crate) fn is_empty_inlobj(a: &str) -> bool {
+    a == "__inlobj()"
+}
+
+/// The member text of `__inlobj(f|g)`, still joined by `|`; no
+/// trimming.
+pub(crate) fn inlobj_body(a: &str) -> Option<&str> {
+    a.strip_prefix("__inlobj(")?.strip_suffix(')')
+}
+
+/// Does `a` open with the union marker `__union(`?
+pub(crate) fn is_union(a: &str) -> bool {
+    a.starts_with("__union(")
+}
+
 /// `__dict(key|value)`: a dictionary type.
 pub(crate) fn dict(key: &str, value: &str) -> String {
     format!("__dict({key}|{value})")
@@ -73,6 +95,20 @@ mod tests {
         let fields = ["x:number".to_string(), "y:string".to_string()];
         assert_eq!(inlobj(&fields), "__inlobj(x:number|y:string)");
         assert_eq!(inlobj(&[]), "__inlobj()");
+        assert!(is_inlobj(&inlobj(&fields)));
+        assert!(is_inlobj("__inlobj(x:number"));
+        assert!(!is_inlobj(" __inlobj()"));
+        assert!(!is_inlobj("__null(__inlobj())"));
+        assert_eq!(inlobj_body(&inlobj(&fields)), Some("x:number|y:string"));
+        assert_eq!(inlobj_body("__inlobj()"), Some(""));
+        assert_eq!(inlobj_body("__inlobj(x:number"), None);
+        assert_eq!(inlobj_body(" __inlobj()"), None);
+        assert!(is_empty_inlobj(&inlobj(&[])));
+        assert!(!is_empty_inlobj(&inlobj(&fields)));
+        assert!(!is_empty_inlobj("__inlobj( )"));
+        assert!(is_union("__union(number|string)"));
+        assert!(!is_union(" __union(number)"));
+        assert!(!is_union("number|string"));
         assert_eq!(dict("string", "number"), "__dict(string|number)");
         assert_eq!(type_query("a.b"), "__typeof(a.b)");
         assert_eq!(env(&[]), "__env()");

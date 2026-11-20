@@ -36,6 +36,7 @@ use std::rc::Rc;
 use collect::{Collect, Kind};
 
 use crate::ast::scalar_alias_spell::inline_ann;
+use crate::ast::type_ann::kw;
 use crate::ast::{Expr, Param, Stmt};
 
 /// The marker the parser spells a type query with, closed by `)`.
@@ -246,8 +247,8 @@ pub(super) fn in_fields(fields: &[(crate::ast::PropKey, String)]) -> bool {
 fn param_ann(p: &Param) -> String {
     match &p.type_ann {
         Some(a) => a.clone(),
-        None if p.is_rest => "any[]".to_string(),
-        None => "any".to_string(),
+        None if p.is_rest => kw::any_array(),
+        None => kw::any(),
     }
 }
 

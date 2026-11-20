@@ -1,6 +1,7 @@
 //! The spelling of one field of an all-literal-field object literal
 //! — what each member contributes to the `__inlobj(` annotation.
 
+use crate::ast::type_ann::{fnsig, kw};
 use crate::ast::{Ast, Expr, ExprId, Stmt};
 
 use super::super::shape::{GlobalSlotShape, infer_slot_shape};
@@ -17,14 +18,14 @@ pub(super) fn field_ann(ast: &Ast, val: ExprId) -> Option<String> {
             if n.fract() != 0.0 || n.abs() >= 9.223372036854776e18 {
                 "f64".to_string()
             } else {
-                "number".to_string()
+                kw::number()
             }
         }
-        Expr::String(_) => "string".to_string(),
-        Expr::Bool(_) => "boolean".to_string(),
+        Expr::String(_) => kw::string(),
+        Expr::Bool(_) => kw::boolean(),
         // a class method read as a value (`{ f: d.n }`) is the
         // prototype's reified cell, an Any — see the predicate
-        Expr::Member { .. } if super::super::class_method_value_read(ast, val) => "any".to_string(),
+        Expr::Member { .. } if super::super::class_method_value_read(ast, val) => kw::any(),
         // the boxed lane refuses accessor keys, so a nested literal
         // holding one reaches named fns only through its own layout
         Expr::ObjectLit { .. } if holds_accessor(ast, val) => objlit_literal_inlobj_ann(ast, val)?,
@@ -97,11 +98,11 @@ fn holds_accessor(ast: &Ast, e: ExprId) -> bool {
 /// width of the initializer, so `{ v: 1 / 2 }` reads `0.5`.
 fn shape_field_ann(ast: &Ast, val: ExprId) -> Option<String> {
     Some(match infer_slot_shape(ast, val, 0, None)? {
-        GlobalSlotShape::Str => "string".to_string(),
-        GlobalSlotShape::Bool => "boolean".to_string(),
-        GlobalSlotShape::I64 => "number".to_string(),
+        GlobalSlotShape::Str => kw::string(),
+        GlobalSlotShape::Bool => kw::boolean(),
+        GlobalSlotShape::I64 => kw::number(),
         GlobalSlotShape::F64 => "f64".to_string(),
-        GlobalSlotShape::BigInt => "bigint".to_string(),
+        GlobalSlotShape::BigInt => kw::BIGINT.to_string(),
         // A regex field keeps the literal off this lane like a symbol
         // does — the field lane was never asked to hold one.
         GlobalSlotShape::Symbol | GlobalSlotShape::RegExp => return None,
@@ -126,12 +127,12 @@ fn mth_field_ann(ast: &Ast, fn_name: &str) -> Option<String> {
             let anns: Vec<String> = params
                 .iter()
                 .filter(|q| q.name != "__env" && q.name != "__this")
-                .map(|q| q.type_ann.clone().unwrap_or_else(|| "any".to_string()))
+                .map(|q| q.type_ann.clone().unwrap_or_else(kw::any))
                 .collect();
-            if anns.iter().any(|a| a.contains("__rest(")) {
+            if anns.iter().any(|a| fnsig::has_rest(a)) {
                 return None;
             }
-            let ret = return_type.clone().unwrap_or_else(|| "void".to_string());
+            let ret = return_type.clone().unwrap_or_else(kw::void);
             Some(crate::ast::type_ann::fnsig::fn_type_ann(
                 "__mth",
                 &anns.join("|"),

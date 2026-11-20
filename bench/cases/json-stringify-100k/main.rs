@@ -1,4 +1,3 @@
-use std::fmt::Write;
 use std::hint::black_box;
 
 struct Record {
@@ -17,33 +16,67 @@ fn make_record(i: i64) -> Box<Record> {
     })
 }
 
-// QuoteJSONString: escape '"', '\\' and control chars
+// QuoteJSONString: escape '"', '\\' and control chars; a run of bytes that
+// needs no escape is copied in one piece
 fn quote(out: &mut String, s: &str) {
+    const HEX: &[u8; 16] = b"0123456789abcdef";
     out.push('"');
-    for c in s.chars() {
-        match c {
-            '"' => out.push_str("\\\""),
-            '\\' => out.push_str("\\\\"),
-            '\n' => out.push_str("\\n"),
-            '\r' => out.push_str("\\r"),
-            '\t' => out.push_str("\\t"),
-            '\u{8}' => out.push_str("\\b"),
-            '\u{c}' => out.push_str("\\f"),
-            c if (c as u32) < 0x20 => write!(out, "\\u{:04x}", c as u32).unwrap(),
-            c => out.push(c),
+    let mut start = 0;
+    for (k, &b) in s.as_bytes().iter().enumerate() {
+        let esc = match b {
+            b'"' => "\\\"",
+            b'\\' => "\\\\",
+            b'\n' => "\\n",
+            b'\r' => "\\r",
+            b'\t' => "\\t",
+            0x08 => "\\b",
+            0x0c => "\\f",
+            0x00..=0x1f => "",
+            _ => continue,
+        };
+        out.push_str(&s[start..k]);
+        if esc.is_empty() {
+            out.push_str("\\u00");
+            out.push(HEX[(b >> 4) as usize] as char);
+            out.push(HEX[(b & 15) as usize] as char);
+        } else {
+            out.push_str(esc);
+        }
+        start = k + 1;
+    }
+    out.push_str(&s[start..]);
+    out.push('"');
+}
+
+// decimal digits written right to left into a stack buffer
+fn push_int(out: &mut String, v: i64) {
+    let mut buf = [0u8; 20];
+    let mut pos = buf.len();
+    let mut u = v.unsigned_abs();
+    loop {
+        pos -= 1;
+        buf[pos] = b'0' + (u % 10) as u8;
+        u /= 10;
+        if u == 0 {
+            break;
         }
     }
-    out.push('"');
+    if v < 0 {
+        out.push('-');
+    }
+    for &d in &buf[pos..] {
+        out.push(d as char);
+    }
 }
 
 // the key order and value kinds are fixed by the struct; JSON.stringify
 // discovers both at run time
 fn stringify(r: &Record) -> String {
-    let mut out = String::new();
+    let mut out = String::with_capacity(64);
     out.push('{');
     quote(&mut out, "id");
     out.push(':');
-    write!(out, "{}", r.id).unwrap();
+    push_int(&mut out, r.id);
     out.push(',');
     quote(&mut out, "name");
     out.push(':');
@@ -51,7 +84,7 @@ fn stringify(r: &Record) -> String {
     out.push(',');
     quote(&mut out, "score");
     out.push(':');
-    write!(out, "{}", r.score).unwrap();
+    push_int(&mut out, r.score);
     out.push(',');
     quote(&mut out, "active");
     out.push(':');

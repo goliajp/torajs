@@ -6,6 +6,7 @@ use std::collections::{HashMap, HashSet};
 
 use super::{TYPE_QUERY, Value, lone_query, param_ann};
 use crate::ast::scalar_alias_spell::type_words;
+use crate::ast::type_ann::{kw, marker};
 use crate::ast::{Expr, ExprId, Param, Stmt};
 
 /// Which declarations of a statement list a scope sees.
@@ -236,7 +237,7 @@ impl<'a> Sig<'a> {
     ) -> Option<Self> {
         let ret = match ret {
             Some(r) => r.clone(),
-            None if !crate::ast::body_has_value_return(body) => "void".to_string(),
+            None if !crate::ast::body_has_value_return(body) => kw::void(),
             None => crate::ast::infer_return_ann(exprs, body, params, &HashMap::new())?,
         };
         Some(Sig { params, body, ret })
@@ -253,7 +254,7 @@ impl<'a> Sig<'a> {
             .params
             .iter()
             .map(|p| match param(p) {
-                a if p.is_rest => format!("__rest({a})"),
+                a if p.is_rest => marker::rest(&a),
                 a => a,
             })
             .collect();

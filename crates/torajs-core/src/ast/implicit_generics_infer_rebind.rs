@@ -18,6 +18,7 @@ use std::collections::{HashMap, HashSet};
 use super::desugar_with::walk::{expr_node_children, stmt_children_ref, stmt_exprs};
 use super::implicit_generics_infer::{AstExprsView, binds_to_params, infer_expr_ann_with};
 use super::{Expr, ExprId, Stmt};
+use crate::ast::type_ann::kw;
 
 /// Drop from `binds` every name some assign in `body` gives a value
 /// that does not sniff to its registered type, until none is left
@@ -35,7 +36,7 @@ pub(super) fn drop_rebound(
     for name in stepped {
         if binds
             .get(&name)
-            .is_some_and(|a| matches!(a.as_str(), "string" | "boolean"))
+            .is_some_and(|a| matches!(a.as_str(), kw::STRING | kw::BOOLEAN))
         {
             binds.remove(&name);
         }
@@ -87,7 +88,7 @@ fn drop_held(
             init,
             ..
         } = s
-            && matches!(ann.as_str(), "number" | "string" | "boolean")
+            && matches!(ann.as_str(), kw::NUMBER | kw::STRING | kw::BOOLEAN)
             && infer_expr_ann_with(exprs, *init, &params, binds, fn_sigs).as_ref() != Some(ann)
         {
             held.push(name.clone());
