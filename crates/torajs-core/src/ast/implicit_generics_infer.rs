@@ -27,6 +27,7 @@
 //! `implicit_generics_value_return` sibling.
 
 use super::{Expr, ExprId, Param, Stmt, UnaryOp, retag_field_fn_ann};
+use crate::ast::type_ann::{array, kw, marker};
 use crate::check_type_ann::member_row;
 
 mod let_binds;
@@ -228,7 +229,7 @@ fn collect_return_anns_stmt(
 /// answers a Number or a BigInt: `any` and the auto-generic type vars
 /// both stand for a value whose type arrives at the call site.
 pub(crate) fn unnameable_arith_operand(s: &str) -> bool {
-    s == "any" || is_typevar_ann(s)
+    kw::is_any(s) || is_typevar_ann(s)
 }
 
 pub(crate) fn is_typevar_ann(s: &str) -> bool {
@@ -254,29 +255,29 @@ pub(crate) fn infer_expr_ann_with(
     let recur = |id: ExprId| infer_expr_ann_with(exprs, id, params, binds, fn_sigs);
     let e = exprs.get(eid.0 as usize)?;
     match e {
-        Expr::Number(_) => Some("number".into()),
-        Expr::BigInt { .. } => Some("bigint".into()),
-        Expr::String(_) => Some("string".into()),
-        Expr::Bool(_) => Some("boolean".into()),
+        Expr::Number(_) => Some(kw::number()),
+        Expr::BigInt { .. } => Some(kw::BIGINT.into()),
+        Expr::String(_) => Some(kw::string()),
+        Expr::Bool(_) => Some(kw::boolean()),
         Expr::BinOp { op, left, right } => {
             super::implicit_generics_infer_binop::binop_ann(op, &|| recur(*left), &|| recur(*right))
         }
         Expr::Unary {
             op: UnaryOp::Not, ..
-        } => Some("boolean".into()),
+        } => Some(kw::boolean()),
         // §13.5.5 / §13.5.7 — `-x` and `~x` over a BigInt answer a BigInt. (`+x` on
         // one is a TypeError per §13.5.4: it keeps Number and the checker refuses the pair.)
         Expr::Unary {
             op: UnaryOp::Neg | UnaryOp::BitNot,
             expr,
         } => match recur(*expr) {
-            Some(t) if t == "bigint" => Some("bigint".into()),
+            Some(t) if t == kw::BIGINT => Some(kw::BIGINT.into()),
             Some(t) if unnameable_arith_operand(&t) => None,
             None => None,
-            _ => Some("number".into()),
+            _ => Some(kw::number()),
         },
-        Expr::Unary { .. } => Some("number".into()),
-        Expr::Ident(name) if name == "__torajs_argc" => Some("number".into()),
+        Expr::Unary { .. } => Some(kw::number()),
+        Expr::Ident(name) if name == "__torajs_argc" => Some(kw::number()),
         Expr::Ident(name) => params
             .iter()
             .find(|p| &p.name == name)
@@ -296,7 +297,7 @@ pub(crate) fn infer_expr_ann_with(
         ),
         Expr::Ternary { .. } => ternary::ternary_ann(exprs, eid, &recur),
         // `v as any` holds a value of any kind, whatever `v` is.
-        Expr::As { ty_ann, .. } if ty_ann == "any" => Some("any".into()),
+        Expr::As { ty_ann, .. } if kw::is_any(ty_ann) => Some(kw::any()),
         // Heterogeneous literals widen to `any[]` (mirrors the
         // checker's T-10.c anchor widening — answering the first
         // element's type for `["use", x]` stamps a `string[]` ret the
@@ -310,7 +311,7 @@ pub(crate) fn infer_expr_ann_with(
                 .iter()
                 .skip(1)
                 .all(|e| recur(*e).as_deref() == Some(first.as_str()));
-            Some(format!("{}[]", if uniform { first } else { "any".into() }))
+            Some(array::suffix_array(if uniform { first } else { kw::any() }))
         }
         // r502 — a field read off the receiver of a class method: the
         // closure arm seeds `this.<field>` from the class row.
@@ -318,12 +319,12 @@ pub(crate) fn infer_expr_ann_with(
             binds.get(&format!("this.{name}")).cloned()
         }
         Expr::Member { obj, name } if name == "length" => recur(*obj)
-            .filter(|r| r == "string" || r.ends_with("[]"))
-            .map(|_| "number".into()),
+            .filter(|r| r == kw::STRING || array::suffix_array_elem(r).is_some())
+            .map(|_| kw::number()),
         Expr::Member { obj, name } => {
             super::implicit_generics_infer_call::field_ann(&recur(*obj)?, name, binds)
         }
-        Expr::Index { obj, .. } => recur(*obj)?.strip_suffix("[]").map(str::to_string),
+        Expr::Index { obj, .. } => array::suffix_array_elem(&recur(*obj)?).map(str::to_string),
         // The second site that mints `__inlobj(` (the parser's syntax
         // lane is the other). A fn-valued field arrives here as
         // `__fn(P)->(R)` (the `Expr::Closure` arm above hands back the
@@ -348,7 +349,7 @@ pub(crate) fn infer_expr_ann_with(
             // checker takes for such a literal at every other
             // position.
             if fields.iter().any(|(n, _)| n.starts_with("__computed_")) {
-                return Some("any".to_string());
+                return Some(kw::any());
             }
             // A SPREAD member is the same kind of sentinel one step
             // over: the parser writes `__spread__` (or
@@ -372,7 +373,7 @@ pub(crate) fn infer_expr_ann_with(
                 .iter()
                 .any(|(n, _)| n.starts_with("__spread__") || n.starts_with("__spread_omit__:"))
             {
-                return Some("any".to_string());
+                return Some(kw::any());
             }
             // `__proto__` is the third name in this family. §B.3.1
             // makes `{__proto__: v}` a [[Prototype]] SET, so the
@@ -393,13 +394,13 @@ pub(crate) fn infer_expr_ann_with(
                 n == "__proto__"
                     && !matches!(exprs.get(v.0 as usize), Some(Expr::Ident(id)) if id == "__proto__")
             }) {
-                return Some("any".to_string());
+                return Some(kw::any());
             }
             fields
                 .iter()
                 .map(|(n, eid)| recur(*eid).map(|t| member_row(n, &retag_field_fn_ann(&t))))
                 .collect::<Option<Vec<_>>>()
-                .map(|p| format!("__inlobj({})", p.join("|")))
+                .map(|p| marker::inlobj(&p))
         }
         _ => None,
     }

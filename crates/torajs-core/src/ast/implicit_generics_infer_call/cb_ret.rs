@@ -14,6 +14,7 @@
 //! `None` keeps the historical same-`T` approximation (never a new
 //! bail — an opaque callback behaves exactly as before this file).
 
+use crate::ast::type_ann::{array, fnsig, kw};
 use crate::ast::{Expr, ExprId, Param};
 
 /// The whitelist arm bodies for `map` / `flatMap` — the callback's
@@ -32,10 +33,10 @@ pub(super) fn hof_result_ann(
         .first()
         .and_then(|a| callback_ret_ann(exprs, *a, params, binds, fn_sigs))?;
     match method {
-        "map" => Some(format!("{u}[]")),
+        "map" => Some(array::suffix_array(u)),
         "flatMap" => {
-            let elem = u.strip_suffix("[]").unwrap_or(&u);
-            Some(format!("{elem}[]"))
+            let elem = array::suffix_array_elem(&u).unwrap_or(&u);
+            Some(array::suffix_array(elem.to_string()))
         }
         _ => None,
     }
@@ -64,22 +65,22 @@ pub(super) fn reduce_result_ann(
         _ => None,
     };
     if sig.is_some_and(|s| {
-        (s.starts_with("__fn(any|") || s.starts_with("__fn(any)"))
-            && fn_ann_ret_raw(s) == Some("any")
+        fnsig::bare_fn_params(s).is_some_and(|r| r.starts_with("any|") || r.starts_with("any)"))
+            && fn_ann_ret_raw(s).is_some_and(kw::is_any)
     }) {
-        return Some("any".to_string());
+        return Some(kw::any());
     }
     let acc = sig.and_then(|s| first_param_ann(s));
     match acc {
         Some(u) => simple_ann(&u),
         None => seed.and_then(|u| simple_ann(&u)),
     }
-    .filter(|u| u != "any")
+    .filter(|u| !kw::is_any(u))
 }
 
 /// `__fn(P|..)->(R)` → `P`, the first parameter's annotation.
 fn first_param_ann(ann: &str) -> Option<String> {
-    let rest = ann.strip_prefix("__fn(")?;
+    let rest = fnsig::bare_fn_params(ann)?;
     let close = crate::ast::type_ann::fnsig::close_paren(rest)?;
     let params = &rest[..close];
     let mut depth = 0i32;
@@ -100,7 +101,7 @@ fn first_param_ann(ann: &str) -> Option<String> {
         prev = c;
     }
     let first = params[..end].trim();
-    (!first.is_empty() && first != "any").then(|| first.to_string())
+    (!first.is_empty() && !kw::is_any(first)).then(|| first.to_string())
 }
 
 /// The callback's return annotation, when the arg is a lifted closure
@@ -138,13 +139,13 @@ fn fn_ann_ret(ann: &str) -> Option<String> {
 }
 
 fn fn_ann_ret_raw(ann: &str) -> Option<&str> {
-    let rest = ann.strip_prefix("__fn(")?;
+    let rest = fnsig::bare_fn_params(ann)?;
     let close = crate::ast::type_ann::fnsig::close_paren(rest)?;
     crate::ast::type_ann::fnsig::ret_of_tail(&rest[close + 1..])
 }
 
 fn simple_ann(ret: &str) -> Option<String> {
-    if ret.is_empty() || ret.contains('(') || ret.contains("->") || ret == "void" {
+    if ret.is_empty() || ret.contains('(') || ret.contains("->") || ret == kw::VOID {
         return None;
     }
     Some(ret.to_string())

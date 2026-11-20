@@ -12,6 +12,7 @@
 use std::collections::HashMap;
 
 use crate::ast::Ast;
+use crate::ast::type_ann::kw;
 
 /// `parent`'s type-argument annotations for an instance of `c` minted
 /// under `anns` (`c`'s own type params, in order). An argument that
@@ -39,7 +40,9 @@ pub(crate) fn parent_anns(
         .into_iter()
         .enumerate()
         .map(|(i, (_, arg))| {
-            let raw = written.and_then(|w| w.get(i)).map_or("any", String::as_str);
+            let raw = written
+                .and_then(|w| w.get(i))
+                .map_or(kw::ANY, String::as_str);
             match tps.iter().position(|tp| tp == raw) {
                 Some(j) if j < anns.len() => anns[j].clone(),
                 _ => canon(&arg),

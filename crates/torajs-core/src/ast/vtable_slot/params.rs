@@ -38,6 +38,7 @@
 use std::collections::HashMap;
 
 use super::super::{Ast, Expr, ExprId, Param, Stmt};
+use crate::ast::type_ann::kw;
 
 mod defaults;
 mod rebind;
@@ -244,7 +245,7 @@ fn plan_one_root(
             if matches!(f, DefaultFate::Move(_))
                 && let Some(slot) = shape.fixed.get_mut(i)
             {
-                *slot = Some("any".to_string());
+                *slot = Some(kw::any());
             }
         }
     }
@@ -325,7 +326,7 @@ fn join_rows(rows: &[String], sigs: &HashMap<String, Vec<Param>>) -> Option<Slot
                 {
                     a
                 }
-                _ => Some("any".to_string()),
+                _ => Some(kw::any()),
             }
         })
         .collect();
@@ -334,17 +335,17 @@ fn join_rows(rows: &[String], sigs: &HashMap<String, Vec<Param>>) -> Option<Slot
         if swallows {
             // the tail now carries another row's fixed parameters too,
             // whatever those were spelled
-            return "any[]".to_string();
+            return kw::any_array();
         }
         let mut anns = rows
             .iter()
             .filter_map(|r| split(r).1)
-            .map(|p| p.type_ann.clone().unwrap_or_else(|| "any[]".to_string()));
-        let head = anns.next().unwrap_or_else(|| "any[]".to_string());
+            .map(|p| p.type_ann.clone().unwrap_or_else(kw::any_array));
+        let head = anns.next().unwrap_or_else(kw::any_array);
         if anns.all(|a| a == head) {
             head
         } else {
-            "any[]".to_string()
+            kw::any_array()
         }
     });
     Some(SlotShape { fixed, rest })

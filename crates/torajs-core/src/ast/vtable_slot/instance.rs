@@ -18,6 +18,7 @@
 use std::cell::OnceCell;
 
 use crate::ast::Ast;
+use crate::ast::type_ann::kw;
 use crate::check_pipeline::{TypeAliasTables, collect_type_alias_tables};
 
 /// Record the type-argument annotations a class factory, chain
@@ -257,7 +258,7 @@ impl<'a> InstanceRoots<'a> {
 /// the bare-fn repr of a closure type.
 pub(crate) fn lane_free(ann: &str) -> String {
     match ann {
-        "f64" => "number".to_string(),
+        "f64" => kw::number(),
         _ => super::bare_repr(ann),
     }
 }

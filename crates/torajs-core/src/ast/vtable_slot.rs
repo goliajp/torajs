@@ -27,6 +27,7 @@
 
 use std::collections::HashMap;
 
+use super::type_ann::kw;
 use super::{Ast, Stmt};
 
 pub(crate) mod ann_eq;
@@ -83,7 +84,7 @@ fn collect_cm_return_anns(ast: &Ast) -> HashMap<String, String> {
                 .as_deref()
                 .map(str::trim)
                 .filter(|s| !s.is_empty())
-                .unwrap_or("void");
+                .unwrap_or(kw::VOID);
             out.insert(name.clone(), ann.to_string());
         }
     }
@@ -128,7 +129,7 @@ fn plan_slot_returns(ast: &Ast, anns: &HashMap<String, String>) -> HashMap<Strin
             heads.truncate(1);
         }
         let want = if split || heads.len() != 1 {
-            "any".to_string()
+            kw::any()
         } else {
             // Rows agree and only the stub differs. That is not a
             // disagreement about what the slot answers — the stub
@@ -145,10 +146,10 @@ fn plan_slot_returns(ast: &Ast, anns: &HashMap<String, String>) -> HashMap<Strin
             // two-class program's artifact went 35,121 -> 133,425 B.
             heads[0].clone()
         };
-        if want == "any" {
+        if kw::is_any(&want) {
             for rows in by_root.values() {
                 for r in rows {
-                    plan.insert(r.clone(), "any".to_string());
+                    plan.insert(r.clone(), kw::any());
                 }
             }
         }
@@ -175,7 +176,7 @@ fn plan_root_rows(
         // their join, and `any` is the spelling that holds a value and
         // the undefined at once.
         for r in rows {
-            plan.insert(r.clone(), "any".to_string());
+            plan.insert(r.clone(), kw::any());
         }
         return None;
     }

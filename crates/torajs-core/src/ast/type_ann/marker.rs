@@ -30,6 +30,12 @@ pub(crate) fn inlobj(fields: &[String]) -> String {
     format!("__inlobj({})", fields.join("|"))
 }
 
+/// Does `a` open with the object type literal marker `__inlobj(`? A
+/// nullish wrapper is not looked through.
+pub(crate) fn is_inlobj(a: &str) -> bool {
+    a.starts_with("__inlobj(")
+}
+
 /// `__dict(key|value)`: a dictionary type.
 pub(crate) fn dict(key: &str, value: &str) -> String {
     format!("__dict({key}|{value})")
@@ -73,6 +79,10 @@ mod tests {
         let fields = ["x:number".to_string(), "y:string".to_string()];
         assert_eq!(inlobj(&fields), "__inlobj(x:number|y:string)");
         assert_eq!(inlobj(&[]), "__inlobj()");
+        assert!(is_inlobj(&inlobj(&fields)));
+        assert!(is_inlobj("__inlobj(x:number"));
+        assert!(!is_inlobj(" __inlobj()"));
+        assert!(!is_inlobj("__null(__inlobj())"));
         assert_eq!(dict("string", "number"), "__dict(string|number)");
         assert_eq!(type_query("a.b"), "__typeof(a.b)");
         assert_eq!(env(&[]), "__env()");

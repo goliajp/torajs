@@ -54,6 +54,11 @@ pub(crate) fn has_rest(a: &str) -> bool {
     a.contains("__rest(")
 }
 
+/// The text past an opening `__fn(` marker; `__cls(` does not answer.
+pub(crate) fn bare_fn_params(a: &str) -> Option<&str> {
+    a.strip_prefix("__fn(")
+}
+
 /// The text past an opening `__fn(` or `__cls(` marker.
 pub(crate) fn call_params(a: &str) -> Option<&str> {
     a.strip_prefix("__fn(").or_else(|| a.strip_prefix("__cls("))
@@ -128,6 +133,9 @@ mod tests {
         assert_eq!(call_params("__cls()->(c)"), Some(")->(c)"));
         assert_eq!(call_params("__mth()->(c)"), None);
         assert_eq!(call_params(" __fn()->(c)"), None);
+        assert_eq!(bare_fn_params("__fn(a|b)->(c)"), Some("a|b)->(c)"));
+        assert_eq!(bare_fn_params("__cls()->(c)"), None);
+        assert_eq!(bare_fn_params(" __fn()->(c)"), None);
     }
 
     #[test]

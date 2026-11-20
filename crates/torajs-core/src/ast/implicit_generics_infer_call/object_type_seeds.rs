@@ -4,6 +4,7 @@
 use std::collections::HashMap;
 
 use crate::ast::scalar_alias_inline::Claims;
+use crate::ast::type_ann::{alias, marker};
 use crate::ast::{Ast, Stmt};
 
 /// Each top-level non-generic object type (`type X = { … }`,
@@ -42,17 +43,14 @@ pub(crate) fn object_type_seeds(ast: &Ast) -> HashMap<String, String> {
         let rows: Option<Vec<String>> = fields
             .iter()
             .map(|(k, ann)| {
-                (*k != "__alias__" && *k != crate::ast::interface_extends::EXTENDS_FIELD)
+                (*k != alias::ALIAS_KEY && *k != crate::ast::interface_extends::EXTENDS_FIELD)
                     .then(|| format!("{}:{ann}", crate::check_type_ann::spell_member(k)))
             })
             .collect();
         if let Some(rows) = rows
             && !rows.is_empty()
         {
-            out.insert(
-                object_type_key(name),
-                format!("__inlobj({})", rows.join("|")),
-            );
+            out.insert(object_type_key(name), marker::inlobj(&rows));
         }
     }
     out
