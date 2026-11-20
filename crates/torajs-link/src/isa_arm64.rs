@@ -49,22 +49,26 @@ const PAGEOFF12_MASK: u32 = 0x003F_FC00;
 ///
 /// The displacement must be 4-byte aligned (every aarch64
 /// instruction is 4 bytes) and must fit in a 26-bit signed value
-/// times 4 — i.e. `± 128 MiB`. Out-of-range / unaligned input
-/// triggers a debug-assert panic; silently truncating would emit
-/// a wrong branch.
-pub fn patch_branch26(insn: u32, displacement_bytes: i32) -> u32 {
-    debug_assert_eq!(
-        displacement_bytes % 4,
-        0,
-        "BRANCH26 displacement {displacement_bytes} must be 4-byte aligned"
-    );
-    let imm26 = displacement_bytes / 4;
-    debug_assert!(
-        (-(1 << 25)..(1 << 25)).contains(&imm26),
-        "BRANCH26 imm26 {imm26} (displacement {displacement_bytes} B) overflows 26-bit signed range",
-    );
-    let masked_imm26 = (imm26 as u32) & BRANCH26_MASK;
-    (insn & !BRANCH26_MASK) | masked_imm26
+/// times 4 — i.e. `± 128 MiB`. Anything else is an error in every
+/// build profile: the field cannot hold it, and truncating would
+/// emit a branch to somewhere else.
+pub fn patch_branch26(insn: u32, displacement_bytes: i64) -> Result<u32, Branch26Unreachable> {
+    if displacement_bytes % 4 != 0 || !(-(1 << 27)..(1 << 27)).contains(&displacement_bytes) {
+        return Err(Branch26Unreachable {
+            insn,
+            displacement: displacement_bytes,
+        });
+    }
+    let masked_imm26 = ((displacement_bytes / 4) as u32) & BRANCH26_MASK;
+    Ok((insn & !BRANCH26_MASK) | masked_imm26)
+}
+
+/// A `BL` / `B` displacement (bytes) that is not a multiple of 4 or
+/// lies outside `± 128 MiB`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Branch26Unreachable {
+    pub insn: u32,
+    pub displacement: i64,
 }
 
 /// Patch an `ADRP` instruction word with a signed PC-relative
@@ -73,23 +77,29 @@ pub fn patch_branch26(insn: u32, displacement_bytes: i32) -> u32 {
 ///
 /// `imm21 = page_displacement_bytes >> 12`, signed, fitting in
 /// 21 bits — i.e. the target can reach `± 4 GiB` from the ADRP
-/// site. Page-misalignment or out-of-range input triggers a
-/// debug-assert panic.
-pub fn patch_page21(insn: u32, page_displacement_bytes: i64) -> u32 {
-    debug_assert_eq!(
-        page_displacement_bytes & 0xFFF,
-        0,
-        "PAGE21 displacement {page_displacement_bytes} must be 4 KiB-aligned"
-    );
-    let imm21 = page_displacement_bytes >> 12;
-    debug_assert!(
-        (-(1 << 20)..(1 << 20)).contains(&imm21),
-        "PAGE21 imm21 {imm21} (page displacement {page_displacement_bytes} B) overflows 21-bit signed range",
-    );
-    let imm21_u = imm21 as u32;
+/// site. A displacement off a page boundary or out of that range is
+/// an error in every build profile.
+pub fn patch_page21(insn: u32, page_displacement_bytes: i64) -> Result<u32, Page21Unreachable> {
+    if page_displacement_bytes & 0xFFF != 0
+        || !(-(1 << 32)..(1 << 32)).contains(&page_displacement_bytes)
+    {
+        return Err(Page21Unreachable {
+            insn,
+            page_displacement: page_displacement_bytes,
+        });
+    }
+    let imm21_u = (page_displacement_bytes >> 12) as u32;
     let immlo = (imm21_u & 0b11) << 29;
     let immhi = ((imm21_u >> 2) & 0x7_FFFF) << 5;
-    (insn & !PAGE21_MASK) | immlo | immhi
+    Ok((insn & !PAGE21_MASK) | immlo | immhi)
+}
+
+/// An `ADRP` page displacement (bytes) off a 4 KiB boundary or
+/// outside `± 4 GiB`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Page21Unreachable {
+    pub insn: u32,
+    pub page_displacement: i64,
 }
 
 /// Patch the 12-bit `imm12` slot (bits 21:10) of an `ADD (immediate)`
@@ -209,7 +219,9 @@ pub(crate) fn stub_bytes(stub_vaddr: u64, slot_vaddr: u64) -> [u8; 12] {
     let page_disp = slot_page - stub_page;
     let pageoff_bytes = (slot_vaddr & 0xFFF) as u32;
 
-    let adrp = patch_page21(ADRP_X16_BASE, page_disp);
+    let adrp = patch_page21(ADRP_X16_BASE, page_disp).unwrap_or_else(|_| {
+        panic!("la_ptr slot 0x{slot_vaddr:X} is out of ADRP reach of stub 0x{stub_vaddr:X}")
+    });
     // patch_pageoff12 scales the byte offset by the 64-bit LDR's
     // access size internally — pass the raw page-offset, not the
     // pre-divided value.
@@ -238,14 +250,14 @@ pub(crate) fn patch_reloc_site(
 
     match kind {
         RelocKind::CallSite { .. } => {
-            let displacement = (target_vaddr as i64) - (site_vaddr as i64);
-            let displacement_i32 = i32::try_from(displacement).unwrap_or_else(|_| {
+            let insn = read_u32_le(bytes, off);
+            let displacement =
+                (target_vaddr as i64) - (site_vaddr as i64) + i64::from(branch26_addend(insn));
+            let patched = patch_branch26(insn, displacement).unwrap_or_else(|_| {
                 panic!(
-                    "BRANCH26 displacement {displacement} from 0x{site_vaddr:X} to 0x{target_vaddr:X} overflows i32"
+                    "BRANCH26 displacement {displacement} from 0x{site_vaddr:X} to 0x{target_vaddr:X} is out of reach"
                 )
             });
-            let insn = read_u32_le(bytes, off);
-            let patched = patch_branch26(insn, displacement_i32 + branch26_addend(insn));
             write_u32_le(bytes, off, patched);
         }
         RelocKind::Page21 { .. } => {
@@ -253,7 +265,9 @@ pub(crate) fn patch_reloc_site(
             let site_page = (site_vaddr & !0xFFF) as i64;
             let displacement = target_page - site_page;
             let insn = read_u32_le(bytes, off);
-            let patched = patch_page21(insn, displacement);
+            let patched = patch_page21(insn, displacement).unwrap_or_else(|_| {
+                panic!("PAGE21 target 0x{target_vaddr:X} is out of ADRP reach of 0x{site_vaddr:X}")
+            });
             write_u32_le(bytes, off, patched);
         }
         RelocKind::PageOff12 { .. } => {
@@ -333,7 +347,7 @@ mod tests {
     #[test]
     fn branch26_forward_4_inst() {
         let bl_base = 0x9400_0000;
-        let patched = patch_branch26(bl_base, 16);
+        let patched = patch_branch26(bl_base, 16).unwrap();
         assert_eq!(patched, 0x9400_0004);
         // Sanity: bottom 26 bits = 4.
         assert_eq!(patched & 0x03FF_FFFF, 4);
@@ -344,7 +358,7 @@ mod tests {
     #[test]
     fn branch26_backward_4_inst() {
         let bl_base = 0x9400_0000;
-        let patched = patch_branch26(bl_base, -16);
+        let patched = patch_branch26(bl_base, -16).unwrap();
         // imm26 = -4 in 26-bit two's complement = 0x03FFFFFC.
         assert_eq!(patched & 0x03FF_FFFF, 0x03FF_FFFC);
         // Top 6 bits stay = 0x94 >> 0 zeroed in low bits, top
@@ -355,7 +369,7 @@ mod tests {
     #[test]
     fn branch26_zero_displacement_round_trip() {
         let bl_base = 0x9400_0000;
-        assert_eq!(patch_branch26(bl_base, 0), bl_base);
+        assert_eq!(patch_branch26(bl_base, 0).unwrap(), bl_base);
     }
 
     /// Maximum positive displacement = (2^25 - 1) * 4 = 134217724 B
@@ -363,8 +377,8 @@ mod tests {
     #[test]
     fn branch26_max_positive_displacement() {
         let bl_base = 0x9400_0000;
-        let max_disp: i32 = ((1 << 25) - 1) * 4;
-        let patched = patch_branch26(bl_base, max_disp);
+        let max_disp: i64 = ((1 << 25) - 1) * 4;
+        let patched = patch_branch26(bl_base, max_disp).unwrap();
         assert_eq!(patched & 0x03FF_FFFF, 0x01FF_FFFF);
     }
 
@@ -373,8 +387,8 @@ mod tests {
     #[test]
     fn branch26_max_negative_displacement() {
         let bl_base = 0x9400_0000;
-        let min_disp: i32 = -(1 << 25) * 4;
-        let patched = patch_branch26(bl_base, min_disp);
+        let min_disp: i64 = -(1 << 25) * 4;
+        let patched = patch_branch26(bl_base, min_disp).unwrap();
         assert_eq!(patched & 0x03FF_FFFF, 0x0200_0000);
     }
 
@@ -385,26 +399,68 @@ mod tests {
     fn branch26_preserves_opcode_bits() {
         let b_base = 0x1400_0000;
         let bl_base = 0x9400_0000;
-        assert_eq!(patch_branch26(b_base, 16) & !0x03FF_FFFF, b_base);
-        assert_eq!(patch_branch26(bl_base, 16) & !0x03FF_FFFF, bl_base);
+        assert_eq!(patch_branch26(b_base, 16).unwrap() & !0x03FF_FFFF, b_base);
+        assert_eq!(patch_branch26(bl_base, 16).unwrap() & !0x03FF_FFFF, bl_base);
     }
 
-    // `debug_assert!` panic-guard tests — only fire in debug builds
-    // (release optimizes them out, matching torajs-codegen's
-    // `patch_branch` convention). Gated so `cargo test --release`
-    // doesn't flag them as "did not panic as expected".
+    /// An unaligned displacement and one a word past either end of
+    /// `± 128 MiB` are refused in every build profile.
     #[test]
-    #[cfg(debug_assertions)]
-    #[should_panic(expected = "BRANCH26 displacement")]
-    fn branch26_unaligned_panics() {
-        let _ = patch_branch26(0x9400_0000, 5);
+    fn branch26_refuses_what_its_field_cannot_hold() {
+        let refused = |d: i64| {
+            patch_branch26(0x9400_0000, d)
+                == Err(Branch26Unreachable {
+                    insn: 0x9400_0000,
+                    displacement: d,
+                })
+        };
+        assert!(refused(5));
+        assert!(refused(-2));
+        assert!(refused(1 << 27));
+        assert!(refused(-(1 << 27) - 4));
+        assert!(refused(1 << 31));
+        assert!(refused(i64::MIN));
+    }
+
+    /// A user fn's `BL` whose distance to its target fits while the
+    /// distance plus the addend it carries does not: the sum is what
+    /// the branch must reach.
+    #[test]
+    #[should_panic(expected = "out of reach")]
+    fn a_call_site_whose_addend_carries_it_out_of_reach_panics() {
+        let call = RelocKind::CallSite {
+            target: torajs_codegen::reloc::CallTarget::Extern("_t".into()),
+        };
+        let mut bytes = (0x9400_0000u32 | 4).to_le_bytes().to_vec();
+        patch_reloc_site(&mut bytes, 0, 0, &call, (1 << 27) - 4);
+    }
+
+    /// The other way round: the distance alone is a word past the
+    /// field and a negative addend brings the branch back in reach.
+    #[test]
+    fn a_call_site_whose_addend_brings_it_back_in_reach_patches() {
+        let call = RelocKind::CallSite {
+            target: torajs_codegen::reloc::CallTarget::Extern("_t".into()),
+        };
+        let mut bytes = (0x9400_0000u32 | BRANCH26_MASK).to_le_bytes().to_vec();
+        patch_reloc_site(&mut bytes, 0, 0, &call, 1 << 27);
+        assert_eq!(read_u32_le(&bytes, 0), 0x9400_0000 | 0x01FF_FFFF);
     }
 
     #[test]
-    #[cfg(debug_assertions)]
-    #[should_panic(expected = "BRANCH26 imm26")]
-    fn branch26_overflow_positive_panics() {
-        let _ = patch_branch26(0x9400_0000, (1 << 25) * 4); // imm26 = 2^25, out of range
+    #[should_panic(expected = "out of ADRP reach")]
+    fn a_page21_site_out_of_reach_panics() {
+        let page = RelocKind::Page21 {
+            target_sym: "_t".into(),
+        };
+        let mut bytes = 0x9000_0000u32.to_le_bytes().to_vec();
+        patch_reloc_site(&mut bytes, 0, 0x1000, &page, 0x1000 + (1 << 32));
+    }
+
+    #[test]
+    #[should_panic(expected = "out of ADRP reach")]
+    fn a_stub_whose_slot_is_out_of_reach_panics() {
+        let _ = stub_bytes(0x1_0000_0000, 0x2_0000_0000);
     }
 
     // ---- patch_page21 ----
@@ -414,7 +470,7 @@ mod tests {
     #[test]
     fn page21_zero_displacement_round_trip() {
         let adrp_base = 0x9000_0000;
-        assert_eq!(patch_page21(adrp_base, 0), adrp_base);
+        assert_eq!(patch_page21(adrp_base, 0).unwrap(), adrp_base);
     }
 
     /// ADRP one page forward (`+0x1000`): imm21 = 1.
@@ -428,7 +484,7 @@ mod tests {
     #[test]
     fn page21_one_page_forward() {
         let adrp_base = 0x9000_0000;
-        let patched = patch_page21(adrp_base, 0x1000);
+        let patched = patch_page21(adrp_base, 0x1000).unwrap();
         // immlo = 1 << 29 = 0x20000000
         // immhi = 0
         let expected = (adrp_base & !PAGE21_MASK) | 0x2000_0000;
@@ -442,7 +498,7 @@ mod tests {
     #[test]
     fn page21_one_page_backward() {
         let adrp_base = 0x9000_0000;
-        let patched = patch_page21(adrp_base, -0x1000);
+        let patched = patch_page21(adrp_base, -0x1000).unwrap();
         // Expected immlo = 0b11 << 29 = 0x60000000.
         // Expected immhi = 0x7FFFF << 5 = 0x00FFFFE0.
         let expected = (adrp_base & !PAGE21_MASK) | 0x6000_0000 | 0x00FF_FFE0;
@@ -465,16 +521,28 @@ mod tests {
     #[test]
     fn page21_arbitrary_page_displacement() {
         let adrp_base = 0x9000_0000;
-        let patched = patch_page21(adrp_base, 0x42000);
+        let patched = patch_page21(adrp_base, 0x42000).unwrap();
         let expected = (adrp_base & !PAGE21_MASK) | (0b10 << 29) | (0x10 << 5);
         assert_eq!(patched, expected);
     }
 
+    /// A displacement off a page boundary and one a page past either
+    /// end of `± 4 GiB` are refused in every build profile; the last
+    /// page inside it at each end is taken.
     #[test]
-    #[cfg(debug_assertions)]
-    #[should_panic(expected = "PAGE21 displacement")]
-    fn page21_unaligned_panics() {
-        let _ = patch_page21(0x9000_0000, 0x800);
+    fn page21_refuses_what_its_field_cannot_hold() {
+        let refused = |d: i64| {
+            patch_page21(0x9000_0000, d)
+                == Err(Page21Unreachable {
+                    insn: 0x9000_0000,
+                    page_displacement: d,
+                })
+        };
+        assert!(refused(0x800));
+        assert!(refused(1 << 32));
+        assert!(refused(-(1 << 32) - 0x1000));
+        assert!(patch_page21(0x9000_0000, (1 << 32) - 0x1000).is_ok());
+        assert!(patch_page21(0x9000_0000, -(1 << 32)).is_ok());
     }
 
     // ---- patch_pageoff12 ----

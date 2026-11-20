@@ -142,7 +142,7 @@ pub fn link_elf(mut cfg: LinkConfig<Elf64>) -> Result<Vec<u8>, ElfLinkError> {
             auxv: layout.auxv_vaddr,
             ctors: layout.ctors,
         },
-    );
+    )?;
     text[layout.start_off as usize..][..start.len()].copy_from_slice(&start);
 
     let resolved = machine::user_relocs(machine, &cfg.funcs, &layout.fn_vaddrs, &syms);

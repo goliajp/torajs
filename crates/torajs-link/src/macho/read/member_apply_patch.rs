@@ -109,15 +109,14 @@ fn patch_reloc_site(
     match r.r_type {
         ARM64_RELOC_BRANCH26 => {
             let displacement = (target_vaddr as i64) - (site_vaddr as i64);
-            let displacement_i32 = i32::try_from(displacement).map_err(|_| {
+            let insn = read_u32_le(bytes, off);
+            let patched = patch_branch26(insn, displacement).map_err(|_| {
                 MemberRelocApplyError::BranchDisplacementOverflow {
                     site_vaddr,
                     target_vaddr,
                     displacement,
                 }
             })?;
-            let insn = read_u32_le(bytes, off);
-            let patched = patch_branch26(insn, displacement_i32);
             write_u32_le(bytes, off, patched);
         }
         // GOT_LOAD_PAGE21 patches identically to PAGE21 — both
@@ -134,7 +133,8 @@ fn patch_reloc_site(
             let site_page = (site_vaddr & !0xFFF) as i64;
             let displacement = target_page - site_page;
             let insn = read_u32_le(bytes, off);
-            let patched = patch_page21(insn, displacement);
+            let patched = patch_page21(insn, displacement)
+                .map_err(|_| page21_overflow(site_vaddr, target_vaddr, r))?;
             write_u32_le(bytes, off, patched);
         }
         // PAGEOFF12 patches the imm12 field (bits 21:10) of an
@@ -202,6 +202,18 @@ fn patch_reloc_site(
     Ok(())
 }
 
+fn page21_overflow(
+    site_vaddr: u64,
+    target_vaddr: u64,
+    r: &MemberRelocEntry,
+) -> MemberRelocApplyError {
+    MemberRelocApplyError::Page21Overflow {
+        site_vaddr,
+        target_vaddr,
+        r_address: r.r_address,
+    }
+}
+
 fn misaligned(insn: u32, target_vaddr: u64, r: &MemberRelocEntry) -> MemberRelocApplyError {
     MemberRelocApplyError::PageOff12Misaligned {
         insn,
@@ -226,7 +238,7 @@ fn patch_got_slot_site(
     let patched = match r.r_type {
         ARM64_RELOC_GOT_LOAD_PAGE21 if pending_addend == 0 => {
             let disp = (slot_vaddr & !0xFFF) as i64 - (site_vaddr & !0xFFF) as i64;
-            patch_page21(insn, disp)
+            patch_page21(insn, disp).map_err(|_| page21_overflow(site_vaddr, slot_vaddr, r))?
         }
         ARM64_RELOC_GOT_LOAD_PAGEOFF12 if pending_addend == 0 => {
             if insn & 0xFFC0_0000 != 0xF940_0000 {
@@ -288,6 +300,60 @@ mod tests {
         let adrp = patched(adrp_x0, ARM64_RELOC_TLVP_LOAD_PAGE21, 0x1_0000_8018).unwrap();
         // four pages up: immlo = 0, immhi = 1
         assert_eq!(adrp, 0x9000_0000 | (1 << 5));
+    }
+
+    /// A member `bl` reaches the last word inside `± 128 MiB` and is
+    /// refused a word past it, or off a word boundary, well inside
+    /// the ±2 GiB an `i32` holds.
+    #[test]
+    fn a_branch26_past_its_reach_is_refused() {
+        let site = 0x1_0000_4000u64;
+        let bl = |d: i64| patched(0x9400_0000, ARM64_RELOC_BRANCH26, (site as i64 + d) as u64);
+        assert_eq!(bl((1 << 27) - 4), Ok(0x9400_0000 | 0x01FF_FFFF));
+        assert_eq!(bl(-(1 << 27)), Ok(0x9400_0000 | 0x0200_0000));
+        for d in [1 << 27, -(1 << 27) - 4, 2] {
+            assert_eq!(
+                bl(d),
+                Err(MemberRelocApplyError::BranchDisplacementOverflow {
+                    site_vaddr: site,
+                    target_vaddr: (site as i64 + d) as u64,
+                    displacement: d,
+                })
+            );
+        }
+    }
+
+    /// Every ADRP kind, and a GOT slot's ADRP, is refused a target page
+    /// `4 GiB` away.
+    #[test]
+    fn a_page21_past_its_reach_is_refused() {
+        let site = 0x1_0000_4000u64;
+        let far = site + (1 << 32);
+        for r_type in [
+            ARM64_RELOC_PAGE21,
+            ARM64_RELOC_GOT_LOAD_PAGE21,
+            ARM64_RELOC_TLVP_LOAD_PAGE21,
+        ] {
+            assert!(patched(0x9000_0000, r_type, far - 0x1000).is_ok());
+            assert_eq!(
+                patched(0x9000_0000, r_type, far),
+                Err(MemberRelocApplyError::Page21Overflow {
+                    site_vaddr: site,
+                    target_vaddr: far,
+                    r_address: 0,
+                })
+            );
+        }
+        let mut bytes = 0x9000_0000u32.to_le_bytes();
+        let r = reloc(ARM64_RELOC_GOT_LOAD_PAGE21);
+        assert_eq!(
+            patch_got_slot_site(&mut bytes, &r, 0, "_t", site, far),
+            Err(MemberRelocApplyError::Page21Overflow {
+                site_vaddr: site,
+                target_vaddr: far,
+                r_address: 0,
+            })
+        );
     }
 
     #[test]
