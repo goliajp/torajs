@@ -40,7 +40,7 @@ pub struct MergedSymbol {
 pub struct MergedArchives<'a> {
     pub(crate) image: Image<'a>,
     /// Members of each archive in archive order.
-    members: Vec<Vec<ArMember<'a>>>,
+    pub(crate) members: Vec<Vec<ArMember<'a>>>,
     pub(crate) objs: crate::macho::read::member_obj::MemberObjs<'a>,
 }
 

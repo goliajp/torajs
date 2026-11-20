@@ -7,6 +7,9 @@ pub mod archive_emit_lc_meta;
 pub(crate) mod archive_emit_lcs;
 pub(crate) mod archive_emit_members;
 #[cfg(test)]
+mod archive_emit_overlay_tests;
+pub mod archive_emit_retry;
+#[cfg(test)]
 mod archive_emit_unresolved_tests;
 pub(crate) mod archive_layout_data;
 pub(crate) mod archive_layout_linkedit;

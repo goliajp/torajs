@@ -42,18 +42,18 @@ pub struct ImageSymbol<'a> {
 /// table extents; every accessor is a slice read.
 #[derive(Debug, Clone, Copy)]
 pub struct Image<'a> {
-    bytes: &'a [u8],
-    n_archives: usize,
-    n_syms: usize,
-    archives_off: usize,
-    slots_off: usize,
-    members_off: usize,
-    syms_off: usize,
-    names: &'a [u8],
-    blob: &'a [u8],
-    tables: &'a [u8],
-    colds: &'a [u8],
-    macho_cputype: u32,
+    pub(super) bytes: &'a [u8],
+    pub(super) n_archives: usize,
+    pub(super) n_syms: usize,
+    pub(super) archives_off: usize,
+    pub(super) slots_off: usize,
+    pub(super) members_off: usize,
+    pub(super) syms_off: usize,
+    pub(super) names: &'a [u8],
+    pub(super) blob: &'a [u8],
+    pub(super) tables: &'a [u8],
+    pub(super) colds: &'a [u8],
+    pub(super) macho_cputype: u32,
 }
 
 impl<'a> Image<'a> {
@@ -104,7 +104,7 @@ impl<'a> Image<'a> {
         })
     }
 
-    fn u32_at(&self, off: usize) -> usize {
+    pub(super) fn u32_at(&self, off: usize) -> usize {
         u32::from_le_bytes(self.bytes[off..off + 4].try_into().unwrap()) as usize
     }
 

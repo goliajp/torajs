@@ -17,7 +17,7 @@ use std::process::{Command, ExitCode, Stdio};
 
 use crate::cmd_build_lower::{Front, lower_to_ssa};
 use crate::cmd_build_world::World;
-use crate::runtime_image::TORAJS_RUNTIME_IMAGE;
+use crate::runtime_image::{TORAJS_RUNTIME_IMAGE, TORAJS_RUNTIME_OVERLAYS};
 use crate::util::rand_suffix;
 use torajs_codegen::isa::{Arm64, Isa};
 use torajs_core::ssa::Module;
@@ -216,7 +216,7 @@ fn link_binary(
         true,
     );
 
-    let bytes = match MachO::link_for_exit(cfg) {
+    let bytes = match MachO::link_for_exit_over(cfg, TORAJS_RUNTIME_OVERLAYS) {
         Ok(b) => b,
         Err(e) => {
             eprintln!("link error: {e:?}");

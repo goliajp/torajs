@@ -7,13 +7,15 @@ use std::borrow::Cow;
 use super::archive_emit_lc_meta::compute_emit_lc_meta;
 use super::archive_emit_lcs::{write_header_and_load_commands, write_symtab_and_strtab};
 use super::archive_emit_members::MemberText;
+use super::archive_emit_retry::{Failed, retry_against};
 use super::chained_fixups_call::recompute_chained_fixups_with_data_rebase;
 use super::data_section_emit::DataAt;
 use super::dyld_emit::{write_la_ptr_section, write_stubs_section};
 use super::sign::build_adhoc_codesign_blob;
 use crate::archive_link::{ArchiveLayout, ArchiveLayoutError};
 use crate::archive_link_member_scan::refuse_foreign_members;
-use crate::archives_merge::{ArchiveLinkError, merge_archive_indexes};
+use crate::archives_merge::{ArchiveLinkError, MergedArchives, merge_archive_indexes};
+use crate::archives_merge_overlay::merge_overlay;
 use crate::dead_strip_config::{Retired, Stripped, dead_strip_prepass, detach_image, strip_inputs};
 use crate::dead_strip_reach_cache::ReachCache;
 use crate::defined_extern_resolve::{effective_syms, link_defined_syms};
@@ -33,7 +35,7 @@ use crate::user_vtables_layout::build_user_vtables_payload;
 /// relocs both resolve against one effective sym table (caller
 /// externs + every member defined-external + dyld stub vaddrs).
 pub fn link_to_exec_with_archives(cfg: &LinkConfig<MachO>) -> Result<Vec<u8>, ArchiveLayoutError> {
-    link(Cow::Borrowed(cfg), Release::Free, &[]).map(|(bytes, _)| bytes)
+    link(Cow::Borrowed(cfg), Release::Free, &[], &[]).map(|(bytes, _)| bytes)
 }
 
 /// [`link_to_exec_with_archives`] for a process that exits once the
@@ -43,7 +45,7 @@ pub fn link_to_exec_with_archives(cfg: &LinkConfig<MachO>) -> Result<Vec<u8>, Ar
 /// `-disable-free`. The config is taken so the dead-strip pre-pass
 /// can rewrite it in place instead of copying the parts it keeps.
 pub fn link_to_exec_for_exit(cfg: LinkConfig<MachO>) -> Result<Vec<u8>, ArchiveLayoutError> {
-    link(Cow::Owned(cfg), Release::AtExit, &[]).map(|(bytes, _)| bytes)
+    link(Cow::Owned(cfg), Release::AtExit, &[], &[]).map(|(bytes, _)| bytes)
 }
 
 /// [`link_to_exec_for_exit`] that also answers where the link put each
@@ -53,44 +55,79 @@ pub(crate) fn link_to_exec_with_addrs(
     cfg: LinkConfig<MachO>,
     names: &[&str],
 ) -> Result<(Vec<u8>, Vec<Option<u64>>), ArchiveLayoutError> {
-    link(Cow::Owned(cfg), Release::AtExit, names)
+    link(Cow::Owned(cfg), Release::AtExit, names, &[])
 }
 
-#[derive(PartialEq)]
-enum Release {
+#[derive(Clone, Copy, PartialEq)]
+pub(super) enum Release {
     Free,
     AtExit,
 }
 
-fn link(
+/// The executable's bytes and where it put each asked-for name.
+type Linked = (Vec<u8>, Vec<Option<u64>>);
+
+/// Link `cfg` against its runtime image; when the image leaves names
+/// unresolved that one of `overlays` (overlays of that image) defines
+/// all of, link again against that overlay.
+pub(super) fn link(
     mut cfg: Cow<'_, LinkConfig<MachO>>,
     release: Release,
     names: &[&str],
-) -> Result<(Vec<u8>, Vec<Option<u64>>), ArchiveLayoutError> {
+    overlays: &[&[u8]],
+) -> Result<Linked, ArchiveLayoutError> {
     check_relocs(cfg.format.isa(), &cfg.funcs).map_err(ArchiveLayoutError::ForeignReloc)?;
     // Read the image once: the dead-strip pre-pass walks it and
     // installs its cuts into it, and layout and emit share it.
     let mut t = PhaseTimer::start(1);
     let image = detach_image(&mut cfg);
     let merged = merge_archive_indexes(&image).map_err(ArchiveLayoutError::Merge)?;
+    let out = match link_merged(cfg, merged, (release, names), &mut t) {
+        Ok(out) => out,
+        Err(failed) => {
+            let (cfg, overlay) = retry_against(failed, overlays)?;
+            let merged = merge_overlay(&image, overlay).map_err(ArchiveLayoutError::Merge)?;
+            link_merged(cfg, merged, (release, names), &mut t).map_err(|f| f.err)?
+        }
+    };
+    if release == Release::AtExit {
+        std::mem::forget(image);
+    }
+    Ok(out)
+}
+
+/// Link `cfg` against `merged`, its runtime image read back.
+fn link_merged<'c>(
+    cfg: Cow<'c, LinkConfig<MachO>>,
+    merged: MergedArchives<'_>,
+    (release, names): (Release, &[&str]),
+    t: &mut PhaseTimer,
+) -> Result<Linked, Failed<'c>> {
     refuse_foreign_members(&merged, cfg.format.cpu)?;
     t.tick("merge_archive_indexes");
     // one parse per member body for every closure walk of this link
     let mut cache = ReachCache::default();
     let mut retired = Retired::default();
-    let prepass =
-        dead_strip_prepass(&cfg, &merged, &mut cache).map_err(|e| named(e, &mut cache))?;
+    let prepass = match dead_strip_prepass(&cfg, &merged, &mut cache) {
+        Ok(p) => p,
+        Err(e) => return Err(Failed::unrewritten(named(e, &mut cache), cfg)),
+    };
+    let rewrites = prepass.is_some();
     let Stripped {
         cfg: link_cfg,
         dead_rows,
         required,
-    } = strip_inputs(cfg, prepass, &merged, &mut cache, &mut retired, &mut t)
+    } = strip_inputs(cfg, prepass, &merged, &mut cache, &mut retired, t)
         .map_err(|e| named(e, &mut cache))?;
+    let laid_out = crate::archive_link::compute_archive_layout_with_required(
+        &link_cfg, &merged, &dead_rows, required, &mut cache,
+    );
+    let mut layout = match laid_out {
+        Ok(l) => l,
+        Err(e) if rewrites => return Err(named(e, &mut cache).into()),
+        Err(e) => return Err(Failed::unrewritten(named(e, &mut cache), link_cfg)),
+    };
     let cfg = &*link_cfg;
-    let mut layout = crate::archive_link::compute_archive_layout_with_required(
-        cfg, &merged, &dead_rows, required, &mut cache,
-    )
-    .map_err(|e| named(e, &mut cache))?;
     t.tick("compute_archive_layout");
 
     // SD-4c-prereq overrides for ADRP+ADD targets, after the SD-2b
@@ -160,7 +197,7 @@ fn link(
     if release == Release::AtExit {
         std::mem::forget(effective_sym_table);
         std::mem::forget((merged, cache, layout, resolved, member_syms, link_defined));
-        std::mem::forget((dead_rows, link_cfg, image, retired));
+        std::mem::forget((dead_rows, link_cfg, retired));
     }
     Ok((bytes, addrs))
 }

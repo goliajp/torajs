@@ -3,7 +3,7 @@
 use torajs_macho::MH_MAGIC_64;
 
 use super::view::{CPUS_NONE, CPUS_SEVERAL};
-use super::{BuildError, HEADER_LEN, MAGIC, MEMBER_LEN, VERSION, align8, u32v};
+use super::{BuildError, HEADER_LEN, MAGIC, MEMBER_LEN, VERSION, u32v};
 
 /// The image's sections in file order, as `build_members` gathered them.
 pub(super) struct Sections<'a> {
@@ -104,4 +104,8 @@ fn macho_cputype(members: &[[u32; 8]], blob: &[u8]) -> u32 {
         }
     }
     cpu
+}
+
+fn align8(n: usize) -> usize {
+    (n + 7) & !7
 }

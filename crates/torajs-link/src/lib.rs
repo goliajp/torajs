@@ -45,6 +45,7 @@ pub mod archive_link_extra_syms;
 pub mod archive_link_member_scan;
 pub mod archive_link_rebase_assembly;
 pub mod archives_merge;
+pub mod archives_merge_overlay;
 pub mod class_name_table_layout;
 pub mod coff;
 mod dead_strip_config;
@@ -98,6 +99,7 @@ mod rtlinked_build_tlv;
 pub mod rtlinked_format;
 mod rtlinked_format_check;
 pub mod rtlinked_program;
+pub mod runtime_optional_check;
 pub mod runtime_prestrip;
 mod runtime_prestrip_pack;
 mod sym_rows;
@@ -125,6 +127,7 @@ pub use macho::read::member_reloc::{MemberRelocEntry, MemberRelocError, parse_me
 pub use macho::read::member_sections::{MemberSectionInfo, collect_member_sections};
 pub use macho::read::member_text::{MemberTextError, parse_member_text_section};
 pub use macho::write::archive_emit::{link_to_exec_for_exit, link_to_exec_with_archives};
+pub use macho::write::archive_emit_retry::{link_to_exec_for_exit_over, overlay_defining};
 pub use macho::write::dyld_syms::{is_libsystem_resolved, libsystem_sym_count};
 pub use macho::write::non_text_layout::{
     NonTextLayoutError, NonTextLayoutResult, NonTextSectionLayout, compute_non_text_layouts,
