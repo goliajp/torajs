@@ -40,6 +40,7 @@ mod fmt_stmt_decls;
 mod fmt_stmt_sigs;
 mod name_guard;
 mod reread_guard;
+mod shape_guard;
 
 use std::collections::HashSet;
 
@@ -96,6 +97,7 @@ pub fn format(source: &str) -> Result<String, FormatError> {
         .map_err(FormatError::Parse)?;
     let names = name_guard::SourceNames::new(source, &tokens);
     let mut f = Formatter::new(&ast, source);
+    let mut ends = Vec::with_capacity(ast.stmts.len());
     for (i, stmt) in ast.stmts.iter().enumerate() {
         // a statement the parser synthesized has no row; it keeps the
         // previous statement's position
@@ -105,7 +107,9 @@ pub fn format(source: &str) -> Result<String, FormatError> {
         let (start, pos) = (f.out.len(), f.pos);
         f.fmt_top_stmt(stmt);
         f.check_names(&names, start, pos);
+        ends.push(f.out.len());
     }
+    f.check_shapes(&tokens, &doc.stmt_gaps, &ends);
     match f.refusal() {
         Some(e) => Err(e),
         None => Ok(f.into_output()),
@@ -374,6 +378,17 @@ mod tests {
             let out = fmt(src);
             assert!(out.ends_with(want), "{src}: {out}");
             assert_eq!(fmt(&out), out, "fmt is not idempotent: {src}");
+        }
+    }
+
+    #[test]
+    fn an_operand_that_binds_looser_keeps_its_parentheses() {
+        for src in [
+            "let x: any = null\nx ?? (x = 1)\n",
+            "let a: any = null\nlet b = (a ?? 1) + 1\nlet c = (a ? 1 : 2) * 2\n",
+            "let a: any = null\nlet d = !(a ?? 1)\n",
+        ] {
+            assert_eq!(fmt(src), src);
         }
     }
 

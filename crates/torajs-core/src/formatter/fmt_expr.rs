@@ -177,9 +177,9 @@ impl<'a> Formatter<'a> {
                 self.fmt_expr(*rhs);
             }
             Expr::Nullish { lhs, rhs } => {
-                self.fmt_expr(*lhs);
+                self.fmt_operand(*lhs);
                 self.write(" ?? ");
-                self.fmt_expr(*rhs);
+                self.fmt_operand(*rhs);
             }
             Expr::PostIncr {
                 target,
@@ -300,39 +300,36 @@ impl<'a> Formatter<'a> {
             UnaryOp::Plus => "+",
         };
         self.write(s);
-        // Parenthesize complex operands defensively.
-        let needs_paren = matches!(
-            self.ast.get_expr(expr),
-            Expr::BinOp { .. } | Expr::Ternary { .. } | Expr::Assign { .. }
+        self.fmt_operand(expr);
+    }
+
+    /// An operator's operand, in parentheses when it binds looser than
+    /// a binary operator. A logical assignment comes out of the parser
+    /// as `t ?? (t = v)`; without them it would print as `t ?? t = v`.
+    fn fmt_operand(&mut self, eid: ExprId) {
+        let loose = matches!(
+            self.ast.get_expr(eid),
+            Expr::BinOp { .. }
+                | Expr::Nullish { .. }
+                | Expr::Assign { .. }
+                | Expr::Ternary { .. }
+                | Expr::ArrowFn { .. }
         );
-        if needs_paren {
+        if loose {
             self.write("(");
         }
-        self.fmt_expr(expr);
-        if needs_paren {
+        self.fmt_expr(eid);
+        if loose {
             self.write(")");
         }
     }
 
     fn fmt_binop(&mut self, op: &BinOp, left: ExprId, right: ExprId) {
-        let needs_paren = |child: ExprId| matches!(self.ast.get_expr(child), Expr::BinOp { .. });
-        if needs_paren(left) {
-            self.write("(");
-            self.fmt_expr(left);
-            self.write(")");
-        } else {
-            self.fmt_expr(left);
-        }
+        self.fmt_operand(left);
         self.write(" ");
         self.write(binop_str(op));
         self.write(" ");
-        if needs_paren(right) {
-            self.write("(");
-            self.fmt_expr(right);
-            self.write(")");
-        } else {
-            self.fmt_expr(right);
-        }
+        self.fmt_operand(right);
     }
 }
 
