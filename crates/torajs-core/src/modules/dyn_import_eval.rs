@@ -4,6 +4,7 @@
 //! reaches ([`synth_module_evals`]). Split from
 //! `dyn_import_dispatcher.rs` for the file budget.
 
+use crate::ast::type_ann::kw;
 use crate::ast::{Ast, BinOp, Expr, ExprId, Stmt};
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -185,7 +186,7 @@ fn eval_fn(name: String, body: Vec<Stmt>) -> Stmt {
         name,
         type_params: Vec::new(),
         params: Vec::new(),
-        return_type: Some("any".to_string()),
+        return_type: Some(kw::any()),
         body,
         is_generator: false,
         span: crate::lexer::Span { start: 0, end: 0 },
@@ -210,7 +211,7 @@ impl Memo {
         Stmt::LetDecl {
             mutable: false,
             name: self.0.clone(),
-            type_ann: Some("any".to_string()),
+            type_ann: Some(kw::any()),
             init,
             is_var: false,
         }
