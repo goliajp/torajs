@@ -1,0 +1,12 @@
+module let true true
+toplevel let true
+annotated let true
+local let true
+closure-assigned let true
+number param true
+function return true
+object field true
+class field true
+index write true
+push true
+difference true number

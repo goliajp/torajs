@@ -1,0 +1,22 @@
+module let NaN true
+module let 86400000
+module let year NaN true
+number param NaN true true true true true true true true true true true true true true true
+number param false 2
+function return NaN true 0
+setTime return NaN true
+setHours return NaN true
+object field NaN true
+object field 0
+index write NaN true
+push NaN true
+push 1970
+string index NaN true
+string index field NaN true
+optional call NaN true
+optional call field NaN true
+valueOf module let 1.5
+valueOf number param 3
+valueOf function return true
+valueOf object field 2.25
+valueOf push 0.5

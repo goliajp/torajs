@@ -1,0 +1,5 @@
+module let 3
+number param 4
+function return 3
+object field 3
+push 3 true

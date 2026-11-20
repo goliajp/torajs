@@ -119,7 +119,11 @@ impl<'a> Analysis<'a> {
                 UnaryOp::BitNot => W::Num(Vec::new()),
                 UnaryOp::Not => W::NotNum,
             },
-            Expr::Call { callee, args } => self.width_of_call(eid, *callee, args, scope),
+            // an optional call answers what the plain call does whenever
+            // it answers a number at all
+            Expr::Call { callee, args } | Expr::OptCall { callee, args } => {
+                self.width_of_call(eid, *callee, args, scope)
+            }
             Expr::Ternary {
                 then_branch,
                 else_branch,
@@ -168,21 +172,25 @@ impl<'a> Analysis<'a> {
                     self.width_of(*expr, scope)
                 }
             }
-            Expr::PostIncr { target, .. } => {
-                if let Expr::Ident(n) = self.ast.get_expr(*target)
-                    && let Some(k) = self.resolve(n, scope)
-                {
-                    W::Num(vec![(k, false)])
-                } else {
-                    W::NotNum
-                }
-            }
+            // `o.x++` answers a value of the width `o.x` holds
+            Expr::PostIncr { target, .. } => match self.ast.get_expr(*target) {
+                Expr::Ident(n) => match self.resolve(n, scope) {
+                    Some(k) => W::Num(vec![(k, false)]),
+                    None => W::NotNum,
+                },
+                Expr::Member { .. } | Expr::Index { .. } => self.width_of(*target, scope),
+                _ => W::NotNum,
+            },
             // W4 — Member / Index reads depend on the container's
             // elem / field lattice point; the canonical fixpoint
             // resolves them per alias class. Untrackable receivers
             // (string literals etc.) stay NotNum — their props are
-            // runtime-typed independent of the width table.
-            Expr::Member { .. } | Expr::Index { .. } => {
+            // runtime-typed independent of the width table. `o?.x` /
+            // `o?.[i]` read the same slot as `o.x` / `o[i]`.
+            Expr::Member { .. }
+            | Expr::Index { .. }
+            | Expr::OptChain { .. }
+            | Expr::OptIndex { .. } => {
                 // Ahead of the lattice: an await of what is no promise
                 // is its operand; and the two reads that can hand the
                 // sentinel back with no key to carry it (an awaited
@@ -285,11 +293,18 @@ impl<'a> Analysis<'a> {
             Expr::Ident(f) if f == crate::ssa_lower_call_class_synth::procx::NUMBER => W::F64,
             Expr::Ident(f) if crate::ssa_lower_call_class_synth::net::answers_number(f) => W::F64,
             Expr::Ident(f) if f == crate::ssa_lower_call_class_synth::fetch::ABORT => W::F64,
-            Expr::Member { obj, .. } => {
+            Expr::Member { obj, name } | Expr::OptChain { obj, name } => {
                 if let Expr::Ident(ns) = self.ast.get_expr(*obj)
                     && ns == "Math"
                 {
                     W::F64
+                } else if self.builtin_fn_answers_f64(callee, scope) {
+                    W::F64
+                } else if name == "valueOf"
+                    && self.expr_types.get(obj) == Some(&crate::check::Type::Number)
+                {
+                    // §21.1.3.7: the receiver's own value
+                    self.width_of(*obj, scope)
                 } else if let Some((f, _)) = self.replayed_args(callee, args)
                     && let Some(k) = self.container_key_lookup(f, scope)
                 {
@@ -308,6 +323,8 @@ impl<'a> Analysis<'a> {
             // result reads the value's `__ret` projection,
             // which the flow unions glue onto the residents'
             // Ret keys.
+            // `performance["now"]()`, `d["getTime"]()`
+            _ if self.builtin_fn_answers_f64(callee, scope) => W::F64,
             _ => match self.container_key_lookup(callee, scope) {
                 Some(k) => W::Num(vec![(self.keys.field(k, "__ret"), false)]),
                 None => W::NotNum,
