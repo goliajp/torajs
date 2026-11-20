@@ -77,6 +77,11 @@ rustyline = "18"
 [target.'cfg(all(target_arch = "aarch64", target_vendor = "apple"))'.dependencies]
 torajs-builtin-image = { path = "../torajs-builtin-image" }
 
+[dev-dependencies]
+# tests build runtime images and their overlays from objects they write
+torajs-rtimage = { path = "../torajs-rtimage" }
+torajs-obj = { path = "../torajs-obj" }
+
 [build-dependencies]
 # build.rs generates the per-target runtime images from the target table
 torajs-target = { path = "../torajs-target" }

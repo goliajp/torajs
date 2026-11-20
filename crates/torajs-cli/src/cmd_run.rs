@@ -51,7 +51,11 @@ pub(crate) fn run(args: &[String]) -> ExitCode {
     // itself an arm64 macOS process runs the program in process
     #[cfg(all(target_arch = "aarch64", target_vendor = "apple"))]
     if std::env::var_os("TORAJS_RUN_SPAWN").is_none_or(|v| v != "1") {
-        return crate::cmd_run_inproc::run(&ssa_module, deny, &script, argv);
+        use crate::cmd_run_inproc::{Inproc, run};
+        match run(&ssa_module, deny, &script, argv) {
+            Inproc::Exit(code) => return code,
+            Inproc::Spawn => {}
+        }
     }
 
     let target_path = temp_binary_path();
