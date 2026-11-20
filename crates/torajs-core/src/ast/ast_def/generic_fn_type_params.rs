@@ -15,7 +15,7 @@ use crate::ast::Ast;
 use crate::ast::type_ann::fnsig::{GENERIC_FN_TYPE_PARAM, is_generic_fn_type_param};
 
 /// One minted type parameter of a generic function type.
-#[derive(Debug, Clone)]
+#[derive(PartialEq, Debug, Clone)]
 pub struct GenericFnTypeParam {
     /// The reserved name references read as (`__gT<n>`).
     pub minted: String,

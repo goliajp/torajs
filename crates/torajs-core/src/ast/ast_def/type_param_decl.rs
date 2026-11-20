@@ -36,7 +36,7 @@ pub struct TypeParamDecl {
 /// A class's heritage type arguments are under its `decl_id` as well
 /// (`heritage`), with the parent's defaults written in: two classes of
 /// one name in two scopes each extend their own parent.
-#[derive(Debug, Clone, Default)]
+#[derive(PartialEq, Debug, Clone, Default)]
 pub struct DeclTypeParams {
     pub types: HashMap<String, Option<Vec<TypeParamDecl>>>,
     pub classes: HashMap<u32, Vec<TypeParamDecl>>,

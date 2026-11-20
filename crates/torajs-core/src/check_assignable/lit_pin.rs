@@ -162,7 +162,7 @@ pub(crate) fn as_named(ann: &str) -> bool {
 }
 
 /// The literals the checker took as built in their slot's layout.
-#[derive(Debug, Clone, Default)]
+#[derive(PartialEq, Debug, Clone, Default)]
 pub struct Exempt {
     #[cfg(any(debug_assertions, test))]
     pub(crate) ids: std::collections::BTreeSet<ExprId>,

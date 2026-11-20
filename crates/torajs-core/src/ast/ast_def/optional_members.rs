@@ -13,7 +13,7 @@ use std::collections::HashSet;
 
 use super::super::PropKey;
 
-#[derive(Debug, Clone, Default)]
+#[derive(PartialEq, Debug, Clone, Default)]
 pub struct OptionalMembers {
     /// Every optional member of an interface / object type declaration.
     pub all: HashSet<(String, PropKey)>,

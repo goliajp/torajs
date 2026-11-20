@@ -32,19 +32,15 @@
 //! as ssa_lower's panic-hook contract.
 
 mod ann_guard;
+mod exit_check;
 mod fmt_expr;
 mod fmt_jsx;
 mod fmt_module_decl;
 mod fmt_stmt;
 mod fmt_stmt_decls;
 mod fmt_stmt_sigs;
-mod name_guard;
-mod reread_guard;
-mod shape_guard;
 
-use std::collections::HashSet;
-
-use crate::ast::{Ast, ExprId, Stmt};
+use crate::ast::{Ast, Stmt};
 use crate::lexer;
 use crate::parser;
 
@@ -88,32 +84,51 @@ impl std::fmt::Display for FormatError {
 
 impl std::error::Error for FormatError {}
 
-pub fn format(source: &str) -> Result<String, FormatError> {
+/// The printer's output, with the source tokens and statement rows the
+/// exit check reads.
+struct Printed {
+    out: String,
+    tokens: Vec<lexer::Spanned>,
+    rows: Vec<parser::StmtGap>,
+}
+
+fn print(source: &str) -> Result<Printed, FormatError> {
     if has_comments_in_code(source) {
         return Err(FormatError::CommentsPresent);
     }
     let tokens = lexer::tokenize(source).map_err(FormatError::Lex)?;
     let (ast, doc) = parser::parse_program_doc(source, &tokens, false, parser::Dialect::Ts)
         .map_err(FormatError::Parse)?;
-    let names = name_guard::SourceNames::new(source, &tokens);
     let mut f = Formatter::new(&ast, source);
-    let mut ends = Vec::with_capacity(ast.stmts.len());
     for (i, stmt) in ast.stmts.iter().enumerate() {
         // a statement the parser synthesized has no row; it keeps the
         // previous statement's position
         if let Some(g) = doc.stmt_gaps.iter().find(|g| g.stmt == i) {
             f.pos = g.start;
         }
-        let (start, pos) = (f.out.len(), f.pos);
         f.fmt_top_stmt(stmt);
-        f.check_names(&names, start, pos);
-        ends.push(f.out.len());
     }
-    f.check_shapes(&tokens, &doc.stmt_gaps, &ends);
-    match f.refusal() {
-        Some(e) => Err(e),
-        None => Ok(f.into_output()),
+    if let Some(e) = f.refusal() {
+        return Err(e);
     }
+    Ok(Printed {
+        out: f.into_output(),
+        tokens,
+        rows: doc.stmt_gaps,
+    })
+}
+
+pub fn format(source: &str) -> Result<String, FormatError> {
+    let Printed { out, tokens, rows } = print(source)?;
+    exit_check::check(source, &tokens, &rows, &out).map_err(|pos| {
+        let (line, col) = ann_guard::line_col(source, pos);
+        FormatError::Unrenderable {
+            line,
+            col,
+            what: "rewritten statement".to_string(),
+        }
+    })?;
+    Ok(out)
 }
 
 /// Detect whether source contains TS comments (`//` line or `/* */`
@@ -197,8 +212,6 @@ struct Formatter<'a> {
     /// the first annotation that cannot be written back: where, and
     /// what carries it
     refused: Option<(u32, String)>,
-    /// every expression node written so far
-    written: HashSet<ExprId>,
 }
 
 impl<'a> Formatter<'a> {
@@ -210,7 +223,6 @@ impl<'a> Formatter<'a> {
             indent: 0,
             pos: 0,
             refused: None,
-            written: HashSet::new(),
         }
     }
 
@@ -276,9 +288,12 @@ mod tests {
 
     #[test]
     fn import_attributes_print_as_source() {
-        let src = "import d from \"./a.json\" with { \"type\": \"json\" };\n\
+        let src = "import d from \"./a.json\" with { type: \"json\" };\n\
                    export {} from \"./a.json\" with { type: \"json\" };\n";
         let out = fmt(src);
+        // the key's quotes are not kept, so a quoted key would change a token
+        let quoted = "import d from \"./a.json\" with { \"type\": \"json\" };\n";
+        assert!(format(quoted).is_err());
         assert!(
             out.contains("import d from './a.json' with { type: 'json' }"),
             "{out}"
@@ -292,10 +307,15 @@ mod tests {
 
     #[test]
     fn idempotent_round_trip() {
-        let src = "let x:i64=1\nfunction id<T>(v:T):T{return v}\nid<i64>(x)\n";
+        let src = "let x:i64=1\nfunction id<T>(v:T):T{return v}\nid(x)\n";
         let one = fmt(src);
         let two = fmt(&one);
         assert_eq!(one, two, "fmt is not idempotent");
+        // explicit type arguments are not written back yet
+        assert!(
+            format("let x: i64 = 1\nfunction id<T>(v: T): T {\n  return v\n}\nid<i64>(x)\n")
+                .is_err()
+        );
     }
 
     #[test]

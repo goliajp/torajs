@@ -35,7 +35,7 @@ pub(crate) type SuperStaticSites = std::collections::BTreeMap<ExprId, SuperStati
 
 /// One statically bound instance super site, recorded by the rewrite
 /// that minted its `__cm_` call.
-#[derive(Debug, Clone)]
+#[derive(PartialEq, Debug, Clone)]
 pub(crate) struct SuperStaticSite {
     /// The class whose method holds the site.
     pub(crate) home: String,

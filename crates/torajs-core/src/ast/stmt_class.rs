@@ -10,13 +10,13 @@
 
 use super::*;
 
-#[derive(Debug, Clone)]
+#[derive(PartialEq, Debug, Clone)]
 pub struct ClassCtor {
     pub params: Vec<Param>,
     pub body: Vec<Stmt>,
 }
 
-#[derive(Debug, Clone)]
+#[derive(PartialEq, Debug, Clone)]
 pub struct ClassMethod {
     /// The member name as the program spelled it (557-02 C 组). The
     /// desugared FnDecl is named through [`super::mangle_key`]; the
@@ -98,7 +98,7 @@ pub enum Visibility {
 /// not per-instance). desugar_classes rewrites each into a top-level
 /// `let __sf_<Class>__<name>: T = init`, where the K.3 / K.4 globals
 /// machinery promotes the binding to a real data slot.
-#[derive(Debug, Clone)]
+#[derive(PartialEq, Debug, Clone)]
 pub struct StaticField {
     pub name: PropKey,
     pub type_ann: String,
@@ -113,7 +113,7 @@ pub struct StaticField {
 /// lose this order. Static methods stay in `ClassDecl.static_methods`:
 /// they're declarations, not init steps, and don't participate in the
 /// interleave.
-#[derive(Debug, Clone)]
+#[derive(PartialEq, Debug, Clone)]
 pub enum StaticInit {
     /// `static name: T = init`
     Field(StaticField),

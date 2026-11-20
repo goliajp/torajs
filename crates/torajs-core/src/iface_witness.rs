@@ -40,7 +40,7 @@ pub(crate) use settle::settle;
 use std::collections::{BTreeSet, HashMap};
 
 /// The interfaces that dispatch through witness slots, and their faces.
-#[derive(Debug, Clone, Default)]
+#[derive(PartialEq, Debug, Clone, Default)]
 pub struct IfaceSlots {
     /// `(interface, face)` in slot order; slot `i` of the table is
     /// `method_index.len() + i`.

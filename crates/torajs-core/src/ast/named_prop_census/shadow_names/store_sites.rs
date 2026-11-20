@@ -28,7 +28,7 @@ pub enum Chan {
 
 /// One member a store reaches: the store, the expression it writes
 /// through (none when it names no receiver), the member.
-#[derive(Debug, Clone)]
+#[derive(PartialEq, Debug, Clone)]
 pub struct StoreSite {
     pub site: ExprId,
     pub recv: Option<ExprId>,

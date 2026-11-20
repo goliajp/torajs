@@ -44,7 +44,7 @@ pub(crate) use struct_shape::{
 pub(crate) use table::install;
 
 /// The members each class declares itself, and the class tree.
-#[derive(Debug, Default)]
+#[derive(PartialEq, Debug, Default)]
 pub struct Table {
     /// methods, accessors, and the method under `[Symbol.iterator]`
     /// (spelled `__sym_Symbol_iterator__`; every other symbol key is

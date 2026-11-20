@@ -23,13 +23,13 @@ pub(crate) use gen_params::{
 /// the statements that run when the scrutinee strict-equals `value`,
 /// with the JS-shape fall-through to the next case unless interrupted
 /// by `break` or `return`.
-#[derive(Debug, Clone)]
+#[derive(PartialEq, Debug, Clone)]
 pub struct SwitchCase {
     pub value: ExprId,
     pub body: Vec<Stmt>,
 }
 
-#[derive(Debug, Clone)]
+#[derive(PartialEq, Debug, Clone)]
 pub enum Stmt {
     Expr(ExprId),
     LetDecl {

@@ -80,7 +80,7 @@ pub(super) fn settle_collected(s: Settle<'_>) {
 /// so only the boxed dual entry may call it; the boxed entry hands a
 /// receiver-first closure its `this` (every closure with a `__this`
 /// param is marked so) and leaves a this-free one without.
-#[derive(Debug, Clone, Default)]
+#[derive(PartialEq, Debug, Clone, Default)]
 pub struct ObjlitArgvSlots {
     /// (the literal's field names in order, the slot, the closure's fn
     /// name). A receiver is known only by its layout, which literals

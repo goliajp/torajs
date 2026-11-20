@@ -53,7 +53,7 @@ pub enum UnitSource {
 /// The built-in module compiled on its own as a unit: its name
 /// (`events`), the count of class tags the units before it hold, what
 /// it is compiled from, and the key its symbols are named under.
-#[derive(Debug, Clone)]
+#[derive(PartialEq, Debug, Clone)]
 pub struct UnitSpec {
     pub module: String,
     pub tag_base: u32,
@@ -84,7 +84,7 @@ impl UnitSpec {
     }
 }
 
-#[derive(Debug, Clone, Default)]
+#[derive(PartialEq, Debug, Clone, Default)]
 pub struct UnitMarks {
     /// The unit being compiled, set by the caller before the walk; a
     /// unit compiles under the conservative mode whatever the switch says.

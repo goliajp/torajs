@@ -63,7 +63,7 @@ use std::collections::HashSet;
 pub type MethodKey = (u32, bool, String);
 
 /// `Ast::async_ssa`: the async functions this gate moved.
-#[derive(Debug, Clone, Default)]
+#[derive(PartialEq, Debug, Clone, Default)]
 pub struct AsyncSsa {
     /// Declaration names, mangled method names, and from
     /// `lift_arrow_fns` on the lifted value names.

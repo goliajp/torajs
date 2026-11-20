@@ -13,7 +13,6 @@ use super::Formatter;
 
 impl<'a> Formatter<'a> {
     pub(super) fn fmt_expr(&mut self, eid: ExprId) {
-        self.note_written(eid);
         let e = self.ast.get_expr(eid);
         match e {
             Expr::Jsx(el) => self.fmt_jsx(el),

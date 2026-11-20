@@ -7,7 +7,7 @@ use super::super::{Ast, ExprId, PropKey};
 use super::accessor_names::{AccessorFieldNames, Reach};
 
 /// The shadow census's verdicts, settled after checking.
-#[derive(Debug, Clone, Default)]
+#[derive(PartialEq, Debug, Clone, Default)]
 pub struct ShadowFacts {
     /// The fields a write of the program can park in the sidecar: a
     /// value the layout slot has no spelling for, written through the

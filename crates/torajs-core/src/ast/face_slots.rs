@@ -18,7 +18,7 @@ use std::collections::{HashMap, HashSet};
 
 use super::ExprId;
 
-#[derive(Debug, Clone, Default)]
+#[derive(PartialEq, Debug, Clone, Default)]
 pub struct FaceSlots {
     /// (owner, field): the owner is the class that declares the field,
     /// or the structural spelling (`check::type_to_ann`) of an inline

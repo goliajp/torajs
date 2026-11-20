@@ -21,7 +21,7 @@ pub enum GenFnExprKind {
 /// (mirrors `gen_param_destr_prefix` for decl-form generators —
 /// `hoist_gen_fn_exprs` re-registers the count under the hoisted name
 /// so the __Gen ctor gets the eager destructure).
-#[derive(Debug, Clone, Copy)]
+#[derive(PartialEq, Debug, Clone, Copy)]
 pub struct GenFnExprInfo {
     pub kind: GenFnExprKind,
     pub destr_prefix: usize,
@@ -34,7 +34,7 @@ pub struct GenFnExprInfo {
 /// cell to the factory, which parks it in an iterator field. Each
 /// iterator method reads the names back out of that env (the closure
 /// preamble, sourced from the field) instead of from a snapshot.
-#[derive(Debug, Clone)]
+#[derive(PartialEq, Debug, Clone)]
 pub struct GenEnvInfo {
     /// The wrapper's arena slot: an `Expr::Closure` once lifted, whose
     /// `fn_name` keys the construction-site capture layout.

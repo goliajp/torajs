@@ -76,7 +76,7 @@ pub fn record_source_spellings(ast: &mut Ast, tokens: &[Spanned]) {
 /// the bit where it mints (`Ast::arguments_ident`), and one that mints
 /// an identifier from a name it was handed passes the name to
 /// [`ProgramCensus::note`].
-#[derive(Debug, Clone, Copy, Default)]
+#[derive(PartialEq, Debug, Clone, Copy, Default)]
 pub(crate) struct ProgramCensus {
     /// An `arguments` identifier may be in the arena: spelled by a
     /// token stream (§10.4.4 makes the object observable only through

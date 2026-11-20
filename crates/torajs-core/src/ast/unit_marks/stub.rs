@@ -41,7 +41,7 @@ pub const ERROR_UNIT_FILE: &str = "error.unit";
 pub const ERROR_UNIT_SOURCES: [u8; 32] =
     include!(concat!(env!("OUT_DIR"), "/error_unit_sources.rs"));
 
-#[derive(Debug, Clone, Default)]
+#[derive(PartialEq, Debug, Clone, Default)]
 pub struct ErrorStub {
     /// The hierarchy's unit tr carries for the target compiled for,
     /// set by the caller before the walk; `None` when it carries none.
