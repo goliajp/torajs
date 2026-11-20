@@ -49,6 +49,7 @@
 //!   declared in, and its name is declared exactly once in the program.
 
 use super::{Ast, Expr, ExprId, Param, PropKey, StaticInit, Stmt};
+use crate::ast::type_ann::kw;
 
 /// The hidden instance slot holding the evaluation's class object.
 /// Spelled as a private-element row (`__priv_<C>__<x>` with an empty
@@ -139,7 +140,7 @@ pub(super) fn make_unit(ast: &mut Ast, cls: &mut Stmt, binding: &str) -> (Stmt, 
     // one, and the factory fills it with THIS class's `__unit`
     // (redeclaring a parent field is a layout error).
     if unit_parent.is_none() {
-        fields.push((PropKey::from(UNIT_SLOT), "any".to_string()));
+        fields.push((PropKey::from(UNIT_SLOT), kw::any()));
     }
     let length = ctor.as_ref().map_or(0, |c| {
         c.params
@@ -237,7 +238,7 @@ pub(super) fn make_unit(ast: &mut Ast, cls: &mut Stmt, binding: &str) -> (Stmt, 
     let any_let = |name: &str, init: ExprId| Stmt::LetDecl {
         mutable: false,
         name: name.into(),
-        type_ann: Some("any".into()),
+        type_ann: Some(kw::any()),
         init,
         is_var: false,
     };
@@ -249,12 +250,12 @@ pub(super) fn make_unit(ast: &mut Ast, cls: &mut Stmt, binding: &str) -> (Stmt, 
             .iter()
             .map(|_| Param {
                 name: UNIT_PARENT_PARAM.into(),
-                type_ann: Some("any".into()),
+                type_ann: Some(kw::any()),
                 default: None,
                 is_rest: false,
             })
             .collect(),
-        return_type: Some("any".into()),
+        return_type: Some(kw::any()),
         body: [
             any_let("__cup", proto_init),
             any_let(UNIT_PARAM, class_init),
@@ -276,7 +277,7 @@ pub(super) fn make_unit(ast: &mut Ast, cls: &mut Stmt, binding: &str) -> (Stmt, 
     let residual = Stmt::LetDecl {
         mutable: true,
         name: binding.to_string(),
-        type_ann: Some("any".into()),
+        type_ann: Some(kw::any()),
         init,
         is_var: false,
     };

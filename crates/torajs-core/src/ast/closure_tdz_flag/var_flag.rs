@@ -58,6 +58,7 @@ use super::super::{Ast, Expr, ExprId, Stmt, UNDEF_SLOT_MARKER, keeps_type_early}
 use super::flat_paths;
 use super::reach::first_runnable;
 use super::{at, at_mut};
+use crate::ast::type_ann::kw;
 use early::{early_sites, every_site};
 use rewrite::incr_through;
 pub(in crate::ast) use rewrite::{incr_from_sentinel, read_through, set_flag, set_on_write};
@@ -73,9 +74,9 @@ enum Width {
 impl Width {
     fn of(ann: Option<&str>) -> Width {
         match ann {
-            Some("number") => Width::Num,
-            Some("boolean") => Width::Bool,
-            Some("string") => Width::Str,
+            Some(kw::NUMBER) => Width::Num,
+            Some(kw::BOOLEAN) => Width::Bool,
+            Some(kw::STRING) => Width::Str,
             _ => Width::Ptr,
         }
     }
@@ -205,7 +206,7 @@ pub(super) fn flag_vars(
         let decl = Stmt::LetDecl {
             mutable: true,
             name: flag,
-            type_ann: Some("boolean".into()),
+            type_ann: Some(kw::boolean()),
             init,
             is_var: false,
         };

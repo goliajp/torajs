@@ -40,6 +40,7 @@ use super::super::desugar_with::walk::{
     expr_children, stmt_children, stmt_children_ref, stmt_exprs,
 };
 use super::super::{Ast, Expr, ExprId, Stmt};
+use crate::ast::type_ann::kw;
 
 /// The constructor-local `this`.
 pub(super) const STHIS: &str = "__sthis";
@@ -66,7 +67,7 @@ pub(super) fn reshape(ast: &mut Ast, body: &mut Vec<Stmt>) {
     let local = |name: &str, init| Stmt::LetDecl {
         mutable: true,
         name: name.to_string(),
-        type_ann: Some("any".to_string()),
+        type_ann: Some(kw::any()),
         init,
         is_var: false,
     };

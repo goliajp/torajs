@@ -37,6 +37,7 @@
 
 use super::desugar_with::walk::{expr_children, stmt_children_ref, stmt_exprs};
 use super::{Ast, Expr, ExprId, Param, Stmt};
+use crate::ast::type_ann::kw;
 use std::collections::HashSet;
 
 pub(crate) fn run(ast: &mut Ast) {
@@ -66,7 +67,7 @@ pub(crate) fn run(ast: &mut Ast) {
         match hit {
             Hit::Read(eid, name) => rewrite_to_throw_iife(ast, eid, &name),
             Hit::Write(eid, value, name) => {
-                let call = tdz_throw_iife(ast, &name, None, "any");
+                let call = tdz_throw_iife(ast, &name, None, kw::ANY);
                 let right = ast.add_expr(call);
                 ast.exprs[eid.0 as usize] = Expr::Sequence { left: value, right };
             }
@@ -161,7 +162,7 @@ fn iife_roots(ast: &Ast, callee: ExprId, names: &HashSet<&str>) -> Option<Vec<Ex
 /// pass runs after the `Expr::New`-rewriting passes, so a fresh `New`
 /// node would reach the checker unresolved.
 fn rewrite_to_throw_iife(ast: &mut Ast, eid: ExprId, name: &str) {
-    let call = tdz_throw_iife(ast, name, None, "any");
+    let call = tdz_throw_iife(ast, name, None, kw::ANY);
     ast.exprs[eid.0 as usize] = call;
 }
 
