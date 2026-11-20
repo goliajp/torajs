@@ -1,0 +1,34 @@
+index TypeError true
+set TypeError true
+fill TypeError true
+copyWithin TypeError true
+reverse TypeError true
+sort TypeError true
+dv.setUint8 TypeError true
+getRandomValues TypeError true
+encodeInto TypeError true
+defineProperty TypeError true
+setFromBase64 TypeError true
+setFromHex TypeError true
+Array.fill.call TypeError true
+Reflect.set ok:false true
+Object.assign TypeError true
+subclass TypeError true
+view2 TypeError true
+view16 TypeError true
+subarray TypeError true
+clone-transfer DataCloneError true
+postMessage-transfer DataCloneError true
+resize TypeError true
+transfer TypeError true
+transferToFixedLength TypeError true
+transferToImmutable TypeError true
+slice ok:9 true
+buffer.slice ok:false,2 true
+sliceToImmutable ok:true,2 true
+clone ok:7,8 true
+extensible ok:true true
+rings ok:true true
+8 8 true 0,255,128,10,65,66,67,1
+0 0 true 0
+10 setTimeout true
