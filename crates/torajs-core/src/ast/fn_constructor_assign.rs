@@ -31,6 +31,7 @@
 use super::fn_constructor::{Constructible, returns_a_value};
 use super::free_vars::free_vars_of_body;
 use super::{Ast, Expr, ExprId, Param, Stmt};
+use crate::ast::type_ann::kw;
 use std::collections::HashSet;
 
 /// An assign-bound fn-expr binding that passed the resolution gates.
@@ -180,7 +181,7 @@ pub(super) fn promote_assign_bound_ctor_this(ast: &mut Ast) {
             0,
             Param {
                 name: "__this".into(),
-                type_ann: Some("any".into()),
+                type_ann: Some(kw::any()),
                 default: None,
                 is_rest: false,
             },
@@ -226,7 +227,7 @@ pub(super) fn collect_assign_bound(ast: &Ast, candidates: &mut Vec<Constructible
             params: user_params
                 .iter()
                 .map(|p| Param {
-                    type_ann: p.type_ann.clone().or_else(|| Some("any".into())),
+                    type_ann: p.type_ann.clone().or_else(|| Some(kw::any())),
                     ..p.clone()
                 })
                 .collect(),

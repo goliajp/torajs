@@ -42,6 +42,7 @@
 
 use super::{Ast, BinOp, Expr, ExprId, Param, Stmt};
 use crate::ast::PropKey;
+use crate::ast::type_ann::kw;
 
 /// Does any `return <expr>` appear anywhere in this body?
 ///
@@ -204,7 +205,7 @@ fn collect_fn_expr_bindings(ast: &Ast, candidates: &mut Vec<Constructible>) {
             params: user_params
                 .iter()
                 .map(|p| Param {
-                    type_ann: p.type_ann.clone().or_else(|| Some("any".into())),
+                    type_ann: p.type_ann.clone().or_else(|| Some(kw::any())),
                     ..p.clone()
                 })
                 .collect(),
@@ -307,7 +308,7 @@ fn promote_fn_expr_ctor_this(ast: &mut Ast) {
             0,
             Param {
                 name: "__this".into(),
-                type_ann: Some("any".into()),
+                type_ann: Some(kw::any()),
                 default: None,
                 is_rest: false,
             },
@@ -394,7 +395,7 @@ pub fn synthesize_fn_constructors(ast: &mut Ast) {
         let let_this = Stmt::LetDecl {
             mutable: true,
             name: "__this".into(),
-            type_ann: Some("any".into()),
+            type_ann: Some(kw::any()),
             init: empty_obj,
             is_var: false,
         };
@@ -423,7 +424,7 @@ pub fn synthesize_fn_constructors(ast: &mut Ast) {
             let let_r = Stmt::LetDecl {
                 mutable: false,
                 name: "__r".into(),
-                type_ann: Some("any".into()),
+                type_ann: Some(kw::any()),
                 init: call,
                 is_var: false,
             };
@@ -480,7 +481,7 @@ pub fn synthesize_fn_constructors(ast: &mut Ast) {
             name: format!("__fnctor_{bare}"),
             type_params: Vec::new(),
             params: fparams,
-            return_type: Some("any".into()),
+            return_type: Some(kw::any()),
             body: factory_body,
             is_generator: false,
             span: crate::lexer::Span { start: 0, end: 0 },

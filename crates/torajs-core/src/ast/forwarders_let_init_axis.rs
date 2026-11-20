@@ -6,6 +6,7 @@
 //! closure cells before the rewrite happens).
 
 use super::{Ast, Expr, ExprId, Param, Stmt, is_fn_like_ann};
+use crate::ast::type_ann::fnsig;
 use std::collections::{HashMap, HashSet};
 
 mod choice_alias;
@@ -66,7 +67,7 @@ pub(crate) fn let_init_axis_wrap(
             .is_some_and(|(ps, _, _)| ps.last().is_some_and(|p| p.is_rest))
         && type_ann
             .as_deref()
-            .is_none_or(|a| is_fn_like_ann(a) && (!a.contains("__rest(") || is_rest_target))
+            .is_none_or(|a| is_fn_like_ann(a) && (!fnsig::has_rest(a) || is_rest_target))
         // r292 — a hoisted generator-expression init wraps without
         // the named-fn-refs gate: its top-level reads (harness
         // verifyProperty args — the fn-name-gen family) box into

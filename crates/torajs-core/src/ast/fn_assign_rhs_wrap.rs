@@ -27,6 +27,7 @@
 //! the slot is a bare pointer.
 
 use super::{Ast, Expr, ExprId, Stmt, is_fn_like_ann};
+use crate::ast::type_ann::{fnsig, kw};
 use crate::ast_closure_param_tag_member::passthrough_leaves;
 use std::collections::{HashMap, HashSet};
 
@@ -109,10 +110,10 @@ fn binding_decls(ast: &Ast, cell_inits: &HashSet<ExprId>) -> HashMap<String, Dec
         } => {
             let ann = type_ann.as_deref();
             let cell = *is_var
-                || ann == Some("any")
+                || ann.is_some_and(kw::is_any)
                 // a variadic function type keeps the boxed-dual lane,
                 // not the closure repr
-                || (*mutable && ann.is_some_and(|a| is_fn_like_ann(a) && !a.contains("__rest(")))
+                || (*mutable && ann.is_some_and(|a| is_fn_like_ann(a) && !fnsig::has_rest(a)))
                 || (ann.is_none()
                     && (cell_inits.contains(init)
                         || matches!(ast.get_expr(*init), Expr::Closure { .. })));

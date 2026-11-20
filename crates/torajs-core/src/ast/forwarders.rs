@@ -13,6 +13,7 @@
 //! tagger (`tag_struct_field_closure_types`).
 
 use super::{Ast, Expr, ExprId, Param, Stmt};
+use crate::ast::type_ann::fnsig;
 
 /// Knife 4d (RFC 20260801-arguments-method-face) — an argv-consuming
 /// generator factory carries a trailing GEN_ARGV_PARAM (the obj-gen
@@ -111,7 +112,7 @@ pub fn synthesize_forwarders(ast: &mut Ast) {
             // Quick sniff: ret type looks like a fn type ann
             // (`(args) => R` parser shape, or `__fn(...)->(R)` lifted
             // shape).
-            let looks_like_fn = rt.starts_with('(') || rt.contains("=>") || rt.starts_with("__fn(");
+            let looks_like_fn = rt.starts_with('(') || rt.contains("=>") || fnsig::is_bare_fn(rt);
             if !looks_like_fn {
                 continue;
             }
@@ -132,7 +133,7 @@ pub fn synthesize_forwarders(ast: &mut Ast) {
             // annotated binding, `any` binding, array element,
             // direct call — already wraps or already works; the
             // return boundary was the one that did neither.
-            let variadic_ret = rt.contains("__rest(") || rt.contains("...");
+            let variadic_ret = fnsig::has_rest(rt) || rt.contains("...");
             if !variadic_ret && !body_has_closure_return(ast, body) {
                 continue;
             }

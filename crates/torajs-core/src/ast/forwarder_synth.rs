@@ -49,6 +49,7 @@
 //! conclusion.
 
 use super::{push_gen_argv_spread, split_gen_argv_tail};
+use crate::ast::type_ann::{kw, marker};
 use crate::ast::{Ast, Expr, ExprId, Param, Stmt};
 
 /// Which public face the shell gets. A `bind_this_param`-promoted
@@ -181,7 +182,7 @@ pub(crate) fn synth_forwarder_decl(
     let mut fwd_params: Vec<Param> = Vec::with_capacity(user_params.len() + 1);
     fwd_params.push(Param {
         name: "__env".into(),
-        type_ann: Some("__env()".to_string()),
+        type_ann: Some(marker::env(&[])),
         default: None,
         is_rest: false,
     });
@@ -247,10 +248,7 @@ fn erase_generic_typevars(
     if type_params.is_empty() {
         return (params, return_type);
     }
-    let subst: Vec<(String, String)> = type_params
-        .into_iter()
-        .map(|tp| (tp, "any".to_string()))
-        .collect();
+    let subst: Vec<(String, String)> = type_params.into_iter().map(|tp| (tp, kw::any())).collect();
     let params = params
         .into_iter()
         .map(|mut p| {

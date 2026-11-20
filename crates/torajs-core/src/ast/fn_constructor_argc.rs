@@ -31,6 +31,7 @@ use super::arguments_object_walkers::{
 };
 use super::fn_constructor::Constructible;
 use super::{Ast, Expr, Param, Stmt};
+use crate::ast::type_ann::kw;
 use std::collections::HashMap;
 
 /// Does this body read `arguments` in any form (length included)?
@@ -99,7 +100,7 @@ pub(super) fn factory_params(c: &Constructible, site_argc: Option<&Option<usize>
     for i in 0..n.saturating_sub(c.params.len()) {
         params.push(Param {
             name: format!("__ctor_extra_{}_{}", c.name, i),
-            type_ann: Some("any".into()),
+            type_ann: Some(kw::any()),
             default: None,
             is_rest: false,
         });

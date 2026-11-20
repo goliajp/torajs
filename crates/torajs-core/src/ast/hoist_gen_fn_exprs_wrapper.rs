@@ -5,6 +5,7 @@
 //! implements is documented on the parent module.
 
 use super::{Ast, Expr, ExprId, Param, Stmt};
+use crate::ast::type_ann::kw;
 
 /// True when a snapshot of `captures` taken at each wrapper call is
 /// observably identical to live by-reference capture: none of the
@@ -249,7 +250,7 @@ pub(super) fn route_wrapper(
             .chain(snap.iter())
             .map(|c| Param {
                 name: c.clone(),
-                type_ann: Some("any".to_string()),
+                type_ann: Some(kw::any()),
                 default: None,
                 is_rest: false,
             })
