@@ -174,6 +174,11 @@ fn lower_no_spread(
             val = materialize_substr_elem(ctx, val, elem_eid);
             inc_after = false;
         }
+        // the decoded scalar is Copy: nothing for the slot to retain
+        if let Some(settled) = ctx.settle_scalar_slot(elem_ty, elem_eid, val) {
+            val = settled;
+            inc_after = false;
+        }
         if matches!(elem_ty, Type::Closure(_))
             && matches!(ctx.operand_ty(&val), Type::FnSig(_))
             && let Some(cell) =

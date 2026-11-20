@@ -5,10 +5,38 @@
 //! side answers what "truthy" means for each representation, and the
 //! `if` / ternary / predicate lanes ask it too.
 
+use crate::ast::ExprId;
 use crate::ssa::{FPred, IPred, InstKind, Operand, Terminator, Type};
 use crate::ssa_lower::LowerCtx;
 
 impl LowerCtx<'_> {
+    /// The value `v` of the expression `eid`, settled into a scalar slot
+    /// of `slot_ty` the checker sized while the lowering answered `any`
+    /// (an any-lane call of a method typed `boolean`). The box's bits
+    /// are not the slot's encoding: `false` / `true` box as 6 / 7, which
+    /// every reader of a `boolean` slot takes as true. A `boolean` slot
+    /// takes the value through ToBoolean, which answers a boxed boolean
+    /// unchanged. The box's own stake is released, the slot holding a
+    /// Copy scalar. `None` when the pairing needs nothing; a value whose
+    /// SSA type already matches costs a type comparison and no code.
+    pub(crate) fn settle_scalar_slot(
+        &mut self,
+        slot_ty: Type,
+        eid: ExprId,
+        v: Operand,
+    ) -> Option<Operand> {
+        if self.operand_ty(&v) != Type::Any {
+            return None;
+        }
+        let settled = match slot_ty {
+            Type::Bool => self.coerce_to_bool(v),
+            _ => return None,
+        };
+        crate::boundary_census::note_ty("C7", self.f.name.as_str(), Some(eid), slot_ty);
+        self.release_owned_temp(eid, &v);
+        Some(settled)
+    }
+
     /// V3-18 m1.g — JS spec §7.1.2 ToBoolean. Coerces `op` to a
     /// Type::Bool for branch conditions in `&&` / `||` / `if` /
     /// ternary on non-bool inputs.

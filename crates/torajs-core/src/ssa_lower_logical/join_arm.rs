@@ -59,11 +59,12 @@ impl LowerCtx<'_> {
 
     /// Settle the arm `eid`, lowered to `val` and ending in `*block`,
     /// into a join slot of type `slot_ty`; `*block` and `cur_block`
-    /// answer the block the arm now ends in. A view arm joining a
-    /// `Str` slot becomes an owned `Str` (see the module doc), and the
-    /// answer's flag says the arm now holds a fresh reference of its
-    /// own. A view the arm minted is released once copied out; a
-    /// borrowed one stays with its owner.
+    /// answer the block the arm now ends in. An `any` arm joining a
+    /// scalar slot is decoded into it ([`Self::settle_scalar_slot`]).
+    /// A view arm joining a `Str` slot becomes an owned `Str` (see the
+    /// module doc), and the answer's flag says the arm now holds a
+    /// fresh reference of its own. A view the arm minted is released
+    /// once copied out; a borrowed one stays with its owner.
     pub(crate) fn settle_join_arm(
         &mut self,
         block: &mut BlockId,
@@ -72,6 +73,10 @@ impl LowerCtx<'_> {
         slot_ty: Type,
     ) -> (Operand, bool) {
         self.cur_block = *block;
+        if let Some(settled) = self.settle_scalar_slot(slot_ty, eid, val) {
+            *block = self.cur_block;
+            return (settled, false);
+        }
         if slot_ty != Type::Str || self.operand_ty(&val) != Type::Substr {
             return (val, false);
         }

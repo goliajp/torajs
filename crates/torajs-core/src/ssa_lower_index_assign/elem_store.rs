@@ -75,6 +75,7 @@ impl LowerCtx<'_> {
                 self.release_owned_temp(value, &v);
                 (n, true)
             }
+            (Type::Bool, Type::Any) => (self.settle_scalar_slot(elem_ty, value, v).unwrap(), true),
             (Type::Str, Type::Any) => {
                 crate::boundary_census::note_ty("C7", self.f.name.as_str(), Some(value), elem_ty);
                 // ToString mints a fresh owned Str — the slot takes
