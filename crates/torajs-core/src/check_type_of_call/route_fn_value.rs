@@ -50,7 +50,8 @@ pub(super) fn try_builtin_mv_fn_surface(
     let fn_face = matches!(checker.type_of(ast, *obj), Ok(Type::Function(..)))
         && (is_builtin_mv_read(checker, ast, *obj)
             || is_ns_static_read(ast, *obj)
-            || is_class_method_read(checker, ast, *obj));
+            || is_class_method_read(checker, ast, *obj)
+            || is_inherited_method_read(checker, ast, *obj));
     if !fn_face && !is_builtin_ctor_read(checker, ast, *obj) {
         return None;
     }
@@ -146,6 +147,23 @@ fn is_ns_static_read(ast: &Ast, obj: ExprId) -> bool {
     matches!(ast.get_expr(obj), Expr::Member { obj: ns, name: m }
         if matches!(ast.get_expr(*ns), Expr::Ident(n)
             if torajs_rc::ns_static::ns_static_id(n, m) >= 0))
+}
+
+/// A built-in method reached through the prototype chain
+/// (`Int32Array.from`, `({}).toString`, `Object.hasOwnProperty`): the
+/// read lowers to a runtime any cell, so only the runtime dispatcher
+/// can call it with the given thisArg. Lowering mirror: the any-method
+/// lane's `inherited_method` admission.
+fn is_inherited_method_read(checker: &mut Checker, ast: &Ast, obj: ExprId) -> bool {
+    use crate::ssa_lower_any_method_call::inherited;
+    if let Some((_, ns)) = inherited::ctor_read(ast, obj)
+        && checker.lookup(ns).is_none()
+    {
+        return true;
+    }
+    inherited::object_read(ast, obj).is_some_and(|(base, m)| {
+        inherited::object_lacks(checker.type_of(ast, base).ok().as_ref(), m)
+    })
 }
 
 /// RFC 20260820-member-call-route 刀 1 — a class-instance METHOD
