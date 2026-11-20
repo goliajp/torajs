@@ -4,6 +4,7 @@
 use super::super::sloppy_this_prologue::directive_prologue_len;
 use super::{Ast, Conv, Expr, ExprId, Stmt};
 use crate::ast::BinOp;
+use crate::ast::type_ann::kw;
 
 /// Build one `if (name === undefined) name = <default>;` guard.
 pub(in crate::ast) fn build_default_guard(ast: &mut Ast, name: &str, d: ExprId) -> Stmt {
@@ -48,7 +49,7 @@ pub(crate) fn guard_widened_defaults(
         crate::ast::carry_pairs(ast, &mut id_map);
         let p = &params[pi];
         let kind = match p.type_ann.as_deref().map(str::trim) {
-            Some(ann) if ann != "any" && !widened.contains(&pi) => {
+            Some(ann) if !kw::is_any(ann) && !widened.contains(&pi) => {
                 Conv::TypedNarrow(d, ann.to_string())
             }
             _ => Conv::Any(d),
@@ -138,7 +139,7 @@ fn flag_stmt(ast: &mut Ast, flag: &str, bound: bool) -> Stmt {
         return Stmt::LetDecl {
             mutable: true,
             name: flag.to_string(),
-            type_ann: Some("boolean".into()),
+            type_ann: Some(kw::boolean()),
             init: value,
             is_var: false,
         };

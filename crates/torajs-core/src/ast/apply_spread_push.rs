@@ -21,6 +21,7 @@
 
 use super::apply_spread_evidence::collect_array_evident;
 use super::{Ast, BinOp, Expr, ExprId, Stmt};
+use crate::ast::type_ann::kw;
 use std::collections::HashSet;
 
 pub fn apply_spread_push(ast: &mut Ast) {
@@ -132,7 +133,7 @@ fn try_desugar_push_spread(
     let i_decl = Stmt::LetDecl {
         mutable: true,
         name: ivar.clone(),
-        type_ann: Some("number".into()),
+        type_ann: Some(kw::number()),
         init: zero,
         is_var: false,
     };

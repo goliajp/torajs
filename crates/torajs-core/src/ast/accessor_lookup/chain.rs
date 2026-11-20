@@ -18,6 +18,7 @@ use std::collections::HashMap;
 
 use super::super::{Ast, PropKey};
 use super::AccessorHit;
+use crate::ast::type_ann::kw;
 use crate::ast::type_ann::scan::split_top_pipe;
 use crate::ast::type_ann::subst::ann_substitute;
 
@@ -177,9 +178,7 @@ pub(crate) fn seed_subst<'k>(ast: &Ast, cls_key: &'k str) -> Option<(&'k str, Su
         .iter()
         .enumerate()
         .map(|(k, tp)| {
-            let arg = args
-                .get(k)
-                .map_or_else(|| "any".to_string(), |s| s.to_string());
+            let arg = args.get(k).map_or_else(kw::any, |s| s.to_string());
             (tp.clone(), arg)
         })
         .collect();
@@ -201,7 +200,7 @@ pub(crate) fn parent_subst(ast: &Ast, c: &str, parent: &str, subst: &Subst) -> S
             let raw = written
                 .and_then(|a| a.get(i))
                 .cloned()
-                .unwrap_or_else(|| "any".to_string());
+                .unwrap_or_else(kw::any);
             let arg = if subst.is_empty() {
                 raw
             } else {

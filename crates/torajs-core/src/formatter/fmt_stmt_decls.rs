@@ -7,6 +7,7 @@
 //!
 //! Extracted from `fmt_stmt.rs` (2026-05-25, god-file decomp batch 19).
 
+use crate::ast::type_ann::alias;
 use crate::ast::{ClassCtor, ClassMethod, ExprId, Param, PropKey, StaticInit, Stmt, SwitchCase};
 
 use super::Formatter;
@@ -59,9 +60,7 @@ impl<'a> Formatter<'a> {
         self.write("type ");
         self.write(name);
         self.fmt_type_params(type_params);
-        if let [(key, ann)] = fields
-            && *key == "__alias__"
-        {
+        if let Some(ann) = alias::alias_target(fields) {
             self.write(" = ");
             self.write_ann(ann, || format!("target of type alias `{name}`"));
             return;

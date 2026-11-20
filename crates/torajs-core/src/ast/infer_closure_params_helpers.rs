@@ -21,7 +21,7 @@ use super::infer_closure_params::{AnnScopes, Collisions, module_and_scopes};
 use super::infer_closure_params_apply::body_returns_value;
 use super::infer_return_ann;
 use crate::ast::infer_closure_lets::{collect_let_anns, hints};
-use crate::ast::type_ann::{kw, marker};
+use crate::ast::type_ann::{alias, kw, marker};
 use crate::ast::{Ast, ExprId, Stmt};
 use crate::num_width::{fn_type_canon, split_fn_type};
 
@@ -54,7 +54,7 @@ pub(super) fn resolve_fn_type_ann(ast: &Ast, ann: &str) -> Option<String> {
         cur = ast.stmts.iter().find_map(|s| match s {
             Stmt::TypeDecl { name, fields, .. } if *name == cur => fields
                 .iter()
-                .find(|(f, _)| f == "__alias__")
+                .find(|(f, _)| f == alias::ALIAS_KEY)
                 .map(|(_, a)| a.clone()),
             _ => None,
         })?;

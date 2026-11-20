@@ -4,6 +4,7 @@
 //! fixed-arity walk.
 
 use super::{Ast, BinOp, Expr, Param, Stmt};
+use crate::ast::type_ann::{array, kw};
 
 const MINARR_NAME: &str = "__torajs_math_minarr";
 const MAXARR_NAME: &str = "__torajs_math_maxarr";
@@ -116,7 +117,7 @@ fn synthesize_math_reducer(ast: &mut Ast, is_min: bool) {
     let r_decl = Stmt::LetDecl {
         mutable: true,
         name: "r".into(),
-        type_ann: Some("number".into()),
+        type_ann: Some(kw::number()),
         init: identity_lit,
         is_var: false,
     };
@@ -124,7 +125,7 @@ fn synthesize_math_reducer(ast: &mut Ast, is_min: bool) {
     let i_decl = Stmt::LetDecl {
         mutable: true,
         name: "i".into(),
-        type_ann: Some("number".into()),
+        type_ann: Some(kw::number()),
         init: zero,
         is_var: false,
     };
@@ -184,11 +185,11 @@ fn synthesize_math_reducer(ast: &mut Ast, is_min: bool) {
         type_params: Vec::new(),
         params: vec![Param {
             name: "a".into(),
-            type_ann: Some("number[]".into()),
+            type_ann: Some(array::suffix_array(kw::number())),
             default: None,
             is_rest: false,
         }],
-        return_type: Some("number".into()),
+        return_type: Some(kw::number()),
         body: vec![r_decl, for_stmt, Stmt::Return(Some(r_ret))],
         is_generator: false,
         span: crate::lexer::Span { start: 0, end: 0 },

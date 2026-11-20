@@ -4,6 +4,7 @@
 //! file-size limit; the parent keeps the eligibility questions.
 
 use super::LiftCtx;
+use crate::ast::type_ann::kw;
 use crate::ast::{Expr, ExprId, Stmt};
 
 impl LiftCtx {
@@ -46,7 +47,7 @@ impl LiftCtx {
         Stmt::LetDecl {
             mutable: true,
             name: name.to_string(),
-            type_ann: Some("any".to_string()),
+            type_ann: Some(kw::any()),
             init,
             is_var: false,
         }
@@ -71,7 +72,7 @@ impl LiftCtx {
         let slot = Stmt::LetDecl {
             mutable: true,
             name: name.to_string(),
-            type_ann: Some("any".to_string()),
+            type_ann: Some(kw::any()),
             init,
             is_var: true,
         };
@@ -87,7 +88,7 @@ impl LiftCtx {
         Stmt::LetDecl {
             mutable: true,
             name: name.to_string(),
-            type_ann: Some("any".to_string()),
+            type_ann: Some(kw::any()),
             init,
             is_var: true,
         }

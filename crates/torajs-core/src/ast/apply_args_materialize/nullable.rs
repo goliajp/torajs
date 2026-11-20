@@ -18,6 +18,7 @@ use crate::ast::free_vars::free_vars_of_body;
 use crate::ast::free_vars_hoisted_names::{
     hoist_annexb_fn_names, hoist_list_names, hoist_var_names,
 };
+use crate::ast::type_ann::kw;
 use crate::check_pipeline::{TypeAliasTables, collect_type_alias_tables};
 
 /// The program's type aliases, collected once per pass and only when
@@ -32,7 +33,10 @@ impl Aliases {
         if crate::ast::type_ann::nullish::is_nullish_marker(ann) {
             return true;
         }
-        if matches!(ann, "number" | "string" | "boolean" | "bigint" | "any") {
+        if matches!(
+            ann,
+            kw::NUMBER | kw::STRING | kw::BOOLEAN | kw::BIGINT | kw::ANY
+        ) {
             return false;
         }
         let t = self.0.get_or_init(|| collect_type_alias_tables(ast));
@@ -52,8 +56,8 @@ impl Aliases {
     /// nullable lane.
     pub(super) fn resolves_to_any(&self, ast: &Ast, ann: &str) -> bool {
         match ann {
-            "any" => return true,
-            "number" | "string" | "boolean" | "bigint" => return false,
+            kw::ANY => return true,
+            kw::NUMBER | kw::STRING | kw::BOOLEAN | kw::BIGINT => return false,
             _ => {}
         }
         let t = self.0.get_or_init(|| collect_type_alias_tables(ast));

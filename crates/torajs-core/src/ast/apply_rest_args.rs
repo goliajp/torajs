@@ -14,6 +14,7 @@
 
 use super::apply_args::peel_hidden_params;
 use super::{Ast, Expr, ExprId, Param, Stmt};
+use crate::ast::type_ann::kw;
 use std::collections::HashMap;
 
 /// What a call site has to supply for one variadic callee.
@@ -52,7 +53,7 @@ pub fn apply_rest_args(ast: &mut Ast) {
                     name.clone(),
                     RestShape {
                         fixed,
-                        ann: last.type_ann.clone().unwrap_or_else(|| "any[]".into()),
+                        ann: last.type_ann.clone().unwrap_or_else(kw::any_array),
                         defaults: user_params[..fixed].iter().map(|p| p.default).collect(),
                     },
                 );
