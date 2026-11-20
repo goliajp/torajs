@@ -50,8 +50,9 @@ pub(crate) struct Timeout {
     pub(crate) delay: u64,
     /// The callback, an owned AnyValue while armed or running.
     pub(crate) callback: u64,
-    /// `argc` owned AnyValues, or null when there are none.
-    pub(crate) args: *mut u64,
+    /// The owned arguments: with `argc` 1 the AnyValue itself, with
+    /// `argc` 2 or more a block of `argc` AnyValues; unused at 0.
+    pub(crate) args: u64,
     pub(crate) argc: u32,
     pub(crate) state: u16,
     /// `FLAG_REFED` / `FLAG_REPEAT`.
@@ -97,15 +98,15 @@ pub(crate) enum Kind {
 }
 
 /// A new, referenced cell of `kind` with one reference (the heap's or
-/// the queue's, once armed), owning `callback` and the `argc` values at
-/// `args`.
+/// the queue's, once armed), owning `callback` and the `argc` values
+/// `args` holds.
 ///
 /// # Safety
-/// `args` is null or a block from `__torajs_libc_malloc` holding
-/// `argc` owned values.
+/// `args` is as [`Timeout::args`] describes for `argc`, the block (if
+/// any) from `__torajs_libc_malloc`.
 pub(crate) unsafe fn alloc(
     callback: u64,
-    args: *mut u64,
+    args: u64,
     argc: u32,
     delay: u64,
     kind: Kind,

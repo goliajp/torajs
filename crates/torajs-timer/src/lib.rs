@@ -119,24 +119,30 @@ pub unsafe extern "C" fn __torajs_timer_set(argv: *const u64, argc: i64, repeat:
     }
 }
 
-/// A copy of the arguments from index `from` on (after the delay, or
-/// after an immediate's callback), each value retained.
+/// The arguments from index `from` on (after the delay, or after an
+/// immediate's callback), each value retained, as a cell's `args`
+/// holds them: a lone one in place, more in a block.
 ///
 /// # Safety
 /// As [`__torajs_timer_set`].
-pub(crate) unsafe fn own_args(argv: *const u64, argc: i64, from: i64) -> (*mut u64, u32) {
+pub(crate) unsafe fn own_args(argv: *const u64, argc: i64, from: i64) -> (u64, u32) {
     if argc <= from {
-        return (core::ptr::null_mut(), 0);
+        return (0, 0);
     }
     let n = (argc - from) as usize;
     unsafe {
+        if n == 1 {
+            let v = argv.add(from as usize).read();
+            __torajs_anyv_rc_inc(v);
+            return (v, 1);
+        }
         let args = malloc(n * 8) as *mut u64;
         for i in 0..n {
             let v = argv.add(from as usize + i).read();
             __torajs_anyv_rc_inc(v);
             args.add(i).write(v);
         }
-        (args, n as u32)
+        (args as u64, n as u32)
     }
 }
 

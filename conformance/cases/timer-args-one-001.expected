@@ -1,0 +1,18 @@
+i0 0 []
+i1 1 [7]
+i2 2 ["s",{"k":1}]
+i3 3 [1,"two",{"k":1}]
+zero 1 [0]
+negzero 1 ["-0"]
+nan 1 [null]
+null 1 [null]
+str 1 ["a1"]
+f 1 2
+proxy 1
+f 5 p
+self-cleared imm
+t1 1 ["s"]
+t2 2 [{"k":1},2]
+interval 1 1 s
+interval 2 1 s
+interval 3 1 s

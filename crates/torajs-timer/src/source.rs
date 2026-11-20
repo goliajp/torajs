@@ -166,12 +166,19 @@ unsafe fn release_owned(t: *mut Timeout, state: u16) {
         (*t).state = state;
         let cb = core::mem::replace(&mut (*t).callback, 0);
         __torajs_anyv_rc_dec(cb);
-        let args = core::mem::replace(&mut (*t).args, core::ptr::null_mut());
-        if !args.is_null() {
-            for i in 0..(*t).argc as usize {
-                __torajs_anyv_rc_dec(args.add(i).read());
+        // the count says where the arguments are: a lone one's bits can
+        // be 0 (+0.0)
+        let args = core::mem::replace(&mut (*t).args, 0);
+        match (*t).argc {
+            0 => {}
+            1 => __torajs_anyv_rc_dec(args),
+            n => {
+                let block = args as *mut u64;
+                for i in 0..n as usize {
+                    __torajs_anyv_rc_dec(block.add(i).read());
+                }
+                free(block as *mut c_void);
             }
-            free(args as *mut c_void);
         }
         (*t).argc = 0;
     }
@@ -217,7 +224,14 @@ unsafe extern "C" fn run_ready() -> i32 {
 /// `t` is running and owns its callback.
 unsafe fn call(t: *mut Timeout) -> bool {
     unsafe {
-        let r = __torajs_any_call_with_this((*t).callback, t as u64, (*t).args, (*t).argc as i64);
+        // a lone argument is read in place: the cell owns it until the
+        // callback has returned
+        let argv = if (*t).argc <= 1 {
+            &raw const (*t).args
+        } else {
+            (*t).args as *const u64
+        };
+        let r = __torajs_any_call_with_this((*t).callback, t as u64, argv, (*t).argc as i64);
         __torajs_anyv_rc_dec(r);
         __torajs_throw_check() != 0
     }

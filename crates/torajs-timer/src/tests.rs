@@ -10,7 +10,7 @@ use crate::values::TimerFn;
 use crate::{delay_ms, source};
 
 fn timer(when: u64, seq: u64) -> *mut Timeout {
-    let t = unsafe { cell::alloc(0, core::ptr::null_mut(), 0, 0, cell::Kind::Timeout) };
+    let t = unsafe { cell::alloc(0, 0, 0, 0, cell::Kind::Timeout) };
     unsafe {
         (*t).when = when;
         (*t).seq = seq;
