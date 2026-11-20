@@ -57,6 +57,7 @@ pub(super) fn declare_intrinsic_batches(
     // batch). After this Pass 0 is fully drained from `lower_inner`.
     let mut init_d = crate::ssa_lower_intrinsics_init_d::declare(module, fn_table);
     crate::ssa_lower_member_obj_field::declare_deletable_accessor(module, fn_table);
+    crate::ssa_lower_anyv_inline::declare(module, fn_table);
     crate::ssa_lower_call_promise_static::declare_all_sync_proved(module, fn_table);
     crate::ssa_lower_call_class_synth_reify::static_cell::declare(ast, module, fn_table);
     // the element store's refusal probes, only where a store can meet one

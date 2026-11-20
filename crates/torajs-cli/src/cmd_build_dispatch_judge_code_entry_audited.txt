@@ -193,6 +193,7 @@ __torajs_arr_get_any_owned
 __torajs_arr_get_any_tag
 __torajs_arr_get_any_value
 __torajs_arr_has_index
+__torajs_arr_hole_is_undefined
 __torajs_arr_index_check_store
 __torajs_arr_index_get
 __torajs_arr_index_revive_idx
