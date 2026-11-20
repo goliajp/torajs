@@ -16,6 +16,7 @@ use super::arguments_object_rewrite_recurse::rewrite_recurse_arm;
 use super::arguments_object_rewrite_spread::{rewrite_array_arm, rewrite_call_arm};
 pub(super) use super::arguments_object_rewrite_stmt::rewrite_arguments_in_stmt;
 use super::{Ast, Expr, ExprId};
+use crate::ast::type_ann::kw;
 
 /// RFC 20260810-sloppy-goal-arguments S2 — how `arguments.callee`
 /// spells inside this fn body. Strict (the module goal) keeps the
@@ -98,7 +99,7 @@ pub(super) fn rewrite_arguments_in_expr(
             let u = ast.add_expr(Expr::Ident("undefined".into()));
             ast.add_expr(Expr::As {
                 expr: u,
-                ty_ann: "any".into(),
+                ty_ann: kw::any(),
             })
         }
         Expr::Member { obj, name } if name == "callee" => {
@@ -368,7 +369,7 @@ pub(super) fn keyed_callee_ref(ast: &mut Ast) -> ExprId {
     let arr = ast.add_expr(Expr::Ident("__torajs_arguments".into()));
     let arr_any = ast.add_expr(Expr::As {
         expr: arr,
-        ty_ann: "any".into(),
+        ty_ann: kw::any(),
     });
     ast.add_expr(Expr::Member {
         obj: arr_any,

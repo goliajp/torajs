@@ -15,6 +15,7 @@ use super::arguments_object_walkers::{
     body_has_unsafe_return_arguments,
 };
 use super::{Ast, Expr, Stmt};
+use crate::ast::type_ann::fnsig;
 
 /// RFC 20260708-closure-argc-abi chunk 1 — collect the closure
 /// VALUE form seed: length-only lifted closures whose value is
@@ -126,7 +127,7 @@ pub(super) fn collect_value_argc(
                             || params.get(pi).is_some_and(|p| p
                                 .type_ann
                                 .as_deref()
-                                .is_some_and(|a| a.contains("__rest(")))))
+                                .is_some_and(fnsig::has_rest))))
             });
             if ok {
                 hof_arg_fns.insert(fn_name.clone());
@@ -334,7 +335,7 @@ fn collect_fn_arg_argv(
                 } if name == g => {
                     let p = params.get(pi)?;
                     let ann = p.type_ann.as_deref()?;
-                    if ann.contains("__rest(") || !param_uses_are_direct_calls(ast, body, &p.name) {
+                    if fnsig::has_rest(ann) || !param_uses_are_direct_calls(ast, body, &p.name) {
                         return None;
                     }
                     Some(p.name.clone())

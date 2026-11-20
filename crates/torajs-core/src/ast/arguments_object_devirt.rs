@@ -32,6 +32,7 @@ use super::arguments_object_walkers::{
     body_has_arguments_length, body_has_non_length_arguments_touch,
 };
 use super::{Ast, Expr, ExprId, NameRead, Stmt, body_reads};
+use crate::ast::type_ann::kw;
 use crate::check_monomorph_any_widen::struct_escape::twin_clone_params;
 
 pub(super) fn devirtualize_fn_value_aliases(ast: &mut Ast) {
@@ -200,7 +201,7 @@ fn touches_arguments(ast: &Ast, target: &str) -> bool {
 /// argument as its type's zero. Every other target keeps the fold, and
 /// with it the checker's arity test.
 fn keeps_any_call_rules(ast: &Ast, decl: &Stmt, target: &str) -> bool {
-    if !matches!(decl, Stmt::LetDecl { type_ann: Some(t), .. } if t == "any") {
+    if !matches!(decl, Stmt::LetDecl { type_ann: Some(t), .. } if kw::is_any(t)) {
         return false;
     }
     ast.stmts.iter().any(|s| match s {
@@ -216,7 +217,7 @@ fn keeps_any_call_rules(ast: &Ast, decl: &Stmt, target: &str) -> bool {
                 && params
                     .iter()
                     .all(|p| !p.name.starts_with("__") && p.default.is_none());
-            let typed = |p: &&super::Param| p.type_ann.as_deref().is_some_and(|t| t != "any");
+            let typed = |p: &&super::Param| p.type_ann.as_deref().is_some_and(|t| !kw::is_any(t));
             let all_any = !params.iter().any(|p| typed(&p));
             // a closure in the twin still captures into the typed
             // body's environment layout

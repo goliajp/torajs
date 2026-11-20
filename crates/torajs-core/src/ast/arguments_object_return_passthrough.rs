@@ -24,6 +24,7 @@
 
 use super::arguments_object_walkers::body_has_unsafe_return_arguments;
 use super::{Ast, Expr, Stmt};
+use crate::ast::type_ann::kw;
 
 pub(super) fn bind_passthrough_returns(ast: &mut Ast) {
     let mut stmts = std::mem::take(&mut ast.stmts);
@@ -49,7 +50,7 @@ fn rewrite_stmt(ast: &mut Ast, s: &mut Stmt) {
                 Stmt::LetDecl {
                     mutable: false,
                     name: "__torajs_retv".into(),
-                    type_ann: Some("any".into()),
+                    type_ann: Some(kw::any()),
                     init: e,
                     is_var: false,
                 },
