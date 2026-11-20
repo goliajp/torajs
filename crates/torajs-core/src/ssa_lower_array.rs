@@ -208,6 +208,11 @@ fn lower_no_spread(
             );
             val = Operand::Value(u);
         }
+        debug_assert!(
+            !(matches!(elem_ty, Type::Bool | Type::I64 | Type::F64)
+                && ctx.operand_ty(&val) == Type::Any),
+            "ssa-lower: an any element stored raw into a {elem_ty:?} array literal"
+        );
         let cur_block = ctx.cur_block;
         ctx.f
             .append_void(cur_block, InstKind::Store(val, data, (i as u64) * 8));
