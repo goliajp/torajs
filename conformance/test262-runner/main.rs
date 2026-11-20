@@ -37,6 +37,7 @@ mod args;
 mod bounded_wait;
 mod bugdump;
 mod cache;
+mod case_log;
 mod cases;
 mod code_entry;
 mod fixtures;
@@ -881,10 +882,6 @@ fn main() {
     let incompat_all: Mutex<Vec<(PathBuf, String, String)>> = Mutex::new(Vec::new());
     let bugs: Mutex<Vec<(PathBuf, String, String)>> = Mutex::new(Vec::new());
     let harness_err: Mutex<Vec<(PathBuf, String)>> = Mutex::new(Vec::new());
-    // `--dump-verdicts` — one line per case, so two runs diff into the
-    // list of cases that MOVED. An aggregate delta ("passTotal -19")
-    // can't distinguish a regression from a by-design reclassification.
-    let verdicts: Mutex<Vec<(PathBuf, String)>> = Mutex::new(Vec::new());
 
     let progress = AtomicUsize::new(0);
     let start = Instant::now();
@@ -905,8 +902,6 @@ fn main() {
             let want_incompat_all = args.incompat_ndjson.is_some();
             let bugs = &bugs;
             let harness_err = &harness_err;
-            let verdicts = &verdicts;
-            let want_verdicts = args.dump_verdicts.is_some();
             let progress = &progress;
             scope.spawn(move || {
                 loop {
@@ -920,10 +915,9 @@ fn main() {
                         break;
                     }
                     let p = &cases[idx];
+                    let started = Instant::now();
                     let outcome = run_case(p, harness, tr_bin, slot, dump_src);
-                    if want_verdicts {
-                        verdicts.lock().unwrap().push((p.clone(), outcome.label()));
-                    }
+                    case_log::push(p, &outcome, started);
                     match outcome {
                         Outcome::Pass => {
                             pass.fetch_add(1, Ordering::Relaxed);
@@ -994,10 +988,13 @@ fn main() {
     let incompat_samples = incompat_samples.into_inner().unwrap();
     let incompat_all = incompat_all.into_inner().unwrap();
     let incompat_total: usize = incompat.values().sum();
-    let verdicts = verdicts.into_inner().unwrap();
-    if let Some(path) = &args.dump_verdicts {
-        verdict_diff::write(path, root, &verdicts);
-    }
+    // `--dump-verdicts`: two runs diff into the list of cases that moved,
+    // which an aggregate delta cannot tell from a reclassification
+    case_log::write(
+        root,
+        args.dump_verdicts.as_deref(),
+        args.json_out.as_deref(),
+    );
     let bugs = bugs.into_inner().unwrap();
     let internal_error = verdict_internal::count_internal_errors(&bugs);
     let harness_err = harness_err.into_inner().unwrap();

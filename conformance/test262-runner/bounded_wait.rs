@@ -10,7 +10,7 @@
 //! the reap and the done signal, against a pid macOS will not have
 //! handed out again that soon (pids increment).
 
-use std::os::unix::process::CommandExt;
+use std::os::unix::process::{CommandExt, ExitStatusExt};
 use std::path::Path;
 use std::process::{Child, Output};
 use std::sync::mpsc;
@@ -49,6 +49,17 @@ pub fn wait_output_within(
     target: KillTarget,
     timeout: Duration,
 ) -> Option<std::io::Result<Output>> {
+    let (out, fired) = wait_output_keep(child, target, timeout);
+    (!fired).then_some(out)
+}
+
+/// The child's output and whether the deadline killed it. A killed
+/// child still answers what it wrote before the kill.
+pub fn wait_output_keep(
+    child: Child,
+    target: KillTarget,
+    timeout: Duration,
+) -> (std::io::Result<Output>, bool) {
     let pid = child.id() as i32;
     let victim = match target {
         KillTarget::Process => pid,
@@ -64,10 +75,7 @@ pub fn wait_output_within(
     });
     let out = child.wait_with_output();
     let _ = done_tx.send(());
-    if watchdog.join().unwrap_or(false) {
-        return None;
-    }
-    Some(out)
+    (out, watchdog.join().unwrap_or(false))
 }
 
 /// Run tr on `tmp_path` with the 30s hang guard. tr's compile
@@ -100,19 +108,30 @@ pub fn run_tr(tr_bin: &Path, tmp_path: &Path) -> Result<Output, Outcome> {
         }
     };
     let timeout = std::time::Duration::from_secs(30);
-    match wait_output_within(tr_proc, KillTarget::Group, timeout) {
-        Some(Ok(mut out)) if recording => {
+    let (out, timed_out) = wait_output_keep(tr_proc, KillTarget::Group, timeout);
+    if timed_out {
+        if recording && let Ok(out) = &out {
+            let (_, phases) = signal_record::split_phase_lines(&out.stderr);
+            let ending = signal_record::Ending::Timeout(timeout.as_secs());
+            signal_record::record(tr_bin, tmp_path, out, &phases, &flight, ending);
+        }
+        return Err(Outcome::Incompatible {
+            kind: "tr-timeout".to_string(),
+            msg: format!("tr timed out after {}s", timeout.as_secs()),
+        });
+    }
+    match out {
+        Ok(mut out) if recording => {
             let (kept, phases) = signal_record::split_phase_lines(&out.stderr);
-            signal_record::record(tr_bin, tmp_path, &out, &phases, &flight);
+            if let Some(sig) = out.status.signal() {
+                let ending = signal_record::Ending::Signal(sig);
+                signal_record::record(tr_bin, tmp_path, &out, &phases, &flight, ending);
+            }
             out.stderr = kept;
             Ok(out)
         }
-        Some(out) => out.map_err(|e| Outcome::HarnessError {
+        out => out.map_err(|e| Outcome::HarnessError {
             msg: format!("tr output: {e}"),
-        }),
-        None => Err(Outcome::Incompatible {
-            kind: "tr-timeout".to_string(),
-            msg: format!("tr timed out after {}s", timeout.as_secs()),
         }),
     }
 }
@@ -152,6 +171,17 @@ mod tests {
         .expect("a large write must not block until the deadline")
         .expect("output");
         assert_eq!(out.stdout.len(), 1_000_000);
+    }
+
+    #[test]
+    fn a_killed_child_still_answers_what_it_wrote() {
+        let (out, fired) = wait_output_keep(
+            spawn("echo early >&2; sleep 30"),
+            KillTarget::Group,
+            Duration::from_millis(300),
+        );
+        assert!(fired);
+        assert_eq!(out.expect("output").stderr, b"early\n");
     }
 
     #[test]

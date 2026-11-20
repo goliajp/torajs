@@ -1,4 +1,4 @@
-//! Evidence for a case that a signal ends.
+//! Evidence for a case that a signal or the run deadline ends.
 //!
 //! A signal death in a parallel sweep that does not happen again when
 //! the case runs alone leaves nothing behind: the verdict keeps the
@@ -13,6 +13,10 @@
 //! many tr processes this runner had running at that moment, the load
 //! average, the crash reports written since it started, the staged
 //! source with its fixtures, and a `tr build` product of that source.
+//! A run killed at the deadline leaves the same record with the
+//! deadline in place of the signal, so a case pushed past it by load
+//! (high in-flight count and load average, phases still advancing) can
+//! be told from one that hung (stuck after one phase on a quiet host).
 
 use std::cell::RefCell;
 use std::io::Write;
@@ -60,6 +64,13 @@ pub fn enabled() -> bool {
 /// The corpus path of the case this worker thread is running.
 pub fn set_case(path: &Path) {
     CASE.with(|c| *c.borrow_mut() = path.to_string_lossy().into_owned());
+}
+
+/// How a recorded run ended.
+pub enum Ending {
+    Signal(i32),
+    /// Killed at the deadline, in seconds.
+    Timeout(u64),
 }
 
 /// One tr run, counted in the runner's in-flight total until dropped.
@@ -211,10 +222,16 @@ fn build_product(tr_bin: &Path, source: &Path, product: &Path) -> String {
     }
 }
 
-/// Leave the record for a run that a signal ended; any other run
-/// leaves nothing.
-pub fn record(tr_bin: &Path, tmp_path: &Path, out: &Output, phases: &[String], flight: &Flight) {
-    let (Some(cfg), Some(sig)) = (CONFIG.get(), out.status.signal()) else {
+/// Leave the record for a run that a signal or the deadline ended.
+pub fn record(
+    tr_bin: &Path,
+    tmp_path: &Path,
+    out: &Output,
+    phases: &[String],
+    flight: &Flight,
+    ending: Ending,
+) {
+    let Some(cfg) = CONFIG.get() else {
         return;
     };
     let ended = SystemTime::now();
@@ -253,7 +270,10 @@ pub fn record(tr_bin: &Path, tmp_path: &Path, out: &Output, phases: &[String], f
     let mut text = String::new();
     let mut line = |k: &str, v: String| text.push_str(&format!("{k}: {v}\n"));
     line("case", case.clone());
-    line("signal", sig.to_string());
+    match ending {
+        Ending::Signal(sig) => line("signal", sig.to_string()),
+        Ending::Timeout(secs) => line("timeout", secs.to_string()),
+    }
     line("stage", stage(phases));
     line("workers", cfg.workers.to_string());
     line(
@@ -271,6 +291,8 @@ pub fn record(tr_bin: &Path, tmp_path: &Path, out: &Output, phases: &[String], f
     );
     line("started_unix_ms", unix_ms(flight.started).to_string());
     line("ended_unix_ms", unix_ms(ended).to_string());
+    let elapsed = ended.duration_since(flight.started).unwrap_or_default();
+    line("elapsed_ms", elapsed.as_millis().to_string());
     line("stdout_bytes", out.stdout.len().to_string());
     line("staged_source", staged);
     line("product", product);
@@ -342,5 +364,53 @@ mod tests {
             ])),
             "program, running inside tr"
         );
+    }
+
+    #[test]
+    fn a_run_killed_at_the_deadline_leaves_a_record_under_its_case() {
+        let base = std::env::temp_dir().join(format!("t262-record-test-{}", std::process::id()));
+        let slot = base.join("slot");
+        std::fs::create_dir_all(&slot).unwrap();
+        std::fs::write(slot.join("case.js"), "while (true) {}\n").unwrap();
+        configure(base.join("records"), 4);
+        set_case(Path::new("test/language/x/hang.js"));
+        let out = std::process::Command::new("sh")
+            .args(["-c", "printf 'phase lower_to_ssa 1.00\\nboom\\n' >&2"])
+            .output()
+            .unwrap();
+        let (_, phases) = split_phase_lines(&out.stderr);
+        let flight = Flight::begin();
+        let no_tr = base.join("no-such-tr");
+        record(
+            &no_tr,
+            &slot.join("case.js"),
+            &out,
+            &phases,
+            &flight,
+            Ending::Timeout(30),
+        );
+        let dirs: Vec<PathBuf> = std::fs::read_dir(base.join("records"))
+            .unwrap()
+            .flatten()
+            .map(|e| e.path())
+            .collect();
+        assert_eq!(dirs.len(), 1);
+        let name = dirs[0].file_name().unwrap().to_string_lossy().into_owned();
+        let prefix = format!("{}-", std::process::id());
+        assert!(name.starts_with(&prefix), "{name}");
+        assert!(name.ends_with("-test__language__x__hang.js"), "{name}");
+        let text = std::fs::read_to_string(dirs[0].join("record.txt")).unwrap();
+        let has = |l: &str| text.lines().any(|t| t == l);
+        assert!(has("case: test/language/x/hang.js"), "{text}");
+        assert!(has("timeout: 30"), "{text}");
+        assert!(!text.contains("signal: "), "{text}");
+        assert!(has("stage: compiler, after phase lower_to_ssa"), "{text}");
+        assert!(
+            text.lines().any(|t| t.starts_with("elapsed_ms: ")),
+            "{text}"
+        );
+        assert!(has("boom"), "{text}");
+        assert!(dirs[0].join("staged/case.js").is_file());
+        std::fs::remove_dir_all(&base).unwrap();
     }
 }
