@@ -17,11 +17,9 @@ use crate::interval::elem_header::{HEADER_WRITE_CALLS, NO_USER_CODE_CALLS};
 /// keyed reads answer undefined past the length without asking the
 /// prototype, as `__torajs_arr_push_any` calls no inherited indexed
 /// setter: once either walks the chain it can hand the array to user
-/// code and has to count as a leaking call. The hole read's test reads
-/// the flags and writes nothing.
+/// code and has to count as a leaking call.
 const HEADER_READ_ONLY_CALLS: &[&str] = &[
     "__torajs_arr_delete_tail_guard",
-    "__torajs_arr_hole_is_undefined",
     "__torajs_arr_species_guard",
     "__torajs_arr_get_any_tag",
     "__torajs_arr_get_any_value",
@@ -67,19 +65,5 @@ impl<'n> CallKinds<'n> {
             cell.set(k);
         }
         k & kind != 0
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn the_hole_test_reads_the_header_and_runs_no_user_code() {
-        let names = ["__torajs_arr_hole_is_undefined".to_string()];
-        let kinds = CallKinds::new(&names);
-        assert!(kinds.is(FuncId(0), HEADER_READ_ONLY));
-        assert!(kinds.is(FuncId(0), NO_USER_CODE));
-        assert!(!kinds.is(FuncId(0), HEADER_WRITE));
     }
 }

@@ -92,20 +92,13 @@ pub(crate) fn lower_any_length(ctx: &mut LowerCtx<'_>, recv: Operand) -> Operand
 /// answer either way, and both lanes then share the flags masks.
 pub(crate) fn arr_get_any_borrowed(ctx: &mut LowerCtx<'_>, arr: Operand, idx: Operand) -> ValueId {
     let exotic = torajs_abi::FLAG_ARR_EXOTIC_INDEX;
-    arr_get_any_inline(
-        ctx,
-        arr,
-        idx,
-        exotic,
-        HoleArm::Undefined,
-        |ctx, arr, idx| {
-            inst(
-                ctx,
-                InstKind::Call(ctx.intrinsics.arr_get_any_boxed, vec![arr, idx]),
-                Type::Any,
-            )
-        },
-    )
+    arr_get_any_inline(ctx, arr, idx, exotic, |ctx, arr, idx| {
+        inst(
+            ctx,
+            InstKind::Call(ctx.intrinsics.arr_get_any_boxed, vec![arr, idx]),
+            Type::Any,
+        )
+    })
 }
 
 /// `arr[idx]` of an `Array<Any>` under [[Get]] (ES §10.1.8.1), as a
@@ -120,19 +113,8 @@ pub(crate) fn arr_get_any_elem(ctx: &mut LowerCtx<'_>, arr: Operand, idx: Operan
         arr,
         idx,
         torajs_abi::FLAG_ARR_EXOTIC_INDEX,
-        HoleArm::Prototype,
         crate::ssa_lower_index_any_key::emit_any_elem_pair,
     )
-}
-
-/// What a read of a slot hole answers.
-#[derive(Clone, Copy)]
-enum HoleArm {
-    /// `undefined`: the borrowed read does not consult the prototype
-    Undefined,
-    /// `undefined` while the builtin chain holds no index property,
-    /// else the slow arm's walk
-    Prototype,
 }
 
 fn arr_get_any_inline(
@@ -140,7 +122,6 @@ fn arr_get_any_inline(
     arr: Operand,
     idx: Operand,
     slow_flags: u16,
-    hole: HoleArm,
     slow: impl FnOnce(&mut LowerCtx<'_>, Operand, Operand) -> ValueId,
 ) -> ValueId {
     use crate::ssa_lower::ARR_LEN_OFF;
@@ -205,24 +186,10 @@ fn arr_get_any_inline(
     let v = load_any_slot(ctx, arr, idx);
     let v_bits = emit_bits(ctx, &Operand::Value(v));
     let present = inst(ctx, cmp_zero(IPred::Ne, v_bits), Type::Bool);
-    let hole_blk = ctx.f.add_block();
-    branch(ctx, present, hit_blk, hole_blk);
+    branch(ctx, present, hit_blk, slow_blk);
 
     ctx.cur_block = hit_blk;
     store_and_join(ctx, Operand::Value(v), slot, done_blk);
-
-    ctx.cur_block = hole_blk;
-    if let HoleArm::Prototype = hole {
-        emit_hole_chain_probe(ctx, arr, slow_blk);
-    }
-    let undef = inst(
-        ctx,
-        InstKind::IntToPtr(Operand::ConstI64(
-            torajs_abi::nanbox::VALUE_UNDEFINED as i64,
-        )),
-        Type::Any,
-    );
-    store_and_join(ctx, Operand::Value(undef), slot, done_blk);
 
     ctx.cur_block = slow_blk;
     let v = slow(ctx, arr, idx);
@@ -234,37 +201,6 @@ fn arr_get_any_inline(
         InstKind::Load(Type::Any, Operand::Value(slot), 0),
         Type::Any,
     )
-}
-
-/// `(arr) -> i64`: non-zero when a hole of `arr` reads `undefined`
-/// without the prototype walk (torajs-arr).
-const HOLE_IS_UNDEFINED: &str = "__torajs_arr_hole_is_undefined";
-
-/// Declare the leaf [`emit_hole_chain_probe`] calls.
-pub(crate) fn declare(module: &mut crate::ssa::Module, fn_table: &mut crate::ssa::FnTable) {
-    crate::ssa_lower::declare_intrinsic(
-        module,
-        fn_table,
-        HOLE_IS_UNDEFINED,
-        &[Type::Ptr],
-        Type::I64,
-    );
-}
-
-/// A hole read's prototype test, emitted where the hole arm starts: on
-/// to `slow_blk` (the walk) unless the leaf finds the array plain and
-/// its builtin chain without an index property, otherwise on in a fresh
-/// block that answers `undefined`. The leaf reads the array's flags and
-/// three runtime words, writes nothing and runs no user code; it is handed
-/// the array rather than the header word the dense test loaded, so a
-/// loop that keeps only the masked flags in a register keeps doing so.
-fn emit_hole_chain_probe(ctx: &mut LowerCtx<'_>, arr: Operand, slow_blk: BlockId) {
-    let undef_blk = ctx.f.add_block();
-    let leaf = ctx.fn_table[HOLE_IS_UNDEFINED];
-    let r = inst(ctx, InstKind::Call(leaf, vec![arr]), Type::I64);
-    let plain = inst(ctx, cmp_zero(IPred::Ne, r), Type::Bool);
-    branch(ctx, plain, undef_blk, slow_blk);
-    ctx.cur_block = undef_blk;
 }
 
 /// `flags == set << 48`: the masked header flags hold exactly `set`.

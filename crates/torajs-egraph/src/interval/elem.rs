@@ -587,19 +587,6 @@ mod tests {
     }
 
     #[test]
-    fn the_hole_test_keeps_the_elements_and_the_length() {
-        let mut names = names();
-        names[OTHER as usize] = "__torajs_arr_hole_is_undefined".into();
-        let hole = inst(6, InstKind::Call(FuncId(OTHER), vec![v(0)]));
-        let f = arr_fn(5, 200, vec![hole]);
-        let facts = analyze_function_with(&f, &names);
-        assert_eq!(facts.get(&ValueId(5)), Some(&NumFact::new(5, 200)));
-        let cells = super::super::elem_len::len_cells(&f, &names);
-        let defs = &cells.defs[&ValueId(0)];
-        assert!((defs.iter()).all(|(_, d)| matches!(d, super::super::elem_len::LenDef::Known(_))));
-    }
-
-    #[test]
     fn replacing_the_data_pointer_takes_the_array_out() {
         let f = arr_fn(
             5,

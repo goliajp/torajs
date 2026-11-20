@@ -76,8 +76,7 @@ pub(super) const HOLE_WRITE_CALLS: &[&str] = &[
 /// `reserve` grows capacity only, the species guard reads the props
 /// slot, `mark_kind` reads the length to walk the elements, the typed
 /// store's refusal and revive read the index flags and the props bag,
-/// the `any[]` pair reads read the length to bound the index, and the
-/// hole read's test reads only the flags.
+/// the `any[]` pair reads read the length to bound the index.
 /// Every other admitted call is an opaque length def for the length
 /// cells, but for [`LEN_GROW_CALLS`].
 pub(super) const LEN_INERT_CALLS: &[&str] = &[
@@ -88,7 +87,6 @@ pub(super) const LEN_INERT_CALLS: &[&str] = &[
     "__torajs_arr_index_revive_idx",
     "__torajs_arr_get_any_tag",
     "__torajs_arr_get_any_value",
-    "__torajs_arr_hole_is_undefined",
 ];
 /// Admitted kernels that leave the length at or above what they found:
 /// the typed store's out-of-bounds arm, called only with an index at
@@ -107,10 +105,8 @@ pub(super) const LEN_GROW_CALLS: &[&str] = &["__torajs_arr_typed_set_grow"];
 /// array the guard reads and nothing more. Off the list it took the
 /// source of every typed `map` out of the analysis, and the map loop
 /// re-read the source's data pointer and capacity per step.
-/// The `any[]` hole read's test reads the flags and nothing more.
 pub(super) const VOID_INERT_CALLS: &[&str] = &[
     "__torajs_arr_species_guard",
-    "__torajs_arr_hole_is_undefined",
     "__torajs_arr_mark_kind",
     "__torajs_arr_delete_tail_guard",
     "__torajs_arr_drop",
