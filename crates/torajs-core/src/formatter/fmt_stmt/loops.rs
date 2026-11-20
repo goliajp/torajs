@@ -26,7 +26,7 @@ impl Formatter<'_> {
             self.fmt_expr(st);
         }
         self.write(") ");
-        self.fmt_braced_or_inline(body);
+        self.fmt_body(body);
     }
 
     /// `Stmt::ForOfSplitIter` arm body — format back to source-level
@@ -47,6 +47,6 @@ impl Formatter<'_> {
         self.write(".split(");
         self.fmt_expr(sep);
         self.write(")) ");
-        self.fmt_braced_or_inline(body);
+        self.fmt_body(body);
     }
 }

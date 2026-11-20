@@ -9,18 +9,33 @@
 //!
 //! Extracted from `formatter.rs` (2026-05-25, god-file decomp batch 18).
 
+mod bodies;
 mod loops;
 
 use crate::ast::{Expr, ExprId, Stmt};
 
 use super::Formatter;
+use super::prec::ASSIGN;
+use bodies::{ends_open, ends_with_expr};
 
 impl<'a> Formatter<'a> {
     pub(super) fn fmt_stmt(&mut self, s: &Stmt) {
+        let inline = self.inline_next;
+        self.fmt_stmt_inner(s);
+        if !inline {
+            self.open_end = ends_with_expr(s).then_some(self.out.len());
+        }
+    }
+
+    fn fmt_stmt_inner(&mut self, s: &Stmt) {
         match s {
             Stmt::Expr(eid) => {
+                // the previous statement, when this one directly follows it
+                let prev = self.open_end.filter(|_| !self.inline_next);
                 self.write_indent();
+                let start = self.out.len();
                 self.fmt_expr(*eid);
+                self.guard_statement_start(start, prev);
             }
             Stmt::LetDecl {
                 mutable,
@@ -68,9 +83,8 @@ impl<'a> Formatter<'a> {
             Stmt::Continue(label) => self.fmt_break_or_continue("continue", label),
             Stmt::Labeled { label, body } => {
                 self.write_indent();
-                self.write(&format!("{label}:"));
-                self.newline();
-                self.fmt_stmt(body);
+                self.write(&format!("{label}: "));
+                self.fmt_body(body);
             }
             Stmt::Block(stmts) => {
                 self.write_indent();
@@ -97,13 +111,13 @@ impl<'a> Formatter<'a> {
                 self.write("while (");
                 self.fmt_expr(*cond);
                 self.write(") ");
-                self.fmt_braced_or_inline(body);
+                self.fmt_body(body);
             }
             Stmt::DoWhile { body, cond } => {
                 self.write_indent();
                 self.write("do ");
-                self.fmt_braced_or_inline(body);
-                self.write(" while (");
+                self.fmt_body(body);
+                self.fmt_after_body(body, "while (");
                 self.fmt_expr(*cond);
                 self.write(")");
             }
@@ -136,7 +150,7 @@ impl<'a> Formatter<'a> {
                 self.write(" of ");
                 self.write(src_ident);
                 self.write(") ");
-                self.fmt_braced_or_inline(body);
+                self.fmt_body(body);
             }
             Stmt::Try {
                 body,
@@ -229,15 +243,14 @@ impl<'a> Formatter<'a> {
         self.write("if (");
         self.fmt_expr(cond);
         self.write(") ");
-        self.fmt_braced_or_inline(then_branch);
+        self.fmt_body(then_branch);
         if let Some(eb) = else_branch {
-            self.write(" else ");
-            if matches!(eb, Stmt::If { .. }) {
-                // `else if` chain: emit the nested If inline.
-                self.fmt_stmt_inline(eb);
-            } else {
-                self.fmt_braced_or_inline(eb);
+            // an `else` after an `if` left open would bind to that `if`
+            if ends_open(then_branch) {
+                self.refuse("`if` statement");
             }
+            self.fmt_after_body(then_branch, "else ");
+            self.fmt_body(eb);
         }
     }
 
@@ -267,7 +280,7 @@ impl<'a> Formatter<'a> {
             self.write_ann(t, || format!("type of variable `{name}`"));
         }
         self.write(" = ");
-        self.fmt_expr(init);
+        self.fmt_prec(init, ASSIGN);
         self.write(";");
     }
 
@@ -296,7 +309,7 @@ impl<'a> Formatter<'a> {
         }
         if !matches!(self.ast.get_expr(init), Expr::Uninit) {
             self.write(" = ");
-            self.fmt_expr(init);
+            self.fmt_prec(init, ASSIGN);
         }
     }
 
@@ -354,8 +367,7 @@ impl<'a> Formatter<'a> {
         }
     }
 
-    /// `Stmt::Switch` arm body — case bodies are indented one level
-    /// under their `case x:` label, no braces.
+    /// The first slot of a `for (init; cond; step)` head.
     fn fmt_for_init(&mut self, s: &Stmt) {
         // `for (init; ...)` accepts a LetDecl or an ExprStmt as init.
         // Reuse the regular Stmt formatter but with indent suppressed.
@@ -368,34 +380,42 @@ impl<'a> Formatter<'a> {
                 is_var,
             } => self.fmt_let_decl_body(*mutable, name, type_ann.as_deref(), *init, *is_var),
             Stmt::Expr(eid) => self.fmt_expr(*eid),
-            other => panic!("not yet supported: fmt(for-init {other:?})"),
+            Stmt::Multi(decls) => self.fmt_for_init_decls(decls),
+            _ => self.refuse("`for` loop head"),
         }
     }
 
-    fn fmt_braced_or_inline(&mut self, s: &Stmt) {
-        // If the body is a Block, emit it as `{ ... }` on the same
-        // line as the keyword. Otherwise emit a single-line stmt
-        // wrapped in braces (tr-fmt's opinionated choice — no
-        // single-stmt-no-braces shape, matches prettier).
-        if let Stmt::Block(stmts) = s {
-            self.fmt_block_braces(stmts);
-        } else {
-            self.write("{");
-            self.newline();
-            self.indent += 1;
-            self.fmt_stmt(s);
-            self.newline();
-            self.indent -= 1;
-            self.write_indent();
-            self.write("}");
+    /// `let a = 1, b = 2` in a `for` head: declarations all of one kind.
+    fn fmt_for_init_decls(&mut self, decls: &[Stmt]) {
+        let mut kind = None;
+        for (i, d) in decls.iter().enumerate() {
+            let Stmt::LetDecl {
+                mutable,
+                name,
+                type_ann,
+                init,
+                is_var,
+            } = d
+            else {
+                return self.refuse("`for` loop head");
+            };
+            if *kind.get_or_insert((*mutable, *is_var)) != (*mutable, *is_var) {
+                return self.refuse("`for` loop head");
+            }
+            if i == 0 {
+                self.fmt_let_decl_body(*mutable, name, type_ann.as_deref(), *init, *is_var);
+                continue;
+            }
+            self.write(", ");
+            self.write(name);
+            if let Some(ann) = type_ann {
+                self.write(": ");
+                self.write_ann(ann, || format!("type of variable `{name}`"));
+            }
+            if !matches!(self.ast.get_expr(*init), Expr::Uninit) {
+                self.write(" = ");
+                self.fmt_prec(*init, ASSIGN);
+            }
         }
-    }
-
-    fn fmt_stmt_inline(&mut self, s: &Stmt) {
-        // Emit a stmt without leading indent (used for `else if`).
-        let saved = self.indent;
-        self.indent = 0;
-        self.fmt_stmt(s);
-        self.indent = saved;
     }
 }

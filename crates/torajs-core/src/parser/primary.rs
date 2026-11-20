@@ -157,8 +157,11 @@ impl<'a> Parser<'a> {
             }
             Token::Number(n) => {
                 let n = *n;
+                let at = self.pos;
                 self.pos += 1;
-                Ok(self.ast.add_expr(Expr::Number(n)))
+                // the source range lets the formatter write the number
+                // back as it is spelled (`0x10`, `1_000`)
+                Ok(self.add_expr_at(at, Expr::Number(n)))
             }
             Token::BigInt { digits, radix } => {
                 let digits = digits.clone();

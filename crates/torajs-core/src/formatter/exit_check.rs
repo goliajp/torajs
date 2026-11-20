@@ -314,12 +314,6 @@ mod tests {
                 "let a = 1\nconst o = { v: 1, f: function () { return this.v } }\n",
                 2,
             ),
-            // a member read on a looser operand
-            ("let a = 1\nlet b = 2\nconsole.log((a + b).toString())\n", 3),
-            // two statements read as one call
-            ("let a: any = 1\nlet b = 2\na;\n(0, console.log)('x')\n", 3),
-            // a number keeps its spelling
-            ("let a = 1\nlet b = 0x10\n", 2),
             // property shorthand
             ("let x = 1\nlet o = { x: x }\n", 2),
         ];

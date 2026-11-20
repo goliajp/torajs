@@ -164,7 +164,7 @@ impl<'a> Formatter<'a> {
         self.write(if type_only { "export type " } else { "export " });
         if let Some(eid) = default_expr {
             self.write("default ");
-            self.fmt_expr(eid);
+            self.fmt_prec(eid, super::prec::ASSIGN);
             return;
         }
         if let Some(star) = star {

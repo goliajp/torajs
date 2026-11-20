@@ -68,7 +68,7 @@ impl<'a> Formatter<'a> {
             }
             if let Some(deid) = p.default {
                 self.write(" = ");
-                self.fmt_expr(deid);
+                self.fmt_prec(deid, super::prec::ASSIGN);
             }
         }
         self.write(")");
