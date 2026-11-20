@@ -1,0 +1,20 @@
+class C { v: number = 0; ok(): boolean { return this.v > 0; } yes(): boolean { return this.v === 0; } }
+const c = new C();
+const t = c.ok;
+const u = c.yes;
+const n = c.v;
+console.log(n < 1);
+console.log(n > 1);
+console.log(t.call(c));
+console.log(u.call(c));
+const a: any = n === 0;
+console.log(a);
+const b: any = n !== 0;
+console.log(b);
+console.log(n < 1, n > 1, a, b);
+const yes: boolean = n === 0;
+console.log(yes && t.call(c), yes && u.call(c));
+const fl = [yes, t.call(c), u.call(c)];
+console.log(fl[0]);
+console.log(fl[1]);
+console.log(fl[2]);

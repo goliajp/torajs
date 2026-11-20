@@ -67,7 +67,7 @@ pub unsafe extern "C" fn __torajs_print_anyv(v: AnyValue) {
     }
     if is_bool(v) {
         // SAFETY: extern fn callable from this no_std-ish module.
-        unsafe { __torajs_print_bool(as_bool(v)) };
+        unsafe { __torajs_print_bool(as_bool(v) as i32) };
         return;
     }
     if is_int32(v) {
