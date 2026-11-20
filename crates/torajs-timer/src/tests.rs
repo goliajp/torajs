@@ -211,6 +211,11 @@ fn a_turn_runs_its_queued_immediates_then_the_timers_due_when_they_are_done() {
     assert_eq!(turn.next(0, None, || unreachable!()), Step::End);
     // nothing queued and nothing due: the turn ends at once
     assert_eq!(turn.next(0, Some(9), || 8), Step::End);
+    // with no timer armed the turn ends without reading the clock
+    assert_eq!(turn.next(1, None, || unreachable!()), Step::Immediate);
+    assert_eq!(turn.next(1, None, || unreachable!()), Step::End);
+    assert_eq!(turn.phase, Phase::Idle);
+    assert_eq!(turn.next(0, None, || unreachable!()), Step::End);
 }
 
 #[test]

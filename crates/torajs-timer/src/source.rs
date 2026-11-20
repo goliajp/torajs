@@ -241,7 +241,8 @@ unsafe fn run_timer() -> i32 {
         disarm(t);
         (*t).state = RUNNING;
         RUNNING_TIMER.store(t, Ordering::Relaxed);
-        let ran = now_ms();
+        // only an interval re-arms from the time it ran
+        let ran = if (*t).repeats() { now_ms() } else { 0 };
         let threw = call(t);
         RUNNING_TIMER.store(core::ptr::null_mut(), Ordering::Relaxed);
         match (*t).state {
