@@ -30,7 +30,7 @@ mod integrity;
 mod key_read_sinks;
 
 /// The answer, read by every typed field read and its throw analysis.
-#[derive(Debug, Clone, Default)]
+#[derive(PartialEq, Debug, Clone, Default)]
 pub struct AccessorFieldNames {
     pub(super) reach: Reach,
     /// Computed-key reads whose receiver's type is not settled yet.
@@ -43,7 +43,7 @@ pub struct AccessorFieldNames {
     extension_lock_named: bool,
 }
 
-#[derive(Debug, Clone, Default)]
+#[derive(PartialEq, Debug, Clone, Default)]
 pub(super) enum Reach {
     /// No definer is named: every typed field read is a plain load.
     #[default]

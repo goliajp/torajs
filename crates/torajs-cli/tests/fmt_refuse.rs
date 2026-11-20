@@ -76,14 +76,14 @@ fn a_template_with_a_substitution_leaves_the_file_unchanged() {
 }
 
 #[test]
-fn a_logical_assignment_is_written_with_its_parentheses() {
-    let src = "let x: any = null\nx ??= 1\nlet o: any = { y: null }\no.y ??= 2\n\
-               let z: any = 0\nz ||= 1\nz &&= 2\n";
+fn a_logical_assignment_leaves_the_file_unchanged() {
+    let src = "let x: any = null\nx ??= 1\nlet o: any = { y: null }\no.y ??= 2\n";
     let (out, after) = fmt_write("logical", src);
-    assert_eq!(out.status.code(), Some(0), "{out:?}");
-    assert_eq!(
-        after,
-        "let x: any = null\nx ?? (x = 1)\nlet o: any = { y: null }\no.y ?? (o.y = 2)\n\
-         let z: any = 0\nz || (z = 1)\nz && (z = 2)\n"
+    let stderr = String::from_utf8(out.stderr).unwrap();
+    assert_eq!(out.status.code(), Some(1), "{stderr}");
+    assert_eq!(after, src);
+    assert!(
+        stderr.contains("2:1") && stderr.contains("rewritten statement"),
+        "{stderr}"
     );
 }

@@ -17,7 +17,7 @@ pub use dict_site::DictSite;
 pub use generic_fn_type_params::GenericFnTypeParam;
 pub use type_param_decl::{DeclTypeParams, NewDefaults, TypeParamDecl};
 
-#[derive(Debug, Clone, Default)]
+#[derive(PartialEq, Debug, Clone, Default)]
 pub struct Ast {
     pub stmts: Vec<Stmt>,
     pub exprs: Vec<Expr>,

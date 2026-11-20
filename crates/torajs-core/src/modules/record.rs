@@ -19,7 +19,7 @@ mod parse;
 /// Every module of one program, in the order they loaded: the entry
 /// first, then each module as the walk first loaded it, then the
 /// CommonJS modules the link loaded.
-#[derive(Debug, Clone, Default)]
+#[derive(PartialEq, Debug, Clone, Default)]
 pub struct ModuleTable {
     pub records: Vec<ModuleRecord>,
     /// The order the walk splices module bodies in
@@ -44,7 +44,7 @@ pub enum ModuleForm {
     Builtin,
 }
 
-#[derive(Debug, Clone, Default)]
+#[derive(PartialEq, Debug, Clone, Default)]
 pub struct ModuleRecord {
     /// The path the resolver names the module by; a built-in module's
     /// is `node:<name>`.

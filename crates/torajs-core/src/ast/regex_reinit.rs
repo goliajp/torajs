@@ -28,7 +28,7 @@ use std::collections::HashSet;
 
 /// The module-level facts the judgment reads, recorded before the
 /// export wrappers come off, and the judgment itself.
-#[derive(Debug, Clone, Default)]
+#[derive(PartialEq, Debug, Clone, Default)]
 pub struct RegexReinit {
     /// `None` until computed; then the names that keep their literal.
     kept: Option<HashSet<String>>,

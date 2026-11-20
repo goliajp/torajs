@@ -3,6 +3,7 @@
 //! inside the same try whose catch turns every throw into the promise
 //! reject (IfAbruptRejectPromise).
 
+use crate::ast::type_ann::kw;
 use crate::ast::{Ast, BinOp, Expr, ExprId, Stmt};
 
 const OPTIONS_HELPER: &str = "__torajs_dyn_import_options";
@@ -74,7 +75,7 @@ pub(super) fn synth_options_check(ast: &mut Ast) -> (Vec<Stmt>, Stmt) {
     let check = Stmt::LetDecl {
         mutable: false,
         name: KIND.to_string(),
-        type_ann: Some("any".to_string()),
+        type_ann: Some(kw::any()),
         init,
         is_var: false,
     };

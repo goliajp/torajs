@@ -19,6 +19,7 @@
 //! attributes.
 
 use crate::ast::PropKey;
+use crate::ast::type_ann::kw;
 use crate::ast::{Ast, Expr, ExprId, Stmt};
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
@@ -176,7 +177,7 @@ fn undefined_any(ast: &mut Ast, alias: &str) -> Stmt {
     Stmt::LetDecl {
         mutable: false,
         name: alias.to_string(),
-        type_ann: Some("any".to_string()),
+        type_ann: Some(kw::any()),
         init: ast.add_expr(Expr::Ident("undefined".to_string())),
         is_var: false,
     }

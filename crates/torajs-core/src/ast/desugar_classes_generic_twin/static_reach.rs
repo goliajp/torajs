@@ -18,7 +18,7 @@ use std::collections::HashSet;
 use crate::ast::{Ast, Expr, PropKey, literal_prop_key};
 use crate::ssa::id_hash::HashSet as IdSet;
 
-#[derive(Debug, Clone, Default)]
+#[derive(PartialEq, Debug, Clone, Default)]
 pub(crate) struct StaticReach {
     /// every class object may be read as a value
     all: bool,

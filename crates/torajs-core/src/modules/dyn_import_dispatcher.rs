@@ -6,6 +6,7 @@
 //! the file-size line (rotation 645); candidate collection stays
 //! there.
 
+use crate::ast::type_ann::kw;
 use crate::ast::{Ast, BinOp, Expr, ExprId, Param, Stmt};
 use std::collections::HashMap;
 
@@ -78,7 +79,7 @@ pub(super) fn synth_dispatcher(
     body.push(Stmt::LetDecl {
         mutable: false,
         name: "__s".to_string(),
-        type_ann: Some("any".to_string()),
+        type_ann: Some(kw::any()),
         init: s_init,
         is_var: false,
     });
@@ -215,7 +216,7 @@ fn eval_job(ast: &mut Ast, eval_name: String, settle_ns: Option<&str>) -> ExprId
     }
     let thunk = ast.add_expr(Expr::ArrowFn {
         params: Vec::new(),
-        return_type: Some("any".to_string()),
+        return_type: Some(kw::any()),
         body: vec![Stmt::Return(Some(eval_call))],
     });
     ast.add_expr(Expr::Call {
@@ -267,18 +268,18 @@ fn dispatcher_decl(ast: &mut Ast, body: Vec<Stmt>) -> Stmt {
         params: vec![
             Param {
                 name: "__spec".to_string(),
-                type_ann: Some("any".to_string()),
+                type_ann: Some(kw::any()),
                 default: None,
                 is_rest: false,
             },
             Param {
                 name: "__opts".to_string(),
-                type_ann: Some("any".to_string()),
+                type_ann: Some(kw::any()),
                 default: None,
                 is_rest: false,
             },
         ],
-        return_type: Some("any".to_string()),
+        return_type: Some(kw::any()),
         body: vec![Stmt::Try {
             body,
             had_catch: true,

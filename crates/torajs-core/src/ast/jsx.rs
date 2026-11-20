@@ -28,7 +28,7 @@ pub struct JsxOrigin {
 
 /// `<name attrs>children</name>`, `<name attrs />`, or a fragment
 /// `<>children</>` (no name, no attributes).
-#[derive(Debug, Clone)]
+#[derive(PartialEq, Debug, Clone)]
 pub struct JsxElement {
     pub name: Option<JsxName>,
     pub attrs: Vec<JsxAttr>,
@@ -63,7 +63,7 @@ impl std::fmt::Display for JsxName {
     }
 }
 
-#[derive(Debug, Clone)]
+#[derive(PartialEq, Debug, Clone)]
 pub enum JsxAttr {
     /// `name`, `name="v"`, `name={e}`, `name=<el/>`; a `ns:name`
     /// spelling keeps the namespace.
@@ -76,7 +76,7 @@ pub enum JsxAttr {
     Spread(ExprId),
 }
 
-#[derive(Debug, Clone)]
+#[derive(PartialEq, Debug, Clone)]
 pub enum JsxAttrValue {
     Str(JsxStr),
     /// `{e}`; an empty container `{}` is a syntax error here
@@ -85,7 +85,7 @@ pub enum JsxAttrValue {
     Element(ExprId),
 }
 
-#[derive(Debug, Clone)]
+#[derive(PartialEq, Debug, Clone)]
 pub enum JsxChild {
     Text(JsxStr),
     /// `{e}`, or an empty container `{}` / `{/* c */}` (`None`)
@@ -97,7 +97,7 @@ pub enum JsxChild {
 
 /// JSX text or an attribute string: `value` has its HTML character
 /// references decoded, `raw` is the source spelling.
-#[derive(Debug, Clone)]
+#[derive(PartialEq, Debug, Clone)]
 pub struct JsxStr {
     pub value: Wtf8Buf,
     pub raw: String,

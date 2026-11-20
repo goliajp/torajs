@@ -22,6 +22,7 @@
 //! waiting for it (AsyncModuleExecutionRejected), and a later import
 //! rejects with that same value.
 
+use crate::ast::type_ann::kw;
 use crate::ast::{Ast, Expr, ExprId, Stmt};
 
 mod plan;
@@ -121,7 +122,7 @@ pub(in crate::modules) fn synth(
     how: &AsyncEval,
 ) {
     let run = format!("__dyn_run_{suffix}");
-    let ret = if how.tla { "Promise<void>" } else { "void" };
+    let ret = if how.tla { "Promise<void>" } else { kw::VOID };
     if how.tla {
         ast.async_fns.insert(run.clone());
     }
@@ -138,7 +139,7 @@ pub(in crate::modules) fn synth(
     });
     let run = ast.add_expr(Expr::ArrowFn {
         params: Vec::new(),
-        return_type: Some("any".to_string()),
+        return_type: Some(kw::any()),
         body: vec![Stmt::Return(Some(run_call))],
     });
     let tla = ast.add_expr(Expr::Bool(how.tla));
@@ -148,7 +149,7 @@ pub(in crate::modules) fn synth(
     });
     out.push(fn_decl(
         format!("__dyn_eval_{suffix}"),
-        "any",
+        kw::ANY,
         vec![Stmt::Return(Some(call))],
     ));
 }
@@ -166,7 +167,7 @@ pub(in crate::modules) fn settle(ast: &mut Ast, eval_call: ExprId, ns: ExprId) -
 fn arrow(ast: &mut Ast, body: Vec<Stmt>) -> ExprId {
     ast.add_expr(Expr::ArrowFn {
         params: Vec::new(),
-        return_type: Some("void".to_string()),
+        return_type: Some(kw::void()),
         body,
     })
 }

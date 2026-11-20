@@ -4,7 +4,7 @@ use std::collections::HashSet;
 
 use super::super::PropKey;
 
-#[derive(Debug, Clone, Default)]
+#[derive(PartialEq, Debug, Clone, Default)]
 pub struct FieldModifiers {
     /// M-OO.5 — `(class_name, field_name)` of the `readonly` fields.
     /// Both instance and static fields can be readonly. check.rs rejects

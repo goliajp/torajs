@@ -17,6 +17,7 @@
 //! reactions change a record's status, and a rejection that reaches the
 //! entry need not come from the module the rest of the chain waits on.
 
+use crate::ast::type_ann::kw;
 use crate::ast::{Ast, Expr, ExprId, Param, Stmt};
 
 const REC_CLASS: &str = "__TorajsTlaRec";
@@ -202,7 +203,7 @@ pub(super) fn record(
             default: None,
             is_rest: false,
         }],
-        return_type: Some("void".into()),
+        return_type: Some(kw::void()),
         body: vec![Stmt::Expr(started)],
     });
     let init = ast.add_expr(Expr::New {
@@ -225,7 +226,7 @@ pub(super) fn run_fn(ast: &mut Ast, k: usize, tla: bool, body: Vec<Stmt>) -> Stm
     if tla {
         ast.async_fns.insert(name.clone());
     }
-    let ret = if tla { "Promise<void>" } else { "void" };
+    let ret = if tla { "Promise<void>" } else { kw::VOID };
     Stmt::FnDecl {
         name,
         type_params: Vec::new(),

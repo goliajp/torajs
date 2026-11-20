@@ -6,7 +6,7 @@ use std::ops::Range;
 
 use crate::ast::{Expr, ExprId, Stmt};
 
-#[derive(Debug, Clone, Default)]
+#[derive(PartialEq, Debug, Clone, Default)]
 pub struct DeclaredFaces {
     /// The type a declaration file gives each exported top-level
     /// declaration of its module, by the name the declaration landed

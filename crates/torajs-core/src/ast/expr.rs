@@ -17,7 +17,7 @@ pub use ops::{BinOp, UnaryOp};
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct ExprId(pub u32);
 
-#[derive(Debug, Clone)]
+#[derive(PartialEq, Debug, Clone)]
 pub enum Expr {
     Ident(String),
     String(torajs_wtf8::Wtf8Buf),
@@ -277,7 +277,7 @@ pub enum Expr {
     Jsx(Box<JsxElement>),
 }
 
-#[derive(Debug, Clone)]
+#[derive(PartialEq, Debug, Clone)]
 pub struct Param {
     pub name: String,
     pub type_ann: Option<String>,

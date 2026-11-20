@@ -2,7 +2,7 @@
 
 /// An index signature or a `Record<K, V>` as written: source text and
 /// byte offsets of the key, the value and each named member beside it.
-#[derive(Debug, Clone)]
+#[derive(PartialEq, Debug, Clone)]
 pub struct DictSite {
     pub record: bool,
     pub key_at: u32,

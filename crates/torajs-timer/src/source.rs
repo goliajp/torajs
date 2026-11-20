@@ -9,9 +9,8 @@
 use core::ffi::c_void;
 use std::sync::atomic::{AtomicPtr, AtomicU64, AtomicUsize, Ordering};
 
-use torajs_syscall::{monotonic_hz, monotonic_ticks};
-
 use crate::cell::{ARMED, CLEARED, DONE, FIRED, REFRESHED, RUNNING, Timeout};
+pub(crate) use crate::clock::now_ms;
 use crate::heap::Heap;
 use crate::immediate::Queue;
 use crate::tick::{Phase, Step, Turn};
@@ -58,15 +57,20 @@ static REFED_ARMED: AtomicUsize = AtomicUsize::new(0);
 /// The timer whose callback is running, or null.
 static RUNNING_TIMER: AtomicPtr<Timeout> = AtomicPtr::new(core::ptr::null_mut());
 
-/// Put the timers in the host loop (idempotent).
+/// Put the timers in the host loop, on the first timer the program
+/// sets: the method arm is the last thing installed, so once it is in
+/// place everything is.
 pub(crate) fn install() {
-    unsafe { __torajs_host_source_install(KIND_TIMER, &TIMER_SOURCE) };
-    crate::methods::install();
+    if crate::methods::installed() {
+        return;
+    }
+    install_all();
 }
 
-/// Milliseconds of the monotonic clock.
-pub(crate) fn now_ms() -> u64 {
-    (monotonic_ticks() as u128 * 1000 / monotonic_hz() as u128) as u64
+#[cold]
+fn install_all() {
+    unsafe { __torajs_host_source_install(KIND_TIMER, &TIMER_SOURCE) };
+    crate::methods::install();
 }
 
 /// The timer whose callback is running, or null.
@@ -172,12 +176,19 @@ unsafe fn release_owned(t: *mut Timeout, state: u16) {
         (*t).state = state;
         let cb = core::mem::replace(&mut (*t).callback, 0);
         __torajs_anyv_rc_dec(cb);
-        let args = core::mem::replace(&mut (*t).args, core::ptr::null_mut());
-        if !args.is_null() {
-            for i in 0..(*t).argc as usize {
-                __torajs_anyv_rc_dec(args.add(i).read());
+        // the count says where the arguments are: a lone one's bits can
+        // be 0 (+0.0)
+        let args = core::mem::replace(&mut (*t).args, 0);
+        match (*t).argc {
+            0 => {}
+            1 => __torajs_anyv_rc_dec(args),
+            n => {
+                let block = args as *mut u64;
+                for i in 0..n as usize {
+                    __torajs_anyv_rc_dec(block.add(i).read());
+                }
+                free(block as *mut c_void);
             }
-            free(args as *mut c_void);
         }
         (*t).argc = 0;
     }
@@ -223,7 +234,14 @@ unsafe extern "C" fn run_ready() -> i32 {
 /// `t` is running and owns its callback.
 unsafe fn call(t: *mut Timeout) -> bool {
     unsafe {
-        let r = __torajs_any_call_with_this((*t).callback, t as u64, (*t).args, (*t).argc as i64);
+        // a lone argument is read in place: the cell owns it until the
+        // callback has returned
+        let argv = if (*t).argc <= 1 {
+            &raw const (*t).args
+        } else {
+            (*t).args as *const u64
+        };
+        let r = __torajs_any_call_with_this((*t).callback, t as u64, argv, (*t).argc as i64);
         __torajs_anyv_rc_dec(r);
         __torajs_throw_check() != 0
     }
@@ -241,7 +259,8 @@ unsafe fn run_timer() -> i32 {
         disarm(t);
         (*t).state = RUNNING;
         RUNNING_TIMER.store(t, Ordering::Relaxed);
-        let ran = now_ms();
+        // only an interval re-arms from the time it ran
+        let ran = if (*t).repeats() { now_ms() } else { 0 };
         let threw = call(t);
         RUNNING_TIMER.store(core::ptr::null_mut(), Ordering::Relaxed);
         match (*t).state {

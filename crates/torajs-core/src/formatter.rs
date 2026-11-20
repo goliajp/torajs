@@ -27,24 +27,20 @@
 //! / ArrowFn / Closure / Ternary / OptChain / Nullish / PostIncr).
 //! Compiler-synthesized shapes (`Stmt::Multi`, `Stmt::ForOfSplitIter`
 //! when it predates a desugar pass) are formatted back into their
-//! source-level equivalents. Anything genuinely unsupported panics
-//! with a `not yet supported: fmt(<variant>)` message — same shape
-//! as ssa_lower's panic-hook contract.
+//! source-level equivalents. Anything it cannot write back refuses
+//! the file, and every output passes the exit check in `exit_check`.
 
 mod ann_guard;
+mod exit_check;
 mod fmt_expr;
 mod fmt_jsx;
 mod fmt_module_decl;
 mod fmt_stmt;
 mod fmt_stmt_decls;
 mod fmt_stmt_sigs;
-mod name_guard;
-mod reread_guard;
-mod shape_guard;
+mod prec;
 
-use std::collections::HashSet;
-
-use crate::ast::{Ast, ExprId, Stmt};
+use crate::ast::{Ast, Stmt};
 use crate::lexer;
 use crate::parser;
 
@@ -88,32 +84,51 @@ impl std::fmt::Display for FormatError {
 
 impl std::error::Error for FormatError {}
 
-pub fn format(source: &str) -> Result<String, FormatError> {
+/// The printer's output, with the source tokens and statement rows the
+/// exit check reads.
+struct Printed {
+    out: String,
+    tokens: Vec<lexer::Spanned>,
+    rows: Vec<parser::StmtGap>,
+}
+
+fn print(source: &str) -> Result<Printed, FormatError> {
     if has_comments_in_code(source) {
         return Err(FormatError::CommentsPresent);
     }
     let tokens = lexer::tokenize(source).map_err(FormatError::Lex)?;
     let (ast, doc) = parser::parse_program_doc(source, &tokens, false, parser::Dialect::Ts)
         .map_err(FormatError::Parse)?;
-    let names = name_guard::SourceNames::new(source, &tokens);
     let mut f = Formatter::new(&ast, source);
-    let mut ends = Vec::with_capacity(ast.stmts.len());
     for (i, stmt) in ast.stmts.iter().enumerate() {
         // a statement the parser synthesized has no row; it keeps the
         // previous statement's position
         if let Some(g) = doc.stmt_gaps.iter().find(|g| g.stmt == i) {
             f.pos = g.start;
         }
-        let (start, pos) = (f.out.len(), f.pos);
         f.fmt_top_stmt(stmt);
-        f.check_names(&names, start, pos);
-        ends.push(f.out.len());
     }
-    f.check_shapes(&tokens, &doc.stmt_gaps, &ends);
-    match f.refusal() {
-        Some(e) => Err(e),
-        None => Ok(f.into_output()),
+    if let Some(e) = f.refusal() {
+        return Err(e);
     }
+    Ok(Printed {
+        out: f.into_output(),
+        tokens,
+        rows: doc.stmt_gaps,
+    })
+}
+
+pub fn format(source: &str) -> Result<String, FormatError> {
+    let Printed { out, tokens, rows } = print(source)?;
+    exit_check::check(source, &tokens, &rows, &out).map_err(|pos| {
+        let (line, col) = ann_guard::line_col(source, pos);
+        FormatError::Unrenderable {
+            line,
+            col,
+            what: "rewritten statement".to_string(),
+        }
+    })?;
+    Ok(out)
 }
 
 /// Detect whether source contains TS comments (`//` line or `/* */`
@@ -197,8 +212,13 @@ struct Formatter<'a> {
     /// the first annotation that cannot be written back: where, and
     /// what carries it
     refused: Option<(u32, String)>,
-    /// every expression node written so far
-    written: HashSet<ExprId>,
+    /// the next statement continues the current line (a loop or `if`
+    /// body without braces): no indent, and no statement boundary in
+    /// front of it
+    inline_next: bool,
+    /// where the last statement written ends, when it ends in an
+    /// expression a following line could continue
+    open_end: Option<usize>,
 }
 
 impl<'a> Formatter<'a> {
@@ -210,7 +230,16 @@ impl<'a> Formatter<'a> {
             indent: 0,
             pos: 0,
             refused: None,
-            written: HashSet::new(),
+            inline_next: false,
+            open_end: None,
+        }
+    }
+
+    /// Refuse the file: `what` is a construct the formatter cannot
+    /// write back, located at the statement being written.
+    fn refuse(&mut self, what: &str) {
+        if self.refused.is_none() {
+            self.refused = Some((self.pos, what.to_string()));
         }
     }
 
@@ -223,6 +252,9 @@ impl<'a> Formatter<'a> {
     }
 
     fn write_indent(&mut self) {
+        if std::mem::take(&mut self.inline_next) {
+            return;
+        }
         for _ in 0..self.indent {
             self.out.push_str("  ");
         }
@@ -276,9 +308,12 @@ mod tests {
 
     #[test]
     fn import_attributes_print_as_source() {
-        let src = "import d from \"./a.json\" with { \"type\": \"json\" };\n\
+        let src = "import d from \"./a.json\" with { type: \"json\" };\n\
                    export {} from \"./a.json\" with { type: \"json\" };\n";
         let out = fmt(src);
+        // the key's quotes are not kept, so a quoted key would change a token
+        let quoted = "import d from \"./a.json\" with { \"type\": \"json\" };\n";
+        assert!(format(quoted).is_err());
         assert!(
             out.contains("import d from './a.json' with { type: 'json' }"),
             "{out}"
@@ -292,10 +327,15 @@ mod tests {
 
     #[test]
     fn idempotent_round_trip() {
-        let src = "let x:i64=1\nfunction id<T>(v:T):T{return v}\nid<i64>(x)\n";
+        let src = "let x:i64=1\nfunction id<T>(v:T):T{return v}\nid(x)\n";
         let one = fmt(src);
         let two = fmt(&one);
         assert_eq!(one, two, "fmt is not idempotent");
+        // explicit type arguments are not written back yet
+        assert!(
+            format("let x: i64 = 1\nfunction id<T>(v: T): T {\n  return v\n}\nid<i64>(x)\n")
+                .is_err()
+        );
     }
 
     #[test]
@@ -390,6 +430,69 @@ mod tests {
         ] {
             assert_eq!(fmt(src), src);
         }
+    }
+
+    #[test]
+    fn the_tree_is_written_back_as_parsed() {
+        let cases = [
+            // an operand binding looser than its position, in parentheses
+            (
+                "let a = 1\nlet b = 2\nconsole.log((a + b).toString())\n",
+                None,
+            ),
+            ("let v: any = { k: 5 }\nconsole.log((v as any).k)\n", None),
+            (
+                "let a: any = 1\nlet B: any = Object\nconsole.log((a instanceof B) + 1)\n",
+                None,
+            ),
+            (
+                "let a = 1\nlet b = -(-a)\n",
+                Some("let a = 1\nlet b = - -a\n"),
+            ),
+            ("let a = 2\nlet b = (-a) ** 2\nlet c = a ** -a\n", None),
+            ("let a: any = null\nlet b = (a ?? 1) || 2\n", None),
+            ("let f = () => ({ a: 1 })\n", None),
+            ("let s = (1, 2)\n", None),
+            // a bare integer as the object of a member access
+            ("let d = (1).toString()\nlet e = 1.5\n", None),
+            // a number as the source spells it
+            (
+                "let b = 0x10\nlet c = 1_000\nlet d = 1e3\nlet e = .5\n",
+                None,
+            ),
+            // a statement that would continue the previous one: that one
+            // keeps its `;`, and a block before it needs none
+            ("let a: any = 1\na;\n(0, console.log)('x')\n", None),
+            (
+                "let a: any = 1\nif (a) {\n  a;\n  [1].map(console.log)\n}\n[2].map(console.log)\n",
+                None,
+            ),
+            (
+                "let i = 0\nwhile (i < 1) i++;\n(0, console.log)('x')\n",
+                None,
+            ),
+            // bodies without braces stay without braces
+            ("let i = 0\nwhile (i < 3) i++\n", None),
+            ("let i = 0\nif (i) i++\nelse i--\n", None),
+            ("let i = 0\ndo i++\nwhile (i < 3)\n", None),
+            ("let a = 1\nif (a) {\n  if (a) a++\n} else a--\n", None),
+            ("let a = 1\nif (a) if (a) a++\nelse a--\n", None),
+            (
+                "for (let i = 0, j = 1; i < 3; i++) console.log(i, j)\n",
+                None,
+            ),
+            ("let o: any = { 'Content-Type': 1, 2: 3 }\n", None),
+        ];
+        let mut bad = Vec::new();
+        for (src, want) in cases {
+            match format(src) {
+                Ok(out) if out == want.unwrap_or(src) => {
+                    assert_eq!(fmt(&out), out, "fmt is not idempotent: {src}")
+                }
+                got => bad.push(format!("{src:?}: {got:?}")),
+            }
+        }
+        assert!(bad.is_empty(), "{}", bad.join("\n"));
     }
 
     #[test]

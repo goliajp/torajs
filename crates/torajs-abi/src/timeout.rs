@@ -8,7 +8,7 @@
 //! +16  seq, u64 (arming order)
 //! +24  delay, u64 (ms; the repeat period of an interval)
 //! +32  callback, AnyValue
-//! +40  args, *u64
+//! +40  args: argc 1, the argument (AnyValue); argc >= 2, *u64
 //! +48  argc, u32
 //! +52  state, u16
 //! +54  flags, u16 (FLAG_REFED, FLAG_REPEAT, FLAG_IMMEDIATE)

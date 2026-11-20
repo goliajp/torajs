@@ -57,7 +57,7 @@ use std::collections::HashSet;
 
 /// What the scan found. Empty `names` with `unknown_target` false is
 /// the common case and answers "never" everywhere.
-#[derive(Debug, Clone, Default)]
+#[derive(PartialEq, Debug, Clone, Default)]
 pub struct HofLenShrinks {
     /// Names (bindings or property names) some operation shortens.
     names: HashSet<String>,

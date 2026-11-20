@@ -11,7 +11,7 @@ use std::rc::Rc;
 
 use torajs_unit::{AnonLayoutRow, ClassRow, UnitView};
 
-#[derive(Debug, Default, Clone)]
+#[derive(PartialEq, Debug, Default, Clone)]
 pub struct UnitTags {
     /// The built-in module the unit was compiled from (`events`).
     pub module: String,

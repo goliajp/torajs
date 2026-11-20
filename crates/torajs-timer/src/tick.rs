@@ -76,7 +76,8 @@ impl Turn {
 
     /// The next step, given the queue length (read when a turn begins),
     /// the earliest armed expiry, and the clock (read once a turn, when
-    /// its immediates are done).
+    /// its immediates are done and some timer is armed: with none, the
+    /// cutoff would have no reader).
     pub(crate) fn next(
         &mut self,
         queued: usize,
@@ -91,6 +92,10 @@ impl Turn {
             if self.left > 0 {
                 self.left -= 1;
                 return Step::Immediate;
+            }
+            if earliest.is_none() {
+                self.phase = Phase::Idle;
+                return Step::End;
             }
             self.cutoff = now();
             self.phase = Phase::Timers;

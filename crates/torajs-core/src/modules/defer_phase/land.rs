@@ -4,6 +4,7 @@
 
 use std::collections::HashMap;
 
+use crate::ast::type_ann::kw;
 use crate::ast::{Ast, Expr, Stmt};
 
 use super::super::dyn_import_poison::Poisoned;
@@ -88,7 +89,7 @@ pub(in crate::modules) fn land_groups(
             name: body_name(u),
             type_params: Vec::new(),
             params: Vec::new(),
-            return_type: Some("void".to_string()),
+            return_type: Some(kw::void()),
             body,
             is_generator: false,
             span: crate::lexer::Span { start: 0, end: 0 },
@@ -257,7 +258,7 @@ fn memo_decl(ast: &mut Ast, memo: &str, blocked: u32) -> Stmt {
     Stmt::LetDecl {
         mutable: false,
         name: memo.to_string(),
-        type_ann: Some("any".to_string()),
+        type_ann: Some(kw::any()),
         init,
         is_var: false,
     }
@@ -279,7 +280,7 @@ fn any_const(alias: &str, init: crate::ast::ExprId) -> Stmt {
     Stmt::LetDecl {
         mutable: false,
         name: alias.to_string(),
-        type_ann: Some("any".to_string()),
+        type_ann: Some(kw::any()),
         init,
         is_var: false,
     }

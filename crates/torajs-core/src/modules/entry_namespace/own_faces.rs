@@ -2,6 +2,7 @@
 
 use std::path::Path;
 
+use crate::ast::type_ann::kw;
 use crate::ast::{Ast, Expr, Stmt};
 
 use super::ENTRY_DEFAULT;
@@ -61,7 +62,7 @@ pub(super) fn entry_own_faces(
                 *s = Stmt::LetDecl {
                     mutable: false,
                     name: ENTRY_DEFAULT.to_string(),
-                    type_ann: Some("any".to_string()),
+                    type_ann: Some(kw::any()),
                     init: *eid,
                     is_var: false,
                 };

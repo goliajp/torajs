@@ -25,7 +25,7 @@ use super::{Ast, Expr, ExprId, Stmt};
 /// know about the rest of the program (`desugar_eval::instantiate`,
 /// `ssa_lower_ident_site_bound`). Filed by the collision pre-pass,
 /// which sees the program as written.
-#[derive(Debug, Clone, Default)]
+#[derive(PartialEq, Debug, Clone, Default)]
 pub struct EvalGlobalNames {
     /// The program's own top-level lexical names. A block function of
     /// the text whose name is one of these gets no §B.3.2.3 binding.

@@ -33,6 +33,11 @@ pub(crate) fn install() {
     unsafe { __torajs_timeout_arm.store(arm as *mut c_void, Ordering::Relaxed) };
 }
 
+/// Whether [`install`] ran.
+pub(crate) fn installed() -> bool {
+    !unsafe { __torajs_timeout_arm.load(Ordering::Relaxed) }.is_null()
+}
+
 /// A method named by its WTF-8 spelling.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(crate) enum Method {

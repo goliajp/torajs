@@ -101,7 +101,7 @@ impl<'a> Formatter<'a> {
         self.fmt_type_params(type_params);
         if let Some(p) = parent {
             self.write(" extends ");
-            self.fmt_expr(p);
+            self.fmt_prec(p, super::prec::CALL);
         }
         self.write(" {");
         self.newline();
@@ -126,7 +126,7 @@ impl<'a> Formatter<'a> {
                         format!("type of static field `{field}` of `{name}`")
                     });
                     self.write(" = ");
-                    self.fmt_expr(sf.init);
+                    self.fmt_prec(sf.init, super::prec::ASSIGN);
                     self.newline();
                 }
                 StaticInit::Block(stmts) => {
@@ -135,6 +135,7 @@ impl<'a> Formatter<'a> {
                     self.indent += 1;
                     for s in stmts {
                         self.fmt_stmt(s);
+                        self.newline();
                     }
                     self.indent -= 1;
                     self.write_indent();

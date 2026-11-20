@@ -23,7 +23,7 @@ use crate::ssa_lower_boxed_entry::DfltLit;
 
 /// Every class-method row of a shared name, keyed by its declaration
 /// name (`__cm_<C>__<m>`).
-#[derive(Debug, Clone, Default)]
+#[derive(PartialEq, Debug, Clone, Default)]
 pub(crate) struct ContestedDefaults {
     rows: HashMap<String, Row>,
     /// Per call, by its callee, the positions where the checker read a
@@ -33,7 +33,7 @@ pub(crate) struct ContestedDefaults {
 }
 
 /// One row: its own literal defaults, and what its group admits.
-#[derive(Debug, Clone)]
+#[derive(PartialEq, Debug, Clone)]
 pub(crate) struct Row {
     /// The row's literal default per user position.
     own: Vec<Option<ExprId>>,

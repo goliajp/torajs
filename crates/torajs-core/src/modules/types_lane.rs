@@ -10,7 +10,9 @@
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 
-use crate::ast::{Ast, PropKey, Stmt};
+use crate::ast::type_ann::alias::alias_fields;
+use crate::ast::type_ann::array;
+use crate::ast::{Ast, Stmt};
 
 use super::export_faces::collect_bare_exports;
 use super::inject_export::rename_decl;
@@ -274,11 +276,11 @@ pub(super) fn alias_decl(alias: &str, target_name: &str, params: Vec<String>) ->
     let target = if params.is_empty() {
         target_name.to_string()
     } else {
-        format!("{target_name}<{}>", params.join("|"))
+        array::generic(target_name, &params)
     };
     Stmt::TypeDecl {
         name: alias.to_string(),
         type_params: params,
-        fields: vec![(PropKey::from("__alias__"), target)],
+        fields: alias_fields(target),
     }
 }

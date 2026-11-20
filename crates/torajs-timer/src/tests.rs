@@ -1,5 +1,6 @@
 use crate::arg_error::Setter;
 use crate::cell::{self, Timeout};
+use crate::clock;
 use crate::heap::Heap;
 use crate::ids::{Table, decimal};
 use crate::immediate::Queue;
@@ -9,7 +10,7 @@ use crate::values::TimerFn;
 use crate::{delay_ms, source};
 
 fn timer(when: u64, seq: u64) -> *mut Timeout {
-    let t = unsafe { cell::alloc(0, core::ptr::null_mut(), 0, 0, cell::Kind::Timeout) };
+    let t = unsafe { cell::alloc(0, 0, 0, 0, cell::Kind::Timeout) };
     unsafe {
         (*t).when = when;
         (*t).seq = seq;
@@ -90,6 +91,61 @@ fn the_clock_does_not_go_back() {
     let a = source::now_ms();
     let b = source::now_ms();
     assert!(b >= a);
+}
+
+/// A few hundred tick counts for `hz`: the edges, every millisecond
+/// boundary near them, and a spread of the 64-bit range.
+fn tick_samples(hz: u64) -> Vec<u64> {
+    let mut v = vec![0, 1, hz - 1, hz, hz + 1, 1 << 63, u64::MAX, u64::MAX - 1];
+    for ms in [1u64, 2, 999, 1000, 86_400_000, 1 << 40] {
+        let b = (ms as u128 * hz as u128).div_ceil(1000);
+        if b < u64::MAX as u128 {
+            let b = b as u64;
+            v.extend([b - 1, b, b + 1]);
+        }
+    }
+    let mut x = 0x9e37_79b9_7f4a_7c15u64 ^ hz;
+    for _ in 0..2000 {
+        x ^= x << 13;
+        x ^= x >> 7;
+        x ^= x << 17;
+        v.push(x);
+        v.push(x >> (x % 64));
+    }
+    v
+}
+
+#[test]
+fn the_millisecond_reading_equals_the_wide_quotient_for_every_rate() {
+    let rates = [
+        24_000_000u64,
+        1_000_000_000,
+        19_200_000,
+        10_000_000,
+        3_579_545,
+        2_343_750,
+        999_999_999,
+        1_000_003,
+        7,
+        (1 << 54) - 1,
+    ];
+    for hz in rates {
+        let c = clock::Consts::of(hz).unwrap();
+        for t in tick_samples(hz) {
+            assert_eq!(c.ms(t), clock::wide_ms(t, hz), "hz {hz} ticks {t}");
+        }
+    }
+}
+
+#[test]
+fn a_rate_the_constants_do_not_cover_takes_the_wide_quotient() {
+    // d < 2: the rate divides 1000
+    for hz in [0, 1, 2, 8, 1000] {
+        assert_eq!(clock::Consts::of(hz), None, "{hz}");
+    }
+    // r * k could pass 2^64
+    assert_eq!(clock::Consts::of(u64::MAX / 999), None);
+    assert!(clock::Consts::of(1001).is_some());
 }
 
 #[test]
@@ -211,6 +267,11 @@ fn a_turn_runs_its_queued_immediates_then_the_timers_due_when_they_are_done() {
     assert_eq!(turn.next(0, None, || unreachable!()), Step::End);
     // nothing queued and nothing due: the turn ends at once
     assert_eq!(turn.next(0, Some(9), || 8), Step::End);
+    // with no timer armed the turn ends without reading the clock
+    assert_eq!(turn.next(1, None, || unreachable!()), Step::Immediate);
+    assert_eq!(turn.next(1, None, || unreachable!()), Step::End);
+    assert_eq!(turn.phase, Phase::Idle);
+    assert_eq!(turn.next(0, None, || unreachable!()), Step::End);
 }
 
 #[test]

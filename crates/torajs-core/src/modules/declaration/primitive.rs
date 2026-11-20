@@ -1,21 +1,23 @@
 //! Which declared types this reader carries.
 
+use crate::ast::type_ann::kw;
+
 /// Whether the annotation `ann` names no type but a primitive one: a
 /// named type would resolve against the importer's own declarations,
 /// not the declaration file's.
 pub(super) fn primitive_only(ann: &str) -> bool {
     const KNOWN: &[&str] = &[
-        "number",
-        "string",
-        "boolean",
-        "bigint",
-        "symbol",
-        "any",
-        "unknown",
-        "void",
-        "undefined",
-        "null",
-        "never",
+        kw::NUMBER,
+        kw::STRING,
+        kw::BOOLEAN,
+        kw::BIGINT,
+        kw::SYMBOL,
+        kw::ANY,
+        kw::UNKNOWN,
+        kw::VOID,
+        kw::UNDEFINED,
+        kw::NULL,
+        kw::NEVER,
         "__fn",
         "__rest",
         "__null",
