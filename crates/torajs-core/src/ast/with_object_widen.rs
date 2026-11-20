@@ -30,6 +30,7 @@
 //! which only ever costs that binding's struct-offset reads.
 
 use super::{Ast, Expr, Stmt};
+use crate::ast::type_ann::kw;
 
 /// Names standing as `__torajs_with_obj(name)` arguments, then every
 /// unannotated `LetDecl` of such a name whose init is an object
@@ -113,7 +114,7 @@ fn widen_flat(stmts: &mut [Stmt], exprs: &[Expr], names: &std::collections::Hash
         if matches!(&exprs[cur.0 as usize], Expr::ObjectLit { fields }
             if !fields.iter().any(|(n, _)| n.starts_with("__computed_")))
         {
-            *type_ann = Some("any".to_string());
+            *type_ann = Some(kw::any());
         }
     }
 }

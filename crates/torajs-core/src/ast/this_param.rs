@@ -29,6 +29,7 @@
 
 use super::free_vars::free_vars_of_body;
 use super::{Ast, Expr, Param, Stmt};
+use crate::ast::type_ann::kw;
 
 /// Names of the top-level functions that gained a `__this` parameter.
 /// Call sites need it too, and a function may be called before it is
@@ -90,7 +91,7 @@ pub fn bind_this_param(ast: &mut Ast) {
                 // class factory annotates it: a plain function's
                 // field set is whatever its branches assign, so the
                 // receiver is a dynamic object.
-                type_ann: Some("any".into()),
+                type_ann: Some(kw::any()),
                 default: None,
                 is_rest: false,
             },

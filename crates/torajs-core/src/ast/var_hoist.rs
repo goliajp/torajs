@@ -8,6 +8,7 @@
 
 use super::var_hoist_recurse::hoist_recurse_stmt;
 use super::{Expr, ExprId, Stmt};
+use crate::ast::type_ann::kw;
 use std::collections::HashSet;
 
 mod destr_params;
@@ -184,7 +185,7 @@ fn hoist_vars_in_block(
         prelude.push(Stmt::LetDecl {
             mutable: true,
             name,
-            type_ann: Some("any".to_string()),
+            type_ann: Some(kw::any()),
             init,
             is_var: false, // already hoisted; downstream sees a regular let
         });
