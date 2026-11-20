@@ -10,6 +10,7 @@
 
 use super::objlit_nominal_anylane::callee_positions;
 use super::{Expr, ExprId, Stmt};
+use crate::ast::type_ann::kw;
 
 /// r380 — `(callee fn name, member)` pairs read as a value off a
 /// direct call's RESULT (`makeCounter().read`). The twin of
@@ -177,7 +178,7 @@ fn wrap_as_any(
     let id = ExprId(exprs.len() as u32);
     exprs.push(Expr::As {
         expr: eid,
-        ty_ann: "any".to_string(),
+        ty_ann: kw::any(),
     });
     spans.push(span);
     Some(id)

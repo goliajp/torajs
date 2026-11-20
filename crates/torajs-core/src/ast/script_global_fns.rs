@@ -40,6 +40,7 @@
 //! property.
 
 use super::{Ast, Expr, Stmt};
+use crate::ast::type_ann::kw;
 
 /// The hidden slot's prefix; `emit_script_global_var_bind` strips it
 /// to recover the property name.
@@ -102,7 +103,7 @@ pub fn synthesize_script_global_fns(ast: &mut Ast) {
         prelude.push(Stmt::LetDecl {
             mutable: true,
             name: slot.clone(),
-            type_ann: Some("any".to_string()),
+            type_ann: Some(kw::any()),
             init: uninit,
             is_var: false,
         });

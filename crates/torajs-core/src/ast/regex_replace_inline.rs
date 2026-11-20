@@ -29,6 +29,7 @@
 use super::desugar_with::walk::{expr_children, stmt_children_ref, stmt_exprs};
 use super::stmt_nested_lists::for_each_nested_list;
 use super::{Ast, BinOp, Expr, ExprId, Param, Stmt, toplevel_regex_literal};
+use crate::ast::type_ann::kw;
 
 /// The suffix the view twin's name carries.
 const TWIN_SUFFIX: &str = "$$rview";
@@ -115,7 +116,7 @@ fn admitted_site(ast: &Ast, e: ExprId, console_rebound: bool) -> Option<(ExprId,
     }
     let views_ok = user
         .iter()
-        .filter(|p| p.type_ann.as_deref() == Some("string"))
+        .filter(|p| p.type_ann.as_deref() == Some(kw::STRING))
         .all(|p| {
             body.iter()
                 .all(|s| stmt_ok(ast, s, &p.name, console_rebound))
@@ -153,12 +154,12 @@ fn callback_shape_ok(user: &[&Param], n_caps: usize) -> bool {
         p.type_ann.as_deref()
     }
     let n = user.len();
-    if n >= 3 && ann(user[n - 2]) == Some("number") {
+    if n >= 3 && ann(user[n - 2]) == Some(kw::NUMBER) {
         return n == n_caps + 3
-            && ann(user[n - 1]) == Some("string")
-            && user[..n - 2].iter().all(|p| ann(p) == Some("string"));
+            && ann(user[n - 1]) == Some(kw::STRING)
+            && user[..n - 2].iter().all(|p| ann(p) == Some(kw::STRING));
     }
-    n <= n_caps + 1 && user.iter().all(|p| ann(p) == Some("string"))
+    n <= n_caps + 1 && user.iter().all(|p| ann(p) == Some(kw::STRING))
 }
 
 fn is_x(ast: &Ast, e: ExprId, x: &str) -> bool {
