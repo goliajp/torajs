@@ -14,6 +14,7 @@
 
 mod arg_error;
 mod cell;
+mod clock;
 mod heap;
 mod ids;
 mod immediate;

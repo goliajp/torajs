@@ -9,9 +9,8 @@
 use core::ffi::c_void;
 use std::sync::atomic::{AtomicPtr, AtomicU64, AtomicUsize, Ordering};
 
-use torajs_syscall::{monotonic_hz, monotonic_ticks};
-
 use crate::cell::{ARMED, CLEARED, DONE, FIRED, REFRESHED, RUNNING, Timeout};
+pub(crate) use crate::clock::now_ms;
 use crate::heap::Heap;
 use crate::immediate::Queue;
 use crate::tick::{Phase, Step, Turn};
@@ -62,11 +61,6 @@ static RUNNING_TIMER: AtomicPtr<Timeout> = AtomicPtr::new(core::ptr::null_mut())
 pub(crate) fn install() {
     unsafe { __torajs_host_source_install(KIND_TIMER, &TIMER_SOURCE) };
     crate::methods::install();
-}
-
-/// Milliseconds of the monotonic clock.
-pub(crate) fn now_ms() -> u64 {
-    (monotonic_ticks() as u128 * 1000 / monotonic_hz() as u128) as u64
 }
 
 /// The timer whose callback is running, or null.
