@@ -57,8 +57,18 @@ static REFED_ARMED: AtomicUsize = AtomicUsize::new(0);
 /// The timer whose callback is running, or null.
 static RUNNING_TIMER: AtomicPtr<Timeout> = AtomicPtr::new(core::ptr::null_mut());
 
-/// Put the timers in the host loop (idempotent).
+/// Put the timers in the host loop, on the first timer the program
+/// sets: the method arm is the last thing installed, so once it is in
+/// place everything is.
 pub(crate) fn install() {
+    if crate::methods::installed() {
+        return;
+    }
+    install_all();
+}
+
+#[cold]
+fn install_all() {
     unsafe { __torajs_host_source_install(KIND_TIMER, &TIMER_SOURCE) };
     crate::methods::install();
 }
