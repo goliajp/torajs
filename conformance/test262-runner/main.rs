@@ -44,6 +44,7 @@ mod frontmatter;
 mod harness_shake;
 mod partial_ports;
 mod ported_includes;
+mod signal_record;
 mod strict_shell;
 mod summary_json;
 mod verdict;
@@ -462,6 +463,7 @@ fn run_case(
     slot: usize,
     dump_src: Option<&Path>,
 ) -> Outcome {
+    signal_record::set_case(path);
     let case_src = match std::fs::read_to_string(path) {
         Ok(s) => s,
         Err(e) => {

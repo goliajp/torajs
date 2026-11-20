@@ -99,6 +99,7 @@ pub fn parse_args() -> Args {
     let mut shard: Option<(usize, usize)> = None;
     let mut diff_verdicts: Option<(String, String)> = None;
     let mut sites: Option<String> = None;
+    let mut signal_dir: Option<String> = None;
     let mut iter = std::env::args().skip(1);
     while let Some(a) = iter.next() {
         match a.as_str() {
@@ -130,6 +131,7 @@ pub fn parse_args() -> Args {
                 }
             }
             "--sites" => sites = iter.next(),
+            "--signal-dir" => signal_dir = iter.next(),
             "--shard" => {
                 shard = iter.next().and_then(|v| {
                     let (i, n) = v.split_once('/')?;
@@ -160,7 +162,8 @@ pub fn parse_args() -> Args {
                      --code-entry PATH  judge each case for the run-time source entry with `tr build` (no run, no bun) and write one line per case to PATH\n  \
                      --shard I/N     only the cases whose index in the sorted list is I-1 modulo N\n  \
                      --diff-verdicts OLD NEW  run nothing; print the cases that moved between two --dump-verdicts files (exit 1 if one left a pass bucket or became an internal error)\n  \
-                     --sites PATH    with --diff-verdicts: the new run's --bugs-ndjson, for each case's panic site"
+                     --sites PATH    with --diff-verdicts: the new run's --bugs-ndjson, for each case's panic site\n  \
+                     --signal-dir DIR  leave a record per case a signal ends (stage, stderr, source, product) in DIR; default `torajs-test262-signals/<json stem>-<pid>` under the temp directory when --json is given"
                 );
                 std::process::exit(0);
             }
@@ -169,6 +172,20 @@ pub fn parse_args() -> Args {
                 std::process::exit(2);
             }
         }
+    }
+    // a sweep's output directory is often removed once it is merged,
+    // so the default records go under the system temp directory
+    let signal_dir = signal_dir.map(std::path::PathBuf::from).or_else(|| {
+        let json = std::path::Path::new(json_out.as_deref()?);
+        let stem = json.file_stem()?.to_string_lossy().into_owned();
+        Some(
+            std::env::temp_dir()
+                .join("torajs-test262-signals")
+                .join(format!("{stem}-{}", std::process::id())),
+        )
+    });
+    if let Some(dir) = signal_dir {
+        crate::signal_record::configure(dir, workers);
     }
     Args {
         limit,

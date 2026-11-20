@@ -16,6 +16,7 @@ use std::process::{Child, Output};
 use std::sync::mpsc;
 use std::time::Duration;
 
+use crate::signal_record;
 use crate::verdict::Outcome;
 
 /// `kill(2)` — sent with a negated pid to signal a whole process group.
@@ -78,7 +79,13 @@ pub fn wait_output_within(
 /// spawned run starts — rather than tr alone. Killing only tr orphaned the
 /// grandchild, which on a hang kept running unbounded (`bounded_wait`).
 pub fn run_tr(tr_bin: &Path, tmp_path: &Path) -> Result<Output, Outcome> {
-    let tr_proc = match std::process::Command::new(tr_bin)
+    let recording = signal_record::enabled();
+    let mut cmd = std::process::Command::new(tr_bin);
+    if recording {
+        cmd.env("TORAJS_TIME_PHASES", "1");
+    }
+    let flight = signal_record::Flight::begin();
+    let tr_proc = match cmd
         .args(["run", &tmp_path.to_string_lossy()])
         .stdout(std::process::Stdio::piped())
         .stderr(std::process::Stdio::piped())
@@ -94,6 +101,12 @@ pub fn run_tr(tr_bin: &Path, tmp_path: &Path) -> Result<Output, Outcome> {
     };
     let timeout = std::time::Duration::from_secs(30);
     match wait_output_within(tr_proc, KillTarget::Group, timeout) {
+        Some(Ok(mut out)) if recording => {
+            let (kept, phases) = signal_record::split_phase_lines(&out.stderr);
+            signal_record::record(tr_bin, tmp_path, &out, &phases, &flight);
+            out.stderr = kept;
+            Ok(out)
+        }
         Some(out) => out.map_err(|e| Outcome::HarnessError {
             msg: format!("tr output: {e}"),
         }),
