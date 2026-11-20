@@ -211,7 +211,7 @@ pub(crate) struct IdentCensus {
 /// A fn-typed slot annotation that is not variadic (a rest-typed one
 /// keeps its own boxed-dual route).
 pub(crate) fn is_fn_slot_ann(a: &str) -> bool {
-    crate::ast::is_fn_like_ann(a) && !a.contains("__rest(")
+    crate::ast::is_fn_like_ann(a) && !crate::ast::type_ann::fnsig::has_rest(a)
 }
 
 impl IdentCensus {

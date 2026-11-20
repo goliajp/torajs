@@ -5,6 +5,7 @@
 //! doc lists every axis). The `Expr::Call` arm lives in
 //! `ast_collect_fn_closure_call.rs` since rotation 291.
 
+use crate::ast::type_ann::kw;
 use crate::ast::{BinOp, Expr, ExprId};
 use crate::ast_collect_fn_closure::FnToClosureCollector;
 
@@ -348,7 +349,7 @@ impl<'a> FnToClosureCollector<'a> {
             // every other axis; non-any casts keep the plain
             // recursion (typecheck-only, no IR side effect).
             Expr::As { expr, ty_ann } => {
-                let (expr, is_any) = (*expr, ty_ann == "any");
+                let (expr, is_any) = (*expr, kw::is_any(ty_ann));
                 let inner = {
                     let mut e = expr;
                     while let Expr::As { expr, .. } = self.ast.get_expr(e) {

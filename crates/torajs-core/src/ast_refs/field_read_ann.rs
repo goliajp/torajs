@@ -3,6 +3,7 @@
 
 use std::collections::HashSet;
 
+use crate::ast::type_ann::{fnsig, marker};
 use crate::ast::{Ast, Expr, ExprId};
 
 use super::init_ann::{objlit_literal_inlobj_ann, unique_toplevel_binding};
@@ -69,14 +70,14 @@ pub fn closure_field_read_ann(
         Some(a) => a.to_string(),
         None => objlit_literal_inlobj_ann(ast, recv_init)?,
     };
-    if !layout.starts_with("__inlobj(") {
+    if !marker::is_inlobj(&layout) {
         return None;
     }
     let field = crate::ast_collect_fn_closure_init::inlobj_fields(&layout)?
         .into_iter()
         .find_map(|(k, optional, a)| (!optional && k == *name).then_some(a))?;
-    let is_closure = field.starts_with("__cls(")
+    let is_closure = fnsig::is_cls(&field)
         || crate::ast::type_ann::nullish::nullish_marker(&field)
-            .is_some_and(|(_, r)| r.starts_with("__cls("));
+            .is_some_and(|(_, r)| fnsig::is_cls(r));
     is_closure.then_some(field)
 }

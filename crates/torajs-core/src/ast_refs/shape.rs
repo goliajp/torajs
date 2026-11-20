@@ -7,6 +7,7 @@
 //! sibling's ([`super::init_ann`]), which moved out at the same
 //! boundary in r602.
 
+use crate::ast::type_ann::kw;
 use crate::ast::{Ast, Expr, ExprId, Stmt};
 
 /// Slot type for an un-annotated top-level declaration, recovered from
@@ -78,11 +79,11 @@ const MAX_ALIAS_DEPTH: u32 = 8;
 /// answers None and the binding stays a main-fn local.
 fn shape_of_simple_ann(ann: &str) -> Option<GlobalSlotShape> {
     match ann {
-        "number" | "i64" => Some(GlobalSlotShape::I64),
+        kw::NUMBER | "i64" => Some(GlobalSlotShape::I64),
         "f64" => Some(GlobalSlotShape::F64),
-        "string" => Some(GlobalSlotShape::Str),
-        "boolean" => Some(GlobalSlotShape::Bool),
-        "bigint" => Some(GlobalSlotShape::BigInt),
+        kw::STRING => Some(GlobalSlotShape::Str),
+        kw::BOOLEAN => Some(GlobalSlotShape::Bool),
+        kw::BIGINT => Some(GlobalSlotShape::BigInt),
         _ => None,
     }
 }

@@ -8,6 +8,7 @@
 //! drift. Growing the two families in one file had taken it to 34
 //! lines under the limit.
 
+use crate::ast::type_ann::{kw, marker};
 use crate::ast::{Ast, Expr, ExprId, PropKey, Stmt};
 use crate::check_type_of_object_lit::same_property;
 
@@ -44,11 +45,11 @@ pub fn lifted_closure_fn_canon(ast: &Ast, fn_name: &str) -> Option<String> {
                 // one array parameter. `__rest(` is how a rest reaches
                 // a type ann everywhere else (`parser::type_ann_fn`).
                 let a = p.type_ann.clone()?;
-                anns.push(if p.is_rest { format!("__rest({a})") } else { a });
+                anns.push(if p.is_rest { marker::rest(&a) } else { a });
             }
             let ret = match return_type {
                 Some(rt) => rt.clone(),
-                None => "void".to_string(),
+                None => kw::void(),
             };
             Some(crate::ast::type_ann::fnsig::fn_type_ann(
                 "__fn",
@@ -188,5 +189,5 @@ pub fn objlit_literal_inlobj_ann(ast: &Ast, init: ExprId) -> Option<String> {
     let parts: Vec<String> = (parts.iter())
         .map(|(k, ann)| format!("{}:{ann}", crate::check_type_ann::spell_member(k)))
         .collect();
-    Some(format!("__inlobj({})", parts.join("|")))
+    Some(marker::inlobj(&parts))
 }

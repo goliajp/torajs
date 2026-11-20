@@ -52,6 +52,7 @@
 //! non-closure-cell callees — the wrap routes the value through the
 //! closure construction site, which carries the boxed dual entry.
 
+use crate::ast::type_ann::{kw, marker};
 use crate::ast::{GenericStructDecls, PropKey};
 use std::collections::{HashMap, HashSet};
 
@@ -216,7 +217,7 @@ impl<'a> FnToClosureCollector<'a> {
         // annotation left `var b = foo` — the plainest fn-value
         // alias there is — panicking the whole program at
         // box_to_any while the `let` / `const` forms worked.
-        if is_var || type_ann.is_some_and(|a| a.trim() == "any") {
+        if is_var || type_ann.is_some_and(|a| kw::is_any(a.trim())) {
             self.collect_any_init_sites(init);
         }
         // Chunk 733 — `const fns: ((n)=>n)[] = [top_fn, ...]`:
@@ -270,7 +271,7 @@ impl<'a> FnToClosureCollector<'a> {
                 // (`static get m() { return this.#m }`, desugared to
                 // a None-ann `__sm_*_get`) is the mass consumer.
                 let ret_any = return_type.is_none()
-                    || return_type.as_deref().is_some_and(|a| a.trim() == "any");
+                    || return_type.as_deref().is_some_and(|a| kw::is_any(a.trim()));
                 // Shadow frame (rotation 128) — the fn's params + body
                 // locals hide a same-named top-level fn for the whole
                 // body walk; see `shadowed` field doc.
@@ -286,11 +287,7 @@ impl<'a> FnToClosureCollector<'a> {
                 // became the top-level function instead of the
                 // captured value.
                 if let Some(env) = params.first().filter(|p| p.name == "__env")
-                    && let Some(caps) = env
-                        .type_ann
-                        .as_deref()
-                        .and_then(|a| a.strip_prefix("__env("))
-                        .and_then(|r| r.strip_suffix(')'))
+                    && let Some(caps) = env.type_ann.as_deref().and_then(marker::env_caps)
                 {
                     frame.extend(
                         caps.split('|')
@@ -304,7 +301,7 @@ impl<'a> FnToClosureCollector<'a> {
                         .iter()
                         .filter(|p| {
                             p.type_ann.is_none()
-                                || p.type_ann.as_deref().is_some_and(|a| a.trim() == "any")
+                                || p.type_ann.as_deref().is_some_and(|a| kw::is_any(a.trim()))
                         })
                         .map(|p| p.name.clone())
                         .collect(),
