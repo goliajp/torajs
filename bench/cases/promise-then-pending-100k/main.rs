@@ -1,257 +1,229 @@
-use std::cell::RefCell;
 use std::collections::VecDeque;
-use std::future::Future;
-use std::pin::Pin;
-use std::rc::Rc;
-use std::sync::Arc;
-use std::task::{Context, Poll, Wake, Waker};
 
-// one fifo microtask: resume an awaiting task, or run a promise reaction
-enum Job {
-    Poll(usize),
-    Run(Box<dyn FnOnce()>),
+type JobFn = fn(&mut Rt, usize, i64);
+
+// one fifo microtask: a step function, its frame or reaction slot, a value
+#[derive(Clone, Copy)]
+struct Job {
+    f: JobFn,
+    env: usize,
+    v: i64,
 }
 
-// single-threaded executor over a js-style microtask queue
-struct Executor {
-    jobs: VecDeque<Job>,
-    tasks: Vec<Option<Pin<Box<dyn Future<Output = ()>>>>>,
-    wakers: Vec<Waker>,
+// the first reaction sits inline; only a second one spills to `rest`
+struct Promise {
+    rc: u32,
+    fulfilled: bool,
+    value: i64,
+    first: Option<(JobFn, usize)>,
+    rest: Vec<(JobFn, usize)>,
+}
+
+// promises and frames live in slabs and are recycled through a free list
+struct Slab<T> {
+    items: Vec<T>,
     free: Vec<usize>,
 }
 
-thread_local! {
-    static EXEC: RefCell<Executor> = RefCell::new(Executor {
-        jobs: VecDeque::new(),
-        tasks: Vec::new(),
-        wakers: Vec::new(),
-        free: Vec::new(),
-    });
-}
-
-fn enqueue(job: Job) {
-    EXEC.with(|e| e.borrow_mut().jobs.push_back(job));
-}
-
-struct TaskWaker(usize);
-
-impl Wake for TaskWaker {
-    fn wake(self: Arc<Self>) {
-        enqueue(Job::Poll(self.0));
+impl<T> Slab<T> {
+    fn new() -> Self {
+        Slab {
+            items: Vec::new(),
+            free: Vec::new(),
+        }
     }
-}
 
-fn poll_task(id: usize) {
-    let taken = EXEC.with(|e| {
-        let mut e = e.borrow_mut();
-        e.tasks[id].take().map(|fut| (fut, e.wakers[id].clone()))
-    });
-    let Some((mut fut, waker)) = taken else { return };
-    if fut.as_mut().poll(&mut Context::from_waker(&waker)).is_pending() {
-        EXEC.with(|e| e.borrow_mut().tasks[id] = Some(fut));
-    } else {
-        EXEC.with(|e| e.borrow_mut().free.push(id));
-    }
-}
-
-// runs the body synchronously up to its first await, as a js async call does
-fn spawn(fut: impl Future<Output = ()> + 'static) {
-    let id = EXEC.with(|e| {
-        let mut e = e.borrow_mut();
-        match e.free.pop() {
+    fn alloc(&mut self, t: T) -> usize {
+        match self.free.pop() {
             Some(id) => {
-                e.tasks[id] = Some(Box::pin(fut));
+                self.items[id] = t;
                 id
             }
             None => {
-                let id = e.tasks.len();
-                e.tasks.push(Some(Box::pin(fut)));
-                e.wakers.push(Arc::new(TaskWaker(id)).into());
-                id
+                self.items.push(t);
+                self.items.len() - 1
             }
         }
-    });
-    poll_task(id);
+    }
+
+    fn release(&mut self, id: usize) {
+        self.free.push(id);
+    }
 }
 
-fn run_microtasks() {
-    loop {
-        let job = EXEC.with(|e| e.borrow_mut().jobs.pop_front());
-        match job {
-            None => break,
-            Some(Job::Poll(id)) => poll_task(id),
-            Some(Job::Run(f)) => f(),
+impl Rt {
+    fn run_microtasks(&mut self) {
+        while let Some(j) = self.jobs.pop_front() {
+            (j.f)(self, j.env, j.v);
+        }
+    }
+
+    fn promise_new(&mut self, rc: u32) -> usize {
+        self.promises.alloc(Promise {
+            rc,
+            fulfilled: false,
+            value: 0,
+            first: None,
+            rest: Vec::new(),
+        })
+    }
+
+    fn promise_release(&mut self, p: usize) {
+        let pr = &mut self.promises.items[p];
+        pr.rc -= 1;
+        if pr.rc == 0 {
+            self.promises.release(p);
+        }
+    }
+
+    fn promise_resolve(&mut self, p: usize, v: i64) {
+        let pr = &mut self.promises.items[p];
+        pr.fulfilled = true;
+        pr.value = v;
+        if let Some((f, env)) = pr.first.take() {
+            self.jobs.push_back(Job { f, env, v });
+            for (f, env) in pr.rest.drain(..) {
+                self.jobs.push_back(Job { f, env, v });
+            }
+        }
+    }
+
+    // a settled promise queues the job now; a pending one keeps it in order
+    fn promise_react(&mut self, p: usize, f: JobFn, env: usize) {
+        let pr = &mut self.promises.items[p];
+        if pr.fulfilled {
+            self.jobs.push_back(Job {
+                f,
+                env,
+                v: pr.value,
+            });
+        } else if pr.first.is_none() {
+            pr.first = Some((f, env));
+        } else {
+            pr.rest.push((f, env));
         }
     }
 }
 
-enum Reaction<T> {
-    Then(Box<dyn FnOnce(T)>),
-    Await(Waker),
+// a then callback as a type, so each reaction job is monomorphized for it
+// the way a closure passed to a generic function is
+trait Handler {
+    fn call(v: i64) -> i64;
 }
 
-struct Inner<T> {
-    value: Option<T>,
-    reactions: Vec<Reaction<T>>,
-}
+struct Add1;
 
-struct Promise<T>(Rc<RefCell<Inner<T>>>);
-
-impl<T> Clone for Promise<T> {
-    fn clone(&self) -> Self {
-        Promise(self.0.clone())
+impl Handler for Add1 {
+    fn call(v: i64) -> i64 {
+        v + 1
     }
 }
 
-// a reaction on a settled promise becomes one queued microtask
-fn fire<T: 'static>(r: Reaction<T>, v: T) {
-    match r {
-        Reaction::Then(f) => enqueue(Job::Run(Box::new(move || f(v)))),
-        Reaction::Await(w) => w.wake(),
-    }
+// the reaction's slot is the derived promise it settles
+fn then_job<H: Handler>(rt: &mut Rt, next: usize, v: i64) {
+    rt.promise_resolve(next, H::call(v));
+    rt.promise_release(next);
 }
 
-impl<T: Clone + 'static> Promise<T> {
-    fn pending() -> Self {
-        Promise(Rc::new(RefCell::new(Inner {
-            value: None,
-            reactions: Vec::new(),
-        })))
-    }
-
-    fn resolve(&self, v: T) {
-        let reactions = {
-            let mut inner = self.0.borrow_mut();
-            inner.value = Some(v.clone());
-            std::mem::take(&mut inner.reactions)
-        };
-        for r in reactions {
-            fire(r, v.clone());
-        }
-    }
-
-    fn react(&self, r: Reaction<T>) {
-        let settled = self.0.borrow().value.clone();
-        match settled {
-            Some(v) => fire(r, v),
-            None => self.0.borrow_mut().reactions.push(r),
-        }
-    }
-
-    fn then<U: Clone + 'static>(&self, f: impl FnOnce(T) -> U + 'static) -> Promise<U> {
-        let next = Promise::pending();
-        let target = next.clone();
-        self.react(Reaction::Then(Box::new(move |v| target.resolve(f(v)))));
-        next
-    }
-
-    fn into_await(self) -> Await<T> {
-        Await {
-            p: self,
-            registered: false,
-        }
-    }
+// the derived promise has two owners: the caller and the pending reaction
+fn promise_then<H: Handler>(rt: &mut Rt, p: usize) -> usize {
+    let next = rt.promise_new(2);
+    rt.promise_react(p, then_job::<H>, next);
+    next
 }
 
-// await registers a reaction and always yields once, even on a settled promise
-struct Await<T> {
-    p: Promise<T>,
-    registered: bool,
-}
-
-impl<T: Clone + 'static> Future for Await<T> {
-    type Output = T;
-    fn poll(mut self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<T> {
-        if !self.registered {
-            self.registered = true;
-            self.p.react(Reaction::Await(cx.waker().clone()));
-            return Poll::Pending;
-        }
-        match &self.p.0.borrow().value {
-            Some(v) => Poll::Ready(v.clone()),
-            None => Poll::Pending,
-        }
-    }
-}
-
-fn add1(v: i64) -> i64 {
-    v + 1
-}
-
-// async function later(v) { await null; return v } as its state machine:
-// the first poll queues its own resumption and suspends, the second
-// settles the result promise
-struct LaterBody {
+// async function later(v) { await null; return v } as its frame and state
+// machine: state 0 queues its own resumption and suspends, state 1 settles
+// the result promise and finishes
+struct LaterFrame {
+    state: u8,
     v: i64,
-    yielded: bool,
-    ret: Promise<i64>,
+    ret: usize,
 }
 
-impl Future for LaterBody {
-    type Output = ();
-    fn poll(mut self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<()> {
-        if !self.yielded {
-            self.yielded = true;
-            cx.waker().wake_by_ref();
-            return Poll::Pending;
-        }
-        self.ret.resolve(self.v);
-        Poll::Ready(())
+fn later_step(rt: &mut Rt, env: usize, _v: i64) {
+    let f = &mut rt.laters.items[env];
+    if f.state == 0 {
+        f.state = 1;
+        rt.jobs.push_back(Job {
+            f: later_step,
+            env,
+            v: 0,
+        });
+        return;
     }
+    let (ret, r) = (f.ret, f.v);
+    rt.laters.release(env);
+    rt.promise_resolve(ret, r);
+    rt.promise_release(ret);
 }
 
-fn later(v: i64) -> Promise<i64> {
-    let ret = Promise::pending();
-    spawn(LaterBody {
-        v,
-        yielded: false,
-        ret: ret.clone(),
-    });
+fn later_call(rt: &mut Rt, v: i64) -> usize {
+    let ret = rt.promise_new(2);
+    let f = rt.laters.alloc(LaterFrame { state: 0, v, ret });
+    later_step(rt, f, 0);
     ret
 }
 
-// the module body as the state machine an async block lowers to
-struct MainBody {
+// the module body as an async state machine; state 1 resumes after the await
+struct MainFrame {
+    state: u8,
     n: i64,
     i: i64,
     total: i64,
-    awaiting: Option<Await<i64>>,
+    awaiting: usize,
 }
 
-impl Future for MainBody {
-    type Output = ();
-    fn poll(mut self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<()> {
-        let this = &mut *self;
-        loop {
-            if let Some(a) = this.awaiting.as_mut() {
-                match Pin::new(a).poll(cx) {
-                    Poll::Pending => return Poll::Pending,
-                    Poll::Ready(v) => {
-                        this.awaiting = None;
-                        this.total = this.total + v;
-                        this.i = this.i + 1;
-                    }
-                }
-            }
-            if this.i < this.n {
-                let p = later(this.i).then(add1);
-                this.awaiting = Some(p.into_await());
-                continue;
-            }
-            println!("{}", this.total);
-            return Poll::Ready(());
+struct Rt {
+    jobs: VecDeque<Job>,
+    promises: Slab<Promise>,
+    laters: Slab<LaterFrame>,
+    main: MainFrame,
+}
+
+fn main_step(rt: &mut Rt, _env: usize, v: i64) {
+    let f = &mut rt.main;
+    match f.state {
+        0 => {
+            f.total = 0;
+            f.i = 0;
+        }
+        _ => {
+            let awaiting = f.awaiting;
+            f.total = f.total + v;
+            f.i = f.i + 1;
+            rt.promise_release(awaiting);
         }
     }
+    let f = &mut rt.main;
+    if f.i < f.n {
+        let i = f.i;
+        let p = later_call(rt, i);
+        let next = promise_then::<Add1>(rt, p);
+        rt.promise_release(p);
+        rt.main.awaiting = next;
+        rt.main.state = 1;
+        rt.promise_react(next, main_step, 0);
+        return;
+    }
+    println!("{}", f.total);
 }
 
 fn main() {
     let mut args = std::env::args().skip(1);
     let n: i64 = args.next().unwrap().parse().unwrap();
-    spawn(MainBody {
-        n,
-        i: 0,
-        total: 0,
-        awaiting: None,
-    });
-    run_microtasks();
+    let mut rt = Rt {
+        jobs: VecDeque::new(),
+        promises: Slab::new(),
+        laters: Slab::new(),
+        main: MainFrame {
+            state: 0,
+            n,
+            i: 0,
+            total: 0,
+            awaiting: 0,
+        },
+    };
+    main_step(&mut rt, 0, 0);
+    rt.run_microtasks();
 }
