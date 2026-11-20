@@ -99,6 +99,7 @@ pub(crate) fn desugar_for_check(ast: &mut Ast) -> Result<(), Vec<String>> {
     ast::escape_analyze_array_literals(ast);
     ast::desugar_implicit_generics(ast);
     ast::apply_default_args(ast);
+    ast::apply_builtin_short_args(ast);
     ast::wrap_dynamic_spread_callees(ast);
     ast::apply_rest_args(ast);
     ast::apply_spread_args(ast);
