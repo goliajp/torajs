@@ -11,8 +11,7 @@
 //!   valueOf / toString / constructor — V3-18 m2.d)
 //! - `Type::Function(..)` built-in members (length / name +
 //!   T-27 catch-all `(Type::Function(..), _) → Type::Any`)
-//! - `Type::Any` single-type arms (valueOf / toString /
-//!   isPrototypeOf / constructor + P3.2 catch-all
+//! - `Type::Any` single-type arms (constructor + P3.2 catch-all
 //!   `(Type::Any, _) → Type::Any`)
 //!
 //! Mixed-type arms involving these types (prim+Any union
@@ -77,18 +76,20 @@ pub(crate) fn try_match(obj_ty: &Type, name: &str) -> Option<Result<Type, String
         // ssa_lower handles dispatch via dynobj_get_tag/value
         // at runtime.
         //
-        // valueOf and toString are deliberately NOT here. On an
-        // Any receiver nothing is known about them statically:
-        // an own entry can shadow the prototype with a
-        // non-callable (`{ toString: undefined }`), so promising
-        // Function is a claim the checker cannot back. It also
-        // cost bun parity — a Function-typed member read binds
-        // to a value ssa_lower cannot materialise, so
-        // `const m = o.toString; m()` failed to lower, and
-        // `o.toString[0]` was rejected outright. Both run under
-        // bun. They fall to the Any catch-all below, which is
-        // the same path every other Any member already takes.
-        (Type::Any, "isPrototypeOf") => Type::Function(vec![Type::Any], Box::new(Type::Boolean)),
+        // valueOf, toString and isPrototypeOf are deliberately
+        // NOT here. On an Any receiver nothing is known about
+        // them statically: an own entry can shadow the prototype
+        // with a non-callable (`{ toString: undefined }`), and a
+        // program can replace the prototype method itself, so
+        // promising Function is a claim the checker cannot back.
+        // It also cost bun parity — the read lowers to an any
+        // value, so a Function type on it disagrees with the
+        // slot: `const m = o.toString; m()` failed to lower, a
+        // top-level `const p = Object.prototype.isPrototypeOf`
+        // got no global slot for a named function to read, and
+        // `ok && p.call(a, b)` stored the any result into a
+        // bool slot. They fall to the Any catch-all below, which
+        // is the same path every other Any member already takes.
         (Type::Any, "constructor") => Type::Any,
         // P3.2 — Member access on Type::Any returns Type::Any.
         // Static layout unknown at compile time; ssa_lower
