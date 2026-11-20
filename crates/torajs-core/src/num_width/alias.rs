@@ -119,7 +119,7 @@ pub(super) fn named_ref(ann: &str) -> Option<(&str, usize)> {
     let mut t = base?;
     let mut depth = 0;
     loop {
-        if let Some(inner) = crate::check_type_ann::nullish_marker(t)
+        if let Some(inner) = crate::ast::type_ann::nullish::nullish_marker(t)
             .map(|(_, r)| r)
             .and_then(|r| r.strip_suffix(')'))
         {

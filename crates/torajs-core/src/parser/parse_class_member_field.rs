@@ -90,7 +90,7 @@ impl<'a> Parser<'a> {
         // §9.2 — `p?: T` IS `p: T | undefined`, which is the same
         // marker the parameter position wraps. Written-out
         // `T | undefined` already arrives wrapped, hence the guard.
-        if marker.is_optional() && !crate::check_type_ann::is_nullish_marker(&ty) {
+        if marker.is_optional() && !crate::ast::type_ann::nullish::is_nullish_marker(&ty) {
             self.ast
                 .optional_members
                 .plain
@@ -98,7 +98,7 @@ impl<'a> Parser<'a> {
         } else if marker.is_optional() {
             self.ast.optional_members.unnamed = true;
         }
-        ty = crate::check_type_ann::optional_ann(ty, marker.is_optional());
+        ty = crate::ast::type_ann::nullish::optional_ann(ty, marker.is_optional());
         let visibility = explicit_visibility.unwrap_or(ast::Visibility::Public);
         if visibility != ast::Visibility::Public {
             self.ast

@@ -25,7 +25,7 @@ impl<'a> Analysis<'a> {
     /// layout that no longer names the class.
     fn seed_number_faces(&mut self, key: SlotKeyId, ann: Option<&str>, seen: &mut HashSet<String>) {
         let Some(ann) = ann else { return };
-        let ann = crate::check_type_ann::strip_nullish(ann).trim();
+        let ann = crate::ast::type_ann::nullish::strip_nullish(ann).trim();
         if let Some(elem) = ann.strip_suffix("[]") {
             let ek = self.keys.elem(key);
             self.mark_containerish(key);
@@ -111,7 +111,7 @@ impl Analysis<'_> {
         let Expr::ObjectLit { fields } = self.ast.get_expr(lit) else {
             return;
         };
-        let declared = self.object_fields(crate::check_type_ann::strip_nullish(ann).trim());
+        let declared = self.object_fields(crate::ast::type_ann::nullish::strip_nullish(ann).trim());
         for (name, v) in fields.clone() {
             let Some((_, fann)) = declared.iter().find(|(k, _)| *k == name) else {
                 continue;
@@ -143,7 +143,8 @@ impl Analysis<'_> {
         let binding = |n: &str| self.binding_anns(self.resolve(n, scope)?).pop();
         let class_of = |e| crate::ast_throw_info::class_of(self.expr_types, e);
         let owner = crate::ast_throw_info::written_ann(self.ast, obj, &binding, &class_of)?;
-        let fields = self.object_fields(crate::check_type_ann::strip_nullish(&owner).trim());
+        let fields =
+            self.object_fields(crate::ast::type_ann::nullish::strip_nullish(&owner).trim());
         (fields.into_iter())
             .find(|(k, _)| k.as_wtf8().as_bytes() == name.as_bytes())
             .map(|(_, a)| a)

@@ -8,7 +8,7 @@
 //! in the slot's own spelling (the F64 and Str sentinels).
 
 use crate::ast::ExprId;
-use crate::check_type_ann::{is_nullish_marker, strip_nullish};
+use crate::ast::type_ann::nullish::{is_nullish_marker, strip_nullish};
 use crate::ssa::{FuncId, InstKind, Module, Operand, StructId, Type};
 use crate::ssa_lower::{LowerCtx, declare_intrinsic};
 use crate::ssa_lower_checked_cast::CastSlot;

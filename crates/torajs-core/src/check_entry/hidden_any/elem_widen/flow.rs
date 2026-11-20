@@ -51,8 +51,9 @@ pub(super) fn admits(ann: Option<&str>, wider: &str) -> bool {
     let Some(el) = scalar_elem(ann) else {
         return false;
     };
-    let nullish_el = crate::check_type_ann::spell_nullish(crate::check_type_ann::Nullish::Both, el);
-    wider == "any[]" || crate::check_type_ann::nullish_key(wider) == format!("{nullish_el}[]")
+    let nullish_el = crate::ast::type_ann::nullish::spell_nullish(crate::check::Nullish::Both, el);
+    wider == "any[]"
+        || crate::ast::type_ann::nullish::nullish_key(wider) == format!("{nullish_el}[]")
 }
 
 /// Record `ann` for `init` unless it holds that one or a wider one;
@@ -60,11 +61,11 @@ pub(super) fn admits(ann: Option<&str>, wider: &str) -> bool {
 /// different nullish members take both; two for different elements
 /// take `any[]`, which holds both kinds.
 pub(super) fn ask(asks: &mut HashMap<ExprId, String>, init: ExprId, ann: String) -> bool {
-    let key = crate::check_type_ann::nullish_key(&ann);
+    let key = crate::ast::type_ann::nullish::nullish_key(&ann);
     let (ann, wider) = match asks.get(&init) {
         None => (ann, true),
         Some(old) if *old == ann || old == "any[]" => (ann, false),
-        Some(old) if crate::check_type_ann::nullish_key(old) == key => {
+        Some(old) if crate::ast::type_ann::nullish::nullish_key(old) == key => {
             let wider = *old != key;
             (key, wider)
         }

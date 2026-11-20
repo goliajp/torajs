@@ -283,13 +283,13 @@ impl<'a> Analysis<'a> {
 /// to spell NaN — an I64 one truncated `x * 2` on an absent `x` to 0.
 /// Seeding the slot F64 sends that through the fixpoint.
 fn holds_undefined_number(ann: &str) -> bool {
-    crate::check_type_ann::nullish_inner(ann).is_some_and(|inner| inner.trim() == "number")
+    crate::ast::type_ann::nullish::nullish_inner(ann).is_some_and(|inner| inner.trim() == "number")
 }
 
 /// The members of a union face `__union(A|B)`, under an optional
 /// nullish marker.
 fn union_members(ann: &str) -> Option<Vec<&str>> {
-    let inner = union_inner(crate::check_type_ann::strip_nullish(ann.trim()))?;
+    let inner = union_inner(crate::ast::type_ann::nullish::strip_nullish(ann.trim()))?;
     Some(crate::ast::type_ann::scan::split_top_pipe(inner))
 }
 
@@ -299,7 +299,7 @@ fn union_elem_depth(ann: &str) -> Option<usize> {
     let mut t = ann.trim();
     let mut depth = 0;
     loop {
-        if let Some(inner) = crate::check_type_ann::nullish_inner(t) {
+        if let Some(inner) = crate::ast::type_ann::nullish::nullish_inner(t) {
             t = inner.trim();
         } else if let Some(inner) = t.strip_suffix("[]") {
             t = inner.trim_end();
@@ -364,7 +364,7 @@ pub(super) fn split_inst_args(inner: &str) -> Vec<&str> {
 /// written any value there, so the typed value lane
 /// (`ssa_lower_map_num_lane`) must not claim the Map.
 fn map_value_escapes(ann: &str) -> bool {
-    let t = crate::check_type_ann::strip_nullish(ann.trim());
+    let t = crate::ast::type_ann::nullish::strip_nullish(ann.trim());
     let Some(args) = t.strip_prefix("Map<").and_then(|r| r.strip_suffix('>')) else {
         return false;
     };

@@ -1,8 +1,8 @@
 //! The annotations a type alias stands for: an array alias's element,
 //! and the annotation an alias chain ends at.
 
+use crate::ast::type_ann::nullish::strip_nullish;
 use crate::ast::{Ast, Stmt};
-use crate::check_type_ann::strip_nullish;
 
 /// The element annotation of the array annotation `ann` (`T[]`,
 /// `Array<T>` or `ReadonlyArray<T>`, either one `| undefined`, or a

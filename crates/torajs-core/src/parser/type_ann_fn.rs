@@ -245,7 +245,7 @@ impl Parser<'_> {
                     fn_shape_pinned = true;
                 }
                 let pty = self.parse_type_ann()?;
-                let pty = crate::check_type_ann::optional_ann(pty, name_question_colon);
+                let pty = crate::ast::type_ann::nullish::optional_ann(pty, name_question_colon);
                 params.push(pty);
                 match self.peek() {
                     Token::Comma => {

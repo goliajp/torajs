@@ -76,7 +76,7 @@ pub fn closure_field_read_ann(
         .into_iter()
         .find_map(|(k, optional, a)| (!optional && k == *name).then_some(a))?;
     let is_closure = field.starts_with("__cls(")
-        || crate::check_type_ann::nullish_marker(&field)
+        || crate::ast::type_ann::nullish::nullish_marker(&field)
             .is_some_and(|(_, r)| r.starts_with("__cls("));
     is_closure.then_some(field)
 }

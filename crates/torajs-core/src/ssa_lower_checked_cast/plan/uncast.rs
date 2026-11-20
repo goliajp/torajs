@@ -9,7 +9,7 @@ use torajs_abi::Tag;
 use super::anns::opt_node;
 use super::{CastPlan, OPT, PlanTables, sid_tag};
 use crate::ast::desugar_classes_builtin_heritage::{exotic_root_parent, is_typedarray_ctor};
-use crate::check_type_ann::strip_nullish;
+use crate::ast::type_ann::nullish::strip_nullish;
 use crate::ssa::{StructId, Type};
 use crate::ssa_lower_instanceof::tags::descendant_tags;
 

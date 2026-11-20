@@ -136,7 +136,7 @@ pub(crate) fn check(
     any_scalar_slot::note_held(checker, name, held_decl.as_ref());
     let is_alias_init = checker.classify_init_alias(ast, init);
     let declared_class: Option<String> = type_ann.as_ref().and_then(|s| {
-        let base = crate::check_type_ann::strip_nullish(s);
+        let base = crate::ast::type_ann::nullish::strip_nullish(s);
         if ast.class_parents.contains_key(base) {
             Some(base.to_string())
         } else {

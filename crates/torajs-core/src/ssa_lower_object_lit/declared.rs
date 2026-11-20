@@ -110,7 +110,7 @@ impl LowerCtx<'_> {
 /// object type literal's, or a declared type's (a generic instance's
 /// with its type arguments written in).
 pub(crate) fn field_ann(ctx: &LowerCtx<'_>, owner: &str, field: &PropKey) -> Option<String> {
-    let owner = crate::check_type_ann::strip_nullish(owner.trim()).trim();
+    let owner = crate::ast::type_ann::nullish::strip_nullish(owner.trim()).trim();
     let name = field.as_wtf8().as_bytes();
     if let Some(fields) = crate::ast_collect_fn_closure_init::inlobj_fields(owner) {
         return (fields.into_iter())

@@ -188,7 +188,7 @@ pub(crate) fn record_binding_flags(
     // `const a: string | undefined = undefined` answered
     // `typeof a === "string"`. Which set follows the slot width, the
     // same split the parameter twin makes.
-    if type_ann.is_some_and(|a| crate::check_type_ann::is_nullish_marker(a)) {
+    if type_ann.is_some_and(|a| crate::ast::type_ann::nullish::is_nullish_marker(a)) {
         match crate::ssa_lower_parse_type::parse_type(
             type_ann.map(|s| s.as_str()),
             ctx.aliases,

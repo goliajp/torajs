@@ -14,7 +14,7 @@ use std::collections::HashSet;
 /// the payload is what carries the repr tag, and the wrapper has to
 /// survive the rewrite rather than be replaced by it.
 pub(crate) fn retag_to_cls(ann: &mut String) {
-    *ann = crate::check_type_ann::retag_opening(ann, "__fn(", "__cls(");
+    *ann = crate::ast::type_ann::nullish::retag_opening(ann, "__fn(", "__cls(");
 }
 
 /// Apply the retag on every ret-marked FnDecl's return type.

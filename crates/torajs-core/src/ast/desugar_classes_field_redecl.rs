@@ -69,7 +69,7 @@ pub(super) fn members(t: &str) -> Vec<&str> {
     if let Some(u) = wrapped(t, "__union(") {
         return members(u).into_iter().flat_map(members).collect();
     }
-    if let Some((m, _)) = crate::check_type_ann::nullish_marker(t)
+    if let Some((m, _)) = crate::ast::type_ann::nullish::nullish_marker(t)
         && let Some(n) = wrapped(t, m.marker())
     {
         let mut out = members(n);

@@ -139,7 +139,7 @@ fn spelled_in_other_order(ast: &Ast, ty: &str, val: ExprId) -> bool {
     let ty = ty.trim();
     // `T | null` / `T | undefined` / an optional field, as the parser
     // spells it; the null arm stores the struct itself
-    if let Some(inner) = crate::check_type_ann::nullish_marker(ty)
+    if let Some(inner) = crate::ast::type_ann::nullish::nullish_marker(ty)
         .map(|(_, r)| r)
         .and_then(|t| t.strip_suffix(')'))
     {

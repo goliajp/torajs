@@ -98,7 +98,8 @@ pub(super) fn parse_generic(
             // retag; without it `Box<() => number>` held a FnSig
             // layout slot while the literal stored a closure env
             // block — SIGBUS on the field call).
-            let substituted = crate::check_type_ann::retag_opening(&substituted, "__fn(", "__cls(");
+            let substituted =
+                crate::ast::type_ann::nullish::retag_opening(&substituted, "__fn(", "__cls(");
             let plain_optional = plain_optional_members.contains(fname);
             let fty = parse_struct_field_type(
                 &substituted,

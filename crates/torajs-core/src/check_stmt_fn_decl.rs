@@ -155,7 +155,7 @@ fn declared_class(checker: &Checker, ast: &Ast, p: &Param) -> Option<String> {
         return checker.current_class.clone();
     }
     p.type_ann.as_ref().and_then(|s| {
-        let base = crate::check_type_ann::strip_nullish(s);
+        let base = crate::ast::type_ann::nullish::strip_nullish(s);
         ast.class_parents
             .contains_key(base)
             .then(|| base.to_string())

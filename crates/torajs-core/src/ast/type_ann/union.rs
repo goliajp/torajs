@@ -15,7 +15,8 @@
 //! member is that member.
 
 use super::scan::split_top_pipe;
-use crate::check_type_ann::{Nullish, nullish_marker, spell_nullish};
+use crate::ast::type_ann::nullish::{nullish_marker, spell_nullish};
+use crate::check::Nullish;
 
 /// The canonical annotation of the union of `parts`.
 pub(crate) fn union_combine(parts: &[&str]) -> String {

@@ -19,7 +19,7 @@ pub(super) fn typed_lane_handler(ast: &Ast, name: &str) -> bool {
     user.and_then(|p| p.type_ann.as_deref()).is_some_and(|a| {
         !crate::ast::type_ann::kw::is_any_or_unknown(a)
             && !a.contains('|')
-            && !crate::check_type_ann::is_nullish_marker(a)
+            && !crate::ast::type_ann::nullish::is_nullish_marker(a)
     })
 }
 

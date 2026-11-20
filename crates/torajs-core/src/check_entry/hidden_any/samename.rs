@@ -18,10 +18,10 @@ use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
 use super::type_parts::{Part, any_part};
 use super::value_places::{Into, Place, into, places};
+use crate::ast::type_ann::nullish::strip_nullish;
 use crate::ast::{Ast, Expr, ExprId, PropKey, Stmt};
 use crate::ast_throw_info::{elem_ann, unalias};
 use crate::check::Type;
-use crate::check_type_ann::strip_nullish;
 
 /// The classes of a program whose field of the name stored a value of
 /// any kind through receivers of the classes `owners` keeps its type,

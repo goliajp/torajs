@@ -271,7 +271,7 @@ fn entry_param(ast: &mut Ast, p: &Param) -> Param {
     }
     let ann = match p.type_ann.as_deref() {
         Some(t) if crate::ast::type_ann::absent::nullable_inner_boxes(t) => {
-            crate::check_type_ann::spell_nullish(crate::check_type_ann::Nullish::Undefined, t)
+            crate::ast::type_ann::nullish::spell_nullish(crate::check::Nullish::Undefined, t)
         }
         _ => "any".to_string(),
     };

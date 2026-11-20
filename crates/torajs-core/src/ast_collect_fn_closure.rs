@@ -444,7 +444,7 @@ impl<'a> FnToClosureCollector<'a> {
 }
 
 pub(crate) fn is_fn_like_field_ann(fann: &str) -> bool {
-    let inner = crate::check_type_ann::nullish_marker(fann)
+    let inner = crate::ast::type_ann::nullish::nullish_marker(fann)
         .map(|(_, r)| r)
         .and_then(|r| r.strip_suffix(')'))
         .unwrap_or(fann);

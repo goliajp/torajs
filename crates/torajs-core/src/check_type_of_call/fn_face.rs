@@ -318,9 +318,10 @@ pub(crate) fn face_ann(pann: &str, aps: &[Type], aret: &Type, fps: &[Type], fret
         // an unpassed slot undefined already)
         let Some(f) = fps.get(j) else {
             out.push(match a {
-                Type::Nullable(inner, admits) => {
-                    crate::check_type_ann::spell_nullish(*admits, &crate::check::type_to_ann(inner))
-                }
+                Type::Nullable(inner, admits) => crate::ast::type_ann::nullish::spell_nullish(
+                    *admits,
+                    &crate::check::type_to_ann(inner),
+                ),
                 other => crate::check::type_to_ann(other),
             });
             continue;
@@ -334,7 +335,9 @@ pub(crate) fn face_ann(pann: &str, aps: &[Type], aret: &Type, fps: &[Type], fret
         match a {
             Type::Any => out.push("any".to_string()),
             Type::Nullable(inner, admits) if **inner == *f => {
-                out.push(crate::check_type_ann::spell_nullish(*admits, spelled));
+                out.push(crate::ast::type_ann::nullish::spell_nullish(
+                    *admits, spelled,
+                ));
             }
             _ => return Face::Unspelled,
         }

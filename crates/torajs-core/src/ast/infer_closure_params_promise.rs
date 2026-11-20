@@ -27,8 +27,9 @@ pub(super) use receiver::PromiseTables;
 
 use super::infer_closure_params::{Anns, infer_lit_ann};
 use super::{Ast, Expr, ExprId, Stmt, infer_return_ann};
+use crate::ast::type_ann::nullish::is_nullish_marker;
 use crate::ast::type_ann::{array::generic_args, kw};
-use crate::{check_type_ann::is_nullish_marker, check_type_of_call_promise_then::is_reject_mint};
+use crate::check_type_of_call_promise_then::is_reject_mint;
 use std::collections::HashMap;
 
 pub(super) fn resolve_promise_inner_ann(

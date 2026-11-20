@@ -38,8 +38,12 @@ mod fmt_module_decl;
 mod fmt_stmt;
 mod fmt_stmt_decls;
 mod fmt_stmt_sigs;
+mod name_guard;
+mod reread_guard;
 
-use crate::ast::{Ast, Stmt};
+use std::collections::HashSet;
+
+use crate::ast::{Ast, ExprId, Stmt};
 use crate::lexer;
 use crate::parser;
 
@@ -90,6 +94,7 @@ pub fn format(source: &str) -> Result<String, FormatError> {
     let tokens = lexer::tokenize(source).map_err(FormatError::Lex)?;
     let (ast, doc) = parser::parse_program_doc(source, &tokens, false, parser::Dialect::Ts)
         .map_err(FormatError::Parse)?;
+    let names = name_guard::SourceNames::new(source, &tokens);
     let mut f = Formatter::new(&ast, source);
     for (i, stmt) in ast.stmts.iter().enumerate() {
         // a statement the parser synthesized has no row; it keeps the
@@ -97,7 +102,9 @@ pub fn format(source: &str) -> Result<String, FormatError> {
         if let Some(g) = doc.stmt_gaps.iter().find(|g| g.stmt == i) {
             f.pos = g.start;
         }
+        let (start, pos) = (f.out.len(), f.pos);
         f.fmt_top_stmt(stmt);
+        f.check_names(&names, start, pos);
     }
     match f.refusal() {
         Some(e) => Err(e),
@@ -186,6 +193,8 @@ struct Formatter<'a> {
     /// the first annotation that cannot be written back: where, and
     /// what carries it
     refused: Option<(u32, String)>,
+    /// every expression node written so far
+    written: HashSet<ExprId>,
 }
 
 impl<'a> Formatter<'a> {
@@ -197,6 +206,7 @@ impl<'a> Formatter<'a> {
             indent: 0,
             pos: 0,
             refused: None,
+            written: HashSet::new(),
         }
     }
 

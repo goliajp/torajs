@@ -25,7 +25,7 @@ pub(crate) fn nullable_inner_boxes(inner: &str) -> bool {
 /// spells it (`__undef(number)`), or `number` under another nullish
 /// marker, which the lowering reads alike?
 pub(crate) fn is_optional_number_ann(ann: &str) -> bool {
-    crate::check_type_ann::nullish_inner(ann) == Some("number")
+    crate::ast::type_ann::nullish::nullish_inner(ann) == Some("number")
 }
 
 /// Does the slot spelled `inner` materialize as `Type::Any` on its own

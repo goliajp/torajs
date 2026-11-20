@@ -2,13 +2,13 @@
 //! level at a time.
 
 use crate::ast::type_ann::fnsig::{close_paren, fn_type_ann, is_bare_fn, is_cls, ret_of_tail};
-use crate::check_type_ann::Nullish;
+use crate::check::Nullish;
 
 /// A fn-type annotation taken apart: `(nullish, marker, params, ret)`.
 /// Only the two plain-call markers answer; `__mth(` and the rest keep
 /// their own lanes.
 pub(super) fn split(ann: &str) -> Option<(Option<Nullish>, &str, &str, &str)> {
-    let (nullable, inner) = match crate::check_type_ann::nullish_marker(ann) {
+    let (nullable, inner) = match crate::ast::type_ann::nullish::nullish_marker(ann) {
         Some((n, rest)) => (Some(n), rest.strip_suffix(')')?),
         None => (None, ann),
     };
@@ -40,7 +40,7 @@ pub(super) fn depth(ann: &str) -> usize {
 fn join(nullable: Option<Nullish>, marker: &str, params: &str, ret: &str) -> String {
     let f = fn_type_ann(marker, params, ret);
     match nullable {
-        Some(n) => crate::check_type_ann::spell_nullish(n, &f),
+        Some(n) => crate::ast::type_ann::nullish::spell_nullish(n, &f),
         None => f,
     }
 }

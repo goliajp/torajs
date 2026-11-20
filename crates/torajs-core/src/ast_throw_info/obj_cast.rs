@@ -6,9 +6,9 @@
 //! from the source, erring towards "may raise".
 
 use super::alias_ann::elem_ann;
+use crate::ast::type_ann::nullish::strip_nullish;
 use crate::ast::{Ast, Expr, ExprId, Stmt};
 use crate::check::Type;
-use crate::check_type_ann::strip_nullish;
 use crate::lexer::Span;
 use std::collections::HashMap;
 

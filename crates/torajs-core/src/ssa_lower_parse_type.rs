@@ -15,7 +15,7 @@ mod markers;
 pub(crate) use inst_memo::{InstMemo, fill_named};
 use keyword::parse_keyword;
 
-use crate::check_type_ann::{is_nullish_marker, nullish_inner};
+use crate::ast::type_ann::nullish::{is_nullish_marker, nullish_inner};
 use crate::ssa::Type;
 use crate::ssa_lower::intern_arr_layout;
 

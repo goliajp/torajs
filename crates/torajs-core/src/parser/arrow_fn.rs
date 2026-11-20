@@ -242,7 +242,7 @@ impl<'a> Parser<'a> {
                 let type_ann = if matches!(self.peek(), Token::Colon) {
                     self.pos += 1;
                     let ann = self.parse_type_ann()?;
-                    Some(crate::check_type_ann::optional_ann(ann, optional))
+                    Some(crate::ast::type_ann::nullish::optional_ann(ann, optional))
                 } else {
                     None
                 };

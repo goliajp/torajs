@@ -14,8 +14,8 @@ use crate::ast::Ast;
 use crate::ast::clone_body::BodyCloner;
 use crate::ast::expr::{Expr, Param};
 use crate::ast::stmt::Stmt;
+use crate::ast::type_ann::nullish::strip_nullish;
 use crate::ast_closure_param_tag_retag::push_child_stmts_mut;
-use crate::check_type_ann::strip_nullish;
 
 /// Retype as `any` every class-typed parameter of a function declared
 /// in the cloned `body` or of an arrow among the cloned expressions.

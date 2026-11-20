@@ -63,7 +63,7 @@ impl Analysis<'_> {
     /// Escape the slot `key` of type `ann` when it holds an array, and
     /// every array field below it when it holds an object, at any depth.
     fn escape_cells(&mut self, key: SlotKeyId, ann: &str, seen: &mut Vec<String>) {
-        let ann = crate::check_type_ann::strip_nullish(ann).trim();
+        let ann = crate::ast::type_ann::nullish::strip_nullish(ann).trim();
         if super::super::alias::named_ref(ann).is_some_and(|(_, depth)| depth > 0) {
             self.escape_only_seeds.push(key);
             return;

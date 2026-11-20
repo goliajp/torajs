@@ -14,7 +14,7 @@ impl Graph<'_> {
         // a parameter's annotation spells a union `__union(A|B)` and an
         // optional type `__undef(A)` (or another nullish marker)
         let mut ann = ann.trim();
-        while let Some(inner) = crate::check_type_ann::nullish_inner(ann)
+        while let Some(inner) = crate::ast::type_ann::nullish::nullish_inner(ann)
             .or_else(|| ann.strip_prefix("__union(")?.strip_suffix(')'))
         {
             ann = inner.trim();

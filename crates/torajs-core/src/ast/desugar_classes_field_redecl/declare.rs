@@ -9,8 +9,8 @@
 use super::{inherited_names, members};
 use crate::ast::desugar_classes_super::ClassIndexEntry;
 use crate::ast::type_ann::absent::{nullable_inner_boxes, slot_is_any};
+use crate::ast::type_ann::nullish::nullish_marker;
 use crate::ast::{Ast, PropKey};
-use crate::check_type_ann::nullish_marker;
 use std::collections::{HashMap, HashSet};
 
 /// A `declare` field no ancestor declares is a property that stays

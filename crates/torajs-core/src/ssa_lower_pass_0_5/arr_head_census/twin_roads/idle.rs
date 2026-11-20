@@ -31,8 +31,9 @@ use std::collections::{HashMap, HashSet};
 
 use super::ExprMask;
 use crate::ast::desugar_async_sm_walk::{visit_expr_children, visit_stmt_exprs};
+use crate::ast::type_ann::nullish::is_nullish_marker;
 use crate::ast::{Ast, Expr, ExprId, Param, Stmt};
-use crate::{check::Type, check_type_ann::is_nullish_marker};
+use crate::check::Type;
 
 /// What the verdict reads off the program alone, gathered once per AST
 /// and asked again under each run's types ([`TwinBodies::idle`]).

@@ -8,6 +8,7 @@
 //! yet, so the whole file is refused: printing the marker would hand
 //! back a program that means something else, or does not parse.
 
+use super::name_guard::marker_words;
 use super::{FormatError, Formatter};
 
 impl<'a> Formatter<'a> {
@@ -38,13 +39,7 @@ impl<'a> Formatter<'a> {
 /// every parser marker begins, nested ones included (`Array<__fn(…)>`);
 /// a name merely containing `__` (`a__b`) is not a marker.
 fn has_marker(ann: &str) -> bool {
-    let b = ann.as_bytes();
-    (0..b.len().saturating_sub(1)).any(|i| {
-        b[i] == b'_'
-            && b[i + 1] == b'_'
-            && (i == 0
-                || !(b[i - 1].is_ascii_alphanumeric() || b[i - 1] == b'_' || b[i - 1] == b'$'))
-    })
+    marker_words(ann).next().is_some()
 }
 
 /// 1-based line and column (in bytes) of `pos` in `src`.

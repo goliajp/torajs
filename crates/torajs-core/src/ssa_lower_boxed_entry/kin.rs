@@ -239,7 +239,7 @@ pub(crate) fn ann_class<'a>(
 fn unwrap_ann<'a>(ann: &'a str, aliases: &'a HashMap<String, String>) -> &'a str {
     let mut a = ann.trim();
     for _ in 0..16 {
-        a = if let Some(inner) = crate::check_type_ann::nullish_marker(a)
+        a = if let Some(inner) = crate::ast::type_ann::nullish::nullish_marker(a)
             .map(|(_, r)| r)
             .and_then(|r| r.strip_suffix(')'))
         {
