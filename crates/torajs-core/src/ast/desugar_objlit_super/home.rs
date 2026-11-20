@@ -2,6 +2,7 @@
 //! follows it there.
 
 use super::super::{Ast, Expr, ExprId, Stmt};
+use crate::ast::type_ann::kw;
 
 /// The statement that evaluates a literal this pass may claim, and the
 /// name the literal is stored to: a declaration whose initializer it
@@ -130,7 +131,7 @@ pub(super) fn home_decl(ast: &mut Ast, home: String) -> Stmt {
     Stmt::LetDecl {
         mutable: true,
         name: home,
-        type_ann: Some("any".to_string()),
+        type_ann: Some(kw::any()),
         init: undef,
         is_var: false,
     }

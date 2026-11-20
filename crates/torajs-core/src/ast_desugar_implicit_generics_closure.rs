@@ -15,6 +15,7 @@
 
 mod receiver_fields;
 
+use crate::ast::type_ann::{kw, marker};
 pub(crate) use receiver_fields::receiver_field_rows;
 use receiver_fields::receiver_fields_of;
 
@@ -54,7 +55,7 @@ pub(crate) fn desugar_closure_shape_fn(
         // implicit-any surfaces per TS noImplicitAny=false.
         for p in params.iter_mut().skip(1) {
             if p.type_ann.is_none() {
-                p.type_ann = Some("any".to_string());
+                p.type_ann = Some(kw::any());
             }
         }
     }
@@ -75,7 +76,7 @@ pub(crate) fn desugar_closure_shape_fn(
                 if is_synth_closure_name(name)
                     && crate::ast::implicit_generics_infer::mentions_typevar(&inferred)
                 {
-                    "any".to_string()
+                    kw::any()
                 } else {
                     inferred
                 },
@@ -86,7 +87,7 @@ pub(crate) fn desugar_closure_shape_fn(
             // not silently become Void: the callee then
             // DROPPED its return value and every call read 0.
             // Fall back to `any`, mirroring the param default.
-            *return_type = Some("any".to_string());
+            *return_type = Some(kw::any());
         }
     }
     // tsc types a lifted arrow / fn expression whose every path
@@ -98,7 +99,7 @@ pub(crate) fn desugar_closure_shape_fn(
         && return_type.is_none()
         && body_never_completes(body)
     {
-        *return_type = Some("never".to_string());
+        *return_type = Some(kw::never());
     }
     if first_kind == Some("__this") && return_type.is_none() && body_has_value_return(body) {
         let mut seeded = seeded_binds_for(name, outer_binds, cap_anns, type_seeds);
@@ -149,7 +150,7 @@ pub(crate) fn desugar_closure_shape_fn(
             // would keep the method on the typed lane instead of boxing
             // every return. That is additive; this restores the
             // programs, it does not settle their representation.
-            *return_type = Some("any".to_string());
+            *return_type = Some(kw::any());
         }
     }
 }
@@ -166,7 +167,7 @@ pub(crate) fn desugar_lifted_closure_fn(
 ) {
     for p in params.iter_mut() {
         if p.type_ann.is_none() && p.name != "__env" && p.name != "__this" {
-            p.type_ann = Some("any".to_string());
+            p.type_ann = Some(kw::any());
         }
     }
     if return_type.is_none() && body_has_value_return(body) {
@@ -175,7 +176,7 @@ pub(crate) fn desugar_lifted_closure_fn(
         } else {
             // RC-4 — un-typeable value return falls back to
             // `any` instead of Void (see the __env arm above).
-            *return_type = Some("any".to_string());
+            *return_type = Some(kw::any());
         }
     }
 }
@@ -227,7 +228,7 @@ pub(crate) fn preinfer_closure_sigs(
         }
         for p in params.iter_mut() {
             if p.type_ann.is_none() && p.name != "__env" && p.name != "__this" {
-                p.type_ann = Some("any".to_string());
+                p.type_ann = Some(kw::any());
             }
         }
         if return_type.is_none() && body_has_value_return(body) {
@@ -248,7 +249,7 @@ pub(crate) fn preinfer_closure_sigs(
             } else {
                 // RC-4 — un-typeable value return falls back to `any`
                 // instead of Void (dropped return, every call read 0).
-                *return_type = Some("any".to_string());
+                *return_type = Some(kw::any());
             }
         }
     }
@@ -268,7 +269,7 @@ pub(crate) fn preinfer_closure_sigs(
         }
         let ret = match return_type {
             Some(rt) => rt.clone(),
-            None if !body_has_value_return(body) => "void".to_string(),
+            None if !body_has_value_return(body) => kw::void(),
             None => continue,
         };
         // r454 — an argv-face member's real head is the boxed
@@ -281,7 +282,11 @@ pub(crate) fn preinfer_closure_sigs(
         if argv_fns.contains(name) {
             fn_sigs.insert(
                 name.clone(),
-                crate::ast::type_ann::fnsig::fn_type_ann("__fn", "__rest(any[])", &ret),
+                crate::ast::type_ann::fnsig::fn_type_ann(
+                    "__fn",
+                    &marker::rest(kw::ANY_ARRAY),
+                    &ret,
+                ),
             );
             continue;
         }

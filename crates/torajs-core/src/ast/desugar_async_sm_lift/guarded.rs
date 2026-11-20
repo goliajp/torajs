@@ -2,6 +2,7 @@
 //! a ternary, an optional index or call) whose guarded side awaits.
 
 use super::{LiftLog, replace};
+use crate::ast::type_ann::{kw, marker};
 use crate::ast::{Ast, BinOp, Expr, ExprId, Stmt, UnaryOp};
 
 /// The statement form of a guarded node whose guarded side awaits
@@ -70,7 +71,7 @@ pub(super) fn guarded_to_statements(
     prefix.push(Stmt::LetDecl {
         mutable: true,
         name: tmp.clone(),
-        type_ann: Some("any".into()),
+        type_ann: Some(kw::any()),
         init,
         is_var: false,
     });
@@ -207,7 +208,7 @@ pub(super) fn past_link(ast: &mut Ast, e: ExprId, base: &str) -> ExprId {
     let b = ast.add_expr(Expr::Ident(base.to_string()));
     let obj = ast.add_expr(Expr::As {
         expr: b,
-        ty_ann: "__nonnull__".into(),
+        ty_ann: marker::nonnull(),
     });
     match step {
         Step::Member(name) => ast.add_expr(Expr::Member { obj, name }),

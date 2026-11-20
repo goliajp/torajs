@@ -2,6 +2,7 @@
 //! value binding (`select`'s `Route::Value`).
 
 use super::super::{Ast, Expr, Stmt};
+use crate::ast::type_ann::kw;
 
 /// `function f(p): R { … }` → `const f = function (p): R { … }`; an
 /// async declaration's value is marked async. A function declaration's
@@ -53,7 +54,7 @@ pub(super) fn to_value_binding(ast: &mut Ast, s: Stmt, assigned: bool, var_share
     Stmt::LetDecl {
         mutable: writable,
         name,
-        type_ann: writable.then(|| "any".to_string()),
+        type_ann: writable.then(kw::any),
         init: eid,
         is_var: var_shared,
     }

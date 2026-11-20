@@ -10,6 +10,7 @@
 
 use super::super::super::{Ast, Expr, ExprId};
 use super::function_ctor_args;
+use crate::ast::type_ann::kw;
 
 /// Point every call `Function(<args>)` the constant assembly left in
 /// place, because some argument is not a compile-time constant, at
@@ -28,7 +29,7 @@ pub(super) fn route_runtime_calls(ast: &mut Ast) {
         let value = ast.add_expr(Expr::Ident("Function".to_string()));
         let callee = ast.add_expr(Expr::As {
             expr: value,
-            ty_ann: "any".to_string(),
+            ty_ann: kw::any(),
         });
         ast.exprs[i] = Expr::Call { callee, args };
     }

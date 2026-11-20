@@ -12,6 +12,7 @@ use super::source::{
     CallForm, EvalStrictness, blank_appended_exprs, eval_strictness, first_line, parse_eval_source,
     syntax_error_throw,
 };
+use crate::ast::type_ann::kw;
 
 pub(super) fn rewrite_list(
     stmts: &mut Vec<Stmt>,
@@ -88,7 +89,7 @@ fn rewrite_stmt(s: &mut Stmt, ast: &mut Ast, in_fn: bool, home: bool, strict: &[
                         seal_var_scope(&mut inlined);
                         let arrow = ast.add_expr(Expr::ArrowFn {
                             params: Vec::new(),
-                            return_type: Some("void".to_string()),
+                            return_type: Some(kw::void()),
                             body: inlined,
                         });
                         ast.exprs[eid.0 as usize] = Expr::Call {

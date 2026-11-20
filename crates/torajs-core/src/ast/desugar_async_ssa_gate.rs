@@ -56,6 +56,7 @@ mod nested;
 
 use super::desugar_with::walk;
 use super::{Ast, ClassMethod, Expr, ExprId, PropKey, Stmt, mangle_key};
+use crate::ast::type_ann::kw;
 use std::collections::HashSet;
 
 /// A class method by the declaration that holds it: the class's
@@ -202,7 +203,7 @@ pub(super) fn method_value(
     let is_async = ast.async_ssa.async_methods.contains(&key);
     let ssa = ast.async_ssa.methods.contains(&key);
     if is_async {
-        let declared = return_type.unwrap_or_else(|| "any".into());
+        let declared = return_type.unwrap_or_else(kw::any);
         let (settled, promise_ty) = super::desugar_async::build_async_body(ast, body, &declared);
         body = settled;
         return_type = Some(promise_ty);

@@ -50,6 +50,7 @@
 //! every mutation is therefore logged in a [`LiftLog`] the caller
 //! replays backwards when it gives the body up.
 
+use crate::ast::type_ann::{kw, marker};
 use std::collections::{HashMap, HashSet};
 
 mod guarded;
@@ -147,7 +148,7 @@ pub(super) fn lift(
         let value = super::desugar_generators_async::mint_await_mark(ast, inner);
         prefix.push(Stmt::YieldInto {
             var: tmp.clone(),
-            type_ann: Some("any".into()),
+            type_ann: Some(kw::any()),
             value,
         });
         replace(ast, eid, Expr::Ident(tmp), log);
@@ -243,7 +244,7 @@ fn hoist(
         // a lift temp read past its nullish test: the temp is not
         // reassigned, and the assertion is not a type a binding takes
         Expr::As { expr, ty_ann }
-            if ty_ann == "__nonnull__"
+            if marker::is_nonnull(ty_ann)
                 && matches!(ast.get_expr(*expr), Expr::Ident(n) if n.starts_with("__aw")) => {}
         _ => {
             let tmp = format!("__awh_{}", eid.0);

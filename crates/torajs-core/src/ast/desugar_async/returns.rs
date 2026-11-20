@@ -3,6 +3,7 @@
 
 use super::super::{Ast, Expr, Stmt, default_init_for_type};
 use super::resolve::build_async_resolve;
+use crate::ast::type_ann::kw;
 
 /// True if the (possibly-empty) body's last reachable statement is a
 /// `Stmt::Return`. Used by `desugar_async` to skip emitting the tail-
@@ -58,7 +59,7 @@ pub(super) fn rewrite_returns_for_async(ast: &mut Ast, s: &mut Stmt, inner_ty: &
             // generator-specific — `async function f(): Promise<{value:
             // number; done: boolean}>` read the same way. The typed
             // `const` is the let-decl hint every other literal takes.
-            if inner_ty != "any" && matches!(ast.get_expr(raw_value), Expr::ObjectLit { .. }) {
+            if !kw::is_any(inner_ty) && matches!(ast.get_expr(raw_value), Expr::ObjectLit { .. }) {
                 let name = format!("__aret_{}", raw_value.0);
                 let decl = Stmt::LetDecl {
                     mutable: false,

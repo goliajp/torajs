@@ -22,6 +22,7 @@ mod sniff;
 pub use sniff::ReturnProof;
 
 use super::{Ast, Expr, ExprId, Stmt};
+use crate::ast::type_ann::{array, kw};
 use resolve::{build_async_resolve, fallthrough_undefined_for};
 use returns::{body_ends_in_return, rewrite_returns_for_async};
 
@@ -153,7 +154,7 @@ fn rewrite_async_fn_value_exprs(ast: &mut Ast) {
         else {
             panic!("async_fn_value_exprs marker on a non-ArrowFn ExprId {eid:?} (parser contract)");
         };
-        let declared_ty = return_type.unwrap_or_else(|| "any".into());
+        let declared_ty = return_type.unwrap_or_else(kw::any);
         let (wrapped_body, promise_ty) = build_async_body(ast, body, &declared_ty);
         ast.exprs[i] = Expr::ArrowFn {
             params,
@@ -189,9 +190,7 @@ pub(super) fn build_async_body(
     declared_ty: &str,
 ) -> (Vec<Stmt>, String) {
     let first_new_expr = ast.exprs.len();
-    let inner_ty = if let Some(rest) = declared_ty.strip_prefix("Promise<")
-        && let Some(inner) = rest.strip_suffix('>')
-    {
+    let inner_ty = if let Some(inner) = array::generic_args(declared_ty, "Promise") {
         inner.to_string()
     } else {
         declared_ty.to_string()

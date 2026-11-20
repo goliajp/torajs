@@ -15,6 +15,7 @@
 
 use super::guarded::{CALL_WITH_THIS, Step, link_base, past_link, present, read};
 use super::{LiftLog, replace};
+use crate::ast::type_ann::kw;
 use crate::ast::{Ast, Expr, ExprId, Stmt};
 
 /// Is `eid` a call on a parenthesized optional chain?
@@ -50,7 +51,7 @@ pub(super) fn to_statements(
         prefix.push(Stmt::LetDecl {
             mutable: true,
             name: name.clone(),
-            type_ann: Some("any".into()),
+            type_ann: Some(kw::any()),
             init,
             is_var: false,
         });

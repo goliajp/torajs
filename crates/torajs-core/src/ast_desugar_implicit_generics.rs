@@ -38,6 +38,7 @@ mod any_factories;
 mod declared_sigs;
 mod module_scalars;
 
+use crate::ast::type_ann::kw;
 use std::collections::HashSet;
 
 use any_factories::{always_any_factories, annotate_untyped_any};
@@ -346,7 +347,7 @@ fn desugar_user_fn(
         if twin_requests
             .contains(&crate::ast::desugar_generators_any_twin::twin_param_request(name, i))
         {
-            p.type_ann = Some("any".to_string());
+            p.type_ann = Some(kw::any());
             continue;
         }
         let var_name = alloc(&mut taken, &mut next_idx);
@@ -354,7 +355,7 @@ fn desugar_user_fn(
         new_type_params.push(var_name);
     }
 
-    if return_type.as_deref() == Some("any") {
+    if return_type.as_deref().is_some_and(kw::is_any) {
         // P0.9 — explicit `: any` return stays literal "any"; no rewrite.
     } else if return_type.is_none() && body_has_value_return(body) {
         if !crate::ast::body_always_terminates(body) {
@@ -367,7 +368,7 @@ fn desugar_user_fn(
             // `unreachable` and running off the end trapped
             // (SIGTRAP, no output; test262 10.6-10-c-ii-1 hit it).
             // `any` carries both the value and the undefined.
-            *return_type = Some("any".to_string());
+            *return_type = Some(kw::any());
         } else if let Some(inferred) =
             // seeded with the module's bindings that hold one scalar
             // type wherever they are stored into (`module_scalars`):
@@ -392,7 +393,7 @@ fn desugar_user_fn(
             // the sniff can't type must not stay None (the checker
             // then expects Void and rejects `return f(...)` chains
             // through untyped fns). Fall back to `any`.
-            *return_type = Some("any".to_string());
+            *return_type = Some(kw::any());
             unnamed = true;
         }
     }

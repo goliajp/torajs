@@ -18,6 +18,7 @@
 //!   9-13), and only a primitive is never an object (step 7).
 
 use super::super::{Ast, Param, Stmt, body_always_terminates, infer_return_ann};
+use crate::ast::type_ann::{array, kw};
 
 /// What a sniffed async return `T` was proved for.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -53,7 +54,7 @@ pub(super) fn declared_or_sniffed(
 ) -> String {
     let as_any: Vec<Param> = (params.iter())
         .map(|p| Param {
-            type_ann: Some("any".into()),
+            type_ann: Some(kw::any()),
             ..p.clone()
         })
         .collect();
@@ -61,7 +62,7 @@ pub(super) fn declared_or_sniffed(
     let declares = |t: &String| {
         written
             .as_ref()
-            .is_none_or(|w| *w == format!("Promise<{t}>"))
+            .is_none_or(|w| array::generic_args(w, "Promise") == Some(t.as_str()))
     };
     if let Some(t) = &sniffed
         && declares(t)
@@ -75,7 +76,7 @@ pub(super) fn declared_or_sniffed(
         let proof = ReturnProof::DeclaredArgs;
         ast.async_proved_returns.insert(name.to_string(), proof);
     }
-    written.or(sniffed).unwrap_or_else(|| "any".into())
+    written.or(sniffed).unwrap_or_else(kw::any)
 }
 
 fn sniffed_inner(ast: &Ast, params: &[Param], body: &[Stmt]) -> Option<String> {
@@ -83,5 +84,5 @@ fn sniffed_inner(ast: &Ast, params: &[Param], body: &[Stmt]) -> Option<String> {
         return None;
     }
     let t = infer_return_ann(&ast.exprs, body, params, &Default::default())?;
-    matches!(t.as_str(), "number" | "string" | "boolean").then_some(t)
+    matches!(t.as_str(), kw::NUMBER | kw::STRING | kw::BOOLEAN).then_some(t)
 }
