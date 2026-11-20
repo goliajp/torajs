@@ -13,8 +13,8 @@ use super::dyld_emit::{write_la_ptr_section, write_stubs_section};
 use super::sign::build_adhoc_codesign_blob;
 use crate::archive_link::{ArchiveLayout, ArchiveLayoutError};
 use crate::archive_link_member_scan::refuse_foreign_members;
-use crate::archives_merge::merge_archive_indexes;
-use crate::dead_strip_config::{Retired, Stripped, detach_image, strip_inputs};
+use crate::archives_merge::{ArchiveLinkError, merge_archive_indexes};
+use crate::dead_strip_config::{Retired, Stripped, dead_strip_prepass, detach_image, strip_inputs};
 use crate::dead_strip_reach_cache::ReachCache;
 use crate::defined_extern_resolve::{effective_syms, link_defined_syms};
 use crate::format::{MachO, ObjectFormat};
@@ -78,15 +78,19 @@ fn link(
     // one parse per member body for every closure walk of this link
     let mut cache = ReachCache::default();
     let mut retired = Retired::default();
+    let prepass =
+        dead_strip_prepass(&cfg, &merged, &mut cache).map_err(|e| named(e, &mut cache))?;
     let Stripped {
         cfg: link_cfg,
         dead_rows,
         required,
-    } = strip_inputs(cfg, &merged, &mut cache, &mut retired, &mut t)?;
+    } = strip_inputs(cfg, prepass, &merged, &mut cache, &mut retired, &mut t)
+        .map_err(|e| named(e, &mut cache))?;
     let cfg = &*link_cfg;
     let mut layout = crate::archive_link::compute_archive_layout_with_required(
         cfg, &merged, &dead_rows, required, &mut cache,
-    )?;
+    )
+    .map_err(|e| named(e, &mut cache))?;
     t.tick("compute_archive_layout");
 
     // SD-4c-prereq overrides for ADRP+ADD targets, after the SD-2b
@@ -159,6 +163,17 @@ fn link(
         std::mem::forget((dead_rows, link_cfg, image, retired));
     }
     Ok((bytes, addrs))
+}
+
+/// A failed member closure as the names it could not resolve, whichever
+/// pass ran it; a link stops at its first failed closure, so the names
+/// the cache holds are that closure's.
+fn named(err: ArchiveLayoutError, cache: &mut ReachCache<'_>) -> ArchiveLayoutError {
+    if cache.unresolved.is_empty() {
+        return err;
+    }
+    let names = std::mem::take(&mut cache.unresolved);
+    ArchiveLayoutError::Link(ArchiveLinkError::UnresolvedExterns { names })
 }
 
 /// `text_rebase_link_values` split into class_layouts | fn_name_table

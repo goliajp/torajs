@@ -121,6 +121,12 @@ pub(crate) fn lower(ctx: &mut LowerCtx<'_>, eid: crate::ast::ExprId, name: &str)
         if ctx.ast.tdz_reads.contains(&eid) {
             return Operand::ConstPtrNull;
         }
+        // the global `Proxy` is lowered only where it is constructed
+        // (`new Proxy(..)`, `Proxy.revocable(..)`); read as a value it
+        // has no home yet
+        if name == "Proxy" && !crate::ssa_lower_ident_global::user_binds(ctx, name) {
+            crate::unsupported::unsupported("the Proxy constructor read as a value".to_string());
+        }
     }
     lower_local_binding(ctx, name)
 }

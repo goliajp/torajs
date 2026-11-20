@@ -43,6 +43,7 @@ pub mod entry;
 pub mod front;
 pub mod link_facts;
 pub mod lint;
+pub mod panic_report;
 mod pre_resolve;
 mod prelude;
 pub mod refs;

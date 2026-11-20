@@ -1,0 +1,27 @@
+[package]
+name = "torajs-flate-rt"
+description = "The runtime kernels behind the global CompressionStream and DecompressionStream classes of torajs programs: deflate, deflate-raw and gzip streams over torajs-flate and buffer cells."
+keywords = ["torajs", "deflate", "gzip", "runtime", "ffi"]
+categories = ["compression"]
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+authors.workspace = true
+publish = false
+
+[lints]
+workspace = true
+
+# Its own archive, so a program that names neither class links none of
+# it and none of torajs-flate.
+[lib]
+crate-type = ["rlib", "staticlib"]
+
+[dependencies]
+torajs-flate = { path = "../torajs-flate" }
+# the buffer and view cells; the members this archive shares resolve to
+# the torajs-buffer archive listed before it
+torajs-buffer = { path = "../torajs-buffer" }
+torajs-anyvalue = { path = "../torajs-anyvalue" }

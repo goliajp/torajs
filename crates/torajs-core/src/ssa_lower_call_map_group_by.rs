@@ -55,7 +55,7 @@ pub(crate) fn try_lower(
             );
             Operand::Value(as_any)
         }
-        other => panic!("ssa-lower: unsupported items shape for Map.groupBy: {other:?}"),
+        _ => crate::unsupported::unsupported("Map.groupBy over a non-array iterable".to_string()),
     };
     // cb — box to Any (mirror sibling arm).
     let cb_eid = args[1];
