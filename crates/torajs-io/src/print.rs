@@ -35,12 +35,18 @@ fn write_all(buf: &[u8]) {
 
 /// `console.log(b)` for a typed `boolean`.
 ///
+/// `b` is taken as a whole register and read as non-zero, the way a
+/// branch on a boolean reads it: a Rust `bool` holding anything but
+/// 0 or 1 is undefined behaviour, and its two readings (low bit at
+/// speed, whole byte otherwise) would print different answers for
+/// the same caller.
+///
 /// # Safety
 /// No preconditions: `b` is passed by value. Unsafe for the uniform
 /// extern signature of the runtime surface.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn __torajs_print_bool(b: bool) {
-    let bytes: &[u8] = if b { b"true\n" } else { b"false\n" };
+pub unsafe extern "C" fn __torajs_print_bool(b: i32) {
+    let bytes: &[u8] = if b != 0 { b"true\n" } else { b"false\n" };
     write_all(bytes);
 }
 
@@ -49,8 +55,8 @@ pub unsafe extern "C" fn __torajs_print_bool(b: bool) {
 /// # Safety
 /// No preconditions, as [`__torajs_print_bool`].
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn __torajs_print_bool_inline(b: bool) {
-    let bytes: &[u8] = if b { b"true" } else { b"false" };
+pub unsafe extern "C" fn __torajs_print_bool_inline(b: i32) {
+    let bytes: &[u8] = if b != 0 { b"true" } else { b"false" };
     write_all(bytes);
 }
 

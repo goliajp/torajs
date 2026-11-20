@@ -174,6 +174,11 @@ fn lower_no_spread(
             val = materialize_substr_elem(ctx, val, elem_eid);
             inc_after = false;
         }
+        // the decoded scalar is Copy: nothing for the slot to retain
+        if let Some(settled) = ctx.settle_scalar_slot(elem_ty, elem_eid, val) {
+            val = settled;
+            inc_after = false;
+        }
         if matches!(elem_ty, Type::Closure(_))
             && matches!(ctx.operand_ty(&val), Type::FnSig(_))
             && let Some(cell) =
@@ -203,6 +208,11 @@ fn lower_no_spread(
             );
             val = Operand::Value(u);
         }
+        debug_assert!(
+            !(matches!(elem_ty, Type::Bool | Type::I64 | Type::F64)
+                && ctx.operand_ty(&val) == Type::Any),
+            "ssa-lower: an any element stored raw into a {elem_ty:?} array literal"
+        );
         let cur_block = ctx.cur_block;
         ctx.f
             .append_void(cur_block, InstKind::Store(val, data, (i as u64) * 8));

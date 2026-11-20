@@ -57,7 +57,7 @@ unsafe extern "C" {
     pub(super) fn __torajs_substr_print(v: *const u8);
     pub(super) fn __torajs_print_i64(n: i64);
     pub(super) fn __torajs_print_f64(d: f64);
-    pub(super) fn __torajs_print_bool(b: bool);
+    pub(super) fn __torajs_print_bool(b: i32);
     pub(super) fn __torajs_io_putc_out(c: i32) -> i32;
     // 0-libc decimal — `torajs-fmt`. Mirrors the extern declaration
     // shape `torajs-arr::print` uses (same staticlib provider).

@@ -139,7 +139,7 @@ mod dyn_import_poison;
 mod entry_namespace;
 mod export_faces;
 mod graph;
-pub(crate) mod import_meta;
+pub mod import_meta;
 mod inject_export;
 mod lib_walk;
 pub(crate) mod load_builtin;

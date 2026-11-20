@@ -36,25 +36,15 @@ pub(crate) fn claims<'c>(ctx: &'c LowerCtx<'_>, callee: ExprId) -> Option<(ExprI
 }
 
 /// Whether a NON-Any receiver still rides the any-method lane — the
-/// eight admitted shapes, each keyed to the checker arm that admitted
+/// admitted shapes below, each keyed to the checker arm that admitted
 /// the call as Any (so admitted and lowered shapes cannot drift).
 fn non_any_recv_admitted(ctx: &LowerCtx<'_>, callee: ExprId, obj: &ExprId, name: &str) -> bool {
-    // RFC 20260713-array-proto-residual blade 2 — the
-    // `<any>.toString.call(x)` family: the member sugar arms
-    // type the read as a concrete Function, but the read
-    // lowers to a runtime any cell, so .call / .apply / .bind
-    // on it ride this any lane (checker mirror in
-    // route_early.rs).
+    // the Function.prototype surfaces (.call / .apply / .bind) on a
+    // value the checker types as a Function
     let is_fn_surface = matches!(name, "call" | "apply" | "bind")
         && matches!(
             ctx.expr_types.get(obj),
             Some(crate::check::Type::Function(..))
-        );
-    let sugar_fn_on_any = is_fn_surface
-        && matches!(
-            ctx.ast.get_expr(*obj),
-            Expr::Member { obj: inner, .. }
-                if matches!(ctx.expr_types.get(inner), Some(crate::check::Type::Any))
         );
     // RFC 20260725-str-method-value-reify — the same surfaces on
     // a reified String-receiver method value (a `builtin_mv`
@@ -177,8 +167,7 @@ fn non_any_recv_admitted(ctx: &LowerCtx<'_>, callee: ExprId, obj: &ExprId, name:
     // the receiver and calls it with the receiver as `this`; the asserted
     // face says nothing about the function that is there
     let asserted = ctx.asserts_type(callee);
-    sugar_fn_on_any
-        || asserted
+    asserted
         || object_in_any_slot
         || union_in_any_slot
         || read_off_any_slot

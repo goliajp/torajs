@@ -132,6 +132,8 @@ pub(crate) fn run_file(
         .arg(file)
         .arg("-o")
         .arg(bin)
+        // the program runs where its sources are: `import.meta` names them
+        .arg("--source-paths")
         .args(build)
         .stdout(Stdio::null())
         .status();

@@ -7,18 +7,48 @@
 //! spells `import.meta` gets one.
 //!
 //! HostGetImportMetaProperties gives the object the properties bun
-//! gives it, from the module's file as the compiler reads it: `url`,
-//! `main` (whether the module is the program's entry), `dir` /
-//! `dirname`, `file`, and `filename` / `path`. Each is an own data
-//! property of an object whose [[Prototype]] is null, as for any
-//! object HostFinalizeImportMeta leaves alone. `url` is the path's
-//! `file:` URL, which the runtime encodes.
+//! gives it: `url`, `main` (whether the module is the program's
+//! entry), `dir` / `dirname`, `file`, and `filename` / `path`. Each is
+//! an own data property of an object whose [[Prototype]] is null, as
+//! for any object HostFinalizeImportMeta leaves alone. `url` is the
+//! path's `file:` URL, which the runtime encodes.
+//!
+//! The path is the module's file as the compiler reads it, unless the
+//! build is an executable that outlives its sources
+//! ([`with_paths_beside_executable`]): there the entry's directory is
+//! taken to be the directory the running executable sits in, and each
+//! module keeps its place relative to the entry. Only that relative
+//! place is written into the executable; the path is made at run time,
+//! the first time the module evaluates `import.meta`.
 
+use std::cell::Cell;
 use std::ops::Range;
 use std::path::{Path, PathBuf};
 
 use super::symbol;
 use crate::ast::{Ast, Expr, Stmt};
+
+thread_local! {
+    /// Whether the build resolving now on this thread places its
+    /// modules beside the executable.
+    static BESIDE_EXECUTABLE: Cell<bool> = const { Cell::new(false) };
+}
+
+/// Runs `f`, a build's resolution of its imports, with each module's
+/// `import.meta` paths placed beside the running executable when
+/// `beside` holds, and naming the module's source file otherwise.
+pub fn with_paths_beside_executable<R>(beside: bool, f: impl FnOnce() -> R) -> R {
+    // cleared however `f` leaves
+    struct Clear;
+    impl Drop for Clear {
+        fn drop(&mut self) {
+            BESIDE_EXECUTABLE.with(|c| c.set(false));
+        }
+    }
+    BESIDE_EXECUTABLE.with(|c| c.set(beside));
+    let _clear = Clear;
+    f()
+}
 
 /// The name the parser calls for `import.meta`. The double-underscore
 /// prefix is reserved, so no user binding answers it.
@@ -150,29 +180,84 @@ pub(super) fn bind(
     for i in sites {
         ast.exprs[i] = Expr::Ident(name.clone());
     }
-    let src = accessor_source(&name, &object, &module, main);
+    let paths = if BESIDE_EXECUTABLE.with(Cell::get) {
+        Paths::BesideExecutable(beside_entry(&identity)?)
+    } else {
+        Paths::Source(&module)
+    };
+    let src = accessor_source(&name, &object, &module, paths, main);
     let decls = crate::parser::entry::synth::parse_synth_source(ast, &src)
         .expect("import.meta accessor parse");
     stmts.splice(0..0, decls);
     Ok(())
 }
 
+/// Where a module's `import.meta` paths come from.
+enum Paths<'a> {
+    /// The module's source file, written into the program.
+    Source(&'a Path),
+    /// The module's place relative to the entry's directory
+    /// ([`beside_entry`]), read beside the executable at run time.
+    BesideExecutable((usize, String)),
+}
+
+/// The place of the module whose identity is `identity` relative to
+/// the entry's directory: how many directories up from it, then the
+/// path down. An identity that is not relative to the entry's
+/// directory has no such place.
+fn beside_entry(identity: &str) -> Result<(usize, String), String> {
+    if identity == symbol::STDIN {
+        return Ok((0, identity.to_string()));
+    }
+    if let Some(rel) = identity.strip_prefix("./") {
+        return Ok((0, rel.to_string()));
+    }
+    let mut rel = identity;
+    let mut up = 0;
+    while let Some(rest) = rel.strip_prefix("../") {
+        rel = rest;
+        up += 1;
+    }
+    if up == 0 {
+        return Err(format!(
+            "import.meta: `{identity}` has no place relative to the entry's directory"
+        ));
+    }
+    Ok((up, rel.to_string()))
+}
+
 /// The accessor and the binding that holds its object once made. A
 /// `var` and a function declaration both hoist, so a call that reaches
 /// the module before its body runs (through an import cycle) still
 /// finds the accessor and makes the object then.
-fn accessor_source(name: &str, object: &str, module: &Path, main: bool) -> String {
-    let path = module.to_string_lossy();
-    let dir = module.parent().map(|d| d.to_string_lossy());
-    let dir = dir.as_deref().unwrap_or("");
+fn accessor_source(name: &str, object: &str, module: &Path, paths: Paths, main: bool) -> String {
     let file = module.file_name().map(|f| f.to_string_lossy());
-    let file = file.as_deref().unwrap_or("");
-    let (path, dir, file) = (js_string(&path), js_string(dir), js_string(file));
+    let file = js_string(file.as_deref().unwrap_or(""));
     let url_of = crate::ssa_lower_call_class_synth::import_meta::URL;
+    let (made, path, dir) = match paths {
+        Paths::Source(module) => {
+            let dir = module.parent().map(|d| d.to_string_lossy());
+            let dir = js_string(dir.as_deref().unwrap_or(""));
+            (String::new(), js_string(&module.to_string_lossy()), dir)
+        }
+        // both made by the kernel: a String method here would follow a
+        // user's patch of `String.prototype`, and a program that spells
+        // `setPrototypeOf` stands every such call down to the any lane
+        Paths::BesideExecutable((up, rel)) => {
+            use crate::ssa_lower_call_class_synth::import_meta::{DIR, PATH};
+            let rel = js_string(&rel);
+            let made = format!(
+                "const p: string = {PATH}({up}, {rel});\n\
+                 const d: string = {DIR}({up}, {rel});\n"
+            );
+            (made, "p".to_string(), "d".to_string())
+        }
+    };
     format!(
         "var {object}: any;\n\
          function {name}(): any {{\n\
          if ({object} === undefined) {{\n\
+         {made}\
          {object} = {{ __proto__: null, url: {url_of}({path}), main: {main}, dir: {dir}, \
          dirname: {dir}, file: {file}, filename: {path}, path: {path} }};\n\
          }}\n\
@@ -327,6 +412,62 @@ mod tests {
         assert_eq!(run("a.ts", "./a.ts"), Ok(()));
         assert_eq!(run("a.ts", "./a.ts"), Ok(()));
         assert_eq!(run("b.ts", "./b.ts"), Ok(()));
+    }
+
+    #[test]
+    fn a_place_beside_the_entry_is_read_off_the_identity() {
+        let place = beside_entry;
+        assert_eq!(place("./a"), Ok((0, "a".to_string())));
+        assert_eq!(place("./lib/a.ts"), Ok((0, "lib/a.ts".to_string())));
+        assert_eq!(place("../shared/x.ts"), Ok((1, "shared/x.ts".to_string())));
+        assert_eq!(place("../../a"), Ok((2, "a".to_string())));
+        assert_eq!(place(symbol::STDIN), Ok((0, symbol::STDIN.to_string())));
+        assert!(place("/abs/a.ts").is_err());
+        assert!(place("C:\\a.ts").is_err());
+    }
+
+    /// The source of the accessor bound for the module at `lib` under
+    /// `base`, with paths beside the executable when `beside` holds.
+    fn bound_source(beside: bool, lib: &Path, base: &Path) -> String {
+        let mut ast = Ast {
+            import_meta_present: true,
+            ..Ast::default()
+        };
+        ast.exprs.push(Expr::Ident(IMPORT_META.to_string()));
+        let module = || Ok((lib.to_path_buf(), identity(lib, base)?));
+        let mut keys = Default::default();
+        let id = identity(lib, base).unwrap();
+        let (name, object) = accessor_names(&symbol::ModuleKey::of(&id));
+        with_paths_beside_executable(beside, || {
+            bind(&mut ast, 0..1, &mut Vec::new(), module, &mut keys, false)
+        })
+        .unwrap();
+        let paths = if beside {
+            Paths::BesideExecutable(beside_entry(&id).unwrap())
+        } else {
+            Paths::Source(lib)
+        };
+        accessor_source(&name, &object, lib, paths, false)
+    }
+
+    #[test]
+    fn beside_the_executable_only_the_place_is_written() {
+        let base = Path::new(BASE);
+        let lib = Path::new("/nonexistent-torajs-proj/shared/x.ts");
+        let src = bound_source(true, lib, base);
+        assert!(src.contains("__torajs_import_meta_path(1, \"shared/x.ts\")"));
+        assert!(src.contains("__torajs_import_meta_dir(1, \"shared/x.ts\")"));
+        assert!(
+            !src.contains(".slice(") && !src.contains(".lastIndexOf("),
+            "{src}"
+        );
+        assert!(src.contains("file: \"x.ts\""));
+        assert!(!src.contains("nonexistent-torajs-proj"), "{src}");
+        let src = bound_source(false, lib, base);
+        assert!(src.contains("filename: \"/nonexistent-torajs-proj/shared/x.ts\""));
+        assert!(!src.contains("__torajs_import_meta_path"));
+        // the switch does not outlive the resolution it was given to
+        assert!(!BESIDE_EXECUTABLE.with(Cell::get));
     }
 
     #[cfg(unix)]

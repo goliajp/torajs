@@ -81,23 +81,25 @@ pub(crate) fn try_lower(
     let devirt = devirt_target(ctx, args[0], method_name, &suffix, &owners);
     // Both resolutions happen BEFORE lowering args — a `?` after
     // lowering would hand the fallback lane already-emitted effects.
+    // A method body registers its signature with its name, so a
+    // devirtualized target always has one.
     let (direct_fid, sig_id, ret_ty) = match devirt {
         Some(fid) => (
             Some(fid),
-            ctx.fn_sig_ids.get(&fid).copied(),
+            *ctx.fn_sig_ids.get(&fid)?,
             ctx.f_ret_type_hint(fid),
         ),
         None => {
             let base = (method_name, owners[0].as_str(), suffix.as_str());
             let (base_fid, sig) = vd::base_body(ctx, open.as_deref(), base)?;
-            (None, Some(sig), ctx.f_ret_type_hint(base_fid))
+            (None, sig, ctx.f_ret_type_hint(base_fid))
         }
     };
     let by_clone = matches!(wide, Some(widened::Wide::ByName(_)));
     let any_ret = by_name::any_receiver(ctx, eid, args[0], method_name, ret_ty);
     if by_clone
         || any_ret.is_some()
-        || direct_fid.is_none() && by_name::applies(ctx, args[0], method_name, sig_id)
+        || direct_fid.is_none() && by_name::applies(ctx, args[0], method_name, Some(sig_id))
     {
         let wide_ret = (wide.as_ref()).map(|w| ctx.f_ret_type_hint(w.head()));
         let ret_ty = any_ret.or(wide_ret).unwrap_or(ret_ty);
@@ -111,11 +113,10 @@ pub(crate) fn try_lower(
     let mut arg_ops: Vec<Operand> = Vec::with_capacity(args.len());
     let rows = wide.and_then(widened::Wide::into_rows);
     // through an open class, the declaration the module binds at its end
-    let vd = (open.filter(|_| rows.is_none()).zip(sig_id))
-        .and_then(|(c, sig)| vd::decl(ctx, &c, method_name, sig));
+    let vd = (open.filter(|_| rows.is_none())).and_then(|c| vd::decl(ctx, &c, method_name, sig_id));
     let param_sig = rows
         .as_ref()
-        .map_or(sig_id, |r| ctx.fn_sig_ids.get(&r.head).copied());
+        .map_or(Some(sig_id), |r| ctx.fn_sig_ids.get(&r.head).copied());
     let param_tys = param_sig
         .map(|sig| ctx.fn_sigs[sig.0 as usize].0.clone())
         .unwrap_or_default();
@@ -153,15 +154,12 @@ pub(crate) fn try_lower(
     // receiver-first and so is `args` here, so both start at 1 (past
     // the slot's hidden argc and argv, when it carries them).
     let user_at = 1 + head.width();
-    let coerce_owned = match sig_id {
-        Some(_) => crate::ssa_lower_call_terminal_coerce::coerce_args_by_param_tys(
-            ctx,
-            param_tys.get(user_at..).unwrap_or(&[]),
-            args.get(1..).unwrap_or(&[]),
-            arg_ops.get_mut(1..).unwrap_or(&mut []),
-        ),
-        None => Vec::new(),
-    };
+    let coerce_owned = crate::ssa_lower_call_terminal_coerce::coerce_args_by_param_tys(
+        ctx,
+        param_tys.get(user_at..).unwrap_or(&[]),
+        args.get(1..).unwrap_or(&[]),
+        arg_ops.get_mut(1..).unwrap_or(&mut []),
+    );
     head.insert(&mut arg_ops);
     let slot = (direct_fid.or(vd), method_idx, sig_id, ret_ty);
     let written = written_args(ctx, eid, args, 1).map(|n| user_at..user_at + n);
@@ -197,12 +195,7 @@ pub(crate) fn try_lower(
 /// settles it, otherwise through the vtable slot `idx`.
 fn typed_call(
     ctx: &mut LowerCtx<'_>,
-    (fid, idx, sig, ret_ty): (
-        Option<crate::ssa::FuncId>,
-        u32,
-        Option<crate::ssa::SigId>,
-        Type,
-    ),
+    (fid, idx, sig, ret_ty): (Option<crate::ssa::FuncId>, u32, crate::ssa::SigId, Type),
     argv: Vec<Operand>,
     miss: Option<(&str, std::ops::Range<usize>)>,
 ) -> Operand {
@@ -215,7 +208,7 @@ fn typed_call(
         )),
         None => {
             let miss = miss.map(|(m, r)| cell_guard::Miss::Method(m, r));
-            emit_vtable_call(ctx, (idx, sig.unwrap()), ret_ty, argv, miss)
+            emit_vtable_call(ctx, (idx, sig), ret_ty, argv, miss)
         }
     }
 }

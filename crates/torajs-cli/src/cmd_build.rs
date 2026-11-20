@@ -13,7 +13,7 @@ use torajs_codegen::isa::{self, Arm64, X86_64Win64};
 use torajs_core::modules::test_patterns::TestPatterns;
 use torajs_link::format::{Elf64, ElfMachine, MachO, MachOCpu, ObjectFormat, Pe};
 use torajs_link::phase_timer::PhaseTimer;
-use torajs_target::{CapabilitySet, Format, Isa, Target, TargetError};
+use torajs_target::{CapabilitySet, Format, Isa, Os, Target, TargetError};
 use torajs_unit_build::back::glue::Glue;
 use torajs_unit_build::back::link_config::link_config;
 
@@ -44,6 +44,7 @@ pub(crate) fn run(args: &[String]) -> ExitCode {
     let mut input: Option<&str> = None;
     let mut output: Option<&str> = None;
     let mut no_strip = false;
+    let mut source_paths = false;
     let mut production = false;
     let mut target: Option<&str> = None;
     let mut cpu: Option<&str> = None;
@@ -77,6 +78,12 @@ pub(crate) fn run(args: &[String]) -> ExitCode {
             }
             "--production" => {
                 production = true;
+                i += 1;
+            }
+            // not in the help: `tr test` and `tr bench` run the build
+            // beside its sources
+            "--source-paths" => {
+                source_paths = true;
                 i += 1;
             }
             "--target" => match flag_value(args, &mut i, "a triple") {
@@ -150,9 +157,18 @@ pub(crate) fn run(args: &[String]) -> ExitCode {
         jsx: crate::jsx_base::jsx_base(crate::jsx_base::Command::Build { production }),
         test_patterns: &test_patterns,
         error_unit: crate::builtin_units::error_for(target),
+        paths_beside_executable: paths_beside_executable(source_paths, target.os()),
     };
     let out = (output, no_strip, image, deny);
     build_for(input, out, &front, (target, cpu))
+}
+
+/// Whether a build's `import.meta` paths sit beside the executable:
+/// not when the build is asked for its source files' paths, and only
+/// for a host whose executable's canonical path the runtime reads (a
+/// Windows or WebAssembly host answers none).
+fn paths_beside_executable(source_paths: bool, os: Os) -> bool {
+    !source_paths && matches!(os, Os::Darwin | Os::Linux)
 }
 
 /// The one place the instruction set and the format turn from values
@@ -264,4 +280,20 @@ fn build<F: ObjectFormat, I: isa::Complete + Glue>(
 
     std::mem::forget((ssa_module, bytes)); // the process exits next
     ExitCode::SUCCESS
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_a_unix_executable_places_its_paths_beside_itself() {
+        assert!(paths_beside_executable(false, Os::Darwin));
+        assert!(paths_beside_executable(false, Os::Linux));
+        assert!(!paths_beside_executable(true, Os::Darwin));
+        assert!(!paths_beside_executable(true, Os::Linux));
+        assert!(!paths_beside_executable(false, Os::Windows));
+        assert!(!paths_beside_executable(false, Os::Wasi));
+        assert!(!paths_beside_executable(false, Os::None));
+    }
 }

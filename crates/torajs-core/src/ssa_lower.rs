@@ -33,6 +33,8 @@ pub(crate) mod inline_push;
 pub(crate) mod prereserve_state;
 pub(crate) mod proofs;
 pub(crate) mod push_recv_hold;
+#[cfg(debug_assertions)]
+mod scalar_slot_check;
 
 use crate::ast::{Ast, ExprId};
 use crate::check::CheckArtifacts;
@@ -195,6 +197,8 @@ pub fn lower_with_arity(_ast: &Ast, artifacts: &CheckArtifacts, target: TargetFa
             target,
         )
     });
+    #[cfg(debug_assertions)]
+    scalar_slot_check::check(&module);
     face_check::instrument(&mut module);
     crate::boundary_census::finish(&mono.mono_ast, expr_types);
     module

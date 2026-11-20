@@ -25,6 +25,10 @@ pub struct Front<'a> {
     /// The `Error` hierarchy's unit tr carries for `target`, which a
     /// program links under `TORAJS_BUILTIN_UNITS=error`.
     pub error_unit: Option<&'static [u8]>,
+    /// Whether each module's `import.meta` paths sit beside the running
+    /// executable (an executable that outlives its sources) rather than
+    /// name the module's source file.
+    pub paths_beside_executable: bool,
 }
 
 /// Lower the entry file `input`, whose text is `src`. `deps`, when
@@ -155,14 +159,18 @@ fn check_program(
 }
 
 /// The imports of `ast` resolved, a `test` module among them reading
-/// `front`'s test patterns.
+/// `front`'s test patterns and each `import.meta` placing its paths as
+/// `front` says.
 fn resolve_imports(
     ast: &mut torajs_core::ast::Ast,
     base_dir: &std::path::Path,
     entry: Option<&std::path::Path>,
     front: &Front,
 ) -> Result<Vec<(std::path::PathBuf, Vec<u8>)>, String> {
+    let beside = front.paths_beside_executable;
     modules::test_patterns::with_test_patterns(front.test_patterns, || {
-        modules::resolve_imports(ast, base_dir, entry, front.conditions)
+        modules::import_meta::with_paths_beside_executable(beside, || {
+            modules::resolve_imports(ast, base_dir, entry, front.conditions)
+        })
     })
 }

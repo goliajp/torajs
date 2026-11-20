@@ -59,11 +59,12 @@ impl LowerCtx<'_> {
 
     /// Settle the arm `eid`, lowered to `val` and ending in `*block`,
     /// into a join slot of type `slot_ty`; `*block` and `cur_block`
-    /// answer the block the arm now ends in. A view arm joining a
-    /// `Str` slot becomes an owned `Str` (see the module doc), and the
-    /// answer's flag says the arm now holds a fresh reference of its
-    /// own. A view the arm minted is released once copied out; a
-    /// borrowed one stays with its owner.
+    /// answer the block the arm now ends in. An `any` arm joining a
+    /// scalar slot is decoded into it ([`Self::settle_scalar_slot`]).
+    /// A view arm joining a `Str` slot becomes an owned `Str` (see the
+    /// module doc), and the answer's flag says the arm now holds a
+    /// fresh reference of its own. A view the arm minted is released
+    /// once copied out; a borrowed one stays with its owner.
     pub(crate) fn settle_join_arm(
         &mut self,
         block: &mut BlockId,
@@ -72,6 +73,10 @@ impl LowerCtx<'_> {
         slot_ty: Type,
     ) -> (Operand, bool) {
         self.cur_block = *block;
+        if let Some(settled) = self.settle_scalar_slot(slot_ty, eid, val) {
+            *block = self.cur_block;
+            return (settled, false);
+        }
         if slot_ty != Type::Str || self.operand_ty(&val) != Type::Substr {
             return (val, false);
         }
@@ -110,7 +115,10 @@ impl LowerCtx<'_> {
     /// (`materialize_operand_gpr called on ... holding Fpr`), so
     /// `xs.length && xs[0]` (an i64 length beside an f64 element) was
     /// not a wrong answer but a compile error. A `Str` / `Substr`
-    /// pair settles at `Str` the same way ([`join_view_slot`]).
+    /// pair settles at `Str` the same way ([`join_view_slot`]). An
+    /// `any` rhs the checker typed `number` (an any-lane call) may
+    /// hold any number, so it settles at `f64` too rather than be
+    /// truncated into the lhs's `i64`.
     ///
     /// Answers the joined slot type plus the rhs converted into it,
     /// and whether that conversion minted the rhs a reference of its
@@ -125,6 +133,7 @@ impl LowerCtx<'_> {
         let b_ty = self.operand_ty(&b);
         let joined = match (slot_ty, b_ty) {
             (Type::I64, Type::F64) | (Type::F64, Type::I64) => Type::F64,
+            (Type::I64 | Type::F64, Type::Any) => Type::F64,
             _ => join_view_slot(slot_ty, b_ty),
         };
         let (b, minted) = self.coerce_arm_to_slot(right, b, joined);
