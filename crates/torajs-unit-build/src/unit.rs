@@ -81,6 +81,7 @@ pub fn compile_unit<I: Complete>(
         jsx: Default::default(),
         test_patterns: &Default::default(),
         error_unit: None,
+        paths_beside_executable: false,
     };
     // the injected hierarchy has no source: the program is empty, and
     // the class injection lands every class of it under the unit's spec

@@ -3,7 +3,7 @@
 const url: string = import.meta.url;
 const main: boolean = import.meta.main;
 const parts: string[] = [import.meta.dir, import.meta.file];
-console.log(url.startsWith("file://"), url.endsWith("/import-meta-002/main.ts"));
+console.log(url.startsWith("file://"), url.endsWith("/main.ts"));
 console.log(main, !main);
 console.log(parts.join("/") === import.meta.path, import.meta.filename === import.meta.path);
 console.log(import.meta.dirname.length === import.meta.dir.length);

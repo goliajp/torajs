@@ -125,7 +125,7 @@ fs_errno_code fs_errno_text fs_exists_sync fs_inspect_str fs_mkdir_sync fs_read_
 fs_readdir_sync fs_size_sync fs_unlink_sync fs_write_file_sync \
 function_subclass_alloc generic_tag_match genfn_ctor genfn_proto get_builtin_prototype global_ident_get \
 global_ident_typeof globalthis_object heap_nullish_check host_jobs_run_until_idle i64_to_str \
-immediate_clear immediate_set import_meta_url \
+immediate_clear immediate_set import_meta_dir import_meta_path import_meta_url \
 in_op_any_num instanceof_builtin_proto instanceof_class_any_tag instanceof_dynamic \
 instanceof_fn_value instanceof_generic_any instanceof_object_any io_putc_out io_sink_to_stderr \
 io_sink_to_stdout is_constructor is_promise is_undef_cell iter_close_abrupt iter_close_value \

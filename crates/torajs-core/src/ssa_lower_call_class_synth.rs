@@ -206,7 +206,9 @@ pub(crate) fn try_lower(
         }
         "__torajs_genfn_chain" => try_lower_genfn_chain(ctx, args),
         "__torajs_proto_chain_builtin" => proto::try_lower_proto_chain_builtin(ctx, args),
-        import_meta::URL => import_meta::try_lower(ctx, args),
+        n @ (import_meta::URL | import_meta::PATH | import_meta::DIR) => {
+            import_meta::try_lower(ctx, n, args)
+        }
         _ => None,
     }
 }

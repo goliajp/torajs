@@ -109,6 +109,7 @@ fn diff<I: Complete>(
         jsx: Default::default(),
         test_patterns: &Default::default(),
         error_unit: None,
+        paths_beside_executable: false,
     };
     let lower = || -> Result<Module, ExitCode> {
         let facts = crate::target_cpu::facts(I::FACTS, target, None).map_err(|e| {
