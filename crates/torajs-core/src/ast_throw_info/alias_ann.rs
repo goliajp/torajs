@@ -2,6 +2,7 @@
 //! and the annotation an alias chain ends at.
 
 use crate::ast::type_ann::nullish::strip_nullish;
+use crate::ast::type_ann::{alias, array};
 use crate::ast::{Ast, Stmt};
 
 /// The element annotation of the array annotation `ann` (`T[]`,
@@ -9,12 +10,8 @@ use crate::ast::{Ast, Stmt};
 /// type alias of one).
 pub(crate) fn elem_ann(ast: &Ast, ann: &str) -> Option<String> {
     let ann = unalias(ast, ann);
-    let elem = match ann.strip_suffix("[]") {
-        Some(e) => e,
-        None => (ann.strip_prefix("Array<"))
-            .or_else(|| ann.strip_prefix("ReadonlyArray<"))?
-            .strip_suffix('>')?,
-    };
+    let elem =
+        array::array_elem_spelled(ann).or_else(|| array::generic_args(ann, "ReadonlyArray"))?;
     Some(elem.trim().to_string())
 }
 
@@ -23,7 +20,7 @@ pub(crate) fn elem_ann(ast: &Ast, ann: &str) -> Option<String> {
 pub(crate) fn unalias<'a>(ast: &'a Ast, ann: &'a str) -> &'a str {
     let mut ann = strip_nullish(ann).trim();
     let mut seen: Vec<&str> = Vec::new();
-    while let Some(target) = alias_target(ast, ann)
+    while let Some(target) = alias_decl_target(ast, ann)
         && !seen.contains(&ann)
     {
         seen.push(ann);
@@ -34,7 +31,7 @@ pub(crate) fn unalias<'a>(ast: &'a Ast, ann: &'a str) -> &'a str {
 
 /// The annotation the non-generic type alias `name` stands for
 /// (`type L = T[]`).
-fn alias_target<'a>(ast: &'a Ast, name: &str) -> Option<&'a str> {
+fn alias_decl_target<'a>(ast: &'a Ast, name: &str) -> Option<&'a str> {
     if !(name.bytes()).all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'$') {
         return None;
     }
@@ -43,10 +40,7 @@ fn alias_target<'a>(ast: &'a Ast, name: &str) -> Option<&'a str> {
             name: n,
             type_params,
             fields,
-        } if n == name && type_params.is_empty() => match fields.as_slice() {
-            [(k, target)] if *k == "__alias__" => Some(target.as_str()),
-            _ => None,
-        },
+        } if n == name && type_params.is_empty() => alias::alias_target(fields),
         _ => None,
     })
 }

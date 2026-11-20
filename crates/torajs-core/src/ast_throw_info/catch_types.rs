@@ -33,6 +33,7 @@ use std::collections::HashMap;
 
 use super::Scan;
 use crate::ast::desugar_async_sm_walk::{visit_expr_children, visit_stmt_exprs};
+use crate::ast::type_ann::kw;
 use crate::ast::{Ast, Expr, ExprId, NameRead, Param, Stmt};
 use crate::ast_throw_info_fixpoint::{ThrowFacts, expand_called};
 use crate::check::Type;
@@ -257,7 +258,7 @@ fn suspends(ast: &Ast, body: &[Stmt]) -> bool {
 /// A type the typed binding checks by tag alone: a number, a boolean,
 /// or a declared non-generic class.
 fn admits(ast: &Ast, ann: &str) -> bool {
-    matches!(ann, "number" | "boolean")
+    matches!(ann, kw::NUMBER | kw::BOOLEAN)
         || (ast.class_parents.contains_key(ann) && !ann.contains('<'))
 }
 

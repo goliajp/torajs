@@ -10,6 +10,7 @@
 //! strands the TypeError past the caller's `try`.
 
 use super::Scan;
+use crate::ast::type_ann::fnsig;
 use crate::ast::{Ast, BinOp, Expr, ExprId, Stmt};
 use crate::check::Type;
 use std::collections::{HashMap, HashSet};
@@ -48,9 +49,7 @@ fn closure_ann(ann: Option<&str>) -> bool {
     let t = crate::ast::type_ann::nullish::nullish_marker(t)
         .map(|(_, r)| r)
         .unwrap_or(t);
-    t.starts_with("__cls(")
-        || t.starts_with("__mth(")
-        || (t.starts_with("__fn(") && t.contains("__rest("))
+    fnsig::is_cls(t) || fnsig::is_mth(t) || (fnsig::is_bare_fn(t) && fnsig::has_rest(t))
 }
 
 impl Scan<'_> {

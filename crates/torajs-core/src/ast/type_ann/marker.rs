@@ -36,6 +36,11 @@ pub(crate) fn is_inlobj(a: &str) -> bool {
     a.starts_with("__inlobj(")
 }
 
+/// Is `a` exactly the memberless object type literal `__inlobj()`?
+pub(crate) fn is_empty_inlobj(a: &str) -> bool {
+    a == "__inlobj()"
+}
+
 /// The member text of `__inlobj(f|g)`, still joined by `|`; no
 /// trimming.
 pub(crate) fn inlobj_body(a: &str) -> Option<&str> {
@@ -98,6 +103,9 @@ mod tests {
         assert_eq!(inlobj_body("__inlobj()"), Some(""));
         assert_eq!(inlobj_body("__inlobj(x:number"), None);
         assert_eq!(inlobj_body(" __inlobj()"), None);
+        assert!(is_empty_inlobj(&inlobj(&[])));
+        assert!(!is_empty_inlobj(&inlobj(&fields)));
+        assert!(!is_empty_inlobj("__inlobj( )"));
         assert!(is_union("__union(number|string)"));
         assert!(!is_union(" __union(number)"));
         assert!(!is_union("number|string"));
