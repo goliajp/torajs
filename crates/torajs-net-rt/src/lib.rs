@@ -74,7 +74,7 @@
 use core::sync::atomic::{AtomicPtr, Ordering};
 
 use torajs_anyvalue::nanbox::{AnyValue, as_void_ptr};
-use torajs_buffer::typedarray::{Kind, is_typedarray, kind_of, resolve};
+use torajs_buffer::typedarray::{Kind, is_typedarray, kind_of, resolve, resolve_for_write};
 use torajs_syscall::Errno;
 
 mod events;
@@ -144,12 +144,30 @@ pub(crate) fn errno_answer(e: Errno) -> f64 {
 ///
 /// # Safety
 /// `v` is a live AnyValue; the slice lives until user code runs.
-unsafe fn uint8_bytes<'a>(v: AnyValue) -> &'a mut [u8] {
+unsafe fn uint8_bytes<'a>(v: AnyValue) -> &'a [u8] {
+    if !is_typedarray(v) {
+        return &[];
+    }
+    let p = as_void_ptr(v);
+    match unsafe { (kind_of(p), resolve(p)) } {
+        (Kind::Uint8, Some((base, len))) if len > 0 => unsafe {
+            core::slice::from_raw_parts(base, len as usize)
+        },
+        _ => &[],
+    }
+}
+
+/// [`uint8_bytes`] for a caller about to store into them: a view over
+/// an immutable buffer holds none, so nothing is ever written there.
+///
+/// # Safety
+/// `v` is a live AnyValue; the slice lives until user code runs.
+unsafe fn uint8_bytes_mut<'a>(v: AnyValue) -> &'a mut [u8] {
     if !is_typedarray(v) {
         return &mut [];
     }
     let p = as_void_ptr(v);
-    match unsafe { (kind_of(p), resolve(p)) } {
+    match unsafe { (kind_of(p), resolve_for_write(p)) } {
         (Kind::Uint8, Some((base, len))) if len > 0 => unsafe {
             core::slice::from_raw_parts_mut(base, len as usize)
         },
@@ -292,14 +310,15 @@ pub unsafe extern "C" fn __torajs_net_next() -> *mut u8 {
 }
 
 /// Copy the body of the event taken last into `dst`, a `Uint8Array`
-/// the module made of its length.
+/// the module made of its length. A view over an immutable buffer
+/// takes none of them.
 ///
 /// # Safety
 /// `dst` is a live AnyValue.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn __torajs_net_body(dst: AnyValue) -> f64 {
     let body = core::mem::take(&mut registry().body);
-    let out = unsafe { uint8_bytes(dst) };
+    let out = unsafe { uint8_bytes_mut(dst) };
     let n = out.len().min(body.len());
     out[..n].copy_from_slice(&body[..n]);
     n as f64
