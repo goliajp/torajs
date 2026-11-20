@@ -4,6 +4,7 @@
 use crate::ast::desugar_generators_tdz_flag::class_flag::{
     class_flag_name, guard_class_references,
 };
+use crate::ast::type_ann::kw;
 use crate::ast::{Ast, Expr, ExprId, Stmt, keeps_type_early};
 use crate::modules::dyn_body::splits::{class_defines_inert, decl_of};
 use crate::modules::dyn_body::{Deferred, init_waits, splits_keeping};
@@ -98,7 +99,7 @@ fn flag_classes(
         .map(|(_, flag)| Stmt::LetDecl {
             mutable: true,
             name: flag.clone(),
-            type_ann: Some("boolean".into()),
+            type_ann: Some(kw::boolean()),
             init: ast.add_expr(Expr::Bool(false)),
             is_var: false,
         })

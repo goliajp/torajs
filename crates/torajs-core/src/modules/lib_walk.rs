@@ -6,6 +6,7 @@
 //! further load, or drop? Split out of `modules.rs` when the
 //! `export * from` arm arrived.
 
+use crate::ast::type_ann::kw;
 use crate::ast::{Ast, Stmt};
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::path::Path;
@@ -155,7 +156,7 @@ fn walk_value_stmt(
                 // to infer, and an unregistered binding would be a
                 // dead-zone copy) — the entry's own default binding
                 // is spelled the same way
-                let type_ann = alias.starts_with("__nsdefault_").then(|| "any".to_string());
+                let type_ann = alias.starts_with("__nsdefault_").then(kw::any);
                 injections.push(Stmt::LetDecl {
                     mutable: false,
                     name: alias.clone(),
