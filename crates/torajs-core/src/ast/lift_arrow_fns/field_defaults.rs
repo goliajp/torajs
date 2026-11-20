@@ -2,6 +2,7 @@
 //! object literal (`__new_C`), before the field initializers and the
 //! constructor run. Moved out of [`super`].
 
+use crate::ast::type_ann::{alias, array, kw};
 use crate::ast::{Ast, Expr, ExprId, PropKey, Stmt, mangle_key};
 
 /// Build a default-initializer Expr for a type annotation string. Used by
@@ -34,7 +35,7 @@ pub(crate) fn default_init_for_field(
     parent_fname: &PropKey,
     seen: &mut std::collections::HashSet<String>,
 ) -> ExprId {
-    if fty.ends_with("[]") {
+    if array::suffix_array_elem(fty).is_some() {
         if seen.is_empty() && !is_likely_typevar(fty.trim_end_matches("[]")) {
             let undef = format!("{}{fty}", crate::ast::UNDEF_SLOT_MARKER);
             return ast.add_expr(Expr::Ident(undef));
@@ -58,11 +59,10 @@ pub(crate) fn default_init_for_field(
         // instead of treating the alias as a struct shape — the
         // alias name resolves to T at the type level, never a
         // struct with one __alias__ field.
-        if sub_fields.len() == 1 && sub_fields[0].0 == "__alias__" {
-            let underlying = sub_fields[0].1.clone();
+        if let Some(underlying) = alias::alias_target(sub_fields) {
             return default_init_for_field(
                 ast,
-                &underlying,
+                underlying,
                 class_layouts,
                 alias_layouts,
                 prelude,
@@ -125,9 +125,9 @@ pub(crate) fn default_init_for_type(ann: &str) -> Expr {
     #[rustfmt::skip]
     fn ctor(name: &str) -> Expr { Expr::New { class_name: name.into(), args: vec![], type_args: vec![] } }
     match ann {
-        "number" => Expr::Number(0.0),
-        "string" => Expr::String(String::new().into()),
-        "boolean" => Expr::Bool(false),
+        kw::NUMBER => Expr::Number(0.0),
+        kw::STRING => Expr::String(String::new().into()),
+        kw::BOOLEAN => Expr::Bool(false),
         // JS's zero value for an untyped slot IS undefined — the old
         // Number(0.0) catch-all leaked `0` where bun answers
         // `undefined` (exhausted generator step values, async
@@ -138,9 +138,9 @@ pub(crate) fn default_init_for_type(ann: &str) -> Expr {
         // `0` — so a function promising nothing was caught returning a
         // number ("expects Promise(Void), got Promise(Number)") and
         // could not be written at all.
-        "any" | "void" | "undefined" => Expr::Ident("undefined".into()),
+        kw::ANY | kw::VOID | kw::UNDEFINED => Expr::Ident("undefined".into()),
         // T[] / a nullish T — typed zero / null (M5.2 inheritance follow-up).
-        _ if ann.ends_with("[]") => Expr::Array(Vec::new()),
+        _ if array::suffix_array_elem(ann).is_some() => Expr::Array(Vec::new()),
         // V3-05 — a nullish field's seed (`nullish_seed`).
         _ if crate::ast::type_ann::nullish::nullish_inner(ann).is_some() => nullish_seed(ann),
         // class W { m: Map<K,V>; } default → `new Map()` so SSA-lower intercepts

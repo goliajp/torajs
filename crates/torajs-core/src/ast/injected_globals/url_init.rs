@@ -41,6 +41,7 @@
 use std::collections::HashMap;
 
 use super::super::{Ast, BinOp, Expr, ExprId, PropKey};
+use crate::ast::type_ann::kw;
 use crate::check::Type;
 use crate::ssa_lower_call_class_synth::url as kernels;
 
@@ -273,7 +274,7 @@ pub(super) fn rewrite(
     match init {
         Init::Pairs => kernel_call(ast, types, kernels::FORM_PAIRS, arg),
         Init::Dynamic => {
-            let ty_ann = "any".to_string();
+            let ty_ann = kw::any();
             let arg = ast.add_expr(Expr::As { expr: arg, ty_ann });
             types.insert(arg, Type::Any);
             let callee = ast.add_expr(Expr::Ident(INIT_FN.to_string()));

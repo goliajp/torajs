@@ -5,6 +5,7 @@
 //! spliced; this one answers *what one of them is made of*.
 
 use super::cause::build_options_param;
+use crate::ast::type_ann::kw;
 use crate::ast::{Ast, ClassCtor, ClassMethod, Expr, Param, Stmt, Visibility};
 
 /// The runtime kernel that is the root ctor's whole body
@@ -37,7 +38,7 @@ pub(super) fn build_error_class(ast: &mut Ast) -> Stmt {
         params: vec![
             Param {
                 name: "__bi_message".to_string(),
-                type_ann: Some("any".to_string()),
+                type_ann: Some(kw::any()),
                 default: Some(msg_default),
                 is_rest: false,
             },
@@ -62,11 +63,11 @@ pub(super) fn build_error_class(ast: &mut Ast) -> Stmt {
         type_params: Vec::new(),
         params: vec![Param {
             name: "__bi_x".to_string(),
-            type_ann: Some("any".to_string()),
+            type_ann: Some(kw::any()),
             default: None,
             is_rest: false,
         }],
-        return_type: Some("boolean".to_string()),
+        return_type: Some(kw::boolean()),
         body: vec![Stmt::Return(Some(probe_call))],
         is_abstract: false,
         visibility: Visibility::Public,
@@ -82,9 +83,9 @@ pub(super) fn build_error_class(ast: &mut Ast) -> Stmt {
         parent: None,
         is_abstract: false,
         fields: vec![
-            ("message".into(), "string".to_string()),
-            ("name".into(), "string".to_string()),
-            ("stack".into(), "string".to_string()),
+            ("message".into(), kw::string()),
+            ("name".into(), kw::string()),
+            ("stack".into(), kw::string()),
         ],
         static_init: Vec::new(),
         ctor: Some(ctor),
@@ -127,7 +128,7 @@ pub(super) fn build_error_subclass(ast: &mut Ast, sub_name: &str) -> Stmt {
         params: vec![
             Param {
                 name: "__bi_message".to_string(),
-                type_ann: Some("any".to_string()),
+                type_ann: Some(kw::any()),
                 default: Some(msg_default),
                 is_rest: false,
             },

@@ -33,6 +33,7 @@ use std::collections::{HashMap, HashSet};
 
 use super::super::desugar_with::walk::{expr_children, stmt_children_ref};
 use super::super::{Ast, Expr, ExprId, Stmt};
+use crate::ast::type_ann::kw;
 
 /// The attributes the native cell carries.
 const ATTRIBUTES: [&str; 7] = [
@@ -187,7 +188,7 @@ impl<'a> Uses<'a> {
 
 /// A binding with no annotation, or `any`.
 fn untyped(ann: &Option<String>) -> bool {
-    ann.as_deref().is_none_or(|a| a == "any")
+    ann.as_deref().is_none_or(kw::is_any)
 }
 
 #[cfg(test)]
