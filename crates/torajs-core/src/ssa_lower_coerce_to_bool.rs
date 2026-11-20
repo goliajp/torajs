@@ -14,11 +14,15 @@ impl LowerCtx<'_> {
     /// of `slot_ty` the checker sized while the lowering answered `any`
     /// (an any-lane call of a method typed `boolean`). The box's bits
     /// are not the slot's encoding: `false` / `true` box as 6 / 7, which
-    /// every reader of a `boolean` slot takes as true. A `boolean` slot
-    /// takes the value through ToBoolean, which answers a boxed boolean
-    /// unchanged. The box's own stake is released, the slot holding a
-    /// Copy scalar. `None` when the pairing needs nothing; a value whose
-    /// SSA type already matches costs a type comparison and no code.
+    /// every reader of a `boolean` slot takes as true, and a number's
+    /// box is tagged. A `boolean` slot takes the value through
+    /// ToBoolean, which answers a boxed boolean unchanged. An `f64` slot
+    /// decodes a boxed number inline and keeps `undefined` as its own
+    /// sentinel: neither a join nor an array element is a ToNumber site,
+    /// so the value is kept rather than converted. The box's own stake
+    /// is released, the slot holding a Copy scalar. `None` when the
+    /// pairing needs nothing; a value whose SSA type already matches
+    /// costs a type comparison and no code.
     pub(crate) fn settle_scalar_slot(
         &mut self,
         slot_ty: Type,
@@ -30,6 +34,7 @@ impl LowerCtx<'_> {
         }
         let settled = match slot_ty {
             Type::Bool => self.coerce_to_bool(v),
+            Type::F64 => crate::ssa_lower_anyv_number::to_f64_slot(self, v),
             _ => return None,
         };
         crate::boundary_census::note_ty("C7", self.f.name.as_str(), Some(eid), slot_ty);

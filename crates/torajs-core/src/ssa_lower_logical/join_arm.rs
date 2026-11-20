@@ -115,7 +115,10 @@ impl LowerCtx<'_> {
     /// (`materialize_operand_gpr called on ... holding Fpr`), so
     /// `xs.length && xs[0]` (an i64 length beside an f64 element) was
     /// not a wrong answer but a compile error. A `Str` / `Substr`
-    /// pair settles at `Str` the same way ([`join_view_slot`]).
+    /// pair settles at `Str` the same way ([`join_view_slot`]). An
+    /// `any` rhs the checker typed `number` (an any-lane call) may
+    /// hold any number, so it settles at `f64` too rather than be
+    /// truncated into the lhs's `i64`.
     ///
     /// Answers the joined slot type plus the rhs converted into it,
     /// and whether that conversion minted the rhs a reference of its
@@ -130,6 +133,7 @@ impl LowerCtx<'_> {
         let b_ty = self.operand_ty(&b);
         let joined = match (slot_ty, b_ty) {
             (Type::I64, Type::F64) | (Type::F64, Type::I64) => Type::F64,
+            (Type::I64 | Type::F64, Type::Any) => Type::F64,
             _ => join_view_slot(slot_ty, b_ty),
         };
         let (b, minted) = self.coerce_arm_to_slot(right, b, joined);

@@ -1,0 +1,20 @@
+class C { v: number = 0; nn(): number { return 41 + this.v; } nf(): number { return 41.5 + this.v; } nz(): number { return this.v; } }
+const c = new C();
+const tn = c.nn; const tf = c.nf; const tz = c.nz;
+let one = 1;
+let half = 0.5;
+let zero = 0;
+console.log(one && tn.call(c));
+console.log(one && tf.call(c));
+console.log(half && tf.call(c));
+console.log(zero || tf.call(c));
+console.log(one && tz.call(c), zero || tz.call(c));
+const r = one && tf.call(c);
+console.log(r + 1, typeof r, r > 41);
+if (one && tz.call(c)) console.log("yes"); else console.log("no");
+const xs = [one, tn.call(c)];
+console.log(xs[1], xs);
+const ys = [half, tf.call(c)];
+console.log(ys[1], ys);
+const zs = [one, tf.call(c)];
+console.log(zs[1], zs);
