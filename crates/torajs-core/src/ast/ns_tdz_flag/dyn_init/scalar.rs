@@ -32,6 +32,7 @@ use crate::ast::closure_tdz_flag::var_flag::{
     incr_from_sentinel, read_through, set_flag, set_on_write,
 };
 use crate::ast::desugar_generators_tdz_flag::Site;
+use crate::ast::type_ann::kw;
 use crate::ast::{Ast, Expr, ExprId, Stmt, UNDEF_SLOT_MARKER};
 
 use super::flag_name::FlagNames;
@@ -76,8 +77,8 @@ pub(super) fn scalar_vars(ast: &Ast) -> HashMap<String, Kind> {
         .filter_map(|s| match s {
             Stmt::LetDecl { name, type_ann, .. } if ast.deferred_var(name) => {
                 let kind = match type_ann.as_deref() {
-                    Some("number") => Kind::Num,
-                    Some("boolean") => Kind::Bool,
+                    Some(kw::NUMBER) => Kind::Num,
+                    Some(kw::BOOLEAN) => Kind::Bool,
                     _ if !on_ns(name) => return None,
                     _ => Kind::Cell,
                 };
@@ -140,7 +141,7 @@ pub(super) fn head(ast: &mut Ast, plan: &Plan) -> Option<Stmt> {
     Some(Stmt::LetDecl {
         mutable: true,
         name: flag.clone(),
-        type_ann: Some("boolean".into()),
+        type_ann: Some(kw::boolean()),
         init,
         is_var: false,
     })

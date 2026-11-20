@@ -34,6 +34,7 @@ pub use dyn_init::{flag_dyn_init_tdz, is_dyn_init_raise_fn};
 
 use super::closure_tdz_flag::{at, at_mut, flat_paths, wrap};
 use super::{Ast, Expr, ExprId, Stmt};
+use crate::ast::type_ann::kw;
 
 /// The flag's spelling: this prefix plus the binding's own name. The
 /// lowering finds a field's flag by this spelling among the promoted
@@ -153,7 +154,7 @@ fn flag_decl(ast: &mut Ast, local: &str) -> Stmt {
     Stmt::LetDecl {
         mutable: true,
         name: format!("{NS_INIT_FLAG_PREFIX}{local}"),
-        type_ann: Some("boolean".into()),
+        type_ann: Some(kw::boolean()),
         init: ast.add_expr(Expr::Bool(false)),
         is_var: false,
     }

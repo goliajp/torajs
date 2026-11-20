@@ -24,6 +24,7 @@
 
 use super::desugar_with::walk::{expr_children, stmt_children_ref, stmt_exprs};
 use super::{Ast, Expr, ExprId, Param, Stmt};
+use crate::ast::type_ann::{kw, marker};
 
 mod fn_expr;
 use fn_expr::bind_fn_expr_new_target;
@@ -35,7 +36,7 @@ pub(crate) const NEW_TARGET: &str = "__new_target";
 fn hidden(name: &str) -> Param {
     Param {
         name: name.into(),
-        type_ann: Some("any".into()),
+        type_ann: Some(kw::any()),
         default: None,
         is_rest: false,
     }
@@ -204,7 +205,7 @@ pub fn synthesize_new_target_ctor_faces(ast: &mut Ast) {
         let call = ast.add_expr(Expr::Call { callee, args });
         let mut face_params = vec![Param {
             name: "__env".into(),
-            type_ann: Some("__env()".into()),
+            type_ann: Some(marker::env(&[])),
             default: None,
             is_rest: false,
         }];
@@ -216,9 +217,9 @@ pub fn synthesize_new_target_ctor_faces(ast: &mut Ast) {
         // the typed slot's zero.
         face_params.extend(params.into_iter().enumerate().map(|(i, p)| Param {
             type_ann: if reads_args && i >= 2 {
-                Some("any".into())
+                Some(kw::any())
             } else {
-                p.type_ann.or_else(|| Some("any".into()))
+                p.type_ann.or_else(|| Some(kw::any()))
             },
             default: None,
             ..p

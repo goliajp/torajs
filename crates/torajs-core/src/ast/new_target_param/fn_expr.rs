@@ -2,6 +2,7 @@
 //! read `new.target` (split out of the parent).
 
 use super::{NEW_TARGET, collect_stmts};
+use crate::ast::type_ann::kw;
 use crate::ast::{Ast, Expr, ExprId, Stmt};
 
 /// Knife 2 — a function EXPRESSION reading `new.target`. Its closure
@@ -46,7 +47,7 @@ pub(crate) fn bind_fn_expr_reads(ast: &mut Ast, eid: ExprId) {
             Stmt::LetDecl {
                 mutable: false,
                 name: NEW_TARGET.into(),
-                type_ann: Some("any".into()),
+                type_ann: Some(kw::any()),
                 init: undef,
                 is_var: false,
             },

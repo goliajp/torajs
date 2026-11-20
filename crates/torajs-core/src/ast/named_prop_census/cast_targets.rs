@@ -19,6 +19,7 @@
 
 use std::collections::{HashMap, HashSet};
 
+use crate::ast::type_ann::kw;
 use crate::ast::{Ast, Expr, ExprId, Param, PropKey, Stmt};
 use crate::check::{GenericAliasMap, Type};
 use crate::check_type_ann::{resolve_type_ann_decl, resolve_type_ann_field};
@@ -396,17 +397,17 @@ impl<'a> Census<'a> {
 fn holds_no_layout(ann: &str) -> bool {
     matches!(
         ann.trim().trim_end_matches("[]"),
-        "number"
-            | "string"
-            | "boolean"
-            | "bigint"
-            | "symbol"
-            | "any"
-            | "unknown"
-            | "never"
-            | "void"
-            | "undefined"
-            | "null"
+        kw::NUMBER
+            | kw::STRING
+            | kw::BOOLEAN
+            | kw::BIGINT
+            | kw::SYMBOL
+            | kw::ANY
+            | kw::UNKNOWN
+            | kw::NEVER
+            | kw::VOID
+            | kw::UNDEFINED
+            | kw::NULL
     )
 }
 

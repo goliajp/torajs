@@ -15,6 +15,7 @@
 use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
 
+use crate::ast::type_ann::kw;
 use crate::ast::{Ast, BinOp, Expr, ExprId, PropKey, Stmt, UnaryOp};
 use crate::check::{Lit, StructFields, Type};
 
@@ -46,7 +47,7 @@ impl Layout<'_> {
                     .rev()
                     .find(|(k, _)| is(k))
                     .map(|(_, ann)| match ann.trim() {
-                        "number" => Num::Number,
+                        kw::NUMBER => Num::Number,
                         a if crate::ast::type_ann::absent::is_optional_number_ann(a) => {
                             Num::NumberOrUndefined
                         }
