@@ -1,0 +1,17 @@
+getPrototypeOf threw TypeError
+isFrozen true
+isSealed true
+isExtensible false
+freeze undefined
+seal undefined
+preventExtensions undefined
+getOwnPropertySymbols threw TypeError
+fromEntries threw TypeError
+Reflect.isExtensible threw TypeError
+stringify undefined
+create threw TypeError
+getOwnPropertyNames threw TypeError
+getOwnPropertyDescriptors threw TypeError
+Reflect.ownKeys threw TypeError
+Reflect.getPrototypeOf threw TypeError
+true {"a":1} 1

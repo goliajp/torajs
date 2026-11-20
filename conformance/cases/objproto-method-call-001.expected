@@ -1,0 +1,16 @@
+[object Array]
+[object Null] [object Number]
+true false
+true
+true true
+true
+threw TypeError
+string
+true true
+true 1,2
+[object Array]
+own
+[object Array]
+true
+2
+2

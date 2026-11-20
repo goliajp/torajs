@@ -1,0 +1,21 @@
+string index module let true
+string index number param true
+string index function return true
+string index object field true
+string index push true
+globalThis number param true
+call module let true
+call number param true
+destructured number param true
+optional call module let true
+optional call number param true
+optional Math call number param true
+Math alias number param true
+Math alias object field true
+optional read module let 1.5
+optional read function return 1.5
+optional index number param true
+member increment module let 1.5 2.5
+member increment number param 2.5 3.5
+member increment function return 3.5
+member increment object field 4.5

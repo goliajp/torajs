@@ -73,6 +73,14 @@ fn non_any_recv_admitted(ctx: &LowerCtx<'_>, callee: ExprId, obj: &ExprId, name:
         && matches!(ctx.expr_types.get(obj), Some(crate::check::Type::Object(_)))
         && matches!(ctx.ast.get_expr(*obj), Expr::Ident(n)
             if crate::ssa_lower_member_builtin_namespace::proto_method_tag(n).is_some());
+    // the same surfaces on a built-in method reached through the
+    // prototype chain (`Int32Array.from.call(C, xs)`,
+    // `({}).toString.call(x)`, `Object.hasOwnProperty.call(o, k)`):
+    // the read lowers to a runtime any cell. A constructor name still
+    // denotes the built-in only while it types `Object(_)`, as for
+    // `builtin_ctor_fn`. Checker mirror: route_fn_value's
+    // `is_inherited_method_read`.
+    let inherited_method = is_fn_surface && inherited_method_read(ctx, *obj);
     // Cluster #4 (test262) — a CONCRETE receiver whose member
     // read types Any: the per-family member tables' catch-all
     // answered the read (`arr.hasOwnProperty` / `fn.caller` /
@@ -174,12 +182,24 @@ fn non_any_recv_admitted(ctx: &LowerCtx<'_>, callee: ExprId, obj: &ExprId, name:
         || builtin_mv
         || ns_static_fn
         || builtin_ctor_fn
+        || inherited_method
         || any_member_read
         || shadowed_builtin
         || patched_ns_static
         || detached_method
         || class_method_value
         || any_elem_method
+}
+
+fn inherited_method_read(ctx: &LowerCtx<'_>, obj: ExprId) -> bool {
+    use super::inherited;
+    if let Some((ns, _)) = inherited::ctor_read(ctx.ast, obj)
+        && matches!(ctx.expr_types.get(&ns), Some(crate::check::Type::Object(_)))
+    {
+        return true;
+    }
+    inherited::object_read(ctx.ast, obj)
+        .is_some_and(|(base, m)| inherited::object_lacks(ctx.expr_types.get(&base), m))
 }
 
 /// Whether `e`, a chain of property and element reads, starts at a

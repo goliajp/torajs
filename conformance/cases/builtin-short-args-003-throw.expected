@@ -1,0 +1,4 @@
+assign threw TypeError true
+Array.from threw TypeError true
+defineProperties threw TypeError true
+2 2 0

@@ -1,0 +1,21 @@
+{
+  value: 7,
+  writable: true,
+  enumerable: true,
+  configurable: true,
+}
+Reflect.setPrototypeOf threw TypeError
+defineProperty threw TypeError
+Reflect.defineProperty threw TypeError
+Reflect.set true true undefined
+Reflect.apply threw TypeError
+Reflect.get 7
+{
+  value: 7,
+  writable: true,
+  enumerable: true,
+  configurable: true,
+}
+Reflect.deleteProperty true x
+Reflect.construct threw TypeError
+construct with args 3

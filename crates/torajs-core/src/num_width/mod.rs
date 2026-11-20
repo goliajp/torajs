@@ -59,6 +59,7 @@ mod hidden_any_sources;
 pub(crate) mod hof_receivers;
 mod idle_bodies;
 mod json_seed;
+mod keyless_calls;
 mod lattice;
 mod let_names;
 mod magnitude;

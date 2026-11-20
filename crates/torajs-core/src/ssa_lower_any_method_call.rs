@@ -25,6 +25,7 @@
 
 mod admit;
 mod argv;
+pub(crate) mod inherited;
 
 pub(crate) use admit::claims;
 pub(crate) use argv::{call_operands_by_name, lower_any_slot, pack_any_argv, pack_any_argv_padded};

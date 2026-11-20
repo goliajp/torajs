@@ -266,12 +266,16 @@ export class IncomingMessage extends Readable {
   get headers(): Record<string, any> {
     const got = this.__headers;
     if (got !== null) return got;
+    // only an own entry counts as seen: a header may be named after an
+    // Object.prototype member. A `__proto__` name reaches the prototype
+    // setter, which ignores its string value, so it is dropped as Node
+    // drops it
     const dst: Record<string, any> = {};
     const raw = this.rawHeaders;
     for (let i = 0; i + 1 < raw.length; i += 2) {
       const key = raw[i].toLowerCase();
       const value = raw[i + 1];
-      const had = dst[key];
+      const had = Object.hasOwn(dst, key) ? dst[key] : undefined;
       if (had === undefined) {
         if (key === "set-cookie") dst[key] = [value];
         else dst[key] = value;
@@ -294,7 +298,8 @@ export class IncomingMessage extends Readable {
   get headersDistinct(): Record<string, string[]> {
     const got = this.__headersDistinct;
     if (got !== null) return got;
-    const dst: Record<string, string[]> = {};
+    // a null-prototype object as in Node, where `__proto__` is an own key
+    const dst: Record<string, string[]> = Object.create(null);
     const raw = this.rawHeaders;
     for (let i = 0; i + 1 < raw.length; i += 2) {
       const key = raw[i].toLowerCase();

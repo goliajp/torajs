@@ -230,6 +230,7 @@ pub fn run_ast_desugar_pipeline(ast: &mut ast::Ast) -> Result<(), ()> {
         return Err(());
     }
     ast::apply_default_args(ast);
+    ast::apply_builtin_short_args(ast);
     // After the arguments/default passes (their side-tables gate the
     // wrap), before the static expanders (whose declined spread
     // shapes it takes) — see the pass's module doc.

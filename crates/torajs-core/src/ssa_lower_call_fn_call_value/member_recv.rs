@@ -97,6 +97,9 @@ pub(super) fn lower_member_receiver(
             sig,
             rest,
         )),
+        // a read the any-method lane's admission should have claimed
+        // (see its `inherited_method` and siblings) lands here: some
+        // admitted shape is missing there, not here
         _ => None,
     };
     if t_fresh {

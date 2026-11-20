@@ -1,0 +1,18 @@
+headers constructor "hc"
+headers __proto__ absent
+headers tostring "ht"
+headers hasownproperty "hh"
+headers valueof "hv"
+headers x-a "a1, a2"
+headers set-cookie ["s1","s2"]
+headers keys ["constructor","hasownproperty","set-cookie","tostring","valueof","x-a"]
+headers proto true
+distinct constructor ["hc"]
+distinct __proto__ ["hp"]
+distinct tostring ["ht"]
+distinct hasownproperty ["hh"]
+distinct valueof ["hv"]
+distinct x-a ["a1","a2"]
+distinct set-cookie ["s1","s2"]
+distinct keys ["__proto__","constructor","hasownproperty","set-cookie","tostring","valueof","x-a"]
+distinct proto false
