@@ -14,6 +14,7 @@ use crate::ast::Ast;
 use crate::ast::clone_body::BodyCloner;
 use crate::ast::expr::{Expr, Param};
 use crate::ast::stmt::Stmt;
+use crate::ast::type_ann::kw;
 use crate::ast::type_ann::nullish::strip_nullish;
 use crate::ast_closure_param_tag_retag::push_child_stmts_mut;
 
@@ -55,7 +56,7 @@ fn erase_params(ast: &Ast, params: &mut [Param]) {
             ast.class_parents
                 .contains_key(strip_nullish(a.trim()).trim())
         }) {
-            p.type_ann = Some("any".to_string());
+            p.type_ann = Some(kw::any());
         }
     }
 }

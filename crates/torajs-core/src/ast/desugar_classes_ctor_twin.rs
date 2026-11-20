@@ -11,6 +11,7 @@ use super::clone_body::BodyCloner;
 use super::desugar_classes_generic_twin::{neutralize_clone, restore_dynamic_calls};
 use super::expr::{Expr, Param};
 use super::stmt::Stmt;
+use crate::ast::type_ann::kw;
 use crate::check_pipeline::TypeAliasTables;
 
 /// 405-01 face 2 — the receiver-polymorphic CTOR twin
@@ -62,14 +63,14 @@ pub(in crate::ast) fn mint_ctor_generic_twin(
     for head in ["__this", "__new_target"] {
         params.push(Param {
             name: head.into(),
-            type_ann: Some("any".into()),
+            type_ann: Some(kw::any()),
             default: None,
             is_rest: false,
         });
     }
     params.extend(user_params.iter().map(|p| Param {
         name: p.name.clone(),
-        type_ann: Some(if p.is_rest { "any[]" } else { "any" }.to_string()),
+        type_ann: Some(if p.is_rest { kw::ANY_ARRAY } else { kw::ANY }.to_string()),
         default: p.default.map(|d| cloner.clone_expr(d)),
         is_rest: p.is_rest,
     }));
@@ -90,7 +91,7 @@ pub(in crate::ast) fn mint_ctor_generic_twin(
         Stmt::LetDecl {
             mutable: false,
             name: "__this_in".into(),
-            type_ann: Some("any".into()),
+            type_ann: Some(kw::any()),
             init: recv,
             is_var: false,
         },
@@ -100,7 +101,7 @@ pub(in crate::ast) fn mint_ctor_generic_twin(
         name: format!("__ctorany_{cname}"),
         type_params: Vec::new(),
         params,
-        return_type: Some("any".into()),
+        return_type: Some(kw::any()),
         body: cloned_body,
         is_generator: false,
         span: crate::lexer::Span { start: 0, end: 0 },

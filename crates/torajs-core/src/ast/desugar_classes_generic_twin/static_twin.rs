@@ -7,6 +7,7 @@ use crate::ast::clone_body::BodyCloner;
 use crate::ast::desugar_classes_ctor_twin::has_lossy_param;
 use crate::ast::expr::{Expr, Param};
 use crate::ast::stmt::Stmt;
+use crate::ast::type_ann::kw;
 use crate::ast::{PropKey, mangle_key};
 use crate::check_pipeline::TypeAliasTables;
 
@@ -90,7 +91,7 @@ pub(in crate::ast) fn mint_static_generic_twin(
     let mut cloned_params: Vec<Param> = Vec::with_capacity(params.len() + 1);
     cloned_params.push(Param {
         name: "__this".into(),
-        type_ann: Some("any".into()),
+        type_ann: Some(kw::any()),
         default: None,
         is_rest: false,
     });
@@ -100,7 +101,7 @@ pub(in crate::ast) fn mint_static_generic_twin(
             .zip(cloned_defaults)
             .map(|(p, default)| Param {
                 name: p.name.clone(),
-                type_ann: Some(if p.is_rest { "any[]" } else { "any" }.to_string()),
+                type_ann: Some(if p.is_rest { kw::ANY_ARRAY } else { kw::ANY }.to_string()),
                 default,
                 is_rest: p.is_rest,
             }),
@@ -118,7 +119,7 @@ pub(in crate::ast) fn mint_static_generic_twin(
         name: twin_name,
         type_params: type_params.to_vec(),
         params: cloned_params,
-        return_type: Some("any".to_string()),
+        return_type: Some(kw::any()),
         body: cloned_body,
         is_generator: false,
         span,

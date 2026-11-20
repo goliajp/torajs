@@ -41,6 +41,7 @@ use super::super_collect_prop::{
     SUPER_BASE_MARKER, SuperPropSite, SuperPropSites, collect_superprop_in_expr,
 };
 use super::{Ast, BinOp, ClassCtor, Expr, ExprId, Stmt, UnaryOp};
+use crate::ast::type_ann::kw;
 use order::{binds, parser_site, unbound_roots};
 use std::collections::HashSet;
 use std::ops::Range;
@@ -185,7 +186,7 @@ fn install_flag(
         Stmt::LetDecl {
             mutable: true,
             name: FLAG.into(),
-            type_ann: Some("boolean".into()),
+            type_ann: Some(kw::boolean()),
             init,
             is_var: false,
         },

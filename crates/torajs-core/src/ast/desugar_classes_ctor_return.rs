@@ -12,6 +12,7 @@
 use super::desugar_classes_super::ClassIndexEntry;
 use super::{Ast, Expr, ExprId, Param, Stmt};
 use crate::ast::PropKey;
+use crate::ast::type_ann::kw;
 
 /// Seed on the classes whose own ctor body carries a value return,
 /// then spread DOWN first and only afterwards UP.
@@ -113,20 +114,20 @@ pub(super) fn factory_relays_answer(ast: &Ast, cname: &str, has_ctor: bool) -> b
 /// lockstep with the seeding one below, for no added answer.
 pub(super) fn reshape_ctor(ast: &mut Ast, params: &mut [Param], body: &mut Vec<Stmt>) -> String {
     params[0].name = "__this_in".into();
-    params[0].type_ann = Some("any".into());
+    params[0].type_ann = Some(kw::any());
     let init = ast.add_expr(Expr::Ident("__this_in".into()));
     body.insert(
         0,
         Stmt::LetDecl {
             mutable: true,
             name: "__this".into(),
-            type_ann: Some("any".into()),
+            type_ann: Some(kw::any()),
             init,
             is_var: false,
         },
     );
     answering_frame(ast, body, 1);
-    "any".to_string()
+    kw::any()
 }
 
 /// The two pieces of the answering shape that do not depend on how the
@@ -150,7 +151,7 @@ pub(super) fn answering_frame(ast: &mut Ast, body: &mut Vec<Stmt>, at: usize) {
         Stmt::LetDecl {
             mutable: true,
             name: "__sup".into(),
-            type_ann: Some("any".into()),
+            type_ann: Some(kw::any()),
             init: undef,
             is_var: false,
         },

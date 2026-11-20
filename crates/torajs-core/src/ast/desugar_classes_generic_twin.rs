@@ -32,6 +32,7 @@ use super::clone_body::BodyCloner;
 use super::desugar_classes_ctor_twin::has_lossy_param;
 use super::expr::{Expr, Param};
 use super::stmt::Stmt;
+use crate::ast::type_ann::kw;
 use crate::check_pipeline::TypeAliasTables;
 
 mod deferred;
@@ -75,7 +76,7 @@ pub(in crate::ast) fn mint_generic_twin(
         .iter()
         .map(|p| Param {
             name: p.name.clone(),
-            type_ann: Some(if p.is_rest { "any[]" } else { "any" }.to_string()),
+            type_ann: Some(if p.is_rest { kw::ANY_ARRAY } else { kw::ANY }.to_string()),
             // an `any` slot binds an absent argument as undefined by
             // itself; dropping the optional's implicit default keeps an
             // arguments-reading twin on the argv face, which refuses
@@ -131,7 +132,7 @@ pub(in crate::ast) fn mint_generic_twin(
         name: twin_name,
         type_params: type_params.to_vec(),
         params: cloned_params,
-        return_type: Some("any".to_string()),
+        return_type: Some(kw::any()),
         body: cloned_body,
         is_generator: false,
         span,

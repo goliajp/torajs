@@ -9,6 +9,7 @@
 //! still evaluated) packs its arguments first ([`rewrite_packed_site`]).
 
 use super::is_typedarray_ctor;
+use crate::ast::type_ann::kw;
 use crate::ast::{Ast, BinOp, Expr, ExprId, Param, Stmt};
 
 /// The ctor-side one-argument `super(v)` semantics kernel — `new
@@ -53,7 +54,7 @@ fn exotic_super_zero_is_noop(parent: &str) -> bool {
 fn as_any(ast: &mut Ast, expr: ExprId) -> ExprId {
     ast.add_expr(Expr::As {
         expr,
-        ty_ann: "any".to_string(),
+        ty_ann: kw::any(),
     })
 }
 
@@ -169,8 +170,11 @@ fn rewrite_packed_site(ast: &mut Ast, cname: &str, p: &str, eid: ExprId, args: &
         is_rest: false,
     };
     let callee = ast.add_expr(Expr::ArrowFn {
-        params: vec![param(PACKED_THIS, "any"), param(PACKED_ARGS, "any[]")],
-        return_type: Some("any".to_string()),
+        params: vec![
+            param(PACKED_THIS, kw::ANY),
+            param(PACKED_ARGS, kw::ANY_ARRAY),
+        ],
+        return_type: Some(kw::any()),
         body: vec![Stmt::Return(Some(body))],
     });
     let this = ast.add_expr(Expr::This);

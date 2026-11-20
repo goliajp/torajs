@@ -18,6 +18,7 @@
 //! call that starts a derived constructor, never shows its seed: it
 //! keeps the zero, and its reads stay a plain load.
 
+use crate::ast::type_ann::kw;
 use std::collections::{HashMap, HashSet};
 
 use crate::ast::fresh_this::{fresh_this_writes, mentions_this};
@@ -73,8 +74,8 @@ pub(crate) fn seed_unwritten_fields_undefined(ast: &mut Ast) {
                     continue;
                 };
                 let zero = match (ann.as_str(), ast.get_expr(*e)) {
-                    ("number", Expr::Number(n)) if *n == 0.0 => "number",
-                    ("string", Expr::String(s)) if s.is_empty() => "string",
+                    (kw::NUMBER, Expr::Number(n)) if *n == 0.0 => kw::NUMBER,
+                    (kw::STRING, Expr::String(s)) if s.is_empty() => kw::STRING,
                     _ => continue,
                 };
                 if !written.contains(k.lossy().as_ref()) && !error_fields.contains(&k) {

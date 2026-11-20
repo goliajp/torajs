@@ -36,6 +36,7 @@ use super::desugar_classes_builtin_heritage_rest::{
 use super::desugar_classes_super::ClassIndexEntry;
 use super::super_collect::collect_super_in_stmt;
 use super::*;
+use crate::ast::type_ann::kw;
 
 mod super_site;
 
@@ -224,7 +225,7 @@ pub(super) fn strip_builtin_heritage(ast: &mut Ast, class_index: &mut [ClassInde
             *ctor = Some(crate::ast::ClassCtor {
                 params: vec![crate::ast::Param {
                     name: "__superarg".to_string(),
-                    type_ann: Some("any".to_string()),
+                    type_ann: Some(kw::any()),
                     default: None,
                     is_rest: false,
                 }],

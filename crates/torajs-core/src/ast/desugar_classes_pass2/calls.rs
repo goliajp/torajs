@@ -8,6 +8,7 @@
 //! carries five arguments, not eight.
 
 use crate::ast::desugar_classes_super::ClassIndexEntry;
+use crate::ast::type_ann::marker;
 use crate::ast::*;
 use std::collections::{HashMap, HashSet};
 
@@ -127,7 +128,7 @@ fn asserted_member(ast: &Ast, callee: ExprId) -> ExprId {
     let mut e = callee;
     let mut asserted = false;
     while let Expr::As { expr, ty_ann } = &ast.exprs[e.0 as usize] {
-        asserted |= ty_ann != "__nonnull__";
+        asserted |= !marker::is_nonnull(ty_ann);
         e = *expr;
     }
     if asserted && matches!(ast.exprs[e.0 as usize], Expr::Member { .. }) {
