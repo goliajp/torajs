@@ -6,7 +6,8 @@
 
 use core::ffi::{c_char, c_void};
 
-use torajs_anyvalue::nanbox::{AnyValue, as_void_ptr};
+use torajs_anyvalue::__torajs_anyv_box_pointer;
+use torajs_anyvalue::nanbox::{AnyValue, VALUE_UNDEFINED, as_void_ptr};
 use torajs_rc::FLAG_AB_IMMUTABLE;
 
 use crate::arraybuffer::{
@@ -15,6 +16,7 @@ use crate::arraybuffer::{
 
 unsafe extern "C" {
     fn __torajs_throw_type_error(msg: *const c_char);
+    fn __torajs_throw_range_error(msg: *const u8);
 }
 
 /// §25.1.3.4 IsImmutableBuffer — the header bit, which never changes
@@ -86,6 +88,52 @@ pub(crate) unsafe fn move_to_immutable(ptr: *mut c_void) -> *mut c_void {
     cell
 }
 
+/// An immutable ArrayBuffer over `len` bytes of the program image at
+/// `data`, which it borrows: no byte is copied and none is ever
+/// written (the immutable bit refuses every store). The cell is born
+/// holding two references, one for the caller and one the image keeps
+/// and never gives back, so neither a drop to zero nor the cycle
+/// collector (which only counts references from other cells) ever
+/// reaches the dealloc of `data`. Null `data` is a TypeError: the
+/// compiler passes null only when the argument was not a string
+/// literal.
+///
+/// # Safety
+/// `data` is null, or addresses `len` bytes that stay mapped and
+/// unwritten for the life of the process.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn __torajs_arraybuffer_static_immutable(
+    data: *const u8,
+    len: i64,
+) -> AnyValue {
+    if data.is_null() {
+        unsafe {
+            __torajs_throw_type_error(c"ArrayBuffer over program bytes: not a literal".as_ptr())
+        };
+        return VALUE_UNDEFINED;
+    }
+    let cell = allocate(0, NOT_RESIZABLE);
+    if cell.is_null() {
+        unsafe {
+            __torajs_throw_range_error(
+                c"ArrayBuffer over program bytes: allocation failed"
+                    .as_ptr()
+                    .cast(),
+            )
+        };
+        return VALUE_UNDEFINED;
+    }
+    unsafe {
+        let placeholder = core::alloc::Layout::from_size_align(1, 8).unwrap();
+        std::alloc::dealloc(data_ptr(cell), placeholder);
+        *(cell.cast::<u8>().add(DATA_OFF) as *mut *const u8) = data;
+        *(cell.cast::<u8>().add(BYTE_LEN_OFF) as *mut i64) = len;
+        mark_immutable(cell);
+        torajs_rc::__torajs_rc_inc(cell);
+        __torajs_anyv_box_pointer(cell)
+    }
+}
+
 /// `get ArrayBuffer.prototype.immutable` (immutable-arraybuffer
 /// proposal §25.1.6.1).
 ///
@@ -134,6 +182,55 @@ mod tests {
             assert_eq!(bytes, &[7, 8, 0, 0, 0]);
             free(cell);
         }
+    }
+
+    static THROWN: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+
+    // the throw state lives in another runtime crate, linked only into
+    // programs; the test binary counts the calls instead
+    #[unsafe(no_mangle)]
+    extern "C" fn __torajs_throw_type_error(_msg: *const c_char) {
+        THROWN.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+    }
+
+    #[unsafe(no_mangle)]
+    extern "C" fn __torajs_throw_range_error(_msg: *const u8) {
+        THROWN.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+    }
+
+    // the refcount release links against the weak-reference hook
+    #[unsafe(no_mangle)]
+    extern "C" fn __torajs_weakref_target_dying(_target: *mut c_void) {}
+
+    #[test]
+    fn a_static_buffer_borrows_the_bytes_and_keeps_a_reference() {
+        static BYTES: [u8; 5] = [0, 0xff, 0x80, b'\n', b'A'];
+        unsafe {
+            for len in [5i64, 0] {
+                let av = __torajs_arraybuffer_static_immutable(BYTES.as_ptr(), len);
+                let cell = as_void_ptr(av);
+                assert!(is_arraybuffer(av));
+                assert!(is_immutable(cell));
+                assert_eq!(data_ptr(cell).cast_const(), BYTES.as_ptr());
+                assert_eq!(byte_len(cell), len);
+                assert_eq!(cell.cast::<u32>().read(), 2);
+                // the caller's reference goes; the image's stays
+                assert_eq!(torajs_rc::__torajs_rc_dec(cell), 0);
+                assert_eq!(cell.cast::<u32>().read(), 1);
+                assert_eq!(data_ptr(cell).cast_const(), BYTES.as_ptr());
+                assert_eq!(BYTES, [0, 0xff, 0x80, b'\n', b'A']);
+                let layout = core::alloc::Layout::from_size_align(CELL_SIZE, 8).unwrap();
+                std::alloc::dealloc(cell.cast::<u8>(), layout);
+            }
+        }
+    }
+
+    #[test]
+    fn a_static_buffer_over_null_is_a_type_error() {
+        let before = THROWN.load(std::sync::atomic::Ordering::SeqCst);
+        let av = unsafe { __torajs_arraybuffer_static_immutable(core::ptr::null(), 3) };
+        assert_eq!(av, VALUE_UNDEFINED);
+        assert_eq!(THROWN.load(std::sync::atomic::Ordering::SeqCst), before + 1);
     }
 
     #[test]

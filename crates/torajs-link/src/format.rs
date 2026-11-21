@@ -38,6 +38,16 @@ pub trait ObjectFormat: Copy + core::fmt::Debug + 'static {
     /// Link `cfg` into the bytes of an executable, for a process that
     /// exits once they are written.
     fn link_for_exit(cfg: LinkConfig<Self>) -> Result<Vec<u8>, Self::LinkError>;
+    /// [`Self::link_for_exit`] given the overlays of `cfg.image`: a
+    /// format that links against them links again against the first
+    /// one defining every name the image leaves unresolved.
+    fn link_for_exit_over(
+        cfg: LinkConfig<Self>,
+        overlays: &[&[u8]],
+    ) -> Result<Vec<u8>, Self::LinkError> {
+        let _ = overlays;
+        Self::link_for_exit(cfg)
+    }
 }
 
 /// A runtime symbol as one format spells it: borrowed from the
@@ -110,6 +120,13 @@ impl ObjectFormat for MachO {
     #[inline]
     fn link_for_exit(cfg: LinkConfig<Self>) -> Result<Vec<u8>, Self::LinkError> {
         crate::macho::write::archive_emit::link_to_exec_for_exit(cfg)
+    }
+    #[inline]
+    fn link_for_exit_over(
+        cfg: LinkConfig<Self>,
+        overlays: &[&[u8]],
+    ) -> Result<Vec<u8>, Self::LinkError> {
+        crate::macho::write::archive_emit_retry::link_to_exec_for_exit_over(cfg, overlays)
     }
 }
 

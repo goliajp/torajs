@@ -17,7 +17,7 @@ use std::process::{Command, ExitCode, Stdio};
 
 use crate::cmd_build_lower::{Front, lower_to_ssa};
 use crate::cmd_build_world::World;
-use crate::runtime_image::TORAJS_RUNTIME_IMAGE;
+use crate::runtime_image::{TORAJS_RUNTIME_IMAGE, TORAJS_RUNTIME_OVERLAYS};
 use crate::util::rand_suffix;
 use torajs_codegen::isa::{Arm64, Isa};
 use torajs_core::ssa::Module;
@@ -51,7 +51,11 @@ pub(crate) fn run(args: &[String]) -> ExitCode {
     // itself an arm64 macOS process runs the program in process
     #[cfg(all(target_arch = "aarch64", target_vendor = "apple"))]
     if std::env::var_os("TORAJS_RUN_SPAWN").is_none_or(|v| v != "1") {
-        return crate::cmd_run_inproc::run(&ssa_module, deny, &script, argv);
+        use crate::cmd_run_inproc::{Inproc, run};
+        match run(&ssa_module, deny, &script, argv) {
+            Inproc::Exit(code) => return code,
+            Inproc::Spawn => {}
+        }
     }
 
     let target_path = temp_binary_path();
@@ -216,7 +220,7 @@ fn link_binary(
         true,
     );
 
-    let bytes = match MachO::link_for_exit(cfg) {
+    let bytes = match MachO::link_for_exit_over(cfg, TORAJS_RUNTIME_OVERLAYS) {
         Ok(b) => b,
         Err(e) => {
             eprintln!("link error: {e:?}");

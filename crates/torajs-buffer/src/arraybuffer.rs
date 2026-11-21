@@ -212,6 +212,8 @@ pub unsafe extern "C" fn __torajs_arraybuffer_create(
 /// `ptr` is a live ArrayBuffer cell.
 pub(crate) unsafe fn detach(ptr: *mut c_void) {
     unsafe {
+        // an immutable buffer may borrow bytes it must never give back
+        debug_assert!(!crate::arraybuffer_immutable::is_immutable(ptr));
         let data = data_ptr(ptr);
         if data.is_null() {
             return;

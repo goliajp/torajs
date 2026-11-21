@@ -63,9 +63,11 @@ use crate::member_name::MemberName;
 use crate::prune::{Winners, live_members};
 
 mod assemble;
+mod overlay;
 mod rows;
 mod view;
 use assemble::{Sections, assemble};
+pub use overlay::{Overlay, OverlayError, build_overlay, parse_overlay};
 pub use rows::SymbolRows;
 use rows::{Names, sym_rows};
 pub use view::{Image, ImageError, ImageSymbol, MemberCpus};
@@ -280,16 +282,12 @@ fn build_members_with(
     })
 }
 
-fn align8(n: usize) -> usize {
-    (n + 7) & !7
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::archive::{AR_HEADER_SIZE, AR_MAGIC};
 
-    fn archive_of(members: &[(&str, &[u8])]) -> Vec<u8> {
+    pub(super) fn archive_of(members: &[(&str, &[u8])]) -> Vec<u8> {
         let mut archive: Vec<u8> = Vec::new();
         archive.extend_from_slice(AR_MAGIC);
         for (name, data) in members {
@@ -316,7 +314,7 @@ mod tests {
     }
 
     /// [`object_with_syms`] that also imports `undefs`.
-    fn object_with(syms: &[&str], undefs: &[&str]) -> Vec<u8> {
+    pub(super) fn object_with(syms: &[&str], undefs: &[&str]) -> Vec<u8> {
         let mut strtab: Vec<u8> = vec![0];
         let mut nlist: Vec<u8> = Vec::new();
         let rows = syms.iter().map(|s| (s, 0x0f, 1)); // N_SECT | N_EXT

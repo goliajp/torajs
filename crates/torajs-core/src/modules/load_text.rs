@@ -182,39 +182,27 @@ pub(super) fn load_text_section(
 }
 
 /// CreateBytesModule's default export over the file's bytes:
-/// `new Uint8Array(Uint8Array.fromBase64("…").buffer.transferToImmutable())`.
-/// The bytes travel as a base64 string literal; `fromBase64` decodes
-/// them into a fresh buffer once, at module evaluation, and
-/// `transferToImmutable` takes that buffer's byte store over without a
-/// copy (same length, fixed-length source). A program with no bytes
-/// import builds none of this.
+/// `new Uint8Array(__torajs_arraybuffer_static_immutable("…"))`, the
+/// literal being the kernel's ASCII spelling of the bytes
+/// ([`spell`]). The kernel's lowering puts the bytes themselves into
+/// the literal table and answers an immutable buffer over them where
+/// they lie in the program image, with nothing decoded or copied at
+/// module evaluation. A program with no bytes import builds none of
+/// this.
+///
+/// [`spell`]: crate::ssa_lower_call_class_synth::static_bytes::spell
 fn bytes_default(ast: &mut Ast, bytes: &[u8]) -> ExprId {
-    let b64 = torajs_buffer::uint8array_codec::encode_base64(bytes, false, false);
-    let b64 = String::from_utf8(b64).expect("base64 is ASCII");
-    let lit = ast.add_expr(Expr::String(b64.into()));
-    let u8a = ast.add_expr(Expr::Ident("Uint8Array".to_string()));
-    let from = member(ast, u8a, "fromBase64");
-    let decoded = ast.add_expr(Expr::Call {
-        callee: from,
+    use crate::ssa_lower_call_class_synth::static_bytes::{KERNEL, spell};
+    let lit = ast.add_expr(Expr::String(spell(bytes).into()));
+    let kernel = ast.add_expr(Expr::Ident(KERNEL.to_string()));
+    let buffer = ast.add_expr(Expr::Call {
+        callee: kernel,
         args: vec![lit],
-    });
-    let buffer = member(ast, decoded, "buffer");
-    let transfer = member(ast, buffer, "transferToImmutable");
-    let frozen = ast.add_expr(Expr::Call {
-        callee: transfer,
-        args: Vec::new(),
     });
     ast.add_expr(Expr::New {
         class_name: "Uint8Array".to_string(),
-        args: vec![frozen],
+        args: vec![buffer],
         type_args: Vec::new(),
-    })
-}
-
-fn member(ast: &mut Ast, obj: ExprId, name: &str) -> ExprId {
-    ast.add_expr(Expr::Member {
-        obj,
-        name: name.to_string(),
     })
 }
 

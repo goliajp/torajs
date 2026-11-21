@@ -15,6 +15,11 @@ use torajs_target::Target;
 pub static TORAJS_RUNTIME_IMAGE: &[u8] =
     torajs_runtime_image::runtime_staticlib_envs!(torajs_rtlinked_macro::runtime_image);
 
+/// The overlays of the host's runtime image, each holding optional
+/// runtime libraries a link reaches only when the program references
+/// them (the full set last); empty while no library is optional.
+pub static TORAJS_RUNTIME_OVERLAYS: &[&[u8]] = &[];
+
 include!(concat!(env!("OUT_DIR"), "/runtime_images.rs"));
 
 /// The runtime image an artifact for `target` links against; `None`
@@ -27,6 +32,14 @@ pub fn for_target(target: Target) -> Option<&'static [u8]> {
         .iter()
         .find(|(triple, _)| *triple == target.triple())
         .map(|(_, image)| *image)
+}
+
+/// The overlays of [`for_target`]'s image: only the host's has any.
+pub fn overlays_for(target: Target) -> &'static [&'static [u8]] {
+    if Target::host() == Ok(target) {
+        return TORAJS_RUNTIME_OVERLAYS;
+    }
+    &[]
 }
 
 /// The implemented triples this tr carries a runtime image for, comma

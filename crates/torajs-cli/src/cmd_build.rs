@@ -264,7 +264,8 @@ fn build<F: ObjectFormat, I: isa::Complete + Glue>(
     let cfg = link_config::<F, I, _>(format, &ssa_module, &world, !no_strip);
     t.tick("build_link_config");
 
-    let bytes = match F::link_for_exit(cfg) {
+    let overlays = crate::runtime_image::overlays_for(target);
+    let bytes = match F::link_for_exit_over(cfg, overlays) {
         Ok(b) => b,
         Err(e) => {
             eprintln!("link error: {e:?}");
