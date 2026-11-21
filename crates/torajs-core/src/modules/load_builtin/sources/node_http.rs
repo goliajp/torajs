@@ -38,6 +38,14 @@
 //! with `destroy` and the no-op `setNoDelay` / `setKeepAlive`. A client
 //! that is sent a malformed response gets `Parse Error` with code
 //! `HPE_INVALID`, where Node names the parser state that failed.
+//!
+//! `IncomingMessage.headers` counts only an own entry as seen, since a
+//! header may be named after an `Object.prototype` member; a `__proto__`
+//! name reaches the prototype setter, which ignores its string value, so
+//! it is dropped as Node drops it. `headersDistinct` is a null-prototype
+//! object as in Node, where `__proto__` is an own key. These notes live
+//! here rather than in the source below because that source is lexed
+//! with every program that imports the module.
 
 pub(super) const SRC: &str = r#"import { EventEmitter } from "node:events";
 import { Readable } from "node:stream";
@@ -266,10 +274,6 @@ export class IncomingMessage extends Readable {
   get headers(): Record<string, any> {
     const got = this.__headers;
     if (got !== null) return got;
-    // only an own entry counts as seen: a header may be named after an
-    // Object.prototype member. A `__proto__` name reaches the prototype
-    // setter, which ignores its string value, so it is dropped as Node
-    // drops it
     const dst: Record<string, any> = {};
     const raw = this.rawHeaders;
     for (let i = 0; i + 1 < raw.length; i += 2) {
@@ -298,7 +302,6 @@ export class IncomingMessage extends Readable {
   get headersDistinct(): Record<string, string[]> {
     const got = this.__headersDistinct;
     if (got !== null) return got;
-    // a null-prototype object as in Node, where `__proto__` is an own key
     const dst: Record<string, string[]> = Object.create(null);
     const raw = this.rawHeaders;
     for (let i = 0; i + 1 < raw.length; i += 2) {
