@@ -17,7 +17,8 @@ links = "torajs_runtime"
 workspace = true
 
 [dependencies]
-# One entry per archive build.rs lists in STATICLIBS, one line each
+# One entry per archive build.rs lists in STATICLIBS or
+# OPTIONAL_STATICLIBS, one line each
 # (build.rs matches `<package> = ` at the start of a line). Nothing in
 # this crate names them: the edge is what orders each archive's compile
 # before a dependent of this crate reads it through the paths build.rs
@@ -77,3 +78,4 @@ torajs-blob-rt = { path = "../torajs-blob-rt" }
 torajs-net-rt = { path = "../torajs-net-rt" }
 torajs-str-view = { path = "../torajs-str-view" }
 torajs-timer = { path = "../torajs-timer" }
+torajs-flate-rt = { path = "../torajs-flate-rt" }
