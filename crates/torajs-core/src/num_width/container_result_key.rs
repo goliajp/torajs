@@ -59,6 +59,9 @@ impl<'a> Analysis<'a> {
             }
             return Some(anon);
         }
+        if let Some(anon) = self.fresh_builtin_product_key(eid, obj, name, args, scope) {
+            return Some(anon);
+        }
         let recv = self.container_key_of(obj, scope)?;
         self.mark_containerish(recv);
         let ek = self.keys.elem(recv);
@@ -185,6 +188,50 @@ impl<'a> Analysis<'a> {
         }
     }
 
+    /// The product point of a builtin that builds a fresh array out of
+    /// something that is not one: `s.split(sep)` on a string, and
+    /// `Object.keys` / `getOwnPropertyNames` / `values`. Without a key
+    /// nothing joined the product to the bindings that hold it, so a
+    /// class reaching an `any` slot left them narrow. A user class
+    /// owning `split`, or a separator that may carry `Symbol.split`,
+    /// answers its own array, which is no fresh product.
+    fn fresh_builtin_product_key(
+        &mut self,
+        eid: ExprId,
+        obj: ExprId,
+        name: &str,
+        args: &[ExprId],
+        scope: &Scope,
+    ) -> Option<SlotKeyId> {
+        let fresh = match self.ast.get_expr(obj) {
+            Expr::Ident(ns) if ns == "Object" && self.resolve(ns, scope).is_none() => {
+                matches!(name, "keys" | "getOwnPropertyNames" | "values")
+            }
+            _ => {
+                name == "split"
+                    && (!self.any_class_owns_method("split") || self.demoted.contains_key(&eid))
+                    && self.is_string_typed(obj)
+                    && args.first().is_none_or(|a| self.is_string_typed(*a))
+            }
+        };
+        if !fresh {
+            return None;
+        }
+        let anon = self.keys.anon(eid.0);
+        self.mark_containerish(anon);
+        Some(anon)
+    }
+
+    /// Whether the checker types `e` as a string, a literal one included.
+    fn is_string_typed(&self, e: ExprId) -> bool {
+        use crate::check::Type;
+        match self.expr_types.get(&e) {
+            Some(Type::String) => true,
+            Some(Type::Literal(l)) => l.base() == Type::String,
+            _ => false,
+        }
+    }
+
     /// The product point of `xs.flat(depth)`.
     ///
     /// RFC 20260726-array-elem-width — §23.1.3.13 peels exactly `depth`
@@ -256,3 +303,7 @@ impl<'a> Analysis<'a> {
         anon
     }
 }
+
+#[cfg(test)]
+#[path = "fresh_product_tests.rs"]
+mod tests;

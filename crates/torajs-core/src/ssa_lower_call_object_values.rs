@@ -41,6 +41,7 @@ mod walk;
 
 pub(crate) fn try_lower(
     ctx: &mut LowerCtx<'_>,
+    eid: ExprId,
     callee: ExprId,
     args: &[ExprId],
 ) -> Option<Operand> {
@@ -64,8 +65,7 @@ pub(crate) fn try_lower(
         return None;
     }
     let arg_op = crate::ssa_lower_iface::lower_reflect_arg(ctx, args[0]);
-    // S297 — lower-and-drop trailing args past the 1 useful obj slot
-    // per S258 (S272 idiom). check.rs already type_of'd them.
+    // S297 — lower-and-drop trailing args past the 1 useful obj slot.
     for &a in args.iter().skip(1) {
         let _ = ctx.lower_expr(a);
     }
@@ -205,7 +205,7 @@ pub(crate) fn try_lower(
         return Some(Operand::Value(v));
     }
 
-    let elem_ty = props[0].ty();
+    let elem_ty = product_elem_ty(ctx, eid, &props);
     let arr_id = intern_arr_layout(ctx.arr_layouts, elem_ty);
     // §20.1.2.22 walks EnumerableOwnProperties, and a `defineProperty`
     // moves that set at run time — so the unfold stands behind the
@@ -239,6 +239,22 @@ pub(crate) fn try_lower(
     Some(out)
 }
 
+/// The unfold's element layout: a product whose class reaches an
+/// `any` slot is born any-layout, so no typed block sits behind the
+/// `Arr<Any>` bindings that hold it.
+fn product_elem_ty(
+    ctx: &LowerCtx<'_>,
+    eid: ExprId,
+    props: &[crate::ssa_lower_struct_own_props::OwnProp],
+) -> Type {
+    let anon = crate::num_width::SlotKey::Anon(eid.0);
+    if ctx.num_f64_slots.slot_escapes_any(&anon) {
+        Type::Any
+    } else {
+        props[0].ty()
+    }
+}
+
 /// The static unfold: one array slot per own property, in the order
 /// `own_props` answers.
 ///
@@ -255,7 +271,8 @@ fn emit_values_unfold(
 ) -> Operand {
     let n = props.len() as i64;
     // an `any` element layout is the NaN-boxed block its readers expect
-    let alloc = if ctx.arr_layouts[arr_id.0 as usize] == Type::Any {
+    let any_dst = ctx.arr_layouts[arr_id.0 as usize] == Type::Any;
+    let alloc = if any_dst {
         ctx.intrinsics.arr_alloc_any
     } else {
         ctx.intrinsics.arr_alloc
@@ -313,6 +330,12 @@ fn emit_values_unfold(
         if !owned && ty.is_refcounted() {
             ctx.emit_rc_inc(v);
         }
+        // the box is an rc-neutral encode: the slot keeps the share above
+        let v = if any_dst && ty != Type::Any {
+            ctx.box_to_any(v)
+        } else {
+            v
+        };
         if let Some(next_blk) = skip_blk {
             let raw = ctx.raw_slot_arg(v);
             ctx.f.append_void(

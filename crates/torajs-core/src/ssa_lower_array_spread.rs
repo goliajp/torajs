@@ -44,11 +44,10 @@ pub(crate) fn lower_spread(
     pins: Option<(&Declared, &Declared)>,
 ) -> Operand {
     let (lowered, elem_ty, literal_count) = lower_spread_elements(ctx, element_ids, pins);
-    // Any element type assembles from the ALREADY-lowered operands —
-    // re-lowering the ExprIds (the pre-S5+ shape) would double-emit
-    // spread source side effects (e.g. `[...m.values()]` minting the
-    // iterator twice).
-    if matches!(elem_ty, Some(Type::Any)) {
+    // An Any element type, or a class reaching an `any` slot, assembles
+    // from the ALREADY-lowered operands: re-lowering the ExprIds would
+    // double-emit spread source side effects (`[...m.values()]`).
+    if matches!(elem_ty, Some(Type::Any)) || crate::ssa_lower_arr_from_any::born_any(ctx, eid) {
         return crate::ssa_lower_arr_from_any::assemble_any_spread(ctx, lowered, literal_count);
     }
     let items = build_items(&lowered);

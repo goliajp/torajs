@@ -136,7 +136,7 @@ pub(crate) fn dispatch(
     if let Some(op) = try_dispatch_a(ctx, eid, callee, args) {
         return op;
     }
-    if let Some(op) = try_dispatch_b(ctx, callee, args) {
+    if let Some(op) = try_dispatch_b(ctx, eid, callee, args) {
         return op;
     }
     if let Some(op) = try_dispatch_c(ctx, callee, args) {
@@ -294,7 +294,12 @@ fn try_dispatch_a(
     None
 }
 
-fn try_dispatch_b(ctx: &mut LowerCtx<'_>, callee: ExprId, args: &[ExprId]) -> Option<Operand> {
+fn try_dispatch_b(
+    ctx: &mut LowerCtx<'_>,
+    eid: ExprId,
+    callee: ExprId,
+    args: &[ExprId],
+) -> Option<Operand> {
     // S230 — `Date.parse(undefined)` static-fold (ES §21.4.3.2).
     if let Some(op) = crate::ssa_lower_call_date_parse_undef_fold::try_lower(ctx, callee, args) {
         return Some(op);
@@ -354,7 +359,7 @@ fn try_dispatch_b(ctx: &mut LowerCtx<'_>, callee: ExprId, args: &[ExprId]) -> Op
         return Some(op);
     }
     // V3-18 m1.h.5 — `Object.values(obj)` namespace static.
-    if let Some(op) = crate::ssa_lower_call_object_values::try_lower(ctx, callee, args) {
+    if let Some(op) = crate::ssa_lower_call_object_values::try_lower(ctx, eid, callee, args) {
         return Some(op);
     }
     None

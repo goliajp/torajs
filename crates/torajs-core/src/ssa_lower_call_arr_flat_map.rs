@@ -85,6 +85,17 @@ pub(crate) fn try_lower(
         _ => panic!("flatMap callback must be callable"),
     };
     let (scalar_ret, dst_elem_ty, dst_arr_ty) = dst_shape(ctx, eid, cb_ret_ty);
+    // a product whose class reaches an `any` slot is born any-layout
+    let (dst_elem_ty, dst_arr_ty) = if dst_elem_ty != Type::Any
+        && ctx
+            .num_f64_slots
+            .slot_escapes_any(&crate::num_width::SlotKey::Anon(eid.0))
+    {
+        let id = crate::ssa_lower_interners::intern_arr_layout(ctx.arr_layouts, Type::Any);
+        (Type::Any, Type::Arr(id))
+    } else {
+        (dst_elem_ty, dst_arr_ty)
+    };
 
     // Allocate dst (cap=0; arr_push grows on demand). Chunk 625 —
     // an Any dst allocates the FLAG_ARR_ANY flavor: the walk pushes
