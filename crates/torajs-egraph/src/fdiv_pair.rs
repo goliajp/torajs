@@ -60,11 +60,11 @@ pub fn pair_module(
     module: &mut Module,
     facts: Option<&[HashMap<ValueId, NumFact>]>,
 ) -> FdivPairStats {
-    debug_assert!(facts.is_none_or(|f| f.len() == module.funcs.len()));
+    debug_assert!(facts.is_none_or(|f| crate::interval::run::describes(f, module)));
     let mut stats = FdivPairStats::default();
     for (fi, func) in module.funcs.iter_mut().enumerate() {
         if !func.is_declaration() && has_two_fdivs(func) {
-            pair_function(func, facts.map(|f| &f[fi]), &mut stats);
+            pair_function(func, facts.and_then(|f| f.get(fi)), &mut stats);
         }
     }
     stats

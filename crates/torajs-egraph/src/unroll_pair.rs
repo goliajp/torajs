@@ -82,7 +82,7 @@ pub fn pair_module(
     facts: Option<&[HashMap<ValueId, NumFact>]>,
     jammed: &[u32],
 ) -> UnrollPairStats {
-    debug_assert!(facts.is_none_or(|f| f.len() == module.funcs.len()));
+    debug_assert!(facts.is_none_or(|f| crate::interval::run::describes(f, module)));
     let mut stats = UnrollPairStats::default();
     for (fi, func) in module.funcs.iter_mut().enumerate() {
         if func.is_declaration() || jammed.get(fi).is_some_and(|n| *n > 0) {
