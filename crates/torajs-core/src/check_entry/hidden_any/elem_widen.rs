@@ -28,6 +28,7 @@ use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
 
 use crate::ast::named_prop_census::shadow_names::ShadowedNames;
+use crate::ast::type_ann::kw;
 use crate::ast::{Ast, Expr, ExprId, Stmt};
 use crate::check_entry::{Refused, Round, check_round, collect_types_and_errors};
 
@@ -143,7 +144,7 @@ pub(super) fn extend(
             Widen::Nullish => crate::check_type_to_ann::type_to_value_ann(&Type::Array(Box::new(
                 Type::Nullable(Box::new(elem), nullish_members(ast, types, &lits)),
             ))),
-            Widen::Any => "any[]".to_string(),
+            Widen::Any => kw::any_array(),
         };
         grew |= flow::ask(asked, init, ann);
     }

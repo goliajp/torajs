@@ -19,6 +19,7 @@ use std::collections::{HashMap, HashSet};
 use super::lit_sources::Sources;
 use super::method_lits::opaque;
 use super::retypable::ObjectTypes;
+use crate::ast::type_ann::kw;
 use crate::ast::{Ast, ExprId, PropKey, Stmt, unmangle_key};
 use crate::check::Type;
 use crate::iface_witness::{class_thunk, get_face, lit_thunk};
@@ -50,7 +51,7 @@ impl MethodRets {
     pub(super) fn of(ast: &Ast) -> Self {
         let objects = ObjectTypes::of(ast);
         let retypable =
-            |ann: &str| matches!(ann, "number" | "string" | "boolean") || objects.holds(ann);
+            |ann: &str| matches!(ann, kw::NUMBER | kw::STRING | kw::BOOLEAN) || objects.holds(ann);
         let mut decls: Vec<(&str, bool)> = Vec::new();
         for s in &ast.stmts {
             if let Stmt::FnDecl {
@@ -235,7 +236,7 @@ pub(super) fn retype(r: &mut Ast, fam: &Family) {
         match s {
             Stmt::FnDecl {
                 name, return_type, ..
-            } if fam.fns.contains(name) => *return_type = Some("any".to_string()),
+            } if fam.fns.contains(name) => *return_type = Some(kw::any()),
             Stmt::FnDecl {
                 name,
                 return_type: Some(rt),

@@ -5,6 +5,7 @@ use std::cell::OnceCell;
 use std::collections::{HashMap, HashSet};
 
 use super::value_places::{Place, places};
+use crate::ast::type_ann::kw;
 use crate::ast::{Ast, Expr, ExprId, Stmt};
 
 /// The function declarations an object literal's member value is: a
@@ -46,7 +47,7 @@ impl Sources {
                 is_generator,
                 ..
             } if once(name) => {
-                let scalar = |a: &str| matches!(a, "number" | "string" | "boolean");
+                let scalar = |a: &str| matches!(a, kw::NUMBER | kw::STRING | kw::BOOLEAN);
                 if !is_generator
                     && type_params.is_empty()
                     && !ast.async_fns.contains(name)

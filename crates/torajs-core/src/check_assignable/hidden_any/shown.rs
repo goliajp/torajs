@@ -8,6 +8,7 @@
 //! binding of another function or module) keeps the earlier admission.
 
 use crate::ast::desugar_async_sm_walk::{visit_expr_children, visit_stmt_exprs};
+use crate::ast::type_ann::kw;
 use crate::ast::{Ast, Expr, ExprId, Stmt};
 use crate::check::{Checker, Type};
 
@@ -81,12 +82,12 @@ impl Frame<'_> {
     /// expando property?
     fn any_written(&self, value: ExprId, hops: u8) -> bool {
         match self.ast.get_expr(value) {
-            Expr::As { ty_ann, .. } => ty_ann == "any",
+            Expr::As { ty_ann, .. } => kw::is_any(ty_ann),
             Expr::Ident(n) if hops > 0 => {
                 let Some((ann, init)) = self.decl(n) else {
                     return false;
                 };
-                ann.is_some_and(|a| a == "any")
+                ann.is_some_and(|a| kw::is_any(a))
                     || self.any_written(init, hops - 1)
                     || self.writes(|e| self.expando_of(e, n))
             }
@@ -133,7 +134,7 @@ impl Frame<'_> {
             return false;
         };
         matches!(self.ast.get_expr(*obj), Expr::As { expr, ty_ann }
-            if ty_ann == "any" && self.is_name(*expr, n))
+            if kw::is_any(ty_ann) && self.is_name(*expr, n))
     }
 
     fn is_name(&self, e: ExprId, n: &str) -> bool {
@@ -162,7 +163,7 @@ impl Frame<'_> {
 /// Does the annotation text spell `any` as one of its type names?
 fn names_any(ann: &str) -> bool {
     (ann.split(|c: char| !(c.is_alphanumeric() || c == '_' || c == '$' || c == '%')))
-        .any(|w| w == "any")
+        .any(kw::is_any)
 }
 
 /// Every statement of `stmts` in its own frame, nested ones included;
