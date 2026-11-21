@@ -89,6 +89,9 @@ fn main() -> ExitCode {
             Err(e) => fatal(e),
         },
         Some("run") if args.iter().any(|a| a == "--instr-only") => {
+            if let Some(c) = run_args::instr_only_conflict(&args[1..]) {
+                return fatal_usage(c.into());
+            }
             match instr_only_cmd(&bench_dir, &args[1..]) {
                 Ok(true) => ExitCode::SUCCESS,
                 Ok(false) => ExitCode::from(1),
@@ -98,6 +101,7 @@ fn main() -> ExitCode {
         Some("run") => match run_cmd(&bench_dir, &args[1..]) {
             Ok(true) => ExitCode::SUCCESS,
             Ok(false) => ExitCode::from(1),
+            Err(e) if e.downcast_ref::<run_args::Conflict>().is_some() => fatal_usage(e),
             Err(e) => fatal(e),
         },
         Some("compare") => match compare::compare(&args[1..]) {
@@ -135,6 +139,11 @@ fn instr_only_cmd(_: &Path, _: &[String]) -> Result<bool> {
 fn fatal(e: anyhow::Error) -> ExitCode {
     eprintln!("error: {e:#}");
     ExitCode::from(1)
+}
+
+fn fatal_usage(e: anyhow::Error) -> ExitCode {
+    eprintln!("error: {e:#}");
+    ExitCode::from(2)
 }
 
 fn list(bench_dir: &Path) -> Result<()> {
@@ -192,6 +201,10 @@ fn run_cmd(bench_dir: &Path, args: &[String]) -> Result<bool> {
     if runners.is_empty() {
         anyhow::bail!("no runners match the filter");
     }
+    let control = match &a.control_tr {
+        Some(tr) => Some(run_args::control_runner(&runners[0], tr)?),
+        None => None,
+    };
 
     let workspace = bench_dir.parent().context("bench_dir has no parent")?;
 
@@ -296,6 +309,7 @@ fn run_cmd(bench_dir: &Path, args: &[String]) -> Result<bool> {
         seed,
         calibration_bin,
         cache: Some(&checked),
+        control: control.as_ref(),
     }
     .run();
     let (rows, calibration) = match passes {

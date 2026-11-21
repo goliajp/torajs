@@ -42,10 +42,10 @@ unsafe extern "C" {
 #[cfg(target_os = "macos")]
 use crate::rusage_darwin as darwin;
 
-#[allow(dead_code)] // the pass loop does not take two arms yet
 mod alternate;
 mod median;
 mod stats;
+pub(crate) use alternate::measure_runs_alternating;
 use stats::reduce;
 
 /// One measured run.

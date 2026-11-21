@@ -53,13 +53,51 @@ pub fn run_one(
     pass: usize,
     cache: Option<&Checked>,
 ) -> Result<RunOutcome> {
+    let first = cached_compile_ms.is_none();
+    match prepare(
+        case,
+        runner,
+        work_dir,
+        workspace,
+        cached_compile_ms,
+        first,
+        cache,
+    )? {
+        Prepared::Done(outcome) => Ok(outcome),
+        Prepared::Ready(mut outcome, run_cmd) => {
+            crate::run_step::run_cell(case, &runner.name, &run_cmd, pass, first, &mut outcome);
+            Ok(outcome)
+        }
+    }
+}
+
+/// A cell after its build: finished (skipped or failed), or ready to run
+/// with this command.
+pub(crate) enum Prepared {
+    Done(RunOutcome),
+    Ready(RunOutcome, String),
+}
+
+/// Everything of `run_one` before the run step. `timed` times the compile
+/// and stores the artifact in the cache; the untimed build happens either
+/// way.
+pub(crate) fn prepare(
+    case: &Case,
+    runner: &Runner,
+    work_dir: &Path,
+    workspace: &Path,
+    cached_compile_ms: Option<f64>,
+    timed: bool,
+    cache: Option<&Checked>,
+) -> Result<Prepared> {
+    use Prepared::Done;
     let src_path = crate::runner::resolve_src(&case.dir, &runner.src_filename);
     if !src_path.exists() {
-        return Ok(RunOutcome::skip(
+        return Ok(Done(RunOutcome::skip(
             &case.name,
             &runner.name,
             format!("no source file: {}", src_path.display()),
-        ));
+        )));
     }
 
     // the version is read again before every cell: a comparator that
@@ -78,7 +116,7 @@ pub fn run_one(
             "version probe failed: `{}` did not answer",
             runner.detect
         ));
-        return Ok(outcome);
+        return Ok(Done(outcome));
     };
     // only a runner the cache check covered, still at the version it was
     // checked under, looks an entry up or stores one
@@ -121,18 +159,18 @@ pub fn run_one(
             (false, Some(c), Some(k)) => timings::span(Item::CacheCopy, || c.lookup(k)),
             _ => None,
         };
-        let first = cached_compile_ms.is_none();
+        let first = timed;
         outcome.compile_ms = cached_compile_ms;
         if let (Some(hit), Some(c), Some(k)) = (hit, cache, &key)
             && !timings::span(Item::CacheCopy, || {
                 take_hit(c, k, hit, &out_path, &mut outcome)
             })?
         {
-            return Ok(outcome);
+            return Ok(Done(outcome));
         }
         if !outcome.cached && !reused {
             if !compile(case, runner, &compile_cmd, first, &mut outcome) {
-                return Ok(outcome);
+                return Ok(Done(outcome));
             }
             // a copy that fails ends this row, not the run
             if build_path != out_path
@@ -142,7 +180,7 @@ pub fn run_one(
             {
                 outcome.status = Status::Failed;
                 outcome.error = Some(format!("{e:#}"));
-                return Ok(outcome);
+                return Ok(Done(outcome));
             }
         }
         // Compile produced an artifact at {out}; capture its byte size.
@@ -170,16 +208,7 @@ pub fn run_one(
     }
 
     let run_cmd = with_args(&ctx.substitute(&runner.run), &case.args);
-
-    crate::run_step::run_cell(
-        case,
-        &runner.name,
-        &run_cmd,
-        pass,
-        cached_compile_ms.is_none(),
-        &mut outcome,
-    );
-    Ok(outcome)
+    Ok(Prepared::Ready(outcome, run_cmd))
 }
 
 /// Copies a hit's artifact to `{out}` and takes it only when the bytes

@@ -26,6 +26,10 @@ pub fn print_usage() {
         "        --runs N                  N full interleaved passes; row = median run_ms + MAD"
     );
     println!("        --seed N                  replay a run's per-pass shuffle order");
+    println!("        --control-tr PATH         with `--runtime torajs` alone: build each case");
+    println!("                                  with this tr too and time both builds in turn");
+    println!("                                  in every cell (rows `torajs-ctl`, `paired_arms`)");
+    println!("        --control-head-sha SHA    the source PATH was built from, as stamped");
     println!(
         "        --self                    per-commit fast path: torajs runtimes only (~3-4×;"
     );

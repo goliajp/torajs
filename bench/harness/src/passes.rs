@@ -20,35 +20,15 @@ use crate::report::Calibration;
 use crate::runner::Runner;
 use crate::timings::{self, Item};
 use record::{PassRecord, finish};
+use shuffle::Shuffle;
 
+mod arms;
 mod record;
+mod shuffle;
 
 /// One probe read next to a cell.
 fn read(p: &mut Probe) -> Result<crate::machine_probe::Reading> {
     timings::span(Item::Calibration, || p.read())
-}
-
-/// xorshift64*: enough to derandomise an order, and no dependency.
-struct Shuffle(u64);
-
-impl Shuffle {
-    fn next(&mut self) -> u64 {
-        let mut x = self.0;
-        x ^= x >> 12;
-        x ^= x << 25;
-        x ^= x >> 27;
-        self.0 = x;
-        x.wrapping_mul(0x2545_F491_4F6C_DD1D)
-    }
-
-    fn order(&mut self, n: usize) -> Vec<usize> {
-        let mut idx: Vec<usize> = (0..n).collect();
-        for i in (1..n).rev() {
-            let j = (self.next() % (i as u64 + 1)) as usize;
-            idx.swap(i, j);
-        }
-        idx
-    }
 }
 
 pub struct Passes<'a> {
@@ -62,6 +42,8 @@ pub struct Passes<'a> {
     /// `None` skips calibration.
     pub calibration_bin: Option<String>,
     pub cache: Option<&'a crate::artifact_cache::Checked<'a>>,
+    /// A second arm timed in turn with the one runner (`arms`).
+    pub control: Option<&'a Runner>,
 }
 
 /// Compiles the calibration program with the `c` runner's own compile
@@ -108,13 +90,13 @@ impl Passes<'_> {
     /// (`machine_probe`); the record says which cells did and whether
     /// any stayed bracketed by a busy probe.
     pub fn run(&self) -> Result<(Vec<RunOutcome>, Vec<Calibration>)> {
-        let nr = self.runners.len();
+        let (nr, arms) = (self.runners.len(), self.arms());
         let ncell = self.cases.len() * nr;
-        let mut acc: Vec<Vec<RunOutcome>> = (0..ncell).map(|_| Vec::new()).collect();
+        let mut acc: Vec<Vec<RunOutcome>> = (0..ncell * arms).map(|_| Vec::new()).collect();
         // compile_ms does not change across passes for the same (case,
         // runner), so passes 2+ reuse the first accepted one; which
         // runners also reuse pass 1's artifact is up to `run_one`.
-        let mut compile_cache: Vec<Option<f64>> = vec![None; ncell];
+        let mut compile_cache: Vec<Option<f64>> = vec![None; ncell * arms];
         let mut probe = match &self.calibration_bin {
             Some(b) => Some(timings::span(Item::Calibration, || Probe::new(b.clone()))?),
             None => {
@@ -129,7 +111,7 @@ impl Passes<'_> {
         let mut brackets: Vec<Vec<(String, f64, f64)>> = Vec::new();
         let mut calibration = Vec::new();
         let mut shuffle = Shuffle(self.seed | 1);
-        let mut wall = vec![Duration::ZERO; ncell];
+        let mut wall = vec![Duration::ZERO; ncell * arms];
         for pass in 1..=self.runs {
             let pass_start = timings::now_s();
             let mut rec = PassRecord::new(pass);
@@ -152,25 +134,17 @@ impl Passes<'_> {
                 }
                 let mut tries = 0;
                 let mut rejected = None;
-                let outcome = loop {
-                    let mut outcome = bench::run_one(
-                        c,
-                        r,
-                        self.work_dir,
-                        self.workspace,
-                        compile_cache[idx],
-                        pass,
-                        self.cache,
-                    )?;
-                    keep_rejection(&mut rejected, &mut outcome);
+                let outcomes = loop {
+                    let mut outcomes = self.run_unit(c, r, idx, pass, &compile_cache)?;
+                    keep_rejection(&mut rejected, &mut outcomes[0]);
                     let (Some(p), Some(pre)) = (probe.as_mut(), before) else {
-                        break outcome;
+                        break outcomes;
                     };
                     let post = rec.note(read(p)?);
                     before = Some(post);
                     if p.is_clean(&pre) && p.is_clean(&post) {
                         pass_brackets.push((label.clone(), pre.ms, post.ms));
-                        break outcome;
+                        break outcomes;
                     }
                     let busy_start = Instant::now();
                     busy_snapshot(&label);
@@ -202,11 +176,14 @@ impl Passes<'_> {
                     let after = timings::span(Item::Calibration, || p.read_after_pause())?;
                     before = Some(rec.note(after));
                 };
-                if compile_cache[idx].is_none() {
-                    compile_cache[idx] = outcome.compile_ms;
+                for (arm, outcome) in outcomes.into_iter().enumerate() {
+                    let slot = idx * arms + arm;
+                    if compile_cache[slot].is_none() {
+                        compile_cache[slot] = outcome.compile_ms;
+                    }
+                    acc[slot].push(outcome);
+                    wall[slot] += cell_start.elapsed();
                 }
-                acc[idx].push(outcome);
-                wall[idx] += cell_start.elapsed();
             }
             timings::pass(pass, pass_start, timings::now_s());
             brackets.push(pass_brackets);
@@ -244,17 +221,6 @@ fn keep_rejection(earlier: &mut Option<CacheRejected>, outcome: &mut RunOutcome)
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn shuffle_is_a_permutation_and_seeded() {
-        let a = Shuffle(42 | 1).order(46);
-        let b = Shuffle(42 | 1).order(46);
-        assert_eq!(a, b);
-        let mut sorted = a.clone();
-        sorted.sort_unstable();
-        assert_eq!(sorted, (0..46).collect::<Vec<_>>());
-        assert_ne!(Shuffle(44 | 1).order(46), a);
-    }
 
     /// A probe that turns slow once the floor is taken keeps the first cell
     /// bracketed by a busy probe through every redo: the run ends there,
@@ -318,6 +284,7 @@ mod tests {
             seed: 7,
             calibration_bin: Some(probe.to_string_lossy().to_string()),
             cache: None,
+            control: None,
         }
         .run()
         .expect_err("a contaminated pass fails the run");

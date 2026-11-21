@@ -135,6 +135,39 @@ fn attempt_once(
     first_pass: bool,
     outcome: &mut RunOutcome,
 ) -> std::result::Result<(), StepError> {
+    verify(case, run_cmd, first_pass, outcome)?;
+    let stats = measure_runs(
+        run_cmd,
+        case.run_warmup,
+        case.run_runs,
+        &[],
+        PER_EXEC_TIMEOUT,
+    )
+    .map_err(|e| StepError::caused("timed run", e))?;
+    timings::add(Item::WarmupRuns, stats.warmup_spent, case.run_warmup.into());
+    timings::add(Item::TimedRuns, stats.timed_spent, case.run_runs.into());
+    fill(outcome, stats);
+    Ok(())
+}
+
+/// `verify` for a caller that never retries: the failure's message.
+pub(crate) fn verify_once(
+    case: &Case,
+    run_cmd: &str,
+    first_pass: bool,
+    outcome: &mut RunOutcome,
+) -> std::result::Result<(), String> {
+    verify(case, run_cmd, first_pass, outcome).map_err(|e| e.message)
+}
+
+/// The untimed run whose output is checked, then on the first pass the
+/// peak thread count.
+fn verify(
+    case: &Case,
+    run_cmd: &str,
+    first_pass: bool,
+    outcome: &mut RunOutcome,
+) -> std::result::Result<(), StepError> {
     let actual = timings::span(Item::StdoutCheck, || exec_capture(run_cmd))
         .map_err(|e| StepError::caused("run failed", e))?;
     let matched = stdout_matches(case, &actual);
@@ -155,21 +188,10 @@ fn attempt_once(
             crate::threads::peak_threads(run_cmd, PER_EXEC_TIMEOUT)
         });
     }
-    let stats = measure_runs(
-        run_cmd,
-        case.run_warmup,
-        case.run_runs,
-        &[],
-        PER_EXEC_TIMEOUT,
-    )
-    .map_err(|e| StepError::caused("timed run", e))?;
-    timings::add(Item::WarmupRuns, stats.warmup_spent, case.run_warmup.into());
-    timings::add(Item::TimedRuns, stats.timed_spent, case.run_runs.into());
-    fill(outcome, stats);
     Ok(())
 }
 
-fn fill(outcome: &mut RunOutcome, stats: RunStats) {
+pub(crate) fn fill(outcome: &mut RunOutcome, stats: RunStats) {
     outcome.run_ms = Some(stats.median_ms);
     outcome.run_stddev_ms = Some(stats.stddev_ms);
     outcome.run_min_ms = Some(stats.min_ms);
