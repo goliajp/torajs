@@ -197,7 +197,8 @@ unsafe fn note_singleton_write(obj: *const c_void, key: *const c_void) {
     if tag < 0 {
         return;
     }
-    TOUCHED.fetch_or(1 << tag, Ordering::AcqRel);
+    let index_bit = unsafe { super::proto_index_keys::index_key_bit(key) };
+    TOUCHED.fetch_or((1 << tag) | index_bit, Ordering::AcqRel);
     // only a Str cell owning a Latin-1 payload can spell a method name;
     // a Symbol keeps a pointer where a Str keeps its length
     if key.is_null() {
@@ -278,8 +279,8 @@ pub unsafe extern "C" fn __torajs_builtin_proto_is_shadowed(tag: i64, mid: i64) 
 // minted values over a changed key set. Integrity-level changes
 // (seal / freeze / preventExtensions) do not raise it: they change no
 // value a read of the singleton answers.
-static TOUCHED: AtomicU64 = AtomicU64::new(0);
-const _: () = assert!(NUM_BUILTIN_PROTOS <= 64);
+pub(super) static TOUCHED: AtomicU64 = AtomicU64::new(0);
+const _: () = assert!(NUM_BUILTIN_PROTOS < 64); // bit 63 is the index-key bit
 
 /// 1 = an own entry of `<proto tag>`'s singleton changed after its
 /// mint (see [`TOUCHED`]); 0 for a singleton never minted. `tag` is a
