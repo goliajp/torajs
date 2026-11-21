@@ -1,0 +1,7 @@
+map-unann [{"z":1}] object 1
+map-late [1,"x"] number,string 2
+set-nested 7.5 [[1],[5,2.5]]
+record ["a",7] string,number 2
+assign [1.5,3,4.5,"s"] number,number,number,string 4
+spread [2,4,6,"t"] number,number,number,string 4
+throw [4,"thrown"] number,string 2

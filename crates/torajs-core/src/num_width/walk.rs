@@ -33,6 +33,11 @@ impl<'a> Analysis<'a> {
                 // back out at whatever catch binding reads it.
                 let w = self.flow(*e, scope);
                 self.add_container_constraint(self.keys.thrown(), w);
+                // the catch binding hands the thrown container to code
+                // typed `any` (or `unknown`)
+                if let Some(k) = self.container_key_of(*e, scope) {
+                    self.escape_only_seeds.push(k);
+                }
                 self.walk_expr(*e, scope);
             }
             Stmt::Expr(e) | Stmt::Yield(e) => self.walk_expr(*e, scope),

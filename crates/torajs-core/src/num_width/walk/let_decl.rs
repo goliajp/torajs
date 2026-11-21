@@ -37,6 +37,9 @@ impl Analysis<'_> {
             self.any_member_seed(init, key, ann);
         }
         self.add_constraint(key, w);
+        if type_ann.is_none() {
+            self.seed_new_face(key, init, true);
+        }
         self.alias_guarded(key, init, scope);
         self.fn_value_flow(key, init, scope);
         self.seed_builtin_value_ret(key, init);

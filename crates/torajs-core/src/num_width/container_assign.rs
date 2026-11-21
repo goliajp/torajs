@@ -21,6 +21,7 @@ impl<'a> Analysis<'a> {
                     // A function value assigned into an element: same
                     // projection wiring as a `push` (638-13).
                     self.fn_value_flow(ek, value, scope);
+                    self.seed_new_face(ek, value, false);
                     if let Some(vk) = self.container_key_of(value, scope) {
                         self.uf.union(&self.keys, ek, vk);
                     }
@@ -57,6 +58,7 @@ impl<'a> Analysis<'a> {
                     // F5 — fn value assigned into a field: same sig
                     // projection wiring as the struct-literal fill.
                     self.fn_value_flow(fk, value, scope);
+                    self.seed_new_face(fk, value, false);
                     if let Some(vk) = self.container_key_of(value, scope) {
                         self.uf.union(&self.keys, fk, vk);
                     }

@@ -210,8 +210,8 @@ pub(super) struct Analysis<'a> {
     /// Generic TypeDecl bodies by name (`Rec` → (["T"], fields)),
     /// for the lazy instantiation-key registration above.
     pub(super) generic_decls: GenericStructDecls,
-    /// The non-generic ones, for struct-shaped any-escape faces.
-    pub(super) struct_decls: escape::StructDecls,
+    /// The non-generic ones and the dictionary faces, for any-escape.
+    pub(super) faces: escape::Faces,
     /// W4 — an element write through a receiver the analysis cannot
     /// resolve to a container class. Never expected to fire (assign
     /// receivers are idents / members / indexes / calls); if it does,
@@ -358,7 +358,7 @@ pub(crate) fn analyze_with(
         classes,
         nominal_aliases,
         generic_decls,
-        struct_decls: escape::collect_struct_decls(ast),
+        faces: escape::Faces::of(ast),
         container_poison: false,
         untracked_values: Default::default(),
         promise_reads: Default::default(),

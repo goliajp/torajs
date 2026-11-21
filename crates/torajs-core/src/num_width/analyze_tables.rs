@@ -204,7 +204,7 @@ fn seed_accessor_fields(a: &mut Analysis<'_>) {
     owners.dedup();
     let reached: Vec<SlotKeyId> = owners
         .into_iter()
-        .filter_map(|c| Some((c, a.struct_decls.get(c)?)))
+        .filter_map(|c| Some((c, a.faces.decls.get(c)?)))
         .flat_map(|(c, fields)| {
             (fields.iter())
                 .filter(|(f, _)| names.may(&f.lossy()))

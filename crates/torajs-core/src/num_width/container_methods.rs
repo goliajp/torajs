@@ -160,6 +160,7 @@ impl<'a> Analysis<'a> {
             // A function value written into the element slot wires the
             // slot's signature projections onto its own (F5; 638-13).
             self.fn_value_flow(ek, a, scope);
+            self.seed_new_face(ek, a, false);
             // F2-fix — nested-reference alias only when the written
             // value is itself a container (candidate-side evidence);
             // scalar args contribute the one-way width edge above.

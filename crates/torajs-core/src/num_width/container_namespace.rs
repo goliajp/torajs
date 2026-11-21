@@ -55,6 +55,13 @@ impl<'a> Analysis<'a> {
         if let Expr::Ident(ns) = self.ast.get_expr(obj)
             && ns == "Object"
             && self.resolve(ns, scope).is_none()
+            && matches!(name, "values" | "entries")
+        {
+            self.seed_values_arg(args, scope);
+        }
+        if let Expr::Ident(ns) = self.ast.get_expr(obj)
+            && ns == "Object"
+            && self.resolve(ns, scope).is_none()
             && matches!(name, "defineProperty" | "defineProperties")
         {
             if let Some(a0) = args.first()
@@ -269,6 +276,9 @@ impl<'a> Analysis<'a> {
                 let flow = match &sk {
                     Some(sk) if !getter => {
                         let fk = self.keys.field(*sk, &key);
+                        // the target field holds the source's own value: a
+                        // container there is shared, not copied
+                        self.nested_unions.push((self.keys.field(rk, &key), fk));
                         let name = key.lossy().into_owned();
                         let mag = Mag::Max(vec![Mag::Slot(fk), Mag::Prop(name)]);
                         (W::Num(vec![(fk, false)]), mag)

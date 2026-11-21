@@ -1,6 +1,6 @@
-push refused true
-write refused true
-2 1 2
-[ 1, 2, 3 ]
+pushed
+wrote
+3 w 2
+[ "w", 2, "v", 3 ]
 set refused true
 4 1

@@ -27,5 +27,7 @@ pub(super) fn join_classes(a: &mut Analysis) -> promise_taint::PromiseTaint {
         a.edges.entry(d).or_default().extend(ts);
     }
     container::canonicalize(a);
-    promise_taint::seed_untracked_points(a)
+    let taint = promise_taint::seed_untracked_points(a);
+    a.seed_dict_faces();
+    taint
 }

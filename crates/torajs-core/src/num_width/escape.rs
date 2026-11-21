@@ -25,6 +25,8 @@ use super::alias::named_ref;
 use super::{Analysis, Scope, SlotKeyId};
 use crate::ast::{Ast, Expr, ExprId, PropKey, Stmt};
 
+mod sinks;
+
 /// Non-generic `type` / `interface` / class bodies by name — the
 /// field faces an annotation naming one of them carries.
 pub(super) type StructDecls = HashMap<String, Vec<(PropKey, String)>>;
@@ -34,7 +36,24 @@ pub(super) type StructDecls = HashMap<String, Vec<(PropKey, String)>>;
 /// long chains of distinct nested types.
 const STRUCT_NEST_CAP: usize = 6;
 
-pub(super) fn collect_struct_decls(ast: &Ast) -> StructDecls {
+/// The declared faces annotations name, and the dictionary faces the
+/// walk meets (seeded after the classes join).
+pub(crate) struct Faces {
+    pub(super) decls: StructDecls,
+    pub(super) dicts: sinks::DictFaces,
+}
+
+impl Faces {
+    pub(super) fn of(ast: &Ast) -> Faces {
+        let decls = collect_struct_decls(ast);
+        Faces {
+            decls,
+            dicts: Default::default(),
+        }
+    }
+}
+
+fn collect_struct_decls(ast: &Ast) -> StructDecls {
     let mut out = HashMap::default();
     for stmt in &ast.stmts {
         if let Stmt::TypeDecl {
@@ -96,6 +115,10 @@ impl<'a> Analysis<'a> {
         }
         if map_value_escapes(ann) {
             self.push_any_seed(key, field);
+            return;
+        }
+        if let Some(face) = sinks::new_face(ann) {
+            self.seed_new_sink(key, (ann, face), path, holders);
             return;
         }
         if let Some(fields) = crate::ast_collect_fn_closure_init::parse_inlobj_field_anns(ann) {
@@ -204,7 +227,7 @@ impl<'a> Analysis<'a> {
             if n.starts_with("__") {
                 continue;
             }
-            if let Some(fields) = self.struct_decls.get(&n).cloned() {
+            if let Some(fields) = self.faces.decls.get(&n).cloned() {
                 let mut path = vec![n.clone()];
                 self.seed_field_faces(self.keys.class(&n), &fields, &mut path, true);
             }
@@ -215,7 +238,7 @@ impl<'a> Analysis<'a> {
     /// instantiated by `base` (`Box<number>`) with its arguments
     /// substituted.
     fn struct_fields(&self, base: &str) -> Option<Vec<(PropKey, String)>> {
-        if let Some(f) = self.struct_decls.get(base) {
+        if let Some(f) = self.faces.decls.get(base) {
             return Some(f.clone());
         }
         let open = base.find('<')?;
@@ -256,7 +279,8 @@ impl<'a> Analysis<'a> {
         let any_target = named_ref(ann).is_some_and(|(b, _)| is_any_face(b));
         let struct_target = !any_target
             && (crate::ast_collect_fn_closure_init::parse_inlobj_field_anns(ann).is_some()
-                || named_ref(ann).is_some_and(|(b, _)| self.struct_fields(b).is_some()));
+                || named_ref(ann).is_some_and(|(b, _)| self.struct_fields(b).is_some())
+                || sinks::new_face(ann).is_some());
         // A cast reads the value; it writes nothing back into the
         // operand's own slot, so a scalar operand keeps its width (the
         // generator desugar yields through `v as any`, and the F64
