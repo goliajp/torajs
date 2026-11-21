@@ -1,6 +1,7 @@
 //! The capture names a closure cannot resolve, taken off its lists
 //! once the monomorph worklist has run.
 
+use crate::ast::type_ann::marker;
 use crate::ast::{Ast, Expr, Stmt};
 use crate::check::Checker;
 
@@ -19,7 +20,6 @@ pub(crate) fn prune_unresolved_captures(c: &mut Checker, owned_ast: &mut Ast) {
             continue;
         };
         captures.retain(|cap| !gone.contains(cap));
-        let caps = captures.join("|");
         let fname = fn_name.clone();
         for s in owned_ast.stmts.iter_mut() {
             let Stmt::FnDecl { name, params, .. } = s else {
@@ -31,7 +31,7 @@ pub(crate) fn prune_unresolved_captures(c: &mut Checker, owned_ast: &mut Ast) {
             if let Some(env) = params.first_mut()
                 && env.name == "__env"
             {
-                env.type_ann = Some(format!("__env({caps})"));
+                env.type_ann = Some(marker::env(captures));
             }
         }
     }
