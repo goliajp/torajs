@@ -171,12 +171,15 @@ fn a_busy_cell_runs_again_with_both_arms() {
     let counter = t.0.join("probes");
     let probe = t.0.join("probe.sh");
     // 5 floor probes and the pass's first probe take 18 runs; the cell's
-    // closing probe (runs 19-21) is slow, every later one fast
+    // closing probe (runs 19-21) is slow, every later one fast. a fast run
+    // sleeps 300 ms: the other tests of the crate run alongside this one,
+    // and their load moves a run by tens of ms, which crosses the 15 % busy
+    // margin of a bare 4 ms shell run or a 50 ms sleep
     executable(
         &probe,
         &format!(
             "#!/bin/sh\nn=$(cat {c} 2>/dev/null || echo 0); n=$((n + 1)); echo $n > {c}\n\
-             if [ \"$n\" -ge 19 ] && [ \"$n\" -le 21 ]; then sleep 0.3; fi\n",
+             if [ \"$n\" -ge 19 ] && [ \"$n\" -le 21 ]; then sleep 1; else sleep 0.3; fi\n",
             c = counter.display()
         ),
     );
