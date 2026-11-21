@@ -146,6 +146,7 @@ struct HostKernels {
     import_meta: bool,
     flate: crate::ssa_lower_call_class_synth::flate::Groups,
     import_meta_beside: bool,
+    static_bytes: bool,
     // not a group: a call of a String method that can take a substring
     // view argument, whose `_v` twins the caller declares
     twins: bool,
@@ -185,6 +186,7 @@ impl HostKernels {
             crate::ssa_lower_call_class_synth::import_meta::URL => self.import_meta = true,
             crate::ssa_lower_call_class_synth::import_meta::PATH
             | crate::ssa_lower_call_class_synth::import_meta::DIR => self.import_meta_beside = true,
+            crate::ssa_lower_call_class_synth::static_bytes::KERNEL => self.static_bytes = true,
             _ => {}
         }
     }
@@ -278,6 +280,9 @@ impl HostKernels {
         flate::declare(module, fn_table, self.flate);
         if self.import_meta_beside {
             crate::ssa_lower_call_class_synth::import_meta::declare_beside(module, fn_table);
+        }
+        if self.static_bytes {
+            crate::ssa_lower_call_class_synth::static_bytes::declare(module, fn_table);
         }
     }
 }

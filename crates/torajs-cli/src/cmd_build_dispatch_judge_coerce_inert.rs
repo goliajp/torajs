@@ -77,7 +77,8 @@ arr_splice arr_splice_items arr_subclass_alloc arr_subclass_super_elems arr_subc
 arr_substr_adopt_copied arr_substr_materialize_owned arr_throw_reduce_empty \
 arr_throw_reduce_right_empty arr_to_reversed arr_typed_nonint_any arr_typed_nonint_f64 \
 arr_typed_nonint_str arr_typed_set_grow arr_typed_set_grow_soft arr_typed_to_locale_string arr_unshift arr_unshift_any \
-arr_with array_from_dyn arraybuffer_create arraybuffer_is_view arrprops_get_tag \
+arr_with array_from_dyn arraybuffer_create arraybuffer_is_view arraybuffer_static_immutable \
+arrprops_get_tag \
 arrprops_get_value async_rejected async_resolved asyncfn_ctor asyncfn_proto atob atob_valid \
 bigint_add bigint_and bigint_as_int_n \
 bigint_as_uint_n bigint_clone bigint_cmp bigint_ctor_any bigint_div bigint_drop_rc \

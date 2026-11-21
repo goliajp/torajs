@@ -62,6 +62,7 @@ pub(crate) mod os;
 pub(crate) mod process_env;
 pub(crate) mod procx;
 pub(crate) mod report;
+pub(crate) mod static_bytes;
 pub(crate) mod subtle;
 pub(crate) mod text_codec;
 pub(crate) mod url;

@@ -5,7 +5,7 @@
 
 use super::{
     base64, blob, child_process, clone_kernels, crypto, fetch, flate, import_meta, net, next_tick,
-    os, process_env, procx, report, subtle, text_codec, url, util_types,
+    os, process_env, procx, report, static_bytes, subtle, text_codec, url, util_types,
 };
 use crate::ast::ExprId;
 use crate::ssa::Operand;
@@ -34,6 +34,7 @@ pub(super) fn try_lower(ctx: &mut LowerCtx<'_>, name: &str, args: &[ExprId]) -> 
         n @ (import_meta::URL | import_meta::PATH | import_meta::DIR) => {
             import_meta::try_lower(ctx, n, args)
         }
+        static_bytes::KERNEL => static_bytes::try_lower(ctx, args),
         _ => None,
     }
 }
