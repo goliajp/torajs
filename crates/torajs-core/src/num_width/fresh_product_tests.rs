@@ -71,3 +71,43 @@ fn split_on_a_string_literal_joins_its_holder() {
     let src = "function main() {\n  const n: string[] = \"a,b\".split(\",\");\n  const u: any = n;\n  console.log(u);\n}\nmain();";
     assert_eq!(product_escapes(src, "split"), vec![true]);
 }
+
+/// Whether each named parameter's class is f64, in the order given.
+fn params_f64(src: &str, params: &[(&str, &str)]) -> Vec<bool> {
+    let tokens = lexer::tokenize(src).expect("lex");
+    let mut ast = parser::parse(src, &tokens).expect("parse");
+    crate::ast::lift_arrow_fns(&mut ast);
+    let (_, types) = crate::check::check_with_types(&ast).expect("check");
+    let t = analyze(
+        &ast,
+        &HashMap::new(),
+        &HashMap::new(),
+        &types,
+        &HashMap::new(),
+    );
+    params
+        .iter()
+        .map(|(f, p)| t.slot_is_f64(&SlotKey::Param((*f).into(), (*p).into())))
+        .collect()
+}
+
+// The bound read goes through the walk's key for the product, the
+// unbound one through the read-only lookup's; both must land in the
+// same class.
+#[test]
+fn object_values_unbound_read_agrees_with_the_bound_one() {
+    let src = "const o = { a: 1.5, b: 2.25 };\nfunction bound(x: number) { console.log(x); }\nfunction unbound(x: number) { console.log(x); }\nconst v = Object.values(o);\nbound(v[0]);\nunbound(Object.values(o)[0]);";
+    assert_eq!(
+        params_f64(src, &[("bound", "x"), ("unbound", "x")]),
+        vec![true, true]
+    );
+}
+
+#[test]
+fn object_values_unbound_slice_read_agrees_with_the_bound_one() {
+    let src = "const o = { a: 0.1, b: 7 };\nfunction bound(x: number) { console.log(x); }\nfunction unbound(x: number) { console.log(x); }\nconst v = Object.values(o).slice(0);\nbound(v[0]);\nunbound(Object.values(o).slice(0)[0]);";
+    assert_eq!(
+        params_f64(src, &[("bound", "x"), ("unbound", "x")]),
+        vec![true, true]
+    );
+}

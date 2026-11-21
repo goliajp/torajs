@@ -192,9 +192,7 @@ impl<'a> Analysis<'a> {
     /// something that is not one: `s.split(sep)` on a string, and
     /// `Object.keys` / `getOwnPropertyNames` / `values`. Without a key
     /// nothing joined the product to the bindings that hold it, so a
-    /// class reaching an `any` slot left them narrow. A user class
-    /// owning `split`, or a separator that may carry `Symbol.split`,
-    /// answers its own array, which is no fresh product.
+    /// class reaching an `any` slot left them narrow.
     fn fresh_builtin_product_key(
         &mut self,
         eid: ExprId,
@@ -203,7 +201,27 @@ impl<'a> Analysis<'a> {
         args: &[ExprId],
         scope: &Scope,
     ) -> Option<SlotKeyId> {
-        let fresh = match self.ast.get_expr(obj) {
+        if !self.is_fresh_builtin_product(eid, obj, name, args, scope) {
+            return None;
+        }
+        let anon = self.keys.anon(eid.0);
+        self.mark_containerish(anon);
+        Some(anon)
+    }
+
+    /// The gate of [`Self::fresh_builtin_product_key`], shared with the
+    /// read-only lookup so the two sides key the same calls. A user
+    /// class owning `split`, or a separator that may carry
+    /// `Symbol.split`, answers its own array, which is no fresh product.
+    pub(super) fn is_fresh_builtin_product(
+        &self,
+        eid: ExprId,
+        obj: ExprId,
+        name: &str,
+        args: &[ExprId],
+        scope: &Scope,
+    ) -> bool {
+        match self.ast.get_expr(obj) {
             Expr::Ident(ns) if ns == "Object" && self.resolve(ns, scope).is_none() => {
                 matches!(name, "keys" | "getOwnPropertyNames" | "values")
             }
@@ -213,13 +231,7 @@ impl<'a> Analysis<'a> {
                     && self.is_string_typed(obj)
                     && args.first().is_none_or(|a| self.is_string_typed(*a))
             }
-        };
-        if !fresh {
-            return None;
         }
-        let anon = self.keys.anon(eid.0);
-        self.mark_containerish(anon);
-        Some(anon)
     }
 
     /// Whether the checker types `e` as a string, a literal one included.
