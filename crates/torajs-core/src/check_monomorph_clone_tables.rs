@@ -190,17 +190,31 @@ pub(crate) fn restore_clone(
 ) {
     for &(_, new) in id_map.iter().chain(closure_ids) {
         if let Some(&alt) = c.demoted_cm_rewrites.get(&new) {
-            debug_assert!(!restored(owned_ast, new, alt), "restored twice");
-            owned_ast.exprs[new.0 as usize] = owned_ast.exprs[alt.0 as usize].clone();
-            carry_demoted(c, owned_ast, new, alt);
+            restore(c, owned_ast, new, alt);
         }
     }
 }
 
+/// Give the demoted rewrite `call` its member-call shape `alt` back.
+/// It leaves the rewrite table with that: a later check can still walk
+/// the restored call (a clone's re-check reaches into the closures it
+/// shares with the program), and there, as in the lowering, it is a
+/// plain member call whose first argument is not a receiver.
+pub(crate) fn restore(
+    c: &mut crate::check::Checker,
+    owned_ast: &mut Ast,
+    call: ExprId,
+    alt: ExprId,
+) {
+    debug_assert!(!restored(owned_ast, call, alt), "restored twice");
+    owned_ast.exprs[call.0 as usize] = owned_ast.exprs[alt.0 as usize].clone();
+    carry_demoted(c, owned_ast, call, alt);
+    owned_ast.speculative_cm_rewrites.remove(&call);
+}
+
 /// Whether the rewrite `eid` (its member-call shape `alt`) wears that
-/// shape again. A restored rewrite is never checked again: its check
-/// would read the member call as the rewrite and decide nothing the
-/// lowering reads.
+/// shape again; only debug checks ask, since `restore` takes a restored
+/// rewrite out of the table.
 pub(crate) fn restored(ast: &Ast, eid: ExprId, alt: ExprId) -> bool {
     matches!((ast.get_expr(eid), ast.get_expr(alt)),
         (Expr::Call { callee: a, .. }, Expr::Call { callee: b, .. }) if a == b)

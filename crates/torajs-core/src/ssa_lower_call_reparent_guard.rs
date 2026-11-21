@@ -197,11 +197,10 @@ fn method_call_shape(
     callee: ExprId,
     args: &[ExprId],
 ) -> Option<(ExprId, String, Vec<ExprId>)> {
-    // a demoted rewrite wears its member-call shape again: its first
-    // argument is a user argument, and the receiver is the member's
-    if let Some(alt) = ctx.ast.speculative_cm_rewrites.get(&eid)
-        && !crate::check_monomorph_clone_tables::restored(ctx.ast, eid, *alt)
-    {
+    // a recorded rewrite still wears the rewrite shape, its receiver
+    // first: a demoted one left the table when its member-call shape
+    // came back, and the member arm below reads it
+    if let Some(alt) = ctx.ast.speculative_cm_rewrites.get(&eid) {
         let Expr::Call {
             callee: member,
             args: user_args,
