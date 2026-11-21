@@ -11,6 +11,7 @@ mod instr_only;
 mod machine_probe;
 mod macho;
 mod outcome;
+mod paired_arms;
 mod passes;
 mod phases;
 mod release_tr;
@@ -32,6 +33,7 @@ mod version_probe;
 mod vs_precheck;
 
 use anyhow::{Context, Result};
+use paired_arms::PairedArms;
 use std::env;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
@@ -328,6 +330,11 @@ fn run_cmd(bench_dir: &Path, args: &[String]) -> Result<bool> {
             all_ok = false;
         }
         report.push(outcome);
+    }
+    if let (Some(tr), Some(c)) = (&a.control_tr, &control) {
+        let version = c.detect_version(workspace);
+        let head = a.control_head_sha.clone();
+        report.paired_arms = Some(PairedArms::new(tr, head, version, &report.rows));
     }
 
     report.print_table();
