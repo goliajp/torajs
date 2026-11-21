@@ -14,6 +14,7 @@
 //! value moves between bindings of its type (a parameter, a field, a
 //! returned value), and each of them reads the elements it holds.
 
+use crate::ast::type_ann::marker;
 use crate::ast::{Ast, Expr, ExprId};
 use crate::check::{Checker, Type};
 use crate::check_stmt_let_decl::fn_face_slot::census_value;
@@ -66,7 +67,7 @@ pub(crate) fn elem_read(checker: &mut Checker, arr: &Type) -> Option<String> {
 pub(crate) fn elem_source(ast: &Ast, e: ExprId) -> Option<ExprId> {
     match ast.get_expr(e) {
         Expr::Index { obj, .. } => Some(*obj),
-        Expr::As { expr, ty_ann } if ty_ann == "__nonnull__" => elem_source(ast, *expr),
+        Expr::As { expr, ty_ann } if marker::is_nonnull(ty_ann) => elem_source(ast, *expr),
         Expr::Call { callee, .. } => match ast.get_expr(*callee) {
             Expr::Member { obj, name }
                 if matches!(

@@ -25,6 +25,7 @@
 //! parameter or `let` only ever handed declared functions) has neither
 //! env nor boxed entry, and stays refused.
 
+use crate::ast::type_ann::fnsig;
 use crate::ast::{Ast, Expr, ExprId, Stmt};
 use crate::check::{Checker, Type, WidenTarget};
 
@@ -182,7 +183,7 @@ fn returned_decl(ast: &Ast, g: &str) -> Decl {
 
 fn ann_decl(ann: Option<&str>) -> Decl {
     match ann.map(str::trim) {
-        Some(a) if a.starts_with("__cls(") || (a.starts_with("__fn(") && a.contains("__rest(")) => {
+        Some(a) if fnsig::is_cls(a) || (fnsig::is_bare_fn(a) && fnsig::has_rest(a)) => {
             Decl::Closure
         }
         _ => Decl::Raw,

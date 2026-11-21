@@ -26,6 +26,7 @@
 
 use std::collections::{HashMap, HashSet};
 
+use crate::ast::type_ann::kw;
 use crate::ast::{Ast, Expr, ExprId, Param, Stmt};
 use crate::check::{Checker, FnSlot, Type};
 use crate::check_type_ann::resolve_type_ann_full;
@@ -293,7 +294,7 @@ fn fn_returns_declared(
     let user: Vec<&str> = params
         .iter()
         .filter(|p| !p.name.starts_with("__"))
-        .map(|p| p.type_ann.as_deref().map_or("any", str::trim))
+        .map(|p| p.type_ann.as_deref().map_or(kw::ANY, str::trim))
         .collect();
     // every argument fits the function's own parameters (the slot is
     // boxed for its argument vector, not for a type), so the call
@@ -310,7 +311,7 @@ fn fn_returns_declared(
     for p in params.iter_mut().filter(|p| !p.name.starts_with("__")) {
         // a parameter the slot does not fill is `undefined`, which
         // only `any` reads as itself
-        p.type_ann = Some(slot_ps.next().unwrap_or("any").to_string());
+        p.type_ann = Some(slot_ps.next().unwrap_or(kw::ANY).to_string());
     }
     crate::ast::infer_return_ann_seeded(&ast.exprs, body, &params, outer, &HashMap::new())
         .and_then(|ann| {

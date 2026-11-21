@@ -15,6 +15,7 @@
 
 use std::collections::{HashMap, HashSet};
 
+use crate::ast::type_ann::marker;
 use crate::ast::{Ast, Expr, ExprId};
 use crate::check::{Checker, Type};
 
@@ -85,7 +86,7 @@ pub(crate) fn ret_bodies(types: &HashMap<ExprId, Type>, ast: &Ast, callee: ExprI
 /// `e` past any non-null assertion (`getG()!`).
 pub(crate) fn peel_nonnull(ast: &Ast, mut e: ExprId) -> ExprId {
     while let Expr::As { expr, ty_ann } = ast.get_expr(e)
-        && ty_ann == "__nonnull__"
+        && marker::is_nonnull(ty_ann)
     {
         e = *expr;
     }

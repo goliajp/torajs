@@ -26,6 +26,7 @@
 //!   narrows `Nullable<T>` → `T`; otherwise resolve the
 //!   annotation.
 
+use crate::ast::type_ann::marker;
 use crate::ast::{Ast, Expr, ExprId};
 use crate::check::{Checker, Type, is_known_builtin_global};
 use crate::check_assignable::class_crossing;
@@ -312,7 +313,7 @@ pub(crate) fn check_as(
     ty_ann: &str,
 ) -> Result<Type, String> {
     let inner_ty = type_of_ann(checker, ast, expr, ty_ann)?;
-    if ty_ann == "__nonnull__" {
+    if marker::is_nonnull(ty_ann) {
         return Ok(match inner_ty {
             Type::Nullable(inner, _) => (*inner).clone(),
             other => other,
