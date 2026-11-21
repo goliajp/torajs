@@ -5,6 +5,7 @@ use std::collections::{HashMap, VecDeque};
 
 use super::closure::{all_any, inner_suffix};
 use super::{construction_site, mint_shell_twin, twin_name};
+use crate::ast::type_ann::kw;
 use crate::ast::{Ast, ExprId, Param, Stmt};
 use crate::check::Checker;
 use crate::check_monomorph::WorkItem;
@@ -58,7 +59,7 @@ pub(super) fn mint_pair(
     let face: Vec<Param> = (params.iter())
         .map(|p| Param {
             type_ann: if p.is_rest {
-                Some("any[]".to_string())
+                Some(kw::any_array())
             } else {
                 p.type_ann.clone()
             },

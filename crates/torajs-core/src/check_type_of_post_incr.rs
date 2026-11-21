@@ -3,6 +3,7 @@
 
 use std::collections::HashMap;
 
+use crate::ast::type_ann::kw;
 use crate::ast::{Ast, Expr, ExprId, Stmt};
 use crate::check::{Checker, DiagPush, FnSlot, Type};
 
@@ -122,7 +123,7 @@ fn through_view(
     // decides then
     let (aliases, generic) = (&checker.aliases, &checker.generic_alias_decls);
     let asserted = crate::check_type_ann::resolve_type_ann_full(view, aliases, &[], generic);
-    if view == "unknown" || !matches!(asserted, Some(Type::Any | Type::Number | Type::BigInt)) {
+    if view == kw::UNKNOWN || !matches!(asserted, Some(Type::Any | Type::Number | Type::BigInt)) {
         return None;
     }
     if matches!(ty, Type::Number | Type::Any | Type::BigInt) {
@@ -194,7 +195,7 @@ pub(crate) fn stepped_class<'t>(
     use crate::ast::named_prop_census::shadow_names::classed;
     let class = classed::key(ast, expr_types.get(&obj))?;
     let ann = crate::ast_throw_info::class_field_ann(ast, expr_types, obj, name)?;
-    let stepped = matches!(ann.as_str(), "string" | "boolean");
+    let stepped = matches!(ann.as_str(), kw::STRING | kw::BOOLEAN);
     (stepped && !accessor_may_serve(ast, name)).then_some(class)
 }
 

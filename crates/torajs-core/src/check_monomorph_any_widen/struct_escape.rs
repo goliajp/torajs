@@ -76,6 +76,7 @@ mod pair;
 mod recv_gate;
 mod target;
 mod typed_sites;
+use crate::ast::type_ann::kw;
 use crate::ast::{Ast, Expr, ExprId, Param, ShellFace, Stmt};
 use crate::check::Checker;
 use crate::check_monomorph::WorkItem;
@@ -216,13 +217,13 @@ fn mint_shell_twin(
             type_ann: if p.is_rest {
                 p.type_ann.clone()
             } else {
-                Some("any".to_string())
+                Some(kw::any())
             },
             default: p.default,
             is_rest: p.is_rest,
         })
         .collect();
-    let ret = Some("any".to_string());
+    let ret = Some(kw::any());
     let Ok(face) = crate::check_fn_type::build_fn_type_full(
         &twin,
         &user,

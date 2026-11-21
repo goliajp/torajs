@@ -7,6 +7,7 @@
 
 use crate::ast::PropKey;
 use crate::ast::type_ann::scan::{find_close_paren, split_top_pipe};
+use crate::ast::type_ann::{fnsig, marker};
 use std::collections::{HashMap, HashSet};
 
 use crate::check::{GenericAliasMap, Type};
@@ -104,14 +105,14 @@ pub(super) fn resolve_internal_marker(
     // (capture types are tracked separately in `Checker.closure_captures`),
     // so we resolve it to `Any`. The SSA lowerer recognizes the same
     // marker string and emits the actual env load preamble.
-    if name.starts_with("__env(") && name.ends_with(')') {
+    if marker::env_caps(name).is_some() {
         return Some(Some(Type::Any));
     }
     // RFC 20260708-closure-argv-face — raw argv pointer marker on
     // the synthetic `__torajs_argv` param. Opaque at the checker
     // layer (only the synthetic materialize call consumes it); the
     // SSA parse_type maps it to Ptr.
-    if name == "__argvptr()" {
+    if marker::is_argvptr(name) {
         return Some(Some(Type::Any));
     }
     // V3-18 P2.4.c.2 — inline obj type `__inlobj(name1:T1|name2:T2|...)`
@@ -132,10 +133,7 @@ pub(super) fn resolve_internal_marker(
     }
     // `__fn(P1|P2|...)->(R)` / `__cls(P1|...)->(R)` fn-type markers decoded
     // in resolve_fn_cls.
-    if let Some(rest) = name
-        .strip_prefix("__fn(")
-        .or_else(|| name.strip_prefix("__cls("))
-    {
+    if let Some(rest) = fnsig::call_params(name) {
         return Some(resolve_fn_cls(
             rest,
             aliases,

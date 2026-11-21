@@ -14,6 +14,7 @@
 //! which calls with the receiver as `this`. A class method's call is
 //! decided at the class desugar's speculative rewrite (`cm_demote`).
 
+use crate::ast::type_ann::marker;
 use crate::ast::{Ast, Expr, ExprId};
 use crate::check::{Checker, Type};
 
@@ -21,7 +22,7 @@ use crate::check::{Checker, Type};
 pub(super) fn on_any(checker: &mut Checker, ast: &Ast, eid: ExprId, callee: ExprId) -> bool {
     let asserted = !checker.widen_ret_declared
         && matches!(ast.get_expr(callee), Expr::As { expr, ty_ann }
-            if ty_ann != "__nonnull__" && matches!(checker.expr_types.get(expr), Some(Type::Any)));
+            if !marker::is_nonnull(ty_ann) && matches!(checker.expr_types.get(expr), Some(Type::Any)));
     if asserted {
         checker.widen_ret_any.insert(eid);
         checker.fn_slot_ret.any.insert(eid);
@@ -39,7 +40,7 @@ pub(crate) fn method_callee(
     eid: ExprId,
     callee: ExprId,
 ) -> ExprId {
-    if !matches!(ast.get_expr(callee), Expr::As { ty_ann, .. } if ty_ann != "__nonnull__") {
+    if !matches!(ast.get_expr(callee), Expr::As { ty_ann, .. } if !marker::is_nonnull(ty_ann)) {
         return callee;
     }
     let mut member = callee;

@@ -16,6 +16,7 @@
 
 use std::collections::HashMap;
 
+use crate::ast::type_ann::{array, kw};
 use crate::ast::{Ast, Param, Stmt, infer_return_ann};
 use crate::check::{Checker, Type};
 
@@ -35,7 +36,7 @@ pub(crate) fn rederived_ret(
     type_args: &[Type],
 ) -> Option<(String, Type)> {
     let (params, return_type, body) = decl;
-    if !ast.rederived_ret_fns.contains(name) || return_type != Some("any") {
+    if !ast.rederived_ret_fns.contains(name) || !return_type.is_some_and(kw::is_any) {
         return None;
     }
     let ann = rederive(ast, params, body, type_params, type_args)?;
@@ -99,7 +100,7 @@ fn rederive(
         })
         .collect();
     let ann = infer_return_ann(&ast.exprs, body, &bound, &HashMap::new())?;
-    let named = ann != "any" && !crate::ast::implicit_generics_infer::mentions_typevar(&ann);
+    let named = !kw::is_any(&ann) && !crate::ast::implicit_generics_infer::mentions_typevar(&ann);
     named.then_some(ann)
 }
 
@@ -107,11 +108,11 @@ fn rederive(
 /// (an object, a function, a union, `any`) stays unspelled.
 fn sniff_spelling(ty: &Type) -> Option<String> {
     match ty {
-        Type::Number => Some("number".into()),
-        Type::BigInt => Some("bigint".into()),
-        Type::String => Some("string".into()),
-        Type::Boolean => Some("boolean".into()),
-        Type::Array(inner) => sniff_spelling(inner).map(|s| format!("{s}[]")),
+        Type::Number => Some(kw::number()),
+        Type::BigInt => Some(kw::BIGINT.into()),
+        Type::String => Some(kw::string()),
+        Type::Boolean => Some(kw::boolean()),
+        Type::Array(inner) => sniff_spelling(inner).map(array::suffix_array),
         _ => None,
     }
 }

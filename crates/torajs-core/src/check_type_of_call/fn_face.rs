@@ -39,6 +39,7 @@
 //! that a binding holds, or a class's and each override's.
 
 use super::any_widen::{clonable_callee, record_widen_site};
+use crate::ast::type_ann::{fnsig, kw};
 use crate::ast::{Ast, Expr, ExprId, Stmt};
 use crate::check::{Checker, FnSlot, Type, WidenTarget};
 
@@ -292,9 +293,9 @@ pub(crate) enum Face {
 /// other return.
 pub(crate) fn face_ann(pann: &str, aps: &[Type], aret: &Type, fps: &[Type], fret: &Type) -> Face {
     let t = pann.trim();
-    let marker = if t.starts_with("__cls(") {
+    let marker = if fnsig::is_cls(t) {
         "__cls"
-    } else if t.starts_with("__fn(") {
+    } else if fnsig::is_bare_fn(t) {
         "__fn"
     } else {
         return Face::Unspelled;
@@ -333,7 +334,7 @@ pub(crate) fn face_ann(pann: &str, aps: &[Type], aret: &Type, fps: &[Type], fret
         }
         changed = true;
         match a {
-            Type::Any => out.push("any".to_string()),
+            Type::Any => out.push(kw::any()),
             Type::Nullable(inner, admits) if **inner == *f => {
                 out.push(crate::ast::type_ann::nullish::spell_nullish(
                     *admits, spelled,

@@ -13,6 +13,7 @@
 
 use std::collections::HashMap;
 
+use crate::ast::type_ann::kw;
 use crate::ast::{Ast, ExprId, Stmt};
 use crate::check::{Checker, Type};
 use crate::check_type_ann::resolve_type_ann_full;
@@ -52,7 +53,7 @@ pub(super) fn call_ret_face(
     let mut params = params.clone();
     for (i, p) in params.iter_mut().enumerate() {
         p.type_ann = if widened.contains(&i) {
-            Some("any".to_string())
+            Some(kw::any())
         } else {
             p.type_ann
                 .as_deref()

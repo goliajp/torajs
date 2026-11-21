@@ -25,6 +25,7 @@
 
 use std::collections::{HashMap, VecDeque};
 
+use crate::ast::type_ann::kw;
 use crate::ast::{Ast, Expr, ExprId, Param, Stmt};
 use crate::check::Checker;
 use crate::check_monomorph::WorkItem;
@@ -38,7 +39,7 @@ pub(crate) fn face_name(fn_name: &str) -> String {
 fn hidden(name: &str) -> Param {
     Param {
         name: name.into(),
-        type_ann: Some("any".into()),
+        type_ann: Some(kw::any()),
         default: None,
         is_rest: false,
     }

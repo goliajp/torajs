@@ -15,6 +15,7 @@ use std::collections::HashMap;
 
 use super::{holds, mentions};
 use crate::ast::generic_fn_type_params::find;
+use crate::ast::type_ann::{alias, kw};
 use crate::ast::{Ast, Expr, ExprId, Param, Stmt};
 use crate::check::{Checker, Type};
 use crate::check_type_ann::resolve_type_ann_open;
@@ -47,7 +48,7 @@ pub(crate) fn check_init(
         .into_iter()
         .zip(want_params.iter().map(Some).chain(std::iter::repeat(None)))
         .map(|(p, want)| match want {
-            Some(Type::TypeVar(g)) if p.type_ann.as_deref().is_none_or(|a| a == "any") => Param {
+            Some(Type::TypeVar(g)) if p.type_ann.as_deref().is_none_or(kw::is_any) => Param {
                 type_ann: Some(g.clone()),
                 ..p.clone()
             },
@@ -104,10 +105,9 @@ fn generic_fn_ann<'a>(ast: &'a Ast, ann: &'a str) -> Option<&'a str> {
             name,
             type_params,
             fields,
-        } if name == ann && type_params.is_empty() => match fields.as_slice() {
-            [(key, alias)] if *key == "__alias__" && mentions(alias) => Some(alias.as_str()),
-            _ => None,
-        },
+        } if name == ann && type_params.is_empty() => {
+            alias::alias_target(fields).filter(|a| mentions(a))
+        }
         _ => None,
     })
 }

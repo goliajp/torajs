@@ -30,6 +30,7 @@
 //! `check_type_of_call_generic_ident::any_fn_ret`), so they name their
 //! own instance and never enter the type-variable substitution.
 
+use crate::ast::type_ann::kw;
 use crate::ast::{Ast, Expr, ExprId, Param, Stmt};
 use crate::check::{Checker, Type};
 use crate::ssa_lower_generics_monomorph::Generics;
@@ -128,7 +129,7 @@ pub(super) fn widen(c: &mut Checker, ast: &mut Ast, spec: &mut Stmt, key: &[Stri
     };
     let mut sig = c.globals.get_mut(name.as_str());
     if key.iter().any(|m| m == RET_MARK) {
-        *return_type = Some("any".to_string());
+        *return_type = Some(kw::any());
         if let Some(Type::Function(_, rty)) = sig.as_deref_mut() {
             **rty = Type::Any;
         }
@@ -136,7 +137,7 @@ pub(super) fn widen(c: &mut Checker, ast: &mut Ast, spec: &mut Stmt, key: &[Stri
     let visible = visible_params(ast, name, params);
     let marked = marked_params(key, &visible);
     for &j in &marked {
-        params[j].type_ann = Some("any".to_string());
+        params[j].type_ann = Some(kw::any());
     }
     let moved = moved_defaults(ast, name, params, &marked);
     crate::ast::apply_args_materialize::guard_widened_defaults(ast, params, body, &marked, &moved);

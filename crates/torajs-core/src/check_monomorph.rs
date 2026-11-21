@@ -46,6 +46,7 @@ pub(crate) mod spans;
 mod unreached_closures;
 mod unvisited_shells;
 
+use crate::ast::type_ann::kw;
 use crate::ast::type_ann::subst::substitute_in_ann;
 use crate::ast::{Ast, ExprId, Param, Stmt};
 use crate::check::{Checker, Type, substitute_typevars};
@@ -149,7 +150,7 @@ pub(crate) fn monomorphize_and_check(c: &mut Checker, ast: &Ast) -> MonoOutput {
         let Some((type_params, _, _, _)) = generics.get(&name) else {
             continue;
         };
-        let arg_anns = vec!["any".to_string(); type_params.len()];
+        let arg_anns = vec![kw::any(); type_params.len()];
         let cache_key = (name.clone(), arg_anns.clone());
         if cache.contains_key(&cache_key) {
             continue;

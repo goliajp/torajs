@@ -8,6 +8,7 @@
 //! ([`erase`]); the open form, which keeps them, is for the checks that
 //! hold a function against the signature ([`slot`]).
 
+use crate::ast::type_ann::alias::alias_target;
 use crate::ast::type_ann::fnsig::is_generic_fn_type_param;
 use crate::check::Type;
 
@@ -69,7 +70,7 @@ fn instantiated_at_one(name: &str) -> bool {
 /// wrong offsets. A bare alias (`type L<T> = T[]`) has no layout of its
 /// own and expands as usual.
 pub(crate) fn at_a_slot_param(name: &str, fields: &[(crate::ast::PropKey, String)]) -> bool {
-    !matches!(fields, [(k, _)] if *k == "__alias__") && mentions(name)
+    alias_target(fields).is_none() && mentions(name)
 }
 
 fn words(ann: &str) -> impl Iterator<Item = &str> {

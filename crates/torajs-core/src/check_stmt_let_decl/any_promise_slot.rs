@@ -15,6 +15,7 @@
 
 use std::collections::HashMap;
 
+use crate::ast::type_ann::kw;
 use crate::ast::{Ast, Expr, ExprId};
 use crate::ast_desugar_builtin_new::promise::context::promise_inner;
 use crate::check::Type as T;
@@ -33,7 +34,7 @@ pub(crate) fn widens(ann: &str, init: ExprId, ast: &Ast, types: &HashMap<ExprId,
 /// kind. A `Promise.reject(r)` types `Promise<any>` too, as the `never`
 /// a rejected promise fulfils with: the annotation names it truly.
 fn takes_any(ann: &str, init: ExprId, ast: &Ast, types: &HashMap<ExprId, T>) -> bool {
-    promise_inner(ann).is_some_and(|i| i != "any")
+    promise_inner(ann).is_some_and(|i| !kw::is_any(&i))
         && untyped_init(init, ast, types)
         && !is_reject_mint(ast, init)
 }

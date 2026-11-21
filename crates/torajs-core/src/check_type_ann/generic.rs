@@ -10,6 +10,7 @@
 use crate::ast::PropKey;
 use std::collections::{HashMap, HashSet};
 
+use crate::ast::type_ann::alias::alias_target;
 use crate::ast::type_ann::subst::ann_substitute;
 use crate::check::{GenericAliasMap, Type};
 
@@ -193,8 +194,8 @@ fn expand_instantiation(
     // uses the same single-field "__alias__" sentinel; resolve
     // directly to the substituted underlying type instead of
     // wrapping in a Struct.
-    if fields.len() == 1 && fields[0].0 == "__alias__" {
-        let substituted = ann_substitute(&fields[0].1, &subst);
+    if let Some(alias_ann) = alias_target(fields) {
+        let substituted = ann_substitute(alias_ann, &subst);
         return resolve_type_ann_inner(
             &substituted,
             aliases,
