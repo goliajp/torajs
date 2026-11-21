@@ -321,7 +321,7 @@ fn emit_elem_separator(
     ctx.cur_block = no_sep_blk;
 }
 
-fn lower_arr_walk(
+pub(super) fn lower_arr_walk(
     ctx: &mut LowerCtx,
     val_op: Operand,
     arr_id: ArrId,

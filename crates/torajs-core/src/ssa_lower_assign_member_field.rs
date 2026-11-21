@@ -112,7 +112,9 @@ fn setter_args(
     use crate::ssa_lower_member_obj_field::accessor_argv as acc;
     let arg = match acc::class_setter_value_ty(ctx, fid, fn_name) {
         Some(expected) => {
-            crate::ssa_lower_call_arg_conv::emit_arg_conv(ctx, expected, value, v, owned)
+            let arg = crate::ssa_lower_call_arg_conv::emit_arg_conv(ctx, expected, value, v, owned);
+            ctx.mark_arr_arg_for_any_param(expected, &arg);
+            arg
         }
         None => v,
     };

@@ -43,6 +43,7 @@ mod composite_obj;
 mod composite_obj_jsb;
 pub(crate) mod exotic_gate;
 mod to_json;
+mod typed_behind_any;
 
 use crate::ssa::{InstKind, Operand, Terminator, Type};
 use crate::ssa_lower::LowerCtx;
@@ -226,6 +227,9 @@ fn lower_shape(
                 Some(crate::check::Type::Array(e)) => Some(*e),
                 _ => None,
             };
+            if ctx.arr_layouts[arr_id.0 as usize] == Type::Any {
+                return typed_behind_any::lower_any_arr(ctx, val_op, arr_id, fe_elem, gap, depth);
+            }
             composite::lower_arr(ctx, val_op, arr_id, fe_elem, gap, depth)
         }
         Type::Obj(sid) if !ctx.ambiguous_type(fe.as_ref()) && !ctx.keys_vary_sid(sid) => {
