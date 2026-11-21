@@ -1,0 +1,8 @@
+a0 undefined undefined undefined undefined undefined undefined a7 
+a0 assign undefined undefined undefined undefined undefined a7 
+a0 assign props undefined undefined undefined undefined a7 
+a0 assign props reflect undefined undefined undefined a7 
+a0 assign props reflect getter undefined undefined a7 
+a0 assign props reflect getter arr-getter undefined a7 
+
+assign props reflect getter arr-getter undefined true 6

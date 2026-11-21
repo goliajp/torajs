@@ -386,6 +386,7 @@ pub mod ctor_watch;
 pub mod iter_proto;
 pub mod native_error_class;
 mod patch_bits;
+pub mod proto_index_keys;
 
 // callers reach the masks as `torajs_rc::builtin_proto::<fn>`
 pub(crate) use patch_bits::note_watched;

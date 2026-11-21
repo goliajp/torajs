@@ -37,6 +37,7 @@ mod lanes;
 use super::hoist_nested_classes_walk::walk_child;
 use super::scope_chain::{list_names, list_names_but_classes};
 use super::*;
+use crate::ast::type_ann::kw;
 pub(super) use lanes::HoistNames;
 use lanes::{in_place_for_statics, rewrite_capturing};
 use std::collections::HashMap;
@@ -332,7 +333,7 @@ pub(super) fn walk_container(
                 Stmt::LetDecl {
                     mutable: true,
                     name,
-                    type_ann: Some("any".to_string()),
+                    type_ann: Some(kw::any()),
                     init,
                     is_var: false,
                 }

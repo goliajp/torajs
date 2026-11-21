@@ -26,6 +26,7 @@
 //! factory's calling face is owned by the generator lanes.
 
 use super::{Ast, Expr, Param, Stmt};
+use crate::ast::type_ann::kw;
 use std::collections::{HashMap, HashSet};
 
 /// A param annotation as a comparable spelling: absent/empty means
@@ -34,9 +35,9 @@ fn norm_ann(ann: Option<&str>) -> &str {
     match ann {
         Some(a) => {
             let t = a.trim();
-            if t.is_empty() { "any" } else { t }
+            if t.is_empty() { kw::ANY } else { t }
         }
-        None => "any",
+        None => kw::ANY,
     }
 }
 
@@ -63,7 +64,7 @@ fn store_mismatches(params: &[Param], return_type: Option<&str>, ann: &str) -> b
         .filter(|p| !p.name.starts_with("__"))
         .map(|p| norm_ann(p.type_ann.as_deref()))
         .collect();
-    let target_ret = return_type.map(str::trim).unwrap_or("void");
+    let target_ret = return_type.map(str::trim).unwrap_or(kw::VOID);
     user.len() != formal_ps.len()
         || user.iter().zip(formal_ps.iter()).any(|(a, f)| a != f)
         || target_ret != formal_ret
@@ -86,7 +87,7 @@ fn user_face<'a>(params: &'a [Param], ret: Option<&'a str>) -> Option<(Vec<&'a s
             .filter(|p| !p.name.starts_with("__"))
             .map(|p| norm_ann(p.type_ann.as_deref()))
             .collect(),
-        ret.map(str::trim).unwrap_or("void"),
+        ret.map(str::trim).unwrap_or(kw::VOID),
     ))
 }
 

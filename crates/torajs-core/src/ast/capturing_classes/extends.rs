@@ -30,6 +30,7 @@ use super::super::super_collect::{collect_super_in_stmt, collect_supercall_in_st
 use super::super::{Ast, ClassCtor, Expr, ExprId, Param, Stmt};
 use super::install::define_member;
 use super::new_target::{self, SuperArgs};
+use crate::ast::type_ann::kw;
 
 /// The claim-time `extends` bookkeeping for a class this lane just
 /// took (moved verbatim from the parent's claim path at the
@@ -381,7 +382,7 @@ pub(super) fn implicit_derived_ctor(ast: &mut Ast, parent: &str) -> (Vec<Param>,
     // parser's own `(...args)` infers to by the closure-param pass.
     let params = vec![Param {
         name: REST_ARGS.to_string(),
-        type_ann: Some("any[]".to_string()),
+        type_ann: Some(kw::any_array()),
         default: None,
         is_rest: true,
     }];

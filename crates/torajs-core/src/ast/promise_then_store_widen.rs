@@ -31,6 +31,7 @@
 use std::collections::HashSet;
 
 use super::{Ast, Expr, ExprId, Stmt};
+use crate::ast::type_ann::kw;
 
 /// The statics whose answer is a promise (§27.2.4; `withResolvers`
 /// answers a record and is deliberately absent).
@@ -100,7 +101,7 @@ fn widen_flat(stmts: &mut [Stmt], exprs: &[Expr], names: &HashSet<String>) {
             continue;
         }
         if certain_promise_init(exprs, *init) {
-            *type_ann = Some("any".to_string());
+            *type_ann = Some(kw::any());
         }
     }
 }

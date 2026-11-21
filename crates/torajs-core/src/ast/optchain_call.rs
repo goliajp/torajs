@@ -24,6 +24,7 @@
 //! is rewritten the same way, to an `Index` callee.
 
 use super::{Ast, Expr, ExprId};
+use crate::ast::type_ann::marker;
 
 mod spelled_callee;
 pub use spelled_callee::distribute_spelled_callees;
@@ -77,7 +78,7 @@ pub fn desugar_optchain_calls(ast: &mut Ast) {
         // question about the branch it cannot be in.
         let base = ast.add_expr(Expr::As {
             expr: obj,
-            ty_ann: "__nonnull__".into(),
+            ty_ann: marker::nonnull(),
         });
         // A FRESH node rather than a mutation of the chain in place:
         // the same `OptChain` expr may also be read as a value

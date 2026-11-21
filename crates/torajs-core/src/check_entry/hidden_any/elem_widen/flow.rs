@@ -21,6 +21,7 @@
 use std::collections::{HashMap, HashSet};
 
 use super::scope;
+use crate::ast::type_ann::{array, kw};
 use crate::ast::{Ast, Expr, ExprId, Stmt};
 use crate::check::{Nullish, Type};
 
@@ -40,8 +41,8 @@ pub(super) fn decls(ast: &Ast) -> HashMap<ExprId, Option<&str>> {
 /// The element of an annotation that spells an array of `number`,
 /// `string` or `boolean`.
 fn scalar_elem(ann: &str) -> Option<&str> {
-    let el = (ann.strip_suffix("[]")).or_else(|| ann.strip_prefix("Array<")?.strip_suffix('>'))?;
-    matches!(el, "number" | "string" | "boolean").then_some(el)
+    let el = array::array_elem_spelled(ann)?;
+    matches!(el, kw::NUMBER | kw::STRING | kw::BOOLEAN).then_some(el)
 }
 
 /// Whether the declaration annotated `ann` may take `wider`: an
@@ -52,8 +53,8 @@ pub(super) fn admits(ann: Option<&str>, wider: &str) -> bool {
         return false;
     };
     let nullish_el = crate::ast::type_ann::nullish::spell_nullish(crate::check::Nullish::Both, el);
-    wider == "any[]"
-        || crate::ast::type_ann::nullish::nullish_key(wider) == format!("{nullish_el}[]")
+    wider == kw::ANY_ARRAY
+        || crate::ast::type_ann::nullish::nullish_key(wider) == array::suffix_array(nullish_el)
 }
 
 /// Record `ann` for `init` unless it holds that one or a wider one;
@@ -64,12 +65,12 @@ pub(super) fn ask(asks: &mut HashMap<ExprId, String>, init: ExprId, ann: String)
     let key = crate::ast::type_ann::nullish::nullish_key(&ann);
     let (ann, wider) = match asks.get(&init) {
         None => (ann, true),
-        Some(old) if *old == ann || old == "any[]" => (ann, false),
+        Some(old) if *old == ann || old == kw::ANY_ARRAY => (ann, false),
         Some(old) if crate::ast::type_ann::nullish::nullish_key(old) == key => {
             let wider = *old != key;
             (key, wider)
         }
-        Some(_) => ("any[]".to_string(), true),
+        Some(_) => (kw::any_array(), true),
     };
     if wider {
         asks.insert(init, ann);

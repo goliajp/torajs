@@ -39,6 +39,7 @@
 
 use super::super::{Ast, Expr, ExprId, Stmt, toplevel_binds};
 use super::builtin_calls::{Shape, top_sites};
+use crate::ast::type_ann::kw;
 use crate::check_type_of_ident::host_names;
 use crate::modules::load_builtin::{RESERVED_PROCESS, is_process};
 use std::collections::HashSet;
@@ -329,7 +330,7 @@ fn annotate_bindings(ast: &mut Ast, k: &str) {
             // the members the lowering reads by their shape
             Expr::Member { obj, name } if matches!(ast.get_expr(*obj), Expr::Ident(n) if is_process(n)) => {
                 match name.as_str() {
-                    "platform" => "string",
+                    "platform" => kw::STRING,
                     _ => continue,
                 }
             }

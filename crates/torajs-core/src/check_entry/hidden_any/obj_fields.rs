@@ -17,6 +17,7 @@ use std::collections::{HashMap, HashSet};
 
 use super::inlobj_fields;
 use super::retypable::ObjectTypes;
+use crate::ast::type_ann::kw;
 use crate::ast::{Ast, Expr, ExprId, PropKey, Stmt};
 use crate::ast_throw_info::{class_of, unalias, written_ann};
 use crate::check::Type;
@@ -316,7 +317,7 @@ impl FieldStores {
                     && self.objects.held(ann)
                     && !kept.get(k).is_some_and(|cs| cs.contains(name))
                 {
-                    *ann = "any".to_string();
+                    *ann = kw::any();
                 }
             }
         }

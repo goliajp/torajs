@@ -16,7 +16,7 @@ use crate::ast::type_ann::{array, marker};
 mod dict;
 
 /// One named member of an object type body: name (as an annotation
-/// spells it, `check_type_ann::spell_member`, with its optional mark),
+/// spells it, `ast::type_ann::literal::spell_member`, with its optional mark),
 /// annotation, the annotation's source text and the name's byte offset.
 type ObjTypeMember = (String, String, String, u32);
 
@@ -168,7 +168,7 @@ impl Parser<'_> {
                 self.at()
             ));
         };
-        let fname = crate::check_type_ann::spell_member(&key).into_owned();
+        let fname = crate::ast::type_ann::literal::spell_member(&key).into_owned();
         // `field?: T` (TS §3.9.2): the value is `T | undefined`, and the
         // name keeps the `?` (`__inlobj(field?:T)`), since only an
         // optional member may be absent while a `T | null` one may not

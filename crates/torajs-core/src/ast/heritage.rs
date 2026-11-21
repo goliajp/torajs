@@ -10,6 +10,7 @@
 //! instead (RFC knife 2).
 
 use super::{Ast, Expr, ExprId};
+use crate::ast::type_ann::kw;
 
 impl Ast {
     /// The statically-known parent-class name of a heritage expression:
@@ -190,7 +191,7 @@ fn extract_one(
     Some(Stmt::LetDecl {
         mutable: false,
         name,
-        type_ann: Some("any".to_string()),
+        type_ann: Some(kw::any()),
         init: pid,
         is_var: false,
     })

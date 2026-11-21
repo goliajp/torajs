@@ -9,6 +9,7 @@
 //! Bodies unchanged. `member_type` lives in [`super::member_type`].
 
 use super::*;
+use crate::ast::type_ann::literal::Lit;
 
 impl Checker {
     /// v0.3 #5 LSP — outer wrapper that records every successful

@@ -15,7 +15,7 @@ use std::borrow::Cow;
 use torajs_wtf8::Wtf8;
 
 use crate::ast::PropKey;
-use crate::check::Lit;
+use crate::ast::type_ann::literal::Lit;
 
 /// The spelling of the member name `key`.
 pub(crate) fn spell_member(key: &Wtf8) -> Cow<'_, str> {

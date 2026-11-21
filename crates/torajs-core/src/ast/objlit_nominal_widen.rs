@@ -11,6 +11,7 @@
 use std::collections::HashMap;
 
 use super::{Expr, ExprId, Stmt};
+use crate::ast::type_ann::kw;
 
 mod values_read;
 
@@ -246,7 +247,7 @@ pub(crate) fn widen_inner(stmts: &mut [Stmt], admit: &dyn Fn(&str, ExprId) -> bo
                 // An explicit annotation is the user's word on the
                 // shape; only an unannotated binding is ours to widen.
                 if type_ann.is_none() && admit(name.as_str(), *init) {
-                    *type_ann = Some("any".to_string());
+                    *type_ann = Some(kw::any());
                 }
             }
             Stmt::FnDecl { body, .. } => widen_inner(body, admit),

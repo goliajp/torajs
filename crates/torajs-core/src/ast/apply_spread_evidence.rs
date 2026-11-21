@@ -23,6 +23,7 @@
 
 use super::ns_alias::walk_stmts;
 use super::{Ast, Expr, Stmt};
+use crate::ast::type_ann::array;
 use std::collections::HashSet;
 
 /// The names whose every binding is syntactically an array.
@@ -78,7 +79,7 @@ fn note(evident: &mut HashSet<String>, tainted: &mut HashSet<String>, name: &str
 fn ann_is_array(ann: &str) -> bool {
     let t = ann.trim();
     let t = t.strip_prefix("readonly ").unwrap_or(t).trim_start();
-    (t.ends_with("[]") && !t.contains('|'))
+    (array::suffix_array_elem(t).is_some() && !t.contains('|'))
         || t.starts_with("Array<")
         || t.starts_with("ReadonlyArray<")
 }

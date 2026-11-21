@@ -48,6 +48,7 @@ use super::arguments_object_walkers::{
     body_has_arguments_length, body_has_non_length_arguments_touch,
 };
 use super::{Ast, Expr, Stmt};
+use crate::ast::type_ann::kw;
 
 pub(super) mod fields;
 
@@ -282,7 +283,7 @@ fn any_only_toplevel_bindings(ast: &Ast) -> std::collections::HashSet<&str> {
     for s in &ast.stmts {
         match s {
             Stmt::LetDecl { name, type_ann, .. } => {
-                if type_ann.as_deref() == Some("any") {
+                if type_ann.as_deref().is_some_and(kw::is_any) {
                     any_decl.insert(name);
                 } else {
                     other_decl.insert(name);

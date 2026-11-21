@@ -7,7 +7,8 @@
 
 use std::collections::HashMap;
 
-use crate::check::{Lit, Type};
+use crate::ast::type_ann::literal::Lit;
+use crate::check::Type;
 
 pub(super) fn type_to_ts(t: &Type) -> Option<String> {
     type_to_ts_with(t, Vec::new(), HashMap::new())

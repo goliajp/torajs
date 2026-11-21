@@ -37,14 +37,15 @@ use std::collections::{HashMap, HashSet};
 use super::generic_fn_type_params::Respell;
 use super::scalar_alias_spell::{inline_ann, inline_ann_with, is_word_byte, type_words};
 use super::{Ast, Stmt};
+use crate::ast::type_ann::{alias, fnsig, kw};
 
 const PRIMITIVE_WORDS: [&str; 8] = [
-    "number",
-    "string",
-    "boolean",
-    "bigint",
-    "undefined",
-    "null",
+    kw::NUMBER,
+    kw::STRING,
+    kw::BOOLEAN,
+    kw::BIGINT,
+    kw::UNDEFINED,
+    kw::NULL,
     "i64",
     "f64",
 ];
@@ -127,10 +128,9 @@ fn alias_targets(ast: &Ast) -> HashMap<String, String> {
             fields,
         } = s
             && type_params.is_empty()
-            && fields.len() == 1
-            && fields[0].0 == "__alias__"
+            && let Some(target) = alias::alias_target(fields)
         {
-            targets.insert(name.clone(), fields[0].1.clone());
+            targets.insert(name.clone(), target.to_string());
         }
     }
     targets
@@ -178,7 +178,7 @@ fn resolve(
     let target = targets.get(name)?;
     let head = target.trim_end_matches("[]");
     let suffix = &target[head.len()..];
-    let r = if target.starts_with("__fn(") {
+    let r = if fnsig::is_bare_fn(target) {
         fn_target(target, targets, claims, memo, visiting)
     } else if !head.bytes().all(is_word_byte) {
         None
@@ -224,7 +224,7 @@ fn fn_target(
             Some(spelling) => {
                 sub.insert(w.to_string(), spelling);
             }
-            None if w_target.starts_with("__fn(") => return None,
+            None if fnsig::is_bare_fn(w_target) => return None,
             None => {}
         }
     }

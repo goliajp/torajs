@@ -12,6 +12,7 @@
 //! nothing, which is what the dropped heritage did before.
 
 use super::{Ast, PropKey, Stmt};
+use crate::ast::type_ann::kw;
 use std::collections::HashMap;
 
 /// The field name a heritage row is spelled with.
@@ -117,12 +118,7 @@ fn resolve(
         let subst: Vec<(String, String)> = params
             .iter()
             .enumerate()
-            .map(|(i, p)| {
-                (
-                    p.clone(),
-                    args.get(i).cloned().unwrap_or_else(|| "any".into()),
-                )
-            })
+            .map(|(i, p)| (p.clone(), args.get(i).cloned().unwrap_or_else(kw::any)))
             .collect();
         for (pk, pann) in resolve(parent, decls, done, depth + 1) {
             let pann = if subst.is_empty() {

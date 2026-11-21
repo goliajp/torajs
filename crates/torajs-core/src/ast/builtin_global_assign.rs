@@ -38,6 +38,7 @@
 //! binding. They keep today's refusal.
 
 use super::{Ast, Expr, Stmt};
+use crate::ast::type_ann::kw;
 use std::collections::HashSet;
 
 /// The prefix a demoted name takes. Chosen to be unspellable in
@@ -78,7 +79,7 @@ pub fn demote_assigned_builtin_globals(ast: &mut Ast) {
         seeds.push(Stmt::LetDecl {
             mutable: true,
             name: format!("{SHADOW_PREFIX}{name}"),
-            type_ann: Some("any".into()),
+            type_ann: Some(kw::any()),
             init,
             is_var: false,
         });

@@ -37,6 +37,7 @@ use super::desugar_generators_tdz_flag::{
 };
 use super::tdz_reads::collect_bound_names;
 use super::{Ast, Expr, Stmt, SwitchCase};
+use crate::ast::type_ann::kw;
 
 /// Flag the CaseBlock's bindings that some site can reach before their
 /// declaration runs. Answers the flag declarations the caller places
@@ -114,7 +115,7 @@ pub(super) fn flag_case_block(
         heads.push(Stmt::LetDecl {
             mutable: true,
             name: flag,
-            type_ann: Some("boolean".into()),
+            type_ann: Some(kw::boolean()),
             init,
             is_var: false,
         });

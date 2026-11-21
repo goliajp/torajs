@@ -6,6 +6,8 @@
 //! import path all callers depend on stays canonical (chunk 485
 //! ssa.rs → ssa/type_def.rs handoff手法).
 
+use crate::ast::type_ann::literal::Lit;
+
 mod nullish;
 mod struct_fields;
 pub use nullish::Nullish;
@@ -262,14 +264,6 @@ impl Type {
     }
 }
 
-/// The value of a literal type ([`Type::Literal`]).
-#[derive(Debug, Clone, PartialEq)]
-pub enum Lit {
-    Str(torajs_wtf8::Wtf8Buf),
-    Num(f64),
-    Bool(bool),
-}
-
 impl Lit {
     /// The primitive type every value of this literal type has.
     pub(crate) fn base(&self) -> Type {
@@ -277,17 +271,6 @@ impl Lit {
             Lit::Str(_) => Type::String,
             Lit::Num(_) => Type::Number,
             Lit::Bool(_) => Type::Boolean,
-        }
-    }
-
-    /// The literal an expression spells, if it is one.
-    pub(crate) fn of_expr(e: &crate::ast::Expr) -> Option<Lit> {
-        use crate::ast::Expr;
-        match e {
-            Expr::String(s) => Some(Lit::Str(s.clone())),
-            Expr::Number(n) => Some(Lit::Num(*n)),
-            Expr::Bool(b) => Some(Lit::Bool(*b)),
-            _ => None,
         }
     }
 }

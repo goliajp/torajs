@@ -3,6 +3,7 @@
 //! lines; the shared one-shape builder stays there, the data-param
 //! variant lives here).
 
+use crate::ast::type_ann::kw;
 use crate::ast::{Ast, ClassCtor, Expr, Param, PropKey, Stmt};
 
 /// §20.5.7 AggregateError / §20.5.8 SuppressedError — the two
@@ -108,14 +109,14 @@ pub(super) fn build_error_data_subclass(
         .iter()
         .map(|p| Param {
             name: format!("__bi_{p}"),
-            type_ann: Some("any".to_string()),
+            type_ann: Some(kw::any()),
             default: optional.then(|| ast.add_expr(Expr::Ident("undefined".to_string()))),
             is_rest: false,
         })
         .collect();
     params.push(Param {
         name: "__bi_message".to_string(),
-        type_ann: Some("any".to_string()),
+        type_ann: Some(kw::any()),
         default: Some(msg_default),
         is_rest: false,
     });
@@ -131,7 +132,7 @@ pub(super) fn build_error_data_subclass(
         is_abstract: false,
         fields: data_params
             .iter()
-            .map(|p| (PropKey::from(*p), "any".to_string()))
+            .map(|p| (PropKey::from(*p), kw::any()))
             .collect(),
         static_init: Vec::new(),
         ctor: Some(ClassCtor { params, body }),

@@ -45,6 +45,7 @@
 //! neither pass touches the other's sites).
 
 use super::{Ast, Expr, ExprId, Stmt};
+use crate::ast::type_ann::kw;
 
 const MODULE_THIS: &str = "__module_this";
 
@@ -71,7 +72,7 @@ pub fn rewrite_toplevel_this(ast: &mut Ast) {
         Stmt::LetDecl {
             mutable: false,
             name: MODULE_THIS.into(),
-            type_ann: Some("any".into()),
+            type_ann: Some(kw::any()),
             init: obj,
             is_var: false,
         },

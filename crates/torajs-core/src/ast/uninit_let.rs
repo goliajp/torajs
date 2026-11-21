@@ -11,6 +11,7 @@
 use std::collections::HashMap;
 
 use super::{Ast, Expr, ExprId, Stmt};
+use crate::ast::type_ann::kw;
 
 /// `let x;` (the `var x;` shape after the test262 runner's `var → let`
 /// rewrite) parses to `Stmt::LetDecl { init: Expr::Uninit }`. This
@@ -81,7 +82,7 @@ pub fn desugar_uninit_let(ast: &mut Ast) {
 /// is returned unchanged.
 pub(crate) fn no_init_type_ann(t: &str) -> String {
     match t {
-        "any" | "undefined" | "null" => t.to_string(),
+        kw::ANY | kw::UNDEFINED | kw::NULL => t.to_string(),
         _ => crate::ast::type_ann::nullish::add_nullish(t, crate::check::Nullish::Undefined),
     }
 }
@@ -262,7 +263,7 @@ fn rewrite_uninit_in_stmts(stmts: &mut Vec<Stmt>, ast: &mut Ast, undef_eid: Expr
         } = &mut stmts[i]
             && type_ann.is_none()
         {
-            *type_ann = Some("any".into());
+            *type_ann = Some(kw::any());
             *init = undef_eid;
         }
         // The annotated sibling of the arm above — see

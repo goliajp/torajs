@@ -6,6 +6,7 @@
 //! pass past the 500-line file limit (verbatim move).
 
 use super::{Ast, Expr, Stmt};
+use crate::ast::type_ann::{kw, marker};
 
 /// Zero-capture closure-shaped fns (lifted fn expressions whose
 /// `__env()` annotation carries no captures): their callee value is
@@ -18,7 +19,8 @@ pub(super) fn collect_zero_env_closures(ast: &Ast) -> std::collections::HashSet<
         .filter_map(|s| match s {
             Stmt::FnDecl { name, params, .. }
                 if params.first().is_some_and(|p| {
-                    p.name == "__env" && p.type_ann.as_deref() == Some("__env()")
+                    p.name == "__env"
+                        && p.type_ann.as_deref().and_then(marker::env_caps) == Some("")
                 }) =>
             {
                 Some(name.clone())
@@ -74,7 +76,7 @@ pub(super) fn callee_value_fn(
                 name: wrapper.clone(),
                 type_params: Vec::new(),
                 params: Vec::new(),
-                return_type: Some("any".into()),
+                return_type: Some(kw::any()),
                 body: vec![Stmt::Return(Some(cl))],
                 is_generator: false,
                 span: crate::lexer::Span { start: 0, end: 0 },

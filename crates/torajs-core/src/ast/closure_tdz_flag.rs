@@ -56,6 +56,7 @@ use super::desugar_generators_tdz_flag::{
     Site, collect_sites_expr, collect_sites_stmt, rewrite_sites,
 };
 use super::{Ast, Expr, ExprId, Stmt};
+use crate::ast::type_ann::kw;
 
 mod descend;
 mod reach;
@@ -125,7 +126,7 @@ fn flag_list(ast: &mut Ast, stmts: &mut Vec<Stmt>, counter: &mut usize) {
         let decl = Stmt::LetDecl {
             mutable: true,
             name: flag,
-            type_ann: Some("boolean".into()),
+            type_ann: Some(kw::boolean()),
             init,
             is_var: false,
         };

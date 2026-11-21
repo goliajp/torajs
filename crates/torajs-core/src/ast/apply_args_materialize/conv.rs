@@ -2,6 +2,7 @@
 //! applied: its guard block and its parameter patches.
 
 use super::ExprId;
+use crate::ast::type_ann::kw;
 
 /// Per-param conversion plan, shared by the FnDecl and ArrowFn walks.
 pub(super) enum Conv {
@@ -35,9 +36,9 @@ pub(super) fn patch_params(
         params[pi].default = Some(pad);
         if let Some(carrier) = carrier {
             params[pi].name = carrier;
-            params[pi].type_ann = Some("any".to_string());
+            params[pi].type_ann = Some(kw::any());
         } else if params[pi].type_ann.is_none() {
-            params[pi].type_ann = Some("any".to_string());
+            params[pi].type_ann = Some(kw::any());
         }
     }
 }

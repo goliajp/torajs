@@ -23,6 +23,7 @@
 
 use super::{Ast, Expr, Param, Stmt};
 use crate::ast::type_ann::nullish::{nullish_marker, spell_nullish, strip_nullish};
+use crate::ast::type_ann::{array, fnsig, kw, marker};
 
 mod field_defaults;
 pub(crate) use field_defaults::{default_init_for_field, default_init_for_type};
@@ -39,7 +40,7 @@ pub(crate) use field_defaults::{default_init_for_field, default_init_for_type};
 /// for the rare `: this | null` shape.
 pub(crate) fn rewrite_this_in_ann(ann: &Option<String>, this_ann: &str) -> Option<String> {
     let a = ann.as_deref()?;
-    if a == "this" {
+    if a == kw::THIS {
         return Some(this_ann.to_string());
     }
     if let Some((n, "this)")) = nullish_marker(a) {
@@ -51,7 +52,7 @@ pub(crate) fn rewrite_this_in_ann(ann: &Option<String>, this_ann: &str) -> Optio
 /// Whether a method's written return annotation is `this` (or
 /// `this | null`), which [`rewrite_this_in_ann`] pins to the class.
 pub(crate) fn returns_this(ann: &Option<String>) -> bool {
-    ann.as_deref().is_some_and(|a| strip_nullish(a) == "this")
+    ann.as_deref().is_some_and(|a| strip_nullish(a) == kw::THIS)
 }
 
 /// True iff `owner` is `target_ancestor` or any ancestor of `target_ancestor`.
@@ -212,7 +213,7 @@ pub fn lift_arrow_fns(ast: &mut Ast) {
         } = arrow
         {
             let mut final_params = params;
-            let env_ann = format!("__env({})", captures.join("|"));
+            let env_ann = marker::env(&captures);
             final_params.insert(
                 0,
                 Param {
@@ -247,7 +248,7 @@ pub fn lift_arrow_fns(ast: &mut Ast) {
 /// trigger an ObjectLit rewrite if needed — defensive).
 pub(crate) fn is_fn_like_ann(s: &str) -> bool {
     let t = s.trim();
-    t.starts_with("__cls(") || t.starts_with("__fn(") || t.contains("=>") || t.starts_with('(')
+    fnsig::is_cls(t) || fnsig::is_bare_fn(t) || t.contains("=>") || t.starts_with('(')
 }
 
 /// Retag a fn-typed ann sitting in a **struct-field position** from
@@ -281,14 +282,12 @@ pub(crate) fn retag_field_fn_ann(ann: &str) -> String {
 /// params carrying an annotation this test accepts.
 pub(crate) fn is_fn_arr_ann(s: &str) -> bool {
     let t = s.trim();
-    if let Some(rest) = t.strip_suffix("[]") {
+    if let Some(rest) = array::suffix_array_elem(t) {
         return is_fn_like_ann(rest);
     }
-    for head in ["Array<", "ReadonlyArray<", "Iterable<"] {
-        if let Some(rest) = t.strip_prefix(head)
-            && t.ends_with('>')
-        {
-            return is_fn_like_ann(&rest[..rest.len() - 1]);
+    for head in ["Array", "ReadonlyArray", "Iterable"] {
+        if let Some(args) = array::generic_args(t, head) {
+            return is_fn_like_ann(args);
         }
     }
     false

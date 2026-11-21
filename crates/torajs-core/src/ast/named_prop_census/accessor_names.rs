@@ -347,7 +347,8 @@ mod tests {
     /// checker never reached reaches none.
     #[test]
     fn a_computed_read_reaches_every_name_by_its_types() {
-        use crate::check::{Lit, Type};
+        use crate::ast::type_ann::literal::Lit;
+        use crate::check::Type;
         let settle = |read_ty: Option<Type>, obj_ty: Option<Type>, key_ty: Option<Type>| {
             let mut ast = parse(r#"const dp = O[k]; dp(c, "v", d);"#);
             ast.accessor_field_names = names(&ast);

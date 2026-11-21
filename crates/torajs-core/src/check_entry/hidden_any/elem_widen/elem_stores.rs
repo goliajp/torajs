@@ -32,6 +32,7 @@ use std::borrow::Cow;
 use std::collections::HashMap;
 
 use super::{Stores, Widen, flow, is_scalar};
+use crate::ast::type_ann::kw;
 use crate::ast::{Ast, Expr, ExprId};
 use crate::check::Type;
 use calls::{Item, Items, Store, Uses};
@@ -184,7 +185,7 @@ pub(super) fn extend(
     for (read, el, w, nullable) in wants {
         let string = el == Type::String;
         let ann = match w {
-            Widen::Any => "any[]".to_string(),
+            Widen::Any => kw::any_array(),
             Widen::Nullish => crate::check_type_to_ann::type_to_value_ann(&Type::Array(Box::new(
                 Type::Nullable(Box::new(el), crate::check::Nullish::Both),
             ))),

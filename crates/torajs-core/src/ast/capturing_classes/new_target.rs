@@ -27,6 +27,7 @@ use super::super::clone_body::BodyCloner;
 use super::super::desugar_with::walk::{arrow_nodes, stmt_children_ref};
 use super::super::{Ast, Expr, ExprId, Param, Stmt, UnaryOp};
 use super::extends::REST_ARGS;
+use crate::ast::type_ann::kw;
 
 /// What a `super(…)` passes on: the site's own argument list, or the
 /// implicit constructor's rest binding.
@@ -99,7 +100,7 @@ pub(super) fn twin_stmt(ast: &mut Ast, params: &[Param], body: &[Stmt], twin: St
     let body = cloner.clone_stmts(body);
     let mut head = vec![Param {
         name: TWIN_NT.into(),
-        type_ann: Some("any".into()),
+        type_ann: Some(kw::any()),
         default: None,
         is_rest: false,
     }];
@@ -125,7 +126,7 @@ pub(super) fn twin_stmt(ast: &mut Ast, params: &[Param], body: &[Stmt], twin: St
     Stmt::LetDecl {
         mutable: false,
         name: twin,
-        type_ann: Some("any".into()),
+        type_ann: Some(kw::any()),
         init,
         is_var: false,
     }

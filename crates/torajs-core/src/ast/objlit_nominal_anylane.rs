@@ -9,6 +9,7 @@
 use std::collections::HashMap;
 
 use super::{Expr, ExprId, Stmt};
+use crate::ast::type_ann::kw;
 // The detached-method widen family lives in its own sibling (file
 // size); the re-export keeps `objlit_nominal_returned`'s import
 // path unchanged.
@@ -142,7 +143,7 @@ pub(super) fn collect_anylane_objlits(
             }
             // (c) — `as any` cast (user-written or synthesized); the
             // strip loop below unwraps the `As` chain to the literal.
-            Expr::As { expr, ty_ann } if ty_ann == "any" => {
+            Expr::As { expr, ty_ann } if kw::is_any(ty_ann) => {
                 roots.push(*expr);
             }
             // (e) — define-family receiver argument; (l) — the
@@ -252,7 +253,7 @@ fn collect_fn_any_params_inner(
                 } else {
                     let mask: Vec<bool> = params
                         .iter()
-                        .map(|p| p.type_ann.as_deref() == Some("any"))
+                        .map(|p| p.type_ann.as_deref().is_some_and(kw::is_any))
                         .collect();
                     if mask.iter().any(|b| *b) {
                         map.insert(name.clone(), mask);
@@ -275,7 +276,7 @@ fn any_only_binding_names(stmts: &[Stmt]) -> std::collections::HashSet<String> {
     let mut other = std::collections::HashSet::new();
     super::ns_alias::walk_stmts(stmts, &mut |s| match s {
         Stmt::LetDecl { name, type_ann, .. } => {
-            if type_ann.as_deref() == Some("any") {
+            if type_ann.as_deref().is_some_and(kw::is_any) {
                 any_lets.insert(name.clone());
             } else {
                 other.insert(name.clone());
@@ -328,7 +329,7 @@ fn collect_any_let_inits(stmts: &[Stmt], out: &mut Vec<ExprId>) {
                 type_ann: Some(t),
                 init,
                 ..
-            } if t == "any" => out.push(*init),
+            } if kw::is_any(t) => out.push(*init),
             Stmt::FnDecl { body, .. } => collect_any_let_inits(body, out),
             Stmt::Block(inner) | Stmt::Multi(inner) => collect_any_let_inits(inner, out),
             Stmt::If {

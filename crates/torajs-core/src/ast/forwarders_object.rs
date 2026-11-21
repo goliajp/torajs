@@ -16,6 +16,7 @@ use super::{Ast, Expr, ExprId, GenericStructDecls, Param, PropKey, Stmt, is_fn_l
 // Decl synthesis lives in the sibling (402-01 file split); the
 // re-export keeps both callers' `forwarders_object::` paths intact.
 pub(super) use super::forwarders_object_synth::synthesize_forwarder_decls;
+use crate::ast::type_ann::alias::ALIAS_KEY;
 use crate::ast_collect_fn_closure_call::union_slot;
 use std::collections::HashSet;
 
@@ -174,7 +175,7 @@ fn union_aliases(
         std::collections::HashMap<PropKey, String>,
     >,
 ) -> HashSet<String> {
-    let alias_of = |n: &String| struct_field_anns[n].get(&PropKey::from("__alias__"));
+    let alias_of = |n: &String| struct_field_anns[n].get(&PropKey::from(ALIAS_KEY));
     let mut out: HashSet<String> = HashSet::new();
     loop {
         let grown: Vec<String> = (struct_field_anns.keys())

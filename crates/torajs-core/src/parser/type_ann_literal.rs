@@ -5,14 +5,14 @@
 //! type as its base type: `string`, `number`, `boolean`, a `|`-chain
 //! of further literals of the same kind swallowed into the same base.
 //! A `type` / `interface` declaration is read twice over: with each
-//! literal as its marker (`check_type_ann::literal_marker`), recorded
+//! literal as its marker (`ast::type_ann::literal::literal_marker`), recorded
 //! for the checker in `Ast::literal_type_decls`, and widened from that
 //! into the declaration's AST fields.
 
 use super::*;
 use crate::ast::PropKey;
 use crate::ast::type_ann::kw;
-use crate::check::Lit;
+use crate::ast::type_ann::literal::{Lit, literal_marker, widen_literal_types};
 
 impl Parser<'_> {
     /// The annotation of the literal type at the cursor, or `None`
@@ -27,7 +27,7 @@ impl Parser<'_> {
         };
         self.pos += 1;
         if self.keep_literals {
-            return Some(crate::check_type_ann::literal_marker(&lit));
+            return Some(literal_marker(&lit));
         }
         // a chain of further literals of the same kind widens to the
         // same base
@@ -68,7 +68,7 @@ impl Parser<'_> {
         if let Stmt::TypeDecl { name, fields, .. } = &mut stmt {
             let widened: Vec<(PropKey, String)> = fields
                 .iter()
-                .map(|(k, t)| (k.clone(), crate::check_type_ann::widen_literal_types(t)))
+                .map(|(k, t)| (k.clone(), widen_literal_types(t)))
                 .collect();
             let precise = std::mem::replace(fields, widened);
             let wrote_literal = precise.iter().zip(fields.iter()).any(|(p, w)| p.1 != w.1);

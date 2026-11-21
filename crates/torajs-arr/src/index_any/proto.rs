@@ -45,6 +45,11 @@ pub unsafe extern "C" fn __torajs_arr_proto_index_get(recv: *const c_void, idx: 
                 return crate::user_proto::linked_index_get(recv, idx, bag);
             }
         }
+        // a negative index spells a key such as "-1", which the flag
+        // does not watch
+        if idx >= 0 && torajs_rc::builtin_proto::proto_index_keys::proto_index_keys_absent() {
+            return undef();
+        }
         let ap = __torajs_get_builtin_prototype(2);
         if !ap.is_null() && !core::ptr::eq(ap as *const c_void, recv) && idx >= 0 {
             let len = *((ap as *const u8).add(ARR_LEN_OFF) as *const u64);

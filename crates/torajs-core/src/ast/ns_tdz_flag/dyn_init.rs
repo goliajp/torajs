@@ -21,6 +21,7 @@ use std::collections::HashMap;
 use crate::ast::closure_tdz_flag::wrap;
 use crate::ast::desugar_generators_tdz_flag::Site;
 use crate::ast::desugar_with::walk::stmt_children;
+use crate::ast::type_ann::kw;
 use crate::ast::{Ast, Expr, ExprId, Stmt};
 
 mod flag_name;
@@ -168,7 +169,7 @@ pub fn flag_dyn_init_tdz(ast: &mut Ast) {
             Stmt::LetDecl {
                 mutable: true,
                 name: counter,
-                type_ann: Some("number".into()),
+                type_ann: Some(kw::number()),
                 init,
                 is_var: false,
             }

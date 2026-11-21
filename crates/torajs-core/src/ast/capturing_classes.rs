@@ -68,6 +68,7 @@ pub(crate) mod decline;
 mod extends;
 
 use super::{Ast, Expr, Stmt};
+use crate::ast::type_ann::kw;
 
 mod install;
 pub(crate) mod new_target;
@@ -245,7 +246,7 @@ fn lower_to_es5(ast: &mut Ast, class: Stmt, src_name: &str, inner: String) -> St
         out.push(Stmt::LetDecl {
             mutable: false,
             name: key_binding(src_name, n),
-            type_ann: Some("any".to_string()),
+            type_ann: Some(kw::any()),
             init: key_any,
             is_var: false,
         });
@@ -297,7 +298,7 @@ fn lower_to_es5(ast: &mut Ast, class: Stmt, src_name: &str, inner: String) -> St
     out.push(Stmt::LetDecl {
         mutable: false,
         name: name.clone(),
-        type_ann: Some("any".to_string()),
+        type_ann: Some(kw::any()),
         init: ctor_eid,
         is_var: false,
     });

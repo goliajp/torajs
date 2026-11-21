@@ -6,6 +6,7 @@
 //! the S1 hidden sig slot.
 
 use super::{Ast, Param, Stmt};
+use crate::ast::type_ann::marker;
 
 /// T-31 — inject the synthetic argv param ahead of the body-rewrite
 /// walk so the typechecker (which runs after desugar) sees the new
@@ -43,7 +44,7 @@ pub(super) fn inject_argc_params(
     }
     let argv = || Param {
         name: "__torajs_argv".into(),
-        type_ann: Some("__argvptr()".into()),
+        type_ann: Some(marker::argvptr()),
         default: None,
         is_rest: false,
     };

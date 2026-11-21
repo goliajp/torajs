@@ -25,6 +25,7 @@
 //! name.
 
 use super::super::{Ast, Expr, Stmt};
+use crate::ast::type_ann::kw;
 
 /// `let <outer>: any = <inner>` — the container's half of the pair.
 /// Mutable, because §14.2.3 asks for `CreateMutableBinding`: a class
@@ -35,7 +36,7 @@ pub(super) fn outer_alias_stmt(ast: &mut Ast, outer: String, inner: &str) -> Stm
     Stmt::LetDecl {
         mutable: true,
         name: outer,
-        type_ann: Some("any".to_string()),
+        type_ann: Some(kw::any()),
         init,
         is_var: false,
     }

@@ -55,6 +55,7 @@
 use std::collections::HashSet;
 
 use super::{Ast, Expr, ExprId, Stmt};
+use crate::ast::type_ann::kw;
 
 /// Names standing as the receiver of a `delete <name>[k]` /
 /// `delete <name>.p`, then every unannotated `LetDecl` of such a name
@@ -159,7 +160,7 @@ fn widen_flat(stmts: &mut [Stmt], exprs: &[Expr], marked: &Marked<'_>) {
             || marked.keep_widening.contains(name)
             || !holes_in_own_slots(exprs, els)
         {
-            *type_ann = Some("any[]".to_string());
+            *type_ann = Some(kw::any_array());
         }
     }
 }

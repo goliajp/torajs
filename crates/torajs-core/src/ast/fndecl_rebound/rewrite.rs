@@ -2,6 +2,7 @@
 //! its function value. Moved out of the parent when it neared the
 //! file-size limit; the parent keeps which declarations route.
 
+use crate::ast::type_ann::kw;
 use crate::ast::{Ast, Expr, Stmt};
 
 /// `function f(p): R { … }` →
@@ -56,7 +57,7 @@ pub(super) fn rewrite_in_place(ast: &mut Ast, slot: &mut Stmt) {
         Stmt::LetDecl {
             mutable: true,
             name,
-            type_ann: Some("any".to_string()),
+            type_ann: Some(kw::any()),
             init: undef,
             is_var: false,
         },

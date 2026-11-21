@@ -4,6 +4,7 @@
 //! `const` aliasing that one in turn.
 
 use super::FnSigSnapshot;
+use crate::ast::type_ann::kw;
 use crate::ast::{Ast, Expr, ExprId, Stmt};
 use std::collections::{HashMap, HashSet};
 
@@ -40,7 +41,7 @@ pub(crate) fn choice_alias_targets(ast: &Ast, fn_sigs: &FnSigSnapshot) -> HashSe
                 consts_anywhere.insert(name);
             }
             // an `any` slot boxes what it is initialized with
-            if (*is_var || type_ann.as_deref().is_some_and(|a| a.trim() == "any"))
+            if (*is_var || type_ann.as_deref().is_some_and(|a| kw::is_any(a.trim())))
                 && let Expr::Ident(n) = init_e
             {
                 arms.insert(n);

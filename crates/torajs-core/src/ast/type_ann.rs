@@ -6,6 +6,7 @@ pub(crate) mod array;
 pub(crate) mod fnsig;
 pub(crate) mod generator;
 pub(crate) mod kw;
+pub(crate) mod literal;
 pub(crate) mod marker;
 pub(crate) mod nullish;
 pub(crate) mod scan;

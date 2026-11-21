@@ -48,6 +48,7 @@
 //! face on purpose, rotation 355).
 
 use super::{Ast, Expr, ExprId, Param, Stmt};
+use crate::ast::type_ann::kw;
 use std::collections::HashMap;
 
 /// A param annotation as a comparable spelling: absent means `any`
@@ -56,9 +57,9 @@ fn norm_ann(ann: Option<&str>) -> &str {
     match ann {
         Some(a) => {
             let t = a.trim();
-            if t.is_empty() { "any" } else { t }
+            if t.is_empty() { kw::ANY } else { t }
         }
-        None => "any",
+        None => kw::ANY,
     }
 }
 
@@ -111,7 +112,7 @@ fn snapshot_faces(ast: &Ast) -> HashMap<String, FnFace> {
                 ret: return_type
                     .as_deref()
                     .map(|r| r.trim().to_string())
-                    .unwrap_or_else(|| "void".to_string()),
+                    .unwrap_or_else(kw::void),
                 eligible_target: !is_generator
                     && type_params.is_empty()
                     && !params.iter().any(|p| p.is_rest),
@@ -162,16 +163,16 @@ fn thunk_plan(target: &FnFace, formal_ps: &[String], formal_ret: &str) -> bool {
     }
     let params_safe = target.param_anns.iter().enumerate().all(|(i, a)| {
         if let Some(f) = formal_ps.get(i) {
-            a == f || a == "any"
+            a == f || kw::is_any(a)
         } else {
-            a == "any" || crate::ast::type_ann::nullish::is_nullish_marker(a)
+            kw::is_any(a) || crate::ast::type_ann::nullish::is_nullish_marker(a)
         }
     });
-    let ret_safe = formal_ret == "void"
-        || formal_ret == "undefined"
+    let ret_safe = formal_ret == kw::VOID
+        || formal_ret == kw::UNDEFINED
         || formal_ret == target.ret
-        || formal_ret == "any"
-        || target.ret == "any";
+        || kw::is_any(formal_ret)
+        || kw::is_any(&target.ret);
     params_safe && ret_safe
 }
 
@@ -327,7 +328,7 @@ fn mint_thunk(
         callee,
         args: arg_eids,
     });
-    let body = if formal_ret == "void" || formal_ret == "undefined" {
+    let body = if formal_ret == kw::VOID || formal_ret == kw::UNDEFINED {
         vec![Stmt::Expr(call)]
     } else {
         vec![Stmt::Return(Some(call))]

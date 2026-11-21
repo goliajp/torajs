@@ -7,6 +7,7 @@
 
 use super::arguments_object::{ArgcMode, LiveSeed};
 use super::{Ast, Expr, ExprId, Param, Stmt};
+use crate::ast::type_ann::kw;
 
 /// T-11 — synthesize `let __torajs_arguments: any[] = [p0, p1, ...]`
 /// for prepending to a fn body. Each param Ident becomes one array
@@ -21,7 +22,7 @@ pub(super) fn synth_arguments_local(ast: &mut Ast, params: &[String]) -> Stmt {
     Stmt::LetDecl {
         mutable: false,
         name: "__torajs_arguments".into(),
-        type_ann: Some("any[]".into()),
+        type_ann: Some(kw::any_array()),
         init,
         is_var: false,
     }
@@ -45,7 +46,7 @@ pub(super) fn synth_arguments_local_rest(ast: &mut Ast, fixed: &[String], rest: 
     Stmt::LetDecl {
         mutable: false,
         name: "__torajs_arguments".into(),
-        type_ann: Some("any[]".into()),
+        type_ann: Some(kw::any_array()),
         init,
         is_var: false,
     }
@@ -75,7 +76,7 @@ pub(super) fn synth_arguments_local_argv(ast: &mut Ast) -> Stmt {
     Stmt::LetDecl {
         mutable: false,
         name: "__torajs_arguments".into(),
-        type_ann: Some("any[]".into()),
+        type_ann: Some(kw::any_array()),
         init,
         is_var: false,
     }
@@ -92,7 +93,7 @@ pub(super) fn synth_argc_len_local(ast: &mut Ast) -> Stmt {
     Stmt::LetDecl {
         mutable: true,
         name: "__torajs_argc_len".into(),
-        type_ann: Some("number".into()),
+        type_ann: Some(kw::number()),
         init,
         is_var: false,
     }
@@ -245,7 +246,7 @@ pub(super) fn writable_if_assigned(ast: &Ast, body: &[Stmt], local: Stmt) -> Stm
         Stmt::LetDecl { name, init, .. } => Stmt::LetDecl {
             mutable: true,
             name,
-            type_ann: Some("any".into()),
+            type_ann: Some(kw::any()),
             init,
             is_var: false,
         },

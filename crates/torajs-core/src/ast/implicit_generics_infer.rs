@@ -27,8 +27,8 @@
 //! `implicit_generics_value_return` sibling.
 
 use super::{Expr, ExprId, Param, Stmt, UnaryOp, retag_field_fn_ann};
+use crate::ast::type_ann::literal::member_row;
 use crate::ast::type_ann::{array, kw, marker};
-use crate::check_type_ann::member_row;
 
 mod let_binds;
 mod ternary;

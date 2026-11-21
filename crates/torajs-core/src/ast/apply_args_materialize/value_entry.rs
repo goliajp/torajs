@@ -31,6 +31,7 @@ use std::collections::{HashMap, HashSet};
 
 use super::{Ast, Expr, ExprId, Stmt, guardable_default};
 use crate::ast::Param;
+use crate::ast::type_ann::kw;
 
 /// The prefix of a value entry's name.
 pub(crate) const VALUE_ENTRY: &str = "__mval_";
@@ -242,7 +243,7 @@ fn guarded_arg(ast: &mut Ast, p: &Param, d: Option<ExprId>) -> ExprId {
             let mut else_branch = ast.add_expr(Expr::Ident(p.name.clone()));
             // the entry's slot is wider than the target's (`T | undefined`);
             // past the `undefined` test the value is the target's `T`
-            if let Some(t) = p.type_ann.as_deref().filter(|t| *t != "any") {
+            if let Some(t) = p.type_ann.as_deref().filter(|t| !kw::is_any(t)) {
                 else_branch = ast.add_expr(Expr::As {
                     expr: else_branch,
                     ty_ann: t.to_string(),
@@ -265,7 +266,7 @@ fn guarded_arg(ast: &mut Ast, p: &Param, d: Option<ExprId>) -> ExprId {
 fn entry_param(ast: &mut Ast, p: &Param) -> Param {
     if p.default.is_none() || p.is_rest {
         return Param {
-            type_ann: p.type_ann.clone().or_else(|| Some("any".to_string())),
+            type_ann: p.type_ann.clone().or_else(|| Some(kw::any())),
             ..p.clone()
         };
     }
@@ -273,7 +274,7 @@ fn entry_param(ast: &mut Ast, p: &Param) -> Param {
         Some(t) if crate::ast::type_ann::absent::nullable_inner_boxes(t) => {
             crate::ast::type_ann::nullish::spell_nullish(crate::check::Nullish::Undefined, t)
         }
-        _ => "any".to_string(),
+        _ => kw::any(),
     };
     Param {
         name: p.name.clone(),

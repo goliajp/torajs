@@ -27,6 +27,7 @@ use super::free_vars_hoisted_names::hoist_var_names;
 use super::scope_chain::{DeclKey, chains_by_fn_decl, list_names, not_rebound};
 use super::stmt_nested_lists::{for_each_nested_list, for_each_nested_vec_mut};
 use super::{Ast, Expr, GenFnExprInfo, GenFnExprKind, Stmt};
+use crate::ast::type_ann::kw;
 use std::collections::{HashMap, HashSet};
 
 /// Convert every capturing nested generator declaration in place.
@@ -281,7 +282,7 @@ pub(super) fn widen_parser_gen_anns(list: &mut [Stmt], converted: &[String]) {
         if converted.iter().any(|n| {
             *ann == crate::ast::desugar_names::gen_class(n) || *ann == format!("__step_{n}")
         }) {
-            *ann = "any".to_string();
+            *ann = kw::any();
         }
     };
     for st in list.iter_mut() {

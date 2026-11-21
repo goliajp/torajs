@@ -9,8 +9,9 @@
 
 use std::collections::HashMap;
 
+use crate::ast::type_ann::literal::Lit;
 use crate::ast::{Ast, BinOp, Expr, ExprId, Param, Stmt, UnaryOp};
-use crate::check::{Lit, Type};
+use crate::check::Type;
 
 use super::{DocTypes, render};
 

@@ -17,6 +17,7 @@ mod matchers;
 
 use super::sfi_safe::split_loop_asked;
 use super::{Ast, BinOp, Expr, ExprId, Stmt};
+use crate::ast::type_ann::kw;
 use matchers::{for_i_x_length_match, match_split_call_with_lit_sep};
 
 /// P-iter Phase 3 — rewrite `let X = E.split(LIT); for (let I = 0; I <
@@ -165,7 +166,7 @@ fn rewrite_sfi_walk_list(ast: &mut Ast, stmts: &mut Vec<Stmt>, ctx: &mut SplitFo
         let counter_decl = Stmt::LetDecl {
             mutable: true,
             name: i_name.clone(),
-            type_ann: Some("number".into()),
+            type_ann: Some(kw::number()),
             init: zero_eid,
             is_var: false,
         };

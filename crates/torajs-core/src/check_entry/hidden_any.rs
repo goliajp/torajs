@@ -15,6 +15,7 @@
 use std::collections::{HashMap, HashSet};
 
 use super::{Refused, Round};
+use crate::ast::type_ann::kw;
 use crate::ast::{Ast, Expr, ExprId, Stmt};
 use crate::check::Type;
 use fn_slots::{Guarded, SlotFlow, boxed};
@@ -265,7 +266,7 @@ fn spell_fields_any(r: &mut Ast, vals: &HashSet<ExprId>) {
             let span = r.expr_spans[v.0 as usize];
             let w = r.add_expr(Expr::As {
                 expr: v,
-                ty_ann: "any".to_string(),
+                ty_ann: kw::any(),
             });
             r.set_expr_span(w, span);
             if let Expr::ObjectLit { fields } = &mut r.exprs[i] {
@@ -286,7 +287,7 @@ fn retype_any(stmts: &mut [Stmt], inits: &HashSet<ExprId>) {
         if let Stmt::LetDecl { init, type_ann, .. } = s
             && inits.contains(init)
         {
-            *type_ann = Some("any".to_string());
+            *type_ann = Some(kw::any());
         }
         crate::ast_closure_param_tag_retag::push_child_stmts_mut(s, &mut stack);
     }
@@ -302,7 +303,7 @@ fn retype_returns_any(stmts: &mut [Stmt], fns: &HashSet<String>) {
         } = s
             && fns.contains(name)
         {
-            *return_type = Some("any".to_string());
+            *return_type = Some(kw::any());
         }
         crate::ast_closure_param_tag_retag::push_child_stmts_mut(s, &mut stack);
     }

@@ -85,6 +85,13 @@ pub(crate) fn is_nonnull(a: &str) -> bool {
     a == NONNULL
 }
 
+const ARGVPTR: &str = "__argvptr()";
+
+/// The type of the hidden argv pointer parameter `arguments` lowers to.
+pub(crate) fn argvptr() -> String {
+    ARGVPTR.to_string()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -138,5 +145,10 @@ mod tests {
         assert!(!is_nonnull(" __nonnull__"));
         assert!(!is_nonnull("__nonnull__ "));
         assert!(!is_nonnull("any"));
+    }
+
+    #[test]
+    fn argvptr_spells_the_marker() {
+        assert_eq!(argvptr(), "__argvptr()");
     }
 }

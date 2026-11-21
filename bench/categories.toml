@@ -153,6 +153,8 @@ cases = [
   "timer-many-100k",
   "timer-clear-100k",
   "immediate-chain-1m",
+  "timer-many-closure-100k",
+  "immediate-chain-closure-1m",
 ]
 
 [categories.closure]

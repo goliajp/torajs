@@ -19,6 +19,7 @@
 use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
 
+use crate::ast::type_ann::kw;
 use crate::ast::{Ast, Expr, ExprId, Stmt};
 use crate::check::Type;
 
@@ -81,7 +82,9 @@ impl<'a> Origins<'a> {
             | Expr::Bool(_)
             | Expr::BigInt { .. }
             | Expr::Array(_) => true,
-            Expr::As { expr, ty_ann } if ty_ann == "any" => self.value_excludes(*expr, field, seen),
+            Expr::As { expr, ty_ann } if kw::is_any(ty_ann) => {
+                self.value_excludes(*expr, field, seen)
+            }
             Expr::Ternary {
                 then_branch,
                 else_branch,

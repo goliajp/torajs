@@ -14,6 +14,7 @@
 //! the same name shadows the global and keeps its own route.
 
 use super::{Ast, Expr, ExprId, Stmt};
+use crate::ast::type_ann::fnsig;
 
 /// Record every top-level `let` / `const` holding a lifted closure
 /// that is variadic on EITHER side: the closure's own last parameter
@@ -49,7 +50,7 @@ pub(crate) fn record(ast: &mut Ast) {
         else {
             continue;
         };
-        let ann_is_variadic = type_ann.as_deref().is_some_and(|a| a.contains("__rest("));
+        let ann_is_variadic = type_ann.as_deref().is_some_and(fnsig::has_rest);
         let is_variadic = match ast.get_expr(*init) {
             Expr::Closure { fn_name, .. } => ann_is_variadic || fn_decl_is_variadic(ast, fn_name),
             // a builtin static read as a value (`Array.isArray`,
@@ -76,7 +77,7 @@ pub(crate) fn record(ast: &mut Ast) {
             // the route that calls it says rest.
             _ => {
                 crate::ast_refs::closure_alias_fn_canon(ast, *init)
-                    .is_some_and(|c| c.contains("__rest("))
+                    .is_some_and(|c| fnsig::has_rest(&c))
                     || var_rooted_alias_is_variadic(ast, *init)
                     || field_read_is_variadic(ast, *init)
             }
@@ -97,7 +98,7 @@ pub(crate) fn record(ast: &mut Ast) {
 fn field_read_is_variadic(ast: &Ast, init: ExprId) -> bool {
     let none = std::collections::HashSet::new();
     crate::ast_refs::closure_field_read_ann(ast, init, &none, &none)
-        .is_some_and(|c| c.contains("__rest("))
+        .is_some_and(|c| fnsig::has_rest(&c))
 }
 
 fn fn_decl_is_variadic(ast: &Ast, fn_name: &str) -> bool {
@@ -198,7 +199,7 @@ fn toplevel_var_decls_are_variadic(ast: &Ast, name: &str) -> bool {
             return false;
         };
         decl == name
-            && (type_ann.as_deref().is_some_and(|a| a.contains("__rest("))
+            && (type_ann.as_deref().is_some_and(fnsig::has_rest)
                 || matches!(ast.get_expr(*init),
                     Expr::Closure { fn_name, .. } if fn_decl_is_variadic(ast, fn_name)))
     })

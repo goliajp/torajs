@@ -31,6 +31,7 @@ use std::borrow::Cow;
 use std::collections::HashSet;
 
 use super::{Ast, Expr, ExprId, Param, PropKey, Stmt};
+use crate::ast::type_ann::kw;
 use crate::ssa::id_hash::HashSet as IdSet;
 
 const THIS: &str = "__this";
@@ -59,7 +60,7 @@ pub(crate) fn fresh_this_writes(
     };
     let typed_this = params
         .first()
-        .is_some_and(|p| p.name == THIS && p.type_ann.as_deref().is_some_and(|a| a != "any"));
+        .is_some_and(|p| p.name == THIS && p.type_ann.as_deref().is_some_and(|a| !kw::is_any(a)));
     if !typed_this
         || params
             .iter()
@@ -169,7 +170,7 @@ impl<'a> DeclaredFields<'a> {
             for (f, ann) in fields {
                 let f = f.lossy();
                 if crate::ast::type_ann::nullish::is_nullish_marker(ann)
-                    || matches!(ann.as_str(), "any" | "undefined" | "void")
+                    || matches!(ann.as_str(), kw::ANY | kw::UNDEFINED | kw::VOID)
                 {
                     nullish.insert(f.clone());
                 } else {

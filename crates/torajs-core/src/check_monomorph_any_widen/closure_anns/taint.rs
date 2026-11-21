@@ -22,6 +22,7 @@
 use std::collections::{HashMap, HashSet};
 
 use crate::ast::desugar_async_sm_walk::visit_expr_children;
+use crate::ast::type_ann::kw;
 use crate::ast::{Ast, Expr, ExprId, Param, Stmt};
 
 mod walk;
@@ -122,20 +123,20 @@ pub(super) fn plan(
 /// returns no value is `void`.
 fn sig_of(cl: &Built<'_>, params: &[usize], ret: bool) -> String {
     let rty = match cl.return_type {
-        _ if ret => "any",
+        _ if ret => kw::ANY,
         Some(r) => r,
-        None if !crate::ast::body_has_value_return(cl.body) => "void",
-        None => "any",
+        None if !crate::ast::body_has_value_return(cl.body) => kw::VOID,
+        None => kw::ANY,
     };
     let anns: Vec<&str> = type_slots(&cl.name, cl.params)
         .into_iter()
         .map(|j| {
             let p = &cl.params[j];
             match &p.type_ann {
-                _ if params.contains(&j) && p.is_rest => "any[]",
-                _ if params.contains(&j) => "any",
+                _ if params.contains(&j) && p.is_rest => kw::ANY_ARRAY,
+                _ if params.contains(&j) => kw::ANY,
                 Some(a) => a.as_str(),
-                None => "any",
+                None => kw::ANY,
             }
         })
         .collect();
@@ -300,7 +301,7 @@ fn lifted_decl<'a>(ast: &'a Ast, name: &str) -> Option<Decl<'a>> {
 
 fn built<'a>(ast: &Ast, name: String, decl: Decl<'a>, walk: &Walk) -> Built<'a> {
     let (params, return_type, span, body) = decl;
-    let typed_value_ret = return_type.is_some_and(|r| r != "any" && r != "void")
+    let typed_value_ret = return_type.is_some_and(|r| !kw::is_any(r) && r != kw::VOID)
         && crate::ast::body_has_value_return(body);
     let written = ast.fn_ret_written(&name, span);
     Built {

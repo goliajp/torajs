@@ -35,6 +35,7 @@ use super::desugar_with::walk::stmt_children;
 mod census;
 
 use super::{Ast, Expr, ExprId, PropKey, StaticInit, Stmt, number_prop_key};
+use crate::ast::type_ann::kw;
 use census::{is_enum_decl, take_census};
 
 /// `type_ann` marker on the enum object's `const`.
@@ -222,7 +223,7 @@ fn settle_decls(s: &mut Stmt, st: &mut Settle) {
         if st.dropped.contains(&init) {
             *s = Stmt::Block(Vec::new());
         } else if let Stmt::LetDecl { type_ann, .. } = s {
-            *type_ann = st.merged.contains(&init).then(|| "any".to_string());
+            *type_ann = st.merged.contains(&init).then(kw::any);
         }
         return;
     }

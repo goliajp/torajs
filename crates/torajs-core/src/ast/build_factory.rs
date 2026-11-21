@@ -7,6 +7,7 @@
 
 use super::{Ast, ClassCtor, Expr, ExprId, Stmt};
 use crate::ast::PropKey;
+use crate::ast::type_ann::{array, kw};
 
 pub(crate) fn build_factory_body(
     ast: &mut Ast,
@@ -59,11 +60,11 @@ pub(crate) fn build_factory_body(
         // Exotic instances live in the any world — typing __this as
         // the class name would send member access down the Obj-layout
         // typed tier against an Arr cell.
-        "any".to_string()
+        kw::any()
     } else if type_params.is_empty() {
         cname.to_string()
     } else {
-        format!("{cname}<{}>", type_params.join("|"))
+        array::generic(cname, type_params)
     };
     let let_this = Stmt::LetDecl {
         mutable: true,
@@ -153,7 +154,7 @@ pub(crate) fn build_factory_body(
             body.push(Stmt::LetDecl {
                 mutable: false,
                 name: "__ctor_answer".into(),
-                type_ann: Some("any".into()),
+                type_ann: Some(kw::any()),
                 init: call,
                 is_var: false,
             });
@@ -165,7 +166,7 @@ pub(crate) fn build_factory_body(
             body.push(Stmt::LetDecl {
                 mutable: true,
                 name: "__picked".into(),
-                type_ann: Some("any".into()),
+                type_ann: Some(kw::any()),
                 init: undef,
                 is_var: false,
             });

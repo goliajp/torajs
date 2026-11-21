@@ -12,6 +12,7 @@
 //! had grown to 659 lines.
 
 use super::{Ast, Expr, Param, Stmt};
+use crate::ast::type_ann::kw;
 
 /// The factory half of the constructor face. `inject_iife_static_params`
 /// gives the ctor its trailing `__torajs_iife_extra_*` slots, but the
@@ -97,7 +98,7 @@ pub(super) fn inject_ctor_factory_extras(
                 for e in &extras {
                     params.push(Param {
                         name: e.clone(),
-                        type_ann: Some("any".into()),
+                        type_ann: Some(kw::any()),
                         default: None,
                         is_rest: false,
                     });
@@ -138,7 +139,7 @@ pub(super) fn inject_iife_static_params(
                 let extra = format!("__torajs_iife_extra_{name}_{i}");
                 params.push(Param {
                     name: extra.clone(),
-                    type_ann: Some("any".into()),
+                    type_ann: Some(kw::any()),
                     default: None,
                     is_rest: false,
                 });

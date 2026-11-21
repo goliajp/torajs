@@ -9,6 +9,7 @@
 use super::class_globals_register;
 use super::unit_marks::UnitSource;
 use super::{Ast, Expr, Stmt};
+use crate::ast::type_ann::kw;
 use std::collections::{HashMap, HashSet};
 
 /// r505 (A12) — the synthesized fn that holds every class's prologue
@@ -142,7 +143,7 @@ pub fn synthesize_class_globals(ast: &mut Ast) {
         combined.push(Stmt::LetDecl {
             mutable: true,
             name: cname.clone(),
-            type_ann: Some("any".to_string()),
+            type_ann: Some(kw::any()),
             init,
             is_var: false,
         });
@@ -157,7 +158,7 @@ pub(super) fn prologue_fn(name: String, body: Vec<Stmt>) -> Stmt {
         name,
         type_params: Vec::new(),
         params: Vec::new(),
-        return_type: Some("void".to_string()),
+        return_type: Some(kw::void()),
         body,
         is_generator: false,
         span: crate::lexer::Span { start: 0, end: 0 },
@@ -315,7 +316,7 @@ fn emit_prototype_and_class_stmts(ast: &mut Ast, meta: &ClassMetadata, out: &mut
         out.push(Stmt::LetDecl {
             mutable: false,
             name: format!("__proto_{cname}"),
-            type_ann: Some("any".to_string()),
+            type_ann: Some(kw::any()),
             init: empty_obj,
             is_var: false,
         });
@@ -363,7 +364,7 @@ fn emit_prototype_and_class_stmts(ast: &mut Ast, meta: &ClassMetadata, out: &mut
         out.push(Stmt::LetDecl {
             mutable: false,
             name: format!("__class_{cname}"),
-            type_ann: Some("any".to_string()),
+            type_ann: Some(kw::any()),
             init: obj_expr,
             is_var: false,
         });

@@ -20,7 +20,7 @@ pub(crate) fn parse_inlobj_field_anns(ann: &str) -> Option<BTreeMap<String, Stri
 /// [`parse_inlobj_field_anns`] with each field's optional mark (`m?`
 /// or `m??` in the encoding: a member written `m?: T`). A name the
 /// encoding would cut is spelled as a string literal marker
-/// (`check_type_ann::spell_member`).
+/// (`ast::type_ann::literal::spell_member`).
 pub(crate) fn inlobj_fields(ann: &str) -> Option<Vec<(String, bool, String)>> {
     let t = ann.trim();
     let t = crate::ast::type_ann::nullish::nullish_marker(t)
@@ -46,7 +46,7 @@ pub(crate) fn inlobj_fields(ann: &str) -> Option<Vec<(String, bool, String)>> {
 
 /// The member name `spelled` stands for, as a string.
 fn member_name(spelled: &str) -> Option<String> {
-    crate::check_type_ann::read_member(spelled)?
+    crate::ast::type_ann::literal::read_member(spelled)?
         .as_str()
         .map(str::to_string)
 }

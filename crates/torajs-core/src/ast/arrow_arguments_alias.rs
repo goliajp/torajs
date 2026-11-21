@@ -35,6 +35,7 @@
 use super::expr::{Expr, Param};
 use super::stmt::Stmt;
 use super::{Ast, ExprId};
+use crate::ast::type_ann::kw;
 
 mod stmt_walk;
 mod typeof_fold;
@@ -150,7 +151,7 @@ fn process_scope(ast: &mut Ast, body: &mut Vec<Stmt>, shadowed: bool) {
         Stmt::LetDecl {
             mutable: rebinds,
             name: "__arrowargs".to_string(),
-            type_ann: Some("any".to_string()),
+            type_ann: Some(kw::any()),
             init,
             is_var: false,
         },

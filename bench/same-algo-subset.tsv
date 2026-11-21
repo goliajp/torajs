@@ -52,6 +52,7 @@ http-json-rps	in	the result depends on all the work the source asks for and no r
 i64-to-str-100k	in	the result depends on all the work the source asks for and no runtime skips part of it
 i64-to-str-10m	in	the result depends on all the work the source asks for and no runtime skips part of it
 immediate-chain-1m	in	the result depends on all the work the source asks for and no runtime skips part of it
+immediate-chain-closure-1m	in	the result depends on all the work the source asks for and no runtime skips part of it
 josephus-100k	in	the result depends on all the work the source asks for and no runtime skips part of it
 json-stringify-100k	in	the result depends on all the work the source asks for and no runtime skips part of it
 mandelbrot	in	the result depends on all the work the source asks for and no runtime skips part of it
@@ -110,4 +111,5 @@ throw-catch-100k	out	bun captures a stack trace for every new Error and every th
 throw-unwind-depth8-1m	out	bun captures a stack trace for every new Error and every throw, work the spec does not ask for and tr does not do
 timer-clear-100k	in	the result depends on all the work the source asks for and no runtime skips part of it
 timer-many-100k	in	the result depends on all the work the source asks for and no runtime skips part of it
+timer-many-closure-100k	in	the result depends on all the work the source asks for and no runtime skips part of it
 tokenizer-parser-eval-10k	in	the result depends on all the work the source asks for and no runtime skips part of it

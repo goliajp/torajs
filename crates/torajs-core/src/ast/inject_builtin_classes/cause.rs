@@ -6,6 +6,7 @@
 //! ones (AggregateError / SuppressedError) only forward it through
 //! `super`.
 
+use crate::ast::type_ann::kw;
 use crate::ast::{Ast, Expr, Param};
 
 /// §20.5.8.1 — the `options` param every Error ctor accepts after
@@ -17,7 +18,7 @@ pub(super) fn build_options_param(ast: &mut Ast) -> Param {
     let undef = ast.add_expr(Expr::Ident("undefined".to_string()));
     Param {
         name: "__bi_options".to_string(),
-        type_ann: Some("any".to_string()),
+        type_ann: Some(kw::any()),
         default: Some(undef),
         is_rest: false,
     }

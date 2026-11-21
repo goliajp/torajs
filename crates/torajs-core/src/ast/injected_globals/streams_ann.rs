@@ -13,6 +13,7 @@
 use super::super::ann_rewrite::{self, AnnRewrite};
 use super::super::scalar_alias_spell::type_word_spans;
 use super::super::{Ast, Expr};
+use crate::ast::type_ann::kw;
 use crate::ast::type_ann::scan::split_top_pipe;
 
 /// Each name with the number of type parameters its class declares,
@@ -73,7 +74,7 @@ impl AnnRewrite for FillAny<'_> {
             if given >= k {
                 continue;
             }
-            let fill = vec!["any"; k - given].join("|");
+            let fill = vec![kw::ANY; k - given].join("|");
             at_fill.push(match given {
                 0 => (at, format!("<{fill}>")),
                 _ => (at, format!("|{fill}")),
@@ -157,7 +158,7 @@ pub(super) fn fill_defaults(ast: &mut Ast, names: &[(&str, usize)]) {
             _ => None,
         };
         if let Some(k) = k.filter(|&k| !args.is_empty() && args.len() < k) {
-            args.resize(k, "any".to_string());
+            args.resize(k, kw::any());
         }
     }
 }

@@ -1535,7 +1535,7 @@ pub struct Ast {
     /// is not a string (`split_loop_request`).
     pub recompile_requests: std::collections::HashSet<String>,
     /// A type declaration's fields as written, literal types kept
-    /// (`check_type_ann::literal`), keyed by its name — the checker's
+    /// (`ast::type_ann::literal`), keyed by its name — the checker's
     /// alone; its AST fields spell each literal as its base type. `None`
     /// when no literal was written or more than one declaration has the
     /// name.

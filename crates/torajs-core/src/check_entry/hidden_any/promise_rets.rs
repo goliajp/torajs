@@ -18,6 +18,7 @@
 use std::collections::{HashMap, HashSet};
 
 use crate::ast::desugar_with::walk::stmt_children_ref;
+use crate::ast::type_ann::kw;
 use crate::ast::{Ast, Expr, ExprId, Stmt};
 use crate::ast_desugar_builtin_new::promise::context::promise_inner;
 use crate::check::Type;
@@ -68,7 +69,7 @@ pub(super) fn extend(
 /// the any lane already, so a promise settled with a value of any kind
 /// is read as it is.
 fn typed_spelling(inner: &str) -> bool {
-    !matches!(inner, "any" | "unknown")
+    !kw::is_any_or_unknown(inner)
         && !inner.contains('|')
         && !crate::ast::type_ann::nullish::contains_nullish_marker(inner)
         && !inner.contains("__union(")

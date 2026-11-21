@@ -172,7 +172,8 @@ pub(crate) fn method_site(ctx: &LowerCtx<'_>, callee: ExprId) -> bool {
 }
 
 fn arg_type_fits(ctx: &LowerCtx<'_>, a: ExprId) -> bool {
-    use crate::check::{Lit, Type as T};
+    use crate::ast::type_ann::literal::Lit;
+    use crate::check::Type as T;
     // a string literal boxes to an immediate or to its static cell,
     // which no release touches
     if is_template_object(ctx, a) || matches!(ctx.ast.get_expr(a), Expr::String(_)) {

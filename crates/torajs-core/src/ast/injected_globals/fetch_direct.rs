@@ -32,6 +32,7 @@ use std::collections::{HashMap, HashSet};
 
 use super::super::free_vars_write::unbound_sites;
 use super::super::{Ast, Expr, ExprId, Stmt, toplevel_binds};
+use crate::ast::type_ann::kw;
 use crate::check::Type;
 
 /// The typed function the direct calls are retargeted to.
@@ -209,7 +210,7 @@ pub(crate) fn rewrite_args(
         let ret = returned(types, callee, call);
         let args: Vec<ExprId> = (args.iter())
             .map(|&a| {
-                let ty_ann = "any".to_string();
+                let ty_ann = kw::any();
                 let a = ast.add_expr(Expr::As { expr: a, ty_ann });
                 types.insert(a, Type::Any);
                 a

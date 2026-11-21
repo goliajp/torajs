@@ -129,7 +129,7 @@ pub(crate) fn may_hold_regexp(ast: &Ast, t: &Type) -> bool {
 pub(crate) fn is_numeric(t: &Type) -> bool {
     match t {
         Type::Number => true,
-        Type::Literal(crate::check::Lit::Num(_)) => true,
+        Type::Literal(crate::ast::type_ann::literal::Lit::Num(_)) => true,
         Type::Union(members) => members.iter().all(is_numeric),
         _ => false,
     }

@@ -1,6 +1,7 @@
 //! The two faces a widened clone is cut along: what each widened param
 //! slot becomes, and what the return becomes.
 
+use crate::ast::type_ann::kw;
 use crate::check::Type;
 
 /// What a clone's return face becomes.
@@ -29,9 +30,9 @@ impl RetFace {
         declared: Option<String>,
     ) -> Option<String> {
         match (&declared, self) {
-            (_, RetFace::Any) => Some("any".to_string()),
+            (_, RetFace::Any) => Some(kw::any()),
             (Some(rt), RetFace::EraseTypeVar) if type_params.is_some_and(|t| t.contains(rt)) => {
-                Some("any".to_string())
+                Some(kw::any())
             }
             _ => declared,
         }
@@ -77,8 +78,8 @@ pub enum WidenTarget {
 impl WidenTarget {
     pub(crate) fn ann(&self) -> &str {
         match self {
-            WidenTarget::Arr => "any[]",
-            WidenTarget::Scalar => "any",
+            WidenTarget::Arr => kw::ANY_ARRAY,
+            WidenTarget::Scalar => kw::ANY,
             WidenTarget::Promise => "Promise<any>",
             WidenTarget::Face { ann, .. } => ann,
         }

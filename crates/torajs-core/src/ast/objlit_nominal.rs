@@ -46,6 +46,7 @@ use super::objlit_nominal_anylane::widen_detached_method_objlits;
 use super::{
     AstExprsView, Expr, ExprId, Param, PropKey, Stmt, binds_to_params, infer_expr_ann_with,
 };
+use crate::ast::type_ann::{kw, marker};
 
 /// One method field of one object literal, resolved to the pieces the
 /// apply phase needs. Collected read-only so the arena walk and the
@@ -236,7 +237,7 @@ pub(crate) fn run(
                 // the plain closure-slot ABI, so its ann comes from the
                 // same sniffer as any other fn-valued field.
                 let ann = infer_expr_ann_with(view, *feid, &site_params, &site_binds, fn_sigs)
-                    .unwrap_or_else(|| "any".to_string());
+                    .unwrap_or_else(kw::any);
                 td_fields.push((PropKey::from(fname), super::retag_field_fn_ann(&ann)));
             }
             objlit_method_fields.insert(objlit_ty.clone(), method_names);
@@ -330,7 +331,7 @@ pub(super) fn apply_patches(
             if let Some(env) = params.first_mut()
                 && env.name == "__env"
             {
-                env.type_ann = Some(format!("__env({})", caps.join("|")));
+                env.type_ann = Some(marker::env(&caps));
             }
             if !params.iter().any(|q| q.name == "__this") {
                 params.insert(
@@ -371,11 +372,11 @@ pub(super) fn apply_patches(
             // `__this` existed and spells every closure `__fn(`. The
             // `__mth(` params are the USER params only — the receiver
             // must stay out of every Type (see the module doc).
-            let ret = return_type.clone().unwrap_or_else(|| "void".to_string());
+            let ret = return_type.clone().unwrap_or_else(kw::void);
             let param_anns: Vec<String> = params
                 .iter()
                 .filter(|q| q.name != "__env" && q.name != "__this")
-                .map(|q| q.type_ann.clone().unwrap_or_else(|| "any".to_string()))
+                .map(|q| q.type_ann.clone().unwrap_or_else(kw::any))
                 .collect();
             let ann =
                 crate::ast::type_ann::fnsig::fn_type_ann("__mth", &param_anns.join("|"), &ret);

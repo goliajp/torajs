@@ -69,7 +69,7 @@ fn shapes(r: &Ast, fam: &Family) -> Vec<Shape> {
         }
         // keys as an object type literal spells them, which is what
         // `retype` compares a literal's members with
-        let spell = |k: &PropKey| crate::check_type_ann::spell_member(k).into_owned();
+        let spell = |k: &PropKey| crate::ast::type_ann::literal::spell_member(k).into_owned();
         let keys: HashSet<String> = (fields.iter())
             .filter(|(k, _)| fam.members.contains(&(name.clone(), k.clone())))
             .map(|(k, _)| spell(k))

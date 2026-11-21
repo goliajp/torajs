@@ -22,6 +22,7 @@ use super::super::desugar_with::walk::stmt_children_ref;
 use super::super::free_vars_write::assigns_name;
 use super::super::nested_fns_idents::rewrite_idents_in_stmt;
 use super::super::{Ast, Expr, ExprId, Stmt};
+use crate::ast::type_ann::kw;
 use std::collections::HashMap;
 
 /// Every statement list nested under `body` (not `body` itself, whose
@@ -96,7 +97,7 @@ fn list(ast: &mut Ast, stmts: &mut Vec<Stmt>) {
         heads.push(Stmt::LetDecl {
             mutable: true,
             name: local.clone(),
-            type_ann: Some("any".to_string()),
+            type_ann: Some(kw::any()),
             init,
             is_var: false,
         });

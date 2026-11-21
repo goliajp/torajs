@@ -7,6 +7,7 @@
 //! place and files its check in `Ast::guarded_writes`.
 
 use crate::ast::desugar_generators_tdz_flag::Site;
+use crate::ast::type_ann::kw;
 use crate::ast::{Ast, BinOp, Expr, ExprId, Param, Stmt};
 
 /// `function <raise>(m: string): boolean { throw __new_ReferenceError(m) }`
@@ -20,8 +21,8 @@ pub(super) fn raise_decl(ast: &mut Ast, raise: &str) -> Stmt {
     Stmt::FnDecl {
         name: raise.to_string(),
         type_params: Vec::new(),
-        params: vec![param("m", "string")],
-        return_type: Some("boolean".into()),
+        params: vec![param("m", kw::STRING)],
+        return_type: Some(kw::boolean()),
         body: vec![Stmt::Throw(err)],
         is_generator: false,
         span: crate::lexer::Span { start: 0, end: 0 },

@@ -21,7 +21,8 @@ pub(super) fn may_hold_definer(t: &crate::check::Type) -> bool {
 /// a string built at run time, or the name itself as a literal type
 /// (`k as "defineProperty"`, which spells no string expression).
 pub(super) fn may_spell_definer(t: &crate::check::Type) -> bool {
-    use crate::check::{Lit, Type};
+    use crate::ast::type_ann::literal::Lit;
+    use crate::check::Type;
     match t {
         Type::Any | Type::String | Type::TypeVar(_) => true,
         Type::Literal(Lit::Str(s)) => {
