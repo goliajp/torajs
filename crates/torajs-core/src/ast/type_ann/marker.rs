@@ -92,6 +92,10 @@ pub(crate) fn argvptr() -> String {
     ARGVPTR.to_string()
 }
 
+pub(crate) fn is_argvptr(a: &str) -> bool {
+    a == ARGVPTR
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -150,5 +154,7 @@ mod tests {
     #[test]
     fn argvptr_spells_the_marker() {
         assert_eq!(argvptr(), "__argvptr()");
+        assert!(is_argvptr(&argvptr()));
+        assert!(!is_argvptr("__argvptr"));
     }
 }

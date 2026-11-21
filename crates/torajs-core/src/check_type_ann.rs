@@ -17,6 +17,7 @@ pub(crate) use literal::precise_decl_fields;
 use std::collections::HashMap;
 
 use crate::ast::type_ann::nullish::{nullish_inner, nullish_marker};
+use crate::ast::type_ann::{array, fnsig, kw, marker};
 use crate::check::{GenericAliasMap, Type};
 
 /// The type an annotation denotes, as the value travels: a union
@@ -70,7 +71,7 @@ fn resolve_type_ann_inner(
     generic_aliases: &GenericAliasMap,
     in_flight: &mut std::collections::HashSet<String>,
 ) -> Option<Type> {
-    if let Some(rest) = name.strip_suffix("[]") {
+    if let Some(rest) = array::suffix_array_elem(name) {
         return resolve_type_ann_inner(rest, aliases, type_params, generic_aliases, in_flight)
             .map(|inner| Type::Array(Box::new(inner)));
     }
@@ -100,7 +101,7 @@ fn resolve_type_ann_inner(
                 other => Type::Nullable(Box::new(other), n),
             });
     }
-    if name == "null" {
+    if name == kw::NULL {
         return Some(Type::Null);
     }
     if let Some(t) = literal::resolve_literal_marker(name) {
@@ -109,15 +110,13 @@ fn resolve_type_ann_inner(
     // The `undefined` type (the type whose only value is `undefined`).
     // Represented like undefined values themselves (a null-shaped slot,
     // per the SSA `parse_type` "undefined" arm).
-    if name == "undefined" {
+    if name == kw::UNDEFINED {
         return Some(Type::Undefined);
     }
     // Rest-param marker produced by the parser for `...args: E[]`
     // inside a fn-type annotation (RFC 20260708-variadic). The inner
     // ann is the ARRAY spelling; the sentinel holds the element.
-    if let Some(rest) = name.strip_prefix("__rest(")
-        && let Some(inner) = rest.strip_suffix(')')
-    {
+    if let Some(inner) = marker::rest_inner(name) {
         return resolve_type_ann_inner(inner, aliases, type_params, generic_aliases, in_flight)
             .and_then(|t| match t {
                 Type::Array(elem) => Some(Type::Rest(elem)),
@@ -132,8 +131,8 @@ fn resolve_type_ann_inner(
     // arm order (and fall-through semantics) preserved verbatim.
     if let Some(open_idx) = name.find('<')
         && name.ends_with('>')
-        && !name.starts_with("__fn(")
-        && !name.starts_with("__cls(")
+        && !fnsig::is_bare_fn(name)
+        && !fnsig::is_cls(name)
         && !name.starts_with("__env(")
     {
         return generic::resolve_generic(
@@ -160,12 +159,12 @@ fn resolve_type_ann_inner(
         // Rust-shaped aliases. The typechecker treats all three as the same
         // numeric category — the SSA lowerer is what actually distinguishes
         // i64 vs f64 representation per `parse_type` in ssa_lower.rs.
-        "number" | "i64" | "f64" => Some(Type::Number),
-        "string" => Some(Type::String),
-        "boolean" => Some(Type::Boolean),
-        "void" => Some(Type::Void),
-        "never" => Some(Type::Never),
-        "bigint" => Some(Type::BigInt),
+        kw::NUMBER | "i64" | "f64" => Some(Type::Number),
+        kw::STRING => Some(Type::String),
+        kw::BOOLEAN => Some(Type::Boolean),
+        kw::VOID => Some(Type::Void),
+        kw::NEVER => Some(Type::Never),
+        kw::BIGINT => Some(Type::BigInt),
         // `RegExp` is the TS-spelled annotation for the regex value
         // type (`const re: RegExp = /a/`); `regex` is the internal
         // spelling type_to_ann emits, accepted for round-tripping.
@@ -189,7 +188,7 @@ fn resolve_type_ann_inner(
         // was bypassed (e.g. a custom front-end test wiring), and we
         // accept it rather than reject so the surface stays self-
         // consistent.
-        "any" => Some(Type::Any),
+        kw::ANY => Some(Type::Any),
         // TS `object` — the non-primitive heap-shape (per TS spec
         // §3.2.8: any value except `null` / `undefined` / `number` /
         // `string` / `boolean` / `bigint` / `symbol`). The subset
@@ -211,7 +210,7 @@ fn resolve_type_ann_inner(
         // `const v: unknown = JSON.parse(s)` without forcing `any`.
         // L3b: enforce the no-access-without-narrow at member-access
         // / type-guard checking time.
-        "unknown" => Some(Type::Any),
+        kw::UNKNOWN => Some(Type::Any),
         // TS `Function` — the top callable type (any signature, any
         // return). Collapses to `Type::Any` like `object` / `unknown`
         // above: calls ride the proven any-call runtime dispatch
@@ -238,7 +237,7 @@ fn resolve_type_ann_inner(
         // (`typeof Symbol() === "symbol"`); `Symbol` is the constructor
         // function, not a type. Annotation `let s: symbol = Symbol()`
         // and `symbol[]` arrays both go through here.
-        "symbol" => Some(Type::Symbol),
+        kw::SYMBOL => Some(Type::Symbol),
         // T-21 (v0.6.0) — `Response` is the heap struct returned by
         // `fetch(url)`. Its surface (.text() / .status) is wired in
         // the method-table arm; the type-resolver entry lets users
