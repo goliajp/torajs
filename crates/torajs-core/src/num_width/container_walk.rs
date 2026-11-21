@@ -43,7 +43,7 @@ impl<'a> Analysis<'a> {
 
     /// Guarded alias edge from a value-copy site.
     pub(super) fn alias_guarded(&mut self, dst: SlotKeyId, src_eid: ExprId, scope: &Scope) {
-        self.seed_new_face(dst, src_eid, false);
+        self.seed_new_face(dst, src_eid, false, scope);
         if let Some(k) = self.container_key_of(src_eid, scope) {
             self.guarded_unions.push((dst, k));
         }

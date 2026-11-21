@@ -108,7 +108,17 @@ impl Analysis<'_> {
     /// has no annotation of its own, where a `new Map()` with no type
     /// arguments is checked as `Map<any, any>`, so what is stored into
     /// it escapes; the Map's own class keeps its lane.
-    pub(in super::super) fn seed_new_face(&mut self, dst: SlotKeyId, value: ExprId, bare: bool) {
+    ///
+    /// The entries the constructor is handed (§24.1.1.1, §24.2.2.1) are
+    /// the ones the holder then holds: a Set's elements, a Map's `[k,
+    /// v]` pair elements, join the holder's element class.
+    pub(in super::super) fn seed_new_face(
+        &mut self,
+        dst: SlotKeyId,
+        value: ExprId,
+        bare: bool,
+        scope: &Scope,
+    ) {
         let ast = self.ast;
         let mut v = value;
         while let Expr::As { expr, .. } = ast.get_expr(v) {
@@ -117,7 +127,7 @@ impl Analysis<'_> {
         let Expr::New {
             class_name,
             type_args,
-            ..
+            args,
         } = ast.get_expr(v)
         else {
             return;
@@ -132,6 +142,15 @@ impl Analysis<'_> {
             self.seeds.truncate(n_seeds);
         } else if bare && class_name == "Map" {
             self.escape_only_seeds.push(self.keys.elem(dst));
+        }
+        if let Some(&a0) = args.first()
+            && let Some(ak) = self.container_key_of(a0, scope)
+        {
+            let mut entries = self.keys.elem(ak);
+            if matches!(class_name.as_str(), "Map" | "WeakMap") {
+                entries = self.keys.elem(entries);
+            }
+            self.nested_unions.push((self.keys.elem(dst), entries));
         }
     }
 
@@ -337,6 +356,22 @@ mod tests {
             "{ARRS}const o = {{ c: n }};\nconsole.log(o as Record<string, any>);\nconst p = {{ c: d }};\nconsole.log(p as {{ c: number[] }});"
         );
         assert_eq!(escaped(&src, &["n", "d"]), [true, false]);
+    }
+
+    #[test]
+    fn constructor_entries_join_the_holder() {
+        let src = format!(
+            "{ARRS}const c: number[] = [3];\nconst k = \"c\";\nconst m: Map<string, any> = new Map<string, any>([[k, n]]);\nconst s = new Set<any>([d]);\nconst w = new WeakMap<object, any>([[{{}}, c]]);"
+        );
+        assert_eq!(escaped(&src, &["n", "d", "c"]), [true, true, true]);
+    }
+
+    #[test]
+    fn constructor_entries_of_a_typed_holder_stay_typed() {
+        let src = format!(
+            "{ARRS}const k = \"c\";\nconst m = new Map<string, number>([[k, 1.5]]);\nconst s = new Set<number[]>([n]);\nconst e: number[] = d;"
+        );
+        assert_eq!(escaped(&src, &["n", "d"]), [false, false]);
     }
 
     #[test]

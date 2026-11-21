@@ -1,0 +1,4 @@
+map [{"z":1}] object 1
+set [{"z":2}] object 1
+weakmap [{"z":3}] 1
+typed [3,4] number,number 2
