@@ -48,7 +48,7 @@ fn spell(ty: &Type) -> Option<String> {
         Type::Struct(fields) => {
             let mut parts = Vec::with_capacity(fields.len());
             for (k, ft) in fields.iter() {
-                let name = crate::check_type_ann::spell_member(k);
+                let name = crate::ast::type_ann::literal::spell_member(k);
                 let opt = if fields.is_optional(k) { "?" } else { "" };
                 parts.push(format!("{name}{opt}:{}", spell_field(ft)?));
             }

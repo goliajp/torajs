@@ -74,7 +74,8 @@ impl Parser<'_> {
         let ann = marker::dict(&sig.key, &sig.value);
         for m in &mut members {
             let spelled = m.0.trim_end_matches('?');
-            let key = crate::check_type_ann::read_member(spelled).expect("a spelled member name");
+            let key =
+                crate::ast::type_ann::literal::read_member(spelled).expect("a spelled member name");
             m.0 = key.lossy().into_owned();
         }
         self.ast.dict_sites.push(DictSite {

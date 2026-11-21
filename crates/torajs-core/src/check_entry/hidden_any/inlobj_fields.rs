@@ -180,7 +180,7 @@ impl Widen<'_> {
 /// The key a member spelled `k` names (an optional mark kept, as the
 /// declared types' names never carry one).
 fn member_key(k: &str) -> PropKey {
-    crate::check_type_ann::read_member(k).unwrap_or_else(|| PropKey::from(k))
+    crate::ast::type_ann::literal::read_member(k).unwrap_or_else(|| PropKey::from(k))
 }
 
 /// The offset of the `)` closing the group `s` opens into.

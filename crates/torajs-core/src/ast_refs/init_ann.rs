@@ -187,7 +187,7 @@ pub fn objlit_literal_inlobj_ann(ast: &Ast, init: ExprId) -> Option<String> {
         same_property::define(&mut parts, key, ann);
     }
     let parts: Vec<String> = (parts.iter())
-        .map(|(k, ann)| format!("{}:{ann}", crate::check_type_ann::spell_member(k)))
+        .map(|(k, ann)| format!("{}:{ann}", crate::ast::type_ann::literal::spell_member(k)))
         .collect();
     Some(marker::inlobj(&parts))
 }

@@ -29,7 +29,7 @@ pub(super) fn resolve_inlobj(
     let mut optional = Vec::new();
     for f in fields_split {
         let colon = f.find(':')?;
-        let fname = super::read_member(f[..colon].trim_end_matches('?'))?;
+        let fname = crate::ast::type_ann::literal::read_member(f[..colon].trim_end_matches('?'))?;
         if f[..colon].ends_with('?') {
             optional.push(fname.clone());
         }

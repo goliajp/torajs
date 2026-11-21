@@ -57,7 +57,9 @@ impl<'a> Parser<'a> {
         }
         self.pos += 1;
         let ann = self.parse_type_ann()?;
-        Ok(Some(crate::check_type_ann::widen_literal_types(&ann)))
+        Ok(Some(crate::ast::type_ann::literal::widen_literal_types(
+            &ann,
+        )))
     }
 
     /// `const`, `in` and `out` before a parameter name. `in` and `out`

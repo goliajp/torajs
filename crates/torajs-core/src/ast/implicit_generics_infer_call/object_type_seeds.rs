@@ -44,7 +44,7 @@ pub(crate) fn object_type_seeds(ast: &Ast) -> HashMap<String, String> {
             .iter()
             .map(|(k, ann)| {
                 (*k != alias::ALIAS_KEY && *k != crate::ast::interface_extends::EXTENDS_FIELD)
-                    .then(|| format!("{}:{ann}", crate::check_type_ann::spell_member(k)))
+                    .then(|| format!("{}:{ann}", crate::ast::type_ann::literal::spell_member(k)))
             })
             .collect();
         if let Some(rows) = rows

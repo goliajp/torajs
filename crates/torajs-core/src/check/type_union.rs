@@ -105,7 +105,7 @@ impl Type {
     /// This type with every literal type replaced by its base — the
     /// type of the annotation the rest of the program reads, which
     /// spells each literal type as its base
-    /// (`check_type_ann::widen_literal_types`).
+    /// (`ast::type_ann::literal::widen_literal_types`).
     pub(crate) fn erase_literals(self) -> Type {
         match self {
             Type::Literal(l) => l.base(),
