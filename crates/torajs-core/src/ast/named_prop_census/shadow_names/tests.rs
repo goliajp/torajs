@@ -1,5 +1,5 @@
 use super::*;
-use crate::check::Lit;
+use crate::ast::type_ann::literal::Lit;
 
 fn settled(src: &str, types: impl Fn(&Ast) -> HashMap<ExprId, Type>) -> AccessorFieldNames {
     let tokens = crate::lexer::tokenize(src).expect("tokenize");

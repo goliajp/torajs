@@ -45,7 +45,7 @@ pub use diag::{Diagnostic, Severity};
 pub(crate) use flow_join::FlowState;
 pub(crate) use narrows::GuardSave;
 pub(crate) use scope_moves::MovedSnapshot;
-pub use type_def::{Lit, Nullish, StructFields, Type};
+pub use type_def::{Nullish, StructFields, Type};
 
 /// Generic declaration index: name → (type-param names, field ann pairs,
 /// is_class, optional members). The bool separates a generic CLASS (`class

@@ -16,8 +16,9 @@ use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
 
 use crate::ast::type_ann::kw;
+use crate::ast::type_ann::literal::Lit;
 use crate::ast::{Ast, BinOp, Expr, ExprId, PropKey, Stmt, UnaryOp};
-use crate::check::{Lit, StructFields, Type};
+use crate::check::{StructFields, Type};
 
 /// What a layout declares a member to hold.
 #[derive(Clone, Copy, PartialEq, Eq)]

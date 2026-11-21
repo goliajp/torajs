@@ -8,8 +8,9 @@ use std::collections::HashMap;
 
 use super::super::shadow_names::SlotKind;
 use super::{Hit, Kind, may_hold_unspelled, value_kind};
+use crate::ast::type_ann::literal::Lit;
 use crate::ast::{Ast, Expr, ExprId};
-use crate::check::{GenericAliasMap, Lit, Type};
+use crate::check::{GenericAliasMap, Type};
 
 /// The checker's class shapes, which resolve a class instance's field
 /// to the type its typed reads are checked against.

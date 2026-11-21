@@ -5,8 +5,9 @@
 
 use std::collections::{HashMap, HashSet};
 
+use crate::ast::type_ann::literal::Lit;
 use crate::ast::{Ast, Expr, ExprId, PropKey};
-use crate::check::{Lit, Type};
+use crate::check::Type;
 
 mod typed_store;
 pub(crate) use typed_store::{ClassShapes, value_fits};

@@ -12,7 +12,7 @@
 use super::*;
 use crate::ast::PropKey;
 use crate::ast::type_ann::kw;
-use crate::check::Lit;
+use crate::ast::type_ann::literal::Lit;
 
 impl Parser<'_> {
     /// The annotation of the literal type at the cursor, or `None`

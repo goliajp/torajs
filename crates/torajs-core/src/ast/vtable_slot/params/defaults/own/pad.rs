@@ -5,7 +5,8 @@ use std::collections::HashMap;
 
 use super::super::super::super::super::{Ast, Expr, Param};
 use super::{Binds, Pad, Table};
-use crate::check::{Lit, Type};
+use crate::ast::type_ann::literal::Lit;
+use crate::check::Type;
 use crate::check_type_ann::resolve_type_ann_full;
 
 /// The `__dispatch_<m>` stubs, by method name.

@@ -19,9 +19,10 @@
 //! TS would have narrowed further, and never refuses a program TS
 //! accepts. The binding's own state lives in `union_binding`.
 
+use crate::ast::type_ann::literal::Lit;
 use crate::ast::{Ast, BinOp, Expr, ExprId};
 
-use super::{Checker, Lit, Type};
+use super::{Checker, Type};
 
 /// The union facts the checker keeps beside its plain type tables.
 #[derive(Default)]

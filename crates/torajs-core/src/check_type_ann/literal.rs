@@ -10,7 +10,8 @@
 //! resolving each marker to [`Type::Literal`]; every annotation in the
 //! AST spells a literal type as its base type, as it always has.
 
-use crate::check::{Lit, Type};
+use crate::ast::type_ann::literal::Lit;
+use crate::check::Type;
 
 mod member_name;
 pub(crate) use member_name::{member_row, read_member, spell_member};

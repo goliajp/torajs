@@ -241,7 +241,7 @@ fn const_literal(
     init: ExprId,
 ) -> crate::check_local_info::UnionBinding {
     let literal = (!mutable && type_ann.is_none())
-        .then(|| crate::check::Lit::of_expr(ast.get_expr(init)))
+        .then(|| crate::ast::type_ann::literal::Lit::of_expr(ast.get_expr(init)))
         .flatten()
         .map(Type::Literal);
     crate::check_local_info::UnionBinding {

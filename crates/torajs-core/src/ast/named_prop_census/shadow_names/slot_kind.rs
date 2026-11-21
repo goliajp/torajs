@@ -1,6 +1,7 @@
 //! The kind of a member's slot, which says what written values it fits.
 
-use crate::check::{Lit, Type};
+use crate::ast::type_ann::literal::Lit;
+use crate::check::Type;
 
 /// What a member's slot holds as it is: a value of that kind written
 /// through the any lane lands in the slot (`struct_data_field_set`), a

@@ -160,8 +160,8 @@ impl Type {
             Type::Number => is_numeric_name(name),
             Type::Union(ms) => ms.iter().any(|m| m.dict_key_covers(name)),
             // a literal key names exactly one property
-            Type::Literal(crate::check::Lit::Str(s)) => s.as_str() == Some(name),
-            Type::Literal(crate::check::Lit::Num(n)) => {
+            Type::Literal(crate::ast::type_ann::literal::Lit::Str(s)) => s.as_str() == Some(name),
+            Type::Literal(crate::ast::type_ann::literal::Lit::Num(n)) => {
                 crate::ast::number_prop_key(*n).as_str() == Some(name)
             }
             _ => false,
