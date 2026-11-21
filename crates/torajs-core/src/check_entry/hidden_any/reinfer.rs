@@ -8,6 +8,7 @@
 
 use std::collections::HashMap;
 
+use crate::ast::type_ann::kw;
 use crate::ast::{Ast, Stmt, body_always_terminates, body_has_value_return, infer_return_ann};
 
 /// Infer again, over `retyped` (a clone of `ast` whose statements are
@@ -46,14 +47,14 @@ pub(super) fn reinfer_returns(ast: &Ast, retyped: &mut Ast) {
             continue;
         };
         let mut new_rt = r_rt.clone();
-        if r_rt != "any"
+        if !kw::is_any(r_rt)
             && inferred(ast, name, rt, body, *span)
             && let Some(old) = infer_return_ann(&ast.exprs, body, params, &sigs_before)
             && old == *rt
         {
             let new = infer_return_ann(&retyped.exprs, r_body, r_params, &sigs_after);
             if new.as_ref() != Some(&old) {
-                new_rt = new.unwrap_or_else(|| "any".to_string());
+                new_rt = new.unwrap_or_else(kw::any);
                 changed = true;
             }
         }
@@ -85,7 +86,7 @@ pub(super) fn reinfer_returns(ast: &Ast, retyped: &mut Ast) {
 fn inferred(ast: &Ast, name: &str, rt: &str, body: &[Stmt], span: crate::lexer::Span) -> bool {
     !(name.starts_with("__dispatch_")
         || name.starts_with("__new_")
-        || rt == "any"
+        || kw::is_any(rt)
         || ast.fn_ret_written(name, span)
         || ast.contextual_ret_fns.contains(name)
         || !body_has_value_return(body)

@@ -17,6 +17,7 @@
 
 use std::collections::HashMap;
 
+use crate::ast::type_ann::kw;
 use crate::ast::{Ast, Param, Stmt};
 use crate::check::{Checker, Type};
 
@@ -55,13 +56,17 @@ impl Resets {
             let Some(p) = params.get_mut(j) else {
                 continue;
             };
-            p.type_ann = Some(if p.is_rest { "any[]" } else { "any" }.to_string());
+            p.type_ann = Some(if p.is_rest {
+                kw::any_array()
+            } else {
+                kw::any()
+            });
             if let Some(i) = slots.iter().position(|&k| k == j) {
                 reset_slots.push((i, p.is_rest));
             }
         }
         if r.ret {
-            *return_type = Some("any".to_string());
+            *return_type = Some(kw::any());
         }
         if let Some(Type::Function(ptys, rty)) = c.globals.get_mut(clone) {
             for (i, rest) in reset_slots {

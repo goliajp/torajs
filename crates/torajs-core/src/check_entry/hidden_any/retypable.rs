@@ -3,6 +3,7 @@
 use std::collections::{HashMap, HashSet};
 
 use super::fn_slots::{Guarded, SlotFlow, fn_slot_values};
+use crate::ast::type_ann::{kw, marker};
 use crate::ast::{Ast, Expr, ExprId, Stmt};
 
 /// The functions whose return a round may retype `any`: a declaration,
@@ -18,7 +19,7 @@ pub(super) fn retypable_returns(
     let mut out = HashSet::new();
     let objects = ObjectTypes::of(ast);
     let retypable_ann =
-        |ann: &str| matches!(ann, "number" | "string" | "boolean") || objects.holds(ann);
+        |ann: &str| matches!(ann, kw::NUMBER | kw::STRING | kw::BOOLEAN) || objects.holds(ann);
     crate::ast::walk_stmts(&ast.stmts, &mut |s| {
         if let Stmt::FnDecl {
             name,
@@ -66,8 +67,8 @@ impl ObjectTypes {
     /// function type and an array are not.
     pub(super) fn holds(&self, ann: &str) -> bool {
         let base = crate::ast::type_ann::nullish::strip_nullish(ann).trim();
-        if base.starts_with("__inlobj(") {
-            return base != "__inlobj()";
+        if marker::is_inlobj(base) {
+            return !marker::is_empty_inlobj(base);
         }
         let name = base.split('<').next().unwrap_or(base);
         (name.len() == base.len() || base.ends_with('>')) && self.0.contains(name)
