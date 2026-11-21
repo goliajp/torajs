@@ -15,6 +15,7 @@
 //! reads `c.globals` populated by `Pass 1` and the pre-pass).
 
 use crate::ast::PropKey;
+use crate::ast::type_ann::alias::alias_target;
 use crate::ast::{Ast, Expr, ExprId, Param, Stmt};
 use crate::check::{
     Checker, DiagPush, GenericAliasMap, Type, build_fn_type_full, resolve_type_ann,
@@ -153,8 +154,7 @@ pub(crate) fn collect_type_alias_tables(ast: &Ast) -> TypeAliasTables {
             // fields spell widened (`check_type_ann::literal`)
             let precise = crate::check_type_ann::precise_decl_fields(ast, name, fields);
             let fields = precise.unwrap_or(fields);
-            if fields.len() == 1 && fields[0].0 == "__alias__" {
-                let alias_ann = &fields[0].1;
+            if let Some(alias_ann) = alias_target(fields) {
                 match resolve_type_ann_decl(alias_ann, &t.aliases, &[], &t.generic_alias_decls) {
                     Some(ty) => {
                         t.aliases.insert(name.clone(), ty);

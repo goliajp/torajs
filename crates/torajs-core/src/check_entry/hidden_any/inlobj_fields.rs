@@ -11,12 +11,13 @@ use std::collections::HashSet;
 
 use super::retypable::ObjectTypes;
 use crate::ast::ann_rewrite::{AnnRewrite, rewrite_anns, sub};
+use crate::ast::type_ann::marker;
 use crate::ast::{Ast, PropKey};
 
 /// The members of the object type literal `ann` spells, when it spells
 /// one: `(name, annotation)`.
 pub(super) fn members(ann: &str) -> Option<Vec<(&str, &str)>> {
-    let body = ann.strip_prefix("__inlobj(")?.strip_suffix(')')?;
+    let body = marker::inlobj_body(ann)?;
     let parts = split_top(body);
     (parts.iter())
         .map(|p| p.split_once(':'))

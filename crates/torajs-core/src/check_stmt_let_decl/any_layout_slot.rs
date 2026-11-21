@@ -19,6 +19,7 @@
 //! (optional fields, another field order, a subclass first) — keeps
 //! the typed layout its annotation gives it.
 
+use crate::ast::type_ann::marker;
 use crate::ast::{Ast, Expr, ExprId};
 use crate::check::Type as T;
 use crate::ssa::Type;
@@ -160,7 +161,7 @@ fn held_read(
     let Some(ann) = ann else { return false };
     let base = crate::ast::type_ann::nullish::strip_nullish(ann).trim();
     let compiler_made = crate::ast::type_ann::scan::compiler_spelled(base)
-        && !base.starts_with("__inlobj(")
+        && !marker::is_inlobj(base)
         && !crate::ast::is_fn_like_ann(base);
     !compiler_made
         && (widened

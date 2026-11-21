@@ -10,6 +10,7 @@
 use std::collections::HashMap;
 
 use crate::ast::type_ann::literal::Lit;
+use crate::ast::type_ann::marker;
 use crate::ast::{Ast, BinOp, Expr, ExprId, Param, Stmt, UnaryOp};
 use crate::check::Type;
 
@@ -242,7 +243,7 @@ impl DocTypes {
                 _ => Fresh::Wide,
             },
             Expr::Sequence { right, .. } => f(*right),
-            Expr::As { expr, ty_ann } if ty_ann == "__nonnull__" => f(*expr),
+            Expr::As { expr, ty_ann } if marker::is_nonnull(ty_ann) => f(*expr),
             // a union of string literals the checker keeps as `string`
             Expr::TypeOf { .. } => Fresh::Unknown,
             _ => Fresh::Wide,

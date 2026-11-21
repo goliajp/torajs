@@ -1,6 +1,7 @@
 //! The annotation an un-annotated top-level binding registers from
 //! when a named function body reads it. Moved out of [`super`] whole.
 
+use crate::ast::type_ann::{kw, marker};
 use crate::ast::{Ast, Expr, ExprId};
 use crate::check::Checker;
 
@@ -53,10 +54,10 @@ pub(super) fn synthesized_spelling(
         return None;
     }
     if !is_var && c.dynobj_degraded.contains(&init) {
-        return Some(("any".into(), false));
+        return Some((kw::any(), false));
     }
     if !is_var && c.cross_type_widened.contains(&init) {
-        return Some(("any".into(), true));
+        return Some((kw::any(), true));
     }
     if let Expr::Closure { fn_name, .. } = ast.get_expr(init) {
         if is_var {
@@ -96,17 +97,17 @@ pub(super) fn synthesized_spelling(
         crate::ast_refs::infer_toplevel_slot_shape_held(ast, init, Some(&held))
     };
     if shape.is_none() && plain.is_some() {
-        return Some(("any".into(), true));
+        return Some((kw::any(), true));
     }
     if let Some(shape) = shape {
         use crate::ast_refs::GlobalSlotShape as S;
         let spelling = match shape {
-            S::I64 => "number",
+            S::I64 => kw::NUMBER,
             S::F64 => "f64",
-            S::Str => "string",
-            S::Bool => "boolean",
-            S::Symbol => "symbol",
-            S::BigInt => "bigint",
+            S::Str => kw::STRING,
+            S::Bool => kw::BOOLEAN,
+            S::Symbol => kw::SYMBOL,
+            S::BigInt => kw::BIGINT,
             S::RegExp => "regex",
         };
         return Some((spelling.into(), false));
@@ -149,10 +150,9 @@ pub(super) fn synthesized_spelling(
     // written on the binding does; a non-null `!` asserts none
     if !is_var
         && let Expr::As { ty_ann, .. } = ast.get_expr(init)
-        && ty_ann != "__nonnull__"
+        && !marker::is_nonnull(ty_ann)
     {
         return Some((ty_ann.clone(), false));
     }
-    (!is_var && crate::ast_refs_any_promote::any_promote_init(ast, init))
-        .then(|| ("any".into(), true))
+    (!is_var && crate::ast_refs_any_promote::any_promote_init(ast, init)).then(|| (kw::any(), true))
 }

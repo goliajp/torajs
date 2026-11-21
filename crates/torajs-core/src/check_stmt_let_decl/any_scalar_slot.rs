@@ -27,13 +27,14 @@
 
 use std::collections::HashMap;
 
+use crate::ast::type_ann::kw;
 use crate::ast::{Ast, Expr, ExprId};
 use crate::check::{Checker, Type as T};
 use crate::ssa::Type;
 
 /// Whether `ann` spells one of the scalar types this applies to.
 pub(crate) fn scalar_ann(ann: &str) -> bool {
-    matches!(ann, "number" | "string" | "boolean")
+    matches!(ann, kw::NUMBER | kw::STRING | kw::BOOLEAN)
 }
 
 /// Whether a binding annotated `ann` holds the `any` value `init` reads.
@@ -80,9 +81,9 @@ pub(crate) fn held_decl(
             .flatten();
     };
     let declared = match ann {
-        "number" => T::Number,
-        "string" => T::String,
-        "boolean" => T::Boolean,
+        kw::NUMBER => T::Number,
+        kw::STRING => T::String,
+        kw::BOOLEAN => T::Boolean,
         _ => return None,
     };
     checker

@@ -9,8 +9,9 @@
 //! so callers using `crate::check::type_to_ann` (the canonical
 //! import path) continue to work without churn.
 
-use crate::ast::type_ann::literal::spell_member;
+use crate::ast::type_ann::literal::member_row;
 use crate::ast::type_ann::nullish::spell_nullish;
+use crate::ast::type_ann::{array, kw, marker};
 use crate::check::Type;
 
 /// `<marker>(P1|...)->(R)` — the fn-type ann shape. `marker` picks the
@@ -26,12 +27,12 @@ fn fn_ann(marker: &str, args: &[Type], ret: &Type) -> String {
 /// from the typechecker into ssa_lower's annotation strings.
 pub fn type_to_ann(ty: &Type) -> String {
     match ty {
-        Type::Number => "number".into(),
-        Type::Boolean => "boolean".into(),
-        Type::String => "string".into(),
-        Type::Void => "void".into(),
-        Type::Never => "never".into(),
-        Type::BigInt => "bigint".into(),
+        Type::Number => kw::number(),
+        Type::Boolean => kw::boolean(),
+        Type::String => kw::string(),
+        Type::Void => kw::void(),
+        Type::Never => kw::never(),
+        Type::BigInt => kw::BIGINT.into(),
         Type::WeakRef => "weakref".into(),
         Type::WeakMap => "weakmap".into(),
         Type::WeakSet => "weakset".into(),
@@ -46,9 +47,9 @@ pub fn type_to_ann(ty: &Type) -> String {
         // collapse silently corrupted padded ANY_UNDEF Any-box ptrs
         // when stuffed into i64 Number slots. Round-tripping as "any"
         // gives generic mono its own Any specialization.
-        Type::Any => "any".into(),
-        Type::Symbol => "symbol".into(),
-        Type::Array(inner) => format!("{}[]", type_to_ann(inner)),
+        Type::Any => kw::any(),
+        Type::Symbol => kw::SYMBOL.into(),
+        Type::Array(inner) => array::suffix_array(type_to_ann(inner)),
         // Structs encode structurally as `__struct(field_name1:T1|...)`.
         // ssa_lower's `parse_type` decodes the same shape, looks up
         // (or interns) the matching `Type::Obj(StructId)`. Each
@@ -57,7 +58,7 @@ pub fn type_to_ann(ty: &Type) -> String {
         Type::Struct(fields) => {
             let parts: Vec<String> = fields
                 .iter()
-                .map(|(n, ft)| format!("{}:{}", spell_member(n), field_ann(ft)))
+                .map(|(n, ft)| member_row(n, &field_ann(ft)))
                 .collect();
             format!("__struct({})", parts.join("|"))
         }
@@ -68,7 +69,7 @@ pub fn type_to_ann(ty: &Type) -> String {
         // the INSTANCE type (`Map` would type the constructor as a Map).
         // The value lowers as `any`, which is what an explicit
         // `o: any` parameter already does.
-        Type::Object(name) if crate::globals_table::ns_object(name).is_some() => "any".into(),
+        Type::Object(name) if crate::globals_table::ns_object(name).is_some() => kw::any(),
         Type::Object(name) => (*name).into(),
         // A class reference IS its own canonical annotation — the class
         // name — and ssa_lower::parse_type resolves it against the SSA
@@ -92,13 +93,13 @@ pub fn type_to_ann(ty: &Type) -> String {
         // a union's, a literal's and a dictionary's value travels as
         // its lane: the any box, or the one type a union's literals widen to
         Type::Union(_) | Type::Dict(..) | Type::Literal(_) => type_to_ann(&ty.clone().lane()),
-        Type::Null => "null".into(),
+        Type::Null => kw::null(),
         // P1.1 — Type::Undefined collapses to `null` in the SSA-ann
         // string for now since the SSA layer has no separate Undefined.
         // The runtime tag (ANY_NULL=0 vs ANY_UNDEF=5) is the actual
         // disambiguator and lives in the box helpers; the static SSA
         // type stays Ptr-shaped for both.
-        Type::Undefined => "undefined".into(),
+        Type::Undefined => kw::undefined(),
         // RegExp is its own SSA type (Type::RegExp); the annotation
         // round-trips through ssa_lower's parse_type back to the same.
         Type::RegExp => "regex".into(),
@@ -106,7 +107,7 @@ pub fn type_to_ann(ty: &Type) -> String {
         Type::Promise(inner) => format!("Promise<{}>", type_to_ann(inner)),
         // RFC 20260708-variadic — re-encode the rest sentinel in its
         // marker spelling (round-trips through both decode sites).
-        Type::Rest(elem) => format!("__rest({}[])", type_to_ann(elem)),
+        Type::Rest(elem) => marker::rest(&array::suffix_array(type_to_ann(elem))),
     }
 }
 
@@ -145,7 +146,7 @@ fn field_ann(ft: &Type) -> String {
 pub fn type_to_value_ann(ty: &Type) -> String {
     match ty {
         Type::Nullable(inner, admits) => spell_nullish(*admits, &type_to_value_ann(inner)),
-        Type::Array(elem) => format!("{}[]", type_to_value_ann(elem)),
+        Type::Array(elem) => array::suffix_array(type_to_value_ann(elem)),
         other => type_to_ann(other),
     }
 }
