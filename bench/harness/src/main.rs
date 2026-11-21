@@ -15,6 +15,7 @@ mod passes;
 mod phases;
 mod release_tr;
 mod report;
+mod run_args;
 mod run_step;
 mod runner;
 mod rusage;
@@ -157,81 +158,7 @@ fn list(bench_dir: &Path) -> Result<()> {
 }
 
 fn run_cmd(bench_dir: &Path, args: &[String]) -> Result<bool> {
-    let mut case_filter: Vec<String> = Vec::new();
-    let mut runtime_filter: Option<Vec<String>> = None;
-    let mut no_save = false;
-    let mut runs: usize = 1;
-    let mut head_sha: Option<String> = None;
-    let mut self_only = false;
-    let mut all_runtimes = false;
-    let mut vs_baseline: Option<String> = None;
-    let mut seed: Option<u64> = None;
-    let mut artifact_only = false;
-
-    let mut i = 0;
-    while i < args.len() {
-        match args[i].as_str() {
-            "--no-save" => {
-                no_save = true;
-                i += 1;
-            }
-            "--self" => {
-                self_only = true;
-                i += 1;
-            }
-            "--artifact-only" => {
-                artifact_only = true;
-                i += 1;
-            }
-            "--all" => {
-                all_runtimes = true;
-                i += 1;
-            }
-            "--vs" => {
-                let v = args
-                    .get(i + 1)
-                    .context("--vs requires a baseline json path")?;
-                vs_baseline = Some(v.clone());
-                i += 2;
-            }
-            "--runs" => {
-                let v = args
-                    .get(i + 1)
-                    .context("--runs requires a positive integer")?;
-                runs = v
-                    .parse::<usize>()
-                    .ok()
-                    .filter(|&n| n >= 1)
-                    .context("--runs requires a positive integer")?;
-                i += 2;
-            }
-            // The value that names the SOURCE, for a caller that
-            // knows it. The runner's own `git rev-parse HEAD` answers
-            // a different question whenever the tree did not arrive by
-            // pull — see `report::git_sha`.
-            "--head-sha" => {
-                let v = args.get(i + 1).context("--head-sha requires a value")?;
-                head_sha = Some(v.clone());
-                i += 2;
-            }
-            "--runtime" => {
-                let v = args.get(i + 1).context("--runtime requires a value")?;
-                runtime_filter = Some(v.split(',').map(String::from).collect());
-                i += 2;
-            }
-            "--seed" => {
-                let v = args.get(i + 1).context("--seed requires an integer")?;
-                seed = Some(v.parse::<u64>().context("--seed requires an integer")?);
-                i += 2;
-            }
-            s if s.starts_with("--") => anyhow::bail!("unknown flag: {s}"),
-            s => {
-                case_filter.push(s.to_string());
-                i += 1;
-            }
-        }
-    }
-
+    let a = run_args::parse(args)?;
     let runners_all = runner::load_all(&bench_dir.join("runners"))?;
     let cases_all = case::discover_all(&bench_dir.join("cases"))?;
     // the calibration program is gcd1m's c source, so it takes gcd1m's args
@@ -241,47 +168,18 @@ fn run_cmd(bench_dir: &Path, args: &[String]) -> Result<bool> {
         .map(|c| c.args.clone())
         .unwrap_or_default();
 
-    let cases: Vec<_> = if case_filter.is_empty() {
+    let cases: Vec<_> = if a.case_filter.is_empty() {
         cases_all
     } else {
         cases_all
             .into_iter()
-            .filter(|c| case_filter.contains(&c.name))
+            .filter(|c| a.case_filter.contains(&c.name))
             .collect()
     };
     if cases.is_empty() {
-        anyhow::bail!("no cases match `{}`", case_filter.join(" "));
+        anyhow::bail!("no cases match `{}`", a.case_filter.join(" "));
     }
-
-    // hardev bench B2 — `--self` is the per-commit fast path: only the
-    // torajs runtimes (drop bun/node/go/rust/python — those are the
-    // SOTA cross-runtime comparison, a phase-close concern, not a
-    // per-commit regression gate). ~3–4× faster per-commit. Does NOT
-    // reduce coverage: the regression target is torajs vs its own
-    // baseline; phase-close still runs the default matrix
-    // (first hard rule). An explicit `--runtime` always wins.
-    if self_only && runtime_filter.is_none() {
-        runtime_filter = Some(vec!["torajs".to_string(), "torajs-run".to_string()]);
-        eprintln!(
-            "→ hardev B2: --self per-commit scope (torajs only; \
-             phase-close must run the default matrix)"
-        );
-    }
-
-    // `--all` adds python to the default set. Explicit `--runtime`
-    // always wins over both; `--self` already pinned the filter above
-    // so it skips this branch.
-    if runtime_filter.is_none() {
-        if all_runtimes {
-            eprintln!("→ --all: every runner (default set plus python)");
-        } else {
-            runtime_filter = Some(DEFAULT_RUNTIMES.iter().map(|s| s.to_string()).collect());
-            eprintln!(
-                "→ default runtimes: {} (pass --all to add python)",
-                DEFAULT_RUNTIMES.join(" · ")
-            );
-        }
-    }
+    let runtime_filter = a.resolved_runtimes(DEFAULT_RUNTIMES);
 
     let c_runner = runners_all.iter().find(|r| r.name == "c").cloned();
     let runners: Vec<_> = match &runtime_filter {
@@ -319,7 +217,7 @@ fn run_cmd(bench_dir: &Path, args: &[String]) -> Result<bool> {
     // no-ops in ~0.05 s when fresh, rebuilds when stale), so bench
     // always times the current ship binary.
     release_tr::ensure_release_tr(workspace)?;
-    if artifact_only {
+    if a.artifact_only {
         return artifact_list::print(&cases, &runners, workspace);
     }
 
@@ -342,7 +240,7 @@ fn run_cmd(bench_dir: &Path, args: &[String]) -> Result<bool> {
     // artifact_sha256 existed have no hash → those cases count as
     // unknown and force the timed run (re-record the baseline to
     // re-enable the fast path).
-    if let Some(base_path) = &vs_baseline
+    if let Some(base_path) = &a.vs_baseline
         && timings::span(timings::Item::VsPrecheck, || {
             vs_precheck::vs_precheck(base_path, &cases, &runners, &work_dir, workspace)
         })?
@@ -351,9 +249,9 @@ fn run_cmd(bench_dir: &Path, args: &[String]) -> Result<bool> {
         return Ok(true);
     }
 
-    let mut report = report::Report::new(bench_dir, head_sha.as_deref())?;
-    report.runs = runs;
-    let seed = seed.unwrap_or_else(|| {
+    let mut report = report::Report::new(bench_dir, a.head_sha.as_deref())?;
+    report.runs = a.runs;
+    let seed = a.seed.unwrap_or_else(|| {
         std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
             .map(|d| d.as_nanos() as u64)
@@ -392,7 +290,7 @@ fn run_cmd(bench_dir: &Path, args: &[String]) -> Result<bool> {
     let passes = passes::Passes {
         cases: &cases,
         runners: &runners,
-        runs,
+        runs: a.runs,
         work_dir: &work_dir,
         workspace,
         seed,
@@ -420,7 +318,7 @@ fn run_cmd(bench_dir: &Path, args: &[String]) -> Result<bool> {
 
     report.print_table();
     report.timings = timings::finish();
-    if !no_save {
+    if !a.no_save {
         let path = report.write_json(&bench_dir.join("results"))?;
         eprintln!("results: {}", path.display());
     }
