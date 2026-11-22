@@ -926,6 +926,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "torajs-shared-mem"
+version = "0.1.0"
+dependencies = [
+ "torajs-mutex",
+ "torajs-syscall",
+]
+
+[[package]]
 name = "torajs-str"
 version = "0.1.0"
 dependencies = [

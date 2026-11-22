@@ -1,0 +1,19 @@
+[package]
+name = "torajs-shared-mem"
+description = "Shared data blocks for SharedArrayBuffer and the Atomics kernel: a growable mapping with an atomic reference count, tear-free reads and writes on shared bytes, the nine atomic operations at four widths, and the wait / notify queues."
+keywords = ["torajs", "sharedarraybuffer", "atomics", "futex", "no-libc"]
+categories = ["concurrency", "no-std"]
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+authors.workspace = true
+publish = false
+
+[lints]
+workspace = true
+
+[dependencies]
+torajs-mutex = { path = "../torajs-mutex" }
+torajs-syscall = { path = "../torajs-syscall" }
