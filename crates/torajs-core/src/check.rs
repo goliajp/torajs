@@ -127,7 +127,7 @@ pub(crate) use crate::check_type_of_member_nullable_recv::receiver_type;
 /// type (field access, unify, member-call dispatch) — without it,
 /// a self-referential class field stays at the placeholder and
 /// the consumer sees no fields.
-// `resolve_class_ref` + private helper `resolve_class_ref_one`
+// `resolve_class_ref` and its borrowing flavor `resolve_class_ref_cow`
 // live in [`crate::check_resolve_class_ref`] (chunk-316 of the
 // check.rs god-file decomp). Re-exported here so callers
 // continue to use the canonical `crate::check::resolve_class_ref`
@@ -191,12 +191,12 @@ pub(crate) struct Checker {
     /// whose type collapsed to its field struct let `{a: 1}` — the
     /// same shape — inherit `class C { a; get b() }`'s accessors and
     /// methods. Its resolved shape lives in [`Self::class_structs`].
-    pub(crate) aliases: HashMap<String, Type>,
+    pub(crate) aliases: std::rc::Rc<HashMap<String, Type>>,
     /// The resolved field struct behind each class name. Separate from
     /// `aliases` so a class annotation resolves to `ClassRef(C)` (its
     /// nominal identity) while structural operations — field reads,
     /// assignability — still reach the shape via `resolve_class_ref`.
-    pub(crate) class_structs: HashMap<String, Type>,
+    pub(crate) class_structs: std::rc::Rc<HashMap<String, Type>>,
     /// r505 (A12) — every declared class name (`ast.class_parents`'
     /// key set), the oracle for the `__class_<C>` / `__proto_<C>`
     /// reads that resolve through the class registry rather than a

@@ -129,8 +129,7 @@ pub(crate) fn lower_struct_field_store(
     field: &str,
     value: ExprId,
 ) -> Operand {
-    let layout = ctx.struct_layouts[sid.0 as usize].clone();
-    let (idx, field_ty) = layout
+    let (idx, field_ty) = ctx.struct_layouts[sid.0 as usize]
         .iter()
         .enumerate()
         .find_map(|(i, (fname, fty))| {
