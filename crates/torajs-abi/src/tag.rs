@@ -3,9 +3,11 @@
 /// Per-heap-object type tag stored in [`crate::HeapHeader::type_tag`].
 /// Drives drop dispatch in `__torajs_value_drop_heap`.
 ///
-/// Values are stable wire-format; do not renumber. Adding a new
-/// type takes the next free integer + a new variant here + a
-/// new arm in the dispatcher.
+/// Values are stable wire-format; do not renumber. `35` belongs to
+/// SharedArrayBuffer ([`TAG_SHARED_ARRAY_BUFFER`]), which is not a
+/// variant yet; when it becomes one it takes that same value. Any
+/// other new type takes the next free integer from `36` + a new
+/// variant here + a new arm in the dispatcher.
 #[repr(u16)]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Tag {
@@ -149,6 +151,15 @@ pub enum Tag {
     /// (layout and payload kinds in [`crate::capture_box`]).
     CaptureBox = 34,
 }
+
+/// The heap tag of a SharedArrayBuffer cell: `{ header:8 | block:8 |
+/// props:8 }` (24 B), holding one count of a shared data block
+/// (substrate in torajs-sab). It is not a [`Tag`] variant yet, so such
+/// a cell must never reach `HeapHeaderRc::tag()` (that transmute is
+/// defined only on variants) nor the drop and collector dispatchers;
+/// the variant joins the enum, with this value, together with the
+/// first change that hands one of these cells to any of them.
+pub const TAG_SHARED_ARRAY_BUFFER: u16 = 35;
 
 /// The family word a by-name read of a heap field tests a cell
 /// against: the field's heap tag in the low 16 bits, an array's

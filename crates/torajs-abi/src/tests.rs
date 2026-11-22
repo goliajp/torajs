@@ -1,4 +1,5 @@
 use super::*;
+use crate::tag::TAG_SHARED_ARRAY_BUFFER;
 
 #[test]
 fn tag_discriminants_are_stable() {
@@ -41,6 +42,60 @@ fn tag_discriminants_are_stable() {
     ];
     for (i, t) in tags.iter().enumerate() {
         assert_eq!(*t as u16, i as u16, "{t:?}");
+    }
+}
+
+#[test]
+fn shared_array_buffer_tag_is_the_next_free_value() {
+    assert_eq!(TAG_SHARED_ARRAY_BUFFER, 35);
+    assert_eq!(TAG_SHARED_ARRAY_BUFFER, Tag::CaptureBox as u16 + 1);
+}
+
+/// No wildcard arm on purpose: a new `Tag` variant stops this from
+/// compiling. A new type takes `36` onward, since `35` is
+/// [`TAG_SHARED_ARRAY_BUFFER`]; SharedArrayBuffer itself becomes a
+/// variant with that value and joins the arm list here.
+#[test]
+fn every_tag_variant_avoids_the_shared_array_buffer_tag() {
+    for t in [Tag::Str, Tag::CaptureBox] {
+        let n = match t {
+            Tag::Str
+            | Tag::Obj
+            | Tag::Arr
+            | Tag::Closure
+            | Tag::RegExp
+            | Tag::Date
+            | Tag::Reserved6
+            | Tag::Symbol
+            | Tag::Promise
+            | Tag::Response
+            | Tag::BigInt
+            | Tag::WeakRef
+            | Tag::WeakMap
+            | Tag::WeakSet
+            | Tag::DynObj
+            | Tag::Map
+            | Tag::MapIter
+            | Tag::ArrIter
+            | Tag::AccessorPair
+            | Tag::Set
+            | Tag::Undefined
+            | Tag::NumberWrapper
+            | Tag::StringWrapper
+            | Tag::BooleanWrapper
+            | Tag::SymbolWrapper
+            | Tag::IterHelper
+            | Tag::Proxy
+            | Tag::ArrayBuffer
+            | Tag::TypedArray
+            | Tag::DataView
+            | Tag::GlobalCell
+            | Tag::FinalizationRegistry
+            | Tag::AsyncFrame
+            | Tag::Timeout
+            | Tag::CaptureBox => t as u16,
+        };
+        assert_ne!(n, TAG_SHARED_ARRAY_BUFFER, "{t:?}");
     }
 }
 
