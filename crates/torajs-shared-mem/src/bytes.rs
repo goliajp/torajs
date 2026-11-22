@@ -27,8 +27,6 @@ impl<'a> SharedBytes<'a> {
     ///
     /// `base..base + len` stays mapped and readable and writable for
     /// `'a`, and is touched by other code only through this crate.
-    // the block module, added next, is the caller outside tests
-    #[cfg_attr(not(test), allow(dead_code))]
     #[inline]
     pub(crate) unsafe fn from_raw_parts(base: NonNull<u8>, len: usize) -> Self {
         SharedBytes {
