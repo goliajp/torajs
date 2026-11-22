@@ -23,9 +23,12 @@
 //!      point; everything downstream consumes it.
 //!   3. ssa_lower — restores the member-call shape in its owned AST
 //!      at exactly the demoted ExprIds (before monomorphization, so
-//!      cloned generic bodies inherit the restored shape), then
-//!      lowering and num_width hit the regular builtin arms with no
-//!      special-casing. num_width additionally bypasses its
+//!      cloned generic bodies inherit the restored shape; a clone's
+//!      own demoted calls after its check), then lowering and
+//!      num_width hit the regular builtin arms with no special-casing.
+//!      Restoring takes the call out of `speculative_cm_rewrites`, so
+//!      the table only holds calls still in the rewrite shape: a later
+//!      check that walks a restored call reads a plain member call. num_width additionally bypasses its
 //!      `any_class_owns_method("get")` name gate for demoted sites —
 //!      the demotion is typed receiver evidence, stronger than the
 //!      name guess the gate defends against.

@@ -48,6 +48,17 @@ pub fn analyze_gated(module: &Module) -> Option<(Vec<HashMap<ValueId, NumFact>>,
     Some((facts, cache))
 }
 
+/// Whether `facts`, one entry per function of `module` as it was
+/// analyzed, still lines up with its functions by index: the pipeline
+/// only appends functions, and those appended since the analysis are
+/// declarations, which carry no facts.
+pub fn describes(facts: &[HashMap<ValueId, NumFact>], module: &Module) -> bool {
+    module
+        .funcs
+        .get(facts.len()..)
+        .is_some_and(|added| added.iter().all(Function::is_declaration))
+}
+
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
 pub struct IntervalStats {
     /// Values with a finite (non-sentinel, non-full-i64) fact.
@@ -73,4 +84,45 @@ pub fn stats_for(facts: &HashMap<ValueId, NumFact>, func: &Function) -> Interval
         }
     }
     s
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn module(bodies: &[bool]) -> Module {
+        let mut m = Module::default();
+        for (i, body) in bodies.iter().enumerate() {
+            let mut f = Function::new(format!("f{i}"), Type::Void);
+            if *body {
+                f.add_block();
+            }
+            m.funcs.push(f);
+        }
+        m
+    }
+
+    fn facts(n: usize) -> Vec<HashMap<ValueId, NumFact>> {
+        vec![HashMap::default(); n]
+    }
+
+    #[test]
+    fn a_table_as_long_as_the_list_describes_it() {
+        assert!(describes(&facts(2), &module(&[true, false])));
+    }
+
+    #[test]
+    fn a_declaration_appended_after_the_table_is_described() {
+        assert!(describes(&facts(2), &module(&[true, true, false])));
+    }
+
+    #[test]
+    fn a_body_appended_after_the_table_is_not_described() {
+        assert!(!describes(&facts(2), &module(&[true, true, true])));
+    }
+
+    #[test]
+    fn a_list_shorter_than_the_table_is_not_described() {
+        assert!(!describes(&facts(3), &module(&[true, true])));
+    }
 }

@@ -80,6 +80,10 @@ pub(crate) fn form_selects_and_fuse(module: &mut Module, names: Option<&[String]
 
 /// The pipeline tail — rc-pair elision, then the cfg-shape passes whose
 /// output is exactly what codegen lays out.
+///
+/// `facts` covers a prefix of `module.funcs`: the passes since the
+/// interval analysis appended declarations past its end, so a reader
+/// takes a function's entry with `get`, not by index.
 pub(crate) fn finish_pipeline(
     module: &mut Module,
     facts: Option<&[HashMap<ValueId, interval::NumFact>]>,

@@ -35,6 +35,8 @@ pub struct Report {
     pub launch: &'static str,
     /// Where this run's wall time went; read by no criterion.
     pub timings: Option<crate::timings::Timings>,
+    /// Main arm against the control arm (`--control-tr`); `null` without one.
+    pub paired_arms: Option<crate::paired_arms::PairedArms>,
     pub rows: Vec<RunOutcome>,
 }
 
@@ -104,6 +106,7 @@ impl Report {
             artifact_cache: None,
             launch: crate::runner::LAUNCH,
             timings: None,
+            paired_arms: None,
             rows: Vec::new(),
         })
     }

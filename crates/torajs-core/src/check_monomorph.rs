@@ -91,8 +91,7 @@ pub(crate) fn monomorphize_and_check(c: &mut Checker, ast: &Ast) -> MonoOutput {
         .map(|(k, v)| (*k, *v))
         .collect();
     for (call_eid, alt_eid) in demoted {
-        owned_ast.exprs[call_eid.0 as usize] = owned_ast.exprs[alt_eid.0 as usize].clone();
-        crate::check_monomorph_clone_tables::carry_demoted(c, &mut owned_ast, call_eid, alt_eid);
+        crate::check_monomorph_clone_tables::restore(c, &mut owned_ast, call_eid, alt_eid);
     }
     let generics = collect_generics(&owned_ast);
     // L3b ③, statement-position half — see `record_stmt_expr_escapes`.
