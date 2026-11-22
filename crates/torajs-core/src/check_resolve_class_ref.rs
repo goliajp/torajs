@@ -27,6 +27,7 @@ use crate::check::{GenericAliasMap, Type};
 /// `resolve_class_ref` walks one layer of class-reference indirection.
 /// See [module doc](crate::check_resolve_class_ref) for the full
 /// rationale + recursion invariant.
+#[inline]
 pub fn resolve_class_ref(
     ty: &Type,
     class_structs: &std::collections::HashMap<String, Type>,
@@ -43,7 +44,25 @@ pub fn resolve_class_ref(
 /// shape borrows the entry itself; the result therefore lives as long
 /// as both the input and the two tables. Only the `Nullable` / `Array`
 /// one-layer walk and a lazily expanded generic back-edge allocate.
+#[inline]
 pub fn resolve_class_ref_cow<'t>(
+    ty: &'t Type,
+    class_structs: &'t std::collections::HashMap<String, Type>,
+    aliases: &'t std::collections::HashMap<String, Type>,
+    generic_aliases: &GenericAliasMap,
+) -> Cow<'t, Type> {
+    // the common input needs no rewriting; keep that test at the call
+    // site so it skips the recursive body's frame
+    match ty {
+        Type::ClassRef(_) | Type::Nullable(..) | Type::Array(_) => {
+            resolve_class_ref_walk(ty, class_structs, aliases, generic_aliases)
+        }
+        _ => Cow::Borrowed(ty),
+    }
+}
+
+#[inline(never)]
+fn resolve_class_ref_walk<'t>(
     ty: &'t Type,
     class_structs: &'t std::collections::HashMap<String, Type>,
     aliases: &'t std::collections::HashMap<String, Type>,
