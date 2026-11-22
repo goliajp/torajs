@@ -36,6 +36,7 @@ use crate::ssa_lower::LowerCtx;
 
 mod square;
 pub(crate) mod str_check;
+pub(crate) mod trunc;
 
 pub(crate) fn lower(
     ctx: &mut LowerCtx<'_>,
@@ -101,7 +102,13 @@ pub(crate) fn lower(
         ctx.lower_expr(eid)
     };
     let mut sq = square::SquareCmp::begin(ctx, eid, op, left, right);
-    let a = sq.operand(ctx, true, left, |ctx| lower_operand(ctx, left));
+    // a truncated operand of `+ - * %` hands the truncation to its own
+    // operands; see `trunc`
+    let trunc = trunc::consumed(ctx, eid);
+    let mark = trunc::truncates(op) || (trunc && trunc::passes(op));
+    let a = trunc::operand(ctx, mark, left, |ctx| {
+        sq.operand(ctx, true, left, |ctx| lower_operand(ctx, left))
+    });
     // Rotation 550 — a fresh-owned left operand is live across the
     // right operand's lower and the kernel (any_add's ToPrimitive
     // walk, the bigint helpers, an Any→number coerce all have throw
@@ -113,7 +120,9 @@ pub(crate) fn lower(
     let a_ty = ctx.operand_ty(&a);
     let a_owned = a_ty.is_refcounted() && ctx.expr_is_fresh_owned(left);
     let a_tok = a_owned.then(|| ctx.push_throw_temp(a, a_ty));
-    let b = sq.operand(ctx, false, right, |ctx| lower_operand(ctx, right));
+    let b = trunc::operand(ctx, mark, right, |ctx| {
+        sq.operand(ctx, false, right, |ctx| lower_operand(ctx, right))
+    });
     let b_ty = ctx.operand_ty(&b);
     let b_owned = b_ty.is_refcounted() && ctx.expr_is_fresh_owned(right);
     let b_tok = b_owned.then(|| ctx.push_throw_temp(b, b_ty));
@@ -124,7 +133,9 @@ pub(crate) fn lower(
     let unbounded = matches!(op, AstBinOp::Add | AstBinOp::Sub | AstBinOp::Mul)
         && !ctx.num_f64_slots.arith_in_window(eid);
     let saved_unbounded = std::mem::replace(&mut ctx.binop.arith_unbounded, unbounded);
+    let saved_trunc = std::mem::replace(&mut ctx.binop.trunc_consumed, trunc);
     let result = sq.lower(ctx, op, (a, b), (left, right));
+    ctx.binop.trunc_consumed = saved_trunc;
     ctx.binop.arith_unbounded = saved_unbounded;
     ctx.unpark_owned_temp(b_tok);
     ctx.unpark_owned_temp(a_tok);

@@ -249,7 +249,7 @@ pub(crate) fn lower(ctx: &mut LowerCtx, eid: ExprId) -> Operand {
             if let Some(v) = crate::ssa_lower_spec_throw::try_emit(ctx, eid, &[*expr]) {
                 return v;
             }
-            ctx.lower_unary(*op, *expr)
+            crate::ssa_lower_binop::trunc::lower_unary(ctx, eid, *op, *expr)
         }
         Expr::Call { callee, args } => {
             // Band B at a call position — see `ssa_lower_spec_throw`.
@@ -398,7 +398,7 @@ pub(crate) fn lower(ctx: &mut LowerCtx, eid: ExprId) -> Operand {
         // accessor, this carve-out can shrink.
         Expr::As { expr, ty_ann } => {
             let (inner, ann) = (*expr, ty_ann.clone());
-            ctx.lower_as_cast(eid, inner, &ann)
+            crate::ssa_lower_binop::trunc::lower_as(ctx, eid, inner, &ann)
         }
         // V3-18 m1.h.6 — comma operator; see [`sequence::lower_sequence`].
         Expr::Sequence { left, right } => sequence::lower_sequence(ctx, eid, *left, *right),

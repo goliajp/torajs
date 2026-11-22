@@ -74,6 +74,12 @@ pub(crate) struct BinopScratch {
     /// window dispatches (`WidthTable::arith_in_window`): it computes
     /// in f64.
     pub(crate) arith_unbounded: bool,
+    /// The operand expressions being lowered whose value reaches only a
+    /// ToInt32 / ToUint32 truncation (`ssa_lower_binop::trunc`).
+    pub(crate) trunc_operands: std::collections::HashSet<ExprId>,
+    /// Set while a `+ - * %` that is such an operand dispatches: -0 is
+    /// unobservable in its result.
+    pub(crate) trunc_consumed: bool,
     /// The member read on the left of a `??` being lowered, and, once
     /// the read has answered the nullish test itself, the block its
     /// nullish arms left open (`ssa_lower_nullish_any::split`).
