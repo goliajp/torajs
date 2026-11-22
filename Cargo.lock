@@ -888,6 +888,7 @@ dependencies = [
  "torajs-dispatch",
  "torajs-dynobj",
  "torajs-fetch",
+ "torajs-flate-rt",
  "torajs-fmt",
  "torajs-fnname",
  "torajs-fs",
@@ -922,6 +923,14 @@ dependencies = [
  "torajs-value-drop",
  "torajs-weak",
  "torajs-wrapper",
+]
+
+[[package]]
+name = "torajs-shared-mem"
+version = "0.1.0"
+dependencies = [
+ "torajs-mutex",
+ "torajs-syscall",
 ]
 
 [[package]]

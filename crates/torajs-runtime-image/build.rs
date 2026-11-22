@@ -5,6 +5,15 @@
 //! preprocesses them into a runtime image. tr embeds that image, and at
 //! `tr build` time `torajs-link` links the user program against it.
 //!
+//! Two kinds of archive: `STATICLIBS`, the default image every program
+//! links against, and `OPTIONAL_STATICLIBS`, archives a program links
+//! only when it names one of their symbols. Both are published the same
+//! way on the host and both need a dependency edge; only the default
+//! list is built for the extra targets, so the optional archives exist
+//! on the host alone. The optional list is also written out as
+//! `runtime_optional_staticlib_envs!` (`src/lib.rs` includes it), so its
+//! names are spelled once, here.
+//!
 //! Why this dance: `tr` is a Rust binary; `tr build` runs on user
 //! machines that have no Rust toolchain. Each runtime staticlib
 //! has to be baked into `tr` at the build time of `tr` itself.
@@ -26,11 +35,13 @@
 use std::env;
 use std::path::PathBuf;
 
-/// Enumerate every runtime crate that contributes `__torajs_*`
-/// symbols to the final `tr build` user binary. A new runtime crate
-/// goes in this list, with a matching one-line entry in `src/lib.rs`'s
-/// `runtime_staticlib_envs!` naming `"TORAJS_<NAME>_STATICLIB_PATH"` and
-/// a `[dependencies]` entry in this package's Cargo.toml.
+/// Enumerate every runtime crate of the default image, the archives
+/// every `tr build` user binary links against. A new runtime crate of
+/// that image goes in this list, with a matching one-line entry in
+/// `src/lib.rs`'s `runtime_staticlib_envs!` naming
+/// `"TORAJS_<NAME>_STATICLIB_PATH"` and a `[dependencies]` entry in this
+/// package's Cargo.toml. A crate that only some programs need goes in
+/// `OPTIONAL_STATICLIBS` instead.
 const STATICLIBS: &[&str] = &[
     "torajs_syscall",         // aarch64/x86_64 raw syscall trampoline
     "torajs_fmt",             // 0-libc f64 ↔ string conversion
@@ -83,9 +94,21 @@ const STATICLIBS: &[&str] = &[
     "torajs_timer", // setTimeout / setInterval timers, the host loop's timer source; last, so every member it shares resolves to the archive that owns it
 ];
 
+/// Runtime crates outside the default image: their archives are linked
+/// only into a program that names one of their symbols, and always after
+/// every `STATICLIBS` archive, so a member they share with the default
+/// image resolves to the default image's copy. A new optional crate is a
+/// line here and a `[dependencies]` entry in this package's Cargo.toml;
+/// `runtime_optional_staticlib_envs!` is generated from this list. No
+/// extra target builds these archives.
+const OPTIONAL_STATICLIBS: &[&str] = &[
+    "torajs_flate_rt", // CompressionStream / DecompressionStream kernels over torajs-flate
+];
+
 fn main() {
     let out_dir = PathBuf::from(env::var("OUT_DIR").expect("OUT_DIR not set by cargo"));
     require_dependency_edges();
+    write_optional_envs_macro(&out_dir);
 
     // OUT_DIR layout (cargo internal):
     //   <target>/<profile>/build/<crate>-<hash>/out
@@ -97,7 +120,7 @@ fn main() {
     }
 
     let host = env::var("TARGET").expect("TARGET not set by cargo");
-    for name in STATICLIBS {
+    for name in STATICLIBS.iter().chain(OPTIONAL_STATICLIBS) {
         let src = target_profile_dir.join(archive_name(&host, name));
         // Emit the absolute path as a compile-time env var and as
         // `links` metadata, which a dependent's build script re-exports
@@ -184,9 +207,31 @@ fn publish_extra_targets(target_profile_dir: &std::path::Path) {
     }
 }
 
-/// Every archive in `STATICLIBS` must be a `[dependencies]` entry of
-/// this package, one per line: the edge is what orders its compile
-/// before the read.
+/// Write `runtime_optional_staticlib_envs!` to `OUT_DIR`: it expands to
+/// `$m!($($arg,)* "TORAJS_<NAME>_STATICLIB_PATH", ...)` over
+/// `OPTIONAL_STATICLIBS` in list order, one name per line. It has no
+/// `target = ` form because no extra target has these archives, and it
+/// never names itself through `$crate`: an absolute path to a
+/// macro-expanded `#[macro_export]` macro is refused by default.
+fn write_optional_envs_macro(out_dir: &std::path::Path) {
+    let mut src = String::from(
+        "#[macro_export]\n\
+         macro_rules! runtime_optional_staticlib_envs {\n    \
+         ($($m:ident)::+ $(, $arg:literal)*) => {\n        \
+         $($m)::+!(\n            \
+         $($arg,)*\n",
+    );
+    for name in OPTIONAL_STATICLIBS {
+        src += &format!("            \"{}_STATICLIB_PATH\",\n", name.to_uppercase());
+    }
+    src += "        )\n    };\n}\n";
+    std::fs::write(out_dir.join("optional_staticlib_envs.rs"), src)
+        .expect("build.rs: write optional_staticlib_envs.rs");
+}
+
+/// Every archive in `STATICLIBS` and `OPTIONAL_STATICLIBS` must be a
+/// `[dependencies]` entry of this package, one per line: the edge is
+/// what orders its compile before the read.
 fn require_dependency_edges() {
     println!("cargo:rerun-if-changed=Cargo.toml");
     let manifest = std::fs::read_to_string("Cargo.toml")
@@ -197,12 +242,13 @@ fn require_dependency_edges() {
         .expect("build.rs: torajs-runtime-image Cargo.toml has no [dependencies] table");
     let missing: Vec<String> = STATICLIBS
         .iter()
+        .chain(OPTIONAL_STATICLIBS)
         .map(|name| name.replace('_', "-"))
         .filter(|pkg| !deps.lines().any(|l| l.starts_with(&format!("{pkg} = "))))
         .collect();
     assert!(
         missing.is_empty(),
-        "build.rs: STATICLIBS lists {missing:?} without a [dependencies] edge, \
+        "build.rs: STATICLIBS / OPTIONAL_STATICLIBS list {missing:?} without a [dependencies] edge, \
          so nothing orders their archives before this crate reads them"
     );
 }

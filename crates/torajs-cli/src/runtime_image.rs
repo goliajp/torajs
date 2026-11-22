@@ -15,9 +15,31 @@ use torajs_target::Target;
 pub static TORAJS_RUNTIME_IMAGE: &[u8] =
     torajs_runtime_image::runtime_staticlib_envs!(torajs_rtlinked_macro::runtime_image);
 
+/// Forwards the default archives' env names, then `"--"`, then the
+/// optional archives' to `runtime_overlay_image!`, so the default list
+/// comes from the same macro as [`TORAJS_RUNTIME_IMAGE`]'s.
+#[cfg(target_vendor = "apple")]
+macro_rules! overlay_of_optional {
+    ($($default:literal),* $(,)?) => {
+        torajs_runtime_image::runtime_optional_staticlib_envs!(
+            torajs_rtlinked_macro::runtime_overlay_image,
+            $($default,)*
+            "--"
+        )
+    };
+}
+
 /// The overlays of the host's runtime image, each holding optional
 /// runtime libraries a link reaches only when the program references
-/// them (the full set last); empty while no library is optional.
+/// them (the full set last): one, of every optional library, read back
+/// against [`TORAJS_RUNTIME_IMAGE`]. Only a Mach-O runtime has one.
+#[cfg(target_vendor = "apple")]
+pub static TORAJS_RUNTIME_OVERLAYS: &[&[u8]] = &[torajs_runtime_image::runtime_staticlib_envs!(
+    overlay_of_optional
+)];
+
+/// No overlay outside Mach-O hosts.
+#[cfg(not(target_vendor = "apple"))]
 pub static TORAJS_RUNTIME_OVERLAYS: &[&[u8]] = &[];
 
 include!(concat!(env!("OUT_DIR"), "/runtime_images.rs"));
@@ -56,5 +78,50 @@ impl std::fmt::Display for Backends {
             f.write_str(t.triple())?;
         }
         Ok(())
+    }
+}
+
+#[cfg(all(test, target_vendor = "apple"))]
+mod tests {
+    use super::{TORAJS_RUNTIME_IMAGE, TORAJS_RUNTIME_OVERLAYS};
+    use torajs_link::archives_merge_overlay::merge_overlay;
+    use torajs_rtimage::image::{Image, parse_overlay};
+
+    const KERNELS: [&str; 3] = [
+        "___torajs_flate_init",
+        "___torajs_flate_deflate",
+        "___torajs_flate_inflate",
+    ];
+
+    // an overlay built over another default image would read wrong
+    // bytes with no error, so every default archive's bodies must come
+    // back unchanged through the merged view
+    #[test]
+    fn the_overlay_reads_back_over_the_embedded_default_image() {
+        let default = Image::parse(TORAJS_RUNTIME_IMAGE).unwrap();
+        let merged = merge_overlay(TORAJS_RUNTIME_IMAGE, TORAJS_RUNTIME_OVERLAYS[0]).unwrap();
+        let n_default = default.archive_count();
+        assert!(merged.archive_count() > n_default);
+        for a in 0..n_default {
+            let want: Vec<_> = default.members(a).map(|m| (m.name, m.data)).collect();
+            let got: Vec<_> = merged.members(a).map(|m| (m.name, m.data)).collect();
+            assert_eq!(got, want, "archive {a}");
+        }
+    }
+
+    #[test]
+    fn the_kernels_are_in_the_overlay_index_only() {
+        let default = Image::parse(TORAJS_RUNTIME_IMAGE).unwrap();
+        let overlay = parse_overlay(TORAJS_RUNTIME_OVERLAYS[0]).unwrap().index();
+        for name in KERNELS {
+            assert!(
+                overlay.find_symbol(name).is_some(),
+                "{name} not in the overlay"
+            );
+            assert!(
+                default.find_symbol(name).is_none(),
+                "{name} in the default image"
+            );
+        }
     }
 }

@@ -15,7 +15,9 @@
 //! ([`torajs_link::runtime_prestrip`]), as a byte-string literal.
 //!
 //! Both run the same pre-strip, so it runs once when one compilation
-//! expands both over the same archives.
+//! expands both over the same archives; the cache keeps every archive
+//! list stripped on the thread, so expanding `runtime_overlay_image!`
+//! as well strips the default archives no second time.
 //!
 //! `runtime_reachable_image!("ENV_A", "ENV_B", ...)` expands to the
 //! image before that pre-strip: the members a program can pull
@@ -23,7 +25,20 @@
 //! literal. torajs-link's tests and examples feed it to the pre-strip
 //! and the prelinker themselves.
 //!
-//! Any of them may start with `target = "<triple>"`: the env names then get
+//! `runtime_overlay_image!("ENV_A", ..., "--", "ENV_OPT", ...)` takes the
+//! default image's env names, the separator literal `"--"` and the
+//! optional archives' (further `"--"` may split those into groups). It
+//! checks the whole image (default archives followed by every optional
+//! one) against the default image
+//! ([`torajs_link::runtime_optional_check`]), and expands to the
+//! overlay of the whole image over the default one
+//! ([`torajs_rtimage::image::build_overlay`]), zero-padded to a
+//! multiple of [`OVERLAY_ALIGN`], as a byte-string literal. Both images
+//! are pre-stripped as `runtime_image!` strips the default one, so the
+//! overlay reads back against the image `runtime_image!` embeds. It has
+//! no `target = ` form: only the host carries optional archives.
+//!
+//! Any of the others may start with `target = "<triple>"`: the env names then get
 //! the `__<TRIPLE>` suffix (upper case, `-` as `_`) under which the
 //! build script publishes that target's archives.
 //!
@@ -44,8 +59,11 @@ use torajs_link::elf::read::image::build_elf_image;
 use torajs_link::format::MachOCpu;
 use torajs_link::rtlinked_build::build_rtlinked_image;
 use torajs_link::rtlinked_format::SEGMENT_ALIGN;
+use torajs_link::runtime_optional_check::{
+    default_never_imports_optional, no_new_undefined, optional_archives_last,
+};
 use torajs_link::runtime_prestrip::prestripped_runtime_image;
-use torajs_rtimage::image::{Image, MemberCpus};
+use torajs_rtimage::image::{Image, MemberCpus, build_overlay};
 use torajs_rtimage::macro_args::{env_path, literal_args};
 use torajs_target::{Format, Target};
 
@@ -57,15 +75,15 @@ type ArchiveStamp = (String, u64, SystemTime);
 type Prestripped = (Vec<ArchiveStamp>, Rc<[u8]>);
 
 thread_local! {
-    /// The archives last pre-stripped on this thread and their image.
-    static LAST_PRESTRIP: RefCell<Option<Prestripped>> = const { RefCell::new(None) };
+    /// Every archive list pre-stripped on this thread and its image.
+    static LAST_PRESTRIP: RefCell<Vec<Prestripped>> = const { RefCell::new(Vec::new()) };
 }
 
 /// The pre-stripped runtime image of the archives at `paths`. The
-/// embedding crate expands both macros over the same archives, one
-/// after the other in one rustc, so the second reuses the first's image
-/// instead of reading and stripping again; archives that differ in
-/// path, size or modification time are stripped anew.
+/// embedding crate expands several macros over the same archives in one
+/// rustc, so a later one reuses an earlier one's image instead of
+/// reading and stripping again; archives that differ in path, size or
+/// modification time are stripped anew.
 fn prestripped(paths: &[String], mac: &str) -> Rc<[u8]> {
     let stamps: Vec<ArchiveStamp> = paths
         .iter()
@@ -77,10 +95,8 @@ fn prestripped(paths: &[String], mac: &str) -> Rc<[u8]> {
             (p.clone(), meta.len(), mtime)
         })
         .collect();
-    LAST_PRESTRIP.with_borrow_mut(|last| {
-        if let Some((seen, image)) = last
-            && *seen == stamps
-        {
+    LAST_PRESTRIP.with_borrow_mut(|seen| {
+        if let Some((_, image)) = seen.iter().find(|(s, _)| *s == stamps) {
             return Rc::clone(image);
         }
         let archives: Vec<Vec<u8>> = paths
@@ -91,7 +107,7 @@ fn prestripped(paths: &[String], mac: &str) -> Rc<[u8]> {
         let image: Rc<[u8]> = prestripped_runtime_image(&borrowed)
             .unwrap_or_else(|e| panic!("{mac}: {e:?}"))
             .into();
-        *last = Some((stamps, Rc::clone(&image)));
+        seen.push((stamps, Rc::clone(&image)));
         image
     })
 }
@@ -216,4 +232,68 @@ pub fn runtime_reachable_image(input: TokenStream) -> TokenStream {
 
     track(&paths);
     TokenTree::Literal(Literal::byte_string(&image)).into()
+}
+
+/// The literal that ends the default list of `runtime_overlay_image!`
+/// and separates its optional groups.
+const OVERLAY_SEPARATOR: &str = "\"--\"";
+
+/// The embedded overlay is zero-padded to a multiple of this, the arm64
+/// page size; the padding is past every region the overlay's header
+/// names, so a reader never sees it.
+const OVERLAY_ALIGN: usize = 16384;
+
+/// Panics with `what` and the offending names when a check fails.
+fn require(what: &str, verdict: Result<(), Vec<String>>) {
+    if let Err(names) = verdict {
+        panic!("runtime_overlay_image!: {what}: {}", names.join(", "));
+    }
+}
+
+#[proc_macro]
+pub fn runtime_overlay_image(input: TokenStream) -> TokenStream {
+    const MAC: &str = "runtime_overlay_image!";
+    let (triple, lits) = literal_args(input, MAC);
+    assert!(
+        triple.is_empty(),
+        "{MAC}: only the host has optional archives"
+    );
+    let mut groups = lits.split(|l| l == OVERLAY_SEPARATOR);
+    let default_envs = groups.next().unwrap_or_default();
+    let optional_envs: Vec<&String> = groups.flatten().collect();
+    assert!(
+        !optional_envs.is_empty(),
+        "{MAC}: no optional archive after {OVERLAY_SEPARATOR}"
+    );
+    let to_path = |l: &String| env_path(l, "", MAC);
+    let default_paths: Vec<String> = default_envs.iter().map(to_path).collect();
+    let optional_paths: Vec<String> = optional_envs.into_iter().map(to_path).collect();
+    let whole_paths: Vec<String> = default_paths
+        .iter()
+        .chain(&optional_paths)
+        .cloned()
+        .collect();
+
+    let default = prestripped(&default_paths, MAC);
+    let whole = prestripped(&whole_paths, MAC);
+    let host = Target::host().unwrap_or_else(|e| panic!("{MAC}: {e}"));
+    assert!(
+        host.format() == Format::MachO,
+        "{MAC}: only a Mach-O runtime has overlays"
+    );
+    check_member_cpus(&whole, host);
+    require(
+        "optional archives out of place",
+        optional_archives_last(&default, &whole, optional_paths.len()),
+    );
+    require(
+        "default archives import optional names",
+        default_never_imports_optional(&whole, default_paths.len()),
+    );
+    require("names left undefined", no_new_undefined(&default, &whole));
+    let mut overlay = build_overlay(&default, &whole).unwrap_or_else(|e| panic!("{MAC}: {e:?}"));
+    overlay.resize(overlay.len().next_multiple_of(OVERLAY_ALIGN), 0);
+
+    track(&whole_paths);
+    TokenTree::Literal(Literal::byte_string(&overlay)).into()
 }

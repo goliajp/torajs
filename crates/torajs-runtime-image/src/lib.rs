@@ -1,6 +1,8 @@
 //! The runtime staticlibs tr embeds, in link search order. `build.rs`
 //! publishes each archive's path to the build scripts of dependents
-//! (`links = "torajs_runtime"`); `runtime_staticlib_envs!` names them.
+//! (`links = "torajs_runtime"`); `runtime_staticlib_envs!` names the
+//! default image's archives and `runtime_optional_staticlib_envs!` the
+//! optional ones.
 //! Depending on this crate is also what orders a crate after every one
 //! of those archives has been written.
 
@@ -15,9 +17,12 @@
 /// `target = "<triple>"` first, which makes `$m` read the archives
 /// `build.rs` published for that extra target.
 ///
-/// Adding a new sub-crate is a single line here, a single line in
-/// `build.rs`'s `STATICLIBS` list and a `[dependencies]` line in this
-/// package's Cargo.toml.
+/// Adding a new sub-crate to the default image is a single line here,
+/// a single line in `build.rs`'s `STATICLIBS` list and a
+/// `[dependencies]` line in this package's Cargo.toml. An optional
+/// archive is a line in `build.rs`'s `OPTIONAL_STATICLIBS`, which
+/// generates `runtime_optional_staticlib_envs!`, and a `[dependencies]`
+/// line.
 ///
 /// The allocator override has to be searched first. Every
 /// `libtorajs_*.a` bundles its own copy of `core`, and that copy
@@ -100,3 +105,8 @@ macro_rules! runtime_staticlib_envs {
         )
     };
 }
+
+// `runtime_optional_staticlib_envs!($m $(, $arg)*)` expands to
+// `$m!($($arg,)* "TORAJS_<NAME>_STATICLIB_PATH", ...)` over the optional
+// archives; build.rs generates it from `OPTIONAL_STATICLIBS`
+include!(concat!(env!("OUT_DIR"), "/optional_staticlib_envs.rs"));

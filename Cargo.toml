@@ -7,6 +7,7 @@ members = [
     "crates/torajs-mem",
     "crates/torajs-mmalloc",
     "crates/torajs-mutex",
+    "crates/torajs-shared-mem",
     "crates/torajs-ucd",
     "crates/torajs-wtf8",
     "crates/torajs-encoding",
