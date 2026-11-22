@@ -69,13 +69,19 @@ pub(crate) fn check_member(
     // shape behind it.
     let obj_ty_nominal =
         crate::check_type_of_member_nullable_recv::decay_for_write(checker.type_of(ast, obj)?);
-    // Cow flavor — the common already-resolved Struct receiver
-    // borrows instead of deep-cloning its whole field list per
-    // assignment (rotation 268: O(N²) clone stall on wide structs).
+    // Cow flavor — a class instance borrows its shape out of the
+    // tables instead of deep-cloning the whole field list per
+    // assignment (quadratic on wide classes). The tables are never
+    // written once installed, so local handles keep the borrow clear
+    // of the `&mut checker` calls below.
+    let (structs, aliases) = (
+        std::rc::Rc::clone(&checker.class_structs),
+        std::rc::Rc::clone(&checker.aliases),
+    );
     let obj_ty = crate::check_resolve_class_ref::resolve_class_ref_cow(
         &obj_ty_nominal,
-        &checker.class_structs,
-        &checker.aliases,
+        &structs,
+        &aliases,
         &checker.generic_alias_decls,
     );
     enforce_readonly(checker, ast, obj, &field)?;
@@ -84,99 +90,15 @@ pub(crate) fn check_member(
     {
         return Err(format!("cannot assign to const `{field}`"));
     }
-    // Chunk 566 — member assignment does NOT consume the rhs:
-    // ssa_lower's member-store lanes now share (slot/bucket +1,
-    // source keeps its stake), mirroring the chunk-564 assign-ident
-    // contract. The historical consume both leaked the source's
-    // stake (props lanes) and loudly rejected legal alias-rhs
-    // writes.
-    if matches!(*obj_ty, Type::Any | Type::Function(..) | Type::Array(_)) {
-        checker.check_dict_write(ast, obj, Some(&field), value)?;
-        crate::check_stmt_let_decl::held_any::face_class::check_store(
-            checker, ast, obj, &field, value,
-        )?;
-        return Ok(Type::Any);
-    }
-    // A namespace with a runtime singleton (RFC 20260801
-    // ns-object-value) is a REAL dynobj — `Math.length = 1` is an
-    // ordinary expando write on it, so the store rides the any
-    // lanes like every other dynobj write. Namespaces without a
-    // minted singleton keep the loud reject (admitting them would
-    // only move the same failure into the lowerer).
-    if matches!(*obj_ty, Type::Object("Math" | "JSON" | "Reflect")) {
-        let _ = checker.type_of(ast, value)?;
-        return Ok(Type::Any);
-    }
-    // §27.2.4 static-slot patch (rotation 448) — `Promise.resolve =
-    // fn` / `Promise.reject = fn` rides the any lanes into the
-    // interned ctor cell's expando dict, the one store the static
-    // call sites' patch consult reads back
-    // (`ssa_lower_call_promise_resolve`). Only the two CONSULTED
-    // names are admitted: an accepted write nobody reads back is a
-    // silent-wrong faucet (`Promise.all = fn` would still run the
-    // builtin), so every other name keeps the loud reject.
-    if matches!(*obj_ty, Type::Object("Promise")) && matches!(field.as_str(), "resolve" | "reject")
-    {
-        let _ = checker.type_of(ast, value)?;
-        return Ok(Type::Any);
-    }
-    if matches!(*obj_ty, Type::RegExp) && field == "lastIndex" {
-        let value_ty = checker.type_of(ast, value)?;
-        if !matches!(value_ty, Type::Number) {
-            return Err(format!(
-                "type mismatch assigning to `RegExp.lastIndex`: expected number, got {value_ty:?}"
-            ));
-        }
-        return Ok(Type::Number);
-    }
-    // EXPANDO on an ECMAScript global object (`Array.myproperty = 1`)
-    // → Any: ordinary extensible objects, so the write lands in the
-    // singleton's own-entry dict and the matching read comes back out
-    // of it via the any-member lane. Restricted to names tr does NOT
-    // model, for the same reason the Promise arm above admits exactly
-    // two — see `check_type_of_member_global_miss`.
-    if crate::check_type_of_member_global_miss::expando_write_admitted(&obj_ty, &field) {
-        let _ = checker.type_of(ast, value)?;
-        return Ok(Type::Any);
-    }
-    // A BRACKET-SPELLED literal key on an OBJECT receiver
-    // (`m["a"] = 9`) — see `Ast::index_spelled_props`. §10.1.9.2
-    // OrdinarySet puts it in that cell's own bag, which the
-    // member-store ladder's catch-all arm has done for every one of
-    // these shapes since rotation 527's write-side twin: the same key
-    // spelled dynamically (`m[kd] = 9`) has landed there all along,
-    // and so has the `any` spelling. Only the literal was refused,
-    // and only by the line below.
-    //
-    // The list is exactly the shapes whose `any` spelling already
-    // stores — asked one by one rather than assumed from the read
-    // side's. WeakMap / WeakSet / WeakRef are NOT here: the kernel
-    // answers `(wm as any)["z"] = 9` with a TypeError too, so
-    // admitting them would only move the compile error to run time,
-    // which is what rotation 608 did on the read side. They sit on
-    // the same kernel boundary as `m[0] = 9`, and are registered
-    // there rather than admitted here.
-    //
-    // PRIMITIVE receivers stay out for a different reason. `s["a"]
-    // = 9` is a strict-mode TypeError in every engine; answering it
-    // with a silent success into a Str's bag would trade a
-    // compile-time refusal for a wrong answer at run time, which the
-    // design principles rank strictly worse than the refusal. A
-    // DOT-spelled write stays out too — `m.a = 9` is an error in TS,
-    // and that is the posture the read half keeps as well.
-    if bracket_spelled
-        && matches!(
-            &*obj_ty,
-            Type::Map(..)
-                | Type::Set
-                | Type::MapIter(..)
-                | Type::ArrIter
-                | Type::RegExp
-                | Type::Date
-        )
-    {
-        let _ = checker.type_of(ast, value)?;
-        return Ok(Type::Any);
+    if let Some(t) = try_non_struct_receiver(
+        checker,
+        ast,
+        (obj, &*obj_ty),
+        &field,
+        value,
+        bracket_spelled,
+    )? {
+        return Ok(t);
     }
     let Type::Struct(fields) = &*obj_ty else {
         return Err(format!(
@@ -196,7 +118,7 @@ pub(crate) fn check_member(
         return Err(format!("no field `{field}` on type {obj_ty:?}"));
     };
     let field_ty = field_ty.clone();
-    // V3-06 — `this.kids = []` in a class constructor: a bare empty array
+    // `this.kids = []` in a class constructor: a bare empty array
     // literal gets its element type from the field's declared array type.
     if matches!(ast.get_expr(value), Expr::Array(els) if els.is_empty())
         && matches!(
@@ -215,8 +137,8 @@ pub(crate) fn check_member(
     let value_ty = type_of_in(checker, ast, value, &field_ty)?;
     let value_ty =
         crate::check_assignable::in_declared_order(checker, ast, &field_ty, value, value_ty);
-    // RFC 20260714-dstr-residual blade 3, field-store face (rotation
-    // 455) — a generator lift turns a destructure group temp's
+    // Field-store face of the destructuring lane choice: a generator
+    // lift turns a destructure group temp's
     // `LetDecl` into `this.<temp> = init` before check runs, so the
     // iterator-lane verdict has to be asked here too: a non-indexable
     // source (a custom iterable behind `any`, a Set, a generator)
@@ -255,6 +177,114 @@ pub(crate) fn check_member(
         (value, &value_ty),
     );
     Ok(field_ty)
+}
+
+/// The receivers whose member write never reaches a struct field:
+/// dynamic objects, namespaces, the patched `Promise` statics,
+/// `RegExp.lastIndex`, global expandos and bracket-spelled keys on object
+/// cells. `None` leaves the write to the struct path.
+fn try_non_struct_receiver(
+    checker: &mut Checker,
+    ast: &Ast,
+    (obj, obj_ty): (ExprId, &Type),
+    field: &str,
+    value: ExprId,
+    bracket_spelled: bool,
+) -> Result<Option<Type>, String> {
+    // Chunk 566 — member assignment does NOT consume the rhs:
+    // ssa_lower's member-store lanes now share (slot/bucket +1,
+    // source keeps its stake), mirroring the chunk-564 assign-ident
+    // contract. The historical consume both leaked the source's
+    // stake (props lanes) and loudly rejected legal alias-rhs
+    // writes.
+    if matches!(*obj_ty, Type::Any | Type::Function(..) | Type::Array(_)) {
+        checker.check_dict_write(ast, obj, Some(field), value)?;
+        crate::check_stmt_let_decl::held_any::face_class::check_store(
+            checker, ast, obj, field, value,
+        )?;
+        return Ok(Some(Type::Any));
+    }
+    // A namespace with a runtime singleton (RFC 20260801
+    // ns-object-value) is a REAL dynobj — `Math.length = 1` is an
+    // ordinary expando write on it, so the store rides the any
+    // lanes like every other dynobj write. Namespaces without a
+    // minted singleton keep the loud reject (admitting them would
+    // only move the same failure into the lowerer).
+    if matches!(*obj_ty, Type::Object("Math" | "JSON" | "Reflect")) {
+        let _ = checker.type_of(ast, value)?;
+        return Ok(Some(Type::Any));
+    }
+    // §27.2.4 static-slot patch (rotation 448) — `Promise.resolve =
+    // fn` / `Promise.reject = fn` rides the any lanes into the
+    // interned ctor cell's expando dict, the one store the static
+    // call sites' patch consult reads back
+    // (`ssa_lower_call_promise_resolve`). Only the two CONSULTED
+    // names are admitted: an accepted write nobody reads back is a
+    // silent-wrong faucet (`Promise.all = fn` would still run the
+    // builtin), so every other name keeps the loud reject.
+    if matches!(*obj_ty, Type::Object("Promise")) && matches!(field, "resolve" | "reject") {
+        let _ = checker.type_of(ast, value)?;
+        return Ok(Some(Type::Any));
+    }
+    if matches!(*obj_ty, Type::RegExp) && field == "lastIndex" {
+        let value_ty = checker.type_of(ast, value)?;
+        if !matches!(value_ty, Type::Number) {
+            return Err(format!(
+                "type mismatch assigning to `RegExp.lastIndex`: expected number, got {value_ty:?}"
+            ));
+        }
+        return Ok(Some(Type::Number));
+    }
+    // EXPANDO on an ECMAScript global object (`Array.myproperty = 1`)
+    // → Any: ordinary extensible objects, so the write lands in the
+    // singleton's own-entry dict and the matching read comes back out
+    // of it via the any-member lane. Restricted to names tr does NOT
+    // model, for the same reason the Promise arm above admits exactly
+    // two — see `check_type_of_member_global_miss`.
+    if crate::check_type_of_member_global_miss::expando_write_admitted(obj_ty, field) {
+        let _ = checker.type_of(ast, value)?;
+        return Ok(Some(Type::Any));
+    }
+    // A BRACKET-SPELLED literal key on an OBJECT receiver
+    // (`m["a"] = 9`) — see `Ast::index_spelled_props`. §10.1.9.2
+    // OrdinarySet puts it in that cell's own bag, which the
+    // member-store ladder's catch-all arm has done for every one of
+    // these shapes since rotation 527's write-side twin: the same key
+    // spelled dynamically (`m[kd] = 9`) has landed there all along,
+    // and so has the `any` spelling. Only the literal was refused,
+    // and only by the line below.
+    //
+    // The list is exactly the shapes whose `any` spelling already
+    // stores — asked one by one rather than assumed from the read
+    // side's. WeakMap / WeakSet / WeakRef are NOT here: the kernel
+    // answers `(wm as any)["z"] = 9` with a TypeError too, so
+    // admitting them would only move the compile error to run time,
+    // which is what rotation 608 did on the read side. They sit on
+    // the same kernel boundary as `m[0] = 9`, and are registered
+    // there rather than admitted here.
+    //
+    // PRIMITIVE receivers stay out for a different reason. `s["a"]
+    // = 9` is a strict-mode TypeError in every engine; answering it
+    // with a silent success into a Str's bag would trade a
+    // compile-time refusal for a wrong answer at run time, which the
+    // design principles rank strictly worse than the refusal. A
+    // DOT-spelled write stays out too — `m.a = 9` is an error in TS,
+    // and that is the posture the read half keeps as well.
+    if bracket_spelled
+        && matches!(
+            obj_ty,
+            Type::Map(..)
+                | Type::Set
+                | Type::MapIter(..)
+                | Type::ArrIter
+                | Type::RegExp
+                | Type::Date
+        )
+    {
+        let _ = checker.type_of(ast, value)?;
+        return Ok(Some(Type::Any));
+    }
+    Ok(None)
 }
 
 /// Whether a field typed `field_ty` takes a value typed `value_ty`. A

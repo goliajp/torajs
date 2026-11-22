@@ -105,8 +105,8 @@ pub(crate) fn strip_optional(t: &Type) -> &Type {
 /// holding `any` where `to` types the field, at any depth?
 pub(crate) fn hides_typed_any(checker: &Checker, to: &Type, from: &Type) -> bool {
     let tables = (
-        &checker.class_structs,
-        &checker.aliases,
+        &*checker.class_structs,
+        &*checker.aliases,
         &checker.generic_alias_decls,
     );
     hides_typed_any_in(tables, to, from)

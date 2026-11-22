@@ -47,9 +47,9 @@ pub(crate) fn pass_0_register_type_aliases(c: &mut Checker, ast: &Ast) {
     c.class_names = ast.class_parents.keys().cloned().collect();
     c.source_dunder_idents = ast.source_dunder_idents.clone();
     let tables = collect_type_alias_tables(ast);
-    c.aliases = tables.aliases;
+    c.aliases = std::rc::Rc::new(tables.aliases);
     c.generic_alias_decls = tables.generic_alias_decls;
-    c.class_structs = tables.class_structs;
+    c.class_structs = std::rc::Rc::new(tables.class_structs);
     for msg in tables.errors {
         c.errors.push_err(msg);
     }
