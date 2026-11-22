@@ -186,6 +186,9 @@ pub fn wait(block: BlockRef<'_>, off: u64, expected: Expected, t: Timeout) -> Wa
     };
     // from here on the record is reached only through this pointer, and
     // it must not move until the wait returns
+    // a thread blocked here is stopped only by setting its termination flag
+    // and waking it; it then unlinks this record under the bucket lock
+    // itself before its stack unwinds
     let w: *mut Waiter = &mut rec;
     unsafe { q.push_back(w) };
     drop(q);
