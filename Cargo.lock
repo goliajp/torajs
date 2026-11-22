@@ -911,6 +911,7 @@ dependencies = [
  "torajs-regex",
  "torajs-regexp-lane",
  "torajs-regexp-protocol",
+ "torajs-sab",
  "torajs-str",
  "torajs-str-view",
  "torajs-structmeta",
@@ -924,6 +925,15 @@ dependencies = [
  "torajs-value-drop",
  "torajs-weak",
  "torajs-wrapper",
+]
+
+[[package]]
+name = "torajs-sab"
+version = "0.1.0"
+dependencies = [
+ "torajs-abi",
+ "torajs-rc",
+ "torajs-shared-mem",
 ]
 
 [[package]]

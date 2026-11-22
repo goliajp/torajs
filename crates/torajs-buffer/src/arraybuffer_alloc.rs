@@ -88,9 +88,11 @@ mod tests {
     /// The link's buffer stubs rest on two facts of the runtime
     /// sources: `Tag::ArrayBuffer` has one writer, the allocation
     /// entry, and the two view tags are written only by mints that
-    /// take a buffer the caller holds and keep a reference to it. Any
-    /// line of any crate that writes one of the three tags (by name, by
-    /// an alias constant or by number) into a cell is listed here.
+    /// take a buffer the caller holds and keep a reference to it. The
+    /// SharedArrayBuffer tag, not yet a `Tag` variant, has one writer
+    /// too, torajs-sab's `adopt`. Any line of any crate that writes one
+    /// of the four tags (by name, by an alias constant or by number)
+    /// into a cell is listed here.
     #[test]
     fn the_buffer_family_tags_have_the_known_writers() {
         use torajs_rc::Tag;
@@ -106,6 +108,10 @@ mod tests {
             ("ArrayBuffer", Tag::ArrayBuffer as u16),
             ("TypedArray", Tag::TypedArray as u16),
             ("DataView", Tag::DataView as u16),
+            (
+                "SharedArrayBuffer",
+                torajs_abi::tag::TAG_SHARED_ARRAY_BUFFER,
+            ),
         ];
         let texts: Vec<(PathBuf, String)> = files
             .into_iter()
@@ -121,6 +127,11 @@ mod tests {
             spellings.push((format!("Tag::{name}"), name, false));
             spellings.push((n.to_string(), name, true));
         }
+        spellings.push((
+            "TAG_SHARED_ARRAY_BUFFER".to_string(),
+            "SharedArrayBuffer",
+            false,
+        ));
         for (_, text) in &texts {
             for (_, l) in prod_lines(text) {
                 let l = l.trim();
@@ -164,6 +175,7 @@ mod tests {
             [
                 ("arraybuffer_alloc.rs", "ArrayBuffer"),
                 ("dataview.rs", "DataView"),
+                ("lib.rs", "SharedArrayBuffer"),
                 ("typedarray_ctor.rs", "TypedArray"),
             ],
             "the buffer-family tag writers: {writes:#?}"
