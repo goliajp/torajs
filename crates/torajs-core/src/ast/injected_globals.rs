@@ -375,6 +375,7 @@ pub(super) fn splice_in_front(ast: &mut Ast, src: &str) {
 
 mod abort_src;
 mod blob_src;
+mod compression_streams_src;
 mod event_kinds_src;
 mod event_src;
 mod fetch_demand;
@@ -418,6 +419,7 @@ mod streams_writable_api_src;
 mod streams_writable_src;
 mod structured_clone_src;
 mod text_streams_src;
+mod transform_kinds;
 pub(crate) mod url;
 mod url_hidden;
 mod url_init;

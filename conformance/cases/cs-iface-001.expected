@@ -1,0 +1,12 @@
+function CompressionStream 1
+true true function
+readable,writable
+[object CompressionStream]
+readable function undefined true true
+brand TypeError
+writable function undefined true true
+brand TypeError
+call TypeError
+clone DataCloneError
+same true true
+locked true false

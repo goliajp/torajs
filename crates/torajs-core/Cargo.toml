@@ -65,3 +65,6 @@ torajs-unit = { path = "../torajs-unit" }
 # Host-side only: SHA-256 of a module's identity, the hash in its
 # symbol names.
 torajs-crypto = { path = "../torajs-crypto" }
+# Host-side only: the encoder and decoder state sizes the injected
+# compression stream classes allocate.
+torajs-flate = { path = "../torajs-flate" }

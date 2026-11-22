@@ -1,0 +1,6 @@
+deflate true true true true
+header 78 9c
+deflate-raw true true true true
+gzip true true true true
+header 1f 8b 8
+empty true 1f 8b

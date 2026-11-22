@@ -11,9 +11,9 @@
 //! - the transform group: `TransformStream`,
 //!   `TransformStreamDefaultController` ([`super::streams_transform_src`]),
 //!   which brings the readable and the writable group for its two sides;
-//! - `TextEncoderStream` and `TextDecoderStream`, each on its own
-//!   ([`super::text_streams_src`]), which bring the transform group they
-//!   are set up over;
+//! - `TextEncoderStream`, `TextDecoderStream` and `CompressionStream`,
+//!   each on its own ([`super::transform_kinds`]), which bring the
+//!   transform group they are set up over;
 //! - `pipeTo` and `pipeThrough`, each for a program with the readable
 //!   group that spells it ([`super::streams_pipe_src`]); they follow a
 //!   signal only when the program has the abort classes, and never
@@ -38,7 +38,7 @@ use super::streams_readable_src::READABLE_OPS_SRC;
 use super::streams_transform_src as ts;
 use super::streams_writable_api_src::{WRITABLE_SRC, WS_SIGNAL_GET_SRC};
 use super::streams_writable_src::{WRITABLE_OPS_SRC, WS_ABORT_SIGNAL_SRC};
-use super::text_streams_src as text;
+use super::transform_kinds::{self as kinds, Kinds};
 
 const R_STREAM: &str = "ReadableStream";
 const R_READER: &str = "ReadableStreamDefaultReader";
@@ -50,8 +50,6 @@ const T_STREAM: &str = "TransformStream";
 const T_CTL: &str = "TransformStreamDefaultController";
 const COUNT: &str = "CountQueuingStrategy";
 const BYTE: &str = "ByteLengthQueuingStrategy";
-const T_ENC: &str = "TextEncoderStream";
-const T_DEC: &str = "TextDecoderStream";
 
 /// One of the names this pass injects. The entry scan of
 /// `injected_globals` asks this of every name it sees, which is the
@@ -69,8 +67,9 @@ pub(super) fn spelled(n: &str) -> bool {
             | T_CTL
             | COUNT
             | BYTE
-            | T_ENC
-            | T_DEC
+            | kinds::T_ENC
+            | kinds::T_DEC
+            | kinds::CS
     )
 }
 
@@ -99,9 +98,9 @@ pub(super) fn inject(ast: &mut Ast, signal: Option<&'static str>) -> Vec<&'stati
         super::reads_through_global_object(ast, name) || free.iter().any(|n| n == name)
     };
     // a transform stream's two sides are a readable and a writable
-    // stream, and a text stream is a transform stream set up
-    let (enc, dec) = (read(T_ENC), read(T_DEC));
-    let transform = read(T_STREAM) || read(T_CTL) || enc || dec;
+    // stream, and a text or compression stream is a transform stream set up
+    let set_up = Kinds::read(read);
+    let transform = read(T_STREAM) || read(T_CTL) || set_up.any();
     let readable = transform || read(R_STREAM) || read(R_READER) || read(R_CTL);
     let writable = transform || read(W_STREAM) || read(W_WRITER) || read(W_CTL);
     let (count, byte) = (read(COUNT), read(BYTE));
@@ -166,10 +165,10 @@ pub(super) fn inject(ast: &mut Ast, signal: Option<&'static str>) -> Vec<&'stati
             .replace("$RSTREAM", rs)
             .replace("$WSTREAM", ws);
         src.push_str(&api);
-        let (text, text_classes) = text_streams(ast, (enc, dec), c.class, rs, ws);
-        src.push_str(&text);
+        let (set_up_src, set_up_classes) = kinds::transform_kinds(ast, set_up, c.class, rs, ws);
+        src.push_str(&set_up_src);
         classes.extend([t, c]);
-        classes.extend(text_classes);
+        classes.extend(set_up_classes);
     }
     src.push_str(&pipe_ops);
     for (on, name, hidden, kind_src, slot) in [
@@ -211,35 +210,6 @@ pub(super) fn inject(ast: &mut Ast, signal: Option<&'static str>) -> Vec<&'stati
         .collect();
     super::streams_ann::drop_args(ast, &plain);
     classes.iter().map(|b| b.class).collect()
-}
-
-/// The text stream classes the program reads (`TextEncoderStream`,
-/// `TextDecoderStream`), set up over the transform group whose
-/// controller class is declared as `ctl` and whose sides as `rs` and
-/// `ws`, with their bindings.
-fn text_streams(
-    ast: &Ast,
-    (enc, dec): (bool, bool),
-    ctl: &str,
-    rs: &str,
-    ws: &str,
-) -> (String, Vec<Binding>) {
-    let enc = enc.then(|| Binding::of(ast, T_ENC, "__TextEncoderStream"));
-    let dec = dec.then(|| Binding::of(ast, T_DEC, "__TextDecoderStream"));
-    let mut src = String::new();
-    if enc.is_some() || dec.is_some() {
-        src.push_str(&text::TS_SETUP_SRC.replace("$TCTL", ctl));
-    }
-    if let Some(e) = &enc {
-        src.push_str(&text::ENCODER_SRC.replace("$TES", e.class));
-    }
-    if let Some(d) = &dec {
-        let tail = text::DECODER_TAIL_SRC.replace("$TDS", d.class);
-        let body = super::text_codec::decoder_stream_body(ast, T_DEC, text::DECODER_FIELDS, &tail);
-        src.push_str(&format!("\nclass {} {body}\n", d.class));
-    }
-    let src = (src.replace("$RSTREAM", rs)).replace("$WSTREAM", ws);
-    (src, enc.into_iter().chain(dec).collect())
 }
 
 /// The pipe methods the program spells, for the readable class, and the
@@ -305,14 +275,14 @@ fn spells_pipes(ast: &Ast) -> Pipes {
 }
 
 /// The name an injected class is declared as.
-struct Binding {
-    class: &'static str,
+pub(super) struct Binding {
+    pub(super) class: &'static str,
     /// The program declares the name itself.
-    own: bool,
+    pub(super) own: bool,
 }
 
 impl Binding {
-    fn of(ast: &Ast, name: &'static str, hidden: &'static str) -> Binding {
+    pub(super) fn of(ast: &Ast, name: &'static str, hidden: &'static str) -> Binding {
         let own = toplevel_binds(ast, name) || super::declares_class(ast, name);
         Binding {
             class: if own { hidden } else { name },
