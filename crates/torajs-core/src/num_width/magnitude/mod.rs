@@ -248,6 +248,9 @@ impl Analysis<'_> {
                         .map_or(Mag::top(), Mag::Slot),
                 }
             }
+            Expr::Member { obj, name } if name == "length" && self.length_is_bounded(*obj) => {
+                Mag::Const(UNRECORDED_REACH)
+            }
             Expr::Member { name, .. } | Expr::OptChain { name, .. } => {
                 let field = self
                     .container_key_lookup(eid, scope)
@@ -262,6 +265,23 @@ impl Analysis<'_> {
                 .map_or(Mag::top(), Mag::Slot),
             _ => Mag::top(),
         }
+    }
+
+    /// Whether `obj`'s `length` stays below 2^32: an array's is an own
+    /// data property no write takes past 2^32 - 1, and a string's
+    /// length field is 32 bits wide. Other receivers' `length` may be
+    /// a getter or a writable property, and so is the `arguments`
+    /// object's, though it lowers to an array cell.
+    fn length_is_bounded(&self, obj: ExprId) -> bool {
+        use crate::ast::type_ann::literal::Lit;
+        use crate::check::Type;
+        if matches!(self.ast.get_expr(obj), Expr::Ident(n) if n == "__torajs_arguments") {
+            return false;
+        }
+        matches!(
+            self.expr_types.get(&obj),
+            Some(Type::String | Type::Array(_) | Type::Literal(Lit::Str(_)))
+        )
     }
 
     /// Record a write of `m` into `target`.
