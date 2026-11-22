@@ -167,10 +167,9 @@ fn lower_after_box(
     // that miss the zero×negative pattern and a square a compare
     // reads (`ssa_lower_binop::square`); everything else — non-positive
     // constant cofactor (`x * -1`, `0 * x`) and variable×variable
-    // (S9, runtime zero × runtime negative) — floats. The
-    // frem_narrow trunc-tree recovery (chunk ②) pulls the
-    // -0-insensitive i64-sink shapes back to int. A product whose value
-    // is only truncated cannot show its -0 and keeps the int path here.
+    // (S9, runtime zero × runtime negative) — floats. A product whose
+    // value is only truncated cannot show its -0 and keeps the int path
+    // (`ssa_lower_binop::trunc`).
     let mul_minus_zero_risk = matches!(op, AstBinOp::Mul)
         && !trunc
         && match (&a, &b) {
