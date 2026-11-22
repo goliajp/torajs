@@ -12,17 +12,34 @@
 //!   finite wait into kernel waits.
 //! - [`atomics_plain`]: the Atomics operations on a buffer that only
 //!   one thread can reach.
+//! - [`bytes`]: tear-free access to shared bytes, one instruction per
+//!   access (aarch64).
+//! - [`atomics_shared`]: the Atomics operations on shared bytes
+//!   (aarch64).
+//! - [`resolved`]: what resolving a view's bytes yields.
 
 #![no_std]
 
 #[cfg(test)]
 extern crate std;
 
+#[cfg(target_arch = "aarch64")]
+mod arch_aarch64;
 pub mod atomics_plain;
+#[cfg(target_arch = "aarch64")]
+pub mod atomics_shared;
 pub mod byteorder;
+#[cfg(target_arch = "aarch64")]
+pub mod bytes;
+pub mod resolved;
 pub mod timeout;
 pub mod width;
 
 pub use byteorder::ByteOrder;
+#[cfg(target_arch = "aarch64")]
+pub use bytes::SharedBytes;
+#[cfg(target_arch = "aarch64")]
+pub use resolved::SharedSpan;
+pub use resolved::{PrivateSpan, Resolved, Unavailable};
 pub use timeout::Timeout;
 pub use width::{RmwOp, Width};
