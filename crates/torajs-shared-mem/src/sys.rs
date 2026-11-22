@@ -4,13 +4,10 @@
 use core::sync::atomic::AtomicU32;
 
 use torajs_syscall::sysno::{
-    MAP_ANON, MAP_PRIVATE, PROT_NONE, PROT_READ, PROT_WRITE, SYS_MMAP, SYS_ULOCK_WAIT,
-    SYS_ULOCK_WAKE, UL_COMPARE_AND_WAIT,
+    MAP_ANON, MAP_PRIVATE, PROT_NONE, PROT_READ, PROT_WRITE, SYS_MMAP, SYS_MPROTECT,
+    SYS_ULOCK_WAIT, SYS_ULOCK_WAKE, UL_COMPARE_AND_WAIT,
 };
 use torajs_syscall::{mmap_anon_rw, munmap, syscall3, syscall6};
-
-/// `mprotect(void *addr, size_t len, int prot) -> int`.
-const SYS_MPROTECT: u32 = 74;
 
 /// A fresh zero-filled read-write mapping of `len` bytes.
 #[inline]

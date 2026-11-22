@@ -33,6 +33,9 @@ pub const SYS_GETEGID: u32 = 43;
 /// `munmap(void *addr, size_t len) -> int`.
 pub const SYS_MUNMAP: u32 = 73;
 
+/// `mprotect(void *addr, size_t len, int prot) -> int`.
+pub const SYS_MPROTECT: u32 = 74;
+
 /// `madvise(void *addr, size_t len, int advice) -> int`.
 pub const SYS_MADVISE: u32 = 75;
 
