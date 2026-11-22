@@ -47,7 +47,7 @@ pub mod width;
 pub use block::{AllocError, BlockRef, GrowError, SharedBlock};
 pub use byteorder::ByteOrder;
 #[cfg(target_arch = "aarch64")]
-pub use bytes::SharedBytes;
+pub use bytes::{SharedBytes, copy_shared};
 #[cfg(target_arch = "aarch64")]
 pub use resolved::SharedSpan;
 pub use resolved::{PrivateSpan, Resolved, Unavailable};

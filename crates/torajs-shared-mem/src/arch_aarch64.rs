@@ -103,6 +103,21 @@ macro_rules! width_prims {
             pub(crate) unsafe fn copy_in(s: *mut u8, d: *mut u8, n: usize) {
                 width_prims!(@copy $sfx, $r, $step, d, s, n);
             }
+
+            /// Copies `n` units from shared `s` to shared `d`, lowest
+            /// address first.
+            #[inline(always)]
+            pub(crate) unsafe fn copy_fwd(s: *mut u8, d: *mut u8, n: usize) {
+                width_prims!(@copy $sfx, $r, $step, s, d, n);
+            }
+
+            /// Copies the `n` units that end just below shared `s_end` to
+            /// the `n` units that end just below shared `d_end`, highest
+            /// address first.
+            #[inline(always)]
+            pub(crate) unsafe fn copy_back(s_end: *mut u8, d_end: *mut u8, n: usize) {
+                width_prims!(@copy_back $sfx, $r, $step, s_end, d_end, n);
+            }
         }
     };
     (@rmw $sfx:literal, $r:literal, $name:ident, $insn:literal) => {
@@ -126,6 +141,26 @@ macro_rules! width_prims {
                 "cbz {n}, 3f",
                 concat!("ldr", $sfx, " {t:", $r, "}, [{from}], #", $step),
                 concat!("str", $sfx, " {t:", $r, "}, [{to}], #", $step),
+                "sub {n}, {n}, #1",
+                "b 2b",
+                "3:",
+                from = inout(reg) $from => _,
+                to = inout(reg) $to => _,
+                n = inout(reg) $n => _,
+                t = out(reg) _,
+                options(nostack),
+            )
+        };
+    };
+    (@copy_back $sfx:literal, $r:literal, $step:literal, $from:ident, $to:ident, $n:ident) => {
+        // the mirror of `@copy`: both pointers start one past the end and
+        // step down before each access
+        unsafe {
+            asm!(
+                "2:",
+                "cbz {n}, 3f",
+                concat!("ldr", $sfx, " {t:", $r, "}, [{from}, #-", $step, "]!"),
+                concat!("str", $sfx, " {t:", $r, "}, [{to}, #-", $step, "]!"),
                 "sub {n}, {n}, #1",
                 "b 2b",
                 "3:",
@@ -187,6 +222,31 @@ pub(crate) unsafe fn copy_units(shared: *mut u8, private: *mut u8, n: usize, w: 
             (Width::W4, Dir::In) => w4::copy_in(shared, private, n),
             (Width::W8, Dir::Out) => w8::copy_out(shared, private, n),
             (Width::W8, Dir::In) => w8::copy_in(shared, private, n),
+        }
+    }
+}
+
+/// Copies `n` units of `w` bytes from shared `src` to shared `dst`,
+/// lowest address first, or highest address first when `back`.
+///
+/// # Safety
+///
+/// Both ranges are valid for `w * n` bytes and aligned to `w`. When the
+/// ranges overlap, `back` holds exactly when `dst` is above `src`.
+#[inline]
+pub(crate) unsafe fn copy_shared_units(src: *mut u8, dst: *mut u8, n: usize, w: Width, back: bool) {
+    let len = n * w.bytes();
+    unsafe {
+        let (se, de) = (src.add(len), dst.add(len));
+        match (w, back) {
+            (Width::W1, false) => w1::copy_fwd(src, dst, n),
+            (Width::W1, true) => w1::copy_back(se, de, n),
+            (Width::W2, false) => w2::copy_fwd(src, dst, n),
+            (Width::W2, true) => w2::copy_back(se, de, n),
+            (Width::W4, false) => w4::copy_fwd(src, dst, n),
+            (Width::W4, true) => w4::copy_back(se, de, n),
+            (Width::W8, false) => w8::copy_fwd(src, dst, n),
+            (Width::W8, true) => w8::copy_back(se, de, n),
         }
     }
 }
