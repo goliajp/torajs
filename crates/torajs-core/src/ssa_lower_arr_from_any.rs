@@ -160,6 +160,13 @@ fn emit_with_step(ctx: &mut LowerCtx, src_op: Operand, step_fn: crate::ssa::Func
     Operand::Value(final_dst)
 }
 
+/// Whether the literal `eid`'s class reaches an `any` slot: every alias
+/// of it is widened to `Arr<Any>`, so it is born any-layout.
+pub(crate) fn born_any(ctx: &LowerCtx<'_>, eid: crate::ast::ExprId) -> bool {
+    let anon = crate::num_width::SlotKey::Anon(eid.0);
+    ctx.num_f64_slots.slot_escapes_any(&anon)
+}
+
 /// Assemble an `Array<Any>` literal from ALREADY-lowered items (RFC
 /// 20260704 S5+). Literal items pack via the shared `pack_any_elem`
 /// (rc_inc / unbox ledger inside); spread items are `Arr<Any>` here

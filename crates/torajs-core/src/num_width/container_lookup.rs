@@ -71,6 +71,13 @@ impl<'a> Analysis<'a> {
                     {
                         return (name == "from").then(|| self.keys.anon(eid.0));
                     }
+                    // Mirror of the walk's fresh builtin product: same
+                    // gate, same Anon origin. `Object` is a namespace
+                    // ident like `Array`, and a keyed string receiver
+                    // would otherwise answer an unpopulated `__ret`.
+                    if self.is_fresh_builtin_product(eid, *obj, name, args, scope) {
+                        return Some(self.keys.anon(eid.0));
+                    }
                     let recv = self.container_key_lookup(*obj, scope)?;
                     return self.method_result_key_pure(eid, recv, name, args);
                 }

@@ -213,6 +213,12 @@ fn lower_no_spread(
                 && ctx.operand_ty(&val) == Type::Any),
             "ssa-lower: an any element stored raw into a {elem_ty:?} array literal"
         );
+        // a typed block stored under an `any[]` element keeps its raw
+        // slots, so its readers need the element kind on the header
+        let val_ty = ctx.operand_ty(&val);
+        if crate::ssa_lower_assign_slot_fit::arr_typed_into_any_slot(ctx, elem_ty, val_ty) {
+            ctx.emit_arr_mark_kind(&val);
+        }
         let cur_block = ctx.cur_block;
         ctx.f
             .append_void(cur_block, InstKind::Store(val, data, (i as u64) * 8));

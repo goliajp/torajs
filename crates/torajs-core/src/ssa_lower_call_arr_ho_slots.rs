@@ -280,6 +280,17 @@ pub(crate) fn dst_array_type(
         // RC-1 (RFC 20260706-test262-bug-corpus) — a Void-ret callback
         // maps every element to `undefined`; the dst holds Any boxes.
         let ret = if ret == Type::Void { Type::Any } else { ret };
+        // a product whose class reaches an `any` slot is born with the
+        // layout every alias of it is widened to, so no typed block
+        // ever sits behind an `Arr<Any>` binding
+        let ret = if ctx
+            .num_f64_slots
+            .slot_escapes_any(&crate::num_width::SlotKey::Anon(eid.0))
+        {
+            Type::Any
+        } else {
+            ret
+        };
         // RFC 20260726-array-elem-width knife 1 — the callback's ret is
         // only ONE source of the product's elements, so it cannot decide
         // their width alone. The analysis keys this product by its call

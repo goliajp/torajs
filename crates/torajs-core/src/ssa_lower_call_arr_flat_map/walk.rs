@@ -62,7 +62,8 @@ pub(super) fn emit_inner_walk(
     // The Any dst takes each inner slot OWNED in one call: a heap cell
     // shared by one refcount, an inline view materialized (rotation
     // 468) — so no inc follows below for this lane.
-    let inner_elem = if dst_elem_ty == Type::Any {
+    let typed_into_any = dst_elem_ty == Type::Any && inner_elem_ty != Type::Any;
+    let inner_elem = if dst_elem_ty == Type::Any && !typed_into_any {
         ctx.f.append_inst(
             ctx.cur_block,
             InstKind::Call(
@@ -73,6 +74,11 @@ pub(super) fn emit_inner_walk(
             None,
         )
     } else {
+        let load_ty = if typed_into_any {
+            inner_elem_ty
+        } else {
+            dst_elem_ty
+        };
         let (joff_base, joff) = ctx.emit_arr_slot_byte_offset(
             Operand::Value(inner_arr),
             Operand::Value(j_now),
@@ -81,8 +87,8 @@ pub(super) fn emit_inner_walk(
         );
         ctx.f.append_inst(
             ctx.cur_block,
-            InstKind::LoadDyn(dst_elem_ty, joff_base, joff),
-            dst_elem_ty,
+            InstKind::LoadDyn(load_ty, joff_base, joff),
+            load_ty,
             None,
         )
     };
@@ -101,9 +107,25 @@ pub(super) fn emit_inner_walk(
             None,
         )
     } else {
-        if dst_elem_ty.is_refcounted() && dst_elem_ty != Type::Any {
+        if dst_elem_ty.is_refcounted() && dst_elem_ty != Type::Any
+            || typed_into_any && inner_elem_ty.is_refcounted()
+        {
             ctx.emit_rc_inc(Operand::Value(inner_elem));
         }
+        inner_elem
+    };
+    // the slot takes the element's own share: boxing is rc-neutral
+    let inner_elem = if typed_into_any {
+        match ctx.box_to_any(Operand::Value(inner_elem)) {
+            Operand::Value(v) => v,
+            other => ctx.f.append_inst(
+                ctx.cur_block,
+                InstKind::Copy(Type::Any, other),
+                Type::Any,
+                None,
+            ),
+        }
+    } else {
         inner_elem
     };
     let cur_dst = ctx.f.append_inst(
@@ -182,6 +204,13 @@ pub(super) fn emit_scalar_push_and_close(
     // made the dst wider than this callback's return, convert rather
     // than bitcast the integer into an f64 slot.
     let scalar = Operand::Value(cb_ret);
+    let dst_is_any =
+        matches!(dst_arr_ty, Type::Arr(id) if ctx.arr_layouts[id.0 as usize] == Type::Any);
+    let scalar = if dst_is_any && ctx.operand_ty(&scalar) != Type::Any {
+        ctx.box_to_any(scalar)
+    } else {
+        scalar
+    };
     let scalar = if ctx.operand_ty(&scalar) == Type::I64
         && matches!(dst_arr_ty, Type::Arr(id) if ctx.arr_layouts[id.0 as usize] == Type::F64)
     {

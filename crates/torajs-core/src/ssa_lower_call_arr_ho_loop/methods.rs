@@ -88,6 +88,13 @@ pub(super) fn emit_map(
             mapped
         }
     };
+    let dst_is_any =
+        matches!(dst_arr_ty, Type::Arr(id) if ctx.arr_layouts[id.0 as usize] == Type::Any);
+    let mapped_val = if dst_is_any && ctx.operand_ty(&mapped_val) != Type::Any {
+        ctx.box_to_any(mapped_val)
+    } else {
+        mapped_val
+    };
     // S7-b — `begin_loop` reserved the product, so the append is a slot
     // store and an add, with the running length in a register.
     let _ = ctx.emit_prereserved_push(dst, mapped_val);

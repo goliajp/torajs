@@ -313,6 +313,18 @@ fn finalize_and_bind(
             ty = Type::F64;
             init_val = ctx.coerce_to_f64(init_val);
         }
+        // a binding whose class reaches an any slot reads as `any[]`
+        // over the typed block it was handed, as an annotated one does,
+        // so what the any side writes into the block reads back as is
+        if let Type::Arr(id) = ty
+            && !matches!(ctx.arr_layouts[id.0 as usize], Type::Any | Type::Substr)
+            && (ctx.num_f64_slots).slot_escapes_any(&ctx.num_width_decl_key(name, init))
+        {
+            ty = Type::Arr(crate::ssa_lower::intern_arr_layout(
+                ctx.arr_layouts,
+                Type::Any,
+            ));
+        }
     }
     let init_ty = ctx.operand_ty(&init_val);
     // RFC 20260707 chunk 621 — a typed array shared into an `any[]`
@@ -344,18 +356,26 @@ fn finalize_and_bind(
         // where the mutators already store any string shape and every
         // receiver agrees (rotation 468, plan-state 467-01). Only a
         // product this binding owns outright is converted in place;
-        // an alias's owner was itself listed and converted.
-        ty = Type::Arr(crate::ssa_lower::intern_arr_layout(
+        // an alias's owner was itself listed and converted. A binding
+        // that reads as `any[]` keeps that layout over the owned block.
+        let owned_ty = Type::Arr(crate::ssa_lower::intern_arr_layout(
             ctx.arr_layouts,
             Type::Str,
         ));
+        let any_binding =
+            matches!(ty, Type::Arr(id) if ctx.arr_layouts[id.0 as usize] == Type::Any);
         let owned = ctx.f.append_inst(
             ctx.cur_block,
             InstKind::Call(ctx.intrinsics.arr_substr_materialize_owned, vec![init_val]),
-            ty,
+            owned_ty,
             None,
         );
         init_val = Operand::Value(owned);
+        if any_binding {
+            ctx.emit_arr_mark_kind(&init_val);
+        } else {
+            ty = owned_ty;
+        }
     } else if let (Type::Arr(ann_id), Type::Arr(init_id)) = (ty, init_ty)
         && ctx.arr_layouts[ann_id.0 as usize] == Type::Str
         && ctx.arr_layouts[init_id.0 as usize] == Type::Substr

@@ -43,6 +43,7 @@ impl<'a> Analysis<'a> {
 
     /// Guarded alias edge from a value-copy site.
     pub(super) fn alias_guarded(&mut self, dst: SlotKeyId, src_eid: ExprId, scope: &Scope) {
+        self.seed_new_face(dst, src_eid, false, scope);
         if let Some(k) = self.container_key_of(src_eid, scope) {
             self.guarded_unions.push((dst, k));
         }
@@ -200,6 +201,9 @@ impl<'a> Analysis<'a> {
                         // F2-fix — same candidate-side gate as the
                         // ArrayLit elems above.
                         self.nested_unions.push((fk, ik));
+                        if fname == "__spread__" {
+                            self.spread_field_unions(anon, fe, ik);
+                        }
                     }
                 }
                 Some(anon)
@@ -229,6 +233,22 @@ impl<'a> Analysis<'a> {
             Expr::As { expr, .. } => self.container_key_of(*expr, scope),
             Expr::Assign { value, .. } => self.container_key_of(*value, scope),
             _ => None,
+        }
+    }
+
+    /// `{ ...s }` copies each own field of `s` (§7.3.25
+    /// CopyDataProperties): the literal's field takes the source field's
+    /// own value, so a container there is shared, not copied.
+    fn spread_field_unions(&mut self, anon: SlotKeyId, src: ExprId, sk: SlotKeyId) {
+        let types = self.expr_types;
+        let Some(crate::check::Type::Struct(fs)) = types.get(&src) else {
+            return;
+        };
+        for (k, _) in fs.iter() {
+            if !k.as_wtf8().as_str().is_some_and(|n| n.starts_with("__")) {
+                let pair = (self.keys.field(anon, k), self.keys.field(sk, k));
+                self.nested_unions.push(pair);
+            }
         }
     }
 
