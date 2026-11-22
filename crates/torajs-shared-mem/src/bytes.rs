@@ -27,6 +27,9 @@ impl<'a> SharedBytes<'a> {
     ///
     /// `base..base + len` stays mapped and readable and writable for
     /// `'a`, and is touched by other code only through this crate.
+    // the shared block is the only non-test caller, and it exists on
+    // macOS only
+    #[cfg(any(test, target_os = "macos"))]
     #[inline]
     pub(crate) unsafe fn from_raw_parts(base: NonNull<u8>, len: usize) -> Self {
         SharedBytes {
