@@ -11,9 +11,9 @@
 //! - the transform group: `TransformStream`,
 //!   `TransformStreamDefaultController` ([`super::streams_transform_src`]),
 //!   which brings the readable and the writable group for its two sides;
-//! - `TextEncoderStream`, `TextDecoderStream` and `CompressionStream`,
-//!   each on its own ([`super::transform_kinds`]), which bring the
-//!   transform group they are set up over;
+//! - `TextEncoderStream`, `TextDecoderStream`, `CompressionStream` and
+//!   `DecompressionStream`, each on its own ([`super::transform_kinds`]),
+//!   which bring the transform group they are set up over;
 //! - `pipeTo` and `pipeThrough`, each for a program with the readable
 //!   group that spells it ([`super::streams_pipe_src`]); they follow a
 //!   signal only when the program has the abort classes, and never
@@ -70,6 +70,7 @@ pub(super) fn spelled(n: &str) -> bool {
             | kinds::T_ENC
             | kinds::T_DEC
             | kinds::CS
+            | kinds::DS
     )
 }
 

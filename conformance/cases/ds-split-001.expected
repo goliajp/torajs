@@ -1,0 +1,6 @@
+deflate true hello hello hello compression
+deflate-raw true hello hello hello compression
+gzip true hello hello hello compression
+round trip deflate true true
+round trip deflate-raw true true
+round trip gzip true true

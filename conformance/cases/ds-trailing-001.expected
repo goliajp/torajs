@@ -1,0 +1,8 @@
+raw whole write ok close ok read done
+raw same chunk write TypeError close TypeError read TypeError
+raw later chunk write ok,TypeError close TypeError read TypeError
+zlib same chunk write TypeError close TypeError read TypeError
+zlib later chunk write ok,TypeError close TypeError read TypeError
+gzip later empty chunk write ok,ok close ok read done
+gzip two members write TypeError close TypeError read TypeError
+gzip member later write ok,TypeError close TypeError read TypeError

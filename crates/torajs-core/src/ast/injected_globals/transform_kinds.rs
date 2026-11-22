@@ -1,7 +1,8 @@
 //! The classes set up over the transform group through `__ts_setup`
 //! rather than the public `TransformStream` constructor:
 //! `TextEncoderStream` and `TextDecoderStream` ([`super::text_streams_src`])
-//! and `CompressionStream` ([`super::compression_streams_src`]). Each
+//! and `CompressionStream` and `DecompressionStream`
+//! ([`super::compression_streams_src`]). Each
 //! comes only with a read of its name, and brings the transform group;
 //! `__ts_setup` is spliced once for all of them.
 
@@ -13,6 +14,7 @@ use super::text_streams_src as text;
 pub(super) const T_ENC: &str = "TextEncoderStream";
 pub(super) const T_DEC: &str = "TextDecoderStream";
 pub(super) const CS: &str = "CompressionStream";
+pub(super) const DS: &str = "DecompressionStream";
 
 /// Which of the set-up classes the program reads.
 #[derive(Clone, Copy)]
@@ -20,6 +22,7 @@ pub(super) struct Kinds {
     enc: bool,
     dec: bool,
     cs: bool,
+    ds: bool,
 }
 
 impl Kinds {
@@ -29,12 +32,13 @@ impl Kinds {
             enc: read(T_ENC),
             dec: read(T_DEC),
             cs: read(CS),
+            ds: read(DS),
         }
     }
 
     /// Whether the program reads any of them.
     pub(super) fn any(self) -> bool {
-        self.enc || self.dec || self.cs
+        self.enc || self.dec || self.cs || self.ds
     }
 }
 
@@ -81,19 +85,38 @@ fn text_streams(ast: &Ast, kinds: Kinds) -> (String, Vec<Binding>) {
     (src, enc.into_iter().chain(dec).collect())
 }
 
-/// The compression stream class, when the program reads it; its state
-/// size is the encoder's in the torajs-flate this compiler is built
-/// with, which is the one the runtime links.
+/// The compression stream classes the program reads; each state size
+/// is the encoder's or the decoder's in the torajs-flate this compiler
+/// is built with, which is the one the runtime links.
 fn compression_streams(ast: &Ast, kinds: Kinds) -> (String, Vec<Binding>) {
-    let Some(c) = kinds
-        .cs
-        .then(|| Binding::of(ast, CS, "__CompressionStream"))
-    else {
-        return (String::new(), Vec::new());
-    };
-    let size = torajs_flate::deflate::Deflate::SIZE.to_string();
-    let src = (compression::COMPRESSION_SRC.replace("$CS", c.class)).replace("$SIZE", &size);
-    (src, vec![c])
+    let mut src = String::new();
+    let mut classes = Vec::new();
+    for (on, name, hidden, class_src, slot, size) in [
+        (
+            kinds.cs,
+            CS,
+            "__CompressionStream",
+            compression::COMPRESSION_SRC,
+            "$CS",
+            torajs_flate::deflate::Deflate::SIZE,
+        ),
+        (
+            kinds.ds,
+            DS,
+            "__DecompressionStream",
+            compression::DECOMPRESSION_SRC,
+            "$DS",
+            torajs_flate::inflate::Inflate::SIZE,
+        ),
+    ] {
+        if on {
+            let b = Binding::of(ast, name, hidden);
+            let s = class_src.replace(slot, b.class);
+            src.push_str(&s.replace("$SIZE", &size.to_string()));
+            classes.push(b);
+        }
+    }
+    (src, classes)
 }
 
 #[cfg(test)]
@@ -141,6 +164,19 @@ mod tests {
         let (_, ast) = injected("console.log(typeof CompressionStream);\n");
         let size = torajs_flate::deflate::Deflate::SIZE as f64;
         assert!((ast.exprs.iter()).any(|e| matches!(e, Expr::Number(n) if *n == size)));
+    }
+
+    #[test]
+    fn each_compression_class_comes_only_with_its_name() {
+        let (classes, ast) = injected("console.log(new DecompressionStream(\"gzip\"));\n");
+        assert_eq!(classes.len(), 9);
+        assert!(toplevel_binds(&ast, "DecompressionStream"));
+        assert!(!toplevel_binds(&ast, "CompressionStream"));
+        let size = torajs_flate::inflate::Inflate::SIZE as f64;
+        assert!((ast.exprs.iter()).any(|e| matches!(e, Expr::Number(n) if *n == size)));
+        let (classes, ast) = injected("console.log(CompressionStream, DecompressionStream);\n");
+        assert_eq!(classes.len(), 10);
+        assert_eq!(setups(&ast), 1);
     }
 
     #[test]
