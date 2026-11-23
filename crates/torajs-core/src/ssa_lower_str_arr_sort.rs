@@ -26,6 +26,7 @@ use crate::ssa_lower_call_recv_gate::undef_hof_recv;
 mod boxed;
 mod helper;
 mod insertion;
+mod list;
 mod pred;
 mod shift;
 
@@ -149,8 +150,14 @@ pub(crate) fn try_dispatch(
             _ => None,
         };
         let divert_join = helper::emit_exotic_divert(ctx, arr_ptr, &cmp_val, &cmp_ty, elem_ty);
-        if !helper::try_emit_sort_helper(ctx, &cmp_val, &cmp_ty, (args, obj), elem_ty, arr_ptr) {
-            insertion::emit_insertion_sort(ctx, arr_ptr, elem_ty, &cmp_val, &cmp_ty, &route);
+        let staged = (method == "sort" && list::sort_runs_user_code(ctx, args, &cmp_ty, elem_ty))
+            .then(|| list::emit_stage(ctx, arr_ptr));
+        let sort_ptr = staged.map_or(arr_ptr, |(l, _)| l);
+        if !helper::try_emit_sort_helper(ctx, &cmp_val, &cmp_ty, (args, obj), elem_ty, sort_ptr) {
+            insertion::emit_insertion_sort(ctx, sort_ptr, elem_ty, &cmp_val, &cmp_ty, &route);
+        }
+        if let Some(staged) = staged {
+            list::emit_write_back(ctx, arr_ptr, staged, len_v);
         }
         if let Some(join) = divert_join {
             ctx.f.set_term(ctx.cur_block, Terminator::Br(join));

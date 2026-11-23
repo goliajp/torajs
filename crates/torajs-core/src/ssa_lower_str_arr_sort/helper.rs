@@ -97,6 +97,20 @@ fn try_emit_cb_helper(
     true
 }
 
+/// Whether the runtime sorts with `cmp` without ever calling it — the
+/// helper's native number compare ([`native_num_bits`]).
+pub(super) fn cmp_answered_natively(
+    ctx: &LowerCtx<'_>,
+    cmp_ty: Type,
+    cmp_expr: Option<ExprId>,
+    elem_ty: Type,
+) -> bool {
+    !cmp_expr
+        .is_some_and(|a0| crate::ssa_lower_call_arr_ho::cb_face::census_callback(ctx, a0, cmp_ty))
+        && sort_helper_mode(ctx, cmp_ty, elem_ty).is_some()
+        && native_num_bits(ctx, cmp_expr, elem_ty) != 0
+}
+
 /// `mode` bits 5 / 6 of torajs-arr's `sort_cmp` — compare the slots
 /// natively, in the `b - a` direction when bit 6 is set.
 const MODE_NUM_NATIVE: i64 = 32;

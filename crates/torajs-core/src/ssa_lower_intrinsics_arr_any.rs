@@ -71,6 +71,8 @@ pub(crate) struct ArrAnyIds {
     pub arr_any_to_reversed: FuncId,
     pub arr_has_index: FuncId,
     pub arr_sort_exotic: FuncId,
+    pub arr_sort_stage: FuncId,
+    pub arr_sort_write_back: FuncId,
     pub arr_any_concat: FuncId,
     pub arr_reduce_seed_index: FuncId,
     pub arr_set_any: FuncId,
@@ -213,6 +215,10 @@ pub(crate) fn declare(module: &mut Module, fn_table: &mut crate::ssa::FnTable) -
         // shadow or an accessor index (HasProperty / Get / Set / Delete);
         // a link-judged seam whose default releases the kernel's +1.
         arr_sort_exotic: decl!("__torajs_arr_sort_exotic", [Ptr, Any], Void),
+        // §23.1.3.30 when the sort runs user code: the present elements
+        // read into a list it cannot reach, and the sorted list set back.
+        arr_sort_stage: decl!("__torajs_arr_sort_stage", [Ptr], Ptr),
+        arr_sort_write_back: decl!("__torajs_arr_sort_write_back", [Ptr, Ptr, I64], Void),
         // concat's seed: the receiver as item 0 of §23.1.3.1 step 5.
         arr_any_concat: decl!("__torajs_arr_any_concat", [Ptr, Ptr, I64], Ptr),
         // reduce's seed: the first present index (§23.1.3.24 step 8).
