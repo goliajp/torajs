@@ -51,9 +51,6 @@ torajs-resolve = { path = "../torajs-resolve" }
 torajs-rtlinked-macro = { path = "../torajs-rtlinked-macro" }
 # places that image and the program in the tr process (cmd_run_inproc.rs)
 torajs-runload = { path = "../torajs-runload" }
-# reads the runtime image's merged symbol index, to tell before the
-# in-process link whether a program needs an optional library
-torajs-rtimage = { path = "../torajs-rtimage" }
 
 # Phase 0 step 8 — egraph mid-end optimizer wired into the new pipeline
 # between `ssa_lower::lower_with_arity` and `torajs_codegen::compile_function`.
@@ -82,6 +79,7 @@ torajs-builtin-image = { path = "../torajs-builtin-image" }
 
 [dev-dependencies]
 # tests build runtime images and their overlays from objects they write
+torajs-rtimage = { path = "../torajs-rtimage" }
 torajs-obj = { path = "../torajs-obj" }
 
 [build-dependencies]

@@ -12,20 +12,20 @@ use torajs_codegen::isa::Arm64;
 use torajs_core::ssa::Module;
 use torajs_link::archive_link::ArchiveLayoutError;
 use torajs_link::archives_merge::ArchiveLinkError;
-use torajs_link::format::{MachO, ObjectFormat};
+use torajs_link::format::MachO;
 use torajs_link::overlay_defining;
 use torajs_link::phase_timer::PhaseTimer;
 use torajs_link::rtlinked_build::USER_TABLE_NAMES;
 use torajs_link::rtlinked_format::RtLinkedImage;
 use torajs_link::rtlinked_program::{ProgramLinkError, link_program_for_image};
-use torajs_rtimage::image::{Image, parse_overlay};
 use torajs_runload::{bind_tlv, bind_user_tables, enter, image, image_export, program};
+use torajs_runtime_image::OPTIONAL_FEATURES;
 use torajs_target::CapabilitySet;
 use torajs_unit_build::back::link_config::link_config;
 
 use crate::cmd_build_world::World;
 use crate::rtlinked::RTLINKED_IMAGE;
-use crate::runtime_image::{TORAJS_RUNTIME_IMAGE, TORAJS_RUNTIME_OVERLAYS};
+use crate::runtime_image::TORAJS_RUNTIME_OVERLAYS;
 
 /// The runtime's process exit: flush, then the exit system call.
 const PROCESS_EXIT: &str = "___torajs_process_exit";
@@ -49,7 +49,7 @@ pub(crate) fn run(module: &Module, deny: CapabilitySet, script: &str, args: &[St
         .map(|a| CString::new(a).expect("argv strings hold no NUL"))
         .collect();
     let mut t = PhaseTimer::start(1);
-    if references_overlay_only(module, TORAJS_RUNTIME_IMAGE, TORAJS_RUNTIME_OVERLAYS) {
+    if !TORAJS_RUNTIME_OVERLAYS.is_empty() && references_optional(module, OPTIONAL_FEATURES) {
         return Inproc::Spawn;
     }
     let img = RtLinkedImage::parse(RTLINKED_IMAGE).expect("the embedded image parses");
@@ -98,31 +98,18 @@ pub(crate) fn run(module: &Module, deny: CapabilitySet, script: &str, args: &[St
     unsafe { enter::enter(entry, exit, &argv) }
 }
 
-/// Whether a declaration in `module` names a symbol only an optional
-/// library defines: in the merged index of the full overlay (the last
-/// of `overlays`) its owner is an archive past every one of `default`'s.
-/// It only saves the in-process link a sure failure; [`needs_overlay`]
-/// after that failure is what keeps a missed use correct, and a body
-/// the e-graph removed after declarations were pruned only costs a
-/// spawned run.
-fn references_overlay_only(module: &Module, default: &[u8], overlays: &[&[u8]]) -> bool {
-    let Some(full) = overlays.last() else {
-        return false;
-    };
-    // both are the images tr embeds, built when tr was
-    let n_default = Image::parse(default)
-        .expect("the embedded image parses")
-        .archive_count();
-    let ix = parse_overlay(full)
-        .expect("an embedded overlay parses")
-        .index();
-    let mut sym = String::from(MachO::SYMBOL_PREFIX);
-    module.funcs.iter().filter(|f| f.is_declaration()).any(|f| {
-        sym.truncate(MachO::SYMBOL_PREFIX.len());
-        sym.push_str(&f.name);
-        ix.find_symbol(&sym)
-            .is_some_and(|i| ix.symbol_owner(i).0 >= n_default)
-    })
+/// Whether a declaration in `module` names a symbol of an optional
+/// library: its name starts with one of `prefixes`' C symbol prefixes.
+/// A prefix test, not a lookup in the runtime image's index, so a
+/// program using no optional library pays a few byte compares per
+/// declaration. It only saves the in-process link a sure failure;
+/// [`needs_overlay`] after that failure is what keeps a missed use
+/// correct, and a body the e-graph removed after declarations were
+/// pruned only costs a spawned run.
+fn references_optional(module: &Module, prefixes: &[(&str, &str)]) -> bool {
+    (module.funcs.iter())
+        .filter(|f| f.is_declaration())
+        .any(|f| prefixes.iter().any(|(p, _)| f.name.starts_with(p)))
 }
 
 /// Whether the in-process link failed only for names one of

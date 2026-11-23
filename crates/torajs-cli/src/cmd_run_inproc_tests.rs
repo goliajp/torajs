@@ -1,17 +1,18 @@
 //! The in-process link of a program reaching a name only an overlay of
 //! the runtime image defines sends the program to a spawned run; a
-//! name no image defines stays a link error. A declaration of such a
-//! name sends it there before any link.
+//! name no image defines stays a link error. A declaration whose name
+//! carries an optional library's symbol prefix sends it there before
+//! any link; a name the prefixes miss still gets there after the link.
 
-use super::{needs_overlay, references_overlay_only};
+use super::{needs_overlay, references_optional};
 use crate::rtlinked::RTLINKED_IMAGE;
-use crate::test_probe_archive::{archive, calls, overlay_defining};
+use crate::test_probe_archive::{calls, overlay_defining};
 use torajs_core::ssa::{Function, Module, Terminator, Type};
 use torajs_link::format::{MachO, ObjectFormat};
 use torajs_link::link_config::LinkConfig;
 use torajs_link::rtlinked_format::RtLinkedImage;
 use torajs_link::rtlinked_program::{ProgramLinkError, link_program_for_image};
-use torajs_rtimage::image::{build, build_overlay};
+use torajs_runtime_image::OPTIONAL_FEATURES;
 
 const OPTIONAL: &str = "___torajs_optional_probe";
 
@@ -61,8 +62,6 @@ fn only_a_name_an_overlay_defines_sends_the_program_to_a_spawned_run() {
     ));
 }
 
-const DEFAULT: &str = "___torajs_default_probe";
-
 fn declared(names: &[&str]) -> Module {
     Module {
         funcs: names
@@ -74,31 +73,36 @@ fn declared(names: &[&str]) -> Module {
 }
 
 #[test]
-fn only_a_declared_name_an_optional_archive_owns_sends_the_program_early() {
-    let def = archive("def.o", DEFAULT);
-    let opt = archive("opt.o", OPTIONAL);
-    let default = build(&[&def]).unwrap();
-    let overlay = build_overlay(&default, &build(&[&def, &opt]).unwrap()).unwrap();
-    let overlays: [&[u8]; 1] = [&overlay];
-    let early = |m: &Module| references_overlay_only(m, &default, &overlays);
+fn only_a_declared_name_with_an_optional_prefix_sends_the_program_early() {
+    let early = |m: &Module| references_optional(m, OPTIONAL_FEATURES);
     // the module names the C symbols without the Mach-O underscore
-    let optional = &OPTIONAL[1..];
-    assert!(early(&declared(&["__torajs_default_probe", optional])));
-    assert!(!early(&declared(&["__torajs_default_probe"])));
-    assert!(!early(&declared(&["__torajs_defined_nowhere"])));
+    assert!(early(&declared(&["__torajs_print", "__torajs_flate_init"])));
+    assert!(early(&declared(&["__torajs_sab_new"])));
+    assert!(!early(&declared(&["__torajs_print"])));
     assert!(!early(&declared(&[])));
+    // a prefix only counts at the start of the name
+    assert!(!early(&declared(&["my__torajs_flate_init"])));
     // a function the program defines is no reference, whatever its name
-    let mut own = Function::new(optional, Type::Void);
+    let mut own = Function::new("__torajs_flate_init", Type::Void);
     let b = own.add_block();
     own.set_term(b, Terminator::Ret(None));
     assert!(!early(&Module {
         funcs: vec![own],
         ..Module::default()
     }));
-    // no overlay: nothing is sent
-    assert!(!references_overlay_only(
-        &declared(&[optional]),
-        &default,
-        &[]
+}
+
+#[test]
+fn a_missed_prediction_still_reaches_the_spawned_run() {
+    // a name an overlay defines that no registered prefix covers: the
+    // early test misses it, and the failed in-process link sends the
+    // program to the spawned run instead of reporting a link error
+    let c_name = &OPTIONAL[1..];
+    assert!(!references_optional(
+        &declared(&[c_name]),
+        OPTIONAL_FEATURES
     ));
+    let overlay = overlay_defining(OPTIONAL);
+    let err = link_calling(OPTIONAL);
+    assert!(needs_overlay(&err, &[&overlay]), "{err:?}");
 }
