@@ -57,11 +57,24 @@
 //! such function, on average by half that alignment, where the rule
 //! pads only one that would straddle.
 //!
+//! The bytes a loop pad leaves in front of a function take later user
+//! functions that fit there whole without crossing a region boundary,
+//! in function order ([`PlaceRule::fill_hole`]); the padded function
+//! keeps its address, and a filler no longer takes room at its own
+//! place. The layout is kept only when it ends before the unfilled
+//! one and its fillers come to at least [`FILL_MIN`] bytes, so a
+//! program's `__text` never grows by it, and one without a loop pad,
+//! or with only a few small ones, is laid out exactly as before.
+//! Functions then stand in address order, not index order: whatever
+//! writes them sorts by address.
+//!
 //! `TORAJS_LINK_LOOP_PLACE_STATS=1` prints one line per archive
 //! layout (`archive_layout_text`), the functions moved and the bytes
-//! left in front of them; a `tr build` lays its text out once, after
-//! dead strip, so its one line is the artifact's.
-//! `TORAJS_LINK_LOOP_PLACE_OFF=1` packs as before (bisect gate).
+//! left in front of them, then the functions and bytes put into those
+//! gaps; a `tr build` lays its text out once, after dead strip, so its
+//! one line is the artifact's.
+//! `TORAJS_LINK_LOOP_PLACE_OFF=1` packs as before (bisect gate);
+//! `TORAJS_LINK_LOOP_FILL_OFF=1` keeps the pads empty.
 //!
 //! A loud-reject stub (a judged-away entry that only tail-branches
 //! into the reject landing pad) never runs in a correctly judged
@@ -86,6 +99,12 @@ pub type UserLoops = [(String, Vec<(u32, u32)>)];
 
 /// The region a loop is kept inside of.
 pub const LOOP_REGION: u32 = 4096;
+
+/// The fewest bytes of fillers a filled layout must take to be kept.
+/// Filling reclaims only slack before the end of `__TEXT`; fillers
+/// that come to less than one loop region cannot buy back a page,
+/// and they still move the functions around a hot loop.
+const FILL_MIN: u32 = LOOP_REGION;
 
 /// Mach-O names of the reject landing pads share this prefix
 /// (`torajs-dispatch`: `__torajs_dispatch_stub_reject` and its
@@ -131,18 +150,31 @@ pub(crate) struct TextPlacement {
     /// The user functions [`loop_pad`] moved, and the bytes it left in
     /// front of them.
     pub(crate) loop_pads: (u32, u32),
+    /// The user functions placed into those bytes, and their sizes.
+    pub(crate) fills: (u32, u32),
 }
 
 impl TextPlacement {
-    /// `self`, its [`Self::loop_pads`] printed under
-    /// `TORAJS_LINK_LOOP_PLACE_STATS`.
+    /// `self`, its [`Self::loop_pads`] and [`Self::fills`] printed
+    /// under `TORAJS_LINK_LOOP_PLACE_STATS`.
     pub(crate) fn reported(self) -> Self {
         if std::env::var_os("TORAJS_LINK_LOOP_PLACE_STATS").is_some() {
-            let (n, bytes) = self.loop_pads;
-            eprintln!("torajs-link-loop-place-stats: funcs_padded={n} pad_bytes={bytes}");
+            let ((n, bytes), (fill_n, fill_bytes)) = (self.loop_pads, self.fills);
+            eprintln!(
+                "torajs-link-loop-place-stats: funcs_padded={n} pad_bytes={bytes} \
+                 funcs_filled={fill_n} fill_bytes={fill_bytes}"
+            );
         }
         self
     }
+}
+
+/// The indices of `vaddrs` in address order, the order a writer lays
+/// the user functions down in.
+pub(crate) fn address_order(vaddrs: &[u64]) -> Vec<usize> {
+    let mut order: Vec<usize> = (0..vaddrs.len()).collect();
+    order.sort_unstable_by_key(|&i| vaddrs[i]);
+    order
 }
 
 /// `user_slots` are [`text_slot`]s, in function order. `user_gap` (a
@@ -157,32 +189,27 @@ pub(crate) fn place_text<'a>(
     user_slots: impl Iterator<Item = TextSlot<'a>>,
     member_sizes: &[u32],
     user_gap: u32,
-    (text_base, loops): (u32, &UserLoops),
+    base_loops: (u32, &UserLoops),
     fn_align: u32,
 ) -> TextPlacement {
-    let up = |at: u32, a: u32| (at + a - 1) & !(a - 1);
-    let keep_loops = std::env::var_os("TORAJS_LINK_LOOP_PLACE_OFF").is_none();
-    let mut loop_pads = (0u32, 0u32);
-    let mut place = |cursor: &mut u32, slot: TextSlot<'_>| {
-        let mut at = up(*cursor, if slot.packed { 4 } else { fn_align });
-        // a function inside one region keeps every loop of it inside too
-        let start = text_base + at;
-        let crosses = slot.size > 0 && start / LOOP_REGION != (start + slot.size - 1) / LOOP_REGION;
-        // names are the link's symbols, one definition each; at most
-        // one function crosses each boundary, so this runs that often
-        if keep_loops
-            && crosses
-            && let Some((_, l)) = loops.iter().find(|(name, _)| name == slot.name)
-        {
-            let pad = loop_pad(start, l, fn_align);
-            if pad > 0 {
-                loop_pads = (loop_pads.0 + 1, loop_pads.1 + pad);
-            }
-            at += pad;
-        }
-        *cursor = at + slot.size;
-        at
-    };
+    place_text_with(
+        user_slots,
+        member_sizes,
+        user_gap,
+        base_loops,
+        (fn_align, FILL_MIN),
+    )
+}
+
+/// [`place_text`], the filled layout taken only when its fillers come
+/// to at least `min_fill` bytes.
+fn place_text_with<'a>(
+    user_slots: impl Iterator<Item = TextSlot<'a>>,
+    member_sizes: &[u32],
+    user_gap: u32,
+    (text_base, loops): (u32, &UserLoops),
+    (fn_align, min_fill): (u32, u32),
+) -> TextPlacement {
     let mut cursor: u32 = 0;
     let members = member_sizes
         .iter()
@@ -195,12 +222,152 @@ pub(crate) fn place_text<'a>(
     if user_gap > 0 && !member_sizes.is_empty() {
         cursor = up(cursor, fn_align) + user_gap;
     }
-    let user = user_slots.map(|s| place(&mut cursor, s)).collect();
-    TextPlacement {
-        user,
-        members,
-        size: cursor,
-        loop_pads,
+    let slots: Vec<TextSlot<'_>> = user_slots.collect();
+    let rule = PlaceRule {
+        text_base,
+        loops,
+        fn_align,
+        keep_loops: std::env::var_os("TORAJS_LINK_LOOP_PLACE_OFF").is_none(),
+    };
+    let plain = rule.place_user(&slots, cursor, false);
+    let placed =
+        if plain.loop_pads.1 == 0 || std::env::var_os("TORAJS_LINK_LOOP_FILL_OFF").is_some() {
+            plain
+        } else {
+            let filled = rule.place_user(&slots, cursor, true);
+            if filled.size < plain.size && filled.fills.1 >= min_fill {
+                filled
+            } else {
+                plain
+            }
+        };
+    TextPlacement { members, ..placed }
+}
+
+fn up(at: u32, a: u32) -> u32 {
+    (at + a - 1) & !(a - 1)
+}
+
+/// Whether `size` bytes from address `start` cross a [`LOOP_REGION`]
+/// boundary.
+fn crosses_region(start: u32, size: u32) -> bool {
+    size > 0 && start / LOOP_REGION != (start + size - 1) / LOOP_REGION
+}
+
+/// What placing the user functions reads.
+struct PlaceRule<'l> {
+    text_base: u32,
+    loops: &'l UserLoops,
+    fn_align: u32,
+    keep_loops: bool,
+}
+
+impl PlaceRule<'_> {
+    /// Where `slot` starts if laid down from `cursor`, and the loop
+    /// pad included in that start.
+    fn start(&self, cursor: u32, slot: &TextSlot<'_>) -> (u32, u32) {
+        let at = up(cursor, if slot.packed { 4 } else { self.fn_align });
+        // a function inside one region keeps every loop of it inside too
+        let start = self.text_base + at;
+        // names are the link's symbols, one definition each; at most
+        // one function crosses each boundary, so this runs that often
+        if self.keep_loops
+            && crosses_region(start, slot.size)
+            && let Some((_, l)) = self.loops.iter().find(|(name, _)| name == slot.name)
+        {
+            let pad = loop_pad(start, l, self.fn_align);
+            return (at + pad, pad);
+        }
+        (at, 0)
+    }
+
+    /// `slots` laid down in order from `cursor`; with `fill`, each loop
+    /// pad takes later slots ([`Self::fill_hole`]). `members` is left
+    /// empty.
+    fn place_user(&self, slots: &[TextSlot<'_>], mut cursor: u32, fill: bool) -> TextPlacement {
+        let mut user: Vec<Option<u32>> = vec![None; slots.len()];
+        let (mut loop_pads, mut fills) = ((0u32, 0u32), (0u32, 0u32));
+        for i in 0..slots.len() {
+            if user[i].is_some() {
+                continue;
+            }
+            let (at, pad) = self.start(cursor, &slots[i]);
+            if pad > 0 {
+                loop_pads = (loop_pads.0 + 1, loop_pads.1 + pad);
+                if fill {
+                    let (n, bytes) = self.fill_hole(slots, &mut user, (i + 1, cursor), at);
+                    fills = (fills.0 + n, fills.1 + bytes);
+                }
+            }
+            user[i] = Some(at);
+            cursor = at + slots[i].size;
+        }
+        #[cfg(debug_assertions)]
+        self.check(slots, &user);
+        TextPlacement {
+            user: user
+                .into_iter()
+                .map(|at| at.expect("every slot placed"))
+                .collect(),
+            members: Vec::new(),
+            size: cursor,
+            loop_pads,
+            fills,
+        }
+    }
+
+    /// Puts the unplaced slots from index `from` on, in order, into
+    /// the bytes `[cursor, end)` a loop pad leaves: each that fits
+    /// whole at its alignment and does not cross a region boundary
+    /// there, so none needs a pad of its own. The number placed and
+    /// their bytes.
+    fn fill_hole(
+        &self,
+        slots: &[TextSlot<'_>],
+        user: &mut [Option<u32>],
+        (from, mut cursor): (usize, u32),
+        end: u32,
+    ) -> (u32, u32) {
+        let mut placed = (0u32, 0u32);
+        for (j, slot) in slots.iter().enumerate().skip(from) {
+            if end - cursor < 4 {
+                break;
+            }
+            let at = up(cursor, if slot.packed { 4 } else { self.fn_align });
+            if user[j].is_some()
+                || at + slot.size > end
+                || crosses_region(self.text_base + at, slot.size)
+            {
+                continue;
+            }
+            user[j] = Some(at);
+            cursor = at + slot.size;
+            placed = (placed.0 + 1, placed.1 + slot.size);
+        }
+        placed
+    }
+
+    /// Every slot starts on its own alignment, and in address order
+    /// none overlaps the next.
+    #[cfg(debug_assertions)]
+    fn check(&self, slots: &[TextSlot<'_>], user: &[Option<u32>]) {
+        let mut by_at: Vec<(u32, u32)> = (slots.iter().zip(user))
+            .map(|(s, at)| {
+                let at = at.expect("every slot placed");
+                let align = if s.packed { 4 } else { self.fn_align };
+                assert_eq!(at % align, 0, "{} starts off its alignment", s.name);
+                (at, s.size)
+            })
+            .collect();
+        by_at.sort_unstable();
+        for w in by_at.windows(2) {
+            assert!(
+                w[0].0 + w[0].1 <= w[1].0,
+                "functions at {:#x} and {:#x} overlap",
+                w[0].0,
+                w[1].0
+            );
+        }
     }
 }
 
@@ -250,12 +417,29 @@ pub(crate) fn write_text_payload(
             "patched member __text size must match layout",
         );
     }
-    let text_vmaddr = layout.text_vmaddr;
-    for (r, &vaddr) in resolved.iter().zip(&layout.fn_vaddrs) {
-        pad_to(buf, (vaddr - text_vmaddr) as usize);
-        buf.extend_from_slice(&r.bytes);
-    }
+    write_user_text(buf, resolved, &layout.fn_vaddrs, layout.text_vmaddr);
     Ok(())
+}
+
+/// The user functions' bytes, in address order, each at
+/// `vaddrs[i] - text_vmaddr` of the file.
+pub(crate) fn write_user_text(
+    buf: &mut Vec<u8>,
+    resolved: &[ResolvedFunction],
+    vaddrs: &[u64],
+    text_vmaddr: u64,
+) {
+    for i in address_order(vaddrs) {
+        let at = (vaddrs[i] - text_vmaddr) as usize;
+        // the placement checks each start against the slot's own
+        // alignment; here only that nothing overlaps
+        debug_assert!(
+            buf.len() <= at,
+            "user function {i} overlaps the one before it"
+        );
+        pad_to(buf, at);
+        buf.extend_from_slice(&resolved[i].bytes);
+    }
 }
 
 #[cfg(test)]
@@ -269,7 +453,14 @@ mod tests {
         user_gap: u32,
         base_loops: (u32, &UserLoops),
     ) -> TextPlacement {
-        super::place_text(slots, member_sizes, user_gap, base_loops, TEXT_FN_ALIGN)
+        // any filler counts, so the small cases below exercise filling
+        super::place_text_with(
+            slots,
+            member_sizes,
+            user_gap,
+            base_loops,
+            (TEXT_FN_ALIGN, 0),
+        )
     }
 
     fn loop_pad(at: u32, loops: &[(u32, u32)]) -> u32 {
@@ -447,5 +638,93 @@ mod tests {
         assert_eq!(loop_pad(0xf00, &loops), 0x80);
         loops.swap(64, 65);
         assert_eq!(loop_pad(0xf00, &loops), 0);
+    }
+
+    fn slot(name: &'static str, size: u32) -> TextSlot<'static> {
+        TextSlot {
+            size,
+            packed: false,
+            name,
+        }
+    }
+
+    /// A later function that fits whole in the pad goes there; the
+    /// padded function keeps its address and the text ends sooner.
+    #[test]
+    fn a_loop_pad_takes_a_later_function() {
+        let loops = [("f".to_string(), vec![(0x100, 0x200)])];
+        let slots = [slot("f", 0x300), slot("g", 0x20)];
+        // as in `a_loop_is_kept_inside_one_region`: f moves from 0x40 to 0x80
+        let p = place_text(slots.into_iter(), &[0x40], 0, (0xe80, &loops));
+        assert_eq!(p.user, vec![0x80, 0x40]);
+        assert_eq!(p.size, 0x380);
+        assert_eq!(p.loop_pads, (1, 0x40));
+        assert_eq!(p.fills, (1, 0x20));
+    }
+
+    /// Fillers short of [`FILL_MIN`] leave the pad empty: the layout
+    /// is the unfilled one, byte for byte.
+    #[test]
+    fn a_small_fill_is_not_kept() {
+        let loops = [("f".to_string(), vec![(0x100, 0x200)])];
+        let slots = [slot("f", 0x300), slot("g", 0x20)];
+        let p = super::place_text(
+            slots.into_iter(),
+            &[0x40],
+            0,
+            (0xe80, &loops),
+            TEXT_FN_ALIGN,
+        );
+        assert_eq!(p.user, vec![0x80, 0x380]);
+        assert_eq!(p.size, 0x3a0);
+        assert_eq!(p.loop_pads, (1, 0x40));
+        assert_eq!(p.fills, (0, 0));
+    }
+
+    /// A function that would cross a region boundary inside the pad
+    /// stays where it was; a smaller one after it still goes in.
+    #[test]
+    fn a_filler_never_crosses_a_region_boundary() {
+        let loops = [("f".to_string(), vec![(0, 0x100)])];
+        let slots = [slot("f", 0x300), slot("g", 0x78), slot("h", 0x20)];
+        // f would start at address 0xf90 and moves to 0x1010; the pad
+        // [0xf90, 0x1010) holds 0x1000, and g there would end at 0x1008
+        let p = place_text(slots.into_iter(), &[0x80], 0, (0xf10, &loops));
+        assert_eq!(p.user, vec![0x100, 0x400, 0x80]);
+        assert_eq!(p.size, 0x478);
+        assert_eq!(p.fills, (1, 0x20));
+    }
+
+    /// The filled layout is kept only when it ends sooner, and without
+    /// a loop pad nothing moves.
+    #[test]
+    fn filling_never_lengthens_the_text() {
+        let loops = [
+            ("f".to_string(), vec![(0x100, 0x200)]),
+            ("k".to_string(), vec![(0x40, 0x3c0)]),
+        ];
+        let slots = [
+            slot("f", 0x300),
+            slot("g", 0x20),
+            slot("k", 0x400),
+            slot("m", 0x7c0),
+        ];
+        for base in (0..LOOP_REGION).step_by(64) {
+            let rule = PlaceRule {
+                text_base: base,
+                loops: &loops,
+                fn_align: TEXT_FN_ALIGN,
+                keep_loops: true,
+            };
+            let plain = rule.place_user(&slots, 0x40, false);
+            let filled = rule.place_user(&slots, 0x40, true);
+            let p = place_text(slots.into_iter(), &[0x40], 0, (base, &loops));
+            assert_eq!(p.size, plain.size.min(filled.size), "{base:#x}");
+            assert!(p.size <= plain.size, "{base:#x}");
+            if plain.loop_pads.1 == 0 {
+                assert_eq!(p.user, plain.user, "{base:#x}");
+                assert_eq!(p.fills, (0, 0), "{base:#x}");
+            }
+        }
     }
 }

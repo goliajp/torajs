@@ -20,6 +20,7 @@ use crate::isa_ops::IsaOps;
 use crate::isa_relocs::{ForeignReloc, check_relocs};
 use crate::link_config::LinkConfig;
 use crate::resolve::apply_macho_relocs;
+use crate::text_payload::write_user_text;
 
 /// Link a `LinkConfig` into a Mach-O `MH_EXECUTE` byte stream
 /// signed with an in-house ad-hoc code signature.
@@ -138,11 +139,8 @@ pub(crate) fn link_to_exec(cfg: &LinkConfig<MachO>) -> Result<Vec<u8>, ForeignRe
     // Pad to first page boundary.
     pad_to(&mut buf, layout.text_file_offset as usize);
 
-    // `__text` payload — concat the resolved (patched) bytes.
-    for (r, &vaddr) in resolved.iter().zip(&layout.fn_vaddrs) {
-        pad_to(&mut buf, (vaddr - layout.text_vmaddr) as usize);
-        buf.extend_from_slice(&r.bytes);
-    }
+    // `__text` payload — the resolved (patched) bytes.
+    write_user_text(&mut buf, &resolved, &layout.fn_vaddrs, layout.text_vmaddr);
 
     // Pad to __LINKEDIT page boundary.
     pad_to(&mut buf, layout.linkedit_file_offset as usize);
