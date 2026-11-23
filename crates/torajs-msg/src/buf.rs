@@ -96,6 +96,34 @@ impl<'a, A: Arena> Buf<'a, A> {
         Ok(())
     }
 
+    /// Overwrites bytes already written.
+    pub(crate) fn patch(&mut self, at: usize, bytes: &[u8]) {
+        assert!(at <= self.len && bytes.len() <= self.len - at);
+        // SAFETY: the range was checked to lie within the written bytes.
+        unsafe { ptr::copy_nonoverlapping(bytes.as_ptr(), self.ptr.as_ptr().add(at), bytes.len()) };
+    }
+
+    /// Appends `pad` zero bytes and then `bytes`, into capacity already
+    /// reserved for both.
+    pub(crate) fn fill_reserved(&mut self, pad: usize, bytes: &[u8]) {
+        assert!(pad + bytes.len() <= self.cap - self.len);
+        // SAFETY: the capacity was checked, and `bytes` lies outside this
+        // buffer's block.
+        unsafe {
+            let end = self.ptr.as_ptr().add(self.len);
+            ptr::write_bytes(end, 0, pad);
+            ptr::copy_nonoverlapping(bytes.as_ptr(), end.add(pad), bytes.len());
+        }
+        self.len += pad + bytes.len();
+    }
+
+    /// Gives up the block at its current capacity without freeing it.
+    pub(crate) fn into_raw(self) -> NonNull<u8> {
+        let p = self.ptr;
+        core::mem::forget(self);
+        p
+    }
+
     /// Gives up the block, shrunk to its written length, without freeing it.
     pub(crate) fn into_exact(mut self) -> Result<(NonNull<u8>, usize), AllocError> {
         let len = self.len.max(1);

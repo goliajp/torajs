@@ -43,6 +43,12 @@ pub enum ReadError {
         /// The offset of the record.
         at: usize,
     },
+    /// A transfer entry index is out of range, names a port already
+    /// taken, or holds an unknown kind.
+    BadEntry {
+        /// The index of the entry.
+        index: u32,
+    },
 }
 
 impl fmt::Display for ReadError {
@@ -56,6 +62,7 @@ impl fmt::Display for ReadError {
             ReadError::BadField { at } => write!(f, "record at {at} has a field out of range"),
             ReadError::BadBackRef { at } => write!(f, "record at {at} refers to a later object"),
             ReadError::BadTransfer { at } => write!(f, "record at {at} refers to a missing entry"),
+            ReadError::BadEntry { index } => write!(f, "transfer entry {index} is unavailable"),
         }
     }
 }

@@ -15,6 +15,7 @@
 //! | [`record`] | the record format: [`Record`] and the types it carries |
 //! | [`Writer`] | writes records into arena memory, growing by doubling |
 //! | [`Reader`] | reads records back, checking every length and index |
+//! | [`MessageWriter`], [`Message`] | a reference-counted message: records plus a transfer table of copied bytes, shared blocks and channel ends, let go of through [`Release`] |
 //!
 //! # Example
 //!
@@ -52,11 +53,15 @@
 
 mod arena;
 mod buf;
+mod entry;
+mod message;
 mod read;
 pub mod record;
 mod write;
 
 pub use arena::{AllocError, Arena};
+pub use entry::{Entry, Release};
+pub use message::{Message, MessageWriter};
 pub use read::{ReadError, Reader};
 pub use record::Record;
 pub use write::{Records, WriteError, Writer};
