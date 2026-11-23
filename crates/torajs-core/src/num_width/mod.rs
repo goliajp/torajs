@@ -32,6 +32,8 @@ mod analyze_tables;
 mod any_arr_writes;
 mod block_binds;
 mod bound_closures;
+mod bounds_binders;
+mod bounds_evict;
 mod bounds_lower;
 mod bounds_walk;
 mod captures;
@@ -228,9 +230,11 @@ pub(super) struct Analysis<'a> {
     pub(super) promises: bool,
     /// The `(i, xs)` guard pairs standing at the walk's current point
     /// — pushed by a loop whose condition is `i < xs.length`, evicted
-    /// by a statement that taints them, popped at the loop's end. See
-    /// [`crate::ssa_lower_bounds_proven`] for what taints one.
-    pub(super) bounds_stack: Vec<(String, String, bool)>,
+    /// by a statement that may break them, popped at the loop's end.
+    /// See [`bounds_evict`] for what breaks one.
+    bounds_stack: Vec<bounds_walk::GuardPair>,
+    /// What can break a pair, censused when the first one is pushed.
+    bounds_census: std::cell::OnceCell<bounds_evict::Census>,
     /// Guard conditions whose counter is also provably non-negative
     /// ([`bounds_lower`]) — the half the element seed needs and the
     /// bounds-check elision does not.
@@ -364,6 +368,7 @@ pub(crate) fn analyze_with(
         promise_reads: Default::default(),
         promises: promise_entry::reads_number_promises(ast, expr_types),
         bounds_stack: Vec::new(),
+        bounds_census: std::cell::OnceCell::new(),
         lower_settled: bounds_lower::settled_guards(ast),
         proven_reads: HashSet::default(),
         settled_reads: HashSet::default(),
