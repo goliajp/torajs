@@ -1,0 +1,8 @@
+# gunzip of a 1 MB word-text stream, 4 times, after one gzip at level 6.
+# tr runs DecompressionStream over its own inflate; bun runs Bun.gunzipSync
+# with the libdeflate backend (on bun 1.4.5 it took 0.50 ms per round for
+# this input against 1.02 ms for DecompressionStream and 0.86 ms for
+# Bun.gunzipSync on zlib); go runs compress/gzip. No main.rs or main.c:
+# the rust and c runners build one file with no library, and neither
+# standard library has inflate, so those rows are not measured.
+args = "1000000 4 alpha,beta,gamma,delta,epsilon,zeta,eta,theta,iota,kappa,lambda,mu"

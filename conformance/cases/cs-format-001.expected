@@ -1,0 +1,15 @@
+deflate ok
+deflate-raw ok
+gzip ok
+object ok
+brotli TypeError
+zstd TypeError
+upper TypeError
+spaced TypeError
+empty TypeError
+raw TypeError
+missing TypeError
+undefined TypeError
+null TypeError
+number TypeError
+symbol TypeError

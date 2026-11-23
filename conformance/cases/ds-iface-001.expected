@@ -1,0 +1,23 @@
+function DecompressionStream 1
+true true function
+readable,writable
+[object DecompressionStream]
+readable function undefined true true
+brand TypeError
+writable function undefined true true
+brand TypeError
+call TypeError
+clone DataCloneError
+same true true
+deflate ok
+deflate-raw ok
+gzip ok
+brotli TypeError
+zstd TypeError
+GZIP TypeError
+ TypeError
+undefined TypeError
+null TypeError
+symbol TypeError
+object ok
+missing TypeError

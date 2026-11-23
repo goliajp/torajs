@@ -1,0 +1,3 @@
+deflate true 5015
+deflate-raw true 5015
+gzip true 5015

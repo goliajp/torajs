@@ -516,6 +516,7 @@ dependencies = [
  "torajs-buffer",
  "torajs-crypto",
  "torajs-encoding",
+ "torajs-flate",
  "torajs-fmt",
  "torajs-rc",
  "torajs-regex",

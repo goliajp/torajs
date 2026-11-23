@@ -1,0 +1,10 @@
+# gzip of 1 MB of word text at level 6 everywhere. tr runs CompressionStream
+# over its own deflate; bun runs Bun.gzipSync with the libdeflate backend
+# (on bun 1.4.5 it took 11.2 ms for this input against 21.3 ms for
+# CompressionStream and 21.4 ms for Bun.gzipSync on zlib, both of which
+# give zlib's bytes); go runs compress/gzip. Level 6 is the same number on
+# every side but each implementation searches differently, so the
+# compressed sizes differ. No main.rs or main.c: the rust and c runners
+# build one file with no library, and neither standard library has
+# deflate, so those rows are not measured.
+args = "1000000 alpha,beta,gamma,delta,epsilon,zeta,eta,theta,iota,kappa,lambda,mu"

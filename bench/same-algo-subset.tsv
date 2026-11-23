@@ -9,6 +9,9 @@
 #  - at the case's size that runtime's time is mostly JIT warm-up;
 #  - that runtime does work the spec does not ask for (stack capture);
 #  - it measures startup.
+#  - the operation lets each runtime decide how much work to do, and the
+#    result bytes differ with that choice (a compressor's match search at
+#    one level).
 # The list is fixed by these rules, never by the readings.
 ackermann	in	the result depends on all the work the source asks for and no runtime skips part of it
 array-any-double-sum-10m	in	steady-state size of array-any-double-sum-1m
@@ -32,10 +35,12 @@ closure-counter-factory	in	the result depends on all the work the source asks fo
 closure-counter-renamed	in	the result depends on all the work the source asks for and no runtime skips part of it
 closure-pipeline-1m	in	the result depends on all the work the source asks for and no runtime skips part of it
 collatz	in	the result depends on all the work the source asks for and no runtime skips part of it
+compression-stream-gzip-1m	out	the runtime decides how much work to do and the result bytes differ with it: bun runs libdeflate and tr its own deflate, both at level 6, and each searches for matches its own way
 csv-rebuild-100k	out	the row is a source literal, so bun and node answer the split from the engine's split-result cache and never scan; tr in turn runs the split as an iterator without building the parts array
 csv-rebuild-escape-100k	out	tr runs the split as an iterator and never builds the parts array; the parts are only read in order
 csv-trim-100k	out	the row is a source literal, so bun and node answer the split from the engine's split-result cache and never scan; tr in turn runs the split as an iterator without building the parts array
 csv-trim-escape-100k	out	the row is a source literal, so bun and node answer the split from the engine's split-result cache and never scan; tr in turn runs the split as an iterator without building the parts array
+decompression-stream-gzip-1m	in	the result depends on all the work the source asks for and no runtime skips part of it
 dict-count-optional-read-1m	in	the result depends on all the work the source asks for and no runtime skips part of it
 divisor-sum-200k	in	the result depends on all the work the source asks for and no runtime skips part of it
 echo-server-rps	in	the result depends on all the work the source asks for and no runtime skips part of it

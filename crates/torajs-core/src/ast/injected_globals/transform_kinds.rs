@@ -1,0 +1,189 @@
+//! The classes set up over the transform group through `__ts_setup`
+//! rather than the public `TransformStream` constructor:
+//! `TextEncoderStream` and `TextDecoderStream` ([`super::text_streams_src`])
+//! and `CompressionStream` and `DecompressionStream`
+//! ([`super::compression_streams_src`]). Each
+//! comes only with a read of its name, and brings the transform group;
+//! `__ts_setup` is spliced once for all of them.
+
+use super::super::Ast;
+use super::compression_streams_src as compression;
+use super::inject_streams::Binding;
+use super::text_streams_src as text;
+
+pub(super) const T_ENC: &str = "TextEncoderStream";
+pub(super) const T_DEC: &str = "TextDecoderStream";
+pub(super) const CS: &str = "CompressionStream";
+pub(super) const DS: &str = "DecompressionStream";
+
+/// Which of the set-up classes the program reads.
+#[derive(Clone, Copy)]
+pub(super) struct Kinds {
+    enc: bool,
+    dec: bool,
+    cs: bool,
+    ds: bool,
+}
+
+impl Kinds {
+    /// The classes `read` answers true for.
+    pub(super) fn read(read: impl Fn(&str) -> bool) -> Kinds {
+        Kinds {
+            enc: read(T_ENC),
+            dec: read(T_DEC),
+            cs: read(CS),
+            ds: read(DS),
+        }
+    }
+
+    /// Whether the program reads any of them.
+    pub(super) fn any(self) -> bool {
+        self.enc || self.dec || self.cs || self.ds
+    }
+}
+
+/// The set-up classes the program reads, over the transform group whose
+/// controller class is declared as `ctl` and whose sides as `rs` and
+/// `ws`, with their bindings.
+pub(super) fn transform_kinds(
+    ast: &Ast,
+    kinds: Kinds,
+    ctl: &str,
+    rs: &str,
+    ws: &str,
+) -> (String, Vec<Binding>) {
+    let mut src = String::new();
+    if kinds.any() {
+        src.push_str(&text::TS_SETUP_SRC.replace("$TCTL", ctl));
+    }
+    let (text_src, mut classes) = text_streams(ast, kinds);
+    src.push_str(&text_src);
+    let (cs_src, cs_classes) = compression_streams(ast, kinds);
+    src.push_str(&cs_src);
+    classes.extend(cs_classes);
+    let src = (src.replace("$RSTREAM", rs)).replace("$WSTREAM", ws);
+    (src, classes)
+}
+
+/// The text stream classes the program reads.
+fn text_streams(ast: &Ast, kinds: Kinds) -> (String, Vec<Binding>) {
+    let enc = kinds
+        .enc
+        .then(|| Binding::of(ast, T_ENC, "__TextEncoderStream"));
+    let dec = kinds
+        .dec
+        .then(|| Binding::of(ast, T_DEC, "__TextDecoderStream"));
+    let mut src = String::new();
+    if let Some(e) = &enc {
+        src.push_str(&text::ENCODER_SRC.replace("$TES", e.class));
+    }
+    if let Some(d) = &dec {
+        let tail = text::DECODER_TAIL_SRC.replace("$TDS", d.class);
+        let body = super::text_codec::decoder_stream_body(ast, T_DEC, text::DECODER_FIELDS, &tail);
+        src.push_str(&format!("\nclass {} {body}\n", d.class));
+    }
+    (src, enc.into_iter().chain(dec).collect())
+}
+
+/// The compression stream classes the program reads; each state size
+/// is the encoder's or the decoder's in the torajs-flate this compiler
+/// is built with, which is the one the runtime links.
+fn compression_streams(ast: &Ast, kinds: Kinds) -> (String, Vec<Binding>) {
+    let mut src = String::new();
+    let mut classes = Vec::new();
+    for (on, name, hidden, class_src, slot, size) in [
+        (
+            kinds.cs,
+            CS,
+            "__CompressionStream",
+            compression::COMPRESSION_SRC,
+            "$CS",
+            torajs_flate::deflate::Deflate::SIZE,
+        ),
+        (
+            kinds.ds,
+            DS,
+            "__DecompressionStream",
+            compression::DECOMPRESSION_SRC,
+            "$DS",
+            torajs_flate::inflate::Inflate::SIZE,
+        ),
+    ] {
+        if on {
+            let b = Binding::of(ast, name, hidden);
+            let s = class_src.replace(slot, b.class);
+            src.push_str(&s.replace("$SIZE", &size.to_string()));
+            classes.push(b);
+        }
+    }
+    (src, classes)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::inject_streams::inject;
+    use crate::ast::{Ast, Expr, Stmt, toplevel_binds};
+    use crate::{lexer, parser};
+
+    fn injected(src: &str) -> (Vec<&'static str>, Ast) {
+        let tokens = lexer::tokenize(src).expect("lexes");
+        let mut ast: Ast = parser::parse(src, &tokens).expect("parses");
+        let classes = inject(&mut ast, None);
+        (classes, ast)
+    }
+
+    fn setups(ast: &Ast) -> usize {
+        (ast.stmts.iter())
+            .filter(|s| matches!(s, Stmt::FnDecl { name, .. } if name == "__ts_setup"))
+            .count()
+    }
+
+    #[test]
+    fn a_compression_stream_brings_the_transform_group_and_only_itself() {
+        let (classes, ast) = injected("console.log(new CompressionStream(\"gzip\").readable);\n");
+        assert_eq!(classes.len(), 9);
+        for n in ["TransformStream", "CompressionStream", "__ts_setup"] {
+            assert!(toplevel_binds(&ast, n), "{n}");
+        }
+        for n in ["TextEncoderStream", "TextDecoderStream"] {
+            assert!(!toplevel_binds(&ast, n), "{n}");
+        }
+        assert_eq!(setups(&ast), 1);
+    }
+
+    #[test]
+    fn the_set_up_function_is_declared_once_for_every_kind() {
+        let src = "console.log(TextEncoderStream, TextDecoderStream, CompressionStream);\n";
+        let (classes, ast) = injected(src);
+        assert_eq!(classes.len(), 11);
+        assert_eq!(setups(&ast), 1);
+    }
+
+    #[test]
+    fn the_state_array_has_the_encoder_size() {
+        let (_, ast) = injected("console.log(typeof CompressionStream);\n");
+        let size = torajs_flate::deflate::Deflate::SIZE as f64;
+        assert!((ast.exprs.iter()).any(|e| matches!(e, Expr::Number(n) if *n == size)));
+    }
+
+    #[test]
+    fn each_compression_class_comes_only_with_its_name() {
+        let (classes, ast) = injected("console.log(new DecompressionStream(\"gzip\"));\n");
+        assert_eq!(classes.len(), 9);
+        assert!(toplevel_binds(&ast, "DecompressionStream"));
+        assert!(!toplevel_binds(&ast, "CompressionStream"));
+        let size = torajs_flate::inflate::Inflate::SIZE as f64;
+        assert!((ast.exprs.iter()).any(|e| matches!(e, Expr::Number(n) if *n == size)));
+        let (classes, ast) = injected("console.log(CompressionStream, DecompressionStream);\n");
+        assert_eq!(classes.len(), 10);
+        assert_eq!(setups(&ast), 1);
+    }
+
+    #[test]
+    fn a_declared_compression_stream_hides_the_injected_class() {
+        let src = "class CompressionStream {}\nconsole.log(globalThis.CompressionStream);\n";
+        let (classes, ast) = injected(src);
+        assert!(classes.contains(&"__CompressionStream"));
+        assert!(toplevel_binds(&ast, "__CompressionStream"));
+    }
+}

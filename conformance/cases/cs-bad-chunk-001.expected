@@ -1,0 +1,6 @@
+string write TypeError read TypeError
+number write TypeError read TypeError
+undefined write TypeError read TypeError
+null write TypeError read TypeError
+array write TypeError read TypeError
+object write TypeError read TypeError

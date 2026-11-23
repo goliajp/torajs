@@ -1,0 +1,12 @@
+garbage deflate write TypeError close TypeError read TypeError
+garbage deflate-raw write TypeError close TypeError read TypeError
+garbage gzip write TypeError close TypeError read TypeError
+not gzip write TypeError close TypeError read TypeError
+bad adler write TypeError close TypeError read TypeError
+bad crc write TypeError close TypeError read TypeError
+bad size write TypeError close TypeError read TypeError
+dictionary write TypeError close TypeError read TypeError
+truncated deflate write ok close TypeError read TypeError
+truncated gzip write ok close TypeError read TypeError
+header only write ok close TypeError read TypeError
+empty gzip write ok close TypeError read TypeError
