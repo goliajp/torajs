@@ -194,6 +194,22 @@ impl ShadowSet {
             || self.methods.contains(&("Function", key.to_string()))
     }
 
+    /// Might an element read or write on an array land on a property
+    /// this module put on `Array.prototype` or `Object.prototype` (a
+    /// hole reads through the chain), or on a prototype it swapped in?
+    /// Any write to either prototype counts: which keys a computed or
+    /// defined write names is not something to bet a read on.
+    pub(crate) fn may_reach_element_accessor(&self) -> bool {
+        self.all
+            || self.exec_written
+            || self.families.contains("Array")
+            || self.families.contains("Object")
+            || self
+                .methods
+                .iter()
+                .any(|(f, _)| *f == "Array" || *f == "Object")
+    }
+
     /// Does this module write `<ns>.<name>`? See [`Self::statics`].
     pub(crate) fn writes_static(&self, ns: &str, name: &str) -> bool {
         self.statics_opaque.contains(ns)

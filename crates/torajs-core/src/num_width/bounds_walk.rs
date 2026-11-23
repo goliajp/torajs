@@ -22,7 +22,9 @@ impl Analysis<'_> {
             Stmt::While { cond, body } => {
                 test(self, *cond);
                 self.mag_loop(Some(*cond), scope, |a| {
-                    a.bounds_guarded(Some(*cond), |a| a.walk_stmt(body, scope))
+                    a.bounds_guarded(Some(*cond), &|_: &str| false, body, |a| {
+                        a.walk_stmt(body, scope)
+                    })
                 });
             }
             // A do-while's guard runs AFTER the body, so the first
@@ -47,11 +49,14 @@ impl Analysis<'_> {
                 // The step is walked first, outside the window — the
                 // lowerer likewise lowers it after the pop, so its
                 // `i` write never taints the body.
+                // a counter the loop's own `let` binds is a fresh
+                // binding per activation, out of every other code's reach
+                let owns = |n: &str| matches!(init.as_deref(), Some(Stmt::LetDecl { name, is_var: false, .. }) if name == n);
                 self.mag_loop(*cond, scope, |a| {
                     if let Some(st) = step {
                         a.walk_expr(*st, scope);
                     }
-                    a.bounds_guarded(*cond, |a| a.walk_stmt(body, scope));
+                    a.bounds_guarded(*cond, &owns, body, |a| a.walk_stmt(body, scope));
                 });
             }
             _ => unreachable!("walk_loop takes a while, do-while or for"),
@@ -63,14 +68,34 @@ impl Analysis<'_> {
     /// lower half of the proof ([`super::bounds_lower`]): whether the
     /// counter is also provably non-negative here, which the elision
     /// does not need and the element width does.
-    pub(super) fn bounds_guarded(&mut self, cond: Option<ExprId>, inner: impl FnOnce(&mut Self)) {
+    pub(super) fn bounds_guarded(
+        &mut self,
+        cond: Option<ExprId>,
+        loop_owns: &dyn Fn(&str) -> bool,
+        body: &Stmt,
+        inner: impl FnOnce(&mut Self),
+    ) {
         let ast = self.ast;
-        let lower = cond.is_some_and(|c| self.lower_settled.contains(&c));
+        let settled = cond.is_some_and(|c| self.lower_settled.contains(&c));
         let pair = cond
             .and_then(|c| crate::ssa_lower_bounds_proven::guard_pair(ast, c))
-            .map(|(i, xs)| (i, xs, lower));
+            .map(|(i, xs)| {
+                let census = self.census();
+                let exempt = census.exempt(&i, &xs, loop_owns(&i));
+                GuardPair {
+                    i,
+                    xs,
+                    settled,
+                    exempt,
+                }
+            });
         if let Some(p) = pair.clone() {
             self.bounds_stack.push(p);
+        }
+        // a body that is one statement is a sequence of one: it gets
+        // the same eviction a statement of a block gets
+        if !matches!(body, Stmt::Block(_) | Stmt::Multi(_)) {
+            self.bounds_evict(body);
         }
         inner(self);
         if let Some(p) = pair {
@@ -78,17 +103,35 @@ impl Analysis<'_> {
         }
     }
 
-    /// Drop every pair this statement taints, before it is walked —
+    fn census(&self) -> &super::bounds_evict::Census {
+        self.bounds_census
+            .get_or_init(|| super::bounds_evict::Census::of(self.ast, self.expr_types))
+    }
+
+    /// Drop every pair this statement may break, before it is walked —
     /// the eviction is positional within a sequence, so a read after
-    /// the tainting statement is no longer admitted while one before
-    /// it still is.
+    /// the statement is no longer admitted while one before it still
+    /// is.
     pub(super) fn bounds_evict(&mut self, s: &Stmt) {
         if self.bounds_stack.is_empty() {
             return;
         }
-        let ast = self.ast;
-        self.bounds_stack
-            .retain(|(i, xs, _)| !crate::ssa_lower_bounds_proven::stmt_taints(ast, s, i, xs));
+        let (ast, types) = (self.ast, self.expr_types);
+        let census = self
+            .bounds_census
+            .get_or_init(|| super::bounds_evict::Census::of(ast, types));
+        self.bounds_stack.retain(|p| {
+            if p.exempt {
+                return !crate::ssa_lower_bounds_proven::stmt_taints(ast, s, &p.i, &p.xs);
+            }
+            let cx = super::bounds_evict::Ctx {
+                ast,
+                types,
+                i: &p.i,
+                xs: &p.xs,
+            };
+            census.stmt_inert(&cx, s)
+        });
     }
 
     /// Record `obj[index]` as proven when it is exactly the `xs[i]`
@@ -108,10 +151,10 @@ impl Analysis<'_> {
         };
         let mut both = false;
         let mut any = false;
-        for (pi, pxs, lower) in &self.bounds_stack {
-            if pi == i && pxs == xs {
+        for p in &self.bounds_stack {
+            if p.i == *i && p.xs == *xs {
                 any = true;
-                both |= *lower;
+                both |= p.settled;
             }
         }
         if any {
@@ -150,6 +193,20 @@ impl Analysis<'_> {
         };
         self.bounds_stack
             .iter()
-            .any(|(pi, pxs, lower)| *lower && pi == i && pxs == xs)
+            .any(|p| p.settled && p.i == *i && p.xs == *xs)
     }
+}
+
+/// One `i < xs.length` guard standing at the walk's current point.
+#[derive(Clone, PartialEq)]
+pub(super) struct GuardPair {
+    pub(super) i: String,
+    pub(super) xs: String,
+    /// The counter is also provably a non-negative integer
+    /// ([`super::bounds_lower`]): the read never goes out of bounds
+    /// at either end.
+    pub(super) settled: bool,
+    /// Only the statement text can break this pair
+    /// ([`super::bounds_evict`]).
+    pub(super) exempt: bool,
 }

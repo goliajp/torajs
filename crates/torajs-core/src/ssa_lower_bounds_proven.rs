@@ -24,7 +24,10 @@
 //!
 //! - `guard_pair` recognizes the `Ident(i) < Ident(xs).length`
 //!   condition, which a loop pushes around its body.
-//! - `stmt_taints` answers, per statement in a sequence: does this
+//! - `stmt_taints` is the textual half: it alone decides only for a
+//!   pair no other code can reach (`num_width::bounds_evict` says
+//!   which; every other pair also needs each statement inert). It
+//!   answers, per statement in a sequence: does this
 //!   subtree write `i` (assign / post-incr), rebind `xs`, or let
 //!   `xs` escape as a value (call argument, method receiver, store
 //!   — anything but an `xs[…]` read or `xs.length`)? A tainting
@@ -157,6 +160,10 @@ fn expr_taints(ast: &Ast, eid: ExprId, i: &str, xs: &str) -> bool {
                 Expr::Index { obj, index } => {
                     let obj_safe = matches!(ast.get_expr(*obj), Expr::Ident(n) if n == xs);
                     (!obj_safe && expr_taints(ast, *obj, i, xs)) || expr_taints(ast, *index, i, xs)
+                }
+                // `xs.length = n` truncates
+                Expr::Member { obj, .. } if matches!(ast.get_expr(*obj), Expr::Ident(n) if n == xs) => {
+                    true
                 }
                 _ => expr_taints(ast, *target, i, xs),
             };
