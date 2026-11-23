@@ -1,0 +1,25 @@
+[package]
+name = "torajs-msg"
+description = "Dependency-free no_std structured-clone messages for passing values between threads: a record format with a writer and a bounds-checked reader, reference-counted messages with a transfer table, and a multi-producer single-consumer inbox. Every allocation goes through a caller-supplied arena."
+keywords = ["structured-clone", "message-passing", "mpsc", "serialization", "no-std"]
+categories = ["concurrency", "encoding", "no-std"]
+license = "MIT OR Apache-2.0"
+rust-version = "1.88"
+version.workspace = true
+edition.workspace = true
+repository.workspace = true
+homepage.workspace = true
+authors.workspace = true
+publish = false
+
+[dependencies]
+
+[lints.rust]
+warnings = "deny"
+missing_docs = "deny"
+missing_debug_implementations = "deny"
+unsafe_op_in_unsafe_fn = "deny"
+
+[lints.clippy]
+all = { level = "deny", priority = -1 }
+undocumented_unsafe_blocks = "deny"

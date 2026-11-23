@@ -708,6 +708,10 @@ name = "torajs-modules"
 version = "0.1.0"
 
 [[package]]
+name = "torajs-msg"
+version = "0.1.0"
+
+[[package]]
 name = "torajs-mutex"
 version = "0.1.0"
 dependencies = [
