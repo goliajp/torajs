@@ -12,20 +12,16 @@
 //!   operands is exact (no rounding: |result| < |divisor|), and ±0
 //!   compare equal under every fcmp predicate, so the -0 that srem
 //!   cannot represent is unobservable here.
-//! * **Truncate (R2, tree-shaped since W3 chunk ②)** — `fptosi` over a
-//!   whole fadd / fsub / fmul / frem expression tree whose leaves all
-//!   peel to int form: the i64 sink already collapses -0 to 0, and
-//!   interior ±0 / rounding-past-2^53 differences are wrap-parity
-//!   with the pre-W3 int path (known debt, unchanged), so the float
-//!   detour computes the same i64. Every node retypes to its int op
-//!   in place (`fptosi(fadd(fmul(x̂,ŷ), fmul(ẑ,ŵ)))` → the add/mul
-//!   tree in i64) and the fptosi collapses to a Copy. This is the AOT
-//!   shape of V8's Truncation::Word64 propagating through kNumberAdd /
-//!   kNumberMultiply. The single-op shapes (frem / fmul / S8's
-//!   -0.0-LHS fsub for `-x` on a runtime int — the -0.0 constant
-//!   peels to 0 via `int_form`) are the depth-1 trees. fadd / fsub /
-//!   fmul qualify only under this sink — an fcmp would observe the
-//!   rounding the int form wraps (W3 C4).
+//! * **Truncate (R2)** — `fptosi` / `fptoint32` over a tree of frem
+//!   and negations (`fsub(±0.0, x̂)`) whose leaves all peel to int
+//!   form: the sink collapses -0 to 0, and both operations are exact
+//!   on integral operands, so the float detour computes the same
+//!   integer. Every node retypes to its int op in place and the sink
+//!   collapses to a Copy. fadd / fmul and a general fsub stay float:
+//!   past 2^53 they round, and the sink truncates the rounded value
+//!   (§6.1.6.1.4, §6.1.6.1.7, then §7.1.6), which integer arithmetic
+//!   would skip. Lowering already keeps them integer wherever the
+//!   result is bounded inside the exact window.
 //!
 //! An SRem recovery requires a PROVABLY non-zero divisor — a non-zero
 //! integral constant (srem runtime-0, ann-width §5.3 follow-up close).
@@ -87,14 +83,12 @@ fn int_form(op: &Operand, defs: &HashMap<ValueId, InstKind>) -> Option<Operand> 
     op_const_int(op).map(|c| Operand::ConstI64(c as i64))
 }
 
-/// Truncation propagation through a float-op tree (W3 chunk ② —
-/// the AOT shape of V8's Truncation::Word64 flowing through
-/// kNumberAdd / kNumberSubtract / kNumberMultiply): an entire
-/// fadd / fsub / fmul / frem expression tree rooted at an fptosi
-/// sink retypes to int ops when every leaf peels to int form.
-/// The i64 sink collapses ±0, and interior ±0 / rounding-past-2^53
-/// differences are wrap-parity with the pre-W3 int path (W4 /
-/// overflow known debt, unchanged). Every interior node must be
+/// Truncation propagation through an exact float-op tree: frem and
+/// negation `fsub(±0.0, x)` nodes rooted at a truncating sink retype
+/// to int ops when every leaf peels to int form. The sink collapses
+/// ±0, and neither op rounds on integral operands. fadd / fmul / a
+/// general fsub never join: they round past 2^53 and the truncation
+/// reads the rounded value. Every interior node must be
 /// single-def single-use (its only consumer is its tree parent or
 /// the sink); a leaf `sitofp` may stay multi-use — the peel doesn't
 /// disturb it and DCE only sweeps orphans. An frem divisor that is
@@ -114,17 +108,14 @@ fn collect_trunc_tree(
     if multi.contains(v) || uses.get(v).copied().unwrap_or(0) != 1 {
         return false;
     }
-    let Some(InstKind::BinOp(fop @ (BinOp::FAdd | BinOp::FSub | BinOp::FMul | BinOp::FRem), a, b)) =
-        defs.get(v)
-    else {
-        return false;
+    let iop = match defs.get(v) {
+        Some(InstKind::BinOp(BinOp::FRem, ..)) => BinOp::SRem,
+        // only the negation shape: `c - x` for any other c rounds
+        Some(InstKind::BinOp(BinOp::FSub, Operand::ConstF64(z), _)) if *z == 0.0 => BinOp::Sub,
+        _ => return false,
     };
-    let iop = match fop {
-        BinOp::FAdd => BinOp::Add,
-        BinOp::FSub => BinOp::Sub,
-        BinOp::FMul => BinOp::Mul,
-        BinOp::FRem => BinOp::SRem,
-        _ => unreachable!(),
+    let Some(InstKind::BinOp(_, a, b)) = defs.get(v) else {
+        return false;
     };
     let resolve =
         |op: &Operand, out: &mut HashMap<ValueId, (BinOp, Operand, Operand)>| -> Option<Operand> {
@@ -326,10 +317,7 @@ fn rewrite_blocks(func: &mut Function, plan: &NarrowPlan) {
         for mut inst in old_insts {
             if let Some(r) = inst.result
                 && let Some((iop, xi, yi)) = plan.narrow.get(&r)
-                && matches!(
-                    inst.kind,
-                    InstKind::BinOp(BinOp::FRem | BinOp::FMul | BinOp::FSub | BinOp::FAdd, _, _)
-                )
+                && matches!(inst.kind, InstKind::BinOp(BinOp::FRem | BinOp::FSub, _, _))
             {
                 inst.kind = InstKind::BinOp(*iop, *xi, *yi);
                 values[r.0 as usize].ty = Type::I64;
@@ -690,9 +678,9 @@ mod tests {
     }
 
     #[test]
-    fn fptosi_over_fmul_collapses_to_mul() {
-        // W3 C4 — `x * -1` floated by lowering, recovered at the i64
-        // sink.
+    fn fptosi_over_fmul_stays_float() {
+        // `x * -1` floated by lowering: an fmul rounds past 2^53, and
+        // the sink truncates the rounded product, so no int recovery.
         let mut f = func_with(
             vec![
                 inst(1, InstKind::SiToFp(v(0))),
@@ -703,14 +691,10 @@ mod tests {
             Terminator::Ret(Some(v(3))),
         );
         let stats = run(&mut f);
-        assert_eq!(stats.truncs_narrowed, 1);
+        assert_eq!(stats.truncs_narrowed, 0);
         assert!(matches!(
-            f.blocks[0].insts[0].kind,
-            InstKind::BinOp(
-                BinOp::Mul,
-                Operand::Value(ValueId(0)),
-                Operand::ConstI64(-1)
-            )
+            f.blocks[0].insts[1].kind,
+            InstKind::BinOp(BinOp::FMul, _, _)
         ));
     }
 
@@ -766,9 +750,8 @@ mod tests {
 
     #[test]
     fn fptosi_over_plain_fsub_collapses_to_sub() {
-        // chunk ② — an ordinary subtraction with an integral-const
-        // LHS narrows under the i64 sink (wrap-parity with the int
-        // path), not just S8's -0.0 negation marker.
+        // `0 - x` with a +0.0 LHS is the same exact negation as the
+        // -0.0 marker: it narrows under the truncating sink.
         let mut f = func_with(
             vec![
                 inst(1, InstKind::SiToFp(v(0))),
@@ -787,9 +770,29 @@ mod tests {
     }
 
     #[test]
-    fn fptosi_over_fop_tree_collapses_to_int_tree() {
-        // chunk ② — fptosi(fadd(fmul(â,b̂), fmul(ĉ,d̂))) retypes the
-        // whole tree: both fmuls → mul, the fadd → add, sink → Copy.
+    fn fptosi_over_const_minus_x_stays_float() {
+        // `1 - x` rounds when x lies near 2^53; only the ±0 LHS is exact.
+        let mut f = func_with(
+            vec![
+                inst(1, InstKind::SiToFp(v(0))),
+                inst(2, InstKind::BinOp(BinOp::FSub, cf(1.0), v(1))),
+                inst(3, InstKind::FpToSi(v(2))),
+            ],
+            4,
+            Terminator::Ret(Some(v(3))),
+        );
+        let stats = run(&mut f);
+        assert_eq!(stats.truncs_narrowed, 0);
+        assert!(matches!(
+            f.blocks[0].insts[1].kind,
+            InstKind::BinOp(BinOp::FSub, _, _)
+        ));
+    }
+
+    #[test]
+    fn fptosi_over_fop_tree_stays_float() {
+        // fptosi(fadd(fmul(â,b̂), fmul(ĉ,d̂))): the products and the sum
+        // may round past 2^53 before the truncation, so the tree stays.
         let mut f = func_with(
             vec![
                 inst(4, InstKind::SiToFp(v(0))),
@@ -805,54 +808,84 @@ mod tests {
             Terminator::Ret(Some(v(11))),
         );
         let stats = run(&mut f);
+        assert_eq!(stats.truncs_narrowed, 0);
+        assert_eq!(stats.dead_converts_removed, 0);
+        assert_eq!(f.blocks[0].insts.len(), 8);
+        assert!(matches!(
+            f.blocks[0].insts[6].kind,
+            InstKind::BinOp(BinOp::FAdd, _, _)
+        ));
+    }
+
+    #[test]
+    fn fptoint32_over_mul_add_stays_float() {
+        // `(s * 1103515245 + 12345) & m`: the product passes 2^53 and
+        // ToInt32 reads the rounded sum, so the tree keeps f64.
+        let mut f = func_with(
+            vec![
+                inst(1, InstKind::SiToFp(v(0))),
+                inst(2, InstKind::BinOp(BinOp::FMul, v(1), cf(1103515245.0))),
+                inst(3, InstKind::BinOp(BinOp::FAdd, v(2), cf(12345.0))),
+                inst(4, InstKind::FpToInt32(v(3))),
+            ],
+            5,
+            Terminator::Ret(Some(v(4))),
+        );
+        let stats = run(&mut f);
+        assert_eq!(stats.truncs_narrowed, 0);
+        let kinds: Vec<_> = f.blocks[0].insts.iter().map(|i| &i.kind).collect();
+        assert!(matches!(kinds[1], InstKind::BinOp(BinOp::FMul, _, _)));
+        assert!(matches!(kinds[2], InstKind::BinOp(BinOp::FAdd, _, _)));
+        assert!(matches!(kinds[3], InstKind::FpToInt32(_)));
+    }
+
+    #[test]
+    fn fptosi_over_neg_of_frem_collapses_to_int_tree() {
+        // fptosi(fsub(-0.0, frem(x̂, 7.0))): both nodes are exact, the
+        // whole tree retypes and the sink collapses.
+        let mut f = func_with(
+            vec![
+                inst(1, InstKind::SiToFp(v(0))),
+                inst(2, InstKind::BinOp(BinOp::FRem, v(1), cf(7.0))),
+                inst(3, InstKind::BinOp(BinOp::FSub, cf(-0.0), v(2))),
+                inst(4, InstKind::FpToSi(v(3))),
+            ],
+            5,
+            Terminator::Ret(Some(v(4))),
+        );
+        let stats = run(&mut f);
         assert_eq!(stats.truncs_narrowed, 1);
-        assert_eq!(stats.tree_interior_narrowed, 2);
-        assert_eq!(stats.dead_converts_removed, 4);
-        // orphaned sitofps swept; the three binops retyped in place.
+        assert_eq!(stats.tree_interior_narrowed, 1);
         let kinds: Vec<_> = f.blocks[0].insts.iter().map(|i| &i.kind).collect();
         assert!(matches!(
             kinds[0],
             InstKind::BinOp(
-                BinOp::Mul,
+                BinOp::SRem,
                 Operand::Value(ValueId(0)),
-                Operand::Value(ValueId(1))
+                Operand::ConstI64(7)
             )
         ));
         assert!(matches!(
             kinds[1],
-            InstKind::BinOp(
-                BinOp::Mul,
-                Operand::Value(ValueId(2)),
-                Operand::Value(ValueId(3))
-            )
+            InstKind::BinOp(BinOp::Sub, Operand::ConstI64(0), Operand::Value(ValueId(2)))
         ));
         assert!(matches!(
             kinds[2],
-            InstKind::BinOp(
-                BinOp::Add,
-                Operand::Value(ValueId(8)),
-                Operand::Value(ValueId(9))
-            )
-        ));
-        assert!(matches!(
-            kinds[3],
-            InstKind::Copy(Type::I64, Operand::Value(ValueId(10)))
+            InstKind::Copy(Type::I64, Operand::Value(ValueId(3)))
         ));
     }
 
     #[test]
     fn tree_with_multi_use_interior_stays_float() {
-        // chunk ② — an interior node consumed outside the tree keeps
-        // the whole tree float (retyping it would break the other
-        // f64 consumer).
+        // an interior node consumed outside the tree keeps the whole
+        // tree float (retyping it would break the other f64 consumer).
         let mut f = func_with(
             vec![
                 inst(2, InstKind::SiToFp(v(0))),
-                inst(3, InstKind::SiToFp(v(1))),
-                inst(4, InstKind::BinOp(BinOp::FMul, v(2), v(3))),
-                inst(5, InstKind::BinOp(BinOp::FAdd, v(4), cf(1.0))),
+                inst(4, InstKind::BinOp(BinOp::FRem, v(2), cf(7.0))),
+                inst(5, InstKind::BinOp(BinOp::FSub, cf(-0.0), v(4))),
                 inst(6, InstKind::FpToSi(v(5))),
-                // second consumer of the fmul result
+                // second consumer of the frem result
                 inst(7, InstKind::BinOp(BinOp::FAdd, v(4), cf(2.0))),
             ],
             8,
@@ -861,21 +894,20 @@ mod tests {
         let stats = run(&mut f);
         assert_eq!(stats.truncs_narrowed, 0);
         assert!(matches!(
-            f.blocks[0].insts[2].kind,
-            InstKind::BinOp(BinOp::FMul, _, _)
+            f.blocks[0].insts[1].kind,
+            InstKind::BinOp(BinOp::FRem, _, _)
         ));
     }
 
     #[test]
     fn tree_with_const_zero_frem_divisor_stays_float() {
-        // chunk ② — a const-0 frem divisor anywhere in the tree
-        // rejects the whole tree (frem → NaN is the JS answer; srem
-        // would be UB).
+        // a const-0 frem divisor anywhere in the tree rejects the
+        // whole tree (frem → NaN is the JS answer; srem would be UB).
         let mut f = func_with(
             vec![
                 inst(1, InstKind::SiToFp(v(0))),
                 inst(2, InstKind::BinOp(BinOp::FRem, v(1), cf(0.0))),
-                inst(3, InstKind::BinOp(BinOp::FAdd, v(2), cf(1.0))),
+                inst(3, InstKind::BinOp(BinOp::FSub, cf(-0.0), v(2))),
                 inst(4, InstKind::FpToSi(v(3))),
             ],
             5,

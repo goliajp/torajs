@@ -41,6 +41,7 @@ pub(crate) use pad::{pad_trailing_undef, pad_undef_tail};
 use crate::ast::ExprId;
 use crate::ssa::{BinOp, FuncId, InstKind, Operand, Type};
 use crate::ssa_lower::LowerCtx;
+use crate::ssa_lower_binop::trunc;
 use crate::ssa_lower_call_terminal_coerce::coerce_args;
 use crate::ssa_lower_call_terminal_headless::{
     factory_relay_argv, headless_slots, insert_headless_slots, pack_headless_argv,
@@ -77,6 +78,8 @@ pub(crate) fn emit(
     let mut arg_toks: Vec<usize> = Vec::new();
     let user = crate::ssa_lower::call_hold::user_callee(ctx, target);
     let mut holds = crate::ssa_lower::call_hold::Holds::default();
+    // ToInt32 / ToUint32 is all `Math.imul` / `Math.clz32` read of an argument
+    let trunc_args = ctx.math_int32_arity(target).is_some();
     let mut argv: Vec<Operand> = args
         .iter()
         .enumerate()
@@ -129,7 +132,7 @@ pub(crate) fn emit(
                         *a,
                     );
                 }
-                let v = ctx.lower_expr(*a);
+                let v = trunc::operand(ctx, trunc_args, *a, |ctx| ctx.lower_expr(*a));
                 ctx.let_declared_obj_layout = None;
                 v
             };

@@ -81,8 +81,9 @@ pub(crate) fn lower(ctx: &mut LowerCtx, op: AstBinOp, a: Operand, b: Operand) ->
     // `-` / `*` / `/` / `%` deliberately do NOT come here: ToNumeric
     // has no answer but a number, so they keep the static f64 lane in
     // `coerce_object_operands` below.
+    let trunc = std::mem::take(&mut ctx.binop.trunc_consumed);
     let (a, b, held) = box_object_operands_for_any_lane(ctx, op, a, b);
-    let v = lower_after_box(ctx, op, a, b);
+    let v = lower_after_box(ctx, op, a, b, trunc);
     // a string view's box is the kernel's to read, not to keep
     for h in held.into_iter().flatten() {
         ctx.release_read_box(h);
@@ -90,7 +91,13 @@ pub(crate) fn lower(ctx: &mut LowerCtx, op: AstBinOp, a: Operand, b: Operand) ->
     v
 }
 
-fn lower_after_box(ctx: &mut LowerCtx, op: AstBinOp, a: Operand, b: Operand) -> Operand {
+fn lower_after_box(
+    ctx: &mut LowerCtx,
+    op: AstBinOp,
+    a: Operand,
+    b: Operand,
+    trunc: bool,
+) -> Operand {
     if let Some(v) = crate::ssa_lower_binop_inner_any_arith::try_lower(ctx, op, a, b) {
         return v;
     }
@@ -160,10 +167,11 @@ fn lower_after_box(ctx: &mut LowerCtx, op: AstBinOp, a: Operand, b: Operand) -> 
     // that miss the zero×negative pattern and a square a compare
     // reads (`ssa_lower_binop::square`); everything else — non-positive
     // constant cofactor (`x * -1`, `0 * x`) and variable×variable
-    // (S9, runtime zero × runtime negative) — floats. The
-    // frem_narrow trunc-tree recovery (chunk ②) pulls the
-    // -0-insensitive i64-sink shapes back to int.
+    // (S9, runtime zero × runtime negative) — floats. A product whose
+    // value is only truncated cannot show its -0 and keeps the int path
+    // (`ssa_lower_binop::trunc`).
     let mul_minus_zero_risk = matches!(op, AstBinOp::Mul)
+        && !trunc
         && match (&a, &b) {
             (Operand::ConstI64(x), Operand::ConstI64(y)) => {
                 (*x == 0 && *y < 0) || (*x < 0 && *y == 0)
