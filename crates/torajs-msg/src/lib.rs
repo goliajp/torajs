@@ -16,6 +16,7 @@
 //! | [`Writer`] | writes records into arena memory, growing by doubling |
 //! | [`Reader`] | reads records back, checking every length and index |
 //! | [`MessageWriter`], [`Message`] | a reference-counted message: records plus a transfer table of copied bytes, shared blocks and channel ends, let go of through [`Release`] |
+//! | [`Inbox`] | a multi-producer single-consumer queue of messages, closed only by its consumer |
 //!
 //! # Example
 //!
@@ -54,6 +55,7 @@
 mod arena;
 mod buf;
 mod entry;
+mod inbox;
 mod message;
 mod read;
 pub mod record;
@@ -61,6 +63,7 @@ mod write;
 
 pub use arena::{AllocError, Arena};
 pub use entry::{Entry, Release};
+pub use inbox::{Inbox, Undelivered, UndeliveredReason};
 pub use message::{Message, MessageWriter};
 pub use read::{ReadError, Reader};
 pub use record::Record;
