@@ -9,19 +9,18 @@
 //! the comparator), writes them back from index 0 and deletes the
 //! rest — so the holes all end up at the tail.
 //!
-//! This kernel does exactly that on the raw slots: take the marks,
-//! sort a copy of the present words through the any-receiver
-//! comparator (which reboxes per the cell's element kind), then write
-//! the sorted words from index 0 and the hole words after them (every
-//! word keeps its one owner, so no refcount moves) and mark the tail.
-//! A comparator that throws leaves the array as it was — the spec
-//! throws before its first Set — with the marks put back. A typed cell
-//! holds no accessor index (`define_index_accessor` refuses one), so
-//! nothing here can run user code but the comparator.
+//! This kernel does exactly that through the sort list
+//! ([`crate::sort_list`]): the present elements are read into a list
+//! the comparator cannot reach, the list is sorted through the
+//! any-receiver comparator (which reboxes per the cell's element
+//! kind), then written back from index 0 and the rest deleted. A
+//! comparator that throws leaves the array as it left it — the spec
+//! throws before its first Set. A typed cell holds no accessor index
+//! (`define_index_accessor` refuses one).
 
 use core::ffi::c_void;
 
-use crate::layout::{ARR_HEAD_OFF, ARR_LEN_OFF, arr_data};
+use crate::layout::{ARR_LEN_OFF, arr_data};
 
 /// Sort a typed `arr` whose holes are marked. The caller has run the
 /// frozen guard and marked the cell's element kind; `(cb_env,
@@ -39,35 +38,24 @@ pub unsafe extern "C" fn __torajs_arr_sort_typed_holes(
 ) {
     unsafe {
         let len = *(arr.add(ARR_LEN_OFF) as *const u64);
-        let holes = crate::define_hole::take_holes(arr.cast(), 0, len);
-        let head = *(arr.add(ARR_HEAD_OFF) as *const u32) as usize;
-        let slots = arr_data(arr).add(head * 8) as *mut u64;
-        let mut words: Vec<u64> = Vec::with_capacity(len as usize);
-        let mut tail: Vec<u64> = Vec::with_capacity(holes.len());
-        let mut next_hole = holes.iter().peekable();
-        for i in 0..len {
-            let w = *slots.add(i as usize);
-            if next_hole.next_if_eq(&&i).is_some() {
-                tail.push(w);
-            } else {
-                words.push(w);
-            }
-        }
-        let present = words.len();
-        crate::sort::any_sort_slots(arr, words.as_mut_ptr(), present, cb_env, cb_entry, has_cb);
-        if __torajs_throw_check() != 0 {
-            for h in holes {
-                crate::define_hole::mark_hole_range(arr.cast(), h, h + 1);
-            }
+        let list = crate::sort_list::__torajs_arr_sort_stage(arr);
+        if list.is_null() {
             return;
         }
-        words.extend(tail);
-        core::ptr::copy_nonoverlapping(words.as_ptr(), slots, len as usize);
-        crate::define_hole::mark_hole_range(arr.cast(), present as u64, len);
+        let present = *(list.add(ARR_LEN_OFF) as *const u64) as usize;
+        let slots = arr_data(list) as *mut u64;
+        crate::sort::any_sort_slots(list, slots, present, cb_env, cb_entry, has_cb);
+        if __torajs_throw_check() != 0 {
+            __torajs_value_drop_heap(list.cast());
+            return;
+        }
+        crate::sort_list::__torajs_arr_sort_write_back(arr, list, len as i64);
     }
 }
 
 unsafe extern "C" {
     /// torajs-throw — pending-throw probe (the comparator's).
     fn __torajs_throw_check() -> i64;
+    /// Cross-tier — universal NaN-box-safe heap dropper.
+    fn __torajs_value_drop_heap(p: *mut c_void);
 }

@@ -2203,6 +2203,7 @@ mod tests {
         __torajs_arr_any_slice_keep_holes,
         __torajs_arr_any_some,
         __torajs_arr_any_sort,
+        __torajs_arr_any_sort_listed,
         __torajs_arr_any_splice,
         __torajs_arr_any_to_reversed,
         __torajs_arr_any_unshift,

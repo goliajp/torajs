@@ -249,6 +249,8 @@ __torajs_arr_slice
 __torajs_arr_slice_keep_holes
 __torajs_arr_sort_cb
 __torajs_arr_sort_exotic
+__torajs_arr_sort_stage
+__torajs_arr_sort_write_back
 __torajs_arr_species_guard
 __torajs_arr_splice
 __torajs_arr_splice_items
