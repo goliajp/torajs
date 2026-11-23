@@ -1,12 +1,14 @@
 //! The in-process link of a program reaching a name only an overlay of
 //! the runtime image defines sends the program to a spawned run; a
-//! name no image defines stays a link error.
+//! name no image defines stays a link error. A declaration of such a
+//! name sends it there before any link.
 
-use super::needs_overlay;
+use super::{needs_overlay, references_overlay_only};
 use crate::rtlinked::RTLINKED_IMAGE;
 use torajs_codegen::CompiledFunction;
 use torajs_codegen::frame::FrameLayout;
 use torajs_codegen::reloc::{CallTarget, Reloc, RelocKind};
+use torajs_core::ssa::{Function, Module, Terminator, Type};
 use torajs_link::format::{MachO, ObjectFormat};
 use torajs_link::link_config::LinkConfig;
 use torajs_link::rtlinked_format::RtLinkedImage;
@@ -37,12 +39,12 @@ fn calls(name: &str, callees: &[&str]) -> CompiledFunction {
     }
 }
 
-/// The overlay of an image defining [`OPTIONAL`] over an empty one.
-fn overlay() -> Vec<u8> {
-    let data = torajs_obj::write_object(&[calls(OPTIONAL, &[])]);
+/// An archive of one member, `member`, defining `sym`.
+fn archive(member: &str, sym: &str) -> Vec<u8> {
+    let data = torajs_obj::write_object(&[calls(sym, &[])]);
     let mut archive = AR_MAGIC.to_vec();
     let mut header = [b' '; AR_HEADER_SIZE];
-    header[..5].copy_from_slice(b"opt.o");
+    header[..member.len()].copy_from_slice(member.as_bytes());
     header[16] = b'0';
     let size = data.len().to_string();
     header[48..48 + size.len()].copy_from_slice(size.as_bytes());
@@ -52,7 +54,13 @@ fn overlay() -> Vec<u8> {
     if !data.len().is_multiple_of(2) {
         archive.push(0);
     }
-    build_overlay(&build(&[]).unwrap(), &build(&[&archive]).unwrap()).unwrap()
+    archive
+}
+
+/// The overlay of an image defining [`OPTIONAL`] over an empty one.
+fn overlay() -> Vec<u8> {
+    let opt = archive("opt.o", OPTIONAL);
+    build_overlay(&build(&[]).unwrap(), &build(&[&opt]).unwrap()).unwrap()
 }
 
 /// The in-process link of `_main` calling `callee`.
@@ -98,5 +106,47 @@ fn only_a_name_an_overlay_defines_sends_the_program_to_a_spawned_run() {
     assert!(!needs_overlay(
         &ProgramLinkError::BelowImageBase(0),
         &overlays
+    ));
+}
+
+const DEFAULT: &str = "___torajs_default_probe";
+
+fn declared(names: &[&str]) -> Module {
+    Module {
+        funcs: names
+            .iter()
+            .map(|n| Function::new(*n, Type::Void))
+            .collect(),
+        ..Module::default()
+    }
+}
+
+#[test]
+fn only_a_declared_name_an_optional_archive_owns_sends_the_program_early() {
+    let def = archive("def.o", DEFAULT);
+    let opt = archive("opt.o", OPTIONAL);
+    let default = build(&[&def]).unwrap();
+    let overlay = build_overlay(&default, &build(&[&def, &opt]).unwrap()).unwrap();
+    let overlays: [&[u8]; 1] = [&overlay];
+    let early = |m: &Module| references_overlay_only(m, &default, &overlays);
+    // the module names the C symbols without the Mach-O underscore
+    let optional = &OPTIONAL[1..];
+    assert!(early(&declared(&["__torajs_default_probe", optional])));
+    assert!(!early(&declared(&["__torajs_default_probe"])));
+    assert!(!early(&declared(&["__torajs_defined_nowhere"])));
+    assert!(!early(&declared(&[])));
+    // a function the program defines is no reference, whatever its name
+    let mut own = Function::new(optional, Type::Void);
+    let b = own.add_block();
+    own.set_term(b, Terminator::Ret(None));
+    assert!(!early(&Module {
+        funcs: vec![own],
+        ..Module::default()
+    }));
+    // no overlay: nothing is sent
+    assert!(!references_overlay_only(
+        &declared(&[optional]),
+        &default,
+        &[]
     ));
 }
