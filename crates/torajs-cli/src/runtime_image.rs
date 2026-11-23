@@ -124,4 +124,44 @@ mod tests {
             );
         }
     }
+
+    // a missing name is reported as an optional library's feature by its
+    // prefix alone, so each optional archive's `___torajs_` names must
+    // carry its own row's prefix and no default archive's may carry any
+    #[test]
+    fn each_optional_archive_owns_the_names_with_its_prefix() {
+        use torajs_runtime_image::OPTIONAL_FEATURES;
+        let n_default = Image::parse(TORAJS_RUNTIME_IMAGE).unwrap().archive_count();
+        let whole = parse_overlay(TORAJS_RUNTIME_OVERLAYS[0]).unwrap().index();
+        assert_eq!(whole.archive_count(), n_default + OPTIONAL_FEATURES.len());
+        let prefixed = |name: &str, prefix: &str| {
+            name.strip_prefix('_')
+                .is_some_and(|c| c.starts_with(prefix))
+        };
+        for sym in whole.symbols() {
+            if let Some(row) = sym.archive_idx.checked_sub(n_default) {
+                if sym.name.starts_with("___torajs_") {
+                    let prefix = OPTIONAL_FEATURES[row].0;
+                    assert!(prefixed(sym.name, prefix), "{} not {prefix}", sym.name);
+                }
+            } else {
+                let hit = OPTIONAL_FEATURES
+                    .iter()
+                    .find(|(p, _)| prefixed(sym.name, p));
+                assert!(
+                    hit.is_none(),
+                    "{} of a default archive is {hit:?}",
+                    sym.name
+                );
+            }
+        }
+        let flate = OPTIONAL_FEATURES
+            .iter()
+            .position(|(p, _)| *p == "__torajs_flate_")
+            .expect("a flate row");
+        for name in KERNELS {
+            let sym = (whole.symbols()).find(|s| s.name == name).unwrap();
+            assert_eq!(sym.archive_idx, n_default + flate, "{name}");
+        }
+    }
 }

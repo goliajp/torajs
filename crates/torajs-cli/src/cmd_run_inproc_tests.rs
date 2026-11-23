@@ -5,63 +5,15 @@
 
 use super::{needs_overlay, references_overlay_only};
 use crate::rtlinked::RTLINKED_IMAGE;
-use torajs_codegen::CompiledFunction;
-use torajs_codegen::frame::FrameLayout;
-use torajs_codegen::reloc::{CallTarget, Reloc, RelocKind};
+use crate::test_probe_archive::{archive, calls, overlay_defining};
 use torajs_core::ssa::{Function, Module, Terminator, Type};
 use torajs_link::format::{MachO, ObjectFormat};
 use torajs_link::link_config::LinkConfig;
 use torajs_link::rtlinked_format::RtLinkedImage;
 use torajs_link::rtlinked_program::{ProgramLinkError, link_program_for_image};
-use torajs_rtimage::archive::{AR_HEADER_SIZE, AR_MAGIC};
 use torajs_rtimage::image::{build, build_overlay};
 
 const OPTIONAL: &str = "___torajs_optional_probe";
-
-/// `name`: one `bl` to each of `callees`, then `ret`.
-fn calls(name: &str, callees: &[&str]) -> CompiledFunction {
-    let relocs = (callees.iter().enumerate())
-        .map(|(i, c)| Reloc {
-            byte_offset: 4 * i as u32,
-            kind: RelocKind::CallSite {
-                target: CallTarget::Extern((*c).into()),
-            },
-        })
-        .collect();
-    let mut bytes = [0x00, 0x00, 0x00, 0x94].repeat(callees.len());
-    bytes.extend_from_slice(&[0xC0, 0x03, 0x5F, 0xD6]);
-    CompiledFunction {
-        name: name.into(),
-        bytes,
-        relocs,
-        frame: FrameLayout::leaf_no_spill(),
-        exported: false,
-    }
-}
-
-/// An archive of one member, `member`, defining `sym`.
-fn archive(member: &str, sym: &str) -> Vec<u8> {
-    let data = torajs_obj::write_object(&[calls(sym, &[])]);
-    let mut archive = AR_MAGIC.to_vec();
-    let mut header = [b' '; AR_HEADER_SIZE];
-    header[..member.len()].copy_from_slice(member.as_bytes());
-    header[16] = b'0';
-    let size = data.len().to_string();
-    header[48..48 + size.len()].copy_from_slice(size.as_bytes());
-    header[58..60].copy_from_slice(b"`\n");
-    archive.extend_from_slice(&header);
-    archive.extend_from_slice(&data);
-    if !data.len().is_multiple_of(2) {
-        archive.push(0);
-    }
-    archive
-}
-
-/// The overlay of an image defining [`OPTIONAL`] over an empty one.
-fn overlay() -> Vec<u8> {
-    let opt = archive("opt.o", OPTIONAL);
-    build_overlay(&build(&[]).unwrap(), &build(&[&opt]).unwrap()).unwrap()
-}
 
 /// The in-process link of `_main` calling `callee`.
 fn link_calling(callee: &str) -> ProgramLinkError {
@@ -95,7 +47,7 @@ fn link_calling(callee: &str) -> ProgramLinkError {
 
 #[test]
 fn only_a_name_an_overlay_defines_sends_the_program_to_a_spawned_run() {
-    let overlay = overlay();
+    let overlay = overlay_defining(OPTIONAL);
     let overlays: [&[u8]; 1] = [&overlay];
     let optional = link_calling(OPTIONAL);
     assert!(needs_overlay(&optional, &overlays), "{optional:?}");
