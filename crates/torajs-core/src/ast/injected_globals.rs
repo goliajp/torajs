@@ -34,7 +34,7 @@ const GLOBAL: &str = "globalThis";
 /// Injects each name the module doc lists for a program that reads it.
 /// Runs on every build, so the entry is one arena scan that allocates
 /// nothing; a program that spells none of the names goes no further.
-pub fn inject_web_globals(ast: &mut Ast) {
+pub fn inject_web_globals(ast: &mut Ast, types: super::StreamTypeNames) {
     use text_codec::{DECODER, ENCODER};
     let (mut crypto, mut dom, mut url, mut params) = (false, false, false, false);
     let mut subtle_parts = 0u8;
@@ -154,8 +154,8 @@ pub fn inject_web_globals(ast: &mut Ast) {
         blob |= blobs;
         headers = true;
     }
-    if streams {
-        platform.extend(inject_streams::inject(ast, signal));
+    if streams || types.any() {
+        platform.extend(inject_streams::inject(ast, signal, types));
     }
     if let Some(class) = pattern.then(|| inject_url_pattern::inject(ast)).flatten() {
         platform.push(class);
@@ -448,8 +448,9 @@ mod tests {
             "const c = { cryptoKey: 1 };\nconsole.log(c.cryptoKey, \"crypto\");\n",
         ] {
             let mut ast = parsed(src);
+            let types = crate::ast::resolve_type_decls(&mut ast).expect("type decls");
             let before = format!("{ast:?}");
-            inject_web_globals(&mut ast);
+            inject_web_globals(&mut ast, types);
             assert_eq!(format!("{ast:?}"), before, "{src}");
         }
     }
@@ -457,8 +458,9 @@ mod tests {
     /// The injected source declares `name` on the global object.
     fn declared(src: &str, name: &str) -> bool {
         let mut ast = parsed(src);
+        let types = crate::ast::resolve_type_decls(&mut ast).expect("type decls");
         let before = ast.exprs.len();
-        inject_web_globals(&mut ast);
+        inject_web_globals(&mut ast, types);
         (ast.exprs[before..].iter()).any(|e| matches!(e, crate::ast::Expr::String(s) if *s == name))
             && (ast.exprs[before..].iter())
                 .any(|e| matches!(e, crate::ast::Expr::Ident(n) if n == super::DECLARE))
@@ -475,7 +477,8 @@ mod tests {
     #[test]
     fn a_read_of_crypto_brings_both() {
         let mut ast = parsed("console.log(typeof crypto);\n");
-        inject_web_globals(&mut ast);
+        let types = crate::ast::resolve_type_decls(&mut ast).expect("type decls");
+        inject_web_globals(&mut ast, types);
         assert!(crate::ast::toplevel_binds(&ast, "crypto"));
         assert!(crate::ast::toplevel_binds(&ast, "DOMException"));
     }
@@ -492,7 +495,8 @@ mod tests {
             ("console.log(typeof crypto[\"subtle\"]);\n", true),
         ] {
             let mut ast = parsed(src);
-            inject_web_globals(&mut ast);
+            let types = crate::ast::resolve_type_decls(&mut ast).expect("type decls");
+            inject_web_globals(&mut ast, types);
             assert!(crate::ast::toplevel_binds(&ast, "crypto"), "{src}");
             assert_eq!(
                 crate::ast::toplevel_binds(&ast, "__SubtleCrypto"),
@@ -523,7 +527,8 @@ mod tests {
             ),
         ] {
             let mut ast = parsed(src);
-            inject_web_globals(&mut ast);
+            let types = crate::ast::resolve_type_decls(&mut ast).expect("type decls");
+            inject_web_globals(&mut ast, types);
             assert!(crate::ast::toplevel_binds(&ast, "crypto"), "{src}");
             assert_eq!(
                 crate::ast::toplevel_binds(&ast, "__CryptoKey"),
@@ -555,7 +560,8 @@ mod tests {
             ),
         ] {
             let mut ast = parsed(src);
-            inject_web_globals(&mut ast);
+            let types = crate::ast::resolve_type_decls(&mut ast).expect("type decls");
+            inject_web_globals(&mut ast, types);
             assert_eq!(
                 crate::ast::toplevel_binds(&ast, "__subtle_hmac"),
                 want,
@@ -567,7 +573,8 @@ mod tests {
     /// The right-hand class names of every `instanceof` after injection.
     fn instanceof_classes(src: &str) -> Vec<String> {
         let mut ast = parsed(src);
-        inject_web_globals(&mut ast);
+        let types = crate::ast::resolve_type_decls(&mut ast).expect("type decls");
+        inject_web_globals(&mut ast, types);
         let mut seen: Vec<String> = (ast.exprs.iter())
             .filter_map(|e| match e {
                 crate::ast::Expr::InstanceOf { rhs, .. } => match ast.get_expr(*rhs) {

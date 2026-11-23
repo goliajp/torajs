@@ -28,9 +28,10 @@ pub(super) fn parse_check(src: &str) -> ParseOutcome {
     };
     a.source = src.to_string();
     a.warm_newline_cache();
-    if let Err(e) = ast::resolve_type_decls(&mut a) {
-        return ParseOutcome::Error(format!("parse: {e}"));
-    }
+    let types = match ast::resolve_type_decls(&mut a) {
+        Ok(t) => t,
+        Err(e) => return ParseOutcome::Error(format!("parse: {e}")),
+    };
     ast::split_param_scope(&mut a);
     ast::rewrite_self_reads(&mut a);
     ast::rename_builtin_shadows(&mut a);
@@ -40,7 +41,7 @@ pub(super) fn parse_check(src: &str) -> ParseOutcome {
     ast::inject_disposable_stack(&mut a);
     ast::inject_array_from_async(&mut a);
     ast::inject_promise_finally(&mut a);
-    ast::inject_web_globals(&mut a);
+    ast::inject_web_globals(&mut a, types);
     ast::inject_process(&mut a);
     ast::inject_builtin_classes(&mut a);
     ast::rewrite_class_expr_self_names(&mut a);
@@ -81,4 +82,19 @@ fn looks_like_unfinished(err: &str) -> bool {
         || needle.contains("expected `;`")
         || needle.contains("expected expression")
         || needle.contains("got eof")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{ParseOutcome, parse_check};
+
+    #[test]
+    fn a_stream_class_named_only_in_a_type_position_checks() {
+        let src = "let t: TransformStream | null = null;\nconsole.log(t === null);\n";
+        match parse_check(src) {
+            ParseOutcome::Ok => {}
+            ParseOutcome::Incomplete => panic!("incomplete"),
+            ParseOutcome::Error(e) => panic!("{e}"),
+        }
+    }
 }

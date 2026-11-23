@@ -213,7 +213,8 @@ mod tests {
     fn injected(src: &str) -> crate::ast::Ast {
         let tokens = lexer::tokenize(src).expect("lexes");
         let mut ast = parser::parse(src, &tokens).expect("parses");
-        crate::ast::injected_globals::inject_web_globals(&mut ast);
+        let types = crate::ast::resolve_type_decls(&mut ast).expect("type decls");
+        crate::ast::injected_globals::inject_web_globals(&mut ast, types);
         ast
     }
 

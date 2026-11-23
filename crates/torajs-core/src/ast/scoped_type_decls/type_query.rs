@@ -35,6 +35,7 @@ use std::rc::Rc;
 
 use collect::{Collect, Kind};
 
+use super::stream_names::StreamTypeNames;
 use crate::ast::scalar_alias_spell::inline_ann;
 use crate::ast::type_ann::kw;
 use crate::ast::{Expr, Param, Stmt};
@@ -60,7 +61,14 @@ struct Frame {
 pub(super) struct Values {
     frame: Option<Rc<Frame>>,
     tracking: bool,
-    seen: Rc<Cell<bool>>,
+    seen: Rc<Seen>,
+}
+
+/// What one walk has met, shared by every scope of it.
+#[derive(Default)]
+struct Seen {
+    query: Cell<bool>,
+    streams: Cell<StreamTypeNames>,
 }
 
 impl Values {
@@ -77,7 +85,19 @@ impl Values {
 
     /// Whether the untracked walk met a query.
     pub(super) fn seen(&self) -> bool {
-        self.seen.get()
+        self.seen.query.get()
+    }
+
+    /// The stream class names the walk's annotations have spelled.
+    pub(super) fn streams(&self) -> StreamTypeNames {
+        self.seen.streams.get()
+    }
+
+    pub(super) fn note_streams(&self, names: StreamTypeNames) {
+        if names.any() {
+            let s = &self.seen.streams;
+            s.set(s.get().with(names));
+        }
     }
 
     fn push(&self, vars: HashMap<String, Value>) -> Values {
@@ -223,7 +243,7 @@ impl Values {
             return true;
         }
         if !self.tracking {
-            self.seen.set(true);
+            self.seen.query.set(true);
             return true;
         }
         let mut ok = true;

@@ -25,9 +25,10 @@ fn abort_on_request(ast: &Ast) {
 /// stop it, each worded as a diagnostic.
 pub(crate) fn desugar_for_check(ast: &mut Ast) -> Result<(), Vec<String>> {
     abort_on_request(ast);
-    if let Err(e) = ast::resolve_type_decls(ast) {
-        return Err(vec![format!("parse error: {e}")]);
-    }
+    let types = match ast::resolve_type_decls(ast) {
+        Ok(t) => t,
+        Err(e) => return Err(vec![format!("parse error: {e}")]),
+    };
     // Block/CaseBlock redeclaration early errors on the raw AST.
     ast::early_redecl_errors(ast);
     ast::dedupe_fn_decls(ast);
@@ -46,7 +47,7 @@ pub(crate) fn desugar_for_check(ast: &mut Ast) -> Result<(), Vec<String>> {
     ast::inject_disposable_stack(ast);
     ast::inject_array_from_async(ast);
     ast::inject_promise_finally(ast);
-    ast::inject_web_globals(ast);
+    ast::inject_web_globals(ast, types);
     ast::inject_process(ast);
     ast::hoist_gen_fn_exprs(ast);
     ast::desugar_async_nested_fns(ast);
