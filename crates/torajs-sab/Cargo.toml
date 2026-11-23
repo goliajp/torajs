@@ -1,0 +1,28 @@
+[package]
+name = "torajs-sab"
+description = "SharedArrayBuffer cells of torajs programs: a heap cell holding one count of a torajs-shared-mem shared data block, with its length, growth and slice kernels."
+keywords = ["torajs", "sharedarraybuffer", "runtime"]
+categories = ["concurrency"]
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+authors.workspace = true
+publish = false
+
+[lints]
+workspace = true
+
+# Its own archive, so a program that never makes a SharedArrayBuffer
+# links none of it and none of torajs-shared-mem.
+[lib]
+crate-type = ["rlib", "staticlib"]
+
+[dependencies]
+# the heap tag of the cell
+torajs-abi = { path = "../torajs-abi" }
+# the cell's reference count
+torajs-rc = { path = "../torajs-rc" }
+# the shared data block the cell holds
+torajs-shared-mem = { path = "../torajs-shared-mem" }

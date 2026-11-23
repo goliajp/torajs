@@ -26,3 +26,5 @@ and `Color` in particular may gain variants.
   holds for `undefined`.
 - `closure`, `obj`, `wrapper`: field offsets of the closure, object and
   primitive wrapper cells.
+- `tag::TAG_SHARED_ARRAY_BUFFER`: the heap tag `35` of a
+  SharedArrayBuffer cell, reserved ahead of its `Tag` variant.

@@ -45,25 +45,8 @@ pub(super) fn inject(
     if !public && !walk {
         return false;
     }
-    use super::structured_clone_src as sc;
     let (regexp, string_object) = makes(ast, program_exprs);
-    let tests: String = platform
-        .iter()
-        .map(|c| format!(" ||\n    v instanceof {c}"))
-        .collect();
-    let src = [
-        (sc::SRC.replace("$PLATFORM", &tests))
-            .replace("$COPY", copy)
-            .as_str(),
-        if public { sc::PUBLIC } else { "" },
-        if regexp { sc::REGEXP } else { sc::REGEXP_NONE },
-        if string_object {
-            sc::STRING_OBJECT
-        } else {
-            sc::STRING_OBJECT_NONE
-        },
-    ]
-    .concat();
+    let src = source(platform, copy, public, regexp, string_object);
     let src = if public {
         super::with_global_property(ast, &src, NAME)
     } else {
@@ -71,6 +54,40 @@ pub(super) fn inject(
     };
     super::parse_in_front(ast, &src, NAME);
     true
+}
+
+/// The walk's source with its copies built in place, before the
+/// function is put on the global object.
+fn source(
+    platform: &[&str],
+    copy: &str,
+    public: bool,
+    regexp: bool,
+    string_object: bool,
+) -> String {
+    use super::structured_clone_src as sc;
+    let tests: String = platform
+        .iter()
+        .map(|c| format!(" ||\n    v instanceof {c}"))
+        .collect();
+    let fill = |template: &str| sc::fill(template, &sc::DIRECT);
+    [
+        fill(sc::SRC)
+            .replace("$PLATFORM", &tests)
+            .replace("$COPY", copy),
+        (if public { sc::PUBLIC } else { "" }).to_string(),
+        if regexp {
+            fill(sc::REGEXP)
+        } else {
+            sc::REGEXP_NONE.to_string()
+        },
+        if string_object {
+            fill(sc::STRING_OBJECT)
+        } else {
+            sc::STRING_OBJECT_NONE.to_string()
+        },
+    ]
+    .concat()
 }
 
 /// Whether the program has a way to make (a RegExp, a String object).
@@ -178,6 +195,9 @@ const OBJECT_STATICS: &[&str] = &[
 
 /// `String.<name>` reads that answer a primitive.
 const STRING_STATICS: &[&str] = &["fromCharCode", "fromCodePoint", "raw"];
+
+#[cfg(test)]
+mod frozen_tests;
 
 #[cfg(test)]
 mod tests {

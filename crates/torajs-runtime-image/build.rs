@@ -103,6 +103,7 @@ const STATICLIBS: &[&str] = &[
 /// extra target builds these archives.
 const OPTIONAL_STATICLIBS: &[&str] = &[
     "torajs_flate_rt", // CompressionStream / DecompressionStream kernels over torajs-flate
+    "torajs_sab",      // SharedArrayBuffer cells over torajs-shared-mem blocks
 ];
 
 fn main() {

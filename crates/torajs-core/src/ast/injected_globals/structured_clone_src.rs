@@ -35,6 +35,11 @@
 //! `*_NONE` form of that copy, which throws the DataCloneError: the
 //! branch is unreachable there, and a value that reached it anyway
 //! would fail loudly rather than be copied as a plain object.
+//!
+//! [`SRC`] is a template: the parts that tell kinds of value apart are
+//! written once, and each act that builds the copy is a `%NAME%` slot
+//! that an [`Actions`] table fills ([`fill`]). [`DIRECT`] builds the
+//! copy in the caller's heap as the walk reads the value.
 
 pub(super) const SRC: &str = r#"
 function __sc_fail(): any {
@@ -54,7 +59,206 @@ function __sc_index_key(k: string): boolean {
   return k === "0" || k.charCodeAt(0) !== 48;
 }
 
-// a data property, as CreateDataProperty makes one: assigning
+%BUILDERS_HEAD%
+
+// a Boolean, Number, String or BigInt object, or undefined for any other.
+// The clone holds the cell's [[NumberData]] / [[BooleanData]]:
+// `Number(v)` or `v == true` would run an own or patched `valueOf`,
+// and a builtin method called through `call` links the String exotic
+// object (about 0.6 MB) into every clone
+function __sc_boxed(v: any): any {
+  if (v instanceof Number) return %NUMBER_OBJECT%;
+  if (v instanceof Boolean) return %BOOLEAN_OBJECT%;
+  if (v instanceof String) return __sc_string_object(v);
+  // `Object(1n)` answers the primitive here, so no BigInt object
+  // reaches this
+  if (v instanceof BigInt) return __sc_fail();
+  return undefined;
+}
+
+%BUILDERS_TAIL%
+
+// an object with internal slots the walk does not copy
+function __sc_opaque(v: any): boolean {
+  return (
+    v instanceof Promise ||
+    v instanceof WeakMap ||
+    v instanceof WeakSet ||
+    v instanceof WeakRef ||
+    v instanceof FinalizationRegistry ||
+    v instanceof Symbol$PLATFORM
+  );
+}
+
+function __sc_object(v: any, memo: Map<any, any>): any {
+  if (Array.isArray(v)) {
+%ARRAY%
+  }
+  if (v instanceof Map || v instanceof Set) return __sc_collection(v, memo);
+  if (v instanceof ArrayBuffer) return __sc_buffer(v, memo);
+  let out: any = __sc_boxed(v);
+  if (out === undefined) {
+    if (ArrayBuffer.isView(v)) out = __sc_view(v, memo);
+    // the Date constructor reads a Date argument's time value, not its getTime
+    else if (v instanceof Date) out = %DATE%;
+    else if (v instanceof RegExp) out = __sc_regexp(v);
+    else if (v instanceof Error) out = __sc_error(v);$COPY
+    else if (__sc_opaque(v)) return __sc_fail();
+    else {
+%PLAIN%
+    }
+  }
+  memo.set(v, out);
+  return out;
+}
+
+function __sc_value(v: any, memo: Map<any, any>): any {
+  const t = typeof v;
+  if (t === "symbol" || t === "function") return __sc_fail();
+  if (t !== "object" || v === null) return v;
+  if (memo.has(v)) return memo.get(v);
+  return __sc_object(v, memo);
+}
+
+// the ArrayBuffers `options.transfer` lists, each already given its copy in `memo`
+function __sc_transfer_list(options: any, memo: Map<any, any>): any[] {
+  const moved: any[] = [];
+  if (options === undefined || options === null) return moved;
+  if (!__sc_is_object(options)) throw new TypeError("structuredClone: options is not an object");
+  const list: any = options.transfer;
+  if (list === undefined) return moved;
+  if (!__sc_is_object(list)) throw new TypeError("structuredClone: transfer is not a sequence");
+  for (const b of list) {
+    if (!__sc_is_object(b)) throw new TypeError("structuredClone: a transfer entry is not an object");
+    moved.push(b);
+  }
+  for (const b of moved) {
+    if (!(b instanceof ArrayBuffer)) return __sc_fail();
+    if (memo.has(b) || b.detached || b.immutable) return __sc_fail();
+    memo.set(b, %TRANSFER_SLOT%);
+  }
+  return moved;
+}
+
+function __sc_clone(value: any, options: any, n: number): any {
+  if (n < 1) throw new TypeError("structuredClone: 1 argument required, but only 0 present");
+  if (options === undefined && !__sc_is_object(value)) {
+    return typeof value === "symbol" ? __sc_fail() : value;
+  }
+  const memo = new Map<any, any>();
+  const moved: any[] = __sc_transfer_list(options, memo);
+  const out: any = __sc_value(value, memo);
+%AFTER_WALK%
+  return out;
+}
+"#;
+
+/// The function itself, for a program that reads it; an injected
+/// `MessagePort` copies through the walk alone.
+pub(super) const PUBLIC: &str = r#"
+function structuredClone<__ScT, __ScO>(value: __ScT, options: __ScO): __ScT {
+  return __sc_clone(value, options, arguments.length) as __ScT;
+}
+"#;
+
+pub(super) const REGEXP: &str = r#"
+function __sc_regexp(v: any): any {
+  return %REGEXP%;
+}
+"#;
+
+pub(super) const REGEXP_NONE: &str = r#"
+function __sc_regexp(v: any): any {
+  return __sc_fail();
+}
+"#;
+
+pub(super) const STRING_OBJECT: &str = r#"
+function __sc_string_object(v: any): any {
+  return %STRING_OBJECT%;
+}
+"#;
+
+pub(super) const STRING_OBJECT_NONE: &str = r#"
+function __sc_string_object(v: any): any {
+  return __sc_fail();
+}
+"#;
+
+/// The acts that build a copy, one per slot of [`SRC`], [`REGEXP`] and
+/// [`STRING_OBJECT`].
+pub(super) struct Actions {
+    /// the builders of a property, a buffer, a view and an error
+    pub builders_head: &'static str,
+    /// the builders of an array, a plain object and a Map or Set
+    pub builders_tail: &'static str,
+    pub number_object: &'static str,
+    pub boolean_object: &'static str,
+    /// an array's copy, entered in `memo` and filled
+    pub array: &'static str,
+    pub date: &'static str,
+    /// a plain object's copy, entered in `memo` and filled
+    pub plain: &'static str,
+    /// what `memo` holds for a transferred buffer before the walk
+    pub transfer_slot: &'static str,
+    /// what happens to the transferred buffers after the walk
+    pub after_walk: &'static str,
+    pub regexp: &'static str,
+    pub string_object: &'static str,
+}
+
+impl Actions {
+    fn slots(&self) -> [(&'static str, &'static str); 11] {
+        [
+            ("%BUILDERS_HEAD%", self.builders_head),
+            ("%BUILDERS_TAIL%", self.builders_tail),
+            ("%NUMBER_OBJECT%", self.number_object),
+            ("%BOOLEAN_OBJECT%", self.boolean_object),
+            ("%ARRAY%", self.array),
+            ("%DATE%", self.date),
+            ("%PLAIN%", self.plain),
+            ("%TRANSFER_SLOT%", self.transfer_slot),
+            ("%AFTER_WALK%", self.after_walk),
+            ("%REGEXP%", self.regexp),
+            ("%STRING_OBJECT%", self.string_object),
+        ]
+    }
+}
+
+/// `template` with each of its slots filled from `acts`.
+pub(super) fn fill(template: &str, acts: &Actions) -> String {
+    let mut out = template.to_string();
+    for (slot, act) in acts.slots() {
+        if out.contains(slot) {
+            out = out.replace(slot, act);
+        }
+    }
+    out
+}
+
+/// Build the copy as the walk reads the value.
+pub(super) const DIRECT: Actions = Actions {
+    builders_head: DIRECT_BUILDERS_HEAD,
+    builders_tail: DIRECT_BUILDERS_TAIL,
+    number_object: "new Number(__torajs_number_data(v))",
+    boolean_object: "new Boolean(__torajs_boolean_data(v) === 1)",
+    array: "    const out: any = new Array(v.length);
+    memo.set(v, out);
+    return __sc_fill_array(v, out, memo);",
+    date: "new Date(v)",
+    plain: "      out = {};
+      memo.set(v, out);
+      return __sc_fill_keys(v, out, memo);",
+    transfer_slot: "__sc_new_buffer(b)",
+    after_walk: "  for (const b of moved) {
+    __sc_bytes(b, memo.get(b));
+    b.transfer();
+  }",
+    regexp: "new RegExp(v.source, v.flags)",
+    string_object: "new String(String.prototype.valueOf.call(v))",
+};
+
+const DIRECT_BUILDERS_HEAD: &str = r#"// a data property, as CreateDataProperty makes one: assigning
 // "__proto__" would set the copy's prototype instead
 function __sc_put(out: any, k: string, x: any): void {
   if (k === "__proto__") {
@@ -134,24 +338,9 @@ function __sc_error(v: any): any {
   const stack: any = v.stack;
   if (typeof stack === "string") out.stack = stack;
   return out;
-}
+}"#;
 
-// a Boolean, Number, String or BigInt object, or undefined for any other.
-// The clone holds the cell's [[NumberData]] / [[BooleanData]]:
-// `Number(v)` or `v == true` would run an own or patched `valueOf`,
-// and a builtin method called through `call` links the String exotic
-// object (about 0.6 MB) into every clone
-function __sc_boxed(v: any): any {
-  if (v instanceof Number) return new Number(__torajs_number_data(v));
-  if (v instanceof Boolean) return new Boolean(__torajs_boolean_data(v) === 1);
-  if (v instanceof String) return __sc_string_object(v);
-  // `Object(1n)` answers the primitive here, so no BigInt object
-  // reaches this
-  if (v instanceof BigInt) return __sc_fail();
-  return undefined;
-}
-
-function __sc_fill_array(v: any, out: any, memo: Map<any, any>): any {
+const DIRECT_BUILDERS_TAIL: &str = r#"function __sc_fill_array(v: any, out: any, memo: Map<any, any>): any {
   const n: number = v.length;
   for (let i = 0; i < n; i++) {
     if (i in v) out[i] = __sc_value(v[i], memo);
@@ -189,118 +378,4 @@ function __sc_collection(v: any, memo: Map<any, any>): any {
   });
   for (const x of members) s.add(__sc_value(x, memo));
   return s;
-}
-
-// an object with internal slots the walk does not copy
-function __sc_opaque(v: any): boolean {
-  return (
-    v instanceof Promise ||
-    v instanceof WeakMap ||
-    v instanceof WeakSet ||
-    v instanceof WeakRef ||
-    v instanceof FinalizationRegistry ||
-    v instanceof Symbol$PLATFORM
-  );
-}
-
-function __sc_object(v: any, memo: Map<any, any>): any {
-  if (Array.isArray(v)) {
-    const out: any = new Array(v.length);
-    memo.set(v, out);
-    return __sc_fill_array(v, out, memo);
-  }
-  if (v instanceof Map || v instanceof Set) return __sc_collection(v, memo);
-  if (v instanceof ArrayBuffer) return __sc_buffer(v, memo);
-  let out: any = __sc_boxed(v);
-  if (out === undefined) {
-    if (ArrayBuffer.isView(v)) out = __sc_view(v, memo);
-    // the Date constructor reads a Date argument's time value, not its getTime
-    else if (v instanceof Date) out = new Date(v);
-    else if (v instanceof RegExp) out = __sc_regexp(v);
-    else if (v instanceof Error) out = __sc_error(v);$COPY
-    else if (__sc_opaque(v)) return __sc_fail();
-    else {
-      out = {};
-      memo.set(v, out);
-      return __sc_fill_keys(v, out, memo);
-    }
-  }
-  memo.set(v, out);
-  return out;
-}
-
-function __sc_value(v: any, memo: Map<any, any>): any {
-  const t = typeof v;
-  if (t === "symbol" || t === "function") return __sc_fail();
-  if (t !== "object" || v === null) return v;
-  if (memo.has(v)) return memo.get(v);
-  return __sc_object(v, memo);
-}
-
-// the ArrayBuffers `options.transfer` lists, each already given its copy in `memo`
-function __sc_transfer_list(options: any, memo: Map<any, any>): any[] {
-  const moved: any[] = [];
-  if (options === undefined || options === null) return moved;
-  if (!__sc_is_object(options)) throw new TypeError("structuredClone: options is not an object");
-  const list: any = options.transfer;
-  if (list === undefined) return moved;
-  if (!__sc_is_object(list)) throw new TypeError("structuredClone: transfer is not a sequence");
-  for (const b of list) {
-    if (!__sc_is_object(b)) throw new TypeError("structuredClone: a transfer entry is not an object");
-    moved.push(b);
-  }
-  for (const b of moved) {
-    if (!(b instanceof ArrayBuffer)) return __sc_fail();
-    if (memo.has(b) || b.detached || b.immutable) return __sc_fail();
-    memo.set(b, __sc_new_buffer(b));
-  }
-  return moved;
-}
-
-function __sc_clone(value: any, options: any, n: number): any {
-  if (n < 1) throw new TypeError("structuredClone: 1 argument required, but only 0 present");
-  if (options === undefined && !__sc_is_object(value)) {
-    return typeof value === "symbol" ? __sc_fail() : value;
-  }
-  const memo = new Map<any, any>();
-  const moved: any[] = __sc_transfer_list(options, memo);
-  const out: any = __sc_value(value, memo);
-  for (const b of moved) {
-    __sc_bytes(b, memo.get(b));
-    b.transfer();
-  }
-  return out;
-}
-"#;
-
-/// The function itself, for a program that reads it; an injected
-/// `MessagePort` copies through the walk alone.
-pub(super) const PUBLIC: &str = r#"
-function structuredClone<__ScT, __ScO>(value: __ScT, options: __ScO): __ScT {
-  return __sc_clone(value, options, arguments.length) as __ScT;
-}
-"#;
-
-pub(super) const REGEXP: &str = r#"
-function __sc_regexp(v: any): any {
-  return new RegExp(v.source, v.flags);
-}
-"#;
-
-pub(super) const REGEXP_NONE: &str = r#"
-function __sc_regexp(v: any): any {
-  return __sc_fail();
-}
-"#;
-
-pub(super) const STRING_OBJECT: &str = r#"
-function __sc_string_object(v: any): any {
-  return new String(String.prototype.valueOf.call(v));
-}
-"#;
-
-pub(super) const STRING_OBJECT_NONE: &str = r#"
-function __sc_string_object(v: any): any {
-  return __sc_fail();
-}
-"#;
+}"#;

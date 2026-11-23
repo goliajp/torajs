@@ -708,6 +708,10 @@ name = "torajs-modules"
 version = "0.1.0"
 
 [[package]]
+name = "torajs-msg"
+version = "0.1.0"
+
+[[package]]
 name = "torajs-mutex"
 version = "0.1.0"
 dependencies = [
@@ -911,6 +915,7 @@ dependencies = [
  "torajs-regex",
  "torajs-regexp-lane",
  "torajs-regexp-protocol",
+ "torajs-sab",
  "torajs-str",
  "torajs-str-view",
  "torajs-structmeta",
@@ -924,6 +929,15 @@ dependencies = [
  "torajs-value-drop",
  "torajs-weak",
  "torajs-wrapper",
+]
+
+[[package]]
+name = "torajs-sab"
+version = "0.1.0"
+dependencies = [
+ "torajs-abi",
+ "torajs-rc",
+ "torajs-shared-mem",
 ]
 
 [[package]]
