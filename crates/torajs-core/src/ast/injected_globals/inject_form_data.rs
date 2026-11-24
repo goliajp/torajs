@@ -8,7 +8,7 @@
 //! `File`, so the injection runs before the Blob injection, which then
 //! brings both classes.
 
-use super::super::{Ast, toplevel_binds};
+use super::super::{Ast, Expr, toplevel_binds};
 use super::form_data_src::{BLOB_ENTRY, SRC, STRING_ENTRY};
 
 pub(super) const NAME: &str = "FormData";
@@ -25,10 +25,15 @@ pub(super) fn inject(ast: &mut Ast) -> Option<(&'static str, bool)> {
     {
         return None;
     }
-    if !super::read_free(ast, NAME) {
+    let own = |n: &str| toplevel_binds(ast, n) || super::declares_class(ast, n);
+    // the program's own class keeps the name, and the injected class has
+    // no hidden one beside it: a cast read of the global object brings
+    // nothing, while a direct `globalThis.FormData` read still brings a
+    // second class of the name, which fails to compile rather than
+    // reading a wrong value
+    if (own(NAME) && !reads_global_directly(ast)) || !super::read_free(ast, NAME) {
         return None;
     }
-    let own = |n: &str| toplevel_binds(ast, n) || super::declares_class(ast, n);
     let blobs = !own("Blob")
         && !own("File")
         && (super::read_free(ast, "Blob") || super::read_free(ast, "File"));
@@ -41,6 +46,16 @@ pub(super) fn inject(ast: &mut Ast) -> Option<(&'static str, bool)> {
     let src = super::with_global_property(ast, &src, NAME);
     super::parse_in_front(ast, &src, NAME);
     Some((NAME, blobs))
+}
+
+/// Some `globalThis.FormData` member read with no cast over `globalThis`.
+fn reads_global_directly(ast: &Ast) -> bool {
+    (ast.exprs.iter()).any(|e| match e {
+        Expr::Member { obj, name } => {
+            name == NAME && matches!(ast.get_expr(*obj), Expr::Ident(g) if g == super::GLOBAL)
+        }
+        _ => false,
+    })
 }
 
 #[cfg(test)]
@@ -75,6 +90,13 @@ mod tests {
         assert_eq!(injected("console.log(1);\n").0, None);
         let own = "class FormData {}\nconsole.log(new FormData());\n";
         assert_eq!(injected(own).0, None);
+        // beside the program's own class, a cast read of the global object
+        // brings no second class of the name; a direct read still does
+        let cast = "class FormData {}\nconsole.log(typeof (globalThis as any).FormData);\n";
+        assert_eq!(injected(cast).0, None);
+        let direct =
+            "class FormData {}\nconst G: any = globalThis.FormData;\nconsole.log(typeof G);\n";
+        assert_eq!(injected(direct).0, Some(("FormData", false)));
         let blob = "class Blob {}\nconsole.log(new FormData(), new Blob());\n";
         assert_eq!(injected(blob).0, Some(("FormData", false)));
     }

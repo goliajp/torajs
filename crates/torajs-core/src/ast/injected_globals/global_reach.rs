@@ -10,8 +10,8 @@
 use std::collections::HashSet;
 
 use super::super::scoped_type_decls::stream_names;
-use super::super::{Ast, Expr, ExprId, StreamTypeNames};
-use super::GLOBAL;
+use super::super::{Ast, Expr, ExprId};
+use super::{GLOBAL, strip_as};
 use crate::globals_table::is_known_builtin_global;
 use crate::ssa_lower_call_timers::is_timer_name;
 
@@ -49,33 +49,8 @@ pub(in crate::ast) fn read_without_prototype(n: &str) -> bool {
     is_known_builtin_global(n) && n != GLOBAL && !is_timer_name(n)
 }
 
-/// The expression `e` is, under any `as`, `!` or parentheses.
-fn strip_as(ast: &Ast, mut e: ExprId) -> ExprId {
-    while let Expr::As { expr, .. } = ast.get_expr(e) {
-        e = *expr;
-    }
-    e
-}
-
 fn is_global(ast: &Ast, e: ExprId) -> bool {
     matches!(ast.get_expr(e), Expr::Ident(g) if g == GLOBAL)
-}
-
-/// The stream class names the program reads off `globalThis` through
-/// at least one `as`, `!` or parentheses, which
-/// [`super::reads_through_global_object`] does not see.
-pub(in crate::ast) fn cast_reads(ast: &Ast) -> StreamTypeNames {
-    let mut names = StreamTypeNames::default();
-    for e in &ast.exprs {
-        if let Expr::Member { obj, name } = e
-            && stream_names::spelled(name)
-            && matches!(ast.get_expr(*obj), Expr::As { .. })
-            && is_global(ast, strip_as(ast, *obj))
-        {
-            names = names.with_name(name);
-        }
-    }
-    names
 }
 
 /// The program can reach the global object as a value. A sloppy
@@ -289,15 +264,22 @@ mod tests {
     }
 
     #[test]
-    fn cast_reads_name_only_reads_through_a_cast() {
+    fn a_read_through_a_cast_is_a_read_off_the_global_object() {
         let ast = parsed(
-            "console.log((globalThis as any).WritableStream, globalThis.ReadableStream, (globalThis as any).Math, (globalThis!).TextEncoderStream);\n",
+            "console.log((globalThis as any).WritableStream, globalThis.ReadableStream, (globalThis!).TextEncoderStream, ((globalThis as any) as any).Blob);\n",
         );
-        let names = cast_reads(&ast);
-        assert!(names.has("WritableStream"));
-        assert!(names.has("TextEncoderStream"));
-        assert!(!names.has("ReadableStream"));
-        assert!(!cast_reads(&parsed("console.log(1);\n")).any());
+        for n in [
+            "WritableStream",
+            "ReadableStream",
+            "TextEncoderStream",
+            "Blob",
+        ] {
+            assert!(super::super::reads_through_global_object(&ast, n), "{n}");
+        }
+        assert!(!super::super::reads_through_global_object(
+            &ast,
+            "TransformStream"
+        ));
     }
 
     /// The byte-string literals between `from` and the next `];` of `src`.

@@ -53,38 +53,32 @@ pub(super) use super::super::scoped_type_decls::stream_names::spelled;
 /// The writable group is read and the program spells `signal`, so the
 /// controller's `signal` needs the abort classes before this injection
 /// runs. The spelling is checked first: it is one arena scan, where the
-/// free reads walk the whole program. `cast` is the names read off
-/// `globalThis` through a cast.
-pub(super) fn wants_signal(ast: &Ast, cast: StreamTypeNames) -> bool {
+/// free reads walk the whole program.
+pub(super) fn wants_signal(ast: &Ast) -> bool {
     if !super::spells_name(ast, "signal") {
         return false;
     }
     let free = super::super::free_vars::free_vars_of_body(ast, &[], &ast.stmts);
-    [W_STREAM, W_WRITER, W_CTL].iter().any(|name| {
-        cast.has(name)
-            || super::reads_through_global_object(ast, name)
-            || free.iter().any(|n| n == name)
-    })
+    [W_STREAM, W_WRITER, W_CTL]
+        .iter()
+        .any(|name| super::reads_through_global_object(ast, name) || free.iter().any(|n| n == name))
 }
 
 /// Run only for a program that spells one of the names, or writes one
 /// in a type position (`types`), which reads it as the injected class
 /// just as a free read does; `signal` is the name the injected
-/// `AbortSignal` class is declared as, when the program has one; `cast`
-/// is the names read off `globalThis` through a cast. Answers the names
-/// the injected classes are declared as, for structuredClone's
-/// DataCloneError.
+/// `AbortSignal` class is declared as, when the program has one.
+/// Answers the names the injected classes are declared as, for
+/// structuredClone's DataCloneError.
 #[inline(never)]
 pub(super) fn inject(
     ast: &mut Ast,
     signal: Option<&'static str>,
     types: StreamTypeNames,
-    cast: StreamTypeNames,
 ) -> Vec<&'static str> {
     let free = super::super::free_vars::free_vars_of_body(ast, &[], &ast.stmts);
     let read = |name: &str| {
         types.has(name)
-            || cast.has(name)
             || super::reads_through_global_object(ast, name)
             || free.iter().any(|n| n == name)
     };
@@ -276,8 +270,7 @@ mod tests {
         let tokens = lexer::tokenize(src).expect("lexes");
         let mut ast: Ast = parser::parse(src, &tokens).expect("parses");
         let types = crate::ast::resolve_type_decls(&mut ast).expect("type decls");
-        let cast = super::super::global_reach::cast_reads(&ast);
-        let classes = inject(&mut ast, None, types, cast);
+        let classes = inject(&mut ast, None, types);
         (classes, ast)
     }
 
@@ -337,8 +330,7 @@ mod tests {
     fn wants_signal(src: &str) -> bool {
         let tokens = lexer::tokenize(src).expect("lexes");
         let ast: Ast = parser::parse(src, &tokens).expect("parses");
-        let cast = super::super::global_reach::cast_reads(&ast);
-        super::wants_signal(&ast, cast)
+        super::wants_signal(&ast)
     }
 
     #[test]
@@ -669,8 +661,7 @@ mod tests {
             let mut ast: Ast = parser::parse(src, &tokens).expect("parses");
             ast.sloppy_script_goal = true;
             let types = crate::ast::resolve_type_decls(&mut ast).expect("type decls");
-            let cast = super::super::global_reach::cast_reads(&ast);
-            inject(&mut ast, None, types, cast);
+            inject(&mut ast, None, types);
             ast
         };
         assert!(defines(&script(src), "ReadableStream", "__ReadableStream"));

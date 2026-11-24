@@ -11,7 +11,9 @@
 //!
 //! Each name is injected only for a program that reads it free (or as
 //! `globalThis.<name>`); a program that declares one keeps its own and
-//! the injection takes `__global_<name>`. Every name comes when the
+//! the injection takes `__global_<name>`, still the global object's
+//! property of the name unless a script's top-level `var` or function
+//! declares it ([`super::script_owns_property`]). Every name comes when the
 //! program uses the global object as a value, which may reach any of
 //! them.
 //!
@@ -54,6 +56,9 @@ pub(super) struct Wanted {
     names: Vec<(&'static str, &'static str)>,
     /// Some name is reached through the global object as a value.
     global_value: bool,
+    /// The names a script's top-level `var` or function declares, whose
+    /// global property is the program's.
+    script_owned: Vec<&'static str>,
 }
 
 impl Wanted {
@@ -64,13 +69,18 @@ impl Wanted {
             return None;
         }
         let global_value = super::global_value_use(ast);
-        let names = (NAMES.into_iter())
+        let names: Vec<(&str, &str)> = (NAMES.into_iter())
             .filter(|n| global_value || read.contains(n))
             .map(|n| (n, declared_as(ast, n)))
+            .collect();
+        let script_owned = (names.iter())
+            .filter(|(n, own)| n != own && super::script_owns_property(ast, n))
+            .map(|(n, _)| *n)
             .collect();
         Some(Wanted {
             names,
             global_value,
+            script_owned,
         })
     }
 
@@ -121,7 +131,7 @@ impl Wanted {
                 _ => continue,
             };
             src.push_str(&f.replace("$NAME", own));
-            if self.global_value {
+            if self.global_value && !self.script_owned.contains(&name) {
                 src.push_str(&format!("__torajs_global_fn_declare(\"{name}\", {own});\n"));
             }
         }
@@ -316,5 +326,35 @@ mod tests {
         let ast = injected(src);
         assert!(toplevel_binds(&ast, "reportError"));
         assert!(!toplevel_binds(&ast, "__global_addEventListener"));
+    }
+
+    /// Some statement defines `name` on the global object as `class`.
+    fn defines(ast: &Ast, name: &str, class: &str) -> bool {
+        let is = |e, want: &dyn Fn(&Expr) -> bool| want(ast.get_expr(e));
+        (ast.exprs.iter()).any(|e| match e {
+            Expr::Call { callee, args } if args.len() == 2 => {
+                is(
+                    *callee,
+                    &|c| matches!(c, Expr::Ident(n) if n == "__torajs_global_fn_declare"),
+                ) && is(args[0], &|a| matches!(a, Expr::String(s) if s == name))
+                    && is(args[1], &|a| matches!(a, Expr::Ident(n) if n == class))
+            }
+            _ => false,
+        })
+    }
+
+    #[test]
+    fn a_scripts_top_level_function_is_the_global_property() {
+        let src = "function addEventListener() { return 7; }\nconsole.log((globalThis as any).addEventListener);\nreportError(1);\n";
+        let own = "__global_addEventListener";
+        assert!(defines(&injected(src), "addEventListener", own));
+        let tokens = lexer::tokenize(src).expect("lexes");
+        let mut ast: Ast = parser::parse(src, &tokens).expect("parses");
+        ast.sloppy_script_goal = true;
+        let types = crate::ast::resolve_type_decls(&mut ast).expect("type decls");
+        super::super::inject_web_globals(&mut ast, types);
+        assert!(toplevel_binds(&ast, own));
+        assert!(!defines(&ast, "addEventListener", own));
+        assert!(defines(&ast, "reportError", "reportError"));
     }
 }

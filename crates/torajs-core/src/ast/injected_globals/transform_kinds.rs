@@ -122,8 +122,7 @@ mod tests {
         let tokens = lexer::tokenize(src).expect("lexes");
         let mut ast: Ast = parser::parse(src, &tokens).expect("parses");
         let types = crate::ast::resolve_type_decls(&mut ast).expect("type decls");
-        let cast = super::super::global_reach::cast_reads(&ast);
-        let classes = inject(&mut ast, None, types, cast);
+        let classes = inject(&mut ast, None, types);
         (classes, ast)
     }
 

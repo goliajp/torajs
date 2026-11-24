@@ -101,12 +101,6 @@ pub fn inject_web_globals(ast: &mut Ast, types: super::StreamTypeNames) {
             _ => {}
         }
     }
-    // read off the program as written, before anything is injected
-    let cast = if streams {
-        global_reach::cast_reads(ast)
-    } else {
-        Default::default()
-    };
     let lean = (fetch && !response && !headers)
         .then(|| fetch_demand::lean(ast))
         .flatten();
@@ -134,7 +128,7 @@ pub fn inject_web_globals(ast: &mut Ast, types: super::StreamTypeNames) {
     // a Request's signal is an AbortSignal, and so is a writable
     // stream controller's
     let abort = (request && inject_request::wants_signal(ast))
-        || (streams && inject_streams::wants_signal(ast, cast));
+        || (streams && inject_streams::wants_signal(ast));
     let message = message.then(|| inject_message::Want::of(ast)).flatten();
     if event || abort || message.is_some() {
         (platform, signal) = inject_event::inject(ast, abort, message.as_ref());
@@ -158,7 +152,7 @@ pub fn inject_web_globals(ast: &mut Ast, types: super::StreamTypeNames) {
         headers = true;
     }
     if streams || types.any() {
-        platform.extend(inject_streams::inject(ast, signal, types, cast));
+        platform.extend(inject_streams::inject(ast, signal, types));
     }
     if let Some(class) = pattern.then(|| inject_url_pattern::inject(ast)).flatten() {
         platform.push(class);
@@ -203,14 +197,23 @@ pub fn inject_web_globals(ast: &mut Ast, types: super::StreamTypeNames) {
     }
 }
 
-/// Some `globalThis.<name>` member read is in the program.
+/// Some `globalThis.<name>` member read is in the program, also through
+/// any `as`, `!` or parentheses over `globalThis`.
 pub(super) fn reads_through_global_object(ast: &Ast, name: &str) -> bool {
     (ast.exprs.iter()).any(|e| match e {
         Expr::Member { obj, name: n } => {
-            n == name && matches!(ast.get_expr(*obj), Expr::Ident(g) if g == GLOBAL)
+            n == name && matches!(ast.get_expr(strip_as(ast, *obj)), Expr::Ident(g) if g == GLOBAL)
         }
         _ => false,
     })
+}
+
+/// The expression `e` is, under any `as`, `!` or parentheses.
+fn strip_as(ast: &Ast, mut e: super::ExprId) -> super::ExprId {
+    while let Expr::As { expr, .. } = ast.get_expr(e) {
+        e = *expr;
+    }
+    e
 }
 
 /// Some read of `name` resolves past every scope of the program.
@@ -323,7 +326,7 @@ pub(super) fn with_global_binding(
 /// The program is a script whose top level declares `name` as a `var`
 /// or a function, which makes it an own property of the global object.
 /// Asked of the goal, not of strictness: a strict script is a script.
-fn script_owns_property(ast: &Ast, name: &str) -> bool {
+pub(super) fn script_owns_property(ast: &Ast, name: &str) -> bool {
     let watch = std::collections::HashSet::from([name.to_string()]);
     ast.sloppy_script_goal
         && super::globalthis_member_scope::script_global_props(ast, &watch).contains(name)
