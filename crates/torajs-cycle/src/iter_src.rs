@@ -85,8 +85,9 @@ pub unsafe fn iter_src(p: *mut c_void) -> *mut c_void {
 /// Null the source slot — `collect_white`'s first-sweep cycle break.
 ///
 /// # Safety
-/// Same as [`iter_src`].
-#[inline]
+/// Same as [`iter_src`]. Out of line: the detach call would otherwise
+/// make every arm of the slot-clear dispatch pay for a stack frame.
+#[inline(never)]
 pub unsafe fn iter_src_clear(p: *mut c_void) {
     unsafe {
         if (*(p as *const crate::layout::HeapHeader)).type_tag == TAG_MAP_ITER {
@@ -147,8 +148,9 @@ pub unsafe fn helper_child_at(p: *mut c_void, i: u64) -> *mut c_void {
 /// teardown calls on all four of these slots.
 ///
 /// # Safety
-/// Same as [`helper_child_at`].
-#[inline]
+/// Same as [`helper_child_at`]. Out of line for the same reason as
+/// [`iter_src_clear`]: its bounds check can panic.
+#[inline(never)]
 pub unsafe fn helper_slot_clear(p: *mut c_void, i: u64) {
     unsafe { *helper_slot_ptr(p, i) = 0 };
 }
