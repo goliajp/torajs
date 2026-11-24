@@ -26,6 +26,7 @@ use crate::ssa_lower::LowerCtx;
 use crate::ssa_lower_arr_hole_gate::TypedGate;
 use crate::ssa_lower_call_arr_ho::cb_face::cb_takes_argv_face;
 
+mod exit;
 mod iter;
 use iter::emit_predicate_iter;
 

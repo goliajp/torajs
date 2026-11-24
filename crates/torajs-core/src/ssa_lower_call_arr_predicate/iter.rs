@@ -5,7 +5,9 @@
 //! didn't have). Child-module placement reaches the parent's
 //! private items with zero visibility changes.
 
-use crate::ssa::{BinOp as SsaBinOp, IPred, InstKind, Operand, Terminator, Type, ValueId};
+use super::exit::{Exit, emit_exits};
+use crate::ssa::{BinOp as SsaBinOp, BlockId, IPred, InstKind, Operand, Terminator, Type, ValueId};
+use crate::ssa_lower::call_hold::Holds;
 use crate::ssa_lower::{ARR_LEN_OFF, LowerCtx};
 use crate::ssa_lower_arr_hole_gate::TypedGate;
 use crate::ssa_lower_call_recv_gate::{HofRecv, call_hof_cb};
@@ -224,9 +226,9 @@ fn emit_body_and_step(
     ctx: &mut LowerCtx<'_>,
     method: &str,
     is_reverse: bool,
-    body_blk: crate::ssa::BlockId,
-    header_blk: crate::ssa::BlockId,
-    after_blk: crate::ssa::BlockId,
+    body_blk: BlockId,
+    header_blk: BlockId,
+    after_blk: BlockId,
     i_slot: ValueId,
     src_arr: ValueId,
     elem_ty: Type,
@@ -270,6 +272,12 @@ fn emit_body_and_step(
     } else {
         read_elem(ctx, gate.map(|(es, _, _)| es), elem_ty, src_arr, i_now2)
     };
+    // a typed element is a borrow of the source's slot, which the
+    // predicate may release by shortening the source or overwriting it
+    let mut elem_hold = Holds::default();
+    if gate.is_none() && elem_ty != Type::Any {
+        elem_hold.take_elem(ctx, Operand::Value(elem));
+    }
     // RC-1 (RFC 20260706-test262-bug-corpus) — a Void-ret predicate
     // returns `undefined`; ToBoolean folds every hit test to false
     // (ES §23.1.3.{8-11,30}). Emit the call for its side effects
@@ -350,38 +358,16 @@ fn emit_body_and_step(
     if let Some((_, os, of)) = gate {
         ctx.emit_hof_release_owned(os, of);
     }
-    // some + findIndex break on `pred == true`; every breaks on
-    // `pred == false`.
-    let break_cond = if method == "every" {
-        let inv = ctx.f.append_inst(
-            ctx.cur_block,
-            InstKind::ICmp(IPred::Eq, pred_op, Operand::ConstBool(false)),
-            Type::Bool,
-            None,
-        );
-        Operand::Value(inv)
-    } else {
-        pred_op
+    let exit = Exit {
+        method,
+        elem,
+        elem_ty,
+        i_now: i_now2,
+        result_slot,
+        after_blk,
+        next_blk,
     };
-    let hit_blk = ctx.f.add_block();
-    ctx.f.set_term(
-        ctx.cur_block,
-        Terminator::CondBr {
-            cond: break_cond,
-            then_blk: hit_blk,
-            else_blk: next_blk,
-        },
-    );
-    // hit: write the appropriate result and exit. For find / findLast the
-    // elem is the result; refcounted elements get rc_inc'd so the caller's
-    // binding owns a ref independent of the source array's slot.
-    ctx.cur_block = hit_blk;
-    let hit_val = hit_value(ctx, method, elem, elem_ty, i_now2);
-    ctx.f.append_void(
-        ctx.cur_block,
-        InstKind::Store(hit_val, Operand::Value(result_slot), 0),
-    );
-    ctx.f.set_term(ctx.cur_block, Terminator::Br(after_blk));
+    emit_exits(ctx, &exit, pred_op, elem_hold);
     // next: i++ and loop
     ctx.cur_block = next_blk;
     let i_then = ctx.f.append_inst(
@@ -409,45 +395,4 @@ fn emit_body_and_step(
         InstKind::Store(Operand::Value(i_next), Operand::Value(i_slot), 0),
     );
     ctx.f.set_term(ctx.cur_block, Terminator::Br(header_blk));
-}
-
-/// The value a hit writes to the result slot, per method: the index,
-/// a bool, or the element itself — a refcounted element taking its
-/// own +1, a bool boxed, and a substring VIEW copied out as an owned
-/// string (a view does not leave its split block — rotation 468).
-fn hit_value(
-    ctx: &mut LowerCtx<'_>,
-    method: &str,
-    elem: ValueId,
-    elem_ty: Type,
-    i_now2: ValueId,
-) -> Operand {
-    match method {
-        "findIndex" | "findLastIndex" => Operand::Value(i_now2),
-        "some" => Operand::ConstBool(true),
-        "every" => Operand::ConstBool(false),
-        "find" | "findLast" => {
-            // A found VIEW leaves its split block as an owned copy
-            // (rotation 468); the result slot is typed Str for it.
-            if elem_ty == Type::Substr {
-                let owned = ctx.f.append_inst(
-                    ctx.cur_block,
-                    InstKind::Call(ctx.intrinsics.substr_to_owned, vec![Operand::Value(elem)]),
-                    Type::Str,
-                    None,
-                );
-                Operand::Value(owned)
-            } else {
-                if elem_ty.is_refcounted() {
-                    ctx.emit_rc_inc(Operand::Value(elem));
-                }
-                if elem_ty == Type::Bool {
-                    ctx.box_to_any(Operand::Value(elem))
-                } else {
-                    Operand::Value(elem)
-                }
-            }
-        }
-        _ => unreachable!(),
-    }
 }

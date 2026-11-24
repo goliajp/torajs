@@ -84,14 +84,13 @@ fn guarded(ctx: &mut LowerCtx<'_>, piece: impl FnOnce(&mut LowerCtx<'_>)) -> Hol
 }
 
 /// Releases hold `hold`'s reference on `op` behind a guard of its own;
-/// `done` marks the normal path's release, after which the hold is
-/// complete.
-pub(crate) fn emit_drop(ctx: &mut LowerCtx<'_>, hold: usize, op: Operand, ty: Type, done: bool) {
+/// `end` marks a normal path's release.
+pub(crate) fn emit_drop(ctx: &mut LowerCtx<'_>, hold: usize, op: Operand, ty: Type, end: bool) {
     let guard = guarded(ctx, |ctx| ctx.emit_drop_value(op, ty));
     let h = &mut ctx.temps.holds[hold];
     h.drops.push(guard);
-    if done {
-        h.done = Some(h.drops.len() - 1);
+    if end {
+        h.ends.push(h.drops.len() - 1);
     }
 }
 
@@ -132,7 +131,7 @@ impl Holds {
             cell: ty,
             take,
             drops: Vec::new(),
-            done: None,
+            ends: Vec::new(),
         });
         ctx.temps
             .throw_live
@@ -152,12 +151,32 @@ impl Holds {
         holds
     }
 
+    pub(crate) fn is_empty(&self) -> bool {
+        self.0.is_empty()
+    }
+
     /// Drops what [`Holds::take`] took, once the call and its throw
     /// check are done, the last taken first.
-    pub(crate) fn release(self, ctx: &mut LowerCtx<'_>) {
-        for (op, ty, token, hold) in self.0.into_iter().rev() {
-            ctx.pop_throw_temp(token);
-            emit_drop(ctx, hold, op, ty, true);
+    pub(crate) fn release(mut self, ctx: &mut LowerCtx<'_>) {
+        self.end_path(ctx);
+        self.settle(ctx);
+    }
+
+    /// Drops what [`Holds::take`] took on one normal path out of the
+    /// call, the last taken first. A call whose value is still read on
+    /// some of its paths ends each of them with this, then
+    /// [`Holds::settle`]s once.
+    pub(crate) fn end_path(&self, ctx: &mut LowerCtx<'_>) {
+        for (op, ty, _, hold) in self.0.iter().rev() {
+            emit_drop(ctx, *hold, *op, *ty, true);
+        }
+    }
+
+    /// Takes the holds off the throw path: no check after this point
+    /// releases them.
+    pub(crate) fn settle(&mut self, ctx: &mut LowerCtx<'_>) {
+        for (_, _, token, _) in self.0.iter().rev() {
+            ctx.pop_throw_temp(*token);
         }
     }
 }

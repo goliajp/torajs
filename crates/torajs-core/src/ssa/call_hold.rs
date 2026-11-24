@@ -29,12 +29,13 @@ pub struct CallHold {
     pub cell: Type,
     /// The retain, taken right after the value is read.
     pub take: HoldGuard,
-    /// The releases: on the normal path once the call is done, and on
+    /// The releases: on each normal path once the call is done, and on
     /// the throw path of every check in between.
     pub drops: Vec<HoldGuard>,
-    /// Which of `drops` is the normal path's; `None` while the call is
-    /// still being lowered.
-    pub done: Option<usize>,
+    /// Which of `drops` end a normal path (a walk that hands its result
+    /// out on a hit ends on the hit and on the miss); empty while the
+    /// call is still being lowered.
+    pub ends: Vec<usize>,
 }
 
 /// The holds of every function the module keeps as it was lowered.

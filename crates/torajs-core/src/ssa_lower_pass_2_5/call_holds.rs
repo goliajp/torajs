@@ -10,9 +10,10 @@
 //! when the call is done, and the cell lives through the call.
 //!
 //! What runs while a hold is taken is its *span*: the blocks on a path
-//! from the retain to the normal path's release, which lower the later
-//! arguments, make the call and check it for a throw, together with
-//! every function those blocks reach by direct calls. A throw path
+//! from the retain to a normal path's release (a walk that hands its
+//! element out on a hit has two: the hit and the miss), which lower the
+//! later arguments, make the call and check it for a throw, together
+//! with every function those blocks reach by direct calls. A throw path
 //! leaves the span: after a check fails the callee has returned and
 //! nothing reads the value again. A hold is kept when its span has
 //!
@@ -31,7 +32,8 @@
 //! - an indirect call, an untyped release (but of a boxed immediate)
 //!   or a suspension.
 //!
-//! A hold whose release its retain does not reach is kept.
+//! A hold one of whose normal releases its retain does not reach is
+//! kept.
 //!
 //! The pieces of every hold, needed or not, are left out of the scan:
 //! a hold's release follows its own retain, so it can drop the count
