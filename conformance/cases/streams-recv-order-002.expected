@@ -1,0 +1,6 @@
+pipeTo object true rejected true
+pipeTo number true rejected true
+pipeTo writable true rejected true
+pipeThrough object sync true
+pipeThrough number sync true
+pipeThrough writable sync true

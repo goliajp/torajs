@@ -1,6 +1,7 @@
 //! WHATWG Streams as injected TypeScript, by group, each only for a
 //! program with a free read of one of its names (or a read of
-//! `globalThis.<name>`):
+//! `globalThis.<name>`, also through a cast, or the name in a type
+//! position):
 //!
 //! - the readable group: `ReadableStream`,
 //!   `ReadableStreamDefaultReader`, `ReadableStreamDefaultController`
@@ -13,7 +14,9 @@
 //!   which brings the readable and the writable group for its two sides;
 //! - `TextEncoderStream`, `TextDecoderStream`, `CompressionStream` and
 //!   `DecompressionStream`, each on its own ([`super::transform_kinds`]),
-//!   which bring the transform group they are set up over;
+//!   which bring the transform group they are set up over, its two
+//!   public classes only for a program that reads one of them or can
+//!   reach the global object as a value ([`super::global_reach::reaches`]);
 //! - `pipeTo` and `pipeThrough`, each for a program with the readable
 //!   group that spells it ([`super::streams_pipe_src`]); they follow a
 //!   signal only when the program has the abort classes, and never
@@ -48,32 +51,38 @@ pub(super) use super::super::scoped_type_decls::stream_names::spelled;
 /// The writable group is read and the program spells `signal`, so the
 /// controller's `signal` needs the abort classes before this injection
 /// runs. The spelling is checked first: it is one arena scan, where the
-/// free reads walk the whole program.
-pub(super) fn wants_signal(ast: &Ast) -> bool {
+/// free reads walk the whole program. `cast` is the names read off
+/// `globalThis` through a cast.
+pub(super) fn wants_signal(ast: &Ast, cast: StreamTypeNames) -> bool {
     if !super::spells_name(ast, "signal") {
         return false;
     }
     let free = super::super::free_vars::free_vars_of_body(ast, &[], &ast.stmts);
-    [W_STREAM, W_WRITER, W_CTL]
-        .iter()
-        .any(|name| super::reads_through_global_object(ast, name) || free.iter().any(|n| n == name))
+    [W_STREAM, W_WRITER, W_CTL].iter().any(|name| {
+        cast.has(name)
+            || super::reads_through_global_object(ast, name)
+            || free.iter().any(|n| n == name)
+    })
 }
 
 /// Run only for a program that spells one of the names, or writes one
 /// in a type position (`types`), which reads it as the injected class
 /// just as a free read does; `signal` is the name the injected
-/// `AbortSignal` class is declared as, when the program has one.
-/// Answers the names the injected classes are declared as, for
-/// structuredClone's DataCloneError.
+/// `AbortSignal` class is declared as, when the program has one; `cast`
+/// is the names read off `globalThis` through a cast. Answers the names
+/// the injected classes are declared as, for structuredClone's
+/// DataCloneError.
 #[inline(never)]
 pub(super) fn inject(
     ast: &mut Ast,
     signal: Option<&'static str>,
     types: StreamTypeNames,
+    cast: StreamTypeNames,
 ) -> Vec<&'static str> {
     let free = super::super::free_vars::free_vars_of_body(ast, &[], &ast.stmts);
     let read = |name: &str| {
         types.has(name)
+            || cast.has(name)
             || super::reads_through_global_object(ast, name)
             || free.iter().any(|n| n == name)
     };
@@ -138,16 +147,25 @@ pub(super) fn inject(
         classes.extend([s, w, c]);
     }
     if let Some((rs, ws)) = sides.filter(|_| transform) {
-        let t = Binding::of(ast, T_STREAM, "__TransformStream");
-        let c = Binding::of(ast, T_CTL, "__TransformStreamDefaultController");
-        let api = (ts::TRANSFORM_SRC.replace("$TSTREAM", t.class))
-            .replace("$TCTL", c.class)
-            .replace("$RSTREAM", rs)
-            .replace("$WSTREAM", ws);
-        src.push_str(&api);
-        let (set_up_src, set_up_classes) = kinds::transform_kinds(ast, set_up, c.class, rs, ws);
+        src.push_str(&(ts::TRANSFORM_OPS_SRC.replace("$RSTREAM", rs)).replace("$WSTREAM", ws));
+        // a set-up stream never hands out its controller, so only a
+        // program that names the classes, as a value or a type, or can
+        // reach them through the global object, gets them
+        let public = read(T_STREAM) || read(T_CTL) || super::global_reach::reaches(ast);
+        let mut ctl = None;
+        if public {
+            let t = Binding::of(ast, T_STREAM, "__TransformStream");
+            let c = Binding::of(ast, T_CTL, "__TransformStreamDefaultController");
+            let api = (ts::TRANSFORM_API_SRC.replace("$TSTREAM", t.class))
+                .replace("$TCTL", c.class)
+                .replace("$RSTREAM", rs)
+                .replace("$WSTREAM", ws);
+            src.push_str(&api);
+            ctl = Some(c.class);
+            classes.extend([t, c]);
+        }
+        let (set_up_src, set_up_classes) = kinds::transform_kinds(ast, set_up, ctl, rs, ws);
         src.push_str(&set_up_src);
-        classes.extend([t, c]);
         classes.extend(set_up_classes);
     }
     src.push_str(&pipe_ops);
@@ -281,7 +299,8 @@ mod tests {
         let tokens = lexer::tokenize(src).expect("lexes");
         let mut ast: Ast = parser::parse(src, &tokens).expect("parses");
         let types = crate::ast::resolve_type_decls(&mut ast).expect("type decls");
-        let classes = inject(&mut ast, None, types);
+        let cast = super::super::global_reach::cast_reads(&ast);
+        let classes = inject(&mut ast, None, types, cast);
         (classes, ast)
     }
 
@@ -291,6 +310,7 @@ mod tests {
             "const r = new ReadableStream();\nconsole.log(r.locked);\n",
             "console.log(typeof ReadableStreamDefaultReader);\n",
             "console.log(globalThis.ReadableStreamDefaultController);\n",
+            "console.log((globalThis as any).ReadableStream);\n",
         ] {
             let (classes, ast) = injected(src);
             assert_eq!(classes.len(), 3, "{src}");
@@ -340,7 +360,8 @@ mod tests {
     fn wants_signal(src: &str) -> bool {
         let tokens = lexer::tokenize(src).expect("lexes");
         let ast: Ast = parser::parse(src, &tokens).expect("parses");
-        super::wants_signal(&ast)
+        let cast = super::super::global_reach::cast_reads(&ast);
+        super::wants_signal(&ast, cast)
     }
 
     #[test]
@@ -351,6 +372,7 @@ mod tests {
             "new WritableStream({ start({ signal }: any) { console.log(signal); } });\n",
             "new WritableStream({ start(c: any) { console.log(\"signal\" in c); } });\n",
             "console.log(globalThis.WritableStreamDefaultController, \"signal\");\n",
+            "console.log((globalThis as any).WritableStream, \"signal\");\n",
         ] {
             assert!(wants_signal(src), "{src}");
         }
@@ -489,20 +511,25 @@ mod tests {
     }
 
     #[test]
-    fn a_text_encoder_stream_brings_the_transform_group_and_only_itself() {
+    fn a_text_encoder_stream_brings_the_transform_records_and_only_itself() {
         let (classes, ast) = injected("console.log(new TextEncoderStream().readable);\n");
-        assert_eq!(classes.len(), 9);
+        assert_eq!(classes.len(), 7);
         for n in [
             "ReadableStream",
             "WritableStream",
-            "TransformStream",
-            "TransformStreamDefaultController",
+            "__TSStream",
             "TextEncoderStream",
             "__ts_setup",
         ] {
             assert!(toplevel_binds(&ast, n), "{n}");
         }
-        for n in ["TextDecoderStream", "AbortSignal", "CountQueuingStrategy"] {
+        for n in [
+            "TransformStream",
+            "TransformStreamDefaultController",
+            "TextDecoderStream",
+            "AbortSignal",
+            "CountQueuingStrategy",
+        ] {
             assert!(!toplevel_binds(&ast, n), "{n}");
         }
     }
@@ -510,11 +537,16 @@ mod tests {
     #[test]
     fn a_text_decoder_stream_brings_only_itself_besides_the_group() {
         let (classes, ast) = injected("console.log(typeof TextDecoderStream);\n");
-        assert_eq!(classes.len(), 9);
-        for n in ["TransformStream", "TextDecoderStream", "__ts_setup"] {
+        assert_eq!(classes.len(), 7);
+        for n in ["TextDecoderStream", "__ts_setup"] {
             assert!(toplevel_binds(&ast, n), "{n}");
         }
-        for n in ["TextEncoderStream", "TextDecoder", "AbortSignal"] {
+        for n in [
+            "TransformStream",
+            "TextEncoderStream",
+            "TextDecoder",
+            "AbortSignal",
+        ] {
             assert!(!toplevel_binds(&ast, n), "{n}");
         }
         // declared beside a program's own class of the name
@@ -567,10 +599,10 @@ mod tests {
             (T_CTL, 8),
             (COUNT, 1),
             (BYTE, 1),
-            (T_ENC, 9),
-            (T_DEC, 9),
-            (CS, 9),
-            (DS, 9),
+            (T_ENC, 7),
+            (T_DEC, 7),
+            (CS, 7),
+            (DS, 7),
         ] {
             let src = format!("let x: {name} | null = null;\nconsole.log(x === null);\n");
             let (classes, ast) = injected(&src);
@@ -582,6 +614,47 @@ mod tests {
             "type ReadableStream = { n: number };\nconst r: ReadableStream = { n: 1 };\nconsole.log(r.n);\n",
         );
         assert!(classes.is_empty());
+    }
+
+    #[test]
+    fn a_set_up_stream_gets_the_public_classes_only_when_they_are_reachable() {
+        for src in [
+            "console.log(new CompressionStream(\"gzip\"));\n",
+            // a read of one name off the global object reaches no class
+            "console.log(new CompressionStream(\"gzip\"), (globalThis as any).Math === Math);\n",
+            "console.log(new CompressionStream(\"gzip\"), globalThis.CompressionStream);\n",
+            "console.log(new CompressionStream(\"gzip\"), (globalThis as any).ReadableStream);\n",
+        ] {
+            let (classes, ast) = injected(src);
+            assert!(!classes.contains(&"TransformStream"), "{src}");
+            assert_eq!(
+                news_count(&ast, "TransformStreamDefaultController"),
+                0,
+                "{src}"
+            );
+        }
+        for src in [
+            "console.log(new CompressionStream(\"gzip\"), TransformStream);\n",
+            "console.log(new CompressionStream(\"gzip\"), Object.keys(globalThis));\n",
+            "console.log(new CompressionStream(\"gzip\"), (globalThis as any).TransformStream);\n",
+            "console.log(new CompressionStream(\"gzip\"), (globalThis as any).parseInt(\"1\"));\n",
+            // a name in a type position reads the class as a value read does
+            "let t: TransformStream | null = null;\nconsole.log(new CompressionStream(\"gzip\"));\n",
+            "let k: TransformStreamDefaultController | null = null;\nconsole.log(new TextEncoderStream());\n",
+        ] {
+            let (classes, ast) = injected(src);
+            assert!(classes.contains(&"TransformStream"), "{src}");
+            assert!(
+                classes.contains(&"TransformStreamDefaultController"),
+                "{src}"
+            );
+            // the transform stream's constructor and `__ts_setup`
+            assert_eq!(
+                news_count(&ast, "TransformStreamDefaultController"),
+                2,
+                "{src}"
+            );
+        }
     }
 
     #[test]

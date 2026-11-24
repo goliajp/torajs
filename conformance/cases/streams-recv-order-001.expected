@@ -1,0 +1,14 @@
+object sync true
+number sync true
+null sync true
+undefined sync true
+writable sync true
+created sync true
+read own mode
+own returned true
+read locked mode
+locked sync true
+read locked-bad-mode mode
+locked-bad-mode sync true
+read subclass mode
+subclass returned true

@@ -53,6 +53,7 @@ class $RSTREAM<R = any> {
     return __rs_cancel(s, reason);
   }
   getReader(options?: any): $RREADER {
+    this.#i;
     const mode: any = __rs_dict(options, "options") ? options.mode : undefined;
     if (mode !== undefined) {
       const m = String(mode);

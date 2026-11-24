@@ -3,8 +3,9 @@
 //! `TextEncoderStream` and `TextDecoderStream` ([`super::text_streams_src`])
 //! and `CompressionStream` and `DecompressionStream`
 //! ([`super::compression_streams_src`]). Each
-//! comes only with a read of its name, and brings the transform group;
-//! `__ts_setup` is spliced once for all of them.
+//! comes only with a read of its name, and brings the transform group's
+//! record and operations, not its public classes; `__ts_setup` is
+//! spliced once for all of them.
 
 use super::super::Ast;
 use super::super::scoped_type_decls::stream_names::{CS, DS, T_DEC, T_ENC};
@@ -39,18 +40,20 @@ impl Kinds {
 }
 
 /// The set-up classes the program reads, over the transform group whose
-/// controller class is declared as `ctl` and whose sides as `rs` and
+/// controller class is declared as `ctl` (`None` when the program does
+/// not get the group's public classes) and whose sides as `rs` and
 /// `ws`, with their bindings.
 pub(super) fn transform_kinds(
     ast: &Ast,
     kinds: Kinds,
-    ctl: &str,
+    ctl: Option<&str>,
     rs: &str,
     ws: &str,
 ) -> (String, Vec<Binding>) {
     let mut src = String::new();
     if kinds.any() {
-        src.push_str(&text::TS_SETUP_SRC.replace("$TCTL", ctl));
+        let public = (ctl.map(|c| text::TS_SETUP_PUB_SRC.replace("$TCTL", c))).unwrap_or_default();
+        src.push_str(&text::TS_SETUP_SRC.replace("$TS_SETUP_PUB", &public));
     }
     let (text_src, mut classes) = text_streams(ast, kinds);
     src.push_str(&text_src);
@@ -125,7 +128,8 @@ mod tests {
         let tokens = lexer::tokenize(src).expect("lexes");
         let mut ast: Ast = parser::parse(src, &tokens).expect("parses");
         let types = crate::ast::resolve_type_decls(&mut ast).expect("type decls");
-        let classes = inject(&mut ast, None, types);
+        let cast = super::super::global_reach::cast_reads(&ast);
+        let classes = inject(&mut ast, None, types, cast);
         (classes, ast)
     }
 
@@ -136,13 +140,18 @@ mod tests {
     }
 
     #[test]
-    fn a_compression_stream_brings_the_transform_group_and_only_itself() {
+    fn a_compression_stream_brings_the_transform_records_and_only_itself() {
         let (classes, ast) = injected("console.log(new CompressionStream(\"gzip\").readable);\n");
-        assert_eq!(classes.len(), 9);
-        for n in ["TransformStream", "CompressionStream", "__ts_setup"] {
+        assert_eq!(classes.len(), 7);
+        for n in ["__TSStream", "CompressionStream", "__ts_setup"] {
             assert!(toplevel_binds(&ast, n), "{n}");
         }
-        for n in ["TextEncoderStream", "TextDecoderStream"] {
+        for n in [
+            "TransformStream",
+            "TransformStreamDefaultController",
+            "TextEncoderStream",
+            "TextDecoderStream",
+        ] {
             assert!(!toplevel_binds(&ast, n), "{n}");
         }
         assert_eq!(setups(&ast), 1);
@@ -152,7 +161,7 @@ mod tests {
     fn the_set_up_function_is_declared_once_for_every_kind() {
         let src = "console.log(TextEncoderStream, TextDecoderStream, CompressionStream);\n";
         let (classes, ast) = injected(src);
-        assert_eq!(classes.len(), 11);
+        assert_eq!(classes.len(), 9);
         assert_eq!(setups(&ast), 1);
     }
 
@@ -166,13 +175,13 @@ mod tests {
     #[test]
     fn each_compression_class_comes_only_with_its_name() {
         let (classes, ast) = injected("console.log(new DecompressionStream(\"gzip\"));\n");
-        assert_eq!(classes.len(), 9);
+        assert_eq!(classes.len(), 7);
         assert!(toplevel_binds(&ast, "DecompressionStream"));
         assert!(!toplevel_binds(&ast, "CompressionStream"));
         let size = torajs_flate::inflate::Inflate::SIZE as f64;
         assert!((ast.exprs.iter()).any(|e| matches!(e, Expr::Number(n) if *n == size)));
         let (classes, ast) = injected("console.log(CompressionStream, DecompressionStream);\n");
-        assert_eq!(classes.len(), 10);
+        assert_eq!(classes.len(), 8);
         assert_eq!(setups(&ast), 1);
     }
 

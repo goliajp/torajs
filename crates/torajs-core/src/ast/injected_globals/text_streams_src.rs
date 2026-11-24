@@ -9,10 +9,13 @@
 //! `$RSTREAM` and `$WSTREAM` are the names the readable and writable
 //! classes are declared as.
 
-/// Spliced after the transform group, with `$TCTL` the name its
-/// controller class is declared as. The algorithms have no `this`; a
-/// set-up stream's readable side has the high-water mark 0 and its
-/// writable side 1, both counting each chunk as 1.
+/// Spliced after the transform group. `$TS_SETUP_PUB` is
+/// [`TS_SETUP_PUB_SRC`] when the program has the group's public classes
+/// and empty otherwise: the algorithms ignore the controller, so
+/// without the classes the record's `pub` stays `undefined`. The
+/// algorithms have no `this`; a set-up stream's readable side has the
+/// high-water mark 0 and its writable side 1, both counting each chunk
+/// as 1.
 pub(super) const TS_SETUP_SRC: &str = r#"
 function __ts_setup(tf: (chunk: any, s: __TSStream) => void, fl: (s: __TSStream) => void): __TSStream {
   const s = new __TSStream();
@@ -20,11 +23,14 @@ function __ts_setup(tf: (chunk: any, s: __TSStream) => void, fl: (s: __TSStream)
   __ts_init(s, started.promise, 1, undefined, 0, undefined);
   s.transform = (chunk: any, c: any): any => tf(chunk, s);
   s.flush = (c: any): any => fl(s);
-  s.pub = new $TCTL(__TSKey, s);
-  __rs_slot_resolve(started, undefined);
+$TS_SETUP_PUB  __rs_slot_resolve(started, undefined);
   return s;
 }
 "#;
+
+/// A set-up stream's controller, with `$TCTL` the name the controller
+/// class is declared as.
+pub(super) const TS_SETUP_PUB_SRC: &str = "  s.pub = new $TCTL(__TSKey, s);\n";
 
 /// `TextEncoderStream`, declared as `$TES`. A chunk converts to a
 /// string; a lead surrogate at its end waits for the next chunk, which

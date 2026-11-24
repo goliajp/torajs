@@ -1,8 +1,9 @@
 //! The TypeScript the program gets for a `TransformStream` with its
 //! default controller (WHATWG Streams §6.2, §6.3, §6.4): the stream's
-//! internal slots as a record, the abstract operations over it, and the
-//! public classes `$TSTREAM` (`TransformStream`) and `$TCTL`
-//! (`TransformStreamDefaultController`). `$RSTREAM` and `$WSTREAM` are
+//! internal slots as a record and the abstract operations over it
+//! ([`TRANSFORM_OPS_SRC`]), and the public classes `$TSTREAM`
+//! (`TransformStream`) and `$TCTL` (`TransformStreamDefaultController`,
+//! [`TRANSFORM_API_SRC`]). `$RSTREAM` and `$WSTREAM` are
 //! the names the readable and writable classes are declared as.
 //!
 //! The two sides are a public `ReadableStream` and `WritableStream`
@@ -39,7 +40,9 @@ pub(super) const TS_DIRECT_W_SRC: &str = "  } else if (c.sink === __TS_DIRECT) {
     p = Reflect.apply(c.write, c.sink, [chunk, c.pub]);
 ";
 
-pub(super) const TRANSFORM_SRC: &str = r#"
+/// The record and the operations, for every program with the transform
+/// group, set-up streams included.
+pub(super) const TRANSFORM_OPS_SRC: &str = r#"
 const __TSKey: symbol = Symbol("TransformStream");
 class __TSStream {
   backpressure: boolean = false;
@@ -247,6 +250,13 @@ function __ts_source_cancel(s: __TSStream, reason: any): Promise<any> {
   );
   return fin.promise;
 }
+"#;
+
+/// The public classes, for a program that reads `TransformStream` or
+/// its controller, or uses the global object as a value. A set-up
+/// stream never hands its controller to a program, so without a read
+/// of either name neither class is reachable.
+pub(super) const TRANSFORM_API_SRC: &str = r#"
 class $TSTREAM<I = any, O = any> {
   #i: __TSStream;
   constructor(transformer?: any, writableStrategy?: any, readableStrategy?: any) {
