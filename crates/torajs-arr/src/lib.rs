@@ -79,6 +79,7 @@ pub mod slice;
 pub mod sort;
 mod sort_cmp;
 pub mod sort_holes;
+pub mod sort_list;
 mod sort_num;
 pub mod sparse_gate;
 pub mod species;

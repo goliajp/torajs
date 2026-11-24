@@ -315,6 +315,8 @@ pub(crate) fn build(
         arr_any_to_reversed: init_b.arr_any.arr_any_to_reversed,
         arr_has_index: init_b.arr_any.arr_has_index,
         arr_sort_exotic: init_b.arr_any.arr_sort_exotic,
+        arr_sort_stage: init_b.arr_any.arr_sort_stage,
+        arr_sort_write_back: init_b.arr_any.arr_sort_write_back,
         arr_any_concat: init_b.arr_any.arr_any_concat,
         arr_reduce_seed_index: init_b.arr_any.arr_reduce_seed_index,
         arr_set_any: init_b.arr_any.arr_set_any,

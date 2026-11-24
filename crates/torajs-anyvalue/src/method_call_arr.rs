@@ -153,7 +153,9 @@ unsafe extern "C" {
     /// torajs-arr — in-place stable merge sort (chunk 4); boxed
     /// comparator when `has_cb != 0`, else the §23.1.3.30.2
     /// ToString default. Answers the receiver.
-    fn __torajs_arr_any_sort(
+    /// torajs-arr — `sort` of a receiver user code can reach: the
+    /// present elements are sorted in a list, then written back.
+    fn __torajs_arr_any_sort_listed(
         arr: *mut u8,
         cb_env: *mut c_void,
         cb_entry: u64,
@@ -450,7 +452,7 @@ unsafe fn arr_method_callback(
                 None => (core::ptr::null_mut(), 0u64, 0i64),
                 Some(c) => (c.env(), c.entry(), 1),
             };
-            let p = __torajs_arr_any_sort(arr as *mut u8, cb_env, cb_entry, has_cb);
+            let p = __torajs_arr_any_sort_listed(arr as *mut u8, cb_env, cb_entry, has_cb);
             // The receiver is the return value (chaining).
             torajs_rc::__torajs_rc_inc(p as *mut c_void);
             return Some(__torajs_anyv_box_pointer(p as *mut c_void));

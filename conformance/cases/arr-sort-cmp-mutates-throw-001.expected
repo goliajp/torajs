@@ -1,0 +1,6 @@
+throw stop [5,3,8,1,9]
+freeze true [5,3,8,1]
+seal true [1,3]
+prevent true [1,3,5]
+length-ro true [1]
+sealed-holes true [1,3,null,1] false true

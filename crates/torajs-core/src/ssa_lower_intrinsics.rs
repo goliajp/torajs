@@ -383,6 +383,8 @@ pub(crate) struct Intrinsics {
     pub(crate) arr_any_to_reversed: FuncId,
     pub(crate) arr_has_index: FuncId,
     pub(crate) arr_sort_exotic: FuncId,
+    pub(crate) arr_sort_stage: FuncId,
+    pub(crate) arr_sort_write_back: FuncId,
     pub(crate) arr_any_concat: FuncId,
     pub(crate) arr_reduce_seed_index: FuncId,
     pub(crate) arr_set_any: FuncId,

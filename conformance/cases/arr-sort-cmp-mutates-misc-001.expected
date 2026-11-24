@@ -1,0 +1,7 @@
+bool 5 [false,false,true,true,true]
+hole-fnsig 3 true true true false 1 3
+tostring 4 1,3,5,8
+any-pop 8 [2,13,30,41,58,64,76,97]
+any-obj 4 [{"id":1},{"id":2},{"id":5},{"id":9}]
+typed-via-any 4 [{"id":1},{"id":2},{"id":3},{"id":4}]
+str-holes 6 ["a","b","c","d",null,"z"] false true

@@ -1,0 +1,5 @@
+pop 8 s13,s2-,s30,s41,s58,s64,s76,s97 8
+len0 8 s13,s2-,s30,s41,s58,s64,s76,s97
+push 58 s13,s2-,s30,s41,s58,s64,s76,s97,p0
+nested s13,s2-,s30,s41,s58,s64,s76,s97 8
+split 6 a,c,m,q,x,zz

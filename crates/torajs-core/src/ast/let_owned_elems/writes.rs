@@ -84,6 +84,17 @@ fn expr_writes(ast: &Ast, eid: ExprId, q: &Query<'_>) -> bool {
             {
                 return true;
             }
+            // a sort that runs a comparator sorts a list of owned
+            // strings and sets them back into the array
+            if let Expr::Member { obj, name } = ast.get_expr(*callee)
+                && is_x(*obj)
+                && name == "sort"
+                && args.first().is_some_and(
+                    |a| !matches!(ast.get_expr(*a), Expr::Ident(n) if n == "undefined"),
+                )
+            {
+                return true;
+            }
             // the whole array handed to a callee: an escape, unless the
             // callee is a container's push along an alias edge
             if args.iter().any(|a| is_bare(ast, *a, x)) && !q.alias_store(ast, eid) {

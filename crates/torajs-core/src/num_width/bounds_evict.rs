@@ -26,7 +26,10 @@
 //! and every mention of the name is an indexed read or element write,
 //! a `.length` read, or the receiver of `push` / `charCodeAt`. Such a
 //! value has no alias and reaches no other code, and none of those
-//! uses can shorten it. Any other mention — an argument, a store, an
+//! uses can shorten it — as long as `push` and `charCodeAt` are the
+//! builtins and no accessor can reach the value, so a program that
+//! patches either method or may hook element access has no private
+//! name. Any other mention — an argument, a store, an
 //! assignment, a capture, a for-of source, an export — and the name is
 //! not private. The census reads every expression in the arena and
 //! every binding site, so a shape it does not recognize counts against
@@ -169,17 +172,22 @@ impl Census {
                 math_opaque = true;
             }
         }
-        let private = if dynamic {
+        let shadow = crate::builtin_proto_shadow::collect_shadowed_builtin_methods(ast);
+        let hooks = hooks || dynamic || shadow.may_reach_element_accessor();
+        // a replaced `push` or `charCodeAt` runs with the private value
+        // as `this`, and so does an accessor reached through a hole
+        let receivers_patched =
+            shadow.shadows("Array", "push") || shadow.shadows("String", "charCodeAt");
+        let private = if hooks || receivers_patched {
             HashSet::default()
         } else {
             b.fresh.difference(&shared).cloned().collect()
         };
-        let shadow = crate::builtin_proto_shadow::collect_shadowed_builtin_methods(ast);
         Census {
             private,
             declared: b.declared,
             captured,
-            hooks: hooks || dynamic || shadow.may_reach_element_accessor(),
+            hooks,
             math_opaque,
             shadow,
         }
