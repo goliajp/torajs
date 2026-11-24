@@ -126,7 +126,7 @@ pub unsafe extern "C" fn __torajs_any_index_get(recv: AnyValue, idx: i64) -> Any
         let props =
             unsafe { (ptr.cast::<u8>().add(WRAPPER_PROPS_OFF) as *const u64).read() } as *mut u8;
         if !props.is_null()
-            && let Some(own) = unsafe { dynobj_index_own(props as *mut c_void, idx) }
+            && let Some(own) = unsafe { dynobj_index_own(props as _, idx, props as _) }
         {
             return own;
         }
@@ -141,7 +141,7 @@ pub unsafe extern "C" fn __torajs_any_index_get(recv: AnyValue, idx: i64) -> Any
         // (`wrapper_proto_props` maps every wrapper tag to its row).
         let proto = crate::member_get_own::wrapper_proto_props(tag);
         if !proto.is_null() {
-            return unsafe { dynobj_index_get(proto as *mut c_void, idx) };
+            return unsafe { dynobj_index_get(proto as _, idx, proto as _) };
         }
         return VALUE_UNDEFINED;
     }
@@ -156,15 +156,10 @@ pub unsafe extern "C" fn __torajs_any_index_get(recv: AnyValue, idx: i64) -> Any
         return unsafe { __torajs_typedarray_index_get(recv, idx as f64) };
     }
     // §25.1 / §25.3 — ArrayBuffer and DataView are ordinary off
-    // their index face: the numeric key reads the expando bag (both
-    // cells keep it at +32) and misses answer undefined. A DataView
-    // reaches its bytes only through the §25.3.4 methods.
+    // their index face (a DataView reaches its bytes only through the
+    // §25.3.4 methods); both keep their expando bag at +32.
     if tag == Tag::ArrayBuffer as u16 || tag == Tag::DataView as u16 {
-        let props = unsafe { (ptr.cast::<u8>().add(32) as *const u64).read() } as *mut c_void;
-        if !props.is_null() {
-            return unsafe { dynobj_index_get(props, idx) };
-        }
-        return VALUE_UNDEFINED;
+        return unsafe { bag_cell_index_get(recv, 32, idx) };
     }
     if tag == Tag::Arr as u16 {
         // §6.1.7 — an array index is below 2^32 - 1; "-1" or
@@ -176,7 +171,7 @@ pub unsafe extern "C" fn __torajs_any_index_get(recv: AnyValue, idx: i64) -> Any
         return unsafe { __torajs_arr_index_get(ptr, idx) };
     }
     if tag == Tag::DynObj as u16 {
-        return unsafe { dynobj_index_get(ptr, idx) };
+        return unsafe { dynobj_index_get(ptr, idx, ptr) };
     }
     // 406-02 — a FUNCTION value's numeric-keyed read: a computed
     // static class field with a numeric key installs into the
@@ -187,7 +182,7 @@ pub unsafe extern "C" fn __torajs_any_index_get(recv: AnyValue, idx: i64) -> Any
     if tag == Tag::Closure as u16 {
         let props = unsafe { crate::member_get_layout::closure_props(ptr) };
         if !props.is_null() {
-            let out = unsafe { dynobj_index_get(props as *mut c_void, idx) };
+            let out = unsafe { dynobj_index_get(props as _, idx, props as _) };
             if out != VALUE_UNDEFINED {
                 return out;
             }
@@ -219,7 +214,8 @@ pub unsafe extern "C" fn __torajs_any_index_get(recv: AnyValue, idx: i64) -> Any
     // read back undefined — a write that reports success and a read
     // that cannot see it.
     if let Some(props) = unsafe { crate::member_get_layout::expando_props(ptr, tag).as_ref() } {
-        let out = unsafe { dynobj_index_get(props as *const _ as *mut c_void, idx) };
+        let bag = props as *const _ as *mut c_void;
+        let out = unsafe { dynobj_index_get(bag, idx, bag) };
         if out != VALUE_UNDEFINED {
             return out;
         }
@@ -232,13 +228,24 @@ pub unsafe extern "C" fn __torajs_any_index_get(recv: AnyValue, idx: i64) -> Any
     unsafe { family_proto_index_get(recv, idx) }
 }
 
-/// Stack decimal formatter for the ToPropertyKey stringification
-/// (in-house — metal-level crates take no external deps). Fills the
-/// 20-byte buffer backward; answers `(start, len)` into it. 20 bytes
-/// covers i64::MIN (`-9223372036854775808`).
+/// §10.1.8.1 for a cell whose ordinary own properties live in a bag
+/// at `props_off`: the bag's own entry, then the family prototype and
+/// its chain. The cell is the receiver throughout, so a getter sees it
+/// as `this` and the family prototype is not skipped.
+pub(crate) unsafe fn bag_cell_index_get(recv: AnyValue, props_off: usize, idx: i64) -> AnyValue {
+    let cell = as_void_ptr(recv);
+    let props = unsafe { (cell.cast::<u8>().add(props_off) as *const u64).read() } as *mut c_void;
+    if !props.is_null()
+        && let Some(own) = unsafe { dynobj_index_own(props, idx, cell) }
+    {
+        return own;
+    }
+    unsafe { family_proto_index_get(recv, idx) }
+}
+
 /// The receiver's family prototype (`recv_proto_family` row space)
-/// read under the decimal spelling of `idx`; undefined for a
-/// family-less receiver.
+/// read under the decimal spelling of `idx`, with the receiver cell
+/// as `this`; undefined for a family-less receiver.
 unsafe fn family_proto_index_get(recv: AnyValue, idx: i64) -> AnyValue {
     let family = crate::method_value::family::recv_proto_family(recv);
     if family < 0 {
@@ -248,9 +255,13 @@ unsafe fn family_proto_index_get(recv: AnyValue, idx: i64) -> AnyValue {
     if proto.is_null() {
         return VALUE_UNDEFINED;
     }
-    unsafe { dynobj_index_get(proto, idx) }
+    unsafe { dynobj_index_get(proto, idx, as_void_ptr(recv)) }
 }
 
+/// Stack decimal formatter for the ToPropertyKey stringification
+/// (in-house — metal-level crates take no external deps). Fills the
+/// 20-byte buffer backward; answers `(start, len)` into it. 20 bytes
+/// covers i64::MIN (`-9223372036854775808`).
 pub(crate) fn i64_dec(buf: &mut [u8; 20], v: i64) -> (usize, usize) {
     let neg = v < 0;
     // Two's-complement magnitude — safe for i64::MIN.
@@ -278,15 +289,17 @@ pub(crate) fn i64_dec(buf: &mut [u8; 20], v: i64) -> (usize, usize) {
 /// G2d): the user [[Prototype]] chain first (dynobj parents, the
 /// member_get knife-2 shape), then the %Object.prototype% singleton
 /// digit-key face — which is how test262 installs inherited index
-/// props for the array-like generics.
-unsafe fn dynobj_index_get(obj: *mut c_void, idx: i64) -> AnyValue {
+/// props for the array-like generics. `recv` is the [[Get]] receiver a
+/// getter sees as `this`; it is `obj` unless the walk starts at a bag
+/// or prototype on behalf of another cell.
+unsafe fn dynobj_index_get(obj: *mut c_void, idx: i64, recv: *mut c_void) -> AnyValue {
     let mut buf = [0u8; 20];
     let (start, len) = i64_dec(&mut buf, idx);
     unsafe {
         let key = __torajs_str_alloc(buf[start..].as_ptr(), len as i64);
         let mut host = obj as *const c_void;
         let r = loop {
-            if let Some(v) = dynobj_index_entry(host, key as *const c_void, obj) {
+            if let Some(v) = dynobj_index_entry(host, key as *const c_void, recv) {
                 break v;
             }
             // Walk to the parent; a null-proto host ends the chain,
@@ -313,7 +326,7 @@ unsafe fn dynobj_index_get(obj: *mut c_void, idx: i64) -> AnyValue {
                     if proto.is_null() || core::ptr::eq(proto.cast(), host) {
                         break VALUE_UNDEFINED;
                     }
-                    break dynobj_index_entry(proto as *const c_void, key as *const c_void, obj)
+                    break dynobj_index_entry(proto as *const c_void, key as *const c_void, recv)
                         .unwrap_or(VALUE_UNDEFINED);
                 }
             }
@@ -327,13 +340,13 @@ unsafe fn dynobj_index_get(obj: *mut c_void, idx: i64) -> AnyValue {
 /// the wrapper expando read, which must NOT walk a chain of its own:
 /// the dict is storage, not a spec object, and the receiver's real
 /// chain (wrapper prototype → %Object.prototype%) is the caller's
-/// next step.
-unsafe fn dynobj_index_own(obj: *mut c_void, idx: i64) -> Option<AnyValue> {
+/// next step. `recv` is the receiver a getter sees as `this`.
+unsafe fn dynobj_index_own(obj: *mut c_void, idx: i64, recv: *mut c_void) -> Option<AnyValue> {
     let mut buf = [0u8; 20];
     let (start, len) = i64_dec(&mut buf, idx);
     unsafe {
         let key = __torajs_str_alloc(buf[start..].as_ptr(), len as i64);
-        let r = dynobj_index_entry(obj as *const c_void, key as *const c_void, obj);
+        let r = dynobj_index_entry(obj as *const c_void, key as *const c_void, recv);
         __torajs_str_drop(key as *mut c_void);
         r
     }
