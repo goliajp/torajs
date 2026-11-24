@@ -4,7 +4,9 @@
 //! verbatim; the parent keeps dispatch + src materialization.
 
 use crate::ast::{Expr, ExprId};
-use crate::ssa::{BinOp as SsaBinOp, FuncId, IPred, InstKind, Operand, Terminator, Type};
+use crate::ssa::{
+    BinOp as SsaBinOp, BlockId, FuncId, IPred, InstKind, Operand, Terminator, Type, ValueId,
+};
 use crate::ssa_lower::{ARR_LEN_OFF, LowerCtx, PreReserveState, intern_arr_layout};
 use crate::ssa_lower_call_arr_ho::cb_face::from_face;
 
@@ -129,28 +131,7 @@ pub(crate) fn emit_map_loop(
         InstKind::Store(Operand::ConstI64(0), Operand::Value(i_slot), 0),
     );
     ctx.f.set_term(ctx.cur_block, Terminator::Br(header_blk));
-    // header — i < src.length
-    ctx.cur_block = header_blk;
-    let i_now = ctx.f.append_inst(
-        ctx.cur_block,
-        InstKind::Load(Type::I64, Operand::Value(i_slot), 0),
-        Type::I64,
-        None,
-    );
-    let cmp = ctx.f.append_inst(
-        ctx.cur_block,
-        InstKind::ICmp(IPred::Slt, Operand::Value(i_now), Operand::Value(src_len)),
-        Type::Bool,
-        None,
-    );
-    ctx.f.set_term(
-        ctx.cur_block,
-        Terminator::CondBr {
-            cond: Operand::Value(cmp),
-            then_blk: body_blk,
-            else_blk: after_blk,
-        },
-    );
+    emit_header(ctx, header_blk, i_slot, src_len, body_blk, after_blk);
     // body — elem = src[i]; mapped = mapFn(elem [, i]); dst.push(mapped); i++
     // A throwing mapFn releases dst through the slot, its length
     // settled from the running count first.
@@ -259,4 +240,37 @@ pub(crate) fn emit_map_loop(
         None,
     );
     Operand::Value(final_dst)
+}
+
+/// The loop header: `i < src.length` against the length read before the
+/// walk, into the body or out to `after_blk`.
+fn emit_header(
+    ctx: &mut LowerCtx<'_>,
+    header_blk: BlockId,
+    i_slot: ValueId,
+    src_len: ValueId,
+    body_blk: BlockId,
+    after_blk: BlockId,
+) {
+    ctx.cur_block = header_blk;
+    let i_now = ctx.f.append_inst(
+        ctx.cur_block,
+        InstKind::Load(Type::I64, Operand::Value(i_slot), 0),
+        Type::I64,
+        None,
+    );
+    let cmp = ctx.f.append_inst(
+        ctx.cur_block,
+        InstKind::ICmp(IPred::Slt, Operand::Value(i_now), Operand::Value(src_len)),
+        Type::Bool,
+        None,
+    );
+    ctx.f.set_term(
+        ctx.cur_block,
+        Terminator::CondBr {
+            cond: Operand::Value(cmp),
+            then_blk: body_blk,
+            else_blk: after_blk,
+        },
+    );
 }
