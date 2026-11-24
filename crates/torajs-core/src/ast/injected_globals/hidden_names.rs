@@ -62,6 +62,11 @@ fn hidden(name: &str) -> &'static str {
         .expect("an injected class with a hidden name is listed")
 }
 
+/// The global name whose injected class takes the hidden name `name`.
+pub(super) fn global_of(name: &str) -> Option<&'static str> {
+    (HIDDEN.iter().find(|(_, h)| *h == name)).map(|(g, _)| *g)
+}
+
 /// The name an injected class is declared as.
 pub(super) struct Binding {
     /// The global name.

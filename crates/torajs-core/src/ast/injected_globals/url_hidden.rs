@@ -47,19 +47,33 @@ pub(crate) fn class_name(ast: &Ast, global: &str) -> &'static str {
 }
 
 /// The `name` the class declared as `cname` reflects, when it is one
-/// of the classes injected under the internal name: the global name,
-/// as the class is the global one. The class object's `name` says so,
-/// and so does the printed name ([`shown_range`]); the layout row keeps
-/// the internal name, which is what tells it from the program's own
-/// class of the global name.
+/// of the classes injected under an internal or hidden name: the
+/// global name, as the class is the global one. The class object's
+/// `name` says so, and so does the printed name ([`shown_range`]); the
+/// layout row keeps the internal name, which is what tells it from the
+/// program's own class of the global name.
 #[inline]
 pub(crate) fn reflected_name(ast: &Ast, cname: &str) -> Option<&'static str> {
     let global = match cname {
         INTERNAL => NAME,
         INTERNAL_PARAMS => PARAMS,
-        _ => return None,
+        _ => return hidden_global(ast, cname),
     };
     (class_name(ast, global) == cname).then_some(global)
+}
+
+/// The global name of an injected class declared under its hidden name.
+/// Only the injected source's class counts: the injected sources' own
+/// spellings are recorded as written, so the hidden name having been
+/// spelled says nothing about who declared the class.
+fn hidden_global(ast: &Ast, cname: &str) -> Option<&'static str> {
+    if !cname.starts_with("__") || ast.injected_source_classes.is_empty() {
+        return None;
+    }
+    let global = super::hidden_names::global_of(cname)?;
+    ast.injected_source_classes
+        .contains(cname)
+        .then_some(global)
 }
 
 /// The part of the class name `cname` the class prints as, when it is
@@ -252,6 +266,18 @@ mod tests {
         assert_eq!(reflected(super::INTERNAL), Some("URL"));
         assert_eq!(reflected(super::INTERNAL_PARAMS), Some("URLSearchParams"));
         assert_eq!(reflected("URL"), None);
+    }
+
+    #[test]
+    fn a_hidden_injected_class_reflects_the_global_name() {
+        let src = "class Blob {\n  mine = 1;\n}\nconsole.log(new File([\"a\"], \"f\").name);\n";
+        let ast = injected(src);
+        assert!(toplevel_binds(&ast, "__Blob"));
+        assert_eq!(super::reflected_name(&ast, "__Blob"), Some("Blob"));
+        assert_eq!(super::reflected_name(&ast, "Blob"), None);
+        // a program's own class of the hidden name keeps its name
+        let ast = injected("class __Blob {}\nconsole.log(new __Blob());\n");
+        assert_eq!(super::reflected_name(&ast, "__Blob"), None);
     }
 
     #[test]
