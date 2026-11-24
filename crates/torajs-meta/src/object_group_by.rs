@@ -45,6 +45,7 @@ unsafe extern "C" {
     fn __torajs_dynobj_get_tag(dynobj: *const c_void, key: *const u8) -> u64;
     fn __torajs_dynobj_get_value(dynobj: *const c_void, key: *const u8) -> u64;
     fn __torajs_arr_get_any_boxed(arr: *const c_void, i: u64) -> u64;
+    fn __torajs_rc_inc(p: *mut c_void);
     fn __torajs_arr_alloc_any(cap: u64) -> *mut u8;
     fn __torajs_arr_push_any(arr: *mut c_void, tag: u64, value: u64) -> *mut u8;
     fn __torajs_anyv_to_str(v: u64) -> *mut c_void;
@@ -106,12 +107,16 @@ pub unsafe extern "C" fn __torajs_object_group_by(items: u64, cb: u64) -> u64 {
         }
         return VALUE_UNDEFINED_IMM;
     };
-    // SAFETY: live Arr cell — length lives at ARR_LEN_OFF per layout.
-    let len = unsafe { (arr.cast::<u8>().add(ARR_LEN_OFF) as *const u64).read() };
     let mut result = unsafe { __torajs_dynobj_alloc() };
-    for i in 0..len {
-        // Borrowed item — arr keeps its own share.
-        let item = unsafe { __torajs_arr_get_any_boxed(arr, i) };
+    for i in 0u64.. {
+        // §20.1.2.11 walks the array through its iterator, which reads
+        // the length at every step: the callback can shrink the array
+        if i >= unsafe { arr_len_now(arr) } {
+            break;
+        }
+        // held until it is in its bucket — the callback can release
+        // the array slot that lent it
+        let item = unsafe { held_item(arr, i) };
         // Index box (I64 tag). i is bounded by an arr length that
         // fits in u32 (per arr_alloc bounds), so an i64 cast is
         // total.
@@ -121,6 +126,7 @@ pub unsafe extern "C" fn __torajs_object_group_by(items: u64, cb: u64) -> u64 {
         let key = unsafe { __torajs_any_call(cb, argv.as_ptr(), 2) };
         if unsafe { __torajs_throw_check() } != 0 {
             unsafe { drop_owned_any(key) };
+            unsafe { release_item(item) };
             unsafe { __torajs_value_drop_heap(result) };
             return VALUE_UNDEFINED_IMM;
         }
@@ -129,6 +135,7 @@ pub unsafe extern "C" fn __torajs_object_group_by(items: u64, cb: u64) -> u64 {
         unsafe { drop_owned_any(key) };
         if unsafe { __torajs_throw_check() } != 0 {
             unsafe { __torajs_str_drop(key_str as *mut u8) };
+            unsafe { release_item(item) };
             unsafe { __torajs_value_drop_heap(result) };
             return VALUE_UNDEFINED_IMM;
         }
@@ -155,6 +162,38 @@ pub unsafe extern "C" fn __torajs_object_group_by(items: u64, cb: u64) -> u64 {
         // the dynobj slot stays valid.
         let _ = unsafe { __torajs_arr_push_any(bucket, t as u64, val as u64) };
         unsafe { __torajs_str_drop(key_str as *mut u8) };
+        unsafe { release_item(item) };
     }
     result as u64
+}
+
+/// The live length of the Arr cell `arr`.
+///
+/// # Safety
+/// `arr` is a live Arr cell.
+pub(crate) unsafe fn arr_len_now(arr: *const c_void) -> u64 {
+    unsafe { (arr.cast::<u8>().add(ARR_LEN_OFF) as *const u64).read() }
+}
+
+/// Element `i` of `arr` with a reference of the caller's own when it
+/// is a cell; [`release_item`] gives it back.
+///
+/// # Safety
+/// `arr` is a live Arr cell.
+pub(crate) unsafe fn held_item(arr: *const c_void, i: u64) -> u64 {
+    let item = unsafe { __torajs_arr_get_any_boxed(arr, i) };
+    if torajs_abi::nanbox::is_cell(item) {
+        unsafe { __torajs_rc_inc(item as *mut c_void) };
+    }
+    item
+}
+
+/// Release what [`held_item`] took.
+///
+/// # Safety
+/// `item` came from [`held_item`] and was not released yet.
+pub(crate) unsafe fn release_item(item: u64) {
+    if torajs_abi::nanbox::is_cell(item) {
+        unsafe { __torajs_value_drop_heap(item as *mut c_void) };
+    }
 }

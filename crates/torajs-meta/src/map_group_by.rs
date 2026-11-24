@@ -28,7 +28,6 @@ use crate::reflect::{VALUE_NULL_IMM, VALUE_UNDEFINED_IMM, heap_type_tag, is_cell
 const ANY_HEAP: i64 = 4;
 const ANY_I64: i64 = 2;
 const TAG_ARR: u16 = torajs_abi::Tag::Arr as u16;
-const ARR_LEN_OFF: usize = torajs_abi::arr::ARR_LEN_OFF;
 
 unsafe extern "C" {
     fn __torajs_throw_type_error(msg: *const c_char);
@@ -48,7 +47,6 @@ unsafe extern "C" {
         value_tag: i64,
         value_payload: i64,
     );
-    fn __torajs_arr_get_any_boxed(arr: *const c_void, i: u64) -> u64;
     fn __torajs_arr_alloc_any(cap: u64) -> *mut u8;
     fn __torajs_arr_push_any(arr: *mut c_void, tag: u64, value: u64) -> *mut u8;
     fn __torajs_anyv_unbox_tag(v: u64) -> i64;
@@ -110,18 +108,23 @@ pub unsafe extern "C" fn __torajs_map_group_by(items: u64, cb: u64) -> u64 {
         }
         return VALUE_UNDEFINED_IMM;
     };
-    // SAFETY: live Arr cell — length lives at ARR_LEN_OFF per layout.
-    let len = unsafe { (arr.cast::<u8>().add(ARR_LEN_OFF) as *const u64).read() };
     let result = unsafe { __torajs_map_create() };
-    for i in 0..len {
-        // Borrowed item — arr keeps its own share.
-        let item = unsafe { __torajs_arr_get_any_boxed(arr, i) };
+    for i in 0u64.. {
+        // §24.1.2.1 walks the array through its iterator, which reads
+        // the length at every step: the callback can shrink the array
+        if i >= unsafe { crate::object_group_by::arr_len_now(arr) } {
+            break;
+        }
+        // held until it is in its bucket — the callback can release
+        // the array slot that lent it
+        let item = unsafe { crate::object_group_by::held_item(arr, i) };
         let idx = unsafe { __torajs_anyv_box_from_pair(ANY_I64, i as i64) };
         let argv = [item, idx];
         // cb(item, i) — argv is borrowed; key is OWNED.
         let key = unsafe { __torajs_any_call(cb, argv.as_ptr(), 2) };
         if unsafe { __torajs_throw_check() } != 0 {
             unsafe { drop_owned_any(key) };
+            unsafe { crate::object_group_by::release_item(item) };
             unsafe { __torajs_value_drop_heap(result) };
             return VALUE_UNDEFINED_IMM;
         }
@@ -186,6 +189,7 @@ pub unsafe extern "C" fn __torajs_map_group_by(items: u64, cb: u64) -> u64 {
                 __torajs_map_set(result, key_tag, key_val, ANY_HEAP, fresh as i64);
             }
         }
+        unsafe { crate::object_group_by::release_item(item) };
     }
     result as u64
 }
