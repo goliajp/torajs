@@ -57,11 +57,13 @@ pub(crate) fn text_slot(f: &CompiledFunction) -> TextSlot<'_> {
     }
 }
 
-/// The indices of `vaddrs` in address order, the order a writer lays
-/// the user functions down in.
-pub(crate) fn address_order(vaddrs: &[u64]) -> Vec<usize> {
-    let mut order: Vec<usize> = (0..vaddrs.len()).collect();
-    order.sort_unstable_by_key(|&i| vaddrs[i]);
+/// The indices of `resolved` by address, then length, the order a
+/// writer lays the user functions down in: an empty function shares
+/// its address with the one placed there and goes first, the order
+/// the placement check reads them in.
+pub(crate) fn address_order(resolved: &[ResolvedFunction]) -> Vec<usize> {
+    let mut order: Vec<usize> = (0..resolved.len()).collect();
+    order.sort_unstable_by_key(|&i| (resolved[i].vaddr, resolved[i].bytes.len()));
     order
 }
 
@@ -92,7 +94,7 @@ pub(crate) fn write_user_text(
     vaddrs: &[u64],
     text_vmaddr: u64,
 ) {
-    for i in address_order(vaddrs) {
+    for i in address_order(resolved) {
         let at = (vaddrs[i] - text_vmaddr) as usize;
         // the placement checks each start against the slot's own
         // alignment; here only that nothing overlaps
@@ -150,5 +152,41 @@ mod tests {
         assert!(text_slot(&f).packed);
         f.bytes[0] = 0x20;
         assert!(!text_slot(&f).packed);
+    }
+
+    fn resolved_at(vaddr: u64, len: usize, byte: u8) -> ResolvedFunction {
+        ResolvedFunction {
+            name: String::new(),
+            vaddr,
+            bytes: vec![byte; len],
+        }
+    }
+
+    /// An empty function at the address of a non-empty one is written
+    /// first whatever its index, so nothing seems to overlap, and the
+    /// bytes do not depend on the index order.
+    #[test]
+    fn an_empty_function_sharing_an_address_goes_first() {
+        let empty_last = [
+            resolved_at(0x1000, 64, 0xaa),
+            resolved_at(0x1000, 0, 0),
+            resolved_at(0x1040, 8, 0xbb),
+        ];
+        let empty_first = [
+            resolved_at(0x1000, 0, 0),
+            resolved_at(0x1000, 64, 0xaa),
+            resolved_at(0x1040, 8, 0xbb),
+        ];
+        assert_eq!(address_order(&empty_last), vec![1, 0, 2]);
+        assert_eq!(address_order(&empty_first), vec![0, 1, 2]);
+        let write = |resolved: &[ResolvedFunction]| {
+            let vaddrs: Vec<u64> = resolved.iter().map(|f| f.vaddr).collect();
+            let mut buf = Vec::new();
+            write_user_text(&mut buf, resolved, &vaddrs, 0x1000);
+            buf
+        };
+        let bytes = write(&empty_last);
+        assert_eq!(bytes.len(), 0x48);
+        assert_eq!(bytes, write(&empty_first));
     }
 }
