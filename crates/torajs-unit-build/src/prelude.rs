@@ -7,10 +7,13 @@ use torajs_core::ast;
 #[allow(clippy::result_unit_err)] // the diagnostic is already printed; callers only branch
 pub fn run_ast_prelude(ast: &mut ast::Ast) -> Result<(), ()> {
     // First: every later pass reads type names through these tables.
-    if let Err(msg) = ast::resolve_type_decls(ast) {
-        eprintln!("parse error: {msg}");
-        return Err(());
-    }
+    let types = match ast::resolve_type_decls(ast) {
+        Ok(t) => t,
+        Err(msg) => {
+            eprintln!("parse error: {msg}");
+            return Err(());
+        }
+    };
     // Block/CaseBlock redeclaration early errors — must see the RAW
     // AST before the generator / async / var-hoist desugars move one
     // side of a conflict away.
@@ -150,7 +153,7 @@ pub fn run_ast_prelude(ast: &mut ast::Ast) -> Result<(), ()> {
     // Web Crypto's `crypto` object (a class over two runtime kernels),
     // `DOMException`, `URL`, `TextEncoder` and `TextDecoder`, injected
     // only for a program that reads them
-    ast::inject_web_globals(ast);
+    ast::inject_web_globals(ast, types);
     // `process` read as a value: an object over the members the
     // lowering knows, injected only for a program that reads one
     ast::inject_process(ast);

@@ -7,14 +7,10 @@
 //! `__ts_setup` is spliced once for all of them.
 
 use super::super::Ast;
+use super::super::scoped_type_decls::stream_names::{CS, DS, T_DEC, T_ENC};
 use super::compression_streams_src as compression;
 use super::inject_streams::Binding;
 use super::text_streams_src as text;
-
-pub(super) const T_ENC: &str = "TextEncoderStream";
-pub(super) const T_DEC: &str = "TextDecoderStream";
-pub(super) const CS: &str = "CompressionStream";
-pub(super) const DS: &str = "DecompressionStream";
 
 /// Which of the set-up classes the program reads.
 #[derive(Clone, Copy)]
@@ -128,7 +124,8 @@ mod tests {
     fn injected(src: &str) -> (Vec<&'static str>, Ast) {
         let tokens = lexer::tokenize(src).expect("lexes");
         let mut ast: Ast = parser::parse(src, &tokens).expect("parses");
-        let classes = inject(&mut ast, None);
+        let types = crate::ast::resolve_type_decls(&mut ast).expect("type decls");
+        let classes = inject(&mut ast, None, types);
         (classes, ast)
     }
 

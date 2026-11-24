@@ -84,6 +84,9 @@ mod fnexpr_this_misrouted_tests;
 #[cfg(test)]
 mod generator_twin_join_check_tests;
 mod jsx_base;
+mod link_error;
+#[cfg(test)]
+mod link_error_tests;
 mod lsp;
 mod lsp_bench;
 #[cfg(test)]
@@ -101,6 +104,8 @@ mod stage_pipeline;
 mod str_split_ir_tests;
 mod target_cpu;
 mod test_pattern_arg;
+#[cfg(test)]
+mod test_probe_archive;
 mod usage;
 mod util;
 #[cfg(all(test, unix))]

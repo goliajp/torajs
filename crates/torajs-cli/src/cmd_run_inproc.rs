@@ -19,6 +19,7 @@ use torajs_link::rtlinked_build::USER_TABLE_NAMES;
 use torajs_link::rtlinked_format::RtLinkedImage;
 use torajs_link::rtlinked_program::{ProgramLinkError, link_program_for_image};
 use torajs_runload::{bind_tlv, bind_user_tables, enter, image, image_export, program};
+use torajs_runtime_image::OPTIONAL_FEATURES;
 use torajs_target::CapabilitySet;
 use torajs_unit_build::back::link_config::link_config;
 
@@ -48,6 +49,9 @@ pub(crate) fn run(module: &Module, deny: CapabilitySet, script: &str, args: &[St
         .map(|a| CString::new(a).expect("argv strings hold no NUL"))
         .collect();
     let mut t = PhaseTimer::start(1);
+    if !TORAJS_RUNTIME_OVERLAYS.is_empty() && references_optional(module, OPTIONAL_FEATURES) {
+        return Inproc::Spawn;
+    }
     let img = RtLinkedImage::parse(RTLINKED_IMAGE).expect("the embedded image parses");
     let at = match image::reserve(&img) {
         Ok(at) => at,
@@ -92,6 +96,20 @@ pub(crate) fn run(module: &Module, deny: CapabilitySet, script: &str, args: &[St
     t.tick("inproc_place");
     // SAFETY: the program and the image are placed and bound
     unsafe { enter::enter(entry, exit, &argv) }
+}
+
+/// Whether a declaration in `module` names a symbol of an optional
+/// library: its name starts with one of `prefixes`' C symbol prefixes.
+/// A prefix test, not a lookup in the runtime image's index, so a
+/// program using no optional library pays a few byte compares per
+/// declaration. It only saves the in-process link a sure failure;
+/// [`needs_overlay`] after that failure is what keeps a missed use
+/// correct, and a body the e-graph removed after declarations were
+/// pruned only costs a spawned run.
+fn references_optional(module: &Module, prefixes: &[(&str, &str)]) -> bool {
+    (module.funcs.iter())
+        .filter(|f| f.is_declaration())
+        .any(|f| prefixes.iter().any(|(p, _)| f.name.starts_with(p)))
 }
 
 /// Whether the in-process link failed only for names one of

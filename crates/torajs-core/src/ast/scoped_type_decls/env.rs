@@ -6,6 +6,7 @@ use std::rc::Rc;
 
 use super::super::scalar_alias_spell::{inline_ann, type_words};
 use super::super::{Ast, Stmt};
+use super::stream_names::StreamTypeNames;
 use super::type_arg_defaults::{self, InScope};
 use super::type_query;
 
@@ -75,6 +76,7 @@ impl Env {
         {
             *ann = a;
         }
+        self.values.note_streams(StreamTypeNames::of(ann, self));
         self.values.resolve(ann);
     }
 

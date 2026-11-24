@@ -99,17 +99,30 @@ const STATICLIBS: &[&str] = &[
 /// every `STATICLIBS` archive, so a member they share with the default
 /// image resolves to the default image's copy. A new optional crate is a
 /// line here and a `[dependencies]` entry in this package's Cargo.toml;
-/// `runtime_optional_staticlib_envs!` is generated from this list. No
-/// extra target builds these archives.
-const OPTIONAL_STATICLIBS: &[&str] = &[
-    "torajs_flate_rt", // CompressionStream / DecompressionStream kernels over torajs-flate
-    "torajs_sab",      // SharedArrayBuffer cells over torajs-shared-mem blocks
+/// `runtime_optional_staticlib_envs!` and `OPTIONAL_FEATURES` are
+/// generated from this list. No extra target builds these archives.
+///
+/// Each row: the crate, the one feature its archive implements as the
+/// user knows it, and the prefix every C symbol the archive exports
+/// starts with. A link that misses a name with that prefix, on a target
+/// with no copy of the archive, is reported as that feature not being
+/// implemented for the target.
+const OPTIONAL_STATICLIBS: &[(&str, &str, &str)] = &[
+    // the kernels over torajs-flate
+    (
+        "torajs_flate_rt",
+        "CompressionStream / DecompressionStream",
+        "__torajs_flate_",
+    ),
+    // the cells over torajs-shared-mem blocks
+    ("torajs_sab", "SharedArrayBuffer", "__torajs_sab_"),
 ];
 
 fn main() {
     let out_dir = PathBuf::from(env::var("OUT_DIR").expect("OUT_DIR not set by cargo"));
     require_dependency_edges();
     write_optional_envs_macro(&out_dir);
+    write_optional_features(&out_dir);
 
     // OUT_DIR layout (cargo internal):
     //   <target>/<profile>/build/<crate>-<hash>/out
@@ -121,7 +134,7 @@ fn main() {
     }
 
     let host = env::var("TARGET").expect("TARGET not set by cargo");
-    for name in STATICLIBS.iter().chain(OPTIONAL_STATICLIBS) {
+    for name in STATICLIBS.iter().chain(optional_names()) {
         let src = target_profile_dir.join(archive_name(&host, name));
         // Emit the absolute path as a compile-time env var and as
         // `links` metadata, which a dependent's build script re-exports
@@ -222,12 +235,34 @@ fn write_optional_envs_macro(out_dir: &std::path::Path) {
          $($m)::+!(\n            \
          $($arg,)*\n",
     );
-    for name in OPTIONAL_STATICLIBS {
+    for name in optional_names() {
         src += &format!("            \"{}_STATICLIB_PATH\",\n", name.to_uppercase());
     }
     src += "        )\n    };\n}\n";
     std::fs::write(out_dir.join("optional_staticlib_envs.rs"), src)
         .expect("build.rs: write optional_staticlib_envs.rs");
+}
+
+/// The crate names of `OPTIONAL_STATICLIBS`, in list order.
+fn optional_names() -> impl Iterator<Item = &'static &'static str> {
+    OPTIONAL_STATICLIBS.iter().map(|(name, _, _)| name)
+}
+
+/// Write `OPTIONAL_FEATURES` to `OUT_DIR`: one `(symbol prefix, feature
+/// name)` pair per `OPTIONAL_STATICLIBS` row, in list order.
+fn write_optional_features(out_dir: &std::path::Path) {
+    let mut src = String::from(
+        "/// Per optional runtime archive, in `runtime_optional_staticlib_envs!`\n\
+         /// order: the prefix of the C symbols it exports and the feature it\n\
+         /// implements, as the user knows it.\n\
+         pub const OPTIONAL_FEATURES: &[(&str, &str)] = &[\n",
+    );
+    for (_, feature, prefix) in OPTIONAL_STATICLIBS {
+        src += &format!("    ({prefix:?}, {feature:?}),\n");
+    }
+    src += "];\n";
+    std::fs::write(out_dir.join("optional_features.rs"), src)
+        .expect("build.rs: write optional_features.rs");
 }
 
 /// Every archive in `STATICLIBS` and `OPTIONAL_STATICLIBS` must be a
@@ -243,7 +278,7 @@ fn require_dependency_edges() {
         .expect("build.rs: torajs-runtime-image Cargo.toml has no [dependencies] table");
     let missing: Vec<String> = STATICLIBS
         .iter()
-        .chain(OPTIONAL_STATICLIBS)
+        .chain(optional_names())
         .map(|name| name.replace('_', "-"))
         .filter(|pkg| !deps.lines().any(|l| l.starts_with(&format!("{pkg} = "))))
         .collect();

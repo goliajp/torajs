@@ -30,7 +30,10 @@
 //! injected generic class takes its default type argument
 //! ([`super::streams_ann`]).
 
-use super::super::{Ast, toplevel_binds};
+use super::super::scoped_type_decls::stream_names::{
+    BYTE, COUNT, R_CTL, R_READER, R_STREAM, T_CTL, T_STREAM, W_CTL, W_STREAM, W_WRITER,
+};
+use super::super::{Ast, StreamTypeNames, toplevel_binds};
 use super::streams_pipe_src as pipe;
 use super::streams_queue_src::{BYTE_SRC, COUNT_SRC, QUEUE_SRC};
 use super::streams_readable_api_src::READABLE_SRC;
@@ -40,39 +43,7 @@ use super::streams_writable_api_src::{WRITABLE_SRC, WS_SIGNAL_GET_SRC};
 use super::streams_writable_src::{WRITABLE_OPS_SRC, WS_ABORT_SIGNAL_SRC};
 use super::transform_kinds::{self as kinds, Kinds};
 
-const R_STREAM: &str = "ReadableStream";
-const R_READER: &str = "ReadableStreamDefaultReader";
-const R_CTL: &str = "ReadableStreamDefaultController";
-const W_STREAM: &str = "WritableStream";
-const W_WRITER: &str = "WritableStreamDefaultWriter";
-const W_CTL: &str = "WritableStreamDefaultController";
-const T_STREAM: &str = "TransformStream";
-const T_CTL: &str = "TransformStreamDefaultController";
-const COUNT: &str = "CountQueuingStrategy";
-const BYTE: &str = "ByteLengthQueuingStrategy";
-
-/// One of the names this pass injects. The entry scan of
-/// `injected_globals` asks this of every name it sees, which is the
-/// only cost a program without streams pays.
-pub(super) fn spelled(n: &str) -> bool {
-    matches!(
-        n,
-        R_STREAM
-            | R_READER
-            | R_CTL
-            | W_STREAM
-            | W_WRITER
-            | W_CTL
-            | T_STREAM
-            | T_CTL
-            | COUNT
-            | BYTE
-            | kinds::T_ENC
-            | kinds::T_DEC
-            | kinds::CS
-            | kinds::DS
-    )
-}
+pub(super) use super::super::scoped_type_decls::stream_names::spelled;
 
 /// The writable group is read and the program spells `signal`, so the
 /// controller's `signal` needs the abort classes before this injection
@@ -88,15 +59,23 @@ pub(super) fn wants_signal(ast: &Ast) -> bool {
         .any(|name| super::reads_through_global_object(ast, name) || free.iter().any(|n| n == name))
 }
 
-/// Run only for a program that spells one of the names; `signal` is the
-/// name the injected `AbortSignal` class is declared as, when the
-/// program has one. Answers the names the injected classes are
-/// declared as, for structuredClone's DataCloneError.
+/// Run only for a program that spells one of the names, or writes one
+/// in a type position (`types`), which reads it as the injected class
+/// just as a free read does; `signal` is the name the injected
+/// `AbortSignal` class is declared as, when the program has one.
+/// Answers the names the injected classes are declared as, for
+/// structuredClone's DataCloneError.
 #[inline(never)]
-pub(super) fn inject(ast: &mut Ast, signal: Option<&'static str>) -> Vec<&'static str> {
+pub(super) fn inject(
+    ast: &mut Ast,
+    signal: Option<&'static str>,
+    types: StreamTypeNames,
+) -> Vec<&'static str> {
     let free = super::super::free_vars::free_vars_of_body(ast, &[], &ast.stmts);
     let read = |name: &str| {
-        super::reads_through_global_object(ast, name) || free.iter().any(|n| n == name)
+        types.has(name)
+            || super::reads_through_global_object(ast, name)
+            || free.iter().any(|n| n == name)
     };
     // a transform stream's two sides are a readable and a writable
     // stream, and a text or compression stream is a transform stream set up
@@ -301,7 +280,8 @@ mod tests {
     fn injected(src: &str) -> (Vec<&'static str>, Ast) {
         let tokens = lexer::tokenize(src).expect("lexes");
         let mut ast: Ast = parser::parse(src, &tokens).expect("parses");
-        let classes = inject(&mut ast, None);
+        let types = crate::ast::resolve_type_decls(&mut ast).expect("type decls");
+        let classes = inject(&mut ast, None, types);
         (classes, ast)
     }
 
@@ -344,7 +324,8 @@ mod tests {
         let src = "new ReadableStream().pipeTo(new WritableStream());\n";
         let tokens = lexer::tokenize(src).expect("lexes");
         let mut ast: Ast = parser::parse(src, &tokens).expect("parses");
-        crate::ast::inject_web_globals(&mut ast);
+        let types = crate::ast::resolve_type_decls(&mut ast).expect("type decls");
+        crate::ast::inject_web_globals(&mut ast, types);
         assert!(toplevel_binds(&ast, "ReadableStream"));
         for n in [
             "AbortSignal",
@@ -570,6 +551,37 @@ mod tests {
         let src = "console.log(new TextEncoderStream(), TransformStreamDefaultController);\n";
         let (_, ast) = injected(src);
         assert_eq!(news_count(&ast, "TransformStreamDefaultController"), 2);
+    }
+
+    #[test]
+    fn a_name_only_in_a_type_position_brings_its_group() {
+        use crate::ast::scoped_type_decls::stream_names::*;
+        for (name, n) in [
+            (R_STREAM, 3),
+            (R_READER, 3),
+            (R_CTL, 3),
+            (W_STREAM, 3),
+            (W_WRITER, 3),
+            (W_CTL, 3),
+            (T_STREAM, 8),
+            (T_CTL, 8),
+            (COUNT, 1),
+            (BYTE, 1),
+            (T_ENC, 9),
+            (T_DEC, 9),
+            (CS, 9),
+            (DS, 9),
+        ] {
+            let src = format!("let x: {name} | null = null;\nconsole.log(x === null);\n");
+            let (classes, ast) = injected(&src);
+            assert_eq!(classes.len(), n, "{name}");
+            assert!(toplevel_binds(&ast, name), "{name}");
+        }
+        // the program's own type of the name brings nothing
+        let (classes, _) = injected(
+            "type ReadableStream = { n: number };\nconst r: ReadableStream = { n: 1 };\nconsole.log(r.n);\n",
+        );
+        assert!(classes.is_empty());
     }
 
     #[test]

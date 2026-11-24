@@ -233,7 +233,10 @@ fn build<F: ObjectFormat, I: isa::Complete + Glue>(
     (output, no_strip, image, deny): (&str, bool, &'static [u8], CapabilitySet),
     front: &Front,
     (target, cpu): (Target, Option<&str>),
-) -> ExitCode {
+) -> ExitCode
+where
+    F::LinkError: crate::link_error::UnresolvedNames,
+{
     let mut t = PhaseTimer::start(0);
     let facts = match crate::target_cpu::facts(I::FACTS, target, cpu) {
         Ok(f) => f,
@@ -268,8 +271,7 @@ fn build<F: ObjectFormat, I: isa::Complete + Glue>(
     let bytes = match F::link_for_exit_over(cfg, overlays) {
         Ok(b) => b,
         Err(e) => {
-            eprintln!("link error: {e:?}");
-            return ExitCode::from(1);
+            return crate::link_error::report(target.triple(), F::SYMBOL_PREFIX, overlays, &e);
         }
     };
     t.tick("link_to_exec_with_archives");

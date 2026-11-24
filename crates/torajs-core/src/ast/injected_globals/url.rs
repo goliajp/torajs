@@ -382,7 +382,8 @@ mod tests {
             "const k = \"searchParams\";\nconsole.log(new URL(\"a:b\")[k]);\n",
         ] {
             let mut ast = parsed(src);
-            crate::ast::injected_globals::inject_web_globals(&mut ast);
+            let types = crate::ast::resolve_type_decls(&mut ast).expect("type decls");
+            crate::ast::injected_globals::inject_web_globals(&mut ast, types);
             assert!(toplevel_binds(&ast, "URLSearchParams"), "{src}");
         }
     }

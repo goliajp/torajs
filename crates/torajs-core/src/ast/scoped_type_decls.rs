@@ -29,19 +29,22 @@ use std::collections::{HashMap, HashSet};
 use super::scalar_alias_spell::type_words;
 use super::{Ast, Stmt};
 use env::Env;
+use stream_names::StreamTypeNames;
 
 /// The type-declaration prelude every pipeline runs before anything
 /// else reads a type name: enums become their alias and object, nested
 /// type declarations move to the top level under names of their own,
 /// and scalar and function-type aliases are inlined.
-pub fn resolve_type_decls(ast: &mut Ast) -> Result<(), String> {
+pub fn resolve_type_decls(ast: &mut Ast) -> Result<StreamTypeNames, String> {
     super::desugar_enums(ast)?;
-    hoist_scoped_type_decls(ast);
+    let streams = hoist_scoped_type_decls(ast);
     super::scalar_alias_inline::inline_scalar_aliases(ast);
-    Ok(())
+    Ok(streams)
 }
 
-fn hoist_scoped_type_decls(ast: &mut Ast) {
+/// Answers the stream class names the annotations spell, which the
+/// first walk has met: a second, tracking one sees the same ones.
+fn hoist_scoped_type_decls(ast: &mut Ast) -> StreamTypeNames {
     let mut stmts = std::mem::take(&mut ast.stmts);
     let top = top_level_type_names(&stmts);
     let mut h = Hoist {
@@ -53,6 +56,7 @@ fn hoist_scoped_type_decls(ast: &mut Ast) {
     env.declare_defaults(ast, &[&stmts]);
     h.list(ast, &mut stmts, &env);
     stmts.append(&mut h.hoisted);
+    let streams = env.values.streams();
     if env.values.seen() {
         let values = type_query::Values::tracking().declare(
             &ast.exprs,
@@ -66,6 +70,7 @@ fn hoist_scoped_type_decls(ast: &mut Ast) {
         stmts.append(&mut h.hoisted);
     }
     ast.stmts = stmts;
+    streams
 }
 
 fn top_level_type_names(stmts: &[Stmt]) -> HashSet<String> {
@@ -237,6 +242,7 @@ fn rekey_side_tables(ast: &mut Ast, old: &str, new: &str, env: &Env) {
 mod env;
 pub(super) mod heritage;
 mod signature;
+pub(crate) mod stream_names;
 mod taken;
 mod type_arg_defaults;
 pub(crate) mod type_query;

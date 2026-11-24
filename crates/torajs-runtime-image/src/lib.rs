@@ -110,3 +110,8 @@ macro_rules! runtime_staticlib_envs {
 // `$m!($($arg,)* "TORAJS_<NAME>_STATICLIB_PATH", ...)` over the optional
 // archives; build.rs generates it from `OPTIONAL_STATICLIBS`
 include!(concat!(env!("OUT_DIR"), "/optional_staticlib_envs.rs"));
+
+// `OPTIONAL_FEATURES`: per optional archive, the prefix of the C symbols
+// it exports and the feature it implements; build.rs generates it from
+// `OPTIONAL_STATICLIBS`
+include!(concat!(env!("OUT_DIR"), "/optional_features.rs"));
