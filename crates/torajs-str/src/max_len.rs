@@ -15,15 +15,7 @@ unsafe extern "C" {
     fn __torajs_throw_range_error(msg: *const u8);
 }
 
-/// The most code units a Str holds: 2^31 - 1.
-///
-/// The length field is a u32, and a UTF-16 payload's byte count,
-/// twice its length, has to fit one too. JSC's `String::MaxLength` is
-/// the same bound, so every string bun builds can be built here (V8
-/// stops lower, at 2^29 - 24). ECMA-262 leaves the bound to the
-/// implementation (6.1.4); building a longer string raises a
-/// RangeError.
-pub const STR_MAX_LEN: usize = (1 << 31) - 1;
+pub use torajs_abi::str::STR_MAX_LEN;
 
 /// `units` as a Str length, or `None` when no Str holds that many.
 #[inline(always)]
