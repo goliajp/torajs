@@ -1,56 +1,29 @@
-//! Which array callback loops can see their source shrink under them.
+//! The shortening and element-delete writes a program spells, by name.
 //!
 //! §23.1.3's callback methods read `length` once and then ask
 //! `HasProperty(O, k)` before every visit. On a typed-element cell
 //! (`number[]`, `string[]`, …) an index below the original length
 //! stops being present two ways: a shorter `length`, or `delete x[k]`
 //! (the cell refuses accessors, and a sparse tail only ever forms on
-//! an Any cell). For a shrink the whole gate is `k < length now` —
-//! but the loop runs without it (a per-step test splits the body and
-//! costs the vectorized loop about 30%; `ssa_lower_arr_hole_gate`'s
-//! module doc has the measurement), and a callback that shortened its
-//! own source kept being called on the cut-off indices:
-//! `arr.forEach(function () { arr.length = 3 })` ran five times where
-//! the spec runs three, and on a `string[]` it read slots the shrink
-//! had already released.
+//! an Any cell). The loop skips the per-step test where the width
+//! analysis proves the source keeps its length
+//! (`num_width::loop_stable`); everywhere else it pays it. Whether a
+//! loop pays is asked in one place,
+//! `ssa_lower_call_arr_ho::source_change`, and this scan is one of its
+//! inputs: a site whose source a shortening write names is gated even
+//! when the proof holds, and a site whose source an element delete
+//! names takes the `arr_has_index` test instead of the length test.
 //!
-//! This pass answers, per call site, whether the source MAY shrink
-//! while the loop runs; the lowering pays the per-step test only
-//! there. The question is asked by NAME over the whole program,
-//! which is what makes it cheap to get right: the program is scanned
-//! once for every length-shortening operation (`x.length = …`,
-//! `x.length--`, `x.pop()` / `shift()` / `splice()`, and
-//! `Object.defineProperty` / `Reflect.set`-family writes on `x`), and
-//! the names they act on are recorded — wherever they sit, however
-//! the callback reaches them. A site whose source is spelled by one
-//! of those names is gated.
-//!
-//! The name is the only channel there is to a cell, save two:
-//!
-//! - the source escapes by value (`let y = xs`, `f(xs)`, `return
-//!   xs`, `xs.sort()`'s answer) — then some other name may be the
-//!   same cell, and a site on an escaping source is gated whenever
-//!   ANY shrink exists;
-//! - the callback's own `O` parameter — the method hands the source
-//!   to it. That parameter's name is looked up on the callback when
-//!   the callback is a declaration the lowering can see; when it is
-//!   not (an `any` value, a parameter, a method), the site is gated
-//!   whenever any shrink exists.
-//!
-//! A shrink whose target has no name (`rows[i].length = 0`,
-//! `get().pop()`) could be any cell and gates every site.
-//!
-//! An element delete is the same question with its own names: a
-//! typed delete marks the cell's hole shadow (`FLAG_ARR_EXOTIC_INDEX`),
-//! but the loop reads that header once, before it starts, so a hole
-//! the callback punches mid-walk is visited (test262 map
-//! `15.4.4.19-8-3`, forEach `15.4.4.18-7-2` on an annotated
-//! `number[]`). A site whose source may lose an index that way pays
-//! the per-step `arr_has_index` test instead ([`hof_may_punch_hole`]).
-//!
-//! A program with no shrink and no element delete — nearly all of
-//! them, every bench case included — gates nothing, and its loops
-//! lower exactly as before.
+//! The program is scanned once for every length-shortening operation
+//! (`x.length = …`, `x.length--`, `x.pop()` / `shift()` / `splice()`,
+//! and `Object.defineProperty` / `Reflect.set`-family writes on `x`)
+//! and every element delete, and the names they act on are recorded.
+//! A source names one of them when it is spelled by that name, when
+//! its value escapes (`let y = xs`, `f(xs)`, `xs.sort()`'s answer —
+//! another name may be the same cell), or when the callback's own `O`
+//! parameter carries that name. A write whose target has no name
+//! (`rows[i].length = 0`, `get().pop()`) could be any cell and
+//! answers yes everywhere.
 
 use super::{Ast, Expr, ExprId, Stmt};
 use std::collections::HashSet;
@@ -67,6 +40,10 @@ pub struct HofLenShrinks {
     hole_names: HashSet<String>,
     /// An element delete on a target with no name.
     unknown_hole_target: bool,
+    /// The program spells `deleteProperty` somewhere: a delete may
+    /// reach a source through a value that holds the method
+    /// (`const d = Reflect.deleteProperty`).
+    delete_spelled: bool,
     /// Names that appear somewhere other than as the base of a
     /// member / index access, a call's callee or an assignment
     /// target — i.e. whose value is handed on.
@@ -89,6 +66,11 @@ pub fn collect_hof_len_shrinks(ast: &mut Ast) {
     let mut based: HashSet<u32> = HashSet::new();
     for e in &ast.exprs {
         note_non_escaping_children(ast, e, &mut based);
+        out.delete_spelled |= match e {
+            Expr::Member { name, .. } => name == "deleteProperty",
+            Expr::String(k) => k.to_string_lossy_owned() == "deleteProperty",
+            _ => false,
+        };
         if let Some(target) = shrink_target(ast, e) {
             match name_of(ast, target) {
                 Some(n) => {
@@ -242,6 +224,12 @@ fn note_non_escaping_children(ast: &Ast, e: &Expr, based: &mut HashSet<u32>) {
         }
         _ => {}
     }
+}
+
+/// Does the program delete an array element anywhere, by any name?
+pub(crate) fn may_delete_element(ast: &Ast) -> bool {
+    let s = &ast.hof_len_shrinks;
+    !s.hole_names.is_empty() || s.unknown_hole_target || s.delete_spelled
 }
 
 /// Can the source of the callback loop at this site shrink while it

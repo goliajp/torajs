@@ -35,6 +35,15 @@
 //! every binding site, so a shape it does not recognize counts against
 //! privacy rather than past it.
 
+mod loop_side;
+
+pub(crate) use loop_side::StableSource;
+
+/// Does a call of this method walk its receiver with a callback?
+pub(super) fn walks_with_callback(method: &str) -> bool {
+    loop_side::source_position(method).is_some()
+}
+
 use crate::ast::{Ast, BinOp, Expr, ExprId, Stmt, UnaryOp};
 use crate::builtin_proto_shadow::ShadowSet;
 use crate::check::Type;
@@ -66,6 +75,17 @@ pub(super) struct Census {
     declared: HashSet<String>,
     /// Names some closure captured.
     captured: HashSet<String>,
+    /// Like `private`, with one more mention a walk allows: the
+    /// receiver of a callback method whose callback cannot be handed
+    /// the receiver ([`loop_side`]).
+    loop_private: HashSet<String>,
+    /// Names bound more than once, and names some assignment rebinds:
+    /// a callback spelled by one may not call the function its
+    /// declaration names.
+    rebound: HashSet<String>,
+    /// A class extends the builtin array: a method of the subclass may
+    /// answer for a call that reads as the builtin's.
+    extends_array: bool,
     /// The program may run user code on an element or global read
     /// (an accessor, a proxy, a swapped prototype): nothing but
     /// literals is inert then.
@@ -94,6 +114,10 @@ impl Census {
         // `Math` read through by name and nothing else; any other
         // mention may hand the object (or a stand-in) around
         let mut math_reads: HashSet<ExprId> = HashSet::default();
+        // receivers of callback methods: `(receiver ident, callback,
+        // the callback argument the receiver is handed in)`
+        let mut walk_recv: Vec<(ExprId, ExprId, usize)> = Vec::new();
+        let mut assigned: HashSet<String> = HashSet::default();
         for e in &ast.exprs {
             match e {
                 Expr::Ident(name) => match name.as_str() {
@@ -130,16 +154,27 @@ impl Census {
                         math_reads.insert(*obj);
                     }
                 }
-                Expr::Call { callee, .. } => {
-                    if let Expr::Member { obj, name } = ast.get_expr(*callee)
-                        && (name == "push" || name == "charCodeAt")
-                    {
-                        allowed.extend(ident_of(*obj));
+                Expr::Call { callee, args } => {
+                    if let Expr::Member { obj, name } = ast.get_expr(*callee) {
+                        if name == "push" || name == "charCodeAt" {
+                            allowed.extend(ident_of(*obj));
+                        }
+                        if let (Some(o), Some(r), Some(cb)) = (
+                            loop_side::source_position(name),
+                            ident_of(*obj),
+                            args.first(),
+                        ) {
+                            walk_recv.push((r, *cb, o));
+                        }
                     }
                 }
                 Expr::Assign { target, .. } | Expr::PostIncr { target, .. } => {
-                    if let Expr::Member { obj, .. } = ast.get_expr(*target) {
-                        forbidden.extend(ident_of(*obj));
+                    match ast.get_expr(*target) {
+                        Expr::Member { obj, .. } => forbidden.extend(ident_of(*obj)),
+                        Expr::Ident(n) => {
+                            assigned.insert(n.clone());
+                        }
+                        _ => {}
                     }
                 }
                 Expr::Delete { expr } => {
@@ -160,7 +195,7 @@ impl Census {
                 _ => {}
             }
         }
-        let mut shared = b.shared;
+        let mut shared = b.shared.clone();
         shared.extend(captured.iter().cloned());
         for (n, e) in ast.exprs.iter().enumerate() {
             let eid = ExprId(n as u32);
@@ -183,10 +218,31 @@ impl Census {
         } else {
             b.fresh.difference(&shared).cloned().collect()
         };
+        let mut rebound = b.rebound;
+        rebound.extend(assigned);
+        let extends_array = ast.builtin_class_parents.values().any(|p| p == "Array");
+        let loop_private = if hooks || receivers_patched || extends_array {
+            HashSet::default()
+        } else {
+            let walk = loop_side::WalkMentions {
+                ast,
+                rebound: &rebound,
+                allowed: &allowed,
+                forbidden: &forbidden,
+                walk_recv: &walk_recv,
+            };
+            let mut loop_shared = walk.shared();
+            loop_shared.extend(b.shared.iter().cloned());
+            loop_shared.extend(captured.iter().cloned());
+            b.fresh.difference(&loop_shared).cloned().collect()
+        };
         Census {
             private,
             declared: b.declared,
             captured,
+            loop_private,
+            rebound,
+            extends_array,
             hooks,
             math_opaque,
             shadow,

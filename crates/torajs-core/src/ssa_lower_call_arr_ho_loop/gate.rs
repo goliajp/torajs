@@ -73,6 +73,16 @@ pub(super) fn emit_visit_gate(
             ctx.emit_hof_typed_gate(frame.gate, src_arr, i_now, skip_blk);
             None
         }
+        // A dense copy whose source may lose an index, building a
+        // product that cannot say hole: the width analysis widens such
+        // a product (`num_width::loop_stable`), so this is only reached
+        // when the two disagree. The test stays — a visit past the
+        // length reads released slots — and the index is left out of
+        // the product.
+        (None, None, None, None) if frame.gate != TypedGate::None && !frame.holey => {
+            ctx.emit_hof_typed_gate(frame.gate, src_arr, i_now, frame.step_blk);
+            None
+        }
         _ => None,
     }
 }

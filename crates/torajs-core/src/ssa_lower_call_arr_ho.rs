@@ -15,7 +15,7 @@ pub(crate) mod cb_face;
 mod dense_gate;
 mod reduce_cast;
 
-pub(crate) use dense_gate::typed_dense_gate;
+pub(crate) use dense_gate::{source_change, typed_dense_gate};
 
 use crate::ast::{Expr, ExprId};
 use crate::ssa::{FuncId, InstKind, Operand, Terminator, Type, ValueId};
@@ -182,7 +182,14 @@ fn lower_higher_order(
         fn_ty,
         this_arg: this_arg.as_ref(),
         argv_face,
-        dense_gate: typed_dense_gate(ctx, elem_ty, obj, args[0], if is_reduce { 3 } else { 2 }),
+        dense_gate: typed_dense_gate(
+            ctx,
+            elem_ty,
+            eid,
+            obj,
+            args[0],
+            if is_reduce { 3 } else { 2 },
+        ),
     };
     let out = if elem_ty == Type::Any {
         emit_hof_loop(ctx, &plan, false)
@@ -221,9 +228,9 @@ struct HofLoop<'o> {
     fn_ty: Type,
     this_arg: Option<&'o HofRecv>,
     argv_face: bool,
-    /// The gate the dense copy runs: `Len` for a typed source the
-    /// callback may shorten, `Present` for one it may punch a hole
-    /// into (`hof_len_shrink`).
+    /// The gate the dense copy runs: `Len` for a typed source that may
+    /// get shorter, `Present` for one that may get a hole
+    /// ([`source_change`]).
     dense_gate: TypedGate,
 }
 

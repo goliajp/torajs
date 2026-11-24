@@ -351,7 +351,9 @@ pub use apply_args_materialize::{materialize_expr_defaults, split_param_scope};
 pub(crate) use apply_args_table::{binds_undefined, peel_hidden_params, source_argc};
 pub use apply_rest_args::apply_rest_args;
 pub use apply_spread::apply_spread_args;
-pub(crate) use arguments_object_walkers::fn_decl_reads_arguments;
+pub(crate) use arguments_object_walkers::{
+    body_has_non_length_arguments_touch, fn_decl_reads_arguments,
+};
 pub use arrow_arguments_alias::alias_arrow_arguments;
 pub(crate) use build_factory::build_factory_body;
 pub use builtin_global_assign::demote_assigned_builtin_globals;

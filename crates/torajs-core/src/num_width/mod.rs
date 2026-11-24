@@ -64,6 +64,7 @@ mod json_seed;
 mod keyless_calls;
 mod lattice;
 mod let_names;
+pub(crate) mod loop_stable;
 mod magnitude;
 mod method_value;
 mod mono;
@@ -235,6 +236,7 @@ pub(super) struct Analysis<'a> {
     bounds_stack: Vec<bounds_walk::GuardPair>,
     /// What can break a pair, censused when the first one is pushed.
     bounds_census: std::cell::OnceCell<bounds_evict::Census>,
+    loop_judged: loop_stable::LoopJudged,
     /// Guard conditions whose counter is also provably non-negative
     /// ([`bounds_lower`]) — the half the element seed needs and the
     /// bounds-check elision does not.
@@ -369,6 +371,7 @@ pub(crate) fn analyze_with(
         promises: promise_entry::reads_number_promises(ast, expr_types),
         bounds_stack: Vec::new(),
         bounds_census: std::cell::OnceCell::new(),
+        loop_judged: Default::default(),
         lower_settled: bounds_lower::settled_guards(ast),
         proven_reads: HashSet::default(),
         settled_reads: HashSet::default(),
@@ -433,6 +436,7 @@ pub(crate) fn analyze_with(
     let escapes = hof_receivers::settle(&a, &mut tables.params);
     promise_taint.keep_containers(std::mem::take(&mut a.containerish));
 
+    let loop_sources = a.freeze_loop_sources();
     let mut table = WidthTable::new(
         canon_out,
         escapes,
@@ -453,6 +457,7 @@ pub(crate) fn analyze_with(
         a.bound_closures,
     );
     table.promise_taint = promise_taint;
+    table.loop_sources = loop_sources;
     table
 }
 

@@ -35,6 +35,8 @@ pub(crate) struct WidthTable {
     /// The classes a promise can reach unseen (`promise_taint`): a
     /// promise value point it widens reads at f64.
     pub(super) promise_taint: super::promise_taint::PromiseTaint,
+    /// The array walks whose source keeps its length (`loop_stable`).
+    pub(super) loop_sources: super::loop_stable::LoopSources,
     /// D5 — cyclic plain-alias names (see `alias.rs`); the TypeDecl
     /// fill site takes nominal widths for these, like classes.
     nominal_aliases: HashSet<String>,
@@ -144,6 +146,7 @@ impl WidthTable {
             uf,
             container_poison,
             promise_taint: Default::default(),
+            loop_sources: Default::default(),
             nominal_aliases,
             fallthrough_fns,
             cell_capture_rets: Default::default(),
@@ -202,6 +205,11 @@ impl WidthTable {
     /// (`bound_closures.rs`); empty when it names none.
     pub(crate) fn bound_closures(&self, eid: ExprId) -> &[String] {
         self.bound_closures.get(&eid).map_or(&[], |c| &c.fns)
+    }
+
+    /// See the field's doc.
+    pub(crate) fn loop_sources(&self) -> &super::loop_stable::LoopSources {
+        &self.loop_sources
     }
 
     /// See the field's doc — the guard-dominated bounds proof the
