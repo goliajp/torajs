@@ -223,6 +223,10 @@ pub(crate) const ANY_TAG_HEAP: i64 = torajs_abi::AnySlotTag::Heap as i64;
 /// `msg` must be a valid pointer to a NUL-terminated C string. The
 /// caller retains ownership of `msg`; this function only reads its
 /// bytes.
+///
+/// Kept out of line so each C-string raiser is a slot load and a tail
+/// call rather than its own copy of the copy-and-dispatch body.
+#[inline(never)]
 unsafe fn throw_native(slot: i64, msg: *const c_char) {
     // SAFETY: msg is a valid NUL-terminated C string per caller
     // invariant.

@@ -143,6 +143,22 @@ pub(crate) unsafe fn for_each_child(p: *mut c_void, mut f: impl FnMut(u64, *mut 
     }
 }
 
+/// Zero slot `i` of a traced closure / async frame. Only the trace body
+/// knows which address slot `i` maps to — replay it with the clear
+/// trampoline, O(caps) on the cold collect path. Out of line so that
+/// [`clear_child_slot`] stays a leaf on every other arm.
+///
+/// # Safety
+/// `p` is a live closure or async frame and `i` is not the props
+/// sentinel.
+#[inline(never)]
+unsafe fn traced_slot_clear(p: *mut c_void, i: u64) {
+    if let Some(trace) = unsafe { cell_trace_fn(p) } {
+        let target: u64 = i;
+        unsafe { trace(p, trace_clear_tramp, &target as *const u64 as *mut c_void) };
+    }
+}
+
 /// Zero child slot `i` of `p` — shape-dispatched, index semantics per
 /// [`for_each_child`]. Used by `collect_white`'s first sweep to break
 /// the cycle before recursing.
@@ -173,12 +189,8 @@ pub(crate) unsafe fn clear_child_slot(p: *mut c_void, i: u64) {
             unsafe {
                 *((p as *mut u8).add(CLOSURE_PROPS_OFF) as *mut *mut c_void) = core::ptr::null_mut()
             };
-        } else if let Some(trace) = unsafe { cell_trace_fn(p) } {
-            // Only the trace body knows which address slot `i` maps
-            // to — replay it with the clear trampoline. O(caps) on the
-            // cold collect path.
-            let target: u64 = i;
-            unsafe { trace(p, trace_clear_tramp, &target as *const u64 as *mut c_void) };
+        } else {
+            unsafe { traced_slot_clear(p, i) };
         }
     } else if tag == crate::proxy::TAG_PROXY {
         unsafe { crate::proxy::proxy_slot_clear(p, i) };
