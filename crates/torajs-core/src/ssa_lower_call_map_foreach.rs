@@ -16,7 +16,7 @@ use crate::ssa_lower::LowerCtx;
 use crate::ssa_lower_call_recv_gate::{HofRecv, call_hof_cb};
 
 /// `m.forEach(cb, ...trailing)` per spec §23.1.3.5. Iterator-loop pattern:
-/// `map_iter_next` advances a sentinel cursor (-1 = start) through live
+/// `map_iter_next` advances a walk record ([`walk_record`]) through live
 /// entries, loads (key_tag, key_val, val_tag, val_val) into stack slots,
 /// re-boxes into Any pairs, then calls `cb(value, key, map)`. Devirts to
 /// direct call when args[0] is a known Closure/FnDecl.
@@ -45,14 +45,8 @@ pub(crate) fn emit_map_for_each(
     let hof_this = crate::ssa_lower_call_recv_gate::lower_hof_this(ctx, args, 0, fn_val, fn_ty);
     let this_arg = hof_this.recv;
 
-    let i_slot = ctx.alloca(Type::I64, Some("__map_iter_i"));
-    // Sentinel: cursor == -1 (i64) tells runtime to start from entries[0]
-    // (insertion-order walk); each call advances cursor to the next live
-    // entry's index.
-    ctx.f.append_void(
-        ctx.cur_block,
-        InstKind::Store(Operand::ConstI64(-1), Operand::Value(i_slot), 0),
-    );
+    let i_slot = walk_record(ctx, "__map_iter_i");
+    let close_tok = park_walk_close(ctx, i_slot);
     let kt_slot = ctx.alloca(Type::I64, Some("__map_iter_kt"));
     let kv_slot = ctx.alloca(Type::I64, Some("__map_iter_kv"));
     let vt_slot = ctx.alloca(Type::I64, Some("__map_iter_vt"));
@@ -105,6 +99,7 @@ pub(crate) fn emit_map_for_each(
     let vv_v = load_i64(ctx, vv_slot);
     let k_box = box_pair(ctx, kt_v, kv_v);
     let v_box = box_pair(ctx, vt_v, vv_v);
+    let held = hold_entry(ctx, &[k_box, v_box]);
     // A typed `number` callback parameter takes the value through the
     // slot kernel rather than through the generic Any -> number
     // conversion the call boundary would pick: that one runs §7.1.4,
@@ -129,9 +124,12 @@ pub(crate) fn emit_map_for_each(
         boxed_fn,
     };
     emit_walk_call(ctx, args[0], &walk, [v_arg, Operand::Value(k_box), recv_op]);
+    release_entry(ctx, held);
     ctx.f.set_term(ctx.cur_block, Terminator::Br(header_blk));
 
     ctx.cur_block = after_blk;
+    // the call that ran out already took the record off the chain
+    ctx.pop_throw_temp(close_tok);
     // RFC 20260705 chunk 552 — release an inline arrow's minted env
     // after the loop consumed it.
     ctx.unpark_owned_temp(env_tok);
@@ -201,6 +199,88 @@ pub(crate) fn emit_walk_call(ctx: &mut LowerCtx<'_>, cb: ExprId, w: &WalkCall, s
     };
     ctx.emit_throw_check(w.known_fid);
     crate::ssa_lower_call_arr_ho_loop::release_discarded(ctx, r);
+}
+
+/// One visit's own references on the entry it hands the callback.
+pub(crate) struct HeldEntry {
+    boxes: Vec<(ValueId, usize)>,
+}
+
+/// Take a reference on each of `boxes` (the visited key and value,
+/// which `map_iter_next` lends straight out of the entry) for the
+/// length of the callback: the callback can delete the entry or clear
+/// the Map, which releases the entry's own references while its
+/// parameters still read them (§24.1.3.5 calls the callback with the
+/// values, not with places in the Map). Parked for the throw path.
+pub(crate) fn hold_entry(ctx: &mut LowerCtx<'_>, boxes: &[ValueId]) -> HeldEntry {
+    let boxes = boxes
+        .iter()
+        .map(|&b| {
+            ctx.emit_any_rc_inc_in(ctx.cur_block, Operand::Value(b));
+            (b, ctx.push_throw_temp(Operand::Value(b), Type::Any))
+        })
+        .collect();
+    HeldEntry { boxes }
+}
+
+/// Release what [`hold_entry`] took, on the normal path after the call.
+pub(crate) fn release_entry(ctx: &mut LowerCtx<'_>, held: HeldEntry) {
+    for (b, tok) in held.boxes.into_iter().rev() {
+        ctx.pop_throw_temp(tok);
+        ctx.emit_any_rc_dec(Operand::Value(b));
+    }
+}
+
+/// The runtime kernel that takes a walk record off its Map's cursor
+/// chain; declared for programs that spell `forEach`.
+pub(crate) const CURSOR_CLOSE: &str = "__torajs_map_cursor_close";
+
+/// Byte size of the runtime's walk record (`MapCursor`: map, position,
+/// chain link).
+const WALK_RECORD_BYTES: u64 = 24;
+
+/// A fresh walk record for `map_iter_next`, in the not-yet-registered
+/// state (`map = NULL`, `pos = -1`): the first call registers it on the
+/// Map, whose compaction and `clear` then keep its position right, and
+/// the call that runs out unregisters it.
+pub(crate) fn walk_record(ctx: &mut LowerCtx<'_>, name: &str) -> ValueId {
+    let rec = ctx.f.append_inst(
+        crate::ssa::BlockId(0),
+        InstKind::AllocaBytes(WALK_RECORD_BYTES),
+        Type::Ptr,
+        Some(name),
+    );
+    for (v, off) in [(Operand::ConstI64(0), 0), (Operand::ConstI64(-1), 8)] {
+        ctx.f
+            .append_void(ctx.cur_block, InstKind::Store(v, Operand::Value(rec), off));
+    }
+    rec
+}
+
+/// Park the close of walk record `rec` for the throw path — a callback
+/// that throws leaves the walk before the call that would have run out.
+/// Parked after the receiver's hold, so the throw path closes the
+/// record before it releases the Map.
+pub(crate) fn park_walk_close(ctx: &mut LowerCtx<'_>, rec: ValueId) -> usize {
+    let close = *ctx
+        .fn_table
+        .get(CURSOR_CLOSE)
+        .expect("a program that walks a Map with forEach declares the cursor close");
+    ctx.push_throw_close(close, rec)
+}
+
+/// Declare [`CURSOR_CLOSE`], which the intrinsic table does not carry.
+pub(crate) fn declare_cursor_close(
+    module: &mut crate::ssa::Module,
+    fn_table: &mut crate::ssa::FnTable,
+) {
+    crate::ssa_lower_synthesize_main::declare_intrinsic(
+        module,
+        fn_table,
+        CURSOR_CLOSE,
+        &[Type::Ptr],
+        Type::Void,
+    );
 }
 
 fn load_i64(ctx: &mut LowerCtx<'_>, slot: ValueId) -> ValueId {

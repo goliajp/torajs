@@ -94,10 +94,12 @@ fn declare_host_kernels(
             crate::ast::Expr::Ident(n) => n,
             crate::ast::Expr::Member { name, .. } => {
                 used.twins = used.twins || is_twin_method(name);
+                used.for_each |= name == "forEach";
                 continue;
             }
             crate::ast::Expr::String(s) => {
                 used.timer_spelled |= crate::ssa_lower_call_timers::is_timer_spelling(s.as_bytes());
+                used.for_each |= s == "forEach";
                 continue;
             }
             _ => continue,
@@ -147,6 +149,9 @@ struct HostKernels {
     flate: crate::ssa_lower_call_class_synth::flate::Groups,
     import_meta_beside: bool,
     static_bytes: bool,
+    /// a `forEach` member: a Map / Set walk's throw path closes its
+    /// cursor through `ssa_lower_call_map_foreach::CURSOR_CLOSE`
+    for_each: bool,
     // not a group: a call of a String method that can take a substring
     // view argument, whose `_v` twins the caller declares
     twins: bool,
@@ -283,6 +288,9 @@ impl HostKernels {
         }
         if self.static_bytes {
             crate::ssa_lower_call_class_synth::static_bytes::declare(module, fn_table);
+        }
+        if self.for_each {
+            crate::ssa_lower_call_map_foreach::declare_cursor_close(module, fn_table);
         }
     }
 }

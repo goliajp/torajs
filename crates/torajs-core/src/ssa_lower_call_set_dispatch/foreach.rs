@@ -32,12 +32,9 @@ pub(super) fn emit_set_for_each(
     let hof_this = crate::ssa_lower_call_recv_gate::lower_hof_this(ctx, args, 0, fn_val, fn_ty);
     let this_arg = hof_this.recv;
 
-    let i_slot = ctx.alloca(Type::I64, Some("__set_iter_i"));
-    // Sentinel for runtime-side iterator (see Map.forEach above).
-    ctx.f.append_void(
-        ctx.cur_block,
-        InstKind::Store(Operand::ConstI64(-1), Operand::Value(i_slot), 0),
-    );
+    // the walk record and its throw-path close are Map.forEach's
+    let i_slot = crate::ssa_lower_call_map_foreach::walk_record(ctx, "__set_iter_i");
+    let close_tok = crate::ssa_lower_call_map_foreach::park_walk_close(ctx, i_slot);
     let kt_slot = ctx.alloca(Type::I64, Some("__set_iter_kt"));
     let kv_slot = ctx.alloca(Type::I64, Some("__set_iter_kv"));
     let vt_slot = ctx.alloca(Type::I64, Some("__set_iter_vt"));
@@ -87,6 +84,8 @@ pub(super) fn emit_set_for_each(
     // (avoids double-drop on a shared box).
     let v_box1 = box_pair(ctx, kt_v, kv_v);
     let v_box2 = box_pair(ctx, kt_v, kv_v);
+    // both boxes carry the one member: one reference covers the visit
+    let held = crate::ssa_lower_call_map_foreach::hold_entry(ctx, &[v_box1]);
     // §24.2.3.6 hands the member as BOTH the value and the key, so a
     // declared `number` parameter takes each through the slot kernel
     // (Map.forEach's twin: the generic conversion runs §7.1.4 and
@@ -116,9 +115,11 @@ pub(super) fn emit_set_for_each(
         boxed_fn,
     };
     crate::ssa_lower_call_map_foreach::emit_walk_call(ctx, args[0], &walk, [a0, a1, recv_op]);
+    crate::ssa_lower_call_map_foreach::release_entry(ctx, held);
     ctx.f.set_term(ctx.cur_block, Terminator::Br(header_blk));
 
     ctx.cur_block = after_blk;
+    ctx.pop_throw_temp(close_tok);
     // RFC 20260705 chunk 552 — release an inline arrow's minted env
     // after the loop consumed it.
     ctx.unpark_owned_temp(env_tok);

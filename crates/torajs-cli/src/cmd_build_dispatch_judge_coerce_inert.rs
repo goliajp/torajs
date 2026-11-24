@@ -136,7 +136,7 @@ jsb_push_str_quoted jsb_push_str_raw jsb_stringify_shape \
 json_close_indent json_colon json_indent json_is_raw_json json_obj_sep \
 json_parse_any json_parse_reviver \
 json_quote_str json_quote_str_top json_raw_json \
-locale_args_check locale_args_check_date main_exit_code map_clear map_clone map_create \
+locale_args_check locale_args_check_date main_exit_code map_clear map_clone map_create map_cursor_close \
 map_delete map_drop map_entry_get map_entry_get_f64 map_find_str map_get map_get_f64 \
 map_get_or_insert map_get_or_insert_computed map_group_by map_has map_iter_create_entries \
 map_iter_create_keys map_iter_create_set_entries map_iter_create_values map_iter_drop \

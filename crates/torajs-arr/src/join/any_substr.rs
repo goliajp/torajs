@@ -52,15 +52,6 @@ pub unsafe extern "C" fn __torajs_arr_join_any(arr: *const u8, sep: *const u8) -
         if len == 0 {
             return alloc_join_out(0, true);
         }
-        // RFC 20260707 chunk 624 — a typed block behind the static
-        // Arr<Any> view reboxes per elem kind (a raw bit-1-clear i64
-        // passed anyv_to_str's cell predicate: deref'd, SIGSEGV).
-        let is_any = (*(arr as *const torajs_rc::HeapHeader)).flags & torajs_rc::FLAG_ARR_ANY != 0;
-        // 刀 5 G3 — exotic receivers take the kind-aware slow read
-        // per element (accessor getters run, holes consult the
-        // prototype digit keys); the answer is owned and drops after
-        // its ToString.
-        let exotic = is_exotic(arr);
         // pass 1: ToString each slot, cache the resulting Str ptrs
         // (NULL for undefined/null which contribute the empty string).
         let tmp_bytes = (len as usize) * core::mem::size_of::<*mut c_void>();
@@ -68,7 +59,25 @@ pub unsafe extern "C" fn __torajs_arr_join_any(arr: *const u8, sep: *const u8) -
         let mut total: u64 = 0;
         let mut out_latin1 = sep_latin1_folded(sep, sep_units, len);
         for i in 0..len {
-            let (av, owned) = if exotic {
+            // §23.1.3.18 reads the length once but Gets every element
+            // afresh: an element's ToString can shrink the array or
+            // change how it stores its elements, so both are re-read
+            // here, and a slot past the current length reads as
+            // undefined (the empty string).
+            //
+            // a typed block behind the static
+            // Arr<Any> view reboxes per elem kind (a raw bit-1-clear i64
+            // passed anyv_to_str's cell predicate: deref'd, SIGSEGV).
+            let is_any =
+                (*(arr as *const torajs_rc::HeapHeader)).flags & torajs_rc::FLAG_ARR_ANY != 0;
+            // exotic receivers take the kind-aware slow read
+            // per element (accessor getters run, holes consult the
+            // prototype digit keys); the answer is owned and drops after
+            // its ToString.
+            let exotic = is_exotic(arr);
+            let (av, owned) = if i >= arr_len(arr) {
+                (VALUE_UNDEFINED_IMM, false)
+            } else if exotic {
                 (
                     crate::index_any::__torajs_arr_index_get(arr as *const c_void, i as i64),
                     true,
@@ -81,6 +90,14 @@ pub unsafe extern "C" fn __torajs_arr_join_any(arr: *const u8, sep: *const u8) -
                     false,
                 )
             };
+            // a borrowed object element is held across its ToString,
+            // which can release the slot that owned it (`length = 0`
+            // from inside its own `toString`); a string runs no user
+            // code and is not held
+            let held = !owned && runs_user_to_string(av);
+            if held {
+                __torajs_rc_inc(av as *mut c_void);
+            }
             if av == VALUE_NULL_IMM || av == VALUE_UNDEFINED_IMM {
                 *tmp.add(i as usize) = core::ptr::null_mut();
             } else {
@@ -92,7 +109,7 @@ pub unsafe extern "C" fn __torajs_arr_join_any(arr: *const u8, sep: *const u8) -
                     out_latin1 &= str_is_latin1(s as *const u8);
                 }
             }
-            if owned {
+            if owned || held {
                 __torajs_value_drop_heap(av as *mut c_void);
             }
             // §23.1.3.18 step 5.d does ToString(element), and that
@@ -146,6 +163,20 @@ pub unsafe extern "C" fn __torajs_arr_join_any(arr: *const u8, sep: *const u8) -
         free(tmp as *mut c_void);
         p
     }
+}
+
+/// True for an element whose ToString can run user code: a heap cell
+/// other than a string.
+///
+/// # Safety
+/// `av` is a live element value.
+unsafe fn runs_user_to_string(av: u64) -> bool {
+    torajs_rc::ffi::nan_box_is_cell_like(av as *mut c_void)
+        && unsafe { (*(av as *const torajs_rc::HeapHeader)).type_tag } != torajs_rc::Tag::Str as u16
+}
+
+unsafe extern "C" {
+    fn __torajs_rc_inc(p: *mut c_void);
 }
 
 // ============================================================

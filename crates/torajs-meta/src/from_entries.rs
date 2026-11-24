@@ -76,12 +76,33 @@ unsafe extern "C" {
     fn __torajs_rc_inc(p: *mut c_void);
     fn __torajs_map_iter_next(
         p: *const c_void,
-        cursor: *mut i64,
+        rec: *mut WalkRecord,
         out_k_tag: *mut i64,
         out_k_payload: *mut i64,
         out_v_tag: *mut i64,
         out_v_payload: *mut i64,
     ) -> i64;
+    fn __torajs_map_cursor_close(rec: *mut WalkRecord);
+}
+
+/// torajs-collections' walk record (map, position, chain link): the
+/// first `__torajs_map_iter_next` registers it on the Map, so a
+/// compaction or `clear` that a key's `toString` triggers moves the
+/// position with the entries.
+#[repr(C)]
+struct WalkRecord {
+    map: *mut c_void,
+    pos: i64,
+    next: *mut c_void,
+}
+
+/// Unregisters the record on every way out of the walk.
+struct WalkClose<'a>(&'a mut WalkRecord);
+
+impl Drop for WalkClose<'_> {
+    fn drop(&mut self) {
+        unsafe { __torajs_map_cursor_close(self.0) }
+    }
 }
 
 const ARR_LEN_OFF: usize = torajs_abi::arr::ARR_LEN_OFF;
@@ -305,13 +326,30 @@ unsafe fn set_prop_with(
 /// `map` is a live Map cell.
 unsafe fn from_map(map: *const c_void) -> u64 {
     let mut obj = unsafe { __torajs_dynobj_alloc() };
-    let mut cursor: i64 = -1;
+    let mut rec = WalkRecord {
+        map: core::ptr::null_mut(),
+        pos: -1,
+        next: core::ptr::null_mut(),
+    };
+    let walk = WalkClose(&mut rec);
     let (mut kt, mut kp, mut vt, mut vp) = (0i64, 0i64, 0i64, 0i64);
-    while unsafe { __torajs_map_iter_next(map, &mut cursor, &mut kt, &mut kp, &mut vt, &mut vp) }
+    while unsafe { __torajs_map_iter_next(map, &mut *walk.0, &mut kt, &mut kp, &mut vt, &mut vp) }
         == 1
     {
+        // the pair is lent straight out of the entry, and a key's
+        // toString can delete that entry: hold both across it
+        let held = [(kt, kp), (vt, vp)].map(|(t, p)| {
+            let heap = t == ANY_HEAP as i64 && p != 0;
+            if heap {
+                unsafe { __torajs_rc_inc(p as *mut c_void) };
+            }
+            heap.then_some(p as *mut c_void)
+        });
         let k_str = unsafe { __torajs_anyv_to_str_pair(kt, kp) };
         unsafe { set_prop(&mut obj, k_str, vt as u64, vp as u64) };
+        for p in held.into_iter().flatten() {
+            unsafe { __torajs_value_drop_heap(p) };
+        }
     }
     obj as u64
 }

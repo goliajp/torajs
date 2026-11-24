@@ -9,15 +9,17 @@
 //!   convention). Methods of the other collection kind (`get` on a
 //!   Set, `add` on a Map) fall through to the catchable TypeError
 //!   like bun.
-//! - forEach (C4-2) walks the entries with the caller-managed-cursor
-//!   kernel `__torajs_map_iter_next` and invokes the callback
+//! - forEach (C4-2) walks the entries with a [`crate::map_walk::MapWalk`]
+//!   and invokes the callback
 //!   through its boxed dual entry (`(env, argv, argc) -> AnyValue`,
 //!   the C3a adapters — arr `method_any_hof` is the precedent). Per
 //!   ES §24.1.3.5 the Map callback receives `(value, key, map)`; per
 //!   §24.2.3.7 the Set callback receives `(value, value, set)`. The
-//!   cursor re-reads `n_used` every step, so entries the callback
+//!   walk re-reads `n_used` every step, so entries the callback
 //!   appends mid-walk are still visited and tombstoned ones are
-//!   skipped (ES forEach live-iteration semantics).
+//!   skipped, and its position is registered on the Map, so a
+//!   compaction or `clear` the callback triggers moves it with the
+//!   entries (ES forEach live-iteration semantics).
 //!
 //! forEach ledger: the iter kernel hands out BORROWED entry pairs —
 //! the loop rc-bumps them into an owned frame before the call
@@ -84,16 +86,6 @@ unsafe extern "C" {
     fn __torajs_set_is_disjoint_from(this: *const c_void, other: *const c_void) -> i64;
     /// Cross-tier — torajs-throw (records a pending TypeError).
     fn __torajs_throw_type_error(msg: *const core::ffi::c_char);
-    /// torajs-collections — caller-managed-cursor entry walk
-    /// (`*cursor = -1` = first call; out pairs are borrows).
-    fn __torajs_map_iter_next(
-        p: *const c_void,
-        cursor: *mut i64,
-        out_k_tag: *mut i64,
-        out_k_payload: *mut i64,
-        out_v_tag: *mut i64,
-        out_v_payload: *mut i64,
-    ) -> i64;
     /// torajs-collections — iterator-object mints (each rc-incs the
     /// source Map/Set and answers a fresh rc=1 MapIter cell) + the
     /// cursor advance (out pair is a borrow; the ENTRIES pair array
@@ -383,9 +375,9 @@ unsafe fn map_set_for_each(
         // The receiver rides as the callback's third argument — a
         // heap cell's NaN-box encoding is its pointer bits (borrow).
         let m_boxed = m as u64;
-        let mut cursor: i64 = -1;
-        let (mut kt, mut kp, mut vt, mut vp): (i64, i64, i64, i64) = (5, 0, 5, 0);
-        while __torajs_map_iter_next(m, &mut cursor, &mut kt, &mut kp, &mut vt, &mut vp) != 0 {
+        let mut rec = crate::map_walk::WalkRecord::new();
+        let mut walk = crate::map_walk::MapWalk::new(m, &mut rec);
+        while let Some((kt, kp, vt, vp)) = walk.next() {
             // Own the entry pair across the callback — it can
             // delete/clear the entry out from under its own argv.
             crate::payload_rc_inc(kt, kp);

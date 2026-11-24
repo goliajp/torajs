@@ -48,6 +48,7 @@
 extern crate torajs_mmalloc as _;
 
 pub mod create;
+pub mod cursor;
 pub mod delete;
 pub mod drop;
 pub mod eq;
@@ -64,12 +65,14 @@ pub mod subclass_alloc;
 pub mod value_lane;
 
 pub use create::{__torajs_map_create, __torajs_set_create};
+pub use cursor::__torajs_map_cursor_close;
 pub use delete::{__torajs_map_clear, __torajs_map_delete};
 pub use drop::{__torajs_map_drop, __torajs_set_drop};
 pub use iter::{
     __torajs_map_iter_create_entries, __torajs_map_iter_create_keys,
-    __torajs_map_iter_create_set_entries, __torajs_map_iter_create_values, __torajs_map_iter_drop,
-    __torajs_map_iter_next, __torajs_map_iter_step,
+    __torajs_map_iter_create_set_entries, __torajs_map_iter_create_values,
+    __torajs_map_iter_detach, __torajs_map_iter_drop, __torajs_map_iter_next,
+    __torajs_map_iter_step,
 };
 pub use mutate::{__torajs_map_get_or_insert, __torajs_map_set};
 pub use query::{__torajs_map_get, __torajs_map_has, __torajs_map_size};
