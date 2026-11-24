@@ -84,6 +84,8 @@ pub(super) fn emit_set_for_each(
     // (avoids double-drop on a shared box).
     let v_box1 = box_pair(ctx, kt_v, kv_v);
     let v_box2 = box_pair(ctx, kt_v, kv_v);
+    // both boxes carry the one member: one reference covers the visit
+    let held = crate::ssa_lower_call_map_foreach::hold_entry(ctx, &[v_box1]);
     // §24.2.3.6 hands the member as BOTH the value and the key, so a
     // declared `number` parameter takes each through the slot kernel
     // (Map.forEach's twin: the generic conversion runs §7.1.4 and
@@ -113,6 +115,7 @@ pub(super) fn emit_set_for_each(
         boxed_fn,
     };
     crate::ssa_lower_call_map_foreach::emit_walk_call(ctx, args[0], &walk, [a0, a1, recv_op]);
+    crate::ssa_lower_call_map_foreach::release_entry(ctx, held);
     ctx.f.set_term(ctx.cur_block, Terminator::Br(header_blk));
 
     ctx.cur_block = after_blk;

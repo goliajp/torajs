@@ -336,8 +336,20 @@ unsafe fn from_map(map: *const c_void) -> u64 {
     while unsafe { __torajs_map_iter_next(map, &mut *walk.0, &mut kt, &mut kp, &mut vt, &mut vp) }
         == 1
     {
+        // the pair is lent straight out of the entry, and a key's
+        // toString can delete that entry: hold both across it
+        let held = [(kt, kp), (vt, vp)].map(|(t, p)| {
+            let heap = t == ANY_HEAP as i64 && p != 0;
+            if heap {
+                unsafe { __torajs_rc_inc(p as *mut c_void) };
+            }
+            heap.then_some(p as *mut c_void)
+        });
         let k_str = unsafe { __torajs_anyv_to_str_pair(kt, kp) };
         unsafe { set_prop(&mut obj, k_str, vt as u64, vp as u64) };
+        for p in held.into_iter().flatten() {
+            unsafe { __torajs_value_drop_heap(p) };
+        }
     }
     obj as u64
 }

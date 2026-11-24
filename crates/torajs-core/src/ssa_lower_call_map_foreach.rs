@@ -99,6 +99,7 @@ pub(crate) fn emit_map_for_each(
     let vv_v = load_i64(ctx, vv_slot);
     let k_box = box_pair(ctx, kt_v, kv_v);
     let v_box = box_pair(ctx, vt_v, vv_v);
+    let held = hold_entry(ctx, &[k_box, v_box]);
     // A typed `number` callback parameter takes the value through the
     // slot kernel rather than through the generic Any -> number
     // conversion the call boundary would pick: that one runs §7.1.4,
@@ -123,6 +124,7 @@ pub(crate) fn emit_map_for_each(
         boxed_fn,
     };
     emit_walk_call(ctx, args[0], &walk, [v_arg, Operand::Value(k_box), recv_op]);
+    release_entry(ctx, held);
     ctx.f.set_term(ctx.cur_block, Terminator::Br(header_blk));
 
     ctx.cur_block = after_blk;
@@ -197,6 +199,36 @@ pub(crate) fn emit_walk_call(ctx: &mut LowerCtx<'_>, cb: ExprId, w: &WalkCall, s
     };
     ctx.emit_throw_check(w.known_fid);
     crate::ssa_lower_call_arr_ho_loop::release_discarded(ctx, r);
+}
+
+/// One visit's own references on the entry it hands the callback.
+pub(crate) struct HeldEntry {
+    boxes: Vec<(ValueId, usize)>,
+}
+
+/// Take a reference on each of `boxes` (the visited key and value,
+/// which `map_iter_next` lends straight out of the entry) for the
+/// length of the callback: the callback can delete the entry or clear
+/// the Map, which releases the entry's own references while its
+/// parameters still read them (§24.1.3.5 calls the callback with the
+/// values, not with places in the Map). Parked for the throw path.
+pub(crate) fn hold_entry(ctx: &mut LowerCtx<'_>, boxes: &[ValueId]) -> HeldEntry {
+    let boxes = boxes
+        .iter()
+        .map(|&b| {
+            ctx.emit_any_rc_inc_in(ctx.cur_block, Operand::Value(b));
+            (b, ctx.push_throw_temp(Operand::Value(b), Type::Any))
+        })
+        .collect();
+    HeldEntry { boxes }
+}
+
+/// Release what [`hold_entry`] took, on the normal path after the call.
+pub(crate) fn release_entry(ctx: &mut LowerCtx<'_>, held: HeldEntry) {
+    for (b, tok) in held.boxes.into_iter().rev() {
+        ctx.pop_throw_temp(tok);
+        ctx.emit_any_rc_dec(Operand::Value(b));
+    }
 }
 
 /// The runtime kernel that takes a walk record off its Map's cursor
