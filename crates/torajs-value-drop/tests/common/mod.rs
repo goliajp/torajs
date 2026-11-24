@@ -43,6 +43,7 @@ unreachable_stub!(
     __torajs_map_drop,
     __torajs_set_drop,
     __torajs_map_iter_drop,
+    __torajs_map_iter_detach,
     __torajs_arr_iter_drop,
     __torajs_iter_helper_drop,
     __torajs_proxy_drop,

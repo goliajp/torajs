@@ -161,6 +161,7 @@ mod locale_option_values;
 mod locale_options;
 mod locale_options_date;
 mod locale_options_number;
+pub(crate) mod map_walk;
 pub(crate) mod member_get;
 mod member_get_buffer;
 mod member_get_dynobj;
@@ -2302,6 +2303,7 @@ mod tests {
         __torajs_map_iter_create_keys,
         __torajs_map_iter_create_set_entries,
         __torajs_map_iter_create_values,
+        __torajs_map_cursor_close,
         __torajs_map_iter_next,
         __torajs_map_iter_step,
         __torajs_map_peek,

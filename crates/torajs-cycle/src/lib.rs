@@ -104,6 +104,16 @@ pub unsafe extern "C" fn __torajs_value_drop_heap(_p: *mut core::ffi::c_void) {
     );
 }
 
+/// # Safety
+/// Never called; any call panics.
+#[cfg(test)]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn __torajs_map_iter_detach(_p: *mut core::ffi::c_void) {
+    panic!(
+        "torajs-cycle unit-test stub: __torajs_map_iter_detach should not be called from cargo test paths"
+    );
+}
+
 // L3b #4 — `obj_drop.rs` references torajs-rc's dec + torajs-weak's
 // dying hook; neither crate links into the cargo test binary. The
 // null-input path never reaches them, so panicking stubs keep the

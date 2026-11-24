@@ -17,9 +17,7 @@
 use core::ffi::c_void;
 
 use crate::iter::{MAP_ITER_VALUES, MapIter};
-use crate::layout::{
-    ANY_F64, ANY_I64, ANY_UNDEF, ENTRY_HASH_TOMBSTONE, FLAG_MAP_VALUES_NUMBER, Map,
-};
+use crate::layout::{ANY_F64, ANY_I64, ANY_UNDEF, FLAG_MAP_VALUES_NUMBER, Map};
 use crate::probe::map_lookup_slot;
 
 unsafe extern "C" {
@@ -131,20 +129,10 @@ pub unsafe extern "C" fn __torajs_map_iter_step_f64(iter_p: *mut c_void, out: *m
             MAP_ITER_VALUES,
             "f64 step on a non-values MapIter"
         );
-        let m = (*it).map;
-        let n_used = if m.is_null() { 0 } else { (*m).n_used };
-        let mut i = (*it).cursor as u32;
-        while i < n_used {
-            let e = &*(*m).entries.add(i as usize);
-            i += 1;
-            if e.hash == ENTRY_HASH_TOMBSTONE {
-                continue;
-            }
-            *out = value_f64(e.value_anyv);
-            (*it).cursor = i as i64;
+        if let Some((m, at)) = crate::iter::iter_advance(it) {
+            *out = value_f64((*(*m).entries.add(at)).value_anyv);
             return 1;
         }
-        (*it).cursor = n_used as i64;
     }
     0
 }

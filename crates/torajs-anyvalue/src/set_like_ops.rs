@@ -9,7 +9,10 @@
 //! suites.
 //!
 //! Ownership ledger:
-//! - `map_iter_next` hands BORROWED entry pairs — every walk bumps
+//! - a receiver-side walk is a [`crate::map_walk::MapWalk`], whose
+//!   position a compaction or `clear` mid-walk keeps right (`has` can
+//!   delete from the receiver, and the difference walk deletes from
+//!   the set it walks); it hands BORROWED entry pairs — every walk bumps
 //!   the element into an owned frame before calling out (`has` can
 //!   delete the entry from under its own argv);
 //! - `map_set` / `map_has` / `map_delete` CONSUME one key stake
@@ -23,6 +26,7 @@
 use core::ffi::c_void;
 use core::ptr::{null, null_mut};
 
+use crate::map_walk::{MapWalk, WalkRecord};
 use crate::nanbox::{AnyValue, VALUE_UNDEFINED};
 use crate::nanbox_encode::{
     __torajs_anyv_box_from_pair, __torajs_anyv_unbox_tag, __torajs_anyv_unbox_value_owned,
@@ -40,16 +44,6 @@ unsafe extern "C" {
     fn __torajs_map_set(p: *mut c_void, kt: i64, kp: i64, vt: i64, vp: i64);
     fn __torajs_map_has(p: *const c_void, kt: i64, kp: i64) -> i64;
     fn __torajs_map_delete(p: *mut c_void, kt: i64, kp: i64) -> i64;
-    /// Caller-managed-cursor live walk (`*cursor = -1` first call;
-    /// out pairs are borrows; bounds re-read every step).
-    fn __torajs_map_iter_next(
-        p: *const c_void,
-        cursor: *mut i64,
-        out_k_tag: *mut i64,
-        out_k_payload: *mut i64,
-        out_v_tag: *mut i64,
-        out_v_payload: *mut i64,
-    ) -> i64;
     /// Fresh empty Set / the clone face (`union(this, NULL)` walks
     /// `this` into a fresh rc-1 Set — the `new Set(src)` shape).
     fn __torajs_set_create() -> *mut c_void;
@@ -143,9 +137,9 @@ pub unsafe extern "C" fn __torajs_set_setop_setlike(
 /// want=false → isDisjointFrom's small side). `None` = threw.
 unsafe fn this_walk_has(this: *mut c_void, rec: &SetRecord, want: bool) -> Option<bool> {
     unsafe {
-        let mut cursor = -1i64;
-        let (mut kt, mut kv, mut vt, mut vv) = (0i64, 0i64, 0i64, 0i64);
-        while __torajs_map_iter_next(this, &mut cursor, &mut kt, &mut kv, &mut vt, &mut vv) != 0 {
+        let mut wrec = WalkRecord::new();
+        let mut walk = MapWalk::new(this, &mut wrec);
+        while let Some((kt, kv, _, _)) = walk.next() {
             // Owned frame over the borrowed pair — see module doc.
             crate::payload_rc_inc(kt, kv);
             let e = __torajs_anyv_box_from_pair(kt, kv);
@@ -232,10 +226,9 @@ unsafe fn op_intersection(
     unsafe {
         let result = __torajs_set_create();
         if this_size <= rec.size {
-            let mut cursor = -1i64;
-            let (mut kt, mut kv, mut vt, mut vv) = (0i64, 0i64, 0i64, 0i64);
-            while __torajs_map_iter_next(this, &mut cursor, &mut kt, &mut kv, &mut vt, &mut vv) != 0
-            {
+            let mut wrec = WalkRecord::new();
+            let mut walk = MapWalk::new(this, &mut wrec);
+            while let Some((kt, kv, _, _)) = walk.next() {
                 crate::payload_rc_inc(kt, kv);
                 let e = __torajs_anyv_box_from_pair(kt, kv);
                 match call_has(rec, e) {
@@ -289,16 +282,18 @@ unsafe fn op_difference(this: *mut c_void, this_size: f64, rec: &SetRecord) -> O
     unsafe {
         let result = __torajs_set_union(this, null());
         if this_size <= rec.size {
-            let mut cursor = -1i64;
-            let (mut kt, mut kv, mut vt, mut vv) = (0i64, 0i64, 0i64, 0i64);
-            while __torajs_map_iter_next(result, &mut cursor, &mut kt, &mut kv, &mut vt, &mut vv)
-                != 0
-            {
+            // this walk deletes from the set it walks: the registered
+            // position follows the compaction those deletes trigger
+            let mut wrec = WalkRecord::new();
+            let mut walk = MapWalk::new(result, &mut wrec);
+            while let Some((kt, kv, _, _)) = walk.next() {
                 crate::payload_rc_inc(kt, kv);
                 let e = __torajs_anyv_box_from_pair(kt, kv);
                 match call_has(rec, e) {
                     None => {
                         __torajs_anyv_rc_dec(e);
+                        // the walk leaves `result`'s chain before it dies
+                        drop(walk);
                         __torajs_value_drop_heap(result);
                         return None;
                     }

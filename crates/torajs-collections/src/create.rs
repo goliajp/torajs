@@ -67,6 +67,7 @@ pub unsafe extern "C" fn __torajs_map_create() -> *mut c_void {
         // No own property has been written yet — the bag is minted
         // by the first `m.zz = 1`, never here.
         (*m).props = core::ptr::null_mut();
+        (*m).cursors = core::ptr::null_mut();
     }
     m as *mut c_void
 }

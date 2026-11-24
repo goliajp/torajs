@@ -7,7 +7,7 @@
 //! progressive P4.3 port (C side deleted at the P4.3-i closer).
 //!
 //! ```text
-//! Map struct (56 bytes, 8-byte aligned):
+//! Map struct (64 bytes, 8-byte aligned):
 //!   offset 0  : universal heap header (8B; refcount + type_tag + flags)
 //!   offset 8  : n_entries    (u32) — live entry count (`size()` returns this)
 //!   offset 12 : n_used       (u32) — entries[] occupied prefix incl. tombstones
@@ -18,6 +18,7 @@
 //!   offset 32 : slots        (*MapSlot)
 //!   offset 40 : entries      (*MapEntry)
 //!   offset 48 : props        (*DynObj) — lazy own-property bag
+//!   offset 56 : cursors      (*MapCursor) — walks in progress (`crate::cursor`)
 //!
 //! MapSlot — 8 bytes:
 //!   (hash:u32 hi32) | (entry_idx:u32 lo32)
@@ -173,6 +174,10 @@ pub struct Map {
     /// same lazily-allocated DynObj shape Promise / wrapper /
     /// buffer cells carry (see [`MAP_PROPS_OFF`]).
     pub props: *mut c_void,
+    /// Head of the chain of walks in progress over this Map
+    /// ([`crate::cursor`]); compaction and `clear` rewrite their
+    /// positions. NULL when nothing walks it.
+    pub cursors: *mut crate::cursor::MapCursor,
 }
 
 /// Byte offset of [`Map::props`] — mirrored by torajs-anyvalue
@@ -205,8 +210,8 @@ mod tests {
         assert_eq!(core::mem::size_of::<HeapHeader>(), 8);
         // MapEntry: hash(4) + _pad(4) + key_anyv(8) + value_anyv(8) = 24.
         assert_eq!(core::mem::size_of::<MapEntry>(), 24);
-        // Map: hdr(8) + 6×u32(24) + 2×ptr(16) + props(8) = 56; align 8.
-        assert_eq!(core::mem::size_of::<Map>(), 56);
+        // Map: hdr(8) + 6×u32(24) + 2×ptr(16) + props(8) + cursors(8) = 64.
+        assert_eq!(core::mem::size_of::<Map>(), 64);
         assert_eq!(core::mem::align_of::<Map>(), 8);
 
         assert_eq!(core::mem::offset_of!(MapEntry, hash), 0);
@@ -223,6 +228,7 @@ mod tests {
         assert_eq!(core::mem::offset_of!(Map, entries), 40);
         assert_eq!(core::mem::offset_of!(Map, props), MAP_PROPS_OFF);
         assert_eq!(MAP_PROPS_OFF, 48);
+        assert_eq!(core::mem::offset_of!(Map, cursors), 56);
     }
 
     #[test]

@@ -61,6 +61,11 @@ pub unsafe extern "C" fn __torajs_map_drop(p: *mut c_void) {
         return;
     }
     let m = p as *mut Map;
+    // every walk holds the Map it walks, so none can still be open
+    debug_assert!(
+        unsafe { (*m).cursors }.is_null(),
+        "Map released with a walk still registered"
+    );
     unsafe {
         // Scrub from the root buffer before the memory goes away: a
         // cell buffered above that later normal-drops to zero would

@@ -9,9 +9,11 @@
 //! ## Two surfaces
 //!
 //! - **`__torajs_map_iter_next`** — used by `Map.prototype.forEach` /
-//!   `Set.prototype.forEach`. Caller-managed cursor (i64 stack slot).
-//!   No MapIter struct; just walks `entries[]` directly. Fills (k_tag,
-//!   k_payload, v_tag, v_payload) out-params per live entry.
+//!   `Set.prototype.forEach` and the runtime kernels that walk a Map.
+//!   The caller owns a [`crate::cursor::MapCursor`] record (on its
+//!   stack), registered on the Map for the length of the walk. No
+//!   MapIter struct; fills (k_tag, k_payload, v_tag, v_payload)
+//!   out-params per live entry.
 //!
 //! - **`MapIter` struct + step/drop** — used by `m.keys() / .values() /
 //!   .entries()` (returns a stateful iterator). Holds a strong ref to
@@ -30,7 +32,8 @@
 
 use core::ffi::c_void;
 
-use crate::layout::{ANY_HEAP, ANY_UNDEF, ENTRY_HASH_TOMBSTONE, HeapHeader, Map};
+use crate::cursor::MapCursor;
+use crate::layout::{ANY_HEAP, ANY_UNDEF, HeapHeader, Map};
 
 unsafe extern "C" {
     /// torajs-mmalloc libc-compat alloc/free — v0.7-A2 step 6b cutover.
@@ -69,19 +72,23 @@ pub const MAP_ITER_ENTRIES: u32 = 2;
 /// second arg = first).
 pub const MAP_ITER_SET_ENTRIES: u32 = 3;
 
-/// MapIter heap block — 32 bytes, ABI-shared with C `MapIter`.
+/// MapIter heap block — 48 bytes. The walk record sits right after
+/// the header, so `cur.map` is at offset 8 where the cycle collector
+/// reads an iterator's source (shared with ArrIter's `arr`).
 #[repr(C)]
 pub(crate) struct MapIter {
     header: HeapHeader,
-    pub(crate) map: *mut Map,
-    pub(crate) cursor: i64,
-    pub(crate) kind: u32,
-    _pad: u32,
+    /// The source Map (`cur.map`, one strong reference) and the walk
+    /// position, registered on the Map's cursor chain until the walk
+    /// runs out or the cell dies. A null `cur.map` is a finished walk.
+    pub(crate) cur: MapCursor,
     /// Lazy own-property bag — §24.1.5.1 / §24.2.5.1 mint an
     /// ORDINARY object, so `it.zz = 1` is an ordinary own property
-    /// and the cursor / kind above are internal state. NULL until
+    /// and the cursor / kind are internal state. NULL until
     /// the first such write (see [`MAP_ITER_PROPS_OFF`]).
     props: *mut c_void,
+    pub(crate) kind: u32,
+    _pad: u32,
 }
 
 /// Byte offset of `MapIter::props` — mirrored by torajs-anyvalue
@@ -89,49 +96,82 @@ pub(crate) struct MapIter {
 /// layout puts its bag at the same offset) and torajs-meta.
 pub const MAP_ITER_PROPS_OFF: usize = 32;
 
-/// `__torajs_map_iter_next(m, &cursor, *out_*)` — caller-managed
-/// cursor (entries[] index). `*cursor = -1` signals first call (→ 0);
-/// returns 1 + fills out-params on a live entry hit; 0 when cursor
-/// has run off `n_used`. Used by `forEach`.
+/// The next live entry of the walk `it`, or `None` once it has run
+/// out — at which point the walk leaves the Map's cursor chain and
+/// drops its reference to the Map (§24.1.5.1 sets [[IteratedObject]]
+/// to undefined), so a later `set` does not revive a finished walk.
 ///
 /// # Safety
-/// `m` is null or a live Map. `cursor`, all `out_*` are valid
-/// writable pointers.
+/// `it` is a live MapIter.
+pub(crate) unsafe fn iter_advance(it: *mut MapIter) -> Option<(*mut Map, usize)> {
+    unsafe {
+        let m = (*it).cur.map;
+        if let Some(at) = MapCursor::step(&mut (*it).cur) {
+            return Some((m, at));
+        }
+        if !m.is_null() {
+            MapCursor::close(&mut (*it).cur);
+            __torajs_value_drop_heap(m as *mut c_void);
+        }
+        None
+    }
+}
+
+/// `__torajs_map_iter_detach(it)` — the cycle collector is breaking
+/// the iterator's source edge (it nulls `cur.map` itself): leave the
+/// Map's cursor chain first, while both cells are still allocated, so
+/// a Map that outlives this iterator keeps no dangling cursor.
+///
+/// # Safety
+/// `iter_p` is a live MapIter.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn __torajs_map_iter_detach(iter_p: *mut c_void) {
+    unsafe { MapCursor::close(&mut (*(iter_p as *mut MapIter)).cur) }
+}
+
+/// `__torajs_map_iter_next(m, c, *out_*)` — advance the walk record
+/// `c` ([`crate::cursor::MapCursor`], on the caller's stack) over `m`;
+/// returns 1 + fills out-params on a live entry hit, 0 once the walk
+/// has run off `n_used`. Used by `forEach` and the runtime kernels that
+/// walk a Map / Set. The pairs are BORROWED from the entry.
+///
+/// The caller writes `c.map = NULL, c.pos = -1` before the first call,
+/// which registers `c` on `m`; the call that runs out unregisters it.
+/// A walk left early (a throwing callback) unregisters through
+/// `__torajs_map_cursor_close`, which is a no-op on a record that is not
+/// registered.
+///
+/// # Safety
+/// `m` is null or a live Map; `c` is such a record, at the same
+/// address for the whole walk; all `out_*` are valid writable pointers.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn __torajs_map_iter_next(
-    p: *const c_void,
-    cursor: *mut i64,
+    m: *mut c_void,
+    c: *mut c_void,
     out_k_tag: *mut i64,
     out_k_payload: *mut i64,
     out_v_tag: *mut i64,
     out_v_payload: *mut i64,
 ) -> i64 {
-    if p.is_null() {
-        return 0;
-    }
-    let m = p as *const Map;
-    let c = unsafe { *cursor };
-    let mut i = if c == -1 { 0u32 } else { c as u32 };
-    let n_used = unsafe { (*m).n_used };
-    while i < n_used {
-        let e = unsafe { (*m).entries.add(i as usize) };
-        i += 1;
-        if unsafe { (*e).hash } == ENTRY_HASH_TOMBSTONE {
-            continue;
+    let c = c as *mut MapCursor;
+    unsafe {
+        if (*c).map.is_null() && (*c).pos == -1 {
+            MapCursor::open(c, m as *mut Map);
         }
-        unsafe {
-            let k_anyv = (*e).key_anyv;
-            let v_anyv = (*e).value_anyv;
-            *out_k_tag = __torajs_anyv_unbox_tag(k_anyv);
-            *out_k_payload = __torajs_anyv_unbox_value(k_anyv);
-            *out_v_tag = __torajs_anyv_unbox_tag(v_anyv);
-            *out_v_payload = __torajs_anyv_unbox_value(v_anyv);
-            *cursor = i as i64;
-        }
-        return 1;
+        let m = (*c).map;
+        let Some(at) = MapCursor::step(c) else {
+            MapCursor::close(c);
+            return 0;
+        };
+        let e = (*m).entries.add(at);
+        let k_anyv = (*e).key_anyv;
+        let v_anyv = (*e).value_anyv;
+        *out_k_tag = __torajs_anyv_unbox_tag(k_anyv);
+        *out_k_payload = __torajs_anyv_unbox_value(k_anyv);
+        *out_v_tag = __torajs_anyv_unbox_tag(v_anyv);
+        *out_v_payload = __torajs_anyv_unbox_value(v_anyv);
     }
-    unsafe { *cursor = n_used as i64 };
-    0
+    1
 }
 
 /// Internal: alloc a MapIter struct with given source Map + kind.
@@ -145,8 +185,6 @@ unsafe fn create_with_kind(map_p: *mut c_void, kind: u32) -> *mut c_void {
             type_tag: TAG_MAP_ITER,
             flags: 0,
         };
-        (*it).map = map_p as *mut Map;
-        (*it).cursor = 0;
         (*it).kind = kind;
         (*it)._pad = 0;
         // No own property written yet — the bag is minted by the
@@ -155,6 +193,7 @@ unsafe fn create_with_kind(map_p: *mut c_void, kind: u32) -> *mut c_void {
         if !map_p.is_null() {
             __torajs_rc_inc(map_p);
         }
+        MapCursor::open(&mut (*it).cur, map_p as *mut Map);
     }
     it as *mut c_void
 }
@@ -252,74 +291,57 @@ pub unsafe extern "C" fn __torajs_map_iter_step(
         return 0;
     }
     let it = iter_p as *mut MapIter;
-    let m = unsafe { (*it).map };
-    if m.is_null() {
+    let Some((m, at)) = (unsafe { iter_advance(it) }) else {
         unsafe {
             *out_tag = ANY_UNDEF as i64;
             *out_payload = 0;
         }
         return 0;
-    }
-    let mut i = unsafe { (*it).cursor } as u32;
-    let n_used = unsafe { (*m).n_used };
-    while i < n_used {
-        let e = unsafe { (*m).entries.add(i as usize) };
-        i += 1;
-        if unsafe { (*e).hash } == ENTRY_HASH_TOMBSTONE {
-            continue;
-        }
-        let (tag, payload) = unsafe {
-            let k_anyv = (*e).key_anyv;
-            let v_anyv = (*e).value_anyv;
-            let kt = __torajs_anyv_unbox_tag(k_anyv) as u8;
-            let kp = __torajs_anyv_unbox_value(k_anyv) as u64;
-            match (*it).kind {
-                // The `.value` box adopts whatever payload it is
-                // handed, so a heap one leaves here already +1'd —
-                // the entry keeps its own stake. Without this the box
-                // and the map both believed they owned the single
-                // reference and the element died under the map
-                // (rotation 323).
-                k if k == MAP_ITER_KEYS => {
-                    if kt == ANY_HEAP && kp != 0 {
-                        __torajs_rc_inc(kp as *mut c_void);
-                    }
-                    (kt as i64, kp as i64)
+    };
+    let e = unsafe { (*m).entries.add(at) };
+    let (tag, payload) = unsafe {
+        let k_anyv = (*e).key_anyv;
+        let v_anyv = (*e).value_anyv;
+        let kt = __torajs_anyv_unbox_tag(k_anyv) as u8;
+        let kp = __torajs_anyv_unbox_value(k_anyv) as u64;
+        match (*it).kind {
+            // The `.value` box adopts whatever payload it is
+            // handed, so a heap one leaves here already +1'd —
+            // the entry keeps its own stake. Without this the box
+            // and the map both believed they owned the single
+            // reference and the element died under the map.
+            k if k == MAP_ITER_KEYS => {
+                if kt == ANY_HEAP && kp != 0 {
+                    __torajs_rc_inc(kp as *mut c_void);
                 }
-                k if k == MAP_ITER_VALUES => {
-                    let vt = __torajs_anyv_unbox_tag(v_anyv);
-                    let vp = __torajs_anyv_unbox_value(v_anyv);
-                    if vt == ANY_HEAP as i64 && vp != 0 {
-                        __torajs_rc_inc(vp as *mut c_void);
-                    }
-                    (vt, vp)
-                }
-                k if k == MAP_ITER_ENTRIES => {
-                    let vt = __torajs_anyv_unbox_tag(v_anyv) as u8;
-                    let vp = __torajs_anyv_unbox_value(v_anyv) as u64;
-                    let arr = make_pair_arr(kt, kp, vt, vp);
-                    (ANY_HEAP as i64, arr as i64)
-                }
-                k if k == MAP_ITER_SET_ENTRIES => {
-                    let arr = make_pair_arr(kt, kp, kt, kp);
-                    (ANY_HEAP as i64, arr as i64)
-                }
-                _ => (ANY_UNDEF as i64, 0),
+                (kt as i64, kp as i64)
             }
-        };
-        unsafe {
-            *out_tag = tag;
-            *out_payload = payload;
-            (*it).cursor = i as i64;
+            k if k == MAP_ITER_VALUES => {
+                let vt = __torajs_anyv_unbox_tag(v_anyv);
+                let vp = __torajs_anyv_unbox_value(v_anyv);
+                if vt == ANY_HEAP as i64 && vp != 0 {
+                    __torajs_rc_inc(vp as *mut c_void);
+                }
+                (vt, vp)
+            }
+            k if k == MAP_ITER_ENTRIES => {
+                let vt = __torajs_anyv_unbox_tag(v_anyv) as u8;
+                let vp = __torajs_anyv_unbox_value(v_anyv) as u64;
+                let arr = make_pair_arr(kt, kp, vt, vp);
+                (ANY_HEAP as i64, arr as i64)
+            }
+            k if k == MAP_ITER_SET_ENTRIES => {
+                let arr = make_pair_arr(kt, kp, kt, kp);
+                (ANY_HEAP as i64, arr as i64)
+            }
+            _ => (ANY_UNDEF as i64, 0),
         }
-        return 1;
-    }
+    };
     unsafe {
-        (*it).cursor = n_used as i64;
-        *out_tag = ANY_UNDEF as i64;
-        *out_payload = 0;
+        *out_tag = tag;
+        *out_payload = payload;
     }
-    0
+    1
 }
 
 /// `__torajs_map_iter_drop(iter)` — rc-aware drop. Releases strong
@@ -342,8 +364,9 @@ pub unsafe extern "C" fn __torajs_map_iter_drop(iter_p: *mut c_void) {
     }
     let it = iter_p as *mut MapIter;
     unsafe {
-        let map = (*it).map;
+        let map = (*it).cur.map;
         if !map.is_null() {
+            MapCursor::close(&mut (*it).cur);
             __torajs_value_drop_heap(map as *mut c_void);
         }
         // Own-property bag — the universal dispatcher routes it to

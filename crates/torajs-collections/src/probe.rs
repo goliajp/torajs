@@ -199,6 +199,9 @@ pub(crate) unsafe fn map_rehash(m: *mut Map, new_entries_cap: u32, new_slots_cou
         new_used += 1;
     }
     unsafe {
+        // walks in progress stand at old indices; move them while the
+        // old array still says where the tombstones were
+        crate::cursor::remap_after_compact(m, old_e, old_used);
         free(old_e as *mut c_void);
         free((*m).slots as *mut c_void);
         (*m).entries = new_e;

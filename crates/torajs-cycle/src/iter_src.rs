@@ -21,15 +21,22 @@
 //! arm serves both tags:
 //!
 //! ```text
-//! MapIter (40B)                  ArrIter (40B)
+//! MapIter (48B)                  ArrIter (40B)
 //! offset | field                 offset | field
 //! -------|------                 -------|------
 //!   0    | heap header             0    | heap header
 //!   8    | map    — slot 0         8    | arr    — slot 0
 //!  16    | cursor                 16    | cursor
-//!  24    | kind + pad             24    | kind + family
+//!  24    | cursor chain link      24    | kind + family
 //!  32    | props (the bag)        32    | props (the bag)
+//!  40    | kind + pad
 //! ```
+//!
+//! A MapIter's cursor is registered on the Map it walks, so breaking
+//! that edge first takes the cursor off the Map's chain
+//! (`__torajs_map_iter_detach`) while both cells are still allocated:
+//! a Map that outlives the iterator must not keep a cursor that lives
+//! inside a freed cell.
 //!
 //! Mirrors `torajs-collections/src/iter.rs` and
 //! `torajs-arr/src/iter.rs`. Unlike [`crate::proxy`]'s two slots
@@ -81,7 +88,17 @@ pub unsafe fn iter_src(p: *mut c_void) -> *mut c_void {
 /// Same as [`iter_src`].
 #[inline]
 pub unsafe fn iter_src_clear(p: *mut c_void) {
-    unsafe { *((p as *mut u8).add(ITER_SRC_OFF) as *mut *mut c_void) = core::ptr::null_mut() };
+    unsafe {
+        if (*(p as *const crate::layout::HeapHeader)).type_tag == TAG_MAP_ITER {
+            __torajs_map_iter_detach(p);
+        }
+        *((p as *mut u8).add(ITER_SRC_OFF) as *mut *mut c_void) = core::ptr::null_mut();
+    }
+}
+
+unsafe extern "C" {
+    /// torajs-collections — unregister a MapIter's cursor from its Map.
+    fn __torajs_map_iter_detach(p: *mut c_void);
 }
 
 /// The four AnyValue slots an Iterator Helper owns, in walk order:

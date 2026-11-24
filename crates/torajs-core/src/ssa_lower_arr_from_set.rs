@@ -32,13 +32,9 @@ pub(crate) fn emit(ctx: &mut LowerCtx, set_op: Operand) -> Operand {
         ctx.cur_block,
         InstKind::Store(Operand::Value(dst), Operand::Value(dst_slot), 0),
     );
-    let i_slot = ctx.alloca(Type::I64, Some("__from_set_i"));
-    // -1 sentinel: signals "fresh" to map_iter_next (bucket cursor
-    // initializes on first call). Same protocol as Set.forEach.
-    ctx.f.append_void(
-        ctx.cur_block,
-        InstKind::Store(Operand::ConstI64(-1), Operand::Value(i_slot), 0),
-    );
+    // no user code runs inside this walk, so nothing leaves it before
+    // the call that runs out and unregisters the record
+    let i_slot = crate::ssa_lower_call_map_foreach::walk_record(ctx, "__from_set_i");
     let kt_slot = ctx.alloca(Type::I64, Some("__from_set_kt"));
     let kv_slot = ctx.alloca(Type::I64, Some("__from_set_kv"));
     let vt_slot = ctx.alloca(Type::I64, Some("__from_set_vt"));
