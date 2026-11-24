@@ -225,6 +225,8 @@ fn bool_word_json(ctx: &mut LowerCtx, word: ValueId, idx_key: ValueId) -> Operan
     let val_blk = ctx.f.add_block();
     let join = ctx.f.add_block();
     let is_hole = ctx.cmp(IPred::Eq, Operand::Value(word), Operand::ConstI64(2));
+    // interned into the current block, so it has to come before its terminator
+    let null = ctx.intern_string_literal("null");
     let cur = ctx.cur_block;
     ctx.f.set_term(
         cur,
@@ -234,7 +236,6 @@ fn bool_word_json(ctx: &mut LowerCtx, word: ValueId, idx_key: ValueId) -> Operan
             else_blk: val_blk,
         },
     );
-    let null = ctx.intern_string_literal("null");
     ctx.f.append_void(
         hole_blk,
         InstKind::Store(Operand::Value(null), Operand::Value(slot), 0),
