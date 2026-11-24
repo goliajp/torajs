@@ -17,14 +17,14 @@
 
 pub(super) const PIPE_SRC: &str = r#"  pipeTo(destination: any, options?: any): Promise<any> {
     try {
+      const s = this.#i;
       const dest = $WSTREAM.__i(destination);
       const has = __rs_dict(options, "options");
       const pa = has ? !!options.preventAbort : false;
       const pcan = has ? !!options.preventCancel : false;
       const pc = has ? !!options.preventClose : false;
       const signal: any = has ? options.signal : undefined;
-$PIPE_SIGNAL_CHECK      const s = this.#i;
-      if (s.reader !== null) {
+$PIPE_SIGNAL_CHECK      if (s.reader !== null) {
         throw new TypeError("Cannot pipe a locked ReadableStream");
       }
       if (dest.writer !== null) {
@@ -42,10 +42,12 @@ pub(super) const PIPE_NONE_SRC: &str = r#"  pipeTo(destination: any, options?: a
   }
 "#;
 
-/// `ReadableStream.prototype.pipeThrough` (§4.2.4): the pair's members
-/// are read and checked in dictionary order (`readable`, `writable`),
-/// then the options as `pipeTo` reads them, all before the locks.
+/// `ReadableStream.prototype.pipeThrough` (§4.2.4): the receiver is
+/// checked first, then the pair's members are read and checked in
+/// dictionary order (`readable`, `writable`), then the options as
+/// `pipeTo` reads them, all before the locks.
 pub(super) const PIPE_THROUGH_SRC: &str = r#"  pipeThrough(transform: any, options?: any): $RSTREAM<any> {
+    const s = this.#i;
     const pair = __rs_dict(transform, "transform");
     const readable: any = pair ? transform.readable : undefined;
     $RSTREAM.__i(readable);
@@ -56,8 +58,7 @@ pub(super) const PIPE_THROUGH_SRC: &str = r#"  pipeThrough(transform: any, optio
     const pcan = has ? !!options.preventCancel : false;
     const pc = has ? !!options.preventClose : false;
     const signal: any = has ? options.signal : undefined;
-$PIPE_SIGNAL_CHECK    const s = this.#i;
-    if (s.reader !== null) {
+$PIPE_SIGNAL_CHECK    if (s.reader !== null) {
       throw new TypeError("Cannot pipe a locked ReadableStream");
     }
     if (dest.writer !== null) {
@@ -68,9 +69,11 @@ $PIPE_SIGNAL_CHECK    const s = this.#i;
   }
 "#;
 
-/// `pipeThrough` without the writable group: the pair's `writable` is
-/// read, and no value of it can be a WritableStream.
+/// `pipeThrough` without the writable group: the receiver is checked,
+/// the pair's `writable` is read, and no value of it can be a
+/// WritableStream.
 pub(super) const PIPE_THROUGH_NONE_SRC: &str = r#"  pipeThrough(transform: any, options?: any): $RSTREAM<any> {
+    this.#i;
     const pair = __rs_dict(transform, "transform");
     $RSTREAM.__i(pair ? transform.readable : undefined);
     const writable: any = pair ? transform.writable : undefined;
