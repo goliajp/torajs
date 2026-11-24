@@ -108,6 +108,24 @@ impl Holds {
         if !cell || !place_read(ctx, eid) {
             return;
         }
+        self.take_cell(ctx, op, ty);
+    }
+
+    /// Takes a reference on an element a walk hands its callback, a
+    /// borrow of the source's slot: the callback may shorten the
+    /// source or overwrite the slot, which drops the element while the
+    /// callback still reads its parameter.
+    pub(crate) fn take_elem(&mut self, ctx: &mut LowerCtx<'_>, op: Operand) {
+        let ty = ctx.operand_ty(&op);
+        if matches!(
+            ty,
+            Type::Obj(_) | Type::Str | Type::Arr(_) | Type::Map | Type::Set
+        ) {
+            self.take_cell(ctx, op, ty);
+        }
+    }
+
+    fn take_cell(&mut self, ctx: &mut LowerCtx<'_>, op: Operand, ty: Type) {
         let take = guarded(ctx, |ctx| ctx.emit_rc_inc(op));
         let hold = ctx.temps.holds.len();
         ctx.temps.holds.push(CallHold {

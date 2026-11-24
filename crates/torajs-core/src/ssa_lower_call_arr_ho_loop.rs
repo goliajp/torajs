@@ -289,6 +289,7 @@ pub(crate) fn emit_per_method_body(
     // typed block behind the static Arr<Any> view keeps raw slots,
     // which the raw load misread (same borrow contract, so the cb /
     // push consumers below are unchanged).
+    let typed_elem = gated.is_none() && elem_ty != Type::Any;
     let elem = if let Some(es) = gated {
         ctx.f.append_inst(
             ctx.cur_block,
@@ -325,6 +326,12 @@ pub(crate) fn emit_per_method_body(
     } else {
         ctx.sig_param_tys(fn_ty).map_or(1, |p| p.len())
     };
+    // a typed element is a borrow of the source's slot, which the
+    // callback may release by shortening the source or overwriting it
+    let mut elem_hold = crate::ssa_lower::call_hold::Holds::default();
+    if typed_elem {
+        elem_hold.take_elem(ctx, Operand::Value(elem));
+    }
     match method {
         "map" => emit_map(
             ctx,
@@ -374,4 +381,5 @@ pub(crate) fn emit_per_method_body(
         }
         _ => unreachable!(),
     }
+    elem_hold.release(ctx);
 }
