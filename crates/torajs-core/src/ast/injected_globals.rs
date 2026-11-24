@@ -22,10 +22,8 @@
 //!   because a declaration of the name is in scope) reaches the
 //!   runtime object, so the injected binding is also defined on it.
 
-use std::collections::HashSet;
-
-use super::{Ast, Expr, ExprId, Stmt};
-use crate::globals_table::is_known_builtin_global;
+use super::{Ast, Expr, Stmt};
+pub(super) use global_reach::global_value_use;
 
 mod text_codec;
 
@@ -104,6 +102,11 @@ pub fn inject_web_globals(ast: &mut Ast, types: super::StreamTypeNames) {
         }
     }
     // read off the program as written, before anything is injected
+    let cast = if streams {
+        global_reach::cast_reads(ast)
+    } else {
+        Default::default()
+    };
     let lean = (fetch && !response && !headers)
         .then(|| fetch_demand::lean(ast))
         .flatten();
@@ -131,7 +134,7 @@ pub fn inject_web_globals(ast: &mut Ast, types: super::StreamTypeNames) {
     // a Request's signal is an AbortSignal, and so is a writable
     // stream controller's
     let abort = (request && inject_request::wants_signal(ast))
-        || (streams && inject_streams::wants_signal(ast));
+        || (streams && inject_streams::wants_signal(ast, cast));
     let message = message.then(|| inject_message::Want::of(ast)).flatten();
     if event || abort || message.is_some() {
         (platform, signal) = inject_event::inject(ast, abort, message.as_ref());
@@ -155,7 +158,7 @@ pub fn inject_web_globals(ast: &mut Ast, types: super::StreamTypeNames) {
         headers = true;
     }
     if streams || types.any() {
-        platform.extend(inject_streams::inject(ast, signal, types));
+        platform.extend(inject_streams::inject(ast, signal, types, cast));
     }
     if let Some(class) = pattern.then(|| inject_url_pattern::inject(ast)).flatten() {
         platform.push(class);
@@ -299,24 +302,6 @@ pub(super) fn with_global_property_as(ast: &Ast, src: &str, name: &str, class: &
     }
 }
 
-/// The program uses the global object as a value other than to read a
-/// known builtin global off it, which the G1 desugar rewrites to the
-/// bare name.
-pub(super) fn global_value_use(ast: &Ast) -> bool {
-    let mut rewritten: HashSet<ExprId> = HashSet::new();
-    for e in &ast.exprs {
-        if let Expr::Member { obj, name: n } = e
-            && is_known_builtin_global(n)
-            && n != GLOBAL
-        {
-            rewritten.insert(*obj);
-        }
-    }
-    (ast.exprs.iter().enumerate()).any(|(i, e)| {
-        matches!(e, Expr::Ident(g) if g == GLOBAL) && !rewritten.contains(&ExprId(i as u32))
-    })
-}
-
 /// `src`, followed by the statement that defines `name` on the global
 /// object.
 pub(super) fn with_declared_property(src: &str, name: &str) -> String {
@@ -385,6 +370,7 @@ mod fetch_native;
 mod fetch_src;
 mod form_data_src;
 mod global_events;
+mod global_reach;
 mod headers;
 mod headers_src;
 mod inject_base64;
