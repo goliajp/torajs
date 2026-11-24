@@ -10,7 +10,7 @@
 use std::collections::HashSet;
 
 use super::super::scoped_type_decls::stream_names;
-use super::super::{Ast, Expr, ExprId, StreamTypeNames, toplevel_binds};
+use super::super::{Ast, Expr, ExprId, StreamTypeNames};
 use super::GLOBAL;
 use crate::globals_table::is_known_builtin_global;
 use crate::ssa_lower_call_timers::is_timer_name;
@@ -125,7 +125,7 @@ pub(in crate::ast) fn reaches(ast: &Ast) -> bool {
             continue;
         }
         let g = strip_as(ast, *obj);
-        if is_global(ast, g) && reads_one_name(ast, name) {
+        if is_global(ast, g) && reads_one_name(name) {
             passed.insert(g);
         }
     }
@@ -136,11 +136,11 @@ pub(in crate::ast) fn reaches(ast: &Ast) -> bool {
 
 /// A read of `n` off the global object answers only `n`'s value: a
 /// known global [`read_without_prototype`] holds for, or a stream
-/// class name the program does not declare, which the injection puts
-/// on the global object as an own property.
-fn reads_one_name(ast: &Ast, n: &str) -> bool {
-    read_without_prototype(n)
-        || (stream_names::spelled(n) && !toplevel_binds(ast, n) && !super::declares_class(ast, n))
+/// class name, which the injection puts on the global object as an own
+/// property whether or not the program declares the name itself (a
+/// script's top-level `var` or function of the name is that property).
+fn reads_one_name(n: &str) -> bool {
+    read_without_prototype(n) || stream_names::spelled(n)
 }
 
 /// No `globalThis` identifier, and no `as`, `!` or parentheses node
@@ -195,6 +195,10 @@ mod tests {
             // global, which `global_value_use` answers in any position
             "console.log(globalThis.parseInt(\"1\"));\n",
             "console.log(new (globalThis as any).Array(2).length);\n",
+            // a stream class the program declares itself: the injected
+            // class is still the global object's property of the name
+            "class ReadableStream {}\nconsole.log((globalThis as any).ReadableStream);\n",
+            "const TransformStream = 1;\nconsole.log((globalThis as any).TransformStream);\n",
         ] {
             assert!(!reaches_src(src), "{src}");
         }
@@ -239,9 +243,6 @@ mod tests {
             "console.log((globalThis as any).self);\n",
             "console.log((globalThis as any).globalThis);\n",
             "console.log(globalThis.globalThis);\n",
-            // a stream class the program declares itself
-            "class ReadableStream {}\nconsole.log((globalThis as any).ReadableStream);\n",
-            "const TransformStream = 1;\nconsole.log((globalThis as any).TransformStream);\n",
         ] {
             assert!(reaches_src(src), "{src}");
         }

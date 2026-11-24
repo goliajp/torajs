@@ -13,7 +13,7 @@
 //! name.
 
 use super::super::Ast;
-use super::inject_event::Binding;
+use super::hidden_names::Binding;
 use super::message_src::{IS_PORT, MESSAGE_EVENT_SRC, NO_PORT, PORT_SRC};
 
 pub(super) const CHANNEL: &str = "MessageChannel";
@@ -48,15 +48,15 @@ pub(super) fn source(
     want: &Want,
     bindings: &mut Vec<Binding>,
 ) -> (String, Option<&'static str>) {
-    let event = Binding::of(ast, EVENT, "__MessageEvent");
+    let event = Binding::of(ast, EVENT);
     let event_class = event.class;
     bindings.push(event);
     if !want.ports {
         let src = MESSAGE_EVENT_SRC.replace("$IS_PORT", NO_PORT);
         return (src.replace("$ME", event_class), None);
     }
-    let port = Binding::of(ast, PORT, "__MessagePort");
-    let channel = Binding::of(ast, CHANNEL, "__MessageChannel");
+    let port = Binding::of(ast, PORT);
+    let channel = Binding::of(ast, CHANNEL);
     let src = MESSAGE_EVENT_SRC.replace("$IS_PORT", IS_PORT) + PORT_SRC;
     let src = (src.replace("$ME", event_class))
         .replace("$MP", port.class)

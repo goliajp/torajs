@@ -18,12 +18,13 @@
 //! brings the event classes, and the event kinds that surface fires,
 //! with that surface after them.
 
-use super::super::{Ast, toplevel_binds};
+use super::super::Ast;
 use super::abort_src::{ABORT_SRC, ABORT_TIMEOUT_SRC};
 use super::event_kinds_src::{ERROR_SRC, REJECTION_SRC};
 use super::event_src::{
     CUSTOM_SRC, EVENT_SRC, NO_SIGNAL_CHECK, SIGNAL_CHECK, SIGNAL_FOLLOW, SIGNAL_LISTENING,
 };
+use super::hidden_names::Binding;
 use super::inject_message::Want;
 
 pub(super) const EVENT: &str = "Event";
@@ -58,17 +59,11 @@ pub(super) fn inject(
     let global = super::global_events::Wanted::of(ast, read);
     let fires = |f: fn(&super::global_events::Wanted) -> bool| global.as_ref().is_some_and(f);
     let kinds = [
-        (read(CUSTOM), CUSTOM, "__CustomEvent", CUSTOM_SRC),
-        (
-            read(ERROR) || fires(|g| g.error_event()),
-            ERROR,
-            "__ErrorEvent",
-            ERROR_SRC,
-        ),
+        (read(CUSTOM), CUSTOM, CUSTOM_SRC),
+        (read(ERROR) || fires(|g| g.error_event()), ERROR, ERROR_SRC),
         (
             read(REJECTION) || fires(|g| g.rejection_event()),
             REJECTION,
-            "__PromiseRejectionEvent",
             REJECTION_SRC,
         ),
     ];
@@ -77,14 +72,11 @@ pub(super) fn inject(
     if quiet && !read(EVENT) && !read(TARGET) && global.is_none() {
         return (Vec::new(), None);
     }
-    let mut bindings = vec![
-        Binding::of(ast, EVENT, "__Event"),
-        Binding::of(ast, TARGET, "__EventTarget"),
-    ];
+    let mut bindings = vec![Binding::of(ast, EVENT), Binding::of(ast, TARGET)];
     let mut src = classes_src(ast, abort, &mut bindings);
     let (mut err, mut rej) = (None, None);
-    for (_, name, hidden, kind_src) in kinds.into_iter().filter(|k| k.0) {
-        let b = Binding::of(ast, name, hidden);
+    for (_, name, kind_src) in kinds.into_iter().filter(|k| k.0) {
+        let b = Binding::of(ast, name);
         src.push_str(&kind_src.replace("$V", b.class));
         match name {
             ERROR => err = Some(b.class),
@@ -106,9 +98,7 @@ pub(super) fn inject(
         .replace("$E", bindings[0].class)
         .replace("$T", bindings[1].class);
     for b in &bindings {
-        if !b.own {
-            src = super::with_global_property(ast, &src, b.class);
-        }
+        src = b.on_global(ast, &src);
     }
     super::parse_in_front(ast, &src, "Event");
     let mut roots = vec![bindings[0].class, bindings[1].class];
@@ -128,8 +118,8 @@ fn classes_src(ast: &Ast, abort: bool, bindings: &mut Vec<Binding>) -> String {
             .replace("$SIGNAL_FOLLOW", "")
             .replace("$SIGNAL_LISTENING", "");
     }
-    bindings.push(Binding::of(ast, SIGNAL, "__AbortSignal"));
-    bindings.push(Binding::of(ast, CONTROLLER, "__AbortController"));
+    bindings.push(Binding::of(ast, SIGNAL));
+    bindings.push(Binding::of(ast, CONTROLLER));
     let events = EVENT_SRC.replace("$SIGNAL_CHECK", SIGNAL_CHECK);
     let events = events.replace("$SIGNAL_FOLLOW", SIGNAL_FOLLOW);
     let events = events.replace("$SIGNAL_LISTENING", SIGNAL_LISTENING);
@@ -141,23 +131,6 @@ fn classes_src(ast: &Ast, abort: bool, bindings: &mut Vec<Binding>) -> String {
     (events + &ABORT_SRC.replace("$ABORT_TIMEOUT", timeout))
         .replace("$S", bindings[2].class)
         .replace("$C", bindings[3].class)
-}
-
-/// The name an injected class is declared as.
-pub(super) struct Binding {
-    pub(super) class: &'static str,
-    /// The program declares the name itself.
-    own: bool,
-}
-
-impl Binding {
-    pub(super) fn of(ast: &Ast, name: &'static str, hidden: &'static str) -> Binding {
-        let own = toplevel_binds(ast, name) || super::declares_class(ast, name);
-        Binding {
-            class: if own { hidden } else { name },
-            own,
-        }
-    }
 }
 
 /// The program spells `timeout` as a member or a string, the ways a

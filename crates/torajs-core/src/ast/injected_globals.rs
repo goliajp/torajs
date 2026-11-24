@@ -302,6 +302,33 @@ pub(super) fn with_global_property_as(ast: &Ast, src: &str, name: &str, class: &
     }
 }
 
+/// [`with_global_property_as`] for the injected class declared as
+/// `class` for the global `name`, `own` when the program declares `name`
+/// itself. A program's own declaration is no property of the global
+/// object (§16.1.7, §16.2.1.6.4), which keeps the injected class, except
+/// a script's top-level `var` or function, which is that property.
+pub(super) fn with_global_binding(
+    ast: &Ast,
+    src: &str,
+    name: &str,
+    class: &str,
+    own: bool,
+) -> String {
+    if own && script_owns_property(ast, name) {
+        return src.to_string();
+    }
+    with_global_property_as(ast, src, name, class)
+}
+
+/// The program is a script whose top level declares `name` as a `var`
+/// or a function, which makes it an own property of the global object.
+/// Asked of the goal, not of strictness: a strict script is a script.
+fn script_owns_property(ast: &Ast, name: &str) -> bool {
+    let watch = std::collections::HashSet::from([name.to_string()]);
+    ast.sloppy_script_goal
+        && super::globalthis_member_scope::script_global_props(ast, &watch).contains(name)
+}
+
 /// `src`, followed by the statement that defines `name` on the global
 /// object.
 pub(super) fn with_declared_property(src: &str, name: &str) -> String {
@@ -373,6 +400,7 @@ mod global_events;
 mod global_reach;
 mod headers;
 mod headers_src;
+mod hidden_names;
 mod inject_base64;
 mod inject_blob;
 mod inject_crypto;

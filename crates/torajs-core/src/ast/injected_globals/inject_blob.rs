@@ -9,8 +9,9 @@
 //! a program that also clones gets the copy `structuredClone` makes of
 //! them.
 
-use super::super::{Ast, toplevel_binds};
+use super::super::Ast;
 use super::blob_src as src;
+use super::hidden_names::Binding;
 
 pub(super) const BLOB: &str = "Blob";
 pub(super) const FILE: &str = "File";
@@ -29,8 +30,8 @@ pub(super) fn inject(ast: &mut Ast, clones: bool) -> Option<String> {
     if !file && !read(BLOB) {
         return None;
     }
-    let blob = binding(ast, BLOB, "__Blob");
-    let file = file.then(|| binding(ast, FILE, "__File"));
+    let blob = Binding::of(ast, BLOB);
+    let file = file.then(|| Binding::of(ast, FILE));
     let hook = |s: &str, at: &str, with: &str| s.replace(at, if clones { with } else { "" });
     let mut out = String::new();
     if clones {
@@ -51,31 +52,20 @@ pub(super) fn inject(ast: &mut Ast, clones: bool) -> Option<String> {
         };
         out.push_str(&src::CLONE_FN.replace("$CLONE_FILE", line));
     }
-    if let Some((class, _)) = file {
-        out = out.replace("$File", class);
+    if let Some(f) = &file {
+        out = out.replace("$File", f.class);
     }
-    out = out.replace("$Blob", blob.0);
-    for (class, own) in [Some(blob), file].into_iter().flatten() {
-        if !own {
-            out = super::with_global_property(ast, &out, class);
-        }
+    out = out.replace("$Blob", blob.class);
+    let class = blob.class;
+    for b in [Some(blob), file].into_iter().flatten() {
+        out = b.on_global(ast, &out);
     }
     super::parse_in_front(ast, &out, BLOB);
     Some(if clones {
-        format!(
-            "\n    else if (v instanceof {}) out = __Blob_clone(v);",
-            blob.0
-        )
+        format!("\n    else if (v instanceof {class}) out = __Blob_clone(v);")
     } else {
         String::new()
     })
-}
-
-/// The name an injected class is declared as, and whether the program
-/// declares the name itself.
-fn binding(ast: &Ast, name: &'static str, hidden: &'static str) -> (&'static str, bool) {
-    let own = toplevel_binds(ast, name) || super::declares_class(ast, name);
-    (if own { hidden } else { name }, own)
 }
 
 #[cfg(test)]

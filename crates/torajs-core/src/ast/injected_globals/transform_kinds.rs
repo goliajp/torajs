@@ -10,7 +10,7 @@
 use super::super::Ast;
 use super::super::scoped_type_decls::stream_names::{CS, DS, T_DEC, T_ENC};
 use super::compression_streams_src as compression;
-use super::inject_streams::Binding;
+use super::hidden_names::Binding;
 use super::text_streams_src as text;
 
 /// Which of the set-up classes the program reads.
@@ -66,12 +66,8 @@ pub(super) fn transform_kinds(
 
 /// The text stream classes the program reads.
 fn text_streams(ast: &Ast, kinds: Kinds) -> (String, Vec<Binding>) {
-    let enc = kinds
-        .enc
-        .then(|| Binding::of(ast, T_ENC, "__TextEncoderStream"));
-    let dec = kinds
-        .dec
-        .then(|| Binding::of(ast, T_DEC, "__TextDecoderStream"));
+    let enc = kinds.enc.then(|| Binding::of(ast, T_ENC));
+    let dec = kinds.dec.then(|| Binding::of(ast, T_DEC));
     let mut src = String::new();
     if let Some(e) = &enc {
         src.push_str(&text::ENCODER_SRC.replace("$TES", e.class));
@@ -90,11 +86,10 @@ fn text_streams(ast: &Ast, kinds: Kinds) -> (String, Vec<Binding>) {
 fn compression_streams(ast: &Ast, kinds: Kinds) -> (String, Vec<Binding>) {
     let mut src = String::new();
     let mut classes = Vec::new();
-    for (on, name, hidden, class_src, slot, size) in [
+    for (on, name, class_src, slot, size) in [
         (
             kinds.cs,
             CS,
-            "__CompressionStream",
             compression::COMPRESSION_SRC,
             "$CS",
             torajs_flate::deflate::Deflate::SIZE,
@@ -102,14 +97,13 @@ fn compression_streams(ast: &Ast, kinds: Kinds) -> (String, Vec<Binding>) {
         (
             kinds.ds,
             DS,
-            "__DecompressionStream",
             compression::DECOMPRESSION_SRC,
             "$DS",
             torajs_flate::inflate::Inflate::SIZE,
         ),
     ] {
         if on {
-            let b = Binding::of(ast, name, hidden);
+            let b = Binding::of(ast, name);
             let s = class_src.replace(slot, b.class);
             src.push_str(&s.replace("$SIZE", &size.to_string()));
             classes.push(b);
