@@ -112,7 +112,9 @@ pub(crate) fn try_lower(
         oa,
     } = open_outer_loop(ctx, dst_elem_ty, dst_arr_ty, src_arr);
 
-    emit_outer_present_gate(ctx, src_arr, i_now, i_slot, oh);
+    let shrink =
+        crate::ssa_lower_call_arr_ho::source_change(ctx, eid, obj, Some((args[0], 2))).shrink;
+    emit_outer_present_gate(ctx, src_arr, i_now, i_slot, oh, shrink);
     // ob: load src[i], call closure(elem) → inner_arr.
     let src_elem_ty = ctx.arr_layouts[match arr_ty {
         Type::Arr(id) => id.0 as usize,
@@ -345,27 +347,37 @@ fn scalar_push_value(
 /// it reads an index, so a hole is not mapped. The header test runs per
 /// step (a callback can make holes, and each step already calls it and
 /// pushes); only a cell that can have holes asks `arr_has_index`, and
-/// an absent index steps straight to the next.
+/// an absent index steps straight to the next. A source that may get
+/// shorter (`shrink`, `source_change`) also tests the index against
+/// its length now on the dense path.
 fn emit_outer_present_gate(
     ctx: &mut LowerCtx<'_>,
     src_arr: ValueId,
     i_now: ValueId,
     i_slot: ValueId,
     oh: BlockId,
+    shrink: bool,
 ) {
     let holey = ctx.emit_hof_sparse_probe(src_arr);
     let ask_blk = ctx.f.add_block();
     let skip_blk = ctx.f.add_block();
     let visit_blk = ctx.f.add_block();
+    let dense_blk = if shrink { ctx.f.add_block() } else { visit_blk };
     let cur = ctx.cur_block;
     ctx.f.set_term(
         cur,
         Terminator::CondBr {
             cond: Operand::Value(holey),
             then_blk: ask_blk,
-            else_blk: visit_blk,
+            else_blk: dense_blk,
         },
     );
+    if shrink {
+        ctx.cur_block = dense_blk;
+        ctx.emit_hof_len_gate(src_arr, i_now, skip_blk);
+        let cur = ctx.cur_block;
+        ctx.f.set_term(cur, Terminator::Br(visit_blk));
+    }
     ctx.cur_block = ask_blk;
     ctx.emit_hof_typed_gate(
         crate::ssa_lower_arr_hole_gate::TypedGate::Present,
