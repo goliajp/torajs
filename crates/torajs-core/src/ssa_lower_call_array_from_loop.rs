@@ -76,6 +76,7 @@ pub(crate) fn emit_map_loop(
     src_arr_op: Operand,
     args: &[ExprId],
     eid: ExprId,
+    live: Option<Operand>,
 ) -> Operand {
     let src_arr_val = match src_arr_op {
         Operand::Value(v) => v,
@@ -91,6 +92,10 @@ pub(crate) fn emit_map_loop(
     // a throw check; what this lowering owns until the exit is parked so
     // that edge releases it.
     let src_tok = ctx.push_throw_temp(Operand::Value(src_arr_val), src_arr_ty);
+    let live_tok = live.map(|l| {
+        let ty = ctx.operand_ty(&l);
+        (l, ty, ctx.push_throw_temp(l, ty))
+    });
     let fn_tok = ctx.park_owned_temp(args[1], &fn_val);
     // Rotation 364 — an argv-face mapFn (one reading `arguments`
     // values, or typed slots fed `any` elements: `cb_face`) takes the
@@ -131,7 +136,7 @@ pub(crate) fn emit_map_loop(
         InstKind::Store(Operand::ConstI64(0), Operand::Value(i_slot), 0),
     );
     ctx.f.set_term(ctx.cur_block, Terminator::Br(header_blk));
-    emit_header(ctx, header_blk, i_slot, src_len, body_blk, after_blk);
+    emit_header(ctx, header_blk, i_slot, src_len, live, body_blk, after_blk);
     // body — elem = src[i]; mapped = mapFn(elem [, i]); dst.push(mapped); i++
     // A throwing mapFn releases dst through the slot, its length
     // settled from the running count first.
@@ -227,6 +232,10 @@ pub(crate) fn emit_map_loop(
     ctx.cur_block = after_blk;
     ctx.emit_prereserved_len_writeback(fast);
     ctx.unpark_owned_temp(fn_tok);
+    if let Some((l, ty, tok)) = live_tok {
+        ctx.pop_throw_temp(tok);
+        ctx.emit_drop_value(l, ty);
+    }
     ctx.pop_throw_temp(src_tok);
     ctx.emit_drop_value(Operand::Value(src_arr_val), src_arr_ty);
     // RFC 20260705 chunk 552 — release an inline arrow's minted env
@@ -243,12 +252,14 @@ pub(crate) fn emit_map_loop(
 }
 
 /// The loop header: `i < src.length` against the length read before the
-/// walk, into the body or out to `after_blk`.
+/// walk, into the body or out to `after_blk`; with a `live` source, also
+/// `i < live.length` as it is now.
 fn emit_header(
     ctx: &mut LowerCtx<'_>,
     header_blk: BlockId,
     i_slot: ValueId,
     src_len: ValueId,
+    live: Option<Operand>,
     body_blk: BlockId,
     after_blk: BlockId,
 ) {
@@ -265,11 +276,38 @@ fn emit_header(
         Type::Bool,
         None,
     );
+    let in_copy = match live {
+        Some(l) => {
+            let blk = ctx.f.add_block();
+            let live_len = ctx.f.append_inst(
+                blk,
+                InstKind::Load(Type::I64, l, ARR_LEN_OFF),
+                Type::I64,
+                None,
+            );
+            let in_live = ctx.f.append_inst(
+                blk,
+                InstKind::ICmp(IPred::Slt, Operand::Value(i_now), Operand::Value(live_len)),
+                Type::Bool,
+                None,
+            );
+            ctx.f.set_term(
+                blk,
+                Terminator::CondBr {
+                    cond: Operand::Value(in_live),
+                    then_blk: body_blk,
+                    else_blk: after_blk,
+                },
+            );
+            blk
+        }
+        None => body_blk,
+    };
     ctx.f.set_term(
         ctx.cur_block,
         Terminator::CondBr {
             cond: Operand::Value(cmp),
-            then_blk: body_blk,
+            then_blk: in_copy,
             else_blk: after_blk,
         },
     );

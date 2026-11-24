@@ -56,7 +56,9 @@ impl Analysis<'_> {
         let census = self
             .bounds_census
             .get_or_init(|| super::bounds_evict::Census::of(ast, types));
-        let j = census.callback_walk(ast, types, call);
+        let j = census
+            .callback_walk(ast, types, call)
+            .or_else(|| census.array_from_walk(ast, types, call));
         let stable = j.is_some();
         self.loop_judged.sites.insert(call, j);
         stable

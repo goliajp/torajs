@@ -39,9 +39,12 @@ mod loop_side;
 
 pub(crate) use loop_side::StableSource;
 
-/// Does a call of this method walk its receiver with a callback?
-pub(super) fn walks_with_callback(method: &str) -> bool {
-    loop_side::source_position(method).is_some()
+/// Does this call walk an array with a callback: a callback method,
+/// or `Array.from(src, fn)`?
+pub(super) fn walks_with_callback(ast: &Ast, callee: ExprId, args: &[ExprId]) -> bool {
+    loop_side::is_array_from(ast, callee, args)
+        || matches!(ast.get_expr(callee), Expr::Member { name, .. }
+            if loop_side::source_position(name).is_some())
 }
 
 use crate::ast::{Ast, BinOp, Expr, ExprId, Stmt, UnaryOp};

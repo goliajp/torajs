@@ -36,9 +36,7 @@ impl Analysis<'_> {
         {
             self.hof_receivers.push((eid, recv, k));
         }
-        if let Expr::Member { name, .. } = self.ast.get_expr(callee)
-            && super::bounds_evict::walks_with_callback(name)
-        {
+        if super::bounds_evict::walks_with_callback(self.ast, callee, args) {
             self.callback_walk_stable(eid);
         }
         self.walk_call(eid, callee, args, scope);

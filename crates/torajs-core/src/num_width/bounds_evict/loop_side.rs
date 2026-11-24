@@ -1,5 +1,6 @@
 //! The census asked about a walk instead of a pair: can the array a
-//! callback method walks get shorter while the walk runs?
+//! callback method or `Array.from` walks get shorter while the walk
+//! runs?
 //!
 //! A walk that reads its source's length once visits the indices
 //! below that length whatever happens to the array, so a callback
@@ -39,6 +40,13 @@ pub(crate) enum Proof {
 pub(crate) struct StableSource {
     pub(crate) proof: Proof,
     pub(crate) cb: Option<String>,
+}
+
+/// `Array.from(src, fn)`: a call that walks `src` with a callback.
+pub(in crate::num_width) fn is_array_from(ast: &Ast, callee: ExprId, args: &[ExprId]) -> bool {
+    args.len() >= 2
+        && matches!(ast.get_expr(callee), Expr::Member { obj, name }
+            if name == "from" && matches!(ast.get_expr(*obj), Expr::Ident(n) if n == "Array"))
 }
 
 /// The argument a callback method hands the callback its receiver
@@ -158,6 +166,36 @@ impl Census {
             proof,
             cb: Some(fn_name.to_string()),
         })
+    }
+
+    /// Does the source of `Array.from(src, fn)` at `call` keep its
+    /// length while the mapping runs? Only an inert mapping function
+    /// proves it: the call hands the source on as an argument.
+    pub(in crate::num_width) fn array_from_walk(
+        &self,
+        ast: &Ast,
+        types: &std::collections::HashMap<ExprId, Type>,
+        call: ExprId,
+    ) -> Option<StableSource> {
+        let Expr::Call { callee, args } = ast.get_expr(call) else {
+            return None;
+        };
+        if !is_array_from(ast, *callee, args)
+            || self.declared.contains("Array")
+            || self.shadow.writes_static("Array", "from")
+        {
+            return None;
+        }
+        let (fn_name, params, body) = callback_decl(&self.rebound, ast, args[1])?;
+        let src = match ast.get_expr(args[0]) {
+            Expr::Ident(n) => n.as_str(),
+            _ => "",
+        };
+        self.callback_inert(ast, types, params, body, src)
+            .then(|| StableSource {
+                proof: Proof::Inert,
+                cb: Some(fn_name.to_string()),
+            })
     }
 
     /// Runs nothing but inert code: no defaulted parameter (a default
