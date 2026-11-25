@@ -1,0 +1,23 @@
+// An unannotated Promise handler parameter takes the promise's value
+// type, not the parameter type a class `then` declares.
+function churn(n: number): string {
+  let s = "";
+  for (let i = 0; i < n; i++) {
+    s = "pad" + i + "-" + s.length;
+  }
+  return s;
+}
+
+class Other {
+  then(cb: (v: string) => void): void {
+    cb("x");
+  }
+}
+new Other().then((s: string) => { console.log("user", s); });
+
+Promise.resolve(3)
+  .then((v) => [typeof v, "a" + v])
+  .then((x: any) => {
+    const c = churn(16);
+    console.log("then", x, c.length);
+  });

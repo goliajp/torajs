@@ -72,9 +72,24 @@ impl<'a> Builder<'a> {
             {
                 continue;
             }
-            let ann = let_init_ann(self.ast, init, self.declared_rets);
+            let binding = |n: &str| self.visible(scope, n);
+            let ann = let_init_ann(self.ast, init, self.declared_rets, &binding);
             self.bind(scope, name, ann);
         }
+    }
+
+    /// The annotation of the binding `name` that `scope` sees, as far as
+    /// the bindings declared before it in this pass have one.
+    fn visible(&self, scope: u32, name: &str) -> Option<String> {
+        let mut s = Some(scope);
+        while let Some(i) = s {
+            let sc = &self.scopes[i as usize];
+            if let Some(ann) = sc.names.get(name) {
+                return ann.clone();
+            }
+            s = sc.parent;
+        }
+        None
     }
 
     fn rebound_below_module(&self, scope: u32, name: &str) -> bool {

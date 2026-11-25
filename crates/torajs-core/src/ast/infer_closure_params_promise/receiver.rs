@@ -3,7 +3,9 @@
 //! is written `Promise<T>`.
 
 use super::super::desugar_with::walk::stmt_children_ref;
-use super::super::infer_closure_params::{AnnScopes, SoleBindings};
+use super::super::infer_closure_params::{
+    AnnScopes, SoleBindings, own_method_fn, resolve_receiver_ann,
+};
 use super::super::{Ast, ExprId, Stmt};
 use crate::ast::type_ann::kw;
 use crate::ast_desugar_builtin_new::promise::context::{promise_inner, settled};
@@ -98,6 +100,22 @@ impl<'a> PromiseTables<'a> {
             return Some(kw::any());
         }
         self.seedable(ast, &inner).then_some(inner)
+    }
+}
+
+impl PromiseTables<'_> {
+    /// The function `recv.m(..)` at `call` runs when `recv`'s type, read
+    /// where the call is, is a class declaring `m` itself; the callee a
+    /// rewrite by the method's name gave the call is not that evidence.
+    pub(super) fn own_method_of(
+        &self,
+        ast: &Ast,
+        call: ExprId,
+        recv: ExprId,
+        m: &str,
+    ) -> Option<String> {
+        let ann = resolve_receiver_ann(ast, recv, self.scopes.at(ast, call), None)?;
+        own_method_fn(ast, &ann, m)
     }
 }
 

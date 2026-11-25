@@ -63,12 +63,9 @@ fn catch_passes_source(
 /// type is `Promise<any>` (`any` standing in for `never` at assignment
 /// sites), which a join would read as the top type.
 pub(crate) fn is_reject_mint(ast: &Ast, eid: ExprId) -> bool {
-    let Expr::Call { callee, .. } = ast.get_expr(eid) else {
-        return false;
-    };
-    matches!(
-        ast.get_expr(*callee),
-        Expr::Member { obj, name } if name == "reject"
-            && matches!(ast.get_expr(*obj), Expr::Ident(p) if p == "Promise")
-    )
+    crate::ast::written_call::written_member_call(ast, eid).is_some_and(|w| {
+        w.face.is_none()
+            && w.method == "reject"
+            && matches!(ast.get_expr(w.recv), Expr::Ident(p) if p == "Promise")
+    })
 }

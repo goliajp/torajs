@@ -1,0 +1,2 @@
+user x
+catch [ "c:boom", "d6" ] 7

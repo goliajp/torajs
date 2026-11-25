@@ -12,6 +12,8 @@ mod check_desugar;
 mod closure_fn_param_store_tests;
 #[cfg(test)]
 mod closure_narrow_tests;
+#[cfg(test)]
+mod cm_name_ctx_tests;
 mod cmd_bench;
 mod cmd_build;
 mod cmd_build_deny;

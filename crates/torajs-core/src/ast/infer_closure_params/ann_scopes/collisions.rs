@@ -113,7 +113,8 @@ pub(in crate::ast) fn module_and_scopes<'a>(
         collect_let_anns(ast, one, &mut all_anns, closure_hints, &mut module);
     }
     let mut inferred: HashMap<String, String> = HashMap::new();
-    collect_let_init_anns(ast, &ast.stmts, declared_rets, &mut inferred, &mut module);
+    let tables = (declared_rets, &all_anns);
+    collect_let_init_anns(ast, &ast.stmts, tables, &mut inferred, &mut module);
     coll.module(module, &inferred);
     for (k, v) in inferred {
         let held = all_anns.entry(k).or_insert_with(|| v.clone());

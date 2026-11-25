@@ -3,9 +3,9 @@
 // Which declaration that is follows the receiver's static type: an
 // object literal bound once, a declared object type, a class (through
 // `this` too). Values must arrive whole through the typed parameters.
-// A receiver whose method could come from elsewhere (a spread, a
-// subclass that inherits it, a name two functions both bind) assumes
-// nothing.
+// A subclass that inherits the method takes the ancestor's
+// declaration. A receiver whose method could come from elsewhere (a
+// spread, a name two functions both bind) assumes nothing.
 const o = {
   arm(f: (res: (v: number) => void) => void) {
     f((x) => console.log("lit-inner", x + 0.5));

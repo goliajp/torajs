@@ -16,6 +16,7 @@ use super::infer_closure_params_helpers::{collect_fn_decl_metadata, seed_let_ann
 use super::infer_closure_params_hof::apply_hof_param_only_arm;
 use super::infer_closure_typevars::apply_user_fn_callee_hint;
 use super::type_ann::array::suffix_array_elem;
+use super::written_call::{detached_originals, written_member_call};
 use super::{Ast, Expr, ExprId};
 
 mod receiver_arms;
@@ -31,8 +32,10 @@ mod executor_cb;
 use super::infer_closure_params_promise::{PromiseTables, seed_then_catch_params};
 use crate::ast_desugar_builtin_new::promise::context::executor_helper;
 use executor_cb::seed_executor_params;
+mod class_method;
+pub(super) use class_method::{class_method_ret, class_type, own_method_fn};
 mod method_cb;
-use method_cb::{MethodSite, seed_method_cb_anns};
+use method_cb::{MethodSite, seed_face_params, seed_method_cb_anns};
 mod known_callee;
 mod lit_ann;
 pub(super) use lit_ann::infer_lit_ann;
@@ -112,22 +115,44 @@ pub fn infer_anonymous_closure_params(ast: &mut Ast) {
     // walked on the first site that asks, not for every program
     let mut lazy = sole_bindings::Lazy::default();
     let this_anns = super::infer_closure_this_scope::this_anns_by_call(ast);
+    // a call the class desugar rewrote by name is read once, at the
+    // rewritten node, as the member call it was written as
+    let detached = detached_originals(ast);
     let n = ast.exprs.len();
     for i in 0..n {
+        let call = ExprId(i as u32);
         let Expr::Call { callee, args } = &ast.exprs[i] else {
             continue;
         };
+        if detached.contains(&call) {
+            continue;
+        }
         let callee = *callee;
-        let args = args.clone();
+        let written = written_member_call(ast, call).map(|w| {
+            (
+                w.recv,
+                w.method.to_string(),
+                w.args.to_vec(),
+                w.face.map(str::to_string),
+            )
+        });
+        let args = match &written {
+            Some((_, _, user_args, _)) => user_args.clone(),
+            None => args.clone(),
+        };
         let (closure_args, has_container_arg) = classify_call_args(ast, &args);
         if closure_args.is_empty() && !has_container_arg {
             continue;
         }
-        // User-fn callee: the callee's fn-typed param at a closure arg
-        // position hints the lifted closure (`apply_user_fn_callee_hint`).
-        if let Expr::Ident(fname) = ast.get_expr(callee) {
+        let Some((obj, name, face)) = written.map(|(o, m, _, f)| (o, m, f)) else {
+            // User-fn callee: the callee's fn-typed param at a closure
+            // arg position hints the lifted closure
+            // (`apply_user_fn_callee_hint`).
+            let Expr::Ident(fname) = ast.get_expr(callee) else {
+                continue;
+            };
             if executor_helper(fname).is_some() {
-                let (call, counts) = (ExprId(i as u32), &fn_user_param_count);
+                let counts = &fn_user_param_count;
                 let ctx = lazy.executor_contexts(ast);
                 seed_executor_params(call, &closure_args, ctx, counts, &mut seeds.param_only);
                 continue;
@@ -135,7 +160,7 @@ pub fn infer_anonymous_closure_params(ast: &mut Ast) {
             // a fn-typed param of the function the call sits in shadows
             // any top-level function of that name
             let (own, no_tps);
-            let (pos_anns, tps) = match param_callee_anns.get(&ExprId(i as u32)) {
+            let (pos_anns, tps) = match param_callee_anns.get(&call) {
                 Some(anns) => {
                     own = HashMap::from([(fname.clone(), anns.clone())]);
                     no_tps = HashMap::new();
@@ -144,7 +169,6 @@ pub fn infer_anonymous_closure_params(ast: &mut Ast) {
                 None => (&fn_param_pos_anns, &fn_type_params),
             };
             if let Some(callee_anns) = pos_anns.get(fname) {
-                let call = ExprId(i as u32);
                 apply_user_fn_callee_hint(
                     ast,
                     (call, Some(ann_scopes.at(ast, call))),
@@ -156,24 +180,30 @@ pub fn infer_anonymous_closure_params(ast: &mut Ast) {
                 );
             }
             continue;
-        }
-        // Member(obj, method) — the Array-method path.
-        let Expr::Member { obj, name } = ast.get_expr(callee).clone() else {
-            continue;
         };
-        if matches!(name.as_str(), "then" | "catch") {
+        let site_anns = ann_scopes.at(ast, call);
+        // `(o.m as F)(cb)`: the arguments are typed against `F`
+        if let Some(face) = face {
+            let site = (call, site_anns, &args[..], &closure_args[..]);
+            seed_face_params(ast, site, &face, seeds.hint_sinks());
+            continue;
+        }
+        let this_ann = this_anns.get(&call).map(String::as_str);
+        let obj_ann = resolve_receiver_ann(ast, obj, site_anns, this_ann);
+        // a class's own `then` / `catch` is a method like any other
+        let on_class = obj_ann
+            .as_deref()
+            .is_some_and(|a| class_type(ast, a).is_some());
+        if matches!(name.as_str(), "then" | "catch") && !on_class {
             let tables = PromiseTables::new(&ann_scopes, &fn_ret_anns, lazy.sole(ast));
             let (counts, sink) = (&fn_user_param_count, &mut seeds.param_only);
             seed_then_catch_params(ast, obj, &name, &tables, &closure_args, counts, sink);
             continue;
         }
-        let this_ann = this_anns.get(&ExprId(i as u32)).map(String::as_str);
-        let site_anns = ann_scopes.at(ast, ExprId(i as u32));
-        let obj_ann = resolve_receiver_ann(ast, obj, site_anns, this_ann);
         // what no container arm below answers is a call of the method
         // the receiver's type declares
         let site = MethodSite::new(
-            (ExprId(i as u32), site_anns),
+            (call, site_anns, &ann_scopes),
             obj,
             &name,
             &args,
@@ -209,7 +239,7 @@ pub fn infer_anonymous_closure_params(ast: &mut Ast) {
             &args,
             &closure_args,
             &elem_ann,
-            ann_scopes.at(ast, ExprId(i as u32)),
+            ann_scopes.at(ast, call),
             &fn_user_param_count,
             &mut seeds.param_only,
             &mut seeds.view_promotes,
