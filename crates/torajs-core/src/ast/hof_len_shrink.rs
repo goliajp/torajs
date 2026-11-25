@@ -28,6 +28,8 @@
 use super::{Ast, Expr, ExprId, Stmt};
 use std::collections::HashSet;
 
+mod escape;
+
 /// What the scan found. Empty `names` with `unknown_target` false is
 /// the common case and answers "never" everywhere.
 #[derive(PartialEq, Debug, Clone, Default)]
@@ -51,9 +53,6 @@ pub struct HofLenShrinks {
 }
 
 const SHRINKING_METHODS: [&str; 3] = ["pop", "shift", "splice"];
-/// Methods that answer their receiver: a use of their result is an
-/// alias of the source.
-const SELF_RETURNING: [&str; 4] = ["sort", "reverse", "fill", "copyWithin"];
 const DEFINE_METHODS: [&str; 4] = [
     "defineProperty",
     "defineProperties",
@@ -65,7 +64,7 @@ pub fn collect_hof_len_shrinks(ast: &mut Ast) {
     let mut out = HofLenShrinks::default();
     let mut based: HashSet<u32> = HashSet::new();
     for e in &ast.exprs {
-        note_non_escaping_children(ast, e, &mut based);
+        escape::note_non_escaping_children(ast, e, &mut based);
         out.delete_spelled |= match e {
             Expr::Member { name, .. } => name == "deleteProperty",
             Expr::String(k) => k.to_string_lossy_owned() == "deleteProperty",
@@ -93,57 +92,9 @@ pub fn collect_hof_len_shrinks(ast: &mut Ast) {
         || !out.hole_names.is_empty()
         || out.unknown_hole_target
     {
-        for (i, e) in ast.exprs.iter().enumerate() {
-            if let Expr::Ident(n) = e
-                && !based.contains(&(i as u32))
-            {
-                out.escaping.insert(n.clone());
-            }
-            // the receiving side of a handed-on value is the same cell
-            // under another name: `const d = c; d.forEach(cb)` with cb
-            // shortening `c`
-            if let Expr::Assign { target, value } = e
-                && let Expr::Ident(n) = ast.get_expr(*target)
-                && may_be_existing_cell(ast, *value)
-            {
-                out.escaping.insert(n.clone());
-            }
-        }
-        note_alias_bindings(
-            ast,
-            &ast.stmts.iter().collect::<Vec<_>>(),
-            &mut out.escaping,
-        );
+        escape::note_escaping(ast, &based, &mut out.escaping);
     }
     ast.hof_len_shrinks = out;
-}
-
-/// False only for an initializer that builds a new value, which no
-/// other name can reach yet.
-fn may_be_existing_cell(ast: &Ast, e: ExprId) -> bool {
-    !matches!(
-        ast.get_expr(e),
-        Expr::Array(_)
-            | Expr::ObjectLit { .. }
-            | Expr::Number(_)
-            | Expr::String(_)
-            | Expr::Bool(_)
-            | Expr::Null
-    )
-}
-
-fn note_alias_bindings(ast: &Ast, stmts: &[&Stmt], out: &mut HashSet<String>) {
-    for s in stmts {
-        if let Stmt::LetDecl { name, init, .. } = s
-            && may_be_existing_cell(ast, *init)
-        {
-            out.insert(name.clone());
-        }
-        if let Stmt::FnDecl { body, .. } = s {
-            note_alias_bindings(ast, &body.iter().collect::<Vec<_>>(), out);
-        }
-        note_alias_bindings(ast, &super::desugar_with::walk::stmt_children_ref(s), out);
-    }
 }
 
 /// The array expression an operation shortens, if it is one.
@@ -203,26 +154,6 @@ fn name_of(ast: &Ast, mut e: ExprId) -> Option<&str> {
             Expr::Member { name, .. } => return Some(name),
             _ => return None,
         }
-    }
-}
-
-fn note_non_escaping_children(ast: &Ast, e: &Expr, based: &mut HashSet<u32>) {
-    match e {
-        Expr::Member { obj, name } if !SELF_RETURNING.contains(&name.as_str()) => {
-            based.insert(obj.0);
-        }
-        Expr::Index { obj, .. } => {
-            based.insert(obj.0);
-        }
-        Expr::Call { callee, .. } => {
-            based.insert(callee.0);
-        }
-        Expr::Assign { target, .. } | Expr::PostIncr { target, .. } => {
-            if matches!(ast.get_expr(*target), Expr::Ident(_)) {
-                based.insert(target.0);
-            }
-        }
-        _ => {}
     }
 }
 

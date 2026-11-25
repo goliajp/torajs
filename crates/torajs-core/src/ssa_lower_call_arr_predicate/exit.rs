@@ -37,19 +37,7 @@ pub(super) fn emit_exits(
         hold.release(ctx);
         None
     };
-    // some + findIndex break on `pred == true`; every breaks on
-    // `pred == false`.
-    let break_cond = if method == "every" {
-        let inv = ctx.f.append_inst(
-            ctx.cur_block,
-            InstKind::ICmp(IPred::Eq, pred_op, Operand::ConstBool(false)),
-            Type::Bool,
-            None,
-        );
-        Operand::Value(inv)
-    } else {
-        pred_op
-    };
+    let break_cond = break_cond(ctx, method, pred_op);
     let hit_blk = ctx.f.add_block();
     let miss_blk = if held.is_some() {
         ctx.f.add_block()
@@ -64,25 +52,45 @@ pub(super) fn emit_exits(
             else_blk: miss_blk,
         },
     );
-    // hit: write the appropriate result and exit. For find / findLast the
-    // elem is the result; refcounted elements get rc_inc'd so the caller's
-    // binding owns a ref independent of the source array's slot.
-    ctx.cur_block = hit_blk;
-    let hit_val = hit_value(ctx, method, exit.elem, exit.elem_ty, exit.i_now);
-    ctx.f.append_void(
-        ctx.cur_block,
-        InstKind::Store(hit_val, Operand::Value(exit.result_slot), 0),
-    );
-    if let Some(h) = &held {
-        h.end_path(ctx);
-    }
-    ctx.f
-        .set_term(ctx.cur_block, Terminator::Br(exit.after_blk));
+    emit_hit(ctx, exit, hit_blk, held.as_ref());
     if let Some(h) = &held {
         ctx.cur_block = miss_blk;
         h.end_path(ctx);
         ctx.f.set_term(ctx.cur_block, Terminator::Br(exit.next_blk));
     }
+}
+
+/// some + findIndex break on `pred == true`; every breaks on
+/// `pred == false`.
+fn break_cond(ctx: &mut LowerCtx<'_>, method: &str, pred_op: Operand) -> Operand {
+    if method == "every" {
+        let inv = ctx.f.append_inst(
+            ctx.cur_block,
+            InstKind::ICmp(IPred::Eq, pred_op, Operand::ConstBool(false)),
+            Type::Bool,
+            None,
+        );
+        Operand::Value(inv)
+    } else {
+        pred_op
+    }
+}
+
+/// The hit writes the method's result and leaves the walk. For find /
+/// findLast the element is the result; a refcounted element takes its
+/// own +1 so the caller's binding does not share the source's slot.
+fn emit_hit(ctx: &mut LowerCtx<'_>, exit: &Exit<'_>, hit_blk: BlockId, held: Option<&Holds>) {
+    ctx.cur_block = hit_blk;
+    let hit_val = hit_value(ctx, exit.method, exit.elem, exit.elem_ty, exit.i_now);
+    ctx.f.append_void(
+        ctx.cur_block,
+        InstKind::Store(hit_val, Operand::Value(exit.result_slot), 0),
+    );
+    if let Some(h) = held {
+        h.end_path(ctx);
+    }
+    ctx.f
+        .set_term(ctx.cur_block, Terminator::Br(exit.after_blk));
 }
 
 /// The value a hit writes to the result slot, per method: the index,
