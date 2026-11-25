@@ -131,6 +131,17 @@ pub(crate) fn writes_global_object_property(ast: &Ast, name: &str) -> bool {
     hit
 }
 
+/// Each name [`each_global_write`] hands out, and the property or bare
+/// name an increment or decrement writes.
+pub(crate) fn written_globals(ast: &Ast, mut f: impl FnMut(&str, bool)) {
+    each_global_write(ast, &mut f);
+    for e in &ast.exprs {
+        if let Expr::PostIncr { target, .. } = e {
+            touch(ast, *target, &mut f);
+        }
+    }
+}
+
 /// Each global-object property name [`scan_global_writes`] records,
 /// with whether the site is a bare-name write.
 fn each_global_write(ast: &Ast, mut f: impl FnMut(&str, bool)) {

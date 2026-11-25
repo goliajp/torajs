@@ -61,6 +61,13 @@ pub(in crate::ast) fn reaches(ast: &Ast) -> bool {
     global_value_use(ast) && reaches_past(ast, HashSet::new())
 }
 
+/// [`reaches`] with the `globalThis` identifiers in `sites` taken as
+/// used by no one. It asks no [`global_value_use`] first: that answer
+/// passes every direct member of a known global, a write among them.
+pub(super) fn reaches_beside(ast: &Ast, sites: &HashSet<ExprId>) -> bool {
+    reaches_past(ast, sites.clone())
+}
+
 /// The program can reach the global object as a value through some
 /// `globalThis` identifier other than those already in `passed`.
 fn reaches_past(ast: &Ast, mut passed: HashSet<ExprId>) -> bool {

@@ -5,7 +5,7 @@ use super::{
     Ast, Expr, fetch_demand, fetch_direct, fetch_native, global_events, headers, inject_base64,
     inject_blob, inject_crypto, inject_dom_exception, inject_event, inject_fetch, inject_form_data,
     inject_message, inject_navigator, inject_performance, inject_request, inject_streams,
-    inject_structured_clone, inject_url_pattern, response, text_codec, url,
+    inject_structured_clone, inject_url_pattern, response, text_codec, typeof_probe, url,
 };
 use text_codec::{DECODER, ENCODER};
 
@@ -36,6 +36,15 @@ struct Spelled {
     request: bool,
     message: bool,
     pattern: bool,
+}
+
+impl Spelled {
+    fn any(&self) -> bool {
+        let s = self;
+        (s.crypto || s.dom || s.url || s.params || s.fetch || s.headers || s.response)
+            || (s.enc || s.dec || s.atob || s.btoa || s.navigator || s.sclone || s.event)
+            || (s.blob || s.perf || s.form || s.streams || s.request || s.message || s.pattern)
+    }
 }
 
 /// Allocates nothing: every build runs it.
@@ -103,6 +112,11 @@ fn scan(ast: &Ast) -> Spelled {
 /// Runs on every build, so the entry is one arena scan that allocates
 /// nothing; a program that spells none of the names goes no further.
 pub fn inject_web_globals(ast: &mut Ast, types: super::StreamTypeNames) {
+    let spelled = scan(ast);
+    // a folded `typeof` no longer spells its name: scan the program again
+    if spelled.any() && typeof_probe::fold(ast) {
+        return inject_web_globals(ast, types);
+    }
     // the program's own expressions come before any injected source's
     let program_exprs = ast.exprs.len();
     let Spelled {
@@ -129,7 +143,7 @@ pub fn inject_web_globals(ast: &mut Ast, types: super::StreamTypeNames) {
         request,
         message,
         pattern,
-    } = scan(ast);
+    } = spelled;
     let lean = (fetch && !response && !headers)
         .then(|| fetch_demand::lean(ast))
         .flatten();
