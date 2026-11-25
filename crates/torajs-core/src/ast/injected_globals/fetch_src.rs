@@ -91,7 +91,7 @@ function __fetch_request(input: any, init: any): string[] {
   }
   const url = String(input);
   let method = "GET";
-  let headers = new Headers();
+  let headers = new $HDR();
   let body: string[] = [];
   let signal: any = undefined;
   if (init !== undefined && init !== null) {
@@ -104,7 +104,7 @@ function __fetch_request(input: any, init: any): string[] {
     }
     const h: any = init.headers;
     if (h !== undefined) {
-      headers = new Headers(h);
+      headers = new $HDR(h);
     }
     const m: any = init.method;
     if (m !== undefined) {
@@ -282,7 +282,7 @@ function __fetch_response(raw: string): Response {
 "#;
 
 /// Reads the header lines into the response's `Headers`.
-const HEADERS_READ: &str = r#"  const headers = new Headers();
+const HEADERS_READ: &str = r#"  const headers = new $HDR();
   for (let i = 0; i < count; i++) {
     at = next;
     next = raw.indexOf("\n", at + 1);

@@ -4,10 +4,10 @@
 //!
 //! The class is injected for a program with a free read of `Response`
 //! (or of `globalThis.Response`), and for one that gets the injected
-//! `fetch`, which builds its responses with it; it reads `Headers`, so
-//! the `Headers` class comes with it. A program that declares or binds
-//! the name itself keeps its own, and one that reads neither name pays
-//! nothing.
+//! `fetch`, which builds its responses with it; it reads `Headers` by
+//! the name that class is declared as, and the class comes with it. A
+//! program that declares or binds the name itself keeps its own, and
+//! one that reads neither name pays nothing.
 
 use crate::ast::{Ast, toplevel_binds};
 
@@ -34,7 +34,9 @@ pub(super) fn inject(
     // the lean fetch has no abortable path, so its Response has no body
     // still arriving even when the program has an AbortSignal
     let pends = for_fetch && signal.is_some() && lean.is_none();
-    let src = super::with_global_property(ast, &super::response_src::src(lean, pends), NAME);
+    let src =
+        super::response_src::src(lean, pends).replace("$HDR", super::headers::class_name(ast));
+    let src = super::with_global_property(ast, &src, NAME);
     super::parse_in_front(ast, &src, NAME);
     true
 }

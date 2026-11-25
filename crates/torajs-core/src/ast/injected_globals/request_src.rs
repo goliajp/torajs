@@ -20,7 +20,7 @@
 const HEAD: &str = r#"class $REQ {
   #url: string = "";
   #method: string = "GET";
-  #headers: Headers = new Headers();
+  #headers: $HDR = new $HDR();
   #body: Uint8Array | null = null;
   #used: boolean = false;
   #mode: string = "cors";
@@ -69,7 +69,7 @@ $SIGNAL_SET    const inputBody: Uint8Array | null = from === null ? null : from.
   #take(r: $REQ): void {
     this.#url = r.#url;
     this.#method = r.#method;
-    this.#headers = new Headers(r.#headers);
+    this.#headers = new $HDR(r.#headers);
     this.#mode = r.#mode;
     this.#credentials = r.#credentials;
     this.#cache = r.#cache;
@@ -125,7 +125,7 @@ $SIGNAL_SET    const inputBody: Uint8Array | null = from === null ? null : from.
     }
     if (o.some) {
       const h: any = o.headers !== undefined ? o.headers : this.#headers;
-      this.#headers = new Headers(h);
+      this.#headers = new $HDR(h);
     }
     if (this.#mode === "no-cors" && this.#method !== "GET" && this.#method !== "HEAD" && this.#method !== "POST") {
       throw new TypeError("Request method \"" + this.#method + "\" is not allowed in no-cors mode");
@@ -155,7 +155,7 @@ const MEMBERS: &str = r#"  get method(): string {
   get url(): string {
     return this.#url;
   }
-  get headers(): Headers {
+  get headers(): $HDR {
     return this.#headers;
   }
   get destination(): string {

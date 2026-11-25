@@ -45,6 +45,12 @@ pub(super) fn class(ast: &Ast) -> Option<&'static str> {
     binding(ast).map(|b| b.class)
 }
 
+/// The name the class is declared as, which an injected source that
+/// reads it (`$HDR` there) reads it by.
+pub(super) fn class_name(ast: &Ast) -> &'static str {
+    Binding::of(ast, NAME).class
+}
+
 /// Run only for a program that spells `Headers` (the entry scan of
 /// `injected_globals`); `lean` for the class only a lean `Response`
 /// makes ([`super::fetch_demand`]).

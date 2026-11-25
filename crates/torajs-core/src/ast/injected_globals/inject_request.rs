@@ -5,15 +5,16 @@
 //! `globalThis.Request`); a program that declares or binds the name
 //! keeps its own, the injected class takes the hidden name
 //! ([`super::hidden_names`]), and one that never reads it pays nothing.
-//! The class reads `Headers`, which comes with it. Each class a body or a reader
-//! needs is spliced in only for a program that has it: the `Blob`
-//! branch and `blob()` for one that reads `Blob` or `File` or spells
-//! `blob` (which then gets `Blob`), the `URLSearchParams` branch for one
-//! that gets that class from the `url` injection, the `FormData` branch for one that got `FormData`.
-//! A request's `signal` needs the `AbortSignal` class, which a program
-//! that reads `Request` and spells `signal` gets ([`wants_signal`]); in
-//! any other program the class has no `signal` attribute, and only
-//! `undefined` or `null` converts as the `init`'s.
+//! The class reads `Headers` by the name it is declared as, and that
+//! class comes with it. Each class a body or a reader needs is spliced
+//! in only for a program that has it: the `Blob` branch and `blob()` for
+//! one that reads `Blob` or `File` or spells `blob` (which then gets
+//! `Blob`), the `URLSearchParams` branch for one that gets that class
+//! from the `url` injection, the `FormData` branch for one that got
+//! `FormData`. A request's `signal` needs the `AbortSignal` class, which
+//! a program that reads `Request` and spells `signal` gets
+//! ([`wants_signal`]); in any other program the class has no `signal`
+//! attribute, and only `undefined` or `null` converts as the `init`'s.
 
 use super::super::{Ast, toplevel_binds};
 use super::hidden_names::Binding;
@@ -57,7 +58,8 @@ pub(super) fn inject(
         params: urls.and_then(Plan::params),
         form,
     };
-    let src = b.on_global(ast, &src(&has).replace("$REQ", b.class));
+    let src = src(&has).replace("$REQ", b.class);
+    let src = b.on_global(ast, &src.replace("$HDR", super::headers::class_name(ast)));
     super::parse_in_front(ast, &src, NAME);
     Some((b.class, blob))
 }
@@ -65,7 +67,7 @@ pub(super) fn inject(
 #[cfg(test)]
 mod tests {
     use super::{inject, wants_signal};
-    use crate::ast::{Ast, Expr, toplevel_binds};
+    use crate::ast::{Ast, Expr, Stmt, toplevel_binds};
     use crate::{lexer, parser};
 
     fn parsed(src: &str) -> Ast {
@@ -132,5 +134,15 @@ mod tests {
         assert!(!wants_signal(&parsed(
             "class Request {}\nnew Request().signal;\n"
         )));
+    }
+
+    #[test]
+    fn beside_the_programs_own_headers_class_it_reads_the_hidden_one() {
+        let mut ast = parsed("class Headers { mine = 1; }\nnew Request(\"http://a/\");\n");
+        assert!(inject(&mut ast, None, None, None).is_some());
+        super::super::headers::inject(&mut ast, None);
+        assert!(toplevel_binds(&ast, "__Headers"));
+        let named = |s: &Stmt| matches!(s, Stmt::ClassDecl { name, .. } if name == "Headers");
+        assert_eq!(ast.stmts.iter().filter(|s| named(s)).count(), 1);
     }
 }

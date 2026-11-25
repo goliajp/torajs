@@ -71,6 +71,20 @@ fn retarget_bare_writes(ast: &mut Ast) {
     }
 }
 
+/// [`super::fetch_src::src`] reading `Headers` by the name that class
+/// is declared as.
+fn fetch_source(
+    ast: &Ast,
+    lean: Option<&super::fetch_demand::Lean>,
+    headers: bool,
+    signal: Option<&str>,
+    shape: Shape,
+    install: impl FnOnce(&str) -> String,
+) -> String {
+    let src = super::fetch_src::src(lean.is_some(), headers, signal, shape, install);
+    src.replace("$HDR", super::headers::class_name(ast))
+}
+
 /// Run only for a program that spells `fetch` (the entry scan of
 /// `injected_globals`); true when the function was injected, the lean
 /// one ([`super::fetch_demand`]) when `lean`, the typed one
@@ -98,8 +112,7 @@ pub(super) fn inject(
             any: asked(super::fetch_direct::ANY_REQUEST),
             with_init: direct.with_init,
         };
-        let src =
-            super::fetch_src::src(lean.is_some(), headers, signal, shape, |f| format!("{f}\n"));
+        let src = fetch_source(ast, lean, headers, signal, shape, |f| format!("{f}\n"));
         super::splice_in_front(ast, &src);
         super::fetch_direct::unrecord(ast);
         return true;
@@ -110,7 +123,7 @@ pub(super) fn inject(
         // attributes (writable, enumerable, configurable, unlike a
         // script binding), so the program may redefine or delete it;
         // it names no binding the program could shadow, such as `Object`
-        super::fetch_src::src(lean.is_some(), headers, signal, Shape::Value, |f| {
+        fetch_source(ast, lean, headers, signal, Shape::Value, |f| {
             format!("{GLOBAL}.{NAME} = {f};\n")
         })
     } else if super::reads_through_global_object(ast, NAME) {
@@ -118,13 +131,13 @@ pub(super) fn inject(
         // desugar, which then keeps `globalThis.fetch` a read of the
         // runtime object
         super::with_declared_property(
-            &super::fetch_src::src(lean.is_some(), headers, signal, Shape::Value, |f| {
+            &fetch_source(ast, lean, headers, signal, Shape::Value, |f| {
                 format!("{f}\n")
             }),
             NAME,
         )
     } else {
-        let src = super::fetch_src::src(lean.is_some(), headers, signal, Shape::Value, |f| {
+        let src = fetch_source(ast, lean, headers, signal, Shape::Value, |f| {
             format!("{f}\n")
         });
         super::with_global_property(ast, &src, NAME)
