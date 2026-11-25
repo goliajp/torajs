@@ -1,7 +1,7 @@
 //! The handler half of the receiver reading: whether a handler takes
 //! its value on a typed lane, and the source annotation read lazily.
 
-use super::super::{Ast, Stmt};
+use super::super::{Ast, Stmt, infer_return_ann};
 
 /// Does the function `name` take its first user parameter on a typed
 /// lane: an annotation written on it, other than `any`, `unknown`, a
@@ -36,4 +36,35 @@ impl<F: FnOnce() -> Option<String>> Lazy<F> {
             Lazy::Later(f) => f(),
         }
     }
+}
+
+/// Rerun the return-ann sniff for a lifted closure body with the
+/// first user param seeded to `param_inner_ann` — used when the
+/// up-front sniff failed only because the param carried no ann.
+pub(super) fn sniff_body_with_param_seed(
+    ast: &Ast,
+    fn_name: &str,
+    param_inner_ann: &str,
+) -> Option<String> {
+    for s in &ast.stmts {
+        if let Stmt::FnDecl {
+            name, params, body, ..
+        } = s
+            && name == fn_name
+        {
+            let mut synth = params.clone();
+            let user_start = if synth.first().is_some_and(|p| p.name == "__env") {
+                1
+            } else {
+                0
+            };
+            if let Some(p) = synth.get_mut(user_start)
+                && p.type_ann.is_none()
+            {
+                p.type_ann = Some(param_inner_ann.to_string());
+            }
+            return infer_return_ann(&ast.exprs, body, &synth, &std::collections::HashMap::new());
+        }
+    }
+    None
 }

@@ -22,11 +22,11 @@
 
 mod handler_lane;
 mod receiver;
-use handler_lane::{Lazy, typed_lane_handler};
+use handler_lane::{Lazy, sniff_body_with_param_seed, typed_lane_handler};
 pub(super) use receiver::PromiseTables;
 
 use super::infer_closure_params::{Anns, infer_lit_ann};
-use super::{Ast, Expr, ExprId, Stmt, infer_return_ann};
+use super::{Ast, Expr, ExprId};
 use crate::ast::type_ann::nullish::is_nullish_marker;
 use crate::ast::type_ann::{array::generic_args, kw};
 use crate::check_type_of_call_promise_then::is_reject_mint;
@@ -192,33 +192,6 @@ fn join_legs(a: &str, b: &str) -> Option<String> {
         (Some(v), None) | (None, Some(v)) => v,
         (None, None) => kw::undefined(),
     })
-}
-
-/// Rerun the return-ann sniff for a lifted closure body with the
-/// first user param seeded to `param_inner_ann` — used when the
-/// up-front sniff failed only because the param carried no ann.
-fn sniff_body_with_param_seed(ast: &Ast, fn_name: &str, param_inner_ann: &str) -> Option<String> {
-    for s in &ast.stmts {
-        if let Stmt::FnDecl {
-            name, params, body, ..
-        } = s
-            && name == fn_name
-        {
-            let mut synth = params.clone();
-            let user_start = if synth.first().is_some_and(|p| p.name == "__env") {
-                1
-            } else {
-                0
-            };
-            if let Some(p) = synth.get_mut(user_start)
-                && p.type_ann.is_none()
-            {
-                p.type_ann = Some(param_inner_ann.to_string());
-            }
-            return infer_return_ann(&ast.exprs, body, &synth, &HashMap::new());
-        }
-    }
-    None
 }
 
 /// Best-effort type annotation for an expression flowing into a
