@@ -1,0 +1,4 @@
+user ok x
+user err y
+then [ "ok3", "b6" ] 7
+then2 [ "err:boom", "c6" ] 7

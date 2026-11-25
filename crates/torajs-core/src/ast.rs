@@ -473,6 +473,7 @@ pub(crate) use desugar_with::{WITH_OBJ_FN, WITH_OBJ_PREFIX};
 mod number_template_sites;
 mod promise_then_store_widen;
 mod with_object_widen;
+pub(crate) mod written_call;
 pub use desugar_with::{WithReject, desugar_with};
 pub use enum_fold::{ENUM_CONST_ANN, ENUM_MERGE_ANN, ENUM_OBJECT_ANN, desugar_enums};
 pub use legacy_octal_sites::{record_legacy_octal_sites, triage_legacy_octal};

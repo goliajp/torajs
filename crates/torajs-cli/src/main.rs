@@ -12,6 +12,8 @@ mod check_desugar;
 mod closure_fn_param_store_tests;
 #[cfg(test)]
 mod closure_narrow_tests;
+#[cfg(test)]
+mod cm_name_ctx_tests;
 mod cmd_bench;
 mod cmd_build;
 mod cmd_build_deny;
@@ -95,6 +97,8 @@ mod objlit_any_twin_tests;
 mod objlit_argv_accessor_tests;
 #[cfg(test)]
 mod pin_facts_lower_tests;
+#[cfg(test)]
+mod recv_await_tests;
 mod repl;
 #[cfg(all(target_arch = "aarch64", target_vendor = "apple"))]
 mod rtlinked;

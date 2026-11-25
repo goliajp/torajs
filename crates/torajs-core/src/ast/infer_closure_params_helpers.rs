@@ -17,10 +17,8 @@
 
 use std::collections::HashMap;
 
-use super::infer_closure_params::{AnnScopes, Collisions, module_and_scopes};
 use super::infer_closure_params_apply::body_returns_value;
 use super::infer_return_ann;
-use crate::ast::infer_closure_lets::{collect_let_anns, hints};
 use crate::ast::type_ann::{alias, kw, marker};
 use crate::ast::{Ast, ExprId, Stmt};
 use crate::num_width::{fn_type_canon, split_fn_type};
@@ -199,65 +197,6 @@ pub(super) fn apply_stored_elem_arm(
         }
     }
     true
-}
-
-pub(super) fn build_ann_table(ast: &Ast) -> (AnnScopes, HashMap<String, String>) {
-    let mut all_anns: HashMap<String, String> = HashMap::new();
-    let mut coll = Collisions::default();
-    // Lifted-closure name → the fn-type annotation of the binding it
-    // initializes, for contextual param typing (see `collect_let_anns`).
-    let mut closure_hints: HashMap<String, String> = HashMap::new();
-    // Name → declared return type, for a binding whose initializer is
-    // a call. Only declared returns: a sniffed one is a guess, and
-    // this table is read as if it were an annotation.
-    let mut declared_rets: HashMap<String, String> = HashMap::new();
-    // Bodies that have a `__this` of their own, with the class it is
-    // annotated as — replayed after the program-wide assignment pass.
-    let mut this_scopes: Vec<(&[Stmt], String)> = Vec::new();
-    for s in &ast.stmts {
-        if let Stmt::FnDecl {
-            name,
-            params,
-            body,
-            return_type,
-            ..
-        } = s
-        {
-            if let Some(rt) = return_type {
-                declared_rets.insert(name.clone(), rt.clone());
-            }
-            for p in params {
-                if let Some(ann) = &p.type_ann {
-                    coll.param(&p.name, all_anns.insert(p.name.clone(), ann.clone()), ann);
-                    if p.name == "__this" {
-                        this_scopes.push((body, ann.clone()));
-                    }
-                } else {
-                    coll.unannotated(&p.name);
-                }
-            }
-            collect_let_anns(ast, body, &mut all_anns, &mut closure_hints, &mut coll);
-            if let Some(ret_ann) = return_type {
-                hints::seed_return_hints(ast, body, ret_ann, &mut closure_hints);
-            }
-        }
-    }
-    let anns = module_and_scopes(ast, all_anns, &mut closure_hints, &declared_rets, coll);
-    // Assignment targets last: resolving one reads the finished
-    // annotation table (`fs[0] = cb` needs to know what `fs` is).
-    hints::seed_assign_hints(ast, &anns, &mut closure_hints);
-    // ...except through `__this`, which names a different object in
-    // every function and so cannot be answered from a table keyed by
-    // bare name. See `infer_closure_this_scope::seed_this_assign_hints`.
-    for (body, this_ann) in this_scopes {
-        crate::ast::infer_closure_this_scope::seed_this_assign_hints(
-            ast,
-            body,
-            &this_ann,
-            &mut closure_hints,
-        );
-    }
-    (anns, hints::chain_return_hints(ast, closure_hints))
 }
 
 /// `(fn_param_pos_anns, fn_type_params, fn_user_param_count,

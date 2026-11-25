@@ -12,23 +12,29 @@
 //!   annotation; a value of another kind stored under the annotation (a
 //!   class instance, an `any`) runs a method of its own, which TS lets
 //!   call the arrow with anything;
-//! - a receiver whose type is a class: the class's own method
-//!   (`__cm_<C>__<m>`), not one it inherits;
+//! - a receiver whose type is a class: the method its instances run,
+//!   the class's own or the nearest ancestor's ([`super::class_method`]);
 //! - an unannotated binding the program declares once, initialized with
 //!   an object literal: the literal's method.
+//!
+//! This is the one place a method's declaration seeds an arrow: a call
+//! the class desugar rewrote by the method's name is read as the member
+//! call it was written as, so the name alone never chooses a class.
 //!
 //! Anything else keeps the default the arrow gets with no context. A
 //! spelling that names a type parameter the handler cannot see is not
 //! projected, and neither is a declaration the value may not run: a
-//! subclass overriding the method (TS checks method parameters
-//! bivariantly, so the override may call the arrow with anything), a
-//! write to a property of that name anywhere, or a write to the
+//! subclass overriding the method with another face (TS checks method
+//! parameters bivariantly, so the override may call the arrow with
+//! anything), a write to a property of that name (for a class, on an
+//! object that may be one of its instances), or a write to the
 //! literal's binding.
 
 use super::super::infer_closure_lets::{field_ann_of, lifted_closure_name};
 use super::super::infer_closure_typevars::{UserFnHintSinks, apply_user_fn_callee_hint};
-use super::super::{Ast, Expr, ExprId, PropKey, Stmt, mangle_key};
-use super::{Anns, SoleBindings};
+use super::super::{Ast, Expr, ExprId, Stmt};
+use super::class_method::{class_method, class_type, written_on_class};
+use super::{AnnScopes, Anns, SoleBindings};
 use crate::num_width::{fn_type_canon, split_fn_type};
 
 /// One `recv.m(args)` site with an arrow among its arguments.
@@ -37,6 +43,8 @@ pub(super) struct MethodSite<'s> {
     // the bindings the call sees, which may fix a type parameter of a
     // generic method the way they do one of a generic function
     anns: Anns<'s>,
+    // the bindings any other site sees
+    scopes: &'s AnnScopes,
     obj: ExprId,
     method: &'s str,
     args: &'s [ExprId],
@@ -45,7 +53,7 @@ pub(super) struct MethodSite<'s> {
 
 impl<'s> MethodSite<'s> {
     pub(super) fn new(
-        (call, anns): (ExprId, Anns<'s>),
+        (call, anns, scopes): (ExprId, Anns<'s>, &'s AnnScopes),
         obj: ExprId,
         method: &'s str,
         args: &'s [ExprId],
@@ -54,6 +62,7 @@ impl<'s> MethodSite<'s> {
         MethodSite {
             call,
             anns,
+            scopes,
             obj,
             method,
             args,
@@ -69,12 +78,13 @@ pub(super) fn seed_method_cb_anns(
     sole: &SoleBindings<'_>,
     sinks: UserFnHintSinks<'_>,
 ) {
-    if written(ast, None, site.method) {
-        return;
-    }
+    let written_anywhere = || written(ast, None, site.method);
     let declared = match obj_ann {
-        Some(ann) => field_fn_params(ast, ann, site, sole)
-            .or_else(|| class_method_params(ast, ann, site.method)),
+        Some(ann) => (!written_anywhere())
+            .then(|| field_fn_params(ast, ann, site, sole))
+            .flatten()
+            .or_else(|| class_method_params(ast, ann, site)),
+        None if written_anywhere() => None,
         None => literal_method_params(ast, site.obj, site.method, sole),
     };
     let Some((pos_anns, tps)) = declared else {
@@ -100,6 +110,37 @@ pub(super) fn seed_method_cb_anns(
 }
 
 type Declared = (Vec<Option<String>>, Vec<String>);
+
+/// `(o.m as F)(cb)` — the read is typed `F`, so the arrow takes the
+/// parameter types `F` declares for its slot, as it would handed to a
+/// binding of type `F`, whichever method the value turns out to hold.
+pub(super) fn seed_face_params(
+    ast: &Ast,
+    (call, anns, args, closure_args): (ExprId, Anns<'_>, &[ExprId], &[(usize, String)]),
+    face: &str,
+    sinks: UserFnHintSinks<'_>,
+) {
+    let Some(canon) = fn_type_canon(face) else {
+        return;
+    };
+    let Some((params, _)) = split_fn_type(&canon) else {
+        return;
+    };
+    let pos_anns: Vec<Option<String>> = params.iter().map(|p| Some(p.to_string())).collect();
+    let site = (call, Some(anns));
+    apply_user_fn_callee_hint(ast, site, args, closure_args, &pos_anns, None, sinks);
+}
+
+/// `c: C` — the method `C` itself declares, unless the program writes
+/// a property of that name on an object that may be a `C`.
+fn class_method_params(ast: &Ast, ann: &str, site: &MethodSite<'_>) -> Option<Declared> {
+    let class = class_type(ast, ann)?;
+    if written_on_class(ast, site.scopes, class.name, site.method) {
+        return None;
+    }
+    let m = class_method(ast, ann, site.method)?;
+    Some((m.params, m.own_tps))
+}
 
 /// `const o: { arm: (f: F) => void } = { arm(f) { … } }` — the field's
 /// own parameter spellings, when the literal supplies the method. The
@@ -127,61 +168,6 @@ fn field_fn_params(
         .map(|(i, a)| a.or_else(|| params.get(i).map(|p| p.to_string())))
         .collect();
     Some((anns, tps))
-}
-
-/// `c: C` — the method `C` itself declares. A getter of that name
-/// answers the call with whatever it returns, so it takes none.
-fn class_method_params(ast: &Ast, ann: &str, method: &str) -> Option<Declared> {
-    let ann = ann.trim();
-    if !ann
-        .chars()
-        .all(|c| c.is_alphanumeric() || c == '_' || c == '$' || c == '%')
-    {
-        return None;
-    }
-    let key = PropKey::from(method);
-    let name = format!("__cm_{ann}__{}", mangle_key(key.as_wtf8()));
-    let getter = format!("{name}_get");
-    if ast
-        .stmts
-        .iter()
-        .any(|s| matches!(s, Stmt::FnDecl { name: n, .. } if *n == getter))
-    {
-        return None;
-    }
-    if overridden(ast, ann, method) {
-        return None;
-    }
-    fn_decl_params(ast, &name)
-}
-
-/// Does a class descending from `class` declare its own `method`
-/// (a method or an accessor)?
-fn overridden(ast: &Ast, class: &str, method: &str) -> bool {
-    let key = PropKey::from(method);
-    let m = mangle_key(key.as_wtf8());
-    ast.class_parents.keys().any(|c| {
-        c != class && descends(ast, c, class) && {
-            let own = format!("__cm_{c}__{m}");
-            ast.stmts.iter().any(|s| match s {
-                Stmt::FnDecl { name, .. } => name
-                    .strip_prefix(own.as_str())
-                    .is_some_and(|r| matches!(r, "" | "_get" | "_set")),
-                _ => false,
-            })
-        }
-    })
-}
-
-/// Is `class` a proper ancestor of `c`?
-fn descends<'a>(ast: &'a Ast, mut c: &'a str, class: &str) -> bool {
-    while let Some(Some(p)) = ast.class_parents.get(c) {
-        if p == class {
-            return true;
-        }
-        c = p;
-    }
-    false
 }
 
 /// Does the program assign to a property named `method` (`o.m = …`,

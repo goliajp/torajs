@@ -113,7 +113,8 @@ pub(in crate::ast) fn module_and_scopes<'a>(
         collect_let_anns(ast, one, &mut all_anns, closure_hints, &mut module);
     }
     let mut inferred: HashMap<String, String> = HashMap::new();
-    collect_let_init_anns(ast, &ast.stmts, declared_rets, &mut inferred, &mut module);
+    let tables = (declared_rets, &all_anns);
+    collect_let_init_anns(ast, &ast.stmts, tables, &mut inferred, &mut module);
     coll.module(module, &inferred);
     for (k, v) in inferred {
         let held = all_anns.entry(k).or_insert_with(|| v.clone());
@@ -128,7 +129,7 @@ pub(in crate::ast) fn module_and_scopes<'a>(
 
 #[cfg(test)]
 mod tests {
-    use crate::ast::infer_closure_params_helpers::build_ann_table;
+    use crate::ast::infer_closure_params::ann_table::build_ann_table;
     use crate::lexer::tokenize;
     use crate::parser::parse;
 
@@ -139,7 +140,11 @@ mod tests {
         crate::ast::desugar_capturing_nested_fns(&mut ast);
         crate::ast::desugar_nested_fns(&mut ast);
         crate::ast::lift_arrow_fns(&mut ast);
-        build_ann_table(&ast).0.scoped.is_some()
+        let mut lazy = crate::ast::infer_closure_params::sole_bindings::Lazy::default();
+        build_ann_table(&ast, &Default::default(), &mut lazy)
+            .0
+            .scoped
+            .is_some()
     }
 
     #[test]

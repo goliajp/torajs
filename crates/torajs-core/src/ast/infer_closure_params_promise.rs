@@ -20,16 +20,18 @@
 //! - A binding annotated `Promise<T>`, or a call of a function whose
 //!   return type is written `Promise<T>` ([`receiver`]).
 
+mod awaited;
 mod handler_lane;
 mod receiver;
-use handler_lane::{Lazy, typed_lane_handler};
+pub(super) use awaited::awaited_ann;
+use handler_lane::{Lazy, sniff_body_with_param_seed, then_catch_inner, typed_lane_handler};
 pub(super) use receiver::PromiseTables;
 
 use super::infer_closure_params::{Anns, infer_lit_ann};
-use super::{Ast, Expr, ExprId, Stmt, infer_return_ann};
+use super::written_call::written_member_call;
+use super::{Ast, Expr, ExprId};
 use crate::ast::type_ann::nullish::is_nullish_marker;
 use crate::ast::type_ann::{array::generic_args, kw};
-use crate::check_type_of_call_promise_then::is_reject_mint;
 use std::collections::HashMap;
 
 pub(super) fn resolve_promise_inner_ann(
@@ -37,23 +39,37 @@ pub(super) fn resolve_promise_inner_ann(
     eid: ExprId,
     t: &PromiseTables<'_>,
 ) -> Option<String> {
-    let (callee, args) = match ast.get_expr(eid) {
-        Expr::Call { callee, args } => (*callee, args),
+    let w = match ast.get_expr(eid) {
         Expr::Ident(n) => return t.binding_inner(ast, n),
+        Expr::Call { callee, .. } => match written_member_call(ast, eid) {
+            Some(w) => w,
+            None => {
+                let Expr::Ident(f) = ast.get_expr(*callee) else {
+                    return None;
+                };
+                // the host `fetch`, which the program neither declares
+                // nor replaces on the global object
+                if f == "fetch"
+                    && !t.bindings.declared(f)
+                    && !super::injected_globals::fetch_written(ast)
+                {
+                    return Some("Response".to_string());
+                }
+                return t.call_inner(ast, f);
+            }
+        },
         _ => return None,
     };
-    let Expr::Member { obj, name } = ast.get_expr(callee) else {
-        let Expr::Ident(f) = ast.get_expr(callee) else {
-            return None;
-        };
-        // the host `fetch`, which the program neither declares nor
-        // replaces on the global object
-        if f == "fetch" && !t.bindings.declared(f) && !super::injected_globals::fetch_written(ast) {
-            return Some("Response".to_string());
-        }
-        return t.call_inner(ast, f);
-    };
-    match name.as_str() {
+    if w.face.is_some() {
+        return None;
+    }
+    let (obj, name, args) = (&w.recv, w.method, w.args);
+    // a class's own method on a receiver of that class, `then` and
+    // `catch` among them
+    if let Some(f) = t.own_method_of(ast, eid, *obj, name) {
+        return t.call_inner(ast, &f);
+    }
+    match name {
         "resolve" | "reject" => {
             if !matches!(ast.get_expr(*obj), Expr::Ident(n) if n == "Promise") {
                 return None;
@@ -61,27 +77,7 @@ pub(super) fn resolve_promise_inner_ann(
             args.first()
                 .and_then(|a| resolve_arg_ann(ast, *a, t.scopes.at(ast, eid)))
         }
-        "then" | "catch" => {
-            let src = || resolve_promise_inner_ann(ast, *obj, t);
-            let ok_leg = |cb| handler_ret_ann(ast, (eid, cb), Leg::Fulfil, src, t);
-            let err_leg = |cb| handler_ret_ann(ast, (eid, cb), Leg::Reject, src, t);
-            match (name.as_str(), &args[..]) {
-                // §27.2.5.4: the derived promise settles from whichever
-                // handler runs, so its value is either handler's return;
-                // `.catch(onErr)` passes a fulfilled source's value through
-                ("then", [on_ok, on_err, ..]) => join_legs(&ok_leg(*on_ok)?, &err_leg(*on_err)?),
-                ("catch", [on_err, ..]) => {
-                    let pass = if is_reject_mint(ast, *obj) {
-                        kw::never()
-                    } else {
-                        src()?
-                    };
-                    join_legs(&pass, &err_leg(*on_err)?)
-                }
-                (_, [on_ok, ..]) => ok_leg(*on_ok),
-                _ => None,
-            }
-        }
+        "then" | "catch" => then_catch_inner(ast, (eid, *obj), (name, args), t),
         _ => None,
     }
 }
@@ -89,13 +85,11 @@ pub(super) fn resolve_promise_inner_ann(
 /// Is `eid` a `.then(onOk, onErr)` / `.catch(onErr)` call, whose value
 /// [`join_legs`] answers?
 fn settles_from_two_legs(ast: &Ast, eid: ExprId) -> bool {
-    let Expr::Call { callee, args } = ast.get_expr(eid) else {
-        return false;
-    };
-    matches!(
-        ast.get_expr(*callee),
-        Expr::Member { name, .. } if (name == "then" && args.len() >= 2) || (name == "catch" && !args.is_empty())
-    )
+    written_member_call(ast, eid).is_some_and(|w| {
+        w.face.is_none()
+            && ((w.method == "then" && w.args.len() >= 2)
+                || (w.method == "catch" && !w.args.is_empty()))
+    })
 }
 
 /// Which settlement a handler argument runs on.
@@ -192,33 +186,6 @@ fn join_legs(a: &str, b: &str) -> Option<String> {
         (Some(v), None) | (None, Some(v)) => v,
         (None, None) => kw::undefined(),
     })
-}
-
-/// Rerun the return-ann sniff for a lifted closure body with the
-/// first user param seeded to `param_inner_ann` — used when the
-/// up-front sniff failed only because the param carried no ann.
-fn sniff_body_with_param_seed(ast: &Ast, fn_name: &str, param_inner_ann: &str) -> Option<String> {
-    for s in &ast.stmts {
-        if let Stmt::FnDecl {
-            name, params, body, ..
-        } = s
-            && name == fn_name
-        {
-            let mut synth = params.clone();
-            let user_start = if synth.first().is_some_and(|p| p.name == "__env") {
-                1
-            } else {
-                0
-            };
-            if let Some(p) = synth.get_mut(user_start)
-                && p.type_ann.is_none()
-            {
-                p.type_ann = Some(param_inner_ann.to_string());
-            }
-            return infer_return_ann(&ast.exprs, body, &synth, &HashMap::new());
-        }
-    }
-    None
 }
 
 /// Best-effort type annotation for an expression flowing into a

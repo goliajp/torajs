@@ -2,6 +2,7 @@
 //! `var`s it hoists into its function's, and what the unannotated ones
 //! take from their initializers.
 
+use super::super::Await;
 use super::Builder;
 use crate::ast::infer_closure_lets::let_init_ann;
 use crate::ast::{Expr, ExprId, Stmt};
@@ -13,12 +14,24 @@ impl<'a> Builder<'a> {
         for s in list {
             match s {
                 Stmt::LetDecl {
+                    mutable,
                     name,
                     type_ann,
                     init,
                     is_var: false,
-                    ..
-                } => self.binding(scope, name, type_ann, *init),
+                } => {
+                    if type_ann.is_none() && self.ast.await_value_reads.contains(init) {
+                        let (name, init) = (name.clone(), *init);
+                        let reassignable = *mutable;
+                        self.awaits.push(Await {
+                            scope,
+                            name,
+                            init,
+                            reassignable,
+                        });
+                    }
+                    self.binding(scope, name, type_ann, *init)
+                }
                 Stmt::Multi(inner) => self.declare(scope, inner),
                 _ => {}
             }
@@ -45,6 +58,9 @@ impl<'a> Builder<'a> {
     }
 
     fn binding(&mut self, scope: u32, name: &'a str, ann: &Option<String>, init: ExprId) {
+        if self.scopes[scope as usize].names.contains_key(name) {
+            self.redeclared.insert((scope, name));
+        }
         if ann.is_none() {
             self.unannotated.push((scope, name, init));
         }
@@ -72,9 +88,24 @@ impl<'a> Builder<'a> {
             {
                 continue;
             }
-            let ann = let_init_ann(self.ast, init, self.declared_rets);
+            let binding = |n: &str| self.visible(scope, n);
+            let ann = let_init_ann(self.ast, init, self.declared_rets, &binding);
             self.bind(scope, name, ann);
         }
+    }
+
+    /// The annotation of the binding `name` that `scope` sees, as far as
+    /// the bindings declared before it in this pass have one.
+    fn visible(&self, scope: u32, name: &str) -> Option<String> {
+        let mut s = Some(scope);
+        while let Some(i) = s {
+            let sc = &self.scopes[i as usize];
+            if let Some(ann) = sc.names.get(name) {
+                return ann.clone();
+            }
+            s = sc.parent;
+        }
+        None
     }
 
     fn rebound_below_module(&self, scope: u32, name: &str) -> bool {
