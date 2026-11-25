@@ -59,6 +59,22 @@ pub(in crate::ast) fn mint_ctor_generic_twin(
         &mut cloner,
         &mut cloned_body,
     );
+    let params = ctor_twin_params(&mut cloner, &user_params);
+    answer_from_receiver(cloner.ast, &mut cloned_body);
+    appended.push(Stmt::FnDecl {
+        name: format!("__ctorany_{cname}"),
+        type_params: Vec::new(),
+        params,
+        return_type: Some(kw::any()),
+        body: cloned_body,
+        is_generator: false,
+        span: crate::lexer::Span { start: 0, end: 0 },
+    });
+}
+
+/// The ctor twin's head: `__this, __new_target`, then the user params,
+/// every one typed `any` (a rest as `any[]`) with its default cloned.
+fn ctor_twin_params(cloner: &mut BodyCloner<'_>, user_params: &[Param]) -> Vec<Param> {
     let mut params: Vec<Param> = Vec::with_capacity(user_params.len() + 2);
     for head in ["__this", "__new_target"] {
         params.push(Param {
@@ -74,6 +90,10 @@ pub(in crate::ast) fn mint_ctor_generic_twin(
         default: p.default.map(|d| cloner.clone_expr(d)),
         is_rest: p.is_rest,
     }));
+    params
+}
+
+fn answer_from_receiver(ast: &mut Ast, cloned_body: &mut Vec<Stmt>) {
     // §10.2.2 step 13 — the twin answers like the mono constructor of
     // a return-override chain does: whatever the body returns, else
     // the receiver it ran on. Its caller is a `super(…)` site of the
@@ -85,7 +105,7 @@ pub(in crate::ast) fn mint_ctor_generic_twin(
     // body's field carry, which reads `__this_in` — there the
     // parameter that keeps naming the object the factory minted. Here
     // that object is whatever the twin was called on.
-    let recv = cloner.ast.add_expr(Expr::Ident("__this".into()));
+    let recv = ast.add_expr(Expr::Ident("__this".into()));
     cloned_body.insert(
         0,
         Stmt::LetDecl {
@@ -96,16 +116,7 @@ pub(in crate::ast) fn mint_ctor_generic_twin(
             is_var: false,
         },
     );
-    super::desugar_classes_ctor_return::answering_frame(cloner.ast, &mut cloned_body, 1);
-    appended.push(Stmt::FnDecl {
-        name: format!("__ctorany_{cname}"),
-        type_params: Vec::new(),
-        params,
-        return_type: Some(kw::any()),
-        body: cloned_body,
-        is_generator: false,
-        span: crate::lexer::Span { start: 0, end: 0 },
-    });
+    super::desugar_classes_ctor_return::answering_frame(ast, cloned_body, 1);
 }
 
 /// 405-01 residue (rotation 408) — retarget the pass-1.5 `super(…)`
