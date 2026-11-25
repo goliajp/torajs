@@ -35,6 +35,7 @@
 //! every binding site, so a shape it does not recognize counts against
 //! privacy rather than past it.
 
+mod for_of_side;
 mod inert;
 mod loop_side;
 
@@ -82,6 +83,9 @@ pub(super) struct Census {
     /// A class extends the builtin array: a method of the subclass may
     /// answer for a call that reads as the builtin's.
     extends_array: bool,
+    /// The source each for-of over an expression evaluates into its
+    /// own binding, by that binding.
+    for_of_src: crate::ssa::id_hash::HashMap<String, ExprId>,
     /// The program may run user code on an element or global read
     /// (an accessor, a proxy, a swapped prototype): nothing but
     /// literals is inert then.
@@ -207,6 +211,8 @@ impl Census {
         } else {
             b.fresh.difference(&shared).cloned().collect()
         };
+        let mut for_of_src = std::mem::take(&mut b.for_of_src);
+        for_of_src.retain(|n, _| !assigned.contains(n));
         let mut rebound = b.rebound;
         rebound.extend(assigned);
         let extends_array = ast.builtin_class_parents.values().any(|p| p == "Array");
@@ -232,6 +238,7 @@ impl Census {
             loop_private,
             rebound,
             extends_array,
+            for_of_src,
             hooks,
             math_opaque,
             shadow,
@@ -250,4 +257,9 @@ pub(super) struct Ctx<'c> {
     pub(super) types: &'c std::collections::HashMap<ExprId, Type>,
     pub(super) i: &'c str,
     pub(super) xs: &'c str,
+    /// May the code append to an array or write an element? A walk
+    /// that reads its source's length once does not mind; one that
+    /// steps an iterator visits what an append adds and reads what a
+    /// write stores.
+    pub(super) grows: bool,
 }

@@ -25,9 +25,9 @@ use crate::ast::{Expr, ExprId};
 use crate::ssa::{InstKind, Operand, Type};
 use crate::ssa_lower::{LowerCtx, intern_arr_layout};
 use crate::ssa_lower_call_array_from_loop::emit_map_loop;
-use copy::copy_array_from;
 
 mod copy;
+pub(crate) use copy::copy_array_from;
 
 /// Try to lower `Array.from(...)`. Returns `Some` when dispatched.
 pub(crate) fn try_lower(
@@ -93,9 +93,9 @@ pub(crate) fn try_lower(
     crate::ssa_lower_nullable_guard::emit_undef_cell_guard(ctx, args[0], &arg_op);
     let arg_ty = ctx.operand_ty(&arg_op);
     // the walk reads a copy taken before it starts; a mapping function
-    // that may shorten the source ends the walk at the source's length
-    // now (§23.1.2.1 iterates the array itself), so the source is held
-    // and asked at every step
+    // that may change the source's length moves the walk's end with it
+    // (§23.1.2.1 iterates the array itself), so the source is held and
+    // asked at every step
     let live = (args.len() >= 2
         && !spread
         && matches!(arg_ty, Type::Arr(_))
@@ -209,7 +209,7 @@ fn materialize_src(
         return ctx.emit_arr_from_string(arg_op, -1).0;
     }
     if let Type::Arr(arr_id) = arg_ty {
-        return copy_array_from(ctx, arg_op, arr_id);
+        return copy_array_from(ctx, arg_op, arr_id, Operand::ConstI64(0)).0;
     }
     if matches!(arg_ty, Type::Set) {
         // `Array.from(set)` substrate (ES §23.1.2.1 + §24.2.3.13) shares

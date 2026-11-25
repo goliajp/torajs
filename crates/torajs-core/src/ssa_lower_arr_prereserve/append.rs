@@ -19,7 +19,10 @@ impl LowerCtx<'_> {
                 if matches!(self.arr_layouts[a.0 as usize], Type::Inline(_))),
             "ssa-lower: a word stored into an inline array"
         );
-        let slot0 = st.slot0.expect("an unguarded fill loop holds slot[0]");
+        let slot0 = match st.slot0 {
+            Some(s) => s,
+            None => self.emit_slot0_now(st.arr_ptr),
+        };
         let len_now = self.emit_prereserved_len(st);
         let len_x8 = self.f.append_inst(
             self.cur_block,
@@ -32,6 +35,19 @@ impl LowerCtx<'_> {
             InstKind::StoreDyn(val, Operand::Value(slot0), Operand::Value(len_x8)),
         );
         self.emit_prereserved_bump(st, len_now)
+    }
+
+    /// slot[0]'s address as the array's header says now: the data
+    /// buffer plus `head * 8`.
+    fn emit_slot0_now(&mut self, arr: ValueId) -> ValueId {
+        let head_off = self.emit_arr_head_x8(Operand::Value(arr));
+        let data_ptr = self.emit_arr_data_ptr(Operand::Value(arr));
+        self.f.append_inst(
+            self.cur_block,
+            InstKind::BinOp(SsaBinOp::Add, data_ptr, head_off),
+            Type::Ptr,
+            None,
+        )
     }
 
     /// The running length a pre-reserved append stores at.

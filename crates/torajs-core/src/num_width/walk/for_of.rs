@@ -51,6 +51,7 @@ impl Analysis<'_> {
         }
         self.alias_guarded(key, elem_expr, scope);
         self.walk_expr(elem_expr, scope);
+        self.for_of_walk_stable(elem_expr, body, is_await);
         self.mag_loop(None, scope, |a| a.walk_stmt(body, scope));
     }
 }

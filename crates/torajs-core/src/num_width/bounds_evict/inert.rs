@@ -85,7 +85,7 @@ impl Census {
                     && match ast.get_expr(*target) {
                         Expr::Ident(n) => local(n),
                         Expr::Index { obj, index } => {
-                            array(*obj) && prim(*index) && inert(*obj) && inert(*index)
+                            a.grows && array(*obj) && prim(*index) && inert(*obj) && inert(*index)
                         }
                         _ => false,
                     }
@@ -95,7 +95,7 @@ impl Census {
                     && match ast.get_expr(*target) {
                         Expr::Ident(n) => local(n),
                         Expr::Index { obj, index } => {
-                            array(*obj) && prim(*index) && inert(*obj) && inert(*index)
+                            a.grows && array(*obj) && prim(*index) && inert(*obj) && inert(*index)
                         }
                         _ => false,
                     }
@@ -158,7 +158,8 @@ impl Census {
             && MATH_FNS.contains(&name.as_str())
             && !self.shadow.writes_static("Math", name)
             && args.iter().all(|e| prim(*e));
-        let push = name == "push" && array(*obj) && !self.shadow.shadows("Array", "push");
+        let push =
+            a.grows && name == "push" && array(*obj) && !self.shadow.shadows("Array", "push");
         let char_code = name == "charCodeAt"
             && string(*obj)
             && !self.shadow.shadows("String", "charCodeAt")

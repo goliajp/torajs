@@ -64,6 +64,39 @@ impl Analysis<'_> {
         stable
     }
 
+    /// Judge the array for-of whose element read is `elem` (the
+    /// parser's `src[i]`) over `body`. Only an array source steps by
+    /// index; a for-of over anything else asks nothing, and builds no
+    /// census for it.
+    pub(super) fn for_of_walk_stable(
+        &mut self,
+        elem: ExprId,
+        body: &crate::ast::Stmt,
+        is_await: bool,
+    ) {
+        if self.loop_judged.sites.contains_key(&elem) {
+            return;
+        }
+        let ast = self.ast;
+        let crate::ast::Expr::Index { obj, index } = ast.get_expr(elem) else {
+            return;
+        };
+        let (crate::ast::Expr::Ident(src), crate::ast::Expr::Ident(i)) =
+            (ast.get_expr(*obj), ast.get_expr(*index))
+        else {
+            return;
+        };
+        let types = self.expr_types;
+        if !matches!(types.get(obj), Some(crate::check::Type::Array(_))) {
+            return;
+        }
+        let census = self
+            .bounds_census
+            .get_or_init(|| super::bounds_evict::Census::of(ast, types));
+        let j = census.for_of_walk(ast, types, (src, i), body, is_await);
+        self.loop_judged.sites.insert(elem, j);
+    }
+
     /// Can the typed-source `map` at `call` skip an index of its
     /// source? The lowering gates the walk on the same two answers.
     pub(super) fn map_may_skip(&mut self, call: ExprId, recv: ExprId, cb: ExprId) -> bool {

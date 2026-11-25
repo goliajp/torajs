@@ -32,6 +32,9 @@ use crate::ssa::id_hash::HashSet;
 pub(crate) enum Proof {
     Private,
     Inert,
+    /// A for-of source only the loop holds
+    /// (`super::for_of_side`).
+    Fresh,
 }
 
 /// A walk whose source keeps its length: the proof, and the function
@@ -157,7 +160,7 @@ impl Census {
         // included, and only a blind callback lets it through
         let proof = if self.loop_private.contains(src) {
             Proof::Private
-        } else if self.callback_inert(ast, types, params, body, src) {
+        } else if self.callback_inert(ast, types, params, body, src, true) {
             Proof::Inert
         } else {
             return None;
@@ -169,8 +172,11 @@ impl Census {
     }
 
     /// Does the source of `Array.from(src, fn)` at `call` keep its
-    /// length while the mapping runs? Only an inert mapping function
-    /// proves it: the call hands the source on as an argument.
+    /// length and its elements while the mapping runs? Only an inert
+    /// mapping function that appends to no array and writes no
+    /// element proves it: the call hands the source on as an
+    /// argument, and the walk steps an iterator, which visits what an
+    /// append adds.
     pub(in crate::num_width) fn array_from_walk(
         &self,
         ast: &Ast,
@@ -191,7 +197,7 @@ impl Census {
             Expr::Ident(n) => n.as_str(),
             _ => "",
         };
-        self.callback_inert(ast, types, params, body, src)
+        self.callback_inert(ast, types, params, body, src, false)
             .then(|| StableSource {
                 proof: Proof::Inert,
                 cb: Some(fn_name.to_string()),
@@ -200,7 +206,7 @@ impl Census {
 
     /// Runs nothing but inert code: no defaulted parameter (a default
     /// the body could not absorb runs at the call site) and an inert
-    /// body.
+    /// body, which appends and writes elements only when `grows`.
     fn callback_inert(
         &self,
         ast: &Ast,
@@ -208,6 +214,7 @@ impl Census {
         params: &[Param],
         body: &[Stmt],
         src: &str,
+        grows: bool,
     ) -> bool {
         if self.extends_array || params.iter().any(|p| p.default.is_some()) {
             return false;
@@ -217,6 +224,7 @@ impl Census {
             types,
             i: "",
             xs: src,
+            grows,
         };
         body.iter().all(|s| self.stmt_inert(&cx, s))
     }

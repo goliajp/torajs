@@ -3,7 +3,10 @@
 //! expressions.
 
 use crate::ast::{Ast, Expr, ExprId, StaticInit, Stmt};
-use crate::ssa::id_hash::HashSet;
+use crate::ssa::id_hash::{HashMap, HashSet};
+
+/// The prefix of the binding the parser holds a for-of source in.
+const FOR_OF_SRC: &str = "__forof_src_";
 
 pub(super) struct Binders<'a> {
     pub(super) ast: &'a Ast,
@@ -15,6 +18,9 @@ pub(super) struct Binders<'a> {
     pub(super) shared: HashSet<String>,
     /// Names bound more than once anywhere in the module.
     pub(super) rebound: HashSet<String>,
+    /// The source a for-of over an expression evaluates once into a
+    /// binding of its own (`__forof_src_<id>`), by that binding.
+    pub(super) for_of_src: HashMap<String, ExprId>,
 }
 
 impl<'a> Binders<'a> {
@@ -25,6 +31,7 @@ impl<'a> Binders<'a> {
             fresh: HashSet::default(),
             shared: HashSet::default(),
             rebound: HashSet::default(),
+            for_of_src: HashMap::default(),
         }
     }
 
@@ -61,13 +68,28 @@ impl<'a> Binders<'a> {
         }
     }
 
+    /// A `let` / `const` / `var` binding; the parser's binding of a
+    /// for-of source also records the source.
+    fn bind_let(&mut self, name: &str, init: ExprId, is_var: bool) {
+        // a name the parser mints once; a second binding of it is not
+        // the loop's
+        if name.starts_with(FOR_OF_SRC) {
+            if self.declared.contains(name) {
+                self.for_of_src.remove(name);
+            } else {
+                self.for_of_src.insert(name.to_string(), init);
+            }
+        }
+        self.bind(name, !is_var && self.fresh_init(init))
+    }
+
     /// Every variant is named, so a new statement shape has to decide
     /// what it binds.
     pub(super) fn stmt(&mut self, s: &Stmt) {
         match s {
             Stmt::LetDecl {
                 name, init, is_var, ..
-            } => self.bind(name, !*is_var && self.fresh_init(*init)),
+            } => self.bind_let(name, *init, *is_var),
             Stmt::Expr(_)
             | Stmt::Break(_)
             | Stmt::Continue(_)

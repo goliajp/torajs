@@ -151,6 +151,7 @@ pub(crate) fn lower(
     };
 
     ctx.cur_block = header;
+    let end_val = step_bound(ctx, elem_expr, src_ref_eid, end_val);
     let i_now = ctx.f.append_inst(
         ctx.cur_block,
         InstKind::Load(Type::I64, Operand::Value(i_slot), 0),
@@ -218,6 +219,46 @@ pub(crate) fn lower(
 
     ctx.cur_block = after;
     close_index_scope(ctx);
+}
+
+/// The length the loop header tests `i` against: the one read before
+/// the loop when the width analysis proved the source keeps it
+/// (`num_width::loop_stable`), else the source's length now. The array
+/// iterator reads it at every step (§23.1.5.2.1), so a body that
+/// shortens the source ends the walk there and one that appends to it
+/// walks on. The source is evaluated again, as the element read is, so
+/// both see the same array; the body may have nulled the binding since
+/// the guard before the loop.
+fn step_bound(
+    ctx: &mut LowerCtx,
+    elem_expr: crate::ast::ExprId,
+    src_ref_eid: crate::ast::ExprId,
+    end_val: crate::ssa::ValueId,
+) -> crate::ssa::ValueId {
+    let proof = ctx
+        .num_f64_slots
+        .loop_sources()
+        .stable(elem_expr, None)
+        .map(|s| s.proof);
+    if std::env::var_os("TORAJS_NUM_WIDTH_STATS").is_some() {
+        eprintln!(
+            "[num_width] for-of source: site={} proof={proof:?}",
+            elem_expr.0
+        );
+    }
+    if proof.is_some() {
+        return end_val;
+    }
+    // a write in the body reaches this test on the next step
+    ctx.proofs.forget_lets();
+    let src = ctx.lower_expr(src_ref_eid);
+    crate::ssa_lower_nullable_guard::emit_slot_guard(ctx, src_ref_eid, &src);
+    ctx.f.append_inst(
+        ctx.cur_block,
+        InstKind::Load(Type::I64, src, ARR_LEN_OFF),
+        Type::I64,
+        None,
+    )
 }
 
 /// The loop's step block: `i += 1`, then back to the `header` test.
