@@ -14,6 +14,8 @@ use super::stmt::Stmt;
 use crate::ast::type_ann::kw;
 use crate::check_pipeline::TypeAliasTables;
 
+mod error_family;
+
 /// 405-01 face 2 — the receiver-polymorphic CTOR twin
 /// `__ctorany_<C>` beside `__cm_<C>__ctor`, minted only for the
 /// real classes some capturing subclass `extends`
@@ -36,6 +38,10 @@ pub(in crate::ast) fn mint_ctor_generic_twin(
     (ctor, fields): (&Option<super::ClassCtor>, &[(super::PropKey, String)]),
     appended: &mut Vec<Stmt>,
 ) {
+    if error_family::allocates(ast, cname) {
+        appended.push(error_family::allocating_twin(ast, cname));
+        return;
+    }
     let (body, user_params): (Vec<Stmt>, Vec<Param>) = match ctor {
         Some(c) => (c.body.clone(), c.params.clone()),
         None => (Vec::new(), Vec::new()),
@@ -50,7 +56,7 @@ pub(in crate::ast) fn mint_ctor_generic_twin(
         &mut cloned_body,
     );
     super::clone_body_tables::migrate(&mut cloner);
-    retarget_super_ctor_twin_calls(&mut cloner);
+    retarget_super_ctor_twin_calls(&mut cloner, cname);
     if !restore_dynamic_calls(&mut cloner) {
         neutralize_clone(&mut cloner);
         return;
@@ -133,8 +139,11 @@ fn answer_from_receiver(ast: &mut Ast, cloned_body: &mut Vec<Stmt>) {
 /// drop condition). Deliberately ctor-twin-only: a METHOD body's
 /// `super.ctor(…)` (a user method literally named `ctor`) rewrites
 /// to the same `__cm_<P>__ctor` spelling but with no `__new_target`
-/// in its args — the method twins keep their existing drop.
-fn retarget_super_ctor_twin_calls(cloner: &mut BodyCloner<'_>) {
+/// in its args — the method twins keep their existing drop. Under an
+/// Error-family root the site also adopts the parent twin's answer
+/// (`error_family::adopting_super`).
+fn retarget_super_ctor_twin_calls(cloner: &mut BodyCloner<'_>, cname: &str) {
+    let adopts = error_family::adopts_answer(cloner.ast, cname);
     // clone order, not hash order: the retargeted callees are minted in this order
     let mut new_ids: Vec<crate::ast::ExprId> = cloner.map.values().copied().collect();
     new_ids.sort_unstable_by_key(|id| id.0);
@@ -161,9 +170,13 @@ fn retarget_super_ctor_twin_calls(cloner: &mut BodyCloner<'_>) {
         let callee2 = cloner
             .ast
             .add_expr(Expr::Ident(format!("__ctorany_{landing}")));
-        cloner.ast.exprs[id.0 as usize] = Expr::Call {
-            callee: callee2,
-            args,
+        cloner.ast.exprs[id.0 as usize] = if adopts {
+            error_family::adopting_super(cloner.ast, callee2, args, &landing)
+        } else {
+            Expr::Call {
+                callee: callee2,
+                args,
+            }
         };
     }
 }
