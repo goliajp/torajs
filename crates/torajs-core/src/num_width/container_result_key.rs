@@ -140,6 +140,11 @@ impl<'a> Analysis<'a> {
                         let rk = self.keys.ret(&cb);
                         self.c_edges.entry(rk).or_default().push((aek, false));
                         self.guarded_unions.push((aek, rk));
+                        // a walk that may lose an index leaves a hole in
+                        // the product, which an integer slot cannot spell
+                        if self.map_may_skip(eid, obj, args[0]) {
+                            self.c_seeds.push(aek);
+                        }
                     }
                     // Opaque callback — element width unprovable.
                     None => self.c_seeds.push(aek),

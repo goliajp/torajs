@@ -16,12 +16,15 @@ use crate::ssa_lower::{ARR_LEN_OFF, LowerCtx, PreReserveState};
 use crate::ssa_lower_arr_hole_gate::TypedGate;
 
 mod dispatch;
+mod gate;
 mod methods;
+mod produce;
 pub(crate) use dispatch::{
     boxed_fn_slot, emit_argv_face_call, emit_undef_any_box, release_discarded,
 };
 use dispatch::{cb_args, emit_do_call};
 use methods::{emit_filter, emit_map, emit_map_hole_block, emit_reduce};
+pub(crate) use produce::end_loop_and_produce;
 
 /// Per-loop SSA state shared by `begin_loop` / `emit_per_method_body` /
 /// `end_loop_and_produce`. Copy so callers don't borrow-check ping-pong.
@@ -271,62 +274,22 @@ pub(crate) fn emit_per_method_body(
     } else {
         Some(frame.step_blk)
     };
-    // A boxed-element source reads its element inside the gate
-    // (rotation 652): the dense arm keeps the borrowed slot box, the
-    // exotic arm takes the accessor-aware owned read, and both land in
-    // `elem_slot`. A `map` whose product cannot hole keeps today's
-    // answer (`emit_map_hole_block` answered None) and reads plainly.
-    let gated = match (
-        frame.elem_slot,
-        frame.owned_slot,
-        frame.owned_flag,
+    let gated = gate::emit_visit_gate(
+        ctx,
+        frame,
+        method,
+        src_arr,
+        i_now2,
+        dst_arr_ty,
         map_hole_blk,
-    ) {
-        (Some(es), Some(os), Some(of), Some(skip_blk)) => {
-            let dense_skip = if method == "map" {
-                emit_map_hole_block(ctx, dst_arr_ty, map_dst(frame), frame.step_blk, false)
-                    .expect("the gated map has a hole arm")
-            } else {
-                skip_blk
-            };
-            ctx.emit_hof_present_gate(src_arr, i_now2, dense_skip, skip_blk, es, os, of);
-            Some(es)
-        }
-        // A `map` whose product cannot hole still reads through the
-        // gate — an accessor index runs its getter, a hole a prototype
-        // key fills reads that key — but its "absent" exit visits the
-        // index with undefined instead of skipping it (the recorded
-        // boundary above: the product has no way to say hole).
-        (Some(es), Some(os), Some(of), None) => {
-            let absent_blk = ctx.f.add_block();
-            ctx.emit_hof_present_gate(src_arr, i_now2, absent_blk, absent_blk, es, os, of);
-            let work_blk = ctx.cur_block;
-            ctx.cur_block = absent_blk;
-            let undef = dispatch::emit_undef_any_box(ctx);
-            ctx.f.append_void(
-                absent_blk,
-                InstKind::Store(Operand::Value(undef), Operand::Value(es), 0),
-            );
-            ctx.f.set_term(absent_blk, Terminator::Br(work_blk));
-            ctx.cur_block = work_blk;
-            Some(es)
-        }
-        // A typed source loses an index to a shorter length, or — in
-        // the loop copy a holey array runs — to a hole. `map` into a
-        // typed product has no way to say hole and keeps the recorded
-        // boundary above.
-        (None, None, None, Some(skip_blk)) if frame.gate != TypedGate::None => {
-            ctx.emit_hof_typed_gate(frame.gate, src_arr, i_now2, skip_blk);
-            None
-        }
-        _ => None,
-    };
+    );
     // T-13.5: head-aware offset for map/filter/reduce src walk.
     // RFC 20260707 chunk 625 — an Any elem reads through the
     // kind-aware borrowed-box helper instead of a raw LoadDyn: a
     // typed block behind the static Arr<Any> view keeps raw slots,
     // which the raw load misread (same borrow contract, so the cb /
     // push consumers below are unchanged).
+    let typed_elem = gated.is_none() && elem_ty != Type::Any;
     let elem = if let Some(es) = gated {
         ctx.f.append_inst(
             ctx.cur_block,
@@ -363,6 +326,12 @@ pub(crate) fn emit_per_method_body(
     } else {
         ctx.sig_param_tys(fn_ty).map_or(1, |p| p.len())
     };
+    // a typed element is a borrow of the source's slot, which the
+    // callback may release by shortening the source or overwriting it
+    let mut elem_hold = crate::ssa_lower::call_hold::Holds::default();
+    if typed_elem {
+        elem_hold.take_elem(ctx, Operand::Value(elem));
+    }
     match method {
         "map" => emit_map(
             ctx,
@@ -412,78 +381,5 @@ pub(crate) fn emit_per_method_body(
         }
         _ => unreachable!(),
     }
-}
-
-/// Step (`i = i ± 1`, Br back to header) + after-block produce
-/// (`map`/`filter` → dst load; `reduce`/`reduceRight` → acc load;
-/// `forEach` → ConstI64(0)). S132 — reduceRight decrements; others
-/// increment.
-pub(crate) fn end_loop_and_produce(
-    ctx: &mut LowerCtx<'_>,
-    frame: LoopFrame,
-    method: &str,
-    dst_slot: Option<ValueId>,
-    acc_slot: Option<ValueId>,
-    dst_arr_ty: Type,
-    acc_ty: Type,
-) -> Operand {
-    let cur = ctx.cur_block;
-    ctx.f.set_term(cur, Terminator::Br(frame.step_blk));
-    ctx.cur_block = frame.step_blk;
-    // The exotic arm's owned element read is spent here, after the
-    // visit — the body's consumers keep their borrow contract.
-    if let (Some(os), Some(of)) = (frame.owned_slot, frame.owned_flag) {
-        ctx.emit_hof_release_owned(os, of);
-    }
-    let i_then = ctx.f.append_inst(
-        ctx.cur_block,
-        InstKind::Load(Type::I64, Operand::Value(frame.i_slot), 0),
-        Type::I64,
-        None,
-    );
-    let step_op = if method == "reduceRight" {
-        SsaBinOp::Sub
-    } else {
-        SsaBinOp::Add
-    };
-    let i_next = ctx.f.append_inst(
-        ctx.cur_block,
-        InstKind::BinOp(step_op, Operand::Value(i_then), Operand::ConstI64(1)),
-        Type::I64,
-        None,
-    );
-    ctx.f.append_void(
-        ctx.cur_block,
-        InstKind::Store(Operand::Value(i_next), Operand::Value(frame.i_slot), 0),
-    );
-    ctx.f
-        .set_term(ctx.cur_block, Terminator::Br(frame.header_blk));
-    ctx.cur_block = frame.after_blk;
-    match method {
-        "map" | "filter" => {
-            // The running length has been in a register since the
-            // preheader; settle the cell's word before anyone reads it.
-            if let Some(state) = frame.dst_fast {
-                ctx.emit_prereserved_len_writeback(state);
-            }
-            let v = ctx.f.append_inst(
-                ctx.cur_block,
-                InstKind::Load(dst_arr_ty, Operand::Value(dst_slot.unwrap()), 0),
-                dst_arr_ty,
-                None,
-            );
-            Operand::Value(v)
-        }
-        "reduce" | "reduceRight" => {
-            let v = ctx.f.append_inst(
-                ctx.cur_block,
-                InstKind::Load(acc_ty, Operand::Value(acc_slot.unwrap()), 0),
-                acc_ty,
-                None,
-            );
-            Operand::Value(v)
-        }
-        "forEach" => Operand::ConstI64(0),
-        _ => unreachable!(),
-    }
+    elem_hold.release(ctx);
 }

@@ -13,6 +13,8 @@ pub(super) struct Binders<'a> {
     pub(super) fresh: HashSet<String>,
     /// Names with any other binding, or a use that hands the value on.
     pub(super) shared: HashSet<String>,
+    /// Names bound more than once anywhere in the module.
+    pub(super) rebound: HashSet<String>,
 }
 
 impl<'a> Binders<'a> {
@@ -22,11 +24,14 @@ impl<'a> Binders<'a> {
             declared: HashSet::default(),
             fresh: HashSet::default(),
             shared: HashSet::default(),
+            rebound: HashSet::default(),
         }
     }
 
     pub(super) fn bind(&mut self, name: &str, fresh: bool) {
-        self.declared.insert(name.to_string());
+        if !self.declared.insert(name.to_string()) {
+            self.rebound.insert(name.to_string());
+        }
         if fresh {
             self.fresh.insert(name.to_string());
         } else {

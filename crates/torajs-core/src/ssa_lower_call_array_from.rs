@@ -89,11 +89,29 @@ pub(crate) fn try_lower(
     // rest-parameter call with a source holding the cell died here.
     crate::ssa_lower_nullable_guard::emit_undef_cell_guard(ctx, args[0], &arg_op);
     let arg_ty = ctx.operand_ty(&arg_op);
+    // the walk reads a copy taken before it starts; a mapping function
+    // that may shorten the source ends the walk at the source's length
+    // now (§23.1.2.1 iterates the array itself), so the source is held
+    // and asked at every step
+    let live = (args.len() >= 2
+        && !spread
+        && matches!(arg_ty, Type::Arr(_))
+        && crate::ssa_lower_call_arr_ho::source_change(
+            ctx,
+            eid,
+            args[0],
+            Some((args[1], usize::MAX)),
+        )
+        .shrink)
+        .then(|| {
+            ctx.emit_rc_inc(arg_op);
+            arg_op
+        });
     let src_arr_op = materialize_src(ctx, arg_op, arg_ty, args[0], spread);
     if args.len() == 1 {
         return Some(src_arr_op);
     }
-    Some(emit_map_loop(ctx, src_arr_op, args, eid))
+    Some(emit_map_loop(ctx, src_arr_op, args, eid, live))
 }
 
 /// The B6 刀 3 kernel route: box (src, mapFn, thisArg) and call

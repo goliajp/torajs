@@ -26,6 +26,7 @@ use crate::ssa_lower::LowerCtx;
 use crate::ssa_lower_arr_hole_gate::TypedGate;
 use crate::ssa_lower_call_arr_ho::cb_face::cb_takes_argv_face;
 
+mod exit;
 mod iter;
 use iter::emit_predicate_iter;
 
@@ -33,6 +34,7 @@ use iter::emit_predicate_iter;
 /// dispatched.
 pub(crate) fn try_lower(
     ctx: &mut LowerCtx<'_>,
+    eid: ExprId,
     callee: ExprId,
     args: &[ExprId],
 ) -> Option<Operand> {
@@ -90,17 +92,19 @@ pub(crate) fn try_lower(
     let (result_ty, result_slot) = setup_result_slot(ctx, &name, elem_ty);
     // The find family has no HasProperty step: a hole the predicate
     // punches is visited with Get's `undefined`, so only a shrink gates.
-    let dense_gate =
-        match crate::ssa_lower_call_arr_ho::typed_dense_gate(ctx, elem_ty, obj, args[0], 2) {
-            TypedGate::Present if !(name == "some" || name == "every") => {
-                if crate::ast::hof_len_shrink::hof_len_may_shrink(ctx.ast, obj, args[0], 2) {
-                    TypedGate::Len
-                } else {
-                    TypedGate::None
-                }
-            }
-            g => g,
-        };
+    let dense_gate = if elem_ty == Type::Any {
+        TypedGate::None
+    } else {
+        let c = crate::ssa_lower_call_arr_ho::source_change(ctx, eid, obj, Some((args[0], 2)));
+        let skips_holes = name == "some" || name == "every";
+        if skips_holes && c.hole {
+            TypedGate::Present
+        } else if c.shrink {
+            TypedGate::Len
+        } else {
+            TypedGate::None
+        }
+    };
     let emit = |ctx: &mut LowerCtx<'_>, gate: TypedGate| {
         emit_predicate_iter(
             ctx,

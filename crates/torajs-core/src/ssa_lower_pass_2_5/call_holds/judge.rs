@@ -53,17 +53,24 @@ impl Judge<'_> {
     /// Why hold `h` of `body` is needed, or `None` when its span
     /// releases nothing that could free the cell.
     pub(super) fn needed(&self, body: &Body<'_>, h: &CallHold) -> Option<String> {
-        let done = h
-            .done
-            .expect("a hold's call releases it once the call is lowered");
+        assert!(
+            !h.ends.is_empty(),
+            "a hold's call releases it once the call is lowered"
+        );
         let f = body.f;
         let may = self.may(h.cell);
         let skip = &self.pieces[&body.fid];
-        let Some(span) = span(f, &body.preds, skip, (h.take.join, h.drops[done].at)) else {
-            return Some("its release is not reached from its retain".to_string());
-        };
+        let mut within = vec![false; f.blocks.len()];
+        for e in &h.ends {
+            let Some(span) = span(f, &body.preds, skip, (h.take.join, h.drops[*e].at)) else {
+                return Some("its release is not reached from its retain".to_string());
+            };
+            for b in span {
+                within[b] = true;
+            }
+        }
         let mut callees = Vec::new();
-        let blocks = span.into_iter();
+        let blocks = (0..within.len()).filter(|b| within[*b]);
         if let Some(why) = self.scan(f, &body.immediates, blocks, &may, &mut callees, false) {
             return Some(format!("{why} in {}", f.name));
         }

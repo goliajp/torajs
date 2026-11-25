@@ -58,7 +58,7 @@ pub(crate) fn try_dispatch_d(
         return Some(v);
     }
     // `xs.findIndex|findLastIndex|find|findLast|some|every(p)` short-circuit predicate iteration.
-    if let Some(op) = crate::ssa_lower_call_arr_predicate::try_lower(ctx, callee, args) {
+    if let Some(op) = crate::ssa_lower_call_arr_predicate::try_lower(ctx, eid, callee, args) {
         return Some(op);
     }
     // `xs.flatMap(fn)` — outer xs loop + per-elem callback Array<T> push (S319 widening).

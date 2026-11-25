@@ -9,6 +9,16 @@
 //! A `Str` payload is Latin-1 (one byte per code unit) when
 //! [`STR_FLAG_IS_LATIN1`] is set, UTF-16LE otherwise.
 
+/// The most code units a Str holds: 2^31 - 1.
+///
+/// The length field is a u32, and a UTF-16 payload's byte count,
+/// twice its length, has to fit one too. JSC's `String::MaxLength` is
+/// the same bound, so every string bun builds can be built here (V8
+/// stops lower, at 2^29 - 24). ECMA-262 leaves the bound to the
+/// implementation (6.1.4); building a longer string raises a
+/// RangeError.
+pub const STR_MAX_LEN: usize = (1 << 31) - 1;
+
 /// Bytes from the start of a `Str` cell to its first payload byte.
 pub const STR_HDR_SIZE: usize = 16;
 
