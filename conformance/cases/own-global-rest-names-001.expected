@@ -1,0 +1,9 @@
+Headers function Headers
+Headers tag [object Headers] true
+Request function Request
+Request tag [object Request] true
+URLPattern function URLPattern
+URLPattern tag [object URLPattern] true
+FormData function FormData
+FormData tag [object FormData] true
+Headers Request URLPattern FormData
