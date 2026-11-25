@@ -21,9 +21,12 @@ mod this_free;
 use anon::register_anonymous_struct_layouts;
 use this_free::collect_this_free_fids;
 
-/// Returns each GENERIC class's re-targeted method table (base name
-/// → specs) so `append_fresh_class_layouts` can dress the
-/// per-factory rows the pool recorded (405-03).
+/// A generic class's identity per base name: method table and `shown`.
+pub(crate) type GenericIdentities = HashMap<String, (Vec<ssa::MethodMetaSpec>, Option<(u32, u32)>)>;
+
+/// Returns each GENERIC class's re-targeted method table and `shown`
+/// range (base name → identity) so `append_fresh_class_layouts` can
+/// dress the per-factory rows the pool recorded (405-03).
 pub(crate) fn populate_class_layouts(
     ast: &crate::ast::Ast,
     fn_table: &crate::ssa::FnTable,
@@ -32,7 +35,7 @@ pub(crate) fn populate_class_layouts(
     aliases: &HashMap<String, Type>,
     module: &mut Module,
     snapshot: (&crate::ssa_lower_anon_stamp::AnonStampPoolCell, usize),
-) -> HashMap<String, Vec<ssa::MethodMetaSpec>> {
+) -> GenericIdentities {
     // T-26.C — named-class metadata, walked in `class_name_to_tag`
     // order so the resulting Vec lines up with the runtime's index
     // arithmetic (cycle collector indexes class_layouts via
@@ -129,15 +132,15 @@ pub(crate) fn populate_class_layouts(
         };
         rows.push((*tag, row));
     }
-    // 404-01 / 405-03 — each GENERIC class's re-targeted method
-    // table, for the per-factory rows `append_fresh_class_layouts`
+    // 404-01 / 405-03 — each GENERIC class's method table and printed
+    // name, for the per-factory rows `append_fresh_class_layouts`
     // emits: a factory row keeps the specialization's LAYOUT
     // (per-specialization field types — a `G<number>` k is a raw
     // i64, a `G<string>` k a refcounted ptr, and the cycle collector
     // / reflection must see the right one) but wears the class's
     // identity, which is what the any-lane method dispatch reading
-    // `class_tag@+8` answers through.
-    let generic_methods: HashMap<String, Vec<ssa::MethodMetaSpec>> = class_names_by_tag
+    // `class_tag@+8` and the printed class name answer through.
+    let generic_methods: GenericIdentities = class_names_by_tag
         .iter()
         .filter(|(cname, _)| !matches!(aliases.get(*cname), Some(Type::Obj(_))))
         .map(|(cname, _)| {
@@ -149,7 +152,7 @@ pub(crate) fn populate_class_layouts(
                 &facts,
                 cname,
             );
-            ((*cname).clone(), row.methods)
+            ((*cname).clone(), (row.methods, row.shown))
         })
         .collect();
     // W-J Phase A0 — anonymous ObjectLit structs get their own
@@ -215,9 +218,10 @@ fn generic_class_placeholder_row(
         facts,
         cname,
     );
+    let display = crate::ast::class_display_name(ast, cname);
     ClassLayoutMeta {
-        class_name: crate::ast::class_display_name(ast, cname).to_string(),
-        shown: None,
+        class_name: display.to_string(),
+        shown: crate::ast::injected_globals::url::shown_range(ast, cname, display),
         child_offsets: Vec::new(),
         field_metadata: Vec::new(),
         is_named: true,

@@ -50,7 +50,7 @@ pub(super) fn finalize_module(
     let sig_of = |r: &str, m: &str| crate::ssa_lower::proofs::row_sig((ast, fn_table), r, m, sig);
     let laid = views.laid(layout_of, sig_of);
     assert_vtable_slot_abi(ast, module, fn_sig_ids, (laid, fn_table));
-    let generic_methods = crate::ssa_lower_module_metadata::populate_class_layouts(
+    let generic_ids = crate::ssa_lower_module_metadata::populate_class_layouts(
         ast,
         fn_table,
         boxed_entries,
@@ -65,7 +65,7 @@ pub(super) fn finalize_module(
     // anon sids + the 405-03 generic-factory rows, merged by tag).
     crate::ssa_lower_anon_stamp::append_fresh_class_layouts(
         snapshot.0,
-        &generic_methods,
+        &generic_ids,
         class_name_to_tag,
         module,
     );
