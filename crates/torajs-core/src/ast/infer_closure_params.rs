@@ -33,7 +33,7 @@ use super::infer_closure_params_promise::{PromiseTables, seed_then_catch_params}
 use crate::ast_desugar_builtin_new::promise::context::executor_helper;
 use executor_cb::seed_executor_params;
 mod class_method;
-pub(super) use class_method::{class_method_ret, class_type, own_method_fn};
+pub(super) use class_method::{class_method_ret, class_type, fn_class_ret, own_method_fn};
 mod method_cb;
 use method_cb::{MethodSite, seed_face_params, seed_method_cb_anns};
 mod known_callee;
@@ -93,7 +93,11 @@ pub fn infer_anonymous_closure_params(ast: &mut Ast) {
     // callback seeds below
     super::regex_reinit::settle(ast);
 
-    let (ann_scopes, closure_let_hints) = build_ann_table(ast);
+    let (fn_param_pos_anns, fn_type_params, fn_user_param_count, fn_ret_anns) =
+        collect_fn_decl_metadata(ast);
+    // walked on the first site that asks, not for every program
+    let mut lazy = sole_bindings::Lazy::default();
+    let (ann_scopes, closure_let_hints) = build_ann_table(ast, &fn_ret_anns, &mut lazy);
 
     let mut seeds = Seeds::default();
 
@@ -104,16 +108,12 @@ pub fn infer_anonymous_closure_params(ast: &mut Ast) {
     // actual arguments, can still overwrite it.
     seed_let_ann_hints(ast, &closure_let_hints, &mut seeds.updates);
 
-    let (fn_param_pos_anns, fn_type_params, fn_user_param_count, fn_ret_anns) =
-        collect_fn_decl_metadata(ast);
     let param_callee_anns: HashMap<ExprId, Vec<Option<String>>> =
         crate::ast_closure_param_tag_axes::param_callee_calls(ast)
             .into_iter()
             .map(|(_, call, segs)| (call, segs.into_iter().map(Some).collect()))
             .collect();
 
-    // walked on the first site that asks, not for every program
-    let mut lazy = sole_bindings::Lazy::default();
     let this_anns = super::infer_closure_this_scope::this_anns_by_call(ast);
     // a call the class desugar rewrote by name is read once, at the
     // rewritten node, as the member call it was written as

@@ -3,8 +3,8 @@
 use super::super::super::desugar_with::walk::{expr_children, stmt_exprs};
 use super::super::super::infer_closure_lets::lifted_closure_name;
 use super::super::super::{Ast, Expr, ExprId, Stmt};
-use super::{Scope, Walked};
-use std::collections::HashMap;
+use super::{Await, Scope, Walked};
+use std::collections::{HashMap, HashSet};
 
 mod compound;
 mod declare;
@@ -18,6 +18,8 @@ pub(super) fn walk(ast: &Ast, declared_rets: &HashMap<String, String>) -> Walked
         closure_site: HashMap::new(),
         fn_scope: HashMap::new(),
         unannotated: Vec::new(),
+        awaits: Vec::new(),
+        redeclared: HashSet::new(),
     };
     let root = b.new_scope(None);
     b.hoist_vars(root, &ast.stmts);
@@ -38,9 +40,13 @@ pub(super) fn walk(ast: &Ast, declared_rets: &HashMap<String, String>) -> Walked
         }
     }
     b.infer_unannotated();
+    let redeclared = &b.redeclared;
+    b.awaits
+        .retain(|a| !redeclared.contains(&(a.scope, a.name.as_str())));
     Walked {
         scopes: b.scopes,
         site: b.site,
+        awaits: b.awaits,
     }
 }
 
@@ -54,6 +60,11 @@ struct Builder<'a> {
     /// The bindings declared without an annotation, each with its scope
     /// and initializer, inferred once every scope has its parent.
     unannotated: Vec<(u32, &'a str, ExprId)>,
+    /// The unannotated `let` / `const` bindings an `await` initializes
+    awaits: Vec<Await>,
+    /// A name declared twice in one scope: which declaration a read
+    /// meets depends on where it sits
+    redeclared: HashSet<(u32, &'a str)>,
 }
 
 impl<'a> Builder<'a> {

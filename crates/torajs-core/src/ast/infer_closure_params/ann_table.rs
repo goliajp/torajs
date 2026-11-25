@@ -1,6 +1,7 @@
 //! The receiver table and the closure hints the bindings' annotations
 //! give, gathered once before the call sites are read.
 
+use super::sole_bindings::Lazy;
 use super::{AnnScopes, Collisions, module_and_scopes};
 use crate::ast::infer_closure_lets::{collect_let_anns, hints};
 use crate::ast::{Ast, Stmt};
@@ -24,7 +25,13 @@ struct Gather<'a> {
     this_scopes: Vec<(&'a [Stmt], String)>,
 }
 
-pub(super) fn build_ann_table(ast: &Ast) -> (AnnScopes, HashMap<String, String>) {
+/// `fn_ret_anns` and `lazy` serve the bindings an `await` initializes,
+/// which read the finished table ([`AnnScopes::settle_awaits`]).
+pub(super) fn build_ann_table<'a>(
+    ast: &'a Ast,
+    fn_ret_anns: &HashMap<String, Option<String>>,
+    lazy: &mut Lazy<'a>,
+) -> (AnnScopes, HashMap<String, String>) {
     let mut g = Gather::default();
     for s in &ast.stmts {
         collect_fn_anns(ast, s, &mut g);
@@ -36,7 +43,8 @@ pub(super) fn build_ann_table(ast: &Ast) -> (AnnScopes, HashMap<String, String>)
         declared_rets,
         this_scopes,
     } = g;
-    let anns = module_and_scopes(ast, all_anns, &mut closure_hints, &declared_rets, coll);
+    let mut anns = module_and_scopes(ast, all_anns, &mut closure_hints, &declared_rets, coll);
+    anns.settle_awaits(ast, &declared_rets, fn_ret_anns, lazy);
     // Assignment targets last: resolving one reads the finished
     // annotation table (`fs[0] = cb` needs to know what `fs` is).
     hints::seed_assign_hints(ast, &anns, &mut closure_hints);

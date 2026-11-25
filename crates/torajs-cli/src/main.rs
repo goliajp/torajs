@@ -97,6 +97,8 @@ mod objlit_any_twin_tests;
 mod objlit_argv_accessor_tests;
 #[cfg(test)]
 mod pin_facts_lower_tests;
+#[cfg(test)]
+mod recv_await_tests;
 mod repl;
 #[cfg(all(target_arch = "aarch64", target_vendor = "apple"))]
 mod rtlinked;

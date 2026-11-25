@@ -20,8 +20,10 @@
 //! - A binding annotated `Promise<T>`, or a call of a function whose
 //!   return type is written `Promise<T>` ([`receiver`]).
 
+mod awaited;
 mod handler_lane;
 mod receiver;
+pub(super) use awaited::awaited_ann;
 use handler_lane::{Lazy, sniff_body_with_param_seed, then_catch_inner, typed_lane_handler};
 pub(super) use receiver::PromiseTables;
 

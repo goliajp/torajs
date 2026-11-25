@@ -46,6 +46,9 @@ pub(in crate::ast) fn resolve_receiver_ann(
     match ast.get_expr(eid) {
         Expr::Ident(n) if n == "__this" && this_ann.is_some() => this_ann.map(str::to_string),
         Expr::Ident(n) => all_anns.get(n).cloned(),
+        // an await gives the operand's settled value, never a field
+        // named `value`
+        Expr::Member { .. } if ast.await_value_reads.contains(&eid) => None,
         Expr::Member { obj, name } => {
             let obj_ann = resolve_receiver_ann(ast, *obj, all_anns, this_ann)?;
             super::super::infer_closure_lets::field_ann_of(ast, &obj_ann, name)

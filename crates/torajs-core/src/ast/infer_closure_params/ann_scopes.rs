@@ -22,10 +22,12 @@
 //! scope.
 
 use super::super::{Ast, ExprId};
+use awaited::{Await, Awaited};
 use std::cell::OnceCell;
 use std::collections::{HashMap, HashSet};
 use walk::walk;
 
+mod awaited;
 mod collisions;
 mod walk;
 pub(in crate::ast) use collisions::{Collisions, module_and_scopes};
@@ -39,6 +41,8 @@ pub(in crate::ast) struct AnnScopes {
     /// asks. The AST is not changed between the table and its last
     /// reader, so a walk made then answers as one made up front.
     scoped: Option<Pending>,
+    /// The bindings an `await` initializes, when the program has any
+    awaited: Option<Awaited>,
     /// [`Anns::may_hold_box`]'s names, made when the first site asks
     boxes: OnceCell<HashSet<String>>,
 }
@@ -51,6 +55,7 @@ struct Pending {
 struct Walked {
     scopes: Vec<Scope>,
     site: HashMap<ExprId, u32>,
+    awaits: Vec<Await>,
 }
 
 struct Scope {
@@ -64,22 +69,45 @@ pub(in crate::ast) struct Anns<'a> {
     flat: &'a HashMap<String, String>,
     walked: Option<&'a Walked>,
     scope: Option<u32>,
+    awaited: Option<&'a Awaited>,
     boxes: &'a OnceCell<HashSet<String>>,
 }
 
 impl<'a> Anns<'a> {
     /// A site the walk did not reach reads the module's bindings; a
     /// name no enclosing scope declares is not bound there, whatever
-    /// another function calls the same name.
+    /// another function calls the same name. An unannotated binding an
+    /// `await` initializes answers what [`awaited`] proved for it.
     pub(in crate::ast) fn get(&self, name: &str) -> Option<&'a String> {
         let Some(w) = self.walked else {
-            return self.flat.get(name);
+            let awaited = || self.awaited?.flat_get(self.scope, name);
+            return self.flat.get(name).or_else(awaited);
         };
         let mut s = Some(self.scope.unwrap_or(ROOT));
         while let Some(i) = s {
             let sc = &w.scopes[i as usize];
             if let Some(ann) = sc.names.get(name) {
-                return ann.as_ref();
+                return ann.as_ref().or_else(|| self.awaited?.answer(i, name));
+            }
+            s = sc.parent;
+        }
+        None
+    }
+
+    /// What [`awaited`] proved for `name`, when the binding the site
+    /// sees by that name is one an `await` initializes.
+    pub(in crate::ast) fn awaited(&self, name: &str) -> Option<&'a String> {
+        let aw = self.awaited?;
+        let Some(w) = self.walked else {
+            return (!self.flat.contains_key(name))
+                .then(|| aw.flat_get(self.scope, name))
+                .flatten();
+        };
+        let mut s = Some(self.scope.unwrap_or(ROOT));
+        while let Some(i) = s {
+            let sc = &w.scopes[i as usize];
+            if let Some(ann) = sc.names.get(name) {
+                return ann.is_none().then(|| aw.answer(i, name)).flatten();
             }
             s = sc.parent;
         }
@@ -102,6 +130,7 @@ impl AnnScopes {
         AnnScopes {
             flat,
             scoped: None,
+            awaited: None,
             boxes: OnceCell::new(),
         }
     }
@@ -121,6 +150,7 @@ impl AnnScopes {
         AnnScopes {
             flat,
             scoped,
+            awaited: None,
             boxes: OnceCell::new(),
         }
     }
@@ -129,10 +159,14 @@ impl AnnScopes {
     pub(in crate::ast) fn at(&self, ast: &Ast, site: ExprId) -> Anns<'_> {
         let walked =
             (self.scoped.as_ref()).map(|p| p.walked.get_or_init(|| walk(ast, &p.declared_rets)));
+        let awaited = self.awaited.as_ref();
+        // a flat table's await answers are read through a walk of their own
+        let sites = walked.or(awaited.and_then(|a| a.walked.as_ref()));
         Anns {
             flat: &self.flat,
             walked,
-            scope: walked.and_then(|w| w.site.get(&site).copied()),
+            scope: sites.and_then(|w| w.site.get(&site).copied()),
+            awaited,
             boxes: &self.boxes,
         }
     }

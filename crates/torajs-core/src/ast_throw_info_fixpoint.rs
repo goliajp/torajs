@@ -234,7 +234,7 @@ fn props_run_code_outside_fns(
 /// sees, and a name written anywhere — later in the sequence, in a
 /// loop body, inside a closure the binding is captured by — is not
 /// one; program-wide by name is the conservative side.
-fn assigned_names(ast: &Ast) -> HashSet<String> {
+pub(crate) fn assigned_names(ast: &Ast) -> HashSet<String> {
     ast.exprs
         .iter()
         .filter_map(|e| match e {

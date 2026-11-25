@@ -140,7 +140,11 @@ mod tests {
         crate::ast::desugar_capturing_nested_fns(&mut ast);
         crate::ast::desugar_nested_fns(&mut ast);
         crate::ast::lift_arrow_fns(&mut ast);
-        build_ann_table(&ast).0.scoped.is_some()
+        let mut lazy = crate::ast::infer_closure_params::sole_bindings::Lazy::default();
+        build_ann_table(&ast, &Default::default(), &mut lazy)
+            .0
+            .scoped
+            .is_some()
     }
 
     #[test]

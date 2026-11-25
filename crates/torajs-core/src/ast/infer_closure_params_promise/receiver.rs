@@ -62,15 +62,23 @@ impl<'a> PromiseTables<'a> {
     /// `Promise<any>` face (`check_stmt_let_decl::any_promise_slot`,
     /// `check_entry::hidden_any`), so a handler on it is seeded `any`.
     fn settles_any(&self, ast: &Ast, e: ExprId) -> bool {
-        let d = self.depth.get();
         // a rejected promise fulfils with nothing (`never`)
-        if d >= MAX_DEPTH || is_reject_mint(ast, e) {
-            return false;
+        !is_reject_mint(ast, e)
+            && (self.deeper(|| super::resolve_promise_inner_ann(ast, e, self)))
+                .is_some_and(|i| kw::is_any(&i))
+    }
+
+    /// `read` one level further into initializers and returns, or
+    /// nothing once the reading is [`MAX_DEPTH`] deep.
+    pub(super) fn deeper<R>(&self, read: impl FnOnce() -> Option<R>) -> Option<R> {
+        let d = self.depth.get();
+        if d >= MAX_DEPTH {
+            return None;
         }
         self.depth.set(d + 1);
-        let any = super::resolve_promise_inner_ann(ast, e, self).is_some_and(|i| kw::is_any(&i));
+        let r = read();
         self.depth.set(d);
-        any
+        r
     }
 
     /// A call of a function whose return type is written `Promise<T>`.
@@ -181,7 +189,7 @@ fn nominal_class(ast: &Ast, name: &str) -> bool {
 /// `name`. A generic function's `Promise<T>` names a type parameter the
 /// callback does not have in scope, and a sniffed return is a guess, so
 /// neither answers.
-fn declared_return<'a>(ast: &'a Ast, name: &str) -> Option<(&'a str, &'a [Stmt])> {
+pub(super) fn declared_return<'a>(ast: &'a Ast, name: &str) -> Option<(&'a str, &'a [Stmt])> {
     let mut found = None;
     for s in &ast.stmts {
         if let Stmt::FnDecl {
@@ -204,7 +212,7 @@ fn declared_return<'a>(ast: &'a Ast, name: &str) -> Option<(&'a str, &'a [Stmt])
 
 /// The values a function body returns; a nested function's returns are
 /// its own.
-fn returns(body: &[Stmt]) -> Vec<ExprId> {
+pub(super) fn returns(body: &[Stmt]) -> Vec<ExprId> {
     let mut out = Vec::new();
     let mut stack: Vec<&Stmt> = body.iter().collect();
     while let Some(s) = stack.pop() {
