@@ -7,79 +7,129 @@ use super::{
     inject_message, inject_navigator, inject_performance, inject_request, inject_streams,
     inject_structured_clone, inject_url_pattern, response, text_codec, url,
 };
+use text_codec::{DECODER, ENCODER};
 
-/// Injects each name the module doc lists for a program that reads it.
-/// Runs on every build, so the entry is one arena scan that allocates
-/// nothing; a program that spells none of the names goes no further.
-pub fn inject_web_globals(ast: &mut Ast, types: super::StreamTypeNames) {
-    use text_codec::{DECODER, ENCODER};
-    let (mut crypto, mut dom, mut url, mut params) = (false, false, false, false);
-    let mut subtle_parts = 0u8;
-    let mut params_spelled = false;
-    let (mut fetch, mut headers, mut response) = (false, false, false);
-    let (mut enc, mut dec) = (false, false);
-    let (mut atob, mut btoa, mut navigator) = (false, false, false);
-    let (mut sclone, mut event, mut blob) = (false, false, false);
-    let (mut perf, mut form, mut streams, mut request) = (false, false, false, false);
-    let mut message = false;
-    let mut pattern = false;
-    // the program's own expressions come before any injected source's
-    let program_exprs = ast.exprs.len();
+/// The names of the module doc a program spells, found by one arena
+/// scan.
+#[derive(Default)]
+struct Spelled {
+    crypto: bool,
+    dom: bool,
+    url: bool,
+    params: bool,
+    params_spelled: bool,
+    subtle_parts: u8,
+    fetch: bool,
+    headers: bool,
+    response: bool,
+    enc: bool,
+    dec: bool,
+    atob: bool,
+    btoa: bool,
+    navigator: bool,
+    sclone: bool,
+    event: bool,
+    blob: bool,
+    perf: bool,
+    form: bool,
+    streams: bool,
+    request: bool,
+    message: bool,
+    pattern: bool,
+}
+
+/// Allocates nothing: every build runs it.
+fn scan(ast: &Ast) -> Spelled {
+    let mut s = Spelled::default();
     for e in &ast.exprs {
         let n = match e {
             Expr::Ident(n) | Expr::Member { name: n, .. } | Expr::New { class_name: n, .. } => n,
             // a computed key may read `searchParams` by this string, and
             // `crypto["subtle"]` (or a key operation, or a format) by the
             // strings `spelled` knows
-            Expr::String(s) => {
-                params |= s == url::SEARCH_PARAMS;
-                subtle_parts |= inject_crypto::spelled(s.as_bytes());
+            Expr::String(lit) => {
+                s.params |= lit == url::SEARCH_PARAMS;
+                s.subtle_parts |= inject_crypto::spelled(lit.as_bytes());
                 continue;
             }
             _ => continue,
         };
         match n.as_str() {
-            inject_crypto::NAME if !matches!(e, Expr::New { .. }) => crypto = true,
-            inject_dom_exception::NAME | inject_dom_exception::FACTORY => dom = true,
-            url::NAME | url::HIDDEN => url = true,
-            url::PARAMS => (params, params_spelled) = (true, true),
-            url::HIDDEN_PARAMS => params = true,
-            url::SEARCH_PARAMS if matches!(e, Expr::Member { .. }) => params = true,
+            inject_crypto::NAME if !matches!(e, Expr::New { .. }) => s.crypto = true,
+            inject_dom_exception::NAME | inject_dom_exception::FACTORY => s.dom = true,
+            url::NAME | url::HIDDEN => s.url = true,
+            url::PARAMS => (s.params, s.params_spelled) = (true, true),
+            url::HIDDEN_PARAMS => s.params = true,
+            url::SEARCH_PARAMS if matches!(e, Expr::Member { .. }) => s.params = true,
             n if matches!(e, Expr::Member { .. }) && inject_crypto::spelled(n.as_bytes()) != 0 => {
-                subtle_parts |= inject_crypto::spelled(n.as_bytes())
+                s.subtle_parts |= inject_crypto::spelled(n.as_bytes())
             }
-            n if n == ENCODER.name || n == ENCODER.hidden => enc = true,
-            n if n == DECODER.name || n == DECODER.hidden => dec = true,
-            headers::NAME => headers = true,
-            response::NAME => response = true,
-            inject_request::NAME => request = true,
-            inject_url_pattern::NAME => pattern = true,
-            inject_fetch::NAME if !matches!(e, Expr::New { .. }) => fetch = true,
-            inject_base64::ATOB => atob = true,
-            inject_base64::BTOA => btoa = true,
-            inject_navigator::NAME => navigator = true,
+            n if n == ENCODER.name || n == ENCODER.hidden => s.enc = true,
+            n if n == DECODER.name || n == DECODER.hidden => s.dec = true,
+            headers::NAME => s.headers = true,
+            response::NAME => s.response = true,
+            inject_request::NAME => s.request = true,
+            inject_url_pattern::NAME => s.pattern = true,
+            inject_fetch::NAME if !matches!(e, Expr::New { .. }) => s.fetch = true,
+            inject_base64::ATOB => s.atob = true,
+            inject_base64::BTOA => s.btoa = true,
+            inject_navigator::NAME => s.navigator = true,
             inject_performance::NAME
             | inject_performance::timing::ENTRY
             | inject_performance::timing::MARK
-            | inject_performance::timing::MEASURE => perf = true,
-            inject_structured_clone::NAME => sclone = true,
+            | inject_performance::timing::MEASURE => s.perf = true,
+            inject_structured_clone::NAME => s.sclone = true,
             inject_event::EVENT
             | inject_event::TARGET
             | inject_event::SIGNAL
             | inject_event::CONTROLLER
             | inject_event::CUSTOM
             | inject_event::ERROR
-            | inject_event::REJECTION => event = true,
-            n if global_events::NAMES.contains(&n) => event = true,
+            | inject_event::REJECTION => s.event = true,
+            n if global_events::NAMES.contains(&n) => s.event = true,
             inject_message::CHANNEL | inject_message::PORT | inject_message::EVENT => {
-                message = true
+                s.message = true
             }
-            inject_blob::BLOB | inject_blob::FILE => blob = true,
-            inject_form_data::NAME => form = true,
-            n if inject_streams::spelled(n) => streams = true,
+            inject_blob::BLOB | inject_blob::FILE => s.blob = true,
+            inject_form_data::NAME => s.form = true,
+            n if inject_streams::spelled(n) => s.streams = true,
             _ => {}
         }
     }
+    s
+}
+
+/// Injects each name the module doc lists for a program that reads it.
+/// Runs on every build, so the entry is one arena scan that allocates
+/// nothing; a program that spells none of the names goes no further.
+pub fn inject_web_globals(ast: &mut Ast, types: super::StreamTypeNames) {
+    // the program's own expressions come before any injected source's
+    let program_exprs = ast.exprs.len();
+    let Spelled {
+        crypto,
+        mut dom,
+        url,
+        params,
+        params_spelled,
+        subtle_parts,
+        fetch,
+        mut headers,
+        response,
+        enc,
+        dec,
+        atob,
+        btoa,
+        navigator,
+        sclone,
+        event,
+        mut blob,
+        perf,
+        form,
+        streams,
+        request,
+        message,
+        pattern,
+    } = scan(ast);
     let lean = (fetch && !response && !headers)
         .then(|| fetch_demand::lean(ast))
         .flatten();

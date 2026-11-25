@@ -58,9 +58,12 @@ fn is_global(ast: &Ast, e: ExprId) -> bool {
 /// `this` and the top-level `this` spell `globalThis` after the
 /// injections run, where no judgment here sees it.
 pub(in crate::ast) fn reaches(ast: &Ast) -> bool {
-    if !global_value_use(ast) {
-        return false;
-    }
+    global_value_use(ast) && reaches_past(ast, HashSet::new())
+}
+
+/// The program can reach the global object as a value through some
+/// `globalThis` identifier other than those already in `passed`.
+fn reaches_past(ast: &Ast, mut passed: HashSet<ExprId>) -> bool {
     if ast.program_is_sloppy() {
         return true;
     }
@@ -79,7 +82,6 @@ pub(in crate::ast) fn reaches(ast: &Ast) -> bool {
             _ => {}
         }
     }
-    let mut passed: HashSet<ExprId> = HashSet::new();
     for (i, e) in ast.exprs.iter().enumerate() {
         let Expr::Member { obj, name } = e else {
             continue;

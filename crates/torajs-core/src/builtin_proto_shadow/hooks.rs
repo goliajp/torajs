@@ -134,29 +134,11 @@ pub(crate) fn writes_global_object_property(ast: &Ast, name: &str) -> bool {
 /// Each global-object property name [`scan_global_writes`] records,
 /// with whether the site is a bare-name write.
 fn each_global_write(ast: &Ast, mut f: impl FnMut(&str, bool)) {
-    // `as` layers are value pass-throughs — `(globalThis as any).x`
-    // names the same property `globalThis.x` does.
-    let strip_as = |mut e: ExprId| {
-        while let Expr::As { expr, .. } = ast.get_expr(e) {
-            e = *expr;
-        }
-        e
-    };
-    let is_global_obj = |e: ExprId| matches!(ast.get_expr(strip_as(e)), Expr::Ident(n) if n == "globalThis" || n == "global");
-    let touch = |target: ExprId, f: &mut dyn FnMut(&str, bool)| match ast.get_expr(target) {
-        Expr::Ident(n) => f(n, true),
-        Expr::Member { obj, name } if is_global_obj(*obj) => f(name, false),
-        Expr::Index { obj, index } if is_global_obj(*obj) => {
-            if let Some(k) = str_literal(ast, *index) {
-                f(&k, false);
-            }
-        }
-        _ => {}
-    };
+    let is_global_obj = |e: ExprId| is_global_obj(ast, e);
     for e in &ast.exprs {
         match e {
-            Expr::Assign { target, .. } => touch(*target, &mut f),
-            Expr::Delete { expr } => touch(*expr, &mut f),
+            Expr::Assign { target, .. } => touch(ast, *target, &mut f),
+            Expr::Delete { expr } => touch(ast, *expr, &mut f),
             Expr::Call { callee, args } => {
                 let Expr::Member { obj, name } = ast.get_expr(*callee) else {
                     continue;
@@ -188,6 +170,31 @@ fn each_global_write(ast: &Ast, mut f: impl FnMut(&str, bool)) {
             }
             _ => {}
         }
+    }
+}
+
+/// `e` is the global object by one of its two names. `as` layers are
+/// value pass-throughs: `(globalThis as any).x` names the same property
+/// `globalThis.x` does.
+fn is_global_obj(ast: &Ast, mut e: ExprId) -> bool {
+    while let Expr::As { expr, .. } = ast.get_expr(e) {
+        e = *expr;
+    }
+    matches!(ast.get_expr(e), Expr::Ident(n) if n == "globalThis" || n == "global")
+}
+
+/// Hands `f` the global-object property the write target `target`
+/// names, if it names one.
+fn touch(ast: &Ast, target: ExprId, f: &mut impl FnMut(&str, bool)) {
+    match ast.get_expr(target) {
+        Expr::Ident(n) => f(n, true),
+        Expr::Member { obj, name } if is_global_obj(ast, *obj) => f(name, false),
+        Expr::Index { obj, index } if is_global_obj(ast, *obj) => {
+            if let Some(k) = str_literal(ast, *index) {
+                f(&k, false);
+            }
+        }
+        _ => {}
     }
 }
 
