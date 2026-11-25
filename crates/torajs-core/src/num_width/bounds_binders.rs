@@ -43,7 +43,7 @@ impl<'a> Binders<'a> {
         v.iter().for_each(|s| self.stmt(s));
     }
 
-    fn fn_parts(&mut self, params: &[crate::ast::Param], body: &[Stmt]) {
+    pub(super) fn fn_parts(&mut self, params: &[crate::ast::Param], body: &[Stmt]) {
         for p in params {
             self.bind(&p.name, false);
         }
