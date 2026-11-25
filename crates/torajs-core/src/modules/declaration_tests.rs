@@ -63,7 +63,9 @@ fn a_module_declaration_is_refused() {
 fn typescript_still_reads_a_signature_as_an_overload() {
     let stmts = parse("function f(x: number): number;\n", parser::Dialect::Ts).unwrap();
     assert!(matches!(stmts.as_slice(), [Stmt::Block(b)] if b.is_empty()));
-    assert!(parse("declare function f(): void;\n", parser::Dialect::Ts).is_err());
+    // outside a declaration file an ambient declaration is erased
+    let stmts = parse("declare function f(): void;\n", parser::Dialect::Ts).unwrap();
+    assert!(matches!(stmts.as_slice(), [Stmt::Block(b)] if b.is_empty()));
 }
 
 fn fn_ann(params: &str, ret: &str) -> String {
