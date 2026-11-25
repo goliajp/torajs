@@ -128,7 +128,7 @@ pub(in crate::ast) fn module_and_scopes<'a>(
 
 #[cfg(test)]
 mod tests {
-    use crate::ast::infer_closure_params_helpers::build_ann_table;
+    use crate::ast::infer_closure_params::ann_table::build_ann_table;
     use crate::lexer::tokenize;
     use crate::parser::parse;
 

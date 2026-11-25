@@ -22,14 +22,13 @@
 
 mod handler_lane;
 mod receiver;
-use handler_lane::{Lazy, sniff_body_with_param_seed, typed_lane_handler};
+use handler_lane::{Lazy, sniff_body_with_param_seed, then_catch_inner, typed_lane_handler};
 pub(super) use receiver::PromiseTables;
 
 use super::infer_closure_params::{Anns, infer_lit_ann};
 use super::{Ast, Expr, ExprId};
 use crate::ast::type_ann::nullish::is_nullish_marker;
 use crate::ast::type_ann::{array::generic_args, kw};
-use crate::check_type_of_call_promise_then::is_reject_mint;
 use std::collections::HashMap;
 
 pub(super) fn resolve_promise_inner_ann(
@@ -61,27 +60,7 @@ pub(super) fn resolve_promise_inner_ann(
             args.first()
                 .and_then(|a| resolve_arg_ann(ast, *a, t.scopes.at(ast, eid)))
         }
-        "then" | "catch" => {
-            let src = || resolve_promise_inner_ann(ast, *obj, t);
-            let ok_leg = |cb| handler_ret_ann(ast, (eid, cb), Leg::Fulfil, src, t);
-            let err_leg = |cb| handler_ret_ann(ast, (eid, cb), Leg::Reject, src, t);
-            match (name.as_str(), &args[..]) {
-                // §27.2.5.4: the derived promise settles from whichever
-                // handler runs, so its value is either handler's return;
-                // `.catch(onErr)` passes a fulfilled source's value through
-                ("then", [on_ok, on_err, ..]) => join_legs(&ok_leg(*on_ok)?, &err_leg(*on_err)?),
-                ("catch", [on_err, ..]) => {
-                    let pass = if is_reject_mint(ast, *obj) {
-                        kw::never()
-                    } else {
-                        src()?
-                    };
-                    join_legs(&pass, &err_leg(*on_err)?)
-                }
-                (_, [on_ok, ..]) => ok_leg(*on_ok),
-                _ => None,
-            }
-        }
+        "then" | "catch" => then_catch_inner(ast, (eid, *obj), (name.as_str(), &args[..]), t),
         _ => None,
     }
 }

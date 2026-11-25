@@ -12,19 +12,19 @@
 //!   projects its spellings onto the lifted closure's params/ret.
 
 use super::infer_closure_params_apply::{Seeds, apply_closure_ann_updates};
-use super::infer_closure_params_helpers::{
-    apply_mapset_stored_arm, apply_stored_elem_arm, build_ann_table, collect_fn_decl_metadata,
-    mapset_foreach_expected, seed_container_arg_hints, seed_let_ann_hints,
-};
+use super::infer_closure_params_helpers::{collect_fn_decl_metadata, seed_let_ann_hints};
 use super::infer_closure_params_hof::apply_hof_param_only_arm;
 use super::infer_closure_typevars::apply_user_fn_callee_hint;
-use super::type_ann::{array::suffix_array_elem, kw};
+use super::type_ann::array::suffix_array_elem;
 use super::{Ast, Expr, ExprId};
 
+mod receiver_arms;
 mod replace_cb;
-use replace_cb::seed_replace_cb_anns;
+use receiver_arms::seed_receiver_arms;
 mod ann_scopes;
+mod ann_table;
 pub(super) use ann_scopes::{AnnScopes, Anns, Collisions, module_and_scopes};
+use ann_table::build_ann_table;
 mod sole_bindings;
 pub(super) use sole_bindings::SoleBindings;
 mod executor_cb;
@@ -183,45 +183,13 @@ pub fn infer_anonymous_closure_params(ast: &mut Ast) {
             seed_method_cb_anns(ast, &site, None, lazy.sole(ast), seeds.hint_sinks());
             continue;
         };
-        if ann == kw::STRING && matches!(name.as_str(), "replace" | "replaceAll") {
-            seed_replace_cb_anns(
-                ast,
-                &args,
-                &closure_args,
-                &fn_user_param_count,
-                &mut seeds.updates,
-            );
-            continue;
-        }
-        // Map<K, V> / Set<T> receivers — forEach is the only
-        // callback-bearing method (§23.1.3.5 / §24.2.3.6); cb
-        // positional types are (V, K, Map) / (T, T, Set).
-        if let Some(expected) = mapset_foreach_expected(&ann, &name) {
-            for (_arg_idx, fn_name) in &closure_args {
-                seeds.updates.insert(fn_name.clone(), expected.clone());
-            }
-            continue;
-        }
-        if apply_mapset_stored_arm(ast, &ann, &name, &closure_args, &mut seeds.updates) {
-            continue;
-        }
-        // `xs.concat([cb])` — §23.1.3.1 takes containers of elements,
-        // not elements, so the literal takes the receiver's own type
-        // rather than its element type.
-        if name == "concat" {
-            for a in &args {
-                seed_container_arg_hints(ast, &ann, *a, &mut seeds.updates);
-            }
-            continue;
-        }
-        // An arrow at an element position of `push` / `unshift` /
-        // `fill` / `with` / `splice` is stored, not called — the
-        // receiver's element type is its type, the same contextual
-        // typing a literal element already gets, in either spelling of
-        // the array type.
-        if let Some(elem_ann) = super::infer_closure_lets::array_elem_ann(&ann)
-            && apply_stored_elem_arm(ast, &name, elem_ann, &closure_args, &mut seeds.updates)
-        {
+        if seed_receiver_arms(
+            ast,
+            (&ann, &name),
+            (&args, &closure_args),
+            &fn_user_param_count,
+            &mut seeds.updates,
+        ) {
             continue;
         }
         // Only handle T[] receivers for the known Array methods. An

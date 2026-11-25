@@ -1,7 +1,40 @@
 //! The handler half of the receiver reading: whether a handler takes
-//! its value on a typed lane, and the source annotation read lazily.
+//! its value on a typed lane, the source annotation read lazily, and
+//! the value a `.then` / `.catch` call settles with from its handlers.
 
-use super::super::{Ast, Stmt, infer_return_ann};
+use super::super::{Ast, ExprId, Stmt, infer_return_ann};
+use super::{Leg, PromiseTables, handler_ret_ann, join_legs, resolve_promise_inner_ann};
+use crate::ast::type_ann::kw;
+use crate::check_type_of_call_promise_then::is_reject_mint;
+
+/// The value a `.then(..)` / `.catch(..)` call `eid` on `obj` settles
+/// with.
+pub(super) fn then_catch_inner(
+    ast: &Ast,
+    (eid, obj): (ExprId, ExprId),
+    (name, args): (&str, &[ExprId]),
+    t: &PromiseTables<'_>,
+) -> Option<String> {
+    let src = || resolve_promise_inner_ann(ast, obj, t);
+    let ok_leg = |cb| handler_ret_ann(ast, (eid, cb), Leg::Fulfil, src, t);
+    let err_leg = |cb| handler_ret_ann(ast, (eid, cb), Leg::Reject, src, t);
+    match (name, args) {
+        // §27.2.5.4: the derived promise settles from whichever
+        // handler runs, so its value is either handler's return;
+        // `.catch(onErr)` passes a fulfilled source's value through
+        ("then", [on_ok, on_err, ..]) => join_legs(&ok_leg(*on_ok)?, &err_leg(*on_err)?),
+        ("catch", [on_err, ..]) => {
+            let pass = if is_reject_mint(ast, obj) {
+                kw::never()
+            } else {
+                src()?
+            };
+            join_legs(&pass, &err_leg(*on_err)?)
+        }
+        (_, [on_ok, ..]) => ok_leg(*on_ok),
+        _ => None,
+    }
+}
 
 /// Does the function `name` take its first user parameter on a typed
 /// lane: an annotation written on it, other than `any`, `unknown`, a
