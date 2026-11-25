@@ -186,7 +186,7 @@ unsafe fn take_new_target_proto(
                 if want != 0 {
                     let current = __torajs_anyv_get_proto_of_any(obj);
                     if current != want {
-                        __torajs_anyv_set_prototype_of(obj, want);
+                        reparent(target, obj, want);
                     }
                     __torajs_anyv_rc_dec(current);
                 }
@@ -199,6 +199,24 @@ unsafe fn take_new_target_proto(
             }
         }
         obj
+    }
+}
+
+/// [[SetPrototypeOf]] onto newTarget's prototype. A native error built
+/// its `stack` header off the target's chain; §20.5.1.1 creates the
+/// object from newTarget first, so the header is built again.
+///
+/// # Safety
+/// `target` is a live constructor; `obj` and `want` are live objects.
+unsafe fn reparent(target: AnyValue, obj: AnyValue, want: u64) {
+    use torajs_rc::builtin_proto::native_error_class::{NATIVE_ERROR_FAMILY, native_error_class};
+    unsafe {
+        __torajs_anyv_set_prototype_of(obj, want);
+        if __torajs_throw_check() == 0
+            && (0..NATIVE_ERROR_FAMILY.len()).any(|i| native_error_class(i) == target)
+        {
+            crate::error_ctor::refresh_stack_header(as_void_ptr(obj).cast());
+        }
     }
 }
 

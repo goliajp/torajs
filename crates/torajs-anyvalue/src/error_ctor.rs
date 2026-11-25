@@ -122,6 +122,19 @@ impl ErrorInstance {
     }
 }
 
+/// Rewrites the `stack` header once the instance's prototype has been
+/// replaced by newTarget's: §20.5.1.1 creates the object from newTarget
+/// before any later step runs, so the header's `name` is read off that
+/// chain. Nothing else depends on the prototype, and no program code
+/// runs between the constructor and the replacement.
+///
+/// # Safety
+/// `this` is a live Error-family instance.
+pub(crate) unsafe fn refresh_stack_header(this: *mut u8) {
+    let e = ErrorInstance(this);
+    let _ = unsafe { e.put_str_unless_pending(STACK_OFF, __torajs_error_to_string(this)) };
+}
+
 /// The injected Error constructor's whole body.
 ///
 /// # Safety
