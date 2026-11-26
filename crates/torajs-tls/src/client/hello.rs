@@ -219,10 +219,12 @@ impl<'a> ClientHello<'a> {
         w.put_u16(TLS12)?;
         w.put_bytes(&self.random)?;
         w.put_u8_prefixed(|w| w.put_bytes(self.legacy_session_id()))?;
+        let tls12 = self.config.tls12_offer().unwrap_or(&[]);
         w.put_u16_prefixed(|w| {
             self.config
                 .cipher_suites()
                 .iter()
+                .chain(tls12)
                 .try_for_each(|s| w.put_u16(s.code()))
         })?;
         // legacy_compression_methods: only "null"

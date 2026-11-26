@@ -2,6 +2,7 @@
 //! [`HelloRetryRequest`] (§4.1.4), which share one wire format.
 
 mod types;
+pub(crate) mod version;
 
 pub use types::{HelloRetryRequest, KeyShare, ServerHello};
 

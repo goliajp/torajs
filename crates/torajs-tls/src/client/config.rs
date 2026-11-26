@@ -6,6 +6,12 @@ use crate::conn::certificate::DEFAULT_MIN_RSA_BITS;
 use crate::error::Error;
 use crate::registry::{NamedGroup, SignatureScheme};
 
+#[cfg(feature = "tls12")]
+mod tls12;
+#[cfg(not(feature = "tls12"))]
+#[path = "config/tls12_off.rs"]
+mod tls12;
+
 /// What a client offers: the server name, ALPN protocols, cipher suites
 /// and signature schemes, and whether to use the middlebox compatibility
 /// mode of RFC 8446 §D.4.
@@ -43,6 +49,9 @@ pub struct ClientConfig<'a> {
     signature_schemes: &'a [SignatureScheme],
     middlebox_compatibility: bool,
     min_rsa_bits: u16,
+    /// What is offered of TLS 1.2: nothing, and no bytes, without the
+    /// `tls12` feature.
+    tls12: tls12::Tls12Offer<'a>,
 }
 
 impl Default for ClientConfig<'_> {
@@ -65,6 +74,7 @@ impl<'a> ClientConfig<'a> {
             signature_schemes: SignatureScheme::DEFAULT,
             middlebox_compatibility: true,
             min_rsa_bits: DEFAULT_MIN_RSA_BITS,
+            tls12: tls12::Tls12Offer::NONE,
         }
     }
 
@@ -239,7 +249,15 @@ impl<'a> ClientConfig<'a> {
     }
 }
 
-fn nonempty_and_distinct<T: PartialEq>(items: &[T]) -> bool {
+impl<'a> ClientConfig<'a> {
+    /// The TLS 1.2 suites the `ClientHello` offers, or `None` when it
+    /// offers TLS 1.3 alone.
+    pub(crate) const fn tls12_offer(&self) -> Option<&'a [CipherSuite]> {
+        self.tls12.suites()
+    }
+}
+
+pub(crate) fn nonempty_and_distinct<T: PartialEq>(items: &[T]) -> bool {
     !items.is_empty()
         && items
             .iter()

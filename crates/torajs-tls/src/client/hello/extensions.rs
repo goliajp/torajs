@@ -1,7 +1,7 @@
 //! The extensions of a [`ClientHello`] (§4.2), in the order they are
 //! written.
 
-use super::super::{MAX_RECORD_SIZE_LIMIT, TLS13, ext};
+use super::super::{MAX_RECORD_SIZE_LIMIT, TLS12, TLS13, ext};
 use super::{Changes, ClientHello};
 use crate::codec::Writer;
 use crate::error::Error;
@@ -14,7 +14,8 @@ impl ClientHello<'_> {
     ) -> Result<(), Error> {
         self.server_name(w)?;
         self.key_exchange(w, changes)?;
-        self.trailing(w, changes)
+        self.trailing(w, changes)?;
+        self.tls12(w)
     }
 
     /// `server_name`, when the configuration has a name.
@@ -54,7 +55,13 @@ impl ClientHello<'_> {
             })
         })?;
         extension(w, ext::SUPPORTED_VERSIONS, |w| {
-            w.put_u8_prefixed(|w| w.put_u16(TLS13))
+            w.put_u8_prefixed(|w| {
+                w.put_u16(TLS13)?;
+                if self.config.tls12_offer().is_some() {
+                    w.put_u16(TLS12)?;
+                }
+                Ok(())
+            })
         })?;
         extension(w, ext::SIGNATURE_ALGORITHMS, |w| {
             w.put_u16_prefixed(|w| {
@@ -88,6 +95,20 @@ impl ClientHello<'_> {
             })?;
         }
         Ok(())
+    }
+
+    /// When TLS 1.2 is offered: `renegotiation_info`, empty (RFC 5746
+    /// §3.4), `extended_master_secret` and `ec_point_formats` with
+    /// uncompressed alone (RFC 8422 §5.1.2).
+    fn tls12(&self, w: &mut Writer<'_>) -> Result<(), Error> {
+        if self.config.tls12_offer().is_none() {
+            return Ok(());
+        }
+        extension(w, ext::RENEGOTIATION_INFO, |w| w.put_u8(0))?;
+        extension(w, ext::EXTENDED_MASTER_SECRET, |_| Ok(()))?;
+        extension(w, ext::EC_POINT_FORMATS, |w| {
+            w.put_u8_prefixed(|w| w.put_u8(0))
+        })
     }
 }
 

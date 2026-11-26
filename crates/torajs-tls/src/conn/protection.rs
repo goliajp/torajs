@@ -1,6 +1,6 @@
 //! How a connection protects the records of one direction: the TLS 1.3
-//! [`RecordCipher`] behind one interface, [`Protect`], for the code that
-//! writes records.
+//! [`RecordCipher`], or with the `tls12` feature the TLS 1.2 cipher,
+//! behind one interface, [`Protect`], for the code that writes records.
 
 use core::ops::Range;
 
@@ -60,6 +60,8 @@ impl Protect for RecordCipher {
 #[derive(Debug)]
 pub(crate) enum Protection {
     Tls13(RecordCipher),
+    #[cfg(feature = "tls12")]
+    Tls12(crate::record::tls12::Tls12Cipher),
 }
 
 impl Protection {
@@ -71,6 +73,11 @@ impl Protection {
                 let opened = cipher.open(record)?;
                 Ok((opened.content_type(), opened.range()))
             }
+            #[cfg(feature = "tls12")]
+            Protection::Tls12(cipher) => {
+                let opened = cipher.open(record)?;
+                Ok((opened.content_type, opened.range))
+            }
         }
     }
 
@@ -80,6 +87,8 @@ impl Protection {
     pub(crate) fn set_sequence_number(&mut self, seq: u64) {
         match self {
             Protection::Tls13(cipher) => cipher.set_sequence_number(seq),
+            #[cfg(feature = "tls12")]
+            Protection::Tls12(cipher) => cipher.set_sequence_number(seq),
         }
     }
 }
@@ -93,24 +102,32 @@ impl Protect for Protection {
     ) -> Result<usize, Error> {
         match self {
             Protection::Tls13(cipher) => cipher.protect(content_type, record, content_len),
+            #[cfg(feature = "tls12")]
+            Protection::Tls12(cipher) => cipher.protect(content_type, record, content_len),
         }
     }
 
     fn content_offset(&self) -> usize {
         match self {
             Protection::Tls13(cipher) => cipher.content_offset(),
+            #[cfg(feature = "tls12")]
+            Protection::Tls12(cipher) => cipher.content_offset(),
         }
     }
 
     fn overhead(&self) -> usize {
         match self {
             Protection::Tls13(cipher) => cipher.overhead(),
+            #[cfg(feature = "tls12")]
+            Protection::Tls12(cipher) => cipher.overhead(),
         }
     }
 
     fn sequence_number(&self) -> u64 {
         match self {
             Protection::Tls13(cipher) => Protect::sequence_number(cipher),
+            #[cfg(feature = "tls12")]
+            Protection::Tls12(cipher) => Protect::sequence_number(cipher),
         }
     }
 }

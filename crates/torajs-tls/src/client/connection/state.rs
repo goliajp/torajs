@@ -35,6 +35,16 @@ pub(super) enum State<'c, V> {
     Traffic256(Traffic<Sha256>),
     /// The handshake is complete, under SHA-384.
     Traffic384(Traffic<Sha384>),
+    /// The TLS 1.2 handshake after the `ServerHello`, under SHA-256.
+    #[cfg(feature = "tls12")]
+    Flight12Sha256(crate::tls12::flight::Flight12<'c, Sha256, V>),
+    /// The TLS 1.2 handshake after the `ServerHello`, under SHA-384.
+    #[cfg(feature = "tls12")]
+    Flight12Sha384(crate::tls12::flight::Flight12<'c, Sha384, V>),
+    /// The TLS 1.2 handshake is complete; the record keys are in the
+    /// link and no secret is kept.
+    #[cfg(feature = "tls12")]
+    Traffic12,
     /// The connection failed; nothing more is read or written but the
     /// alert for the error.
     Failed(Error),
@@ -46,21 +56,48 @@ impl<V> State<'_, V> {
             State::Hello(_) => "Hello",
             State::Flight256(_) | State::Flight384(_) => "Flight",
             State::Traffic256(_) | State::Traffic384(_) => "Traffic",
+            #[cfg(feature = "tls12")]
+            State::Flight12Sha256(_) | State::Flight12Sha384(_) => "Flight",
+            #[cfg(feature = "tls12")]
+            State::Traffic12 => "Traffic",
             State::Failed(_) => "Failed",
         }
     }
 
     pub(super) const fn is_traffic(&self) -> bool {
+        match self {
+            State::Traffic256(_) | State::Traffic384(_) => true,
+            #[cfg(feature = "tls12")]
+            State::Traffic12 => true,
+            _ => false,
+        }
+    }
+
+    /// Before the server's `Finished`.
+    pub(super) const fn is_handshaking(&self) -> bool {
+        match self {
+            State::Hello(_) | State::Flight256(_) | State::Flight384(_) => true,
+            #[cfg(feature = "tls12")]
+            State::Flight12Sha256(_) | State::Flight12Sha384(_) => true,
+            _ => false,
+        }
+    }
+
+    /// Once the handshake is complete, whether the keys can be replaced
+    /// with `KeyUpdate`, which TLS 1.2 does not have.
+    pub(super) const fn has_key_update(&self) -> bool {
         matches!(self, State::Traffic256(_) | State::Traffic384(_))
     }
 
-    /// Before the server's `Finished`: when a dummy `change_cipher_spec`
-    /// may arrive (§5).
-    pub(super) const fn is_handshaking(&self) -> bool {
-        matches!(
-            self,
-            State::Hello(_) | State::Flight256(_) | State::Flight384(_)
-        )
+    /// The longest body the handshake lets a message of each type have.
+    pub(super) const fn max_body_len(&self) -> fn(u8) -> Option<usize> {
+        match self {
+            #[cfg(feature = "tls12")]
+            State::Flight12Sha256(_) | State::Flight12Sha384(_) | State::Traffic12 => {
+                crate::tls12::max_body_len
+            }
+            _ => crate::conn::max_body_len,
+        }
     }
 
     /// The next generation of the client's application traffic key

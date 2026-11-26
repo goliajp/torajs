@@ -52,6 +52,16 @@ pub(crate) fn max_content(own: u16, peer_limit: Option<u16>) -> usize {
     peer.min(usize::from(own))
 }
 
+/// [`max_content`] for TLS 1.2, where the peer's `record_size_limit`
+/// bounds the content itself, at most 2^14 (RFC 8449 §4): no inner
+/// content type byte is taken off.
+pub(crate) fn max_content12(own: u16, peer_limit: Option<u16>) -> usize {
+    let peer = peer_limit.map_or(MAX_PLAINTEXT_LEN, |limit| {
+        usize::from(limit).min(MAX_PLAINTEXT_LEN)
+    });
+    peer.min(usize::from(own))
+}
+
 /// The endpoint's own `close_notify` (§6.1).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Closing {
@@ -99,7 +109,7 @@ pub(crate) fn message_body(message: &[u8], msg_type: u8) -> Result<&[u8], Error>
 /// have, every vector at its ceiling; `None` for `certificate`, whose
 /// syntax allows more than the 2^24 - 1 of the length field, and for
 /// any other type, which the handshake has refused by then.
-const fn max_body_len(msg_type: u8) -> Option<usize> {
+pub(crate) const fn max_body_len(msg_type: u8) -> Option<usize> {
     Some(match msg_type {
         // client_hello: legacy_version, random, legacy_session_id<0..32>,
         // cipher_suites<2..2^16-2>, legacy_compression_methods<1..2^8-1>,
@@ -143,6 +153,17 @@ const fn max_body_len(msg_type: u8) -> Option<usize> {
 pub(crate) fn check_partial_message(
     pending: &[u8],
     takes: impl FnOnce(u8) -> bool,
+    room: usize,
+) -> Result<(), Error> {
+    check_partial_message_with(pending, takes, max_body_len, room)
+}
+
+/// [`check_partial_message`] with the longest body of each type given by
+/// `max_body_len`, for a protocol version other than TLS 1.3.
+pub(crate) fn check_partial_message_with(
+    pending: &[u8],
+    takes: impl FnOnce(u8) -> bool,
+    max_body_len: fn(u8) -> Option<usize>,
     room: usize,
 ) -> Result<(), Error> {
     let &[msg_type, a, b, c, ..] = pending else {

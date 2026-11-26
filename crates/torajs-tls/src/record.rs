@@ -31,8 +31,6 @@ mod cipher;
 mod engine;
 mod header;
 #[cfg(feature = "tls12")]
-// nothing reaches TLS 1.2 until the client connection offers it
-#[allow(dead_code)]
 pub(crate) mod tls12;
 
 pub use cipher::{Opened, RecordCipher};

@@ -3,15 +3,18 @@
 //!
 //! ```text
 //! cargo run --release -p torajs-tls --example get -- \
-//!     <host:port> <server name> <root.pem | root.der> [--suite aes128 | aes256 | chacha20]
+//!     <host:port> <server name> <root.pem | root.der> [--suite aes128 | aes256 | chacha20] [--tls12]
 //! ```
+//!
+//! `--tls12`, taken only by a build with the `tls12` feature, offers TLS 1.2 beside
+//! TLS 1.3 with the default TLS 1.2 suites.
 //!
 //! The client sends the server name in `server_name`, offers ALPN
 //! `http/1.1`, verifies the chain for that name with path building to
 //! the root, sends `GET / HTTP/1.1` with `Connection: close`, reads the
 //! response until the server's `close_notify` or the end of the stream,
 //! and sends its own `close_notify`. It prints one `key: value` line per
-//! fact: the cipher suite, the key-exchange group, whether the server
+//! fact: the protocol version, the cipher suite, the key-exchange group, whether the server
 //! asked for a retry, the ALPN protocol, the status line, the length of
 //! the response and whether `close_notify` came. It exits 0 on success
 //! and 1 with the reason on stderr.
@@ -45,17 +48,30 @@ struct Args {
     name: String,
     root: String,
     suites: Vec<CipherSuite>,
+    #[cfg(feature = "tls12")]
+    tls12: bool,
 }
 
 fn parse_args() -> Result<Args, String> {
     let mut args = std::env::args().skip(1);
-    let usage =
-        "usage: get <host:port> <server name> <root.pem|root.der> [--suite aes128|aes256|chacha20]";
+    #[cfg(feature = "tls12")]
+    let usage = "usage: get <host:port> <server name> <root.pem|root.der> \
+        [--suite aes128|aes256|chacha20] [--tls12]";
+    #[cfg(not(feature = "tls12"))]
+    let usage = "usage: get <host:port> <server name> <root.pem|root.der> \
+        [--suite aes128|aes256|chacha20]";
     let (Some(addr), Some(name), Some(root)) = (args.next(), args.next(), args.next()) else {
         return Err(usage.into());
     };
     let mut suites = Vec::new();
+    #[cfg(feature = "tls12")]
+    let mut tls12 = false;
     while let Some(flag) = args.next() {
+        #[cfg(feature = "tls12")]
+        if flag == "--tls12" {
+            tls12 = true;
+            continue;
+        }
         let suite = match (flag.as_str(), args.next().as_deref()) {
             ("--suite", Some("aes128")) => CipherSuite::Aes128GcmSha256,
             ("--suite", Some("aes256")) => CipherSuite::Aes256GcmSha384,
@@ -69,6 +85,8 @@ fn parse_args() -> Result<Args, String> {
         name,
         root,
         suites,
+        #[cfg(feature = "tls12")]
+        tls12,
     })
 }
 
@@ -136,6 +154,10 @@ fn run(args: &Args) -> Result<(), String> {
         .map_err(tls)?;
     if !args.suites.is_empty() {
         config = config.with_cipher_suites(&args.suites).map_err(tls)?;
+    }
+    #[cfg(feature = "tls12")]
+    if args.tls12 {
+        config = config.with_min_version(torajs_tls::ProtocolVersion::Tls12);
     }
     let mut entropy = OsEntropy(File::open("/dev/urandom").map_err(io_err)?);
     let hello = ClientHello::new(config, &mut entropy).map_err(tls)?;
@@ -205,6 +227,8 @@ fn fetch(link: &mut Link<'_, '_>, name: &str) -> Result<Vec<u8>, String> {
         }
     }
     link.flush()?;
+    let version = link.conn.protocol_version().map(|v| v.to_string());
+    println!("protocol_version: {}", version.unwrap_or_default());
     let suite = link.conn.cipher_suite().map(|s| s.to_string());
     println!("cipher_suite: {}", suite.unwrap_or_default());
     let alpn = link.conn.alpn().map(String::from_utf8_lossy);

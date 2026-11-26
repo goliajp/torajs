@@ -98,4 +98,10 @@ pub(crate) mod ext {
     pub(crate) const EARLY_DATA: u16 = 42;
     pub(crate) const PSK_KEY_EXCHANGE_MODES: u16 = 45;
     pub(crate) const KEY_SHARE: u16 = 51;
+    /// `ec_point_formats` (RFC 8422 §5.1.2), sent when TLS 1.2 is offered.
+    pub(crate) const EC_POINT_FORMATS: u16 = 11;
+    /// `extended_master_secret` (RFC 7627 §5.1).
+    pub(crate) const EXTENDED_MASTER_SECRET: u16 = 23;
+    /// `renegotiation_info` (RFC 5746 §3.2).
+    pub(crate) const RENEGOTIATION_INFO: u16 = 0xff01;
 }

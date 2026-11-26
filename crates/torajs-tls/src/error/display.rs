@@ -30,7 +30,7 @@ impl fmt::Display for Error {
             }
             Error::UnsupportedExtension => "peer sent an extension that was not asked for",
             Error::MissingExtension => "peer message lacks a required extension",
-            Error::ProtocolVersion => "peer does not speak TLS 1.3",
+            Error::ProtocolVersion => "peer speaks no protocol version this side does",
             Error::InappropriateFallback => "client fell back to an older version than it supports",
             Error::Downgrade => "server hello carries the TLS 1.3 downgrade sentinel",
             Error::ExtendedMasterSecretRequired => {
@@ -39,7 +39,7 @@ impl fmt::Display for Error {
             Error::BadRenegotiationInfo => "TLS 1.2 server hello renegotiation_info is not empty",
             Error::Certificate(_) => "peer certificate refused",
             Error::CertificateRejected(_) => "peer certificate refused by the verifier",
-            Error::UnsupportedCertificate => "peer certificate cannot authenticate TLS 1.3",
+            Error::UnsupportedCertificate => "peer certificate cannot authenticate the connection",
             Error::BadSignature => "certificate verify signature does not verify",
             Error::CertificateRequired => "peer sent no certificate where one is required",
             Error::HashMismatch => "key schedule hash differs from the cipher suite's",

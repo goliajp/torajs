@@ -44,6 +44,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `Error::IllegalParameter`, `Error::MissingExtension` and
   `Error::ProtocolVersion` no longer say that the server sent the
   message, since a server reports them too.
+- The `Display` texts of `Error::ProtocolVersion` and
+  `Error::UnsupportedCertificate` no longer name TLS 1.3, since a TLS 1.2
+  connection reports them too.
 
 ### Added
 
@@ -315,6 +318,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   messages in order, ignores a `HelloRequest` during the handshake
   without hashing it (32 at most), and writes the client's flight
   (`ClientKeyExchange`, `ChangeCipherSpec`, `Finished`) in one piece.
+- With the `tls12` feature, `ClientConfig::with_min_version` and
+  `min_version`, `ClientConfig::with_tls12_cipher_suites` and
+  `tls12_cipher_suites`: a client configured with
+  `ProtocolVersion::Tls12` offers the TLS 1.2 suites after the TLS 1.3
+  ones, TLS 1.2 in `supported_versions`, and `renegotiation_info`,
+  `extended_master_secret` and `ec_point_formats` after ALPN, and its
+  `Connection` completes a TLS 1.2 handshake with a server that answers
+  without `supported_versions`. The default stays TLS 1.3, whose
+  `ClientHello` and behavior are unchanged with the feature on. On a TLS
+  1.2 connection `key_update` and `export_keying_material` return
+  `Error::InvalidCall`, and an AES-GCM key at its record limit makes the
+  client send `close_notify`, after which `write_plain` returns
+  `Error::SequenceExhausted`. Once a TLS 1.2 `ServerHello` is taken,
+  every record must carry version 0x0303 (`Error::ProtocolVersion`).
+- `client::Connection::protocol_version`: the version the server chose,
+  once its `ServerHello` is read.
 
 ### Changed
 

@@ -36,6 +36,13 @@ pub(crate) const SERVER_HELLO_DONE: u8 = 14;
 /// on dummy `change_cipher_spec` records; the next is unexpected.
 const MAX_HELLO_REQUESTS: u8 = 32;
 
+/// Whether a message of `msg_type` must end its record: the client
+/// answers a `ServerHelloDone`, and protection changes after the server's
+/// `Finished`. Messages before them may share records (RFC 5246 §6.2.1).
+pub(crate) const fn ends_record(msg_type: u8) -> bool {
+    msg_type == SERVER_HELLO_DONE || msg_type == FINISHED
+}
+
 /// Where the TLS 1.2 handshake stands.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Step12 {
@@ -138,10 +145,6 @@ impl<'c, H: HashAlgorithm, V: ServerCertVerifier> Flight12<'c, H, V> {
         }
     }
 
-    pub(crate) const fn suite(&self) -> CipherSuite {
-        self.suite
-    }
-
     /// The curve of the `ServerKeyExchange`.
     pub(crate) const fn group(&self) -> Option<NamedGroup> {
         self.group
@@ -169,14 +172,6 @@ impl<'c, H: HashAlgorithm, V: ServerCertVerifier> Flight12<'c, H, V> {
             Step12::Finished => msg_type == FINISHED,
             Step12::Answer | Step12::Ccs | Step12::Complete => false,
         }
-    }
-
-    /// Whether a message of `msg_type` must end its record: the client
-    /// answers a `ServerHelloDone`, and protection changes after the
-    /// server's `Finished`. Messages before them may share records (RFC
-    /// 5246 §6.2.1).
-    pub(crate) const fn ends_record(msg_type: u8) -> bool {
-        msg_type == SERVER_HELLO_DONE || msg_type == FINISHED
     }
 
     /// Reads one message of the server's flight (header included).

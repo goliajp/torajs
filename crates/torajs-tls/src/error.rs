@@ -135,10 +135,13 @@ pub enum Error {
     /// server that authenticates with a certificate and accepts no
     /// pre-shared key needs (§9.2).
     MissingExtension,
-    /// The peer speaks TLS 1.2 or earlier only: a `ServerHello` without
-    /// `supported_versions`, or a `ClientHello` whose `supported_versions`
-    /// is missing or does not list TLS 1.3 (§4.2.1). This crate speaks
-    /// only TLS 1.3.
+    /// The peer speaks only a version this side does not: a `ServerHello`
+    /// without `supported_versions` when the client did not offer TLS 1.2
+    /// (it offers it only with the `tls12` feature and
+    /// [`ClientConfig::with_min_version`](crate::client::ClientConfig)),
+    /// a TLS 1.2 `ServerHello` whose `legacy_version` is not 0x0303, or a
+    /// `ClientHello` whose `supported_versions` is missing or does not
+    /// list TLS 1.3 (§4.2.1), since the server speaks only TLS 1.3.
     ProtocolVersion,
     /// A `ClientHello` that does not offer TLS 1.3 yet carries
     /// `TLS_FALLBACK_SCSV`: the client retried with a lower version than

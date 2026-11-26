@@ -7,8 +7,6 @@ use crate::client::{RANDOM_LEN, TLS12, ext};
 use crate::codec::Reader;
 use crate::error::Error;
 
-use super::ext as ext12;
-
 /// The least `record_size_limit` a peer may send (RFC 8449 §4).
 const MIN_RECORD_SIZE_LIMIT: u16 = 64;
 
@@ -99,9 +97,9 @@ fn read_extensions<'c>(block: &[u8], offer: &Offer12<'_, 'c>) -> Result<Extensio
         let extension_type = r.read_u16()?;
         let data = r.read_u16_prefixed()?;
         let bit = match extension_type {
-            ext12::EXTENDED_MASTER_SECRET => 0,
-            ext12::RENEGOTIATION_INFO => 1,
-            ext12::EC_POINT_FORMATS => 2,
+            ext::EXTENDED_MASTER_SECRET => 0,
+            ext::RENEGOTIATION_INFO => 1,
+            ext::EC_POINT_FORMATS => 2,
             ext::SERVER_NAME => 3,
             ext::ALPN => 4,
             ext::RECORD_SIZE_LIMIT => 5,
@@ -120,12 +118,12 @@ fn read_extensions<'c>(block: &[u8], offer: &Offer12<'_, 'c>) -> Result<Extensio
         }
         seen |= 1 << bit;
         match extension_type {
-            ext12::EXTENDED_MASTER_SECRET => {
+            ext::EXTENDED_MASTER_SECRET => {
                 Reader::new(data).finish()?;
                 exts.extended_master_secret = true;
             }
-            ext12::RENEGOTIATION_INFO => renegotiation_info(data)?,
-            ext12::EC_POINT_FORMATS => ec_point_formats(data)?,
+            ext::RENEGOTIATION_INFO => renegotiation_info(data)?,
+            ext::EC_POINT_FORMATS => ec_point_formats(data)?,
             ext::SERVER_NAME => server_name(data, offer)?,
             ext::ALPN => exts.alpn = Some(alpn(data, offer.alpn)?),
             _ => exts.record_size_limit = Some(record_size_limit(data)?),
