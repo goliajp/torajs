@@ -1,0 +1,3 @@
+# any[] of object literals walked once with forEach: the callback takes
+# each element as any and adds one of its fields into a captured total.
+args = "1000000"
