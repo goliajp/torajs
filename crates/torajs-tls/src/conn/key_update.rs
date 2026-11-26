@@ -2,10 +2,10 @@
 //! written, whether the peer was asked for one in return, and the record
 //! that carries it.
 
-use super::SendBuf;
+use super::{Protect, SendBuf};
 use crate::client::post_handshake::KEY_UPDATE;
 use crate::error::Error;
-use crate::record::{ContentType, RecordCipher};
+use crate::record::ContentType;
 
 /// What the endpoint owes and asked for in `KeyUpdate`s.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -58,11 +58,11 @@ impl KeyUpdates {
     /// behind the records already queued under it, then switches `tx` to
     /// `next_key`. `false` while it waits for room; `true` when nothing
     /// is due any more.
-    pub(crate) fn write(
+    pub(crate) fn write<P: Protect>(
         &mut self,
         send: &mut SendBuf<'_>,
-        tx: &mut Option<RecordCipher>,
-        next_key: impl FnOnce() -> Option<RecordCipher>,
+        tx: &mut Option<P>,
+        next_key: impl FnOnce() -> Option<P>,
     ) -> Result<bool, Error> {
         let Some(request) = self.due else {
             return Ok(true);

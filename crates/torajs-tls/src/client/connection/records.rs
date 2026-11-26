@@ -4,11 +4,13 @@
 use core::ops::Range;
 
 use super::handshake;
-use super::state::{Closing, Link, MAX_CCS_RECEIVED, State, key_worn_out};
+use super::state::{Closing, Link, MAX_CCS_RECEIVED, State};
 use crate::alert::{Alert, AlertDescription, AlertLevel};
 use crate::client::ServerCertVerifier;
 use crate::codec::split_handshake_message;
-use crate::conn::{RecvBuf, check_partial_message, message_room, no_room};
+use crate::conn::{
+    Protect, RecvBuf, check_partial_message, message_room_with, no_room, worn_out_at,
+};
 use crate::error::Error;
 use crate::record::{ContentType, HEADER_LEN, RecordHeader};
 
@@ -92,12 +94,8 @@ fn open(
             Ok((header.content_type(), start + HEADER_LEN..record_end))
         }
         Some(rx) => {
-            let opened = rx.open(&mut recv.buf[start..record_end])?;
-            let range = opened.range();
-            Ok((
-                opened.content_type(),
-                start + range.start..start + range.end,
-            ))
+            let (content_type, range) = rx.open(&mut recv.buf[start..record_end])?;
+            Ok((content_type, start + range.start..start + range.end))
         }
     }
 }
@@ -118,7 +116,8 @@ fn handshake_messages<'c, V: ServerCertVerifier>(
         handshake::read(state, link, message)?;
         recv.consume_handshake(len);
     }
-    let room = message_room(recv.buf.len(), link.rx.is_some());
+    let overhead = link.rx.as_ref().map_or(HEADER_LEN, Protect::overhead);
+    let room = message_room_with(recv.buf.len(), overhead);
     check_partial_message(
         &recv.buf[..recv.hs],
         |msg_type| handshake::takes(state, msg_type),
@@ -175,7 +174,7 @@ fn request_update_if_worn<V>(state: &State<'_, V>, link: &mut Link<'_, '_>) {
     if state.is_traffic()
         && link.closing == Closing::Open
         && !link.key_update.rx_requested
-        && key_worn_out(rx, suite.aead())
+        && worn_out_at(rx.sequence_number(), suite.aead())
     {
         link.key_update.ask(true);
     }

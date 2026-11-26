@@ -14,7 +14,7 @@ use super::state::{CCS_RECORD, Ccs, Link, State, Traffic};
 use super::{Connection, KeyUpdateRequest};
 use crate::alert::AlertDescription;
 use crate::client::ServerCertVerifier;
-use crate::conn::{RecvBuf, SendBuf};
+use crate::conn::{Protect, Protection, RecvBuf, SendBuf};
 use crate::error::Error;
 use crate::key_schedule::{ApplicationTrafficSecret, EarlySecret, MasterSecret, Suite};
 use crate::record::{ContentType, MIN_BUFFER_LEN, RecordCipher};
@@ -118,8 +118,8 @@ type Conn<'b> = Connection<'static, 'b, AcceptAll>;
 fn connected<'b>(recv: &'b mut [u8], send: &'b mut [u8]) -> Conn<'b> {
     let (client, server) = secrets();
     let mut link = Link::new(SendBuf::new(send), CPU, false);
-    link.rx = Some(cipher(&server));
-    link.tx = Some(cipher(&client));
+    link.rx = Some(Protection::Tls13(cipher(&server)));
+    link.tx = Some(Protection::Tls13(cipher(&client)));
     link.suite = Some(SUITE.cipher_suite());
     Connection {
         recv: RecvBuf::new(recv),

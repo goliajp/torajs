@@ -13,7 +13,7 @@ use crate::client::{
     HelloRetryRequest, Progress, ServerCertVerifier, ServerCheck, ServerFlight, ServerHello,
     ServerHelloMessage,
 };
-use crate::conn;
+use crate::conn::{self, Protect, Protection};
 use crate::error::Error;
 use crate::key_schedule::HashAlgorithm;
 use crate::record::{ContentType, HEADER_LEN, MAX_PLAINTEXT_LEN, RecordHeader};
@@ -163,8 +163,12 @@ pub(super) fn enter_flight<H: HashAlgorithm, V: ServerCertVerifier>(
     link: &mut Link<'_, '_>,
     flight: &ServerFlight<'_, H, V>,
 ) {
-    link.rx = Some(flight.server_traffic_key().record_cipher(link.cpu));
-    link.tx = Some(flight.client_traffic_key().record_cipher(link.cpu));
+    link.rx = Some(Protection::Tls13(
+        flight.server_traffic_key().record_cipher(link.cpu),
+    ));
+    link.tx = Some(Protection::Tls13(
+        flight.client_traffic_key().record_cipher(link.cpu),
+    ));
     link.suite = Some(flight.suite().cipher_suite());
     link.group = Some(flight.group);
     link.hello_retried = flight.hello_retried;
@@ -190,10 +194,10 @@ fn read_flight<'c, H: HashAlgorithm, V: ServerCertVerifier>(
     let record = link
         .send
         .room()
-        .get_mut(..HEADER_LEN + len + 1 + torajs_crypto::aead::TAG_LEN)
+        .get_mut(..tx.overhead() + len)
         .ok_or(Error::BufferTooSmall)?;
-    let done = flight.finish(&mut record[HEADER_LEN..])?;
-    let sealed = tx.seal(ContentType::Handshake, record, len, 0)?;
+    let done = flight.finish(&mut record[tx.content_offset()..])?;
+    let sealed = tx.protect(ContentType::Handshake, record, len)?;
     link.send.commit(sealed);
 
     link.alpn = done.alpn();
@@ -202,8 +206,12 @@ fn read_flight<'c, H: HashAlgorithm, V: ServerCertVerifier>(
     link.max_content = conn::max_content(link.max_send, done.record_size_limit());
     let suite = flight.suite();
     let (client, server, exporter) = done.into_connection_secrets();
-    link.rx = Some(server.traffic_key(suite).record_cipher(link.cpu));
-    link.tx = Some(client.traffic_key(suite).record_cipher(link.cpu));
+    link.rx = Some(Protection::Tls13(
+        server.traffic_key(suite).record_cipher(link.cpu),
+    ));
+    link.tx = Some(Protection::Tls13(
+        client.traffic_key(suite).record_cipher(link.cpu),
+    ));
     Ok(Some(Traffic {
         suite,
         client,

@@ -5,12 +5,12 @@ use torajs_crypto::cpu::CpuFeatures;
 use torajs_crypto::sha2::{Sha256, Sha384};
 use torajs_x509::{ServerName, UnixTime};
 
-pub(super) use crate::conn::{CCS_RECORD, Closing, key_worn_out};
+pub(super) use crate::conn::{CCS_RECORD, Closing};
 
 use crate::alert::AlertDescription;
 use crate::cipher_suite::CipherSuite;
 use crate::client::{ClientHello, ServerFlight};
-use crate::conn::{DEFAULT_SEND_FRAGMENT, KeyUpdates, SendBuf};
+use crate::conn::{DEFAULT_SEND_FRAGMENT, KeyUpdates, Protection, SendBuf};
 use crate::error::Error;
 use crate::key_schedule::{
     ApplicationTrafficSecret, HashAlgorithm, Secret, Suite, Transcript, export_keying_material,
@@ -65,10 +65,10 @@ impl<V> State<'_, V> {
 
     /// The next generation of the client's application traffic key
     /// (§4.6.3, §7.2); the current secret is wiped.
-    pub(super) fn next_client_key(&mut self, cpu: CpuFeatures) -> Option<RecordCipher> {
+    pub(super) fn next_client_key(&mut self, cpu: CpuFeatures) -> Option<Protection> {
         match self {
-            State::Traffic256(t) => Some(t.next(true, cpu)),
-            State::Traffic384(t) => Some(t.next(true, cpu)),
+            State::Traffic256(t) => Some(Protection::Tls13(t.next(true, cpu))),
+            State::Traffic384(t) => Some(Protection::Tls13(t.next(true, cpu))),
             _ => None,
         }
     }
@@ -84,10 +84,10 @@ impl<V> State<'_, V> {
     }
 
     /// The next generation of the server's application traffic key.
-    pub(super) fn next_server_key(&mut self, cpu: CpuFeatures) -> Option<RecordCipher> {
+    pub(super) fn next_server_key(&mut self, cpu: CpuFeatures) -> Option<Protection> {
         match self {
-            State::Traffic256(t) => Some(t.next(false, cpu)),
-            State::Traffic384(t) => Some(t.next(false, cpu)),
+            State::Traffic256(t) => Some(Protection::Tls13(t.next(false, cpu))),
+            State::Traffic384(t) => Some(Protection::Tls13(t.next(false, cpu))),
             _ => None,
         }
     }
@@ -147,8 +147,8 @@ pub(super) enum Ccs {
 /// directions, and what was settled or is still to be sent.
 pub(super) struct Link<'c, 'b> {
     pub(super) send: SendBuf<'b>,
-    pub(super) rx: Option<RecordCipher>,
-    pub(super) tx: Option<RecordCipher>,
+    pub(super) rx: Option<Protection>,
+    pub(super) tx: Option<Protection>,
     pub(super) cpu: CpuFeatures,
     pub(super) ccs: Ccs,
     /// How many dummy `change_cipher_spec` records came in, at most

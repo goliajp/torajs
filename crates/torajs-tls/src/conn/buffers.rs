@@ -3,10 +3,9 @@
 
 use core::ops::Range;
 
-use torajs_crypto::aead::TAG_LEN;
-
+use super::Protect;
 use crate::error::Error;
-use crate::record::{ContentType, HEADER_LEN, RecordCipher, RecordHeader};
+use crate::record::{ContentType, HEADER_LEN, RecordHeader};
 
 /// The receive buffer.
 ///
@@ -118,20 +117,25 @@ impl<'b> SendBuf<'b> {
 
     /// Writes one record holding `content`: protected under `tx` when
     /// given, else unprotected. `false` when the record does not fit yet.
-    pub(crate) fn put(
+    // one copy for every caller and kind of protection: inlined at each
+    // call site it grows the code of a TLS 1.3-only build
+    #[inline(never)]
+    pub(crate) fn put<P: Protect>(
         &mut self,
-        tx: Option<&mut RecordCipher>,
+        tx: Option<&mut P>,
         content_type: ContentType,
         content: &[u8],
     ) -> Result<bool, Error> {
-        let overhead = if tx.is_some() { 1 + TAG_LEN } else { 0 };
+        let (offset, overhead) = tx.as_ref().map_or((HEADER_LEN, HEADER_LEN), |tx| {
+            (tx.content_offset(), tx.overhead())
+        });
         let room = self.room();
-        let Some(record) = room.get_mut(..HEADER_LEN + content.len() + overhead) else {
+        let Some(record) = room.get_mut(..overhead + content.len()) else {
             return Ok(false);
         };
-        record[HEADER_LEN..HEADER_LEN + content.len()].copy_from_slice(content);
+        record[offset..offset + content.len()].copy_from_slice(content);
         let len = match tx {
-            Some(tx) => tx.seal(content_type, record, content.len(), 0)?,
+            Some(tx) => tx.protect(content_type, record, content.len())?,
             None => {
                 let header = RecordHeader::new(content_type, content.len())?;
                 record[..HEADER_LEN].copy_from_slice(&header.encode());

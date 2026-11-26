@@ -1,14 +1,12 @@
 //! The sending side of a [`Connection`]: application data, `KeyUpdate`
 //! and `close_notify`.
 
-use torajs_crypto::aead::TAG_LEN;
-
 use super::Connection;
-use super::state::{Closing, key_worn_out};
+use super::state::Closing;
 use crate::client::ServerCertVerifier;
-use crate::conn;
+use crate::conn::{self, Protect};
 use crate::error::Error;
-use crate::record::{ContentType, HEADER_LEN};
+use crate::record::ContentType;
 
 /// The `request_update` field of a `KeyUpdate` (RFC 8446 §4.6.3): whether
 /// the peer is asked to update its own sending key in turn.
@@ -87,24 +85,27 @@ impl<V: ServerCertVerifier> Connection<'_, '_, V> {
         self.link.offer = None;
         let worn = matches!(
             (&self.link.tx, self.link.suite),
-            (Some(tx), Some(suite)) if key_worn_out(tx, suite.aead())
+            (Some(tx), Some(suite)) if conn::worn_out_at(tx.sequence_number(), suite.aead())
         );
         if worn {
             self.link.key_update.due.get_or_insert(false);
         }
         self.flush()?;
+        let Some(tx) = self.link.tx.as_ref() else {
+            return Err(Error::InvalidCall);
+        };
+        let (offset, overhead) = (tx.content_offset(), tx.overhead());
         let max = if self.link.key_update.due.is_some() {
             0
         } else {
             let room = self.link.send.room().len();
-            let overhead = HEADER_LEN + 1 + TAG_LEN;
             room.saturating_sub(overhead).min(self.link.max_content)
         };
         if max == 0 {
             return Ok(&mut []);
         }
         self.link.offer = Some(max);
-        Ok(&mut self.link.send.room()[HEADER_LEN..HEADER_LEN + max])
+        Ok(&mut self.link.send.room()[offset..offset + max])
     }
 
     /// Protects the first `len` bytes of the room
@@ -141,7 +142,7 @@ impl<V: ServerCertVerifier> Connection<'_, '_, V> {
         self.link.offer = None;
         let tx = self.link.tx.as_mut().ok_or(Error::InvalidCall)?;
         let record = self.link.send.room();
-        match tx.seal(ContentType::ApplicationData, record, len, 0) {
+        match tx.protect(ContentType::ApplicationData, record, len) {
             Ok(sealed) => {
                 self.link.send.commit(sealed);
                 Ok(())

@@ -10,9 +10,11 @@ mod buffers;
 pub(crate) mod cert_verify;
 pub(crate) mod certificate;
 mod key_update;
+mod protection;
 
 pub(crate) use buffers::{RecvBuf, SendBuf};
 pub(crate) use key_update::KeyUpdates;
+pub(crate) use protection::{Protect, Protection};
 
 use torajs_crypto::aead::TAG_LEN;
 
@@ -69,11 +71,17 @@ pub(crate) const CCS_RECORD: [u8; 6] = [20, 3, 3, 0, 1, 1];
 /// sequence number, of which 2^64 - 1 is never used (§5.3). The last
 /// record under a key is the `KeyUpdate` that replaces it.
 pub(crate) fn key_worn_out(cipher: &RecordCipher, aead: AeadAlgorithm) -> bool {
+    worn_out_at(cipher.sequence_number(), aead)
+}
+
+/// [`key_worn_out`] for a key whose next record has sequence number
+/// `seq`.
+pub(crate) const fn worn_out_at(seq: u64, aead: AeadAlgorithm) -> bool {
     let limit = match aead {
         AeadAlgorithm::Aes128Gcm | AeadAlgorithm::Aes256Gcm => 1 << 24,
         AeadAlgorithm::ChaCha20Poly1305 => u64::MAX,
     };
-    cipher.sequence_number() >= limit - 1
+    seq >= limit - 1
 }
 
 /// The body of a handshake message of type `msg_type`.
@@ -160,7 +168,13 @@ const HANDSHAKE_HEADER_LEN: usize = 4;
 /// header and, when `protected`, the inner content type and the tag.
 pub(crate) const fn message_room(buf_len: usize, protected: bool) -> usize {
     let overhead = if protected { 1 + TAG_LEN } else { 0 };
-    buf_len - HEADER_LEN - overhead
+    message_room_with(buf_len, HEADER_LEN + overhead)
+}
+
+/// [`message_room`] for records whose length exceeds their content by
+/// `overhead` bytes, the header included.
+pub(crate) const fn message_room_with(buf_len: usize, overhead: usize) -> usize {
+    buf_len - overhead
 }
 
 /// The error for a record that does not fit in the receive buffer after
