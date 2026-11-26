@@ -53,6 +53,11 @@ impl Judge<'_> {
     /// Why hold `h` of `body` is needed, or `None` when its span
     /// releases nothing that could free the cell.
     pub(super) fn needed(&self, body: &Body<'_>, h: &CallHold) -> Option<String> {
+        // `MayHold` asks about one cell type; an `any` box may point at
+        // a cell of every type, which that question cannot cover
+        if h.cell == Type::Any {
+            return Some("an any element may point at any cell".to_string());
+        }
         assert!(
             !h.ends.is_empty(),
             "a hold's call releases it once the call is lowered"

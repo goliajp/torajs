@@ -272,12 +272,11 @@ fn emit_body_and_step(
     } else {
         read_elem(ctx, gate.map(|(es, _, _)| es), elem_ty, src_arr, i_now2)
     };
-    // a typed element is a borrow of the source's slot, which the
-    // predicate may release by shortening the source or overwriting it
+    // the element is a borrow of the source's slot (the exotic arm's
+    // owned read aside), which the predicate may release by shortening
+    // the source or overwriting it
     let mut elem_hold = Holds::default();
-    if gate.is_none() && elem_ty != Type::Any {
-        elem_hold.take_elem(ctx, Operand::Value(elem));
-    }
+    elem_hold.take_elem(ctx, Operand::Value(elem));
     // RC-1 (RFC 20260706-test262-bug-corpus) — a Void-ret predicate
     // returns `undefined`; ToBoolean folds every hit test to false
     // (ES §23.1.3.{8-11,30}). Emit the call for its side effects

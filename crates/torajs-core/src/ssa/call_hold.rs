@@ -23,7 +23,8 @@ pub struct HoldGuard {
 }
 
 /// One call's reference on a cell of type `cell`: an `Obj`, a `Str`,
-/// an `Arr`, a `Map` or a `Set`.
+/// an `Arr`, a `Map`, a `Set`, or an `Any` element a walk hands its
+/// callback.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CallHold {
     pub cell: Type,

@@ -15,8 +15,8 @@
 //! call release it too.
 //!
 //! Only class instances, strings, arrays, Maps and Sets handed to a
-//! user function (or to a loop that runs a user callback over them)
-//! are held: the runtime entries a direct call can reach do not run
+//! user function (or to a loop that runs a user callback over them,
+//! whose `any` elements are held as well) are held: the runtime entries a direct call can reach do not run
 //! user code.
 //!
 //! Most holds are needless: nothing that runs while the call holds the
@@ -113,12 +113,13 @@ impl Holds {
     /// Takes a reference on an element a walk hands its callback, a
     /// borrow of the source's slot: the callback may shorten the
     /// source or overwrite the slot, which drops the element while the
-    /// callback still reads its parameter.
+    /// callback still reads its parameter. An `Any` element is held
+    /// too: its box may point at any cell.
     pub(crate) fn take_elem(&mut self, ctx: &mut LowerCtx<'_>, op: Operand) {
         let ty = ctx.operand_ty(&op);
         if matches!(
             ty,
-            Type::Obj(_) | Type::Str | Type::Arr(_) | Type::Map | Type::Set
+            Type::Obj(_) | Type::Str | Type::Arr(_) | Type::Map | Type::Set | Type::Any
         ) {
             self.take_cell(ctx, op, ty);
         }
