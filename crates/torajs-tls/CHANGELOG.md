@@ -294,6 +294,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `None` for one, and `ServerHelloMessage::parse` refuses a TLS 1.3
   `ServerHello` or `HelloRetryRequest` naming one with
   `Error::IllegalParameter`.
+- `Error::ExtendedMasterSecretRequired` and `Error::BadRenegotiationInfo`
+  (both `handshake_failure`), for a TLS 1.2 `ServerHello` without
+  `extended_master_secret` and one whose `renegotiation_info` is not
+  empty. RFC 7627 §5.2 says a client SHOULD abort without the extended
+  master secret; the crate always does, as a policy. The TLS 1.2
+  `ServerHello` reader behind the `tls12` feature checks the downgrade
+  sentinel before `legacy_version`, refuses an echo of the client's
+  session id, a suite or compression method not offered, extensions
+  that belong to TLS 1.3 or were never offered, and keeps no session id.
 
 ### Changed
 

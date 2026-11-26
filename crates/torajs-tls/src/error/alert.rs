@@ -62,7 +62,9 @@ impl Error {
             Error::UnsupportedCertificate => AlertDescription::UnsupportedCertificate,
             Error::BadSignature => AlertDescription::DecryptError,
             Error::CertificateRequired => AlertDescription::CertificateRequired,
-            Error::HandshakeFailure => AlertDescription::HandshakeFailure,
+            Error::HandshakeFailure
+            | Error::ExtendedMasterSecretRequired
+            | Error::BadRenegotiationInfo => AlertDescription::HandshakeFailure,
             Error::NoApplicationProtocol => AlertDescription::NoApplicationProtocol,
             Error::SigningFailed => AlertDescription::InternalError,
         })

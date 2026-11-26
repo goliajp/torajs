@@ -25,7 +25,7 @@ pub(crate) const HRR_RANDOM: [u8; RANDOM_LEN] = [
 /// The last eight bytes of a TLS 1.2 or earlier `ServerHello.random` from
 /// a server that supports TLS 1.3 (§4.1.3): "DOWNGRD" and 0x01 for TLS
 /// 1.2, 0x00 for earlier versions.
-const DOWNGRADE_SENTINELS: [[u8; 8]; 2] = [*b"DOWNGRD\x01", *b"DOWNGRD\x00"];
+pub(crate) const DOWNGRADE_SENTINELS: [[u8; 8]; 2] = [*b"DOWNGRD\x01", *b"DOWNGRD\x00"];
 
 /// A message of type `server_hello`: a [`ServerHello`] or a
 /// [`HelloRetryRequest`], told apart by the `Random` (§4.1.3).
@@ -58,12 +58,12 @@ pub enum ServerHelloMessage<'a> {
 }
 
 /// The fields of the message body, before any is checked.
-struct Fields<'a> {
-    random: &'a [u8; RANDOM_LEN],
-    session_id_echo: &'a [u8],
-    suite_code: u16,
-    compression: u8,
-    extensions: &'a [u8],
+pub(crate) struct Fields<'a> {
+    pub(crate) random: &'a [u8; RANDOM_LEN],
+    pub(crate) session_id_echo: &'a [u8],
+    pub(crate) suite_code: u16,
+    pub(crate) compression: u8,
+    pub(crate) extensions: &'a [u8],
 }
 
 /// The extensions of the reply this crate reads; the others are refused.
@@ -144,7 +144,7 @@ impl<'a> ServerHelloMessage<'a> {
 }
 
 impl<'a> Fields<'a> {
-    fn read(message: &'a [u8]) -> Result<Self, Error> {
+    pub(crate) fn read(message: &'a [u8]) -> Result<Self, Error> {
         let mut r = Reader::new(message);
         if r.read_u8()? != SERVER_HELLO {
             return Err(Error::UnexpectedMessage);

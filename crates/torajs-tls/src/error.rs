@@ -148,6 +148,15 @@ pub enum Error {
     /// downgrade sentinel of §4.1.3: something between client and server
     /// removed TLS 1.3 from the offer.
     Downgrade,
+    /// A TLS 1.2 `ServerHello` without `extended_master_secret` (RFC
+    /// 7627). RFC 7627 §5.2 says a client SHOULD abort such a handshake;
+    /// this crate always does, as a policy, with the alert that section
+    /// names.
+    ExtendedMasterSecretRequired,
+    /// A TLS 1.2 `ServerHello` whose `renegotiation_info` is not the
+    /// empty `renegotiated_connection` of an initial handshake (RFC 5746
+    /// §3.4).
+    BadRenegotiationInfo,
     /// The peer's certificate does not parse, or the certificate verifier
     /// ([`ServerCertVerifier`](crate::client::ServerCertVerifier) or
     /// [`ClientCertVerifier`](crate::server::ClientCertVerifier)) refused
