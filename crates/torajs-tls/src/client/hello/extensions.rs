@@ -12,6 +12,13 @@ impl ClientHello<'_> {
         w: &mut Writer<'_>,
         changes: Option<&Changes<'_, '_>>,
     ) -> Result<(), Error> {
+        self.server_name(w)?;
+        self.key_exchange(w, changes)?;
+        self.trailing(w, changes)
+    }
+
+    /// `server_name`, when the configuration has a name.
+    fn server_name(&self, w: &mut Writer<'_>) -> Result<(), Error> {
         if let Some(name) = self.config.server_name() {
             extension(w, ext::SERVER_NAME, |w| {
                 // ServerNameList with one HostName (RFC 6066 §3)
@@ -21,6 +28,16 @@ impl ClientHello<'_> {
                 })
             })?;
         }
+        Ok(())
+    }
+
+    /// `supported_groups`, `key_share`, `supported_versions` and
+    /// `signature_algorithms`.
+    fn key_exchange(
+        &self,
+        w: &mut Writer<'_>,
+        changes: Option<&Changes<'_, '_>>,
+    ) -> Result<(), Error> {
         extension(w, ext::SUPPORTED_GROUPS, |w| {
             w.put_u16_prefixed(|w| {
                 self.config
@@ -46,7 +63,12 @@ impl ClientHello<'_> {
                     .iter()
                     .try_for_each(|s| w.put_u16(s.code()))
             })
-        })?;
+        })
+    }
+
+    /// `cookie` in a second `ClientHello` that echoes one,
+    /// `record_size_limit`, and ALPN when there are protocols.
+    fn trailing(&self, w: &mut Writer<'_>, changes: Option<&Changes<'_, '_>>) -> Result<(), Error> {
         if let Some(cookie) = changes.and_then(|c| c.cookie) {
             extension(w, ext::COOKIE, |w| {
                 w.put_u16_prefixed(|w| w.put_bytes(cookie))
