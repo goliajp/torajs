@@ -10,7 +10,7 @@ use crate::ssa_lower::LowerCtx;
 
 impl<'a> LowerCtx<'a> {
     /// Chunk 628 — mutator receiver resolution shared by pop / shift /
-    /// unshift. Four receiver shapes:
+    /// unshift. Receiver shapes:
     ///
     /// - Ident bound to a local `Array<T>` — load the stack slot.
     /// - Ident bound to a K.3 const-global `Array<T>` — GlobalRef +
@@ -24,6 +24,8 @@ impl<'a> LowerCtx<'a> {
     ///   the elem read is a +0 borrow and B1 fixed the cell across
     ///   grow, so the historical "no place to store a realloc'd
     ///   pointer" rejection is moot (the chunk-697 push twin).
+    /// - A comma or cast over one of the places above (`xs!`, `(0, xs)`).
+    /// - An owned temporary, pre-lowered by [`Self::lower_mutator_temp`].
     pub(crate) fn resolve_mutator_arr_receiver(
         &mut self,
         recv_id: ExprId,
@@ -31,35 +33,7 @@ impl<'a> LowerCtx<'a> {
         match self.ast.get_expr(recv_id) {
             Expr::Ident(recv_name) => {
                 let recv_name = recv_name.clone();
-                if let Some(info) = self.locals.get(&recv_name).copied()
-                    && matches!(info.ty, Type::Arr(_))
-                {
-                    let cur_arr = self.f.append_inst(
-                        self.cur_block,
-                        InstKind::Load(info.ty, Operand::Value(info.slot), 0),
-                        info.ty,
-                        None,
-                    );
-                    return Some((Operand::Value(cur_arr), info.ty));
-                }
-                if let Some(gty) = self.globals.get(&recv_name).copied()
-                    && matches!(gty, Type::Arr(_))
-                {
-                    let gref = self.f.append_inst(
-                        self.cur_block,
-                        InstKind::GlobalRef(recv_name.clone()),
-                        Type::Ptr,
-                        None,
-                    );
-                    let cur_arr = self.f.append_inst(
-                        self.cur_block,
-                        InstKind::Load(gty, Operand::Value(gref), 0),
-                        gty,
-                        None,
-                    );
-                    return Some((Operand::Value(cur_arr), gty));
-                }
-                None
+                self.load_arr_binding(&recv_name)
             }
             Expr::Member { .. } | Expr::Index { .. } => self.lower_arr_place_recv(recv_id),
             // `(0, xs).pop()`, `xs!.pop()` (and the hit branch of
@@ -84,6 +58,39 @@ impl<'a> LowerCtx<'a> {
                 _ => None,
             },
         }
+    }
+
+    /// A local or const-global `Array<T>` binding, loaded from its slot.
+    fn load_arr_binding(&mut self, recv_name: &str) -> Option<(Operand, Type)> {
+        if let Some(info) = self.locals.get(recv_name).copied()
+            && matches!(info.ty, Type::Arr(_))
+        {
+            let cur_arr = self.f.append_inst(
+                self.cur_block,
+                InstKind::Load(info.ty, Operand::Value(info.slot), 0),
+                info.ty,
+                None,
+            );
+            return Some((Operand::Value(cur_arr), info.ty));
+        }
+        if let Some(gty) = self.globals.get(recv_name).copied()
+            && matches!(gty, Type::Arr(_))
+        {
+            let gref = self.f.append_inst(
+                self.cur_block,
+                InstKind::GlobalRef(recv_name.to_string()),
+                Type::Ptr,
+                None,
+            );
+            let cur_arr = self.f.append_inst(
+                self.cur_block,
+                InstKind::Load(gty, Operand::Value(gref), 0),
+                gty,
+                None,
+            );
+            return Some((Operand::Value(cur_arr), gty));
+        }
+        None
     }
 
     /// A place receiver read by value: the field / element read is a
