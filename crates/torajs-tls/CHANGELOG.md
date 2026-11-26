@@ -307,7 +307,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   for ECDHE_RSA, P-256 or P-384 for ECDHE_ECDSA, on a curve the client
   offered, RFC 8422 §5.3) and checks the chain as TLS 1.3 does; a
   `CertificateRequest` is checked and answered with an empty
-  `Certificate`.
+  `Certificate`. The `ServerKeyExchange` reader takes a named curve the client
+  offered and verifies the signature before the key is used, with any of
+  the eight signature schemes the client can offer: ECDSA with SHA-256
+  or SHA-384 on either curve, RSA-PSS and PKCS #1 v1.5 with SHA-256,
+  SHA-384 or SHA-512.
 
 ### Changed
 

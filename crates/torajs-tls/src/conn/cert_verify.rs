@@ -71,11 +71,11 @@ impl SignedContent {
 }
 
 /// `ecdsa-with-SHA256` (RFC 5758 §3.2), parameters absent.
-const ECDSA_SHA256: &[u8] = &[
+pub(crate) const ECDSA_SHA256: &[u8] = &[
     0x30, 0x0a, 0x06, 0x08, 0x2a, 0x86, 0x48, 0xce, 0x3d, 0x04, 0x03, 0x02,
 ];
 /// `ecdsa-with-SHA384`.
-const ECDSA_SHA384: &[u8] = &[
+pub(crate) const ECDSA_SHA384: &[u8] = &[
     0x30, 0x0a, 0x06, 0x08, 0x2a, 0x86, 0x48, 0xce, 0x3d, 0x04, 0x03, 0x03,
 ];
 
@@ -95,9 +95,9 @@ macro_rules! pss {
         ]
     };
 }
-const PSS_SHA256: &[u8] = pss!(0x01, 0x20);
-const PSS_SHA384: &[u8] = pss!(0x02, 0x30);
-const PSS_SHA512: &[u8] = pss!(0x03, 0x40);
+pub(crate) const PSS_SHA256: &[u8] = pss!(0x01, 0x20);
+pub(crate) const PSS_SHA384: &[u8] = pss!(0x02, 0x30);
+pub(crate) const PSS_SHA512: &[u8] = pss!(0x03, 0x40);
 
 /// Reads the peer's `CertificateVerify` (header included) and checks its
 /// signature, made as `signer`, over `transcript_hash`, the hash of the
