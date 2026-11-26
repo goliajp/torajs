@@ -1,7 +1,7 @@
 //! [`ClientConfig`], what a client offers in its `ClientHello`.
 
 use super::DnsName;
-use crate::cipher_suite::CipherSuite;
+use crate::cipher_suite::{CipherSuite, all_tls13};
 use crate::conn::certificate::DEFAULT_MIN_RSA_BITS;
 use crate::error::Error;
 use crate::registry::{NamedGroup, SignatureScheme};
@@ -103,14 +103,14 @@ impl<'a> ClientConfig<'a> {
         })
     }
 
-    /// Offers `suites`, most preferred first.
+    /// Offers `suites`, most preferred first: TLS 1.3 suites only.
     ///
     /// # Errors
     ///
-    /// [`Error::InvalidConfig`] when `suites` is empty or names a suite
-    /// twice.
+    /// [`Error::InvalidConfig`] when `suites` is empty, names a suite
+    /// twice, or names a TLS 1.2 suite.
     pub fn with_cipher_suites(self, suites: &'a [CipherSuite]) -> Result<Self, Error> {
-        if !nonempty_and_distinct(suites) {
+        if !nonempty_and_distinct(suites) || !all_tls13(suites) {
             return Err(Error::InvalidConfig);
         }
         Ok(ClientConfig {

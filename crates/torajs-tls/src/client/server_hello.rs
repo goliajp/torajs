@@ -8,7 +8,7 @@ pub use types::{HelloRetryRequest, KeyShare, ServerHello};
 use crate::cipher_suite::CipherSuite;
 use crate::codec::Reader;
 use crate::error::Error;
-use crate::registry::NamedGroup;
+use crate::registry::{NamedGroup, ProtocolVersion};
 
 use super::{RANDOM_LEN, TLS13, ext};
 
@@ -101,7 +101,8 @@ impl<'a> ServerHelloMessage<'a> {
     ///   instead, as [`Connection`](super::Connection) does.
     /// - [`Error::IllegalParameter`]: `supported_versions` names a version
     ///   other than TLS 1.3, the compression method is not 0, the cipher
-    ///   suite or group is one this crate never offers, an extension
+    ///   suite or group is one this crate never offers or a TLS 1.2 suite,
+    ///   an extension
     ///   appears twice, or an extension defined for other messages appears
     ///   (`cookie` in a `ServerHello`, or `server_name`,
     ///   `supported_groups`, `signature_algorithms`, ALPN or
@@ -120,8 +121,9 @@ impl<'a> ServerHelloMessage<'a> {
         if let Some(error) = exts.refused {
             return Err(error);
         }
-        let cipher_suite =
-            CipherSuite::from_code(fields.suite_code).ok_or(Error::IllegalParameter)?;
+        let cipher_suite = CipherSuite::from_code(fields.suite_code)
+            .filter(|s| matches!(s.version(), ProtocolVersion::Tls13))
+            .ok_or(Error::IllegalParameter)?;
 
         if retry {
             return Ok(ServerHelloMessage::HelloRetryRequest(HelloRetryRequest {

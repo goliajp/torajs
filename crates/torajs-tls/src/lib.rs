@@ -70,7 +70,7 @@ pub use alert::{Alert, AlertDescription, AlertLevel, UnknownDescription, Unknown
 pub use cipher_suite::CipherSuite;
 pub use error::Error;
 pub use record::MIN_BUFFER_LEN;
-pub use registry::{NamedGroup, SignatureScheme};
+pub use registry::{NamedGroup, ProtocolVersion, SignatureScheme};
 pub use rejection::Rejection;
 pub use torajs_crypto;
 pub use torajs_x509;

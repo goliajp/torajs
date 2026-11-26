@@ -175,6 +175,13 @@ fn lists_must_be_usable() {
             .err(),
         Some(Error::InvalidConfig)
     );
+    #[cfg(feature = "tls12")]
+    assert_eq!(
+        config
+            .with_cipher_suites(&[CipherSuite::EcdheEcdsaAes128GcmSha256])
+            .err(),
+        Some(Error::InvalidConfig)
+    );
     assert_eq!(config.with_groups(&[]).err(), Some(Error::InvalidConfig));
     let config = config.with_groups(&[NamedGroup::Secp384r1]).unwrap();
     assert_eq!(config.groups(), [NamedGroup::Secp384r1]);

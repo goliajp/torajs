@@ -419,7 +419,7 @@ fn suites_pair_each_aead_with_its_hash() {
             assert_eq!(s.cipher_suite(), suite);
         }
     }
-    for code in [0x0000, 0x1300, 0x1304, 0x1305, 0x130a, 0xc02f] {
+    for code in [0x0000, 0x1300, 0x1304, 0x1305, 0x130a, 0xc013] {
         assert_eq!(CipherSuite::from_code(code), None);
     }
     assert_eq!(

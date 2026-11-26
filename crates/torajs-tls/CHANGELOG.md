@@ -282,6 +282,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   AES-GCM (RFC 5288) and ChaCha20-Poly1305 (RFC 7905). Without the
   feature no TLS 1.2 code
   is built.
+- `ProtocolVersion` (`Tls12`, `Tls13`) and `CipherSuite::version`; every
+  suite of a build without the `tls12` feature is TLS 1.3. With the
+  feature, the six TLS 1.2 ECDHE AEAD suites
+  (`EcdheEcdsaAes128GcmSha256`, `EcdheRsaAes128GcmSha256`,
+  `EcdheEcdsaChaCha20Poly1305Sha256`, `EcdheRsaChaCha20Poly1305Sha256`,
+  `EcdheEcdsaAes256GcmSha384`, `EcdheRsaAes256GcmSha384`) and
+  `CipherSuite::DEFAULT_TLS12`. `ClientConfig::with_cipher_suites` and
+  `ServerConfig::with_cipher_suites` refuse a TLS 1.2 suite with
+  `Error::InvalidConfig`, `key_schedule::Suite::from_cipher_suite` gives
+  `None` for one, and `ServerHelloMessage::parse` refuses a TLS 1.3
+  `ServerHello` or `HelloRetryRequest` naming one with
+  `Error::IllegalParameter`.
 
 ### Changed
 
