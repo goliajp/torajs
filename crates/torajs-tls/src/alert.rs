@@ -11,7 +11,8 @@ macro_rules! alert_descriptions {
         /// The `AlertDescription` of an alert (RFC 8446 §6).
         ///
         /// Every value of a byte maps to exactly one description: the ones
-        /// RFC 8446 names get a variant of their own, any other value is
+        /// RFC 8446 names, and `no_renegotiation` of TLS 1.2 (RFC 5246
+        /// §7.2.2), get a variant of their own, any other value is
         /// kept in [`AlertDescription::Unknown`]. RFC 8446 §6 has unknown
         /// descriptions treated as error alerts.
         ///
@@ -34,7 +35,8 @@ macro_rules! alert_descriptions {
         #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
         pub enum AlertDescription {
             $($(#[$doc])* $variant,)*
-            /// A code RFC 8446 does not name.
+            /// A code neither RFC 8446 nor, for `no_renegotiation`, RFC 5246
+            /// names.
             Unknown(UnknownDescription),
         }
 
@@ -110,6 +112,9 @@ alert_descriptions! {
     InappropriateFallback = 86, "inappropriate_fallback";
     /// The user is cancelling the handshake.
     UserCanceled = 90, "user_canceled";
+    /// The sender will not renegotiate: TLS 1.2's warning answer to a
+    /// `HelloRequest` (RFC 5246 §7.2.2). RFC 8446 does not use it.
+    NoRenegotiation = 100, "no_renegotiation";
     /// A mandatory extension is missing.
     MissingExtension = 109, "missing_extension";
     /// An extension appeared in a message that must not carry it.

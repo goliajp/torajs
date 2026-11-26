@@ -6,15 +6,15 @@ use core::mem;
 
 use torajs_crypto::cpu::CpuFeatures;
 
-use super::state::{Ccs, Hello, Link, State};
+use super::state::{Ccs, Closing, Hello, Link, State};
 use crate::cipher_suite::HashId;
 use crate::client::ServerCertVerifier;
 use crate::client::certificate::Authority;
-use crate::conn::{self, Protection};
+use crate::conn::{self, Protection, message_body};
 use crate::error::Error;
 use crate::key_schedule::HashAlgorithm;
 use crate::record::RecordHeader;
-use crate::tls12::flight::{Flight12, Progress12};
+use crate::tls12::flight::{Flight12, HELLO_REQUEST, Progress12};
 use crate::tls12::server_hello::{self, Offer12, ServerHello12};
 
 /// Takes a TLS 1.2 `ServerHello` into a [`Flight12`] under the hash of
@@ -103,6 +103,19 @@ pub(super) fn read<H: HashAlgorithm, V: ServerCertVerifier>(
         }
         Progress12::Complete => Ok(true),
     }
+}
+
+/// A `HelloRequest` after the handshake: its body must be empty, and the
+/// client answers with a warning `no_renegotiation` and goes on (RFC 5246
+/// §7.2.2, §7.4.1.1). Requests that come while an answer waits for room
+/// share it; after the client's `close_notify` none is sent.
+pub(super) fn hello_request(link: &mut Link<'_, '_>, message: &[u8]) -> Result<(), Error> {
+    if !message_body(message, HELLO_REQUEST)?.is_empty() {
+        return Err(Error::DecodeError);
+    }
+    link.tls12
+        .set_no_renegotiation_due(link.closing == Closing::Open);
+    Ok(())
 }
 
 /// The server's `ChangeCipherSpec` in a TLS 1.2 handshake: unprotected,

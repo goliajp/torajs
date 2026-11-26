@@ -438,3 +438,5 @@ fn a_failed_connection_keeps_its_error() {
 
 mod key_update;
 mod partial;
+#[cfg(feature = "tls12")]
+mod tls12;

@@ -7,6 +7,7 @@ use torajs_x509::{ServerName, UnixTime};
 
 pub(super) use crate::conn::{CCS_RECORD, Closing};
 
+use super::link12::Link12;
 use crate::alert::AlertDescription;
 use crate::cipher_suite::CipherSuite;
 use crate::client::{ClientHello, ServerFlight};
@@ -209,6 +210,8 @@ pub(super) struct Link<'c, 'b> {
     /// the server for one.
     pub(super) key_update: KeyUpdates,
     pub(super) peer_closed: bool,
+    /// What TLS 1.2 adds: nothing, and no bytes, without the feature.
+    pub(super) tls12: Link12,
     pub(super) closing: Closing,
     /// The alert for the error that failed the connection, not sent yet.
     pub(super) alert_due: Option<AlertDescription>,
@@ -235,6 +238,7 @@ impl<'b> Link<'_, 'b> {
             max_content: MAX_PLAINTEXT_LEN,
             key_update: KeyUpdates::new(),
             peer_closed: false,
+            tls12: Link12::new(),
             closing: Closing::Open,
             alert_due: None,
             offer: None,

@@ -181,6 +181,11 @@ fn received_alert<V>(
     match alert.description() {
         AlertDescription::CloseNotify if state.is_traffic() => {
             link.peer_closed = true;
+            // TLS 1.2 has no half-closed connection: the client answers
+            // with its own close_notify at once (RFC 5246 §7.2.1)
+            if !state.has_key_update() && link.closing == Closing::Open {
+                link.closing = Closing::Due;
+            }
             Ok(())
         }
         AlertDescription::UserCanceled => Ok(()),
@@ -239,14 +244,22 @@ pub(super) fn flush<V>(state: &mut State<'_, V>, link: &mut Link<'_, '_>) -> Res
     {
         return Ok(());
     }
-    if link.closing == Closing::Due {
-        let alert = Alert::new(AlertLevel::Warning, AlertDescription::CloseNotify).encode();
-        if link
-            .send
-            .put(link.tx.as_mut(), ContentType::Alert, &alert)?
-        {
-            link.closing = Closing::Sent;
+    if link.tls12.no_renegotiation_due() {
+        if !put_warning(link, AlertDescription::NoRenegotiation)? {
+            return Ok(());
         }
+        link.tls12.set_no_renegotiation_due(false);
+    }
+    if link.closing == Closing::Due && put_warning(link, AlertDescription::CloseNotify)? {
+        link.closing = Closing::Sent;
     }
     Ok(())
+}
+
+/// Writes a warning alert under the client's key; `false` while it waits
+/// for room.
+#[inline]
+fn put_warning(link: &mut Link<'_, '_>, description: AlertDescription) -> Result<bool, Error> {
+    let alert = Alert::new(AlertLevel::Warning, description).encode();
+    link.send.put(link.tx.as_mut(), ContentType::Alert, &alert)
 }

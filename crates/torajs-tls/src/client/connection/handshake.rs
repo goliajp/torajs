@@ -69,7 +69,7 @@ pub(super) fn takes<V: ServerCertVerifier>(state: &State<'_, V>, msg_type: u8) -
         #[cfg(feature = "tls12")]
         State::Flight12Sha384(flight) => flight.takes(msg_type),
         #[cfg(feature = "tls12")]
-        State::Traffic12 => false,
+        State::Traffic12 => msg_type == crate::tls12::flight::HELLO_REQUEST,
         State::Failed(_) => true,
     }
 }
@@ -99,7 +99,7 @@ pub(super) fn read<'c, V: ServerCertVerifier>(
             handshake12::read(flight, link, message)?.then_some(State::Traffic12)
         }
         #[cfg(feature = "tls12")]
-        State::Traffic12 => return Err(Error::UnexpectedMessage),
+        State::Traffic12 => return handshake12::hello_request(link, message),
         State::Failed(error) => return Err(*error),
     };
     // the server's Finished: its application traffic key follows

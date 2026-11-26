@@ -47,6 +47,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The `Display` texts of `Error::ProtocolVersion` and
   `Error::UnsupportedCertificate` no longer name TLS 1.3, since a TLS 1.2
   connection reports them too.
+- `AlertDescription::from(100)` is `AlertDescription::NoRenegotiation`,
+  where it was `AlertDescription::Unknown(100)`.
 
 ### Added
 
@@ -334,6 +336,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   every record must carry version 0x0303 (`Error::ProtocolVersion`).
 - `client::Connection::protocol_version`: the version the server chose,
   once its `ServerHello` is read.
+- `AlertDescription::NoRenegotiation` (100, RFC 5246 §7.2.2). A TLS 1.2
+  client connection answers a `HelloRequest` after the handshake with a
+  warning `no_renegotiation` and goes on, never renegotiating, and
+  answers the server's `close_notify` with its own at once, since TLS
+  1.2 has no half-closed connection (RFC 5246 §7.2.1).
 
 ### Changed
 
