@@ -17,8 +17,10 @@ pub(crate) fn prf<H: HashAlgorithm>(secret: &[u8], label: &[u8], seed: &[&[u8]],
     let mut a = seeded(keyed.clone(), label, seed).finish();
     for chunk in out.chunks_mut(H::OUTPUT_LEN) {
         let mut block = seeded(keyed.clone().chain(a.as_ref()), label, seed).finish();
-        let block_bytes = block.as_ref();
-        chunk.copy_from_slice(&block_bytes[..chunk.len()]);
+        // chunks_mut gives at most one hash output per chunk
+        for (dst, src) in chunk.iter_mut().zip(block.as_ref()) {
+            *dst = *src;
+        }
         zeroize(block.as_mut());
         let mut next = keyed.clone().chain(a.as_ref()).finish();
         zeroize(a.as_mut());

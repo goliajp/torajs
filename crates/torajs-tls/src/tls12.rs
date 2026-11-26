@@ -2,3 +2,4 @@
 //! record layer are built from.
 
 pub(crate) mod prf;
+pub(crate) mod secrets;
