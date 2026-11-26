@@ -1,0 +1,80 @@
+//! The extensions of a [`ClientHello`] (§4.2), in the order they are
+//! written.
+
+use super::super::{MAX_RECORD_SIZE_LIMIT, TLS13, ext};
+use super::{Changes, ClientHello};
+use crate::codec::Writer;
+use crate::error::Error;
+
+impl ClientHello<'_> {
+    pub(super) fn extensions(
+        &self,
+        w: &mut Writer<'_>,
+        changes: Option<&Changes<'_, '_>>,
+    ) -> Result<(), Error> {
+        if let Some(name) = self.config.server_name() {
+            extension(w, ext::SERVER_NAME, |w| {
+                // ServerNameList with one HostName (RFC 6066 §3)
+                w.put_u16_prefixed(|w| {
+                    w.put_u8(0)?;
+                    w.put_u16_prefixed(|w| w.put_bytes(name.as_str().as_bytes()))
+                })
+            })?;
+        }
+        extension(w, ext::SUPPORTED_GROUPS, |w| {
+            w.put_u16_prefixed(|w| {
+                self.config
+                    .groups()
+                    .iter()
+                    .try_for_each(|g| w.put_u16(g.code()))
+            })
+        })?;
+        let share = changes.and_then(|c| c.share).unwrap_or(&self.first);
+        extension(w, ext::KEY_SHARE, |w| {
+            w.put_u16_prefixed(|w| {
+                w.put_u16(share.group().code())?;
+                w.put_u16_prefixed(|w| w.put_bytes(share.public()))
+            })
+        })?;
+        extension(w, ext::SUPPORTED_VERSIONS, |w| {
+            w.put_u8_prefixed(|w| w.put_u16(TLS13))
+        })?;
+        extension(w, ext::SIGNATURE_ALGORITHMS, |w| {
+            w.put_u16_prefixed(|w| {
+                self.config
+                    .signature_schemes()
+                    .iter()
+                    .try_for_each(|s| w.put_u16(s.code()))
+            })
+        })?;
+        if let Some(cookie) = changes.and_then(|c| c.cookie) {
+            extension(w, ext::COOKIE, |w| {
+                w.put_u16_prefixed(|w| w.put_bytes(cookie))
+            })?;
+        }
+        extension(w, ext::RECORD_SIZE_LIMIT, |w| {
+            w.put_u16(MAX_RECORD_SIZE_LIMIT)
+        })?;
+        if !self.config.alpn().is_empty() {
+            extension(w, ext::ALPN, |w| {
+                w.put_u16_prefixed(|w| {
+                    self.config
+                        .alpn()
+                        .iter()
+                        .try_for_each(|p| w.put_u8_prefixed(|w| w.put_bytes(p)))
+                })
+            })?;
+        }
+        Ok(())
+    }
+}
+
+/// One `Extension`: its type and its data behind a two-byte length.
+fn extension(
+    w: &mut Writer<'_>,
+    extension_type: u16,
+    data: impl FnOnce(&mut Writer<'_>) -> Result<(), Error>,
+) -> Result<(), Error> {
+    w.put_u16(extension_type)?;
+    w.put_u16_prefixed(data)
+}
