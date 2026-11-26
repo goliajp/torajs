@@ -17,11 +17,16 @@ use crate::ssa_lower::OBJ_HEADER_SIZE;
 use crate::ssa_lower_module_metadata_methods::OwnMethods;
 
 mod anon;
+mod this_free;
 use anon::register_anonymous_struct_layouts;
+use this_free::collect_this_free_fids;
 
-/// Returns each GENERIC class's re-targeted method table (base name
-/// → specs) so `append_fresh_class_layouts` can dress the
-/// per-factory rows the pool recorded (405-03).
+/// A generic class's identity per base name: method table and `shown`.
+pub(crate) type GenericIdentities = HashMap<String, (Vec<ssa::MethodMetaSpec>, Option<(u32, u32)>)>;
+
+/// Returns each GENERIC class's re-targeted method table and `shown`
+/// range (base name → identity) so `append_fresh_class_layouts` can
+/// dress the per-factory rows the pool recorded (405-03).
 pub(crate) fn populate_class_layouts(
     ast: &crate::ast::Ast,
     fn_table: &crate::ssa::FnTable,
@@ -30,7 +35,7 @@ pub(crate) fn populate_class_layouts(
     aliases: &HashMap<String, Type>,
     module: &mut Module,
     snapshot: (&crate::ssa_lower_anon_stamp::AnonStampPoolCell, usize),
-) -> HashMap<String, Vec<ssa::MethodMetaSpec>> {
+) -> GenericIdentities {
     // T-26.C — named-class metadata, walked in `class_name_to_tag`
     // order so the resulting Vec lines up with the runtime's index
     // arithmetic (cycle collector indexes class_layouts via
@@ -127,15 +132,15 @@ pub(crate) fn populate_class_layouts(
         };
         rows.push((*tag, row));
     }
-    // 404-01 / 405-03 — each GENERIC class's re-targeted method
-    // table, for the per-factory rows `append_fresh_class_layouts`
+    // 404-01 / 405-03 — each GENERIC class's method table and printed
+    // name, for the per-factory rows `append_fresh_class_layouts`
     // emits: a factory row keeps the specialization's LAYOUT
     // (per-specialization field types — a `G<number>` k is a raw
     // i64, a `G<string>` k a refcounted ptr, and the cycle collector
     // / reflection must see the right one) but wears the class's
     // identity, which is what the any-lane method dispatch reading
-    // `class_tag@+8` answers through.
-    let generic_methods: HashMap<String, Vec<ssa::MethodMetaSpec>> = class_names_by_tag
+    // `class_tag@+8` and the printed class name answer through.
+    let generic_methods: GenericIdentities = class_names_by_tag
         .iter()
         .filter(|(cname, _)| !matches!(aliases.get(*cname), Some(Type::Obj(_))))
         .map(|(cname, _)| {
@@ -147,7 +152,7 @@ pub(crate) fn populate_class_layouts(
                 &facts,
                 cname,
             );
-            ((*cname).clone(), row.methods)
+            ((*cname).clone(), (row.methods, row.shown))
         })
         .collect();
     // W-J Phase A0 — anonymous ObjectLit structs get their own
@@ -191,111 +196,6 @@ fn collect_touches_private_fids(
         .collect()
 }
 
-fn collect_this_free_fids(
-    ast: &crate::ast::Ast,
-    module: &Module,
-    own_methods: &OwnMethods,
-    boxed_entries: &HashMap<ssa::FuncId, (ssa::FuncId, ssa::SigId)>,
-) -> std::collections::HashSet<ssa::FuncId> {
-    // S2.38 — `__cm_` bodies proven safe to run through the boxed
-    // adapter with a NULL receiver: (1) the body never observes its
-    // receiver param, and (2) the adapter-visible argument surface
-    // is lossless — every user param is `Any`, `F64` or `Str` (the
-    // adapter keeps an undefined argv box as the slot's own undefined
-    // sentinel; an I64 / Bool slot would make it 0 / false instead of
-    // ES's undefined) and none carries a default (defaults are
-    // caller-side injected, which a runtime bare call bypasses —
-    // trading the loud TypeError for a silent wrong answer is
-    // forbidden). A generator-method forwarder feeds `__this` into
-    // the `__Gen%*` factory, so it stays receiver-bound naturally.
-    // Per-param default verdicts, positionally aligned with the
-    // FnDecl's params: None = no default, Some(true) = a literal the
-    // adapter substitutes itself (S2.39 — Number / Bool, plus the
-    // `undefined` literal V2b's materialize pass leaves behind: the
-    // real default now lives as a body-head guard that fires on the
-    // undefined argv a bare call sends, so runtime dispatch is
-    // exactly as correct as a padded site), Some(false) = an
-    // expression default only caller-side injection can evaluate.
-    let fn_dflt_verdicts: std::collections::HashMap<&str, Vec<Option<bool>>> = ast
-        .stmts
-        .iter()
-        .filter_map(|s| match s {
-            crate::ast::Stmt::FnDecl { name, params, .. } => Some((
-                name.as_str(),
-                params
-                    .iter()
-                    .map(|p| {
-                        p.default.map(|d| match ast.get_expr(d) {
-                            crate::ast::Expr::Number(_) | crate::ast::Expr::Bool(_) => true,
-                            crate::ast::Expr::Ident(n) if n == "undefined" => true,
-                            _ => false,
-                        })
-                    })
-                    .collect(),
-            )),
-            _ => None,
-        })
-        .collect();
-    let this_free_fids: std::collections::HashSet<ssa::FuncId> = own_methods
-        .values()
-        .flatten()
-        .filter(|(_, fid, twin)| {
-            // A boolean / integer slot is lossless once a twin with an
-            // adapter stands behind it: the mono adapter tests the
-            // slot and hands an undefined one to the twin.
-            let twin_backed = twin.is_some_and(|t| boxed_entries.contains_key(&t));
-            let f = &module.funcs[fid.0 as usize];
-            let Some(verdicts) = fn_dflt_verdicts.get(f.name.as_str()) else {
-                return false;
-            };
-            // Knife 4a — an argv-face method carries the synthetic
-            // `__torajs_argv` right after `__this` (since S1-T2 the
-            // argc rides the hidden sig slot instead of an injected
-            // param). The adapter feeds both directly (they never
-            // consume argv positions), so a bare call can't poison
-            // them with an undefined box — the audit skips them;
-            // only the real user slots are examined. Two counts:
-            // `f` is the SSA function, whose sig carries the hidden
-            // I64 `__torajs_argc` at position 1; `verdicts` aligns
-            // with the AST param list, which never sees that slot.
-            let (ssa_skip, ast_skip) = if ast.method_argv_fns.contains(f.name.as_str()) {
-                (3, 2)
-            } else {
-                (1, 1)
-            };
-            crate::ssa_lower_module_metadata_methods::fn_ignores_receiver(f)
-                && f.params.len() == verdicts.len() + (ssa_skip - ast_skip)
-                && f.params[ssa_skip..]
-                    .iter()
-                    .zip(&verdicts[ast_skip..])
-                    .all(|(&p, v)| {
-                        let ty = &f.values[p.0 as usize].ty;
-                        match v {
-                            // No default: the slot must carry an
-                            // undefined argv box through losslessly.
-                            None => {
-                                matches!(ty, Type::Any | Type::F64 | Type::Str)
-                                    || (twin_backed
-                                        && matches!(ty, Type::Bool | Type::I64 | Type::I32))
-                            }
-                            // Adapter-substituted literal: the undefined
-                            // case never reaches the typed unbox, so any
-                            // scalar slot is safe.
-                            Some(true) => matches!(
-                                ty,
-                                Type::Any | Type::I64 | Type::I32 | Type::F64 | Type::Bool
-                            ),
-                            // Expression default: a runtime bare call
-                            // bypasses caller-side injection — refuse.
-                            Some(false) => false,
-                        }
-                    })
-        })
-        .map(|(_, fid, _)| *fid)
-        .collect();
-    this_free_fids
-}
-
 /// 404-01 — the row a GENERIC class (no alias sid) contributes: no
 /// fields (no instance ever wears its tag — instances live on
 /// per-specialization sids), but the class name and the method table,
@@ -318,9 +218,10 @@ fn generic_class_placeholder_row(
         facts,
         cname,
     );
+    let display = crate::ast::class_display_name(ast, cname);
     ClassLayoutMeta {
-        class_name: crate::ast::class_display_name(ast, cname).to_string(),
-        shown: None,
+        class_name: display.to_string(),
+        shown: crate::ast::injected_globals::url::shown_range(ast, cname, display),
         child_offsets: Vec::new(),
         field_metadata: Vec::new(),
         is_named: true,

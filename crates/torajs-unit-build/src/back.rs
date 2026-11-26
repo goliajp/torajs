@@ -1,6 +1,8 @@
 //! The back half of `tr build` and `tr run`: from the program's SSA to
 //! the machine code and the rows the link lays out.
 
+#[cfg(test)]
+mod class_names_tests;
 pub mod compile;
 mod extern_relocs;
 pub mod glue;

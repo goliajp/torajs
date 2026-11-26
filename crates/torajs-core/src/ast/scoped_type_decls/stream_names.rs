@@ -79,11 +79,6 @@ impl StreamTypeNames {
     pub(super) fn with(self, other: StreamTypeNames) -> StreamTypeNames {
         StreamTypeNames(self.0 | other.0)
     }
-
-    /// These names and `name`, when it is one of them.
-    pub(crate) fn with_name(self, name: &str) -> StreamTypeNames {
-        StreamTypeNames(self.0 | bit(name))
-    }
 }
 
 #[cfg(test)]

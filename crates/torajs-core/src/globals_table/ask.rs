@@ -76,6 +76,26 @@ pub(crate) fn builtin_global_typeof(name: &str) -> Option<&'static str> {
     })
 }
 
+/// What `typeof` answers for the global object's property `name` as
+/// the host puts it there: every injected constructor and function,
+/// `fetch`, and the two injected namespace objects. `None` for a name
+/// whose value is no fixed kind (an event handler property is null
+/// until the program sets one) and for a name the table does not put
+/// on the global object this way.
+pub(crate) fn probe_typeof(name: &str) -> Option<&'static str> {
+    match name {
+        "onerror" | "onunhandledrejection" | "onrejectionhandled" => None,
+        "crypto" | "navigator" => Some("object"),
+        "fetch" => Some("function"),
+        _ => row_with(name, INJ)
+            .filter(|r| r.name() == name)
+            .and_then(|r| match r.kind {
+                Kind::Constructor | Kind::Function => Some("function"),
+                Kind::Namespace | Kind::Value(_) => None,
+            }),
+    }
+}
+
 /// A §19.2 function property whose bare read stands down when the
 /// program writes that property of the global object.
 pub(crate) fn is_standdown_global_fn(name: &str) -> bool {

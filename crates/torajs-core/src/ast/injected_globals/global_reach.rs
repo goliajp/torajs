@@ -10,8 +10,8 @@
 use std::collections::HashSet;
 
 use super::super::scoped_type_decls::stream_names;
-use super::super::{Ast, Expr, ExprId, StreamTypeNames, toplevel_binds};
-use super::GLOBAL;
+use super::super::{Ast, Expr, ExprId};
+use super::{GLOBAL, strip_as};
 use crate::globals_table::is_known_builtin_global;
 use crate::ssa_lower_call_timers::is_timer_name;
 
@@ -49,33 +49,8 @@ pub(in crate::ast) fn read_without_prototype(n: &str) -> bool {
     is_known_builtin_global(n) && n != GLOBAL && !is_timer_name(n)
 }
 
-/// The expression `e` is, under any `as`, `!` or parentheses.
-fn strip_as(ast: &Ast, mut e: ExprId) -> ExprId {
-    while let Expr::As { expr, .. } = ast.get_expr(e) {
-        e = *expr;
-    }
-    e
-}
-
 fn is_global(ast: &Ast, e: ExprId) -> bool {
     matches!(ast.get_expr(e), Expr::Ident(g) if g == GLOBAL)
-}
-
-/// The stream class names the program reads off `globalThis` through
-/// at least one `as`, `!` or parentheses, which
-/// [`super::reads_through_global_object`] does not see.
-pub(in crate::ast) fn cast_reads(ast: &Ast) -> StreamTypeNames {
-    let mut names = StreamTypeNames::default();
-    for e in &ast.exprs {
-        if let Expr::Member { obj, name } = e
-            && stream_names::spelled(name)
-            && matches!(ast.get_expr(*obj), Expr::As { .. })
-            && is_global(ast, strip_as(ast, *obj))
-        {
-            names = names.with_name(name);
-        }
-    }
-    names
 }
 
 /// The program can reach the global object as a value. A sloppy
@@ -83,9 +58,19 @@ pub(in crate::ast) fn cast_reads(ast: &Ast) -> StreamTypeNames {
 /// `this` and the top-level `this` spell `globalThis` after the
 /// injections run, where no judgment here sees it.
 pub(in crate::ast) fn reaches(ast: &Ast) -> bool {
-    if !global_value_use(ast) {
-        return false;
-    }
+    global_value_use(ast) && reaches_past(ast, HashSet::new())
+}
+
+/// [`reaches`] with the `globalThis` identifiers in `sites` taken as
+/// used by no one. It asks no [`global_value_use`] first: that answer
+/// passes every direct member of a known global, a write among them.
+pub(super) fn reaches_beside(ast: &Ast, sites: &HashSet<ExprId>) -> bool {
+    reaches_past(ast, sites.clone())
+}
+
+/// The program can reach the global object as a value through some
+/// `globalThis` identifier other than those already in `passed`.
+fn reaches_past(ast: &Ast, mut passed: HashSet<ExprId>) -> bool {
     if ast.program_is_sloppy() {
         return true;
     }
@@ -104,7 +89,6 @@ pub(in crate::ast) fn reaches(ast: &Ast) -> bool {
             _ => {}
         }
     }
-    let mut passed: HashSet<ExprId> = HashSet::new();
     for (i, e) in ast.exprs.iter().enumerate() {
         let Expr::Member { obj, name } = e else {
             continue;
@@ -125,7 +109,7 @@ pub(in crate::ast) fn reaches(ast: &Ast) -> bool {
             continue;
         }
         let g = strip_as(ast, *obj);
-        if is_global(ast, g) && reads_one_name(ast, name) {
+        if is_global(ast, g) && reads_one_name(name) {
             passed.insert(g);
         }
     }
@@ -136,11 +120,11 @@ pub(in crate::ast) fn reaches(ast: &Ast) -> bool {
 
 /// A read of `n` off the global object answers only `n`'s value: a
 /// known global [`read_without_prototype`] holds for, or a stream
-/// class name the program does not declare, which the injection puts
-/// on the global object as an own property.
-fn reads_one_name(ast: &Ast, n: &str) -> bool {
-    read_without_prototype(n)
-        || (stream_names::spelled(n) && !toplevel_binds(ast, n) && !super::declares_class(ast, n))
+/// class name, which the injection puts on the global object as an own
+/// property whether or not the program declares the name itself (a
+/// script's top-level `var` or function of the name is that property).
+fn reads_one_name(n: &str) -> bool {
+    read_without_prototype(n) || stream_names::spelled(n)
 }
 
 /// No `globalThis` identifier, and no `as`, `!` or parentheses node
@@ -195,6 +179,10 @@ mod tests {
             // global, which `global_value_use` answers in any position
             "console.log(globalThis.parseInt(\"1\"));\n",
             "console.log(new (globalThis as any).Array(2).length);\n",
+            // a stream class the program declares itself: the injected
+            // class is still the global object's property of the name
+            "class ReadableStream {}\nconsole.log((globalThis as any).ReadableStream);\n",
+            "const TransformStream = 1;\nconsole.log((globalThis as any).TransformStream);\n",
         ] {
             assert!(!reaches_src(src), "{src}");
         }
@@ -239,9 +227,6 @@ mod tests {
             "console.log((globalThis as any).self);\n",
             "console.log((globalThis as any).globalThis);\n",
             "console.log(globalThis.globalThis);\n",
-            // a stream class the program declares itself
-            "class ReadableStream {}\nconsole.log((globalThis as any).ReadableStream);\n",
-            "const TransformStream = 1;\nconsole.log((globalThis as any).TransformStream);\n",
         ] {
             assert!(reaches_src(src), "{src}");
         }
@@ -288,15 +273,22 @@ mod tests {
     }
 
     #[test]
-    fn cast_reads_name_only_reads_through_a_cast() {
+    fn a_read_through_a_cast_is_a_read_off_the_global_object() {
         let ast = parsed(
-            "console.log((globalThis as any).WritableStream, globalThis.ReadableStream, (globalThis as any).Math, (globalThis!).TextEncoderStream);\n",
+            "console.log((globalThis as any).WritableStream, globalThis.ReadableStream, (globalThis!).TextEncoderStream, ((globalThis as any) as any).Blob);\n",
         );
-        let names = cast_reads(&ast);
-        assert!(names.has("WritableStream"));
-        assert!(names.has("TextEncoderStream"));
-        assert!(!names.has("ReadableStream"));
-        assert!(!cast_reads(&parsed("console.log(1);\n")).any());
+        for n in [
+            "WritableStream",
+            "ReadableStream",
+            "TextEncoderStream",
+            "Blob",
+        ] {
+            assert!(super::super::reads_through_global_object(&ast, n), "{n}");
+        }
+        assert!(!super::super::reads_through_global_object(
+            &ast,
+            "TransformStream"
+        ));
     }
 
     /// The byte-string literals between `from` and the next `];` of `src`.

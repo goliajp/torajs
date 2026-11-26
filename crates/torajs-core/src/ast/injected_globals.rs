@@ -22,195 +22,32 @@
 //!   because a declaration of the name is in scope) reaches the
 //!   runtime object, so the injected binding is also defined on it.
 
-use super::{Ast, Expr, Stmt};
+use super::{Ast, Expr, Stmt, StreamTypeNames};
+pub use entry::inject_web_globals;
 pub(super) use global_reach::global_value_use;
 
+mod entry;
 mod text_codec;
 
 const GLOBAL: &str = "globalThis";
 
-/// Injects each name the module doc lists for a program that reads it.
-/// Runs on every build, so the entry is one arena scan that allocates
-/// nothing; a program that spells none of the names goes no further.
-pub fn inject_web_globals(ast: &mut Ast, types: super::StreamTypeNames) {
-    use text_codec::{DECODER, ENCODER};
-    let (mut crypto, mut dom, mut url, mut params) = (false, false, false, false);
-    let mut subtle_parts = 0u8;
-    let mut params_spelled = false;
-    let (mut fetch, mut headers, mut response) = (false, false, false);
-    let (mut enc, mut dec) = (false, false);
-    let (mut atob, mut btoa, mut navigator) = (false, false, false);
-    let (mut sclone, mut event, mut blob) = (false, false, false);
-    let (mut perf, mut form, mut streams, mut request) = (false, false, false, false);
-    let mut message = false;
-    let mut pattern = false;
-    // the program's own expressions come before any injected source's
-    let program_exprs = ast.exprs.len();
-    for e in &ast.exprs {
-        let n = match e {
-            Expr::Ident(n) | Expr::Member { name: n, .. } | Expr::New { class_name: n, .. } => n,
-            // a computed key may read `searchParams` by this string, and
-            // `crypto["subtle"]` (or a key operation, or a format) by the
-            // strings `spelled` knows
-            Expr::String(s) => {
-                params |= s == url::SEARCH_PARAMS;
-                subtle_parts |= inject_crypto::spelled(s.as_bytes());
-                continue;
-            }
-            _ => continue,
-        };
-        match n.as_str() {
-            inject_crypto::NAME if !matches!(e, Expr::New { .. }) => crypto = true,
-            inject_dom_exception::NAME | inject_dom_exception::FACTORY => dom = true,
-            url::NAME | url::HIDDEN => url = true,
-            url::PARAMS => (params, params_spelled) = (true, true),
-            url::HIDDEN_PARAMS => params = true,
-            url::SEARCH_PARAMS if matches!(e, Expr::Member { .. }) => params = true,
-            n if matches!(e, Expr::Member { .. }) && inject_crypto::spelled(n.as_bytes()) != 0 => {
-                subtle_parts |= inject_crypto::spelled(n.as_bytes())
-            }
-            n if n == ENCODER.name || n == ENCODER.hidden => enc = true,
-            n if n == DECODER.name || n == DECODER.hidden => dec = true,
-            headers::NAME => headers = true,
-            response::NAME => response = true,
-            inject_request::NAME => request = true,
-            inject_url_pattern::NAME => pattern = true,
-            inject_fetch::NAME if !matches!(e, Expr::New { .. }) => fetch = true,
-            inject_base64::ATOB => atob = true,
-            inject_base64::BTOA => btoa = true,
-            inject_navigator::NAME => navigator = true,
-            inject_performance::NAME
-            | inject_performance::timing::ENTRY
-            | inject_performance::timing::MARK
-            | inject_performance::timing::MEASURE => perf = true,
-            inject_structured_clone::NAME => sclone = true,
-            inject_event::EVENT
-            | inject_event::TARGET
-            | inject_event::SIGNAL
-            | inject_event::CONTROLLER
-            | inject_event::CUSTOM
-            | inject_event::ERROR
-            | inject_event::REJECTION => event = true,
-            n if global_events::NAMES.contains(&n) => event = true,
-            inject_message::CHANNEL | inject_message::PORT | inject_message::EVENT => {
-                message = true
-            }
-            inject_blob::BLOB | inject_blob::FILE => blob = true,
-            inject_form_data::NAME => form = true,
-            n if inject_streams::spelled(n) => streams = true,
-            _ => {}
-        }
-    }
-    // read off the program as written, before anything is injected
-    let cast = if streams {
-        global_reach::cast_reads(ast)
-    } else {
-        Default::default()
-    };
-    let lean = (fetch && !response && !headers)
-        .then(|| fetch_demand::lean(ast))
-        .flatten();
-    let direct = fetch.then(|| fetch_direct::direct(ast)).flatten();
-    // the calls answer the native response cell, and nothing is injected
-    let native = fetch && fetch_native::native(ast, direct.as_ref());
-    // the injected crypto object calls the DOMException factory
-    if crypto && inject_crypto::inject(ast, subtle_parts) {
-        dom = true;
-    }
-    // both functions throw through the DOMException factory
-    if atob && inject_base64::inject(ast, inject_base64::ATOB) {
-        dom = true;
-    }
-    if btoa && inject_base64::inject(ast, inject_base64::BTOA) {
-        dom = true;
-    }
-    // User Timing throws through the DOMException factory and clones
-    // a mark's detail through `structuredClone`
-    let timing = perf && inject_performance::inject(ast);
-    dom |= timing;
-    // the injected event and abort classes build DOMExceptions through
-    // the factory
-    let (mut platform, mut signal) = (Vec::new(), None);
-    // a Request's signal is an AbortSignal, and so is a writable
-    // stream controller's
-    let abort = (request && inject_request::wants_signal(ast))
-        || (streams && inject_streams::wants_signal(ast, cast));
-    let message = message.then(|| inject_message::Want::of(ast)).flatten();
-    if event || abort || message.is_some() {
-        (platform, signal) = inject_event::inject(ast, abort, message.as_ref());
-        dom |= !platform.is_empty();
-    }
-    // an entry made from a Blob is a File, which the Blob injection
-    // below brings; a FormData is no value `structuredClone` copies
-    let mut form_class = None;
-    if let Some((class, blobs)) = form.then(|| inject_form_data::inject(ast)).flatten() {
-        platform.push(class);
-        blob |= blobs;
-        form_class = Some(class);
-    }
-    // a Request's body may be a Blob or a URLSearchParams, and it reads Headers
-    let urls = (url || params).then(|| url::plan(ast, params, params_spelled));
-    if let Some((class, blobs)) =
-        (request.then(|| inject_request::inject(ast, signal, form_class, urls.as_ref()))).flatten()
-    {
-        platform.push(class);
-        blob |= blobs;
-        headers = true;
-    }
-    if streams || types.any() {
-        platform.extend(inject_streams::inject(ast, signal, types, cast));
-    }
-    if let Some(class) = pattern.then(|| inject_url_pattern::inject(ast)).flatten() {
-        platform.push(class);
-    }
-    // a posted message is copied with the walk
-    let walk = message.as_ref().is_some_and(inject_message::Want::ports);
-    let sclone = walk || ((sclone || timing) && inject_structured_clone::read_free(ast));
-    let copy = (blob.then(|| inject_blob::inject(ast, sclone)).flatten()).unwrap_or_default();
-    // a value it cannot clone is a DataCloneError, an instance of an
-    // injected platform class among them
-    if sclone {
-        if headers && headers::wanted(ast) {
-            platform.push(headers::NAME);
-        }
-        if inject_structured_clone::inject(ast, program_exprs, &platform, &copy, walk) {
-            dom = true;
-        }
-    }
-    if dom {
-        inject_dom_exception::inject(ast);
-    }
-    if let Some(plan) = urls {
-        url::inject(ast, &plan);
-    }
-    if enc {
-        text_codec::inject(ast, &ENCODER);
-    }
-    if dec {
-        text_codec::inject(ast, &DECODER);
-    }
-    // an injected fetch answers Response objects, which keep a Headers
-    let for_fetch = fetch && !native && inject_fetch::inject(ast, lean.as_ref(), direct, signal);
-    ast.fetch_left_free = fetch && !for_fetch;
-    if (response || for_fetch) && response::inject(ast, lean.as_ref(), for_fetch, signal) {
-        headers = true;
-    }
-    if headers {
-        headers::inject(ast, lean.as_ref());
-    }
-    if navigator {
-        inject_navigator::inject(ast);
-    }
-}
-
-/// Some `globalThis.<name>` member read is in the program.
+/// Some `globalThis.<name>` member read is in the program, also through
+/// any `as`, `!` or parentheses over `globalThis`.
 pub(super) fn reads_through_global_object(ast: &Ast, name: &str) -> bool {
     (ast.exprs.iter()).any(|e| match e {
         Expr::Member { obj, name: n } => {
-            n == name && matches!(ast.get_expr(*obj), Expr::Ident(g) if g == GLOBAL)
+            n == name && matches!(ast.get_expr(strip_as(ast, *obj)), Expr::Ident(g) if g == GLOBAL)
         }
         _ => false,
     })
+}
+
+/// The expression `e` is, under any `as`, `!` or parentheses.
+fn strip_as(ast: &Ast, mut e: super::ExprId) -> super::ExprId {
+    while let Expr::As { expr, .. } = ast.get_expr(e) {
+        e = *expr;
+    }
+    e
 }
 
 /// Some read of `name` resolves past every scope of the program.
@@ -302,6 +139,33 @@ pub(super) fn with_global_property_as(ast: &Ast, src: &str, name: &str, class: &
     }
 }
 
+/// [`with_global_property_as`] for the injected class declared as
+/// `class` for the global `name`, `own` when the program declares `name`
+/// itself. A program's own declaration is no property of the global
+/// object (§16.1.7, §16.2.1.6.4), which keeps the injected class, except
+/// a script's top-level `var` or function, which is that property.
+pub(super) fn with_global_binding(
+    ast: &Ast,
+    src: &str,
+    name: &str,
+    class: &str,
+    own: bool,
+) -> String {
+    if own && script_owns_property(ast, name) {
+        return src.to_string();
+    }
+    with_global_property_as(ast, src, name, class)
+}
+
+/// The program is a script whose top level declares `name` as a `var`
+/// or a function, which makes it an own property of the global object.
+/// Asked of the goal, not of strictness: a strict script is a script.
+pub(super) fn script_owns_property(ast: &Ast, name: &str) -> bool {
+    let watch = std::collections::HashSet::from([name.to_string()]);
+    ast.sloppy_script_goal
+        && super::globalthis_member_scope::script_global_props(ast, &watch).contains(name)
+}
+
 /// `src`, followed by the statement that defines `name` on the global
 /// object.
 pub(super) fn with_declared_property(src: &str, name: &str) -> String {
@@ -373,6 +237,7 @@ mod global_events;
 mod global_reach;
 mod headers;
 mod headers_src;
+mod hidden_names;
 mod inject_base64;
 mod inject_blob;
 mod inject_crypto;
@@ -406,6 +271,7 @@ mod streams_writable_src;
 mod structured_clone_src;
 mod text_streams_src;
 mod transform_kinds;
+mod typeof_probe;
 pub(crate) mod url;
 mod url_hidden;
 mod url_init;

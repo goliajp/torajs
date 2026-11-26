@@ -24,11 +24,26 @@
 use core::ffi::c_void;
 
 use crate::nanbox::{
-    AnyValue, VALUE_UNDEFINED, as_void_ptr, box_void_ptr, is_bool, is_cell, is_double, is_int32,
-    is_null, is_short_str, is_undefined, short_str_bytes, short_str_len, try_box_short_str,
+    AnyValue, VALUE_UNDEFINED, as_void_ptr, is_bool, is_cell, is_double, is_int32, is_null,
+    is_short_str, is_undefined,
 };
-use crate::nanbox_ffi_materialize::materialize_short_str;
 use torajs_rc::Tag;
+
+mod dec_key;
+mod dynobj_read;
+mod layout_mirrors;
+mod string_read;
+
+pub(crate) use dec_key::i64_dec;
+pub(crate) use dynobj_read::dynobj_index_entry;
+use dynobj_read::{
+    bag_cell_index_get, dynobj_index_get, dynobj_index_own, family_proto_index_get, named_index_get,
+};
+pub(crate) use layout_mirrors::{
+    INDEX_ANY_ACCESSOR_TAG, MIRROR_ARR_LEN_OFF, MIRROR_FLAG_SUBSTR_INLINE, MIRROR_STR_LEN_OFF,
+    MIRROR_SUBSTR_LEN_OFF, utf16_units_of_utf8,
+};
+use string_read::{string_index_get, string_own_index};
 
 /// Primitive-wrapper lazy expando dynobj slot (mirror of
 /// `member_set`'s `MEMBER_SET_WRAPPER_PROPS_OFF`; wrapper layout is
@@ -126,7 +141,7 @@ pub unsafe extern "C" fn __torajs_any_index_get(recv: AnyValue, idx: i64) -> Any
         let props =
             unsafe { (ptr.cast::<u8>().add(WRAPPER_PROPS_OFF) as *const u64).read() } as *mut u8;
         if !props.is_null()
-            && let Some(own) = unsafe { dynobj_index_own(props as *mut c_void, idx) }
+            && let Some(own) = unsafe { dynobj_index_own(props as _, idx, props as _) }
         {
             return own;
         }
@@ -141,7 +156,7 @@ pub unsafe extern "C" fn __torajs_any_index_get(recv: AnyValue, idx: i64) -> Any
         // (`wrapper_proto_props` maps every wrapper tag to its row).
         let proto = crate::member_get_own::wrapper_proto_props(tag);
         if !proto.is_null() {
-            return unsafe { dynobj_index_get(proto as *mut c_void, idx) };
+            return unsafe { dynobj_index_get(proto as _, idx, proto as _) };
         }
         return VALUE_UNDEFINED;
     }
@@ -156,15 +171,10 @@ pub unsafe extern "C" fn __torajs_any_index_get(recv: AnyValue, idx: i64) -> Any
         return unsafe { __torajs_typedarray_index_get(recv, idx as f64) };
     }
     // §25.1 / §25.3 — ArrayBuffer and DataView are ordinary off
-    // their index face: the numeric key reads the expando bag (both
-    // cells keep it at +32) and misses answer undefined. A DataView
-    // reaches its bytes only through the §25.3.4 methods.
+    // their index face (a DataView reaches its bytes only through the
+    // §25.3.4 methods); both keep their expando bag at +32.
     if tag == Tag::ArrayBuffer as u16 || tag == Tag::DataView as u16 {
-        let props = unsafe { (ptr.cast::<u8>().add(32) as *const u64).read() } as *mut c_void;
-        if !props.is_null() {
-            return unsafe { dynobj_index_get(props, idx) };
-        }
-        return VALUE_UNDEFINED;
+        return unsafe { bag_cell_index_get(recv, 32, idx) };
     }
     if tag == Tag::Arr as u16 {
         // §6.1.7 — an array index is below 2^32 - 1; "-1" or
@@ -176,7 +186,7 @@ pub unsafe extern "C" fn __torajs_any_index_get(recv: AnyValue, idx: i64) -> Any
         return unsafe { __torajs_arr_index_get(ptr, idx) };
     }
     if tag == Tag::DynObj as u16 {
-        return unsafe { dynobj_index_get(ptr, idx) };
+        return unsafe { dynobj_index_get(ptr, idx, ptr) };
     }
     // 406-02 — a FUNCTION value's numeric-keyed read: a computed
     // static class field with a numeric key installs into the
@@ -187,7 +197,7 @@ pub unsafe extern "C" fn __torajs_any_index_get(recv: AnyValue, idx: i64) -> Any
     if tag == Tag::Closure as u16 {
         let props = unsafe { crate::member_get_layout::closure_props(ptr) };
         if !props.is_null() {
-            let out = unsafe { dynobj_index_get(props as *mut c_void, idx) };
+            let out = unsafe { dynobj_index_get(props as _, idx, props as _) };
             if out != VALUE_UNDEFINED {
                 return out;
             }
@@ -219,7 +229,8 @@ pub unsafe extern "C" fn __torajs_any_index_get(recv: AnyValue, idx: i64) -> Any
     // read back undefined — a write that reports success and a read
     // that cannot see it.
     if let Some(props) = unsafe { crate::member_get_layout::expando_props(ptr, tag).as_ref() } {
-        let out = unsafe { dynobj_index_get(props as *const _ as *mut c_void, idx) };
+        let bag = props as *const _ as *mut c_void;
+        let out = unsafe { dynobj_index_get(bag, idx, bag) };
         if out != VALUE_UNDEFINED {
             return out;
         }
@@ -230,248 +241,4 @@ pub unsafe extern "C" fn __torajs_any_index_get(recv: AnyValue, idx: i64) -> Any
     // (rotation 646, test262 `Array/fromAsync/asyncitems-symbol` /
     // `-bigint`).
     unsafe { family_proto_index_get(recv, idx) }
-}
-
-/// Stack decimal formatter for the ToPropertyKey stringification
-/// (in-house — metal-level crates take no external deps). Fills the
-/// 20-byte buffer backward; answers `(start, len)` into it. 20 bytes
-/// covers i64::MIN (`-9223372036854775808`).
-/// The receiver's family prototype (`recv_proto_family` row space)
-/// read under the decimal spelling of `idx`; undefined for a
-/// family-less receiver.
-unsafe fn family_proto_index_get(recv: AnyValue, idx: i64) -> AnyValue {
-    let family = crate::method_value::family::recv_proto_family(recv);
-    if family < 0 {
-        return VALUE_UNDEFINED;
-    }
-    let proto = unsafe { torajs_rc::builtin_proto::__torajs_get_builtin_prototype(family) };
-    if proto.is_null() {
-        return VALUE_UNDEFINED;
-    }
-    unsafe { dynobj_index_get(proto, idx) }
-}
-
-pub(crate) fn i64_dec(buf: &mut [u8; 20], v: i64) -> (usize, usize) {
-    let neg = v < 0;
-    // Two's-complement magnitude — safe for i64::MIN.
-    let mut m = (v as i128).unsigned_abs() as u64;
-    let mut i = buf.len();
-    loop {
-        i -= 1;
-        buf[i] = b'0' + (m % 10) as u8;
-        m /= 10;
-        if m == 0 {
-            break;
-        }
-    }
-    if neg {
-        i -= 1;
-        buf[i] = b'-';
-    }
-    (i, buf.len() - i)
-}
-
-/// `Tag::DynObj` get arm — decimal-stringify the key and probe own
-/// properties (same borrow-then-own shape as the `"length"` probe
-/// below); an accessor entry's getter answers its owned result. An
-/// own miss continues per §10.1.8.1 OrdinaryGet step 3 (RFC 20260721
-/// G2d): the user [[Prototype]] chain first (dynobj parents, the
-/// member_get knife-2 shape), then the %Object.prototype% singleton
-/// digit-key face — which is how test262 installs inherited index
-/// props for the array-like generics.
-unsafe fn dynobj_index_get(obj: *mut c_void, idx: i64) -> AnyValue {
-    let mut buf = [0u8; 20];
-    let (start, len) = i64_dec(&mut buf, idx);
-    unsafe {
-        let key = __torajs_str_alloc(buf[start..].as_ptr(), len as i64);
-        let mut host = obj as *const c_void;
-        let r = loop {
-            if let Some(v) = dynobj_index_entry(host, key as *const c_void, obj) {
-                break v;
-            }
-            // Walk to the parent; a null-proto host ends the chain,
-            // an implicit-chain root falls to %Object.prototype%.
-            // A non-dynobj parent (`Object.create(arr)`, a constructor
-            // whose `prototype` is an array) answers through its own
-            // inherent face and chain — the whole [[Get]] of the rest of
-            // the walk, which is what §10.1.8.1 step 3 asks for.
-            match crate::member_get_own::user_proto_cell(host) {
-                Some(parent)
-                    if (parent as *const u8).add(4).cast::<u16>().read() == Tag::DynObj as u16 =>
-                {
-                    host = parent as *const c_void;
-                }
-                Some(parent) => break __torajs_any_index_get(parent, idx),
-                None => {
-                    let flags = host.cast::<u8>().add(6).cast::<u16>().read();
-                    if flags & crate::member_get_own::DYNOBJ_HDR_FLAG_NULL_PROTO != 0 {
-                        break VALUE_UNDEFINED;
-                    }
-                    let proto = torajs_rc::builtin_proto::__torajs_get_builtin_prototype(
-                        torajs_rc::builtin_proto::OBJECT_PROTO_TAG as i64,
-                    );
-                    if proto.is_null() || core::ptr::eq(proto.cast(), host) {
-                        break VALUE_UNDEFINED;
-                    }
-                    break dynobj_index_entry(proto as *const c_void, key as *const c_void, obj)
-                        .unwrap_or(VALUE_UNDEFINED);
-                }
-            }
-        };
-        __torajs_str_drop(key as *mut c_void);
-        r
-    }
-}
-
-/// Own-only digit-key probe over one dynobj host (key minted here) —
-/// the wrapper expando read, which must NOT walk a chain of its own:
-/// the dict is storage, not a spec object, and the receiver's real
-/// chain (wrapper prototype → %Object.prototype%) is the caller's
-/// next step.
-unsafe fn dynobj_index_own(obj: *mut c_void, idx: i64) -> Option<AnyValue> {
-    let mut buf = [0u8; 20];
-    let (start, len) = i64_dec(&mut buf, idx);
-    unsafe {
-        let key = __torajs_str_alloc(buf[start..].as_ptr(), len as i64);
-        let r = dynobj_index_entry(obj as *const c_void, key as *const c_void, obj);
-        __torajs_str_drop(key as *mut c_void);
-        r
-    }
-}
-
-/// One-host own probe for the digit key: `None` = truly absent (the
-/// has probe disambiguates an own entry STORING undefined, which
-/// shadows the chain per the own-undefined-shadow family). Accessor
-/// entries invoke with the ORIGINAL receiver per §10.1.8.1 [[Get]].
-pub(crate) unsafe fn dynobj_index_entry(
-    host: *const c_void,
-    key: *const c_void,
-    recv: *mut c_void,
-) -> Option<AnyValue> {
-    unsafe {
-        let dtag = __torajs_dynobj_get_tag(host, key);
-        if dtag == INDEX_ANY_ACCESSOR_TAG {
-            let dval = __torajs_dynobj_get_value(host, key);
-            return Some(__torajs_accessor_invoke_getter(
-                dval as *const c_void,
-                crate::nanbox_encode::__torajs_anyv_box_from_pair(4, recv as i64),
-            ));
-        }
-        if dtag == 5 && __torajs_dynobj_has(host, key) == 0 {
-            return None;
-        }
-        let dval = __torajs_dynobj_get_value(host, key);
-        // The probe pair is a borrow — the returned box owns its own
-        // reference.
-        crate::payload_rc_inc(dtag as i64, dval as i64);
-        Some(crate::nanbox_encode::__torajs_anyv_box_from_pair(
-            dtag as i64,
-            dval as i64,
-        ))
-    }
-}
-
-/// `recv[idx]` through the decimal spelling of `idx`, by the probe a
-/// string key takes.
-unsafe fn named_index_get(recv: AnyValue, idx: i64) -> AnyValue {
-    let mut buf = [0u8; 20];
-    let (start, len) = i64_dec(&mut buf, idx);
-    unsafe {
-        let key = __torajs_str_alloc(buf[start..].as_ptr(), len as i64);
-        let out = crate::index_any_keyed::probe_key_cell(recv, key as *const c_void);
-        __torajs_str_drop(key as *mut c_void);
-        out
-    }
-}
-
-/// A string receiver's [[Get]] at an integer key: the code unit when
-/// the key is below the length, otherwise the property the key names
-/// — no own property of the String exotic object (§10.4.3.5
-/// StringGetOwnProperty answers only the indices below the length),
-/// so §10.1.8.1 goes on to %String.prototype%'s digit key, whose
-/// getter sees the string itself as `this`.
-unsafe fn string_index_get(recv: AnyValue, idx: i64) -> AnyValue {
-    let own = unsafe { string_own_index(recv, idx) };
-    if own != VALUE_UNDEFINED {
-        return own;
-    }
-    unsafe { named_index_get(recv, idx) }
-}
-
-/// The code unit at `idx` of a short string or a Str cell, as a
-/// one-unit string; `undefined` past either end.
-unsafe fn string_own_index(recv: AnyValue, idx: i64) -> AnyValue {
-    if !is_short_str(recv) {
-        return unsafe { index_str_cell(as_void_ptr(recv) as *mut u8, idx) };
-    }
-    let len = short_str_len(recv) as usize;
-    let bytes = short_str_bytes(recv);
-    let payload = &bytes[..len];
-    if payload.iter().all(|b| *b < 0x80) {
-        // ASCII: byte index == UTF-16 code-unit index.
-        if idx < 0 || idx as usize >= len {
-            return VALUE_UNDEFINED;
-        }
-        return try_box_short_str(&payload[idx as usize..idx as usize + 1])
-            .unwrap_or(VALUE_UNDEFINED);
-    }
-    // Non-ASCII payload: materialize to a heap Str and reuse the
-    // heap path so code-unit semantics match the typed tier. The
-    // returned Substr holds its own parent reference, so the
-    // temporary parent drops safely right after.
-    unsafe {
-        let parent = materialize_short_str(recv);
-        let out = index_str_cell(parent, idx);
-        __torajs_str_drop(parent as *mut c_void);
-        out
-    }
-}
-
-/// Shared `Tag::Str` arm — `str_index_get` returns a fresh rc=1
-/// Substr (ownership transfers into the box) or NULL for OOB.
-unsafe fn index_str_cell(s: *mut u8, idx: i64) -> AnyValue {
-    unsafe {
-        let sub = __torajs_str_index_get(s, idx);
-        if sub.is_null() {
-            VALUE_UNDEFINED
-        } else {
-            box_void_ptr(sub as *mut c_void)
-        }
-    }
-}
-
-// Layout mirrors for the length fast paths (kept inline per the
-// one-constant-per-crate convention, same as torajs-arr's ANY_HEAP):
-// torajs-arr `ARR_LEN_OFF` / torajs-str `STR_LEN_OFF` (u32 code
-// units) / torajs-str `SUBSTR_LEN_OFF` (u64 code units) /
-// `FLAG_SUBSTR_INLINE` (HeapHeader flags bit 0).
-pub(crate) const MIRROR_ARR_LEN_OFF: usize = torajs_abi::arr::ARR_LEN_OFF;
-// Accessor-entry sentinel in the dynobj probe's tag channel — mirror
-// of torajs-core `ssa_lower_accessor.rs::ANY_ACCESSOR_TAG`.
-pub(crate) const INDEX_ANY_ACCESSOR_TAG: u64 = torajs_abi::ANY_ACCESSOR_TAG;
-pub(crate) const MIRROR_STR_LEN_OFF: usize = torajs_abi::str::STR_LEN_OFF;
-pub(crate) const MIRROR_SUBSTR_LEN_OFF: usize = torajs_abi::str::SUBSTR_LEN_OFF;
-pub(crate) const MIRROR_FLAG_SUBSTR_INLINE: u16 = torajs_abi::str::FLAG_SUBSTR_INLINE;
-
-/// Count UTF-16 code units of a UTF-8 byte payload (≤ 5 bytes for a
-/// ShortStr, so a simple lead-byte walk suffices; 4-byte sequences
-/// decode to astral cps = 2 units).
-pub(crate) fn utf16_units_of_utf8(payload: &[u8]) -> i64 {
-    let mut units = 0i64;
-    let mut i = 0usize;
-    while i < payload.len() {
-        let b = payload[i];
-        let (adv, u) = if b < 0x80 {
-            (1, 1)
-        } else if b < 0xE0 {
-            (2, 1)
-        } else if b < 0xF0 {
-            (3, 1)
-        } else {
-            (4, 2)
-        };
-        i += adv;
-        units += u;
-    }
-    units
 }

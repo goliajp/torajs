@@ -19,12 +19,12 @@ type LayoutRow<'a> = (u32, ssa::StructId, Option<&'a String>, Option<&'a [u32]>)
 ///
 /// `module.struct_layouts` is the post-Pass-2 vec — every fresh sid
 /// index is now in-range. `generic_methods` maps a generic class to
-/// its re-targeted method table (built by `populate_class_layouts`).
+/// its method table and `shown` range (built by `populate_class_layouts`).
 /// A generic row also joins the class lists of the boxed adapters'
 /// fit tests that admit its class ([`admit_generic_rows`]).
 pub fn append_fresh_class_layouts(
     pool: &AnonStampPoolCell,
-    generic_methods: &HashMap<String, Vec<crate::ssa::MethodMetaSpec>>,
+    generic_methods: &crate::ssa_lower_module_metadata::GenericIdentities,
     class_name_to_tag: &HashMap<String, u32>,
     module: &mut ssa::Module,
 ) {
@@ -51,17 +51,17 @@ pub fn append_fresh_class_layouts(
         let (child_offsets, field_metadata) = field_rows(&module.struct_layouts[sid_idx], order);
         // 404-01 / 405-03 — a generic factory's row keeps its
         // per-specialization LAYOUT but wears the class identity
-        // (name + re-targeted method table).
-        let (class_name, methods) = match base {
-            Some(base) => (
-                base.clone(),
-                generic_methods.get(base).cloned().unwrap_or_default(),
-            ),
-            None => (format!("__anon_struct_{sid_idx}"), Vec::new()),
+        // (name + re-targeted method table + printed name).
+        let (class_name, methods, shown) = match base {
+            Some(base) => {
+                let (methods, shown) = generic_methods.get(base).cloned().unwrap_or_default();
+                (base.clone(), methods, shown)
+            }
+            None => (format!("__anon_struct_{sid_idx}"), Vec::new(), None),
         };
         module.class_layouts.push(crate::ssa::ClassLayoutMeta {
             class_name,
-            shown: None,
+            shown,
             child_offsets,
             field_metadata,
             is_named: false,

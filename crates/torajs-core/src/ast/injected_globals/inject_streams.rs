@@ -29,14 +29,16 @@
 //!   its own ([`super::streams_queue_src`]).
 //!
 //! A program that declares one of the names keeps its own, and the
-//! injected class takes a hidden binding name. A bare reference to an
+//! injected class takes a hidden binding name ([`super::hidden_names`]),
+//! still the global object's property of the name. A bare reference to an
 //! injected generic class takes its default type argument
 //! ([`super::streams_ann`]).
 
 use super::super::scoped_type_decls::stream_names::{
     BYTE, COUNT, R_CTL, R_READER, R_STREAM, T_CTL, T_STREAM, W_CTL, W_STREAM, W_WRITER,
 };
-use super::super::{Ast, StreamTypeNames, toplevel_binds};
+use super::super::{Ast, StreamTypeNames};
+use super::hidden_names::Binding;
 use super::streams_pipe_src as pipe;
 use super::streams_queue_src::{BYTE_SRC, COUNT_SRC, QUEUE_SRC};
 use super::streams_readable_api_src::READABLE_SRC;
@@ -51,38 +53,32 @@ pub(super) use super::super::scoped_type_decls::stream_names::spelled;
 /// The writable group is read and the program spells `signal`, so the
 /// controller's `signal` needs the abort classes before this injection
 /// runs. The spelling is checked first: it is one arena scan, where the
-/// free reads walk the whole program. `cast` is the names read off
-/// `globalThis` through a cast.
-pub(super) fn wants_signal(ast: &Ast, cast: StreamTypeNames) -> bool {
+/// free reads walk the whole program.
+pub(super) fn wants_signal(ast: &Ast) -> bool {
     if !super::spells_name(ast, "signal") {
         return false;
     }
     let free = super::super::free_vars::free_vars_of_body(ast, &[], &ast.stmts);
-    [W_STREAM, W_WRITER, W_CTL].iter().any(|name| {
-        cast.has(name)
-            || super::reads_through_global_object(ast, name)
-            || free.iter().any(|n| n == name)
-    })
+    [W_STREAM, W_WRITER, W_CTL]
+        .iter()
+        .any(|name| super::reads_through_global_object(ast, name) || free.iter().any(|n| n == name))
 }
 
 /// Run only for a program that spells one of the names, or writes one
 /// in a type position (`types`), which reads it as the injected class
 /// just as a free read does; `signal` is the name the injected
-/// `AbortSignal` class is declared as, when the program has one; `cast`
-/// is the names read off `globalThis` through a cast. Answers the names
-/// the injected classes are declared as, for structuredClone's
-/// DataCloneError.
+/// `AbortSignal` class is declared as, when the program has one.
+/// Answers the names the injected classes are declared as, for
+/// structuredClone's DataCloneError.
 #[inline(never)]
 pub(super) fn inject(
     ast: &mut Ast,
     signal: Option<&'static str>,
     types: StreamTypeNames,
-    cast: StreamTypeNames,
 ) -> Vec<&'static str> {
     let free = super::super::free_vars::free_vars_of_body(ast, &[], &ast.stmts);
     let read = |name: &str| {
         types.has(name)
-            || cast.has(name)
             || super::reads_through_global_object(ast, name)
             || free.iter().any(|n| n == name)
     };
@@ -107,8 +103,8 @@ pub(super) fn inject(
             .replace("$TS_DIRECT0", direct(ts::TS_DIRECT0_SRC));
         src.push_str(&queue);
     }
-    let w_stream = writable.then(|| Binding::of(ast, W_STREAM, "__WritableStream"));
-    let r_stream = readable.then(|| Binding::of(ast, R_STREAM, "__ReadableStream"));
+    let w_stream = writable.then(|| Binding::of(ast, W_STREAM));
+    let r_stream = readable.then(|| Binding::of(ast, R_STREAM));
     let pipes = readable.then(|| spells_pipes(ast));
     let (pipe_method, pipe_ops) = match pipes.filter(|p| p.to || p.through) {
         Some(p) => pipe_src(w_stream.as_ref().map(|b| b.class), signal, p),
@@ -116,8 +112,8 @@ pub(super) fn inject(
     };
     let sides = (r_stream.as_ref().map(|b| b.class)).zip(w_stream.as_ref().map(|b| b.class));
     if let Some(s) = r_stream {
-        let r = Binding::of(ast, R_READER, "__ReadableStreamDefaultReader");
-        let c = Binding::of(ast, R_CTL, "__ReadableStreamDefaultController");
+        let r = Binding::of(ast, R_READER);
+        let c = Binding::of(ast, R_CTL);
         src.push_str(READABLE_OPS_SRC);
         let api = (READABLE_SRC.replace("$PIPE", &pipe_method))
             .replace("$RSTREAM", s.class)
@@ -127,8 +123,8 @@ pub(super) fn inject(
         classes.extend([s, r, c]);
     }
     if let Some(s) = w_stream {
-        let w = Binding::of(ast, W_WRITER, "__WritableStreamDefaultWriter");
-        let c = Binding::of(ast, W_CTL, "__WritableStreamDefaultController");
+        let w = Binding::of(ast, W_WRITER);
+        let c = Binding::of(ast, W_CTL);
         let (abort, get) = match signal {
             Some(sig) => (
                 WS_ABORT_SIGNAL_SRC.replace("$S", sig),
@@ -154,8 +150,8 @@ pub(super) fn inject(
         let public = read(T_STREAM) || read(T_CTL) || super::global_reach::reaches(ast);
         let mut ctl = None;
         if public {
-            let t = Binding::of(ast, T_STREAM, "__TransformStream");
-            let c = Binding::of(ast, T_CTL, "__TransformStreamDefaultController");
+            let t = Binding::of(ast, T_STREAM);
+            let c = Binding::of(ast, T_CTL);
             let api = (ts::TRANSFORM_API_SRC.replace("$TSTREAM", t.class))
                 .replace("$TCTL", c.class)
                 .replace("$RSTREAM", rs)
@@ -169,26 +165,18 @@ pub(super) fn inject(
         classes.extend(set_up_classes);
     }
     src.push_str(&pipe_ops);
-    for (on, name, hidden, kind_src, slot) in [
-        (count, COUNT, "__CountQueuingStrategy", COUNT_SRC, "$COUNTQ"),
-        (
-            byte,
-            BYTE,
-            "__ByteLengthQueuingStrategy",
-            BYTE_SRC,
-            "$BYTEQ",
-        ),
+    for (on, name, kind_src, slot) in [
+        (count, COUNT, COUNT_SRC, "$COUNTQ"),
+        (byte, BYTE, BYTE_SRC, "$BYTEQ"),
     ] {
         if on {
-            let b = Binding::of(ast, name, hidden);
+            let b = Binding::of(ast, name);
             src.push_str(&kind_src.replace(slot, b.class));
             classes.push(b);
         }
     }
     for b in &classes {
-        if !b.own {
-            src = super::with_global_property(ast, &src, b.class);
-        }
+        src = b.on_global(ast, &src);
     }
     super::parse_in_front(ast, &src, "Streams");
     let generic: Vec<(&str, usize)> = (classes.iter())
@@ -272,23 +260,6 @@ fn spells_pipes(ast: &Ast) -> Pipes {
     p
 }
 
-/// The name an injected class is declared as.
-pub(super) struct Binding {
-    pub(super) class: &'static str,
-    /// The program declares the name itself.
-    pub(super) own: bool,
-}
-
-impl Binding {
-    pub(super) fn of(ast: &Ast, name: &'static str, hidden: &'static str) -> Binding {
-        let own = toplevel_binds(ast, name) || super::declares_class(ast, name);
-        Binding {
-            class: if own { hidden } else { name },
-            own,
-        }
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::inject;
@@ -299,8 +270,7 @@ mod tests {
         let tokens = lexer::tokenize(src).expect("lexes");
         let mut ast: Ast = parser::parse(src, &tokens).expect("parses");
         let types = crate::ast::resolve_type_decls(&mut ast).expect("type decls");
-        let cast = super::super::global_reach::cast_reads(&ast);
-        let classes = inject(&mut ast, None, types, cast);
+        let classes = inject(&mut ast, None, types);
         (classes, ast)
     }
 
@@ -360,8 +330,7 @@ mod tests {
     fn wants_signal(src: &str) -> bool {
         let tokens = lexer::tokenize(src).expect("lexes");
         let ast: Ast = parser::parse(src, &tokens).expect("parses");
-        let cast = super::super::global_reach::cast_reads(&ast);
-        super::wants_signal(&ast, cast)
+        super::wants_signal(&ast)
     }
 
     #[test]
@@ -572,7 +541,14 @@ mod tests {
 
     #[test]
     fn a_text_stream_sets_up_over_the_hidden_controller() {
+        // a read of the global object's TextEncoderStream reads that one
+        // name, which reaches no transform class
         let src = "class TransformStreamDefaultController {}\nclass TextEncoderStream {}\nconsole.log(new TransformStreamDefaultController(), globalThis.TextEncoderStream);\n";
+        let (classes, ast) = injected(src);
+        assert!(classes.contains(&"__TextEncoderStream"));
+        assert!(!classes.contains(&"__TransformStreamDefaultController"));
+        assert_eq!(news_count(&ast, "__TransformStreamDefaultController"), 0);
+        let src = "class TransformStreamDefaultController {}\nclass TextEncoderStream {}\nconsole.log(new TransformStreamDefaultController(), globalThis.TextEncoderStream, TransformStream);\n";
         let (classes, ast) = injected(src);
         assert!(classes.contains(&"__TransformStreamDefaultController"));
         assert!(classes.contains(&"__TextEncoderStream"));
@@ -652,6 +628,52 @@ mod tests {
             assert_eq!(
                 news_count(&ast, "TransformStreamDefaultController"),
                 2,
+                "{src}"
+            );
+        }
+    }
+
+    /// Some statement defines `name` on the global object as `class`.
+    fn defines(ast: &Ast, name: &str, class: &str) -> bool {
+        use crate::ast::Expr;
+        let is = |e, want: &dyn Fn(&Expr) -> bool| want(ast.get_expr(e));
+        (ast.exprs.iter()).any(|e| match e {
+            Expr::Call { callee, args } if args.len() == 2 => {
+                is(
+                    *callee,
+                    &|c| matches!(c, Expr::Ident(n) if n == "__torajs_global_fn_declare"),
+                ) && is(args[0], &|a| matches!(a, Expr::String(s) if s == name))
+                    && is(args[1], &|a| matches!(a, Expr::Ident(n) if n == class))
+            }
+            _ => false,
+        })
+    }
+
+    #[test]
+    fn the_global_object_keeps_the_class_beside_a_declaration_of_the_name() {
+        let src = "class ReadableStream {}\nconsole.log((globalThis as any).ReadableStream);\n";
+        let (_, ast) = injected(src);
+        assert!(defines(&ast, "ReadableStream", "__ReadableStream"));
+        assert!(!defines(&ast, "ReadableStream", "ReadableStream"));
+        // a script's class declaration is no property of the global object
+        let script = |src: &str| {
+            let tokens = lexer::tokenize(src).expect("lexes");
+            let mut ast: Ast = parser::parse(src, &tokens).expect("parses");
+            ast.sloppy_script_goal = true;
+            let types = crate::ast::resolve_type_decls(&mut ast).expect("type decls");
+            inject(&mut ast, None, types);
+            ast
+        };
+        assert!(defines(&script(src), "ReadableStream", "__ReadableStream"));
+        // a script's top-level function or `var` of the name is that property
+        for src in [
+            "function ReadableStream() { return 1; }\nconsole.log((globalThis as any).ReadableStream);\n",
+            "var ReadableStream = 5;\nconsole.log((globalThis as any).ReadableStream);\n",
+        ] {
+            let ast = script(src);
+            assert!(toplevel_binds(&ast, "__ReadableStream"), "{src}");
+            assert!(
+                !defines(&ast, "ReadableStream", "__ReadableStream"),
                 "{src}"
             );
         }

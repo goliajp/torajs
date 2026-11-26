@@ -61,7 +61,7 @@ pub(in super::super) fn plan(ast: &mut Ast, params: bool, spelled: bool) -> Plan
 
 /// The program has no binding or class of its own named `name`.
 fn unclaimed(ast: &Ast, name: &str) -> bool {
-    !toplevel_binds(ast, name) && !declares_class(ast, name)
+    !toplevel_binds(ast, name) && !super::super::declares_class(ast, name)
 }
 
 /// Some member named `searchParams` is read by name, or the program
@@ -72,21 +72,6 @@ fn reads_search_params(ast: &Ast) -> bool {
         Expr::String(s) => s == SEARCH_PARAMS,
         _ => false,
     })
-}
-
-/// Some class declaration anywhere in the program is named `name`: a
-/// nested one is hoisted to the top level later, where it would
-/// collide with the injected class.
-fn declares_class(ast: &Ast, name: &str) -> bool {
-    let mut counts = std::collections::HashMap::new();
-    let arrow_bodies = ast.exprs.iter().filter_map(|e| match e {
-        Expr::ArrowFn { body, .. } => Some(body),
-        _ => None,
-    });
-    for s in ast.stmts.iter().chain(arrow_bodies.flatten()) {
-        super::super::super::hoist_nested_classes_census::count_class_decl_names(s, &mut counts);
-    }
-    counts.contains_key(name)
 }
 
 #[cfg(test)]

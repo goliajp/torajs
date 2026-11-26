@@ -8,7 +8,8 @@
 //! program that declares one of the class names keeps its own, and the
 //! injected class takes a hidden name.
 
-use super::super::super::{Ast, Expr, toplevel_binds};
+use super::super::super::{Ast, Expr};
+use super::super::hidden_names::Binding;
 use super::super::performance_timing_src::{MEMBERS_SRC, SRC};
 
 pub(in super::super) const ENTRY: &str = "PerformanceEntry";
@@ -26,9 +27,10 @@ const MEMBERS: [&str; 7] = [
     "getEntriesByName",
 ];
 
-/// The three entry classes, each with the name it is declared as.
+/// The three entry classes, each with its placeholder and the name it
+/// is declared as.
 pub(super) struct Timing {
-    classes: [(&'static str, &'static str, bool); 3],
+    classes: [(&'static str, Binding); 3],
 }
 
 /// `Some` when the program gets the part; `object` is whether the
@@ -47,26 +49,11 @@ pub(super) fn wanted(ast: &Ast, object: bool) -> Option<Timing> {
         .any(|n| super::super::read_free(ast, n));
     (member || named).then(|| Timing {
         classes: [
-            binding(ast, ENTRY, "__PerformanceEntry"),
-            binding(ast, MARK, "__PerformanceMark"),
-            binding(ast, MEASURE, "__PerformanceMeasure"),
+            ("$ENTRY", Binding::of(ast, ENTRY)),
+            ("$MARK", Binding::of(ast, MARK)),
+            ("$MEASURE", Binding::of(ast, MEASURE)),
         ],
     })
-}
-
-/// (placeholder, declared name, whether the program declares the name)
-fn binding(
-    ast: &Ast,
-    name: &'static str,
-    hidden: &'static str,
-) -> (&'static str, &'static str, bool) {
-    let own = toplevel_binds(ast, name) || super::super::declares_class(ast, name);
-    let placeholder = match name {
-        ENTRY => "$ENTRY",
-        MARK => "$MARK",
-        _ => "$MEASURE",
-    };
-    (placeholder, if own { hidden } else { name }, own)
 }
 
 impl Timing {
@@ -74,13 +61,11 @@ impl Timing {
     /// place of its `$TIMING`, followed by the entry classes.
     pub(super) fn source(&self, ast: &Ast, base: &str) -> String {
         let mut src = base.replace("$TIMING", MEMBERS_SRC) + SRC;
-        for (placeholder, class, _) in &self.classes {
-            src = src.replace(placeholder, class);
+        for (placeholder, b) in &self.classes {
+            src = src.replace(placeholder, b.class);
         }
-        for (_, class, own) in &self.classes {
-            if !own {
-                src = super::super::with_global_property(ast, &src, class);
-            }
+        for (_, b) in &self.classes {
+            src = b.on_global(ast, &src);
         }
         src
     }
