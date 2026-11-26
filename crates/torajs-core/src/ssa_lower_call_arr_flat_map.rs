@@ -123,12 +123,10 @@ pub(crate) fn try_lower(
         _ => unreachable!(),
     }];
     let elem = emit_src_elem_load(ctx, src_elem_ty, src_arr, i_now);
-    // a typed element borrows the source's slot, which the callback may
+    // the element borrows the source's slot, which the callback may
     // release
     let mut elem_hold = crate::ssa_lower::call_hold::Holds::default();
-    if src_elem_ty != Type::Any {
-        elem_hold.take_elem(ctx, Operand::Value(elem));
-    }
+    elem_hold.take_elem(ctx, Operand::Value(elem));
     // RFC 20260726-array-elem-width knife 9 — the element's width and
     // the callback parameter's width answer to two different classes,
     // so they can legitimately disagree: a named callback widened by
