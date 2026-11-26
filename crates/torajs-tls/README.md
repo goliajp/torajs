@@ -1,7 +1,9 @@
 # torajs-tls
 
 TLS 1.3 ([RFC 8446](https://www.rfc-editor.org/rfc/rfc8446)) for
-`no_std` Rust, without I/O, without an allocator and without unsafe code.
+`no_std` Rust, without I/O, without an allocator and without unsafe code;
+with the `tls12` feature, a TLS 1.2
+([RFC 5246](https://www.rfc-editor.org/rfc/rfc5246)) client as well.
 The crate reads and writes bytes in buffers the caller owns; moving those
 bytes over a socket, a pipe or an event loop is the caller's job. The
 dependencies are `torajs-crypto`, which provides the AEAD ciphers, key
@@ -38,7 +40,8 @@ from:
   which draws the `Random`, the `legacy_session_id`, an X25519 key and
   the seed of the P-256 and P-384 keys from the caller's entropy source
   and writes the message, or the record that carries it, into the
-  caller's buffer (§4.1.2). It offers TLS 1.3 only, the configured
+  caller's buffer (§4.1.2). It offers TLS 1.3 (and TLS 1.2 when
+  configured so, see [TLS 1.2](#tls-12)), the configured
   groups (by default X25519, P-256 and P-384) with a key share in the
   first, and no pre-shared key. `ServerHelloMessage` parses the server's
   reply, a `ServerHello` or a `HelloRetryRequest` (§4.1.3, §4.1.4);
@@ -368,6 +371,60 @@ received behind it wait too.
   and `read_plain`, which are empty. Errors of the caller
   (`InvalidCall`) leave the connection as it was.
 
+## TLS 1.2
+
+The `tls12` cargo feature, off by default, adds a TLS 1.2 client. Without
+it no TLS 1.2 code is built. With it, a client offers TLS 1.2 only when
+its configuration says so; the default stays TLS 1.3 alone, and its
+`ClientHello` is the same byte for byte:
+
+```rust
+# #[cfg(feature = "tls12")]
+# {
+use torajs_tls::ProtocolVersion;
+use torajs_tls::client::{ClientConfig, DnsName};
+
+let config = ClientConfig::new()
+    .with_server_name(DnsName::new("example.com")?)
+    .with_min_version(ProtocolVersion::Tls12);
+assert_eq!(config.tls12_cipher_suites(), torajs_tls::CipherSuite::DEFAULT_TLS12);
+# }
+# Ok::<(), torajs_tls::Error>(())
+```
+
+Such a `ClientHello` lists the TLS 1.2 suites after the TLS 1.3 ones,
+TLS 1.2 after TLS 1.3 in `supported_versions`, and three more
+extensions after ALPN: an empty `renegotiation_info` (RFC 5746),
+`extended_master_secret` (RFC 7627) and `ec_point_formats` with
+`uncompressed` alone (RFC 8422). A server that answers without
+`supported_versions` gets the TLS 1.2 handshake, and
+`Connection::protocol_version` reports which version was chosen. The
+rest of the `Connection` API is the same.
+
+| | TLS 1.2 client |
+|---|---|
+| key exchange | ECDHE over X25519, P-256 or P-384, the curves of `supported_groups` (RFC 8422) |
+| cipher suites | `TLS_ECDHE_{ECDSA,RSA}_WITH_AES_128_GCM_SHA256`, `..._CHACHA20_POLY1305_SHA256`, `..._AES_256_GCM_SHA384` (RFC 5289, RFC 7905) |
+| `ServerKeyExchange` signatures | every scheme the client offers: ECDSA with SHA-256 or SHA-384 on either curve, RSA-PSS and PKCS #1 v1.5 with SHA-256, SHA-384 or SHA-512 |
+| master secret | the extended master secret only (RFC 7627): a server without `extended_master_secret` is refused with `handshake_failure`. RFC 7627 §5.2 makes that abort a SHOULD; the crate always takes it |
+| renegotiation | never: a server without `renegotiation_info` is taken, since the client never renegotiates (RFC 5746 §4.1 leaves that to the client); a `HelloRequest` during the handshake is ignored and kept out of the transcript, one after it is answered with a warning `no_renegotiation` |
+| downgrade | the `DOWNGRD` sentinels of RFC 8446 §4.1.3 in `ServerHello.random` are refused |
+| session resumption | none: no `session_ticket`, and no session id is kept. `legacy_session_id` stays the 32 random bytes of the TLS 1.3 compatibility mode, drawn anew for each connection |
+| after the handshake | no `KeyUpdate`: `key_update` returns `InvalidCall`; at the AES-GCM record limit the client sends `close_notify` and `write_plain` then returns `SequenceExhausted`. The server's `close_notify` is answered at once (RFC 5246 §7.2.1). `export_keying_material` returns `InvalidCall` |
+
+Not offered: RSA key exchange, CBC and other non-AEAD suites, client
+certificates (a `CertificateRequest` is answered with an empty
+`Certificate`), RFC 5705 exporters, and a TLS 1.2 server.
+
+With the feature on, the TLS 1.2 code is built into every program that
+uses the client, whether or not it offers TLS 1.2, since it is reachable
+from `Connection::new`; without the feature none of it is. Measured on
+aarch64-apple-darwin in release, with the `get` example as it stood
+before TLS 1.2 was added: its `__text` is 458 692 bytes before, 458 552
+bytes without the feature and 483 568 bytes with it;
+`size_of::<client::Connection<'_, '_, Verifier<'_>>>()` is 3 424 bytes
+without the feature, as before, and 3 776 bytes with it.
+
 ## Security model
 
 - Every secret of the key schedule is wiped when it is dropped. Moving
@@ -380,6 +437,16 @@ received behind it wait too.
   type name; on a `TrafficKey`, the AEAD.
 - A received `Finished.verify_data` is compared in time that does not
   depend on where it differs.
+- In TLS 1.2 the client's ephemeral private keys are wiped as soon as
+  the shared secret is computed from the `ServerKeyExchange`, whose
+  signature is verified first; the premaster and master secrets as soon
+  as the key block and both `verify_data` values are derived, before the
+  server's `ChangeCipherSpec`; the key block when the server's record
+  cipher is made from it at that `ChangeCipherSpec`; the expected
+  `verify_data` once the server's `Finished` is checked; and the IV of a
+  TLS 1.2 record cipher on drop.
+  The server's `ChangeCipherSpec` is taken only once the client's
+  `Finished` is out.
 
 - Keys are wiped when a `RecordCipher` is dropped: the IV here, the AEAD
   key by `torajs-crypto`; the per-record nonce is wiped after each use.
@@ -415,7 +482,8 @@ during the handshake is answered with an empty `Certificate`, and
 post-handshake authentication (§4.6.2) is not offered, so a
 `CertificateRequest` after the handshake is refused. Ending a
 connection with `user_canceled` (§6.1) has no API; `close` sends
-`close_notify`. TLS 1.2 and earlier and 0-RTT are not planned.
+`close_notify`. TLS 1.1 and earlier, a TLS 1.2 server and 0-RTT are not
+planned; the TLS 1.2 client is behind the `tls12` feature.
 
 The server accepts no pre-shared key and sends no session ticket, asks
 for no client certificate after the handshake (§4.6.2), and sends no
