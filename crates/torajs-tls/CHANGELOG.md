@@ -273,6 +273,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   a `HelloRetryRequest` came first, and the server's
   `record_size_limit`, which the handshake settles and the caller could
   otherwise learn only by parsing the handshake records again.
+- A cargo feature `tls12`, off by default, that builds a TLS 1.2 client
+  beside TLS 1.3, starting with the TLS 1.2 pseudorandom function (RFC
+  5246 §5), checked against the vectors of the IETF TLS mailing list
+  and NIST's SP 800-135 TLS vectors. Without the feature no TLS 1.2 code
+  is built.
 
 ### Changed
 

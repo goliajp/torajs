@@ -61,6 +61,10 @@ pub mod record;
 mod registry;
 mod rejection;
 pub mod server;
+#[cfg(feature = "tls12")]
+// nothing reaches TLS 1.2 until the client connection offers it
+#[allow(dead_code)]
+mod tls12;
 
 pub use alert::{Alert, AlertDescription, AlertLevel, UnknownDescription, UnknownLevel};
 pub use cipher_suite::CipherSuite;
