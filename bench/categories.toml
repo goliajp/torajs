@@ -62,6 +62,8 @@ cases = [
   "array-any-sum-holes-10m",
   "array-any-prealloc-sum-10m",
   "array-any-str-to-num-1m",
+  "array-any-foreach-obj-1m",
+  "array-any-some-obj-1m",
   "stack-pop-1m",
   "array-sort-100k",
 ]

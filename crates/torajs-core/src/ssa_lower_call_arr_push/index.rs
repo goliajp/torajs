@@ -20,15 +20,8 @@ pub(super) fn try_lower_index(
     recv_id: ExprId,
     args: &[ExprId],
 ) -> Option<Operand> {
-    let mut tail = recv_id;
-    while let Expr::Sequence { right: t, .. } | Expr::As { expr: t, .. } = ctx.ast.get_expr(tail) {
-        tail = *t;
-    }
-    let borrowed_comma = tail != recv_id
-        && matches!(
-            ctx.ast.get_expr(tail),
-            Expr::Ident(_) | Expr::Member { .. } | Expr::Index { .. }
-        );
+    let borrowed_comma =
+        crate::ssa_lower_arr_mutator_recv::wrapped_place(ctx.ast, recv_id).is_some();
     // An owned temporary array (`[1, 2].push(3)`, `mk().push(v)`) is
     // the same cell-is-the-receiver story, released after the push.
     let owned_temp = ctx.expr_owned_shape(recv_id)

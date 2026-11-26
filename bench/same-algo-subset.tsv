@@ -16,9 +16,11 @@
 ackermann	in	the result depends on all the work the source asks for and no runtime skips part of it
 array-any-double-sum-10m	in	steady-state size of array-any-double-sum-1m
 array-any-double-sum-1m	out	at this size bun's time is mostly JIT warm-up, not the loop
+array-any-foreach-obj-1m	in	the result depends on all the work the source asks for and no runtime skips part of it
 array-any-indexed-100k	out	at this size bun's time is mostly JIT warm-up, not the loop
 array-any-int-sum-10m	in	the result depends on all the work the source asks for and no runtime skips part of it
 array-any-prealloc-sum-10m	in	the result depends on all the work the source asks for and no runtime skips part of it
+array-any-some-obj-1m	in	the result depends on all the work the source asks for and no runtime skips part of it
 array-any-str-to-num-1m	in	the result depends on all the work the source asks for and no runtime skips part of it
 array-any-sum-holes-10m	in	the result depends on all the work the source asks for and no runtime skips part of it
 array-copy-1m	in	the result depends on all the work the source asks for and no runtime skips part of it

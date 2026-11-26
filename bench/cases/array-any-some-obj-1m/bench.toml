@@ -1,0 +1,4 @@
+# any[] of object literals searched with some: the predicate takes each
+# element as any and tests one of its fields; only the last element
+# matches, so the walk visits every element.
+args = "1000000"

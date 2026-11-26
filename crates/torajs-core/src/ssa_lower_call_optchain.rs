@@ -20,7 +20,7 @@
 //! lowers by lowering its inner.
 
 use crate::ast::{Expr, ExprId};
-use crate::ssa::{InstKind, Operand, Terminator, Type};
+use crate::ssa::{BlockId, InstKind, Operand, Terminator, Type, ValueId};
 use crate::ssa_lower::{LowerCtx, intern_arr_layout};
 use crate::ssa_lower_optindex::emit_nullish_cond;
 
@@ -52,10 +52,36 @@ pub(crate) fn try_lower(
         },
     );
 
-    // Short circuit — the chain's value, and nothing else runs.
     ctx.cur_block = null_blk;
+    short_circuit(ctx, eid, args, res_slot, after);
+
+    // Hit — an ordinary member call, arguments and all.
+    ctx.cur_block = hit_blk;
+    ctx.redispatch_lowered = Some((base, recv));
+    hit_branch(ctx, (eid, callee, args), res_slot, after);
+
+    ctx.cur_block = after;
+    let r = ctx.f.append_inst(
+        after,
+        InstKind::Load(Type::Any, Operand::Value(res_slot), 0),
+        Type::Any,
+        None,
+    );
+    Some(Operand::Value(r))
+}
+
+/// Short circuit — the chain's value, and nothing else runs.
+fn short_circuit(
+    ctx: &mut LowerCtx<'_>,
+    eid: ExprId,
+    args: &[ExprId],
+    res_slot: ValueId,
+    after: BlockId,
+) {
     if ctx.ast.paren_optchain_calls.contains(&eid) {
+        ctx.proofs.enter_cond();
         throw_calling_undefined(ctx, args);
+        ctx.proofs.leave_cond();
     }
     let null_blk = ctx.cur_block;
     let undef = ctx.f.append_inst(
@@ -69,35 +95,42 @@ pub(crate) fn try_lower(
         InstKind::Store(Operand::Value(undef), Operand::Value(res_slot), 0),
     );
     ctx.f.set_term(null_blk, Terminator::Br(after));
+}
 
-    // Hit — an ordinary member call, arguments and all.
-    ctx.cur_block = hit_blk;
-    ctx.redispatch_lowered = Some((base, recv));
-    // The re-parent guard sits outside the cascade too (RFC
-    // 20260920-struct-user-proto K4); a hit branch is an ordinary call.
-    let hit = crate::ssa_lower_call_reparent_guard::try_lower(ctx, eid, callee, args)
-        .unwrap_or_else(|| crate::ssa_lower_call::dispatch(ctx, eid, callee, args));
-    let hit_ty = ctx.operand_ty(&hit);
-    let hit_any = if matches!(hit_ty, Type::Any) {
-        hit
-    } else {
-        ctx.box_to_any(hit)
-    };
+/// The hit branch: the call, boxed into the result slot.
+fn hit_branch(
+    ctx: &mut LowerCtx<'_>,
+    (eid, callee, args): (ExprId, ExprId, &[ExprId]),
+    res_slot: ValueId,
+    after: BlockId,
+) {
+    // what a guard proves inside the hit branch does not hold past the join
+    ctx.proofs.enter_cond();
+    let hit_any = hit_value(ctx, eid, callee, args);
+    ctx.proofs.leave_cond();
     // `lower` may have branched; the store belongs to whatever block
     // the call actually ended in.
     let hb = ctx.cur_block;
     ctx.f
         .append_void(hb, InstKind::Store(hit_any, Operand::Value(res_slot), 0));
     ctx.f.set_term(hb, Terminator::Br(after));
+}
 
-    ctx.cur_block = after;
-    let r = ctx.f.append_inst(
-        after,
-        InstKind::Load(Type::Any, Operand::Value(res_slot), 0),
-        Type::Any,
-        None,
-    );
-    Some(Operand::Value(r))
+/// The hit branch's call, boxed.
+fn hit_value(ctx: &mut LowerCtx<'_>, eid: ExprId, callee: ExprId, args: &[ExprId]) -> Operand {
+    // The re-parent guard sits outside the cascade too; a hit branch
+    // is an ordinary call.
+    let hit = crate::ssa_lower_call_reparent_guard::try_lower(ctx, eid, callee, args)
+        .unwrap_or_else(|| crate::ssa_lower_call::dispatch(ctx, eid, callee, args));
+    let hit_ty = ctx.operand_ty(&hit);
+    // boxed by what the call answers, not just its operand type: a
+    // miss (`xs?.at(9)`, `xs?.pop()` on an empty array) answers the
+    // in-band undefined of its slot family, which boxes as undefined
+    if matches!(hit_ty, Type::Any) {
+        hit
+    } else {
+        ctx.box_to_any_from_expr(eid, hit)
+    }
 }
 
 /// `(o?.m)(args)` with a nullish `o`: the parenthesized chain is
