@@ -1,0 +1,16 @@
+f64-miss undefined undefined true
+f64-hit 2.5 number false
+i64-miss undefined undefined true
+i64-hit 1 number false
+str-miss undefined undefined true
+str-hit b string false
+obj-miss undefined undefined true
+obj-hit 1 number false
+bool-miss undefined undefined true
+bool-hit false boolean false
+any-miss undefined undefined true
+any-hit x string false
+foreach undefined undefined true
+seen 3
+base-undef undefined undefined true
+base-ok 1.5 number false

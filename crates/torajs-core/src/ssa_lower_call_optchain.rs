@@ -82,10 +82,13 @@ pub(crate) fn try_lower(
     let hit = crate::ssa_lower_call_reparent_guard::try_lower(ctx, eid, callee, args)
         .unwrap_or_else(|| crate::ssa_lower_call::dispatch(ctx, eid, callee, args));
     let hit_ty = ctx.operand_ty(&hit);
+    // boxed by what the call answers, not just its operand type: a
+    // miss (`xs?.at(9)`, `xs?.pop()` on an empty array) answers the
+    // in-band undefined of its slot family, which boxes as undefined
     let hit_any = if matches!(hit_ty, Type::Any) {
         hit
     } else {
-        ctx.box_to_any(hit)
+        ctx.box_to_any_from_expr(eid, hit)
     };
     ctx.proofs.leave_cond();
     // `lower` may have branched; the store belongs to whatever block
