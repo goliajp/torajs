@@ -398,8 +398,6 @@
     "KeyUpdate-Requested-UnfinishedWrite": "tests SSL_write's retry contract; encrypt_in_place queues a whole record, so no write is ever left unfinished",
     "ExportTrafficSecrets-AEAD-AES128-GCM-SHA256": "the connection keeps its traffic secrets inside; it has no call that hands them out (SSL_get_traffic_secrets)",
     "ExportTrafficSecrets-AEAD-AES256-GCM-SHA384": "the connection keeps its traffic secrets inside; it has no call that hands them out (SSL_get_traffic_secrets)",
-    "ExtendedMasterSecret-TLS13-Client": "the extended master secret is TLS 1.2: this crate speaks TLS 1.3 only",
-    "NoExtendedMasterSecret-TLS13-Client": "the extended master secret is TLS 1.2: this crate speaks TLS 1.3 only",
     "SendFallbackSCSV": "the fallback SCSV guards version fallback below TLS 1.3: this crate speaks TLS 1.3 only",
     "CustomKeyShares-DefaultSupportedGroups-TLS13": "the first ClientHello carries one key share, in the most preferred group; RFC 8446 section 4.2.8 lets a client send any subset, and which groups get an initial share is not configurable",
     "CustomKeyShares-Empty-HRR-TLS13": "the first ClientHello carries one key share, in the most preferred group; RFC 8446 section 4.2.8 lets a client send any subset, and which groups get an initial share is not configurable",
