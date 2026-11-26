@@ -19,6 +19,7 @@
 //!     -allow-unimplemented -loose-errors
 //! ```
 
+mod expect;
 mod flags;
 mod link;
 #[path = "../get/pem.rs"]
@@ -32,6 +33,7 @@ use std::os::unix::ffi::OsStringExt;
 use std::process::ExitCode;
 use std::time::{SystemTime, UNIX_EPOCH};
 
+use expect::{check_client, check_expectations};
 use flags::{Flags, Parsed};
 use link::{Endpoint, Failure, Link};
 use server::{Loaded, run_server};
@@ -289,83 +291,4 @@ fn echo<C: Endpoint>(link: &mut Link<C>, f: &Flags) -> Result<(), Failure> {
         }
         link.write_all(&data)?;
     }
-}
-
-fn check_expectations<C: Endpoint>(link: &Link<C>, f: &Flags) -> Result<(), Failure> {
-    let version = link.conn.version();
-    if let Some(expected) = f.expect_version
-        && version != Some(expected)
-    {
-        return Err(Failure::Shim(format!(
-            "version {version:?}, expected {expected:#06x}"
-        )));
-    }
-    // a TLS 1.2 handshake completes only with the extended master secret,
-    // and BoringSSL reports it for every TLS 1.3 connection
-    if f.expect_ems && !matches!(version, Some(0x0303 | 0x0304)) {
-        return Err(Failure::Shim(format!(
-            "version {version:?} has no extended master secret"
-        )));
-    }
-    let suite = link.conn.cipher_suite().map(|s| s.code());
-    if let Some(expected) = f.expect_cipher
-        && suite != Some(expected)
-    {
-        return Err(Failure::Shim(format!(
-            "cipher {suite:?}, expected {expected:#06x}"
-        )));
-    }
-    let has_aes = link.cpu_has_aes();
-    let expected_cipher = if has_aes {
-        f.expect_cipher_aes
-    } else {
-        f.expect_cipher_no_aes
-    };
-    if let Some(expected) = expected_cipher
-        && suite != Some(expected)
-    {
-        return Err(Failure::Shim(format!(
-            "cipher {suite:?}, expected {expected:#06x} (AES hardware: {has_aes})"
-        )));
-    }
-    let group = link.conn.key_exchange_group().map(|g| g.code());
-    if let Some(expected) = f.expect_curve_id
-        && group != Some(expected)
-    {
-        return Err(Failure::Shim(format!(
-            "group {group:?}, expected {expected:#06x}"
-        )));
-    }
-    if let Some(expected) = f.expect_hrr
-        && link.conn.hello_retried() != expected
-    {
-        return Err(Failure::Shim(format!(
-            "HelloRetryRequest {}, expected {expected}",
-            link.conn.hello_retried()
-        )));
-    }
-    if let Some(expected) = &f.expect_alpn
-        && link.conn.alpn() != Some(expected.as_slice())
-    {
-        return Err(Failure::Shim(format!(
-            "ALPN {:?}, expected {expected:?}",
-            link.conn.alpn()
-        )));
-    }
-    Ok(())
-}
-
-fn check_client<V: ServerCertVerifier>(
-    conn: &client::Connection<'_, '_, V>,
-    f: &Flags,
-) -> Result<(), Failure> {
-    let scheme = conn.peer_signature_scheme().map(|s| s.code());
-    if let Some(expected) = f.expect_peer_signature
-        && scheme != Some(expected)
-    {
-        return Err(Failure::Shim(format!(
-            "peer signature scheme {scheme:?}, expected {expected:#06x}"
-        )));
-    }
-    Ok(())
 }

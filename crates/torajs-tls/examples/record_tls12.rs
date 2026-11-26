@@ -71,6 +71,66 @@ impl Recorder<'_, '_> {
         self.flush()?;
         Ok(n > 0)
     }
+
+    /// Runs the handshake; the bytes of both directions until it ends.
+    fn handshake(&mut self) -> Result<(Vec<u8>, Vec<u8>), String> {
+        self.flush()?;
+        while self.conn.is_handshaking() {
+            if !self.receive()? {
+                return Err("end of stream during the handshake".into());
+            }
+        }
+        Ok((
+            std::mem::take(&mut self.sent),
+            std::mem::take(&mut self.received),
+        ))
+    }
+
+    /// Sends the request and reads the response until the server closes.
+    fn request(&mut self, request: &str) -> Result<Vec<u8>, String> {
+        let room = self.conn.write_plain().map_err(|e| e.to_string())?;
+        room[..request.len()].copy_from_slice(request.as_bytes());
+        self.conn
+            .encrypt_in_place(request.len())
+            .map_err(|e| e.to_string())?;
+        self.flush()?;
+        let mut response = Vec::new();
+        loop {
+            let plain = self.conn.read_plain().to_vec();
+            if !plain.is_empty() {
+                response.extend_from_slice(&plain);
+                self.conn.read_ack(plain.len()).map_err(|e| e.to_string())?;
+                continue;
+            }
+            if self.conn.peer_closed() || !self.receive()? {
+                break;
+            }
+        }
+        self.flush()?;
+        Ok(response)
+    }
+
+    fn report(&self, handshake: &(Vec<u8>, Vec<u8>), request: &str, response: &[u8]) {
+        let show = |v: Option<String>| v.unwrap_or_default();
+        println!(
+            "suite {}",
+            show(self.conn.cipher_suite().map(|s| s.to_string()))
+        );
+        println!(
+            "group {}",
+            show(self.conn.key_exchange_group().map(|g| g.to_string()))
+        );
+        println!(
+            "scheme {}",
+            show(self.conn.peer_signature_scheme().map(|s| s.to_string()))
+        );
+        println!("CLIENT_HANDSHAKE {}", hex(&handshake.0));
+        println!("SERVER_HANDSHAKE {}", hex(&handshake.1));
+        println!("REQUEST {}", hex(request.as_bytes()));
+        println!("CLIENT_REST {}", hex(&self.sent));
+        println!("SERVER_REST {}", hex(&self.received));
+        println!("RESPONSE {}", hex(response));
+    }
 }
 
 fn hex(bytes: &[u8]) -> String {
@@ -103,52 +163,10 @@ fn run() -> Result<(), String> {
         sent: Vec::new(),
         received: Vec::new(),
     };
-    r.flush()?;
-    while r.conn.is_handshaking() {
-        if !r.receive()? {
-            return Err("end of stream during the handshake".into());
-        }
-    }
-    let handshake = (std::mem::take(&mut r.sent), std::mem::take(&mut r.received));
+    let handshake = r.handshake()?;
     let request = request.replace("\\r\\n", "\r\n");
-    let room = r.conn.write_plain().map_err(|e| e.to_string())?;
-    room[..request.len()].copy_from_slice(request.as_bytes());
-    r.conn
-        .encrypt_in_place(request.len())
-        .map_err(|e| e.to_string())?;
-    r.flush()?;
-    let mut response = Vec::new();
-    loop {
-        let plain = r.conn.read_plain().to_vec();
-        if !plain.is_empty() {
-            response.extend_from_slice(&plain);
-            r.conn.read_ack(plain.len()).map_err(|e| e.to_string())?;
-            continue;
-        }
-        if r.conn.peer_closed() || !r.receive()? {
-            break;
-        }
-    }
-    r.flush()?;
-    let show = |v: Option<String>| v.unwrap_or_default();
-    println!(
-        "suite {}",
-        show(r.conn.cipher_suite().map(|s| s.to_string()))
-    );
-    println!(
-        "group {}",
-        show(r.conn.key_exchange_group().map(|g| g.to_string()))
-    );
-    println!(
-        "scheme {}",
-        show(r.conn.peer_signature_scheme().map(|s| s.to_string()))
-    );
-    println!("CLIENT_HANDSHAKE {}", hex(&handshake.0));
-    println!("SERVER_HANDSHAKE {}", hex(&handshake.1));
-    println!("REQUEST {}", hex(request.as_bytes()));
-    println!("CLIENT_REST {}", hex(&r.sent));
-    println!("SERVER_REST {}", hex(&r.received));
-    println!("RESPONSE {}", hex(&response));
+    let response = r.request(&request)?;
+    r.report(&handshake, &request, &response);
     Ok(())
 }
 

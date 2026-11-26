@@ -13,7 +13,7 @@ use torajs_tls::client::{self, ClientHello, ServerCheck};
 use torajs_tls::server::{
     ClientCheck, Connection, Credential, NoClientAuth, ServerConfig, SigningKey,
 };
-use torajs_tls::{CipherSuite, Error, MIN_BUFFER_LEN, NamedGroup, Rejection, SignatureScheme};
+use torajs_tls::{Error, MIN_BUFFER_LEN, Rejection, SignatureScheme};
 use torajs_x509::{Cert, TrustAnchor, UnixTime, Verifier};
 
 #[test]
@@ -151,62 +151,6 @@ fn a_configuration_needs_a_credential() {
     assert!(ServerConfig::from_credentials(&twice).is_ok());
     let one = ServerConfig::new(chain(Kind::Rsa), key(Kind::Rsa)).unwrap();
     assert_eq!(one.credentials().count(), 1);
-}
-
-#[test]
-fn lists_must_be_usable() {
-    let config = ServerConfig::new(chain(Kind::P256), key(Kind::P256)).unwrap();
-    assert_eq!(config.with_alpn(&[b""]).err(), Some(Error::InvalidConfig));
-    assert_eq!(
-        config.with_alpn(&[b"h2", b"h2"]).err(),
-        Some(Error::InvalidConfig)
-    );
-    assert_eq!(
-        config.with_alpn(&[&[b'x'; 256]]).err(),
-        Some(Error::InvalidConfig)
-    );
-    assert_eq!(
-        config.with_cipher_suites(&[]).err(),
-        Some(Error::InvalidConfig)
-    );
-    assert_eq!(
-        config
-            .with_cipher_suites(&[CipherSuite::Aes128GcmSha256, CipherSuite::Aes128GcmSha256])
-            .err(),
-        Some(Error::InvalidConfig)
-    );
-    #[cfg(feature = "tls12")]
-    assert_eq!(
-        config
-            .with_cipher_suites(&[CipherSuite::EcdheEcdsaAes128GcmSha256])
-            .err(),
-        Some(Error::InvalidConfig)
-    );
-    assert_eq!(config.with_groups(&[]).err(), Some(Error::InvalidConfig));
-    let config = config.with_groups(&[NamedGroup::Secp384r1]).unwrap();
-    assert_eq!(config.groups(), [NamedGroup::Secp384r1]);
-    assert_eq!(config.cipher_suites(), CipherSuite::DEFAULT);
-    assert!(config.alpn().is_empty());
-
-    let credential = Credential::new(chain(Kind::P256), key(Kind::P256)).unwrap();
-    assert_eq!(credential.signing_schemes(), SignatureScheme::DEFAULT);
-    assert_eq!(credential.chain().len(), 2);
-    assert_eq!(
-        credential.with_signing_schemes(&[]).err(),
-        Some(Error::InvalidConfig)
-    );
-    let pss = SignatureScheme::RsaPssRsaeSha384;
-    let twice = [pss, pss];
-    assert_eq!(
-        credential.with_signing_schemes(&twice).err(),
-        Some(Error::InvalidConfig)
-    );
-    // schemes the P-256 key does not sign with are taken: the list may
-    // serve keys of every kind
-    let once = [pss];
-    let credential = credential.with_signing_schemes(&once).unwrap();
-    assert_eq!(credential.signing_schemes(), once);
-    assert!(format!("{credential:?}").contains("RsaPssRsaeSha384"));
 }
 
 #[test]

@@ -220,6 +220,16 @@ impl Link<'_, '_> {
     }
 }
 
+/// The protocol version, the cipher suite and the ALPN protocol.
+fn print_session(link: &Link<'_, '_>) {
+    let version = link.conn.protocol_version().map(|v| v.to_string());
+    println!("protocol_version: {}", version.unwrap_or_default());
+    let suite = link.conn.cipher_suite().map(|s| s.to_string());
+    println!("cipher_suite: {}", suite.unwrap_or_default());
+    let alpn = link.conn.alpn().map(String::from_utf8_lossy);
+    println!("alpn: {}", alpn.unwrap_or_default());
+}
+
 fn fetch(link: &mut Link<'_, '_>, name: &str) -> Result<Vec<u8>, String> {
     while link.conn.is_handshaking() {
         if !link.exchange()? {
@@ -227,12 +237,7 @@ fn fetch(link: &mut Link<'_, '_>, name: &str) -> Result<Vec<u8>, String> {
         }
     }
     link.flush()?;
-    let version = link.conn.protocol_version().map(|v| v.to_string());
-    println!("protocol_version: {}", version.unwrap_or_default());
-    let suite = link.conn.cipher_suite().map(|s| s.to_string());
-    println!("cipher_suite: {}", suite.unwrap_or_default());
-    let alpn = link.conn.alpn().map(String::from_utf8_lossy);
-    println!("alpn: {}", alpn.unwrap_or_default());
+    print_session(link);
 
     let request = format!(
         "GET / HTTP/1.1\r\nHost: {name}\r\nUser-Agent: torajs-tls-get\r\nConnection: close\r\n\r\n"
