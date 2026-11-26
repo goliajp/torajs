@@ -7,7 +7,9 @@
 //! piece of application data back with every bit flipped. It exits 0 on
 //! success, 1 on failure with the reason on stderr, and 89 for a test
 //! that needs something it does not implement. `config.json` beside this file is the runner's
-//! `-shim-config`.
+//! `-shim-config`; a shim built with the `tls12` feature offers TLS 1.2 as
+//! a client and takes `config_tls12.json` instead, which runs the TLS 1.2
+//! client cases and disables the rest, each with its reason.
 //!
 //! ```text
 //! cargo build --release -p torajs-tls --example bogo_shim
@@ -30,7 +32,7 @@ use std::os::unix::ffi::OsStringExt;
 use std::process::ExitCode;
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use flags::{Flags, Parsed, TLS13};
+use flags::{Flags, Parsed};
 use link::{Endpoint, Failure, Link};
 use server::{Loaded, run_server};
 use torajs_crypto::cpu::{CpuFeatures, Feature};
@@ -184,6 +186,10 @@ fn run_client(f: &Flags, sock: TcpStream) -> Result<(), Failure> {
     if let Some(name) = &f.host_name {
         config = config.with_server_name(DnsName::new(name)?);
     }
+    #[cfg(feature = "tls12")]
+    if f.offer_tls12 {
+        config = config.with_min_version(torajs_tls::ProtocolVersion::Tls12);
+    }
     let mut entropy = OsEntropy(File::open("/dev/urandom")?);
     let hello = ClientHello::new(config, &mut entropy)?;
 
@@ -286,11 +292,19 @@ fn echo<C: Endpoint>(link: &mut Link<C>, f: &Flags) -> Result<(), Failure> {
 }
 
 fn check_expectations<C: Endpoint>(link: &Link<C>, f: &Flags) -> Result<(), Failure> {
-    if let Some(version) = f.expect_version
-        && version != TLS13
+    let version = link.conn.version();
+    if let Some(expected) = f.expect_version
+        && version != Some(expected)
     {
         return Err(Failure::Shim(format!(
-            "version 0x0304, expected {version:#06x}"
+            "version {version:?}, expected {expected:#06x}"
+        )));
+    }
+    // a TLS 1.2 handshake completes only with the extended master secret,
+    // and BoringSSL reports it for every TLS 1.3 connection
+    if f.expect_ems && !matches!(version, Some(0x0303 | 0x0304)) {
+        return Err(Failure::Shim(format!(
+            "version {version:?} has no extended master secret"
         )));
     }
     let suite = link.conn.cipher_suite().map(|s| s.code());

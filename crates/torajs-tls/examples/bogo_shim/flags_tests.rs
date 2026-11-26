@@ -285,3 +285,17 @@ fn reject_alpn_is_a_server_flag_without_select_alpn() {
     let both = server(&["-reject-alpn", "-select-alpn", "foo"]);
     assert_eq!(unimplemented(both), "-reject-alpn");
 }
+
+#[test]
+fn expect_ems_is_read_and_no_renegotiation_is_taken() {
+    let f = flags(run(&[
+        "-expect-extended-master-secret",
+        "-renegotiate-ignore",
+        "-expect-total-renegotiations",
+        "0",
+    ]));
+    assert!(f.expect_ems);
+    assert!(!flags(run(&[])).expect_ems);
+    let more = run(&["-expect-total-renegotiations", "1"]);
+    assert_eq!(unimplemented(more), "-expect-total-renegotiations");
+}

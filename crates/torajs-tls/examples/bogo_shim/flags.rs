@@ -73,11 +73,18 @@ pub struct Flags {
     pub expect_cipher_no_aes: Option<u16>,
     /// `Some(true)` for `-expect-hrr`, `Some(false)` for `-expect-no-hrr`.
     pub expect_hrr: Option<bool>,
+    /// `-expect-extended-master-secret`: the connection must report the
+    /// extended master secret, which BoringSSL also reports for TLS 1.3.
+    pub expect_ems: bool,
     /// The length of keying material to export and send after the
     /// handshake, with its label and context.
     pub export_len: usize,
     pub export_label: Vec<u8>,
     pub export_context: Vec<u8>,
+    /// A client offers TLS 1.2 beside TLS 1.3: in a build with the
+    /// `tls12` feature unless `-no-tls12` or `-min-version` says
+    /// otherwise.
+    pub offer_tls12: bool,
 }
 
 impl Flags {
@@ -111,6 +118,7 @@ pub fn parse(args: &[Vec<u8>]) -> Parsed {
 fn parse_inner(args: &[Vec<u8>]) -> Result<Option<Flags>, Parsed> {
     let mut f = Flags {
         read_size: 512,
+        offer_tls12: cfg!(feature = "tls12"),
         ..Flags::default()
     };
     let mut trust_cert = false;
@@ -181,6 +189,11 @@ fn parse_inner(args: &[Vec<u8>]) -> Result<Option<Flags>, Parsed> {
             }
             "-expect-hrr" => f.expect_hrr = Some(true),
             "-expect-no-hrr" => f.expect_hrr = Some(false),
+            "-expect-extended-master-secret" => f.expect_ems = true,
+            // the client never renegotiates: a HelloRequest gets a warning
+            // no_renegotiation, which the runner drops, and the connection
+            // goes on as if it were ignored
+            "-renegotiate-ignore" => {}
             "-export-keying-material" => f.export_len = int(&flag, value()?)?,
             "-export-label" => f.export_label = value()?.to_vec(),
             "-export-context" => f.export_context = value()?.to_vec(),
@@ -190,16 +203,7 @@ fn parse_inner(args: &[Vec<u8>]) -> Result<Option<Flags>, Parsed> {
             // the connection has no handshake call, so there is no second
             // one to make
             "-no-op-extra-handshake" => {}
-            "-min-version" => {
-                if int::<u16>(&flag, value()?)? > TLS13 {
-                    return Err(unimplemented(&flag));
-                }
-            }
-            "-max-version" => {
-                if int::<u16>(&flag, value()?)? < TLS13 {
-                    return Err(unimplemented(&flag));
-                }
-            }
+            "-min-version" | "-max-version" => version(&mut f, &flag, value()?)?,
             "-verify-prefs" => {
                 let code = int(&flag, value()?)?;
                 let scheme =
@@ -222,8 +226,9 @@ fn parse_inner(args: &[Vec<u8>]) -> Result<Option<Flags>, Parsed> {
                 value()?;
                 trust_cert = true;
             }
+            "-no-tls12" => f.offer_tls12 = false,
             // versions this client never offers
-            "-no-tls12" | "-no-tls11" | "-no-tls1" => {}
+            "-no-tls11" | "-no-tls1" => {}
             // this client keeps no session, so it expects none
             "-expect-no-session" => {}
             // the connection has no handshake call of its own: receiving
@@ -256,6 +261,12 @@ fn parse_inner(args: &[Vec<u8>]) -> Result<Option<Flags>, Parsed> {
             // in its own order, and its group in its own order among those
             // the client sent a key share for
             "-server-preference" => {}
+            // the client never renegotiates, so it can only count none
+            "-expect-total-renegotiations" => {
+                if int::<u32>(&flag, value()?)? != 0 {
+                    return Err(unimplemented(&flag));
+                }
+            }
             "-resume-count" => {
                 if int::<u32>(&flag, value()?)? != 0 {
                     return Err(unimplemented(&flag));
@@ -300,6 +311,24 @@ fn parse_inner(args: &[Vec<u8>]) -> Result<Option<Flags>, Parsed> {
         return Err(Parsed::Malformed("-read-size 0".into()));
     }
     Ok(Some(f))
+}
+
+/// `-min-version` and `-max-version`: a client offers TLS 1.2 at most
+/// down to, and TLS 1.3 always, so a ceiling below TLS 1.3 cannot be
+/// honored, since a ClientHello that offers TLS 1.2 also offers TLS 1.3.
+fn version(f: &mut Flags, flag: &str, value: &[u8]) -> Result<(), Parsed> {
+    let version = int::<u16>(flag, value)?;
+    match flag {
+        "-min-version" if version > TLS13 => Err(unimplemented(flag)),
+        "-min-version" => {
+            if version == TLS13 {
+                f.offer_tls12 = false;
+            }
+            Ok(())
+        }
+        _ if version < TLS13 => Err(unimplemented(flag)),
+        _ => Ok(()),
+    }
 }
 
 fn unimplemented(flag: &str) -> Parsed {

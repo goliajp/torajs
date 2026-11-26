@@ -71,10 +71,12 @@ pub trait Endpoint {
     fn key_exchange_group(&self) -> Option<NamedGroup>;
     fn hello_retried(&self) -> bool;
     fn alpn(&self) -> Option<&[u8]>;
+    /// The version the handshake settled, as the runner spells it.
+    fn version(&self) -> Option<u16>;
 }
 
 macro_rules! endpoint {
-    ([$($generics:tt)*] $conn:ty) => {
+    ([$($generics:tt)*] $conn:ty, $version:expr) => {
         impl<$($generics)*> Endpoint for $conn {
             fn recv_buf(&mut self) -> &mut [u8] {
                 <$conn>::recv_buf(self)
@@ -132,12 +134,22 @@ macro_rules! endpoint {
             fn alpn(&self) -> Option<&[u8]> {
                 <$conn>::alpn(self)
             }
+            fn version(&self) -> Option<u16> {
+                $version(self)
+            }
         }
     };
 }
 
-endpoint!(['c, 'b, V: ServerCertVerifier] client::Connection<'c, 'b, V>);
-endpoint!(['c, 'b, A: ClientAuth] server::Connection<'c, 'b, A>);
+endpoint!(
+    ['c, 'b, V: ServerCertVerifier] client::Connection<'c, 'b, V>,
+    |c: &client::Connection<'c, 'b, V>| c.protocol_version().map(u16::from)
+);
+// the server speaks TLS 1.3 alone
+endpoint!(
+    ['c, 'b, A: ClientAuth] server::Connection<'c, 'b, A>,
+    |_: &server::Connection<'c, 'b, A>| Some(0x0304)
+);
 
 pub struct Link<C> {
     pub conn: C,
@@ -193,6 +205,13 @@ impl<C: Endpoint> Link<C> {
             return Ok(false);
         }
         self.conn.recv_ack(n)?;
+        if self.conn.peer_closed() {
+            // the close_notify a TLS 1.2 client answers with goes out best
+            // effort: the runner may have closed its socket right after its
+            // own, and BoringSSL's shim shuts down quietly there
+            let _ = self.flush();
+            return Ok(true);
+        }
         self.flush()?;
         Ok(true)
     }
