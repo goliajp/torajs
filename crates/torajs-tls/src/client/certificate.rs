@@ -13,10 +13,10 @@ use crate::error::Error;
 pub(crate) const CERTIFICATE_REQUEST: u8 = 13;
 
 /// What the server's chain is checked with.
-pub(super) struct Authority<'n, V> {
-    pub(super) verifier: V,
-    pub(super) server_name: ServerName<'n>,
-    pub(super) now: UnixTime,
+pub(crate) struct Authority<'n, V> {
+    pub(crate) verifier: V,
+    pub(crate) server_name: ServerName<'n>,
+    pub(crate) now: UnixTime,
 }
 
 /// Reads a `Certificate` message (header included), checks the chain with

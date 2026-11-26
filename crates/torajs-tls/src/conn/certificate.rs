@@ -43,7 +43,7 @@ pub(crate) enum KeyKind {
 /// The end-entity certificate's public key, copied out of the message so
 /// that `CertificateVerify` may arrive in a later record.
 pub(crate) struct PeerKey {
-    pub(super) kind: KeyKind,
+    pub(crate) kind: KeyKind,
     spki: [u8; MAX_SPKI_LEN],
     len: usize,
 }

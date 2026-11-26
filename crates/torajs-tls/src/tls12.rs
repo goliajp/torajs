@@ -1,9 +1,23 @@
 //! TLS 1.2 (RFC 5246) for the client: the pieces the 1.2 handshake and
 //! record layer are built from.
 
+pub(crate) mod certificate;
 pub(crate) mod prf;
 pub(crate) mod secrets;
 pub(crate) mod server_hello;
+
+use crate::cipher_suite::CipherSuite;
+
+/// Whether `suite` is one of the ECDHE_RSA suites, whose server signs
+/// with an RSA key; the others are ECDHE_ECDSA.
+pub(crate) const fn rsa_suite(suite: CipherSuite) -> bool {
+    matches!(
+        suite,
+        CipherSuite::EcdheRsaAes128GcmSha256
+            | CipherSuite::EcdheRsaChaCha20Poly1305Sha256
+            | CipherSuite::EcdheRsaAes256GcmSha384
+    )
+}
 
 /// Extension types TLS 1.2 adds to those of TLS 1.3.
 pub(crate) mod ext {

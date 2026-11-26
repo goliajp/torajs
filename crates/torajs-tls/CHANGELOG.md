@@ -303,6 +303,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   sentinel before `legacy_version`, refuses an echo of the client's
   session id, a suite or compression method not offered, extensions
   that belong to TLS 1.3 or were never offered, and keeps no session id.
+  Its TLS 1.2 `Certificate` reader takes a key that fits the suite (RSA
+  for ECDHE_RSA, P-256 or P-384 for ECDHE_ECDSA, on a curve the client
+  offered, RFC 8422 §5.3) and checks the chain as TLS 1.3 does; a
+  `CertificateRequest` is checked and answered with an empty
+  `Certificate`.
 
 ### Changed
 
