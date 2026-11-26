@@ -5,24 +5,27 @@
 # same build writes next to the binary (target/<triple>/release/tr.map). Rust v0 symbol
 # names carry a per-crate disambiguator that cargo derives from the crate's metadata, so a
 # toolchain or profile change renames every function while the code stays the same; the
-# linker silently ignores entries it cannot match.
+# linker silently ignores entries it cannot match. An entry is a symbol name, or
+# `<object>:<name>` for one of several copies of a name, the object as the leaf of its path
+# in MAP's object list (an archive member's leaf names the member too, and the member's
+# name changes whenever its crate's code does).
 #
-#   check    report the entries that name no __text symbol of MAP: a stale entry is a
-#            hot function the linker silently places among the cold ones. One line and
-#            exit 0 by default (ld skips an entry it cannot match, so the build is sound
-#            and only that function's placement is lost until the order is regenerated);
-#            ORDER_STRICT=1 lists them and exits 1, as the round close does after
-#            `generate`
-#   refresh  rewrite ORDER in place, order kept: an entry MAP still has is kept as it is;
-#            one whose demangled name a __text symbol of MAP carries gets that symbol's
-#            current name (the first by name when several copies share it); the rest are
-#            dropped, and a name already written is not written again
-#   generate rewrite ORDER from what `tr build` executes. MAP is the map of a release build
-#            (scripts/release-build.sh) of the same sources; a coverage-instrumented tr is
-#            built from them in target/order-profile, embedding that build's runtime
-#            archives so its artifacts are the release tr's, and builds every
-#            bench/cases/*/main.ts; scripts/order-file-gen.py orders the functions each
-#            build executed. Needs the toolchain's llvm-tools component.
+#   check    report the entries that name no __text symbol of MAP (an object entry: none of
+#            that name in that object): a stale entry is a hot function the linker silently
+#            places among the cold ones. One line and exit 0 by default (ld skips an entry it
+#            cannot match, so the build is sound and only that function's placement is lost
+#            until the order is regenerated); ORDER_STRICT=1 lists them and exits 1, for a
+#            build that must link with every entry matched, such as the one after `generate`
+#   refresh  rewrite ORDER in place, order kept: an entry MAP still has is kept as it is; a
+#            renamed one gets the symbol of MAP with its demangled name (a bare entry: the
+#            first by name when several copies share it; an object entry: the one copy in an
+#            object of the same crate, dropped when there is none or several); the rest are
+#            dropped, and an entry already written is not written again
+#   generate rewrite ORDER from what the release tr executes. MAP is the map of a release build
+#            (scripts/release-build.sh) and the tr next to it is the binary profiled: with
+#            scripts/order-probe.c and scripts/fixed-entropy.c inserted it builds every
+#            bench/cases/*/main.ts and runs an empty file and the startup source;
+#            scripts/order-file-gen.py orders the functions each run executed
 set -euo pipefail
 # the map quotes literal strings, some of them not valid UTF-8
 export LC_ALL=C
@@ -33,7 +36,8 @@ order=${3:-}
 [ -n "$mode" ] && [ -f "$map" ] && [ -f "$order" ] ||
     { echo "usage: order-file.sh check|refresh|generate MAP ORDER" >&2; exit 2; }
 
-# the __text symbols of the map, one mangled name per line (Mach-O leading underscore kept)
+# the __text symbols of the map, one line for each form an entry can take: the mangled name
+# (Mach-O leading underscore kept) and `<object leaf>:<name>`
 text_symbols() {
     awk -F'\t' '
         function hex(s,    i, n) {
@@ -41,11 +45,22 @@ text_symbols() {
             for (i = 3; i <= length(s); i++) n = n * 16 + index("0123456789abcdef", substr(tolower(s), i, 1)) - 1
             return n
         }
+        function index_of(s) { sub(/^\[ */, "", s); sub(/\].*/, "", s); return s + 0 }
+        /^# Object files:/ { sec = 3; next }
         /^# Sections:/ { sec = 1; next }
         /^# Symbols:/ { sec = 2; next }
         /^#/ { next }
+        sec == 3 && /^\[/ { leaf = $0; sub(/^\[ *[0-9]+\] /, "", leaf); sub(/.*\//, "", leaf); obj[index_of($0)] = leaf }
         sec == 1 && $4 == "__text" { lo = hex($1); hi = lo + hex($2) }
-        sec == 2 && $1 ~ /^0x/ { a = hex($1); if (a >= lo && a < hi) { sub(/^\[ *[0-9]+\] /, "", $3); print $3 } }
+        sec == 2 && $1 ~ /^0x/ {
+            a = hex($1)
+            if (a >= lo && a < hi) {
+                o = obj[index_of($3)]
+                sub(/^\[ *[0-9]+\] /, "", $3)
+                print $3
+                print o ":" $3
+            }
+        }
     ' "$map"
 }
 
@@ -67,7 +82,7 @@ check)
     [ "$hit" -eq "$total" ] || {
         {
             echo "order-file: $order is stale: $((total - hit)) entries name no function; the first 20:"
-            grep -Fxf "$missing" "$order" | head -20 | cut -c2- | c++filt | sed 's/^/    /'
+            grep -Fxf "$missing" "$order" | head -20 | sed 's/^.*://' | cut -c2- | c++filt | sed 's/^/    /'
             echo "order-file: scripts/order-file.sh refresh $map $order keeps every entry"
             echo "  the map still names and every entry whose demangled name is unchanged,"
             echo "  and drops the rest, among them a function"
@@ -79,100 +94,71 @@ check)
     }
     ;;
 refresh)
-    tmp=$(mktemp)
-    trap 'rm -f "$tmp"' EXIT
-    # demangled name -> current mangled name (c++filt demangles Rust v0; strip the Mach-O underscore)
-    text_symbols | awk '{ print substr($0, 2) }' > "$tmp.cur"
-    c++filt < "$tmp.cur" > "$tmp.cur.dm"
-    grep -vE '^(#|$)' "$order" | awk '{ print substr($0, 2) }' > "$tmp.old"
-    c++filt < "$tmp.old" > "$tmp.old.dm"
-    grep -E '^(#|$)' "$order" > "$tmp"
-    # an exact name keeps the copy generate chose among several of one generic; only a
-    # renamed entry falls back to its demangled name
-    paste -d'\t' "$tmp.old.dm" "$tmp.old" > "$tmp.olds"
-    paste -d'\t' "$tmp.cur.dm" "$tmp.cur" | awk -F'\t' '
-        NR == FNR {
-            exact[$2] = 1
-            if (!($1 in byname) || $2 < byname[$1]) byname[$1] = $2
-            next
-        }
-        {
-            name = ($2 in exact) ? $2 : (($1 in byname) ? byname[$1] : "")
-            if (name == "") { dropped++; next }
-            if (name in written) { merged++; next }
-            written[name] = 1
-            print "_" name
-            kept++
-        }
-        END {
-            printf "order-file: refreshed %d entries, dropped %d, merged %d\n", kept, dropped, merged + 0 > "/dev/stderr"
-        }
-    ' - "$tmp.olds" >> "$tmp"
-    rm -f "$tmp.cur" "$tmp.cur.dm" "$tmp.old" "$tmp.old.dm" "$tmp.olds"
-    cp "$tmp" "$order"
+    python3 "$(dirname "$0")/order-file-gen.py" refresh "$map" "$order"
     ;;
 generate)
     map="$(cd "$(dirname "$map")" && pwd)/$(basename "$map")"
     order="$(cd "$(dirname "$order")" && pwd)/$(basename "$order")"
+    self="$(cd "$(dirname "$0")" && pwd)/$(basename "$0")"
     cd "$(dirname "$0")/.."
-    host=$(rustc -vV | sed -n 's/^host: //p')
-    tools="$(rustc --print sysroot)/lib/rustlib/$host/bin"
-    [ -x "$tools/llvm-cov" ] && [ -x "$tools/llvm-profdata" ] ||
-        { echo "order-file: no llvm-cov in $tools: rustup component add llvm-tools" >&2; exit 1; }
-    rel=$(dirname "$map")
-    target=$(basename "$(dirname "$rel")")
-    prof=target/order-profile
-    cov="$prof/$target/release"
+    tr="$(dirname "$map")/tr"
+    # the probe is inserted at run time only; a tr that loads it on its own is not a release tr
+    lc=$(otool -l "$tr")
+    case "$lc" in *order-probe*) echo "order-file: $tr names order-probe in a load command" >&2; exit 1 ;; esac
     work=$(mktemp -d)
     trap 'rm -rf "$work"' EXIT
-    mkdir -p "$cov" "$work/hot"
-    # the instrumented tr must embed the release runtime archives, not instrumented ones:
-    # they are put in place before the build and again after it, which relinks tr only if
-    # the build replaced them
-    for pass in 1 2; do
-        cp -p "$rel"/libtorajs_*.a "$cov/"
-        CARGO_TARGET_DIR=$prof \
-            CARGO_UNSTABLE_BUILD_STD="core,alloc,std,panic_abort" \
-            CARGO_UNSTABLE_UNSTABLE_OPTIONS=true \
-            CARGO_UNSTABLE_BUILD_STD_FEATURES="panic-unwind,backtrace,profiler" \
-            RUSTFLAGS="-Zunstable-options -A linker_messages --cfg=torajs_panic_runtime_active -C instrument-coverage" \
-            cargo build --release --target "$target" -p torajs-cli
-    done
-    # which functions a build executes depends on std's random HashMap keys (a rehash runs or
-    # not), so every instrumented build runs with them fixed or two generates differ
+    mkdir -p "$work/probe"
+    # which functions a run executes depends on std's random HashMap keys (a rehash runs or
+    # not), so every profiled run has them fixed, or two generates differ
     cc -O2 -dynamiclib -o "$work/fixed-entropy.dylib" scripts/fixed-entropy.c
+    cc -O2 -dynamiclib -o "$work/order-probe.dylib" scripts/order-probe.c
+    probe() {
+        ORDER_PROBE_OUT="$work/probe/$1.bin" ORDER_PROBE_TR="$tr" \
+            DYLD_INSERT_LIBRARIES="$work/fixed-entropy.dylib:$work/order-probe.dylib" "$tr" "${@:2}"
+    }
+    inserted() {
+        grep -q '^fixed-entropy active$' "$work/err" && grep -q '^order-probe active ' "$work/err" || {
+            cat "$work/err" >&2
+            echo "order-file: the libraries were not inserted into $tr ($1)" >&2
+            exit 1
+        }
+    }
     n=0
     for dir in bench/cases/*/; do
         src=$(basename "$dir")
-        "$rel/tr" build "$dir/main.ts" -o "$work/release" > /dev/null
-        DYLD_INSERT_LIBRARIES="$work/fixed-entropy.dylib" LLVM_PROFILE_FILE="$work/p.profraw" \
-            "$cov/tr" build "$dir/main.ts" -o "$work/cov" > /dev/null 2> "$work/cov.err"
-        grep -q '^fixed-entropy active$' "$work/cov.err" ||
-            { cat "$work/cov.err" >&2; echo "order-file: fixed-entropy.dylib was not inserted into $cov/tr" >&2; exit 1; }
-        cmp -s "$work/release" "$work/cov" ||
-            { echo "order-file: the instrumented tr builds $src differently from $rel/tr" >&2; exit 1; }
-        "$tools/llvm-profdata" merge -sparse -o "$work/p.profdata" "$work/p.profraw"
-        # llvm-cov warns that 3 functions have mismatched data on every source but startup
-        # (i128::ilog2, u128's bitor and shr): the profile counts them, the binary's coverage
-        # map holds only their unused-function record (hash 0), and neither tr has a symbol
-        # for them, so the order cannot place them either way
-        "$tools/llvm-cov" export "$cov/tr" -instr-profile="$work/p.profdata" -format=text \
-            -skip-expansions > "$work/p.json"
-        python3 scripts/order-file-gen.py executed "$work/p.json" > "$work/hot/$src.txt"
-        rm "$work/p.profraw"
+        "$tr" build "$dir/main.ts" -o "$work/plain" > /dev/null
+        probe "build-$src" build "$dir/main.ts" -o "$work/probed" > /dev/null 2> "$work/err"
+        inserted "build $src"
+        cmp -s "$work/plain" "$work/probed" ||
+            { echo "order-file: $tr builds $src differently under the probe" >&2; exit 1; }
         n=$((n + 1))
     done
-    [ -s "$work/hot/startup.txt" ] || { echo "order-file: no startup source in bench/cases" >&2; exit 1; }
+    : > "$work/empty.ts"
+    for run in empty="$work/empty.ts" startup=bench/cases/startup/main.ts; do
+        rc=0
+        "$tr" run "${run#*=}" > "$work/plain.out" 2> /dev/null || rc=$?
+        prc=0
+        probe "run-${run%%=*}" run "${run#*=}" > "$work/probed.out" 2> "$work/err" || prc=$?
+        inserted "run ${run%%=*}"
+        [ "$rc" = "$prc" ] && cmp -s "$work/plain.out" "$work/probed.out" || {
+            echo "order-file: tr run ${run%%=*} exits $prc under the probe and $rc without, or prints otherwise" >&2
+            exit 1
+        }
+    done
     {
-        echo "# ld -order_file for tr: the __text symbols \`tr build\` executes, so the linker packs them"
-        echo "# into the fewest pages. First the functions a minimal program's build needs (the fixed cost"
-        echo "# every build pays), then, source by source over the bench suite from the one that needs the"
-        echo "# fewest further functions up, the functions that source adds, the ones more sources share"
-        echo "# first: a build touches the pages of the sources placed below it and few beyond them."
+        echo "# ld -order_file for tr: the functions of tr's __text the release tr executes, so the linker"
+        echo "# packs them into the fewest pages. First the functions a minimal program's build runs (the"
+        echo "# fixed cost every build pays), then the ones \`tr run\` of an empty file and of that program"
+        echo "# adds, then, source by source over the bench suite from the one that needs the fewest further"
+        echo "# functions up, the functions that source's build adds, the ones more sources share first: a"
+        echo "# build touches the pages of the sources placed below it and few beyond them. An entry"
+        echo "# \`<object>:<name>\` is the one copy of a name several objects define that the runs executed."
         echo "# Written by \`scripts/order-file.sh generate\`; when the check in scripts/release-build.sh"
         echo "# reports stale names, \`scripts/order-file.sh refresh\` rewrites them from the link map."
-        python3 scripts/order-file-gen.py order "$map" "$work/hot"
+        python3 scripts/order-file-gen.py order "$map" "$work/probe"
     } > "$work/order"
+    # an entry the linker cannot match would leave a function the runs executed among the cold ones
+    ORDER_STRICT=1 bash "$self" check "$map" "$work/order" > /dev/null
     cp "$work/order" "$order"
     echo "order-file: $n sources profiled; build again to link tr with the new order"
     ;;
