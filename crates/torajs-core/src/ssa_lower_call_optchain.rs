@@ -55,7 +55,9 @@ pub(crate) fn try_lower(
     // Short circuit — the chain's value, and nothing else runs.
     ctx.cur_block = null_blk;
     if ctx.ast.paren_optchain_calls.contains(&eid) {
+        ctx.proofs.enter_cond();
         throw_calling_undefined(ctx, args);
+        ctx.proofs.leave_cond();
     }
     let null_blk = ctx.cur_block;
     let undef = ctx.f.append_inst(
@@ -72,6 +74,8 @@ pub(crate) fn try_lower(
 
     // Hit — an ordinary member call, arguments and all.
     ctx.cur_block = hit_blk;
+    // what a guard proves inside the hit branch does not hold past the join
+    ctx.proofs.enter_cond();
     ctx.redispatch_lowered = Some((base, recv));
     // The re-parent guard sits outside the cascade too (RFC
     // 20260920-struct-user-proto K4); a hit branch is an ordinary call.
@@ -83,6 +87,7 @@ pub(crate) fn try_lower(
     } else {
         ctx.box_to_any(hit)
     };
+    ctx.proofs.leave_cond();
     // `lower` may have branched; the store belongs to whatever block
     // the call actually ended in.
     let hb = ctx.cur_block;
