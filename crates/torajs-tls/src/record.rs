@@ -28,6 +28,7 @@
 //! ```
 
 mod cipher;
+mod engine;
 mod header;
 
 pub use cipher::{Opened, RecordCipher};
