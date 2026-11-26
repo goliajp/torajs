@@ -35,18 +35,11 @@
 //! ([`super::streams_ann`]).
 
 use super::super::scoped_type_decls::stream_names::{
-    BYTE, COUNT, R_CTL, R_READER, R_STREAM, T_CTL, T_STREAM, W_CTL, W_STREAM, W_WRITER,
+    R_CTL, R_READER, R_STREAM, T_CTL, T_STREAM, W_CTL, W_STREAM, W_WRITER,
 };
 use super::super::{Ast, StreamTypeNames};
-use super::hidden_names::Binding;
+use super::streams_compose::{Want, compose};
 use super::streams_pipe_src as pipe;
-use super::streams_queue_src::{BYTE_SRC, COUNT_SRC, QUEUE_SRC};
-use super::streams_readable_api_src::READABLE_SRC;
-use super::streams_readable_src::READABLE_OPS_SRC;
-use super::streams_transform_src as ts;
-use super::streams_writable_api_src::{WRITABLE_SRC, WS_SIGNAL_GET_SRC};
-use super::streams_writable_src::{WRITABLE_OPS_SRC, WS_ABORT_SIGNAL_SRC};
-use super::transform_kinds::{self as kinds, Kinds};
 
 pub(super) use super::super::scoped_type_decls::stream_names::spelled;
 
@@ -76,105 +69,10 @@ pub(super) fn inject(
     signal: Option<&'static str>,
     types: StreamTypeNames,
 ) -> Vec<&'static str> {
-    let free = super::super::free_vars::free_vars_of_body(ast, &[], &ast.stmts);
-    let read = |name: &str| {
-        types.has(name)
-            || super::reads_through_global_object(ast, name)
-            || free.iter().any(|n| n == name)
-    };
-    // a transform stream's two sides are a readable and a writable
-    // stream, and a text or compression stream is a transform stream set up
-    let set_up = Kinds::read(read);
-    let transform = read(T_STREAM) || read(T_CTL) || set_up.any();
-    let readable = transform || read(R_STREAM) || read(R_READER) || read(R_CTL);
-    let writable = transform || read(W_STREAM) || read(W_WRITER) || read(W_CTL);
-    let (count, byte) = (read(COUNT), read(BYTE));
-    if !readable && !writable && !count && !byte {
+    let Some(want) = Want::of_program(ast, signal, types) else {
         return Vec::new();
-    }
-    let mut src = String::new();
-    let mut classes = Vec::new();
-    let direct = |s: &'static str| if transform { s } else { "" };
-    if transform {
-        src.push_str(ts::TS_DIRECT_DECL);
-    }
-    if readable || writable {
-        let queue = (QUEUE_SRC.replace("$TS_DIRECT1", direct(ts::TS_DIRECT1_SRC)))
-            .replace("$TS_DIRECT0", direct(ts::TS_DIRECT0_SRC));
-        src.push_str(&queue);
-    }
-    let w_stream = writable.then(|| Binding::of(ast, W_STREAM));
-    let r_stream = readable.then(|| Binding::of(ast, R_STREAM));
-    let pipes = readable.then(|| spells_pipes(ast));
-    let (pipe_method, pipe_ops) = match pipes.filter(|p| p.to || p.through) {
-        Some(p) => pipe_src(w_stream.as_ref().map(|b| b.class), signal, p),
-        None => (String::new(), String::new()),
     };
-    let sides = (r_stream.as_ref().map(|b| b.class)).zip(w_stream.as_ref().map(|b| b.class));
-    if let Some(s) = r_stream {
-        let r = Binding::of(ast, R_READER);
-        let c = Binding::of(ast, R_CTL);
-        src.push_str(READABLE_OPS_SRC);
-        let api = (READABLE_SRC.replace("$PIPE", &pipe_method))
-            .replace("$RSTREAM", s.class)
-            .replace("$RREADER", r.class)
-            .replace("$RCTL", c.class);
-        src.push_str(&api);
-        classes.extend([s, r, c]);
-    }
-    if let Some(s) = w_stream {
-        let w = Binding::of(ast, W_WRITER);
-        let c = Binding::of(ast, W_CTL);
-        let (abort, get) = match signal {
-            Some(sig) => (
-                WS_ABORT_SIGNAL_SRC.replace("$S", sig),
-                WS_SIGNAL_GET_SRC.replace("$S", sig),
-            ),
-            None => (String::new(), String::new()),
-        };
-        let ops = (WRITABLE_OPS_SRC.replace("$WS_ABORT_SIGNAL", &abort))
-            .replace("$TS_DIRECT_W", direct(ts::TS_DIRECT_W_SRC));
-        src.push_str(&ops);
-        let api = (WRITABLE_SRC.replace("$WS_SIGNAL_GET", &get))
-            .replace("$WSTREAM", s.class)
-            .replace("$WWRITER", w.class)
-            .replace("$WCTL", c.class);
-        src.push_str(&api);
-        classes.extend([s, w, c]);
-    }
-    if let Some((rs, ws)) = sides.filter(|_| transform) {
-        src.push_str(&(ts::TRANSFORM_OPS_SRC.replace("$RSTREAM", rs)).replace("$WSTREAM", ws));
-        // a set-up stream never hands out its controller, so only a
-        // program that names the classes, as a value or a type, or can
-        // reach them through the global object, gets them
-        let public = read(T_STREAM) || read(T_CTL) || super::global_reach::reaches(ast);
-        let mut ctl = None;
-        if public {
-            let t = Binding::of(ast, T_STREAM);
-            let c = Binding::of(ast, T_CTL);
-            let api = (ts::TRANSFORM_API_SRC.replace("$TSTREAM", t.class))
-                .replace("$TCTL", c.class)
-                .replace("$RSTREAM", rs)
-                .replace("$WSTREAM", ws);
-            src.push_str(&api);
-            ctl = Some(c.class);
-            classes.extend([t, c]);
-        }
-        let (set_up_src, set_up_classes) = kinds::transform_kinds(ast, set_up, ctl, rs, ws);
-        src.push_str(&set_up_src);
-        classes.extend(set_up_classes);
-    }
-    src.push_str(&pipe_ops);
-    for (on, name, kind_src, slot) in [
-        (count, COUNT, COUNT_SRC, "$COUNTQ"),
-        (byte, BYTE, BYTE_SRC, "$BYTEQ"),
-    ] {
-        if on {
-            let b = Binding::of(ast, name);
-            src.push_str(&kind_src.replace(slot, b.class));
-            classes.push(b);
-        }
-    }
+    let (mut src, classes) = compose(ast, &want);
     for b in &classes {
         src = b.on_global(ast, &src);
     }
@@ -201,7 +99,11 @@ pub(super) fn inject(
 /// The pipe methods the program spells, for the readable class, and the
 /// operations they run on, given the names the writable and the abort
 /// signal classes are declared as.
-fn pipe_src(w_stream: Option<&str>, signal: Option<&str>, spelled: Pipes) -> (String, String) {
+pub(super) fn pipe_src(
+    w_stream: Option<&str>,
+    signal: Option<&str>,
+    spelled: Pipes,
+) -> (String, String) {
     let pick = |on: bool, s: &str| if on { s.to_string() } else { String::new() };
     let Some(w) = w_stream else {
         let method = pick(spelled.to, pipe::PIPE_NONE_SRC)
@@ -230,20 +132,24 @@ fn pipe_src(w_stream: Option<&str>, signal: Option<&str>, spelled: Pipes) -> (St
 
 /// Which of the two pipe methods the program spells.
 #[derive(Clone, Copy)]
-struct Pipes {
-    to: bool,
-    through: bool,
+pub(super) struct Pipes {
+    pub(super) to: bool,
+    pub(super) through: bool,
+}
+
+impl Pipes {
+    pub(super) const NONE: Pipes = Pipes {
+        to: false,
+        through: false,
+    };
 }
 
 /// The program spells `pipeTo` or `pipeThrough` as a member or a
 /// string, the ways a read of the method is written; one scan answers
 /// both.
-fn spells_pipes(ast: &Ast) -> Pipes {
+pub(super) fn spells_pipes(ast: &Ast) -> Pipes {
     use super::super::Expr;
-    let mut p = Pipes {
-        to: false,
-        through: false,
-    };
+    let mut p = Pipes::NONE;
     for e in &ast.exprs {
         match e {
             Expr::Member { name, .. } | Expr::OptChain { name, .. } => {

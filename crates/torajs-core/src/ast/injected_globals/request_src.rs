@@ -12,14 +12,15 @@
 //! stream) throws a `TypeError` saying it is not supported yet when
 //! there is one, as `formData()` rejects; `blob()` types the blob with
 //! the `Content-Type` header as a Blob's type keeps it (lowercased).
-//! `$S` is the program's `AbortSignal` class, whose `signal` lines
-//! ([`SIGNAL_FIELD`] and the others) come only with it.
+//! `$REQ` is the name the class is declared as; `$S` is the program's
+//! `AbortSignal` class, whose `signal` lines ([`SIGNAL_FIELD`] and the
+//! others) come only with it.
 
 /// The class's fields and constructor.
-const HEAD: &str = r#"class Request {
+const HEAD: &str = r#"class $REQ {
   #url: string = "";
   #method: string = "GET";
-  #headers: Headers = new Headers();
+  #headers: $HDR = new $HDR();
   #body: Uint8Array | null = null;
   #used: boolean = false;
   #mode: string = "cors";
@@ -31,9 +32,9 @@ const HEAD: &str = r#"class Request {
   #integrity: string = "";
   #keepalive: boolean = false;
 $SIGNAL_FIELD  constructor(input: any, init: any = undefined) {
-    let from: Request | null = null;
+    let from: $REQ | null = null;
     let url = "";
-    if (input instanceof Request) {
+    if (input instanceof $REQ) {
       from = input;
     } else {
       url = `${input}`;
@@ -65,10 +66,10 @@ $SIGNAL_SET    const inputBody: Uint8Array | null = from === null ? null : from.
       from.#used = true;
     }
   }
-  #take(r: Request): void {
+  #take(r: $REQ): void {
     this.#url = r.#url;
     this.#method = r.#method;
-    this.#headers = new Headers(r.#headers);
+    this.#headers = new $HDR(r.#headers);
     this.#mode = r.#mode;
     this.#credentials = r.#credentials;
     this.#cache = r.#cache;
@@ -124,7 +125,7 @@ $SIGNAL_SET    const inputBody: Uint8Array | null = from === null ? null : from.
     }
     if (o.some) {
       const h: any = o.headers !== undefined ? o.headers : this.#headers;
-      this.#headers = new Headers(h);
+      this.#headers = new $HDR(h);
     }
     if (this.#mode === "no-cors" && this.#method !== "GET" && this.#method !== "HEAD" && this.#method !== "POST") {
       throw new TypeError("Request method \"" + this.#method + "\" is not allowed in no-cors mode");
@@ -154,7 +155,7 @@ const MEMBERS: &str = r#"  get method(): string {
   get url(): string {
     return this.#url;
   }
-  get headers(): Headers {
+  get headers(): $HDR {
     return this.#headers;
   }
   get destination(): string {
@@ -196,11 +197,11 @@ const MEMBERS: &str = r#"  get method(): string {
 $SIGNAL_GET  get duplex(): string {
     return "half";
   }
-  clone(): Request {
+  clone(): $REQ {
     if (this.#used) {
       throw new TypeError("Body already used");
     }
-    const c = new Request(this.#url);
+    const c = new $REQ(this.#url);
     c.#take(this);
     c.#body = this.#body;
 $SIGNAL_CLONE    return c;
@@ -251,9 +252,9 @@ $BLOB_READER  bytes(): Promise<Uint8Array> {
   }
   static {
     for (const n of ["method", "url", "headers", "destination", "referrer", "referrerPolicy", "mode", "credentials", "cache", "redirect", "integrity", "keepalive", "isReloadNavigation", "isHistoryNavigation", $SIGNAL_NAME"duplex", "clone", "body", "bodyUsed", "arrayBuffer", "blob", "bytes", "formData", "json", "text"]) {
-      Reflect.defineProperty(Request.prototype, n, { enumerable: true });
+      Reflect.defineProperty($REQ.prototype, n, { enumerable: true });
     }
-    Reflect.defineProperty(Request.prototype, Symbol.toStringTag, {
+    Reflect.defineProperty($REQ.prototype, Symbol.toStringTag, {
       value: "Request",
       configurable: true,
     });

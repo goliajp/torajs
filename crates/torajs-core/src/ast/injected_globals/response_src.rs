@@ -35,13 +35,13 @@ function __Response_null_body(status: number): boolean {
 const FROM_FULL: &str = r#"class __Response_Raw {
   status: number;
   statusText: string;
-  headers: Headers;
+  headers: $HDR;
   body: string;
   hasBody: boolean;
   url: string;
   redirected: boolean;
   type: string;
-  constructor(status: number, statusText: string, headers: Headers, body: string, hasBody: boolean, url: string, redirected: boolean, type: string) {
+  constructor(status: number, statusText: string, headers: $HDR, body: string, hasBody: boolean, url: string, redirected: boolean, type: string) {
     this.status = status;
     this.statusText = statusText;
     this.headers = headers;
@@ -55,7 +55,7 @@ const FROM_FULL: &str = r#"class __Response_Raw {
 function __Response_from(raw: __Response_Raw): Response {
   return new Response(null, undefined, raw);
 }
-function __Response_fetched(status: number, statusText: string, headers: Headers, body: string, hasBody: boolean, url: string, redirected: boolean): Response {
+function __Response_fetched(status: number, statusText: string, headers: $HDR, body: string, hasBody: boolean, url: string, redirected: boolean): Response {
   return __Response_from(new __Response_Raw(status, statusText, headers, body, hasBody, url, redirected, "default"));
 }
 "#;
@@ -65,12 +65,12 @@ function __Response_fetched(status: number, statusText: string, headers: Headers
 const FROM_LEAN: &str = r#"let __Response_parked = false;
 let __Response_p_status = 0;
 let __Response_p_statusText = "";
-let __Response_p_headers: Headers = new Headers();
+let __Response_p_headers: $HDR = new $HDR();
 let __Response_p_body = "";
 let __Response_p_hasBody = false;
 let __Response_p_url = "";
 let __Response_p_redirected = false;
-function __Response_fetched(status: number, statusText: string, headers: Headers, body: string, hasBody: boolean, url: string, redirected: boolean): Response {
+function __Response_fetched(status: number, statusText: string, headers: $HDR, body: string, hasBody: boolean, url: string, redirected: boolean): Response {
   __Response_parked = true;
   __Response_p_status = status;
   __Response_p_statusText = statusText;
@@ -140,7 +140,7 @@ function __Response_body(b: any): string[] {
 }
 // the content type a body implies, unless one is set; a function, so
 // no method of a class calls a method on a local holding a Headers
-function __Response_default_type(headers: Headers, type: string): void {
+function __Response_default_type(headers: $HDR, type: string): void {
   if (!headers.has("content-type")) {
     headers.append("content-type", type);
   }
@@ -151,7 +151,7 @@ function __Response_default_type(headers: Headers, type: string): void {
 const HEAD: &str = r#"class Response {
   #status: number = 200;
   #statusText: string = "";
-  #headers: Headers = new Headers();
+  #headers: $HDR = new $HDR();
   #body: string = "";
   #hasBody: boolean = false;
   #used: boolean = false;
@@ -203,7 +203,7 @@ const CTOR_FULL: &str = r#"    const b = __Response_body(body);
       }
       const h: any = init.headers;
       if (h !== undefined) {
-        this.#headers = new Headers(h);
+        this.#headers = new $HDR(h);
       }
       const s: any = init.status;
       if (s !== undefined) {
@@ -264,7 +264,7 @@ const MEMBERS: [(&str, &str); 14] = [
     ),
     (
         "headers",
-        "  get headers(): Headers {\n    return this.#headers;\n  }\n",
+        "  get headers(): $HDR {\n    return this.#headers;\n  }\n",
     ),
     (
         "body",
@@ -316,14 +316,14 @@ const TAIL_FULL: &str = r#"  clone(): Response {
     if (this.#used) {
       throw new TypeError("Body already used");
     }
-    const raw = new __Response_Raw(this.#status, this.#statusText, new Headers(this.#headers), this.#body, this.#hasBody, this.#url, this.#redirected, this.#type);
+    const raw = new __Response_Raw(this.#status, this.#statusText, new $HDR(this.#headers), this.#body, this.#hasBody, this.#url, this.#redirected, this.#type);
     return __Response_from(raw);
   }
   json(): Promise<any> {
     return this.text().then((t: string): any => JSON.parse(t));
   }
   static error(): Response {
-    const raw = new __Response_Raw(0, "", new Headers(), "", false, "", false, "error");
+    const raw = new __Response_Raw(0, "", new $HDR(), "", false, "", false, "error");
     return __Response_from(raw);
   }
   static json(data: any, init: any = undefined): Response {
@@ -480,7 +480,7 @@ fn without_headers(part: &str, lean: &Lean) -> String {
         .lines()
         .filter(|l| !l.contains("__Response_p_headers") && !l.starts_with("  #headers:"));
     let mut out: String = kept.flat_map(|l| [l, "\n"]).collect();
-    out = out.replace("headers: Headers, ", "");
+    out = out.replace("headers: $HDR, ", "");
     out
 }
 

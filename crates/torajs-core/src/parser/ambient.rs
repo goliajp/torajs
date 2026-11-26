@@ -1,10 +1,13 @@
 //! The declaration-file dialect ([`Dialect::Dts`]): `declare` is a
 //! modifier the declaration behind it drops, and a function or a
 //! variable declared without a body or an initializer is an
-//! [`Stmt::AmbientDecl`] holding its declared type.
+//! [`Stmt::AmbientDecl`] holding its declared type. In a TypeScript
+//! source the same modifier erases the declaration (`erased`).
 
 use super::*;
 use crate::ast::type_ann::{kw, marker};
+
+mod erased;
 
 impl Parser<'_> {
     /// `declare <declaration>` in a declaration file: the declaration,
@@ -12,11 +15,13 @@ impl Parser<'_> {
     /// head; `declare module`, `declare global` and `declare namespace`
     /// declare nothing this reader carries yet and are refused.
     pub(super) fn try_parse_ambient_head(&mut self) -> Option<Result<Stmt, String>> {
-        if self.dialect != Dialect::Dts
-            || !matches!(self.peek(), Token::Ident(w) if w == "declare")
+        if !matches!(self.peek(), Token::Ident(w) if w == "declare")
             || self.has_newline_before(self.pos + 1)
         {
             return None;
+        }
+        if self.dialect != Dialect::Dts {
+            return self.try_erase_declare();
         }
         let next = |p: &Self, i: usize| p.tokens.get(p.pos + i).map(|t| &t.token);
         match next(self, 1) {

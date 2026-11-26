@@ -1,6 +1,7 @@
 //! The TypeScript the program gets for `Headers` ([`super::headers`]
 //! decides when): the class, the name and value checks its operations
-//! share, and the helper that converts a constructor `init`.
+//! share, and the helper that converts a constructor `init`. `$HDR` is
+//! the name the class is declared as.
 
 use super::fetch_demand::Lean;
 
@@ -66,7 +67,7 @@ function __Headers_value(value: string): string {
   }
   return lo === 0 && hi === value.length ? value : value.slice(lo, hi);
 }
-class Headers {
+class $HDR {
   #names: string[] = [];
   #values: string[] = [];
   #combined: string[] | undefined = undefined;
@@ -200,7 +201,7 @@ const TAIL_FULL: &str = r#"  #pairs(): string[] {
     this.#combined = out;
     return out;
   }
-  forEach(callback: (value: string, key: string, parent: Headers) => void, thisArg?: any): void {
+  forEach(callback: (value: string, key: string, parent: $HDR) => void, thisArg?: any): void {
     // the argument converts to a callback function before the list is
     // read; Reflect.apply throws the TypeError a value that is not
     // callable gets, and a typed callback folds the whole check away
@@ -235,14 +236,14 @@ const TAIL_FULL: &str = r#"  #pairs(): string[] {
   }
   static {
     for (const n of ["append", "delete", "get", "getSetCookie", "has", "set", "entries", "forEach", "keys", "values"]) {
-      Reflect.defineProperty(Headers.prototype, n, { enumerable: true });
+      Reflect.defineProperty($HDR.prototype, n, { enumerable: true });
     }
-    Reflect.defineProperty(Headers.prototype, Symbol.iterator, {
-      value: Headers.prototype.entries,
+    Reflect.defineProperty($HDR.prototype, Symbol.iterator, {
+      value: $HDR.prototype.entries,
       writable: true,
       configurable: true,
     });
-    Reflect.defineProperty(Headers.prototype, Symbol.toStringTag, {
+    Reflect.defineProperty($HDR.prototype, Symbol.toStringTag, {
       value: "Headers",
       configurable: true,
     });

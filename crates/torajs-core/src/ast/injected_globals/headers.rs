@@ -25,19 +25,30 @@
 //!
 //! The class is injected for a program with a free read of `Headers`
 //! (or of `globalThis.Headers`); a program that declares or binds the
-//! name itself keeps its own, and one that never reads it pays nothing.
+//! name itself keeps its own, the injected class takes the hidden name
+//! ([`super::hidden_names`]), and one that never reads it pays nothing.
 
-use crate::ast::{Ast, Expr, toplevel_binds};
+use crate::ast::{Ast, Expr};
 
 use super::headers_src::{INIT_FN_SRC, class_src};
+use super::hidden_names::Binding;
 
 pub(super) const NAME: &str = "Headers";
 
-/// Whether the class is injected: the program reads `Headers` free and
-/// neither declares nor binds it.
-pub(super) fn wanted(ast: &Ast) -> bool {
-    let own = toplevel_binds(ast, NAME) || super::declares_class(ast, NAME);
-    !own && super::read_free(ast, NAME)
+/// The class's binding when it is injected.
+fn binding(ast: &Ast) -> Option<Binding> {
+    Binding::read(ast, NAME)
+}
+
+/// The name the class is injected as, when it is.
+pub(super) fn class(ast: &Ast) -> Option<&'static str> {
+    binding(ast).map(|b| b.class)
+}
+
+/// The name the class is declared as, which an injected source that
+/// reads it (`$HDR` there) reads it by.
+pub(super) fn class_name(ast: &Ast) -> &'static str {
+    Binding::of(ast, NAME).class
 }
 
 /// Run only for a program that spells `Headers` (the entry scan of
@@ -45,27 +56,27 @@ pub(super) fn wanted(ast: &Ast) -> bool {
 /// makes ([`super::fetch_demand`]).
 #[inline(never)]
 pub(super) fn inject(ast: &mut Ast, lean: Option<&super::fetch_demand::Lean>) {
-    if !wanted(ast) {
+    let Some(b) = binding(ast) else {
         return;
-    }
-    let init = takes_init(ast);
-    let mut src = super::with_global_property(ast, &class_src(init, lean), NAME);
+    };
+    let init = takes_init(ast, b.class);
+    let mut src = b.on_global(ast, &class_src(init, lean).replace("$HDR", b.class));
     if init {
         src.push_str(INIT_FN_SRC);
     }
     super::parse_in_front(ast, &src, NAME);
 }
 
-/// Some construction may hand the class an `init`: a `new Headers(...)`
-/// with an argument, or a read of the class other than by `new`, bare
-/// or through the global object.
-fn takes_init(ast: &Ast) -> bool {
+/// Some construction may hand the class, declared as `class`, an
+/// `init`: a `new` of it with an argument, or a read of it other than
+/// by `new`, bare or through the global object.
+fn takes_init(ast: &Ast, class: &str) -> bool {
     super::reads_through_global_object(ast, NAME)
         || ast.exprs.iter().any(|e| match e {
             Expr::New {
                 class_name, args, ..
-            } => class_name == NAME && !args.is_empty(),
-            Expr::Ident(n) => n == NAME,
+            } => class_name == class && !args.is_empty(),
+            Expr::Ident(n) => n == class,
             _ => false,
         })
 }
@@ -73,8 +84,20 @@ fn takes_init(ast: &Ast) -> bool {
 #[cfg(test)]
 mod tests {
     use super::inject;
-    use crate::ast::{Ast, toplevel_binds};
+    use crate::ast::{Ast, Expr, toplevel_binds};
     use crate::{lexer, parser};
+
+    /// The program after the injection, `script` for a script, and
+    /// whether the injection defines a property on the global object.
+    fn program(src: &str, script: bool) -> (Ast, bool) {
+        let tokens = lexer::tokenize(src).expect("lexes");
+        let mut ast: Ast = parser::parse(src, &tokens).expect("parses");
+        ast.sloppy_script_goal = script;
+        inject(&mut ast, None);
+        let declare = |e: &Expr| matches!(e, Expr::Ident(n) if n == "__torajs_global_fn_declare");
+        let defines = ast.exprs.iter().any(declare);
+        (ast, defines)
+    }
 
     /// (statements added, whether the class is bound by the injection,
     /// whether the init helper is)
@@ -115,5 +138,22 @@ mod tests {
         assert_eq!(injected(nested), (0, false, false));
         let member = "const o = { Headers: 1 };\nconsole.log(o.Headers);\n";
         assert_eq!(injected(member), (0, false, false));
+    }
+
+    #[test]
+    fn a_read_beside_the_programs_own_class_injects_the_hidden_one() {
+        let own = "class Headers { mine = 1; }\nconsole.log(new Headers().mine);\n";
+        let cast = format!("{own}const G: any = (globalThis as any).Headers;\nnew G();\n");
+        let (ast, defines) = program(&cast, false);
+        assert!(toplevel_binds(&ast, "__Headers") && toplevel_binds(&ast, "__Headers_init"));
+        assert!(defines);
+        let direct = format!("{own}const G: any = globalThis.Headers;\nconsole.log(G);\n");
+        assert!(toplevel_binds(&program(&direct, false).0, "__Headers"));
+        let (ast, defines) = program(own, false);
+        assert!(!toplevel_binds(&ast, "__Headers") && !defines);
+        // a script's top-level function is the global object's property
+        let script = "function Headers() {}\nconsole.log((globalThis as any).Headers);\n";
+        let (ast, defines) = program(script, true);
+        assert!(toplevel_binds(&ast, "__Headers") && !defines);
     }
 }

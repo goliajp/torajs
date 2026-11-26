@@ -1,6 +1,7 @@
 //! The `URLPattern` class itself, its compiled components and its
 //! match, part of the TypeScript a program gets for `URLPattern`
-//! ([`super::url_pattern_src`]).
+//! ([`super::url_pattern_src`]). `$UPAT` is the name the class is
+//! declared as.
 
 pub(super) const CLASS: &str = r##"
 class __URLPattern_Component {
@@ -84,7 +85,7 @@ function __URLPattern_patternInit(text: string, given: __URLPattern_Init | null,
 function __URLPattern_component(v: string | undefined): string {
   return v === undefined ? "*" : v;
 }
-class URLPattern {
+class $UPAT {
   #protocol: __URLPattern_Component;
   #username: __URLPattern_Component;
   #password: __URLPattern_Component;
@@ -166,7 +167,7 @@ class URLPattern {
       || this.#search.groups || this.#hash.groups;
   }
   static {
-    Object.defineProperty(URLPattern.prototype, Symbol.toStringTag, { value: "URLPattern", configurable: true });
+    Object.defineProperty($UPAT.prototype, Symbol.toStringTag, { value: "URLPattern", configurable: true });
   }
   test(input: any = undefined, base: any = undefined): boolean {
     return this.#match(input, base) !== null;

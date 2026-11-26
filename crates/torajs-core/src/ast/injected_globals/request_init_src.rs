@@ -54,7 +54,7 @@ function __Request_init(init: any): __Request_Init {
   }
   const h: any = init.headers;
   if (h !== undefined) {
-    o.headers = new Headers(h);
+    o.headers = new $HDR(h);
   }
   const i: any = init.integrity;
   if (i !== undefined) {

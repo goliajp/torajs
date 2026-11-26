@@ -8,7 +8,7 @@
 use super::super::{Ast, toplevel_binds};
 
 /// (global name, hidden name)
-const HIDDEN: [(&str, &str); 29] = [
+const HIDDEN: [(&str, &str); 33] = [
     ("ReadableStream", "__ReadableStream"),
     (
         "ReadableStreamDefaultReader",
@@ -53,6 +53,10 @@ const HIDDEN: [(&str, &str); 29] = [
     ("PerformanceEntry", "__PerformanceEntry"),
     ("PerformanceMark", "__PerformanceMark"),
     ("PerformanceMeasure", "__PerformanceMeasure"),
+    ("Headers", "__Headers"),
+    ("Request", "__Request"),
+    ("URLPattern", "__URLPattern"),
+    ("FormData", "__FormData"),
 ];
 
 /// The hidden name of the injected class for the global `name`.
@@ -84,6 +88,16 @@ impl Binding {
             class: if own { hidden(name) } else { name },
             own,
         }
+    }
+
+    /// The binding when the program reads the class: free under the
+    /// name it is declared as, or through the global object under the
+    /// global name. Where the program does not declare the name, this is
+    /// [`super::read_free`] of it.
+    pub(super) fn read(ast: &Ast, name: &'static str) -> Option<Binding> {
+        let b = Binding::of(ast, name);
+        let read = super::read_free(ast, b.class) || super::reads_through_global_object(ast, name);
+        read.then_some(b)
     }
 
     /// `src`, followed by the statement that defines the class on the

@@ -107,7 +107,7 @@ impl Parser<'_> {
     }
 
     /// Index just past the group closing the bracket at `open`.
-    pub(super) fn group_end(&self, open: usize) -> usize {
+    pub(in crate::parser) fn group_end(&self, open: usize) -> usize {
         let mut depth = 0i32;
         for (i, t) in self.tokens.iter().enumerate().skip(open) {
             match t.token {

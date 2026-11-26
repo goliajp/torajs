@@ -207,8 +207,8 @@ pub fn inject_web_globals(ast: &mut Ast, types: super::StreamTypeNames) {
     // a value it cannot clone is a DataCloneError, an instance of an
     // injected platform class among them
     if sclone {
-        if headers && headers::wanted(ast) {
-            platform.push(headers::NAME);
+        if let Some(class) = headers.then(|| headers::class(ast)).flatten() {
+            platform.push(class);
         }
         if inject_structured_clone::inject(ast, program_exprs, &platform, &copy, walk) {
             dom = true;

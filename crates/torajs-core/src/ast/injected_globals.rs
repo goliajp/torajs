@@ -261,6 +261,7 @@ mod request_src;
 mod response;
 mod response_src;
 mod streams_ann;
+mod streams_compose;
 mod streams_pipe_src;
 mod streams_queue_src;
 mod streams_readable_api_src;

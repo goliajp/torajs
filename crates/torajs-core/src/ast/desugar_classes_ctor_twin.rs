@@ -14,6 +14,8 @@ use super::stmt::Stmt;
 use crate::ast::type_ann::kw;
 use crate::check_pipeline::TypeAliasTables;
 
+mod error_family;
+
 /// 405-01 face 2 — the receiver-polymorphic CTOR twin
 /// `__ctorany_<C>` beside `__cm_<C>__ctor`, minted only for the
 /// real classes some capturing subclass `extends`
@@ -36,6 +38,10 @@ pub(in crate::ast) fn mint_ctor_generic_twin(
     (ctor, fields): (&Option<super::ClassCtor>, &[(super::PropKey, String)]),
     appended: &mut Vec<Stmt>,
 ) {
+    if error_family::allocates(ast, cname) {
+        appended.push(error_family::allocating_twin(ast, cname));
+        return;
+    }
     let (body, user_params): (Vec<Stmt>, Vec<Param>) = match ctor {
         Some(c) => (c.body.clone(), c.params.clone()),
         None => (Vec::new(), Vec::new()),
@@ -50,7 +56,7 @@ pub(in crate::ast) fn mint_ctor_generic_twin(
         &mut cloned_body,
     );
     super::clone_body_tables::migrate(&mut cloner);
-    retarget_super_ctor_twin_calls(&mut cloner);
+    retarget_super_ctor_twin_calls(&mut cloner, cname);
     if !restore_dynamic_calls(&mut cloner) {
         neutralize_clone(&mut cloner);
         return;
@@ -59,6 +65,22 @@ pub(in crate::ast) fn mint_ctor_generic_twin(
         &mut cloner,
         &mut cloned_body,
     );
+    let params = ctor_twin_params(&mut cloner, &user_params);
+    answer_from_receiver(cloner.ast, &mut cloned_body);
+    appended.push(Stmt::FnDecl {
+        name: format!("__ctorany_{cname}"),
+        type_params: Vec::new(),
+        params,
+        return_type: Some(kw::any()),
+        body: cloned_body,
+        is_generator: false,
+        span: crate::lexer::Span { start: 0, end: 0 },
+    });
+}
+
+/// The ctor twin's head: `__this, __new_target`, then the user params,
+/// every one typed `any` (a rest as `any[]`) with its default cloned.
+fn ctor_twin_params(cloner: &mut BodyCloner<'_>, user_params: &[Param]) -> Vec<Param> {
     let mut params: Vec<Param> = Vec::with_capacity(user_params.len() + 2);
     for head in ["__this", "__new_target"] {
         params.push(Param {
@@ -74,6 +96,10 @@ pub(in crate::ast) fn mint_ctor_generic_twin(
         default: p.default.map(|d| cloner.clone_expr(d)),
         is_rest: p.is_rest,
     }));
+    params
+}
+
+fn answer_from_receiver(ast: &mut Ast, cloned_body: &mut Vec<Stmt>) {
     // §10.2.2 step 13 — the twin answers like the mono constructor of
     // a return-override chain does: whatever the body returns, else
     // the receiver it ran on. Its caller is a `super(…)` site of the
@@ -85,7 +111,7 @@ pub(in crate::ast) fn mint_ctor_generic_twin(
     // body's field carry, which reads `__this_in` — there the
     // parameter that keeps naming the object the factory minted. Here
     // that object is whatever the twin was called on.
-    let recv = cloner.ast.add_expr(Expr::Ident("__this".into()));
+    let recv = ast.add_expr(Expr::Ident("__this".into()));
     cloned_body.insert(
         0,
         Stmt::LetDecl {
@@ -96,16 +122,7 @@ pub(in crate::ast) fn mint_ctor_generic_twin(
             is_var: false,
         },
     );
-    super::desugar_classes_ctor_return::answering_frame(cloner.ast, &mut cloned_body, 1);
-    appended.push(Stmt::FnDecl {
-        name: format!("__ctorany_{cname}"),
-        type_params: Vec::new(),
-        params,
-        return_type: Some(kw::any()),
-        body: cloned_body,
-        is_generator: false,
-        span: crate::lexer::Span { start: 0, end: 0 },
-    });
+    super::desugar_classes_ctor_return::answering_frame(ast, cloned_body, 1);
 }
 
 /// 405-01 residue (rotation 408) — retarget the pass-1.5 `super(…)`
@@ -122,8 +139,11 @@ pub(in crate::ast) fn mint_ctor_generic_twin(
 /// drop condition). Deliberately ctor-twin-only: a METHOD body's
 /// `super.ctor(…)` (a user method literally named `ctor`) rewrites
 /// to the same `__cm_<P>__ctor` spelling but with no `__new_target`
-/// in its args — the method twins keep their existing drop.
-fn retarget_super_ctor_twin_calls(cloner: &mut BodyCloner<'_>) {
+/// in its args — the method twins keep their existing drop. Under an
+/// Error-family root the site also adopts the parent twin's answer
+/// (`error_family::adopting_super`).
+fn retarget_super_ctor_twin_calls(cloner: &mut BodyCloner<'_>, cname: &str) {
+    let adopts = error_family::adopts_answer(cloner.ast, cname);
     // clone order, not hash order: the retargeted callees are minted in this order
     let mut new_ids: Vec<crate::ast::ExprId> = cloner.map.values().copied().collect();
     new_ids.sort_unstable_by_key(|id| id.0);
@@ -150,9 +170,13 @@ fn retarget_super_ctor_twin_calls(cloner: &mut BodyCloner<'_>) {
         let callee2 = cloner
             .ast
             .add_expr(Expr::Ident(format!("__ctorany_{landing}")));
-        cloner.ast.exprs[id.0 as usize] = Expr::Call {
-            callee: callee2,
-            args,
+        cloner.ast.exprs[id.0 as usize] = if adopts {
+            error_family::adopting_super(cloner.ast, callee2, args, &landing)
+        } else {
+            Expr::Call {
+                callee: callee2,
+                args,
+            }
         };
     }
 }

@@ -42,22 +42,22 @@ impl Kinds {
 /// The set-up classes the program reads, over the transform group whose
 /// controller class is declared as `ctl` (`None` when the program does
 /// not get the group's public classes) and whose sides as `rs` and
-/// `ws`, with their bindings.
+/// `ws`, with their bindings (`bind`).
 pub(super) fn transform_kinds(
     ast: &Ast,
     kinds: Kinds,
     ctl: Option<&str>,
-    rs: &str,
-    ws: &str,
+    (rs, ws): (&str, &str),
+    bind: &dyn Fn(&'static str) -> Binding,
 ) -> (String, Vec<Binding>) {
     let mut src = String::new();
     if kinds.any() {
         let public = (ctl.map(|c| text::TS_SETUP_PUB_SRC.replace("$TCTL", c))).unwrap_or_default();
         src.push_str(&text::TS_SETUP_SRC.replace("$TS_SETUP_PUB", &public));
     }
-    let (text_src, mut classes) = text_streams(ast, kinds);
+    let (text_src, mut classes) = text_streams(ast, kinds, bind);
     src.push_str(&text_src);
-    let (cs_src, cs_classes) = compression_streams(ast, kinds);
+    let (cs_src, cs_classes) = compression_streams(kinds, bind);
     src.push_str(&cs_src);
     classes.extend(cs_classes);
     let src = (src.replace("$RSTREAM", rs)).replace("$WSTREAM", ws);
@@ -65,9 +65,13 @@ pub(super) fn transform_kinds(
 }
 
 /// The text stream classes the program reads.
-fn text_streams(ast: &Ast, kinds: Kinds) -> (String, Vec<Binding>) {
-    let enc = kinds.enc.then(|| Binding::of(ast, T_ENC));
-    let dec = kinds.dec.then(|| Binding::of(ast, T_DEC));
+fn text_streams(
+    ast: &Ast,
+    kinds: Kinds,
+    bind: &dyn Fn(&'static str) -> Binding,
+) -> (String, Vec<Binding>) {
+    let enc = kinds.enc.then(|| bind(T_ENC));
+    let dec = kinds.dec.then(|| bind(T_DEC));
     let mut src = String::new();
     if let Some(e) = &enc {
         src.push_str(&text::ENCODER_SRC.replace("$TES", e.class));
@@ -83,7 +87,10 @@ fn text_streams(ast: &Ast, kinds: Kinds) -> (String, Vec<Binding>) {
 /// The compression stream classes the program reads; each state size
 /// is the encoder's or the decoder's in the torajs-flate this compiler
 /// is built with, which is the one the runtime links.
-fn compression_streams(ast: &Ast, kinds: Kinds) -> (String, Vec<Binding>) {
+fn compression_streams(
+    kinds: Kinds,
+    bind: &dyn Fn(&'static str) -> Binding,
+) -> (String, Vec<Binding>) {
     let mut src = String::new();
     let mut classes = Vec::new();
     for (on, name, class_src, slot, size) in [
@@ -103,7 +110,7 @@ fn compression_streams(ast: &Ast, kinds: Kinds) -> (String, Vec<Binding>) {
         ),
     ] {
         if on {
-            let b = Binding::of(ast, name);
+            let b = bind(name);
             let s = class_src.replace(slot, b.class);
             src.push_str(&s.replace("$SIZE", &size.to_string()));
             classes.push(b);
