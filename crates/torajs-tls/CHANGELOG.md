@@ -278,7 +278,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   5246 §5), checked against the vectors of the IETF TLS mailing list
   and NIST's SP 800-135 TLS vectors; the extended master secret (RFC
   7627 §4), the key block (RFC 5246 §6.3) and the `Finished`
-  `verify_data` (RFC 5246 §7.4.9). Without the feature no TLS 1.2 code
+  `verify_data` (RFC 5246 §7.4.9); and TLS 1.2 record protection with
+  AES-GCM (RFC 5288) and ChaCha20-Poly1305 (RFC 7905). Without the
+  feature no TLS 1.2 code
   is built.
 
 ### Changed
