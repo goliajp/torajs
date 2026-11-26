@@ -4,7 +4,7 @@ use core::fmt;
 use core::iter;
 
 use super::{Credential, SigningKey};
-use crate::cipher_suite::CipherSuite;
+use crate::cipher_suite::{CipherSuite, all_tls13};
 use crate::error::Error;
 use crate::registry::NamedGroup;
 
@@ -139,13 +139,15 @@ impl<'a> ServerConfig<'a> {
         })
     }
 
-    /// The cipher suites the server accepts, most preferred first.
+    /// The cipher suites the server accepts, most preferred first: TLS
+    /// 1.3 suites only, since the server speaks TLS 1.3 alone.
     ///
     /// # Errors
     ///
-    /// [`Error::InvalidConfig`] for an empty list or a suite listed twice.
+    /// [`Error::InvalidConfig`] for an empty list, a suite listed twice,
+    /// or a TLS 1.2 suite.
     pub fn with_cipher_suites(self, suites: &'a [CipherSuite]) -> Result<Self, Error> {
-        if !nonempty_and_distinct(suites) {
+        if !nonempty_and_distinct(suites) || !all_tls13(suites) {
             return Err(Error::InvalidConfig);
         }
         Ok(ServerConfig {

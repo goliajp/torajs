@@ -43,7 +43,7 @@ pub(crate) enum KeyKind {
 /// The end-entity certificate's public key, copied out of the message so
 /// that `CertificateVerify` may arrive in a later record.
 pub(crate) struct PeerKey {
-    pub(super) kind: KeyKind,
+    pub(crate) kind: KeyKind,
     spki: [u8; MAX_SPKI_LEN],
     len: usize,
 }
@@ -72,7 +72,19 @@ pub(crate) fn read<'m>(
 ) -> Result<Option<PeerKey>, Error> {
     let mut entries = [&[][..]; 1 + MAX_INTERMEDIATES];
     let count = read_entries(message, request_context, &mut entries)?;
-    let Some((end_entity, intermediates)) = entries[..count].split_first() else {
+    check_entries(&entries[..count], min_rsa_bits, verify_chain)
+}
+
+/// Checks the certificates of a `Certificate` message, end entity first:
+/// the end-entity key against `min_rsa_bits`, then the chain with
+/// `verify_chain`; returns the end-entity key, `None` when there are no
+/// certificates.
+pub(crate) fn check_entries<'m>(
+    entries: &[&'m [u8]],
+    min_rsa_bits: u16,
+    verify_chain: impl FnOnce(&Cert<'m>, &[&'m [u8]]) -> Result<(), Rejection>,
+) -> Result<Option<PeerKey>, Error> {
+    let Some((end_entity, intermediates)) = entries.split_first() else {
         return Ok(None);
     };
     let leaf = Cert::parse(end_entity).map_err(Error::Certificate)?;

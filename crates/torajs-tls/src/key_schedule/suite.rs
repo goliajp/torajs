@@ -10,6 +10,7 @@ use super::HashAlgorithm;
 use crate::cipher_suite::{CipherSuite, HashId};
 use crate::error::Error;
 use crate::record::AeadAlgorithm;
+use crate::registry::ProtocolVersion;
 
 /// A cipher suite whose hash is `H`: the value
 /// [`ApplicationTrafficSecret::traffic_key`](super::ApplicationTrafficSecret::traffic_key)
@@ -63,10 +64,14 @@ impl<H: HashAlgorithm> Suite<H> {
     /// `suite` when its hash is `H`, `None` otherwise.
     #[must_use]
     pub const fn from_cipher_suite(suite: CipherSuite) -> Option<Self> {
-        if matches!(
-            (suite.hash_id(), H::ID),
-            (HashId::Sha256, HashId::Sha256) | (HashId::Sha384, HashId::Sha384)
-        ) {
+        // a TLS 1.2 suite shares a hash with a TLS 1.3 one, not the key
+        // schedule
+        if matches!(suite.version(), ProtocolVersion::Tls13)
+            && matches!(
+                (suite.hash_id(), H::ID),
+                (HashId::Sha256, HashId::Sha256) | (HashId::Sha384, HashId::Sha384)
+            )
+        {
             Some(Suite::new(suite))
         } else {
             None

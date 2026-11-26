@@ -6,12 +6,13 @@ use torajs_crypto::rand::EntropySource;
 use torajs_crypto::x25519;
 
 use super::key_share::{KeyShares, Share};
-use super::{ClientConfig, MAX_RECORD_SIZE_LIMIT, RANDOM_LEN, TLS12, TLS13, ext};
+use super::{ClientConfig, RANDOM_LEN, TLS12};
 use crate::cipher_suite::CipherSuite;
 use crate::codec::Writer;
 use crate::error::Error;
 use crate::record::{ContentType, HEADER_LEN, MAX_PLAINTEXT_LEN, RecordHeader};
 
+mod extensions;
 mod reply;
 
 /// `client_hello` (§4).
@@ -65,7 +66,9 @@ pub struct ClientHello<'a> {
     config: ClientConfig<'a>,
     random: [u8; RANDOM_LEN],
     session_id: [u8; RANDOM_LEN],
-    shares: KeyShares,
+    /// The private keys drawn for the key exchange; TLS 1.2 computes its
+    /// share from them once the server has named a curve.
+    pub(crate) shares: KeyShares,
     /// The key share of the first `ClientHello`.
     first: Share,
     retry: Option<Retry>,
@@ -216,85 +219,16 @@ impl<'a> ClientHello<'a> {
         w.put_u16(TLS12)?;
         w.put_bytes(&self.random)?;
         w.put_u8_prefixed(|w| w.put_bytes(self.legacy_session_id()))?;
+        let tls12 = self.config.tls12_offer().unwrap_or(&[]);
         w.put_u16_prefixed(|w| {
             self.config
                 .cipher_suites()
                 .iter()
+                .chain(tls12)
                 .try_for_each(|s| w.put_u16(s.code()))
         })?;
         // legacy_compression_methods: only "null"
         w.put_u8_prefixed(|w| w.put_u8(0))?;
         w.put_u16_prefixed(|w| self.extensions(w, changes))
     }
-
-    fn extensions(
-        &self,
-        w: &mut Writer<'_>,
-        changes: Option<&Changes<'_, '_>>,
-    ) -> Result<(), Error> {
-        if let Some(name) = self.config.server_name() {
-            extension(w, ext::SERVER_NAME, |w| {
-                // ServerNameList with one HostName (RFC 6066 §3)
-                w.put_u16_prefixed(|w| {
-                    w.put_u8(0)?;
-                    w.put_u16_prefixed(|w| w.put_bytes(name.as_str().as_bytes()))
-                })
-            })?;
-        }
-        extension(w, ext::SUPPORTED_GROUPS, |w| {
-            w.put_u16_prefixed(|w| {
-                self.config
-                    .groups()
-                    .iter()
-                    .try_for_each(|g| w.put_u16(g.code()))
-            })
-        })?;
-        let share = changes.and_then(|c| c.share).unwrap_or(&self.first);
-        extension(w, ext::KEY_SHARE, |w| {
-            w.put_u16_prefixed(|w| {
-                w.put_u16(share.group().code())?;
-                w.put_u16_prefixed(|w| w.put_bytes(share.public()))
-            })
-        })?;
-        extension(w, ext::SUPPORTED_VERSIONS, |w| {
-            w.put_u8_prefixed(|w| w.put_u16(TLS13))
-        })?;
-        extension(w, ext::SIGNATURE_ALGORITHMS, |w| {
-            w.put_u16_prefixed(|w| {
-                self.config
-                    .signature_schemes()
-                    .iter()
-                    .try_for_each(|s| w.put_u16(s.code()))
-            })
-        })?;
-        if let Some(cookie) = changes.and_then(|c| c.cookie) {
-            extension(w, ext::COOKIE, |w| {
-                w.put_u16_prefixed(|w| w.put_bytes(cookie))
-            })?;
-        }
-        extension(w, ext::RECORD_SIZE_LIMIT, |w| {
-            w.put_u16(MAX_RECORD_SIZE_LIMIT)
-        })?;
-        if !self.config.alpn().is_empty() {
-            extension(w, ext::ALPN, |w| {
-                w.put_u16_prefixed(|w| {
-                    self.config
-                        .alpn()
-                        .iter()
-                        .try_for_each(|p| w.put_u8_prefixed(|w| w.put_bytes(p)))
-                })
-            })?;
-        }
-        Ok(())
-    }
-}
-
-/// One `Extension`: its type and its data behind a two-byte length.
-fn extension(
-    w: &mut Writer<'_>,
-    extension_type: u16,
-    data: impl FnOnce(&mut Writer<'_>) -> Result<(), Error>,
-) -> Result<(), Error> {
-    w.put_u16(extension_type)?;
-    w.put_u16_prefixed(data)
 }

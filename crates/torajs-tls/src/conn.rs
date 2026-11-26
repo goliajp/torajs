@@ -10,9 +10,11 @@ mod buffers;
 pub(crate) mod cert_verify;
 pub(crate) mod certificate;
 mod key_update;
+mod protection;
 
 pub(crate) use buffers::{RecvBuf, SendBuf};
 pub(crate) use key_update::KeyUpdates;
+pub(crate) use protection::{Protect, Protection};
 
 use torajs_crypto::aead::TAG_LEN;
 
@@ -50,6 +52,16 @@ pub(crate) fn max_content(own: u16, peer_limit: Option<u16>) -> usize {
     peer.min(usize::from(own))
 }
 
+/// [`max_content`] for TLS 1.2, where the peer's `record_size_limit`
+/// bounds the content itself, at most 2^14 (RFC 8449 §4): no inner
+/// content type byte is taken off.
+pub(crate) fn max_content12(own: u16, peer_limit: Option<u16>) -> usize {
+    let peer = peer_limit.map_or(MAX_PLAINTEXT_LEN, |limit| {
+        usize::from(limit).min(MAX_PLAINTEXT_LEN)
+    });
+    peer.min(usize::from(own))
+}
+
 /// The endpoint's own `close_notify` (§6.1).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Closing {
@@ -69,11 +81,17 @@ pub(crate) const CCS_RECORD: [u8; 6] = [20, 3, 3, 0, 1, 1];
 /// sequence number, of which 2^64 - 1 is never used (§5.3). The last
 /// record under a key is the `KeyUpdate` that replaces it.
 pub(crate) fn key_worn_out(cipher: &RecordCipher, aead: AeadAlgorithm) -> bool {
+    worn_out_at(cipher.sequence_number(), aead)
+}
+
+/// [`key_worn_out`] for a key whose next record has sequence number
+/// `seq`.
+pub(crate) const fn worn_out_at(seq: u64, aead: AeadAlgorithm) -> bool {
     let limit = match aead {
         AeadAlgorithm::Aes128Gcm | AeadAlgorithm::Aes256Gcm => 1 << 24,
         AeadAlgorithm::ChaCha20Poly1305 => u64::MAX,
     };
-    cipher.sequence_number() >= limit - 1
+    seq >= limit - 1
 }
 
 /// The body of a handshake message of type `msg_type`.
@@ -91,7 +109,7 @@ pub(crate) fn message_body(message: &[u8], msg_type: u8) -> Result<&[u8], Error>
 /// have, every vector at its ceiling; `None` for `certificate`, whose
 /// syntax allows more than the 2^24 - 1 of the length field, and for
 /// any other type, which the handshake has refused by then.
-const fn max_body_len(msg_type: u8) -> Option<usize> {
+pub(crate) const fn max_body_len(msg_type: u8) -> Option<usize> {
     Some(match msg_type {
         // client_hello: legacy_version, random, legacy_session_id<0..32>,
         // cipher_suites<2..2^16-2>, legacy_compression_methods<1..2^8-1>,
@@ -137,6 +155,17 @@ pub(crate) fn check_partial_message(
     takes: impl FnOnce(u8) -> bool,
     room: usize,
 ) -> Result<(), Error> {
+    check_partial_message_with(pending, takes, max_body_len, room)
+}
+
+/// [`check_partial_message`] with the longest body of each type given by
+/// `max_body_len`, for a protocol version other than TLS 1.3.
+pub(crate) fn check_partial_message_with(
+    pending: &[u8],
+    takes: impl FnOnce(u8) -> bool,
+    max_body_len: fn(u8) -> Option<usize>,
+    room: usize,
+) -> Result<(), Error> {
     let &[msg_type, a, b, c, ..] = pending else {
         return Ok(());
     };
@@ -160,7 +189,13 @@ const HANDSHAKE_HEADER_LEN: usize = 4;
 /// header and, when `protected`, the inner content type and the tag.
 pub(crate) const fn message_room(buf_len: usize, protected: bool) -> usize {
     let overhead = if protected { 1 + TAG_LEN } else { 0 };
-    buf_len - HEADER_LEN - overhead
+    message_room_with(buf_len, HEADER_LEN + overhead)
+}
+
+/// [`message_room`] for records whose length exceeds their content by
+/// `overhead` bytes, the header included.
+pub(crate) const fn message_room_with(buf_len: usize, overhead: usize) -> usize {
+    buf_len - overhead
 }
 
 /// The error for a record that does not fit in the receive buffer after

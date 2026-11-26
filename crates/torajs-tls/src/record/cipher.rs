@@ -3,13 +3,13 @@
 use core::fmt;
 use core::ops::Range;
 
-use torajs_crypto::Aead;
 use torajs_crypto::aead::{NONCE_LEN, TAG_LEN};
 use torajs_crypto::chacha20poly1305::ChaCha20Poly1305;
 use torajs_crypto::cpu::CpuFeatures;
 use torajs_crypto::ct::zeroize::zeroize;
 use torajs_crypto::gcm::{Aes128Gcm, Aes256Gcm};
 
+use super::engine::{Engine, nonce};
 use super::header::check_fragment;
 use super::{ContentType, HEADER_LEN, MAX_INNER_LEN, MAX_PLAINTEXT_LEN, RecordHeader};
 use crate::error::Error;
@@ -36,12 +36,6 @@ impl Opened {
     }
 }
 
-enum Engine {
-    Aes128Gcm(Aes128Gcm),
-    Aes256Gcm(Aes256Gcm),
-    ChaCha20Poly1305(ChaCha20Poly1305),
-}
-
 /// The protection of one direction of a connection under one traffic key:
 /// the AEAD key, the IV and the record sequence number (§5.2, §5.3).
 ///
@@ -63,13 +57,8 @@ pub struct RecordCipher {
 
 impl fmt::Debug for RecordCipher {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        let aead = match self.engine {
-            Engine::Aes128Gcm(_) => "AES-128-GCM",
-            Engine::Aes256Gcm(_) => "AES-256-GCM",
-            Engine::ChaCha20Poly1305(_) => "ChaCha20-Poly1305",
-        };
         f.debug_struct("RecordCipher")
-            .field("aead", &aead)
+            .field("aead", &self.engine.name())
             .field("seq", &self.seq)
             .field("failed", &self.failed)
             .finish_non_exhaustive()
@@ -128,18 +117,7 @@ impl RecordCipher {
     /// The nonce of the next record: the IV XORed with the sequence
     /// number, big-endian and left-padded with zeros (§5.3).
     fn nonce(&self) -> Result<[u8; NONCE_LEN], Error> {
-        // 2^64 - 1 is never used, so the counter cannot wrap
-        if self.seq == u64::MAX {
-            return Err(Error::SequenceExhausted);
-        }
-        let mut nonce = self.iv;
-        for (n, s) in nonce[NONCE_LEN - 8..]
-            .iter_mut()
-            .zip(self.seq.to_be_bytes())
-        {
-            *n ^= s;
-        }
-        Ok(nonce)
+        nonce(&self.iv, self.seq)
     }
 
     /// Protects one record in place (`TLSCiphertext`, §5.2).
@@ -189,11 +167,7 @@ impl RecordCipher {
         let (inner, tag_out) = fragment.split_at_mut(inner_len);
         inner[content_len] = content_type.into();
         inner[content_len + 1..].fill(0);
-        let tag = match &self.engine {
-            Engine::Aes128Gcm(k) => k.seal(&nonce, head, inner),
-            Engine::Aes256Gcm(k) => k.seal(&nonce, head, inner),
-            Engine::ChaCha20Poly1305(k) => k.seal(&nonce, head, inner),
-        };
+        let tag = self.engine.seal(&nonce, head, inner);
         zeroize(&mut nonce);
         // a record is far below every AEAD length limit
         tag_out.copy_from_slice(&tag.map_err(|_| Error::MessageTooLong)?);
@@ -294,11 +268,7 @@ impl RecordCipher {
         fragment: &'r mut [u8],
     ) -> Option<&'r mut [u8]> {
         let (inner, tag) = fragment.split_last_chunk_mut::<TAG_LEN>()?;
-        let opened = match &self.engine {
-            Engine::Aes128Gcm(k) => k.open(nonce, head, inner, tag),
-            Engine::Aes256Gcm(k) => k.open(nonce, head, inner, tag),
-            Engine::ChaCha20Poly1305(k) => k.open(nonce, head, inner, tag),
-        };
+        let opened = self.engine.open(nonce, head, inner, tag);
         opened.ok().map(|()| inner)
     }
 }

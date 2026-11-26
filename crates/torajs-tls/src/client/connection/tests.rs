@@ -14,7 +14,7 @@ use super::state::{CCS_RECORD, Ccs, Link, State, Traffic};
 use super::{Connection, KeyUpdateRequest};
 use crate::alert::AlertDescription;
 use crate::client::ServerCertVerifier;
-use crate::conn::{RecvBuf, SendBuf};
+use crate::conn::{Protect, Protection, RecvBuf, SendBuf};
 use crate::error::Error;
 use crate::key_schedule::{ApplicationTrafficSecret, EarlySecret, MasterSecret, Suite};
 use crate::record::{ContentType, MIN_BUFFER_LEN, RecordCipher};
@@ -118,8 +118,8 @@ type Conn<'b> = Connection<'static, 'b, AcceptAll>;
 fn connected<'b>(recv: &'b mut [u8], send: &'b mut [u8]) -> Conn<'b> {
     let (client, server) = secrets();
     let mut link = Link::new(SendBuf::new(send), CPU, false);
-    link.rx = Some(cipher(&server));
-    link.tx = Some(cipher(&client));
+    link.rx = Some(Protection::Tls13(cipher(&server)));
+    link.tx = Some(Protection::Tls13(cipher(&client)));
     link.suite = Some(SUITE.cipher_suite());
     Connection {
         recv: RecvBuf::new(recv),
@@ -402,31 +402,6 @@ fn alerts_from_the_server_end_the_connection_without_an_answer() {
 }
 
 #[test]
-fn a_message_may_span_records_and_waits_for_unread_data() {
-    let (mut r, mut s) = buffers();
-    let mut c = connected(&mut r, &mut s);
-    let mut peer = Peer::new();
-    let ticket = [4, 0, 0, 14, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 1, 0x7e, 0, 0];
-    let mut bytes = peer.seal(APP, b"first");
-    bytes.extend(peer.seal(HS, &ticket[..6]));
-    bytes.extend(peer.seal(HS, &ticket[6..]));
-    bytes.extend(peer.seal(HS, &[24, 0, 0, 1, 0]));
-    // the records after the data wait for it to be read, a byte at a time
-    for b in &bytes {
-        feed(&mut c, &[*b]).unwrap();
-    }
-    assert_eq!(c.read_plain(), b"first");
-    c.read_ack(2).unwrap();
-    assert_eq!(c.read_plain(), b"rst");
-    assert_eq!(c.read_ack(4), Err(Error::InvalidCall));
-    c.read_ack(3).unwrap();
-    // the ticket was dropped and the KeyUpdate taken
-    peer.next_tx();
-    feed(&mut c, &peer.seal(APP, b"z")).unwrap();
-    assert_eq!(read_all(&mut c), b"z");
-}
-
-#[test]
 fn a_failed_connection_keeps_its_error() {
     let (mut r, mut s) = buffers();
     let mut c = connected(&mut r, &mut s);
@@ -438,3 +413,5 @@ fn a_failed_connection_keeps_its_error() {
 
 mod key_update;
 mod partial;
+#[cfg(feature = "tls12")]
+mod tls12;

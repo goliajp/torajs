@@ -2,14 +2,17 @@
 
 use core::fmt;
 
-use crate::error::Error;
+mod message;
+
+pub use message::Alert;
 
 macro_rules! alert_descriptions {
     ($($(#[$doc:meta])* $variant:ident = $code:literal, $name:literal;)*) => {
         /// The `AlertDescription` of an alert (RFC 8446 §6).
         ///
         /// Every value of a byte maps to exactly one description: the ones
-        /// RFC 8446 names get a variant of their own, any other value is
+        /// RFC 8446 names, and `no_renegotiation` of TLS 1.2 (RFC 5246
+        /// §7.2.2), get a variant of their own, any other value is
         /// kept in [`AlertDescription::Unknown`]. RFC 8446 §6 has unknown
         /// descriptions treated as error alerts.
         ///
@@ -32,7 +35,8 @@ macro_rules! alert_descriptions {
         #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
         pub enum AlertDescription {
             $($(#[$doc])* $variant,)*
-            /// A code RFC 8446 does not name.
+            /// A code neither RFC 8446 nor, for `no_renegotiation`, RFC 5246
+            /// names.
             Unknown(UnknownDescription),
         }
 
@@ -108,6 +112,9 @@ alert_descriptions! {
     InappropriateFallback = 86, "inappropriate_fallback";
     /// The user is cancelling the handshake.
     UserCanceled = 90, "user_canceled";
+    /// The sender will not renegotiate: TLS 1.2's warning answer to a
+    /// `HelloRequest` (RFC 5246 §7.2.2). RFC 8446 does not use it.
+    NoRenegotiation = 100, "no_renegotiation";
     /// A mandatory extension is missing.
     MissingExtension = 109, "missing_extension";
     /// An extension appeared in a message that must not carry it.
@@ -230,79 +237,5 @@ impl fmt::Display for AlertLevel {
             AlertLevel::Fatal => f.write_str("fatal"),
             AlertLevel::Unknown(unknown) => write!(f, "unknown({})", unknown.0),
         }
-    }
-}
-
-/// One alert message: a level and a description (RFC 8446 §6).
-///
-/// ```
-/// use torajs_tls::{Alert, AlertDescription, AlertLevel};
-///
-/// let alert = Alert::parse(&[0x02, 0x14])?;
-/// assert_eq!(alert.level(), AlertLevel::Fatal);
-/// assert_eq!(alert.description(), AlertDescription::BadRecordMac);
-/// assert_eq!(Alert::new(AlertLevel::Fatal, AlertDescription::BadRecordMac).encode(), [0x02, 0x14]);
-/// assert_eq!(alert.to_string(), "fatal bad_record_mac");
-/// # Ok::<(), torajs_tls::Error>(())
-/// ```
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub struct Alert {
-    level: AlertLevel,
-    description: AlertDescription,
-}
-
-impl Alert {
-    /// Length of an encoded alert in bytes.
-    pub const LEN: usize = 2;
-
-    /// An alert with the given level and description.
-    #[must_use]
-    pub const fn new(level: AlertLevel, description: AlertDescription) -> Self {
-        Alert { level, description }
-    }
-
-    /// A fatal alert, the level RFC 8446 §6.2 requires for every error
-    /// alert.
-    #[must_use]
-    pub const fn fatal(description: AlertDescription) -> Self {
-        Alert::new(AlertLevel::Fatal, description)
-    }
-
-    /// Reads the content of an alert record. A record carries exactly one
-    /// alert (RFC 8446 §5.1), so `content` must be two bytes long.
-    ///
-    /// # Errors
-    ///
-    /// [`Error::DecodeError`] when `content` is not exactly two bytes.
-    pub fn parse(content: &[u8]) -> Result<Self, Error> {
-        match content {
-            &[level, description] => Ok(Alert::new(level.into(), description.into())),
-            _ => Err(Error::DecodeError),
-        }
-    }
-
-    /// The two bytes of the alert, level first.
-    #[must_use]
-    pub fn encode(&self) -> [u8; Alert::LEN] {
-        [self.level.into(), self.description.into()]
-    }
-
-    /// The level.
-    #[must_use]
-    pub const fn level(&self) -> AlertLevel {
-        self.level
-    }
-
-    /// The description.
-    #[must_use]
-    pub const fn description(&self) -> AlertDescription {
-        self.description
-    }
-}
-
-impl fmt::Display for Alert {
-    /// The level and the description, as in `fatal bad_record_mac`.
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "{} {}", self.level, self.description)
     }
 }

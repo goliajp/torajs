@@ -1,6 +1,9 @@
 //! The error type shared by every module of the crate.
 
+mod alert;
 mod display;
+
+pub(crate) use alert::certificate_alert;
 
 use crate::alert::AlertDescription;
 
@@ -132,10 +135,13 @@ pub enum Error {
     /// server that authenticates with a certificate and accepts no
     /// pre-shared key needs (§9.2).
     MissingExtension,
-    /// The peer speaks TLS 1.2 or earlier only: a `ServerHello` without
-    /// `supported_versions`, or a `ClientHello` whose `supported_versions`
-    /// is missing or does not list TLS 1.3 (§4.2.1). This crate speaks
-    /// only TLS 1.3.
+    /// The peer speaks only a version this side does not: a `ServerHello`
+    /// without `supported_versions` when the client did not offer TLS 1.2
+    /// (it offers it only with the `tls12` feature and
+    /// [`ClientConfig::with_min_version`](crate::client::ClientConfig)),
+    /// a TLS 1.2 `ServerHello` whose `legacy_version` is not 0x0303, or a
+    /// `ClientHello` whose `supported_versions` is missing or does not
+    /// list TLS 1.3 (§4.2.1), since the server speaks only TLS 1.3.
     ProtocolVersion,
     /// A `ClientHello` that does not offer TLS 1.3 yet carries
     /// `TLS_FALLBACK_SCSV`: the client retried with a lower version than
@@ -145,6 +151,15 @@ pub enum Error {
     /// downgrade sentinel of §4.1.3: something between client and server
     /// removed TLS 1.3 from the offer.
     Downgrade,
+    /// A TLS 1.2 `ServerHello` without `extended_master_secret` (RFC
+    /// 7627). RFC 7627 §5.2 says a client SHOULD abort such a handshake;
+    /// this crate always does, as a policy, with the alert that section
+    /// names.
+    ExtendedMasterSecretRequired,
+    /// A TLS 1.2 `ServerHello` whose `renegotiation_info` is not the
+    /// empty `renegotiated_connection` of an initial handshake (RFC 5746
+    /// §3.4).
+    BadRenegotiationInfo,
     /// The peer's certificate does not parse, or the certificate verifier
     /// ([`ServerCertVerifier`](crate::client::ServerCertVerifier) or
     /// [`ClientCertVerifier`](crate::server::ClientCertVerifier)) refused
@@ -194,89 +209,4 @@ pub enum Error {
     /// [`write_plain`](crate::client::Connection::write_plain). The
     /// connection is left as it was.
     InvalidCall,
-}
-
-impl Error {
-    /// The alert to send to the peer for this error, if any.
-    ///
-    /// Errors caused by the caller ([`Error::MessageTooLong`],
-    /// [`Error::BufferTooSmall`], [`Error::HashMismatch`]) map to
-    /// `internal_error`, as does [`Error::SigningFailed`];
-    /// [`Error::HandshakeMessageTooLarge`], caused by the length of the
-    /// peer's message, maps to `illegal_parameter`;
-    /// [`Error::SequenceExhausted`] maps to `None`, and so do the errors
-    /// that come before any message is sent ([`Error::InvalidServerName`],
-    /// [`Error::InvalidConfig`], [`Error::EntropyFailed`]), an alert
-    /// received from the peer ([`Error::PeerAlert`], answered by no alert,
-    /// §6.2), and [`Error::InvalidCall`], which leaves the connection as it
-    /// was. When
-    /// [`RecordCipher::seal`](crate::record::RecordCipher::seal) refuses a
-    /// record with [`Error::UnexpectedContentType`] or
-    /// [`Error::EmptyFragment`], the caller broke the rule, and the alert
-    /// names the rule.
-    ///
-    /// [`Error::CertificateRejected`] maps to the alert it holds. For
-    /// [`Error::Certificate`]: `certificate_expired` for a
-    /// certificate outside its validity period, `unknown_ca` when no path
-    /// leads to a trust anchor, `unsupported_certificate` for an
-    /// algorithm, key, version, critical extension or key purpose the
-    /// verifier does not accept, `certificate_unknown` when path building
-    /// runs out of its budget or depth, and `bad_certificate` otherwise.
-    #[must_use]
-    pub const fn alert(&self) -> Option<AlertDescription> {
-        Some(match self {
-            Error::DecodeError => AlertDescription::DecodeError,
-            Error::UnexpectedContentType
-            | Error::MissingContentType
-            | Error::EmptyFragment
-            | Error::BadChangeCipherSpec => AlertDescription::UnexpectedMessage,
-            Error::RecordOverflow => AlertDescription::RecordOverflow,
-            Error::BadRecordMac => AlertDescription::BadRecordMac,
-            Error::BadFinished => AlertDescription::DecryptError,
-            Error::SequenceExhausted
-            | Error::InvalidServerName
-            | Error::InvalidConfig
-            | Error::EntropyFailed
-            | Error::PeerAlert(_)
-            | Error::InvalidCall => return None,
-            Error::MessageTooLong | Error::BufferTooSmall | Error::HashMismatch => {
-                AlertDescription::InternalError
-            }
-            Error::UnexpectedMessage => AlertDescription::UnexpectedMessage,
-            Error::IllegalParameter | Error::Downgrade | Error::HandshakeMessageTooLarge => {
-                AlertDescription::IllegalParameter
-            }
-            Error::UnsupportedExtension => AlertDescription::UnsupportedExtension,
-            Error::MissingExtension => AlertDescription::MissingExtension,
-            Error::ProtocolVersion => AlertDescription::ProtocolVersion,
-            Error::InappropriateFallback => AlertDescription::InappropriateFallback,
-            Error::Certificate(e) => certificate_alert(*e),
-            Error::CertificateRejected(alert) => *alert,
-            Error::UnsupportedCertificate => AlertDescription::UnsupportedCertificate,
-            Error::BadSignature => AlertDescription::DecryptError,
-            Error::CertificateRequired => AlertDescription::CertificateRequired,
-            Error::HandshakeFailure => AlertDescription::HandshakeFailure,
-            Error::NoApplicationProtocol => AlertDescription::NoApplicationProtocol,
-            Error::SigningFailed => AlertDescription::InternalError,
-        })
-    }
-}
-
-pub(crate) const fn certificate_alert(error: torajs_x509::Error) -> AlertDescription {
-    use torajs_x509::Error as X;
-    match error {
-        X::CertExpired | X::CertNotValidYet => AlertDescription::CertificateExpired,
-        X::UnknownIssuer => AlertDescription::UnknownCa,
-        X::UnsupportedSignatureAlgorithm
-        | X::UnsupportedPublicKey
-        | X::UnsupportedSignatureAlgorithmForPublicKey
-        | X::UnsupportedCertVersion
-        | X::UnsupportedCriticalExtension
-        | X::RequiredEkuNotFound => AlertDescription::UnsupportedCertificate,
-        X::MaximumPathDepthExceeded
-        | X::MaximumSignatureChecksExceeded
-        | X::MaximumPathBuildCallsExceeded
-        | X::MaximumNameConstraintComparisonsExceeded => AlertDescription::CertificateUnknown,
-        _ => AlertDescription::BadCertificate,
-    }
 }

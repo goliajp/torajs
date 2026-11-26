@@ -1,5 +1,5 @@
-//! Code points of the handshake: [`NamedGroup`] (§4.2.7) and
-//! [`SignatureScheme`] (§4.2.3).
+//! Code points of the handshake: [`NamedGroup`] (§4.2.7),
+//! [`SignatureScheme`] (§4.2.3) and [`ProtocolVersion`] (§4.2.1).
 
 use core::fmt;
 
@@ -121,6 +121,26 @@ code_points! {
         RsaPssRsaeSha384 = 0x0805, "rsa_pss_rsae_sha384";
         /// `rsa_pss_rsae_sha512`, 0x0806.
         RsaPssRsaeSha512 = 0x0806, "rsa_pss_rsae_sha512";
+    }
+}
+
+code_points! {
+    /// A protocol version (§4.2.1). A connection speaks TLS 1.3, or TLS
+    /// 1.2 when the `tls12` feature is on and the client offers it.
+    ///
+    /// ```
+    /// use torajs_tls::ProtocolVersion;
+    ///
+    /// assert_eq!(ProtocolVersion::Tls13.code(), 0x0304);
+    /// assert_eq!(ProtocolVersion::from_code(0x0303), Some(ProtocolVersion::Tls12));
+    /// assert_eq!(ProtocolVersion::Tls12.to_string(), "TLS 1.2");
+    /// assert_eq!(ProtocolVersion::from_code(0x0302), None); // TLS 1.1
+    /// ```
+    pub enum ProtocolVersion {
+        /// TLS 1.2 (RFC 5246), 0x0303.
+        Tls12 = 0x0303, "TLS 1.2";
+        /// TLS 1.3 (RFC 8446), 0x0304.
+        Tls13 = 0x0304, "TLS 1.3";
     }
 }
 

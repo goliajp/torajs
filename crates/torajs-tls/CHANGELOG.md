@@ -44,6 +44,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `Error::IllegalParameter`, `Error::MissingExtension` and
   `Error::ProtocolVersion` no longer say that the server sent the
   message, since a server reports them too.
+- The `Display` texts of `Error::ProtocolVersion` and
+  `Error::UnsupportedCertificate` no longer name TLS 1.3, since a TLS 1.2
+  connection reports them too.
+- `AlertDescription::from(100)` is `AlertDescription::NoRenegotiation`,
+  where it was `AlertDescription::Unknown(100)`.
 
 ### Added
 
@@ -273,6 +278,69 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   a `HelloRetryRequest` came first, and the server's
   `record_size_limit`, which the handshake settles and the caller could
   otherwise learn only by parsing the handshake records again.
+- A cargo feature `tls12`, off by default, that builds a TLS 1.2 client
+  beside TLS 1.3, starting with the TLS 1.2 pseudorandom function (RFC
+  5246 §5), checked against the vectors of the IETF TLS mailing list
+  and NIST's SP 800-135 TLS vectors; the extended master secret (RFC
+  7627 §4), the key block (RFC 5246 §6.3) and the `Finished`
+  `verify_data` (RFC 5246 §7.4.9); and TLS 1.2 record protection with
+  AES-GCM (RFC 5288) and ChaCha20-Poly1305 (RFC 7905). Without the
+  feature no TLS 1.2 code
+  is built.
+- `ProtocolVersion` (`Tls12`, `Tls13`) and `CipherSuite::version`; every
+  suite of a build without the `tls12` feature is TLS 1.3. With the
+  feature, the six TLS 1.2 ECDHE AEAD suites
+  (`EcdheEcdsaAes128GcmSha256`, `EcdheRsaAes128GcmSha256`,
+  `EcdheEcdsaChaCha20Poly1305Sha256`, `EcdheRsaChaCha20Poly1305Sha256`,
+  `EcdheEcdsaAes256GcmSha384`, `EcdheRsaAes256GcmSha384`) and
+  `CipherSuite::DEFAULT_TLS12`. `ClientConfig::with_cipher_suites` and
+  `ServerConfig::with_cipher_suites` refuse a TLS 1.2 suite with
+  `Error::InvalidConfig`, `key_schedule::Suite::from_cipher_suite` gives
+  `None` for one, and `ServerHelloMessage::parse` refuses a TLS 1.3
+  `ServerHello` or `HelloRetryRequest` naming one with
+  `Error::IllegalParameter`.
+- `Error::ExtendedMasterSecretRequired` and `Error::BadRenegotiationInfo`
+  (both `handshake_failure`), for a TLS 1.2 `ServerHello` without
+  `extended_master_secret` and one whose `renegotiation_info` is not
+  empty. RFC 7627 §5.2 says a client SHOULD abort without the extended
+  master secret; the crate always does, as a policy. The TLS 1.2
+  `ServerHello` reader behind the `tls12` feature checks the downgrade
+  sentinel before `legacy_version`, refuses an echo of the client's
+  session id, a suite or compression method not offered, extensions
+  that belong to TLS 1.3 or were never offered, and keeps no session id.
+  Its TLS 1.2 `Certificate` reader takes a key that fits the suite (RSA
+  for ECDHE_RSA, P-256 or P-384 for ECDHE_ECDSA, on a curve the client
+  offered, RFC 8422 §5.3) and checks the chain as TLS 1.3 does; a
+  `CertificateRequest` is checked and answered with an empty
+  `Certificate`. The `ServerKeyExchange` reader takes a named curve the client
+  offered and verifies the signature before the key is used, with any of
+  the eight signature schemes the client can offer: ECDSA with SHA-256
+  or SHA-384 on either curve, RSA-PSS and PKCS #1 v1.5 with SHA-256,
+  SHA-384 or SHA-512. The TLS 1.2 handshake state machine takes the server's
+  messages in order, ignores a `HelloRequest` during the handshake
+  without hashing it (32 at most), and writes the client's flight
+  (`ClientKeyExchange`, `ChangeCipherSpec`, `Finished`) in one piece.
+- With the `tls12` feature, `ClientConfig::with_min_version` and
+  `min_version`, `ClientConfig::with_tls12_cipher_suites` and
+  `tls12_cipher_suites`: a client configured with
+  `ProtocolVersion::Tls12` offers the TLS 1.2 suites after the TLS 1.3
+  ones, TLS 1.2 in `supported_versions`, and `renegotiation_info`,
+  `extended_master_secret` and `ec_point_formats` after ALPN, and its
+  `Connection` completes a TLS 1.2 handshake with a server that answers
+  without `supported_versions`. The default stays TLS 1.3, whose
+  `ClientHello` and behavior are unchanged with the feature on. On a TLS
+  1.2 connection `key_update` and `export_keying_material` return
+  `Error::InvalidCall`, and an AES-GCM key at its record limit makes the
+  client send `close_notify`, after which `write_plain` returns
+  `Error::SequenceExhausted`. Once a TLS 1.2 `ServerHello` is taken,
+  every record must carry version 0x0303 (`Error::ProtocolVersion`).
+- `client::Connection::protocol_version`: the version the server chose,
+  once its `ServerHello` is read.
+- `AlertDescription::NoRenegotiation` (100, RFC 5246 §7.2.2). A TLS 1.2
+  client connection answers a `HelloRequest` after the handshake with a
+  warning `no_renegotiation` and goes on, never renegotiating, and
+  answers the server's `close_notify` with its own at once, since TLS
+  1.2 has no half-closed connection (RFC 5246 §7.2.1).
 
 ### Changed
 

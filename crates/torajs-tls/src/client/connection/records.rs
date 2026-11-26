@@ -4,13 +4,17 @@
 use core::ops::Range;
 
 use super::handshake;
-use super::state::{Closing, Link, MAX_CCS_RECEIVED, State, key_worn_out};
+use super::state::{Closing, Link, MAX_CCS_RECEIVED, State};
 use crate::alert::{Alert, AlertDescription, AlertLevel};
 use crate::client::ServerCertVerifier;
+use crate::client::TLS12;
 use crate::codec::split_handshake_message;
-use crate::conn::{RecvBuf, check_partial_message, message_room, no_room};
+use crate::conn::{
+    Protect, RecvBuf, check_partial_message_with, message_room_with, no_room, worn_out_at,
+};
 use crate::error::Error;
 use crate::record::{ContentType, HEADER_LEN, RecordHeader};
+use crate::registry::ProtocolVersion;
 
 /// Processes the record at the start of the unprocessed bytes. `false`
 /// when there is nothing to process: no whole record yet, application
@@ -85,6 +89,14 @@ fn open(
     header: &RecordHeader,
     record_end: usize,
 ) -> Result<(ContentType, Range<usize>), Error> {
+    // once TLS 1.2 is settled every record carries its version (RFC 5246
+    // §6.2.1); TLS 1.3 ignores the field (§5.1)
+    let tls12 = link
+        .suite
+        .is_some_and(|s| s.version() == ProtocolVersion::Tls12);
+    if tls12 && header.legacy_version() != TLS12 {
+        return Err(Error::ProtocolVersion);
+    }
     let start = recv.start;
     match &mut link.rx {
         None => {
@@ -92,12 +104,8 @@ fn open(
             Ok((header.content_type(), start + HEADER_LEN..record_end))
         }
         Some(rx) => {
-            let opened = rx.open(&mut recv.buf[start..record_end])?;
-            let range = opened.range();
-            Ok((
-                opened.content_type(),
-                start + range.start..start + range.end,
-            ))
+            let (content_type, range) = rx.open(&mut recv.buf[start..record_end])?;
+            Ok((content_type, start + range.start..start + range.end))
         }
     }
 }
@@ -112,28 +120,42 @@ fn handshake_messages<'c, V: ServerCertVerifier>(
     while let Some((message, _)) = split_handshake_message(&recv.buf[..recv.hs]) {
         let len = message.len();
         // checked first, so that nothing is sent in answer to the message
-        if len != recv.hs && handshake::ends_record(state, message[0]) {
+        if len != recv.hs && handshake::ends_record(state, link, message) {
             return Err(Error::UnexpectedMessage);
         }
         handshake::read(state, link, message)?;
         recv.consume_handshake(len);
     }
-    let room = message_room(recv.buf.len(), link.rx.is_some());
-    check_partial_message(
+    let overhead = link.rx.as_ref().map_or(HEADER_LEN, Protect::overhead);
+    let room = message_room_with(recv.buf.len(), overhead);
+    check_partial_message_with(
         &recv.buf[..recv.hs],
         |msg_type| handshake::takes(state, msg_type),
+        state.max_body_len(),
         room,
     )
 }
 
 /// A dummy `change_cipher_spec` is dropped from the first `ClientHello`
 /// up to the server's `Finished`, 32 at most; any other is refused (§5).
-fn change_cipher_spec<V>(
-    state: &State<'_, V>,
+/// In a TLS 1.2 handshake the record switches the server's protection.
+fn change_cipher_spec<V: ServerCertVerifier>(
+    state: &mut State<'_, V>,
     link: &mut Link<'_, '_>,
     header: &RecordHeader,
     byte: u8,
 ) -> Result<(), Error> {
+    match state {
+        #[cfg(feature = "tls12")]
+        State::Flight12Sha256(flight) => {
+            return super::handshake12::change_cipher_spec(flight, link, header, byte);
+        }
+        #[cfg(feature = "tls12")]
+        State::Flight12Sha384(flight) => {
+            return super::handshake12::change_cipher_spec(flight, link, header, byte);
+        }
+        _ => {}
+    }
     if !state.is_handshaking() {
         return Err(Error::UnexpectedContentType);
     }
@@ -159,6 +181,11 @@ fn received_alert<V>(
     match alert.description() {
         AlertDescription::CloseNotify if state.is_traffic() => {
             link.peer_closed = true;
+            // TLS 1.2 has no half-closed connection: the client answers
+            // with its own close_notify at once (RFC 5246 §7.2.1)
+            if !state.has_key_update() && link.closing == Closing::Open {
+                link.closing = Closing::Due;
+            }
             Ok(())
         }
         AlertDescription::UserCanceled => Ok(()),
@@ -172,10 +199,10 @@ fn request_update_if_worn<V>(state: &State<'_, V>, link: &mut Link<'_, '_>) {
     let (Some(rx), Some(suite)) = (&link.rx, link.suite) else {
         return;
     };
-    if state.is_traffic()
+    if state.has_key_update()
         && link.closing == Closing::Open
         && !link.key_update.rx_requested
-        && key_worn_out(rx, suite.aead())
+        && worn_out_at(rx.sequence_number(), suite.aead())
     {
         link.key_update.ask(true);
     }
@@ -217,14 +244,22 @@ pub(super) fn flush<V>(state: &mut State<'_, V>, link: &mut Link<'_, '_>) -> Res
     {
         return Ok(());
     }
-    if link.closing == Closing::Due {
-        let alert = Alert::new(AlertLevel::Warning, AlertDescription::CloseNotify).encode();
-        if link
-            .send
-            .put(link.tx.as_mut(), ContentType::Alert, &alert)?
-        {
-            link.closing = Closing::Sent;
+    if link.tls12.no_renegotiation_due() {
+        if !put_warning(link, AlertDescription::NoRenegotiation)? {
+            return Ok(());
         }
+        link.tls12.set_no_renegotiation_due(false);
+    }
+    if link.closing == Closing::Due && put_warning(link, AlertDescription::CloseNotify)? {
+        link.closing = Closing::Sent;
     }
     Ok(())
+}
+
+/// Writes a warning alert under the client's key; `false` while it waits
+/// for room.
+#[inline]
+fn put_warning(link: &mut Link<'_, '_>, description: AlertDescription) -> Result<bool, Error> {
+    let alert = Alert::new(AlertLevel::Warning, description).encode();
+    link.send.put(link.tx.as_mut(), ContentType::Alert, &alert)
 }

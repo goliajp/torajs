@@ -1,14 +1,12 @@
 //! The sending side of a [`Connection`]: application data, `KeyUpdate`
 //! and `close_notify`.
 
-use torajs_crypto::aead::TAG_LEN;
-
 use super::Connection;
-use super::state::{Closing, key_worn_out};
+use super::state::Closing;
 use crate::client::ServerCertVerifier;
-use crate::conn;
+use crate::conn::{self, Protect};
 use crate::error::Error;
-use crate::record::{ContentType, HEADER_LEN};
+use crate::record::ContentType;
 
 /// The `request_update` field of a `KeyUpdate` (RFC 8446 §4.6.3): whether
 /// the peer is asked to update its own sending key in turn.
@@ -55,6 +53,11 @@ impl<V: ServerCertVerifier> Connection<'_, '_, V> {
     /// [`recv_ack`](Self::recv_ack) or [`read_ack`](Self::read_ack), and
     /// only waits for room in the send buffer.
     ///
+    /// On a TLS 1.2 connection, which has no `KeyUpdate`, an AES-GCM key at
+    /// that limit makes the client queue its `close_notify` instead and
+    /// offer no room; from then on the call fails with
+    /// [`Error::SequenceExhausted`] and the caller opens a new connection.
+    ///
     /// # Errors
     ///
     /// [`Error::InvalidCall`] before the handshake completes and after
@@ -83,28 +86,36 @@ impl<V: ServerCertVerifier> Connection<'_, '_, V> {
     /// }
     /// ```
     pub fn write_plain(&mut self) -> Result<&mut [u8], Error> {
-        self.check_writable()?;
-        self.link.offer = None;
+        self.check_failed()?;
         let worn = matches!(
             (&self.link.tx, self.link.suite),
-            (Some(tx), Some(suite)) if key_worn_out(tx, suite.aead())
+            (Some(tx), Some(suite)) if conn::worn_out_at(tx.sequence_number(), suite.aead())
         );
+        if worn && self.state.is_traffic() && !self.state.has_key_update() {
+            self.link.offer = None;
+            return self.worn_out();
+        }
+        self.check_writable()?;
+        self.link.offer = None;
         if worn {
             self.link.key_update.due.get_or_insert(false);
         }
         self.flush()?;
+        let Some(tx) = self.link.tx.as_ref() else {
+            return Err(Error::InvalidCall);
+        };
+        let (offset, overhead) = (tx.content_offset(), tx.overhead());
         let max = if self.link.key_update.due.is_some() {
             0
         } else {
             let room = self.link.send.room().len();
-            let overhead = HEADER_LEN + 1 + TAG_LEN;
             room.saturating_sub(overhead).min(self.link.max_content)
         };
         if max == 0 {
             return Ok(&mut []);
         }
         self.link.offer = Some(max);
-        Ok(&mut self.link.send.room()[HEADER_LEN..HEADER_LEN + max])
+        Ok(&mut self.link.send.room()[offset..offset + max])
     }
 
     /// Protects the first `len` bytes of the room
@@ -141,46 +152,13 @@ impl<V: ServerCertVerifier> Connection<'_, '_, V> {
         self.link.offer = None;
         let tx = self.link.tx.as_mut().ok_or(Error::InvalidCall)?;
         let record = self.link.send.room();
-        match tx.seal(ContentType::ApplicationData, record, len, 0) {
+        match tx.protect(ContentType::ApplicationData, record, len) {
             Ok(sealed) => {
                 self.link.send.commit(sealed);
                 Ok(())
             }
             Err(error) => Err(self.fail(error)),
         }
-    }
-
-    /// Caps the content of every record the client protects from now on,
-    /// handshake records and application data alike, at `len` bytes, as
-    /// OpenSSL's `SSL_set_max_send_fragment` and Node's
-    /// `tlsSocket.setMaxSendFragment` do. The server's `record_size_limit`
-    /// (RFC 8449) lowers it further, whether it comes before or after the
-    /// call. The unprotected `ClientHello`, and a second one after a
-    /// `HelloRetryRequest`, go out as one record each whatever the cap.
-    /// Without a call the cap is 2^14, the most a record holds (§5.1). Any
-    /// room [`write_plain`](Self::write_plain) offered is withdrawn.
-    ///
-    /// # Errors
-    ///
-    /// [`Error::InvalidConfig`] when `len` is below 512 or above 16 384,
-    /// which leaves the cap as it was.
-    ///
-    /// ```
-    /// use torajs_tls::Error;
-    /// use torajs_tls::client::{Connection, ServerCertVerifier};
-    ///
-    /// /// Keeps every record short enough for a link with a small MTU.
-    /// fn short_records<V: ServerCertVerifier>(conn: &mut Connection<'_, '_, V>) -> Result<(), Error> {
-    ///     assert_eq!(conn.set_max_send_fragment(256), Err(Error::InvalidConfig));
-    ///     conn.set_max_send_fragment(1024)
-    /// }
-    /// ```
-    pub fn set_max_send_fragment(&mut self, len: usize) -> Result<(), Error> {
-        self.link.max_send = conn::send_fragment(len)?;
-        self.link.max_content =
-            conn::max_content(self.link.max_send, self.link.peer_record_size_limit);
-        self.link.offer = None;
-        Ok(())
     }
 
     /// The records waiting to be sent to the network.
@@ -233,7 +211,8 @@ impl<V: ServerCertVerifier> Connection<'_, '_, V> {
     ///
     /// # Errors
     ///
-    /// As [`write_plain`](Self::write_plain).
+    /// As [`write_plain`](Self::write_plain); [`Error::InvalidCall`] also on
+    /// a TLS 1.2 connection, which has no `KeyUpdate`.
     ///
     /// ```
     /// use torajs_tls::Error;
@@ -247,6 +226,9 @@ impl<V: ServerCertVerifier> Connection<'_, '_, V> {
     /// ```
     pub fn key_update(&mut self, request: KeyUpdateRequest) -> Result<(), Error> {
         self.check_writable()?;
+        if !self.state.has_key_update() {
+            return Err(Error::InvalidCall);
+        }
         self.link.offer = None;
         self.link
             .key_update
@@ -285,5 +267,17 @@ impl<V: ServerCertVerifier> Connection<'_, '_, V> {
             self.link.closing = Closing::Due;
         }
         self.flush()
+    }
+
+    /// A TLS 1.2 key at its limit cannot be replaced: the client sends
+    /// `close_notify` and writes nothing more under it, so the caller opens
+    /// a new connection (RFC 5246 has no `KeyUpdate`).
+    fn worn_out(&mut self) -> Result<&mut [u8], Error> {
+        if self.link.closing != Closing::Open {
+            return Err(Error::SequenceExhausted);
+        }
+        self.link.closing = Closing::Due;
+        self.flush()?;
+        Ok(&mut [])
     }
 }

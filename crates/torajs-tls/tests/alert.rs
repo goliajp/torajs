@@ -5,7 +5,7 @@ use std::collections::HashSet;
 use torajs_tls::{Alert, AlertDescription, AlertLevel, Error};
 
 /// Every description RFC 8446 §6 names, with its code.
-const NAMED: [(u8, &str); 27] = [
+const NAMED: [(u8, &str); 28] = [
     (0, "close_notify"),
     (10, "unexpected_message"),
     (20, "bad_record_mac"),
@@ -26,6 +26,7 @@ const NAMED: [(u8, &str); 27] = [
     (80, "internal_error"),
     (86, "inappropriate_fallback"),
     (90, "user_canceled"),
+    (100, "no_renegotiation"),
     (109, "missing_extension"),
     (110, "unsupported_extension"),
     (112, "unrecognized_name"),

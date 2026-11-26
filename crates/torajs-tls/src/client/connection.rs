@@ -3,6 +3,16 @@
 
 mod accessors;
 mod handshake;
+#[cfg(feature = "tls12")]
+mod handshake12;
+#[cfg(not(feature = "tls12"))]
+#[path = "connection/handshake12_off.rs"]
+mod handshake12;
+#[cfg(feature = "tls12")]
+mod link12;
+#[cfg(not(feature = "tls12"))]
+#[path = "connection/link12_off.rs"]
+mod link12;
 mod outgoing;
 mod records;
 mod start;

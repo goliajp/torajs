@@ -4,31 +4,53 @@
 
 use core::mem;
 
+use super::handshake12;
 use super::state::{Closing, Hello, Link, State, Traffic};
 use crate::cipher_suite::HashId;
 use crate::client::flight::FINISHED;
 use crate::client::post_handshake::{self, KEY_UPDATE, NEW_SESSION_TICKET, PostHandshake};
 use crate::client::server_hello::SERVER_HELLO;
+use crate::client::server_hello::version::{Offered, sniff};
 use crate::client::{
     HelloRetryRequest, Progress, ServerCertVerifier, ServerCheck, ServerFlight, ServerHello,
     ServerHelloMessage,
 };
-use crate::conn;
+use crate::conn::{self, Protect, Protection};
 use crate::error::Error;
 use crate::key_schedule::HashAlgorithm;
 use crate::record::{ContentType, HEADER_LEN, MAX_PLAINTEXT_LEN, RecordHeader};
 
-/// Whether a message of `msg_type` must end its record, which the
-/// caller checks before the message takes effect: a key change follows
-/// it (§5.1), or, for a `HelloRetryRequest`, the server waits for the
-/// second `ClientHello`.
-pub(super) const fn ends_record<V>(state: &State<'_, V>, msg_type: u8) -> bool {
+/// Whether `message` must end its record, which the caller checks
+/// before the message takes effect: a key change follows it (§5.1), or,
+/// for a `HelloRetryRequest`, the server waits for the second
+/// `ClientHello`. A TLS 1.2 `ServerHello` changes no key, and the server's
+/// first flight may follow it in the same record (RFC 5246 §6.2.1).
+pub(super) fn ends_record<V>(state: &State<'_, V>, link: &Link<'_, '_>, message: &[u8]) -> bool {
+    let msg_type = message.first().copied().unwrap_or_default();
     match state {
-        State::Hello(_) => true,
+        State::Hello(_) => !takes_tls12(state, link, message),
         State::Flight256(_) | State::Flight384(_) => msg_type == FINISHED,
         State::Traffic256(_) | State::Traffic384(_) => msg_type == KEY_UPDATE,
+        #[cfg(feature = "tls12")]
+        State::Flight12Sha256(_) | State::Flight12Sha384(_) => {
+            crate::tls12::flight::ends_record(msg_type)
+        }
+        #[cfg(feature = "tls12")]
+        State::Traffic12 => false,
         State::Failed(_) => false,
     }
+}
+
+/// Whether the client takes `message` as a TLS 1.2 `ServerHello`: it
+/// offered TLS 1.2, no `HelloRetryRequest` came, and the message has no
+/// `supported_versions`; else the TLS 1.3 reader judges it.
+fn takes_tls12<V>(state: &State<'_, V>, link: &Link<'_, '_>, message: &[u8]) -> bool {
+    let State::Hello(hello) = state else {
+        return false;
+    };
+    hello.hello.config().tls12_offer().is_some()
+        && !link.hello_retried
+        && sniff(message) == Some(Offered::Tls12)
 }
 
 /// Whether the handshake takes a message of `msg_type` in `state`,
@@ -42,6 +64,12 @@ pub(super) fn takes<V: ServerCertVerifier>(state: &State<'_, V>, msg_type: u8) -
         State::Traffic256(_) | State::Traffic384(_) => {
             msg_type == NEW_SESSION_TICKET || msg_type == KEY_UPDATE
         }
+        #[cfg(feature = "tls12")]
+        State::Flight12Sha256(flight) => flight.takes(msg_type),
+        #[cfg(feature = "tls12")]
+        State::Flight12Sha384(flight) => flight.takes(msg_type),
+        #[cfg(feature = "tls12")]
+        State::Traffic12 => msg_type == crate::tls12::flight::HELLO_REQUEST,
         State::Failed(_) => true,
     }
 }
@@ -53,26 +81,7 @@ pub(super) fn read<'c, V: ServerCertVerifier>(
     message: &[u8],
 ) -> Result<(), Error> {
     if matches!(state, State::Hello(_)) {
-        let parsed = ServerHelloMessage::parse(message).map_err(|e| match e {
-            // after a HelloRetryRequest, a ServerHello without TLS 1.3 in
-            // supported_versions changed the version the request selected,
-            // an illegal_parameter (§4.1.4)
-            Error::ProtocolVersion | Error::Downgrade if link.hello_retried => {
-                Error::IllegalParameter
-            }
-            other => other,
-        })?;
-        return match parsed {
-            ServerHelloMessage::HelloRetryRequest(request) => {
-                let State::Hello(hello) = state else {
-                    return Err(Error::UnexpectedMessage);
-                };
-                retry(hello, link, &request, message)
-            }
-            ServerHelloMessage::ServerHello(server_hello) => {
-                agree(state, link, &server_hello, message)
-            }
-        };
+        return read_hello(state, link, message);
     }
     let next = match state {
         State::Hello(_) => return Err(Error::UnexpectedMessage),
@@ -81,6 +90,16 @@ pub(super) fn read<'c, V: ServerCertVerifier>(
         State::Traffic256(_) | State::Traffic384(_) => {
             return after_handshake(state, link, message);
         }
+        #[cfg(feature = "tls12")]
+        State::Flight12Sha256(flight) => {
+            handshake12::read(flight, link, message)?.then_some(State::Traffic12)
+        }
+        #[cfg(feature = "tls12")]
+        State::Flight12Sha384(flight) => {
+            handshake12::read(flight, link, message)?.then_some(State::Traffic12)
+        }
+        #[cfg(feature = "tls12")]
+        State::Traffic12 => return handshake12::hello_request(link, message),
         State::Failed(error) => return Err(*error),
     };
     // the server's Finished: its application traffic key follows
@@ -88,6 +107,33 @@ pub(super) fn read<'c, V: ServerCertVerifier>(
         *state = next;
     }
     Ok(())
+}
+
+/// Reads a TLS 1.2 `ServerHello`, or a TLS 1.3 one or a retry request.
+fn read_hello<'c, V: ServerCertVerifier>(
+    state: &mut State<'c, V>,
+    link: &mut Link<'c, '_>,
+    message: &[u8],
+) -> Result<(), Error> {
+    if takes_tls12(state, link, message) {
+        return handshake12::agree(state, link, message);
+    }
+    let parsed = ServerHelloMessage::parse(message).map_err(|e| match e {
+        // after a HelloRetryRequest, a ServerHello without TLS 1.3 in
+        // supported_versions changed the version the request selected,
+        // an illegal_parameter (§4.1.4)
+        Error::ProtocolVersion | Error::Downgrade if link.hello_retried => Error::IllegalParameter,
+        other => other,
+    })?;
+    match parsed {
+        ServerHelloMessage::HelloRetryRequest(request) => {
+            let State::Hello(hello) = state else {
+                return Err(Error::UnexpectedMessage);
+            };
+            retry(hello, link, &request, message)
+        }
+        ServerHelloMessage::ServerHello(server_hello) => agree(state, link, &server_hello, message),
+    }
 }
 
 /// Answers a `HelloRetryRequest` with the dummy `change_cipher_spec` when
@@ -163,8 +209,12 @@ pub(super) fn enter_flight<H: HashAlgorithm, V: ServerCertVerifier>(
     link: &mut Link<'_, '_>,
     flight: &ServerFlight<'_, H, V>,
 ) {
-    link.rx = Some(flight.server_traffic_key().record_cipher(link.cpu));
-    link.tx = Some(flight.client_traffic_key().record_cipher(link.cpu));
+    link.rx = Some(Protection::Tls13(
+        flight.server_traffic_key().record_cipher(link.cpu),
+    ));
+    link.tx = Some(Protection::Tls13(
+        flight.client_traffic_key().record_cipher(link.cpu),
+    ));
     link.suite = Some(flight.suite().cipher_suite());
     link.group = Some(flight.group);
     link.hello_retried = flight.hello_retried;
@@ -190,10 +240,10 @@ fn read_flight<'c, H: HashAlgorithm, V: ServerCertVerifier>(
     let record = link
         .send
         .room()
-        .get_mut(..HEADER_LEN + len + 1 + torajs_crypto::aead::TAG_LEN)
+        .get_mut(..tx.overhead() + len)
         .ok_or(Error::BufferTooSmall)?;
-    let done = flight.finish(&mut record[HEADER_LEN..])?;
-    let sealed = tx.seal(ContentType::Handshake, record, len, 0)?;
+    let done = flight.finish(&mut record[tx.content_offset()..])?;
+    let sealed = tx.protect(ContentType::Handshake, record, len)?;
     link.send.commit(sealed);
 
     link.alpn = done.alpn();
@@ -202,8 +252,12 @@ fn read_flight<'c, H: HashAlgorithm, V: ServerCertVerifier>(
     link.max_content = conn::max_content(link.max_send, done.record_size_limit());
     let suite = flight.suite();
     let (client, server, exporter) = done.into_connection_secrets();
-    link.rx = Some(server.traffic_key(suite).record_cipher(link.cpu));
-    link.tx = Some(client.traffic_key(suite).record_cipher(link.cpu));
+    link.rx = Some(Protection::Tls13(
+        server.traffic_key(suite).record_cipher(link.cpu),
+    ));
+    link.tx = Some(Protection::Tls13(
+        client.traffic_key(suite).record_cipher(link.cpu),
+    ));
     Ok(Some(Traffic {
         suite,
         client,

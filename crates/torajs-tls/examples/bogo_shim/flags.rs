@@ -5,87 +5,16 @@
 //! pass without exercising what the flag names.
 
 mod credential;
+mod fields;
 mod value;
 
 pub use credential::X509;
+pub use fields::Flags;
 use torajs_tls::{NamedGroup, SignatureScheme};
 use value::{alpn_list, ca_list, int, text};
 
 /// TLS 1.3 as the runner spells versions.
 pub const TLS13: u16 = 0x0304;
-
-/// What one shim run is asked to do.
-#[derive(Debug, Default)]
-pub struct Flags {
-    /// `-server`: the shim plays the server of the test.
-    pub server: bool,
-    /// The default credential of a server, and those added after it.
-    pub credential: X509,
-    pub credentials: Vec<X509>,
-    /// The credential the server must choose; -1 is the default one.
-    pub expect_selected_credential: Option<i64>,
-    /// `-select-alpn`: the one protocol a server speaks; also the
-    /// protocol it must have answered.
-    pub select_alpn: Option<Vec<u8>>,
-    /// `-reject-alpn`: the server refuses every protocol the client
-    /// lists.
-    pub reject_alpn: bool,
-    pub expect_server_name: Option<String>,
-    pub port: u16,
-    pub shim_id: u64,
-    pub ipv6: bool,
-    pub host_name: Option<String>,
-    pub alpn: Vec<Vec<u8>>,
-    pub expect_alpn: Option<Vec<u8>>,
-    pub expect_version: Option<u16>,
-    pub expect_cipher: Option<u16>,
-    pub verify_prefs: Vec<SignatureScheme>,
-    pub client_ca_list: Vec<Vec<u8>>,
-    pub expect_peer_verify_prefs: Vec<u16>,
-    /// `-curves`, in order: the groups offered, the first with the key
-    /// share.
-    pub groups: Vec<NamedGroup>,
-    pub shim_writes_first: bool,
-    pub shim_shuts_down: bool,
-    pub check_close_notify: bool,
-    pub async_io: bool,
-    pub key_update: bool,
-    pub key_update_before_read: bool,
-    pub read_size: usize,
-    /// `-max-send-fragment`: the cap on the content of the records sent.
-    pub max_send_fragment: Option<usize>,
-    /// `-verify-peer`: ask the peer for a certificate; a server lets a
-    /// client send none.
-    pub verify_peer: bool,
-    /// `-require-any-client-certificate`: a server refuses a client that
-    /// sends no certificate.
-    pub require_client_cert: bool,
-    pub verify_fail: bool,
-    /// `-use-custom-verify-callback`: BoringSSL's callback that replaces
-    /// the chain check, which refuses with another alert.
-    pub custom_verify: bool,
-    /// `-expect-peer-cert-file`: the PEM chain a server must have
-    /// received, end entity first.
-    pub expect_peer_cert_file: Option<String>,
-    pub expect_curve_id: Option<u16>,
-    pub expect_peer_signature: Option<u16>,
-    pub expect_cipher_aes: Option<u16>,
-    pub expect_cipher_no_aes: Option<u16>,
-    /// `Some(true)` for `-expect-hrr`, `Some(false)` for `-expect-no-hrr`.
-    pub expect_hrr: Option<bool>,
-    /// The length of keying material to export and send after the
-    /// handshake, with its label and context.
-    pub export_len: usize,
-    pub export_label: Vec<u8>,
-    pub export_context: Vec<u8>,
-}
-
-impl Flags {
-    /// Whether a server asks the client for a certificate.
-    pub fn client_auth(&self) -> bool {
-        self.verify_peer || self.require_client_cert
-    }
-}
 
 /// How the command line reads.
 #[derive(Debug)]
@@ -111,6 +40,7 @@ pub fn parse(args: &[Vec<u8>]) -> Parsed {
 fn parse_inner(args: &[Vec<u8>]) -> Result<Option<Flags>, Parsed> {
     let mut f = Flags {
         read_size: 512,
+        offer_tls12: cfg!(feature = "tls12"),
         ..Flags::default()
     };
     let mut trust_cert = false;
@@ -125,28 +55,7 @@ fn parse_inner(args: &[Vec<u8>]) -> Result<Option<Flags>, Parsed> {
                 .map(Vec::as_slice)
                 .ok_or_else(|| Parsed::Malformed(format!("{flag} needs a value")))
         };
-        match flag.as_str() {
-            "-host-name" | "-advertise-alpn" => {
-                client_only.get_or_insert_with(|| flag.clone());
-            }
-            "-cert-file"
-            | "-key-file"
-            | "-select-alpn"
-            | "-reject-alpn"
-            | "-decline-alpn"
-            | "-expect-server-name"
-            | "-require-any-client-certificate"
-            | "-use-client-ca-list"
-            | "-expect-peer-verify-pref"
-            | "-expect-peer-cert-file"
-            | "-server-preference"
-            | "-signing-prefs"
-            | "-new-x509-credential"
-            | "-expect-selected-credential" => {
-                server_only.get_or_insert_with(|| flag.clone());
-            }
-            _ => {}
-        }
+        note_side(&flag, &mut client_only, &mut server_only);
         match flag.as_str() {
             "-is-handshaker-supported" => return Ok(None),
             "-server" => f.server = true,
@@ -181,6 +90,11 @@ fn parse_inner(args: &[Vec<u8>]) -> Result<Option<Flags>, Parsed> {
             }
             "-expect-hrr" => f.expect_hrr = Some(true),
             "-expect-no-hrr" => f.expect_hrr = Some(false),
+            "-expect-extended-master-secret" => f.expect_ems = true,
+            // the client never renegotiates: a HelloRequest gets a warning
+            // no_renegotiation, which the runner drops, and the connection
+            // goes on as if it were ignored
+            "-renegotiate-ignore" => {}
             "-export-keying-material" => f.export_len = int(&flag, value()?)?,
             "-export-label" => f.export_label = value()?.to_vec(),
             "-export-context" => f.export_context = value()?.to_vec(),
@@ -190,16 +104,7 @@ fn parse_inner(args: &[Vec<u8>]) -> Result<Option<Flags>, Parsed> {
             // the connection has no handshake call, so there is no second
             // one to make
             "-no-op-extra-handshake" => {}
-            "-min-version" => {
-                if int::<u16>(&flag, value()?)? > TLS13 {
-                    return Err(unimplemented(&flag));
-                }
-            }
-            "-max-version" => {
-                if int::<u16>(&flag, value()?)? < TLS13 {
-                    return Err(unimplemented(&flag));
-                }
-            }
+            "-min-version" | "-max-version" => version(&mut f, &flag, value()?)?,
             "-verify-prefs" => {
                 let code = int(&flag, value()?)?;
                 let scheme =
@@ -222,8 +127,9 @@ fn parse_inner(args: &[Vec<u8>]) -> Result<Option<Flags>, Parsed> {
                 value()?;
                 trust_cert = true;
             }
+            "-no-tls12" => f.offer_tls12 = false,
             // versions this client never offers
-            "-no-tls12" | "-no-tls11" | "-no-tls1" => {}
+            "-no-tls11" | "-no-tls1" => {}
             // this client keeps no session, so it expects none
             "-expect-no-session" => {}
             // the connection has no handshake call of its own: receiving
@@ -256,6 +162,12 @@ fn parse_inner(args: &[Vec<u8>]) -> Result<Option<Flags>, Parsed> {
             // in its own order, and its group in its own order among those
             // the client sent a key share for
             "-server-preference" => {}
+            // the client never renegotiates, so it can only count none
+            "-expect-total-renegotiations" => {
+                if int::<u32>(&flag, value()?)? != 0 {
+                    return Err(unimplemented(&flag));
+                }
+            }
             "-resume-count" => {
                 if int::<u32>(&flag, value()?)? != 0 {
                     return Err(unimplemented(&flag));
@@ -264,6 +176,43 @@ fn parse_inner(args: &[Vec<u8>]) -> Result<Option<Flags>, Parsed> {
             _ => return Err(unimplemented(&flag)),
         }
     }
+    check(&mut f, trust_cert, client_only, server_only)?;
+    Ok(Some(f))
+}
+
+/// Notes the first flag seen that means something on one side only.
+fn note_side(flag: &str, client_only: &mut Option<String>, server_only: &mut Option<String>) {
+    match flag {
+        "-host-name" | "-advertise-alpn" => {
+            client_only.get_or_insert_with(|| flag.to_owned());
+        }
+        "-cert-file"
+        | "-key-file"
+        | "-select-alpn"
+        | "-reject-alpn"
+        | "-decline-alpn"
+        | "-expect-server-name"
+        | "-require-any-client-certificate"
+        | "-use-client-ca-list"
+        | "-expect-peer-verify-pref"
+        | "-expect-peer-cert-file"
+        | "-server-preference"
+        | "-signing-prefs"
+        | "-new-x509-credential"
+        | "-expect-selected-credential" => {
+            server_only.get_or_insert_with(|| flag.to_owned());
+        }
+        _ => {}
+    }
+}
+
+/// The checks of the whole command line, once every flag is read.
+fn check(
+    f: &mut Flags,
+    trust_cert: bool,
+    client_only: Option<String>,
+    server_only: Option<String>,
+) -> Result<(), Parsed> {
     // a flag that acts on the other side only would be read and then
     // ignored: a client given a credential, a server given a client's
     // verification settings
@@ -280,7 +229,7 @@ fn parse_inner(args: &[Vec<u8>]) -> Result<Option<Flags>, Parsed> {
     if f.reject_alpn && f.select_alpn.is_some() {
         return Err(unimplemented("-reject-alpn"));
     }
-    credential::finish(&mut f)?;
+    credential::finish(f)?;
     // a peer verified against the given anchor could be refused for not
     // chaining to it, which a verifier accepting every chain never checks
     // a server reads the anchor and drops it: BoringSSL's test callbacks
@@ -299,7 +248,25 @@ fn parse_inner(args: &[Vec<u8>]) -> Result<Option<Flags>, Parsed> {
     if f.read_size == 0 {
         return Err(Parsed::Malformed("-read-size 0".into()));
     }
-    Ok(Some(f))
+    Ok(())
+}
+
+/// `-min-version` and `-max-version`: a client offers TLS 1.2 at most
+/// down to, and TLS 1.3 always, so a ceiling below TLS 1.3 cannot be
+/// honored, since a ClientHello that offers TLS 1.2 also offers TLS 1.3.
+fn version(f: &mut Flags, flag: &str, value: &[u8]) -> Result<(), Parsed> {
+    let version = int::<u16>(flag, value)?;
+    match flag {
+        "-min-version" if version > TLS13 => Err(unimplemented(flag)),
+        "-min-version" => {
+            if version == TLS13 {
+                f.offer_tls12 = false;
+            }
+            Ok(())
+        }
+        _ if version < TLS13 => Err(unimplemented(flag)),
+        _ => Ok(()),
+    }
 }
 
 fn unimplemented(flag: &str) -> Parsed {

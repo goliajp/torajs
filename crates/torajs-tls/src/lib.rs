@@ -1,4 +1,5 @@
-//! TLS 1.3 (RFC 8446) for `no_std` targets, without I/O.
+//! TLS 1.3 (RFC 8446) for `no_std` targets, without I/O; with the `tls12`
+//! feature, a TLS 1.2 (RFC 5246) client as well.
 //!
 //! The crate reads and writes bytes in buffers the caller owns; it never
 //! opens a socket, reads a clock, draws random numbers or detects CPU
@@ -19,13 +20,19 @@
 //! | [`key_schedule`] | the key schedule: early, handshake and master secrets, traffic secrets and their keys and IVs for a [`key_schedule::Suite`] of the same hash, `Finished` keys and the `KeyUpdate` generation step (§4.4.4, §7.1–§7.3), over SHA-256 or SHA-384, and the running [`key_schedule::Transcript`] hash (§4.4.1) |
 //! | [`client`] | what a client offers ([`client::ClientConfig`], [`client::DnsName`]), its [`client::ClientHello`] (§4.1.2), the server's reply ([`client::ServerHelloMessage`]: a [`client::ServerHello`] or a [`client::HelloRetryRequest`], §4.1.3, §4.1.4), the second `ClientHello`, the (EC)DHE [`client::SharedSecret`] in X25519, P-256 or P-384, and [`client::ServerFlight`], which reads and checks the server's encrypted flight (§4.3, §4.4) as a [`client::ServerCheck`] (a [`client::ServerCertVerifier`], a name and a time) says, and writes the client's `Finished`, leaving the client [`client::Established`]; and [`client::Connection`], which drives all of it over two caller buffers (the receive buffer best of [`client::RECOMMENDED_BUFFER_LEN`] bytes) and carries application data, `KeyUpdate` and `close_notify` (§4.6, §5, §6) |
 //! | [`server`] | what a server signs with ([`server::SigningKey`], from PKCS #8) and accepts ([`server::ServerConfig`]), how it authenticates a client by its certificate ([`server::ClientCheck`]: a [`server::ClientCertVerifier`], a time, the required or the optional mode and the signature schemes, §4.3.2, §4.4.2), and [`server::Connection`], which reads the `ClientHello`, answers with a `HelloRetryRequest` or the server's flight, checks the client's `Certificate` and `CertificateVerify` when it asked for them and the client's `Finished`, and carries the connection on, over two caller buffers of [`server::RECOMMENDED_BUFFER_LEN`] bytes |
-//! | [`CipherSuite`], [`NamedGroup`], [`SignatureScheme`] | the cipher suites (§B.4), key exchange groups (§4.2.7) and signature schemes (§4.2.3) this crate implements, and their code points |
+//! | [`CipherSuite`], [`NamedGroup`], [`SignatureScheme`], [`ProtocolVersion`] | the cipher suites (§B.4), key exchange groups (§4.2.7), signature schemes (§4.2.3) and protocol versions this crate implements, and their code points |
 //! | [`Alert`], [`AlertDescription`], [`AlertLevel`], [`UnknownDescription`], [`UnknownLevel`] | alert messages (§6) |
 //! | [`Error`] | why an operation failed, and with [`Error::alert`] the alert to send for it |
 //! | [`Rejection`] | why a certificate verifier refuses the peer's chain: an X.509 error, or an alert the verifier names |
 //! | [`MIN_BUFFER_LEN`] | the size of a buffer that holds any record a peer may send |
 //! | [`torajs_crypto`] | the cryptography crate whose types this crate's API takes ([`torajs_crypto::cpu::CpuFeatures`], [`torajs_crypto::rand::EntropySource`], the hashes behind [`key_schedule::HashAlgorithm`]), re-exported so that callers use the same version |
 //! | [`torajs_x509`] | the certificate crate whose types this crate's API takes ([`torajs_x509::ServerName`], [`torajs_x509::UnixTime`], [`torajs_x509::Cert`], [`torajs_x509::Error`]), re-exported so that callers use the same version |
+//!
+//! With the `tls12` feature, off by default, a client configured with
+//! [`ClientConfig::with_min_version`](client::ClientConfig) offers TLS 1.2
+//! too: ECDHE with ECDSA or RSA signatures, AES-GCM or ChaCha20-Poly1305,
+//! the extended master secret required (RFC 7627), no renegotiation and
+//! no session resumption. Without the feature no TLS 1.2 code is built.
 //!
 //! # Example
 //!
@@ -61,12 +68,14 @@ pub mod record;
 mod registry;
 mod rejection;
 pub mod server;
+#[cfg(feature = "tls12")]
+mod tls12;
 
 pub use alert::{Alert, AlertDescription, AlertLevel, UnknownDescription, UnknownLevel};
 pub use cipher_suite::CipherSuite;
 pub use error::Error;
 pub use record::MIN_BUFFER_LEN;
-pub use registry::{NamedGroup, SignatureScheme};
+pub use registry::{NamedGroup, ProtocolVersion, SignatureScheme};
 pub use rejection::Rejection;
 pub use torajs_crypto;
 pub use torajs_x509;

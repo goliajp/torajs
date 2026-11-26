@@ -1,6 +1,7 @@
 //! Messages after the handshake whose header has come and whose body has
 //! not: a type the client does not take is refused at once, as it is
-//! once whole, and a message past the receive buffer at its header.
+//! once whole, and a message past the receive buffer at its header; a
+//! message taken may span records, which wait behind unread data.
 
 extern crate std;
 
@@ -69,4 +70,29 @@ fn a_ticket_past_the_receive_buffer_is_refused_at_its_header() {
             Error::HandshakeMessageTooLarge,
         );
     }
+}
+
+#[test]
+fn a_message_may_span_records_and_waits_for_unread_data() {
+    let (mut r, mut s) = buffers();
+    let mut c = connected(&mut r, &mut s);
+    let mut peer = Peer::new();
+    let ticket = [4, 0, 0, 14, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 1, 0x7e, 0, 0];
+    let mut bytes = peer.seal(APP, b"first");
+    bytes.extend(peer.seal(HS, &ticket[..6]));
+    bytes.extend(peer.seal(HS, &ticket[6..]));
+    bytes.extend(peer.seal(HS, &[24, 0, 0, 1, 0]));
+    // the records after the data wait for it to be read, a byte at a time
+    for b in &bytes {
+        feed(&mut c, &[*b]).unwrap();
+    }
+    assert_eq!(c.read_plain(), b"first");
+    c.read_ack(2).unwrap();
+    assert_eq!(c.read_plain(), b"rst");
+    assert_eq!(c.read_ack(4), Err(Error::InvalidCall));
+    c.read_ack(3).unwrap();
+    // the ticket was dropped and the KeyUpdate taken
+    peer.next_tx();
+    feed(&mut c, &peer.seal(APP, b"z")).unwrap();
+    assert_eq!(read_all(&mut c), b"z");
 }

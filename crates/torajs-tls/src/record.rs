@@ -28,7 +28,10 @@
 //! ```
 
 mod cipher;
+mod engine;
 mod header;
+#[cfg(feature = "tls12")]
+pub(crate) mod tls12;
 
 pub use cipher::{Opened, RecordCipher};
 pub use header::{ContentType, RecordHeader};

@@ -5,12 +5,13 @@ use torajs_crypto::cpu::CpuFeatures;
 use torajs_crypto::sha2::{Sha256, Sha384};
 use torajs_x509::{ServerName, UnixTime};
 
-pub(super) use crate::conn::{CCS_RECORD, Closing, key_worn_out};
+pub(super) use crate::conn::{CCS_RECORD, Closing};
 
+use super::link12::Link12;
 use crate::alert::AlertDescription;
 use crate::cipher_suite::CipherSuite;
 use crate::client::{ClientHello, ServerFlight};
-use crate::conn::{DEFAULT_SEND_FRAGMENT, KeyUpdates, SendBuf};
+use crate::conn::{DEFAULT_SEND_FRAGMENT, KeyUpdates, Protection, SendBuf};
 use crate::error::Error;
 use crate::key_schedule::{
     ApplicationTrafficSecret, HashAlgorithm, Secret, Suite, Transcript, export_keying_material,
@@ -35,6 +36,16 @@ pub(super) enum State<'c, V> {
     Traffic256(Traffic<Sha256>),
     /// The handshake is complete, under SHA-384.
     Traffic384(Traffic<Sha384>),
+    /// The TLS 1.2 handshake after the `ServerHello`, under SHA-256.
+    #[cfg(feature = "tls12")]
+    Flight12Sha256(crate::tls12::flight::Flight12<'c, Sha256, V>),
+    /// The TLS 1.2 handshake after the `ServerHello`, under SHA-384.
+    #[cfg(feature = "tls12")]
+    Flight12Sha384(crate::tls12::flight::Flight12<'c, Sha384, V>),
+    /// The TLS 1.2 handshake is complete; the record keys are in the
+    /// link and no secret is kept.
+    #[cfg(feature = "tls12")]
+    Traffic12,
     /// The connection failed; nothing more is read or written but the
     /// alert for the error.
     Failed(Error),
@@ -46,29 +57,56 @@ impl<V> State<'_, V> {
             State::Hello(_) => "Hello",
             State::Flight256(_) | State::Flight384(_) => "Flight",
             State::Traffic256(_) | State::Traffic384(_) => "Traffic",
+            #[cfg(feature = "tls12")]
+            State::Flight12Sha256(_) | State::Flight12Sha384(_) => "Flight",
+            #[cfg(feature = "tls12")]
+            State::Traffic12 => "Traffic",
             State::Failed(_) => "Failed",
         }
     }
 
     pub(super) const fn is_traffic(&self) -> bool {
+        match self {
+            State::Traffic256(_) | State::Traffic384(_) => true,
+            #[cfg(feature = "tls12")]
+            State::Traffic12 => true,
+            _ => false,
+        }
+    }
+
+    /// Before the server's `Finished`.
+    pub(super) const fn is_handshaking(&self) -> bool {
+        match self {
+            State::Hello(_) | State::Flight256(_) | State::Flight384(_) => true,
+            #[cfg(feature = "tls12")]
+            State::Flight12Sha256(_) | State::Flight12Sha384(_) => true,
+            _ => false,
+        }
+    }
+
+    /// Once the handshake is complete, whether the keys can be replaced
+    /// with `KeyUpdate`, which TLS 1.2 does not have.
+    pub(super) const fn has_key_update(&self) -> bool {
         matches!(self, State::Traffic256(_) | State::Traffic384(_))
     }
 
-    /// Before the server's `Finished`: when a dummy `change_cipher_spec`
-    /// may arrive (§5).
-    pub(super) const fn is_handshaking(&self) -> bool {
-        matches!(
-            self,
-            State::Hello(_) | State::Flight256(_) | State::Flight384(_)
-        )
+    /// The longest body the handshake lets a message of each type have.
+    pub(super) const fn max_body_len(&self) -> fn(u8) -> Option<usize> {
+        match self {
+            #[cfg(feature = "tls12")]
+            State::Flight12Sha256(_) | State::Flight12Sha384(_) | State::Traffic12 => {
+                crate::tls12::max_body_len
+            }
+            _ => crate::conn::max_body_len,
+        }
     }
 
     /// The next generation of the client's application traffic key
     /// (§4.6.3, §7.2); the current secret is wiped.
-    pub(super) fn next_client_key(&mut self, cpu: CpuFeatures) -> Option<RecordCipher> {
+    pub(super) fn next_client_key(&mut self, cpu: CpuFeatures) -> Option<Protection> {
         match self {
-            State::Traffic256(t) => Some(t.next(true, cpu)),
-            State::Traffic384(t) => Some(t.next(true, cpu)),
+            State::Traffic256(t) => Some(Protection::Tls13(t.next(true, cpu))),
+            State::Traffic384(t) => Some(Protection::Tls13(t.next(true, cpu))),
             _ => None,
         }
     }
@@ -84,10 +122,10 @@ impl<V> State<'_, V> {
     }
 
     /// The next generation of the server's application traffic key.
-    pub(super) fn next_server_key(&mut self, cpu: CpuFeatures) -> Option<RecordCipher> {
+    pub(super) fn next_server_key(&mut self, cpu: CpuFeatures) -> Option<Protection> {
         match self {
-            State::Traffic256(t) => Some(t.next(false, cpu)),
-            State::Traffic384(t) => Some(t.next(false, cpu)),
+            State::Traffic256(t) => Some(Protection::Tls13(t.next(false, cpu))),
+            State::Traffic384(t) => Some(Protection::Tls13(t.next(false, cpu))),
             _ => None,
         }
     }
@@ -147,8 +185,8 @@ pub(super) enum Ccs {
 /// directions, and what was settled or is still to be sent.
 pub(super) struct Link<'c, 'b> {
     pub(super) send: SendBuf<'b>,
-    pub(super) rx: Option<RecordCipher>,
-    pub(super) tx: Option<RecordCipher>,
+    pub(super) rx: Option<Protection>,
+    pub(super) tx: Option<Protection>,
     pub(super) cpu: CpuFeatures,
     pub(super) ccs: Ccs,
     /// How many dummy `change_cipher_spec` records came in, at most
@@ -172,6 +210,8 @@ pub(super) struct Link<'c, 'b> {
     /// the server for one.
     pub(super) key_update: KeyUpdates,
     pub(super) peer_closed: bool,
+    /// What TLS 1.2 adds: nothing, and no bytes, without the feature.
+    pub(super) tls12: Link12,
     pub(super) closing: Closing,
     /// The alert for the error that failed the connection, not sent yet.
     pub(super) alert_due: Option<AlertDescription>,
@@ -198,6 +238,7 @@ impl<'b> Link<'_, 'b> {
             max_content: MAX_PLAINTEXT_LEN,
             key_update: KeyUpdates::new(),
             peer_closed: false,
+            tls12: Link12::new(),
             closing: Closing::Open,
             alert_due: None,
             offer: None,
