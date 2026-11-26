@@ -15,7 +15,8 @@ pub(crate) struct PreReserveState {
     /// fast-path slot write. Loop-invariant: the reserve guarantees no
     /// grow (which would swap the buffer), and the pattern detector
     /// excludes any body that could shift/unshift the array. None on a
-    /// guarded loop, whose appends read it off the header.
+    /// guarded loop, and on a walk whose reserve may grow between
+    /// appends; their appends read it off the header.
     pub(crate) slot0: Option<ValueId>,
     /// Local alloca'd i64 holding the running length. Initialized
     /// to the array's len at loop entry; bumped per push; written

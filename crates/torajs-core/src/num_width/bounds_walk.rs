@@ -129,6 +129,7 @@ impl Analysis<'_> {
                 types,
                 i: &p.i,
                 xs: &p.xs,
+                grows: true,
             };
             census.stmt_inert(&cx, s)
         });

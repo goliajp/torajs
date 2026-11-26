@@ -23,8 +23,11 @@
 
 use crate::ast::{Expr, ExprId};
 use crate::ssa::{InstKind, Operand, Type};
-use crate::ssa_lower::{ARR_LEN_OFF, LowerCtx, intern_arr_layout};
+use crate::ssa_lower::{LowerCtx, intern_arr_layout};
 use crate::ssa_lower_call_array_from_loop::emit_map_loop;
+
+mod copy;
+pub(crate) use copy::copy_array_from;
 
 /// Try to lower `Array.from(...)`. Returns `Some` when dispatched.
 pub(crate) fn try_lower(
@@ -90,9 +93,9 @@ pub(crate) fn try_lower(
     crate::ssa_lower_nullable_guard::emit_undef_cell_guard(ctx, args[0], &arg_op);
     let arg_ty = ctx.operand_ty(&arg_op);
     // the walk reads a copy taken before it starts; a mapping function
-    // that may shorten the source ends the walk at the source's length
-    // now (§23.1.2.1 iterates the array itself), so the source is held
-    // and asked at every step
+    // that may change the source's length moves the walk's end with it
+    // (§23.1.2.1 iterates the array itself), so the source is held and
+    // asked at every step
     let live = (args.len() >= 2
         && !spread
         && matches!(arg_ty, Type::Arr(_))
@@ -206,59 +209,7 @@ fn materialize_src(
         return ctx.emit_arr_from_string(arg_op, -1).0;
     }
     if let Type::Arr(arr_id) = arg_ty {
-        // S132 — `Array.from(<typed Array<T>>)` shallow copy. Same deep-
-        // clone pattern as Object.values's Arr arm (arr_slice(0, len) +
-        // per-element rc_inc for refcounted elem types). Bun spec
-        // §23.1.2.1.
-        let len = ctx.f.append_inst(
-            ctx.cur_block,
-            InstKind::Load(Type::I64, arg_op, ARR_LEN_OFF),
-            Type::I64,
-            None,
-        );
-        let out_id = ctx.copied_arr_layout(arr_id);
-        let elem_ty = ctx.arr_layouts[arr_id.0 as usize];
-        if elem_ty == Type::Any {
-            // A boxed-element source can hold holes and accessor
-            // indices; §23.1.2.1 iterates it, so each index is a [[Get]]
-            // (a hole reads undefined, a getter runs) — the flag-aware
-            // copy does that and takes its own stake per slot.
-            let cloned = ctx.f.append_inst(
-                ctx.cur_block,
-                InstKind::Call(
-                    ctx.intrinsics.arr_any_slice,
-                    vec![arg_op, Operand::ConstI64(0), Operand::Value(len)],
-                ),
-                Type::Arr(out_id),
-                None,
-            );
-            ctx.emit_throw_check_owned(None, Operand::Value(cloned), Type::Arr(out_id));
-            return Operand::Value(cloned);
-        }
-        let fill = crate::ssa_lower_str_arr_inplace::hole_fill_for(ctx, elem_ty);
-        let cloned = ctx.f.append_inst(
-            ctx.cur_block,
-            InstKind::Call(ctx.intrinsics.arr_copy_get, vec![arg_op, fill]),
-            // A copy out of an `Arr<Substr>` is `Arr<Str>` (views do
-            // not leave their split block — rotation 468).
-            Type::Arr(out_id),
-            None,
-        );
-        if elem_ty.is_refcounted() {
-            let cloned_len = ctx.f.append_inst(
-                ctx.cur_block,
-                InstKind::Load(Type::I64, Operand::Value(cloned), ARR_LEN_OFF),
-                Type::I64,
-                None,
-            );
-            ctx.emit_adopt_copied_range(
-                Operand::Value(cloned),
-                elem_ty,
-                Operand::ConstI64(0),
-                Operand::Value(cloned_len),
-            );
-        }
-        return Operand::Value(cloned);
+        return copy_array_from(ctx, arg_op, arr_id, Operand::ConstI64(0)).0;
     }
     if matches!(arg_ty, Type::Set) {
         // `Array.from(set)` substrate (ES §23.1.2.1 + §24.2.3.13) shares
