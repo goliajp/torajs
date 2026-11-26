@@ -2,6 +2,7 @@
 //! record layer are built from.
 
 pub(crate) mod certificate;
+pub(crate) mod flight;
 pub(crate) mod key_exchange;
 pub(crate) mod prf;
 pub(crate) mod secrets;

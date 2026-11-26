@@ -311,7 +311,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   offered and verifies the signature before the key is used, with any of
   the eight signature schemes the client can offer: ECDSA with SHA-256
   or SHA-384 on either curve, RSA-PSS and PKCS #1 v1.5 with SHA-256,
-  SHA-384 or SHA-512.
+  SHA-384 or SHA-512. The TLS 1.2 handshake state machine takes the server's
+  messages in order, ignores a `HelloRequest` during the handshake
+  without hashing it (32 at most), and writes the client's flight
+  (`ClientKeyExchange`, `ChangeCipherSpec`, `Finished`) in one piece.
 
 ### Changed
 

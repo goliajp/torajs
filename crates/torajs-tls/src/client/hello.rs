@@ -66,7 +66,9 @@ pub struct ClientHello<'a> {
     config: ClientConfig<'a>,
     random: [u8; RANDOM_LEN],
     session_id: [u8; RANDOM_LEN],
-    shares: KeyShares,
+    /// The private keys drawn for the key exchange; TLS 1.2 computes its
+    /// share from them once the server has named a curve.
+    pub(crate) shares: KeyShares,
     /// The key share of the first `ClientHello`.
     first: Share,
     retry: Option<Retry>,

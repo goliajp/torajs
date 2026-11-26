@@ -113,7 +113,7 @@ impl Drop for SharedSecret {
 /// [`ClientHello::new`](super::ClientHello::new); deriving a key from it
 /// only when a share in its group is sent saves the scalar
 /// multiplication otherwise.
-pub(super) struct KeyShares {
+pub(crate) struct KeyShares {
     x25519: x25519::SecretKey,
     x25519_public: x25519::PublicKey,
     seed: [u8; SEED_LEN],
@@ -134,7 +134,7 @@ enum EcKey {
 
 /// One `KeyShareEntry` the client sends (§4.2.8): its group, its public
 /// value, and the private key when the group is a NIST curve.
-pub(super) struct Share {
+pub(crate) struct Share {
     group: NamedGroup,
     ec: Option<EcKey>,
     public: [u8; MAX_PUBLIC_LEN],
@@ -153,13 +153,13 @@ impl Share {
         }
     }
 
-    pub(super) const fn group(&self) -> NamedGroup {
+    pub(crate) const fn group(&self) -> NamedGroup {
         self.group
     }
 
     /// The `key_exchange` field: the X25519 public key or the
     /// uncompressed point (§4.2.8.2).
-    pub(super) fn public(&self) -> &[u8] {
+    pub(crate) fn public(&self) -> &[u8] {
         &self.public[..self.len]
     }
 }
@@ -183,7 +183,7 @@ impl KeyShares {
 
     /// The share in `group`. A P-256 or P-384 key is derived from the
     /// seed here, the same key each time.
-    pub(super) fn share(&self, group: NamedGroup) -> Share {
+    pub(crate) fn share(&self, group: NamedGroup) -> Share {
         match group {
             NamedGroup::X25519 => Share::new(group, None, self.x25519_public()),
             NamedGroup::Secp256r1 => {
@@ -253,7 +253,7 @@ impl KeyShares {
     /// (§7.4.2): an X25519 value of 32 bytes that is not of low order, or
     /// an uncompressed point on the share's curve (§4.2.8.2); otherwise
     /// `illegal_parameter`.
-    pub(super) fn agree(&self, share: &Share, peer: &[u8]) -> Result<SharedSecret, Error> {
+    pub(crate) fn agree(&self, share: &Share, peer: &[u8]) -> Result<SharedSecret, Error> {
         match &share.ec {
             None => {
                 let peer: [u8; x25519::KEY_LEN] =
