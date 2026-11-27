@@ -52,7 +52,7 @@ pub(crate) fn lower(
     src: &str,
     (front, unit): (&Front, Option<&UnitSpec>),
     target: TargetFacts,
-    (mut deps, mut t): (Option<&mut Vec<std::path::PathBuf>>, PhaseTimer),
+    (deps, mut t): (Option<&mut Vec<std::path::PathBuf>>, PhaseTimer),
 ) -> Result<Module, ExitCode> {
     // annexB §B.1.3 — Script-only, and the goal is knowable here (same
     // extension mapping the AST bit is stamped from, a few lines down).
@@ -63,27 +63,15 @@ pub(crate) fn lower(
         ExitCode::from(1)
     })?;
     t.tick("lex");
-    // A direct call handing a generator an `any` argument is known only
-    // once checked, and the generator's all-`any` twin is cut by the
-    // desugar: such a program compiles again with the twins it asked
-    // for. The set only grows and is bounded by the generators.
-    let mut requests = std::collections::HashSet::new();
-    let (ast, artifacts, warnings) = loop {
-        let (ast, artifacts, warnings) = check_program(
-            input,
-            src,
-            &tokens,
-            (sloppy_goal, &requests, unit),
-            front,
-            deps.as_deref_mut(),
-            &mut t,
-        )?;
-        let asked = &artifacts.5.mono_ast.recompile_requests;
-        if asked.is_subset(&requests) {
-            break (ast, artifacts, warnings);
-        }
-        requests.extend(asked.iter().cloned());
-    };
+    let (ast, artifacts, warnings) = check_settled(
+        input,
+        src,
+        &tokens,
+        (sloppy_goal, unit),
+        front,
+        deps,
+        &mut t,
+    )?;
     // Non-fatal diagnostics: printed,
     // program still compiles and runs (spec semantics take over at
     // runtime). The `warning:` prefix stays outside the test262
@@ -97,6 +85,40 @@ pub(crate) fn lower(
     let module = ssa_lower::lower_with_arity(&ast, &artifacts, target);
     t.tick("ssa_lower");
     Ok(module)
+}
+
+/// [`check_program`] until the check asks for no generator twin the
+/// desugar was not seeded with.
+fn check_settled(
+    input: &str,
+    src: &str,
+    tokens: &[lexer::Spanned],
+    (sloppy_goal, unit): (bool, Option<&UnitSpec>),
+    front: &Front,
+    mut deps: Option<&mut Vec<std::path::PathBuf>>,
+    t: &mut PhaseTimer,
+) -> Result<(torajs_core::ast::Ast, check::CheckArtifacts, Vec<String>), ExitCode> {
+    // A direct call handing a generator an `any` argument is known only
+    // once checked, and the generator's all-`any` twin is cut by the
+    // desugar: such a program compiles again with the twins it asked
+    // for. The set only grows and is bounded by the generators.
+    let mut requests = std::collections::HashSet::new();
+    loop {
+        let (ast, artifacts, warnings) = check_program(
+            input,
+            src,
+            tokens,
+            (sloppy_goal, &requests, unit),
+            front,
+            deps.as_deref_mut(),
+            t,
+        )?;
+        let asked = &artifacts.5.mono_ast.recompile_requests;
+        if asked.is_subset(&requests) {
+            return Ok((ast, artifacts, warnings));
+        }
+        requests.extend(asked.iter().cloned());
+    }
 }
 
 /// Parse, desugar and check `src`, the desugar seeded with the

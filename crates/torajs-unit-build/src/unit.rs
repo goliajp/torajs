@@ -103,7 +103,27 @@ pub fn compile_unit<I: Complete>(
     refuse(name, lint::module(&surface, &module))?;
     compact(&mut module);
     let module = torajs_egraph::transform_module(module);
-    let facts = I::module_facts(&module);
+    let (funcs, loops) = compile_functions::<I>(&module)?;
+    let refs = census(&module, &funcs, (at.image, at.overlays));
+    Ok(Unit {
+        spec,
+        target: at.target,
+        surface,
+        module,
+        funcs,
+        loops,
+        refs,
+    })
+}
+
+/// What [`compile_functions`] gives: the `funcs` and `loops` of a [`Unit`].
+type Compiled = (Vec<(FuncId, CompiledFunction)>, Vec<Vec<(u32, u32)>>);
+
+/// Each function of `module` with a body, compiled, and the code
+/// offset ranges of its loops; a function the target's emitters do not
+/// cover is reported.
+fn compile_functions<I: Complete>(module: &Module) -> Result<Compiled, ExitCode> {
+    let facts = I::module_facts(module);
     let (mut funcs, mut loops) = (Vec::new(), Vec::new());
     for (i, f) in module.funcs.iter().enumerate() {
         if f.is_declaration() {
@@ -121,16 +141,7 @@ pub fn compile_unit<I: Complete>(
             }
         }
     }
-    let refs = census(&module, &funcs, (at.image, at.overlays));
-    Ok(Unit {
-        spec,
-        target: at.target,
-        surface,
-        module,
-        funcs,
-        loops,
-        refs,
-    })
+    Ok((funcs, loops))
 }
 
 /// The source of the unit `spec` as written, and the program its
