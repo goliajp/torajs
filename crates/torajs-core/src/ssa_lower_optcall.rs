@@ -38,6 +38,7 @@ use crate::ssa_lower::LowerCtx;
 use crate::ssa_lower_any_method_call::pack_any_argv;
 use crate::ssa_lower_optindex::emit_nullish_cond;
 
+mod field;
 mod fnsig;
 mod guarded;
 use guarded::lower_guarded;
@@ -48,8 +49,21 @@ pub(crate) fn lower(
     callee: ExprId,
     args: &[ExprId],
 ) -> Operand {
+    guarded_route(ctx, eid, callee, args).unwrap_or_else(|| {
+        crate::ssa_lower_call_sibling_class_dispatch::lower_call(ctx, eid, callee, args)
+    })
+}
+
+/// The routes of an optional call whose callee can be nullish; `None`
+/// for a statically non-nullish callee.
+fn guarded_route(
+    ctx: &mut LowerCtx<'_>,
+    eid: ExprId,
+    callee: ExprId,
+    args: &[ExprId],
+) -> Option<Operand> {
     if let Some(op) = crate::ssa_lower_iface_opt::try_lower(ctx, eid, callee, args) {
-        return op;
+        return Some(op);
     }
     // Chunk 709 — a Member callee on an `any` receiver dispatches
     // through the opt method-call runtime so builtin methods work
@@ -60,18 +74,21 @@ pub(crate) fn lower(
         && matches!(ctx.expr_types.get(obj), Some(crate::check::Type::Any))
     {
         let (obj, name) = (*obj, name.clone());
-        return lower_member_opt(ctx, obj, &name, args);
+        return Some(lower_member_opt(ctx, obj, &name, args));
+    }
+    if let Some(op) = field::try_lower(ctx, eid, callee, args) {
+        return Some(op);
     }
     match ctx.expr_types.get(&callee) {
         Some(crate::check::Type::Null) | Some(crate::check::Type::Undefined) => {
             let v = ctx.lower_expr(callee);
             ctx.release_owned_temp(callee, &v);
-            emit_undef_box(ctx)
+            Some(emit_undef_box(ctx))
         }
         Some(crate::check::Type::Any) | Some(crate::check::Type::Nullable(_, _)) => {
-            lower_guarded(ctx, eid, callee, args)
+            Some(lower_guarded(ctx, eid, callee, args))
         }
-        _ => crate::ssa_lower_call_sibling_class_dispatch::lower_call(ctx, eid, callee, args),
+        _ => None,
     }
 }
 

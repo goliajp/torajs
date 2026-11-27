@@ -1,0 +1,11 @@
+hit 4 number false false
+n 2
+absent undefined undefined true false
+n 2
+loop0 11 number false false
+loop1 undefined undefined true false
+loop2 13 number false false
+temp-hit y3 string false false
+temp-absent undefined undefined true false
+class-absent undefined undefined true false
+class-hit 7 number false false
