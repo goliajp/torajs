@@ -44,8 +44,36 @@ pub(super) fn take_cast(
         Operand::ConstPtrNull
     });
     ctx.pop_throw_temp(parked);
-    ctx.emit_drop_value(boxed, Type::Any);
+    // a shared array cell is the box's own pointer: its stake passes
+    // to the parameter instead of being released
+    if !shares(ctx, e_ty) {
+        ctx.emit_drop_value(boxed, Type::Any);
+    }
     out
+}
+
+/// The array type `e_ty` the parameter `p` binds at: one with boxed
+/// elements when its class reaches the any side (`num_width::walk`
+/// seeds a written array parameter so), holding the thrown cell itself.
+pub(super) fn arr_face(ctx: &mut LowerCtx, p: &str, e_ty: Type) -> Type {
+    match e_ty {
+        Type::Arr(id)
+            if ctx.arr_layouts[id.0 as usize] != Type::Any
+                && (ctx.num_f64_slots).slot_escapes_any(&ctx.num_width_local_key(p)) =>
+        {
+            Type::Arr(crate::ssa_lower::intern_arr_layout(
+                ctx.arr_layouts,
+                Type::Any,
+            ))
+        }
+        t => t,
+    }
+}
+
+/// Whether a slot of `e_ty` holds the thrown array cell as it is: an
+/// array with boxed elements.
+fn shares(ctx: &LowerCtx, e_ty: Type) -> bool {
+    crate::ssa_lower_assign_slot_fit::arr_any_slot_takes_any(ctx, e_ty, Type::Any)
 }
 
 /// A function slot takes any function object as it is, the check of a
@@ -80,6 +108,7 @@ fn cast(ctx: &mut LowerCtx, boxed: Operand, e_ty: Type, ann: &str) -> Option<Ope
     let slot = CastSlot::Assign;
     let cast = match e_ty {
         Type::Obj(sid) => ctx.checked_cast_obj(boxed, sid, ann, slot),
+        Type::Arr(_) if shares(ctx, e_ty) => shared(ctx, boxed, e_ty, ann),
         Type::Arr(_) if ctx.casts_obj_arr_slot(e_ty, ann) => {
             ctx.checked_cast_obj_arr(boxed, e_ty, ann, slot)
         }
@@ -100,13 +129,61 @@ fn cast(ctx: &mut LowerCtx, boxed: Operand, e_ty: Type, ann: &str) -> Option<Ope
             ))
         }),
     };
-    // `checked_cast_obj*` check their own; the other two raise through
-    // the pending slot like any kernel
-    if cast.is_some() && !matches!(e_ty, Type::Obj(_)) && !ctx.casts_obj_arr_slot(e_ty, ann) {
+    // `checked_cast_obj*` and the shared array check their own; the
+    // other two raise through the pending slot like any kernel
+    let own_check = shares(ctx, e_ty) || ctx.casts_obj_arr_slot(e_ty, ann);
+    if cast.is_some() && !matches!(e_ty, Type::Obj(_)) && !own_check {
         ctx.emit_throw_check(None);
     }
     if cast.is_some() {
         crate::boundary_census::note_ty("K3", ctx.f.name.as_str(), None, e_ty);
     }
     cast
+}
+
+/// The thrown array cell itself for a slot `face` with boxed elements,
+/// once its elements pass the check of the type `ann` names: an object
+/// element through the checked cast of that type, whose copy is then
+/// released; a number (of either width), a boolean or a refcounted
+/// element by its tag, with nothing built; an `any` element unchecked.
+/// Any other element type rejects every value. Each check raises its
+/// own TypeError.
+fn shared(ctx: &mut LowerCtx, boxed: Operand, face: Type, ann: &str) -> Option<Operand> {
+    let orig = crate::ssa_lower_parse_type::parse_type(
+        Some(ann),
+        ctx.aliases,
+        ctx.arr_layouts,
+        ctx.fn_sigs,
+        ctx.generic_struct_decls,
+        ctx.struct_layouts,
+        ctx.inst_memo,
+    );
+    // the face of an `any[]` parameter is its own type; any other is
+    // the `Arr<Any>` face of a written element type, which the check
+    // reads (the face's own element admits everything)
+    let elem = match orig {
+        Type::Arr(id) => ctx.arr_layouts[id.0 as usize],
+        _ => Type::Any,
+    };
+    let kernel = if elem == Type::Any {
+        None
+    } else if ctx.casts_obj_arr_slot(orig, ann) {
+        let copy = ctx.checked_cast_obj_arr(boxed, orig, ann, CastSlot::Assign)?;
+        ctx.emit_drop_value(copy, orig);
+        None
+    } else {
+        let class = match elem {
+            Type::I64 | Type::I32 | Type::F64 => i64::from(torajs_abi::ARR_KIND_F64),
+            e => crate::ssa_lower_stmt_let_decl_convert::arr_elem_kind_const(&e)?,
+        };
+        Some((
+            "__torajs_arr_cell_checked_from_any",
+            vec![boxed, Operand::ConstI64(class)],
+        ))
+    };
+    let (name, argv) = kernel.unwrap_or(("__torajs_arr_cell_from_any", vec![boxed]));
+    let fid = ctx.fn_table[name];
+    let cell = append(ctx, InstKind::Call(fid, argv), face);
+    ctx.emit_throw_check(None);
+    Some(Operand::Value(cell))
 }

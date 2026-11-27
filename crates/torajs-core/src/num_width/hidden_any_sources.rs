@@ -38,6 +38,15 @@ impl Graph<'_> {
                     out.push(n);
                 }
             }
+            // a spread copies the elements into the array or the call it
+            // sits in; only an escaped typed array is a source here, an
+            // `any[]` already gives the destination an `any` type
+            Expr::Spread { expr: obj } => {
+                if let Some(n) = self.escaped_elem(a, *obj, scope) {
+                    self.seeds.push(n.clone());
+                    out.push(n);
+                }
+            }
             // a `+` the checker types `string` has a string operand and
             // answers a string whatever the other one holds
             Expr::BinOp { op: BinOp::Add, .. } if a.expr_types.get(&eid) == Some(&Type::String) => {
@@ -73,11 +82,20 @@ impl Graph<'_> {
     /// `any[]`, or the element point of a typed array whose alias class
     /// escaped, which answers whatever the `any` side stored.
     fn elem_source(&self, a: &Analysis<'_>, obj: ExprId, scope: &Scope) -> Option<Node> {
+        if matches!(a.expr_types.get(&obj), Some(Type::Array(el)) if **el == Type::Any) {
+            return Some(Node::AnyVal);
+        }
+        self.escaped_elem(a, obj, scope)
+    }
+
+    /// The element point of `obj` when it is a typed array whose alias
+    /// class escaped.
+    fn escaped_elem(&self, a: &Analysis<'_>, obj: ExprId, scope: &Scope) -> Option<Node> {
         let Some(Type::Array(el)) = a.expr_types.get(&obj) else {
             return None;
         };
         if **el == Type::Any {
-            return Some(Node::AnyVal);
+            return None;
         }
         let k = canon_key_frozen(&a.uf, &a.keys, a.container_key_lookup(obj, scope)?);
         self.any_escaped

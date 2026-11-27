@@ -11,6 +11,15 @@ use crate::ast::PropKey;
 use crate::ast::{Expr, ExprId, Stmt};
 use crate::ssa::id_hash::HashSet;
 
+/// What [`Analysis::any_store`] finds a stored value to be.
+#[derive(Clone, Debug, PartialEq)]
+pub(super) enum AnyStore {
+    /// An `any` value, its face the slot's own.
+    Any,
+    /// An `any` value asserted to the type spelled here.
+    Asserted(String),
+}
+
 /// `number`-domain spelling: `number` or absent (inference).
 pub(super) fn number_domain(ann: Option<&str>) -> bool {
     matches!(ann, None | Some("number"))
@@ -83,14 +92,47 @@ impl Analysis<'_> {
     /// (`LowerCtx::cast_asserted_any`), so its faces seed as an `any`
     /// write's do.
     pub(super) fn asserted_any_ann(&self, e: ExprId) -> Option<String> {
-        match self.ast.get_expr(e) {
-            Expr::As { expr, ty_ann }
-                if ty_ann != "__nonnull__"
-                    && self.expr_types.get(expr) == Some(&crate::check::Type::Any) =>
-            {
-                Some(ty_ann.clone())
+        match self.any_store(e)? {
+            AnyStore::Asserted(ann) => Some(ann),
+            AnyStore::Any => None,
+        }
+    }
+
+    /// Whether storing `e` stores an `any` value as it is: one typed
+    /// `any`, or one asserted out of `any` (`v as T[]`, the assertion
+    /// converting nothing), seen through a comma's right operand and
+    /// either arm of a conditional, `??`, `&&` or `||`. An asserted arm
+    /// wins over a plain `any` one: it names the face the store takes.
+    /// Whatever the operands say, an expression typed `any` as a whole
+    /// (`f as any` with `f` typed) is an `any` value.
+    pub(super) fn any_store(&self, e: ExprId) -> Option<AnyStore> {
+        let any = |x: &ExprId| self.expr_types.get(x) == Some(&crate::check::Type::Any);
+        let arms = |l: ExprId, r: ExprId| match (self.any_store(l), self.any_store(r)) {
+            (Some(AnyStore::Asserted(a)), _) | (_, Some(AnyStore::Asserted(a))) => {
+                Some(AnyStore::Asserted(a))
             }
-            _ => None,
+            (l, r) => l.or(r),
+        };
+        let whole = || any(&e).then_some(AnyStore::Any);
+        match self.ast.get_expr(e) {
+            Expr::As { expr, ty_ann } if ty_ann != "__nonnull__" && any(expr) => {
+                Some(AnyStore::Asserted(ty_ann.clone()))
+            }
+            Expr::As { expr, .. } | Expr::Sequence { right: expr, .. } => {
+                self.any_store(*expr).or_else(whole)
+            }
+            Expr::Ternary {
+                then_branch: l,
+                else_branch: r,
+                ..
+            }
+            | Expr::Nullish { lhs: l, rhs: r }
+            | Expr::BinOp {
+                op: crate::ast::BinOp::LAnd | crate::ast::BinOp::LOr,
+                left: l,
+                right: r,
+            } => arms(*l, *r).or_else(whole),
+            _ => whole(),
         }
     }
 

@@ -40,45 +40,20 @@ pub fn apply_spread_push(ast: &mut Ast) {
 }
 
 fn rewrite_stmt(ast: &mut Ast, s: &mut Stmt, counter: &mut usize, evident: &HashSet<String>) {
-    match s {
-        Stmt::Expr(eid) => {
-            if let Some(replacement) = try_desugar_push_spread(ast, *eid, counter, evident) {
-                *s = replacement;
-            }
+    if let Stmt::Expr(eid) = s {
+        if let Some(replacement) = try_desugar_push_spread(ast, *eid, counter, evident) {
+            *s = replacement;
         }
-        Stmt::Block(stmts) | Stmt::Multi(stmts) => {
-            for c in stmts {
-                rewrite_stmt(ast, c, counter, evident);
-            }
-        }
-        Stmt::FnDecl { body, .. } => {
-            for c in body {
-                rewrite_stmt(ast, c, counter, evident);
-            }
-        }
-        Stmt::If {
-            then_branch,
-            else_branch,
-            ..
-        } => {
-            rewrite_stmt(ast, then_branch, counter, evident);
-            if let Some(eb) = else_branch {
-                rewrite_stmt(ast, eb, counter, evident);
-            }
-        }
-        Stmt::While { body, .. } | Stmt::DoWhile { body, .. } => {
-            rewrite_stmt(ast, body, counter, evident);
-        }
-        Stmt::Labeled { body, .. } => {
-            rewrite_stmt(ast, body, counter, evident);
-        }
-        Stmt::For { init, body, .. } => {
-            if let Some(i) = init {
-                rewrite_stmt(ast, i, counter, evident);
-            }
-            rewrite_stmt(ast, body, counter, evident);
-        }
-        _ => {}
+        return;
+    }
+    // an exported declaration is left alone, as the hoist pass leaves it
+    if matches!(s, Stmt::ExportDecl { .. }) {
+        return;
+    }
+    let mut children = Vec::new();
+    crate::ast_closure_param_tag_retag::push_child_stmts_mut(s, &mut children);
+    for c in children {
+        rewrite_stmt(ast, c, counter, evident);
     }
 }
 

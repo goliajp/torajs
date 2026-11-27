@@ -25,6 +25,7 @@ extern crate torajs_mmalloc as _;
 pub mod alloc;
 pub mod alloc_any;
 pub mod any;
+pub mod any_checked_share;
 pub mod any_fill;
 pub mod any_flat;
 pub mod any_get;

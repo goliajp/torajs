@@ -1,0 +1,14 @@
+[1.5] bound 1
+[1, 2.5] bound 2
+[NaN, -0, 1e300] bound 3
+[] bound 0
+holes bound 3
+[1, undefined] rejected true
+[1, "a"] rejected true
+[null] rejected true
+[true] rejected true
+["a"] into string[] bound 1
+[1] into string[] rejected true
+[{v:1}] into {v:number}[] bound 1
+[1] into {v:number}[] rejected true
+5 into number[] rejected true

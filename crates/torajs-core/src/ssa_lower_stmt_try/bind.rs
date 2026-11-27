@@ -16,13 +16,19 @@
 //! | `boolean` | tag Bool |
 //! | `string` | a heap Str cell |
 //! | a declared non-generic class | a heap Obj cell whose class tag is the class or a subclass |
-//! | any other object type, an array, a heap family by tag | what the checked cast of an annotated slot admits (`ssa_lower_checked_cast`) |
+//! | an array | an array whose every element the element type describes (a number of either width for `number`, otherwise as the checked cast of an annotated slot decides), bound as the thrown array itself with its elements boxed; any array for `any[]` |
+//! | any other object type, a heap family by tag | what the checked cast of an annotated slot admits (`ssa_lower_checked_cast`) |
 //! | a function type | any function object, its calls through the boxed entry |
 //! | `null`, `undefined`, a function type with `null` or `undefined` | that value, or any function object for the last (`nullish`) |
 //! | anything else | the value as it is, in an `any` slot |
 //!
 //! A `void` parameter binds as `any`, and an iterator annotation
 //! (`Iterator<T>`) is an `any` slot already.
+//!
+//! An array parameter holds the thrown array, not a copy, so a write
+//! through either is seen through the other; unlike an annotated `let`
+//! handed an `any` array, which holds it unchecked, the catch checks
+//! the elements first, as the other typed slots here check the value.
 //!
 //! A written `number` parameter binds at f64 width: the thrown value
 //! may be any number, an `await` or an `any` throw among them, and an
@@ -94,6 +100,7 @@ pub(super) fn take(
         // bare code address: the slot is a closure's, as a `let` of a
         // function type with an `any` initializer re-reprs
         Type::FnSig(sig) => Type::Closure(sig),
+        Type::Arr(_) => cast::arr_face(ctx, p, e_ty),
         t => t,
     };
     // a `void` slot holds no value to compare, and `undefined` is one;

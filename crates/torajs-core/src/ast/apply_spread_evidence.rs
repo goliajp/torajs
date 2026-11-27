@@ -47,6 +47,21 @@ pub(super) fn collect_array_evident(ast: &Ast) -> HashSet<String> {
                 note(&mut evident, &mut tainted, &p.name, is_array);
             }
         }
+        // a catch binding holds whatever was thrown, a loop binding
+        // whatever the source yields
+        Stmt::Try {
+            catch_param: Some(p),
+            ..
+        }
+        | Stmt::ForOfSplitIter { var_name: p, .. } => note(&mut evident, &mut tainted, p, false),
+        Stmt::ForOf {
+            var_name,
+            var_type_ann,
+            ..
+        } => {
+            let is_array = var_type_ann.as_deref().is_some_and(ann_is_array);
+            note(&mut evident, &mut tainted, var_name, is_array);
+        }
         _ => {}
     });
     evident.retain(|n| !tainted.contains(n));

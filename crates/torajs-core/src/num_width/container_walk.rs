@@ -7,6 +7,8 @@
 use super::{Analysis, Scope, SlotKeyId, W};
 use crate::ast::{BinOp, Expr, ExprId};
 
+mod objlit;
+
 impl<'a> Analysis<'a> {
     /// Container-channel constraint — same shape as `add_constraint`
     /// but lands in `c_seeds`/`c_edges`, which only the canonical
@@ -183,31 +185,7 @@ impl<'a> Analysis<'a> {
                 }
                 Some(anon)
             }
-            Expr::ObjectLit { fields } => {
-                let anon = self.keys.anon(eid.0);
-                self.mark_containerish(anon);
-                for (fname, fe) in fields.clone() {
-                    let fk = self.keys.field(anon, &fname);
-                    let w = self.flow(fe, scope);
-                    self.add_container_constraint(fk, w);
-                    // F5 — a function value stored in a struct-literal
-                    // field wires the field's `__ret` / `__p{i}`
-                    // projections onto the function's Ret / Param keys,
-                    // so the struct-field-fn dispatch face answers
-                    // width queries from the resident's own class.
-                    self.fn_value_flow(fk, fe, scope);
-                    self.objlit_promise_getter(anon, &fname, fk, fe);
-                    if let Some(ik) = self.container_key_of(fe, scope) {
-                        // F2-fix — same candidate-side gate as the
-                        // ArrayLit elems above.
-                        self.nested_unions.push((fk, ik));
-                        if fname == "__spread__" {
-                            self.spread_field_unions(anon, fe, ik);
-                        }
-                    }
-                }
-                Some(anon)
-            }
+            Expr::ObjectLit { fields } => Some(self.objlit_key(eid, fields.clone(), scope)),
             Expr::Ternary {
                 then_branch: lhs,
                 else_branch: rhs,

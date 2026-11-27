@@ -1,5 +1,6 @@
 //! The binding-declaration arm of the statement walk.
 
+use super::super::json_seed::AnyStore;
 use super::super::{Analysis, Scope, SlotKeyId};
 use crate::ast::ExprId;
 
@@ -27,15 +28,9 @@ impl Analysis<'_> {
             // (escape.rs).
             self.seed_any_face(key, ann, true);
         }
-        if let Some(ann) = self.asserted_any_ann(init) {
-            self.any_binding_seed(init, key, &ann);
-        } else if let Some(ann) = type_ann
-            && self.expr_types.get(&init) == Some(&crate::check::Type::Any)
-        {
-            self.any_binding_seed(init, key, ann);
-        } else if let Some(ann) = type_ann {
-            self.any_member_seed(init, key, ann);
-        }
+        self.store_seed(init, (key, true), |_| {
+            type_ann.map(str::to_string).into_iter().collect()
+        });
         self.add_constraint(key, w);
         if type_ann.is_none() {
             self.seed_new_face(key, init, true, scope);
@@ -67,7 +62,9 @@ impl Analysis<'_> {
     /// every array field below it when it holds an object, at any depth.
     fn escape_cells(&mut self, key: SlotKeyId, ann: &str, seen: &mut Vec<String>) {
         let ann = crate::ast::type_ann::nullish::strip_nullish(ann).trim();
-        if super::super::alias::named_ref(ann).is_some_and(|(_, depth)| depth > 0) {
+        if ann.ends_with("[]")
+            || super::super::alias::named_ref(ann).is_some_and(|(_, depth)| depth > 0)
+        {
             self.escape_only_seeds.push(key);
             return;
         }
@@ -75,9 +72,113 @@ impl Analysis<'_> {
             return;
         }
         seen.push(ann.to_string());
+        if let Some(face) = self.respelled(ann) {
+            return self.escape_cells(key, &face, seen);
+        }
         for (fname, fann) in self.object_fields(ann) {
             let fk = self.keys.field(key, &fname);
             self.escape_cells(fk, &fann, seen);
+        }
+    }
+
+    /// A catch parameter `p` annotated with an array type `ann` binds
+    /// the thrown value out of an `any` box, as the cell the throw site
+    /// handed over, so its class holds what the any side holds. The
+    /// lowering asks for the parameter by name alone
+    /// (`num_width_local_key`); a catch binding keeps its name from
+    /// being keyed per declaration, so `resolve` lands on that same key.
+    /// The binding is known to be an array, so the seed is also the
+    /// container evidence the alias edges out of it wait on.
+    pub(super) fn typed_catch_seed(&mut self, p: &str, ann: &str, scope: &Scope) {
+        let ann = crate::ast::type_ann::nullish::strip_nullish(ann).trim();
+        let face = self.respelled(ann).unwrap_or_else(|| ann.to_string());
+        if face.ends_with("[]")
+            && let Some(k) = self.resolve(p, scope)
+        {
+            self.escape_only_seeds.push(k);
+            self.mark_containerish(k);
+        }
+    }
+
+    /// `ann` in the spelling `escape_cells` reads: `Array<T>` and
+    /// `ReadonlyArray<T>` as `T[]`, a bare type alias (`type Nums =
+    /// number[]`) as the type it names.
+    fn respelled(&self, ann: &str) -> Option<String> {
+        let generic = ["Array<", "ReadonlyArray<"]
+            .into_iter()
+            .find_map(|head| ann.strip_prefix(head)?.strip_suffix('>'));
+        if let Some(elem) = generic {
+            return Some(format!("{}[]", elem.trim()));
+        }
+        // only a bare name can be an alias; primitives skip the scan
+        let bare = ann
+            .chars()
+            .all(|c| c.is_alphanumeric() || c == '_' || c == '$');
+        if !bare
+            || matches!(
+                ann,
+                "number" | "string" | "boolean" | "bigint" | "any" | "unknown"
+            )
+        {
+            return None;
+        }
+        self.ast.stmts.iter().find_map(|s| match s {
+            crate::ast::Stmt::TypeDecl {
+                name,
+                type_params,
+                fields,
+            } if name == ann && type_params.is_empty() => match &fields[..] {
+                [(k, aliased)] if k.as_str() == Some("__alias__") => Some(aliased.clone()),
+                _ => None,
+            },
+            _ => None,
+        })
+    }
+
+    /// The seeds a store of `value` into the binding `key` plants: an
+    /// `any` value asserted to a type takes that type's faces, any other
+    /// `any` value the binding's declared ones (`anns`, asked only then),
+    /// and every other value the `any` parts it holds.
+    ///
+    /// A store into a binding that already holds a value (`decl` false)
+    /// takes only the asserted type's array faces: the object it may be
+    /// handed back is often one the program built (a thrown literal),
+    /// whose layout the binding shares as long as no number face of the
+    /// binding's class is widened apart from it.
+    pub(in super::super) fn store_seed(
+        &mut self,
+        value: ExprId,
+        (key, decl): (SlotKeyId, bool),
+        anns: impl FnOnce(&Self) -> Vec<String>,
+    ) {
+        // `e as any` names no face: a store into an existing binding
+        // takes the binding's own, a declaration none
+        let store = match self.any_store(value) {
+            Some(AnyStore::Asserted(a)) if !decl && matches!(a.trim(), "any" | "unknown") => {
+                Some(AnyStore::Any)
+            }
+            s => s,
+        };
+        match store {
+            Some(AnyStore::Asserted(ann)) if decl => self.any_binding_seed(value, key, &ann),
+            Some(AnyStore::Asserted(ann)) => {
+                if !self.is_idle(value) {
+                    self.escape_cells(key, &ann, &mut Vec::new());
+                }
+                for a in anns(self) {
+                    self.any_member_seed(value, key, &a);
+                }
+            }
+            Some(AnyStore::Any) => {
+                for ann in anns(self) {
+                    self.any_binding_seed(value, key, &ann);
+                }
+            }
+            None => {
+                for ann in anns(self) {
+                    self.any_member_seed(value, key, &ann);
+                }
+            }
         }
     }
 }

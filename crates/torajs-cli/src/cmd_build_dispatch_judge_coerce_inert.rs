@@ -54,7 +54,8 @@ anyv_unbox_value_owned arguments_callee argv_init arr_alloc arr_alloc_any arr_al
 arr_alloc_any_filled_f64 arr_alloc_any_holes arr_any_concat arr_any_index_of \
 arr_any_last_index_of arr_any_pop arr_any_push arr_any_shift arr_any_slice \
 arr_any_slice_keep_holes arr_any_to_locale_string arr_any_to_reversed arr_any_to_typed \
-arr_cell_from_any arr_cell_or_nullish_from_any arr_concat arr_concat_any_arg arr_copy_get \
+arr_cell_checked_from_any arr_cell_from_any arr_cell_or_nullish_from_any arr_concat \
+arr_concat_any_arg arr_copy_get \
 arr_copy_within arr_delete_tail_guard arr_drop arr_drop_any arr_drop_heap arr_drop_leaf_objs \
 arr_drop_leaf_objs_by_cell arr_drop_scalar \
 arr_drop_str_elems arr_entries_by_tag arr_extend_any arr_extend_guard arr_extend_keep_holes \

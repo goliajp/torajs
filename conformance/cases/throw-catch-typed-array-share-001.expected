@@ -1,0 +1,8 @@
+number[] true
+3 3 10 3
+string[] true
+2 2 b c
+{v:number}[] true
+2 2 5 8
+kept true 3 7
+loop 12512500
