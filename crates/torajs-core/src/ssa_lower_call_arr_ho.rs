@@ -23,7 +23,7 @@ use crate::ssa_lower::LowerCtx;
 use crate::ssa_lower_arr_hole_gate::TypedGate;
 use crate::ssa_lower_call_arr_ho_loop::{begin_loop, emit_per_method_body, end_loop_and_produce};
 use crate::ssa_lower_call_arr_ho_slots::{
-    dst_array_type, lower_reduce_init, prepare_acc_slot, prepare_dst_slot, resolve_acc_ty,
+    dst_array_type, lower_reduce_init, prepare_acc_slot, prepare_dst_slot,
 };
 use crate::ssa_lower_call_recv_gate::{HofRecv, HofThis, lower_hof_this, undef_hof_recv};
 
@@ -106,11 +106,7 @@ fn lower_higher_order(
     // 550-01 — a minted callback env (inline arrow) is ours until the
     // post-loop release; a callback that throws mid-loop drops it.
     let fn_tok = ctx.park_owned_temp(args[0], &fn_val);
-    // Rotation 363 — an argv-face callback (one reading `arguments`
-    // values, or typed slots fed `any` elements: `cb_face`) takes the
-    // boxed variadic dispatch (emit_argv_face_call), never a direct call.
     let fn_ty = ctx.operand_ty(&fn_val);
-    let (fn_ty, argv_face) = cb_face::cb_face(ctx, args[0], fn_ty, arr_ty, &method, eid);
     // A promoted fn-expr callback takes the §23.1.3 thisArg (T) as its
     // leading `__this` arg, an unresolved one behind the runtime
     // receiver gate (`lower_hof_this`, which also lowers the trailing
@@ -133,8 +129,6 @@ fn lower_higher_order(
         lower_hof_this(ctx, args, 0, fn_val, fn_ty)
     };
     let this_arg = hof_this.recv;
-    let dst_arr_ty = dst_array_type(ctx, &method, fn_ty, arr_ty, eid);
-    let dst_slot = prepare_dst_slot(ctx, &method, src_arr, dst_arr_ty);
     // Explicit reduce init lowers here (arg order preserved: cb, then
     // initialValue) so its static type can pick the acc lane below.
     let reduce_init_op = if is_reduce && args.len() >= 2 {
@@ -142,7 +136,13 @@ fn lower_higher_order(
     } else {
         None
     };
-    let acc_ty = resolve_acc_ty(ctx, fn_ty, elem_ty, is_reduce, &reduce_init_op);
+    // an argv-face callback (one reading `arguments` values, or one an
+    // `any` argument may meet in a typed slot: `cb_face`) takes the
+    // boxed variadic dispatch (emit_argv_face_call), never a direct call
+    let (fn_ty, argv_face, acc_ty) =
+        cb_face::cb_face(ctx, args[0], fn_ty, arr_ty, &method, &reduce_init_op);
+    let dst_arr_ty = dst_array_type(ctx, &method, fn_ty, arr_ty, eid);
+    let dst_slot = prepare_dst_slot(ctx, &method, src_arr, dst_arr_ty);
     let reduce_no_init = is_reduce && args.len() == 1;
     let (acc_slot, seed_start) = prepare_acc_slot(
         ctx,

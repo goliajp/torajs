@@ -17,6 +17,7 @@ use super::bound_closures::callback_fn_name;
 use super::container::canon_key_frozen;
 use super::sentinel_hof::taint_param;
 use super::{Analysis, KeySet, Scope, SlotKeyId};
+use crate::ast::argv_face_callback::lane_fills::{Fill, elem_position, lane_fills};
 use crate::ast::{Ast, Expr, ExprId};
 use crate::check::Type;
 use crate::check_monomorph_any_widen::struct_escape::twin_name;
@@ -177,21 +178,21 @@ fn any_elems(a: &Analysis<'_>, escaped: &HashSet<ExprId>, recv: ExprId) -> bool 
 }
 
 /// Is `call` a `map` / `flatMap` / `Array.from` whose product a lifted
-/// closure or a relay shell with a typed first parameter fills? Only
-/// such a callback answers through a twin, in a kind its declared
-/// return does not spell (a function declaration passed by name gets
-/// its shell first, `struct_escape::named_cb`; a shell whose twin
-/// did not check answers through its typed face). A callback taking
-/// `any` already answers in its declared kind for every element, and
-/// leaves the product as typed as before.
+/// closure or a relay shell with a typed parameter fills? Only such a
+/// callback answers through a twin, in a kind its declared return does
+/// not spell (a function declaration passed by name gets its shell
+/// first, `struct_escape::named_cb`; a shell whose twin did not check
+/// answers through its typed face). A callback taking `any` wherever
+/// the elements meet it already answers in its declared kind for every
+/// element, and leaves the product as typed as before.
 fn fills_any(a: &Analysis<'_>, call: ExprId) -> bool {
     let Expr::Call { callee, args } = a.ast.get_expr(call) else {
         return false;
     };
-    let cb = match a.ast.get_expr(*callee) {
-        Expr::Member { name, .. } if name == "map" || name == "flatMap" => args.first(),
-        Expr::Member { name, .. } if name == "from" => args.get(1),
-        _ => None,
+    let (method, cb) = match a.ast.get_expr(*callee) {
+        Expr::Member { name, .. } if name == "map" || name == "flatMap" => (name, args.first()),
+        Expr::Member { name, .. } if name == "from" => (name, args.get(1)),
+        _ => return false,
     };
     let Some(&cb) = cb else {
         return false;
@@ -203,18 +204,20 @@ fn fills_any(a: &Analysis<'_>, call: ExprId) -> bool {
                 || (crate::ast::is_shell(f) && a.fn_params.contains_key(&twin_name(f)))
         })
         && matches!(a.expr_types.get(&cb), Some(Type::Function(ps, _))
-            if ps.first().is_some_and(boxed_slot))
+            if lane_fills(method).iter().zip(ps).any(|(f, p)| boxed_slot(*f, p)))
 }
 
-/// A first parameter the lowering sends through the boxed entry when an
-/// any element meets it (`ssa_lower_call_arr_ho::cb_face`): a scalar or
-/// a struct slot. Any other kind keeps the direct call and a typed
+/// A parameter the lowering sends through the boxed entry when an `any`
+/// element, or the receiver lowered as an `any[]`, meets it
+/// (`ssa_lower_call_arr_ho::cb_face::any_meets_typed`): any slot that is
+/// not `any`. Any other parameter keeps the direct call and a typed
 /// product, so the product must not be marked as an any one either.
-fn boxed_slot(p: &Type) -> bool {
-    matches!(
-        p,
-        Type::Number | Type::String | Type::Boolean | Type::Struct(_) | Type::Object(_)
-    )
+fn boxed_slot(fill: Fill, p: &Type) -> bool {
+    match fill {
+        Fill::Elem => *p != Type::Any,
+        Fill::Array => matches!(p, Type::Array(el) if **el != Type::Any),
+        Fill::Acc | Fill::Index => false,
+    }
 }
 
 /// The callback parameter an iteration hands the element to. `sort`
@@ -225,8 +228,7 @@ fn elem_param(ast: &Ast, callee: ExprId) -> Option<usize> {
         return None;
     };
     match name.as_str() {
-        "reduce" | "reduceRight" => Some(1),
         "sort" => None,
-        _ => Some(0),
+        _ => elem_position(name),
     }
 }

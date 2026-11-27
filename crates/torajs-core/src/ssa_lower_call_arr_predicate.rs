@@ -24,7 +24,7 @@ use crate::ast::{Expr, ExprId};
 use crate::ssa::{InstKind, Operand, Terminator, Type, ValueId};
 use crate::ssa_lower::LowerCtx;
 use crate::ssa_lower_arr_hole_gate::TypedGate;
-use crate::ssa_lower_call_arr_ho::cb_face::cb_takes_argv_face;
+use crate::ssa_lower_call_arr_ho::cb_face::iter_face;
 
 mod exit;
 mod iter;
@@ -88,7 +88,7 @@ pub(crate) fn try_lower(
     // argv pointer. The loop body routes it through the boxed
     // variadic dispatch instead (`emit_argv_face_call`), packing the
     // full §23.1.3.{5-10,30} «kValue, k, O» triple.
-    let argv_face = cb_takes_argv_face(ctx, args[0], fn_ty, recv_ty);
+    let (fn_ty, argv_face) = iter_face(ctx, &name, args[0], fn_ty, recv_ty, Type::Any);
     let (result_ty, result_slot) = setup_result_slot(ctx, &name, elem_ty);
     // The find family has no HasProperty step: a hole the predicate
     // punches is visited with Get's `undefined`, so only a shrink gates.

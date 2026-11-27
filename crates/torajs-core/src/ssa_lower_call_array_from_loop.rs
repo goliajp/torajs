@@ -23,7 +23,6 @@ pub(crate) fn emit_map_loop(
     ctx: &mut LowerCtx<'_>,
     src_arr_op: Operand,
     args: &[ExprId],
-    eid: ExprId,
     live: Option<Operand>,
 ) -> Operand {
     let src_arr_val = match src_arr_op {
@@ -55,7 +54,7 @@ pub(crate) fn emit_map_loop(
     // «kValue, k» pair, never the direct / devirt call. The ret of the
     // face drives the dst layout; the conversion unboxes to it.
     let fn_ty = ctx.operand_ty(&fn_val);
-    let (fn_ty, argv_face) = from_face(ctx, args, fn_ty, src_arr_ty, eid);
+    let (fn_ty, argv_face) = from_face(ctx, args, fn_ty, src_arr_ty);
     let known_fid: Option<FuncId> = if argv_face {
         None
     } else {

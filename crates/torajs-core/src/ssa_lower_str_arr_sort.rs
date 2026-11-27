@@ -98,8 +98,8 @@ pub(crate) fn try_dispatch(
         // §23.1.3.30.2 «x, y» pair, never the direct call. The helper
         // fast path self-excludes (its gate requires the params to
         // equal the element type; neither face has them).
-        let argv_face = matches!((args.first(), cmp_ty), (Some(&a0), Some(t))
-            if crate::ssa_lower_call_arr_ho::cb_face::cb_takes_argv_face(ctx, a0, t, recv_ty));
+        let (cmp_ty, argv_face) =
+            crate::ssa_lower_call_arr_ho::cb_face::sort_face(ctx, method, args, cmp_ty, recv_ty);
         // RFC 20260905 residue 1 — a promoted comparator (the same
         // static test the HOF lane makes) owns a leading `__this`;
         // §23.1.3.30.2 binds it undefined. The helper fast path reads

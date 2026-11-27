@@ -1,33 +1,21 @@
 //! The face an array iteration lane calls its callback through.
 //!
 //! A typed array whose alias escaped into the `any` world, and an
-//! `any[]`, hand the callback `any` elements. A callback whose first
-//! parameter is a typed slot would bind such an element converted on
+//! `any[]`, hand the callback `any` elements; a reducer seeded with an
+//! `any` value hands it an `any` accumulator. A callback whose
+//! parameter there is a typed slot would bind such a value converted on
 //! the direct call; through its boxed entry the adapter's tag test runs
 //! the typed body on a fitting value and hands any other to the
 //! all-`any` twin (§10.2.1.3 binds an argument as it is), which the
 //! check pipeline mints for these callbacks
-//! (`check_monomorph_any_widen::struct_escape::escaped_cb`).
+//! (`check_monomorph_any_widen::struct_escape::escaped_cb`). The twin
+//! may answer in any kind, so such a lane reads the answer as `any`.
 
+use crate::ast::argv_face_callback::lane_fills::{Fill, lane_fills};
 use crate::ast::{Expr, ExprId};
-use crate::num_width::SlotKey;
-use crate::ssa::Type;
+use crate::ssa::{Operand, Type};
 use crate::ssa_lower::LowerCtx;
-
-/// Does a lane that calls the callback `cb` once per element of an
-/// `src_ty` array take the argv face? A callback that reads `arguments`
-/// does (rotation 363); so does one whose typed first parameter is fed
-/// `any` elements, when it has a boxed entry.
-pub(crate) fn cb_takes_argv_face(
-    ctx: &LowerCtx<'_>,
-    cb: ExprId,
-    fn_ty: Type,
-    src_ty: Type,
-) -> bool {
-    crate::ast::argv_face_callback::lane_takes_argv_face(ctx.ast, cb)
-        || census_callback(ctx, cb, fn_ty)
-        || any_elems_take_boxed_entry(ctx, cb, fn_ty, src_ty)
-}
+use crate::ssa_lower_call_arr_ho_slots::resolve_acc_ty;
 
 /// Is `cb` read out of a slot of the face census, whose own calls ride
 /// the boxed entry? Such a slot may hold a function of another face, or
@@ -68,23 +56,22 @@ fn census_read(ctx: &LowerCtx<'_>, e: ExprId) -> bool {
     }
 }
 
-/// The callback type and argv-face flag of the `method` lane at call
-/// `eid`. When `any` elements send the callback through its boxed
-/// entry, its answer is what the twin may give back in any kind
-/// (`d.map(v => v + 1)` on a "5" element answers "51"), and the
-/// declared return would convert it. A `map` / `flatMap` /
-/// `Array.from` whose product the width analysis lowers as `Arr<Any>`
-/// (`num_width::hof_receivers`) and a `reduce` accumulator of a scalar
-/// kind keep the answer as the box it comes back in: the callback is
-/// called through a face returning `any`.
+/// The callback type, argv-face flag and accumulator type of the
+/// `map` / `filter` / `forEach` / `reduce` / `reduceRight` lane over an
+/// `src_ty` array; `seed` is a reducer's lowered
+/// initialValue. The accumulator argument is what the slot the
+/// declared return picks holds.
 pub(crate) fn cb_face(
     ctx: &mut LowerCtx<'_>,
     cb: ExprId,
     fn_ty: Type,
     src_ty: Type,
     method: &str,
-    eid: ExprId,
-) -> (Type, bool) {
+    seed: &Option<Operand>,
+) -> (Type, bool, Type) {
+    let elem = src_elem(ctx, src_ty);
+    let reduce = matches!(method, "reduce" | "reduceRight");
+    let acc = |ctx: &LowerCtx<'_>, t| resolve_acc_ty(ctx, t, elem, reduce, seed);
     // a `=> void` callback that may hold a function returning a value
     // hands it back only through its boxed entry
     // (`check_type_of_call::fn_slot_ret::void_cb_value`)
@@ -92,109 +79,185 @@ pub(crate) fn cb_face(
         && matches!(fn_ty, Type::Closure(_))
         && ctx.ast.face_slots.ret_any.contains(&cb)
     {
+        return (fn_ty, true, acc(ctx, fn_ty));
+    }
+    let acc_arg = acc(ctx, fn_ty);
+    let (face, argv) = iter_face(ctx, method, cb, fn_ty, src_ty, acc_arg);
+    (face, argv, acc(ctx, face))
+}
+
+/// [`iter_face`] for `Array.from(src, cb)`. Only an array source can
+/// hand a typed callback slot any elements; a Set / Map / iterator
+/// source materializes as `Arr<Any>` without being one, and keeps the
+/// face a callback reading `arguments` takes.
+pub(crate) fn from_face(
+    ctx: &mut LowerCtx<'_>,
+    args: &[ExprId],
+    fn_ty: Type,
+    src_ty: Type,
+) -> (Type, bool) {
+    if matches!(
+        ctx.expr_types.get(&args[0]),
+        Some(crate::check::Type::Array(_))
+    ) {
+        return iter_face(ctx, "from", args[1], fn_ty, src_ty, Type::Any);
+    }
+    (fn_ty, plain_argv_face(ctx, args[1], fn_ty))
+}
+
+/// The comparator face of `sort` / `toSorted` over an `src_ty` array:
+/// the comparator type (none without a comparator) and the argv flag.
+pub(crate) fn sort_face(
+    ctx: &mut LowerCtx<'_>,
+    method: &str,
+    args: &[ExprId],
+    cmp_ty: Option<Type>,
+    src_ty: Type,
+) -> (Option<Type>, bool) {
+    match (args.first(), cmp_ty) {
+        (Some(&a0), Some(t)) => {
+            let (t, argv) = iter_face(ctx, method, a0, t, src_ty, Type::Any);
+            (Some(t), argv)
+        }
+        _ => (cmp_ty, false),
+    }
+}
+
+/// The face of the `method` lane calling `cb` over an `src_ty` array,
+/// with `acc` as the accumulator argument of a reducer.
+pub(crate) fn iter_face(
+    ctx: &mut LowerCtx<'_>,
+    method: &str,
+    cb: ExprId,
+    fn_ty: Type,
+    src_ty: Type,
+    acc: Type,
+) -> (Type, bool) {
+    let elem = src_elem(ctx, src_ty);
+    let fills: Vec<Type> = (lane_fills(method).iter())
+        .map(|f| match f {
+            Fill::Acc => acc,
+            Fill::Elem => elem,
+            Fill::Index => Type::I64,
+            Fill::Array => src_ty,
+        })
+        .collect();
+    lane_face(ctx, cb, fn_ty, &fills)
+}
+
+fn src_elem(ctx: &LowerCtx<'_>, src_ty: Type) -> Type {
+    match src_ty {
+        Type::Arr(id) => ctx.arr_layouts[id.0 as usize],
+        _ => Type::Any,
+    }
+}
+
+/// The one decision of how a lane calls `cb`, whose arguments are of
+/// the `fills` types, position by position. When an argument may meet
+/// a parameter with no typed repr to pass ([`any_meets_typed`]) the
+/// call takes the boxed entry. When that entry may hand the call to the
+/// twin, the answer is read as the box it comes back in
+/// (`d.map(v => v + 1)` on a "5" element answers "51"; a string a
+/// reducer declared to return a number answers is no number).
+/// Otherwise the callback keeps its face, and takes the argv face only
+/// when it reads `arguments` or sits in the face census.
+pub(crate) fn lane_face(
+    ctx: &mut LowerCtx<'_>,
+    cb: ExprId,
+    fn_ty: Type,
+    fills: &[Type],
+) -> (Type, bool) {
+    let plain = plain_argv_face(ctx, cb, fn_ty);
+    let Type::Closure(sig) = fn_ty else {
+        return (fn_ty, plain);
+    };
+    // an argv-face callback's signature leads with the argv pointer
+    if crate::ast::argv_face_callback::lane_takes_argv_face(ctx.ast, cb) {
         return (fn_ty, true);
     }
-    if !any_elems_take_boxed_entry(ctx, cb, fn_ty, src_ty)
-        && !any_seed_takes_boxed_entry(ctx, cb, fn_ty, method, eid)
-    {
-        return (fn_ty, cb_takes_argv_face(ctx, cb, fn_ty, src_ty));
-    }
-    let Type::Closure(sig) = fn_ty else {
-        unreachable!("a boxed-entry callback is a lifted closure");
-    };
     let (params, ret) = ctx.fn_sigs[sig.0 as usize].clone();
-    let scalar = matches!(
-        ret,
-        Type::F64 | Type::I64 | Type::I32 | Type::Bool | Type::Str
-    );
-    let keep = match method {
-        "map" | "flatMap" | "from" => {
-            ret != Type::Void && ctx.num_f64_slots.slot_escapes_any(&SlotKey::Anon(eid.0))
-        }
-        "reduce" | "reduceRight" => scalar,
-        _ => false,
-    };
-    if !keep || ret == Type::Any {
+    let callee = callee(ctx, cb);
+    let hit = (fills.iter().zip(&params)).any(|(a, p)| any_meets_typed(ctx, *a, *p, callee));
+    if !hit {
+        return (fn_ty, plain);
+    }
+    if !callee.twin || matches!(ret, Type::Any | Type::Void) {
         return (fn_ty, true);
     }
     let any_ret = crate::ssa_lower_interners::intern_fn_sig(ctx.fn_sigs, params, Type::Any);
     (Type::Closure(any_ret), true)
 }
 
-/// [`cb_face`] for `Array.from(src, cb)`. Only an array source can hand
-/// a typed callback slot any elements; a Set / Map / iterator source
-/// materializes as `Arr<Any>` without being one, and keeps the face a
-/// callback reading `arguments` takes.
-pub(crate) fn from_face(
-    ctx: &mut LowerCtx<'_>,
-    args: &[ExprId],
-    fn_ty: Type,
-    src_ty: Type,
-    eid: ExprId,
-) -> (Type, bool) {
-    if matches!(
-        ctx.expr_types.get(&args[0]),
-        Some(crate::check::Type::Array(_))
-    ) {
-        return cb_face(ctx, args[1], fn_ty, src_ty, "from", eid);
+fn plain_argv_face(ctx: &LowerCtx<'_>, cb: ExprId, fn_ty: Type) -> bool {
+    crate::ast::argv_face_callback::lane_takes_argv_face(ctx.ast, cb)
+        || census_callback(ctx, cb, fn_ty)
+}
+
+/// What the lane statically knows of the lifted closures `cb` may be.
+#[derive(Clone, Copy)]
+pub(crate) struct Callee {
+    /// every one has a boxed entry
+    boxed: bool,
+    /// one has an all-`any` twin its boxed entry may hand a call to
+    twin: bool,
+}
+
+/// Can an `actual` argument meet the parameter slot `param` with no
+/// typed repr to pass? An `any` value meeting a scalar or function slot
+/// takes the boxed entry when there is one: its tag test runs the typed
+/// body on a fitting value and hands any other to the twin (no run-time
+/// test proves a value is a function of a slot's signature, so a
+/// function slot always hands it over, `build_reroute`). A struct slot
+/// has no conversion to bind, and takes the entry whatever is known of
+/// it. Any other typed slot (an array) takes it when a twin stands
+/// behind it, which only an iteration that hands `any` values to the
+/// callback mints. An `any[]` meeting an element-typed array slot takes
+/// it too.
+pub(crate) fn any_meets_typed(ctx: &LowerCtx<'_>, actual: Type, param: Type, cb: Callee) -> bool {
+    match (actual, param) {
+        (Type::Any, Type::Any) => false,
+        (Type::Any, Type::Obj(_)) => true,
+        (
+            Type::Any,
+            Type::F64
+            | Type::I64
+            | Type::I32
+            | Type::Bool
+            | Type::Str
+            | Type::Closure(_)
+            | Type::FnSig(_),
+        ) => cb.boxed,
+        (Type::Any, _) => cb.boxed && cb.twin,
+        (Type::Arr(a), Type::Arr(p)) => {
+            ctx.arr_layouts[a.0 as usize] == Type::Any && ctx.arr_layouts[p.0 as usize] != Type::Any
+        }
+        _ => false,
     }
-    (
-        fn_ty,
-        crate::ast::argv_face_callback::lane_takes_argv_face(ctx.ast, args[1])
-            || census_callback(ctx, args[1], fn_ty),
-    )
 }
 
-/// Is `cb` a callback with a boxed entry whose typed first parameter an
-/// `src_ty` array feeds `any` elements?
-fn any_elems_take_boxed_entry(ctx: &LowerCtx<'_>, cb: ExprId, fn_ty: Type, src_ty: Type) -> bool {
-    let (Type::Closure(_), Type::Arr(src)) = (fn_ty, src_ty) else {
-        return false;
-    };
-    ctx.arr_layouts[src.0 as usize] == Type::Any && typed_head_boxed(ctx, cb, fn_ty)
-}
-
-/// Is `cb` a reducer seeded with an `any` value at call `eid`? The
-/// first step binds the seed to its typed accumulator parameter as it
-/// is (§23.1.3.24 step 8.b.iii), whatever the elements are.
-fn any_seed_takes_boxed_entry(
-    ctx: &LowerCtx<'_>,
-    cb: ExprId,
-    fn_ty: Type,
-    method: &str,
-    eid: ExprId,
-) -> bool {
-    matches!(method, "reduce" | "reduceRight")
-        && matches!(fn_ty, Type::Closure(_))
-        && matches!(ctx.ast.get_expr(eid), Expr::Call { args, .. }
-            if args.get(1).is_some_and(|s| ctx.expr_types.get(s) == Some(&crate::check::Type::Any)))
-        && typed_head_boxed(ctx, cb, fn_ty)
-}
-
-/// Does `cb` take a typed first parameter and have a boxed entry?
-fn typed_head_boxed(ctx: &LowerCtx<'_>, cb: ExprId, fn_ty: Type) -> bool {
-    if !matches!(
-        ctx.sig_param_tys(fn_ty).and_then(|p| p.first().copied()),
-        Some(Type::F64 | Type::I64 | Type::I32 | Type::Bool | Type::Str | Type::Obj(_))
-    ) {
-        return false;
-    }
-    let boxed = |n: &String| {
+/// The boxed entries and twins of what `cb` may be. A binding names
+/// every lifted closure it may hold.
+fn callee(ctx: &LowerCtx<'_>, cb: ExprId) -> Callee {
+    let one = |n: &String| {
         ctx.fn_table
             .get(n)
             .is_some_and(|f| ctx.boxed_entries.contains_key(f))
     };
-    // a binding names every lifted closure it may hold
-    match ctx.ast.get_expr(cb) {
-        Expr::Closure { fn_name, .. } => boxed(fn_name),
+    let twin = |n: &String| {
+        crate::ssa_lower_boxed_entry::twin_adapter_of(ctx.ast, ctx.fn_table, ctx.boxed_entries, n)
+            .is_some()
+    };
+    let fns: &[String] = match ctx.ast.get_expr(cb) {
+        Expr::Closure { fn_name, .. } => std::slice::from_ref(fn_name),
         Expr::Ident(name) if !ctx.locals.contains_key(name) && ctx.fn_table.contains_key(name) => {
-            boxed(name)
+            std::slice::from_ref(name)
         }
-        Expr::Ident(_) => {
-            let fns = ctx.num_f64_slots.bound_closures(cb);
-            !fns.is_empty() && fns.iter().all(boxed)
-        }
-        _ => false,
+        Expr::Ident(_) => ctx.num_f64_slots.bound_closures(cb),
+        _ => &[],
+    };
+    Callee {
+        boxed: !fns.is_empty() && fns.iter().all(one),
+        twin: fns.iter().any(twin),
     }
 }
 

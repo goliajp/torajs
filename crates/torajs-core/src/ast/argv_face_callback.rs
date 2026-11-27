@@ -13,6 +13,8 @@
 
 use super::{Ast, Expr, ExprId, Stmt};
 
+pub(crate) mod lane_fills;
+
 pub(crate) fn is_argv_face_callback(ast: &Ast, cb: ExprId) -> bool {
     match ast.get_expr(cb) {
         Expr::Closure { fn_name, .. } => ast.closure_argv_fns.contains(fn_name),

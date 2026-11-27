@@ -114,7 +114,7 @@ pub(crate) fn try_lower(
     if args.len() == 1 {
         return Some(src_arr_op);
     }
-    Some(emit_map_loop(ctx, src_arr_op, args, eid, live))
+    Some(emit_map_loop(ctx, src_arr_op, args, live))
 }
 
 /// The B6 刀 3 kernel route: box (src, mapFn, thisArg) and call
