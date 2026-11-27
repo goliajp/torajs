@@ -1,0 +1,16 @@
+arr-foreach undefined undefined true false
+map-foreach undefined undefined true false
+s 7
+map-clear undefined undefined true false
+arr-sort 1,2,3 string false false
+arr-reverse 2,1,3 string false false
+map-set-size 2 number false false
+values-done false boolean false false
+values-value 3 number false false
+keys-empty-value undefined undefined true false
+keys-empty-done true boolean false false
+entries-value 1 number false false
+base-foreach undefined undefined true false
+push-len 4 number false false
+splice-pop 3 number false false
+fill 0,0,0 string false false

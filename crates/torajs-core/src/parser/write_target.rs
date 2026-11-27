@@ -222,7 +222,7 @@ impl Parser<'_> {
     pub(super) fn in_optional_chain(&self, target: ExprId) -> bool {
         let mut link = target;
         loop {
-            if link != target && self.ast.paren_optchains.contains(&link) {
+            if link != target && self.ast.optchain.paren.contains(&link) {
                 return false;
             }
             match self.ast.get_expr(link) {

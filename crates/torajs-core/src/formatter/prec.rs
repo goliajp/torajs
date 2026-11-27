@@ -89,7 +89,7 @@ fn mixes_with_nullish(e: &Expr) -> bool {
 impl Formatter<'_> {
     /// Write `eid` where the least level accepted is `min`.
     pub(super) fn fmt_prec(&mut self, eid: ExprId, min: u8) {
-        let paren = level(self.ast.get_expr(eid)) < min || self.ast.paren_optchains.contains(&eid);
+        let paren = level(self.ast.get_expr(eid)) < min || self.ast.optchain.paren.contains(&eid);
         self.fmt_paren_if(eid, paren);
     }
 
@@ -124,14 +124,14 @@ impl Formatter<'_> {
         };
         let lp = level(self.ast.get_expr(left)) < lmin
             || mixes(self, left)
-            || self.ast.paren_optchains.contains(&left);
+            || self.ast.optchain.paren.contains(&left);
         self.fmt_paren_if(left, lp);
         self.write(" ");
         self.write(op);
         self.write(" ");
         let rp = level(self.ast.get_expr(right)) < rmin
             || mixes(self, right)
-            || self.ast.paren_optchains.contains(&right);
+            || self.ast.optchain.paren.contains(&right);
         self.fmt_paren_if(right, rp);
     }
 

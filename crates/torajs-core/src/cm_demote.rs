@@ -81,6 +81,10 @@ pub(crate) fn record_speculative_rewrite(
         callee: callee_id,
         args: args.to_vec(),
     });
+    // the original of `x.m?.()` is still an optional call on `x.m`
+    if ast.optchain.callee_calls.contains(&ExprId(call_idx as u32)) {
+        ast.optchain.callee_calls.insert(alt);
+    }
     ast.speculative_cm_rewrites
         .insert(ExprId(call_idx as u32), alt);
 }

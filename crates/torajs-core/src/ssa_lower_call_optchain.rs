@@ -3,7 +3,7 @@
 //! `desugar_optchain_calls` already said the other half: the callee is
 //! an ordinary `Member` read by the time lowering sees it, so every
 //! dispatch lane answers the hit branch as written. What it recorded in
-//! `Ast::optchain_calls` is what this lane puts back — the base is
+//! `OptChains::calls` is what this lane puts back — the base is
 //! evaluated ONCE, and when it is nullish the whole chain answers
 //! `undefined` without the arguments ever being evaluated.
 //!
@@ -24,15 +24,20 @@ use crate::ssa::{BlockId, InstKind, Operand, Terminator, Type, ValueId};
 use crate::ssa_lower::{LowerCtx, intern_arr_layout};
 use crate::ssa_lower_optindex::emit_nullish_cond;
 
-/// Claim a call the desugar marked as an optional chain. `None` for
-/// every ordinary call, so the cascade continues.
+/// Claim a call the desugar marked as an optional chain, or as an
+/// optional call on a member (`o.m?.(args)`, whose callee guard keeps
+/// `o` as the receiver). `None` for every ordinary call, and for an
+/// optional call whose callee is statically a method, so the cascade
+/// continues.
 pub(crate) fn try_lower(
     ctx: &mut LowerCtx<'_>,
     eid: ExprId,
     callee: ExprId,
     args: &[ExprId],
 ) -> Option<Operand> {
-    let base = *ctx.ast.optchain_calls.get(&eid)?;
+    let Some(&base) = ctx.ast.optchain.calls.get(&eid) else {
+        return crate::ssa_lower_optcall::try_lower_member(ctx, eid, callee, args);
+    };
 
     let recv = ctx.lower_expr(base);
     let recv_ty = ctx.operand_ty(&recv);
@@ -78,7 +83,7 @@ fn short_circuit(
     res_slot: ValueId,
     after: BlockId,
 ) {
-    if ctx.ast.paren_optchain_calls.contains(&eid) {
+    if ctx.ast.optchain.paren_calls.contains(&eid) {
         ctx.proofs.enter_cond();
         throw_calling_undefined(ctx, args);
         ctx.proofs.leave_cond();

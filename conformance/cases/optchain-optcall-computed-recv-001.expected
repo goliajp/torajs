@@ -1,0 +1,11 @@
+any-index-this 4 number false false
+any-index-absent undefined undefined true false
+rec-hit 1 number false false
+rec-undef undefined undefined true false
+rec-nokey undefined undefined true false
+arr-hit 20 number false false
+getter-hit 42 number false false
+getter-undef undefined undefined true false
+reads 2
+temp-recv 9 number false false
+made 1

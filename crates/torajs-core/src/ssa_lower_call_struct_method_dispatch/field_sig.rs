@@ -25,7 +25,7 @@ use crate::ssa_lower::LowerCtx;
 /// the receiver is not lowered twice. The nominal receiver test is what
 /// keeps builtin receivers out: `arr.push` is typed on an `Array`, and
 /// its own lane is downstream of this one.
-pub(super) fn callable_field_is_variadic(
+pub(crate) fn callable_field_is_variadic(
     ctx: &LowerCtx<'_>,
     obj: ExprId,
     callee: ExprId,
