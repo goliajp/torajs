@@ -14,6 +14,7 @@ use torajs_core::ssa::{FuncId, Module, TargetFacts};
 use torajs_link::phase_timer::PhaseTimer;
 use torajs_target::Target;
 
+use crate::emit_sigs::Decls;
 use crate::front::Front;
 use crate::lint::{self, Violation};
 use crate::refs::{Census, census};
@@ -49,6 +50,9 @@ pub struct Unit {
     pub target: Target,
     /// The module's source as written.
     pub surface: Surface,
+    /// The checked program's function declarations, which state the
+    /// faces of the unit's signature rows.
+    pub decls: Decls,
     /// The module as the code generator read it.
     pub module: Module,
     /// Each function with a body, compiled.
@@ -99,7 +103,8 @@ pub fn compile_unit<I: Complete>(
     refuse(name, lint::source(&surface))?;
     let input = format!("unit:{name}");
     let t = PhaseTimer::start(1);
-    let mut module = crate::front::lower(&input, &src, (&front, Some(&spec)), at.facts, (None, t))?;
+    let (mut module, decls) =
+        crate::front::lower(&input, &src, (&front, Some(&spec)), at.facts, (None, t))?;
     refuse(name, lint::module(&surface, &module))?;
     compact(&mut module);
     let module = torajs_egraph::transform_module(module);
@@ -109,6 +114,7 @@ pub fn compile_unit<I: Complete>(
         spec,
         target: at.target,
         surface,
+        decls: decls.expect("a unit's lowering keeps its declarations"),
         module,
         funcs,
         loops,

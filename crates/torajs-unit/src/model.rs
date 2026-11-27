@@ -82,9 +82,9 @@ pub enum ExportTarget {
 pub struct Signature {
     /// Index into `functions`.
     pub func: u32,
-    /// Indices into `types`, one per parameter.
+    /// Indices into `types`: each parameter's annotation as declared.
     pub params: Vec<u32>,
-    /// Index into `types`.
+    /// Index into `types`: the declared result annotation.
     pub ret: u32,
     /// How the frame returns its result, opaque here.
     pub result_repr: u32,

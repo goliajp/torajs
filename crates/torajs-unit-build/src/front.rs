@@ -3,6 +3,7 @@
 
 use std::process::ExitCode;
 
+use crate::emit_sigs::Decls;
 use crate::entry::{base_dir_for, dialect_of, sloppy_goal_for};
 use torajs_core::ast::unit_marks::UnitSpec;
 use torajs_core::ssa::{Module, TargetFacts};
@@ -42,18 +43,19 @@ pub fn lower_source(
     target: TargetFacts,
     (deps, t): (Option<&mut Vec<std::path::PathBuf>>, PhaseTimer),
 ) -> Result<Module, ExitCode> {
-    lower(input, src, (front, None), target, (deps, t))
+    lower(input, src, (front, None), target, (deps, t)).map(|(m, _)| m)
 }
 
 /// [`lower_source`] for the program `src` names `input`, compiled as
-/// the unit `unit` when there is one.
+/// the unit `unit` when there is one, with the declarations the unit's
+/// signature rows read.
 pub(crate) fn lower(
     input: &str,
     src: &str,
     (front, unit): (&Front, Option<&UnitSpec>),
     target: TargetFacts,
     (deps, mut t): (Option<&mut Vec<std::path::PathBuf>>, PhaseTimer),
-) -> Result<Module, ExitCode> {
+) -> Result<(Module, Option<Decls>), ExitCode> {
     // annexB §B.1.3 — Script-only, and the goal is knowable here (same
     // extension mapping the AST bit is stamped from, a few lines down).
     let sloppy_goal = sloppy_goal_for(input);
@@ -80,11 +82,12 @@ pub(crate) fn lower(
         crate::entry::print_warning(w, input);
     }
 
+    let decls = unit.map(|_| Decls::of(&artifacts.5.mono_ast));
     // a panic below is reported and exits from the process-wide hook
     // (`panic_report`), here as anywhere else in the compiler
     let module = ssa_lower::lower_with_arity(&ast, &artifacts, target);
     t.tick("ssa_lower");
-    Ok(module)
+    Ok((module, decls))
 }
 
 /// [`check_program`] until the check asks for no generator twin the
