@@ -95,7 +95,10 @@ fn settle_borrow_shape(
             ctx.emit_owned_result_inc(init_val, got);
         }
         Expr::Member { .. } | Expr::Index { .. } => {
-            if got != slot_ty && !variadic_cell_fits(ctx, name, slot_ty, got) {
+            if got != slot_ty
+                && !crate::ssa_lower_iface::obj_slot_takes(ctx, slot_ty, got)
+                && !variadic_cell_fits(ctx, name, slot_ty, got)
+            {
                 panic!(
                     "ssa-lower: K.4 refcount global `{name}` reads a `{got:?}` into a `{slot_ty:?}` slot; this init shape is not yet supported"
                 );
@@ -141,7 +144,8 @@ fn settle_passthrough_init(ctx: &mut LowerCtx, init: ExprId, init_val: Operand, 
 }
 
 /// RFC 20260707 chunk 627 — an Ident-shaped init (alias of another
-/// binding, a guaranteed +0 borrow). Only same-type, Arr↔Arr (T-11
+/// binding, a guaranteed +0 borrow). Only same-type, an object the
+/// object slot can read (`obj_slot_takes`), Arr↔Arr (T-11
 /// container widen) and Any→Arr (chunk 708 — the JS reference-alias
 /// shape `const t: number[] = src` with `src: any`; a heap box is the
 /// raw cell ptr bits, elem reads are kind-aware, same lane the fn-scope
@@ -159,6 +163,7 @@ fn settle_passthrough_init(ctx: &mut LowerCtx, init: ExprId, init_val: Operand, 
 /// and the bits stored are identical either way.
 fn ident_alias_fits(ctx: &LowerCtx, name: &str, slot_ty: Type, got: Type) -> bool {
     got == slot_ty
+        || crate::ssa_lower_iface::obj_slot_takes(ctx, slot_ty, got)
         || matches!(
             (&slot_ty, &got),
             (Type::Arr(_), Type::Arr(_)) | (Type::Arr(_), Type::Any)

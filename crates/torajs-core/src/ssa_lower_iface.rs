@@ -86,10 +86,19 @@ pub(crate) fn sid_is_iface(ctx: &LowerCtx<'_>, sid: StructId) -> bool {
     })
 }
 
-/// An interface-typed slot takes any object pointer the checker admitted
-/// into it: a class instance or a literal, whatever its layout id.
-pub(crate) fn slot_takes(ctx: &LowerCtx<'_>, slot: Type, v: Type) -> bool {
-    matches!((slot, v), (Type::Obj(s), Type::Obj(_)) if sid_is_iface(ctx, s))
+/// Whether an object slot takes an object pointer the checker admitted
+/// into it: one of the slot's own layout, one whose fields the slot's
+/// layout begins by name (every field the slot reads sits at the offset
+/// it reads it at), or any instance or literal when the slot is an
+/// interface that dispatches through witness slots.
+pub(crate) fn obj_slot_takes(ctx: &LowerCtx<'_>, slot: Type, v: Type) -> bool {
+    let (Type::Obj(s), Type::Obj(w)) = (slot, v) else {
+        return false;
+    };
+    let lay = |sid: StructId| ctx.struct_layouts[sid.0 as usize].as_slice();
+    s == w
+        || crate::ssa_lower_pass_2_5::cell_slot_flow::is_prefix(lay(s), lay(w))
+        || sid_is_iface(ctx, s)
 }
 
 /// The interfaces whose members are a prefix of `layout`: the ones a

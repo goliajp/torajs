@@ -114,7 +114,7 @@ pub(super) fn global_coercion_compatible(
         || any_into_closure_slot(slot_ty, v_ty)
         || any_into_heap_slot(slot_ty, v_ty)
         || closure_arr_alias(ctx, slot_ty, v_ty)
-        || crate::ssa_lower_iface::slot_takes(ctx, slot_ty, v_ty)
+        || crate::ssa_lower_iface::obj_slot_takes(ctx, slot_ty, v_ty)
 }
 
 /// An instance of a subclass meeting a slot its base class annotates
@@ -168,7 +168,7 @@ pub(super) fn check_local_coercion(
         || arr_typed_into_any_slot(ctx, snap_ty, v_ty)
         || arr_slot_takes_any(ctx, snap_ty, v_ty).is_some()
         || arr_any_slot_takes_any(ctx, snap_ty, v_ty)
-        || crate::ssa_lower_iface::slot_takes(ctx, snap_ty, v_ty)
+        || crate::ssa_lower_iface::obj_slot_takes(ctx, snap_ty, v_ty)
         || ctx.casts_assigned_obj(name, false, snap_ty, v_ty)
         || subclass_into_base_slot(ctx, (name, false), snap_ty, v_ty, value);
     if direct_compatible {
