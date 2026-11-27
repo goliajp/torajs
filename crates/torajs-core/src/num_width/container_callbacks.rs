@@ -195,23 +195,12 @@ impl Analysis<'_> {
         // through it (`o[1] = 0.5`, `delete o[2]`) is a change to the
         // receiver. Unjoined, the receiver kept its I64 lane and the
         // write through O threw a kind TypeError.
-        if let Some(o_idx) = callback_o_param_index(name)
+        if let Some(o_idx) = crate::ast::argv_face_callback::lane_fills::receiver_position(name)
             && let Some(&cb_arg) = args.first()
             && let Some(pk) = self.cb_param_key(cb_arg, o_idx, scope)
         {
             self.guarded_unions.push((pk, recv));
         }
-    }
-}
-
-/// The index of O among the user parameters of a callback method's
-/// callback, for the methods that pass the receiver.
-fn callback_o_param_index(method: &str) -> Option<usize> {
-    match method {
-        "map" | "forEach" | "filter" | "find" | "findLast" | "findIndex" | "findLastIndex"
-        | "some" | "every" | "flatMap" => Some(2),
-        "reduce" | "reduceRight" => Some(3),
-        _ => None,
     }
 }
 

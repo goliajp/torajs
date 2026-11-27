@@ -55,12 +55,7 @@ pub(in crate::num_width) fn is_array_from(ast: &Ast, callee: ExprId, args: &[Exp
 /// The argument a callback method hands the callback its receiver
 /// in (`O`, §23.1.3), for the methods that take a callback.
 pub(in crate::num_width) fn source_position(method: &str) -> Option<usize> {
-    match method {
-        "map" | "filter" | "forEach" | "some" | "every" | "find" | "findIndex" | "findLast"
-        | "findLastIndex" | "flatMap" => Some(2),
-        "reduce" | "reduceRight" => Some(3),
-        _ => None,
-    }
+    crate::ast::argv_face_callback::lane_fills::receiver_position(method)
 }
 
 /// The declaration a callback argument calls: a lifted closure, or a
