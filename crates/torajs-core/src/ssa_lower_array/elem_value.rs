@@ -41,12 +41,11 @@ pub(crate) fn lower_pinned(
     v
 }
 
-/// Chunk 570 — a named-binding elem is always a SHARE: local OR
-/// global (the old `locals`-only lookup answered false for a
-/// top-level source, so the slot stole the global's only ref and the
-/// array's death freed it — UAF, probe-proven; 564 apply_borrow_rc_inc
-/// mirror), moved bindings included (their cell is alive under the
-/// canonical owner). Peel value-transparent `As` wrappers and a
+/// A named-binding elem is always a SHARE: local OR global (a
+/// `locals`-only lookup answered false for a top-level source, so the
+/// slot stole the global's only ref and the array's death freed it),
+/// moved bindings included (their cell is alive under the canonical
+/// owner), and so is a join over borrows. Peel value-transparent `As` wrappers and a
 /// comma's discarded left operand first, for
 /// the reason the objlit field / assign-target / return siblings all
 /// peel: `lower_as_cast` answers the inner operand untouched for a
@@ -64,7 +63,7 @@ pub(super) fn elem_needs_inc(ctx: &LowerCtx<'_>, eid: ExprId, v: &Operand) -> bo
         // Hoisted regex-literal singleton (fn-scope LICM) — the slot
         // takes a share; see apply_borrow_rc_inc.
         Expr::Regex { .. } => true,
-        _ => false,
+        _ => ctx.join_is_borrow(src_eid),
     }
 }
 

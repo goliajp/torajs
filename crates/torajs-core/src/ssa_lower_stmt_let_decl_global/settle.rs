@@ -104,10 +104,10 @@ fn settle_borrow_shape(
                 ctx.emit_owned_result_inc(init_val, got);
             }
         }
-        // a join over two borrows (`c ? a : b` over bindings) is a
-        // borrow of one of them; an `any` slot's join was settled by
-        // `settle_any_read_init`
-        Expr::Ternary { .. } if slot_ty != Type::Any && !ctx.expr_owned_shape(init) => {
+        // a join over two borrows (`c ? a : b`, `a || b` over
+        // bindings) is a borrow of one of them; an `any` slot's join
+        // was settled by `settle_any_read_init`
+        _ if slot_ty != Type::Any && ctx.join_is_borrow(init) => {
             if !ident_alias_fits(ctx, name, slot_ty, got) {
                 panic!(
                     "ssa-lower: K.4 refcount global `{name}` joins a `{got:?}` into a `{slot_ty:?}` slot; this init shape is not yet supported"
@@ -120,20 +120,21 @@ fn settle_borrow_shape(
 }
 
 /// An assertion (or a comma) hands on its operand's value, so a
-/// borrowed operand leaves the slot without a stake of its own. `true`
+/// borrowed operand (a binding, a read, a join over borrows) leaves the
+/// slot without a stake of its own. `true`
 /// = the init is such a pass-through and its ownership is settled here.
 fn settle_passthrough_init(ctx: &mut LowerCtx, init: ExprId, init_val: Operand, got: Type) -> bool {
     let src = crate::ssa_lower_return_borrow::peel_passthrough(ctx.ast, init);
     if src == init {
         return false;
     }
-    if matches!(
-        ctx.ast.get_expr(src),
-        Expr::Ident(_) | Expr::Member { .. } | Expr::Index { .. }
-    ) && !ctx.owned_member_reads.contains(&init)
-        && !ctx.owned_member_reads.contains(&src)
-        && !ctx.expr_transfers_ownership(src)
-    {
+    let borrow = match ctx.ast.get_expr(src) {
+        Expr::Ident(_) | Expr::Member { .. } | Expr::Index { .. } => {
+            !ctx.owned_member_reads.contains(&src) && !ctx.expr_transfers_ownership(src)
+        }
+        _ => ctx.join_is_borrow(src),
+    };
+    if borrow && !ctx.owned_member_reads.contains(&init) {
         ctx.emit_owned_result_inc(init_val, got);
     }
     true

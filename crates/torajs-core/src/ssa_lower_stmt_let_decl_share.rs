@@ -161,16 +161,11 @@ pub(crate) fn init_shares_source_stake(
         // the source binding's stake (census underflow on
         // dstr-numeric-key-001 — the destructuring desugar mints
         // exactly this let for a non-Ident source).
+        // A cast that minted a value recorded itself owned and
+        // transfers.
         Expr::As { expr, .. } => {
-            let src = crate::ssa_lower_return_borrow::peel_passthrough(ctx.ast, *expr);
-            if let Expr::Ident(src) = ctx.ast.get_expr(src) {
-                !converted
-                    && (ctx.locals.contains_key(src) || ctx.globals.contains_key(src))
-                    && pre_ty.is_refcounted()
-                    && !(ty == Type::Any && pre_ty != Type::Any)
-            } else {
-                false
-            }
+            !ctx.owned_member_reads.contains(&init)
+                && init_shares_source_stake(ctx, *expr, pre_ty, ty, converted)
         }
         // Rotation 326 — a Ternary / Nullish / `&&` / `||` join
         // over pure borrows answers a borrow (chunk 722 keeps
@@ -187,20 +182,14 @@ pub(crate) fn init_shares_source_stake(
         // dstr-classname-001).
         // a Member / Index-target assignment answers a borrow of the
         // stored value, like a join over borrows
-        Expr::Ternary { .. } | Expr::Nullish { .. } | Expr::Assign { .. } => {
+        Expr::Assign { .. } => {
             !converted
                 && !ctx.owned_member_reads.contains(&init)
                 && pre_ty.is_refcounted()
                 && !(ty == Type::Any && pre_ty != Type::Any)
         }
-        Expr::BinOp {
-            op: crate::ast::BinOp::LAnd | crate::ast::BinOp::LOr,
-            ..
-        } => {
-            !converted
-                && !ctx.owned_member_reads.contains(&init)
-                && pre_ty.is_refcounted()
-                && !(ty == Type::Any && pre_ty != Type::Any)
+        _ if ctx.join_is_borrow(init) => {
+            !converted && pre_ty.is_refcounted() && !(ty == Type::Any && pre_ty != Type::Any)
         }
         _ => false,
     }

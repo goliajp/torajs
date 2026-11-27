@@ -42,6 +42,14 @@ impl LowerCtx<'_> {
             if matches!(self.expr_types.get(obj), Some(crate::check::Type::String)))
     }
 
+    /// True when `eid` is a value join its lowering left over borrows:
+    /// it answers whichever arm ran with no reference of its own, so a
+    /// slot that keeps the answer owes it one. A join with a minting
+    /// arm was unified to owned and recorded in `owned_member_reads`.
+    pub(crate) fn join_is_borrow(&self, eid: ExprId) -> bool {
+        is_value_join(self.ast, eid) && !self.owned_member_reads.contains(&eid)
+    }
+
     /// The arm `eid`, lowered to `val`, boxed for an `any` join slot,
     /// and whether the box holds a reference of its own. A view's box
     /// does (an inline or a stack view is copied out), so a view the
@@ -91,6 +99,15 @@ impl LowerCtx<'_> {
         }
         *block = self.cur_block;
         (Operand::Value(owned), true)
+    }
+}
+
+/// `c ? a : b`, `a ?? b`, `a && b` or `a || b`.
+pub(crate) fn is_value_join(ast: &crate::ast::Ast, eid: ExprId) -> bool {
+    match ast.get_expr(eid) {
+        Expr::Ternary { .. } | Expr::Nullish { .. } => true,
+        Expr::BinOp { op, .. } => matches!(op, crate::ast::BinOp::LAnd | crate::ast::BinOp::LOr),
+        _ => false,
     }
 }
 
