@@ -156,6 +156,9 @@ pub(crate) fn declare(module: &mut Module, fn_table: &mut crate::ssa::FnTable) -
     // Its `Array<Any>`-slot sibling: the boxed array cell itself,
     // shared, or a TypeError.
     let _ = decl!("__torajs_arr_cell_from_any", [Any], Ptr);
+    // The same cell once every element is of the class an element kind
+    // names (a number of either width, a boolean, a refcounted cell).
+    let _ = decl!("__torajs_arr_cell_checked_from_any", [Any, I64], Ptr);
     // The same, passing `null` / `undefined` as NULL with no throw.
     let _ = decl!("__torajs_arr_cell_or_nullish_from_any", [Any], Ptr);
     // The last-owner release of an array of fields-all-scalar struct

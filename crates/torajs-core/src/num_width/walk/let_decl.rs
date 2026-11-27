@@ -81,6 +81,25 @@ impl Analysis<'_> {
         }
     }
 
+    /// A catch parameter `p` annotated with an array type `ann` binds
+    /// the thrown value out of an `any` box, as the cell the throw site
+    /// handed over, so its class holds what the any side holds. The
+    /// lowering asks for the parameter by name alone
+    /// (`num_width_local_key`); a catch binding keeps its name from
+    /// being keyed per declaration, so `resolve` lands on that same key.
+    /// The binding is known to be an array, so the seed is also the
+    /// container evidence the alias edges out of it wait on.
+    pub(super) fn typed_catch_seed(&mut self, p: &str, ann: &str, scope: &Scope) {
+        let ann = crate::ast::type_ann::nullish::strip_nullish(ann).trim();
+        let face = self.respelled(ann).unwrap_or_else(|| ann.to_string());
+        if face.ends_with("[]")
+            && let Some(k) = self.resolve(p, scope)
+        {
+            self.escape_only_seeds.push(k);
+            self.mark_containerish(k);
+        }
+    }
+
     /// `ann` in the spelling `escape_cells` reads: `Array<T>` and
     /// `ReadonlyArray<T>` as `T[]`, a bare type alias (`type Nums =
     /// number[]`) as the type it names.

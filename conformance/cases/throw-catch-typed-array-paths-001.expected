@@ -1,0 +1,19 @@
+rethrown true 3 6
+outer typed true
+outer true 1
+caught 2 finally
+ finally rejected true
+reassigned 3.5
+reassigned local true 3 15
+captured 13
+returned true
+escaped true true 3 24
+Array<number> true 3
+alias true 3
+ReadonlyArray true 3
+number[][] true 4
+same name number[] true 3
+same name string[] true pq
+block let 7 6
+top-level true 15
+top-level block let 19 1

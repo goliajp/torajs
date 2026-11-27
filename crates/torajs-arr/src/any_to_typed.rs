@@ -174,7 +174,7 @@ pub unsafe extern "C" fn __torajs_arr_any_to_typed(arr: *mut u8, kind: i64) -> *
 
 /// Arm the catchable TypeError and answer NULL (the SSA caller's
 /// `emit_throw_check` diverts before the NULL is touched).
-unsafe fn throw_mismatch() -> *mut u8 {
+pub(crate) unsafe fn throw_mismatch() -> *mut u8 {
     unsafe {
         __torajs_throw_type_error(
             c"array element does not match the annotated element type".as_ptr(),

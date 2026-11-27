@@ -24,9 +24,15 @@ impl Analysis<'_> {
         // poisons it. A written `number` binds at f64 whatever
         // the throws wrote (the binding reads the slot's tag and
         // widens an integer), so it is an f64 write of its own
-        // and leaves the throw sites' class alone.
+        // and leaves the throw sites' class alone. A written array
+        // type binds the thrown cell itself (`typed_catch_seed`), not a
+        // number out of the slot, so it stays out of that class.
+        let array_ann = catch_type
+            .as_deref()
+            .is_some_and(|t| t.trim().ends_with("[]"));
         if let Some(p) = catch_param
             && super::super::container_methods::in_number_domain(catch_type)
+            && !array_ann
             && let Some(k) = self.resolve(p, scope)
         {
             if catch_type.as_deref().map(str::trim) == Some("number") {
@@ -34,6 +40,9 @@ impl Analysis<'_> {
             } else {
                 self.uf.union(&self.keys, self.keys.thrown(), k);
             }
+        }
+        if let (Some(p), Some(ann)) = (catch_param, catch_type) {
+            self.typed_catch_seed(p, ann, scope);
         }
         let fin = finally_body.as_deref().unwrap_or(&[]);
         for part in [&body[..], &catch_body[..], fin] {
