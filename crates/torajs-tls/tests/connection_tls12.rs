@@ -10,12 +10,12 @@ mod common;
 #[path = "common/conn.rs"]
 mod conn;
 
-use capture12::{Buffers, CAPTURES, Capture, anchors, client, first_flight};
+use capture12::{Buffers, CAPTURES, Capture, anchors, client, client_with, first_flight};
 use common::hex;
 use conn::{drain, feed, feed_in, plain_record, read_all, write};
 use torajs_tls::client::Connection;
 use torajs_tls::torajs_x509::Verifier;
-use torajs_tls::{Error, ProtocolVersion};
+use torajs_tls::{Credential, Error, ProtocolVersion, SigningKey};
 
 type Client<'a, 'b> = Connection<'a, 'b, Verifier<'a>>;
 
@@ -78,6 +78,24 @@ fn captured_handshakes_replay_cut_inside_records() {
         for chunk in [7, 100, 1000] {
             replay(capture, &hex(capture.server_handshake), chunk);
         }
+    }
+}
+
+#[test]
+fn a_credential_changes_nothing_in_tls12() {
+    let key = SigningKey::from_pkcs8_der(include_bytes!("data/client/p256.key.der")).unwrap();
+    let chain: [&[u8]; 1] = [include_bytes!("data/client/p256.crt.der")];
+    let credential = Credential::new(&chain, &key).unwrap();
+    for capture in CAPTURES {
+        let anchors = anchors();
+        let mut buffers = Buffers::new();
+        let mut c = client_with(Some(credential), &anchors, &mut buffers);
+        let mut sent = drain(&mut c);
+        feed(&mut c, &hex(capture.server_handshake)).unwrap();
+        sent.extend(drain(&mut c));
+        assert_eq!(sent, hex(capture.client_handshake), "{}", capture.name);
+        assert_eq!(c.protocol_version(), Some(ProtocolVersion::Tls12));
+        assert_eq!(c.local_signature_scheme(), None);
     }
 }
 

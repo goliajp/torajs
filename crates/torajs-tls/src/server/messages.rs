@@ -162,7 +162,7 @@ pub(super) const fn certificate_request_len(
 
 /// Writes a `Certificate` with an empty `certificate_request_context`
 /// and no extensions on any entry.
-pub(super) fn certificate(w: &mut Writer<'_>, chain: &[&[u8]]) -> Result<(), Error> {
+pub(crate) fn certificate(w: &mut Writer<'_>, chain: &[&[u8]]) -> Result<(), Error> {
     w.put_u8(CERTIFICATE)?;
     w.put_u24_prefixed(|w| {
         w.put_u8_prefixed(|_| Ok(()))?;
@@ -176,12 +176,12 @@ pub(super) fn certificate(w: &mut Writer<'_>, chain: &[&[u8]]) -> Result<(), Err
 }
 
 /// The length of the `Certificate` [`certificate`] writes.
-pub(super) fn certificate_len(chain: &[&[u8]]) -> usize {
+pub(crate) fn certificate_len(chain: &[&[u8]]) -> usize {
     4 + 1 + 3 + chain.iter().map(|c| 3 + c.len() + 2).sum::<usize>()
 }
 
 /// Writes a `CertificateVerify`.
-pub(super) fn certificate_verify(
+pub(crate) fn certificate_verify(
     w: &mut Writer<'_>,
     scheme: SignatureScheme,
     signature: &[u8],

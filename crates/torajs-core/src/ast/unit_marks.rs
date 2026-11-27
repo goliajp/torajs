@@ -24,7 +24,8 @@ mod names;
 pub mod stub;
 pub mod tags;
 
-pub(crate) use exports::{note_error_hierarchy, note_exports};
+pub use exports::{STREAMS_FACTORIES, streams_source};
+pub(crate) use exports::{note_error_hierarchy, note_exports, note_streams};
 
 /// Each declaration a built-in module landed → that module's name
 /// (`events`, `internal/buffer`).
@@ -43,6 +44,10 @@ const UNIT_MODULES: [&str; 5] = [
 /// has no module source, and its symbols are keyed `builtin:error`.
 pub const ERROR_UNIT: &str = "error";
 
+/// The name of the unit the injected WHATWG Streams classes compile
+/// to; its symbols are keyed `builtin:streams`.
+pub const STREAMS_UNIT: &str = "streams";
+
 /// What a unit is compiled from.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum UnitSource {
@@ -51,33 +56,41 @@ pub enum UnitSource {
     /// The `Error` hierarchy the class injection synthesizes, every
     /// class of it, each class's prologue an init of its own.
     ErrorHierarchy,
+    /// The stream classes the web-global injection splices, every one
+    /// it can, each class's prologue an init of its own.
+    Streams,
 }
 
 /// The built-in module compiled on its own as a unit: its name
 /// (`events`), the count of class tags the units before it hold, what
-/// it is compiled from, and the key its symbols are named under.
+/// it is compiled from, the key its symbols are named under, and the
+/// units it is compiled against, in the order they are linked.
 #[derive(PartialEq, Debug, Clone)]
 pub struct UnitSpec {
     pub module: String,
     pub tag_base: u32,
     pub source: UnitSource,
     pub key: symbol::ModuleKey,
+    pub deps: &'static [&'static str],
 }
 
 impl UnitSpec {
     /// The unit `name` names: [`ERROR_UNIT`] the injected hierarchy,
-    /// any other name the built-in module of that name.
+    /// [`STREAMS_UNIT`] the stream classes, which throw the hierarchy's
+    /// errors and so are compiled against its unit, any other name the
+    /// built-in module of that name.
     pub fn named(name: &str, tag_base: u32) -> UnitSpec {
-        let source = if name == ERROR_UNIT {
-            UnitSource::ErrorHierarchy
-        } else {
-            UnitSource::Module
+        let (source, deps): (_, &'static [&'static str]) = match name {
+            ERROR_UNIT => (UnitSource::ErrorHierarchy, &[]),
+            STREAMS_UNIT => (UnitSource::Streams, &[ERROR_UNIT]),
+            _ => (UnitSource::Module, &[]),
         };
         UnitSpec {
             module: name.to_string(),
             tag_base,
             source,
             key: symbol::ModuleKey::of(&symbol::builtin_identity(name)),
+            deps,
         }
     }
 
@@ -255,7 +268,7 @@ pub(super) fn open_slots(
 
 #[cfg(test)]
 mod tests {
-    use super::{ERROR_UNIT, UnitMarks, UnitSource, UnitSpec, is_ctor, is_member};
+    use super::{ERROR_UNIT, STREAMS_UNIT, UnitMarks, UnitSource, UnitSpec, is_ctor, is_member};
 
     #[test]
     fn only_the_hierarchy_unit_splits_its_prologue_by_class() {
@@ -276,12 +289,30 @@ mod tests {
         assert_eq!(events.source, UnitSource::Module);
         assert!(!events.is_class_init(&events.class_init_name("EventEmitter")));
         assert!(!error.is_class_init(&events.key.member("init.X")));
+        assert!(error.deps.is_empty() && events.deps.is_empty());
+    }
+
+    #[test]
+    fn the_streams_unit_splits_by_class_against_the_hierarchy() {
+        let streams = UnitSpec::named(STREAMS_UNIT, 18);
+        assert_eq!(streams.source, UnitSource::Streams);
+        assert_eq!(streams.deps, [ERROR_UNIT]);
+        assert_eq!(streams.identity(), "builtin:streams");
+        let init = streams.class_init_name("__ReadableStream");
+        assert!(init.ends_with(".init.__ReadableStream"), "{init}");
+        assert!(streams.is_class_init(&init));
+        assert!(!streams.is_class_init(&streams.init_name()));
+        let error = UnitSpec::named(ERROR_UNIT, 0);
+        assert!(!streams.is_class_init(&error.class_init_name("TypeError")));
     }
 
     #[test]
     fn the_unit_modules_take_keys_apart() {
         let mut keys = crate::modules::symbol::Keys::default();
-        for name in super::UNIT_MODULES.iter().chain([&ERROR_UNIT]) {
+        for name in super::UNIT_MODULES
+            .iter()
+            .chain([&ERROR_UNIT, &STREAMS_UNIT])
+        {
             keys.claim(&UnitSpec::named(name, 0).identity()).unwrap();
         }
     }

@@ -103,7 +103,10 @@ struct Run {
 }
 
 fn start() -> Run {
-    let hello = ClientHello::new(ClientConfig::new(), &mut Counter(0)).unwrap();
+    start_from(ClientHello::new(ClientConfig::new(), &mut Counter(0)).unwrap())
+}
+
+fn start_from(hello: ClientHello<'static>) -> Run {
     let client_random = *hello.random();
     let mut transcript = Transcript::<Sha256>::new();
     transcript.update(b"client hello and server hello");
@@ -221,6 +224,28 @@ fn a_handshake_runs_to_the_server_finished() {
             run.flight.group(),
             Some(crate::registry::NamedGroup::X25519)
         );
+    }
+}
+
+#[test]
+fn a_credential_is_left_unused_and_a_request_gets_an_empty_certificate() {
+    let key = std::boxed::Box::leak(std::boxed::Box::new(
+        crate::SigningKey::from_pkcs8_der(include_bytes!(
+            "../../../tests/data/client/p256.key.der"
+        ))
+        .unwrap(),
+    ));
+    let chain: &'static [&'static [u8]] =
+        &[include_bytes!("../../../tests/data/client/p256.crt.der")];
+    let credential = crate::Credential::new(chain, key).unwrap();
+    for request in [false, true] {
+        let hello =
+            ClientHello::with_credential(ClientConfig::new(), credential, &mut Counter(0)).unwrap();
+        let mut run = start_from(hello);
+        assert_eq!(run.up_to_done(request), Progress12::Answer);
+        // `answer` checks the empty Certificate of seven bytes
+        let (record, _) = run.answer(request);
+        assert_eq!(run.finish(record), Ok(Progress12::Complete));
     }
 }
 

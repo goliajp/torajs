@@ -73,15 +73,10 @@ pub(crate) fn retain_borrowed_answer(
     // every return value, so the answer takes its own stake here and
     // both arms keep their scope drops. A join its lowering already
     // unified to owned (`expr_transfers_ownership`) carries that stake.
-    let is_join = matches!(
-        ctx.ast.get_expr(src_eid),
-        Expr::Ternary { .. } | Expr::Nullish { .. }
-    ) || matches!(ctx.ast.get_expr(src_eid), Expr::BinOp { op, .. }
-        if matches!(op, crate::ast::BinOp::LAnd | crate::ast::BinOp::LOr));
-    if is_join {
+    if crate::ssa_lower_logical::join_arm::is_value_join(ctx.ast, src_eid) {
         // The consume walk marks nothing under a join, so answering
         // here is what falling through to it did.
-        if !ctx.expr_transfers_ownership(src_eid) {
+        if ctx.join_is_borrow(src_eid) {
             let ty = ctx.operand_ty(v);
             ctx.emit_owned_result_inc(*v, ty);
         }

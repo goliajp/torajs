@@ -32,6 +32,10 @@ pub enum Rule {
     Default,
     /// An exported `const` lowered to no data global.
     ConstNotData,
+    /// A face of an exported class names one of its type parameters.
+    TypeParamInFace,
+    /// The source declares a member `then` or spells the string.
+    ThenInSource,
 }
 
 /// One breach of a rule: the rule, what breaks it (`f(x)` a parameter,
@@ -113,6 +117,8 @@ pub fn source(s: &Surface) -> Vec<Violation> {
     for c in crate::surface::unexported_ancestors(s) {
         out.class(c);
     }
+    out.face_types();
+    out.then_free();
     out.v
 }
 
@@ -270,6 +276,8 @@ fn literal(ast: &Ast, e: ExprId) -> bool {
         _ => false,
     }
 }
+
+mod face_types;
 
 #[cfg(test)]
 mod tests;

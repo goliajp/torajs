@@ -122,7 +122,7 @@ pub(super) fn lower_regular_field(
             // Hoisted regex-literal singleton (fn-scope LICM) — the
             // field takes a share; see apply_borrow_rc_inc mirror.
             Expr::Regex { .. } => true,
-            _ => false,
+            _ => ctx.join_is_borrow(src_eid),
         };
     // No consume on the else side: every shape reaching it is a no-op
     // for the move-walk (Copy binding / already-moved Ident / non-Ident

@@ -91,6 +91,17 @@ impl<'c, V: ServerCertVerifier> Connection<'c, '_, V> {
         self.link.peer_signature_scheme
     }
 
+    /// The signature scheme the client signed its own
+    /// `CertificateVerify` with (§4.4.3), once the handshake is complete:
+    /// the client was made with
+    /// [`ClientHello::with_credential`](crate::client::ClientHello::with_credential)
+    /// and the server asked for a certificate in TLS 1.3. `None`
+    /// otherwise, when the client sent no certificate.
+    #[must_use]
+    pub const fn local_signature_scheme(&self) -> Option<SignatureScheme> {
+        self.link.local_signature_scheme
+    }
+
     /// The ALPN protocol the server chose, as listed in the
     /// configuration, once the handshake is complete.
     #[must_use]

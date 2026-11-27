@@ -5,12 +5,14 @@ use core::fmt;
 use torajs_crypto::rand::EntropySource;
 use torajs_crypto::x25519;
 
+use super::credential::ClientAuth;
 use super::key_share::{KeyShares, Share};
 use super::{ClientConfig, RANDOM_LEN, TLS12};
 use crate::cipher_suite::CipherSuite;
 use crate::codec::Writer;
 use crate::error::Error;
 use crate::record::{ContentType, HEADER_LEN, MAX_PLAINTEXT_LEN, RecordHeader};
+use crate::server::Credential;
 
 mod extensions;
 mod reply;
@@ -72,6 +74,9 @@ pub struct ClientHello<'a> {
     /// The key share of the first `ClientHello`.
     first: Share,
     retry: Option<Retry>,
+    /// What the client answers a `CertificateRequest` with, when it has a
+    /// credential.
+    auth: Option<ClientAuth<'a>>,
 }
 
 /// What a `HelloRetryRequest` settled (§4.1.4).
@@ -128,7 +133,41 @@ impl<'a> ClientHello<'a> {
             shares,
             first,
             retry: None,
+            auth: None,
         })
+    }
+
+    /// A `ClientHello` as [`new`](Self::new) makes it, for a client that
+    /// answers a `CertificateRequest` during the handshake with
+    /// `credential`: its certificate chain, then a `CertificateVerify`
+    /// signed with the credential's most preferred scheme among those
+    /// the server lists (§4.4.2, §4.4.3). The message itself is the same
+    /// as without a credential, and so is the handshake with a server
+    /// that asks for no certificate.
+    ///
+    /// After the draws of [`new`](Self::new), 32 more bytes are drawn
+    /// from `entropy`: the seed of the signature's randomness (the salt
+    /// and blinding of RSASSA-PSS, the additional data of ECDSA). It is
+    /// wiped on drop.
+    ///
+    /// A handshake that ends in TLS 1.2 does not use the credential.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::EntropyFailed`] when `entropy` fails.
+    pub fn with_credential(
+        config: ClientConfig<'a>,
+        credential: Credential<'a>,
+        entropy: &mut impl EntropySource,
+    ) -> Result<Self, Error> {
+        let mut hello = Self::new(config, entropy)?;
+        let auth = ClientAuth::new(credential, entropy).map_err(|_| Error::EntropyFailed)?;
+        hello.auth = Some(auth);
+        Ok(hello)
+    }
+
+    pub(super) const fn auth(&self) -> Option<&ClientAuth<'a>> {
+        self.auth.as_ref()
     }
 
     /// The configuration the message is made from.

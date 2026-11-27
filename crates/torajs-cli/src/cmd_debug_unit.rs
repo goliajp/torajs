@@ -1,10 +1,16 @@
 //! `tr debug unit <module> [--tag-base <n>] [--out <file>] [--list] [--check]` —
 //! compile the built-in module `<module>` (`error`: the injected `Error`
-//! hierarchy) on its own as a unit for this machine and print how many
-//! functions it compiled to and what their relocations name, by kind.
+//! hierarchy; `streams`: the injected stream classes, against the
+//! `error` unit this tr carries) on its own as a unit for this machine
+//! and print how many functions it compiled to and what their
+//! relocations name, by kind. Its class tags start after `--tag-base`,
+//! by default after those of the units it depends on.
 //! With `--out`, write the unit's export data to `<file>`, read it back,
-//! and check its function and relocation counts against the compile.
-//! With `--list`, print each function and each named class's tag.
+//! check its counts against the compile and print what it records.
+//! With `--list`, print each function and each named class's tag and
+//! the name it prints as, then the runtime names it takes from an
+//! overlay, the units it depends on, the class inits a program linking
+//! it calls, and its relocation targets by prefix.
 //! With `--check`, compare the unit a build links (`check`) with it.
 
 use std::process::ExitCode;
@@ -16,10 +22,11 @@ use torajs_unit_build::torajs_unit::{FunctionRow, RelocRow, RelocTargetRef, Sect
 use torajs_unit_build::unit::{Unit, UnitTarget, compile_unit};
 
 mod check;
+mod deps;
 
 pub(crate) fn run(args: &[String]) -> ExitCode {
     let mut name: Option<&str> = None;
-    let mut tag_base = 0u32;
+    let mut tag_base: Option<u32> = None;
     let mut out: Option<&str> = None;
     let (mut list, mut check) = (false, false);
     let mut i = 0;
@@ -37,7 +44,7 @@ pub(crate) fn run(args: &[String]) -> ExitCode {
             },
             "--tag-base" => match args.get(i + 1).and_then(|v| v.parse().ok()) {
                 Some(n) => {
-                    tag_base = n;
+                    tag_base = Some(n);
                     i += 2;
                 }
                 None => {
@@ -66,9 +73,25 @@ pub(crate) fn run(args: &[String]) -> ExitCode {
         );
         return ExitCode::from(2);
     };
+    for_host(name, (tag_base, out, list, check))
+}
+
+/// [`report`] for this machine; the class tags start after `tag_base`,
+/// by default after those of the units `name` depends on.
+fn for_host(
+    name: &str,
+    (tag_base, out, list, check): (Option<u32>, Option<&str>, bool, bool),
+) -> ExitCode {
     let Ok(target) = Target::host() else {
         eprintln!("error: this machine is not a target tr builds for");
         return ExitCode::from(2);
+    };
+    let tag_base = match tag_base.map_or_else(|| deps::default_tag_base(name, target), Ok) {
+        Ok(n) => n,
+        Err(e) => {
+            eprintln!("error: {e}");
+            return ExitCode::from(2);
+        }
     };
     match target.isa() {
         Isa::Aarch64 => report::<Arm64>(name, (tag_base, out, list, check), target),
@@ -99,10 +122,13 @@ fn report<I: Complete>(
             return ExitCode::from(2);
         }
     };
+    let overlays = crate::runtime_image::overlays_for(target);
     let at = UnitTarget {
         target,
         facts,
         image,
+        overlays,
+        error_unit: crate::builtin_units::error_for(target),
     };
     let unit = match compile_unit::<I>(name, tag_base, at) {
         Ok(u) => u,
@@ -115,6 +141,22 @@ fn report<I: Complete>(
     for (class, n) in CLASSES.iter().zip(unit.refs.counts) {
         println!("  {:<15} {n}", label(*class));
     }
+    print_unclassified(&unit);
+    if list {
+        print_list(&unit);
+    }
+    let code = match out {
+        Some(path) => write_out(&unit, (image, overlays), path),
+        None if check => check::against_linked(&unit, (image, overlays)),
+        None => ExitCode::SUCCESS,
+    };
+    std::mem::forget(unit); // the process exits next
+    code
+}
+
+/// How many relocations of `unit` no kind covers, and each name they
+/// target, once.
+fn print_unclassified(unit: &Unit) {
     println!("  {:<15} {}", "unclassified", unit.refs.unclassified.len());
     let mut names = unit.refs.unclassified.clone();
     names.sort();
@@ -122,16 +164,6 @@ fn report<I: Complete>(
     for n in &names {
         println!("    {n}");
     }
-    if list {
-        print_list(&unit);
-    }
-    let code = match out {
-        Some(path) => write_out(&unit, image, path),
-        None if check => check::against_linked(&unit, image),
-        None => ExitCode::SUCCESS,
-    };
-    std::mem::forget(unit); // the process exits next
-    code
 }
 
 /// Each function of `unit` (bytes, relocations, `entry` when a program
@@ -151,15 +183,21 @@ fn print_list(unit: &Unit) {
     }
     for (i, c) in m.class_layouts.iter().enumerate() {
         if c.is_named {
-            println!("  class {} tag {}", c.class_name, i + 1);
+            let name = c.class_name.as_str();
+            let shown = c
+                .shown
+                .map_or(name, |(at, n)| &name[at as usize..(at + n) as usize]);
+            println!("  class {name} tag {} shown {shown}", i + 1);
         }
     }
+    deps::print_deps(unit);
+    deps::print_reloc_groups(unit);
 }
 
 /// Write `unit`'s export data to `path`, read the file back and check
 /// it holds every function the unit compiled and every relocation the
 /// census sorted, the census kinds matching the targets read back.
-fn write_out(unit: &Unit, image: &[u8], path: &str) -> ExitCode {
+fn write_out(unit: &Unit, image: (&[u8], &[&[u8]]), path: &str) -> ExitCode {
     let data = match torajs_unit_build::emit::emit(unit, image) {
         Ok(d) => d,
         Err(e) => {
@@ -203,6 +241,7 @@ fn write_out(unit: &Unit, image: &[u8], path: &str) -> ExitCode {
         return ExitCode::from(1);
     }
     println!("  counts agree");
+    deps::print_read_back(&view);
     ExitCode::SUCCESS
 }
 
@@ -255,5 +294,7 @@ fn label(class: RefClass) -> &'static str {
         RefClass::FrameDesc => "frame-desc",
         RefClass::BakedRegex => "baked-regex",
         RefClass::ThenTwins => "then-twins",
+        RefClass::LinkedUnit => "linked-unit",
+        RefClass::Overlay => "overlay",
     }
 }

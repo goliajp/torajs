@@ -2,6 +2,7 @@
 //! buffers the caller owns.
 
 mod accessors;
+mod flight_records;
 mod handshake;
 #[cfg(feature = "tls12")]
 mod handshake12;

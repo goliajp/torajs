@@ -17,7 +17,7 @@ use torajs_core::ast::unit_marks::{ERROR_UNIT, UnitSource};
 use torajs_unit_build::torajs_unit::{FunctionRow, RelocRow, UnitView, header_source_hash};
 use torajs_unit_build::unit::Unit;
 
-pub(super) fn against_linked(unit: &Unit, image: &[u8]) -> ExitCode {
+pub(super) fn against_linked(unit: &Unit, image: (&[u8], &[&[u8]])) -> ExitCode {
     if unit.spec.source != UnitSource::ErrorHierarchy {
         eprintln!("error: `--check` compares the `{ERROR_UNIT}` unit only");
         return ExitCode::from(2);

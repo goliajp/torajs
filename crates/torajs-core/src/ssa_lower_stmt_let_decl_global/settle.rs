@@ -68,21 +68,23 @@ pub(super) fn settle_typed_init(
     if slot_ty == Type::Str && got == Type::Substr {
         return substr_into_str(ctx, init, init_val);
     }
-    // an assertion (or a comma) hands on its operand's value, so a
-    // borrowed operand leaves the slot without a stake of its own
-    let src = crate::ssa_lower_return_borrow::peel_passthrough(ctx.ast, init);
-    if src != init {
-        if matches!(
-            ctx.ast.get_expr(src),
-            Expr::Ident(_) | Expr::Member { .. } | Expr::Index { .. }
-        ) && !ctx.owned_member_reads.contains(&init)
-            && !ctx.owned_member_reads.contains(&src)
-            && !ctx.expr_transfers_ownership(src)
-        {
-            ctx.emit_owned_result_inc(init_val, got);
-        }
+    if settle_passthrough_init(ctx, init, init_val, got) {
         return init_val;
     }
+    settle_borrow_shape(ctx, name, init, slot_ty, got, init_val);
+    init_val
+}
+
+/// The init shapes that borrow a value another owner holds: the slot
+/// takes a stake of its own in each.
+fn settle_borrow_shape(
+    ctx: &mut LowerCtx,
+    name: &str,
+    init: ExprId,
+    slot_ty: Type,
+    got: Type,
+    init_val: Operand,
+) {
     match ctx.ast.get_expr(init) {
         Expr::Ident(_) => {
             if !ident_alias_fits(ctx, name, slot_ty, got) {
@@ -93,7 +95,10 @@ pub(super) fn settle_typed_init(
             ctx.emit_owned_result_inc(init_val, got);
         }
         Expr::Member { .. } | Expr::Index { .. } => {
-            if got != slot_ty && !variadic_cell_fits(ctx, name, slot_ty, got) {
+            if got != slot_ty
+                && !crate::ssa_lower_iface::obj_slot_takes(ctx, slot_ty, got)
+                && !variadic_cell_fits(ctx, name, slot_ty, got)
+            {
                 panic!(
                     "ssa-lower: K.4 refcount global `{name}` reads a `{got:?}` into a `{slot_ty:?}` slot; this init shape is not yet supported"
                 );
@@ -102,13 +107,45 @@ pub(super) fn settle_typed_init(
                 ctx.emit_owned_result_inc(init_val, got);
             }
         }
+        // a join over two borrows (`c ? a : b`, `a || b` over
+        // bindings) is a borrow of one of them; an `any` slot's join
+        // was settled by `settle_any_read_init`
+        _ if slot_ty != Type::Any && ctx.join_is_borrow(init) => {
+            if !ident_alias_fits(ctx, name, slot_ty, got) {
+                panic!(
+                    "ssa-lower: K.4 refcount global `{name}` joins a `{got:?}` into a `{slot_ty:?}` slot; this init shape is not yet supported"
+                );
+            }
+            ctx.emit_owned_result_inc(init_val, got);
+        }
         _ => {}
     }
-    init_val
+}
+
+/// An assertion (or a comma) hands on its operand's value, so a
+/// borrowed operand (a binding, a read, a join over borrows) leaves the
+/// slot without a stake of its own. `true`
+/// = the init is such a pass-through and its ownership is settled here.
+fn settle_passthrough_init(ctx: &mut LowerCtx, init: ExprId, init_val: Operand, got: Type) -> bool {
+    let src = crate::ssa_lower_return_borrow::peel_passthrough(ctx.ast, init);
+    if src == init {
+        return false;
+    }
+    let borrow = match ctx.ast.get_expr(src) {
+        Expr::Ident(_) | Expr::Member { .. } | Expr::Index { .. } => {
+            !ctx.owned_member_reads.contains(&src) && !ctx.expr_transfers_ownership(src)
+        }
+        _ => ctx.join_is_borrow(src),
+    };
+    if borrow && !ctx.owned_member_reads.contains(&init) {
+        ctx.emit_owned_result_inc(init_val, got);
+    }
+    true
 }
 
 /// RFC 20260707 chunk 627 — an Ident-shaped init (alias of another
-/// binding, a guaranteed +0 borrow). Only same-type, Arr↔Arr (T-11
+/// binding, a guaranteed +0 borrow). Only same-type, an object the
+/// object slot can read (`obj_slot_takes`), Arr↔Arr (T-11
 /// container widen) and Any→Arr (chunk 708 — the JS reference-alias
 /// shape `const t: number[] = src` with `src: any`; a heap box is the
 /// raw cell ptr bits, elem reads are kind-aware, same lane the fn-scope
@@ -126,6 +163,7 @@ pub(super) fn settle_typed_init(
 /// and the bits stored are identical either way.
 fn ident_alias_fits(ctx: &LowerCtx, name: &str, slot_ty: Type, got: Type) -> bool {
     got == slot_ty
+        || crate::ssa_lower_iface::obj_slot_takes(ctx, slot_ty, got)
         || matches!(
             (&slot_ty, &got),
             (Type::Arr(_), Type::Arr(_)) | (Type::Arr(_), Type::Any)

@@ -95,6 +95,56 @@ fn places_count_lines_within_each_piece() {
 }
 
 #[test]
+fn a_type_parameter_in_an_exported_face() {
+    let src = "export class C<T> { m(x: T): void {} }";
+    assert_eq!(breaches(src), one(Rule::TypeParamInFace, "C.m(x)"));
+    let src = "export class C<T> {\n  v: Array<T>;\n  constructor(n: number) { this.v = []; }\n  \
+               get(): T | undefined { return undefined; }\n  private h(y: T): void {}\n}";
+    assert_eq!(
+        breaches(src),
+        vec![
+            (Rule::TypeParamInFace, "C.v".to_string()),
+            (Rule::TypeParamInFace, "C.get:return".to_string()),
+        ]
+    );
+    let src = "export class C<T> { m(x: Text): void {} }";
+    assert_eq!(breaches(src), Vec::new());
+}
+
+#[test]
+fn a_member_or_a_string_then() {
+    let src = "export class C { then(f: any): void {} }";
+    assert_eq!(breaches(src), one(Rule::ThenInSource, "C.then"));
+    let src = "export function f(): any { return { then: 1 }; }";
+    assert_eq!(breaches(src), one(Rule::ThenInSource, "then"));
+    let src = "export function f(o: any): any { return o[\"then\"]; }";
+    assert_eq!(breaches(src), one(Rule::ThenInSource, "then"));
+    let src = "export function f(p: Promise<number>): void { p.then((x: number) => x); }";
+    assert_eq!(breaches(src), Vec::new());
+}
+
+#[test]
+fn the_streams_surface_exports_each_public_class_and_every_init() {
+    let unit = torajs_core::ast::unit_marks::UnitSpec::named("streams", 18);
+    let s = Surface::of_streams(&unit).unwrap();
+    let classes: Vec<&str> = (s.exports.iter())
+        .filter_map(|e| match e {
+            Exported::Class(_) => Some(e.name()),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(classes.len(), 13, "{classes:?}");
+    assert!(classes.contains(&"__ReadableStream"));
+    assert!(!classes.contains(&"__TextDecoderStream"));
+    let inits = (s.names.iter())
+        .filter(|(n, _)| n.contains(".init."))
+        .count();
+    assert!(inits > classes.len(), "{inits}");
+    let init = unit.class_init_name("__ReadableStream");
+    assert!(s.names.iter().any(|(n, _)| *n == init), "{init}");
+}
+
+#[test]
 fn the_error_hierarchy_surface_exports_each_class_and_its_init() {
     let unit = torajs_core::ast::unit_marks::UnitSpec::named("error", 0);
     let s = Surface::of_error_hierarchy(&unit);

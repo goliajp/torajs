@@ -12,20 +12,18 @@ use std::collections::HashMap;
 
 use torajs_codegen::reloc::{CallTarget, RelocKind};
 use torajs_core::ssa::{ClassLayoutMeta, FuncId, Module, Type};
-use torajs_rtimage::image::Image;
 use torajs_unit as fmt;
 
 use crate::emit_rows::{Rows, anon};
 use crate::refs::{Names, RefClass};
 use crate::unit::Unit;
 
-/// The export data of `unit`, compiled against the runtime `image`;
-/// `Err` names a relocation no kind covers or a row whose function the
-/// unit does not define.
-pub fn emit(unit: &Unit, image: &[u8]) -> Result<fmt::Unit, String> {
-    let image = Image::parse(image).expect("the runtime image this tr carries parses");
+/// The export data of `unit`, compiled against the runtime `image` and
+/// its overlays; `Err` names a relocation no kind covers or a row whose
+/// function the unit does not define.
+pub fn emit(unit: &Unit, (image, overlays): (&[u8], &[&[u8]])) -> Result<fmt::Unit, String> {
     let m = &unit.module;
-    let names = Names::of(m, &image);
+    let names = Names::of(m, image, overlays);
     let cells = crate::emit_names::fn_cells(unit, &names)?;
     let at = Ids::of(unit, &cells);
     let mut functions = Vec::with_capacity(unit.funcs.len());
@@ -64,7 +62,7 @@ pub fn emit(unit: &Unit, image: &[u8]) -> Result<fmt::Unit, String> {
         target_facts: format!("{:?}", m.target).into_bytes(),
         source_hash: unit.source_hash(),
         tags: base as u32 + 1..m.class_layouts.len() as u32 + 1,
-        deps: Vec::new(),
+        deps: unit.spec.deps.iter().map(|d| d.to_string()).collect(),
         init,
         exports,
         anon_layouts: anon(m, owned, base as u32),
@@ -95,16 +93,7 @@ pub fn emit(unit: &Unit, image: &[u8]) -> Result<fmt::Unit, String> {
             })
             .collect(),
         functions,
-        scan_facts: vec![
-            fmt::ScanFact {
-                name: crate::link_facts::FACT.to_string(),
-                data: crate::link_facts::encode(m, &ids)?,
-            },
-            fmt::ScanFact {
-                name: crate::class_cells::CELLS_ESCAPE.to_string(),
-                data: crate::class_cells::encode(m, &ids),
-            },
-        ],
+        scan_facts: crate::emit_names::scan_facts(unit, &ids)?,
     })
 }
 

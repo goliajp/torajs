@@ -101,6 +101,11 @@ pub fn resolve_imports(
         ast.units.tags = crate::ast::unit_marks::tags::from_env(ast.units.on, ast.units.vd)?;
         let tags = ast.units.tags.as_deref();
         ast.units.stub.read_env(tags)?;
+    } else if (ast.units.unit.as_ref())
+        .is_some_and(|u| u.deps.contains(&crate::ast::unit_marks::ERROR_UNIT))
+    {
+        // a unit compiled against the hierarchy's unit lands its stubs
+        ast.units.stub.request_carried()?;
     }
     // once, before `dyn_body::resolve` copies the entry for its second
     // walk, which then reaches the same accessor

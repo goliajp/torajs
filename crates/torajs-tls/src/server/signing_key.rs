@@ -1,4 +1,4 @@
-//! [`SigningKey`], the private key a server signs its
+//! [`SigningKey`], the private key a server or a client signs its
 //! `CertificateVerify` with (§4.4.3).
 
 use core::fmt;
@@ -24,9 +24,10 @@ const MAX_RSA_BITS: usize = 4096;
 const MIN_RSA_BITS: usize = 2048;
 
 /// Longest signature this crate makes: an RSA one at [`MAX_RSA_BITS`].
-pub(super) const MAX_SIGNATURE_LEN: usize = MAX_RSA_BITS / 8;
+pub(crate) const MAX_SIGNATURE_LEN: usize = MAX_RSA_BITS / 8;
 
-/// The private key of a server's end-entity certificate: ECDSA on P-256
+/// The private key of an end-entity certificate, a server's or a
+/// client's: ECDSA on P-256
 /// or P-384, or RSA (`rsaEncryption`) of 2048 to 4096 bits, which signs
 /// with RSASSA-PSS, as TLS 1.3 requires of a `CertificateVerify`
 /// (§4.2.3).
@@ -161,7 +162,7 @@ impl SigningKey {
     }
 
     /// The longest signature [`sign`](Self::sign) writes.
-    pub(super) fn max_signature_len(&self) -> usize {
+    pub(crate) fn max_signature_len(&self) -> usize {
         match &self.inner {
             Inner::P256(_) => p256::MAX_DER_LEN,
             Inner::P384(_) => p384::MAX_DER_LEN,
@@ -171,7 +172,7 @@ impl SigningKey {
 
     /// Signs `message` with `scheme`, one of [`schemes`](Self::schemes),
     /// into `out`; returns the length of the signature.
-    pub(super) fn sign(
+    pub(crate) fn sign(
         &self,
         scheme: SignatureScheme,
         message: &[u8],

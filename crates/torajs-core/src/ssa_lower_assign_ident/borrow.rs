@@ -58,21 +58,14 @@ pub(super) fn apply_borrow_rc_inc(ctx: &mut LowerCtx<'_>, v: &Operand, value: Ex
         // the fn-owned compile; without the +1 the slot's drop-old
         // stole the fn's stake (UAF on the next occurrence).
         Expr::Regex { .. } => true,
-        // A Ternary / Nullish / `&&`-`||` join over pure borrows, and
-        // a Member / Index-target assignment, answer a borrow; an
-        // owned-unified join or an Ident-target assignment recorded
-        // itself in owned_member_reads and transfers its fresh stake.
-        // The target is a consumer like any other: `y = cond ? ys :
-        // xs; y.shift()` stole xs's stake, `y = (c.s = t); c.s = u`
-        // left y naming the freed t.
-        Expr::Ternary { .. } | Expr::Nullish { .. } | Expr::Assign { .. } => {
-            !ctx.owned_member_reads.contains(&value)
-        }
-        Expr::BinOp {
-            op: crate::ast::BinOp::LAnd | crate::ast::BinOp::LOr,
-            ..
-        } => !ctx.owned_member_reads.contains(&value),
-        _ => false,
+        // A join over pure borrows, and a Member / Index-target
+        // assignment, answer a borrow; an owned-unified join or an
+        // Ident-target assignment recorded itself in owned_member_reads
+        // and transfers its fresh stake. The target is a consumer like
+        // any other: `y = cond ? ys : xs; y.shift()` stole xs's stake,
+        // `y = (c.s = t); c.s = u` left y naming the freed t.
+        Expr::Assign { .. } => !ctx.owned_member_reads.contains(&value),
+        _ => ctx.join_is_borrow(value),
     };
     if needs_inc {
         ctx.emit_rc_inc(*v);

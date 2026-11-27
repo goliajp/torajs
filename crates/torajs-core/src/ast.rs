@@ -484,6 +484,7 @@ pub use stmt_flat::{stmts_flat, toplevel_binds, toplevel_stmts_flat};
 pub use tdz_reads::mark_tdz_reads;
 pub use this_param::bind_this_param;
 pub use toplevel_this::rewrite_toplevel_this;
+pub use type_ann::subst::substitute_in_ann;
 pub use uninit_let::desugar_uninit_let;
 pub use var_hoist::{ScriptGlobalVar, desugar_var_hoist, keeps_type_early};
 pub use vtable_slot::{

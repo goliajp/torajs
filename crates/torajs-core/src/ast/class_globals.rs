@@ -6,7 +6,6 @@
 //! (`crates/torajs-cli/src/repl.rs`) keeps its existing
 //! `torajs_core::ast::synthesize_class_globals` path.
 
-use super::unit_marks::UnitSource;
 use super::{Ast, Expr, Stmt};
 use crate::ast::type_ann::kw;
 use emit::{collect_class_metadata, prologue_stmts};
@@ -99,12 +98,12 @@ pub fn synthesize_class_globals(ast: &mut Ast) {
     let outer_bound = outer_bound_classes(ast, &meta);
     super::class_globals_shadow::rewrite_class_value_refs(ast, &meta.class_set, &outer_bound);
 
-    let split = (ast.units.unit.clone()).filter(|u| u.source == UnitSource::ErrorHierarchy);
+    let split = (ast.units.unit.clone()).filter(|u| u.source.splits_inits_by_class());
     let mut combined = match split {
-        // a unit of the hierarchy: one init per class, the program that
+        // a unit split by class: one init per class, the program that
         // links it calls those it needs
         Some(unit) => {
-            super::class_globals_unit::class_inits(ast, &unit, &meta.class_names, prepended)
+            super::class_globals_unit::unit_inits(ast, &unit, &meta.class_names, prepended)
         }
         None => {
             let inits = super::class_globals_unit::linked_inits(ast, &mut prepended);

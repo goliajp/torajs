@@ -200,6 +200,9 @@ pub(super) struct Link<'c, 'b> {
     pub(super) peer_record_size_limit: Option<u16>,
     /// The scheme of the server's `CertificateVerify`.
     pub(super) peer_signature_scheme: Option<SignatureScheme>,
+    /// The scheme of the client's own `CertificateVerify`, when it sent
+    /// one.
+    pub(super) local_signature_scheme: Option<SignatureScheme>,
     /// The cap the caller set on the content of the client's records.
     pub(super) max_send: u16,
     /// The longest content of a record the client protects: the cap, and
@@ -234,6 +237,7 @@ impl<'b> Link<'_, 'b> {
             alpn: None,
             peer_record_size_limit: None,
             peer_signature_scheme: None,
+            local_signature_scheme: None,
             max_send: DEFAULT_SEND_FRAGMENT,
             max_content: MAX_PLAINTEXT_LEN,
             key_update: KeyUpdates::new(),

@@ -10,8 +10,10 @@ use crate::ast::type_ann::fnsig;
 use std::collections::{HashMap, HashSet};
 
 mod choice_alias;
+mod choice_init;
 
 pub(crate) use choice_alias::{choice_alias_targets, const_alias_init};
+pub(crate) use choice_init::let_init_choice_wraps;
 
 type FnSigSnapshot = HashMap<String, (Vec<Param>, Option<String>, crate::lexer::Span)>;
 
@@ -118,6 +120,45 @@ pub(super) fn collect_let_init_axis_rewrites(
             if w.is_rest {
                 variadic_bindings.push(w.binding);
             }
+        } else if let Some(w) = let_init_choice_wraps(ast, s, binding_refs, fn_sigs) {
+            for (leaf, target) in w.leaves {
+                targets.insert(target.clone());
+                rewrites.push((leaf, target));
+            }
+            if w.is_rest {
+                variadic_bindings.push(w.binding);
+            }
         }
     }
+}
+
+/// The top-level bindings whose slot holds a closure cell: a lifted
+/// arrow init, a fn-type annotation, or a bare named-fn init or a
+/// choice of them the axis above wraps (mirror of its gates). The assign axis wraps `cb =
+/// top_fn` into these, so the global assign lane stores a cell.
+pub(super) fn closure_repr_bindings(
+    ast: &Ast,
+    binding_refs: &crate::ast_refs::ToplevelBindingRefs,
+    fn_sigs: &FnSigSnapshot,
+) -> HashSet<String> {
+    let mut closure_bindings: HashSet<String> = HashSet::new();
+    for s in &ast.stmts {
+        if let Stmt::LetDecl {
+            name,
+            init,
+            type_ann,
+            is_var: false,
+            ..
+        } = s
+            && (matches!(ast.get_expr(*init), Expr::Closure { .. })
+                || type_ann.as_deref().is_some_and(is_fn_like_ann)
+                || (type_ann.is_none()
+                    && binding_refs.named_fn_refs.contains(name)
+                    && matches!(ast.get_expr(*init), Expr::Ident(n) if fn_sigs.contains_key(n)))
+                || let_init_choice_wraps(ast, s, binding_refs, fn_sigs).is_some())
+        {
+            closure_bindings.insert(name.clone());
+        }
+    }
+    closure_bindings
 }

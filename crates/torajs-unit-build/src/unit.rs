@@ -9,7 +9,7 @@ use std::process::ExitCode;
 
 use torajs_codegen::CompiledFunction;
 use torajs_codegen::isa::Complete;
-use torajs_core::ast::unit_marks::{UnitSource, UnitSpec};
+use torajs_core::ast::unit_marks::{ERROR_UNIT, UnitSource, UnitSpec};
 use torajs_core::ssa::{FuncId, Module, TargetFacts};
 use torajs_link::phase_timer::PhaseTimer;
 use torajs_target::Target;
@@ -25,6 +25,12 @@ pub struct UnitTarget<'a> {
     pub facts: TargetFacts,
     /// The runtime image a program built for `target` links against.
     pub image: &'a [u8],
+    /// The overlays of `image`, holding the optional runtime libraries
+    /// a program links only when it names one of their symbols.
+    pub overlays: &'a [&'a [u8]],
+    /// The `Error` hierarchy's unit tr carries for `target`, which a
+    /// unit that depends on it is compiled against.
+    pub error_unit: Option<&'static [u8]>,
 }
 
 impl UnitTarget<'_> {
@@ -55,20 +61,26 @@ pub struct Unit {
 
 impl Unit {
     /// What the unit's header records of its sources: the hash of the
-    /// module's source as written, or for the injected hierarchy, which
-    /// no source writes, of the compiler sources that define it.
+    /// module's source as written (the stream classes: as spliced), or
+    /// for the injected hierarchy, which no source writes, of the
+    /// compiler sources that define it.
     pub fn source_hash(&self) -> [u8; 32] {
         match self.spec.source {
-            UnitSource::Module => torajs_crypto::sha2::sha256(self.surface.ast.source.as_bytes()),
+            UnitSource::Module | UnitSource::Streams => {
+                torajs_crypto::sha2::sha256(self.surface.ast.source.as_bytes())
+            }
             UnitSource::ErrorHierarchy => torajs_core::ast::unit_marks::stub::ERROR_UNIT_SOURCES,
         }
     }
 }
 
 /// Compile the built-in module `name`, or the injected `Error`
-/// hierarchy when `name` is [`torajs_core::ast::unit_marks::ERROR_UNIT`],
-/// as a unit whose class tags start after `tag_base`. A failure has printed its diagnostic; a breach of
-/// the unit lint outside its known list is one.
+/// hierarchy when `name` is [`torajs_core::ast::unit_marks::ERROR_UNIT`]
+/// and the stream classes when it is
+/// [`torajs_core::ast::unit_marks::STREAMS_UNIT`], as a unit whose class
+/// tags start after `tag_base`; one that depends on the hierarchy's
+/// unit is compiled against `at.error_unit`. A failure has printed its
+/// diagnostic; a breach of the unit lint outside its known list is one.
 pub fn compile_unit<I: Complete>(
     name: &str,
     tag_base: u32,
@@ -80,22 +92,10 @@ pub fn compile_unit<I: Complete>(
         conditions: at.target.profile().conditions(),
         jsx: Default::default(),
         test_patterns: &Default::default(),
-        error_unit: None,
+        error_unit: at.error_unit.filter(|_| spec.deps.contains(&ERROR_UNIT)),
         paths_beside_executable: false,
     };
-    // the injected hierarchy has no source: the program is empty, and
-    // the class injection lands every class of it under the unit's spec
-    let (surface, src) = match spec.source {
-        UnitSource::Module => (
-            Surface::of_builtin(name),
-            format!("import \"node:{name}\";"),
-        ),
-        UnitSource::ErrorHierarchy => (Ok(Surface::of_error_hierarchy(&spec)), String::new()),
-    };
-    let surface = surface.map_err(|e| {
-        eprintln!("error: {e}");
-        ExitCode::from(1)
-    })?;
+    let (surface, src) = surface_of(&spec)?;
     refuse(name, lint::source(&surface))?;
     let input = format!("unit:{name}");
     let t = PhaseTimer::start(1);
@@ -121,7 +121,7 @@ pub fn compile_unit<I: Complete>(
             }
         }
     }
-    let refs = census(&module, &funcs, at.image);
+    let refs = census(&module, &funcs, (at.image, at.overlays));
     Ok(Unit {
         spec,
         target: at.target,
@@ -131,6 +131,27 @@ pub fn compile_unit<I: Complete>(
         loops,
         refs,
     })
+}
+
+/// The source of the unit `spec` as written, and the program its
+/// compile lowers. The injected classes have no source: the program is
+/// empty, and the injection lands every class of them under the
+/// unit's spec.
+fn surface_of(spec: &UnitSpec) -> Result<(Surface, String), ExitCode> {
+    let name = &spec.module;
+    let (surface, src) = match spec.source {
+        UnitSource::Module => (
+            Surface::of_builtin(name),
+            format!("import \"node:{name}\";"),
+        ),
+        UnitSource::ErrorHierarchy => (Ok(Surface::of_error_hierarchy(spec)), String::new()),
+        UnitSource::Streams => (Surface::of_streams(spec), String::new()),
+    };
+    let surface = surface.map_err(|e| {
+        eprintln!("error: {e}");
+        ExitCode::from(1)
+    })?;
+    Ok((surface, src))
 }
 
 /// Print every breach of the unit lint in `module`; `Err` when one is

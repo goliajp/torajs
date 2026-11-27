@@ -91,6 +91,17 @@ impl Binding {
         }
     }
 
+    /// The hidden name of the global `name`, whatever a program
+    /// declares: a unit compiled apart from every program takes it, so
+    /// none of its symbols meets a program's class of the global name.
+    pub(super) fn hidden(name: &'static str) -> Binding {
+        Binding {
+            name,
+            class: hidden(name),
+            own: true,
+        }
+    }
+
     /// The binding when the program reads the class: free under the
     /// name it is declared as, or through the global object under the
     /// global name. Where the program does not declare the name, this is

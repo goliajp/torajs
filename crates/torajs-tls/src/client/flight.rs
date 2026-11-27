@@ -2,10 +2,12 @@
 //! checked in order, and the client's answer to them.
 
 mod answer;
+mod auth;
 mod established;
 mod server_name;
 mod step;
 
+use auth::ClientCert;
 pub use established::Established;
 pub(super) use server_name::name_to_verify;
 use step::Step;
@@ -142,8 +144,8 @@ pub struct ServerFlight<'c, H: HashAlgorithm, V> {
     pub(super) group: NamedGroup,
     /// The `ClientHello` was answered with a `HelloRetryRequest` first.
     pub(super) hello_retried: bool,
-    /// The server sent a `CertificateRequest`.
-    certificate_requested: bool,
+    /// The client's own certificate: requested or not, and its answer.
+    client_cert: ClientCert<'c>,
     /// The end-entity key, from the `Certificate` to its
     /// `CertificateVerify`.
     peer_key: Option<PeerKey>,
@@ -197,25 +199,10 @@ impl<'c, H: HashAlgorithm, V: ServerCertVerifier> ServerFlight<'c, H, V> {
             negotiated: Negotiated::default(),
             group: server_hello.key_share().group(),
             hello_retried: hello.is_retried(),
-            certificate_requested: false,
+            client_cert: ClientCert::new(hello.auth(), hello_hash.as_ref()),
             peer_key: None,
             step: Step::EncryptedExtensions,
         })
-    }
-
-    /// The configuration of the `ClientHello` the flight answers.
-    pub(super) const fn config(&self) -> &ClientConfig<'c> {
-        &self.config
-    }
-
-    /// Whether no message has been read yet.
-    pub(super) const fn is_unread(&self) -> bool {
-        matches!(self.step, Step::EncryptedExtensions)
-    }
-
-    /// The negotiated cipher suite.
-    pub(super) const fn suite(&self) -> Suite<H> {
-        self.suite
     }
 
     /// The key that opens the server's handshake records.
@@ -256,7 +243,9 @@ impl<'c, H: HashAlgorithm, V: ServerCertVerifier> ServerFlight<'c, H, V> {
     ///   authentication, §4.6.2, is not handled by this release),
     ///   or an extension listed twice; [`Error::MissingExtension`]
     ///   without `signature_algorithms`; [`Error::IllegalParameter`] for
-    ///   an extension defined for other messages.
+    ///   an extension defined for other messages;
+    ///   [`Error::HandshakeFailure`] when the client has a credential
+    ///   and the request lists none of the schemes it signs with.
     /// - `Certificate` (§4.4.2): [`Error::DecodeError`] for an empty list
     ///   or certificate; [`Error::IllegalParameter`] for a non-empty
     ///   `certificate_request_context`; [`Error::UnsupportedExtension`]
@@ -291,8 +280,8 @@ impl<'c, H: HashAlgorithm, V: ServerCertVerifier> ServerFlight<'c, H, V> {
                 Step::CertificateOrRequest
             }
             Step::CertificateOrRequest if message.first() == Some(&CERTIFICATE_REQUEST) => {
-                certificate::read_request(message)?;
-                self.certificate_requested = true;
+                let offered = certificate::read_request(message)?;
+                self.client_cert.request(offered)?;
                 Step::Certificate
             }
             Step::CertificateOrRequest | Step::Certificate => {
