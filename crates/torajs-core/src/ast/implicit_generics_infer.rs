@@ -32,6 +32,7 @@ use crate::ast::type_ann::{array, kw, marker};
 
 mod let_binds;
 mod returns;
+mod shadow;
 mod ternary;
 
 /// Borrow-shaped view of `Ast.exprs` for the inference helper. Defined
@@ -84,6 +85,7 @@ pub(crate) fn infer_return_ann_seeded(
     outer_binds: &std::collections::HashMap<String, String>,
     fn_sigs: &std::collections::HashMap<String, String>,
 ) -> Option<String> {
+    let fn_sigs = &*shadow::unshadowed_sigs(body, params, fn_sigs);
     let mut binds: std::collections::HashMap<String, String> = outer_binds.clone();
     for p in params {
         if let Some(ann) = &p.type_ann {
