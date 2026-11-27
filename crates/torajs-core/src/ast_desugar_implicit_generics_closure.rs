@@ -119,6 +119,13 @@ pub(crate) fn desugar_closure_shape_fn(
     }
 }
 
+// the outer bindings, the capture annotations and the type seeds a method's return is pre-inferred from
+type SeedSources<'a> = (
+    &'a std::collections::HashMap<String, String>,
+    &'a std::collections::HashMap<String, std::collections::HashMap<String, String>>,
+    &'a std::collections::HashMap<String, String>,
+);
+
 /// The `__this`-first arm of [`desugar_closure_shape_fn`]: a method's
 /// return, sniffed with its receiver's declared fields in the seeds.
 // per-fn fields plus disjoint borrows of separate Ast side tables
@@ -129,11 +136,7 @@ fn desugar_method_ret(
     return_type: &mut Option<String>,
     body: &[Stmt],
     ast_exprs_view: AstExprsView,
-    (outer_binds, cap_anns, type_seeds): (
-        &std::collections::HashMap<String, String>,
-        &std::collections::HashMap<String, std::collections::HashMap<String, String>>,
-        &std::collections::HashMap<String, String>,
-    ),
+    (outer_binds, cap_anns, type_seeds): SeedSources<'_>,
     receiver_fields: &std::collections::HashMap<String, Vec<(PropKey, String)>>,
     fn_sigs: &mut std::collections::HashMap<String, String>,
 ) {
