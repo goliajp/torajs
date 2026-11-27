@@ -45,10 +45,9 @@ mod config;
 mod connection;
 mod credential;
 mod key_exchange;
-mod messages;
+pub(crate) mod messages;
 mod negotiate;
-mod rng;
-mod signing_key;
+pub(crate) mod signing_key;
 
 pub use crate::client::KeyUpdateRequest;
 pub use client_auth::{ClientAuth, ClientCertVerifier, ClientCheck, NoClientAuth};

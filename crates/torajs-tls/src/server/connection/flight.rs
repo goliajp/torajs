@@ -7,6 +7,7 @@ use torajs_crypto::aead::TAG_LEN;
 
 use crate::codec::Writer;
 use crate::conn::cert_verify::{SignedContent, Signer};
+use crate::conn::rng::Drbg;
 use crate::error::Error;
 use crate::key_schedule::{FinishedKey, HashAlgorithm, Transcript};
 use crate::record::{ContentType, HEADER_LEN, RecordCipher};
@@ -14,7 +15,6 @@ use crate::registry::SignatureScheme;
 use crate::server::Credential;
 use crate::server::client_auth::sealed::Hook;
 use crate::server::messages::{self, Answers};
-use crate::server::rng::Drbg;
 use crate::server::signing_key::MAX_SIGNATURE_LEN;
 
 /// Longest `EncryptedExtensions`: its header and block length, an empty

@@ -5,11 +5,12 @@
 use core::fmt;
 
 use super::{FINISHED, ServerFlight};
+use crate::client::ClientConfig;
 use crate::client::certificate::CERTIFICATE_REQUEST;
 use crate::client::encrypted_extensions::ENCRYPTED_EXTENSIONS;
 use crate::conn::cert_verify::CERTIFICATE_VERIFY;
 use crate::conn::certificate::CERTIFICATE;
-use crate::key_schedule::HashAlgorithm;
+use crate::key_schedule::{HashAlgorithm, Suite};
 
 /// The message a [`ServerFlight`] expects next.
 pub(super) enum Step {
@@ -25,7 +26,22 @@ pub(super) enum Step {
     Failed,
 }
 
-impl<H: HashAlgorithm, V> ServerFlight<'_, H, V> {
+impl<'c, H: HashAlgorithm, V> ServerFlight<'c, H, V> {
+    /// The configuration of the `ClientHello` the flight answers.
+    pub(in crate::client) const fn config(&self) -> &ClientConfig<'c> {
+        &self.config
+    }
+
+    /// Whether no message has been read yet.
+    pub(in crate::client) const fn is_unread(&self) -> bool {
+        matches!(self.step, Step::EncryptedExtensions)
+    }
+
+    /// The negotiated cipher suite.
+    pub(in crate::client) const fn suite(&self) -> Suite<H> {
+        self.suite
+    }
+
     /// Whether a message of `msg_type` may come next.
     pub(crate) fn takes(&self, msg_type: u8) -> bool {
         match self.step {

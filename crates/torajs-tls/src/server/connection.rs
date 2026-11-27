@@ -15,7 +15,7 @@ use torajs_crypto::rand::EntropySource;
 use super::ServerConfig;
 use super::client_auth::sealed::Hook;
 use super::client_auth::{ClientAuth, ClientCertVerifier, ClientCheck, NoClientAuth};
-use super::rng::Drbg;
+use crate::conn::rng::Drbg;
 use crate::conn::{Closing, RecvBuf, SendBuf};
 use crate::error::Error;
 use crate::record::MIN_BUFFER_LEN;

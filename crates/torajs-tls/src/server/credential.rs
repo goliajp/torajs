@@ -141,7 +141,7 @@ impl<'a> Credential<'a> {
 
     /// The first of the signing schemes that the key signs with and
     /// `accepts` takes.
-    pub(super) fn scheme(
+    pub(crate) fn scheme(
         &self,
         accepts: impl Fn(SignatureScheme) -> bool,
     ) -> Option<SignatureScheme> {

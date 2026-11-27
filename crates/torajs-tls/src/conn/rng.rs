@@ -7,14 +7,14 @@ use torajs_crypto::rand::{EntropyError, EntropySource};
 use torajs_crypto::sha2::Sha256;
 
 /// Bytes drawn from the caller's source when a connection is made.
-pub(super) const SEED_LEN: usize = 32;
+pub(crate) const SEED_LEN: usize = 32;
 
 /// HMAC-SHA-256 in counter mode over a key extracted from a seed, the
 /// expansion of HKDF (RFC 5869 §2.3) with a 64-bit counter: block `i` is
 /// `HMAC(PRK, "torajs-tls server drbg" || i)`. The connection keeps no
 /// reference to the caller's source, so the server random, its key
 /// share and the randomness of its signature all come from here.
-pub(super) struct Drbg {
+pub(crate) struct Drbg {
     prk: [u8; 32],
     counter: u64,
 }
@@ -22,7 +22,7 @@ pub(super) struct Drbg {
 const INFO: &[u8] = b"torajs-tls server drbg";
 
 impl Drbg {
-    pub(super) fn new(entropy: &mut impl EntropySource) -> Result<Self, EntropyError> {
+    pub(crate) fn new(entropy: &mut impl EntropySource) -> Result<Self, EntropyError> {
         let mut seed = [0u8; SEED_LEN];
         let filled = entropy.fill(&mut seed);
         let prk = Hmac::<Sha256>::mac(&[], &seed);
@@ -33,7 +33,7 @@ impl Drbg {
 
 impl Drbg {
     /// Fills `buf`; the generator cannot fail.
-    pub(super) fn fill_bytes(&mut self, buf: &mut [u8]) {
+    pub(crate) fn fill_bytes(&mut self, buf: &mut [u8]) {
         for chunk in buf.chunks_mut(32) {
             let mut block = Hmac::<Sha256>::new(&self.prk)
                 .chain(INFO)

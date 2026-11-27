@@ -77,6 +77,8 @@ pub use error::Error;
 pub use record::MIN_BUFFER_LEN;
 pub use registry::{NamedGroup, ProtocolVersion, SignatureScheme};
 pub use rejection::Rejection;
+#[doc(inline)]
+pub use server::{Credential, SigningKey};
 pub use torajs_crypto;
 pub use torajs_x509;
 

@@ -11,6 +11,7 @@ pub(crate) mod cert_verify;
 pub(crate) mod certificate;
 mod key_update;
 mod protection;
+pub(crate) mod rng;
 
 pub(crate) use buffers::{RecvBuf, SendBuf};
 pub(crate) use key_update::KeyUpdates;

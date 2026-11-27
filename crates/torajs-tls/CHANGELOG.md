@@ -52,6 +52,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `Credential` and `SigningKey` are exported from the crate root as
+  well as from `server`: a certificate chain and its key are not a
+  server's alone.
 - `client::Connection::set_max_send_fragment` and
   `server::Connection::set_max_send_fragment`: a cap, from 512 to 16384
   bytes, on the content of every record the connection protects from

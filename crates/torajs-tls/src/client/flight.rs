@@ -203,21 +203,6 @@ impl<'c, H: HashAlgorithm, V: ServerCertVerifier> ServerFlight<'c, H, V> {
         })
     }
 
-    /// The configuration of the `ClientHello` the flight answers.
-    pub(super) const fn config(&self) -> &ClientConfig<'c> {
-        &self.config
-    }
-
-    /// Whether no message has been read yet.
-    pub(super) const fn is_unread(&self) -> bool {
-        matches!(self.step, Step::EncryptedExtensions)
-    }
-
-    /// The negotiated cipher suite.
-    pub(super) const fn suite(&self) -> Suite<H> {
-        self.suite
-    }
-
     /// The key that opens the server's handshake records.
     #[must_use]
     pub fn server_traffic_key(&self) -> TrafficKey {

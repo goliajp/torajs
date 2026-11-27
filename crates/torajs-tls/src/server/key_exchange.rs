@@ -2,8 +2,8 @@
 
 use torajs_crypto::{p256, p384, x25519};
 
-use super::rng::Drbg;
 use crate::client::SharedSecret;
+use crate::conn::rng::Drbg;
 use crate::error::Error;
 use crate::registry::NamedGroup;
 

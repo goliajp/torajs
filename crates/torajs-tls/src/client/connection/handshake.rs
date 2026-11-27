@@ -4,6 +4,7 @@
 
 use core::mem;
 
+use super::flight_records;
 use super::handshake12;
 use super::state::{Closing, Hello, Link, State, Traffic};
 use crate::cipher_suite::HashId;
@@ -15,7 +16,7 @@ use crate::client::{
     HelloRetryRequest, Progress, ServerCertVerifier, ServerCheck, ServerFlight, ServerHello,
     ServerHelloMessage,
 };
-use crate::conn::{self, Protect, Protection};
+use crate::conn::{self, Protection};
 use crate::error::Error;
 use crate::key_schedule::HashAlgorithm;
 use crate::record::{ContentType, HEADER_LEN, MAX_PLAINTEXT_LEN, RecordHeader};
@@ -232,19 +233,7 @@ fn read_flight<'c, H: HashAlgorithm, V: ServerCertVerifier>(
         return Ok(None);
     }
     link.send_ccs_if_due()?;
-    // an empty Certificate and a Finished take at most 60 bytes, within
-    // the smallest record_size_limit (RFC 8449 §4), so one record holds
-    // them
-    let len = flight.client_flight_len();
-    let tx = link.tx.as_mut().ok_or(Error::UnexpectedMessage)?;
-    let record = link
-        .send
-        .room()
-        .get_mut(..tx.overhead() + len)
-        .ok_or(Error::BufferTooSmall)?;
-    let done = flight.finish(&mut record[tx.content_offset()..])?;
-    let sealed = tx.protect(ContentType::Handshake, record, len)?;
-    link.send.commit(sealed);
+    let done = flight_records::answer(flight, link)?;
 
     link.alpn = done.alpn();
     link.peer_record_size_limit = done.record_size_limit();

@@ -5,10 +5,10 @@ use torajs_crypto::cpu::CpuFeatures;
 use torajs_crypto::sha2::{Sha256, Sha384};
 
 use super::super::ServerConfig;
-use super::super::rng::Drbg;
 use crate::alert::AlertDescription;
 use crate::cipher_suite::CipherSuite;
 use crate::client::{MAX_NAME_LEN, RANDOM_LEN};
+use crate::conn::rng::Drbg;
 use crate::conn::{Closing, DEFAULT_SEND_FRAGMENT, KeyUpdates, SendBuf};
 use crate::error::Error;
 use crate::key_schedule::{
