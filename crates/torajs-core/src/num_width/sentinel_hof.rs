@@ -14,6 +14,7 @@
 
 use super::Analysis;
 use super::bound_closures::callback_fn_name;
+use crate::ast::argv_face_callback::lane_fills::{Fill, iteration_fills};
 use crate::ast::{Expr, Stmt};
 use crate::ssa::id_hash::HashSet;
 
@@ -69,23 +70,6 @@ pub(super) fn taint_param(
         }
     }
 }
-
-/// Array-method names whose callback takes the ELEMENT as its first
-/// user parameter (§23.1.3). `sort` / `toSorted` take two elements and
-/// are handled beside this list; `reduce` takes the accumulator first
-/// and has its own arm above.
-const ELEM_FIRST_HOFS: &[&str] = &[
-    "forEach",
-    "map",
-    "filter",
-    "find",
-    "findLast",
-    "findIndex",
-    "findLastIndex",
-    "some",
-    "every",
-    "flatMap",
-];
 
 /// Writes that can put a sentinel into a container's elements, by the
 /// index of the arguments that become elements. `splice` drops two
@@ -335,22 +319,22 @@ pub(super) fn collect_hof_elem_params(
     if !holds {
         return;
     }
-    match name.as_str() {
-        m if ELEM_FIRST_HOFS.contains(&m) => {
-            taint_param(a, &fn_name, 0, out);
-            // §24.2.3.6 hands a Set member as BOTH the value and the
-            // key. An Array index and a Map key are not elements, so
-            // this is the one receiver shape it applies to.
-            if m == "forEach" && matches!(a.expr_types.get(obj), Some(crate::check::Type::Set)) {
-                taint_param(a, &fn_name, 1, out);
-            }
-        }
-        // The accumulator is parameter 0; the element is parameter 1.
-        "reduce" | "reduceRight" => taint_param(a, &fn_name, 1, out),
-        // `sort` / `toSorted` are deliberately absent: §23.1.3.30
-        // step 3 sorts undefined elements to the end WITHOUT calling
-        // the comparator, so its parameters can never see one.
-        _ => {}
+    // only the iterations that hand over their receiver: §23.1.3.30
+    // step 3 sorts undefined elements to the end WITHOUT calling the
+    // comparator, so `sort` / `toSorted` parameters never see one
+    let m = name.as_str();
+    let Some(fills) = iteration_fills(m).filter(|f| f.contains(&Fill::Array)) else {
+        return;
+    };
+    let Some(elem) = fills.iter().position(|f| *f == Fill::Elem) else {
+        return;
+    };
+    taint_param(a, &fn_name, elem, out);
+    // §24.2.3.6 hands a Set member as BOTH the value and the key. An
+    // Array index and a Map key are not elements, so this is the one
+    // receiver shape it applies to.
+    if m == "forEach" && matches!(a.expr_types.get(obj), Some(crate::check::Type::Set)) {
+        taint_param(a, &fn_name, 1, out);
     }
 }
 

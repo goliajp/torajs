@@ -26,6 +26,7 @@
 use crate::ast::{Expr, ExprId};
 use crate::ssa::{BlockId, IPred, InstKind, Operand, Terminator, Type, ValueId};
 use crate::ssa_lower::{ARR_LEN_OFF, LowerCtx};
+use crate::ssa_lower_call_arr_ho::cb_face::iter_face;
 
 mod gate;
 mod shape;
@@ -80,8 +81,7 @@ pub(crate) fn try_lower(
     // through the boxed variadic dispatch (`emit_argv_face_call`) with
     // the full §23.1.3.13 «kValue, k, O» triple. The ret of the face
     // drives `dst_shape` — the variadic conv unboxes the result to it.
-    let (fn_ty, argv_face) =
-        crate::ssa_lower_call_arr_ho::cb_face::cb_face(ctx, args[0], fn_ty, arr_ty, "flatMap", eid);
+    let (fn_ty, argv_face) = iter_face(ctx, "flatMap", args[0], fn_ty, arr_ty, Type::Any);
     let cb_ret_ty = match fn_ty {
         Type::FnSig(s) | Type::Closure(s) => ctx.fn_sigs[s.0 as usize].1,
         _ => panic!("flatMap callback must be callable"),
