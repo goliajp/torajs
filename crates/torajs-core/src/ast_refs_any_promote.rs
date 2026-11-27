@@ -54,6 +54,11 @@ use dstr::{is_dstr_load, toplevel_let_init};
 /// Without this arm those bindings fell into a gap — not degraded
 /// (no define/expando trigger), not `__inlobj`, not shaped — and
 /// every named-fn read died loud with "unknown identifier".
+///
+/// A choice among function cells that no one signature covers (`c ?
+/// (x: number) => x : (s: string) => s`) holds a union of function
+/// types: no typed call convention serves both, so the boxed slot
+/// holds either and its calls dispatch on what it holds.
 pub(crate) fn any_promote_init(ast: &Ast, init: ExprId) -> bool {
     if let Expr::ObjectLit { .. } = ast.get_expr(init) {
         return any_slot_safe_value(ast, init);
@@ -94,7 +99,7 @@ pub(crate) fn any_promote_init(ast: &Ast, init: ExprId) -> bool {
         return true;
     }
     let Expr::Call { callee, .. } = ast.get_expr(init) else {
-        return false;
+        return crate::ast_refs::choice_of_unlike_cells(ast, init);
     };
     // `new C()` desugars to a `__new_<C>` factory call — the binding
     // has nominal class identity the typed lanes dispatch on, and

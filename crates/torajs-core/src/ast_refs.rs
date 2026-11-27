@@ -31,8 +31,8 @@ mod shape_operator;
 pub use class_method_value::class_method_value_read;
 pub use field_read_ann::closure_field_read_ann;
 pub use init_ann::{
-    closure_alias_fn_canon, lifted_closure_fn_canon, objlit_literal_inlobj_ann,
-    unique_toplevel_binding,
+    cell_choice_fn_canon, choice_of_unlike_cells, closure_alias_fn_canon, lifted_closure_fn_canon,
+    objlit_literal_inlobj_ann, unique_toplevel_binding,
 };
 pub use new_ann::{collection_new_ann, new_class_ann};
 pub use ns_live::ns_live_exports;

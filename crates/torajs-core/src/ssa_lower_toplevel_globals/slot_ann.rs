@@ -103,7 +103,7 @@ pub(super) fn slot_ty_from_ann(
     let closure_shaped = init_holds_cell(
         ast,
         peeled,
-        written,
+        (written, ann),
         (cell_fns, globals),
         (degraded, widened),
     ) || crate::ssa_lower_stmt_let_decl_method_value::ns_static_value_id(
@@ -219,11 +219,12 @@ fn any_cell_slot(
 /// Does the init `peeled` (its `as` casts peeled off) hand the slot an
 /// env cell: a lifted arrow, a call to a user fn returning an env cell
 /// (`= mk(1)`), a read of an env cell field (`= src.g`), an alias of a
-/// lifted arrow or of a closure global, or a `null` / `undefined`?
+/// lifted arrow or of a closure global, a choice among cells that spell
+/// the written annotation, or a `null` / `undefined`?
 fn init_holds_cell(
     ast: &Ast,
     peeled: ExprId,
-    written: bool,
+    (written, ann): (bool, &str),
     (cell_fns, globals): (&HashSet<&str>, &HashMap<String, Type>),
     (degraded, widened): (&HashSet<ExprId>, &HashSet<ExprId>),
 ) -> bool {
@@ -248,4 +249,6 @@ fn init_holds_cell(
         || calls_cell_fn
         || crate::ast_refs::closure_field_read_ann(ast, peeled, degraded, widened).is_some()
         || (!written && crate::ast_refs::closure_alias_fn_canon(ast, peeled).is_some())
+        || (written
+            && crate::ast_refs::cell_choice_fn_canon(ast, peeled).is_some_and(|c| c == ann.trim()))
 }

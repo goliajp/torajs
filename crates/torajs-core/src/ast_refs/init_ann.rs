@@ -12,8 +12,10 @@ use crate::ast::type_ann::{kw, marker};
 use crate::ast::{Ast, Expr, ExprId, PropKey, Stmt};
 use crate::check_type_of_object_lit::same_property;
 
+mod choice;
 mod field;
 
+pub use choice::{cell_choice_fn_canon, choice_of_unlike_cells};
 use field::field_ann;
 
 /// The canonical `__fn(P|..)->(R)` spelling for a lifted closure's
@@ -80,12 +82,20 @@ pub fn lifted_closure_fn_canon(ast: &Ast, fn_name: &str) -> Option<String> {
 /// the one found here; `var` is excluded for the reason every
 /// sibling arm excludes it — its hoisted home is not this slot. A
 /// name reached twice is a cycle and answers nothing.
+///
+/// An init that picks one of several cells (`c ? a : b`), itself or at
+/// the end of the chain, answers the spelling they all share
+/// ([`cell_choice_fn_canon`]).
 pub fn closure_alias_fn_canon(ast: &Ast, init: ExprId) -> Option<String> {
+    alias_canon(ast, init, &mut Vec::new())
+}
+
+/// [`closure_alias_fn_canon`] past the names `seen` already followed.
+fn alias_canon<'a>(ast: &'a Ast, init: ExprId, seen: &mut Vec<&'a str>) -> Option<String> {
     let Expr::Ident(src) = ast.get_expr(init) else {
-        return None;
+        return choice::choice_canon(ast, init, seen);
     };
     let mut name: &str = src;
-    let mut seen: Vec<&str> = Vec::new();
     loop {
         if seen.contains(&name) {
             return None;
@@ -109,7 +119,7 @@ pub fn closure_alias_fn_canon(ast: &Ast, init: ExprId) -> Option<String> {
         match ast.get_expr(init) {
             Expr::Closure { fn_name, .. } => return lifted_closure_fn_canon(ast, fn_name),
             Expr::Ident(next) => name = next,
-            _ => return None,
+            _ => return choice::choice_canon(ast, init, seen),
         }
     }
 }
