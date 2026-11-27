@@ -188,6 +188,14 @@ impl Inflate {
     /// `input`: running out of it before the end of the stream is then an
     /// error instead of `NeedInput`.
     ///
+    /// The call that writes the last byte of output also returns
+    /// [`Status::Done`] when the rest of the stream (the end-of-block code
+    /// and, for zlib and gzip, the trailer) is in `input`, so an `output`
+    /// exactly as long as the remaining output is enough.
+    /// [`Status::NeedOutput`] means `output` is full and the stream has
+    /// more output to write, or its next code is not complete in the input
+    /// given.
+    ///
     /// # Errors
     ///
     /// [`InflateError`] for a malformed stream, a checksum or length that

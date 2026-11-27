@@ -38,3 +38,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   and an AArch64 path on the CRC32 instructions.
 - `adler32`: `adler32`, `Adler32`.
 - `cpu`: `CpuFeatures` and `Feature`.
+
+### Fixed
+
+- `inflate`: `Inflate::inflate` returns `Status::Done` from the call that
+  writes the last byte of output when the end-of-block code and any zlib
+  or gzip trailer are in the input, instead of `Status::NeedOutput`
+  followed by a further call.

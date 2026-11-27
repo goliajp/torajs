@@ -301,14 +301,13 @@ fn codes(
             }
             continue;
         }
-        if *op == out.len() {
-            return Ok(false);
-        }
         let root = u32::from(st.litlen_bits);
         let Some((e, n)) = decode(&st.litlen, root, b) else {
             return Ok(false);
         };
         match huffman::kind(e) {
+            // only codes that write output wait for room; end-of-block does not
+            huffman::LIT | huffman::BASE if *op == out.len() => return Ok(false),
             huffman::LIT => {
                 b.consume(n);
                 out[*op] = huffman::value(e) as u8;
