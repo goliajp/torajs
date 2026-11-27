@@ -43,7 +43,9 @@ from:
   caller's buffer (§4.1.2). It offers TLS 1.3 (and TLS 1.2 when
   configured so, see [TLS 1.2](#tls-12)), the configured
   groups (by default X25519, P-256 and P-384) with a key share in the
-  first, and no pre-shared key. `ServerHelloMessage` parses the server's
+  first, and no pre-shared key. `ClientHello::with_credential` makes the
+  same message for a client that has a certificate to show (see
+  [Client certificates](#client-certificates)). `ServerHelloMessage` parses the server's
   reply, a `ServerHello` or a `HelloRetryRequest` (§4.1.3, §4.1.4);
   `ClientHello::retry` checks a `HelloRetryRequest` and writes the second
   `ClientHello`, and `ClientHello::agree` checks a `ServerHello` and
@@ -60,9 +62,10 @@ from:
   that name, and a name given as well must be the same). It gives the handshake traffic
   keys, reads the server's `EncryptedExtensions`, optional
   `CertificateRequest`, `Certificate`, `CertificateVerify` and
-  `Finished` in order (§4.3, §4.4), and writes the client's answer: an
-  empty `Certificate` when one was requested (the eight bytes
-  `0b 00 00 04 00 00 00 00`), then its `Finished`. The
+  `Finished` in order (§4.3, §4.4), and writes the client's answer: when
+  a certificate was requested, an empty `Certificate` (the eight bytes
+  `0b 00 00 04 00 00 00 00`) or, from a client with a credential, its
+  chain and a `CertificateVerify`; then its `Finished`. The
   result, `Established`, holds the application traffic secrets, the
   exporter and resumption master secrets, the ALPN protocol and the
   server's record size limit. `codec::split_handshake_message` cuts
@@ -264,6 +267,7 @@ the padding length, as §5.4 allows.
 | non-empty `certificate_request_context` in a `CertificateRequest` during the handshake | 8446 §4.3.2 | `DecodeError` (`decode_error`) |
 | `CertificateRequest` without `signature_algorithms` | 8446 §4.3.2 | `MissingExtension` (`missing_extension`) |
 | `CertificateRequest` extension listed twice | 8446 §4.2, §6.2 | `DecodeError` (`decode_error`) |
+| `CertificateRequest` whose `signature_algorithms` holds no scheme the client's credential signs with | 8446 §4.4.2 allows an empty `Certificate` instead; see [Client certificates](#client-certificates) | `HandshakeFailure` (`handshake_failure`) |
 | non-empty `certificate_request_context` in the server's `Certificate` | 8446 §4.4.2 | `IllegalParameter` (`illegal_parameter`) |
 | empty certificate list, or an empty certificate | 8446 §4.4.2, §4.4.2.4 | `DecodeError` (`decode_error`) |
 | extensions in a certificate entry (the client asks for none) | 8446 §4.4.2 | `UnsupportedExtension` (`unsupported_extension`) |
@@ -414,7 +418,8 @@ rest of the `Connection` API is the same.
 
 Not offered: RSA key exchange, CBC and other non-AEAD suites, client
 certificates (a `CertificateRequest` is answered with an empty
-`Certificate`), RFC 5705 exporters, and a TLS 1.2 server.
+`Certificate`, also by a client made with a credential, which only
+TLS 1.3 uses), RFC 5705 exporters, and a TLS 1.2 server.
 
 With the feature on, the TLS 1.2 code is built into every program that
 uses the client, whether or not it offers TLS 1.2, since it is reachable
@@ -464,7 +469,12 @@ without the feature, as before, and 3 776 bytes with it.
   the error, if any, is written. Application data is decrypted in the
   receive buffer and written in the send buffer, both the caller's:
   wiping what stays there is up to the caller.
-- A server's `SigningKey` wipes its private key on drop. A server
+- A `SigningKey` wipes its private key on drop. A client made with a
+  credential draws 32 more bytes from the caller's entropy source with
+  its `ClientHello` and, for each handshake, keys the generator of its
+  signature's randomness with them and the transcript up to the
+  `ServerHello`; the generator is the server's, and both are wiped on
+  drop. A server
   connection draws 32 bytes from the caller's entropy source when it is
   made and expands them with HMAC-SHA-256 in counter mode into its
   `Random`, its ephemeral key and the randomness of its signature
@@ -474,13 +484,67 @@ without the feature, as before, and 3 776 bytes with it.
   caller passes vouches for them; `CpuFeatures::portable()` forces the
   portable code.
 
+## Client certificates
+
+A client made with `ClientHello::with_credential` answers a
+`CertificateRequest` that comes during a TLS 1.3 handshake with its
+certificate chain and a `CertificateVerify` (§4.4.2, §4.4.3). The
+credential is the `Credential` a server uses: the chain as DER
+certificates, end-entity first, and a `SigningKey` read from PKCS #8,
+both borrowed from the caller.
+
+```rust
+use torajs_crypto::rand::EntropySource;
+use torajs_tls::client::{ClientConfig, ClientHello};
+use torajs_tls::{Credential, Error, SigningKey};
+
+/// The first message of a client that shows `chain` when asked.
+fn hello<'a>(
+    config: ClientConfig<'a>,
+    chain: &'a [&'a [u8]],
+    key: &'a SigningKey,
+    entropy: &mut impl EntropySource,
+) -> Result<ClientHello<'a>, Error> {
+    ClientHello::with_credential(config, Credential::new(chain, key)?, entropy)
+}
+```
+
+- The `ClientHello` is byte for byte the one `ClientHello::new` makes,
+  and a server that asks for no certificate sees the same handshake; the
+  credential is read only once a `CertificateRequest` has come. A client
+  made with `ClientHello::new` answers a request as before, with an
+  empty `Certificate`.
+- The signature scheme is the first of the credential's
+  (`Credential::with_signing_schemes`) that its key signs with and the
+  request lists: ECDSA with the key's curve, or RSASSA-PSS
+  (`rsa_pss_rsae_*`) for an RSA key. `rsa_pkcs1_*` and `rsa_pss_pss_*`
+  are never used, whatever the request lists.
+  `client::Connection::local_signature_scheme` tells which scheme
+  signed, and is `None` when no certificate was sent.
+- When the request lists no scheme the credential signs with, the
+  handshake fails with `Error::HandshakeFailure` (`handshake_failure`)
+  and no `Certificate` is sent. RFC 8446 §4.4.2 would let the client go
+  on with an empty `Certificate`; this crate does not, on purpose: a
+  caller that configured a credential asked to be authenticated, and
+  an anonymous connection would only fail later, in the application.
+- The `certificate_authorities` and `signature_algorithms_cert` of the
+  request are not acted on: the client has one credential, and whether
+  the server takes it is the server's to say.
+- The `Certificate`, `CertificateVerify` and `Finished` go out in as
+  many records as the server's `record_size_limit` and
+  `set_max_send_fragment` ask for. The send buffer has to hold them
+  all at once: the chain, 8 bytes for its framing and 5 for each
+  certificate, a signature of up to 520 bytes with its framing, the
+  `Finished`, and 22 bytes for each record; `Error::BufferTooSmall`
+  ends a handshake whose buffer is shorter.
+
 ## Not in this release
 
 Session resumption: tickets are dropped and no pre-shared key is
-offered. Client certificates are not offered: a `CertificateRequest`
-during the handshake is answered with an empty `Certificate`, and
+offered. A client certificate is sent during a TLS 1.3 handshake only:
 post-handshake authentication (§4.6.2) is not offered, so a
-`CertificateRequest` after the handshake is refused. Ending a
+`CertificateRequest` after the handshake is refused, and a TLS 1.2
+handshake answers one with an empty `Certificate`. Ending a
 connection with `user_canceled` (§6.1) has no API; `close` sends
 `close_notify`. TLS 1.1 and earlier, a TLS 1.2 server and 0-RTT are not
 planned; the TLS 1.2 client is behind the `tls12` feature.

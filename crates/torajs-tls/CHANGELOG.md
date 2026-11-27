@@ -52,6 +52,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Client certificate authentication in the TLS 1.3 handshake.
+  `client::ClientHello::with_credential` makes a client that answers a
+  `CertificateRequest` with the chain of a `Credential` and a
+  `CertificateVerify` signed with ECDSA or RSASSA-PSS, in as many
+  records as the server's `record_size_limit` asks for;
+  `client::Connection::local_signature_scheme` and
+  `client::Established::local_signature_scheme` tell which scheme
+  signed. A request that lists no scheme the credential signs with ends
+  the handshake with `Error::HandshakeFailure`. A client made with
+  `ClientHello::new` sends the bytes it sent before, and so does one
+  with a credential when the server asks for nothing.
+  `client::ServerFlight::client_flight_len` is an upper bound for a
+  client with a credential; `Established::written_len` is the length
+  written.
 - `Credential` and `SigningKey` are exported from the crate root as
   well as from `server`: a certificate chain and its key are not a
   server's alone.

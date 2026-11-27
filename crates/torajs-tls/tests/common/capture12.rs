@@ -8,7 +8,7 @@ use torajs_tls::client::{
     ClientConfig, ClientHello, Connection, DnsName, RECOMMENDED_BUFFER_LEN, ServerCheck,
 };
 use torajs_tls::torajs_x509::{TrustAnchor, UnixTime, Verifier};
-use torajs_tls::{MIN_BUFFER_LEN, ProtocolVersion};
+use torajs_tls::{Credential, MIN_BUFFER_LEN, ProtocolVersion};
 
 use super::common::hex;
 
@@ -96,10 +96,22 @@ pub fn client<'a, 'b>(
     anchors: &'a [TrustAnchor<'a>],
     buffers: &'b mut Buffers,
 ) -> Connection<'a, 'b, Verifier<'a>> {
+    client_with(None, anchors, buffers)
+}
+
+/// [`client`] with a credential, which TLS 1.2 leaves unused.
+pub fn client_with<'a, 'b>(
+    credential: Option<Credential<'a>>,
+    anchors: &'a [TrustAnchor<'a>],
+    buffers: &'b mut Buffers,
+) -> Connection<'a, 'b, Verifier<'a>> {
     let config = ClientConfig::new()
         .with_server_name(DnsName::new("example.com").unwrap())
         .with_min_version(ProtocolVersion::Tls12);
-    let hello = ClientHello::new(config, &mut Fixed(1)).unwrap();
+    let hello = match credential {
+        Some(c) => ClientHello::with_credential(config, c, &mut Fixed(1)).unwrap(),
+        None => ClientHello::new(config, &mut Fixed(1)).unwrap(),
+    };
     let now = UnixTime::from_secs(NOW);
     let check = ServerCheck::new(Verifier::new(anchors), now);
     let cpu = torajs_crypto::cpu::CpuFeatures::compile_time();

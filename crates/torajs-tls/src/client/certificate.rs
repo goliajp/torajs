@@ -47,14 +47,15 @@ pub(super) fn read<V: ServerCertVerifier>(
 }
 
 /// The client's `Certificate` when the server asked for one during the
-/// handshake: an empty `certificate_request_context`, as the request's
-/// must be, and no certificates, since this client has none to offer
-/// (§4.4.2).
+/// handshake and the client has no credential: an empty
+/// `certificate_request_context`, as the request's must be, and no
+/// certificates (§4.4.2).
 pub(super) const EMPTY_CERTIFICATE: [u8; 8] = [CERTIFICATE, 0, 0, 4, 0, 0, 0, 0];
 
-/// Reads a `CertificateRequest` received during the handshake (§4.3.2).
-/// The client answers it with [`EMPTY_CERTIFICATE`], so nothing in it is
-/// kept.
+/// Reads a `CertificateRequest` received during the handshake (§4.3.2)
+/// and returns the list of its `signature_algorithms`, two bytes a
+/// scheme. A client without a credential answers with
+/// [`EMPTY_CERTIFICATE`] whatever the list holds.
 ///
 /// The `certificate_request_context` must be empty, as §4.3.2 requires
 /// during the handshake (`decode_error`, as BoringSSL and rustls send);
@@ -65,7 +66,7 @@ pub(super) const EMPTY_CERTIFICATE: [u8; 8] = [CERTIFICATE, 0, 0, 4, 0, 0, 0, 0]
 /// a `ClientHello` (§4.2 names no alert); one this crate knows that
 /// belongs to other messages is an `illegal_parameter` (§4.2); any other
 /// is ignored, as §4.3.2 asks.
-pub(super) fn read_request(message: &[u8]) -> Result<(), Error> {
+pub(super) fn read_request(message: &[u8]) -> Result<&[u8], Error> {
     let body = message_body(message, CERTIFICATE_REQUEST)?;
     let mut r = Reader::new(body);
     if !r.read_u8_prefixed()?.is_empty() {
@@ -107,5 +108,5 @@ pub(super) fn read_request(message: &[u8]) -> Result<(), Error> {
     if list.is_empty() || list.len() % 2 != 0 {
         return Err(Error::DecodeError);
     }
-    Ok(())
+    Ok(list)
 }

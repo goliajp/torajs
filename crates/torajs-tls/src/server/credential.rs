@@ -1,4 +1,5 @@
-//! [`Credential`], one certificate chain a server can authenticate with.
+//! [`Credential`], one certificate chain a server or a client can
+//! authenticate with.
 
 use core::fmt;
 
@@ -14,9 +15,14 @@ use crate::registry::SignatureScheme;
 /// length prefix (§4.4.2).
 const MAX_CERTIFICATE_LIST: usize = (1 << 24) - 1;
 
-/// One way a server can authenticate: a certificate chain, the key of its
-/// end-entity certificate, and the schemes it signs with in the order it
-/// prefers them, [`SignatureScheme::DEFAULT`] unless set.
+/// One way a server or a client can authenticate: a certificate chain,
+/// the key of its end-entity certificate, and the schemes it signs with
+/// in the order it prefers them, [`SignatureScheme::DEFAULT`] unless set.
+///
+/// A client takes one in
+/// [`ClientHello::with_credential`](crate::client::ClientHello::with_credential)
+/// and signs with its first scheme that the key signs with and the
+/// server's `CertificateRequest` lists.
 ///
 /// A [`ServerConfig`](super::ServerConfig) holds one credential or more;
 /// for each client it signs with the first scheme of a credential's list

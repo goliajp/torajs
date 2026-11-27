@@ -49,6 +49,7 @@ pub(crate) mod cert_verify;
 pub(crate) mod certificate;
 mod config;
 mod connection;
+pub(crate) mod credential;
 pub(crate) mod encrypted_extensions;
 pub(crate) mod flight;
 mod hello;

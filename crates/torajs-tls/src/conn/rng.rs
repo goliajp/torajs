@@ -1,5 +1,5 @@
 //! [`Drbg`], the generator a server connection draws its random values
-//! from after it was made.
+//! from after it was made, and a client the randomness of its signature.
 
 use torajs_crypto::ct::zeroize::zeroize;
 use torajs_crypto::hmac::Hmac;
@@ -13,12 +13,14 @@ pub(crate) const SEED_LEN: usize = 32;
 /// expansion of HKDF (RFC 5869 §2.3) with a 64-bit counter: block `i` is
 /// `HMAC(PRK, "torajs-tls server drbg" || i)`. The connection keeps no
 /// reference to the caller's source, so the server random, its key
-/// share and the randomness of its signature all come from here.
+/// share and the randomness of its signature all come from here, and so
+/// does the randomness of a client's signature.
 pub(crate) struct Drbg {
     prk: [u8; 32],
     counter: u64,
 }
 
+// shared by both ends; the ends differ in seed derivation
 const INFO: &[u8] = b"torajs-tls server drbg";
 
 impl Drbg {
@@ -28,6 +30,12 @@ impl Drbg {
         let prk = Hmac::<Sha256>::mac(&[], &seed);
         zeroize(&mut seed);
         filled.map(|()| Drbg { prk, counter: 0 })
+    }
+
+    /// A generator over a seed the caller holds, and wipes.
+    pub(crate) fn from_seed(seed: &[u8; SEED_LEN]) -> Self {
+        let prk = Hmac::<Sha256>::mac(&[], seed);
+        Drbg { prk, counter: 0 }
     }
 }
 

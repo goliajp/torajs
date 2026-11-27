@@ -16,7 +16,11 @@ use crate::key_schedule::Transcript;
 
 struct Fill(u8);
 
-fn check<V>(verifier: V, name: ServerName<'static>, now: UnixTime) -> ServerCheck<'static, V> {
+pub(super) fn check<V>(
+    verifier: V,
+    name: ServerName<'static>,
+    now: UnixTime,
+) -> ServerCheck<'static, V> {
     ServerCheck::new(verifier, now).with_server_name(name)
 }
 
@@ -27,7 +31,7 @@ impl EntropySource for Fill {
     }
 }
 
-struct AcceptAll;
+pub(super) struct AcceptAll;
 
 impl ServerCertVerifier for AcceptAll {
     fn verify_server_cert<'a>(
@@ -43,7 +47,7 @@ impl ServerCertVerifier for AcceptAll {
 
 /// A `ServerHello` choosing TLS_AES_128_GCM_SHA256 with the X25519 base
 /// point as the server's share.
-fn server_hello() -> Vec<u8> {
+pub(super) fn server_hello() -> Vec<u8> {
     let mut m = std::vec![2, 0, 0, 0, 3, 3];
     m.extend_from_slice(&[0x5a; 32]);
     m.extend_from_slice(&[0, 0x13, 0x01, 0, 0, 46]);
@@ -66,7 +70,9 @@ fn answered(requested: bool) -> (ServerFlight<'static, Sha256, AcceptAll>, Vec<u
     let now = UnixTime::from_secs(0);
     let mut flight: ServerFlight<'static, Sha256, AcceptAll> =
         ServerFlight::new(&hello, &sh, Transcript::new(), check(AcceptAll, name, now)).unwrap();
-    flight.certificate_requested = requested;
+    if requested {
+        flight.client_cert = super::auth::ClientCert::Empty;
+    }
     flight.step = Step::Complete;
 
     // the client's empty Certificate, then its Finished over the
@@ -101,7 +107,7 @@ fn request(context: &[u8]) -> Vec<u8> {
 
 #[test]
 fn a_request_context_is_refused_during_the_handshake() {
-    assert_eq!(read_request(&request(b"")), Ok(()));
+    assert_eq!(read_request(&request(b"")), Ok(&[4, 3][..]));
     for context in [&b"\0"[..], b"ctx", &[0xab; 255]] {
         assert_eq!(read_request(&request(context)), Err(Error::DecodeError));
     }

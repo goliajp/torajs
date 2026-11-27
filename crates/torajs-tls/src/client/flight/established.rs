@@ -45,6 +45,7 @@ pub struct Established<'c, H: HashAlgorithm> {
     exporter: Secret<H>,
     resumption: Secret<H>,
     negotiated: Negotiated<'c>,
+    local_signature_scheme: Option<SignatureScheme>,
     len: usize,
 }
 
@@ -56,6 +57,7 @@ impl<'c, H: HashAlgorithm> Established<'c, H> {
         finished_hash: &H::Output,
         client_hash: &H::Output,
         negotiated: Negotiated<'c>,
+        local_signature_scheme: Option<SignatureScheme>,
         len: usize,
     ) -> Self {
         Established {
@@ -64,8 +66,17 @@ impl<'c, H: HashAlgorithm> Established<'c, H> {
             exporter: master.exporter_master_secret(finished_hash),
             resumption: master.resumption_master_secret(client_hash),
             negotiated,
+            local_signature_scheme,
             len,
         }
+    }
+
+    /// The scheme the client signed its own `CertificateVerify` with
+    /// (§4.4.3); `None` when it sent none: the server asked for no
+    /// certificate, or the client has no credential.
+    #[must_use]
+    pub const fn local_signature_scheme(&self) -> Option<SignatureScheme> {
+        self.local_signature_scheme
     }
 
     /// The length of the client's messages written into the buffer.
@@ -153,6 +164,7 @@ impl<H: HashAlgorithm> fmt::Debug for Established<'_, H> {
             .field("alpn", &self.negotiated.alpn)
             .field("record_size_limit", &self.negotiated.record_size_limit)
             .field("signature_scheme", &self.negotiated.signature_scheme)
+            .field("local_signature_scheme", &self.local_signature_scheme)
             .field("len", &self.len)
             .finish_non_exhaustive()
     }

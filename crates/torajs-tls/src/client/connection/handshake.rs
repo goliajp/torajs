@@ -236,6 +236,7 @@ fn read_flight<'c, H: HashAlgorithm, V: ServerCertVerifier>(
     let done = flight_records::answer(flight, link)?;
 
     link.alpn = done.alpn();
+    link.local_signature_scheme = done.local_signature_scheme();
     link.peer_record_size_limit = done.record_size_limit();
     link.peer_signature_scheme = done.signature_scheme();
     link.max_content = conn::max_content(link.max_send, done.record_size_limit());

@@ -1,4 +1,4 @@
-//! [`SigningKey`], the private key a server signs its
+//! [`SigningKey`], the private key a server or a client signs its
 //! `CertificateVerify` with (§4.4.3).
 
 use core::fmt;
@@ -26,7 +26,8 @@ const MIN_RSA_BITS: usize = 2048;
 /// Longest signature this crate makes: an RSA one at [`MAX_RSA_BITS`].
 pub(crate) const MAX_SIGNATURE_LEN: usize = MAX_RSA_BITS / 8;
 
-/// The private key of a server's end-entity certificate: ECDSA on P-256
+/// The private key of an end-entity certificate, a server's or a
+/// client's: ECDSA on P-256
 /// or P-384, or RSA (`rsaEncryption`) of 2048 to 4096 bits, which signs
 /// with RSASSA-PSS, as TLS 1.3 requires of a `CertificateVerify`
 /// (§4.2.3).
