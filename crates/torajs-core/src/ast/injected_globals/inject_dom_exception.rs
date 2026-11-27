@@ -11,14 +11,13 @@
 //! read of `globalThis.DOMException`), and for the injected `crypto`
 //! object, whose `getRandomValues` throws one through the factory
 //! [`FACTORY`]. A program that declares a `DOMException` of its own
-//! keeps it; the class the factory builds then takes a hidden binding
-//! name.
+//! keeps it; the injected class then takes the hidden name, and the
+//! global object still holds it under `DOMException`.
 
-use super::super::{Ast, Expr, Stmt, toplevel_binds};
+use super::super::{Ast, Expr};
+use super::hidden_names::Binding;
 
 pub(super) const NAME: &str = "DOMException";
-/// The binding the class takes when the program declares the name.
-const HIDDEN: &str = "__DOMException";
 /// What the injected `crypto` object calls to build its exceptions.
 pub(super) const FACTORY: &str = "__DOMException_new";
 /// What the injected `structuredClone` calls to tell a DOMException
@@ -132,41 +131,19 @@ function __DOMException_is(v: any): boolean {
 pub(super) fn inject(ast: &mut Ast) {
     let factory = (ast.exprs.iter()).any(|e| matches!(e, Expr::Ident(n) if n == FACTORY));
     let brand = (ast.exprs.iter()).any(|e| matches!(e, Expr::Ident(n) if n == BRAND));
-    let own = toplevel_binds(ast, NAME) || super::declares_class(ast, NAME);
-    if !factory && (own || !super::read_free(ast, NAME)) {
+    let Some(b) = Binding::read(ast, NAME).or_else(|| factory.then(|| Binding::of(ast, NAME)))
+    else {
         return;
-    }
-    let class = if own { HIDDEN } else { NAME };
-    let mut src = class_src().replace("$C", class);
+    };
+    let mut src = class_src().replace("$C", b.class);
     if factory {
-        src.push_str(&FACTORY_SRC.replace("$C", class));
+        src.push_str(&FACTORY_SRC.replace("$C", b.class));
     }
     if brand {
-        src.push_str(&BRAND_SRC.replace("$C", class));
+        src.push_str(&BRAND_SRC.replace("$C", b.class));
     }
-    if !own {
-        src = super::with_global_property(ast, &src, NAME);
-    }
-    let tokens = crate::lexer::tokenize(&src).expect("DOMException lex");
-    let expr_base = ast.exprs.len();
-    let type_ann_base = ast.type_ann_spans.len();
-    let spelled = super::program_spells_declare(ast);
-    let offset = crate::parser::parse_into(&src, &tokens, ast).expect("DOMException parse");
-    super::unrecord_declare(ast, spelled);
-    // the parsed spans index this source, not the program's: they take
-    // the (0,0) "no user source" sentinel
-    let sentinel = crate::lexer::Span { start: 0, end: 0 };
-    for sp in ast.type_ann_spans.iter_mut().skip(type_ann_base) {
-        *sp = sentinel;
-    }
-    for sp in ast.expr_spans.iter_mut().skip(expr_base) {
-        *sp = sentinel;
-    }
-    for s in &mut ast.stmts[offset..] {
-        crate::modules::splice::clear_injected_spans(s);
-    }
-    let injected: Vec<Stmt> = ast.stmts.split_off(offset);
-    ast.stmts.splice(0..0, injected);
+    let src = b.on_global(ast, &src);
+    super::parse_in_front(ast, &src, NAME);
 }
 
 /// [`CLASS_SRC`] with the constants written out.
@@ -186,7 +163,7 @@ fn class_src() -> String {
 #[cfg(test)]
 mod tests {
     use super::inject;
-    use crate::ast::{Ast, toplevel_binds};
+    use crate::ast::{Ast, Expr, Stmt, toplevel_binds};
     use crate::{lexer, parser};
 
     /// (statements added, whether `DOMException` / the hidden name /
@@ -234,5 +211,48 @@ mod tests {
         let nested = "function f() { class DOMException {} return DOMException; }\n\
                       console.log(f(), __DOMException_new(\"m\", \"n\"));\n";
         assert_eq!(injected(nested), (2, false, true, true));
+    }
+
+    /// The program after the injection, `script` for a script, and
+    /// whether the injection defines a property on the global object.
+    fn program(src: &str, script: bool) -> (Ast, bool) {
+        let tokens = lexer::tokenize(src).expect("lexes");
+        let mut ast: Ast = parser::parse(src, &tokens).expect("parses");
+        ast.sloppy_script_goal = script;
+        inject(&mut ast);
+        let declare = |e: &Expr| matches!(e, Expr::Ident(n) if n == "__torajs_global_fn_declare");
+        let defines = ast.exprs.iter().any(declare);
+        (ast, defines)
+    }
+
+    #[test]
+    fn a_read_through_the_global_object_beside_a_declaration_gets_the_hidden_class() {
+        for read in [
+            "(globalThis as any).DOMException",
+            "globalThis.DOMException",
+        ] {
+            let src = format!("class DOMException {{ mine = 1 }}\nconsole.log({read});\n");
+            let (ast, defines) = program(&src, false);
+            assert!(defines && toplevel_binds(&ast, "__DOMException"), "{read}");
+            let own =
+                |s: &Stmt| matches!(s, Stmt::ClassDecl { name, .. } if name == "DOMException");
+            assert_eq!(ast.stmts.iter().filter(|s| own(s)).count(), 1, "{read}");
+            let key = |e: &Expr| matches!(e, Expr::String(s) if s == "DOMException");
+            assert!(ast.exprs.iter().any(key), "{read}");
+            assert!(
+                ast.injected_source_classes.contains("__DOMException"),
+                "{read}"
+            );
+        }
+    }
+
+    #[test]
+    fn no_global_property_without_a_global_value_use_or_under_a_script_binding() {
+        let factory = "class DOMException {}\nthrow __DOMException_new(\"m\", \"AbortError\");\n";
+        let (ast, defines) = program(factory, false);
+        assert!(!defines && toplevel_binds(&ast, "__DOMException"));
+        let script = "function DOMException() {}\nconsole.log((globalThis as any).DOMException);\n";
+        let (ast, defines) = program(script, true);
+        assert!(!defines && toplevel_binds(&ast, "__DOMException"));
     }
 }

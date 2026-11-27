@@ -1,0 +1,2 @@
+abort true false true DOMException AbortError 20
+static true AbortError [object DOMException]

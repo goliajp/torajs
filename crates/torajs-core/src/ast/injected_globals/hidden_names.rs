@@ -8,7 +8,7 @@
 use super::super::{Ast, toplevel_binds};
 
 /// (global name, hidden name)
-const HIDDEN: [(&str, &str); 33] = [
+const HIDDEN: [(&str, &str); 34] = [
     ("ReadableStream", "__ReadableStream"),
     (
         "ReadableStreamDefaultReader",
@@ -57,6 +57,7 @@ const HIDDEN: [(&str, &str); 33] = [
     ("Request", "__Request"),
     ("URLPattern", "__URLPattern"),
     ("FormData", "__FormData"),
+    ("DOMException", "__DOMException"),
 ];
 
 /// The hidden name of the injected class for the global `name`.
