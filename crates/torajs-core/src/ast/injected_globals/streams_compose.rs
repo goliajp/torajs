@@ -35,6 +35,8 @@ pub(super) struct Want {
     /// The name the abort signal class is declared as, when the
     /// writable controller follows one.
     signal: Option<&'static str>,
+    /// Every class takes its hidden name, whatever the program declares.
+    hidden: bool,
 }
 
 impl Want {
@@ -82,12 +84,37 @@ impl Want {
             public,
             pipes,
             signal,
+            hidden: false,
         })
+    }
+
+    /// Every class the streams unit holds, by its hidden name: all of
+    /// them but `TextDecoderStream`, both pipe methods, no abort signal.
+    pub(super) fn unit() -> Want {
+        Want {
+            transform: true,
+            readable: true,
+            writable: true,
+            count: true,
+            byte: true,
+            set_up: Kinds::unit(),
+            public: true,
+            pipes: Pipes {
+                to: true,
+                through: true,
+            },
+            signal: None,
+            hidden: true,
+        }
     }
 
     /// The name the class of the global `name` is declared as.
     fn bind(&self, ast: &Ast, name: &'static str) -> Binding {
-        Binding::of(ast, name)
+        if self.hidden {
+            Binding::hidden(name)
+        } else {
+            Binding::of(ast, name)
+        }
     }
 }
 

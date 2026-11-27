@@ -1,9 +1,14 @@
 //! How a unit names what lies outside it: as the link of a program
 //! for the unit's object format spells the name, so the program's
-//! link binds a unit's reference the way it binds its own.
+//! link binds a unit's reference the way it binds its own. The names a
+//! unit takes from an overlay of the runtime image are a scan fact of
+//! the unit, [`OVERLAY_NAMES`]: a program linking the unit links the
+//! overlay that defines them all.
 
 use torajs_codegen::reloc::RelocKind;
+use torajs_core::ssa::FuncId;
 use torajs_link::format::{Elf64, MachO, ObjectFormat, Pe};
+use torajs_unit::ScanFact;
 
 use crate::refs::{Names, RefClass};
 use crate::unit::Unit;
@@ -16,6 +21,38 @@ pub fn symbol_prefix(target: torajs_target::Target) -> &'static str {
         torajs_target::Format::Pe => Pe::SYMBOL_PREFIX,
         torajs_target::Format::WasmComponent => "",
     }
+}
+
+/// The scan fact naming, one per line as the program's link spells
+/// them, the runtime names a unit takes from an overlay of the runtime
+/// image; a unit that takes none has no such fact.
+pub const OVERLAY_NAMES: &str = "overlay_names";
+
+/// The scan facts of `unit` over its functions `ids`: its link facts,
+/// its class cells' escape, and the [`OVERLAY_NAMES`] fact when it
+/// takes any name from an overlay.
+pub(crate) fn scan_facts(unit: &Unit, ids: &[FuncId]) -> Result<Vec<ScanFact>, String> {
+    let m = &unit.module;
+    let mut out = vec![
+        ScanFact {
+            name: crate::link_facts::FACT.to_string(),
+            data: crate::link_facts::encode(m, ids)?,
+        },
+        ScanFact {
+            name: crate::class_cells::CELLS_ESCAPE.to_string(),
+            data: crate::class_cells::encode(m, ids),
+        },
+    ];
+    let names = &unit.refs.overlay_names;
+    if !names.is_empty() {
+        let link = symbol_prefix(unit.target);
+        let spelled: Vec<String> = names.iter().map(|n| respell(link, n)).collect();
+        out.push(ScanFact {
+            name: OVERLAY_NAMES.to_string(),
+            data: spelled.join("\n").into_bytes(),
+        });
+    }
+    Ok(out)
 }
 
 /// `name` under the prefix `link`: the runtime definitions the SSA and

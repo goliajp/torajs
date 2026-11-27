@@ -10,15 +10,24 @@ impl UnitSpec {
     }
 
     /// Whether `name` is the init of one class's prologue: only a unit
-    /// whose source is the injected hierarchy has such inits.
+    /// that splits its prologue by class has such inits.
     pub fn is_class_init(&self, name: &str) -> bool {
-        self.source == UnitSource::ErrorHierarchy && is_class_role(self.key.member_of(name))
+        self.source.splits_inits_by_class() && is_class_role(self.key.member_of(name))
     }
 
     /// The name of the function its top level lowers to: the key's
     /// `init` member.
     pub fn init_name(&self) -> String {
         self.key.member("init")
+    }
+}
+
+impl UnitSource {
+    /// Whether a unit compiled from this gives each class's prologue
+    /// an init of its own: one compiled from injected classes, which a
+    /// program links class by class.
+    pub fn splits_inits_by_class(self) -> bool {
+        matches!(self, UnitSource::ErrorHierarchy | UnitSource::Streams)
     }
 }
 

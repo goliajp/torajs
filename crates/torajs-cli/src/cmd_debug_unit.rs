@@ -99,10 +99,13 @@ fn report<I: Complete>(
             return ExitCode::from(2);
         }
     };
+    let overlays = crate::runtime_image::overlays_for(target);
     let at = UnitTarget {
         target,
         facts,
         image,
+        overlays,
+        error_unit: crate::builtin_units::error_for(target),
     };
     let unit = match compile_unit::<I>(name, tag_base, at) {
         Ok(u) => u,
@@ -115,6 +118,22 @@ fn report<I: Complete>(
     for (class, n) in CLASSES.iter().zip(unit.refs.counts) {
         println!("  {:<15} {n}", label(*class));
     }
+    print_unclassified(&unit);
+    if list {
+        print_list(&unit);
+    }
+    let code = match out {
+        Some(path) => write_out(&unit, (image, overlays), path),
+        None if check => check::against_linked(&unit, (image, overlays)),
+        None => ExitCode::SUCCESS,
+    };
+    std::mem::forget(unit); // the process exits next
+    code
+}
+
+/// How many relocations of `unit` no kind covers, and each name they
+/// target, once.
+fn print_unclassified(unit: &Unit) {
     println!("  {:<15} {}", "unclassified", unit.refs.unclassified.len());
     let mut names = unit.refs.unclassified.clone();
     names.sort();
@@ -122,16 +141,6 @@ fn report<I: Complete>(
     for n in &names {
         println!("    {n}");
     }
-    if list {
-        print_list(&unit);
-    }
-    let code = match out {
-        Some(path) => write_out(&unit, image, path),
-        None if check => check::against_linked(&unit, image),
-        None => ExitCode::SUCCESS,
-    };
-    std::mem::forget(unit); // the process exits next
-    code
 }
 
 /// Each function of `unit` (bytes, relocations, `entry` when a program
@@ -159,7 +168,7 @@ fn print_list(unit: &Unit) {
 /// Write `unit`'s export data to `path`, read the file back and check
 /// it holds every function the unit compiled and every relocation the
 /// census sorted, the census kinds matching the targets read back.
-fn write_out(unit: &Unit, image: &[u8], path: &str) -> ExitCode {
+fn write_out(unit: &Unit, image: (&[u8], &[&[u8]]), path: &str) -> ExitCode {
     let data = match torajs_unit_build::emit::emit(unit, image) {
         Ok(d) => d,
         Err(e) => {
@@ -255,5 +264,7 @@ fn label(class: RefClass) -> &'static str {
         RefClass::FrameDesc => "frame-desc",
         RefClass::BakedRegex => "baked-regex",
         RefClass::ThenTwins => "then-twins",
+        RefClass::LinkedUnit => "linked-unit",
+        RefClass::Overlay => "overlay",
     }
 }

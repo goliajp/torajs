@@ -30,7 +30,7 @@ pub const CLASS_WATCH_REGISTERED: &str = "__torajs_class_watch_registered";
 /// One init per class of `classes`, from the prologue statements
 /// `prologue`, and the top-level statements of the program about one
 /// of them after its own (`Object.defineProperty(SuppressedError, …)`).
-pub(super) fn class_inits(
+fn class_inits(
     ast: &mut Ast,
     unit: &UnitSpec,
     classes: &[String],
@@ -56,6 +56,33 @@ pub(super) fn class_inits(
     (classes.iter().zip(bodies))
         .map(|(c, body)| super::class_globals::prologue_fn(unit.class_init_name(c), body))
         .collect()
+}
+
+/// The inits of a unit split by class (`class_inits`) from `prologue`,
+/// for each of `classes` but the stub classes of a unit it is compiled
+/// against: their statements leave the prologue as a linking program's
+/// do (`linked_inits`), and the program that links both units calls
+/// their inits, so the calls made here are dropped. Landing the stubs
+/// recorded each as an entry, as it does for a linking program; the
+/// unit compiled here exports none of them (the unit they come from
+/// does), so their names and inits leave its faces.
+pub(super) fn unit_inits(
+    ast: &mut Ast,
+    unit: &UnitSpec,
+    classes: &[String],
+    mut prologue: Vec<Stmt>,
+) -> Vec<Stmt> {
+    let _ = linked_inits(ast, &mut prologue);
+    let stubs = &ast.units.stub.classes;
+    for c in stubs {
+        ast.units.faces.remove(c);
+        ast.units.faces.remove(&init_name(c));
+    }
+    let own: Vec<String> = (classes.iter())
+        .filter(|c| !stubs.contains(c))
+        .cloned()
+        .collect();
+    class_inits(ast, unit, &own, prologue)
 }
 
 /// Under the stubs of the hierarchy's unit, or compiled whole against

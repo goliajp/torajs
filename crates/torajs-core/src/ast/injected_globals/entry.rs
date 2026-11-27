@@ -112,6 +112,9 @@ fn scan(ast: &Ast) -> Spelled {
 /// Runs on every build, so the entry is one arena scan that allocates
 /// nothing; a program that spells none of the names goes no further.
 pub fn inject_web_globals(ast: &mut Ast, types: super::StreamTypeNames) {
+    if super::streams_unit::inject(ast) {
+        return;
+    }
     let spelled = scan(ast);
     // a folded `typeof` no longer spells its name: scan the program again
     if spelled.any() && typeof_probe::fold(ast) {
@@ -220,12 +223,7 @@ pub fn inject_web_globals(ast: &mut Ast, types: super::StreamTypeNames) {
     if let Some(plan) = urls {
         url::inject(ast, &plan);
     }
-    if enc {
-        text_codec::inject(ast, &ENCODER);
-    }
-    if dec {
-        text_codec::inject(ast, &DECODER);
-    }
+    text_codecs(ast, enc, dec);
     // an injected fetch answers Response objects, which keep a Headers
     let for_fetch = fetch && !native && inject_fetch::inject(ast, lean.as_ref(), direct, signal);
     ast.fetch_left_free = fetch && !for_fetch;
@@ -237,5 +235,15 @@ pub fn inject_web_globals(ast: &mut Ast, types: super::StreamTypeNames) {
     }
     if navigator {
         inject_navigator::inject(ast);
+    }
+}
+
+/// The text encoder when `enc`, and the decoder when `dec`.
+fn text_codecs(ast: &mut Ast, enc: bool, dec: bool) {
+    if enc {
+        text_codec::inject(ast, &ENCODER);
+    }
+    if dec {
+        text_codec::inject(ast, &DECODER);
     }
 }

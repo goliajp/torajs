@@ -184,6 +184,19 @@ impl ErrorStub {
     }
 }
 
+impl ErrorStub {
+    /// Read the hierarchy's unit tr carries (`carried`) into `request`
+    /// and `bytes`, for a unit compiled against it: no switch is read,
+    /// and a tr that carries none stops the compile instead of
+    /// compiling the hierarchy into the unit.
+    pub(crate) fn request_carried(&mut self) -> Result<(), String> {
+        let (unit, bytes) = from_carried(self.carried)?;
+        self.request = Some(Rc::new(unit));
+        self.bytes = Some(bytes);
+        Ok(())
+    }
+}
+
 /// The unit tr carries (`carried`), which the compile of tr checked.
 fn from_carried(carried: Option<&'static [u8]>) -> Result<(UnitTags, Arc<[u8]>), String> {
     let Some(bytes) = carried else {

@@ -68,15 +68,18 @@ fn compile(target: Target, image: &[u8]) -> Vec<u8> {
         jscvt: UnitTarget::every_core_has_jscvt(target),
         ..Arm64::FACTS
     };
+    // the hierarchy depends on no unit and no optional runtime library
     let at = UnitTarget {
         target,
         facts,
         image,
+        overlays: &[],
+        error_unit: None,
     };
     // a failure has printed its diagnostic
     let unit = compile_unit::<Arm64>(ERROR_UNIT, 0, at)
         .unwrap_or_else(|_| panic!("{MAC}: the hierarchy does not compile as a unit"));
-    let bytes = torajs_unit_build::emit::emit(&unit, image)
+    let bytes = torajs_unit_build::emit::emit(&unit, (image, &[]))
         .unwrap_or_else(|e| panic!("{MAC}: {e}"))
         .write();
     if let Err(e) = UnitView::parse(&bytes) {

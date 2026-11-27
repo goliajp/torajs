@@ -51,6 +51,39 @@ pub(crate) fn note_error_hierarchy(ast: &mut Ast, injected: &[Stmt]) {
     }
 }
 
+/// Record what the streams unit exports: each class of `public`, the
+/// names the injection declared its public classes as, the init of
+/// every class's prologue, public or not, and [`STREAMS_FACTORIES`].
+pub(crate) fn note_streams(ast: &mut Ast, public: &[&str]) {
+    let Some(unit) = ast.units.unit.clone() else {
+        return;
+    };
+    let classes: Vec<(String, u32)> = (ast.stmts.iter())
+        .filter_map(|s| match s {
+            Stmt::ClassDecl { name, decl_id, .. } => Some((name.clone(), *decl_id)),
+            _ => None,
+        })
+        .collect();
+    for (name, decl_id) in classes {
+        if public.contains(&name.as_str()) {
+            ast.units.exported.insert(decl_id);
+            ast.units.faces.insert(name.clone());
+        }
+        ast.units.faces.insert(unit.class_init_name(&name));
+    }
+    ast.units.faces.insert(STREAMS_FACTORIES.to_string());
+}
+
+/// The source the streams unit is compiled from, and the names its
+/// public classes are declared as there.
+pub fn streams_source() -> (String, Vec<&'static str>) {
+    crate::ast::injected_globals::streams_unit::source()
+}
+
+/// The function of the streams unit's source that constructs each of
+/// its public generic classes, so each one's factory is compiled.
+pub const STREAMS_FACTORIES: &str = crate::ast::injected_globals::streams_unit::FACTORIES;
+
 /// The function and class declarations of `section` its exports name:
 /// each one's name, and a class's `decl_id`.
 fn exported_decls(ast: &Ast, section: &[Stmt]) -> Vec<(String, Option<u32>)> {

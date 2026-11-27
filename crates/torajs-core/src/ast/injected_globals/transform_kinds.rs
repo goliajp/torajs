@@ -33,6 +33,17 @@ impl Kinds {
         }
     }
 
+    /// Every class a unit compiled apart can hold: the decoder's body
+    /// is written for each program's own text codec, so it is left out.
+    pub(super) fn unit() -> Kinds {
+        Kinds {
+            enc: true,
+            dec: false,
+            cs: true,
+            ds: true,
+        }
+    }
+
     /// Whether the program reads any of them.
     pub(super) fn any(self) -> bool {
         self.enc || self.dec || self.cs || self.ds
