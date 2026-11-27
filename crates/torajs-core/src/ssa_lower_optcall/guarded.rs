@@ -46,24 +46,7 @@ pub(super) fn lower_guarded(
     // evaluates them).
     ctx.cur_block = hit_blk;
     ctx.proofs.enter_cond();
-    let (callee_av, we_boxed) = if matches!(v_ty, Type::Any) {
-        (v, false)
-    } else {
-        // pack ledger: box_to_any is TRANSFER — a borrowed value
-        // rc-incs first, an owned temp hands its ref to the box.
-        if !transfers && v_ty.is_refcounted() {
-            ctx.emit_rc_inc(v);
-        }
-        (ctx.box_to_any(v), true)
-    };
-    // Rotation 550 — the callee we hold (the box we minted, or an
-    // owned already-Any temp released at the join) is live across
-    // the arguments' lowers; park it for their throw paths.
-    let callee_tok = if we_boxed {
-        Some(ctx.push_throw_temp(callee_av, Type::Any))
-    } else {
-        ctx.park_owned_temp(callee, &v)
-    };
+    let (callee_av, we_boxed, callee_tok) = hold_callee(ctx, callee, v, &v_ty, transfers);
     let packed = pack_any_argv(ctx, args);
     let argv = packed.argv;
     let result = ctx.f.append_inst(
@@ -108,4 +91,33 @@ pub(super) fn lower_guarded(
         None,
     );
     Operand::Value(r)
+}
+
+/// The callee as an Any for the hit path's call: `v` itself, or a box
+/// minted from it (`we_boxed`). The callee held this way (the box, or
+/// an owned already-Any temp released at the join) is live across the
+/// arguments' lowers, so it is parked for their throw paths.
+fn hold_callee(
+    ctx: &mut LowerCtx<'_>,
+    callee: ExprId,
+    v: Operand,
+    v_ty: &Type,
+    transfers: bool,
+) -> (Operand, bool, Option<usize>) {
+    let (callee_av, we_boxed) = if matches!(v_ty, Type::Any) {
+        (v, false)
+    } else {
+        // pack ledger: box_to_any is TRANSFER — a borrowed value
+        // rc-incs first, an owned temp hands its ref to the box.
+        if !transfers && v_ty.is_refcounted() {
+            ctx.emit_rc_inc(v);
+        }
+        (ctx.box_to_any(v), true)
+    };
+    let callee_tok = if we_boxed {
+        Some(ctx.push_throw_temp(callee_av, Type::Any))
+    } else {
+        ctx.park_owned_temp(callee, &v)
+    };
+    (callee_av, we_boxed, callee_tok)
 }

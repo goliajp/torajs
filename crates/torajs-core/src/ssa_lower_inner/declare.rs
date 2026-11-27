@@ -22,39 +22,25 @@ pub(super) fn declare_intrinsic_batches(
     crate::ssa_lower_intrinsics_init_c::InitC,
     crate::ssa_lower_intrinsics_init_d::InitD,
 ) {
-    // Pass 0 batch A — print / obj_capture / arr / str_a / num / str_b
-    // (6 sub-systems, 76 FuncIds) declare via aggregator in
-    // [`crate::ssa_lower_intrinsics_init_a`] (chunk-323 of the
-    // ssa_lower.rs god-file + lower_inner god-fn decomp). The
-    // `init_a.<group>.<field>` references appear directly in the
-    // `Intrinsics { ... }` literal below; no local *_id vars are
-    // needed because nothing between here and the literal reads them.
+    // batch A: print / obj_capture / arr / str_a / num / str_b; the
+    // `Intrinsics { ... }` literal reads `init_a.<group>.<field>` directly
     // the batches declare about a thousand names: room for them up front
     // rather than a rehash at every doubling on the way
     fn_table.reserve(1 << 10);
     module.funcs.reserve(1 << 10);
     let init_a = crate::ssa_lower_intrinsics_init_a::declare(module, fn_table);
-    // Pass 0 batch B — regex / date / fs / process / arr_any / object
-    // (6 sub-systems, 121 FuncIds) declare via aggregator in
-    // [`crate::ssa_lower_intrinsics_init_b`] (chunk-324 RFC continuation).
+    // batch B: regex / date / fs / process / arr_any / object
     let init_b = crate::ssa_lower_intrinsics_init_b::declare(module, fn_table);
-    // Pass 0 batch C — any_substrate / print_freeze / bigint / weak /
-    // map_set / runtime_misc (6 sub-systems, 123 FuncIds) declare via
-    // aggregator in [`crate::ssa_lower_intrinsics_init_c`] (chunk-325
-    // RFC continuation). Sibling also folds in the `gc` alias insert
-    // and the `main_exit` / `process_on` declares that immediately
-    // followed runtime_misc in the original Pass 0.
+    // batch C: any_substrate / print_freeze / bigint / weak / map_set /
+    // runtime_misc, with the `gc` alias and `main_exit` / `process_on`
     let init_c = crate::ssa_lower_intrinsics_init_c::declare(module, fn_table);
     // a module binding spelled `gc` is the program's own value: its
     // reads and member reads must not resolve to the collector alias
     if crate::ast::toplevel_binds(ast, "gc") {
         fn_table.remove("gc");
     }
-    // Pass 0 batch D — promise / substr / substr_trim_into /
-    // arr_str_etc / str_extra / math / json_misc / throw (8
-    // sub-systems, 170 FuncIds) declare via aggregator in
-    // [`crate::ssa_lower_intrinsics_init_d`] (chunk-326 RFC final
-    // batch). After this Pass 0 is fully drained from `lower_inner`.
+    // batch D: promise / substr / substr_trim_into / arr_str_etc /
+    // str_extra / math / json_misc / throw
     let mut init_d = crate::ssa_lower_intrinsics_init_d::declare(module, fn_table);
     crate::ssa_lower_member_obj_field::declare_deletable_accessor(module, fn_table);
     crate::ssa_lower_call_promise_static::declare_all_sync_proved(module, fn_table);

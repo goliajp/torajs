@@ -169,7 +169,7 @@ pub(super) fn chain_parts(ast: &Ast, eid: ExprId) -> Option<(ExprId, Vec<ExprId>
 /// [`chain_parts`] of a parenthesized chain itself (`(o?.a[k])`, a
 /// call's callee): the walk starts inside its parentheses.
 pub(super) fn paren_chain_parts(ast: &Ast, eid: ExprId) -> Option<(ExprId, Vec<ExprId>)> {
-    if !ast.paren_optchains.contains(&eid) {
+    if !ast.optchain.paren.contains(&eid) {
         return None;
     }
     chain_walk(ast, eid, Some(eid))
@@ -179,7 +179,7 @@ fn chain_walk(ast: &Ast, eid: ExprId, inside: Option<ExprId>) -> Option<(ExprId,
     let mut keys = Vec::new();
     let mut link = eid;
     let base = loop {
-        if Some(link) != inside && ast.paren_optchains.contains(&link) {
+        if Some(link) != inside && ast.optchain.paren.contains(&link) {
             return None;
         }
         match ast.get_expr(link) {

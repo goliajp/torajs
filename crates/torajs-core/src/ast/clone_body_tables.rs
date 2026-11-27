@@ -224,9 +224,9 @@ macro_rules! with_mark_tables {
             copy set synth_promise_static_calls,
             copy set await_yield_values,
             copy set stack_array_literals,
-            copy set paren_optchains,
+            copy set optchain.paren,
             copy set paren_target_values,
-            copy set paren_optchain_calls,
+            copy set optchain.paren_calls,
             copy set regex_result_props_unread,
             copy map regex_exec_record_callees,
             copy map eval_var_sites,
@@ -246,7 +246,7 @@ macro_rules! with_mark_tables {
             copy set type_only_inits,
             copy set eval_result_exprs,
             own map yield_into_await_origins,
-            own map optchain_calls,
+            own map optchain.calls,
             own map speculative_cm_rewrites,
             own map objlit_computed_keys,
             own map cm_this_static_calls,
@@ -408,9 +408,9 @@ pub(crate) fn carry_tables(cloner: &mut impl TableCloner, speculative: bool) {
     // An optional call keeps its chain base, a node under the call: the
     // cloned call is guarded by the cloned base.
     for (old, new) in &pairs {
-        if let Some(base) = ast.optchain_calls.get(old).copied() {
+        if let Some(base) = ast.optchain.calls.get(old).copied() {
             let base = map.get(&base).copied().unwrap_or(base);
-            ast.optchain_calls.insert(*new, base);
+            ast.optchain.calls.insert(*new, base);
         }
     }
 }

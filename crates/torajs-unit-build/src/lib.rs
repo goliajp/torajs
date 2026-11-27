@@ -82,7 +82,7 @@ pub fn run_ast_desugar_pipeline(ast: &mut ast::Ast) -> Result<(), ()> {
     // member call under a nullish guard. The callee flattens to
     // `Member` here, before any pass or the checker reads a callee
     // shape; the guard goes back on at the checker (result widening)
-    // and in lowering, keyed off `Ast::optchain_calls`.
+    // and in lowering, keyed off `OptChains::calls`.
     ast::desugar_optchain_calls(ast);
     // A callee spelled through a comma or a conditional is called
     // through the operand that produces it, so the passes keyed on a

@@ -20,7 +20,7 @@ use crate::ast::{Ast, Expr, ExprId, Stmt};
 
 /// Is `eid` a call on a parenthesized optional chain?
 pub(super) fn is_paren_callee_call(ast: &Ast, eid: ExprId) -> bool {
-    matches!(ast.get_expr(eid), Expr::Call { callee, .. } if ast.paren_optchains.contains(callee))
+    matches!(ast.get_expr(eid), Expr::Call { callee, .. } if ast.optchain.paren.contains(callee))
 }
 
 /// Push the callee's statement form onto `prefix` (its base already

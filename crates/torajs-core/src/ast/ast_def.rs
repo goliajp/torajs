@@ -10,6 +10,7 @@ mod desugar_wrappers;
 mod dict_site;
 pub mod field_modifiers;
 pub(crate) mod generic_fn_type_params;
+pub mod optchain_tables;
 pub mod optional_members;
 mod type_param_decl;
 pub use desugar_wrappers::*;
@@ -198,22 +199,10 @@ pub struct Ast {
     /// non-rest binding over-admits, which fails safe: the probe
     /// answers the [[Get]] semantics either way.
     pub obj_rest_names: std::collections::HashSet<String>,
-    /// Calls that were written as an optional chain ending in a call
-    /// (`a?.m(args)`, `a?.[k](args)`): the Call's ExprId → the BASE.
-    ///
-    /// `desugar_optchain_calls` makes the callee a `Member` / `Index`
-    /// (§13.3.9's hit branch); the lowering wraps the call in a nullish
-    /// guard on the base, evaluated once, with the arguments inside.
-    /// The callee reads the base non-null.
-    pub optchain_calls: std::collections::HashMap<ExprId, ExprId>,
-    /// Optional chains written in parentheses: `(a?.m).call(t)` ends
-    /// the chain at `)`, so the call past it does not short-circuit.
-    pub paren_optchains: std::collections::HashSet<ExprId>,
+    /// The optional-chain calls and parentheses (`optchain_tables`).
+    pub optchain: optchain_tables::OptChains,
     /// The unnamed rhs of `(f) = function () {}` (§13.15.2), kept when moved into an init.
     pub paren_target_values: std::collections::HashSet<ExprId>,
-    /// The `(a?.m)(args)` subset of `optchain_calls`: a nullish base
-    /// calls `undefined`, so the guard's miss branch throws.
-    pub paren_optchain_calls: std::collections::HashSet<ExprId>,
     /// How many arguments a call site supplies before the tail, for
     /// every top-level declaration whose last parameter is a rest.
     /// Published by `apply_rest_args` out of the very reading it packs

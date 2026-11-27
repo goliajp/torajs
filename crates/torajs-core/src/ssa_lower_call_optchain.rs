@@ -3,7 +3,7 @@
 //! `desugar_optchain_calls` already said the other half: the callee is
 //! an ordinary `Member` read by the time lowering sees it, so every
 //! dispatch lane answers the hit branch as written. What it recorded in
-//! `Ast::optchain_calls` is what this lane puts back — the base is
+//! `OptChains::calls` is what this lane puts back — the base is
 //! evaluated ONCE, and when it is nullish the whole chain answers
 //! `undefined` without the arguments ever being evaluated.
 //!
@@ -32,7 +32,7 @@ pub(crate) fn try_lower(
     callee: ExprId,
     args: &[ExprId],
 ) -> Option<Operand> {
-    let base = *ctx.ast.optchain_calls.get(&eid)?;
+    let base = *ctx.ast.optchain.calls.get(&eid)?;
 
     let recv = ctx.lower_expr(base);
     let recv_ty = ctx.operand_ty(&recv);
@@ -78,7 +78,7 @@ fn short_circuit(
     res_slot: ValueId,
     after: BlockId,
 ) {
-    if ctx.ast.paren_optchain_calls.contains(&eid) {
+    if ctx.ast.optchain.paren_calls.contains(&eid) {
         ctx.proofs.enter_cond();
         throw_calling_undefined(ctx, args);
         ctx.proofs.leave_cond();

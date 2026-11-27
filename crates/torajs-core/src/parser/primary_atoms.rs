@@ -140,7 +140,7 @@ impl<'a> Parser<'a> {
         }
         // §13.3.9: the parentheses end an optional chain
         if self.in_optional_chain(last) {
-            self.ast.paren_optchains.insert(last);
+            self.ast.optchain.paren.insert(last);
         }
         Ok(last)
     }
