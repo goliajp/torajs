@@ -18,6 +18,7 @@
 /// `__torajs_<x>` entries, by `<x>`.
 pub(crate) const INERT_RUNTIME: &str = "\
 accessor_face_from_any accessor_invoke_getter accessor_pair_new any_call any_call_spread \
+any_call_with_this \
 any_has_property any_index_get any_index_set any_index_set_soft any_is_arr any_iter_close \
 any_iter_close_abrupt any_iter_close_defer any_iter_next any_iter_next_array_like \
 any_iter_next_defer any_iter_result_step any_length_get \

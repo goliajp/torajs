@@ -2,18 +2,25 @@
 
 use super::*;
 
+/// `callee?.(args)` on the callee's value. `recv` is the base of a
+/// member callee (`o[k]?.(args)`, a getter's `o.g?.(args)`): it
+/// evaluates first, once, and is the call's this value (§13.3.9.1).
 pub(super) fn lower_guarded(
     ctx: &mut LowerCtx<'_>,
     eid: ExprId,
     callee: ExprId,
     args: &[ExprId],
+    recv: Option<ExprId>,
 ) -> Operand {
+    let this = recv.map(|obj| super::this::hold(ctx, obj));
     let transfers = ctx.expr_transfers_ownership(callee);
     let v = ctx.lower_expr(callee);
     let v_ty = ctx.operand_ty(&v);
     // a bare code address has no box: call it through its signature
     if let Type::FnSig(sig) = v_ty {
-        return super::fnsig::lower(ctx, (eid, callee), v, sig, args);
+        let r = super::fnsig::lower(ctx, (eid, callee), v, sig, args);
+        super::this::finish(ctx, this);
+        return r;
     }
     let res_slot = ctx.alloca_in_entry(Type::Any, Some("__optcall"));
     let nullish = emit_nullish_cond(ctx, &v, &v_ty);
@@ -41,6 +48,9 @@ pub(super) fn lower_guarded(
     if !matches!(v_ty, Type::Any) && transfers && v_ty.is_refcounted() {
         ctx.emit_drop_value(v, v_ty);
     }
+    if let Some((t, _)) = this {
+        ctx.emit_drop_value(t, Type::Any);
+    }
     ctx.f.set_term(null_blk, Terminator::Br(after));
     // Hit path — the arguments lower HERE (short-circuit never
     // evaluates them).
@@ -48,22 +58,20 @@ pub(super) fn lower_guarded(
     ctx.proofs.enter_cond();
     let (callee_av, we_boxed, callee_tok) = hold_callee(ctx, callee, v, &v_ty, transfers);
     let packed = pack_any_argv(ctx, args);
-    let argv = packed.argv;
-    let result = ctx.f.append_inst(
-        ctx.cur_block,
-        InstKind::Call(
-            ctx.intrinsics.any_call,
-            vec![
-                callee_av,
-                Operand::Value(argv),
-                Operand::ConstI64(args.len() as i64),
-            ],
-        ),
-        Type::Any,
-        None,
+    let (argv, argc) = (
+        Operand::Value(packed.argv),
+        Operand::ConstI64(args.len() as i64),
     );
+    let (f, call_args) = match this {
+        Some((t, _)) => (super::this::call_fn(ctx), vec![callee_av, t, argv, argc]),
+        None => (ctx.intrinsics.any_call, vec![callee_av, argv, argc]),
+    };
+    let result = ctx
+        .f
+        .append_inst(ctx.cur_block, InstKind::Call(f, call_args), Type::Any, None);
     packed.release(ctx);
     ctx.unpark_owned_temp(callee_tok);
+    super::this::finish(ctx, this);
     if we_boxed {
         ctx.emit_drop_value(callee_av, Type::Any);
     }

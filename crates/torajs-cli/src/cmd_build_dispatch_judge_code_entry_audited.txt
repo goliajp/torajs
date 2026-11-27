@@ -3,6 +3,7 @@ __torajs_accessor_invoke_getter
 __torajs_accessor_pair_new
 __torajs_any_call
 __torajs_any_call_spread
+__torajs_any_call_with_this
 __torajs_any_has_property
 __torajs_any_index_get
 __torajs_any_index_set

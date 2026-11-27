@@ -49,6 +49,7 @@ pub(super) fn declare_intrinsic_batches(
     if ast.accessor_field_names.may_refuse_index_store() {
         crate::ssa_lower_index_assign_guards::declare(module, fn_table);
     }
+    crate::ssa_lower_optcall::this::declare(ast, module, fn_table);
     if declare_host_kernels(ast, module, fn_table) {
         use crate::ssa_lower_str_str_intrinsic::view_args::intrinsics::declare_twins;
         init_d.str_extra.str_arg.twins = Some(declare_twins(module, fn_table));
