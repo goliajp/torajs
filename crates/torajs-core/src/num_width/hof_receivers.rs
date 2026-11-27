@@ -117,7 +117,9 @@ fn close_products(a: &Analysis<'_>, seeds: &mut Vec<SlotKeyId>) -> (KeySet, Hash
         let products: Vec<SlotKeyId> = a
             .hof_receivers
             .iter()
-            .filter(|(call, recv, _)| any_elems(a, &escaped, *recv) && fills_any(a, *call))
+            .filter(|(call, recv, _)| {
+                (any_elems(a, &escaped, *recv) || boxed_elems(a, *recv)) && fills_any(a, *call)
+            })
             .map(|(call, _, _)| a.keys.anon(call.0))
             .chain(combinator_products(a, &escaped_key))
             .filter(|k| !escaped_key(*k))
@@ -177,6 +179,15 @@ fn any_elems(a: &Analysis<'_>, escaped: &HashSet<ExprId>, recv: ExprId) -> bool 
         || matches!(a.expr_types.get(&recv), Some(Type::Array(el)) if **el == Type::Any)
 }
 
+/// Does `recv` hold its elements boxed for their union or nullable type
+/// (`(T | undefined)[]`)? Its elements fit the callback's declared
+/// parameter types, yet the boxed entry may still hand a call to the
+/// twin, whose answers (an array of boxes among them) come back boxed.
+fn boxed_elems(a: &Analysis<'_>, recv: ExprId) -> bool {
+    matches!(a.expr_types.get(&recv), Some(Type::Array(el))
+        if matches!(**el, Type::Nullable(..) | Type::Union(_) | Type::Undefined | Type::Null))
+}
+
 /// Is `call` a `map` / `flatMap` / `Array.from` whose product a lifted
 /// closure or a relay shell with a typed parameter fills? Only such a
 /// callback answers through a twin, in a kind its declared return does
@@ -197,12 +208,15 @@ fn fills_any(a: &Analysis<'_>, call: ExprId) -> bool {
     let Some(&cb) = cb else {
         return false;
     };
+    // a callback read out of an element, a field, a conditional or a
+    // binding that names no function may be any closure, twin-backed
     let fns = callback_fn_name(a, cb);
-    !fns.is_empty()
-        && fns.iter().all(|f| {
+    (fns.is_empty()
+        || fns.iter().any(|f| !a.fn_params.contains_key(f))
+        || fns.iter().all(|f| {
             f.starts_with("__closure_")
                 || (crate::ast::is_shell(f) && a.fn_params.contains_key(&twin_name(f)))
-        })
+        }))
         && matches!(a.expr_types.get(&cb), Some(Type::Function(ps, _))
             if lane_fills(method).iter().zip(ps).any(|(f, p)| boxed_slot(*f, p)))
 }

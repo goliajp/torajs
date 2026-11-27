@@ -50,23 +50,45 @@ pub(crate) fn cb_face(
     (face, argv, acc(ctx, face))
 }
 
-/// [`iter_face`] for `Array.from(src, cb)`. Only an array source can
-/// hand a typed callback slot any elements; a Set / Map / iterator
-/// source materializes as `Arr<Any>` without being one, and keeps the
-/// face a callback reading `arguments` takes.
+/// [`iter_face`] for `Array.from(src, cb)` at `call`, whose product
+/// holds what the face answers. Only an array source can hand a typed
+/// callback slot any elements; a Set / Map / iterator source
+/// materializes as `Arr<Any>` without being one, and keeps the face a
+/// callback reading `arguments` takes. A product whose class reaches
+/// an `any` slot is born any-layout, its answers taken boxed.
 pub(crate) fn from_face(
     ctx: &mut LowerCtx<'_>,
+    call: ExprId,
     args: &[ExprId],
-    fn_ty: Type,
+    fn_val: &Operand,
     src_ty: Type,
 ) -> (Type, bool) {
-    if matches!(
-        ctx.expr_types.get(&args[0]),
-        Some(crate::check::Type::Array(_))
-    ) {
-        return iter_face(ctx, "from", args[1], fn_ty, src_ty, Type::Any);
+    let fn_ty = ctx.operand_ty(fn_val);
+    let (face, argv) = match ctx.expr_types.get(&args[0]) {
+        Some(crate::check::Type::Array(_)) => {
+            iter_face(ctx, "from", args[1], fn_ty, src_ty, Type::Any)
+        }
+        _ => (fn_ty, plain_argv_face(ctx, args[1], fn_ty)),
+    };
+    match face {
+        Type::Closure(s) if ctx.fn_sigs[s.0 as usize].1 != Type::Any && escapes(ctx, call) => {
+            (any_answer(ctx, s), true)
+        }
+        _ => (face, argv),
     }
-    (fn_ty, plain_argv_face(ctx, args[1], fn_ty))
+}
+
+fn escapes(ctx: &LowerCtx<'_>, call: ExprId) -> bool {
+    (ctx.num_f64_slots).slot_escapes_any(&crate::num_width::SlotKey::Anon(call.0))
+}
+
+fn any_answer(ctx: &mut LowerCtx<'_>, sig: crate::ssa::SigId) -> Type {
+    let params = ctx.fn_sigs[sig.0 as usize].0.clone();
+    Type::Closure(crate::ssa_lower_interners::intern_fn_sig(
+        ctx.fn_sigs,
+        params,
+        Type::Any,
+    ))
 }
 
 /// The comparator face of `sort` / `toSorted` over an `src_ty` array:
@@ -122,9 +144,10 @@ fn src_elem(ctx: &LowerCtx<'_>, src_ty: Type) -> Type {
 /// call takes the boxed entry. When that entry may hand the call to the
 /// twin, the answer is read as the box it comes back in
 /// (`d.map(v => v + 1)` on a "5" element answers "51"; a string a
-/// reducer declared to return a number answers is no number).
-/// Otherwise the callback keeps its face, and takes the argv face only
-/// when it reads `arguments` or sits in the face census.
+/// reducer declared to return a number answers is no number; an array
+/// it answers holds boxes). Otherwise the callback keeps its face, and
+/// takes the argv face only when it reads `arguments` or sits in the
+/// face census.
 pub(crate) fn lane_face(
     ctx: &mut LowerCtx<'_>,
     cb: ExprId,
@@ -135,21 +158,31 @@ pub(crate) fn lane_face(
     let Type::Closure(sig) = fn_ty else {
         return (fn_ty, plain);
     };
-    // an argv-face callback's signature leads with the argv pointer
-    if crate::ast::argv_face_callback::lane_takes_argv_face(ctx.ast, cb) {
-        return (fn_ty, true);
-    }
-    let (params, ret) = ctx.fn_sigs[sig.0 as usize].clone();
+    let ret = ctx.fn_sigs[sig.0 as usize].1;
     let callee = callee(ctx, cb);
-    let hit = (fills.iter().zip(&params)).any(|(a, p)| any_meets_typed(ctx, *a, *p, callee));
+    // an argv-face callback's signature leads with the argv pointer; its
+    // boxed entry takes every argument, and a twin may answer for it
+    let hit = if crate::ast::argv_face_callback::lane_takes_argv_face(ctx.ast, cb) {
+        callee.twin && fills.iter().any(|a| any_layout(ctx, *a))
+    } else {
+        let params = &ctx.fn_sigs[sig.0 as usize].0;
+        (fills.iter().zip(params)).any(|(a, p)| any_meets_typed(ctx, *a, *p, callee))
+    };
     if !hit {
         return (fn_ty, plain);
     }
     if !callee.twin || matches!(ret, Type::Any | Type::Void) {
         return (fn_ty, true);
     }
-    let any_ret = crate::ssa_lower_interners::intern_fn_sig(ctx.fn_sigs, params, Type::Any);
-    (Type::Closure(any_ret), true)
+    (any_answer(ctx, sig), true)
+}
+
+fn any_layout(ctx: &LowerCtx<'_>, t: Type) -> bool {
+    match t {
+        Type::Any => true,
+        Type::Arr(a) => ctx.arr_layouts[a.0 as usize] == Type::Any,
+        _ => false,
+    }
 }
 
 fn plain_argv_face(ctx: &LowerCtx<'_>, cb: ExprId, fn_ty: Type) -> bool {
@@ -200,7 +233,10 @@ pub(crate) fn any_meets_typed(ctx: &LowerCtx<'_>, actual: Type, param: Type, cb:
 }
 
 /// The boxed entries and twins of what `cb` may be. A binding names
-/// every lifted closure it may hold.
+/// every lifted closure it may hold. A callback read out of an element,
+/// a field, a conditional or a binding that names none may be any
+/// closure: the variadic kernel enters its cell's own boxed entry,
+/// which may hand the call to a twin.
 fn callee(ctx: &LowerCtx<'_>, cb: ExprId) -> Callee {
     let one = |n: &String| {
         ctx.fn_table
@@ -220,8 +256,8 @@ fn callee(ctx: &LowerCtx<'_>, cb: ExprId) -> Callee {
         _ => &[],
     };
     Callee {
-        boxed: !fns.is_empty() && fns.iter().all(one),
-        twin: fns.iter().any(twin),
+        boxed: fns.iter().all(one),
+        twin: fns.is_empty() || fns.iter().any(twin),
     }
 }
 
