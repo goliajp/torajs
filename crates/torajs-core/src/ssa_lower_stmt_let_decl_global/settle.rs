@@ -71,6 +71,20 @@ pub(super) fn settle_typed_init(
     if settle_passthrough_init(ctx, init, init_val, got) {
         return init_val;
     }
+    settle_borrow_shape(ctx, name, init, slot_ty, got, init_val);
+    init_val
+}
+
+/// The init shapes that borrow a value another owner holds: the slot
+/// takes a stake of its own in each.
+fn settle_borrow_shape(
+    ctx: &mut LowerCtx,
+    name: &str,
+    init: ExprId,
+    slot_ty: Type,
+    got: Type,
+    init_val: Operand,
+) {
     match ctx.ast.get_expr(init) {
         Expr::Ident(_) => {
             if !ident_alias_fits(ctx, name, slot_ty, got) {
@@ -103,7 +117,6 @@ pub(super) fn settle_typed_init(
         }
         _ => {}
     }
-    init_val
 }
 
 /// An assertion (or a comma) hands on its operand's value, so a
