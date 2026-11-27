@@ -121,3 +121,33 @@ pub(super) fn collect_let_init_axis_rewrites(
         }
     }
 }
+
+/// The top-level bindings whose slot holds a closure cell: a lifted
+/// arrow init, a fn-type annotation, or a bare named-fn init the axis
+/// above wraps (mirror of its gate). The assign axis wraps `cb =
+/// top_fn` into these, so the global assign lane stores a cell.
+pub(super) fn closure_repr_bindings(
+    ast: &Ast,
+    binding_refs: &crate::ast_refs::ToplevelBindingRefs,
+    fn_sigs: &FnSigSnapshot,
+) -> HashSet<String> {
+    let mut closure_bindings: HashSet<String> = HashSet::new();
+    for s in &ast.stmts {
+        if let Stmt::LetDecl {
+            name,
+            init,
+            type_ann,
+            is_var: false,
+            ..
+        } = s
+            && (matches!(ast.get_expr(*init), Expr::Closure { .. })
+                || type_ann.as_deref().is_some_and(is_fn_like_ann)
+                || (type_ann.is_none()
+                    && binding_refs.named_fn_refs.contains(name)
+                    && matches!(ast.get_expr(*init), Expr::Ident(n) if fn_sigs.contains_key(n))))
+        {
+            closure_bindings.insert(name.clone());
+        }
+    }
+    closure_bindings
+}

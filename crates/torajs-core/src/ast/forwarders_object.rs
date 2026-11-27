@@ -12,7 +12,7 @@
 //! Sibling `ast/forwarders.rs` holds the Return-site variant
 //! `synthesize_forwarders`.
 
-use super::{Ast, Expr, ExprId, GenericStructDecls, Param, PropKey, Stmt, is_fn_like_ann};
+use super::{Ast, Expr, ExprId, GenericStructDecls, Param, PropKey, Stmt};
 // Decl synthesis lives in the sibling (402-01 file split); the
 // re-export keeps both callers' `forwarders_object::` paths intact.
 pub(super) use super::forwarders_object_synth::synthesize_forwarder_decls;
@@ -244,24 +244,8 @@ fn wrap_fn_values(ast: &mut Ast) {
     // so a body-local `op = other_fn` re-assign must wrap as well or
     // the assign lane stores a raw FnSig into the Closure slot.
     let binding_refs = crate::ast_refs::toplevel_binding_refs(ast);
-    let mut closure_bindings: HashSet<String> = HashSet::new();
-    for s in &ast.stmts {
-        if let Stmt::LetDecl {
-            name,
-            init,
-            type_ann,
-            is_var: false,
-            ..
-        } = s
-            && (matches!(ast.get_expr(*init), Expr::Closure { .. })
-                || type_ann.as_deref().is_some_and(is_fn_like_ann)
-                || (type_ann.is_none()
-                    && binding_refs.named_fn_refs.contains(name)
-                    && matches!(ast.get_expr(*init), Expr::Ident(n) if fn_sigs.contains_key(n))))
-        {
-            closure_bindings.insert(name.clone());
-        }
-    }
+    let mut closure_bindings =
+        super::forwarders_let_init_axis::closure_repr_bindings(ast, &binding_refs, &fn_sigs);
     // Chunk 736 — fn-body fn-type-annotated bindings join the set
     // recursively (the top-level walk above missed them, so a
     // body-local `cb = top_fn` assign escaped the wrap after the
