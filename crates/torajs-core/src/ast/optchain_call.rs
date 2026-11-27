@@ -26,6 +26,7 @@
 use super::{Ast, Expr, ExprId};
 use crate::ast::type_ann::marker;
 
+mod opt_callee;
 mod spelled_callee;
 pub use spelled_callee::distribute_spelled_callees;
 
@@ -43,6 +44,9 @@ enum Step {
 type Rewrite = (usize, ExprId, ExprId, Vec<ExprId>, Vec<Step>);
 
 pub fn desugar_optchain_calls(ast: &mut Ast) {
+    // first, so a member callee rewritten here is never read as a
+    // segment: its chain reaches no optional link
+    opt_callee::desugar(ast);
     for rewrite in collect(ast) {
         respell(ast, rewrite);
     }

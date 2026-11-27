@@ -54,6 +54,26 @@ pub(crate) fn lower(
     })
 }
 
+/// `o.m?.(args)` spelled as a member call (`OptChains::callee_calls`):
+/// the callee guard when the callee's value can be nullish, `None`
+/// when the callee is statically a method — then `?.()` is `()` and
+/// the call is the plain member call.
+pub(crate) fn try_lower_member(
+    ctx: &mut LowerCtx<'_>,
+    eid: ExprId,
+    callee: ExprId,
+    args: &[ExprId],
+) -> Option<Operand> {
+    if ctx.ast.optchain.callee_calls.is_empty() || !ctx.ast.optchain.callee_calls.contains(&eid) {
+        return None;
+    }
+    // the class-method rewrite left the method's name: nothing to test
+    if matches!(ctx.ast.get_expr(callee), crate::ast::Expr::Ident(_)) {
+        return None;
+    }
+    guarded_route(ctx, eid, callee, args)
+}
+
 /// The routes of an optional call whose callee can be nullish; `None`
 /// for a statically non-nullish callee.
 fn guarded_route(

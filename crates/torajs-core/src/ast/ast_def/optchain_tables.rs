@@ -21,4 +21,17 @@ pub struct OptChains {
     /// The `(a?.m)(args)` subset of `calls`: a nullish base calls
     /// `undefined`, so the guard's miss branch throws.
     pub paren_calls: HashSet<ExprId>,
+    /// Calls written as an optional call on a member (`o.m?.(args)`,
+    /// `o[k]?.(args)`): the desugar spells them as the member call they
+    /// are, and the lowering guards the callee's value, keeping `o` as
+    /// the receiver.
+    pub callee_calls: HashSet<ExprId>,
+}
+
+impl OptChains {
+    /// Whether an optional-chain guard is keyed on call `eid`, testing
+    /// the chain base (`calls`) or the callee's value (`callee_calls`).
+    pub fn keys_guard(&self, eid: ExprId) -> bool {
+        self.calls.contains_key(&eid) || self.callee_calls.contains(&eid)
+    }
 }

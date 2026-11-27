@@ -46,7 +46,7 @@ mod spread_objlits;
 mod this_return;
 pub(crate) mod union_callee;
 
-pub(crate) use opt_args::check_opt_args;
+pub(crate) use opt_args::{check_call_expr, check_opt_args};
 
 use crate::ast::{Ast, Expr, ExprId};
 use crate::check::{Checker, Type};

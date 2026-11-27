@@ -68,7 +68,7 @@ pub fn distribute_spelled_callees(ast: &mut Ast) {
         // `(c ? f : g)?.call(t)` — the optional-chain guard is keyed on
         // this call and tests the whole callee value; distributing the
         // call would leave the guard nothing to short-circuit
-        if ast.optchain.calls.contains_key(&ExprId(i as u32)) {
+        if ast.optchain.keys_guard(ExprId(i as u32)) {
             continue;
         }
         let (callee, args) = (*callee, args.clone());

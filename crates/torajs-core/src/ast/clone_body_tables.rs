@@ -227,6 +227,7 @@ macro_rules! with_mark_tables {
             copy set optchain.paren,
             copy set paren_target_values,
             copy set optchain.paren_calls,
+            copy set optchain.callee_calls,
             copy set regex_result_props_unread,
             copy map regex_exec_record_callees,
             copy map eval_var_sites,

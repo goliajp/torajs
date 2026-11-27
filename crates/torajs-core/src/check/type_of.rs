@@ -105,7 +105,7 @@ impl Checker {
                 crate::check_type_of_object_lit::check(self, ast, fields)
             }
             Expr::Call { callee, args } => {
-                crate::check_type_of_call::check(self, ast, eid, callee, args)
+                crate::check_type_of_call::check_call_expr(self, ast, eid, callee, args)
             }
             Expr::BinOp { op, left, right } => {
                 // 8 op-family per-shape rules (Add /

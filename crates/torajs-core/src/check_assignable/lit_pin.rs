@@ -131,7 +131,9 @@ pub(crate) fn call_site(
 ) -> LitSite {
     use crate::ast::Expr;
     use crate::check::Type;
-    if matches!(ast.get_expr(call), Expr::OptCall { .. }) {
+    if matches!(ast.get_expr(call), Expr::OptCall { .. })
+        || ast.optchain.callee_calls.contains(&call)
+    {
         return LitSite::OptCallArg;
     }
     let f = match callee_ty {
