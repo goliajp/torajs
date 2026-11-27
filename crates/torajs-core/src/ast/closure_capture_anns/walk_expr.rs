@@ -109,7 +109,7 @@ impl<'a> Ctx<'a> {
             Expr::PostIncr { target, .. } => self.walk_expr(*target, binds),
             // Pre-lift arrows don't survive to this pass; if one does,
             // its body is its own scope — skip (construction sites
-            // inside will take the outer_binds fallback).
+            // inside take no snapshot, so their captures stay unknown).
             _ => {}
         }
     }

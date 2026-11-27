@@ -64,20 +64,29 @@ pub(super) fn seed_bare_member_return_ann(
         if name.ends_with("__ctor") || return_type.is_some() {
             continue;
         }
-        let mut rets = Vec::new();
-        body_value_returns(body, &mut rets);
-        if rets.is_empty() {
-            continue;
-        }
-        let all_marked_this = rets.iter().all(|e| {
-            fn_expr_exprs.contains(e)
-                && matches!(&exprs[e.0 as usize], Expr::Closure { captures, .. }
-                    if captures.iter().any(|c| c == "__this"))
-        });
-        if all_marked_this {
+        if returns_only_marked_this(body, exprs, fn_expr_exprs) {
             *return_type = Some(kw::any());
         }
     }
+}
+
+/// Does every value-return of `body` (at least one) hand out a marked
+/// fn-expr still carrying `__this`? Such a body's return is `any`, the
+/// spelling the face walk promotes through; a concrete closure type
+/// would hand the caller a typed callee that does not shift argv.
+pub(crate) fn returns_only_marked_this(
+    body: &[Stmt],
+    exprs: &[Expr],
+    fn_expr_exprs: &std::collections::HashSet<ExprId>,
+) -> bool {
+    let mut rets = Vec::new();
+    body_value_returns(body, &mut rets);
+    !rets.is_empty()
+        && rets.iter().all(|e| {
+            fn_expr_exprs.contains(e)
+                && matches!(&exprs[e.0 as usize], Expr::Closure { captures, .. }
+                    if captures.iter().any(|c| c == "__this"))
+        })
 }
 
 /// Every value-return `ExprId` in the member's own body — same walk

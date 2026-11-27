@@ -66,7 +66,7 @@ pub(super) fn reduce_result_ann(
     };
     if sig.is_some_and(|s| {
         fnsig::bare_fn_params(s).is_some_and(|r| r.starts_with("any|") || r.starts_with("any)"))
-            && fn_ann_ret_raw(s).is_some_and(kw::is_any)
+            && fnsig::call_ret(s).is_some_and(kw::is_any)
     }) {
         return Some(kw::any());
     }
@@ -132,16 +132,10 @@ pub(super) fn callback_ret_ann(
     }
 }
 
-/// `__fn(P|..)->(R)` → `R`, for a simple `R` only: a composite `R` has
+/// `__fn(P|..)->(R)` / `__cls(P|..)->(R)` → `R`, for a simple `R` only: a composite `R` has
 /// no `R[]` spelling this sniff can safely mint.
 fn fn_ann_ret(ann: &str) -> Option<String> {
-    simple_ann(fn_ann_ret_raw(ann)?)
-}
-
-fn fn_ann_ret_raw(ann: &str) -> Option<&str> {
-    let rest = fnsig::bare_fn_params(ann)?;
-    let close = crate::ast::type_ann::fnsig::close_paren(rest)?;
-    crate::ast::type_ann::fnsig::ret_of_tail(&rest[close + 1..])
+    simple_ann(fnsig::call_ret(ann)?)
 }
 
 fn simple_ann(ret: &str) -> Option<String> {
