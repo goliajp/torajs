@@ -138,10 +138,10 @@ pub(crate) fn lower_global_init(
     // the box already settled ownership.
     let (init_val, converted) =
         if slot_ty == Type::Any && ctx.operand_ty(&init_val) != Type::Any && !converted {
-            let is_borrow = matches!(
-                ctx.ast.get_expr(init),
-                Expr::Ident(_) | Expr::Member { .. } | Expr::Index { .. }
-            ) || ctx.is_held_regex_lit(init);
+            let e = ctx.ast.get_expr(init);
+            let is_borrow = matches!(e, Expr::Ident(_) | Expr::Member { .. } | Expr::Index { .. })
+                || ctx.is_held_regex_lit(init)
+                || ctx.join_is_borrow(init);
             (ctx.box_owned_from_expr(init, init_val, is_borrow), true)
         } else {
             (init_val, converted)

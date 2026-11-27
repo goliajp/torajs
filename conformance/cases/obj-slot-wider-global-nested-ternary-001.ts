@@ -3,7 +3,7 @@ interface I { v: number }
 let a = { v: 1, w: 2 };
 let b = { v: 3 };
 const sel = process.argv.length < 99;
-let c = { v: 5, z: 'q' };
+let c = { v: 5, z: 'q' + process.argv.length };
 const n = process.argv.length;
 const s: I = n > 90 ? c : n > 80 ? b : a;
 a = { v: 9, w: 0 };
