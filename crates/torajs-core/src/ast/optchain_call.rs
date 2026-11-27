@@ -29,9 +29,18 @@ use crate::ast::type_ann::marker;
 mod spelled_callee;
 pub use spelled_callee::distribute_spelled_callees;
 
+/// One step of a chain past its optional link, read from the top.
+enum Step {
+    Name(String),
+    Key(ExprId),
+    /// a call inside the segment: it keeps its own id, only its callee
+    /// is respelled
+    Call(ExprId),
+}
+
 /// One call to rewrite: the call's index, its optional link, the link's
-/// base, the call's arguments and the `.name` steps past the link.
-type Rewrite = (usize, ExprId, ExprId, Vec<ExprId>, Vec<String>);
+/// base, the call's arguments and the steps past the link.
+type Rewrite = (usize, ExprId, ExprId, Vec<ExprId>, Vec<Step>);
 
 pub fn desugar_optchain_calls(ast: &mut Ast) {
     let mut rewrites: Vec<Rewrite> = Vec::new();
@@ -39,18 +48,25 @@ pub fn desugar_optchain_calls(ast: &mut Ast) {
         let Expr::Call { callee, args } = &ast.exprs[i] else {
             continue;
         };
-        // the chain may go on past the optional link — `o?.m.call(t)`
-        // short-circuits as a whole too (§13.3.9.1: an OptionalChain
-        // continues through `.name`)
-        let mut tail: Vec<String> = Vec::new();
+        // the chain may go on past the optional link — `o?.m.call(t)`,
+        // `s?.values().next()` short-circuit as a whole too (§13.3.9.1:
+        // an OptionalChain continues through `.name`, `[expr]` and
+        // `Arguments`), so the guard belongs to the outermost call
+        let mut tail: Vec<Step> = Vec::new();
         let mut link = *callee;
         // `(o?.m).call(t)`: the parentheses end the chain, so the call
         // past them is an ordinary one on its value
         let mut cut = false;
-        while let Expr::Member { obj, name } = ast.get_expr(link) {
+        loop {
+            let (step, next) = match ast.get_expr(link) {
+                Expr::Member { obj, name } => (Step::Name(name.clone()), *obj),
+                Expr::Index { obj, index } => (Step::Key(*index), *obj),
+                Expr::Call { callee, .. } => (Step::Call(link), *callee),
+                _ => break,
+            };
             cut |= ast.paren_optchains.contains(&link);
-            tail.push(name.clone());
-            link = *obj;
+            tail.push(step);
+            link = next;
         }
         let (Expr::OptChain { obj, .. } | Expr::OptIndex { obj, .. }) = ast.get_expr(link) else {
             continue;
@@ -60,6 +76,17 @@ pub fn desugar_optchain_calls(ast: &mut Ast) {
         }
         rewrites.push((i, link, *obj, args.clone(), tail));
     }
+    // a call inside another call's segment is an ordinary call in that
+    // call's hit branch: only the outermost one carries the guard
+    let inner: std::collections::HashSet<ExprId> = rewrites
+        .iter()
+        .flat_map(|(.., tail)| tail.iter())
+        .filter_map(|step| match step {
+            Step::Call(id) => Some(*id),
+            _ => None,
+        })
+        .collect();
+    rewrites.retain(|(i, ..)| !inner.contains(&ExprId(*i as u32)));
     for (i, callee, obj, args, tail) in rewrites {
         // `(o?.m)(args)`: the parenthesized chain is a reference to
         // `o.m` (§13.3.9.1 ChainEvaluation), so a present `o` is still
@@ -89,8 +116,18 @@ pub fn desugar_optchain_calls(ast: &mut Ast) {
             Expr::OptIndex { index, .. } => ast.add_expr(Expr::Index { obj: base, index }),
             _ => unreachable!("collected as an optional link"),
         };
-        for name in tail.into_iter().rev() {
-            member = ast.add_expr(Expr::Member { obj: member, name });
+        for step in tail.into_iter().rev() {
+            member = match step {
+                Step::Name(name) => ast.add_expr(Expr::Member { obj: member, name }),
+                Step::Key(index) => ast.add_expr(Expr::Index { obj: member, index }),
+                Step::Call(id) => {
+                    let Expr::Call { callee, .. } = &mut ast.exprs[id.0 as usize] else {
+                        unreachable!("collected as a call")
+                    };
+                    *callee = member;
+                    id
+                }
+            };
         }
         ast.exprs[i] = Expr::Call {
             callee: member,
@@ -225,6 +262,52 @@ mod tests {
         };
         assert_eq!(name, "call");
         assert!(matches!(ast.get_expr(*inner), Expr::Member { name, .. } if name == "m"));
+    }
+
+    #[test]
+    fn only_the_outermost_call_of_a_segment_is_guarded() {
+        // `a?.m().n()`: the inner call is ordinary in the hit branch
+        let (mut ast, inner) = optchain_call();
+        let callee = ast.add_expr(Expr::Member {
+            obj: inner,
+            name: "n".into(),
+        });
+        let outer = ast.add_expr(Expr::Call {
+            callee,
+            args: Vec::new(),
+        });
+        desugar_optchain_calls(&mut ast);
+        assert_eq!(ast.optchain_calls.len(), 1);
+        assert!(ast.optchain_calls.contains_key(&outer));
+        let Expr::Call { callee, .. } = ast.get_expr(outer) else {
+            panic!("the call stays a call")
+        };
+        assert!(matches!(ast.get_expr(*callee), Expr::Member { obj, .. } if *obj == inner));
+        let Expr::Call { callee, .. } = ast.get_expr(inner) else {
+            panic!("the inner call stays a call")
+        };
+        let Expr::Member { obj, .. } = ast.get_expr(*callee) else {
+            panic!("the inner callee is an ordinary member read")
+        };
+        assert!(matches!(ast.get_expr(*obj), Expr::As { .. }));
+    }
+
+    #[test]
+    fn a_parenthesized_call_ends_the_segment() {
+        // `(a?.m()).n()`: the guard stays on the inner call
+        let (mut ast, inner) = optchain_call();
+        ast.paren_optchains.insert(inner);
+        let callee = ast.add_expr(Expr::Member {
+            obj: inner,
+            name: "n".into(),
+        });
+        let outer = ast.add_expr(Expr::Call {
+            callee,
+            args: Vec::new(),
+        });
+        desugar_optchain_calls(&mut ast);
+        assert!(ast.optchain_calls.contains_key(&inner));
+        assert!(!ast.optchain_calls.contains_key(&outer));
     }
 
     #[test]
