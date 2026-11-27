@@ -90,6 +90,17 @@ pub(super) fn settle_typed_init(
                 ctx.emit_owned_result_inc(init_val, got);
             }
         }
+        // a join over two borrows (`c ? a : b` over bindings) is a
+        // borrow of one of them; an `any` slot's join was settled by
+        // `settle_any_read_init`
+        Expr::Ternary { .. } if slot_ty != Type::Any && !ctx.expr_owned_shape(init) => {
+            if !ident_alias_fits(ctx, name, slot_ty, got) {
+                panic!(
+                    "ssa-lower: K.4 refcount global `{name}` joins a `{got:?}` into a `{slot_ty:?}` slot; this init shape is not yet supported"
+                );
+            }
+            ctx.emit_owned_result_inc(init_val, got);
+        }
         _ => {}
     }
     init_val
