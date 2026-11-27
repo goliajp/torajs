@@ -3,7 +3,7 @@
 //! slot value flow) for the fixpoint in `mod.rs`.
 
 use super::magnitude::Flow;
-use super::{Analysis, Scope};
+use super::{Analysis, Scope, json_seed};
 
 mod for_of;
 mod let_decl;
@@ -165,20 +165,18 @@ impl<'a> Analysis<'a> {
                     let w = self.flow(*value, scope);
                     self.assign_to_name(&n, w, scope);
                     if let Some(k) = self.resolve(&n, scope) {
-                        let any = self.expr_types.get(value) == Some(&crate::check::Type::Any);
-                        for ann in self.binding_anns(k) {
-                            if any {
-                                self.any_binding_seed(*value, k, &ann);
-                            } else {
-                                self.any_member_seed(*value, k, &ann);
-                            }
-                        }
+                        self.store_seed(*value, (k, false), |a| a.binding_anns(k));
                         self.alias_guarded(k, *value, scope);
                         self.fn_value_flow(k, *value, scope);
                     } else if scope.fn_name.starts_with("__") && self.named(&n).is_some() {
                         // Captured container reassigned from a lifted
-                        // closure — alias through the shared key.
-                        self.alias_guarded(self.keys.captured(&n), *value, scope);
+                        // closure — alias through the shared key, which
+                        // an asserted `any` value seeds as above.
+                        let ck = self.keys.captured(&n);
+                        if let Some(json_seed::AnyStore::Asserted(_)) = self.any_store(*value) {
+                            self.store_seed(*value, (ck, false), |_| Vec::new());
+                        }
+                        self.alias_guarded(ck, *value, scope);
                     }
                 } else {
                     self.container_assign(*target, *value, scope);

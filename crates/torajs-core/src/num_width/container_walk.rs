@@ -196,6 +196,7 @@ impl<'a> Analysis<'a> {
                     // so the struct-field-fn dispatch face answers
                     // width queries from the resident's own class.
                     self.fn_value_flow(fk, fe, scope);
+                    self.store_seed(fe, (fk, false), |_| Vec::new());
                     self.objlit_promise_getter(anon, &fname, fk, fe);
                     if let Some(ik) = self.container_key_of(fe, scope) {
                         // F2-fix — same candidate-side gate as the
