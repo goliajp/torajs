@@ -25,7 +25,7 @@ use crate::check::Nullish;
 /// forwarder method (`parse_class_decl_generator`), so by the time
 /// this pass runs `fn_sigs` already carries that hoisted name and the
 /// `__Gen%*` class this pass is about to mint for it. The receiver's
-/// class was the missing half, and knife 3's `new C()` arm now
+/// class was the missing half, and the `new C()` arm now
 /// supplies it: `const b = new Box(); const it = b.each()` had `it`
 /// take the `number` fallback, and the checker — which types the call
 /// correctly — rejected the store outright ("field is Number, value
@@ -172,7 +172,7 @@ pub(super) fn objlit_ann(
     // this pass cannot unfold. The shared sniff already answers `any`
     // for it; this arm composed the sentinel through instead, so a
     // destructuring object REST lifted to a field (`for await (const
-    // { a, ...r } of xs)` in an async machine, blade 4 of RFC 20260915)
+    // { a, ...r } of xs)` in an async machine)
     // was declared `__inlobj(__spread_omit__:a:any)` — a type nothing
     // can resolve ("unknown type … for field `r`"), which is why the
     // pattern-head loops stayed on the synchronous lowering.
