@@ -182,3 +182,5 @@ fn a_declaration_s_parameters_are_the_unit_s() {
     let err = with(Type::F64).expect_err("an f64 parameter is not the unit's i64");
     assert!(err.contains("takes"), "{err}");
 }
+
+mod faces;

@@ -50,7 +50,7 @@ pub(crate) fn ann_substitute(ann: &str, subst: &[(String, String)]) -> String {
 /// `monomorphize_generics` to rewrite a generic FnDecl's type annotations
 /// into a concrete specialization (e.g. `T` → `number`, `T[]` →
 /// `number[]`, `__fn(T)->T` → `__fn(number)->(number)`).
-pub(crate) fn substitute_in_ann(ann: &str, subst: &[(String, String)]) -> String {
+pub fn substitute_in_ann(ann: &str, subst: &[(String, String)]) -> String {
     ann_substitute(ann, subst)
 }
 
