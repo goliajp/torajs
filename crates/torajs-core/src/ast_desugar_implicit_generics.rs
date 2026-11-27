@@ -45,11 +45,12 @@ use any_factories::{always_any_factories, annotate_untyped_any};
 
 use crate::ast::implicit_generics_infer_call::object_type_seeds::object_type_seeds;
 use crate::ast::{
-    Ast, AstExprsView, Param, Stmt, binds_to_params, body_has_value_return, collect_outer_binds,
-    infer_expr_ann_with, infer_return_ann_seeded,
+    Ast, AstExprsView, Param, Stmt, binds_to_params, body_has_value_return, infer_expr_ann_with,
+    infer_return_ann_seeded,
 };
 use crate::ast_desugar_implicit_generics_closure::{
-    desugar_closure_shape_fn, desugar_lifted_closure_fn, preinfer_closure_sigs, receiver_field_rows,
+    closure_sites_and_sigs, desugar_closure_shape_fn, desugar_lifted_closure_fn,
+    receiver_field_rows,
 };
 
 pub(crate) fn run(ast: &mut Ast) {
@@ -101,51 +102,17 @@ pub(crate) fn run(ast: &mut Ast) {
     let mut fn_sigs = declared_sigs::seed_declared_fn_sigs(stmts);
     let unwritten_rets = unwritten_returns(stmts);
 
-    let mut outer_binds = std::collections::HashMap::new();
-    collect_outer_binds(stmts, ast_exprs_view, &fn_sigs, &mut outer_binds);
-
-    // Construction-site annotation snapshots (closure_capture_anns) —
-    // the return-ann sniff resolves a closure's captured idents (and
-    // objlit_nominal a method-carrying literal's data-field idents)
-    // against the scope of the construction site, falling back to the
-    // program-wide by-name `outer_binds` only on snapshot misses. Two
-    // same-named params in unrelated fns used to race on last-seen
-    // insertion order and flip the sniffed ann (`any` / `string`),
-    // drifting the closure ABI / `__ObjLit%n` layout away from the
-    // real value repr (tasks/2026-07-18 num-width Captured-broadcast
-    // poison).
-    let site_anns: crate::ast::SiteAnns = crate::ast::collect_closure_capture_anns(
+    let (mut outer_binds, site_anns) = closure_sites_and_sigs(
         stmts,
         ast_exprs_view,
-        &fn_sigs,
+        &mut fn_sigs,
         objlit_method_exprs,
         fn_expr_exprs,
-    );
-    let cap_anns = &site_anns.closures;
-
-    // RFC 20260704 C4+ (chunk 522) — pre-infer the lifted-closure
-    // signatures so a closure-typed local can bubble out of a fn as
-    // its return type. The main loop below visits stmts in source
-    // order and the lifted `__closure_*` decls sit at the tail, so a
-    // user fn returning a closure local (`const g = (x) => ...;
-    // return g`) was inferred BEFORE the closure's own return type
-    // existed — the Ident lookup missed and the fn stayed Void.
-    // Running the closure branches first (identical, idempotent
-    // logic) + publishing each closure's full `__fn(P|..)->(R)` ann
-    // under its reserved `__closure_*` name lets
-    // `infer_expr_ann_with`'s Expr::Closure arm answer fn-shaped
-    // anns; `parse_type` maps `__fn` to FnSig and `effective_ret_ty`
-    // upgrades to Closure where the body returns closure values.
-    preinfer_closure_sigs(
-        stmts,
-        ast_exprs_view,
-        &outer_binds,
-        cap_anns,
         closure_argv_fns,
         &type_seeds,
-        &mut fn_sigs,
         recompile_requests,
     );
+    let cap_anns = &site_anns.closures;
     // RFC 20260714-objlit-accessor blade 1 — must sit between the
     // pre-infer above and the main loop below: the lifted closures and
     // `fn_sigs` exist by now (so a method's FnDecl can take `__this` and
