@@ -68,19 +68,7 @@ pub(super) fn settle_typed_init(
     if slot_ty == Type::Str && got == Type::Substr {
         return substr_into_str(ctx, init, init_val);
     }
-    // an assertion (or a comma) hands on its operand's value, so a
-    // borrowed operand leaves the slot without a stake of its own
-    let src = crate::ssa_lower_return_borrow::peel_passthrough(ctx.ast, init);
-    if src != init {
-        if matches!(
-            ctx.ast.get_expr(src),
-            Expr::Ident(_) | Expr::Member { .. } | Expr::Index { .. }
-        ) && !ctx.owned_member_reads.contains(&init)
-            && !ctx.owned_member_reads.contains(&src)
-            && !ctx.expr_transfers_ownership(src)
-        {
-            ctx.emit_owned_result_inc(init_val, got);
-        }
+    if settle_passthrough_init(ctx, init, init_val, got) {
         return init_val;
     }
     match ctx.ast.get_expr(init) {
@@ -105,6 +93,26 @@ pub(super) fn settle_typed_init(
         _ => {}
     }
     init_val
+}
+
+/// An assertion (or a comma) hands on its operand's value, so a
+/// borrowed operand leaves the slot without a stake of its own. `true`
+/// = the init is such a pass-through and its ownership is settled here.
+fn settle_passthrough_init(ctx: &mut LowerCtx, init: ExprId, init_val: Operand, got: Type) -> bool {
+    let src = crate::ssa_lower_return_borrow::peel_passthrough(ctx.ast, init);
+    if src == init {
+        return false;
+    }
+    if matches!(
+        ctx.ast.get_expr(src),
+        Expr::Ident(_) | Expr::Member { .. } | Expr::Index { .. }
+    ) && !ctx.owned_member_reads.contains(&init)
+        && !ctx.owned_member_reads.contains(&src)
+        && !ctx.expr_transfers_ownership(src)
+    {
+        ctx.emit_owned_result_inc(init_val, got);
+    }
+    true
 }
 
 /// RFC 20260707 chunk 627 — an Ident-shaped init (alias of another
