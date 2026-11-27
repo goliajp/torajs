@@ -71,17 +71,6 @@ fn declared(list: &[Stmt], binds: &Binds, out: &mut Saved) {
     }
 }
 
-pub(super) fn seed_param_anns(binds: &mut Binds, params: &[Param]) {
-    for p in params {
-        if p.name == "__env" {
-            continue;
-        }
-        if let Some(ann) = &p.type_ann {
-            binds.insert(p.name.clone(), ann.clone());
-        }
-    }
-}
-
 /// A list's bindings end with it: the outer binding of each name is
 /// the one in force again, so a block's `let` never answers for a
 /// closure made after the block.

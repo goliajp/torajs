@@ -8,13 +8,10 @@
 //! parameter, a capture) — and a declaration whose initializer the
 //! sniff cannot name drops the name for the rest of the body, as does
 //! a `for … of` variable or a `catch` parameter, which no initializer
-//! names. Every statement a return can sit in is entered; the walk
-//! keeps the scoped view of the published returns ([`ScopedSigs`]) in
-//! step, so an initializer's call reads the binding in scope.
+//! names. Every statement a return can sit in is entered.
 
 use std::collections::{HashMap, HashSet};
 
-use super::scoped_sigs::ScopedSigs;
 use super::{AstExprsView, binds_to_params, infer_expr_ann_with};
 use crate::ast::Stmt;
 use crate::ast::desugar_with::walk::stmt_children_ref;
@@ -24,11 +21,11 @@ pub(super) fn collect(
     exprs: AstExprsView,
     body: &[Stmt],
     binds: &mut HashMap<String, String>,
-    sigs: &mut ScopedSigs,
+    fn_sigs: &HashMap<String, String>,
 ) {
     let mut scan = Scan {
         exprs,
-        sigs,
+        fn_sigs,
         declared: HashSet::new(),
         dropped: HashSet::new(),
     };
@@ -37,16 +34,16 @@ pub(super) fn collect(
     }
 }
 
-struct Scan<'a, 's, 't> {
+struct Scan<'a> {
     exprs: AstExprsView<'a>,
-    sigs: &'s mut ScopedSigs<'t>,
+    fn_sigs: &'a HashMap<String, String>,
     /// the names a declaration of `body` has bound so far
     declared: HashSet<String>,
     /// the names whose declarations disagree or resist the sniff
     dropped: HashSet<String>,
 }
 
-impl Scan<'_, '_, '_> {
+impl Scan<'_> {
     /// `depth` counts the statements `s` sits in below the body.
     fn stmt(&mut self, s: &Stmt, depth: u32, binds: &mut HashMap<String, String>) {
         match s {
@@ -62,32 +59,23 @@ impl Scan<'_, '_, '_> {
                 init,
                 ..
             } => self.declare(name, type_ann.as_ref(), Some(*init), depth, binds),
-            _ => {}
-        }
-        self.sigs.declare(s, binds);
-        let scope = !matches!(s, Stmt::Multi(_));
-        if scope {
-            self.sigs.enter();
-        }
-        match s {
             // bindings no initializer names: the next element, the thrown value
-            Stmt::ForOf { var_name: v, .. }
-            | Stmt::ForOfSplitIter { var_name: v, .. }
-            | Stmt::Try {
-                catch_param: Some(v),
-                ..
-            } => {
-                self.declare(v, None, None, depth + 1, binds);
-                self.sigs.bind(v, binds);
+            Stmt::ForOf { var_name, .. } | Stmt::ForOfSplitIter { var_name, .. } => {
+                self.declare(var_name, None, None, depth + 1, binds)
             }
+            Stmt::Try {
+                catch_param: Some(p),
+                ..
+            } => self.declare(p, None, None, depth + 1, binds),
             _ => {}
         }
-        let depth = if scope { depth + 1 } else { depth };
+        let depth = if matches!(s, Stmt::Multi(_)) {
+            depth
+        } else {
+            depth + 1
+        };
         for c in stmt_children_ref(s) {
             self.stmt(c, depth, binds);
-        }
-        if scope {
-            self.sigs.leave();
         }
     }
 
@@ -106,7 +94,7 @@ impl Scan<'_, '_, '_> {
         // with the bindings registered so far (`let x = 3; let y = x + 1`)
         let ann = written.cloned().or_else(|| {
             let params = binds_to_params(binds);
-            infer_expr_ann_with(self.exprs, init?, &params, binds, self.sigs.view())
+            infer_expr_ann_with(self.exprs, init?, &params, binds, self.fn_sigs)
         });
         let prior = binds.get(name);
         let shadows = self.declared.contains(name) || (depth > 0 && prior.is_some());

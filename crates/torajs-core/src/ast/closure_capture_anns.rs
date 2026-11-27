@@ -1,33 +1,35 @@
 //! Construction-site capture-annotation snapshots for lifted closures.
 //!
 //! `desugar_implicit_generics` infers a lifted closure's return ann by
-//! statically sniffing its body. A captured ident must read the
-//! annotation of the binding the closure actually captured, never a
-//! same-named binding of another scope: with `function viaParam(x:
-//! number)` capturing `x` and a later `isErr(x: any)`, reading the wrong
-//! `x` turns the closure's ret ann into `any`, its lowered ABI drifts
-//! from the `() => number` fn-type annotation pinned at the binding
-//! site, and the call site reads garbage bits.
+//! statically sniffing its body; captured idents used to resolve
+//! through the program-wide by-name `outer_binds` table, where the
+//! LAST-SEEN annotation for a name wins. Two same-named bindings in
+//! unrelated scopes (`function viaParam(x: number)` capturing `x` vs a
+//! later `isErr(x: any)`) made the sniff read the WRONG scope's ann —
+//! the closure's ret ann became `any`, its lowered ABI drifted from
+//! the `() => number` fn-type annotation pinned at the binding site,
+//! and the call site read garbage bits (the num-width Captured
+//! broadcast poison, tasks/2026-07-18).
 //!
-//! This pass reads the defining scope: walk every fn body
+//! This pass recovers the defining scope instead: walk every fn body
 //! with an in-order binds map (params + let anns, fn-level precision)
 //! and, at each `Expr::Closure { fn_name, captures }` construction
 //! site, snapshot the anns its captures resolve to RIGHT THERE. The
-//! sniff reads a capture off the snapshot only, and other names off
-//! the top-level binds the walk also hands back.
+//! sniff then consults the snapshot first and falls back to
+//! `outer_binds` only for names the snapshot misses.
 //!
 //! Lifted closure bodies (`__env`-first FnDecls) themselves contain
 //! construction sites of nested closures; their captures' anns come
 //! from their OWN snapshot, so those bodies walk in dependency waves
 //! (a body walks only once its snapshot exists). Bodies whose
 //! construction site was never reached walk last with params-only
-//! binds — their nested sites see top-level and params precision.
+//! binds — their nested sites degrade to the old fallback, never
+//! worse than pre-pass behavior.
 
 mod lists;
 mod walk_expr;
 
 use super::{AstExprsView, ExprId, Param, Stmt, binds_to_params, infer_expr_ann_with};
-use lists::seed_param_anns;
 use std::collections::{HashMap, HashSet};
 
 pub(crate) type Binds = HashMap<String, String>;
@@ -41,13 +43,9 @@ pub(crate) type Binds = HashMap<String, String>;
 ///   like the closure ret sniff did (`{ px: x }` under `x: number`
 ///   laid the slot out as `any` when a later fn spelled `x: any` —
 ///   struct fill then wrote raw bits the any-lane reader crashed on).
-/// - `top`: the top-level bindings in force after the last top-level
-///   statement, without the per-fn receiver `__this`.
-#[derive(Default)]
 pub(crate) struct SiteAnns {
     pub(crate) closures: HashMap<String, Binds>,
     pub(crate) objlits: HashMap<u32, Binds>,
-    pub(crate) top: Binds,
 }
 
 pub(crate) fn collect_closure_capture_anns(
@@ -62,7 +60,10 @@ pub(crate) fn collect_closure_capture_anns(
         fn_sigs,
         objlit_method_exprs,
         fn_expr_exprs,
-        snapshots: SiteAnns::default(),
+        snapshots: SiteAnns {
+            closures: HashMap::new(),
+            objlits: HashMap::new(),
+        },
     };
 
     // Top-level walk: in-order binds over top-level lets; construction
@@ -128,9 +129,18 @@ pub(crate) fn collect_closure_capture_anns(
         ctx.walk_list(body, &mut binds);
     }
 
-    top_binds.remove("__this");
-    ctx.snapshots.top = top_binds;
     ctx.snapshots
+}
+
+fn seed_param_anns(binds: &mut Binds, params: &[Param]) {
+    for p in params {
+        if p.name == "__env" {
+            continue;
+        }
+        if let Some(ann) = &p.type_ann {
+            binds.insert(p.name.clone(), ann.clone());
+        }
+    }
 }
 
 struct Ctx<'a> {

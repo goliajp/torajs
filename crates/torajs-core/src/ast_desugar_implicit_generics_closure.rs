@@ -15,11 +15,10 @@
 
 mod preinfer;
 mod receiver_fields;
-mod resnap;
 
 use crate::ast::type_ann::kw;
+pub(crate) use preinfer::closure_sites_and_sigs;
 use preinfer::seeded_binds_for;
-pub(crate) use preinfer::{Seeds, closure_sites_and_sigs};
 pub(crate) use receiver_fields::receiver_field_rows;
 use receiver_fields::receiver_fields_of;
 
@@ -46,8 +45,10 @@ pub(crate) fn desugar_closure_shape_fn(
     return_type: &mut Option<String>,
     body: &[Stmt],
     ast_exprs_view: AstExprsView,
-    seeds: Seeds,
+    outer_binds: &std::collections::HashMap<String, String>,
+    cap_anns: &std::collections::HashMap<String, std::collections::HashMap<String, String>>,
     receiver_fields: &std::collections::HashMap<String, Vec<(PropKey, String)>>,
+    type_seeds: &std::collections::HashMap<String, String>,
     fn_sigs: &mut std::collections::HashMap<String, String>,
 ) {
     if (first_kind == Some("__env") && is_synth_closure_name(name)) || first_kind == Some("__this")
@@ -62,7 +63,7 @@ pub(crate) fn desugar_closure_shape_fn(
         }
     }
     if first_kind == Some("__env") && return_type.is_none() && body_has_value_return(body) {
-        let seeded = seeded_binds_for(name, params, seeds);
+        let seeded = seeded_binds_for(name, outer_binds, cap_anns, type_seeds);
         if let Some(inferred) =
             infer_return_ann_seeded(ast_exprs_view, body, params, &seeded, fn_sigs)
         {
@@ -104,6 +105,7 @@ pub(crate) fn desugar_closure_shape_fn(
         *return_type = Some(kw::never());
     }
     if first_kind == Some("__this") && return_type.is_none() && body_has_value_return(body) {
+        let seeds = (outer_binds, cap_anns, type_seeds);
         desugar_method_ret(
             name,
             params,
@@ -127,12 +129,16 @@ fn desugar_method_ret(
     return_type: &mut Option<String>,
     body: &[Stmt],
     ast_exprs_view: AstExprsView,
-    seeds: Seeds,
+    (outer_binds, cap_anns, type_seeds): (
+        &std::collections::HashMap<String, String>,
+        &std::collections::HashMap<String, std::collections::HashMap<String, String>>,
+        &std::collections::HashMap<String, String>,
+    ),
     receiver_fields: &std::collections::HashMap<String, Vec<(PropKey, String)>>,
     fn_sigs: &mut std::collections::HashMap<String, String>,
 ) {
-    let mut seeded = seeded_binds_for(name, params, seeds);
-    // The receiver's declared fields, so `return this.v`
+    let mut seeded = seeded_binds_for(name, outer_binds, cap_anns, type_seeds);
+    // r502 — the receiver's declared fields, so `return this.v`
     // types as `v` does (TS infers a method's return from its
     // body; the class row is the environment the shape grammar
     // lacked). Only for a body that cannot fall off its end: a
@@ -154,7 +160,7 @@ fn desugar_method_ret(
     }
     if let Some(inferred) = infer_return_ann_seeded(ast_exprs_view, body, params, &seeded, fn_sigs)
     {
-        // Publish it the way the fn-decl arm does, so a
+        // r502 — publish it the way the fn-decl arm does, so a
         // method emitted later in source order (a subclass's
         // `total() { return this.sum() + this.w }` — the call is
         // already spelled `__cm_<Owner>__sum`) can sniff the call.

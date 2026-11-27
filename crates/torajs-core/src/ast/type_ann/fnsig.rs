@@ -120,12 +120,6 @@ pub(crate) fn ret_of_tail(after_params: &str) -> Option<&str> {
     None
 }
 
-/// The return a `__fn(..)->(R)` or `__cls(..)->(R)` annotation spells.
-pub(crate) fn call_ret(a: &str) -> Option<&str> {
-    let rest = call_params(a)?;
-    ret_of_tail(&rest[close_paren(rest)? + 1..])
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;

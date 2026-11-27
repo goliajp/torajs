@@ -32,7 +32,7 @@ use crate::ast::type_ann::{array, kw, marker};
 
 mod let_binds;
 mod returns;
-mod scoped_sigs;
+mod shadow;
 mod ternary;
 
 /// Borrow-shaped view of `Ast.exprs` for the inference helper. Defined
@@ -72,11 +72,12 @@ pub(crate) fn infer_return_ann(
 }
 
 /// T-19.p — variant that takes a pre-seeded binds map. Used by the
-/// capturing-closure FnDecl path so outer-scope let-decls (where the
-/// captures actually live) flow into the body's static return sniff;
-/// explicit body-local lets shadow the seed via `let_binds::collect`.
-/// Calls read the published returns through the body's scopes
-/// ([`scoped_sigs`]), a capture's off its seed.
+/// capturing-closure FnDecl path so outer-scope let-decls (where
+/// the captures actually live) flow into the body's static return
+/// sniff. The pre-T-19.p path passed only the body's params + body
+/// let-decls — captured idents had no entry in binds and the sniff
+/// bailed to None. Idempotent: explicit body-local lets shadow the
+/// outer seed via `let_binds::collect` running afterwards.
 pub(crate) fn infer_return_ann_seeded(
     exprs: AstExprsView,
     body: &[Stmt],
@@ -84,21 +85,20 @@ pub(crate) fn infer_return_ann_seeded(
     outer_binds: &std::collections::HashMap<String, String>,
     fn_sigs: &std::collections::HashMap<String, String>,
 ) -> Option<String> {
+    let fn_sigs = &*shadow::unshadowed_sigs(body, params, fn_sigs);
     let mut binds: std::collections::HashMap<String, String> = outer_binds.clone();
     for p in params {
         if let Some(ann) = &p.type_ann {
             binds.insert(p.name.clone(), ann.clone());
         }
     }
-    let mut sigs = scoped_sigs::ScopedSigs::new(fn_sigs, params, outer_binds);
-    let_binds::collect(exprs, body, &mut binds, &mut sigs);
-    // assigns carry no position: a name bound anywhere in the body is
-    // not the published one for them
-    let rebound_sigs = scoped_sigs::without(fn_sigs, sigs.shadowed());
-    super::implicit_generics_infer_rebind::drop_rebound(exprs, body, &mut binds, &rebound_sigs);
+    let_binds::collect(exprs, body, &mut binds, fn_sigs);
+    super::implicit_generics_infer_rebind::drop_rebound(exprs, body, &mut binds, fn_sigs);
     let mut acc: Option<String> = None;
-    let sigs = &mut scoped_sigs::ScopedSigs::new(fn_sigs, params, outer_binds);
-    returns::collect_return_anns(exprs, body, &binds, sigs, &mut acc).then_some(acc)?
+    if !returns::collect_return_anns(exprs, body, &binds, fn_sigs, &mut acc) {
+        return None;
+    }
+    acc
 }
 
 pub(crate) fn binds_to_params(binds: &std::collections::HashMap<String, String>) -> Vec<Param> {

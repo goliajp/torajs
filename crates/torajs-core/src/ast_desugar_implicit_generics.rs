@@ -102,7 +102,7 @@ pub(crate) fn run(ast: &mut Ast) {
     let mut fn_sigs = declared_sigs::seed_declared_fn_sigs(stmts);
     let unwritten_rets = unwritten_returns(stmts);
 
-    let (site_anns, _resnaps) = closure_sites_and_sigs(
+    let (mut outer_binds, site_anns) = closure_sites_and_sigs(
         stmts,
         ast_exprs_view,
         &mut fn_sigs,
@@ -112,11 +112,7 @@ pub(crate) fn run(ast: &mut Ast) {
         &type_seeds,
         recompile_requests,
     );
-    let crate::ast::SiteAnns {
-        closures: cap_anns,
-        objlits,
-        top: mut top_binds,
-    } = site_anns;
+    let cap_anns = &site_anns.closures;
     // RFC 20260714-objlit-accessor blade 1 — must sit between the
     // pre-infer above and the main loop below: the lifted closures and
     // `fn_sigs` exist by now (so a method's FnDecl can take `__this` and
@@ -131,8 +127,8 @@ pub(crate) fn run(ast: &mut Ast) {
         objlit_method_exprs,
         objlit_shorthand_proto_exprs,
         objlit_method_fields,
-        &top_binds,
-        &objlits,
+        &outer_binds,
+        &site_anns.objlits,
         &mut fn_sigs,
         fnexpr_recv_fns,
         objlit_computed_keys,
@@ -160,7 +156,7 @@ pub(crate) fn run(ast: &mut Ast) {
         expr_spans,
     );
     let ast_exprs_view: AstExprsView = &*exprs;
-    backfill_closure_typed_lets(stmts, ast_exprs_view, &mut top_binds, &fn_sigs);
+    backfill_closure_typed_lets(stmts, ast_exprs_view, &mut outer_binds, &fn_sigs);
 
     let receiver_fields = receiver_field_rows(stmts);
 
@@ -186,8 +182,10 @@ pub(crate) fn run(ast: &mut Ast) {
                 return_type,
                 body,
                 ast_exprs_view,
-                (&top_binds, &cap_anns, &type_seeds),
+                &outer_binds,
+                cap_anns,
                 &receiver_fields,
+                &type_seeds,
                 &mut fn_sigs,
             );
             continue;
@@ -244,7 +242,7 @@ fn unwritten_returns(stmts: &[Stmt]) -> std::collections::HashSet<String> {
 fn backfill_closure_typed_lets(
     stmts: &[Stmt],
     ast_exprs_view: AstExprsView,
-    top_binds: &mut std::collections::HashMap<String, String>,
+    outer_binds: &mut std::collections::HashMap<String, String>,
     fn_sigs: &std::collections::HashMap<String, String>,
 ) {
     for s in stmts.iter() {
@@ -254,11 +252,12 @@ fn backfill_closure_typed_lets(
             init,
             ..
         } = s
-            && !top_binds.contains_key(name)
+            && !outer_binds.contains_key(name)
         {
-            let bs: Vec<Param> = binds_to_params(top_binds);
-            if let Some(ann) = infer_expr_ann_with(ast_exprs_view, *init, &bs, top_binds, fn_sigs) {
-                top_binds.insert(name.clone(), ann);
+            let bs: Vec<Param> = binds_to_params(outer_binds);
+            if let Some(ann) = infer_expr_ann_with(ast_exprs_view, *init, &bs, outer_binds, fn_sigs)
+            {
+                outer_binds.insert(name.clone(), ann);
             }
         }
     }

@@ -265,10 +265,10 @@ pub(crate) fn run(
 
 /// Field-value idents resolve against the literal's OWN
 /// construction-site binds (the `closure_capture_anns` snapshot)
-/// over the top-level binds. A program-wide by-name map gave
-/// `{ px: x }` under an `x: number` param a LATER fn's `x: any`
-/// ann and laid the slot out as any while the fill wrote raw
-/// bits.
+/// first; the program-wide by-name map is only the fallback. Without
+/// the overlay, `{ px: x }` under an `x: number` param took a LATER
+/// fn's `x: any` ann and laid the slot out as any while the fill
+/// wrote raw bits.
 fn site_binds_for(
     outer_binds: &HashMap<String, String>,
     objlit_site_binds: &HashMap<u32, HashMap<String, String>>,
