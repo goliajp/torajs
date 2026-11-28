@@ -6,6 +6,7 @@
 //! Each file's count is checked against `numberOfTests` and its split is
 //! pinned, so a group skipped by mistake fails the run.
 
+#[path = "../src/test_json.rs"]
 mod json;
 
 use json::{Json, unhex};

@@ -8,6 +8,7 @@
 
 // the shared reader is also used by tests that read other fields
 #[allow(dead_code)]
+#[path = "../src/test_json.rs"]
 mod json;
 
 use std::collections::BTreeMap;

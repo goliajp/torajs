@@ -48,6 +48,9 @@
 #[cfg(test)]
 extern crate std;
 
+#[cfg(test)]
+mod test_json;
+
 mod anchor;
 mod budget;
 mod cert;
