@@ -27,6 +27,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `CpuFeatures` vouches for `Feature::Aarch64Dit`.
 - `aead`: the sealed `Aead` trait (`seal` / `open` in place, 96-bit nonce,
   128-bit tag), `AeadError`, `NONCE_LEN`, `TAG_LEN`.
+- `aes`: the AES block cipher (FIPS 197) as `Aes128`, `Aes192` and
+  `Aes256`, with `encrypt_block` / `decrypt_block` on one 16-byte block and
+  `encrypt_blocks` / `decrypt_blocks` on a slice of blocks, in place. The
+  constructor takes a `CpuFeatures` and uses the ARMv8 AES instructions or
+  AES-NI when it vouches for them; the portable code is bitsliced in both
+  directions. No mode of operation is included.
 - `chacha20poly1305`: `ChaCha20Poly1305` (RFC 8439). The constructor takes
   a `CpuFeatures`; on AArch64 with NEON the keystream runs on vector
   registers, twelve blocks at a time on bulk data.

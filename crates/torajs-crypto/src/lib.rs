@@ -19,6 +19,7 @@
 //! | [`hmac`] | HMAC (RFC 2104) over any [`Digest`] |
 //! | [`hkdf`] | HKDF extract / expand (RFC 5869) over any [`Digest`] |
 //! | [`aead`] | the [`Aead`] trait, [`AeadError`](aead::AeadError), nonce and tag lengths |
+//! | [`aes`] | the AES block cipher (FIPS 197): single-block encryption and decryption with 128-, 192- and 256-bit keys |
 //! | [`gcm`] | AES-128 / 192 / 256-GCM (NIST SP 800-38D) |
 //! | [`chacha20poly1305`] | ChaCha20-Poly1305 (RFC 8439) |
 //! | [`x25519`] | X25519 Diffie-Hellman (RFC 7748) |
