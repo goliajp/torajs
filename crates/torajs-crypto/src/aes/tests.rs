@@ -1,4 +1,8 @@
+use std::vec;
+use std::vec::Vec;
+
 use super::*;
+use crate::cpu::CpuFeatures;
 use crate::testutil::{hex, unhex};
 
 /// The S-box from its definition (FIPS 197 §5.1.1): inversion in GF(2^8)
@@ -35,6 +39,37 @@ fn bitsliced_sbox_matches_the_definition() {
         let got = soft::sub_word(word).to_le_bytes();
         let want = [x, x.wrapping_add(1), x ^ 0x5a, !x].map(sbox_reference);
         assert_eq!(got, want, "input {x:#04x}");
+    }
+}
+
+#[test]
+fn bitsliced_inverse_sbox_matches_the_definition() {
+    let mut inverse = [0u8; 256];
+    for x in 0..=255u8 {
+        inverse[usize::from(sbox_reference(x))] = x;
+    }
+    for x in 0..=255u8 {
+        let bytes = [x, x.wrapping_add(1), x ^ 0x5a, !x];
+        let got = soft::inv_sub_word(u32::from_le_bytes(bytes)).to_le_bytes();
+        assert_eq!(
+            got,
+            bytes.map(|b| inverse[usize::from(b)]),
+            "input {x:#04x}"
+        );
+    }
+}
+
+#[test]
+fn inverse_mix_columns_and_shift_rows_undo_the_forward_steps() {
+    let mut s = 0x9e37_79b9_7f4a_7c15u64;
+    for _ in 0..200 {
+        let q = core::array::from_fn(|_| {
+            s ^= s << 13;
+            s ^= s >> 7;
+            s ^= s << 17;
+            s
+        });
+        assert!(soft::inv_mix_columns_agrees(q));
     }
 }
 
@@ -87,5 +122,170 @@ fn soft_fips197_vectors() {
         let mut lone = [[0; 16]; 4];
         keys.encrypt4(&mut lone);
         assert_eq!(blocks[2], lone[0]);
+        keys.decrypt4(&mut blocks);
+        assert_eq!(blocks, [pt, pt, [0; 16], pt], "key {key} decrypts");
     }
+}
+
+/// NIST SP 800-38A Appendix F.1: four blocks under each key length.
+const SP800_38A_PLAIN: &str = "6bc1bee22e409f96e93d7e117393172aae2d8a571e03ac9c9eb76fac45af8e51\
+     30c81c46a35ce411e5fbc1191a0a52eff69f2445df4f9b17ad2b417be66c3710";
+const SP800_38A: [(&str, &str); 3] = [
+    (
+        "2b7e151628aed2a6abf7158809cf4f3c",
+        "3ad77bb40d7a3660a89ecaf32466ef97f5d3d58503b9699de785895a96fdbaaf\
+         43b1cd7f598ece23881b00e3ed0306887b0c785e27e8ad3f8223207104725dd4",
+    ),
+    (
+        "8e73b0f7da0e6452c810f32b809079e562f8ead2522c6b7b",
+        "bd334f1d6e45f25ff712a214571fa5cc974104846d0ad3ad7734ecb3ecee4eef\
+         ef7afd2270e2e60adce0ba2face6444e9a4b41ba738d6c72fb16691603c18e0e",
+    ),
+    (
+        "603deb1015ca71be2b73aef0857d77811f352c073b6108d72d9810a30914dff4",
+        "f3eed1bdb5d2a03c064b5a7e3db181f8591ccb10d410ed26dc5ba74a31362870\
+         b6ed21b99ca6f4f9f153e7b1beafed1d23304b7a39f9f3ff067d8d8f9e24ecc7",
+    ),
+];
+
+/// One key under any of the three key types, so a test can run over all
+/// key lengths.
+enum AnyAes {
+    K128(Aes128),
+    K192(Aes192),
+    K256(Aes256),
+}
+
+impl AnyAes {
+    fn new(key: &[u8], cpu: CpuFeatures) -> AnyAes {
+        match key.len() {
+            16 => AnyAes::K128(Aes128::new(key.try_into().unwrap(), cpu)),
+            24 => AnyAes::K192(Aes192::new(key.try_into().unwrap(), cpu)),
+            32 => AnyAes::K256(Aes256::new(key.try_into().unwrap(), cpu)),
+            n => panic!("key length {n}"),
+        }
+    }
+}
+
+macro_rules! any {
+    ($self:expr, $k:ident => $body:expr) => {
+        match $self {
+            AnyAes::K128($k) => $body,
+            AnyAes::K192($k) => $body,
+            AnyAes::K256($k) => $body,
+        }
+    };
+}
+
+impl AnyAes {
+    fn is_hardware(&self) -> bool {
+        any!(self, k => k.is_hardware())
+    }
+    fn encrypt_block(&self, b: &mut [u8; BLOCK_LEN]) {
+        any!(self, k => k.encrypt_block(b));
+    }
+    fn decrypt_block(&self, b: &mut [u8; BLOCK_LEN]) {
+        any!(self, k => k.decrypt_block(b));
+    }
+    fn encrypt_blocks(&self, b: &mut [[u8; BLOCK_LEN]]) {
+        any!(self, k => k.encrypt_blocks(b));
+    }
+    fn decrypt_blocks(&self, b: &mut [[u8; BLOCK_LEN]]) {
+        any!(self, k => k.decrypt_blocks(b));
+    }
+}
+
+fn blocks_of(hex_text: &str) -> Vec<[u8; BLOCK_LEN]> {
+    let bytes = unhex(hex_text);
+    let (blocks, rest) = bytes.as_chunks::<BLOCK_LEN>();
+    assert!(rest.is_empty());
+    blocks.to_vec()
+}
+
+/// The engines to test.
+fn engines(key: &[u8]) -> Vec<(&'static str, AnyAes)> {
+    let v = vec![("portable", AnyAes::new(key, CpuFeatures::portable()))];
+    assert!(!v[0].1.is_hardware());
+    v
+}
+
+#[test]
+fn known_answers_in_both_directions() {
+    let mut ran = Vec::new();
+    for (key, plain, cipher) in FIPS197
+        .iter()
+        .map(|&(k, c)| (k, PLAIN, c))
+        .chain(SP800_38A.iter().map(|&(k, c)| (k, SP800_38A_PLAIN, c)))
+    {
+        let (plain, cipher) = (blocks_of(plain), blocks_of(cipher));
+        for (name, aes) in engines(&unhex(key)) {
+            let mut b = plain.clone();
+            aes.encrypt_blocks(&mut b);
+            assert_eq!(b, cipher, "{name} encrypt_blocks, key {key}");
+            aes.decrypt_blocks(&mut b);
+            assert_eq!(b, plain, "{name} decrypt_blocks, key {key}");
+            for (p, c) in plain.iter().zip(&cipher) {
+                let mut one = *p;
+                aes.encrypt_block(&mut one);
+                assert_eq!(one, *c, "{name} encrypt_block, key {key}");
+                aes.decrypt_block(&mut one);
+                assert_eq!(one, *p, "{name} decrypt_block, key {key}");
+            }
+            ran.push(name);
+        }
+    }
+    std::println!(
+        "aes known answers: portable x{}, hardware x{}",
+        ran.iter().filter(|n| **n == "portable").count(),
+        ran.iter().filter(|n| **n == "hardware").count()
+    );
+}
+
+/// Every block count from none to nine: full groups of four, the one to
+/// three blocks left over, and nothing at all. The slice methods must
+/// agree with the single-block ones, the engines with each other, and
+/// decryption must give the input back.
+#[test]
+fn any_number_of_blocks_on_every_engine() {
+    let mut s = 0x243f_6a88_85a3_08d3u64;
+    let mut next = || {
+        s ^= s << 13;
+        s ^= s >> 7;
+        s ^= s << 17;
+        s
+    };
+    for key_len in [16, 24, 32] {
+        for _ in 0..40 {
+            let key: Vec<u8> = (0..key_len).map(|_| next() as u8).collect();
+            let engines = engines(&key);
+            for n in 0..=9 {
+                let plain: Vec<[u8; BLOCK_LEN]> = (0..n)
+                    .map(|_| core::array::from_fn(|_| next() as u8))
+                    .collect();
+                let mut want = plain.clone();
+                for b in &mut want {
+                    engines[0].1.encrypt_block(b);
+                }
+                for (name, aes) in &engines {
+                    let mut got = plain.clone();
+                    aes.encrypt_blocks(&mut got);
+                    assert_eq!(got, want, "{name} encrypts {n} blocks, {key_len}-byte key");
+                    let mut singly = got.clone();
+                    aes.decrypt_blocks(&mut got);
+                    assert_eq!(got, plain, "{name} decrypts {n} blocks, {key_len}-byte key");
+                    for b in &mut singly {
+                        aes.decrypt_block(b);
+                    }
+                    assert_eq!(singly, plain, "{name} decrypts singly, {key_len}-byte key");
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn debug_prints_the_type_name_only() {
+    let key = Aes128::new(&[0x77; 16], CpuFeatures::portable());
+    assert_eq!(std::format!("{key:?}"), "Aes128");
+    assert_eq!(std::format!("{:?}", key.clone()), "Aes128");
 }
