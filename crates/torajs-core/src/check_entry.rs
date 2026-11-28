@@ -145,7 +145,7 @@ fn check_round(
     let admitted = if crate::s0_admit::admit() {
         error_messages
     } else {
-        if !error_messages.is_empty() {
+        if crate::check_assign_target::refuses(&c, ast, &error_messages) {
             let missing = crate::check_assignable::class_crossing::missing_lines();
             return Err(Refused {
                 message: (error_messages.into_iter().chain(missing))

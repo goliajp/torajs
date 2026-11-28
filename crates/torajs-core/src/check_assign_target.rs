@@ -52,7 +52,7 @@ mod non_struct;
 mod setter;
 pub(crate) mod twin_field;
 pub(crate) use const_lifted::{is_const_lifted_field, reject_const_lifted_update};
-pub(crate) use guessed_field::guessed_field_request;
+pub(crate) use guessed_field::{guessed_field_request, refuses};
 pub(crate) use index_target::check_index;
 use non_struct::try_non_struct_receiver;
 pub(crate) use setter::setter_param;
@@ -136,7 +136,13 @@ pub(crate) fn check_member(
     {
         return Ok(field_ty);
     }
-    field_store::store_field(checker, ast, &obj_ty_nominal, (&field, field_ty), value)
+    field_store::store_field(
+        checker,
+        ast,
+        (eid, &obj_ty_nominal),
+        (&field, field_ty),
+        value,
+    )
 }
 
 /// Rotation 373 — the write mirror of the read side's class-instance

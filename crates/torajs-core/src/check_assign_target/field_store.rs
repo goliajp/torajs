@@ -8,12 +8,12 @@ use crate::check_assignable::is_assignable_to_resolved;
 use crate::check_stmt_let_decl_destr_lane::pick_ary_destr_lane;
 use crate::check_type_of_call_generic_ident::context::type_of_in;
 
-use super::twin_field;
+use super::{guessed_field, twin_field};
 
 pub(super) fn store_field(
     checker: &mut Checker,
     ast: &Ast,
-    obj_ty_nominal: &Type,
+    (eid, obj_ty_nominal): (ExprId, &Type),
     (field, field_ty): (&str, Type),
     value: ExprId,
 ) -> Result<Type, String> {
@@ -47,10 +47,18 @@ pub(super) fn store_field(
     {
         return Ok(field_ty);
     }
+    let asked = guessed_field::asks_field_type(
+        checker,
+        ast,
+        (eid, obj_ty_nominal),
+        (field, &field_ty),
+        (value, &value_ty),
+    );
     if !admitted {
-        return Err(format!(
-            "type mismatch assigning to `{field}`: field is {field_ty:?}, value is {value_ty:?}"
-        ));
+        return Err(guessed_field::refusal(asked, field, &field_ty, &value_ty));
+    }
+    if asked {
+        return Ok(field_ty);
     }
     crate::check_assignable::hidden_any::field_store(checker, ast, &field_ty, (value, &value_ty))?;
     crate::check::face_slots::record_field_assign(
