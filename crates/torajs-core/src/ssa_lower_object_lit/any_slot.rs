@@ -49,3 +49,15 @@ pub(super) fn box_heap_value(
         ctx.box_to_any(v)
     }
 }
+
+/// The slot a view member of the literal lands in: the declared one,
+/// else `any` where the checker typed the value `any` and a string
+/// otherwise. A view is never a member's layout: every reader of the
+/// literal reads a string member as a string.
+pub(super) fn view_slot(ctx: &LowerCtx<'_>, eid: ExprId, declared_field_ty: Option<Type>) -> Type {
+    match declared_field_ty {
+        Some(declared) => declared,
+        None if matches!(ctx.expr_types.get(&eid), Some(crate::check::Type::Any)) => Type::Any,
+        None => Type::Str,
+    }
+}
