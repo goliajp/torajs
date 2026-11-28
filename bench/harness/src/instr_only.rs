@@ -134,6 +134,8 @@ fn measure_all(
     bench_dir: &Path,
 ) -> Result<InstrReport> {
     let started_at = crate::report::now_iso8601();
+    let machine = crate::report::machine::Machine::probe();
+    let tr_sha256 = crate::report::machine::file_sha256(Path::new(&tr));
     let t0 = Instant::now();
     let mut rows: Vec<Row> = Vec::with_capacity(cases.len() * 2);
     for c in cases {
@@ -141,13 +143,14 @@ fn measure_all(
     }
     let total_s = t0.elapsed().as_secs_f64();
     row::fill_work(&mut rows);
-    let base = crate::report::Report::new(bench_dir, a.head_sha.as_deref())?;
     Ok(InstrReport {
         mode: "instr-only",
         started_at,
-        host: base.host,
-        git_sha: base.git_sha,
+        host: crate::report::host(),
+        machine,
+        git_sha: crate::report::git_sha(bench_dir, a.head_sha.as_deref()),
         tr,
+        tr_sha256,
         aslr: "off",
         fixed_entropy: true,
         reused_artifacts: a.no_build,
@@ -161,7 +164,7 @@ fn measure_all(
     })
 }
 
-fn finish(report: InstrReport, a: &Args, bench_dir: &Path) -> Result<bool> {
+fn finish(mut report: InstrReport, a: &Args, bench_dir: &Path) -> Result<bool> {
     let mut ok = true;
     for r in &report.rows {
         let mark = match r.status {
@@ -190,6 +193,7 @@ fn finish(report: InstrReport, a: &Args, bench_dir: &Path) -> Result<bool> {
         w.total_s, w.build_s, w.run_s
     );
     if !a.no_save {
+        report.machine.end();
         let path = match &a.out {
             Some(p) => p.clone(),
             None => default_out(

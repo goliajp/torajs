@@ -200,7 +200,11 @@ impl Load {
 pub(crate) struct PairReport {
     pub mode: String,
     pub started_at: String,
+    /// `hostname`, kept for readers that predate `machine`
     pub host: String,
+    /// absent in files written before it existed
+    #[serde(default)]
+    pub machine: crate::report::machine::Machine,
     pub git_sha: Option<String>,
     pub meta: Meta,
     /// measured passes per side, the discarded first one not counted

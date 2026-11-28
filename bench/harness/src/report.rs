@@ -6,10 +6,14 @@ use std::process::Command;
 pub use crate::aggregate::aggregate;
 use crate::bench::{RunOutcome, Status};
 
+pub(crate) mod machine;
+
 #[derive(Debug, Serialize)]
 pub struct Report {
     pub started_at: String,
+    /// `hostname`, kept for readers that predate `machine`
     pub host: String,
+    pub machine: machine::Machine,
     pub git_sha: Option<String>,
     /// hardev bench B1b — how many full passes were aggregated into
     /// each row. 1 = single pass (`run_stddev_ms` is the within-pass
@@ -44,6 +48,7 @@ pub struct Report {
 pub struct Toolchain {
     /// `target/release/tr`, which carries the runtime image inside it
     pub tr_bytes: Option<u64>,
+    pub tr_sha256: Option<String>,
     /// each `libtorajs_*.a` of the production cross-target build: the
     /// archives the embedded runtime image is made from
     pub runtime_archives_bytes: std::collections::BTreeMap<String, u64>,
@@ -63,8 +68,10 @@ impl Toolchain {
                 lib.then(|| Some((name, size(&e.path())?)))?
             })
             .collect();
+        let tr = workspace.join("target/release/tr");
         Self {
-            tr_bytes: size(&workspace.join("target/release/tr")),
+            tr_bytes: size(&tr),
+            tr_sha256: machine::file_sha256(&tr),
             runtime_archives_bytes,
         }
     }
@@ -97,7 +104,8 @@ impl Report {
     pub fn new(bench_dir: &Path, head_sha: Option<&str>) -> Result<Self> {
         Ok(Self {
             started_at: now_iso8601(),
-            host: hostname(),
+            host: host(),
+            machine: machine::Machine::probe(),
             git_sha: git_sha(bench_dir, head_sha),
             runs: 1,
             pass_order_seed: 0,
@@ -163,7 +171,8 @@ impl Report {
         println!();
     }
 
-    pub fn write_json(&self, results_dir: &Path) -> Result<PathBuf> {
+    pub fn write_json(&mut self, results_dir: &Path) -> Result<PathBuf> {
+        self.machine.end();
         std::fs::create_dir_all(results_dir)
             .with_context(|| format!("creating {}", results_dir.display()))?;
         let date = self.started_at.split('T').next().unwrap_or("undated");
@@ -225,18 +234,8 @@ pub(crate) fn now_iso8601() -> String {
         .unwrap_or_else(|| "unknown".into())
 }
 
-fn hostname() -> String {
-    Command::new("hostname")
-        .output()
-        .ok()
-        .and_then(|o| {
-            if o.status.success() {
-                Some(String::from_utf8_lossy(&o.stdout).trim().to_string())
-            } else {
-                None
-            }
-        })
-        .unwrap_or_else(|| "unknown".into())
+pub(crate) fn host() -> String {
+    machine::hostname().unwrap_or_else(|| "unknown".into())
 }
 
 /// What produced the binaries this run timed.
@@ -254,7 +253,7 @@ fn hostname() -> String {
 /// value wins, and otherwise a dirty tree is stamped `<sha>-dirty` —
 /// HEAD does not name this source, and saying so is better than a
 /// plausible commit id.
-fn git_sha(bench_dir: &Path, override_sha: Option<&str>) -> Option<String> {
+pub(crate) fn git_sha(bench_dir: &Path, override_sha: Option<&str>) -> Option<String> {
     if let Some(s) = override_sha {
         return Some(s.to_string());
     }

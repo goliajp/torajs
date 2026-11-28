@@ -97,6 +97,7 @@ pub(crate) fn run(bench_dir: &Path, a: &Args) -> Result<bool> {
     let _ = std::fs::remove_dir_all(&work);
     let mut report = report?;
     report.analysis = Some(analysis::analyse(&report.rows));
+    report.machine.end();
     super::pair_out::finish(&report, a, bench_dir)
 }
 
@@ -109,6 +110,7 @@ fn measure_all(
     a: &Args,
 ) -> Result<PairReport> {
     let started_at = crate::report::now_iso8601();
+    let machine = crate::report::machine::Machine::probe();
     let meta = meta::probe(ENV_NOTE)?;
     let t0 = Instant::now();
     let slots = slot_names(a.swap_slots);
@@ -123,12 +125,12 @@ fn measure_all(
         load1.sample();
     }
     settle(&mut rows);
-    let base = crate::report::Report::new(bench_dir, a.head_sha.as_deref())?;
     Ok(PairReport {
         mode: "instr-only-pair".into(),
         started_at,
-        host: base.host,
-        git_sha: base.git_sha,
+        host: crate::report::host(),
+        machine,
+        git_sha: crate::report::git_sha(bench_dir, a.head_sha.as_deref()),
         meta,
         passes: a.passes,
         tr: a.sides.iter().map(|s| s.tr.as_deref().map(lossy)).collect(),
