@@ -120,6 +120,8 @@ mod poly1305;
 pub mod rand;
 pub mod rsa;
 pub mod sha2;
+#[cfg(all(test, target_arch = "aarch64"))]
+mod stack_probe;
 #[cfg(test)]
 mod testutil;
 pub mod x25519;
