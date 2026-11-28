@@ -20,6 +20,9 @@ pub(in crate::ast) struct PromiseTables<'a> {
     pub scopes: &'a AnnScopes,
     pub fn_ret_anns: &'a HashMap<String, Option<String>>,
     pub bindings: &'a SoleBindings<'a>,
+    /// the callee table, which says what declaration a handler name
+    /// reads; without it only a name the program binds once does
+    pub sigs: Option<&'a crate::ast::infer_closure_params_helpers::CalleeSigs>,
     /// how deep the reading of initializers and returns has gone; a
     /// binding whose initializer reads itself stops it
     depth: Cell<u32>,
@@ -38,6 +41,7 @@ impl<'a> PromiseTables<'a> {
             scopes,
             fn_ret_anns,
             bindings,
+            sigs: None,
             depth: Cell::new(0),
         }
     }

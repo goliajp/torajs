@@ -113,7 +113,7 @@ enum Leg {
 /// (`never`).
 fn handler_ret_ann(
     ast: &Ast,
-    (call, cb): (ExprId, ExprId),
+    (_, cb): (ExprId, ExprId),
     leg: Leg,
     src: impl FnOnce() -> Option<String>,
     t: &PromiseTables<'_>,
@@ -124,8 +124,9 @@ fn handler_ret_ann(
         Expr::Ident(n) if n.starts_with("__closure_") => n.clone(),
         Expr::Null => return pass_through(leg, src),
         Expr::Ident(n) if n == "undefined" => return pass_through(leg, src),
-        // a binding of the name shadows the top-level function
-        Expr::Ident(n) if !t.scopes.at(ast, call).contains_key(n) => {
+        // only the function declaration the name reads; a binding of
+        // the name elsewhere is not it
+        Expr::Ident(n) if reads_fn_decl(ast, cb, n, t) => {
             if typed_lane_handler(ast, n) && src().is_some_and(|s| kw::is_any(&s)) {
                 return Some(kw::any());
             }
@@ -154,6 +155,16 @@ fn handler_ret_ann(
         Leg::Reject => kw::any(),
     };
     sniff_body_with_param_seed(ast, &fn_name, &seed)
+}
+
+/// Does the handler `cb`, reading `n`, name the program's function
+/// declaration of that name?
+fn reads_fn_decl(ast: &Ast, cb: ExprId, n: &str, t: &PromiseTables<'_>) -> bool {
+    match t.sigs {
+        Some(sigs) => sigs.reads_fn_decl(ast, cb, n, t.bindings),
+        // a name bound once is that declaration wherever it is read
+        None => t.bindings.count(n) == 1 && t.fn_ret_anns.contains_key(n),
+    }
 }
 
 fn pass_through(leg: Leg, src: impl FnOnce() -> Option<String>) -> Option<String> {
