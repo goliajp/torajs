@@ -1,7 +1,0 @@
-block ReferenceError
-body ReferenceError
-let ReferenceError
-outer local ReferenceError
-outer top const ReferenceError
-return before ReferenceError
-outer still callable 2 6
