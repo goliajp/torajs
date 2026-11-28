@@ -14,10 +14,10 @@
 //! drops it after; the throw edges of the later arguments and of the
 //! call release it too.
 //!
-//! Only class instances, strings, arrays, Maps and Sets handed to a
-//! user function (or to a loop that runs a user callback over them,
-//! whose `any` elements are held as well) are held: the runtime entries a direct call can reach do not run
-//! user code.
+//! Every counted value is held, whatever its type ([`holds_cell`]),
+//! when it is handed to a user function or to a loop that runs a user
+//! callback over it: the runtime entries a direct call can reach do
+//! not run user code.
 //!
 //! Most holds are needless: nothing that runs while the call holds the
 //! value releases one that could reference the cell. Each piece of a
@@ -38,6 +38,14 @@ pub(crate) struct Holds(Vec<(Operand, Type, usize, usize)>);
 /// True when `callee` is a function the program defines.
 pub(crate) fn user_callee(ctx: &LowerCtx<'_>, callee: FuncId) -> bool {
     ctx.fn_sig_ids.contains_key(&callee)
+}
+
+/// True when a value of type `ty` is a cell a call holds a reference
+/// on: every type that is not copied (an `any` box may point at any
+/// cell). A substring view takes no stake of its own, and a vector
+/// never lives across a call.
+fn holds_cell(ty: Type) -> bool {
+    !ty.is_copy() && !matches!(ty, Type::Substr | Type::Vec(_))
 }
 
 /// True when `eid` reads a place a callee can overwrite and its lowered
@@ -95,32 +103,22 @@ pub(crate) fn emit_drop(ctx: &mut LowerCtx<'_>, hold: usize, op: Operand, ty: Ty
 }
 
 impl Holds {
-    /// Takes a reference on `op`, the lowered `eid`, when it is an
-    /// `Obj`, a `Str`, an `Arr`, a `Map` or a `Set` borrowed out of a
-    /// place.
+    /// Takes a reference on `op`, the lowered `eid`, when it is a
+    /// counted value borrowed out of a place.
     pub(crate) fn take(&mut self, ctx: &mut LowerCtx<'_>, eid: ExprId, op: Operand) {
         let ty = ctx.operand_ty(&op);
-        let cell = matches!(
-            ty,
-            Type::Obj(_) | Type::Str | Type::Arr(_) | Type::Map | Type::Set
-        );
-        if !cell || !place_read(ctx, eid) {
-            return;
+        if holds_cell(ty) && place_read(ctx, eid) {
+            self.take_cell(ctx, op, ty);
         }
-        self.take_cell(ctx, op, ty);
     }
 
     /// Takes a reference on an element a walk hands its callback, a
     /// borrow of the source's slot: the callback may shorten the
     /// source or overwrite the slot, which drops the element while the
-    /// callback still reads its parameter. An `Any` element is held
-    /// too: its box may point at any cell.
+    /// callback still reads its parameter.
     pub(crate) fn take_elem(&mut self, ctx: &mut LowerCtx<'_>, op: Operand) {
         let ty = ctx.operand_ty(&op);
-        if matches!(
-            ty,
-            Type::Obj(_) | Type::Str | Type::Arr(_) | Type::Map | Type::Set | Type::Any
-        ) {
+        if holds_cell(ty) {
             self.take_cell(ctx, op, ty);
         }
     }
