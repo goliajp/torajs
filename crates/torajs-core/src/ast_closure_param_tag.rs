@@ -49,6 +49,7 @@
 //!    the residue.
 
 mod children;
+pub(crate) mod decl_table;
 pub(crate) mod defaults;
 pub(crate) mod fn_repr;
 mod join_arms;

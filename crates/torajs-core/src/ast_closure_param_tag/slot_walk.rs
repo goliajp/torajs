@@ -1,15 +1,18 @@
 //! The scope walk behind
-//! [`crate::ast_closure_param_tag::slot_bind::slot_bound_reads`]: block,
-//! function and capture scopes, each frame naming its bindings and
-//! what each holds.
+//! [`crate::ast_closure_param_tag::slot_bind::resolve`]: block,
+//! function and capture scopes over a shared top-level frame, each
+//! frame naming the declaration each of its names binds.
 
 use crate::ast::desugar_async_sm_walk::visit_expr_children;
 use crate::ast::{Ast, Expr, ExprId, Param, Stmt};
-use crate::ast_closure_param_tag::slot_bind::bound_of;
-use std::collections::{HashMap, HashSet};
+use crate::ast_closure_param_tag::decl_table::{
+    DeclId, DeclKind, Frame, Scopes, Site, UNRESOLVED, declare, declare_block,
+};
+use crate::ast_closure_param_tag::slot_bind::param_bound;
+use std::collections::HashMap;
 
 /// What a binding holds, as far as the reads resolving to it care.
-#[derive(Clone, Copy, Default, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Clone, Copy, Default, PartialEq, Eq, PartialOrd, Ord, Debug)]
 pub(crate) enum Bound {
     #[default]
     Other,
@@ -20,24 +23,17 @@ pub(crate) enum Bound {
     SlotRead,
 }
 
-pub(crate) type Frame = HashMap<String, Bound>;
-
-/// Adds `name` to `frame`; of two declarations of one name, the one
-/// holding more wins.
-pub(crate) fn declare(frame: &mut Frame, name: &str, b: Bound) {
-    let e = frame.entry(name.to_string()).or_default();
-    *e = (*e).max(b);
-}
-
 pub(crate) struct Walk<'a> {
     pub(crate) ast: &'a Ast,
+    /// the top level's bindings, under every body
+    pub(crate) top: Frame,
     /// innermost last
     pub(crate) frames: Vec<Frame>,
-    pub(crate) reads: HashSet<ExprId>,
+    pub(crate) scopes: Scopes,
     pub(crate) inherited: HashMap<String, Frame>,
     /// the declarations lifted out of a closure, with their params:
-    /// each body sees its defining scope only through its captures,
-    /// not through the top level it is placed in
+    /// each body sees its defining scope only through its captures
+    /// and the top level
     pub(crate) lifted: &'a HashMap<&'a str, &'a [Param]>,
     /// the nested declarations lifted to the top level, with their
     /// params: a default each keeps is pasted into its calls, which sit
@@ -46,20 +42,23 @@ pub(crate) struct Walk<'a> {
 }
 
 impl Walk<'_> {
-    fn bound(&self, n: &str) -> Bound {
+    fn lookup(&self, n: &str) -> Option<DeclId> {
         let found = self.frames.iter().rev().find_map(|f| f.get(n));
-        found.copied().unwrap_or_default()
+        found.or_else(|| self.top.get(n)).copied()
     }
 
-    /// The names in scope that resolve to anything but `Other`.
-    fn held<'n>(&self, names: impl Iterator<Item = &'n String>) -> Frame {
-        let held = names.map(|n| (n.clone(), self.bound(n)));
-        held.filter(|(_, b)| *b != Bound::Other).collect()
+    fn bound(&self, n: &str) -> Bound {
+        match self.lookup(n) {
+            Some(d) if d != UNRESOLVED => self.scopes.decl(d).bound,
+            _ => Bound::default(),
+        }
     }
 
     fn inherit(&mut self, f: &str, names: Frame) {
-        let into = self.inherited.entry(f.to_string()).or_default();
-        names.iter().for_each(|(n, b)| declare(into, n, *b));
+        self.inherited
+            .entry(f.to_string())
+            .or_default()
+            .extend(names);
     }
 
     pub(crate) fn block(&mut self, stmts: &[Stmt]) {
@@ -71,26 +70,7 @@ impl Walk<'_> {
     /// throughout; `rest` runs inside it after them.
     fn scope(&mut self, stmts: &[&Stmt], rest: impl FnOnce(&mut Self)) {
         let mut frame = Frame::new();
-        let mut decls: Vec<&Stmt> = stmts.to_vec();
-        while let Some(s) = decls.pop() {
-            match s {
-                Stmt::Multi(inner) => decls.extend(inner),
-                Stmt::ExportDecl { inner: Some(i), .. } => decls.push(i),
-                Stmt::LetDecl {
-                    name,
-                    init,
-                    type_ann,
-                    is_var: false,
-                    ..
-                } => {
-                    declare(&mut frame, name, bound_of(self.ast, type_ann, *init));
-                }
-                Stmt::UsingDecl { name, .. } | Stmt::FnDecl { name, .. } => {
-                    frame.entry(name.clone()).or_default();
-                }
-                _ => {}
-            }
-        }
+        declare_block(self.ast, &mut self.scopes.table, &mut frame, stmts);
         self.frames.push(frame);
         for s in stmts {
             self.stmt(s);
@@ -99,21 +79,17 @@ impl Walk<'_> {
         self.frames.pop();
     }
 
-    /// A scope binding only `names`, none of them holding a cell.
-    fn scoped(&mut self, names: &[&String], f: impl FnOnce(&mut Self)) {
-        let frame = names.iter().map(|n| (n.to_string(), Bound::Other));
-        self.frames.push(frame.collect());
-        f(self);
-        self.frames.pop();
-    }
-
-    /// The scope of a for-of body: an element of an iterable of fn
-    /// values is a closure cell, so is the binding it initializes.
-    fn for_of(&mut self, var: &str, ann: Option<&str>, src: &str, f: impl FnOnce(&mut Self)) {
-        let elem = self.bound(src) == Bound::FnElems
-            && ann.is_none_or(crate::ast_collect_fn_closure_init::is_fn_slot_ann);
-        let b = if elem { Bound::SlotRead } else { Bound::Other };
-        let frame = [(var.to_string(), b)].into_iter().collect();
+    /// A scope binding each name to its declaration.
+    fn scoped(&mut self, names: &[(&String, Site, DeclKind, Bound)], f: impl FnOnce(&mut Self)) {
+        let mut frame = Frame::new();
+        for (n, site, kind, b) in names {
+            declare(
+                &mut self.scopes.table,
+                &mut frame,
+                n,
+                (site.clone(), kind.clone(), *b),
+            );
+        }
         self.frames.push(frame);
         f(self);
         self.frames.pop();
@@ -135,7 +111,8 @@ impl Walk<'_> {
         }
     }
 
-    fn stmt(&mut self, s: &Stmt) {
+    pub(crate) fn stmt(&mut self, s: &Stmt) {
+        let other = |n, site| (n, site, DeclKind::Other, Bound::Other);
         match s {
             Stmt::Expr(e) | Stmt::Throw(e) | Stmt::Yield(e) | Stmt::Return(Some(e)) => {
                 self.expr(*e)
@@ -185,11 +162,10 @@ impl Walk<'_> {
                 parent,
                 sep,
                 body,
-                ..
             } => {
                 self.expr(*parent);
                 self.expr(*sep);
-                self.scoped(&[var_name], |w| w.sub(body));
+                self.scoped(&[other(var_name, Site::Bind(*sep, 2))], |w| w.sub(body));
             }
             Stmt::ForOf {
                 var_name,
@@ -204,9 +180,19 @@ impl Walk<'_> {
                 if let Some(o) = forin_obj {
                     self.expr(*o);
                 }
-                self.scoped(&[src_ident, i_ident], |w| w.expr(*elem_expr));
-                let ann = var_type_ann.as_deref();
-                self.for_of(var_name, ann, src_ident, |w| w.sub(body));
+                let heads = [
+                    other(src_ident, Site::Bind(*elem_expr, 0)),
+                    other(i_ident, Site::Bind(*elem_expr, 1)),
+                ];
+                self.scoped(&heads, |w| w.expr(*elem_expr));
+                // an element of an iterable of fn values is a closure
+                // cell, so is the binding it initializes
+                let elem = self.bound(src_ident) == Bound::FnElems
+                    && (var_type_ann.as_deref())
+                        .is_none_or(crate::ast_collect_fn_closure_init::is_fn_slot_ann);
+                let b = if elem { Bound::SlotRead } else { Bound::Other };
+                let var = (var_name, Site::Bind(*elem_expr, 3), DeclKind::Other, b);
+                self.scoped(&[var], |w| w.sub(body));
             }
             Stmt::Labeled { body, .. } => self.sub(body),
             Stmt::Try {
@@ -217,7 +203,8 @@ impl Walk<'_> {
                 ..
             } => {
                 self.block(body);
-                let cp: Vec<&String> = catch_param.iter().collect();
+                let site = || Site::Catch(catch_body.as_ptr() as usize);
+                let cp: Vec<_> = catch_param.iter().map(|n| other(n, site())).collect();
                 self.scoped(&cp, |w| w.block(catch_body));
                 if let Some(f) = finally_body {
                     self.block(f);
@@ -226,8 +213,9 @@ impl Walk<'_> {
             Stmt::Block(b) => self.block(b),
             Stmt::Multi(b) => b.iter().for_each(|s| self.stmt(s)),
             Stmt::FnDecl { name, .. } if !self.lifted.contains_key(name.as_str()) => {
-                let all: Vec<&String> = self.frames.iter().flat_map(|f| f.keys()).collect();
-                let seen = self.held(all.into_iter());
+                // the top level is under every body already
+                let seen = self.frames.iter().flatten().map(|(n, d)| (n.clone(), *d));
+                let seen: Frame = seen.collect();
                 self.inherit(name, seen);
             }
             Stmt::ExportDecl {
@@ -255,8 +243,9 @@ impl Walk<'_> {
 
     fn expr(&mut self, e: ExprId) {
         match self.ast.get_expr(e) {
-            Expr::Ident(n) if self.bound(n) == Bound::SlotRead => {
-                self.reads.insert(e);
+            Expr::Ident(n) => {
+                let d = self.lookup(n).unwrap_or(UNRESOLVED);
+                self.scopes.note(e, d);
             }
             Expr::Call { callee, .. } => {
                 if let Expr::Ident(f) = self.ast.get_expr(*callee)
@@ -266,12 +255,23 @@ impl Walk<'_> {
                 }
             }
             Expr::Closure { fn_name, captures } => {
-                let caught = self.held(captures.iter());
+                // a capture the defining scope does not resolve stays
+                // unresolved in the body, not the top level's
+                let caught = captures
+                    .iter()
+                    .map(|n| (n.clone(), self.lookup(n).unwrap_or(UNRESOLVED)));
+                let caught = caught.collect();
                 self.inherit(fn_name, caught);
                 // a default the closure kept reads names where the closure
                 // is written; they need not be among its captures
                 let params = self.lifted.get(fn_name.as_str()).copied().unwrap_or(&[]);
-                let names: Vec<&String> = params.iter().map(|p| &p.name).collect();
+                let names: Vec<_> = (params.iter().enumerate())
+                    .map(|(i, p)| {
+                        let site = Site::Param(fn_name.clone(), i);
+                        let kind = DeclKind::Param(fn_name.clone(), i);
+                        (&p.name, site, kind, param_bound(p))
+                    })
+                    .collect();
                 self.scoped(&names, |w| w.defaults(params));
             }
             _ => {}
