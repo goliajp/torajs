@@ -43,15 +43,16 @@
 use crate::ast::{Ast, Expr, ExprId, PropKey};
 use crate::check::{Checker, Type, resolve_class_ref};
 use crate::check_assignable::is_assignable_to_resolved;
-use crate::check_stmt_let_decl_destr_lane::pick_ary_destr_lane;
-use crate::check_type_of_call_generic_ident::context::type_of_in;
 
 mod const_lifted;
+mod field_store;
 mod index_target;
+mod non_struct;
 mod setter;
 pub(crate) mod twin_field;
 pub(crate) use const_lifted::{is_const_lifted_field, reject_const_lifted_update};
 pub(crate) use index_target::check_index;
+use non_struct::try_non_struct_receiver;
 pub(crate) use setter::setter_param;
 use setter::{try_accessor_setter, try_objlit_setter};
 
@@ -133,176 +134,7 @@ pub(crate) fn check_member(
     {
         return Ok(field_ty);
     }
-    twin_field::bind_twin_call(checker, ast, &field_ty, value);
-    let value_ty = type_of_in(checker, ast, value, &field_ty)?;
-    let value_ty =
-        crate::check_assignable::in_declared_order(checker, ast, &field_ty, value, value_ty);
-    // Field-store face of the destructuring lane choice: a generator
-    // lift turns a destructure group temp's
-    // `LetDecl` into `this.<temp> = init` before check runs, so the
-    // iterator-lane verdict has to be asked here too: a non-indexable
-    // source (a custom iterable behind `any`, a Set, a generator)
-    // must be STEPPED per §13.15.5.3, not indexed. Recording is the
-    // whole job — the lifted field is already `any`, and the lowerer's
-    // field-store walk boxes the stepped Array<Any> into it.
-    let _ = pick_ary_destr_lane(checker, ast, None, value, &value_ty);
-    let admitted = crate::check_assignable::class_crossing::literal_scope(
-        ast,
-        crate::check_assignable::lit_pin::LitSite::AssignField,
-        (value, &value_ty),
-        || field_admits(checker, &field_ty, &value_ty),
-    );
-    if (!admitted || value_ty == Type::Any)
-        && twin_field::asks_twin_field(
-            checker,
-            ast,
-            &obj_ty_nominal,
-            (&field, &field_ty),
-            (value, &value_ty),
-        )
-    {
-        return Ok(field_ty);
-    }
-    if !admitted {
-        return Err(format!(
-            "type mismatch assigning to `{field}`: field is {field_ty:?}, value is {value_ty:?}"
-        ));
-    }
-    crate::check_assignable::hidden_any::field_store(checker, ast, &field_ty, (value, &value_ty))?;
-    crate::check::face_slots::record_field_assign(
-        checker,
-        ast,
-        &obj_ty_nominal,
-        (&field, &field_ty),
-        (value, &value_ty),
-    );
-    Ok(field_ty)
-}
-
-/// The receivers whose member write never reaches a struct field:
-/// dynamic objects, namespaces, the patched `Promise` statics,
-/// `RegExp.lastIndex`, global expandos and bracket-spelled keys on object
-/// cells. `None` leaves the write to the struct path.
-fn try_non_struct_receiver(
-    checker: &mut Checker,
-    ast: &Ast,
-    (obj, obj_ty): (ExprId, &Type),
-    field: &str,
-    value: ExprId,
-    bracket_spelled: bool,
-) -> Result<Option<Type>, String> {
-    // Chunk 566 — member assignment does NOT consume the rhs:
-    // ssa_lower's member-store lanes now share (slot/bucket +1,
-    // source keeps its stake), mirroring the chunk-564 assign-ident
-    // contract. The historical consume both leaked the source's
-    // stake (props lanes) and loudly rejected legal alias-rhs
-    // writes.
-    if matches!(*obj_ty, Type::Any | Type::Function(..) | Type::Array(_)) {
-        checker.check_dict_write(ast, obj, Some(field), value)?;
-        crate::check_stmt_let_decl::held_any::face_class::check_store(
-            checker, ast, obj, field, value,
-        )?;
-        return Ok(Some(Type::Any));
-    }
-    // A namespace with a runtime singleton (RFC 20260801
-    // ns-object-value) is a REAL dynobj — `Math.length = 1` is an
-    // ordinary expando write on it, so the store rides the any
-    // lanes like every other dynobj write. Namespaces without a
-    // minted singleton keep the loud reject (admitting them would
-    // only move the same failure into the lowerer).
-    if matches!(*obj_ty, Type::Object("Math" | "JSON" | "Reflect")) {
-        let _ = checker.type_of(ast, value)?;
-        return Ok(Some(Type::Any));
-    }
-    // §27.2.4 static-slot patch (rotation 448) — `Promise.resolve =
-    // fn` / `Promise.reject = fn` rides the any lanes into the
-    // interned ctor cell's expando dict, the one store the static
-    // call sites' patch consult reads back
-    // (`ssa_lower_call_promise_resolve`). Only the two CONSULTED
-    // names are admitted: an accepted write nobody reads back is a
-    // silent-wrong faucet (`Promise.all = fn` would still run the
-    // builtin), so every other name keeps the loud reject.
-    if matches!(*obj_ty, Type::Object("Promise")) && matches!(field, "resolve" | "reject") {
-        let _ = checker.type_of(ast, value)?;
-        return Ok(Some(Type::Any));
-    }
-    if matches!(*obj_ty, Type::RegExp) && field == "lastIndex" {
-        let value_ty = checker.type_of(ast, value)?;
-        if !matches!(value_ty, Type::Number) {
-            return Err(format!(
-                "type mismatch assigning to `RegExp.lastIndex`: expected number, got {value_ty:?}"
-            ));
-        }
-        return Ok(Some(Type::Number));
-    }
-    // EXPANDO on an ECMAScript global object (`Array.myproperty = 1`)
-    // → Any: ordinary extensible objects, so the write lands in the
-    // singleton's own-entry dict and the matching read comes back out
-    // of it via the any-member lane. Restricted to names tr does NOT
-    // model, for the same reason the Promise arm above admits exactly
-    // two — see `check_type_of_member_global_miss`.
-    if crate::check_type_of_member_global_miss::expando_write_admitted(obj_ty, field) {
-        let _ = checker.type_of(ast, value)?;
-        return Ok(Some(Type::Any));
-    }
-    // A BRACKET-SPELLED literal key on an OBJECT receiver
-    // (`m["a"] = 9`) — see `Ast::index_spelled_props`. §10.1.9.2
-    // OrdinarySet puts it in that cell's own bag, which the
-    // member-store ladder's catch-all arm has done for every one of
-    // these shapes since rotation 527's write-side twin: the same key
-    // spelled dynamically (`m[kd] = 9`) has landed there all along,
-    // and so has the `any` spelling. Only the literal was refused,
-    // and only by the line below.
-    //
-    // The list is exactly the shapes whose `any` spelling already
-    // stores — asked one by one rather than assumed from the read
-    // side's. WeakMap / WeakSet / WeakRef are NOT here: the kernel
-    // answers `(wm as any)["z"] = 9` with a TypeError too, so
-    // admitting them would only move the compile error to run time,
-    // which is what rotation 608 did on the read side. They sit on
-    // the same kernel boundary as `m[0] = 9`, and are registered
-    // there rather than admitted here.
-    //
-    // PRIMITIVE receivers stay out for a different reason. `s["a"]
-    // = 9` is a strict-mode TypeError in every engine; answering it
-    // with a silent success into a Str's bag would trade a
-    // compile-time refusal for a wrong answer at run time, which the
-    // design principles rank strictly worse than the refusal. A
-    // DOT-spelled write stays out too — `m.a = 9` is an error in TS,
-    // and that is the posture the read half keeps as well.
-    if bracket_spelled
-        && matches!(
-            obj_ty,
-            Type::Map(..)
-                | Type::Set
-                | Type::MapIter(..)
-                | Type::ArrIter
-                | Type::RegExp
-                | Type::Date
-        )
-    {
-        let _ = checker.type_of(ast, value)?;
-        return Ok(Some(Type::Any));
-    }
-    Ok(None)
-}
-
-/// Whether a field typed `field_ty` takes a value typed `value_ty`. A
-/// fn-typed field takes what a fn-typed binding takes: a `=> void`
-/// field holds a value-returning function, whose result its calls drop,
-/// and a function declaring more `any` or optional parameters than the
-/// field's type. A function field is a closure slot, so every value in
-/// it is entered with the call's argument count, and the parameters past
-/// it bind `undefined`; a value of another face joins the field census
-/// (`record_field_assign` below), as a binding's joins its own.
-fn field_admits(checker: &Checker, field_ty: &Type, value_ty: &Type) -> bool {
-    let tables = (
-        &checker.class_structs,
-        &checker.aliases,
-        &checker.generic_alias_decls,
-    );
-    is_assignable_to_resolved(field_ty, value_ty, tables.0, tables.1, tables.2)
-        || crate::check_assignable::fn_slot_admits(field_ty, value_ty, tables.0, tables.1, tables.2)
+    field_store::store_field(checker, ast, &obj_ty_nominal, (&field, field_ty), value)
 }
 
 /// Rotation 373 — the write mirror of the read side's class-instance
