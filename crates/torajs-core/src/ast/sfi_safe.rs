@@ -185,9 +185,13 @@ fn sfi_expr_x_safe(ast: &Ast, eid: ExprId, x_name: &str, shape: XShape<'_>) -> b
         | Expr::NewTarget
         | Expr::Regex { .. } => true,
         Expr::Array(els) => els.iter().all(|e| sfi_expr_x_safe(ast, *e, x_name, shape)),
-        Expr::ObjectLit { fields } => fields
-            .iter()
-            .all(|(_, e)| sfi_expr_x_safe(ast, *e, x_name, shape)),
+        // a runtime computed key lives beside the field it names, not in it
+        Expr::ObjectLit { fields } => fields.iter().all(|(_, e)| {
+            ast.objlit_computed_keys
+                .get(e)
+                .is_none_or(|k| sfi_expr_x_safe(ast, *k, x_name, shape))
+                && sfi_expr_x_safe(ast, *e, x_name, shape)
+        }),
         Expr::Spread { expr } => sfi_expr_x_safe(ast, *expr, x_name, shape),
         Expr::BinOp { op, left, right } => {
             if matches!(shape, XShape::ViewReads)
