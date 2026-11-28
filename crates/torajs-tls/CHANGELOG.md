@@ -9,49 +9,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [0.1.0] - 2026-11-28
 
-### Changed
-
-- `server::Connection::peer_signature_algorithms` (breaking) returns an
-  empty list unless `keep_peer_signature_algorithms` gave the
-  connection a store, and `server::MAX_PEER_SIGNATURE_ALGORITHMS` is
-  removed: a server connection no longer holds a fixed array of 64 code
-  points whether or not it asks for them.
-- `server::ServerConfig::certificate_chain` and `key` (breaking) are
-  replaced by `credentials`, which lists each chain and key as a
-  `server::Credential`. `ServerConfig::new` refuses with
-  `Error::InvalidConfig` an end-entity certificate whose key usage
-  extension does not allow `digitalSignature`, which a
-  `CertificateVerify` needs.
-- A client or server connection refuses a handshake message as soon as
-  its header comes when the handshake does not take its type at that
-  point, with `Error::UnexpectedMessage` (`unexpected_message`), rather
-  than once the message is whole or the receive buffer is full.
-- A received handshake message too long for the receive buffer ends the
-  connection with `Error::HandshakeMessageTooLarge`
-  (`illegal_parameter`) instead of `Error::BufferTooSmall`
-  (`internal_error`): as soon as its header comes when it is longer
-  than the buffer less one record's overhead, else when it does not fit
-  with the record that brings its rest. `Error::BufferTooSmall` remains
-  for a receive buffer too small for a record after the first bytes of
-  a message header.
-- The `Display` texts of `Error::Certificate`,
-  `Error::UnsupportedCertificate` and `Error::UnsupportedExtension` say
-  "peer" instead of "server", since a server reports them for a client.
-- `client::ServerCertVerifier::verify_server_cert` (breaking) returns
-  `Result<(), Rejection>` instead of `Result<(), torajs_x509::Error>`,
-  so that a verifier can refuse a chain for a reason of its own and name
-  the alert. An X.509 error converts with `?` or `From` and is reported
-  as before: `Error::Certificate` with the same alert.
-- The `Display` texts of `Error::InvalidConfig`,
-  `Error::IllegalParameter`, `Error::MissingExtension` and
-  `Error::ProtocolVersion` no longer say that the server sent the
-  message, since a server reports them too.
-- The `Display` texts of `Error::ProtocolVersion` and
-  `Error::UnsupportedCertificate` no longer name TLS 1.3, since a TLS 1.2
-  connection reports them too.
-- `AlertDescription::from(100)` is `AlertDescription::NoRenegotiation`,
-  where it was `AlertDescription::Unknown(100)`.
-
 ### Added
 
 - Client certificate authentication in the TLS 1.3 handshake.
@@ -78,7 +35,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   OpenSSL's `SSL_set_max_send_fragment` and Node's `setMaxSendFragment`
   set; the peer's `record_size_limit` lowers it further. A value outside
   that range is refused with `Error::InvalidConfig`. Without a call the
-  cap is 16384 and the bytes sent are as before.
+  cap is 16384.
 - `server::Connection::peer_signature_algorithms` and
   `keep_peer_signature_algorithms`: the code points of the client's
   `signature_algorithms`, in its order and including ones that have no
@@ -88,12 +45,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `server::ClientCheck::with_certificate_authorities` and
   `certificate_authorities`: the DER-encoded names a server's
   `CertificateRequest` lists in `certificate_authorities` (RFC 8446
-  §4.2.4), sent as given; none by default, which sends no extension and
-  leaves the request's bytes as before. A name that is empty, or names
+  §4.2.4), sent as given; none by default, which sends no
+  `certificate_authorities` extension. A name that is empty, or names
   that with the signature schemes would not fit the request's 65535-byte
   extension block, are refused with `Error::InvalidConfig`, which
-  `with_signature_schemes` now also returns for schemes that no longer
-  fit beside the names.
+  `with_signature_schemes` also returns for schemes that do not fit
+  beside the names.
 - `server::Credential` (`new`, `with_signing_schemes`, `chain`, `key`,
   `signing_schemes`): a certificate chain, the key of its end-entity
   certificate and the schemes the server signs its `CertificateVerify`
@@ -105,7 +62,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   that credential, and refuses the client with `handshake_failure` when
   none has one. `server::Connection::credential_index` tells which
   credential was chosen. A configuration made with `ServerConfig::new`
-  holds one credential and chooses as before.
+  holds one credential.
 - `Error::HandshakeMessageTooLarge`: a handshake message from the peer
   longer than the receive buffer takes.
 - `Rejection` (`with_alert`, `alert`, `certificate_error`, `From`
@@ -360,30 +317,47 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   warning `no_renegotiation` and goes on, never renegotiating, and
   answers the server's `close_notify` with its own at once, since TLS
   1.2 has no half-closed connection (RFC 5246 §7.2.1).
-
-### Changed
-
-- `client::SharedSecret::as_bytes` (breaking) returns `&[u8]` instead of
-  `&[u8; 32]`: a P-384 secret is 48 bytes. It is still a `const fn`.
+- `server::Connection::peer_signature_algorithms` returns an empty list
+  unless `keep_peer_signature_algorithms` gave the connection a store, so
+  a server connection holds no array of code points unless it asks for
+  them.
+- `server::ServerConfig::new` refuses with `Error::InvalidConfig` an
+  end-entity certificate whose key usage extension does not allow
+  `digitalSignature`, which a `CertificateVerify` needs.
+- A client or server connection refuses a handshake message as soon as
+  its header comes when the handshake does not take its type at that
+  point, with `Error::UnexpectedMessage` (`unexpected_message`).
+- A received handshake message too long for the receive buffer ends the
+  connection with `Error::HandshakeMessageTooLarge`
+  (`illegal_parameter`): as soon as its header comes when it is longer
+  than the buffer less one record's overhead, else when it does not fit
+  with the record that brings its rest. `Error::BufferTooSmall`
+  (`internal_error`) is for a receive buffer too small for a record
+  after the first bytes of a message header.
+- The `Display` texts of the errors a client and a server both report:
+  `Error::Certificate`, `Error::UnsupportedCertificate` and
+  `Error::UnsupportedExtension` say "peer", and `Error::InvalidConfig`,
+  `Error::IllegalParameter`, `Error::MissingExtension` and
+  `Error::ProtocolVersion` do not say which side sent the message. Those
+  of `Error::ProtocolVersion` and `Error::UnsupportedCertificate`, which
+  a TLS 1.2 connection reports too, do not name TLS 1.3.
+- `client::ServerCertVerifier::verify_server_cert` returns
+  `Result<(), Rejection>`, so that a verifier can refuse a chain for a
+  reason of its own and name the alert. An X.509 error converts with
+  `?` or `From` and is reported as `Error::Certificate` with its alert.
 - `client::Connection` answers a `ServerHello` that follows a
   `HelloRetryRequest` without TLS 1.3 in `supported_versions` with
   `illegal_parameter` (RFC 8446 §4.1.4: the server changed the version
-  the request selected) instead of `protocol_version`.
-  `ServerHelloMessage::parse` still returns `Error::ProtocolVersion` or
-  `Error::Downgrade` there: it parses one message and does not know
-  whether a `HelloRetryRequest` came first.
-- `record::RecordCipher::open` no longer advances the sequence number
+  the request selected). `ServerHelloMessage::parse` returns
+  `Error::ProtocolVersion` or `Error::Downgrade` there: it parses one
+  message and does not know whether a `HelloRetryRequest` came first.
+- `record::RecordCipher::open` does not advance the sequence number
   when a record authenticates but its decrypted content is refused.
   Such an error closes the cipher either way, so only
   `sequence_number` shows the difference.
-- `key_schedule` (breaking): `TrafficSecret` is split into
-  `HandshakeTrafficSecret` and `ApplicationTrafficSecret`, and only the
-  latter has `next`, so deriving a further generation of a handshake
-  traffic secret no longer compiles. The two handshake methods of
-  `HandshakeSecret` return `HandshakeTrafficSecret`; the two application
-  methods of `MasterSecret` and of `client::Established`, and
+- `key_schedule`: only `ApplicationTrafficSecret` has `next`, so
+  deriving a further generation of a handshake traffic secret does not
+  compile. The two handshake methods of `HandshakeSecret` return
+  `HandshakeTrafficSecret`; the two application methods of
+  `MasterSecret` and of `client::Established`, and
   `Established::into_traffic_secrets`, return `ApplicationTrafficSecret`.
-- `client::Connection` (breaking): `from_sha256_flight` and
-  `from_sha384_flight` are replaced by one `from_flight`, generic over
-  the `HashAlgorithm` of the `ServerFlight`, so code generic over the
-  hash can hand its flight over.

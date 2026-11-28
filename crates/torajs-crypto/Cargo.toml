@@ -7,7 +7,15 @@ readme = "README.md"
 documentation = "https://docs.rs/torajs-crypto"
 license = "MIT OR Apache-2.0"
 rust-version = "1.88"
-include = ["/src/", "/Cargo.toml", "/README.md", "/CHANGELOG.md", "/LICENSE-*"]
+include = [
+    "/src/",
+    "/Cargo.toml",
+    "/README.md",
+    "/CHANGELOG.md",
+    "/LICENSE-*",
+    # read by the unit tests in src/
+    "/tests/data/rsa_sign_test.txt",
+]
 version.workspace = true
 edition.workspace = true
 repository.workspace = true
