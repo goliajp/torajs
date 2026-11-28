@@ -166,7 +166,7 @@ pub fn infer_anonymous_closure_params(ast: &mut Ast) {
                     no_tps = HashMap::new();
                     (&own, &no_tps)
                 }
-                None => (&fn_param_pos_anns, &fn_type_params),
+                None => fn_param_pos_anns.at(call, &fn_type_params),
             };
             if let Some(callee_anns) = pos_anns.get(fname) {
                 apply_user_fn_callee_hint(

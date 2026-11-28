@@ -69,15 +69,14 @@ pub(crate) fn replace_cb_param_seeds(
 /// records arity, not types) and the forwarder body is a direct
 /// member call, which compiles through the typed kernel — no
 /// boxed-lane detour on the invoke path. The first slot's signature
-/// wins for a member reaching differently-annotated slots — the same
-/// per-name approximation grade as the parent pass (plan-state L3b
-/// tracks the residue).
+/// wins; a call reaches the slots of the function its callee names.
 pub(crate) fn wrap_ns_static_values(
     ast: &mut Ast,
     fn_params: &HashMap<String, Vec<(usize, String)>>,
     fn_returns: &HashMap<String, Vec<ExprId>>,
     marked: &HashSet<(String, usize)>,
     ret_marked: &HashSet<String>,
+    scopes: &crate::ast_closure_param_tag::decl_table::Scopes,
     existing_forwarders: &mut HashSet<String>,
 ) {
     // (arg/return ExprId, namespace, member, slot signature ann).
@@ -86,14 +85,14 @@ pub(crate) fn wrap_ns_static_values(
         let Expr::Call { callee, args } = e else {
             continue;
         };
-        let Expr::Ident(fname) = ast.get_expr(*callee) else {
+        let Some((fname, shift)) = scopes.named_fn(*callee) else {
             continue;
         };
         for (idx, _) in fn_params.get(fname).into_iter().flatten() {
-            if !marked.contains(&(fname.clone(), *idx)) {
+            if !marked.contains(&(fname.to_string(), *idx)) {
                 continue;
             }
-            if let Some(arg) = args.get(*idx)
+            if let Some(arg) = idx.checked_sub(shift).and_then(|i| args.get(i))
                 && let Some((ns, m)) = ns_static_member(ast, *arg)
                 && let Some(ann) = param_ann_of(ast, fname, *idx)
             {

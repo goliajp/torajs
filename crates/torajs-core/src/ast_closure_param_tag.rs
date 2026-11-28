@@ -125,6 +125,7 @@ pub fn tag_closure_arg_params(ast: &mut Ast) {
         &d.fn_returns,
         &m.marked,
         &m.ret_marked,
+        &m.scopes,
         &mut d.existing_forwarders,
     );
 }
