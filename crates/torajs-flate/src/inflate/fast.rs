@@ -19,6 +19,9 @@ pub(super) const MIN_OUTPUT: usize = 258 + 8;
 /// Runs until the block ends (`true`) or the input or output margin runs
 /// out (`false`). On return, whole bytes left in the bit buffer are given
 /// back to the input, so `b.cnt < 8`.
+// out of line: inlined into the resumable decoder, its register
+// allocation follows the other stages and the hot loop gets worse code
+#[inline(never)]
 pub(super) fn run(
     st: &Inflate,
     b: &mut Bits<'_>,

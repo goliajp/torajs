@@ -160,12 +160,10 @@ impl<'a> Rows<'a> {
                         i.ok_or_else(|| format!("class `{local}` has no layout in the unit"))?;
                     fmt::ExportTarget::Class(i as u32)
                 }
-                // an exported const with no data global is the lint's to report
                 Some(Exported::Const(_)) => {
-                    match m.data_globals.iter().position(|g| g.name == *local) {
-                        Some(i) => fmt::ExportTarget::Data(i as u32),
-                        None => continue,
-                    }
+                    let i = m.data_globals.iter().position(|g| g.name == *local);
+                    let i = i.ok_or_else(|| format!("const `{local}` has no data global"))?;
+                    fmt::ExportTarget::Data(i as u32)
                 }
                 None => continue,
             };

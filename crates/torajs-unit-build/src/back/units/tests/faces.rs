@@ -1,7 +1,6 @@
-//! Signature rows of accessors, generic methods, any twins and the
-//! instances of generic entries: what
-//! they state, that they read back as written, and that the link's
-//! check refuses a row altered after the fact.
+//! Signature rows: the annotations they state are the declaration's
+//! the function compiled from, they read back as written, and the
+//! link's check refuses a row altered after the fact.
 
 use torajs_core::ssa::{FuncId, Function, Module, Type};
 use torajs_unit as fmt;
@@ -9,26 +8,25 @@ use torajs_unit::UnitView;
 
 use super::super::check;
 use super::sample;
+use crate::emit_sigs::Decls;
 use crate::surface::Surface;
 
-/// A class with an accessor pair, a plain method spelled like a getter
-/// of another accessor, a generic method, a rest method, a getter of
-/// the class's type parameter and a static method.
-const FACES: &str = "export class Box<T> {
-  v: number = 0;
-  get size(): number { return this.v; }
-  set size(n: number) { this.v = n; }
-  get raw(): boolean { return true; }
-  raw_get(): string { return \"\"; }
-  pick<U>(u: U, t: T): U { return u; }
-  all(...xs: number[]): number { return xs.length; }
-  get first(): T { return this.v as any; }
-  static make(n: number): number { return n; }
-}
+/// Declarations as the desugar and the monomorphization leave a class
+/// `Box`'s members: a receiver first, a parameter and a result that
+/// write no annotation, an any twin, a clone the checker widened, a
+/// factory, and a name declared twice.
+const DECLS: &str = "function __cm_Box__size_get(__this: Box): number {}
+function __cm_Box__size_set(__this: Box, n: number): void {}
+function __cm_Box__raw(__this: Box, x) {}
+function __cmany_Box__pick(__this: any, u: any, t: any): any {}
+function __cm_Box__pick$$anyw2s(__this: Box, u: number, t: any): Box<number, string> {}
+function __new_Box(n: number): Box {}
+function twice(): void {}
+function twice(): void {}
 ";
 
-/// An entry: its name, SSA parameters and result, and the source
-/// parameter and result annotations its row states.
+/// An entry: its name, SSA parameters and result, and the parameter
+/// and result annotations its row states.
 type Entry = (
     &'static str,
     Vec<Type>,
@@ -37,57 +35,68 @@ type Entry = (
     &'static str,
 );
 
-/// Each entry of [`FACES`] a program calls by name, any twins beside
-/// the typed methods.
+/// The functions a program calls by name, the boxed adapter of the twin
+/// and the inits among them.
 fn entries() -> Vec<Entry> {
     use Type::{Any, F64, Ptr, Void};
     vec![
-        ("__cm_Box__size_get", vec![Ptr], F64, vec![], "number"),
+        ("__cm_Box__size_get", vec![Ptr], F64, vec!["Box"], "number"),
         (
             "__cm_Box__size_set",
             vec![Ptr, F64],
             Void,
-            vec!["number"],
+            vec!["Box", "number"],
             "void",
         ),
-        ("__cmany_Box__size_get", vec![Any], Any, vec![], "any"),
-        (
-            "__cmany_Box__size_set",
-            vec![Any, Any],
-            Any,
-            vec!["any"],
-            "any",
-        ),
-        ("__cm_Box__raw_get", vec![Ptr], Ptr, vec![], "string"),
-        (
-            "__cm_Box__pick",
-            vec![Ptr, Any, Any],
-            Any,
-            vec!["U", "T"],
-            "U",
-        ),
+        ("__cm_Box__raw", vec![Ptr, Any], Void, vec!["Box", ""], ""),
         (
             "__cmany_Box__pick",
             vec![Any, Any, Any],
             Any,
-            vec!["any", "any"],
+            vec!["any", "any", "any"],
             "any",
         ),
         (
-            "__boxed___cmany_Box__all",
-            vec![Any, Any],
+            "__boxed___cmany_Box__pick",
+            vec![Any, Any, Any],
             Any,
-            vec!["any[]"],
+            vec!["any", "any", "any"],
             "any",
         ),
+        (
+            "__cm_Box__pick$$anyw2s",
+            vec![Ptr, F64, Any],
+            Ptr,
+            vec!["Box", "number", "any"],
+            "Box<number|string>",
+        ),
+        ("__new_Box", vec![F64], Ptr, vec!["number"], "Box"),
+        ("init", vec![], Void, vec![], "void"),
+        ("init_Box", vec![], Void, vec![], "void"),
     ]
 }
 
 /// The index of `__cmany_Box__pick` in [`entries`].
-const TWIN: usize = 6;
+const TWIN: usize = 3;
 
-fn surface() -> Surface {
-    Surface::parse(&[FACES]).expect("the class parses")
+fn decls() -> Decls {
+    let surface = Surface::parse(&[DECLS]).expect("the declarations parse");
+    Decls::of(&surface.ast)
+}
+
+/// The rows of the functions `names`, and the type spellings they index.
+fn rows(names: &[&str]) -> Result<(Vec<fmt::Signature>, Vec<String>), String> {
+    let mut module = Module::default();
+    for &name in names {
+        module.funcs.push(Function::new(name, Type::Any));
+    }
+    let mut types: Vec<String> = Vec::new();
+    let ids = (0..names.len()).map(|k| (k as u32, FuncId(k as u32)));
+    let rows = crate::emit_sigs::rows_of(&module, &decls(), "init", ids, &mut |t| {
+        types.push(t.to_string());
+        types.len() as u32 - 1
+    });
+    rows.map(|r| (r, types))
 }
 
 /// The module holding [`entries`], and a unit carrying their rows.
@@ -109,8 +118,8 @@ fn face_unit() -> (Module, fmt::Unit) {
         }
     };
     let ids = (0..module.funcs.len()).map(|k| (k as u32, FuncId(k as u32)));
-    let rows = crate::emit_sigs::rows_of(&module, &surface(), "init", ids, &mut ty)
-        .expect("the source states every face");
+    let rows = crate::emit_sigs::rows_of(&module, &decls(), "init", ids, &mut ty)
+        .expect("a declaration states every face");
     let mut u = sample();
     let blank = u.functions[3].clone();
     u.functions = (entries().iter())
@@ -125,11 +134,11 @@ fn face_unit() -> (Module, fmt::Unit) {
 }
 
 /// The rows read back from a written unit are the rows written, and
-/// state the source's faces: an accessor's from its getter or setter,
-/// a plain method's before an accessor's of the same spelling, a twin
-/// its own all-`any` face.
+/// state each declaration's annotations as written: every parameter,
+/// the receiver too, an empty one where none is written, a boxed
+/// adapter its body's, a widened clone its own, an init none.
 #[test]
-fn signature_rows_of_accessors_and_twins_read_back() {
+fn signature_rows_state_the_declarations_and_read_back() {
     let (_, u) = face_unit();
     let bytes = u.write();
     let back = UnitView::parse(&bytes).expect("the unit parses").to_unit();
@@ -143,17 +152,14 @@ fn signature_rows_of_accessors_and_twins_read_back() {
     }
 }
 
-/// A twin of no method of the class has no face.
+/// A name no declaration states, or more than one does, has no face.
 #[test]
-fn an_entry_without_a_source_face_is_named() {
-    let mut module = Module::default();
-    module
-        .funcs
-        .push(Function::new("__cmany_Box__gone", Type::Any));
-    let ids = std::iter::once((0, FuncId(0)));
-    let err = crate::emit_sigs::rows_of(&module, &surface(), "init", ids, &mut |_| 0)
-        .expect_err("no member `gone`");
-    assert!(err.contains("__cmany_Box__gone"), "{err}");
+fn an_entry_without_one_declaration_is_named() {
+    for bad in ["__cmany_Box__gone", "__boxed___cm_Box__gone", "twice"] {
+        let err = rows(&[bad]).expect_err(bad);
+        let body = bad.strip_prefix("__boxed_").unwrap_or(bad);
+        assert!(err.contains(body), "{err}");
+    }
 }
 
 /// The link's check takes the rows as written and refuses the unit
@@ -185,62 +191,4 @@ fn a_twin_s_altered_signature_row_fails_the_link_check() {
         err.contains("__cmany_Box__pick") && err.contains("takes"),
         "{err}"
     );
-}
-
-/// An instance of a generic entry states the generic face with the
-/// instance's type arguments in place, the class's parameters before
-/// the method's own: `$$_<a>_<b>` names each, `$$anywv` makes every one
-/// `any`; a twin's face stays all `any`, static or instance. A suffix
-/// that names no arguments of the entry is refused, never read.
-#[test]
-fn an_instance_s_row_states_its_type_arguments() {
-    let stated = [
-        (
-            "__cm_Box__pick$$_number_string",
-            vec!["string", "number"],
-            "string",
-        ),
-        ("__cm_Box__pick$$anywv", vec!["any", "any"], "any"),
-        ("__cm_Box__first_get$$_number", vec![], "number"),
-        ("__cm_Box__size_set$$_string", vec!["number"], "void"),
-        ("__new_Box$$_number", vec![], "Box<number>"),
-        ("__cm_Box__ctor$$_any", vec![], "void"),
-        (
-            "__cmany_Box__pick$$_number_string",
-            vec!["any", "any"],
-            "any",
-        ),
-        ("__smany_Box__make$$_number", vec!["any"], "any"),
-        ("__sm_Box__make$$anywv", vec!["number"], "number"),
-    ];
-    let rows = |names: &[&str]| {
-        let mut module = Module::default();
-        for &name in names {
-            module.funcs.push(Function::new(name, Type::Any));
-        }
-        let mut types: Vec<String> = Vec::new();
-        let ids = (0..names.len()).map(|k| (k as u32, FuncId(k as u32)));
-        let rows = crate::emit_sigs::rows_of(&module, &surface(), "init", ids, &mut |t| {
-            types.push(t.to_string());
-            types.len() as u32 - 1
-        });
-        rows.map(|r| (r, types))
-    };
-    let names: Vec<&str> = stated.iter().map(|(n, ..)| *n).collect();
-    let (got, types) = rows(&names).expect("every instance states its face");
-    let text = |t: u32| types[t as usize].as_str();
-    for (s, (name, params, ret)) in got.iter().zip(&stated) {
-        let said: Vec<&str> = s.params.iter().map(|&t| text(t)).collect();
-        assert_eq!((&said, text(s.ret)), (params, *ret), "{name}");
-    }
-    for bad in [
-        "__cm_Box__pick$$_number",
-        "__cm_Box__pick$$_number_string_any",
-        "__cm_Box__pick$$_Box_number__string",
-        "__cm_Box__pick$$anyws",
-        "__cm_Box__gone$$_number",
-    ] {
-        let err = rows(&[bad]).expect_err(bad);
-        assert!(err.contains(bad), "{err}");
-    }
 }

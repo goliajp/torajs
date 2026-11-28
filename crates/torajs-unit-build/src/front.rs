@@ -3,6 +3,7 @@
 
 use std::process::ExitCode;
 
+use crate::emit_sigs::Decls;
 use crate::entry::{base_dir_for, dialect_of, sloppy_goal_for};
 use torajs_core::ast::unit_marks::UnitSpec;
 use torajs_core::ssa::{Module, TargetFacts};
@@ -42,18 +43,19 @@ pub fn lower_source(
     target: TargetFacts,
     (deps, t): (Option<&mut Vec<std::path::PathBuf>>, PhaseTimer),
 ) -> Result<Module, ExitCode> {
-    lower(input, src, (front, None), target, (deps, t))
+    lower(input, src, (front, None), target, (deps, t)).map(|(m, _)| m)
 }
 
 /// [`lower_source`] for the program `src` names `input`, compiled as
-/// the unit `unit` when there is one.
+/// the unit `unit` when there is one, with the declarations the unit's
+/// signature rows read.
 pub(crate) fn lower(
     input: &str,
     src: &str,
     (front, unit): (&Front, Option<&UnitSpec>),
     target: TargetFacts,
-    (mut deps, mut t): (Option<&mut Vec<std::path::PathBuf>>, PhaseTimer),
-) -> Result<Module, ExitCode> {
+    (deps, mut t): (Option<&mut Vec<std::path::PathBuf>>, PhaseTimer),
+) -> Result<(Module, Option<Decls>), ExitCode> {
     // annexB §B.1.3 — Script-only, and the goal is knowable here (same
     // extension mapping the AST bit is stamped from, a few lines down).
     let sloppy_goal = sloppy_goal_for(input);
@@ -63,27 +65,15 @@ pub(crate) fn lower(
         ExitCode::from(1)
     })?;
     t.tick("lex");
-    // A direct call handing a generator an `any` argument is known only
-    // once checked, and the generator's all-`any` twin is cut by the
-    // desugar: such a program compiles again with the twins it asked
-    // for. The set only grows and is bounded by the generators.
-    let mut requests = std::collections::HashSet::new();
-    let (ast, artifacts, warnings) = loop {
-        let (ast, artifacts, warnings) = check_program(
-            input,
-            src,
-            &tokens,
-            (sloppy_goal, &requests, unit),
-            front,
-            deps.as_deref_mut(),
-            &mut t,
-        )?;
-        let asked = &artifacts.5.mono_ast.recompile_requests;
-        if asked.is_subset(&requests) {
-            break (ast, artifacts, warnings);
-        }
-        requests.extend(asked.iter().cloned());
-    };
+    let (ast, artifacts, warnings) = check_settled(
+        input,
+        src,
+        &tokens,
+        (sloppy_goal, unit),
+        front,
+        deps,
+        &mut t,
+    )?;
     // Non-fatal diagnostics: printed,
     // program still compiles and runs (spec semantics take over at
     // runtime). The `warning:` prefix stays outside the test262
@@ -92,11 +82,46 @@ pub(crate) fn lower(
         crate::entry::print_warning(w, input);
     }
 
+    let decls = unit.map(|_| Decls::of(&artifacts.5.mono_ast));
     // a panic below is reported and exits from the process-wide hook
     // (`panic_report`), here as anywhere else in the compiler
     let module = ssa_lower::lower_with_arity(&ast, &artifacts, target);
     t.tick("ssa_lower");
-    Ok(module)
+    Ok((module, decls))
+}
+
+/// [`check_program`] until the check asks for no generator twin the
+/// desugar was not seeded with.
+fn check_settled(
+    input: &str,
+    src: &str,
+    tokens: &[lexer::Spanned],
+    (sloppy_goal, unit): (bool, Option<&UnitSpec>),
+    front: &Front,
+    mut deps: Option<&mut Vec<std::path::PathBuf>>,
+    t: &mut PhaseTimer,
+) -> Result<(torajs_core::ast::Ast, check::CheckArtifacts, Vec<String>), ExitCode> {
+    // A direct call handing a generator an `any` argument is known only
+    // once checked, and the generator's all-`any` twin is cut by the
+    // desugar: such a program compiles again with the twins it asked
+    // for. The set only grows and is bounded by the generators.
+    let mut requests = std::collections::HashSet::new();
+    loop {
+        let (ast, artifacts, warnings) = check_program(
+            input,
+            src,
+            tokens,
+            (sloppy_goal, &requests, unit),
+            front,
+            deps.as_deref_mut(),
+            t,
+        )?;
+        let asked = &artifacts.5.mono_ast.recompile_requests;
+        if asked.is_subset(&requests) {
+            return Ok((ast, artifacts, warnings));
+        }
+        requests.extend(asked.iter().cloned());
+    }
 }
 
 /// Parse, desugar and check `src`, the desugar seeded with the
