@@ -1,0 +1,11 @@
+5 5
+3 3
+2 5
+a|bbb| ccccccccccccccccccccc |dd|eeeeeeeee
+a|bbb| ccccccccccccccccccccc |dd|eeeeeeeee
+7708 64
+F a|bbb| ccccccccccccccccccccc |dd|eeeeeeeee|a|bbb| ccccccccccccccccccccc |dd|eeeeeeeee|a|bbb| ccccccccccccccccccccc |a|bbb| ccccccccccccccccccccc |a|bbb
+O a|bbb| ccccccccccccccccccccc |dd|eeeeeeeee
+S a!|bbb!| ccccccccccccccccccccc !|dd!|eeeeeeeee!
+R bbb T a|bbb| ccccccccccccccccccccc |dd|eeeeeeeee
+A a|bbb| ccccccccccccccccccccc |dd|eeeeeeeee
