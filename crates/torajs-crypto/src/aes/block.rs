@@ -3,14 +3,41 @@
 
 use core::fmt;
 
+#[cfg(all(
+    target_arch = "aarch64",
+    target_endian = "little",
+    not(torajs_crypto_portable)
+))]
+use super::aarch64;
+#[cfg(all(
+    target_arch = "x86_64",
+    target_feature = "sse2",
+    not(torajs_crypto_portable)
+))]
+use super::x86_64;
 use super::{BLOCK_LEN, expand_key, soft};
 use crate::cpu::CpuFeatures;
 use crate::ct::zeroize::zeroize;
 use crate::dit;
 
+// the variants live inline in the key: the crate has no allocator to box
+// the larger one with
+#[allow(clippy::large_enum_variant)]
 #[derive(Clone)]
 enum Engine {
     Soft(soft::Keys),
+    #[cfg(all(
+        target_arch = "aarch64",
+        target_endian = "little",
+        not(torajs_crypto_portable)
+    ))]
+    Arm(aarch64::Block),
+    #[cfg(all(
+        target_arch = "x86_64",
+        target_feature = "sse2",
+        not(torajs_crypto_portable)
+    ))]
+    X86(x86_64::Block),
 }
 
 /// A keyed AES instance shared by the three public key types.
@@ -24,12 +51,55 @@ impl Drop for Core {
     fn drop(&mut self) {
         match &mut self.engine {
             Engine::Soft(k) => k.wipe(),
+            #[cfg(all(
+                target_arch = "aarch64",
+                target_endian = "little",
+                not(torajs_crypto_portable)
+            ))]
+            Engine::Arm(k) => k.wipe(),
+            #[cfg(all(
+                target_arch = "x86_64",
+                target_feature = "sse2",
+                not(torajs_crypto_portable)
+            ))]
+            Engine::X86(k) => k.wipe(),
         }
     }
 }
 
 /// The hardware engine `cpu` vouches for, or the portable one.
-fn pick(words: &[u32], rounds: usize, _cpu: CpuFeatures) -> Engine {
+#[cfg_attr(
+    not(any(
+        all(
+            target_arch = "aarch64",
+            target_endian = "little",
+            not(torajs_crypto_portable)
+        ),
+        all(
+            target_arch = "x86_64",
+            target_feature = "sse2",
+            not(torajs_crypto_portable)
+        )
+    )),
+    allow(unused_variables)
+)]
+fn pick(words: &[u32], rounds: usize, cpu: CpuFeatures) -> Engine {
+    #[cfg(all(
+        target_arch = "aarch64",
+        target_endian = "little",
+        not(torajs_crypto_portable)
+    ))]
+    if let Some(k) = aarch64::Block::new(words, rounds, cpu) {
+        return Engine::Arm(k);
+    }
+    #[cfg(all(
+        target_arch = "x86_64",
+        target_feature = "sse2",
+        not(torajs_crypto_portable)
+    ))]
+    if let Some(k) = x86_64::Block::new(words, rounds, cpu) {
+        return Engine::X86(k);
+    }
     Engine::Soft(soft::Keys::new(&words[..4 * (rounds + 1)], rounds))
 }
 
@@ -75,6 +145,18 @@ impl Core {
         let _dit = self.dit.enter();
         match &self.engine {
             Engine::Soft(k) => soft_blocks::<false>(k, blocks),
+            #[cfg(all(
+                target_arch = "aarch64",
+                target_endian = "little",
+                not(torajs_crypto_portable)
+            ))]
+            Engine::Arm(k) => k.encrypt(blocks),
+            #[cfg(all(
+                target_arch = "x86_64",
+                target_feature = "sse2",
+                not(torajs_crypto_portable)
+            ))]
+            Engine::X86(k) => k.encrypt(blocks),
         }
     }
 
@@ -82,6 +164,18 @@ impl Core {
         let _dit = self.dit.enter();
         match &self.engine {
             Engine::Soft(k) => soft_blocks::<true>(k, blocks),
+            #[cfg(all(
+                target_arch = "aarch64",
+                target_endian = "little",
+                not(torajs_crypto_portable)
+            ))]
+            Engine::Arm(k) => k.decrypt(blocks),
+            #[cfg(all(
+                target_arch = "x86_64",
+                target_feature = "sse2",
+                not(torajs_crypto_portable)
+            ))]
+            Engine::X86(k) => k.decrypt(blocks),
         }
     }
 }

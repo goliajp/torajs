@@ -3,7 +3,7 @@ use std::vec::Vec;
 
 use super::*;
 use crate::cpu::CpuFeatures;
-use crate::testutil::{hex, unhex};
+use crate::testutil::{aes_hardware_detected, detected, hex, unhex};
 
 /// The S-box from its definition (FIPS 197 §5.1.1): inversion in GF(2^8)
 /// followed by the affine map.
@@ -202,10 +202,16 @@ fn blocks_of(hex_text: &str) -> Vec<[u8; BLOCK_LEN]> {
     blocks.to_vec()
 }
 
-/// The engines to test.
+/// The engines to test: the portable one always, and the one the CPU's
+/// detected features select when that is a hardware engine.
 fn engines(key: &[u8]) -> Vec<(&'static str, AnyAes)> {
-    let v = vec![("portable", AnyAes::new(key, CpuFeatures::portable()))];
+    let mut v = vec![("portable", AnyAes::new(key, CpuFeatures::portable()))];
     assert!(!v[0].1.is_hardware());
+    let detected = AnyAes::new(key, detected());
+    assert_eq!(detected.is_hardware(), aes_hardware_detected());
+    if detected.is_hardware() {
+        v.push(("hardware", detected));
+    }
     v
 }
 
