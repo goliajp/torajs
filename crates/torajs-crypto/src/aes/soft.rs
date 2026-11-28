@@ -234,6 +234,12 @@ impl Keys {
         crate::ct::zeroize::zeroize(&mut self.sk);
     }
 
+    /// The bitsliced round-key words in use.
+    #[cfg(all(test, target_arch = "aarch64"))]
+    pub(crate) fn words(&self) -> &[u64] {
+        &self.sk[..8 * (self.rounds + 1)]
+    }
+
     /// Encrypts four blocks in place.
     pub(crate) fn encrypt4(&self, blocks: &mut [[u8; 16]; 4]) {
         let mut q = load4(blocks);

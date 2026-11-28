@@ -17,7 +17,7 @@ use super::aarch64;
 use super::x86_64;
 use super::{BLOCK_LEN, expand_key, soft};
 use crate::cpu::CpuFeatures;
-use crate::ct::zeroize::zeroize;
+use crate::ct::zeroize::{scrub_stack, zeroize};
 use crate::dit;
 
 // the variants live inline in the key: the crate has no allocator to box
@@ -42,7 +42,7 @@ enum Engine {
 
 /// A keyed AES instance shared by the three public key types.
 #[derive(Clone)]
-struct Core {
+pub(super) struct Core {
     engine: Engine,
     dit: dit::Mode,
 }
@@ -126,8 +126,29 @@ fn soft_blocks<const DECRYPT: bool>(keys: &soft::Keys, blocks: &mut [[u8; BLOCK_
     }
 }
 
+/// Stack words cleared after key setup, which reaches about 3.1 KiB deep
+/// when optimized and about 8.4 KiB when not (measured on AArch64; the
+/// tests check that the cleared depth covers it there).
+pub(super) const SETUP_SCRUB: usize = if cfg!(debug_assertions) { 2048 } else { 1024 };
+/// Stack words cleared after encrypting or decrypting, which reaches
+/// about 420 bytes deep when optimized and about 2.9 KiB when not.
+pub(super) const CRYPT_SCRUB: usize = if cfg!(debug_assertions) { 1024 } else { 256 };
+
 impl Core {
+    /// Expands `key` and clears the stack the expansion ran on. In a build
+    /// that does not optimize moves away the returned value still passes
+    /// through this frame and the caller's as a copy.
     fn new(key: &[u8], cpu: CpuFeatures) -> Core {
+        let core = Self::new_unscrubbed(key, cpu);
+        scrub_stack::<SETUP_SCRUB>();
+        core
+    }
+
+    /// [`Core::new`] without the stack clearing. Never inlined, so that
+    /// the copies of the key schedule it makes stay in its own frame or
+    /// below, where the clearing reaches, and none in its caller's.
+    #[inline(never)]
+    pub(super) fn new_unscrubbed(key: &[u8], cpu: CpuFeatures) -> Core {
         let dit = dit::Mode::new(cpu);
         let _dit = dit.enter();
         let (mut words, rounds) = expand_key(key);
@@ -141,41 +162,53 @@ impl Core {
         !matches!(self.engine, Engine::Soft(_))
     }
 
-    fn encrypt(&self, blocks: &mut [[u8; BLOCK_LEN]]) {
-        let _dit = self.dit.enter();
-        match &self.engine {
-            Engine::Soft(k) => soft_blocks::<false>(k, blocks),
-            #[cfg(all(
-                target_arch = "aarch64",
-                target_endian = "little",
-                not(torajs_crypto_portable)
-            ))]
-            Engine::Arm(k) => k.encrypt(blocks),
-            #[cfg(all(
-                target_arch = "x86_64",
-                target_feature = "sse2",
-                not(torajs_crypto_portable)
-            ))]
-            Engine::X86(k) => k.encrypt(blocks),
+    /// Whether an operation leaves round keys or cipher states on the
+    /// stack: the bitsliced code always spills some of its state, the
+    /// hardware code only when it is not optimized, where every vector it
+    /// loads has a stack slot.
+    fn spills(&self) -> bool {
+        cfg!(debug_assertions) || matches!(self.engine, Engine::Soft(_))
+    }
+
+    fn crypt<const DECRYPT: bool>(&self, blocks: &mut [[u8; BLOCK_LEN]]) {
+        self.crypt_unscrubbed::<DECRYPT>(blocks);
+        if self.spills() {
+            scrub_stack::<CRYPT_SCRUB>();
         }
     }
 
-    fn decrypt(&self, blocks: &mut [[u8; BLOCK_LEN]]) {
+    /// [`Core::crypt`] without the stack clearing, never inlined for the
+    /// reason given at [`Core::new_unscrubbed`].
+    #[inline(never)]
+    pub(super) fn crypt_unscrubbed<const DECRYPT: bool>(&self, blocks: &mut [[u8; BLOCK_LEN]]) {
         let _dit = self.dit.enter();
-        match &self.engine {
-            Engine::Soft(k) => soft_blocks::<true>(k, blocks),
+        match (&self.engine, DECRYPT) {
+            (Engine::Soft(k), false) => soft_blocks::<false>(k, blocks),
+            (Engine::Soft(k), true) => soft_blocks::<true>(k, blocks),
             #[cfg(all(
                 target_arch = "aarch64",
                 target_endian = "little",
                 not(torajs_crypto_portable)
             ))]
-            Engine::Arm(k) => k.decrypt(blocks),
+            (Engine::Arm(k), false) => k.encrypt(blocks),
+            #[cfg(all(
+                target_arch = "aarch64",
+                target_endian = "little",
+                not(torajs_crypto_portable)
+            ))]
+            (Engine::Arm(k), true) => k.decrypt(blocks),
             #[cfg(all(
                 target_arch = "x86_64",
                 target_feature = "sse2",
                 not(torajs_crypto_portable)
             ))]
-            Engine::X86(k) => k.decrypt(blocks),
+            (Engine::X86(k), false) => k.encrypt(blocks),
+            #[cfg(all(
+                target_arch = "x86_64",
+                target_feature = "sse2",
+                not(torajs_crypto_portable)
+            ))]
+            (Engine::X86(k), true) => k.decrypt(blocks),
         }
     }
 }
@@ -186,7 +219,9 @@ macro_rules! aes {
         ///
         /// The round keys are wiped on drop; `Debug` prints the type name
         /// only. A clone holds its own copy of the key schedule, wiped
-        /// when that copy drops.
+        /// when that copy drops. Key setup and every operation that
+        /// spills round keys or cipher states clear the stack they ran on
+        /// before returning.
         ///
         /// ```
         #[doc = concat!("use torajs_crypto::aes::", stringify!($name), ";")]
@@ -200,7 +235,7 @@ macro_rules! aes {
         /// assert_eq!(&block, b"sixteen byte msg");
         /// ```
         #[derive(Clone)]
-        pub struct $name(Core);
+        pub struct $name(pub(super) Core);
 
         impl fmt::Debug for $name {
             fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
@@ -244,7 +279,7 @@ macro_rules! aes {
             /// assert_ne!(block, [0; 16]);
             /// ```
             pub fn encrypt_block(&self, block: &mut [u8; BLOCK_LEN]) {
-                self.0.encrypt(core::slice::from_mut(block));
+                self.0.crypt::<false>(core::slice::from_mut(block));
             }
 
             /// Decrypts one block in place (FIPS 197 §5.3).
@@ -260,7 +295,7 @@ macro_rules! aes {
             /// assert_eq!(block, [9; 16]);
             /// ```
             pub fn decrypt_block(&self, block: &mut [u8; BLOCK_LEN]) {
-                self.0.decrypt(core::slice::from_mut(block));
+                self.0.crypt::<true>(core::slice::from_mut(block));
             }
 
             /// Encrypts every block of `blocks` in place, each one
@@ -286,7 +321,7 @@ macro_rules! aes {
             /// key.encrypt_blocks(&mut []);
             /// ```
             pub fn encrypt_blocks(&self, blocks: &mut [[u8; BLOCK_LEN]]) {
-                self.0.encrypt(blocks);
+                self.0.crypt::<false>(blocks);
             }
 
             /// Decrypts every block of `blocks` in place, each one
@@ -329,7 +364,7 @@ macro_rules! aes {
             /// assert_eq!(out, plain);
             /// ```
             pub fn decrypt_blocks(&self, blocks: &mut [[u8; BLOCK_LEN]]) {
-                self.0.decrypt(blocks);
+                self.0.crypt::<true>(blocks);
             }
 
             #[cfg(test)]

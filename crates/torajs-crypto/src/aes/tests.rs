@@ -195,6 +195,12 @@ impl AnyAes {
     }
 }
 
+/// Whether the detected features select a hardware engine.
+#[cfg(target_arch = "aarch64")]
+pub(super) fn hardware() -> bool {
+    AnyAes::new(&[0; 16], detected()).is_hardware()
+}
+
 fn blocks_of(hex_text: &str) -> Vec<[u8; BLOCK_LEN]> {
     let bytes = unhex(hex_text);
     let (blocks, rest) = bytes.as_chunks::<BLOCK_LEN>();

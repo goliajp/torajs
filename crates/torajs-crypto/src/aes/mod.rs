@@ -32,6 +32,8 @@ pub(crate) mod soft;
 pub(crate) mod x86_64;
 
 pub use block::{Aes128, Aes192, Aes256};
+#[cfg(all(test, target_arch = "aarch64"))]
+use block::{CRYPT_SCRUB, Core, SETUP_SCRUB};
 pub(crate) use soft::expand_key;
 
 /// Block length in bytes.
@@ -40,5 +42,7 @@ pub(crate) const MAX_ROUNDS: usize = 14;
 /// Expanded key words for the largest key: `4 * (MAX_ROUNDS + 1)`.
 pub(crate) const MAX_WORDS: usize = 4 * (MAX_ROUNDS + 1);
 
+#[cfg(all(test, target_arch = "aarch64"))]
+mod stack_tests;
 #[cfg(test)]
 mod tests;
