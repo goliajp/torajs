@@ -1,6 +1,4 @@
-//! The AES block cipher (FIPS 197), encryption direction only, for AES-128,
-//! AES-192 and AES-256. GCM is its only user, so no block-cipher mode is
-//! exported.
+//! The AES block cipher (FIPS 197) for AES-128, AES-192 and AES-256.
 //!
 //! Three implementations: a bitsliced portable one ([`soft`]), one on the
 //! ARMv8 AES instructions (`aarch64`) and one on AES-NI (`x86_64`); a
@@ -18,7 +16,8 @@ pub(crate) mod x86_64;
 
 pub(crate) use soft::expand_key;
 
-pub(crate) const BLOCK_LEN: usize = 16;
+/// Block length in bytes.
+pub const BLOCK_LEN: usize = 16;
 pub(crate) const MAX_ROUNDS: usize = 14;
 /// Expanded key words for the largest key: `4 * (MAX_ROUNDS + 1)`.
 pub(crate) const MAX_WORDS: usize = 4 * (MAX_ROUNDS + 1);
