@@ -158,6 +158,28 @@ impl Scopes {
             .flatten()
             .any(|d| self.decl(d).bound == Bound::SlotRead)
     }
+
+    /// The declarations the walks resolved `e` to.
+    pub(crate) fn decls_of(&self, e: ExprId) -> impl Iterator<Item = DeclId> + '_ {
+        self.of(e).flatten()
+    }
+
+    /// The declaration written at `site`, when a walk reached it.
+    pub(crate) fn at(&self, site: &Site) -> Option<DeclId> {
+        self.table.ids.get(site).copied()
+    }
+
+    /// The function declaration `e` reads, when every walk resolved it
+    /// to that one declaration: a read some walk resolves elsewhere is
+    /// not the function itself.
+    pub(crate) fn fn_itself(&self, e: ExprId) -> Option<(DeclId, &str)> {
+        let mut all = self.of(e);
+        let d = all.next()??;
+        let DeclKind::Fn(name) = &self.decl(d).kind else {
+            return None;
+        };
+        all.all(|o| o == Some(d)).then_some((d, name.as_str()))
+    }
 }
 
 pub(crate) type Frame = HashMap<String, DeclId>;

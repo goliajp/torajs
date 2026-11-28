@@ -8,6 +8,7 @@
 use crate::ast::{Ast, Expr, ExprId, Param, Stmt};
 use std::collections::{HashMap, HashSet};
 
+use crate::ast_closure_param_tag::decl_table::{DeclId, Scopes, Site};
 use crate::ast_closure_param_tag::{is_fnsig_ann, push_child_stmts};
 
 /// Recursively snapshot FnDecls (top-level and nested) into the
@@ -104,8 +105,8 @@ pub(crate) fn collect_fn_returns(
     }
 }
 
-/// Closure-holding let bindings, program-wide by name: a closure
-/// literal init, or a hoisted generator / async-generator EXPRESSION
+/// Closure-holding let declarations: a closure literal init, or a
+/// hoisted generator / async-generator EXPRESSION
 /// (`let f = function* () {}` → `let f = Ident(__genexpr_N)`,
 /// `hoist_gen_fn_exprs`) — that binding's slot re-reprs Closure
 /// downstream, so an `__fn(`-annotated param receiving `f` must
@@ -115,9 +116,9 @@ pub(crate) fn collect_fn_returns(
 /// raw fn_addr_let direct lane (see [`fn_alias_lets`] for how it
 /// joins when a marked param actually receives it), unless a binding
 /// axis gives the slot the cell ([`cell_slot_let`]).
-pub(crate) fn closure_holding_lets(ast: &Ast) -> HashSet<String> {
+pub(crate) fn closure_holding_lets(ast: &Ast, scopes: &Scopes) -> HashSet<DeclId> {
     let census = crate::ast_collect_fn_closure_init::ident_census(ast);
-    let mut closure_idents: HashSet<String> = HashSet::new();
+    let mut cells: HashSet<DeclId> = HashSet::new();
     let mut stack: Vec<&Stmt> = ast.stmts.iter().collect();
     while let Some(s) = stack.pop() {
         if let Stmt::LetDecl {
@@ -128,22 +129,19 @@ pub(crate) fn closure_holding_lets(ast: &Ast) -> HashSet<String> {
             ..
         } = s
         {
-            if cell_slot_let(ast, &census, *mutable, type_ann.as_deref(), name, *init) {
-                closure_idents.insert(name.clone());
-            }
-            match ast.get_expr(*init) {
-                Expr::Closure { .. } => {
-                    closure_idents.insert(name.clone());
-                }
-                Expr::Ident(n) if ast.genexpr_names.contains_key(n) => {
-                    closure_idents.insert(name.clone());
-                }
-                _ => {}
+            let cell = cell_slot_let(ast, &census, *mutable, type_ann.as_deref(), name, *init)
+                || match ast.get_expr(*init) {
+                    Expr::Closure { .. } => true,
+                    Expr::Ident(n) => ast.genexpr_names.contains_key(n),
+                    _ => false,
+                };
+            if cell {
+                cells.extend(scopes.at(&Site::Let(*init)));
             }
         }
         push_child_stmts(s, &mut stack);
     }
-    closure_idents
+    cells
 }
 
 /// A binding whose slot the forwarder collector, which runs after this
@@ -171,28 +169,30 @@ fn cell_slot_let(
             .any(|&l| matches!(ast.get_expr(l), Expr::Ident(_)))
 }
 
-/// `let x = <named-fn Ident>` aliases, program-wide by name:
-/// x → (init ExprId, target fn). When a MARKED param receives `x`,
-/// the alias's init wraps to `Closure { __forward_<target> }` so the
-/// binding's slot re-reprs Closure alongside the retagged param —
-/// otherwise a mixed call set (`apply(() => 41)` marks the param,
-/// `apply(alias)` hands it a raw code pointer) blr's the raw address
-/// through the env-first lane. Same scope-approximate grade as
-/// [`closure_holding_lets`]; the fixpoint folds a wrapped alias back
-/// into `closure_idents`, so its OTHER uses (another fn-typed param,
-/// a return) mark consistently too.
+/// `let x = <named-fn Ident>` aliases, by the alias's declaration:
+/// x → (init ExprId, target fn), when the init reads the function
+/// declaration itself. When a MARKED param receives `x`, the alias's
+/// init wraps to `Closure { __forward_<target> }` so the binding's
+/// slot re-reprs Closure alongside the retagged param — otherwise a
+/// mixed call set (`apply(() => 41)` marks the param, `apply(alias)`
+/// hands it a raw code pointer) blr's the raw address through the
+/// env-first lane. The fixpoint folds a wrapped alias back into the
+/// closure-holding declarations, so its OTHER uses (another fn-typed
+/// param, a return) mark consistently too.
 pub(crate) fn fn_alias_lets(
     ast: &Ast,
     fn_sigs: &HashMap<String, (Vec<Param>, Option<String>, crate::lexer::Span)>,
-) -> HashMap<String, (ExprId, String)> {
-    let mut out: HashMap<String, (ExprId, String)> = HashMap::new();
+    scopes: &Scopes,
+) -> HashMap<DeclId, (ExprId, String)> {
+    let mut out: HashMap<DeclId, (ExprId, String)> = HashMap::new();
     let mut stack: Vec<&Stmt> = ast.stmts.iter().collect();
     while let Some(s) = stack.pop() {
-        if let Stmt::LetDecl { name, init, .. } = s
-            && let Expr::Ident(n) = ast.get_expr(*init)
+        if let Stmt::LetDecl { init, .. } = s
+            && let Some((_, n)) = scopes.fn_itself(*init)
             && fn_sigs.contains_key(n)
+            && let Some(alias) = scopes.at(&Site::Let(*init))
         {
-            out.insert(name.clone(), (*init, n.clone()));
+            out.insert(alias, (*init, n.to_string()));
         }
         push_child_stmts(s, &mut stack);
     }

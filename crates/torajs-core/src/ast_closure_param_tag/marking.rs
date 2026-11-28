@@ -2,12 +2,13 @@
 //! retag: the declarations it reads, gathered once, and the marking
 //! fixpoint over them.
 
+use super::decl_table::{DeclId, Scopes, Site};
 use super::defaults::mark_closure_defaults;
 use super::fn_repr::why::Prov;
 use super::join_arms::JoinArms;
 use super::nested_ret::NestedRets;
 use super::{is_closure_shaped, mark_closure_lets, mark_closure_returns};
-use crate::ast::{Ast, Expr, ExprId, Param};
+use crate::ast::{Ast, Expr, ExprId, Param, Stmt};
 use crate::ast_closure_param_tag_collect::{self as collect, ClosureAliases};
 use crate::ast_closure_param_tag_member::CallSites;
 use std::collections::{HashMap, HashSet};
@@ -68,10 +69,16 @@ impl Decls {
 pub(super) struct Marks {
     pub(super) marked: HashSet<(String, usize)>,
     pub(super) ret_marked: HashSet<String>,
-    pub(super) closure_idents: HashSet<String>,
-    pub(super) alias_wraps: HashSet<String>,
-    pub(super) fn_alias_lets: HashMap<String, (ExprId, String)>,
-    pub(super) bound: HashSet<ExprId>,
+    /// (fn name, param name) of the fn-typed params a spread call
+    /// reaches: their calls ride the boxed entry, as for an `any`
+    /// argument passed to them directly
+    pub(super) spread_boxed: HashSet<(String, String)>,
+    /// the declarations holding a closure cell
+    pub(super) cells: HashSet<DeclId>,
+    pub(super) alias_wraps: HashSet<DeclId>,
+    pub(super) fn_alias_lets: HashMap<DeclId, (ExprId, String)>,
+    /// which declaration each read names
+    pub(super) scopes: Scopes,
     pub(super) prov: Prov,
     sites: CallSites,
 }
@@ -82,14 +89,15 @@ impl Marks {
     /// whose init wraps once a marked param receives them; then the
     /// seed marks.
     pub(super) fn seed(ast: &Ast, d: &Decls) -> Self {
-        let mut closure_idents = collect::closure_holding_lets(ast);
+        let scopes = super::slot_bind::resolve(ast);
+        let mut cells = collect::closure_holding_lets(ast, &scopes);
         let mut prov = Prov::default();
-        prov.names("closure-lets", &closure_idents);
+        prov.names("closure-lets", &held_names(ast, &scopes, &cells));
         let relayed = crate::ast::escaping_fn_aliases(ast, &|g| d.fn_sigs.contains_key(g));
-        closure_idents.extend(relayed.into_iter().map(|(_, local, _)| local));
-        prov.names("relayed", &closure_idents);
-        let fn_alias_lets = collect::fn_alias_lets(ast, &d.fn_sigs);
-        let bound = super::slot_bind::slot_bound_reads(ast);
+        let relayed = relayed.into_iter().map(|(init, _, _)| Site::Let(init));
+        cells.extend(relayed.filter_map(|s| scopes.at(&s)));
+        prov.names("relayed", &held_names(ast, &scopes, &cells));
+        let fn_alias_lets = collect::fn_alias_lets(ast, &d.fn_sigs, &scopes);
         // the usage-axis seeds (see the collect sibling's doc), and the
         // calls the rounds read with the function each sits in
         let sites = CallSites::collect(ast, &d.fn_params, &d.closure_aliases);
@@ -109,10 +117,11 @@ impl Marks {
         Marks {
             marked,
             ret_marked: HashSet::new(),
-            closure_idents,
+            spread_boxed: HashSet::new(),
+            cells,
             alias_wraps: HashSet::new(),
             fn_alias_lets,
-            bound,
+            scopes,
             prov,
             sites,
         }
@@ -120,40 +129,39 @@ impl Marks {
 
     /// Mark fn-typed params that receive a closure-shaped argument and
     /// `__fn(`-annotated returns that yield one. Fixpoint: a marked
-    /// param's name itself becomes closure-holding (it may be forwarded
+    /// param itself becomes closure-holding (it may be forwarded
     /// verbatim into another fn's fn-typed param or returned), and a
     /// ret-marked fn's call results are closure-shaped in turn.
     pub(super) fn fixpoint(&mut self, ast: &Ast, d: &Decls, nested_rets: &NestedRets) {
         let joins = JoinArms::collect(ast, &d.fn_params);
         loop {
             let mut changed = self.arg_round(ast, d);
-            for (fname, idx) in &self.marked {
-                if let Some(fps) = d.fn_params.get(fname)
-                    && let Some((_, pname)) = fps.iter().find(|(i, _)| i == idx)
-                    && self.closure_idents.insert(pname.clone())
-                {
-                    changed = true;
-                }
+            let params: Vec<DeclId> = (self.marked.iter())
+                .flat_map(|(f, i)| param_decls(&self.scopes, d, f, *i))
+                .collect();
+            for p in params {
+                changed |= self.cells.insert(p);
             }
-            self.note("param-name");
+            self.note(ast, "param-name");
             changed |= mark_closure_returns(
                 ast,
                 &d.fn_returns,
                 &d.unannotated,
-                (&self.closure_idents, &self.bound),
+                (&self.cells, &self.scopes),
                 &mut self.ret_marked,
             );
-            self.note("ret");
-            changed |= mark_closure_lets(ast, &self.ret_marked, &mut self.closure_idents);
-            self.note("lets");
+            self.note(ast, "ret");
+            let lets = (&mut self.cells, &self.scopes);
+            changed |= mark_closure_lets(ast, &self.ret_marked, lets);
+            self.note(ast, "lets");
             changed |= nested_rets.round(&mut self.ret_marked);
-            self.note("nested-ret");
+            self.note(ast, "nested-ret");
             // member calls, and the backward round: what reaches a marked
             // slot from the calling frame carries the closure shape too
             // (see the member sibling), as does a parameter a choice joins
             // with a cell (see the join_arms sibling)
-            let (held, bound, rets) = (&self.closure_idents, &self.bound, &self.ret_marked);
-            let shaped = |e| is_closure_shaped(ast, e, held, bound, rets);
+            let (held, rets) = ((&self.cells, &self.scopes), &self.ret_marked);
+            let shaped = |e| is_closure_shaped(ast, e, held, rets);
             let (ms, rs) =
                 (self.sites).round(ast, &d.fn_params, &d.fn_returns, &self.marked, &shaped);
             let js = joins.marks(&shaped);
@@ -163,12 +171,12 @@ impl Marks {
             for r in rs {
                 changed |= self.ret_marked.insert(r);
             }
-            self.note("member-join");
-            let held = (&self.closure_idents, &self.bound);
+            self.note(ast, "member-join");
+            let held = (&self.cells, &self.scopes);
             if mark_closure_defaults(ast, &d.fn_params, held, &self.ret_marked, &mut self.marked) {
                 changed = true;
             }
-            self.note("default");
+            self.note(ast, "default");
             if !changed {
                 break;
             }
@@ -189,33 +197,89 @@ impl Marks {
             let Some(fps) = d.fn_params.get(fname) else {
                 continue;
             };
-            for (idx, _) in fps {
+            let spread = spread_fed(ast, args);
+            for (idx, pname) in fps {
+                if spread {
+                    changed |= self.marked.insert((fname.clone(), *idx));
+                    (self.spread_boxed).insert((fname.clone(), pname.clone()));
+                    continue;
+                }
                 let Some(arg) = args.get(*idx) else {
                     continue;
                 };
-                let (held, bound, rets) = (&self.closure_idents, &self.bound, &self.ret_marked);
-                if is_closure_shaped(ast, *arg, held, bound, rets)
+                let held = (&self.cells, &self.scopes);
+                if is_closure_shaped(ast, *arg, held, &self.ret_marked)
                     && self.marked.insert((fname.clone(), *idx))
                 {
                     changed = true;
                 }
                 // named-fn alias into an already-marked slot — see
                 // `fn_alias_lets`
-                if self.marked.contains(&(fname.clone(), *idx))
-                    && let Expr::Ident(x) = ast.get_expr(*arg)
-                    && self.fn_alias_lets.contains_key(x)
-                    && self.alias_wraps.insert(x.clone())
+                if !self.marked.contains(&(fname.clone(), *idx))
+                    || !matches!(ast.get_expr(*arg), Expr::Ident(_))
                 {
-                    self.closure_idents.insert(x.clone());
-                    changed = true;
+                    continue;
+                }
+                let aliases: Vec<DeclId> = (self.scopes.decls_of(*arg))
+                    .filter(|a| self.fn_alias_lets.contains_key(a))
+                    .collect();
+                for a in aliases {
+                    if self.alias_wraps.insert(a) {
+                        self.cells.insert(a);
+                        changed = true;
+                    }
                 }
             }
         }
-        self.note("arg-shaped");
+        self.note(ast, "arg-shaped");
         changed
     }
 
-    pub(super) fn note(&mut self, stage: &str) {
-        (self.prov).note(stage, &self.marked, &self.ret_marked, &self.closure_idents);
+    pub(super) fn note(&mut self, ast: &Ast, stage: &str) {
+        let held = held_names(ast, &self.scopes, &self.cells);
+        (self.prov).note(stage, &self.marked, &self.ret_marked, &held);
     }
+}
+
+/// The parameter declarations a mark on `(f, i)` lands on: `f`'s own,
+/// and an arrow-bound name's lifted declarations (see the collect
+/// sibling's `closure_let_aliases`).
+fn param_decls(scopes: &Scopes, d: &Decls, f: &str, i: usize) -> Vec<DeclId> {
+    let own = scopes.at(&Site::Param(f.to_string(), i));
+    let lifted = d.closure_aliases.get(f).into_iter().flatten();
+    let lifted = lifted.filter_map(|(l, shift)| scopes.at(&Site::Param(l.clone(), i + shift)));
+    own.into_iter().chain(lifted).collect()
+}
+
+/// The call spreads an argument (§13.3.8.1): its whole argument list
+/// is materialized as `any` elements, the positions written before the
+/// spread too, so a fn-typed slot may take a function of any signature.
+fn spread_fed(ast: &Ast, args: &[ExprId]) -> bool {
+    (args.iter()).any(|a| matches!(ast.get_expr(*a), Expr::Spread { .. }))
+}
+
+/// The names of the closure-holding declarations, for the provenance
+/// lines; built only while they are printed.
+fn held_names(ast: &Ast, scopes: &Scopes, cells: &HashSet<DeclId>) -> HashSet<String> {
+    if !super::fn_repr::on() {
+        return HashSet::new();
+    }
+    let mut names: HashMap<DeclId, String> = HashMap::new();
+    let mut stack: Vec<&Stmt> = ast.stmts.iter().collect();
+    while let Some(s) = stack.pop() {
+        match s {
+            Stmt::LetDecl { name, init, .. } => {
+                names.extend(scopes.at(&Site::Let(*init)).map(|d| (d, name.clone())));
+            }
+            Stmt::FnDecl { name, params, .. } => {
+                for (i, p) in params.iter().enumerate() {
+                    let site = Site::Param(name.clone(), i);
+                    names.extend(scopes.at(&site).map(|d| (d, p.name.clone())));
+                }
+            }
+            _ => {}
+        }
+        super::push_child_stmts(s, &mut stack);
+    }
+    cells.iter().filter_map(|d| names.get(d).cloned()).collect()
 }

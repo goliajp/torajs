@@ -5,48 +5,51 @@
 use std::collections::HashSet;
 
 use crate::ast::{Ast, Expr, ExprId};
+use crate::ast_closure_param_tag::Held;
 
 /// Closure-shaped value predicate shared by the param-arg and
-/// return-site marking rounds: a closure literal, a closure-holding
-/// ident, or a call to a fn whose return lane is closure-marked.
+/// return-site marking rounds: a closure literal, a read of a
+/// closure-holding binding, or a call to a fn whose return lane is
+/// closure-marked.
 pub(crate) fn is_closure_shaped(
     ast: &Ast,
     eid: ExprId,
-    closure_idents: &HashSet<String>,
-    bound: &HashSet<ExprId>,
+    held: Held,
     ret_marked: &HashSet<String>,
 ) -> bool {
-    closure_shape(ast, eid, closure_idents, ret_marked, Some(bound))
+    closure_shape(ast, eid, held, ret_marked, true)
 }
 
 /// [`is_closure_shaped`] without the slot-read arm, for the returns of
 /// an UNANNOTATED function: its return type is whatever the body
 /// yields, so `function first(a: number[]) { return a[0] }` must not
 /// read as returning a closure — `const inc = first(xs)` would join the
-/// closure-holding names program-wide and a top-level function `inc`
-/// would reach a retagged parameter unwrapped.
+/// closure-holding bindings and a top-level function `inc` read
+/// through it would reach a retagged parameter unwrapped.
 pub(super) fn is_closure_valued(
     ast: &Ast,
     eid: ExprId,
-    closure_idents: &HashSet<String>,
+    held: Held,
     ret_marked: &HashSet<String>,
 ) -> bool {
-    closure_shape(ast, eid, closure_idents, ret_marked, None)
+    closure_shape(ast, eid, held, ret_marked, false)
 }
 
 fn closure_shape(
     ast: &Ast,
     eid: ExprId,
-    closure_idents: &HashSet<String>,
+    held: Held,
     ret_marked: &HashSet<String>,
-    slot_reads: Option<&HashSet<ExprId>>,
+    slot_reads: bool,
 ) -> bool {
-    let again = |e| closure_shape(ast, e, closure_idents, ret_marked, slot_reads);
+    let again = |e| closure_shape(ast, e, held, ret_marked, slot_reads);
     match ast.get_expr(eid) {
         Expr::Closure { .. } => true,
         // a binding a slot read initializes holds what the slot held
-        Expr::Ident(n) => {
-            closure_idents.contains(n) || slot_reads.is_some_and(|b| b.contains(&eid))
+        Expr::Ident(_) => {
+            let (cells, scopes) = held;
+            scopes.decls_of(eid).any(|d| cells.contains(&d))
+                || (slot_reads && scopes.slot_read(eid))
         }
         // a method that hands back an element (`hs.at(i)`, `hs.pop()`)
         // reads a slot as an index does
@@ -68,7 +71,7 @@ fn closure_shape(
         // over-marks the param, which costs direct dispatch but keeps
         // the shapes uniform — a fn-typed param's argument is a fn
         // value either way, so the retag stays sound.
-        Expr::Member { .. } | Expr::Index { .. } => slot_reads.is_some(),
+        Expr::Member { .. } | Expr::Index { .. } => slot_reads,
         // The value-passthrough operators hand one of their operands
         // straight through, so the shape question is the operands'.
         // Without this a `__fn(`-annotated return whose value was
@@ -103,10 +106,10 @@ fn call_shaped(
     ast: &Ast,
     (eid, callee): (ExprId, ExprId),
     ret_marked: &HashSet<String>,
-    slot_reads: Option<&HashSet<ExprId>>,
+    slot_reads: bool,
 ) -> bool {
     callee_marked(ast, callee, ret_marked)
-        || (slot_reads.is_some() && crate::check::face_slots::elem_source(ast, eid).is_some())
+        || (slot_reads && crate::check::face_slots::elem_source(ast, eid).is_some())
 }
 
 /// A call through `callee` hands back a closure cell: `callee` names a

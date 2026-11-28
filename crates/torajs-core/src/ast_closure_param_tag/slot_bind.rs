@@ -1,31 +1,22 @@
-//! Reads of a binding a slot read initializes, resolved by scope for
-//! [`crate::ast_closure_param_tag`]. A fn value read out of a field or
-//! an element is a closure cell, and so is the binding it initializes:
-//! a destructured param `({ g }) => m(g)` is `let g = src.g`. Left out,
-//! `m`'s fn-typed param kept the bare-pointer lane and called the
-//! cell's header (EXIT 138).
+//! The declaration each read names, resolved by scope for
+//! [`crate::ast_closure_param_tag`], with what each declaration holds.
+//! A fn value read out of a field or an element is a closure cell, and
+//! so is the binding it initializes: a destructured param
+//! `({ g }) => m(g)` is `let g = src.g`. Left out, `m`'s fn-typed param
+//! kept the bare-pointer lane and called the cell's header (EXIT 138).
 //!
-//! The answer is the set of `Ident` reads that resolve to such a
-//! binding, not its name: `const inc = o.inc` holding a number in one
-//! function must not make a top-level `function inc` passed elsewhere
-//! read as a cell, which would keep it from being wrapped into its
-//! forwarder at a retagged param.
+//! Everything the pass asks of a read is asked of its declaration, not
+//! its name: `const inc = o.inc` holding a number in one function must
+//! not make a top-level `function inc` passed elsewhere read as a cell,
+//! which would keep it from being wrapped into its forwarder at a
+//! retagged param.
 
 use crate::ast::{Ast, Expr, ExprId, Param, Stmt};
 use crate::ast_closure_param_tag::decl_table::{DeclKind, DeclTable, Scopes, Site};
 use crate::ast_closure_param_tag::decl_table::{Frame, declare, declare_block};
 use crate::ast_closure_param_tag::push_child_stmts;
 use crate::ast_closure_param_tag::slot_walk::{Bound, Walk};
-use std::collections::{HashMap, HashSet};
-
-/// Every `Ident` read of a binding whose initializer is (or chooses
-/// among) member or index reads and whose annotation, if any, is a
-/// fn type.
-pub(crate) fn slot_bound_reads(ast: &Ast) -> HashSet<ExprId> {
-    let scopes = resolve(ast);
-    let reads = (0..ast.exprs.len() as u32).map(ExprId);
-    reads.filter(|e| scopes.slot_read(*e)).collect()
-}
+use std::collections::HashMap;
 
 /// Which declaration each `Ident` read and assignment target names.
 pub(crate) fn resolve(ast: &Ast) -> Scopes {
@@ -159,6 +150,16 @@ mod tests {
     use crate::ast::lift_arrow_fns;
     use crate::lexer::tokenize;
     use crate::parser::parse;
+    use std::collections::HashSet;
+
+    /// Every `Ident` read of a binding whose initializer is (or chooses
+    /// among) member or index reads and whose annotation, if any, is a
+    /// fn type.
+    fn slot_bound_reads(ast: &Ast) -> HashSet<ExprId> {
+        let scopes = resolve(ast);
+        let reads = (0..ast.exprs.len() as u32).map(ExprId);
+        reads.filter(|e| scopes.slot_read(*e)).collect()
+    }
 
     const PRE: &str = "type F = (x: number) => number;\n\
                        function m(f: F): number { return f(1); }\n";
