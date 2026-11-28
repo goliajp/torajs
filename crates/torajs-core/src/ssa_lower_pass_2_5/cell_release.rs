@@ -129,8 +129,10 @@ impl MayHold<'_> {
         let str_cell = self.cell == Type::Str;
         match t {
             Type::I64 | Type::F64 | Type::I32 | Type::Bool | Type::Void => false,
-            Type::Str | Type::Substr | Type::RegExp | Type::Symbol => str_cell,
-            Type::Date | Type::BigInt | Type::FnSig(_) | Type::Vec(_) => false,
+            // a slot of the cell's own type holds one
+            Type::Str | Type::Substr | Type::RegExp | Type::Symbol => str_cell || t == self.cell,
+            Type::Date | Type::BigInt => t == self.cell,
+            Type::FnSig(_) | Type::Vec(_) => false,
             Type::Obj(s) | Type::Inline(s) => {
                 let fields = &layouts[s.0 as usize];
                 let widens = match self.cell {
@@ -222,5 +224,38 @@ mod tests {
             },
         };
         assert!(!may.of(Type::Inline(StructId(0))));
+    }
+
+    #[test]
+    fn a_slot_of_the_cell_type_holds_one() {
+        let mut m = module();
+        m.struct_layouts.push(layout(&[("d", Type::Date)]));
+        m.struct_layouts.push(layout(&[("r", Type::RegExp)]));
+        let with_date = Type::Obj(StructId(4));
+        let with_regexp = Type::Obj(StructId(5));
+        let bigints = m.intern_arr(Type::BigInt);
+        let open = vec![false; 6];
+        let none = vec![Vec::new(); 6];
+        for (cell, ty) in [
+            (Type::Date, Type::Date),
+            (Type::Date, with_date),
+            (Type::RegExp, Type::RegExp),
+            (Type::RegExp, with_regexp),
+            (Type::BigInt, Type::Arr(bigints)),
+            (Type::Symbol, Type::Symbol),
+        ] {
+            let may = MayHold {
+                module: &m,
+                cell,
+                slots: Slots::new(&open, &none),
+            };
+            assert!(may.of(ty), "{cell:?} in {ty:?}");
+        }
+        let may = MayHold {
+            module: &m,
+            cell: Type::Date,
+            slots: Slots::new(&open, &none),
+        };
+        assert!(!may.of(with_regexp) && !may.of(Type::Str));
     }
 }
