@@ -80,7 +80,9 @@ impl Marks {
         let mut cells = collect::closure_holding_lets(ast, &scopes);
         let mut prov = Prov::default();
         prov.names("closure-lets", &held_names(ast, &scopes, &cells));
-        let relayed = crate::ast::escaping_fn_aliases(ast, &|g| d.fn_sigs.contains_key(g));
+        let reads_fn =
+            |init, g: &str| d.fn_sigs.contains_key(g) && scopes.fn_itself(init).is_some();
+        let relayed = crate::ast::escaping_fn_aliases(ast, &reads_fn);
         let relayed = relayed.into_iter().map(|(init, _, _)| Site::Let(init));
         cells.extend(relayed.filter_map(|s| scopes.at(&s)));
         prov.names("relayed", &held_names(ast, &scopes, &cells));
