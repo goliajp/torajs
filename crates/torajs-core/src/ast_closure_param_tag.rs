@@ -94,14 +94,7 @@ pub fn tag_closure_arg_params(ast: &mut Ast) {
         return;
     }
 
-    // ── Retag the marked params' / returns' annotations in place
-    // (alias marks folded back onto their lifted decls first).
-    crate::ast_closure_param_tag_collect::fold_closure_alias_marks(
-        &d.closure_aliases,
-        &mut m.marked,
-        &mut m.ret_marked,
-    );
-    m.note(ast, "alias-fold");
+    // ── Retag the marked params' / returns' annotations in place.
     crate::ast_closure_param_tag_retag::retag_fn_decls(&mut ast.stmts, &m.marked);
     crate::ast_closure_param_tag_retag::retag_fn_return_types(&mut ast.stmts, &m.ret_marked);
     for (f, p) in std::mem::take(&mut m.spread_boxed) {
@@ -174,7 +167,7 @@ fn mark_closure_lets(
     (cells, scopes): (&mut HashSet<DeclId>, &Scopes),
 ) -> bool {
     let holds_cell = |e: ExprId, cells: &HashSet<DeclId>| match ast.get_expr(e) {
-        Expr::Call { callee, .. } => shape::callee_marked(ast, *callee, ret_marked),
+        Expr::Call { callee, .. } => shape::callee_marked(ast, scopes, *callee, ret_marked),
         Expr::Ident(_) => scopes.decls_of(e).any(|d| cells.contains(&d)),
         _ => false,
     };
@@ -682,6 +675,32 @@ mod tests {
         // the local itself reaching `op` still retags it
         let own = op_ann_beside("function other() { const h = (x: number) => x; return op(h); }");
         assert!(own.starts_with("__cls("), "expected __cls retag, got {own}");
+    }
+
+    #[test]
+    fn a_call_through_a_local_arrow_marks_that_arrow_not_the_same_named_fn() {
+        let ast = pass_output(
+            "function h(x: number): number { return x / 2; }\n\
+             function op(a: (x: number) => number, n: number) { return a(n); }\n\
+             function user() {\n\
+               const op = (n: number, f: (x: number) => number) => f(n);\n\
+               return op(1, (x: number) => x + 1);\n\
+             }\n\
+             console.log(user(), op(h, 4));\n",
+        );
+        let top = fn_param_ann(&ast, "op", 0).unwrap();
+        assert!(top.starts_with("__fn("), "expected __fn kept, got {top}");
+        let lifted = (ast.stmts.iter()).find_map(|s| match s {
+            Stmt::FnDecl { params, .. } if params.iter().any(|p| p.name == "f") => {
+                params.iter().find(|p| p.name == "f")?.type_ann.clone()
+            }
+            _ => None,
+        });
+        let lifted = lifted.expect("lifted arrow");
+        assert!(
+            lifted.starts_with("__cls("),
+            "expected __cls retag, got {lifted}"
+        );
     }
 
     #[test]

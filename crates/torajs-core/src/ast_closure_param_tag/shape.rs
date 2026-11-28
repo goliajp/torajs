@@ -6,6 +6,7 @@ use std::collections::HashSet;
 
 use crate::ast::{Ast, Expr, ExprId};
 use crate::ast_closure_param_tag::Held;
+use crate::ast_closure_param_tag::decl_table::Scopes;
 
 /// Closure-shaped value predicate shared by the param-arg and
 /// return-site marking rounds: a closure literal, a read of a
@@ -53,7 +54,7 @@ fn closure_shape(
         }
         // a method that hands back an element (`hs.at(i)`, `hs.pop()`)
         // reads a slot as an index does
-        Expr::Call { callee, .. } => call_shaped(ast, (eid, *callee), ret_marked, slot_reads),
+        Expr::Call { callee, .. } => call_shaped(ast, (eid, *callee), held, ret_marked, slot_reads),
         // ANY member or index read: a fn value living in a slot is
         // Closure repr across the board — struct / class fn-typed
         // fields are `__cls`-retagged (`tag_struct_field_closure_types`),
@@ -105,20 +106,26 @@ fn closure_shape(
 fn call_shaped(
     ast: &Ast,
     (eid, callee): (ExprId, ExprId),
+    (_, scopes): Held,
     ret_marked: &HashSet<String>,
     slot_reads: bool,
 ) -> bool {
-    callee_marked(ast, callee, ret_marked)
+    callee_marked(ast, scopes, callee, ret_marked)
         || (slot_reads && crate::check::face_slots::elem_source(ast, eid).is_some())
 }
 
 /// A call through `callee` hands back a closure cell: `callee` names a
 /// ret-marked function, or is a call of a function whose closures all
 /// return cells (`mk()()`, keyed as the nested return lane keys it).
-pub(super) fn callee_marked(ast: &Ast, callee: ExprId, ret_marked: &HashSet<String>) -> bool {
+pub(super) fn callee_marked(
+    ast: &Ast,
+    scopes: &Scopes,
+    callee: ExprId,
+    ret_marked: &HashSet<String>,
+) -> bool {
     let (named, key): (ExprId, fn(&str) -> String) = match ast.get_expr(callee) {
         Expr::Call { callee: inner, .. } => (*inner, super::nested_ret::applied_key),
         _ => (callee, str::to_string),
     };
-    matches!(ast.get_expr(named), Expr::Ident(n) if ret_marked.contains(&key(n)))
+    (scopes.named_fn(named)).is_some_and(|(n, _)| ret_marked.contains(&key(n)))
 }

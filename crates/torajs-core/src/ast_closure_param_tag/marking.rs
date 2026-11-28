@@ -9,7 +9,7 @@ use super::join_arms::JoinArms;
 use super::nested_ret::NestedRets;
 use super::{is_closure_shaped, mark_closure_lets, mark_closure_returns};
 use crate::ast::{Ast, Expr, ExprId, Param, Stmt};
-use crate::ast_closure_param_tag_collect::{self as collect, ClosureAliases};
+use crate::ast_closure_param_tag_collect as collect;
 use crate::ast_closure_param_tag_member::CallSites;
 use std::collections::{HashMap, HashSet};
 
@@ -26,7 +26,6 @@ pub(super) struct Decls {
     /// `is_closure_valued`)
     pub(super) fn_returns: HashMap<String, Vec<ExprId>>,
     pub(super) unannotated: HashSet<String>,
-    pub(super) closure_aliases: ClosureAliases,
 }
 
 impl Decls {
@@ -43,24 +42,12 @@ impl Decls {
         let mut fn_returns = HashMap::new();
         let mut unannotated = HashSet::new();
         collect::collect_fn_returns(&ast.stmts, &mut fn_returns, &mut unannotated);
-        // `const t = <arrow>` is called as `t(...)`: mirror the lifted
-        // decl's fn-typed params / returns under the ident so the
-        // by-callee-name rounds see those calls (see the collect
-        // sibling's `closure_let_aliases`)
-        let closure_aliases = collect::closure_let_aliases(ast);
-        collect::mirror_closure_aliases(
-            &closure_aliases,
-            &mut fn_params,
-            &mut fn_returns,
-            &mut unannotated,
-        );
         Decls {
             fn_params,
             fn_sigs,
             existing_forwarders,
             fn_returns,
             unannotated,
-            closure_aliases,
         }
     }
 }
@@ -100,14 +87,15 @@ impl Marks {
         let fn_alias_lets = collect::fn_alias_lets(ast, &d.fn_sigs, &scopes);
         // the usage-axis seeds (see the collect sibling's doc), and the
         // calls the rounds read with the function each sits in
-        let sites = CallSites::collect(ast, &d.fn_params, &d.closure_aliases);
-        let mut marked = collect::usage_seed_marks(ast, &d.fn_params, &d.closure_aliases);
+        let sites = CallSites::collect(ast, &d.fn_params, &scopes);
+        let mut marked = collect::usage_seed_marks(ast, &d.fn_params, &scopes);
         prov.marks("usage", &marked);
         marked.extend(sites.escaped_marks(&d.fn_params));
         prov.marks("escaped", &marked);
         marked.extend(crate::ast_closure_param_tag_axes::nested_fn_arg_seeds(
             ast,
             &d.fn_params,
+            &scopes,
         ));
         prov.marks("nested", &marked);
         // code compiled apart from a unit module may hand its entries a closure
@@ -137,7 +125,7 @@ impl Marks {
         loop {
             let mut changed = self.arg_round(ast, d);
             let params: Vec<DeclId> = (self.marked.iter())
-                .flat_map(|(f, i)| param_decls(&self.scopes, d, f, *i))
+                .filter_map(|(f, i)| self.scopes.at(&Site::Param(f.clone(), *i)))
                 .collect();
             for p in params {
                 changed |= self.cells.insert(p);
@@ -162,8 +150,9 @@ impl Marks {
             // with a cell (see the join_arms sibling)
             let (held, rets) = ((&self.cells, &self.scopes), &self.ret_marked);
             let shaped = |e| is_closure_shaped(ast, e, held, rets);
+            let at = (ast, &self.scopes);
             let (ms, rs) =
-                (self.sites).round(ast, &d.fn_params, &d.fn_returns, &self.marked, &shaped);
+                (self.sites).round(at, &d.fn_params, &d.fn_returns, &self.marked, &shaped);
             let js = joins.marks(&shaped);
             for m in ms.into_iter().chain(js) {
                 changed |= self.marked.insert(m);
@@ -183,28 +172,30 @@ impl Marks {
         }
     }
 
-    /// The by-callee-name round over direct calls. True when it marked
-    /// a param or elected an alias let for the wrap.
+    /// The round over direct calls, each by the function its callee
+    /// names. True when it marked a param or elected an alias let for
+    /// the wrap.
     fn arg_round(&mut self, ast: &Ast, d: &Decls) -> bool {
         let mut changed = false;
         for e in &ast.exprs {
             let Expr::Call { callee, args } = e else {
                 continue;
             };
-            let Expr::Ident(fname) = ast.get_expr(*callee) else {
+            let Some((fname, shift)) = self.scopes.named_fn(*callee) else {
                 continue;
             };
-            let Some(fps) = d.fn_params.get(fname) else {
-                continue;
-            };
+            let fname = fname.to_string();
             let spread = spread_fed(ast, args);
-            for (idx, pname) in fps {
+            for (idx, pname) in d.fn_params.get(&fname).into_iter().flatten() {
+                let Some(at) = idx.checked_sub(shift) else {
+                    continue;
+                };
                 if spread {
                     changed |= self.marked.insert((fname.clone(), *idx));
                     (self.spread_boxed).insert((fname.clone(), pname.clone()));
                     continue;
                 }
-                let Some(arg) = args.get(*idx) else {
+                let Some(arg) = args.get(at) else {
                     continue;
                 };
                 let held = (&self.cells, &self.scopes);
@@ -239,16 +230,6 @@ impl Marks {
         let held = held_names(ast, &self.scopes, &self.cells);
         (self.prov).note(stage, &self.marked, &self.ret_marked, &held);
     }
-}
-
-/// The parameter declarations a mark on `(f, i)` lands on: `f`'s own,
-/// and an arrow-bound name's lifted declarations (see the collect
-/// sibling's `closure_let_aliases`).
-fn param_decls(scopes: &Scopes, d: &Decls, f: &str, i: usize) -> Vec<DeclId> {
-    let own = scopes.at(&Site::Param(f.to_string(), i));
-    let lifted = d.closure_aliases.get(f).into_iter().flatten();
-    let lifted = lifted.filter_map(|(l, shift)| scopes.at(&Site::Param(l.clone(), i + shift)));
-    own.into_iter().chain(lifted).collect()
 }
 
 /// The call spreads an argument (§13.3.8.1): its whole argument list

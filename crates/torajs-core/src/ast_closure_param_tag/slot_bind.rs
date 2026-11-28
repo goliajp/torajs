@@ -12,7 +12,7 @@
 //! retagged param.
 
 use crate::ast::{Ast, Expr, ExprId, Param, Stmt};
-use crate::ast_closure_param_tag::decl_table::{DeclKind, DeclTable, Scopes, Site};
+use crate::ast_closure_param_tag::decl_table::{DeclId, DeclKind, DeclTable, Scopes, Site};
 use crate::ast_closure_param_tag::decl_table::{Frame, declare, declare_block};
 use crate::ast_closure_param_tag::push_child_stmts;
 use crate::ast_closure_param_tag::slot_walk::{Bound, Walk};
@@ -88,10 +88,36 @@ pub(crate) fn resolve(ast: &Ast) -> Scopes {
             w.block(body);
         }
         if w.inherited == inherited {
-            return w.scopes;
+            let mut scopes = w.scopes;
+            scopes.lifts = arrow_lets(ast, &scopes, &lifted);
+            return scopes;
         }
         inherited = std::mem::take(&mut w.inherited);
     }
+}
+
+/// The lets bound to an arrow: the declaration lifted out of it, and
+/// how many synthetic params (`__env`, `__this`) lead its own.
+fn arrow_lets(
+    ast: &Ast,
+    scopes: &Scopes,
+    lifted: &HashMap<&str, &[Param]>,
+) -> HashMap<DeclId, (String, usize)> {
+    let mut out = HashMap::new();
+    let mut stack: Vec<&Stmt> = ast.stmts.iter().collect();
+    while let Some(s) = stack.pop() {
+        if let Stmt::LetDecl { init, .. } = s
+            && let Expr::Closure { fn_name, .. } = ast.get_expr(*init)
+            && let Some(params) = lifted.get(fn_name.as_str())
+            && let Some(d) = scopes.at(&Site::Let(*init))
+        {
+            let synthetic = |p: &&Param| p.name == "__env" || p.name == "__this";
+            let shift = params.iter().take_while(synthetic).count();
+            out.insert(d, (fn_name.clone(), shift));
+        }
+        push_child_stmts(s, &mut stack);
+    }
+    out
 }
 
 /// What a declaration with this annotation and initializer holds.

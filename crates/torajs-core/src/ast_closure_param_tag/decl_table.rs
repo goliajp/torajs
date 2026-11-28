@@ -108,6 +108,9 @@ pub(crate) struct Scopes {
     /// the other declarations later walks resolved it to: a default a
     /// nested declaration keeps is read at each of its calls
     alt: HashMap<ExprId, Vec<DeclId>>,
+    /// the lets bound to an arrow, with the declaration lifted out of
+    /// it and the count of its leading synthetic params
+    pub(crate) lifts: HashMap<DeclId, (String, usize)>,
 }
 
 impl Scopes {
@@ -116,6 +119,7 @@ impl Scopes {
             table,
             of: vec![UNSEEN; n],
             alt: HashMap::new(),
+            lifts: HashMap::new(),
         }
     }
 
@@ -179,6 +183,25 @@ impl Scopes {
             return None;
         };
         all.all(|o| o == Some(d)).then_some((d, name.as_str()))
+    }
+
+    /// The function a call through `e` runs, with the count of its
+    /// leading synthetic params: the function declaration `e` reads, or
+    /// the one lifted out of the arrow the let `e` reads is bound to.
+    pub(crate) fn named_fn(&self, e: ExprId) -> Option<(&str, usize)> {
+        match self.fn_itself(e) {
+            Some((_, n)) => Some((n, 0)),
+            None => self.lifted_let(e),
+        }
+    }
+
+    /// The declaration lifted out of the arrow the let `e` reads is
+    /// bound to, when every walk resolved `e` to that let.
+    pub(crate) fn lifted_let(&self, e: ExprId) -> Option<(&str, usize)> {
+        let mut all = self.of(e);
+        let d = all.next()??;
+        let (n, shift) = self.lifts.get(&d)?;
+        all.all(|o| o == Some(d)).then_some((n.as_str(), *shift))
     }
 }
 

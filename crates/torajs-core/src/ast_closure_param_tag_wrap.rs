@@ -38,16 +38,16 @@ pub(crate) fn wrap_named_fn_values(
         let Expr::Call { callee, args } = e else {
             continue;
         };
-        let Expr::Ident(fname) = ast.get_expr(*callee) else {
+        let Some((fname, shift)) = scopes.named_fn(*callee) else {
             continue;
         };
         for (idx, _) in fn_params.get(fname).into_iter().flatten() {
-            if !marked.contains(&(fname.clone(), *idx)) {
+            if !marked.contains(&(fname.to_string(), *idx)) {
                 continue;
             }
             // a choice among named functions (`c ? f1 : f2`) wraps each
-            let leaves = args
-                .get(*idx)
+            let leaves = (idx.checked_sub(shift))
+                .and_then(|i| args.get(i))
                 .into_iter()
                 .flat_map(|a| passthrough_leaves(ast, *a));
             for arg in leaves {
