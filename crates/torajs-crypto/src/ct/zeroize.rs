@@ -33,6 +33,24 @@ pub fn zeroize<T: Word>(buf: &mut [T]) {
     compiler_fence(Ordering::SeqCst);
 }
 
+/// Overwrites `WORDS` 64-bit words of stack below the caller's frame.
+///
+/// Called after a function that worked on secrets has returned, from a
+/// frame that encloses it: what the compiler spilled of them can only be
+/// found by clearing the whole depth the function reached. That function
+/// must not be inlined into the caller, whose own frame this cannot reach.
+#[inline(never)]
+pub(crate) fn scrub_stack<const WORDS: usize>() {
+    let mut stack = core::mem::MaybeUninit::<[u64; WORDS]>::uninit();
+    let p = stack.as_mut_ptr().cast::<u64>();
+    for i in 0..WORDS {
+        // SAFETY: slot `i` lies inside `stack`; volatile, so the stores to
+        // a buffer that is never read are kept.
+        unsafe { core::ptr::write_volatile(p.add(i), 0) };
+    }
+    compiler_fence(Ordering::SeqCst);
+}
+
 #[cfg(test)]
 mod tests {
     use super::zeroize;

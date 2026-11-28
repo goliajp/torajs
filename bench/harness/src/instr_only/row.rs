@@ -73,10 +73,13 @@ pub(crate) struct Wall {
 pub(crate) struct InstrReport {
     pub mode: &'static str,
     pub started_at: String,
+    /// `hostname`, kept for readers that predate `machine`
     pub host: String,
+    pub machine: crate::report::machine::Machine,
     pub git_sha: Option<String>,
-    /// the `tr` that built and ran every cell
+    /// the `tr` that built and ran every cell, and its digest
     pub tr: String,
+    pub tr_sha256: Option<String>,
     pub aslr: &'static str,
     pub fixed_entropy: bool,
     /// the artifacts were built by an earlier run and only run here

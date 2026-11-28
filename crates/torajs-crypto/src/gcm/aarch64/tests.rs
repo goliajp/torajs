@@ -1,67 +1,16 @@
-//! What the hardware engine leaves on the stack. Each probe paints the
-//! stack below the test's frame, runs one operation, and copies the words
-//! below the stack pointer out with a loop written in assembly, so that no
-//! call of the probe's own lands on them. The words are then searched for
-//! the round keys, the hash powers, the hash state and the tag mask.
+//! What the hardware engine leaves on the stack: the words an operation
+//! wrote below the test's frame are searched for the round keys, the hash
+//! powers, the hash state and the tag mask.
 #![allow(unsafe_code)]
 
-use core::arch::asm;
 use std::vec::Vec;
 
 use super::{Gcm, SCRUB_DEPTH};
 use crate::aes::{BLOCK_LEN, expand_key};
 use crate::gcm::key::Core;
 use crate::gcm::soft;
+use crate::stack_probe::{PAINT, WORDS, after, spill, survey};
 use crate::testutil::{detected, gcm_hardware_detected};
-
-/// Words read below the stack pointer: 16 KiB.
-const WORDS: usize = 2048;
-const PAINT: u64 = 0xa5c3_5a3c_96e1_691e;
-
-/// Copies the `WORDS` words below the stack pointer to `$out`, nearest
-/// first.
-macro_rules! below_sp {
-    ($out:expr) => {
-        // SAFETY: reads the thread's own stack below the stack pointer, which
-        // is mapped (the thread stack extends far below these 16 KiB) and
-        // which nothing else uses meanwhile; writes `WORDS` words to `$out`.
-        unsafe {
-            asm!(
-                "mov {p}, sp",
-                "2:",
-                "ldr {t}, [{p}, #-8]!",
-                "str {t}, [{o}], #8",
-                "subs {n}, {n}, #1",
-                "b.ne 2b",
-                p = out(reg) _,
-                t = out(reg) _,
-                o = inout(reg) $out => _,
-                n = inout(reg) WORDS => _,
-                options(nostack),
-            )
-        }
-    };
-}
-
-/// Overwrites the stack the next call will run on.
-#[inline(never)]
-fn paint() {
-    let mut s = [0u64; WORDS + 64];
-    for w in &mut s {
-        // SAFETY: `w` is a valid `u64` slot.
-        unsafe { core::ptr::write_volatile(w, PAINT) };
-    }
-}
-
-/// Puts `v` on the stack the way a spill would.
-#[inline(never)]
-fn spill(v: &[u64]) {
-    let mut s = [0u64; 64];
-    for (d, &x) in s.iter_mut().zip(v) {
-        // SAFETY: `d` is a valid `u64` slot.
-        unsafe { core::ptr::write_volatile(d, x) };
-    }
-}
 
 /// The round keys of `key`, `H^1..H^8` and their folds, as the 64-bit
 /// halves a vector register holding them stores.
@@ -156,27 +105,6 @@ fn byte_pairs(seen: &[u64; WORDS], bytes: &[u8]) -> usize {
     seen.iter()
         .filter(|&&w| is(w & 0xffff_ffff) && is(w >> 32))
         .count()
-}
-
-/// Secret words found, and the depth in bytes the operation wrote to.
-fn survey(seen: &[u64; WORDS], secrets: &[u64]) -> (usize, usize) {
-    let found = seen.iter().filter(|w| secrets.contains(w)).count();
-    let depth = seen
-        .iter()
-        .rposition(|&w| w != PAINT)
-        .map_or(0, |i| 8 * (i + 1));
-    (found, depth)
-}
-
-/// Runs `$op` on freshly painted stack, then copies the words below the
-/// stack pointer to `$out`.
-macro_rules! after {
-    ($out:ident, $op:expr) => {{
-        paint();
-        let r = $op;
-        below_sp!($out);
-        r
-    }};
 }
 
 #[test]

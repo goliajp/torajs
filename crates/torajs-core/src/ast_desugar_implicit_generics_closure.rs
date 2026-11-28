@@ -141,7 +141,7 @@ fn desugar_method_ret(
     fn_sigs: &mut std::collections::HashMap<String, String>,
 ) {
     let mut seeded = seeded_binds_for(name, outer_binds, cap_anns, type_seeds);
-    // r502 — the receiver's declared fields, so `return this.v`
+    // seed the receiver's declared fields, so `return this.v`
     // types as `v` does (TS infers a method's return from its
     // body; the class row is the environment the shape grammar
     // lacked). Only for a body that cannot fall off its end: a
@@ -163,7 +163,7 @@ fn desugar_method_ret(
     }
     if let Some(inferred) = infer_return_ann_seeded(ast_exprs_view, body, params, &seeded, fn_sigs)
     {
-        // r502 — publish it the way the fn-decl arm does, so a
+        // publish it the way the fn-decl arm does, so a
         // method emitted later in source order (a subclass's
         // `total() { return this.sum() + this.w }` — the call is
         // already spelled `__cm_<Owner>__sum`) can sniff the call.

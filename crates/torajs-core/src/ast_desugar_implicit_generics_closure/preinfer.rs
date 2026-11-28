@@ -48,7 +48,7 @@ pub(crate) fn closure_sites_and_sigs(
     );
     let cap_anns = &site_anns.closures;
 
-    // RFC 20260704 C4+ (chunk 522) — pre-infer the lifted-closure
+    // pre-infer the lifted-closure
     // signatures so a closure-typed local can bubble out of a fn as
     // its return type. The main loop below visits stmts in source
     // order and the lifted `__closure_*` decls sit at the tail, so a
@@ -187,7 +187,7 @@ fn publish_closure_sig(
         None if !body_has_value_return(body) => kw::void(),
         None => return,
     };
-    // r454 — an argv-face member's real head is the boxed
+    // an argv-face member's real head is the boxed
     // `[__torajs_argv, …]` shape; walking its params would stamp
     // the opaque `__argvptr()` into every inferred ann that
     // carries this sig (an enclosing fn returning the closure

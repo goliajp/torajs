@@ -9,6 +9,10 @@ allocator.
 - AES-128-GCM, AES-192-GCM and AES-256-GCM (NIST SP 800-38D), with an
   AArch64 path on the AES and PMULL instructions and an x86-64 path on
   AES-NI and PCLMULQDQ
+- the AES block cipher itself (FIPS 197) with 128-, 192- and 256-bit keys,
+  encryption and decryption of 16-byte blocks for callers that build
+  their own mode of operation, on the same hardware paths and a bitsliced
+  portable one
 - ChaCha20-Poly1305 (RFC 8439), with an AArch64 NEON keystream
 - X25519 Diffie-Hellman (RFC 7748), a constant-time Montgomery ladder that
   rejects low-order peer keys
@@ -182,10 +186,12 @@ Python's integers under keys whose primes have different limb counts or
 come in either order; tests also cover inconsistent key components, a key
 corrupted after it was built (the fault check refuses to sign), a failing
 entropy source and the salt and buffer limits. `tests/wycheproof.rs`,
-`tests/wycheproof_aead.rs`, `tests/wycheproof_x25519.rs`,
+`tests/wycheproof_aead.rs`, `tests/wycheproof_aes.rs`,
+`tests/wycheproof_x25519.rs`,
 `tests/wycheproof_ec.rs`, `tests/wycheproof_rsa.rs` and
 `tests/wycheproof_rsa_pss.rs` run the Project Wycheproof HMAC, HKDF,
-AES-GCM, ChaCha20-Poly1305, X25519, P-256 and P-384 ECDH (`ecpoint`
+AES-GCM, ChaCha20-Poly1305, AES-CBC (the mode written in the test on the
+block cipher), X25519, P-256 and P-384 ECDH (`ecpoint`
 encoding), P-256 ECDSA with SHA-256 and P-384 ECDSA with SHA-384 (DER and
 P1363 signatures), RSA PKCS#1 v1.5 (2048-, 3072- and 4096-bit keys with
 SHA-256, SHA-384 and SHA-512) and RSA-PSS (2048-, 3072- and 4096-bit keys,

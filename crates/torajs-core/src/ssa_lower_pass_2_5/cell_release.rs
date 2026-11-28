@@ -100,8 +100,9 @@ pub(crate) fn wider_cells(n: usize, widens: &[(StructId, StructId)]) -> Vec<Vec<
 /// Symbol's description). For an array: any array, since a slot of one
 /// array layout can hold a cell of another. For a Map or a Set: the
 /// types that may hold a cell of any kind (a Map, a Set, a closure, an
-/// `any`). For every kind: a layout whose slots may hold a cell of
-/// another layout (an interface a class instance enters, a slot an
+/// `any`). For an `any`, whose box may point at a cell of every type:
+/// every type that may hold a counted value. For every kind: a layout
+/// whose slots may hold a cell of another layout (an interface a class instance enters, a slot an
 /// `any` crosses into), a class slot whose wider cells (a subclass
 /// instance in a base-typed slot, including one a boxed adapter
 /// decoded behind its layout test) may hold one in a field of their
@@ -127,10 +128,15 @@ impl MayHold<'_> {
     fn walk(&self, t: Type, seen: &mut HashSet<Type>) -> bool {
         let layouts = &self.module.struct_layouts;
         let str_cell = self.cell == Type::Str;
+        if self.cell == Type::Any {
+            return self.walk_any(t, seen);
+        }
         match t {
             Type::I64 | Type::F64 | Type::I32 | Type::Bool | Type::Void => false,
-            Type::Str | Type::Substr | Type::RegExp | Type::Symbol => str_cell,
-            Type::Date | Type::BigInt | Type::FnSig(_) | Type::Vec(_) => false,
+            // a slot of the cell's own type holds one
+            Type::Str | Type::Substr | Type::RegExp | Type::Symbol => str_cell || t == self.cell,
+            Type::Date | Type::BigInt => t == self.cell,
+            Type::FnSig(_) | Type::Vec(_) => false,
             Type::Obj(s) | Type::Inline(s) => {
                 let fields = &layouts[s.0 as usize];
                 let widens = match self.cell {
@@ -151,6 +157,20 @@ impl MayHold<'_> {
             }
             Type::Arr(a) => {
                 matches!(self.cell, Type::Arr(_)) || self.walk(self.module.arr_elem(a), seen)
+            }
+            _ => true,
+        }
+    }
+
+    /// [`Self::walk`] for an `any` cell, whose box may point at a cell
+    /// of every type: whatever may hold a counted value may hold it.
+    fn walk_any(&self, t: Type, seen: &mut HashSet<Type>) -> bool {
+        match t {
+            Type::I64 | Type::F64 | Type::I32 | Type::Bool | Type::Void => false,
+            Type::FnSig(_) | Type::Vec(_) => false,
+            Type::Inline(s) => {
+                let fields = &self.module.struct_layouts[s.0 as usize];
+                seen.insert(t) && fields.iter().any(|(_, t)| self.walk_any(*t, seen))
             }
             _ => true,
         }
@@ -222,5 +242,57 @@ mod tests {
             },
         };
         assert!(!may.of(Type::Inline(StructId(0))));
+    }
+
+    #[test]
+    fn a_slot_of_the_cell_type_holds_one() {
+        let mut m = module();
+        m.struct_layouts.push(layout(&[("d", Type::Date)]));
+        m.struct_layouts.push(layout(&[("r", Type::RegExp)]));
+        let with_date = Type::Obj(StructId(4));
+        let with_regexp = Type::Obj(StructId(5));
+        let bigints = m.intern_arr(Type::BigInt);
+        let open = vec![false; 6];
+        let none = vec![Vec::new(); 6];
+        for (cell, ty) in [
+            (Type::Date, Type::Date),
+            (Type::Date, with_date),
+            (Type::RegExp, Type::RegExp),
+            (Type::RegExp, with_regexp),
+            (Type::BigInt, Type::Arr(bigints)),
+            (Type::Symbol, Type::Symbol),
+        ] {
+            let may = MayHold {
+                module: &m,
+                cell,
+                slots: Slots::new(&open, &none),
+            };
+            assert!(may.of(ty), "{cell:?} in {ty:?}");
+        }
+        let may = MayHold {
+            module: &m,
+            cell: Type::Date,
+            slots: Slots::new(&open, &none),
+        };
+        assert!(!may.of(with_regexp) && !may.of(Type::Str));
+    }
+
+    #[test]
+    fn an_any_cell_is_held_by_whatever_holds_a_counted_value() {
+        let m = module();
+        let open = vec![false; 4];
+        let none = vec![Vec::new(); 4];
+        let may = MayHold {
+            module: &m,
+            cell: Type::Any,
+            slots: Slots::new(&open, &none),
+        };
+        for ty in [Type::Obj(StructId(2)), Type::Str, Type::Date, Type::Ptr] {
+            assert!(may.of(ty), "any in {ty:?}");
+        }
+        for ty in [Type::F64, Type::Inline(StructId(2))] {
+            assert!(!may.of(ty), "any in {ty:?}");
+        }
+        assert!(may.of(Type::Inline(StructId(1))));
     }
 }

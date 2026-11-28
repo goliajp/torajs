@@ -139,3 +139,21 @@ pub(crate) fn gcm_hardware_detected() -> bool {
     #[allow(unreachable_code)]
     false
 }
+
+/// Whether [`detected`] found what the AES block engine needs.
+pub(crate) fn aes_hardware_detected() -> bool {
+    #[cfg(all(
+        target_arch = "x86_64",
+        target_feature = "sse2",
+        not(torajs_crypto_portable)
+    ))]
+    return std::is_x86_feature_detected!("aes");
+    #[cfg(all(
+        target_arch = "aarch64",
+        target_endian = "little",
+        not(torajs_crypto_portable)
+    ))]
+    return std::arch::is_aarch64_feature_detected!("aes");
+    #[allow(unreachable_code)]
+    false
+}

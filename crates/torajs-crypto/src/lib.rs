@@ -19,6 +19,7 @@
 //! | [`hmac`] | HMAC (RFC 2104) over any [`Digest`] |
 //! | [`hkdf`] | HKDF extract / expand (RFC 5869) over any [`Digest`] |
 //! | [`aead`] | the [`Aead`] trait, [`AeadError`](aead::AeadError), nonce and tag lengths |
+//! | [`aes`] | the AES block cipher (FIPS 197): single-block encryption and decryption with 128-, 192- and 256-bit keys |
 //! | [`gcm`] | AES-128 / 192 / 256-GCM (NIST SP 800-38D) |
 //! | [`chacha20poly1305`] | ChaCha20-Poly1305 (RFC 8439) |
 //! | [`x25519`] | X25519 Diffie-Hellman (RFC 7748) |
@@ -102,7 +103,7 @@
 extern crate std;
 
 pub mod aead;
-mod aes;
+pub mod aes;
 mod bn;
 mod chacha20;
 pub mod chacha20poly1305;
@@ -120,6 +121,8 @@ mod poly1305;
 pub mod rand;
 pub mod rsa;
 pub mod sha2;
+#[cfg(all(test, target_arch = "aarch64"))]
+mod stack_probe;
 #[cfg(test)]
 mod testutil;
 pub mod x25519;

@@ -86,10 +86,90 @@ fn mix_columns(q: &mut [u64; 8]) {
     ];
 }
 
+fn inv_shift_rows(q: &mut [u64; 8]) {
+    for x in q.iter_mut() {
+        let v = *x;
+        *x = (v & 0x0000_0000_0000_ffff)
+            | ((v & 0x0000_0000_0fff_0000) << 4)
+            | ((v & 0x0000_0000_f000_0000) >> 12)
+            | ((v & 0x0000_00ff_0000_0000) << 8)
+            | ((v & 0x0000_ff00_0000_0000) >> 8)
+            | ((v & 0xfff0_0000_0000_0000) >> 4)
+            | ((v & 0x000f_0000_0000_0000) << 12);
+    }
+}
+
+/// Multiplies every byte of the state by `x` in GF(2^8).
+fn xtime(q: [u64; 8]) -> [u64; 8] {
+    let [q0, q1, q2, q3, q4, q5, q6, q7] = q;
+    [q7, q0 ^ q7, q1, q2 ^ q7, q3 ^ q7, q4, q5, q6]
+}
+
+/// InvMixColumns as MixColumns after a cheaper step: the inverse matrix
+/// is the MixColumns matrix times the circulant `(5, 0, 4, 0)`, which adds
+/// `4 * (a[i] ^ a[i + 2])` to bytes `i` and `i + 2` of each column.
+fn inv_mix_columns(q: &mut [u64; 8]) {
+    let pairs: [u64; 8] = core::array::from_fn(|i| q[i] ^ q[i].rotate_right(32));
+    for (x, t) in q.iter_mut().zip(xtime(xtime(pairs))) {
+        *x ^= t;
+    }
+    mix_columns(q);
+}
+
+/// The inverse of the S-box's affine map on every byte:
+/// `rotl(y, 1) ^ rotl(y, 3) ^ rotl(y, 6) ^ 0x05`.
+fn inv_affine(q: &mut [u64; 8]) {
+    let p = *q;
+    for (i, x) in q.iter_mut().enumerate() {
+        *x = p[(i + 7) % 8] ^ p[(i + 5) % 8] ^ p[(i + 2) % 8];
+    }
+    q[0] = !q[0];
+    q[2] = !q[2];
+}
+
+/// The inverse S-box on all 64 bytes. The S-box is the affine map after
+/// inversion in GF(2^8), so the inversion alone is the S-box after the
+/// inverse affine map, and the inverse S-box is that inversion after one
+/// more inverse affine map: the same Boolean circuit, no table.
+fn inv_sbox(q: &mut [u64; 8]) {
+    inv_affine(q);
+    sbox(q);
+    inv_affine(q);
+}
+
 fn add_round_key(q: &mut [u64; 8], sk: &[u64]) {
     for (x, k) in q.iter_mut().zip(sk) {
         *x ^= k;
     }
+}
+
+/// Applies the inverse S-box to each byte of a word.
+#[cfg(test)]
+pub(crate) fn inv_sub_word(x: u32) -> u32 {
+    let mut q = [0u64; 8];
+    q[0] = u64::from(x);
+    ortho(&mut q);
+    inv_sbox(&mut q);
+    ortho(&mut q);
+    q[0] as u32
+}
+
+/// Whether InvMixColumns undoes MixColumns, and equals MixColumns applied
+/// three times (its matrix has order four), on the state `q`.
+#[cfg(test)]
+pub(crate) fn inv_mix_columns_agrees(q: [u64; 8]) -> bool {
+    let mut inv = q;
+    inv_mix_columns(&mut inv);
+    let mut cubed = q;
+    for _ in 0..3 {
+        mix_columns(&mut cubed);
+    }
+    let mut back = inv;
+    mix_columns(&mut back);
+    let mut rows = q;
+    shift_rows(&mut rows);
+    inv_shift_rows(&mut rows);
+    inv == cubed && back == q && rows == q
 }
 
 /// Applies the S-box to each byte of a word (the key schedule's SubWord).
@@ -154,16 +234,15 @@ impl Keys {
         crate::ct::zeroize::zeroize(&mut self.sk);
     }
 
+    /// The bitsliced round-key words in use.
+    #[cfg(all(test, target_arch = "aarch64"))]
+    pub(crate) fn words(&self) -> &[u64] {
+        &self.sk[..8 * (self.rounds + 1)]
+    }
+
     /// Encrypts four blocks in place.
     pub(crate) fn encrypt4(&self, blocks: &mut [[u8; 16]; 4]) {
-        let mut q = [0u64; 8];
-        for (i, b) in blocks.iter().enumerate() {
-            let w: [u32; 4] = core::array::from_fn(|j| {
-                u32::from_le_bytes(b[4 * j..4 * j + 4].try_into().unwrap())
-            });
-            (q[i], q[i + 4]) = interleave_in(&w);
-        }
-        ortho(&mut q);
+        let mut q = load4(blocks);
         let sk = &self.sk;
         add_round_key(&mut q, &sk[..8]);
         for round in 1..self.rounds {
@@ -175,11 +254,47 @@ impl Keys {
         sbox(&mut q);
         shift_rows(&mut q);
         add_round_key(&mut q, &sk[8 * self.rounds..8 * self.rounds + 8]);
-        ortho(&mut q);
-        for (i, b) in blocks.iter_mut().enumerate() {
-            for (j, w) in interleave_out(q[i], q[i + 4]).iter().enumerate() {
-                b[4 * j..4 * j + 4].copy_from_slice(&w.to_le_bytes());
-            }
+        store4(q, blocks);
+    }
+
+    /// Decrypts four blocks in place: the inverse cipher of FIPS 197 §5.3
+    /// on the encryption round keys.
+    pub(crate) fn decrypt4(&self, blocks: &mut [[u8; 16]; 4]) {
+        let mut q = load4(blocks);
+        let sk = &self.sk;
+        add_round_key(&mut q, &sk[8 * self.rounds..8 * self.rounds + 8]);
+        for round in (1..self.rounds).rev() {
+            inv_shift_rows(&mut q);
+            inv_sbox(&mut q);
+            add_round_key(&mut q, &sk[8 * round..8 * round + 8]);
+            inv_mix_columns(&mut q);
+        }
+        inv_shift_rows(&mut q);
+        inv_sbox(&mut q);
+        add_round_key(&mut q, &sk[..8]);
+        store4(q, blocks);
+    }
+}
+
+/// Four blocks as a bitsliced state.
+#[inline(always)]
+fn load4(blocks: &[[u8; 16]; 4]) -> [u64; 8] {
+    let mut q = [0u64; 8];
+    for (i, b) in blocks.iter().enumerate() {
+        let w: [u32; 4] =
+            core::array::from_fn(|j| u32::from_le_bytes(b[4 * j..4 * j + 4].try_into().unwrap()));
+        (q[i], q[i + 4]) = interleave_in(&w);
+    }
+    ortho(&mut q);
+    q
+}
+
+#[inline(always)]
+fn store4(mut q: [u64; 8], blocks: &mut [[u8; 16]; 4]) {
+    ortho(&mut q);
+    for (i, b) in blocks.iter_mut().enumerate() {
+        for (j, w) in interleave_out(q[i], q[i + 4]).iter().enumerate() {
+            b[4 * j..4 * j + 4].copy_from_slice(&w.to_le_bytes());
         }
     }
 }

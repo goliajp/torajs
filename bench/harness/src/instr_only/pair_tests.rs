@@ -155,3 +155,34 @@ fn analysis_reads_both_deltas_and_the_sign_test() {
     assert_eq!(an.top[0].case, "x");
     assert_eq!(an.top[0].median_delta, Some(3.0));
 }
+
+/// A results file written before the machine record existed.
+const OLD_PAIR_FILE: &str = r#"{
+  "mode": "instr-only-pair",
+  "started_at": "2026-11-20T01:02:03Z",
+  "host": "bench.local",
+  "git_sha": "abc",
+  "meta": {"os_build": "26C101", "boot_time": 1763190000,
+           "harness_src_sha256": "00", "env_note": "n"},
+  "passes": 3,
+  "tr": [null, "/x/tr"],
+  "tr_sha256": [null, "ff"],
+  "artifact_dirs": ["/a", "/b"],
+  "slots": ["s0", "s1"],
+  "order": "o",
+  "load1": {"first": 1.0, "last": 1.5, "max": 2.0},
+  "wall_s": 9.5,
+  "rows": [],
+  "analysis": null
+}"#;
+
+#[test]
+fn a_pair_file_without_a_machine_record_still_reads() {
+    let r: super::pair_row::PairReport = serde_json::from_str(OLD_PAIR_FILE).unwrap();
+    assert_eq!(r.host, "bench.local");
+    assert_eq!(r.machine, crate::report::machine::Machine::default());
+    let mut v = serde_json::to_value(&r).unwrap();
+    v["machine"]["id"] = "0123456789ab".into();
+    let back: super::pair_row::PairReport = serde_json::from_value(v).unwrap();
+    assert_eq!(back.machine.id.as_deref(), Some("0123456789ab"));
+}

@@ -1,0 +1,9 @@
+bigint 12345678901234567890124
+regexp ar+:true
+date 1700000000001
+typed-array 1,2,3
+symbol sr-desc
+any-bigint 98765432109876543210988
+any-date 1600000000001
+any-typed-array 1,5,6
+promise pr-value
