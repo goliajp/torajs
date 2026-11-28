@@ -5,6 +5,7 @@
 mod built;
 // the shared reader also decodes hex, which limbo data does not use
 #[allow(dead_code)]
+#[path = "../src/test_json.rs"]
 mod json;
 #[allow(dead_code)]
 mod limbo;

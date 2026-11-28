@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.1.0] - 2026-11-28
+
 ### Added
 
 - `sha2`: SHA-256, SHA-384 and SHA-512 (FIPS 180-4), streaming types and
@@ -103,7 +105,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `x25519::SecretKey`, `TryFrom<&[u8; ELEMENT_LEN]>` for the `p256` and
   `p384` `SecretKey`, `TryFrom<&[u8; 2 * ELEMENT_LEN]>` for the `p256` and
   `p384` `Signature`, and `AsRef<[u8]>` for every `SharedSecret`.
-- `Clone` for the secret-holding types that lacked it: the AEAD keys
+- `Clone` for the secret-holding types: the AEAD keys
   `Aes128Gcm`, `Aes192Gcm`, `Aes256Gcm` and `ChaCha20Poly1305`, the
   `x25519`, `p256` and `p384` `SecretKey` and `SharedSecret`. As with
   `Hmac` and `Hkdf`, a clone holds its own copy of the secret and wipes it
@@ -113,19 +115,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   not need the trait in scope.
 - `x25519::PublicKey`, a newtype over the 32-byte u-coordinate (`Clone`,
   `Copy`, `Eq`, `Hash`, `Debug` as hex, `from_bytes`, `as_bytes`,
-  `From<[u8; 32]>`, `AsRef<[u8]>`), so a public key can no longer be
-  passed where a private key is expected.
-
-### Changed
-
+  `From<[u8; 32]>`, `AsRef<[u8]>`), so a public key cannot be passed
+  where a private key is expected. `SecretKey::public_key` returns a
+  `PublicKey` and `SecretKey::agree` takes `&PublicKey`; the
+  `x25519(scalar, u)` function takes and returns raw bytes.
 - `gcm` on AArch64: the hardware engine reads the round keys and hash
-  powers from the key instead of copying them to the stack for each call,
-  and `seal` and `open` clear the stack they ran on before they return,
-  so none leaves a round key, hash power, GHASH state, tag mask or
-  keystream block on the stack.
+  powers from the key rather than copying them to the stack for each
+  call, and `seal` and `open` clear the stack they ran on before they
+  return, so none leaves a round key, hash power, GHASH state, tag mask
+  or keystream block on the stack.
 - `p256`, `p384`: scalar multiplication uses 5-bit signed (Booth) windows
-  over a 16-entry table instead of 4-bit unsigned windows, still reading
-  every table entry for each window.
+  over a 16-entry table, reading every table entry for each window.
 - `p256`: multiples of the generator (`SecretKey::public_key`,
   `SecretKey::sign` and the `[u1] G` half of `PublicKey::verify`) use a
   comb over a precomputed table of 352 affine points (22 KiB) with 6-bit
@@ -135,16 +135,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `p256`, `p384`: inversion modulo the field prime (converting a result
   point to affine coordinates) and modulo the group order (the ECDSA
   `k^-1` and `s^-1`) follows a fixed addition chain for `p - 2` and
-  `n - 2` instead of a square-and-multiply over every exponent bit; the
-  sequence of operations is still the same for every input.
-- `aead`: `Aead::KEY_LEN` is replaced by the inherent constants
-  `ChaCha20Poly1305::KEY_LEN`, `Aes128Gcm::KEY_LEN`, `Aes192Gcm::KEY_LEN`
-  and `Aes256Gcm::KEY_LEN`, so `Aead` is dyn-compatible (`&dyn Aead`).
-- `x25519` (breaking): `SecretKey::public_key` returns `PublicKey` instead
-  of `[u8; 32]`, and `SecretKey::agree` takes `&PublicKey` instead of
-  `&[u8; 32]`. The `x25519(scalar, u)` function still takes and returns
-  raw bytes.
+  `n - 2`; the sequence of operations is the same for every input.
+- `aead`: the key length is the inherent constant `KEY_LEN` of each
+  algorithm (`ChaCha20Poly1305::KEY_LEN`, `Aes128Gcm::KEY_LEN`,
+  `Aes192Gcm::KEY_LEN`, `Aes256Gcm::KEY_LEN`), so `Aead` is
+  dyn-compatible (`&dyn Aead`).
 - `#[must_use]` on the functions whose only effect is their return value:
   constructors, encoders, accessors, `ct_eq`, `ct_select`, `Choice`'s
   conversions, `CpuFeatures::has`, `Digest::digest`, `Hmac::mac` and the
-  one-shot hashes. Ignoring one of these results now warns.
+  one-shot hashes.

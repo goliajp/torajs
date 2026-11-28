@@ -2,7 +2,7 @@
 //! type it is pinned to, its lowering, and the share its slot owes.
 
 use crate::ast::{Expr, ExprId};
-use crate::ssa::{InstKind, Operand, Type};
+use crate::ssa::{Operand, Type};
 use crate::ssa_lower::LowerCtx;
 
 /// The element type of the declared array type `ty` annotated `ann`,
@@ -70,28 +70,13 @@ pub(super) fn elem_needs_inc(ctx: &LowerCtx<'_>, eid: ExprId, v: &Operand) -> bo
 /// A Substr element (`["z", s[1]]`) must not store its view pointer
 /// into a Str slot — the two block layouts diverge past the header,
 /// so every downstream Str-layout read (join / print / sort) walks
-/// garbage. Materialize the view to an owned Str (`substr_to_owned`;
-/// the undefined sentinel propagates identity). The owned block
-/// transfers into the slot, so the caller flips `inc_after` off;
-/// fresh-view producers (index mint / method call) hand us the view's
-/// only ref — drop it — while borrowed views (ident / member reads
-/// off a live binding) stay with their owner.
+/// garbage. The slot takes an owned copy (the undefined sentinel
+/// propagates identity), so the caller flips `inc_after` off.
 pub(super) fn materialize_substr_elem(
     ctx: &mut LowerCtx<'_>,
     view: Operand,
     eid: ExprId,
 ) -> Operand {
-    let cur_block = ctx.cur_block;
-    let owned = ctx.f.append_inst(
-        cur_block,
-        InstKind::Call(ctx.intrinsics.substr_to_owned, vec![view]),
-        Type::Str,
-        None,
-    );
-    let src = crate::ssa_lower_return_borrow::peel_passthrough(ctx.ast, eid);
-    let borrowed = matches!(ctx.ast.get_expr(src), Expr::Ident(_) | Expr::Member { .. });
-    if !borrowed {
-        ctx.emit_drop_value(view, Type::Substr);
-    }
-    Operand::Value(owned)
+    ctx.substr_into_slot(eid, view, Type::Str)
+        .expect("a Substr element into a Str slot")
 }

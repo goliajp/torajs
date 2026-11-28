@@ -2,6 +2,7 @@
 //! and which error it gives for the rest. Keys and signatures come from
 //! the Wycheproof files in `torajs-crypto`'s test data.
 
+#[path = "../src/test_json.rs"]
 mod json;
 
 use json::{Json, unhex};

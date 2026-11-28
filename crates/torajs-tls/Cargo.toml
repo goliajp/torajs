@@ -4,7 +4,26 @@ description = "Sans-I/O TLS 1.3 (RFC 8446), and a TLS 1.2 client behind the tls1
 keywords = ["tls", "tls13", "rfc8446", "sans-io", "no-std"]
 categories = ["cryptography", "network-programming", "no-std", "no-std::no-alloc", "parser-implementations"]
 readme = "README.md"
-include = ["/src/", "/Cargo.toml", "/README.md", "/CHANGELOG.md", "/LICENSE-*"]
+include = [
+    "/src/",
+    "/Cargo.toml",
+    "/README.md",
+    "/CHANGELOG.md",
+    "/LICENSE-*",
+    # read by the unit tests in src/
+    "/tests/data/client/int.crt.der",
+    "/tests/data/client/p256.crt.der",
+    "/tests/data/client/p256.key.der",
+    "/tests/data/client/rsa2048.crt.der",
+    "/tests/data/client/rsa2048.key.der",
+    "/tests/data/server/p256.crt.der",
+    "/tests/data/server/p256.key.der",
+    "/tests/data/server/p384.crt.der",
+    "/tests/data/server/rsa2048.crt.der",
+    "/tests/data/tls12_prf.rs",
+    "/tests/data/tls12_secrets.rs",
+    "/tests/data/tls12_ske.rs",
+]
 documentation = "https://docs.rs/torajs-tls"
 license = "MIT OR Apache-2.0"
 rust-version = "1.88"
@@ -21,6 +40,9 @@ torajs-x509 = { path = "../torajs-x509", version = "0.1.0" }
 [[example]]
 name = "record_tls12"
 required-features = ["tls12"]
+
+[package.metadata.docs.rs]
+all-features = true
 
 [features]
 # a TLS 1.2 client beside TLS 1.3; without it no TLS 1.2 code is built

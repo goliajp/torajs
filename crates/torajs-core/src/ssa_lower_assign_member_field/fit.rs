@@ -2,7 +2,7 @@
 //! of [`super`] whole when the store's any-lane route went in.
 
 use crate::ast::ExprId;
-use crate::ssa::{InstKind, Operand, Type};
+use crate::ssa::{Operand, Type};
 use crate::ssa_lower::LowerCtx;
 use crate::ssa_lower_checked_cast::Admits;
 
@@ -57,6 +57,10 @@ pub(super) fn fit_to_field(
             crate::ssa_lower_object_lit::optional_number::f64_undef(),
             false,
         );
+    }
+    // a view outlives nothing it borrows from once it sits in a field
+    if let Some(owned) = ctx.substr_into_slot(value, v, field_ty) {
+        return (owned, true);
     }
     match (field_ty, v_ty) {
         (Type::F64, Type::I64) => (ctx.coerce_to_f64(v), false),
@@ -117,21 +121,6 @@ pub(super) fn fit_to_field(
             crate::ssa_lower_assign_slot_fit::any_into_pointer_slot(ctx, field_ty, v),
             false,
         ),
-        // A view outlives nothing it borrows from once it sits in a
-        // field (a split element's storage is its array's): the field
-        // takes an owned copy, and a fresh view is released after it.
-        (Type::Str, Type::Substr) => {
-            let owned = ctx.f.append_inst(
-                ctx.cur_block,
-                InstKind::Call(ctx.intrinsics.substr_to_owned, vec![v]),
-                Type::Str,
-                None,
-            );
-            if ctx.expr_transfers_ownership(value) {
-                ctx.emit_drop_value(v, Type::Substr);
-            }
-            (Operand::Value(owned), true)
-        }
         _ if crate::ssa_lower_assign_slot_fit::arr_views_into_owned_slot(ctx, field_ty, v_ty) => {
             if ctx.expr_transfers_ownership(value) {
                 let m = crate::ssa_lower_assign_slot_fit::materialize_fresh_views(ctx, field_ty, v);

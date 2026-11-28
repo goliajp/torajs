@@ -709,6 +709,7 @@ pub(crate) mod ssa_lower_str_str_trailing;
 pub(crate) mod ssa_lower_str_substr_dispatch;
 pub(crate) mod ssa_lower_struct_exotic_gate;
 pub(crate) mod ssa_lower_struct_own_props;
+pub(crate) mod ssa_lower_substr_into_slot;
 pub mod ssa_lower_substr_trim_into;
 pub(crate) mod ssa_lower_synthesize_main;
 pub(crate) mod ssa_lower_tail_call;

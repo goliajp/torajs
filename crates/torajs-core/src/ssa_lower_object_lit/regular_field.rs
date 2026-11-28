@@ -59,6 +59,12 @@ pub(super) fn lower_regular_field(
         _ => v,
     };
     let v = any_slot::box_heap_value(ctx, eid, v, declared_field_ty);
+    let view_slot = any_slot::view_slot(ctx, eid, declared_field_ty);
+    if let Some(owned) = ctx.substr_into_slot(eid, v, view_slot) {
+        let ty = ctx.operand_ty(&owned);
+        parked.push(ctx.push_throw_temp(owned, ty));
+        return place(name, ty, owned, field_tys, field_vals);
+    }
     if let Some((op, ty)) = ctx.throw_temp_of(eid, &v) {
         parked.push(ctx.push_throw_temp(op, ty));
     }

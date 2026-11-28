@@ -169,6 +169,13 @@ impl<'a> LowerCtx<'a> {
                 }
                 return;
             }
+            // a view's pair holds a stake of the property's own, a copy
+            // where the view's storage is borrowed
+            Type::Substr => {
+                let (tag, val) = self.substr_into_slot_pair(fval_eid, v_raw);
+                self.emit_dynobj_set_for(slot, fname, runtime_key, tag, val, fresh);
+                return;
+            }
             _ if v_ty.is_refcounted() => {
                 // A typed Array stored into a dynobj bucket is read
                 // back through the `any` world (`o.items[1]`), where

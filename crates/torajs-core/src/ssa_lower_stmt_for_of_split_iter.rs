@@ -38,10 +38,11 @@
 //! over, a borrow is retained first. Being a frame local, it is
 //! released on every way out (the exit block, `return`, a throw into
 //! an enclosing catch, a labeled jump), which a teardown call at
-//! `after:` alone cannot reach. Each yielded substr carries the
-//! STATIC_LITERAL flag (set by the helper / the inline scan below) so
-//! rc_inc / rc_dec / substr_drop on `v` no-op — exactly matching the
-//! borrow semantics, no per-iter teardown IR.
+//! `after:` alone cannot reach. `v` itself is a borrow bound as such,
+//! so no exit releases it. A yielded substr the body uses as a value
+//! carries the STATIC_LITERAL flag (set by the helper / the inline scan
+//! below), so a retain of it is a no-op; a body that reads `v` only as
+//! a view never has the slot written at all.
 //!
 //! ## S7-r2 — inline Latin-1 fast path (loop versioning)
 //!
@@ -129,8 +130,9 @@ pub(crate) fn lower(ctx: &mut LowerCtx, var_name: &str, parent: ExprId, sep: Exp
         .f
         .append_inst(ctx.cur_block, InstKind::AllocaBytes(32), Type::Ptr, None);
 
-    // Inner frame: the loop variable, a borrow of `sub_slot` whose
-    // STATIC header makes its drop a no-op.
+    // Inner frame: the loop variable, a borrow of `sub_slot`. It holds
+    // no reference, and a body that reads it only as a view leaves the
+    // slot unwritten, so no exit may release it.
     ctx.scope_stack.push(Vec::new());
     ctx.shadow_stack.push(Vec::new());
     let v_slot = ctx.alloca(Type::Substr, Some(var_name));
@@ -138,7 +140,7 @@ pub(crate) fn lower(ctx: &mut LowerCtx, var_name: &str, parent: ExprId, sep: Exp
         ctx.cur_block,
         InstKind::Store(Operand::Value(sub_slot), Operand::Value(v_slot), 0),
     );
-    bind_scoped_local(ctx, var_name, v_slot, Type::Substr, false, false, false);
+    bind_scoped_local(ctx, var_name, v_slot, Type::Substr, true, true, false);
     // a plain slot: a capture-box mark under this name is another
     // binding's, and would release `sub_slot` as a box at the close
     ctx.boxed_noncopy_lets.remove(var_name);
@@ -232,10 +234,6 @@ pub(crate) fn lower(ctx: &mut LowerCtx, var_name: &str, parent: ExprId, sep: Exp
     ctx.loop_stack.pop();
 
     ctx.cur_block = after;
-    // `v` borrows the STATIC `sub_slot`; its drop would be a no-op call.
-    if let Some(info) = ctx.locals.get_mut(var_name) {
-        info.moved = true;
-    }
     ctx.close_scope_frame();
     ctx.close_scope_frame();
 }
