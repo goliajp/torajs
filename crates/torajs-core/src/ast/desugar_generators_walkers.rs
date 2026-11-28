@@ -115,7 +115,7 @@ pub(crate) fn lift_lets_in_stmt(
             ..
         } => {
             let n = name.clone();
-            let t = local_ann::local_ann(ast, &n, type_ann.as_ref(), *init, ctx);
+            let t = local_ann::lifted_ann(ast, &n, type_ann.as_ref(), *init, ctx);
             ctx.binds.insert(n.clone(), t.clone());
             lifted.push((n.clone(), t));
             let this_id = ast.add_expr(Expr::This);

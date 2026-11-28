@@ -1,9 +1,58 @@
 //! The slot type a lifted local takes when its declaration wrote no
 //! annotation, read off the initializer.
+//!
+//! The reading is a guess made before anything is checked. The checker
+//! types the initializer when it checks the lift's own store
+//! (`this.x = init`), and where its type differs from the guess it asks
+//! for the field to take its type instead ([`guessed_field_request`]);
+//! the driver compiles the program again with the request seeded, and
+//! [`lifted_ann`] answers it. A wrong guess then costs one more compile
+//! rather than a refused store or a value read at the wrong layout. A
+//! local the program annotated is no guess, and is never asked about.
 
 use crate::ast::desugar_generators_walkers::LiftCtx;
 use crate::ast::type_ann::kw;
 use crate::ast::{Ast, Expr, ExprId, Stmt};
+use crate::check_assign_target::guessed_field_request;
+
+/// The annotation the checker asked lifted local `field` of `class` to
+/// take, when it asked. A field asked twice with different types (one
+/// round's answer read differently under the next round's layout) takes
+/// `any`, which holds either, so every field settles within two
+/// requests.
+fn requested_ann(ast: &Ast, class: &str, field: &str) -> Option<String> {
+    if ast.recompile_requests.is_empty() {
+        return None;
+    }
+    let prefix = guessed_field_request(class, field, "");
+    let mut asked = (ast.recompile_requests.iter()).filter_map(|r| r.strip_prefix(&prefix));
+    let first = asked.next()?;
+    Some(match asked.next() {
+        Some(_) => kw::any(),
+        None => first.to_string(),
+    })
+}
+
+/// The slot type of the lifted `let` / `const` / `var` field `name`: the
+/// annotation the program wrote, else the one the checker asked for,
+/// else the guess off `init`. A field the program gave no type is
+/// recorded as such, the one kind the checker asks about: a written
+/// annotation is kept whatever the checker would ask.
+pub(super) fn lifted_ann(
+    ast: &mut Ast,
+    name: &str,
+    type_ann: Option<&String>,
+    init: ExprId,
+    ctx: &LiftCtx,
+) -> String {
+    if type_ann.is_none() {
+        (ast.field_modifiers).mark_unannotated(&ctx.machine_class, name.into());
+        if let Some(asked) = requested_ann(ast, &ctx.machine_class, name) {
+            return asked;
+        }
+    }
+    local_ann(ast, name, type_ann, init, ctx)
+}
 
 pub(super) fn local_ann(
     ast: &Ast,
@@ -93,4 +142,39 @@ pub(super) fn local_ann(
             )
         }
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::requested_ann;
+    use crate::ast::Ast;
+    use crate::check_assign_target::guessed_field_request;
+
+    fn asked(requests: &[String]) -> Ast {
+        Ast {
+            recompile_requests: requests.iter().cloned().collect(),
+            ..Ast::default()
+        }
+    }
+
+    #[test]
+    fn one_request_types_the_field_and_two_make_it_any() {
+        let class = "__Gen%g";
+        let one = asked(&[guessed_field_request(class, "m", "any[]")]);
+        assert_eq!(requested_ann(&one, class, "m").as_deref(), Some("any[]"));
+        assert_eq!(requested_ann(&one, class, "n"), None);
+        assert_eq!(requested_ann(&one, "__Gen%h", "m"), None);
+        let two = asked(&[
+            guessed_field_request(class, "m", "any[]"),
+            guessed_field_request(class, "m", "string[]"),
+        ]);
+        assert_eq!(requested_ann(&two, class, "m").as_deref(), Some("any"));
+    }
+
+    #[test]
+    fn a_longer_field_name_is_another_field() {
+        let class = "__Gen%g";
+        let ast = asked(&[guessed_field_request(class, "mm", "string")]);
+        assert_eq!(requested_ann(&ast, class, "m"), None);
+    }
 }

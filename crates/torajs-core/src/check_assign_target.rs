@@ -46,11 +46,13 @@ use crate::check_assignable::is_assignable_to_resolved;
 
 mod const_lifted;
 mod field_store;
+mod guessed_field;
 mod index_target;
 mod non_struct;
 mod setter;
 pub(crate) mod twin_field;
 pub(crate) use const_lifted::{is_const_lifted_field, reject_const_lifted_update};
+pub(crate) use guessed_field::guessed_field_request;
 pub(crate) use index_target::check_index;
 use non_struct::try_non_struct_receiver;
 pub(crate) use setter::setter_param;
