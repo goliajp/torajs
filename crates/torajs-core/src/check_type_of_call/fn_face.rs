@@ -45,9 +45,11 @@ use crate::check::{Checker, FnSlot, Type, WidenTarget};
 mod class_bodies;
 mod face;
 mod handed_on;
+mod unseen_callee;
 pub(crate) use class_bodies::{class_method_decls, has_method_value_arm, is_method_value};
 pub(crate) use face::{Face, face_ann, let_face_ann};
 pub(crate) use handed_on::{box_census_arg, held_face};
+use unseen_callee::box_call;
 
 /// Record the call `eid` as a face-widen site for argument `i` when the
 /// callback admit holds between `param_ty` and `arg_ty` and the callee
@@ -77,23 +79,14 @@ pub(in crate::check_type_of_call) fn fn_face_into_fn_param(
     if aps.iter().chain(fps).any(|t| matches!(t, Type::Rest(_))) {
         return true;
     }
-    let n = match ast.get_expr(*callee) {
-        Expr::Ident(n) => n,
-        Expr::Member { obj, name } => {
-            let mut bodies = class_method_decls(&checker.expr_types, ast, *obj, name);
-            bodies.extend(objlit_method_decl(checker, ast, *obj, name));
-            for body in bodies {
-                // the receiver binds the body's `__this`, not an argument
-                let at = i + usize::from(receiver_param(ast, &body));
-                box_param(checker, ast, &body, at, arg_ty, param_ty);
-            }
-            return true;
-        }
-        _ => return true,
+    let Expr::Ident(n) = ast.get_expr(*callee) else {
+        class_bodies::non_ident_callee(checker, ast, (eid, *callee), i, (arg_ty, param_ty));
+        return true;
     };
     let Some(name) = clonable_callee(checker, ast, n, i) else {
-        if let Some(name) = local_closure_decl(checker, ast, n) {
-            box_param(checker, ast, &name, i, arg_ty, param_ty);
+        match local_closure_decl(checker, ast, n) {
+            Some(name) => box_param(checker, ast, &name, i, arg_ty, param_ty),
+            None => box_call(checker, ast, eid, *callee, arg_ty, param_ty),
         }
         return true;
     };

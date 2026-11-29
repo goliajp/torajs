@@ -196,7 +196,9 @@ fn arg_route(
         arg_ty,
         arg_id,
     ) {
-        return Some(false);
+        // a stored callee out of sight, handed another face
+        // (`fn_face::unseen_callee`)
+        return Some(checker.face_slots.boxed_calls.contains(&eid));
     }
     if is_class_method {
         return None;

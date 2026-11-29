@@ -1,0 +1,92 @@
+//! The function declarations a boxed-entry call of another face may
+//! reach as a bare code address.
+//!
+//! `let g = ap; g(1, (x) => x + 1)` hands a function argument of
+//! another face to `g` (`check_type_of_call::fn_face::unseen_callee`),
+//! and the call rides the boxed entry of the fn object the pointer `g`
+//! holds stands for. A declaration only read through bare-pointer
+//! slots has no such object, so each declaration that is read as a
+//! value and fits a recorded face gets its relay shell here, minted the
+//! way an escaped callback's is (`named_cb`), and a shell already
+//! declared with no construction site gets one. The shell is loose, so
+//! the run that follows gives it the twin pair whose adapter hands a
+//! fn-typed slot's argument to the all-`any` twin.
+
+use std::collections::HashSet;
+
+use super::named_cb::{declared, mint_shell, wrappable};
+use crate::ast::{Ast, Expr, ExprId, Stmt};
+use crate::check::{Checker, Type};
+
+/// Mint the shell of every declaration a recorded face may hold.
+pub(super) fn mint_shells(c: &mut Checker, ast: &mut Ast) {
+    if c.boxed_callees.faces.is_empty() {
+        return;
+    }
+    let callees: HashSet<ExprId> = (ast.exprs.iter())
+        .filter_map(|e| match e {
+            Expr::Call { callee, .. } => Some(*callee),
+            _ => None,
+        })
+        .collect();
+    let read: HashSet<&str> = (ast.exprs.iter().enumerate())
+        .filter_map(|(i, e)| match e {
+            Expr::Ident(n) if !callees.contains(&ExprId(i as u32)) => Some(n.as_str()),
+            _ => None,
+        })
+        .collect();
+    let names: Vec<String> = (ast.stmts.iter())
+        .filter_map(|s| match s {
+            Stmt::FnDecl { name, .. } if read.contains(name.as_str()) => Some(name.clone()),
+            _ => None,
+        })
+        .filter(|n| fits_face(c, n))
+        .collect();
+    for name in names {
+        if !wrappable(c, ast, &name) {
+            continue;
+        }
+        let held = (crate::ast::shell_names(&name).into_iter()).find(|s| declared(ast, s));
+        let shell = held.clone().unwrap_or_else(|| format!("__forward_{name}"));
+        // a shell the desugar minted for a value it later read as a bare
+        // pointer (`function mk(): Op { return ap }`) keeps no site, and
+        // without one it takes no twin
+        if held.is_some() && super::construction_site(ast, &shell).is_some() {
+            continue;
+        }
+        // the shell's construction site: no statement reads it, the
+        // value is the one the pointer finds by its address
+        let site = ast.add_expr(Expr::Closure {
+            fn_name: shell.clone(),
+            captures: Vec::new(),
+        });
+        let checked = match held {
+            Some(_) => check_at(c, ast, &shell, site),
+            None => mint_shell(c, ast, &shell, &name, site),
+        };
+        if !checked {
+            ast.exprs[site.0 as usize] = Expr::Number(0.0);
+        }
+    }
+}
+
+/// Check the shell `shell` already declared at its new construction
+/// site `site`; a shell that does not check there keeps no site.
+fn check_at(c: &mut Checker, ast: &Ast, shell: &str, site: ExprId) -> bool {
+    let saved_errors = c.errors.len();
+    let checked = crate::check_type_of_fn::check_closure_body(c, ast, site, shell, Vec::new());
+    if checked.is_ok() && c.errors.len() == saved_errors {
+        return true;
+    }
+    c.errors.truncate(saved_errors);
+    false
+}
+
+/// Can a slot of a recorded face hold the declaration `name`: does
+/// its parameter list lead the face's?
+fn fits_face(c: &Checker, name: &str) -> bool {
+    let Some(Type::Function(ps, _)) = c.globals.get(name) else {
+        return false;
+    };
+    (c.boxed_callees.faces.iter()).any(|f| ps.len() <= f.len() && f[..ps.len()] == ps[..])
+}

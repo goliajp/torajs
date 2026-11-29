@@ -67,7 +67,7 @@ pub(super) fn admit(
     if decls.is_empty() || !decls.iter().all(|d| matches!(d, Decl::Closure)) {
         return None;
     }
-    checker.any_struct_arg_callees.insert(n.clone(), face);
+    checker.boxed_callees.by_name.insert(n.clone(), face);
     Some(Route::Boxed)
 }
 

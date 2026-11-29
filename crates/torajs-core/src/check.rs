@@ -12,6 +12,7 @@ use crate::ast::{Ast, BinOp, Expr, ExprId, PropKey, Stmt};
 use crate::lexer::Span;
 
 pub(crate) mod awaited;
+mod boxed_callees;
 mod branch_end;
 mod capture_narrow;
 mod construct;
@@ -327,11 +328,9 @@ pub(crate) struct Checker {
     pub(crate) face_slots: crate::ast::face_slots::FaceSlots,
     pub(crate) face_slot_reads: face_slots::Reads,
     pub(crate) ret_owner: Option<String>,
-    /// The function-value bindings a call hands an `any` argument for
-    /// an object-typed parameter, with their parameter types; the
-    /// closures they hold take the all-`any` twin
-    /// (`check_type_of_call::any_struct_slot`).
-    pub(crate) any_struct_arg_callees: HashMap<String, Vec<Type>>,
+    /// The function values reached through their boxed entry with an
+    /// argument their typed face cannot read.
+    pub(crate) boxed_callees: boxed_callees::BoxedCallees,
     /// L3b ③ — generic-fn VALUE escapes (`const g = f` where `f`'s
     /// sig still carries un-inferred TypeVars): key is the init
     /// Ident's ExprId, value the fn name. The binding's face is

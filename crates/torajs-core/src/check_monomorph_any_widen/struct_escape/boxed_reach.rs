@@ -27,7 +27,7 @@ use crate::check::{Checker, DiagPush, Type};
 /// recorded face without a twin. `retired` are the generic originals,
 /// whose bodies never lower.
 pub(crate) fn refuse_untwinned(c: &mut Checker, ast: &Ast, retired: &HashSet<String>) {
-    if c.any_struct_arg_callees.is_empty() {
+    if c.boxed_callees.is_empty() {
         return;
     }
     let mut reach = loose_values(c, ast, "__closure_");
@@ -39,17 +39,23 @@ pub(crate) fn refuse_untwinned(c: &mut Checker, ast: &Ast, retired: &HashSet<Str
         let Some(Type::Function(params, _)) = c.globals.get(&name) else {
             continue;
         };
-        let Some((callee, _)) = c
-            .any_struct_arg_callees
+        let msg = match c
+            .boxed_callees
+            .by_name
             .iter()
             .find(|(_, face)| *face == params)
-        else {
-            continue;
+        {
+            Some((callee, _)) => format!(
+                "`{callee}` is called with an `any` argument for an object parameter, and a \
+                 function it may hold cannot take one"
+            ),
+            None if c.boxed_callees.faces.contains(params) => {
+                "a function value is called with a function argument of another face, and a \
+                 function it may hold cannot take one"
+                    .to_string()
+            }
+            None => continue,
         };
-        let msg = format!(
-            "`{callee}` is called with an `any` argument for an object parameter, and a \
-             function it may hold cannot take one"
-        );
         c.errors.push_err(msg);
     }
 }

@@ -61,6 +61,7 @@
 
 use std::collections::{HashMap, VecDeque};
 
+mod boxed_fns;
 mod boxed_reach;
 mod class_lossy;
 pub(super) use class_lossy::receivers;
@@ -116,6 +117,7 @@ pub(super) fn run(
     call_retargets: &mut HashMap<ExprId, String>,
     mono_decls: &mut Vec<Stmt>,
 ) {
+    boxed_fns::mint_shells(c, owned_ast);
     let shells: Vec<(String, String)> = owned_ast
         .stmts
         .iter()
@@ -129,8 +131,7 @@ pub(super) fn run(
     let mut loose_shells = loose::loose_values(c, owned_ast, "__forward_");
     loose_shells.extend(loose::loose_values(c, owned_ast, "__fwdrecv_"));
     for (shell, target) in shells {
-        // a `this`-reading declaration stands behind its receiver-first
-        // shell, which hands the twin the receiver in argv[0] as well
+        // a `this`-reading declaration's shell hands its twin argv[0] too
         let recv = ShellFace::of(&shell) == ShellFace::ReceiverFirst;
         if c.generic_type_params.contains_key(&target) {
             if recv {

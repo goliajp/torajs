@@ -37,6 +37,7 @@ use crate::ast::{Expr, ExprId};
 use crate::ssa::{InstKind, Operand, SigId, Type};
 use crate::ssa_lower::{CLOSURE_FN_ADDR_OFF, LowerCtx, OBJ_HEADER_SIZE, intern_fn_sig};
 
+mod boxed_field;
 mod crossed_call;
 use crossed_call::crossed_call;
 pub(crate) mod field_sig;
@@ -91,36 +92,16 @@ pub(crate) fn try_lower(
             ctx, obj, recv_op, slot, name,
         );
     }
+    if is_variadic || ctx.ast.face_slots.boxed_calls.contains(&eid) {
+        let slot = (offset, ssa_field_ty);
+        if let Some(op) = boxed_field::emit(ctx, eid, recv_op, slot, args, is_variadic) {
+            return Some(op);
+        }
+    }
     match ssa_field_ty {
         Type::FnSig(s) => Some(emit_fnsig_call(ctx, eid, callee, recv_op, offset, s, args)),
-        Type::Closure(user_sig_id) if is_variadic || is_face_slot_field(ctx, obj, name) => {
-            let closure_env = ctx.f.append_inst(
-                ctx.cur_block,
-                InstKind::Load(Type::Ptr, recv_op, offset),
-                Type::Ptr,
-                None,
-            );
-            let env = Operand::Value(closure_env);
-            let passed = &args[..crate::ast::source_argc(ctx.ast, eid, args)];
-            Some(if is_variadic {
-                crate::ssa_lower_call_closure_local::emit_variadic_boxed_call(
-                    ctx,
-                    env,
-                    user_sig_id,
-                    passed,
-                )
-            } else {
-                // the member call's receiver is the callee's `this`
-                // (§13.3.6.1), which a method stored in the slot reads
-                let this = ctx.box_to_any(recv_op);
-                crate::ssa_lower_call_closure_local::emit_face_slot_call(
-                    ctx,
-                    (eid, user_sig_id),
-                    env,
-                    Some(this),
-                    passed,
-                )
-            })
+        Type::Closure(_) if is_face_slot_field(ctx, obj, name) => {
+            boxed_field::emit(ctx, eid, recv_op, (offset, ssa_field_ty), args, false)
         }
         Type::Closure(user_sig_id) => {
             let takes_recv = is_objlit_method_slot(ctx, sid, name);

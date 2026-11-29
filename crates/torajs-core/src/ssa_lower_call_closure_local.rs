@@ -34,12 +34,11 @@ mod bindings;
 mod retarget;
 mod slot_ret;
 mod variadic;
+use bindings::recv_gate_reachable;
 pub(crate) use bindings::{any_into_obj_slot, boxed_entry_binding};
-use bindings::{
-    global_argv_face_binding, global_fnsig_mismatch_binding, global_variadic_value_binding,
-    recv_gate_reachable,
+pub(crate) use slot_ret::{
+    emit_face_slot_call, emit_fnsig_face_slot_call, settle as settle_slot_ret,
 };
-pub(crate) use slot_ret::{emit_face_slot_call, settle as settle_slot_ret};
 pub(crate) use variadic::{emit_variadic_boxed_call, emit_variadic_call_conv};
 use variadic::{emit_variadic_call_ret, lower_variadic_call};
 
@@ -80,13 +79,7 @@ pub(crate) fn try_lower_with_this(
     // so the call boxes its args and routes through the boxed dual entry. An explicit
     // `.call`/`.apply` thisArg takes the receiver-carrying kernel instead, so a promoted
     // fn-expr held by the binding reads it as `this` (§20.2.3.3).
-    if ctx.variadic_locals.contains(callee_name)
-        || global_argv_face_binding(ctx, callee_name)
-        || global_variadic_value_binding(ctx, callee_name)
-        || global_fnsig_mismatch_binding(ctx, callee_name)
-        || any_into_obj_slot(ctx, args, user_sig_id)
-        || slot_ret::reads_void_face(ctx, eid, user_sig_id)
-    {
+    if variadic::rides_boxed_entry(ctx, callee_name, (eid, args), user_sig_id) {
         let ret_ty = slot_ret::ret_face(ctx, eid, user_sig_id);
         let passed = &args[..crate::ast::source_argc(ctx.ast, eid, args)];
         return Some(lower_variadic_call(ctx, &info, ret_ty, passed, this_arg));
