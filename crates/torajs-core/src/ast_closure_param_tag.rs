@@ -49,6 +49,7 @@
 //!    the residue.
 
 mod children;
+pub(crate) mod decl_table;
 pub(crate) mod defaults;
 pub(crate) mod fn_repr;
 mod join_arms;
@@ -61,6 +62,7 @@ pub(crate) mod slot_walk;
 use crate::ast::type_ann::fnsig::is_bare_fn;
 use crate::ast::{Ast, Expr, ExprId, Stmt};
 pub(crate) use children::push_child_stmts;
+use decl_table::{DeclId, Scopes, Site};
 pub(crate) use shape::is_closure_shaped;
 use shape::is_closure_valued;
 use std::collections::{HashMap, HashSet};
@@ -92,16 +94,12 @@ pub fn tag_closure_arg_params(ast: &mut Ast) {
         return;
     }
 
-    // ── Retag the marked params' / returns' annotations in place
-    // (alias marks folded back onto their lifted decls first).
-    crate::ast_closure_param_tag_collect::fold_closure_alias_marks(
-        &d.closure_aliases,
-        &mut m.marked,
-        &mut m.ret_marked,
-    );
-    m.note("alias-fold");
+    // ── Retag the marked params' / returns' annotations in place.
     crate::ast_closure_param_tag_retag::retag_fn_decls(&mut ast.stmts, &m.marked);
     crate::ast_closure_param_tag_retag::retag_fn_return_types(&mut ast.stmts, &m.ret_marked);
+    for (f, p) in std::mem::take(&mut m.spread_boxed) {
+        ast.argv_boxed_params.entry(f).or_default().insert(p);
+    }
     nested_rets.align(ast, &m.ret_marked);
 
     // Alias-let init sites the fixpoint elected for the wrap — their
@@ -117,7 +115,7 @@ pub fn tag_closure_arg_params(ast: &mut Ast) {
         &d.fn_sigs,
         &m.marked,
         &m.ret_marked,
-        (&m.closure_idents, &m.bound),
+        (&m.cells, &m.scopes),
         &alias_init_sites,
         &mut d.existing_forwarders,
     );
@@ -127,6 +125,7 @@ pub fn tag_closure_arg_params(ast: &mut Ast) {
         &d.fn_returns,
         &m.marked,
         &m.ret_marked,
+        &m.scopes,
         &mut d.existing_forwarders,
     );
 }
@@ -138,13 +137,13 @@ fn mark_closure_returns(
     ast: &Ast,
     fn_returns: &HashMap<String, Vec<ExprId>>,
     unannotated: &HashSet<String>,
-    (closure_idents, bound): Held,
+    held: Held,
     ret_marked: &mut HashSet<String>,
 ) -> bool {
     let mut changed = false;
     for (fname, rets) in fn_returns {
-        let valued = |r: ExprId| is_closure_valued(ast, r, closure_idents, ret_marked);
-        let shaped = |r: ExprId| is_closure_shaped(ast, r, closure_idents, bound, ret_marked);
+        let valued = |r: ExprId| is_closure_valued(ast, r, held, ret_marked);
+        let shaped = |r: ExprId| is_closure_shaped(ast, r, held, ret_marked);
         let yields: &dyn Fn(ExprId) -> bool = if unannotated.contains(fname) {
             &valued
         } else {
@@ -166,39 +165,41 @@ fn mark_closure_returns(
 fn mark_closure_lets(
     ast: &Ast,
     ret_marked: &HashSet<String>,
-    closure_idents: &mut HashSet<String>,
+    (cells, scopes): (&mut HashSet<DeclId>, &Scopes),
 ) -> bool {
-    let holds_cell = |e: ExprId, held: &HashSet<String>| match ast.get_expr(e) {
-        Expr::Call { callee, .. } => shape::callee_marked(ast, *callee, ret_marked),
-        Expr::Ident(n) => held.contains(n),
+    let holds_cell = |e: ExprId, cells: &HashSet<DeclId>| match ast.get_expr(e) {
+        Expr::Call { callee, .. } => shape::callee_marked(ast, scopes, *callee, ret_marked),
+        Expr::Ident(_) => scopes.decls_of(e).any(|d| cells.contains(&d)),
         _ => false,
     };
-    let mut changed = false;
+    let mut gained: Vec<DeclId> = Vec::new();
     let mut stack: Vec<&Stmt> = ast.stmts.iter().collect();
     while let Some(s) = stack.pop() {
-        if let Stmt::LetDecl { name, init, .. } = s
-            && holds_cell(*init, closure_idents)
-            && closure_idents.insert(name.clone())
+        if let Stmt::LetDecl { init, .. } = s
+            && holds_cell(*init, cells)
         {
-            changed = true;
+            gained.extend(scopes.at(&Site::Let(*init)));
         }
         push_child_stmts(s, &mut stack);
     }
     for e in &ast.exprs {
         if let Expr::Assign { target, value } = e
-            && let Expr::Ident(n) = ast.get_expr(*target)
-            && holds_cell(*value, closure_idents)
-            && closure_idents.insert(n.clone())
+            && matches!(ast.get_expr(*target), Expr::Ident(_))
+            && holds_cell(*value, cells)
         {
-            changed = true;
+            gained.extend(scopes.decls_of(*target));
         }
+    }
+    let mut changed = false;
+    for d in gained {
+        changed |= cells.insert(d);
     }
     changed
 }
 
-/// The closure-holding names, and the reads of a slot-read binding
-/// resolved by scope (see the slot_bind sibling).
-pub(crate) type Held<'a> = (&'a HashSet<String>, &'a HashSet<ExprId>);
+/// The closure-holding declarations, and which declaration each read
+/// names (see the slot_bind sibling).
+pub(crate) type Held<'a> = (&'a HashSet<DeclId>, &'a Scopes);
 
 #[cfg(test)]
 mod tests {
@@ -294,6 +295,25 @@ mod tests {
             ann.starts_with("__fn("),
             "no closure arg → no retag, got {ann}"
         );
+    }
+
+    #[test]
+    fn spread_fed_params_retag() {
+        // a spread call passes every argument as an `any` element, the
+        // one before the spread too: each fn-typed slot takes a cell and
+        // its calls ride the boxed entry
+        let ast = pass_output(
+            "function p(a: (n: number) => number, b: (n: number) => number, \
+             c: (n: number) => number): number { return a(1) + b(1) + c(1); }\n\
+             function one(n: number): number { return n; }\n\
+             const fs: ((n: number) => number)[] = [one];\n\
+             p(one, ...fs);\n",
+        );
+        for i in 0..3 {
+            assert!(fn_param_ann(&ast, "p", i).unwrap().starts_with("__cls("));
+        }
+        let boxed = ast.boxed_params_of("p").expect("p's params are boxed");
+        assert!(["a", "b", "c"].iter().all(|n| boxed.contains(*n)));
     }
 
     #[test]
@@ -621,6 +641,77 @@ mod tests {
              console.log(other(), apply(inc));\n",
         );
         let ann = fn_param_ann(&ast, "apply", 0).unwrap();
+        assert!(ann.starts_with("__fn("), "expected __fn kept, got {ann}");
+    }
+
+    /// `op`'s parameter annotation once `other` binds `h` to `local`
+    /// and the top level passes its own function `h` to `op`.
+    fn op_ann_beside(local: &str) -> String {
+        let src = format!(
+            "function h(x: number): number {{ return x / 2; }}\n\
+             function mk(k: number): F {{ return (y: number) => y + k; }}\n\
+             function op(f: F) {{ return f(1); }}\n\
+             {local}\n\
+             console.log(op(h));\n"
+        );
+        let src = src.replace(": F", ": (x: number) => number");
+        fn_param_ann(&pass_output(&src), "op", 0).unwrap()
+    }
+
+    #[test]
+    fn a_closure_binding_does_not_make_the_same_name_a_cell() {
+        let shapes = [
+            "function other() { const h = () => 1; return h(); }",
+            "function other() { let h: F = (y) => y; h = mk(2); return h(1); }",
+            "function run(h: F) { return h(1); }\nrun((x) => x + 1);",
+            "function other() { try { throw 1; } catch (h) { const h2 = () => h; return h2(); } }",
+        ];
+        for local in shapes {
+            let ann = op_ann_beside(local);
+            assert!(
+                ann.starts_with("__fn("),
+                "{local}: expected __fn kept, got {ann}"
+            );
+        }
+        // the local itself reaching `op` still retags it
+        let own = op_ann_beside("function other() { const h = (x: number) => x; return op(h); }");
+        assert!(own.starts_with("__cls("), "expected __cls retag, got {own}");
+    }
+
+    #[test]
+    fn a_call_through_a_local_arrow_marks_that_arrow_not_the_same_named_fn() {
+        let ast = pass_output(
+            "function h(x: number): number { return x / 2; }\n\
+             function op(a: (x: number) => number, n: number) { return a(n); }\n\
+             function user() {\n\
+               const op = (n: number, f: (x: number) => number) => f(n);\n\
+               return op(1, (x: number) => x + 1);\n\
+             }\n\
+             console.log(user(), op(h, 4));\n",
+        );
+        let top = fn_param_ann(&ast, "op", 0).unwrap();
+        assert!(top.starts_with("__fn("), "expected __fn kept, got {top}");
+        let lifted = (ast.stmts.iter()).find_map(|s| match s {
+            Stmt::FnDecl { params, .. } if params.iter().any(|p| p.name == "f") => {
+                params.iter().find(|p| p.name == "f")?.type_ann.clone()
+            }
+            _ => None,
+        });
+        let lifted = lifted.expect("lifted arrow");
+        assert!(
+            lifted.starts_with("__cls("),
+            "expected __cls retag, got {lifted}"
+        );
+    }
+
+    #[test]
+    fn a_block_binding_assigned_a_closure_is_not_the_param() {
+        let ast = pass_output(
+            "function h(x: number): number { return x / 2; }\n\
+             function q(d: (x: number) => number) { { let d: any = 0; d = () => 2; } return d(1); }\n\
+             console.log(q(h));\n",
+        );
+        let ann = fn_param_ann(&ast, "q", 0).unwrap();
         assert!(ann.starts_with("__fn("), "expected __fn kept, got {ann}");
     }
 }

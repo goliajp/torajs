@@ -69,15 +69,14 @@ pub(crate) fn replace_cb_param_seeds(
 /// records arity, not types) and the forwarder body is a direct
 /// member call, which compiles through the typed kernel — no
 /// boxed-lane detour on the invoke path. The first slot's signature
-/// wins for a member reaching differently-annotated slots — the same
-/// per-name approximation grade as the parent pass (plan-state L3b
-/// tracks the residue).
+/// wins; a call reaches the slots of the function its callee names.
 pub(crate) fn wrap_ns_static_values(
     ast: &mut Ast,
     fn_params: &HashMap<String, Vec<(usize, String)>>,
     fn_returns: &HashMap<String, Vec<ExprId>>,
     marked: &HashSet<(String, usize)>,
     ret_marked: &HashSet<String>,
+    scopes: &crate::ast_closure_param_tag::decl_table::Scopes,
     existing_forwarders: &mut HashSet<String>,
 ) {
     // (arg/return ExprId, namespace, member, slot signature ann).
@@ -86,14 +85,14 @@ pub(crate) fn wrap_ns_static_values(
         let Expr::Call { callee, args } = e else {
             continue;
         };
-        let Expr::Ident(fname) = ast.get_expr(*callee) else {
+        let Some((fname, shift)) = scopes.named_fn(*callee) else {
             continue;
         };
         for (idx, _) in fn_params.get(fname).into_iter().flatten() {
-            if !marked.contains(&(fname.clone(), *idx)) {
+            if !marked.contains(&(fname.to_string(), *idx)) {
                 continue;
             }
-            if let Some(arg) = args.get(*idx)
+            if let Some(arg) = idx.checked_sub(shift).and_then(|i| args.get(i))
                 && let Some((ns, m)) = ns_static_member(ast, *arg)
                 && let Some(ann) = param_ann_of(ast, fname, *idx)
             {
@@ -281,15 +280,13 @@ pub(crate) fn split_sig_ann(ann: &str) -> Option<(Vec<String>, String)> {
 /// hof(r)`, `outer(run)` forwarding its parameter to `hof`,
 /// `hof(xs[0])`), so every fn-typed parameter of it takes the
 /// env-first shape, and its own direct call sites wrap named-fn
-/// arguments the way every other marked parameter's do. A call's
-/// callee is not a value read. The name is a decl or a closure-let
-/// alias of one (`fn_params` mirrors the alias's parameters); an
-/// arrow (`hof((g) => g(5))`) is a value wherever it stands. Reads
-/// are matched by name program-wide, so a binding that shadows a
-/// decl's name over-marks it, which costs only direct dispatch.
+/// arguments the way every other marked parameter's do. A callee is
+/// not a value read; a read names its declaration (or the arrow its
+/// let binds), an arrow (`hof((g) => g(5))`) is a value anywhere.
 pub(crate) fn nested_fn_arg_seeds(
     ast: &Ast,
     fn_params: &HashMap<String, Vec<(usize, String)>>,
+    scopes: &crate::ast_closure_param_tag::decl_table::Scopes,
 ) -> HashSet<(String, usize)> {
     let callees: HashSet<ExprId> = ast
         .exprs
@@ -299,9 +296,7 @@ pub(crate) fn nested_fn_arg_seeds(
             _ => None,
         })
         .collect();
-    // an arrow bound by `let` is read through its name (the alias case
-    // above), and one stored in an object literal is matched at its
-    // member calls (the member sibling)
+    // a let's arrow is read through the let, an object literal's at its member calls
     let mut named: HashSet<ExprId> = HashSet::new();
     let mut stack: Vec<&Stmt> = ast.stmts.iter().collect();
     while let Some(s) = stack.pop() {
@@ -317,14 +312,18 @@ pub(crate) fn nested_fn_arg_seeds(
     }
     let mut seeds = HashSet::new();
     for (i, e) in ast.exprs.iter().enumerate() {
-        let x = match e {
-            Expr::Ident(x) if !callees.contains(&ExprId(i as u32)) => x,
-            Expr::Closure { fn_name, .. } if !named.contains(&ExprId(i as u32)) => fn_name,
-            _ => continue,
+        let eid = ExprId(i as u32);
+        let found = match e {
+            Expr::Ident(_) if !callees.contains(&eid) => scopes.named_fn(eid),
+            Expr::Closure { fn_name, .. } if !named.contains(&eid) => Some((fn_name.as_str(), 0)),
+            _ => None,
         };
-        if let Some(x_params) = fn_params.get(x) {
-            seeds.extend(x_params.iter().map(|(j, _)| (x.clone(), *j)));
-        }
+        let Some((x, shift)) = found else {
+            continue;
+        };
+        let own = fn_params.get(x).into_iter().flatten();
+        let own = own.filter(|(j, _)| *j >= shift);
+        seeds.extend(own.map(|(j, _)| (x.to_string(), *j)));
     }
     // the same slot fed from inside: `f(g)` with `g` a fn-typed param
     // of the function the call sits in hands `g` to that position, so

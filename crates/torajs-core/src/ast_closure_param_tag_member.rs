@@ -1,29 +1,25 @@
 //! Call-site rounds of [`crate::ast_closure_param_tag`] that know
 //! where each call sits. A closure an object literal stores
-//! (`{ k(cb) {...} }`, `{ k: t }`) is called as `o.k(...)`, which the
-//! rounds keyed on a callee ident never see: its fn-typed params kept
-//! the bare-pointer repr while an arrow reached them as a cell, and the
-//! body called through the cell's header (SIGBUS). Such calls are
-//! matched here by property name.
+//! (`{ k(cb) {...} }`, `{ k: t }`) is called as `o.k(...)`, which a
+//! round over direct callees never sees: its fn-typed params kept the
+//! bare-pointer repr while an arrow reached them as a cell (SIGBUS).
+//! Such calls are matched here by property name.
 //!
-//! For those calls and the ident-keyed ones alike, a closure-shaped
-//! argument marks the param, and a marked param pulls the closure repr
-//! back onto what reaches it, against the call direction until the
-//! chain bottoms out at real values: a fn-typed param of the function
-//! the call sits in (or of the one it captured the name from), or a
-//! function whose returned value it is. Left as a bare pointer, that
-//! value reached a slot the callee reads as a closure cell (probe
-//! p631c, rc 138). The name is resolved where the call sits, so a
-//! param elsewhere that only shares the name is left alone.
+//! For those calls and the direct ones alike, a closure-shaped argument
+//! marks the param, and a marked param pulls the closure repr back onto
+//! what reaches it, against the call direction, down to a fn-typed
+//! param of the function the call sits in (or of the one it captured
+//! the name from) or a function whose returned value it is; left a
+//! bare pointer, that value reached a slot read as a cell (rc 138).
 //!
 //! A stored closure whose method value is read other than as a callee
 //! (`const f = o.k`) is called where no round looks, so all its
 //! fn-typed params take the closure repr. A property name shared by
-//! unrelated receivers only costs the matched params their
-//! direct-dispatch ABI.
+//! unrelated receivers only costs the matched params direct dispatch.
 
 use crate::ast::desugar_async_sm_walk::{visit_expr_children, visit_stmt_exprs};
 use crate::ast::{Ast, BinOp, Expr, ExprId, Stmt};
+use crate::ast_closure_param_tag::decl_table::Scopes;
 use crate::ast_closure_param_tag::push_child_stmts;
 use std::collections::{HashMap, HashSet};
 
@@ -121,7 +117,7 @@ impl CallSites {
     pub(crate) fn collect(
         ast: &Ast,
         fn_params: &HashMap<String, Vec<(usize, String)>>,
-        aliases: &crate::ast_closure_param_tag_collect::ClosureAliases,
+        scopes: &Scopes,
     ) -> Self {
         let mut decls: Vec<(&str, &[Stmt], usize)> = Vec::new();
         let mut parents: HashMap<String, Parent> = HashMap::new();
@@ -157,9 +153,9 @@ impl CallSites {
                         let shift = shifts.get(fn_name.as_str()).copied().unwrap_or(0);
                         Some((fn_name.clone(), shift))
                     }
-                    Expr::Ident(n) if aliases.contains_key(n) && fn_params.contains_key(n) => {
-                        Some((n.clone(), 0))
-                    }
+                    Expr::Ident(_) => (scopes.lifted_let(*v))
+                        .filter(|(n, _)| fn_params.contains_key(*n))
+                        .map(|(n, shift)| (n.to_string(), shift)),
                     _ => None,
                 };
                 if let Some(h) = held {
@@ -170,6 +166,7 @@ impl CallSites {
         let methods = sibling_methods(ast, fn_params, &shifts);
         let mut walk = Walk {
             ast,
+            scopes,
             fn_params,
             holders: &holders,
             methods: &methods,
@@ -220,7 +217,7 @@ impl CallSites {
     /// fixpoint folds the marks in and reruns it until nothing changes.
     pub(crate) fn round(
         &self,
-        ast: &Ast,
+        (ast, scopes): (&Ast, &Scopes),
         fn_params: &HashMap<String, Vec<(usize, String)>>,
         fn_returns: &HashMap<String, Vec<ExprId>>,
         marked: &HashSet<(String, usize)>,
@@ -247,10 +244,10 @@ impl CallSites {
                                 marks.extend(self.param_owner(n, encl.as_deref(), fn_params));
                             }
                             Expr::Call { callee, .. } => {
-                                if let Expr::Ident(g) = ast.get_expr(*callee)
+                                if let Some((g, _)) = scopes.named_fn(*callee)
                                     && fn_returns.contains_key(g)
                                 {
-                                    rets.push(g.clone());
+                                    rets.push(g.to_string());
                                 }
                             }
                             _ => {}
@@ -332,6 +329,7 @@ pub(crate) fn passthrough_leaves(ast: &Ast, e: ExprId) -> Vec<ExprId> {
 
 struct Walk<'a> {
     ast: &'a Ast,
+    scopes: &'a Scopes,
     fn_params: &'a HashMap<String, Vec<(usize, String)>>,
     holders: &'a HashMap<String, Vec<Holder>>,
     /// [`sibling_methods`]
@@ -364,8 +362,10 @@ impl Walk<'_> {
                     return;
                 }
                 Expr::Ident(f) => {
-                    if self.fn_params.contains_key(f) {
-                        let site = (vec![(f.clone(), 0)], 0, args.clone(), encl_owned());
+                    if let Some((n, shift)) = self.scopes.named_fn(*callee)
+                        && self.fn_params.contains_key(n)
+                    {
+                        let site = (vec![(n.to_string(), shift)], 0, args.clone(), encl_owned());
                         self.calls.push(site);
                     }
                     // the class desugar turns `x.k(...)` for a method one

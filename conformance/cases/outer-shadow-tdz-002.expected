@@ -1,0 +1,6 @@
+number ReferenceError
+object ReferenceError
+return fn ReferenceError
+template ReferenceError
+conditional ReferenceError
+outer 5 1 2

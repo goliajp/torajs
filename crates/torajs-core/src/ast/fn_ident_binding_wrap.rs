@@ -62,7 +62,15 @@ pub fn wrap_escaping_fn_ident_bindings(ast: &mut Ast) {
     }
     let mut targets: HashSet<String> = HashSet::new();
     let mut rewrites: Vec<(ExprId, String)> = Vec::new();
-    for (eid, _, target) in escaping_fn_aliases(ast, &|g| fn_sigs.contains_key(g)) {
+    // resolved only once some `let local = <fn name>` asks
+    let scopes = std::cell::OnceCell::new();
+    let reads_fn = |init: ExprId, g: &str| {
+        fn_sigs.contains_key(g)
+            && (scopes.get_or_init(|| crate::ast_closure_param_tag::slot_bind::resolve(ast)))
+                .fn_itself(init)
+                .is_some()
+    };
+    for (eid, _, target) in escaping_fn_aliases(ast, &reads_fn) {
         targets.insert(target.clone());
         rewrites.push((eid, target));
     }
@@ -93,14 +101,16 @@ pub fn wrap_escaping_fn_ident_bindings(ast: &mut Ast) {
 }
 
 /// The `let local = target` bindings [`wrap_escaping_fn_ident_bindings`]
-/// relays, as (init, local, target), with `is_fn` naming the plain
-/// function declarations. The closure-param tag pass, which runs
-/// first, asks the same question to know which locals end up closure
-/// cells: before its retag every fn-typed parameter still spells
-/// `__fn(`, so a local handed only to those stays a bare pointer.
+/// relays, as (init, local, target), with `is_fn(init, target)` true
+/// when the initializer reads a plain function declaration itself: a
+/// local of the target's name, or one the initializer reads before its
+/// declaration, is not that function. The closure-param tag pass,
+/// which runs first, asks the same question to know which locals end
+/// up closure cells: before its retag every fn-typed parameter still
+/// spells `__fn(`, so a local handed only to those stays a bare pointer.
 pub fn escaping_fn_aliases(
     ast: &Ast,
-    is_fn: &dyn Fn(&str) -> bool,
+    is_fn: &dyn Fn(ExprId, &str) -> bool,
 ) -> Vec<(ExprId, String, String)> {
     let mut cands: Vec<(ExprId, String, String)> = Vec::new();
     super::ns_alias::walk_stmts(&ast.stmts, &mut |s| {
@@ -118,7 +128,7 @@ pub fn escaping_fn_aliases(
         };
         // `let g = g` re-binds the name this pass would rewrite
         // through; leave that shadow alone.
-        if g == name || !is_fn(g) || !relayable_target(ast, g) {
+        if g == name || !is_fn(*init, g) || !relayable_target(ast, g) {
             return;
         }
         cands.push((*init, name.clone(), g.clone()));
@@ -285,4 +295,35 @@ fn fnsig_param_args(ast: &Ast) -> HashSet<u32> {
         }
     }
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::lexer::tokenize;
+    use crate::parser::parse;
+
+    /// The (local, target) pairs the scope-resolved question relays.
+    fn relayed(src: &str) -> Vec<(String, String)> {
+        let toks = tokenize(src).expect("lex");
+        let mut ast = parse(src, &toks).expect("parse");
+        crate::ast::lift_arrow_fns(&mut ast);
+        let scopes = crate::ast_closure_param_tag::slot_bind::resolve(&ast);
+        let is_fn = |init, g: &str| g == "h" && scopes.fn_itself(init).is_some();
+        let out = escaping_fn_aliases(&ast, &is_fn);
+        out.into_iter().map(|(_, l, t)| (l, t)).collect()
+    }
+
+    #[test]
+    fn a_local_of_the_function_name_is_not_relayed() {
+        let top = "function h(x: number) { return x / 2; }\n\
+                   function u(fs: any[]) { const r = h; fs.push(r); return fs.length; }\n";
+        assert_eq!(relayed(top), vec![("r".to_string(), "h".to_string())]);
+        let local = "function h(x: number) { return x / 2; }\n\
+                     function u(fs: any[]) { const h = (x: number) => x; const r = h; fs.push(r); }\n";
+        assert!(relayed(local).is_empty());
+        let early = "function h(x: number) { return x / 2; }\n\
+                     function u() { const r = h; const h = () => 1; return typeof r; }\n";
+        assert!(relayed(early).is_empty());
+    }
 }

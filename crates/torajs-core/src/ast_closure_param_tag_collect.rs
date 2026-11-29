@@ -8,6 +8,7 @@
 use crate::ast::{Ast, Expr, ExprId, Param, Stmt};
 use std::collections::{HashMap, HashSet};
 
+use crate::ast_closure_param_tag::decl_table::{DeclId, Scopes, Site};
 use crate::ast_closure_param_tag::{is_fnsig_ann, push_child_stmts};
 
 /// Recursively snapshot FnDecls (top-level and nested) into the
@@ -104,8 +105,8 @@ pub(crate) fn collect_fn_returns(
     }
 }
 
-/// Closure-holding let bindings, program-wide by name: a closure
-/// literal init, or a hoisted generator / async-generator EXPRESSION
+/// Closure-holding let declarations: a closure literal init, or a
+/// hoisted generator / async-generator EXPRESSION
 /// (`let f = function* () {}` → `let f = Ident(__genexpr_N)`,
 /// `hoist_gen_fn_exprs`) — that binding's slot re-reprs Closure
 /// downstream, so an `__fn(`-annotated param receiving `f` must
@@ -115,9 +116,9 @@ pub(crate) fn collect_fn_returns(
 /// raw fn_addr_let direct lane (see [`fn_alias_lets`] for how it
 /// joins when a marked param actually receives it), unless a binding
 /// axis gives the slot the cell ([`cell_slot_let`]).
-pub(crate) fn closure_holding_lets(ast: &Ast) -> HashSet<String> {
+pub(crate) fn closure_holding_lets(ast: &Ast, scopes: &Scopes) -> HashSet<DeclId> {
     let census = crate::ast_collect_fn_closure_init::ident_census(ast);
-    let mut closure_idents: HashSet<String> = HashSet::new();
+    let mut cells: HashSet<DeclId> = HashSet::new();
     let mut stack: Vec<&Stmt> = ast.stmts.iter().collect();
     while let Some(s) = stack.pop() {
         if let Stmt::LetDecl {
@@ -128,22 +129,19 @@ pub(crate) fn closure_holding_lets(ast: &Ast) -> HashSet<String> {
             ..
         } = s
         {
-            if cell_slot_let(ast, &census, *mutable, type_ann.as_deref(), name, *init) {
-                closure_idents.insert(name.clone());
-            }
-            match ast.get_expr(*init) {
-                Expr::Closure { .. } => {
-                    closure_idents.insert(name.clone());
-                }
-                Expr::Ident(n) if ast.genexpr_names.contains_key(n) => {
-                    closure_idents.insert(name.clone());
-                }
-                _ => {}
+            let cell = cell_slot_let(ast, &census, *mutable, type_ann.as_deref(), name, *init)
+                || match ast.get_expr(*init) {
+                    Expr::Closure { .. } => true,
+                    Expr::Ident(n) => ast.genexpr_names.contains_key(n),
+                    _ => false,
+                };
+            if cell {
+                cells.extend(scopes.at(&Site::Let(*init)));
             }
         }
         push_child_stmts(s, &mut stack);
     }
-    closure_idents
+    cells
 }
 
 /// A binding whose slot the forwarder collector, which runs after this
@@ -171,50 +169,44 @@ fn cell_slot_let(
             .any(|&l| matches!(ast.get_expr(l), Expr::Ident(_)))
 }
 
-/// `let x = <named-fn Ident>` aliases, program-wide by name:
-/// x → (init ExprId, target fn). When a MARKED param receives `x`,
-/// the alias's init wraps to `Closure { __forward_<target> }` so the
-/// binding's slot re-reprs Closure alongside the retagged param —
-/// otherwise a mixed call set (`apply(() => 41)` marks the param,
-/// `apply(alias)` hands it a raw code pointer) blr's the raw address
-/// through the env-first lane. Same scope-approximate grade as
-/// [`closure_holding_lets`]; the fixpoint folds a wrapped alias back
-/// into `closure_idents`, so its OTHER uses (another fn-typed param,
-/// a return) mark consistently too.
+/// `let x = <named-fn Ident>` aliases, by the alias's declaration:
+/// x → (init ExprId, target fn), when the init reads the function
+/// declaration itself. When a MARKED param receives `x`, the alias's
+/// init wraps to `Closure { __forward_<target> }` so the binding's
+/// slot re-reprs Closure alongside the retagged param — otherwise a
+/// mixed call set (`apply(() => 41)` marks the param, `apply(alias)`
+/// hands it a raw code pointer) blr's the raw address through the
+/// env-first lane. The fixpoint folds a wrapped alias back into the
+/// closure-holding declarations, so its OTHER uses (another fn-typed
+/// param, a return) mark consistently too.
 pub(crate) fn fn_alias_lets(
     ast: &Ast,
     fn_sigs: &HashMap<String, (Vec<Param>, Option<String>, crate::lexer::Span)>,
-) -> HashMap<String, (ExprId, String)> {
-    let mut out: HashMap<String, (ExprId, String)> = HashMap::new();
+    scopes: &Scopes,
+) -> HashMap<DeclId, (ExprId, String)> {
+    let mut out: HashMap<DeclId, (ExprId, String)> = HashMap::new();
     let mut stack: Vec<&Stmt> = ast.stmts.iter().collect();
     while let Some(s) = stack.pop() {
-        if let Stmt::LetDecl { name, init, .. } = s
-            && let Expr::Ident(n) = ast.get_expr(*init)
+        if let Stmt::LetDecl { init, .. } = s
+            && let Some((_, n)) = scopes.fn_itself(*init)
             && fn_sigs.contains_key(n)
+            && let Some(alias) = scopes.at(&Site::Let(*init))
         {
-            out.insert(name.clone(), (*init, n.clone()));
+            out.insert(alias, (*init, n.to_string()));
         }
         push_child_stmts(s, &mut stack);
     }
     out
 }
 
-/// r549 — `let t = <Expr::Closure { fn_name }>` bindings: ident →
-/// (lifted decl name, count of leading synthetic params). A
-/// `const t = (f: () => n) => f()` arrow is CALLED by its binding
-/// name, never by `__closure_N`, so the call-site rounds keyed on the
-/// callee ident never reached the lifted decl's fn-typed params:
-/// `t(() => 1)` handed a closure cell to a `__fn(` slot and the body
-/// blr'd the cell's heap header (EXIT 138), while the same program
-/// spelled `function t(...)` worked. The driver mirrors each aliased
-/// decl's fn-typed params / returns under the ident (arg-indexed —
-/// the lifted decl's `__env` / `__this` prefix is shifted off) and
-/// folds the marks back onto the decl before the retag. Same
-/// program-wide-by-name grade as [`closure_holding_lets`]: an ident
-/// two functions both bind to an arrow (`const inner = …` in each)
-/// names every such decl, the first-listed the one met last in the
-/// walk, and the marks land on all of them — a call through the
-/// ident cannot tell them apart, so they share one repr per slot.
+/// `let t = <Expr::Closure { fn_name }>` bindings, by name: ident →
+/// (lifted decl name, count of leading synthetic params). An arrow is
+/// called by its binding name, never by `__closure_N`, so a pass keyed
+/// on the callee ident reaches the lifted decl through this table. An
+/// ident two functions both bind to an arrow (`const inner = …` in
+/// each) names every such decl, the first-listed the one met last in
+/// the walk. The closure-param tag pass resolves each call to its own
+/// declaration instead (see its scope walk).
 pub(crate) type ClosureAliases = HashMap<String, Vec<(String, usize)>>;
 
 pub(crate) fn closure_let_aliases(ast: &Ast) -> ClosureAliases {
@@ -246,62 +238,21 @@ pub(crate) fn closure_let_aliases(ast: &Ast) -> ClosureAliases {
     out
 }
 
-/// Mirror each aliased decl's fn-typed params (arg-indexed) and
-/// return sites under the binding ident — see [`closure_let_aliases`].
-/// A real FnDecl of the same name keeps its own entry.
-pub(crate) fn mirror_closure_aliases(
-    aliases: &ClosureAliases,
-    fn_params: &mut HashMap<String, Vec<(usize, String)>>,
-    fn_returns: &mut HashMap<String, Vec<ExprId>>,
-    unannotated: &mut HashSet<String>,
-) {
-    for (ident, decls) in aliases {
-        // a real FnDecl of the same name keeps its own entry
-        let (own_params, own_rets) = (
-            fn_params.contains_key(ident),
-            fn_returns.contains_key(ident),
-        );
-        for (fname, shift) in decls {
-            if unannotated.contains(fname) {
-                unannotated.insert(ident.clone());
-            }
-            if !own_params && let Some(fps) = fn_params.get(fname) {
-                let shifted: Vec<(usize, String)> = fps
-                    .iter()
-                    .filter(|(i, _)| *i >= *shift)
-                    .map(|(i, n)| (i - shift, n.clone()))
-                    .collect();
-                let slot = fn_params.entry(ident.clone()).or_default();
-                for p in shifted {
-                    if !slot.contains(&p) {
-                        slot.push(p);
-                    }
-                }
-            }
-            if !own_rets && let Some(rets) = fn_returns.get(fname) {
-                let rets = rets.clone();
-                fn_returns.entry(ident.clone()).or_default().extend(rets);
-            }
-        }
-    }
-}
-
 /// The usage-axis seeds of the marking fixpoint: params whose callers
-/// hand closure repr however the call sites read. Chunk 631: a
-/// replace callback's (see the axes sibling); 551-01: a builtin HOF
-/// callback's element-position ones (see the hof sibling); r549: a
-/// closure-let alias's ([`seed_closure_alias_marks`]); a parameter
-/// called with an `any` argument for an object position (the axes
-/// sibling); a parameter the function stores into the heap (the
-/// store-sink axis).
+/// hand closure repr however the call sites read: a replace callback's
+/// (see the axes sibling); a builtin HOF callback's element-position
+/// ones (see the hof sibling); an arrow-bound let's
+/// ([`seed_arrow_let_marks`]); a parameter called with an `any`
+/// argument for an object position (the axes sibling); a parameter the
+/// function stores into the heap (the store-sink axis).
 pub(crate) fn usage_seed_marks(
     ast: &Ast,
     fn_params: &HashMap<String, Vec<(usize, String)>>,
-    aliases: &ClosureAliases,
+    scopes: &Scopes,
 ) -> HashSet<(String, usize)> {
     let mut out = crate::ast_closure_param_tag_axes::replace_cb_param_seeds(ast, fn_params);
     out.extend(crate::ast_closure_param_tag_hof::hof_elem_cb_param_seeds(
-        ast, fn_params,
+        ast, fn_params, scopes,
     ));
     out.extend(crate::ast_closure_param_tag_axes::any_obj_arg_seeds(
         ast, fn_params,
@@ -309,52 +260,28 @@ pub(crate) fn usage_seed_marks(
     out.extend(crate::ast_closure_param_tag_axes::store_sink_param_seeds(
         ast, fn_params,
     ));
-    out.extend(seed_closure_alias_marks(aliases, fn_params));
+    out.extend(seed_arrow_let_marks(scopes, fn_params));
     out
 }
 
-/// Seed marks for every fn-typed param of an aliased decl (by the
-/// binding ident, arg-indexed). The binding is a Closure-typed slot,
-/// and the closure call lane hands EVERY fn value to it in closure
-/// repr — a named fn is forwarder-wrapped at the call site
+/// Seed marks for every fn-typed user param of a declaration lifted
+/// out of an arrow a let is bound to. The binding is a Closure-typed
+/// slot, and the closure call lane hands EVERY fn value to it in
+/// closure repr — a named fn is forwarder-wrapped at the call site
 /// (`fnprops_bind_cell` on a `__forward_<g>` cell) — so a `__fn(`
-/// param there would `blr` the cell's header no matter what the
-/// call sites look like (`t(g)` alone, EXIT 138). The decl's params
+/// param there would `blr` the cell's header no matter what the call
+/// sites look like (`t(g)` alone, EXIT 138). The decl's params
 /// therefore take the closure repr unconditionally; the call-site
 /// rounds still run for the return lane and the transitive marks.
-fn seed_closure_alias_marks(
-    aliases: &ClosureAliases,
+fn seed_arrow_let_marks(
+    scopes: &Scopes,
     fn_params: &HashMap<String, Vec<(usize, String)>>,
 ) -> Vec<(String, usize)> {
     let mut out = Vec::new();
-    for ident in aliases.keys() {
-        if let Some(fps) = fn_params.get(ident) {
-            out.extend(fps.iter().map(|(i, _)| (ident.clone(), *i)));
-        }
+    for (lifted, shift) in scopes.lifts.values() {
+        let fps = fn_params.get(lifted).into_iter().flatten();
+        let user = fps.filter(|(i, _)| i >= shift);
+        out.extend(user.map(|(i, _)| (lifted.clone(), *i)));
     }
     out
-}
-
-/// Fold marks that landed on a binding ident back onto the lifted
-/// decl (param index shifted back past the synthetic prefix) so the
-/// in-place retag finds the FnDecl. The ident entries stay: the
-/// wrap rounds match call sites by the callee ident.
-pub(crate) fn fold_closure_alias_marks(
-    aliases: &ClosureAliases,
-    marked: &mut HashSet<(String, usize)>,
-    ret_marked: &mut HashSet<String>,
-) {
-    for (ident, decls) in aliases {
-        for (fname, shift) in decls {
-            let folded: Vec<(String, usize)> = marked
-                .iter()
-                .filter(|(f, _)| f == ident)
-                .map(|(_, i)| (fname.clone(), i + shift))
-                .collect();
-            marked.extend(folded);
-            if ret_marked.contains(ident) {
-                ret_marked.insert(fname.clone());
-            }
-        }
-    }
 }

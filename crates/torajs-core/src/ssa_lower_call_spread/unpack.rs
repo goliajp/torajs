@@ -6,13 +6,17 @@
 //! through its boxed argv adapter does (`ssa_lower_boxed_entry`):
 //! a scalar / any / string slot converts like a positional argument;
 //! a parameter annotated with a class or an array of one takes the
-//! checked cast; any other heap-typed slot takes the box's cell as a
+//! checked cast; a fn-typed slot takes the box's closure cell the way
+//! an `any` argument passed to it directly does, its calls riding the
+//! boxed entry, and a value that is not callable is a TypeError on
+//! the spot;
+//! any other heap-typed slot takes the box's cell as a
 //! borrow, which the list keeps alive across the call. A rest
 //! parameter collects the slots past the fixed ones into a fresh
 //! array, as the boxed adapter's rest slot does (`build_rest`).
 
 use crate::ast::{ExprId, Stmt};
-use crate::ssa::{BinOp, IPred, InstKind, Operand, Terminator, Type, ValueId};
+use crate::ssa::{BinOp, BlockId, IPred, InstKind, Operand, Terminator, Type, ValueId};
 use crate::ssa_lower::{LowerCtx, intern_arr_layout};
 use crate::ssa_lower_checked_cast::CastSlot;
 
@@ -77,6 +81,18 @@ pub(super) fn declared(
         .iter()
         .all(|t| converts(*t) || (t.is_refcounted() && *t != Type::Substr))
     {
+        return None;
+    }
+    // a fn-typed slot may take a function of any signature off the
+    // list; only a parameter whose calls ride the boxed entry calls it
+    // by the function's own
+    let boxed = ctx.ast.boxed_params_of(name);
+    let rides_boxed = |i: usize| {
+        let p = (user.len() == tys.len()).then(|| &user[i].name);
+        p.is_some_and(|p| boxed.as_ref().is_some_and(|b| b.contains(p)))
+    };
+    let closure_slot = |(i, t): (usize, &Type)| matches!(t, Type::Closure(_)) && !rides_boxed(i);
+    if tys.iter().enumerate().any(closure_slot) {
         return None;
     }
     let anns = (user.len() == tys.len()).then(|| user.iter().map(|p| p.type_ann.clone()));
@@ -147,8 +163,13 @@ pub(super) fn emit(
                 parked.push(ctx.push_throw_temp(v, pty));
                 v
             }
-            None if !converts(pty) => borrow_cell(ctx, slot, pty, out),
+            None if !converts(pty) && !matches!(pty, Type::Closure(_)) => {
+                borrow_cell(ctx, slot, pty, out)
+            }
             None => {
+                if matches!(pty, Type::Closure(_)) {
+                    reject_non_callable(ctx, slot);
+                }
                 let before = out.owned.len();
                 let v = crate::ssa_lower_call_arg_conv::emit_arg_conv(
                     ctx,
@@ -223,6 +244,105 @@ fn cast_if_passed(
         ctx.f
             .append_inst(join, InstKind::Load(pty, Operand::Value(res), 0), pty, None),
     )
+}
+
+/// A fn-typed slot takes `undefined`, `null` or a callable off the
+/// list. Anything else raises the TypeError where it is unpacked
+/// rather than where it is called (§13.3.6.1): a number, a boolean or
+/// a short string has no cell the slot could hold, and a non-callable
+/// cell read back through the slot would answer `typeof` `function`.
+/// A closure cell passes inline; every other value takes the store
+/// check of a direct `any` argument, which also passes the callables
+/// that are not closure cells (a class object, a Proxy).
+fn reject_non_callable(ctx: &mut LowerCtx<'_>, slot: ValueId) {
+    use torajs_abi::nanbox::{TAG_BIT_UNDEFINED, TOP_16_MASK, VALUE_UNDEFINED};
+    let bits = ctx.f.append_inst(
+        ctx.cur_block,
+        InstKind::PtrToInt(Operand::Value(slot)),
+        Type::I64,
+        None,
+    );
+    let (cell_blk, tag_blk, check_blk, join) = (
+        ctx.f.add_block(),
+        ctx.f.add_block(),
+        ctx.f.add_block(),
+        ctx.f.add_block(),
+    );
+    // null and undefined differ in the undefined bit alone
+    let folded = bin(
+        ctx,
+        BinOp::Or,
+        Operand::Value(bits),
+        TAG_BIT_UNDEFINED as i64,
+    );
+    let nullish = ctx.cmp(IPred::Eq, folded, Operand::ConstI64(VALUE_UNDEFINED as i64));
+    cond_br(ctx, nullish, join, cell_blk);
+    // past the two, the values with the top 16 bits clear and below 8
+    // are 0 and the booleans; every cell is 8-aligned
+    ctx.cur_block = cell_blk;
+    let off = bin(ctx, BinOp::Sub, Operand::Value(bits), 8);
+    let span = Operand::ConstI64(TOP_16_MASK.wrapping_neg() as i64 - 8);
+    let cell = ctx.cmp(IPred::Ult, off, span);
+    cond_br(ctx, cell, tag_blk, check_blk);
+    ctx.cur_block = tag_blk;
+    let ptr = ctx.f.append_inst(
+        tag_blk,
+        InstKind::IntToPtr(Operand::Value(bits)),
+        Type::Ptr,
+        None,
+    );
+    let word = ctx.f.append_inst(
+        tag_blk,
+        InstKind::Load(Type::I32, Operand::Value(ptr), 4),
+        Type::I32,
+        None,
+    );
+    let tag = ctx.f.append_inst(
+        tag_blk,
+        InstKind::BinOp(BinOp::And, Operand::Value(word), Operand::ConstI32(0xFFFF)),
+        Type::I32,
+        None,
+    );
+    let closure = ctx.cmp(
+        IPred::Eq,
+        Operand::Value(tag),
+        Operand::ConstI32(torajs_abi::Tag::Closure as i32),
+    );
+    cond_br(ctx, closure, join, check_blk);
+    ctx.cur_block = check_blk;
+    let site = crate::ssa_lower_checked_cast::site_line(CastSlot::Pass, "function");
+    let site = Operand::Value(ctx.intern_string_literal(site.as_str()));
+    let check = ctx.fn_table[crate::ssa_lower_intrinsics_any_cast::CHECK_FN];
+    ctx.f.append_void(
+        check_blk,
+        InstKind::Call(check, vec![Operand::Value(slot), site]),
+    );
+    ctx.emit_throw_check(None);
+    let b = ctx.cur_block;
+    ctx.f.set_term(b, Terminator::Br(join));
+    ctx.cur_block = join;
+}
+
+fn bin(ctx: &mut LowerCtx<'_>, op: BinOp, a: Operand, k: i64) -> Operand {
+    let v = ctx.f.append_inst(
+        ctx.cur_block,
+        InstKind::BinOp(op, a, Operand::ConstI64(k)),
+        Type::I64,
+        None,
+    );
+    Operand::Value(v)
+}
+
+fn cond_br(ctx: &mut LowerCtx<'_>, cond: Operand, then_blk: BlockId, else_blk: BlockId) {
+    let b = ctx.cur_block;
+    ctx.f.set_term(
+        b,
+        Terminator::CondBr {
+            cond,
+            then_blk,
+            else_blk,
+        },
+    );
 }
 
 /// The rest array: the list's slots past the `n_fixed` declared ones

@@ -23,7 +23,9 @@ use crate::ast::type_ann::{alias, kw, marker};
 use crate::ast::{Ast, ExprId, Stmt};
 use crate::num_width::{fn_type_canon, split_fn_type};
 
+mod callee_decl;
 mod mapset;
+use callee_decl::PosAnns;
 pub(super) use mapset::{apply_mapset_stored_arm, mapset_foreach_expected};
 
 /// Per-name → type-annotation table feeding receiver resolution.
@@ -202,7 +204,7 @@ pub(super) fn apply_stored_elem_arm(
 /// `(fn_param_pos_anns, fn_type_params, fn_user_param_count,
 /// fn_ret_anns)`, see [`collect_fn_decl_metadata`].
 pub(super) type FnDeclMetadata = (
-    HashMap<String, Vec<Option<String>>>,
+    PosAnns,
     HashMap<String, Vec<String>>,
     HashMap<String, usize>,
     HashMap<String, Option<String>>,
@@ -210,8 +212,8 @@ pub(super) type FnDeclMetadata = (
 
 /// Walk `ast.stmts` for FnDecls and pre-compute the four per-FnDecl side
 /// channels the main call-site loop reads:
-///   - `fn_param_pos_anns`: name → positional param annotations (chunk-554
-///     user-fn callee hint arm).
+///   - `fn_param_pos_anns`: callee → positional param annotations (chunk-554
+///     user-fn callee hint arm), see [`PosAnns`].
 ///   - `fn_type_params`: name → generic type params (chunk-682 hint typevar
 ///     resolution).
 ///   - `fn_user_param_count`: name → user-param count excluding `__env`
@@ -254,27 +256,7 @@ pub(super) fn collect_fn_decl_metadata(ast: &Ast) -> FnDeclMetadata {
             fn_ret_anns.insert(name.clone(), ret);
         }
     }
-    // r549 — `const t = (f: () => unknown) => f()` is called as
-    // `t(() => 1)`: the user-fn callee hint keys on the callee ident,
-    // so the lifted decl's `__fn(` spellings never reached the
-    // callback (it stayed `-> i64` while the param's sig said
-    // `-> any`; the env-first call read the i64 as an AnyValue —
-    // EXIT 139). Mirror each closure-let alias's metadata under the
-    // ident, with the lifted `__env` / `__this` prefix shifted off so
-    // the positions line up with the call's args.
-    // an ident several functions bind keeps the first-listed decl's
-    // spellings: a call hint holds one spelling per position
-    for (ident, decls) in crate::ast_closure_param_tag_collect::closure_let_aliases(ast) {
-        let (fname, shift) = decls[0].clone();
-        if let Some(pos) = fn_param_pos_anns.get(&fname) {
-            let shifted: Vec<Option<String>> = pos.iter().skip(shift).cloned().collect();
-            fn_param_pos_anns.entry(ident.clone()).or_insert(shifted);
-        }
-        if let Some(tp) = fn_type_params.get(&fname) {
-            let tp = tp.clone();
-            fn_type_params.entry(ident).or_insert(tp);
-        }
-    }
+    let fn_param_pos_anns = PosAnns::new(ast, fn_param_pos_anns, &fn_type_params);
     (
         fn_param_pos_anns,
         fn_type_params,

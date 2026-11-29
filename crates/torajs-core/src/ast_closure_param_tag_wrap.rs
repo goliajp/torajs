@@ -10,10 +10,9 @@ use std::collections::{HashMap, HashSet};
 /// too: `f(g)` args at marked params and `return g` sites in
 /// ret-marked fns flip to `__forward_<g>` closure values, synthesizing
 /// the forwarder decl (same shape as synthesize_fn_to_closure_forwarders).
-/// A closure-holding name shadowing a global fn stays unwrapped —
-/// the value already carries the env-first shape. (Chunk 774
-/// extraction from [`crate::ast_closure_param_tag::tag_closure_arg_params`]'s
-/// tail.)
+/// Only a read every walk resolves to the function declaration itself
+/// wraps: a binding that shadows it, or one assigned a cell, already
+/// carries the env-first shape.
 // separate per-fn tables built by the caller pass
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn wrap_named_fn_values(
@@ -23,37 +22,39 @@ pub(crate) fn wrap_named_fn_values(
     fn_sigs: &HashMap<String, (Vec<Param>, Option<String>, crate::lexer::Span)>,
     marked: &HashSet<(String, usize)>,
     ret_marked: &HashSet<String>,
-    (closure_idents, bound): crate::ast_closure_param_tag::Held,
+    (cells, scopes): crate::ast_closure_param_tag::Held,
     alias_init_sites: &[(ExprId, String)],
     existing_forwarders: &mut HashSet<String>,
 ) {
     // Alias-let inits elected by the main pass's fixpoint (`let
     // alias = h; f(alias)` into a marked slot) — wrap the INIT so
     // the binding's slot re-reprs Closure.
+    let fn_itself = |e: ExprId| {
+        let (d, g) = scopes.fn_itself(e)?;
+        (fn_sigs.contains_key(g) && !cells.contains(&d)).then(|| g.to_string())
+    };
     let mut wrap_sites: Vec<(ExprId, String)> = alias_init_sites.to_vec();
     for e in &ast.exprs {
         let Expr::Call { callee, args } = e else {
             continue;
         };
-        let Expr::Ident(fname) = ast.get_expr(*callee) else {
+        let Some((fname, shift)) = scopes.named_fn(*callee) else {
             continue;
         };
         for (idx, _) in fn_params.get(fname).into_iter().flatten() {
-            if !marked.contains(&(fname.clone(), *idx)) {
+            if !marked.contains(&(fname.to_string(), *idx)) {
                 continue;
             }
             // a choice among named functions (`c ? f1 : f2`) wraps each
-            let leaves = args
-                .get(*idx)
+            let leaves = (idx.checked_sub(shift))
+                .and_then(|i| args.get(i))
                 .into_iter()
                 .flat_map(|a| passthrough_leaves(ast, *a));
             for arg in leaves {
-                if let Expr::Ident(g) = ast.get_expr(arg)
-                    && fn_sigs.contains_key(g)
-                    && !closure_idents.contains(g)
-                    && !bound.contains(&arg)
+                if let Expr::Ident(_) = ast.get_expr(arg)
+                    && let Some(g) = fn_itself(arg)
                 {
-                    wrap_sites.push((arg, g.clone()));
+                    wrap_sites.push((arg, g));
                 }
             }
         }
@@ -66,12 +67,10 @@ pub(crate) fn wrap_named_fn_values(
             continue;
         }
         for r in rets.iter().flat_map(|r| passthrough_leaves(ast, *r)) {
-            if let Expr::Ident(g) = ast.get_expr(r)
-                && fn_sigs.contains_key(g)
-                && !closure_idents.contains(g)
-                && !bound.contains(&r)
+            if let Expr::Ident(_) = ast.get_expr(r)
+                && let Some(g) = fn_itself(r)
             {
-                wrap_sites.push((r, g.clone()));
+                wrap_sites.push((r, g));
             }
         }
     }

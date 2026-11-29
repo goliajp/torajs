@@ -41,6 +41,7 @@ fn hof_elem_positions(name: &str) -> Option<&'static [usize]> {
 pub(crate) fn hof_elem_cb_param_seeds(
     ast: &Ast,
     fn_params: &HashMap<String, Vec<(usize, String)>>,
+    scopes: &crate::ast_closure_param_tag::decl_table::Scopes,
 ) -> HashSet<(String, usize)> {
     // FnDecl name → param offset (a lifted closure's first param is
     // its `__env` pointer; user params start behind it).
@@ -67,15 +68,20 @@ pub(crate) fn hof_elem_cb_param_seeds(
         let Some(&cb) = args.first() else {
             continue;
         };
-        let cb_fn = match ast.get_expr(cb) {
-            Expr::Closure { fn_name, .. } => fn_name.as_str(),
-            Expr::Ident(n) => n.as_str(),
+        // a named callback runs the function its name resolves to; an
+        // arrow-bound let's user params sit behind `__env` / `__this`
+        let (cb_fn, shift) = match ast.get_expr(cb) {
+            Expr::Closure { fn_name, .. } => (fn_name.as_str(), 0),
+            Expr::Ident(_) => match scopes.named_fn(cb) {
+                Some(named) => named,
+                None => continue,
+            },
             _ => continue,
         };
         let Some(fps) = fn_params.get(cb_fn) else {
             continue;
         };
-        let off = env_offset.get(cb_fn).copied().unwrap_or(0);
+        let off = shift.max(env_offset.get(cb_fn).copied().unwrap_or(0));
         for pos in positions {
             let idx = off + pos;
             if fps.iter().any(|(i, _)| *i == idx) {

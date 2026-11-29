@@ -100,7 +100,9 @@
 use std::collections::{HashMap, HashSet};
 
 mod bound_names;
+mod dead_name;
 mod descend;
+mod ident_read;
 mod var_early;
 
 use super::desugar_with::walk::{expr_children, stmt_children_ref, stmt_exprs};
@@ -123,6 +125,7 @@ pub fn mark_tdz_reads(ast: &mut Ast) {
     // flat position that put it there belongs to another module's
     // declaration, and the read raises "not defined" instead.
     marks.retain(|e| !ast.module_foreign_reads.contains(e));
+    dead_name::respell_dead_reads(ast, &marks);
     // Extend, not replace: the parser already marked the reads a
     // for-in / for-of head puts in its own dead zone
     // (`forof_binding::mark_forof_head_tdz`).
