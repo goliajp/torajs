@@ -104,10 +104,12 @@ pub fn tag_closure_arg_params(ast: &mut Ast) {
 
     // Alias-let init sites the fixpoint elected for the wrap — their
     // rewrite rides the same forwarder machinery as direct named-fn
-    // argument sites.
-    let alias_init_sites: Vec<(ExprId, String)> = (m.alias_wraps.iter())
+    // argument sites, and in arena order as those are: the forwarder
+    // decls land in the order their targets first appear.
+    let mut alias_init_sites: Vec<(ExprId, String)> = (m.alias_wraps.iter())
         .filter_map(|x| m.fn_alias_lets.get(x).cloned())
         .collect();
+    alias_init_sites.sort_unstable_by_key(|(e, _)| *e);
     crate::ast_closure_param_tag_wrap::wrap_named_fn_values(
         ast,
         &d.fn_params,
