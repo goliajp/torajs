@@ -31,6 +31,19 @@ const SI_CODE: usize = 8;
 const UC_MCONTEXT: usize = 48;
 const MC_ESR: usize = 8;
 const MC_PC: usize = 272;
+/// In `__darwin_mcontext64` the thread state follows the 16-byte
+/// exception state: `x[n]` at 16 + 8n, then fp, lr, sp, pc.
+const MC_X8: usize = 80;
+const MC_X9: usize = 88;
+const MC_X19: usize = 168;
+const MC_LR: usize = 256;
+/// The registers a shared-cache line adds, in the order it writes them.
+const REGS: [(&[u8], usize); 4] = [
+    (b" lr=", MC_LR),
+    (b" x19=", MC_X19),
+    (b" x8=", MC_X8),
+    (b" x9=", MC_X9),
+];
 
 static PROGRAM_AT: AtomicU64 = AtomicU64::new(0);
 static IMAGE_AT: AtomicU64 = AtomicU64::new(0);
@@ -124,7 +137,7 @@ fn trap_kind(sig: c_int, insn: u32, ours: bool) -> Option<&'static [u8]> {
 
 /// One stderr line, built without allocating; what does not fit is cut.
 struct Line {
-    buf: [u8; 192],
+    buf: [u8; 256],
     len: usize,
 }
 
@@ -191,11 +204,13 @@ fn classify(sig: c_int, pc: u64) -> Classified {
 }
 
 /// The line for `sig` with `code` arriving at `pc`, and whether the
-/// word there traps whenever it runs (`brk`, `udf`).
-fn describe(sig: c_int, code: c_int, pc: u64, esr: u32) -> (Line, bool) {
+/// word there traps whenever it runs (`brk`, `udf`). `regs` holds the
+/// interrupted lr, x19, x8 and x9; only a line for the shared cache
+/// carries them, since nothing else names the caller there.
+fn describe(sig: c_int, code: c_int, pc: u64, esr: u32, regs: [u64; 4]) -> (Line, bool) {
     let (region, insn, trapped, kind) = classify(sig, pc);
     let mut l = Line {
-        buf: [0; 192],
+        buf: [0; 256],
         len: 0,
     };
     l.put(if trapped.is_some() {
@@ -226,6 +241,12 @@ fn describe(sig: c_int, code: c_int, pc: u64, esr: u32) -> (Line, bool) {
             l.put(name);
             l.put(b"+");
             l.hex(pc - at);
+            if name == &b"shared-cache"[..] {
+                for ((label, _), v) in REGS.iter().zip(regs) {
+                    l.put(label);
+                    l.hex(v);
+                }
+            }
         }
         None => l.put(b" in unknown"),
     }
@@ -238,15 +259,16 @@ unsafe extern "C" fn on_signal(sig: c_int, info: *mut c_void, uc: *mut c_void) {
     // SAFETY: the kernel hands an `SA_SIGINFO` handler the signal's `siginfo_t` and
     // the interrupted context, whose machine context holds the exception state and
     // the thread state
-    let (code, pc, esr) = unsafe {
+    let (code, pc, esr, regs) = unsafe {
         let mc = uc.cast::<u8>().add(UC_MCONTEXT).cast::<*const u8>().read();
         (
             info.cast::<u8>().add(SI_CODE).cast::<c_int>().read(),
             mc.add(MC_PC).cast::<u64>().read(),
             mc.add(MC_ESR).cast::<u32>().read(),
+            REGS.map(|(_, at)| mc.add(at).cast::<u64>().read()),
         )
     };
-    let (l, traps_again) = describe(sig, code, pc, esr);
+    let (l, traps_again) = describe(sig, code, pc, esr, regs);
     // SAFETY: the first `len` bytes of `buf` are initialized
     unsafe { write(2, l.buf.as_ptr().cast(), l.len) };
     let dfl = sys::SigAction {
@@ -297,7 +319,7 @@ mod tests {
     #[test]
     fn hex_has_no_leading_zeros() {
         let mut l = Line {
-            buf: [0; 192],
+            buf: [0; 256],
             len: 0,
         };
         for v in [0, 0xa, 0x10, 0xd4201fa0, u64::MAX] {
@@ -346,6 +368,8 @@ mod tests {
             // libdispatch stops a process that leaves a group it never
             // entered with a `brk` in the shared cache
             Ok("cache-brk") => unsafe {
+                let (at, end) = (TEXT_AT.load(Relaxed), TEXT_END.load(Relaxed));
+                eprintln!("text={at:#x}-{end:#x}");
                 dispatch_group_leave(dispatch_group_create());
             },
             _ => return,
@@ -398,11 +422,58 @@ mod tests {
         assert_eq!(lines.len(), 1, "{err}");
         assert!(lines[0].starts_with("tr: trap SIGTRAP si_code="), "{err}");
         assert!(lines[0].contains(" in shared-cache+0x"), "{err}");
+        let hex = |s: &str| u64::from_str_radix(s.strip_prefix("0x").unwrap(), 16).unwrap();
+        let field = |name: &str| {
+            let v = lines[0].split(' ').find_map(|f| f.strip_prefix(name));
+            hex(v.unwrap_or_else(|| panic!("{name} missing: {err}")))
+        };
+        let lr = field("lr=");
+        for name in ["x19=", "x8=", "x9="] {
+            field(name);
+        }
+        // the child's own text lies elsewhere; it wrote where before trapping
+        let text = err.lines().find_map(|l| l.strip_prefix("text=")).unwrap();
+        let (at, end) = text.split_once('-').unwrap();
+        let in_cache = (CACHE_AT.load(Relaxed)..CACHE_END.load(Relaxed)).contains(&lr);
+        assert!(in_cache || (hex(at)..hex(end)).contains(&lr), "{err}");
+    }
+
+    #[test]
+    fn a_shared_cache_line_ends_with_the_caller_registers() {
+        let at = CACHE_AT.load(Relaxed);
+        let pc = getpid as *const () as u64;
+        assert!((at..CACHE_END.load(Relaxed)).contains(&pc));
+        // SAFETY: `pc` and the word before it lie in the shared cache, mapped readable
+        let (word, prev) = unsafe { ((pc as *const u32).read(), (pc as *const u32).sub(1).read()) };
+        assert_eq!(trap_kind(SIGTRAP, word, false), None);
+        let kind = if prev & 0xFFE0_001F == 0xD400_0001 {
+            "after-svc"
+        } else {
+            "unclassified"
+        };
+        let (l, again) = describe(SIGTRAP, 0, pc, 0, [0x1a2b, 0, u64::MAX, 0x10]);
+        assert!(!again);
+        let want = format!(
+            "tr: signal SIGTRAP si_code=0x0 pc={pc:#x} insn={word:#x} esr=0x0 {kind} \
+             in shared-cache+{:#x} lr=0x1a2b x19=0x0 x8=0xffffffffffffffff x9=0x10\n",
+            pc - at
+        );
+        assert_eq!(std::str::from_utf8(&l.buf[..l.len]).unwrap(), want);
+    }
+
+    #[test]
+    fn a_line_for_tr_s_own_code_carries_no_registers() {
+        let pc = a_line_for_tr_s_own_code_carries_no_registers as *const () as u64;
+        let (l, _) = describe(SIGTRAP, 0, pc, 0, [1, 2, 3, 4]);
+        let line = std::str::from_utf8(&l.buf[..l.len]).unwrap();
+        assert!(line.contains(" in tr+0x"), "{line}");
+        assert!(!line.contains(" lr="), "{line}");
+        assert!(line.ends_with('\n'), "{line}");
     }
 
     #[test]
     fn a_pc_outside_known_code_is_not_read() {
-        let (l, again) = describe(SIGTRAP, 0, 0x10, 0);
+        let (l, again) = describe(SIGTRAP, 0, 0x10, 0, [1, 2, 3, 4]);
         assert!(!again);
         assert_eq!(
             &l.buf[..l.len],
