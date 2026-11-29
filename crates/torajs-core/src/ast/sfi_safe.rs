@@ -187,7 +187,7 @@ fn sfi_expr_x_safe(ast: &Ast, eid: ExprId, x_name: &str, shape: XShape<'_>) -> b
         Expr::Array(els) => els.iter().all(|e| sfi_expr_x_safe(ast, *e, x_name, shape)),
         Expr::ObjectLit { fields } => fields
             .iter()
-            .all(|(_, e)| sfi_expr_x_safe(ast, *e, x_name, shape)),
+            .all(|(_, e)| field_x_safe(ast, *e, x_name, shape)),
         Expr::Spread { expr } => sfi_expr_x_safe(ast, *expr, x_name, shape),
         Expr::BinOp { op, left, right } => {
             if matches!(shape, XShape::ViewReads)
@@ -258,6 +258,15 @@ fn sfi_expr_x_safe(ast: &Ast, eid: ExprId, x_name: &str, shape: XShape<'_>) -> b
         }
         Expr::PostIncr { target, .. } => sfi_expr_x_safe(ast, *target, x_name, shape),
     }
+}
+
+/// An object literal field's value, and its key when the key is computed
+/// at run time: that key lives beside the field it names, not in it.
+fn field_x_safe(ast: &Ast, value: ExprId, x_name: &str, shape: XShape<'_>) -> bool {
+    ast.objlit_computed_keys
+        .get(&value)
+        .is_none_or(|k| sfi_expr_x_safe(ast, *k, x_name, shape))
+        && sfi_expr_x_safe(ast, value, x_name, shape)
 }
 
 pub(super) fn sfi_stmt_uses_ident(ast: &Ast, s: &Stmt, name: &str) -> bool {

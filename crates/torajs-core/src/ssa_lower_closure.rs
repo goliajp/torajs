@@ -418,8 +418,8 @@ fn write_captures(ctx: &mut LowerCtx<'_>, env_v: crate::ssa::ValueId, captures: 
             // literal passed as a call argument drops its env right
             // after the call, so every later use of the captured
             // binding was a UAF (test262-bug-corpus RC-4 F6).
-            // A view's stake is its own cell unless the view is inline
-            // in a split block, whose storage the env cannot share.
+            // A view's stake is its own cell unless its storage is a split
+            // block's or a caller's frame, which the env cannot share.
             let v = if *cap_ty == Type::Substr {
                 ctx.f.append_inst(
                     cur_block,
