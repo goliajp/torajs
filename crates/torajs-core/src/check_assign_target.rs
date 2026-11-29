@@ -52,7 +52,7 @@ mod non_struct;
 mod setter;
 pub(crate) mod twin_field;
 pub(crate) use const_lifted::{is_const_lifted_field, reject_const_lifted_update};
-pub(crate) use guessed_field::{guessed_field_request, refuses};
+pub(crate) use guessed_field::{class_any_request, guessed_field_request, refuses};
 pub(crate) use index_target::check_index;
 use non_struct::try_non_struct_receiver;
 pub(crate) use setter::setter_param;

@@ -12,6 +12,17 @@
 //! checker's type instead, and the driver compiles the program again
 //! with the request seeded.
 //!
+//! Requests and answers belong to one state-machine class: a generator's
+//! all-`any` twin is a class of its own, whose locals the checker types
+//! under `any` parameters, and asks about apart from the original's. A
+//! class is asked about at most twice. The first time, every field whose
+//! guess differs is asked to take its initializer's type. A class seeded
+//! with such an answer that still has a field differing (a local typed
+//! off another one, which reads otherwise once that one is retyped) is
+//! asked once more, as a whole ([`class_any_request`]): the next round
+//! types every unannotated lifted local of that class `any`, which no
+//! store differs from, and leaves every other class as it was.
+//!
 //! A slot whose type already mentions `any` is left as it is: such a
 //! field holds whatever the initializer builds. A field the program
 //! annotated is no guess and is not asked about: its store is checked
@@ -27,11 +38,26 @@ pub(crate) fn guessed_field_request(class: &str, field: &str, ann: &str) -> Stri
     format!("{class}.{field}={ann}")
 }
 
+/// The request that types every unannotated lifted local of iterator
+/// class `class` as `any`. It starts with `!`, which no class, function
+/// or field request does, so no `<class>.<field>=` prefix reads it.
+pub(crate) fn class_any_request(class: &str) -> String {
+    format!("!{class}")
+}
+
+/// Whether `ast` was seeded with an answer typing a field of `class`.
+fn class_answered(ast: &Ast, class: &str) -> bool {
+    let prefix = format!("{class}.");
+    (ast.recompile_requests.iter())
+        .any(|r| r.strip_prefix(&prefix).is_some_and(|f| f.contains('=')))
+}
+
 /// Whether the store `eid` of `value` (typed `value_ty`) into `field`
 /// (declared `field_ty`) of class `obj` is a lifted local's
 /// initialization whose slot type differs from the initializer's: true
 /// leaves the store to the next compile, which types the field by the
-/// request this writes.
+/// request this writes: the field's own the first time `class` is asked
+/// about, the whole class's once it was answered.
 pub(super) fn asks_field_type(
     checker: &mut Checker,
     ast: &Ast,
@@ -46,7 +72,7 @@ pub(super) fn asks_field_type(
         return false;
     };
     let guessed = (class.to_string(), PropKey::from(field));
-    if !ast.field_modifiers.unannotated.contains(&guessed) {
+    if ast.field_modifiers.lifted_annotated.contains(&guessed) {
         return false;
     }
     if mentions_any(field_ty) || iterator_class(ast, field_ty) {
@@ -61,8 +87,11 @@ pub(super) fn asks_field_type(
     if init_ty == *field_ty || iterator_class(ast, &init_ty) {
         return false;
     }
-    let ann = slot_ann(checker, &init_ty);
-    let key = guessed_field_request(class, field, &ann);
+    let key = if class_answered(ast, class) {
+        class_any_request(class)
+    } else {
+        guessed_field_request(class, field, &slot_ann(checker, &init_ty))
+    };
     if ast.recompile_requests.contains(&key) {
         return false;
     }

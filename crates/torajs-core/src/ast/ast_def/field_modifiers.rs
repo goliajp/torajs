@@ -21,6 +21,11 @@ pub struct FieldModifiers {
     /// type: the parser reads one off a literal initializer or takes
     /// `any`.
     pub unannotated: HashSet<(String, PropKey)>,
+    /// `(class_name, field_name)` of a generator's lifted locals whose
+    /// declaration wrote a type: the state-machine class fields that are
+    /// no guess off the initializer, which the checker never asks to
+    /// retype.
+    pub lifted_annotated: HashSet<(String, PropKey)>,
 }
 
 impl FieldModifiers {
@@ -32,6 +37,12 @@ impl FieldModifiers {
     /// Record `field` of `class` as written with no type.
     pub fn mark_unannotated(&mut self, class: &str, field: PropKey) {
         self.unannotated.insert((class.to_string(), field));
+    }
+
+    /// Record lifted local `field` of state-machine class `class` as
+    /// written with a type.
+    pub fn mark_lifted_annotated(&mut self, class: &str, field: PropKey) {
+        self.lifted_annotated.insert((class.to_string(), field));
     }
 
     /// Whether `field` of the class declaration `decl_id` is a `declare`
