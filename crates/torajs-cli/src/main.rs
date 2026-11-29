@@ -84,6 +84,8 @@ mod fnexpr_this_escape_tests;
 #[cfg(test)]
 mod fnexpr_this_misrouted_tests;
 #[cfg(test)]
+mod gen_guessed_field_rounds_tests;
+#[cfg(test)]
 mod generator_twin_join_check_tests;
 mod jsx_base;
 mod link_error;
