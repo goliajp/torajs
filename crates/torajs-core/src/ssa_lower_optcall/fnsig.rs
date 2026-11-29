@@ -53,19 +53,7 @@ pub(super) fn lower(
     ctx.f.set_term(null_blk, Terminator::Br(after));
     ctx.cur_block = hit_blk;
     ctx.proofs.enter_cond();
-    let ret =
-        crate::ssa_lower_call_fn_indirect::emit_fnsig_callee(ctx, (eid, callee), v, sig, args);
-    // the call's result is an owned temp the box takes over; a bare
-    // function boxes as its fn object, which the call does not name
-    let boxed = match ctx.fn_sigs[sig.0 as usize].1 {
-        Type::Void => emit_undef_box(ctx),
-        Type::FnSig(_) => {
-            let cell =
-                crate::ssa_lower_call_fn_cell::dynamic::dynamic_fn_value_cell(ctx, None, ret);
-            ctx.box_to_any(cell)
-        }
-        _ => ctx.box_to_any(ret),
-    };
+    let boxed = boxed_hit(ctx, (eid, callee), v, sig, args);
     ctx.f.append_void(
         ctx.cur_block,
         InstKind::Store(boxed, Operand::Value(res_slot), 0),
@@ -81,4 +69,34 @@ pub(super) fn lower(
         None,
     );
     Operand::Value(r)
+}
+
+/// The call on the path where `v` is a function, its answer boxed.
+fn boxed_hit(
+    ctx: &mut LowerCtx<'_>,
+    (eid, callee): (ExprId, ExprId),
+    v: Operand,
+    sig: SigId,
+    args: &[ExprId],
+) -> Operand {
+    // a function argument of another face rides the fn object's boxed
+    // entry, whose answer is already boxed when the call types `any`
+    let ret = if ctx.ast.face_slots.boxed_calls.contains(&eid) {
+        let call = (eid, sig);
+        crate::ssa_lower_call_closure_local::emit_fnsig_face_slot_call(ctx, call, v, None, args)
+    } else {
+        crate::ssa_lower_call_fn_indirect::emit_fnsig_callee(ctx, (eid, callee), v, sig, args)
+    };
+    // the call's result is an owned temp the box takes over; a bare
+    // function boxes as its fn object, which the call does not name
+    match ctx.fn_sigs[sig.0 as usize].1 {
+        _ if ctx.operand_ty(&ret) == Type::Any => ret,
+        Type::Void => emit_undef_box(ctx),
+        Type::FnSig(_) => {
+            let cell =
+                crate::ssa_lower_call_fn_cell::dynamic::dynamic_fn_value_cell(ctx, None, ret);
+            ctx.box_to_any(cell)
+        }
+        _ => ctx.box_to_any(ret),
+    }
 }

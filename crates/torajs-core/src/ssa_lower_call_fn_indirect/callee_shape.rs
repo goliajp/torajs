@@ -76,3 +76,33 @@ pub(super) fn ret_face_call(
     }
     None
 }
+
+/// A call through an element of the census (`hs[i]()`, `hs.at(i)()`),
+/// or one handing a function argument of another face to a value whose
+/// declaration is out of sight (`FaceSlots::boxed_calls`): the boxed
+/// entry, as for a property slot. `recv_base` is the element's array,
+/// the call's `this`.
+pub(super) fn boxed_entry_call(
+    ctx: &mut LowerCtx<'_>,
+    (eid, user_sig_id): (ExprId, crate::ssa::SigId),
+    (callee, callee_op): (ExprId, Operand),
+    args: &[ExprId],
+    recv_base: Option<Operand>,
+) -> Option<Operand> {
+    if !ctx.ast.face_slots.boxed_calls.contains(&eid)
+        && !crate::check::face_slots::elem_source(ctx.ast, callee)
+            .is_some_and(|o| elem_face_slot(ctx, o))
+    {
+        return None;
+    }
+    crate::ssa_lower_nullable_guard::emit_undefable_heap_guard(ctx, callee, &callee_op);
+    let this = recv_base.map(|b| ctx.box_to_any(b));
+    let passed = &args[..crate::ast::source_argc(ctx.ast, eid, args)];
+    Some(crate::ssa_lower_call_closure_local::emit_face_slot_call(
+        ctx,
+        (eid, user_sig_id),
+        callee_op,
+        this,
+        passed,
+    ))
+}

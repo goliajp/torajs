@@ -54,3 +54,19 @@ pub(crate) fn emit_face_slot_call(
     let packed = crate::ssa_lower_any_method_call::pack_any_argv(ctx, args);
     super::emit_variadic_call_ret(ctx, env_ptr, this, packed, args.len() as i64, ret_ty)
 }
+
+/// [`emit_face_slot_call`] for a callee held as a bare code address
+/// (`fn_ptr`, a `FnSig`): the fn object of the function it points at,
+/// found by the address, takes the call through the same boxed entry.
+pub(crate) fn emit_fnsig_face_slot_call(
+    ctx: &mut LowerCtx<'_>,
+    (eid, sig): (ExprId, crate::ssa::SigId),
+    fn_ptr: Operand,
+    this: Option<Operand>,
+    args: &[ExprId],
+) -> Operand {
+    let cell =
+        crate::ssa_lower_call_fn_cell::dynamic::dynamic_fn_value_cell_borrowed(ctx, None, fn_ptr);
+    let passed = &args[..crate::ast::source_argc(ctx.ast, eid, args)];
+    emit_face_slot_call(ctx, (eid, sig), cell, this, passed)
+}

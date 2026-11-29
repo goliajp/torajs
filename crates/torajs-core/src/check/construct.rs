@@ -48,7 +48,7 @@ impl Checker {
             face_slots: Default::default(),
             face_slot_reads: Default::default(),
             ret_owner: None,
-            any_struct_arg_callees: HashMap::new(),
+            boxed_callees: Default::default(),
             fn_escape_widen_sites: HashMap::new(),
             arity_pad_count: HashMap::new(),
             own_default_undefined: HashMap::new(),

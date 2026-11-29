@@ -38,7 +38,7 @@ mod callee_shape;
 mod fnsig;
 mod local_fnsig;
 pub(crate) use callee_shape::rest_tail;
-use callee_shape::{elem_face_slot, is_choice, nonnull_inner, ret_face_call};
+use callee_shape::{boxed_entry_call, elem_face_slot, is_choice, nonnull_inner, ret_face_call};
 pub(crate) use fnsig::emit_fnsig_callee;
 use fnsig::emit_value_callee;
 use local_fnsig::try_lower_local_fnsig;
@@ -232,21 +232,14 @@ fn emit_closure_arm(
     if let Some(op) = ret_face_call(ctx, (eid, user_sig_id), callee, callee_op, args) {
         return op;
     }
-    // a call through an element of the census (`hs[i]()`, `hs.at(i)()`):
-    // the boxed entry, as for a property slot
-    if crate::check::face_slots::elem_source(ctx.ast, callee)
-        .is_some_and(|o| elem_face_slot(ctx, o))
-    {
-        crate::ssa_lower_nullable_guard::emit_undefable_heap_guard(ctx, callee, &callee_op);
-        let this = recv_base.map(|b| ctx.box_to_any(b));
-        let passed = &args[..crate::ast::source_argc(ctx.ast, eid, args)];
-        return crate::ssa_lower_call_closure_local::emit_face_slot_call(
-            ctx,
-            (eid, user_sig_id),
-            callee_op,
-            this,
-            passed,
-        );
+    if let Some(op) = boxed_entry_call(
+        ctx,
+        (eid, user_sig_id),
+        (callee, callee_op),
+        args,
+        recv_base,
+    ) {
+        return op;
     }
     // Rotation 328 — an inline PROMOTED fn-expr callee (the
     // IIFE arm): its native ABI carries the `__this: any`

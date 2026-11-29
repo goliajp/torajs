@@ -33,7 +33,22 @@ pub(super) fn emit_value_callee(
             &[crate::ssa_lower_binop_null_undef::UNDEF_CELL_SYM],
         );
     }
+    if ctx.ast.face_slots.boxed_calls.contains(&eid) {
+        return boxed_call(ctx, (eid, sig_id), callee_op, args);
+    }
     emit_fnsig_callee(ctx, (eid, callee), callee_op, sig_id, args)
+}
+
+/// A call handing a function argument of another face to a bare
+/// pointer (`FaceSlots::boxed_calls`): the pointer's fn object takes it
+/// through its boxed entry, as a closure value does.
+pub(super) fn boxed_call(
+    ctx: &mut LowerCtx<'_>,
+    call: (ExprId, crate::ssa::SigId),
+    fn_ptr: Operand,
+    args: &[ExprId],
+) -> Operand {
+    crate::ssa_lower_call_closure_local::emit_fnsig_face_slot_call(ctx, call, fn_ptr, None, args)
 }
 
 /// Emit direct CallIndirect for a `Type::FnSig` callee (no env prefix).

@@ -8,6 +8,27 @@ use crate::ssa_lower::LowerCtx;
 
 use super::coerce_any_result;
 
+/// Does the call `eid` through the closure binding `callee_name`
+/// (signature `user_sig_id`) take the boxed dual entry instead of the
+/// static dispatch?
+pub(super) fn rides_boxed_entry(
+    ctx: &LowerCtx<'_>,
+    callee_name: &str,
+    (eid, args): (ExprId, &[ExprId]),
+    user_sig_id: crate::ssa::SigId,
+) -> bool {
+    use super::bindings::{
+        global_argv_face_binding, global_fnsig_mismatch_binding, global_variadic_value_binding,
+    };
+    ctx.variadic_locals.contains(callee_name)
+        || global_argv_face_binding(ctx, callee_name)
+        || global_variadic_value_binding(ctx, callee_name)
+        || global_fnsig_mismatch_binding(ctx, callee_name)
+        || super::any_into_obj_slot(ctx, args, user_sig_id)
+        || super::slot_ret::reads_void_face(ctx, eid, user_sig_id)
+        || ctx.ast.face_slots.boxed_calls.contains(&eid)
+}
+
 pub(super) fn lower_variadic_call(
     ctx: &mut LowerCtx<'_>,
     info: &crate::ssa_lower::LocalInfo,

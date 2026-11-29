@@ -114,7 +114,7 @@ pub(super) fn wrap_named_callbacks(
 /// values into a binding outside the body (a typed slot would take the
 /// twin's `any` value converted), keeps the declaration on its typed
 /// face.
-fn wrappable(c: &Checker, ast: &Ast, name: &str) -> bool {
+pub(super) fn wrappable(c: &Checker, ast: &Ast, name: &str) -> bool {
     let plain = ast.stmts.iter().any(|s| {
         matches!(s, Stmt::FnDecl { name: n, params, .. }
             if n == name
@@ -144,7 +144,7 @@ fn shadowed_at(ast: &Ast, name: &str, site: ExprId) -> bool {
         || scope::captured_expr_ids(ast, name).contains(&site)
 }
 
-fn declared(ast: &Ast, name: &str) -> bool {
+pub(super) fn declared(ast: &Ast, name: &str) -> bool {
     ast.stmts
         .iter()
         .any(|s| matches!(s, Stmt::FnDecl { name: n, .. } if n == name))
@@ -153,7 +153,13 @@ fn declared(ast: &Ast, name: &str) -> bool {
 /// `__forward_<target>`, minted after the check the way the desugar
 /// mints it before, and checked at its construction site `site`. A
 /// shell that does not check is taken back out.
-fn mint_shell(c: &mut Checker, ast: &mut Ast, shell: &str, target: &str, site: ExprId) -> bool {
+pub(super) fn mint_shell(
+    c: &mut Checker,
+    ast: &mut Ast,
+    shell: &str,
+    target: &str,
+    site: ExprId,
+) -> bool {
     let Some((params, ret, span)) = ast.stmts.iter().find_map(|s| match s {
         Stmt::FnDecl {
             name,

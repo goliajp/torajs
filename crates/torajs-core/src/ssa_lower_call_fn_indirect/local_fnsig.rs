@@ -36,21 +36,20 @@ pub(super) fn try_lower_local_fnsig(
         );
         return None;
     }
-
     let fn_ptr = ctx.f.append_inst(
         ctx.cur_block,
         InstKind::Load(info.ty, Operand::Value(info.slot), 0),
         info.ty,
         None,
     );
-    // P0.5 — Type::Any target param boxes concrete arg (closure-lift
-    // desugar defaults unannotated closure params to Type::Any).
-    // S126-3 see direct fn-call P0.9 below.
+    let ptr = Operand::Value(fn_ptr);
+    if ctx.ast.face_slots.boxed_calls.contains(&eid) {
+        return Some(super::fnsig::boxed_call(ctx, (eid, sig_id), ptr, args));
+    }
+    // an `any` target param boxes a concrete arg
     let target_params = ctx.fn_sigs[sig_id.0 as usize].0.clone();
-    // Chunk 569 — args SHARE: +0 borrows, no inc (the body never
-    // drops its params — the historical rc_inc leaked one ref per
-    // call, probe-proven), no consume; owned-shape temps release
-    // after the call (call_terminal mirror).
+    // args share: +0 borrows, no inc (the body never drops its params),
+    // no consume; owned-shape temps release after the call
     let mut temps = crate::ssa_lower_call_arg_temps::ArgTemps::new();
     let mut argv: Vec<Operand> = args
         .iter()

@@ -86,3 +86,36 @@ pub(crate) fn has_method_value_arm(types: &HashMap<ExprId, Type>, ast: &Ast, e: 
         _ => is_method_value(types, ast, e),
     }
 }
+
+/// A callee of call `eid` handed function argument `i` that is no
+/// binding. Each body a member call can run, and an arrow called where
+/// it is written, puts its parameter in the boxed-entry census; with no
+/// body in sight the call itself may ride the callee's boxed entry
+/// ([`super::unseen_callee`]).
+pub(super) fn non_ident_callee(
+    checker: &mut crate::check::Checker,
+    ast: &Ast,
+    (eid, callee): (ExprId, ExprId),
+    i: usize,
+    (arg_ty, param_ty): (&Type, &Type),
+) {
+    let bodies = match ast.get_expr(callee) {
+        crate::ast::Expr::Member { obj, name } => {
+            let mut bodies = class_method_decls(&checker.expr_types, ast, *obj, name);
+            bodies.extend(super::objlit_method_decl(checker, ast, *obj, name));
+            bodies
+        }
+        crate::ast::Expr::Closure { fn_name, .. } => {
+            return super::box_param(checker, ast, fn_name, i, arg_ty, param_ty);
+        }
+        _ => Vec::new(),
+    };
+    if bodies.is_empty() {
+        super::box_call(checker, ast, eid, callee, arg_ty, param_ty);
+    }
+    for body in bodies {
+        // the receiver binds the body's `__this`, not an argument
+        let at = i + usize::from(super::receiver_param(ast, &body));
+        super::box_param(checker, ast, &body, at, arg_ty, param_ty);
+    }
+}
