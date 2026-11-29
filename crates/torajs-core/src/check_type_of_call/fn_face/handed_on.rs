@@ -2,7 +2,7 @@
 //! holds what the binding holds, whatever face the two annotations
 //! share.
 
-use super::super::any_widen::clonable_callee;
+use super::super::any_widen::clonable_read;
 use super::{
     class_method_decls, local_closure_decl, objlit_method_decl, receiver_param, user_param,
 };
@@ -47,7 +47,7 @@ pub(crate) fn box_census_arg(
         return false;
     }
     let bodies: Vec<(String, usize)> = match ast.get_expr(callee) {
-        Expr::Ident(n) => (clonable_callee(checker, ast, n, i))
+        Expr::Ident(n) => (clonable_read(checker, ast, n, i))
             .or_else(|| local_closure_decl(checker, ast, n))
             .map(|b| (b, i))
             .into_iter()
