@@ -257,11 +257,14 @@ impl<'a> Parser<'a> {
     /// leaves `a` readable after the loop (rotation 636; it used to
     /// bind a block-local `let` and the read after was "unknown
     /// identifier"). A `let` / `const` head keeps the block binding.
+    /// Only a `const` head binds immutably: a `let` head's names are
+    /// mutable bindings (§14.7.5.4 ForDeclarationBindingInstantiation).
     pub(super) fn wrap_forof_pattern_body(
         &mut self,
         destruct_pat: &Option<PatShape>,
         var_name: &str,
         body: Stmt,
+        mutable: bool,
         var_head: bool,
     ) -> Stmt {
         let Some(pat) = destruct_pat else {
@@ -269,7 +272,7 @@ impl<'a> Parser<'a> {
         };
         let src_ref = self.ast.add_expr(Expr::Ident(var_name.to_string()));
         let mut pre: Vec<Stmt> = Vec::new();
-        self.emit_pattern_binds(pat, src_ref, var_head, var_head, &mut pre);
+        self.emit_pattern_binds(pat, src_ref, mutable, var_head, &mut pre);
         pre.push(body);
         Stmt::Block(pre)
     }

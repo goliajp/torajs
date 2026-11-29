@@ -304,8 +304,9 @@ impl<'a> Parser<'a> {
         };
         // RFC 20260727-dstr-decl-shape 刀 B — prepend the recursive
         // pattern binds when the loop var was a decl-head pattern.
+        let var_head = is_var_decl == Some(true);
         let body =
-            self.wrap_forof_pattern_body(&destruct_pat, &var_name, body, is_var_decl == Some(true));
+            self.wrap_forof_pattern_body(&destruct_pat, &var_name, body, !head_is_const, var_head);
         let body = if head_is_const && destruct_pat.is_none() && assign_target.is_none() {
             self.throw_on_const_loop_var_writes(&var_name, body)
         } else {
