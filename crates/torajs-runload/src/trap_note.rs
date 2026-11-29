@@ -150,9 +150,16 @@ impl Line {
     }
 }
 
-/// The line for `sig` with `code` arriving at `pc`, and whether the
-/// word there traps whenever it runs (`brk`, `udf`).
-fn describe(sig: c_int, code: c_int, pc: u64, esr: u32) -> (Line, bool) {
+/// The code `pc` lies in, the word there when it was read, that word's
+/// kind when it traps, and the label the line gives it.
+type Classified = (
+    Option<(&'static [u8], u64)>,
+    Option<u32>,
+    Option<&'static [u8]>,
+    &'static [u8],
+);
+
+fn classify(sig: c_int, pc: u64) -> Classified {
     let region = region_of(pc);
     let mut insn = None;
     let mut trapped = None;
@@ -180,6 +187,13 @@ fn describe(sig: c_int, code: c_int, pc: u64, esr: u32) -> (Line, bool) {
             }
         }
     }
+    (region, insn, trapped, kind)
+}
+
+/// The line for `sig` with `code` arriving at `pc`, and whether the
+/// word there traps whenever it runs (`brk`, `udf`).
+fn describe(sig: c_int, code: c_int, pc: u64, esr: u32) -> (Line, bool) {
+    let (region, insn, trapped, kind) = classify(sig, pc);
     let mut l = Line {
         buf: [0; 192],
         len: 0,
