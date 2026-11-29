@@ -4,9 +4,11 @@
 use crate::ast::Ast;
 use crate::check::Checker;
 
-/// The FnDecl the any-widen lane would clone for a call through
-/// `callee`. `None` when the lane cannot serve the callee: a generic,
-/// a lifted body named directly, or a decl [`widenable_fn_decl`]
+/// The FnDecl the any-widen lane would clone for a call through the
+/// identifier `n` written at the call. `None` when the lane cannot
+/// serve the callee: a local binding of `n` in scope (it holds some
+/// function value, not the declaration of that name), a generic, a
+/// lifted body named directly, or a decl [`widenable_fn_decl`]
 /// rejects.
 ///
 /// 551-03 — a call through a top-level `const f = (…) => …` binding
@@ -14,24 +16,60 @@ use crate::check::Checker;
 /// resolves it (`lifted_closure_alias`) and the clone then carries
 /// the `__env` head, which the clone lane serves through the same
 /// path the hand-spelled `(x: any) => …` closure takes today.
-pub(crate) fn clonable_callee(checker: &Checker, ast: &Ast, n: &str, i: usize) -> Option<String> {
-    clonable_callee_slot(checker, ast, n, i, false)
+pub(crate) fn clonable_read(checker: &Checker, ast: &Ast, n: &str, i: usize) -> Option<String> {
+    clonable_read_slot(checker, ast, n, i, false)
 }
 
-/// [`clonable_callee`], where `rest_ok` also lets the widened slot be
-/// a rest parameter.
-pub(super) fn clonable_callee_slot(
+/// [`clonable_read`], where `rest_ok` also lets the widened slot be a
+/// rest parameter.
+pub(super) fn clonable_read_slot(
     checker: &Checker,
     ast: &Ast,
     n: &str,
     i: usize,
     rest_ok: bool,
 ) -> Option<String> {
-    let (name, lifted) = match lifted_closure_alias(checker, ast, n) {
+    let target = match lifted_closure_alias(checker, ast, n) {
+        Some(f) => (f, true),
+        None if checker.closure_fn_names.contains(n) => return None,
+        None => (checker.top_fn_read(ast, n)?.to_string(), false),
+    };
+    clonable(checker, ast, target, i, rest_ok)
+}
+
+/// The declaration named `name` itself (a class method body), when
+/// the lane can clone it: no scope stands between a declaration and
+/// its own name.
+pub(crate) fn clonable_decl(checker: &Checker, ast: &Ast, name: &str, i: usize) -> Option<String> {
+    if checker.closure_fn_names.contains(name) {
+        return None;
+    }
+    clonable(checker, ast, (name.to_string(), false), i, false)
+}
+
+/// [`clonable_read`] without the scope check: `n` is taken as the
+/// top-level declaration of that name even where a local binding of
+/// it is in scope. The object-parameter lanes (an `any` argument into
+/// an object parameter, a struct argument read at its own face) still
+/// ask this: there a local function value has no clone lane of its
+/// own, and resolving the name would refuse calls the boxed call runs
+/// right (`const op = fs[0]; op(v)` with `v: any` into `{ a: number }`).
+pub(crate) fn clonable_callee(checker: &Checker, ast: &Ast, n: &str, i: usize) -> Option<String> {
+    let target = match lifted_closure_alias(checker, ast, n) {
         Some(f) => (f, true),
         None if checker.closure_fn_names.contains(n) => return None,
         None => (n.to_string(), false),
     };
+    clonable(checker, ast, target, i, false)
+}
+
+fn clonable(
+    checker: &Checker,
+    ast: &Ast,
+    (name, lifted): (String, bool),
+    i: usize,
+    rest_ok: bool,
+) -> Option<String> {
     let generic = !checker
         .generic_type_params
         .get(&name)

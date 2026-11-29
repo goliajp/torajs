@@ -11,6 +11,8 @@
 use super::*;
 use std::collections::HashSet;
 
+mod top_fn_read;
+
 /// Per-scope-frame snapshot of which bindings are currently moved.
 /// Each inner Vec captures the bindings inside one scope frame as
 /// `(name, moved)` pairs in the order they happen to live in the

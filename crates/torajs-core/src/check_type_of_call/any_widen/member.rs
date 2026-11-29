@@ -61,7 +61,7 @@ pub(in crate::check_type_of_call) fn widen_method_site(
     };
     let mut names = Vec::with_capacity(bodies.len());
     for b in &bodies {
-        let Some(n) = super::clonable_callee(checker, ast, b, slot) else {
+        let Some(n) = super::clonable_decl(checker, ast, b, slot) else {
             return false;
         };
         names.push(n);

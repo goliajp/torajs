@@ -15,8 +15,8 @@ pub(crate) mod caller_dflt;
 pub(crate) mod member;
 mod scalar_keep;
 
-pub(super) use callee::clonable_callee;
-use callee::clonable_callee_slot;
+use callee::clonable_read_slot;
+pub(super) use callee::{clonable_callee, clonable_decl, clonable_read};
 
 /// r380 — the heap-typed half of TS any-assignability at the call
 /// boundary (`const a: any = fn; takes(a)` against
@@ -104,7 +104,7 @@ pub(super) fn hidden_any_into_scalar_param(
     if n.starts_with("__dispatch_") {
         return member::widen_method_site(checker, ast, eid, callee, param_ty, i);
     }
-    let Some(n) = clonable_callee(checker, ast, n, i) else {
+    let Some(n) = clonable_read(checker, ast, n, i) else {
         return false;
     };
     if crate::ast::desugar_generators_any_twin::generator_any_twin_barred(ast, &n) {
@@ -143,7 +143,7 @@ pub(super) fn arr_any_into_typed_arr_param(
     // parameter's whole value, and an `any[]` rest is what the clone
     // then declares
     let rest_ok = ast.rest_packed_sites.contains_key(&eid);
-    let Some(n) = clonable_callee_slot(checker, ast, n, i, rest_ok) else {
+    let Some(n) = clonable_read_slot(checker, ast, n, i, rest_ok) else {
         return false;
     };
     record_widen_site(checker, eid, &n, i, WidenTarget::Arr);

@@ -38,7 +38,7 @@
 //! method called through a member expression: an object literal's
 //! that a binding holds, or a class's and each override's.
 
-use super::any_widen::{clonable_callee, record_widen_site};
+use super::any_widen::{clonable_read, record_widen_site};
 use crate::ast::{Ast, Expr, ExprId, Stmt};
 use crate::check::{Checker, FnSlot, Type, WidenTarget};
 
@@ -84,7 +84,7 @@ pub(in crate::check_type_of_call) fn fn_face_into_fn_param(
         class_bodies::non_ident_callee(checker, ast, (eid, *callee), i, (arg_ty, param_ty));
         return true;
     };
-    let Some(name) = clonable_callee(checker, ast, n, i) else {
+    let Some(name) = clonable_read(checker, ast, n, i) else {
         match local_closure_decl(checker, ast, n) {
             Some(name) => box_param(checker, ast, &name, i, arg_ty, param_ty),
             None => box_call(checker, ast, eid, *callee, arg_ty, param_ty),
