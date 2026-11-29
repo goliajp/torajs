@@ -25,7 +25,7 @@ use crate::num_width::{fn_type_canon, split_fn_type};
 
 mod callee_decl;
 mod mapset;
-use callee_decl::PosAnns;
+pub(super) use callee_decl::{CallSite, CalleeSigs};
 pub(super) use mapset::{apply_mapset_stored_arm, mapset_foreach_expected};
 
 /// Per-name → type-annotation table feeding receiver resolution.
@@ -201,21 +201,18 @@ pub(super) fn apply_stored_elem_arm(
     true
 }
 
-/// `(fn_param_pos_anns, fn_type_params, fn_user_param_count,
-/// fn_ret_anns)`, see [`collect_fn_decl_metadata`].
+/// `(callee_sigs, fn_user_param_count, fn_ret_anns)`, see
+/// [`collect_fn_decl_metadata`].
 pub(super) type FnDeclMetadata = (
-    PosAnns,
-    HashMap<String, Vec<String>>,
+    CalleeSigs,
     HashMap<String, usize>,
     HashMap<String, Option<String>>,
 );
 
-/// Walk `ast.stmts` for FnDecls and pre-compute the four per-FnDecl side
+/// Walk `ast.stmts` for FnDecls and pre-compute the per-FnDecl side
 /// channels the main call-site loop reads:
-///   - `fn_param_pos_anns`: callee → positional param annotations (chunk-554
-///     user-fn callee hint arm), see [`PosAnns`].
-///   - `fn_type_params`: name → generic type params (chunk-682 hint typevar
-///     resolution).
+///   - `callee_sigs`: the written signatures a call's callee is read
+///     against, see [`CalleeSigs`].
 ///   - `fn_user_param_count`: name → user-param count excluding `__env`
 ///     (`<string>.replace(re, cb)` shape).
 ///   - `fn_ret_anns`: name → resolved (or sniffed) return ann (Promise
@@ -223,6 +220,8 @@ pub(super) type FnDeclMetadata = (
 pub(super) fn collect_fn_decl_metadata(ast: &Ast) -> FnDeclMetadata {
     let mut fn_param_pos_anns: HashMap<String, Vec<Option<String>>> = HashMap::new();
     let mut fn_type_params: HashMap<String, Vec<String>> = HashMap::new();
+    let mut written_rets: HashMap<String, String> = HashMap::new();
+    let mut shifts: HashMap<String, usize> = HashMap::new();
     let mut fn_user_param_count: HashMap<String, usize> = HashMap::new();
     let mut fn_ret_anns: HashMap<String, Option<String>> = HashMap::new();
     for s in &ast.stmts {
@@ -243,8 +242,16 @@ pub(super) fn collect_fn_decl_metadata(ast: &Ast) -> FnDeclMetadata {
                 name.clone(),
                 params.iter().filter(|p| p.name != "__env").count(),
             );
+            let synthetic = |p: &&crate::ast::Param| p.name == "__env" || p.name == "__this";
+            let shift = params.iter().take_while(synthetic).count();
+            if shift > 0 {
+                shifts.insert(name.clone(), shift);
+            }
             if !type_params.is_empty() {
                 fn_type_params.insert(name.clone(), type_params.clone());
+            }
+            if let Some(r) = return_type {
+                written_rets.insert(name.clone(), r.clone());
             }
             let ret = return_type.clone().or_else(|| {
                 if body_returns_value(body) {
@@ -256,13 +263,8 @@ pub(super) fn collect_fn_decl_metadata(ast: &Ast) -> FnDeclMetadata {
             fn_ret_anns.insert(name.clone(), ret);
         }
     }
-    let fn_param_pos_anns = PosAnns::new(ast, fn_param_pos_anns, &fn_type_params);
-    (
-        fn_param_pos_anns,
-        fn_type_params,
-        fn_user_param_count,
-        fn_ret_anns,
-    )
+    let sigs = CalleeSigs::new(fn_param_pos_anns, fn_type_params, written_rets, shifts);
+    (sigs, fn_user_param_count, fn_ret_anns)
 }
 
 // `apply_hof_param_only_arm` (map / flatMap / reduce / reduceRight

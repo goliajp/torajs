@@ -12,9 +12,8 @@
 //!   projects its spellings onto the lifted closure's params/ret.
 
 use super::infer_closure_params_apply::{Seeds, apply_closure_ann_updates};
-use super::infer_closure_params_helpers::{collect_fn_decl_metadata, seed_let_ann_hints};
+use super::infer_closure_params_helpers::{CallSite, collect_fn_decl_metadata, seed_let_ann_hints};
 use super::infer_closure_params_hof::apply_hof_param_only_arm;
-use super::infer_closure_typevars::apply_user_fn_callee_hint;
 use super::type_ann::array::suffix_array_elem;
 use super::written_call::{detached_originals, written_member_call};
 use super::{Ast, Expr, ExprId};
@@ -33,7 +32,9 @@ use super::infer_closure_params_promise::{PromiseTables, seed_then_catch_params}
 use crate::ast_desugar_builtin_new::promise::context::executor_helper;
 use executor_cb::seed_executor_params;
 mod class_method;
-pub(super) use class_method::{class_method_ret, class_type, fn_class_ret, own_method_fn};
+pub(super) use class_method::{
+    class_method, class_method_ret, class_type, fn_class_ret, own_method_fn, written_on_class,
+};
 mod method_cb;
 use method_cb::{MethodSite, seed_face_params, seed_method_cb_anns};
 mod known_callee;
@@ -93,8 +94,7 @@ pub fn infer_anonymous_closure_params(ast: &mut Ast) {
     // callback seeds below
     super::regex_reinit::settle(ast);
 
-    let (fn_param_pos_anns, fn_type_params, fn_user_param_count, fn_ret_anns) =
-        collect_fn_decl_metadata(ast);
+    let (sigs, fn_user_param_count, fn_ret_anns) = collect_fn_decl_metadata(ast);
     // walked on the first site that asks, not for every program
     let mut lazy = sole_bindings::Lazy::default();
     let (ann_scopes, closure_let_hints) = build_ann_table(ast, &fn_ret_anns, &mut lazy);
@@ -145,40 +145,24 @@ pub fn infer_anonymous_closure_params(ast: &mut Ast) {
             continue;
         }
         let Some((obj, name, face)) = written.map(|(o, m, _, f)| (o, m, f)) else {
-            // User-fn callee: the callee's fn-typed param at a closure
-            // arg position hints the lifted closure
-            // (`apply_user_fn_callee_hint`).
-            let Expr::Ident(fname) = ast.get_expr(callee) else {
-                continue;
-            };
-            if executor_helper(fname).is_some() {
+            // a direct call: the arguments are typed against the
+            // signature the callee's declaration writes
+            if let Expr::Ident(f) = ast.get_expr(callee)
+                && executor_helper(f).is_some()
+            {
                 let counts = &fn_user_param_count;
                 let ctx = lazy.executor_contexts(ast);
                 seed_executor_params(call, &closure_args, ctx, counts, &mut seeds.param_only);
                 continue;
             }
-            // a fn-typed param of the function the call sits in shadows
-            // any top-level function of that name
-            let (own, no_tps);
-            let (pos_anns, tps) = match param_callee_anns.get(&call) {
-                Some(anns) => {
-                    own = HashMap::from([(fname.clone(), anns.clone())]);
-                    no_tps = HashMap::new();
-                    (&own, &no_tps)
-                }
-                None => fn_param_pos_anns.at(call, &fn_type_params),
+            let at = CallSite {
+                call,
+                scopes: &ann_scopes,
+                sole: lazy.sole(ast),
             };
-            if let Some(callee_anns) = pos_anns.get(fname) {
-                apply_user_fn_callee_hint(
-                    ast,
-                    (call, Some(ann_scopes.at(ast, call))),
-                    &args,
-                    &closure_args,
-                    callee_anns,
-                    tps.get(fname).map(Vec::as_slice),
-                    seeds.hint_sinks(),
-                );
-            }
+            let site = (callee, &args[..], &closure_args[..]);
+            let own = param_callee_anns.get(&call);
+            sigs.seed_call(ast, site, at, own, seeds.hint_sinks());
             continue;
         };
         let site_anns = ann_scopes.at(ast, call);
@@ -195,7 +179,8 @@ pub fn infer_anonymous_closure_params(ast: &mut Ast) {
             .as_deref()
             .is_some_and(|a| class_type(ast, a).is_some());
         if matches!(name.as_str(), "then" | "catch") && !on_class {
-            let tables = PromiseTables::new(&ann_scopes, &fn_ret_anns, lazy.sole(ast));
+            let mut tables = PromiseTables::new(&ann_scopes, &fn_ret_anns, lazy.sole(ast));
+            tables.sigs = Some(&sigs);
             let (counts, sink) = (&fn_user_param_count, &mut seeds.param_only);
             seed_then_catch_params(ast, obj, &name, &tables, &closure_args, counts, sink);
             continue;
