@@ -21,6 +21,14 @@
 //! passed, so the call types `any`, as a retargeted call does
 //! ([`super::any_widen_ret`]).
 //!
+//! A fn-typed parameter takes an `any` argument the same way
+//! (§10.2.1.3 binds it as passed; a call through it is a [[Call]] on
+//! whatever it holds, a TypeError when that is no function): the call
+//! rides the callee's boxed entry, whose adapter hands every call
+//! through a fn-typed slot to the all-`any` twin. A callee that is not
+//! a binding takes that lane when it is a stored function value with no
+//! declaration in sight (`super::fn_face::box_unseen_call`).
+//!
 //! A binding that keeps the bare function pointer (`__fn(` repr: a
 //! parameter or `let` only ever handed declared functions) has neither
 //! env nor boxed entry, and stays refused.
@@ -50,11 +58,17 @@ pub(super) fn admit(
     arg_ty: &Type,
     param_ty: &Type,
 ) -> Option<Route> {
-    if !matches!(arg_ty, Type::Any) || !matches!(param_ty, Type::ClassRef(_) | Type::Struct(_)) {
+    let fn_slot = matches!(param_ty, Type::Function(..));
+    if !matches!(arg_ty, Type::Any)
+        || !(fn_slot || matches!(param_ty, Type::ClassRef(_) | Type::Struct(_)))
+    {
         return None;
     }
     let Expr::Ident(n) = ast.get_expr(callee) else {
-        return None;
+        // a stored function value with no declaration in sight takes a
+        // fn-typed slot's `any` argument through its boxed entry
+        let boxed = fn_slot && super::fn_face::box_unseen_call(checker, ast, eid, callee);
+        return boxed.then_some(Route::Boxed);
     };
     let face = fn_value_face(checker, ast, n)?;
     let decls = binding_decls(ast, n);
@@ -68,6 +82,9 @@ pub(super) fn admit(
         return None;
     }
     checker.boxed_callees.by_name.insert(n.clone(), face);
+    if fn_slot {
+        checker.face_slots.boxed_calls.insert(eid);
+    }
     Some(Route::Boxed)
 }
 

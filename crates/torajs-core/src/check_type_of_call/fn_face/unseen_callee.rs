@@ -54,6 +54,21 @@ pub(super) fn box_call(
     }
 }
 
+/// Record call `eid` as riding the boxed entry of `callee` when that is
+/// a stored function value out of sight. Returns whether it was.
+pub(crate) fn box_unseen_call(
+    checker: &mut Checker,
+    ast: &Ast,
+    eid: ExprId,
+    callee: ExprId,
+) -> bool {
+    let unseen = unseen_callee(checker, ast, callee) == Callee::UserValue;
+    if unseen {
+        record(checker, ast, eid, callee);
+    }
+    unseen
+}
+
 fn record(checker: &mut Checker, ast: &Ast, eid: ExprId, callee: ExprId) {
     checker.face_slots.boxed_calls.insert(eid);
     // the closures a binding callee holds are reached other than

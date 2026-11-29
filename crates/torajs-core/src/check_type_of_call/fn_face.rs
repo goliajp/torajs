@@ -50,6 +50,7 @@ pub(crate) use class_bodies::{class_method_decls, has_method_value_arm, is_metho
 pub(crate) use face::{Face, face_ann, let_face_ann};
 pub(crate) use handed_on::{box_census_arg, held_face};
 use unseen_callee::box_call;
+pub(crate) use unseen_callee::box_unseen_call;
 
 /// Record the call `eid` as a face-widen site for argument `i` when the
 /// callback admit holds between `param_ty` and `arg_ty` and the callee
