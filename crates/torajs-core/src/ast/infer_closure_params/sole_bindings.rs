@@ -106,6 +106,15 @@ impl<'a> SoleBindings<'a> {
                 ..
             } => self.bind(name, type_ann.as_ref(), Some(*init)),
             Stmt::UsingDecl { name, .. } => self.bind(name, None, None),
+            // a `for … of` head is bound to each element in turn, read
+            // through the loop's element read
+            Stmt::ForOf {
+                var_name,
+                var_type_ann,
+                elem_expr,
+                forin_obj: None,
+                ..
+            } => self.bind(var_name, var_type_ann.as_ref(), Some(*elem_expr)),
             Stmt::ForOf { var_name, .. } | Stmt::ForOfSplitIter { var_name, .. } => {
                 self.bind(var_name, None, None)
             }

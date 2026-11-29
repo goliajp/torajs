@@ -11,16 +11,17 @@
 //! it a string taker and the program was refused.
 
 use std::cell::OnceCell;
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 
 use crate::ast::infer_closure_lets::lifted_closure_name;
 use crate::ast::infer_closure_params::{AnnScopes, SoleBindings};
 use crate::ast::infer_closure_typevars::{UserFnHintSinks, apply_user_fn_callee_hint};
 use crate::ast::{Ast, Expr, ExprId, Stmt};
-use crate::ast_closure_param_tag::decl_table::{DeclId, DeclKind, Scopes, Site};
+use crate::ast_closure_param_tag::decl_table::{DeclId, DeclKind, Scopes};
 use crate::ast_closure_param_tag::{push_child_stmts, slot_bind};
 use crate::num_width::{fn_type_canon, split_fn_type};
 
+mod element;
 mod shape;
 
 type Anns = HashMap<String, Vec<Option<String>>>;
@@ -46,6 +47,9 @@ enum Bound {
     Closure(String, usize),
     /// another let, by its initializer
     Let(ExprId),
+    /// a `for … of` head, by its read of each element; true when a
+    /// function declaration elsewhere has its name
+    Head(ExprId, bool),
     Unknown,
 }
 
@@ -58,7 +62,8 @@ pub(in crate::ast) struct CalleeSigs {
     rets: HashMap<String, String>,
     shifts: HashMap<String, usize>,
     scopes: OnceCell<Scopes>,
-    for_heads: OnceCell<HashSet<DeclId>>,
+    for_heads: OnceCell<HashMap<DeclId, Option<ExprId>>>,
+    heads: OnceCell<HashMap<ExprId, element::Head>>,
     lets: OnceCell<HashMap<ExprId, (bool, Option<String>)>>,
     assigned: OnceCell<Vec<(ExprId, String)>>,
 }
@@ -92,6 +97,7 @@ impl CalleeSigs {
             shifts,
             scopes: OnceCell::new(),
             for_heads: OnceCell::new(),
+            heads: OnceCell::new(),
             lets: OnceCell::new(),
             assigned: OnceCell::new(),
         }
@@ -143,7 +149,10 @@ impl CalleeSigs {
         name: &str,
         sole: &SoleBindings<'_>,
     ) -> bool {
-        matches!(self.bound(ast, e, name, sole), Bound::Fn)
+        matches!(
+            self.bound(ast, e, name, sole),
+            Bound::Fn | Bound::Head(_, true)
+        )
     }
 
     /// The signature a call through the identifier `e` reads.
@@ -158,6 +167,15 @@ impl CalleeSigs {
                 Some((false, None)) => self.of(ast, init, at, depth + 1),
                 _ => Sig::Unknown,
             },
+            // a loop head whose element no written type answers still
+            // reads the function declaration of its name: unseeded, the
+            // arrow handed to it is called with the wrong widths and
+            // answers a wrong value, where the declaration's types
+            // refuse the program
+            Bound::Head(elem, by_name) => match self.head(ast, elem, at, depth + 1) {
+                Sig::Unknown if by_name => Sig::Decl(name.to_string(), 0),
+                sig => sig,
+            },
             Bound::Unknown => Sig::Unknown,
         }
     }
@@ -167,13 +185,15 @@ impl CalleeSigs {
     /// by scope.
     fn bound(&self, ast: &Ast, e: ExprId, name: &str, sole: &SoleBindings<'_>) -> Bound {
         if sole.count(name) == 1 {
+            let rebound = || self.assigned(ast).iter().any(|(_, n)| n == name);
             if self.params.contains_key(name) {
-                let rebound = self.assigned(ast).iter().any(|(_, n)| n == name);
-                return if rebound { Bound::Unknown } else { Bound::Fn };
+                return if rebound() { Bound::Unknown } else { Bound::Fn };
             }
             return match sole.sole(name).and_then(|d| d.init) {
                 Some(init) => match lifted_closure_name(ast, init) {
                     Some(f) => self.closure(f),
+                    None if rebound() => Bound::Unknown,
+                    None if self.is_head(ast, init) => Bound::Head(init, false),
                     None => Bound::Let(init),
                 },
                 None => Bound::Unknown,
@@ -198,14 +218,15 @@ impl CalleeSigs {
         if !all.all(|o| o == Some(d)) {
             return Bound::Unknown;
         }
-        // a loop-head binding still reads the function declaration of
-        // its name: unseeded, the arrow handed to it is called with the
-        // wrong widths and answers a wrong value, where the
-        // declaration's types refuse the program
-        let loop_head = || self.for_heads(ast).contains(&d) && self.params.contains_key(name);
-        match &scopes.decl(d).kind {
-            DeclKind::Let(init) => Bound::Let(*init),
-            DeclKind::Other if loop_head() => Bound::Fn,
+        // a binding the program writes holds whatever it was last given
+        let mut targets = self.assigned(ast).iter();
+        let rebound = targets.any(|(t, _)| scopes.decls_of(*t).any(|o| o == d));
+        let by_name = self.params.contains_key(name);
+        match (&scopes.decl(d).kind, self.for_heads(ast).get(&d)) {
+            (DeclKind::Let(_), _) if rebound => Bound::Unknown,
+            (DeclKind::Let(init), _) => Bound::Let(*init),
+            (DeclKind::Other, Some(Some(elem))) if !rebound => Bound::Head(*elem, by_name),
+            (DeclKind::Other, Some(_)) if by_name => Bound::Fn,
             _ => Bound::Unknown,
         }
     }
@@ -215,27 +236,8 @@ impl CalleeSigs {
         Bound::Closure(f, shift)
     }
 
-    fn scopes(&self, ast: &Ast) -> &Scopes {
+    pub(super) fn scopes(&self, ast: &Ast) -> &Scopes {
         self.scopes.get_or_init(|| slot_bind::resolve(ast))
-    }
-
-    /// The loop-head bindings of `for … of` / `for … in`.
-    fn for_heads(&self, ast: &Ast) -> &HashSet<DeclId> {
-        self.for_heads.get_or_init(|| {
-            let scopes = self.scopes(ast);
-            let mut out = HashSet::new();
-            let mut stack: Vec<&Stmt> = ast.stmts.iter().collect();
-            while let Some(s) = stack.pop() {
-                let site = match s {
-                    Stmt::ForOf { elem_expr, .. } => Some(Site::Bind(*elem_expr, 3)),
-                    Stmt::ForOfSplitIter { sep, .. } => Some(Site::Bind(*sep, 2)),
-                    _ => None,
-                };
-                out.extend(site.and_then(|s| scopes.at(&s)));
-                push_child_stmts(s, &mut stack);
-            }
-            out
-        })
     }
 
     /// Every `let` / `const` / `var` by its initializer: whether the

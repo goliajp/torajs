@@ -10,7 +10,6 @@ use crate::ast::infer_closure_lets::lifted_closure_name;
 use crate::ast::infer_closure_params::{
     class_method, class_type, resolve_receiver_ann, written_on_class,
 };
-use crate::ast::type_ann::array::suffix_array_elem;
 use crate::ast::written_call::written_member_call;
 use crate::ast::{Ast, Expr, ExprId, Stmt};
 use crate::num_width::{fn_type_canon, split_fn_type};
@@ -50,14 +49,7 @@ impl CalleeSigs {
                     self.ret(ast, callee)
                 }
             },
-            Expr::Index { obj, .. } => {
-                let anns = at.scopes.at(ast, at.call);
-                let ann = resolve_receiver_ann(ast, *obj, anns, None);
-                match ann.as_deref().and_then(suffix_array_elem) {
-                    Some(elem) => face(elem),
-                    None => Sig::Unknown,
-                }
-            }
+            Expr::Index { .. } | Expr::Member { .. } => self.element(ast, e, at, depth),
             _ => Sig::Unknown,
         }
     }
