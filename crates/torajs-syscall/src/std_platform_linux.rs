@@ -11,11 +11,11 @@
 //! These carry their libc names on purpose. A static Linux executable
 //! links no libc, so the runtime is the one place they can come from;
 //! the Mach-O build, which links libSystem, compiles none of this.
-//! Each answers as musl does, `-1` for a failed call, but sets no
-//! `errno`. std reads `errno` through `__errno_location`, which nothing
-//! here defines, and the ELF link fails on any name a live section
-//! calls that nothing defines: an artifact that links has no reader.
+//! Each answers as musl does: a failed call returns `-1` and leaves the
+//! kernel's error number in the calling thread's `errno`, which std
+//! reads through `__errno_location` (`io::Error::last_os_error`).
 
+use core::cell::Cell;
 use core::ffi::c_void;
 
 use crate::arch::syscall6;
@@ -52,8 +52,25 @@ pub unsafe extern "C" fn getauxval(kind: u64) -> u64 {
     }
 }
 
+#[thread_local]
+static ERRNO: Cell<i32> = Cell::new(0);
+
+/// The calling thread's `errno`.
+#[unsafe(no_mangle)]
+pub extern "C" fn __errno_location() -> *mut i32 {
+    ERRNO.as_ptr()
+}
+
+/// A system call's result as libc returns it: a failure, which the
+/// kernel returns as the negated error number, sets `errno` and
+/// answers `-1`.
 fn status(ret: i64) -> i64 {
-    if ret < 0 { -1 } else { ret }
+    if ret < 0 {
+        ERRNO.set(-ret as i32);
+        -1
+    } else {
+        ret
+    }
 }
 
 /// # Safety
