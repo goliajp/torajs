@@ -3,6 +3,9 @@
 
 use crate::ssa::{self, Type};
 
+mod decl;
+pub(super) use decl::decl_shape;
+
 /// The layout test a struct-shaped slot asks of its argument: the
 /// class tag of the cell layout, behind `depth` levels of array.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

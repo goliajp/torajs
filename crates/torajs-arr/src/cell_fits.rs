@@ -20,10 +20,10 @@
 //! dereference), a string, a `null`, an `undefined`.
 
 use crate::layout::{ARR_HEAD_OFF, ARR_LEN_OFF, arr_data};
-use torajs_rc::arr_kind::{SLOT_KIND_NONE, SLOT_LEVEL_BITS, SLOT_TAG_NONE};
+use torajs_rc::arr_kind::{SLOT_KIND_NONE, SLOT_KIND_NUM, SLOT_LEVEL_BITS, SLOT_TAG_NONE};
 use torajs_rc::{
-    ARR_KIND_HEAP, ARR_KIND_UNSET, FLAG_ARR_ANY, FLAG_ARR_EXOTIC_INDEX, FLAG_ARR_SPARSE_TAIL,
-    HeapHeader, HeapHeaderRc, Tag,
+    ARR_KIND_F64, ARR_KIND_HEAP, ARR_KIND_I64, ARR_KIND_UNSET, FLAG_ARR_ANY, FLAG_ARR_EXOTIC_INDEX,
+    FLAG_ARR_SPARSE_TAIL, HeapHeader, HeapHeaderRc, Tag,
 };
 
 unsafe extern "C" {
@@ -63,7 +63,10 @@ pub unsafe extern "C" fn __torajs_anyv_arr_fits(
 ///
 /// `shape` is the slot's shape word (`torajs_rc::arr_kind::
 /// SLOT_LEVEL_BITS`). An `any[]` level reads every block kind-aware, so
-/// any `Tag::Arr` cell fits it. Any other level needs a block stamped
+/// any `Tag::Arr` cell fits it. A declared `number` level read as
+/// `any` (`SLOT_KIND_NUM`) reads kind-aware too, but converts what it
+/// reads to a number: it takes a block of raw numbers, either kind,
+/// and not a block of boxes. Any other level needs a block stamped
 /// with exactly its kind: an `Array<Any>` block holds boxes, not raw
 /// slots, an unstamped or differently stamped block holds another
 /// representation, and an exotic index or a sparse tail is not in the
@@ -89,6 +92,10 @@ unsafe fn arr_cell_fits(arr: *const u8, shape: u64) -> bool {
     let kind = shape & 0b111;
     if kind == u64::from(ARR_KIND_UNSET) {
         return true;
+    }
+    if kind == SLOT_KIND_NUM {
+        let raw = hdr.arr_elem_kind();
+        return hdr.flags & UNFIT == 0 && (raw == ARR_KIND_I64 || raw == ARR_KIND_F64);
     }
     if kind == SLOT_KIND_NONE || hdr.flags & UNFIT != 0 || u64::from(hdr.arr_elem_kind()) != kind {
         return false;

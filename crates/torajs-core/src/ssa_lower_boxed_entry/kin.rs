@@ -23,7 +23,7 @@ use crate::ssa_lower_anon_stamp::AnonStampPoolCell;
 use crate::ssa_lower_instanceof::tags::descendant_tags;
 
 use super::argc_reads::ArgumentsReaders;
-use super::fit_tag::{FitTag, SlotTest, slot_test};
+use super::fit_tag::{FitTag, SlotTest, decl_shape, slot_test};
 use super::targets::BoxedEntryTarget;
 use crate::num_width::WidthTable;
 use crate::ssa_lower_fn::undef_params::param_reads_undef;
@@ -100,7 +100,10 @@ impl<'a> Kins<'a> {
                 let misses =
                     reads_arguments || t.pad_dflts.get(i).copied().unwrap_or(false) || !reads_undef;
                 let test = slot_test(ty, arr_layouts, &|sid| self.sid_tag(sid), misses);
-                self.slot(strings, test, ty, ann)
+                let rest = t.rest && i + 1 == t.user_tys.len();
+                let tables = (arr_layouts, &self.type_aliases);
+                let shape = decl_shape((&t.name, param), ty, (test.shape, rest), tables);
+                self.slot(strings, SlotTest { shape, ..test }, ty, ann)
             })
             .collect()
     }
@@ -245,7 +248,7 @@ pub(crate) fn ann_class<'a>(
 /// a nullable union (its `null` is the slot's in-band 0, never a
 /// cell), `readonly`, and an alias (bounded, an alias cycle is a type
 /// error the checker reports).
-fn unwrap_ann<'a>(ann: &'a str, aliases: &'a HashMap<String, String>) -> &'a str {
+pub(super) fn unwrap_ann<'a>(ann: &'a str, aliases: &'a HashMap<String, String>) -> &'a str {
     let mut a = ann.trim();
     for _ in 0..16 {
         a = if let Some(inner) = crate::ast::type_ann::nullish::nullish_marker(a)
