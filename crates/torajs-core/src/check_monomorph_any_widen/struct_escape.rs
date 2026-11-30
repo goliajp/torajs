@@ -105,8 +105,9 @@ pub(crate) fn twin_original(twin: &str) -> Option<&str> {
 }
 
 /// Mint the twin pair behind every plain-face shell whose target
-/// declares a struct parameter. Runs once, ahead of the widen
-/// fixpoint: the twins' checks seed that loop like any clone's.
+/// declares a struct parameter. The twins' checks seed the widen
+/// fixpoint like any clone's, and the fixpoint reruns this pass on
+/// every round, so each shell's twin is minted at most once by name.
 #[allow(clippy::too_many_arguments)]
 pub(super) fn run(
     c: &mut Checker,
@@ -201,6 +202,10 @@ fn mint_shell_twin(
     site: ExprId,
 ) {
     let twin = twin_name(shell);
+    // the widen fixpoint reruns this pass: a twin already minted stays
+    if c.globals.contains_key(&twin) {
+        return;
+    }
     let span = ast.stmts.iter().find_map(|s| match s {
         Stmt::FnDecl { name, span, .. } if name == shell => Some(*span),
         _ => None,
