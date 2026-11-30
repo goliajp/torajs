@@ -20,7 +20,7 @@
 
 use crate::ast::named_prop_census::shadow_names::ShadowedNames;
 use crate::ast::{Ast, ExprId};
-use crate::check::{Diagnostic, GenericCallSites, Severity, Type};
+use crate::check::{Checker, Diagnostic, GenericCallSites, Severity, Type};
 use std::collections::{HashMap, HashSet};
 
 mod decl_types;
@@ -185,19 +185,7 @@ fn check_round(
     {
         return check_round(ast, hidden, shadowed, true);
     }
-    // a void-returning value let into a slot that reads its return
-    // keeps every closure's value-returning entry
-    if crate::check_type_of_call_callback_subtype::void_widen::seen() {
-        mono.mono_ast.void_slot_value_fns.clear();
-    }
-    crate::check_type_of_call::fn_slot_ret::asserted::strip(
-        &mut mono.mono_ast,
-        &c.fn_slot_ret.asserted_methods,
-    );
-    mono.mono_ast.face_slots = std::mem::take(&mut c.face_slots);
-    mono.mono_ast.face_slots.ret_any = std::mem::take(&mut c.fn_slot_ret.any);
-    mono.mono_ast.number_dicts = c.unions.number_dicts();
-    (mono.mono_ast.contested_defaults).admit_written(std::mem::take(&mut c.own_default_undefined));
+    hand_over_slots(&mut c, &mut mono.mono_ast);
     // A specialization body's diagnostics are discarded inside the
     // pass — except when the body left a HOLE (a generic call with no
     // retarget). Those are not diagnostics about a program that
@@ -235,6 +223,25 @@ fn check_round(
         warnings,
         census,
     ))
+}
+
+/// Hand what the check learned about the program's slots (closure
+/// entries, asserted returns, interface slots, number dictionaries,
+/// written defaults) to the mono program the lowerer reads.
+fn hand_over_slots(c: &mut Checker, mono_ast: &mut Ast) {
+    // a void-returning value let into a slot that reads its return
+    // keeps every closure's value-returning entry
+    if crate::check_type_of_call_callback_subtype::void_widen::seen() {
+        mono_ast.void_slot_value_fns.clear();
+    }
+    crate::check_type_of_call::fn_slot_ret::asserted::strip(
+        mono_ast,
+        &c.fn_slot_ret.asserted_methods,
+    );
+    mono_ast.face_slots = std::mem::take(&mut c.face_slots);
+    mono_ast.face_slots.ret_any = std::mem::take(&mut c.fn_slot_ret.any);
+    mono_ast.number_dicts = c.unions.number_dicts();
+    (mono_ast.contested_defaults).admit_written(std::mem::take(&mut c.own_default_undefined));
 }
 
 /// v0.3 #5 LSP — string-typed errors-only collector kept for back-
