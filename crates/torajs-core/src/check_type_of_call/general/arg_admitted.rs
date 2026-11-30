@@ -38,18 +38,7 @@ pub(super) fn arg_admitted(
     {
         return true;
     }
-    // r381 — an `as` cast over an `any` value changes what the CHECKER
-    // sees and nothing about the runtime repr, so `f(z as P)` used to
-    // slip past the equality shortcut below and hand a NaN-boxed value
-    // to a reader using P's declared offsets (struct fields answered
-    // `0` / `null`; a fn-typed param answered SIGBUS). Route it to the
-    // same monomorph lane the UNCAST spelling already takes — the two
-    // spellings must not disagree, and that lane is the one whose
-    // answers were verified bun-equal.
-    if let Some(inner) = as_cast_inner_ty(checker, ast, arg_id)
-        && (any_into_heap_param(checker, ast, eid, callee, &inner, param_ty, i)
-            || arr_any_into_typed_arr_param(checker, ast, eid, callee, &inner, param_ty, i))
-    {
+    if as_cast_admitted(checker, ast, (eid, *callee, i), param_ty, arg_id) {
         return true;
     }
     if held_face_admitted(checker, ast, eid, callee, i, param_ty, arg_id) {
@@ -171,6 +160,28 @@ pub(super) fn arg_admitted(
     // [`crate::check_type_of_call_struct_field_covariance`].
     crate::check_type_of_call_struct_field_covariance::matches(checker, param_ty, arg_ty)
         || reordered_into_class_param(checker, base_this, as_written)
+}
+
+/// an `as` cast over an `any` value changes what the CHECKER
+/// sees and nothing about the runtime repr, so `f(z as P)` used to
+/// slip past the equality shortcut and hand a NaN-boxed value to a
+/// reader using P's declared offsets (struct fields answered `0` /
+/// `null`; a fn-typed param answered SIGBUS). Route it to the same
+/// monomorph lane the UNCAST spelling already takes — the two
+/// spellings must not disagree, and that lane is the one whose
+/// answers were verified bun-equal.
+fn as_cast_admitted(
+    checker: &mut Checker,
+    ast: &Ast,
+    (eid, callee, i): (ExprId, ExprId, usize),
+    param_ty: &Type,
+    arg_id: &ExprId,
+) -> bool {
+    let Some(inner) = as_cast_inner_ty(checker, ast, arg_id) else {
+        return false;
+    };
+    any_into_heap_param(checker, ast, eid, &callee, &inner, param_ty, i)
+        || arr_any_into_typed_arr_param(checker, ast, eid, &callee, &inner, param_ty, i)
 }
 
 /// A binding typed by its annotation that holds a value of another face
