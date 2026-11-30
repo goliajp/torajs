@@ -6,7 +6,9 @@
 //! `torajs-process` and the fatal-error reporter write through `write`,
 //! leave through `exit` and find the executable through `readlink`; a
 //! `thread_local!` that needs dropping registers its drop through the
-//! `pthread_key_*` calls, served by [`crate::pthread_key`].
+//! `pthread_key_*` calls, served by [`crate::pthread_key`]; and std's
+//! fatal paths end through `abort` and name an OS error through
+//! `__xpg_strerror_r`.
 //!
 //! These carry their libc names on purpose. A static Linux executable
 //! links no libc, so the runtime is the one place they can come from;
@@ -19,6 +21,7 @@ use core::cell::Cell;
 use core::ffi::c_void;
 
 use crate::arch::syscall6;
+use crate::errno_text::{self, TextError};
 use crate::pthread_key::{Destructor, KeyError, Keys, Values};
 use crate::sysno::{AT_FDCWD, SYS_CLOSE, SYS_OPENAT, SYS_READ, SYS_READLINKAT, SYS_WRITE};
 
@@ -144,6 +147,25 @@ pub unsafe extern "C" fn readlink(path: *const u8, buf: *mut u8, size: usize) ->
 #[unsafe(no_mangle)]
 pub extern "C" fn exit(code: i32) -> ! {
     crate::safe::exit(code)
+}
+
+/// Ends the process by `SIGABRT`, as the runtime's own abort does.
+#[unsafe(no_mangle)]
+pub extern "C" fn abort() -> ! {
+    crate::extern_api::__torajs_syscall_abort()
+}
+
+/// The text of error `errnum` into `buf`, NUL-terminated: 0, or
+/// `ERANGE` when cut to fit `len` bytes, or `EINVAL` for a number with
+/// no text (written as `Unknown error <n>`).
+///
+/// # Safety
+///
+/// `buf` has room for `len` bytes.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn __xpg_strerror_r(errnum: i32, buf: *mut u8, len: usize) -> i32 {
+    let buf = unsafe { core::slice::from_raw_parts_mut(buf, len) };
+    errno_text::write_text(errnum, buf).map_or_else(TextError::errno, |()| 0)
 }
 
 static KEYS: Keys = Keys::new();

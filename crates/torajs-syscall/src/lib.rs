@@ -132,6 +132,13 @@ pub mod std_platform_linux;
 ))]
 pub mod pthread_key;
 
+#[cfg(all(
+    any(target_arch = "aarch64", target_arch = "x86_64"),
+    target_os = "linux",
+    any(test, all(target_env = "musl", torajs_panic_runtime_active))
+))]
+pub mod errno_text;
+
 #[cfg(all(any(target_arch = "aarch64", target_arch = "x86_64"), torajs_census))]
 pub mod census;
 
