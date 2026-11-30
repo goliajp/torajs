@@ -127,7 +127,7 @@ pub fn type_to_ann(ty: &Type) -> String {
 /// the call site would direct-dispatch a closure pair — SIGBUS. Only
 /// the annotated path was tagged; an INFERRED struct (`function make()
 /// { return { f: () => 7 } }`) reaches SSA through here.
-fn field_ann(ft: &Type) -> String {
+pub(crate) fn field_ann(ft: &Type) -> String {
     match ft {
         Type::Nullable(inner, admits) => spell_nullish(*admits, &field_ann(inner)),
         Type::Function(args, ret) => fn_ann("__cls", args, ret),

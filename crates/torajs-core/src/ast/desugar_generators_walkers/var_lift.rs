@@ -108,9 +108,10 @@ pub(super) fn lift_var(
     let (name, init) = (name.clone(), *init);
     let claimed =
         lifted.iter().any(|(n, _)| *n == name) || ctx.params.iter().any(|p| p.name == name);
+    let typed = !claimed && ctx.vars.get(&name).is_some_and(|&typed| typed);
     if !claimed {
-        let t = if ctx.vars.get(&name).is_some_and(|&typed| typed) {
-            super::local_ann::local_ann(ast, &name, type_ann.as_ref(), init, ctx)
+        let t = if typed {
+            super::local_ann::lifted_ann(ast, &name, type_ann.as_ref(), init, ctx)
         } else {
             kw::any()
         };
@@ -123,10 +124,16 @@ pub(super) fn lift_var(
     }
     let this_id = ast.add_expr(Expr::This);
     let target = ast.add_expr(Expr::Member { obj: this_id, name });
-    *s = Stmt::Expr(ast.add_expr(Expr::Assign {
+    let assign = ast.add_expr(Expr::Assign {
         target,
         value: init,
-    }));
+    });
+    // the one site of a var typed by its initializer is the field's
+    // initialization, which the checker compares against the slot type
+    if typed {
+        ast.lifted_init_assigns.insert(assign);
+    }
+    *s = Stmt::Expr(assign);
 }
 
 /// Lift the `var`s inside `s` and leave its block-scoped declarations

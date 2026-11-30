@@ -85,6 +85,7 @@ fn the_automatic_runtime_needs_its_import_source() {
 }
 
 mod dts;
+mod gen_fields;
 mod iface;
 mod node_child_process;
 mod node_os;

@@ -23,13 +23,16 @@ use crate::ast::{Ast, ExprId};
 use crate::check::{Diagnostic, GenericCallSites, Severity, Type};
 use std::collections::{HashMap, HashSet};
 
+mod decl_types;
 pub(crate) mod doc_types;
 mod fixpoint;
 mod hidden_any;
 pub(crate) mod shadowed_reads;
+mod twin_asks;
 mod view_writes;
 mod warnings;
 
+pub(crate) use decl_types::collect_decl_types;
 use fixpoint::{begin_rounds, check_to_fixpoint, fixpoint_hidden};
 use warnings::round_warnings;
 
@@ -145,7 +148,7 @@ fn check_round(
     let admitted = if crate::s0_admit::admit() {
         error_messages
     } else {
-        if !error_messages.is_empty() {
+        if crate::check_assign_target::refuses(&c, ast, &error_messages) {
             let missing = crate::check_assignable::class_crossing::missing_lines();
             return Err(Refused {
                 message: (error_messages.into_iter().chain(missing))
@@ -160,11 +163,14 @@ fn check_round(
     let before_mono = c.errors.len();
     let mut mono = crate::check_monomorph::monomorphize_and_check(&mut c, ast);
     (mono.mono_ast.recompile_requests).extend(std::mem::take(&mut c.recompile_requests));
+    // a check asking for a generator twin is the round's answer: the
+    // program the rechecks below would read is never built
+    let twin_asked = twin_asks::asks_new_twin(ast, &mono.mono_ast);
     // the census over the mono program sees the specializations' writes,
     // which no run over the generic program did: a read that would
     // answer otherwise under them asks for a round seeded with them
     let found = &mono.mono_ast.accessor_field_names.shadowed.found;
-    if c.shadowed_reads.would_retype(found, &ast.class_parents) {
+    if !twin_asked && c.shadowed_reads.would_retype(found, &ast.class_parents) {
         let mut seed = std::mem::take(&mut c.shadowed_reads).names;
         seed.extend(found.clone());
         return check_round(ast, hidden, &seed, then_open);
@@ -173,8 +179,9 @@ fn check_round(
     // generic program typed: an await one of them types as its object
     // under a cast the proof does not clear asks for a round with the
     // proof open
-    if c.proto_shadow
-        .needs_typed_then_run(&mono.mono_ast, &c.expr_types)
+    if !twin_asked
+        && c.proto_shadow
+            .needs_typed_then_run(&mono.mono_ast, &c.expr_types)
     {
         return check_round(ast, hidden, shadowed, true);
     }
@@ -267,28 +274,4 @@ pub fn collect_types_and_errors(ast: &Ast) -> (HashMap<ExprId, Type>, Vec<String
         .map(|d| d.message)
         .collect();
     (c.expr_types, errs)
-}
-
-/// The per-expression types as a declaration keeps them: a union or
-/// a dictionary with its members (`expr_types` holds the `any` its
-/// value travels as), every other type as `expr_types` has it; a call
-/// typed by its callee's declared return.
-pub(crate) fn collect_decl_types(ast: &Ast) -> HashMap<ExprId, Type> {
-    let c = fixpoint::check_declared(ast);
-    let mut types = c.expr_types;
-    types.extend(c.unions.types);
-    // a call of a top-level function declared to return a union or a
-    // dictionary is recorded as the `any` its value travels as
-    for (eid, t) in types.iter_mut() {
-        if *t == Type::Any
-            && let crate::ast::Expr::Call { callee, .. } = ast.get_expr(*eid)
-            && let crate::ast::Expr::Ident(f) = ast.get_expr(*callee)
-            && let Some(Type::Function(_, ret)) = c.globals.get(f)
-            && ret.has_lane_fold()
-            && !c.generic_type_params.contains_key(f)
-        {
-            *t = (**ret).clone();
-        }
-    }
-    types
 }

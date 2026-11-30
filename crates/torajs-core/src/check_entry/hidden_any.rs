@@ -15,11 +15,11 @@
 use std::collections::{HashMap, HashSet};
 
 use super::{Refused, Round};
-use crate::ast::type_ann::kw;
 use crate::ast::{Ast, Expr, ExprId, Stmt};
 use crate::check::Type;
 use fn_slots::{Guarded, SlotFlow, boxed};
 use retypable::{retypable_returns, roots};
+use retype::{retype_any, retype_returns_any, spell_fields_any};
 
 /// Run rounds from the first, the round of `ast` as written, or of
 /// `ast` with the array bindings widened that a refused store asks
@@ -103,6 +103,10 @@ fn settle_with(
     let mut objects = object_asks::ObjectAsks::of(ast);
     loop {
         let cur = round.as_ref().unwrap_or(first);
+        // a round asking for a generator twin is compiled again with it
+        if super::twin_asks::asks_new_twin(ast, &cur.0.5.mono_ast) {
+            return Ok((round, needs(ast, retypable.as_ref(), &rets)));
+        }
         let (hidden, laid) = (&cur.0.5.widths.hidden_any, Some(elem_widen::Laid::of(cur)));
         let before = rets.len();
         let writes = any_writes(ast, &cur.0.1);
@@ -246,69 +250,6 @@ fn any_writes(ast: &Ast, types: &HashMap<ExprId, Type>) -> Vec<ExprId> {
         .collect()
 }
 
-/// Spell `<value> as any` for each object literal field value in
-/// `vals` that is still the field's value. The field may be stored a
-/// value of another kind later (§10.1.9 stores it as is), and its slot
-/// takes the kind of the value it is initialized with. A namespace
-/// object's field has no slot of its own: it reads its binding on every
-/// access (§10.4.6.8) and is never stored, and the lowering finds the
-/// binding off the field's own `Ident`.
-fn spell_fields_any(r: &mut Ast, vals: &HashSet<ExprId>) {
-    for i in 0..r.exprs.len() {
-        let Expr::ObjectLit { fields } = &r.exprs[i] else {
-            continue;
-        };
-        let hits: Vec<(usize, ExprId)> = (fields.iter().enumerate())
-            .filter(|(_, (_, v))| vals.contains(v) && !r.ns_binding_fields.contains(v))
-            .map(|(j, (_, v))| (j, *v))
-            .collect();
-        for (j, v) in hits {
-            let span = r.expr_spans[v.0 as usize];
-            let w = r.add_expr(Expr::As {
-                expr: v,
-                ty_ann: kw::any(),
-            });
-            r.set_expr_span(w, span);
-            if let Expr::ObjectLit { fields } = &mut r.exprs[i] {
-                fields[j].1 = w;
-            }
-        }
-    }
-}
-
-/// Annotate `any` every `let` / `const` whose initializer is in
-/// `inits`. Such a binding can be handed a value of any kind at run
-/// time, and §13.15.2 stores it as is; the annotation gives it the
-/// boxed slot every `any` binding has, in the checker and the lowering
-/// alike.
-fn retype_any(stmts: &mut [Stmt], inits: &HashSet<ExprId>) {
-    let mut stack: Vec<&mut Stmt> = stmts.iter_mut().collect();
-    while let Some(s) = stack.pop() {
-        if let Stmt::LetDecl { init, type_ann, .. } = s
-            && inits.contains(init)
-        {
-            *type_ann = Some(kw::any());
-        }
-        crate::ast_closure_param_tag_retag::push_child_stmts_mut(s, &mut stack);
-    }
-}
-
-/// Annotate `any` the return of every function in `fns`. It may hand
-/// back a value of any kind, which §10.2.1.12 returns as is.
-fn retype_returns_any(stmts: &mut [Stmt], fns: &HashSet<String>) {
-    let mut stack: Vec<&mut Stmt> = stmts.iter_mut().collect();
-    while let Some(s) = stack.pop() {
-        if let Stmt::FnDecl {
-            name, return_type, ..
-        } = s
-            && fns.contains(name)
-        {
-            *return_type = Some(kw::any());
-        }
-        crate::ast_closure_param_tag_retag::push_child_stmts_mut(s, &mut stack);
-    }
-}
-
 mod elem_widen;
 mod executor_any;
 mod fn_slots;
@@ -323,6 +264,7 @@ mod object_asks;
 mod promise_rets;
 mod reinfer;
 mod retypable;
+mod retype;
 mod samename;
 mod type_parts;
 mod value_places;
