@@ -101,6 +101,11 @@ pub(crate) const MEM_RELEASE: u32 = 0x8000;
 pub(crate) const PAGE_NOACCESS: u32 = 0x01;
 pub(crate) const PAGE_READWRITE: u32 = 0x04;
 
+pub(crate) const CREATE_WAITABLE_TIMER_HIGH_RESOLUTION: u32 = 0x2;
+pub(crate) const TIMER_ALL_ACCESS: u32 = 0x001F_0003;
+pub(crate) const INFINITE: u32 = u32::MAX;
+pub(crate) const WAIT_OBJECT_0: u32 = 0;
+
 pub(crate) const ERROR_FILE_NOT_FOUND: u32 = 2;
 pub(crate) const ERROR_NO_MORE_FILES: u32 = 18;
 pub(crate) const ERROR_BROKEN_PIPE: u32 = 109;
@@ -183,6 +188,22 @@ unsafe extern "system" {
     ) -> u16;
     pub(crate) fn GetActiveProcessorCount(group: u16) -> u32;
     pub(crate) fn GetTickCount64() -> u64;
+    pub(crate) fn CreateWaitableTimerExW(
+        security: *const c_void,
+        name: *const u16,
+        flags: u32,
+        access: u32,
+    ) -> Handle;
+    pub(crate) fn SetWaitableTimer(
+        timer: Handle,
+        due: *const i64,
+        period: i32,
+        completion: *const c_void,
+        arg: *const c_void,
+        resume: i32,
+    ) -> i32;
+    pub(crate) fn WaitForSingleObject(object: Handle, ms: u32) -> u32;
+    pub(crate) fn Sleep(ms: u32);
 }
 
 /// The `errno` the C runtime's `_dosmaperr` gives a Win32 error;
