@@ -39,6 +39,17 @@
 //!
 //! Builds under std: the test binary needs std's panic_handler.
 
+// the static Linux target's per-thread key values and errno
+#![cfg_attr(
+    all(
+        any(target_arch = "aarch64", target_arch = "x86_64"),
+        target_os = "linux",
+        target_env = "musl",
+        torajs_panic_runtime_active
+    ),
+    feature(thread_local)
+)]
+
 #[cfg(target_os = "macos")]
 pub mod sysno;
 
@@ -111,6 +122,15 @@ use arch_x86_64_linux as arch;
     torajs_panic_runtime_active
 ))]
 pub mod std_platform_linux;
+
+// the keys behind std's thread-local drops on the same target; built for
+// this crate's tests on any Linux host
+#[cfg(all(
+    any(target_arch = "aarch64", target_arch = "x86_64"),
+    target_os = "linux",
+    any(test, all(target_env = "musl", torajs_panic_runtime_active))
+))]
+pub mod pthread_key;
 
 #[cfg(all(any(target_arch = "aarch64", target_arch = "x86_64"), torajs_census))]
 pub mod census;

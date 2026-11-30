@@ -4,7 +4,9 @@
 //! CPU's hardware capabilities and falls back to reading
 //! `/proc/self/auxv` through `open` / `read` / `close`; std's stderr,
 //! `torajs-process` and the fatal-error reporter write through `write`,
-//! leave through `exit` and find the executable through `readlink`.
+//! leave through `exit` and find the executable through `readlink`; a
+//! `thread_local!` that needs dropping registers its drop through the
+//! `pthread_key_*` calls, served by [`crate::pthread_key`].
 //!
 //! These carry their libc names on purpose. A static Linux executable
 //! links no libc, so the runtime is the one place they can come from;
@@ -14,7 +16,10 @@
 //! here defines, and the ELF link fails on any name a live section
 //! calls that nothing defines: an artifact that links has no reader.
 
+use core::ffi::c_void;
+
 use crate::arch::syscall6;
+use crate::pthread_key::{Destructor, KeyError, Keys, Values};
 use crate::sysno::{AT_FDCWD, SYS_CLOSE, SYS_OPENAT, SYS_READ, SYS_READLINKAT, SYS_WRITE};
 
 unsafe extern "C" {
@@ -122,4 +127,55 @@ pub unsafe extern "C" fn readlink(path: *const u8, buf: *mut u8, size: usize) ->
 #[unsafe(no_mangle)]
 pub extern "C" fn exit(code: i32) -> ! {
     crate::safe::exit(code)
+}
+
+static KEYS: Keys = Keys::new();
+
+#[thread_local]
+static VALUES: Values = Values::new();
+
+/// # Safety
+///
+/// `key` has room for a key number.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn pthread_key_create(key: *mut u32, destructor: Option<Destructor>) -> i32 {
+    match KEYS.create(destructor) {
+        Ok(k) => {
+            unsafe { key.write(k) };
+            0
+        }
+        Err(e) => e.errno(),
+    }
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn pthread_key_delete(key: u32) -> i32 {
+    KEYS.delete(key).map_or_else(KeyError::errno, |()| 0)
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn pthread_setspecific(key: u32, value: *const c_void) -> i32 {
+    VALUES
+        .set(&KEYS, key, value.cast_mut())
+        .map_or_else(KeyError::errno, |()| 0)
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn pthread_getspecific(key: u32) -> *mut c_void {
+    VALUES.get(&KEYS, key)
+}
+
+/// Runs the calling thread's key destructors, and through std's key the
+/// drops of its `thread_local!` variables. A thread calls this as it
+/// exits, after its last Rust code. The process's exit does not: a
+/// torajs program leaves through the exit system call on every target,
+/// running no thread's thread-local drops.
+///
+/// # Safety
+///
+/// The calling thread runs no code after this that touches its
+/// thread-local variables.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn __torajs_thread_exit_dtors() {
+    unsafe { VALUES.run_destructors(&KEYS) }
 }
