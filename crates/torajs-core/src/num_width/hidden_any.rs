@@ -23,6 +23,7 @@ use std::collections::VecDeque;
 use super::captures::bodies;
 use super::{Analysis, KeySet, Scope, SlotKeyId, SlotKeys};
 use crate::ast::ExprId;
+use crate::ast::type_ann::kw;
 use crate::check::Type;
 
 /// One point a value can sit in.
@@ -216,7 +217,7 @@ pub(super) fn collect(
 /// no annotation, whose initializer the checker types as one of those
 /// three, is a retype candidate.
 pub(super) fn candidate(a: &Analysis<'_>, type_ann: Option<&str>, init: ExprId) -> bool {
-    matches!(type_ann, None | Some("number" | "string" | "boolean"))
+    matches!(type_ann, None | Some(kw::NUMBER | kw::STRING | kw::BOOLEAN))
         && matches!(
             a.expr_types.get(&init),
             Some(Type::Number | Type::String | Type::Boolean)

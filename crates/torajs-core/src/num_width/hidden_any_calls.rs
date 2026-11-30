@@ -20,6 +20,7 @@ use super::Scope;
 use super::hidden_any::{Graph, Node};
 use crate::ssa::id_hash::HashMap;
 
+use crate::ast::type_ann::kw;
 use crate::ast::{Expr, ExprId, Stmt};
 use crate::check::Type;
 
@@ -80,7 +81,7 @@ fn any_params(a: &Analysis<'_>) -> AnyParams {
         if let Stmt::FnDecl { name, params, .. } = s
             && !(params.iter()).any(|p| p.name == "__env" || p.name == "__torajs_argv")
         {
-            let any = |p: &crate::ast::Param| !p.is_rest && p.type_ann.as_deref() == Some("any");
+            let any = |p: &crate::ast::Param| !p.is_rest && p.type_ann.as_deref() == Some(kw::ANY);
             out.insert(name.clone(), params.iter().map(any).collect());
         }
     }

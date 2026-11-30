@@ -11,6 +11,7 @@
 
 use super::sentinel_tables::{SentinelTables, body_returns_sentinel};
 use super::{Analysis, Scope, SlotKeyId, WidthTable, let_names};
+use crate::ast::type_ann::kw;
 use crate::ast::{Ast, Expr, Stmt};
 use crate::ssa::id_hash::HashSet;
 
@@ -172,7 +173,7 @@ pub(super) fn seed_fallthrough_return(
     tables: &SentinelTables,
     out: &mut HashSet<String>,
 ) {
-    if return_ann == "void" {
+    if return_ann == kw::VOID {
         return;
     }
     let falls_through = !crate::ast::body_always_terminates(body);
@@ -180,7 +181,7 @@ pub(super) fn seed_fallthrough_return(
         return;
     }
     out.insert(fn_name.to_string());
-    if return_ann == "number" && falls_through {
+    if return_ann == kw::NUMBER && falls_through {
         a.seeds.push(rk);
     }
 }

@@ -10,6 +10,7 @@
 use super::Analysis;
 use super::fallthrough::alias_fallthrough_closures;
 use crate::ast::PropKey;
+use crate::ast::type_ann::kw;
 use crate::ast::{Expr, Stmt};
 use crate::ssa::id_hash::HashSet;
 use torajs_wtf8::Wtf8;
@@ -82,7 +83,7 @@ pub(super) fn close_sentinel_tables(a: &Analysis<'_>, stmts: &[Stmt]) -> Sentine
             else {
                 continue;
             };
-            if ret == "void" || t.fns.contains(name) {
+            if ret == kw::VOID || t.fns.contains(name) {
                 continue;
             }
             if !crate::ast::body_always_terminates(body)
@@ -411,7 +412,7 @@ pub(super) fn body_returns_sentinel(
     body: &[Stmt],
     t: &SentinelTables,
 ) -> bool {
-    let any_into_number = ret == "number";
+    let any_into_number = ret == kw::NUMBER;
     // Handing back a parameter a call site tainted passes the sentinel
     // straight through, the same way handing back the read itself does.
     let mut lets: HashSet<String> = a

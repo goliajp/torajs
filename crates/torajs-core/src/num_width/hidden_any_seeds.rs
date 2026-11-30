@@ -7,6 +7,7 @@
 //! holds "q". A binding such a parameter is stored into holds it as is
 //! too (§13.15.2), so the parameter is a source for `hidden_any`.
 
+use crate::ast::type_ann::kw;
 use crate::ast::{Ast, Param, Stmt};
 
 /// `(clone, parameter)` for every parameter an any-widened clone spells
@@ -30,7 +31,7 @@ pub(super) fn widened_params(ast: &Ast) -> Vec<(String, String)> {
             continue;
         }
         for (p, o) in params.iter().zip(orig_params) {
-            if p.type_ann.as_deref() == Some("any") && o.type_ann.as_deref() != Some("any") {
+            if p.type_ann.as_deref() == Some(kw::ANY) && o.type_ann.as_deref() != Some(kw::ANY) {
                 out.push((name.to_string(), p.name.clone()));
             }
         }

@@ -3,6 +3,7 @@
 
 use super::magnitude::{Flow, MAX_COUNTER_STEP};
 use super::{Analysis, Scope, SlotKeyId, W, join, literal_is_f64};
+use crate::ast::type_ann::kw;
 use crate::ast::{BinOp, Expr, ExprId, UnaryOp};
 
 mod binop;
@@ -152,11 +153,11 @@ impl<'a> Analysis<'a> {
             // number` both ended at the loud "width analysis missed
             // this write".
             Expr::As { expr, ty_ann } => {
-                if ty_ann == "number"
+                if ty_ann == kw::NUMBER
                     && matches!(self.expr_types.get(expr), Some(crate::check::Type::Any))
                 {
                     W::F64
-                } else if matches!(ty_ann.as_str(), "any" | "unknown" | "object") {
+                } else if matches!(ty_ann.as_str(), kw::ANY | kw::UNKNOWN | "object") {
                     // The other direction, same reason. A value leaves
                     // the typed world here, and whatever of it reaches a
                     // number slot is materialized by a ToNumber whose
