@@ -68,7 +68,8 @@ tr build <file> -o <out>  # AOT: produce a native binary
                           #   --opt O0|O1|O2|O3 (default O3)
 tr check <file>           # typecheck only, exit non-zero on error
 tr parse <file>           # print the AST
-tr ssa <file>             # print the lowered SSA IR
+tr ssa <file>             # print the SSA IR of one lowering pass;
+                          #   build and run may lower again, so theirs can differ
 tr tokenize <file>        # print the token stream
 tr --version              # print version
 tr --help                 # show help
