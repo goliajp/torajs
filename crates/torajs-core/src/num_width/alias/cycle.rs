@@ -19,7 +19,7 @@ pub(super) fn cyclic_alias_names(ast: &Ast) -> HashSet<String> {
             fields,
         } = stmt
         {
-            if !type_params.is_empty() || (fields.len() == 1 && fields[0].0 == "__alias__") {
+            if !type_params.is_empty() || alias_target(fields).is_some() {
                 continue;
             }
             if !ast.class_parents.contains_key(name) {

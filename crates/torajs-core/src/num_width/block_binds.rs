@@ -24,6 +24,7 @@
 use super::captures::Body;
 use super::let_names;
 use super::{Analysis, Scope, SlotKey, SlotKeyData, SlotKeyId};
+use crate::ast::type_ann::kw;
 use crate::ast::{Ast, Expr, ExprId, Stmt};
 use crate::check::Type;
 use std::collections::{HashMap, HashSet};
@@ -56,7 +57,7 @@ pub(super) fn collect(
                         is_var: false,
                         ..
                     }) => match type_ann.as_deref().map(str::trim) {
-                        Some(a) => a == "number",
+                        Some(a) => a == kw::NUMBER,
                         None => expr_types.get(init) == Some(&Type::Number),
                     },
                     _ => false,

@@ -6,6 +6,7 @@
 //! in `container_lookup.rs`.
 
 use super::{Analysis, Scope};
+use crate::ast::type_ann::kw;
 use crate::ast::{Ast, Expr, ExprId};
 
 mod arg_params;
@@ -280,7 +281,7 @@ fn answers_undef_sentinel(name: &str) -> bool {
 pub(super) fn in_number_domain(ann: &Option<String>) -> bool {
     match ann.as_deref() {
         None => true,
-        Some(t) => t.trim_end_matches("[]") == "number",
+        Some(t) => t.trim_end_matches("[]") == kw::NUMBER,
     }
 }
 

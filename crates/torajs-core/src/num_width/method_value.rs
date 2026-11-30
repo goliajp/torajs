@@ -13,6 +13,7 @@
 
 use crate::ssa::id_hash::HashSet;
 
+use crate::ast::type_ann::kw;
 use crate::ast::{Expr, ExprId, Param, PropKey, Stmt};
 use crate::check::Type;
 use crate::ssa_lower_boxed_entry::DfltLit;
@@ -29,7 +30,10 @@ impl<'a> Analysis<'a> {
         };
         for p in params {
             if p.name != "__this"
-                && matches!(p.type_ann.as_deref(), None | Some("number" | "i64" | "f64"))
+                && matches!(
+                    p.type_ann.as_deref(),
+                    None | Some(kw::NUMBER | "i64" | "f64")
+                )
             {
                 self.seeds.push(self.keys.param(&fname, &p.name));
             }

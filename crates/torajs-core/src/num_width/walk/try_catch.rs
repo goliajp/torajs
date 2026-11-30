@@ -2,6 +2,7 @@
 
 use super::super::{Analysis, Scope};
 use crate::ast::Stmt;
+use crate::ast::type_ann::{array, kw};
 
 impl Analysis<'_> {
     pub(super) fn walk_try(&mut self, s: &Stmt, scope: &Scope) {
@@ -29,13 +30,13 @@ impl Analysis<'_> {
         // number out of the slot, so it stays out of that class.
         let array_ann = catch_type
             .as_deref()
-            .is_some_and(|t| t.trim().ends_with("[]"));
+            .is_some_and(|t| array::suffix_array_elem(t.trim()).is_some());
         if let Some(p) = catch_param
             && super::super::container_methods::in_number_domain(catch_type)
             && !array_ann
             && let Some(k) = self.resolve(p, scope)
         {
-            if catch_type.as_deref().map(str::trim) == Some("number") {
+            if catch_type.as_deref().map(str::trim) == Some(kw::NUMBER) {
                 self.add_constraint(k, super::super::magnitude::f64_flow());
             } else {
                 self.uf.union(&self.keys, self.keys.thrown(), k);

@@ -29,6 +29,8 @@
 //! not glue q's width back onto Ret(h) — the S5 one-way edge).
 
 use super::{Analysis, Scope, SlotKeyId};
+use crate::ast::type_ann::array;
+use crate::ast::type_ann::fnsig::{bare_fn_params, cls_as_bare_fn, is_bare_fn};
 use crate::ast::{Expr, ExprId, Stmt};
 
 /// The fn-type canonical spelling of an annotation, peeling the
@@ -52,10 +54,10 @@ pub(crate) fn fn_type_canon(ann: &str) -> Option<String> {
     {
         t = inner.trim();
     }
-    if t.starts_with("__fn(") {
+    if is_bare_fn(t) {
         Some(t.to_string())
     } else {
-        t.strip_prefix("__cls(").map(|rest| format!("__fn({rest}"))
+        cls_as_bare_fn(t)
     }
 }
 
@@ -70,7 +72,7 @@ pub(crate) fn fn_type_canon(ann: &str) -> Option<String> {
 /// for the `)` that closes `__fn(`, and no generic argument can hide
 /// one from it.
 pub(crate) fn split_fn_type(canon: &str) -> Option<(Vec<&str>, &str)> {
-    let rest = canon.strip_prefix("__fn(")?;
+    let rest = bare_fn_params(canon)?;
     let bytes = rest.as_bytes();
     let mut depth = 1i32;
     let mut close = None;
@@ -110,7 +112,7 @@ impl<'a> Analysis<'a> {
     pub(super) fn fnsig_ann_union(&mut self, key: SlotKeyId, ann: &str) {
         let mut spelling = ann.trim();
         let mut k = key;
-        while let Some(inner) = spelling.strip_suffix("[]") {
+        while let Some(inner) = array::suffix_array_elem(spelling) {
             spelling = inner.trim();
             k = self.keys.elem(k);
         }

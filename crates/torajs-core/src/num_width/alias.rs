@@ -30,6 +30,8 @@
 //! different widths).
 
 use super::{Analysis, SlotKeyId};
+use crate::ast::type_ann::alias::alias_target;
+use crate::ast::type_ann::{array, kw};
 use crate::ast::{Ast, Stmt};
 use crate::ssa::id_hash::{HashMap, HashSet};
 
@@ -108,7 +110,7 @@ pub(super) fn named_ref(ann: &str) -> Option<(&str, usize)> {
     let mut base: Option<&str> = None;
     for arm in ann.split('|') {
         let t = arm.trim();
-        if t == "null" || t == "undefined" {
+        if t == kw::NULL || t == kw::UNDEFINED {
             continue;
         }
         if base.is_some() {
@@ -124,7 +126,7 @@ pub(super) fn named_ref(ann: &str) -> Option<(&str, usize)> {
             .and_then(|r| r.strip_suffix(')'))
         {
             t = inner.trim();
-        } else if let Some(inner) = t.strip_suffix("[]") {
+        } else if let Some(inner) = array::suffix_array_elem(t) {
             t = inner.trim_end();
             depth += 1;
         } else {
@@ -244,7 +246,7 @@ impl<'a> Analysis<'a> {
         let Some((tp_names, fields, _)) = self.generic_decls.get(&key[..open_at]).cloned() else {
             return false;
         };
-        if fields.len() == 1 && fields[0].0 == "__alias__" {
+        if alias_target(&fields).is_some() {
             return false;
         }
         if self.nominal_aliases.contains(key) {

@@ -8,6 +8,7 @@
 
 use super::{Analysis, SlotKeyData, SlotKeyId};
 use crate::ast::PropKey;
+use crate::ast::type_ann::{array, kw, marker};
 use crate::ast::{Expr, ExprId, Stmt};
 use crate::ssa::id_hash::HashSet;
 
@@ -22,7 +23,7 @@ pub(super) enum AnyStore {
 
 /// `number`-domain spelling: `number` or absent (inference).
 pub(super) fn number_domain(ann: Option<&str>) -> bool {
-    matches!(ann, None | Some("number"))
+    matches!(ann, None | Some(kw::NUMBER))
 }
 
 impl<'a> Analysis<'a> {
@@ -35,7 +36,7 @@ impl<'a> Analysis<'a> {
     fn seed_number_faces(&mut self, key: SlotKeyId, ann: Option<&str>, seen: &mut HashSet<String>) {
         let Some(ann) = ann else { return };
         let ann = crate::ast::type_ann::nullish::strip_nullish(ann).trim();
-        if let Some(elem) = ann.strip_suffix("[]") {
+        if let Some(elem) = array::suffix_array_elem(ann) {
             let ek = self.keys.elem(key);
             self.mark_containerish(key);
             self.mark_containerish(ek);
@@ -115,7 +116,7 @@ impl Analysis<'_> {
         };
         let whole = || any(&e).then_some(AnyStore::Any);
         match self.ast.get_expr(e) {
-            Expr::As { expr, ty_ann } if ty_ann != "__nonnull__" && any(expr) => {
+            Expr::As { expr, ty_ann } if !marker::is_nonnull(ty_ann) && any(expr) => {
                 Some(AnyStore::Asserted(ty_ann.clone()))
             }
             Expr::As { expr, .. } | Expr::Sequence { right: expr, .. } => {

@@ -9,6 +9,7 @@
 //! a value of another kind; an element of an `any[]` may be of any kind.
 
 use super::kinds::{Kind, Kinds};
+use crate::ast::type_ann::kw;
 use crate::check::Type;
 
 /// One arm of a union of builtin types.
@@ -33,10 +34,10 @@ impl Arm {
 /// The kind of a scalar annotation arm: a builtin type or a literal type.
 pub(super) fn scalar_kind(arm: &str) -> Option<Kind> {
     Some(match arm {
-        "string" => Kind::String,
-        "number" => Kind::Number,
-        "boolean" | "true" | "false" => Kind::Boolean,
-        "bigint" | "symbol" => Kind::Other,
+        kw::STRING => Kind::String,
+        kw::NUMBER => Kind::Number,
+        kw::BOOLEAN | "true" | "false" => Kind::Boolean,
+        kw::BIGINT | kw::SYMBOL => Kind::Other,
         _ if arm.starts_with(['"', '\'', '`']) => Kind::String,
         // `1n` and `-1n` are bigints
         _ if arm.starts_with(|c: char| c == '-' || c.is_ascii_digit()) => {

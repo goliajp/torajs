@@ -11,6 +11,7 @@
 use super::super::container::canon_key_frozen;
 use super::super::{Analysis, Scope, SlotKeyData, SlotKeyId};
 use super::{STRUCT_NEST_CAP, holds_undefined_number, is_any_face, split_inst_args};
+use crate::ast::type_ann::{array, kw, marker};
 use crate::ast::{Expr, ExprId};
 use crate::ssa::id_hash::HashMap;
 
@@ -29,16 +30,11 @@ pub(super) enum NewFace {
 
 pub(super) fn new_face(ann: &str) -> Option<NewFace> {
     let t = crate::ast::type_ann::nullish::strip_nullish(ann.trim());
-    if let Some(inner) = t.strip_prefix("__dict(").and_then(|r| r.strip_suffix(')')) {
+    if let Some(inner) = marker::dict_body(t) {
         let args = split_inst_args(inner);
         return Some(NewFace::Dict(args.get(1)?.trim().to_string()));
     }
-    let generic = |head: &str| {
-        t.strip_prefix(head)
-            .and_then(|r| r.strip_prefix('<'))
-            .and_then(|r| r.strip_suffix('>'))
-            .map(str::trim)
-    };
+    let generic = |head: &str| array::generic_args(t, head).map(str::trim);
     if let Some(v) = ["Set", "ReadonlySet", "WeakSet"]
         .into_iter()
         .find_map(generic)
@@ -51,7 +47,7 @@ pub(super) fn new_face(ann: &str) -> Option<NewFace> {
     let v = generic("WeakMap")?;
     (split_inst_args(v)
         .get(1)
-        .is_none_or(|v| v.trim() != "number"))
+        .is_none_or(|v| v.trim() != kw::NUMBER))
     .then_some(NewFace::Whole)
 }
 
@@ -59,7 +55,10 @@ pub(super) fn new_face(ann: &str) -> Option<NewFace> {
 /// (`number`, `string[]`).
 fn scalar_face(v: &str) -> bool {
     let base = v.trim().trim_end_matches("[]");
-    matches!(base, "number" | "string" | "boolean" | "bigint" | "symbol")
+    matches!(
+        base,
+        kw::NUMBER | kw::STRING | kw::BOOLEAN | kw::BIGINT | kw::SYMBOL
+    )
 }
 
 /// The dictionary faces met during the walk, seeded once the alias
@@ -136,7 +135,7 @@ impl Analysis<'_> {
             return;
         }
         if !type_args.is_empty() {
-            let ann = format!("{class_name}<{}>", type_args.join("|"));
+            let ann = array::generic(class_name, type_args);
             let n_seeds = self.seeds.len();
             self.seed_any_face_on_path(dst, &ann, &mut Vec::new(), true, true);
             self.seeds.truncate(n_seeds);
