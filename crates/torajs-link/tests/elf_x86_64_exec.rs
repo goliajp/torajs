@@ -8,6 +8,10 @@
 //! TORAJS_X86_RUNTIME_DIR=target/x86_64-unknown-linux-musl/release \
 //!   cargo nextest run -p torajs-link --test elf_x86_64_exec --run-ignored all
 //! ```
+//!
+//! A test that needs Rust code beside the runtime compiles it with
+//! `rustc` against the std those archives were built with, from the
+//! directory's `deps/`.
 
 #![cfg(all(target_arch = "x86_64", target_os = "linux"))]
 
@@ -28,12 +32,16 @@ use torajs_x86::{
     push_r, ret, setcc8_r, xor32_rr,
 };
 
-/// The runtime archives in link search order: the order
-/// `runtime_staticlib_envs!` names them in.
-fn runtime_image() -> Vec<u8> {
-    let dir = PathBuf::from(
+fn runtime_dir() -> PathBuf {
+    PathBuf::from(
         std::env::var_os("TORAJS_X86_RUNTIME_DIR").expect("TORAJS_X86_RUNTIME_DIR is set"),
-    );
+    )
+}
+
+/// The runtime archives in link search order: the order
+/// `runtime_staticlib_envs!` names them in, then `extra`.
+fn runtime_image(extra: &[Vec<u8>]) -> Vec<u8> {
+    let dir = runtime_dir();
     let macro_src =
         PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../torajs-runtime-image/src/lib.rs");
     let src = std::fs::read_to_string(macro_src).unwrap();
@@ -47,7 +55,7 @@ fn runtime_image() -> Vec<u8> {
         })
         .collect();
     assert!(archives.len() > 30, "{} runtime archives", archives.len());
-    let refs: Vec<&[u8]> = archives.iter().map(Vec::as_slice).collect();
+    let refs: Vec<&[u8]> = archives.iter().chain(extra).map(Vec::as_slice).collect();
     build_elf_image(&refs).unwrap()
 }
 
@@ -78,6 +86,11 @@ fn main_fn(insns: &[(Insn, Option<&str>)]) -> CompiledFunction {
 
 /// `main` linked and run.
 fn run(main: CompiledFunction, tag: &str) -> Output {
+    run_with(main, tag, &[])
+}
+
+/// `main` linked with the runtime and the `extra` archives, and run.
+fn run_with(main: CompiledFunction, tag: &str, extra: &[Vec<u8>]) -> Output {
     let cfg = LinkConfig {
         format: Elf64 {
             machine: ElfMachine::X86_64,
@@ -91,7 +104,7 @@ fn run(main: CompiledFunction, tag: &str) -> Output {
         strip_member_symbols: false,
         elidable_sites: Vec::new(),
         guarded_stubs: Vec::new(),
-        image: runtime_image().into(),
+        image: runtime_image(extra).into(),
         strings: Vec::new(),
         data_globals: Vec::new(),
         vtable_globals: Vec::new(),
@@ -181,4 +194,137 @@ fn a_runtime_panic_reports_and_walks_the_frames_to_the_stack_top() {
     assert_eq!(out.status.code(), Some(1));
     let err = String::from_utf8_lossy(&out.stderr);
     assert!(err.starts_with("boom\nbacktrace:\n"), "{err}");
+}
+
+/// `src` compiled for the runtime's target against the runtime's own
+/// std, as a one-member archive. `tag` names the crate and its files, so
+/// tests running at once need distinct tags.
+fn rust_archive(src: &str, tag: &str) -> Vec<u8> {
+    let tmp = PathBuf::from(env!("CARGO_TARGET_TMPDIR"));
+    let src_path = tmp.join(format!("{tag}.rs"));
+    let obj = tmp.join(format!("{tag}.o"));
+    std::fs::write(&src_path, src).unwrap();
+    // the flags release-build.sh gives the x86-64 musl runtime; an empty
+    // sysroot makes the deps directory's std the only one
+    let sysroot = tmp.join("empty-sysroot");
+    std::fs::create_dir_all(&sysroot).unwrap();
+    let out = Command::new("rustc")
+        .args(["--edition", "2024", "--crate-type", "lib", "--emit", "obj"])
+        .args(["--target", "x86_64-unknown-linux-musl", "--crate-name", tag])
+        .args([
+            "-C",
+            "opt-level=3",
+            "-C",
+            "panic=abort",
+            "-C",
+            "codegen-units=1",
+        ])
+        .args(["-C", "force-frame-pointers=yes"])
+        .args([
+            "-Z",
+            "tls-model=local-exec",
+            "-Z",
+            "relax-elf-relocations=yes",
+        ])
+        .arg("--sysroot")
+        .arg(&sysroot)
+        .arg("-L")
+        .arg(runtime_dir().join("deps"))
+        .arg("-o")
+        .arg(&obj)
+        .arg(&src_path)
+        .output()
+        .unwrap();
+    assert!(
+        out.status.success(),
+        "rustc: {}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let data = std::fs::read(&obj).unwrap();
+    let mut ar = b"!<arch>\n".to_vec();
+    let header = format!(
+        "{:<16}{:<12}{:<6}{:<6}{:<8}{:<10}`\n",
+        "probe.o/",
+        0,
+        0,
+        0,
+        644,
+        data.len()
+    );
+    ar.extend_from_slice(header.as_bytes());
+    ar.extend_from_slice(&data);
+    if data.len() % 2 == 1 {
+        ar.push(b'\n');
+    }
+    ar
+}
+
+/// Two `thread_local!` values whose drops print, then `body`, then the
+/// thread's exit destructors when `entry` is passed non-zero, then
+/// `after`.
+const TLS_DROP_PROBE: &str = r#"
+unsafe extern "C" {
+    fn write(fd: i32, buf: *const u8, n: usize) -> isize;
+    fn __torajs_thread_exit_dtors();
+}
+
+fn say(s: &[u8]) {
+    unsafe { write(1, s.as_ptr(), s.len()) };
+}
+
+struct P(&'static [u8]);
+
+impl Drop for P {
+    fn drop(&mut self) {
+        say(self.0);
+    }
+}
+
+thread_local! {
+    static A: P = const { P(b"drop A\n") };
+    static B: P = const { P(b"drop B\n") };
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn tls_drop_probe(exit_dtors: i32) -> i32 {
+    A.with(|_| ());
+    B.with(|_| ());
+    say(b"body\n");
+    if exit_dtors != 0 {
+        unsafe { __torajs_thread_exit_dtors() };
+    }
+    say(b"after\n");
+    0
+}
+"#;
+
+/// The probe's stdout, its exit destructors run or not.
+fn tls_drop_probe(exit_dtors: bool) -> (i32, Vec<u8>) {
+    let tag = if exit_dtors { "tls_drop" } else { "tls_nodrop" };
+    let probe = rust_archive(TLS_DROP_PROBE, tag);
+    // push rbx; mov edi, exit_dtors; call tls_drop_probe; pop rbx; ret
+    let main = main_fn(&[
+        (push_r(Gpr::Rbx), None),
+        (mov32_ri(Gpr::Rdi, u32::from(exit_dtors)), None),
+        (call_rel32(), Some("tls_drop_probe")),
+        (pop_r(Gpr::Rbx), None),
+        (ret(), None),
+    ]);
+    status_stdout(run_with(main, tag, &[probe]))
+}
+
+#[test]
+#[ignore = "needs TORAJS_X86_RUNTIME_DIR"]
+fn a_threads_exit_runs_its_thread_local_drops_last_registered_first() {
+    assert_eq!(
+        tls_drop_probe(true),
+        (0, b"body\ndrop B\ndrop A\nafter\n".to_vec())
+    );
+}
+
+#[test]
+#[ignore = "needs TORAJS_X86_RUNTIME_DIR"]
+fn without_a_threads_exit_no_thread_local_drop_runs() {
+    // the process exit runs none
+    assert_eq!(tls_drop_probe(false), (0, b"body\nafter\n".to_vec()));
 }
