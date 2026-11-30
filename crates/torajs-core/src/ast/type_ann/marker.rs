@@ -52,9 +52,20 @@ pub(crate) fn is_union(a: &str) -> bool {
     a.starts_with("__union(")
 }
 
+/// The member text of `__union(a|b)`, still joined by `|`; no trimming
+/// and no bracket-depth check.
+pub(crate) fn union_body(a: &str) -> Option<&str> {
+    a.strip_prefix("__union(")?.strip_suffix(')')
+}
+
 /// `__dict(key|value)`: a dictionary type.
 pub(crate) fn dict(key: &str, value: &str) -> String {
     format!("__dict({key}|{value})")
+}
+
+/// The `key|value` text of `__dict(key|value)`; no trimming.
+pub(crate) fn dict_body(a: &str) -> Option<&str> {
+    a.strip_prefix("__dict(")?.strip_suffix(')')
 }
 
 /// `__typeof(path)`: a type query over the entity name `path`.
@@ -141,6 +152,14 @@ mod tests {
         assert_eq!(env_caps("__env()"), Some(""));
         assert_eq!(env_caps(" __env()"), None);
         assert_eq!(env_caps("__env(a"), None);
+        assert_eq!(union_body("__union(number|string)"), Some("number|string"));
+        assert_eq!(union_body("__union(number|string"), None);
+        assert_eq!(union_body(" __union(number)"), None);
+        assert_eq!(union_body("__union(a)|b)"), Some("a)|b"));
+        assert_eq!(dict_body(&dict("string", "number")), Some("string|number"));
+        assert_eq!(dict_body("__dict(string|number"), None);
+        assert_eq!(dict_body(" __dict(string|number)"), None);
+        assert_eq!(dict_body("__dict(a)|b)"), Some("a)|b"));
     }
 
     #[test]

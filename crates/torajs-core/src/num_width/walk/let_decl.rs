@@ -3,6 +3,8 @@
 use super::super::json_seed::AnyStore;
 use super::super::{Analysis, Scope, SlotKeyId};
 use crate::ast::ExprId;
+use crate::ast::type_ann::alias::alias_target;
+use crate::ast::type_ann::{array, kw};
 
 impl Analysis<'_> {
     /// What a binding declaration contributes: the slot's own width
@@ -62,7 +64,7 @@ impl Analysis<'_> {
     /// every array field below it when it holds an object, at any depth.
     fn escape_cells(&mut self, key: SlotKeyId, ann: &str, seen: &mut Vec<String>) {
         let ann = crate::ast::type_ann::nullish::strip_nullish(ann).trim();
-        if ann.ends_with("[]")
+        if array::suffix_array_elem(ann).is_some()
             || super::super::alias::named_ref(ann).is_some_and(|(_, depth)| depth > 0)
         {
             self.escape_only_seeds.push(key);
@@ -92,7 +94,7 @@ impl Analysis<'_> {
     pub(super) fn typed_catch_seed(&mut self, p: &str, ann: &str, scope: &Scope) {
         let ann = crate::ast::type_ann::nullish::strip_nullish(ann).trim();
         let face = self.respelled(ann).unwrap_or_else(|| ann.to_string());
-        if face.ends_with("[]")
+        if array::suffix_array_elem(&face).is_some()
             && let Some(k) = self.resolve(p, scope)
         {
             self.escape_only_seeds.push(k);
@@ -104,9 +106,9 @@ impl Analysis<'_> {
     /// `ReadonlyArray<T>` as `T[]`, a bare type alias (`type Nums =
     /// number[]`) as the type it names.
     fn respelled(&self, ann: &str) -> Option<String> {
-        let generic = ["Array<", "ReadonlyArray<"]
+        let generic = ["Array", "ReadonlyArray"]
             .into_iter()
-            .find_map(|head| ann.strip_prefix(head)?.strip_suffix('>'));
+            .find_map(|head| array::generic_args(ann, head));
         if let Some(elem) = generic {
             return Some(format!("{}[]", elem.trim()));
         }
@@ -117,7 +119,7 @@ impl Analysis<'_> {
         if !bare
             || matches!(
                 ann,
-                "number" | "string" | "boolean" | "bigint" | "any" | "unknown"
+                kw::NUMBER | kw::STRING | kw::BOOLEAN | kw::BIGINT | kw::ANY | kw::UNKNOWN
             )
         {
             return None;
@@ -127,10 +129,7 @@ impl Analysis<'_> {
                 name,
                 type_params,
                 fields,
-            } if name == ann && type_params.is_empty() => match &fields[..] {
-                [(k, aliased)] if k.as_str() == Some("__alias__") => Some(aliased.clone()),
-                _ => None,
-            },
+            } if name == ann && type_params.is_empty() => alias_target(fields).map(str::to_string),
             _ => None,
         })
     }
@@ -154,7 +153,7 @@ impl Analysis<'_> {
         // `e as any` names no face: a store into an existing binding
         // takes the binding's own, a declaration none
         let store = match self.any_store(value) {
-            Some(AnyStore::Asserted(a)) if !decl && matches!(a.trim(), "any" | "unknown") => {
+            Some(AnyStore::Asserted(a)) if !decl && kw::is_any_or_unknown(a.trim()) => {
                 Some(AnyStore::Any)
             }
             s => s,

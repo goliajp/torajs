@@ -49,6 +49,12 @@ pub(crate) fn is_cls(a: &str) -> bool {
     a.starts_with("__cls(")
 }
 
+/// `__cls(..)` respelled with the bare-pointer marker `__fn(..)`; None
+/// for anything not opening with `__cls(`, a nullish wrapper included.
+pub(crate) fn cls_as_bare_fn(a: &str) -> Option<String> {
+    a.strip_prefix("__cls(").map(|rest| format!("__fn({rest}"))
+}
+
 /// Does `a` open with the method fn marker `__mth(`? A nullish wrapper
 /// is not looked through.
 pub(crate) fn is_mth(a: &str) -> bool {
@@ -145,6 +151,13 @@ mod tests {
         assert_eq!(bare_fn_params("__fn(a|b)->(c)"), Some("a|b)->(c)"));
         assert_eq!(bare_fn_params("__cls()->(c)"), None);
         assert_eq!(bare_fn_params(" __fn()->(c)"), None);
+        assert_eq!(
+            cls_as_bare_fn("__cls(number)->(any)").as_deref(),
+            Some("__fn(number)->(any)")
+        );
+        assert_eq!(cls_as_bare_fn("__fn(number)->(any)"), None);
+        assert_eq!(cls_as_bare_fn(" __cls()->(any)"), None);
+        assert_eq!(cls_as_bare_fn("__null(__cls()->(any))"), None);
     }
 
     #[test]

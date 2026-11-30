@@ -4,6 +4,7 @@
 use super::super::builtins::{self, Arm, scalar_kind};
 use super::super::kinds::{Kind, Kinds};
 use super::{DEPTH, Receiver};
+use crate::ast::type_ann::{array, kw, marker};
 use crate::check::Type;
 use crate::num_width::Analysis;
 use crate::num_width::hidden_any::Graph;
@@ -14,8 +15,8 @@ impl Graph<'_> {
         // a parameter's annotation spells a union `__union(A|B)` and an
         // optional type `__undef(A)` (or another nullish marker)
         let mut ann = ann.trim();
-        while let Some(inner) = crate::ast::type_ann::nullish::nullish_inner(ann)
-            .or_else(|| ann.strip_prefix("__union(")?.strip_suffix(')'))
+        while let Some(inner) =
+            crate::ast::type_ann::nullish::nullish_inner(ann).or_else(|| marker::union_body(ann))
         {
             ann = inner.trim();
         }
@@ -29,10 +30,10 @@ impl Graph<'_> {
         }
         let (mut classes, mut builtins) = (Vec::new(), Vec::new());
         for arm in ann.split('|').map(str::trim) {
-            if matches!(arm, "null" | "undefined") {
+            if matches!(arm, kw::NULL | kw::UNDEFINED) {
                 continue;
             }
-            if let Some(el) = arm.strip_suffix("[]") {
+            if let Some(el) = array::suffix_array_elem(arm) {
                 builtins.push(Arm::Array(self.elements(a, el.trim(), depth)));
             } else if let Some(k) = scalar_kind(arm) {
                 builtins.push(Arm::Scalar(k));
@@ -68,7 +69,10 @@ impl Graph<'_> {
         if let Some(k) = scalar_kind(el) {
             return Kinds::one(k);
         }
-        if el.ends_with("[]") || a.ast.class_parents.contains_key(el) || l.structs.contains(el) {
+        if array::suffix_array_elem(el).is_some()
+            || a.ast.class_parents.contains_key(el)
+            || l.structs.contains(el)
+        {
             return Kinds::one(Kind::Other);
         }
         match l.aliases.get(el) {

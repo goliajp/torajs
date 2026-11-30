@@ -2,6 +2,8 @@
 
 use crate::ssa::id_hash::{HashMap, HashSet};
 
+use crate::ast::type_ann::alias::alias_target;
+use crate::ast::type_ann::kw;
 use crate::ast::{Expr, ExprId, Stmt};
 use crate::check::Type;
 use crate::num_width::Analysis;
@@ -91,16 +93,16 @@ impl Lookups {
                 fields: fs,
                 type_params,
             } => {
-                match fs.as_slice() {
-                    [(k, ann)] if k.lossy() == "__alias__" => {
+                match alias_target(fs) {
+                    Some(ann) => {
                         if type_params.is_empty() {
-                            aliases.insert(name.clone(), ann.clone());
+                            aliases.insert(name.clone(), ann.to_string());
                         }
                     }
-                    _ if type_params.is_empty() => {
+                    None if type_params.is_empty() => {
                         structs.insert(name.clone());
                     }
-                    _ => {}
+                    None => {}
                 }
                 for (k, ann) in fs {
                     fields.insert((name.clone(), k.lossy().into_owned()), ann.clone());
@@ -191,14 +193,14 @@ impl Lookups {
 /// `boolean`).
 pub(super) fn scalar(ann: &str) -> Option<Type> {
     match ann.trim() {
-        "number" => Some(Type::Number),
-        "string" => Some(Type::String),
-        "boolean" => Some(Type::Boolean),
+        kw::NUMBER => Some(Type::Number),
+        kw::STRING => Some(Type::String),
+        kw::BOOLEAN => Some(Type::Boolean),
         _ => None,
     }
 }
 
 /// An annotation that leaves the kind of the value open.
 pub(super) fn open_ann(ann: &str) -> bool {
-    matches!(ann.trim(), "any" | "unknown" | "object")
+    matches!(ann.trim(), kw::ANY | kw::UNKNOWN | "object")
 }

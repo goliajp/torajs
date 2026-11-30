@@ -23,6 +23,8 @@ use crate::ssa::id_hash::HashMap;
 
 use super::alias::named_ref;
 use super::{Analysis, Scope, SlotKeyId};
+use crate::ast::type_ann::alias::alias_target;
+use crate::ast::type_ann::{array, kw, marker};
 use crate::ast::{Ast, Expr, ExprId, PropKey, Stmt};
 
 mod sinks;
@@ -192,11 +194,9 @@ impl<'a> Analysis<'a> {
             return;
         }
         path.push(base.to_string());
-        match fields.as_slice() {
-            [(f, target)] if f.lossy() == "__alias__" => {
-                self.seed_any_face_on_path(k, target, path, field, holders)
-            }
-            _ => self.seed_field_faces(k, &fields, path, holders),
+        match alias_target(&fields) {
+            Some(target) => self.seed_any_face_on_path(k, target, path, field, holders),
+            None => self.seed_field_faces(k, &fields, path, holders),
         }
         path.pop();
     }
@@ -307,7 +307,8 @@ impl<'a> Analysis<'a> {
 /// to spell NaN — an I64 one truncated `x * 2` on an absent `x` to 0.
 /// Seeding the slot F64 sends that through the fixpoint.
 fn holds_undefined_number(ann: &str) -> bool {
-    crate::ast::type_ann::nullish::nullish_inner(ann).is_some_and(|inner| inner.trim() == "number")
+    crate::ast::type_ann::nullish::nullish_inner(ann)
+        .is_some_and(|inner| inner.trim() == kw::NUMBER)
 }
 
 /// The members of a union face `__union(A|B)`, under an optional
@@ -325,7 +326,7 @@ fn union_elem_depth(ann: &str) -> Option<usize> {
     loop {
         if let Some(inner) = crate::ast::type_ann::nullish::nullish_inner(t) {
             t = inner.trim();
-        } else if let Some(inner) = t.strip_suffix("[]") {
+        } else if let Some(inner) = array::suffix_array_elem(t) {
             t = inner.trim_end();
             depth += 1;
         } else {
@@ -338,7 +339,7 @@ fn union_elem_depth(ann: &str) -> Option<usize> {
 /// The text inside `__union( .. )` when that marker's parenthesis is
 /// the one closing `t`.
 fn union_inner(t: &str) -> Option<&str> {
-    let inner = t.strip_prefix("__union(")?.strip_suffix(')')?;
+    let inner = marker::union_body(t)?;
     let mut d: i32 = 0;
     for b in inner.bytes() {
         match b {
@@ -356,7 +357,7 @@ fn union_inner(t: &str) -> Option<&str> {
 }
 
 fn is_any_face(base: &str) -> bool {
-    matches!(base, "any" | "unknown" | "object")
+    matches!(base, kw::ANY | kw::UNKNOWN | "object")
 }
 
 /// A generic instantiation's argument list (`number|Pair<a|b>`), split
@@ -389,11 +390,11 @@ pub(super) fn split_inst_args(inner: &str) -> Vec<&str> {
 /// (`ssa_lower_map_num_lane`) must not claim the Map.
 fn map_value_escapes(ann: &str) -> bool {
     let t = crate::ast::type_ann::nullish::strip_nullish(ann.trim());
-    let Some(args) = t.strip_prefix("Map<").and_then(|r| r.strip_suffix('>')) else {
+    let Some(args) = array::generic_args(t, "Map") else {
         return false;
     };
     match crate::ast::type_ann::scan::split_top_pipe(args).as_slice() {
-        [_, v] => v.trim() != "number",
+        [_, v] => v.trim() != kw::NUMBER,
         _ => true,
     }
 }
