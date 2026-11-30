@@ -28,6 +28,7 @@ pub(crate) mod doc_types;
 mod fixpoint;
 mod hidden_any;
 pub(crate) mod shadowed_reads;
+mod twin_asks;
 mod view_writes;
 mod warnings;
 
@@ -162,11 +163,14 @@ fn check_round(
     let before_mono = c.errors.len();
     let mut mono = crate::check_monomorph::monomorphize_and_check(&mut c, ast);
     (mono.mono_ast.recompile_requests).extend(std::mem::take(&mut c.recompile_requests));
+    // a check asking for a generator twin is the round's answer: the
+    // program the rechecks below would read is never built
+    let twin_asked = twin_asks::asks_new_twin(ast, &mono.mono_ast);
     // the census over the mono program sees the specializations' writes,
     // which no run over the generic program did: a read that would
     // answer otherwise under them asks for a round seeded with them
     let found = &mono.mono_ast.accessor_field_names.shadowed.found;
-    if c.shadowed_reads.would_retype(found, &ast.class_parents) {
+    if !twin_asked && c.shadowed_reads.would_retype(found, &ast.class_parents) {
         let mut seed = std::mem::take(&mut c.shadowed_reads).names;
         seed.extend(found.clone());
         return check_round(ast, hidden, &seed, then_open);
@@ -175,8 +179,9 @@ fn check_round(
     // generic program typed: an await one of them types as its object
     // under a cast the proof does not clear asks for a round with the
     // proof open
-    if c.proto_shadow
-        .needs_typed_then_run(&mono.mono_ast, &c.expr_types)
+    if !twin_asked
+        && c.proto_shadow
+            .needs_typed_then_run(&mono.mono_ast, &c.expr_types)
     {
         return check_round(ast, hidden, shadowed, true);
     }

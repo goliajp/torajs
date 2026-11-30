@@ -155,7 +155,10 @@ for (const v of outer(3)) console.log(v);
     let s = settle(&src);
     assert_eq!(s.rounds(), 3, "{:?}", s.asked);
     assert!(s.class_asks().is_empty(), "{:?}", s.asked);
-    assert!(s.asked[0].contains("__Gen%h.xs=any"), "{:?}", s.asked);
+    // the round asking for the twin asks for nothing else: the original
+    // class is asked about alongside the twin, once the twin is cut
+    assert_eq!(s.asked[0], BTreeSet::from(["h".to_string()]));
+    assert!(s.asked[1].contains("__Gen%h.xs=any"), "{:?}", s.asked);
     assert!(
         s.asked[1].contains("__Gen%__genany_h.xs=any"),
         "{:?}",

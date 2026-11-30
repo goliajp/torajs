@@ -103,6 +103,10 @@ fn settle_with(
     let mut objects = object_asks::ObjectAsks::of(ast);
     loop {
         let cur = round.as_ref().unwrap_or(first);
+        // a round asking for a generator twin is compiled again with it
+        if super::twin_asks::asks_new_twin(ast, &cur.0.5.mono_ast) {
+            return Ok((round, needs(ast, retypable.as_ref(), &rets)));
+        }
         let (hidden, laid) = (&cur.0.5.widths.hidden_any, Some(elem_widen::Laid::of(cur)));
         let before = rets.len();
         let writes = any_writes(ast, &cur.0.1);
