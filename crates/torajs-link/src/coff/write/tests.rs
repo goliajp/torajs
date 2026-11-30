@@ -131,7 +131,7 @@ fn headers_describe_a_relocatable_console_image() {
         (0x1000, 0x1000)
     );
     assert_eq!((opt.size_of_headers, opt.size_of_image), (0x400, 0x9000));
-    assert_eq!(opt.size_of_stack_reserve, 8 << 20);
+    assert_eq!(opt.size_of_stack_reserve, 16 << 20);
     assert_eq!(opt.subsystem, IMAGE_SUBSYSTEM_WINDOWS_CUI);
     assert_eq!(
         opt.dll_characteristics,

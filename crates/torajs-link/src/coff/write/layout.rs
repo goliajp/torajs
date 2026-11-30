@@ -18,9 +18,9 @@ pub const IMAGE_BASE: u64 = 0x1_4000_0000;
 pub const SECTION_ALIGNMENT: u32 = 0x1000;
 /// Section bytes start on sectors in the file.
 pub const FILE_ALIGNMENT: u32 = 0x200;
-/// The main thread's stack: the runtime sizes its recursion guard to
-/// the 8 MiB a Linux or macOS main thread has.
-pub const STACK_RESERVE: u64 = 8 << 20;
+/// The main thread's stack: twice the 8 MiB a Linux or macOS main
+/// thread has, since a Win64 frame is about 1.5 times its SysV one.
+pub const STACK_RESERVE: u64 = 16 << 20;
 /// The section holding the import and TLS tables the link writes.
 pub const TABLES_SECTION: &str = ".idata";
 /// The section holding the base relocations.
