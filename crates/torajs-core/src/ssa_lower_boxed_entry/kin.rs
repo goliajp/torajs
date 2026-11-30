@@ -115,6 +115,14 @@ impl<'a> Kins<'a> {
     /// `test` of a slot of type `ty` annotated `ann`: when the
     /// annotation names a declared class whose layout is the slot's,
     /// the test asks for that class's tag and its class list.
+    ///
+    /// Any other struct-shaped slot gets the empty list, which admits
+    /// only a cell of the slot's own layout tag. A cell of another
+    /// layout matches it only row by row, one coarse type per field:
+    /// a nested object's shape, an array field's elements and a
+    /// function field's signature go unchecked, so the typed body
+    /// would read fields that are not there. Such a call is the
+    /// twin's.
     fn slot(
         &mut self,
         strings: &mut Vec<StringLiteral>,
@@ -123,21 +131,9 @@ impl<'a> Kins<'a> {
         ann: Option<&str>,
     ) -> SlotTest {
         let Some(fit) = test.fit else { return test };
-        let Some(name) = ann.and_then(|a| ann_class(a, fit.depth, &self.type_aliases)) else {
-            return test;
-        };
-        let elem = (0..fit.depth).fold(ty, |t, _| match t {
-            Type::Arr(a) => self.arr_layouts[a.0 as usize],
-            t => t,
-        });
-        let (Some(&tag), Some(&decl)) = (self.class_name_to_tag.get(name), self.aliases.get(name))
-        else {
-            return test;
-        };
-        let tags = descendant_tags(self.class_parents, self.class_name_to_tag, name);
-        if decl != elem || tags.is_empty() {
-            return test;
-        }
+        let (tag, tags) = self
+            .class_kin(fit, ty, ann)
+            .unwrap_or((fit.tag, Vec::new()));
         let pool = self.pool;
         let kin = *self.interned.entry(tags).or_insert_with_key(|tags| {
             strings.push(StringLiteral::from_latin1_bytes(encode(tags)));
@@ -153,6 +149,19 @@ impl<'a> Kins<'a> {
             }),
             ..test
         }
+    }
+
+    /// The tag and class list of a slot whose annotation names a
+    /// declared class with the slot's layout.
+    fn class_kin(&self, fit: FitTag, ty: Type, ann: Option<&str>) -> Option<(u32, Vec<u32>)> {
+        let name = ann_class(ann?, fit.depth, &self.type_aliases)?;
+        let elem = (0..fit.depth).fold(ty, |t, _| match t {
+            Type::Arr(a) => self.arr_layouts[a.0 as usize],
+            t => t,
+        });
+        let (&tag, &decl) = (self.class_name_to_tag.get(name)?, self.aliases.get(name)?);
+        let tags = descendant_tags(self.class_parents, self.class_name_to_tag, name);
+        (decl == elem && !tags.is_empty()).then_some((tag, tags))
     }
 }
 

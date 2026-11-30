@@ -25,8 +25,9 @@ use crate::nanbox::{AnyValue, as_void_ptr, is_cell};
 /// (§13.3.2.1 reads `p.m` off the cell's own prototype chain). `kin`
 /// then lists the tags such a cell may wear: a u32 count, then the
 /// tags of the slot class, its subclasses and their generic rows
-/// (unaligned rodata). A null `kin` is an interface or object-literal
-/// slot, which any cell with the fields fits.
+/// (unaligned rodata). The boxed adapter hands an interface or
+/// object-literal slot the empty list, which admits only a cell of
+/// `class_tag` itself; a null `kin` admits any cell with the fields.
 ///
 /// # Safety
 /// `av`, when a cell, points at a live heap cell; `kin` is null or a
