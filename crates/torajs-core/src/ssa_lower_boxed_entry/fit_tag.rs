@@ -10,7 +10,8 @@ pub(crate) struct FitTag {
     pub(crate) tag: u32,
     pub(crate) depth: u32,
     /// The rodata list of class tags a slot typed by a class admits
-    /// (`kin`); `None` for an interface or object-literal slot.
+    /// (`kin`); the adapter gives every other struct-shaped slot the
+    /// empty list, `None` only until it does.
     pub(crate) kin: Option<ssa::StringId>,
 }
 

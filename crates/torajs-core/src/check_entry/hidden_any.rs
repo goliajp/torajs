@@ -111,10 +111,7 @@ fn settle_with(
         let before = rets.len();
         let writes = any_writes(ast, &cur.0.1);
         let (found, objects_grew) = objects.extend(ast, cur, &writes, &mut fields);
-        if !found.is_empty() {
-            let (ok, _) = retypable.get_or_insert_with(|| retypable_returns(ast, allow));
-            rets.extend(found.into_iter().filter(|f| ok.contains(f)));
-        }
+        ask_returns(ast, found, &mut retypable, allow, &mut rets);
         let grew = (rets.len() > before)
             | objects_grew
             | promise_rets::extend(ast, &cur.0.1, &mut promise_rets)
@@ -131,14 +128,41 @@ fn settle_with(
         retype_any(&mut r.stmts, &inits);
         retype_returns_any(&mut r.stmts, &rets);
         objects.retype(ast, r, (&cur.0.1, &cur.0.5.mono_ast));
-        promise_rets::retype(&mut r.stmts, &promise_rets);
-        executor_any::retype(r, &executors);
-        spell_fields_any(r, &fields);
-        reinfer::reinfer_returns(ast, r);
+        retype_values(ast, r, &promise_rets, &executors, &fields);
         round = Some(elem_widen::check_widened(
             ast, r, &args, &mut elems, stores,
         )?);
     }
+}
+
+/// Add the functions of `found` the slot flow lets retype to `rets`,
+/// working the retypable set out the first time one is found.
+fn ask_returns(
+    ast: &Ast,
+    found: Vec<String>,
+    retypable: &mut Option<(HashSet<String>, SlotFlow)>,
+    allow: &dyn Fn(&Guarded) -> bool,
+    rets: &mut HashSet<String>,
+) {
+    if !found.is_empty() {
+        let (ok, _) = retypable.get_or_insert_with(|| retypable_returns(ast, allow));
+        rets.extend(found.into_iter().filter(|f| ok.contains(f)));
+    }
+}
+
+/// Retype in `r` the promise returns, the executor calls and the field
+/// values a round asked for, then infer the returns over `r` again.
+fn retype_values(
+    ast: &Ast,
+    r: &mut Ast,
+    promise_rets: &HashSet<String>,
+    executors: &HashSet<ExprId>,
+    fields: &HashSet<ExprId>,
+) {
+    promise_rets::retype(&mut r.stmts, promise_rets);
+    executor_any::retype(r, executors);
+    spell_fields_any(r, fields);
+    reinfer::reinfer_returns(ast, r);
 }
 
 /// The census entries the functions `rets` retyped reach, through
