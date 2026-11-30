@@ -178,9 +178,9 @@ fn stack_ptr() -> usize {
 /// releases on the main thread, whose stack the kernel sizes from
 /// the stack limit and whose top the frame chain ends at. Both are
 /// read without a libSystem import: every import is a bind that
-/// every artifact pays for at launch. Where the frame chain cannot be
-/// walked, or the limit cannot be read, the floor is zero and nothing
-/// is deferred.
+/// every artifact pays for at launch; on Windows both are the thread's
+/// stack limits. Where the top cannot be found, or the limit cannot be
+/// read, the floor is zero and nothing is deferred.
 fn compute_floor() -> usize {
     let Some(top) = torajs_syscall::outermost_frame() else {
         return 0;
@@ -358,7 +358,7 @@ mod tests {
         assert_eq!(S.len.load(Relaxed), 0);
     }
 
-    // where no chain is walked the floor is zero, outside any stack
+    // where no stack top is found the floor is zero, outside any stack
     #[test]
     fn floor_lies_inside_the_stack() {
         let lim = compute_floor();
