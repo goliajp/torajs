@@ -12,7 +12,7 @@ use crate::check_type_of_call::any_widen::{
     hidden_any_into_scalar_param,
 };
 use crate::check_type_of_call::fn_face::{box_census_arg, fn_face_into_fn_param, held_face};
-use by_rule::{callback_admitted, reordered_into_class_param};
+use by_rule::{callback_admitted, fn_array_into_fn_array_param, reordered_into_class_param};
 
 mod by_rule;
 
@@ -292,27 +292,4 @@ fn fn_value_admit(
     param_ty: &Type,
 ) -> bool {
     !is_class_method && admit(checker, ast, eid, callee, i, arg_ty, param_ty).is_some()
-}
-
-/// An array of one function type into a parameter typed an array of
-/// another that a binding would take (`useG(fs)`): one array under both
-/// element types (`check::face_slots::record_array_flow`). The element
-/// faces pair as a callback argument's do, so a value-returning
-/// function fits a `=> void` element: a call through an element of
-/// another face rides the boxed entry.
-fn fn_array_into_fn_array_param(checker: &Checker, param_ty: &Type, arg_ty: &Type) -> bool {
-    let tables = (
-        &checker.class_structs,
-        &checker.aliases,
-        &checker.generic_alias_decls,
-    );
-    let (Type::Array(p), Type::Array(a)) = (param_ty, arg_ty) else {
-        return false;
-    };
-    crate::check::face_slots::fn_arrays(param_ty, arg_ty)
-        && (crate::check_assignable::is_assignable_to_resolved(
-            param_ty, arg_ty, tables.0, tables.1, tables.2,
-        ) || crate::check_type_of_call_callback_subtype::matches_resolved(
-            p, a, tables.0, tables.1, tables.2,
-        ))
 }
