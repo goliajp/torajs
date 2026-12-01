@@ -55,7 +55,10 @@ pub(super) fn admit(
     arg_ty: &Type,
     param_ty: &Type,
 ) -> Option<Route> {
-    if !matches!(arg_ty, Type::Any) || !tested_slot(param_ty) {
+    // a promise of `any` into a `Promise<T>` slot is the same question
+    let promise_any = matches!(arg_ty, Type::Promise(t) if matches!(**t, Type::Any));
+    let arg_in = matches!(arg_ty, Type::Any) || promise_any && matches!(param_ty, Type::Promise(_));
+    if !arg_in || !tested_slot(param_ty) {
         return None;
     }
     let Expr::Ident(n) = ast.get_expr(callee) else {
@@ -66,7 +69,11 @@ pub(super) fn admit(
     let face = match checker.callee_at(ast, n) {
         Callee::ConstOf(f) => {
             if let Some(target) = super::any_widen::clonable_decl(checker, ast, &f, i) {
-                super::any_widen::record_widen_site(checker, eid, &target, i, WidenTarget::Scalar);
+                let widen = match promise_any {
+                    true => WidenTarget::Promise,
+                    false => WidenTarget::Scalar,
+                };
+                super::any_widen::record_widen_site(checker, eid, &target, i, widen);
                 return Some(Route::Clone);
             }
             binding_face(checker, n)?
@@ -81,20 +88,24 @@ pub(super) fn admit(
 
 /// A parameter type whose slot the boxed entry's adapter tests before
 /// the typed body takes the argument (`ssa_lower_boxed_entry::probe`),
-/// or hands to the twin outright (a fn-typed slot). A `boolean` or
+/// or hands to the twin outright (a fn-typed slot, a `Promise<T>` slot
+/// whose settled value no test at the call can prove). A `boolean` or
 /// `bigint` slot keeps the caller's conversion.
 fn tested_slot(t: &Type) -> bool {
-    matches!(
-        t,
-        Type::Function(..)
-            | Type::ClassRef(_)
-            | Type::Struct(_)
-            | Type::Map(..)
-            | Type::Set
-            | Type::Array(_)
-            | Type::String
-            | Type::Number
-    )
+    match t {
+        Type::Promise(inner) => crate::check_type_of_call_promise_then::typed_lane(inner),
+        _ => matches!(
+            t,
+            Type::Function(..)
+                | Type::ClassRef(_)
+                | Type::Struct(_)
+                | Type::Map(..)
+                | Type::Set
+                | Type::Array(_)
+                | Type::String
+                | Type::Number
+        ),
+    }
 }
 
 /// The parameter types the binding `n` is typed with here.

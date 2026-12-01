@@ -23,7 +23,7 @@ use crate::ssa_lower_anon_stamp::AnonStampPoolCell;
 use crate::ssa_lower_instanceof::tags::descendant_tags;
 
 use super::argc_reads::ArgumentsReaders;
-use super::fit_tag::{FitTag, SlotTest, decl_shape, slot_test};
+use super::fit_tag::{FitTag, SlotTest, decl_shape, slot_test, unrecorded_args};
 use super::targets::BoxedEntryTarget;
 use crate::num_width::WidthTable;
 use crate::ssa_lower_fn::undef_params::param_reads_undef;
@@ -99,7 +99,8 @@ impl<'a> Kins<'a> {
                     param.is_some_and(|(p, _)| param_reads_undef(widths, body, p, ann));
                 let misses =
                     reads_arguments || t.pad_dflts.get(i).copied().unwrap_or(false) || !reads_undef;
-                let test = slot_test(ty, arr_layouts, &|sid| self.sid_tag(sid), misses);
+                let mut test = slot_test(ty, arr_layouts, &|sid| self.sid_tag(sid), misses);
+                test.never |= unrecorded_args(ty, ann, &self.type_aliases);
                 let rest = t.rest && i + 1 == t.user_tys.len();
                 let tables = (arr_layouts, &self.type_aliases);
                 let shape = decl_shape((&t.name, param), ty, (test.shape, rest), tables);
