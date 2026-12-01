@@ -256,7 +256,13 @@ mod tests {
             madvise(p, len, MADV_DONTNEED).expect("madvise");
             assert_eq!(*p, 0);
             munmap(p, len).expect("munmap");
-            assert_eq!(madvise(p, len, MADV_DONTNEED), Err(Errno(ENOMEM)));
+            // not `p` again: once unmapped, another test thread's mmap may
+            // take that page before the call. the second-highest page sits
+            // above the user address space, so no thread can ever map it,
+            // and its end does not wrap (the top page fails with EINVAL on
+            // the range check instead of ENOMEM on the missing mapping)
+            let unmapped = ((usize::MAX & !(len - 1)) - len) as *mut u8;
+            assert_eq!(madvise(unmapped, len, MADV_DONTNEED), Err(Errno(ENOMEM)));
         }
     }
 

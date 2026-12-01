@@ -250,8 +250,14 @@ mod tests {
             *p.add(len - 1) = 0x22;
             assert_eq!(*p.add(len - 1), 0x22);
             munmap(p, len).expect("munmap");
+            // not `p` again: once unmapped, another test thread's mmap may
+            // take that range before the call. the second-highest 16 KiB
+            // range sits above the user address space, so no thread can
+            // ever map it, and its end does not wrap (the top one fails
+            // with EINVAL on the range check instead of ENOMEM)
+            let unmapped = ((usize::MAX & !(len - 1)) - len) as *mut u8;
             if !translated() {
-                assert!(madvise(p, len, MADV_FREE_REUSABLE).is_err());
+                assert_eq!(madvise(unmapped, len, MADV_FREE_REUSABLE), Err(Errno(12)));
             }
         }
     }
