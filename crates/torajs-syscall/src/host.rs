@@ -254,6 +254,18 @@ pub fn outermost_frame() -> Option<usize> {
     }
 }
 
+/// The top of the calling thread's stack, which lies above its
+/// outermost frame record: the high limit `GetCurrentThreadStackLimits`
+/// gives, whose low limit [`main_stack_size`] is measured down to.
+/// Windows code keeps no frame chain to walk.
+#[cfg(target_os = "windows")]
+#[inline]
+pub fn outermost_frame() -> Option<usize> {
+    let (mut low, mut high) = (0usize, 0usize);
+    unsafe { crate::win32::GetCurrentThreadStackLimits(&mut low, &mut high) };
+    Some(high)
+}
+
 /// The outermost record on the calling thread's frame chain; `None`
 /// where the chain cannot be walked, as here.
 #[cfg(not(any(
@@ -262,7 +274,8 @@ pub fn outermost_frame() -> Option<usize> {
         any(target_vendor = "apple", target_os = "linux")
     ),
     all(target_arch = "x86_64", target_vendor = "apple"),
-    all(target_arch = "x86_64", target_os = "linux", target_env = "musl")
+    all(target_arch = "x86_64", target_os = "linux", target_env = "musl"),
+    target_os = "windows"
 )))]
 #[inline]
 pub fn outermost_frame() -> Option<usize> {

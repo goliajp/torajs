@@ -5,6 +5,7 @@ use super::*;
 /// `/bin/sh -c script` with stdout and stderr on one pipe: what it
 /// printed and how it ended.
 fn sh(script: &CStr, cwd: Option<&CStr>) -> Result<(Vec<u8>, Exit), Errno> {
+    let _children = crate::test_children::lock();
     let [rd, wr] = pipe()?;
     let argv: [*const c_char; 4] = [
         c"sh".as_ptr(),
@@ -68,6 +69,7 @@ fn a_signalled_child_reports_the_signal() {
 
 #[test]
 fn a_missing_program_fails_to_spawn() {
+    let _children = crate::test_children::lock();
     let argv: [*const c_char; 2] = [c"x".as_ptr(), core::ptr::null()];
     let envp: [*const c_char; 1] = [core::ptr::null()];
     let cmd = Command {
@@ -90,6 +92,9 @@ fn a_missing_program_fails_to_spawn() {
 
 #[test]
 fn writing_to_a_child_that_left_answers_epipe() {
+    // held through the write: a child started meanwhile by another test
+    // could still hold `rd` when the write runs
+    let _children = crate::test_children::lock();
     let [rd, wr] = pipe().unwrap();
     let null = dev_null().unwrap();
     let argv: [*const c_char; 4] = [

@@ -107,10 +107,12 @@ fn a_write_to_a_closed_peer_answers_epipe_without_a_signal() {
 
 #[test]
 fn a_port_nobody_listens_on_refuses() {
-    let (lfd, port) = listener();
-    crate::close(lfd).unwrap();
+    // port 1 is below every ephemeral range, so no client socket is ever
+    // given it and a connect cannot meet itself, and no test binds it. A port
+    // freed by closing a listener is not safe: a forked child may still hold
+    // the listening socket, or a parallel test may be handed the same port
     let client = socket_tcp_v4().unwrap();
-    let refused = match connect_nonblock(client, LOOPBACK, port) {
+    let refused = match connect_nonblock(client, LOOPBACK, 1) {
         Ok(Connect::InProgress) => {
             wait_for(client, POLLOUT);
             connect_result(client).unwrap_err()

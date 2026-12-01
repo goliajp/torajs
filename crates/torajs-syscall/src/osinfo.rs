@@ -160,6 +160,7 @@ mod tests {
     }
 
     fn sh(cmd: &str, args: &[&str]) -> String {
+        let _children = crate::test_children::lock();
         let out = std::process::Command::new(cmd).args(args).output().unwrap();
         String::from_utf8(out.stdout)
             .unwrap()
@@ -211,10 +212,13 @@ mod tests {
         assert_eq!(gid.to_string(), sh("id", &["-g"]));
         let mut buf = [0u8; 4096];
         // `id -un` fails where the uid has no account entry
-        let id_un = std::process::Command::new("id")
-            .arg("-un")
-            .output()
-            .unwrap();
+        let id_un = {
+            let _children = crate::test_children::lock();
+            std::process::Command::new("id")
+                .arg("-un")
+                .output()
+                .unwrap()
+        };
         match passwd(uid, &mut buf) {
             Some(pw) => {
                 assert_eq!(std::str::from_utf8(pw.name).unwrap(), sh("id", &["-un"]));
