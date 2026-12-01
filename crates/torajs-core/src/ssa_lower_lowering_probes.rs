@@ -23,7 +23,7 @@
 //! sibling reaches LowerCtx fields via `impl<'a> super::LowerCtx<'a>`,
 //! so call sites need zero edits.
 
-use crate::ast::{Ast, Expr, ExprId};
+use crate::ast::{Ast, Expr, ExprId, type_ann::marker};
 use crate::ssa::Type;
 use crate::ssa_lower::LowerCtx;
 use crate::ssa_lower_parse_type::parse_type;
@@ -82,7 +82,7 @@ impl<'a> LowerCtx<'a> {
     pub(crate) fn asserts_type(&self, eid: ExprId) -> bool {
         let mut eid = eid;
         while let Expr::As { expr, ty_ann } = self.ast.get_expr(eid) {
-            if ty_ann != "__nonnull__" {
+            if !marker::is_nonnull(ty_ann) {
                 return true;
             }
             eid = *expr;

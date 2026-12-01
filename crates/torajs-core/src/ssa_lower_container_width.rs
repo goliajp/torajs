@@ -19,7 +19,7 @@ mod fnsig;
 
 pub(crate) use fnsig::{widen_fn_sig, widen_fn_sig_by_key};
 
-use crate::ast::PropKey;
+use crate::ast::{PropKey, type_ann::array};
 use crate::num_width::{SlotKey, WidthTable};
 use crate::ssa::{StructId, Type};
 use crate::ssa_lower::intern_arr_layout;
@@ -340,7 +340,7 @@ pub(crate) fn widen_arr_elem(
     // class — writing one into an `i64[]` is a self-contradictory
     // request, and widening matches what bun does with it.
     let elem_ann = match ann {
-        Some(a) => a.strip_suffix("[]"),
+        Some(a) => array::suffix_array_elem(a),
         None => None,
     };
     let number_elem = elem_ann != Some("i64");

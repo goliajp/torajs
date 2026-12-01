@@ -12,7 +12,7 @@
 //! out when the width analysis says any slot declared as an array of
 //! it escapes.
 
-use crate::ast::{Ast, Param, PropKey, Stmt};
+use crate::ast::{Ast, Param, PropKey, Stmt, type_ann::array};
 use crate::num_width::{SlotKey, WidthTable};
 
 use super::super::live_field_census::walk::nested_stmts;
@@ -44,8 +44,7 @@ impl Slots<'_> {
         let Some(ann) = ann.map(str::trim) else {
             return false;
         };
-        ann.strip_suffix("[]") == Some(self.class)
-            || ann.strip_prefix("Array<").and_then(|a| a.strip_suffix('>')) == Some(self.class)
+        array::array_elem_spelled(ann) == Some(self.class)
     }
 
     fn ask(&mut self, ann: Option<&str>, key: SlotKey) {

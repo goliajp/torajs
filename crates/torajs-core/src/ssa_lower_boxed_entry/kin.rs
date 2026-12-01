@@ -17,7 +17,7 @@
 
 use std::collections::HashMap;
 
-use crate::ast::Ast;
+use crate::ast::{Ast, type_ann::array};
 use crate::ssa::{StringId, StringLiteral, StructId, Type};
 use crate::ssa_lower_anon_stamp::AnonStampPoolCell;
 use crate::ssa_lower_instanceof::tags::descendant_tags;
@@ -233,10 +233,7 @@ pub(crate) fn ann_class<'a>(
 ) -> Option<&'a str> {
     let mut a = unwrap_ann(ann, aliases);
     for _ in 0..depth {
-        a = match a.strip_suffix("[]") {
-            Some(inner) => inner.trim(),
-            None => a.strip_prefix("Array<")?.strip_suffix('>')?.trim(),
-        };
+        a = array::array_elem_spelled(a)?.trim();
         a = unwrap_ann(a, aliases);
     }
     a.chars()

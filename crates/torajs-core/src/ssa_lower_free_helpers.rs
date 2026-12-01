@@ -94,7 +94,7 @@ fn scan_capture_groups(pattern: &str) -> (usize, usize) {
 /// a capturing closure's hidden first param. Returns the ordered capture
 /// names. Returns `None` for anything that doesn't match the form.
 pub(crate) fn decode_env_ann(ann: &str) -> Option<Vec<String>> {
-    let inner = ann.strip_prefix("__env(")?.strip_suffix(')')?;
+    let inner = crate::ast::type_ann::marker::env_caps(ann)?;
     if inner.is_empty() {
         return Some(Vec::new());
     }

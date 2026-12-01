@@ -3,6 +3,7 @@
 
 use std::collections::HashMap;
 
+use crate::ast::type_ann::array;
 use crate::ssa::{ArrLayouts, Type};
 
 use super::super::kin::unwrap_ann;
@@ -83,13 +84,12 @@ fn decl_level(
     }
 }
 
-/// The element annotation of an array annotation (`T[]`,
-/// `Array<T>`, `ReadonlyArray<T>`).
+/// The element annotation of `T[]`, `Array<T>` or `ReadonlyArray<T>`.
 fn peel_arr(ann: &str) -> Option<&str> {
-    let inner = ann.strip_suffix("[]").or_else(|| {
-        (ann.strip_prefix("Array<")
-            .or_else(|| ann.strip_prefix("ReadonlyArray<")))?
-        .strip_suffix('>')
+    let inner = array::suffix_array_elem(ann).or_else(|| {
+        ["Array", "ReadonlyArray"]
+            .into_iter()
+            .find_map(|h| array::generic_args(ann, h))
     })?;
     Some(inner.trim())
 }

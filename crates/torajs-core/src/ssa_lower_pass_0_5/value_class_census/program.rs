@@ -5,6 +5,7 @@
 use std::collections::{HashMap, HashSet};
 
 use crate::ast::dynamic_code::names_code_global;
+use crate::ast::type_ann::{alias::alias_target, array};
 use crate::ast::{Ast, Expr, ExprId, Param, PropKey, Stmt};
 use crate::check::Type;
 
@@ -182,7 +183,7 @@ impl<'a> Holder<'a> {
                 continue;
             }
             if !class {
-                if matches!(fields, [(k, _)] if k.lossy() == "__alias__") {
+                if alias_target(fields).is_some() {
                     continue;
                 }
                 return Err(format!("the struct type `{name}` holds it"));
@@ -276,9 +277,7 @@ impl<'a> Holder<'a> {
         if ann == c {
             return Some(Cat::Elem);
         }
-        if ann.strip_suffix("[]") == Some(c)
-            || ann.strip_prefix("Array<").and_then(|a| a.strip_suffix('>')) == Some(c)
-        {
+        if array::array_elem_spelled(ann) == Some(c) {
             return Some(Cat::Arr);
         }
         if let Some(i) = self.containers.iter().position(|(n, _)| *n == ann) {
