@@ -101,6 +101,10 @@ pub const REPR_ANY: u8 = 6;
 pub const REPR_VOID: u8 = 7;
 /// `null` (the slot holds 0).
 pub const REPR_NULL: u8 = 8;
+/// A handler's parameter lane only, never a stamp: a heap-class slot
+/// whose argument nothing proved, so the handler's boxed adapter tests
+/// the settled value against the slot before the typed body takes it.
+pub const REPR_SHAPED: u8 = 9;
 
 /// Bit 8 of the `then` / `catch` kernels' repr word: the handler's
 /// first parameter is `any`. The low byte is the return repr.

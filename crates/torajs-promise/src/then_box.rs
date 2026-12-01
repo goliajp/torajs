@@ -180,7 +180,13 @@ pub(crate) unsafe fn box_settled(repr: u8, value: i64) -> i64 {
             REPR_ANY => value as u64,
             REPR_VOID => __torajs_anyv_box_from_pair(5, 0),
             REPR_NULL => __torajs_anyv_box_from_pair(0, 0),
-            // unreachable — the attach-time gate refused UNSTAMPED.
+            // Only code 0 (UNSTAMPED) reaches this arm: code 9 names a
+            // handler's parameter lane and is never a stamp, and no
+            // code above it exists. A handler never boxes code 0: an
+            // `any` handler's attach refuses an unstamped source, and
+            // a typed slot does not convert from code 0. An await that
+            // asks for `any` does not filter code 0, so an awaited
+            // unstamped cell reads as `undefined` here.
             _ => __torajs_anyv_box_from_pair(5, 0),
         }) as i64
     }
@@ -218,6 +224,15 @@ pub(crate) unsafe fn settled_is_undefined(repr: u8, value: i64) -> bool {
 /// a handler without an adapter) take the nearest answer the lane can
 /// hold (ToNumber-shaped for the number lane, truthiness for the
 /// boolean one).
+///
+/// The last arm takes every lane that is not a scalar: `string`, heap,
+/// shaped and `void`. A `string` or heap slot moves a cell pointer, and
+/// a value of the slot's kind unboxes to exactly that pointer; a shaped
+/// slot gets here only from a handler with no adapter to test the
+/// value, and takes the same nearest answer a heap slot does; a `void`
+/// slot never reads its value. Codes 0 and `null` never get here: no
+/// conversion targets code 0, and no reader asks for the `null` lane,
+/// which only ever stamps a cell.
 pub(crate) unsafe fn unbox_settled(param_repr: u8, av: i64) -> i64 {
     unsafe {
         // The target lane IS `any` — hand the box back whole, before
@@ -258,8 +273,8 @@ pub(crate) unsafe fn unbox_settled(param_repr: u8, av: i64) -> i64 {
                 TAG_F64 => i64::from(f64::from_bits(raw as u64) != 0.0),
                 _ => i64::from(raw != 0),
             },
-            // A cell pointer is already the slot form both the STR and
-            // HEAP lanes move values in (REPR_ANY returned early).
+            // String, heap, shaped and void lanes (REPR_ANY returned
+            // early); the function doc says why the raw value is right.
             _ => raw,
         }
     }
