@@ -45,7 +45,7 @@ pub(crate) use diag::DiagPush;
 pub use diag::{Diagnostic, Severity};
 pub(crate) use flow_join::FlowState;
 pub(crate) use narrows::GuardSave;
-pub(crate) use scope_moves::MovedSnapshot;
+pub(crate) use scope_moves::{Callee, MovedSnapshot};
 pub use type_def::{Nullish, StructFields, Type};
 
 /// Generic declaration index: name → (type-param names, field ann pairs,

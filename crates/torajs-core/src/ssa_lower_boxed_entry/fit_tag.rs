@@ -58,6 +58,12 @@ pub(crate) struct SlotTest {
     /// there but hands the call to the twin, so a missing argument
     /// stays `undefined` in every read of it, or binds the default.
     pub(crate) undef_misses: bool,
+    /// No run-time test proves the argument fits the typed body: every
+    /// call is the twin's. A fn-typed slot calls its value through a
+    /// typed entry no boxed value carries; a container slot whose
+    /// declared type arguments its block does not record
+    /// ([`unrecorded_args`]) would hand the body values of another kind.
+    pub(crate) never: bool,
 }
 
 pub(crate) fn slot_test(
@@ -75,6 +81,7 @@ pub(crate) fn slot_test(
         fit,
         shape,
         undef_misses,
+        never: matches!(ty, Type::FnSig(_) | Type::Closure(_)),
     }
 }
 
@@ -109,8 +116,8 @@ fn level(elem: Type, arr_layouts: &crate::ssa::ArrLayouts, depth: u32) -> u64 {
 /// string, array or one-heap-family slot ([`heap_tag`]) with no
 /// literal default to substitute, which cannot hold `null` /
 /// `undefined` / another kind of value; or a struct-shaped layout
-/// (`fit`) the argument may not have; or a fn-typed slot, which no
-/// argument crosses. A rest slot asks the same of every argument it
+/// (`fit`) the argument may not have; or a slot no argument crosses
+/// (`never`). A rest slot asks the same of every argument it
 /// collects, which an `any[]` rest takes as they are.
 pub(super) fn lossy_slot(
     ty: Type,
@@ -119,7 +126,7 @@ pub(super) fn lossy_slot(
     rest: bool,
 ) -> bool {
     scalar_tags(ty, dflt, test.undef_misses).is_some()
-        || matches!(ty, Type::FnSig(_) | Type::Closure(_))
+        || test.never
         || dflt.is_none()
             && (test.fit.is_some()
                 || heap_tag(ty).is_some()
@@ -137,6 +144,28 @@ pub(super) fn lossy_slot(
 /// holds it to.
 pub fn arg_slot_lossy(ty: Type, arr_layouts: &crate::ssa::ArrLayouts, rest: bool) -> bool {
     lossy_slot(ty, None, slot_test(ty, arr_layouts, &|_| 0, false), rest)
+}
+
+/// A slot of `ty` declared `ann` whose declared type arguments the
+/// block it takes does not record, so no run-time test can prove the
+/// argument holds values of them: a `Promise<T>` settles after the
+/// call and the typed `await` converts its value to `T` (§27.2.4.7
+/// hands the value over as it is). A type argument of `any` asks
+/// nothing; an annotation that names none (absent, or not spelled
+/// `Name<...>`) proves nothing.
+pub(super) fn unrecorded_args(
+    ty: Type,
+    ann: Option<&str>,
+    aliases: &std::collections::HashMap<String, String>,
+) -> bool {
+    let all_any = |a: &str| {
+        let a = super::kin::unwrap_ann(a, aliases);
+        let args = a.split_once('<').and_then(|(_, r)| r.strip_suffix('>'));
+        // an `any` argument has no comma inside, so a plain split
+        // never makes a nested argument read as one
+        args.is_some_and(|args| args.split(',').all(|x| x.trim() == "any"))
+    };
+    matches!(ty, Type::Promise) && !ann.is_some_and(all_any)
 }
 
 /// Does one of `tys` hold one heap family ([`heap_tag`])?

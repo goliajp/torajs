@@ -50,6 +50,24 @@ pub struct FaceSlots {
     /// missing here, or here only for another slot type, stores its
     /// members unrecorded.
     pub objlits: HashMap<ExprId, Vec<crate::check::Type>>,
+    /// The initializers of immutable `const n = f` bindings, each with
+    /// the declared function `f` reads where the binding is declared.
+    /// Filled afresh by every run of the checker.
+    pub const_fn_inits: HashMap<ExprId, ConstFnInit>,
+    /// The names of the bindings whose initializers are in
+    /// `const_fn_inits`: a call naming none of them finds no record, so
+    /// it skips the walk for a top-level binding of that name.
+    pub const_fn_names: HashSet<String>,
+}
+
+/// The declared function an immutable `const n = f` binding holds, as
+/// the checker resolved `f` where the binding is declared.
+#[derive(PartialEq, Debug, Clone)]
+pub struct ConstFnInit {
+    /// The top-level `function` the binding holds.
+    pub decl: String,
+    /// `f` reads that declaration itself, not another such binding.
+    pub direct: bool,
 }
 
 impl FaceSlots {

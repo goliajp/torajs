@@ -21,7 +21,9 @@
 //!
 //! Recv-first, argv-face, async and self-named bodies never reach
 //! here — the admit gate excludes them. A retarget that does not name
-//! a lifted clone belongs to the generic lane and is left alone.
+//! a lifted clone belongs to the generic lane and is left alone; an
+//! any-widen clone of a declared function retargeting a closure
+//! binding's call is a pipeline disagreement and stops the compile.
 
 use crate::ast::{Expr, ExprId, source_argc};
 use crate::ssa::{FuncId, InstKind, Operand, Type};
@@ -38,14 +40,7 @@ pub(super) fn try_lower(
     callee: ExprId,
     args: &[ExprId],
 ) -> Option<Operand> {
-    let mono = ctx.call_retargets.get(&eid)?.clone();
-    if !ctx.ast.widen_clone_origin.contains_key(&mono) {
-        return None;
-    }
-    let Expr::Ident(name) = ctx.ast.get_expr(callee) else {
-        return None;
-    };
-    let name = name.clone();
+    let (mono, name) = lifted_retarget(ctx, eid, callee)?;
     // The checker recorded this retarget against a closure binding;
     // anything else here is a pipeline disagreement, and falling back
     // to the cell would hand the typed body the Any it was widened
@@ -85,6 +80,37 @@ pub(super) fn try_lower(
     } else {
         native_call(ctx, (eid, callee), Operand::Value(env_ptr), target, args)
     })
+}
+
+/// The lifted clone call `eid` is retargeted to and the binding its
+/// callee names, or None when the call is not this lane's.
+fn lifted_retarget(ctx: &LowerCtx<'_>, eid: ExprId, callee: ExprId) -> Option<(String, String)> {
+    let mono = ctx.call_retargets.get(&eid)?;
+    let Expr::Ident(name) = ctx.ast.get_expr(callee) else {
+        return None;
+    };
+    if ctx.ast.widen_clone_origin.contains_key(mono) {
+        return Some((mono.clone(), name.clone()));
+    }
+    // the checker resolves a call's callee by scope, so a closure
+    // binding's call retargets only to the clone of the closure it is
+    // bound to; a clone of anything else would run that body in place
+    // of the binding's value
+    assert!(
+        !ctx.ast.any_widen_clones.contains(mono) || !closure_binding(ctx, name),
+        "ssa-lower: the call through closure binding `{name}` is \
+         retargeted to `{mono}`, which is no clone of a closure"
+    );
+    None
+}
+
+/// Does `name` read as a closure binding here: a closure-typed local,
+/// or a closure-typed global no local shadows?
+fn closure_binding(ctx: &LowerCtx<'_>, name: &str) -> bool {
+    match ctx.locals.get(name) {
+        Some(info) => matches!(info.ty, Type::Closure(_)),
+        None => matches!(ctx.globals.get(name), Some(Type::Closure(_))),
+    }
 }
 
 /// Does the clone declare a rest param?

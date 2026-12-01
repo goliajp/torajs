@@ -14,7 +14,7 @@ use super::coerce_any_result;
 pub(super) fn rides_boxed_entry(
     ctx: &LowerCtx<'_>,
     callee_name: &str,
-    (eid, args): (ExprId, &[ExprId]),
+    eid: ExprId,
     user_sig_id: crate::ssa::SigId,
 ) -> bool {
     use super::bindings::{
@@ -24,7 +24,6 @@ pub(super) fn rides_boxed_entry(
         || global_argv_face_binding(ctx, callee_name)
         || global_variadic_value_binding(ctx, callee_name)
         || global_fnsig_mismatch_binding(ctx, callee_name)
-        || super::any_into_obj_slot(ctx, args, user_sig_id)
         || super::slot_ret::reads_void_face(ctx, eid, user_sig_id)
         || ctx.ast.face_slots.boxed_calls.contains(&eid)
 }

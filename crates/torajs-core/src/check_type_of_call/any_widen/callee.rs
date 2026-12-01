@@ -2,7 +2,7 @@
 //! site may be retargeted to.
 
 use crate::ast::Ast;
-use crate::check::Checker;
+use crate::check::{Callee, Checker};
 
 /// The FnDecl the any-widen lane would clone for a call through the
 /// identifier `n` written at the call. `None` when the lane cannot
@@ -29,38 +29,23 @@ pub(super) fn clonable_read_slot(
     i: usize,
     rest_ok: bool,
 ) -> Option<String> {
-    let target = match lifted_closure_alias(checker, ast, n) {
-        Some(f) => (f, true),
-        None if checker.closure_fn_names.contains(n) => return None,
-        None => (checker.top_fn_read(ast, n)?.to_string(), false),
+    let target = match checker.callee_at(ast, n) {
+        Callee::LiftedConst(f) => (f, true),
+        Callee::TopFn(f) if !checker.closure_fn_names.contains(&f) => (f, false),
+        _ => return None,
     };
     clonable(checker, ast, target, i, rest_ok)
 }
 
-/// The declaration named `name` itself (a class method body), when
-/// the lane can clone it: no scope stands between a declaration and
-/// its own name.
+/// The declaration named `name` itself (a class method body, the
+/// function a `const n = f` binding was declared over), when the lane
+/// can clone it: no scope stands between a declaration and its own
+/// name.
 pub(crate) fn clonable_decl(checker: &Checker, ast: &Ast, name: &str, i: usize) -> Option<String> {
     if checker.closure_fn_names.contains(name) {
         return None;
     }
     clonable(checker, ast, (name.to_string(), false), i, false)
-}
-
-/// [`clonable_read`] without the scope check: `n` is taken as the
-/// top-level declaration of that name even where a local binding of
-/// it is in scope. The object-parameter lanes (an `any` argument into
-/// an object parameter, a struct argument read at its own face) still
-/// ask this: there a local function value has no clone lane of its
-/// own, and resolving the name would refuse calls the boxed call runs
-/// right (`const op = fs[0]; op(v)` with `v: any` into `{ a: number }`).
-pub(crate) fn clonable_callee(checker: &Checker, ast: &Ast, n: &str, i: usize) -> Option<String> {
-    let target = match lifted_closure_alias(checker, ast, n) {
-        Some(f) => (f, true),
-        None if checker.closure_fn_names.contains(n) => return None,
-        None => (n.to_string(), false),
-    };
-    clonable(checker, ast, target, i, false)
 }
 
 fn clonable(
@@ -87,7 +72,7 @@ fn clonable(
 /// there, a promoted global, or a class sentinel) — the clone is
 /// re-checked at that same level. And the body is a plain arrow: no
 /// receiver channel, no argv face, no self-name, not async.
-fn lifted_closure_alias(checker: &Checker, ast: &Ast, name: &str) -> Option<String> {
+pub(crate) fn lifted_closure_alias(checker: &Checker, ast: &Ast, name: &str) -> Option<String> {
     let (fn_name, captures) = ast.stmts.iter().find_map(|s| match s {
         crate::ast::Stmt::LetDecl {
             mutable: false,

@@ -166,6 +166,11 @@ fn carried(mut c: Checker, mut next: Checker, found: HashSet<ExprId>) -> Checker
     kept.extend(std::mem::take(&mut c.narrows.capture_wanted));
     next.cross_type_widened = seed;
     next.face_slots = std::mem::take(&mut c.face_slots);
+    // a `const n = f` record is a read at the declaration, made again by
+    // every run: one carried over would answer a call checked before the
+    // declaration, or outlive the run that made it
+    next.face_slots.const_fn_inits.clear();
+    next.face_slots.const_fn_names.clear();
     next.face_mismatch_lets = std::mem::take(&mut c.face_mismatch_lets);
     next.face_mismatch_params = std::mem::take(&mut c.face_mismatch_params);
     next.narrows.capture_kept = kept;

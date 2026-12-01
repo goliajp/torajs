@@ -69,7 +69,10 @@ pub(crate) fn box_unseen_call(
     unseen
 }
 
-fn record(checker: &mut Checker, ast: &Ast, eid: ExprId, callee: ExprId) {
+/// Record call `eid` as riding the boxed entry of `callee`: the call,
+/// the binding it names, and the callee's face, whose closures take the
+/// all-`any` twin.
+pub(crate) fn record(checker: &mut Checker, ast: &Ast, eid: ExprId, callee: ExprId) {
     checker.face_slots.boxed_calls.insert(eid);
     // the closures a binding callee holds are reached other than
     // through their typed face, and take the twin

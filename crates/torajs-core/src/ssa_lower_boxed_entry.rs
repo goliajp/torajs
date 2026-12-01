@@ -295,12 +295,11 @@ pub(crate) fn runs_any_receiver(
 /// Whether a rerouting adapter of `t` hands the twin every receiver
 /// that does not bind to `__this` (user slot 0 of a recv-first body):
 /// that slot is tested (`build_reroute::emit_twin_reroute` probes each
-/// lossy slot), or every call goes to the twin (a fn-typed slot).
+/// lossy slot), or every call goes to the twin (`SlotTest::never`).
 fn receiver_reroutes(t: &targets::BoxedEntryTarget, slots: &[SlotTest]) -> bool {
-    let fn_typed = |ty: &Type| matches!(ty, Type::FnSig(_) | Type::Closure(_));
     t.recv_slots > 0
         && !t.user_tys.is_empty()
-        && (t.user_tys.iter().any(fn_typed)
+        && (slots.iter().any(|s| s.never)
             || lossy_slot(
                 t.user_tys[0],
                 t.dflt_lits.first().and_then(|d| d.as_ref()),

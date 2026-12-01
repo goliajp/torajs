@@ -16,7 +16,8 @@ pub(crate) mod member;
 mod scalar_keep;
 
 use callee::clonable_read_slot;
-pub(super) use callee::{clonable_callee, clonable_decl, clonable_read};
+pub(crate) use callee::lifted_closure_alias;
+pub(super) use callee::{clonable_decl, clonable_read};
 
 /// r380 — the heap-typed half of TS any-assignability at the call
 /// boundary (`const a: any = fn; takes(a)` against
@@ -67,7 +68,7 @@ pub(super) fn any_into_heap_param(
     let crate::ast::Expr::Ident(n) = ast.get_expr(*callee) else {
         return false;
     };
-    let Some(n) = clonable_callee(checker, ast, n, i) else {
+    let Some(n) = clonable_read(checker, ast, n, i) else {
         return false;
     };
     if !caller_dflt::admits(checker, ast, eid, &n, (param_ty, i)) {
