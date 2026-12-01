@@ -1,0 +1,14 @@
+typed -> 8 103
+tok -> 8 103
+sub -> 5 106
+other -> o
+literal -> 9 110
+string -> undefined
+mixed -> 109
+empty -> 100
+grid tok -> 2
+grid literal -> 7
+throws true
+throws true
+bad -> 100
+bad -> NaN
