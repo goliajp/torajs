@@ -144,13 +144,15 @@ pub unsafe extern "C" fn __torajs_anyv_rest_fits(
 }
 
 /// Does `v` fit one element of an array level of `shape`? An integer
-/// level takes only integral numbers its slots can hold exactly.
+/// level takes only integral numbers its slots can hold exactly; a
+/// float level, and a declared `number` level read as `any`, any
+/// number.
 ///
 /// # Safety
 ///
 /// Cell case: the encoded pointer names a live heap cell.
 unsafe fn elem_fits(v: AnyValue, shape: u64) -> bool {
-    use torajs_rc::arr_kind::{SLOT_LEVEL_BITS, SLOT_TAG_NONE};
+    use torajs_rc::arr_kind::{SLOT_KIND_NUM, SLOT_LEVEL_BITS, SLOT_TAG_NONE};
     use torajs_rc::{ARR_KIND_BOOL, ARR_KIND_F64, ARR_KIND_HEAP, ARR_KIND_I64, ARR_KIND_UNSET};
     let want = (shape >> 3) & SLOT_TAG_NONE;
     let kind = (shape & 0b111) as u16;
@@ -158,7 +160,7 @@ unsafe fn elem_fits(v: AnyValue, shape: u64) -> bool {
         true
     } else if kind == ARR_KIND_I64 {
         is_int32(v) || is_double(v) && integral(crate::nanbox::as_double(v))
-    } else if kind == ARR_KIND_F64 {
+    } else if kind == ARR_KIND_F64 || u64::from(kind) == SLOT_KIND_NUM {
         is_int32(v) || is_double(v)
     } else if kind == ARR_KIND_BOOL {
         is_bool(v)

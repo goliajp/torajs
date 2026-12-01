@@ -52,6 +52,11 @@ pub const ARR_KIND_INLINE: u16 = 5;
 /// every element must carry ([`SLOT_TAG_NONE`] when none can). An
 /// element tag of `Tag::Arr` asks the next level of every element.
 pub const SLOT_LEVEL_BITS: u32 = 11;
+/// Slot-shape element kind of a declared `number` level whose layout
+/// reads its elements as `any`: a block of raw numbers
+/// ([`ARR_KIND_I64`] or [`ARR_KIND_F64`]) passes, a block of boxes
+/// does not, nor does any other value of a rest.
+pub const SLOT_KIND_NUM: u64 = 6;
 /// Slot-shape element kind no value passes.
 pub const SLOT_KIND_NONE: u64 = 7;
 /// Slot-shape element tag no element carries.
