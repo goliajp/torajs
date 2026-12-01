@@ -5,6 +5,7 @@ use super::container_admit::container_admitted;
 use super::defaulted_param::nullable_into_defaulted_param;
 use crate::ast::{Ast, ExprId};
 use crate::check::{Checker, Type};
+use crate::check_type_of_call::any_struct_slot::admit;
 use crate::check_type_of_call::any_widen::member::any_into_method_param;
 use crate::check_type_of_call::any_widen::{
     any_into_heap_param, arr_any_into_typed_arr_param, as_cast_inner_ty,
@@ -38,7 +39,8 @@ pub(super) fn arg_admitted(
     {
         return true;
     }
-    if as_cast_admitted(checker, ast, (eid, *callee, i), param_ty, arg_id) {
+    let site = (eid, *callee, i, is_class_method);
+    if as_cast_admitted(checker, ast, site, param_ty, arg_id) {
         return true;
     }
     if held_face_admitted(checker, ast, eid, callee, i, param_ty, arg_id) {
@@ -135,7 +137,7 @@ pub(super) fn arg_admitted(
     }
     if any_into_method_param(checker, ast, eid, callee, (param_ty, arg_ty), i)
         || any_into_heap_param(checker, ast, eid, callee, arg_ty, param_ty, i)
-        || any_into_scalar_param(ast, callee, param_ty, arg_ty)
+        || any_into_scalar_param(checker, ast, site, param_ty, arg_ty)
     {
         return true;
     }
@@ -167,22 +169,28 @@ pub(super) fn arg_admitted(
 /// slip past the equality shortcut and hand a NaN-boxed value to a
 /// reader using P's declared offsets (struct fields answered `0` /
 /// `null`; a fn-typed param answered SIGBUS). Route it to the same
-/// monomorph lane the UNCAST spelling already takes — the two
-/// spellings must not disagree, and that lane is the one whose
-/// answers were verified bun-equal.
+/// lane the UNCAST spelling takes — the two spellings must not
+/// disagree, and that lane is the one whose answers were verified
+/// bun-equal.
 fn as_cast_admitted(
     checker: &mut Checker,
     ast: &Ast,
-    (eid, callee, i): (ExprId, ExprId, usize),
+    site: Site,
     param_ty: &Type,
     arg_id: &ExprId,
 ) -> bool {
+    let (eid, callee, i, _) = site;
     let Some(inner) = as_cast_inner_ty(checker, ast, arg_id) else {
         return false;
     };
     any_into_heap_param(checker, ast, eid, &callee, &inner, param_ty, i)
         || arr_any_into_typed_arr_param(checker, ast, eid, &callee, &inner, param_ty, i)
+        || fn_value_admit(checker, ast, site, &inner, param_ty)
 }
+
+/// A call site as the admit wedges read it: the call, its callee, the
+/// argument index, and whether the callee is a class method.
+type Site = (ExprId, ExprId, usize, bool);
 
 /// A binding typed by its annotation that holds a value of another face
 /// hands the callee that face (`fn_face::held_face`).
@@ -245,17 +253,45 @@ fn rest_value_into_boxed_param(
 /// bun accepts both). Heap-typed params take the monomorph lane
 /// above instead — there is still no caller-side Any→heap unbox
 /// helper, and widening the CALLEE's slot removes the need for
-/// one.
-fn any_into_scalar_param(ast: &Ast, callee: &ExprId, param_ty: &Type, arg_ty: &Type) -> bool {
+/// one. A function value's `string` / `number` slot takes the
+/// argument through its boxed entry instead ([`fn_value_admit`]),
+/// whose test binds it as passed where the caller's ToString /
+/// ToNumber would hand the body a value nobody passed.
+fn any_into_scalar_param(
+    checker: &mut Checker,
+    ast: &Ast,
+    site: Site,
+    param_ty: &Type,
+    arg_ty: &Type,
+) -> bool {
+    if matches!(param_ty, Type::String | Type::Number)
+        && fn_value_admit(checker, ast, site, arg_ty, param_ty)
+    {
+        return true;
+    }
+    let callee = site.1;
     matches!(arg_ty, Type::Any)
         && matches!(
             param_ty,
             Type::Number | Type::String | Type::Boolean | Type::BigInt
         )
         && matches!(
-            ast.get_expr(*callee),
+            ast.get_expr(callee),
             crate::ast::Expr::Ident(_) | crate::ast::Expr::Member { .. }
         )
+}
+
+/// An `any` argument into a typed slot of a function value, through
+/// that value's boxed entry (`any_struct_slot::admit`); a class
+/// method's call has its own lanes.
+fn fn_value_admit(
+    checker: &mut Checker,
+    ast: &Ast,
+    (eid, callee, i, is_class_method): Site,
+    arg_ty: &Type,
+    param_ty: &Type,
+) -> bool {
+    !is_class_method && admit(checker, ast, eid, callee, i, arg_ty, param_ty).is_some()
 }
 
 /// An array of one function type into a parameter typed an array of
