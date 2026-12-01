@@ -1523,6 +1523,10 @@ pub struct Ast {
     /// one (`desugar_generators_any_twin`), and split loops whose receiver
     /// is not a string (`split_loop_request`).
     pub recompile_requests: std::collections::HashSet<String>,
+    /// The functions a previous lowering found a run-time address lookup
+    /// with no shell for (`ssa_lower::shell_request`): the check mints
+    /// each one's shell.
+    pub shell_requests: std::collections::BTreeSet<String>,
     /// A type declaration's fields as written, literal types kept
     /// (`ast::type_ann::literal`), keyed by its name — the checker's
     /// alone; its AST fields spell each literal as its base type. `None`

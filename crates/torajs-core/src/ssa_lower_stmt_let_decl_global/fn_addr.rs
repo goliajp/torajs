@@ -37,9 +37,8 @@ pub(crate) fn try_lower_fn_addr_let(ctx: &mut LowerCtx, name: &str, init: ExprId
     };
     let ty = Type::FnSig(sig_id);
     let slot = ctx.binding_slot_alloca(ty, name);
-    let v = ctx
-        .f
-        .append_inst(ctx.cur_block, InstKind::FnAddr(fid), ty, None);
+    let v = (ctx.f).append_inst(ctx.cur_block, InstKind::FnAddr(fid), ty, None);
+    ctx.scans.shell_notes.note_addr(src_name);
     ctx.f.append_void(
         ctx.cur_block,
         InstKind::Store(Operand::Value(v), Operand::Value(slot), 0),

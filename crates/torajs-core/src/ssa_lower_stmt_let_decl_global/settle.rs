@@ -155,7 +155,7 @@ fn settle_passthrough_init(ctx: &mut LowerCtx, init: ExprId, init_val: Operand, 
 ///
 /// A VARIADIC binding's two Closure spellings are the same env cell:
 /// the slot carries only the fixed prefix (a rest gets no static param
-/// slot — `parse_cls` drops the `__rest(` segment), while the source
+/// slot — `parse_fn_type` drops the `__rest(` segment), while the source
 /// binding holds the lifted fn's own sig, which spells that rest tail
 /// as its one array parameter. Neither is read by a call through this
 /// binding — the route is the boxed dual entry, which is exactly what

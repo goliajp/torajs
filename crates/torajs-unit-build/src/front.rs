@@ -1,6 +1,7 @@
 //! The front half of `tr build` and `tr run` past reading the entry
 //! file: lex, parse, desugar and check it, then lower it to SSA.
 
+use std::collections::{BTreeSet, HashSet};
 use std::process::ExitCode;
 
 use crate::emit_sigs::Decls;
@@ -65,29 +66,69 @@ pub(crate) fn lower(
         ExitCode::from(1)
     })?;
     t.tick("lex");
-    let (ast, artifacts, warnings) = check_settled(
-        input,
-        src,
-        &tokens,
-        (sloppy_goal, unit),
-        front,
-        deps,
-        &mut t,
-    )?;
-    // Non-fatal diagnostics: printed,
-    // program still compiles and runs (spec semantics take over at
-    // runtime). The `warning:` prefix stays outside the test262
-    // verdict classifier's compile-reject set.
-    for w in &warnings {
-        crate::entry::print_warning(w, input);
-    }
-
-    let decls = unit.map(|_| Decls::of(&artifacts.5.mono_ast));
-    // a panic below is reported and exits from the process-wide hook
-    // (`panic_report`), here as anywhere else in the compiler
-    let module = ssa_lower::lower_with_arity(&ast, &artifacts, target);
-    t.tick("ssa_lower");
+    let mut deps = deps;
+    let mut twins = HashSet::new();
+    let mut printed = Vec::new();
+    let ((module, decls), missing) = settle_shells(|shells| {
+        let (ast, artifacts, warnings) = check_settled(
+            input,
+            src,
+            &tokens,
+            (sloppy_goal, unit),
+            (&mut twins, shells),
+            front,
+            (deps.as_deref_mut(), &mut t),
+        )?;
+        // before lowering: a lowering that refuses the program exits the
+        // process, and the warnings must already be out
+        print_new_warnings(warnings, &mut printed, input);
+        let decls = unit.map(|_| Decls::of(&artifacts.5.mono_ast));
+        // a panic below is reported and exits from the process-wide hook
+        // (`panic_report`), here as anywhere else in the compiler
+        let module = ssa_lower::lower_with_arity(&ast, &artifacts, target);
+        t.tick("ssa_lower");
+        let asked = module.shell_requests.clone();
+        Ok(((module, decls), asked))
+    })?;
+    ssa_lower::shell_request::report_missing(input, &missing);
     Ok((module, decls))
+}
+
+/// Print the warnings of one compile that no earlier compile of the
+/// same program printed, in the check's order, and add them to
+/// `printed`. Non-fatal: the program still compiles and runs, spec
+/// semantics taking over at run time; the `warning:` prefix stays
+/// outside the test262 verdict classifier's compile-reject set.
+fn print_new_warnings(warnings: Vec<String>, printed: &mut Vec<String>, input: &str) {
+    // a warning repeated within one compile prints each time, as the
+    // check reported it; only earlier compiles' warnings are skipped
+    let earlier = printed.len();
+    for w in warnings {
+        if !printed[..earlier].contains(&w) {
+            crate::entry::print_warning(&w, input);
+            printed.push(w);
+        }
+    }
+}
+
+/// `compile` with the shells its lowering asks for, until it asks for
+/// none it was not compiled with: a run-time address lookup finds a
+/// function's object through its shell, and only the lowering knows
+/// which addresses meet one (`ssa_lower::shell_request`). The set only
+/// grows and is bounded by the program's functions; a program whose
+/// lowering asks for nothing compiles once. Answers the last compile
+/// and what it still asks for, the shells the check could not mint.
+pub(crate) fn settle_shells<T>(
+    mut compile: impl FnMut(&BTreeSet<String>) -> Result<(T, BTreeSet<String>), ExitCode>,
+) -> Result<(T, BTreeSet<String>), ExitCode> {
+    let mut shells = BTreeSet::new();
+    loop {
+        let (out, asked) = compile(&shells)?;
+        if asked.is_subset(&shells) {
+            return Ok((out, asked));
+        }
+        shells.extend(asked);
+    }
 }
 
 /// [`check_program`] until the check asks for no generator twin the
@@ -97,27 +138,27 @@ fn check_settled(
     src: &str,
     tokens: &[lexer::Spanned],
     (sloppy_goal, unit): (bool, Option<&UnitSpec>),
+    (requests, shells): (&mut HashSet<String>, &BTreeSet<String>),
     front: &Front,
-    mut deps: Option<&mut Vec<std::path::PathBuf>>,
-    t: &mut PhaseTimer,
+    (mut deps, t): (Option<&mut Vec<std::path::PathBuf>>, &mut PhaseTimer),
 ) -> Result<(torajs_core::ast::Ast, check::CheckArtifacts, Vec<String>), ExitCode> {
     // A direct call handing a generator an `any` argument is known only
     // once checked, and the generator's all-`any` twin is cut by the
     // desugar: such a program compiles again with the twins it asked
-    // for. The set only grows and is bounded by the generators.
-    let mut requests = std::collections::HashSet::new();
+    // for. The set only grows and is bounded by the generators; it is
+    // kept across the recompiles that ask for shells.
     loop {
         let (ast, artifacts, warnings) = check_program(
             input,
             src,
             tokens,
-            (sloppy_goal, &requests, unit),
+            (sloppy_goal, unit),
+            (&*requests, shells),
             front,
-            deps.as_deref_mut(),
-            t,
+            (deps.as_deref_mut(), &mut *t),
         )?;
         let asked = &artifacts.5.mono_ast.recompile_requests;
-        if asked.is_subset(&requests) {
+        if asked.is_subset(requests) {
             return Ok((ast, artifacts, warnings));
         }
         requests.extend(asked.iter().cloned());
@@ -125,15 +166,16 @@ fn check_settled(
 }
 
 /// Parse, desugar and check `src`, the desugar seeded with the
-/// generator twins a previous check asked for.
+/// generator twins a previous check asked for and the check with the
+/// shells a previous lowering asked for.
 fn check_program(
     input: &str,
     src: &str,
     tokens: &[lexer::Spanned],
-    (sloppy_goal, requests, unit): (bool, &std::collections::HashSet<String>, Option<&UnitSpec>),
+    (sloppy_goal, unit): (bool, Option<&UnitSpec>),
+    (requests, shells): (&HashSet<String>, &BTreeSet<String>),
     front: &Front,
-    deps: Option<&mut Vec<std::path::PathBuf>>,
-    t: &mut PhaseTimer,
+    (deps, t): (Option<&mut Vec<std::path::PathBuf>>, &mut PhaseTimer),
 ) -> Result<(torajs_core::ast::Ast, check::CheckArtifacts, Vec<String>), ExitCode> {
     let dialect = dialect_of(Some(std::path::Path::new(input)));
     let mut ast = parser::parse_program_asked(src, tokens, sloppy_goal, dialect, requests)
@@ -142,9 +184,9 @@ fn check_program(
             ExitCode::from(1)
         })?;
     ast.source = src.to_string();
+    ast.shell_requests = shells.clone();
     ast.warm_newline_cache();
-    // Goal bit from the input
-    // extension (bun mapping: `.cts` = CommonJS sloppy).
+    // goal bit from the input extension (bun mapping: `.cts` = CommonJS sloppy)
     ast.sloppy_script_goal = sloppy_goal;
     ast.jsx_base = front.jsx.clone();
     ast.host_target = front.target;
@@ -199,3 +241,6 @@ fn resolve_imports(
         })
     })
 }
+
+#[cfg(test)]
+mod tests;

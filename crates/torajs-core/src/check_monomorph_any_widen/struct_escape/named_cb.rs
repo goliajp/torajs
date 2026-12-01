@@ -144,7 +144,7 @@ fn shadowed_at(ast: &Ast, name: &str, site: ExprId) -> bool {
         || scope::captured_expr_ids(ast, name).contains(&site)
 }
 
-pub(super) fn declared(ast: &Ast, name: &str) -> bool {
+pub(crate) fn declared(ast: &Ast, name: &str) -> bool {
     ast.stmts
         .iter()
         .any(|s| matches!(s, Stmt::FnDecl { name: n, .. } if n == name))
@@ -153,7 +153,7 @@ pub(super) fn declared(ast: &Ast, name: &str) -> bool {
 /// `__forward_<target>`, minted after the check the way the desugar
 /// mints it before, and checked at its construction site `site`. A
 /// shell that does not check is taken back out.
-pub(super) fn mint_shell(
+pub(crate) fn mint_shell(
     c: &mut Checker,
     ast: &mut Ast,
     shell: &str,

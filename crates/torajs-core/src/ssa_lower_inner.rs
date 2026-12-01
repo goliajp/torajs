@@ -40,7 +40,7 @@ pub(crate) use body_passes_fn_name::{
 };
 use callable_infra::setup_callable_infra;
 use declare::declare_intrinsic_batches;
-use finalize::finalize_module;
+use finalize::{AfterBodiesParts, after_bodies};
 use setup::{build_intrinsics_and_boxed_entries, stamp_pool};
 
 use std::collections::{HashMap, HashSet};
@@ -258,35 +258,25 @@ fn lower_once(
         &boxed_entries,
         &scans,
     );
-    crate::ssa_lower_promise_thunk::obj_return::root_obj_return_mark(
-        &mut module,
-        &mut fn_table,
-        &mut fn_sigs,
-        &mut fn_sig_ids,
-    );
-
-    finalize_module(
-        &mut module,
-        ast,
-        &fn_table,
-        &fn_sig_ids,
-        &boxed_entries,
-        (arr_layouts, fn_sigs, struct_layouts),
+    let parts = AfterBodiesParts {
+        arr_layouts,
+        fn_sigs,
+        struct_layouts,
         baked_regex_buf,
-        &class_name_to_tag,
-        (&aliases, &facts.generic_views),
-        (&anon_stamp_pool, struct_layouts_pass15_len),
-    );
-    crate::ssa_lower_promise_thunk::twins::push_then_twins(
-        &boxed_entries,
-        &infra.promise_thunks,
-        &mut module,
-    );
-    if scans.closure_releases.get() {
-        crate::ssa_lower_emit_drop_value::closure::settle_releases(&mut module);
-    }
+        ast,
+        class_name_to_tag: &class_name_to_tag,
+        aliases: &aliases,
+        facts: &facts,
+        infra: &infra,
+        scans: &scans,
+        stamp_pool: &anon_stamp_pool,
+        pass15_len: struct_layouts_pass15_len,
+        boxed_entries: &boxed_entries,
+    };
+    after_bodies(&mut module, &mut fn_table, &mut fn_sig_ids, parts);
     let (built, ft) = ((&drop_hooks, &intrinsics, &class_drop_fids), &fn_table);
     let tables = (ft, scans.tag_gates.get());
+    module.shell_requests = scans.shell_notes.requests();
     let disagree = cell_size::settle(&mut module, &closure_captures, ast, &facts, built, tables);
     (module, setup::struct_names(&aliases, &disagree))
 }

@@ -342,10 +342,8 @@ fn try_global_fn_addr(ctx: &mut LowerCtx<'_>, name: &str) -> Option<Operand> {
     let fid = ctx.fn_table.get(name).copied()?;
     let sig_id = ctx.fn_sig_ids.get(&fid).copied()?;
     let ty = Type::FnSig(sig_id);
-    let cur_block = ctx.cur_block;
-    let v = ctx
-        .f
-        .append_inst(cur_block, InstKind::FnAddr(fid), ty, None);
+    let v = (ctx.f).append_inst(ctx.cur_block, InstKind::FnAddr(fid), ty, None);
+    ctx.scans.shell_notes.note_addr(name);
     Some(Operand::Value(v))
 }
 

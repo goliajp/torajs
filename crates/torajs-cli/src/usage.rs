@@ -44,7 +44,9 @@ pub(crate) fn print_usage() {
         "                         --target <triple>: check for that target, planned ones too (default: the host's)"
     );
     println!("                         --conditions <name>: as for run");
-    println!("    ssa <file>           print the lowered SSA IR");
+    println!("    ssa <file>           print the SSA IR of the first lowering; `build` and `run`");
+    println!("                         lower again with the shells a run-time address lookup");
+    println!("                         asks for, so their module can differ from this one");
     println!("    build <in> -o <out> [--target <triple>] [--conditions <name>]... [--deny-net]");
     println!("                         AOT-compile via in-house aarch64 toolchain → native binary");
     println!(

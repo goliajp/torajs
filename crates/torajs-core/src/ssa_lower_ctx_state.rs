@@ -85,6 +85,9 @@ pub(crate) struct ModuleScans {
     /// types (`ast::regex_compile_reach::compile_reachable_typed`),
     /// filled by the first replace with a callback.
     pub(crate) replace_compile_reach: std::cell::OnceCell<bool>,
+    /// The addresses and lookups that decide which shells the module
+    /// asks for (`Module::shell_requests`).
+    pub(crate) shell_notes: crate::ssa_lower::shell_request::ShellNotes,
 }
 
 impl ModuleScans {
@@ -120,6 +123,7 @@ impl ModuleScans {
             fn_value_escapes: std::cell::OnceCell::new(),
             to_string_tag: std::cell::OnceCell::new(),
             replace_compile_reach: std::cell::OnceCell::new(),
+            shell_notes: Default::default(),
         }
     }
 }

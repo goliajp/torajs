@@ -5,7 +5,7 @@
 use super::names::{HashMap, HashSet};
 
 use crate::ast::desugar_async_sm_walk::visit_stmt_exprs;
-use crate::ast::{ExprId, Stmt};
+use crate::ast::{ExprId, Stmt, type_ann::kw};
 
 use super::disc::Discs;
 use super::scope::Owner;
@@ -131,7 +131,7 @@ impl<'a> Census<'a> {
                 && fields.iter().any(|(k, ann)| {
                     k.lossy() == field
                         && !crate::ast::type_ann::nullish::is_nullish_marker(ann)
-                        && !matches!(ann.as_str(), "any" | "undefined" | "void" | "null")
+                        && !matches!(ann.as_str(), kw::ANY | kw::UNDEFINED | kw::VOID | kw::NULL)
                 })
         }) && self.prefix.iter().any(|w| {
             w.class == class && w.field == field && self.ty(w.value).is_some_and(pointer_shaped)

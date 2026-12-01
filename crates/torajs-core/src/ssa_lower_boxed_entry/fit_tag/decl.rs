@@ -3,6 +3,7 @@
 
 use std::collections::HashMap;
 
+use crate::ast::type_ann::{array, kw};
 use crate::ssa::{ArrLayouts, Type};
 
 use super::super::kin::unwrap_ann;
@@ -67,10 +68,10 @@ fn decl_level(
         decl_level(elem, inner, (arr_layouts, aliases), depth + 1, unread) << SLOT_LEVEL_BITS
     };
     match (elem, decl) {
-        (Type::Any, Some("any" | "unknown")) => u64::from(torajs_abi::ARR_KIND_UNSET),
-        (Type::Any, Some("number")) => SLOT_KIND_NUM,
-        (Type::Any, Some("string")) => heap(torajs_abi::Tag::Str),
-        (Type::Any, Some("boolean")) => u64::from(torajs_abi::ARR_KIND_BOOL),
+        (Type::Any, Some(kw::ANY | kw::UNKNOWN)) => u64::from(torajs_abi::ARR_KIND_UNSET),
+        (Type::Any, Some(kw::NUMBER)) => SLOT_KIND_NUM,
+        (Type::Any, Some(kw::STRING)) => heap(torajs_abi::Tag::Str),
+        (Type::Any, Some(kw::BOOLEAN)) => u64::from(torajs_abi::ARR_KIND_BOOL),
         (Type::Any, Some(_)) if inner.is_some() => {
             heap(torajs_abi::Tag::Arr) | next(Type::Any, unread)
         }
@@ -83,13 +84,12 @@ fn decl_level(
     }
 }
 
-/// The element annotation of an array annotation (`T[]`,
-/// `Array<T>`, `ReadonlyArray<T>`).
+/// The element annotation of `T[]`, `Array<T>` or `ReadonlyArray<T>`.
 fn peel_arr(ann: &str) -> Option<&str> {
-    let inner = ann.strip_suffix("[]").or_else(|| {
-        (ann.strip_prefix("Array<")
-            .or_else(|| ann.strip_prefix("ReadonlyArray<")))?
-        .strip_suffix('>')
+    let inner = array::suffix_array_elem(ann).or_else(|| {
+        ["Array", "ReadonlyArray"]
+            .into_iter()
+            .find_map(|h| array::generic_args(ann, h))
     })?;
     Some(inner.trim())
 }

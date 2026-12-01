@@ -5,6 +5,7 @@
 
 use std::collections::{HashMap, HashSet};
 
+use crate::ast::type_ann::{alias::alias_target, fnsig::has_rest};
 use crate::ast::{Ast, GenericStructDecls, PropKey, Stmt};
 use crate::ssa::{self, Type};
 use crate::ssa_lower_parse_type::{parse_struct_field_type, parse_type};
@@ -69,7 +70,7 @@ impl TypeDecls {
                 // a variadic fn-type alias has no SSA shape yet: skip
                 // registration so a declared-but-unused alias stays
                 // inert while any use keeps the loud unknown-type reject
-                if fields[0].1.contains("__rest(") {
+                if has_rest(&fields[0].1) {
                     continue;
                 }
                 let ty = parse_type(
@@ -173,10 +174,9 @@ fn plain_decls(ast: &Ast) -> impl Iterator<Item = (&String, &Fields)> {
     })
 }
 
-/// A bare type alias (`type ID = number`): the parser encodes it as a
-/// single field named `__alias__`.
+/// A bare type alias (`type ID = number`), as the parser encodes it.
 fn is_bare_alias(fields: &Fields) -> bool {
-    fields.len() == 1 && fields[0].0 == "__alias__"
+    alias_target(fields).is_some()
 }
 
 /// Settle a declared class's freshly parsed layout: intern onto an

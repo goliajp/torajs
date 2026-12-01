@@ -15,7 +15,7 @@
 //! Pass 0.5 sibling in chunk-328). Pure mechanical move: substrate
 //! codegen is invariant (binary byte-identical with chunk-328).
 
-use crate::ast::{GenericStructDecls, PropKey};
+use crate::ast::{GenericStructDecls, PropKey, type_ann::kw};
 use std::collections::{HashMap, HashSet};
 
 use crate::ast::{Ast, Stmt};
@@ -200,7 +200,7 @@ pub(crate) fn run(
                 // signatures entries this widen feeds, so both ends
                 // move together.
                 if pty == Type::I64
-                    && p.type_ann.as_deref() == Some("number")
+                    && p.type_ann.as_deref() == Some(kw::NUMBER)
                     && num_f64_slots.slot_is_f64(&crate::num_width::SlotKey::Param(
                         name.clone(),
                         p.name.clone(),
@@ -265,7 +265,7 @@ pub(crate) fn run(
             // site narrowed f64 results through FpToSi (R1: `return
             // 0.5` printed 0, silent wrong).
             if ret_ty == Type::I64
-                && return_type.as_deref() == Some("number")
+                && return_type.as_deref() == Some(kw::NUMBER)
                 && num_f64_slots.slot_is_f64(&crate::num_width::SlotKey::Ret(name.clone()))
             {
                 ret_ty = Type::F64;

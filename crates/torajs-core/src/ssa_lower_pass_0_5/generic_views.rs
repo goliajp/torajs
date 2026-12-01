@@ -36,7 +36,7 @@ use std::cell::OnceCell;
 use std::collections::{HashMap, HashSet};
 
 use crate::ast::vtable_slot::instance::{Instance, InstanceRoots, lane_free};
-use crate::ast::{Ast, ExprId, PropKey};
+use crate::ast::{Ast, ExprId, PropKey, type_ann::array};
 use crate::check::Type;
 use crate::ssa;
 
@@ -172,7 +172,7 @@ pub(crate) fn generic_views(ast: &Ast, expr_types: &HashMap<ExprId, Type>) -> Ge
     let mut add = |c: &str, args: &[&str]| {
         let root = chain(ast, c).last().copied().unwrap_or(c).to_string();
         let args: Vec<String> = args.iter().map(|a| lane_free(a)).collect();
-        (spellings.entry(root).or_default()).insert(format!("{c}<{}>", args.join("|")));
+        (spellings.entry(root).or_default()).insert(array::generic(c, &args));
     };
     for r in &rows {
         let anns = ast.mono_type_args.get(&format!("__new_{r}"));

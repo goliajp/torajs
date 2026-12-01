@@ -71,7 +71,7 @@ mod factory;
 mod generic_shell;
 mod instance_reach;
 pub(super) mod loose;
-mod named_cb;
+pub(crate) mod named_cb;
 pub(super) mod objlit_recv;
 mod pair;
 mod recv_gate;

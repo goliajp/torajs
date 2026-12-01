@@ -141,6 +141,11 @@ pub struct Module {
     pub url_params_inspect_install: bool,
     /// The same for `__torajs_blob_inspect_install`.
     pub blob_inspect_install: bool,
+    /// The top-level functions whose bare address this lowering emitted
+    /// and that no run-time address lookup it emitted compares with:
+    /// each needs a shell (`ssa_lower::shell_request`). Empty when the
+    /// module emits no lookup.
+    pub shell_requests: std::collections::BTreeSet<String>,
 }
 
 #[derive(Debug, Clone)]

@@ -53,7 +53,7 @@ pub(crate) fn dynamic_fn_value_cell_borrowed(
     let scan_blk = ctx.f.add_block();
     branch(ctx, unbound, scan_blk, join_blk);
     ctx.cur_block = scan_blk;
-    for (target, shell, shell_fid) in shells(ctx) {
+    for (target, shell, shell_fid) in lookup_chain(ctx) {
         let addr = ctx.f.append_inst(
             ctx.cur_block,
             InstKind::FnAddr(target),
@@ -112,6 +112,17 @@ fn shells(ctx: &LowerCtx<'_>) -> Vec<(FuncId, String, FuncId)> {
         .collect();
     out.sort_by(|a, b| a.1.cmp(&b.1));
     out
+}
+
+/// [`shells`], noted as the chain of a lookup the lowering emitted
+/// (`ssa_lower::shell_request`).
+fn lookup_chain(ctx: &LowerCtx<'_>) -> Vec<(FuncId, String, FuncId)> {
+    let chain = shells(ctx);
+    let targets = chain
+        .iter()
+        .filter_map(|(_, s, _)| crate::ast::shell_target(s));
+    ctx.scans.shell_notes.note_lookup(targets);
+    chain
 }
 
 /// Mint (or load) the cell of `shell` into `slot`, then join.

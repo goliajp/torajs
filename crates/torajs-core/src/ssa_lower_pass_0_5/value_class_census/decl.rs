@@ -3,7 +3,7 @@
 
 use std::collections::{HashMap, HashSet};
 
-use crate::ast::{Ast, Expr, ExprId, PropKey, Stmt};
+use crate::ast::{Ast, Expr, ExprId, PropKey, Stmt, type_ann::kw};
 
 use super::{Candidate, FieldInit};
 
@@ -121,7 +121,7 @@ fn plain_fields<'a>(
         let std::borrow::Cow::Borrowed(f) = k.lossy() else {
             return None;
         };
-        if !matches!(ann.as_str(), "number" | "boolean")
+        if !matches!(ann.as_str(), kw::NUMBER | kw::BOOLEAN)
             || ast.optional_members.declared(owner, k)
             || names.may(f)
             || names.may_shadow_in(f, false, class)

@@ -35,6 +35,7 @@ pub(crate) mod proofs;
 pub(crate) mod push_recv_hold;
 #[cfg(debug_assertions)]
 mod scalar_slot_check;
+pub mod shell_request;
 
 use crate::ast::{Ast, ExprId};
 use crate::check::CheckArtifacts;

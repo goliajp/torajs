@@ -35,7 +35,7 @@ mod walk;
 
 use std::collections::HashMap;
 
-use crate::ast::{Ast, ExprId, PropKey};
+use crate::ast::{Ast, ExprId, PropKey, type_ann::kw};
 use crate::check::Type;
 use crate::num_width::WidthTable;
 use crate::ssa;
@@ -237,7 +237,7 @@ fn layout_takes(
 /// widens to a float when the width analysis says one reaches it.
 fn param_ty(widths: &WidthTable, factory: &str, p: &crate::ast::Param) -> Option<ssa::Type> {
     match p.type_ann.as_deref() {
-        Some("number") => {
+        Some(kw::NUMBER) => {
             let key = crate::num_width::SlotKey::Param(factory.to_string(), p.name.clone());
             Some(if widths.slot_is_f64(&key) {
                 ssa::Type::F64
@@ -245,7 +245,7 @@ fn param_ty(widths: &WidthTable, factory: &str, p: &crate::ast::Param) -> Option
                 ssa::Type::I64
             })
         }
-        Some("boolean") => Some(ssa::Type::Bool),
+        Some(kw::BOOLEAN) => Some(ssa::Type::Bool),
         _ => None,
     }
 }

@@ -106,6 +106,7 @@ pub(crate) fn synthesize_main(
         .closure_releases
         .set(outer.closure_releases.get() | scans.closure_releases.get());
     (outer.tag_gates).set(outer.tag_gates.get() + scans.tag_gates.get());
+    outer.shell_notes.absorb(&scans.shell_notes);
     // the module body becomes a frame's state machine: its blocks are
     // rewritten, so it keeps every hold
     let holds = if wrapper.is_some() { Vec::new() } else { holds };

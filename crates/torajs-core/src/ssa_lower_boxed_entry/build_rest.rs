@@ -7,6 +7,7 @@
 //! lead for the argv-face static twin. The targets' reading of the
 //! rest slot ([`rest_slot_kind`]) moved here from `targets.rs`.
 
+use crate::ast::type_ann::kw;
 use crate::ssa::{self, FuncId, InstKind, Operand, Terminator, Type};
 
 use super::BoxedEntryIntrinsics;
@@ -250,7 +251,7 @@ pub(super) fn rest_slot_kind(
     // an arguments-face callee), and the HEAP arm below then refused
     // every integer box at `__torajs_arr_any_to_typed`'s pass 1.
     if rest
-        && params.last().and_then(|p| p.type_ann.as_deref()) != Some("any[]")
+        && params.last().and_then(|p| p.type_ann.as_deref()) != Some(kw::ANY_ARRAY)
         && rest_elem != Some(&Type::Any)
     {
         let elem = rest_elem;
