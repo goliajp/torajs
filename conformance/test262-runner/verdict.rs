@@ -27,7 +27,8 @@ pub use crate::verdict_internal::Outcome;
 use crate::verdict_internal::internal_error_bug;
 
 /// Subset-boundary stderr prefixes — tr deliberately rejecting
-/// out-of-subset syntax / surface.
+/// out-of-subset syntax / surface. Read on the line [`verdict_line`]
+/// picks, not on whatever stderr starts with.
 pub fn incompat_kind(first_line: &str) -> Option<&'static str> {
     [
         "lex error",
@@ -62,6 +63,28 @@ fn first_stderr_line(out: &std::process::Output) -> String {
         .to_string()
 }
 
+/// The line a run is classified by: the first one that is not part of
+/// a warning. tr prints the check's warnings before it lowers the
+/// program, so a lowering that refuses it (`not yet supported: …`)
+/// prints its reject after them, not on the first line. A warning is
+/// a `warning: ` line or a `warning[code]: ` head with its indented
+/// `  --> …` continuation lines. A run that printed nothing else falls
+/// back to the first line. Known misread: a line that starts with
+/// whitespace right after a warning but is not part of it is skipped as
+/// a continuation; tr's reject lines never start with whitespace.
+fn verdict_line(out: &std::process::Output) -> String {
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    let mut in_warning = false;
+    let line = stderr.lines().find(|l| {
+        if l.starts_with("warning:") || l.starts_with("warning[") {
+            in_warning = true;
+            return false;
+        }
+        !(l.trim().is_empty() || (in_warning && l.starts_with(char::is_whitespace)))
+    });
+    line.map_or_else(|| first_stderr_line(out), str::to_string)
+}
+
 /// The line a BUG is attributed to.
 ///
 /// tr prints its compile diagnostics before it runs the program, and
@@ -70,15 +93,15 @@ fn first_stderr_line(out: &std::process::Output) -> String {
 /// ReferenceError, () => { u; })`) emits it and then fails for some
 /// completely different reason. Recording the FIRST line put 6193 of
 /// the bug rows under that warning with their real cause invisible —
-/// a measurement device reporting its own noise. The classification
-/// above still reads the first line, where a compile reject always
-/// is; only the recorded message prefers the first `error:` line.
+/// a measurement device reporting its own noise. The recorded message
+/// prefers the first `error:` line and otherwise falls back to the
+/// line the run was classified by.
 fn failure_line(out: &std::process::Output) -> String {
     String::from_utf8_lossy(&out.stderr)
         .lines()
         .find(|l| l.trim_start().starts_with("error:"))
         .map(str::to_string)
-        .unwrap_or_else(|| first_stderr_line(out))
+        .unwrap_or_else(|| verdict_line(out))
 }
 
 /// How a failed run ended: `exit <n>` for a status the program (or tr)
@@ -114,7 +137,7 @@ pub fn judge_negative(phase: &str, expected_type: &str, out: &std::process::Outp
     if let Some(bug) = internal_error_bug(out, "negative-") {
         return bug;
     }
-    let first_line = first_stderr_line(out);
+    let first_line = verdict_line(out);
     let compile_kind = incompat_kind(&first_line);
     match phase {
         "parse" | "early" => match compile_kind {
@@ -238,7 +261,7 @@ pub fn judge_no_oracle(out: &std::process::Output, is_async: bool) -> Outcome {
     if let Some(bug) = internal_error_bug(out, "no-oracle:") {
         return bug;
     }
-    let first_line = first_stderr_line(out);
+    let first_line = verdict_line(out);
     if let Some(kind) = incompat_kind(&first_line) {
         return Outcome::Incompatible {
             kind: format!("no-oracle:{kind}"),
@@ -279,7 +302,7 @@ pub fn judge_oracle(out: &std::process::Output, bun_stdout: &[u8], is_async: boo
     if let Some(bug) = internal_error_bug(out, "") {
         return bug;
     }
-    let first_line = first_stderr_line(out);
+    let first_line = verdict_line(out);
     if let Some(kind) = incompat_kind(&first_line) {
         return Outcome::Incompatible {
             kind: kind.to_string(),
@@ -371,6 +394,111 @@ mod tests {
     fn an_async_case_never_passes_on_a_rejection_alone() {
         let o = out(1, "error: unhandled rejection: 5\n");
         assert!(matches!(judge_no_oracle(&o, true), Outcome::Bug { .. }));
+    }
+
+    #[test]
+    fn a_reject_after_a_warning_is_incompatible() {
+        let o = out(
+            3,
+            "warning: assignment to const `x` throws at run time\n\
+             not yet supported: the Proxy constructor read as a value\n",
+        );
+        assert!(matches!(
+            judge_oracle(&o, b"", false),
+            Outcome::Incompatible { kind, msg }
+                if kind == "not yet supported"
+                    && msg == "not yet supported: the Proxy constructor read as a value"
+        ));
+    }
+
+    // the shape a test262 case reading the Proxy constructor prints:
+    // the reject is the first line that is not a warning, not the second
+    #[test]
+    fn a_reject_after_several_warnings_is_incompatible() {
+        let o = out(
+            3,
+            "warning: unknown identifier `Atomics`\n\
+             warning: unknown identifier `Intl`\n\
+             warning: unknown identifier `SharedArrayBuffer`\n\
+             warning: unknown identifier `Temporal`\n\
+             not yet supported: the Proxy constructor read as a value\n",
+        );
+        assert!(matches!(
+            judge_no_oracle(&o, false),
+            Outcome::Incompatible { kind, .. } if kind == "no-oracle:not yet supported"
+        ));
+        assert!(matches!(
+            judge_negative("runtime", "TypeError", &o),
+            Outcome::Incompatible { kind, .. } if kind == "negative-unsupported"
+        ));
+    }
+
+    #[test]
+    fn only_warnings_classify_by_the_first_line() {
+        let o = out(
+            3,
+            "warning: unknown identifier `u`\nwarning: unknown identifier `v`\n",
+        );
+        assert!(matches!(
+            judge_oracle(&o, b"", false),
+            Outcome::Bug { kind, msg }
+                if kind == "exit 3" && msg == "warning: unknown identifier `u`"
+        ));
+    }
+
+    #[test]
+    fn a_reject_on_the_first_line_is_unchanged() {
+        let o = out(
+            3,
+            "not yet supported: the Proxy constructor read as a value\n\
+             warning: unknown identifier `u`\n",
+        );
+        assert!(matches!(
+            judge_oracle(&o, b"", false),
+            Outcome::Incompatible { kind, msg }
+                if kind == "not yet supported"
+                    && msg == "not yet supported: the Proxy constructor read as a value"
+        ));
+    }
+
+    // a coded warning prints its indented `  --> file:line:col`,
+    // `available on:` and `hint:` lines before the reject
+    #[test]
+    fn a_reject_after_a_coded_warning_and_its_continuation_is_incompatible() {
+        let o = out(
+            3,
+            "warning[host]: `process` is not available on target wasm32-unknown-unknown (profile freestanding)\n  \
+             --> x.js:1:1\n  \
+             available on: aarch64-apple-darwin (native)\n  \
+             hint: split by target with package.json \"imports\":\n        \
+             { \"#env\": { \"node\": \"./env.native.ts\", \"default\": \"./env.portable.ts\" } }\n\
+             not yet supported: the Proxy constructor read as a value\n",
+        );
+        assert!(matches!(
+            judge_oracle(&o, b"", false),
+            Outcome::Incompatible { kind, msg }
+                if kind == "not yet supported"
+                    && msg == "not yet supported: the Proxy constructor read as a value"
+        ));
+    }
+
+    // the reject's own indented lines are not part of the warning and do
+    // not replace the reject
+    #[test]
+    fn a_reject_keeps_its_place_ahead_of_its_own_continuation() {
+        let o = out(
+            3,
+            "warning[host]: `process` is not available on target wasm32-unknown-unknown (profile freestanding)\n  \
+             --> x.js:1:1\n\
+             not yet supported: the Proxy constructor read as a value\n  \
+             --> x.js:2:9\n",
+        );
+        assert!(matches!(
+            judge_oracle(&o, b"", false),
+            Outcome::Incompatible { kind, msg }
+                if kind == "not yet supported"
+                    && msg == "not yet supported: the Proxy constructor read as a value"
+        ));
     }
 
     #[test]
