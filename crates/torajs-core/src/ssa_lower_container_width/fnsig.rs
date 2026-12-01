@@ -3,7 +3,7 @@
 //! container faces through the array-elem widener.
 
 use super::widen_arr_elem;
-use crate::ast::PropKey;
+use crate::ast::{PropKey, type_ann::kw};
 use crate::num_width::{SlotKey, WidthTable, fn_type_canon, split_fn_type};
 use crate::ssa::Type;
 use crate::ssa_lower::intern_fn_sig;
@@ -154,7 +154,7 @@ pub(crate) fn widen_fn_sig(
     for (i, pt) in new_params.iter_mut().enumerate() {
         let pk = SlotKey::Field(Box::new(ck.clone()), PropKey::from(format!("__p{i}")));
         if *pt == Type::I64
-            && param_anns.get(i).copied() == Some("number")
+            && param_anns.get(i).copied() == Some(kw::NUMBER)
             && table.field_is_f64(&ck, format!("__p{i}"))
         {
             *pt = Type::F64;
@@ -170,21 +170,21 @@ pub(crate) fn widen_fn_sig(
             );
         }
     }
-    let new_ret = if ret_ty == Type::I64 && ret_ann == "number" && table.field_is_f64(&ck, "__ret")
-    {
-        Type::F64
-    } else {
-        let rk = SlotKey::Field(Box::new(ck.clone()), "__ret".into());
-        widen_face(
-            ret_ty,
-            Some(ret_ann),
-            &rk,
-            table,
-            arr_layouts,
-            struct_layouts,
-            fn_sigs,
-        )
-    };
+    let new_ret =
+        if ret_ty == Type::I64 && ret_ann == kw::NUMBER && table.field_is_f64(&ck, "__ret") {
+            Type::F64
+        } else {
+            let rk = SlotKey::Field(Box::new(ck.clone()), "__ret".into());
+            widen_face(
+                ret_ty,
+                Some(ret_ann),
+                &rk,
+                table,
+                arr_layouts,
+                struct_layouts,
+                fn_sigs,
+            )
+        };
     if new_params == param_tys && new_ret == ret_ty {
         return parsed;
     }

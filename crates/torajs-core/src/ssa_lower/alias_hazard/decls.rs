@@ -10,8 +10,8 @@
 
 use std::collections::HashMap;
 
-use crate::ast::Stmt;
 use crate::ast::stmt_nested_lists::for_each_nested_list;
+use crate::ast::{Stmt, type_ann::kw};
 use crate::check::Type as CT;
 use crate::ssa::Type;
 use crate::ssa_lower::{LocalInfo, LowerCtx};
@@ -67,7 +67,7 @@ fn walk(ctx: &LowerCtx<'_>, s: &Stmt, seen: &mut HashMap<String, bool>) {
         } => Some((
             name,
             match type_ann {
-                Some(a) => matches!(a.trim(), "number" | "boolean" | "string" | "bigint"),
+                Some(a) => matches!(a.trim(), kw::NUMBER | kw::BOOLEAN | kw::STRING | kw::BIGINT),
                 // a cross-family rebind widens the slot past its init
                 None => {
                     !ctx.scans.cross_type_widened.contains(init)

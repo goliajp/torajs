@@ -1,6 +1,6 @@
 //! The width a class field's parsed type takes from its nominal key.
 
-use crate::ast::PropKey;
+use crate::ast::{PropKey, type_ann::kw};
 use crate::ssa::Type;
 
 /// A class field's parsed type, widened by the field's own nominal key:
@@ -20,7 +20,7 @@ pub(super) fn widen_class_field(
 ) -> Type {
     let fkey = crate::num_width::SlotKey::Field(Box::new(ck.clone()), fname.clone());
     match ty {
-        Type::I64 if fty_ann == "number" && num_f64_slots.field_is_f64(ck, fname.clone()) => {
+        Type::I64 if fty_ann == kw::NUMBER && num_f64_slots.field_is_f64(ck, fname.clone()) => {
             Type::F64
         }
         Type::Arr(_) => crate::ssa_lower_container_width::widen_arr_elem(

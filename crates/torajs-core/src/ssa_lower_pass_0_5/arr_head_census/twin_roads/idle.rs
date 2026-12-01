@@ -31,7 +31,7 @@ use std::collections::{HashMap, HashSet};
 
 use super::ExprMask;
 use crate::ast::desugar_async_sm_walk::{visit_expr_children, visit_stmt_exprs};
-use crate::ast::type_ann::nullish::is_nullish_marker;
+use crate::ast::type_ann::{kw, nullish::is_nullish_marker};
 use crate::ast::{Ast, Expr, ExprId, Param, Stmt};
 use crate::check::Type;
 
@@ -286,7 +286,7 @@ fn class_receiver(t: Option<&Type>) -> bool {
 /// A head parameter, or one whose slot binds every argument as it is.
 fn takes_any(p: &Param) -> bool {
     matches!(p.name.as_str(), "__this" | "__new_target")
-        || matches!(p.type_ann.as_deref(), Some("any" | "unknown" | "any[]"))
+        || (p.type_ann.as_deref()).is_some_and(|a| kw::is_any_or_unknown(a) || a == kw::ANY_ARRAY)
 }
 
 /// A parameter a missing argument leaves holding a value of its type:
@@ -295,7 +295,7 @@ fn takes_none(p: &Param) -> bool {
     takes_any(p)
         || p.default.is_some()
         || p.is_rest
-        || (p.type_ann.as_deref()).is_some_and(|a| a == "undefined" || is_nullish_marker(a))
+        || (p.type_ann.as_deref()).is_some_and(|a| a == kw::UNDEFINED || is_nullish_marker(a))
 }
 
 /// The parameters of every mono method with a twin, by name.
