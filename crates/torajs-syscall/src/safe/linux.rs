@@ -391,6 +391,7 @@ mod tests {
 
     #[test]
     fn exit_ends_the_whole_process() {
+        let _children = crate::test_children::lock();
         let status = std::process::Command::new(std::env::current_exe().unwrap())
             .args(["--exact", "safe::linux::tests::exit_group_probe_child"])
             .env(EXIT_PROBE, "1")

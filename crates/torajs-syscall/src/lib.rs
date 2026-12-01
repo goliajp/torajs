@@ -197,3 +197,21 @@ pub use safe::{fcntl_getpath, getdirentries64};
 
 #[cfg(target_os = "linux")]
 pub use safe::{getcwd, getdents64};
+
+#[cfg(test)]
+pub(crate) mod test_children {
+    use std::sync::{Mutex, MutexGuard};
+
+    /// Held by every test that starts a child process, from before the
+    /// child exists until the test no longer depends on which processes
+    /// hold its descriptors. Another thread's child holds a copy of this
+    /// test's pipe ends until it execs, so the reader-closed state a test
+    /// waits for can arrive late.
+    static CHILDREN: Mutex<()> = Mutex::new(());
+
+    /// A test that panicked while holding the lock leaves it poisoned;
+    /// the next test takes it anyway, so one failure does not fail others.
+    pub(crate) fn lock() -> MutexGuard<'static, ()> {
+        CHILDREN.lock().unwrap_or_else(|e| e.into_inner())
+    }
+}
