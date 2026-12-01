@@ -68,7 +68,8 @@ pub(crate) fn lower(
     t.tick("lex");
     let mut deps = deps;
     let mut twins = HashSet::new();
-    let ((module, decls, warnings), missing) = settle_shells(|shells| {
+    let mut printed = Vec::new();
+    let ((module, decls), missing) = settle_shells(|shells| {
         let (ast, artifacts, warnings) = check_settled(
             input,
             src,
@@ -78,23 +79,36 @@ pub(crate) fn lower(
             front,
             (deps.as_deref_mut(), &mut t),
         )?;
+        // before lowering: a lowering that refuses the program exits the
+        // process, and the warnings must already be out
+        print_new_warnings(warnings, &mut printed, input);
         let decls = unit.map(|_| Decls::of(&artifacts.5.mono_ast));
         // a panic below is reported and exits from the process-wide hook
         // (`panic_report`), here as anywhere else in the compiler
         let module = ssa_lower::lower_with_arity(&ast, &artifacts, target);
         t.tick("ssa_lower");
         let asked = module.shell_requests.clone();
-        Ok(((module, decls, warnings), asked))
+        Ok(((module, decls), asked))
     })?;
     ssa_lower::shell_request::report_missing(input, &missing);
-    // Non-fatal diagnostics: printed,
-    // program still compiles and runs (spec semantics take over at
-    // runtime). The `warning:` prefix stays outside the test262
-    // verdict classifier's compile-reject set.
-    for w in &warnings {
-        crate::entry::print_warning(w, input);
-    }
     Ok((module, decls))
+}
+
+/// Print the warnings of one compile that no earlier compile of the
+/// same program printed, in the check's order, and add them to
+/// `printed`. Non-fatal: the program still compiles and runs, spec
+/// semantics taking over at run time; the `warning:` prefix stays
+/// outside the test262 verdict classifier's compile-reject set.
+fn print_new_warnings(warnings: Vec<String>, printed: &mut Vec<String>, input: &str) {
+    // a warning repeated within one compile prints each time, as the
+    // check reported it; only earlier compiles' warnings are skipped
+    let earlier = printed.len();
+    for w in warnings {
+        if !printed[..earlier].contains(&w) {
+            crate::entry::print_warning(&w, input);
+            printed.push(w);
+        }
+    }
 }
 
 /// `compile` with the shells its lowering asks for, until it asks for
