@@ -196,6 +196,8 @@ fn pipeline(run: &Run, requests: &std::collections::HashSet<String>) -> ExitCode
         Ok(f) => f,
         Err(code) => return code,
     };
+    // one lowering: unlike the build's driver (`front::settle_shells`), no
+    // second compile with the shells the module's `shell_requests` names
     ssa_lower::lower_with_arity(&ast, &artifacts, facts).print();
     ExitCode::SUCCESS
 }
