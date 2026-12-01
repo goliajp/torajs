@@ -1,0 +1,4 @@
+then untyped true
+then typed true
+catch thrown true
+catch rejected true

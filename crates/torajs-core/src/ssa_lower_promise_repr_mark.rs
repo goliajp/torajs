@@ -70,6 +70,7 @@ pub(crate) const REPR_HEAP: i64 = torajs_abi::promise::REPR_HEAP as i64;
 pub(crate) const REPR_ANY: i64 = torajs_abi::promise::REPR_ANY as i64;
 pub(crate) const REPR_VOID: i64 = torajs_abi::promise::REPR_VOID as i64;
 pub(crate) const REPR_NULL: i64 = torajs_abi::promise::REPR_NULL as i64;
+pub(crate) const REPR_SHAPED: i64 = torajs_abi::promise::REPR_SHAPED as i64;
 
 /// The repr code for a mint-site value, given the STORED form the
 /// mint lowering actually emits (not the surface arg type alone):

@@ -163,9 +163,6 @@ impl crate::ssa_lower::LowerCtx<'_> {
             .or_else(|| self.globals.get(n))
     }
 
-    // lower_then_two_arg + chain_cb_ret_repr live in the sibling
-    // `ssa_lower_promise_chain_two_arg.rs` (knife 3 file-size split).
-
     /// 1-arg `.then` / `.catch` / `.finally` — pick the right
     /// runtime helper (T-15.g.5 / T-19.k / T-19.n). All three
     /// method names support both simple-fn and closure cb shapes —
@@ -182,6 +179,7 @@ impl crate::ssa_lower::LowerCtx<'_> {
         src_op: Operand,
         aid: ExprId,
         cb_pre: Operand,
+        unproven: bool,
     ) -> ValueId {
         // Before the bits-ABI wrapper replaces it — the wrap's own
         // signature is `(i64) -> i64`, so it can answer neither what
@@ -201,21 +199,16 @@ impl crate::ssa_lower::LowerCtx<'_> {
             ("finally", false) => self.intrinsics.promise_finally,
             _ => unreachable!(),
         };
-        // knife 3 — then/catch carry the cb-return repr for the
-        // kernel's result stamp. RFC 20260720-promise-any-cb knife 1
-        // — bit 8 marks an any-param handler (kernel boxes per the
-        // source's repr stamp; an UNSTAMPED source throws at attach,
-        // so the call gets a throw-check).
-        //
-        // `finally` carries the RETURN half only: §27.2.5.3 runs the
-        // handler argument-free, but WAITS on a thenable it returns,
-        // so the kernel has to know whether the return register holds
-        // anything and in what form. Nothing to unbox on the way in,
-        // hence no param word and no throw-check.
+        // then / catch carry the handler's return and parameter lanes;
+        // an any parameter boxes, and an UNSTAMPED source throws at attach
+        // (hence the throw-check). `finally` carries the return alone:
+        // §27.2.5.3 runs it with no argument but waits on a thenable it
+        // returns.
         let repr_word = if m_name == "finally" {
             self.chain_cb_repr_word(aid, &cb_pre_ty)
         } else {
-            self.chain_cb_repr_word(aid, &cb_pre_ty) | self.chain_cb_param_repr(&cb_pre_ty)
+            self.chain_cb_repr_word(aid, &cb_pre_ty)
+                | self.chain_cb_param_repr(&cb_pre_ty, unproven)
         };
         let mut call_args = vec![src_op, cb_op];
         call_args.push(Operand::ConstI64(repr_word));
@@ -310,10 +303,11 @@ impl crate::ssa_lower::LowerCtx<'_> {
     pub(crate) fn lower_chain_fast(
         &mut self,
         m_name: &str,
-        src_op: Operand,
+        (src_op, src_id): (Operand, ExprId),
         args: &[ExprId],
         arg_ops: &[Operand],
     ) -> ValueId {
+        let unproven = self.settles_unproven(src_id);
         if arg_ops.is_empty() {
             let cur_block = self.cur_block;
             self.f.append_inst(
@@ -323,9 +317,11 @@ impl crate::ssa_lower::LowerCtx<'_> {
                 None,
             )
         } else if m_name == "then" && arg_ops.len() == 2 {
-            self.lower_then_two_arg(src_op, args, arg_ops[0], arg_ops[1])
+            self.lower_then_two_arg(src_op, args, arg_ops[0], arg_ops[1], unproven)
         } else {
-            self.lower_chain_one_arg(m_name, src_op, args[0], arg_ops[0])
+            // a rejection reaches its handler with no static type
+            let unproven = unproven || m_name == "catch";
+            self.lower_chain_one_arg(m_name, src_op, args[0], arg_ops[0], unproven)
         }
     }
 }

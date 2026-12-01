@@ -33,6 +33,7 @@ impl LowerCtx<'_> {
         args: &[ExprId],
         on_ok: Operand,
         on_err: Operand,
+        unproven: bool,
     ) -> ValueId {
         let on_ok_pre_ty = self.operand_ty(&on_ok);
         let ok_handler = self.prepare_chain_handler(args[0], on_ok, true);
@@ -43,14 +44,13 @@ impl LowerCtx<'_> {
         let on_ok_ty = self.operand_ty(&on_ok);
         let on_err_ty = self.operand_ty(&on_err);
         let mut ok_word = self.chain_cb_repr_word(args[0], &on_ok_pre_ty)
-            | self.chain_cb_param_repr(&on_ok_pre_ty);
-        // The CLOSURE flag is the one bit that IS about the operand
-        // the kernel receives, so it alone reads the post-wrap type.
+            | self.chain_cb_param_repr(&on_ok_pre_ty, unproven);
+        // the CLOSURE flag alone is about the operand the kernel receives
         if matches!(on_ok_ty, Type::Closure(_)) {
             ok_word |= crate::ssa_lower_promise_repr_mark::THEN2_CLOSURE_FLAG;
         }
         let mut err_word = self.chain_cb_repr_word(args[1], &on_err_pre_ty)
-            | self.chain_cb_param_repr(&on_err_pre_ty);
+            | self.chain_cb_param_repr(&on_err_pre_ty, true);
         if matches!(on_err_ty, Type::Closure(_)) {
             err_word |= crate::ssa_lower_promise_repr_mark::THEN2_CLOSURE_FLAG;
         }
@@ -69,9 +69,8 @@ impl LowerCtx<'_> {
             Type::Promise,
             None,
         );
-        // RFC 20260720-promise-any-cb knife 1 — an any-param handler
-        // can refuse an UNSTAMPED source at attach; the throw leaves
-        // the result null, so a plain check suffices here.
+        // an any-param handler can refuse an UNSTAMPED source at attach;
+        // the throw leaves the result null, so a plain check suffices
         if (ok_word | err_word) & crate::ssa_lower_promise_repr_mark::PARAM_ANY_FLAG != 0 {
             self.emit_throw_check(None);
         }
@@ -198,7 +197,11 @@ impl LowerCtx<'_> {
     /// answers I64 for every f64-faced handler, and the kernel would
     /// hand a bit-identical integer to a thunk that bitcasts it: 42
     /// arriving as 2.08e-322.
-    pub(crate) fn chain_cb_param_repr(&self, pre_wrap_ty: &Type) -> i64 {
+    ///
+    /// A slot whose argument nothing proved (`unproven`: a rejection, or
+    /// a fulfillment of a receiver typed `Promise<any>`) is the handler
+    /// adapter's to test when [`shaped_slot`] says so.
+    pub(crate) fn chain_cb_param_repr(&self, pre_wrap_ty: &Type, unproven: bool) -> i64 {
         let (Type::Closure(sig) | Type::FnSig(sig)) = pre_wrap_ty else {
             return 0;
         };
@@ -208,9 +211,35 @@ impl LowerCtx<'_> {
         if param == Type::Any {
             return 0;
         }
+        if unproven && shaped_slot(param, self.arr_layouts) {
+            return crate::ssa_lower_promise_repr_mark::REPR_SHAPED
+                << crate::ssa_lower_promise_repr_mark::PARAM_REPR_SHIFT;
+        }
         let as_f64 = matches!(param, Type::F64);
         crate::ssa_lower_promise_repr_mark::promise_value_repr(&param, as_f64, false)
             .map(|r| r << crate::ssa_lower_promise_repr_mark::PARAM_REPR_SHIFT)
             .unwrap_or(0)
     }
+
+    /// Whether the value a `.then` / `.catch` handler on the receiver
+    /// `src` takes when it fulfills is unproven: the checker types the
+    /// receiver `Promise<any>`, which settles with a value of any kind.
+    pub(crate) fn settles_unproven(&self, src: ExprId) -> bool {
+        use crate::check::Type as T;
+        matches!(self.expr_types.get(&src), Some(T::Promise(t)) if **t == T::Any)
+    }
+}
+
+/// Whether an unproven argument in a handler slot of `ty` is the
+/// handler adapter's to test: the adapter tests the slot
+/// ([`crate::ssa_lower_boxed_entry::arg_slot_lossy`]), and the kernel
+/// cannot itself. A string or number or boolean lane the kernel tests
+/// with the adapter's own test, and keeps, since a handler with no
+/// adapter still reads such a value in its lane's form; a slot the
+/// adapter does not test keeps the lane it had.
+fn shaped_slot(ty: Type, arr_layouts: &crate::ssa::ArrLayouts) -> bool {
+    !matches!(
+        ty,
+        Type::I64 | Type::I32 | Type::F64 | Type::Bool | Type::Str
+    ) && crate::ssa_lower_boxed_entry::arg_slot_lossy(ty, arr_layouts, false)
 }

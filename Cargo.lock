@@ -1065,6 +1065,7 @@ version = "0.1.0"
 name = "torajs-unit-build"
 version = "0.1.0"
 dependencies = [
+ "torajs-abi",
  "torajs-codegen",
  "torajs-core",
  "torajs-crypto",
