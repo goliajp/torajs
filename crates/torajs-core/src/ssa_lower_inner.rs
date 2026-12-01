@@ -276,6 +276,7 @@ fn lower_once(
     after_bodies(&mut module, &mut fn_table, &mut fn_sig_ids, parts);
     let (built, ft) = ((&drop_hooks, &intrinsics, &class_drop_fids), &fn_table);
     let tables = (ft, scans.tag_gates.get());
+    module.shell_requests = scans.shell_notes.requests();
     let disagree = cell_size::settle(&mut module, &closure_captures, ast, &facts, built, tables);
     (module, setup::struct_names(&aliases, &disagree))
 }

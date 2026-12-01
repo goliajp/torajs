@@ -205,6 +205,7 @@ fn each_side_fid(module: &mut Module, f: &mut impl FnMut(&mut FuncId)) {
         url_inspect_install: _,
         url_params_inspect_install: _,
         blob_inspect_install: _,
+        shell_requests: _,
     } = module;
     module.class_drop_fns.iter_mut().for_each(&mut *f);
     module.kept_fns.iter_mut().for_each(&mut *f);

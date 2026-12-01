@@ -17,6 +17,9 @@ use crate::check_monomorph::{MonoOutput, WorkItem};
 use crate::check_monomorph_any_widen::struct_escape::escaped_cb;
 use crate::num_width::WidthTable;
 use crate::ssa_lower_generics_monomorph::Generics;
+use requested_shells::mint_requested;
+
+mod requested_shells;
 
 /// A specialization of an async function that suspends over a frame
 /// (`ast::desugar_async_ssa_gate`) suspends too: its body is a clone
@@ -53,7 +56,7 @@ pub(crate) fn finish(
     mut mono_decls: Vec<Stmt>,
     mut generic_fn_names: HashSet<String>,
 ) -> MonoOutput {
-    let mut tried_shells = HashSet::new();
+    let (mut tried_shells, mut tried_requests) = (HashSet::new(), HashSet::new());
     loop {
         // retarget every admitted `Array(Any)`-into-`Array(T)` call site to
         // an any-widened clone; alternates with the generic worklist
@@ -91,7 +94,7 @@ pub(crate) fn finish(
             &mut tried_shells,
             &widths,
         );
-        if !minted {
+        if !minted && !mint_requested(c, &mut owned_ast, &mut tried_requests) {
             crate::check_monomorph_any_widen::struct_escape::refuse_untwinned(
                 c,
                 &owned_ast,
