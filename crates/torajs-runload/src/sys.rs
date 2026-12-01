@@ -10,7 +10,6 @@ pub const PROT_WRITE: c_int = 2;
 pub const PROT_EXEC: c_int = 4;
 pub const MAP_PRIVATE: c_int = 0x2;
 pub const MAP_FIXED: c_int = 0x10;
-pub const MAP_JIT: c_int = 0x800;
 pub const MAP_ANON: c_int = 0x1000;
 pub const O_RDONLY: c_int = 0;
 
@@ -50,7 +49,6 @@ unsafe extern "C" {
         fd: c_int,
         off: i64,
     ) -> *mut c_void;
-    pub fn munmap(addr: *mut c_void, len: usize) -> c_int;
     pub fn mprotect(addr: *mut c_void, len: usize, prot: c_int) -> c_int;
     pub fn open(path: *const c_char, flags: c_int, ...) -> c_int;
     pub fn close(fd: c_int) -> c_int;
@@ -86,7 +84,6 @@ macro_rules! cold_libsystem {
 }
 
 cold_libsystem! {
-    pub fn pthread_jit_write_protect_np(enabled: c_int);
     pub fn sys_icache_invalidate(start: *mut c_void, len: usize);
     pub fn dlopen(path: *const c_char, mode: c_int) -> *mut c_void;
     pub fn pthread_key_create(key: *mut usize, dtor: Option<unsafe extern "C" fn(*mut u8)>) -> c_int;
