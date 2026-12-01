@@ -135,14 +135,10 @@ pub(crate) fn check(
         any_scalar_slot::held_decl(checker, ast, (type_ann.as_deref(), init), &final_ty);
     any_scalar_slot::note_held(checker, name, held_decl.as_ref());
     let is_alias_init = checker.classify_init_alias(ast, init);
-    let declared_class: Option<String> = type_ann.as_ref().and_then(|s| {
-        let base = crate::ast::type_ann::nullish::strip_nullish(s);
-        if ast.class_parents.contains_key(base) {
-            Some(base.to_string())
-        } else {
-            None
-        }
-    });
+    let declared_class = (type_ann.as_deref())
+        .map(crate::ast::type_ann::nullish::strip_nullish)
+        .filter(|base| ast.class_parents.contains_key(*base))
+        .map(str::to_string);
     // RFC 20260725-str-method-value-reify — mark bindings whose init
     // is a String-receiver builtin method VALUE read (`const m =
     // s.slice`): their `.call`/`.apply`/`.bind` admit any-dispatched
@@ -160,6 +156,7 @@ pub(crate) fn check(
             .expect("at least one scope is always present")
             .remove(name);
     }
+    checker.record_const_fn_init(ast, name, init, mutable, &final_ty);
     if let Err(e) = checker.declare(
         name.to_string(),
         LocalInfo {

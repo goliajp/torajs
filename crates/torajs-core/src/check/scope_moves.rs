@@ -11,7 +11,10 @@
 use super::*;
 use std::collections::HashSet;
 
+mod callee_at;
 mod top_fn_read;
+
+pub(crate) use callee_at::Callee;
 
 /// Per-scope-frame snapshot of which bindings are currently moved.
 /// Each inner Vec captures the bindings inside one scope frame as

@@ -1,7 +1,7 @@
 //! The promise member of the any-widen wedge family
 //! ([`super::any_widen`]), split out of that file.
 
-use super::any_widen::{clonable_callee, record_widen_site};
+use super::any_widen::{clonable_read, record_widen_site};
 use crate::ast::{Ast, ExprId};
 use crate::check::{Checker, Type, WidenTarget};
 
@@ -29,7 +29,7 @@ pub(super) fn any_promise_into_promise_param(
     let crate::ast::Expr::Ident(n) = ast.get_expr(*callee) else {
         return false;
     };
-    let Some(n) = clonable_callee(checker, ast, n, i) else {
+    let Some(n) = clonable_read(checker, ast, n, i) else {
         return false;
     };
     record_widen_site(checker, eid, &n, i, WidenTarget::Promise);

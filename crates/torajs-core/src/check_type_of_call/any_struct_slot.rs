@@ -8,6 +8,10 @@
 //! direct call to a declared function takes the clone with that
 //! parameter `any` ([`super::any_widen`]), and so does a call through
 //! a `const` binding of one: the binding can only hold that function.
+//! The callee resolves by scope (`Checker::callee_at`, §9.4.2): a local
+//! binding that shares a top-level function's name holds a value, and
+//! a `const n = f` binding holds the `f` its initializer read where the
+//! binding was declared.
 //!
 //! Any other function value has no single declaration to clone. A
 //! closure-repr value (a lifted closure, a declared function behind its
@@ -35,7 +39,7 @@
 
 use crate::ast::type_ann::fnsig;
 use crate::ast::{Ast, Expr, ExprId, Stmt};
-use crate::check::{Checker, Type, WidenTarget};
+use crate::check::{Callee, Checker, Type, WidenTarget};
 
 /// How an admitted call reaches its callee.
 pub(super) enum Route {
@@ -70,14 +74,16 @@ pub(super) fn admit(
         let boxed = fn_slot && super::fn_face::box_unseen_call(checker, ast, eid, callee);
         return boxed.then_some(Route::Boxed);
     };
-    let face = fn_value_face(checker, ast, n)?;
+    let face = match checker.callee_at(ast, n) {
+        Callee::ConstOf(f) => {
+            let target = super::any_widen::clonable_decl(checker, ast, &f, i)?;
+            super::any_widen::record_widen_site(checker, eid, &target, i, WidenTarget::Scalar);
+            return Some(Route::Clone);
+        }
+        Callee::Value(face) => face,
+        _ => return None,
+    };
     let decls = binding_decls(ast, n);
-    if let [Decl::ConstOf(f)] = decls.as_slice()
-        && let Some(target) = super::any_widen::clonable_callee(checker, ast, f, i)
-    {
-        super::any_widen::record_widen_site(checker, eid, &target, i, WidenTarget::Scalar);
-        return Some(Route::Clone);
-    }
     if decls.is_empty() || !decls.iter().all(|d| matches!(d, Decl::Closure)) {
         return None;
     }
@@ -88,31 +94,9 @@ pub(super) fn admit(
     Some(Route::Boxed)
 }
 
-/// The parameter types of the function value `n` names — a parameter
-/// or a `let` / `const` — or None for a declared function, whose
-/// direct call the clone lane serves or refuses on its own terms.
-fn fn_value_face(checker: &Checker, ast: &Ast, n: &str) -> Option<Vec<Type>> {
-    let ty = checker
-        .lookup(n)
-        .map(|info| info.ty)
-        .or_else(|| checker.globals.get(n).cloned());
-    match ty {
-        Some(Type::Function(params, _)) if !declared_fn(ast, n) => Some(params),
-        _ => None,
-    }
-}
-
-fn declared_fn(ast: &Ast, n: &str) -> bool {
-    ast.stmts
-        .iter()
-        .any(|s| matches!(s, Stmt::FnDecl { name, .. } if name == n))
-}
-
 /// A declaration of a binding name, by the representation its value
 /// lowers to.
 enum Decl {
-    /// `const n = f` / `const n: (…) => R = f` over declared function `f`.
-    ConstOf(String),
     /// A closure cell (`__cls(` / rest-tail annotation, a lifted
     /// closure initializer).
     Closure,
@@ -140,11 +124,10 @@ fn binding_decls(ast: &Ast, n: &str) -> Vec<Decl> {
             name,
             type_ann,
             init,
-            mutable,
             ..
         } if name == n => {
             let top = program_level.contains(init);
-            out.push(let_decl(ast, type_ann.as_deref(), *init, *mutable, top));
+            out.push(let_decl(ast, type_ann.as_deref(), *init, top));
         }
         Stmt::FnDecl { name, params, .. } => {
             if name == n {
@@ -172,9 +155,8 @@ fn binding_decls(ast: &Ast, n: &str) -> Vec<Decl> {
     out
 }
 
-fn let_decl(ast: &Ast, ann: Option<&str>, init: ExprId, mutable: bool, top: bool) -> Decl {
+fn let_decl(ast: &Ast, ann: Option<&str>, init: ExprId, top: bool) -> Decl {
     match (ast.get_expr(init), ann) {
-        (Expr::Ident(f), _) if !mutable && declared_fn(ast, f) => Decl::ConstOf(f.clone()),
         (Expr::Closure { .. }, None) => Decl::Closure,
         (_, Some(a)) if top && crate::ast::is_fn_like_ann(a) => Decl::Closure,
         (Expr::Call { callee, .. }, None) => match ast.get_expr(*callee) {

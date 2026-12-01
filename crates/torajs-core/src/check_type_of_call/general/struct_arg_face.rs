@@ -36,7 +36,7 @@
 use crate::ast::{Ast, Expr, ExprId};
 use crate::check::{Checker, Type, WidenTarget};
 use crate::check_assignable::hidden_any::{hides_shown_any, hides_typed_any, strip_optional};
-use crate::check_type_of_call::any_widen::{clonable_callee, record_widen_site};
+use crate::check_type_of_call::any_widen::{clonable_read, record_widen_site};
 
 mod reads;
 #[cfg(test)]
@@ -106,7 +106,7 @@ fn clone_target(
     let Expr::Ident(n) = ast.get_expr(*callee) else {
         return None;
     };
-    let name = clonable_callee(checker, ast, n, i)?;
+    let name = clonable_read(checker, ast, n, i)?;
     (!name.starts_with("__cm_") && reads_only(ast, &name, i, face)).then_some(name)
 }
 
