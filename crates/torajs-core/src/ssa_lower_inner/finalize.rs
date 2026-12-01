@@ -1,5 +1,6 @@
-//! The module's last step in `lower_inner`: interner write-backs and
-//! the vtable / class layout metadata. Moved out of the parent whole.
+//! What `lower_inner` does to the module after the body passes: the
+//! interner write-backs, the vtable / class layout metadata, and the
+//! steps around them. Moved out of the parent whole.
 
 use std::collections::HashMap;
 
@@ -9,8 +10,81 @@ use crate::ssa_lower_call_vtable_dispatch::vd_bind;
 use crate::ssa_lower_module_metadata_slot_abi::assert_vtable_slot_abi;
 use crate::ssa_lower_pass_0_5::generic_views::GenericViews;
 
-/// Interner write-backs + vtable / ClassLayoutMeta emit. Split
-/// 2026-07-03 (fn-debt decomp); body verbatim.
+use super::callable_infra::CallableInfra;
+
+/// What [`after_bodies`] takes besides the module and the two function
+/// tables: the four tables it hands to [`finalize_module`] by value,
+/// and the read-only state the steps consult.
+pub(super) struct AfterBodiesParts<'a> {
+    pub(super) arr_layouts: ssa::ArrLayouts,
+    pub(super) fn_sigs: ssa::FnSigs,
+    pub(super) struct_layouts: Vec<Vec<(PropKey, Type)>>,
+    pub(super) baked_regex_buf: Vec<ssa::BakedRegexEntry>,
+    pub(super) ast: &'a Ast,
+    pub(super) class_name_to_tag: &'a HashMap<String, u32>,
+    pub(super) aliases: &'a HashMap<String, Type>,
+    pub(super) facts: &'a crate::ssa_lower::proofs::ProgramFactsRc,
+    pub(super) infra: &'a CallableInfra,
+    pub(super) scans: &'a crate::ssa_lower_ctx_state::ModuleScans,
+    pub(super) stamp_pool: &'a crate::ssa_lower_anon_stamp::AnonStampPoolCell,
+    pub(super) pass15_len: usize,
+    pub(super) boxed_entries: &'a HashMap<FuncId, (FuncId, ssa::SigId)>,
+}
+
+/// Everything between the body passes and the cell-size check, in this
+/// order: the object-return root mark, [`finalize_module`], the `then`
+/// twins, and the closure-release settle.
+pub(super) fn after_bodies(
+    module: &mut Module,
+    fn_table: &mut crate::ssa::FnTable,
+    fn_sig_ids: &mut crate::ssa::id_hash::HashMap<FuncId, ssa::SigId>,
+    parts: AfterBodiesParts<'_>,
+) {
+    let AfterBodiesParts {
+        arr_layouts,
+        mut fn_sigs,
+        struct_layouts,
+        baked_regex_buf,
+        ast,
+        class_name_to_tag,
+        aliases,
+        facts,
+        infra,
+        scans,
+        stamp_pool,
+        pass15_len,
+        boxed_entries,
+    } = parts;
+    crate::ssa_lower_promise_thunk::obj_return::root_obj_return_mark(
+        module,
+        fn_table,
+        &mut fn_sigs,
+        fn_sig_ids,
+    );
+
+    finalize_module(
+        module,
+        ast,
+        fn_table,
+        fn_sig_ids,
+        boxed_entries,
+        (arr_layouts, fn_sigs, struct_layouts),
+        baked_regex_buf,
+        class_name_to_tag,
+        (aliases, &facts.generic_views),
+        (stamp_pool, pass15_len),
+    );
+    crate::ssa_lower_promise_thunk::twins::push_then_twins(
+        boxed_entries,
+        &infra.promise_thunks,
+        module,
+    );
+    if scans.closure_releases.get() {
+        crate::ssa_lower_emit_drop_value::closure::settle_releases(module);
+    }
+}
+
+/// Interner write-backs + vtable / ClassLayoutMeta emit.
 #[allow(clippy::too_many_arguments)]
 pub(super) fn finalize_module(
     module: &mut Module,
