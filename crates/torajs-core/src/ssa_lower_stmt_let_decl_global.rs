@@ -20,7 +20,7 @@ use crate::ssa_lower_toplevel_globals::var_seed;
 mod fn_addr;
 mod settle;
 mod var_cell;
-pub(crate) use fn_addr::try_lower_fn_addr_let;
+pub(crate) use fn_addr::{assert_checker_read, try_lower_fn_addr_let};
 pub(crate) use var_cell::{BindSite, emit_script_global_var_bind, global_cell_kind};
 
 /// K.3 / K.4 — top-level data global: main fn + name in `globals` emits

@@ -45,6 +45,10 @@ fn lanes(
         crate::ssa_lower_stmt_let_decl_type_only::declare(ctx, name, type_ann, init, mutable);
         return true;
     }
+    // every lane below and the general path read the initializer the
+    // same way, so the checker's resolution of `const n = f` is
+    // compared once here, ahead of whichever of them claims it
+    crate::ssa_lower_stmt_let_decl_global::assert_checker_read(ctx, name, init);
     // A capture box for this name is already up and already inside some
     // env (a closure earlier in this list captured it). The general
     // path is the one that knows to fill that box, so no specialized
