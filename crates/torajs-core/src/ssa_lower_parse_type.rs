@@ -203,38 +203,37 @@ pub(crate) fn parse_type(
     {
         return Type::Any;
     }
-    // Closure-repr marker family — all three spellings decode via
-    // markers::parse_cls (env-first CallIndirect ABI):
-    // - RFC 20260708-variadic rest-tail fn type
-    //   (`__fn(fixed|__rest(E[]))->R`): the boxed dual entry the
-    //   variadic call lane dispatches through lives in the closure
-    //   env, so the slot can never be a bare fn ptr. parse_cls skips
-    //   the `__rest(` segment (the static sig is the fixed prefix;
-    //   the call arm routes through `closure_call_variadic`).
-    // - P3.closure-in-struct-field `__cls(P)->(R)`, tagged by the
-    //   `tag_struct_field_closure_types` desugar pass: struct fields
-    //   can store both FnSig (forwarder-wrapped at construction) and
-    //   capturing Closure values, so the slot is Closure-typed.
-    //   Fn-typed param / return / let bindings keep `__fn(P)->(R)` →
-    //   Type::FnSig via try_parse_fn_type below, preserving direct
-    //   dispatch on the hot fn-as-callback path.
-    // - RFC 20260714-objlit-accessor `__mth(P)->(R)`: an object-literal
-    //   method slot. Closure-repr like `__cls(`, and the params are
-    //   the USER params only — `objlit_nominal` builds the ann by
-    //   filtering `__env` / `__this` out, so `o.m(x)` types at the
-    //   source arity on both sides. A receiver-first body announces
-    //   itself through the closure cell's `FLAG_CLOSURE_RECV_FIRST`
-    //   instead, which is what the runtime dispatcher reads; the
-    //   env-first sig has no receiver slot.
-    if let Some(rest) = s
+    // Function types, decoded by one parser into one of two reprs.
+    // Closure repr (env-first CallIndirect ABI):
+    // - a rest-tail fn type (`__fn(fixed|__rest(E[]))->R`): the boxed
+    //   dual entry the variadic call lane dispatches through lives in
+    //   the closure env, so the slot can never be a bare fn ptr; the
+    //   `__rest(` segment gets no static param slot and the call arm
+    //   routes through `closure_call_variadic`
+    // - `__cls(P)->(R)`, tagged by `tag_struct_field_closure_types`:
+    //   struct fields can store both FnSig (forwarder-wrapped at
+    //   construction) and capturing Closure values
+    // - `__mth(P)->(R)`: an object-literal method slot. Its params are
+    //   the user params only (`objlit_nominal` filters `__env` /
+    //   `__this` out), so `o.m(x)` types at the source arity on both
+    //   sides; a receiver-first body announces itself through the
+    //   closure cell's `FLAG_CLOSURE_RECV_FIRST` instead
+    // Every other `__fn(P)->(R)` (fn-typed param / return / let) is a
+    // bare `Type::FnSig`, keeping direct dispatch on the hot
+    // fn-as-callback path.
+    let closure_rest = s
         .strip_prefix("__fn(")
         .filter(|_| s.contains("__rest("))
         .or_else(|| s.strip_prefix("__cls("))
-        .or_else(|| s.strip_prefix("__mth("))
+        .or_else(|| s.strip_prefix("__mth("));
+    if let Some((rest, closure)) = closure_rest
+        .map(|rest| (rest, true))
+        .or_else(|| s.strip_prefix("__fn(").map(|rest| (rest, false)))
     {
-        return markers::parse_cls(
+        return crate::ssa_lower_parse_fn_type::parse_fn_type(
             s,
             rest,
+            closure,
             aliases,
             arr_layouts,
             fn_sigs,
@@ -242,18 +241,6 @@ pub(crate) fn parse_type(
             struct_layouts,
             inst_memo,
         );
-    }
-    // fn type `__fn(P1|P2|...)->(R)`, decoded in `ssa_lower_parse_fn_type`
-    if let Some(ty) = crate::ssa_lower_parse_fn_type::try_parse_fn_type(
-        s,
-        aliases,
-        arr_layouts,
-        fn_sigs,
-        generic_struct_decls,
-        struct_layouts,
-        inst_memo,
-    ) {
-        return ty;
     }
     // generic struct instantiation `Foo<arg1|arg2|...>`: type arguments
     // substituted into each field annotation, the layout interned into
@@ -319,7 +306,7 @@ fn parse_arr_suffix(
     struct_layouts: &mut Vec<Vec<(PropKey, Type)>>,
     inst_memo: &mut crate::ssa_lower_parse_type::InstMemo,
 ) -> Type {
-    let elem = parse_type(
+    let elem = crate::ssa_lower_parse_fn_type::closure_repr(parse_type(
         Some(elem_ann),
         aliases,
         arr_layouts,
@@ -327,11 +314,7 @@ fn parse_arr_suffix(
         generic_struct_decls,
         struct_layouts,
         inst_memo,
-    );
-    let elem = match elem {
-        Type::FnSig(sig) => Type::Closure(sig),
-        e => e,
-    };
+    ));
     // a bare `null` / `undefined` element holds nothing but those, which
     // only the any lane spells: the literal lane gate sends `[null]` there
     // too, and a `Ptr` view of that block read the boxes as pointers

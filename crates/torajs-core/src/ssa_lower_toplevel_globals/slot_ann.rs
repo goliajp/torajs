@@ -119,7 +119,9 @@ pub(super) fn slot_ty_from_ann(
         return any_cell_slot(&parsed, held, ast, expr_types, arr_layouts);
     }
     let parsed = match parsed {
-        Type::FnSig(sig) if !ann.contains("__rest(") && closure_shaped => Type::Closure(sig),
+        t @ Type::FnSig(_) if !ann.contains("__rest(") && closure_shaped => {
+            crate::ssa_lower_parse_fn_type::closure_repr(t)
+        }
         Type::Closure(sig) if ann.contains("__rest(") && closure_shaped => Type::Closure(sig),
         // An ALIAS of a lifted-arrow binding carries the same env
         // cell the arrow itself mints, so it takes the same slot —

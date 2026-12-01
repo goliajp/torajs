@@ -37,10 +37,8 @@ impl crate::ssa_lower::LowerCtx<'_> {
     /// stored function is a refcounted `Closure`, which is what the slot
     /// holds.
     pub(crate) fn stored_undef_cell(&mut self, ann: &str) -> Option<(Type, Option<Operand>)> {
-        let ty = match self.try_resolve_type_ann(Some(ann))? {
-            Type::FnSig(sig) => Type::Closure(sig),
-            t => t,
-        };
+        let ty =
+            crate::ssa_lower_parse_fn_type::closure_repr(self.try_resolve_type_ann(Some(ann))?);
         Some((ty, self.str_undef_sentinel_for(ty)))
     }
 

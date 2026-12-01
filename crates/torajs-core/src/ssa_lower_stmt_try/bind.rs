@@ -99,7 +99,7 @@ pub(super) fn take(
         // the pending slot holds a function as the cell it is, never a
         // bare code address: the slot is a closure's, as a `let` of a
         // function type with an `any` initializer re-reprs
-        Type::FnSig(sig) => Type::Closure(sig),
+        t @ Type::FnSig(_) => crate::ssa_lower_parse_fn_type::closure_repr(t),
         Type::Arr(_) => cast::arr_face(ctx, p, e_ty),
         t => t,
     };

@@ -218,7 +218,7 @@ fn fn_return_ann_of(ast: &Ast, fname: &str) -> Option<String> {
 
 /// Split `__fn(P1|P2)->(R)` (or its retagged `__cls(` twin) into the
 /// param ann strings and the return ann — the string-level twin of
-/// `ssa_lower_parse_fn_type::try_parse_fn_type`'s depth-aware walk.
+/// `ssa_lower_parse_fn_type::parse_fn_type`'s depth-aware walk.
 pub(crate) fn split_sig_ann(ann: &str) -> Option<(Vec<String>, String)> {
     let rest = ann.trim_start();
     let rest = fnsig::call_params(rest)?;

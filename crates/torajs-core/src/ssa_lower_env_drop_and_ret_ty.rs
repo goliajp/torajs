@@ -240,17 +240,16 @@ pub(crate) fn emit_env_drop_prologue(
     after_props
 }
 
-/// If the parsed return type is `Type::FnSig(sig)` and the function's
-/// body returns a `Type::Closure` value, upgrade to `Type::Closure(sig)`.
+/// If the parsed return type is `Type::FnSig(sig)` and the body hands
+/// back a closure cell (it returns a closure value, relays one, or
+/// returns a binding that holds a cell), upgrade to `Type::Closure(sig)`.
 /// Otherwise pass through. Both types share an 8-byte ABI so this is a
 /// pure dispatch-discipline change.
 ///
-/// When the body mixes Closure returns with FnSig-shaped returns
-/// (bare top-level fn names or non-capturing arrows), we still
-/// upgrade to Closure — the caller dispatches via the env's fn_addr —
-/// and the Stmt::Return arm in `lower_stmt` wraps each FnSig return
-/// in a synthesized forwarder closure (see `synthesize_forwarder` /
-/// `wrap_fnsig_into_closure_via_forwarder`).
+/// A body that mixes those returns with a named function's bare address
+/// still upgrades: the caller dispatches via the cell's fn_addr, and the
+/// return lowering hands each named function over as its fn object
+/// (`named_fn_owned_cell`). Arrow functions are closure cells already.
 pub(crate) fn effective_ret_ty(
     parsed: Type,
     ast: &Ast,
