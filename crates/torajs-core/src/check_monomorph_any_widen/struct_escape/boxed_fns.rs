@@ -11,6 +11,11 @@
 //! declared with no construction site gets one. The shell is loose, so
 //! the run that follows gives it the twin pair whose adapter hands a
 //! fn-typed slot's argument to the all-`any` twin.
+//!
+//! A declaration handed by name to a `.then` / `.catch` over a
+//! `Promise<any>` (`FaceSlots::then_bare`) gets its shell the same way:
+//! the reaction finds the shell's adapter by the declaration's address
+//! and hands a value its parameter lane cannot hold to the twin.
 
 use std::collections::HashSet;
 
@@ -20,28 +25,14 @@ use crate::check::{Checker, Type};
 
 /// Mint the shell of every declaration a recorded face may hold.
 pub(super) fn mint_shells(c: &mut Checker, ast: &mut Ast) {
-    if c.boxed_callees.faces.is_empty() {
-        return;
+    let mut names = face_names(c, ast);
+    let mut handed: Vec<&String> = c.face_slots.then_bare.values().collect();
+    handed.sort_unstable();
+    for f in handed {
+        if !names.contains(f) {
+            names.push(f.clone());
+        }
     }
-    let callees: HashSet<ExprId> = (ast.exprs.iter())
-        .filter_map(|e| match e {
-            Expr::Call { callee, .. } => Some(*callee),
-            _ => None,
-        })
-        .collect();
-    let read: HashSet<&str> = (ast.exprs.iter().enumerate())
-        .filter_map(|(i, e)| match e {
-            Expr::Ident(n) if !callees.contains(&ExprId(i as u32)) => Some(n.as_str()),
-            _ => None,
-        })
-        .collect();
-    let names: Vec<String> = (ast.stmts.iter())
-        .filter_map(|s| match s {
-            Stmt::FnDecl { name, .. } if read.contains(name.as_str()) => Some(name.clone()),
-            _ => None,
-        })
-        .filter(|n| fits_face(c, n))
-        .collect();
     for name in names {
         if !wrappable(c, ast, &name) {
             continue;
@@ -68,6 +59,32 @@ pub(super) fn mint_shells(c: &mut Checker, ast: &mut Ast) {
             ast.exprs[site.0 as usize] = Expr::Number(0.0);
         }
     }
+}
+
+/// The declarations read as a value that fit a recorded face.
+fn face_names(c: &Checker, ast: &Ast) -> Vec<String> {
+    if c.boxed_callees.faces.is_empty() {
+        return Vec::new();
+    }
+    let callees: HashSet<ExprId> = (ast.exprs.iter())
+        .filter_map(|e| match e {
+            Expr::Call { callee, .. } => Some(*callee),
+            _ => None,
+        })
+        .collect();
+    let read: HashSet<&str> = (ast.exprs.iter().enumerate())
+        .filter_map(|(i, e)| match e {
+            Expr::Ident(n) if !callees.contains(&ExprId(i as u32)) => Some(n.as_str()),
+            _ => None,
+        })
+        .collect();
+    (ast.stmts.iter())
+        .filter_map(|s| match s {
+            Stmt::FnDecl { name, .. } if read.contains(name.as_str()) => Some(name.clone()),
+            _ => None,
+        })
+        .filter(|n| fits_face(c, n))
+        .collect()
 }
 
 /// Check the shell `shell` already declared at its new construction

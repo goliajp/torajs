@@ -1,0 +1,4 @@
+alias 42 number
+1
+param f 5 number 10
+p

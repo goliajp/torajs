@@ -36,3 +36,17 @@ pub(super) fn two_leg_result([ok, err]: [Type; 2]) -> Type {
 pub(crate) fn typed_lane(p: &Type) -> bool {
     !matches!(p, Type::Any | Type::Union(_) | Type::Nullable(_, _))
 }
+
+/// Does a handler parameter of type `p` lower to a lane a settled `any`
+/// can fail to fit? [`typed_lane`] does, and so does a nullable whose
+/// base is pointer-shaped: it holds the nullish value in-band, while a
+/// scalar base (`number | null`) is boxed like a union.
+pub(crate) fn twin_lane(p: &Type) -> bool {
+    match p {
+        Type::Nullable(base, _) => !matches!(
+            **base,
+            Type::Number | Type::Boolean | Type::Any | Type::Union(_) | Type::Nullable(_, _)
+        ),
+        p => typed_lane(p),
+    }
+}

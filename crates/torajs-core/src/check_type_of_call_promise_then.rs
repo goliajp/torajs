@@ -42,7 +42,7 @@ use crate::ast::{Ast, Expr, ExprId};
 use crate::check::{Checker, Type};
 use array::try_then_array;
 use legs::two_leg_result;
-pub(crate) use legs::typed_lane;
+pub(crate) use legs::{twin_lane, typed_lane};
 pub(crate) use route::{is_reject_mint, try_match};
 use two_arg::try_then_two_arg;
 
@@ -124,6 +124,14 @@ fn try_then_heterogeneous(
                 && matches!(params[0], Type::Any)
             {
                 return Some(Ok(promise_of(ret)));
+            }
+            // a typed handler takes the method table's `(Any) => Any`;
+            // a value its lane cannot hold runs its any twin
+            if let Type::Function(params, _) = &cb_ty
+                && params.len() == 1
+                && twin_lane(&params[0])
+            {
+                checker.record_then_bare(ast, args[0]);
             }
         }
         /* rotation 233 — Struct joins the 1-arg lane for the same

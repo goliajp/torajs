@@ -15,6 +15,7 @@ pub(super) fn try_route(
     callee: &ExprId,
     args: &[ExprId],
 ) -> Option<Result<Type, String>> {
+    checker.record_then_scope(ast, *callee, args);
     // Promise<T>.then / .catch early-route arms (T-19.l 2-arg
     // shape, T-19.o heterogeneous T→U + P10.7 Promise<Any>,
     // P10.2-A1.1 Promise<Undefined>, P10.2-A4 Promise<Array<U>>)

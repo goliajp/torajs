@@ -49,6 +49,10 @@ pub(crate) struct PromiseThunks {
     /// The closures a `.then` / `.catch` call may hand over — the
     /// twin table's rows ([`twins`]).
     handlers: Vec<FuncId>,
+    /// The declarations a `.then` / `.catch` over a `Promise<any>`
+    /// hands over bare, each with its relay shell: the twin table's
+    /// bare-fn rows ([`twins`]).
+    bare: Vec<(FuncId, FuncId)>,
     /// A `.then` / `.catch` argument names no declaration, so the
     /// closure it hands over is known only at run time.
     unnamed: bool,
@@ -88,6 +92,7 @@ pub(crate) fn synthesize_promise_thunks(
         drop_fnsig: None,
         trace_closure: None,
         handlers: Vec::new(),
+        bare: Vec::new(),
         unnamed: false,
         twin_run: None,
     };
@@ -145,7 +150,14 @@ pub(crate) fn synthesize_promise_thunks(
     // stripped at link.
     let mut needed: Vec<(bool, bool, bool)> = Vec::new();
     let mut unnamed = false;
-    twins::then_handlers(ast, table, |cb| {
+    twins::then_handlers(ast, table, |arg, cb| {
+        if let Some(decl) = ast.face_slots.then_bare.get(&arg)
+            && let Some(&fid) = fn_table.get(decl.as_str())
+            && let Some(&shell) = fn_table.get(format!("__forward_{decl}").as_str())
+            && !thunks.bare.contains(&(fid, shell))
+        {
+            thunks.bare.push((fid, shell));
+        }
         if !fn_user_params.contains_key(cb) {
             unnamed = true;
             return;
@@ -179,7 +191,7 @@ pub(crate) fn synthesize_promise_thunks(
         }
     }
     thunks.unnamed = unnamed;
-    if unnamed || !thunks.handlers.is_empty() {
+    if unnamed || !thunks.handlers.is_empty() || !thunks.bare.is_empty() {
         thunks.twin_run = Some(twins::build_twin_run(module, fn_table, fn_sigs, fn_sig_ids));
     }
     if needed.is_empty() {

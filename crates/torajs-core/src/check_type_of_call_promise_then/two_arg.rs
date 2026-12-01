@@ -1,6 +1,6 @@
 //! The two-handler `Promise<T>.then(onOk, onRejected)` arm.
 
-use super::{promise_of, two_leg_result, typed_lane};
+use super::{promise_of, twin_lane, two_leg_result};
 use crate::ast::{Ast, Expr, ExprId};
 use crate::check::{Checker, Type};
 
@@ -106,10 +106,12 @@ pub(super) fn try_then_two_arg(
                     && (params.is_empty()
                         || (params.len() == 1 && (params[0] == inner_ty || inner_ty == Type::Any)))
                 {
+                    let twin = inner_ty == Type::Any && params.first().is_some_and(twin_lane);
+                    if twin {
+                        checker.record_then_bare(ast, *a);
+                    }
                     legs[i] = match &**ret {
-                        _ if inner_ty == Type::Any && params.first().is_some_and(typed_lane) => {
-                            Type::Any
-                        }
+                        _ if twin => Type::Any,
                         Type::Void => Type::Undefined,
                         other => other.clone(),
                     };
