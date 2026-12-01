@@ -33,9 +33,12 @@
 //! the value into the lane as before and none of the code below is
 //! linked into the program.
 //!
-//! A handler with no adapter keeps the nearest-value conversion it had:
-//! a declared function handed over bare (its typed body has no all-`any`
-//! twin), a face the adapter cannot box, more than eight parameters.
+//! A declared function handed over bare finds its adapter through its
+//! own row, and the bits-ABI wrap of one through a row whose adapter
+//! word is 0, pointing on to capture 0's. A handler with no adapter
+//! keeps the nearest-value conversion it had: a function the compiler
+//! cut no twin for (a generic, a generator, one reading `arguments`),
+//! a face the adapter cannot box, more than eight parameters.
 
 use core::ffi::c_void;
 
@@ -70,7 +73,8 @@ unsafe extern "C" {
     /// the default table, which has nothing else), then rows of two,
     /// `(handler, adapter)`, ended by a 0 handler word. An adapter word
     /// equal to the handler word marks a bits-ABI wrap, whose capture 0
-    /// is the closure that has the twin. The link lays out the length;
+    /// is the closure that has the twin; an adapter word of 0 marks one
+    /// whose capture 0 is a bare fn. The link lays out the length;
     /// the table is read through a pointer from its address.
     static __torajs_then_twins: [i64; 0];
 }
