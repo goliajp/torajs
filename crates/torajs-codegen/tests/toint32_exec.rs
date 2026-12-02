@@ -48,7 +48,7 @@ const PROT_WRITE: c_int = 2;
 const PROT_EXEC: c_int = 4;
 const MAP_PRIVATE: c_int = 2;
 #[cfg(target_os = "macos")]
-const MAP_ANON: c_int = 0x1000 | 0x0800; // MAP_ANON | MAP_JIT
+const MAP_ANON: c_int = 0x1000;
 #[cfg(target_os = "linux")]
 const MAP_ANON: c_int = 0x20;
 const LEN: usize = 1 << 16;
@@ -67,7 +67,7 @@ unsafe extern "C" {
 
 #[cfg(target_os = "macos")]
 unsafe extern "C" {
-    fn pthread_jit_write_protect_np(enabled: c_int);
+    fn mprotect(addr: *mut c_void, len: usize, prot: c_int) -> c_int;
     fn sys_icache_invalidate(start: *mut c_void, len: usize);
 }
 
@@ -83,7 +83,7 @@ impl Exec {
     fn new(code: &[u8]) -> Exec {
         assert!(code.len() <= LEN);
         #[cfg(target_os = "macos")]
-        let prot = PROT_READ | PROT_WRITE | PROT_EXEC;
+        let prot = PROT_READ | PROT_WRITE;
         #[cfg(target_os = "linux")]
         let prot = PROT_READ | PROT_WRITE;
         let p = unsafe {
@@ -99,9 +99,12 @@ impl Exec {
         assert_ne!(p as isize, -1, "mmap failed");
         #[cfg(target_os = "macos")]
         unsafe {
-            pthread_jit_write_protect_np(0);
             std::ptr::copy_nonoverlapping(code.as_ptr(), p.cast::<u8>(), code.len());
-            pthread_jit_write_protect_np(1);
+            assert_eq!(
+                mprotect(p, LEN, PROT_READ | PROT_EXEC),
+                0,
+                "mprotect failed"
+            );
             sys_icache_invalidate(p, code.len());
         }
         #[cfg(target_os = "linux")]
