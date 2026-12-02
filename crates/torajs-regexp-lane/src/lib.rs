@@ -1,9 +1,10 @@
 //! The RegExp protocol seam `__torajs_regexp_protocol_call`: whether a
 //! call of `RegExp.prototype[@@match]`, `[@@matchAll]`, `[@@replace]`,
-//! `[@@search]` or `[@@split]` (§22.2.6.8 / .9 / .11 / .12 / .14) can
-//! run the native kernels, and the spec algorithm behind the second
-//! seam `__torajs_regexp_protocol_run` (torajs-regexp-protocol) when
-//! it cannot.
+//! `[@@search]` or `[@@split]` (§22.2.6.8 / .9 / .11 / .12 / .14), or of
+//! `RegExp.prototype.test` (§22.2.6.16, whose RegExpExec reads `exec`
+//! as theirs do), can run the native kernels, and the spec algorithm
+//! behind the second seam `__torajs_regexp_protocol_run`
+//! (torajs-regexp-protocol) when it cannot.
 //!
 //! The native kernels compute what the algorithm would only for a
 //! plain RegExp cell (no own property, no subclass, a writable numeric

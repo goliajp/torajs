@@ -1,6 +1,6 @@
 //! §22.2.6.8 / .9 / .11 / .12 / .14 — `RegExp.prototype[@@match]`,
 //! `[@@matchAll]`, `[@@replace]`, `[@@search]` and `[@@split]` as their
-//! spec algorithms, and §22.2.3.1 for a first-class RegExp constructor
+//! spec algorithms, §22.2.6.16 `RegExp.prototype.test`, and §22.2.3.1 for a first-class RegExp constructor
 //! value.
 //!
 //! Each protocol method talks to its receiver only through Get, Set
@@ -27,7 +27,8 @@
 use torajs_anyvalue::nanbox::{AnyValue, VALUE_UNDEFINED};
 use torajs_anyvalue::regexp_support as av;
 use torajs_rc::{
-    ANY_METHOD_MATCH, ANY_METHOD_MATCH_ALL, ANY_METHOD_REPLACE, ANY_METHOD_SEARCH, ANY_METHOD_SPLIT,
+    ANY_METHOD_MATCH, ANY_METHOD_MATCH_ALL, ANY_METHOD_REPLACE, ANY_METHOD_SEARCH,
+    ANY_METHOD_SPLIT, ANY_METHOD_TEST,
 };
 
 mod ctor_build;
@@ -80,6 +81,7 @@ unsafe fn spec_run(this: AnyValue, mid: i64, argv: *const u64, argc: i64) -> Any
             m if m == ANY_METHOD_REPLACE => replace::symbol_replace(this, arg(0), arg(1)),
             m if m == ANY_METHOD_SPLIT => split::symbol_split(this, arg(0), arg(1)),
             m if m == ANY_METHOD_MATCH_ALL => match_all::symbol_match_all(this, arg(0)),
+            m if m == ANY_METHOD_TEST => match_search::test(this, arg(0)),
             // String.prototype.matchAll / replaceAll step 2.b's read
             m if m == torajs_rc::ANY_METHOD_GET_FLAGS => ops::flags_have_g(this),
             _ => av::method_no_such(),

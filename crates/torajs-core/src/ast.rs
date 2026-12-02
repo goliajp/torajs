@@ -221,7 +221,7 @@ mod free_vars_hoisted_names;
 pub(crate) mod free_vars_write;
 pub(crate) mod fresh_this;
 mod gen_fn_expr;
-mod globalthis_member;
+pub(crate) mod globalthis_member;
 mod globalthis_member_scope;
 mod goal_triage;
 mod heritage;

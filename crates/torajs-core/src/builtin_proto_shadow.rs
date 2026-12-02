@@ -323,8 +323,14 @@ impl ShadowSet {
     /// `Object` counts for every receiver: every builtin prototype ends
     /// its own [[Prototype]] chain at `Object.prototype`, so a patch
     /// there is reachable from an array, a string and a number alike.
+    ///
+    /// A RegExp's `test` and `exec` also stand down under
+    /// [`Self::exec_written`]: §22.2.6.16 test calls the receiver's
+    /// `exec` through §22.2.7.1 RegExpExec, and `re.exec(s)` is a
+    /// property read the kernel call skips.
     pub(crate) fn shadows(&self, family: Family, method: &str) -> bool {
-        Self::MEASURED_FAMILIES.contains(&family) && self.reaches(family, method)
+        (Self::MEASURED_FAMILIES.contains(&family) && self.reaches(family, method))
+            || (family == "RegExp" && matches!(method, "test" | "exec") && self.exec_written)
     }
 
     /// Does a write this module performs reach `family`'s `method`?

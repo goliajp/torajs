@@ -62,11 +62,14 @@ const PROTOCOL_MIDS: [i64; 5] = [
 ];
 
 /// Whether a call with `mid` can enter the protocol seam: the five
-/// protocol ids on a RegExp receiver, and on a string receiver those
-/// five and `replaceAll`, whose step 2 calls a RegExp pattern's
-/// `@@replace` (the seam answers a plain one the kernel lane).
+/// protocol ids and `test` (whose RegExpExec reads `exec`) on a RegExp
+/// receiver, and on a string receiver the five and `replaceAll`, whose
+/// step 2 calls a RegExp pattern's `@@replace` (the seam answers a
+/// plain one the kernel lane).
 pub(crate) fn enters_protocol(mid: i64) -> bool {
-    PROTOCOL_MIDS.contains(&mid) || mid == torajs_rc::ANY_METHOD_REPLACE_ALL
+    PROTOCOL_MIDS.contains(&mid)
+        || mid == torajs_rc::ANY_METHOD_REPLACE_ALL
+        || mid == torajs_rc::ANY_METHOD_TEST
 }
 
 /// The method ids whose protocol call needs the algorithms even over a

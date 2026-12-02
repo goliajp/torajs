@@ -4,9 +4,9 @@
 //! A fallback trigger makes the general judgment give up on the
 //! observed-id set, but the RegExp protocol has narrower doors. A
 //! protocol call runs only for one of the ids `match`, `matchAll`,
-//! `replace`, `replaceAll`, `search`, `split` (and `compile`, which can
-//! change a RegExp under a running one), and only two kinds of call can
-//! carry such an id unseen:
+//! `replace`, `replaceAll`, `search`, `split`, `test` (and `compile`,
+//! which can change a RegExp under a running one), and only two kinds
+//! of call can carry such an id unseen:
 //!
 //! - a call by a runtime key: `recv[key](…)`, `super[key](…)`, a
 //!   prototype method read by key — the key names the method;
@@ -34,13 +34,14 @@ use crate::cmd_build_dispatch_judge_ctor_uses::{KEYED_READERS, Use, use_lists};
 
 /// The String.prototype / RegExp.prototype method names whose call
 /// can enter the protocol seam.
-pub(crate) const PROTOCOL_NAMES: [&[u8]; 7] = [
+pub(crate) const PROTOCOL_NAMES: [&[u8]; 8] = [
     b"match",
     b"matchAll",
     b"replace",
     b"replaceAll",
     b"search",
     b"split",
+    b"test",
     b"compile",
 ];
 

@@ -6,10 +6,13 @@
 //! (`ssa_lower_call_regex_methods.rs`) onto the `__torajs_regex_*`
 //! kernels:
 //!
-//! - `test(s)` — ES §22.2.6.16; the haystack argument materializes
-//!   through `anyv_to_str` as an owned temp this arm drops after
-//!   the call (the kernel borrows), boxed bool result. `lastIndex`
-//!   advance/reset for `g`/`y` regexes happens inside the kernel.
+//! - `test(s)` — ES §22.2.6.16; its RegExpExec reads the receiver's
+//!   `exec`, so the protocol seam judges first and a receiver that
+//!   could tell the kernel from the algorithm runs the algorithm.
+//!   Otherwise the haystack argument materializes through
+//!   `anyv_to_str` as an owned temp this arm drops after the call (the
+//!   kernel borrows), boxed bool result. `lastIndex` advance/reset for
+//!   `g`/`y` regexes happens inside the kernel.
 //! - `exec(s)` — ES §22.2.6.2; same owned-temp haystack. The kernel
 //!   answers NULL on a miss — which boxes to JS `null` by
 //!   construction — or a fresh +1 match array (with index / input /
@@ -37,6 +40,10 @@ unsafe extern "C" {
     /// torajs-regex — anchored/global-aware test; advances/resets
     /// lastIndex for `g`/`y` regexes itself.
     fn __torajs_regex_test(re: *const c_void, s: *const c_void) -> i64;
+    /// torajs-regex — 1 when the cell carries nothing the protocol
+    /// algorithms could observe (no own bag, no subclass, a plain
+    /// writable numeric `lastIndex`).
+    fn __torajs_regex_protocol_plain(re: *const c_void) -> i64;
     /// torajs-regex — exec; NULL on miss, fresh +1 match array on
     /// hit (index/input/groups attached kernel-side).
     fn __torajs_regex_exec(re: *const c_void, s: *const c_void, want_exec: i64) -> *mut c_void;
@@ -76,12 +83,7 @@ pub(crate) unsafe fn regexp_method(
     };
     unsafe {
         match mid {
-            m if m == ANY_METHOD_TEST => {
-                let hay = __torajs_anyv_to_str(arg_at(0));
-                let hit = __torajs_regex_test(re, hay as *const c_void);
-                __torajs_str_drop(hay);
-                __torajs_anyv_box_from_pair(1, hit)
-            }
+            m if m == ANY_METHOD_TEST => regexp_test(re, argv, argc),
             m if m == ANY_METHOD_EXEC => {
                 let hay = __torajs_anyv_to_str(arg_at(0));
                 // Same as the any-tier `.match`: no static picture of
@@ -153,5 +155,42 @@ pub(crate) unsafe fn regexp_method(
             }
             _ => method_no_such(),
         }
+    }
+}
+
+/// §22.2.6.16 `re.test(s)` over the RegExp cell `re`: the algorithm
+/// when the protocol seam says the receiver could observe it (an own
+/// `exec`, a patched prototype, a subclass), else the kernel.
+///
+/// A plain cell under an untouched %RegExp.prototype% finds only the
+/// builtin `exec`, where the kernel is RegExpExec; that is the seam's
+/// own kernel-lane condition for `test`, checked here first so such a
+/// receiver does not pay the seam call.
+///
+/// # Safety
+/// `re` is a live RegExp cell; `argv` addresses `argc` live slots.
+unsafe fn regexp_test(re: *mut c_void, argv: *const u64, argc: i64) -> AnyValue {
+    unsafe {
+        let kernel_exact = __torajs_regex_protocol_plain(re) != 0
+            && torajs_rc::builtin_proto::__torajs_singleton_touched(
+                crate::regexp_protocol::REGEXP_PROTO_TAG,
+            ) == 0;
+        if !kernel_exact {
+            let re_box = __torajs_anyv_box_from_pair(4, re as i64);
+            let spec = crate::dispatch_seam::__torajs_regexp_protocol_call(
+                re_box,
+                ANY_METHOD_TEST,
+                argv,
+                argc,
+            );
+            if spec != crate::regexp_protocol::KERNEL_LANE {
+                return spec;
+            }
+        }
+        let arg0 = if argc > 0 { *argv } else { VALUE_UNDEFINED };
+        let hay = __torajs_anyv_to_str(arg0);
+        let hit = __torajs_regex_test(re, hay as *const c_void);
+        __torajs_str_drop(hay);
+        __torajs_anyv_box_from_pair(1, hit)
     }
 }
