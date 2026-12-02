@@ -1,0 +1,176 @@
+bigint litm 1 undefined true
+bigint lit-as 1 undefined true
+bigint litm 1 object true
+bigint lit-as 1 object true
+bigint litm 1 number true
+bigint lit-as 1 number true
+bigint litm 1 string true
+bigint lit-as 1 string true
+bigint litm 1 object true
+bigint lit-as 1 object true
+bigint litm 1 object true
+bigint lit-as 1 object true
+bigint litm 1 bigint true
+bigint lit-as 1 bigint true
+map litm 1 undefined true
+map lit-as 1 undefined true
+map litm 1 object true
+map lit-as 1 object true
+map litm 1 number true
+map lit-as 1 number true
+map litm 1 string true
+map lit-as 1 string true
+map litm 1 object true
+map lit-as 1 object true
+map litm 1 object true
+map lit-as 1 object true
+map litm 1 object true
+map lit-as 1 object true
+set litm 1 undefined true
+set lit-as 1 undefined true
+set litm 1 object true
+set lit-as 1 object true
+set litm 1 number true
+set lit-as 1 number true
+set litm 1 string true
+set lit-as 1 string true
+set litm 1 object true
+set lit-as 1 object true
+set litm 1 object true
+set lit-as 1 object true
+set litm 1 object true
+set lit-as 1 object true
+wmap litm 1 undefined true
+wmap lit-as 1 undefined true
+wmap litm 1 object true
+wmap lit-as 1 object true
+wmap litm 1 number true
+wmap lit-as 1 number true
+wmap litm 1 string true
+wmap lit-as 1 string true
+wmap litm 1 object true
+wmap lit-as 1 object true
+wmap litm 1 object true
+wmap lit-as 1 object true
+wmap litm 1 object true
+wmap lit-as 1 object true
+wset litm 1 undefined true
+wset lit-as 1 undefined true
+wset litm 1 object true
+wset lit-as 1 object true
+wset litm 1 number true
+wset lit-as 1 number true
+wset litm 1 string true
+wset lit-as 1 string true
+wset litm 1 object true
+wset lit-as 1 object true
+wset litm 1 object true
+wset lit-as 1 object true
+wset litm 1 object true
+wset lit-as 1 object true
+wref litm 1 undefined true
+wref lit-as 1 undefined true
+wref litm 1 object true
+wref lit-as 1 object true
+wref litm 1 number true
+wref lit-as 1 number true
+wref litm 1 string true
+wref lit-as 1 string true
+wref litm 1 object true
+wref lit-as 1 object true
+wref litm 1 object true
+wref lit-as 1 object true
+wref litm 1 object true
+wref lit-as 1 object true
+date litm 1 undefined true
+date lit-as 1 undefined true
+date litm 1 object true
+date lit-as 1 object true
+date litm 1 number true
+date lit-as 1 number true
+date litm 1 string true
+date lit-as 1 string true
+date litm 1 object true
+date lit-as 1 object true
+date litm 1 object true
+date lit-as 1 object true
+date litm 1 object true
+date lit-as 1 object true
+re litm 1 undefined true
+re lit-as 1 undefined true
+re litm 1 object true
+re lit-as 1 object true
+re litm 1 number true
+re lit-as 1 number true
+re litm 1 string true
+re lit-as 1 string true
+re litm 1 object true
+re lit-as 1 object true
+re litm 1 object true
+re lit-as 1 object true
+re litm 1 object true
+re lit-as 1 object true
+prom litm 1 undefined true
+prom lit-as 1 undefined true
+prom litm 1 object true
+prom lit-as 1 object true
+prom litm 1 number true
+prom lit-as 1 number true
+prom litm 1 string true
+prom lit-as 1 string true
+prom litm 1 object true
+prom lit-as 1 object true
+prom litm 1 object true
+prom lit-as 1 object true
+prom litm 1 object true
+prom lit-as 1 object true
+sym litm 1 undefined true
+sym lit-as 1 undefined true
+sym litm 1 object true
+sym lit-as 1 object true
+sym litm 1 number true
+sym lit-as 1 number true
+sym litm 1 string true
+sym lit-as 1 string true
+sym litm 1 object true
+sym lit-as 1 object true
+sym litm 1 object true
+sym lit-as 1 object true
+sym litm 1 symbol true
+sym lit-as 1 symbol true
+resp litm 1 undefined true
+resp lit-as 1 undefined true
+resp litm 1 object true
+resp lit-as 1 object true
+resp litm 1 number true
+resp lit-as 1 number true
+resp litm 1 string true
+resp lit-as 1 string true
+resp litm 1 object true
+resp lit-as 1 object true
+resp litm 1 object true
+resp lit-as 1 object true
+resp litm 1 object true
+resp lit-as 1 object true
+bigint top litm 1 undefined true
+bigint fn reads top 1 undefined true
+map top litm 1 object true
+map fn reads top 1 object true
+set top litm 1 number true
+set fn reads top 1 number true
+wmap top litm 1 string true
+wmap fn reads top 1 string true
+wset top litm 1 object true
+wset fn reads top 1 object true
+wref top litm 1 undefined true
+wref fn reads top 1 undefined true
+date top litm 1 object true
+date fn reads top 1 object true
+re top litm 1 number true
+re fn reads top 1 number true
+prom top litm 1 string true
+prom fn reads top 1 string true
+sym top litm 1 object true
+sym fn reads top 1 object true
+resp top litm 1 undefined true
+resp fn reads top 1 undefined true

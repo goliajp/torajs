@@ -174,19 +174,22 @@ pub(crate) fn holds_any(
     ) && held_read(ann, init, (ast, types), widened)
 }
 
-/// [`held_read`] for a binding of a heap type (`super::held_any::family`);
-/// a promise one asks `super::any_promise_slot::holds`, which keeps a
-/// promise slot for an initializer that can only make a promise.
+/// [`held_read`] for a binding of a heap type (`super::held_any::family`),
+/// or an initializer asserting an `any` value to one, which holds the box
+/// (`Checker::held_cast`); a promise one asks `super::any_promise_slot::holds`,
+/// which keeps a promise slot for an initializer that can only make a
+/// promise.
 fn heap_held(
     promise: bool,
     (ann, init): (Option<&str>, ExprId),
     (ast, types): (&Ast, &HashMap<ExprId, T>),
     widened: bool,
 ) -> bool {
+    let cast = any_cast(init, ast, types);
     if !promise {
-        return held_read(ann, init, (ast, types), widened);
+        return cast || held_read(ann, init, (ast, types), widened);
     }
-    let read = held_read(ann, init, (ast, types), false);
+    let read = cast || held_read(ann, init, (ast, types), false);
     super::any_promise_slot::holds(ann, init, (ast, types), (read, widened))
 }
 

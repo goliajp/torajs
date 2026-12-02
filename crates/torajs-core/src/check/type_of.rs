@@ -292,7 +292,7 @@ impl Checker {
                 // V3-07 / V3-18 — TS type assertion + non-null
                 // assertion (`x!` encoded ty_ann = "__nonnull__").
                 // See [`crate::check_type_of_misc::check_as`].
-                crate::check_type_of_misc::check_as(self, ast, *expr, ty_ann)
+                crate::check_type_of_misc::check_as(self, ast, (eid, *expr), ty_ann)
             }
             literal => Ok(literal_type_of(literal)),
         }

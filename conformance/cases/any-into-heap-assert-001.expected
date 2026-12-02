@@ -1,0 +1,16 @@
+map as map 1
+map as bigint object [object Map]1
+map bound object 1
+big as map throws true
+big as bigint bigint 11n
+big bound bigint undefined
+num as map throws true
+num as bigint throws true
+num bound number undefined
+str as map throws true
+str as bigint string ab1
+str bound string undefined
+null as map throws true
+null as bigint throws true
+null bound throws true
+global throws true

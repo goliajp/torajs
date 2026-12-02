@@ -99,7 +99,7 @@ pub(crate) fn check(
     let final_ty = match type_ann {
         None => {
             ret_slot = face_slots::ret_slot_let(checker, ast, (name, mutable), init, &init_ty);
-            init_ty
+            checker.held_cast_decl(ast, init).unwrap_or(init_ty)
         }
         Some(ann) => {
             let tys = (ann.as_str(), init_ty);

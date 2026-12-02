@@ -112,7 +112,36 @@ pub(crate) fn table_read(recv: &T) -> bool {
     matches!(recv, T::Number | T::String | T::Boolean | T::Function(..)) || heap_family(recv)
 }
 
+/// What the parser's read of an awaited value faces when the awaited
+/// operand faces `t`: a held `Promise<T>` settles to a `T`.
+pub(super) fn settled(t: T) -> Option<T> {
+    match t {
+        T::Promise(t) => Some(*t),
+        _ => None,
+    }
+}
+
 impl crate::check::Checker {
+    /// The type of `v as T` (`eid`, with `v` the expression `inner`)
+    /// when `v` is an `any` value and `T` one of the heap types: the
+    /// assertion converts nothing, so it is the box, read by name, and
+    /// `T` is its type for the TypeScript rules (`super::face`).
+    pub(crate) fn held_cast(
+        &mut self,
+        (eid, inner): (crate::ast::ExprId, crate::ast::ExprId),
+        t: T,
+    ) -> T {
+        let heap = match &t {
+            T::Nullable(t, _) => heap_family(t),
+            t => heap_family(t),
+        };
+        if !heap || self.expr_types.get(&inner) != Some(&T::Any) {
+            return t;
+        }
+        self.held_any.reads.insert(eid, t);
+        T::Any
+    }
+
     /// Note the element read `eid` of `obj` when `obj` names a binding
     /// [`held_elem_decl`] gave a declared element type: the read is typed
     /// `any`, as the element is, and keeps that type for the TypeScript
@@ -125,5 +154,19 @@ impl crate::check::Checker {
         if let Some(el) = held_elem_of(self, ast, obj).cloned() {
             self.held_any.reads.insert(eid, el);
         }
+    }
+
+    /// The type a binding with no annotation takes from its initializer
+    /// `init` when that is such an assertion: the asserted type, as the
+    /// same annotation would declare it, so the binding holds the box
+    /// (`super::super::any_layout_slot::holds_any`) and its reads keep
+    /// the type for the TypeScript rules.
+    pub(crate) fn held_cast_decl(
+        &self,
+        ast: &crate::ast::Ast,
+        init: crate::ast::ExprId,
+    ) -> Option<T> {
+        let held = self.held_any.reads.get(&init).cloned();
+        held.filter(|_| matches!(ast.get_expr(init), crate::ast::Expr::As { .. }))
     }
 }

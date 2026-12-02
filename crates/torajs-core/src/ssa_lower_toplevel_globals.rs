@@ -170,7 +170,9 @@ pub(crate) fn collect_toplevel_globals(
                     arr_layouts,
                 )
                 .unwrap_or(ty),
-                None if var_seed::asserted_stays_boxed(ast, expr_types, arr_layouts, *init, ty) => {
+                None if var_seed::asserted_stays_boxed(ast, expr_types, arr_layouts, *init, ty)
+                    || var_seed::asserted_holds_box(ast, expr_types, *init, ty) =>
+                {
                     Type::Any
                 }
                 None => ty,
