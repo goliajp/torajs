@@ -8,6 +8,9 @@
 async function big() {
   return 10n;
 }
+function bigThen() {
+  return Promise.resolve(0).then(() => 10n);
+}
 async function str() {
   return "a";
 }
@@ -18,9 +21,14 @@ function strThen() {
 const a: any = big();
 const x = await a;
 console.log("async", x, typeof x);
+const t: any = bigThen();
+const y = await t;
+console.log("then", y, typeof y);
 
 const xt = await big();
 console.log("async typed", xt, typeof xt);
+const yt = await bigThen();
+console.log("then typed", yt, typeof yt);
 
 const s: any = str();
 const u = await s;

@@ -40,9 +40,5 @@ pub(super) fn mark_returned_arrays(
 /// call to the body reads).
 pub(super) fn ret_repr(ty: Type) -> i64 {
     use crate::ssa_lower_promise_repr_mark as m;
-    match m::promise_value_repr(&ty, false, false) {
-        Some(r) => r,
-        None if ty.is_refcounted() => m::REPR_HEAP,
-        None => m::REPR_I64,
-    }
+    m::promise_value_repr(&ty, false, false).unwrap_or(m::REPR_I64)
 }

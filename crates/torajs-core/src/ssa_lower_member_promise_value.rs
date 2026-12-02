@@ -104,23 +104,7 @@ pub(crate) fn cast_promise_value(
 ) -> crate::ssa::ValueId {
     let cur_block = ctx.cur_block;
     match inner_ssa_ty {
-        Some(t)
-            if matches!(
-                t,
-                Type::Str
-                    | Type::Substr
-                    | Type::Obj(_)
-                    | Type::Arr(_)
-                    | Type::Closure(_)
-                    | Type::RegExp
-                    | Type::Date
-                    | Type::Symbol
-                    | Type::Promise
-                    | Type::Response
-                    | Type::Any
-                    | Type::Ptr
-            ) =>
-        {
+        Some(t) if t.is_refcounted() || t == Type::Ptr => {
             let ptr = ctx.f.append_inst(
                 cur_block,
                 InstKind::IntToPtr(Operand::Value(raw_v)),
