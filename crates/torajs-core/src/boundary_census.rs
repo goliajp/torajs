@@ -4,7 +4,8 @@
 //!
 //! Each emission is noted by the lowering entry that makes it, under a
 //! row id (`K1`..`K15` for the checks, `C1`..`C9` for the conversions,
-//! a few more for the shapes counted alongside them), not recovered
+//! a few more for the shapes counted alongside them, `FT` for each
+//! slot whose kind is tested before typed code takes the value), not recovered
 //! from kernel names in the SSA: one kernel serves several entries. A
 //! kernel shared by entries records its caller's place too
 //! (`#[track_caller]`), so one row splits by call point.

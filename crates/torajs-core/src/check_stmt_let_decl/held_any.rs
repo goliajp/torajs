@@ -46,6 +46,10 @@ pub(crate) struct HeldAny {
     /// the declared type of every read of a binding that holds one and
     /// is typed `any` for the lowering
     pub(crate) reads: HashMap<ExprId, Type>,
+    /// every read of such a binding of an object shape that keeps its
+    /// declared type as the receiver of a member access: the lowering
+    /// still reads the box by name, so the census counts it apart
+    pub(crate) shape_receivers: HashSet<ExprId>,
     /// the signature a declaration file gives each top-level function
     /// it types (`Ast::declared_faces`), resolved (`declared_face`)
     pub(crate) declared: HashMap<String, Type>,

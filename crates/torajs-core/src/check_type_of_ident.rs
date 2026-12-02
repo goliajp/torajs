@@ -228,6 +228,9 @@ fn held_face(
         checker.held_any.reads.insert(eid, ty);
         Type::Any
     } else {
+        if held {
+            checker.held_any.shape_receivers.insert(eid);
+        }
         ty
     }
 }
