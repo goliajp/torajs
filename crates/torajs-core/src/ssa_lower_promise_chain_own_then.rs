@@ -93,7 +93,7 @@ pub(crate) fn lower_chain_with_own_then_probe(
         };
     }
     if !boxable || ctx.ast.synth_promise_static_calls.contains(&src_id) || no_cell_overrides(ctx) {
-        return ctx.lower_chain_fast(m_name, src_op, args, arg_ops);
+        return ctx.lower_chain_fast(m_name, (src_op, src_id), args, arg_ops);
     }
     let patched_blk = ctx.f.add_block();
     let fast_blk = ctx.f.add_block();
@@ -112,7 +112,7 @@ pub(crate) fn lower_chain_with_own_then_probe(
     let cond = patched_cond(ctx, src_op);
 
     ctx.cur_block = fast_blk;
-    let fast_val = ctx.lower_chain_fast(m_name, src_op, args, arg_ops);
+    let fast_val = ctx.lower_chain_fast(m_name, (src_op, src_id), args, arg_ops);
     let fast_end = ctx.cur_block;
     ctx.f.append_void(
         fast_end,

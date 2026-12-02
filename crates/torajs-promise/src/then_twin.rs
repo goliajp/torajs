@@ -42,10 +42,14 @@
 
 use core::ffi::c_void;
 
-use crate::layout::{REPR_ANY, REPR_BOOL, REPR_F64, REPR_HEAP, REPR_I64, REPR_STR};
+use crate::layout::{
+    REPR_ANY, REPR_BOOL, REPR_F64, REPR_HEAP, REPR_I64, REPR_NULL, REPR_STR, REPR_UNSTAMPED,
+    REPR_VOID,
+};
 use crate::settled_form::{converts, other_width};
 use crate::then_box::{box_settled, unbox_settled};
 use row::twin_of;
+use torajs_abi::promise::REPR_SHAPED;
 
 mod row;
 
@@ -167,6 +171,11 @@ pub unsafe extern "C" fn __torajs_then_twin_run(
 /// # Safety
 /// `v` is a live value of form `src`.
 unsafe fn handler_convert(src: u8, param: u8, v: i64) -> Result<i64, i64> {
+    // a value no stamp names is not known to fit anything; the only
+    // values minted unstamped are cells, each its own box
+    if param == REPR_SHAPED && src == REPR_UNSTAMPED {
+        return Err(v);
+    }
     if !converts(src, param) {
         return Ok(v);
     }
@@ -190,9 +199,11 @@ unsafe fn handler_convert(src: u8, param: u8, v: i64) -> Result<i64, i64> {
 /// Does the box `av` cross into lane `param` as it is? Only a value of
 /// the lane's own kind does: a `number` lane takes a number, an integer
 /// lane an integral one, a `boolean` lane a boolean, a `string` lane a
-/// string and a pointer lane a cell other than a string (an object's
-/// layout is compile-time knowledge, so any object cell passes; a
-/// string has a lane of its own and never sits in an object's).
+/// string and a pointer lane a cell other than a string (the compiler
+/// gives this lane only to a slot whose argument it proved, so the
+/// layout is compile-time knowledge; a string has a lane of its own).
+/// A shaped slot's argument is the handler adapter's to test, so it
+/// never crosses here, and neither does a code that names no lane.
 unsafe fn lane_fit(param: u8, av: i64) -> bool {
     unsafe {
         let tag = __torajs_anyv_unbox_tag(av as u64);
@@ -214,7 +225,11 @@ unsafe fn lane_fit(param: u8, av: i64) -> bool {
                     && crate::unhandled::reason_is_cell_like(av)
                     && __torajs_anyv_str_fits(av as u64) == 0
             }
-            _ => true,
+            // a void slot reads nothing
+            REPR_VOID => true,
+            REPR_SHAPED => false,
+            REPR_UNSTAMPED | REPR_ANY | REPR_NULL => false,
+            _ => false,
         }
     }
 }

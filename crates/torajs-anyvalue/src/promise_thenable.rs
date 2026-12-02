@@ -77,7 +77,7 @@ pub(crate) enum ThenProbe {
 /// `v` is a live AnyValue.
 pub(crate) unsafe fn probe_then(v: AnyValue) -> ThenProbe {
     unsafe {
-        if !is_cell(v) || adopt_by_attach(v) {
+        if !crate::to_primitive::is_object_value(v) || adopt_by_attach(v) {
             return ThenProbe::NotThenable;
         }
         // The full [[Get]] — an accessor `then` runs against the

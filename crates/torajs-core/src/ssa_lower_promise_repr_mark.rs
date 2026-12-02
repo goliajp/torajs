@@ -70,16 +70,17 @@ pub(crate) const REPR_HEAP: i64 = torajs_abi::promise::REPR_HEAP as i64;
 pub(crate) const REPR_ANY: i64 = torajs_abi::promise::REPR_ANY as i64;
 pub(crate) const REPR_VOID: i64 = torajs_abi::promise::REPR_VOID as i64;
 pub(crate) const REPR_NULL: i64 = torajs_abi::promise::REPR_NULL as i64;
+pub(crate) const REPR_SHAPED: i64 = torajs_abi::promise::REPR_SHAPED as i64;
 
 /// The repr code for a mint-site value, given the STORED form the
 /// mint lowering actually emits (not the surface arg type alone):
 /// `stored_as_f64` is true when the site bitcasts to f64 bits (an F64
 /// arg, or an I64 arg whose value slot is f64-widened), `is_null`
-/// when the operand is the lowered `null` literal. `None` = a form
-/// the bridge doesn't decode yet — leave the cell UNSTAMPED (loud);
-/// the Map/Set/BigInt family also lands here because the mint's
-/// is_heap dispatch stores them raw (pre-existing storage-face gap,
-/// RFC "不入本 RFC" note).
+/// when the operand is the lowered `null` literal. Every refcounted
+/// type is a heap pointer in the cell, so producers and readers both
+/// take their stamp from here; `None` is left for the forms with no
+/// cell representation (raw pointers, inline structs, fn values,
+/// vectors).
 pub(crate) fn promise_value_repr(arg_ty: &Type, stored_as_f64: bool, is_null: bool) -> Option<i64> {
     if is_null {
         return Some(REPR_NULL);
@@ -102,6 +103,7 @@ pub(crate) fn promise_value_repr(arg_ty: &Type, stored_as_f64: bool, is_null: bo
         | Type::Date
         | Type::Symbol
         | Type::Promise => Some(REPR_HEAP),
+        t if t.is_refcounted() => Some(REPR_HEAP),
         _ => None,
     }
 }

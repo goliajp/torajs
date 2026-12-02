@@ -1,0 +1,6 @@
+async 10n bigint
+then 10n bigint
+async typed 10n bigint
+then typed 10n bigint
+async a string
+then b string
