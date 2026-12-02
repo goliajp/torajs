@@ -1,0 +1,28 @@
+catch big bigint 10n
+catch map object 1
+catch set object 2
+catch wm object true
+catch ws object true
+catch wr object true
+await big bigint
+await big value 10n
+await map object
+await map size 2 4
+await set object
+await set size 3 true
+await wm object
+await wm true
+await ws object
+await ws true
+await wr object
+await wr true true
+await map iter object
+await arr iter object
+sync 1000000000000000000000000000001n 2 2 true true true
+borrow big true 1000000000000000000000000000001n
+borrow map true 2
+borrow set true 2
+borrow wm true
+borrow ws true
+borrow wr true
+after 1000000000000000000000000000002n 3 6 3 1 true true

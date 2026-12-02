@@ -36,6 +36,7 @@ use patched::lower_patched_call;
 use crate::ast::ExprId;
 use crate::ssa::{FuncId, InstKind, Operand, Terminator, Type};
 use crate::ssa_lower::LowerCtx;
+use crate::ssa_lower_promise_repr_mark as repr_mark;
 
 pub(crate) fn lower_resolve_reject(
     ctx: &mut LowerCtx<'_>,
@@ -280,33 +281,6 @@ fn lower_one_plus_op(
         );
         return Operand::Value(v);
     }
-    let is_heap = matches!(
-        arg_ty,
-        Type::Str
-            | Type::Substr
-            | Type::Obj(_)
-            | Type::Arr(_)
-            | Type::Closure(_)
-            | Type::RegExp
-            | Type::Date
-            | Type::Symbol
-            | Type::Promise
-            | Type::Any
-    );
-    let fid = match (method, is_heap) {
-        ("resolve", false) => ctx.intrinsics.promise_alloc_fulfilled,
-        ("reject", false) => ctx.intrinsics.promise_alloc_rejected,
-        ("resolve", true) => ctx.intrinsics.promise_alloc_fulfilled_heap,
-        ("reject", true) => ctx.intrinsics.promise_alloc_rejected_heap,
-        _ => unreachable!(),
-    };
-    // `promise_alloc_*_heap` ADOPTS the value (caller transfers one
-    // ref, pool.rs contract). A borrow-shaped arg therefore shares:
-    // +1 so the source binding keeps its own stake — the old consume
-    // path stole it (UAF once the promise dropped first, reuse-window
-    // probe printed filler vs bun val42). Owned temps transfer their
-    // fresh ref as-is.
-    //
     // A view settles as an owned copy: the cell outlives whatever the
     // view borrows from (a split element's storage is its array's).
     let (arg_op, arg_ty, minted) = if arg_ty == Type::Substr {
@@ -323,19 +297,33 @@ fn lower_one_plus_op(
     } else {
         (arg_op, arg_ty, false)
     };
-    if is_heap && !minted && shares {
-        ctx.emit_owned_result_inc(arg_op, arg_ty);
-    }
-    // RFC 20260720-anylane-promise-methods knife 1 — the repr stamp
-    // mirrors the STORED form this site emits (the I64→f64-slot
-    // widening below changes it), so capture the predicates the
-    // coercion chain is about to consume.
+    // The repr stamp mirrors the STORED form this site emits (the
+    // I64→f64-slot widening below changes it), so capture the
+    // predicates the coercion chain is about to consume. Whether the
+    // cell owns its value follows from the stamp alone: the runtime
+    // reads ownership back off it, so the allocator must agree.
     let is_null = matches!(arg_op, Operand::ConstPtrNull);
     let stored_as_f64 = matches!(arg_ty, Type::F64)
         || (matches!(arg_ty, Type::I64)
             && ctx
                 .num_f64_slots
                 .field_is_f64(&crate::num_width::SlotKey::Anon(eid.0), "value"));
+    let repr = repr_mark::promise_value_repr(&arg_ty, stored_as_f64, is_null);
+    let is_heap = repr_mark::cell_owns_value(repr);
+    let fid = match (method, is_heap) {
+        ("resolve", false) => ctx.intrinsics.promise_alloc_fulfilled,
+        ("reject", false) => ctx.intrinsics.promise_alloc_rejected,
+        ("resolve", true) => ctx.intrinsics.promise_alloc_fulfilled_heap,
+        ("reject", true) => ctx.intrinsics.promise_alloc_rejected_heap,
+        _ => unreachable!(),
+    };
+    // `promise_alloc_*_heap` ADOPTS the value (caller transfers one
+    // ref, pool.rs contract). A borrow-shaped arg therefore shares:
+    // +1 so the source binding keeps its own stake. Owned temps
+    // transfer their fresh ref as-is.
+    if is_heap && !minted && shares {
+        ctx.emit_owned_result_inc(arg_op, arg_ty);
+    }
     mark_arr_value(ctx, &arg_op, &arg_ty);
     let arg_i64 = if matches!(arg_ty, Type::Bool) {
         ctx.coerce_bool_to_i64(arg_op)
@@ -363,8 +351,6 @@ fn lower_one_plus_op(
     } else {
         arg_op
     };
-    let repr =
-        crate::ssa_lower_promise_repr_mark::promise_value_repr(&arg_ty, stored_as_f64, is_null);
     mint_settled(ctx, fid, method, arg_i64, is_heap, repr)
 }
 
