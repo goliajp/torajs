@@ -1,0 +1,9 @@
+1
+replace aYc
+replaceAll aYcY
+match b 1
+search 1
+split a|c|d
+param aYc aYcY b 1 a|c|d
+global aZcZ [ "b", "b" ]
+string aYc 2 a

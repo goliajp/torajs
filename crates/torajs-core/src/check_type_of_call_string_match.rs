@@ -52,7 +52,7 @@ pub(crate) fn try_match(
     // the trailing args evaluated and dropped. The syntactic probe
     // runs BEFORE any type_of so a single-arg call of another shape
     // falls through with the cascade completely untouched.
-    let may_carry = any_pattern_may_carry_matcher(ast, args[0]);
+    let may_carry = checker.proto_shadow.carries_matcher(ast, args[0]);
     if args.len() == 1 && !may_carry {
         return None;
     }
@@ -93,7 +93,7 @@ pub(crate) fn try_match(
 }
 
 /// Can an Any-typed pattern argument actually carry a user `@@match`?
-/// Purely syntactic, shared verbatim by the checker gate above and
+/// Shared through `ShadowSet::carries_matcher` by the checker gate above and
 /// the SSA gate (`ssa_lower_call_str_regex_methods`) so the static
 /// result type and the emitted branch agree.
 ///
@@ -118,7 +118,7 @@ pub(crate) fn try_match_replace(
     };
     if !matches!(m_name.as_str(), "replace" | "replaceAll")
         || args.is_empty()
-        || !any_pattern_may_carry_matcher(ast, args[0])
+        || !checker.proto_shadow.carries_matcher(ast, args[0])
     {
         return None;
     }
@@ -189,7 +189,7 @@ pub(crate) fn replace_value_is_lowerable(ty: Option<&Type>) -> bool {
 /// fallback). An inline literal pattern joins directly. Everything
 /// else (store-free names, non-literal non-Ident patterns) keeps the
 /// member-table route and today's coerce behavior.
-pub(crate) fn any_pattern_may_carry_matcher(ast: &Ast, arg: ExprId) -> bool {
+fn any_pattern_may_carry_matcher(ast: &Ast, arg: ExprId) -> bool {
     // An inline literal usually rides an `as any` widen — peel it.
     let mut arg = arg;
     while let Expr::As { expr, .. } = ast.get_expr(arg) {
@@ -253,7 +253,7 @@ pub(crate) fn try_match_split(
     };
     if m_name != "split"
         || !matches!(args.len(), 1 | 2)
-        || !any_pattern_may_carry_matcher(ast, args[0])
+        || !checker.proto_shadow.carries_matcher(ast, args[0])
     {
         return None;
     }
@@ -277,4 +277,17 @@ pub(crate) fn try_match_split(
         return Some(Err(e));
     }
     Some(Ok(Type::Any))
+}
+
+impl crate::builtin_proto_shadow::ShadowSet {
+    /// [`any_pattern_may_carry_matcher`], or the module touching the
+    /// RegExp protocol at all (an `exec` write, a write to
+    /// %RegExp.prototype%, a protocol symbol hook): a RegExp an `any`
+    /// pattern holds may then answer through a user `exec` the native
+    /// kernels never call (§22.2.7.1), and nothing about the pattern's
+    /// own spelling shows it — a binding declared `RegExp` that holds an
+    /// `any` value reads as one.
+    pub(crate) fn carries_matcher(&self, ast: &Ast, arg: ExprId) -> bool {
+        self.regexp_protocol_touched() || any_pattern_may_carry_matcher(ast, arg)
+    }
 }

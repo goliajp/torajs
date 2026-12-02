@@ -25,7 +25,7 @@
 
 use core::ffi::c_void;
 
-use torajs_anyvalue::nanbox::{AnyValue, VALUE_UNDEFINED, box_bool};
+use torajs_anyvalue::nanbox::{AnyValue, VALUE_UNDEFINED, as_void_ptr, box_bool};
 use torajs_anyvalue::regexp_support as av;
 use torajs_rc::{
     ANY_METHOD_GET_FLAGS, ANY_METHOD_MATCH_ALL, ANY_METHOD_NEXT, ANY_METHOD_REPLACE_ALL,
@@ -132,6 +132,12 @@ unsafe fn step_2b(re: AnyValue, string_mid: i64) -> AnyValue {
 /// over the Object `recv` — its completion, undefined with a pending
 /// throw on an abrupt one.
 ///
+/// A `mid` carrying [`av::STRING_SIDE`] is a String method's step 2
+/// that found the builtin protocol method on the pattern `recv`, with
+/// `argv` = «S, extra»: where the kernels are exact the seam runs the
+/// String method's kernel itself and answers its result, so this form
+/// never answers [`av::KERNEL_LANE`].
+///
 /// A primitive `recv` is a protocol method's `this` handed over by a
 /// station that invokes the method cell on a receiver it was not read
 /// from (`RegExp.prototype[Symbol.search].call(86)`): step 2 of each
@@ -158,10 +164,40 @@ pub unsafe extern "C" fn __torajs_regexp_protocol_call(
             __torajs_throw_type_error(c"RegExp protocol method called on a non-object".as_ptr());
             return VALUE_UNDEFINED;
         }
+        if mid & av::STRING_SIDE != 0 {
+            return string_side(recv, mid, argv, argc);
+        }
         let step = mid == ANY_METHOD_NEXT && av::is_regexp_string_iter(recv);
         if !step && !spec_needed(recv, mid, argv, argc) {
             return av::KERNEL_LANE;
         }
         __torajs_regexp_protocol_run(recv, mid, argv, argc)
+    }
+}
+
+/// The [`av::STRING_SIDE`] form of the seam over the Object `recv`:
+/// the String method's kernel over «S» with the pattern and `extra`
+/// when the protocol method could not tell it from its algorithm, else
+/// that algorithm.
+///
+/// # Safety
+/// As [`__torajs_regexp_protocol_call`]'s; `argv[0]` boxes a live Str
+/// cell.
+unsafe fn string_side(recv: AnyValue, mid: i64, argv: *const u64, argc: i64) -> AnyValue {
+    let string_mid = mid & 0xffff;
+    let protocol_mid = (mid >> 16) & 0xffff;
+    unsafe {
+        if spec_needed(recv, protocol_mid, argv, argc) {
+            return __torajs_regexp_protocol_run(recv, protocol_mid, argv, argc);
+        }
+        // the pattern and S stay borrowed from the caller, as the
+        // String method's own arm takes them
+        let extra = if argc > 1 {
+            *argv.add(1)
+        } else {
+            VALUE_UNDEFINED
+        };
+        let kargv: [u64; 2] = [recv, extra];
+        av::str_method_switch(as_void_ptr(*argv).cast(), string_mid, kargv.as_ptr(), argc)
     }
 }

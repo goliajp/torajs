@@ -116,7 +116,7 @@ fn fixpoint_with(
         // a computed-key write that may give a RegExp an own `exec`
         // stands the typed String regex calls down, which only the
         // run's types can tell from an array store
-        let exec = c.proto_shadow.needs_typed_exec_run(ast, &c.expr_types);
+        let exec = (c.proto_shadow).needs_typed_exec_run(ast, (&c.expr_types, &c.held_any.reads));
         // an await of an object typed by a `then` closure proof that an
         // `as` cast of this run's types does not clear
         let then = c.proto_shadow.needs_typed_then_run(ast, &c.expr_types);

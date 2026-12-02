@@ -220,13 +220,11 @@ pub(crate) unsafe fn str_method(s: *mut u8, mid: i64, argv: *const u64, argc: i6
 /// delegate here: step 2 belongs to the String.prototype method, so
 /// `RegExp.prototype[@@match].call(re, s)` must not hand the call to
 /// an own `re[@@match]`.
+///
+/// # Safety
+/// `s` is a live Str cell; `argv` addresses `argc` valid AnyValues.
 #[inline(never)]
-pub(crate) unsafe fn str_method_switch(
-    s: *mut u8,
-    mid: i64,
-    argv: *const u64,
-    argc: i64,
-) -> AnyValue {
+pub unsafe fn str_method_switch(s: *mut u8, mid: i64, argv: *const u64, argc: i64) -> AnyValue {
     let arg_at = |i: i64| -> u64 {
         if i < argc {
             unsafe { *argv.add(i as usize) }

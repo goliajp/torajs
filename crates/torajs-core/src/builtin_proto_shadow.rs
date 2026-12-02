@@ -230,7 +230,7 @@ impl ShadowSet {
     /// %RegExp.prototype% or to some object's `exec`, or a protocol
     /// symbol hook — the facts behind the runtime's touched bit and
     /// own-property test, which a typed call never consults.
-    fn regexp_protocol_touched(&self) -> bool {
+    pub(crate) fn regexp_protocol_touched(&self) -> bool {
         self.all
             || self.exec_written
             || self.families.contains("RegExp")

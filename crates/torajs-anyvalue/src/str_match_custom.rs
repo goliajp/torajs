@@ -22,7 +22,7 @@ use core::ffi::c_void;
 
 use torajs_rc::{
     ANY_METHOD_MATCH, ANY_METHOD_MATCH_ALL, ANY_METHOD_REPLACE, ANY_METHOD_REPLACE_ALL,
-    ANY_METHOD_SPLIT,
+    ANY_METHOD_SEARCH, ANY_METHOD_SPLIT,
 };
 
 use crate::iter_any_get_method::callable_method;
@@ -30,6 +30,7 @@ use crate::method_call_closure_dispatch::invoke_with_this;
 use crate::method_call_str::{reject_non_global_regex_search, str_method_switch};
 use crate::nanbox::{AnyValue, VALUE_UNDEFINED};
 use crate::nanbox_encode::__torajs_anyv_box_from_pair;
+use crate::regexp_protocol::string_side_mid;
 
 unsafe extern "C" {
     /// torajs-str — §6.1.5.1 well-known singleton table
@@ -55,6 +56,11 @@ pub(crate) const WK_SPLIT: i64 = 11;
 /// step 2.b (a RegExp whose `flags` lack "g" is a TypeError) runs
 /// before the lookup. The any-receiver lane runs it itself.
 const ARGC_STEP_2B: i64 = 4;
+
+/// Set on the `argc` operand by the any-receiver lane's replaceAll,
+/// which ran step 2.b itself: the String method is replaceAll, whose
+/// kernel the protocol seam runs (see [`string_side_mid`]).
+const ARGC_REPLACE_ALL: i64 = 8;
 
 /// The per-symbol GetMethod step-4 TypeError text, in the spec's
 /// `@@name` spelling. Kept short: every program that links the
@@ -82,8 +88,11 @@ const TAG_NULL: u64 = torajs_abi::AnySlotTag::Null as u64;
 /// GetMethod the spec asks for: `1` with `*out` carrying
 /// Call(method, arg, «S[, extra]») — a user throw, or the GetMethod
 /// step-4 not-callable TypeError, rides along for the caller's throw
-/// check — and `0` when there is no custom method, which is the
-/// caller's cue to run its step-4 coerce lane.
+/// check — and `0` only when there is no method (not an Object, or
+/// GetMethod answered undefined / null), which is the caller's cue to
+/// run its step-4 coerce lane. %RegExp.prototype%'s own builtin answers
+/// 1 like any other method: the protocol seam alone decides whether its
+/// result comes from the native kernel or the spec algorithm.
 ///
 /// `argc` is 1 for the `«S»` faces (`@@match` / `@@matchAll` /
 /// `@@search`) and 2 for
@@ -111,6 +120,15 @@ pub unsafe extern "C" fn __torajs_any_str_symbol_try(
         if !crate::iter_zip_shared::av_is_object(arg) {
             return 0;
         }
+        let string_mid = match wk_idx {
+            WK_MATCH => ANY_METHOD_MATCH,
+            WK_MATCH_ALL => ANY_METHOD_MATCH_ALL,
+            WK_SEARCH => ANY_METHOD_SEARCH,
+            WK_SPLIT => ANY_METHOD_SPLIT,
+            _ if argc & (ARGC_STEP_2B | ARGC_REPLACE_ALL) != 0 => ANY_METHOD_REPLACE_ALL,
+            _ => ANY_METHOD_REPLACE,
+        };
+        let argc = argc & !ARGC_REPLACE_ALL;
         let argc = if argc & ARGC_STEP_2B != 0 {
             let mid = if wk_idx == WK_MATCH_ALL {
                 ANY_METHOD_MATCH_ALL
@@ -141,47 +159,11 @@ pub unsafe extern "C" fn __torajs_any_str_symbol_try(
             *out = VALUE_UNDEFINED;
             return 1;
         }
-        // A builtin reified protocol cell is NOT a user override
-        // (r289 — the RegExp @@match/@@search/@@split/@@matchAll/
-        // @@replace reify): the kernel lane the caller falls back to
-        // IS that cell's behavior, and dispatching through it would
-        // re-enter from the delegation arm — the same "un-shadowed
-        // builtin @@split → fast path" test every engine's split fast
-        // path makes. An own-dict / monkey-patch resolution never
-        // answers a mid-carrying cell unless the user stored the
-        // reified builtin itself, where the fast path is again
-        // behavior-identical.
-        if tag == 4 {
-            let cell = payload as *mut c_void;
-            // SAFETY: tag 4 payloads are live heap cells; the mid
-            // read only follows for Closure-tagged cells (the only
-            // layout carrying the boxed-entry discriminator).
-            let ct = (cell.cast::<u8>().add(4) as *const u16).read();
-            if ct == torajs_rc::Tag::Closure as u16
-                && let Some(mid) = crate::method_value::builtin_method_mid(cell)
-            {
-                // ... unless the matcher's receiver could tell the
-                // kernel lane from the method's own algorithm (an own
-                // `exec`, a patched prototype, a non-RegExp object
-                // carrying the builtin) — then the method runs.
-                if crate::method_value::builtin_method_family(cell)
-                    != crate::method_value::REGEXP_PROTO_FAMILY
-                {
-                    return 0;
-                }
-                let argv = [__torajs_anyv_box_from_pair(4, recv_str as i64), extra];
-                let spec = crate::dispatch_seam::__torajs_regexp_protocol_call(
-                    arg,
-                    mid,
-                    argv.as_ptr(),
-                    argc,
-                );
-                if spec == crate::regexp_protocol::KERNEL_LANE {
-                    return 0;
-                }
-                *out = spec;
-                return 1;
-            }
+        if tag == 4
+            && let Some(r) =
+                builtin_protocol_try(recv_str, arg, extra, argc, string_mid, payload, out)
+        {
+            return r;
         }
         // §7.3.11 step 3 — a nullish matcher means "no method", which
         // is the coerce lane. A getter is what makes this reachable
@@ -194,6 +176,57 @@ pub unsafe extern "C" fn __torajs_any_str_symbol_try(
         // after the invoke rather than inside it.
         *out = call_matcher(recv_str, arg, extra, argc, tag, payload, wk_idx);
         1
+    }
+}
+
+/// A builtin reified protocol cell (the RegExp @@match / @@search /
+/// @@split / @@matchAll / @@replace) found by
+/// `__torajs_any_str_symbol_try` goes to the protocol seam's String
+/// side rather than through the delegation arm, which would re-enter
+/// there: the seam runs the String method's kernel when the pattern
+/// could not tell it from the method's algorithm (the same
+/// "un-shadowed builtin @@split → fast path" test every engine's split
+/// fast path makes), else the algorithm. Either way the method ran, so
+/// the answer is `Some(1)`: a 0 would send the caller to step 4, which
+/// searches for the pattern's source text. `None` when the tag-4
+/// `payload` is no builtin method cell.
+///
+/// # Safety
+/// As `__torajs_any_str_symbol_try`; `payload` is a tag-4 payload.
+unsafe fn builtin_protocol_try(
+    recv_str: *mut c_void,
+    arg: AnyValue,
+    extra: AnyValue,
+    argc: i64,
+    string_mid: i64,
+    payload: u64,
+    out: *mut AnyValue,
+) -> Option<i64> {
+    unsafe {
+        let cell = payload as *mut c_void;
+        // SAFETY: tag 4 payloads are live heap cells; the mid read
+        // only follows for Closure-tagged cells (the only layout
+        // carrying the boxed-entry discriminator).
+        let ct = (cell.cast::<u8>().add(4) as *const u16).read();
+        if ct != torajs_rc::Tag::Closure as u16 {
+            return None;
+        }
+        let mid = crate::method_value::builtin_method_mid(cell)?;
+        // a builtin of another family is no protocol method the seam
+        // serves
+        if crate::method_value::builtin_method_family(cell)
+            != crate::method_value::REGEXP_PROTO_FAMILY
+        {
+            return Some(0);
+        }
+        let argv = [__torajs_anyv_box_from_pair(4, recv_str as i64), extra];
+        *out = crate::dispatch_seam::__torajs_regexp_protocol_call(
+            arg,
+            string_side_mid(string_mid, mid),
+            argv.as_ptr(),
+            argc,
+        );
+        Some(1)
     }
 }
 
@@ -237,6 +270,11 @@ pub(crate) unsafe fn str_method_step2(
         }
     };
     let mut out: AnyValue = VALUE_UNDEFINED;
+    let n = if mid == ANY_METHOD_REPLACE_ALL {
+        n | ARGC_REPLACE_ALL
+    } else {
+        n
+    };
     let hit = unsafe {
         __torajs_any_str_symbol_try(s.cast(), arg_at(0), arg_at(1), n, wk_idx, &raw mut out)
     };

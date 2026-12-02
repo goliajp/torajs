@@ -19,10 +19,28 @@ impl ShadowSet {
     /// Does a checker run that answered `types` need another run with
     /// [`Self::exec_written`] set? Only when no write named `exec` set
     /// it already, some computed-key write may land on a RegExp, and
-    /// some String method call with a RegExp argument still took the
-    /// typed lane.
-    pub(crate) fn needs_typed_exec_run(&self, ast: &Ast, types: &HashMap<ExprId, Type>) -> bool {
-        !self.exec_written && typed_regexp_arg_call(ast, types) && computed_regexp_write(ast, types)
+    /// some String method call's pattern may be a RegExp that call
+    /// would hand to a native kernel.
+    pub(crate) fn needs_typed_exec_run(
+        &self,
+        ast: &Ast,
+        (types, held): (&HashMap<ExprId, Type>, &HashMap<ExprId, Type>),
+    ) -> bool {
+        !self.exec_written
+            && typed_regexp_arg_call(ast, (types, held))
+            && computed_regexp_write(ast, types)
+    }
+
+    /// Whether the mark is set, for the lowering's own scan of the
+    /// module, which cannot see what a run seeded.
+    pub(crate) fn exec_written(&self) -> bool {
+        self.exec_written
+    }
+
+    /// The lowering's side of [`Self::carry_exec_written`]: the mark the
+    /// checker's last run held.
+    pub(crate) fn carry_checked_exec(&mut self, written: bool) {
+        self.exec_written |= written;
     }
 
     /// Carry the run-to-run seed: a set `prev` marked written stays so.
@@ -36,8 +54,14 @@ impl ShadowSet {
     }
 }
 
-/// A `s.<method>(re, …)` whose callee the run did not stand down.
-fn typed_regexp_arg_call(ast: &Ast, types: &HashMap<ExprId, Type>) -> bool {
+/// A `s.<method>(re, …)` whose callee the run did not stand down, `re`
+/// typed RegExp, typed `any`, or a read of a binding declared RegExp
+/// that holds an `any` value (`held`, the checker's `held_any.reads`):
+/// the any-pattern lanes ask the same mark (`ShadowSet::carries_matcher`).
+fn typed_regexp_arg_call(
+    ast: &Ast,
+    (types, held): (&HashMap<ExprId, Type>, &HashMap<ExprId, Type>),
+) -> bool {
     ast.exprs.iter().any(|e| {
         let (Expr::Call { callee, args } | Expr::OptCall { callee, args }) = e else {
             return false;
@@ -46,9 +70,10 @@ fn typed_regexp_arg_call(ast: &Ast, types: &HashMap<ExprId, Type>) -> bool {
             name.as_str(),
             "match" | "matchAll" | "replace" | "replaceAll" | "search" | "split"
         )) && !matches!(types.get(callee), Some(Type::Any))
-            && args
-                .first()
-                .is_some_and(|a| matches!(types.get(a), Some(Type::RegExp)))
+            && args.first().is_some_and(|a| {
+                matches!(types.get(a), Some(Type::RegExp | Type::Any))
+                    || held.get(a) == Some(&Type::RegExp)
+            })
     })
 }
 

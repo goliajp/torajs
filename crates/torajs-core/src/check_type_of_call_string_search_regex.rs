@@ -63,9 +63,7 @@ pub(crate) fn try_match(
             return Some(Err(e));
         }
     }
-    if matches!(a0, Type::Any)
-        && crate::check_type_of_call_string_match::any_pattern_may_carry_matcher(ast, args[0])
-    {
+    if matches!(a0, Type::Any) && checker.proto_shadow.carries_matcher(ast, args[0]) {
         return Some(Ok(Type::Any));
     }
     Some(Ok(Type::Number))
