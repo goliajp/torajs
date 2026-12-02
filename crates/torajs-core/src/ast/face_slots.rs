@@ -58,6 +58,15 @@ pub struct FaceSlots {
     /// `const_fn_inits`: a call naming none of them finds no record, so
     /// it skips the walk for a top-level binding of that name.
     pub const_fn_names: HashSet<String>,
+    /// The `.then` / `.catch` handler arguments over a `Promise<any>`
+    /// that name a top-level function whose parameter lane a settled
+    /// value can fail to fit, each with that function: its any twin
+    /// runs on such a value. Filled afresh by every run of the checker.
+    pub then_bare: HashMap<ExprId, String>,
+    /// The `.then` / `.catch` handler arguments naming a local binding
+    /// that shares its name with a top-level function. Filled afresh by
+    /// every run of the checker.
+    pub then_local: HashSet<ExprId>,
 }
 
 /// The declared function an immutable `const n = f` binding holds, as

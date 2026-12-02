@@ -9,23 +9,22 @@
 //! one row per closure a `.then` / `.catch` call may hand over (its
 //! body's address, its adapter), one per wrap variant over a closure
 //! the module synthesized (the thunk, twice: the twin is capture 0's),
-//! and a 0 word ending the walk, all behind a first word naming the
+//! one per declared function the checker saw handed over bare to a
+//! `Promise<any>` (its address, its shell's adapter, which runs on a
+//! null env) with one per wrap variant over a bare fn (the thunk, then
+//! 0: capture 0 is a code address with a row of its own), and a 0 word
+//! ending the walk, all behind a first word naming the
 //! module's forwarder to the runtime's `__torajs_then_twin_run`, the
 //! one entry into the twin code. Laid out as a relative vtable it lives
 //! in `__TEXT` and roots exactly the forwarder and the adapters it
 //! names; a module whose `.then` / `.catch` calls hand over no such
 //! handler emits none and links the runtime's empty default, whose 0
 //! first word keeps the twin code out of the program.
-//!
-//! A declared function handed over as a bare fn has no row: its typed
-//! body has no all-`any` twin to run (the checker cuts one only behind
-//! a value that may be called through `any`), and its adapter alone
-//! would convert the value into the lane exactly as the reaction does.
 
 use std::collections::HashMap;
 
 use super::PromiseThunks;
-use crate::ast::{Ast, Expr};
+use crate::ast::{Ast, Expr, ExprId};
 use crate::num_width::WidthTable;
 use crate::ssa::{self, FuncId, InstKind, Module, Operand, SigId, THEN_TWINS_TABLE, Terminator};
 use crate::ssa::{Type, VtableGlobal};
@@ -37,15 +36,25 @@ const TWIN_RUN_SYM: &str = "__torajs_then_twin_run";
 /// Each handler argument of a `.then` / `.catch` call, as the fns it
 /// may name: `f` gets an identifier's declaration, every closure a
 /// binding may hold, an inline closure's lifted fn, and `""` for an
-/// argument that names none (a field read, a fn-typed parameter).
-pub(crate) fn then_handlers<'a>(ast: &'a Ast, table: &'a WidthTable, mut f: impl FnMut(&'a str)) {
+/// argument that names none (a field read, a fn-typed parameter, a
+/// local binding the checker saw shadow a declaration of its name).
+pub(crate) fn then_handlers<'a>(
+    ast: &'a Ast,
+    table: &'a WidthTable,
+    mut f: impl FnMut(ExprId, &'a str),
+) {
     for args in then_calls(ast) {
-        for a in args.iter().take(2) {
-            match ast.get_expr(*a) {
-                Expr::Ident(n) if table.bound_closures(*a).is_empty() => f(n.as_str()),
-                Expr::Ident(_) => table.bound_closures(*a).iter().for_each(|c| f(c.as_str())),
-                Expr::Closure { fn_name, .. } => f(fn_name.as_str()),
-                _ => f(""),
+        for &a in args.iter().take(2) {
+            match ast.get_expr(a) {
+                Expr::Ident(_) if !table.bound_closures(a).is_empty() => {
+                    for c in table.bound_closures(a).iter() {
+                        f(a, c.as_str());
+                    }
+                }
+                Expr::Ident(_) if ast.face_slots.then_local.contains(&a) => f(a, ""),
+                Expr::Ident(n) => f(a, n.as_str()),
+                Expr::Closure { fn_name, .. } => f(a, fn_name.as_str()),
+                _ => f(a, ""),
             }
         }
     }
@@ -70,12 +79,20 @@ pub(crate) fn push_then_twins(
     thunks: &PromiseThunks,
     module: &mut Module,
 ) {
-    let handlers = (thunks.handlers.iter())
-        .filter_map(|fid| boxed_entries.get(fid).map(|&(adapter, _)| (*fid, adapter)));
+    let adapter = |of: &FuncId| boxed_entries.get(of).map(|&(adapter, _)| Some(adapter));
+    let handlers = (thunks.handlers.iter()).filter_map(|fid| Some((*fid, adapter(fid)?)));
     let wraps = (thunks.map.iter())
         .filter(|((inner_closure, _, _), _)| *inner_closure)
-        .map(|(_, &(thunk, _))| (thunk, thunk));
-    let mut rows: Vec<(FuncId, FuncId)> = handlers.chain(wraps).collect();
+        .map(|(_, &(thunk, _))| (thunk, Some(thunk)));
+    let mut rows: Vec<(FuncId, Option<FuncId>)> = handlers.chain(wraps).collect();
+    let bare: Vec<_> = (thunks.bare.iter())
+        .filter_map(|(f, shell)| Some((*f, adapter(shell)?)))
+        .collect();
+    if !bare.is_empty() {
+        rows.extend(bare);
+        let fn_wraps = (thunks.map.iter()).filter(|((inner_closure, _, _), _)| !*inner_closure);
+        rows.extend(fn_wraps.map(|(_, &(thunk, _))| (thunk, None)));
+    }
     let Some(run) = thunks.twin_run else {
         return;
     };
@@ -84,7 +101,7 @@ pub(crate) fn push_then_twins(
     }
     rows.sort_unstable_by_key(|&(handler, _)| handler.0);
     let fn_ids = (rows.into_iter())
-        .flat_map(|(handler, adapter)| [Some(handler), Some(adapter)])
+        .flat_map(|(handler, adapter)| [Some(handler), adapter])
         .chain([None]);
     let fn_ids = [Some(run)].into_iter().chain(fn_ids).collect();
     module.vtable_globals.push(VtableGlobal {

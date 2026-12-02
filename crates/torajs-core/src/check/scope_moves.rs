@@ -12,6 +12,7 @@ use super::*;
 use std::collections::HashSet;
 
 mod callee_at;
+mod then_bare;
 mod top_fn_read;
 
 pub(crate) use callee_at::Callee;

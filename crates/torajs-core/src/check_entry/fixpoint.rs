@@ -171,6 +171,9 @@ fn carried(mut c: Checker, mut next: Checker, found: HashSet<ExprId>) -> Checker
     // declaration, or outlive the run that made it
     next.face_slots.const_fn_inits.clear();
     next.face_slots.const_fn_names.clear();
+    // so are the reads of the `.then` / `.catch` handler arguments
+    next.face_slots.then_bare.clear();
+    next.face_slots.then_local.clear();
     next.face_mismatch_lets = std::mem::take(&mut c.face_mismatch_lets);
     next.face_mismatch_params = std::mem::take(&mut c.face_mismatch_params);
     next.narrows.capture_kept = kept;

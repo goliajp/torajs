@@ -33,15 +33,21 @@
 //! the value into the lane as before and none of the code below is
 //! linked into the program.
 //!
-//! A handler with no adapter keeps the nearest-value conversion it had:
-//! a declared function handed over bare (its typed body has no all-`any`
-//! twin), a face the adapter cannot box, more than eight parameters.
+//! A declared function handed over bare finds its adapter through its
+//! own row, and the bits-ABI wrap of one through a row whose adapter
+//! word is 0, pointing on to capture 0's. A handler with no adapter
+//! keeps the nearest-value conversion it had: a function the compiler
+//! cut no twin for (a generic, a generator, one reading `arguments`),
+//! a face the adapter cannot box, more than eight parameters.
 
 use core::ffi::c_void;
 
 use crate::layout::{REPR_ANY, REPR_BOOL, REPR_F64, REPR_HEAP, REPR_I64, REPR_STR};
 use crate::settled_form::{converts, other_width};
 use crate::then_box::{box_settled, unbox_settled};
+use row::twin_of;
+
+mod row;
 
 /// AnySlotTag indices, as `__torajs_anyv_unbox_tag` reports them.
 const TAG_BOOL: i64 = torajs_abi::AnySlotTag::Bool as i64;
@@ -67,7 +73,8 @@ unsafe extern "C" {
     /// the default table, which has nothing else), then rows of two,
     /// `(handler, adapter)`, ended by a 0 handler word. An adapter word
     /// equal to the handler word marks a bits-ABI wrap, whose capture 0
-    /// is the closure that has the twin. The link lays out the length;
+    /// is the closure that has the twin; an adapter word of 0 marks one
+    /// whose capture 0 is a bare fn. The link lays out the length;
     /// the table is read through a pointer from its address.
     static __torajs_then_twins: [i64; 0];
 }
@@ -208,62 +215,6 @@ unsafe fn lane_fit(param: u8, av: i64) -> bool {
                     && __torajs_anyv_str_fits(av as u64) == 0
             }
             _ => true,
-        }
-    }
-}
-
-/// What a twin-table row says about a handler pointer.
-enum Row {
-    /// The handler's adapter.
-    Entry(usize),
-    /// A bits-ABI wrap whose capture 0 is the real handler, a closure.
-    Wrap,
-}
-
-/// The row naming code address `code`, if the module lists one.
-unsafe fn row(code: usize) -> Option<Row> {
-    unsafe {
-        let base = table();
-        let at = base as usize;
-        let mut p = base.add(1);
-        loop {
-            let key = *p;
-            if key == 0 {
-                return None;
-            }
-            if at.wrapping_add(key as usize) == code {
-                let twin = *p.add(1);
-                return Some(if twin == key {
-                    Row::Wrap
-                } else {
-                    Row::Entry(at.wrapping_add(twin as usize))
-                });
-            }
-            p = p.add(2);
-        }
-    }
-}
-
-/// The env and adapter a handler's twin call takes: `cb` is a closure
-/// cell when `closure`, else a bare fn.
-unsafe fn twin_of(cb: *mut c_void, closure: bool) -> Option<(*mut c_void, usize)> {
-    unsafe {
-        if !closure {
-            return match row(cb as usize)? {
-                Row::Entry(e) => Some((core::ptr::null_mut(), e)),
-                Row::Wrap => None,
-            };
-        }
-        let at = (cb as *const u8).add(BOXED_ENTRY_OFF) as *const usize;
-        if *at != 0 {
-            return Some((cb, *at));
-        }
-        match row(crate::closure_abi::fn_ptr(cb) as usize)? {
-            Row::Entry(e) => Some((cb, e)),
-            Row::Wrap => twin_of(
-                *((cb as *const u8).add(CAP0_OFF) as *const *mut c_void),
-                true,
-            ),
         }
     }
 }
